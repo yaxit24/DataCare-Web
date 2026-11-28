@@ -82,8 +82,7 @@ Tour sales are outside this slice. Sales reports **unverified**, with no repair 
 or detail shape the builder cannot read (serials, nonfinite amounts, header net or bill total that
 disagree with the stored details under the rounding policy, inconsistent tax splits); credit-note,
 scheme or outstanding-adjustment settlements; UPI or order-advance rows that disagree with the
-header; missing bank/card accounts; unfixed-rate sales (the day book carries the typed rate while
-`SL_DETL.ITM_RATE` stores 0); and observable item, group, tax rate, customer GST type, card
+header; missing bank/card accounts; and observable item, group, tax rate, customer GST type, card
 commission or hallmark-tax drift. Accounts the save takes from the request (a tax code without
 `TAX_AC`, a custom hallmark charge account) are read from the stored leg, and refused without it.
 

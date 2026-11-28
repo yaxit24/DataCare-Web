@@ -1911,7 +1911,8 @@ async function writeSaleTx(
         pcs: num(c.in.pcs),
         grossWt: num(c.in.grossWt),
         netWt: num(c.in.netWt),
-        rate: num(c.in.rate),
+        // Sales_Rojmel copies SL_DETL.ITM_RATE (Ac_Rojmel.cs:35 A.ITM_RATE), 0 on an unfixed line.
+        rate: num((detailRows[idx] as any)?.ITM_RATE),
         detail: detailRows[idx] as Record<string, unknown>,
       };
     }),

@@ -128,8 +128,6 @@ export async function deriveSalePostingsTx(
   const behavior = await resolveSettingsBehaviorTx(tx, scope);
   const rounding = await resolveRoundingPolicyTx(tx, scope);
   const rateUnfix = text(h.RATE_UNFIX).toUpperCase() === 'Y';
-  // The day book carries the typed rate of an unfixed line while SL_DETL.ITM_RATE stores 0, so it is not recoverable.
-  if (rateUnfix) return refuse('older shape: the day-book rate of an unfixed sale is not stored');
   const cardAdjust = text(h.CARD_ADJ).toUpperCase() === 'Y';
   if (cardAdjust !== behavior.cardCommissionAdjustment)
     return refuse('configuration drift: card commission adjustment');

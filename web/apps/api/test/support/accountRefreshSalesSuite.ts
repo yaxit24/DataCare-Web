@@ -150,6 +150,7 @@ export function salesRefreshSuite(tenant: string) {
         { oldGold: [{ metal: 'G', itCode: 'OG', netWt: 1, touch: 100, rate: 6000, amount: 6000 }] },
       ],
       ['cash paid back', { cashAmt: 200, cashPaid: 40 }],
+      ['unfixed', { rateUnfix: true }],
     ])('writer %s checks clean', async (_label, overrides) => {
       await save(overrides as any);
       const before = await snapshot();
@@ -243,9 +244,12 @@ export function salesRefreshSuite(tenant: string) {
       ).toEqual([]);
       expect(await snapshot()).toEqual(before);
     });
-    it('an unfixed sale is unverified: its day-book rate is not stored', async () => {
+    it('an unfixed sale writes the day-book rate SL_DETL stores, 0 (Ac_Rojmel.cs Sales_Rojmel A.ITM_RATE)', async () => {
       await save({ rateUnfix: true });
-      expect((await first()).reason).toContain('unfixed');
+      const rates = await query(
+        `SELECT "ITM_RATE"::float r FROM "ROJ_MEL_DATA" WHERE tenant_id=$1 AND "IT_CODE"='G'`,
+      );
+      expect(rates.map((x) => x.r)).toEqual([0]);
     });
     it('old gold whose group has no purchase account is unverified', async () => {
       await save({
