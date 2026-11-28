@@ -86,6 +86,18 @@ header; missing bank/card accounts; and observable item, group, tax rate, custom
 commission or hallmark-tax drift. Accounts the save takes from the request (a tax code without
 `TAX_AC`, a custom hallmark charge account) are read from the stored leg, and refused without it.
 
+Real desktop replay, 28 Nov 2026 (the owner's 2024-25 year, loaded as stored, aggregate results only):
+
+- Purchase: 45 of 51 vouchers match exactly; 6 are unverified by design (4 older ledger numbering, 2 on a book
+  that is not a tax-register book). No `differs`.
+- Sales: all 189 vouchers post the same money as the builder (the same account, contra account, debit and credit
+  on every leg) and their day book and GST register match. Every one is still `differs` because the older desktop
+  build that saved that year keyed its ledger legs differently (party 01, revenue 03, tax 04, cash 19/20, …); the
+  owner chose the current source's keys, which a repair would write.
+- The run found two web-wide gaps, now fixed: every Sales_Ledr / Purc_Ledr leg copies the header's `HD_VCH_NO`
+  and `MAIN_USER` (the web wrote `'00000'` and null), and a retired book (`CUR_USE` N) keeps its vouchers, which
+  the check now rebuilds as the desktop does.
+
 Coverage limitation: enumeration follows **current** BOOK_DATA membership. A book moved out of
 these families (or out of inward direction) is not covered; a clean summary is not proof that such
 books were checked. Source/posting book-name disagreement inside enumerated books is refused.

@@ -42,8 +42,8 @@ export async function deriveSalePostingsTx(
   const h = heads[0]!;
   if (!text(h.AC_CODE)) return refuse('older shape: missing party');
   const books: Row[] = await tx.$queryRawUnsafe(
-    `SELECT * FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_BOOK"=$4
-       AND coalesce(nullif(btrim("CUR_USE"::text),''),'Y') <> 'N'`,
+    // No CUR_USE filter: a retired book keeps its vouchers, and Sales_Ledr rebuilds them (Ac_Ledr.cs:64 joins on CO_BOOK).
+    `SELECT * FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_BOOK"=$4`,
     ...args.slice(0, 3),
     scope.coBook,
   );
@@ -134,7 +134,7 @@ export async function deriveSalePostingsTx(
   if (num(h.HM_TAX_AMT) && !behavior.salesWithHallmarkTax)
     return refuse('configuration drift: hallmark tax option');
 
-  const book = await resolveBookPolicyTx(tx, scope, 'SALES');
+  const book = await resolveBookPolicyTx(tx, scope, 'SALES', { includeRetired: true });
   const slot = (n: number) => resolveBookAccountTx(tx, scope, book, n);
   const slot1 = await slot(1);
   const items: Row[] = await tx.$queryRawUnsafe(
@@ -305,6 +305,8 @@ export async function deriveSalePostingsTx(
     voucherDate: h.VCH_DATE,
     taxDate: h.VCH_DATE,
     entryTime: h.VCH_TIME,
+    hdVchNo: h.HD_VCH_NO,
+    mainUser: h.MAIN_USER,
     bookName: book.bookName,
     vchType: book.vchType,
     inout: book.inout,

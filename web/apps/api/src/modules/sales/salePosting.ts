@@ -78,6 +78,9 @@ export interface SalePostingFacts {
   /** SL_DATA.VCH_DATE as saved, the TAX_DATA and ledger date; SL_DATA.VCH_TIME, the ledger's ENTRY_TIME. */
   taxDate: unknown;
   entryTime: unknown;
+  /** SL_DATA.HD_VCH_NO and MAIN_USER, which every Sales_Ledr leg copies (Ac_Ledr.cs:64 A.HD_VCH_NO, A.MAIN_USER). */
+  hdVchNo: unknown;
+  mainUser: unknown;
   bookName: string;
   vchType: string;
   inout: string;
@@ -194,6 +197,8 @@ export function salePostingRows(f: SalePostingFacts): {
   for (const line of ledger) {
     line.VCH_DATE ??= f.taxDate as any;
     line.ENTRY_TIME ??= f.entryTime as any;
+    (line as any).HD_VCH_NO ??= f.hdVchNo;
+    (line as any).MAIN_USER ??= f.mainUser;
     if (line.legType === SALE_LEG.partyBill || line.legType === SALE_LEG.cash) {
       line.LDR_NAME = f.acName;
     }

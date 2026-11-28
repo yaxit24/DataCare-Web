@@ -1890,6 +1890,8 @@ async function writeSaleTx(
     voucherDate,
     taxDate: vchDate,
     entryTime: header.VCH_TIME,
+    hdVchNo: header.HD_VCH_NO,
+    mainUser: header.MAIN_USER,
     bookName: bookPolicy.bookName,
     vchType: bookPolicy.vchType,
     inout: bookPolicy.inout,

@@ -251,6 +251,11 @@ export function salesRefreshSuite(tenant: string) {
       );
       expect(rates.map((x) => x.r)).toEqual([0]);
     });
+    it('still checks a sale in a book retired afterwards (CUR_USE N), as Sales_Ledr does', async () => {
+      await save();
+      await exec(`UPDATE "BOOK_DATA" SET "CUR_USE"='N' WHERE tenant_id=$1`);
+      expect((await first()).status).toBe('match');
+    });
     it('old gold whose group has no purchase account is unverified', async () => {
       await save({
         oldGold: [{ metal: 'G', itCode: 'OG', netWt: 1, touch: 100, rate: 6000, amount: 6000 }],

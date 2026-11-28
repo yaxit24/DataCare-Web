@@ -1417,6 +1417,11 @@ databaseDescribe('database-backed purchase voucher lifecycle', () => {
       vchNo,
     )) as Array<Record<string, any>>;
     expect(rows.length).toBeGreaterThan(0);
+    const [head] = (await owner.$queryRawUnsafe(
+      `SELECT "HD_VCH_NO" FROM "PR_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='PUR' AND "VCH_NO"=$2`,
+      TENANT,
+      vchNo,
+    )) as Array<Record<string, any>>;
 
     for (const row of rows) {
       // Desktop literals on every ledger leg.
@@ -1431,7 +1436,8 @@ databaseDescribe('database-backed purchase voucher lifecycle', () => {
         leg === '01' || leg === '17' ? 'Lifecycle Supplier' : '',
       );
       expect(row.fine_rate).toBe(0);
-      expect(String(row.HD_VCH_NO).trim()).toBe('00000');
+      // Every Purc_Ledr leg copies PR_DATA.HD_VCH_NO (Ac_Ledr.cs:377 A.HD_VCH_NO).
+      expect(String(row.HD_VCH_NO).trim()).toBe(String(head!.HD_VCH_NO).trim());
       expect(row.bill_date).toBeNull();
       /**
        * PARTY_AC_CODE names the VOUCHER'S party, and only on that party's own leg.
