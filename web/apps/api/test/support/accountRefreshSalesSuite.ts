@@ -1,0 +1,270 @@
+import { PrismaClient, withTenant } from '@datacare/db';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { createSale } from '../../src/modules/sales/sales.js';
+import {
+  accountCheck,
+  ACCOUNT_REFRESH_VERIFIED,
+} from '../../src/modules/utilities/accountRefresh.js';
+import { applyRepair, previewRepair } from '../../src/modules/utilities/dataRepair.js';
+import { assertIsolatedTestDatabase } from './isolatedDatabase.js';
+
+/** Synthetic writer -> stored-row check. No acceptance/replay claim; Apply stays disabled throughout. */
+export function salesRefreshSuite(tenant: string) {
+  const run = process.env.RUN_DB_INTEGRITY_TESTS === '1';
+  (run ? describe : describe.skip)(`Sales account preview ${tenant}`, () => {
+    const owner = new PrismaClient({
+      datasources: { db: { url: process.env.MIGRATE_DATABASE_URL ?? '' } },
+    });
+    const runtime = new PrismaClient();
+    const y = new Date().getMonth() >= 3 ? new Date().getFullYear() : new Date().getFullYear() - 1;
+    const scope = { tenantId: tenant, coCode: '01', lcCode: '01', coYear: `${y}-${y + 1}` };
+    const exec = (sql: string, ...args: unknown[]) =>
+      withTenant(owner, tenant, (tx: any) => tx.$executeRawUnsafe(sql, tenant, ...args));
+    const query = (sql: string, ...args: unknown[]): Promise<any[]> =>
+      withTenant(owner, tenant, (tx: any) => tx.$queryRawUnsafe(sql, tenant, ...args));
+    const wipe = async () => {
+      const tables: any[] = await owner.$queryRawUnsafe(
+        `SELECT table_name FROM information_schema.columns WHERE table_schema='public' AND column_name='tenant_id'`,
+      );
+      await withTenant(owner, tenant, async (tx: any) => {
+        await tx.$executeRawUnsafe(`SET LOCAL "app.allow_repair_purge"='on'`);
+        for (const { table_name } of tables)
+          await tx.$executeRawUnsafe(`DELETE FROM "${table_name}" WHERE tenant_id=$1`, tenant);
+      });
+    };
+    beforeAll(() => assertIsolatedTestDatabase());
+    beforeEach(async () => {
+      await wipe();
+      await exec(`INSERT INTO "CO_SET"(tenant_id,"CO_CODE") VALUES ($1,'01')`);
+      await exec(
+        `INSERT INTO "CO_SET_NEW"(tenant_id,"CO_CODE","SL_TDS_TAX","SALES_WITH_HMTAX","TOT_AMT_ROF") VALUES ($1,'01','N','Y',0)`,
+      );
+      await exec(
+        `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GST_TYPE")
+         VALUES ($1,'01','01','CUST','Synthetic Customer','L'),($1,'01','01','00045','Counter Cash','L')`,
+      );
+      await exec(
+        `INSERT INTO "GROUP_MAST"(tenant_id,"CO_CODE","GR_CODE","SALE_AC","PURC_AC")
+         VALUES ($1,'01','G01','SALEAC',NULL),($1,'01','G02','OTHSALE',NULL),($1,'01','G03',NULL,'OGPURC')`,
+      );
+      await exec(
+        `INSERT INTO "ITEM_MAST"(tenant_id,"CO_CODE","IT_CODE","IT_NAME","IT_TYPE","GR_CODE")
+         VALUES ($1,'01','G','Gold','G','G01'),($1,'01','O','Other','O','G02'),($1,'01','OG','Old Gold','G','G03')`,
+      );
+      // TX: a tax-invoice book; ES: an estimate book that posts the item side per line (ITM_TYPE 'A').
+      for (const [code, type, itm] of [
+        ['TX', 'T', 'G'],
+        ['ES', 'M', 'A'],
+      ]) {
+        await exec(
+          `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","BOOK_SNAME","MAIN_BOOK","BOOK_INOUT","CUR_USE","BOOK_TBL_NAME","BOOK_TYPE","ITM_TYPE")
+           VALUES ($1,'01','01',$2,$3,$4,'SALES','O','Y','SL_DATA',$5,$6)`,
+          code,
+          code,
+          code,
+          type,
+          itm,
+        );
+        for (const [i, ac] of ['CTRL', 'CASH', 'KASAR', 'ADVANCE', 'DISCAC'].entries())
+          await exec(
+            `INSERT INTO "BOOK_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","SR_NO","AC_CODE","MAIN_BOOK","BOOK_INOUT") VALUES ($1,'01','01',$2,$3,$4,'SALES','O')`,
+            code,
+            i + 1,
+            ac,
+          );
+      }
+      await exec(
+        `INSERT INTO "TAX_MAST"(tenant_id,"CO_CODE","TAX_CODE","SR_NO","TAX_GROUP","TAX_PRC","TAX_AC")
+         VALUES ($1,'01','10',0,'GST',3,'GSTLED'),($1,'01','10',1,'SGST',1.5,'GSTLED'),($1,'01','10',2,'CGST',1.5,'GSTLED'),
+                ($1,'01','10',3,'IGST',3,'GSTLED'),($1,'01','T1',0,'TCS',1,'TCSLED'),($1,'01','D1',0,'TDS',1,'TDSLED')`,
+      );
+      await exec(
+        `INSERT INTO "SRNO_MAST"(tenant_id,"CO_CODE","LC_CODE","VCH_SRNO","TAG_SRNO") VALUES ($1,'01','01',0,0)`,
+      );
+    });
+    afterAll(async () => {
+      if (run) await wipe();
+      await runtime.$disconnect();
+      await owner.$disconnect();
+    });
+    const line = {
+      itCode: 'G',
+      pcs: 1,
+      grossWt: 2,
+      netWt: 2,
+      touch: 90,
+      rate: 5000,
+      labourType: 'per_gram',
+      labourRate: 100,
+      otherAmount: 50,
+    };
+    const save = async (overrides: Record<string, any> = {}, lines: any[] = [line]) => {
+      const saved = await createSale(
+        runtime,
+        {
+          scope: { ...scope, coBook: 'TX' },
+          mainUser: 'tester',
+          acCode: 'CUST',
+          acName: 'Synthetic Customer',
+          vchDate: `${y}-06-10`,
+          taxRatePct: 3,
+          taxCode: '10',
+          interState: false,
+          ...overrides,
+        } as any,
+        lines,
+      );
+      return String(saved.vchNo).padStart(5, '0');
+    };
+    const check = () => accountCheck(runtime, 'sales', scope, { limit: 100 });
+    const first = async () =>
+      (await check()).vouchers[0] ??
+      (await accountCheck(runtime, 'sales', scope, { status: 'match' })).vouchers[0]!;
+    const snapshot = () =>
+      query(
+        `SELECT * FROM (SELECT 'SL_DATA' t,to_jsonb(t) r FROM "SL_DATA" t WHERE tenant_id=$1 UNION ALL SELECT 'SL_DETL',to_jsonb(t) FROM "SL_DETL" t WHERE tenant_id=$1 UNION ALL SELECT 'MAIN_STOCK',to_jsonb(t) FROM "MAIN_STOCK" t WHERE tenant_id=$1 UNION ALL SELECT 'BILL_OS_DATA',to_jsonb(t) FROM "BILL_OS_DATA" t WHERE tenant_id=$1) q ORDER BY t,r::text`,
+      );
+    it.each([
+      ['ordinary', {}],
+      ['estimate line path', { scope: { ...scope, coBook: 'ES' } }],
+      ['cash', { cashAmt: 200 }],
+      ['cheque', { chequeAmt: 700, bankAc: 'BANKAC', chequeNo: '111' }],
+      ['card', { cardAmt: 500, cardAc: 'CARDAC' }],
+      [
+        'UPI rows',
+        {
+          upiRows: [
+            { acCode: 'UPIA', amount: 100 },
+            { acCode: 'UPIB', amount: 200 },
+          ],
+        },
+      ],
+      ['kasar with points', { kasarAmount: 5, pointValue: 7 }],
+      ['discount', { discountAmount: 100 }],
+      ['TCS', { tcsCode: 'T1', tcsAmount: 12 }],
+      ['hallmark', { hallmarkAmount: 100, hmTaxPct: 3 }],
+      ['positive round-off', { roundOffAmount: 0.2 }],
+      ['negative round-off', { roundOffAmount: -0.8 }],
+      [
+        'old gold',
+        { oldGold: [{ metal: 'G', itCode: 'OG', netWt: 1, touch: 100, rate: 6000, amount: 6000 }] },
+      ],
+      ['cash paid back', { cashAmt: 200, cashPaid: 40 }],
+    ])('writer %s checks clean', async (_label, overrides) => {
+      await save(overrides as any);
+      const before = await snapshot();
+      const v = await first();
+      expect(v.reason ?? '').toBe('');
+      expect(v.status).toBe('match');
+      expect(await snapshot()).toEqual(before);
+    });
+    it('checks a TDS sale', async () => {
+      await exec(`UPDATE "CO_SET_NEW" SET "SL_TDS_TAX"='Y' WHERE tenant_id=$1`);
+      await save({ tdsCode: 'D1', tdsPct: 1, discountAmount: 37.5 });
+      expect((await first()).status).toBe('match');
+    });
+    it('checks interstate and multi-line, mixed-group sales', async () => {
+      await exec(`UPDATE "AC_MAST" SET "AC_GST_TYPE"='I' WHERE tenant_id=$1 AND "AC_CODE"='CUST'`);
+      await save({ interState: true });
+      await save({ scope: { ...scope, coBook: 'ES' }, interState: true }, [
+        line,
+        { itCode: 'O', pcs: 1, grossWt: 0, netWt: 0, otherAmount: 300 },
+      ]);
+      expect((await check()).summary.match).toBe(2);
+    });
+    it('checks a counter-cash sale', async () => {
+      await save({ acCode: '00045', acName: 'Counter Cash', cashAmt: 11000 });
+      expect((await first()).status).toBe('match');
+    });
+    it.each(['AC_DATA', 'ROJ_MEL_DATA', 'TAX_DATA'])(
+      'detects damaged %s without changing source rows',
+      async (table) => {
+        await save();
+        const before = await snapshot();
+        await exec(`DELETE FROM "${table}" WHERE tenant_id=$1`);
+        expect((await first()).status).toBe('differs');
+        expect(await snapshot()).toEqual(before);
+      },
+    );
+    it('detects a changed amount and refuses apply for this preview-only family', async () => {
+      await save();
+      await exec(`UPDATE "AC_DATA" SET "DR_AMT"="DR_AMT"+1 WHERE tenant_id=$1 AND "DR_AMT">0`);
+      expect((await first()).status).toBe('differs');
+      expect(ACCOUNT_REFRESH_VERIFIED.has('sales')).toBe(false);
+      const p = await previewRepair(runtime, 'data-refresh-account-sales', scope, 'test');
+      const before = await query(
+        `SELECT to_jsonb(t) r FROM "AC_DATA" t WHERE tenant_id=$1 ORDER BY "LEDR_KEY"`,
+      );
+      await expect(
+        applyRepair(runtime, 'data-refresh-account-sales', scope, {
+          previewHash: p.previewHash,
+          operator: 'test',
+          confirmation: 'data-refresh-account-sales 01',
+          reason: 'must refuse',
+        } as any),
+      ).rejects.toMatchObject({ code: 'preview-only' });
+      expect(
+        await query(`SELECT to_jsonb(t) r FROM "AC_DATA" t WHERE tenant_id=$1 ORDER BY "LEDR_KEY"`),
+      ).toEqual(before);
+    });
+    const mutations: Array<[string, string, string]> = [
+      [
+        'tax component drift',
+        `UPDATE "TAX_MAST" SET "TAX_PRC"=5 WHERE tenant_id=$1 AND "SR_NO"=0`,
+        'configuration drift',
+      ],
+      [
+        'customer GST type drift',
+        `UPDATE "AC_MAST" SET "AC_GST_TYPE"='I' WHERE tenant_id=$1`,
+        'configuration drift',
+      ],
+      [
+        'card adjustment drift',
+        `UPDATE "SL_DATA" SET "CARD_ADJ"='Y' WHERE tenant_id=$1`,
+        'card commission',
+      ],
+      ['credit note', `UPDATE "SL_DATA" SET "CRNT_ADJ_AMT"=10 WHERE tenant_id=$1`, 'credit-note'],
+      ['UPI disagreement', `UPDATE "SL_DATA" SET "UPI_AMT"=10 WHERE tenant_id=$1`, 'UPI'],
+      ['gapped serial', `UPDATE "SL_DETL" SET "SR_NO"=2 WHERE tenant_id=$1`, 'serials'],
+      ['missing item', `DELETE FROM "ITEM_MAST" WHERE tenant_id=$1`, 'item'],
+      ['tax split', `UPDATE "SL_DATA" SET "CGST_TAX"=99 WHERE tenant_id=$1`, 'tax splits'],
+      ['header net', `UPDATE "SL_DATA" SET "NET_AMT"="NET_AMT"+1 WHERE tenant_id=$1`, 'header net'],
+      ['bill total', `UPDATE "SL_DATA" SET "TOT_AMT"="TOT_AMT"+5 WHERE tenant_id=$1`, 'bill total'],
+    ];
+    it.each(mutations)('%s is unverified and not a repair target', async (_name, sql, reason) => {
+      await save();
+      await exec(sql);
+      const before = await snapshot();
+      const c = await check();
+      expect(c.vouchers[0]?.status).toBe('unverified');
+      expect(c.vouchers[0]?.reason).toContain(reason);
+      expect(
+        (await previewRepair(runtime, 'data-refresh-account-sales', scope, 'test')).diffs,
+      ).toEqual([]);
+      expect(await snapshot()).toEqual(before);
+    });
+    it('an unfixed sale is unverified: its day-book rate is not stored', async () => {
+      await save({ rateUnfix: true });
+      expect((await first()).reason).toContain('unfixed');
+    });
+    it('old gold whose group has no purchase account is unverified', async () => {
+      await save({
+        oldGold: [{ metal: 'G', itCode: 'OG', netWt: 1, touch: 100, rate: 6000, amount: 6000 }],
+      });
+      await exec(`UPDATE "GROUP_MAST" SET "PURC_AC"=NULL WHERE tenant_id=$1`);
+      expect((await first()).reason).toContain('old metal');
+    });
+    it('retains stored wall-clock date on a non-UTC server', async () => {
+      await save();
+      await exec(
+        `UPDATE "SL_DATA" SET "VCH_TIME"=$2::timestamp WHERE tenant_id=$1`,
+        `${y}-06-10 23:59:47`,
+      );
+      await exec(
+        `UPDATE "AC_DATA" SET "ENTRY_TIME"=$2::timestamp WHERE tenant_id=$1`,
+        `${y}-06-10 23:59:47`,
+      );
+      expect((await first()).status).toBe('match');
+    });
+  });
+}
