@@ -139,7 +139,12 @@ type Cookie = string;
       errors: [{ row: 1, error: 'error' }],
     });
 
-    const diff = diffTenant(before, await snapshot());
+    // The audit row is written in the onResponse hook, after the reply reaches the client: wait for all four.
+    let diff = diffTenant(before, await snapshot());
+    for (let i = 0; i < 40 && (diff.added.audit_log ?? []).length < 4; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      diff = diffTenant(before, await snapshot());
+    }
     const { audit_log: audits = [], ...nonAuditAdded } = diff.added;
     expect({ added: nonAuditAdded, removed: diff.removed }).toEqual({ added: {}, removed: {} });
     expect(audits).toHaveLength(4);
