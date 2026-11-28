@@ -51,7 +51,6 @@ import {
 } from '@datacare/core';
 import { resolveTaxPolicyTx } from '../shared/taxPolicy.js';
 import { postedSaleLine, withSaleGhat } from './saleLinePosting.js';
-import { gstTaxRows } from '../shared/taxDataRows.js';
 import { oldMetalHeaderTotals } from '@datacare/core';
 import {
   checkSaleOrdersTx,
@@ -73,7 +72,6 @@ import {
 } from '../shared/counterStockPolicy.js';
 import { resolveRoundingPolicyTx } from '../shared/roundingPolicyLoader.js';
 import type { RoundingPolicy } from '../shared/roundingPolicy.js';
-import { buildSaleRojmel, rojmelMetalFor } from '../shared/rojmel.js';
 import {
   generatedLabourRate,
   resolveSettingsBehaviorTx,
@@ -86,8 +84,9 @@ import { tenderThresholdDecision } from '../finance/tender.js';
 import type { LineLeg } from '../posting/lineLegs.js';
 import { clearedSaleLegsTx, restoreSaleClearingTx } from './saleBankClearing.js';
 import { SALE_LEG, buildSaleLedger, saleRoundingBound, saleRoundingResidue } from './saleLedger.js';
+import { buildSaleFineLedger, salePostingRows } from './salePosting.js';
 
-export { SALE_LEG, buildSaleLedger, saleRoundingResidue };
+export { SALE_LEG, buildSaleLedger, buildSaleFineLedger, saleRoundingResidue };
 import { deleteLinkedPurchasesForSaleTx } from '../purchase/linkedPurchase.js';
 import {
   linkedCashPartyRefusal,
@@ -406,31 +405,6 @@ export function computeLine(
   // NET_AMT is the 2 dp sum, not re-rounded (TR_SALE.cs:11548/:11570; oracle total.stone 66863.50).
   const net = calcLineNet({ metal: metalRounded, labour: labourRounded, other: line.otherAmount });
   return { fine, metal: metalRounded, labour: labourRounded, net, labourRate };
-}
-
-/** Desktop Sales_Ledr leg 38: one customer fine-credit row per unfixed sale detail. */
-export function buildSaleFineLedger(p: {
-  key: VoucherKey;
-  acCode: string;
-  vchType?: string;
-  rateUnfix?: boolean;
-  lines: Array<{ metal: string; saleAc: string; fine: number }>;
-}): LedgerLine[] {
-  if (!p.rateUnfix) return [];
-  return p.lines
-    .filter((line) => round3s(line.fine) !== 0)
-    .map((line) => ({
-      ...p.key,
-      VCH_TYPE: p.vchType ?? 'SALE',
-      AC_CODE: p.acCode,
-      LD_CODE: line.saleAc,
-      IT_TYPE: line.metal,
-      SIGN: '-',
-      FINE_WT: round3s(line.fine),
-      FINE_RATE: 0,
-      DR_AMT: 0,
-      CR_AMT: 0,
-    }));
 }
 
 /** Allocate the bill taxable across distinct per-group income accounts, proportional to each group's
@@ -1676,74 +1650,6 @@ async function writeSaleTx(
       ? await resolveBookAccountTx(tx, input.scope, bookPolicy, 5)
       : '';
 
-  const ledger = isSalesQuotation
-    ? []
-    : buildSaleLedger({
-        key,
-        acCode: input.acCode,
-        salesAc,
-        taxAc,
-        roundAc,
-        controlAc,
-        rateUnfix: input.rateUnfix,
-        vchType: bookPolicy.vchType,
-        totals: { ...totals, total: grandWithTcs },
-        tds: { ac: tdsAc, amount: tdsAmt },
-        incomeLegs,
-        charges: [
-          { legType: SALE_LEG.tcs, ac: tcsAc, amount: tcs },
-          { legType: SALE_LEG.hallmark, ac: input.hmChargeAc ?? 'HMCHRG', amount: hmAmt },
-          { legType: SALE_LEG.hallmarkTax, ac: taxAc, amount: hmTax },
-        ],
-        discountAc,
-        roundOff: { ac: discountAc, amount: roundOffAmt },
-        payments: {
-          cash: { ac: cashAc, amount: postedCash },
-          cheque: { ac: bankAc, amount: chequeAmt },
-          card: { ac: cardAc, amount: cardLegs },
-          upi: upiLegs,
-          // SL_ORD_ADJ rows whose order account is the advance account 00020 (Ac_Ledr.cs:131-133).
-          orders: orderRows.map((row) => ({
-            ac: row.ordAcCode,
-            amount: row.ordAcCode === '00020' ? row.amount : 0,
-          })),
-          oldMetal: valuedOldMetal.map((metal, i) => ({
-            ac: purcAcByItem.get(oldMetalItems[i] ?? '') ?? input.oldGoldAc ?? 'OLDGOLD',
-            amount: metal.amount,
-          })),
-          // KASAR_AMT + POINT_VAL (Ac_Ledr.cs:151-153).
-          kasar: { ac: kasarAc, amount: round2s(kasar + pointValue) },
-          cashPaid: { ac: cashPaidAc, amount: cashPaidLegs, bookType: saleBookTypes.bookType },
-        },
-      });
-  if (!isSalesQuotation) {
-    ledger.push(
-      ...buildSaleFineLedger({
-        key,
-        acCode: input.acCode,
-        vchType: bookPolicy.vchType,
-        rateUnfix: input.rateUnfix,
-        lines: computed.map((c) => ({
-          metal: metalByItem[String(c.in.itCode).trim()] ?? 'G',
-          saleAc: saleAcByItem[String(c.in.itCode).trim()] ?? salesAc,
-          fine: c.calc.fine,
-        })),
-      }),
-    );
-    assertVoucherBalanced(ledger, roundingResidue);
-    // BILL_NO on the voucher's money legs is SL_DATA.BILL_NO (Ac_Ledr.cs:64-163 select A.BILL_NO); the old-metal pair
-    // (:135-137) and the unfixed fine leg (:165) write ''.
-    for (const line of ledger)
-      if (line.FINE_WT == null && line.BILL_NO == null) line.BILL_NO = header.BILL_NO;
-    // LDR_NAME is SL_DATA.AC_NAME on the party's bill leg (Ac_Ledr.cs:64, leg 01) and on the cash account's debit
-    // (Ac_Ledr.cs:141, leg 26); every other sale leg writes '' (Ac_Ledr.cs:13 default).
-    for (const line of ledger) {
-      if (line.legType === SALE_LEG.partyBill || line.legType === SALE_LEG.cash) {
-        line.LDR_NAME = input.acName ?? '';
-      }
-    }
-  }
-
   Object.assign(header, {
     CASH_AMT: postedCash,
     CARD_AMT: cardAmt,
@@ -1828,58 +1734,6 @@ async function writeSaleTx(
 
   // Satellite tables the desktop TR_SALE also writes: tax register + bill outstanding.
   const vchDate = header.VCH_DATE;
-  // TAX_DATA: desktop writes SEPARATE CGST+SGST rows (intra) or one IGST row (inter) — Ac_Tax.Sales_GST.
-  const taxBase = {
-    ...key,
-    TRAN_TYPE: 'S',
-    BOOK_NAME: bookPolicy.bookName,
-    VCH_DATE: vchDate,
-    AC_CODE: input.acCode,
-    PARTY_NAME: input.acName ?? null,
-    NET_AMT: totals.taxable,
-    DISC_AMT: totals.discount,
-    TOT_AMT: totals.total,
-    TAX_SIGN: '+',
-    TAX_CODE: taxPolicy.taxCode,
-  };
-  // TAX_TYPE, TAX_PRC and SR_NO come from the tax code's COMPONENT rows (Ac_Tax.Sales_GST :92-96; G90 for
-  // the other families). Confirmed by data: all 184 real TAX_DATA rows are two per voucher, SGST at SR_NO 1
-  // then CGST at SR_NO 2. Inter-state has no rows in that dataset, so its SR_NO 3 and full amount rest on the
-  // source alone.
-  const taxRows = gstTaxRows(taxBase, taxPolicy, {
-    interState,
-    ratePct: input.taxRatePct,
-    igst: totals.igst,
-    sgst: totals.sgst,
-    cgst: totals.cgst,
-  });
-  if (hmAmt > 0 && hmTax > 0) {
-    const hmBase = { ...taxBase, NET_AMT: hmAmt };
-    if (interState)
-      taxRows.push({
-        ...hmBase,
-        SR_NO: taxRows.length + 1,
-        TAX_TYPE: taxPolicy.taxGroup,
-        TAX_PRC: hmTaxPct,
-        TAX_AMT: hmIgst,
-      });
-    else {
-      taxRows.push({
-        ...hmBase,
-        SR_NO: taxRows.length + 1,
-        TAX_TYPE: taxPolicy.taxGroup,
-        TAX_PRC: round2s(hmTaxPct / 2),
-        TAX_AMT: hmCgst,
-      });
-      taxRows.push({
-        ...hmBase,
-        SR_NO: taxRows.length + 1,
-        TAX_TYPE: taxPolicy.taxGroup,
-        TAX_PRC: round2s(hmTaxPct / 2),
-        TAX_AMT: hmSgst,
-      });
-    }
-  }
   /**
    * TAX_DATA is the GST register of TAX-INVOICE books only. Every non-UAE Sales_GST insert (Ac_Tax.cs:92-98) filters
    * `B.BOOK_TYPE = 'T' AND A.CO_BOOK NOT IN ('099','199') AND A.NET_AMT <> 0`, so an estimate book ('M') writes no
@@ -2026,107 +1880,92 @@ async function writeSaleTx(
         input.scope.lcCode,
       )
     : [];
-  const rojmelRows = buildSaleRojmel(
-    {
-      scope: { coCode: input.scope.coCode, lcCode: input.scope.lcCode, coYear: key.CO_YEAR },
-      key,
-      coBook: key.CO_BOOK,
-      vchNo: key.VCH_NO,
-      vchDate: voucherDate,
-      vchType: bookPolicy.vchType,
-      bookName: bookPolicy.bookName,
-      partyName: input.acName ?? '',
-      partyCode: input.acCode,
-      partyMasterName: text(oldMetalParty[0]?.name),
-      voucherDescription: text(header.VCH_DESC),
-    },
-    computed.map((c, idx) => {
+  const { ledger, rojmelRows, taxRows } = salePostingRows({
+    key,
+    acCode: input.acCode,
+    acName: input.acName ?? '',
+    taxPartyName: input.acName ?? null,
+    billNo: header.BILL_NO,
+    voucherDescription: text(header.VCH_DESC),
+    voucherDate,
+    taxDate: vchDate,
+    entryTime: header.VCH_TIME,
+    hdVchNo: header.HD_VCH_NO,
+    mainUser: header.MAIN_USER,
+    bookName: bookPolicy.bookName,
+    vchType: bookPolicy.vchType,
+    inout: bookPolicy.inout,
+    bookType: saleBookTypes.bookType,
+    rateUnfix: !!input.rateUnfix,
+    totals,
+    grand: grandWithTcs,
+    incomeLegs,
+    lines: computed.map((c, idx) => {
       const item = String(c.in.itCode ?? '').trim();
       return {
-        lineNo: idx + 1,
+        itCode: item,
         revenueAc: saleAcByItem[item] ?? salesAc,
-        amount: c.calc.net,
-        metal: rojmelMetalFor(metalByItem[item] ?? c.in.metal),
+        metal: metalByItem[item],
+        requestMetal: c.in.metal,
+        itemName: nameByItem[item] ?? '',
+        fine: c.calc.fine,
+        net: c.calc.net,
         pcs: num(c.in.pcs),
         grossWt: num(c.in.grossWt),
         netWt: num(c.in.netWt),
-        rate: num(c.in.rate),
-        // Ac_Rojmel.Sales_Rojmel copies these from SL_DETL onto the day-book row. All 245 real sale
-        // metal rows carry IT_DESC / IT_CODE / NET_AMT and 237 of 245 carry LBR_AMT, so leaving them
-        // blank was a measurable gap. Reading them off the persisted detail row keeps the two
-        // projections from drifting apart.
-        itemCode: item,
-        itemName: nameByItem[item] ?? '',
-        labourRate: num((detailRows[idx] as any)?.LBR_RATE),
-        // ITM_AMT is the METAL amount, not the line total. Verified against the real database: on book 027
-        // ROJ_MEL_DATA.ITM_AMT mirrors SL_DETL.ITM_AMT exactly (354.00 where the line net is 428.00), and it
-        // is 0.00 on a labour-only line where the whole value is making charges.
-        //
-        // This call site read LBR_AMT and NET_AMT from the persisted detail row but omitted ITM_AMT, so the
-        // builder's `l.itemAmount ?? l.amount` fell back to the line NET - writing 1087.00 on a labour-only
-        // line whose metal amount is zero, and 428.21 where the metal is 354.20. Taken from the same place as
-        // its neighbours so the three stay consistent.
-        itemAmount: num((detailRows[idx] as any)?.ITM_AMT),
-        labourAmount: num((detailRows[idx] as any)?.LBR_AMT),
-        otherAmount: num((detailRows[idx] as any)?.OTH_AMT),
-        netAmount: num((detailRows[idx] as any)?.NET_AMT) || c.calc.net,
+        // Sales_Rojmel copies SL_DETL.ITM_RATE (Ac_Rojmel.cs:35 A.ITM_RATE), 0 on an unfixed line.
+        rate: num((detailRows[idx] as any)?.ITM_RATE),
+        detail: detailRows[idx] as Record<string, unknown>,
       };
     }),
-    // The party row exists ONLY when the bill is outstanding, and its side follows the sign. Measured
-    // on the real database: of 47 sales with BILL_OS = 0, ZERO carry a party row; of 42 with
-    // BILL_OS <> 0, all 42 do. A fully settled bill leaves no receivable for a day book to show.
-    {
+    accounts: {
+      salesAc,
+      controlAc,
       taxAc,
-      taxAmount: totals.tax,
-      partyAmount: billOS,
-      partyAccount: controlAc,
-      // Ac_Rojmel.Sales_Rojmel guards each of these with `AND <column> <> 0`, so a sale settled wholly in
-      // cash emits none of them. Identified by matching real amounts against SL_DATA across the sale
-      // books: cheque 17/17 = CHQ_AMT, kasar 100/100 = KASAR_AMT, advance 23/23 = ADV_AMT on the book's
-      // advance slot. Old metal comes from SL_PR_DETL and keeps its weight even though IT_TYPE is 'A',
-      // so the day book shows metal taken in exchange without counting it as a metal sale.
-      settlements: [
-        { kind: 'cheque' as const, account: bankAc, amount: chequeAmt },
-        // Card :92 (CARD_ADJ = 'N' OR BOOK_TYPE = 'M', as the ledger's card leg), card net of commission :104
-        // (CARD_ADJ = 'Y'), UPI per UPI_DATA row :106, discount slot 5 :98, kasar slot 3 KASAR_AMT+POINT_VAL :94.
-        { kind: 'card' as const, account: cardAc, amount: cardLegs },
-        {
-          kind: 'cardAdjusted' as const,
-          account: cardAc,
-          amount:
-            behavior.cardCommissionAdjustment && cardAmt !== 0
-              ? round2s(cardAmt - num(header.CARD_COM_AMT))
-              : 0,
-        },
-        ...upiLegs.map((row) => ({
-          kind: 'upi' as const,
-          account: row.ac,
-          amount: row.amount,
-          lineNo: row.srNo,
-        })),
-        { kind: 'discount' as const, account: discountAc, amount: totals.discount },
-        { kind: 'kasar' as const, account: kasarAc, amount: round2s(kasar + pointValue) },
-        { kind: 'advance' as const, account: advanceAc, amount: orderAdjust },
-        // :102 the typed ROF_AMT on slot 5. SOURCE-ONLY: this company's data has ROF_AMT non-zero on zero of 190
-        // sales, so there is no real row to check the shape against.
-        { kind: 'roundOff' as const, account: discountAc, amount: roundOffAmt },
-        ...oldGoldDetl.map((g, i) => ({
-          kind: 'oldMetal' as const,
-          account: purcAcByItem.get(String(g.IT_CODE)) ?? input.oldGoldAc ?? 'OLDGOLD',
-          amount: num((g as any).NET_AMT),
-          lineNo: i + 1,
-          pcs: num((g as any).ITM_PCS),
-          grossWt: num((g as any).ITM_GWT),
-          netWt: num((g as any).ITM_NWT),
-          touch: num((g as any).ITM_TOUCH),
-          fine: num((g as any).ITM_FINE),
-          description: text(g.IT_DESC), // SL_PR_DETL.IT_DESC (:100), e.g. 'OLD SILVER'
-          itemCode: String((g as any).IT_CODE ?? ''),
-        })),
-      ],
+      roundAc,
+      tdsAc,
+      tcsAc,
+      hmChargeAc: input.hmChargeAc ?? 'HMCHRG',
+      discountAc,
+      cashAc,
+      cashPaidAc,
+      bankAc,
+      cardAc,
+      kasarAc,
+      advanceAc,
     },
-    bookPolicy.inout !== 'I', // outward for a sale; an inward book mirrors the direction
-  );
+    tdsAmt,
+    tcs,
+    hm: { amount: hmAmt, tax: hmTax, taxPct: hmTaxPct, cgst: hmCgst, sgst: hmSgst, igst: hmIgst },
+    roundOffAmt,
+    postedCash,
+    chequeAmt,
+    cardLegs,
+    cardAdjusted:
+      behavior.cardCommissionAdjustment && cardAmt !== 0
+        ? round2s(cardAmt - num(header.CARD_COM_AMT))
+        : 0,
+    upiLegs,
+    orders: orderRows,
+    orderAdjust,
+    oldMetal: oldGoldDetl.map((g, i) => ({
+      row: g as Record<string, unknown>,
+      ac: purcAcByItem.get(oldMetalItems[i] ?? '') ?? input.oldGoldAc ?? 'OLDGOLD',
+      amount: valuedOldMetal[i]!.amount,
+    })),
+    partyMasterName: text(oldMetalParty[0]?.name),
+    kasar,
+    pointValue,
+    cashPaidLegs,
+    billOS,
+    tax: {
+      policy: taxPolicy,
+      interState,
+      ratePct: input.taxRatePct,
+      writesRegister: writesTaxRegister,
+    },
+  });
+  assertVoucherBalanced(ledger, roundingResidue);
 
   await postVoucherTx(tx, tenantId, {
     ledger: { table: 'AC_DATA', lines: ledger },

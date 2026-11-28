@@ -66,7 +66,12 @@ export async function resolveBookPolicyTx(
   tx: any,
   scope: VoucherScope,
   workflow: BookWorkflow,
-  options: { requireExplicitMainBook?: boolean; expectedTable?: string } = {},
+  options: {
+    requireExplicitMainBook?: boolean;
+    expectedTable?: string;
+    /** Data Refresh rebuilds a retired book's (CUR_USE 'N') vouchers as the desktop builders do; writers never set it. */
+    includeRetired?: boolean;
+  } = {},
 ): Promise<BookPolicy> {
   const expected = workflowPolicy[workflow];
   // An A or B request may not load, post or delete through a book of the other data type (bookDataType.ts).
@@ -75,7 +80,7 @@ export async function resolveBookPolicyTx(
     `SELECT "CO_BOOK","BOOK_SNAME","BOOK_NAME","MAIN_BOOK","BOOK_INOUT","BOOK_TBL_NAME"
        FROM "BOOK_DATA"
       WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_BOOK"=$4
-        AND coalesce(nullif(btrim("CUR_USE"::text),''),'Y') <> 'N'
+        ${options.includeRetired ? '' : `AND coalesce(nullif(btrim("CUR_USE"::text),''),'Y') <> 'N'`}
       ORDER BY row_id LIMIT 2`,
     scope.tenantId,
     scope.coCode,

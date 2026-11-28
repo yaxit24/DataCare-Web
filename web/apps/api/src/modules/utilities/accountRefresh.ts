@@ -1,4 +1,5 @@
 import { derivePurchasePostingsTx, PURCHASE_REFRESH_BOOKS } from '../purchase/purchaseRefresh.js';
+import { deriveSalePostingsTx, SALE_REFRESH_BOOKS } from '../sales/saleRefresh.js';
 import { createHash } from 'node:crypto';
 import {
   assertPeriodOpen,
@@ -804,5 +805,28 @@ registerAccountRefreshFamily({
     'Ac_Ledr.cs:377-476 Purc_Ledr; Ac_Rojmel.cs:115-177 Purc_Rojmel; Ac_Tax.cs:111-132 Purc_GST',
   derive: derivePurchasePostingsTx,
   // Framework locks PR_DATA FOR UPDATE, the same lock as persistedPurchaseHeaderTx.
+  lock: async () => {},
+});
+
+registerAccountRefreshFamily({
+  id: 'sales',
+  title: 'Sales',
+  mainBook: SALE_REFRESH_BOOKS,
+  headerTable: 'SL_DATA',
+  // Only these sources derive postings. No stock, tag, order or outstanding rows are read or locked.
+  versionTables: [
+    'SL_DATA',
+    'SL_DETL',
+    'SL_PR_DETL',
+    'UPI_DATA',
+    'SL_ORD_ADJ',
+    'AC_DATA',
+    'ROJ_MEL_DATA',
+    'TAX_DATA',
+  ],
+  desktopSource:
+    'Ac_Ledr.cs:61-172 Sales_Ledr; Ac_Rojmel.cs:61-113 Sales_Rojmel; Ac_Tax.cs:92-98 Sales_GST',
+  derive: deriveSalePostingsTx,
+  // Framework locks SL_DATA FOR UPDATE, as the sale's edit and delete do (persistedSaleHeaderTx).
   lock: async () => {},
 });

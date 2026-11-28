@@ -408,6 +408,9 @@ export function purchasePostInput(
   for (const line of ledger) {
     line.VCH_DATE = h.VCH_DATE;
     line.ENTRY_TIME = h.VCH_TIME;
+    // Every Purc_Ledr leg copies the header's HD_VCH_NO and MAIN_USER (Ac_Ledr.cs:377-476 A.HD_VCH_NO, A.MAIN_USER).
+    (line as any).HD_VCH_NO ??= h.HD_VCH_NO;
+    (line as any).MAIN_USER ??= h.MAIN_USER;
     if (line.legType === PURC_LEG.party || line.legType === PURC_LEG.settleCash)
       line.LDR_NAME = supplierName;
   }

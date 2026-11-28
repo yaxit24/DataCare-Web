@@ -59,6 +59,7 @@ Families and their state (`ACCOUNT_REFRESH_VERIFIED` in `web/apps/api/src/module
 | Fine Jv   | `data-refresh-account-fine-jv`   | `fineJvPostInput` (Contra_Ledr `Ac_Ledr.cs:846-848`, Contra_Rojmel `Ac_Rojmel.cs:342-344`)                             | yes   | yes                   |
 | Cash/Bank | `data-refresh-account-cash-bank` | `cashBankPostInput` (Cash_Ledr / Bank_Ledr `Ac_Ledr.cs:565-610`, Cash_Rojmel / Bank_Rojmel `Ac_Rojmel.cs:179-219`)     | yes   | yes                   |
 | Purchase  | `data-refresh-account-purchase`  | `purchasePostInput` (Purc_Ledr `Ac_Ledr.cs:377-476`, Purc_Rojmel `Ac_Rojmel.cs:115-177`, Purc_GST `Ac_Tax.cs:111-132`) | yes   | **no — preview only** |
+| Sales     | `data-refresh-account-sales`     | `salePostInput` (Sales_Ledr `Ac_Ledr.cs:61-172`, Sales_Rojmel `Ac_Rojmel.cs:61-113`, Sales_GST `Ac_Tax.cs:92-98`)      | yes   | **no — preview only** |
 
 Purchase checks inward `PURCHASE`, `TAG PURCHASE` and `CON PUR` stored `PR_DATA`/`PR_DETL`
 through the same pure posting builder as the writer. Apply remains disabled pending complete
@@ -73,6 +74,29 @@ positional HM/payment legs; unrecoverable day-book labour-rate histories; and ob
 group, labour, tax/TCS, hallmark or TDS configuration drift. Complete HM debit/credit evidence can
 recover a custom charge account. An account mismatch is conservatively unverified because the
 stored rows cannot distinguish an old setting from tampering. TCS uses its saved amount.
+
+Sales checks `SALES` books from the stored `SL_DATA`, `SL_DETL`, `SL_PR_DETL`, `UPI_DATA` and
+`SL_ORD_ADJ` rows through `salePostInput`, the builder the sale save posts through. Apply remains
+disabled until a replay of real desktop sales checks clean. Quotations, Sales Return, Wholesale and
+Tour sales are outside this slice. Sales reports **unverified**, with no repair target, for a header
+or detail shape the builder cannot read (serials, nonfinite amounts, header net or bill total that
+disagree with the stored details under the rounding policy, inconsistent tax splits); credit-note,
+scheme or outstanding-adjustment settlements; UPI or order-advance rows that disagree with the
+header; missing bank/card accounts; and observable item, group, tax rate, customer GST type, card
+commission or hallmark-tax drift. Accounts the save takes from the request (a tax code without
+`TAX_AC`, a custom hallmark charge account) are read from the stored leg, and refused without it.
+
+Real desktop replay, 28 Nov 2026 (the owner's 2024-25 year, loaded as stored, aggregate results only):
+
+- Purchase: 45 of 51 vouchers match exactly; 6 are unverified by design (4 older ledger numbering, 2 on a book
+  that is not a tax-register book). No `differs`.
+- Sales: all 189 vouchers post the same money as the builder (the same account, contra account, debit and credit
+  on every leg) and their day book and GST register match. Every one is still `differs` because the older desktop
+  build that saved that year keyed its ledger legs differently (party 01, revenue 03, tax 04, cash 19/20, …); the
+  owner chose the current source's keys, which a repair would write.
+- The run found two web-wide gaps, now fixed: every Sales_Ledr / Purc_Ledr leg copies the header's `HD_VCH_NO`
+  and `MAIN_USER` (the web wrote `'00000'` and null), and a retired book (`CUR_USE` N) keeps its vouchers, which
+  the check now rebuilds as the desktop does.
 
 Coverage limitation: enumeration follows **current** BOOK_DATA membership. A book moved out of
 these families (or out of inward direction) is not covered; a clean summary is not proof that such

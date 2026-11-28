@@ -387,6 +387,31 @@ const ACCOUNT_FAMILIES = {
       'TEMP_BOOK_DATA',
     ],
   },
+  sales: {
+    title: 'Sales',
+    coBook: 'SL',
+    endpoint: '/api/sales',
+    applies: false,
+    body: (date) => ({
+      coBook: 'SL',
+      vchDate: date,
+      acCode: PARTIES.local.code,
+      taxRatePct: 0,
+      interState: false,
+      lines: [{ itCode: ITEMS.gold.code, pcs: 1, grossWt: 1, netWt: 1, touch: 100, rate: 100 }],
+    }),
+    tables: [
+      'SL_DATA',
+      'SL_DETL',
+      'SL_IDTL',
+      'MAIN_STOCK',
+      'AC_DATA',
+      'ROJ_MEL_DATA',
+      'TAX_DATA',
+      'BILL_OS_DATA',
+      'TEMP_BOOK_DATA',
+    ],
+  },
   contra: {
     title: 'Contra',
     coBook: 'CON',
@@ -1402,6 +1427,21 @@ export const dataRefresh = {
         const result = await accountFamilyLifecycle(ctx, 'purchase');
         return {
           observation: `Purchase PR/${result.vchNo}: preview detected the damaged amount; Apply was unavailable and direct apply refused`,
+          expected: result.first.diffs,
+          database: { writer: result.writer, unchangedDamaged: result.repaired },
+          downstream: { preview: result.second.detail.summary },
+        };
+      },
+    ),
+    C(
+      'account.sales-preview-only',
+      'T07',
+      'mutation',
+      'Sales_Ledr Ac_Ledr.cs:61-172; Sales_Rojmel Ac_Rojmel.cs:61-113; Sales_GST Ac_Tax.cs:92-98; Sales apply remains disabled',
+      async (ctx) => {
+        const result = await accountFamilyLifecycle(ctx, 'sales');
+        return {
+          observation: `Sales SL/${result.vchNo}: preview detected the damaged amount; Apply was unavailable and direct apply refused`,
           expected: result.first.diffs,
           database: { writer: result.writer, unchangedDamaged: result.repaired },
           downstream: { preview: result.second.detail.summary },
