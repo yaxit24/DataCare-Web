@@ -30,7 +30,7 @@ The time was not in setup (installs and builds are about a minute each); it was 
 | `API tests`, `Real-stack browser journeys (zero mocks)` | Summary statuses: green only when every shard is green (or the change is documentation-only) | seconds |
 | `G5 desktop comparison harness` | `main` only, unchanged (red by design, reported) | — |
 
-**Target wall time for a code pull request: about 12 minutes** (the longest parallel job), down from about 42.
+**Measured on its first run (PR #332): 12 minutes wall time** for a code pull request, down from about 42 — static-gates 1 min, quality 6 min, API shards 5–8 min, feature shards 8–11 min, journeys and surface crawl 12 min.
 Documentation-only pull requests run `static-gates` (which checks every document) and finish in about 4 minutes.
 
 Quality is unchanged: every test file, feature case, journey, gate and baseline that ran before still runs, on
@@ -130,3 +130,11 @@ A flaky test costs a full re-run for every pull request that hits it, so it is f
 3. If it fails again, or it has failed before on another pull request, fix the test in its own small pull request and
    add it to the plan (U24 lists the known ones: Purchase Return print row selection — fixed; Sales Report download;
    `company-open.journey.open-then-dashboard` navigation timeout).
+
+### Order-dependent tests the shards can expose
+
+Sharding changes which test files run before a given file. `accountRefresh.db.test.ts` compared posting snapshots
+ordered by `to_jsonb(t)::text` — which includes `row_id`, so a repair that rewrites rows changed the order only when
+other files had run first (fixed in #332: order by the row without `row_id`). Ten more test files use the same
+`ORDER BY to_jsonb(t)::text` pattern; they are safe while they compare rows that are not rewritten, and should get
+the same fix if a shard ever fails on row order.
