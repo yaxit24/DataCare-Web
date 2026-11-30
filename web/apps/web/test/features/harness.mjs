@@ -75,7 +75,14 @@ export async function startStack({ artifacts }) {
   const { hashPassword } = await import('../../../api/dist/modules/auth/password.js');
   const { seedCompany } = await import('../../../api/dist/modules/ops/seedCompany.js');
 
+  // U01: FEATURE_E2E_EDITION=L runs the stack as a Lite tenant (sidebar = the 49 Lite menus; routes of a higher edition
+  // are refused, as in production). Unset = no edition gate, every edition's suites run (the default for CI).
+  const editionCode = process.env.FEATURE_E2E_EDITION?.trim().toUpperCase();
+  if (editionCode && !'LBSUPAE'.includes(editionCode)) {
+    throw new Error(`FEATURE_E2E_EDITION must be one of L, B, S, U, P, A, E (got ${editionCode})`);
+  }
   const app = await buildApp({
+    ...(editionCode ? { edition: { code: editionCode, beta: false } } : {}),
     prisma: runtime,
     secret: randomBytes(32).toString('hex'),
     secureCookies: false,
