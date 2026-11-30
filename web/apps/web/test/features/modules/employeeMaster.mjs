@@ -233,6 +233,7 @@ export const employeeMaster = {
   defaultUser: as(USERS.admin.user),
   inputs: [
     'web/apps/web/app/(app)/masters/employees/page.tsx',
+    'web/apps/web/app/(app)/masters/employees/NewAccountDialog.tsx',
     'web/apps/web/lib/screenEscape.ts',
     'web/apps/api/src/modules/masters/employeeMaster.ts',
     'web/apps/api/src/routes/employeeMaster.ts',
@@ -525,6 +526,72 @@ export const employeeMaster = {
       'T05',
       'MS_EMP edits one EMP_MAST row; it has no child grid',
       'The Employee master has no child rows.',
+    ),
+    C(
+      'lookup.create-account-from-help',
+      'T02',
+      'mutation',
+      'MS_HELP.cs:2240-2253 F1 in the help sets MsCreat; MS_EMP.cs:1659-1665 opens the Party master with group 10 and MS_EMP_Activated (:1178-1190) copies the new account into the boxes; Q13: the web does it in a modal',
+      async (ctx) => {
+        await resetEmployees(ctx);
+        const created = [];
+        try {
+          const { page } = await ctx.session();
+          // The 1366x768 desktop reference: the new button and the modal stay on the screen.
+          await page.setViewportSize({ width: 1366, height: 768 });
+          await openScreen(page);
+          const newButton = await button(page, 'New Account (F1)').boundingBox();
+          assert.ok(
+            newButton && newButton.x + newButton.width <= 1366,
+            `New Account button inside 1366 px: ${JSON.stringify(newButton)}`,
+          );
+          await label(page, 'Account Code').focus();
+          await page.keyboard.press('F1');
+          const dialog = page.getByRole('dialog', { name: 'New Account' });
+          await dialog.waitFor();
+          const saveBox = await dialog
+            .getByRole('button', { name: 'Save', exact: true })
+            .boundingBox();
+          assert.ok(saveBox && saveBox.y + saveBox.height <= 768, 'modal Save inside 768 px');
+          await dialog.getByLabel('Account Name', { exact: true }).fill('e2e emp advance');
+          const [made] = await Promise.all([
+            page.waitForResponse((r) => isApi(r, 'POST', '/masters/party-master')),
+            dialog.getByRole('button', { name: 'Save', exact: true }).click(),
+          ]);
+          assert.equal(made.status(), 201, await made.text());
+          const account = await made.json();
+          created.push(account.code);
+          await dialog.waitFor({ state: 'hidden' });
+          assert.equal(await label(page, 'Account Code').inputValue(), account.code);
+          assert.equal(await label(page, 'Account Name').inputValue(), 'E2E EMP ADVANCE');
+          const rows = await ctx.rows(
+            `SELECT "AC_NAME" name,"AC_GR" gr FROM "AC_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "AC_CODE"=$2`,
+            account.code,
+          );
+          assert.deepEqual(rows, [{ name: 'E2E EMP ADVANCE', gr: '10' }]);
+          await label(page, 'Employee Name').fill('e2e account hand');
+          const response = await save(page);
+          assert.equal(response.status(), 201, await response.text());
+          await saved(page);
+          const saved1 = without(await employees(ctx));
+          assert.deepEqual(
+            saved1.map((r) => [r.name, r.ac]),
+            [['E2E ACCOUNT HAND', account.code]],
+          );
+          return {
+            observation: `F1 opened the New Account modal; account ${account.code} (group 10) was created and came back into the boxes; the employee saved with it`,
+            expected: 'AC_MAST row in group 10; EMP_MAST.EMP_AC = the new account',
+            database: { account: rows, employees: saved1 },
+            downstream: { accountOnEmployee: account.code },
+          };
+        } finally {
+          await exec(ctx, `DELETE FROM "EMP_MAST" WHERE tenant_id=$1`);
+          for (const code of created) {
+            await exec(ctx, `DELETE FROM "AC_MAST_SRNO" WHERE tenant_id=$1 AND "AC_CODE"=$2`, code);
+            await exec(ctx, `DELETE FROM "AC_MAST" WHERE tenant_id=$1 AND "AC_CODE"=$2`, code);
+          }
+        }
+      },
     ),
     C(
       'required.refusals',
