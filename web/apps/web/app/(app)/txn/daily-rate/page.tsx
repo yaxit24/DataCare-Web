@@ -8,6 +8,8 @@ import { LookupPicker } from '../../../../components/LookupPicker';
 import { useRouter } from 'next/navigation';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import { todayLocal } from '../../../../lib/localDate';
+import { useFormRights } from '../../../../lib/formRights';
+import { openDocument } from '../../../../lib/openDocument';
 
 /**
  * Daily Rate (desktop MS_RATE, "Rate Master", MDI_FORM.cs:8564-8573). The grid lists the item groups that have a
@@ -47,9 +49,24 @@ const n = (v: string | number) => Number(v || 0);
 const f2 = (v: number) => (v ? v.toFixed(2) : '');
 const errText = (e: unknown, fallback: string) =>
   e instanceof ApiError ? e.body?.message || e.body?.error || e.message : fallback;
+const NO_RIGHTS = 'You Have No Rights.....'; // MS_RATE.cs:1886
+const NO_PRINT_RIGHTS = 'You Have No Print Rights.....'; // MS_RATE.cs:1839
+/**
+ * A save that fails with an exception: MS_RATE.cs:2024 shows "Error Found: " + the error text + "\rClick Ok to Exit."
+ * A refusal the server words itself (a 4xx with the desktop's text) is shown as it is.
+ */
+const saveFailureText = (e: unknown) => {
+  if (e instanceof ApiError && e.status === 403) return NO_RIGHTS;
+  // A database fault answers 400 "invalid-data" with the database's own text (its Err().Description).
+  if (e instanceof ApiError && e.body?.error === 'invalid-data')
+    return `Error Found: ${e.body.detail ?? e.message}\nClick Ok to Exit.`;
+  if (e instanceof ApiError && e.status < 500) return errText(e, 'failed');
+  return `Error Found: ${errText(e, e instanceof Error ? e.message : 'failed')}\nClick Ok to Exit.`;
+};
 
 export default function DailyRatePage() {
   const router = useRouter();
+  const { canPrint } = useFormRights('Cash / Bank/Daily Rate');
   const saveButton = useRef<HTMLButtonElement>(null);
   const gridInputs = useRef(new Map<string, HTMLInputElement>());
   // MS_RATE.cs:2149-2161: the editor commits before Escape moves to Save; a second Escape closes.
@@ -213,7 +230,7 @@ export default function DailyRatePage() {
       window.dispatchEvent(new Event(DAILY_RATE_CHANGED));
       clearData();
     } catch (err) {
-      setMsg({ kind: 'err', text: errText(err, 'failed') });
+      setMsg({ kind: 'err', text: saveFailureText(err) });
     } finally {
       setBusy(false);
     }
@@ -263,7 +280,11 @@ export default function DailyRatePage() {
       <h1>Rate Master</h1>
       <RateTicker />
       {msg && (
-        <div className={`msg ${msg.kind}`} role={msg.kind === 'err' ? 'alert' : undefined}>
+        <div
+          className={`msg ${msg.kind}`}
+          role={msg.kind === 'err' ? 'alert' : undefined}
+          style={{ whiteSpace: 'pre-line' }}
+        >
           {msg.text}
         </div>
       )}
@@ -460,14 +481,19 @@ export default function DailyRatePage() {
           <span className="spacer" />
           {exists && (
             <>
-              <a
-                className="btn"
-                href={`/api/daily-rate/print?date=${encodeURIComponent(date)}&format=html`}
-                target="_blank"
-                rel="noreferrer"
+              <button
+                type="button"
+                onClick={() => {
+                  // BtnPrint_Click (MS_RATE.cs:1834-1841): without the Print right only the message.
+                  if (!canPrint) setMsg({ kind: 'err', text: NO_PRINT_RIGHTS });
+                  else
+                    openDocument(
+                      `/api/daily-rate/print?date=${encodeURIComponent(date)}&format=html`,
+                    );
+                }}
               >
                 Print
-              </a>
+              </button>
               <button
                 type="button"
                 className="danger"

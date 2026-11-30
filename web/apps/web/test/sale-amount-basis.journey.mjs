@@ -94,7 +94,8 @@ export async function exerciseSaleAmountBasis(page, { checkpoint, owner, tenantI
     (await book.locator('option').allTextContents()).filter((text) => text.includes('—')),
     ['SLB — Browser Sales'],
   );
-  await page.locator('.voucher-chrome input[type="date"]').fill('2024-06-15');
+  // The shell's typed date box takes dd/MM/yyyy (WP-A2, U08).
+  await page.locator('.voucher-chrome input[aria-label="Date"]').fill('15/06/2024');
   const party = page.getByPlaceholder('search accounts… (F1)').first();
   await party.fill('SLCUST');
   await party.locator('xpath=..').getByText('SLCUST', { exact: true }).waitFor();
