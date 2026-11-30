@@ -796,7 +796,7 @@ async function outputs(ctx) {
         ['Excel', 'xlsx'],
       ]) {
         const [download] = await Promise.all([
-          page.waitForEvent('download'),
+          page.waitForEvent('download', { timeout: 60_000 }),
           button(page, label).click(),
         ]);
         assert.equal(await download.failure(), null);

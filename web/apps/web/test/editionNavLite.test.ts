@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { editionNav, navItemForm } from '../lib/editionNav';
@@ -89,6 +89,23 @@ describe('Lite edition navigation', () => {
         problems.push(`${shownId(entry)}: ${path} is edition ${editionOfRoute}`);
     }
     expect(problems).toEqual([]);
+  });
+
+  it('no Lite report opens the generic /reports/[report] page, except the Cash Bank placeholder (B02)', () => {
+    // The generic page calls /api/reports/<name>/filters, which only a few reports have (B01: Purchase Rpt 404).
+    const reportsDir = resolve(__dirname, '../app/(app)/reports');
+    const stillGeneric = new Set(['cash-book']); // B02, WP-R3 replaces it with a dedicated screen
+    const generic = shown
+      .map((entry) => entry.item.href.split('?')[0]!)
+      .filter((path) => path.startsWith('/reports/'))
+      .map((path) => path.split('/')[2]!)
+      .filter((slug) => !existsSync(resolve(reportsDir, slug)) && !stillGeneric.has(slug));
+    expect(generic).toEqual([]);
+  });
+
+  it('Purchase Rpt opens the finished RP_ALL screen (B01)', () => {
+    const entry = shown.find((candidate) => shownId(candidate) === 'Report/Purchase Rpt');
+    expect(entry?.item.href).toBe('/reports/purchase-report');
   });
 
   it('keeps the rights form of an existing navigation item, so USER_SET rows still apply', () => {
