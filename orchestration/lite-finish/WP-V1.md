@@ -9,7 +9,7 @@ source of truth — if they differ, the plan wins.
 | Port slot | 9 — `PARITY_TEST_PORT=55690`, `PARITY_API_PORT=55691`, `PARITY_WEB_PORT=55692`, `PARITY_TEST_PROJECT=wp-v1` |
 | Depends on | WP-A2 and WP-X1 merged (adopt the shared shell and save guards) ([`ORDER.md`](ORDER.md)) |
 | Files you own | `modules/finance/cashBank*`, `PaymentForm.tsx` |
-| Closes | B08, B09, G20, G21, U11 |
+| Closes | B08, B09, G20, G21, U11, B38, G60 |
 
 ## Context (read once)
 
@@ -29,6 +29,8 @@ source of truth — if they differ, the plan wins.
 |  [ ] G20 | Bank Received / Payment            | Per-row Chq No, Clearing Dt, Charges, Kasar, Remark in the grid (API already supports them)                                                                                          | M    | WP-V1 |
 |  [ ] G21 | Cash/Bank                          | Saved-voucher cheque print (ChqPrint<book>) after reopening                                                                                                                          | S    | WP-V1 |
 |  [ ] U11 | Print copy labels (CUSTOMER COPY / ACCOUNT COPY) cannot be chosen in the UI although the API accepts `copy`.                                                                                                                                                                                                                                                                                                              | TR_CASH.cs:3283-3300                                            | S                               | WP-V1                 |
+|  [ ] B38 | **Voucher No shows a fixed placeholder, not the next number.** Cash/Bank (`PaymentForm.tsx:281` `placeholder="00001"`) still shows 00001 after receipt 00001 is saved and after reload; Sales shows `auto` and `00001` in two boxes. Desktop shows the book's next number on load and after each save. Check every voucher form. | business test 1 Dec | S | WP-V1, WP-T3 (each lane its screen) |
+|  [ ] G60 | Cash Received / Payment (single-line) | No narration box in single-line mode (only multi-line rows have Remark). Desktop TR_CASH always carries the row description CASH_DATA.IT_DESC (kept even in DELETE_DATA, TR_CASH.cs:3217); receipts saved in single mode have none. | S | WP-V1 |
 
 Items marked `[x]` are already settled (kept for context). Ignore them.
 

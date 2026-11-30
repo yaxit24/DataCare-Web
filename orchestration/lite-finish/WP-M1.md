@@ -9,7 +9,7 @@ source of truth — if they differ, the plan wins.
 | Port slot | 12 — `PARITY_TEST_PORT=55720`, `PARITY_API_PORT=55721`, `PARITY_WEB_PORT=55722`, `PARITY_TEST_PROJECT=wp-m1` |
 | Depends on | WP-A2 and WP-X1 merged (adopt the shared shell and save guards) ([`ORDER.md`](ORDER.md)) |
 | Files you own | `modules/masters/*`, `finance/partyOpening.ts`, master pages, daily-rate page |
-| Closes | B19, U12, U22, G31, G32, G33, G38, G39 |
+| Closes | B19, U12, U22, G31, G32, G33, G38, G39, B31 |
 
 ## Context (read once)
 
@@ -32,6 +32,7 @@ source of truth — if they differ, the plan wins.
 |  [ ] G33 | Group, Tax                           | N58: company setup seeds no tax/group help accounts (seeding, not the screens)                                                                                   | M            | WP-M1         |
 |  [ ] G38 | Item Opening                         | Record the "this year's book 000 only" read in desktop-adaptations.md                                                                                            | S            | WP-M1         |
 |  [ ] G39 | Party Opening (D15)                  | Location-wise contra opening (OpStk_Val, TR_AC_OPBL.cs:2246, :3314-3360): CONTRA_DATA book 017 JV + Contra_Ledr when LOCT_MAST has >1 row, with its confirmation | M            | WP-M1         |
+|  [ ] B31 | **Daily Rate: Enter on Gold Rate does not move to Silver Rate.** It formats the value and keeps focus, so the silver rate is typed into the gold box (typing `76500` Enter `92000` left Gold = 76500.01, Silver empty). Desktop sends TAB on Enter from the date, gold, purchase and oz rates (MS_RATE.cs:2298, :2303-2310, :2466-2504) and focuses the grid after the silver rate (:2366). | business test 1 Dec | S | WP-M1 |
 
 Items marked `[x]` are already settled (kept for context). Ignore them.
 

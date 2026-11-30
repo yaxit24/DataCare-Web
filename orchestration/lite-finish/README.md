@@ -23,6 +23,8 @@ regenerate them (the generator logic is described below) or edit the plan and th
 | 1 | [WP-T3](WP-T3.md) | Sales + Sales Order | 6 | 6 |
 | 1 | [WP-T4](WP-T4.md) | Wh Sales | 5 | 7 |
 | 1 | [WP-T5](WP-T5.md) | Hallmark Sale (D14, high priority) | 4 | 8 |
+| 1 | [WP-X2](WP-X2.md) | Shared lookup and help: LookupPicker blank Enter, width, MS_HELP behaviour; sidebar active state; party balance banner | 6 | 24 |
+| 1 | [WP-X3](WP-X3.md) | Business time zone: one "now" for voucher dates, VCH_TIME and ENTRY_TIME in the company's zone | 2 | 25 |
 | 1 | [WP-V1](WP-V1.md) | Cash/Bank vouchers | 5 | 9 |
 | 1 | [WP-V2](WP-V2.md) | Contra, Fine Jv, Order Cancel | 4 | 10 |
 | 1 | [WP-V3](WP-V3.md) | Approval Isu + Rtn | 6 | 11 |
