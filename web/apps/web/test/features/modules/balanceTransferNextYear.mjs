@@ -106,7 +106,11 @@ async function postSale(page, party, item, line, date) {
   await input.fill(party);
   await input.locator('xpath=..').getByText(party, { exact: true }).first().waitFor();
   await input.press('Enter');
-  await page.locator('input[type="date"]').first().fill(date);
+  // The voucher shell's typed date box takes dd/MM/yyyy (WP-A2, U08).
+  await page
+    .locator('.voucher-chrome input[aria-label="Date"]')
+    .first()
+    .fill(date.split('-').reverse().join('/'));
   await cellOf(page, 0, 0).fill(item);
   await cellOf(page, 0, 0).press('Escape');
   for (const [column, value] of [
