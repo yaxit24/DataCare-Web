@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { SAVE_MNEMONIC_ATTRIBUTE } from '../lib/saveMnemonic';
@@ -60,11 +60,16 @@ describe('every voucher screen answers Alt+S (G200)', () => {
     const unmarked: string[] = [];
     for (const file of pages) {
       const source = readFileSync(file, 'utf8');
+      // POSIX separators, so MULTI_FORM_PAGES keys also match on Windows.
+      const page = file
+        .slice(txnRoot.length + 1)
+        .split(sep)
+        .join('/');
       if (MARKING_COMPONENTS.some((name) => source.includes(`<${name}`))) continue;
-      if (MULTI_FORM_PAGES[file.slice(txnRoot.length + 1)]) continue;
+      if (MULTI_FORM_PAGES[page]) continue;
       for (const button of primaryButtons(source)) {
         if (SAVE_LABEL.test(button) && !button.includes(SAVE_MNEMONIC_ATTRIBUTE))
-          unmarked.push(file.slice(txnRoot.length + 1));
+          unmarked.push(page);
       }
     }
     expect(unmarked).toEqual([]);
