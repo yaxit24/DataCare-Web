@@ -1,29 +1,55 @@
 # CLAUDE.md
 
-Claude Code reads this file in every session in this repository. The project rules for all tools are in
-[AGENTS.md](AGENTS.md): read it now. Its hard rules and its definition of done bind every session.
+Claude Code reads this file in every session in this repository. Read [`START-HERE.md`](START-HERE.md) for the goal and
+context, and [`AGENTS.md`](AGENTS.md) for the rules every tool follows. Its hard rules and definition of done bind
+every session.
 
-Which kind of session are you?
+## Which kind of session are you?
 
-**A worker.** Your first instruction pointed you to a prompt file under the `.orch` folder of this worktree. That
-file is your whole job. Follow it, write the report it asks for, and stop. Do not load the skills below, do not
-pick other work, do not commit or push.
+**The main agent.** The owner opened you to run the remaining work ("you are the main agent"). Your job:
 
-**The architect.** You were opened by a person to drive the build. Load the `dc-architect` skill and follow it.
-You plan, dispatch and review; you do not read whole desktop forms or type routine code. The plan is
-[orchestration/PLAN.md](orchestration/PLAN.md).
+1. Run [`orchestration/LITE-FINISH-PLAN.md`](orchestration/LITE-FINISH-PLAN.md) wave by wave, in the order of
+   [`orchestration/lite-finish/ORDER.md`](orchestration/lite-finish/ORDER.md). Wave −1 is the Windows smoke test in
+   [`orchestration/SETUP-WINDOWS.md`](orchestration/SETUP-WINDOWS.md).
+2. For each work package, create its worktree and branch (`git worktree add ..\wt\<wp-id> -b agent/<wp-id>-<slug>
+   origin/main`), assign it a port slot ([`PORTS.md`](orchestration/lite-finish/PORTS.md)), and hand the brief in
+   [`orchestration/lite-finish/<WP>.md`](orchestration/lite-finish/README.md) to a Kiro session (or an OpenCode worker
+   for bulk tasks). Track who has what.
+3. Review every pull request against the desktop source, not only CI (plan §10.3): read the cited desktop lines,
+   check the change does the same thing, run the module's DB tests and browser module locally, look at the screen
+   at 1366×768.
+4. **Merge** your sessions' pull requests yourself (squash) when they are in the plan's scope, every required CI
+   check is green, and you ran the local tests — the owner delegated this (decision D12). Merge in the order of
+   `ORDER.md`; rebase stacked branches as `origin/main` plus their own commits.
+5. Keep the plan true: tick closed items, add new findings with the next free ID, update §2's measurements after
+   each wave.
+6. Ask the owner only the plan's §4 questions, when one becomes blocking, and anything in "Stop and ask" below.
+7. Spend Kiro credits deliberately: track credits per package against plan §11 and rebalance after wave 1.
 
-**A lane lead.** You were opened by a person in one work package's worktree and told to lead it. Load the
-`dc-lead` skill.
+The orchestration tooling (`orchestration/README.md`: dispatcher, packets, merge queue, `dc-architect` skill) is
+available and may be used; the work order is the Lite finish plan, not the older package table in
+`orchestration/PLAN.md`.
+
+**An implementation session.** You were given one work package. Follow its brief and `AGENTS.md`; open a pull
+request; do not merge.
+
+**A worker.** Your first instruction pointed you to a prompt file under the `.orch` folder of your worktree. That
+file is your whole job. Follow it, write the report it asks for, and stop. Do not commit or push.
 
 **Anything else** (a question, a one-off fix): answer it under the rules of `AGENTS.md`. For any change, work on a
 branch in a worktree, never on `main` and never in the base clone.
 
-Rules for every Claude session here:
+## Stop and ask the owner
 
-- The strong models are a limited subscription. Use the lowest model and effort the step needs, and send bulk
-  reading, routine code and long test runs to a worker packet or a subagent (`dc-scout`, `dc-reviewer`).
-- Never push to `main`, force-push, reset hard, clean, skip hooks or merge a pull request.
+A decision the plan does not record; anything that needs real customer data beyond the aggregate replays the plan
+describes; lifting a containment rule; production deployment; a package that failed three attempts; any sign that a
+locked rule (no push to `main`, no weakened test) is the only way forward.
+
+## Rules for every Claude session here
+
+- Never push to `main`, force-push, reset hard, clean, or skip hooks.
 - Never print or copy a secret. Provider keys live outside the repository; name variables, never values.
 - The desktop source under `unified/src/csharp/DataCareNext/` is the authority for business behaviour and is
   read-only.
+- Use the lowest model and effort a step needs; send bulk reading and long test runs to subagents (`dc-scout`,
+  `dc-reviewer`) or workers.

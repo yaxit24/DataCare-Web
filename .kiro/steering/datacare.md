@@ -1,21 +1,23 @@
 # DataCare-Web steering
 
-- Repository: the DataCareNext desktop jewellery ERP (`unified/`) rebuilt as a web app (`web/`). Phase 1 = desktop
-  parity in the web; Phase 2 = SaaS product, not started until Phase 1 is certified (D28). Read `AGENTS.md` and
-  `docs/README.md` before working.
-- The plan is `docs/master-parity-plan-2026-09-29/` (documents 01–14 and the backlogs) plus `docs/handbook/`: next
-  slice from document 13 §3, its specification in document 02, 10, 11 or 12, status in the backlog. Older plans are
-  history; see "Which documents to follow" in `AGENTS.md`.
-- Never push to `main`; branch, pull request, CI. Stage specific files. Keep hooks.
-- The desktop source is the authority for business behaviour; cite `file:line`. Do not port desktop weaknesses.
+- Repository: the DataCareNext desktop jewellery ERP (`unified/`) rebuilt as a web app (`web/`). Current goal: the
+  **Lite edition** end to end, same business results as the desktop; SaaS admin comes later. Read `START-HERE.md`
+  and `AGENTS.md` first.
+- Work order: `orchestration/LITE-FINISH-PLAN.md`. You implement **one work package**; its brief is
+  `orchestration/lite-finish/<WP>.md` (items, desktop evidence, files you own, definition of done). Do not pick up
+  other work; if you need a file another package owns, stop and report.
+- Adaptation rule: calculations, postings, workflow rules, message texts and report figures stay identical to the
+  desktop; layout may adapt for the web (fit 1366x768, keep fields, order and keyboard flow); record every deliberate
+  difference in `docs/handbook/web/desktop-adaptations.md`.
+- The desktop source is the authority: cite `unified/src/csharp/DataCareNext/<FORM>.cs:<line>`. Do not port desktop
+  weaknesses.
+- Never push to `main`, force-push, reset hard, clean, or skip hooks; branch `agent/<wp-id>-<slug>` in your own
+  worktree; stage files by name; open a pull request; the main agent merges.
 - Never print secrets or customer data. Desktop SQL Server: aggregate queries only. Tests only on the isolated
-  database (port 55433).
-- Status lives in `docs/master-parity-plan-2026-09-29/execution-backlog.json` and `phase2-backlog.json`; never claim
-  acceptance.
-- Before finishing: `python3 docs/master-parity-plan-2026-09-29/validate_plan.py`, `python3 docs/tools/docs_check.py`,
-  and the web gates in `AGENTS.md`.
-- Start with `kiro-cli chat --agent datacare` (`.kiro/agents/datacare.json`): it loads the plan and handbooks,
-  runs `docs/tools/session_status.py` to show other sessions, and blocks pushing to `main`.
+  database, with your package's port slot (`orchestration/lite-finish/PORTS.md`).
+- Before finishing: the gates in `AGENTS.md` ("Commands"), a write-set DB test for every writer change, a browser
+  case for every screen change at 1366x768, and the plan items ticked. Quote the output in the PR.
+- On Windows: PowerShell, `$env:NAME='value'` for environment variables (`orchestration/SETUP-WINDOWS.md`).
 - Skills: `datacare-implement-slice`, `datacare-desktop-authority`, `datacare-write-set-test`, `datacare-e2e-visual`,
-  `datacare-code-review`, `datacare-plan-update`, `datacare-docs-update`, `datacare-test-first`, `datacare-debug`,
-  `datacare-verify-before-done`.
+  `datacare-feature-browser-validation`, `datacare-code-review`, `datacare-plan-update`, `datacare-docs-update`,
+  `datacare-test-first`, `datacare-debug`, `datacare-verify-before-done`.

@@ -1,0 +1,53 @@
+# Port slots for parallel sessions
+
+Every session that runs database or browser tests needs its own isolated Postgres project and ports, or two
+sessions collide. The main agent assigns one slot per work package and writes it into the brief it hands over.
+
+Slot `n` (0–23) uses:
+
+| Variable | Value |
+|---|---|
+| `PARITY_TEST_PORT` (isolated Postgres) | `55600 + 10·n` |
+| `PARITY_API_PORT` (API under test) | `55601 + 10·n` |
+| `PARITY_WEB_PORT` (web under test) | `55602 + 10·n` |
+| `PARITY_TEST_PROJECT` (docker compose project) | the work package id in lower case, e.g. `wp-t1` |
+| `API_ORIGIN` for `pnpm --filter @datacare/web build` | `http://127.0.0.1:<PARITY_API_PORT>` |
+
+| Slot | Work package | `PARITY_TEST_PORT` | API | Web |
+|---|---|---|---|---|
+| 0 | main agent, wave 4 | 55600 | 55601 | 55602 |
+| 1 | WP-A1 | 55610 | 55611 | 55612 |
+| 2 | WP-A2 | 55620 | 55621 | 55622 |
+| 3 | WP-X1 | 55630 | 55631 | 55632 |
+| 4 | WP-T1 | 55640 | 55641 | 55642 |
+| 5 | WP-T2 | 55650 | 55651 | 55652 |
+| 6 | WP-T3 | 55660 | 55661 | 55662 |
+| 7 | WP-T4 | 55670 | 55671 | 55672 |
+| 8 | WP-T5 | 55680 | 55681 | 55682 |
+| 9 | WP-V1 | 55690 | 55691 | 55692 |
+| 10 | WP-V2 | 55700 | 55701 | 55702 |
+| 11 | WP-V3 | 55710 | 55711 | 55712 |
+| 12 | WP-M1 | 55720 | 55721 | 55722 |
+| 13 | WP-M2 | 55730 | 55731 | 55732 |
+| 14 | WP-C1 | 55740 | 55741 | 55742 |
+| 15 | WP-R1 | 55750 | 55751 | 55752 |
+| 16 | WP-R2 | 55760 | 55761 | 55762 |
+| 17 | WP-R3 | 55770 | 55771 | 55772 |
+| 18 | WP-D1 | 55780 | 55781 | 55782 |
+| 19 | WP-D2 | 55790 | 55791 | 55792 |
+| 20 | WP-D3 | 55800 | 55801 | 55802 |
+| 21 | WP-P1 | 55810 | 55811 | 55812 |
+| 22 | WP-C3 | 55820 | 55821 | 55822 |
+| 23 | WP-P2 | 55830 | 55831 | 55832 |
+
+Example (PowerShell, slot 4, WP-T1):
+
+```powershell
+$env:PARITY_TEST_PORT='55640'; $env:PARITY_API_PORT='55641'; $env:PARITY_WEB_PORT='55642'; $env:PARITY_TEST_PROJECT='wp-t1'
+```
+
+Before the first run on Windows, check the range is not reserved: `netsh int ipv4 show excludedportrange
+protocol=tcp`. If 55600–55900 overlaps a reserved range, move the base (e.g. 45600) and update this file. Each
+running stack holds roughly 1–1.5 GB of RAM (Postgres container, API, Next.js, Chromium): size the number of
+parallel test runs to the machine, not the number of sessions — sessions can code in parallel and queue their test
+runs.

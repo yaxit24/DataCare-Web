@@ -1,0 +1,71 @@
+# WP-T4 — Wh Sales
+
+Wave 1 — screens and writers (8–10 sessions in parallel). Generated from [`../LITE-FINISH-PLAN.md`](../LITE-FINISH-PLAN.md) on 30 November 2026; the plan is the
+source of truth — if they differ, the plan wins.
+
+| | |
+|---|---|
+| Branch | `agent/wp-t4-wh-sales` (own worktree, from `origin/main`) |
+| Port slot | 7 — `PARITY_TEST_PORT=55670`, `PARITY_API_PORT=55671`, `PARITY_WEB_PORT=55672`, `PARITY_TEST_PROJECT=wp-t4` |
+| Depends on | WP-A2 and WP-X1 merged (adopt the shared shell and save guards) ([`ORDER.md`](ORDER.md)) |
+| Files you own | `modules/sales/wholesale*`, `txn/wholesale-sale` |
+| Closes | B05, G11, G12, G13, U14 (Wh) |
+
+## Context (read once)
+
+- Goal and adaptation rule: [`../../START-HERE.md`](../../START-HERE.md) §1 and the plan §1. Calculations, postings,
+  workflow rules, message texts and report figures stay identical to the desktop; layout may adapt for the web
+  (fit 1366×768, keep fields, order and keyboard flow). Record every deliberate difference in
+  `docs/handbook/web/desktop-adaptations.md`.
+- Owner decisions already made: plan §3 (never re-ask). Open questions with defaults: plan §4.
+- The desktop source `unified/src/csharp/DataCareNext/` is the authority; every row below cites where to read.
+
+## Your items
+
+| ID | Item | Evidence | Size | Lane |
+|---|---|---|---|---|
+|  [ ] B05 | **Wh Sales never sets SL_ORD_DETL.TAG_SALE**: an order filled through Wh Sales never shows delivered.                                                                                                                                                             | TR_WH_SALE.cs:13341,:13571                                               | M    | WP-T4 |
+|  [ ] G11 | Wh Sales            | Import approval-issued tags (IsuNo, F1 AprTag, "All Approval Tag … Import?", APR_DETL/BAR_DETL updates)                                                                                                                 | M    | WP-T4         |
+|  [ ] G12 | Wh Sales            | Order-reserved tags F1 list                                                                                                                                                                                             | S–M  | WP-T4         |
+|  [ ] G13 | Wh Sales            | Import from Wh Quotation (BtnQtion)                                                                                                                                                                                     | M    | WP-T4         |
+|  [ ] U14 | F1 keys missing: narration help and edit-mode "user request" (Purchase, Purchase Rtn, Sales Order), date F1 → UT_USER_REQUEST (Tag Opening), voucher-number keys (Sales Return, Hallmark Sale), design-column F1 (Sales Order), West % F1 (Wh Sales).                                                                                                                                                                     | audits                                                          | S each                          | lanes                 |
+
+Shared items: `U14`: only the F1 keys of your screens.
+
+Items marked `[x]` are already settled (kept for context). Ignore them.
+
+## How to do it
+
+1. Read each item's desktop lines and the web code it names. If the desktop does not say what the item claims, or
+   the item needs a decision the plan does not record, stop and report it — do not guess.
+2. Test first (`datacare-test-first`): a write-set DB test for every writer change; a browser case in
+   `web/apps/web/test/features/modules/<module>.mjs` for every screen change, run at 1366×768.
+3. Implement in the files you own only. Use the shared shell (WP-A2) and save guards (WP-X1) once they are merged.
+4. Run the gates (PowerShell, from `web/`):
+
+```powershell
+$env:PARITY_TEST_PORT='55670'; $env:PARITY_API_PORT='55671'; $env:PARITY_WEB_PORT='55672'; $env:PARITY_TEST_PROJECT='wp-t4'
+pnpm lint; pnpm typecheck; pnpm typecheck:tests; pnpm format:check
+pnpm exec turbo run build --filter=@datacare/api...
+node scripts/check-size-budget.mjs; node scripts/check-kernel-conformance.mjs
+node scripts/parity-test-env.mjs -- pnpm --filter @datacare/api exec vitest run <your test files>
+$env:API_ORIGIN="http://127.0.0.1:55671"; pnpm --filter @datacare/web build
+$env:FEATURE_E2E_MODULES='<your modules>'; node scripts/parity-test-env.mjs -- node apps/web/test/features/run-features.mjs
+cd ..; python3 docs/tools/docs_check.py
+```
+
+5. Tick your items in `orchestration/LITE-FINISH-PLAN.md`, update the affected `docs/handbook/menu-catalog.jsonl` rows
+   (then `python3 docs/tools/docs_check.py --write`), commit with specific files staged, push the branch, and open
+   a pull request titled `<type>(<area>): <summary> (WP-T4)` with `Closes: <IDs>`, the desktop citations, the
+   commands you ran and their output, and what you did not verify. Do not merge; the main agent does.
+
+## Prompt to paste into the Kiro session
+
+```
+You are implementing WP-T4 of orchestration/LITE-FINISH-PLAN.md in DataCare-Web.
+Read START-HERE.md, AGENTS.md and orchestration/lite-finish/WP-T4.md (this brief) first.
+Work only in this worktree on branch agent/wp-t4-wh-sales; use port slot 7 (PARITY_TEST_PORT=55670, API 55671, web 55672).
+Do exactly the items in the brief, test-first, citing the desktop source for every behaviour.
+Do not edit files owned by other work packages; if you must, stop and report.
+Never push to main, force-push, reset hard, clean, or use --no-verify. Open a pull request when the gates pass; do not merge.
+```

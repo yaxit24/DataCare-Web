@@ -1,5 +1,8 @@
 # Machine setup, and moving to another laptop
 
+> **Native Windows setup for the Lite finish: [`SETUP-WINDOWS.md`](SETUP-WINDOWS.md)** (30 Nov 2026, supersedes the
+> Windows notes below). This file still describes the dispatcher's folder layout and the provider keys.
+
 Everything the team of sessions needs is in git except three things that are per machine: the installed tools,
 the provider keys, and the run records. This file sets up a machine from nothing and says what to carry when you
 move.

@@ -1,5 +1,10 @@
 # Worker tools, providers and plans
 
+> **On the new Windows machine (from 30 Nov 2026):** Claude Code, Kiro and OpenCode are installed; **Codex is not**.
+> The dispatcher skips a runner that is not installed (`lib/run.mjs`), so routes fall through to the OpenCode
+> candidates; tier-B cross-review goes to the `dc-reviewer` Claude subagent. Implementation work packages run as Kiro
+> sessions (`LITE-FINISH-PLAN.md`), not through the dispatcher.
+
 Which tools can run a worker session, which providers and subscriptions can serve the models, and how to choose.
 The choice of the cheap provider is **not final**; this file is the catalog the decision is made from, and
 `config/routing.json` is the one place the decision is written.
