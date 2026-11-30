@@ -96,6 +96,10 @@ export interface TagOpeningInput {
   mainUser?: string;
   vchDate?: Date | string;
   stockItCode?: string;
+  /** tEmpCode (TR_TAG_OPBL.cs:10893): the employee; mandatory when CO_SET.EMP_CODE_MANDATORY = 'Y'. */
+  empCode?: string;
+  /** tVchDesc (TR_TAG_OPBL.cs:10894): the narration. */
+  vchDesc?: string;
   /**
    * The lot header (desktop `tLotNo` / `nLotTouch` / `nLotWestPrc`, TR_TAG_OPBL.cs:3056-3712 area). A
    * tag row left without its own KrTouch takes the lot's touch and wastage at save

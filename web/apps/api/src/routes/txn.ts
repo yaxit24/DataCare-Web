@@ -4791,6 +4791,8 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
     mainUser: sess(req).sub,
     vchDate: b.vchDate,
     stockItCode: b.stockItCode,
+    empCode: b.empCode,
+    vchDesc: b.vchDesc,
     lotNo: b.lotNo,
     lotTouch: b.lotTouch,
     lotWestPrc: b.lotWestPrc,
