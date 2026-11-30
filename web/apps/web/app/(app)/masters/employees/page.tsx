@@ -5,6 +5,7 @@ import { round, vbVal } from '@datacare/core';
 import { del, get, post, put, ApiError } from '../../../../lib/api';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import { LookupPicker } from '../../../../components/LookupPicker';
+import { NewAccountDialog } from './NewAccountDialog';
 import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../components/FormKeys';
 
 /**
@@ -35,7 +36,9 @@ import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../component
  *   and Delete are refused and it must be opened again. The desktop's later save wins.
  * - Print shows the company's employees on the screen with a print button, because the EmpMast report layout is not in
  *   the repository.
- * - The account help cannot create an account (the desktop opens the Party master from the help, :1659-1665).
+ * - The account help creates an account in a modal (Q13) instead of opening the Party master window: F1 in the account
+ *   box or the New Account button saves a group 10 account through the Party master's create route and fills the boxes
+ *   (MS_HELP.cs:2240-2253, MS_EMP.cs:1659-1665, :1178-1190).
  */
 const NO_RIGHTS = 'You Have No Rights.....';
 const NO_PRINT_RIGHTS = 'You Have No Print Rights.....';
@@ -106,6 +109,7 @@ export default function EmployeeMasterPage() {
   const [entryMode, setEntryMode] = useState<'A' | 'E'>('A');
   const [version, setVersion] = useState('');
   const [search, setSearch] = useState(SEARCH_TEXT);
+  const [creating, setCreating] = useState(false);
   const [current, setCurrent] = useState(0);
   const [printRows, setPrintRows] = useState<PrintRow[] | null>(null);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
@@ -413,7 +417,18 @@ export default function EmployeeMasterPage() {
           </div>
           <div className="field">
             <label>Account Code</label>
-            <div ref={accountBox} className="row" style={{ gap: 6, alignItems: 'center' }}>
+            <div
+              ref={accountBox}
+              className="row"
+              style={{ gap: 6, alignItems: 'center' }}
+              onKeyDown={(e) => {
+                if (e.key === 'F1' && !e.ctrlKey && !creating) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setCreating(true);
+                }
+              }}
+            >
               <LookupPicker
                 entity="accounts"
                 searchPath="/masters/employee-master/accounts"
@@ -447,6 +462,29 @@ export default function EmployeeMasterPage() {
                 tabIndex={-1}
                 style={{ width: 263 }}
               />
+              {/* MS_HELP F1 creates an account (MS_HELP.cs:2240-2253, MS_EMP.cs:1659-1665); here F1 in the box or this button. */}
+              <button
+                type="button"
+                className="ghost"
+                tabIndex={-1}
+                onClick={() => setCreating(true)}
+              >
+                New Account (F1)
+              </button>
+              {creating && (
+                <NewAccountDialog
+                  onClose={() => {
+                    setCreating(false);
+                    accountBox.current?.querySelector('input')?.focus();
+                  }}
+                  onCreated={(created) => {
+                    // MS_EMP_Activated (:1178-1190): the new account's code and name land in the boxes.
+                    setEntry((e) => ({ ...e, account: created.code, accountName: created.name }));
+                    setCreating(false);
+                    userRef.current?.focus();
+                  }}
+                />
+              )}
             </div>
           </div>
           <div className="field">

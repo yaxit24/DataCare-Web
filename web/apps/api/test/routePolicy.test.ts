@@ -196,10 +196,11 @@ describe('route policy registry', () => {
     // The Sales screen's linked old-gold modal reads its URD book under Sales Invoice (GET /sales/urd-books): 845.
     // Stray old-gold purchase removal uses the Purchase delete right: 846.
     // Company reset (MS_COMPANY Ctrl+R) adds its admin-only preview and reset: 848.
+    // Party Opening's location-wise contra opening (POST /ac-opbl/contra-opening, TR_AC_OPBL OpStk_Val): 849.
     // Cash/Bank grid edit (TR_CASH Save in edit mode, WP-V1): PUT /receipts/multi/:vchNo and PUT
-    // /payments/multi/:vchNo: 850.
-    expect(routes).toHaveLength(850);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(850);
+    // /payments/multi/:vchNo: 851.
+    expect(routes).toHaveLength(851);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(851);
 
     const policies = routes.map((route) => ({
       ...route,

@@ -86,7 +86,6 @@ export const MASTER_FORM_BY_NAME: Readonly<Record<string, string>> = {
   'ac-groups': 'Masters/Account Group',
   trade: 'Masters/Trade Master',
 };
-
 const formRoutes = new Map<string, string>();
 const route = (form: string, paths: readonly string[]): void => {
   if (!getFormEntry(form)) throw new Error(`route policy references unknown form: ${form}`);
@@ -508,6 +507,7 @@ route('Cash / Bank/Account Opening Bal', [
   'GET /ac-opbl',
   'GET /ac-opbl/:acCode',
   'POST /ac-opbl',
+  'POST /ac-opbl/contra-opening',
   'DELETE /ac-opbl/:acCode',
 ]);
 route('Cash / Bank/Fine JV (metal transfer)', [

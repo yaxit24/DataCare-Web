@@ -129,6 +129,12 @@ export async function startStack({ artifacts }) {
   assert(ready, 'Next startup timed out');
 
   const browser = await chromium.launch({ headless: true });
+  // The browser's clock zone follows the server's (parity-test-env sets TZ=UTC; testing.md: "time zone and clock are
+  // fixed in tests"). Without this a machine in another zone (e.g. Windows in IST after midnight) sees a different
+  // "today" in the page than in the API, and date-dependent cases fail. A caller's own timezoneId still wins.
+  const browserTimeZone = process.env.TZ?.trim() || 'UTC';
+  const newContext = browser.newContext.bind(browser);
+  browser.newContext = (options = {}) => newContext({ timezoneId: browserTimeZone, ...options });
   return {
     target,
     owner,
