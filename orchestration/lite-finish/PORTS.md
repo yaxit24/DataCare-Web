@@ -46,6 +46,9 @@ Example (PowerShell, slot 4, WP-T1):
 $env:PARITY_TEST_PORT='55640'; $env:PARITY_API_PORT='55641'; $env:PARITY_WEB_PORT='55642'; $env:PARITY_TEST_PROJECT='wp-t1'
 ```
 
+The local fast lane (`web/scripts/ci-local.mjs`, [`../CI.md`](../CI.md)) uses its own range, `56000 + 10·n`, so it
+never collides with these slots.
+
 Before the first run on Windows, check the range is not reserved: `netsh int ipv4 show excludedportrange
 protocol=tcp`. If 55600–55900 overlaps a reserved range, move the base (e.g. 45600) and update this file. Each
 running stack holds roughly 1–1.5 GB of RAM (Postgres container, API, Next.js, Chromium): size the number of

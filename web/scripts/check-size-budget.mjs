@@ -76,7 +76,7 @@ function* walk(dir) {
     return;
   }
   for (const e of entries) {
-    if (IGNORED_DIR.has(e.name)) continue;
+    if (IGNORED_DIR.has(e.name) || e.name.startsWith('.next-')) continue;
     const p = join(dir, e.name);
     if (e.isDirectory()) yield* walk(p);
     else if (isSource(p)) yield p;

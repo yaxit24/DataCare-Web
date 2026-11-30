@@ -128,11 +128,34 @@ const MODULES = [
 const artifacts = resolve(webRoot, 'test-results/feature-e2e');
 const baselinePath = resolve(webRoot, 'apps/web/test/features/baseline.json');
 const baseline = JSON.parse(readFileSync(baselinePath, 'utf8'));
+/**
+ * FEATURE_E2E_SHARD=<name> runs one group of shards.json (parallel CI jobs, scripts/ci-local.mjs). Before anything
+ * starts, every module must belong to exactly one shard, so a module added to MODULES but not to a shard fails every
+ * shard job instead of silently never running.
+ */
+function shardModules(name) {
+  const { shards } = JSON.parse(
+    readFileSync(resolve(webRoot, 'apps/web/test/features/shards.json'), 'utf8'),
+  );
+  const all = MODULES.map((m) => m.feature);
+  const listed = Object.values(shards).flat();
+  const missing = all.filter((f) => !listed.includes(f));
+  const unknown = listed.filter((f) => !all.includes(f));
+  const twice = listed.filter((f, i) => listed.indexOf(f) !== i);
+  assert(
+    !missing.length && !unknown.length && !twice.length,
+    `shards.json must list every feature module exactly once: missing [${missing}], unknown [${unknown}], twice [${twice}]`,
+  );
+  assert(shards[name], `unknown FEATURE_E2E_SHARD ${name}; shards: ${Object.keys(shards)}`);
+  return shards[name];
+}
 const selected = new Set(
-  (process.env.FEATURE_E2E_MODULES ?? '')
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean),
+  process.env.FEATURE_E2E_SHARD
+    ? shardModules(process.env.FEATURE_E2E_SHARD)
+    : (process.env.FEATURE_E2E_MODULES ?? '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean),
 );
 const onlyCases = process.env.FEATURE_E2E_CASES
   ? new Set(process.env.FEATURE_E2E_CASES.split(',').map((s) => s.trim()))

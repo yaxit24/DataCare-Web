@@ -90,6 +90,7 @@ prints = same content, web layout; keep card/UPI on cash/bank; real data and bin
 | Per-package briefs, ports, order, recipes | `orchestration/lite-finish/` |
 | Rules for every AI tool | `AGENTS.md` (Claude Code also reads `CLAUDE.md`; Kiro reads `.kiro/steering/`) |
 | Windows setup | `orchestration/SETUP-WINDOWS.md` |
+| CI pipeline, local fast lane, machine sizing | `orchestration/CI.md` |
 | Orchestration tooling (dispatcher, merge queue) | `orchestration/README.md`, `orchestration/PLAN.md` |
 | Desktop behaviour | `unified/src/csharp/DataCareNext/`, `docs/handbook/desktop/` |
 | Web architecture, engineering standards, testing | `docs/handbook/web/` |

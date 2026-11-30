@@ -18,7 +18,8 @@ let manifestCount = 0;
 
 async function walk(directory, visit) {
   for (const entry of await readdir(directory, { withFileTypes: true })) {
-    if (ignoredDirectories.has(entry.name)) continue;
+    // `.next-*`: per-stack build folders of scripts/ci-local.mjs.
+    if (ignoredDirectories.has(entry.name) || entry.name.startsWith('.next-')) continue;
     const path = join(directory, entry.name);
     if (entry.isDirectory()) {
       if (ignoredRelativeDirectories.has(relative(root, path).split(sep).join('/'))) continue;

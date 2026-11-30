@@ -16,6 +16,7 @@
 node_modules/
 .pnpm-store/
 .next/
+.next-*/
 .turbo/
 dist/
 build/

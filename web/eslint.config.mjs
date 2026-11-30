@@ -35,6 +35,7 @@ export default tseslint.config(
       '**/node_modules/**',
       '**/dist/**',
       '**/.next/**',
+      '**/.next-*/**',
       '**/.turbo/**',
       '**/coverage/**',
       'packages/db/src/generated/**',

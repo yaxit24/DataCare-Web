@@ -71,6 +71,9 @@ API_ORIGIN=http://127.0.0.1:<api> pnpm --filter @datacare/web build
 PARITY_TEST_PORT=.. PARITY_TEST_PROJECT=.. PARITY_API_PORT=<api> PARITY_WEB_PORT=<web> FEATURE_E2E_MODULES=<module> \
   node scripts/parity-test-env.mjs -- node apps/web/test/features/run-features.mjs
 
+# the CI groups in parallel on this machine (orchestration/CI.md): static gates, API shards, feature shards, journeys
+node scripts/ci-local.mjs [--only static,api,features,journeys] [--shards f1,f2]
+
 # at the repository root
 python3 docs/tools/docs_check.py            # add --write to regenerate the generated views
 python3 docs/master-parity-plan-2026-09-29/validate_plan.py

@@ -194,7 +194,7 @@ These are what the owner saw in the demo. They are about the operator's experien
 | [ ] U21 | Item Type combo (Gold/Silver/All print type) missing on Tag Opening (TR_TAG_OPBL.cs:10137). (Tag Print's Print Type/RFID are registration-specific, not Lite — not a gap.)                                                                                                                                                                                                                                                | audit                                                           | S                               | WP-M2                 |
 | [ ] U22 | Party Opening has no Print button (desktop Print only checks rights and shows the no-rights message).                                                                                                                                                                                                                                                                                                                     | TR_AC_OPBL.cs:2631                                              | S                               | WP-M1                 |
 | [ ] U23 | Test portability: `tag-print.keyboard.combo-set` presses End on a select, which macOS Chromium ignores; passes on Linux/Windows. Make the case platform-neutral.                                                                                                                                                                                                                                                          | rerun log                                                       | S                               | WP-A1                 |
-| [ ] U24 | Load-sensitive browser cases: Sales Report download (open). Fixed in #329: Purchase Return print cases picked a Recent-vouchers row by text, which resolved to voucher 00001's Print link once 13+ returns existed (after the Purchase Report module); they now select the row whose Vch cell equals the number.                                                                                                          | full-web log; CI #329                                           | S                               | WP-A1                 |
+| [ ] U24 | Load-sensitive browser cases: Sales Report download (open); `company-open.journey.open-then-dashboard` navigation timeout (failed on main after #328 and on #331, passed on re-run). Fixed in #329: Purchase Return print cases picked a Recent-vouchers row by text, which resolved to voucher 00001's Print link once 13+ returns existed (after the Purchase Report module); they now select the row whose Vch cell equals the number.                                                                                                          | full-web log; CI #329                                           | S                               | WP-A1                 |
 
 ---
 
@@ -418,7 +418,7 @@ Open a PR titled "<type>(<area>): <summary> (<WP-ID>)" with "Closes: <IDs>" and 
 
 1. Read the desktop lines each closed item cites; check the web change does the same thing.
 2. CI green: `quality`, `static-gates`, `Real-stack browser journeys`. G5 parity is red by design.
-3. For writers: run the module's DB tests locally; for Data Refresh families also the real-year replay.
+3. Run `node scripts/ci-local.mjs` on the rebased candidate while its CI runs ([`CI.md`](CI.md)). For writers: run the module's DB tests locally; for Data Refresh families also the real-year replay.
 4. For screens: open the screen at 1366×768 as a **Lite** tenant (probe or by hand); check focus, Enter flow, no
    clipped controls, action bar.
 5. Merge (squash). Rebase stacked branches as origin/main + own commits.
@@ -447,6 +447,7 @@ env PARITY_TEST_PORT=.. PARITY_TEST_PROJECT=.. PARITY_API_PORT=<api> PARITY_WEB_
   node scripts/parity-test-env.mjs -- node apps/web/test/features/run-features.mjs
 env PROBE_OUT=<dir outside repo> PARITY_...=.. node scripts/parity-test-env.mjs -- node apps/web/test/features/run-visual-probe.mjs
 node scripts/check-size-budget.mjs
+node scripts/ci-local.mjs                     # every CI group in parallel on this machine (CI.md)
 ```
 
 Each parallel session needs its own `PARITY_TEST_PORT`, `PARITY_TEST_PROJECT`, API and web ports.

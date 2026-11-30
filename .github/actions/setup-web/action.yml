@@ -1,0 +1,16 @@
+name: Set up the web workspace
+description: pnpm, Node 24 with the pnpm store cache, and the exact dependency graph.
+runs:
+  using: composite
+  steps:
+    - uses: pnpm/action-setup@v4
+      with: { version: 9.15.4 }
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 24
+        cache: pnpm
+        cache-dependency-path: web/pnpm-lock.yaml
+    - name: Install exact dependency graph
+      shell: bash
+      working-directory: web
+      run: pnpm install --frozen-lockfile

@@ -6,7 +6,8 @@ import { rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 export function clearRouteCache(appDir = fileURLToPath(new URL('..', import.meta.url))) {
-  rmSync(`${appDir}/.next/server/route-cache`, { recursive: true, force: true });
+  const distDir = process.env.NEXT_DIST_DIR || '.next';
+  rmSync(`${appDir}/${distDir}/server/route-cache`, { recursive: true, force: true });
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) clearRouteCache();

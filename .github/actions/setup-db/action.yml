@@ -1,0 +1,38 @@
+name: Set up the CI database
+description: >-
+  Validate and generate the database client, deploy the migration-owned schema with forced RLS, check the schema has
+  no drift, create the restricted runtime role and prove tenant isolation. Expects the postgres service on 55433 and
+  the workflow-level DATABASE_* environment.
+runs:
+  using: composite
+  steps:
+    - name: Validate and generate database client
+      shell: bash
+      working-directory: web
+      run: |
+        pnpm --filter @datacare/db db:validate
+        pnpm --filter @datacare/db db:generate
+    - name: Deploy migration-owned schema and RLS
+      shell: bash
+      working-directory: web
+      env:
+        DATABASE_URL: ${{ env.MIGRATE_DATABASE_URL }}
+      run: |
+        pnpm --filter @datacare/db exec prisma migrate deploy --schema prisma/schema.prisma
+        pnpm --filter @datacare/db exec prisma migrate diff \
+          --from-config-datasource \
+          --to-schema prisma/schema.prisma \
+          --exit-code
+        psql "$MIGRATE_DATABASE_DSN" -v ON_ERROR_STOP=1 -f packages/db/prisma/rls.sql
+    - name: Bootstrap restricted runtime role
+      shell: bash
+      working-directory: web
+      run: >-
+        psql "$MIGRATE_DATABASE_DSN"
+        -v ON_ERROR_STOP=1
+        -v app_password="$APP_DB_PASSWORD"
+        -f packages/db/setup_roles.sql
+    - name: Prove runtime role and tenant isolation
+      shell: bash
+      working-directory: web
+      run: psql "$DATABASE_DSN" -v ON_ERROR_STOP=1 -f packages/db/test/verify_runtime.sql

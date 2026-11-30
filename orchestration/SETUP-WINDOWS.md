@@ -35,6 +35,24 @@ Turn on **Developer Mode** (Settings → System → For developers) so Git can c
 Install the AI tools: Claude Code, Kiro (IDE; also the Kiro CLI if you use `kiro-cli chat --agent datacare`), and
 OpenCode (`npm i -g opencode-ai`, or `node orchestration/setup/bootstrap.mjs --install` after cloning).
 
+### Optional Claude Code plugins (vetted 30 Nov 2026)
+
+Plugins run with full access to the repository and the machine; install only these, from the sources named:
+
+- **Claude Code Setup** (Anthropic's official marketplace): `/plugin install claude-code-setup@claude-plugins-official`.
+  Read-only: it recommends hooks, skills, subagents and MCP servers for the project. Run it once in the main
+  agent's session and apply only what fits `AGENTS.md`.
+- **Elephant-Goldfish Model** (Google, Apache 2.0, not an officially supported product):
+  `claude plugin marketplace add google/elephant-goldfish-model`, then `claude plugin install egm@egm`. One session
+  drafts a design and fresh stateless subagents review it before code is written — use it for the design-heavy
+  packages (WP-A2 shared shell, WP-D1/D2 Data Refresh families, WP-T5 Hallmark Sale).
+- **Ponytail** (MIT, individual author; independent test measured ~10% lower cost, below its advertised figures):
+  `/plugin marketplace add DietrichGebert/ponytail`, then `/plugin install ponytail@ponytail`. Optional, main agent
+  only; remove it if citations, tests or desktop message texts get thinner.
+
+Not to install: scrapers that read gated sites (LinkedIn, Instagram, X, Reddit) through logged-in cookies — against
+those sites' terms and not needed here. Kiro sessions do not use Claude Code plugins.
+
 ## 2. Configure (new PowerShell, normal user)
 
 ```powershell
@@ -49,7 +67,12 @@ pnpm config set script-shell "C:\Program Files\Git\bin\bash.exe"   # package scr
 [Environment]::SetEnvironmentVariable('Path', "C:\Program Files\Git\usr\bin;" + [Environment]::GetEnvironmentVariable('Path','User'), 'User')
 ```
 
-Exclude the repository folder and the pnpm store from antivirus real-time scanning (installs are much faster).
+Exclude the repository folder, the pnpm store and Docker's data folder from antivirus real-time scanning (installs
+and test runs are much faster).
+
+Give Docker Desktop's WSL 2 engine most of the machine (it defaults to half the RAM): create
+`%UserProfile%\.wslconfig` as in [`CI.md`](CI.md) §4 (e.g. `memory=48GB`, `processors=12` on a 64 GB / 16-core
+machine), then `wsl --shutdown` and restart Docker Desktop. Each parallel test stack needs about 1.5 GB.
 
 Check the ports the test stack uses are not in a Windows reserved range:
 
@@ -95,6 +118,8 @@ node scripts/parity-test-env.mjs -- node apps/web/test/features/run-features.mjs
 $env:PROBE_OUT='D:\datacare\probe'; Remove-Item Env:FEATURE_E2E_MODULES
 node scripts/parity-test-env.mjs -- node apps/web/test/features/run-visual-probe.mjs
 cd ..; python3 docs/tools/docs_check.py; python3 docs/master-parity-plan-2026-09-29/validate_plan.py
+# finally, the whole CI pipeline in parallel on this machine (about 10-15 minutes on 64 GB)
+cd web; node scripts/ci-local.mjs
 ```
 
 Known differences from Linux CI: the bash-only merge-queue scripts under `orchestration/tools/` run with

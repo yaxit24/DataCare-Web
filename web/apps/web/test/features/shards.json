@@ -1,0 +1,59 @@
+{
+  "_comment": "Feature E2E modules split into balanced groups for parallel CI jobs and scripts/ci-local.mjs (FEATURE_E2E_SHARD=<name>). Every module of run-features.mjs MODULES must appear in exactly one shard, in the suite's order; the runner refuses to start a shard otherwise. Minutes are CI timings from 30 Nov 2026; rebalance when a shard grows past ~8 minutes.",
+  "shards": {
+    "f1": [
+      "sales-invoice",
+      "purchase-invoice",
+      "purchase-report",
+      "sales-report",
+      "stock-report",
+      "order-report",
+      "settings",
+      "users",
+      "sales-return",
+      "company-open",
+      "company-master"
+    ],
+    "f2": [
+      "year-create",
+      "purchase-return",
+      "cash-bank",
+      "contra",
+      "fine-jv",
+      "sales-order",
+      "order-cancel",
+      "balance-transfer",
+      "party-opening",
+      "tag-opening"
+    ],
+    "f3": [
+      "tag-stock",
+      "daily-rate",
+      "item-opening",
+      "tag-cancel",
+      "stock-adjust",
+      "employee-master",
+      "tax-master",
+      "auto-item",
+      "group-master",
+      "books"
+    ],
+    "f4": [
+      "product-master",
+      "address-master",
+      "party-master",
+      "tag-print",
+      "item-master",
+      "wholesale-sale",
+      "data-refresh",
+      "account-ledger",
+      "huid-report",
+      "data-backup",
+      "gst-report",
+      "approval-issue",
+      "approval-return",
+      "approval-report",
+      "data-import"
+    ]
+  }
+}

@@ -7,6 +7,9 @@ import { clearRouteCache } from './scripts/clearRouteCache.mjs';
 const API = process.env.API_ORIGIN || 'http://localhost:4000';
 const nextConfig = {
   reactStrictMode: true,
+  // Parallel local test stacks (scripts/ci-local.mjs) each need a build with their own API origin, so each builds
+  // into its own folder. Unset everywhere else: the default `.next`.
+  ...(process.env.NEXT_DIST_DIR ? { distDir: process.env.NEXT_DIST_DIR } : {}),
   // The pnpm workspace (web/) is the root for build file tracing. Without this, Next.js infers the root from
   // whichever lockfile it finds first above the app, which on a developer machine can be an unrelated one.
   outputFileTracingRoot: resolve(dirname(fileURLToPath(import.meta.url)), '..', '..'),

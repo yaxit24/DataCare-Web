@@ -46,6 +46,7 @@ node scripts/check-size-budget.mjs; node scripts/check-kernel-conformance.mjs
 node scripts/parity-test-env.mjs -- pnpm --filter @datacare/api exec vitest run <your test files>
 $env:API_ORIGIN="http://127.0.0.1:55781"; pnpm --filter @datacare/web build
 $env:FEATURE_E2E_MODULES='<your modules>'; node scripts/parity-test-env.mjs -- node apps/web/test/features/run-features.mjs
+node scripts/ci-local.mjs --only static,api --shards <the shard holding your module, see apps/web/test/features/shards.json>
 cd ..; python3 docs/tools/docs_check.py
 ```
 

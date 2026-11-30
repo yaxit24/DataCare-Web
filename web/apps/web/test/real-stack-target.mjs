@@ -35,7 +35,10 @@ export function realStackTarget(root, env = process.env) {
   const apiOrigin = `http://127.0.0.1:${apiPort}`;
   const webOrigin = `http://127.0.0.1:${webPort}`;
   const manifest = JSON.parse(
-    readFileSync(resolve(root, 'apps/web/.next/routes-manifest.json'), 'utf8'),
+    readFileSync(
+      resolve(root, 'apps/web', process.env.NEXT_DIST_DIR || '.next', 'routes-manifest.json'),
+      'utf8',
+    ),
   );
   assert(
     JSON.stringify(manifest.rewrites).includes(`${apiOrigin}/:path*`),
