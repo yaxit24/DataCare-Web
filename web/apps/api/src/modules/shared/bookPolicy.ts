@@ -80,7 +80,7 @@ export async function resolveBookPolicyTx(
     `SELECT "CO_BOOK","BOOK_SNAME","BOOK_NAME","MAIN_BOOK","BOOK_INOUT","BOOK_TBL_NAME"
        FROM "BOOK_DATA"
       WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_BOOK"=$4
-        ${options.includeRetired ? '' : `AND coalesce(nullif(btrim("CUR_USE"::text),''),'Y') <> 'N'`}
+        ${options.includeRetired ? '' : `AND upper(btrim(coalesce("CUR_USE"::text,''))) = 'Y'`}
       ORDER BY row_id LIMIT 2`,
     scope.tenantId,
     scope.coCode,

@@ -12,6 +12,11 @@ import {
   deleteCompanyIdentity,
 } from '../modules/masters/companyIdentity.js';
 import {
+  CompanyLockDateError,
+  getCompanyLockDate,
+  setCompanyLockDate,
+} from '../modules/masters/companyLockDate.js';
+import {
   CompanyResetError,
   previewCompanyReset,
   resetCompany,
@@ -66,6 +71,8 @@ export function registerCompanyIdentityRoutes(
     } catch (e) {
       if (e instanceof CompanyIdentityError)
         return reply.code(e.statusCode).send({ error: 'company-identity', message: e.message });
+      if (e instanceof CompanyLockDateError)
+        return reply.code(e.statusCode).send({ error: 'company-lock-date', message: e.message });
       if (e instanceof CompanyResetError)
         return reply
           .code(e.statusCode)
@@ -88,11 +95,38 @@ export function registerCompanyIdentityRoutes(
   app.get('/company-identity/print', auth as any, async (req) => ({
     rows: await companyPrintRows(prisma, scopeOf(req).tenantId, scopeOf(req).coCode),
   }));
+  // MS_COMPANY.cs:7253-7277: the Lock Date box (CO_SET.LOCK_DATE) of the company that is open. Its current value
+  // comes with GET /company-identity/:code.
+  app.put(
+    '/company-identity/lock-date',
+    {
+      ...(auth as any),
+      schema: {
+        body: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['lockDate'],
+          properties: { lockDate: { type: 'string', maxLength: 10 } },
+        },
+      },
+    },
+    async (req, reply) =>
+      run(reply, () =>
+        setCompanyLockDate(
+          prisma,
+          scopeOf(req).tenantId,
+          scopeOf(req).coCode,
+          (req.body as any).lockDate,
+        ),
+      ),
+  );
   app.get('/company-identity/:code', auth as any, async (req, reply) => {
     return run(reply, async () => {
       await accessible(req, (req.params as any).code);
       const row = await getCompanyIdentity(prisma, scopeOf(req).tenantId, (req.params as any).code);
-      return row ?? reply.code(404).send({ error: 'company-unavailable' });
+      if (!row) return reply.code(404).send({ error: 'company-unavailable' });
+      // The company's Lock Date (CO_SET.LOCK_DATE) rides along for the Lock Date box (MS_COMPANY.cs:7253-7277).
+      return { ...row, ...(await getCompanyLockDate(prisma, scopeOf(req).tenantId, row.CO_CODE)) };
     });
   });
   const save = (edit: boolean) => async (req: FastifyRequest, reply: FastifyReply) =>

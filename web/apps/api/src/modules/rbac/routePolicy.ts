@@ -980,11 +980,11 @@ route('Masters/Item Stock Limits', [
 route('Masters/Companies', [
   'GET /company-identity/states',
   'GET /company-identity/print',
+  'PUT /company-identity/lock-date',
   'GET /company-identity/:code',
   'POST /company-identity',
   'PUT /company-identity',
-  'DELETE /company-identity/:code',
-  // Ctrl+R "Reset Compnay" (MS_COMPANY.cs:6477-6480): admin-only below, and a delete.
+  'DELETE /company-identity/:code', // Ctrl+R "Reset Compnay" below (MS_COMPANY.cs:6477-6480): admin-only, a delete
   'GET /companies/:coCode/reset/preview',
   'POST /companies/:coCode/reset',
 ]);
