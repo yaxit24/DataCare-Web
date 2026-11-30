@@ -231,7 +231,10 @@ const query = (values: Record<string, unknown>) =>
   it('allows View to read but blocks metadata Update and unrelated form rights', async () => {
     // G22/X02 (WP-X1): the voucher's own USER_UPDATE='Y' lets a user without Edit save it (TR_SALE_RTN.cs:10189,
     // :12285), so the refusal is checked on a voucher whose flag is 'N'.
-    await sql(`UPDATE "SL_DATA" SET "USER_UPDATE"='N' WHERE tenant_id=$1 AND "VCH_NO"='00017'`, tenantId);
+    await sql(
+      `UPDATE "SL_DATA" SET "USER_UPDATE"='N' WHERE tenant_id=$1 AND "VCH_NO"='00017'`,
+      tenantId,
+    );
     const dto = await read({}, 'view');
     expect(dto.canUpdate).toBe(false);
     const before = await businessSnapshot();
