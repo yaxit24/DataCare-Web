@@ -2114,8 +2114,10 @@ export const tagPrint = {
           const { page } = await ctx.session();
           await openScreen(page);
           const box = label(page, 'Print file Name');
+          // U23: End on a closed select changes the value on Windows/Linux Chromium but is ignored on macOS, so the
+          // value is set with selectOption (the same change event); the keyboard claim of this case is Tab and Enter.
           await box.focus();
-          await page.keyboard.press('End');
+          await box.selectOption('QrPrint10');
           assert.equal(await box.inputValue(), 'QrPrint10');
           await box.selectOption('BarPrint13');
           await page.keyboard.press('Tab');
