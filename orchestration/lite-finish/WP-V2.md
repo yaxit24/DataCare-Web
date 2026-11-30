@@ -9,7 +9,7 @@ source of truth — if they differ, the plan wins.
 | Port slot | 10 — `PARITY_TEST_PORT=55700`, `PARITY_API_PORT=55701`, `PARITY_WEB_PORT=55702`, `PARITY_TEST_PROJECT=wp-v2` |
 | Depends on | WP-A2 and WP-X1 merged (adopt the shared shell and save guards) ([`ORDER.md`](ORDER.md)) |
 | Files you own | `modules/finance/contra*`, `fineJv*`, `sales/orderCancel*`, their pages |
-| Closes | U10, U16, G23, G24 |
+| Closes | U10, U16, G23, G24, B29 |
 
 ## Context (read once)
 
@@ -28,6 +28,7 @@ source of truth — if they differ, the plan wins.
 |  [ ] U16 | Order Cancel F1 voucher list should show party, description, user, OrdAmt, PaidAmt like the desktop.                                                                                                                                                                                                                                                                                                                      | BtnF1_Click                                                     | S                               | WP-V2                 |
 |  [ ] G23 | Contra, Fine Jv                    | RE_TRFR data-transfer flag                                                                                                                                                           | S    | WP-V2 |
 |  [ ] G24 | Fine Jv                            | Reopen of a both-sides row 1: desktop shows Sum CrFine and Sum DrFine separately (TR_CONTRA.cs:2467, :2500-2513); web shows the net on one side (`fineJv.ts:612-621`). Display only. | S    | WP-V2 |
+|  [ ] B29 | **Ledger/day-book row shape differs on a few vouchers**: Sales 3 vouchers (3 AC_DATA rows missing + 3 extra) and 10 extra ROJ_MEL_DATA rows; Wholesale 2 AC_DATA missing + 2 extra, 1 extra day-book row; Sales Order 4 extra day-book rows; Contra 1 voucher `CRDR_TYPE`. Compare each with its desktop builder. | replay 30 Nov | M | WP-T3 / WP-T4 / WP-V2 |
 
 Items marked `[x]` are already settled (kept for context). Ignore them.
 

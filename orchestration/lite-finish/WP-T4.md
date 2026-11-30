@@ -9,7 +9,7 @@ source of truth — if they differ, the plan wins.
 | Port slot | 7 — `PARITY_TEST_PORT=55670`, `PARITY_API_PORT=55671`, `PARITY_WEB_PORT=55672`, `PARITY_TEST_PROJECT=wp-t4` |
 | Depends on | WP-A2 and WP-X1 merged (adopt the shared shell and save guards) ([`ORDER.md`](ORDER.md)) |
 | Files you own | `modules/sales/wholesale*`, `txn/wholesale-sale` |
-| Closes | B05, G11, G12, G13, U14 (Wh) |
+| Closes | B05, G11, G12, G13, U14 (Wh), B28, B29 |
 
 ## Context (read once)
 
@@ -29,6 +29,8 @@ source of truth — if they differ, the plan wins.
 |  [ ] G12 | Wh Sales            | Order-reserved tags F1 list                                                                                                                                                                                             | S–M  | WP-T4         |
 |  [ ] G13 | Wh Sales            | Import from Wh Quotation (BtnQtion)                                                                                                                                                                                     | M    | WP-T4         |
 |  [ ] U14 | F1 keys missing: narration help and edit-mode "user request" (Purchase, Purchase Rtn, Sales Order), date F1 → UT_USER_REQUEST (Tag Opening), voucher-number keys (Sales Return, Hallmark Sale), design-column F1 (Sales Order), West % F1 (Wh Sales).                                                                                                                                                                     | audits                                                          | S each                          | lanes                 |
+|  [ ] B28 | **Wholesale fine weight differs by ≤ 0.01 g** on 5 of 15 real vouchers (AC_DATA.FINE_WT, RATE_CUT_DATA.SL_FINE/TOT_FINE_DR, RATE_CUT_ISU.ITM_FINE, MAIN_STOCK.ITM_FINE, ROJ_MEL_DATA.ITM_FINE) — a rounding-step difference in fine; and `MAIN_STOCK.TBL_CODE` (counter) is empty on 12. | replay 30 Nov | S–M | WP-T4 |
+|  [ ] B29 | **Ledger/day-book row shape differs on a few vouchers**: Sales 3 vouchers (3 AC_DATA rows missing + 3 extra) and 10 extra ROJ_MEL_DATA rows; Wholesale 2 AC_DATA missing + 2 extra, 1 extra day-book row; Sales Order 4 extra day-book rows; Contra 1 voucher `CRDR_TYPE`. Compare each with its desktop builder. | replay 30 Nov | M | WP-T3 / WP-T4 / WP-V2 |
 
 Shared items: `U14`: only the F1 keys of your screens.
 

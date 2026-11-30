@@ -9,7 +9,7 @@ source of truth — if they differ, the plan wins.
 | Port slot | 19 — `PARITY_TEST_PORT=55790`, `PARITY_API_PORT=55791`, `PARITY_WEB_PORT=55792`, `PARITY_TEST_PROJECT=wp-d2` |
 | Depends on | WP-T3, WP-T4 and WP-V2 merged ([`ORDER.md`](ORDER.md)) |
 | Files you own | new `*Refresh.ts` per family |
-| Closes | G45 (rest) |
+| Closes | G45 (rest), G59 |
 
 ## Context (read once)
 
@@ -25,6 +25,7 @@ source of truth — if they differ, the plan wins.
 | ID | Item | Evidence | Size | Lane |
 |---|---|---|---|---|
 |  [ ] G45 | Data Refresh | Account families still missing: Sales Return, Purchase Return, Sales Order + order adjust, Schm/Schm_Adj, Oth_Purc, Labour, Tag_Split, Stk_InOut, OldSale, Approval, Wholesale, Order Cancel (each: shared builder + check + DB suite + replay) | L    | WP-D1, WP-D2 |
+|  [ ] G59 | Replay oracle | Add a Rate Cut request builder to `web/apps/api/integration/replay/` (25 real vouchers are not replayable) and order Sales Order before the sales that adjust them (2 sales refused for a missing order) | M | WP-D2 |
 
 Items marked `[x]` are already settled (kept for context). Ignore them.
 

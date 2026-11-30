@@ -9,7 +9,7 @@ source of truth — if they differ, the plan wins.
 | Port slot | 4 — `PARITY_TEST_PORT=55640`, `PARITY_API_PORT=55641`, `PARITY_WEB_PORT=55642`, `PARITY_TEST_PROJECT=wp-t1` |
 | Depends on | WP-A2 and WP-X1 merged (adopt the shared shell and save guards) ([`ORDER.md`](ORDER.md)) |
 | Files you own | `modules/purchase/*`, `txn/purchase*`, `txn/purchase-return` |
-| Closes | B06, B07, B15, G01, G03, G05, U13 (purchase), U14 (purchase) |
+| Closes | B06, B07, B15, G01, G03, G05, U13 (purchase), U14 (purchase), B23, B24, B30, U25 |
 
 ## Context (read once)
 
@@ -32,6 +32,10 @@ source of truth — if they differ, the plan wins.
 |  [ ] G05 | Purchase Rtn        | Employee code prefill/help/mandatory; year and type-B refusals                                                                                                                                                          | S    | WP-T1 / WP-X1 |
 |  [ ] U13 | Desktop message texts missing in several places: Tag Cancel edit refusal "This TagNo Has No Tag Id…" and stone-row "Record is Deleted....", Purchase delete wording, Party Opening Data Type C refusal.                                                                                                                                                                                                                   | TR_TAG_CAN.cs:5002, :2014; TR_PURC.cs:13849; TR_AC_OPBL.cs:2652 | S                               | lanes                 |
 |  [ ] U14 | F1 keys missing: narration help and edit-mode "user request" (Purchase, Purchase Rtn, Sales Order), date F1 → UT_USER_REQUEST (Tag Opening), voucher-number keys (Sales Return, Hallmark Sale), design-column F1 (Sales Order), West % F1 (Wh Sales).                                                                                                                                                                     | audits                                                          | S each                          | lanes                 |
+|  [ ] B23 | **Old-gold (URD) purchases in desktop books 043/044 are refused**: the desktop recognises these books by number and leaves `MAIN_BOOK` blank; the web purchase writer requires a `PURCHASE`/`TAG PURCHASE` main book, so all 23 such vouchers of the real year cannot be opened, edited or re-posted ("book 043 is not a configured book family"). | replay 30 Nov; TR_SALE.cs:18766-18803 (books 043/044) | S–M | WP-T1 |
+|  [ ] B24 | **Purchases on non-tax-invoice books write GST-register rows**: books 035/036 are `BOOK_TYPE 'F'`; desktop Purc_GST writes TAX_DATA only for `BOOK_TYPE 'T'` (Ac_Tax.cs:111-132); the web wrote TAX_DATA for them (2 vouchers, 4 rows). | replay 30 Nov | S | WP-T1 |
+|  [ ] B30 | **Purchase stone/component rows (PR_IDTL) differ** on 13 vouchers (rows matched by key do not line up; `AC_CODE` differs on 7). | replay 30 Nov | M | WP-T1 |
+|  [ ] U25 | **Columns the web fills that the real 2024-25 data leaves empty**: SL_DETL `ITM_CGST_AMT`/`ITM_SGST_AMT` (TR_SALE never writes them), line `TAX_PRC` (0 on the desktop, 3 on the web, 93 sale and 9 purchase lines), `RATE_WITH` ('' vs 'N'), SL_DATA `LBR_AMT`/`OTH_AMT`, SL_DETL `TBL_CODE`, SL_ORD_DETL `TAG_NO`, MAIN_STOCK `ITM_LOT` (NULL vs ''). Check each against the current desktop source: align when the source writes something else, otherwise record as a web addition in `desktop-adaptations.md`. | replay 30 Nov | S | WP-T3 (sales), WP-T1 (purchase) |
 
 Shared items: `U13`: only the messages of your screens. `U14`: only the F1 keys of your screens.
 
