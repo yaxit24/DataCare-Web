@@ -18,8 +18,7 @@ const PUBLIC = new Set([
   'GET /health',
   'GET /ready',
   // Development-only visual test harness registered by server.ts when NODE_ENV !== 'production'.
-  // The onRoute hook fails closed on any unmapped route, so without this entry the API cannot boot
-  // outside production at all.
+  // The onRoute hook fails closed on any unmapped route: without this entry the API cannot boot.
   'GET /',
   'POST /auth/login',
   // Refresh/logout must remain callable after an access token expires. Their handlers validate and

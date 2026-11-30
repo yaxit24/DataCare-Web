@@ -167,8 +167,7 @@ import {
 import { fineInout, deleteFineInout } from '../modules/inout/fineInout.js';
 import { restoreCompany } from '../modules/ops/backup.js';
 import type { MetricsRegistry } from '../modules/ops/metrics.js';
-import { partyBalance } from '../modules/finance/partyBalance.js';
-import { accountOpeningBalance } from '../modules/finance/acBalance.js';
+import { BALANCE_SCHEMA, balanceFor } from '../modules/finance/acBalance.js';
 import { bankReconList, bankReconClear } from '../modules/finance/bankRecon.js';
 import { registerDailyRateRoutes } from './dailyRate.js';
 import { stockAdjustLots } from '../modules/stock/stockAdjustLots.js';
@@ -4621,47 +4620,10 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
     const s = readScope(req);
     return rateGroups(prisma, s.tenantId, s.coCode);
   });
-  // WP-V2 (U10): with `asOf` this is DC_Main.MsAcBal for the voucher screens' balance label (the opening before the
-  // voucher's own entry time, this year and location, the session's data type); without it, the party pickers' bar.
-  app.get(
-    '/party/:acCode/balance',
-    {
-      ...(auth as object),
-      schema: {
-        querystring: {
-          type: 'object',
-          additionalProperties: false,
-          properties: {
-            asOf: {
-              type: 'string',
-              pattern: '^\\d{4}-\\d{2}-\\d{2}(?:[ T]\\d{2}:\\d{2}:\\d{2})?$',
-            },
-          },
-        },
-      },
-    },
-    async (req) => {
-      const s = readScope(req);
-      const asOf = (req.query as { asOf?: string }).asOf;
-      if (asOf)
-        return accountOpeningBalance(
-          prisma,
-          {
-            tenantId: s.tenantId,
-            coCode: s.coCode,
-            lcCode: s.lcCode,
-            coYear: s.coYear ?? '',
-            dataType: s.dataType,
-          },
-          String((req.params as any).acCode),
-          asOf,
-        );
-      return partyBalance(
-        prisma,
-        { tenantId: s.tenantId, coCode: s.coCode },
-        String((req.params as any).acCode),
-      );
-    },
+  // WP-V2 (U10): with `asOf` this is DC_Main.MsAcBal for the voucher screens' balance label; without it, the
+  // party pickers' bar (modules/finance/acBalance.ts).
+  app.get('/party/:acCode/balance', { ...(auth as object), schema: BALANCE_SCHEMA }, async (req) =>
+    balanceFor(prisma, readScope(req), String((req.params as any).acCode), (req.query as any).asOf),
   );
   app.get('/reminders', auth, async (req) => {
     const s = readScope(req);

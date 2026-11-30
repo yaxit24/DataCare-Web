@@ -1,5 +1,6 @@
 import { round } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
+import { partyBalance } from './partyBalance.js';
 
 /**
  * The balance an account had before a voucher's own entry time: the desktop's `DC_Main.MsAcBal(AcCode, TranTime)`
@@ -92,4 +93,43 @@ export async function accountOpeningBalance(
       silver: round(Number(row.silver ?? 0), 3),
     };
   });
+}
+
+/** Query schema of GET /party/:acCode/balance: only the optional `asOf`. */
+export const BALANCE_SCHEMA = {
+  querystring: {
+    type: 'object',
+    additionalProperties: false,
+    properties: {
+      asOf: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}(?:[ T]\\d{2}:\\d{2}:\\d{2})?$' },
+    },
+  },
+} as const;
+
+/** With `asOf` the voucher screens' opening (MsAcBal); without it the party pickers' balance bar. */
+export function balanceFor(
+  prisma: any,
+  s: {
+    tenantId: string;
+    coCode: string;
+    lcCode: string;
+    coYear?: string;
+    dataType?: string;
+  },
+  acCode: string,
+  asOf?: string,
+) {
+  if (!asOf) return partyBalance(prisma, { tenantId: s.tenantId, coCode: s.coCode }, acCode);
+  return accountOpeningBalance(
+    prisma,
+    {
+      tenantId: s.tenantId,
+      coCode: s.coCode,
+      lcCode: s.lcCode,
+      coYear: s.coYear ?? '',
+      dataType: s.dataType,
+    },
+    acCode,
+    asOf,
+  );
 }
