@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { chromium } from 'playwright';
+import { IS_WIN, killTree } from '../../../scripts/proc.mjs';
 
 const port = Number(process.env.BROWSER_TEST_PORT || 4111);
 const origin = `http://127.0.0.1:${port}`;
@@ -19,7 +20,8 @@ const server = spawn(
   {
     cwd: root,
     env: { ...process.env, API_ORIGIN: 'http://127.0.0.1:49999' },
-    detached: process.platform !== 'win32',
+    detached: !IS_WIN,
+    shell: IS_WIN,
     stdio: ['ignore', 'pipe', 'pipe'],
   },
 );
@@ -30,8 +32,7 @@ server.stderr.on('data', (chunk) => (serverLog += chunk));
 const stopServer = () => {
   if (server.killed) return;
   try {
-    if (process.platform === 'win32') server.kill('SIGTERM');
-    else process.kill(-server.pid, 'SIGTERM');
+    killTree(server, 'SIGTERM');
   } catch {
     server.kill('SIGTERM');
   }

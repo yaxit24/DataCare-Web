@@ -17,8 +17,8 @@
  *   node scripts/check-kernel-conformance.mjs --list    # list every live site ID
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { dirname, join, relative, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const webRoot = resolve(here, '..');
@@ -26,8 +26,9 @@ const apiSrc = resolve(webRoot, 'apps/api/src');
 const coreSrc = resolve(webRoot, 'packages/core/src');
 const baselinePath = resolve(webRoot, 'parity/kernel-conformance-baseline.json');
 
+// A file URL: import() refuses a bare `D:\...` path on Windows.
 const { compareToBaseline } = await import(
-  resolve(webRoot, 'apps/api/dist/modules/ops/kernelConformance.js')
+  pathToFileURL(resolve(webRoot, 'apps/api/dist/modules/ops/kernelConformance.js')).href
 ).catch((error) => {
   console.error(
     'KERNEL_CONFORMANCE_UNAVAILABLE: build the API package first (pnpm --filter @datacare/api build).\n' +
@@ -47,7 +48,10 @@ function sourceFiles(dir, base, prefix = '') {
     const full = join(dir, entry);
     if (statSync(full).isDirectory()) out.push(...sourceFiles(full, base, prefix));
     else if (entry.endsWith('.ts')) {
-      out.push({ path: prefix + relative(base, full), text: readFileSync(full, 'utf8') });
+      out.push({
+        path: prefix + relative(base, full).split(sep).join('/'),
+        text: readFileSync(full, 'utf8'),
+      });
     }
   }
   return out;

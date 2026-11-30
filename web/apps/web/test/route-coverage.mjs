@@ -46,6 +46,7 @@ import { spawn } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { IS_WIN, killTree } from '../../../scripts/proc.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const WEB_APP = resolve(HERE, '..');
@@ -150,14 +151,14 @@ const server = spawn(
     cwd: REPO_WEB,
     // No API, on purpose: this checks that pages RENDER, and the smoke uses the same convention.
     env: { ...process.env, API_ORIGIN: 'http://127.0.0.1:49999' },
-    detached: process.platform !== 'win32',
+    detached: !IS_WIN,
+    shell: IS_WIN,
     stdio: ['ignore', 'pipe', 'pipe'],
   },
 );
 const stopServer = () => {
   try {
-    if (process.platform === 'win32') server.kill();
-    else process.kill(-server.pid, 'SIGKILL');
+    killTree(server, 'SIGKILL');
   } catch {
     /* already gone */
   }

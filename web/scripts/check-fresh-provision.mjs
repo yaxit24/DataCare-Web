@@ -34,6 +34,7 @@
 
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { IS_WIN } from './proc.mjs';
 
 const exec = promisify(execFile);
 
@@ -132,6 +133,7 @@ try {
   // Apply the chain exactly as a deployment would.
   await exec('pnpm', ['exec', 'prisma', 'migrate', 'deploy'], {
     cwd: 'packages/db',
+    shell: IS_WIN,
     env: { ...process.env, DATABASE_URL: scratchUrl, MIGRATE_DATABASE_URL: scratchUrl },
   });
 

@@ -17,6 +17,7 @@ import {
   exerciseSessionContextLifecycle,
   sessionContextLifecycleRequiredChecks,
 } from './session-context-lifecycle.journey.mjs';
+import { IS_WIN, killTree } from '../../../scripts/proc.mjs';
 
 // OPTIONAL separate runner. It never imports or modifies the sixteen-journey parity harness.
 // Execute only under scripts/parity-test-env.mjs with the scheduled disposable DB lease.
@@ -86,7 +87,8 @@ try {
     {
       cwd: root,
       env: { ...process.env, API_ORIGIN: apiOrigin },
-      detached: true,
+      detached: !IS_WIN,
+      shell: IS_WIN,
       stdio: ['ignore', 'pipe', 'pipe'],
     },
   );
@@ -184,7 +186,7 @@ try {
   await browser?.close();
   if (server?.pid) {
     try {
-      process.kill(-server.pid, 'SIGTERM');
+      killTree(server, 'SIGTERM');
     } catch {
       /* already exited */
     }

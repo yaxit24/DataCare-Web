@@ -7,6 +7,7 @@ import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { assertPortsFree, realStackTarget } from '../real-stack-target.mjs';
+import { IS_WIN, PYTHON, killTree } from '../../../../scripts/proc.mjs';
 
 /**
  * Feature E2E harness (docs/handbook/web/testing.md §4a).
@@ -101,7 +102,8 @@ export async function startStack({ artifacts }) {
     {
       cwd: webRoot,
       env: { ...process.env, API_ORIGIN: target.apiOrigin },
-      detached: true,
+      detached: !IS_WIN,
+      shell: IS_WIN,
       stdio: ['ignore', 'pipe', 'pipe'],
     },
   );
@@ -138,11 +140,7 @@ export async function startStack({ artifacts }) {
 export async function stopStack(stack) {
   await stack?.browser?.close().catch(() => {});
   if (stack?.server?.pid) {
-    try {
-      process.kill(-stack.server.pid, 'SIGTERM');
-    } catch {
-      /* already gone */
-    }
+    killTree(stack.server);
   }
   await stack?.app?.close().catch(() => {});
   await stack?.runtime?.$disconnect().catch(() => {});
@@ -495,7 +493,7 @@ export async function runModule(stack, module, { onlyCases } = {}) {
 /** The contract's own validator, so the suite cannot drift from it. */
 export function validateBundle(moduleDir) {
   const out = spawnSync(
-    'python3',
+    PYTHON,
     [
       resolve(
         repoRoot,

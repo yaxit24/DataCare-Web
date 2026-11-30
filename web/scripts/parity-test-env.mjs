@@ -33,6 +33,7 @@ import {
   parityTestPort,
   parityTestProject,
 } from './lib/parity-test-env-lib.mjs';
+import { IS_WIN } from './proc.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const project = parityTestProject(realpathSync(root), process.env.PARITY_TEST_PROJECT);
@@ -74,6 +75,8 @@ function run(cmd, args, opts = {}) {
   const result = spawnSync(cmd, args, {
     cwd: root,
     encoding: 'utf8',
+    // pnpm is a .cmd shim on Windows (scripts/proc.mjs).
+    shell: IS_WIN && cmd === 'pnpm',
     stdio: opts.input === undefined ? 'inherit' : ['pipe', 'inherit', 'inherit'],
     ...opts,
   });
@@ -122,7 +125,7 @@ function identity(env, allowFailure = false) {
 /** Runs the command, forwarding Ctrl-C and termination so teardown still happens afterwards. */
 function runChild(cmd, args, env) {
   return new Promise((done) => {
-    const child = spawn(cmd, args, { cwd: root, env, stdio: 'inherit' });
+    const child = spawn(cmd, args, { cwd: root, env, stdio: 'inherit', shell: IS_WIN });
     const forward = (signal) => child.kill(signal);
     process.on('SIGINT', forward);
     process.on('SIGTERM', forward);

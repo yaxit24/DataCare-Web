@@ -31,7 +31,7 @@
   },
   "hooks": {
     "agentSpawn": [
-      { "command": "cd /Users/yakshitsavaliya/Desktop/imodule-extracted && git fetch -q origin 2>/dev/null; python3 docs/tools/session_status.py" }
+      { "command": "git fetch -q origin && python docs/tools/session_status.py" }
     ]
   }
 }

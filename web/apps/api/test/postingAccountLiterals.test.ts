@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { dirname, join, relative, resolve } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 /**
@@ -144,7 +144,7 @@ function scan(): Map<string, { count: number; lines: string[] }> {
   const found = new Map<string, { count: number; lines: string[] }>();
   for (const file of sourceFiles(srcRoot)) {
     const result = countLiterals(file);
-    if (result.count > 0) found.set(relative(srcRoot, file), result);
+    if (result.count > 0) found.set(relative(srcRoot, file).split(sep).join('/'), result);
   }
   return found;
 }
