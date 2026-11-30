@@ -50,6 +50,10 @@ browser module locally, and it contains the newest `main`.
 
 ## Keeping the queue moving
 
+CI is parallel (about 12 minutes per code pull request, [`../CI.md`](../CI.md)); GitHub runs about 20 jobs at a
+time and a pull request uses 11, so keep **two or three** pull requests in CI behind the one being merged. Run
+`node scripts/ci-local.mjs` on the merge candidate while its CI runs.
+
 - **Rebase, then CI, then merge — one at a time per conflict group.** Packages that touch none of the hot-spot files
   (route count, kernel baseline, posting literals, size budget, feature baseline) can be merged back to back; the
   others go one at a time because each changes a shared count.

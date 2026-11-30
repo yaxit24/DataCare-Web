@@ -15,6 +15,12 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
+
+# A new push to a pull request cancels its older, now-superseded run; main runs are never cancelled.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   MIGRATE_DATABASE_DSN: postgresql://datacare:datacare@localhost:55433/datacare_test
@@ -28,6 +34,38 @@ env:
   SEED_DEMO: '0'
 
 jobs:
+  # Pipeline layout (orchestration/CI.md): the long suites run as parallel shards — API tests in 3, the feature E2E
+  # matrices in 4 (apps/web/test/features/shards.json), journeys plus the surface crawl in 1 — so a pull request
+  # finishes in about 12 minutes instead of about 42. Every test and gate that ran before still runs.
+  #
+  # A pull request that changes only Markdown outside web/ (plans, briefs, handbooks) skips the heavy jobs: the
+  # documentation gates in static-gates still run, and the summary jobs report success. Anything else runs all.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.classify.outputs.code }}
+    steps:
+      - id: classify
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [ "$EVENT" != pull_request ]; then echo code=true >> "$GITHUB_OUTPUT"; exit 0; fi
+          files=$(gh api "repos/$REPO/pulls/$PR/files" --paginate -q '.[].filename')
+          code=false
+          while IFS= read -r f; do
+            [ -z "$f" ] && continue
+            case "$f" in
+              web/*) code=true ;;
+              *.md|docs/handbook/doc-register.json) ;;
+              *) code=true ;;
+            esac
+          done <<< "$files"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "Changed files need the full pipeline: $code"
+
   # Repository gates that need no database. Before this job, CI could be green while the repository's own gates
   # were red (gaps G20, G21). Each gate runs even when an earlier one fails, so one red cannot hide another.
   static-gates:
@@ -124,6 +162,8 @@ jobs:
         run: python3 -m unittest discover -s .kiro/skills/datacare-feature-browser-validation/scripts -p 'test_*.py'
 
   quality:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -190,12 +230,10 @@ jobs:
         working-directory: web
         run: pnpm lint
 
-      - name: Test
+      # The API package's tests run in the api-tests shards below; every other package's tests run here.
+      - name: Test (all packages except the API)
         working-directory: web
-        env:
-          RUN_DB_SECURITY_TESTS: '1'
-          RUN_DB_INTEGRITY_TESTS: '1'
-        run: pnpm test
+        run: pnpm exec turbo run test --filter='!@datacare/api'
 
       - name: Build
         working-directory: web
@@ -308,16 +346,72 @@ jobs:
         working-directory: web
         run: pnpm format:check
 
+  # The API suite (~16 minutes serial) as three shards, each with its own PostgreSQL. Files stay serial within a
+  # shard (apps/api/vitest.config.ts: concurrent database files deadlock on one server), so nothing is weakened.
+  api-tests:
+    name: API tests (${{ matrix.shard }}/3)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: datacare
+          POSTGRES_PASSWORD: datacare
+          POSTGRES_DB: datacare_test
+        ports: ['55433:5432']
+        options: >-
+          --health-cmd "pg_isready -U datacare -d datacare_test"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-web
+      - name: Install production PDF renderer
+        working-directory: web
+        run: pnpm --filter @datacare/api exec playwright install --with-deps chromium
+      - uses: ./.github/actions/setup-db
+      - name: Build the API's workspace dependencies
+        working-directory: web
+        run: pnpm exec turbo run build --filter='@datacare/api^...'
+      - name: API tests, shard ${{ matrix.shard }} of 3
+        working-directory: web
+        env:
+          RUN_DB_SECURITY_TESTS: '1'
+          RUN_DB_INTEGRITY_TESTS: '1'
+        run: pnpm --filter @datacare/api exec vitest run --shard=${{ matrix.shard }}/3
+
+  api-tests-summary:
+    name: API tests
+    needs: [changes, api-tests]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          if [ "${{ needs.changes.outputs.code }}" != true ]; then echo 'Documentation-only change: API tests not needed.'; exit 0; fi
+          test "${{ needs.api-tests.result }}" = success
+
   # N49 step 6 (gaps G23, G24): the zero-mock browser suites on every pull request. Each suite runs through
   # scripts/parity-test-env.mjs, which starts a disposable PostgreSQL from an empty volume (migrations, forced
   # RLS, non-owner runtime role), checks it is the same server before and after, and removes it. The web app
   # is built with the API origin the suites listen on, because Next fixes it at build time.
-  real-stack-browser:
-    name: Real-stack browser journeys (zero mocks)
+  real-stack-browser-features:
+    name: Feature E2E (${{ matrix.shard }})
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
-    # The feature matrix grows with every screen (about 27 min after WP-32, plus the surface crawl);
-    # 30 minutes cancelled runs whose features had all passed.
-    timeout-minutes: 45
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [f1, f2, f3, f4]
     env:
       PARITY_TEST_PORT: '55433'
       PARITY_API_PORT: '4410'
@@ -326,28 +420,61 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@v4
-        with: { version: 9.15.4 }
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: web/pnpm-lock.yaml
-
-      - name: Install exact dependency graph
-        working-directory: web
-        run: pnpm install --frozen-lockfile
-
+      - uses: ./.github/actions/setup-web
       - name: Install Chromium and its system dependencies
         working-directory: web
         run: pnpm --filter @datacare/web exec playwright install --with-deps chromium
-
       - name: Build the API
         working-directory: web
         run: |
           pnpm --filter @datacare/db db:generate
           pnpm --filter "@datacare/api..." run build
+      - name: Build the web app against the suites' API origin
+        working-directory: web
+        env:
+          API_ORIGIN: http://127.0.0.1:4410
+        run: pnpm --filter "@datacare/web..." run build
+      - name: Feature E2E suites, shard ${{ matrix.shard }} (frozen T01-T18 matrices, shrink-only defect baseline)
+        working-directory: web
+        env:
+          FEATURE_E2E_SHARD: ${{ matrix.shard }}
+        run: node scripts/parity-test-env.mjs -- node apps/web/test/features/run-features.mjs
+      - name: Upload results and screenshots
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: feature-e2e-${{ matrix.shard }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: web/test-results/feature-e2e/
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Tear down the disposable database
+        if: always()
+        working-directory: web
+        run: node scripts/parity-test-env.mjs --down
 
+  real-stack-browser-journeys:
+    name: Journeys and UI surface crawl
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      PARITY_TEST_PORT: '55433'
+      PARITY_API_PORT: '4410'
+      PARITY_WEB_PORT: '4411'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-web
+      - name: Install Chromium and its system dependencies
+        working-directory: web
+        run: pnpm --filter @datacare/web exec playwright install --with-deps chromium
+      - name: Build the API
+        working-directory: web
+        run: |
+          pnpm --filter @datacare/db db:generate
+          pnpm --filter "@datacare/api..." run build
       - name: Build the web app against the suites' API origin
         working-directory: web
         env:
@@ -374,11 +501,6 @@ jobs:
         working-directory: web
         run: node scripts/parity-test-env.mjs -- node apps/web/test/edition.real-stack.mjs
 
-      - name: Feature E2E suites (frozen T01-T18 matrices, shrink-only defect baseline)
-        if: ${{ !cancelled() && steps.journeys.conclusion != 'skipped' }}
-        working-directory: web
-        run: node scripts/parity-test-env.mjs -- node apps/web/test/features/run-features.mjs
-
       - name: UI surface crawl (every page; main-action and missing-voucher probes; shrink-only baseline)
         if: ${{ !cancelled() && steps.journeys.conclusion != 'skipped' }}
         working-directory: web
@@ -388,12 +510,11 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: real-stack-browser-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: real-stack-journeys-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             web/test-results/parity-real-stack/
             web/test-results/session-context-real-stack-lifecycle/
             web/test-results/return-labour-preview-lifecycle/
-            web/test-results/feature-e2e/
             web/test-results/edition-real-stack/
             web/test-results/ui-surface/
           if-no-files-found: ignore
@@ -403,6 +524,18 @@ jobs:
         if: always()
         working-directory: web
         run: node scripts/parity-test-env.mjs --down
+
+  # One status under the historical check name, so tooling and reviewers keep a single browser verdict.
+  real-stack-browser:
+    name: Real-stack browser journeys (zero mocks)
+    needs: [changes, real-stack-browser-features, real-stack-browser-journeys]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          if [ "${{ needs.changes.outputs.code }}" != true ]; then echo 'Documentation-only change: browser suites not needed.'; exit 0; fi
+          test "${{ needs.real-stack-browser-features.result }}" = success
+          test "${{ needs.real-stack-browser-journeys.result }}" = success
 
   g5-desktop-comparison:
     name: G5 desktop comparison harness

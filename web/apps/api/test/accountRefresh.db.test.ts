@@ -147,7 +147,7 @@ d('Data Refresh Account check-and-repair (Contra, Fine Jv)', () => {
         tx.$queryRawUnsafe(
           `SELECT to_jsonb(t) - 'row_id' AS r FROM "${table}" t
             WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4 AND "CO_BOOK"=$5 AND "VCH_NO"=$6
-            ORDER BY to_jsonb(t)::text`,
+            ORDER BY (to_jsonb(t) - 'row_id')::text`,
           tenant,
           CO,
           LC,
