@@ -208,7 +208,7 @@ None. Slice N85 (gap G71) corrected the register to this catalog; `pnpm register
 - **Looks:** Desktop: Create New User, Old/New/Confirm Password and User Type boxes, the User Name box of existing users, Save/Print/Cancel/Delete/Exit and (non-Lite) the per-menu rights grid. Web: the same boxes and buttons in tab order; the rights grid only outside Lite (D36); an administrator's temporary-password reset replaces F1.
 - **Writes:** LOGIN_MAST, USER_SET, MENU_DATA, BOOK_IDTL, TILE_DATA.
 - **Web:** `/admin/users`; `GET /admin/users`, `POST /admin/users`, `POST /admin/users/:loginName/update`, `DELETE /admin/users/:loginName`, `GET /admin/users/:loginName/form-rights`, `POST /admin/users/:loginName/form-rights`, `POST /admin/users/:loginName/rights`, `POST /admin/users/:loginName/password-reset`. Can: create, reopen, edit, delete, list.
-- **Remaining:** N231/G243 (D34-D36): desktop texts, Confirm Password, edit-mode Save, Delete as deactivation with every session revoked, 8+ character passwords with deny-lists, Lite hides the rights grid; DB 13 of 13 and browser module users 22 of 22. Print prints nothing on the desktop either. Open: action-level enforcement of the stored rights on every route, desktop-runtime comparison and acceptance.
+- **Remaining:** N231/G243 (D34-D36): desktop texts, Confirm Password, edit-mode Save, Delete as deactivation with every session revoked, 8+ character passwords with deny-lists, Lite hides the rights grid; DB 13 of 13 and browser module users 22 of 22. Print prints nothing on the desktop either. Menu Update is recorded as a web adaptation (Q02, desktop-adaptations.md). Open: action-level enforcement of the stored rights on every route (G22/X02), desktop-runtime comparison and acceptance.
 - **Owners:** X29, G34, G35, N55, N77, G243, N231.
 - **Evidence:** [KB_master.md:79-106](../../project-memory/video-research/_kb/KB_master.md#L79-L106).
 
@@ -219,7 +219,7 @@ None. Slice N85 (gap G71) corrected the register to this catalog; `pnpm register
 - **Looks:** Year code, start month, opening and closing dates (derived from the code as the desktop does); the web adds a year list and a carry-forward panel; Enter moves between fields and Esc closes (MS_YEAR.cs:951-957, :1069-1137).
 - **Writes:** YEAR_MAST, AC_GROUP, AC_MAST, BAL_GR, BOOK_DATA, BOOK_DETL, CO_SET, TAX_MAST.
 - **Web:** `/masters/year-create`; `GET /years`, `POST /years`, `POST /years/carry-forward`. Can: create, list.
-- **Remaining:** The desktop 17-table copy and identity convention are not reproduced; delete, Print and branch-safe carry-forward remain. Year close/reopen (web-only, rewrote CL_DATE) was removed by N90.
+- **Remaining:** Equivalent by design (LITE-FINISH-PLAN G41): the web keeps every year and readers filter CO_YEAR; the desktop 17-table copy, its Delete bug (MS_YEAR.cs:970-990) and the 'Now ReOpen Software' restart are not ported. Open: session switch into the new year (U19, Q11), spot-check of every Lite reader for a CO_YEAR filter, branch-safe carry-forward, Print.
 - **Owners:** G38, G39, G97, N58, N90, X10, X27.
 - **Evidence:** [MS_YEAR.cs:1504-1595](../../unified/src/csharp/DataCareNext/MS_YEAR.cs#L1504-L1595).
 
@@ -671,7 +671,7 @@ None. Slice N85 (gap G71) corrected the register to this catalog; `pnpm register
 - **Looks:** Voucher/party header, rich item and component grids, totals/tender panel, images and document controls.
 - **Writes:** PR_DATA, PR_DETL, PR_IDTL, BAR_DETL, MAIN_STOCK, DM_DATA, AC_DATA, ROJ_MEL_DATA, TAX_DATA, SL_PR_DETL, LOT_DETL.
 - **Web:** `/txn/purchase`; `POST /purchases`, `GET /purchases/:vchNo`, `PUT /purchases/:vchNo`, `DELETE /purchases/:vchNo`, `GET /purchases/invoice`, `GET /purchases/:vchNo/print`. Can: create, reopen, edit, delete, print, list.
-- **Remaining:** WP-28 (N244/G256): lossless reopen and edit (every stored value read back, unmodelled columns and the stored IT_TYPE kept), the hallmark receive columns (HM_ID_AMT, header HM_AMT half to even, HM_TAX_CODE, ITM_COLOR, EMP_CODE; hallmark ids 2-4, weights and tag band on TAG PURCHASE books), a server-side purchase book family and one entry that follows PURC_WITH_HMTAX are built. Open: the employee-code book shortcut, WITH_STOCK blank to Y, the TAG PURCHASE BAR_DATA/SRNO_MAST/TAG_SET write set, the 95-column Enter walk, the DATA_TYPE book filter, tender/source chains, Crystal variants, the Next25 columns and a browser run of record.
+- **Remaining:** WP-28 (N244/G256): lossless reopen and edit, the hallmark receive columns, a server-side purchase book family and one entry that follows PURC_WITH_HMTAX are built. Open (LITE-FINISH-PLAN): employee code (G01), WITH_STOCK blank to Y (B07), TAG PURCHASE BAR_DATA write (B06), old-gold books 043/044 (B23), non-tax books writing TAX_DATA (B24), PR_IDTL rows (B30), save refusals (G02), print variants (G04), the 95-column Enter walk and a browser run of record.
 - **Owners:** X12, G46, N63, G43, N62, N32, N74, G70, N84, N244, G256.
 - **Evidence:** [KB_transaction.md:240-265](../../project-memory/video-research/_kb/KB_transaction.md#L240-L265).
 
@@ -726,7 +726,7 @@ None. Slice N85 (gap G71) corrected the register to this catalog; `pnpm register
 - **Looks:** Sales-like item, component and old-metal grids with an advance panel, delivery date, images and order document.
 - **Writes:** SL_ORD_DATA, SL_ORD_DETL, SL_ORD_IDTL, SL_ORD_ADJ, SL_PR_DETL, AC_DATA, ROJ_MEL_DATA, UPI_DATA, TAG_IMAGE_DATA.
 - **Web:** `/txn/sales-order`; `GET /sales-orders`, `POST /sales-orders`, `GET /sales-orders/:vchNo`, `PUT /sales-orders/:vchNo`, `DELETE /sales-orders/:vchNo`, `GET /sales/order-confirmation`, `GET /sales-orders/:vchNo/image`, `POST /sales-orders/:vchNo/image`, `DELETE /sales-orders/:vchNo/image`, `GET /sales-orders/:vchNo/adjustment`. Can: create, reopen, edit, delete, print, list.
-- **Remaining:** Partial delivery, manufacturing and invoice conversion, reservation/refund, the order document and the non-Lite scheme path (a MEMB ADJUST voucher from the Scheme Amt cell) need acceptance.
+- **Remaining:** Open (LITE-FINISH-PLAN): linked URD purchase from old gold (G06), employee field and refusals (G07), rate-cut postings as the desktop (G18, D16), order print old-item section (G08); partial delivery, manufacturing and invoice conversion and reservation/refund need acceptance.
 - **Owners:** G14, N44, G16, N46, X14, N77, X25, G206, N197, N222, N226, N230.
 - **Evidence:** [KB_transaction.md:208-235](../../project-memory/video-research/_kb/KB_transaction.md#L208-L235), [TR_SALE_ORD.cs:9520-9556](../../unified/src/csharp/DataCareNext/TR_SALE_ORD.cs#L9520-L9556), [TR_SALE_ORD.cs:9421-9475](../../unified/src/csharp/DataCareNext/TR_SALE_ORD.cs#L9421-L9475), [Ac_Rojmel.cs:19](../../unified/src/csharp/DataCareNext/Ac_Rojmel.cs#L19).
 
@@ -792,7 +792,7 @@ None. Slice N85 (gap G71) corrected the register to this catalog; `pnpm register
 - **Looks:** Party header, issue and receive grids, fine/conversion band, payment/received matrix and totals.
 - **Writes:** RATE_CUT_DATA, RATE_CUT_ISU, RATE_CUT_REC, RATE_CUT_ISU_REC, MAIN_STOCK, SL_IDTL, DM_DATA, AC_DATA, ROJ_MEL_DATA, TAX_DATA.
 - **Web:** `/txn/wholesale-sale`; `POST /wholesale-sales`, `GET /wholesale-sales/:vchNo`, `PUT /wholesale-sales/:vchNo`, `DELETE /wholesale-sales/:vchNo`, `GET /wholesale-sales/:vchNo/print`. Can: create, reopen, edit, delete, print.
-- **Remaining:** Hand-typed item-detail rows for loose items, SL_IDTL rows on the printed bill, fine kasar, the Rojmel alignment for lined vouchers, configured roles, versions and accountant acceptance remain.
+- **Remaining:** Open (LITE-FINISH-PLAN): SL_ORD_DETL.TAG_SALE (B05), fine rounding and counter (B28), approval-tag import (G11), order-reserved tags (G12), Wh Quotation import (G13), print file choice (G14); hand-typed item-detail rows for loose items, SL_IDTL rows on the printed bill and accountant acceptance remain.
 - **Owners:** G15, N45, X13, X16, N59, N74, N77, G233, N220, N227, N228.
 - **Evidence:** [TR_WH_SALE.cs:12779-12896](../../unified/src/csharp/DataCareNext/TR_WH_SALE.cs#L12779-L12896), [TR_WH_SALE.cs:13654-13800](../../unified/src/csharp/DataCareNext/TR_WH_SALE.cs#L13654-L13800), [TR_WH_SALE.cs:14393-14418](../../unified/src/csharp/DataCareNext/TR_WH_SALE.cs#L14393-L14418), [TR_WH_SALE.cs:13162-13250](../../unified/src/csharp/DataCareNext/TR_WH_SALE.cs#L13162-L13250), [Ac_Stock.cs:857-861](../../unified/src/csharp/DataCareNext/Ac_Stock.cs#L857-L861).
 
@@ -862,7 +862,7 @@ None. Slice N85 (gap G71) corrected the register to this catalog; `pnpm register
 - **Looks:** Desktop: voucher/party/employee header, item and stone grids, image panel, totals and print. Web: the persisted header, full audited item fields, hydrated stone grid, totals and print; image id is stored but no image panel is rendered.
 - **Writes:** APR_DATA, APR_DETL, APR_IDTL, MAIN_STOCK, BAR_DETL, DM_DATA.
 - **Web:** `/txn/tour`; `POST /tour/issue`, `GET /tour/:vchNo`, `PUT /tour/:vchNo`, `DELETE /tour/:vchNo`, `GET /tour/:vchNo/print`, `GET /tour/:vchNo/lines`, `POST /tour/:vchNo/bill`. Can: create, reopen, edit, delete, print.
-- **Remaining:** Verified by DB/HTTP and browser-unit/feature cases: APR ISU identity and audited custody lifecycle; return creation and every return mutation require the exact stable source and item-scoped BAR instance; issue/return changes serialize; missing line and stone IDs append above retained maxima and invalid explicit IDs are refused; LDisc derives DISC_AMT and NET_AMT is one decimal; stone codes are trimmed and ITEM_MAST checked. /sales uses OLD_SRNO, exact party/item/tag/instance/quantity matching, the locked BAR row and atomic consume/release; tagged mismatch is no-write and tagged success plus a gapped source are DB-tested. The hidden /tour/:vchNo/bill route remains a no-write 409. Open: the Sales Invoice screen still has no Apr No selector/import control, so successful tagged approval consumption and sale-delete reopening are DB-tested but not operator-driven; Wh Sales approval continuation; desktop licence-expiry state; the approval image panel and APR_IMG_PRINT/AprBillImg branch; idempotent create and lost-acknowledgement recovery; a per-table fault matrix (a fault on the last write, REMARK_DATA, is browser-proven to roll back issue and return); repeated Crystal page headers, footers and page numbers; an independent original-Windows runtime comparison; operator sign-off and parent acceptance.
+- **Remaining:** Verified by DB/HTTP and browser-unit/feature cases: APR ISU identity and audited custody lifecycle; return creation and every return mutation require the exact stable source and item-scoped BAR instance; issue/return changes serialize; missing line and stone IDs append above retained maxima and invalid explicit IDs are refused; LDisc derives DISC_AMT and NET_AMT is one decimal; stone codes are trimmed and ITEM_MAST checked. /sales uses OLD_SRNO, exact party/item/tag/instance/quantity matching, the locked BAR row and atomic consume/release; tagged mismatch is no-write and tagged success plus a gapped source are DB-tested. The hidden /tour/:vchNo/bill route remains a no-write 409. Open: the Sales Invoice screen still has no Apr No selector/import control, so successful tagged approval consumption and sale-delete reopening are DB-tested but not operator-driven; Wh Sales approval continuation; licence-expiry refusals (not ported, D5); the approval image panel (G25), Excel export (G26), voucher navigation and list (U15) and the APR_IMG_PRINT/AprBillImg branch; idempotent create and lost-acknowledgement recovery; a per-table fault matrix (a fault on the last write, REMARK_DATA, is browser-proven to roll back issue and return); repeated Crystal page headers, footers and page numbers; an independent original-Windows runtime comparison; operator sign-off and parent acceptance.
 - **Owners:** N22, X17, P05-05, N62, X07, G225, N212, G242, N229.
 - **Evidence:** [TR_APR_ISU.cs:5788-6772](../../unified/src/csharp/DataCareNext/TR_APR_ISU.cs#L5788-L6772).
 
@@ -1695,7 +1695,7 @@ None. Slice N85 (gap G71) corrected the register to this catalog; `pnpm register
 - **Looks:** Date/tag/account filters, Stock/In/Out buttons, a searchable HUID grid and Print.
 - **Reads:** BAR_DETL, TAG_STOCK_PRINT, AC_MAST, PRODUCT_MAST, GROUP_MAST, BOOK_DATA.
 - **Web:** `/reports/huid`; `GET /reports/huid`. Can: print, list.
-- **Remaining:** PR #23 added the HUID filters; exact tabs, remaining filters and the TagHuIdRpt layout remain uncertified.
+- **Remaining:** Complete in the static audit of 28 Nov (LITE-FINISH-PLAN section 2); PR #23 added the HUID filters. Remaining: print content check against the desktop report query (G58, D8).
 - **Owners:** G13, N43, N24, X26, N57, N75, G71, N85.
 - **Evidence:** [RP_HUID.cs:1752-2189](../../unified/src/csharp/DataCareNext/RP_HUID.cs#L1752-L2189).
 
@@ -1827,7 +1827,7 @@ None. Slice N85 (gap G71) corrected the register to this catalog; `pnpm register
 - **Looks:** Date/item/group/product/location selectors, eight dimension buttons, a summary grid and voucher detail.
 - **Reads:** MAIN_STOCK, ITEM_MAST, GROUP_MAST, PRODUCT_MAST, LOCT_MAST, TABLE_MAST, BOOK_DATA.
 - **Web:** `/reports/stock-report`; `GET /reports/stock-report`, `GET /reports/stock-report/movements`, `GET /reports/stock-report/export.csv`, `GET /reports/stock-report/export.xlsx`. Can: print, list.
-- **Remaining:** RP_STOCK is on its own route: eight dimensions, date-range columns with hidden transfer columns, gross-weight check box, filters, drill-down with KR_FINE/ITM_FINE, Total row, name search, G/I/P keys and Print/Excel behind the Print right (N241, G253). Remaining: voucher zoom, the InOut item-ledger print, Crystal template layouts, EMP ISU adjustment, Item Lot dimension and the LC box.
+- **Remaining:** RP_STOCK is on its own route: eight dimensions, date-range columns with hidden transfer columns, gross-weight check box, filters, drill-down with KR_FINE/ITM_FINE, Total row, name search, G/I/P keys and Print/Excel behind the Print right (N241, G253). The LC box and EMP ISU adjustment do not arise in Lite (MsLcBoxShow needs edition E; EMP ISU is written only by Stock Isu, edition E). Remaining: voucher zoom, the InOut item-ledger print, print content per dimension (G55, D8) and the Item Lot dimension.
 - **Owners:** N24, X26, P10-04, N57, N75, G71, N85, N241, G253.
 - **Evidence:** [RP_STOCK.cs:4277-5160](../../unified/src/csharp/DataCareNext/RP_STOCK.cs#L4277-L5160).
 
@@ -1871,7 +1871,7 @@ None. Slice N85 (gap G71) corrected the register to this catalog; `pnpm register
 - **Looks:** From/To, Search, It Type, Item, Product, Group, TagNo, Size, Location and Book selectors, RptType Tag Wise / Tag Summ, six mode buttons, the RP_TAG tag grid with n3/n0 footer, Excel and CSV; nothing runs on open.
 - **Reads:** MAIN_STOCK, BAR_DETL, BAR_IDTL, APR_DETL, TAG_IMAGE_DATA, TAG_STOCK_PRINT.
 - **Web:** `/reports/tag-stock`; `GET /reports/tag-stock`, `GET /reports/tag-stock.csv`, `GET /reports/tag-stock.xlsx`, `GET /reports/tag-stock/sizes`. Can: print, list.
-- **Remaining:** Implemented from source (N238, G250): per-mode selections, signed-movement stock rule, sentinel N, no row cap, columns, sort orders, keys, CSV/Excel behind the Print right. Open: voucher zoom, Print window and Crystal layouts (TagStkRpt), approval other-item columns, edition-E Emp Isu Less, summary Mrp/Size, year rollover, desktop-runtime comparison; the browser module was written but not run locally.
+- **Remaining:** Implemented from source (N238, G250): per-mode selections, signed-movement stock rule, sentinel N, no row cap, columns, sort orders, keys, CSV/Excel behind the Print right. Open (LITE-FINISH-PLAN G56): counter print (CntrTagSumRpt / CntrTagStkRpt), Zero Tag Id and Tag Less 2 Time checks; also voucher zoom, approval other-item columns, summary Mrp/Size, year rollover.
 - **Owners:** N24, X26, P10-04, N57, N75, G225, N212, G250, N238.
 - **Evidence:** [RP_TAG.cs:3977-4325](../../unified/src/csharp/DataCareNext/RP_TAG.cs#L3977-L4325).
 

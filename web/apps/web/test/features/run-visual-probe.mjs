@@ -29,6 +29,8 @@ const menuRoutes = () =>
     route: m[3],
   }));
 
+// U01: the probe is a Lite pass; set FEATURE_E2E_EDITION to probe another edition.
+process.env.FEATURE_E2E_EDITION ??= 'L';
 const out = process.env.PROBE_OUT;
 mkdirSync(out, { recursive: true });
 const password = `Prb-${randomBytes(12).toString('hex')}!`;
@@ -45,6 +47,23 @@ try {
   const base = await authenticatedContext(stack, { user: USERS.admin.user, password });
   const state = await base.storageState();
   await base.close();
+  // U01: a Lite tenant's sidebar holds exactly the Lite menus (plan §12 "sidebar shows exactly the 49 menus").
+  {
+    const context = await stack.browser.newContext({
+      baseURL: stack.target.webOrigin,
+      viewport: { width: 1366, height: 768 },
+      storageState: state,
+    });
+    const page = await context.newPage();
+    await page.goto('/', { waitUntil: 'networkidle', timeout: 30000 }).catch(() => {});
+    const links = await page.locator('nav.sidebar a').count();
+    const expected = menuRoutes().length;
+    console.log(
+      `SIDEBAR_LINKS ${links} expected ${expected}${links === expected ? '' : ' MISMATCH'}`,
+    );
+    writeFileSync(resolve(out, 'sidebar.json'), JSON.stringify({ links, expected }));
+    await context.close();
+  }
   for (const [i, m] of menuRoutes().entries()) {
     const context = await stack.browser.newContext({
       baseURL: stack.target.webOrigin,
