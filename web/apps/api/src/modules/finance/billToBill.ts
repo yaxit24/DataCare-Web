@@ -1,6 +1,7 @@
 import { withTxBudget } from '../shared/txBudget.js';
 import { formatVoucherNo, nextVoucherNoTx } from '../vouchers/numbering.js';
 import { postVoucherTx, assertBalanced, type LedgerLine } from '../posting/posting.js';
+import { voucherDateOrToday } from '../shared/businessClock.js';
 
 /**
  * BILL-TO-BILL settlement (desktop TR_BILL_TO). Applies receipts (REC_AMT) and write-offs / round-off
@@ -264,7 +265,7 @@ export async function settleBills(prisma: any, input: BillSettleInput): Promise<
       const cashAc = mode === 'bank' ? (input.bankAc ?? 'BANK') : (input.cashAc ?? 'CASH');
       const kasarAc = input.kasarAc ?? 'KASAR';
       const vchType = mode === 'bank' ? 'BREC' : 'CREC';
-      const vchDate = input.vchDate ? new Date(input.vchDate) : new Date();
+      const vchDate = voucherDateOrToday(input.vchDate);
       const base = { ...key, VCH_TYPE: vchType };
       const ledger: LedgerLine[] = [];
       // Mixed tender: Dr one leg per tender (Σ must equal totalRec). Otherwise a single leg for totalRec.

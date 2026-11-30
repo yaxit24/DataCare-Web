@@ -3,6 +3,7 @@ import { formatVoucherNo, nextVoucherNoTx, type VoucherScope } from '../vouchers
 import { postVoucherTx, reverseVoucherTx, type LedgerLine } from '../posting/posting.js';
 import { resolveLiveTagIdentityTx } from './stock.js';
 import { fineFor } from '@datacare/core';
+import { voucherDateOrToday } from '../shared/businessClock.js';
 
 /**
  * Phase 4 tag operation — Tag Weight Change (TR_TAG_WT_DIFF), still contained (X21).
@@ -108,7 +109,7 @@ export async function tagWeightDiff(
 ): Promise<{ vchNo: number; tags: number; diffFine: number; value: number }> {
   if (!input.lines?.length) throw new TagOpsError('tagWeightDiff: at least one tag line required');
   const tenantId = input.scope.tenantId;
-  const vchDate = input.vchDate ? new Date(input.vchDate) : new Date();
+  const vchDate = voucherDateOrToday(input.vchDate);
   const stockAdjAc = input.stockAdjAc ?? DEFAULT_STOCK_ADJ_AC;
   const diffAc = input.diffAc ?? DEFAULT_DIFF_AC;
 

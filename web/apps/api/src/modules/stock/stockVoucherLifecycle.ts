@@ -27,6 +27,7 @@ import {
   type VoucherScope,
 } from '../vouchers/numbering.js';
 import { versionKeyOf, voucherVersionTx } from '../vouchers/version.js';
+import { businessWallClock } from '../shared/businessClock.js';
 
 export type { TagOpeningInput, TagOpeningLine } from './tagOpeningLifecycle.js';
 
@@ -1375,7 +1376,7 @@ export async function deleteTagOpening(
           AND "CO_YEAR"=$4 AND "CO_BOOK"=$5 AND "VCH_NO"=$6 ORDER BY "SR_NO" FOR UPDATE`,
       ...params(scope, voucherNo),
     );
-    const deletedAt = new Date();
+    const deletedAt = businessWallClock();
     // Exact desktop audit: detail rows only (no header), NWT in VCH_FINE_CR and configured book
     // identity. TR_TAG_OPBL.cs:11391.
     for (const row of rows) {

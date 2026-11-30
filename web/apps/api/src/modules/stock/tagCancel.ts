@@ -57,6 +57,7 @@ import {
   type TagCancelWriteContext,
   type TagCancelWriteLine,
 } from './tagCancelRows.js';
+import { businessWallClock } from '../shared/businessClock.js';
 
 export {
   TAG_CANCEL_MAIN_BOOKS,
@@ -226,9 +227,9 @@ async function resolveBookTx(
 }
 
 function todayIso(): string {
-  const now = new Date();
+  const now = businessWallClock();
   const pad = (value: number) => String(value).padStart(2, '0');
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  return `${now.getUTCFullYear()}-${pad(now.getUTCMonth() + 1)}-${pad(now.getUTCDate())}`;
 }
 
 function businessDate(value: unknown): { date: Date; iso: string } {

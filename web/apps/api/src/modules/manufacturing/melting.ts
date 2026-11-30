@@ -2,6 +2,7 @@ import { withTxBudget } from '../shared/txBudget.js';
 import { formatVoucherNo, nextVoucherNoTx, type VoucherScope } from '../vouchers/numbering.js';
 import { nextHiddenVoucherNoTx } from '../vouchers/lifecycle.js';
 import { postVoucherTx } from '../posting/posting.js';
+import { voucherDateOrToday } from '../shared/businessClock.js';
 
 /**
  * Melting / refining (TR_MLT_PRO): scrap/old ornaments are melted into pure metal. Per line the
@@ -85,7 +86,7 @@ export async function meltProcess(
   const recoveredFine = round3(computed.reduce((s, c) => s + c.calc.netFine, 0));
   const lossFine = round3(inputFine - recoveredFine);
   const totalNwt = round3(computed.reduce((s, c) => s + num(c.in.netWt), 0));
-  const vchDate = input.vchDate ? new Date(input.vchDate) : new Date();
+  const vchDate = voucherDateOrToday(input.vchDate);
 
   const vchNo = await withTxBudget(prisma, tenantId, 'voucher', async (tx: any) => {
     const no = await nextVoucherNoTx(tx, { ...input.scope, coBook: 'MLT' });

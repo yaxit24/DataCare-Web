@@ -21,6 +21,7 @@ import {
   type CompleteFinanceScope,
   type VoucherIdentity,
 } from '../finance/lifecycle.js';
+import { businessToday } from '../shared/businessClock.js';
 
 export class VpParcelValidationError extends Error {
   constructor(message: string) {
@@ -1315,7 +1316,7 @@ export async function deleteVpParcel(
       table: 'RATE_CUT_DATA',
       scope,
       requestedVoucherNo: voucherNo,
-      requestedDate: new Date(),
+      requestedDate: businessToday(),
       checkRequestedDate: false,
       extraColumns: ['AC_CODE', 'AC_NAME'],
     });

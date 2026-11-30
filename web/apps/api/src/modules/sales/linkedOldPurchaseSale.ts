@@ -18,6 +18,7 @@ import { FormForbiddenError, authorizeFormTx, loadPrincipalTx } from '../rbac/au
 import { SaleValidationError, type SaleInput } from './sales.js';
 import { getSaleTx } from './saleRead.js';
 import type { LinkedOldMetal, LinkedOldPurchaseSummary, LinkedSaleHook } from './linkedOldMetal.js';
+import { businessToday } from '../shared/businessClock.js';
 
 /**
  * The sale side of the linked old-gold (URD) purchase (owner decision 2B, PR2).
@@ -343,7 +344,7 @@ export function linkedOldPurchaseHook(
           ...body,
           acCode,
           acName: input.acName ?? body.acName,
-          vchDate: input.vchDate ?? new Date(),
+          vchDate: input.vchDate ?? businessToday(),
           mainUser: input.mainUser,
           linkedCashParty: true,
         },

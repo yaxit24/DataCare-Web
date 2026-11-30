@@ -86,6 +86,7 @@ import {
   type BillTotals,
 } from '@datacare/core';
 import { PurchaseValidationError } from './purchaseValidation.js';
+import { businessWallClock, voucherDateOrToday } from '../shared/businessClock.js';
 export { PurchaseValidationError } from './purchaseValidation.js';
 
 export interface PurchaseLineInput extends HallmarkLineInput {
@@ -777,7 +778,7 @@ async function writePurchaseTx(
     tagSrnos.set(index, allocated.srno);
   }
 
-  const vchDate = input.vchDate ? new Date(input.vchDate) : new Date();
+  const vchDate = voucherDateOrToday(input.vchDate);
   // TR_PURC.cs:12134-12135,13051,13066,13148,13173 preserve the opened wall clock on edit.
   const sharedVoucherTime = voucherTimestamp(vchDate, ctx.persistedClock);
   // WP-28 (D6): a reopened line keeps its persisted columns the writer does not build (carryUnownedColumns).
@@ -1529,7 +1530,7 @@ export async function editPurchaseQuotation(
   input.taxRatePct = requirePurchaseNumber(input.taxRatePct, 'taxRatePct');
   const scope = input.scope;
   const voucherNo = formatVoucherNo(requestedVoucherNo);
-  const requestedDate = input.vchDate ? new Date(input.vchDate) : new Date();
+  const requestedDate = voucherDateOrToday(input.vchDate);
   return withTxBudget(prisma, scope.tenantId, 'voucher', async (tx: any) => {
     await assertPurchaseMainBookTx(tx, scope, 'PR QUOT', 'purchase quotation');
     const persisted = await persistedPurchaseHeaderTx(tx, scope, voucherNo);
@@ -2373,7 +2374,7 @@ export async function deletePurchaseTx(
     scope.coBook,
     text(header.HD_VCH_NO),
   );
-  const deletedAt = new Date();
+  const deletedAt = businessWallClock();
   const common = {
     ...key,
     VCH_DATE: header.VCH_DATE,
@@ -2460,7 +2461,7 @@ export async function deletePurchaseQuotation(
       scope.coBook,
       text(header.HD_VCH_NO),
     );
-    const deletedAt = new Date();
+    const deletedAt = businessWallClock();
     const common = {
       ...key,
       VCH_DATE: header.VCH_DATE,

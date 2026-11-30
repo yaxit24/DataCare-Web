@@ -58,6 +58,7 @@ import {
   type TourReturnInput,
   type TourReturnResult,
 } from './approvalTypes.js';
+import { businessToday, businessWallClock } from '../shared/businessClock.js';
 
 export * from './approvalTypes.js';
 
@@ -747,7 +748,7 @@ async function insertApprovalDeleteAuditTx(
   partyName: unknown,
   deleteUser?: string,
 ): Promise<void> {
-  const deletedAt = new Date();
+  const deletedAt = businessWallClock();
   for (const row of details) {
     await insertRowTx(tx, 'DELETE_DATA', scope.tenantId, {
       ...voucherKey(scope, text(header.VCH_NO)),
@@ -789,7 +790,7 @@ async function remove(
         table: 'APR_DATA',
         scope,
         requestedVoucherNo: voucherNo,
-        requestedDate: new Date(),
+        requestedDate: businessToday(),
         checkRequestedDate: false,
       });
       if (kind === 'issue') await assertIssueDeleteAllowedTx(tx, scope, voucherNo);

@@ -19,6 +19,7 @@ import {
   voucherKey,
   type VoucherIdentity,
 } from './lifecycle.js';
+import { businessToday } from '../shared/businessClock.js';
 
 export class VpAdjustmentValidationError extends Error {
   constructor(message: string) {
@@ -669,7 +670,7 @@ export async function deleteVpAdjustment(
       table: 'VP_ADJ_DATA',
       scope,
       requestedVoucherNo: voucherNo,
-      requestedDate: new Date(),
+      requestedDate: businessToday(),
       checkRequestedDate: false,
     });
     const persistedIso = new Date(edited.persisted.VCH_DATE as any).toISOString().slice(0, 10);

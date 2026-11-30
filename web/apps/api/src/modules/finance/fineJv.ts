@@ -33,6 +33,7 @@ import {
   voucherKey,
   type VoucherIdentity,
 } from './lifecycle.js';
+import { businessToday, voucherDateOrToday } from '../shared/businessClock.js';
 
 /**
  * Fine Jv Entry (desktop TR_CONTRA with FormMainBook = 'FINE JV', opened by MDI_FORM.cs:8360-8365).
@@ -540,7 +541,7 @@ export async function postFineJv(p: any, i: FineJvInput): Promise<FineJvResult> 
   completeFinanceScope(i.scope);
   const lines = fineJvLines(i.lines);
   const metal = metalOf(i.metal ?? 'G');
-  const date = i.vchDate ? new Date(i.vchDate) : new Date();
+  const date = voucherDateOrToday(i.vchDate);
   const empCode = text(i.empCode);
   return withTxBudget(p, i.scope.tenantId, 'voucher', (tx) =>
     withDesktopLockText(async () => {
@@ -724,7 +725,7 @@ export async function deleteFineJv(
         table: 'CONTRA_DATA',
         scope: s,
         requestedVoucherNo: no,
-        requestedDate: new Date(),
+        requestedDate: businessToday(),
         checkRequestedDate: false,
       });
       await reverseVoucherTx(tx, s.tenantId, {

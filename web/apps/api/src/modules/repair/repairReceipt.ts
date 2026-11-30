@@ -7,6 +7,7 @@ import {
   postVoucherTx,
   type LedgerLine,
 } from '../posting/posting.js';
+import { businessWallClock, voucherDateOrToday } from '../shared/businessClock.js';
 
 /**
  * TR_REP_REC is a four-stage desktop repair workflow. This module implements the first stage,
@@ -785,7 +786,7 @@ export async function saveCustomerRepairReceipt(
   if (cardAmount && !String(input.cardAccount ?? '').trim()) {
     throw new RepairValidationError('card account is required when card amount is non-zero');
   }
-  const vchDate = input.vchDate ? new Date(input.vchDate) : new Date();
+  const vchDate = voucherDateOrToday(input.vchDate);
   if (Number.isNaN(vchDate.getTime())) throw new RepairValidationError('voucher date is invalid');
 
   return withTxBudget(prisma, scope.tenantId, 'voucher', async (tx: any) => {
@@ -1145,7 +1146,7 @@ export async function deleteCustomerRepairReceipt(
     await insertRowTx(tx, 'DELETE_DATA', scope.tenantId, {
       ...voucherKey(scope, voucherNo),
       VCH_DATE: existing.VCH_DATE,
-      DELETE_DATE: new Date(),
+      DELETE_DATE: businessWallClock(),
       VCH_TYPE: policy.vchType,
       BOOK_NAME: policy.mainBook,
       AC_CODE: existing.AC_CODE,

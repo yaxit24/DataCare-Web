@@ -11,6 +11,7 @@ import {
 } from '../vouchers/lifecycle.js';
 import { formatVoucherNo, nextVoucherNoTx, type VoucherScope } from '../vouchers/numbering.js';
 import { resolveLiveTagIdentityTx } from './stock.js';
+import { businessWallClock } from '../shared/businessClock.js';
 
 /**
  * Stock In / Stock Out (TR_INOUT — desktop INWORD / OUTWORD books).
@@ -1142,7 +1143,7 @@ async function deleteStockInout(
           AND "CO_YEAR"=$4 AND "CO_BOOK"=$5 AND "VCH_NO"=$6 ORDER BY "SR_NO" FOR UPDATE`,
       ...params(scope, voucherNo),
     );
-    const deletedAt = new Date();
+    const deletedAt = businessWallClock();
     for (const row of rows) {
       await insertRowTx(tx, 'DELETE_DATA', scope.tenantId, {
         ...voucherKey(scope, voucherNo),

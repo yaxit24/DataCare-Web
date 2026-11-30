@@ -46,6 +46,7 @@ import {
   type LedgerLine,
 } from '../posting/posting.js';
 import { issueTagTx, restoreTagTx, type ResolvedTagIdentity, type TagKey } from '../stock/stock.js';
+import { businessWallClock, voucherDateOrToday } from '../shared/businessClock.js';
 /**
  * RATE CUT (desktop book 064, VCH_TYPE `RCUT`, BOOK_NAME `RATE CUT`).
  *
@@ -1987,7 +1988,7 @@ export async function writeRateCut(
   const quotation = options.bookGuard === 'wholesale-quotation';
   const workflow: RateCutWorkflow = options.bookGuard === 'bullion-sale' ? 'bullion' : 'wholesale';
   const itType: 'G' | 'S' = input.itType === 'S' ? 'S' : 'G';
-  let vchDate = input.vchDate ? new Date(input.vchDate) : new Date();
+  let vchDate = voucherDateOrToday(input.vchDate);
   if (Number.isNaN(vchDate.getTime())) {
     throw new RateCutValidationError(`invalid voucher date: ${String(input.vchDate)}`);
   }
@@ -2657,7 +2658,7 @@ export async function reverseRateCut(
     // Release the booked weight BEFORE the reversal runs: the draw-down joins against
     // RATE_CUT_ISU, and `reverseVoucherTx` deletes those rows. Quotation never consumes a booking.
     if (!quotation) await applyBookingDrawDownTx(tx, tenantId, key, -1);
-    const now = new Date();
+    const now = businessWallClock();
     const text = (value: unknown, length: number): string =>
       String(value ?? '')
         .trim()

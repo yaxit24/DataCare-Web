@@ -7,7 +7,7 @@ afterEach(() => vi.useRealTimers());
 
 describe('voucher lifecycle primitives', () => {
   it('preserves a persisted wall-clock value onto a new voucher date', () => {
-    expect(voucherTimestamp(date, '09:08:07.123')).toEqual(new Date('2026-07-27T09:08:07.123'));
+    expect(voucherTimestamp(date, '09:08:07.123')).toEqual(new Date('2026-07-27T09:08:07.123Z'));
   });
 
   it('preserves the UTC time from a Date input', () => {
@@ -16,10 +16,10 @@ describe('voucher lifecycle primitives', () => {
     );
   });
 
-  it('uses the current UTC time when the prior value is missing', () => {
+  it('uses the business-zone (Asia/Kolkata) clock when the prior value is missing', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2024-01-02T13:14:15.678Z'));
-    expect(voucherTimestamp(date)).toEqual(new Date('2026-07-27T13:14:15.678Z'));
+    expect(voucherTimestamp(date)).toEqual(new Date('2026-07-27T18:44:15.678Z'));
   });
 
   it('formats the next hidden voucher number to five digits', async () => {

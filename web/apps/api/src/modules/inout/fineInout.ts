@@ -2,6 +2,7 @@ import { withTxBudget } from '../shared/txBudget.js';
 import { formatVoucherNo, nextVoucherNoTx, type VoucherScope } from '../vouchers/numbering.js';
 import { nextHiddenVoucherNoTx } from '../vouchers/lifecycle.js';
 import { postVoucherTx, reverseVoucherTx } from '../posting/posting.js';
+import { voucherDateOrToday } from '../shared/businessClock.js';
 
 /**
  * Fine In/Out (TR_FN_INOUT — pure fine-metal in/out, e.g. to/from a refinery or inter-branch).
@@ -164,7 +165,7 @@ export async function fineInout(
   const sign: '+' | '-' = isIn ? '+' : '-';
   const vchType = isIn ? 'FNIN' : 'FNOUT';
   const inoutType = isIn ? 'I' : 'O';
-  const vchDate = input.vchDate ? new Date(input.vchDate) : new Date();
+  const vchDate = voucherDateOrToday(input.vchDate);
   const partyAc = input.partyAc ?? null;
 
   const computed = input.lines.map((l) => ({ in: l, fine: lineFine(l) }));

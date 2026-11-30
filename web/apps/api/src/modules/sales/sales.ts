@@ -99,6 +99,7 @@ import {
   lockApprovalSaleReferencesTx,
   type LockedApprovalSaleSource,
 } from './approvalSaleReferences.js';
+import { businessWallClock, voucherDateOrToday } from '../shared/businessClock.js';
 
 export class SaleValidationError extends Error {
   constructor(msg: string) {
@@ -1109,7 +1110,7 @@ async function writeSaleTx(
     }
   }
 
-  const voucherDate = input.vchDate ? new Date(input.vchDate) : new Date();
+  const voucherDate = voucherDateOrToday(input.vchDate);
   // TR_SALE.cs:14242-14243,15331 preserves the opened voucher's time-of-day on edit.
   const sharedVoucherTime = voucherTimestamp(voucherDate, ctx.persistedClock);
 
@@ -2331,7 +2332,7 @@ export async function editSalesQuotation(
   completeSaleScope(input.scope);
   const scope = input.scope;
   const voucherNo = formatVoucherNo(requestedVoucherNo);
-  const requestedDate = input.vchDate ? new Date(input.vchDate) : new Date();
+  const requestedDate = voucherDateOrToday(input.vchDate);
   return withTxBudget(prisma, scope.tenantId, 'voucher', async (tx: any) => {
     await assertSalesMainBookTx(tx, scope, 'SL QUOT', 'sales quotation');
     const persisted = await persistedSaleHeaderTx(tx, scope, voucherNo);
@@ -2381,7 +2382,7 @@ export async function editSale(
   completeSaleScope(input.scope);
   const scope = input.scope;
   const voucherNo = formatVoucherNo(requestedVoucherNo);
-  const requestedDate = input.vchDate ? new Date(input.vchDate) : new Date();
+  const requestedDate = voucherDateOrToday(input.vchDate);
   return withTxBudget(prisma, scope.tenantId, 'voucher', async (tx: any) => {
     const persisted = await persistedSaleHeaderTx(tx, scope, voucherNo);
     await assertSaleVersionTx(tx, scope, voucherNo, expectedVersion); // G170: before any write
@@ -2509,7 +2510,7 @@ export async function deleteSale(prisma: any, input: DeleteSaleInput): Promise<{
       scope.coBook,
       text(header.HD_VCH_NO),
     );
-    const deletedAt = new Date();
+    const deletedAt = businessWallClock();
     const common = {
       ...key,
       VCH_DATE: header.VCH_DATE,
@@ -2608,7 +2609,7 @@ export async function deleteSalesQuotation(
       scope.coBook,
       text(header.HD_VCH_NO),
     );
-    const deletedAt = new Date();
+    const deletedAt = businessWallClock();
     const common = {
       ...key,
       VCH_DATE: header.VCH_DATE,

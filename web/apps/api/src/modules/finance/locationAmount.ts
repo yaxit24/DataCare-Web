@@ -14,6 +14,7 @@ import {
   voucherKey,
   type VoucherIdentity,
 } from './lifecycle.js';
+import { businessToday } from '../shared/businessClock.js';
 
 export class LocationAmountValidationError extends Error {
   constructor(message: string) {
@@ -781,7 +782,7 @@ export async function deleteLocationAmount(
       table: 'LOCT_AMT',
       scope,
       requestedVoucherNo: voucherNo,
-      requestedDate: new Date(),
+      requestedDate: businessToday(),
       checkRequestedDate: false,
     });
     await assertFiscalDateTx(

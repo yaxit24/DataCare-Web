@@ -20,6 +20,7 @@ import {
   type MeltingResultInput,
   type MeltingResultRow,
 } from './meltingParity.js';
+import { businessWallClock } from '../shared/businessClock.js';
 
 export class MeltingProValidationError extends Error {
   constructor(message: string) {
@@ -225,7 +226,7 @@ async function auditDetailsTx(
     scope.coBook,
     voucherNo,
   );
-  const now = new Date();
+  const now = businessWallClock();
   for (const row of rows) {
     const inout = text(row.INOUT_TYPE);
     await insertRowTx(tx, 'DELETE_DATA', scope.tenantId, {

@@ -8,6 +8,7 @@ import {
 import { assertPeriodOpen, insertRowTx } from '../posting/posting.js';
 import { assertFiscalDateTx } from '../vouchers/lifecycle.js';
 import { toIsoDate } from '@datacare/core';
+import { businessWallClock } from '../shared/businessClock.js';
 
 export class FinanceLifecycleValidationError extends Error {
   constructor(message: string) {
@@ -304,7 +305,7 @@ export async function insertDesktopDeleteAuditTx(
     deleteUser?: string;
   },
 ): Promise<void> {
-  const deletedAt = new Date();
+  const deletedAt = businessWallClock();
   const h = options.header;
   for (const row of options.rows) {
     await insertRowTx(tx, 'DELETE_DATA', options.scope.tenantId, {

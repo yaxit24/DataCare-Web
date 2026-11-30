@@ -10,6 +10,7 @@ import { postVoucherTx, reverseVoucherTx } from '../posting/posting.js';
 import { fineWt } from '../shared/fine.js';
 import { barTagAvailableSql } from '../shared/stockSql.js';
 import { resolveSettingsBehaviorTx } from '../shared/settingsBehavior.js';
+import { voucherDateOrToday } from '../shared/businessClock.js';
 
 /**
  * Tag stock lifecycle (TAG_STOCK). The desktop models availability by ROW PRESENCE:
@@ -790,7 +791,7 @@ export async function counterTransfer(
   const N = (v: unknown): number => (v == null ? 0 : Number(v));
   const r3 = (n: number): number => Math.round((n + 1e-9) * 1000) / 1000;
   const r2 = (n: number): number => Math.round((n + 1e-9) * 100) / 100;
-  const vchDate = input.vchDate ? new Date(input.vchDate) : new Date();
+  const vchDate = voucherDateOrToday(input.vchDate);
   return withTxBudget(prisma, tenantId, 'voucher', async (tx: any) => {
     const no = await nextVoucherNoTx(tx, { ...input.scope, coBook: 'CTR' });
     const key = {

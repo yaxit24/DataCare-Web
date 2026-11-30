@@ -1,6 +1,7 @@
 import { toIsoDate } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
 import type { VoucherScope } from '../vouchers/numbering.js';
+import { businessWallClock, voucherDateOrToday } from '../shared/businessClock.js';
 
 /**
  * Customer Entry (desktop UT_CUST_ENTRY) — an employee-scoped customer CRM enquiry / item-interest /
@@ -117,8 +118,8 @@ async function writeRows(
   vchNoStr: string,
   mainUser: string,
 ): Promise<number> {
-  const vchDate = i.vchDate ? new Date(i.vchDate) : new Date();
-  const now = new Date();
+  const vchDate = voucherDateOrToday(i.vchDate);
+  const now = businessWallClock();
   const rows = (i.rows ?? []).filter(rowQualifies);
   let sr = 0;
   for (const r of rows) {

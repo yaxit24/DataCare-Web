@@ -11,6 +11,7 @@ import {
   assertBalanced,
   type LedgerLine,
 } from '../posting/posting.js';
+import { voucherDateOrToday } from '../shared/businessClock.js';
 
 /**
  * Fine Sale / Fine Purchase (TR_FINE_SL_PR) — the bullion-style PURE-METAL trade priced on fine
@@ -196,7 +197,7 @@ export async function createFineSalePurchase(
 
     const no = context?.forceVchNo ?? (await nextVoucherNoTx(tx, input.scope));
     const key = keyOf(input.scope, no, book);
-    const vchDate = input.vchDate ? new Date(input.vchDate) : new Date();
+    const vchDate = voucherDateOrToday(input.vchDate);
 
     // Balanced ledger (money) + metal fine-weight leg (DR=CR=0, never unbalances money).
     const base = { ...key, VCH_TYPE: vchType };

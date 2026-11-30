@@ -4,6 +4,7 @@ import { withTxBudget } from '../shared/txBudget.js';
 import { insertRowTx } from '../posting/posting.js';
 import { DESKTOP_MESSAGES } from '../shared/desktopMessages.js';
 import { CARRIED_OPENING_BOOK_NAME } from '../shared/carriedOpening.js';
+import { businessWallClock } from '../shared/businessClock.js';
 
 /**
  * Party Opening (desktop TR_AC_OPBL, menu Master → Party Opening). The Party master's inline opening (MS_ACCT.cs:7856-7905)
@@ -806,7 +807,7 @@ export async function deletePartyOpening(
     const legDate = await openingLegDateTx(tx, scope);
     const opDate = new Date(legDate);
     opDate.setUTCDate(opDate.getUTCDate() + 1);
-    const now = new Date();
+    const now = businessWallClock();
     for (const r of rows) {
       const audit = (
         srNo: number,

@@ -16,6 +16,7 @@ import {
   voucherKey,
   type VoucherIdentity,
 } from '../finance/lifecycle.js';
+import { businessToday } from '../shared/businessClock.js';
 
 export class OtherIncomeValidationError extends Error {
   constructor(message: string) {
@@ -1091,7 +1092,7 @@ export async function deleteOtherPurc(
       table: 'PAY_DATA',
       scope,
       requestedVoucherNo: voucherNo,
-      requestedDate: new Date(),
+      requestedDate: businessToday(),
       checkRequestedDate: false,
     });
     const persistedIso = new Date(edited.persisted.VCH_DATE as any).toISOString().slice(0, 10);

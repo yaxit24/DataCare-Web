@@ -1,5 +1,6 @@
 import { withTxBudget } from '../shared/txBudget.js';
 import { formatVoucherNo, nextVoucherNoTx, type VoucherScope } from '../vouchers/numbering.js';
+import { businessToday, businessWallClock } from '../shared/businessClock.js';
 
 /**
  * Membership / loyalty (TR_MEMB_ENT + POINT_*). Members live in POINT_MEMB (PK CO_CODE+POINT_CODE+
@@ -142,7 +143,7 @@ export async function postPoints(
       'PNT',
       formatVoucherNo(no),
       1,
-      new Date(),
+      businessToday(),
       inout === 'I' ? 'PERN' : 'PRED',
       inout,
       pointCode,
@@ -156,7 +157,7 @@ export async function postPoints(
       inout === 'I' ? 'POINT EARN' : 'POINT REDEEM',
       inout === 'I' ? '+' : '-',
       (p.mainUser ?? '').trim().slice(0, 15) || null,
-      new Date(),
+      businessWallClock(),
     ];
     const colSql = cols.map((c) => (c === 'tenant_id' ? c : `"${c}"`)).join(',');
     const ph = vals.map((_, i) => '$' + (i + 1)).join(',');

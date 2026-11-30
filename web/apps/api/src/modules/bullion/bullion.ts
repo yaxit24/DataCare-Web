@@ -11,6 +11,7 @@ import {
   assertBalanced,
   type LedgerLine,
 } from '../posting/posting.js';
+import { businessWallClock, voucherDateOrToday } from '../shared/businessClock.js';
 
 /**
  * Bullion Booking (Phase 8 — desktop TR_BUL_BOOKING / BUL_DATA). A party books a bulk quantity of
@@ -158,7 +159,7 @@ export async function bullionBooking(
     const cashAc = await resolveBullionAccountTx(tx, input.scope, 2, input.cashAc);
     const vchNo = await nextVoucherNoTx(tx, input.scope);
     const key = keyOf(input.scope, vchNo);
-    const vchDate = input.vchDate ? new Date(input.vchDate) : new Date();
+    const vchDate = voucherDateOrToday(input.vchDate);
 
     const ledger = buildBookingLedger({
       key,
@@ -197,7 +198,7 @@ export async function bullionBooking(
       TOT_AMT: amount,
       IT_DESC: input.itDesc ?? null,
       EMP_CODE: input.empCode ?? null,
-      ENTRY_TIME: new Date(),
+      ENTRY_TIME: businessWallClock(),
       DATA_TRFR: 'N',
       DATA_TYPE: 'A',
       MAIN_USER: input.mainUser ?? 'system',

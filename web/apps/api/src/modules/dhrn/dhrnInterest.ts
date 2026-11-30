@@ -18,6 +18,7 @@ import {
   type VoucherIdentity,
 } from '../finance/lifecycle.js';
 import { DhrnValidationError, round2, computeDhrnInterestTx } from './dhrn.js';
+import { businessToday, voucherDateOrToday } from '../shared/businessClock.js';
 
 /** The configured book shape returned by configuredBookTx (shortName/name/mainBook/inout). */
 type DhrnBook = Awaited<ReturnType<typeof configuredBookTx>>;
@@ -445,7 +446,7 @@ export async function receiveDhrnInterest(
 ): Promise<{ vchNo: number }> {
   if (!input.borrowerAc) throw new DhrnValidationError('borrower account is required');
   const tenantId = input.scope.tenantId;
-  const d = input.vchDate ? new Date(input.vchDate) : new Date();
+  const d = voucherDateOrToday(input.vchDate);
   const res = await withTxBudget(prisma, tenantId, 'voucher', async (tx: any) =>
     writeDhrnInterestTx(tx, input, await createIdentityTx(tx, input.scope, d, input.mainUser)),
   );
@@ -509,7 +510,7 @@ export async function editDhrnInterest(
 ): Promise<{ vchNo: number }> {
   if (!input.borrowerAc) throw new DhrnValidationError('borrower account is required');
   const tenantId = input.scope.tenantId;
-  const d = input.vchDate ? new Date(input.vchDate) : new Date();
+  const d = voucherDateOrToday(input.vchDate);
   const res = await withTxBudget(prisma, tenantId, 'voucher', async (tx: any) => {
     const { identity } = await editIdentityTx(tx, {
       table: 'DHRN_REC_DATA',
@@ -542,7 +543,7 @@ export async function deleteDhrnInterest(
       table: 'DHRN_REC_DATA',
       scope: s,
       requestedVoucherNo: no,
-      requestedDate: new Date(),
+      requestedDate: businessToday(),
     });
     const hdr: any[] = await tx.$queryRawUnsafe(
       `SELECT "VCH_DATE"::text vd,"VCH_TIME"::text vt,"AC_CODE","AC_NAME","INT_REC_AMT"::float8 ir,"VCH_DESC" FROM "DHRN_REC_DATA"

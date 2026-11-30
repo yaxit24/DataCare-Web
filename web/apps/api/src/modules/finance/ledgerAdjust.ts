@@ -19,6 +19,7 @@ import {
   voucherKey,
   type VoucherIdentity,
 } from './lifecycle.js';
+import { businessToday, voucherDateOrToday } from '../shared/businessClock.js';
 export class LedgerAdjustValidationError extends Error {
   constructor(msg: string) {
     super(msg);
@@ -130,7 +131,7 @@ async function write(
 export async function postLedgerAdjust(prisma: any, input: LedgerAdjustInput) {
   assertLedgerAdjustInput(input);
   completeFinanceScope(input.scope);
-  const date = input.vchDate ? new Date(input.vchDate) : new Date();
+  const date = voucherDateOrToday(input.vchDate);
   return withTxBudget(prisma, input.scope.tenantId, 'voucher', async (tx) =>
     write(tx, input, await createIdentityTx(tx, input.scope, date, input.mainUser)),
   );
@@ -174,7 +175,7 @@ export async function editLedgerAdjust(
 ) {
   assertLedgerAdjustInput(input);
   completeFinanceScope(input.scope);
-  const date = input.vchDate ? new Date(input.vchDate) : new Date();
+  const date = voucherDateOrToday(input.vchDate);
   return withTxBudget(prisma, input.scope.tenantId, 'voucher', async (tx) => {
     const { identity } = await editIdentityTx(tx, {
       table: 'LDR_ADJ_DATA',
@@ -199,7 +200,7 @@ export async function deleteLedgerAdjust(
       table: 'LDR_ADJ_DATA',
       scope,
       requestedVoucherNo: no,
-      requestedDate: new Date(),
+      requestedDate: businessToday(),
     });
     await reverseVoucherTx(tx, scope.tenantId, { tables: [...TABLES], key: voucherKey(scope, no) });
     await tx.$executeRawUnsafe(

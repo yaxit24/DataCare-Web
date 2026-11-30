@@ -1,4 +1,5 @@
 import { insertRowTx } from '../posting/posting.js';
+import { businessWallClock } from '../shared/businessClock.js';
 
 /**
  * Per-field edit audit (`USER_DATA`) — the desktop's record of *what changed* when a voucher is
@@ -70,8 +71,8 @@ const DEFAULT_IGNORED = [
 function comparable(value: unknown): string {
   if (value == null) return '';
   if (value instanceof Date) {
-    return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(
-      value.getDate(),
+    return `${value.getUTCFullYear()}-${String(value.getUTCMonth() + 1).padStart(2, '0')}-${String(
+      value.getUTCDate(),
     ).padStart(2, '0')}`;
   }
   if (typeof value === 'number') return String(value);
@@ -116,7 +117,7 @@ export async function recordFieldChangesTx(
       AC_CODE: input.acCode ?? null,
       VCH_DATE: input.vchDate,
       EDIT_DATE: input.vchDate,
-      ENTRY_TIME: new Date(),
+      ENTRY_TIME: businessWallClock(),
       USER_NAME: input.originalUser ?? null,
       NEW_USER: input.editingUser ?? null,
       BOOK_NAME: input.bookName ? String(input.bookName).slice(0, 20) : null,

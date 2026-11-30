@@ -36,6 +36,7 @@ import {
 import { FinanceValidationError } from './gridLines.js';
 import type { FinanceResult } from './cashBank.js';
 import { captureClearingTx, dropClearingTx, restoreClearingTx } from './contraClearing.js';
+import { businessToday, voucherDateOrToday } from '../shared/businessClock.js';
 
 /**
  * Contra Entry (desktop TR_CONTRA).
@@ -401,7 +402,7 @@ async function writeContraTx(
 export async function postContra(prisma: any, input: ContraInput): Promise<FinanceResult> {
   completeFinanceScope(input.scope);
   const scope = completeFinanceScope(input.scope);
-  const vchDate = input.vchDate ? new Date(input.vchDate) : new Date();
+  const vchDate = voucherDateOrToday(input.vchDate);
   return withTxBudget(prisma, scope.tenantId, 'voucher', async (tx: any) => {
     const book = await configuredBookTx(tx, scope);
     requireBookFamily(book, 'CONTRA', 'contra');
@@ -596,7 +597,7 @@ export async function deleteContra(
       table: 'CONTRA_DATA',
       scope,
       requestedVoucherNo: voucherNo,
-      requestedDate: new Date(),
+      requestedDate: businessToday(),
       checkRequestedDate: false,
     });
     await assertVoucherVersionTx(tx, CONTRA_WRITE_TABLES, versionKeyOf(scope, voucherNo), expected);

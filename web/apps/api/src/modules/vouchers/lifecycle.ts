@@ -1,4 +1,5 @@
 import { toIsoDate } from '@datacare/core';
+import { businessWallClock } from '../shared/businessClock.js';
 import { formatVoucherNo, type VoucherScope } from './numbering.js';
 
 type CompleteVoucherScope = VoucherScope & { coYear: string; coBook: string };
@@ -66,25 +67,24 @@ export async function nextHiddenVoucherNoTx(
   return formatVoucherNo(Number(rows[0]?.max_no ?? 0) + 1);
 }
 
+/**
+ * VCH_TIME for a voucher dated `date` (a business date: its UTC components are the date, see businessClock.ts).
+ * Desktop stamps "<voucher date> <wall clock>" (TR_SALE.cs:15331). The wall clock is the persisted one on edit,
+ * else the business zone's current clock, never the process zone's (B37, B41). The result carries the wall clock
+ * in its UTC components, which is how Prisma writes a `timestamp without time zone`.
+ */
 export function voucherTimestamp(date: Date, prior?: unknown): Date {
   const day = date.toISOString().slice(0, 10);
   if (typeof prior === 'string' && /^\d{2}:\d{2}:\d{2}(?:\.\d+)?$/.test(prior)) {
-    // VCH_TIME is a timestamp without time zone. Recreate the persisted wall-clock value in the
-    // process timezone so Prisma does not shift it when replacing a voucher.
-    return new Date(`${day}T${prior.padEnd(12, '0').slice(0, 12)}`);
+    return new Date(`${day}T${prior.padEnd(12, '0').slice(0, 12)}Z`);
   }
-  // Desktop stamps VCH_TIME as "<voucher date> <wall clock>" (e.g. TR_SALE.cs:15331), so the
-  // persisted date part must always equal the voucher date. Prisma serialises a JS Date into a
-  // `timestamp without time zone` using its LOCAL components, so the time-of-day has to be taken
-  // from the local clock too. Using the UTC time-of-day rolled the stored date forward by a day
-  // whenever the process was east of UTC and the UTC clock had passed midnight-minus-offset
-  // (e.g. after 00:00 IST), which silently mis-dated every voucher saved late at night.
-  const source = prior instanceof Date && !Number.isNaN(prior.getTime()) ? prior : new Date();
+  const source =
+    prior instanceof Date && !Number.isNaN(prior.getTime()) ? prior : businessWallClock();
   const pad = (value: number, width = 2): string => String(value).padStart(width, '0');
   const clock =
-    `${pad(source.getHours())}:${pad(source.getMinutes())}:${pad(source.getSeconds())}` +
-    `.${pad(source.getMilliseconds(), 3)}`;
-  return new Date(`${day}T${clock}`);
+    `${pad(source.getUTCHours())}:${pad(source.getUTCMinutes())}:${pad(source.getUTCSeconds())}` +
+    `.${pad(source.getUTCMilliseconds(), 3)}`;
+  return new Date(`${day}T${clock}Z`);
 }
 
 export async function assertFiscalDateTx(

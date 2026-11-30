@@ -31,6 +31,7 @@ import { fineFor } from '../shared/finePolicy.js';
 // Shared with the job-work path so the labour bases have exactly one definition. There is no
 // import cycle: mfg.ts does not import karigar.ts.
 import { labourAmount } from './mfg.js';
+import { businessWallClock, voucherDateOrToday } from '../shared/businessClock.js';
 
 /**
  * Karigar (goldsmith) metal flow. The shop issues raw fine metal OUT to the karigar, who returns
@@ -640,7 +641,7 @@ export async function issueKarigar(
   const scope = completeScope(input.scope);
   const tenantId = scope.tenantId;
   const fineIssued = round3(input.lines.reduce((sum, line) => sum + issueFine(line), 0));
-  const vchDate = input.vchDate ? new Date(input.vchDate) : new Date();
+  const vchDate = voucherDateOrToday(input.vchDate);
 
   const vchNo = await withTxBudget(prisma, tenantId, 'voucher', async (tx: any) => {
     const policy = await karigarBookPolicyTx(tx, scope);
@@ -798,7 +799,7 @@ export async function receiveKarigar(
   const creditToKarigar = round2(labourAmt + labourGst);
   const lineFineTotal = round3(input.lines.reduce((sum, line) => sum + workflow.fineOf(line), 0));
   const fineReceived = workflow.partyFineOf?.(input, lineFineTotal) ?? lineFineTotal;
-  const vchDate = input.vchDate ? new Date(input.vchDate) : new Date();
+  const vchDate = voucherDateOrToday(input.vchDate);
   const inter = !!input.interState;
 
   return withTxBudget(prisma, tenantId, 'voucher', async (tx: any) => {
@@ -1592,7 +1593,7 @@ export async function editKarigar(
   if (!input.lines?.length) throw new KarigarValidationError('at least one line is required');
   const scope = completeScope(input.scope);
   const vchNo = formatVoucherNo(input.vchNo);
-  const requestedDate = input.vchDate ? new Date(input.vchDate) : new Date();
+  const requestedDate = voucherDateOrToday(input.vchDate);
   return withTxBudget(prisma, scope.tenantId, 'voucher', async (tx: any) => {
     const prior = await persistedVoucherHeaderTx(tx, {
       table: 'KR_DATA',
@@ -1883,7 +1884,7 @@ export async function deleteKarigar(
     if (guard === 'karigar') {
       await assertKarigarReplacementSafeTx(tx, scope, vchNo, String(h.AC_CODE ?? ''), mode, []);
     }
-    const now = new Date();
+    const now = businessWallClock();
     const base = {
       CO_CODE: scope.coCode,
       LC_CODE: scope.lcCode,

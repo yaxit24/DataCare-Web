@@ -9,6 +9,7 @@ import {
   voucherVersionTx,
 } from '../vouchers/version.js';
 import { resolveLiveTagIdentityTx } from './stock.js';
+import { voucherDateOrToday } from '../shared/businessClock.js';
 
 export const TAG_ADJUST_BOOK = 'TAD' as const;
 /** The rows an edit or delete replaces (`deleteRegisterTx`); the version token hashes exactly these. */
@@ -401,7 +402,7 @@ export async function saveTagAdjust(
 }> {
   if (!input.lines?.length) throw new TagAdjustError('tagAdjust requires at least one line');
   const scope = normalizeScope(input);
-  const vchDate = input.vchDate ? new Date(input.vchDate) : new Date();
+  const vchDate = voucherDateOrToday(input.vchDate);
   return withTxBudget(prisma, scope.tenantId, 'voucher', async (tx: any) => {
     const meta = await assertTagAdjustBookTx(tx, scope);
     const editing = input.vchNo != null;

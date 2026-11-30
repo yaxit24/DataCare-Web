@@ -24,6 +24,7 @@ import {
   type CompleteFinanceScope,
   type VoucherIdentity,
 } from '../finance/lifecycle.js';
+import { businessToday } from '../shared/businessClock.js';
 export class WholesaleSaleReturnValidationError extends Error {
   constructor(message: string) {
     super(message);
@@ -1457,7 +1458,7 @@ export async function deleteWholesaleSaleReturn(
       table: 'RATE_CUT_DATA',
       scope,
       requestedVoucherNo: voucherNo,
-      requestedDate: new Date(),
+      requestedDate: businessToday(),
       checkRequestedDate: false,
       extraColumns: [
         'AC_CODE',

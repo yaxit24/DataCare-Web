@@ -1,6 +1,7 @@
 import { round } from '@datacare/core';
 import { SessionCommandError } from '../auth/sessionContextCommand.js';
 import { insertRowTx } from '../posting/posting.js';
+import { businessWallClock } from '../shared/businessClock.js';
 
 /**
  * Owner decision 3B (2026-11-27): a sale may adjust an order advance when the order belongs to another customer, or
@@ -186,7 +187,7 @@ export async function recordOrderAdvanceConfirmTx(
   audit: OrderAdvanceAuditContext,
   confirmed: readonly OrderAdvanceFacts[],
 ): Promise<void> {
-  const now = new Date();
+  const now = businessWallClock();
   for (const f of confirmed) {
     const flags = `${f.otherCustomer ? 'P' : ''}${f.overBy > 0 ? 'O' : ''}`;
     await insertRowTx(tx, 'USER_DATA', audit.tenantId, {

@@ -25,6 +25,7 @@ import {
   type RepairWorkflowBookPolicy,
   type RepairWorkflowParty,
 } from './repairWorkflowCommon.js';
+import { businessWallClock, voucherDateOrToday } from '../shared/businessClock.js';
 
 /** Second stage of TR_REP_REC: issue an open customer-repair item to a karigar. */
 export const KARIGAR_REPAIR_ISSUE = 'KRREP ISSUE';
@@ -532,7 +533,7 @@ export async function saveKarigarRepairIssue(
       'card account is required when card amount is non-zero',
     );
   }
-  const vchDate = input.vchDate ? new Date(input.vchDate) : new Date();
+  const vchDate = voucherDateOrToday(input.vchDate);
   if (Number.isNaN(vchDate.getTime())) {
     throw new RepairWorkflowValidationError('voucher date is invalid');
   }
@@ -930,7 +931,7 @@ export async function deleteKarigarRepairIssue(
     await insertRowTx(tx, 'DELETE_DATA', scope.tenantId, {
       ...repairVoucherKey(scope, voucherNo),
       VCH_DATE: existing.VCH_DATE,
-      DELETE_DATE: new Date(),
+      DELETE_DATE: businessWallClock(),
       VCH_TYPE: policy.vchType,
       BOOK_NAME: policy.mainBook,
       AC_CODE: existing.AC_CODE,

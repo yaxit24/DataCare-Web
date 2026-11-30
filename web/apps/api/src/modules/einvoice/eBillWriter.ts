@@ -32,6 +32,7 @@ import {
   type CompleteFinanceScope,
   type VoucherIdentity,
 } from '../finance/lifecycle.js';
+import { businessToday } from '../shared/businessClock.js';
 /**
  * TR_SL_EBILL create / edit / delete in both of its modes (card X15):
  *
@@ -1602,7 +1603,7 @@ export async function deleteEBill(
       table: 'SL_DATA',
       scope,
       requestedVoucherNo: voucherNo,
-      requestedDate: new Date(),
+      requestedDate: businessToday(),
       checkRequestedDate: false,
       extraColumns: ['AC_CODE'],
     });

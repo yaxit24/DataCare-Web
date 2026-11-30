@@ -34,6 +34,7 @@ import {
 } from '../shared/bookPolicy.js';
 import { resolveRoundingPolicyTx } from '../shared/roundingPolicyLoader.js';
 import { desktopLabourTypeFor } from '../shared/labourDesktop.js';
+import { voucherDateOrToday } from '../shared/businessClock.js';
 
 export interface PurchaseReturnInput {
   scope: VoucherScope;
@@ -410,7 +411,7 @@ export async function writePurchaseReturnTx(
     kasarAc = configured;
   }
 
-  const vchDate = input.vchDate ? new Date(input.vchDate) : new Date();
+  const vchDate = voucherDateOrToday(input.vchDate);
   // TR_KR_ISU stamps `mVchDate + " " + mTime` (:5123, :5205): the voucher date with the current clock on a
   // new voucher, and with the loaded clock (:4622) on an edit.
   const voucherTime = voucherTimestamp(vchDate, ctx.persistedClock);

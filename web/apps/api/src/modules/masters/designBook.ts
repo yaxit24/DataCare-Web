@@ -10,6 +10,7 @@ import {
 } from '@datacare/core';
 import { insertRowTx } from '../posting/posting.js';
 import { DESKTOP_MESSAGES } from '../shared/desktopMessages.js';
+import { businessToday } from '../shared/businessClock.js';
 
 /** MS_DESIGN_BOOK.cs:4447–4536, 4652–4751. Children belong to the complete
  * company/book/product/parent serial, never the displayed design number alone. */
@@ -525,7 +526,7 @@ export async function saveDesignBook(prisma: any, input: DesignBookInput): Promi
               ? date(input.vchDate)
               : previous
                 ? previous.VCH_DATE
-                : new Date(),
+                : businessToday(),
         DESIGN_IMG_ID:
           line.designImageId !== undefined
             ? previous && previous.DESIGN_IMG_ID === line.designImageId
