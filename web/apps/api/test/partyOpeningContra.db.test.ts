@@ -119,13 +119,13 @@ const contra = () =>
     `SELECT "CO_BOOK" bk, "VCH_NO" vch, "SR_NO" sr, "VCH_DATE"::date::text dt, "VCH_TYPE" vt, "INOUT_TYPE" io, "ENTRY_TYPE" et,
             "BOOK_NAME" bn, "AC_CODE" ac, "LD_CODE" ld, coalesce("DR_AMT",0)::float dr, coalesce("CR_AMT",0)::float cr,
             "CRDR_TYPE" crdr, "LDR_TYPE" ldr, "EMP_CODE" emp, "DATA_TRFR" tr, "HD_VCH_NO" hd, "IT_TYPE" it
-       FROM "CONTRA_DATA" WHERE "CO_BOOK"='017' ORDER BY "VCH_NO","SR_NO"`,
+       FROM "CONTRA_DATA" WHERE tenant_id='${TENANT}' AND "CO_BOOK"='017' ORDER BY "VCH_NO","SR_NO"`,
   );
 const legs = () =>
   rows(
     `SELECT "VCH_NO" vch, "LEDR_KEY" key, "VCH_TYPE" vt, "BOOK_NAME" bn, "VCH_DATE"::date::text dt, "AC_CODE" ac, "LD_CODE" ld,
             coalesce("DR_AMT",0)::float dr, coalesce("CR_AMT",0)::float cr, "HD_VCH_NO" hd, "PARTY_AC_CODE" pac
-       FROM "AC_DATA" WHERE "CO_BOOK"='017' ORDER BY "LEDR_KEY"`,
+       FROM "AC_DATA" WHERE tenant_id='${TENANT}' AND "CO_BOOK"='017' ORDER BY "LEDR_KEY"`,
   );
 
 describe.skipIf(!RUN)('Party Opening contra opening (TR_AC_OPBL OpStk_Val)', () => {
