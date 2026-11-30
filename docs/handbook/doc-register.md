@@ -25,6 +25,8 @@ Every Markdown file in the repository, classified by the first matching rule in 
 | [`AGENTS.md`](../../AGENTS.md) | 1 | agent instructions | current | — | Rules and entry points for AI coding agents working in this repository. |
 | [`.kiro/skills/third-party/README.md`](../../.kiro/skills/third-party/README.md) | 1 | attribution | reference | — | Source and MIT licence of the three skills adapted from Superpowers. |
 | `.kiro/skills/*/SKILL.md`<br>`.kiro/steering/*.md`<br>`.kiro/skills/*/references/*.md` | 13 | agent skill | current | — | Kiro skills and steering that encode the repository's working procedures. |
+| [`docs/archive/REMOVED.md`](../../docs/archive/REMOVED.md) | 1 | register | current | — | Index of everything removed from the tree on 30 Nov 2026 and the commit that restores it. |
+| [`START-HERE.md`](../../START-HERE.md) | 1 | hub | current | — | Entry point for every person and session: the goal, current state, how the remaining work runs, setup. |
 
 ## Delivery method
 
@@ -45,7 +47,8 @@ Every Markdown file in the repository, classified by the first matching rule in 
 | `orchestration/roles/*.md` | 12 | procedure | current | — | Role contracts: the instructions the dispatcher gives every worker session of a role (study, cases, tests, implement, ui, verify, records, review, fix, lead). |
 | `orchestration/packets/*.md` | 91 | work packet | current | — | Work packets: one file per worker session, with its scope, reading list, checks and brief. |
 | `orchestration/work/*` | 5 | evidence | evidence | — | What dispatched sessions produced per work package (study, case list, red list, verification). Evidence of what was known and checked; not a status or behaviour authority. |
-| `orchestration/*.md` | 8 | plan | current | — | The orchestration layer: plan, architecture, quality ladder, packet format, worker tools and providers, machine setup. |
+| `orchestration/lite-finish/*.md` | 27 | plan | current | — | Work-package briefs, port slots, merge order and Data Refresh recipes for the Lite finish plan. |
+| `orchestration/*.md` | 9 | plan | current | — | The orchestration layer: plan, architecture, quality ladder, packet format, worker tools and providers, machine setup. |
 
 ## Master plan
 
@@ -60,36 +63,13 @@ Every Markdown file in the repository, classified by the first matching rule in 
 | Path | Files | Kind | Status | Superseded by / see | Purpose |
 |---|---:|---|---|---|---|
 | [`README.md`](../../README.md) | 1 | readme | current | — | Repository overview and start-here links. |
-| `REPOSITORY-MANIFEST.md`<br>`SECURITY-NOTICE.md` | 2 | reference | current | — | Canonical paths and provenance; restricted-snapshot handling. |
+| [`SECURITY-NOTICE.md`](../../SECURITY-NOTICE.md) | 1 | reference | current | — | Canonical paths and provenance; restricted-snapshot handling. |
 
 ## Root plans and reports (August-September 2026)
 
 | Path | Files | Kind | Status | Superseded by / see | Purpose |
 |---|---:|---|---|---|---|
-| [`FUNCTIONAL-PARITY-PLAN-2026-08-02.md`](../../FUNCTIONAL-PARITY-PLAN-2026-08-02.md) | 1 | plan | superseded | [`docs/master-parity-plan-2026-09-29/07-previous-plan-reconciliation.md`](../../docs/master-parity-plan-2026-09-29/07-previous-plan-reconciliation.md)<br>[`docs/master-parity-plan-2026-09-29/12-lineage-verification-2026-10-01.md`](../../docs/master-parity-plan-2026-09-29/12-lineage-verification-2026-10-01.md) | Workflow-centred F1-F7 plan; cited by test comments. |
-| [`PARITY-AND-GAP-REPORT-2026-08-02.md`](../../PARITY-AND-GAP-REPORT-2026-08-02.md) | 1 | audit | historical | [`docs/master-parity-plan-2026-09-29/12-lineage-verification-2026-10-01.md`](../../docs/master-parity-plan-2026-09-29/12-lineage-verification-2026-10-01.md) | Independent initial audit; critical findings C1-C6 and remediation 1-20. |
-| [`FIXES-AND-SCALED-COMPARISON-2026-08-02.md`](../../FIXES-AND-SCALED-COMPARISON-2026-08-02.md) | 1 | progress record | historical | [`docs/master-parity-plan-2026-09-29/12-lineage-verification-2026-10-01.md`](../../docs/master-parity-plan-2026-09-29/12-lineage-verification-2026-10-01.md) | Fixes for C1-C4 and the 66-voucher comparison. |
-| [`EXACT-END-TO-END-PARITY-PLAN-2026-08-29.md`](../../EXACT-END-TO-END-PARITY-PLAN-2026-08-29.md) | 1 | plan | superseded | [`docs/master-parity-plan-2026-09-29/07-previous-plan-reconciliation.md`](../../docs/master-parity-plan-2026-09-29/07-previous-plan-reconciliation.md) | Exact-parity plan: P0-P2 gap register and work packages WP-00-WP-15; cited by work-package evidence. |
-| [`DESKTOP-PARITY-EXECUTION-PLAN-2026-08-30.md`](../../DESKTOP-PARITY-EXECUTION-PLAN-2026-08-30.md) | 1 | plan | superseded | [`docs/master-parity-plan-2026-09-29/02-execution-plan.md`](../../docs/master-parity-plan-2026-09-29/02-execution-plan.md) | Database, workflow, form and report dimensions; cited by the parity ratchet. |
-| [`PARITY-GAP-ANALYSIS-2026-08-30.md`](../../PARITY-GAP-ANALYSIS-2026-08-30.md) | 1 | gap report | superseded | [`docs/master-parity-plan-2026-09-29/01-current-assessment.md`](../../docs/master-parity-plan-2026-09-29/01-current-assessment.md) | Measured database gap and work packages WP-09-WP-15. |
-| [`REMAINING-WORK-AND-WEB-VERIFICATION-2026-08-31.md`](../../REMAINING-WORK-AND-WEB-VERIFICATION-2026-08-31.md) | 1 | plan | superseded | [`docs/master-parity-plan-2026-09-29/04-verification-playbook.md`](../../docs/master-parity-plan-2026-09-29/04-verification-playbook.md)<br>[`docs/handbook/web/testing.md`](../../docs/handbook/web/testing.md) | Database remainder and browser verification W1-W7. |
-| [`DESKTOP-PARITY-IMPLEMENTATION-PLAN-2026-09-01.md`](../../DESKTOP-PARITY-IMPLEMENTATION-PLAN-2026-09-01.md) | 1 | plan | superseded | [`docs/master-parity-plan-2026-09-29/13-phase1-delivery-plan.md`](../../docs/master-parity-plan-2026-09-29/13-phase1-delivery-plan.md) | Operator-depth phase ladder P0-P11. |
-| [`DESKTOP-VS-WEB-RICHNESS-GAP-REPORT-2026-09-01.md`](../../DESKTOP-VS-WEB-RICHNESS-GAP-REPORT-2026-09-01.md) | 1 | gap report | superseded | [`docs/handbook/menu-catalog.md`](../../docs/handbook/menu-catalog.md) | UI, settings, module and workflow richness gaps. |
-| [`PARITY-EVALUATION-2026-09-28.md`](../../PARITY-EVALUATION-2026-09-28.md) | 1 | audit | evidence | [`docs/master-parity-plan-2026-09-29/10-gap-register-2026-10-01.md`](../../docs/master-parity-plan-2026-09-29/10-gap-register-2026-10-01.md)<br>[`docs/master-parity-plan-2026-09-29/12-lineage-verification-2026-10-01.md`](../../docs/master-parity-plan-2026-09-29/12-lineage-verification-2026-10-01.md) | Run-based independent evaluation, defects D1-D6 and seven recommendations. |
-| `report.md`<br>`req.md` | 2 | audit / requirements | historical | [`docs/master-parity-plan-2026-09-29/05-desktop-reference.md`](../../docs/master-parity-plan-2026-09-29/05-desktop-reference.md)<br>[`docs/master-parity-plan-2026-09-29/12-lineage-verification-2026-10-01.md`](../../docs/master-parity-plan-2026-09-29/12-lineage-verification-2026-10-01.md) | Forensic extraction-completeness audit; extraction and rebuild requirements baseline. |
-| [`reflection.md`](../../reflection.md) | 1 | note | historical | — | Narrative session reflection; not a status source. |
-| `.verify_*.md` | 4 | memory note | evidence | — | June verification memory notes per domain. |
 | `.kiro/specs/*.md` | 1 | requirements | reference | [`docs/master-parity-plan-2026-09-29/12-lineage-verification-2026-10-01.md`](../../docs/master-parity-plan-2026-09-29/12-lineage-verification-2026-10-01.md) | Original two-part specification (requirements 1-22); traced to plan owners in document 12 section 2. |
-
-## September plan package
-
-| Path | Files | Kind | Status | Superseded by / see | Purpose |
-|---|---:|---|---|---|---|
-| [`parity-plan-2026-09-10/README.md`](../../parity-plan-2026-09-10/README.md) | 1 | readme | superseded | [`docs/master-parity-plan-2026-09-29/README.md`](../../docs/master-parity-plan-2026-09-29/README.md) | Navigation for the September package. |
-| `parity-plan-2026-09-10/04-*.md`<br>`parity-plan-2026-09-10/05-*.md`<br>`parity-plan-2026-09-10/06-*.md`<br>`parity-plan-2026-09-10/09-*.md` | 4 | register | evidence | [`docs/master-parity-plan-2026-09-29/09-surface-register.md`](../../docs/master-parity-plan-2026-09-29/09-surface-register.md) | Frozen form, menu/report/data, settings/API and supplementary-source registers (hashed sources of the requirement index). |
-| `parity-plan-2026-09-10/0[1-3]-*.md`<br>`parity-plan-2026-09-10/08-*.md`<br>`parity-plan-2026-09-10/1[12]-*.md`<br>`parity-plan-2026-09-10/execution-addendum-intro.md` | 7 | plan | historical | [`docs/master-parity-plan-2026-09-29/07-previous-plan-reconciliation.md`](../../docs/master-parity-plan-2026-09-29/07-previous-plan-reconciliation.md) | Review, the 83-package plan, verification and release gates, re-verification, completion review (CR-01-CR-14) and the X01-X34 addendum. |
-| `parity-plan-2026-09-10/[1-4][0-9]-implementation-progress-*.md` | 21 | progress record | evidence | — | Implementation rounds 1-16 and the 29-30 September slice records (X15, D1-D6, X16, N18, N19). |
-| `parity-plan-2026-09-10/evidence/*` | 210 | evidence | evidence | — | Contracts, run logs and checkpoint inputs of each round. |
 
 ## Web workspace documents
 
@@ -140,7 +120,6 @@ Every Markdown file in the repository, classified by the first matching rule in 
 
 | Path | Files | Kind | Status | Superseded by / see | Purpose |
 |---|---:|---|---|---|---|
-| `unified/README.md`<br>`unified/docs/canonical-layout.md` | 2 | resource index | reference | [`docs/handbook/desktop/README.md`](../../docs/handbook/desktop/README.md) | Canonical extraction layout and asset inventory of the desktop product. |
-| `unified/MANIFEST.md`<br>`unified/docs/report.md` | 2 | sign-off | evidence | — | Phase-0 artifact completeness sign-off and extraction report. |
-| `unified/docs/*`<br>`docs/WINDOWS_BUILD_GUIDE.md`<br>`docs/fidelity-acceptance.md`<br>`docs/next1106-target-artifacts.md`<br>`docs/package-parity.md`<br>`docs/report-md-review.md`<br>`docs/report-template-parity.md`<br>`docs/runtime-config-parity.md`<br>`docs/runtime-smoke-test.md`<br>`docs/windows-build-environment.md`<br>`docs/superpowers/plans/*.md` | 20 | reconstruction note | historical | — | June desktop reconstruction and Windows build notes (the docs/ copies are byte-identical to unified/docs). |
-| `*/Setup/SETUP_README.md`<br>`extracted_code/*/libs/original/README.md` | 5 | setup guide | reference | — | Desktop installation guide (three identical copies) and runtime DLL instructions. |
+| [`unified/README.md`](../../unified/README.md) | 1 | resource index | reference | [`docs/handbook/desktop/README.md`](../../docs/handbook/desktop/README.md) | Canonical extraction layout and asset inventory of the desktop product. |
+| [`unified/MANIFEST.md`](../../unified/MANIFEST.md) | 1 | sign-off | evidence | — | Phase-0 artifact completeness sign-off and extraction report. |
+| `*/Setup/SETUP_README.md` | 1 | setup guide | reference | — | Desktop installation guide (three identical copies) and runtime DLL instructions. |

@@ -1,1 +1,0 @@
-test/saleReturnFinancialEffects.test.ts(37,112): error TS2322: Type 'SaleReturnFinancialResult' is not assignable to type 'Awaitable<void>'.

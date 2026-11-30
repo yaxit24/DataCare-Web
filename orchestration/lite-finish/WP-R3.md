@@ -1,0 +1,66 @@
+# WP-R3 — Cash Bank report (rebuild from RP_CASH_BANK) + Gst prints
+
+Wave 2 — reports and Data Refresh (6 sessions). Generated from [`../LITE-FINISH-PLAN.md`](../LITE-FINISH-PLAN.md) on 30 November 2026; the plan is the
+source of truth — if they differ, the plan wins.
+
+| | |
+|---|---|
+| Branch | `agent/wp-r3-cash-bank-report-rebuild-from-rp-cash-ba` (own worktree, from `origin/main`) |
+| Port slot | 17 — `PARITY_TEST_PORT=55770`, `PARITY_API_PORT=55771`, `PARITY_WEB_PORT=55772`, `PARITY_TEST_PROJECT=wp-r3` |
+| Depends on | WP-A2 and WP-X1 merged (adopt the shared shell and save guards) ([`ORDER.md`](ORDER.md)) |
+| Files you own | new `reports/cash-book` page + API; gst docs |
+| Closes | B02, G57 |
+
+## Context (read once)
+
+- Goal and adaptation rule: [`../../START-HERE.md`](../../START-HERE.md) §1 and the plan §1. Calculations, postings,
+  workflow rules, message texts and report figures stay identical to the desktop; layout may adapt for the web
+  (fit 1366×768, keep fields, order and keyboard flow). Record every deliberate difference in
+  `docs/handbook/web/desktop-adaptations.md`.
+- Owner decisions already made: plan §3 (never re-ask). Open questions with defaults: plan §4.
+- The desktop source `unified/src/csharp/DataCareNext/` is the authority; every row below cites where to read.
+
+## Your items
+
+| ID | Item | Evidence | Size | Lane |
+|---|---|---|---|---|
+|  [ ] B02 | **Cash Bank** report is a placeholder: generic page, `/filters` 404, no date range, account, opening row or running balance, no scheme mode, no prints.                                                                                                           | probe; `reports2.ts:25-58`; desktop RP_CASH_BANK.cs:1648-4310            | L    | WP-R3 |
+|  [ ] G57 | Gst Report                         | Statutory prints Gstr 1 / Gstr 2 / Gstr 3 (renderGstr1Doc exists, unused here)                                                                                                               | M    | WP-R3 |
+
+Items marked `[x]` are already settled (kept for context). Ignore them.
+
+## How to do it
+
+1. Read each item's desktop lines and the web code it names. If the desktop does not say what the item claims, or
+   the item needs a decision the plan does not record, stop and report it — do not guess.
+2. Test first (`datacare-test-first`): a write-set DB test for every writer change; a browser case in
+   `web/apps/web/test/features/modules/<module>.mjs` for every screen change, run at 1366×768.
+3. Implement in the files you own only. Use the shared shell (WP-A2) and save guards (WP-X1) once they are merged.
+4. Run the gates (PowerShell, from `web/`):
+
+```powershell
+$env:PARITY_TEST_PORT='55770'; $env:PARITY_API_PORT='55771'; $env:PARITY_WEB_PORT='55772'; $env:PARITY_TEST_PROJECT='wp-r3'
+pnpm lint; pnpm typecheck; pnpm typecheck:tests; pnpm format:check
+pnpm exec turbo run build --filter=@datacare/api...
+node scripts/check-size-budget.mjs; node scripts/check-kernel-conformance.mjs
+node scripts/parity-test-env.mjs -- pnpm --filter @datacare/api exec vitest run <your test files>
+$env:API_ORIGIN="http://127.0.0.1:55771"; pnpm --filter @datacare/web build
+$env:FEATURE_E2E_MODULES='<your modules>'; node scripts/parity-test-env.mjs -- node apps/web/test/features/run-features.mjs
+cd ..; python3 docs/tools/docs_check.py
+```
+
+5. Tick your items in `orchestration/LITE-FINISH-PLAN.md`, update the affected `docs/handbook/menu-catalog.jsonl` rows
+   (then `python3 docs/tools/docs_check.py --write`), commit with specific files staged, push the branch, and open
+   a pull request titled `<type>(<area>): <summary> (WP-R3)` with `Closes: <IDs>`, the desktop citations, the
+   commands you ran and their output, and what you did not verify. Do not merge; the main agent does.
+
+## Prompt to paste into the Kiro session
+
+```
+You are implementing WP-R3 of orchestration/LITE-FINISH-PLAN.md in DataCare-Web.
+Read START-HERE.md, AGENTS.md and orchestration/lite-finish/WP-R3.md (this brief) first.
+Work only in this worktree on branch agent/wp-r3-cash-bank-report-rebuild-from-rp-cash-ba; use port slot 17 (PARITY_TEST_PORT=55770, API 55771, web 55772).
+Do exactly the items in the brief, test-first, citing the desktop source for every behaviour.
+Do not edit files owned by other work packages; if you must, stop and report.
+Never push to main, force-push, reset hard, clean, or use --no-verify. Open a pull request when the gates pass; do not merge.
+```

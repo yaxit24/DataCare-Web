@@ -5,49 +5,42 @@ DataCare Softech India. This repository rebuilds it as a web application (`web/`
 keeps the complete desktop product as the reference (`unified/`). This page is the single entry point to the
 documentation; every other document is reachable from here.
 
-## The goal, in two phases
+**New here? Start at [`START-HERE.md`](../START-HERE.md)** — the goal, the current state, how the remaining work
+runs and how to set up the Windows machine.
 
-| Phase | Outcome | Plan |
-|---|---|---|
-| **Phase 1 — the desktop, in the web** | Every in-scope desktop menu, workflow, form, print and business rule works in the browser, with the same database write sets, calculations and report data as the desktop. Layout parity is semantic (same regions, fields, order, keyboard flow), not pixel-exact. Desktop weaknesses are not ported. | [Phase 1 delivery plan](master-parity-plan-2026-09-29/13-phase1-delivery-plan.md) |
-| **Phase 2 — the SaaS product** | The certified web application becomes a product sold online to many jewellery businesses: super-admin console, tenant onboarding, plans and billing, managed operations, compliance and measured scaling. SaaS workflow changes ship behind per-tenant flags and never change business results. Starts only after Phase 1 is complete and certified (decision D28). | [Phase 2 SaaS plan](master-parity-plan-2026-09-29/14-phase2-saas-plan.md) |
+## The goal
 
-The boundary is recorded in [ADR-0004](../project-memory/decisions/ADR-0004-two-phase-delivery.md).
+| Now | The **Lite edition** (49 desktop menus) end to end in the web, with the same calculations, postings, workflows and report figures as the desktop; layout adapted for the web (fits 1366×768, same fields, order and keyboard flow); offline-only mechanics converted. Work order: [`orchestration/LITE-FINISH-PLAN.md`](../orchestration/LITE-FINISH-PLAN.md). |
+|---|---|
+| Later | The SaaS product: admin console, tenant onboarding, plans and billing, operations. SaaS changes never change business results ([ADR-0004](../project-memory/decisions/ADR-0004-two-phase-delivery.md)). |
 
-## Where things stand (1 October 2026)
+## Where things stand (30 November 2026)
 
-- The web application is substantial: 128 pages, 608 declared API routes, 174 PostgreSQL tables under forced
-  row-level security, a pure calculation kernel and about 5,700 automated tests. A fresh company can log in, set the
-  daily rate, sell, reopen, edit and print a sale, take a receipt and record a purchase, with balanced ledger, day
-  book, stock and GST effects ([document 11 §1](master-parity-plan-2026-09-29/11-audit-implementation-plan-2026-10-01.md)).
-- **Nothing is accepted yet:** 0 of 198 desktop menus, 0 of 83 packages and 0 of 34 cards. Acceptance needs a desktop
-  comparison, operator sign-off and release certification ([document 04](master-parity-plan-2026-09-29/04-verification-playbook.md)).
-- Engineering grade of the 198 menus, from the [menu catalog](handbook/menu-catalog.md#summary): 126 partial
-  workflows, 65 reports with incomplete modes or layouts, 2 deliberately contained operations, 5 missing workflows.
-  131 menus are needed by a typical jewellery business (P1-core), 66 only for specific editions or settings.
-- Open work is ordered in [document 13](master-parity-plan-2026-09-29/13-phase1-delivery-plan.md) and tracked in
-  [`execution-backlog.json`](master-parity-plan-2026-09-29/execution-backlog.json) (slices N01–N88) and
-  [`phase2-backlog.json`](master-parity-plan-2026-09-29/phase2-backlog.json) (SP01–SP24).
-- **From 30 October 2026 the Standard edition comes first** ([document 15](master-parity-plan-2026-09-29/15-standard-edition-plan.md),
-  decision D31): the 114 menus of the desktop's Lite, Basic and Standard editions are built to production before the
-  78 Pro, Advance and Enterprise menus. Each menu's edition is in [`menu-editions.json`](handbook/menu-editions.json).
+All 49 Lite menus exist in the web. API tests 5,629 / 5,629; browser feature suite 1,324 / 1,351 (27 blocked, 0
+failing); real desktop data posts identically for Cash/Bank, Purchase and Sales. A desktop-vs-web audit lists what
+remains — bugs, UI issues, gaps, owner questions — in the
+[Lite finish plan](../orchestration/LITE-FINISH-PLAN.md), split into work packages with ready briefs
+([`orchestration/lite-finish/`](../orchestration/lite-finish/README.md)). The September master plan
+(`master-parity-plan-2026-09-29/`) is kept for lineage and history only.
 
 ## Start here
 
 | I want to… | Read |
 |---|---|
+| Understand the goal, state and how work runs | [`START-HERE.md`](../START-HERE.md) |
+| Pick up the next piece of work | [Lite finish plan](../orchestration/LITE-FINISH-PLAN.md) and the [work package briefs](../orchestration/lite-finish/README.md) |
+| Set up the Windows machine | [`orchestration/SETUP-WINDOWS.md`](../orchestration/SETUP-WINDOWS.md) |
 | Understand what the desktop product does and how operators use it | [Desktop handbook](handbook/desktop/README.md), then [business rules](handbook/desktop/business-rules.md) and the [module guide](handbook/desktop/modules.md) |
 | Look up one desktop menu: its form, tables, web screen, status and owners | [Menu catalog](handbook/menu-catalog.md) |
 | Understand the web code, its stack and how a request flows | [Web handbook](handbook/web/README.md) and the [module map](handbook/web/modules.md) |
-| Set up the project on my laptop | [Developer setup](handbook/dev/setup.md) |
 | Connect a scale, scanner, printer or camera | [Supported devices](handbook/dev/devices.md) |
-| Pick up the next piece of work | [`project-memory/HANDOFF.md`](../project-memory/HANDOFF.md), then [document 15 §5](master-parity-plan-2026-09-29/15-standard-edition-plan.md#5-delivery-plan) (Standard edition first) and the queue in [document 13 §3](master-parity-plan-2026-09-29/13-phase1-delivery-plan.md#3-delivery-order) |
-| Implement a slice to the expected quality | [Engineering standards](handbook/web/engineering-standards.md), [testing](handbook/web/testing.md) and the agent skills in [`AGENTS.md`](../AGENTS.md) |
-| Run the build with a team of AI sessions (one supervising session, cheap worker sessions, a dispatcher that checks them) | [Orchestration](../orchestration/README.md): [plan](../orchestration/PLAN.md), [machine setup](../orchestration/SETUP.md) |
-| Test in a real browser, including visual checks with Chrome DevTools | [Testing §5](handbook/web/testing.md#5-visual-and-interactive-verification-with-chrome-devtools-mcp) |
+| Implement a work package to the expected quality | [Engineering standards](handbook/web/engineering-standards.md), [testing](handbook/web/testing.md) and the agent skills in [`AGENTS.md`](../AGENTS.md) |
+| Run the build with a team of AI sessions | [`CLAUDE.md`](../CLAUDE.md) (main agent) and [orchestration tooling](../orchestration/README.md) |
+| See deliberate web differences from the desktop | [Desktop adaptations](handbook/web/desktop-adaptations.md) |
+| Test in a real browser, including visual checks | [Testing §5](handbook/web/testing.md#5-visual-and-interactive-verification-with-chrome-devtools-mcp) |
 | Research a desktop behaviour safely | [Desktop handbook §9](handbook/desktop/README.md#9-sources-and-how-to-research-desktop-behaviour) |
-| Change the plan (new gap, slice status, decision) | [Document 12 §8](master-parity-plan-2026-09-29/12-lineage-verification-2026-10-01.md#8-keeping-this-record-current) |
-| Find out whether an older document still applies | [Document register](handbook/doc-register.md) and the [lineage verification](master-parity-plan-2026-09-29/12-lineage-verification-2026-10-01.md) |
+| Change the plan (new item, status, decision) | The [Lite finish plan](../orchestration/LITE-FINISH-PLAN.md) §0 |
+| Find out whether an older document still applies | [Document register](handbook/doc-register.md); removed material: [docs/archive/REMOVED.md](archive/REMOVED.md) |
 
 ## Documentation map
 

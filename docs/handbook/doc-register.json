@@ -129,6 +129,13 @@
       "purpose": "What dispatched sessions produced per work package (study, case list, red list, verification). Evidence of what was known and checked; not a status or behaviour authority."
     },
     {
+      "match": "orchestration/lite-finish/*.md",
+      "area": "Orchestration",
+      "kind": "plan",
+      "status": "current",
+      "purpose": "Work-package briefs, port slots, merge order and Data Refresh recipes for the Lite finish plan."
+    },
+    {
       "match": "orchestration/*.md",
       "area": "Orchestration",
       "kind": "plan",
@@ -190,144 +197,12 @@
     },
     {
       "match": [
-        "REPOSITORY-MANIFEST.md",
         "SECURITY-NOTICE.md"
       ],
       "area": "Repository entry points",
       "kind": "reference",
       "status": "current",
       "purpose": "Canonical paths and provenance; restricted-snapshot handling."
-    },
-    {
-      "match": "FUNCTIONAL-PARITY-PLAN-2026-08-02.md",
-      "area": "Root plans and reports (August-September 2026)",
-      "kind": "plan",
-      "status": "superseded",
-      "successor": [
-        "docs/master-parity-plan-2026-09-29/07-previous-plan-reconciliation.md",
-        "docs/master-parity-plan-2026-09-29/12-lineage-verification-2026-10-01.md"
-      ],
-      "purpose": "Workflow-centred F1-F7 plan; cited by test comments."
-    },
-    {
-      "match": "PARITY-AND-GAP-REPORT-2026-08-02.md",
-      "area": "Root plans and reports (August-September 2026)",
-      "kind": "audit",
-      "status": "historical",
-      "successor": [
-        "docs/master-parity-plan-2026-09-29/12-lineage-verification-2026-10-01.md"
-      ],
-      "purpose": "Independent initial audit; critical findings C1-C6 and remediation 1-20."
-    },
-    {
-      "match": "FIXES-AND-SCALED-COMPARISON-2026-08-02.md",
-      "area": "Root plans and reports (August-September 2026)",
-      "kind": "progress record",
-      "status": "historical",
-      "successor": [
-        "docs/master-parity-plan-2026-09-29/12-lineage-verification-2026-10-01.md"
-      ],
-      "purpose": "Fixes for C1-C4 and the 66-voucher comparison."
-    },
-    {
-      "match": "EXACT-END-TO-END-PARITY-PLAN-2026-08-29.md",
-      "area": "Root plans and reports (August-September 2026)",
-      "kind": "plan",
-      "status": "superseded",
-      "successor": [
-        "docs/master-parity-plan-2026-09-29/07-previous-plan-reconciliation.md"
-      ],
-      "purpose": "Exact-parity plan: P0-P2 gap register and work packages WP-00-WP-15; cited by work-package evidence."
-    },
-    {
-      "match": "DESKTOP-PARITY-EXECUTION-PLAN-2026-08-30.md",
-      "area": "Root plans and reports (August-September 2026)",
-      "kind": "plan",
-      "status": "superseded",
-      "successor": [
-        "docs/master-parity-plan-2026-09-29/02-execution-plan.md"
-      ],
-      "purpose": "Database, workflow, form and report dimensions; cited by the parity ratchet."
-    },
-    {
-      "match": "PARITY-GAP-ANALYSIS-2026-08-30.md",
-      "area": "Root plans and reports (August-September 2026)",
-      "kind": "gap report",
-      "status": "superseded",
-      "successor": [
-        "docs/master-parity-plan-2026-09-29/01-current-assessment.md"
-      ],
-      "purpose": "Measured database gap and work packages WP-09-WP-15."
-    },
-    {
-      "match": "REMAINING-WORK-AND-WEB-VERIFICATION-2026-08-31.md",
-      "area": "Root plans and reports (August-September 2026)",
-      "kind": "plan",
-      "status": "superseded",
-      "successor": [
-        "docs/master-parity-plan-2026-09-29/04-verification-playbook.md",
-        "docs/handbook/web/testing.md"
-      ],
-      "purpose": "Database remainder and browser verification W1-W7."
-    },
-    {
-      "match": "DESKTOP-PARITY-IMPLEMENTATION-PLAN-2026-09-01.md",
-      "area": "Root plans and reports (August-September 2026)",
-      "kind": "plan",
-      "status": "superseded",
-      "successor": [
-        "docs/master-parity-plan-2026-09-29/13-phase1-delivery-plan.md"
-      ],
-      "purpose": "Operator-depth phase ladder P0-P11."
-    },
-    {
-      "match": "DESKTOP-VS-WEB-RICHNESS-GAP-REPORT-2026-09-01.md",
-      "area": "Root plans and reports (August-September 2026)",
-      "kind": "gap report",
-      "status": "superseded",
-      "successor": [
-        "docs/handbook/menu-catalog.md"
-      ],
-      "purpose": "UI, settings, module and workflow richness gaps."
-    },
-    {
-      "match": "PARITY-EVALUATION-2026-09-28.md",
-      "area": "Root plans and reports (August-September 2026)",
-      "kind": "audit",
-      "status": "evidence",
-      "successor": [
-        "docs/master-parity-plan-2026-09-29/10-gap-register-2026-10-01.md",
-        "docs/master-parity-plan-2026-09-29/12-lineage-verification-2026-10-01.md"
-      ],
-      "purpose": "Run-based independent evaluation, defects D1-D6 and seven recommendations."
-    },
-    {
-      "match": [
-        "report.md",
-        "req.md"
-      ],
-      "area": "Root plans and reports (August-September 2026)",
-      "kind": "audit / requirements",
-      "status": "historical",
-      "successor": [
-        "docs/master-parity-plan-2026-09-29/05-desktop-reference.md",
-        "docs/master-parity-plan-2026-09-29/12-lineage-verification-2026-10-01.md"
-      ],
-      "purpose": "Forensic extraction-completeness audit; extraction and rebuild requirements baseline."
-    },
-    {
-      "match": "reflection.md",
-      "area": "Root plans and reports (August-September 2026)",
-      "kind": "note",
-      "status": "historical",
-      "purpose": "Narrative session reflection; not a status source."
-    },
-    {
-      "match": ".verify_*.md",
-      "area": "Root plans and reports (August-September 2026)",
-      "kind": "memory note",
-      "status": "evidence",
-      "purpose": "June verification memory notes per domain."
     },
     {
       "match": ".kiro/specs/*.md",
@@ -338,60 +213,6 @@
         "docs/master-parity-plan-2026-09-29/12-lineage-verification-2026-10-01.md"
       ],
       "purpose": "Original two-part specification (requirements 1-22); traced to plan owners in document 12 section 2."
-    },
-    {
-      "match": "parity-plan-2026-09-10/README.md",
-      "area": "September plan package",
-      "kind": "readme",
-      "status": "superseded",
-      "successor": [
-        "docs/master-parity-plan-2026-09-29/README.md"
-      ],
-      "purpose": "Navigation for the September package."
-    },
-    {
-      "match": [
-        "parity-plan-2026-09-10/04-*.md",
-        "parity-plan-2026-09-10/05-*.md",
-        "parity-plan-2026-09-10/06-*.md",
-        "parity-plan-2026-09-10/09-*.md"
-      ],
-      "area": "September plan package",
-      "kind": "register",
-      "status": "evidence",
-      "successor": [
-        "docs/master-parity-plan-2026-09-29/09-surface-register.md"
-      ],
-      "purpose": "Frozen form, menu/report/data, settings/API and supplementary-source registers (hashed sources of the requirement index)."
-    },
-    {
-      "match": [
-        "parity-plan-2026-09-10/0[1-3]-*.md",
-        "parity-plan-2026-09-10/08-*.md",
-        "parity-plan-2026-09-10/1[12]-*.md",
-        "parity-plan-2026-09-10/execution-addendum-intro.md"
-      ],
-      "area": "September plan package",
-      "kind": "plan",
-      "status": "historical",
-      "successor": [
-        "docs/master-parity-plan-2026-09-29/07-previous-plan-reconciliation.md"
-      ],
-      "purpose": "Review, the 83-package plan, verification and release gates, re-verification, completion review (CR-01-CR-14) and the X01-X34 addendum."
-    },
-    {
-      "match": "parity-plan-2026-09-10/[1-4][0-9]-implementation-progress-*.md",
-      "area": "September plan package",
-      "kind": "progress record",
-      "status": "evidence",
-      "purpose": "Implementation rounds 1-16 and the 29-30 September slice records (X15, D1-D6, X16, N18, N19)."
-    },
-    {
-      "match": "parity-plan-2026-09-10/evidence/*",
-      "area": "September plan package",
-      "kind": "evidence",
-      "status": "evidence",
-      "purpose": "Contracts, run logs and checkpoint inputs of each round."
     },
     {
       "match": "web/docs/README.md",
@@ -727,8 +548,7 @@
     },
     {
       "match": [
-        "unified/README.md",
-        "unified/docs/canonical-layout.md"
+        "unified/README.md"
       ],
       "area": "Desktop resource centre",
       "kind": "resource index",
@@ -740,8 +560,7 @@
     },
     {
       "match": [
-        "unified/MANIFEST.md",
-        "unified/docs/report.md"
+        "unified/MANIFEST.md"
       ],
       "area": "Desktop resource centre",
       "kind": "sign-off",
@@ -750,32 +569,26 @@
     },
     {
       "match": [
-        "unified/docs/*",
-        "docs/WINDOWS_BUILD_GUIDE.md",
-        "docs/fidelity-acceptance.md",
-        "docs/next1106-target-artifacts.md",
-        "docs/package-parity.md",
-        "docs/report-md-review.md",
-        "docs/report-template-parity.md",
-        "docs/runtime-config-parity.md",
-        "docs/runtime-smoke-test.md",
-        "docs/windows-build-environment.md",
-        "docs/superpowers/plans/*.md"
-      ],
-      "area": "Desktop resource centre",
-      "kind": "reconstruction note",
-      "status": "historical",
-      "purpose": "June desktop reconstruction and Windows build notes (the docs/ copies are byte-identical to unified/docs)."
-    },
-    {
-      "match": [
-        "*/Setup/SETUP_README.md",
-        "extracted_code/*/libs/original/README.md"
+        "*/Setup/SETUP_README.md"
       ],
       "area": "Desktop resource centre",
       "kind": "setup guide",
       "status": "reference",
       "purpose": "Desktop installation guide (three identical copies) and runtime DLL instructions."
+    },
+    {
+      "match": "docs/archive/REMOVED.md",
+      "area": "Documentation hub",
+      "kind": "register",
+      "status": "current",
+      "purpose": "Index of everything removed from the tree on 30 Nov 2026 and the commit that restores it."
+    },
+    {
+      "match": "START-HERE.md",
+      "area": "Documentation hub",
+      "kind": "hub",
+      "status": "current",
+      "purpose": "Entry point for every person and session: the goal, current state, how the remaining work runs, setup."
     }
   ]
 }

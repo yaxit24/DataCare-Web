@@ -76,6 +76,14 @@ for unit in desktop['sourceUnits']:
         check(1<=anchor['line']<=len(lines), 'Out-of-range method source anchor: '+unit['source'])
 
 backlog=load(here/'execution-backlog.json')
+
+# Files removed from the tree on 30 Nov 2026 stay traceable: docs/archive/REMOVED.md lists every path with the
+# commit that still holds it. A lineage/evidence path counts as present when it is listed there.
+_removed_index=repo/'docs/archive/REMOVED.md'
+REMOVED=set(re.findall(r'`([^`]+)`', _removed_index.read_text(encoding='utf-8'))) if _removed_index.is_file() else set()
+def present(rel):
+    return (repo/rel).exists() or rel in REMOVED or any(rel.startswith(d.rstrip('/')+'/') for d in REMOVED if d.endswith('/'))
+
 old=repo/'parity-plan-2026-09-10'
 old_packages=load(old/'07-work-items.json')['workItems']
 old_cards=load(old/'13-execution-backlog.json')['tasks']
@@ -96,7 +104,7 @@ for p in slices.values():
         evidence=p.get('evidence') or []
         check(bool(evidence), 'Slice status without evidence: '+p['id'])
         for item in evidence:
-            check((repo/item).exists(), 'Missing slice evidence path: '+p['id']+' '+item)
+            check(present(item), 'Missing slice evidence path: '+p['id']+' '+item)
 # Gap identities continue across the registers: document 10 holds G01-G19, document 11 (the 1 October audit
 # implementation plan) continues from G20 and document 12 (lineage verification) from G69. Together they must form
 # one contiguous sequence.
@@ -129,7 +137,7 @@ for s in sp.values():
     check(s['milestone'] in milestones, 'Phase 2 slice with unknown milestone: '+s['id'])
     check(bool(s.get('steps')) and bool(s.get('doneWhen')), 'Phase 2 slice without steps or done-when: '+s['id'])
     if s['status']!='planned':
-        check(bool(s.get('evidence')) and all((repo/e).exists() for e in s['evidence']),
+        check(bool(s.get('evidence')) and all(present(e) for e in s['evidence']),
               'Phase 2 slice status without existing evidence: '+s['id'])
     for gap in re.findall(r'G\d{2,3}',s.get('gapIds','')):
         cited.add(gap)
@@ -174,7 +182,7 @@ dispositions=set(lineage['dispositions'])
 check(dispositions=={'closed','carried','new-gap','superseded','decision'}, 'Unexpected lineage dispositions')
 lineage_counts=Counter()
 for source in lineage['sources']:
-    check((repo/source['path']).exists(), 'Lineage source does not exist: '+source['path'])
+    check(present(source['path']), 'Lineage source does not exist: '+source['path'])
     seen=set()
     for item in source['items']:
         label=source['path']+' '+item['id']
@@ -184,7 +192,7 @@ for source in lineage['sources']:
         for owner in item.get('owners',[]):
             check(owner in known_ids, 'Lineage owner does not exist in the plan: '+label+' '+owner)
         for path in item.get('evidence',[]):
-            check((repo/path).exists(), 'Lineage evidence path missing: '+label+' '+path)
+            check(present(path), 'Lineage evidence path missing: '+label+' '+path)
         if item['disposition']=='closed':
             check(bool(item.get('evidence')), 'Closed lineage item without evidence: '+label)
         elif item['disposition']=='new-gap':

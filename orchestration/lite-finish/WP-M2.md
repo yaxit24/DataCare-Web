@@ -1,0 +1,74 @@
+# WP-M2 — Tag Opening / Only Tag Entry / Tag Cancel / Stock Adjust
+
+Wave 1 — screens and writers (8–10 sessions in parallel). Generated from [`../LITE-FINISH-PLAN.md`](../LITE-FINISH-PLAN.md) on 30 November 2026; the plan is the
+source of truth — if they differ, the plan wins.
+
+| | |
+|---|---|
+| Branch | `agent/wp-m2-tag-opening-only-tag-entry-tag-cancel-st` (own worktree, from `origin/main`) |
+| Port slot | 13 — `PARITY_TEST_PORT=55730`, `PARITY_API_PORT=55731`, `PARITY_WEB_PORT=55732`, `PARITY_TEST_PROJECT=wp-m2` |
+| Depends on | WP-A2 and WP-X1 merged (adopt the shared shell and save guards) ([`ORDER.md`](ORDER.md)) |
+| Files you own | `modules/stock/*`, their pages |
+| Closes | B18, U13 (tag), U17, U18, U21, G34, G35, B20 |
+
+## Context (read once)
+
+- Goal and adaptation rule: [`../../START-HERE.md`](../../START-HERE.md) §1 and the plan §1. Calculations, postings,
+  workflow rules, message texts and report figures stay identical to the desktop; layout may adapt for the web
+  (fit 1366×768, keep fields, order and keyboard flow). Record every deliberate difference in
+  `docs/handbook/web/desktop-adaptations.md`.
+- Owner decisions already made: plan §3 (never re-ask). Open questions with defaults: plan §4.
+- The desktop source `unified/src/csharp/DataCareNext/` is the authority; every row below cites where to read.
+
+## Your items
+
+| ID | Item | Evidence | Size | Lane |
+|---|---|---|---|---|
+|  [ ] B18 | Tag Opening: web refuses any edit save when a tag is sold; desktop only guards row removal (with its two messages). Web row removal has neither the message nor the sold check.                                                                                   | TR_TAG_OPBL.cs:7675-7682, :10724-10870; stockVoucherLifecycle.ts:1275    | M    | WP-M2 |
+|  [ ] U13 | Desktop message texts missing in several places: Tag Cancel edit refusal "This TagNo Has No Tag Id…" and stone-row "Record is Deleted....", Purchase delete wording, Party Opening Data Type C refusal.                                                                                                                                                                                                                   | TR_TAG_CAN.cs:5002, :2014; TR_PURC.cs:13849; TR_AC_OPBL.cs:2652 | S                               | lanes                 |
+|  [ ] U17 | Only Tag Entry header should show stock item, name, pcs, net, gross (desktop :10303-10326).                                                                                                                                                                                                                                                                                                                               | page.tsx:698-701                                                | S                               | WP-M2                 |
+|  [ ] U18 | Tag Opening Enter on the last cell should auto-save / auto-print the row when the settings say so (`autoSave`, `autoRowPrint` declared but unused).                                                                                                                                                                                                                                                                       | TR_TAG_OPBL.cs:9105-9114; page.tsx:59-60                        | S–M                             | WP-M2                 |
+|  [ ] U21 | Item Type combo (Gold/Silver/All print type) missing on Tag Opening (TR_TAG_OPBL.cs:10137). (Tag Print's Print Type/RFID are registration-specific, not Lite — not a gap.)                                                                                                                                                                                                                                                | audit                                                           | S                               | WP-M2                 |
+|  [ ] G34 | Tag Opening / Only Tag Entry         | Employee and Narration (BAR_DATA.EMP_CODE, VCH_DESC)                                                                                                             | M            | WP-M2         |
+|  [ ] G35 | Tag Opening / Only Tag Entry         | Save refusals: invalid VchNo, company type B, employee mandatory                                                                                                 | S            | WP-M2 / WP-X1 |
+|  [ ] B20 | **Tag Opening never sets SL_ORD_DETL.TAG_GEN**: desktop sets 'Y' on save through the BAR_DETL order link and resets 'N' on delete (TR_TAG_OPBL.cs:11303, :11312, :11404, :11413); nothing under `modules/stock` touches SL_ORD_DETL.                              | verified 30 Nov                                                          | S    | WP-M2 |
+
+Shared items: `U13`: only the messages of your screens.
+
+Items marked `[x]` are already settled (kept for context). Ignore them.
+
+## How to do it
+
+1. Read each item's desktop lines and the web code it names. If the desktop does not say what the item claims, or
+   the item needs a decision the plan does not record, stop and report it — do not guess.
+2. Test first (`datacare-test-first`): a write-set DB test for every writer change; a browser case in
+   `web/apps/web/test/features/modules/<module>.mjs` for every screen change, run at 1366×768.
+3. Implement in the files you own only. Use the shared shell (WP-A2) and save guards (WP-X1) once they are merged.
+4. Run the gates (PowerShell, from `web/`):
+
+```powershell
+$env:PARITY_TEST_PORT='55730'; $env:PARITY_API_PORT='55731'; $env:PARITY_WEB_PORT='55732'; $env:PARITY_TEST_PROJECT='wp-m2'
+pnpm lint; pnpm typecheck; pnpm typecheck:tests; pnpm format:check
+pnpm exec turbo run build --filter=@datacare/api...
+node scripts/check-size-budget.mjs; node scripts/check-kernel-conformance.mjs
+node scripts/parity-test-env.mjs -- pnpm --filter @datacare/api exec vitest run <your test files>
+$env:API_ORIGIN="http://127.0.0.1:55731"; pnpm --filter @datacare/web build
+$env:FEATURE_E2E_MODULES='<your modules>'; node scripts/parity-test-env.mjs -- node apps/web/test/features/run-features.mjs
+cd ..; python3 docs/tools/docs_check.py
+```
+
+5. Tick your items in `orchestration/LITE-FINISH-PLAN.md`, update the affected `docs/handbook/menu-catalog.jsonl` rows
+   (then `python3 docs/tools/docs_check.py --write`), commit with specific files staged, push the branch, and open
+   a pull request titled `<type>(<area>): <summary> (WP-M2)` with `Closes: <IDs>`, the desktop citations, the
+   commands you ran and their output, and what you did not verify. Do not merge; the main agent does.
+
+## Prompt to paste into the Kiro session
+
+```
+You are implementing WP-M2 of orchestration/LITE-FINISH-PLAN.md in DataCare-Web.
+Read START-HERE.md, AGENTS.md and orchestration/lite-finish/WP-M2.md (this brief) first.
+Work only in this worktree on branch agent/wp-m2-tag-opening-only-tag-entry-tag-cancel-st; use port slot 13 (PARITY_TEST_PORT=55730, API 55731, web 55732).
+Do exactly the items in the brief, test-first, citing the desktop source for every behaviour.
+Do not edit files owned by other work packages; if you must, stop and report.
+Never push to main, force-push, reset hard, clean, or use --no-verify. Open a pull request when the gates pass; do not merge.
+```

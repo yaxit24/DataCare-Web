@@ -29,13 +29,12 @@ tutorial videos. Statements marked *inferred* are reasoned from the code and sti
 ## 2. Runtime and deployment
 
 - x86 .NET Framework 4.7.2 WinForms with DevExpress 19.1, DevComponents DotNetBar2, Qios controls and SAP Crystal
-  Reports (`unified/docs/WINDOWS_BUILD_GUIDE.md:29-55`).
+  Reports (the desktop's references in `unified/libs/`).
 - SQL Server: one database per financial year (`Next23`, `Next24`, `Next25`), `NextMain` for users, menus and
   machine registration, and `NextImage` for images. Choosing a year switches the active database to
   `Next` + the year's two digits (`unified/src/csharp/DataCareNext/MS_OPNCOMP.cs:570-598`).
 - Several workstations share one SQL Server on the LAN (*inferred* from the configurable server name, Windows or SQL
-  authentication and per-user rights: `unified/src/csharp/DataCareNext/DC_Main.cs:967-1054`,
-  `DataCareNext_Source/Setup/SETUP_README.md`).
+  authentication and per-user rights: `unified/src/csharp/DataCareNext/DC_Main.cs:967-1054`).
 - Each workstation is registered by baseboard and disk serial numbers (`unified/src/csharp/DataCareNext/MS_LOGIN.cs:467-502`).
 - Backup writes native `.BAK` files of the yearly database and `NextMain` to a chosen drive
   (`project-memory/video-research/_kb/KB_master.md:225-245`).

@@ -1,5 +1,8 @@
 # Orchestration: a team of AI sessions for DataCare-Web
 
+> **Current work order:** [`LITE-FINISH-PLAN.md`](LITE-FINISH-PLAN.md) and its briefs in [`lite-finish/`](lite-finish/README.md).
+> This layer (dispatcher, packets, merge queue) is optional tooling the main agent may use.
+
 One strong session plans and checks. Cheap sessions read, write and test. A script with no model in it starts
 them, fences them in and measures what they did.
 
