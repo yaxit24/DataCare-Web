@@ -9,7 +9,7 @@ source of truth — if they differ, the plan wins.
 | Port slot | 25 — `PARITY_TEST_PORT=55850`, `PARITY_API_PORT=55851`, `PARITY_WEB_PORT=55852`, `PARITY_TEST_PROJECT=wp-x3` |
 | Depends on | WP-A2 and WP-X1 merged (adopt the shared shell and save guards) ([`ORDER.md`](ORDER.md)) |
 | Files you own | `modules/vouchers/lifecycle.ts`, a shared clock helper, writer call sites |
-| Closes | B37 |
+| Closes | B37, B41 |
 
 ## Context (read once)
 
@@ -24,7 +24,8 @@ source of truth — if they differ, the plan wins.
 
 | ID | Item | Evidence | Size | Lane |
 |---|---|---|---|---|
-|  [ ] B37 | **Dates and times mix UTC and local time.** Sale saved 00:53 IST on 1 Dec: SL_DETL.VCH_TIME and AC_DATA.ENTRY_TIME = 2026-11-30 19:23 (UTC). `voucherTimestamp` (api modules/vouchers/lifecycle.ts:69-88) takes the day from `toISOString()` (UTC) and rebuilds it as local time, which is written shifted again — a return with no date was stored as 29 Nov (B40). Desktop stores local wall-clock time (Now). Production servers run in UTC, so use the company's business time zone (Asia/Kolkata) for every "now", voucher time and entry time. **High.** | business test 1 Dec | M | WP-X3 |
+|  [ ] B37 | **Dates and times mix UTC and local time** (see also B40, B41). Sale saved 00:53 IST on 1 Dec: SL_DETL.VCH_TIME and AC_DATA.ENTRY_TIME = 2026-11-30 19:23 (UTC). `voucherTimestamp` (api modules/vouchers/lifecycle.ts:69-88) takes the day from `toISOString()` (UTC) and rebuilds it as local time, which is written shifted again — a return with no date was stored as 29 Nov (B40). Desktop stores local wall-clock time (Now). Production servers run in UTC, so use the company's business time zone (Asia/Kolkata) for every "now", voucher time and entry time. **High.** | business test 1 Dec | M | WP-X3 |
+|  [ ] B41 | **A typed voucher date is saved one day early when the API runs east of UTC.** Sales Order dated 01/12/2026 was stored as VCH_DATE 2026-11-30 (header and AC_DATA). `orderDate('2026-12-01')` is local midnight; `voucherTimestamp` (lifecycle.ts:70) takes the day from `toISOString()` = 30 Nov 18:30 UTC. Every writer that passes a local-midnight Date through `voucherTimestamp` is affected; the new Windows machine runs in IST, so local runs and tests there will see it. Same root cause as B37. **High.** | business test 1 Dec | S | WP-X3 |
 
 Items marked `[x]` are already settled (kept for context). Ignore them.
 
