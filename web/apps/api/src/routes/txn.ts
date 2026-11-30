@@ -106,12 +106,8 @@ import {
 import { sendVoucherDocument, resolvePrintScope } from '../modules/documents/voucherPrint.js';
 import { karigarIssueData, karigarIssueHtml } from '../modules/manufacturing/karigarVoucher.js';
 import { financeVoucherData, financeVoucherHtml } from '../modules/finance/financeVoucher.js';
-import {
-  chequeVoucherHtml,
-  chequeVoucherSlips,
-  financeCopyRefusal,
-  financeVoucherCopy,
-} from '../modules/finance/cashBankCheque.js';
+import { financeCopyRefusal, financeVoucherCopy } from '../modules/finance/cashBankCheque.js';
+import { registerCashBankGridRoutes } from './cashBankGrid.js';
 import { dhrnIssueData, dhrnIssueHtml } from '../modules/dhrn/dhrnReceipt.js';
 import {
   DocumentScopeError,
@@ -152,8 +148,6 @@ import {
   postReceipt,
   postPayment,
   editPayment,
-  editPaymentLines,
-  editReceiptLines,
   getReceipt,
   editReceipt,
   getPayment,
@@ -164,7 +158,6 @@ import {
   deleteReceiptLines,
   deletePaymentLines,
 } from '../modules/finance/finance.js';
-import { renderCheque } from '../modules/finance/chequePrint.js';
 import {
   issueDhrn,
   receiveDhrn,
@@ -1107,6 +1100,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
     standardDocumentCopy,
   };
   registerCrmRoutes(app, extraRouteHelpers);
+  registerCashBankGridRoutes(app, { ...extraRouteHelpers, documentScope });
   registerLoanInterestRoutes(app, extraRouteHelpers);
   registerVoucherNavigationRoutes(app, extraRouteHelpers);
   registerPartyOpeningRoutes(app, extraRouteHelpers, formMutationCapabilities);
@@ -2763,43 +2757,6 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
       editPayment(prisma, paymentInput(req, body(req)), (req.params as any).vchNo),
     );
   });
-  // The grid of an edit (PUT .../multi/:vchNo): the same header boxes and lines the create takes.
-  const cashLinesInput = (req: FastifyRequest, b: Record<string, any>) => ({
-    scope: scopeOf(req),
-    mode: b.mode,
-    bankAc: b.bankAc,
-    chqNo: b.chqNo,
-    vchDate: b.vchDate,
-    kasarAc: b.kasarAc,
-    empCode: b.empCode,
-    mainUser: sess(req).sub,
-    chqPrintName: b.chqPrintName,
-    bankName: b.bankName,
-    lines: b.lines ?? [],
-  });
-  app.get('/finance/cheque-print', auth, async (req, reply) => {
-    const qy = (req.query as any) || {};
-    // A saved voucher (G21, TR_CASH btnChqPrint): one cheque per CASH_DATA row, from the stored cells.
-    if (qy.coBook != null || qy.vchNo != null) {
-      const scope = documentScope(req, reply);
-      if (!scope) return reply;
-      const slips = await chequeVoucherSlips(prisma, scope);
-      if (!slips) return reply.code(404).send({ error: 'voucher-not-found' });
-      return reply
-        .type('text/html')
-        .send(chequeVoucherHtml(slips, qy.autoPrint === 'true' || qy.autoPrint === '1'));
-    }
-    return reply.type('text/html').send(
-      renderCheque({
-        payee: String(qy.payee ?? ''),
-        amount: Number(qy.amount ?? 0),
-        date: qy.date,
-        chqNo: qy.chqNo,
-        acPayee: qy.acPayee === 'true' || qy.acPayee === '1',
-        autoPrint: qy.autoPrint === 'true' || qy.autoPrint === '1',
-      }),
-    );
-  });
   app.post('/receipts/multi', auth, async (req, reply) => {
     if (!guard(req, reply, 'create')) return;
     const b = body(req);
@@ -2817,12 +2774,6 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
         bankName: b.bankName,
         lines: b.lines ?? [],
       }),
-    );
-  });
-  app.put('/receipts/multi/:vchNo', auth, async (req, reply) => {
-    if (!guard(req, reply, 'update')) return;
-    return run(reply, 200, () =>
-      editReceiptLines(prisma, cashLinesInput(req, body(req)), (req.params as any).vchNo),
     );
   });
   app.delete('/receipts/multi/:vchNo', auth, async (req, reply) => {
@@ -2865,12 +2816,6 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
         bankName: b.bankName,
         lines: b.lines ?? [],
       }),
-    );
-  });
-  app.put('/payments/multi/:vchNo', auth, async (req, reply) => {
-    if (!guard(req, reply, 'update')) return;
-    return run(reply, 200, () =>
-      editPaymentLines(prisma, cashLinesInput(req, body(req)), (req.params as any).vchNo),
     );
   });
   app.delete('/payments/multi/:vchNo', auth, async (req, reply) => {

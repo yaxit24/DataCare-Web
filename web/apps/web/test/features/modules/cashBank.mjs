@@ -1180,5 +1180,316 @@ export const cashBank = {
         };
       },
     ),
+    C(
+      'edit.multi-line-grid',
+      'T09',
+      'mutation',
+      'TR_CASH DISPLAY_DATA opens a saved voucher into the grid whatever its row count (TR_CASH.cs:2742-2834) and Save in edit mode deletes the write set and writes the grid again (:2995-3069, :3217-3223): the edited grid is saved as PUT /receipts/multi/:vchNo, the voucher keeps its number, and the ledger follows the new grid (Cash_Ledr keys STR(SR_NO)+01/02, Ac_Ledr.cs:565-575)',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        try {
+          await openForm(page, '/txn/receipt');
+          const [{ top }] = await ctx.rows(
+            `SELECT coalesce(max("VCH_NO"::int),0)::int top FROM "CASH_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${RECEIPT_BOOK}'`,
+          );
+          const next = String(top + 1).padStart(5, '0');
+          await page.waitForFunction(
+            (n) =>
+              document.querySelector('[aria-label="Voucher No"]')?.getAttribute('placeholder') ===
+              n,
+            next,
+          );
+          await page.getByRole('checkbox', { name: 'Multi-line' }).check();
+          await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+          const fillLine = async (n, party, amount, remark) => {
+            const p = page.getByLabel(`Line ${n} party`, { exact: true });
+            await p.fill(party);
+            await p.locator('xpath=..').getByText(party, { exact: true }).first().waitFor();
+            await p.press('Enter');
+            await page.getByLabel(`Line ${n} amount`, { exact: true }).fill(amount);
+            await page.getByLabel(`Line ${n} remark`, { exact: true }).fill(remark);
+          };
+          await fillLine(1, PARTIES.local.code, '600', 'first');
+          await fillLine(2, PARTIES.interState.code, '400', 'second');
+          const created = await save(page, 'Save Receipt');
+          assert.equal(created.status(), 201, await created.text());
+          const vchNo = String((await created.json()).vchNo).padStart(5, '0');
+          assert.equal(next, vchNo, 'the Voucher No box showed the number the save took (B38)');
+          const [a0, b0] = [
+            await partyBalance(ctx, PARTIES.local.code),
+            await partyBalance(ctx, PARTIES.interState.code),
+          ];
+          await loadReceipt(page, vchNo);
+          assert.equal(await page.getByLabel('Line 1 amount', { exact: true }).inputValue(), '600');
+          assert.equal(
+            await page.getByLabel('Line 2 remark', { exact: true }).inputValue(),
+            'second',
+          );
+          // Edit: line 1 600 -> 650, drop line 2, add line 2 for the local party 125.
+          await page.getByLabel('Line 1 amount', { exact: true }).fill('650');
+          await page.getByRole('button', { name: '×' }).nth(1).click();
+          await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+          await fillLine(2, PARTIES.local.code, '125', 'third');
+          assert.equal(
+            (await page.getByLabel('Total amount', { exact: true }).innerText()).trim(),
+            '775.00',
+          );
+          const response = await save(page, `Update #${vchNo}`);
+          assert.equal(response.status(), 200, await response.text());
+          const rows = await ctx.rows(
+            `SELECT "SR_NO"::int sr,"AC_CODE" ac,"REC_AMT"::float amt,"IT_DESC" remark FROM "CASH_DATA"
+              WHERE tenant_id=$1 AND "CO_BOOK"='${RECEIPT_BOOK}' AND "VCH_NO"=$2 ORDER BY "SR_NO"`,
+            vchNo,
+          );
+          assert.deepEqual(rows, [
+            { sr: 1, ac: PARTIES.local.code, amt: 650, remark: 'first' },
+            { sr: 2, ac: PARTIES.local.code, amt: 125, remark: 'third' },
+          ]);
+          const ledger = await legs(ctx, RECEIPT_BOOK, vchNo);
+          assert.deepEqual(
+            ledger.map((r) => [r.code, r.ac, r.dr, r.cr]),
+            [
+              ['01', PARTIES.local.code, 0, 650],
+              ['02', 'CASH', 650, 0],
+              ['01', PARTIES.local.code, 0, 125],
+              ['02', 'CASH', 125, 0],
+            ],
+          );
+          const [a1, b1] = [
+            await partyBalance(ctx, PARTIES.local.code),
+            await partyBalance(ctx, PARTIES.interState.code),
+          ];
+          const d = (x, y) => Math.round((x - y) * 100) / 100;
+          assert.deepEqual(
+            [d(a1, a0), d(b1, b0)],
+            [-175, 400],
+            'local owes 175 less, interstate 400 more',
+          );
+          return {
+            observation: `voucher ${vchNo} edited: ${JSON.stringify(rows)}`,
+            expected: 'two rows 650 + 125, interstate line reversed',
+            database: { rows, ledger },
+            downstream: { localDelta: d(a1, a0), interStateDelta: d(b1, b0) },
+          };
+        } finally {
+          await page.setViewportSize({ width: 1600, height: 1000 });
+        }
+      },
+    ),
+    C(
+      'edit.payment-has-no-false-banner',
+      'T09',
+      'mutation',
+      'TR_CASH edits a saved payment like a receipt (TR_CASH.cs:2995-3069); the screen sends PUT /payments/:vchNo and no longer claims editing is unavailable',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        const vchNo = await enter(page, {
+          path: '/txn/payment',
+          party: PARTIES.local.code,
+          amount: 900,
+          label: 'Save Payment',
+        });
+        await openForm(page, '/txn/payment');
+        const row = await recentRow(page, vchNo);
+        await row.getByRole('button', { name: 'Load', exact: true }).click();
+        await page.getByRole('button', { name: `Update #${vchNo}`, exact: true }).waitFor();
+        assert.equal(await page.getByText(/edit is not available/i).count(), 0, 'no false banner');
+        await page.getByLabel('Amount', { exact: true }).fill('950');
+        await page.getByLabel('Narration', { exact: true }).fill('E2E narration');
+        const response = await save(page, `Update #${vchNo}`);
+        assert.equal(response.status(), 200, await response.text());
+        const [r] = await ctx.rows(
+          `SELECT "REC_AMT"::float amt,"IT_DESC" remark FROM "CASH_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${PAYMENT_BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        assert.deepEqual(r, { amt: 950, remark: 'E2E narration' });
+        return {
+          observation: `payment ${vchNo} updated to 950 with its narration`,
+          expected: { amt: 950, remark: 'E2E narration' },
+          database: { row: r },
+          downstream: { amount: r.amt },
+        };
+      },
+    ),
+    C(
+      'entry.bank-grid-cells-cheques-and-copies',
+      'T02',
+      'mutation',
+      'TR_CASH bank grid (TR_CASH.cs:1754-1772): Chq No, Clearing Dt, Amount, Charges, Kasar, Remark per row, plus the Chq Ac Name and Bank Name boxes (:3699-3736); Bank_Ledr payment legs 07/08 and the charges legs 11/12 (Ac_Ledr.cs:585-610); btnChqPrint prints ChqPrint<book>, one cheque per CASH_DATA row (:3641-3697); the print dialog labels the copy CUSTOMER COPY / ACCOUNT COPY (:3283-3300)',
+      async (ctx) => {
+        const exec = (sql, ...params) => ctx.owner.$executeRawUnsafe(sql, ctx.tenantId, ...params);
+        const CHARGES_AC = 'E2ECHG';
+        await exec(
+          `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GR")
+           SELECT $1::text,'01','01',$2::text,'E2E BANK CHARGES A/C','02'
+            WHERE NOT EXISTS (SELECT 1 FROM "AC_MAST" WHERE tenant_id=$1::text AND "CO_CODE"='01' AND btrim("AC_CODE")=$2::text)`,
+          CHARGES_AC,
+        );
+        await exec(
+          `INSERT INTO "BOOK_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","SR_NO","AC_CODE")
+           VALUES($1,'01','01','${PAYMENT_BOOK}',3,$2)`,
+          CHARGES_AC,
+        );
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        try {
+          await openForm(page, '/txn/payment?mode=BANK');
+          const bank = page.getByLabel('Bank account', { exact: true });
+          await bank.fill(PARTIES.bank.code);
+          await bank
+            .locator('xpath=..')
+            .getByText(PARTIES.bank.code, { exact: true })
+            .first()
+            .waitFor();
+          await bank.press('Enter');
+          await page.getByRole('checkbox', { name: 'Multi-line' }).check();
+          await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+          for (const h of ['Chq No', 'Clearing Dt', 'Charges'])
+            await page.getByRole('columnheader', { name: h, exact: true }).waitFor();
+          const voucherDate = await page.getByLabel('Voucher date', { exact: true }).inputValue();
+          const clearing = new Date(`${voucherDate}T00:00:00Z`);
+          clearing.setUTCDate(clearing.getUTCDate() + 5);
+          const clr = clearing.toISOString().slice(0, 10);
+          const fillLine = async (n, party, cells) => {
+            const p = page.getByLabel(`Line ${n} party`, { exact: true });
+            await p.fill(party);
+            await p.locator('xpath=..').getByText(party, { exact: true }).first().waitFor();
+            await p.press('Enter');
+            for (const [label, value] of Object.entries(cells))
+              await page.getByLabel(`Line ${n} ${label}`, { exact: true }).fill(value);
+          };
+          await fillLine(1, PARTIES.local.code, {
+            'chq no': '100201',
+            'clearing date': clr,
+            amount: '1500',
+            charges: '12.5',
+            remark: 'bank line 1',
+          });
+          await page.getByLabel('Row chq ac name', { exact: true }).fill('E2E PAYEE ONE');
+          await page.getByLabel('Row bank name', { exact: true }).fill('E2E BANK ONE');
+          await fillLine(2, PARTIES.interState.code, {
+            'chq no': '100202',
+            amount: '2250.25',
+            remark: 'bank line 2',
+          });
+          assert.equal(
+            await page.getByLabel('Row chq ac name', { exact: true }).inputValue(),
+            PARTIES.interState.name,
+            'the Chq Ac Name box is filled with the account name (TR_CASH.cs:2299)',
+          );
+          const overflow = await page.evaluate(
+            () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          );
+          assert.ok(overflow <= 0, `the page scrolls sideways by ${overflow}px at 1366x768`);
+          const response = await save(page, 'Save Payment');
+          assert.equal(response.status(), 201, await response.text());
+          const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+          const rows = await ctx.rows(
+            `SELECT "SR_NO"::int sr,"AC_CODE" ac,"REC_AMT"::float amt,"BANK_CHARGES"::float chg,"KASAR_AMT"::float kasar,
+                    "CHQ_NO" chq,left("CLR_DATE"::text,10) clr,"IT_DESC" remark,"CHQ_PRINT_NAME" cpn,"BANK_NAME" bank
+               FROM "CASH_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${PAYMENT_BOOK}' AND "VCH_NO"=$2 ORDER BY "SR_NO"`,
+            vchNo,
+          );
+          assert.deepEqual(rows, [
+            {
+              sr: 1,
+              ac: PARTIES.local.code,
+              amt: 1500,
+              chg: 12.5,
+              kasar: 0,
+              chq: '100201',
+              clr,
+              remark: 'bank line 1',
+              cpn: 'E2E PAYEE ONE',
+              bank: 'E2E BANK ONE',
+            },
+            {
+              sr: 2,
+              ac: PARTIES.interState.code,
+              amt: 2250.25,
+              chg: 0,
+              kasar: 0,
+              chq: '100202',
+              clr: voucherDate,
+              remark: 'bank line 2',
+              cpn: PARTIES.interState.name,
+              bank: '',
+            },
+          ]);
+          const ledger = await ctx.rows(
+            `SELECT btrim(substr("LEDR_KEY",22)) k,"AC_CODE" ac,"DR_AMT"::float dr,"CR_AMT"::float cr
+               FROM "AC_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${PAYMENT_BOOK}' AND "VCH_NO"=$2 ORDER BY "LEDR_KEY"`,
+            vchNo,
+          );
+          assert.deepEqual(
+            ledger.map((r) => [r.k, r.ac, r.dr, r.cr]),
+            [
+              ['107', PARTIES.local.code, 1500, 0],
+              ['108', PARTIES.bank.code, 0, 1500],
+              ['111', PARTIES.bank.code, 0, 12.5],
+              ['112', CHARGES_AC, 12.5, 0],
+              ['207', PARTIES.interState.code, 2250.25, 0],
+              ['208', PARTIES.bank.code, 0, 2250.25],
+            ],
+          );
+          // Reopen: every bank cell comes back, and the saved voucher prints its cheques and a labelled copy.
+          await openForm(page, '/txn/payment?mode=BANK');
+          await loadReceipt(page, vchNo);
+          assert.equal(
+            await page.getByLabel('Line 1 chq no', { exact: true }).inputValue(),
+            '100201',
+          );
+          assert.equal(
+            await page.getByLabel('Line 1 clearing date', { exact: true }).inputValue(),
+            clr,
+          );
+          assert.equal(
+            await page.getByLabel('Line 1 charges', { exact: true }).inputValue(),
+            '12.5',
+          );
+          const fetchPopup = async (button, pattern) => {
+            const req = page
+              .context()
+              .waitForEvent('request', (r) => pattern.test(r.url()), { timeout: 15_000 });
+            const [popup] = await Promise.all([
+              page.waitForEvent('popup'),
+              page.getByRole('button', { name: button, exact: true }).click(),
+            ]);
+            const url = (await req).url();
+            const res = await page.request.get(url);
+            await popup.close();
+            assert.equal(res.status(), 200);
+            return { url, html: await res.text() };
+          };
+          const cheques = await fetchPopup('Print Cheques', /\/api\/finance\/cheque-print\?/);
+          assert.equal((cheques.html.match(/class="chq"/g) ?? []).length, 2, 'one cheque per row');
+          for (const text of [
+            'E2E PAYEE ONE',
+            'ONE THOUSAND FIVE HUNDRED RUPEES ONLY',
+            '2,250.25',
+            'Chq: 100202',
+          ])
+            assert.ok(cheques.html.includes(text), `the cheques show ${text}`);
+          await page.getByLabel('Print copy', { exact: true }).selectOption('ACCOUNT COPY');
+          const copy = await fetchPopup('Print Voucher', /\/api\/finance\/payment-voucher\?/);
+          assert.ok(/copy=ACCOUNT(%20|\+| )COPY/.test(copy.url), copy.url);
+          assert.ok(copy.html.includes('ACCOUNT COPY'), 'the print carries its copy label');
+          assert.ok(!copy.html.includes('CUSTOMER COPY'));
+          return {
+            observation: `voucher ${vchNo}: 2 rows, ${ledger.length} legs, 2 cheques, ACCOUNT COPY print`,
+            expected: 'bank grid cells saved, reopened, printed',
+            database: { rows, ledger },
+            downstream: { cheques: 2 },
+            output: Buffer.from(cheques.html),
+          };
+        } finally {
+          await page.setViewportSize({ width: 1600, height: 1000 });
+          await exec(
+            `DELETE FROM "BOOK_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='${PAYMENT_BOOK}' AND "SR_NO"=3`,
+          );
+        }
+      },
+    ),
   ],
 };

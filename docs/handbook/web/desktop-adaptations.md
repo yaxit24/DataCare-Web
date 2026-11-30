@@ -186,3 +186,15 @@ F1 in the Employee account help sets `MsCreat` and opens the Party master window
 the Employee boxes. The web has no MDI windows, so (owner question Q13, default) a modal on the Employee screen saves a
 group 10 account through the Party master's own create route, with its rules and messages, and fills the same boxes.
 F1 in the account box or the New Account button opens it.
+## Cash/Bank grid edit, cheques and print copies (WP-V1)
+
+- **Grid edit.** TR_CASH opens a saved voucher into its grid and Save in edit mode rewrites the whole grid
+  (`TR_CASH.cs:2742-2834`, `:2995-3069`). The web does the same through `PUT /receipts|payments/multi/:vchNo`: the
+  request is the grid, a cell it omits is empty, and the voucher keeps its number, hidden number, user and time.
+- **Cheque print.** `btnChqPrint` (`TR_CASH.cs:3641-3697`) is visible on BANK PAY only and prints
+  `ChqPrint<book>.RPT`, one cheque per CASH_DATA row (payee CHQ_PRINT_NAME, REC_AMT, upper-case words, VCH_DATE).
+  The web shows **Print Cheques** on any payment in the bank layout and prints a web cheque slip (D8). A row with a zero
+  amount prints no cheque, a row saved without a Chq Ac Name prints the account name, and the slip says "A/c Payee Only".
+- **Copy labels.** The desktop's print dialog can print both CUSTOMER COPY and ACCOUNT COPY in one go
+  (`TR_CASH.cs:3283-3300`); the web picks one label per print ("Plain" prints no label, as before).
+- **Clearing Dt** is a native date box in the grid; empty saves the voucher date as the desktop does.

@@ -1,3 +1,4 @@
+import { toIsoDate } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
 import { esc } from '../documents/docChrome.js';
 import {
@@ -44,7 +45,7 @@ export async function chequeVoucherSlips(
       .map((r) => ({
         payee: String(r.CHQ_PRINT_NAME ?? '').trim() || String(r.AC_NAME ?? '').trim(),
         amount: Number(r.amt),
-        date: String(r.vd ?? '').slice(0, 10),
+        date: toIsoDate(r.vd),
         chqNo: String(r.CHQ_NO ?? '').trim(),
       }));
   });
@@ -61,7 +62,9 @@ export const financeCopyRefusal = {
 
 /** The label for a copy query value, undefined when none was asked for, null when it is not one the desktop prints. */
 export function financeVoucherCopy(raw: unknown): string | null | undefined {
-  const label = String(raw ?? '').trim().toUpperCase();
+  const label = String(raw ?? '')
+    .trim()
+    .toUpperCase();
   if (!label) return undefined;
   return (FINANCE_VOUCHER_COPIES as readonly string[]).includes(label) ? label : null;
 }

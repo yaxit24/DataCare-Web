@@ -8,6 +8,7 @@ import { financeMainBooks, initialFinanceMode } from '../lib/financeBooks';
 import { BookSelect } from './BookSelect';
 import { VoucherList } from './VoucherList';
 import { useVoucherNumberKeys, VoucherNumberNote } from './VoucherNumberKeys';
+import { neighbourPath, type NeighbourVoucher } from '../lib/voucherNumberKeys';
 import { LookupPicker } from './LookupPicker';
 import { PartyBalance } from './PartyBalance';
 import { RateTicker } from './RateTicker';
@@ -58,6 +59,10 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
   const [mlines, setMlines] = useState<MLine[]>([mblank()]);
   // The grid row whose Chq Ac Name / Bank Name boxes are shown (TR_CASH MSG_RowColChange, :3718-3726).
   const [activeRow, setActiveRow] = useState(0);
+  // The number the next save takes: the desktop shows it in the Voucher No box (CLEAR_DATA, B38).
+  const [nextNo, setNextNo] = useState('');
+  // CASH_DATA.IT_DESC of a single-party voucher: the row's Remark (TR_CASH.cs:3040, grid column 9).
+  const [narration, setNarration] = useState('');
   const [printCopy, setPrintCopy] = useState<(typeof PRINT_COPIES)[number]>('');
   // The bank book layout shows the cheque, clearing date and charges cells (TR_CASH.cs:1754-1772).
   const bankLayout = mode !== 'cash';
@@ -84,6 +89,22 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
     mlines.map((l) => ({ account: l.partyAc, amount: l.amount, kasar: l.kasar })),
   );
 
+  useEffect(() => {
+    if (!coBook || loadedVch) return;
+    let live = true;
+    get<NeighbourVoucher>(neighbourPath('CASH_DATA', coBook, '', 'previous'))
+      .then((a) => {
+        if (live)
+          setNextNo(a.action === 'open' ? String(Number(a.vchNo) + 1).padStart(5, '0') : '00001');
+      })
+      .catch(() => {
+        if (live) setNextNo('');
+      });
+    return () => {
+      live = false;
+    };
+  }, [coBook, loadedVch, res?.vchNo]);
+
   function resetForm() {
     setVoucherLookup('');
     setLoadedVch('');
@@ -93,6 +114,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
     setKasar('');
     setChqNo('');
     setChqPrintName('');
+    setNarration('');
     setBankName('');
     setMlines([mblank()]);
     setActiveRow(0);
@@ -136,6 +158,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
       setChqNo(String(d.chqNo ?? ''));
       setChqPrintName(String(d.chqPrintName ?? ''));
       setBankName(String(d.bankName ?? ''));
+      setNarration(String(rows[0]?.itDesc ?? d.description ?? ''));
       setKasar(Number(d.kasar ?? 0) ? String(d.kasar) : '');
       setEmpCode(String(d.empCode ?? ''));
       setVchDate(toIsoDate(d.vchDate ?? todayLocal()));
@@ -244,6 +267,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
           pan: pan || undefined,
           kasar: kasar ? Number(kasar) : undefined,
           empCode: empCode || undefined,
+          itDesc: narration,
           // The cheque's payee and the bank box (TR_CASH.cs:3041-3044); the saved voucher's cheque print reads them.
           ...(mode === 'cheque'
             ? {
@@ -277,6 +301,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
           setAmount('');
           setKasar('');
           setChqNo('');
+          setNarration('');
         } else setLoadedVch(String(r.vchNo).padStart(5, '0'));
       }
     } catch (e) {
@@ -321,7 +346,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
               value={voucherLookup}
               onChange={(e) => setVoucherLookup(e.target.value)}
               onKeyDown={numberKeys.onKeyDown}
-              placeholder="00001"
+              placeholder={nextNo || '00001'}
               style={{ width: 90 }}
             />
             <VoucherNumberNote note={numberKeys.note} />
@@ -448,6 +473,14 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
                   </div>
                 </>
               )}
+              <div className="field" style={{ minWidth: 240 }}>
+                <label>Narration</label>
+                <input
+                  aria-label="Narration"
+                  value={narration}
+                  onChange={(e) => setNarration(e.target.value)}
+                />
+              </div>
               <div className="field">
                 <label>PAN (if &gt; cash limit)</label>
                 <input value={pan} onChange={(e) => setPan(e.target.value)} />

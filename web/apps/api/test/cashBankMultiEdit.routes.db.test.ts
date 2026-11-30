@@ -48,11 +48,7 @@ const CHARGES_AC = 'BCHG';
     for (const row of rows)
       await owner.$executeRawUnsafe(`DELETE FROM "${row.table_name}" WHERE tenant_id=$1`, tenantId);
   };
-  const request = (
-    method: 'GET' | 'POST' | 'PUT' | 'DELETE',
-    url: string,
-    payload?: unknown,
-  ) =>
+  const request = (method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, payload?: unknown) =>
     app.inject({
       method,
       url,
@@ -320,9 +316,10 @@ const CHARGES_AC = 'BCHG';
       `SELECT count(*)::int n FROM "DELETE_DATA" WHERE tenant_id=$1`,
       tenantId,
     );
-    expect(log, 'an edit writes no DELETE_DATA row (TR_CASH.cs:3217-3223 deletes only on Delete)').toEqual([
-      { n: 0 },
-    ]);
+    expect(
+      log,
+      'an edit writes no DELETE_DATA row (TR_CASH.cs:3217-3223 deletes only on Delete)',
+    ).toEqual([{ n: 0 }]);
   });
 
   it('B09: a refused edit writes nothing', async () => {
@@ -446,9 +443,9 @@ const CHARGES_AC = 'BCHG';
     });
 
     it('G21: a missing voucher or number is refused', async () => {
-      expect((await request('GET', '/finance/cheque-print?coBook=PAY&vchNo=09999')).statusCode).toBe(
-        404,
-      );
+      expect(
+        (await request('GET', '/finance/cheque-print?coBook=PAY&vchNo=09999')).statusCode,
+      ).toBe(404);
       expect((await request('GET', '/finance/cheque-print?coBook=PAY')).statusCode).toBe(400);
     });
 
