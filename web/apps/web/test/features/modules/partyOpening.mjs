@@ -599,8 +599,16 @@ export const partyOpening = {
         );
         try {
           const { page } = await ctx.session(as(USERS.clerk.user));
+          await page.setViewportSize({ width: 1366, height: 768 });
           await openScreen(page);
           await page.waitForLoadState('networkidle');
+          const printBox = await page
+            .getByRole('button', { name: 'Print', exact: true })
+            .boundingBox();
+          assert.ok(
+            printBox && printBox.x + printBox.width <= 1366 && printBox.y + printBox.height <= 768,
+            `Print inside 1366x768: ${JSON.stringify(printBox)}`,
+          );
           await page.getByRole('button', { name: 'Print', exact: true }).click();
           const refused = page
             .locator('.msg.err')

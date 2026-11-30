@@ -694,11 +694,19 @@ export const dailyRate = {
         );
         try {
           const clerk = (await ctx.session(as(USERS.clerk.user))).page;
+          await clerk.setViewportSize({ width: 1366, height: 768 });
           await clerk.goto('/txn/daily-rate');
           await clerk.getByRole('heading', { name: 'Rate Master', exact: true }).waitFor();
           await label(clerk, 'Touch R22').waitFor();
           await selectDay(clerk, date);
           await clerk.waitForLoadState('networkidle');
+          const printBox = await clerk
+            .getByRole('button', { name: 'Print', exact: true })
+            .boundingBox();
+          assert.ok(
+            printBox && printBox.x + printBox.width <= 1366,
+            `Print inside 1366 px: ${JSON.stringify(printBox)}`,
+          );
           await clerk.getByRole('button', { name: 'Print', exact: true }).click();
           const refused = clerk
             .getByRole('alert')

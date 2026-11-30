@@ -537,11 +537,22 @@ export const employeeMaster = {
         const created = [];
         try {
           const { page } = await ctx.session();
+          // The 1366x768 desktop reference: the new button and the modal stay on the screen.
+          await page.setViewportSize({ width: 1366, height: 768 });
           await openScreen(page);
+          const newButton = await button(page, 'New Account (F1)').boundingBox();
+          assert.ok(
+            newButton && newButton.x + newButton.width <= 1366,
+            `New Account button inside 1366 px: ${JSON.stringify(newButton)}`,
+          );
           await label(page, 'Account Code').focus();
           await page.keyboard.press('F1');
           const dialog = page.getByRole('dialog', { name: 'New Account' });
           await dialog.waitFor();
+          const saveBox = await dialog
+            .getByRole('button', { name: 'Save', exact: true })
+            .boundingBox();
+          assert.ok(saveBox && saveBox.y + saveBox.height <= 768, 'modal Save inside 768 px');
           await dialog.getByLabel('Account Name', { exact: true }).fill('e2e emp advance');
           const [made] = await Promise.all([
             page.waitForResponse((r) => isApi(r, 'POST', '/masters/party-master')),
