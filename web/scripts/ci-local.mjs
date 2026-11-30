@@ -13,7 +13,7 @@
  * green local run predicts a green CI run; CI stays the record. Logs: test-results/ci-local/<task>.log.
  */
 import { spawn } from 'node:child_process';
-import { mkdirSync, readFileSync, createWriteStream } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync, createWriteStream } from 'node:fs';
 import { cpus, freemem, totalmem } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -109,6 +109,7 @@ const browserBuild = (s, name) => ({
   cmd: `NEXT_DIST_DIR=.next-${name} API_ORIGIN=http://127.0.0.1:${s.PARITY_API_PORT} pnpm --filter @datacare/web build`,
 });
 let buildLock = Promise.resolve();
+const PRESERVE = ['apps/web/tsconfig.json', 'apps/web/next-env.d.ts'].map((f) => resolve(web, f));
 if (only.has('features'))
   for (const shard of featureShards)
     tasks.push({
@@ -161,7 +162,16 @@ async function worker() {
     for (const step of task.steps(slot)) {
       if (typeof step === 'string') code = await sh(step, {}, log);
       else {
-        const turn = buildLock.then(() => sh(step.cmd, {}, log));
+        // `next build` into a custom distDir rewrites tsconfig.json and next-env.d.ts to point at that folder; put
+        // them back after each build so the working tree stays clean (builds run one at a time).
+        const turn = buildLock.then(async () => {
+          const saved = PRESERVE.map((f) => [f, readFileSync(f, 'utf8')]);
+          try {
+            return await sh(step.cmd, {}, log);
+          } finally {
+            for (const [f, text] of saved) writeFileSync(f, text);
+          }
+        });
         buildLock = turn.catch(() => {});
         code = await turn;
       }
