@@ -1,5 +1,8 @@
 'use client';
-import { type ReactNode, type Ref, useEffect, useState } from 'react';
+import { type ReactNode, type Ref, useEffect, useId, useState } from 'react';
+import { useBusinessScope } from './BusinessScope';
+import { formatDesktopDate } from '@datacare/core';
+import { DesktopDateInput } from './DesktopDateInput';
 
 /**
  * Shared voucher chrome (mirrors the desktop voucher form): a header strip with Vch No / Date
@@ -47,6 +50,8 @@ function weekdayOf(d?: string): string {
 
 export function VoucherChrome(props: VoucherChromeProps) {
   const wd = weekdayOf(props.date);
+  const { coYear } = useBusinessScope();
+  const dateId = useId();
   const [now, setNow] = useState('');
   const [copy, setCopy] = useState((props.printCopies && props.printCopies[0]) || 'Original');
   useEffect(() => {
@@ -67,11 +72,22 @@ export function VoucherChrome(props: VoucherChromeProps) {
 
   return (
     <div className="voucher-chrome">
-      <div className="row" style={{ alignItems: 'flex-end', gap: 12, flexWrap: 'wrap' }}>
-        {props.title && <h1 style={{ margin: 0, marginRight: 'auto' }}>{props.title}</h1>}
+      {props.title && <h1 className="voucher-title">{props.title}</h1>}
+      <div className="row voucher-header">
+        {props.onPrev && (
+          <button type="button" className="ghost" onClick={props.onPrev} title="Previous">
+            ◀
+          </button>
+        )}
+        {props.onNext && (
+          <button type="button" className="ghost" onClick={props.onNext} title="Next">
+            ▶
+          </button>
+        )}
         {fld(
           'Vch No',
           <input
+            data-vch-no
             value={props.vchNo != null ? String(props.vchNo) : ''}
             readOnly
             placeholder="auto"
@@ -88,14 +104,25 @@ export function VoucherChrome(props: VoucherChromeProps) {
               </span>
             )}
           </>,
-          <input
-            type="date"
-            ref={props.dateInputRef}
-            value={props.date ?? ''}
-            onChange={(e) => props.onDateChange?.(e.target.value)}
-            readOnly={!props.onDateChange}
-            style={{ width: 150 }}
-          />,
+          props.onDateChange ? (
+            <DesktopDateInput
+              id={dateId}
+              label="Date"
+              bare
+              value={props.date ?? ''}
+              coYear={coYear}
+              inputRef={props.dateInputRef}
+              onChange={props.onDateChange}
+            />
+          ) : (
+            <input
+              ref={props.dateInputRef}
+              aria-label="Date"
+              value={props.date ? formatDesktopDate(props.date) : ''}
+              readOnly
+              style={{ width: '13ch', fontFamily: 'monospace' }}
+            />
+          ),
         )}
         {fld(
           'Ref No',
@@ -139,17 +166,7 @@ export function VoucherChrome(props: VoucherChromeProps) {
           )}
         {props.extra}
       </div>
-      <div className="toolbar voucher-actions" style={{ marginTop: 8, gap: 6 }}>
-        {props.onPrev && (
-          <button type="button" className="ghost" onClick={props.onPrev} title="Previous">
-            ◀
-          </button>
-        )}
-        {props.onNext && (
-          <button type="button" className="ghost" onClick={props.onNext} title="Next">
-            ▶
-          </button>
-        )}
+      <div className="toolbar voucher-actions" role="toolbar" aria-label="Voucher actions">
         <span className="spacer" />
         {props.printCopies && props.onPrintCopy && (
           <>
@@ -165,38 +182,44 @@ export function VoucherChrome(props: VoucherChromeProps) {
                 </option>
               ))}
             </select>
-            <button type="button" className="ghost" onClick={() => props.onPrintCopy?.(copy)}>
-              Print
+            <button
+              type="button"
+              className="ghost"
+              data-mnemonic="print"
+              onClick={() => props.onPrintCopy?.(copy)}
+            >
+              <u>P</u>rint
             </button>
           </>
         )}
         {!props.printCopies && props.onPrint && (
-          <button type="button" className="ghost" onClick={props.onPrint}>
-            Print
+          <button type="button" className="ghost" data-mnemonic="print" onClick={props.onPrint}>
+            <u>P</u>rint
           </button>
         )}
         <button
           type={props.onSave ? 'button' : 'submit'}
           className="primary"
           data-save-mnemonic
+          data-mnemonic="save"
           onClick={props.onSave}
           disabled={props.saving}
         >
           {props.saving ? 'Saving…' : (props.saveLabel ?? 'Save')}
         </button>
         {props.onCancel && (
-          <button type="button" className="ghost" onClick={props.onCancel}>
-            Cancel
+          <button type="button" className="ghost" data-mnemonic="cancel" onClick={props.onCancel}>
+            <u>C</u>ancel
           </button>
         )}
         {props.onDelete && (
-          <button type="button" className="danger" onClick={props.onDelete}>
-            Delete
+          <button type="button" className="danger" data-mnemonic="delete" onClick={props.onDelete}>
+            <u>D</u>elete
           </button>
         )}
         {props.onExit && (
-          <button type="button" className="ghost" onClick={props.onExit}>
-            Exit
+          <button type="button" className="ghost" data-mnemonic="exit" onClick={props.onExit}>
+            E<u>x</u>it
           </button>
         )}
       </div>

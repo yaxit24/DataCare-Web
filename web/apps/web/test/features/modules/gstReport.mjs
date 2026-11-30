@@ -1824,5 +1824,27 @@ export const gstReport = {
       },
     ),
     ...WP19_CASES,
+    C(
+      'filters.date-boxes-labelled',
+      'T17',
+      'read-only',
+      'RP_GST.cs:3065-3076 masked dd/MM/yyyy From/To boxes (DesktopDateInput); WP-A2 shares the control with the voucher shell, and the report keeps its visible captions',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await openOn(page);
+        const seen = [];
+        for (const caption of ['From Date', 'To Date']) {
+          const box = page.getByLabel(caption, { exact: true });
+          const id = await box.getAttribute('id');
+          const visible = await page.locator(`label[for="${id}"]`).isVisible();
+          const text = await box.inputValue();
+          seen.push(`${caption}: label ${visible}, ${/^\d{2}\/\d{2}\/\d{4}$/.test(text)}`);
+        }
+        return {
+          observation: seen.join('; '),
+          expected: 'From Date: label true, true; To Date: label true, true',
+        };
+      },
+    ),
   ],
 };

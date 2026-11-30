@@ -290,3 +290,60 @@ button.danger {
 .kpi {
   font-variant-numeric: tabular-nums;
 }
+
+/* Shared transaction shell (WP-A2, U02 U04 U05 U09): fits 1366x768, so the items grid gets the space. */
+/* Title above the header band (U05), compact fields in one row. */
+.voucher-chrome .voucher-title {
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+.voucher-chrome .voucher-header {
+  align-items: flex-end;
+  gap: 8px 12px;
+}
+.voucher-chrome .voucher-header .field {
+  margin-bottom: 0;
+}
+.voucher-chrome .voucher-header input {
+  padding: 3px 6px;
+}
+/* One action bar at the bottom of the work area (U04): Print, Save, Cancel, Delete, Exit. */
+.voucher-chrome .voucher-actions {
+  position: fixed;
+  bottom: 0;
+  left: 232px;
+  right: 0;
+  z-index: 20;
+  margin: 0;
+  padding: 6px 22px;
+  gap: 6px;
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+}
+.voucher-chrome .voucher-actions u {
+  text-decoration: underline;
+}
+.content:has(.voucher-actions) {
+  padding-bottom: 56px;
+}
+/* The desktop's MDI shortcuts as one compact strip, not three rows of large buttons (U09). */
+.form-key-hints {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  gap: 2px;
+  margin-bottom: 6px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.form-key-hints button {
+  padding: 1px 6px;
+  font-size: 11px;
+  line-height: 1.4;
+}
+.form-key-hints kbd {
+  font-weight: 700;
+}
+/* Header fields keep their own width instead of sharing the row (U02). */
+.voucher-chrome .voucher-header > * {
+  flex: 0 0 auto;
+}
