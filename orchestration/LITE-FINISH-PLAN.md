@@ -1,0 +1,482 @@
+# Lite finish plan: from today to a complete web Lite edition (30 November 2026)
+
+This is the working plan for finishing the web version of the DataCareNext **Lite** desktop edition. It is written
+for the **Claude main agent** that orchestrates the remaining work, for the **Kiro sessions** that implement it, and
+for **OpenCode** workers that take bulk tasks. It replaces nothing in `AGENTS.md` (hard rules) and builds on
+`orchestration/PLAN.md` (pipeline, quality ladder, merge queue). Where the two disagree on scope or order, this file
+wins until it is closed.
+
+Budget for the whole plan: about **20,000–25,000 Kiro credits**, plus the Claude main agent (planning, dispatch,
+review, verification, merging) and some OpenCode capacity. Target: implementation complete in **1–2 days** of many
+parallel Kiro sessions on the new Windows machine, followed by the verification wave.
+
+---
+
+## 0. How to use this file
+
+- The Claude main agent reads §1–§4 once, then runs the waves in §9 in order. Each work package (WP) in §9 is one
+  Kiro session: one branch, one worktree, one pull request.
+- A Kiro session gets the **session brief** in §10.2 filled in with its WP's rows from §5–§8. It must not pick up
+  other work.
+- Every item in this plan has an ID: `B` bug, `U` UI/UX inconsistency, `G` functional gap, `Q` owner question,
+  `K` blocker, `D` decision already made. Pull requests name the IDs they close (`Closes: B03, G41`).
+- When an item is closed, tick it here in the same PR (`[x]`). When something new is found, add it with the next free
+  ID. Keep this file true.
+- Sizes: **S** under half a day of human work, **M** 1–2 days, **L** 3+ days. Credit estimates in §11.
+
+---
+
+## 1. Goal and the adaptation rule
+
+**Goal.** A web application that a real jewellery business can use instead of the Lite desktop: every Lite menu
+does what the desktop does, end to end, with the same business results. SaaS administration (plans, pricing,
+licensing, tenant admin, monitoring) comes **later** and is out of scope here.
+
+**What must be identical to the desktop** (the core; never "adapt" these):
+
+- Calculations: fine, touch, wastage, labour, rate, amounts, discounts, tax (CGST/SGST/IGST, TCS, TDS, hallmark
+  tax), round-off, kasar, totals.
+- Postings: ledger (AC_DATA), day book (ROJ_MEL_DATA), GST register (TAX_DATA), stock (MAIN_STOCK, tags), the
+  outstanding register, order/approval adjustments.
+- Workflow rules: modes, create / reopen / edit / delete, what is allowed when, the validations and the desktop's
+  message texts.
+- Report figures: the same rows, totals, balances and grouping as the desktop query.
+
+**What may be adapted for the web** (keep the function, change the mechanics or the look):
+
+- Screen layout and styling, as long as the fields, their order, the keyboard flow and the information shown stay
+  equivalent and the screen works at **1366×768**.
+- Offline/single-PC mechanics: backup (the server backs up continuously), Data Refresh (becomes check-and-repair),
+  licence/registration checks (later, with SaaS plans), registry/INI settings, local printer setup, image folders.
+- Crystal Reports prints become web prints with the **same content** (fields, totals, order), not pixel copies (D8).
+- Every adaptation is recorded in `docs/handbook/web/desktop-adaptations.md` with the desktop reference. An
+  unrecorded difference is a gap, not an adaptation.
+
+The desktop source under `unified/src/csharp/DataCareNext/` is the authority. When in doubt: read the desktop code,
+copy its behaviour, and record any deliberate difference (`datacare-desktop-parity-rule`).
+
+---
+
+## 2. Where we stand (measured 30 November 2026, `origin/main` 6d86c6aa)
+
+| Measure                                                            | Result                                                                                                                                                                  |
+| ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| API tests, all, with database                                      | **5,629 / 5,629 pass** (483 files, 11 min)                                                                                                                              |
+| Browser feature suite (CI, Linux)                                  | **1,324 / 1,351 pass, 27 blocked, 0 failing** across 46 modules                                                                                                         |
+| Browser suite, local macOS full run                                | 1,323 pass, 26 blocked, 3 failed; on rerun 2 were load-timing flakes and 1 is a macOS-only keyboard difference (U23)                                                    |
+| Visual probe, 49 Lite screens at 1366×768 (`run-visual-probe.mjs`) | all load in 0.6–1.0 s; 2 screens hit a missing API (B01); 11 screens have controls past the right edge (U02); most transaction screens open with no field focused (U03) |
+| Real desktop year replay (owner-approved, local, aggregate only)   | Cash/Bank 289 / 289 match; Purchase 45 / 51 match, 6 unverified by design, 0 differ; Sales 189 / 189 post the same money (only the older build's leg numbering differs) |
+| Static desktop-vs-web audit of all 49 menus (5 audits, 28 Nov)     | 5 complete, 34 minor gaps, 10 major gaps (table below)                                                                                                                  |
+
+| Menu group                             | Complete                              | Minor gaps                                                                                      | Major gaps                                              |
+| -------------------------------------- | ------------------------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| Masters and openings (13)              | Product, Item, AutoItem, Item Opening | Party, Address, Employee, Tax, Group, Party Opening, Daily Rate, Tag Opening, Only Tag Entry    | —                                                       |
+| Company utilities (8)                  | —                                     | Company, Year Create, Balance TrFr, Books, User Create, Data Backup, Data Import                | Data Refresh                                            |
+| Vouchers, stock, approval (12)         | —                                     | Cash Received, Cash Payment, Contra, Fine Jv, Tag Cancel, Stock Adjust, Tag Print, Order Cancel | Bank Received, Bank Payment, Approval Isu, Approval Rtn |
+| Sales and purchase (6 + Hallmark Sale) | —                                     | Purchase, Purchase Rtn, Sales Order, Sales, Wh Sales                                            | Sales Return, Hallmark Sale (see Q01)                   |
+| Reports (10)                           | HuId Report                           | Stock Report, Tag Stock, Purchase Rpt, Approval Rpt, Order Report, Gst Report                   | Ledger Report, Sales Report, Cash Bank                  |
+
+**Important caveat on the browser numbers.** The suite runs as a tenant with edition **All** at **1600×1000**. The
+Lite sidebar (`lib/liteMenus.ts`) and the 1366×768 layout were not exercised by it (U01, U02). Green cases prove
+behaviour, not that the screen is right for an operator.
+
+---
+
+## 3. Decisions already made (do not re-ask)
+
+| ID  | Decision                                                                                                                             | Date      |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------ | --------- |
+| D1  | Sales round-off copies the desktop: typed only, no automatic '99' leg                                                                | 27 Nov    |
+| D2  | Old gold on a sale: the linked URD purchase flow (desktop books 043/044; company may use another URD book)                           | 27 Nov    |
+| D3  | Order advance from another customer's order / above the open amount: allowed, with an explicit confirmation                          | 27 Nov    |
+| D4  | Company reset: clears data, keeps the company; second confirmation; server archives deleted rows                                     | 27–28 Nov |
+| D5  | Licence-expiry save refusals: **not ported now**; plans/licensing come with the SaaS admin later                                     | 30 Nov    |
+| D6  | WhatsApp: a simple **share button** (wa.me / WhatsApp Web), **last priority**; server-side WhatsApp only shown as "beta" in the UI   | 30 Nov    |
+| D7  | Data Import: **Lite Soft** importer only                                                                                             | 30 Nov    |
+| D8  | Prints: same content as the desktop report (fields, totals, order) in a clean web layout                                             | 30 Nov    |
+| D9  | Wholesale interest/silver cut stays dormant (desktop-adaptations.md)                                                                 | earlier   |
+| D10 | 2024-25 desktop data was written by an older build; Data Refresh writes the **current** source's ledger keys                         | earlier   |
+| D11 | Data Refresh Apply per family only after fixtures check clean **and** a real-year replay shows no `differs`                          | 28 Nov    |
+| D12 | Merging: the Claude main agent merges its own in-scope PRs once all required CI checks are green and local DB/browser tests were run | 28 Nov    |
+| D13 | Progress is judged against the desktop source, not only by green tests                                                               | 28 Nov    |
+
+---
+
+## 4. Questions for the owner
+
+Each has a default the work follows until answered, so nothing blocks on them.
+
+| ID  | Question                                                                                                                                                         | Default until answered                                 |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| Q01 | Is **Hallmark Sale** (TR_SALE_HM) part of Lite? It is not one of the 49 menus; the desktop may open it instead of TR_SALE for some registrations.                | Treat as in scope after the 49 menus (wave 3)          |
+| Q02 | User Create **"Menu Update"** button (rebuilds MENU_DATA and rights): port, or record as a web adaptation?                                                       | Record as adaptation (the web derives menus from code) |
+| Q03 | Company **Url Set** (BtnUrlSet / tHttpPath): needed?                                                                                                             | Not ported; recorded as adaptation                     |
+| Q04 | Party Opening **location-wise contra opening** (OpStk_Val): do Lite customers run more than one location?                                                        | Not built; recorded; build only if yes                 |
+| Q05 | Party Opening hidden **A/B merge**: port or record?                                                                                                              | Record as adaptation                                   |
+| Q06 | Rate-cut order postings (#269): desktop posts one-sided day-book 07 / ledger key 11 against 00008. Exact, balanced equivalent, or keep today's balanced entries? | Keep today's balanced entries                          |
+| Q07 | Order Report "Making Panding/Summ": desktop hides fully adjusted orders only for registration HM310NEPK. Keep the general behaviour?                             | General behaviour                                      |
+| Q08 | Approval Report: which setting supplies the A/B data type (MsDataType, D3)? Where does MsAllBranchAcShow live?                                                   | Session data type; all branches shown                  |
+| Q09 | Tag Print item-detail amount: "1,235" or "1235"? Daily Rate: clear the screen after save like the desktop?                                                       | Desktop behaviour where the source is clear            |
+| Q10 | Card/UPI on Cash/Bank vouchers (TR_CASH has no such mode): keep the web's extra modes?                                                                           | Keep, marked as web addition                           |
+| Q11 | Year Create: should the web switch the session into the new year automatically (desktop says "Now ReOpen Software")?                                             | Show message and offer a switch button                 |
+| Q12 | Desktop "Company Type B" save refusals: is a Lite company ever type B?                                                                                           | Port the refusal (cheap, matches desktop)              |
+| Q13 | Employee F1 "create account" from help: modal or open Party page?                                                                                                | Modal                                                  |
+| Q14 | Last-year Sales Order save: desktop asks to confirm, web refuses. Allow with confirmation?                                                                       | Allow with confirmation (desktop)                      |
+| Q15 | Ledger Report opening silver: desktop reads CR_GL_FINE for silver (a desktop bug). Copy or correct?                                                              | Correct (use silver columns), record as deliberate     |
+
+---
+
+## 5. Bugs (wrong result, broken output, or a broken screen)
+
+| ID      | Bug                                                                                                                                                                                                                                                              | Evidence                                                                 | Size | WP    |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ---- | ----- |
+| [ ] B01 | Lite menu **Purchase Rpt** opens the generic report page `/reports/purchase-register`, which calls a non-existent `/api/reports/purchase-register/filters` (404). The finished RP_ALL screen is `/reports/purchase-report`.                                      | probe; `lib/liteMenus.ts`; `app/(app)/reports/[report]/page.tsx:234`     | S    | WP-A1 |
+| [ ] B02 | **Cash Bank** report is a placeholder: generic page, `/filters` 404, no date range, account, opening row or running balance, no scheme mode, no prints.                                                                                                          | probe; `reports2.ts:25-58`; desktop RP_CASH_BANK.cs:1648-4310            | L    | WP-R3 |
+| [ ] B03 | **Sales Return credit-note print has no lines**: page calls `/api/sales/credit-note` which reads SL_DETL; returns live in SL_DETL_RTN. `/sales-returns/:vchNo/print` is never called.                                                                            | sale-return/page.tsx:767,:781; invoice.ts:38                             | S–M  | WP-T2 |
+| [ ] B04 | _\*Sales Return RTN_* header columns not written_* (G246): RTN_NET_AMT, RTN_TOT_AMT, RTN_CASH_AMT, RTN_CHQ_AMT, RTN_CARD_AMT, RTN_KASAR_AMT, RTN_BILL_OS. Sales Report's return variant misses web returns; the edit log reads 0. 3 browser cases blocked on it. | TR_SALE_RTN.cs:12707-12809; salesReturn.ts:443/508; salesQuery.ts:59/171 | M    | WP-T2 |
+| [ ] B05 | **Wh Sales never sets SL_ORD_DETL.TAG_SALE**: an order filled through Wh Sales never shows delivered.                                                                                                                                                            | TR_WH_SALE.cs:13341,:13571                                               | M    | WP-T4 |
+| [ ] B06 | **TAG PURCHASE never writes BAR_DATA** (desktop rewrites on save, deletes on voucher delete).                                                                                                                                                                    | TR_PURC.cs:13297-13310, :13893                                           | M    | WP-T1 |
+| [ ] B07 | Purchase **WITH_STOCK** written null; desktop defaults blank to 'Y' (or 'N' when MSG[1,3] set).                                                                                                                                                                  | TR_PURC.cs:13149-13168; purchase.ts:864                                  | S    | WP-T1 |
+| [ ] B08 | Payment screen banner says "Payment edit is not available — delete and re-enter" while it does send `PUT /payments/:vchNo`.                                                                                                                                      | PaymentForm.tsx:~507                                                     | S    | WP-V1 |
+| [ ] B09 | Multi-line Cash/Bank vouchers cannot be edited (save disabled, no `PUT …/multi`).                                                                                                                                                                                | PaymentForm.tsx:~540                                                     | M    | WP-V1 |
+| [ ] B10 | Sales Report session data type A/B not applied (also Purchase and Order reports).                                                                                                                                                                                | RP_ALL.cs:7572-7945; salesQuery/purchaseQuery/orderQuery                 | S    | WP-R2 |
+| [ ] B11 | Lock Date cannot be set anywhere on the web (desktop: Company form double-click → CO_SET.LOCK_DATE). Period locking therefore cannot be used.                                                                                                                    | MS_COMPANY.cs:7253-7277; settingsCatalog.ts:655                          | S    | WP-C1 |
+| [ ] B12 | No usable Data Backup **restore** (POST /backup/restore gated off; tenantConfig import not built). A backup can be taken but never brought back.                                                                                                                 | txn.ts:4576-4578                                                         | M–L  | WP-C3 |
+| [ ] B13 | Sales: party outstanding limit (AC_MAST.AMT_LIMIT) not enforced.                                                                                                                                                                                                 | TR_SALE.cs:14930-14966                                                   | S    | WP-T3 |
+| [ ] B14 | Sales: credit-note row can exceed the note's value; duplicate UPI ID across vouchers not refused; minimum labour % not enforced.                                                                                                                                 | TR_SALE.cs:6663, :7075, :13114                                           | S    | WP-T3 |
+| [ ] B15 | Purchase Rtn: loose-item negative stock allowed when MsNegativeStkSale='N'.                                                                                                                                                                                      | TR_KR_ISU.cs:3917                                                        | S–M  | WP-T1 |
+| [ ] B16 | Sales Return: counter code not mandatory on received tags when COUNTER_STK='Y'.                                                                                                                                                                                  | TR_SALE_RTN.cs:12321-12347                                               | S    | WP-T2 |
+| [ ] B17 | Hallmark Sale: cheque/card have no bank/card account picker, so the API refuses those vouchers.                                                                                                                                                                  | sales.ts:1016                                                            | S    | WP-T5 |
+| [ ] B18 | Tag Opening: web refuses any edit save when a tag is sold; desktop only guards row removal (with its two messages). Web row removal has neither the message nor the sold check.                                                                                  | TR_TAG_OPBL.cs:7675-7682, :10724-10870; stockVoucherLifecycle.ts:1275    | M    | WP-M2 |
+| [ ] B19 | Stale code comment in autoItem.ts says TAX_FREE_ITEM / EMP_COM_PRC are missing (they are written).                                                                                                                                                               | modules/masters/autoItem.ts                                              | S    | WP-M1 |
+
+---
+
+## 6. UI/UX inconsistencies and glitches
+
+These are what the owner saw in the demo. They are about the operator's experience, so they are verified by eye at
+1366×768 against the desktop screen, not only by tests.
+
+| ID      | Item                                                                                                                                                                                                                                                                                                                                                                                                                      | Evidence                                                        | Size                            | WP                    |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- | ------------------------------- | --------------------- |
+| [ ] U01 | Browser suite and demos run as edition **All**: the operator sees ~247 menus (Accounts, Customers, Metal Rates, Designs, Diamonds, …) instead of the 49 Lite menus. Seed/run a **Lite** tenant for demos and for a Lite browser pass.                                                                                                                                                                                     | probe screenshots; `lib/editionNav.ts`, `lib/liteMenus.ts`      | S                               | WP-A1                 |
+| [ ] U02 | **Transaction screens do not fit 1366×768.** Sales and Purchase: a 3-row F-key button bar (~130 px) plus header push the items grid to the bottom; the operator sees ~1 item row. Controls past the right edge on Sales Order (22), Wh Sales (17), Approval Rtn (11), Approval Isu (9), Purchase (9), Party Opening (7), Tag Cancel (7), Stock Adjust (5), Item Opening (2), Sales, Tag Opening, Only Tag Entry (1 each). | probe.json; screenshots 38, 40, 41, 43, 07, 08                  | M (shared shell) + S per screen | WP-A2, then each lane |
+| [ ] U03 | **No initial focus** on most transaction and report screens (focus stays on the page); the desktop puts the cursor in the first field. Keyboard-first operators must click first.                                                                                                                                                                                                                                         | probe `focus: body` on 30 of 49 screens                         | S shared + S per screen         | WP-A2                 |
+| [ ] U04 | **Inconsistent action bar**: Save/Exit/New/Delete/Print sit top, middle or bottom depending on the screen; the desktop has one bar per form. Adopt one bottom action bar (desktop order: Print, Save, Cancel, Delete, Exit) with Alt-key mnemonics.                                                                                                                                                                       | screenshots Sales, Purchase, Approval, Sales Order              | M shared                        | WP-A2                 |
+| [ ] U05 | Sales/Purchase: the screen title sits between header fields (below VCH NO row), Save sits above the form.                                                                                                                                                                                                                                                                                                                 | screenshots 38, 41                                              | S                               | WP-A2                 |
+| [ ] U06 | Approval Isu/Rtn header: Book box overlaps the date, inline labels ("LOCATION") break the label-above pattern.                                                                                                                                                                                                                                                                                                            | screenshot 07                                                   | S                               | WP-V3                 |
+| [ ] U07 | Ledger Report opens with empty From/To; the desktop defaults them (year start / system date). Check every report's default dates.                                                                                                                                                                                                                                                                                         | screenshot 28; RP_LEDR                                          | S                               | WP-R1                 |
+| [ ] U08 | Date entry is mixed: native date pickers (dd/mm/yyyy) on vouchers, typed DD/MM/YY on Party. Use one typed date control with the desktop's Enter flow.                                                                                                                                                                                                                                                                     | screenshots 10, 41                                              | M shared                        | WP-A2                 |
+| [ ] U09 | The global F-key bar duplicates the desktop's MDI shortcuts as large buttons on every transaction screen. Keep the keys, show them compactly (status-bar strip or a "?" overlay).                                                                                                                                                                                                                                         | screenshots 38, 41                                              | S                               | WP-A2                 |
+| [ ] U10 | Account balance label (desktop LOpAmt) missing on Contra, Fine Jv (fine balance), Order Cancel; Cash/Bank shows it only in single-party mode and not as of the voucher date.                                                                                                                                                                                                                                              | TR_CONTRA.cs:1975-1990; TR_SL_ORD_ADJ.cs:2674                   | S each                          | WP-V2                 |
+| [ ] U11 | Print copy labels (CUSTOMER COPY / ACCOUNT COPY) cannot be chosen in the UI although the API accepts `copy`.                                                                                                                                                                                                                                                                                                              | TR_CASH.cs:3283-3300                                            | S                               | WP-V1                 |
+| [ ] U12 | Daily Rate: no "You Have No Print Rights....." text (generic 403); no "Error Found: … Click Ok to Exit." on save failure.                                                                                                                                                                                                                                                                                                 | MS_RATE.cs:1839, :2024                                          | S                               | WP-M1                 |
+| [ ] U13 | Desktop message texts missing in several places: Tag Cancel edit refusal "This TagNo Has No Tag Id…" and stone-row "Record is Deleted....", Purchase delete wording, Party Opening Data Type C refusal.                                                                                                                                                                                                                   | TR_TAG_CAN.cs:5002, :2014; TR_PURC.cs:13849; TR_AC_OPBL.cs:2652 | S                               | lanes                 |
+| [ ] U14 | F1 keys missing: narration help and edit-mode "user request" (Purchase, Purchase Rtn, Sales Order), date F1 → UT_USER_REQUEST (Tag Opening), voucher-number keys (Sales Return, Hallmark Sale), design-column F1 (Sales Order), West % F1 (Wh Sales).                                                                                                                                                                     | audits                                                          | S each                          | lanes                 |
+| [ ] U15 | Approval Isu/Rtn: no voucher navigation (F1 list, Up/Down, First/Last) and no approval list API.                                                                                                                                                                                                                                                                                                                          | TR_APR_ISU.cs:6906, :7188                                       | S–M                             | WP-V3                 |
+| [ ] U16 | Order Cancel F1 voucher list should show party, description, user, OrdAmt, PaidAmt like the desktop.                                                                                                                                                                                                                                                                                                                      | BtnF1_Click                                                     | S                               | WP-V2                 |
+| [ ] U17 | Only Tag Entry header should show stock item, name, pcs, net, gross (desktop :10303-10326).                                                                                                                                                                                                                                                                                                                               | page.tsx:698-701                                                | S                               | WP-M2                 |
+| [ ] U18 | Tag Opening Enter on the last cell should auto-save / auto-print the row when the settings say so (`autoSave`, `autoRowPrint` declared but unused).                                                                                                                                                                                                                                                                       | TR_TAG_OPBL.cs:9105-9114; page.tsx:59-60                        | S–M                             | WP-M2                 |
+| [ ] U19 | Year Create: after creating a year the session stays in the old year (Q11).                                                                                                                                                                                                                                                                                                                                               | MS_YEAR.cs:1361-1397                                            | S                               | WP-C1                 |
+| [ ] U20 | Sales Return: no print prompt after save.                                                                                                                                                                                                                                                                                                                                                                                 | TR_SALE_RTN.cs:13598                                            | S                               | WP-T2                 |
+| [ ] U21 | Item Type combo (Gold/Silver/All print type) missing on Tag Opening; Print Type combo on Tag Print (registration-specific, check Lite).                                                                                                                                                                                                                                                                                   | TR_TAG_OPBL.cs:10137; UT_TAG_PRINT.cs:4977                      | S                               | WP-M2                 |
+| [ ] U22 | Party Opening has no Print button (desktop Print only checks rights and shows the no-rights message).                                                                                                                                                                                                                                                                                                                     | TR_AC_OPBL.cs:2631                                              | S                               | WP-M1                 |
+| [ ] U23 | Test portability: `tag-print.keyboard.combo-set` presses End on a select, which macOS Chromium ignores; passes on Linux/Windows. Make the case platform-neutral.                                                                                                                                                                                                                                                          | rerun log                                                       | S                               | WP-A1                 |
+| [ ] U24 | Two browser cases are load-sensitive (Sales Report download, Purchase Return HSN print): failed in a full local run, passed alone. Harden waits.                                                                                                                                                                                                                                                                          | full-web log                                                    | S                               | WP-A1                 |
+
+---
+
+## 7. Functional gaps by menu (not bugs: the desktop does something the web does not)
+
+Each row is one closable item. "Lane" is the work package in §9.
+
+### 7.1 Transactions (Sales, Purchase, orders)
+
+| ID      | Menu                | Gap                                                                                                          | Size | Lane          |
+| ------- | ------------------- | ------------------------------------------------------------------------------------------------------------ | ---- | ------------- |
+| [ ] G01 | Purchase            | Employee code field, prefill from user (MsEmpAsUser), mandatory check                                        | S–M  | WP-T1         |
+| [ ] G02 | Purchase            | Save refusals: date outside year, company type B (Q12), cheque/card without bank                             | S    | WP-X1         |
+| [ ] G03 | Purchase            | OLD ITEM SALES: "save without party fine?" prompt; HM-form refusal                                           | S    | WP-T1         |
+| [ ] G04 | Purchase            | Print variants: PurcBillA4, PurcBillA4Gst, OldItmSaleVch, KrRecVch; duplicate print                          | M    | WP-P1         |
+| [ ] G05 | Purchase Rtn        | Employee code prefill/help/mandatory; year and type-B refusals                                               | S    | WP-T1 / WP-X1 |
+| [ ] G06 | Sales Order         | Linked URD purchase from old gold on a 'T' book (D2); delete removes linked purchase                         | M    | WP-T3         |
+| [ ] G07 | Sales Order         | Employee field + mandatory; cash received limit; type B; last-year confirm (Q14)                             | S    | WP-T3         |
+| [ ] G08 | Sales Order         | Order print: old-item (SL_PR_DETL) section                                                                   | S    | WP-P1         |
+| [ ] G09 | Sales               | Year-range refusal (sales.ts never calls assertFiscalDateTx); type B                                         | S    | WP-X1         |
+| [ ] G10 | Sales Return        | Print variants SalesRtnA4Gst / SalesRtnA4 (after B03)                                                        | M    | WP-P1         |
+| [ ] G11 | Wh Sales            | Import approval-issued tags (IsuNo, F1 AprTag, "All Approval Tag … Import?", APR_DETL/BAR_DETL updates)      | M    | WP-T4         |
+| [ ] G12 | Wh Sales            | Order-reserved tags F1 list                                                                                  | S–M  | WP-T4         |
+| [ ] G13 | Wh Sales            | Import from Wh Quotation (BtnQtion)                                                                          | M    | WP-T4         |
+| [ ] G14 | Wh Sales            | Print layout choice, duplicate print                                                                         | S    | WP-P1         |
+| [ ] G15 | Hallmark Sale (Q01) | Linked Gold/Silver URD purchase from old gold                                                                | M    | WP-T5         |
+| [ ] G16 | Hallmark Sale       | Totals rows: Order Amt, Old Silver, Scheme, Cash Paid, Kasar, Os; UPI and credit-note grids; approval import | M    | WP-T5         |
+| [ ] G17 | Hallmark Sale       | Print choice (RtlHuidPrint / cboPrintfile), print-rights gate                                                | S    | WP-T5         |
+
+### 7.2 Cash, bank, contra, stock and approval vouchers
+
+| ID      | Menu                               | Gap                                                                                         | Size | Lane  |
+| ------- | ---------------------------------- | ------------------------------------------------------------------------------------------- | ---- | ----- |
+| [ ] G20 | Bank Received / Payment            | Per-row Chq No, Clearing Dt, Charges, Kasar, Remark in the grid (API already supports them) | M    | WP-V1 |
+| [ ] G21 | Cash/Bank                          | Saved-voucher cheque print (ChqPrint<book>) after reopening                                 | S    | WP-V1 |
+| [ ] G22 | Cash/Bank, Contra, stock, approval | Per-voucher USER_UPDATE / USER_DELETE override (only sales honour it)                       | M    | WP-X1 |
+| [ ] G23 | Contra, Fine Jv                    | RE_TRFR data-transfer flag                                                                  | S    | WP-V2 |
+| [ ] G24 | Fine Jv                            | Reopen of a both-sides row 1 shows net fine only (verify against desktop GROUP BY)          | S    | WP-V2 |
+| [ ] G25 | Approval Isu/Rtn                   | Image capture panel (save/capture/delete with messages)                                     | M    | WP-V3 |
+| [ ] G26 | Approval Isu                       | Excel export (btnExel)                                                                      | S    | WP-V3 |
+| [ ] G27 | Approval Rtn                       | Pending-issue picker with Issued / Adjusted / Balance                                       | M    | WP-V3 |
+| [ ] G28 | Approval Rtn                       | Tag-scan return across a party's issues; "All Item In This Voucher Import?" Yes/No          | M–L  | WP-V3 |
+| [ ] G29 | Tag Print                          | Crystal label positions/fonts; physical printer acceptance (K03)                            | M    | WP-P1 |
+
+### 7.3 Masters, openings and tags
+
+| ID      | Menu                                 | Gap                                                                                                                | Size         | Lane          |
+| ------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------ | ------------ | ------------- |
+| [ ] G30 | Party, Address, Employee, Tax, Group | Master prints (AcMast, PartyMast, EmpMast, TaxMast, GroupMast) as web layouts from the desktop report queries (D8) | M (all five) | WP-P1         |
+| [ ] G31 | Party                                | Licence-specific City / City+Mobile checks — check whether any Lite registration uses them                         | S            | WP-M1         |
+| [ ] G32 | Employee                             | F1 account help can create a new account (Q13)                                                                     | S            | WP-M1         |
+| [ ] G33 | Group, Tax                           | N58: company setup seeds no tax/group help accounts (seeding, not the screens)                                     | M            | WP-M1         |
+| [ ] G34 | Tag Opening / Only Tag Entry         | Employee and Narration (BAR_DATA.EMP_CODE, VCH_DESC)                                                               | M            | WP-M2         |
+| [ ] G35 | Tag Opening / Only Tag Entry         | Save refusals: invalid VchNo, company type B, employee mandatory                                                   | S            | WP-M2 / WP-X1 |
+| [ ] G36 | Tag Opening                          | Grid F-keys F2/F3/F5/F6/F8; SL_ORD_DETL.TAG_GEN reset on delete (verify)                                           | S            | WP-M2         |
+| [ ] G37 | Item                                 | Ctrl+O Excel import (covered by Data Import; add key only if wanted)                                               | S            | —             |
+| [ ] G38 | Item Opening                         | Record the "this year's book 000 only" read in desktop-adaptations.md                                              | S            | WP-M1         |
+
+### 7.4 Company utilities
+
+| ID      | Menu         | Gap                                                                                                                                                                                                                                             | Size | Lane         |
+| ------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- | ------------ |
+| [ ] G40 | Company      | Lock Date (B11); data-type names panel (A/B editions, check Lite)                                                                                                                                                                               | S    | WP-C1        |
+| [ ] G41 | Year Create  | Verify year-scoped rows (RATE_MAST etc.) behave like the desktop's new-year database; record the desktop's Delete bug as not ported                                                                                                             | S    | WP-C1        |
+| [ ] G42 | Balance TrFr | ITEM_MAST.AVG_* recompute before carry (verify next-year average touch); WP-23 Q4/Q6                                                                                                                                                            | M    | WP-C1        |
+| [ ] G43 | Books        | Blank CUR_USE treated as active — confirm against CurBookHelp; BOOK_IDTL baselines for older families                                                                                                                                           | S–M  | WP-C1        |
+| [ ] G44 | User Create  | Menu Update (Q02); Data Reset Pwd (dormant)                                                                                                                                                                                                     | S    | WP-C1        |
+| [ ] G45 | Data Refresh | Account families still missing: Sales Return, Purchase Return, Sales Order + order adjust, Schm/Schm_Adj, Oth_Purc, Labour, Tag_Split, Stk_InOut, OldSale, Approval, Wholesale, Order Cancel (each: shared builder + check + DB suite + replay) | L    | WP-D1, WP-D2 |
+| [ ] G46 | Data Refresh | Apply for Purchase (replay clean) and Sales (money identical; keys rewritten per D10)                                                                                                                                                           | S    | WP-D1        |
+| [ ] G47 | Data Refresh | Stock side (~75 Ac_Stock builders): check first, apply later                                                                                                                                                                                    | L    | WP-D3        |
+| [ ] G48 | Data Refresh | Old Field classification; undo of an applied run                                                                                                                                                                                                | M    | WP-D3        |
+| [ ] G49 | Data Import  | Real Lite Soft `.mdb` never tested (K02)                                                                                                                                                                                                        | S    | WP-C3        |
+
+### 7.5 Reports
+
+| ID      | Menu                               | Gap                                                                                                                                                                                          | Size | Lane  |
+| ------- | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- | ----- |
+| [ ] G50 | Ledger Report                      | UI sends only view/acCode/from/to/withZero/fineType; desktop filters Type, Ac Group, Khata, Ref by, City, Area, State, Balance Type, Opening Balance, Half Month, Gold Col (API parses most) | M    | WP-R1 |
+| [ ] G51 | Ledger Report                      | Voucher zoom for all ~25 desktop voucher forms (only Fine Jv zooms); reuse the HUID zoomHandler                                                                                              | S–M  | WP-R1 |
+| [ ] G52 | Ledger Report                      | In Out / Ac Sale / Ac Purc; fine prints Gold/Silver; voucher-wise summaries; JmaUdr; OP_LDR ageing union (WP-20 study gaps 1–8)                                                              | M–L  | WP-R1 |
+| [ ] G53 | Sales Report                       | 7 of 13 buttons disabled: Sales Bill, Wh Sales, Cash/Bank Bill, Wh Summ, Emp WhSales, Counter Sales, Labour Work                                                                             | L    | WP-R2 |
+| [ ] G54 | Sales / Order Report               | PDF output (grid/CSV/XLSX only today)                                                                                                                                                        | M    | WP-R2 |
+| [ ] G55 | Stock Report                       | LC box; print content per dimension (D8); EMP ISU adjustment (verify)                                                                                                                        | S–M  | WP-R1 |
+| [ ] G56 | Tag Stock                          | Counter print (CntrTagSumRpt / CntrTagStkRpt); Zero Tag Id and Tag Less 2 Time checks                                                                                                        | M    | WP-R1 |
+| [ ] G57 | Gst Report                         | Statutory prints Gstr 1 / Gstr 2 / Gstr 3 (renderGstr1Doc exists, unused here)                                                                                                               | M    | WP-R3 |
+| [ ] G58 | Purchase Rpt / Approval Rpt / HuId | Print content checks vs desktop report queries; Approval Rpt NULL-tag footer and decimals (Q08)                                                                                              | S    | WP-R2 |
+
+### 7.6 Cross-cutting
+
+| ID      | Gap                                                                                                                                                                                                                     | Size | Lane  |
+| ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- | ----- |
+| [ ] X01 | One shared "save guards" module for the desktop refusals repeated across forms: voucher date in the current year, company type B (Q12), employee code mandatory, cheque/card needs bank, current voucher number changed | S–M  | WP-X1 |
+| [ ] X02 | Per-voucher USER_UPDATE/USER_DELETE override everywhere (G22)                                                                                                                                                           | M    | WP-X1 |
+| [ ] X03 | WhatsApp share button on voucher prints (D6), last                                                                                                                                                                      | S    | WP-P2 |
+| [ ] X04 | Consolidate every deliberate difference into `desktop-adaptations.md` (today it lists only Wh interest and Company reset; others are scattered in study notes)                                                          | S    | WP-A1 |
+| [ ] X05 | Update `menu-catalog.jsonl` gap texts that are stale (Year Create, User Create, Purchase, Sales Order, Wh Sales, Stock Report, Tag Stock, HuId, Approval Isu)                                                           | S    | WP-A1 |
+
+---
+
+## 8. Blockers (need something only the owner or the hardware can provide)
+
+| ID  | Blocker                                                                                                                | What unblocks it                                                              | Affects                |
+| --- | ---------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ---------------------- |
+| K01 | Desktop print layouts for the five master prints, if more than the report query is wanted                              | D8 says query content is enough; only needed if the owner wants closer copies | G30                    |
+| K02 | A Lite Soft `.mdb` sample for Data Import                                                                              | Owner provides one (sanitised)                                                | G49                    |
+| K03 | Physical label printer for Tag Print acceptance                                                                        | A printer on the Windows machine                                              | G29                    |
+| K04 | Desktop runtime on Windows for side-by-side keyboard/layout checks (Enter flow per cell, F-keys, focus after messages) | The new Windows machine with the desktop installed                            | wave 4 keyboard walk   |
+| K05 | Sanitised real desktop backup (.BAK) for the cutover dry run (WP-53)                                                   | Owner                                                                         | readiness              |
+| K06 | Repository is public while `SECURITY-NOTICE.md` requires private, and real desktop data files are in history           | Owner's call (said they will handle it)                                       | none of the build work |
+
+---
+
+## 9. Waves and work packages
+
+Rules for parallel work: one WP = one Kiro session = one branch `agent/<wp-id>-<slug>` = one worktree = one PR.
+WPs in the same wave touch **different files** (see "Owns"); shared hot spots are listed in §10.4. A WP that must
+touch a file another live WP owns waits or is merged first.
+
+### Wave 0 — foundations (run first, 3 sessions, ~2 hours)
+
+| WP    | Scope                                                                                                                                                                                                                                     | Owns                                                                  | Closes                                                                  |
+| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| WP-A1 | Hygiene: Lite menu Purchase Rpt route; Lite-edition test tenant + a Lite browser pass and probe; adaptations doc consolidation; stale catalog texts; flaky/portable test fixes                                                            | `lib/liteMenus.ts`, test fixtures/harness, docs                       | B01, U01, U23, U24, X04, X05                                            |
+| WP-A2 | Shared transaction shell for 1366×768: compact header band, grid gets the space, one bottom action bar (Print, Save, Cancel, Delete, Exit + Alt mnemonics), compact F-key strip, initial focus on the first field, one typed date control | `components/` shell/layout pieces, `FormKeys.tsx`, CSS                | U02 (shared part), U03, U04, U05, U08, U09                              |
+| WP-X1 | Shared save guards + per-voucher USER_UPDATE/DELETE override, adopted by every writer                                                                                                                                                     | new `modules/shared/saveGuards.ts`, writer call sites (one line each) | X01, X02, G02, G05 (refusals), G07 (refusals), G09, G22, G35 (refusals) |
+
+WP-A2 lands before the screen lanes adopt it; lanes then switch their screen to the shell and fix their own
+overflow (U02 per screen).
+
+### Wave 1 — screens and writers (8–10 sessions in parallel)
+
+| WP    | Scope                                                    | Owns                                                                          | Closes                                                       |
+| ----- | -------------------------------------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| WP-T1 | Purchase + Purchase Rtn writers/screens                  | `modules/purchase/*`, `txn/purchase*`, `txn/purchase-return`                  | B06, B07, B15, G01, G03, G05, U13 (purchase), U14 (purchase) |
+| WP-T2 | Sales Return                                             | `modules/sales/salesReturn*`, `saleReturn*`, `txn/sale-return`                | B03, B04, B16, U20, U14 (return) + unblocks 3 browser cases  |
+| WP-T3 | Sales + Sales Order                                      | `modules/sales/sales.ts`, `salesOrder*`, `txn/sales`, `txn/sales-order`       | B13, B14, G06, G07, U14 (order)                              |
+| WP-T4 | Wh Sales                                                 | `modules/sales/wholesale*`, `txn/wholesale-sale`                              | B05, G11, G12, G13, U14 (Wh)                                 |
+| WP-V1 | Cash/Bank vouchers                                       | `modules/finance/cashBank*`, `PaymentForm.tsx`                                | B08, B09, G20, G21, U11                                      |
+| WP-V2 | Contra, Fine Jv, Order Cancel                            | `modules/finance/contra*`, `fineJv*`, `sales/orderCancel*`, their pages       | U10, U16, G23, G24                                           |
+| WP-V3 | Approval Isu + Rtn                                       | `modules/approval*`, `ApprovalVoucherForm.tsx`, `ApprovalGrid.tsx`            | U06, U15, G25, G26, G27, G28                                 |
+| WP-M1 | Masters + Party Opening + Daily Rate                     | `modules/masters/*`, `finance/partyOpening.ts`, master pages, daily-rate page | B19, U12, U22, G31, G32, G33, G38                            |
+| WP-M2 | Tag Opening / Only Tag Entry / Tag Cancel / Stock Adjust | `modules/stock/*`, their pages                                                | B18, U13 (tag), U17, U18, U21, G34, G35, G36                 |
+| WP-C1 | Company, Year Create, Balance TrFr, Books, User Create   | their modules/pages                                                           | B11, U19, G40–G44                                            |
+
+### Wave 2 — reports and Data Refresh (6 sessions)
+
+| WP    | Scope                                                                                                            | Owns                                                                      | Closes                       |
+| ----- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | ---------------------------- |
+| WP-R1 | Ledger Report, Stock Report, Tag Stock                                                                           | `reports/account-ledger`, `stock-report`, `tag-stock` + their API modules | U07, G50, G51, G52, G55, G56 |
+| WP-R2 | RP_ALL family: Sales, Purchase, Approval, Order reports                                                          | `modules/reports/rpAll*`, those pages                                     | B10, G53, G54, G58           |
+| WP-R3 | Cash Bank report (rebuild from RP_CASH_BANK) + Gst prints                                                        | new `reports/cash-book` page + API; gst docs                              | B02, G57                     |
+| WP-D1 | Data Refresh Account: enable Purchase + Sales apply; Sales Return + Purchase Return families                     | `modules/utilities/accountRefresh.ts` registry + new `*Refresh.ts`        | G45 (part), G46              |
+| WP-D2 | Data Refresh Account: order, order adjust, approval, wholesale, labour, tag split, stock in/out, scheme families | new `*Refresh.ts` per family                                              | G45 (rest)                   |
+| WP-D3 | Data Refresh Stock check (preview), Old Field classification, undo of a run                                      | `modules/utilities/stockRefresh*`, `dataRefreshOps.ts`                    | G47, G48                     |
+
+Data Refresh families follow the proven recipe (Purchase #327, Sales #328): extract the writer's posting into a
+pure builder both the writer and the check call → derive from stored rows → `unverified` (never a guess) for shapes
+the stored rows cannot settle → fixture DB suite (UTC + Asia/Kolkata) → real-year replay with
+`integration/replay-check/account-check.mjs` → Apply only per D11.
+
+### Wave 3 — prints, Hallmark Sale, restore, share (4 sessions)
+
+| WP    | Scope                                                                                               | Closes                       |
+| ----- | --------------------------------------------------------------------------------------------------- | ---------------------------- |
+| WP-P1 | Print content parity (D8): purchase/sales-return/order/Wh variants, master prints, Tag Print labels | G04, G08, G10, G14, G29, G30 |
+| WP-T5 | Hallmark Sale (if Q01 = in scope)                                                                   | B17, G15, G16, G17           |
+| WP-C3 | Data Backup restore; Lite Soft import against a real `.mdb` (K02)                                   | B12, G49                     |
+| WP-P2 | WhatsApp share button (D6)                                                                          | X03                          |
+
+### Wave 4 — verification (Claude main agent + 3–4 sessions)
+
+Nothing is "done" until this wave passes. See §12.
+
+### Wave 5 — readiness for real businesses (after the build)
+
+Cutover dry run from a sanitised .BAK (K05, WP-53), backup/restore drill, performance with a real year, security
+review (WP-51 findings F-01, F-02, F-12), UAT with the owner. SaaS admin, plans and billing come after this plan.
+
+---
+
+## 10. Process
+
+### 10.1 Roles
+
+- **Claude main agent (Windows):** owns this file; launches Kiro sessions with the brief below; reviews every PR
+  against the desktop source (not just CI); runs the verification wave; merges per D12; keeps §5–§8 ticked; asks
+  the owner the §4 questions when they become blocking.
+- **Kiro sessions:** implement one WP each, test-first, under `AGENTS.md` and the `.kiro/steering` and
+  `.kiro/skills` already in the repo (datacare-test-first, datacare-verify-before-done, datacare-feature-browser-
+  validation, datacare-debug, datacare-e2e-visual).
+- **OpenCode:** bulk, low-risk tasks: stale catalog texts, adaptation-doc entries, message-text sweeps, test
+  hardening, screenshot reviews.
+
+### 10.2 Session brief (fill in per WP)
+
+```
+You are implementing <WP-ID> of orchestration/LITE-FINISH-PLAN.md in DataCare-Web.
+Read AGENTS.md, then the plan's §1 (goal and adaptation rule) and your WP row in §9.
+Your items: <IDs with their rows from §5-§8>.
+Authority: the desktop source unified/src/csharp/DataCareNext/ (read-only). Copy its behaviour; record any
+deliberate difference in docs/handbook/web/desktop-adaptations.md.
+Work only in your worktree on branch agent/<wp-id>-<slug>. You own: <files>. Do not edit other WPs' files; if you
+must, stop and report.
+Definition of done: each item has (1) the fix, (2) a DB test for any writer change (write-set rows), (3) a browser
+case in web/apps/web/test/features/modules/<module>.mjs for any screen change, run at 1366x768, (4) desktop
+message texts verbatim, (5) prettier, typecheck, kernel conformance, posting-literal and size-budget gates green,
+(6) the plan rows ticked. Never use --no-verify, never push to main, never force-push.
+Open a PR titled "<type>(<area>): <summary> (<WP-ID>)" with "Closes: <IDs>" and the test evidence.
+```
+
+### 10.3 Verifying a PR (Claude main agent)
+
+1. Read the desktop lines each closed item cites; check the web change does the same thing.
+2. CI green: `quality`, `static-gates`, `Real-stack browser journeys`. G5 parity is red by design.
+3. For writers: run the module's DB tests locally; for Data Refresh families also the real-year replay.
+4. For screens: open the screen at 1366×768 as a **Lite** tenant (probe or by hand); check focus, Enter flow, no
+   clipped controls, action bar.
+5. Merge (squash). Rebase stacked branches as origin/main + own commits.
+
+### 10.4 Merge hot spots (known conflict files)
+
+- `web/apps/api/test/routePolicy.test.ts` route count and `routePolicy.ts` DELETE_POST_ROUTES: additive; recount.
+- `web/parity/kernel-conformance-baseline.json`: shrink-only; a moved rounding site renames its entry.
+- `web/apps/api/test/postingAccountLiterals.test.ts` REMAINING per file, total ≤ 32: no new literals.
+- `scripts/check-size-budget.mjs`: 1,500 lines per file; split before you grow.
+- `web/apps/web/test/features/baseline.json`: shrink-only.
+- Browser-test gate: a production file change needs its module's browser test changed, or a
+  `Browser-Test-Exempt: <reason>` line in the PR body (then push again; the gate reads the body at run time).
+- Prisma: `prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code` must be clean;
+  hand-edit relations (avoid `prisma format` reformatting unrelated models).
+
+### 10.5 Commands (from `web/`)
+
+```
+pnpm install --frozen-lockfile
+TURBO_CACHE_DIR=$PWD/.turbo/cache pnpm exec turbo run build --filter=@datacare/api...
+PARITY_TEST_PORT=55441 PARITY_TEST_PROJECT=<name> node scripts/parity-test-env.mjs -- pnpm --filter @datacare/api exec vitest run <filters>
+ALLOW_SKIP_DB_TESTS=1 pnpm --filter @datacare/api exec vitest run <files>
+API_ORIGIN=http://127.0.0.1:<api> pnpm --filter @datacare/web build
+env PARITY_TEST_PORT=.. PARITY_TEST_PROJECT=.. PARITY_API_PORT=<api> PARITY_WEB_PORT=<web> FEATURE_E2E_MODULES=<ids> \
+  node scripts/parity-test-env.mjs -- node apps/web/test/features/run-features.mjs
+env PROBE_OUT=<dir outside repo> PARITY_...=.. node scripts/parity-test-env.mjs -- node apps/web/test/features/run-visual-probe.mjs
+node scripts/check-size-budget.mjs
+```
+
+Each parallel session needs its own `PARITY_TEST_PORT`, `PARITY_TEST_PROJECT`, API and web ports.
+
+---
+
+## 11. Credit budget (Kiro)
+
+Assumed cost per item including tests and one rework: S ≈ 40, M ≈ 150, L ≈ 400 credits.
+
+| Wave                                    | Items                           | Estimate                     |
+| --------------------------------------- | ------------------------------- | ---------------------------- |
+| 0 Foundations                           | 3 WPs (one M shell, two S–M)    | 1,000                        |
+| 1 Screens and writers                   | ~70 items, mostly S, ~18 M      | 6,500                        |
+| 2 Reports and Data Refresh              | ~20 items incl. 4 L             | 5,000                        |
+| 3 Prints, Hallmark Sale, restore, share | ~12 items                       | 2,500                        |
+| 4 Verification fixes                    | what the walk finds             | 2,500                        |
+| Reserve                                 | rework, conflicts, flaky reruns | 3,500                        |
+| **Total**                               |                                 | **≈ 21,000** (within 20–25k) |
+
+The main agent tracks actual credits per WP and rebalances after wave 1.
+
+---
+
+## 12. Test and measurement plan (wave 4, and before calling Lite done)
+
+| Check                     | How                                                                                                                                                 | Pass criterion                                                                        |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| API + DB                  | full `vitest run` with database                                                                                                                     | 100% pass                                                                             |
+| Browser, All edition      | full feature suite (CI)                                                                                                                             | 0 failing; blocked list shrinks to owner-only items                                   |
+| Browser, **Lite** edition | same suite as a Lite tenant (WP-A1)                                                                                                                 | 0 failing; sidebar shows exactly the 49 menus                                         |
+| Layout                    | `run-visual-probe.mjs` at 1366×768, Lite tenant                                                                                                     | 0 console/API errors, 0 clipped controls, first field focused on every voucher screen |
+| Keyboard walk             | per voucher screen: Enter through every field, F1 helps, F-keys, Esc, Alt mnemonics, focus after each message — side by side with the desktop (K04) | matches the desktop or is a recorded adaptation                                       |
+| Calculations              | golden vectors vs the desktop code (.NET 4.8 on Windows, WP-40/41) for sale, purchase, return, order, wholesale lines and totals                    | identical to the paisa/milligram                                                      |
+| Postings                  | real-year replay per Data Refresh family (`account-check.mjs`, `sales-money.mjs`)                                                                   | 0 `differs` beyond D10 key renumbering                                                |
+| Prints                    | every print path renders, has the desktop report's fields and totals (D8)                                                                           | checklist per print                                                                   |
+| Reports                   | each report's totals vs the desktop query on the replay tenant                                                                                      | equal                                                                                 |
+| Multi-tenant              | second-tenant isolation cases (existing harness)                                                                                                    | no cross-tenant rows                                                                  |
+| Performance               | a real year loaded; open each screen, run each report                                                                                               | screen < 1.5 s, report < 3 s on the Windows machine                                   |
+
+---
+
+## 13. Moving to the Windows machine
+
+1. Install Git, Node 24 (nvm-windows or volta), pnpm, Docker Desktop (WSL 2 backend), Chrome, Kiro, Claude Code.
+2. Clone `yaxit24/DataCare-Web`; `cd web && pnpm install --frozen-lockfile`; build API and web as in §10.5.
+3. Start Docker; run one DB test file and one browser module to prove the stack.
+4. Desktop data for replays: restore `unified/database/backups/Next24.mdf/.ldf` (real files, not LFS pointers) into a
+   local SQL Server container on 127.0.0.1:14339 as database `Next24M`; keep the generated SA password in a file
+   outside the repo (`ORACLE_MSSQL_PASSWORD_FILE`). Never commit the data or the password; outputs stay outside
+   the repo; only aggregates are reported.
+5. Install the desktop app (DataCareSetup) for side-by-side checks (K04) and the .NET 4.8 oracle (WP-40/41).
+6. The main agent's memory does not travel: this file, `AGENTS.md`, `orchestration/PLAN.md` and
+   `docs/handbook/web/*` carry the context. Owner decisions are in §3.
