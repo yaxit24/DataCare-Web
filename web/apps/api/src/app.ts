@@ -69,6 +69,7 @@ import {
   PrincipalUnavailableError,
   type Principal,
 } from './modules/rbac/authorization.js';
+import { voucherRightFlag } from './modules/shared/saveGuards.js';
 import {
   isRouteAuthorizedMarker,
   MASTER_FORM_BY_NAME,
@@ -506,6 +507,45 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
     }
   };
 
+  /** G22: the per-voucher USER_UPDATE / USER_DELETE override of a refused update or delete (saveGuards.ts). */
+  const voucherOverrideAllows = async (
+    req: FastifyRequest,
+    policy: RoutePolicy,
+    form: string,
+    principal: Principal,
+  ): Promise<boolean> => {
+    const action = policy.action;
+    if (action !== 'update' && action !== 'delete') return false;
+    const vchNo = (req.params as Record<string, unknown> | undefined)?.vchNo;
+    const scope = (req as RequestState).businessScope;
+    if (vchNo == null || !scope?.coBook || !scope.coYear) return false;
+    try {
+      await authorizeForm(prisma, {
+        tenantId: scope.tenantId,
+        lcCode: scope.lcCode,
+        principal,
+        form,
+        action: 'read',
+        adminOnly: policy.adminOnly,
+      });
+    } catch (error) {
+      if (error instanceof FormForbiddenError) return false;
+      throw error;
+    }
+    return voucherRightFlag(
+      prisma,
+      {
+        tenantId: scope.tenantId,
+        coCode: scope.coCode,
+        lcCode: scope.lcCode,
+        coYear: scope.coYear,
+        coBook: scope.coBook,
+      },
+      vchNo,
+      action,
+    );
+  };
+
   app.addHook('preHandler', async (req: FastifyRequest, reply: FastifyReply) => {
     const policy = (req.routeOptions.config as any)?.authorizationPolicy as RoutePolicy | undefined;
     if (!policy) {
@@ -564,14 +604,25 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
             .code(403)
             .send({ error: 'forbidden', form: 'unresolved', action: policy.action });
         }
-        await authorizeForm(prisma, {
-          tenantId: s.tenantId,
-          lcCode: s.lcCode,
-          principal,
-          form,
-          action: policy.action!,
-          adminOnly: policy.adminOnly,
-        });
+        try {
+          await authorizeForm(prisma, {
+            tenantId: s.tenantId,
+            lcCode: s.lcCode,
+            principal,
+            form,
+            action: policy.action!,
+            adminOnly: policy.adminOnly,
+          });
+        } catch (error) {
+          // G22 / X02: TR_SALE.cs:15070 (save) and :16310 (delete), the same in every voucher form: a user without
+          // the form's Edit / Delete right may still save or delete a voucher whose own USER_UPDATE / USER_DELETE
+          // is 'Y'. The form itself must still be open to the user (View).
+          if (
+            !(error instanceof FormForbiddenError) ||
+            !(await voucherOverrideAllows(req, policy, form, principal))
+          )
+            throw error;
+        }
       }
       if (policy.kind === 'form' || policy.businessScope)
         await assertBooksMatchSessionType(prisma, s as any, booksOfRequest(req));

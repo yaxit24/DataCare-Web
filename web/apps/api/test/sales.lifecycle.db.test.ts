@@ -368,6 +368,7 @@ databaseDescribe('database-backed sales voucher lifecycle', () => {
       'TAX_MAST',
       'AC_MAST',
       'CO_SET_NEW',
+      'YEAR_MAST',
       'CO_SET',
       // Seeded by the bill-profit test; every table a DB test writes must be cleaned or a rerun conflicts.
       'RATE_MAST',
@@ -377,6 +378,13 @@ databaseDescribe('database-backed sales voucher lifecycle', () => {
   };
 
   const seed = async (): Promise<void> => {
+    // X01 (WP-X1): the shared save guards read the year's dates; every desktop session has its YEAR_MAST row.
+    await owner.$executeRawUnsafe(
+      `INSERT INTO "YEAR_MAST"(tenant_id,"CO_CODE","CO_YEAR","OP_DATE","CL_DATE") VALUES ($1,$2,$3,'2024-04-01','2025-03-31')`,
+      TENANT,
+      CO,
+      YEAR,
+    );
     await owner.$executeRawUnsafe(
       `INSERT INTO "CO_SET"(tenant_id,"CO_CODE","LOCK_DATE") VALUES ($1,$2,NULL)`,
       TENANT,

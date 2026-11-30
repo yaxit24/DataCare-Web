@@ -1,4 +1,5 @@
 import { withTxBudget } from '../shared/txBudget.js';
+import { assertCommonSaveGuardsTx } from '../shared/saveGuards.js';
 import { formatVoucherNo, nextVoucherNoTx, type VoucherScope } from '../vouchers/numbering.js';
 import { nextHiddenVoucherNoTx, voucherTimestamp } from '../vouchers/lifecycle.js';
 import { issueTagTx } from '../stock/stock.js';
@@ -262,6 +263,12 @@ export async function createPurchaseReturn(
 ): Promise<PurchaseReturnResult> {
   assertReturnRequest(input, lines);
   return withTxBudget(prisma, input.scope.tenantId, 'voucher', async (tx: any) => {
+    // X01: TR_KR_ISU.cs:4965-4977, company type B on a new voucher and the voucher date inside the year.
+    await assertCommonSaveGuardsTx(tx, input.scope as VoucherScope & { coYear: string }, {
+      isNew: true,
+      date: input.vchDate ?? new Date(),
+      noEmployeeField: true,
+    });
     const vchNo = await nextVoucherNoTx(tx, input.scope);
     const bookPolicy = await resolveBookPolicyTx(tx, input.scope, 'PURCHASE RETURN');
     // HD_VCH_NO is the hidden voucher identity that TEMP_BOOK_DATA and the day book join on; Purchase

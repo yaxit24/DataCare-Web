@@ -58,6 +58,7 @@ databaseDescribe('desktop validation wording', () => {
       'GROUP_MAST',
       'TAX_MAST',
       'AC_MAST',
+      'YEAR_MAST',
       'CO_SET',
     ]) {
       await owner.$executeRawUnsafe(`DELETE FROM "${table}" WHERE tenant_id=$1`, TENANT);
@@ -65,6 +66,13 @@ databaseDescribe('desktop validation wording', () => {
   };
 
   const seed = async (defaulter: 'Y' | 'N'): Promise<void> => {
+    // X01 (WP-X1): the shared save guards read the year's dates; every desktop session has its YEAR_MAST row.
+    await owner.$executeRawUnsafe(
+      `INSERT INTO "YEAR_MAST"(tenant_id,"CO_CODE","CO_YEAR","OP_DATE","CL_DATE") VALUES ($1,$2,$3,'2024-04-01','2025-03-31')`,
+      TENANT,
+      CO,
+      YEAR,
+    );
     await owner.$executeRawUnsafe(
       `INSERT INTO "CO_SET"(tenant_id,"CO_CODE","LOCK_DATE") VALUES ($1,$2,NULL)`,
       TENANT,
