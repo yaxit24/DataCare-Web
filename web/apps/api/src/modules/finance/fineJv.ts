@@ -33,6 +33,7 @@ import {
   voucherKey,
   type VoucherIdentity,
 } from './lifecycle.js';
+import { reTransferredTx } from './contra.js';
 
 /**
  * Fine Jv Entry (desktop TR_CONTRA with FormMainBook = 'FINE JV', opened by MDI_FORM.cs:8360-8365).
@@ -466,6 +467,7 @@ async function writeTx(
     masterNames: Map<string, string | null>;
     metal: 'G' | 'S';
     empCode: string;
+    reTrfr?: 'Y' | 'N';
   },
 ): Promise<FineJvResult> {
   const { scope, book, identity, grid, metal, empCode } = ctx;
@@ -487,6 +489,8 @@ async function writeTx(
     MAIN_USER: identity.mainUser || null,
     // TR_CONTRA.cs:2805, :2814-2815, :2872-2875: every save clears the transfer and per-voucher rights flags.
     DATA_TRFR: 'N',
+    // TR_CONTRA.cs:2806-2812: 'Y' when the reopened voucher had been transferred.
+    RE_TRFR: ctx.reTrfr ?? 'N',
     USER_UPDATE: 'N',
     USER_DELETE: 'N',
   };
@@ -561,7 +565,8 @@ async function sourceRowsTx(
 ): Promise<SourceRow[]> {
   return tx.$queryRawUnsafe(
     `SELECT "SR_NO","VCH_NO","VCH_DATE"::text,"VCH_TIME","HD_VCH_NO","MAIN_USER","CRDR_TYPE","LDR_TYPE",
-            "AC_CODE","AC_NAME","LD_CODE","DR_AMT","CR_AMT","DR_FINE","CR_FINE","IT_TYPE","IT_DESC","EMP_CODE"
+            "AC_CODE","AC_NAME","LD_CODE","DR_AMT","CR_AMT","DR_FINE","CR_FINE","IT_TYPE","IT_DESC","EMP_CODE",
+            to_char("VCH_TIME",'HH24:MI:SS') AS vch_time
        FROM "CONTRA_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4
          AND "CO_BOOK"=$5 AND "VCH_NO"=$6 ORDER BY "SR_NO"${lock ? ' FOR UPDATE' : ''}`,
     scope.tenantId,
@@ -624,6 +629,19 @@ export function fineJvGridOfRows(rows: SourceRow[], voucherNo: string): FineJvGr
   ];
 }
 
+/**
+ * G24: the Sum CrFine and Sum DrFine the desktop shows in row 1's two fine columns on reopen (TR_CONTRA.cs:2467 groups
+ * the LDR_TYPE '1' mirror records, :2500-2513 formats `CrFine` and `DrFine` into columns 5 and 6). A row 1 paired with
+ * rows on both sides carries both; the grid line's own `fine` stays the net on row 1's side, which a save needs.
+ */
+export function fineJvRowOneFine(rows: SourceRow[]): { cr: number; dr: number } {
+  const mirrors = rows.filter((r) => text(r.LDR_TYPE) === '1');
+  return {
+    cr: r3(mirrors.reduce((sum, r) => sum + num(r.CR_FINE), 0)),
+    dr: r3(mirrors.reduce((sum, r) => sum + num(r.DR_FINE), 0)),
+  };
+}
+
 export async function getFineJv(p: any, s: VoucherScope, x: number | string) {
   completeFinanceScope(s);
   const no = formatVoucherNo(x);
@@ -638,11 +656,13 @@ export async function getFineJv(p: any, s: VoucherScope, x: number | string) {
       hiddenVoucherNo: text(header.HD_VCH_NO),
       mainUser: text(header.MAIN_USER),
       vchDate: toIsoDate(header.VCH_DATE),
+      vchTime: text(header.vch_time),
       // TR_CONTRA.cs:2430-2437 selects Silver for IT_TYPE 'S', otherwise Gold.
       metal: text(header.IT_TYPE).toUpperCase() === 'S' ? 'S' : 'G',
       empCode: text(header.EMP_CODE),
       bookName: book.name,
       lines: fineJvGridOfRows(rows, no),
+      rowOneFine: fineJvRowOneFine(rows),
     };
   });
 }
@@ -678,6 +698,8 @@ export async function editFineJv(p: any, i: FineJvInput, x: number | string) {
         requestedDate: date,
       });
       const resolved = await resolveGridTx(tx, i.scope, lines, savedGrid);
+      // TR_CONTRA.cs:2454-2457, :2806-2812: a transferred voucher is saved back with RE_TRFR 'Y'.
+      const reTrfr = await reTransferredTx(tx, i.scope, voucherNo);
       await replaceWriteSetTx(
         tx,
         i.scope,
@@ -685,7 +707,15 @@ export async function editFineJv(p: any, i: FineJvInput, x: number | string) {
         identity.hiddenVoucherNo,
         WRITE_TABLES,
       );
-      return writeTx(tx, { scope: i.scope, book, identity, metal, empCode, ...resolved });
+      return writeTx(tx, {
+        scope: i.scope,
+        book,
+        identity,
+        metal,
+        empCode,
+        reTrfr,
+        ...resolved,
+      });
     }),
   );
 }
