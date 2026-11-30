@@ -147,7 +147,9 @@ export const partyOpening = {
   inputs: [
     'web/apps/web/test/features/faults.mjs',
     'web/apps/web/app/(app)/txn/ac-opbl/page.tsx',
+    'web/apps/web/app/(app)/txn/ac-opbl/useOpeningContra.ts',
     'web/apps/api/src/modules/finance/partyOpening.ts',
+    'web/apps/api/src/modules/finance/partyOpeningContra.ts',
     'web/apps/api/src/routes/partyOpening.ts',
     'web/apps/web/test/features/modules/partyOpening.mjs',
   ],
@@ -561,7 +563,9 @@ export const partyOpening = {
           const afterRefusals = await opData(ctx);
           assert.deepEqual(afterRefusals, afterNew, 'the refused change and delete wrote nothing');
           assert.equal(
-            requests.filter((r) => r.method === 'POST' && r.status === 200).length,
+            requests.filter(
+              (r) => r.method === 'POST' && r.status === 200 && r.path === '/api/ac-opbl',
+            ).length,
             1,
             'one save went through',
           );
@@ -581,6 +585,166 @@ export const partyOpening = {
       },
     ),
 
+    C(
+      'print.rights-message',
+      'T11',
+      'refusal',
+      'TR_AC_OPBL.cs:2629-2635 BtnPrint_Click only checks UserPrint: without FRM_PRINT it answers "You Have No Print Rights....." and prints nothing; with the right it does nothing',
+      async (ctx) => {
+        await ctx.owner.$executeRawUnsafe(
+          `INSERT INTO "USER_SET"(tenant_id,"CO_CODE","LC_CODE","USER_NAME","MAIN_MENU","SUB_MENU","FRM_VIEW","FRM_EDIT","FRM_DELETE","FRM_PRINT")
+           VALUES ($1,'01','01',$2,'Master','Party Opening','Y','N','N','N')`,
+          ctx.tenantId,
+          USERS.clerk.user,
+        );
+        try {
+          const { page } = await ctx.session(as(USERS.clerk.user));
+          await openScreen(page);
+          await page.waitForLoadState('networkidle');
+          await page.getByRole('button', { name: 'Print', exact: true }).click();
+          const refused = page
+            .locator('.msg.err')
+            .filter({ hasText: 'You Have No Print Rights.....' });
+          await refused.waitFor();
+          assert.equal((await refused.innerText()).trim(), 'You Have No Print Rights.....');
+          const admin = (await ctx.session()).page;
+          await openScreen(admin);
+          await admin.waitForLoadState('networkidle');
+          await admin.getByRole('button', { name: 'Print', exact: true }).click();
+          assert.equal(
+            await admin.locator('.msg.err').count(),
+            0,
+            'a user with the Print right sees no refusal',
+          );
+          return {
+            observation:
+              'Print without FRM_PRINT answers the desktop text; with the right it does nothing',
+            expected: 'You Have No Print Rights.....',
+            database: { unchanged: true },
+          };
+        } finally {
+          await ctx.owner.$executeRawUnsafe(
+            `DELETE FROM "USER_SET" WHERE tenant_id=$1 AND "USER_NAME"=$2 AND "SUB_MENU"='Party Opening'`,
+            ctx.tenantId,
+            USERS.clerk.user,
+          );
+        }
+      },
+    ),
+    C(
+      'contra.opening-location-wise',
+      'T02',
+      'mutation',
+      'TR_AC_OPBL.cs:2246 runs OpStk_Val when the form loads (:3314-3360): with more than one location it asks "Are You Sure To insert Opning blance Entry In Contra Data  Location Wise...?" (:3321), then for a BAL_GR row whose CLG_AC has an opening it writes CONTRA_DATA book 017, Cr CLG_AC / Dr OP_AC dated the year\'s opening date, and Contra_Ledr\'s two ledger legs; a later load updates the pair',
+      async (ctx) => {
+        const CLG = PARTY.code;
+        const OPA = PARTIES.bank.code;
+        const owner = (sql, ...p) => ctx.owner.$executeRawUnsafe(sql, ctx.tenantId, ...p);
+        const admin = (await ctx.session()).page;
+        let onDialog;
+        const cleanup = async () => {
+          await owner(`DELETE FROM "BAL_GR" WHERE tenant_id=$1 AND "CLG_AC"=$2`, CLG);
+          await owner(`DELETE FROM "AC_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='017'`);
+          await owner(`DELETE FROM "CONTRA_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='017'`);
+          await owner(`DELETE FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='017'`);
+          await owner(`DELETE FROM "LOCT_MAST" WHERE tenant_id=$1 AND "LC_CODE"='99'`);
+        };
+        await cleanup();
+        try {
+          await enter(admin, { amount: '125000', sign: 'D' });
+          await owner(
+            `INSERT INTO "BAL_GR"(tenant_id,"CO_CODE","TRAD_TYPE","TRAD_NAME","CLG_AC","OP_AC") VALUES ($1,'01','E2E','E2E',$2,$3)`,
+            CLG,
+            OPA,
+          );
+          await owner(
+            `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","BOOK_SNAME","BOOK_INOUT","MAIN_BOOK","DATA_TYPE","CUR_USE")
+             VALUES ($1,'01','01','017','Journal','JV','O','CONTRA','A','Y')`,
+          );
+          await owner(
+            `INSERT INTO "LOCT_MAST"(tenant_id,"CO_CODE","LC_CODE","LC_NAME") VALUES ($1,'01','99','SECOND LOCATION')`,
+          );
+          const questions = [];
+          // The harness accepts every dialog; this listener only records the question.
+          onDialog = (dialog) => questions.push(dialog.message());
+          admin.on('dialog', onDialog);
+          const posts = [];
+          admin.on('response', (r) => {
+            if (isApi(r, 'POST', '/ac-opbl/contra-opening')) posts.push(r);
+          });
+          await Promise.all([
+            admin.waitForResponse(
+              async (r) =>
+                isApi(r, 'POST', '/ac-opbl/contra-opening') &&
+                (await r.json().catch(() => ({}))).inserted === 1,
+            ),
+            openScreen(admin),
+          ]);
+          assert.deepEqual(questions, [
+            'Are You Sure To insert Opning blance Entry In Contra Data  Location Wise...?',
+          ]);
+          const contra = () =>
+            ctx.rows(
+              `SELECT "VCH_NO" vch, "SR_NO" sr, "VCH_DATE"::date::text dt, "AC_CODE" ac, "LD_CODE" ld, coalesce("DR_AMT",0)::float dr,
+                      coalesce("CR_AMT",0)::float cr, "CRDR_TYPE" crdr, "VCH_TYPE" vt, "BOOK_NAME" bn
+                 FROM "CONTRA_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='017' ORDER BY "VCH_NO","SR_NO"`,
+            );
+          const ledger = () =>
+            ctx.rows(
+              `SELECT "AC_CODE" ac, coalesce("DR_AMT",0)::float dr, coalesce("CR_AMT",0)::float cr, "BOOK_NAME" bn
+                 FROM "AC_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='017' ORDER BY "LEDR_KEY"`,
+            );
+          const [{ op }] = await ctx.rows(
+            `SELECT y."OP_DATE"::date::text op FROM "YEAR_MAST" y JOIN "OP_DATA" o ON o.tenant_id=y.tenant_id AND o."CO_YEAR"=y."CO_YEAR"
+              WHERE y.tenant_id=$1 AND o."AC_CODE"='${CLG}' LIMIT 1`,
+          );
+          const written = await contra();
+          assert.deepEqual(
+            written.map((r) => [r.vch, r.sr, r.dt, r.ac, r.ld, r.dr, r.cr, r.crdr, r.vt, r.bn]),
+            [
+              ['00001', 1, op, CLG, OPA, 0, 125000, 'Cr', 'JV', 'CONTRA'],
+              ['00001', 2, op, OPA, CLG, 125000, 0, 'Dr', 'JV', 'CONTRA'],
+            ],
+          );
+          assert.deepEqual(
+            (await ledger()).map((l) => [l.ac, l.dr, l.cr, l.bn]),
+            [
+              [CLG, 0, 125000, 'CONTRA'],
+              [OPA, 125000, 0, 'CONTRA'],
+            ],
+          );
+          // The opening changes; the next load of the screen updates the same voucher.
+          await enter(admin, { amount: '90000', sign: 'D' });
+          await Promise.all([
+            admin.waitForResponse(
+              async (r) =>
+                isApi(r, 'POST', '/ac-opbl/contra-opening') &&
+                (await r.json().catch(() => ({}))).updated === 1,
+            ),
+            openScreen(admin),
+          ]);
+          const updated = await contra();
+          assert.deepEqual(
+            updated.map((r) => [r.vch, r.sr, r.dr, r.cr]),
+            [
+              ['00001', 1, 0, 90000],
+              ['00001', 2, 90000, 0],
+            ],
+          );
+          return {
+            observation: `question "${questions[0]}"; pair ${JSON.stringify(written.map((r) => [r.vch, r.sr, r.ac, r.dr, r.cr]))}; updated to 90000 on the next load`,
+            expected:
+              'Cr CLG_AC / Dr OP_AC in book 017 on the year opening date, two legs, one voucher updated in place',
+            database: { contra: updated, ledger: await ledger() },
+            downstream: { ledgerLegs: (await ledger()).length },
+          };
+        } finally {
+          if (onDialog) admin.off('dialog', onDialog);
+          await cleanup();
+          await removeOpening(admin);
+        }
+      },
+    ),
     C(
       'concurrency.last-save-wins',
       'T12',

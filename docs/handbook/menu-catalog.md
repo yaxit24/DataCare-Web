@@ -334,7 +334,7 @@ None. Slice N85 (gap G71) corrected the register to this catalog; `pnpm register
 - **Looks:** SEARCH RECORD box over a Code / Name list on the left; Employee Code, Employee Name, Account Code with the account name, User Name, Amount and Day Hour on the right; Print, Save, Cancel, Delete and Exit along the bottom.
 - **Writes:** EMP_MAST.
 - **Web:** `/masters/employees`; `GET /masters/employee-master`, `GET /masters/employee-master/print`, `GET /masters/employee-master/accounts`, `GET /masters/employee-master/:code`, `POST /masters/employee-master`, `PUT /masters/employee-master/:code`, `DELETE /masters/employee-master/:code`. Can: create, reopen, edit, delete, list.
-- **Remaining:** The EmpMast print layout is not in the repository (Print lists the employees on screen); the help cannot create an account (MsCreat); desktop-runtime comparison remains.
+- **Remaining:** The EmpMast print layout is not in the repository (Print lists the employees on screen); the account help creates an account in a modal (Q13, desktop-adaptations.md); desktop-runtime comparison remains.
 - **Owners:** X10, G38, N58, N77, G224, N211.
 - **Evidence:** [MS_EMP.cs:1144-1725](../../unified/src/csharp/DataCareNext/MS_EMP.cs#L1144-L1725).
 
@@ -455,7 +455,7 @@ None. Slice N85 (gap G71) corrected the register to this catalog; `pnpm register
 - **Looks:** Party Code; Opening Amount, Opening Gold Fine and Opening Silver Fine with Cr/Dr; bill-wise grid; opening list by balance type.
 - **Writes:** OP_DATA, AC_DATA, CONTRA_DATA.
 - **Web:** `/txn/ac-opbl`; `GET /ac-opbl`, `GET /ac-opbl/:acCode`, `POST /ac-opbl`, `DELETE /ac-opbl/:acCode`. Can: create, reopen, edit, delete, list.
-- **Remaining:** Rights and two-session cases are pending; the desktop Print button only checks print rights and prints nothing.
+- **Remaining:** Rights and two-session cases pass. The Print button only checks the print right and prints nothing, as the desktop does. Loading the screen runs the location-wise contra opening (OpStk_Val, book 017) as the desktop does, for the session location and year (desktop-adaptations.md).
 - **Owners:** X16, G27, N51, G29, N52, N59, G209, G210, N199, N200, G211, G225, N212.
 - **Evidence:** [TR_AC_OPBL.md:1-25](../../project-memory/catalogs/forms/TR_AC_OPBL.md#L1-L25).
 
@@ -2205,7 +2205,7 @@ None. Slice N85 (gap G71) corrected the register to this catalog; `pnpm register
 - **Looks:** Rate Master: Vch Date with F1, Gold Rate 10gm, Silver Rate 1Kg and Employee (UAE: purchase and USD rates) above the Sr./GrCode/GrName/Touch/Tax%/Rate10gm/TaxRate/PrTouch/PrRate grid; Save, Delete, Cancel, Print.
 - **Writes:** RATE_MAST, GROUP_MAST, EMP_MAST, BOOK_IDTL.
 - **Web:** `/txn/daily-rate`; `GET /daily-rate`, `GET /daily-rate/dates`, `POST /daily-rate`, `DELETE /daily-rate`, `GET /daily-rate/print`, `GET /daily-rate/labels`. Can: create, reopen, edit, delete, print, list.
-- **Remaining:** The MS_RATE grid, recalculation, scoped save/delete, rights, F1 and RateRpt pass browser cases. Implemented from source (N251, G263): the location-00 save copies the day to every other location for an entitled company, the dashboard shows the Rate_1 to Rate_7 labels, and the harness signs in at location 00. Open: the cross-year collision policy (owner), Ctrl+F1 and grid keys, an operator screen for the entitlement, UAE optional fields in a browser, the external app push and a desktop-runtime comparison; the new browser cases were not all run locally.
+- **Remaining:** The MS_RATE grid, recalculation, scoped save/delete, rights, F1 and RateRpt pass browser cases; Print without the print right and a failing save show the desktop texts. Implemented from source (N251, G263): the location-00 save copies the day to every other location for an entitled company, the dashboard shows the Rate_1 to Rate_7 labels, and the harness signs in at location 00. Open: the cross-year collision policy (owner), Ctrl+F1 and grid keys, an operator screen for the entitlement, UAE optional fields in a browser, the external app push and a desktop-runtime comparison; the new browser cases were not all run locally.
 - **Owners:** G221, N208, X10, P03-02, X08, N29, X33, G263, N251.
 - **Evidence:** [MS_RATE.cs:1752-1832](../../unified/src/csharp/DataCareNext/MS_RATE.cs#L1752-L1832), [MS_RATE.cs:1867-1947](../../unified/src/csharp/DataCareNext/MS_RATE.cs#L1867-L1947), [MS_RATE.cs:2095-2109](../../unified/src/csharp/DataCareNext/MS_RATE.cs#L2095-L2109), [MS_RATE.cs:2314-2368](../../unified/src/csharp/DataCareNext/MS_RATE.cs#L2314-L2368), [page.tsx](../../web/apps/web/app/%28app%29/txn/daily-rate/page.tsx).
 

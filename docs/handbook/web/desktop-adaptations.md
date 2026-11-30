@@ -132,3 +132,39 @@ SELECT r.tenant_id, r."CO_CODE", r."LC_CODE", r."AC_CODE", r."AC_NAME" /* , … 
 Restore parents before children (the company backup's table order, `orderedCompanyTables`). The reset test
 (`companyReset.db.test.ts`) runs this recovery for `AC_DATA` and reads image bytes back the same way. The archive itself is never edited;
 removing it needs `SET LOCAL app.allow_repair_purge = 'on'`.
+
+## Item Opening
+
+The web reads and deletes less than the desktop does, on purpose:
+
+- `DISPLAY_DATA` (`TR_ITM_OPBL.cs:1286`) selects `ITM_OPBL` with `CO_CODE`, `LC_CODE`, `IT_CODE` and `DATA_TYPE`, and takes
+  the first row. An item that has an opening in another year can therefore fill this year's grid and be saved into
+  this year. The web reads only this year's book `000` rows (`web/apps/api/src/modules/stock/itemOpening.ts`).
+- Saving or deleting a type deletes `MAIN_STOCK` and `DM_DATA` rows of book `000` whose voucher number is the type
+  letter (`:1453`). Book `000` also holds Tag Opening's `TAGOP` rows, so the web deletes only the `ITOBL` rows.
+
+## Party Opening contra
+
+`OpStk_Val` (`TR_AC_OPBL.cs:3314-3360`) moves the opening of each `BAL_GR` closing account (`CLG_AC`) to its opening
+account (`OP_AC`) with a book `017` journal voucher dated the year's opening date, and rewrites its ledger legs
+(`Contra_Ledr`, `Ac_Ledr.cs:840-848`). The desktop runs it every time the Party Opening form loads; with more than one
+location it first asks "Are You Sure To insert Opning blance Entry In Contra Data  Location Wise...?" and No stops it.
+The web does the same when the page loads (`POST /ac-opbl/contra-opening`, the question as a browser confirm) with
+three differences:
+
+- the `OP_DATA` row is read for the session's location, year and book `000` (the desktop reads any row of the company,
+  so another location's or year's opening could be posted here);
+- a `BAL_GR` row without a closing or an opening account is skipped (the desktop would write a row with a blank
+  account);
+- the run is one transaction under a lock, so two screens loading at once cannot number the same voucher twice.
+
+Ledger legs are written only for a book `017` that is `MAIN_BOOK` `CONTRA` with `BOOK_INOUT` `O`, as the desktop's
+`INSERT ... SELECT` joins on it; the `CONTRA_DATA` rows are written either way.
+
+## Employee account create
+
+F1 in the Employee account help sets `MsCreat` and opens the Party master window with group 10 (`MS_HELP.cs:2240-2253`,
+`MS_EMP.cs:1659-1665`); when that window saves, `MS_EMP_Activated` (`MS_EMP.cs:1178-1190`) copies the new account into
+the Employee boxes. The web has no MDI windows, so (owner question Q13, default) a modal on the Employee screen saves a
+group 10 account through the Party master's own create route, with its rules and messages, and fills the same boxes.
+F1 in the account box or the New Account button opens it.
