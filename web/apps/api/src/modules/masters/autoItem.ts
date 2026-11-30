@@ -22,8 +22,8 @@ import { insertRowTx } from '../posting/posting.js';
  *
  * Deliberate differences, recorded on the gap: the creation runs in one transaction; a row whose code another group's
  * item already has is refused (the desktop sees only the group's items and inserts a second row with that code); a
- * product code typed into an added row must be in the product master; the web schema has no TAX_FREE_ITEM or
- * EMP_COM_PRC column, which the desktop writes N and 0.
+ * product code typed into an added row must be in the product master. TAX_FREE_ITEM ('N') and EMP_COM_PRC (0) are
+ * written exactly as the desktop does (:2904, :2912).
  */
 export class AutoItemError extends Error {
   constructor(msg: string) {
