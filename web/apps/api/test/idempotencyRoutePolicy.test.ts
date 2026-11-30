@@ -98,6 +98,8 @@ const GUARDED: Record<string, { page: string; sends: RegExp }> = {
 /** WP-04 follow-ups, in the plan's order first (Contra, Sales, Sales Order, ... Tag Cancel), then the rest. */
 const NOT_YET_GUARDED = [
   'POST /contra',
+  // Naturally idempotent: it inserts a balance group's pair once and updates it on every later run (OpStk_Val).
+  'POST /ac-opbl/contra-opening',
   'POST /sales-returns',
   'POST /purchases',
   'POST /purchase-returns',
