@@ -45,7 +45,7 @@ Every Markdown file in the repository, classified by the first matching rule in 
 | `orchestration/roles/*.md` | 12 | procedure | current | — | Role contracts: the instructions the dispatcher gives every worker session of a role (study, cases, tests, implement, ui, verify, records, review, fix, lead). |
 | `orchestration/packets/*.md` | 91 | work packet | current | — | Work packets: one file per worker session, with its scope, reading list, checks and brief. |
 | `orchestration/work/*` | 5 | evidence | evidence | — | What dispatched sessions produced per work package (study, case list, red list, verification). Evidence of what was known and checked; not a status or behaviour authority. |
-| `orchestration/*.md` | 7 | plan | current | — | The orchestration layer: plan, architecture, quality ladder, packet format, worker tools and providers, machine setup. |
+| `orchestration/*.md` | 8 | plan | current | — | The orchestration layer: plan, architecture, quality ladder, packet format, worker tools and providers, machine setup. |
 
 ## Master plan
 

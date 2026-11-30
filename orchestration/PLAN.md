@@ -4,6 +4,10 @@ Written 16 November 2026. This is the plan for **how** the remaining work is car
 already ordered in [`docs/parity/LITE-MASTER-PLAN.md`](../docs/parity/LITE-MASTER-PLAN.md) (the work packages
 WP-00 to WP-56); this plan does not repeat or reorder it.
 
+> **Current work order (30 November 2026):** [`LITE-FINISH-PLAN.md`](LITE-FINISH-PLAN.md) lists every remaining bug,
+> UI inconsistency, gap, owner question and blocker, groups them into waves of parallel work packages, and wins
+> over the order below until it is closed.
+
 Companion documents: [architecture](ARCHITECTURE.md), [quality](QUALITY.md), [packets](PACKETS.md),
 [worker tools and providers](RUNNERS.md), [machine setup](SETUP.md).
 
