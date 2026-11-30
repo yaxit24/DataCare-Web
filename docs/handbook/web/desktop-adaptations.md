@@ -51,6 +51,24 @@ in this order:
 3. The silver-cut steps of `BILL_TOTAL` (`TR_WH_SALE.cs:15462-15593`) include two quirks that write the gold
    fields.
 
+## Transaction shell (WP-A2)
+
+The keys, captions, field order and focus copy the desktop. Only placement and size differ, so the screens fit
+1366×768:
+
+- **Action bar.** The desktop draws Print, Save, Cancel, Delete, Exit (`&Print &Save &Cancel &Delete E&xit`,
+  `TR_SALE.cs:4877-4936`) at the bottom of each form. On the web the bar is fixed to the bottom of the work area
+  (`VoucherChrome`), so it stays visible while the items grid scrolls. Alt+P/S/C/D/X press these buttons
+  (`GlobalFormKeys`). The ◀ ▶ voucher steps moved from the bar to the start of the header band.
+- **MDI shortcuts.** The desktop shows its F-key shortcuts in the MDI menu (`MDI_FORM.cs:5571-5601`). The web
+  shows them as one compact scrolling strip (`FormKeyHints`); the keys are unchanged (`MDI_FORM.cs:12462-12525`).
+- **Date box.** The voucher date is the typed `dd/MM/yyyy` box with `DC_Main.SetDate` on Enter
+  (`DC_Main.cs:1561-1683`, `DesktopDateInput`), as on the desktop. The browser's native date picker is no longer
+  used there.
+- **Initial focus.** As on the desktop (`CurActCtrl = tVchNo`, `TR_SALE.cs:13989`, `TR_PURC.cs:11891`,
+  `TR_CASH.cs:2601`), the cursor starts in Voucher No. A screen can name a different first field with
+  `data-initial-focus`.
+
 ## Company reset
 
 Owner decisions 2026-11-27 and 2026-11-28. Desktop: Ctrl+R on Company → Company shows the "Reset Compnay" box only
