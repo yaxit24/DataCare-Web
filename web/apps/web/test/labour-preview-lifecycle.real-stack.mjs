@@ -14,6 +14,7 @@ import {
   labourPreviewLifecycleTables,
   exerciseLabourPreviewLifecycle,
 } from './labour-preview-lifecycle.journey.mjs';
+import { IS_WIN, killTree } from '../../../scripts/proc.mjs';
 
 // Separate optional runner; every case is mandatory when invoked. No shared16/17-runner edits.
 const root = resolve(
@@ -103,7 +104,8 @@ try {
     {
       cwd: root,
       env: { ...process.env, API_ORIGIN: apiOrigin },
-      detached: true,
+      detached: !IS_WIN,
+      shell: IS_WIN,
       stdio: ['ignore', 'pipe', 'pipe'],
     },
   );
@@ -197,7 +199,7 @@ try {
         server.once('exit', done);
         timer = setTimeout(() => reject(new Error('Next server did not exit after SIGTERM')), 5000);
         try {
-          process.kill(-server.pid, 'SIGTERM');
+          killTree(server, 'SIGTERM');
         } catch (error) {
           if (error.code === 'ESRCH') done();
           else reject(error);

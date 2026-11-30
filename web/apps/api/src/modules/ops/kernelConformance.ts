@@ -132,7 +132,10 @@ const DATE_SLICE =
   /\b(?:String|text|t|txt|str|dbText)\([^()]*(?:[A-Z_]*(?:DATE|DAY)[A-Z_]*|\b[vtforc]d\b|\bed\b|[_\.](?:date|day)\b|[a-z](?:Date|Day)\b|\b(?:date|day|clr|yesterday)\b)[^()]*\)\.slice\(0, ?10\)/;
 
 const isExempt = (concern: KernelConcern, path: string): boolean =>
-  concern.exempt.some((e) => path === e || path.endsWith(`/${e}`));
+  concern.exempt.some((e) => {
+    const p = path.replace(/\\/g, '/');
+    return p === e || p.endsWith(`/${e}`);
+  });
 /** The binding name of a helper declaration, so its identity survives moving within a file. */
 const BINDING_NAME =
   /^\s*(?:export\s+)?(?:const|let|var)\s+(\w+)\s*(?::|=)|^\s*(?:export\s+)?function\s+(\w+)\s*\(/;

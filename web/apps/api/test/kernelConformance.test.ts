@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { dirname, join, relative, resolve } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { round, roundHalfEven } from '@datacare/core';
 import {
@@ -44,7 +44,10 @@ function sourceFiles(dir: string, base: string = dir): KernelSourceFile[] {
     const full = join(dir, entry);
     if (statSync(full).isDirectory()) out.push(...sourceFiles(full, base));
     else if (entry.endsWith('.ts')) {
-      out.push({ path: relative(base, full), text: readFileSync(full, 'utf8') });
+      out.push({
+        path: relative(base, full).split(sep).join('/'),
+        text: readFileSync(full, 'utf8'),
+      });
     }
   }
   return out;

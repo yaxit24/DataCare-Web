@@ -25,7 +25,7 @@
  */
 import { readFileSync, writeFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { dirname, resolve, relative, join } from 'node:path';
+import { dirname, resolve, relative, join, sep } from 'node:path';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..');
@@ -88,7 +88,8 @@ function measure() {
   const counts = {};
   for (const r of SOURCE_ROOTS) {
     for (const abs of walk(resolve(root, r))) {
-      const rel = relative(root, abs);
+      // Keys are forward-slash paths on every platform (the ceilings file is keyed that way).
+      const rel = relative(root, abs).split(sep).join('/');
       if (isTest(rel)) continue;
       const lines = readFileSync(abs, 'utf8').split('\n').length;
       counts[rel] = lines;

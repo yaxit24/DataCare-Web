@@ -21,6 +21,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
+import { IS_WIN } from './proc.mjs';
 
 const web = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const BLOCKING = new Set(['critical', 'high']);
@@ -30,6 +31,7 @@ function audit() {
   try {
     out = execFileSync('pnpm', ['audit', '--json'], {
       cwd: web,
+      shell: IS_WIN,
       encoding: 'utf8',
       maxBuffer: 64 * 1024 * 1024,
       stdio: ['ignore', 'pipe', 'pipe'],

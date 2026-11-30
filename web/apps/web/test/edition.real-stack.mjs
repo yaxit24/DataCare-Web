@@ -21,6 +21,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assertPortsFree, realStackTarget } from './real-stack-target.mjs';
+import { IS_WIN, killTree } from '../../../scripts/proc.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 assert(process.env.MIGRATE_DATABASE_URL, 'Run through scripts/parity-test-env.mjs');
@@ -116,7 +117,8 @@ try {
     {
       cwd: root,
       env: { ...process.env, API_ORIGIN: apiOrigin },
-      detached: true,
+      detached: !IS_WIN,
+      shell: IS_WIN,
       stdio: ['ignore', 'pipe', 'pipe'],
     },
   );
@@ -286,7 +288,7 @@ try {
   if (browser) await browser.close().catch(() => {});
   if (server?.pid) {
     try {
-      process.kill(-server.pid, 'SIGTERM');
+      killTree(server, 'SIGTERM');
     } catch {
       /* already gone */
     }

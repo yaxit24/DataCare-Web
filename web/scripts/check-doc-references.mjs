@@ -33,6 +33,7 @@ import { readFile, readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
+import { IS_WIN } from './proc.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const web = path.resolve(here, '..');
@@ -182,6 +183,8 @@ async function main() {
       try {
         got = execSync(cmd, {
           cwd: web,
+          // The claims are POSIX shell (test, ls, wc): Git Bash on Windows.
+          shell: IS_WIN ? 'bash' : '/bin/sh',
           encoding: 'utf8',
           stdio: ['ignore', 'pipe', 'ignore'],
         }).trim();

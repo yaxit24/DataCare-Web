@@ -31,6 +31,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import { measureUiDescriptors } from './lib/ui-descriptors.mjs';
+import { PYTHON } from './proc.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..');
@@ -47,7 +48,7 @@ const valueOf = (f) => {
 /** Run a measurement script and parse its JSON stdout. Fail loudly; never fall back to a guess. */
 const measure = (script, args = []) => {
   try {
-    const out = execFileSync('python3', [resolve(measureDir, script), ...args], {
+    const out = execFileSync(PYTHON, [resolve(measureDir, script), ...args], {
       encoding: 'utf8',
       maxBuffer: 256 * 1024 * 1024,
     });

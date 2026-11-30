@@ -52,6 +52,7 @@ import {
   expectedCandidateTemplateBundle,
   observeCandidateTemplateBundle,
 } from './lib/release-template-bundle-identity.mjs';
+import { IS_WIN } from './proc.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const webRoot = resolve(here, '..');
@@ -237,7 +238,8 @@ function observeCommand(gate) {
   if (!gate.command) return {};
   process.stdout.write(`\n── ${gate.id}: ${gate.command}\n`);
   try {
-    const stdout = execFileSync('sh', ['-c', gate.command], {
+    // Gate commands are POSIX shell: Git Bash on Windows.
+    const stdout = execFileSync(IS_WIN ? 'bash' : 'sh', ['-c', gate.command], {
       cwd: webRoot,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],

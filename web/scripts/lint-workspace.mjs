@@ -1,5 +1,5 @@
 import { readdir, readFile } from 'node:fs/promises';
-import { extname, join, relative } from 'node:path';
+import { extname, join, relative, sep } from 'node:path';
 import process from 'node:process';
 import ts from 'typescript';
 import { findPlausibleSecretLiterals } from './secret-scanner.mjs';
@@ -21,7 +21,7 @@ async function walk(directory, visit) {
     if (ignoredDirectories.has(entry.name)) continue;
     const path = join(directory, entry.name);
     if (entry.isDirectory()) {
-      if (ignoredRelativeDirectories.has(relative(root, path))) continue;
+      if (ignoredRelativeDirectories.has(relative(root, path).split(sep).join('/'))) continue;
       await walk(path, visit);
     } else await visit(path);
   }

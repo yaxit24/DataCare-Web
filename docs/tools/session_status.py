@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import socket
 import subprocess
 import sys
 import time
@@ -124,7 +125,10 @@ def main() -> int:
                '--format=%(committerdate:short) %(refname:short)', 'refs/remotes/origin'], cwd=REPO)[:600] or '-')
 
     print('\n## test database port 55433')
-    busy = run(['bash', '-c', 'lsof -i :55433 -sTCP:LISTEN -t 2>/dev/null | head -1'])
+    # A socket probe works on Windows too (no bash or lsof needed).
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        probe.settimeout(0.5)
+        busy = probe.connect_ex(('127.0.0.1', 55433)) == 0
     print('- in use — another session may be running database tests; do not start the isolated DB suite'
           if busy else '- free')
 

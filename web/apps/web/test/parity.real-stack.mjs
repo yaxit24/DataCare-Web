@@ -43,6 +43,7 @@ import {
   seedWholesaleRateCut,
   wholesaleRateCutFixtureTables,
 } from './wholesale-rate-cut.journey.mjs';
+import { IS_WIN, killTree } from '../../../scripts/proc.mjs';
 import {
   cleanupTagCancelTransfer,
   exerciseTagCancelTransfer,
@@ -444,7 +445,8 @@ try {
     {
       cwd: root,
       env: { ...process.env, API_ORIGIN: apiOrigin },
-      detached: true,
+      detached: !IS_WIN,
+      shell: IS_WIN,
       stdio: ['ignore', 'pipe', 'pipe'],
     },
   );
@@ -727,7 +729,7 @@ try {
   await browser?.close();
   if (server?.pid) {
     try {
-      process.kill(-server.pid, 'SIGTERM');
+      killTree(server, 'SIGTERM');
     } catch {}
   }
   await app?.close();
