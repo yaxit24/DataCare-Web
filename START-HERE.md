@@ -31,6 +31,8 @@ What that means in practice (the adaptation rule — `orchestration/LITE-FINISH-
   1,324 / 1,351 (27 blocked, 0 failing); every Lite screen loads in under a second.
 - Real desktop data (the owner's 2024-25 year, checked locally, aggregates only): Cash/Bank 289/289 vouchers post
   identically; Purchase 45/51 identical (6 deliberately unverified); Sales 189/189 post the same money.
+- Replaying the whole real year through the web API (635 vouchers, 206,015 fields): Fine JV and Cash/Bank identical,
+  Contra 36/37; the differences in Sales, Purchase, Sales Order and Wholesale are listed as B23–B30 and U25 in the plan.
 - A desktop-vs-web audit of every menu found **5 complete, 34 with minor gaps, 10 with major gaps**, plus UI problems
   the owner saw in the demo (screens not fitting 1366×768, no initial focus, inconsistent action bars).
 - **Everything that remains** — bugs, UI issues, functional gaps, owner questions, blockers — is in one plan with IDs,

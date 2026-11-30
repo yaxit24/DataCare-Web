@@ -9,7 +9,7 @@ source of truth — if they differ, the plan wins.
 | Port slot | 6 — `PARITY_TEST_PORT=55660`, `PARITY_API_PORT=55661`, `PARITY_WEB_PORT=55662`, `PARITY_TEST_PROJECT=wp-t3` |
 | Depends on | WP-A2 and WP-X1 merged (adopt the shared shell and save guards) ([`ORDER.md`](ORDER.md)) |
 | Files you own | `modules/sales/sales.ts`, `salesOrder*`, `txn/sales`, `txn/sales-order` |
-| Closes | B13, B14, G06, G07, G18, U14 (order) |
+| Closes | B13, B14, G06, G07, G18, U14 (order), B25, B26, B27, B29, U25 |
 
 ## Context (read once)
 
@@ -30,6 +30,11 @@ source of truth — if they differ, the plan wins.
 |  [ ] G07 | Sales Order         | Employee field + mandatory; cash received limit; type B; last-year confirm (Q14)                                                                                                                                        | S    | WP-T3         |
 |  [ ] G18 | Sales Order (D16)   | Rate-cut postings: one-sided day-book 07 / ledger key 11 against 00008 exactly as the desktop (#269)                                                                                                                    | M    | WP-T3         |
 |  [ ] U14 | F1 keys missing: narration help and edit-mode "user request" (Purchase, Purchase Rtn, Sales Order), date F1 → UT_USER_REQUEST (Tag Opening), voucher-number keys (Sales Return, Hallmark Sale), design-column F1 (Sales Order), West % F1 (Wh Sales).                                                                                                                                                                     | audits                                                          | S each                          | lanes                 |
+|  [ ] B25 | **Sale line `TOT_AMT` excludes GST**: on every compared line the desktop's `SL_DETL.TOT_AMT` is exactly 1.03 × the web's (line total including 3% GST, TR_SALE.cs:15436 from grid column 35); ledger postings agree, but reports and prints that read `SL_DETL.TOT_AMT` differ. | replay 30 Nov (36 lines) | S–M | WP-T3 |
+|  [ ] B26 | **Sale header `OLD_GL` / `OLD_GL_AMT` stay 0 when old gold is taken** (15 real sales); ledger rows and SL_PR_DETL agree. | replay 30 Nov | S | WP-T3 |
+|  [ ] B27 | **Sale stock rows**: `MAIN_STOCK.SR_NO` is 2 higher than the desktop's on 265 rows; `VCH_SRNO` (tag serial) is lost on 3 tagged lines; `KR_NET_WT`/`KR_NWT` differ on 9 lines (≤ 1 g on 5). Check against Sale_Stk (Ac_Stock.cs:98-132) before changing. | replay 30 Nov | M | WP-T3 |
+|  [ ] B29 | **Ledger/day-book row shape differs on a few vouchers**: Sales 3 vouchers (3 AC_DATA rows missing + 3 extra) and 10 extra ROJ_MEL_DATA rows; Wholesale 2 AC_DATA missing + 2 extra, 1 extra day-book row; Sales Order 4 extra day-book rows; Contra 1 voucher `CRDR_TYPE`. Compare each with its desktop builder. | replay 30 Nov | M | WP-T3 / WP-T4 / WP-V2 |
+|  [ ] U25 | **Columns the web fills that the real 2024-25 data leaves empty**: SL_DETL `ITM_CGST_AMT`/`ITM_SGST_AMT` (TR_SALE never writes them), line `TAX_PRC` (0 on the desktop, 3 on the web, 93 sale and 9 purchase lines), `RATE_WITH` ('' vs 'N'), SL_DATA `LBR_AMT`/`OTH_AMT`, SL_DETL `TBL_CODE`, SL_ORD_DETL `TAG_NO`, MAIN_STOCK `ITM_LOT` (NULL vs ''). Check each against the current desktop source: align when the source writes something else, otherwise record as a web addition in `desktop-adaptations.md`. | replay 30 Nov | S | WP-T3 (sales), WP-T1 (purchase) |
 
 Shared items: `U14`: only the F1 keys of your screens.
 
