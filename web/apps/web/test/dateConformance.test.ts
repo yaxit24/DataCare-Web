@@ -1,5 +1,5 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const webRoot = join(__dirname, '..');
@@ -11,7 +11,8 @@ function sourceFiles(dir: string): Array<{ path: string; text: string }> {
     const child = join(full, entry);
     if (statSync(child).isDirectory()) return sourceFiles(relative(webRoot, child));
     return /\.tsx?$/.test(entry)
-      ? [{ path: relative(webRoot, child), text: readFileSync(child, 'utf8') }]
+      ? // POSIX separators, so the keys below also match on Windows (`relative` returns `app\(app)\...` there).
+        [{ path: relative(webRoot, child).split(sep).join('/'), text: readFileSync(child, 'utf8') }]
       : [];
   });
 }

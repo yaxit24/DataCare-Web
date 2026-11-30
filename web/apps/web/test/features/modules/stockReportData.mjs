@@ -338,7 +338,17 @@ export async function saveTagOpening(page, date, tags) {
 
 // --- Purchase (TR_PURC), Sales (TR_SALE), Sales Return (TR_SALE_RTN), Purchase Return (TR_KR_ISU) -----------------
 const ACCOUNT_BOX = 'search accounts… (F1)';
-export const chromeDate = (page) => page.locator('.voucher-chrome input[type="date"]').first();
+/**
+ * The voucher shell's typed date box (WP-A2, U08: DesktopDateInput, dd/MM/yyyy as DC_Main.SetDate reads it). Callers
+ * pass an ISO date.
+ */
+export const chromeDate = (page) => ({
+  fill: (iso) =>
+    page
+      .locator('.voucher-chrome input[aria-label="Date"]')
+      .first()
+      .fill(iso.split('-').reverse().join('/')),
+});
 export const field = (page, label) =>
   page
     .locator('.field')
