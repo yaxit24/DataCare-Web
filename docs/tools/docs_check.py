@@ -472,11 +472,12 @@ def main() -> int:
     register = json.loads(read(REGISTER))
     if write:
         # Write the catalog view first, then classify (which must see both generated files), then render the register.
-        CATALOG_MD.write_text(render_catalog(rows), encoding='utf-8')
+        # newline='\n': the repository pins LF (.gitattributes); without it Windows writes CRLF.
+        CATALOG_MD.write_text(render_catalog(rows), encoding='utf-8', newline='\n')
         if not REGISTER_MD.exists():
-            REGISTER_MD.write_text('placeholder\n', encoding='utf-8')
+            REGISTER_MD.write_text('placeholder\n', encoding='utf-8', newline='\n')
         matched, _ = classify(markdown_files(), register['rules'])
-        REGISTER_MD.write_text(render_register(register, matched), encoding='utf-8')
+        REGISTER_MD.write_text(render_register(register, matched), encoding='utf-8', newline='\n')
     catalog_counts = check_catalog(rows)
     files = markdown_files()
     matched, register_counts = check_register(register, files)
