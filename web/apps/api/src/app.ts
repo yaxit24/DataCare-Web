@@ -516,9 +516,15 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
   ): Promise<boolean> => {
     const action = policy.action;
     if (action !== 'update' && action !== 'delete') return false;
-    const vchNo = (req.params as Record<string, unknown> | undefined)?.vchNo;
+    const params = (req.params as Record<string, unknown> | undefined) ?? {};
+    const vchNo = params.vchNo;
     const scope = (req as RequestState).businessScope;
     if (vchNo == null || !scope?.coBook || !scope.coYear) return false;
+    // The flag is read from the scope's book. A handler that takes its book from the path (for example
+    // PUT /utilities/user-requests/:coBook/:vchNo) must name that same book, or the flag of one voucher would
+    // authorise a write to another. Fail closed on any difference.
+    for (const key of ['coBook', 'CO_BOOK', 'book'])
+      if (key in params && String(params[key] ?? '').trim() !== scope.coBook) return false;
     try {
       await authorizeForm(prisma, {
         tenantId: scope.tenantId,

@@ -201,7 +201,13 @@ const families: Family[] = [
         catg,
       );
     // View only: the forms open, but Edit and Delete are not granted. `outsider` has no form rights at all.
-    for (const subMenu of ['Cash Received', 'Contra Entry', 'Tag Opening Balance', 'Approval Isu'])
+    for (const subMenu of [
+      'Cash Received',
+      'Contra Entry',
+      'Tag Opening Balance',
+      'Approval Isu',
+      'User Request',
+    ])
       await exec(
         `INSERT INTO "USER_SET"(tenant_id,"CO_CODE","LC_CODE","USER_NAME","MAIN_MENU","SUB_MENU","FRM_VIEW","FRM_EDIT","FRM_DELETE","FRM_PRINT")
          VALUES($1,'01','01','viewer','Transaction',$2,'Y','N','N','Y')`,
@@ -263,4 +269,53 @@ const families: Family[] = [
         expect(saved.statusCode, saved.body).toBe(200);
       });
   }
+
+  it('refuses when the path names another book than the scope the flag was read from', async () => {
+    // A route that takes its book from the path (PUT /utilities/user-requests/:coBook/:vchNo spreads the path
+    // params over the body) must not be authorised by the flag of a voucher in the body's book.
+    const flagged = await send('admin', 'POST', '/receipts', receipt);
+    expect(flagged.statusCode, flagged.body).toBe(201);
+    const flaggedNo = String(flagged.json().vchNo).padStart(5, '0');
+    await exec(
+      `UPDATE "CASH_DATA" SET "USER_UPDATE"='Y',"USER_DELETE"='Y' WHERE tenant_id=$1 AND "CO_BOOK"='RCT' AND "VCH_NO"=$2`,
+      tenantId,
+      flaggedNo,
+    );
+    // A contra voucher with the same number, and a user request against it, written by the administrator.
+    let contraNo = '';
+    while (contraNo !== flaggedNo) {
+      const made = await send('admin', 'POST', '/contra', contra);
+      expect(made.statusCode, made.body).toBe(201);
+      contraNo = String(made.json().vchNo).padStart(5, '0');
+      expect(Number(contraNo)).toBeLessThanOrEqual(Number(flaggedNo));
+    }
+    const request = {
+      coBook: 'CON',
+      vchNo: contraNo,
+      acCode: 'BANK',
+      remark: 'X1',
+      requestType: 'E',
+    };
+    const made = await send('admin', 'POST', '/utilities/user-requests', request);
+    expect(made.statusCode, made.body).toBe(201);
+    const requests = () =>
+      owner.$queryRawUnsafe(
+        `SELECT "CO_BOOK","VCH_NO","EDIT_USER","EDIT_RMARK","REQ_TYPE","REQ_TIME"::text FROM "USER_REQUEST"
+          WHERE tenant_id=$1 ORDER BY "CO_BOOK","VCH_NO"`,
+        tenantId,
+      );
+    const before = await requests();
+    expect(before).toHaveLength(1);
+
+    const payload = { ...request, coBook: 'RCT', remark: 'viewer edit' };
+    const put = await send('viewer', 'PUT', `/utilities/user-requests/CON/${contraNo}`, payload);
+    expect(put.statusCode, put.body).toBe(403);
+    const removed = await send(
+      'viewer',
+      'DELETE',
+      `/utilities/user-requests/CON/${contraNo}?coBook=RCT`,
+    );
+    expect(removed.statusCode, removed.body).toBe(403);
+    expect(await requests()).toEqual(before);
+  });
 });
