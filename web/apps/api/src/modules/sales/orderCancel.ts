@@ -646,7 +646,7 @@ export async function getOrderCancel(
   return withTxBudget(prisma, complete.tenantId, 'read', async (tx: any) => {
     requireBookFamily(await configuredBookTx(tx, complete), 'ORDER CANCEL', 'order cancel');
     const rows: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
-      `SELECT a."VCH_NO", a."VCH_DATE"::text AS vch_date, a."HD_VCH_NO", a."MAIN_USER", a."EMP_CODE", a."SR_NO",
+      `SELECT a."VCH_NO", a."VCH_DATE"::text AS vch_date, to_char(a."VCH_TIME",'HH24:MI:SS') AS vch_time, a."HD_VCH_NO", a."MAIN_USER", a."EMP_CODE", a."SR_NO",
               a."AC_CODE", a."AC_NAME", a."ORD_NO", a."ORD_YRCD", a."ORD_DBCD", a."ORD_HD_VCH_NO", a."IT_DESC", a."PAID_AC",
               coalesce(NULLIF(a."ORD_AMT"::text,'')::numeric,0)::float AS ord_amt,
               coalesce(NULLIF(a."ORD_BAL_AMT"::text,'')::numeric,0)::float AS ord_bal,
@@ -677,6 +677,7 @@ export async function getOrderCancel(
       empCode: text(head.EMP_CODE),
       empName: text(head.emp_name),
       vchDate: toIsoDate(head.vch_date),
+      vchTime: text(head.vch_time),
       version: await voucherVersionTx(
         tx,
         ORDER_CANCEL_WRITE_TABLES,

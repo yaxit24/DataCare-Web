@@ -24,6 +24,8 @@ import {
   type PendingOrder,
 } from '../../../../components/OrderCancelOrderHelp';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
+import { AcBalanceLabel } from '../../../../components/AcBalanceLabel';
+import { OrderCancelF1List, type F1Row } from '../../../../components/OrderCancelF1List';
 import { todayLocal } from '../../../../lib/localDate';
 
 /** Desktop "Order Cancel" opens TR_SL_ORD_ADJ with `CurBookHelp('ORDER CANCEL')` (MDI_FORM.cs:8628-8639). */
@@ -32,6 +34,12 @@ const ORDER_CANCEL_MAIN_BOOKS = ['ORDER CANCEL'];
 const weekday = (iso: string) =>
   iso ? new Date(`${iso}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'long' }) : '';
 const clock = () => new Date().toTimeString().slice(0, 8);
+/** The grid row (0-based) a focused control sits in, for the balance label. */
+function rowOfFocus(target: EventTarget, set: (row: number) => void) {
+  const tr = (target as HTMLElement).closest('tr');
+  const body = tr?.parentElement;
+  if (tr && body) set(Array.prototype.indexOf.call(body.children, tr));
+}
 const errorText = (e: unknown, fallback: string) =>
   e instanceof ApiError
     ? e.body?.message || e.body?.detail || e.body?.error || e.message
@@ -74,6 +82,9 @@ export default function OrderCancelPage() {
   const [tags, setTags] = useState<OrderTag[]>([]);
   const [pending, setPending] = useState<PendingOrder[]>([]);
   const [helpRow, setHelpRow] = useState<number | null>(null);
+  const [f1, setF1] = useState<F1Row[] | null>(null);
+  // The grid row the cursor is on: its customer's balance is the LOpAmt label (TR_SL_ORD_ADJ.cs:2674, :3917).
+  const [activeRow, setActiveRow] = useState(0);
   const [loadedVch, setLoadedVch] = useState('');
   const [version, setVersion] = useState('');
   const [voucherLookup, setVoucherLookup] = useState('');
@@ -137,6 +148,8 @@ export default function OrderCancelPage() {
     setTags([]);
     setVchDate(todayLocal());
     setVchTime(clock());
+    setActiveRow(0);
+    setF1(null);
     setEmpCode('');
     setEmpName('');
     setHelpRow(null);
@@ -252,6 +265,9 @@ export default function OrderCancelPage() {
       setEmpCode(String(d.empCode ?? ''));
       setEmpName(String(d.empName ?? ''));
       setVchDate(toIsoDate(d.vchDate ?? todayLocal()));
+      // The label reads the balance before the saved entry time, not before now.
+      if (d.vchTime) setVchTime(String(d.vchTime));
+      setF1(null);
       setOpenedTotal(r2(loaded.reduce((s, r) => s + r.ordAmt + n(r.adjAmt), 0)));
       return true;
     } catch (e) {
@@ -268,6 +284,14 @@ export default function OrderCancelPage() {
     open: (vchNo) => loadVoucher(vchNo),
     fresh: resetForm,
   });
+
+  // F1 in the voucher number box (TR_SL_ORD_ADJ.BtnF1_Click): the book's vouchers with party, description, user and amounts.
+  useEffect(() => {
+    if (!numberKeys.listKey || !coBook) return;
+    void get<F1Row[]>(`/order-cancel/list?${bookQuery}`)
+      .then(setF1)
+      .catch((e) => setErr(errorText(e, 'failed')));
+  }, [numberKeys.listKey, coBook, bookQuery]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -406,6 +430,14 @@ export default function OrderCancelPage() {
         </div>
 
         <div className="panel" style={{ overflow: 'auto' }}>
+          <div style={{ marginBottom: 6 }}>
+            <AcBalanceLabel
+              acCode={rows[activeRow]?.acCode ?? ''}
+              date={vchDate}
+              time={loadedVch ? vchTime : ''}
+              unit="amount"
+            />
+          </div>
           <table className="grid" aria-label="Orders to cancel">
             <thead>
               <tr>
@@ -422,7 +454,7 @@ export default function OrderCancelPage() {
                 <th>Paid Ac Name</th>
               </tr>
             </thead>
-            <tbody ref={grid}>
+            <tbody ref={grid} onFocusCapture={(e) => rowOfFocus(e.target, setActiveRow)}>
               {rows.map((r, i) => (
                 <OrderCancelGridRow
                   key={i}
@@ -548,12 +580,12 @@ export default function OrderCancelPage() {
           )}
         </div>
       )}
+      {f1 && <OrderCancelF1List rows={f1} onLoad={(vchNo) => void loadVoucher(vchNo)} />}
       {coBook && (
         <VoucherList
           table="SL_ORD_ADJ"
           book={coBook}
           onLoad={(vchNo) => void loadVoucher(vchNo)}
-          openKey={numberKeys.listKey}
           printHref={printHref}
           reloadKey={notice}
         />

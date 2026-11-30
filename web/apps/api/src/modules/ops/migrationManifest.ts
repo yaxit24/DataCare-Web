@@ -273,4 +273,9 @@ export const EXPECTED_MIGRATIONS: ReadonlyArray<{
     name: '20261128120000_company_reset_archive',
     checksum: 'c4bb0df6cb097647101947ce3da6c46a95551e2831c6f0cddae27590bb336e78',
   },
+  {
+    // WP-V2 (G23): CONTRA_DATA.RE_TRFR, the TR_CONTRA data-transfer flag a reopened voucher carries (TR_CONTRA.cs:2454, :2806).
+    name: '20261201100000_contra_data_re_trfr',
+    checksum: '2654b6c2099329c65859d50422885c9d40f236215f3e8f1b88806ffb41fc96ad',
+  },
 ];

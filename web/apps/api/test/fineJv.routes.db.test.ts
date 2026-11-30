@@ -806,4 +806,73 @@ type Line = { crdr: 'DR' | 'CR'; acCode: string; fine: number; itDesc?: string }
       expect(printed.statusCode, `${url} => ${printed.body}`).toBe(200);
     }
   });
+
+  // ---- WP-V2 (G23, G24) ----------------------------------------------------------------------------------
+  it('reopens row 1 with Sum CrFine and Sum DrFine separately when it is paired with rows on both sides (TR_CONTRA.cs:2467, :2500-2513)', async () => {
+    const vchNo = await create({
+      lines: [
+        { crdr: 'DR', acCode: FROM, fine: 60, itDesc: 'net' },
+        { crdr: 'CR', acCode: TO, fine: 100, itDesc: 'out' },
+        { crdr: 'DR', acCode: TO2, fine: 40, itDesc: 'in' },
+      ],
+    });
+    // The mirrors of the CR counter row are Dr fine 100, those of the DR counter row are Cr fine 40.
+    expect(
+      (await source(vchNo)).filter((r) => r.ldr === '1').map((r) => [r.ld, r.cr, r.dr]),
+    ).toEqual([
+      [TO, 0, 100],
+      [TO2, 40, 0],
+    ]);
+    const reopened = await adminRequest('GET', `/fine-jv/${vchNo}?coBook=${BOOK}`);
+    expect(reopened.statusCode, reopened.body).toBe(200);
+    expect(reopened.json().rowOneFine).toEqual({ cr: 40, dr: 100 });
+    // The grid line keeps the net on row 1's own side, so an unchanged save needs no other field.
+    expect(reopened.json().lines[0]).toEqual({
+      crdr: 'DR',
+      acCode: FROM,
+      acName: FROM_NAME,
+      itDesc: 'net',
+      fine: 60,
+    });
+    // A plain two-row voucher shows its fine on one side only.
+    const plain = await create();
+    expect(
+      (await adminRequest('GET', `/fine-jv/${plain}?coBook=${BOOK}`)).json().rowOneFine,
+    ).toEqual({ cr: 0, dr: 1.25 });
+  });
+
+  it('writes RE_TRFR N on a new voucher and Y on an edit of a transferred one (TR_CONTRA.cs:2454-2457, :2806-2812)', async () => {
+    const flags = async (vchNo: string) =>
+      (
+        await query<Array<{ d: string; r: string }>>(
+          `SELECT coalesce("DATA_TRFR",'') d, coalesce("RE_TRFR",'') r FROM "CONTRA_DATA"
+            WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3 ORDER BY "SR_NO"`,
+          tenantId,
+          BOOK,
+          vchNo,
+        )
+      ).map((x) => `${x.d}/${x.r}`);
+    const vchNo = await create();
+    expect(await flags(vchNo)).toEqual(['N/N', 'N/N']);
+    const clean = await adminRequest('GET', `/fine-jv/${vchNo}?coBook=${BOOK}`);
+    const same = await adminRequest('PUT', `/fine-jv/${vchNo}?coBook=${BOOK}`, {
+      expectedVersion: clean.json().version,
+      lines: twoRows(2),
+    });
+    expect(same.statusCode, same.body).toBe(200);
+    expect(await flags(vchNo)).toEqual(['N/N', 'N/N']);
+    await exec(
+      `UPDATE "CONTRA_DATA" SET "DATA_TRFR"='Y' WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3`,
+      tenantId,
+      BOOK,
+      vchNo,
+    );
+    const opened = await adminRequest('GET', `/fine-jv/${vchNo}?coBook=${BOOK}`);
+    const edited = await adminRequest('PUT', `/fine-jv/${vchNo}?coBook=${BOOK}`, {
+      expectedVersion: opened.json().version,
+      lines: twoRows(3),
+    });
+    expect(edited.statusCode, edited.body).toBe(200);
+    expect(await flags(vchNo)).toEqual(['N/Y', 'N/Y']);
+  });
 });

@@ -1301,6 +1301,7 @@ model CONTRA_DATA {
   IT_TYPE     String?   @db.VarChar(1)
   USER_UPDATE String?   @db.VarChar(1)
   USER_DELETE String?   @db.VarChar(1)
+  RE_TRFR     String?   @db.VarChar(1)
 
   @@id([tenantId, CO_CODE, LC_CODE, CO_YEAR, CO_BOOK, VCH_NO, SR_NO])
   @@map("CONTRA_DATA")

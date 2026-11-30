@@ -215,6 +215,9 @@ export const contraEntry = {
     'web/apps/api/src/modules/finance/contraList.ts',
     'web/apps/api/src/modules/finance/contraVoucher.ts',
     'web/apps/api/src/routes/contra.ts',
+    'web/apps/api/src/modules/finance/acBalance.ts',
+    'web/apps/web/components/AcBalanceLabel.tsx',
+    'web/apps/web/lib/acBalance.ts',
     'web/apps/web/test/features/modules/contraEntry.mjs',
   ],
   fixtureManifest: FIXTURE_MANIFEST,
@@ -1377,6 +1380,104 @@ export const contraEntry = {
           observation: `preview of voucher ${savedNo} (${printed.length} bytes) shown after save; viewer got the desktop refusal`,
           expected: 'print after save and the right message',
           output: Buffer.from(printed),
+        };
+      },
+    ),
+    C(
+      'balance.label-before-voucher-time',
+      'T04',
+      'read-only',
+      'DC_Main.MsAcBal (DC_Main.cs:1463) fills LOpAmt (TR_CONTRA.cs:1975-1990): Sum(CR_AMT-DR_AMT) of the account before the voucher time, "<n> : Cr Amt" or "<n> : Dr Amt"; a reopened voucher uses its own saved time (:2467-2490). At 1366x768.',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const label = async () => {
+          const text = (
+            await page.locator('[aria-label="Account balance"]').first().innerText()
+          ).trim();
+          if (text === ': Amt') return 0;
+          const m = /^(\d+\.\d{2}) : (Cr|Dr) Amt$/.exec(text);
+          assert.ok(m, `label text ${text}`);
+          return (m[2] === 'Cr' ? 1 : -1) * Number(m[1]);
+        };
+        const labelOf = async (code) => {
+          await pickAccount(page, 1, code);
+          // The label follows the account once its balance has been read.
+          await page.waitForTimeout(600);
+          return label();
+        };
+        await openContra(page);
+        const before = await labelOf('BANK');
+        const vchNo = await enter(page, [
+          { crdr: 'DR', account: 'BANK', amount: 1234.5 },
+          { crdr: 'CR', account: 'CASH', amount: 1234.5 },
+        ]);
+        // Entry times have one-second resolution and the label reads strictly before the screen's clock.
+        await page.waitForTimeout(1200);
+        await openContra(page);
+        const after = await labelOf('BANK');
+        assert.equal(
+          Math.round((after - before) * 100) / 100,
+          -1234.5,
+          `before ${before} after ${after}`,
+        );
+        // The reopened voucher: its own legs are not in its own opening.
+        await loadFromList(page, vchNo);
+        await page.waitForTimeout(600);
+        assert.equal(await label(), before, 'balance before the saved voucher time');
+        const overflow = await page.evaluate(
+          () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+        );
+        assert.equal(overflow, false, 'no horizontal overflow at 1366x768');
+        return {
+          observation: `BANK label ${before} before the voucher, ${after} after, ${before} again on reopening ${vchNo}`,
+          expected: 'opening before the voucher time, Cr minus Dr',
+        };
+      },
+    ),
+    C(
+      'edit.re-trfr-flag',
+      'T09',
+      'mutation',
+      'TR_CONTRA.cs:2454-2457 (a reopened voucher with DATA_TRFR or RE_TRFR Y counts as transferred) and :2806-2812 (save writes DATA_TRFR N and RE_TRFR Y for it, N otherwise)',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const flags = async (vchNo) =>
+          (
+            await ctx.rows(
+              `SELECT coalesce("DATA_TRFR",'') d, coalesce("RE_TRFR",'') r FROM "CONTRA_DATA"
+                WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2 ORDER BY "SR_NO"`,
+              vchNo,
+            )
+          ).map((r) => `${r.d}/${r.r}`);
+        const vchNo = await enter(page, [
+          { crdr: 'DR', account: 'BANK', amount: 91 },
+          { crdr: 'CR', account: 'CASH', amount: 91 },
+        ]);
+        assert.deepEqual(await flags(vchNo), ['N/N', 'N/N']);
+        await ctx.owner.$executeRawUnsafe(
+          `UPDATE "CONTRA_DATA" SET "DATA_TRFR"='Y' WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          ctx.tenantId,
+          vchNo,
+        );
+        await openContra(page);
+        await loadFromList(page, vchNo);
+        const updated = await save(page, `Update #${vchNo}`);
+        assert.equal(updated.status(), 200, await updated.text());
+        assert.deepEqual(await flags(vchNo), ['N/Y', 'N/Y']);
+        return {
+          observation: `voucher ${vchNo}: flags ${(await flags(vchNo)).join(', ')}`,
+          expected: 'N/Y on every row',
+          database: { flags: await flags(vchNo) },
+          downstream: {
+            legs: (
+              await ctx.rows(
+                `SELECT count(*)::int n FROM "AC_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+                vchNo,
+              )
+            )[0].n,
+          },
         };
       },
     ),

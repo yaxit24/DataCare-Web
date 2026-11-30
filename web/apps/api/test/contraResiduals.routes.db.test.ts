@@ -982,4 +982,83 @@ const threeRows = (): Line[] => [
       (await rojmel(runtime, scope as never)).rows.filter((x: any) => x.vchNo === vch),
     ).toHaveLength(2);
   });
+
+  // ---- WP-V2 (G23, U10) -----------------------------------------------------------------------------------
+  const transferFlags = (vchNo: string) =>
+    query(
+      `SELECT coalesce("DATA_TRFR",'') d, coalesce("RE_TRFR",'') r FROM "CONTRA_DATA"
+        WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3 ORDER BY "SR_NO"`,
+      tenantId,
+      BOOK,
+      vchNo,
+    ).then((r) => r.map((x) => `${x.d}/${x.r}`));
+
+  it('contra.re-trfr: a new voucher carries DATA_TRFR N and RE_TRFR N; an edit of a clean voucher keeps them (TR_CONTRA.cs:2806-2812)', async () => {
+    const vch = await create(threeRows());
+    expect(await transferFlags(vch)).toEqual(['N/N', 'N/N', 'N/N', 'N/N']);
+    expect((await edit(vch, (await open(vch)).version, twoRows(700))).statusCode).toBe(200);
+    expect(await transferFlags(vch)).toEqual(['N/N', 'N/N']);
+  });
+
+  it('contra.re-trfr: editing a voucher already transferred (DATA_TRFR Y, or RE_TRFR Y) saves RE_TRFR Y and DATA_TRFR N (TR_CONTRA.cs:2454-2457, :2806-2812)', async () => {
+    const vch = await create(twoRows(900));
+    await exec(
+      `UPDATE "CONTRA_DATA" SET "DATA_TRFR"='Y' WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3`,
+      tenantId,
+      BOOK,
+      vch,
+    );
+    expect((await edit(vch, (await open(vch)).version, twoRows(950))).statusCode).toBe(200);
+    expect(await transferFlags(vch)).toEqual(['N/Y', 'N/Y']);
+    // The next save finds RE_TRFR Y and keeps it.
+    expect((await edit(vch, (await open(vch)).version, twoRows(960))).statusCode).toBe(200);
+    expect(await transferFlags(vch)).toEqual(['N/Y', 'N/Y']);
+  });
+
+  it('contra.ac-balance: the opening before the voucher entry time, this year and location (DC_Main.MsAcBal, DC_Main.cs:1463)', async () => {
+    const first = await create(twoRows(1000));
+    const second = await create(twoRows(250));
+    // Fix the entry times: the first voucher at 10:00:00, the second at 11:00:00 on the same day.
+    for (const [vch, time] of [
+      [first, '10:00:00'],
+      [second, '11:00:00'],
+    ])
+      await exec(
+        `UPDATE "AC_DATA" SET "ENTRY_TIME"=$4::timestamp WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3`,
+        tenantId,
+        BOOK,
+        vch,
+        `${DAY} ${time}`,
+      );
+    const balance = async (ac: string, asOf: string) => {
+      const r = await asAdmin('GET', `/party/${ac}/balance?asOf=${encodeURIComponent(asOf)}`);
+      expect(r.statusCode, r.body).toBe(200);
+      return r.json();
+    };
+    // Strictly before the entry time (ENTRY_TIME < asOf): the voucher's own legs are not in its own opening.
+    expect(await balance(BANK, `${DAY} 10:00:00`)).toMatchObject({ amount: 0, gold: 0, silver: 0 });
+    // BANK was debited 1000: Cr minus Dr is -1000 (a Dr balance); CASH was credited.
+    expect(await balance(BANK, `${DAY} 10:30:00`)).toMatchObject({ acCode: BANK, amount: -1000 });
+    expect(await balance(CASH, `${DAY} 10:30:00`)).toMatchObject({ amount: 1000 });
+    expect(await balance(BANK, `${DAY} 11:00:01`)).toMatchObject({ amount: -1250 });
+    // Another year's rows are not part of it.
+    await exec(
+      `UPDATE "AC_DATA" SET "CO_YEAR"='1999-2000' WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3`,
+      tenantId,
+      BOOK,
+      second,
+    );
+    expect(await balance(BANK, `${DAY} 12:00:00`)).toMatchObject({ amount: -1000 });
+    // A date alone is a voucher not saved yet: the server's clock completes it (voucherTimestamp).
+    const byDate = async (ac: string, date: string) => {
+      const r = await asAdmin('GET', `/party/${ac}/balance?asOf=${date}`);
+      expect(r.statusCode, r.body).toBe(200);
+      return r.json();
+    };
+    expect(await byDate(BANK, `${startYear + 1}-03-31`)).toMatchObject({ amount: -1000 });
+    expect(await byDate(BANK, `${startYear}-04-01`)).toMatchObject({ amount: 0 });
+    // A malformed cut-off is refused by the route schema.
+    const bad = await asAdmin('GET', `/party/${BANK}/balance?asOf=tomorrow`);
+    expect(bad.statusCode).toBe(400);
+  });
 });

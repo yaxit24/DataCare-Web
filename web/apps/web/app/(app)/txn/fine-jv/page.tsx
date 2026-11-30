@@ -8,6 +8,7 @@ import { BookSelect } from '../../../../components/BookSelect';
 import { VoucherList } from '../../../../components/VoucherList';
 import { LookupPicker } from '../../../../components/LookupPicker';
 import { useVoucherNumberKeys, VoucherNumberNote } from '../../../../components/VoucherNumberKeys';
+import { AcBalanceLabel } from '../../../../components/AcBalanceLabel';
 import { todayLocal } from '../../../../lib/localDate';
 
 /** Desktop "Fine Jv Entry" opens TR_CONTRA with `CurBookHelp('FINE JV')` (MDI_FORM.cs:8360-8365). */
@@ -19,6 +20,13 @@ const blankRow = (crdr: Side): Row => ({ crdr, acCode: '', acName: '', itDesc: '
 const other = (side: Side): Side => (side === 'DR' ? 'CR' : 'DR');
 const r3 = (n: number) => Math.round((n + Number.EPSILON) * 1000) / 1000;
 const f3 = (n: number) => r3(n).toFixed(3);
+const clock = () => new Date().toTimeString().slice(0, 8);
+/** The grid row (0-based) a focused control sits in, for the balance label. */
+function rowOfFocus(target: EventTarget, set: (row: number) => void) {
+  const tr = (target as HTMLElement).closest('tr');
+  const body = tr?.parentElement;
+  if (tr && body) set(Array.prototype.indexOf.call(body.children, tr));
+}
 const VISUALLY_HIDDEN: React.CSSProperties = {
   position: 'absolute',
   width: 1,
@@ -50,11 +58,40 @@ export default function FineJvPage() {
   const [loadedVch, setLoadedVch] = useState('');
   const [voucherLookup, setVoucherLookup] = useState('');
   const command = useIdempotencyKey();
+  // The clock is set after mount so the server-rendered page and the first client render agree.
+  const [time, setTime] = useState('');
+  useEffect(() => setTime(clock()), []);
+  // The grid row the cursor is on: its account's fine balance is the LOpAmt label (TR_CONTRA.cs:1975-2025).
+  const [activeRow, setActiveRow] = useState(0);
+  // G24: a reopened row 1 paired with rows on both sides shows Sum CrFine and Sum DrFine (TR_CONTRA.cs:2500-2513).
+  const [bothSides, setBothSides] = useState(false);
 
   const n = (v: string) => Number(v || 0);
-  const filled = rows.filter((r) => r.acCode.trim() && n(r.fine) > 0);
+  const sumOthers = (side: Side) =>
+    r3(
+      rows
+        .slice(1)
+        .filter((r) => r.crdr === side)
+        .reduce((sum, r) => sum + n(r.fine), 0),
+    );
+  // The mirror records of a DR counter row carry Cr fine and those of a CR counter row carry Dr fine (:2800-2850).
+  const rowOneCr = sumOthers('DR');
+  const rowOneDr = sumOthers('CR');
+  // Row 1 then follows the others: its own side holds the net, which is what a save sends.
+  const shown: Row[] =
+    bothSides && rows.length
+      ? [
+          {
+            ...rows[0]!,
+            crdr: rowOneDr - rowOneCr >= 0 ? 'DR' : 'CR',
+            fine: f3(Math.abs(rowOneDr - rowOneCr)),
+          },
+          ...rows.slice(1),
+        ]
+      : rows;
+  const filled = shown.filter((r) => r.acCode.trim() && n(r.fine) > 0);
   const total = (side: Side) =>
-    r3(rows.filter((r) => r.crdr === side).reduce((sum, r) => sum + n(r.fine), 0));
+    r3(shown.filter((r) => r.crdr === side).reduce((sum, r) => sum + n(r.fine), 0));
   const balanced = total('DR') > 0 && total('DR') === total('CR');
   const canSave = !!coBook && filled.length >= 2;
   const setRow = (i: number, patch: Partial<Row>) =>
@@ -77,6 +114,9 @@ export default function FineJvPage() {
     setEmpName('');
     setResult(null);
     setErr('');
+    setBothSides(false);
+    setActiveRow(0);
+    setTime(clock());
   }
 
   async function loadFineJv(vchNo: string): Promise<boolean> {
@@ -100,6 +140,9 @@ export default function FineJvPage() {
           fine: f3(Number(l.fine ?? 0)),
         })),
       );
+      setBothSides(Number(d.rowOneFine?.cr ?? 0) > 0 && Number(d.rowOneFine?.dr ?? 0) > 0);
+      // The label reads the balance before the saved entry time, not before now.
+      if (d.vchTime) setTime(String(d.vchTime));
       setMetal(String(d.metal ?? 'G') === 'S' ? 'S' : 'G');
       setEmpCode(String(d.empCode ?? ''));
       setEmpName('');
@@ -282,6 +325,14 @@ export default function FineJvPage() {
         </div>
 
         <div className="panel" style={{ overflow: 'auto' }}>
+          <div style={{ marginBottom: 6 }}>
+            <AcBalanceLabel
+              acCode={rows[activeRow]?.acCode ?? ''}
+              date={vchDate}
+              time={loadedVch ? time : ''}
+              unit={metal === 'S' ? 'silver' : 'gold'}
+            />
+          </div>
           <table className="grid">
             <thead>
               <tr>
@@ -297,8 +348,9 @@ export default function FineJvPage() {
                 </th>
               </tr>
             </thead>
-            <tbody>
+            <tbody onFocusCapture={(e) => rowOfFocus(e.target, setActiveRow)}>
               {rows.map((r, i) => {
+                const derived = bothSides && i === 0;
                 const fineInput = (
                   <input
                     aria-label={`Fine row ${i + 1}`}
@@ -316,6 +368,7 @@ export default function FineJvPage() {
                     <td>
                       <select
                         aria-label={`Cr/Dr row ${i + 1}`}
+                        disabled={derived}
                         value={r.crdr}
                         onChange={(e) => setRow(i, { crdr: e.target.value === 'CR' ? 'CR' : 'DR' })}
                       >
@@ -344,8 +397,12 @@ export default function FineJvPage() {
                         onChange={(e) => setRow(i, { itDesc: e.target.value })}
                       />
                     </td>
-                    <td className="num">{r.crdr === 'CR' ? fineInput : ''}</td>
-                    <td className="num">{r.crdr === 'DR' ? fineInput : ''}</td>
+                    <td className="num" data-cell={`cr-${i + 1}`}>
+                      {derived ? f3(rowOneCr) : r.crdr === 'CR' ? fineInput : ''}
+                    </td>
+                    <td className="num" data-cell={`dr-${i + 1}`}>
+                      {derived ? f3(rowOneDr) : r.crdr === 'DR' ? fineInput : ''}
+                    </td>
                     <td>
                       {rows.length > 2 && (
                         <button
