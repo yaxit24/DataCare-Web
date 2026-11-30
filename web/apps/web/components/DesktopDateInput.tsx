@@ -1,5 +1,5 @@
 'use client';
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import {
   DESKTOP_DATE_MASK,
   desktopDateMaskText,
@@ -43,11 +43,18 @@ export const DesktopDateInput = forwardRef<
     value: string;
     coYear: string;
     autoFocus?: boolean;
+    /** The date box's element, for a screen that moves the focus to it (the desktop focuses mVchDate). */
+    inputRef?: Ref<HTMLInputElement>;
+    /** Render only the box (the caller draws the caption); the label becomes its accessible name. */
+    bare?: boolean;
     onChange: (iso: string) => void;
     onAdvance?: () => void;
   }
->(function DesktopDateInput({ id, label, value, coYear, autoFocus, onChange, onAdvance }, ref) {
-  const input = useRef<HTMLInputElement>(null);
+>(function DesktopDateInput(
+  { id, label, value, coYear, autoFocus, inputRef, bare, onChange, onAdvance },
+  ref,
+) {
+  const input = useRef<HTMLInputElement | null>(null);
   const [text, setText] = useState(() => (value ? formatDesktopDate(value) : DESKTOP_DATE_MASK));
   const [message, setMessage] = useState<SetDateMessage | null>(null);
   const okButton = useRef<HTMLButtonElement>(null);
@@ -98,16 +105,21 @@ export const DesktopDateInput = forwardRef<
 
   return (
     <>
-      <label htmlFor={id}>{label}</label>
+      {!bare && <label htmlFor={id}>{label}</label>}
       <input
         id={id}
-        ref={input}
+        aria-label={bare ? label : undefined}
+        ref={(node) => {
+          input.current = node;
+          if (typeof inputRef === 'function') inputRef(node);
+          else if (inputRef) (inputRef as { current: HTMLInputElement | null }).current = node;
+        }}
         inputMode="numeric"
         autoComplete="off"
         value={text}
         autoFocus={autoFocus}
         placeholder={DESKTOP_DATE_MASK}
-        style={{ width: '10ch', fontFamily: 'monospace' }}
+        style={{ width: '13ch', fontFamily: 'monospace' }}
         onFocus={(event) => event.currentTarget.select()}
         onChange={(event) => update(desktopDateMaskText(digitsOf(event.target.value)))}
         onKeyDown={(event) => {
