@@ -836,7 +836,7 @@ function prepareSalesOrderCreate(input: SalesOrderInput, lifecycle?: OrderWriteC
     await tenders.resolveOrderTenderTx(tx, input.scope, tender, !lifecycle);
     await oldMetal.resolveOrderOldMetalTx(tx, input.scope, tender.oldMetal);
     if (mode.mainBook === 'SALES ORDER')
-      await assertSalesOrderDateTx(tx, input.scope, requestedDate);
+      await assertSalesOrderDateTx(tx, input.scope, requestedDate, { isNew: !lifecycle, input });
     const configuration = await orderLabourConfigurationTx(tx, input.scope);
     const policy = await pricing.orderPricingPolicyTx(tx, input.scope, mode.mainBook, {
       includesGhat: configuration.labourIncludesGhat,

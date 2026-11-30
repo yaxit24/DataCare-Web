@@ -300,7 +300,10 @@ db('ordinary Sales Order configured HTTP lifecycle', () => {
     expect(before.json().code).toBe('prior-year-confirmation-unavailable');
     const after = await request('POST', path(), { ...draft(), vchDate: '2025-04-01' });
     expect(after.statusCode, after.body).toBe(400);
-    expect(after.json().message).toContain('closing date');
+    // X01: TR_SALE_ORD.cs:9011-9013 refuses a date after the closing date with this text.
+    expect(after.json().message).toBe(
+      'You Cant Save Entry Because Voucher Date Not In Current Year... Please Change Date...',
+    );
     expect(await snapshot()).toEqual(original);
   });
   it('rejects a different book family and an unknown book instead of falling back to SOR', async () => {

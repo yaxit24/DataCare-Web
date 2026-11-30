@@ -92,6 +92,7 @@ databaseDescribe('sale writes what the desktop writes', () => {
       'TAX_MAST',
       'AC_MAST',
       'CO_SET_NEW',
+      'YEAR_MAST',
       'CO_SET',
     ]) {
       await owner.$executeRawUnsafe(`DELETE FROM "${table}" WHERE tenant_id=$1`, TENANT);
@@ -103,6 +104,12 @@ databaseDescribe('sale writes what the desktop writes', () => {
 
   const seed = async (): Promise<void> => {
     await exec(`INSERT INTO "CO_SET"(tenant_id,"CO_CODE","LOCK_DATE") VALUES ($1,$2,NULL)`, CO);
+    // X01 (WP-X1): the shared save guards read the year's dates; every desktop session has its YEAR_MAST row.
+    await exec(
+      `INSERT INTO "YEAR_MAST"(tenant_id,"CO_CODE","CO_YEAR","OP_DATE","CL_DATE") VALUES ($1,$2,$3,'2024-04-01','2025-03-31')`,
+      CO,
+      YEAR,
+    );
     await exec(
       `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GST_TYPE")
        VALUES ($1,$2,$3,'CUST','Synthetic Customer','L'),($1,$2,$3,'00045','Counter Cash','L')`,

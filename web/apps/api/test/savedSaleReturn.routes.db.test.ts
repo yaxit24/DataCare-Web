@@ -229,6 +229,12 @@ const query = (values: Record<string, unknown>) =>
     expect((await read({}, 'other')).header.raw.AC_NAME).toBe('Other tenant');
   });
   it('allows View to read but blocks metadata Update and unrelated form rights', async () => {
+    // G22/X02 (WP-X1): the voucher's own USER_UPDATE='Y' lets a user without Edit save it (TR_SALE_RTN.cs:10189,
+    // :12285), so the refusal is checked on a voucher whose flag is 'N'.
+    await sql(
+      `UPDATE "SL_DATA" SET "USER_UPDATE"='N' WHERE tenant_id=$1 AND "VCH_NO"='00017'`,
+      tenantId,
+    );
     const dto = await read({}, 'view');
     expect(dto.canUpdate).toBe(false);
     const before = await businessSnapshot();
@@ -241,6 +247,16 @@ const query = (values: Record<string, unknown>) =>
     expect(r.statusCode).toBe(403);
     expect((await call('GET', endpoint(), undefined, 'unrelated')).statusCode).toBe(403);
     expect(await businessSnapshot()).toEqual(before);
+  });
+  it('lets View save metadata of a voucher whose own USER_UPDATE is Y (G22/X02)', async () => {
+    const dto = await read({}, 'view');
+    const r = await call(
+      'PUT',
+      endpoint('incoming-metadata'),
+      patch(dto.version, dto.lines[0].identity, { huid: 'NEW' }),
+      'view',
+    );
+    expect(r.statusCode, r.body).toBe(200);
   });
   it('requires explicit identity and refuses scope substitution, wrong family and missing voucher', async () => {
     expect((await call('GET', '/sales-returns/00017/incoming')).statusCode).toBe(400);
