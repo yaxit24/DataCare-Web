@@ -73,7 +73,7 @@ copy its behaviour, and record any deliberate difference (`datacare-desktop-pari
 | Masters and openings (13)              | Product, Item, AutoItem, Item Opening | Party, Address, Employee, Tax, Group, Party Opening, Daily Rate, Tag Opening, Only Tag Entry    | —                                                       |
 | Company utilities (8)                  | —                                     | Company, Year Create, Balance TrFr, Books, User Create, Data Backup, Data Import                | Data Refresh                                            |
 | Vouchers, stock, approval (12)         | —                                     | Cash Received, Cash Payment, Contra, Fine Jv, Tag Cancel, Stock Adjust, Tag Print, Order Cancel | Bank Received, Bank Payment, Approval Isu, Approval Rtn |
-| Sales and purchase (6 + Hallmark Sale) | —                                     | Purchase, Purchase Rtn, Sales Order, Sales, Wh Sales                                            | Sales Return, Hallmark Sale (see Q01)                   |
+| Sales and purchase (6 + Hallmark Sale) | —                                     | Purchase, Purchase Rtn, Sales Order, Sales, Wh Sales                                            | Sales Return, Hallmark Sale (D14)                       |
 | Reports (10)                           | HuId Report                           | Stock Report, Tag Stock, Purchase Rpt, Approval Rpt, Order Report, Gst Report                   | Ledger Report, Sales Report, Cash Bank                  |
 
 **Important caveat on the browser numbers.** The suite runs as a tenant with edition **All** at **1600×1000**. The
@@ -99,6 +99,10 @@ behaviour, not that the screen is right for an operator.
 | D11 | Data Refresh Apply per family only after fixtures check clean **and** a real-year replay shows no `differs`                          | 28 Nov    |
 | D12 | Merging: the Claude main agent merges its own in-scope PRs once all required CI checks are green and local DB/browser tests were run | 28 Nov    |
 | D13 | Progress is judged against the desktop source, not only by green tests                                                               | 28 Nov    |
+| D14 | Hallmark Sale (TR_SALE_HM) is in scope with **high priority** (wave 1, WP-T5)                                                        | 30 Nov    |
+| D15 | Some Lite shops run several locations: build Party Opening's location-wise contra opening (G39)                                      | 30 Nov    |
+| D16 | Rate-cut order postings copy the desktop exactly (one-sided day-book 07 / ledger key 11 against 00008) (G18)                         | 30 Nov    |
+| D17 | Card/UPI modes on Cash/Bank vouchers stay, recorded as a web addition                                                                | 30 Nov    |
 
 ---
 
@@ -108,16 +112,16 @@ Each has a default the work follows until answered, so nothing blocks on them.
 
 | ID  | Question                                                                                                                                                         | Default until answered                                 |
 | --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| Q01 | Is **Hallmark Sale** (TR_SALE_HM) part of Lite? It is not one of the 49 menus; the desktop may open it instead of TR_SALE for some registrations.                | Treat as in scope after the 49 menus (wave 3)          |
+| Q01 | Is **Hallmark Sale** (TR_SALE_HM) part of Lite? It is not one of the 49 menus; the desktop may open it instead of TR_SALE for some registrations.                | **Answered: D14**                                      |
 | Q02 | User Create **"Menu Update"** button (rebuilds MENU_DATA and rights): port, or record as a web adaptation?                                                       | Record as adaptation (the web derives menus from code) |
 | Q03 | Company **Url Set** (BtnUrlSet / tHttpPath): needed?                                                                                                             | Not ported; recorded as adaptation                     |
-| Q04 | Party Opening **location-wise contra opening** (OpStk_Val): do Lite customers run more than one location?                                                        | Not built; recorded; build only if yes                 |
+| Q04 | Party Opening **location-wise contra opening** (OpStk_Val): do Lite customers run more than one location?                                                        | **Answered: D15**                                      |
 | Q05 | Party Opening hidden **A/B merge**: port or record?                                                                                                              | Record as adaptation                                   |
-| Q06 | Rate-cut order postings (#269): desktop posts one-sided day-book 07 / ledger key 11 against 00008. Exact, balanced equivalent, or keep today's balanced entries? | Keep today's balanced entries                          |
+| Q06 | Rate-cut order postings (#269): desktop posts one-sided day-book 07 / ledger key 11 against 00008. Exact, balanced equivalent, or keep today's balanced entries? | **Answered: D16**                                      |
 | Q07 | Order Report "Making Panding/Summ": desktop hides fully adjusted orders only for registration HM310NEPK. Keep the general behaviour?                             | General behaviour                                      |
 | Q08 | Approval Report: which setting supplies the A/B data type (MsDataType, D3)? Where does MsAllBranchAcShow live?                                                   | Session data type; all branches shown                  |
 | Q09 | Tag Print item-detail amount: "1,235" or "1235"? Daily Rate: clear the screen after save like the desktop?                                                       | Desktop behaviour where the source is clear            |
-| Q10 | Card/UPI on Cash/Bank vouchers (TR_CASH has no such mode): keep the web's extra modes?                                                                           | Keep, marked as web addition                           |
+| Q10 | Card/UPI on Cash/Bank vouchers (TR_CASH has no such mode): keep the web's extra modes?                                                                           | **Answered: D17**                                      |
 | Q11 | Year Create: should the web switch the session into the new year automatically (desktop says "Now ReOpen Software")?                                             | Show message and offer a switch button                 |
 | Q12 | Desktop "Company Type B" save refusals: is a Lite company ever type B?                                                                                           | Port the refusal (cheap, matches desktop)              |
 | Q13 | Employee F1 "create account" from help: modal or open Party page?                                                                                                | Modal                                                  |
@@ -208,9 +212,10 @@ Each row is one closable item. "Lane" is the work package in §9.
 | [ ] G12 | Wh Sales            | Order-reserved tags F1 list                                                                                  | S–M  | WP-T4         |
 | [ ] G13 | Wh Sales            | Import from Wh Quotation (BtnQtion)                                                                          | M    | WP-T4         |
 | [ ] G14 | Wh Sales            | Print layout choice, duplicate print                                                                         | S    | WP-P1         |
-| [ ] G15 | Hallmark Sale (Q01) | Linked Gold/Silver URD purchase from old gold                                                                | M    | WP-T5         |
+| [ ] G15 | Hallmark Sale (D14) | Linked Gold/Silver URD purchase from old gold                                                                | M    | WP-T5         |
 | [ ] G16 | Hallmark Sale       | Totals rows: Order Amt, Old Silver, Scheme, Cash Paid, Kasar, Os; UPI and credit-note grids; approval import | M    | WP-T5         |
 | [ ] G17 | Hallmark Sale       | Print choice (RtlHuidPrint / cboPrintfile), print-rights gate                                                | S    | WP-T5         |
+| [ ] G18 | Sales Order (D16)   | Rate-cut postings: one-sided day-book 07 / ledger key 11 against 00008 exactly as the desktop (#269)         | M    | WP-T3         |
 
 ### 7.2 Cash, bank, contra, stock and approval vouchers
 
@@ -229,17 +234,18 @@ Each row is one closable item. "Lane" is the work package in §9.
 
 ### 7.3 Masters, openings and tags
 
-| ID      | Menu                                 | Gap                                                                                                                | Size         | Lane          |
-| ------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------ | ------------ | ------------- |
-| [ ] G30 | Party, Address, Employee, Tax, Group | Master prints (AcMast, PartyMast, EmpMast, TaxMast, GroupMast) as web layouts from the desktop report queries (D8) | M (all five) | WP-P1         |
-| [ ] G31 | Party                                | Licence-specific City / City+Mobile checks — check whether any Lite registration uses them                         | S            | WP-M1         |
-| [ ] G32 | Employee                             | F1 account help can create a new account (Q13)                                                                     | S            | WP-M1         |
-| [ ] G33 | Group, Tax                           | N58: company setup seeds no tax/group help accounts (seeding, not the screens)                                     | M            | WP-M1         |
-| [ ] G34 | Tag Opening / Only Tag Entry         | Employee and Narration (BAR_DATA.EMP_CODE, VCH_DESC)                                                               | M            | WP-M2         |
-| [ ] G35 | Tag Opening / Only Tag Entry         | Save refusals: invalid VchNo, company type B, employee mandatory                                                   | S            | WP-M2 / WP-X1 |
-| [ ] G36 | Tag Opening                          | Grid F-keys F2/F3/F5/F6/F8; SL_ORD_DETL.TAG_GEN reset on delete (verify)                                           | S            | WP-M2         |
-| [ ] G37 | Item                                 | Ctrl+O Excel import (covered by Data Import; add key only if wanted)                                               | S            | —             |
-| [ ] G38 | Item Opening                         | Record the "this year's book 000 only" read in desktop-adaptations.md                                              | S            | WP-M1         |
+| ID      | Menu                                 | Gap                                                                                                                                                              | Size         | Lane          |
+| ------- | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ | ------------- |
+| [ ] G30 | Party, Address, Employee, Tax, Group | Master prints (AcMast, PartyMast, EmpMast, TaxMast, GroupMast) as web layouts from the desktop report queries (D8)                                               | M (all five) | WP-P1         |
+| [ ] G31 | Party                                | Licence-specific City / City+Mobile checks — check whether any Lite registration uses them                                                                       | S            | WP-M1         |
+| [ ] G32 | Employee                             | F1 account help can create a new account (Q13)                                                                                                                   | S            | WP-M1         |
+| [ ] G33 | Group, Tax                           | N58: company setup seeds no tax/group help accounts (seeding, not the screens)                                                                                   | M            | WP-M1         |
+| [ ] G34 | Tag Opening / Only Tag Entry         | Employee and Narration (BAR_DATA.EMP_CODE, VCH_DESC)                                                                                                             | M            | WP-M2         |
+| [ ] G35 | Tag Opening / Only Tag Entry         | Save refusals: invalid VchNo, company type B, employee mandatory                                                                                                 | S            | WP-M2 / WP-X1 |
+| [ ] G36 | Tag Opening                          | Grid F-keys F2/F3/F5/F6/F8; SL_ORD_DETL.TAG_GEN reset on delete (verify)                                                                                         | S            | WP-M2         |
+| [ ] G37 | Item                                 | Ctrl+O Excel import (covered by Data Import; add key only if wanted)                                                                                             | S            | —             |
+| [ ] G38 | Item Opening                         | Record the "this year's book 000 only" read in desktop-adaptations.md                                                                                            | S            | WP-M1         |
+| [ ] G39 | Party Opening (D15)                  | Location-wise contra opening (OpStk_Val, TR_AC_OPBL.cs:2246, :3314-3360): CONTRA_DATA book 017 JV + Contra_Ledr when LOCT_MAST has >1 row, with its confirmation | M            | WP-M1         |
 
 ### 7.4 Company utilities
 
@@ -314,18 +320,19 @@ overflow (U02 per screen).
 
 ### Wave 1 — screens and writers (8–10 sessions in parallel)
 
-| WP    | Scope                                                    | Owns                                                                          | Closes                                                       |
-| ----- | -------------------------------------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| WP-T1 | Purchase + Purchase Rtn writers/screens                  | `modules/purchase/*`, `txn/purchase*`, `txn/purchase-return`                  | B06, B07, B15, G01, G03, G05, U13 (purchase), U14 (purchase) |
-| WP-T2 | Sales Return                                             | `modules/sales/salesReturn*`, `saleReturn*`, `txn/sale-return`                | B03, B04, B16, U20, U14 (return) + unblocks 3 browser cases  |
-| WP-T3 | Sales + Sales Order                                      | `modules/sales/sales.ts`, `salesOrder*`, `txn/sales`, `txn/sales-order`       | B13, B14, G06, G07, U14 (order)                              |
-| WP-T4 | Wh Sales                                                 | `modules/sales/wholesale*`, `txn/wholesale-sale`                              | B05, G11, G12, G13, U14 (Wh)                                 |
-| WP-V1 | Cash/Bank vouchers                                       | `modules/finance/cashBank*`, `PaymentForm.tsx`                                | B08, B09, G20, G21, U11                                      |
-| WP-V2 | Contra, Fine Jv, Order Cancel                            | `modules/finance/contra*`, `fineJv*`, `sales/orderCancel*`, their pages       | U10, U16, G23, G24                                           |
-| WP-V3 | Approval Isu + Rtn                                       | `modules/approval*`, `ApprovalVoucherForm.tsx`, `ApprovalGrid.tsx`            | U06, U15, G25, G26, G27, G28                                 |
-| WP-M1 | Masters + Party Opening + Daily Rate                     | `modules/masters/*`, `finance/partyOpening.ts`, master pages, daily-rate page | B19, U12, U22, G31, G32, G33, G38                            |
-| WP-M2 | Tag Opening / Only Tag Entry / Tag Cancel / Stock Adjust | `modules/stock/*`, their pages                                                | B18, U13 (tag), U17, U18, U21, G34, G35, G36                 |
-| WP-C1 | Company, Year Create, Balance TrFr, Books, User Create   | their modules/pages                                                           | B11, U19, G40–G44                                            |
+| WP    | Scope                                                    | Owns                                                                                                 | Closes                                                       |
+| ----- | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| WP-T1 | Purchase + Purchase Rtn writers/screens                  | `modules/purchase/*`, `txn/purchase*`, `txn/purchase-return`                                         | B06, B07, B15, G01, G03, G05, U13 (purchase), U14 (purchase) |
+| WP-T2 | Sales Return                                             | `modules/sales/salesReturn*`, `saleReturn*`, `txn/sale-return`                                       | B03, B04, B16, U20, U14 (return) + unblocks 3 browser cases  |
+| WP-T3 | Sales + Sales Order                                      | `modules/sales/sales.ts`, `salesOrder*`, `txn/sales`, `txn/sales-order`                              | B13, B14, G06, G07, G18, U14 (order)                         |
+| WP-T4 | Wh Sales                                                 | `modules/sales/wholesale*`, `txn/wholesale-sale`                                                     | B05, G11, G12, G13, U14 (Wh)                                 |
+| WP-V1 | Cash/Bank vouchers                                       | `modules/finance/cashBank*`, `PaymentForm.tsx`                                                       | B08, B09, G20, G21, U11                                      |
+| WP-V2 | Contra, Fine Jv, Order Cancel                            | `modules/finance/contra*`, `fineJv*`, `sales/orderCancel*`, their pages                              | U10, U16, G23, G24                                           |
+| WP-V3 | Approval Isu + Rtn                                       | `modules/approval*`, `ApprovalVoucherForm.tsx`, `ApprovalGrid.tsx`                                   | U06, U15, G25, G26, G27, G28                                 |
+| WP-M1 | Masters + Party Opening + Daily Rate                     | `modules/masters/*`, `finance/partyOpening.ts`, master pages, daily-rate page                        | B19, U12, U22, G31, G32, G33, G38, G39                       |
+| WP-M2 | Tag Opening / Only Tag Entry / Tag Cancel / Stock Adjust | `modules/stock/*`, their pages                                                                       | B18, U13 (tag), U17, U18, U21, G34, G35, G36                 |
+| WP-C1 | Company, Year Create, Balance TrFr, Books, User Create   | their modules/pages                                                                                  | B11, U19, G40–G44                                            |
+| WP-T5 | Hallmark Sale (D14, high priority)                       | `txn/hallmark-sale`, `modules/sales/` hallmark-only files (coordinate `sales.ts` changes with WP-T3) | B17, G15, G16, G17                                           |
 
 ### Wave 2 — reports and Data Refresh (6 sessions)
 
@@ -343,12 +350,11 @@ pure builder both the writer and the check call → derive from stored rows → 
 the stored rows cannot settle → fixture DB suite (UTC + Asia/Kolkata) → real-year replay with
 `integration/replay-check/account-check.mjs` → Apply only per D11.
 
-### Wave 3 — prints, Hallmark Sale, restore, share (4 sessions)
+### Wave 3 — prints, restore, share (3 sessions)
 
 | WP    | Scope                                                                                               | Closes                       |
 | ----- | --------------------------------------------------------------------------------------------------- | ---------------------------- |
 | WP-P1 | Print content parity (D8): purchase/sales-return/order/Wh variants, master prints, Tag Print labels | G04, G08, G10, G14, G29, G30 |
-| WP-T5 | Hallmark Sale (if Q01 = in scope)                                                                   | B17, G15, G16, G17           |
 | WP-C3 | Data Backup restore; Lite Soft import against a real `.mdb` (K02)                                   | B12, G49                     |
 | WP-P2 | WhatsApp share button (D6)                                                                          | X03                          |
 
