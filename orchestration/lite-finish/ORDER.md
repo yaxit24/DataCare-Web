@@ -17,6 +17,7 @@ wave 1   WP-T1 purchase      WP-V1 cash/bank     WP-M1 masters
          WP-T2 sales return  WP-V2 contra/fine/OC WP-M2 tags/stock adjust
          WP-T3 sales + order WP-V3 approval      WP-C1 company utilities
          WP-T4 wholesale     WP-T5 hallmark sale (after WP-T3 for sales.ts)
+         WP-X3 time zone     WP-X2 lookup/help (shared files: merge these two first in wave 1)
    │
 wave 2   WP-R1 ledger/stock/tag reports
          WP-R2 RP_ALL reports ............ needs WP-T2 merged (return variant reads RTN_* columns)
@@ -44,7 +45,7 @@ browser module locally, and it contains the newest `main`.
 | Wave | Order |
 |---|---|
 | 0 | WP-A1 → WP-X1 → WP-A2 |
-| 1 | WP-M1 → WP-C1 → WP-V2 → WP-V1 → WP-M2 → WP-T1 → WP-T2 → WP-T4 → WP-V3 → WP-T3 → WP-T5 |
+| 1 | WP-X3 → WP-X2 → WP-M1 → WP-C1 → WP-V2 → WP-V1 → WP-M2 → WP-T1 → WP-T2 → WP-T4 → WP-V3 → WP-T3 → WP-T5 |
 | 2 | WP-R1 → WP-R3 → WP-R2 → WP-D1 → WP-D2 → WP-D3 |
 | 3 | WP-C3 → WP-P1 → WP-P2 |
 

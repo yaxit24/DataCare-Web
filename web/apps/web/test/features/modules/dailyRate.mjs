@@ -677,6 +677,108 @@ export const dailyRate = {
       },
     ),
     C(
+      'print.no-print-rights',
+      'T11',
+      'refusal',
+      'MS_RATE.cs:1834-1841 BtnPrint_Click: UserPrint <> "Y" answers "You Have No Print Rights....." and prints nothing; with the right the report opens',
+      async (ctx) => {
+        const date = nextDay();
+        const admin = await open(ctx, date);
+        await priceDay(admin);
+        assert.equal((await save(admin)).status(), 201);
+        await ctx.owner.$executeRawUnsafe(
+          `INSERT INTO "USER_SET"(tenant_id,"CO_CODE","LC_CODE","USER_NAME","MAIN_MENU","SUB_MENU","FRM_VIEW","FRM_EDIT","FRM_DELETE","FRM_PRINT")
+           VALUES ($1,'01','01',$2,'Other','Daily Rate','Y','N','N','N')`,
+          ctx.tenantId,
+          USERS.clerk.user,
+        );
+        try {
+          const clerk = (await ctx.session(as(USERS.clerk.user))).page;
+          await clerk.setViewportSize({ width: 1366, height: 768 });
+          await clerk.goto('/txn/daily-rate');
+          await clerk.getByRole('heading', { name: 'Rate Master', exact: true }).waitFor();
+          await label(clerk, 'Touch R22').waitFor();
+          await selectDay(clerk, date);
+          await clerk.waitForLoadState('networkidle');
+          const printBox = await clerk
+            .getByRole('button', { name: 'Print', exact: true })
+            .boundingBox();
+          assert.ok(
+            printBox && printBox.x + printBox.width <= 1366,
+            `Print inside 1366 px: ${JSON.stringify(printBox)}`,
+          );
+          await clerk.getByRole('button', { name: 'Print', exact: true }).click();
+          const refused = clerk
+            .getByRole('alert')
+            .filter({ hasText: 'You Have No Print Rights.....' });
+          await refused.waitFor();
+          assert.equal((await refused.innerText()).trim(), 'You Have No Print Rights.....');
+          // The user with the right gets the report.
+          await reopen(admin, date);
+          await admin.waitForLoadState('networkidle');
+          const [report] = await Promise.all([
+            admin.waitForEvent('popup'),
+            admin.getByRole('button', { name: 'Print', exact: true }).click(),
+          ]);
+          await report.waitForURL(/\/api\/daily-rate\/print\?date=/);
+          await report.close();
+          return {
+            observation:
+              'Print without FRM_PRINT answered the desktop text; with the right the report opened',
+            expected: 'You Have No Print Rights.....',
+            database: { unchanged: true },
+          };
+        } finally {
+          await ctx.owner.$executeRawUnsafe(
+            `DELETE FROM "USER_SET" WHERE tenant_id=$1 AND "USER_NAME"=$2 AND "SUB_MENU"='Daily Rate'`,
+            ctx.tenantId,
+            USERS.clerk.user,
+          );
+        }
+      },
+    ),
+    C(
+      'save.error-found',
+      'T14',
+      'refusal',
+      'MS_RATE.cs:2024 the save\'s catch shows "Error Found: " + the error text + "\\rClick Ok to Exit." and writes nothing more',
+      async (ctx) => {
+        const date = nextDay();
+        const page = await open(ctx, date);
+        await priceDay(page);
+        const before = await savedRows(ctx, date);
+        await ctx.owner.$executeRawUnsafe(
+          `CREATE OR REPLACE FUNCTION e2e_rate_fault() RETURNS trigger AS $$
+           BEGIN
+             IF NEW.tenant_id = 'feature-e2e' AND NEW."VCH_DATE" = DATE '${date}' THEN
+               RAISE EXCEPTION 'e2e injected rate fault';
+             END IF;
+             RETURN NEW;
+           END $$ LANGUAGE plpgsql`,
+        );
+        await ctx.owner.$executeRawUnsafe(
+          `CREATE TRIGGER e2e_rate_fault BEFORE INSERT ON "RATE_MAST" FOR EACH ROW EXECUTE FUNCTION e2e_rate_fault()`,
+        );
+        try {
+          const response = await save(page);
+          assert.notEqual(response.status(), 201, 'the faulted save is refused');
+          const alert = page.getByRole('alert').filter({ hasText: 'Error Found:' });
+          await alert.waitFor();
+          const text = (await alert.innerText()).replace(/\s+/g, ' ').trim();
+          assert.match(text, /^Error Found: .*e2e injected rate fault.* Click Ok to Exit\.$/);
+          assert.deepEqual(await savedRows(ctx, date), before, 'nothing was written');
+          return {
+            observation: `status ${response.status()}; screen text "${text}"`,
+            expected: 'Error Found: <error text> / Click Ok to Exit.',
+            database: { rows: before },
+          };
+        } finally {
+          await ctx.owner.$executeRawUnsafe(`DROP TRIGGER IF EXISTS e2e_rate_fault ON "RATE_MAST"`);
+          await ctx.owner.$executeRawUnsafe(`DROP FUNCTION IF EXISTS e2e_rate_fault()`);
+        }
+      },
+    ),
+    C(
       'scope.no-rights-user',
       'T11',
       'refusal',

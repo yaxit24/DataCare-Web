@@ -7,6 +7,7 @@ import {
   savePartyOpening,
   type OpeningBalanceType,
 } from '../modules/finance/partyOpening.js';
+import { postOpeningContra } from '../modules/finance/partyOpeningContra.js';
 
 /** The rights row of the screen (routePolicy 'Cash / Bank/Account Opening Bal', desktop SUB_MENU 'Party Opening'). */
 const FORM = 'Cash / Bank/Account Opening Bal';
@@ -80,6 +81,31 @@ export function registerPartyOpeningRoutes(
       }),
     );
   });
+  // TR_AC_OPBL.cs:2246 (OpStk_Val): the form load posts the location-wise contra opening. The web asks for it
+  // explicitly; a company with several locations answers with the desktop's question first (:3319-3322).
+  app.post(
+    '/ac-opbl/contra-opening',
+    {
+      ...(auth as object),
+      schema: {
+        body: {
+          type: 'object',
+          additionalProperties: false,
+          properties: { confirmed: { type: 'boolean' } },
+        },
+      },
+    },
+    async (req, reply) => {
+      if (!guard(req, reply, 'create')) return;
+      const b = body(req);
+      return run(reply, 200, () =>
+        postOpeningContra(prisma, scope(req), {
+          mainUser: mainUserOf(req),
+          confirmed: b.confirmed === true,
+        }),
+      );
+    },
+  );
   app.delete('/ac-opbl/:acCode', auth as any, async (req, reply) => {
     if (!guard(req, reply, 'delete')) return;
     const out = await run(reply, 200, () =>
