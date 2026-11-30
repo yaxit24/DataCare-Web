@@ -9,7 +9,7 @@ source of truth — if they differ, the plan wins.
 | Port slot | 6 — `PARITY_TEST_PORT=55660`, `PARITY_API_PORT=55661`, `PARITY_WEB_PORT=55662`, `PARITY_TEST_PROJECT=wp-t3` |
 | Depends on | WP-A2 and WP-X1 merged (adopt the shared shell and save guards) ([`ORDER.md`](ORDER.md)) |
 | Files you own | `modules/sales/sales.ts`, `salesOrder*`, `txn/sales`, `txn/sales-order` |
-| Closes | B13, B14, G06, G07, G18, U14 (order), B25, B26, B27, B29, U25 |
+| Closes | B13, B14, G06, G07, G18, U14 (order), B25, B26, B27, B29, U25, B35, B36, B38 |
 
 ## Context (read once)
 
@@ -35,6 +35,9 @@ source of truth — if they differ, the plan wins.
 |  [ ] B27 | **Sale stock rows**: `MAIN_STOCK.SR_NO` is 2 higher than the desktop's on 265 rows; `VCH_SRNO` (tag serial) is lost on 3 tagged lines; `KR_NET_WT`/`KR_NWT` differ on 9 lines (≤ 1 g on 5). Check against Sale_Stk (Ac_Stock.cs:98-132) before changing. | replay 30 Nov | M | WP-T3 |
 |  [ ] B29 | **Ledger/day-book row shape differs on a few vouchers**: Sales 3 vouchers (3 AC_DATA rows missing + 3 extra) and 10 extra ROJ_MEL_DATA rows; Wholesale 2 AC_DATA missing + 2 extra, 1 extra day-book row; Sales Order 4 extra day-book rows; Contra 1 voucher `CRDR_TYPE`. Compare each with its desktop builder. | replay 30 Nov | M | WP-T3 / WP-T4 / WP-V2 |
 |  [ ] U25 | **Columns the web fills that the real 2024-25 data leaves empty**: SL_DETL `ITM_CGST_AMT`/`ITM_SGST_AMT` (TR_SALE never writes them), line `TAX_PRC` (0 on the desktop, 3 on the web, 93 sale and 9 purchase lines), `RATE_WITH` ('' vs 'N'), SL_DATA `LBR_AMT`/`OTH_AMT`, SL_DETL `TBL_CODE`, SL_ORD_DETL `TAG_NO`, MAIN_STOCK `ITM_LOT` (NULL vs ''). Check each against the current desktop source: align when the source writes something else, otherwise record as a web addition in `desktop-adaptations.md`. | replay 30 Nov | S | WP-T3 (sales), WP-T1 (purchase) |
+|  [ ] B35 | **Sales: a scanned tag is priced at Rate 0 although the day's rate is saved.** When the tag has no MRP the desktop reads RATE_MAST.GR_RATE for the item's group on the voucher date (fallback: the loaded rate view) and sets Rate = GR_RATE/10 for gram-wise (RateType G), ×10 for K, as-is for 1 (TR_SALE.cs:12545-12575; item path :12854-12870). Web `applySaleTagPick` (lib/lineRecalc.ts:388-407) copies only BAR_DETL.ITM_RATE. A cashier who misses it bills only the making charge. **High.** | business test 1 Dec | S | WP-T3 |
+|  [ ] B36 | **Sales: the tag's labour is not carried into the line on scan** (BAR_DETL.LBR_RATE 450 → Making/g blank; also check LBR_PRC, less weight, other amount, MRP against the desktop's tag-scan block around TR_SALE.cs:12500-12545). | business test 1 Dec | S | WP-T3 |
+|  [ ] B38 | **Voucher No shows a fixed placeholder, not the next number.** Cash/Bank (`PaymentForm.tsx:281` `placeholder="00001"`) still shows 00001 after receipt 00001 is saved and after reload; Sales shows `auto` and `00001` in two boxes. Desktop shows the book's next number on load and after each save. Check every voucher form. | business test 1 Dec | S | WP-V1, WP-T3 (each lane its screen) |
 
 Shared items: `U14`: only the F1 keys of your screens.
 
