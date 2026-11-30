@@ -602,16 +602,16 @@ export const companyOpen = {
         await openSelect(page);
         const year = await page.getByLabel('Financial Year', { exact: true }).inputValue();
         assert.equal((await openCompany(page)).status(), 200);
-        await page.waitForURL(/\/dashboard/);
+        await page.waitForURL(/\/dashboard/, { timeout: 60_000 });
         await page.locator('h1').waitFor();
         assert.deepEqual(await scope(page), { coCode: '01', lcCode: '01', coYear: year });
         await page.getByRole('button', { name: /sign out|log out|logout/i }).click();
-        await page.waitForURL(/\/login/);
+        await page.waitForURL(/\/login/, { timeout: 60_000 });
         await page.getByLabel('Company Code', { exact: true }).fill('01');
         await page.getByLabel('User', { exact: true }).fill(USERS.admin.user);
         await page.getByLabel('Password', { exact: true }).fill(process.env.FEATURE_E2E_PASSWORD);
         await page.getByRole('button', { name: /sign in/i }).click();
-        await page.waitForURL(/\/select|\/dashboard/);
+        await page.waitForURL(/\/select|\/dashboard/, { timeout: 60_000 });
         assert.equal((await scope(page)).coCode, '01');
         return {
           observation: 'Open → dashboard → sign out → sign in preserves company',

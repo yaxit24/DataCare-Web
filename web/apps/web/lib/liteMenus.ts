@@ -42,7 +42,7 @@ const LITE_MENUS: ReadonlyArray<
   ['Report', 'Stock Report', '/reports/stock-report', 'Reports/Stock Report'],
   ['Report', 'Tag Stock', '/reports/tag-stock', 'Reports/Tag-Stock Report'],
   ['Report', 'Sales Report', '/reports/sales-report', 'Reports/Sales Report'],
-  ['Report', 'Purchase Rpt', '/reports/purchase-register', 'Reports/Purchase Register'],
+  ['Report', 'Purchase Rpt', '/reports/purchase-report', 'Reports/Purchase Rpt'],
   ['Report', 'Approval Rpt', '/reports/approval-report', 'Reports/Approval Report'],
   ['Report', 'Order Report', '/reports/order-report', 'Reports/Order Report'],
   ['Report', 'Cash Bank', '/reports/cash-book', 'Reports/Cash / Bank Book'],
