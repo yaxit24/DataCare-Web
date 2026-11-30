@@ -9,7 +9,7 @@ source of truth — if they differ, the plan wins.
 | Port slot | 13 — `PARITY_TEST_PORT=55730`, `PARITY_API_PORT=55731`, `PARITY_WEB_PORT=55732`, `PARITY_TEST_PROJECT=wp-m2` |
 | Depends on | WP-A2 and WP-X1 merged (adopt the shared shell and save guards) ([`ORDER.md`](ORDER.md)) |
 | Files you own | `modules/stock/*`, their pages |
-| Closes | B18, U13 (tag), U17, U18, U21, G34, G35, B20 |
+| Closes | B18, U13 (tag), U17, U18, U21, G34, G35, B20, B33, B34, U29 |
 
 ## Context (read once)
 
@@ -32,6 +32,9 @@ source of truth — if they differ, the plan wins.
 |  [ ] G34 | Tag Opening / Only Tag Entry         | Employee and Narration (BAR_DATA.EMP_CODE, VCH_DESC)                                                                                                             | M            | WP-M2         |
 |  [ ] G35 | Tag Opening / Only Tag Entry         | Save refusals: invalid VchNo, company type B, employee mandatory                                                                                                 | S            | WP-M2 / WP-X1 |
 |  [ ] B20 | **Tag Opening never sets SL_ORD_DETL.TAG_GEN**: desktop sets 'Y' on save through the BAR_DETL order link and resets 'N' on delete (TR_TAG_OPBL.cs:11303, :11312, :11404, :11413); nothing under `modules/stock` touches SL_ORD_DETL.                              | verified 30 Nov                                                          | S    | WP-M2 |
+|  [ ] B33 | **Tag Opening grid does no cell arithmetic.** Net stays blank after Gross 5.250 / Ls Wt 0.250; desktop sets NetWt = GrWt − LsWt and KrNwt = GrWt − KrOthWt on leaving the cells (TR_TAG_OPBL.cs:4939-4952, :6520-6546). Blank Touch shows Fine = Net (treated as 100). The item's labour rate (ITEM_MAST 450) is not proposed; BAR_DETL.LBR_AMT saved 0. | business test 1 Dec | M | WP-M2 |
+|  [ ] B34 | **Tag Opening: generated tag numbers are not shown after save.** The grid keeps showing `auto` although RNG000001/RNG000002 were written, so the operator cannot mark the pieces. Desktop shows the number in the grid after save (and prints the label). | business test 1 Dec | S | WP-M2 |
+|  [ ] U29 | Fine column formats inconsistently on Tag Opening (4.6 vs 3.496); desktop uses `0.000` for weights and fine everywhere. | business test 1 Dec | S | WP-M2 |
 
 Shared items: `U13`: only the messages of your screens.
 
