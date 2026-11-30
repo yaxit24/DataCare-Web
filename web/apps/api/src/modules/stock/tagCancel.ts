@@ -831,6 +831,13 @@ async function saveTx(
     let loaded: TagCancelRowCells | null;
     let sourceStones: TagCancelStoneRow[] = [];
     if (tagged) {
+      // TR_TAG_CAN.cs:4995-5002: an edited voucher refuses a tag row that carries no tag id (cell 40 = 0), i.e. a
+      // tag typed in without being picked up again; the operator must re-enter it.
+      if (saved && !sameTag && !(num(line.vchSrno) > 0)) {
+        throw new TagCancelValidationError(
+          ` ${tagNo}  This TagNo Has No Tag Id Please Re Enter This Tag and Try...`,
+        );
+      }
       // A Stock Adjust `+` line adds the tag's stock (Tag_Can_Stk 'I', Ac_Stock.cs:53); only a `-` line takes the
       // instance out, as every Tag Cancel and Tag Transfer line does.
       const lineSign =

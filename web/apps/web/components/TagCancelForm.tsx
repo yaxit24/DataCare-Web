@@ -1023,13 +1023,15 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
         <div style={{ flex: '1 1 1100px', minWidth: 0 }}>
           <SubDetailGrid
             rows={stoneRows.length ? stoneRows : [{}]}
-            onRowsChange={(stones) =>
+            onRowsChange={(stones) => {
+              // TR_TAG_CAN.cs:2014: a stone row removed from the stone grid answers "Record is Deleted....".
+              if (stones.length < stoneRows.length) setStatus('Record is Deleted....');
               updateRow(activeIndex, (r) => ({
                 ...r,
                 stones: stones as StoneDraft[],
                 stonesEdited: true,
-              }))
-            }
+              }));
+            }}
             onCellCommit={(stoneIndex) => updateRow(activeIndex, (r) => commitStone(r, stoneIndex))}
             columns={STONE_COLUMNS}
             parentLabel={`line ${activeIndex + 1}${current?.tagNo ? ` — ${current.tagNo}` : ''}`}
