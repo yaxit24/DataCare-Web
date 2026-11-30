@@ -174,7 +174,11 @@ async function createReturn(ctx, page, { supplier = PARTIES.local.code, lines = 
 /** Open the print popup of a saved return from the recent list and return the HSN summary table's HTML. */
 async function printedHsnTable(page, vchNo) {
   await page.getByRole('button', { name: '▸ Recent vouchers', exact: true }).click();
-  const row = page.locator('table.grid tr', { hasText: vchNo }).last();
+  // The row whose Vch cell is exactly this number: a text match can resolve to another voucher's row once the
+  // list holds a dozen returns (seen after the Purchase Report module: 00013 printed voucher 00001).
+  const row = page
+    .locator('table.grid tr')
+    .filter({ has: page.getByRole('cell', { name: vchNo, exact: true }) });
   const [printed] = await Promise.all([
     page.waitForEvent('popup'),
     row.getByRole('link', { name: 'Print', exact: true }).click(),
@@ -745,7 +749,9 @@ export const purchaseReturn = {
         const { page } = await ctx.session();
         const vchNo = await createReturn(ctx, page);
         await page.getByRole('button', { name: '▸ Recent vouchers', exact: true }).click();
-        const row = page.locator('table.grid tr', { hasText: vchNo }).last();
+        const row = page
+          .locator('table.grid tr')
+          .filter({ has: page.getByRole('cell', { name: vchNo, exact: true }) });
         const [printed] = await Promise.all([
           page.waitForEvent('popup'),
           row.getByRole('link', { name: 'Print', exact: true }).click(),
