@@ -59,7 +59,9 @@ async function lintSource(path) {
     report(path, '@ts-ignore is prohibited; use a typed boundary with an explanation');
   }
 
-  const projectPath = relative(root, path);
+  // POSIX separators on every platform: on Windows `relative` returns `apps\web\test\...`, which would
+  // defeat the '/test/' fixture exemption below and silently skip the apps/api/src SQL-interpolation check.
+  const projectPath = relative(root, path).split(sep).join('/');
   const testFixture =
     projectPath.includes('/test/') ||
     projectPath.includes('/integration/') ||
