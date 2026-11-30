@@ -816,6 +816,82 @@ export async function editPayment(
   return editCash(prisma, 'payment', input, requestedVoucherNo);
 }
 
+/**
+ * Edit a TR_CASH voucher from its whole grid (B09). TR_CASH opens a saved voucher into the grid, whatever its row
+ * count (DISPLAY_DATA, TR_CASH.cs:2742-2834), and Save in edit mode deletes the voucher's write set and writes it
+ * again from the grid as it stands (:2995-3069, :3217-3223). The grid replaces the voucher: a cell the request omits
+ * is an empty cell (the desktop's own default), so a client must send back every cell it read. The voucher keeps its
+ * number, hidden number, user and time; it may shrink or grow, and a one-line voucher may become a grid.
+ */
+async function editCashLines(
+  prisma: any,
+  direction: CashDirection,
+  input: ReceiptPaymentLinesInput,
+  requestedVoucherNo: number | string,
+): Promise<FinanceResult & { total: number }> {
+  const lines = gridLinesToSave(
+    input.lines,
+    `at least one ${direction} line (party + amount) is required`,
+  );
+  const mode = String(input.mode || 'cash').toLowerCase() as PayMode;
+  const scope = completeFinanceScope(input.scope);
+  const requestedDate = input.vchDate ? new Date(input.vchDate) : new Date();
+  return withTxBudget(prisma, scope.tenantId, 'voucher', async (tx: any) => {
+    // TR_CASH.cs:2937-2947 checks the year before the lock date that editIdentityTx enforces.
+    await assertFinanceVoucherDateTx(tx, scope, requestedDate);
+    const voucherNo = formatVoucherNo(requestedVoucherNo);
+    const table = await headerTableTx(tx, scope, voucherNo, direction);
+    if (table === 'PAY_DATA')
+      throw new FinanceValidationError(
+        'Cannot edit this legacy payment grid: it was saved in PAY_DATA/PAY_DETL before payments moved to CASH_DATA. Delete it and enter it again.',
+      );
+    // No SR_NO in the identity columns: every row of a grid voucher shares its number, date, time and user.
+    const { identity } = await editIdentityTx(tx, {
+      table,
+      scope,
+      requestedVoucherNo,
+      requestedDate,
+    });
+    await replaceWriteSetTx(
+      tx,
+      scope,
+      identity.voucherNo,
+      identity.hiddenVoucherNo,
+      CASH_WRITE_TABLES,
+    );
+    return writeCashVoucherTx({
+      tx,
+      scope,
+      direction,
+      mode,
+      identity,
+      lines,
+      bankAc: input.bankAc,
+      kasarAc: input.kasarAc,
+      empCode: input.empCode,
+      headerChqNo: input.chqNo,
+      headerChqPrintName: input.chqPrintName,
+      headerBankName: input.bankName,
+    });
+  });
+}
+
+export async function editReceiptLines(
+  prisma: any,
+  input: ReceiptPaymentLinesInput,
+  requestedVoucherNo: number | string,
+): Promise<FinanceResult & { total: number }> {
+  return editCashLines(prisma, 'receipt', input, requestedVoucherNo);
+}
+
+export async function editPaymentLines(
+  prisma: any,
+  input: ReceiptPaymentLinesInput,
+  requestedVoucherNo: number | string,
+): Promise<FinanceResult & { total: number }> {
+  return editCashLines(prisma, 'payment', input, requestedVoucherNo);
+}
+
 /** Delete a whole TR_CASH voucher (every grid row), audited per row (TR_CASH.cs:3200-3227). */
 async function deleteCash(
   prisma: any,
@@ -1070,6 +1146,10 @@ async function readCash(
       itDesc: text(r.IT_DESC),
       ...(numv(r.BANK_CHARGES) !== 0 ? { bankCharges: numv(r.BANK_CHARGES) } : {}),
       ...(r.clr && toIsoDate(r.clr) !== toIsoDate(r.VCH_DATE) ? { clrDate: toIsoDate(r.clr) } : {}),
+      // The bank grid's Chq No cell and the Chq Ac Name / Bank Name boxes of each row (TR_CASH.cs:2299, :2830).
+      ...(text(r.CHQ_NO) ? { chqNo: text(r.CHQ_NO) } : {}),
+      ...(text(r.CHQ_PRINT_NAME) ? { chqPrintName: text(r.CHQ_PRINT_NAME) } : {}),
+      ...(text(r.BANK_NAME) ? { bankName: text(r.BANK_NAME) } : {}),
     }));
     const card: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
       `SELECT "CARD_COM_PRC","BANK_NAME" FROM "CARD_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2

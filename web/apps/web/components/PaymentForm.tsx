@@ -15,15 +15,10 @@ import { useGridKeyboard } from './GridKeyboard';
 import { todayLocal } from '../lib/localDate';
 import { openDocument } from '../lib/openDocument';
 import { useTenantFeature } from './BusinessScope';
+import { CashBankGrid, mblank, type MLine } from './CashBankGrid';
 
-interface MLine {
-  partyAc: string;
-  partyName: string;
-  amount: string;
-  kasar: string;
-  itDesc: string;
-}
-const mblank = (): MLine => ({ partyAc: '', partyName: '', amount: '', kasar: '', itDesc: '' });
+// The copy label of a voucher print (TR_CASH.cs:3283-3300: MsPrintDup CUSTOMER COPY, MsPrintOg ACCOUNT COPY).
+const PRINT_COPIES = ['', 'CUSTOMER COPY', 'ACCOUNT COPY'] as const;
 const nn = (v: string) => Number(v || 0);
 
 export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
@@ -61,6 +56,11 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
   const [upiId, setUpiId] = useState('');
   const [multi, setMulti] = useState(false);
   const [mlines, setMlines] = useState<MLine[]>([mblank()]);
+  // The grid row whose Chq Ac Name / Bank Name boxes are shown (TR_CASH MSG_RowColChange, :3718-3726).
+  const [activeRow, setActiveRow] = useState(0);
+  const [printCopy, setPrintCopy] = useState<(typeof PRINT_COPIES)[number]>('');
+  // The bank book layout shows the cheque, clearing date and charges cells (TR_CASH.cs:1754-1772).
+  const bankLayout = mode !== 'cash';
   // P1-5: mounted once here so both /txn/payment and /txn/receipt honour the keyboard contract.
   // Only the multi-line mode renders a grid; the single-party mode has no rows to navigate.
   const handleGridKey = useGridKeyboard({
@@ -79,8 +79,6 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
   const [busy, setBusy] = useState(false);
   const [loadedVch, setLoadedVch] = useState('');
   const [voucherLookup, setVoucherLookup] = useState('');
-  const setM = (i: number, k: keyof MLine, v: string) =>
-    setMlines((ls) => ls.map((l, j) => (j === i ? { ...l, [k]: v } : l)));
   // TR_CASH MSG_TOT_FILL (TR_CASH.cs:1832-1859): Σ Amount "0.00", Σ Kasar "0.000".
   const mTotals = cashGridTotals(
     mlines.map((l) => ({ account: l.partyAc, amount: l.amount, kasar: l.kasar })),
@@ -94,6 +92,10 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
     setAmount('');
     setKasar('');
     setChqNo('');
+    setChqPrintName('');
+    setBankName('');
+    setMlines([mblank()]);
+    setActiveRow(0);
     setEmpCode('');
     setRes(null);
     setErr('');
@@ -110,7 +112,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
       // TR_CASH DISPLAY_DATA refills the grid from every CASH_DATA row (TR_CASH.cs:2742-2834).
       const rows: any[] = Array.isArray(d.lines) ? d.lines : [];
       setMulti(rows.length > 1);
-      if (rows.length > 1)
+      if (rows.length)
         setMlines(
           rows.map((l) => ({
             partyAc: String(l.partyAc ?? ''),
@@ -118,14 +120,22 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
             amount: String(l.amount ?? ''),
             kasar: Number(l.kasar ?? 0) ? String(l.kasar) : '',
             itDesc: String(l.itDesc ?? ''),
+            chqNo: String(l.chqNo ?? ''),
+            clrDate: l.clrDate ? toIsoDate(l.clrDate) : '',
+            charges: Number(l.bankCharges ?? 0) ? String(l.bankCharges) : '',
+            chqPrintName: String(l.chqPrintName ?? ''),
+            bankName: String(l.bankName ?? ''),
           })),
         );
+      setActiveRow(0);
       setPartyAc(String(d.partyAc ?? d.acCode ?? ''));
       setPartyName(String(d.partyName ?? d.acName ?? ''));
       setAmount(String(d.amount ?? d.recAmt ?? d.totAmt ?? ''));
       setMode(String(d.mode ?? 'cash'));
       setBankAc(String(d.bankAc ?? ''));
       setChqNo(String(d.chqNo ?? ''));
+      setChqPrintName(String(d.chqPrintName ?? ''));
+      setBankName(String(d.bankName ?? ''));
       setKasar(Number(d.kasar ?? 0) ? String(d.kasar) : '');
       setEmpCode(String(d.empCode ?? ''));
       setVchDate(toIsoDate(d.vchDate ?? todayLocal()));
@@ -182,27 +192,45 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
             amount: nn(l.amount),
             kasar: l.kasar ? nn(l.kasar) : undefined,
             itDesc: l.itDesc || undefined,
+            // The bank grid's own cells (TR_CASH.cs:3028-3045). An edit replaces the grid, so every cell goes back.
+            ...(bankLayout
+              ? {
+                  chqNo: l.chqNo.trim(),
+                  clrDate: l.clrDate || undefined,
+                  bankCharges: nn(l.charges),
+                  chqPrintName: l.chqPrintName.trim(),
+                  bankName: l.bankName.trim(),
+                }
+              : {}),
           }));
         if (!lines.length) {
           setErr('add at least one line (party + amount)');
           return;
         }
-        const r = await postCommand<{ vchNo: number; total?: number }>(
-          `${ep}/multi`,
-          {
-            coBook,
-            vchDate,
-            mode,
-            bankAc: bankAc || undefined,
-            chqNo: chqNo || undefined,
-            empCode: empCode || undefined,
-            lines,
-          },
-          command.key,
-        );
-        command.renew();
+        const multiBody = {
+          coBook,
+          vchDate,
+          mode,
+          bankAc: bankAc || undefined,
+          empCode: empCode || undefined,
+          lines,
+        };
+        // Save in edit mode rewrites the whole grid (TR_CASH.cs:2995-3069); a new voucher is a POST.
+        const r = loadedVch
+          ? await put<{ vchNo: number; total?: number }>(
+              `${ep}/multi/${encodeURIComponent(loadedVch)}`,
+              multiBody,
+            )
+          : await postCommand<{ vchNo: number; total?: number }>(
+              `${ep}/multi`,
+              multiBody,
+              command.key,
+            );
+        if (!loadedVch) {
+          command.renew();
+          setMlines([mblank()]);
+        } else setLoadedVch(String(r.vchNo).padStart(5, '0'));
         setRes({ ...r, coBook });
-        setMlines([mblank()]);
       } else {
         const singleBody = {
           coBook,
@@ -216,6 +244,13 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
           pan: pan || undefined,
           kasar: kasar ? Number(kasar) : undefined,
           empCode: empCode || undefined,
+          // The cheque's payee and the bank box (TR_CASH.cs:3041-3044); the saved voucher's cheque print reads them.
+          ...(mode === 'cheque'
+            ? {
+                chqPrintName: chqPrintName.trim() || undefined,
+                bankName: bankName.trim() || undefined,
+              }
+            : {}),
           ...(kind === 'receipt' && mode === 'card'
             ? {
                 cardCommissionPct: cardCommissionPct ? Number(cardCommissionPct) : undefined,
@@ -257,6 +292,14 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
   }
 
   const bankNeeded = mode !== 'cash';
+  // The voucher print, with the copy label the operator chose (TR_CASH.cs:3283-3300), and the voucher's cheques
+  // (ChqPrint<book>, :3641-3697).
+  const voucherHref = (book: string, vch: string) =>
+    `/api/finance/${kind}-voucher?coBook=${encodeURIComponent(book)}&vchNo=${encodeURIComponent(vch)}&format=html${
+      printCopy ? `&copy=${encodeURIComponent(printCopy)}` : ''
+    }`;
+  const chequesHref = (book: string, vch: string) =>
+    `/api/finance/cheque-print?coBook=${encodeURIComponent(book)}&vchNo=${encodeURIComponent(vch)}`;
 
   return (
     <div>
@@ -319,7 +362,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
               />
             </div>
           )}
-          {mode === 'cheque' && (
+          {mode === 'cheque' && !multi && (
             <>
               <div className="field">
                 <label>Cheque No</label>
@@ -331,6 +374,15 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
                   value={chqPrintName}
                   onChange={(e) => setChqPrintName(e.target.value)}
                   placeholder="name to print on cheque"
+                />
+              </div>
+              <div className="field">
+                <label>Bank Name</label>
+                <input
+                  aria-label="Bank Name"
+                  value={bankName}
+                  maxLength={50}
+                  onChange={(e) => setBankName(e.target.value)}
                 />
               </div>
             </>
@@ -413,92 +465,16 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
         </div>
 
         {multi && (
-          <div style={{ overflow: 'auto', marginTop: 8 }}>
-            <table className="grid" onKeyDown={handleGridKey}>
-              <thead>
-                <tr>
-                  <th>Party</th>
-                  <th>Name</th>
-                  <th className="num">Amount</th>
-                  <th className="num">Kasar</th>
-                  <th>Remark</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
-                {mlines.map((l, i) => (
-                  <tr key={i}>
-                    <td>
-                      <LookupPicker
-                        entity="accounts"
-                        value={l.partyAc}
-                        onChange={(v) => setM(i, 'partyAc', v)}
-                        onPick={(r) => setM(i, 'partyName', String(r.name || ''))}
-                        ariaLabel={`Line ${i + 1} party`}
-                        style={{ width: 130 }}
-                      />
-                    </td>
-                    <td>
-                      <input
-                        value={l.partyName}
-                        onChange={(e) => setM(i, 'partyName', e.target.value)}
-                        style={{ width: 150 }}
-                      />
-                    </td>
-                    <td className="num">
-                      <input
-                        aria-label={`Line ${i + 1} amount`}
-                        value={l.amount}
-                        onChange={(e) => setM(i, 'amount', e.target.value)}
-                        style={{ width: 100, textAlign: 'right' }}
-                      />
-                    </td>
-                    <td className="num">
-                      <input
-                        aria-label={`Line ${i + 1} kasar`}
-                        value={l.kasar}
-                        onChange={(e) => setM(i, 'kasar', e.target.value)}
-                        style={{ width: 70, textAlign: 'right' }}
-                      />
-                    </td>
-                    <td>
-                      <input
-                        aria-label={`Line ${i + 1} remark`}
-                        value={l.itDesc}
-                        onChange={(e) => setM(i, 'itDesc', e.target.value)}
-                        style={{ width: 160 }}
-                      />
-                    </td>
-                    <td>
-                      <button
-                        type="button"
-                        className="danger"
-                        onClick={() =>
-                          setMlines((ls) =>
-                            ls.length > 1 ? ls.filter((_, j) => j !== i) : [mblank()],
-                          )
-                        }
-                      >
-                        ×
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-              <tfoot>
-                <tr>
-                  <td></td>
-                  <td style={{ fontWeight: 600 }}>Total :</td>
-                  <td className="num" aria-label="Total amount">
-                    <b>{mTotals.amount}</b>
-                  </td>
-                  <td className="num" aria-label="Total kasar">
-                    <b>{mTotals.kasar}</b>
-                  </td>
-                  <td colSpan={2}></td>
-                </tr>
-              </tfoot>
-            </table>
+          <>
+            <CashBankGrid
+              lines={mlines}
+              setLines={setMlines}
+              bank={bankLayout}
+              totals={mTotals}
+              activeRow={activeRow}
+              onActiveRow={setActiveRow}
+              onKeyDown={handleGridKey}
+            />
             <button
               type="button"
               className="ghost"
@@ -507,17 +483,40 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
             >
               + Add line
             </button>
-          </div>
+          </>
         )}
         <div className="toolbar" style={{ marginTop: 10 }}>
-          {loadedVch && kind === 'payment' && (
-            <span className="muted">
-              Payment edit is not available — delete and re-enter to correct.
-            </span>
-          )}
+          <label className="muted" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            Print copy
+            <select
+              aria-label="Print copy"
+              value={printCopy}
+              onChange={(e) => setPrintCopy(e.target.value as (typeof PRINT_COPIES)[number])}
+            >
+              <option value="">Plain</option>
+              <option value="CUSTOMER COPY">Customer copy</option>
+              <option value="ACCOUNT COPY">Account copy</option>
+            </select>
+          </label>
           <span className="spacer" />
           {loadedVch && (
             <>
+              <button
+                type="button"
+                className="ghost"
+                onClick={() => openDocument(voucherHref(coBook, loadedVch))}
+              >
+                Print Voucher
+              </button>
+              {kind === 'payment' && bankLayout && (
+                <button
+                  type="button"
+                  className="ghost"
+                  onClick={() => openDocument(chequesHref(coBook, loadedVch))}
+                >
+                  Print Cheques
+                </button>
+              )}
               <button type="button" onClick={resetForm} disabled={busy}>
                 New
               </button>
@@ -531,11 +530,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
               </button>
             </>
           )}
-          <button
-            className="primary"
-            data-save-mnemonic
-            disabled={busy || !coBook || (multi && !!loadedVch)}
-          >
+          <button className="primary" data-save-mnemonic disabled={busy || !coBook}>
             {busy ? 'Saving…' : loadedVch ? `Update #${loadedVch}` : `Save ${title}`}
           </button>
         </div>
@@ -551,14 +546,19 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
             <button
               type="button"
               className="ghost"
-              onClick={() =>
-                openDocument(
-                  `/api/finance/${kind}-voucher?coBook=${encodeURIComponent(res.coBook)}&vchNo=${encodeURIComponent(String(res.vchNo))}&format=html`,
-                )
-              }
+              onClick={() => openDocument(voucherHref(res.coBook, String(res.vchNo)))}
             >
               View {title} Voucher
             </button>
+            {kind === 'payment' && bankLayout && (
+              <button
+                type="button"
+                className="ghost"
+                onClick={() => openDocument(chequesHref(res.coBook, String(res.vchNo)))}
+              >
+                Print Cheques
+              </button>
+            )}
             {mode === 'cheque' && (
               <Link
                 className="ghost"
@@ -570,16 +570,14 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
           </div>
         </div>
       )}
-      {coBook && !multi && (
+      {coBook && (
         <VoucherList
           table="CASH_DATA"
           book={coBook}
           deleteBase={ep}
           onLoad={(vchNo) => void loadVoucher(vchNo)}
           openKey={numberKeys.listKey}
-          printHref={(v) =>
-            `/api/finance/${kind}-voucher?coBook=${encodeURIComponent(coBook)}&vchNo=${encodeURIComponent(v)}&format=html`
-          }
+          printHref={(v) => voucherHref(coBook, v)}
           reloadKey={res?.vchNo}
         />
       )}

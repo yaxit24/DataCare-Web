@@ -471,6 +471,7 @@ route('Cash / Bank/Receipt', [
 ]);
 route('Cash / Bank/Multi-Party Receipt', [
   'POST /receipts/multi',
+  'PUT /receipts/multi/:vchNo',
   'DELETE /receipts/multi/:vchNo',
   'POST /receipts/batch',
   'GET /receipts/batch/:vchNo',
@@ -483,6 +484,7 @@ route('Cash / Bank/Payment', [
   'PUT /payments/:vchNo',
   'DELETE /payments/:vchNo',
   'POST /payments/multi',
+  'PUT /payments/multi/:vchNo',
   'DELETE /payments/multi/:vchNo',
   'GET /finance/payment-voucher',
   'GET /finance/cheque-print',

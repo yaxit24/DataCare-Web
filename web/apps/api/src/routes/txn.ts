@@ -106,6 +106,12 @@ import {
 import { sendVoucherDocument, resolvePrintScope } from '../modules/documents/voucherPrint.js';
 import { karigarIssueData, karigarIssueHtml } from '../modules/manufacturing/karigarVoucher.js';
 import { financeVoucherData, financeVoucherHtml } from '../modules/finance/financeVoucher.js';
+import {
+  chequeVoucherHtml,
+  chequeVoucherSlips,
+  financeCopyRefusal,
+  financeVoucherCopy,
+} from '../modules/finance/cashBankCheque.js';
 import { dhrnIssueData, dhrnIssueHtml } from '../modules/dhrn/dhrnReceipt.js';
 import {
   DocumentScopeError,
@@ -146,6 +152,8 @@ import {
   postReceipt,
   postPayment,
   editPayment,
+  editPaymentLines,
+  editReceiptLines,
   getReceipt,
   editReceipt,
   getPayment,
@@ -2406,6 +2414,8 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
 
   app.get('/finance/receipt-voucher', auth, async (req, reply) => {
     const q = req.query as any;
+    const copy = financeVoucherCopy(q.copy);
+    if (copy === null) return reply.code(400).send(financeCopyRefusal);
     const scope = documentScope(req, reply);
     if (!scope) return reply;
     const data = await financeVoucherData(prisma, 'receipt', scope);
@@ -2413,6 +2423,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
     const html = financeVoucherHtml('receipt', data.header, data.lines, {
       company: data.company,
       party: data.party,
+      copy,
     });
     return sendVoucherDocument(reply, html, {
       format: q.format,
@@ -2422,6 +2433,8 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
 
   app.get('/finance/payment-voucher', auth, async (req, reply) => {
     const q = req.query as any;
+    const copy = financeVoucherCopy(q.copy);
+    if (copy === null) return reply.code(400).send(financeCopyRefusal);
     const scope = documentScope(req, reply);
     if (!scope) return reply;
     const data = await financeVoucherData(prisma, 'payment', scope);
@@ -2429,6 +2442,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
     const html = financeVoucherHtml('payment', data.header, data.lines, {
       company: data.company,
       party: data.party,
+      copy,
     });
     return sendVoucherDocument(reply, html, {
       format: q.format,
@@ -2749,8 +2763,32 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
       editPayment(prisma, paymentInput(req, body(req)), (req.params as any).vchNo),
     );
   });
+  // The grid of an edit (PUT .../multi/:vchNo): the same header boxes and lines the create takes.
+  const cashLinesInput = (req: FastifyRequest, b: Record<string, any>) => ({
+    scope: scopeOf(req),
+    mode: b.mode,
+    bankAc: b.bankAc,
+    chqNo: b.chqNo,
+    vchDate: b.vchDate,
+    kasarAc: b.kasarAc,
+    empCode: b.empCode,
+    mainUser: sess(req).sub,
+    chqPrintName: b.chqPrintName,
+    bankName: b.bankName,
+    lines: b.lines ?? [],
+  });
   app.get('/finance/cheque-print', auth, async (req, reply) => {
     const qy = (req.query as any) || {};
+    // A saved voucher (G21, TR_CASH btnChqPrint): one cheque per CASH_DATA row, from the stored cells.
+    if (qy.coBook != null || qy.vchNo != null) {
+      const scope = documentScope(req, reply);
+      if (!scope) return reply;
+      const slips = await chequeVoucherSlips(prisma, scope);
+      if (!slips) return reply.code(404).send({ error: 'voucher-not-found' });
+      return reply
+        .type('text/html')
+        .send(chequeVoucherHtml(slips, qy.autoPrint === 'true' || qy.autoPrint === '1'));
+    }
     return reply.type('text/html').send(
       renderCheque({
         payee: String(qy.payee ?? ''),
@@ -2779,6 +2817,12 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
         bankName: b.bankName,
         lines: b.lines ?? [],
       }),
+    );
+  });
+  app.put('/receipts/multi/:vchNo', auth, async (req, reply) => {
+    if (!guard(req, reply, 'update')) return;
+    return run(reply, 200, () =>
+      editReceiptLines(prisma, cashLinesInput(req, body(req)), (req.params as any).vchNo),
     );
   });
   app.delete('/receipts/multi/:vchNo', auth, async (req, reply) => {
@@ -2821,6 +2865,12 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
         bankName: b.bankName,
         lines: b.lines ?? [],
       }),
+    );
+  });
+  app.put('/payments/multi/:vchNo', auth, async (req, reply) => {
+    if (!guard(req, reply, 'update')) return;
+    return run(reply, 200, () =>
+      editPaymentLines(prisma, cashLinesInput(req, body(req)), (req.params as any).vchNo),
     );
   });
   app.delete('/payments/multi/:vchNo', auth, async (req, reply) => {
