@@ -187,3 +187,16 @@ F1 in the Employee account help sets `MsCreat` and opens the Party master window
 the Employee boxes. The web has no MDI windows, so (owner question Q13, default) a modal on the Employee screen saves a
 group 10 account through the Party master's own create route, with its rules and messages, and fills the same boxes.
 F1 in the account box or the New Account button opens it.
+
+## Account balance label on Contra, Fine Jv and Order Cancel
+
+The desktop's `LOpAmt` label (`TR_CONTRA.cs:1975-2025`, `TR_SL_ORD_ADJ.cs:2674-2690`) shows `DC_Main.MsAcBal` for the
+grid row's account: Sum(CR - DR) of this company, location and year before the voucher's own `ENTRY_TIME`, filtered to
+the session data type unless it is All. The web reads it from `GET /party/:acCode/balance?asOf=`. A saved voucher sends
+its stored date and time. A voucher not saved yet sends its date alone and the server completes it with its own clock,
+because the voucher will be stamped with the server's clock (`voucherTimestamp`), not the browser's.
+
+## Fine Jv row 1 after reopening
+
+The desktop shows row 1's Sum CrFine and Sum DrFine (`TR_CONTRA.cs:2467-2513`). The web does the same, and row 1 then
+follows the other rows (its own side holds the net that a save sends), because the web grid keeps one fine per row.

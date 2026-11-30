@@ -320,6 +320,9 @@ export const fineJv = {
     'web/apps/api/src/modules/finance/journal.ts',
     'web/apps/api/src/routes/fineJv.ts',
     'web/apps/api/src/routes/txn.ts',
+    'web/apps/api/src/modules/finance/acBalance.ts',
+    'web/apps/web/components/AcBalanceLabel.tsx',
+    'web/apps/web/lib/acBalance.ts',
     'web/apps/web/test/features/fixtures/catalogue.mjs',
     'web/apps/web/test/features/modules/fineJv.mjs',
   ],
@@ -1299,6 +1302,138 @@ export const fineJv = {
         } finally {
           await cleanBook();
         }
+      },
+    ),
+    C(
+      'reopen.row-one-sum-cr-and-dr-fine',
+      'T08',
+      'mutation',
+      'TR_CONTRA.cs:2467 groups the LDR_TYPE 1 records of row 1 and :2500-2513 shows Sum CrFine and Sum DrFine in its two fine columns; a row 1 paired with rows on both sides shows both. At 1366x768.',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        // Row 1 (net DR 60) against CR 100 and DR 40: mirrors Dr 100 (of the CR row) and Cr 40 (of the DR row).
+        const vchNo = await create(page, [
+          { crdr: 'DR', code: FROM.code, fine: '60', desc: 'net' },
+          { crdr: 'CR', code: TO.code, fine: '100' },
+          { crdr: 'DR', code: THIRD.code, fine: '40' },
+        ]);
+        await openFineJv(page);
+        await load(page, vchNo);
+        const cell = (name) => page.locator(`[data-cell="${name}"]`).innerText();
+        assert.equal((await cell('cr-1')).trim(), '40.000', 'row 1 Sum CrFine');
+        assert.equal((await cell('dr-1')).trim(), '100.000', 'row 1 Sum DrFine');
+        assert.equal(await label(page, 'CrFine total').innerText(), '100.000');
+        assert.equal(await label(page, 'DrFine total').innerText(), '100.000');
+        // Row 1 follows the other rows: lowering the DR row to 10 shows Cr 10 and Dr 100, and a save keeps it balanced.
+        await label(page, 'Fine row 3').fill('10.000');
+        assert.equal((await cell('cr-1')).trim(), '10.000');
+        assert.equal((await cell('dr-1')).trim(), '100.000');
+        const updated = await save(page, 'PUT');
+        assert.equal(updated.status(), 200, await updated.text());
+        const sums = (
+          await ctx.rows(
+            `SELECT coalesce(sum("CR_FINE"),0)::float cr, coalesce(sum("DR_FINE"),0)::float dr FROM "CONTRA_DATA"
+              WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2 AND "LDR_TYPE"='1'`,
+            vchNo,
+          )
+        )[0];
+        assert.deepEqual([sums.cr, sums.dr], [10, 100]);
+        await openFineJv(page);
+        await load(page, vchNo);
+        assert.equal((await cell('cr-1')).trim(), '10.000');
+        assert.equal((await cell('dr-1')).trim(), '100.000');
+        const overflow = await page.evaluate(
+          () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+        );
+        assert.equal(overflow, false, 'no horizontal overflow at 1366x768');
+        return {
+          observation: `voucher ${vchNo}: row 1 shows Cr 40 / Dr 100, then Cr 10 / Dr 100 after the edit`,
+          expected: 'Sum CrFine and Sum DrFine of the mirror records',
+          database: { mirrorSums: sums },
+          downstream: { rowOneAfterEdit: [await cell('cr-1'), await cell('dr-1')] },
+        };
+      },
+    ),
+    C(
+      'balance.fine-label-before-voucher-time',
+      'T04',
+      'read-only',
+      'DC_Main.MsAcBal (DC_Main.cs:1463) fills LOpAmt for a FINE JV book with the gold or silver fine before the voucher time (TR_CONTRA.cs:1975-2025): "<n> : Cr Fine" / "<n> : Dr Fine". At 1366x768.',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const read = async () => {
+          await page.waitForTimeout(600);
+          const text = (await page.locator('[aria-label="Account balance"]').innerText()).trim();
+          if (text === ': Fine') return 0;
+          const m = /^(\d+\.\d{3}) : (Cr|Dr) Fine$/.exec(text);
+          assert.ok(m, `label text ${text}`);
+          return (m[2] === 'Cr' ? 1 : -1) * Number(m[1]);
+        };
+        await openFineJv(page);
+        await pickAccount(page, 1, FROM.code);
+        const before = await read();
+        const vchNo = await create(page, twoRows({ fine: '5.5' }));
+        await page.waitForTimeout(1200);
+        await openFineJv(page);
+        await pickAccount(page, 1, FROM.code);
+        const after = await read();
+        assert.equal(
+          Math.round((after - before) * 1000) / 1000,
+          -5.5,
+          `before ${before} after ${after}`,
+        );
+        await openFineJv(page);
+        await load(page, vchNo);
+        assert.equal(await read(), before, 'balance before the saved voucher time');
+        return {
+          observation: `FROM gold fine ${before} before, ${after} after, ${before} on reopening ${vchNo}`,
+          expected: 'fine opening before the voucher time, Cr minus Dr',
+        };
+      },
+    ),
+    C(
+      'edit.re-trfr-flag',
+      'T09',
+      'mutation',
+      'TR_CONTRA.cs:2454-2457 (DATA_TRFR or RE_TRFR Y on reopen counts as transferred) and :2806-2812 (save writes DATA_TRFR N and RE_TRFR Y for it, N otherwise)',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const flags = async (vchNo) =>
+          (
+            await ctx.rows(
+              `SELECT coalesce("DATA_TRFR",'') d, coalesce("RE_TRFR",'') r FROM "CONTRA_DATA"
+                WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2 ORDER BY "SR_NO"`,
+              vchNo,
+            )
+          ).map((r) => `${r.d}/${r.r}`);
+        const vchNo = await create(page, twoRows({ fine: '3' }));
+        assert.deepEqual(await flags(vchNo), ['N/N', 'N/N']);
+        await ctx.owner.$executeRawUnsafe(
+          `UPDATE "CONTRA_DATA" SET "DATA_TRFR"='Y' WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          ctx.tenantId,
+          vchNo,
+        );
+        await openFineJv(page);
+        await load(page, vchNo);
+        const updated = await save(page, 'PUT');
+        assert.equal(updated.status(), 200, await updated.text());
+        assert.deepEqual(await flags(vchNo), ['N/Y', 'N/Y']);
+        return {
+          observation: `voucher ${vchNo}: flags ${(await flags(vchNo)).join(', ')}`,
+          expected: 'N/Y on every row',
+          database: { flags: await flags(vchNo) },
+          downstream: {
+            legs: (
+              await ctx.rows(
+                `SELECT count(*)::int n FROM "AC_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+                vchNo,
+              )
+            )[0].n,
+          },
+        };
       },
     ),
   ],
