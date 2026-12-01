@@ -9,7 +9,7 @@ source of truth — if they differ, the plan wins.
 | Port slot | 3 — `PARITY_TEST_PORT=55630`, `PARITY_API_PORT=55631`, `PARITY_WEB_PORT=55632`, `PARITY_TEST_PROJECT=wp-x1` |
 | Depends on | none ([`ORDER.md`](ORDER.md)) |
 | Files you own | new `modules/shared/saveGuards.ts`, writer call sites (one line each) |
-| Closes | X01, X02, G02, G05 (refusals), G07 (refusals), G09, G22, G35 (refusals) |
+| Closes | X01, X02, G02, G05 (refusals), G07 (refusals), G09, G22, G35 (refusals), B100 |
 
 ## Context (read once)
 
@@ -24,14 +24,15 @@ source of truth — if they differ, the plan wins.
 
 | ID | Item | Evidence | Size | Lane |
 |---|---|---|---|---|
-|  [ ] X01 | One shared "save guards" module for the desktop refusals repeated across forms: voucher date in the current year, company type B (Q12), employee code mandatory, cheque/card needs bank, current voucher number changed | S–M  | WP-X1 |
-|  [ ] X02 | Per-voucher USER_UPDATE/USER_DELETE override everywhere (G22)                                                                                                                                                           | M    | WP-X1 |
-|  [ ] G02 | Purchase            | Save refusals: date outside year, company type B (Q12), cheque/card without bank                                                                                                                                        | S    | WP-X1         |
-|  [ ] G05 | Purchase Rtn        | Employee code prefill/help/mandatory; year and type-B refusals                                                                                                                                                          | S    | WP-T1 / WP-X1 |
-|  [ ] G07 | Sales Order         | Employee field + mandatory; cash received limit; type B; last-year confirm (Q14)                                                                                                                                        | S    | WP-T3         |
-|  [ ] G09 | Sales               | Year-range refusal (sales.ts never calls assertFiscalDateTx); type B                                                                                                                                                    | S    | WP-X1         |
-|  [ ] G22 | Cash/Bank, Contra, stock, approval | Per-voucher USER_UPDATE / USER_DELETE override (only sales honour it)                                                                                                                | M    | WP-X1 |
-|  [ ] G35 | Tag Opening / Only Tag Entry         | Save refusals: invalid VchNo, company type B, employee mandatory                                                                                                 | S            | WP-M2 / WP-X1 |
+|  [x] X01 | One shared "save guards" module for the desktop refusals repeated across forms: voucher date in the current year, company type B (Q12), employee code mandatory, cheque/card needs bank, current voucher number changed | S–M  | WP-X1 |
+|  [x] X02 | Per-voucher USER_UPDATE/USER_DELETE override everywhere (G22)                                                                                                                                                           | M    | WP-X1 |
+|  [x] G02 | Purchase            | Save refusals: date outside year, company type B (Q12), cheque/card without bank                                                                                                                                        | S    | WP-X1         |
+|  [ ] G05 | Purchase Rtn        | Employee code prefill/help/mandatory; year and type-B refusals (year and type-B refusals done in WP-X1; the employee field and its mandatory check remain)                                                                                                                                                          | S    | WP-T1 / WP-X1 |
+|  [ ] G07 | Sales Order         | Employee field + mandatory; cash received limit; type B; last-year confirm (Q14) (employee-mandatory, type-B and after-closing refusals done in WP-X1; cash limit and the Q14 confirmation remain)                                                                                                                                        | S    | WP-T3         |
+|  [x] G09 | Sales               | Year-range refusal (sales.ts never calls assertFiscalDateTx); type B                                                                                                                                                    | S    | WP-X1         |
+|  [x] G22 | Cash/Bank, Contra, stock, approval | Per-voucher USER_UPDATE / USER_DELETE override (only sales honour it)                                                                                                                | M    | WP-X1 |
+|  [ ] G35 | Tag Opening / Only Tag Entry         | Save refusals: invalid VchNo, company type B, employee mandatory (VchNo, type-B and after-closing refusals done in WP-X1; the employee check waits for G34's field, and the web still refuses a date before the year opening, which TR_TAG_OPBL.cs:10767 allows)                                                                                                 | S            | WP-M2 / WP-X1 |
+|  [ ] B100 | **A second tax master at the same rate stops all billing.** Creating any tax at 3% (Tax master, an ordinary operator action) makes every 3% sale refuse with "tax rate maps to multiple configurations: 3": the Sales page sends only the percentage and `taxPolicy.ts:136-145` resolves TAX_MAST by rate. Desktop takes the tax by code — the company/book tax code `MsTaxCode` (TR_SALE.cs:14170), item/party tax by TAX_NAME (:18664-18732). Send and resolve the tax **code**. **High.** | Mac QA 1 Dec | S | WP-X1 (follow-up) |
 
 Items marked `[x]` are already settled (kept for context). Ignore them.
 
