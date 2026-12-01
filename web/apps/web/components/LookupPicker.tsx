@@ -2,12 +2,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { get } from '../lib/api';
 import { focusNext } from './focus';
+import { HelpDialog } from './HelpDialog';
 import {
   exactCodeRow,
   isCurrentAnswer,
   lookupEnterAction,
   lookupF1Opens,
 } from '../lib/lookupEnter';
+import { LOOKUP_HELP_ROWS, lookupHelp, type LookupHelp } from '../lib/lookupHelp';
 
 /** U28: the narrowest the list gets, whatever the width of its box. */
 const LIST_MIN_WIDTH = 360;
@@ -22,6 +24,11 @@ export interface LookupRow {
  * Type-ahead picker over a master (accounts/items/tags/...). Searches /api/lookup/:entity,
  * shows a dropdown, and on select fills the code + calls onPick(row) so the form can autofill
  * related fields (party name/GST-type, tag weight/rate, etc.) — mirrors the desktop F-key lookups.
+ *
+ * U125: F1, and Enter on a blank code in a `required` box, open the desktop help MS_HELP (HelpDialog) over every row of
+ * the box's lookup, with the desktop help's columns (lib/lookupHelp.ts). A pick fills the code and leaves the cursor in
+ * the box, as the desktop's help does (`tAcCode.Focus()`, TR_PURC.cs:14686-14702; `tPrCode.SelectAll()`,
+ * MS_ITEM.cs:3101-3108); the next Enter goes on with the code found.
  */
 export function LookupPicker({
   entity,
@@ -67,9 +74,9 @@ export function LookupPicker({
   /** The box shows its value but takes no typing (a screen still reading the record it belongs to). */
   readOnly?: boolean;
   /**
-   * B32: the box needs a code. Enter on a blank code opens the list (the desktop opens MS_HELP for a code not found,
-   * blank included, MS_ITEM.cs:3081-3110) and the next Enter picks its highlighted row. Without it, Enter on a blank
-   * code closes the list and moves on: nothing is picked from a list the operator did not ask for.
+   * B32, B127: the box needs a code. Enter on a blank code opens the help (the desktop opens MS_HELP for a code not
+   * found, blank included: MS_ITEM.cs:3081-3110, TR_PURC.cs:14619-14657), whose Enter takes its current row. Without
+   * it, Enter on a blank code closes the list and moves on: nothing is picked from a list the operator did not ask for.
    */
   required?: boolean;
 }) {
@@ -78,9 +85,16 @@ export function LookupPicker({
   const [hi, setHi] = useState(0);
   /** U28: open the list leftwards when the box sits too near the right edge for the list's width. */
   const [alignRight, setAlignRight] = useState(false);
+  /** U125: the open help (MS_HELP) and its rows. */
+  const [help, setHelp] = useState<LookupHelp<LookupRow> | null>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const helpBoxRef = useRef<HTMLDivElement>(null);
   const tmr = useRef<any>(null);
+  /** The help is open or its rows are on the way: the type-ahead stays shut meanwhile. */
+  const helpWanted = useRef(false);
+  /** The next focus is the help handing the cursor back: it opens no type-ahead over the picked code. */
+  const quietFocus = useRef(false);
   /** The code last chosen from the list or resolved from typing, so a resolve never fires twice for it. */
   const picked = useRef<string | null>(null);
   /**
@@ -94,8 +108,8 @@ export function LookupPicker({
   const latest = useRef<string>(value ?? '');
   latest.current = value ?? '';
   /**
-   * B32: the operator has the list in hand (opened it with F1 or with Enter on a mandatory blank box, or moved in it
-   * with the arrows). Only then does Enter on a blank code pick from it; the list opened on focus is a preview.
+   * B32: the operator has the list in hand (moved in it with the arrows). Only then does Enter on a blank code pick
+   * from it; the list opened on focus is a preview.
    */
   const explicit = useRef(false);
 
@@ -115,6 +129,7 @@ export function LookupPicker({
   function search(q: string) {
     clearTimeout(tmr.current);
     tmr.current = setTimeout(async () => {
+      if (helpWanted.current) return;
       try {
         const base = searchPath || `/lookup/${entity}`;
         const separator = base.includes('?') ? '&' : '?';
@@ -123,7 +138,7 @@ export function LookupPicker({
         )) as LookupRow[];
         // G94: the search still runs, but a reply that arrives after the operator has left the field opens
         // nothing — otherwise its list floats under another field, covering the controls below it.
-        if (document.activeElement !== inputRef.current) return;
+        if (document.activeElement !== inputRef.current || helpWanted.current) return;
         // G185: a reply for older text (the operator kept typing) must not replace the current list.
         if (!isCurrentAnswer(q, latest.current)) return;
         rowsFor.current = q;
@@ -214,6 +229,75 @@ export function LookupPicker({
     }
   }
 
+  /**
+   * U125: F1, or Enter on a blank code in a required box, opens MS_HELP over every row of the box's lookup (the desktop
+   * help lists its whole query, TR_PURC.cs:14634-14657). The type-ahead closes and stays shut while the help is up.
+   */
+  async function openHelp(): Promise<void> {
+    clearTimeout(tmr.current);
+    close();
+    helpWanted.current = true;
+    try {
+      const base = searchPath || `/lookup/${entity}`;
+      const separator = base.includes('?') ? '&' : '?';
+      const r = ((await get(`${base}${separator}q=&limit=${LOOKUP_HELP_ROWS}`)) ||
+        []) as LookupRow[];
+      // G94: rows that arrive after the operator has left the box (or typed on) open nothing.
+      if (!helpWanted.current || document.activeElement !== inputRef.current) {
+        helpWanted.current = false;
+        return;
+      }
+      setHelp(lookupHelp(entity, r, { generic: !searchPath }));
+    } catch {
+      helpWanted.current = false;
+    }
+  }
+  /**
+   * The help closes. After a pick or Esc the cursor is back in the box with its code selected (`tAcCode.Focus()`,
+   * TR_PURC.cs:14702; `tPrCode.SelectAll()`, MS_ITEM.cs:3108), unless the screen's pick moved it on. The cursor goes back
+   * before the dialog leaves, so it is never on the page in between; a click on the backdrop moves the focus after its
+   * mousedown handler, so the hand-back runs once more after it.
+   */
+  function endHelp(refocus: boolean): void {
+    helpWanted.current = false;
+    if (refocus) {
+      giveCursorBack();
+      setTimeout(giveCursorBack, 0);
+    }
+    setHelp(null);
+  }
+  function giveCursorBack(): void {
+    const input = inputRef.current;
+    const at = document.activeElement;
+    if (!input) return;
+    if (at && at !== document.body && at !== input && !boxRef.current?.contains(at)) return;
+    if (at !== input) {
+      quietFocus.current = true;
+      input.focus();
+    }
+    input.select();
+  }
+  /** MS_HELP's Enter or double click: the box takes the row's code and the screen fills from the row. */
+  function pickFromHelp(row: LookupRow): void {
+    picked.current = String(row.code);
+    pickedFrom.current = String(value ?? '').trim();
+    onChange(String(row.code));
+    onPick?.(row);
+    endHelp(true);
+  }
+  /**
+   * B127: Enter on a blank optional box moves on, as the desktop's SendKeys {tab} does (UT_TAG_PRINT.cs:5477-5480;
+   * TR_PURC.cs:10925-10930 for a grid cell). The form (KeyboardNav), the grid or the screen usually moves the cursor;
+   * a box outside a form on a screen without an Enter handler of its own moves it itself.
+   */
+  function moveOnUnlessTaken(event: globalThis.KeyboardEvent): void {
+    const input = inputRef.current;
+    setTimeout(() => {
+      if (!input || event.defaultPrevented || document.activeElement !== input) return;
+      focusNext(input);
+    }, 0);
+  }
+
   return (
     <div
       ref={boxRef}
@@ -233,6 +317,12 @@ export function LookupPicker({
           search(e.target.value);
         }}
         onFocus={() => {
+          // The help handing the cursor back, or a help still open: no type-ahead over the box.
+          if (quietFocus.current) {
+            quietFocus.current = false;
+            return;
+          }
+          if (helpWanted.current) return;
           // U113: a read-only box shows its code; it opens no list.
           if (openOnFocus && !readOnly && value !== undefined) search(value);
         }}
@@ -248,14 +338,29 @@ export function LookupPicker({
           }
         }}
         onKeyDown={(e) => {
+          // U125: a key in the box while its help is up (the cursor came back to the box): Esc closes the help, F1
+          // keeps it, any other key closes it and goes on as typed in the box.
+          if (helpWanted.current) {
+            if (e.key === 'Escape' || e.key === 'F1') {
+              e.preventDefault();
+              if (e.key === 'Escape') endHelp(true);
+              return;
+            }
+            endHelp(false);
+          }
           if (e.key === 'F1') {
+            // Ctrl+F1 (Daily Rate) and Cmd+F1 are the shell's; plain F1 never opens the browser's own help.
+            if (e.ctrlKey || e.metaKey) return;
             e.preventDefault();
             // U113: F1 does nothing on a read-only picker.
-            if (!lookupF1Opens({ readOnly })) return;
-            explicit.current = true;
-            search(value ?? '');
+            if (!lookupF1Opens({ readOnly, altKey: e.altKey, shiftKey: e.shiftKey })) return;
+            // A screen that takes F1 itself stops it: the Employee master's F1 creates an account
+            // (MS_HELP.cs:2240-2253, MS_EMP.cs:1659-1665). Otherwise F1 opens MS_HELP (U125).
+            setTimeout(() => {
+              if (!e.isPropagationStopped()) void openHelp();
+            }, 0);
             return;
-          } // desktop F1-LOV: open lookup
+          } // desktop F1-LOV: open the help
           if (e.key === 'Enter') {
             const action = lookupEnterAction({
               open,
@@ -268,15 +373,15 @@ export function LookupPicker({
             });
             if (action === 'none') {
               // B32: a blank code picks nothing. The list closes now (also for the screens' own Enter handlers, which
-              // skip a key aimed into an open lookup) and Enter goes on to the form.
+              // skip a key aimed into an open lookup) and Enter goes on to the form (B127: or the box moves on).
               boxRef.current?.removeAttribute('data-lookup-open');
               if (open) close();
+              moveOnUnlessTaken(e.nativeEvent);
               return;
             }
             if (action === 'open-help') {
               e.preventDefault();
-              explicit.current = true;
-              search('');
+              void openHelp();
               return;
             }
             if (action === 'resolve-typed' && (open || resolveTypedCode)) {
@@ -352,6 +457,32 @@ export function LookupPicker({
               </span>
             </div>
           ))}
+        </div>
+      )}
+      {help && (
+        <div
+          ref={helpBoxRef}
+          // A click in the help never reaches a <label> around the box, which would hand the click to the box.
+          onClick={(e) => e.preventDefault()}
+          onBlur={(e) => {
+            // G94: the help closes when the cursor goes to another control; back in its own box it stays (Esc there
+            // closes it).
+            const next = e.relatedTarget;
+            if (!(next instanceof Node) || helpBoxRef.current?.contains(next)) return;
+            if (next === inputRef.current) return;
+            endHelp(false);
+            void resolveTyped();
+          }}
+        >
+          <HelpDialog
+            label={`${ariaLabel || help.title} help`}
+            testId="lookup-help"
+            columns={help.columns}
+            rows={help.rows}
+            rowKey={(row) => String(row.code)}
+            onPick={pickFromHelp}
+            onClose={() => endHelp(true)}
+          />
         </div>
       )}
     </div>

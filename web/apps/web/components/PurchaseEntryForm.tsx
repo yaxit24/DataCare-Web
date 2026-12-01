@@ -563,6 +563,8 @@ export function PurchaseLineGrid({
                     entity="items"
                     value={l.itCode}
                     onChange={(v) => setLine(i, 'itCode', v)}
+                    // B127: Enter on a blank ItCode opens the item help (TEXT_ENTRY_KeyDown col 2, TR_PURC.cs:10457-10473).
+                    required
                     style={{ width: 80 }}
                   />
                 </td>

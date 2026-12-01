@@ -300,29 +300,48 @@ double-clicked (`:4663-4666`), stays out of the web.
   the web keeps the saved confirmation and shows the voucher print in the page (as Contra does). The MS_PRINT
   print/preview choice and printer settings are a local-printer mechanic (plan §1).
 
-## Lookup and help (WP-X2)
+## Lookup and help (WP-X2, WP-X2F)
 
 The desktop has one help, the modal dialog `MS_HELP`: a code box looks the typed code up on Enter and opens the dialog
 only when the code is not found, blank included, then fills the box from the operator's pick
-(`MS_ITEM.cs:3081-3110`, `TR_PURC.cs:14619-14628`). What the web keeps and what it adds:
+(`MS_ITEM.cs:3081-3110`, `TR_PURC.cs:14619-14657`). What the web keeps and what it adds:
 
 - **Help dialog.** `web/apps/web/components/HelpDialog.tsx` is MS_HELP: a modal over the form; headers are the column aliases
   without their type letter and the widths the call's `ColWidth`, 0 hiding a column (`MS_HELP.cs:1262-1289`); the
-  first row is current (`HelpSelect = 1`, `:1243-1258`); typing goes to the upper-cased search box under the grid
-  (`:250`, `:2280-2360`); Left and Right change the search column and clear the text (`:2162-2180`); Enter takes
-  the current row, or closes as no pick when there is none (`:2196-2222`); Esc closes (`:2236`). The search follows
-  the company's `CO_SET.HELP_SERCH` (blank = `S`, `MS_OPNCOMP.cs:787-790`) in `web/apps/web/lib/msHelp.ts`: `S` keeps the rows
-  whose current L/M column starts with the text (`:1778`), `M` those containing it (`:1887`), W columns a weight
-  range of +0.3, other columns `>= Val(text)`; `W` and `A` only move the current row. The `Like '%x%'` branch at
-  `:1672-1720` runs only after F1 in one registration's sale screen (`F1Search`, `TR_SALE.cs:17353`, `HM285NEKU`),
-  so it is not ported. A filter that matches nothing leaves the grid as it was (`Count <= 0`). The Party master's
-  helps use it; the other screens move to it in their own work packages.
-- **Type-ahead list (web addition).** `web/apps/web/components/LookupPicker.tsx` also shows the matching rows under the code box
+  first row is current (`HelpSelect = 1`, `:1243-1258`) and shown in the selection colour; typing goes to the
+  upper-cased search box under the grid (`:250`, `:2280-2360`); Left and Right change the search column and clear the
+  text, and clearing a text shows every row again with the first current (`:2162-2180` with `tSearchText_TextChanged`,
+  `:1354`, `:1844-1851`); Enter takes the current row, or closes as no pick when there is none (`:2196-2222`); Esc
+  closes (`:2236`). No key typed in it reaches the screen behind it. The search follows the company's
+  `CO_SET.HELP_SERCH` (blank = `S`, `MS_OPNCOMP.cs:787-790`) in `web/apps/web/lib/msHelp.ts`: `S` keeps the rows whose current
+  L/M column starts with the text (`:1778`), `M` those containing it (`:1887`), W columns a weight range of +0.3, other
+  columns `>= Val(text)`; `W` and `A` only move the current row. The `Like '%x%'` branch at `:1672-1720` runs only after
+  F1 in one registration's sale screen (`F1Search`, `TR_SALE.cs:17353`, `HM285NEKU`), so it is not ported. A filter
+  that matches nothing leaves the grid as it was (`Count <= 0`). The Party master's, the Address master's
+  (`MS_ADD_MAST.cs:3748-3771`, `:4558-4580`) and Tag Print's helps (`UT_TAG_PRINT.cs:4132-4188`, `:5238-5269`,
+  `:5439-5574`) use it with their calls' columns and widths. Tag Print's F1 button sets `HelpSelect = 0`, which on the
+  desktop only highlights the last row while Enter still takes the current one (row 0); the web starts on row 0.
+- **F1 in a code box (U125).** `web/apps/web/components/LookupPicker.tsx` opens the same dialog on F1 over every row of the box's
+  lookup (the desktop help lists its whole query, `TR_PURC.cs:14634-14657`). The generic `/lookup/:entity` answers up to
+  5,000 rows for the help (`LOOKUP_MAX_ROWS`, `web/apps/api/src/modules/masters/lookup.ts`); a screen's own lookup (the Item
+  master's Pr Code and Gr Code, the Tax, Group, Employee and Books masters' account boxes) still answers at most 50 (U131).
+  The columns are the desktop help's columns that the lookup's rows carry, in its order and `ColWidth`, and the rows
+  follow the desktop query's ORDER BY (`web/apps/web/lib/lookupHelp.ts`): the party help shows AcName, AcCode, City and Mobile
+  (its GroupL, AreaL and AddressL are not in the lookup's rows), the item help ItemName and ItCode (no GroupL), the
+  tag help of `/lookup/tags` TagNo, ItCode, GrWt, NetWt and Mrp (no ItName, DesignNo). A pick fills the code and leaves
+  the cursor in the box with the code selected, and the next Enter goes on with the code found, as on the desktop
+  (`tAcCode.Focus()`, `TR_PURC.cs:14686-14702`; `MS_ITEM.cs:3101-3115`). Web differences: Ctrl+F1 stays the shell's
+  Daily Rate; a screen that takes F1 itself keeps it (the Employee master's F1 creates an account,
+  `MS_HELP.cs:2240-2253`, `MS_EMP.cs:1659-1665`); the help closes when the cursor goes to another control.
+- **Type-ahead list (web addition).** `LookupPicker` also shows the matching rows under the code box
   while the operator types, which the desktop does not. Its first row is a preview, never a pick: Enter on a blank
-  code closes the list and moves on in an optional box, and in a box marked `required` it opens the list for a
-  pick (Item master's Pr Code and Gr Code), as a blank code opens MS_HELP on the desktop. F1, the arrows, or that
-  first Enter make the list the operator's help, and Enter then takes its current row. The list is at least 360 px
-  wide and does not wrap, in place of the dialog's `ColWidth` sum.
+  code closes the list and moves on in an optional box, also outside a form (B127, as SendKeys {tab} does,
+  `UT_TAG_PRINT.cs:5477-5480`), and in a box marked `required` it opens the help dialog, as a blank code opens MS_HELP on
+  the desktop: the Item master's Pr Code and Gr Code, the Purchase supplier (`TR_PURC.cs:14619-14657`) and grid ItCode
+  (`:10457-10473`), the Sales party (`TR_SALE.cs:17695-17732`), the Cash/Bank party and grid AcCode (`TR_CASH.cs:2216-2249`)
+  and the Sales Order customer (`TR_SALE_ORD.cs:10447-10482`). The arrows make the list the operator's help, and Enter
+  then takes its current row; Enter on a typed code that is not exact keeps the list for that text. The list is at
+  least 360 px wide and does not wrap, in place of the dialog's `ColWidth` sum.
   A read-only picker only shows its code: F1, focus and Enter open nothing (U113).
 - **Sidebar.** The desktop MDI marks the open form, and the opened form takes the cursor (`CurActCtrl = tVchNo`,
   `TR_SALE.cs:13989`): a sidebar link left focused by the click counts as free focus, so the shared initial focus

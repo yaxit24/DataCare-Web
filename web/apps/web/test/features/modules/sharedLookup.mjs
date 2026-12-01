@@ -2,12 +2,18 @@ import assert from 'node:assert/strict';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
 
 /**
- * Feature: the shared lookup and help pieces every screen uses (WP-X2): the sidebar's active entry, the code
- * LookupPicker on a blank code, and the party balance banner. Run at 1366x768, the desktop reference size.
+ * Feature: the shared lookup and help pieces every screen uses (WP-X2, WP-X2F): the sidebar's active entry, the code
+ * LookupPicker on a blank code and on F1, the MS_HELP dialog, and the party balance banner. Run at 1366x768, the desktop
+ * reference size.
  *
  * Desktop rules used for the expected values:
  * - A help fills a box only from a pick: a typed code that is not found, blank included, opens MS_HELP
- *   (MS_ITEM.cs:3081-3110, TR_PURC.cs:14619-14628). An optional box moves on from a blank Enter (B32).
+ *   (MS_ITEM.cs:3081-3110, TR_PURC.cs:14619-14628). An optional box moves on from a blank Enter (B32), as SendKeys {tab}
+ *   does (UT_TAG_PRINT.cs:5477-5480), also outside a form (B127).
+ * - F1 opens MS_HELP over the whole help query (TR_PURC.cs:14634-14657), headed by the aliases without their type letter
+ *   (MS_HELP.cs:1269-1281); Left and Right clear the search text, which shows every row again with the first current
+ *   (MSG_KeyDown :2162-2180, tSearchText_TextChanged :1354, :1844-1851); a pick fills the box and leaves the cursor in it
+ *   (TR_PURC.cs:14686-14702); Esc closes without a pick (U125).
  * - The balance is written `0.00` with its side, a zero balance with none (LOpAmt, TR_SALE.cs:14469-14479), and it is
  *   the ledger's figure (DC_Main.MsAcBal, DC_Main.cs:1463-1486, AC_DATA alone): after a save that posts to the party,
  *   the banner shows the new figure (U30).
@@ -47,6 +53,8 @@ const NO_RECORD =
   'The shared lookup, help, sidebar and banner own no record: they read and fill the boxes of the screen that hosts them, and that screen saves.';
 
 const PARTY = { code: '199981', name: 'E2EX BALANCE PARTY' };
+const HELP_A = { code: '199982', name: 'E2EX HELP ALPHA' };
+const HELP_Z = { code: '199983', name: 'E2EX HELP ZETA' };
 const exec = (ctx, sql, ...params) => ctx.owner.$executeRawUnsafe(sql, ctx.tenantId, ...params);
 const path = (r) => new URL(r.url()).pathname;
 
@@ -70,6 +78,40 @@ async function withParty(ctx, run) {
     await cleanParty(ctx);
   }
 }
+async function withHelpParties(ctx, run) {
+  const clean = () =>
+    exec(
+      ctx,
+      `DELETE FROM "AC_MAST" WHERE tenant_id=$1 AND "AC_CODE" IN ($2,$3)`,
+      HELP_A.code,
+      HELP_Z.code,
+    );
+  await clean();
+  for (const [party, city] of [
+    [HELP_A, 'SURAT'],
+    [HELP_Z, 'RAJKOT'],
+  ])
+    await exec(
+      ctx,
+      `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GR","AC_MAIN_GR","AC_TYPE",
+         "AC_GST_TYPE","AC_CITY","AC_MOBILE","MAIN_USER","DATA_TRFR","VISIT_TRAN")
+       VALUES ($1,'01','01',$2,$3,'E1','A','A','L',$4,'9800000000','DESKUSER','N','AC')`,
+      party.code,
+      party.name,
+      city,
+    );
+  try {
+    return await run();
+  } finally {
+    await clean();
+  }
+}
+const helpRows = (page) => page.locator('[data-testid="lookup-help"] tr');
+const helpCount = (page, n) =>
+  page.waitForFunction(
+    (want) => document.querySelectorAll('[data-testid="lookup-help"] tr').length === want,
+    n,
+  );
 const ledger = async (ctx) =>
   (
     await ctx.rows(
@@ -88,6 +130,8 @@ export const sharedLookup = {
     'web/apps/web/lib/lookupEnter.ts',
     'web/apps/web/components/HelpDialog.tsx',
     'web/apps/web/lib/msHelp.ts',
+    'web/apps/web/lib/lookupHelp.ts',
+    'web/apps/api/src/modules/masters/lookup.ts',
     'web/apps/web/components/Shell.tsx',
     'web/apps/web/lib/navActive.ts',
     'web/apps/web/components/PartyBalance.tsx',
@@ -192,6 +236,8 @@ export const sharedLookup = {
           );
           assert.equal(await box.inputValue(), '', 'a blank Enter picks nothing');
           assert.equal(await page.getByTestId('party-balance').count(), 0);
+          // B127: the box is outside a form and the screen has no Enter handler: the box moves the cursor on itself.
+          await page.waitForFunction(() => document.activeElement?.textContent?.trim() === 'Load');
 
           await box.focus();
           await page.keyboard.type(PARTY.code);
@@ -236,12 +282,139 @@ export const sharedLookup = {
           const cr = await ledger(ctx);
           assert.equal(Math.round(cr * 100) / 100, 0.2, 'the ledger holds 0.20 Cr');
           return {
-            observation: `blank Enter kept the box blank; banner ${before} before, ₹0.20 Cr after the save`,
-            expected: { blankEnter: '', before: '₹0.00', after: '₹0.20 Cr', ledgerCr: 0.2 },
+            observation: `blank Enter kept the box blank and moved on to Load; banner ${before} before, ₹0.20 Cr after the save`,
+            expected: {
+              blankEnter: '',
+              movedTo: 'Load',
+              before: '₹0.00',
+              after: '₹0.20 Cr',
+              ledgerCr: 0.2,
+            },
             database: { ledgerCr: cr },
             downstream: { banner: await amount.innerText() },
           };
         }),
+    ),
+    C(
+      'help.f1-dialog',
+      'T04',
+      'read-only',
+      'U125: F1 in a code box opens MS_HELP, a modal over the form, with every row of the help query (the party help, TR_PURC.cs:14634-14657: AcNameL 270, AcCodeL 80, CityL 160, MobileL 110 of the columns the lookup carries, ORDER BY AC_NAME); typing filters the current column by prefix (MS_HELP.cs:1778); Right clears the text and shows every row again with the first current (:2162-2180 with :1354, :1844-1851); Enter takes the current row into the box and leaves the cursor there (TR_PURC.cs:14686-14702); Esc closes without a pick (:2236)',
+      async (ctx) =>
+        withHelpParties(ctx, async () => {
+          const expected = (
+            await ctx.rows(
+              `SELECT count(*)::int n FROM (SELECT DISTINCT "AC_CODE","AC_NAME","AC_GST_TYPE","AC_CITY","AC_MOBILE","AC_STATE"
+                 FROM "AC_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01'
+                  AND ("AC_CODE" IS NOT NULL OR "AC_NAME" IS NOT NULL)) t`,
+            )
+          )[0].n;
+          const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
+          await page.goto('/masters/opening-balance');
+          const box = page.getByPlaceholder('search accounts… (F1)');
+          await box.focus();
+          await box.press('F1');
+          const dialog = page.getByRole('dialog', { name: 'Party help' });
+          await dialog.waitFor();
+          await page.waitForFunction(
+            () => document.activeElement?.getAttribute('aria-label') === 'Help search',
+          );
+          assert.equal(await dialog.getAttribute('aria-modal'), 'true');
+          const frame = await dialog.boundingBox();
+          assert.ok(
+            frame.x >= 0 &&
+              frame.y >= 0 &&
+              frame.x + frame.width <= 1366 &&
+              frame.y + frame.height <= 768,
+            `dialog inside the window: ${JSON.stringify(frame)}`,
+          );
+          const headers = (await dialog.locator('th').allInnerTexts()).map((t) => t.trim());
+          assert.deepEqual(headers, ['AcName', 'AcCode', 'City', 'Mobile']);
+          const nameWidth = await dialog
+            .locator('th')
+            .first()
+            .evaluate((th) => th.offsetWidth);
+          assert.ok(nameWidth >= 250, `name column ${nameWidth}px (ColWidth 270)`);
+          const all = await helpRows(page).count();
+          assert.equal(all, expected, 'every account of the company, not the first 20 or 50');
+          await page.keyboard.type('e2ex help');
+          assert.equal(
+            await page.getByLabel('Help search', { exact: true }).inputValue(),
+            'E2EX HELP',
+          );
+          await helpCount(page, 2);
+          const codes = await helpRows(page).evaluateAll((trs) => trs.map((tr) => tr.dataset.code));
+          assert.deepEqual(
+            codes,
+            [HELP_A.code, HELP_Z.code],
+            'the names that start with the text, by name',
+          );
+          await page.keyboard.press('ArrowDown');
+          assert.equal(await helpRows(page).nth(1).getAttribute('aria-selected'), 'true');
+          await page.keyboard.press('ArrowRight');
+          assert.equal(await page.getByLabel('Help search', { exact: true }).inputValue(), '');
+          await helpCount(page, all);
+          assert.equal(await helpRows(page).first().getAttribute('aria-selected'), 'true');
+          assert.equal(
+            (await dialog.locator('th[data-search-column]').innerText()).trim(),
+            'AcCode',
+          );
+          await page.keyboard.press('ArrowLeft');
+          assert.equal(
+            (await dialog.locator('th[data-search-column]').innerText()).trim(),
+            'AcName',
+          );
+          await page.keyboard.type('e2ex help z');
+          await helpCount(page, 1);
+          await page.keyboard.press('Enter');
+          await dialog.waitFor({ state: 'detached' });
+          assert.equal(await box.inputValue(), HELP_Z.code, 'the pick fills the box');
+          await page.waitForFunction(
+            () => document.activeElement?.getAttribute('placeholder') === 'search accounts… (F1)',
+          );
+          await page.keyboard.press('F1');
+          await dialog.waitFor();
+          await page.keyboard.press('Escape');
+          await dialog.waitFor({ state: 'detached' });
+          assert.equal(await box.inputValue(), HELP_Z.code, 'Esc picks nothing');
+          await page.waitForFunction(
+            () => document.activeElement?.getAttribute('placeholder') === 'search accounts… (F1)',
+          );
+          return {
+            observation: `F1 opened the modal Party help with ${all} rows (${headers.join(',')}); 'E2EX HELP' kept ${codes.join(',')}; Right cleared it back to ${all} rows; Enter took ${HELP_Z.code} with the cursor in the box; Esc closed`,
+            expected: {
+              rows: expected,
+              headers: ['AcName', 'AcCode', 'City', 'Mobile'],
+              filtered: [HELP_A.code, HELP_Z.code],
+              picked: HELP_Z.code,
+            },
+          };
+        }),
+    ),
+    C(
+      'help.screen-f1-kept',
+      'T04',
+      'read-only',
+      "A screen that takes F1 itself keeps it: in the Employee master's Account Code, F1 creates an account (MS_HELP's F1 sets MsCreat, MS_HELP.cs:2240-2253; MS_EMP.cs:1659-1665), so no help opens over the New Account dialog",
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await page.goto('/masters/employees');
+        await page.getByLabel('Account Code', { exact: true }).focus();
+        await page.keyboard.press('F1');
+        await page.getByRole('dialog', { name: 'New Account' }).waitFor();
+        await page.waitForTimeout(500);
+        assert.equal(
+          await page.locator('[data-testid="lookup-help"]').count(),
+          0,
+          'no help dialog',
+        );
+        return {
+          observation: 'F1 in Account Code opened New Account and no help',
+          expected: { dialog: 'New Account', help: 0 },
+        };
+      },
     ),
     ...[
       [

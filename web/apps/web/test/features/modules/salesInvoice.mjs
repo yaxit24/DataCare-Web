@@ -690,6 +690,41 @@ export const salesInvoice = {
     ),
 
     C(
+      'lookup.blank-party-opens-help',
+      'T04',
+      'read-only',
+      'B127: tAcCode_KeyDown (TR_SALE.cs:17695-17732) looks the code up and opens the party help for a code not found, blank included; a pick fills the code and the name and leaves the cursor in the code box (:17746-17768)',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await openSales(page);
+        const party = page.getByPlaceholder('search accounts… (F1)').first();
+        // The box starts with the default party (WALKIN, G124); the operator clears it.
+        await party.fill('');
+        await party.press('Enter');
+        const help = page.getByRole('dialog', { name: 'Party help' });
+        await help.waitFor();
+        assert.equal(await party.inputValue(), '', 'a blank code picks nothing');
+        await page.keyboard.type(PARTIES.local.name.toLowerCase());
+        await page.waitForFunction((code) => {
+          const rows = [...document.querySelectorAll('[data-testid="lookup-help"] tr')];
+          return rows.length === 1 && rows[0].dataset.code === code;
+        }, PARTIES.local.code);
+        await page.keyboard.press('Enter');
+        await help.waitFor({ state: 'detached' });
+        assert.equal(await party.inputValue(), PARTIES.local.code);
+        assert.equal(await field(page, 'Customer Name').inputValue(), PARTIES.local.name);
+        await page.waitForFunction(
+          (el) => document.activeElement === el,
+          await party.elementHandle(),
+        );
+        return {
+          observation: `blank Enter opened the party help; '${PARTIES.local.name}' picked ${PARTIES.local.code} with the cursor in the code box`,
+          expected: { party: PARTIES.local.code, name: PARTIES.local.name },
+        };
+      },
+    ),
+    C(
       'formula.single-line',
       'T03',
       'read-only',

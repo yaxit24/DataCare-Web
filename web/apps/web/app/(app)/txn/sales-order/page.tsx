@@ -583,6 +583,8 @@ export default function SalesOrderPage() {
                   ariaLabel="Customer account"
                   value={f.acCode}
                   onChange={(v) => set('acCode', v)}
+                  // B127: a blank code is not found, so Enter opens the party help (TR_SALE_ORD.cs:10447-10482).
+                  required
                   onPick={(r) => {
                     if (!f.acName) set('acName', String(r.name || ''));
                   }}

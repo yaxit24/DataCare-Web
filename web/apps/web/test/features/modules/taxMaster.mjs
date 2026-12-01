@@ -599,16 +599,18 @@ export const taxMaster = {
         await openScreen(page);
         const box = label(page, 'Ac Code');
         await box.focus();
+        // F1 opens the MS_HELP dialog over the header help's rows (U125); the rows carry their account codes.
         await Promise.all([
-          page.waitForResponse((r) => path(r) === `/api${API}/accounts`),
+          page.waitForResponse(
+            (r) => path(r) === `/api${API}/accounts` && r.url().includes('limit=5000'),
+          ),
           box.press('F1'),
         ]);
-        await page.waitForFunction(
-          () => document.querySelectorAll('[data-lookup-open="true"] b').length > 0,
-        );
-        const codes = (await page.locator('[data-lookup-open="true"] b').allInnerTexts()).map((t) =>
-          t.trim(),
-        );
+        const help = page.getByRole('dialog', { name: 'Ac Code help' });
+        await help.locator('tbody tr').first().waitFor();
+        const codes = await help
+          .locator('tbody tr')
+          .evaluateAll((rows) => rows.map((tr) => tr.dataset.code));
         // By AC_NAME: GST INPUT CREDIT, GST OUTPUT (PAYABLE), TCS PAYABLE.
         const provisioned = codes.filter((c) => ['GST', 'GSTINPUT', 'TCS'].includes(c));
         assert.deepEqual(provisioned, ['GSTINPUT', 'GST', 'TCS']);

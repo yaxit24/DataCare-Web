@@ -640,17 +640,23 @@ export const groupMaster = {
       async (ctx) => {
         const { page } = await ctx.session();
         await openScreen(page);
-        const helpCodes = async (box, waitFor) => {
-          await box.focus();
-          await box.press('F1');
-          const help = box.locator('xpath=..');
-          await help.getByText(waitFor, { exact: true }).waitFor();
-          return (await help.locator('b').allInnerTexts()).map((t) => t.trim());
+        // F1 opens the MS_HELP dialog (U125); its rows carry their account codes.
+        const helpCodes = async (name, waitFor) => {
+          await label(page, name).focus();
+          await page.keyboard.press('F1');
+          const help = page.getByRole('dialog', { name: `${name} help` });
+          await help.locator(`tbody tr[data-code="${waitFor}"]`).waitFor();
+          const codes = await help
+            .locator('tbody tr')
+            .evaluateAll((rows) => rows.map((tr) => tr.dataset.code));
+          await page.keyboard.press('Escape');
+          await help.waitFor({ state: 'detached' });
+          return codes;
         };
         const PROVISIONED = ['FINESALE', 'SALES', 'SLVSALE', 'FINEPURC', 'PURCHASE', 'SLVPURC'];
         const TAX = ['GST', 'GSTINPUT', 'TCS'];
-        const sale = await helpCodes(label(page, 'Sales Ac'), 'SALES');
-        const purc = await helpCodes(label(page, 'Purchase Ac'), 'PURCHASE');
+        const sale = await helpCodes('Sales Ac', 'SALES');
+        const purc = await helpCodes('Purchase Ac', 'PURCHASE');
         const ours = (codes) => codes.filter((c) => PROVISIONED.includes(c));
         // By AC_NAME: FINE METAL SALE, SALES A/C, SALES SILVER A/C; FINE METAL PURCHASE, PURCHASE A/C, PURCHASE SILVER A/C.
         assert.deepEqual(ours(sale), ['FINESALE', 'SALES', 'SLVSALE'], 'group 25 sale ledgers');

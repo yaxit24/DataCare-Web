@@ -441,6 +441,8 @@ function PlainPurchasePage() {
                     value={acCode}
                     onChange={setAcCode}
                     resolveTypedCode
+                    // B127: a blank code is not found, so Enter opens the party help (TR_PURC.cs:14619-14657).
+                    required
                     onPick={(r) => {
                       setAcName(String(r.name || ''));
                       if (r.AC_GST_TYPE) setInterState(String(r.AC_GST_TYPE) !== 'L');

@@ -65,6 +65,19 @@ const q = (id: string): string => '"' + id.replace(/[^A-Za-z0-9_]/g, '') + '"';
 const text = (v: unknown): string => String(v ?? '').trim();
 const num = (v: unknown): number => Number(v ?? 0);
 
+/**
+ * U125: the most rows a lookup answers. The type-ahead asks for 20 and the report selectors for 50; the F1 help of a
+ * code box asks for every row, as the desktop help lists its whole query (TR_PURC.cs:14634-14657, MS_HELP.cs:1745-1852),
+ * up to this many.
+ */
+export const LOOKUP_MAX_ROWS = 5000;
+
+/** The LIMIT for a requested row count: whole and positive (a negative LIMIT is a SQL error), 20 when missing. */
+export function lookupRowLimit(limit: unknown): number {
+  const n = Math.trunc(Number(limit));
+  return Number.isFinite(n) && n > 0 ? Math.min(n, LOOKUP_MAX_ROWS) : 20;
+}
+
 export interface LookupOptions {
   lcCode?: string;
   coYear?: string;
@@ -96,7 +109,7 @@ export async function lookupBullionBookings(
   limit = 20,
   options: LookupOptions = {},
 ): Promise<Record<string, unknown>[]> {
-  const n = Math.min(Number(limit) || 20, 50);
+  const n = lookupRowLimit(limit);
   const find = `%${text(term)}%`;
   const lcCode = text(options.lcCode);
   const coYear = text(options.coYear);
@@ -196,7 +209,7 @@ export async function lookupAvailableTags(
   limit = 20,
   options: LookupOptions = {},
 ): Promise<Record<string, unknown>[]> {
-  const n = Math.min(Number(limit) || 20, 50);
+  const n = lookupRowLimit(limit);
   const find = `%${text(term)}%`;
   const lcCode = text(options.lcCode);
   return withTxBudget(prisma, tenantId, 'read', async (tx: any) => {
@@ -387,7 +400,7 @@ export async function lookup(
   }
   const s = SOURCES[entity];
   if (!s) return [];
-  const n = Math.min(Number(limit) || 20, 50);
+  const n = lookupRowLimit(limit);
   const t = `%${(term || '').trim()}%`;
   const cols = [s.code, s.name, ...(s.extra ?? [])].filter((c, i, a) => a.indexOf(c) === i);
   const sel = cols.map((c) => `${q(c)}`).join(',');

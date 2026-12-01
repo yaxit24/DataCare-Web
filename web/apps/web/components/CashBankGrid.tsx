@@ -79,6 +79,8 @@ export function CashBankGrid({
                   entity="accounts"
                   value={l.partyAc}
                   onChange={(v) => set(i, 'partyAc', v)}
+                  // B127: Enter on a blank AcCode opens the party help (TEXT_ENTRY_KeyDown col 1, TR_CASH.cs:2216-2249).
+                  required
                   onPick={(r) => {
                     const name = String(r.name || '');
                     setLines((ls) =>

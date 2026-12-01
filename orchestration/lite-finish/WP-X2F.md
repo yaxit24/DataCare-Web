@@ -24,8 +24,8 @@ source of truth — if they differ, the plan wins.
 
 | ID | Item | Evidence | Size | Lane |
 |---|---|---|---|---|
-|  [ ] B127 | **B32 partial (merged in #354):** only Item Pr/Gr Code are `required`; other mandatory pickers (Purchase party `purchase/page.tsx:440`, Purchase item `PurchaseEntryForm.tsx:563`, Sales/Receipt/Sales Order party) move on from a blank code instead of opening help (desktop TR_PURC.cs:14625-14630, MS_ITEM.cs:3081-3101); LookupPicker's blank-Enter branch (~268-274) does not move focus, so optional cells outside a form keep the cursor; no case for the Purchase tag cell. | Mac QA 1 Dec | S | WP-X2F |
-|  [ ] U125 | **X06/U27 partial (merged in #354):** HelpDialog is used only on Party master; Address master (`addresses/page.tsx:613`) and Tag Print (`tag-print/page.tsx:996-1020`) keep the inline single-column help, and LookupPicker F1 (~100 call sites) still opens the type-ahead list; Left/Right clears the text but leaves the grid filtered (desktop clearing the text restores all rows, MS_HELP.cs:2164, :2172, :1354, :1717-1720). | Mac QA 1 Dec | M | WP-X2F |
+|  [x] B127 | **B32 partial (merged in #354):** only Item Pr/Gr Code are `required`; other mandatory pickers (Purchase party `purchase/page.tsx:440`, Purchase item `PurchaseEntryForm.tsx:563`, Sales/Receipt/Sales Order party) move on from a blank code instead of opening help (desktop TR_PURC.cs:14625-14630, MS_ITEM.cs:3081-3101); LookupPicker's blank-Enter branch (~268-274) does not move focus, so optional cells outside a form keep the cursor; no case for the Purchase tag cell. | Mac QA 1 Dec | S | WP-X2F |
+|  [x] U125 | **X06/U27 partial (merged in #354):** HelpDialog is used only on Party master; Address master (`addresses/page.tsx:613`) and Tag Print (`tag-print/page.tsx:996-1020`) keep the inline single-column help, and LookupPicker F1 (~100 call sites) still opens the type-ahead list; Left/Right clears the text but leaves the grid filtered (desktop clearing the text restores all rows, MS_HELP.cs:2164, :2172, :1354, :1717-1720). | Mac QA 1 Dec | M | WP-X2F |
 
 Items marked `[x]` are already settled (kept for context). Ignore them.
 

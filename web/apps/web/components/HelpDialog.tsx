@@ -1,7 +1,16 @@
 'use client';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useCompanySettings, companySetting } from '../lib/companySettings';
-import { helpHeader, helpSearchMode, searchHelp, type HelpColumn } from '../lib/msHelp';
+import {
+  helpColumnStep,
+  helpHeader,
+  helpSearchMode,
+  searchHelp,
+  type HelpColumn,
+} from '../lib/msHelp';
+
+/** The current row, as the desktop grid's selection shows it (no stylesheet rule marks it). */
+const CURRENT_CELL = { background: 'var(--accent)', color: 'var(--accent-ink)' } as const;
 
 /**
  * The desktop help dialog MS_HELP as one shared web dialog (X06, U27): a modal over the form, not a table below it.
@@ -10,8 +19,8 @@ import { helpHeader, helpSearchMode, searchHelp, type HelpColumn } from '../lib/
  *   column, any other width is its width (MS_HELP.cs:1262-1289). The first row is current on opening (HelpSelect = 1,
  *   :1243-1258), the first column is the search column (ColNumber = 0, :1026).
  * - Typing goes to the upper-cased search box (CharacterCasing Upper, :250) and searches the current column as the
- *   company's HELP_SERCH says (lib/msHelp.ts). Left and Right move to the previous / next column and clear the text
- *   (:2162-2180); Up and Down move the current row.
+ *   company's HELP_SERCH says (lib/msHelp.ts). Left and Right move to the previous / next column and clear the text,
+ *   which shows every row again (:2162-2180 with :1354, U125); Up and Down move the current row.
  * - Enter takes the current row; with no rows it closes as "no pick" (HelpClose, :2196-2222). A double click takes the
  *   row too (:2037-2101). Esc closes without a pick (:2236-2238).
  *
@@ -67,6 +76,9 @@ export function HelpDialog<T extends Record<string, unknown>>({
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLElement>) {
+    // The dialog is modal (ShowDialog): no key typed in it reaches the form behind it, such as a screen's Ctrl+E or a
+    // grid's Ctrl+D and arrows.
+    event.stopPropagation();
     const key = event.key;
     if (key === 'ArrowDown' || key === 'ArrowUp') {
       event.preventDefault();
@@ -75,24 +87,28 @@ export function HelpDialog<T extends Record<string, unknown>>({
       );
     } else if (key === 'ArrowLeft' || key === 'ArrowRight') {
       event.preventDefault();
-      const next =
-        key === 'ArrowLeft' ? Math.max(0, col - 1) : Math.min(visible.length - 1, col + 1);
-      setCol(next);
-      setText('');
+      const next = helpColumnStep(
+        rows,
+        visible,
+        { rows: shown, current, col, text },
+        key === 'ArrowLeft' ? -1 : 1,
+        mode,
+      );
+      setShown(next.rows);
+      setCurrent(next.current);
+      setCol(next.col);
+      setText(next.text);
     } else if (key === 'Enter') {
       event.preventDefault();
-      event.stopPropagation();
       const row = shown[current];
       if (row) onPick(row);
       else onClose();
     } else if (key === 'Escape') {
       event.preventDefault();
-      event.stopPropagation();
       onClose();
     } else if (/^F\d+$/.test(key)) {
       // The screen's F-keys are not the help's (the desktop dialog is modal).
       event.preventDefault();
-      event.stopPropagation();
     }
   }
 
@@ -164,7 +180,12 @@ export function HelpDialog<T extends Record<string, unknown>>({
                   {visible.map((c) => (
                     <td
                       key={c.key}
-                      style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
+                      style={{
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        ...(i === current ? CURRENT_CELL : null),
+                      }}
                     >
                       {row[c.key] === null || row[c.key] === undefined ? '' : String(row[c.key])}
                     </td>

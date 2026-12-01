@@ -878,6 +878,8 @@ export default function SalesEntryPage() {
                 value={acCode}
                 onChange={setAcCode}
                 resolveTypedCode
+                // B127: a blank code is not found, so Enter opens the party help (TR_SALE.cs:17695-17732).
+                required
                 onPick={(r) => {
                   setAcName(String(r.name || ''));
                   setAddress1(String(r.AC_ADD1 ?? ''));

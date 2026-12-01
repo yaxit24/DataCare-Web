@@ -556,7 +556,7 @@ export const tagPrint = {
       'lookup.helps',
       'T04',
       'read-only',
-      "F1 on Vch No lists the book's vouchers (:5318-5326); an unknown Gr Code or Pr Code opens its help (:5499-5574) whose pick fills the code and name; the MS_HELP search box filters the first column; Book's help lists the books with tags (:5439-5482); an unknown tag opens the tag help (:4132)",
+      "F1 on Vch No lists the book's vouchers (:5318-5330, VchNoL 100, VchDateL 120, PartyNameL 300) in the MS_HELP dialog over the form (U125); an unknown Gr Code or Pr Code opens its help (:5499-5574) whose pick fills the code and name; the MS_HELP search box keeps the rows whose current column starts with the text (MS_HELP.cs:1778) and Right clears it, which shows every row again (:2162-2180 with :1354); Book's help lists the books with tags (:5439-5482); an unknown tag opens the tag help (:4132-4188, TagNoL 120, ItNameL 300, ItCodeL 100, DesignNoL 120, GrWtW, NetWtW, MrpR)",
       async (ctx) =>
         withCase(ctx, async () => {
           const { page } = await ctx.session();
@@ -567,6 +567,11 @@ export const tagPrint = {
           await page.keyboard.press('F1');
           const help = page.getByTestId('tag-print-help');
           await help.waitFor();
+          const dialog = page.getByRole('dialog', { name: 'Tag Print help' });
+          assert.equal(await dialog.getAttribute('aria-modal'), 'true');
+          const headers = async () =>
+            (await dialog.locator('th').allInnerTexts()).map((t) => t.trim());
+          assert.deepEqual(await headers(), ['VchNo', 'VchDate', 'PartyName']);
           const vouchers = await help
             .locator('tr')
             .evaluateAll((rows) => rows.map((tr) => tr.dataset.code));
@@ -602,9 +607,31 @@ export const tagPrint = {
             .locator('tr')
             .evaluateAll((rows) => rows.map((tr) => tr.dataset.code));
           for (const t of ['TP0001', 'TP0002', 'TP0003']) assert.ok(tags.includes(t), t);
+          assert.deepEqual(await headers(), [
+            'TagNo',
+            'ItName',
+            'ItCode',
+            'DesignNo',
+            'GrWt',
+            'NetWt',
+            'Mrp',
+          ]);
+          await page.keyboard.type('TP0002');
+          await page.waitForFunction(() => {
+            const rows = [...document.querySelectorAll('[data-testid="tag-print-help"] tr')];
+            return rows.length > 0 && rows.every((tr) => tr.dataset.code.startsWith('TP0002'));
+          });
+          const kept = await help.locator('tr').count();
+          assert.ok(kept < tags.length, `the search kept ${kept} of ${tags.length}`);
+          await page.keyboard.press('ArrowRight');
+          assert.equal(await label(page, 'Help search').inputValue(), '', 'Right clears the text');
+          await page.waitForFunction(
+            (n) => document.querySelectorAll('[data-testid="tag-print-help"] tr').length === n,
+            tags.length,
+          );
           return {
-            observation: `vouchers ${vouchers.length}, group E1 and product TP picked, tag help ${tags.length}`,
-            expected: { vouchers: [VCH] },
+            observation: `vouchers ${vouchers.length} in the modal help, group E1 and product TP picked, tag help ${tags.length}; TP0002 kept ${kept} and Right showed all ${tags.length} again`,
+            expected: { vouchers: [VCH], afterRight: tags.length },
           };
         }),
     ),
