@@ -25,8 +25,7 @@ import { renderXlsx } from '../modules/reports/xlsx.js';
  *   GET /reports/cash-book/print        the AcLedger print (BtnPrint_Click :3461): the View right is enough
  *   GET /reports/cash-book/export.xlsx  the grid as Excel (BtnSave_Click :2357): the Print right ("You Have No Print
  *                                       Rights.....", :2389 and :2540)
- *   GET /reports/cash-book/export.csv   the same rows as CSV (a web addition; it also keeps the generic CSV export
- *                                       of the placeholder dataset unreachable)
+ *   GET /reports/cash-book/export.csv   the same rows as CSV (a web addition; it takes the Print right like Excel)
  *
  * Company, location, year and Data Type come from the session; the query only names the account, the dates and the
  * book. Whatever the query leaves out is the form's start state: today's date and the CASH ON HAND account.

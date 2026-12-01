@@ -526,7 +526,6 @@ import {
   registerDhrnLifecycleRoutes,
 } from './crm.js';
 import {
-  cashBook,
   partyStatement,
   hsnSummary,
   schemeAdjustments,
@@ -4104,7 +4103,6 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
     'area-wise-sales': areaWiseSales as ReportBuilder,
     'bill-aging': billAging as ReportBuilder,
     'bill-outstanding': billOutstanding as ReportBuilder,
-    'cash-book': cashBook as ReportBuilder,
     'cash-day-summary': cashDaySummary as ReportBuilder,
     'contra-register': contraRegister as ReportBuilder,
     'customer-crm': customerCrm as ReportBuilder,

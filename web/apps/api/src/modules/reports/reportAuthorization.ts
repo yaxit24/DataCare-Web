@@ -49,7 +49,6 @@ export const REPORT_FORM_BY_SLUG = Object.freeze({
   'area-wise-sales': 'Reports/Area-wise Sales',
   'bill-aging': 'Reports/Bill Aging',
   'bill-outstanding': 'Reports/Bill-wise Outstanding',
-  'cash-book': 'Reports/Cash / Bank Book',
   'cash-day-summary': 'Reports/Cash Day Summary',
   'contra-register': 'Reports/Contra Register',
   'customer-crm': 'Reports/Customer CRM',

@@ -33,10 +33,11 @@ const genericPolicies = () => {
 };
 
 describe('generic report authorization contract', () => {
-  it('maps exactly 85 immutable report slugs to canonical form-catalog entries', () => {
-    // 83 plus balance-sheet and gstr1, whose filters and exports failed as `form: unresolved` (D4).
-    expect(REPORT_SLUGS).toHaveLength(85);
-    expect(new Set(REPORT_SLUGS).size).toBe(85);
+  it('maps exactly 84 immutable report slugs to canonical form-catalog entries', () => {
+    // 82 plus balance-sheet and gstr1, whose filters and exports failed as `form: unresolved` (D4). The cash-book slug
+    // left with WP-R3: Cash Bank owns all its routes (modules/reports/cashBankReport.ts), so no generic one is left.
+    expect(REPORT_SLUGS).toHaveLength(84);
+    expect(new Set(REPORT_SLUGS).size).toBe(84);
     expect(Object.isFrozen(REPORT_FORM_BY_SLUG)).toBe(true);
     expect(Object.isFrozen(REPORT_SLUGS)).toBe(true);
 

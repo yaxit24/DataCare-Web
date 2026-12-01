@@ -215,4 +215,15 @@ const TO = `${startYear}-04-20`;
     expect(noBook.statusCode).toBe(404);
     expect(noBook.json()).toMatchObject({ error: 'book-not-found' });
   });
+
+  it('has no generic Cash Bank endpoint left behind (B02: the placeholder is gone)', async () => {
+    // The old placeholder was served by /reports/:report/... for the slug `cash-book`; the slug is no longer a report
+    // slug, so central authorization refuses what no longer resolves, even for a user who may print.
+    for (const path of [`/reports/cash-book/export.pdf?${q}`, '/reports/cash-book/filters']) {
+      const response = await get('printer', path);
+      expect(response.statusCode, `${path}: ${response.body}`).toBe(403);
+      expect(response.json(), path).toMatchObject({ error: 'forbidden', form: 'unresolved' });
+      expect(response.body, path).not.toContain('Z0003');
+    }
+  });
 });

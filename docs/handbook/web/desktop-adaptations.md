@@ -480,8 +480,7 @@ differences:
   is omitted.
 - **Rights.** Only Excel reads `UserPrint` and refuses with "You Have No Print Rights....." (test `:2389`, message
   `:2540`); Print tests no right (`:3461`), so it needs only the View right. The web follows both. The CSV button is a
-  web addition and takes the Print right like Excel; it also keeps the generic CSV of the old placeholder from being
-  reachable.
+  web addition and takes the Print right like Excel.
 - **Not built: the double-click into the voucher.** The desktop opens the voucher of the clicked row in the form of its
   book family (`DGV_DETL_DoubleClick`, `:3697-4132`). Of the families that appear in a cash or bank account, only
   Purchase, Purchase Return, Sale Return and the Approval and Tag screens open a voucher from `?vchNo=&coBook=`; the
