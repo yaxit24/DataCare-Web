@@ -1386,19 +1386,24 @@ export const salesInvoice = {
       'refusal.no-lines',
       'T06',
       'refusal',
-      'TR_SALE: a bill needs at least one item line',
+      'TR_SALE.cs:15090-15094: after MSG_TOT_FILL a bill with no item value is refused with "Please Insert Item Value Nat Amount  = 0 and try" (U100), and nothing is written',
       async (ctx) => {
+        const NO_ITEM_VALUE = 'Please Insert Item Value Nat Amount  = 0 and try';
         const { page } = await ctx.session();
         const before = await counts(ctx);
         await openSales(page);
         await pickParty(page, PARTIES.local.code);
         const response = await save(page);
         assert.equal(response.status(), 400);
+        assert.equal((await response.json()).message, NO_ITEM_VALUE);
         await page.locator('.msg.err').waitFor();
+        // textContent keeps the desktop's two spaces before "="; innerText would fold them.
+        const shown = (await page.locator('.msg.err').textContent()).trim();
+        assert.equal(shown, NO_ITEM_VALUE);
         assert.deepEqual(await counts(ctx), before);
         return {
-          observation: `refused: ${await page.locator('.msg.err').innerText()}`,
-          expected: '400 + no write',
+          observation: `refused 400: ${shown}`,
+          expected: `refused 400: ${NO_ITEM_VALUE}`,
           database: { before, after: before },
         };
       },

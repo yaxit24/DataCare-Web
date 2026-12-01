@@ -2433,9 +2433,11 @@ export const books = {
         withBooks(ctx, () =>
           withMarkers(ctx, async () => {
             const { page } = await ctx.session();
+            // Outword: Contra_Ledr posts a Contra book's ledger legs only when BOOK_INOUT is 'O' (Ac_Ledr.cs:842, :844; B108),
+            // and this case reads them. The family's default is the company's own CON book, which is inward.
             await createOnScreen(
               page,
-              { code: 'JK1', name: 'Journey Contra', short: 'JK1', family: 'CONTRA' },
+              { code: 'JK1', name: 'Journey Contra', short: 'JK1', family: 'CONTRA', inout: 'O' },
               { 1: M[0], 2: M[1] },
             );
             const response = await page.request.post('/api/contra', {

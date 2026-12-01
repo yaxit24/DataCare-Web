@@ -8,7 +8,7 @@ source of truth — if they differ, the plan wins.
 | Branch | `agent/wp-v2f-mac-follow-up-of-merged-wp-v2-contra-led` (own worktree, from `origin/main`) |
 | Port slot | 27 — `PARITY_TEST_PORT=55870`, `PARITY_API_PORT=55871`, `PARITY_WEB_PORT=55872`, `PARITY_TEST_PROJECT=wp-v2f` |
 | Depends on | WP-A2 and WP-X1 merged (adopt the shared shell and save guards) ([`ORDER.md`](ORDER.md)) |
-| Files you own | `modules/finance/contra*`, `fineJv*`, `vouchers/list.ts` (Fine Jv branch only), their pages |
+| Files you own | `modules/finance/contra*`, `fineJv*`, `vouchers/list.ts` (Fine Jv branch only), their pages and routes, `web/apps/web/test/features/modules/contraEntry*.mjs` and `fineJv*.mjs` with their case files; shared tests it must edit because B108 makes the seeded inward `CON` post no leg: `accountRefresh*.db.test.ts`, `booksPosting.routes.db.test.ts`, `contraDelete.db.test.ts`, `financeBookSelection.routes.db.test.ts`, `voucherRightOverride.routes.db.test.ts`, `dataRefreshUndo.db.test.ts` with `support/dataRefreshUndoSuite.ts` (WP-D3's undo cases), `books.mjs`, `dataRefresh.mjs`, `cash-receipt-payment.journey.mjs` (one line each, the book set to outward), the row order of `contraResiduals.routes.db.test.ts` (sorted without `row_id`, which flipped two equal legs when their ids crossed a power of ten), and the expectations U107 changes in `reopenVoucher.db.test.ts` (descriptions in capitals); the shared `catalogue.mjs` fixture contract (the reviewed legacy vouchers) |
 | Closes | B108, B109, U107, U108 |
 
 ## Context (read once)
@@ -24,10 +24,10 @@ source of truth — if they differ, the plan wins.
 
 | ID | Item | Evidence | Size | Lane |
 |---|---|---|---|---|
-|  [ ] B108 | **Contra writes AC_DATA legs on an inward Contra book.** CON is MAIN_BOOK CONTRA, BOOK_INOUT 'I'; the web always writes two ledger legs (`contra.ts:307-342,433-442`). Desktop `Contra_Ledr` inserts money legs only for MAIN_BOOK 'CONTRA' **and BOOK_INOUT 'O'** (Ac_Ledr.cs:842-845). **High.** | Mac QA 1 Dec | S | WP-V2 (follow-up) |
-|  [ ] B109 | Fine Jv F1 list shows **Total 0** for a 5.125 g voucher: the generic list sums CONTRA_DATA.DR_AMT (`vouchers/list.ts:100-109`), Fine Jv stores money as 0. Desktop help shows summed CrFine and DrFine per account (TR_CONTRA.cs:3135-3156). | Mac QA 1 Dec | S | WP-V2 (follow-up) |
-|  [ ] U107 | Contra / Fine Jv keep lowercase and apostrophes in narrations (CONTRA_DATA, AC_DATA, ROJ_MEL_DATA, REMARK_DATA); the desktop form upper-cases every key and drops the apostrophe (TR_CONTRA.cs:2621-2633). | Mac QA 1 Dec | S | WP-V2 (follow-up) |
-|  [ ] U108 | Fine Jv keyboard: Enter on Item Type stays there (desktop enters grid row 1, TR_CONTRA.cs:3419-3429); Enter from row-2 Fine leaves the grid instead of traversing the counterpart cell and appending the next account (:2032-2075); row-2 Cr/Dr stays editable (desktop read-only after row 1, :1625-1631). | Mac QA 1 Dec | S | WP-V2 (follow-up) |
+|  [x] B108 | **Contra writes AC_DATA legs on an inward Contra book.** CON is MAIN_BOOK CONTRA, BOOK_INOUT 'I'; the web always writes two ledger legs (`contra.ts:307-342,433-442`). Desktop `Contra_Ledr` inserts money legs only for MAIN_BOOK 'CONTRA' **and BOOK_INOUT 'O'** (Ac_Ledr.cs:842-845). **High.** | Mac QA 1 Dec | S | WP-V2 (follow-up) |
+|  [x] B109 | Fine Jv F1 list shows **Total 0** for a 5.125 g voucher: the generic list sums CONTRA_DATA.DR_AMT (`vouchers/list.ts:100-109`), Fine Jv stores money as 0. Desktop help shows summed CrFine and DrFine per account (TR_CONTRA.cs:3135-3156). | Mac QA 1 Dec | S | WP-V2 (follow-up) |
+|  [x] U107 | Contra / Fine Jv keep lowercase and apostrophes in narrations (CONTRA_DATA, AC_DATA, ROJ_MEL_DATA, REMARK_DATA); the desktop form upper-cases every key and drops the apostrophe (TR_CONTRA.cs:2621-2633). | Mac QA 1 Dec | S | WP-V2 (follow-up) |
+|  [x] U108 | Fine Jv keyboard: Enter on Item Type stays there (desktop enters grid row 1, TR_CONTRA.cs:3419-3429); Enter from row-2 Fine leaves the grid instead of traversing the counterpart cell and appending the next account (:2032-2075); row-2 Cr/Dr stays editable (desktop read-only after row 1, :1625-1631). | Mac QA 1 Dec | S | WP-V2 (follow-up) |
 
 Items marked `[x]` are already settled (kept for context). Ignore them.
 
