@@ -10,6 +10,7 @@
  * Contract: parity-plan-2026-09-10/evidence/implementation-2026-09-30-n19/contract.md.
  */
 import { withTxBudget } from '../shared/txBudget.js';
+import { businessNow, businessToday } from '../shared/businessClock.js';
 import {
   tagSplitBalance,
   tagSplitConserves,
@@ -150,7 +151,7 @@ async function resolveBookTx(tx: any, scope: CompleteScope): Promise<TagSplitBoo
 function businessDate(value: unknown): { date: Date; iso: string } {
   let raw: string;
   try {
-    raw = value == null || String(value).trim() === '' ? toIsoDate(new Date()) : toIsoDate(value);
+    raw = value == null || String(value).trim() === '' ? businessToday() : toIsoDate(value);
   } catch {
     throw new TagSplitValidationError('voucher date is missing or invalid');
   }
@@ -231,8 +232,8 @@ async function copyTagImageTx(
 ): Promise<void> {
   await tx.$executeRawUnsafe(
     `INSERT INTO "ENTITY_IMAGE"(tenant_id,"CO_CODE","LC_CODE","ENTITY_TYPE","ENTITY_KEY","INSTANCE",
-       "IMAGE_TYPE","MIME_TYPE","IMAGE_SIZE","IMAGE_BYTES","MAIN_USER")
-     SELECT tenant_id,"CO_CODE","LC_CODE","ENTITY_TYPE",$6,$7,"IMAGE_TYPE","MIME_TYPE","IMAGE_SIZE","IMAGE_BYTES",$8
+       "IMAGE_TYPE","MIME_TYPE","IMAGE_SIZE","IMAGE_BYTES","MAIN_USER","ENTRY_TIME")
+     SELECT tenant_id,"CO_CODE","LC_CODE","ENTITY_TYPE",$6,$7,"IMAGE_TYPE","MIME_TYPE","IMAGE_SIZE","IMAGE_BYTES",$8,$9
        FROM "ENTITY_IMAGE"
       WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "ENTITY_TYPE"='TAG'
         AND "ENTITY_KEY"=$4 AND "INSTANCE"=$5
@@ -245,6 +246,7 @@ async function copyTagImageTx(
     child.tagNo,
     child.vchSrno,
     mainUser.slice(0, 64) || null,
+    businessNow(),
   );
 }
 
@@ -830,7 +832,7 @@ export async function deleteTagSplit(
         );
       }
     }
-    const at = new Date();
+    const at = businessNow();
     for (const row of deleteAuditRows(
       book,
       parents,

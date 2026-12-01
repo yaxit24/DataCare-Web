@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { businessToday } from '../shared/businessClock.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import {
   type ImportIssue,
@@ -179,16 +180,6 @@ const STEP_INFO: Record<LiteStep, { title: string; desktopSource: string }> = {
   Lite_BarData: { title: 'Bar Data', desktopSource: 'UT_IMPORT.cs:8447-8692' },
   WH_ItOpbl: { title: 'Item Opning', desktopSource: 'UT_IMPORT.cs:3887-3965' },
 };
-
-/** Today in the business time zone (the desktop's DateAndTime.Now on the shop's PC). */
-export function businessToday(): string {
-  const zone = process.env.PRINT_TIME_ZONE?.trim() || 'Asia/Kolkata';
-  try {
-    return new Intl.DateTimeFormat('en-CA', { timeZone: zone }).format(new Date());
-  } catch {
-    return new Date().toISOString().slice(0, 10);
-  }
-}
 
 const iso = (v: unknown): string | null => {
   if (v instanceof Date) return v.toISOString().slice(0, 10);

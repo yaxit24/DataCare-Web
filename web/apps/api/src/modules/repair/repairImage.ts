@@ -1,4 +1,5 @@
 import { withTxBudget, SNAPSHOT_READ } from '../shared/txBudget.js';
+import { businessNow } from '../shared/businessClock.js';
 import {
   lockImageRevisionTx,
   readImageRevisionTx,
@@ -289,7 +290,7 @@ export async function saveRepairImage(
       `INSERT INTO "REP_IMAGE"
          (tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","IMAGE_NO",
           "IMAGE_TYPE","MIME_TYPE","IMAGE_SIZE","REP_IMAGE","MAIN_USER","ENTRY_TIME")
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,now())`,
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
       scope.tenantId,
       scope.coCode,
       scope.lcCode,
@@ -303,6 +304,7 @@ export async function saveRepairImage(
       image.data.length,
       image.data,
       String(input.mainUser ?? '').trim() || null,
+      businessNow(),
     );
     await advanceImageRevisionTx(tx, revisionKey);
     return {

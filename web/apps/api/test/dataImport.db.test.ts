@@ -5,9 +5,9 @@ import {
   DATA_IMPORT_MESSAGES,
   SYSTEM_ACCOUNT_CODES,
   applyLiteImport,
-  businessToday,
   previewLiteImport,
 } from '../src/modules/utilities/dataImport.js';
+import { businessToday } from '../src/modules/shared/businessClock.js';
 import { bigFixture, fixtureBytes, liteFixture } from './fixtures/liteImport.js';
 import { writePartyOpeningTx } from '../src/modules/finance/partyOpening.js';
 import { withTxBudget } from '../src/modules/shared/txBudget.js';

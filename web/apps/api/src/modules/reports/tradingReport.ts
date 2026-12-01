@@ -1,4 +1,5 @@
 import { round } from '@datacare/core';
+import { businessToday } from '../shared/businessClock.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import type { ListReport, ReportScope } from './reports.js';
 
@@ -21,7 +22,6 @@ const isoDate = (v: unknown): string | null => {
   const d = v instanceof Date ? v : new Date(String(v));
   return Number.isFinite(d.getTime()) ? d.toISOString().slice(0, 10) : null;
 };
-const today = (): string => new Date().toISOString().slice(0, 10);
 const modeFrom = (v: unknown): TradingMode => {
   const s = String(v ?? '').trim();
   if (s === 'only-ratecut') return 'only-ratecut';
@@ -40,7 +40,7 @@ const keyOf = (row: Record<string, unknown>): string =>
 const fineKey = (row: Record<string, unknown>, sign: string): string => `${keyOf(row)}|${sign}`;
 
 function dateBounds(s: ReportScope): { fromDate: string; toDate: string } {
-  const fallback = s.toDate ?? s.fromDate ?? today();
+  const fallback = s.toDate ?? s.fromDate ?? businessToday();
   return { fromDate: s.fromDate ?? fallback, toDate: s.toDate ?? fallback };
 }
 

@@ -1,6 +1,7 @@
 import { round } from '@datacare/core';
 import { SessionCommandError } from '../auth/sessionContextCommand.js';
 import { insertRowTx } from '../posting/posting.js';
+import { businessNow } from '../shared/businessClock.js';
 
 /**
  * Owner decision 3B (2026-11-27): a sale may adjust an order advance when the order belongs to another customer, or
@@ -186,7 +187,7 @@ export async function recordOrderAdvanceConfirmTx(
   audit: OrderAdvanceAuditContext,
   confirmed: readonly OrderAdvanceFacts[],
 ): Promise<void> {
-  const now = new Date();
+  const now = businessNow();
   for (const f of confirmed) {
     const flags = `${f.otherCustomer ? 'P' : ''}${f.overBy > 0 ? 'O' : ''}`;
     await insertRowTx(tx, 'USER_DATA', audit.tenantId, {
@@ -210,8 +211,9 @@ export async function recordOrderAdvanceConfirmTx(
   }
 }
 
+// ENTRY_TIME is read back with the shop's wall clock in its UTC parts (shared/businessClock.ts).
 const ddmmyyyy = (d: Date): string =>
-  `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+  `${String(d.getUTCDate()).padStart(2, '0')}/${String(d.getUTCMonth() + 1).padStart(2, '0')}/${d.getUTCFullYear()}`;
 
 /**
  * The reopen notes: for each order row the sale still carries, the latest confirmation of that order with the same
