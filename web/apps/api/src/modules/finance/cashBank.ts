@@ -29,7 +29,7 @@ import { CASH_BANK_CARD_UPI, tenantFeatureEnabledTx } from '../rbac/tenantFeatur
 import { tenderThresholdDecision } from './tender.js';
 import { FinanceValidationError, gridLinesToSave } from './gridLines.js';
 import { cashBankPostInput, type CashGridRow, type CashLayout } from './cashBankLegs.js';
-import { lockDateIsoTx } from './cashBankLock.js';
+import { deleteFactsTx } from './cashBankLock.js';
 
 export { FinanceValidationError };
 
@@ -1175,7 +1175,7 @@ async function readCash(
     const rows: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
       `SELECT "VCH_NO","VCH_DATE"::text,"VCH_TIME","HD_VCH_NO","MAIN_USER","AC_CODE","AC_NAME",
               "REC_AMT","KASAR_AMT","BANK_CHARGES","REC_AC_CODE","CHQ_NO","IT_DESC","BOOK_NAME","EMP_CODE",
-              "CLR_DATE"::text clr,"CHQ_PRINT_NAME","BANK_NAME"
+              "CLR_DATE"::text clr,"CHQ_PRINT_NAME","BANK_NAME","USER_DELETE"
          FROM "CASH_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3
           AND "CO_YEAR"=$4 AND "CO_BOOK"=$5 AND "VCH_NO"=$6 ORDER BY "SR_NO" NULLS FIRST, row_id`,
       scope.tenantId,
@@ -1271,7 +1271,7 @@ async function readCash(
       upiId: text(upi[0]?.UPI_ID),
       description: text(h.IT_DESC),
       bookName: text(h.BOOK_NAME),
-      lockDate: await lockDateIsoTx(tx, scope.tenantId, scope.coCode),
+      ...(await deleteFactsTx(tx, scope, rows)),
     };
   });
 }
@@ -1320,6 +1320,7 @@ async function readLegacyPaymentTx(
     // PAY_DATA's narration column is VCH_DESC; CASH_DATA's is IT_DESC.
     description: text(h.VCH_DESC),
     bookName: text(h.BOOK_NAME),
+    ...(await deleteFactsTx(tx, scope, [])),
   };
 }
 
