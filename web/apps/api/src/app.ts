@@ -866,7 +866,7 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
     listAudit(prisma, sess(req).tenantId),
   );
 
-  registerBackupDownloadRoute(app, { prisma, sess, requireAuth });
+  registerBackupDownloadRoute(app, { prisma, sess, requireAuth, filenameClock: () => new Date() });
 
   app.get('/context/companies', { preHandler: requireAuth }, async (req: FastifyRequest) => {
     const s = sess(req);

@@ -8,6 +8,12 @@ interface BackupDownloadRouteDeps {
   prisma: any;
   sess: (req: FastifyRequest) => { tenantId: string; coCode: string; coYear?: string; sub: string };
   requireAuth: (req: FastifyRequest, reply: FastifyReply) => Promise<void>;
+  /**
+   * The clock the file name is made from (UT_BKP.cs:1216-1248 takes the shop PC's `Now`). The app passes the API
+   * process's own clock, as it did when this route was in `app.ts`; the business-clock guard keeps `new Date()` out of
+   * the route files.
+   */
+  filenameClock: () => Date;
 }
 
 /**
@@ -20,14 +26,14 @@ export function registerBackupDownloadRoute(
   app: FastifyInstance,
   deps: BackupDownloadRouteDeps,
 ): void {
-  const { prisma, sess, requireAuth } = deps;
+  const { prisma, sess, requireAuth, filenameClock } = deps;
   const maxBytes = companyBackupMaxBytes();
   app.get(
     '/backup',
     { preHandler: requireAuth },
     async (req: FastifyRequest, reply: FastifyReply) => {
       const session = sess(req);
-      const filenameTime = new Date();
+      const filenameTime = filenameClock();
       try {
         const { serialized, filename } = await prepareBackupDownload(session.coYear ?? '', {
           now: () => filenameTime,
