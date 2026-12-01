@@ -16,6 +16,7 @@ import { recordFieldChangesTx } from '../vouchers/fieldAudit.js';
 import { assertVoucherVersionTx, versionKeyOf, voucherVersionTx } from '../vouchers/version.js';
 import { formatVoucherNo, nextVoucherNoTx, type VoucherScope } from '../vouchers/numbering.js';
 import { assertCompanyTypeAndYearTx } from '../shared/saveGuards.js';
+import { businessDate, businessNow } from '../shared/businessClock.js';
 import {
   deleteVoucherWriteSetTx,
   nextHiddenVoucherNoTx,
@@ -1002,7 +1003,7 @@ async function writeSaleTx(
   if (!isSalesQuotation)
     await assertCompanyTypeAndYearTx(tx, input.scope as VoucherScope & { coYear: string }, {
       isNew: !ctx.isEdit,
-      date: input.vchDate ?? new Date(),
+      date: input.vchDate ?? businessDate(),
     });
   let roundAc = requestedRoundAc ?? controlAc;
   // BOOK_DETL is a per-book account SLOT table: SR_NO 1 sale, 2 cash, 3 kasar, 4 advance, 5 discount,
@@ -1116,7 +1117,7 @@ async function writeSaleTx(
     }
   }
 
-  const voucherDate = input.vchDate ? new Date(input.vchDate) : new Date();
+  const voucherDate = input.vchDate ? new Date(input.vchDate) : businessDate();
   // TR_SALE.cs:14242-14243,15331 preserves the opened voucher's time-of-day on edit.
   const sharedVoucherTime = voucherTimestamp(voucherDate, ctx.persistedClock);
 
@@ -2338,7 +2339,7 @@ export async function editSalesQuotation(
   completeSaleScope(input.scope);
   const scope = input.scope;
   const voucherNo = formatVoucherNo(requestedVoucherNo);
-  const requestedDate = input.vchDate ? new Date(input.vchDate) : new Date();
+  const requestedDate = input.vchDate ? new Date(input.vchDate) : businessDate();
   return withTxBudget(prisma, scope.tenantId, 'voucher', async (tx: any) => {
     await assertSalesMainBookTx(tx, scope, 'SL QUOT', 'sales quotation');
     const persisted = await persistedSaleHeaderTx(tx, scope, voucherNo);
@@ -2388,7 +2389,7 @@ export async function editSale(
   completeSaleScope(input.scope);
   const scope = input.scope;
   const voucherNo = formatVoucherNo(requestedVoucherNo);
-  const requestedDate = input.vchDate ? new Date(input.vchDate) : new Date();
+  const requestedDate = input.vchDate ? new Date(input.vchDate) : businessDate();
   return withTxBudget(prisma, scope.tenantId, 'voucher', async (tx: any) => {
     const persisted = await persistedSaleHeaderTx(tx, scope, voucherNo);
     await assertSaleVersionTx(tx, scope, voucherNo, expectedVersion); // G170: before any write
@@ -2516,7 +2517,7 @@ export async function deleteSale(prisma: any, input: DeleteSaleInput): Promise<{
       scope.coBook,
       text(header.HD_VCH_NO),
     );
-    const deletedAt = new Date();
+    const deletedAt = businessNow();
     const common = {
       ...key,
       VCH_DATE: header.VCH_DATE,
@@ -2615,7 +2616,7 @@ export async function deleteSalesQuotation(
       scope.coBook,
       text(header.HD_VCH_NO),
     );
-    const deletedAt = new Date();
+    const deletedAt = businessNow();
     const common = {
       ...key,
       VCH_DATE: header.VCH_DATE,

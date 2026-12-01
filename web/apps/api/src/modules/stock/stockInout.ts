@@ -1,5 +1,6 @@
 import { round, stockInoutItemAmount, toIsoDate } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
+import { businessNow, businessToday } from '../shared/businessClock.js';
 import { assertPeriodOpen, insertRowTx, postVoucherTx } from '../posting/posting.js';
 import { fineFor, round3 } from '../shared/finePolicy.js';
 import {
@@ -190,7 +191,7 @@ const n = (value: unknown): number => (value == null || value === '' ? 0 : Numbe
 const text = (value: unknown): string => String(value ?? '').trim();
 // Kernel half-up 2dp for posted money (N48): TR_INOUT re-displays stored amounts through Strings.Format "0.00".
 const r2 = (value: number): number => round(value, 2);
-const today = (): string => new Date().toISOString().slice(0, 10);
+const today = (): string => businessToday();
 const short = (value: unknown, len: number): string => text(value).slice(0, len);
 const nullable = (value: unknown, len?: number): string | null => {
   const out = len == null ? text(value) : short(value, len);
@@ -1142,7 +1143,7 @@ async function deleteStockInout(
           AND "CO_YEAR"=$4 AND "CO_BOOK"=$5 AND "VCH_NO"=$6 ORDER BY "SR_NO" FOR UPDATE`,
       ...params(scope, voucherNo),
     );
-    const deletedAt = new Date();
+    const deletedAt = businessNow();
     for (const row of rows) {
       await insertRowTx(tx, 'DELETE_DATA', scope.tenantId, {
         ...voucherKey(scope, voucherNo),

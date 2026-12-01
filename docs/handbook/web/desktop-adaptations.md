@@ -26,6 +26,7 @@ web version that suits a shared server; features no Lite business can reach are 
 | Party Opening A/B merge                  | Hidden A/B merge                                                                                                                                                                                                                       | Not ported (Q05 default)                                                                                                                                                                                        | Hidden desktop utility                                                                                                                                            |
 | Card/UPI on Cash/Bank vouchers           | `TR_CASH` has no such mode                                                                                                                                                                                                             | Card and UPI modes kept (D17)                                                                                                                                                                                   | Web addition owners want                                                                                                                                          |
 | Purchase card bank check                 | `Please Select Card Bank Account And Try Because Card Amt <> 0......` when the card amount is set and the card bank cell `MSG2_TOTAL[7,4]` is blank (`TR_PURC.cs:12814-12819`)                                                         | The same refusal and text, but the card amount passes when either the card account (`cardAc`) or the bank account (`bankAc`) is given (`purchaseGuardInput` in `web/apps/api/src/modules/purchase/purchase.ts`) | The web purchase posts card tender through `bankAc`, so a purchase with only `bankAc` has the account its posting uses                                            |
+| Business clock                           | The shop PC's clock: the voucher date defaults to `Now` (`MS_OPNCOMP.cs:1366`), VCH_TIME is that date with `Now`'s time (`TR_SALE.cs:15054,15331`), DELETE_DATA and USER_DATA stamp `Now`                                              | The shop's wall clock in the business time zone (`BUSINESS_TIME_ZONE`, else `PRINT_TIME_ZONE`, else Asia/Kolkata), whatever zone the server runs in; see [Business clock](#business-clock)                      | Servers run in UTC: a voucher saved after midnight in India took the UTC day and clock (B37, B41)                                                                 |
 
 ## Wh Sales interest fine and silver cut
 
@@ -193,10 +194,35 @@ F1 in the account box or the New Account button opens it.
 The desktop's `LOpAmt` label (`TR_CONTRA.cs:1975-2025`, `TR_SL_ORD_ADJ.cs:2674-2690`) shows `DC_Main.MsAcBal` for the
 grid row's account: Sum(CR - DR) of this company, location and year before the voucher's own `ENTRY_TIME`, filtered to
 the session data type unless it is All. The web reads it from `GET /party/:acCode/balance?asOf=`. A saved voucher sends
-its stored date and time. A voucher not saved yet sends its date alone and the server completes it with its own clock,
-because the voucher will be stamped with the server's clock (`voucherTimestamp`), not the browser's.
+its stored date and time. A voucher not saved yet sends its date alone and the server completes it with the business
+clock, because the voucher will be stamped with that clock (`voucherTimestamp`; [Business clock](#business-clock)), not
+the browser's.
 
 ## Fine Jv row 1 after reopening
 
 The desktop shows row 1's Sum CrFine and Sum DrFine (`TR_CONTRA.cs:2467-2513`). The web does the same, and row 1 then
 follows the other rows (its own side holds the net that a save sends), because the web grid keeps one fine per row.
+
+## Business clock
+
+The desktop stamps the clock of the PC it runs on, which is in the shop. The voucher date defaults to today
+(`DC_Main.MsSysDate = Now`, `MS_OPNCOMP.cs:1366`, `MDI_FORM.cs:11138`; `TR_SALE.cs:14012`). VCH_TIME is the voucher
+date with the time of `Now` at the first save (`TR_SALE.cs:14013`, `:15054`, `:15331`) and keeps the saved time when
+the voucher is reopened (`TR_SALE.cs:14242`). AC_DATA.ENTRY_TIME and MAIN_STOCK.ENTRY_TIME copy VCH_TIME
+(`Ac_Ledr.cs:64`, `Ac_Stock.cs:28`). DELETE_DATA stamps DELETE_DATE and DELETE_TIME with `Now` (`TR_SALE.cs:16320`,
+`TR_CASH.cs:3217`), and USER_DATA stamps EDIT_DATE and ENTRY_TIME with `Now` (`TR_SALE.cs:16220`,
+`TR_SALE_RTN.cs:13541`, `TR_PURC.cs:13753`).
+
+A web server has no shop clock and runs in UTC. The API reads "now" in the business time zone instead: the IANA zone
+in `BUSINESS_TIME_ZONE`, else `PRINT_TIME_ZONE`, else Asia/Kolkata, whatever zone the server process runs in
+(`web/apps/api/src/modules/shared/businessClock.ts`; `voucherTimestamp` in `web/apps/api/src/modules/vouchers/lifecycle.ts`).
+The stored values are the shop's day and wall clock, as on the desktop. Before this, a sale saved at 00:53 in India
+on 1 December took the UTC clock (19:23) on a UTC server; with the API in India Standard Time it was stamped
+30 November 19:23, and a voucher typed 01/12/2026 was stored on 30 November (B37, B41).
+
+One desktop weakness is not copied: USER_DATA.ENTRY_TIME is formatted `MM/dd/yyyy hh:mm`, a 12-hour clock without
+AM/PM, so an edit at 15:10 is stored as 03:10. The web stores the 24-hour time.
+
+Evidence: `web/apps/api/test/businessClock.test.ts`, `web/apps/api/test/voucherLifecycle.test.ts`, and the write-set
+suite `web/apps/api/test/support/businessClockSuite.ts`, run with the API process in UTC
+(`businessClock.db.test.ts`) and in Asia/Kolkata (`businessClockTz.db.test.ts`).

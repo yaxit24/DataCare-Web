@@ -1,5 +1,6 @@
 import { round, toIsoDate } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
+import { businessDate, businessNow } from '../shared/businessClock.js';
 import {
   buildMoneyRojmel,
   buildSchemeAdjRojmel,
@@ -234,7 +235,7 @@ export async function enrollScheme(
       md(input.birthDate),
       md(input.anniversaryDate),
       md(input.lastBrokenDate),
-      input.joinDate ? new Date(input.joinDate) : new Date(),
+      input.joinDate ? new Date(input.joinDate) : businessDate(),
       md(input.expiryDate),
       mt(input.bankName, 50),
       mt(input.bankArea, 25),
@@ -587,7 +588,7 @@ async function postMemberEntry(
     const mainUser = lifecycle?.mainUser ?? String(input.mainUser ?? '').trim();
     const key = keyOf(sc, vchNo, book);
     const vchDate = voucherTimestamp(
-      input.vchDate ? new Date(input.vchDate) : new Date(),
+      input.vchDate ? new Date(input.vchDate) : businessDate(),
       lifecycle?.persistedClock,
     );
 
@@ -981,7 +982,7 @@ export async function editSchemeInstallment(
 ): Promise<SchemeInstallmentResult> {
   const sc = schemeScope(input.scope, book),
     v = formatVoucherNo(requestedVoucherNo),
-    requestedDate = input.vchDate ? new Date(input.vchDate) : new Date(),
+    requestedDate = input.vchDate ? new Date(input.vchDate) : businessDate(),
     tags =
       book === MEMB_OPENING.book
         ? { ...MEMB_OPENING, entType: 'O' as const }
@@ -1043,7 +1044,7 @@ export async function deleteSchemeInstallment(
       sc.coBook,
       text(h.HD_VCH_NO),
     );
-    const now = new Date();
+    const now = businessNow();
     for (const r of rows)
       await insertRowTx(tx, 'DELETE_DATA', sc.tenantId, {
         ...key,
@@ -1186,7 +1187,7 @@ export async function schemeMaturity(
     const mainUser = lifecycle?.mainUser ?? String(input.mainUser ?? '').trim();
     const key = keyOf(sc, vchNo, book);
     const vchDate = voucherTimestamp(
-      input.vchDate ? new Date(input.vchDate) : new Date(),
+      input.vchDate ? new Date(input.vchDate) : businessDate(),
       lifecycle?.persistedClock,
     );
     const acName = (input.acName ?? '').trim() || null;
@@ -1824,7 +1825,7 @@ export async function schemeGoldAdjust(
     const mainUser = lifecycle?.mainUser ?? String(input.mainUser ?? '').trim();
     const key = keyOf(sc, vchNo, book);
     const vchDate = voucherTimestamp(
-      input.vchDate ? new Date(input.vchDate) : new Date(),
+      input.vchDate ? new Date(input.vchDate) : businessDate(),
       lifecycle?.persistedClock,
     );
 
@@ -2030,7 +2031,7 @@ export async function deleteSchemeGoldAdjust(
       sc.coBook,
       text(h.HD_VCH_NO),
     );
-    const now = new Date();
+    const now = businessNow();
     for (const r of rows) {
       await insertRowTx(tx, 'DELETE_DATA', sc.tenantId, {
         ...key,
@@ -2106,7 +2107,7 @@ export async function editSchemeMaturity(
   const book = input.scope.coBook ?? MEMB_ADJUST.book,
     sc = schemeScope(input.scope, book),
     v = formatVoucherNo(requestedVoucherNo),
-    requestedDate = input.vchDate ? new Date(input.vchDate) : new Date();
+    requestedDate = input.vchDate ? new Date(input.vchDate) : businessDate();
   return withTxBudget(prisma, sc.tenantId, 'voucher', async (tx: any) => {
     const h = await persistedVoucherHeaderTx(tx, {
       table: 'AD_ADJ',
@@ -2176,7 +2177,7 @@ export async function deleteSchemeMaturity(
       sc.coBook,
       text(h.HD_VCH_NO),
     );
-    const now = new Date();
+    const now = businessNow();
     for (const r of rows)
       await insertRowTx(tx, 'DELETE_DATA', sc.tenantId, {
         ...key,

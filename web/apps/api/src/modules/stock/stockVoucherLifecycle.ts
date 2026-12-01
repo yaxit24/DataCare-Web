@@ -12,6 +12,7 @@ import {
 } from './tagOpeningLifecycle.js';
 import { DESKTOP_MESSAGES } from '../shared/desktopMessages.js';
 import { withTxBudget } from '../shared/txBudget.js';
+import { businessNow, businessToday } from '../shared/businessClock.js';
 import { assertPeriodOpen, insertRowTx, postVoucherTx } from '../posting/posting.js';
 import { fineFor, type FineWorkflow } from '../shared/finePolicy.js';
 import {
@@ -104,7 +105,7 @@ type WriteContext = {
 const n = (value: unknown): number => (value == null || value === '' ? 0 : Number(value));
 const text = (value: unknown): string => String(value ?? '').trim();
 const r2 = (value: number): number => Math.round((value + 1e-9) * 100) / 100;
-const today = (): string => new Date().toISOString().slice(0, 10);
+const today = (): string => businessToday();
 
 function completeScope(scope: VoucherScope): asserts scope is CompleteScope {
   if (!scope.tenantId || !scope.coCode || !scope.lcCode || !scope.coYear || !scope.coBook) {
@@ -1389,7 +1390,7 @@ export async function deleteTagOpening(
           AND "CO_YEAR"=$4 AND "CO_BOOK"=$5 AND "VCH_NO"=$6 ORDER BY "SR_NO" FOR UPDATE`,
       ...params(scope, voucherNo),
     );
-    const deletedAt = new Date();
+    const deletedAt = businessNow();
     // Exact desktop audit: detail rows only (no header), NWT in VCH_FINE_CR and configured book
     // identity. TR_TAG_OPBL.cs:11391.
     for (const row of rows) {

@@ -1,4 +1,5 @@
 import { toIsoDate } from '@datacare/core';
+import { businessWallClock } from '../shared/businessClock.js';
 import { formatVoucherNo, type VoucherScope } from './numbering.js';
 
 type CompleteVoucherScope = VoucherScope & { coYear: string; coBook: string };
@@ -66,25 +67,30 @@ export async function nextHiddenVoucherNoTx(
   return formatVoucherNo(Number(rows[0]?.max_no ?? 0) + 1);
 }
 
-export function voucherTimestamp(date: Date, prior?: unknown): Date {
-  const day = date.toISOString().slice(0, 10);
-  if (typeof prior === 'string' && /^\d{2}:\d{2}:\d{2}(?:\.\d+)?$/.test(prior)) {
-    // VCH_TIME is a timestamp without time zone. Recreate the persisted wall-clock value in the
-    // process timezone so Prisma does not shift it when replacing a voucher.
-    return new Date(`${day}T${prior.padEnd(12, '0').slice(0, 12)}`);
+/** A saved VCH_TIME's wall clock: `to_char(...,'HH24:MI:SS.MS')` text, or a Date read back from the column. */
+const SAVED_CLOCK = /^(\d{2}:\d{2}:\d{2})(?:\.(\d+))?$/;
+
+function savedClock(prior: unknown): string | undefined {
+  if (typeof prior === 'string') {
+    const match = SAVED_CLOCK.exec(prior);
+    return match ? `${match[1]}.${(match[2] ?? '').padEnd(3, '0').slice(0, 3)}` : undefined;
   }
-  // Desktop stamps VCH_TIME as "<voucher date> <wall clock>" (e.g. TR_SALE.cs:15331), so the
-  // persisted date part must always equal the voucher date. Prisma serialises a JS Date into a
-  // `timestamp without time zone` using its LOCAL components, so the time-of-day has to be taken
-  // from the local clock too. Using the UTC time-of-day rolled the stored date forward by a day
-  // whenever the process was east of UTC and the UTC clock had passed midnight-minus-offset
-  // (e.g. after 00:00 IST), which silently mis-dated every voucher saved late at night.
-  const source = prior instanceof Date && !Number.isNaN(prior.getTime()) ? prior : new Date();
-  const pad = (value: number, width = 2): string => String(value).padStart(width, '0');
-  const clock =
-    `${pad(source.getHours())}:${pad(source.getMinutes())}:${pad(source.getSeconds())}` +
-    `.${pad(source.getMilliseconds(), 3)}`;
-  return new Date(`${day}T${clock}`);
+  // The driver adapter reads a timestamp without time zone into a Date whose UTC parts are the stored clock.
+  if (prior instanceof Date && !Number.isNaN(prior.getTime()))
+    return prior.toISOString().slice(11, 23);
+  return undefined;
+}
+
+/**
+ * VCH_TIME of a voucher dated `date` (a calendar date: midnight UTC, as a `date` column reads and writes it).
+ * The desktop stamps "<voucher date> <wall clock>" (TR_SALE.cs:15331): the saved clock when a voucher is reopened
+ * (TR_SALE.cs:14242), Now at the first save (TR_SALE.cs:14013, :15054). Now is the shop's clock in the business time
+ * zone, not the server's (B37). The result's UTC parts are that day and clock, which is what the driver adapter
+ * stores, so the date part is the voucher date in every process zone (B41; shared/businessClock.ts).
+ */
+export function voucherTimestamp(date: Date, prior?: unknown): Date {
+  const day = toIsoDate(date);
+  return new Date(`${day}T${savedClock(prior) ?? businessWallClock().time}Z`);
 }
 
 export async function assertFiscalDateTx(

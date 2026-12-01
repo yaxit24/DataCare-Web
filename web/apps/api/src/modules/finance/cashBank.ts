@@ -1,5 +1,6 @@
 import { round, toIsoDate } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
+import { businessDate } from '../shared/businessClock.js';
 import { DEFAULT_CASH_LIMIT, resolveSettingsBehaviorTx } from '../shared/settingsBehavior.js';
 import { requirePostingAccount, resolveBookSlotAccountTx } from '../shared/postingAccounts.js';
 import { formatVoucherNo, type VoucherScope } from '../vouchers/numbering.js';
@@ -518,7 +519,7 @@ async function postCash(
   if (!(input.amount > 0)) throw new FinanceValidationError('amount must be positive');
   const mode = String(input.mode || 'cash').toLowerCase() as PayMode;
   const scope = completeFinanceScope(input.scope);
-  const vchDate = input.vchDate ? new Date(input.vchDate) : new Date();
+  const vchDate = input.vchDate ? new Date(input.vchDate) : businessDate();
   const receipt = direction === 'receipt' ? (input as ReceiptInput) : undefined;
   const cardOrUpi = receipt && (mode === 'card' || mode === 'upi');
   const write = async (tx: any, identity: VoucherIdentity): Promise<FinanceResult> => {
@@ -660,7 +661,7 @@ async function postCashLines(
   );
   const mode = String(input.mode || 'cash').toLowerCase() as PayMode;
   const scope = completeFinanceScope(input.scope);
-  const vchDate = input.vchDate ? new Date(input.vchDate) : new Date();
+  const vchDate = input.vchDate ? new Date(input.vchDate) : businessDate();
   return withTxBudget(prisma, scope.tenantId, 'voucher', async (tx: any) =>
     writeCashVoucherTx({
       tx,
@@ -741,7 +742,7 @@ async function editCash(
   requestedVoucherNo: number | string,
 ): Promise<FinanceResult> {
   const scope = completeFinanceScope(input.scope);
-  const requestedDate = input.vchDate ? new Date(input.vchDate) : new Date();
+  const requestedDate = input.vchDate ? new Date(input.vchDate) : businessDate();
   return withTxBudget(prisma, scope.tenantId, 'voucher', async (tx: any) => {
     // TR_CASH.cs:2937-2947 checks the year before the lock date that editIdentityTx enforces.
     await assertFinanceVoucherDateTx(tx, scope, requestedDate);
@@ -843,7 +844,7 @@ async function deleteCash(
         table,
         scope,
         requestedVoucherNo: voucherNo,
-        requestedDate: new Date(),
+        requestedDate: businessDate(),
         extraColumns: ['INOUT_TYPE'],
       });
       header = edit.persisted;

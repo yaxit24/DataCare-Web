@@ -10,6 +10,7 @@
  * Contract: parity-plan-2026-09-10/evidence/implementation-2026-09-30-n19/contract.md.
  */
 import { withTxBudget } from '../shared/txBudget.js';
+import { businessNow, businessToday } from '../shared/businessClock.js';
 import {
   tagSplitBalance,
   tagSplitConserves,
@@ -150,7 +151,7 @@ async function resolveBookTx(tx: any, scope: CompleteScope): Promise<TagSplitBoo
 function businessDate(value: unknown): { date: Date; iso: string } {
   let raw: string;
   try {
-    raw = value == null || String(value).trim() === '' ? toIsoDate(new Date()) : toIsoDate(value);
+    raw = value == null || String(value).trim() === '' ? businessToday() : toIsoDate(value);
   } catch {
     throw new TagSplitValidationError('voucher date is missing or invalid');
   }
@@ -830,7 +831,7 @@ export async function deleteTagSplit(
         );
       }
     }
-    const at = new Date();
+    const at = businessNow();
     for (const row of deleteAuditRows(
       book,
       parents,

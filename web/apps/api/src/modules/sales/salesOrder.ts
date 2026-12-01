@@ -63,6 +63,7 @@ import {
   persistedVoucherHeaderTx,
   voucherTimestamp,
 } from '../vouchers/lifecycle.js';
+import { businessDate, businessNow } from '../shared/businessClock.js';
 
 /**
  * Sales order (TR_SALE_ORD.cs): a customer order placed for later fulfilment. It is NOT a sale —
@@ -787,7 +788,7 @@ function prepareSalesOrderCreate(input: SalesOrderInput, lifecycle?: OrderWriteC
   const requestedDate =
     orderDate(input.vchDate, 'vchDate', input.orderMainBook !== 'TOUR ORDER' && !lifecycle) ??
     orderDate(lifecycle?.previousHeader?.VCH_DATE, 'saved vchDate') ??
-    new Date();
+    businessDate();
   orderDate(input.deliveryDate, 'deliveryDate');
   orderDate(input.functionDate, 'functionDate');
   if (input.vchTime != null) orderClock(input.vchTime);
@@ -1958,7 +1959,7 @@ async function runSalesOrderCancelTx(
     scope.coBook,
     text(header.HD_VCH_NO),
   );
-  const now = new Date();
+  const now = businessNow();
   const desc =
     `Cash/Bank/Card/Ogl/Osl-${n(header.CASH_AMT)}/${n(header.CHQ_AMT)}/${n(header.CARD_AMT)}/${n(header.OLD_GL_AMT)}/${n(header.OLD_SL_AMT)} OG :${n(header.OLD_GL)} OS :${n(header.OLD_SL)}`.slice(
       0,
@@ -2156,7 +2157,7 @@ export async function cancelSalesOrderAdjust(
       VCH_NO: formatVoucherNo(no),
     };
     const vchDate = voucherTimestamp(
-      input.vchDate ? new Date(input.vchDate) : new Date(),
+      input.vchDate ? new Date(input.vchDate) : businessDate(),
       lifecycle?.persistedClock,
     );
     const adjRow = {
@@ -2292,7 +2293,7 @@ export async function editSalesOrderAdjustment(
 ): Promise<{ vchNo: number; refunded: number; kasar: number }> {
   const sc = adjustScope(input.scope),
     voucherNo = formatVoucherNo(requestedVoucherNo),
-    requestedDate = input.vchDate ? new Date(input.vchDate) : new Date();
+    requestedDate = input.vchDate ? new Date(input.vchDate) : businessDate();
   return withTxBudget(prisma, sc.tenantId, 'voucher', async (tx: any) => {
     const persisted = await persistedVoucherHeaderTx(tx, {
       table: 'SL_ORD_ADJ',

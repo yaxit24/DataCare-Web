@@ -31,6 +31,7 @@ import {
   persistedVoucherHeaderTx,
   voucherTimestamp,
 } from '../vouchers/lifecycle.js';
+import { businessDate, businessNow } from '../shared/businessClock.js';
 
 /**
  * Labour Invoice (desktop "Labour Invoice", TR_MFG_LBR / LBR_DATA): bill only the MAKING when the
@@ -314,7 +315,7 @@ export async function createLabourInvoice(
       VCH_NO: formatVoucherNo(no),
     };
     const vchDate = voucherTimestamp(
-      input.vchDate ? new Date(input.vchDate) : new Date(),
+      input.vchDate ? new Date(input.vchDate) : businessDate(),
       lifecycle?.persistedClock,
     );
     const base = { ...key, VCH_TYPE: 'LBRI' };
@@ -706,7 +707,7 @@ export async function editLabourInvoice(
   completeLabourScope(input.scope);
   const scope = input.scope,
     voucherNo = formatVoucherNo(requestedVoucherNo),
-    requestedDate = input.vchDate ? new Date(input.vchDate) : new Date();
+    requestedDate = input.vchDate ? new Date(input.vchDate) : businessDate();
   return withTxBudget(prisma, scope.tenantId, 'voucher', async (tx: any) => {
     const persisted = await persistedVoucherHeaderTx(tx, {
       table: 'LBR_DATA',
@@ -785,7 +786,7 @@ export async function deleteLabourInvoice(
       scope.coBook,
       text(h.HD_VCH_NO),
     );
-    const now = new Date();
+    const now = businessNow();
     await insertRowTx(tx, 'DELETE_DATA', tenantId, {
       ...key,
       SR_NO: 0,

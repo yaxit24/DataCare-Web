@@ -1,5 +1,6 @@
 import { formatVoucherNo } from '../vouchers/numbering.js';
 import { withTxBudget } from '../shared/txBudget.js';
+import { businessNow } from '../shared/businessClock.js';
 
 /**
  * E-Invoice (IRN) generation + cancellation — NIC e-invoice schema v1.1, ported from the desktop
@@ -296,7 +297,7 @@ export async function submitIrn(
   await withTxBudget(prisma, scope.tenantId, 'voucher', async (tx: any) => {
     const coBook = scope.coBook ?? 'SAL';
     const vchNo = formatVoucherNo(args.vchNo);
-    const ackDate = new Date();
+    const ackDate = businessNow();
     await tx.$executeRawUnsafe(
       `UPDATE "SL_DATA"
           SET "IRN_NO"=$1, "ACK_NO"=$2, "ACK_DATE"=$3

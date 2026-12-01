@@ -1,5 +1,6 @@
 import { toIsoDate } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
+import { businessDate } from '../shared/businessClock.js';
 import {
   DEFAULT_INT_YEAR_DAYS,
   desktopDhrnInterest,
@@ -234,8 +235,8 @@ export async function computeDhrnInterestTx(
     ...cfg,
     loanIntType: interestTypeForBook(cfg, bookForInterest.mainBook),
   };
-  const issueDate = issue.d ? new Date(issue.d) : new Date();
-  const asOfDate = asOf ? new Date(asOf) : new Date();
+  const issueDate = issue.d ? new Date(issue.d) : businessDate();
+  const asOfDate = asOf ? new Date(asOf) : businessDate();
   return desktopDhrnInterest({
     principal: outstandingPrincipal,
     annualRatePct: Number(issue.rate),
@@ -419,7 +420,7 @@ export async function issueDhrn(
     ? new Date(input.vchDate)
     : input.fromDate
       ? new Date(input.fromDate)
-      : new Date();
+      : businessDate();
   const run = async (tx: any, identity: VoucherIdentity) => {
     const loanAc = (input.loanAc ?? '').trim() || input.borrowerAc;
     const book = await configuredBookTx(tx, input.scope);
@@ -690,7 +691,7 @@ export async function receiveDhrn(
   completeFinanceScope(input.scope);
   if (!(input.principalRepaid >= 0))
     throw new DhrnValidationError('principal repaid must be non-negative');
-  const date = input.vchDate ? new Date(input.vchDate) : new Date();
+  const date = input.vchDate ? new Date(input.vchDate) : businessDate();
   const run = async (tx: any, identity: VoucherIdentity) => {
     const loanAc = (input.loanAc ?? '').trim() || input.borrowerAc;
     const intIncAc = input.intIncAc ?? 'INTINC';
@@ -1210,7 +1211,7 @@ export async function editDhrnIssue(
   completeFinanceScope(input.scope);
   if (!input.borrowerAc) throw new DhrnValidationError('borrower account is required');
   const tenantId = input.scope.tenantId;
-  const d = input.vchDate ? new Date(input.vchDate) : new Date();
+  const d = input.vchDate ? new Date(input.vchDate) : businessDate();
   const res = await withTxBudget(prisma, tenantId, 'voucher', async (tx: any) => {
     const { identity } = await editIdentityTx(tx, {
       table: 'DHRN_ISU_DATA',
@@ -1340,7 +1341,7 @@ export async function editDhrnReceipt(
   completeFinanceScope(input.scope);
   if (!input.borrowerAc) throw new DhrnValidationError('borrower account is required');
   const tenantId = input.scope.tenantId;
-  const d = input.vchDate ? new Date(input.vchDate) : new Date();
+  const d = input.vchDate ? new Date(input.vchDate) : businessDate();
   return withTxBudget(prisma, tenantId, 'voucher', async (tx: any) => {
     const { identity } = await editIdentityTx(tx, {
       table: 'DHRN_REC_DATA',

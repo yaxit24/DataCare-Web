@@ -1,4 +1,5 @@
 import { withTxBudget } from '../shared/txBudget.js';
+import { businessDate } from '../shared/businessClock.js';
 import { formatVoucherNo, nextVoucherNoTx, type VoucherScope } from '../vouchers/numbering.js';
 import { nextHiddenVoucherNoTx } from '../vouchers/lifecycle.js';
 import { postVoucherTx } from '../posting/posting.js';
@@ -85,7 +86,7 @@ export async function meltProcess(
   const recoveredFine = round3(computed.reduce((s, c) => s + c.calc.netFine, 0));
   const lossFine = round3(inputFine - recoveredFine);
   const totalNwt = round3(computed.reduce((s, c) => s + num(c.in.netWt), 0));
-  const vchDate = input.vchDate ? new Date(input.vchDate) : new Date();
+  const vchDate = input.vchDate ? new Date(input.vchDate) : businessDate();
 
   const vchNo = await withTxBudget(prisma, tenantId, 'voucher', async (tx: any) => {
     const no = await nextVoucherNoTx(tx, { ...input.scope, coBook: 'MLT' });
