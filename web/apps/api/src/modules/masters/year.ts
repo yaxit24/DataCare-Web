@@ -60,13 +60,13 @@ export interface YearCreateOpening {
 /**
  * The values the Year Create form opens with (MS_YEAR_Load → CLEAR_DATA → BtnCancel_Click, MS_YEAR.cs:883, :917-919,
  * :993-1055): the financial year that contains today, by the shared kernel rule `yearCreateDefaults`. Today is the
- * shop's day (the desktop reads its own PC clock), taken in the business time zone at `instant`, so a browser or server
- * in another zone near 1 April cannot open the form in the wrong financial year (`shared/businessClock.ts`).
+ * shop's day (the desktop reads its own PC clock), taken in the business time zone at `instant` (now when omitted), so a
+ * browser or server in another zone near 1 April cannot open the form in the wrong financial year (`shared/businessClock.ts`).
  */
 export async function yearCreateOpening(
   prisma: any,
   scope: { tenantId: string; coCode: string },
-  instant: Date = new Date(),
+  instant?: Date,
   zone: string = businessTimeZone(),
 ): Promise<YearCreateOpening> {
   const alternateYear = await withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => {
