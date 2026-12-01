@@ -5,7 +5,7 @@ import {
   linesFromVoucher,
   lockedMessage,
   payeeAfterPick,
-  singleBody,
+  buildSingleBody,
   type SingleEntry,
 } from '../lib/cashBankEntry';
 
@@ -103,7 +103,7 @@ describe('lockedMessage (U122, TR_CASH.cs:3207-3209)', () => {
   });
 });
 
-describe('singleBody (U117, B118)', () => {
+describe('buildSingleBody (U117, B118)', () => {
   const stale: SingleEntry = {
     ...blank,
     partyAc: 'P1',
@@ -123,7 +123,7 @@ describe('singleBody (U117, B118)', () => {
 
   it('sends the whole bank layout in bank and cheque modes: cheque, clearing date, charges, payee, bank', () => {
     for (const mode of ['bank', 'cheque']) {
-      expect(singleBody(head('payment', mode), stale)).toEqual({
+      expect(buildSingleBody(head('payment', mode), stale)).toEqual({
         coBook: 'BKP',
         vchDate: '2026-06-15',
         partyAc: 'P1',
@@ -145,7 +145,7 @@ describe('singleBody (U117, B118)', () => {
   });
 
   it('sends an empty bank cell as an empty cell, so an edit can clear it', () => {
-    const body = singleBody(head('receipt', 'bank'), { ...blank, partyAc: 'P1', amount: '5' });
+    const body = buildSingleBody(head('receipt', 'bank'), { ...blank, partyAc: 'P1', amount: '5' });
     expect(body).toMatchObject({
       chqNo: undefined,
       clrDate: '',
@@ -158,24 +158,24 @@ describe('singleBody (U117, B118)', () => {
 
   it('sends no bank cell outside the bank layout, whatever stale text the boxes hold', () => {
     for (const mode of ['cash', 'card', 'upi']) {
-      const body = singleBody(head('receipt', mode), stale);
+      const body = buildSingleBody(head('receipt', mode), stale);
       for (const cell of ['chqNo', 'clrDate', 'bankCharges', 'chqPrintName'])
         expect(body, `${mode} ${cell}`).not.toHaveProperty(cell);
     }
-    expect(singleBody(head('receipt', 'cash'), stale)).not.toHaveProperty('bankName');
+    expect(buildSingleBody(head('receipt', 'cash'), stale)).not.toHaveProperty('bankName');
   });
 
   it('keeps the card and UPI boxes of a receipt (a web addition, D17)', () => {
-    expect(singleBody(head('receipt', 'card'), stale)).toMatchObject({
+    expect(buildSingleBody(head('receipt', 'card'), stale)).toMatchObject({
       cardCommissionPct: 2,
       bankName: ' HDFC ',
     });
-    expect(singleBody(head('receipt', 'upi'), stale)).toMatchObject({
+    expect(buildSingleBody(head('receipt', 'upi'), stale)).toMatchObject({
       upiId: 'p@upi',
       bankName: ' HDFC ',
     });
     // A payment has neither.
-    expect(singleBody(head('payment', 'card'), stale)).not.toHaveProperty('cardCommissionPct');
+    expect(buildSingleBody(head('payment', 'card'), stale)).not.toHaveProperty('cardCommissionPct');
   });
 });
 

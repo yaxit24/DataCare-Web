@@ -24,7 +24,7 @@ import {
   linesFromVoucher,
   lockedMessage,
   payeeAfterPick,
-  singleBody,
+  buildSingleBody,
 } from '../lib/cashBankEntry';
 
 export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
@@ -323,7 +323,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
         void print.printVoucher(coBook, String(r.vchNo).padStart(5, '0'));
         afterSave(r.vchNo);
       } else {
-        const body = singleBody(
+        const singleBody = buildSingleBody(
           { kind, coBook, vchDate, mode, bankAc, empCode },
           {
             partyAc,
@@ -344,9 +344,9 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
         const r = loadedVch
           ? await put<{ vchNo: number; total?: number }>(
               `${ep}/${encodeURIComponent(loadedVch)}`,
-              body,
+              singleBody,
             )
-          : await postCommand<{ vchNo: number; total?: number }>(ep, body, command.key);
+          : await postCommand<{ vchNo: number; total?: number }>(ep, singleBody, command.key);
         if (!loadedVch) command.renew();
         // The "Cheque Print" link names the cheque just saved, so it is built before the boxes are cleared.
         const chequeLink = `/txn/cheque-print?payee=${encodeURIComponent((chqPrintName || partyName).trim())}&amount=${encodeURIComponent(String(amount || r.total || ''))}&chqNo=${encodeURIComponent(chqNo.trim())}&acPayee=true`;

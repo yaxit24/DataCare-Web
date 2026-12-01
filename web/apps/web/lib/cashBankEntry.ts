@@ -82,7 +82,7 @@ export interface SingleEntry {
  * edit that clears one clears it (the writer keeps a saved value only for a cell the request omits). An empty Clearing
  * Dt saves the voucher date (TR_CASH.cs:3022-3029).
  */
-export function singleBody(
+export function buildSingleBody(
   head: {
     kind: 'receipt' | 'payment';
     coBook: string;
