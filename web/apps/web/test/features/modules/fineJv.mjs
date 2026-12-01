@@ -1474,10 +1474,12 @@ export const fineJv = {
           assert.equal(entries[0].drGold, party === FROM ? 12.346 : 0);
           assert.equal(entries[0].crGold, party === TO ? 12.346 : 0);
           // The shared CI database holds other books' vouchers with the same number: pin the FINE JV row and
-          // wait for its rendered weight rather than reading the first match once.
+          // wait for its rendered weight rather than reading the first match once. The voucher is found by its own
+          // cell (see recentRow): the row text runs number and date together, so voucher 00002 dated 01/12/2026 reads
+          // "0000201/12/2026" and matched voucher 00020.
           const row = page
             .locator('table.grid tbody tr')
-            .filter({ hasText: no })
+            .filter({ has: page.getByRole('cell', { name: no, exact: true }) })
             .filter({ hasText: 'FINE JV' })
             .filter({ hasText: '12.346' });
           await row.first().waitFor();
@@ -1495,7 +1497,7 @@ export const fineJv = {
         // The frozen drill-down assertion remains executable even if the report has not wired it yet.
         await page
           .locator('table.grid tbody tr')
-          .filter({ hasText: no })
+          .filter({ has: page.getByRole('cell', { name: no, exact: true }) })
           .filter({ hasText: 'FINE JV' })
           .first()
           .dblclick();
