@@ -444,9 +444,9 @@ None. Slice N85 (gap G71) corrected the register to this catalog; `pnpm register
 - **Looks:** Search box over a Code / Name / Mobile list, the photo with its three buttons and the Oppning Balance box with Last Visit and Ledger Date on the left; the customer line over the Company Detail, Other Detail and Family Detl tabs with Ac Code, F1 and the A, D, S buttons on the right; Print, Save, Cancel, Delete and Exit along the bottom.
 - **Writes:** AC_MAST, AC_MAST_SRNO, OP_DATA, AC_DATA, AC_GROUP, STATE_MAST, AC_IMAGE, ADD_MAST, AD_MEMB.
 - **Web:** `/masters/party`; `GET /masters/party-master`, `GET /masters/party-master/print`, `GET /masters/party-master/help/:kind`, `GET /masters/party-master/copy/:kind`, `GET /masters/party-master/taken/:kind`, `GET /masters/party-master/gst-state`, `GET /masters/party-master/account`, `GET /masters/party-master/:code`, `GET /masters/party-master/:code/photo`, `POST /masters/party-master/:code/photo`, `POST /masters/party-master/:code/photo/delete`, `POST /masters/party-master`, `PUT /masters/party-master/:code`, `DELETE /masters/party-master/:code`. Can: create, reopen, edit, delete, list.
-- **Remaining:** The AcMast print layout is not in the repository (Print lists the accounts on screen); the Advance and Enterprise admin panel, defaulter box and limits, the UAE boxes and the hidden Excel and old-year imports are not on the screen; desktop-runtime comparison remains.
+- **Remaining:** The AcMast print layout is not in the repository (Print lists the accounts on screen); the Advance and Enterprise admin panel, defaulter box and limits, the UAE boxes and the hidden Excel and old-year imports are not on the screen; desktop-runtime comparison remains. The F1 and Enter helps open the shared MS_HELP dialog (WP-X2, HelpDialog) with the desktop column widths and HELP_SERCH search.
 - **Owners:** G53, N67, X10, G38, N58, N77, G225, N212, G236, N224.
-- **Evidence:** [MS_ACCT.cs:5584-9640](../../unified/src/csharp/DataCareNext/MS_ACCT.cs#L5584-L9640).
+- **Evidence:** [MS_ACCT.cs:5584-9640](../../unified/src/csharp/DataCareNext/MS_ACCT.cs#L5584-L9640), [MS_HELP.cs:1225-2240](../../unified/src/csharp/DataCareNext/MS_HELP.cs#L1225-L2240).
 
 ### Party Opening
 
