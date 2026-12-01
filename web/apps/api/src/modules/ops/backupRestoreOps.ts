@@ -9,19 +9,20 @@ import {
   requireReauthentication,
 } from '../utilities/dataRepair.js';
 import {
-  assertRestorableTables,
-  parseRestoreDocument,
-  parseRestoreTarget,
-  restoreCompanyTx,
-  type TenantConfigLoad,
-} from './backup.js';
-import {
   CompanyBackupValidationError,
   loadBackupSchemaManifest,
   orderedCompanyTables,
   stableStringify,
   type CompanyBackupDocument,
 } from './backupManifest.js';
+import {
+  assertRestorableTables,
+  parseRestoreDocument,
+  parseRestoreTarget,
+  restoreCompanyTx,
+  type TenantConfigLoad,
+} from './backupRestoreEngine.js';
+import { countCompanyRows, isRecordedBackup, readCompanyLoginNames } from './backupSql.js';
 import { readiness, type PdfRendererProbe, type Readiness } from './health.js';
 
 /**
@@ -34,14 +35,18 @@ import { readiness, type PdfRendererProbe, type Readiness } from './health.js';
  *
  *  * Administrators only (the route policy), and the file is checked first (`previewBackupRestore`): integrity, the
  *    tenant and company it belongs to, the live schema it was made on, what it would replace.
+ *  * Only a file this system made is restored: its checksum must be in `company_backup_run`, the append-only ledger
+ *    that `GET /backup` writes when it hands a file out. The archive's checksums are not a signature (anyone can
+ *    recompute them after editing rows), so an edited and resealed file, or one from another system, is refused
+ *    (`backup-not-recorded`). The physical database backup is the recovery path for those.
  *  * The restore asks for the company code again, the operator's own password and a written reason, like the company
  *    reset (D4), because it replaces every row of the company, every year and location, in one transaction.
  *  * Every replaced row is copied to the protected `company_reset_archive` under a `data_repair_run` row (who, when,
  *    why, counts) in the same transaction; support can read it, there is no self-service undo.
  *  * An archive carries no password hash or integration key (D37): the live ones are kept for rows that exist in both
- *    (`backup.ts` restoreSecretPlan), and a restore that would leave the operator without an active administrator
+ *    (`backupRestoreSecrets.ts`, `restoreSecretPlan`), and a restore that would leave the operator without an active administrator
  *    login is refused, so nobody is locked out.
- *  * The tenant configuration section is loaded only into tables that are empty (`backup.ts`, X31).
+ *  * The tenant configuration section is loaded only into tables that are empty (`backupRestoreEngine.ts`, X31).
  *  * The database, role and row-level-security part of /ready must be green first (`assertRestoreReady`).
  */
 export const COMPANY_RESTORE_OPERATION = 'company-restore';
@@ -153,8 +158,6 @@ const asRestoreError = (error: unknown): never => {
   throw error;
 };
 
-const quote = (name: string) => `"${name.replace(/"/g, '""')}"`;
-
 /** The refusal the restore itself makes: an archive made on another schema cannot be loaded. */
 async function assertLiveSchema(tx: any, document: CompanyBackupDocument): Promise<void> {
   const live = await loadBackupSchemaManifest(tx);
@@ -168,6 +171,30 @@ async function assertLiveSchema(tx: any, document: CompanyBackupDocument): Promi
 }
 
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
+
+/**
+ * The checksum of a restorable file is in the backup ledger of this tenant and company (`recordCompanyBackup`, written
+ * by `GET /backup` before the file is handed out). The document checksum covers every table and row, so a file that was
+ * edited and resealed has another checksum and is not there.
+ */
+async function assertRecordedBackup(
+  tx: any,
+  scope: BackupRestoreScope,
+  document: CompanyBackupDocument,
+): Promise<void> {
+  if (
+    !(await isRecordedBackup(
+      tx,
+      { tenantId: scope.tenantId, companyCode: scope.coCode },
+      document.checksum,
+    ))
+  )
+    throw new BackupRestoreError(
+      'backup-not-recorded',
+      'This file was not made by Backup Data on this system, or it was changed after it was made, so it cannot be restored. Nothing was changed.',
+      400,
+    );
+}
 
 /**
  * What a restore of this file would do, and whether it would be accepted: reads only. Runs every refusal the restore
@@ -184,21 +211,12 @@ export async function previewBackupRestore(
   const target = { tenantId: scope.tenantId, companyCode: scope.coCode };
   const document = parseRestoreDocument(target, value);
   assertRestorableTables(document);
-  const tables = orderedCompanyTables(document.manifest).map((table) => table.name);
+  const listed = orderedCompanyTables(document.manifest);
+  const tables = listed.map((table) => table.name);
   return withTxBudget(prisma, scope.tenantId, 'maintenance', async (tx: any) => {
     await assertLiveSchema(tx, document);
-    const counted: Array<{ t: string; n: number }> = await tx.$queryRawUnsafe(
-      tables
-        .map(
-          (name, index) =>
-            `SELECT $${index + 3}::text t, count(*)::int n FROM ${quote(name)} WHERE tenant_id=$1 AND "CO_CODE"::text=$2`,
-        )
-        .join(' UNION ALL '),
-      scope.tenantId,
-      scope.coCode,
-      ...tables,
-    );
-    const now = new Map(counted.map((row) => [row.t, Number(row.n)]));
+    await assertRecordedBackup(tx, scope, document);
+    const now = await countCompanyRows(tx, listed, target);
     const changes = tables
       .map((table) => ({
         table,
@@ -210,11 +228,7 @@ export async function previewBackupRestore(
     const named = new Set(
       (document.tables.LOGIN_MAST?.rows ?? []).map((row) => text(row.LOGIN_NAME)),
     );
-    const logins: Array<{ name: string | null }> = await tx.$queryRawUnsafe(
-      `SELECT "LOGIN_NAME" AS name FROM "LOGIN_MAST" WHERE tenant_id=$1 AND "CO_CODE"::text=$2`,
-      scope.tenantId,
-      scope.coCode,
-    );
+    const logins = await readCompanyLoginNames(tx, target);
     return {
       archive: {
         company: document.source.companyCode,
@@ -226,7 +240,7 @@ export async function previewBackupRestore(
       },
       current: { rows: [...now.values()].reduce((sum, count) => sum + count, 0) },
       changes,
-      logins: { removed: logins.filter((row) => !named.has(text(row.name))).length },
+      logins: { removed: logins.filter((name) => !named.has(text(name))).length },
       tenantConfig: {
         tables: document.tenantConfig?.totals.tables ?? 0,
         rows: document.tenantConfig?.totals.rows ?? 0,
@@ -296,6 +310,7 @@ export async function applyBackupRestore(
       asRestoreError(error);
     }
     const reauthenticatedAt = new Date();
+    await assertRecordedBackup(tx, scope, document);
     assertOperatorKeepsLogin(document, scope);
 
     // The run row is written last with the final counts (it is immutable once applied); the archive's foreign key to

@@ -67,4 +67,17 @@ describe('Data Backup operator page source contract', () => {
     expect(text).not.toMatch(/Dattach|logical-restore|localStorage|sessionStorage/i);
     expect(text.split('\n').length).toBeLessThan(400);
   });
+
+  it('words every message the operator can read in plain language and states no size of its own (U103, B12 review)', () => {
+    // The server owns the size limit (DATACARE_COMPANY_BACKUP_MAX_BYTES) and may change it, so the panel names no
+    // number; and no message talks about the file format.
+    const strings = [...panel().matchAll(/(['`])((?:(?!\1)[^\\\n]|\\.)*)\1/g)]
+      .map((match) => match[2]!)
+      .filter((value) => /\s/.test(value) && /[A-Za-z]{3}/.test(value));
+    expect(strings.some((value) => value.includes('could not be read'))).toBe(true);
+    for (const value of strings) {
+      expect(value, value).not.toMatch(/\bJSON\b|\b\d+\s?(?:MB|MiB|GB)\b|\$\{LIMIT/i);
+    }
+    expect(panel()).not.toMatch(/\bLIMIT_MB\b/);
+  });
 });

@@ -1228,11 +1228,16 @@ describe('desktop Print-right boundary of the Company utilities (G225)', () => {
   });
 
   it('keeps Data Backup restore and its file check administrator-only and free of the session company scope (B12)', () => {
-    // The company comes from the signed-in session and the archive; neither route reads a business scope field.
-    for (const path of ['/backup/restore/preview', '/backup/restore'])
-      expect(routePolicyFor('POST', path), path).toMatchObject({
+    // The company comes from the signed-in session and the archive; neither route reads a business scope field. The
+    // restore replaces and deletes the company's rows, so it carries the delete action; the file check only reads.
+    for (const [path, action] of [
+      ['/backup/restore/preview', 'read'],
+      ['/backup/restore', 'delete'],
+    ] as const)
+      expect(routePolicyFor('POST', path), path).toEqual({
         kind: 'form',
         form: 'Utilities/Backup',
+        action,
         adminOnly: true,
         businessScope: false,
       });

@@ -83,13 +83,18 @@ describe('WP-01 parity containment policy', () => {
 
   it('keeps the restore-drill CLI on the isolated database only, with no containment guard left', () => {
     // B12 (WP-C3): the drill ran against the isolated database as the controlled-drill evidence that released the
-    // restore. It stays restricted to that database and no longer asks the registry for a refusal.
+    // restore. It no longer asks the registry for a refusal, and it asks the isolated-database question (the one the
+    // database tests ask) before it loads the database client or the API build.
     const script = readFileSync(resolve(process.cwd(), '../../scripts/restore-drill.mjs'), 'utf8');
     expect(script).not.toContain("parityContainmentProblem('logical-restore')");
     expect(script).not.toContain('containment.mjs');
-    expect(script).toContain('restore drill is restricted to PostgreSQL 127.0.0.1:');
-    expect(script.indexOf('restore drill is restricted to PostgreSQL')).toBeLessThan(
-      script.indexOf('const prisma = new PrismaClient'),
+    expect(script).toContain('RESTORE_DRILL_REFUSED');
+    const guard = script.indexOf('isolatedDatabaseProblems(process.env');
+    expect(guard).toBeGreaterThan(-1);
+    expect(guard).toBeLessThan(script.indexOf("await import('../packages/db/dist/index.js')"));
+    expect(guard).toBeLessThan(
+      script.indexOf("await import('../apps/api/dist/modules/ops/backup.js')"),
     );
+    expect(guard).toBeLessThan(script.indexOf('const prisma = new PrismaClient'));
   });
 });

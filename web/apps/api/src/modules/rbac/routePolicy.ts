@@ -2,6 +2,7 @@ import { reportFormForSlug } from '../reports/reportAuthorization.js';
 import { getFormEntry } from './formCatalog.js';
 import { DATA_REFRESH_PRINT_ROUTES } from './routePolicyDataRefresh.js';
 import { WHOLESALE_FORM_ROUTES } from './routePolicyWholesale.js';
+import { BACKUP_POLICY } from './routePolicyBackup.js';
 
 export type RouteAction = 'read' | 'create' | 'update' | 'delete' | 'print';
 export type RoutePolicyKind = 'public' | 'system' | 'form';
@@ -96,9 +97,7 @@ const route = (form: string, paths: readonly string[]): void => {
 };
 
 route('Utilities/Audit Log', ['GET /audit', 'GET /ops/metrics', 'GET /ops/invariants']);
-// UT_BKP.cs:1253-1273: the hidden Restore. The web restores the downloaded archive (B12, routes/backupRestore.ts): a
-// file check and the restore, both administrator-only (refused with the desktop's Print-right text, utilityRefusal.ts).
-route('Utilities/Backup', ['GET /backup', 'POST /backup/restore/preview', 'POST /backup/restore']);
+route(BACKUP_POLICY.form, BACKUP_POLICY.routes);
 // Desktop MS_USER, menu caption "User Create" (formCatalog alias). Save of an existing user is Edit, Delete is Delete.
 route('Utilities/Users & Rights', [
   'GET /admin/users',
@@ -1157,9 +1156,7 @@ route('Reports/Scheme Monthly Report', ['GET /reports/scheme-monthly']);
 
 const PRINT_ROUTES = new Set<string>([
   ...DATA_REFRESH_PRINT_ROUTES,
-  // UT_BKP.cs:942-965, :1203-1210: Backup reads USER_SET FRM_PRINT under the caption Data Backup and answers "You Have
-  // No Print Rights....." without it (G225). Restore is admin-only (B12).
-  'GET /backup',
+  ...BACKUP_POLICY.print,
   'GET /years/print',
   'GET /company-identity/print',
   'GET /masters/party-master/print',
@@ -1280,7 +1277,6 @@ const UPDATE_POST_ROUTES = new Set([
   'POST /admin/users/:loginName/rights',
   'POST /admin/users/:loginName/form-rights',
   'POST /admin/users/:loginName/password-reset',
-  'POST /backup/restore',
   'POST /utilities/vch-renumber/apply',
   'POST /utilities/data-refresh',
   'POST /utilities/data-export/mark-exported',
@@ -1312,8 +1308,7 @@ const READ_POST_ROUTES = new Set([
   'POST /year-end/preview',
   'POST /utilities/estimate-reset/preview',
   'POST /utilities/data-import/lite/preview',
-  // B12: the check of a backup file before a restore reads only.
-  'POST /backup/restore/preview',
+  ...BACKUP_POLICY.readPost,
   // Reads only: the framework asserts a preview writes nothing, and the diff it returns is what the operator
   // reviews before any apply exists.
   'POST /utilities/data-repair/:id/preview',
@@ -1326,14 +1321,14 @@ const DELETE_POST_ROUTES = new Set([
   'POST /purchases/:vchNo/delete-stray-link',
   'POST /utilities/data-repair/:id/apply',
   'POST /utilities/estimate-reset/apply',
+  ...BACKUP_POLICY.deletePost,
 ]);
 
 const ADMIN_ONLY = new Set([
   'GET /audit',
   'GET /ops/metrics',
   'GET /ops/invariants',
-  'POST /backup/restore',
-  'POST /backup/restore/preview',
+  ...BACKUP_POLICY.adminOnly,
   'GET /admin/users',
   'POST /admin/users',
   'POST /admin/users/:loginName/update',
@@ -1380,7 +1375,6 @@ const NO_BUSINESS_SCOPE = new Set([
   'GET /audit',
   'GET /ops/metrics',
   'GET /ops/invariants',
-  'POST /backup/restore',
   'POST /years',
   ...[...ADMIN_ONLY].filter((key) => !SCOPED_ADMIN_ONLY.has(key)),
 ]);

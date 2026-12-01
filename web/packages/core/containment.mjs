@@ -76,15 +76,20 @@ export const PARITY_CONTAINMENT_WORK_PACKAGE = 'WP-01';
  *     `prisma migrate deploy` (scripts/parity-test-env.mjs)
  *   • green /ready probe — the preview and the restore first run the database, role and row-level-security part of
  *     the readiness probe (modules/ops/health.ts) and answer a retryable 503 unless it is green
- *   • controlled drill — scripts/restore-drill.mjs against the isolated database; its output is quoted in the pull
- *     request of WP-C3
+ *   • controlled drill — scripts/restore-drill.mjs against the isolated database only: it refuses to start unless
+ *     PARITY_TEST_DATABASE and every URL are the isolated database's (scripts/lib/isolated-database.mjs, tested by
+ *     apps/api/test/restoreDrillGuard.test.mjs) and it binds the tenant in every statement that changes data; its
+ *     output is quoted in the pull request of WP-C3
  *   • operator safeguards (apps/api/test/backupRestoreRoute.db.test.ts) — administrators only; the company code typed
  *     again, the operator's own password and a written reason; every replaced row copied to the protected archive
  *     and one `data_repair_run` row written in the same transaction; password hashes and integration secrets are never
  *     overwritten by an archive (it carries none); a restore that would leave the operator without a login is
- *     refused; tenant-shared configuration is loaded only into tables that are empty
+ *     refused; tenant-shared configuration is loaded only into tables that are empty; only a file this system made
+ *     is restored (its checksum must be in the append-only `company_backup_run`, so an edited and re-sealed file is
+ *     refused); one size limit for the download and the restore
  *   • documentation — docs/handbook/web/data-backup.md and docs/handbook/web/desktop-adaptations.md "Data Backup restore"
- * Merging this change is the release decision.
+ * This registry is WP-01's file: WP-C3 changed it only to release `logical-restore` (the plan's WP-C3 row, decisions
+ * Q16-Q19). Merging this change is the release decision.
  */
 export const parityContainmentOperations = Object.freeze([
   'production-cutover-load',

@@ -6,6 +6,7 @@ import {
   type BackupRestoreScope,
 } from '../modules/ops/backupRestoreOps.js';
 import { CompanyBackupValidationError } from '../modules/ops/backupManifest.js';
+import { restoreRequestLimit } from '../modules/ops/backupLimits.js';
 import { isTransactionTimeout } from '../modules/shared/txBudget.js';
 
 interface BackupRestoreRouteDeps {
@@ -16,13 +17,9 @@ interface BackupRestoreRouteDeps {
   sess: (req: FastifyRequest) => any;
 }
 
-/**
- * The largest archive the restore accepts. A company's year as one JSON file, images included, is held in memory as
- * text and as rows while it is checked, so the limit is deliberately finite.
- */
-export const RESTORE_BODY_LIMIT = 256 * 1024 * 1024;
-
 const archiveSchema = { type: 'object' } as const;
+const PREVIEW_FIELDS = ['doc'];
+const RESTORE_FIELDS = ['doc', 'coCode', 'password', 'reason'];
 
 /**
  * Company → Data Backup, Restore (B12, WP-C3; desktop UT_BKP.cs:1253-1273, modules/ops/backupRestoreOps.ts).
@@ -39,6 +36,8 @@ export function registerBackupRestoreRoutes(
   deps: BackupRestoreRouteDeps,
 ): void {
   const { prisma, auth, requireAuth, guard, sess } = deps;
+  // One limit for the file Backup Data hands out and the file this accepts (modules/ops/backupLimits.ts), read once.
+  const bodyLimit = restoreRequestLimit();
   const isAdmin = (req: FastifyRequest): boolean =>
     Boolean((req as FastifyRequest & { principal?: { isAdmin?: boolean } }).principal?.isAdmin);
   const refuse = (req: FastifyRequest, reply: FastifyReply) =>
@@ -49,13 +48,24 @@ export function registerBackupRestoreRoutes(
       message: 'You Have No Print Rights.....',
     });
   /**
-   * Before the body is read. The archive may be 256 MB and the framework parses a body before it runs a preHandler, so
-   * an unauthenticated caller, or one who is not an administrator, must be turned away first.
+   * Before the body is read. The archive may be as large as the backup limit and the framework parses a body before
+   * it runs a preHandler, so an unauthenticated caller, or one who is not an administrator, must be turned away first.
    */
   const gate = async (req: FastifyRequest, reply: FastifyReply) => {
     await requireAuth(req, reply);
     if (reply.sent) return;
     if (!isAdmin(req)) await refuse(req, reply);
+  };
+  /**
+   * Fastify's default validator drops a field it does not know. A restore replaces a company, so an unknown field is
+   * refused instead (the same rule as the stray-link deletion, routes/purchaseVoucher.ts).
+   */
+  const onlyFields = (allowed: string[]) => async (req: FastifyRequest, reply: FastifyReply) => {
+    const body = req.body as Record<string, unknown> | null | undefined;
+    if (body && typeof body === 'object' && Object.keys(body).some((key) => !allowed.includes(key)))
+      await reply
+        .code(400)
+        .send({ error: 'invalid-request', message: 'Unexpected restore fields' });
   };
   const scopeOf = (req: FastifyRequest, reply: FastifyReply): BackupRestoreScope | null => {
     if (!guard(req, reply, 'delete')) return null;
@@ -72,7 +82,7 @@ export function registerBackupRestoreRoutes(
       operator: String(s.sub ?? ''),
     };
   };
-  const answer = async (reply: FastifyReply, fn: () => Promise<unknown>) => {
+  const answer = async (req: FastifyRequest, reply: FastifyReply, fn: () => Promise<unknown>) => {
     try {
       return reply.code(200).send(await fn());
     } catch (error) {
@@ -85,18 +95,22 @@ export function registerBackupRestoreRoutes(
         });
       if (error instanceof CompanyBackupValidationError)
         return reply.code(400).send({ error: error.name, message: error.message });
-      // A rolled-back budget failure is a retryable 503 (app.ts), never a 400 below.
+      // A rolled-back budget failure is a retryable 503 (app.ts), never a failure of the file below.
       if (isTransactionTimeout(error)) throw error;
-      // A refused row rolled the whole restore back; say so as the other writers do (dataImport.ts).
+      // The database refused a row and the whole restore rolled back. What it said (a constraint, a table, a value)
+      // is the server's business: it goes to the log with the request id, and the caller gets that id to quote.
       const detail = String((error as { message?: string })?.message ?? '');
       if (
         (error as { code?: string })?.code === 'P2010' ||
         /Raw query failed|violates|not-null|duplicate key|value too long/i.test(detail)
       ) {
-        const reason = detail.match(/Message: `([^`]+)`/)?.[1] ?? detail;
-        return reply.code(400).send({
+        req.log.error({ err: error, correlationId: req.id }, 'backup restore failed; rolled back');
+        return reply.code(422).send({
           error: 'backup-restore-failed',
-          message: `The restore failed and nothing was changed: ${reason.replace(/^ERROR:\s*/, '').slice(0, 200)}`,
+          code: 'restore-failed',
+          message:
+            'The restore could not be completed and nothing was changed. Quote the reference below to support.',
+          correlationId: req.id,
         });
       }
       throw error;
@@ -108,13 +122,21 @@ export function registerBackupRestoreRoutes(
     {
       ...(auth as any),
       onRequest: gate,
-      bodyLimit: RESTORE_BODY_LIMIT,
-      schema: { body: { type: 'object', required: ['doc'], properties: { doc: archiveSchema } } },
+      preValidation: onlyFields(PREVIEW_FIELDS),
+      bodyLimit,
+      schema: {
+        body: {
+          type: 'object',
+          required: ['doc'],
+          additionalProperties: false,
+          properties: { doc: archiveSchema },
+        },
+      },
     },
     async (req, reply) => {
       const scope = scopeOf(req, reply);
       if (!scope) return reply;
-      return answer(reply, () =>
+      return answer(req, reply, () =>
         previewBackupRestore(prisma, scope, (req.body as { doc: unknown }).doc),
       );
     },
@@ -125,11 +147,13 @@ export function registerBackupRestoreRoutes(
     {
       ...(auth as any),
       onRequest: gate,
-      bodyLimit: RESTORE_BODY_LIMIT,
+      preValidation: onlyFields(RESTORE_FIELDS),
+      bodyLimit,
       schema: {
         body: {
           type: 'object',
           required: ['doc', 'coCode', 'password', 'reason'],
+          additionalProperties: false,
           properties: {
             doc: archiveSchema,
             coCode: { type: 'string', maxLength: 2 },
@@ -143,7 +167,7 @@ export function registerBackupRestoreRoutes(
       const scope = scopeOf(req, reply);
       if (!scope) return reply;
       const body = req.body as { doc: unknown; coCode: string; password: string; reason: string };
-      return answer(reply, () =>
+      return answer(req, reply, () =>
         applyBackupRestore(prisma, scope, body.doc, {
           coCode: body.coCode,
           password: body.password,

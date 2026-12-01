@@ -4,7 +4,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { hashPassword } from '../src/modules/auth/password.js';
 import {
+  assertCompanyBackupIntegrity,
   backupCompany,
+  recordCompanyBackup,
   resealCompanyBackupDocument,
   restoreSecretPlan,
   type CompanyBackup,
@@ -54,6 +56,7 @@ const clone = <T>(value: T): T => structuredClone(value);
   let clerkCookie = '';
   let archive: CompanyBackup;
   let adminHashAtBackup = '';
+  let archiveBytes = 0;
 
   const wipe = async () => {
     await owner.$executeRawUnsafe(`
@@ -114,6 +117,16 @@ const clone = <T>(value: T): T => structuredClone(value);
     reason: REASON,
     ...extra,
   });
+  /**
+   * An archive the Backup button of this server made, as far as the restore can tell: it is in the backup ledger
+   * (`company_backup_run`). The refusal cases below craft archives (a login left out, a row id changed) and then
+   * record them, so that the check under test is the one that refuses them, not the ledger.
+   */
+  const madeHere = async (document: CompanyBackup): Promise<CompanyBackup> => {
+    assertCompanyBackupIntegrity(document);
+    await recordCompanyBackup(runtime, document, 'wp-c3-test');
+    return document;
+  };
   const ledgerRuns = () =>
     scalar<number>(
       `SELECT count(*)::int v FROM "data_repair_run" WHERE tenant_id=$1 AND operation_id='company-restore'`,
@@ -171,6 +184,7 @@ const clone = <T>(value: T): T => structuredClone(value);
     });
     expect(response.statusCode, response.body).toBe(200);
     archive = response.json() as CompanyBackup;
+    archiveBytes = Buffer.byteLength(response.body, 'utf8');
   };
 
   /** Everything a wrong import or a bad day can do to the company since the backup. */
@@ -463,7 +477,7 @@ const clone = <T>(value: T): T => structuredClone(value);
       name: string;
       status: number;
       code?: string;
-      body: (stale: CompanyBackup) => Record<string, unknown>;
+      body: (stale: CompanyBackup) => Record<string, unknown> | Promise<Record<string, unknown>>;
       cookie?: () => string;
       url?: string;
     };
@@ -475,10 +489,10 @@ const clone = <T>(value: T): T => structuredClone(value);
     const without = (
       document: CompanyBackup,
       mutateRows: (rows: any[]) => any[],
-    ): CompanyBackup => {
+    ): Promise<CompanyBackup> => {
       const copy = clone(document);
       copy.tables.LOGIN_MAST!.rows = mutateRows(copy.tables.LOGIN_MAST!.rows);
-      return resealCompanyBackupDocument(copy);
+      return madeHere(resealCompanyBackupDocument(copy));
     };
     const cases: Case[] = [
       {
@@ -520,16 +534,16 @@ const clone = <T>(value: T): T => structuredClone(value);
         name: 'the archive has no login for the operator (they could not sign in afterwards)',
         status: 409,
         code: 'operator-not-in-backup',
-        body: (doc) =>
-          restoreBody(without(doc, (rows) => rows.filter((row) => row.LOGIN_NAME !== ADMIN))),
+        body: async (doc) =>
+          restoreBody(await without(doc, (rows) => rows.filter((row) => row.LOGIN_NAME !== ADMIN))),
       },
       {
         name: 'the archive has the operator login switched off',
         status: 409,
         code: 'operator-not-in-backup',
-        body: (doc) =>
+        body: async (doc) =>
           restoreBody(
-            without(doc, (rows) =>
+            await without(doc, (rows) =>
               rows.map((row) => (row.LOGIN_NAME === ADMIN ? { ...row, LOGIN_ACTIVE: 'N' } : row)),
             ),
           ),
@@ -538,9 +552,9 @@ const clone = <T>(value: T): T => structuredClone(value);
         name: 'the archive has the operator login without administrator rights',
         status: 409,
         code: 'operator-not-in-backup',
-        body: (doc) =>
+        body: async (doc) =>
           restoreBody(
-            without(doc, (rows) =>
+            await without(doc, (rows) =>
               rows.map((row) => (row.LOGIN_NAME === ADMIN ? { ...row, LOGIN_CATG: 'USER' } : row)),
             ),
           ),
@@ -559,7 +573,7 @@ const clone = <T>(value: T): T => structuredClone(value);
         const response = await post(
           entry.url ?? '/backup/restore',
           entry.cookie?.() ?? adminCookie,
-          entry.body(archive),
+          await entry.body(archive),
         );
         expect(response.statusCode, response.body).toBe(entry.status);
         if (entry.code) expect(response.json().code).toBe(entry.code);
@@ -604,7 +618,7 @@ const clone = <T>(value: T): T => structuredClone(value);
       expect(await ledgerRuns()).toBe(0);
     }, 240_000);
 
-    it('a database refusal part-way through rolls back the rows, the archive copy and the ledger row', async () => {
+    it('a database refusal part-way through rolls back the rows, the archive copy and the ledger row, and tells the caller nothing about the database', async () => {
       await mutate();
       const before = await liveChecksums();
       const companyTwo = await backupCompany(runtime, TENANT, CO2);
@@ -614,12 +628,153 @@ const clone = <T>(value: T): T => structuredClone(value);
       conflicting.tables.AC_MAST!.rows[0]!.row_id = clone(
         companyTwo.tables.AC_MAST!.rows[0]!.row_id!,
       );
-      const sealed = resealCompanyBackupDocument(conflicting);
+      const sealed = await madeHere(resealCompanyBackupDocument(conflicting));
       const response = await post('/backup/restore', adminCookie, restoreBody(sealed));
-      expect(response.statusCode, response.body).toBe(400);
+      expect(response.statusCode, response.body).toBe(422);
+      const body = response.json();
+      // Typed and opaque: a code, a plain sentence and the request id to quote; no constraint, table or value.
+      expect(body).toMatchObject({ error: 'backup-restore-failed', code: 'restore-failed' });
+      expect(body.correlationId).toBe(response.headers['x-request-id']);
+      expect(response.body).not.toMatch(
+        /duplicate|violates|constraint|unique|row_id|AC_MAST|Raw query|ERROR:/i,
+      );
       expect(await liveChecksums()).toEqual(before);
       expect(await ledgerRuns()).toBe(0);
       expect(await archivedRows()).toBe(0);
+    }, 240_000);
+
+    it('refuses a changed archive whose checksums were recomputed, because this server never made it', async () => {
+      await mutate();
+      const before = await liveChecksums();
+      const forged = clone(archive);
+      forged.tables.AC_MAST!.rows[0]!.AC_NAME = 'FORGED NAME';
+      const sealed = resealCompanyBackupDocument(forged);
+      // Valid on its face: every row, table and document checksum agrees. Nothing but the ledger can tell.
+      expect(() => assertCompanyBackupIntegrity(sealed)).not.toThrow();
+      expect(sealed.checksum).not.toBe(archive.checksum);
+      for (const url of ['/backup/restore/preview', '/backup/restore']) {
+        const response = await post(
+          url,
+          adminCookie,
+          url.endsWith('preview') ? { doc: sealed } : restoreBody(sealed),
+        );
+        expect(response.statusCode, `${url} ${response.body}`).toBe(400);
+        expect(response.json()).toMatchObject({
+          error: 'backup-restore',
+          code: 'backup-not-recorded',
+        });
+      }
+      expect(await liveChecksums()).toEqual(before);
+      expect(
+        await scalar<number>(
+          `SELECT count(*)::int v FROM "AC_MAST" WHERE tenant_id=$1 AND "AC_NAME"='FORGED NAME'`,
+          TENANT,
+        ),
+      ).toBe(0);
+      expect(await ledgerRuns()).toBe(0);
+      expect(await archivedRows()).toBe(0);
+    }, 240_000);
+
+    it.each(['/backup/restore/preview', '/backup/restore'])(
+      '%s refuses a field it does not know instead of dropping it',
+      async (url) => {
+        const payload = url.endsWith('preview')
+          ? { doc: archive, bypass: true }
+          : { ...restoreBody(archive, { password: ADMIN_PW }), bypass: true };
+        const response = await post(url, adminCookie, payload);
+        expect(response.statusCode, response.body).toBe(400);
+        expect(response.json().error).toBe('invalid-request');
+        expect(await ledgerRuns()).toBe(0);
+      },
+      240_000,
+    );
+  });
+
+  describe('the size limit is one limit, for the download and for the restore', () => {
+    const appWithLimit = async (bytes: number): Promise<FastifyInstance> => {
+      // The limit is read once, when the app is built.
+      process.env.DATACARE_COMPANY_BACKUP_MAX_BYTES = String(bytes);
+      try {
+        return await buildApp({ prisma: runtime, secret, secureCookies: false });
+      } finally {
+        delete process.env.DATACARE_COMPANY_BACKUP_MAX_BYTES;
+      }
+    };
+    const backupRuns = () =>
+      scalar<number>(
+        `SELECT count(*)::int v FROM "company_backup_run" WHERE tenant_id=$1 AND co_code=$2`,
+        TENANT,
+        CO,
+      );
+
+    it('hands out a file of exactly the limit, and restores it; one byte more is refused and nothing is recorded', async () => {
+      expect(archiveBytes).toBeGreaterThan(1024 * 1024); // the limit's own minimum
+      const exact = await appWithLimit(archiveBytes);
+      const tooSmall = await appWithLimit(archiveBytes - 1);
+      try {
+        const recorded = await backupRuns();
+        const out = await exact.inject({
+          method: 'GET',
+          url: '/backup',
+          headers: { cookie: adminCookie },
+        });
+        expect(out.statusCode, out.body.slice(0, 200)).toBe(200);
+        expect(Buffer.byteLength(out.body, 'utf8')).toBe(archiveBytes);
+        expect(await backupRuns()).toBe(recorded + 1);
+        const handedOut = out.json() as CompanyBackup;
+        // What the download hands out at the limit, the restore accepts at the same limit.
+        const back = await exact.inject({
+          method: 'POST',
+          url: '/backup/restore',
+          headers: { cookie: adminCookie },
+          payload: restoreBody(handedOut, { password: ADMIN_PW }) as never,
+        });
+        expect(back.statusCode, back.body.slice(0, 300)).toBe(200);
+
+        const refused = await tooSmall.inject({
+          method: 'GET',
+          url: '/backup',
+          headers: { cookie: adminCookie },
+        });
+        expect(refused.statusCode, refused.body.slice(0, 200)).toBe(413);
+        expect(refused.json()).toMatchObject({
+          error: 'backup-too-large',
+          limitBytes: archiveBytes - 1,
+        });
+        expect(await backupRuns()).toBe(recorded + 1);
+      } finally {
+        await exact.close();
+        await tooSmall.close();
+      }
+    }, 240_000);
+
+    it('turns a restore larger than the limit away with 413 before reading it, and writes nothing', async () => {
+      // The smallest limit there is, 1 MiB; a request has 64 KiB of room around the archive for the company code,
+      // the password, the reason and the JSON that carries them. The archive is larger than both together.
+      const smallest = 1024 * 1024;
+      expect(archiveBytes).toBeGreaterThan(smallest + 64 * 1024);
+      const small = await appWithLimit(smallest);
+      try {
+        await mutate();
+        const before = await liveChecksums();
+        for (const [url, payload] of [
+          ['/backup/restore/preview', { doc: archive }],
+          ['/backup/restore', restoreBody(archive)],
+        ] as const) {
+          const response = await small.inject({
+            method: 'POST',
+            url,
+            headers: { cookie: adminCookie },
+            payload: payload as never,
+          });
+          expect(response.statusCode, `${url} ${response.body.slice(0, 200)}`).toBe(413);
+        }
+        expect(await liveChecksums()).toEqual(before);
+        expect(await ledgerRuns()).toBe(0);
+        expect(await archivedRows()).toBe(0);
+      } finally {
+        await small.close();
+      }
     }, 240_000);
   });
 });

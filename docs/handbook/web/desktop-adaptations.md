@@ -214,8 +214,14 @@ what differs, and why:
   password and a reason (at least 12 characters), as the company reset does. The messages "Please Select Path and
   Try" and "You Have No Print Rights....." are the desktop's.
 - **Administrators, not the Print right.** The desktop's refusal text stays, but the right is administrator-only in
-  the route policy (`POST /backup/restore`, `POST /backup/restore/preview`) and checked again before the archive is
-  read. The Print right still gates taking a backup.
+  the route policy (`POST /backup/restore`, a `delete` action because it deletes and rewrites the company's rows;
+  `POST /backup/restore/preview`, a `read` action) and checked again before the archive is read. The Print right still
+  gates taking a backup.
+- **Only files this system made.** The desktop restores any `.BAK` it is given, and SQL Server checks the file
+  itself. The archive's checksums are plain SHA-256 that anyone holding the file can compute again after changing a
+  row, so the web also requires the archive's checksum in `company_backup_run`, the append-only ledger that Backup Data
+  writes before it hands a file out (`backup-not-recorded` otherwise). A changed file, or one made by another
+  installation, is not restored; the physical backup (`pg_dump`) is the way back in those cases.
 - **JSON archive, not `.BAK`.** The archive is the web's company backup (docs/handbook/web/data-backup.md): the
   company-scoped tables plus the tenant configuration section that stands for `NextMain`. The desktop never restores
   `NextMain`; the web loads that section only into tenant tables that have no row (they are shared by every company of
@@ -230,13 +236,19 @@ what differs, and why:
   statement that deletes it, into `company_reset_archive` under a `data_repair_run` row (operation `company-restore`),
   like the company reset; recover rows with the SQL in [Recovering archived rows](#recovering-archived-rows-support).
 - **Readiness.** The database, role and row-level-security part of `/ready` must be green; otherwise a retryable 503.
-- **Limit.** 256 MB per archive (`RESTORE_BODY_LIMIT`); a larger company is restored by support from the physical
-  backup. The container-level recovery path (`pg_dump`) is unchanged.
+- **One size limit for both ends.** The desktop's Restore has no ceiling of its own (`UT_BKP.cs:1253-1273`). The web
+  holds a whole archive in memory, so Backup Data and Restore Data share one limit, 256 MiB by default
+  (`DATACARE_COMPANY_BACKUP_MAX_BYTES` changes it, 1 MiB to 1 GiB, read when the API starts). A company whose file
+  would be larger is told so when it asks for the file (`413 backup-too-large`, nothing recorded), not when the day
+  comes to restore; support recovers it from the physical backup. The container-level recovery path (`pg_dump`) is
+  unchanged.
+- **Failures are opaque.** When the database refuses a row and the restore rolls back, the operator gets
+  `422 backup-restore-failed` with a fixed text and the request id; the database's own message goes to the log.
 - **Completion text.** The desktop shows none after a restore; the web shows "Restore Process Complete.", the
   counterpart of the Backup button's "Backup Process Complete." (`:1250`).
 
-Evidence: `backupRestoreRoute.db.test.ts`, the browser cases of `dataBackup.mjs`, and `web/scripts/restore-drill.mjs`
-(`docs/handbook/web/data-backup.md`, "Restore (B12)").
+Evidence: `backupRestoreRoute.db.test.ts`, the browser cases of `dataBackupRestore.mjs`, and
+`web/scripts/restore-drill.mjs` (`docs/handbook/web/data-backup.md`, "Restore (B12)").
 
 ## Item Opening
 

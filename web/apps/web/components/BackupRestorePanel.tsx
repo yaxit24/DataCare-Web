@@ -38,13 +38,13 @@ interface Result {
 
 const NO_FILE = 'Please Select Path and Try'; // UT_BKP.cs:1265
 const COMPLETE = 'Restore Process Complete.'; // the Backup button's "Backup Process Complete." (UT_BKP.cs:1250)
-const LIMIT_MB = 256;
 const MAX_CHANGES = 6;
 const count = (n: number) => n.toLocaleString('en-IN');
 const when = (iso: string) => `${iso.slice(0, 16).replace('T', ' ')} UTC`;
 const errorText = (e: unknown): string => {
+  // The server owns the size limit and may change it, so no number is named here.
   if (e instanceof ApiError && e.status === 413)
-    return `This backup file is larger than ${LIMIT_MB} MB, which is the most that can be restored from the browser. Nothing was changed.`;
+    return 'This backup file is larger than this system can restore. Nothing was changed.';
   return e instanceof ApiError
     ? String(e.body?.message || e.body?.error || e.message)
     : String((e as Error).message);
@@ -213,7 +213,7 @@ export function BackupRestorePanel() {
         doc = JSON.parse(await file.text());
       } catch {
         throw new Error(
-          'This file is not a DataCare company backup: it could not be read as JSON. Nothing was changed.',
+          'This file is not a DataCare company backup: it could not be read. Nothing was changed.',
         );
       }
       archive.current = doc;
