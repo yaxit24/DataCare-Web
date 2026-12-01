@@ -341,31 +341,44 @@ double-clicked (`:4663-4666`), stays out of the web.
 - **Bank charges account (B117).** The installer ships `00048 BANK CHARGES A/C` as slot 3 of every BANK REC and BANK PAY
   book (BOOK_IDTL SR_NO 3) and Bank_Ledr / Bank_Rojmel post the Charges counter leg to it (`Ac_Ledr.cs:597`, `:609`;
   `Ac_Rojmel.cs:205`, `:217`). The web chart names system accounts by role, so the account is `BANKCHRG` ("BANK CHARGES
-  A/C", group 45 like the installer's) and BKR / BKP carry it in slot 3. A company provisioned before gets the account and
-  the slot when it is provisioned again (at boot for the demo company, through Admin → Provision Company for the others); the slots it
-  already has, and any account it re-pointed, are left as they are. Without slot 3 the desktop joins nothing and writes
-  only the bank leg of the charges, an unbalanced voucher; the web refuses a voucher with Charges ("bank-charges
-  account is not configured") and writes nothing.
+  A/C", group 45 like the installer's) and BKR / BKP carry it in slot 3. A company provisioned before gets the account
+  and the slot from the forward migration `20261202090000_bank_charges_slot` when the release is deployed, wherever the
+  web-seeded BKR (BANK REC) or BKP (BANK PAY) book has no slot 3; the slots a company has, a slot 3 it set itself, a book
+  of another family that reuses the code and a book the operator made are left as they are. Provisioning a company again
+  (Admin → Provision Company, or boot for the demo company) does the same for a company restored from an older backup.
+  Without slot 3 the desktop joins nothing and writes only the bank leg of the charges, an unbalanced voucher; the web
+  refuses a voucher with Charges ("bank-charges account is not configured") and writes nothing. Lite import keeps the
+  account with the other web system accounts (`SYSTEM_ACCOUNT_CODES`, which `dataImport.db.test.ts` requires of every
+  seeded account).
 - **One party in the bank layout (U117).** The desktop has one grid, and a BANK REC / BANK PAY book always lays out Chq
-  No, Clearing Dt and Charges (`TR_CASH.cs:1754-1772`). The web's one-party form is that grid's single row: in BANK or
-  CHEQUE mode it shows Cheque No and Clearing Date before Amount, Charges after it, and the Chq Ac Name and Bank Name
-  boxes after Narration. An empty Clearing Date saves the voucher date (`:3022-3029`). BANK and CHEQUE are the web's two
-  names for this layout: a voucher saved in a BANK REC / BANK PAY book reopens as BANK whatever its cheque number (the
-  generic RECEIPT / PAYMENT books still tell the two by the cheque number, as the mode is not stored). Card and UPI keep
-  their own boxes (D17).
-- **Payee and cleared boxes (B118).** Picking the account of a new row in a BANK PAY book sets Chq Ac Name to the account
-  name every time (`TR_CASH.cs:2297-2300`); BANK REC and the cash books leave the box alone, as does a saved voucher
-  (the desktop tests `mSG.Row == mSG.Rows - 1`). After a save the web blanks every box of the one-party entry
-  (`CLEAR_DATA`, `:2609-2619`). It keeps the voucher date and the Employee box, which the desktop resets to the system
-  date and blanks (`:2623`, `:2669-2672`), and its Mode and Book boxes, which the desktop does not have; and after an
-  edit the voucher stays on the screen, where the desktop clears it.
-- **Next number and cursor (U116).** `CLEAR_DATA` writes the next number into Voucher No and ends with `tVchNo.Focus()`
-  (`:2674-2683`, `:2738`). The web does the same after Save, New and Delete, with the number selected so typing replaces
-  it; Enter on that number moves to the date (DISPLAY_DATA finds no voucher, `:2840-2844`).
-- **Delete (U122).** The desktop checks the Lock Date first, then the delete right, then asks (`TR_CASH.cs:3207-3215`).
-  The voucher read carries the company Lock Date, so the screen shows "You Cant Save and Delete This Voucher Becouse Lock
-  Date is = dd/MM/yyyy ...." before it asks anything; a lock set after the voucher was opened is refused by the server
-  with the same text. The delete right is still the server's.
+  No, Clearing Dt and Charges (`TR_CASH.cs:1754-1772`). The web's one-party form is that grid's single row: in BANK mode
+  it shows Cheque No and Clearing Date before Amount, Charges after it, and the Chq Ac Name and Bank Name boxes after
+  Narration. An empty Clearing Date saves the voucher date (`:3022-3029`). A voucher saved in a BANK REC / BANK PAY book
+  reopens as BANK whatever its cheque number; the generic RECEIPT / PAYMENT books still tell BANK and CHEQUE apart by the
+  cheque number, as the mode is not stored. The older CHEQUE mode is not part of this change: it keeps the three boxes it
+  always had (Cheque No, Chq Ac Name, Bank Name; no clearing date or charges). Card and UPI keep their own boxes (D17).
+- **Payee (B118).** Picking the account of the last row of a BANK PAY voucher sets Chq Ac Name to the account name every
+  time (`TR_CASH.cs:2297-2300`); BANK REC and the cash books leave the box alone. The one-party form shows one row, which
+  is that last row also when the voucher was read back (`DISPLAY_DATA` ends with `Rows -= 1`, `:2782-2826`), so a change
+  of party on a saved cheque names its new payee. In the multi-line grid a pick still fills the payee only when its box is
+  empty, in every book (`CashBankGrid.tsx`; not changed here).
+- **After every save (B118, U116).** `CLEAR_DATA` runs after every successful save, a new voucher or an edit (`TR_CASH.cs:
+  3092-3103`): every box blank (`:2609-2619`), the voucher date back to the system date (`:2623`), Employee blank
+  (`:2669-2673`), no voucher open, and the next number in Voucher No with the cursor in it (`:2674-2683`, `:2738`). The web
+  does the same after Save, an edit, New and Delete, with the number selected so typing replaces it; Enter on that number
+  moves to the date (`DISPLAY_DATA` finds no voucher, `:2840-2844`). Its Mode and Book boxes, which the desktop does not
+  have, stay as they were. The company's "Employee as user" setting (`EMP_AS_USER`, `MS_OPNCOMP.cs:999`), which would put
+  the user's own employee in the box, is stored but no web screen reads it, so Employee is blank, as it is when the screen
+  opens. The saved confirmation and the in-page print stay up.
+- **Delete (U122).** The desktop checks the Lock Date, then the delete right (the voucher's own `USER_DELETE` = Y, or the
+  form's `FRM_DELETE`), then asks "Are You Sure To Delete This Voucher now?" (`TR_CASH.cs:3207-3215`; `UsDelete` is read
+  with the voucher, `:2765`, and `UserDelete` from `USER_SET`, `:2384`). The voucher read carries the company Lock Date
+  (also for a payment saved in the legacy PAY_DATA) and whether every row of the voucher has `USER_DELETE` = Y, and the
+  session carries the form's delete right, so the screen says "You Cant Save and Delete This Voucher Becouse Lock Date is
+  = dd/MM/yyyy ...." or "You Have No Rights....." before it asks anything. The Recent vouchers' Delete, which the desktop
+  does not have, reads the voucher first and runs the same checks (`VoucherList` takes an optional `confirmDelete`). The
+  route decides again on the request: a lock or a missing right found there shows the same desktop text, never the error
+  class name. The override is read from CASH_DATA, as the route reads it, so a legacy PAY_DATA voucher never has it.
 
 ## Contra and Fine Jv: book direction, F1 help, keys and typed text
 
