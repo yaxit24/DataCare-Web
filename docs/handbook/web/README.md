@@ -155,7 +155,7 @@ ratcheted (G22, N48).
 
 ## 10. Reports and documents
 
-- 84 report slugs with per-report rights (`web/apps/api/src/modules/reports/reportAuthorization.ts`); one dynamic page
+- 85 report slugs with per-report rights (`web/apps/api/src/modules/reports/reportAuthorization.ts`); one dynamic page
   renders most of them (`web/apps/web/app/(app)/reports/[report]/page.tsx`).
 - 254 extracted Crystal layouts; 28 have binding contracts. An unbound or altered template is refused, never filled
   with plausible data (`web/apps/api/src/modules/reports/reportBindingContract.ts`).
