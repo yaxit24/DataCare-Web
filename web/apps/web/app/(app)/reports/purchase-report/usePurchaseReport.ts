@@ -103,8 +103,14 @@ export function usePurchaseReport(sessionLcCode: string): UsePurchaseReport {
         return;
       }
       const chosen = mode ?? filters.mode;
-      if (mode) setFiltersState((prev) => ({ ...prev, mode }));
-      const query = buildQuery({ ...filters, mode: chosen }, sessionLcCode);
+      // SetDate completes a blank date mask with the workstation's today (DC_Main.cs:1561-1570): after Cancel the
+      // boxes are blank, and the run that follows fills them, as the desktop does.
+      const dates = {
+        fromDate: filters.fromDate || todayLocal(),
+        toDate: filters.toDate || todayLocal(),
+      };
+      setFiltersState((prev) => ({ ...prev, ...dates, mode: chosen }));
+      const query = buildQuery({ ...filters, ...dates, mode: chosen }, sessionLcCode);
       const ticket = ++seq.current;
       setBusy(true);
       try {
@@ -125,14 +131,19 @@ export function usePurchaseReport(sessionLcCode: string): UsePurchaseReport {
   );
 
   /**
-   * Cancel (BtnCancel → CLEAR_DATA, RP_ALL.cs:7208-7225): the form's text boxes go blank and the report is dropped;
-   * the combo boxes (City, Area, Item Type) keep their selection. The dates keep their value, as on the Sales Report
-   * screen. The location box stays the session's outside head office (it is locked there).
+   * Cancel (BtnCancel → CLEAR_DATA, RP_ALL.cs:7271-7274, :7208-7225): every TextBox goes blank and every MaskedTextBox
+   * back to the empty mask MMask, so From and To (mFromDt/mToDt, :6568, :6583) and the lc Code box (tLcCode, :6585) are
+   * cleared too; the combo boxes (City, Area, Item Type) keep their selection. A run with a blank date uses today, as
+   * SetDate completes a blank mask with today's date (DC_Main.cs:1561-1570). Outside head office the lc box stays the
+   * session's: the desktop's cleared, disabled box would drop the location predicate (RP_ALL.cs:7951) and widen the
+   * report past the session's location, which the web never allows (desktop-adaptations.md).
    */
   const clear = useCallback(() => {
     seq.current += 1;
     setFiltersState((prev) => ({
       ...prev,
+      fromDate: '',
+      toDate: '',
       lcCode: sessionLcCode === '00' ? '' : sessionLcCode,
       coBook: '',
       prCode: '',

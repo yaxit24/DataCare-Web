@@ -26,6 +26,19 @@ const DAY1 = `${startYear}-04-05`;
 const DAY2 = `${startYear}-04-06`;
 const OUTSIDE = `${startYear}-05-02`;
 
+/** June rows for the B10 runs: [book, vch, net, nwt, employee]; SB / PUR are type A (blank), SBB / PUB type B. */
+const JUNE = `${startYear}-06-10`;
+const JUNE_FROM = `${startYear}-06-01`;
+const JUNE_TO = `${startYear}-06-30`;
+const TYPED_SALES: [string, string, number, number, string][] = [
+  ['SB', '00101', 60000, 10, 'E01'],
+  ['SB', '00102', 30000, 5, 'E01'],
+  ['SBB', '00001', 12000, 2, 'E02'],
+];
+const TYPED_PURCHASES: [string, string, number, number][] = [
+  ['PUR', '00101', 50000, 8],
+  ['PUB', '00001', 7000, 1],
+];
 /** One wholesale / labour source row: [table, lc, book, vch, sr, date, party, item, nwt, fine, net, emp]. */
 type Src = [
   string,
@@ -248,6 +261,67 @@ const SOURCES: Src[] = [
         YEAR,
         DAY1,
       );
+      // B10 on real rows: in June, one sale and one purchase in a book of each type (SB / PUR blank = A, SBB / PUB = B).
+      await exec(
+        `DELETE FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_BOOK" IN ('SBB','PUR','PUB')`,
+        TENANT,
+      );
+      await exec(
+        `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","MAIN_BOOK","BOOK_INOUT","DATA_TYPE","CUR_USE") VALUES
+         ($1,'01','01','SBB','Sales B','SALES','','B','Y'),($1,'01','01','PUR','Purchase','PURCHASE','I','','Y'),
+         ($1,'01','01','PUB','Purchase B','PURCHASE','I','B','Y')`,
+        TENANT,
+      );
+      for (const [book, vch, net, nwt, emp] of TYPED_SALES) {
+        await exec(
+          `INSERT INTO "SL_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","VCH_DATE","AC_CODE","AC_NAME","EMP_CODE",
+             "NET_AMT","TAX_AMT","TOT_AMT","CASH_AMT","BILL_OS")
+           VALUES($1,'01','01',$2,$3,$4,$5::date,'P1','Party One',$6,$7,0,$7,$7,0)`,
+          TENANT,
+          YEAR,
+          book,
+          vch,
+          JUNE,
+          emp,
+          net,
+        );
+        await exec(
+          `INSERT INTO "SL_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","VCH_DATE","VCH_TYPE","AC_CODE","IT_CODE",
+             "ITM_PCS","ITM_GWT","ITM_NWT","ITM_RATE","LBR_AMT","OTH_AMT","ITM_AMT","TOT_AMT","NET_AMT","IT_TAX_AMT","IT_DISC_AMT","ORD_NO")
+           VALUES($1,'01','01',$2,$3,$4,1,$5::date,'S','P1','G22',1,$6,$6,6000,0,0,$7,$7,$7,0,0,'O1')`,
+          TENANT,
+          YEAR,
+          book,
+          vch,
+          JUNE,
+          nwt,
+          net,
+        );
+      }
+      for (const [book, vch, net, nwt] of TYPED_PURCHASES) {
+        await exec(
+          `INSERT INTO "PR_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","VCH_DATE","AC_CODE","AC_NAME","NET_AMT","TAX_AMT","TOT_AMT","CASH_AMT")
+           VALUES($1,'01','01',$2,$3,$4,$5::date,'P1','Party One',$6,0,$6,0)`,
+          TENANT,
+          YEAR,
+          book,
+          vch,
+          JUNE,
+          net,
+        );
+        await exec(
+          `INSERT INTO "PR_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","VCH_DATE","IT_CODE",
+             "ITM_PCS","ITM_GWT","ITM_NWT","ITM_FINE","ITM_RATE","ITM_AMT","NET_AMT")
+           VALUES($1,'01','01',$2,$3,$4,1,$5::date,'G22',1,$6,$6,$6,6000,$7,$7)`,
+          TENANT,
+          YEAR,
+          book,
+          vch,
+          JUNE,
+          nwt,
+          net,
+        );
+      }
       for (const [name, print] of [
         ['printer', 'Y'],
         ['viewer', 'N'],
@@ -260,7 +334,7 @@ const SOURCES: Src[] = [
           await hashPassword(PASSWORD),
           print,
         );
-        for (const caption of ['Sales Report', 'Order Report'])
+        for (const caption of ['Sales Report', 'Order Report', 'Purchase Rpt'])
           await exec(
             `INSERT INTO "USER_SET"(tenant_id,"CO_CODE","LC_CODE","USER_NAME","MAIN_MENU","SUB_MENU","FRM_VIEW","FRM_EDIT","FRM_DELETE","FRM_PRINT")
            VALUES($1,'01','01',$2,'Report',$3,'Y','N','N',$4)`,
@@ -348,15 +422,15 @@ const SOURCES: Src[] = [
       const sale = await report('mode=bill');
       expect(sale.template).toBe('SaleBillA4Gst');
       expect(sale.bills.map((b: any) => b.print)).toEqual([
-        '/sales/00001/print?coBook=SB&file=SaleBillA4Gst&format=html&copy=D',
-        '/sales/00002/print?coBook=SB&file=SaleBillA4Gst&format=html&copy=D',
+        '/sales/00001/print?coBook=SB&file=SaleBillA4Gst&format=html&copy=A',
+        '/sales/00002/print?coBook=SB&file=SaleBillA4Gst&format=html&copy=A',
       ]);
       const printed = await get('printer', `${sale.bills[0].print}`);
       expect(printed.statusCode, printed.body).toBe(200);
       const ret = await report('mode=bill&returns=yes');
       expect(ret.variant).toBe('return');
       expect(ret.bills.map((b: any) => b.print)).toEqual([
-        '/sales-returns/00002/print?coBook=SB&format=html&copy=D',
+        '/sales-returns/00002/print?coBook=SB&format=html&copy=A',
       ]);
     });
 
@@ -388,7 +462,7 @@ const SOURCES: Src[] = [
       expect(a.rows).toHaveLength(0);
       const b = await report('mode=wh-summ&billPrint=yes', 'typeB');
       expect(b.bills.map((x: any) => x.print)).toEqual([
-        '/wholesale-sales/00001/print?coBook=WS&format=html&copy=D',
+        '/wholesale-sales/00001/print?coBook=WS&format=html&copy=A',
       ]);
     });
 
@@ -411,6 +485,67 @@ const SOURCES: Src[] = [
       expect((await orderAt('typeA')).voucherCount).toBe(0);
     });
 
+    it('B10 on real rows: the six register buttons split A and B by the bill book (RP_ALL.cs:7653-7660)', async () => {
+      const run = (mode: string, user: string) =>
+        get(
+          user,
+          `/reports/sales-report?fromDate=${JUNE_FROM}&toDate=${JUNE_TO}&mode=${mode}`,
+        ).then((r) => {
+          expect(r.statusCode, r.body).toBe(200);
+          return r.json();
+        });
+      const of = (type: 'A' | 'B' | 'All') =>
+        TYPED_SALES.filter(([book]) => type === 'All' || (type === 'B') === (book === 'SBB'));
+      const net = (rows: typeof TYPED_SALES) => rows.reduce((s, r) => s + r[2], 0);
+      const nwt = (rows: typeof TYPED_SALES) =>
+        Number(rows.reduce((s, r) => s + r[3], 0).toFixed(3));
+      for (const [user, type] of [
+        ['printer', 'All'],
+        ['typeA', 'A'],
+        ['typeB', 'B'],
+      ] as const) {
+        const rows = of(type);
+        const report = await run('report', user);
+        expect(report.voucherCount, `report ${type}`).toBe(rows.length);
+        expect(report.totals.itmAmt).toBe(net(rows));
+        expect(report.totals.nwt).toBe(nwt(rows));
+        const register = await run('register', user);
+        expect(register.voucherCount, `register ${type}`).toBe(rows.length);
+        expect(register.totals.netAmt).toBe(net(rows));
+        expect((await run('item', user)).totals.lineNetAmt, `item ${type}`).toBe(net(rows));
+        expect((await run('group', user)).totals.itmTotAmt, `group ${type}`).toBe(net(rows));
+        const employee = await run('employee', user);
+        expect(employee.voucherCount, `employee ${type}`).toBe(rows.length);
+        expect((await run('with-order', user)).totals.lineNetAmt, `with-order ${type}`).toBe(
+          net(rows),
+        );
+      }
+    });
+
+    it('B10 on real rows: Purchase Rpt splits A and B by the voucher book (RP_ALL.cs:7978 btnPurcRpt)', async () => {
+      const run = (mode: string, user: string) =>
+        get(
+          user,
+          `/reports/purchase-report?fromDate=${JUNE_FROM}&toDate=${JUNE_TO}&mode=${mode}`,
+        ).then((r) => {
+          expect(r.statusCode, r.body).toBe(200);
+          return r.json();
+        });
+      for (const [user, books] of [
+        ['printer', ['PUR', 'PUB']],
+        ['typeA', ['PUR']],
+        ['typeB', ['PUB']],
+      ] as const) {
+        const rows = TYPED_PURCHASES.filter(([book]) =>
+          (books as readonly string[]).includes(book),
+        );
+        for (const mode of ['report', 'register', 'item', 'group']) {
+          const body = await run(mode, user);
+          expect(body.selection.voucherCount, `${mode} ${user}`).toBe(rows.length);
+          expect(body.selection.netAmt).toBe(rows.reduce((s, r) => s + r[2], 0));
+        }
+      }
+    });
     it('G54: Sales and Order Report PDF behind the Print right', async () => {
       for (const path of ['sales-report', 'order-report']) {
         const url = `/reports/${path}/export.pdf?fromDate=${FROM}&toDate=${TO}&mode=report`;

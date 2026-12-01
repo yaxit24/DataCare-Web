@@ -836,7 +836,7 @@ export const purchaseReport = {
       'actions.cancel-and-exit',
       'T17',
       'read-only',
-      'U106: RP_ALL.cs:7271-7274 BtnCancel → CLEAR_DATA (:7208-7225 text boxes blank, combos kept); RP_ALL.cs:7227-7230 BtnExit closes',
+      'U106: RP_ALL.cs:7271-7274 BtnCancel → CLEAR_DATA (:7208-7225 text boxes blank, date masks MMask, combos kept); RP_ALL.cs:7227-7230 BtnExit closes',
       async (ctx) => {
         const { page } = await ctx.session();
         await openReport(page);
@@ -851,6 +851,21 @@ export const purchaseReport = {
         assert.equal(await reportGrid(page).count(), 0, 'Cancel drops the report');
         assert.equal(await field(page, 'party').inputValue(), '', 'text boxes are cleared');
         assert.equal(await field(page, 'city').inputValue(), 'SURAT', 'combo selections stay');
+        // CLEAR_DATA sets every MaskedTextBox to MMask (RP_ALL.cs:7221): From and To are blank.
+        assert.equal(await field(page, 'from').inputValue(), '', 'From is cleared');
+        assert.equal(await field(page, 'to').inputValue(), '', 'To is cleared');
+        // The lc box of a location-01 session stays the session's (desktop-adaptations.md, RP_ALL reports).
+        assert.equal(await field(page, 'location').inputValue(), '01');
+        // A run with blank dates takes today, as SetDate completes a blank mask (DC_Main.cs:1561-1570).
+        const blank = await runMode(page, 'register');
+        // The page's own today (the harness gives the browser the server's zone).
+        const iso = await page.evaluate(() => {
+          const d = new Date();
+          return [d.getFullYear(), d.getMonth() + 1, d.getDate()]
+            .map((n) => String(n).padStart(2, '0'))
+            .join('-');
+        });
+        assert.equal((await blank.json()).filters.fromDate, iso);
         await button(page, 'Exit').click();
         await page.waitForURL((url) => !url.pathname.startsWith(ROUTE));
         return {

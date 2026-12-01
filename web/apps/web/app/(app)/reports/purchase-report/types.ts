@@ -3,14 +3,18 @@ export type PurchaseMode =
   'report' | 'register' | 'item' | 'bill' | 'party' | 'group' | 'party-summary';
 
 /** The seven PanelPurc buttons in tab order, with their captions and access keys (RP_ALL.cs:5021-5130). */
-export const PURCHASE_MODES: ReadonlyArray<{ value: PurchaseMode; label: string; key: string }> = [
-  { value: 'report', label: 'Purc Report', key: 'p' },
-  { value: 'register', label: 'Purc Reg', key: 'p' },
-  { value: 'item', label: 'Item Wise', key: 'i' },
-  { value: 'bill', label: 'Purchase Bill', key: 'p' },
-  { value: 'party', label: 'Party Purc', key: 'p' },
-  { value: 'group', label: 'Group Purc', key: 'g' },
-  { value: 'party-summary', label: 'Party Summ', key: 'p' },
+export const PURCHASE_MODES: ReadonlyArray<{
+  value: PurchaseMode;
+  label: string;
+  caption: string;
+}> = [
+  { value: 'report', label: 'Purc Report', caption: '&Purc Report' },
+  { value: 'register', label: 'Purc Reg', caption: '&Purc Reg' },
+  { value: 'item', label: 'Item Wise', caption: '&Item Wise' },
+  { value: 'bill', label: 'Purchase Bill', caption: '&Purchase Bill' },
+  { value: 'party', label: 'Party Purc', caption: '&Party Purc' },
+  { value: 'group', label: 'Group Purc', caption: '&Group Purc' },
+  { value: 'party-summary', label: 'Party Summ', caption: '&Party Summ' },
 ];
 
 /** cboItemTyp items (RP_ALL.cs:7165-7172); the formula takes the first letter. */

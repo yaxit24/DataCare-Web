@@ -165,7 +165,7 @@ export function SalesReportGrid({
             return (
               <tr
                 key={`${line.kind}-${index}`}
-                className={line.kind}
+                className={`rp-line rp-${line.kind}`}
                 tabIndex={zoomKey ? 0 : undefined}
                 title={zoomKey ? 'Double-click or press Enter to open the voucher' : undefined}
                 onDoubleClick={() => zoomKey && onZoom(zoomKey)}

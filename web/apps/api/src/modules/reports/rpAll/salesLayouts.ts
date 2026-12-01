@@ -70,6 +70,11 @@ export interface SalesVariant {
   printPath?: (record: RpAllRecord) => string | null;
   /** The template the desktop opens when it depends on the records (Cash/Bank Bill by BOOK_TYPE). */
   templateOf?: (records: readonly RpAllRecord[]) => string;
+  /**
+   * The filters this variant's formula appends when they differ from the button's (Wh Summ's "Wh Sales Bill Print"
+   * Yes builds its own RATE_CUT_DATA formula without product, group, item type or employee, RP_ALL.cs:11063-11096).
+   */
+  filters?: readonly SalesFilterKey[];
   /** Source lines of the click handler and template, for the inventory and the PR. */
   cite: string;
 }

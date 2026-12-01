@@ -88,7 +88,7 @@ export function ApprovalReportGrid({ report }: { report: ApprovalResult }) {
         </thead>
         <tbody>
           {lines.map((line, index) => (
-            <tr key={`${line.kind}-${index}`} className={line.kind}>
+            <tr key={`${line.kind}-${index}`} className={`rp-line rp-${line.kind}`}>
               <td>{line.label ?? line.level ?? ''}</td>
               {report.columns.map((column) => (
                 <td key={column.key}>{line.cells[column.key] ?? ''}</td>

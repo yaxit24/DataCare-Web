@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { inflateRawSync } from 'node:zlib';
 import { randomUUID } from 'node:crypto';
 import { salesScreen } from './salesInvoice.mjs';
+import { assertGridAligned } from './gridAlignment.mjs';
 
 /** Frozen WP-11 browser contracts. No application report implementation is imported.
  * Template expectations: docs/parity/rpall-sales-inventory.md §4 and §6.2.
@@ -630,8 +631,9 @@ const exercises = {
     };
     await walk(['From Date', 'To Date', 'Book', 'Pr Code', 'City', 'Area', 'Item Type']);
     await walk(['Gr Code', 'Party Code', 'City']);
-    const accesskey = await button(page, 'Sales Report').getAttribute('accesskey');
-    assert.ok(accesskey, 'Sales Report access key');
+    // U127: the caption's underlined letter is its mnemonic; Alt+S from a selector clicks the first &S button.
+    const accesskey = await button(page, 'Sales Report').getAttribute('data-report-key');
+    assert.equal(accesskey, 'S', 'Sales Report access key');
     const response = page.waitForResponse((r) => new URL(r.url()).pathname === `/api${ROUTE}`);
     page.once('dialog', (d) => d.dismiss());
     await page.keyboard.press(`Alt+${accesskey}`);
@@ -989,12 +991,56 @@ Object.assign(exercises, {
       ]);
       await popup.waitForLoadState();
       await popup.waitForURL(/\/api\/sales\/\d+\/print\?/);
-      assert.doesNotMatch(await popup.content(), /"error"/, 'the bill print opens, not a refusal');
+      const billHtml = await popup.content();
+      assert.doesNotMatch(billHtml, /"error"/, 'the bill print opens, not a refusal');
+      assert.match(billHtml, /ACCOUNT COPY/, 'the N print path copy text (RP_ALL.cs:9118)');
       await popup.close();
       seen['Sales Bill'] = bill.result.template;
-      const ret = await runMore(page, 'Sales Bill', true);
-      assert.equal(ret.query.get('returns'), 'yes');
-      assert.deepEqual(ret.result.bills, [], 'no return lines on the fixture sale');
+      // A real Sales Return of the fixture party, through the Sales Return API (book SRT, SL_DETL_RTN lines).
+      const made = await page.request.post('/api/sales-returns?coBook=SRT', {
+        data: {
+          acCode: code,
+          acName: 'WP11 SNAPSHOT',
+          vchDate: today(),
+          taxRatePct: 3,
+          interState: false,
+          lines: [LINES[0]],
+        },
+      });
+      assert.equal(made.status(), 201, await made.text());
+      const returnNo = String((await made.json()).vchNo).padStart(5, '0');
+      try {
+        // Yes: the bills that carry return lines print their credit note (RP_ALL.cs:9053-9064).
+        const ret = await runMore(page, 'Sales Bill', true);
+        assert.equal(ret.query.get('returns'), 'yes');
+        assert.deepEqual(
+          ret.result.bills.map((b) => b.print),
+          [`/sales-returns/${returnNo}/print?coBook=SRT&format=html&copy=A`],
+        );
+        const [note] = await Promise.all([
+          page.waitForEvent('popup'),
+          page
+            .locator('table.grid tbody tr')
+            .getByRole('button', { name: 'Print', exact: true })
+            .first()
+            .click(),
+        ]);
+        await note.waitForURL(/\/api\/sales-returns\/\d+\/print\?/);
+        const html = await note.content();
+        assert.doesNotMatch(html, /"error"/, 'the credit note opens, not a refusal');
+        // The N print path's copy text (RP_ALL.cs:9118 MaPirntCopy = "'ACCOUNT COPY'").
+        assert.match(html, /ACCOUNT COPY/);
+        await note.close();
+      } finally {
+        const read = await page.request.get(`/api/sales-returns/${returnNo}?coBook=SRT`);
+        if (read.status() === 200) {
+          const version = (await read.json()).version;
+          const gone = await page.request.delete(
+            `/api/sales-returns/${returnNo}?coBook=SRT&expectedVersion=${encodeURIComponent(version)}`,
+          );
+          assert.equal(gone.status(), 200, 'cleanup deletes the fixture return');
+        }
+      }
       // RP_ALL.cs:9810 Cash/Bank Bill refuses with no book, before any request.
       let asked = false;
       const watch = (r) => {
@@ -1025,6 +1071,10 @@ Object.assign(exercises, {
       const counter = await runMore(page, 'Counter Sales');
       assert.equal(counter.result.rows.length, stock[0].n);
       seen['Counter Sales'] = counter.result.template;
+      // U126: at 1366x768 every printed row keeps its cells under their column headers.
+      const item0 = await runReport(page, 'Sales Report');
+      assert.ok(item0.result.rows.length > 0);
+      seen.aligned = await assertGridAligned(page);
       // B102: Item Wise now applies City (RP_ALL.cs:7893 {AC_MAST.AC_CITY}).
       await setField(page, 'City', 'WP11 CITY');
       const item = await runReport(page, 'Item Wise');

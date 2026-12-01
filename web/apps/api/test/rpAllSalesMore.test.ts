@@ -208,14 +208,38 @@ describe('Wh Summ (BtnWhSumm) and Emp WhSales (BtnWhEmpSale)', () => {
     expect(result.bills).toEqual([
       {
         voucherKey: '01|2026-2027|WS|00001|0',
-        print: '/wholesale-sales/00001/print?coBook=WS&format=html&copy=D',
+        print: '/wholesale-sales/00001/print?coBook=WS&format=html&copy=A',
       },
       {
         voucherKey: '01|2026-2027|WS|00002|0',
-        print: '/wholesale-sales/00002/print?coBook=WS&format=html&copy=D',
+        print: '/wholesale-sales/00002/print?coBook=WS&format=html&copy=A',
       },
     ]);
     expect(sqlOf('wh-summ', { billPrint: 'yes' }).text).toMatch(/FROM "RATE_CUT_DATA" d/);
+  });
+
+  it('Yes reports the selectors the bill formula leaves out (RP_ALL.cs:11063-11096 has no Pr/Gr/item type/employee)', () => {
+    const r = req({
+      mode: 'wh-summ',
+      billPrint: 'yes',
+      prCode: 'P1',
+      grCode: 'GR1',
+      itemType: 'Gold',
+      empCode: 'E01',
+      acCode: 'P1',
+    });
+    expect(shapeSalesResult(r, []).ignoredFilters).toEqual([
+      'prCode',
+      'grCode',
+      'empCode',
+      'itemType',
+    ]);
+    const q = sqlOf('wh-summ', { billPrint: 'yes', prCode: 'P1', empCode: 'E01', acCode: 'P1' });
+    expect(q.values).toContain('P1');
+    expect(q.values).not.toContain('E01');
+    // The No branch (the summary) applies all of them (RP_ALL.cs:11128-11179).
+    const no = req({ mode: 'wh-summ', prCode: 'P1', empCode: 'E01' });
+    expect(shapeSalesResult(no, []).ignoredFilters).toEqual([]);
   });
 
   it('Emp WhSales: issued rows only, the employee footer prints "<code>-<name>" with its sums', () => {
@@ -322,7 +346,7 @@ describe('Sales Bill (BtnSalesBill) and Cash/Bank Bill (btnCashBank)', () => {
     expect(result.bills).toEqual([
       {
         voucherKey: '01|2026-2027|SL|00001|0',
-        print: '/sales/00001/print?coBook=SL&file=SaleBillA4Gst&format=html&copy=D',
+        print: '/sales/00001/print?coBook=SL&file=SaleBillA4Gst&format=html&copy=A',
       },
     ]);
     const q = sqlOf('bill');
@@ -336,7 +360,7 @@ describe('Sales Bill (BtnSalesBill) and Cash/Bank Bill (btnCashBank)', () => {
       bill({ rtnTotAmt: 515 }),
     ]);
     expect(result.variant).toBe('return');
-    expect(result.bills![0]!.print).toBe('/sales-returns/00001/print?coBook=SL&format=html&copy=D');
+    expect(result.bills![0]!.print).toBe('/sales-returns/00001/print?coBook=SL&format=html&copy=A');
     expect(result.rows[0]!.cells.amount).toBe(515);
     expect(sqlOf('bill', { returns: 'yes' }).text).toMatch(
       /EXISTS \(SELECT 1 FROM "SL_DETL_RTN" r/,

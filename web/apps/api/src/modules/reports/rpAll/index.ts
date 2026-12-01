@@ -254,7 +254,9 @@ export function shapeSalesResult(
     ...(layout.grandTotalCaption ? { grandTotalCaption: layout.grandTotalCaption } : {}),
     voucherCount: result.voucherCount,
     filters: request.filters,
-    ignoredFilters: presentFilters(request.filters).filter((key) => !spec.filters.includes(key)),
+    ignoredFilters: presentFilters(request.filters).filter(
+      (key) => !(variant.filters ?? spec.filters).includes(key),
+    ),
     zoom: spec.zoom === true,
     ...(bills ? { bills } : {}),
     cite: variant.cite,
@@ -285,7 +287,7 @@ export async function fetchSalesRecords(
     shape: variant.query,
     scope: session,
     filters: request.filters,
-    applied: new Set(spec.filters),
+    applied: new Set(variant.filters ?? spec.filters),
     orderOnly: request.orderOnly,
   });
   const rows: Record<string, unknown>[] = await withTxBudget(

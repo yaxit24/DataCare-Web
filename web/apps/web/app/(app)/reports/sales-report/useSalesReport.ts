@@ -122,11 +122,17 @@ export function useSalesReport(lcCode: string, employees: readonly string[]) {
     [execute, filters, lcCode, employees],
   );
 
-  /** Cancel (BtnCancel): the boxes go back to blank, the grid is dropped. */
+  /**
+   * Cancel (BtnCancel → CLEAR_DATA, RP_ALL.cs:7208-7225): the text boxes go blank and the date masks back to MMask, so
+   * From and To are blank too (SetDate completes a blank date with today on the next run, DC_Main.cs:1561-1570); the
+   * grid is dropped. The lc box of a non-00 session still sends the session location (salesQuery).
+   */
   const clear = useCallback(() => {
     sequence.current += 1;
     setFiltersState((current) => ({
       ...current,
+      fromDate: '',
+      toDate: '',
       lcCode: '',
       bookCode: '',
       selectBook: false,

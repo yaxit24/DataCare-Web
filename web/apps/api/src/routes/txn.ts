@@ -899,10 +899,13 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
       .trim()
       .toUpperCase();
     if (!code) return undefined;
+    // A: the "ACCOUNT COPY" the RP_ALL bill buttons pass on the N print path (RP_ALL.cs:9118, :9881, :11102).
+    if (code === 'A') return ORDER_REPORT_COPIES.ACCOUNT;
     if (code !== 'O' && code !== 'D' && code !== 'T') {
       void reply.code(400).send({
         error: 'DocumentCopyError',
-        message: 'copy must be O (original), D (duplicate supplier), or T (triplicate transporter)',
+        message:
+          'copy must be O (original), D (duplicate supplier), T (triplicate transporter) or A (account copy)',
       });
       return null;
     }

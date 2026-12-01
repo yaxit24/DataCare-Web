@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { assertGridAligned } from './gridAlignment.mjs';
 import { FIXTURE_MANIFEST, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import {
   ISSUE_BOOK,
@@ -1252,6 +1253,9 @@ export const approvalReportRp = {
           assert(bands.includes(`${OVERFLOW[31]} ${dmy(D(10))} APR GOLD ITEM`), bands.join(' | '));
           assert(!bands.includes('Total'), 'the tag footer has no "Total" caption');
           assert(!bands.includes('AT1'), 'the tag header band is suppressed');
+          // U126: at 1366x768 the printed rows keep their cells under the column headers.
+          await page.setViewportSize({ width: 1366, height: 768 });
+          await assertGridAligned(page);
         });
       },
     ),

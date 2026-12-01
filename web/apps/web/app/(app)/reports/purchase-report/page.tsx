@@ -4,6 +4,11 @@ import { useEffect, useRef, type KeyboardEvent } from 'react';
 import { useBusinessScope } from '../../../../components/BusinessScope';
 import { LookupPicker } from '../../../../components/LookupPicker';
 import { focusNext } from '../../../../components/focus';
+import {
+  MnemonicCaption,
+  mnemonicProps,
+  useReportMnemonics,
+} from '../../../../components/MnemonicCaption';
 import { PurchaseReportGrid } from './PurchaseReportGrid';
 import { usePurchaseReport } from './usePurchaseReport';
 import { ITEM_TYPES, PURCHASE_MODES, type PurchaseFilters } from './types';
@@ -43,6 +48,8 @@ export default function PurchaseReportPage() {
   const r = usePurchaseReport(scope.lcCode);
   const { filters, setFilters, options, result, error, busy } = r;
   const panelRef = useRef<HTMLDivElement>(null);
+  // Alt + a caption's underlined letter clicks the next button with it after the focus, in tab order (U127).
+  useReportMnemonics(panelRef);
 
   // Esc closes the form (RP_ALL.cs:7257-7265) unless a lookup list is open: that list takes the Esc first.
   const back = useRef(router.back);
@@ -181,23 +188,30 @@ export default function PurchaseReportPage() {
               key={m.value}
               type="button"
               className="ghost"
-              accessKey={m.key}
+              {...mnemonicProps(m.caption)}
               aria-pressed={result?.mode === m.value}
               disabled={busy}
               onClick={() => void r.run(m.value)}
             >
-              {m.label}
+              <MnemonicCaption caption={m.caption} />
             </button>
           ))}
         </div>
         <div className="row" style={{ marginTop: 8 }}>
           {/* The bottom panel's &Print, &Cancel and E&xit (RP_ALL.cs:4284-4343). */}
-          <button type="button" className="ghost" onClick={r.print} disabled={!r.ranQuery}>
+          <button
+            type="button"
+            className="ghost"
+            {...mnemonicProps('&Print')}
+            onClick={r.print}
+            disabled={!r.ranQuery}
+          >
             <u>P</u>rint
           </button>
           <button
             type="button"
             className="ghost"
+            {...mnemonicProps('&Cancel')}
             onClick={() => {
               r.clear();
               document.getElementById(fieldId('from'))?.focus();
@@ -205,7 +219,12 @@ export default function PurchaseReportPage() {
           >
             <u>C</u>ancel
           </button>
-          <button type="button" className="ghost" onClick={() => router.back()}>
+          <button
+            type="button"
+            className="ghost"
+            {...mnemonicProps('E&xit')}
+            onClick={() => router.back()}
+          >
             E<u>x</u>it
           </button>
           <span className="spacer" />

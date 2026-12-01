@@ -12,7 +12,8 @@ import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEsca
 import { BookPicker, type BookRow } from './BookPicker';
 import { ListField } from './ListField';
 import { LookupField, focusControl, type HelpRow } from './LookupField';
-import { SalesButtons, keyOf } from './SalesButtons';
+import { SalesButtons } from './SalesButtons';
+import { mnemonicProps, useReportMnemonics } from '../../../../components/MnemonicCaption';
 import { SalesReportGrid, openPrintPreview } from './SalesReportGrid';
 import {
   FILTER_CAPTIONS,
@@ -64,6 +65,8 @@ export default function SalesReportPage() {
   const fromDate = useRef<DesktopDateInputHandle>(null);
   const toDate = useRef<DesktopDateInputHandle>(null);
   const lastButton = useRef<HTMLButtonElement | null>(null);
+  // Cancel remounts the date boxes so they show the empty mask again (CLEAR_DATA sets MMask, RP_ALL.cs:7221).
+  const [cleared, setCleared] = useState(0);
 
   const onEscape = useCallback(
     (event: ScreenKeyEvent) => {
@@ -138,21 +141,8 @@ export default function SalesReportPage() {
     void report.run(button.mode, { [SALES_PROMPTS[button.prompt!].answer]: yes }, dates);
   };
 
-  // Alt + the caption's mnemonic runs the button (the first one wins, as the duplicates cycle in WinForms).
-  const startRef = useRef(start);
-  startRef.current = start;
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (!event.altKey || event.ctrlKey || event.metaKey || !event.code.startsWith('Key')) return;
-      const letter = event.code.slice(3);
-      const hit = SALES_BUTTONS.find((button) => keyOf(button.caption) === letter);
-      if (!hit) return;
-      event.preventDefault();
-      startRef.current(hit);
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, []);
+  // Alt + a caption's underlined letter clicks the next button with it after the focus, in tab order (U127).
+  useReportMnemonics(screenRef);
 
   const loadLocations = useCallback(() => {
     const rows =
@@ -206,6 +196,7 @@ export default function SalesReportPage() {
           <div className="row">
             <div className="field">
               <DesktopDateInput
+                key={'from-' + cleared}
                 ref={fromDate}
                 id="sr-from"
                 label="From Date"
@@ -218,6 +209,7 @@ export default function SalesReportPage() {
             </div>
             <div className="field">
               <DesktopDateInput
+                key={'to-' + cleared}
                 ref={toDate}
                 id="sr-to"
                 label="To Date"
@@ -348,6 +340,7 @@ export default function SalesReportPage() {
             <button
               type="button"
               className="ghost"
+              {...mnemonicProps('&Print')}
               disabled={!result}
               onClick={() => result && openPrintPreview(result)}
             >
@@ -356,8 +349,10 @@ export default function SalesReportPage() {
             <button
               type="button"
               className="ghost"
+              {...mnemonicProps('&Cancel')}
               onClick={() => {
                 report.clear();
+                setCleared((n) => n + 1);
                 setPrompt(null);
                 setBookPanel(false);
                 setBookMessage('');
@@ -366,7 +361,12 @@ export default function SalesReportPage() {
             >
               <u>C</u>ancel
             </button>
-            <button type="button" className="ghost" onClick={() => router.back()}>
+            <button
+              type="button"
+              className="ghost"
+              {...mnemonicProps('E&xit')}
+              onClick={() => router.back()}
+            >
               E<u>x</u>it
             </button>
             <span className="spacer" />
