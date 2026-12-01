@@ -66,6 +66,8 @@ Claimed on 1 December 2026 (Windows had pushed nothing for 9 hours; the Mac sess
 | WP-V1F | B117, B118, U116, U117, U122 (Cash/Bank follow-ups from the Mac verification) | follow-up of merged WP-V1 (claimed 1 Dec, 13:00) |
 | WP-X2F | B127, U125 (help everywhere, blank Enter in mandatory pickers) | follow-up of merged WP-X2 (claimed 1 Dec, 13:20) |
 | WP-C1F | B125, B126, U123, U124 (new-year stock and P&L, Lock Date box, Year Create defaults) | follow-up of merged WP-C1 (claimed 1 Dec, 13:20) |
+| WP-T4F | B129 | follow-up of merged WP-T4 |
+| WP-M1G | B137-B139, U130-U134 | follow-up of merged WP-M1 (K5 masters) |
 
 Windows continues the wave-1 order from WP-X2 onwards and skips these.
 
@@ -86,6 +88,36 @@ PARITY_TEST_PORT=55460 node scripts/parity-test-env.mjs`), the built API on port
 SEED_DEMO=1` and a `DEMO_PASSWORD`, and the web app (`pnpm build` + `pnpm start`, `API_ORIGIN=http://127.0.0.1:4000`)
 on port 4001. Testers prefix their masters with their lane id (`K1 …`) so they do not collide. Secrets stay in
 `~/dc-qa/` on the Mac, never in the repository.
+
+## Mac status board
+
+Updated by the Mac QA lead whenever its work changes; last update 2 December 2026, 00:45 IST. **Windows does not start
+anything listed here.** The Mac runs at most 4 Kiro sessions at a time (scheduler), reviews every Windows PR (spec
+review posted as a PR comment) and re-tests merged work as an operator.
+
+| Package / task | State on the Mac | PR | Next step |
+|---|---|---|---|
+| **CI red 00:00-05:30 IST** (tag-stock lifecycle/reverse, purchase-report register net fail after midnight IST; suspected UTC vs business-clock date) | Kiro (Opus) reproducing and fixing the root cause | coming | merge first; see *Blockers* |
+| voucher-shell Fine Jv case (main red after #365 + #369) | fixed in the test | #385 | merge when the midnight fix is in |
+| WP-C1F new-year stock and P&L, Lock Date box, Year Create defaults | review fixes running | #370 | merge when green |
+| WP-X2F help on every lookup, blank Enter in mandatory pickers | review fixes running; Win(2) B203, U200, U201 next round | #376 | merge when green |
+| WP-V1F Cash/Bank follow-ups | review fixes running; Win(2) B204, U202-U204, U211, U213-U215, U218 next round | #377 | merge when green |
+| WP-R1 Ledger, Stock, Tag Stock reports | reviewed, fix queued | #378 | fix round |
+| WP-C3 Data Backup restore | reviewed, fix queued | #379 | fix round |
+| WP-R3 Cash Bank report, GST prints | reviews queued | #382 | review, fix |
+| WP-T4F (B129, Win(2) U221), WP-M1G (K5 B137-B139, U130-U134; Win(2) B200-B202, U205-U208) | claimed | #381 | start after #381 merges |
+| WP-V2G Contra/Fine Jv Win(2) follow-ups (U212, U214, U216, U217) | queued | — | start |
+| Operator QA, re-tests of merged packages | between the above | — | after each merge |
+
+## Blockers and help wanted
+
+Either machine adds a line here (and on the affected PRs) when something it owns blocks the other, or when it wants
+help. The owner of the line removes it when solved.
+
+| Since | From | Blocker / request | Status |
+|---|---|---|---|
+| 2 Dec 00:30 IST | Mac | **CI fails after midnight IST** on browser cases that compare report figures (tag-stock lifecycle/reverse, purchase-report register net) — on every PR, Windows' too, until the fix merges (or after 05:30 IST). Do not chase these in Windows PRs; re-run the failed shard after the fix merges. | Mac fixing (Kiro), PR to follow |
+| 2 Dec 00:45 IST | Mac | Windows: when a Mac review comment arrives after you merged, the open items become plan rows (e.g. B129 from #360) — please glance at the latest Mac comment before merging. | standing |
 
 ## Windows status board
 
