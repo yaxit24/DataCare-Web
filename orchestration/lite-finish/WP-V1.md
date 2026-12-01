@@ -9,7 +9,7 @@ source of truth — if they differ, the plan wins.
 | Port slot | 9 — `PARITY_TEST_PORT=55690`, `PARITY_API_PORT=55691`, `PARITY_WEB_PORT=55692`, `PARITY_TEST_PROJECT=wp-v1` |
 | Depends on | WP-A2 and WP-X1 merged (adopt the shared shell and save guards) ([`ORDER.md`](ORDER.md)) |
 | Files you own | `modules/finance/cashBank*`, `PaymentForm.tsx` |
-| Closes | B08, B09, G20, G21, U11, B38, G60, B104, B105, B106, B107, G101, G102, B117, B118, U116, U117 |
+| Closes | B08, B09, G20, G21, U11, B38, G60, B104, B105, B106, B107, G101, G102 |
 
 ## Context (read once)
 
@@ -37,10 +37,6 @@ source of truth — if they differ, the plan wins.
 |  [x] B107 | Cash Received F1 collapses a multi-line voucher to one row with an understated total (₹1,000 for ₹1,500), and F1 is unavailable after a voucher is loaded in multi-line mode (`PaymentForm.tsx:573-584`). Desktop help lists every CASH_DATA line with party, address, description, user, amount, kasar (TR_CASH.cs:3406-3434). | Mac QA 1 Dec | S | WP-V1 |
 |  [ ] G101 | Cash/Bank, Fine Jv | Save does not start the print: desktop clears and calls BtnPrint_Click after every save (TR_CASH.cs:3098-3104; TR_CONTRA.cs:2897-2903), then applies print rights and print/preview settings. Contra already does. *(Cash/Bank done in WP-V1: the save shows the voucher print in the page; Fine Jv remains with WP-V2F.)* | S | WP-V1, WP-V2 (follow-up) |
 |  [x] G102 | Cash/Bank | CASH_DATA has no RE_TRFR column and the writer sets only DATA_TRFR (`cashBank.ts:468-496`); desktop writes RE_TRFR 'Y' when a transferred voucher is reopened and saved, else 'N' (TR_CASH.cs:3051-3058). (G23 covers Contra/Fine Jv.) | S | WP-V1 |
-|  [ ] B117 | Bank Received with Charges is refused "bank-charges account is not configured: book BKR slot 3 is missing": the BKR/BKP books WP-V1 seeds have slots 1-2 only; desktop Bank_Ledr posts charges to slot 3 (Ac_Ledr.cs:585-610, the `C.SR_NO = 3` leg). Seed slot 3 (verify the desktop template's charges account). | Mac QA 1 Dec | S | WP-V1 (follow-up) |
-|  [ ] B118 | Bank Payment single-line: after a cheque save, Chq Ac Name, Bank Name and PAN stay filled and the next party pick fills the payee only when empty, so the next cheque carries the old payee. Desktop clears every box after save (TR_CASH.cs:2609-2619) and always sets the payee on a BANK PAY party pick (:2297-2300). | Mac QA 1 Dec | S | WP-V1 (follow-up) |
-|  [ ] U116 | Cash/Bank: focus is lost after Save; desktop writes the next number into Voucher No and focuses it (TR_CASH.cs:2674-2683, :2738). | Mac QA 1 Dec | S | WP-V1 (follow-up) |
-|  [ ] U117 | Single-line Bank Received/Payment in BANK mode has no Chq No, Clearing Date or Charges, and a BANK-mode voucher reopens as CHEQUE; the desktop bank layout always has these columns (TR_CASH.cs:1754-1772). | Mac QA 1 Dec | S | WP-V1 (follow-up) |
 
 Items marked `[x]` are already settled (kept for context). Ignore them.
 
