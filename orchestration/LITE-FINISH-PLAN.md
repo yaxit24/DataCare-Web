@@ -459,10 +459,10 @@ overflow (U02 per screen).
 | WP    | Scope                                                                                                               | Owns                                                                      | Closes                       |
 | ----- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | ---------------------------- |
 | WP-R1 | **(Mac)** Ledger Report, Stock Report, Tag Stock                                                                              | `reports/account-ledger`, `stock-report`, `tag-stock` + their API modules | U07, G50, G51, G52, G55, G56, B111, U114, U115 |
-| WP-R2 | RP_ALL family: Sales, Purchase, Approval, Order reports                                                             | `modules/reports/rpAll*`, those pages                                     | B10, G53, G54, G58, B102, B103, U106 |
+| WP-R2 | **(Windows)** RP_ALL family: Sales, Purchase, Approval, Order reports                                                             | `modules/reports/rpAll*`, those pages                                     | B10, G53, G54, G58, B102, B103, U106 |
 | WP-R3 | **(Mac)** Cash Bank report (rebuild from RP_CASH_BANK) + Gst prints                                                           | new `reports/cash-book` page + API; gst docs                              | B02, G57                     |
-| WP-D1 | Data Refresh Account: enable Apply for Purchase and Sales; new families purchase-return, sales-return (recipes 1–2) | `modules/utilities/accountRefresh.ts` registry + new `*Refresh.ts`        | G45 (part), G46              |
-| WP-D2 | Data Refresh Account: order-cancel, sales-order, wholesale (+ rate cut, tour sales), wholesale-return (recipes 3–6) | new `*Refresh.ts` per family                                              | G45 (rest), G59 |
+| WP-D1 | **(Windows)** Data Refresh Account: enable Apply for Purchase and Sales; new families purchase-return, sales-return (recipes 1–2) | `modules/utilities/accountRefresh.ts` registry + new `*Refresh.ts`        | G45 (part), G46              |
+| WP-D2 | **(Windows)** Data Refresh Account: order-cancel, sales-order, wholesale (+ rate cut, tour sales), wholesale-return (recipes 3–6) | new `*Refresh.ts` per family                                              | G45 (rest), G59 |
 | WP-D3 | **(Mac)** Data Refresh Stock check (preview), Old Field classification, undo of a run                                         | `modules/utilities/stockRefresh*`, `dataRefreshOps.ts`                    | G47, G48, U103 |
 
 Data Refresh families follow the proven recipe (Purchase #327, Sales #328); each family's desktop builders, source tables, web writer and traps are in [`lite-finish/DATA-REFRESH-RECIPES.md`](lite-finish/DATA-REFRESH-RECIPES.md): extract the writer's posting into a
@@ -474,9 +474,9 @@ the stored rows cannot settle → fixture DB suite (UTC + Asia/Kolkata) → real
 
 | WP    | Scope                                                                                               | Closes                       |
 | ----- | --------------------------------------------------------------------------------------------------- | ---------------------------- |
-| WP-P1 | Print content parity (D8): purchase/sales-return/order/Wh variants, master prints, Tag Print labels | G04, G08, G10, G14, G29, G30, B116, G106 |
+| WP-P1 | **(Windows)** Print content parity (D8): purchase/sales-return/order/Wh variants, master prints, Tag Print labels | G04, G08, G10, G14, G29, G30, B116, G106 |
 | WP-C3 | **(Mac)** Data Backup restore; Lite Soft import against a real `.mdb` (K02)                                   | B12, G49                     |
-| WP-P2 | WhatsApp share button (D6)                                                                          | X03                          |
+| WP-P2 | **(Windows)** WhatsApp share button (D6)                                                                          | X03                          |
 
 ### Wave 4 — verification (Claude main agent + 3–4 sessions)
 
