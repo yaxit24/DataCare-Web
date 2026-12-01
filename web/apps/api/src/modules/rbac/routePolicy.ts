@@ -1023,6 +1023,9 @@ route('Reports/Account Ledger', [
   'GET /reports/account-ledger/export.csv',
   'GET /reports/account-ledger/:acCode',
   'GET /reports/account-ledger/:acCode/export.pdf',
+  // WP-R1: the form defaults (From = year opening, To = today) and the voucher zoom of a Detail / Voucher Summary row.
+  'GET /reports/account-ledger/defaults',
+  'GET /reports/account-ledger/zoom',
   // WP-20: the JmaUdr, Gold and Silver prints (RP_LEDR): view right for the data, print right for the exports.
   'GET /reports/account-ledger/jama-udhar',
   'GET /reports/account-ledger/jama-udhar/export.pdf',

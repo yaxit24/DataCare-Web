@@ -4,6 +4,7 @@ import {
   WT,
   AccountNotFoundError,
   AccountLedgerValidationError,
+  NO_OPENING,
   REMARK_JOIN,
   SIGNED_GOLD,
   SIGNED_MONEY,
@@ -11,6 +12,7 @@ import {
   acDataScope,
   ageDebitsFifo,
   num,
+  openingRow,
   r2,
   r3,
   runningBalances,
@@ -22,10 +24,12 @@ import {
   type AccountLedgerResult,
   type AgeingRow,
   type DetailRow,
+  type LedgerLine,
   type LedgerScope,
   type MetalTriple,
   type SummaryRow,
 } from './accountLedgerShared.js';
+import { yearOpeningDate } from './accountLedgerDefaults.js';
 
 /**
  * The four Account Ledger datasets (desktop RP_LEDR). Each opens no transaction of its own — the
@@ -41,14 +45,13 @@ export async function summaryDataset(
 ): Promise<AccountLedgerResult> {
   const params: unknown[] = [];
   const scope = acDataScope(s, q, params);
-  // openingOnly: balances strictly before the fromDate (the desktop uses the company opening date; we use
-  // the operator's fromDate when given, else no lower bound). Otherwise: through toDate inclusive.
+  // openingOnly (the desktop's "Opning Balance" box): the balances before the year's opening date (RP_LEDR.cs:6408
+  // `A.VCH_DATE < MOp_dt`). The operator's From, when typed, wins over it (a documented extension, the desktop has
+  // no such choice); with neither the session year's opening date is the bound. Otherwise: through toDate inclusive.
   const dateParts: string[] = [];
   if (q.openingOnly) {
-    if (q.fromDate) {
-      params.push(q.fromDate);
-      dateParts.push(`d."VCH_DATE" < $${params.length}::date`);
-    }
+    params.push(q.fromDate ?? (await yearOpeningDate(tx, s)));
+    dateParts.push(`d."VCH_DATE" < $${params.length}::date`);
   } else if (q.toDate) {
     params.push(q.toDate);
     dateParts.push(`d."VCH_DATE" <= $${params.length}::date`);
@@ -209,22 +212,8 @@ function periodPredicate(q: AccountLedgerQuery, params: unknown[]): string {
   return parts.length ? ' AND ' + parts.join(' AND ') : '';
 }
 
-interface DetailBase {
-  book: string | null;
-  bookName: string | null;
-  vchNo: string | null;
-  vchType: string | null;
-  date: string | null;
-  billNo: string | null;
-  party: string | null;
-  crAmt: number;
-  drAmt: number;
-  crGold: number;
-  drGold: number;
-  crSilver: number;
-  drSilver: number;
-  remark: string | null;
-}
+/** A grid line of the drill-down views (an Op Balance line or one voucher/ledger key). */
+type DetailBase = LedgerLine;
 
 type DetailBaseWithBalance = DetailBase & {
   balAmt: number;
@@ -259,7 +248,18 @@ function toDetailRow(r: DetailBaseWithBalance, i: number): DetailRow {
     balSilver: r.balSilver,
     silverSide: r.silverSide,
     remark: r.remark,
+    ...(r.isOpening ? { isOpening: true } : {}),
   };
+}
+
+/**
+ * The lines of a drill-down grid: the Op Balance line first when anything precedes From, then the period's
+ * lines (RP_LEDR.cs:7023-7083). Its Dr/Cr go into the running balance and the footer exactly like a voucher's,
+ * so the running balance starts from nothing and the opening is simply the first line.
+ */
+function withOpening(opening: MetalTriple, period: DetailBase[]): DetailBase[] {
+  const op = openingRow(opening);
+  return op ? [op, ...period] : period;
 }
 
 export async function detailDataset(
@@ -314,8 +314,9 @@ export async function detailDataset(
       remark: txt(r.remark),
     };
   });
-  const rows = runningBalances(opening, base).map(toDetailRow);
-  return finishDrill('detail', q, account, opening, base, rows);
+  const lines = withOpening(opening, base);
+  const rows = runningBalances(NO_OPENING, lines).map(toDetailRow);
+  return finishDrill('detail', q, account, opening, lines, rows);
 }
 
 export async function voucherSummaryDataset(
@@ -367,22 +368,27 @@ export async function voucherSummaryDataset(
     drSilver: r3(num(r.dr_silver)),
     remark: txt(r.remark),
   }));
-  const rows = runningBalances(opening, base).map(toDetailRow);
-  return finishDrill('voucher-summary', q, account, opening, base, rows);
+  const lines = withOpening(opening, base);
+  const rows = runningBalances(NO_OPENING, lines).map(toDetailRow);
+  return finishDrill('voucher-summary', q, account, opening, lines, rows);
 }
 
-/** Shared totals/closing for the two drill-down views. */
+/**
+ * Shared totals/closing for the two drill-down views. `lines` already holds the Op Balance line, so the Dr/Cr
+ * totals of the footer include the opening (RP_LEDR.cs:7035-7037, :7197-7231: `num`/`num2` start with it) and the
+ * closing balance is simply Σ(Cr) - Σ(Dr) of the same lines: nothing is added a second time.
+ */
 function finishDrill(
   view: 'detail' | 'voucher-summary',
   q: AccountLedgerQuery,
   account: NonNullable<AccountLedgerResult['account']>,
   opening: MetalTriple,
-  base: DetailBase[],
+  lines: DetailBase[],
   rows: DetailRow[],
 ): AccountLedgerResult {
   const sum = (sel: (r: DetailBase) => number, dp: number) =>
     round(
-      base.reduce((t, r) => t + sel(r), 0),
+      lines.reduce((t, r) => t + sel(r), 0),
       dp,
     );
   const drAmt = sum((r) => r.drAmt, AMT);
@@ -391,9 +397,9 @@ function finishDrill(
   const crGold = sum((r) => r.crGold, WT);
   const drSilver = sum((r) => r.drSilver, WT);
   const crSilver = sum((r) => r.crSilver, WT);
-  const closeAmt = r2(opening.amount + crAmt - drAmt);
-  const closeGold = r3(opening.goldFine + crGold - drGold);
-  const closeSilver = r3(opening.silverFine + crSilver - drSilver);
+  const closeAmt = r2(crAmt - drAmt);
+  const closeGold = r3(crGold - drGold);
+  const closeSilver = r3(crSilver - drSilver);
   const totals = {
     drAmt,
     crAmt,

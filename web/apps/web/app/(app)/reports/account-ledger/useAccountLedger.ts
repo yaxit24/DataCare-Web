@@ -1,8 +1,15 @@
 'use client';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { get, downloadPdf, ApiError } from '../../../../lib/api';
 import { openDocument } from '../../../../lib/openDocument';
-import type { AccountLedgerResult, AccountLedgerView, LedgerFilters } from './types';
+import type {
+  AccountLedgerResult,
+  AccountLedgerView,
+  DetailRow,
+  LedgerDefaults,
+  LedgerFilters,
+  LedgerZoomTarget,
+} from './types';
 
 /**
  * Account Ledger controller (desktop RP_LEDR). Owns the filters, the last successful result, busy/error
@@ -12,6 +19,8 @@ import type { AccountLedgerResult, AccountLedgerView, LedgerFilters } from './ty
 export interface UseAccountLedger {
   filters: LedgerFilters;
   setFilters: (patch: Partial<LedgerFilters>) => void;
+  /** What the company decides on open: the metal type and the City, Area and State lists (RP_LEDR_Load). */
+  defaults: LedgerDefaults | null;
   result: AccountLedgerResult | null;
   error: string;
   busy: boolean;
@@ -20,6 +29,14 @@ export interface UseAccountLedger {
   ranQuery: string | null;
   run: (overrides?: Partial<LedgerFilters>) => Promise<void>;
   openVoucherDetail: (acCode: string) => Promise<void>;
+  /**
+   * DGV_DoubleClick on a Ledger Detail or Voucher Summary row (RP_LEDR.cs:10624-11119): the address of the screen
+   * that opens the row's voucher, or null when nothing opens (the Op Balance row, a family whose screen cannot open a
+   * voucher by number, or a user without the target menu's View right: then the desktop text is shown as the error).
+   */
+  zoomAddress: (row: DetailRow) => Promise<string | null>;
+  /** CLEAR_DATA (RP_LEDR.cs:4601-4650, Cancel): every selector back to its default and the grids cleared. */
+  cancel: () => void;
   print: () => void;
   excel: () => void;
   csv: () => void;
@@ -38,6 +55,13 @@ export const FINE_PRINT_QUESTION: Partial<Record<FinePrintKind, string>> = {
   'silver-fine': 'Hz Jama Udhar Silver Report',
 };
 
+/** The desktop text of a refused zoom (RP_LEDR.cs:10650). */
+export const NO_RIGHTS_ZOOM = 'You Have No Rights...';
+
+/**
+ * Every selector at its default except the two dates, which the server answers (RP_LEDR.cs:4595-4596: From = the
+ * year's opening date, To = today). The type and the six text selectors start blank (:4572, CLEAR_DATA :4611-4616).
+ */
 const DEFAULTS: LedgerFilters = {
   view: 'summary',
   acCode: '',
@@ -45,6 +69,17 @@ const DEFAULTS: LedgerFilters = {
   toDate: '',
   withZero: false,
   fineType: 'G',
+  accountType: '',
+  accountGroup: '',
+  khataNo: '',
+  refAccount: '',
+  city: '',
+  area: '',
+  state: '',
+  openingOnly: false,
+  vchSummary: false,
+  halfMonth: false,
+  goldCol: false,
 };
 
 /** Build the canonical query string from filters. Business scope is added by the server from the session. */
@@ -54,9 +89,38 @@ export function buildQuery(f: LedgerFilters): string {
   if (f.acCode.trim()) p.set('acCode', f.acCode.trim());
   if (f.fromDate) p.set('fromDate', f.fromDate);
   if (f.toDate) p.set('toDate', f.toDate);
-  if (f.withZero) p.set('withZero', 'true');
-  if (f.view === 'ageing') p.set('fineType', f.fineType);
+  if (f.view === 'ageing') {
+    p.set('fineType', f.fineType);
+    if (f.halfMonth) p.set('halfMonth', 'true');
+  }
+  // The summary is the screen the account selectors and the two balance boxes act on (AcSumm, RP_LEDR.cs:6403-6436).
+  if (f.view === 'summary') {
+    if (f.withZero) p.set('withZero', 'true');
+    if (f.openingOnly) p.set('openingOnly', 'true');
+    const text: Array<[string, string]> = [
+      ['accountType', f.accountType],
+      ['accountGroup', f.accountGroup],
+      ['khataNo', f.khataNo],
+      ['refAccount', f.refAccount],
+      ['city', f.city],
+      ['area', f.area],
+      ['state', f.state],
+    ];
+    for (const [name, value] of text) if (value.trim()) p.set(name, value.trim());
+  }
   return p.toString();
+}
+
+/**
+ * The address that opens a zoomed voucher: `?vchNo=&coBook=` (lib/voucherZoom.ts), which every zoom-capable entry
+ * screen reads; Fine Jv reads `?vch=&book=` (txn/fine-jv/page.tsx:163-171).
+ */
+export function zoomAddressOf(target: LedgerZoomTarget): string {
+  const q =
+    target.path === '/txn/fine-jv'
+      ? new URLSearchParams({ vch: target.vchNo, book: target.coBook })
+      : new URLSearchParams({ ...target.query, vchNo: target.vchNo, coBook: target.coBook });
+  return `${target.path}?${q.toString()}`;
 }
 
 /** A view that needs an account before it can run (RP_LEDR detail/voucher drill-down). */
@@ -66,6 +130,7 @@ function needsAccount(view: AccountLedgerView): boolean {
 
 export function useAccountLedger(): UseAccountLedger {
   const [filters, setFiltersState] = useState<LedgerFilters>(DEFAULTS);
+  const [defaults, setDefaults] = useState<LedgerDefaults | null>(null);
   const [result, setResult] = useState<AccountLedgerResult | null>(null);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
@@ -75,6 +140,26 @@ export function useAccountLedger(): UseAccountLedger {
 
   const setFilters = useCallback((patch: Partial<LedgerFilters>) => {
     setFiltersState((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  // RP_LEDR_Load: From = the year's opening date, To = today, "Vch Summ" ticked when the company setting says so.
+  useEffect(() => {
+    let live = true;
+    void get<LedgerDefaults>('/reports/account-ledger/defaults')
+      .then((d) => {
+        if (!live) return;
+        setDefaults(d);
+        setFiltersState((prev) => ({
+          ...prev,
+          fromDate: prev.fromDate || d.fromDate,
+          toDate: prev.toDate || d.toDate,
+          vchSummary: d.voucherSummary,
+        }));
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
   }, []);
 
   const run = useCallback(
@@ -110,14 +195,48 @@ export function useAccountLedger(): UseAccountLedger {
     [filters],
   );
 
-  // Double-click / Enter on a summary or voucher row drills into that account's detail (RP_LEDR DGV_AC
-  // double-click -> DGV_DETL).
+  // Double-click / Enter on a summary row drills into that account: the Voucher Summary when "Vch Summ" is ticked,
+  // else the Ledger Detail (RP_LEDR DGV_AC double-click, :6724-6736).
   const openVoucherDetail = useCallback(
     async (acCode: string) => {
-      await run({ view: 'detail', acCode });
+      await run({ view: filters.vchSummary ? 'voucher-summary' : 'detail', acCode });
     },
-    [run],
+    [run, filters.vchSummary],
   );
+
+  const zoomAddress = useCallback(async (row: DetailRow): Promise<string | null> => {
+    // The Op Balance row carries no voucher; a row without a book or number has nothing to open.
+    const book = String(row.book ?? '');
+    const vchNo = String(row.vchNo ?? '');
+    if (row.isOpening || !book || !vchNo) return null;
+    setError('');
+    try {
+      const target = await get<LedgerZoomTarget>(
+        `/reports/account-ledger/zoom?bookCode=${encodeURIComponent(book)}&vchNo=${encodeURIComponent(vchNo)}`,
+      );
+      return zoomAddressOf(target);
+    } catch (e) {
+      // RP_LEDR.cs:10647-10651: a View = N right answers the desktop text; any other refusal opens nothing.
+      if (e instanceof ApiError && e.status === 403) setError(NO_RIGHTS_ZOOM);
+      else if (!(e instanceof ApiError && e.status === 404)) setError('failed');
+      return null;
+    }
+  }, []);
+
+  const cancel = useCallback(() => {
+    seq.current++;
+    setFiltersState({
+      ...DEFAULTS,
+      fromDate: defaults?.fromDate ?? '',
+      toDate: defaults?.toDate ?? '',
+      vchSummary: defaults?.voucherSummary ?? false,
+    });
+    setResult(null);
+    setRanQuery(null);
+    setError('');
+    setMessage('');
+    setBusy(false);
+  }, [defaults]);
 
   const exportPath = useCallback(
     (ext: 'xlsx' | 'csv' | 'pdf'): string | null => {
@@ -175,6 +294,7 @@ export function useAccountLedger(): UseAccountLedger {
   return {
     filters,
     setFilters,
+    defaults,
     result,
     error,
     busy,
@@ -182,6 +302,8 @@ export function useAccountLedger(): UseAccountLedger {
     ranQuery,
     run,
     openVoucherDetail,
+    zoomAddress,
+    cancel,
     print,
     excel,
     csv,

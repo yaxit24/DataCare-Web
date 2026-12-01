@@ -51,7 +51,7 @@ const exec = (ctx, sql, ...params) => ctx.owner.$executeRawUnsafe(sql, ctx.tenan
 const button = (page, name) => page.getByRole('button', { name, exact: true });
 
 /** Codes/names the cases own, so cleanup is exact. */
-const CODES = ['Z100', 'Z200', 'Z300', 'Z400', 'Z500', 'Z600'];
+const CODES = ['Z100', 'Z200', 'Z300', 'Z400', 'Z500', 'Z600', 'Z700', 'Z800'];
 
 async function cleanCase(ctx) {
   await exec(
@@ -75,13 +75,19 @@ async function cleanCase(ctx) {
 async function seedAccount(ctx, code, name, extra = {}) {
   await exec(
     ctx,
-    `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GR","AC_CITY","AC_MOBILE")
-     VALUES($1,'01','01',$2,$3,$4,$5,$6)`,
+    `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GR","AC_CITY","AC_MOBILE",
+       "AC_TYPE","AC_KHATA_NO","AC_AREA","AC_STATE","AC_REF_CODE")
+     VALUES($1,'01','01',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
     code,
     name,
     extra.gr ?? 'DEBTOR',
     extra.city ?? 'RAJKOT',
     extra.mobile ?? '9000000009',
+    extra.type ?? null,
+    extra.khata ?? null,
+    extra.area ?? null,
+    extra.state ?? null,
+    extra.ref ?? null,
   );
 }
 
@@ -114,6 +120,61 @@ function yearOf() {
   const now = new Date();
   const start = now.getMonth() + 1 >= 4 ? now.getFullYear() : now.getFullYear() - 1;
   return `${start}-${start + 1}`;
+}
+
+/** The business day (Asia/Kolkata, B37): the screen's To box opens on it (RP_LEDR.cs:4596). */
+function businessToday() {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+}
+
+/** The desktop screen opens with the Op Balance row when anything precedes From; these dates bound the 2024 legs. */
+const FROM_2024 = '2024-04-01';
+const TO_2024 = '2024-04-30';
+
+/** Fill the two date boxes (they open on the year opening and today, RP_LEDR.cs:4595-4596). */
+async function setDates(page, from, to) {
+  await page.locator('#al-from').fill(from);
+  await page.locator('#al-to').fill(to);
+}
+
+/** Open Ledger Detail (or Voucher Summary) of one account for a period. */
+async function openDrill(page, view, code, from = FROM_2024, to = TO_2024) {
+  await openScreen(page);
+  await page.locator('#al-view').selectOption(view);
+  await page.getByLabel('Account', { exact: true }).fill(code);
+  await setDates(page, from, to);
+  await button(page, 'Run').click();
+  await page.waitForFunction(() => document.querySelector('[data-testid="ledger-detail-grid"]'));
+}
+
+/**
+ * Press Run (or the given key in a field) and return what the report route answered: its address and the account
+ * names, so a case judges the answer the screen received and never the rows of an earlier run still on screen.
+ */
+async function runSummary(page, trigger) {
+  const [res] = await Promise.all([
+    page.waitForResponse((r) => r.url().includes('/api/reports/account-ledger?view=summary')),
+    trigger ? trigger() : button(page, 'Run').click(),
+  ]);
+  assert.equal(res.status(), 200);
+  const body = await res.json();
+  return {
+    url: new URL(res.url()),
+    names: body.rows.map((r) => r.acName),
+    rows: body.rows,
+  };
+}
+
+/** The text of every cell of the n-th body row of the drill-down grid. */
+async function rowCells(page, n) {
+  const row = page.locator('[data-testid="ledger-detail-grid"] tbody tr').nth(n);
+  return (await row.locator('td').allInnerTexts()).map((c) => c.trim());
+}
+
+/** The footer cells of the drill-down grid. */
+async function footCells(page) {
+  const row = page.locator('[data-testid="ledger-detail-grid"] tfoot tr').first();
+  return (await row.locator('td').allInnerTexts()).map((c) => c.trim());
 }
 
 async function openScreen(page) {
@@ -265,7 +326,12 @@ export const accountLedger = {
     'web/apps/web/app/(app)/reports/account-ledger/page.tsx',
     'web/apps/web/app/(app)/reports/account-ledger/useAccountLedger.ts',
     'web/apps/web/app/(app)/reports/account-ledger/AccountLedgerGrid.tsx',
+    'web/apps/web/app/(app)/reports/account-ledger/types.ts',
     'web/apps/api/src/modules/reports/accountLedgerReport.ts',
+    'web/apps/api/src/modules/reports/accountLedgerQueries.ts',
+    'web/apps/api/src/modules/reports/accountLedgerShared.ts',
+    'web/apps/api/src/modules/reports/accountLedgerDefaults.ts',
+    'web/apps/api/src/modules/reports/ledgerZoom.ts',
     'web/apps/api/src/routes/accountLedger.ts',
     'web/apps/api/src/routes/ledgerFinePrints.ts',
     'web/apps/api/src/modules/reports/ledgerFinePrints.ts',
@@ -347,11 +413,474 @@ export const accountLedger = {
           await openScreen(page);
           await page.locator('#al-view').selectOption('detail');
           await page.getByLabel('Account', { exact: true }).fill('Z100');
+          // From opens on the year opening (U07); the legs are dated April 2024, so the period is typed.
+          await setDates(page, FROM_2024, TO_2024);
           await button(page, 'Run').click();
           await page.locator('table.grid tbody tr').first().waitFor();
           const count = await page.locator('table.grid tbody tr').count();
           assert.ok(count >= 5, `detail shows the legs (got ${count})`);
           return { observation: `detail drill shows ${count} rows`, expected: { atLeast: 5 } };
+        }),
+    ),
+    C(
+      'entry.default-dates',
+      'T01',
+      'read-only',
+      'RP_LEDR.cs:4595 {{mFromDt.Text = Conversions.ToString(DC_Main.MOp_dt);}} and :4596 {{mToDt.Text = Conversions.ToString(DC_Main.MsSysDate);}}: From opens on the year opening date, To on today (U07); Cancel resets them (CLEAR_DATA :4629-4630)',
+      async (ctx) =>
+        withCase(ctx, async () => {
+          const { page } = await ctx.session();
+          await openScreen(page);
+          const opening = `${yearOf().slice(0, 4)}-04-01`;
+          await page.waitForFunction(() => document.querySelector('#al-from')?.value);
+          assert.equal(await page.locator('#al-from').inputValue(), opening);
+          assert.equal(await page.locator('#al-to').inputValue(), businessToday());
+          // Typed dates are kept until Cancel puts the defaults back.
+          await setDates(page, FROM_2024, TO_2024);
+          await button(page, 'Cancel').click();
+          await page.waitForFunction(
+            (o) => document.querySelector('#al-from')?.value === o,
+            opening,
+          );
+          assert.equal(await page.locator('#al-to').inputValue(), businessToday());
+          return {
+            observation: 'From = year opening, To = today; Cancel restores both',
+            expected: { from: opening, to: businessToday() },
+          };
+        }),
+    ),
+    C(
+      'drill.op-balance-row',
+      'T05',
+      'read-only',
+      'RP_LEDR.cs:7023-7083 {{((DataGridView)dGV_DETL)[1, DC_Main.R].Value = "Op Balance";}}: the first row of Ledger Detail carries the balance before From as Dr/Cr, takes Sr 1, and the next voucher is Sr 2 (B111)',
+      async (ctx) =>
+        withCase(ctx, async () => {
+          await seedAlpha(ctx);
+          const { page } = await ctx.session();
+          // Z100 before 03/04/2024: Cr 100 - Dr 140 = Dr 40; gold and silver 0.
+          await openDrill(page, 'detail', 'Z100', '2024-04-03', TO_2024);
+          // Sr, Book, Vch No, Date, Party, Cr Amt, Dr Amt, Bal Amt, Cr/Dr, Cr Gold, Dr Gold, Bal Gold, Cr/Dr,
+          // Cr Silver, Dr Silver, Bal Silver, Cr/Dr, Remark.
+          const op = await rowCells(page, 0);
+          assert.deepEqual(op.slice(0, 9), [
+            '1',
+            'Op Balance',
+            '',
+            '',
+            '',
+            '',
+            '40.00',
+            '40.00',
+            'Dr',
+          ]);
+          const first = await rowCells(page, 1);
+          assert.equal(first[0], '2');
+          assert.equal(first[2], 'Z0003');
+          assert.equal(first[9], '2.500'); // Cr Gold
+          assert.equal(first[11], '2.500'); // Bal Gold
+          assert.equal(first[12], 'Cr');
+          assert.equal(
+            await page.locator('[data-testid="ledger-detail-grid"] tbody tr').count(),
+            4,
+          );
+          // The footer counts the opening row: Dr 40.00, gold Cr 2.500 / Dr 0.750 (bal 1.750 Cr), silver Dr 6.250.
+          const foot = await footCells(page);
+          assert.deepEqual(foot.slice(0, 5), ['Total', '', '40.00', '40.00', 'Dr']);
+          assert.deepEqual(foot.slice(5, 9), ['2.500', '0.750', '1.750', 'Cr']);
+          assert.deepEqual(foot.slice(9, 13), ['', '6.250', '6.250', 'Dr']);
+          // With nothing before From there is no Op Balance row and the first voucher is Sr 1.
+          await setDates(page, '2024-01-01', TO_2024);
+          await button(page, 'Run').click();
+          await page.waitForFunction(
+            () =>
+              document.querySelector('[data-testid="ledger-detail-grid"] tbody tr td:nth-child(2)')
+                ?.textContent !== 'Op Balance',
+          );
+          assert.equal((await rowCells(page, 0))[0], '1');
+          assert.equal((await rowCells(page, 0))[2], 'Z0001');
+          return {
+            observation:
+              'Op Balance is Sr 1 with Dr 40.00; the footer includes it; absent when nothing precedes From',
+            expected: { opening: '40.00 Dr', footerDr: '40.00' },
+          };
+        }),
+    ),
+    C(
+      'drill.footer-includes-opening',
+      'T05',
+      'read-only',
+      'RP_LEDR.cs:7197-7231 and :7841-7900, :7994-8040: the Dr/Cr footer of Ledger Detail and Voucher Summary starts from the Op Balance row (Mac QA 1 Dec: Cr 1,965.50 instead of 3,199.50, gold 0 instead of 8.370)',
+      async (ctx) =>
+        withCase(ctx, async () => {
+          await seedAccount(ctx, 'Z700', 'ZZ OPENING');
+          await seedLeg(ctx, 'Z700', { vchNo: 'Z7001', date: '2024-03-20', cr: 1234 });
+          await seedLeg(ctx, 'Z700', {
+            vchNo: 'Z7002',
+            date: '2024-03-21',
+            itType: 'G',
+            sign: '+',
+            fine: 8.37,
+          });
+          await seedLeg(ctx, 'Z700', { vchNo: 'Z7003', date: '2024-04-15', cr: 1965.5 });
+          const { page } = await ctx.session();
+          for (const view of ['detail', 'voucher-summary']) {
+            await openDrill(page, view, 'Z700');
+            const op = await rowCells(page, 0);
+            assert.equal(op[1], 'Op Balance', `${view}: opening row`);
+            assert.equal(op[5], '1,234.00', `${view}: opening Cr`);
+            assert.equal(op[9], '8.370', `${view}: opening gold Cr`);
+            const foot = await footCells(page);
+            assert.equal(foot[1], '3,199.50', `${view}: footer Cr Amt`);
+            assert.equal(foot[3], '3,199.50', `${view}: footer balance`);
+            assert.equal(foot[4], 'Cr');
+            assert.equal(foot[5], '8.370', `${view}: footer Cr Gold`);
+            assert.equal(foot[7], '8.370', `${view}: footer gold balance`);
+          }
+          return {
+            observation: 'footer Cr 3,199.50 and gold 8.370 in both drill-downs',
+            expected: { footerCr: '3,199.50', footerGold: '8.370' },
+          };
+        }),
+    ),
+    C(
+      'drill.balance-tiles-cr-dr',
+      'T05',
+      'read-only',
+      'RP_LEDR.cs:7038-7042 {{((DataGridView)dGV_DETL)[9, DC_Main.R].Value = "Cr";}} / "Dr": balances are a size with Cr or Dr, not a signed number (U114)',
+      async (ctx) =>
+        withCase(ctx, async () => {
+          await seedAlpha(ctx);
+          const { page } = await ctx.session();
+          await openDrill(page, 'detail', 'Z100');
+          const tile = async (id) =>
+            (await page.getByTestId(id).locator('.kpi').innerText()).trim();
+          // Z100 ends Dr 40.00, gold Cr 1.750, silver Dr 6.250; nothing precedes 01/04/2024 so the opening is 0.00.
+          assert.equal(await tile('tile-opening'), '0.00');
+          assert.equal(await tile('tile-closing'), '40.00 Dr');
+          assert.equal(await tile('tile-gold'), '1.750 Cr');
+          assert.equal(await tile('tile-silver'), '6.250 Dr');
+          // The same account from 03/04/2024 opens Dr 40.00.
+          await setDates(page, '2024-04-03', TO_2024);
+          await button(page, 'Run').click();
+          await page.waitForFunction(
+            () =>
+              document.querySelector('[data-testid="tile-opening"] .kpi')?.textContent ===
+              '40.00 Dr',
+          );
+          assert.equal(await tile('tile-closing'), '40.00 Dr');
+          return {
+            observation: 'tiles read 40.00 Dr / 1.750 Cr / 6.250 Dr, no minus sign',
+            expected: { closing: '40.00 Dr', gold: '1.750 Cr', silver: '6.250 Dr' },
+          };
+        }),
+    ),
+    C(
+      'drill.first-remark',
+      'T05',
+      'read-only',
+      'RP_LEDR.cs:6894 {{ORDER BY SR_NO}} and :7178-7181 {{dataView2[0]["VCH_REMARK"]}}: the Remark column shows the voucher first remark only (U115)',
+      async (ctx) =>
+        withCase(ctx, async () => {
+          await seedAlpha(ctx);
+          await exec(
+            ctx,
+            `INSERT INTO "REMARK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","VCH_REMARK")
+             VALUES($1,'01','01',$2,'SL','Z0003',2,'ZZ second line'),
+                   ($1,'01','01',$2,'SL','Z0003',1,'ZZ first line'),
+                   ($1,'01','01','1999-2000','SL','Z0003',0,'ZZ other year')`,
+            ctx.coYear ?? yearOf(),
+          );
+          const { page } = await ctx.session();
+          await openDrill(page, 'detail', 'Z100');
+          const row = await rowCells(page, 2); // Z0003 is the third voucher of April 2024
+          assert.equal(row[2], 'Z0003');
+          assert.equal(row[17], 'ZZ first line');
+          return {
+            observation: 'Remark shows ZZ first line only',
+            expected: { remark: 'ZZ first line' },
+          };
+        }),
+    ),
+    C(
+      'filter.summary-selectors',
+      'T02',
+      'read-only',
+      'AcSumm (RP_LEDR.cs:6408-6426): Type, Ac Group, Khata, Ref by, City, Area and State narrow the account summary; Enter in a selector runs it (:8139-8226, :9277, :9509) (G50)',
+      async (ctx) =>
+        withCase(ctx, async () => {
+          await seedAlpha(ctx);
+          await seedAccount(ctx, 'Z800', 'ZZ THETA', {
+            gr: 'CREDITOR',
+            city: 'SURAT',
+            area: 'WARD2',
+            state: 'MH',
+            khata: '20',
+            type: 'B',
+            ref: 'Z100',
+          });
+          await seedLeg(ctx, 'Z800', { vchNo: 'Z8001', date: '2024-04-20', dr: 10 });
+          const { page } = await ctx.session();
+          await openScreen(page);
+          await page.waitForFunction(() => document.querySelector('#al-from')?.value);
+          const heading = () =>
+            page.getByRole('heading', { name: 'Ledger Report', exact: true }).click();
+          const only = (a, label) => {
+            assert.ok(a.names.includes('ZZ THETA'), `${label}: ZZ THETA is listed`);
+            assert.ok(!a.names.includes('ZZ ALPHA'), `${label}: ZZ ALPHA is dropped`);
+          };
+          // The baseline lists both accounts, so the narrowing below is the selector's doing.
+          const base = await runSummary(page);
+          assert.ok(base.names.includes('ZZ THETA') && base.names.includes('ZZ ALPHA'));
+          // Type
+          await page.locator('#al-type').selectOption('B');
+          const byType = await runSummary(page);
+          assert.equal(byType.url.searchParams.get('accountType'), 'B');
+          only(byType, 'Type');
+          await page.locator('#al-type').selectOption('');
+          // City, Area, State, Khata: typed (upper-cased) and applied on Enter.
+          for (const [id, value, param] of [
+            ['#al-city', 'surat', 'city'],
+            ['#al-area', 'ward2', 'area'],
+            ['#al-state', 'mh', 'state'],
+            ['#al-khata', '20', 'khataNo'],
+          ]) {
+            await page.locator(id).fill(value);
+            const answer = await runSummary(page, () => page.locator(id).press('Enter'));
+            assert.equal(answer.url.searchParams.get(param), value.toUpperCase(), `${id} sent`);
+            only(answer, id);
+            await page.locator(id).fill('');
+          }
+          // Ac Group and Ref by (lookups: the typed text is the selector value).
+          await page.getByLabel('Ac Group', { exact: true }).fill('CREDITOR');
+          await heading();
+          const byGroup = await runSummary(page);
+          assert.equal(byGroup.url.searchParams.get('accountGroup'), 'CREDITOR');
+          only(byGroup, 'Ac Group');
+          await page.getByLabel('Ac Group', { exact: true }).fill('');
+          await page.getByLabel('Ref by', { exact: true }).fill('Z100');
+          await heading();
+          const byRef = await runSummary(page);
+          assert.equal(byRef.url.searchParams.get('refAccount'), 'Z100');
+          only(byRef, 'Ref by');
+          // A selector that matches nothing leaves an empty answer.
+          await page.getByLabel('Ref by', { exact: true }).fill('');
+          await page.locator('#al-city').fill('NOWHERE');
+          const none = await runSummary(page, () => page.locator('#al-city').press('Enter'));
+          assert.deepEqual(none.names, []);
+          return {
+            observation: 'each selector narrows the summary to ZZ THETA',
+            expected: { only: 'ZZ THETA' },
+          };
+        }),
+    ),
+    C(
+      'config.opening-balance',
+      'T15',
+      'read-only',
+      'chkOpBal (RP_LEDR.cs:6406-6407, :6408 {{A.VCH_DATE < MOp_dt}}): "Opning Balance" lists the balances before the year opening date',
+      async (ctx) =>
+        withCase(ctx, async () => {
+          await seedAccount(ctx, 'Z800', 'ZZ IOTA');
+          await seedLeg(ctx, 'Z800', { vchNo: 'Z8010', date: '2024-05-01', dr: 7 });
+          await seedLeg(ctx, 'Z800', {
+            vchNo: 'Z8011',
+            date: `${yearOf().slice(0, 4)}-04-02`,
+            dr: 5,
+          });
+          const { page } = await ctx.session();
+          await openScreen(page);
+          await page.waitForFunction(() => document.querySelector('#al-from')?.value);
+          const iota = (a) => a.rows.find((r) => r.acName === 'ZZ IOTA')?.drAmt;
+          const all = await runSummary(page);
+          assert.equal(iota(all), 12);
+          await page.getByLabel('Opning Balance').check();
+          const opening = await runSummary(page);
+          assert.equal(opening.url.searchParams.get('openingOnly'), 'true');
+          assert.equal(iota(opening), 7);
+          // The grid shows what the server answered.
+          await page.waitForFunction(() => {
+            const row = [...document.querySelectorAll('table.grid tbody tr')].find((r) =>
+              r.textContent.includes('ZZ IOTA'),
+            );
+            return row?.querySelectorAll('td')[3]?.textContent?.trim() === '7.00';
+          });
+          return {
+            observation: 'Opning Balance shows only the leg before the year opening',
+            expected: { all: 12, opening: 7 },
+          };
+        }),
+    ),
+    C(
+      'zoom.opens-voucher-screen',
+      'T05',
+      'read-only',
+      'RP_LEDR.cs:10624-10690 DGV_VCH_DoubleClick / :11120 DGV_DETL_DoubleClick: a row opens its voucher in the entry screen of its book family; the Op Balance row opens nothing (G51)',
+      async (ctx) =>
+        withCase(ctx, async () => {
+          await seedAlpha(ctx);
+          const { page } = await ctx.session();
+          // The Op Balance row opens nothing.
+          await openDrill(page, 'detail', 'Z100', '2024-04-03', TO_2024);
+          await page
+            .locator('[data-testid="ledger-detail-grid"] tbody tr[data-opening="true"]')
+            .dblclick();
+          assert.match(page.url(), /\/reports\/account-ledger/);
+          // A SALES-book row opens /txn/sales on its voucher and book.
+          await page
+            .locator('[data-testid="ledger-detail-grid"] tbody tr', { hasText: 'Z0003' })
+            .dblclick();
+          await page.waitForURL(/\/txn\/sales\?/);
+          const url = new URL(page.url());
+          assert.equal(url.searchParams.get('vchNo'), 'Z0003');
+          assert.equal(url.searchParams.get('coBook'), 'SL');
+          // The keyboard reaches the same screen from the Voucher Summary.
+          await openDrill(page, 'voucher-summary', 'Z100');
+          const row = page.locator('[data-testid="ledger-detail-grid"] tbody tr', {
+            hasText: 'Z0004',
+          });
+          await row.focus();
+          await page.keyboard.press('Enter');
+          await page.waitForURL(/\/txn\/sales\?/);
+          assert.equal(new URL(page.url()).searchParams.get('vchNo'), 'Z0004');
+          return {
+            observation:
+              'double click and Enter open /txn/sales on the voucher; Op Balance opens nothing',
+            expected: { path: '/txn/sales', vchNo: 'Z0004', coBook: 'SL' },
+          };
+        }),
+    ),
+    C(
+      'zoom.fine-jv-and-no-target',
+      'T05',
+      'read-only',
+      'RP_LEDR.cs:10788 FINE JV -> TR_CONTRA (the screen reads ?vch=&book=); a family whose web screen cannot open a voucher yet (Bank Rec, :10760) opens nothing (G51, G110)',
+      async (ctx) =>
+        withCase(ctx, async () => {
+          await seedAccount(ctx, 'Z100', 'ZZ ALPHA');
+          const books = await ctx.owner.$queryRawUnsafe(
+            `SELECT "MAIN_BOOK" AS main, min("CO_BOOK") AS book FROM "BOOK_DATA"
+              WHERE tenant_id=$1 AND "MAIN_BOOK" IN ('FINE JV','BANK REC') GROUP BY "MAIN_BOOK"`,
+            ctx.tenantId,
+          );
+          const bookOf = (main) => books.find((b) => b.main === main)?.book;
+          assert.ok(bookOf('FINE JV') && bookOf('BANK REC'), 'the seeded company has both books');
+          await seedLeg(ctx, 'Z100', {
+            vchNo: 'Z0021',
+            date: '2024-04-02',
+            book: bookOf('FINE JV'),
+            bookName: 'FINE JV',
+            cr: 5,
+          });
+          await seedLeg(ctx, 'Z100', {
+            vchNo: 'Z0022',
+            date: '2024-04-03',
+            book: bookOf('BANK REC'),
+            bookName: 'BANK REC',
+            cr: 6,
+          });
+          const { page } = await ctx.session();
+          await openDrill(page, 'detail', 'Z100');
+          // Bank Rec: no target, so nothing opens and no error is shown.
+          await page
+            .locator('[data-testid="ledger-detail-grid"] tbody tr', { hasText: 'Z0022' })
+            .dblclick();
+          await page.waitForTimeout(400);
+          assert.match(page.url(), /\/reports\/account-ledger/);
+          assert.equal(await page.getByTestId('ledger-error').count(), 0);
+          // Fine Jv keeps its own address names.
+          await page
+            .locator('[data-testid="ledger-detail-grid"] tbody tr', { hasText: 'Z0021' })
+            .dblclick();
+          await page.waitForURL(/\/txn\/fine-jv\?/);
+          const url = new URL(page.url());
+          assert.equal(url.searchParams.get('vch'), 'Z0021');
+          assert.equal(url.searchParams.get('book'), bookOf('FINE JV'));
+          return {
+            observation: 'Fine Jv opens on ?vch=&book=; Bank Rec opens nothing',
+            expected: { path: '/txn/fine-jv', vch: 'Z0021' },
+          };
+        }),
+    ),
+    C(
+      'refuse.zoom-no-rights',
+      'T06',
+      'refusal',
+      'RP_LEDR.cs:10647-10651 {{Interaction.MsgBox((object)"You Have No Rights...", ...)}}: the zoom needs the target menu View right (the user has Ledger Report but not Purchase Return)',
+      async (ctx) =>
+        withCase(ctx, async () => {
+          await seedAccount(ctx, 'Z100', 'ZZ ALPHA');
+          await exec(
+            ctx,
+            `INSERT INTO "USER_SET"(tenant_id,"CO_CODE","LC_CODE","USER_NAME","MAIN_MENU","SUB_MENU","FRM_VIEW","FRM_EDIT","FRM_DELETE","FRM_PRINT")
+             VALUES($1,'01','01',$2,'Report','Ledger Report','Y','N','N','Y')`,
+            USERS.printViewer.user,
+          );
+          const [book] = await ctx.owner.$queryRawUnsafe(
+            `SELECT min("CO_BOOK") AS book FROM "BOOK_DATA" WHERE tenant_id=$1 AND "MAIN_BOOK"='PURC RETURN'`,
+            ctx.tenantId,
+          );
+          assert.ok(book?.book, 'the seeded company has a Purchase Return book');
+          await seedLeg(ctx, 'Z100', {
+            vchNo: 'Z0031',
+            date: '2024-04-02',
+            book: book.book,
+            bookName: 'PURC RETURN',
+            dr: 9,
+          });
+          const { page } = await ctx.session(as(USERS.printViewer.user));
+          await openDrill(page, 'detail', 'Z100');
+          await page
+            .locator('[data-testid="ledger-detail-grid"] tbody tr', { hasText: 'Z0031' })
+            .dblclick();
+          const alertBox = page.getByTestId('ledger-error');
+          await alertBox.waitFor();
+          assert.equal((await alertBox.innerText()).trim(), 'You Have No Rights...');
+          assert.match(page.url(), /\/reports\/account-ledger/);
+          return {
+            observation: 'the desktop refusal text and no navigation',
+            expected: { message: 'You Have No Rights...' },
+            database: { unchanged: true },
+          };
+        }),
+    ),
+    C(
+      'layout.fits-1366',
+      'T01',
+      'read-only',
+      'the shared adaptation rule (plan §1): the selector rows and the first grid row fit 1366x768 without page scroll',
+      async (ctx) =>
+        withCase(ctx, async () => {
+          await seedAlpha(ctx);
+          const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
+          await openScreen(page);
+          await page.waitForFunction(() => document.querySelector('#al-from')?.value);
+          await button(page, 'Run').click();
+          await page.locator('table.grid tbody tr', { hasText: 'ZZ ALPHA' }).first().waitFor();
+          await ctx.shot(page, 'ledger-1366');
+          const boxes = {};
+          for (const [name, locator] of [
+            ['view', page.locator('#al-view')],
+            ['from', page.locator('#al-from')],
+            ['to', page.locator('#al-to')],
+            ['type', page.locator('#al-type')],
+            ['state', page.locator('#al-state')],
+            ['run', button(page, 'Run')],
+            ['cancel', button(page, 'Cancel')],
+            ['firstRow', page.locator('table.grid tbody tr').first()],
+          ]) {
+            boxes[name] = await locator.boundingBox();
+            const b = boxes[name];
+            assert.ok(
+              b && b.x >= 0 && b.y >= 0 && b.x + b.width <= 1366 && b.y + b.height <= 768,
+              `${name} is inside 1366x768 without scrolling: ${JSON.stringify(b)}`,
+            );
+          }
+          return {
+            observation: 'selectors, Run, Cancel and the first grid row are inside 1366x768',
+            expected: { inside: Object.keys(boxes) },
+          };
         }),
     ),
     C(

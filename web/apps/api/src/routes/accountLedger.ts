@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import {
+  accountLedgerDefaults,
   accountLedgerReport,
   parseAccountLedgerQuery,
   AccountLedgerValidationError,
@@ -7,6 +8,8 @@ import {
   type AccountLedgerResult,
   type AccountLedgerView,
 } from '../modules/reports/accountLedgerReport.js';
+import { LEDGER_ZOOM_TARGETS } from '../modules/reports/ledgerZoom.js';
+import { zoomHandler, zoomQuerySchema } from '../modules/reports/voucherZoom.js';
 import { toCsv } from '../modules/reports/reportCsv.js';
 import { renderXlsx, type XlsxColumn, type XlsxSheet } from '../modules/reports/xlsx.js';
 import { registerLedgerFinePrintRoutes } from './ledgerFinePrints.js';
@@ -19,6 +22,8 @@ import { registerLedgerFinePrintRoutes } from './ledgerFinePrints.js';
  *
  * The canonical family carries its selectors in the query:
  *   GET /reports/account-ledger            (view=summary|detail|voucher-summary|ageing, acCode?, ...)
+ *   GET /reports/account-ledger/defaults   (From = year opening, To = today, metal type, Vch Summ: RP_LEDR.cs:4595)
+ *   GET /reports/account-ledger/zoom       (the screen that opens a row's voucher: RP_LEDR.cs:10624-11119)
  *   GET /reports/account-ledger/export.pdf
  *   GET /reports/account-ledger/export.xlsx
  *   GET /reports/account-ledger/export.csv
@@ -44,6 +49,8 @@ export interface AccountLedgerRouteHelpers {
     lcCode?: string;
     coYear?: string;
   };
+  /** Whether the user may open a form: the voucher zoom checks the target menu's View right (RP_LEDR.cs:10636-10651). */
+  mayRead: (req: FastifyRequest, form: string) => Promise<boolean>;
   sendReportPdf: (
     req: FastifyRequest,
     reply: FastifyReply,
@@ -136,7 +143,7 @@ export function registerAccountLedgerRoutes(
   app: FastifyInstance,
   h: AccountLedgerRouteHelpers,
 ): void {
-  const { prisma, auth, guard, readScope, sendReportPdf } = h;
+  const { prisma, auth, guard, readScope, mayRead, sendReportPdf } = h;
   // WP-20: the JmaUdr, Gold and Silver prints. Static paths, so they win over the `:acCode` aliases below.
   registerLedgerFinePrintRoutes(app, h);
 
@@ -158,6 +165,27 @@ export function registerAccountLedgerRoutes(
     const s = readScope(req);
     return accountLedgerReport(prisma, s, q);
   };
+
+  // Form defaults (RP_LEDR.cs:4595-4596: From = the year's opening date, To = today) and the two company settings the
+  // screen reads on open. Read right, like the screen.
+  app.get('/reports/account-ledger/defaults', auth as any, async (req, reply) =>
+    reply.send(await accountLedgerDefaults(prisma, readScope(req))),
+  );
+
+  // The screen that opens the voucher of a Ledger Detail / Voucher Summary row (RP_LEDR.cs:10624-11119).
+  app.get(
+    '/reports/account-ledger/zoom',
+    { ...auth, schema: zoomQuerySchema } as any,
+    zoomHandler({
+      prisma,
+      mayRead,
+      targets: LEDGER_ZOOM_TARGETS,
+      scopeOf: (req) => {
+        const s = readScope(req);
+        return { tenantId: s.tenantId, coCode: s.coCode, lcCode: s.lcCode ?? '' };
+      },
+    }),
+  );
 
   // Canonical screen dataset (view selector in the query). Read right (a GET defaults to read/view).
   // Inputs are validated by parseAccountLedgerQuery (fail-closed 400), as every other report route does.

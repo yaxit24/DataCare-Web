@@ -100,6 +100,8 @@ export interface DetailRow {
   balSilver: number;
   silverSide: 'Cr' | 'Dr' | '';
   remark: string | null;
+  /** True on the first row of Ledger Detail / Voucher Summary, the balance brought forward (RP_LEDR.cs:7023). */
+  isOpening?: boolean;
 }
 
 export interface AgeingRow {
@@ -176,6 +178,60 @@ export function splitSigned(signed: number, dp: number): { dr: number; cr: numbe
 /** The six display components of a summary row (RP_LEDR nonzero HAVING, :6421). */
 export function summaryIsZero(money: number, gold: number, silver: number): boolean {
   return r2(money) === 0 && r3(gold) === 0 && r3(silver) === 0;
+}
+
+/** The Book column text of the balance-brought-forward row (RP_LEDR.cs:7029, :7860). */
+export const OPENING_BOOK_NAME = 'Op Balance';
+
+/** One grid line before its running balance: the shape runningBalances() and the drill-down totals read. */
+export interface LedgerLine {
+  book: string | null;
+  bookName: string | null;
+  vchNo: string | null;
+  vchType: string | null;
+  date: string | null;
+  billNo: string | null;
+  party: string | null;
+  crAmt: number;
+  drAmt: number;
+  crGold: number;
+  drGold: number;
+  crSilver: number;
+  drSilver: number;
+  remark: string | null;
+  isOpening?: boolean;
+}
+
+/**
+ * The `Op Balance` line that opens Ledger Detail and Voucher Summary (RP_LEDR.cs:7023-7083 and :7841-7900).
+ * The desktop reads the net before From once per column family and splits it into Dr and Cr magnitudes (:6887,
+ * the same Case-When split as the summary); the line exists only when the six magnitudes are not all zero
+ * (:7023). It is a real line of the grid: it takes Sr 1, its Dr/Cr go into the running totals and the footer
+ * (:7035-7037), and the vouchers after it start from its balance. Weights are rounded to three decimals and
+ * money to two before the test, so noise below the report's resolution never makes a line.
+ */
+export function openingRow(opening: MetalTriple): (LedgerLine & { isOpening: true }) | null {
+  const a = splitSigned(opening.amount, AMT);
+  const g = splitSigned(opening.goldFine, WT);
+  const s = splitSigned(opening.silverFine, WT);
+  if (a.dr + a.cr + g.dr + g.cr + s.dr + s.cr === 0) return null;
+  return {
+    isOpening: true,
+    book: null,
+    bookName: OPENING_BOOK_NAME,
+    vchNo: null,
+    vchType: null,
+    date: null,
+    billNo: null,
+    party: null,
+    crAmt: a.cr,
+    drAmt: a.dr,
+    crGold: g.cr,
+    drGold: g.dr,
+    crSilver: s.cr,
+    drSilver: s.dr,
+    remark: null,
+  };
 }
 
 /**
@@ -277,10 +333,21 @@ export function acDataScope(
   return parts.join(' AND ');
 }
 
-/** Aggregated remarks per voucher, newline-joined in SR_NO order (REMARK_DATA is one-to-many). */
+/**
+ * The voucher's remark: the FIRST REMARK_DATA row of its book, number, year and location by SR_NO. The desktop reads
+ * every remark ordered by SR_NO (RP_LEDR.cs:6894) and shows `dataView2[0]` of the voucher (:7178-7181, :7993), so a
+ * voucher with several narration lines shows the first one only. The year is part of the key because this report
+ * reads every year: a remark of another year's voucher with the same book and number is not this voucher's.
+ */
 export const REMARK_JOIN = `
   LEFT JOIN LATERAL (
-    SELECT string_agg(rk."VCH_REMARK", E'\\n' ORDER BY rk."SR_NO") AS remark
+    SELECT rk."VCH_REMARK" AS remark
       FROM "REMARK_DATA" rk
-     WHERE rk."CO_CODE"=d."CO_CODE" AND rk."CO_BOOK"=d."CO_BOOK" AND rk."VCH_NO"=d."VCH_NO"
+     WHERE rk."CO_CODE"=d."CO_CODE" AND rk."LC_CODE"=d."LC_CODE" AND rk."CO_YEAR"=d."CO_YEAR"
+       AND rk."CO_BOOK"=d."CO_BOOK" AND rk."VCH_NO"=d."VCH_NO"
+     ORDER BY rk."SR_NO"
+     LIMIT 1
   ) rem ON true`;
+
+/** The balance each column family starts from when the Op Balance row carries the opening instead. */
+export const NO_OPENING: MetalTriple = { amount: 0, goldFine: 0, silverFine: 0 };
