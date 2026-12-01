@@ -12,7 +12,7 @@ import { useCashBank } from './useCashBank';
 
 /**
  * Report -> Cash Bank: the desktop RP_CASH_BANK form in its "Cash Bank" mode (MDI_FORM.cs:8941-8950), on its own route.
- * The form opens on today's date and the CASH ON HAND account with the grid already filled (RP_CASH_BANK.cs:3105-3123).
+ * The form opens on today's date and the CASH ON HAND account with the grid already filled (RP_CASH_BANK.cs:3103-3123).
  * Enter on a date moves on (:4641-4671); Enter on Party Code or Book looks the code up, opens the help list for an
  * unknown one and fills the grid (:3613-3696, :4685-4735). Print is the AcLedger print; Excel and Cancel are the form's
  * &Excel and &Cancel, and Esc closes it (:3438).

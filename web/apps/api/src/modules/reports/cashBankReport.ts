@@ -11,7 +11,7 @@ import { dataTypeSql } from './reportDataType.js';
  *
  * The form is shared with the "Scheme Ledger" menu (MDI_FORM.cs:9452-9460), which is a Pro-edition menu and not one
  * of the 49 Lite menus; only the Cash Bank mode is built. Its one scheme rule that stays reachable here is the party
- * name of a MEMB ENTRY row (RP_CASH_BANK.cs:3247-3262).
+ * name of a MEMB ENTRY row (RP_CASH_BANK.cs:3277-3286).
  *
  * Desktop authority (unified/src/csharp/DataCareNext/RP_CASH_BANK.cs):
  *   :3080-3125  defaults: From = To = today, Party Code 00001 "CASH ON HAND", the grid is filled at once
@@ -98,7 +98,7 @@ export interface CashBankPeriod {
 export interface CashBankResult {
   account: { acCode: string; acName: string } | null;
   book: { coBook: string; bookName: string } | null;
-  /** The dates the report ran for: the query's, else today in the shop (RP_CASH_BANK.cs:3105-3113). */
+  /** The dates the report ran for: the query's, else today in the shop (RP_CASH_BANK.cs:3103-3105). */
   period: CashBankPeriod;
   /** Σ(Cr - Dr) of the account before the From date (the print's AcOpAmt) split into its Dr and Cr side. */
   opening: { drAmt: number; crAmt: number; net: number };
@@ -109,7 +109,7 @@ export interface CashBankResult {
 const sideOf = (signed: number): CrDr => (signed > 0 ? 'Cr' : signed < 0 ? 'Dr' : '');
 
 /**
- * Whether the period has a movement. The grid's "Total :" row exists only then: RP_CASH_BANK.cs:3306-3330 sits inside
+ * Whether the period has a movement. The grid's "Total :" row exists only then: RP_CASH_BANK.cs:3315-3336 sits inside
  * `if (dataTable2.Rows.Count > 0)`, so an opening row alone is not followed by a total.
  */
 export const hasMovements = (result: Pick<CashBankResult, 'rows'>): boolean =>
@@ -185,7 +185,7 @@ export function assembleCashBank(
   };
 }
 
-/** RP_CASH_BANK.cs:3498 `RptTitel = 'Cash and Bank Report From dd/MM/yyyy To dd/MM/yyyy'`. */
+/** RP_CASH_BANK.cs:3580 `RptTitel = 'Cash and Bank Report From dd/MM/yyyy To dd/MM/yyyy'`. */
 export function cashBankTitle(period: {
   fromDate?: string | null;
   toDate?: string | null;
@@ -300,7 +300,7 @@ interface RawEntry {
 }
 
 /**
- * The AC_DATA rows of the account that the desktop's two queries read (:3157-3165): the company and location, the
+ * The AC_DATA rows of the account that the desktop's two queries read (:3160-3163): the company and location, the
  * session Data Type (not for All), and the optional book. A carried opening (Balance TrFr, Year-End Close) is a
  * copy of earlier years' history and is left out, as in every reader that spans years (carriedOpening.ts).
  */
@@ -318,7 +318,7 @@ function legScope(s: CashBankScope, acCode: string, coBook: string | undefined, 
   return sql + dataTypeSql(s.dataType, 'd."DATA_TYPE"');
 }
 
-/** RP_CASH_BANK.cs:3147: Σ(Cr - Dr) of the account before the From date, as the desktop's two CASE columns. */
+/** RP_CASH_BANK.cs:3160: Σ(Cr - Dr) of the account before the From date, as the desktop's two CASE columns. */
 async function openingNet(
   tx: Tx,
   s: CashBankScope,
@@ -337,7 +337,7 @@ async function openingNet(
   return Number(rows[0]?.net ?? 0);
 }
 
-/** RP_CASH_BANK.cs:3149: the detail query, one row per voucher / ledger key / counter account. */
+/** RP_CASH_BANK.cs:3162: the detail query, one row per voucher / ledger key / counter account. */
 async function movementRows(
   tx: Tx,
   s: CashBankScope,
@@ -382,7 +382,7 @@ const voucherKey = (coBook: unknown, vchNo: unknown): string =>
   `${coBook ?? ''}\u0000${vchNo ?? ''}`;
 
 /**
- * The names the desktop reads from the voucher instead of the counter account (RP_CASH_BANK.cs:3236-3262):
+ * The names the desktop reads from the voucher instead of the counter account (RP_CASH_BANK.cs:3261-3290):
  * SALES books show SL_DATA.AC_NAME, PURCHASE books PR_DATA.AC_NAME, MEMB ENTRY books the member's name. Each is
  * limited to the session year and the report's dates, as the desktop's two prefetch queries are (:3138-3145).
  */
@@ -475,7 +475,7 @@ export async function cashBankReport(
     const book = q.bookCode ? await loadBook(tx, s, q.bookCode) : null;
     if (q.bookCode && !book)
       throw new CashBankRequestError('book-not-found', 404, { bookCode: q.bookCode });
-    // RP_CASH_BANK.cs:3105-3113: both dates start as today (MsSysDate), which on the web is the shop's day.
+    // RP_CASH_BANK.cs:3103-3105: both dates start as today (MsSysDate), which on the web is the shop's day.
     const today = businessToday();
     const period = { fromDate: q.fromDate ?? today, toDate: q.toDate ?? today };
     if (!account) {

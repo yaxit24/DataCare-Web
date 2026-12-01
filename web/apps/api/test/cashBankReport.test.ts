@@ -18,7 +18,7 @@ import {
  * Report -> Cash Bank (desktop RP_CASH_BANK, "Cash Bank" menu). Every expected figure below is worked out by hand
  * from the desktop arithmetic, never read back from the web:
  *
- *   RP_CASH_BANK.cs:3216-3231  the "Op Balance" row exists only when Dr + Cr of the opening query is not zero; its
+ *   RP_CASH_BANK.cs:3219-3246  the "Op Balance" row exists only when Dr + Cr of the opening query is not zero; its
  *                              Dr is max(Dr - Cr, 0) and its Cr max(Cr - Dr, 0) of the account before the From date;
  *   :3258-3280                 every row adds its Dr and Cr to two running sums; Bal Amt is |sumCr - sumDr| and
  *                              CrDr is "Cr" when sumCr - sumDr > 0, "Dr" when < 0, blank at 0;
@@ -141,7 +141,7 @@ describe('request parsing', () => {
   });
 });
 
-describe('Excel content (RP_CASH_BANK.cs:2357-2785)', () => {
+describe('Excel content (RP_CASH_BANK.cs:2357-2784)', () => {
   const period = { fromDate: '2024-04-01', toDate: '2024-04-30' };
   const assembled = assembleCashBank(-1000, [
     entry(250.5, { vchNo: '00007', date: '2024-04-03' }),
@@ -179,7 +179,7 @@ describe('Excel content (RP_CASH_BANK.cs:2357-2785)', () => {
     expect(sheet.rows[1]).toMatchObject({ date: '03/04/2024' });
   });
 
-  it('adds no Total : row when the period has only an opening (RP_CASH_BANK.cs:3306 is inside the movement branch)', () => {
+  it('adds no Total : row when the period has only an opening (RP_CASH_BANK.cs:3321 is inside the movement branch)', () => {
     const onlyOpening = { ...result, ...assembleCashBank(-1000, []) };
     expect(hasMovements(onlyOpening)).toBe(false);
     expect(cashBankSheet(onlyOpening).rows.map((r) => r.book)).toEqual(['Op Balance']);

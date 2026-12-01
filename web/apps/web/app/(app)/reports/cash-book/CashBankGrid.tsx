@@ -7,7 +7,7 @@ const amount = (value: number): string =>
     ? value.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
     : '';
 
-/** The columns of DGV_DETL in the desktop's order (RP_CASH_BANK.cs:3172-3201); CoBook, AcCode and MainBook are hidden. */
+/** The columns of DGV_DETL in the desktop's order (RP_CASH_BANK.cs:3178-3213); CoBook, AcCode and MainBook are hidden. */
 const COLUMNS = [
   'Sr',
   'Book',
@@ -23,7 +23,7 @@ const COLUMNS = [
 
 /**
  * The Cash Bank grid: the Op Balance row, one row per ledger entry with its running balance, and a "Total :" row
- * closing the grid when the period has a movement (RP_CASH_BANK.cs:3216-3330).
+ * closing the grid when the period has a movement (RP_CASH_BANK.cs:3219-3336).
  */
 export function CashBankGrid({ result }: { result: CashBankResult }) {
   const showTotal = result.rows.some((row) => row.kind === 'entry');

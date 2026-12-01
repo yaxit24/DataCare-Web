@@ -9,7 +9,7 @@ import { readXlsx } from './gstReport.mjs';
  *
  * RP_CASH_BANK is a READ-ONLY report here: it writes nothing, so the mutation groups T07-T10 and T12-T14 are not
  * applicable (each with its reason below). Every expected figure is worked out by hand from the desktop arithmetic
- * (RP_CASH_BANK.cs:3134-3330) over the rows these cases seed into their own accounts and books:
+ * (RP_CASH_BANK.cs:3134-3341) over the rows these cases seed into their own accounts and books:
  *
  *   account ZCASH, the report run 10/04/2024 to 20/04/2024:
  *     before From   Cr 1000.00 on 31/03/2024 (the previous year), Dr 300.00 on 05/04/2024      -> Op Balance Cr 700.00
@@ -316,7 +316,7 @@ export const cashBankReport = {
       'entry.defaults',
       'T01',
       'read-only',
-      'RP_CASH_BANK.cs:3105-3123 CLEAR_DATA: From = To = today, Party Code 00001 CASH ON HAND, the grid filled at once, the cursor in From; :1260-2084 the bottom bar Print, Excel, Cancel, Exit',
+      'RP_CASH_BANK.cs:3103-3123 CLEAR_DATA: From = To = today, Party Code 00001 CASH ON HAND, the grid filled at once, the cursor in From; :1555-1608 the bottom bar Print, Excel, Cancel, Exit',
       async (ctx) =>
         withCase(ctx, async () => {
           const { page } = await ctx.session();
@@ -430,7 +430,7 @@ export const cashBankReport = {
       'grid.running-balance',
       'T03',
       'read-only',
-      'RP_CASH_BANK.cs:3216-3330: an Op Balance row from the entries before From, Bal Amt = |sum Cr - sum Dr| with CrDr, a Total : row',
+      'RP_CASH_BANK.cs:3219-3336: an Op Balance row from the entries before From, Bal Amt = |sum Cr - sum Dr| with CrDr, a Total : row',
       async (ctx) =>
         withCase(ctx, async () => {
           await seedCashBox(ctx);
@@ -450,7 +450,7 @@ export const cashBankReport = {
       'grid.opening-only-has-no-total',
       'T03',
       'read-only',
-      'RP_CASH_BANK.cs:3306-3330: the Total : row is written inside the branch that has movement rows',
+      'RP_CASH_BANK.cs:3315-3336: the Total : row is written inside the branch that has movement rows',
       async (ctx) =>
         withCase(ctx, async () => {
           await seedCashBox(ctx);
@@ -518,7 +518,7 @@ export const cashBankReport = {
     notApplicable(
       'children',
       'T05',
-      'RP_CASH_BANK.cs:3134-3330 fills one flat grid; no row owns child rows',
+      'RP_CASH_BANK.cs:3134-3341 fills one flat grid; no row owns child rows',
       'a flat report grid has no parent/child rows to insert, reorder or copy',
     ),
     C(
@@ -584,7 +584,7 @@ export const cashBankReport = {
       'rights.excel-needs-print-right',
       'T11',
       'refusal',
-      'RP_CASH_BANK.cs:2389-2394 BtnSave_Click: UserPrint <> Y refuses with "You Have No Print Rights....."; BtnPrint_Click (:3461) tests no right',
+      'RP_CASH_BANK.cs:2389 and :2540 BtnSave_Click: UserPrint <> Y refuses with "You Have No Print Rights....."; BtnPrint_Click (:3461) tests no right',
       async (ctx) =>
         withCase(ctx, async () => {
           await seedCashBox(ctx);
@@ -633,7 +633,7 @@ export const cashBankReport = {
       'scope.other-tenant-location-and-account',
       'T11',
       'read-only',
-      'RP_CASH_BANK.cs:3157-3165: the queries are scoped to the session company, location and the one account',
+      'RP_CASH_BANK.cs:3154-3163: the queries are scoped to the session company, location and the one account',
       async (ctx) =>
         withCase(ctx, async () => {
           await seedCashBox(ctx);
@@ -685,7 +685,7 @@ export const cashBankReport = {
       'history.opening-spans-years-and-skips-the-carried-copy',
       'T15',
       'read-only',
-      'RP_CASH_BANK.cs:3147: the opening is every entry of the account before From, whatever its year; the web keeps all years in one database, where Balance TrFr copies are excluded (carriedOpening.ts)',
+      'RP_CASH_BANK.cs:3160: the opening is every entry of the account before From, whatever its year; the web keeps all years in one database, where Balance TrFr copies are excluded (carriedOpening.ts)',
       async (ctx) =>
         withCase(ctx, async () => {
           await seedCashBox(ctx);
@@ -704,7 +704,7 @@ export const cashBankReport = {
       'output.excel',
       'T16',
       'output',
-      'RP_CASH_BANK.cs:2357-2785 BtnSave_Click writes the visible grid columns under their captions, the Total : row last',
+      'RP_CASH_BANK.cs:2357-2784 BtnSave_Click writes the visible grid columns under their captions, the Total : row last',
       async (ctx) =>
         withCase(ctx, async () => {
           await seedCashBox(ctx);

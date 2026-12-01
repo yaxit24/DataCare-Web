@@ -24,7 +24,7 @@ import { renderXlsx } from '../modules/reports/xlsx.js';
  *   GET /reports/cash-book/books        the Book help list (RP_CASH_BANK.cs:4693-4702)
  *   GET /reports/cash-book/print        the AcLedger print (BtnPrint_Click :3461): the View right is enough
  *   GET /reports/cash-book/export.xlsx  the grid as Excel (BtnSave_Click :2357): the Print right ("You Have No Print
- *                                       Rights.....", :2389-2394)
+ *                                       Rights.....", :2389 and :2540)
  *   GET /reports/cash-book/export.csv   the same rows as CSV (a web addition; it also keeps the generic CSV export
  *                                       of the placeholder dataset unreachable)
  *

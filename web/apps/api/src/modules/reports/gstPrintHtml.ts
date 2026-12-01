@@ -15,7 +15,7 @@ export interface GstPrintContext {
   sectionTitle?: string;
 }
 
-/** RP_GST.cs:2142 `'YEAR : ' + Year(From) + ' / MONTH : ' + Month(To)`: the month is not zero padded. */
+/** RP_GST.cs:2136, :2190 `'YEAR : ' + Year(From) + ' / MONTH : ' + Month(To)`: the month is not zero padded. */
 export function gstPrintTitle(fromDate: string, toDate: string): string {
   return `YEAR : ${Number(fromDate.slice(0, 4))} / MONTH : ${Number(toDate.slice(5, 7))}`;
 }

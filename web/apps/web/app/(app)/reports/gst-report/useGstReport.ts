@@ -153,8 +153,8 @@ export function useGstReport(coYear: string) {
     [filters],
   );
   /**
-   * "Gstr 1", "Gstr 2" and "Gstr 3" of the desktop's Lite edition print the Crystal forms (RP_GST.cs:2640-2655,
-   * :3165-3180, :3465-3480). The screen's own buttons keep the grids, so the prints have their own: the form for the
+   * "Gstr 1", "Gstr 2" and "Gstr 3" of the desktop's Lite edition print the Crystal forms (RP_GST.cs:2640-2653,
+   * :3148-3181, :3479-3485). The screen's own buttons keep the grids, so the prints have their own: the form for the
    * dates, Book, Party and (Gstr 1) Section Type on the screen, saved as a PDF.
    */
   const printDoc = useCallback(

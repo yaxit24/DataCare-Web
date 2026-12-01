@@ -12,7 +12,7 @@ import {
 
 /**
  * Report -> Cash Bank (desktop RP_CASH_BANK, "Cash Bank" menu) against the real tables, with every expected figure
- * worked out by hand from the desktop SQL (RP_CASH_BANK.cs:3149-3165):
+ * worked out by hand from the desktop SQL (RP_CASH_BANK.cs:3154-3163):
  *
  *   opening   Σ(CR_AMT - DR_AMT) of the account before From, in the session location, for the session data type and the
  *             book filter (A blank DATA_TYPE reads as 'A'; All reads everything)

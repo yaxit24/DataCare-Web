@@ -13,7 +13,7 @@ import type { XlsxColumn, XlsxSheet } from './xlsx.js';
  * The outputs of the Cash Bank report: Excel and the print. Both are built from the one result of cashBankReport.ts
  * that the screen shows, so they cannot disagree with it.
  *
- *   Excel  RP_CASH_BANK.cs:2357-2785 writes the visible grid columns under their captions. The web writes the same
+ *   Excel  RP_CASH_BANK.cs:2357-2784 writes the visible grid columns under their captions. The web writes the same
  *          columns, the dates as dd/MM/yyyy and the "Total :" row last.
  *   Print  RP_CASH_BANK.cs:3461-3585 prints AcLedger.RPT (web/apps/api/report-specs/AcLedger.spec.json): the company
  *          and its address, the title `Cash and Bank Report From .. To ..`, the account, "Opening Balance :", one line
@@ -24,7 +24,7 @@ import type { XlsxColumn, XlsxSheet } from './xlsx.js';
 
 const AMT = PRECISION.amount;
 
-/** The grid's visible columns in the desktop's order (RP_CASH_BANK.cs:3172-3201). */
+/** The grid's visible columns in the desktop's order (RP_CASH_BANK.cs:3178-3213). */
 export const CASH_BANK_COLUMNS: XlsxColumn[] = [
   { header: 'Sr', key: 'srNo', type: 'number', format: '0', width: 6 },
   { header: 'Book', key: 'book', type: 'text', width: 22 },
@@ -40,7 +40,7 @@ export const CASH_BANK_COLUMNS: XlsxColumn[] = [
 
 /**
  * The grid's rows as flat cells. The "Total :" row closes the grid only when the period has a movement: with an opening
- * row alone the desktop adds none (RP_CASH_BANK.cs:3306 sits inside `if (dataTable2.Rows.Count > 0)`).
+ * row alone the desktop adds none (RP_CASH_BANK.cs:3321 sits inside `if (dataTable2.Rows.Count > 0)`).
  */
 export function cashBankTable(result: CashBankResult): Array<Record<string, unknown>> {
   const rows: Array<Record<string, unknown>> = result.rows.map((row) => ({

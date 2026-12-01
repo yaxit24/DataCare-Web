@@ -4,7 +4,7 @@ import { ApiError, get, getDownload } from '../../../../lib/api';
 import { openDocument } from '../../../../lib/openDocument';
 import type { CashBankFilters, CashBankResult } from './types';
 
-/** RP_CASH_BANK.cs:2389-2394: Excel needs the Print right and refuses with this text. */
+/** RP_CASH_BANK.cs:2389 and :2540: Excel needs the Print right and refuses with this text. */
 export const NO_PRINT_RIGHTS = 'You Have No Print Rights.....';
 const BASE = '/reports/cash-book';
 
@@ -98,7 +98,7 @@ export function useCashBank() {
     }
   }, []);
 
-  /** The form's first fill: the server's start state (RP_CASH_BANK.cs:3105-3123). */
+  /** The form's first fill: the server's start state (RP_CASH_BANK.cs:3103-3123). */
   useEffect(() => {
     void run({}, true);
   }, [run]);

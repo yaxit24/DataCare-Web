@@ -1835,7 +1835,7 @@ export const gstReport = {
     ...[
       [
         'output.gstr1-crystal-pdf',
-        "RP_GST.cs:1997-2160 BtnGstr1_Click prints Gstr_1.RPT; Lite's Gstr 1 button is this print (:2640-2655)",
+        "RP_GST.cs:1997-2160 BtnGstr1_Click prints Gstr_1.RPT; Lite's Gstr 1 button is this print (:2640-2653)",
         'gstr1',
         'Print Gstr 1',
         'FORM GSTR 1',
@@ -1843,7 +1843,7 @@ export const gstReport = {
       ],
       [
         'output.gstr2-crystal-pdf',
-        "RP_GST.cs:1758-1850 BtnPrint_Click prints Gstr_2.RPT; Lite's Gstr 2 button is this print (:3165-3180)",
+        "RP_GST.cs:1758-1819 BtnPrint_Click prints Gstr_2.RPT; Lite's Gstr 2 button is this print (:3148-3181)",
         'gstr2',
         'Print Gstr 2',
         'FORM GSTR 2',
@@ -1851,7 +1851,7 @@ export const gstReport = {
       ],
       [
         'output.gstr3-crystal-pdf',
-        "RP_GST.cs:2162-2207 BtnSave_Click prints GSTR_3.RPT; Lite's Gstr 3 button is this print (:3465-3480)",
+        "RP_GST.cs:2162-2207 BtnSave_Click prints GSTR_3.RPT; Lite's Gstr 3 button is this print (:3479-3485)",
         'gstr3',
         'Print Gstr 3',
         'FORM GSTR 3',

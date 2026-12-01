@@ -41,9 +41,9 @@ function inBooks(books: readonly string[], params: unknown[]): string {
 }
 
 /**
- * RP_GST.cs:2025-2124: the section combo of the screen picks the extra record selection and the heading. CDNR prints
- * its own name: the desktop's new-viewer branch labels it `Summary For B2CS(7)` (:2064-2076), a copy-and-paste slip its
- * old-viewer branch (:2062) does not make. ATADJ, EXEMP, HSN, DOCS and a blank box select every outward row.
+ * RP_GST.cs:2032-2131: the section combo of the screen picks the extra record selection and the heading. CDNR prints
+ * its own name: the desktop's new-viewer branch labels it `Summary For B2CS(7)` (:2080), a copy-and-paste slip its
+ * old-viewer branch (:2075) does not make. ATADJ, EXEMP, HSN, DOCS and a blank box select every outward row.
  */
 export function gstr1Selection(section: string | undefined): Gstr1Selection {
   const total = { title: 'Gstr 1 Total Entry', where: () => '' };
@@ -56,7 +56,7 @@ export function gstr1Selection(section: string | undefined): Gstr1Selection {
     case 'B2CL':
       return {
         title: 'Summary For B2CL(5)',
-        // The B2CL / B2CS split is 250,000 on the bill's total (RP_GST.cs:2043, :2056).
+        // The B2CL / B2CS split is 250,000 on the bill's total (RP_GST.cs:2056, :2069).
         where: (params) =>
           ` AND ${unregistered} AND ${inBooks(OUTWARD_BOOKS, params)} AND a."TOT_AMT">=250000`,
       };

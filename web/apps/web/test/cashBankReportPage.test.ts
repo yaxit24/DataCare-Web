@@ -20,7 +20,7 @@ describe('Cash Bank screen', () => {
   });
 
   it('asks the server for the start state when a box is blank', () => {
-    // RP_CASH_BANK.cs:3105-3123: today's dates and CASH ON HAND are the server's to name, never the browser's clock.
+    // RP_CASH_BANK.cs:3103-3123: today's dates and CASH ON HAND are the server's to name, never the browser's clock.
     expect(cashBankQuery({})).toBe('');
     expect(cashBankQuery({ acCode: ' ', bookCode: '', fromDate: '', toDate: '' })).toBe('');
   });

@@ -124,7 +124,7 @@ export function registerGstReportRoutes(app: FastifyInstance, helpers: GstRouteH
   /**
    * The statutory prints (RP_GST.cs BtnGstr1_Click :1997, BtnPrint_Click :1758, BtnSave_Click :2162): Gstr 1, Gstr 2 and
    * Gstr 3 as documents (PDF, or HTML with `format=html`). The desktop never tests UserPrint on these buttons, so the View
-   * right is enough here; Lite's own Gstr buttons are these prints (:2640-2655, :3165-3180, :3465-3480).
+   * right is enough here; Lite's own Gstr buttons are these prints (:2640-2653, :3148-3181, :3479-3485).
    */
   const printQuery = {
     type: 'object',
