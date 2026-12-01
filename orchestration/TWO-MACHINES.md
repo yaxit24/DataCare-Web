@@ -59,7 +59,9 @@ Claimed on 1 December 2026 (Windows had pushed nothing for 9 hours; the Mac sess
 | WP-V2F | B108, B109, U107, U108 (Contra/Fine Jv) | follow-up of merged WP-V2 |
 | WP-M1F | B110, U109, U111, U104 part (Party Opening, Address, Daily Rate) | follow-up of merged WP-M1 |
 | WP-A2F | B121, U100, U101 (shared Date Enter, messages at the top, F-key strip) | follow-up of merged WP-A2 (claimed 1 Dec, 13:00) |
-| WP-V1F | B117, B118, U116, U117 (Cash/Bank follow-ups from the Mac verification) | follow-up of merged WP-V1 (claimed 1 Dec, 13:00) |
+| WP-V1F | B117, B118, U116, U117, U122 (Cash/Bank follow-ups from the Mac verification) | follow-up of merged WP-V1 (claimed 1 Dec, 13:00) |
+| WP-X2F | B127, U125 (help everywhere, blank Enter in mandatory pickers) | follow-up of merged WP-X2 (claimed 1 Dec, 13:20) |
+| WP-C1F | B125, B126, U123, U124 (new-year stock and P&L, Lock Date box, Year Create defaults) | follow-up of merged WP-C1 (claimed 1 Dec, 13:20) |
 
 Windows continues the wave-1 order from WP-X2 onwards and skips these.
 
@@ -67,8 +69,8 @@ Windows continues the wave-1 order from WP-X2 onwards and skips these.
 
 | Machine | Packages |
 |---|---|
-| Windows | the rest of wave 1: WP-X2, WP-V1, WP-M2, WP-T1, WP-T2, WP-T4, WP-V3, WP-T3, WP-T5 (writers and screens) |
-| Mac | waves 2-3: WP-R1, WP-R3, WP-D3, WP-C3 (restore part; the Lite Soft import still needs K02) now; WP-R2, WP-D1, WP-D2, WP-P1, WP-P2 once their wave-1 dependencies merge (ORDER.md); continuous operator QA and re-test of every merge |
+| Windows | the rest of wave 1: WP-X2, WP-V1, WP-M2, WP-T1, WP-T2, WP-T4, WP-V3, WP-T3, WP-T5 (writers and screens); from 1 December 13:00 IST also WP-R2, WP-D1, WP-D2, WP-P1, WP-P2 (claimed by Windows: its wave 1 is fully running and the Mac had not started them; they start before their dependencies merge and rebase, ORDER.md) |
+| Mac | waves 2-3: WP-R1, WP-R3, WP-D3, WP-C3 (restore part; the Lite Soft import still needs K02); continuous operator QA and re-test of every merge |
 
 The Kiro rate limit is per account: if both machines use the same Kiro account, keep the total at about 3-4 concurrent
 sessions (the Mac hit "sending requests faster than your rate limit allows" with four).

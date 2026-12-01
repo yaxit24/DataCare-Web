@@ -1,11 +1,11 @@
-# WP-P1 — Print content parity (D8): purchase/sales-return/order/Wh variants, master prints, Tag Print labels
+# WP-P1 — **(Windows)** Print content parity (D8): purchase/sales-return/order/Wh variants, master prints, Tag Print labels
 
 Wave 3 — prints, restore, share (3 sessions). Generated from [`../LITE-FINISH-PLAN.md`](../LITE-FINISH-PLAN.md) on 30 November 2026; the plan is the
 source of truth — if they differ, the plan wins.
 
 | | |
 |---|---|
-| Branch | `agent/wp-p1-print-content-parity-d8-purchase-sales-r` (own worktree, from `origin/main`) |
+| Branch | `agent/wp-p1-windows-print-content-parity-d8-purchase` (own worktree, from `origin/main`) |
 | Port slot | 21 — `PARITY_TEST_PORT=55810`, `PARITY_API_PORT=55811`, `PARITY_WEB_PORT=55812`, `PARITY_TEST_PROJECT=wp-p1` |
 | Depends on | WP-T1, WP-T2, WP-T3 and WP-T4 merged ([`ORDER.md`](ORDER.md)) |
 | Files you own | (see scope) |
@@ -66,7 +66,7 @@ cd ..; python3 docs/tools/docs_check.py
 ```
 You are implementing WP-P1 of orchestration/LITE-FINISH-PLAN.md in DataCare-Web.
 Read START-HERE.md, AGENTS.md and orchestration/lite-finish/WP-P1.md (this brief) first.
-Work only in this worktree on branch agent/wp-p1-print-content-parity-d8-purchase-sales-r; use port slot 21 (PARITY_TEST_PORT=55810, API 55811, web 55812).
+Work only in this worktree on branch agent/wp-p1-windows-print-content-parity-d8-purchase; use port slot 21 (PARITY_TEST_PORT=55810, API 55811, web 55812).
 Do exactly the items in the brief, test-first, citing the desktop source for every behaviour.
 Do not edit files owned by other work packages; if you must, stop and report.
 Never push to main, force-push, reset hard, clean, or use --no-verify. Open a pull request when the gates pass; do not merge.

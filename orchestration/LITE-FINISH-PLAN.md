@@ -76,6 +76,7 @@ copy its behaviour, and record any deliberate difference (`datacare-desktop-pari
 | **Mac QA round 2** (1 Dec, `main` 6ac432dd; Claude + 3 Kiro testers driving the real screens with Playwright at 1366×768, every finding checked against the desktop source) | Remaining 30+ Lite screens: Wh Sales, Purchase Rtn, Cash/Bank (single and multi-line), Contra, Fine Jv, Party Opening, Tag Cancel, Stock Adjust, Tag Print, Only Tag Entry, Item Opening, Approval Rtn, Order Cancel, the masters, company utilities, and the Sales/Purchase/GST/Ledger/Cash Bank/Approval/Order/HuId reports. Verified: WP-X1 date guard (desktop text), WP-A2 shell on Sales, Wh Sales postings, GST report figures. 31 new findings B100–B112, U100–U111, G100–G103 (high: B100 tax by rate, B101, B104, B106, B108, B110, B112). Year Create / Balance TrFr / Lock Date wait for WP-C1. |
 | **Mac QA scenarios** (1 Dec, Claude tester, Playwright at 1366×768) | Order advance → sale, approval → sale + return, part cash/part card with discount and kasar → receipt: postings, stock, ledgers and reports close correctly. Old-gold exchange blocked (G104); purchase/return only on non-tax books (G104). New: B114–B116, U114, G104–G106. |
 | **Mac verification + counter day** (1 Dec, `main` e8bb8476) | **WP-V1 verified as an operator**: B104, B105, B106, B107, G101, B38, G60, B08, B09 pass; G102 'N' path only. Counter day (keyboard only, 6 sales incl. edit/delete/reprint, 2 purchases, 8 tags, end-of-day reports): reports agree with entries; fine, labour %, discount, kasar, card/cheque/UPI, IGST and reversals right. New: B117-B124, U115-U121, G107-G108 (high: B119, B120, B121, B122). |
+| **WP-C1 verified as an operator** (1 Dec, `main` 09f75cbf) | Lock Date (texts, voucher refusal on/before the date, edit/delete refused), CUR_USE = 'Y', Year Create + switch, Balance TrFr parties and item pcs/weights (run twice = same rows), Company edit — pass. New: B125 (new-year Stock Report empty), B126, U122-U124; G42 still open. WP-X2 merged with B32/X06/U27 partly done → B127, U125 (WP-X2F). |
 | Static desktop-vs-web audit of all 49 menus (5 audits, 28 Nov)     | 5 complete, 34 minor gaps, 10 major gaps (table below)                                                                                                                  |
 
 | Menu group                             | Complete                              | Minor gaps                                                                                      | Major gaps                                              |
@@ -210,6 +211,9 @@ Each has a default the work follows until answered, so nothing blocks on them.
 | [ ] B122 | **After Save, Sales and Purchase keep the saved bill loaded in edit mode** — no clear, no next voucher number, no print; the next keystrokes edit the saved bill. Desktop: CLEAR_DATA then BtnPrint_Click (TR_SALE.cs:16263-16264; TR_PURC.cs:13777-13778). **High.** | Mac QA 1 Dec | S | WP-T3, WP-T1 |
 | [ ] B123 | Tag Opening: Enter on the Book box submits a save (five POSTs, a 400) instead of moving on (desktop TR_TAG_OPBL.cs:11913-11930). | Mac QA 1 Dec | S | WP-M2 |
 | [ ] B124 | Tag Opening: generated tag numbers use the first letters of the item code (`stockVoucherLifecycle.ts:520`), e.g. Q5G000015 instead of the desktop's product-based prefix; BAR_DETL PR_CODE, TAG_TYPE, RATE_TYPE stay blank and TAG_SRNO 0. Desktop: TR_TAG_OPBL.cs:9777-9784, :11066-11070. | Mac QA 1 Dec | S | WP-M2 |
+| [ ] B125 | **New year after Balance TrFr: Stock Report is empty** — it reads only the session year's stock rows (`reports/stockReport/sql.ts:99`) and the carried item openings are not posted to stock, while Tag Stock still shows the open tags. Desktop posts the openings to stock (Ac_Stock.cs:11-17), so the new year opens with them. **High.** | Mac QA 1 Dec | S | WP-C1F |
+| [ ] B126 | New year: Account Summary still shows last year's income/expense accounts (SALES A/C 6,72,871 Cr, PURCHASE A/C 2,48,073 Dr). Desktop carries only balance-sheet accounts (BtmSchm.cs:2768-2785) and the new year starts them at zero (MS_YEAR.cs:1403-1406). | Mac QA 1 Dec | S | WP-C1F |
+| [ ] B127 | **B32 partial (merged in #354):** only Item Pr/Gr Code are `required`; other mandatory pickers (Purchase party `purchase/page.tsx:440`, Purchase item `PurchaseEntryForm.tsx:563`, Sales/Receipt/Sales Order party) move on from a blank code instead of opening help (desktop TR_PURC.cs:14625-14630, MS_ITEM.cs:3081-3101); LookupPicker's blank-Enter branch (~268-274) does not move focus, so optional cells outside a form keep the cursor; no case for the Purchase tag cell. | Mac QA 1 Dec | S | WP-X2F |
 
 ---
 
@@ -273,6 +277,10 @@ These are what the owner saw in the demo. They are about the operator's experien
 | [ ] U119 | Sales delete: prompt reads "Delete voucher 00009?" (not the desktop text), no "Delete Success." and focus is lost afterwards (TR_SALE.cs:16299-16392). | Mac QA 1 Dec | S | WP-T3 |
 | [ ] U120 | Sales item grid: 18 headers over 16 cells, so "Total" and "Fine" sit over the wrong columns. | Mac QA 1 Dec | S | WP-T3 |
 | [ ] U121 | (verify) Sales UPI row: typing the account code does not fill the account name. | Mac QA 1 Dec | S | WP-T3 |
+| [ ] U122 | Cash/Bank delete refused by the lock date shows "PeriodLockValidationError" instead of the desktop text (`PaymentForm.tsx:238`; TR_CASH.cs:3207-3209), and delete asks for confirmation before the lock check (desktop checks the lock first, TR_SALE.cs:16306-16316, TR_CASH.cs:3207-3216). | Mac QA 1 Dec | S | WP-V1F |
+| [ ] U123 | Lock Date box: after Enter focus leaves the box and a rejected date stays; desktop clears to the blank mask and keeps focus (DC_Main.cs:1640-1678). | Mac QA 1 Dec | S | WP-C1F |
+| [ ] U124 | Year Create opens with year and dates blank and the Start Month box visible; desktop fills the next year and 01/04–31/03 and hides the month box (MS_YEAR.cs:883, :917-919, :1035-1047). (verify) Book lists sort by code; desktop by name (DC_Main.cs:1495-1503). | Mac QA 1 Dec | S | WP-C1F |
+| [ ] U125 | **X06/U27 partial (merged in #354):** HelpDialog is used only on Party master; Address master (`addresses/page.tsx:613`) and Tag Print (`tag-print/page.tsx:996-1020`) keep the inline single-column help, and LookupPicker F1 (~100 call sites) still opens the type-ahead list; Left/Right clears the text but leaves the grid filtered (desktop clearing the text restores all rows, MS_HELP.cs:2164, :2172, :1354, :1717-1720). | Mac QA 1 Dec | M | WP-X2F |
 
 ---
 
@@ -442,17 +450,19 @@ overflow (U02 per screen).
 | WP-V2F | **(Mac)** Follow-up of merged WP-V2: Contra ledger legs by BOOK_INOUT, Fine Jv F1 fine totals, Contra/Fine Jv text case and keyboard flow | `modules/finance/contra*`, `fineJv*`, `vouchers/list.ts` (Fine Jv branch only), their pages | B108, B109, U107, U108 |
 | WP-M1F | **(Mac)** Follow-up of merged WP-M1: Party Opening locked code + clear after save + keyboard order, Address action bar, initial focus on Party Opening and Daily Rate | `finance/partyOpening.ts`, `txn/ac-opbl`, `masters/addresses`, `txn/daily-rate` | B110, U109, U111, U104 (Party Opening, Daily Rate) |
 | WP-A2F | **(Mac)** Follow-up of merged WP-A2: Enter on the shared voucher Date box advances, save refusals shown at the top, F-key strip fits | `components/VoucherChrome.tsx`, `DesktopDateInput.tsx`, the shell message area, `FormKeys.tsx` strip | B121, U100, U101 |
-| WP-V1F | **(Mac)** Follow-up of merged WP-V1: bank charges slot, cheque payee cleared, focus after save, bank-mode cheque fields | `modules/finance/cashBank*`, `PaymentForm.tsx`, bank book seed | B117, B118, U116, U117 |
+| WP-V1F | **(Mac)** Follow-up of merged WP-V1: bank charges slot, cheque payee cleared, focus after save, bank-mode cheque fields | `modules/finance/cashBank*`, `PaymentForm.tsx`, bank book seed | B117, B118, U116, U117, U122 |
+| WP-X2F | **(Mac)** Follow-up of merged WP-X2: HelpDialog on every help (Address, Tag Print, LookupPicker F1), help on blank Enter in mandatory pickers, focus moves on in optional ones, Left/Right restores all rows | `components/LookupPicker.tsx`, `components/HelpDialog.tsx`, `lib/msHelp.ts`, `masters/addresses`, `txn/tag-print` help, call sites' `required` flags | B127, U125 |
+| WP-C1F | **(Mac)** Follow-up of merged WP-C1: new-year stock and P&L start, Lock Date box focus, Year Create defaults | `modules/company/balanceTransfer*`, `reports/stockReport/sql.ts` (opening rows only), `masters/year-create`, `masters/companies` lock box | B125, B126, U123, U124 |
 
 ### Wave 2 — reports and Data Refresh (6 sessions)
 
 | WP    | Scope                                                                                                               | Owns                                                                      | Closes                       |
 | ----- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | ---------------------------- |
 | WP-R1 | **(Mac)** Ledger Report, Stock Report, Tag Stock                                                                              | `reports/account-ledger`, `stock-report`, `tag-stock` + their API modules | U07, G50, G51, G52, G55, G56, B111, U114, U115 |
-| WP-R2 | RP_ALL family: Sales, Purchase, Approval, Order reports                                                             | `modules/reports/rpAll*`, those pages                                     | B10, G53, G54, G58, B102, B103, U106 |
+| WP-R2 | **(Windows)** RP_ALL family: Sales, Purchase, Approval, Order reports                                                             | `modules/reports/rpAll*`, those pages                                     | B10, G53, G54, G58, B102, B103, U106 |
 | WP-R3 | **(Mac)** Cash Bank report (rebuild from RP_CASH_BANK) + Gst prints                                                           | new `reports/cash-book` page + API; gst docs                              | B02, G57                     |
-| WP-D1 | Data Refresh Account: enable Apply for Purchase and Sales; new families purchase-return, sales-return (recipes 1–2) | `modules/utilities/accountRefresh.ts` registry + new `*Refresh.ts`        | G45 (part), G46              |
-| WP-D2 | Data Refresh Account: order-cancel, sales-order, wholesale (+ rate cut, tour sales), wholesale-return (recipes 3–6) | new `*Refresh.ts` per family                                              | G45 (rest), G59 |
+| WP-D1 | **(Windows)** Data Refresh Account: enable Apply for Purchase and Sales; new families purchase-return, sales-return (recipes 1–2) | `modules/utilities/accountRefresh.ts` registry + new `*Refresh.ts`        | G45 (part), G46              |
+| WP-D2 | **(Windows)** Data Refresh Account: order-cancel, sales-order, wholesale (+ rate cut, tour sales), wholesale-return (recipes 3–6) | new `*Refresh.ts` per family                                              | G45 (rest), G59 |
 | WP-D3 | **(Mac)** Data Refresh Stock check (preview), Old Field classification, undo of a run                                         | `modules/utilities/stockRefresh*`, `dataRefreshOps.ts`                    | G47, G48, U103 |
 
 Data Refresh families follow the proven recipe (Purchase #327, Sales #328); each family's desktop builders, source tables, web writer and traps are in [`lite-finish/DATA-REFRESH-RECIPES.md`](lite-finish/DATA-REFRESH-RECIPES.md): extract the writer's posting into a
@@ -464,9 +474,9 @@ the stored rows cannot settle → fixture DB suite (UTC + Asia/Kolkata) → real
 
 | WP    | Scope                                                                                               | Closes                       |
 | ----- | --------------------------------------------------------------------------------------------------- | ---------------------------- |
-| WP-P1 | Print content parity (D8): purchase/sales-return/order/Wh variants, master prints, Tag Print labels | G04, G08, G10, G14, G29, G30, B116, G106 |
+| WP-P1 | **(Windows)** Print content parity (D8): purchase/sales-return/order/Wh variants, master prints, Tag Print labels | G04, G08, G10, G14, G29, G30, B116, G106 |
 | WP-C3 | **(Mac)** Data Backup restore; Lite Soft import against a real `.mdb` (K02)                                   | B12, G49                     |
-| WP-P2 | WhatsApp share button (D6)                                                                          | X03                          |
+| WP-P2 | **(Windows)** WhatsApp share button (D6)                                                                          | X03                          |
 
 ### Wave 4 — verification (Claude main agent + 3–4 sessions)
 
