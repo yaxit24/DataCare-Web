@@ -9,7 +9,7 @@ source of truth — if they differ, the plan wins.
 | Port slot | 13 — `PARITY_TEST_PORT=55730`, `PARITY_API_PORT=55731`, `PARITY_WEB_PORT=55732`, `PARITY_TEST_PROJECT=wp-m2` |
 | Depends on | WP-A2 and WP-X1 merged (adopt the shared shell and save guards) ([`ORDER.md`](ORDER.md)) |
 | Files you own | `modules/stock/*`, their pages |
-| Closes | B18, U13 (tag), U17, U18, U21, G34, G35, B20, B33, B34, U29, B112, U110, G103 |
+| Closes | B18, U13 (tag), U17, U18, U21, G34, G35, B20, B33, B34, U29, B112, U110, G103, B123, B124 |
 
 ## Context (read once)
 
@@ -38,6 +38,8 @@ source of truth — if they differ, the plan wins.
 |  [ ] B112 | **Tag Opening / Only Tag Entry write a fake component row for every tag**: one BAR_IDTL row copying the tag's own item, pieces and gross weight (`stockVoucherLifecycle.ts:636`), which then flows into BAR_CAN_IDTL, APR_IDTL and the Tag Cancel / Stock Adjust / Approval prints as an extra line. Desktop writes BAR_IDTL only from the operator's component grid rows with non-zero Pcs/Weight/KrWt/NetAmt (TR_TAG_OPBL.cs:11188-11287); a blank grid writes none. **High.** | Mac QA 1 Dec | S | WP-M2 |
 |  [ ] U110 | Only Tag Entry blank Save says "tag opening requires at least one tag line" before the desktop's "Stock item code Insert First..." (TR_TAG_OPBL.cs:10813-10819); the line message is not a desktop text. | Mac QA 1 Dec | S | WP-M2 |
 |  [ ] G103 | Only Tag Entry / Tag Opening | No stones/components grid (MSG_IDTL, 41 columns, TR_TAG_OPBL.cs:3303-3308, :3980-4472) — the operator cannot enter the diamond/stone/labour rows that belong in BAR_IDTL (:11188-11287). Fix together with B112. | M | WP-M2 |
+|  [ ] B123 | Tag Opening: Enter on the Book box submits a save (five POSTs, a 400) instead of moving on (desktop TR_TAG_OPBL.cs:11913-11930). | Mac QA 1 Dec | S | WP-M2 |
+|  [ ] B124 | Tag Opening: generated tag numbers use the first letters of the item code (`stockVoucherLifecycle.ts:520`), e.g. Q5G000015 instead of the desktop's product-based prefix; BAR_DETL PR_CODE, TAG_TYPE, RATE_TYPE stay blank and TAG_SRNO 0. Desktop: TR_TAG_OPBL.cs:9777-9784, :11066-11070. | Mac QA 1 Dec | S | WP-M2 |
 
 Shared items: `U13`: only the messages of your screens.
 

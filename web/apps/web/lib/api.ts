@@ -6,6 +6,7 @@ import {
   PageContextError,
   type PageContextTicket,
 } from './pageContext';
+import { notifyDataChanged } from './dataChanged';
 export { PageContextError } from './pageContext';
 export type { BrowserSessionContext, PageContextState, PageContextTicket } from './pageContext';
 
@@ -156,6 +157,8 @@ async function call<T = any>(
     throw new ApiError(body?.error || res.statusText, res.status, body);
   }
   if (ticket && ['/me', '/auth/refresh'].includes(routeOf(path) ?? '')) observeContext(body);
+  // U30: a successful write tells the read-only displays (the party balance banner) to read again.
+  if ((opts.method ?? 'GET').toUpperCase() !== 'GET') notifyDataChanged();
   // /context/select is an intentional transition; its caller owns explicit navigation.
   return body as T;
 }

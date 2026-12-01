@@ -229,8 +229,8 @@ route('Sales/Sales Invoice', [
   'GET /sales/approval-help',
   'GET /sales/approval-import',
   'POST /tour/:vchNo/bill',
-  // Owner decision 2B: the URD purchase book a T book's Old Gold / Silver row opens (TR_SALE.cs:18756-18842).
-  'GET /sales/urd-books',
+  'GET /sales/urd-books', // Owner decision 2B: a T book's Old Gold / Silver URD book (TR_SALE.cs:18756-18842)
+  'GET /sales/taxes', // B100: the bill tax help and a new bill's code (TR_SALE.cs:18668, :14168-14184)
 ]);
 route('Sales/Sales Quotation', [
   'POST /sales-quotations',

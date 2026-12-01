@@ -173,7 +173,7 @@ The web reads and deletes less than the desktop does, on purpose:
 `OpStk_Val` (`TR_AC_OPBL.cs:3314-3360`) moves the opening of each `BAL_GR` closing account (`CLG_AC`) to its opening
 account (`OP_AC`) with a book `017` journal voucher dated the year's opening date, and rewrites its ledger legs
 (`Contra_Ledr`, `Ac_Ledr.cs:840-848`). The desktop runs it every time the Party Opening form loads; with more than one
-location it first asks "Are You Sure To insert Opning blance Entry In Contra Data  Location Wise...?" and No stops it.
+location it first asks "Are You Sure To insert Opning blance Entry In Contra Data Location Wise...?" and No stops it.
 The web does the same when the page loads (`POST /ac-opbl/contra-opening`, the question as a browser confirm) with
 three differences:
 
@@ -229,3 +229,62 @@ follows the other rows (its own side holds the net that a save sends), because t
 - **Print after save (G101).** TR_CASH clears the form and runs BtnPrint_Click after every save (TR_CASH.cs:3098-3104);
   the web keeps the saved confirmation and shows the voucher print in the page (as Contra does). The MS_PRINT
   print/preview choice and printer settings are a local-printer mechanic (plan §1).
+
+## Lookup and help (WP-X2)
+
+The desktop has one help, the modal dialog `MS_HELP`: a code box looks the typed code up on Enter and opens the dialog
+only when the code is not found, blank included, then fills the box from the operator's pick
+(`MS_ITEM.cs:3081-3110`, `TR_PURC.cs:14619-14628`). What the web keeps and what it adds:
+
+- **Help dialog.** `web/apps/web/components/HelpDialog.tsx` is MS_HELP: a modal over the form; headers are the column aliases
+  without their type letter and the widths the call's `ColWidth`, 0 hiding a column (`MS_HELP.cs:1262-1289`); the
+  first row is current (`HelpSelect = 1`, `:1243-1258`); typing goes to the upper-cased search box under the grid
+  (`:250`, `:2280-2360`); Left and Right change the search column and clear the text (`:2162-2180`); Enter takes
+  the current row, or closes as no pick when there is none (`:2196-2222`); Esc closes (`:2236`). The search follows
+  the company's `CO_SET.HELP_SERCH` (blank = `S`, `MS_OPNCOMP.cs:787-790`) in `web/apps/web/lib/msHelp.ts`: `S` keeps the rows
+  whose current L/M column starts with the text (`:1778`), `M` those containing it (`:1887`), W columns a weight
+  range of +0.3, other columns `>= Val(text)`; `W` and `A` only move the current row. The `Like '%x%'` branch at
+  `:1672-1720` runs only after F1 in one registration's sale screen (`F1Search`, `TR_SALE.cs:17353`, `HM285NEKU`),
+  so it is not ported. A filter that matches nothing leaves the grid as it was (`Count <= 0`). The Party master's
+  helps use it; the other screens move to it in their own work packages.
+- **Type-ahead list (web addition).** `web/apps/web/components/LookupPicker.tsx` also shows the matching rows under the code box
+  while the operator types, which the desktop does not. Its first row is a preview, never a pick: Enter on a blank
+  code closes the list and moves on in an optional box, and in a box marked `required` it opens the list for a
+  pick (Item master's Pr Code and Gr Code), as a blank code opens MS_HELP on the desktop. F1, the arrows, or that
+  first Enter make the list the operator's help, and Enter then takes its current row. The list is at least 360 px
+  wide and does not wrap, in place of the dialog's `ColWidth` sum.
+  A read-only picker only shows its code: F1, focus and Enter open nothing (U113).
+- **Sidebar.** The desktop MDI marks the open form, and the opened form takes the cursor (`CurActCtrl = tVchNo`,
+  `TR_SALE.cs:13989`): a sidebar link left focused by the click counts as free focus, so the shared initial focus
+  still places the cursor (U112, `web/apps/web/lib/initialFocus.ts`). Menus that share a web path (Cash Received `/txn/receipt` and
+  Bank Received `/txn/receipt?mode=BANK`) are told apart by their query (`web/apps/web/lib/navActive.ts`).
+- **Party balance banner.** The banner over a party box is a web addition (the desktop shows `LOpAmt` per screen). It
+  writes money `0.00` with its side and a zero balance with none, as `LOpAmt` does (`TR_SALE.cs:14469-14479`), and
+  reads the ledger again after every successful save on the page (`web/apps/web/lib/dataChanged.ts`), so it never shows the figure
+  from before the save.
+
+## Sales Invoice tax cell (B100)
+
+The desktop keeps a bill's tax by code: CLEAR_DATA opens a T book (or any book when `CO_SET_NEW.ESTMATE_TAX` is 'Y')
+with `CO_SET.TAX_CODE`, '10' when blank (`TR_SALE.cs:14168-14184`, `MS_OPNCOMP.cs:704`, `:869-872`); the operator types
+a tax name in the totals grid, an unknown name opens the help of every header row (`SR_NO = 0 ORDER BY TAX_CODE`), and
+the pick sets the rate and the code (`TR_SALE.cs:18660-18724`); the save stores the code (`:15203`). The web keeps the
+same rows, default, rate and stored code, and offers the header rows as a list (name shown, code order, type-ahead)
+instead of a typed name with F1 help; the rate stays editable and keeps the code, as the desktop's cell does.
+
+An empty name changes nothing on a T book: the desktop blanks the name cell and keeps the rate and the code
+(`TR_SALE.cs:18709-18716` sets TAX FREE only when the book is not T). The web reproduces this by offering no blank
+entry on a T book while the bill has a tax. The deliberate differences:
+
+- **Empty name on a non-T book.** The desktop sets TAX FREE, 0.00 and code '00', which the save stores
+  (`TR_SALE.cs:18709-18716`). The web has no such cell event: its blank entry leaves the code blank at 0%, and the
+  operator picks TAX FREE when the code is wanted. Neither posts tax, and an estimate book writes no GST register row
+  (`Ac_Tax.cs:92-98`).
+- **The default needs a header row.** CLEAR_DATA takes the name and rate from `Rows[0]` of any `TAX_MAST` row of the
+  code, with no `SR_NO` filter (`TR_SALE.cs:14170-14175`). The web opens with the default only when the code has its
+  header row (`SR_NO = 0`); otherwise the bill opens with no tax, as when the code is missing (`:14172`). Every code the
+  Tax master saves has one (`MS_TAX.cs:1871` writes `SR_NO = 0`), and the G82 migration
+  (`20261002010000_tax_mast_parent_row`) gives one to a legacy single-row GST code 10 to 14.
+- **No list yet.** A new bill holds no tax until the book's list answers (`GET /sales/taxes`); when the list cannot be
+  read the page says why and the bill stays without tax. The desktop reads `TAX_MAST` directly in CLEAR_DATA, so it
+  has no such state.
