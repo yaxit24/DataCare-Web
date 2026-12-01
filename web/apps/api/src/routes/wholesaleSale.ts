@@ -10,19 +10,16 @@ import {
   type WholesaleBillBand,
 } from '../modules/sales/wholesaleSaleBill.js';
 import { withTxBudget } from '../modules/shared/txBudget.js';
+import {
+  registerWholesaleLinkRoutes,
+  type WholesaleLinkRouteHelpers,
+} from './wholesaleSaleLinks.js';
 
 /**
  * Wh Sales print (desktop BtnPrint_Click, TR_WH_SALE.cs:13654-13800): the print right, then WhSalesBill for a WH SALES
  * book. Kept out of `txn.ts`, whose size ceiling only tightens.
  */
-export interface WholesaleSaleRouteHelpers {
-  prisma: any;
-  auth: any;
-  guard: (
-    req: FastifyRequest,
-    reply: FastifyReply,
-    action: 'view' | 'create' | 'update' | 'delete' | 'print',
-  ) => boolean;
+export interface WholesaleSaleRouteHelpers extends WholesaleLinkRouteHelpers {
   readScope: (req: FastifyRequest) => VoucherScope;
   standardDocumentCopy: (raw: unknown, reply: FastifyReply) => string | null | undefined;
 }
@@ -64,6 +61,7 @@ export function registerWholesaleSaleRoutes(
   helpers: WholesaleSaleRouteHelpers,
 ): void {
   const { prisma, auth, guard, readScope, standardDocumentCopy } = helpers;
+  registerWholesaleLinkRoutes(app, helpers);
   app.get('/wholesale-sales/:vchNo/print', auth, async (req, reply) => {
     if (!guard(req, reply, 'print')) return;
     const q = req.query as any;

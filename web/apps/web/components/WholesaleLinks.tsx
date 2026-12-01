@@ -1,0 +1,327 @@
+'use client';
+import { useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { ApiError, get, post } from '../lib/api';
+import {
+  APPROVAL_COLUMNS,
+  APPROVAL_IMPORT_PROMPT,
+  APPROVAL_TAG_COLUMNS,
+  approvalImportLines,
+  lineFromApproval,
+  lineFromOrderTag,
+  ORDER_TAG_COLUMNS,
+  QUOTATION_COLUMNS,
+  TOUCH_MASTER_CELLS,
+  TOUCH_UPDATE_MESSAGE,
+  type HelpColumn,
+} from '../lib/wholesaleLinks';
+import {
+  blankLine,
+  isActiveLine,
+  voucherFromSaved,
+  type LineField,
+  type SavedVoucher,
+  type VoucherLine,
+  type VoucherState,
+} from '../lib/wholesaleVoucher';
+import { WholesaleLinkHelp } from './WholesaleLinkHelp';
+
+type Row = Record<string, unknown>;
+interface HelpState {
+  title: string;
+  columns: HelpColumn[];
+  rows: Row[];
+  onPick: (row: Row) => void;
+}
+export interface IssueVoucher {
+  no: string;
+  year: string;
+  book: string;
+}
+
+const message = (caught: unknown, fallback: string): string =>
+  caught instanceof ApiError
+    ? String(caught.body?.message || caught.body?.error || caught.message)
+    : fallback;
+
+/**
+ * The Wh Sales links on the screen (lib/wholesaleLinks.ts): the Apr No box and its "A" help, the "Q" quotation
+ * import, F1 on the tag column, and F1 on Touch / West % / Lbr Rate. The form keeps the voucher; this keeps the help
+ * dialog, the chosen approval and the imported quotation.
+ */
+export function useWholesaleLinks(options: {
+  enabled: boolean;
+  coBook: string;
+  latest: { current: VoucherState };
+  setVoucher: Dispatch<SetStateAction<VoucherState>>;
+  setError: (text: string) => void;
+  setStatus: (text: string) => void;
+  /** CLEAR_DATA, which the desktop runs when a quotation import is refused (:17704). */
+  clear: () => void;
+}) {
+  const { enabled, coBook, latest, setVoucher, setError, setStatus, clear } = options;
+  const [help, setHelp] = useState<HelpState | null>(null);
+  const [issue, setIssue] = useState<IssueVoucher>({ no: '', year: '', book: '' });
+  const [quotation, setQuotation] = useState<{ coBook: string; vchNo: string } | null>(null);
+  /** The element that had the focus when a help opened, so the pick returns there. */
+  const returnTo = useRef<HTMLElement | null>(null);
+
+  const open = (state: HelpState) => {
+    returnTo.current = document.activeElement as HTMLElement | null;
+    setHelp(state);
+  };
+  const close = () => {
+    setHelp(null);
+    returnTo.current?.focus();
+  };
+  const setLine = (index: number, line: VoucherLine) =>
+    setVoucher((v) => {
+      const issued = v.issued.map((current, i) => (i === index ? line : current));
+      if (isActiveLine(issued[issued.length - 1]!)) issued.push(blankLine());
+      return { ...v, issued };
+    });
+
+  async function approvalLines(no: IssueVoucher) {
+    return get<{ found: boolean; acCode: string; acName: string; lines: Row[] }>(
+      `/wholesale-sales/approval-import?aprYear=${encodeURIComponent(no.year)}&aprBook=${encodeURIComponent(
+        no.book,
+      )}&aprNo=${encodeURIComponent(no.no)}`,
+    );
+  }
+
+  /** The "A" button (btnIsuNo_Click, :16224-16247): pick an open approval; its number fills Apr No. */
+  async function openApprovals() {
+    try {
+      const rows = await get<Row[]>('/wholesale-sales/help/approvals');
+      open({
+        title: 'Approval Help',
+        columns: APPROVAL_COLUMNS,
+        rows,
+        onPick: (row) => {
+          setHelp(null);
+          const picked = { no: String(row.vchNo), year: String(row.year), book: String(row.book) };
+          setIssue(picked);
+          void importApproval(picked);
+        },
+      });
+    } catch (caught) {
+      setError(message(caught, 'approval help failed'));
+    }
+  }
+
+  /** Enter in Apr No (tIsuNo_KeyDown, :16576-16900): no open line reopens the help; Yes imports every open line. */
+  async function importApproval(no: IssueVoucher = issue) {
+    if (!no.no.trim()) return openApprovals();
+    try {
+      const found = await approvalLines(no);
+      if (!found.found) return openApprovals();
+      // :16599-16618: the party is the approval's, before the question.
+      setVoucher((v) => ({
+        ...v,
+        header: { ...v.header, acCode: found.acCode, acName: found.acName || v.header.acName },
+      }));
+      if (!window.confirm(APPROVAL_IMPORT_PROMPT)) return;
+      setVoucher((v) => ({ ...v, issued: approvalImportLines(found.lines) }));
+    } catch (caught) {
+      setError(message(caught, 'approval import failed'));
+    }
+  }
+
+  /** F1 on the tag column (:10287-10343): the approval's tags while Apr No is set, else the party's order tags. */
+  async function tagHelp(index: number) {
+    try {
+      if (issue.no.trim()) {
+        const found = await approvalLines(issue);
+        open({
+          title: 'Approval Tags',
+          columns: APPROVAL_TAG_COLUMNS,
+          rows: found.lines.filter((row) => String(row.TAG_NO ?? '').trim()),
+          onPick: (row) => {
+            close();
+            if (duplicate(index, String(row.TAG_NO))) return;
+            setLine(index, lineFromApproval(row));
+          },
+        });
+        return;
+      }
+      const acCode = latest.current.header.acCode.trim();
+      const rows = await get<Row[]>(
+        `/wholesale-sales/help/order-tags?acCode=${encodeURIComponent(acCode)}&coBook=${encodeURIComponent(coBook)}`,
+      );
+      open({
+        title: 'Order Tags',
+        columns: ORDER_TAG_COLUMNS,
+        rows,
+        onPick: (row) => {
+          close();
+          if (duplicate(index, String(row.tagNo))) return;
+          void pickOrderTag(index, row);
+        },
+      });
+    } catch (caught) {
+      setError(message(caught, 'tag help failed'));
+    }
+  }
+
+  /** :9995-9997: the same tag on another row is refused. */
+  function duplicate(index: number, tagNo: string): boolean {
+    const clash = latest.current.issued.some(
+      (line, i) => i !== index && line.tagNo.trim().toUpperCase() === tagNo.trim().toUpperCase(),
+    );
+    if (clash) setError('Duplicate Tag No');
+    return clash;
+  }
+
+  async function pickOrderTag(index: number, order: Row) {
+    let tag: Row | undefined;
+    try {
+      const rows = await get<Row[]>(
+        `/lookup/available-tags?q=${encodeURIComponent(String(order.tagNo))}&limit=5`,
+      );
+      tag = (rows ?? []).find(
+        (row) =>
+          String(row.code ?? row.TAG_NO ?? '') === String(order.tagNo) &&
+          Number(row.VCH_SRNO ?? 0) === Number(order.vchSrno ?? 0),
+      );
+    } catch {
+      // The order row's own figures stand; the save resolves the tag.
+    }
+    setLine(index, lineFromOrderTag(order, tag));
+  }
+
+  /** The "Q" button (BtnQtion_Click, :17432-17960), Add mode only: a quotation's header and lines into the bill. */
+  async function openQuotations() {
+    try {
+      const rows = await get<Row[]>('/wholesale-sales/help/quotations');
+      open({
+        title: 'Quotation',
+        columns: QUOTATION_COLUMNS,
+        rows,
+        onPick: (row) => {
+          setHelp(null);
+          void importQuotation(String(row.book), String(row.vchNo));
+        },
+      });
+    } catch (caught) {
+      setError(message(caught, 'quotation help failed'));
+    }
+  }
+
+  async function importQuotation(book: string, vchNo: string) {
+    try {
+      const view = await get<SavedVoucher>(
+        `/wholesale-sales/quotation-import?qtBook=${encodeURIComponent(book)}&qtNo=${encodeURIComponent(vchNo)}`,
+      );
+      const vchDate = latest.current.header.vchDate;
+      const loaded = voucherFromSaved(view);
+      // The bill keeps its own date (the import does not set mVchDate) and is a new voucher.
+      setVoucher({ ...loaded, header: { ...loaded.header, vchDate }, version: '' });
+      setQuotation({ coBook: book, vchNo: view.voucherNo });
+      setStatus(`Quotation ${view.voucherNo} imported`);
+    } catch (caught) {
+      clear();
+      setError(message(caught, 'quotation import failed'));
+    }
+  }
+
+  /** F1 on Touch, West % or Lbr Rate of an issue line (:10345-10382). */
+  async function touchMaster(field: LineField, line: VoucherLine) {
+    const column = TOUCH_MASTER_CELLS[field];
+    if (!column) return false;
+    try {
+      const result = await post<{ message: string }>('/wholesale-sales/touch', {
+        acCode: latest.current.header.acCode.trim(),
+        itCode: line.itCode.trim(),
+        column,
+        value: line[field],
+        touch: line.touch,
+      });
+      setStatus(result.message || TOUCH_UPDATE_MESSAGE);
+    } catch (caught) {
+      setError(message(caught, 'touch update failed'));
+    }
+    return true;
+  }
+
+  const dialog = help ? (
+    <WholesaleLinkHelp
+      title={help.title}
+      columns={help.columns}
+      rows={help.rows}
+      onPick={help.onPick}
+      onClose={close}
+    />
+  ) : null;
+
+  const reset = () => {
+    setIssue({ no: '', year: '', book: '' });
+    setQuotation(null);
+    setHelp(null);
+  };
+
+  return {
+    enabled,
+    dialog,
+    issue,
+    setIssue,
+    quotation,
+    reset,
+    openApprovals,
+    importApproval,
+    openQuotations,
+    tagHelp,
+    touchMaster,
+  };
+}
+
+/** The Apr No box with its "A" help and the "Q" button, beside the voucher header. */
+export function WholesaleLinkFields({
+  links,
+  canImportQuotation,
+  testId,
+}: {
+  links: ReturnType<typeof useWholesaleLinks>;
+  canImportQuotation: boolean;
+  testId: string;
+}) {
+  if (!links.enabled) return null;
+  return (
+    <>
+      <div className="field">
+        <label htmlFor={`${testId}-apr-no`}>Apr No</label>
+        <div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
+          <input
+            id={`${testId}-apr-no`}
+            value={links.issue.no}
+            style={{ width: 80 }}
+            onChange={(event) => links.setIssue({ ...links.issue, no: event.target.value })}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' || event.key === 'F1') {
+                event.preventDefault();
+                if (event.key === 'F1') void links.openApprovals();
+                else void links.importApproval();
+              }
+            }}
+          />
+          <button
+            type="button"
+            className="ghost"
+            title="Approval Help"
+            onClick={() => void links.openApprovals()}
+          >
+            A
+          </button>
+          <button
+            type="button"
+            className="ghost"
+            title="Quatation"
+            disabled={!canImportQuotation}
+            onClick={() => void links.openQuotations()}
+          >
+            Q
+          </button>
+        </div>
+      </div>
+      {links.dialog}
+    </>
+  );
+}
