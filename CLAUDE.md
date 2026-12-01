@@ -38,6 +38,11 @@ merges. Pick its rows up like any other; see [`orchestration/TWO-MACHINES.md`](o
 [`orchestration/TWO-MACHINES.md`](orchestration/TWO-MACHINES.md): never change code under `web/`, add findings only
 in the Mac ID ranges, merge only your own docs-only plan PRs.
 
+**The comparison lead (Win(2)).** The owner opened you on the laptop that runs the real desktop (Pro). Follow
+[`orchestration/DESKTOP-COMPARE.md`](orchestration/DESKTOP-COMPARE.md): test only in a desktop test company, never
+change code under `web/`, let Kiro testers do the comparisons, file confirmed findings in the Win(2) ID range
+(B200+, U200+, G200+, X200+) through docs-only PRs.
+
 **An implementation session.** You were given one work package. Follow its brief and `AGENTS.md`; open a pull
 request; do not merge.
 
