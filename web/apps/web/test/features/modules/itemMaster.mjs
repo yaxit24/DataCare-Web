@@ -497,6 +497,63 @@ export const itemMaster = {
         }),
     ),
     C(
+      'lookup.blank-enter-opens-help',
+      'T04',
+      'read-only',
+      'B32: tPrCode_KeyDown (:3081-3110) looks the typed code up; a blank code is not found, so MS_HELP opens and the box is filled only from a pick (MS_HELP Enter takes the current row, MS_HELP.cs:2196-2222). The list shown on focus is not that help: a blank Enter used to fill the first product (DM DIAMOND in the 1 Dec business test). At 1366x768 the list is wider than the code box (U28)',
+      async (ctx) =>
+        withMasters(ctx, async () => {
+          const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
+          await openScreen(page);
+          const product = label(page, 'Pr Code');
+          const box = product.locator('xpath=..');
+          // The list the box opens on focus.
+          await box.locator('b').first().waitFor();
+          await product.press('Enter');
+          // Still blank, still in the box, the help open (the desktop dialog).
+          await page.waitForFunction(
+            () =>
+              document.activeElement?.getAttribute('aria-label') === 'Pr Code' &&
+              document.querySelector('[aria-label="Pr Code"]')?.parentElement?.dataset
+                .lookupOpen === 'true',
+          );
+          assert.equal(await product.inputValue(), '', 'a blank Enter picks nothing');
+          const first = (await box.locator('b').first().innerText()).trim();
+          const widths = await box.evaluate((el) => ({
+            box: el.querySelector('input').getBoundingClientRect().width,
+            list: el.querySelector('input + div').getBoundingClientRect().width,
+            wrapped: [...el.querySelectorAll('input + div > div')].some(
+              (row) => row.getBoundingClientRect().height > 40,
+            ),
+          }));
+          assert.ok(widths.list >= 360, `list ${widths.list}px wide`);
+          assert.ok(widths.list > widths.box, 'the list is wider than its code box');
+          assert.equal(widths.wrapped, false, 'no row wraps');
+          // Enter in the open help takes its current row, as MS_HELP does.
+          await product.press('Enter');
+          await page.waitForFunction(
+            () => document.activeElement?.getAttribute('aria-label') === 'Gr Code',
+          );
+          assert.equal(await product.inputValue(), first);
+          // The group box too: a blank Enter opens its help and fills nothing.
+          const group = label(page, 'Gr Code');
+          await group.press('Enter');
+          await page.waitForFunction(
+            () =>
+              document.querySelector('[aria-label="Gr Code"]')?.parentElement?.dataset
+                .lookupOpen === 'true',
+          );
+          assert.equal(await group.inputValue(), '');
+          assert.equal(await focusedId(page), 'Gr Code');
+          return {
+            observation: `blank Enter kept Pr Code blank and opened the help (${widths.list}px over a ${widths.box}px box); the next Enter picked ${first}`,
+            expected:
+              'no pick on a blank Enter; the help opens; Enter in the help picks its current row',
+          };
+        }),
+    ),
+    C(
       'lookup.helps-and-question',
       'T04',
       'read-only',

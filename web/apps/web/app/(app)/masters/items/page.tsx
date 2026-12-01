@@ -560,6 +560,7 @@ export default function ItemMasterPage() {
                   value={fields.productCode}
                   placeholder=""
                   resolveTypedCode
+                  required
                   onChange={(code) =>
                     setFields((f) => ({
                       ...f,
@@ -603,6 +604,7 @@ export default function ItemMasterPage() {
                   value={fields.groupCode}
                   placeholder=""
                   resolveTypedCode
+                  required
                   onChange={(code) =>
                     setFields((f) => ({
                       ...f,
