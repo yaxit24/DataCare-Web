@@ -429,7 +429,6 @@ route('Transaction/Stock In', [
   'PUT /stock/in/:vchNo',
   'DELETE /stock/in/:vchNo',
 ]);
-
 route('Cash / Bank/Receipt', [
   'POST /receipts',
   'GET /receipts/list',
@@ -483,6 +482,7 @@ route('Cash / Bank/Account Opening Bal', [
 ]);
 route('Cash / Bank/Fine JV (metal transfer)', [
   'POST /fine-jv',
+  'GET /fine-jv/list',
   'GET /fine-jv/:vchNo',
   'GET /fine-jv/:vchNo/print',
   'PUT /fine-jv/:vchNo',

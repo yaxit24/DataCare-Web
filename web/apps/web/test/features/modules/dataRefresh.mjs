@@ -493,6 +493,14 @@ async function checkFamily(page, family) {
 async function accountFamilyLifecycle(ctx, family, after) {
   const spec = ACCOUNT_FAMILIES[family];
   const operation = `data-refresh-account-${family}`;
+  // B108: Contra_Ledr posts a Contra book's ledger legs only when BOOK_INOUT is 'O' (Ac_Ledr.cs:842, :844). The Contra
+  // family damages and repairs those legs (and its undo puts them back), and the catalogue's CON is seeded inward, so
+  // the book is made outward first.
+  if (family === 'contra')
+    await exec(
+      ctx,
+      `UPDATE "BOOK_DATA" SET "BOOK_INOUT"='O' WHERE tenant_id=$1 AND "CO_BOOK"='CON'`,
+    );
   const { page } = await ctx.session(as(USERS.admin.user, operation));
   await openScreen(page);
   const today = new Date();

@@ -300,6 +300,50 @@ double-clicked (`:4663-4666`), stays out of the web.
   the web keeps the saved confirmation and shows the voucher print in the page (as Contra does). The MS_PRINT
   print/preview choice and printer settings are a local-printer mechanic (plan §1).
 
+## Contra and Fine Jv: book direction, F1 help, keys and typed text
+
+- **Ledger legs follow the book's direction.** `Contra_Ledr` inserts the AC_DATA legs of a Contra voucher only for a
+  book that is `MAIN_BOOK` `CONTRA` with `BOOK_INOUT` `O` (`Ac_Ledr.cs:842`, `:844`), and the Fine Jv legs only for a
+  `FINE JV` book with `I` (`:846`, `:848`); `Contra_Rojmel` (`Ac_Rojmel.cs:336-344`) and `Vch_Remark` have no such
+  condition. The web does the same on every save, edit and Data Refresh check. This is not an adaptation, it is
+  recorded because it surprises: the desktop's own default Contra book ("Contra Entry 1", `MS_UPDATE.cs:19789`) is
+  inward, and so is the web's seeded `CON`, so a Contra saved there reaches the day book and the print but not the
+  ledger until the book is set to Outword in Books.
+- **F1 help.** The desktop's help window (`TR_CONTRA.cs:3135-3156`) is a panel under the form, as on every web voucher
+  screen: one line per voucher, account and description with the summed CrFine and DrFine (CrAmt and DrAmt on Contra),
+  Up and Down move between the lines and Load opens the voucher. Three differences, all deliberate:
+  - The web returns the Fine Jv help a page of vouchers at a time (`GET /fine-jv/list`: `coBook` required, `limit` and
+    `after` optional, nothing else accepted) with the full identity of every line, as the engineering standards require
+    of a list; the screen reads the pages until there are no more, so the operator sees the whole book as in the
+    desktop's window. The fines travel as exact decimal text (`CR_FINE` and `DR_FINE` are NUMERIC(14,3)), never a float.
+  - The account name is looked up once per row, the voucher's location first. The desktop joins `AC_MAST` on company
+    and code alone (`:3140`) and numbers account codes per location (`MS_ACCT.cs:6016-6026`, `:6247-6260`), so a code
+    held at two locations is joined twice: its sums double when the two names agree, and the voucher's line appears once
+    per name when they differ. The web keeps the business outcome, not the join (desktop handbook section 8).
+  - The lines of one voucher are ordered by account name and description; the desktop orders by voucher number only
+    and leaves the order within a voucher to the server.
+
+  A FINE JV book of either direction is listed, reopened and printed: the desktop tests only `FormMainBook` (`:3135-3137`)
+  and reads `CONTRA_DATA` with no condition on `BOOK_INOUT` (`:2467`). Only posting needs the inward book (`Ac_Ledr.cs:846`).
+  The web's recent-voucher list, which the desktop does not have, shows the weight a Fine Jv moved as its Total
+  (`web/apps/api/src/modules/vouchers/list.ts`, the Fine Jv branch the work package owns), as exact decimal text.
+
+- **Fine Jv grid.** The web grid starts with two rows (the desktop with one and adds a row at the last DrFine), so
+  changing row 1's side re-derives the later rows' sides; the desktop gives a row the opposite of row 1's side only at
+  the moment it adds the row (`CommPassAdd`, `TR_CONTRA.cs:1526-1545`). A voucher that reopens with later rows on both
+  sides of row 1 keeps the sides it was saved with. Row 1 of that voucher shows both sums (`:2467`, `:2500-2517`) in two
+  read-only boxes, because they are derived from the other rows, and the cursor stops in them as in every row: Enter on
+  Item Type enters row 1's Cr/Dr (`:3419-3429`), which stays editable (only rows below row 1 are read-only, `:1625-1631`),
+  and Enter then walks Cr/Dr, AcCode, It Desc, CrFine, DrFine and on to row 2 (`:2032-2068`). Editing row 1's side in
+  that voucher changes the cell only, as on the desktop, whose Save writes from grid row 2 and never from row 1 (`:2761`).
+- **Typed text.** `TR_CONTRA_KeyPress` (`TR_CONTRA.cs:2621-2633`) upper-cases each key and swallows the apostrophe, so
+  the form can hold no other description. The screen applies the rule as the operator types, and the Contra and Fine Jv
+  writers apply it to every description they are sent (`contraTyped` in `@datacare/core`), so a voucher posted by another
+  client holds the same text. Two limits: an account name is master data, copied as the master holds it, and is not
+  passed through the rule; and text that is already saved is not rewritten by anything but a save of that voucher, which
+  applies the rule to the text it sends (a voucher saved lower case by an earlier version becomes capitals the next
+  time it is saved, as if it had been retyped on the desktop form).
+
 ## Lookup and help (WP-X2)
 
 The desktop has one help, the modal dialog `MS_HELP`: a code box looks the typed code up on Enter and opens the dialog

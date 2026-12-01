@@ -206,8 +206,9 @@ describe('route policy registry', () => {
     // Data Refresh > Stock check (WP-D3) adds its per-area voucher list GET /utilities/data-refresh/stock/:area/vouchers: 863.
     // Data Refresh undo of an applied run (WP-D3) adds POST /utilities/data-refresh/runs/:runId/undo: 864.
     // The Stock and Old Field checks are read over GET /utilities/data-refresh/checks/:id, which writes nothing: 865.
-    expect(routes).toHaveLength(865);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(865);
+    // WP-V2F adds the Fine Jv F1 list GET /fine-jv/list (TR_CONTRA.cs:3135-3156, B109): 866.
+    expect(routes).toHaveLength(866);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(866);
 
     const policies = routes.map((route) => ({
       ...route,
