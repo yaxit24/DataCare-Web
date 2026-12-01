@@ -2,12 +2,12 @@
  * One PR_IDTL row of the purchase stone/diamond sub-grid (TR_PURC.cs:13211-13243), keyed by the parent line's RowSrNo
  * (its OLD_SRNO, :13222; B30) plus ISR_NO. Kept out of `purchase.ts` (size ceiling).
  */
+import { round } from '@datacare/core';
 import type { PurchaseStoneInput } from './purchase.js';
 import { stoneRowIsWritten } from './purchaseBookRules.js';
 
 const text = (value: unknown): string => String(value ?? '').trim();
 const num = (value: unknown): number => (value == null ? 0 : Number(value));
-const round2 = (n: number): number => Math.round((n + Number.EPSILON) * 100) / 100;
 
 export function purchaseStoneRows(p: {
   key: Record<string, unknown>;
@@ -47,10 +47,10 @@ export function purchaseStoneRows(p: {
     IT_CON_PRC: num(stone.conPct), // [15] :13234
     IT_RATE_TYPE: text(stone.rateType).slice(0, 1) || null, // [16] :13235
     IT_RATE: num(stone.rate), // [17] :13236
-    IT_AMT: round2(num(stone.amount)), // [18] :13237
+    IT_AMT: round(num(stone.amount), 2), // [18] :13237
     IT_LBR_RATE: num(stone.lbrRate), // [19] :13238
-    IT_LBR_AMT: round2(num(stone.lbrAmount)), // [20] :13239
-    IT_NET_AMT: round2(num(stone.netAmount)), // [21] :13240
+    IT_LBR_AMT: round(num(stone.lbrAmount), 2), // [20] :13239
+    IT_NET_AMT: round(num(stone.netAmount), 2), // [21] :13240
     IT_CON_WT: num(stone.conWt), // [22] :13241
     IT_TYPE: text(stone.itType).slice(0, 1) || null, // [23] :13242
     // Karigar side of the same stone (the desktop's shared TblIdtl block). A job-work settlement
