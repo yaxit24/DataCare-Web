@@ -6,6 +6,7 @@ import {
   type TagCancelTotals,
 } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
+import { businessNow, businessToday } from '../shared/businessClock.js';
 import { formatVoucherNo, nextVoucherNoTx, type VoucherScope } from '../vouchers/numbering.js';
 import {
   assertFiscalDateTx,
@@ -225,16 +226,10 @@ async function resolveBookTx(
   };
 }
 
-function todayIso(): string {
-  const now = new Date();
-  const pad = (value: number) => String(value).padStart(2, '0');
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-}
-
 function businessDate(value: unknown): { date: Date; iso: string } {
   let raw: string;
   try {
-    raw = value == null || String(value).trim() === '' ? todayIso() : toIsoDate(value);
+    raw = value == null || String(value).trim() === '' ? businessToday() : toIsoDate(value);
   } catch {
     throw new TagCancelValidationError('voucher date is missing or invalid');
   }
@@ -1268,7 +1263,7 @@ export async function deleteTagCancel(
     const { lines } = await savedLinesTx(tx, scope, voucherNo);
     await lockTagsTx(tx, scope, savedTagNos(lines));
     const restores = await tagStockRestoresTx(tx, scope, lines);
-    const at = new Date();
+    const at = businessNow();
     for (const row of deleteAuditRows(
       book,
       lines,

@@ -1,4 +1,5 @@
 import { withTxBudget } from '../shared/txBudget.js';
+import { businessNow, voucherDate } from '../shared/businessClock.js';
 import { formatVoucherNo, nextVoucherNoTx, type VoucherScope } from '../vouchers/numbering.js';
 import {
   assertPeriodOpen,
@@ -532,7 +533,7 @@ export async function saveKarigarRepairIssue(
       'card account is required when card amount is non-zero',
     );
   }
-  const vchDate = input.vchDate ? new Date(input.vchDate) : new Date();
+  const vchDate = voucherDate(input.vchDate);
   if (Number.isNaN(vchDate.getTime())) {
     throw new RepairWorkflowValidationError('voucher date is invalid');
   }
@@ -930,7 +931,7 @@ export async function deleteKarigarRepairIssue(
     await insertRowTx(tx, 'DELETE_DATA', scope.tenantId, {
       ...repairVoucherKey(scope, voucherNo),
       VCH_DATE: existing.VCH_DATE,
-      DELETE_DATE: new Date(),
+      DELETE_DATE: businessNow(),
       VCH_TYPE: policy.vchType,
       BOOK_NAME: policy.mainBook,
       AC_CODE: existing.AC_CODE,

@@ -20,6 +20,7 @@ import {
 import { DESKTOP_MESSAGES } from '../shared/desktopMessages.js';
 import { readTagStonesTx, tagStoneItemCodes, tagStoneRows } from './tagOpeningStones.js';
 import { withTxBudget } from '../shared/txBudget.js';
+import { businessToday } from '../shared/businessClock.js';
 import { assertPeriodOpen, insertRowTx, postVoucherTx } from '../posting/posting.js';
 import { fineFor, type FineWorkflow } from '../shared/finePolicy.js';
 import {
@@ -116,7 +117,6 @@ type WriteContext = {
 const n = (value: unknown): number => (value == null || value === '' ? 0 : Number(value));
 const text = (value: unknown): string => String(value ?? '').trim();
 const r2 = (value: number): number => Math.round((value + 1e-9) * 100) / 100;
-const today = (): string => new Date().toISOString().slice(0, 10);
 
 function completeScope(scope: VoucherScope): asserts scope is CompleteScope {
   if (!scope.tenantId || !scope.coCode || !scope.lcCode || !scope.coYear || !scope.coBook) {
@@ -127,7 +127,8 @@ function completeScope(scope: VoucherScope): asserts scope is CompleteScope {
 }
 
 function businessDate(value: Date | string | undefined): { date: Date; iso: string } {
-  const raw = value instanceof Date ? value.toISOString().slice(0, 10) : text(value) || today();
+  const raw =
+    value instanceof Date ? value.toISOString().slice(0, 10) : text(value) || businessToday();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
     throw new StockVoucherValidationError('voucher date is missing or invalid');
   }

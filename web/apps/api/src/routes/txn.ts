@@ -3,6 +3,7 @@ import { saleResidualInput } from '../modules/sales/saleResiduals.js';
 import { chooseSaleTemplate } from '../modules/sales/salePrintChoice.js';
 import { SessionReadSnapshotError } from '../modules/auth/sessionContextReadSnapshot.js';
 import { isTransactionTimeout, withTxBudget } from '../modules/shared/txBudget.js';
+import { businessWallClock } from '../modules/shared/businessClock.js';
 import {
   getSaleReturnLabourReplayState,
   observeSaleReturnLabourReplayCode,
@@ -1828,7 +1829,8 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
           'invalid-input',
           'The numeric-update request contains unsupported fields.',
         );
-      const auditTime = new Date().toISOString().slice(0, 19);
+      const clock = businessWallClock(); // the shop's clock (B37)
+      const auditTime = `${clock.date}T${clock.seconds}`;
       const result = await updateSaleReturnNumeric(
         prisma,
         savedReturnScope(req),
