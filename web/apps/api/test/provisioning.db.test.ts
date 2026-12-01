@@ -88,7 +88,8 @@ d('company provisioning produces a postable company', () => {
         CO,
       ),
     );
-    expect(rows.length).toBe(38);
+    // + BRC/BPY, the BANK REC / BANK PAY books (B106): 40.
+    expect(rows.length).toBe(40);
     // Three legs per book (1 = control/sales, 2 = cash/bank, 3 = round-off), except the cash books.
     // RCT, PAY and ORC (order cancel, N233) carry the cash-book layout, 1 = cash and 2 = kasar: Ac_Ledr.cs:567-581 joins
     // BOOK_DETL SR_NO 1 and SR_NO 2 for legs 01-08. Their slot 2 used to be CASH, which would have posted
@@ -97,7 +98,7 @@ d('company provisioning produces a postable company', () => {
     const legs = Object.fromEntries(rows.map((r) => [String(r.CO_BOOK), Number(r.n)]));
     for (const [book, n] of Object.entries(legs))
       expect(n, book).toBe(
-        book === 'RCT' || book === 'PAY' || book === 'ORC'
+        book === 'RCT' || book === 'PAY' || book === 'ORC' || book === 'BKR' || book === 'BKP'
           ? 2
           : book === 'WHS' || book === 'RTC' || book === 'TSL'
             ? 12
@@ -386,7 +387,8 @@ d('company provisioning produces a postable company', () => {
     // Ac_Ledr.cs:932-935, N233), not the three sale-book slots.
     // 146: the template slots N240 adds (OIN/OEX +2 each, TSP +4, PR/TPR +1 each, LBR +4).
     // 147: the sale book's discount slot 5 (Ac_Ledr.cs:155-157).
-    expect(await count('BOOK_DETL')).toBe(147);
+    // 151: the BANK REC / BANK PAY books, slots 1 bank and 2 kasar each (B106, Ac_Ledr.cs:585-610).
+    expect(await count('BOOK_DETL')).toBe(151);
   });
 
   /**

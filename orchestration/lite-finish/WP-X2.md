@@ -9,7 +9,7 @@ source of truth — if they differ, the plan wins.
 | Port slot | 24 — `PARITY_TEST_PORT=55840`, `PARITY_API_PORT=55841`, `PARITY_WEB_PORT=55842`, `PARITY_TEST_PROJECT=wp-x2` |
 | Depends on | WP-A2 and WP-X1 merged (adopt the shared shell and save guards) ([`ORDER.md`](ORDER.md)) |
 | Files you own | `components/LookupPicker.tsx`, `lib/lookupEnter.ts`, a shared help component, sidebar/nav, the balance banner |
-| Closes | B32, U26, U27, U28, U30, X06 |
+| Closes | B32, U26, U27, U28, U30, X06, U112, U113 |
 
 ## Context (read once)
 
@@ -30,6 +30,8 @@ source of truth — if they differ, the plan wins.
 |  [x] U28 | LookupPicker dropdown is as narrow as its code box (66 px on Item Pr Code): names wrap one word per line. Desktop help is a wide dialog with per-call column widths (ColWidth). | business test 1 Dec | S | WP-X2 |
 |  [x] U30 | Party balance banner shows `₹0 Dr` for a party whose ledger balance is 0.20 Cr after a rounded sale: small balances are rounded away and the side is wrong. | business test 1 Dec | S | WP-X2 |
 |  [x] X06 | One shared F1/Enter help with the desktop MS_HELP behaviour, used by every screen: a dialog over the field; search in the **current** column (Left/Right switch column and clear the text); with the default HELP_SERCH 'S' columns ending L/M keep the values that start with the text (`LIKE x%`, MS_HELP.cs:1778; `%x%` only in mode 'M', :1887, and after one registration's F1, :1672-1720), W a weight range (+0.3), others numeric `>=` (:1745-1815, :2162-2180). Today each screen has its own help and Party's group help searches only the code column, so "SUNDRY DEB" finds nothing. Includes B32, U27, U28. | M | WP-X2 |
+|  [ ] U112 | Shared initial focus: `GlobalFormKeys.tsx:46` takes focus only when it is free; after a sidebar click the nav link holds it, so `data-initial-focus` is skipped and screens add their own mount focus (Daily Rate, Party Opening in #349). Treat focus on a nav link as free; then U104's other screens need only `data-initial-focus`. | Mac QA 1 Dec | S | WP-X2 |
+|  [ ] U113 | LookupPicker opens its list on F1 even when read-only (`LookupPicker.tsx:214-218`); screens swap in a plain input to lock a code (PartyCodeBox, #349). F1 must do nothing on a read-only picker. | Mac QA 1 Dec | S | WP-X2 |
 
 Items marked `[x]` are already settled (kept for context). Ignore them.
 
