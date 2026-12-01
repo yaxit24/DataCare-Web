@@ -228,3 +228,39 @@ export const DEPOSIT = [
   { crdr: 'DR', account: 'BANK', amount: 12345.67 },
   { crdr: 'CR', account: 'CASH', amount: 12345.67 },
 ];
+
+export const label = (page, text) => page.getByLabel(text, { exact: true });
+
+/** The aria-label (or id) of the control that holds the focus. */
+export const focusedName = (page) =>
+  page.evaluate(
+    () => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.id ?? '',
+  );
+
+/** Press Enter and wait for the focus to reach `expected` (the grid moves it after the render). */
+export async function enterTo(page, expected) {
+  await page.keyboard.press('Enter');
+  try {
+    await page.waitForFunction(
+      (name) =>
+        (document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.id) === name,
+      expected,
+      { timeout: 5000 },
+    );
+  } catch (error) {
+    throw new Error(
+      `Enter should reach "${expected}", the focus is on "${await focusedName(page)}"`,
+      { cause: error },
+    );
+  }
+}
+
+/** Type an account code into the Account box that holds the focus and wait for its list entry; the caller presses Enter. */
+export async function typeAccount(page, row, code) {
+  await page.keyboard.type(code);
+  await label(page, `Account row ${row}`)
+    .locator('xpath=..')
+    .getByText(code, { exact: true })
+    .first()
+    .waitFor();
+}

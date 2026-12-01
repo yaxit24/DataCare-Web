@@ -38,6 +38,7 @@ import {
   browserFetch,
 } from './fineJvShared.mjs';
 import { screenCases } from './fineJvScreen.mjs';
+import { headerCases } from './fineJvHeader.mjs';
 
 /**
  * Feature: ExtraTran → Fine Jv Entry (desktop TR_CONTRA in FINE JV mode, web /txn/fine-jv).
@@ -81,6 +82,10 @@ export const fineJv = {
     'web/apps/web/test/features/fixtures/legacyVouchers.mjs',
     'web/apps/web/test/features/modules/fineJvScreen.mjs',
     'web/apps/web/test/features/modules/fineJvShared.mjs',
+    'web/apps/web/test/features/modules/fineJvHeader.mjs',
+    'web/apps/web/components/VoucherStepButtons.tsx',
+    'web/apps/web/components/VoucherClock.tsx',
+    'web/apps/web/lib/voucherClock.ts',
   ],
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: { companySettings: 'catalogue defaults; no setting is changed' },
@@ -1193,5 +1198,6 @@ export const fineJv = {
         };
       },
     ),
+    ...headerCases,
   ],
 };

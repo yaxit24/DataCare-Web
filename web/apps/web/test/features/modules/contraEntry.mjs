@@ -26,6 +26,7 @@ import {
   DEPOSIT,
 } from './contraEntryShared.mjs';
 import { directionCases } from './contraEntryDirection.mjs';
+import { keyCases } from './contraEntryKeys.mjs';
 
 /**
  * Feature: Transaction → Contra Entry (desktop TR_CONTRA, web /txn/contra).
@@ -64,6 +65,10 @@ export const contraEntry = {
     'web/apps/api/src/modules/finance/contraLedger.ts',
     'web/apps/web/test/features/modules/contraEntryDirection.mjs',
     'web/apps/web/test/features/modules/contraEntryShared.mjs',
+    'web/apps/web/test/features/modules/contraEntryKeys.mjs',
+    'web/apps/web/components/VoucherStepButtons.tsx',
+    'web/apps/web/components/VoucherClock.tsx',
+    'web/apps/web/lib/voucherClock.ts',
   ],
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: { companySettings: 'catalogue defaults; no setting is changed' },
@@ -1327,5 +1332,6 @@ export const contraEntry = {
       },
     ),
     ...directionCases,
+    ...keyCases,
   ].map(withDirection),
 };

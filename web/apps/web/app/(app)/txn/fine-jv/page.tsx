@@ -6,6 +6,8 @@ import { useIdempotencyKey } from '../../../../lib/idempotencyKey';
 import { useBusinessScope } from '../../../../components/BusinessScope';
 import { BookSelect } from '../../../../components/BookSelect';
 import { VoucherList } from '../../../../components/VoucherList';
+import { VoucherStepButtons } from '../../../../components/VoucherStepButtons';
+import { useVoucherClock, VoucherClockBoxes } from '../../../../components/VoucherClock';
 import { FineJvF1List } from '../../../../components/FineJvF1List';
 import { readFineJvList, type FineJvF1Row } from '../../../../lib/fineJvList';
 import { LookupPicker } from '../../../../components/LookupPicker';
@@ -24,7 +26,6 @@ const blankRow = (crdr: Side): Row => ({ crdr, acCode: '', acName: '', itDesc: '
 const other = (side: Side): Side => (side === 'DR' ? 'CR' : 'DR');
 const r3 = (n: number) => Math.round((n + Number.EPSILON) * 1000) / 1000;
 const f3 = (n: number) => r3(n).toFixed(3);
-const clock = () => new Date().toTimeString().slice(0, 8);
 const VISUALLY_HIDDEN: React.CSSProperties = {
   position: 'absolute',
   width: 1,
@@ -59,11 +60,10 @@ export default function FineJvPage() {
   const [version, setVersion] = useState('');
   const [loadedVch, setLoadedVch] = useState('');
   const [voucherLookup, setVoucherLookup] = useState('');
+  const vchNoRef = useRef<HTMLInputElement>(null); // the < and > buttons press Down and Up in it (U214)
   const [f1, setF1] = useState<FineJvF1Row[] | null>(null);
   const command = useIdempotencyKey();
-  // The clock is set after mount so the server-rendered page and the first client render agree.
-  const [time, setTime] = useState('');
-  useEffect(() => setTime(clock()), []);
+  const { time, setTime, restart: restartClock } = useVoucherClock();
   // The grid row the cursor is on: its account's fine balance is the LOpAmt label (TR_CONTRA.cs:1975-2025).
   const [activeRow, setActiveRow] = useState(0);
   // G24: a reopened row 1 paired with rows on both sides shows Sum CrFine and Sum DrFine (TR_CONTRA.cs:2500-2513).
@@ -156,7 +156,7 @@ export default function FineJvPage() {
     setBothSides(false);
     setActiveRow(0);
     setF1(null);
-    setTime(clock());
+    restartClock();
   }
 
   async function loadFineJv(vchNo: string): Promise<boolean> {
@@ -264,6 +264,7 @@ export default function FineJvPage() {
       if (!loadedVch) {
         setRows([blankRow('DR'), blankRow('CR')]);
         command.renew();
+        restartClock(); // the blank form that follows starts on the clock of now (TR_CONTRA.cs:2368)
       }
     } catch (e) {
       setErr(
@@ -306,6 +307,7 @@ export default function FineJvPage() {
               <label htmlFor="fine-jv-vch-no">Vch No</label>
               <input
                 id="fine-jv-vch-no"
+                ref={vchNoRef}
                 value={voucherLookup}
                 onChange={(e) => setVoucherLookup(e.target.value)}
                 onKeyDown={numberKeys.onKeyDown}
@@ -341,6 +343,7 @@ export default function FineJvPage() {
                 onChange={(e) => setVchDate(e.target.value)}
               />
             </div>
+            <VoucherClockBoxes time={time} date={vchDate} />
             <div className="field">
               <label htmlFor="fine-jv-metal">Item Type</label>
               <select
@@ -534,6 +537,7 @@ export default function FineJvPage() {
             </tfoot>
           </table>
           <div className="toolbar" style={{ marginTop: 10 }}>
+            <VoucherStepButtons numberBox={vchNoRef} disabled={busy} />
             <button type="button" className="ghost" onClick={addRow}>
               + Add line
             </button>

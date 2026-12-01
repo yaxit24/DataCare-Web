@@ -24,6 +24,29 @@ describe('Fine Jv Entry page (TR_CONTRA in FINE JV mode)', () => {
     expect(page).toContain("const FINE_JV_MAIN_BOOKS = ['FINE JV'];");
   });
 
+  it('draws the desktop header clock: read-only Time then Day beside the date, never a cursor stop (TR_CONTRA.cs:1126-1143, U216)', () => {
+    // mTime sits at x 378 and mDay at x 458, right of mVchDate (x 297) and left of Item Type (x 551, :1092-1143, :1206-1215).
+    const at = (marker: string) => page.indexOf(marker);
+    expect(at('id="fine-jv-date"')).toBeLessThan(at('<VoucherClockBoxes'));
+    expect(at('<VoucherClockBoxes')).toBeLessThan(at('id="fine-jv-metal"'));
+    // The boxes are the shared ones (read-only, Time then Day, never a cursor stop: voucherClock.test.ts), given the
+    // date box's value, so the weekday follows a date the operator changes.
+    expect(page).toContain('<VoucherClockBoxes time={time} date={vchDate} />');
+    // The clock starts on Now with the form (and again after a save and a Cancel); a reopened voucher shows its own.
+    expect(page).toContain('useVoucherClock()');
+    expect(page).toContain('restartClock()');
+  });
+
+  it('has the desktop < and > voucher buttons, which press Down and Up in the Vch No box (TR_CONTRA.cs:1231-1250, :3227-3234, U214)', () => {
+    expect(page).toContain('<VoucherStepButtons numberBox={vchNoRef}');
+    const at = page.indexOf('id="fine-jv-vch-no"');
+    expect(page.slice(page.lastIndexOf('<', at), page.indexOf('/>', at))).toContain(
+      'ref={vchNoRef}',
+    );
+    // At the left of the action bar, ahead of + Add line, as the desktop draws them at the left of PnlBotam.
+    expect(page.indexOf('<VoucherStepButtons')).toBeLessThan(page.indexOf('+ Add line'));
+  });
+
   it('is the desktop grid: Sr, Cr/Dr, AcCode, Ac Name, It Desc, CrFine and DrFine (TR_CONTRA.cs:1426-1446)', () => {
     for (const header of ['Sr', 'Cr/Dr', 'AcCode', 'Ac Name', 'It Desc', 'CrFine', 'DrFine'])
       expect(page).toContain(
