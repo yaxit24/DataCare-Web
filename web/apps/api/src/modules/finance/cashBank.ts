@@ -133,8 +133,11 @@ async function financeSettlementAccountTx(
   explicit: unknown,
 ): Promise<string> {
   const role = mode === 'cash' ? 'cash-settlement' : 'bank-settlement';
-  if (mode === 'cash' || book.layout !== 'any')
-    return resolveBookSlotAccountTx(tx, scope, role, 1, explicit);
+  // B106: a desktop CASH or BANK book settles to its own BOOK_DETL slot 1 whatever the screen sends; Cash_Ledr and
+  // Bank_Ledr join `B.SR_NO = 1` (Ac_Ledr.cs:565-610) and TR_CASH has no settlement-account box. Only the web's
+  // generic RECEIPT/PAYMENT books (layout 'any') take an operator-chosen bank.
+  if (book.layout !== 'any') return resolveBookSlotAccountTx(tx, scope, role, 1);
+  if (mode === 'cash') return resolveBookSlotAccountTx(tx, scope, role, 1, explicit);
   const chosen = String(explicit ?? '').trim();
   if (!chosen)
     throw new FinanceValidationError(
@@ -350,7 +353,7 @@ export interface FinanceResult {
   vchNo: number;
 }
 
-type FinanceWriteContext = { tx: any; identity: VoucherIdentity };
+type FinanceWriteContext = { tx: any; identity: VoucherIdentity; reTrfr?: 'Y' | 'N' };
 
 interface CashWrite {
   tx: any;
@@ -365,6 +368,8 @@ interface CashWrite {
   headerChqNo?: string;
   headerChqPrintName?: string;
   headerBankName?: string;
+  /** CASH_DATA.RE_TRFR: 'Y' when an edit saves a voucher that had been transferred (TR_CASH.cs:2767-2771, :3051-3058). */
+  reTrfr?: 'Y' | 'N';
   /** The receipt-only card / UPI detail tables (single receipt, desktop TR_CARD_REC / TR_UPI_REC). */
   detail?: (ctx: { key: VoucherKey; settleAc: string }) => Promise<VoucherWrite[]>;
 }
@@ -490,6 +495,7 @@ async function writeCashVoucherTx(w: CashWrite): Promise<FinanceResult & { total
       HD_VCH_NO: identity.hiddenVoucherNo,
       EMP_CODE: empCode || null,
       DATA_TRFR: 'N',
+      RE_TRFR: w.reTrfr ?? 'N',
       MAIN_USER: identity.mainUser || null,
       USER_UPDATE: 'N',
       USER_DELETE: 'N',
@@ -498,6 +504,31 @@ async function writeCashVoucherTx(w: CashWrite): Promise<FinanceResult & { total
   const writes: VoucherWrite[] = [{ table: 'CASH_DATA', rows: cashRows }];
   if (w.detail) writes.push(...(await w.detail({ key, settleAc })));
   writes.push(...(posting.writes ?? []));
+  // B105: Ac_Tax.Vch_Remark(book, vch, 3) after every save (TR_CASH.cs:3091): one REMARK_DATA row per CASH_DATA row
+  // with a Remark, SR_NO from the row, AC_NAME from AC_MAST and MAIN_BOOK from the book (Ac_Tax.cs:684-686).
+  const remarked = rows.filter((r) => r.itDesc.trim() !== '');
+  if (remarked.length) {
+    const names: Array<{ c: string; n: string | null }> = await tx.$queryRawUnsafe(
+      `SELECT "AC_CODE" c, "AC_NAME" n FROM "AC_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2
+        AND "AC_CODE" = ANY($3::text[])`,
+      tenantId,
+      scope.coCode,
+      [...new Set(remarked.map((r) => r.partyAc))],
+    );
+    const nameOf = new Map(names.map((n) => [text(n.c), n.n]));
+    writes.push({
+      table: 'REMARK_DATA',
+      rows: remarked.map((r) => ({
+        ...key,
+        SR_NO: r.srNo,
+        VCH_DATE: vchDate,
+        AC_CODE: r.partyAc,
+        AC_NAME: nameOf.get(r.partyAc) ?? null,
+        MAIN_BOOK: book.mainBook,
+        VCH_REMARK: clip(r.itDesc, 250),
+      })),
+    });
+  }
   await insertHiddenIdentityTx(tx, scope, identity, book.name);
   // The lock date is the VOUCHER's, not the clearing date the bank legs may be dated on (TR_CASH.cs:2943).
   await assertPeriodOpen(tx, tenantId, {
@@ -545,6 +576,7 @@ async function postCash(
       bankAc: input.bankAc,
       kasarAc: input.kasarAc,
       empCode: input.empCode,
+      reTrfr: lifecycle?.reTrfr,
       detail: cardOrUpi
         ? ({ key, settleAc }) => cardOrUpiWrites(tx, scope, receipt!, mode, identity, key, settleAc)
         : undefined,
@@ -700,9 +732,34 @@ export const CASH_WRITE_TABLES = [
   'UPI_DATA',
   'AC_DATA',
   'ROJ_MEL_DATA',
+  'REMARK_DATA',
 ] as const;
 /** A payment saved before payments moved to CASH_DATA: PAY_DATA (+ PAY_DETL for a grid), AC_DATA, ROJ_MEL_DATA. */
 const LEGACY_WRITE_TABLES = [...LEGACY_PAYMENT_TABLES, 'AC_DATA', 'ROJ_MEL_DATA'] as const;
+
+/**
+ * TR_CASH.cs:2767-2771 and :3051-3058: a voucher reopened with DATA_TRFR or RE_TRFR 'Y' counts as transferred, and
+ * the save writes RE_TRFR 'Y' for it ('N' otherwise), so the data-transfer utility knows it changed after it was sent.
+ * The desktop reads the first row of the voucher.
+ */
+async function cashReTransferredTx(
+  tx: any,
+  scope: VoucherScope & { coYear: string; coBook: string },
+  voucherNo: string,
+): Promise<'Y' | 'N'> {
+  const rows: Array<{ d: string | null; r: string | null }> = await tx.$queryRawUnsafe(
+    `SELECT "DATA_TRFR" d, "RE_TRFR" r FROM "CASH_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3
+      AND "CO_YEAR"=$4 AND "CO_BOOK"=$5 AND "VCH_NO"=$6 ORDER BY "SR_NO" NULLS FIRST, row_id LIMIT 1`,
+    scope.tenantId,
+    scope.coCode,
+    scope.lcCode,
+    scope.coYear,
+    scope.coBook,
+    voucherNo,
+  );
+  const first = rows[0];
+  return text(first?.r) === 'Y' || text(first?.d) === 'Y' ? 'Y' : 'N';
+}
 
 /** Which header table holds a voucher: CASH_DATA, or (a payment only) the legacy PAY_DATA. */
 async function headerTableTx(
@@ -762,6 +819,7 @@ async function editCash(
           ? 'Cannot edit this legacy payment: it has no hidden voucher number. Its saved payment lines must be migrated before editing.'
           : undefined,
     });
+    const reTrfr = table === 'CASH_DATA' ? await cashReTransferredTx(tx, scope, voucherNo) : 'N';
     let merged = input;
     if (table === 'CASH_DATA') {
       const saved: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
@@ -795,7 +853,7 @@ async function editCash(
       identity.hiddenVoucherNo,
       table === 'CASH_DATA' ? CASH_WRITE_TABLES : LEGACY_WRITE_TABLES,
     );
-    return postCash(prisma, direction, merged, { tx, identity });
+    return postCash(prisma, direction, merged, { tx, identity, reTrfr });
   });
 }
 
@@ -814,6 +872,84 @@ export async function editPayment(
   requestedVoucherNo: number | string,
 ): Promise<FinanceResult> {
   return editCash(prisma, 'payment', input, requestedVoucherNo);
+}
+
+/**
+ * Edit a TR_CASH voucher from its whole grid (B09). TR_CASH opens a saved voucher into the grid, whatever its row
+ * count (DISPLAY_DATA, TR_CASH.cs:2742-2834), and Save in edit mode deletes the voucher's write set and writes it
+ * again from the grid as it stands (:2995-3069, :3217-3223). The grid replaces the voucher: a cell the request omits
+ * is an empty cell (the desktop's own default), so a client must send back every cell it read. The voucher keeps its
+ * number, hidden number, user and time; it may shrink or grow, and a one-line voucher may become a grid.
+ */
+async function editCashLines(
+  prisma: any,
+  direction: CashDirection,
+  input: ReceiptPaymentLinesInput,
+  requestedVoucherNo: number | string,
+): Promise<FinanceResult & { total: number }> {
+  const lines = gridLinesToSave(
+    input.lines,
+    `at least one ${direction} line (party + amount) is required`,
+  );
+  const mode = String(input.mode || 'cash').toLowerCase() as PayMode;
+  const scope = completeFinanceScope(input.scope);
+  const requestedDate = input.vchDate ? new Date(input.vchDate) : new Date();
+  return withTxBudget(prisma, scope.tenantId, 'voucher', async (tx: any) => {
+    // TR_CASH.cs:2937-2947 checks the year before the lock date that editIdentityTx enforces.
+    await assertFinanceVoucherDateTx(tx, scope, requestedDate);
+    const voucherNo = formatVoucherNo(requestedVoucherNo);
+    const table = await headerTableTx(tx, scope, voucherNo, direction);
+    if (table === 'PAY_DATA')
+      throw new FinanceValidationError(
+        'Cannot edit this legacy payment grid: it was saved in PAY_DATA/PAY_DETL before payments moved to CASH_DATA. Delete it and enter it again.',
+      );
+    // No SR_NO in the identity columns: every row of a grid voucher shares its number, date, time and user.
+    const { identity } = await editIdentityTx(tx, {
+      table,
+      scope,
+      requestedVoucherNo,
+      requestedDate,
+    });
+    const reTrfr = await cashReTransferredTx(tx, scope, identity.voucherNo);
+    await replaceWriteSetTx(
+      tx,
+      scope,
+      identity.voucherNo,
+      identity.hiddenVoucherNo,
+      CASH_WRITE_TABLES,
+    );
+    return writeCashVoucherTx({
+      tx,
+      scope,
+      direction,
+      mode,
+      identity,
+      lines,
+      bankAc: input.bankAc,
+      kasarAc: input.kasarAc,
+      empCode: input.empCode,
+      headerChqNo: input.chqNo,
+      headerChqPrintName: input.chqPrintName,
+      headerBankName: input.bankName,
+      reTrfr,
+    });
+  });
+}
+
+export async function editReceiptLines(
+  prisma: any,
+  input: ReceiptPaymentLinesInput,
+  requestedVoucherNo: number | string,
+): Promise<FinanceResult & { total: number }> {
+  return editCashLines(prisma, 'receipt', input, requestedVoucherNo);
+}
+
+export async function editPaymentLines(
+  prisma: any,
+  input: ReceiptPaymentLinesInput,
+  requestedVoucherNo: number | string,
+): Promise<FinanceResult & { total: number }> {
+  return editCashLines(prisma, 'payment', input, requestedVoucherNo);
 }
 
 /** Delete a whole TR_CASH voucher (every grid row), audited per row (TR_CASH.cs:3200-3227). */
@@ -1070,6 +1206,10 @@ async function readCash(
       itDesc: text(r.IT_DESC),
       ...(numv(r.BANK_CHARGES) !== 0 ? { bankCharges: numv(r.BANK_CHARGES) } : {}),
       ...(r.clr && toIsoDate(r.clr) !== toIsoDate(r.VCH_DATE) ? { clrDate: toIsoDate(r.clr) } : {}),
+      // The bank grid's Chq No cell and the Chq Ac Name / Bank Name boxes of each row (TR_CASH.cs:2299, :2830).
+      ...(text(r.CHQ_NO) ? { chqNo: text(r.CHQ_NO) } : {}),
+      ...(text(r.CHQ_PRINT_NAME) ? { chqPrintName: text(r.CHQ_PRINT_NAME) } : {}),
+      ...(text(r.BANK_NAME) ? { bankName: text(r.BANK_NAME) } : {}),
     }));
     const card: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
       `SELECT "CARD_COM_PRC","BANK_NAME" FROM "CARD_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2
