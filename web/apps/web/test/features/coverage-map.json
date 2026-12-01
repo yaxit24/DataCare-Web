@@ -27,6 +27,18 @@
         "web/apps/api/src/modules/sales/linkedOldPurchaseSale.ts"
       ]
     },
+    "voucherShell": {
+      "covers": [
+        "web/apps/web/components/VoucherChrome.tsx",
+        "web/apps/web/components/FormKeys.tsx",
+        "web/apps/web/components/GlobalFormKeys.tsx",
+        "web/apps/web/components/ShellMessage.tsx",
+        "web/apps/web/lib/voucherHeaderFlow.ts",
+        "web/apps/web/lib/shellMessage.ts",
+        "web/apps/web/lib/formKeyStrip.ts",
+        "web/apps/web/lib/voucherMnemonics.ts"
+      ]
+    },
     "salesReport": {
       "covers": [
         "web/apps/web/app/(app)/reports/sales-report/",
@@ -159,7 +171,10 @@
         "web/apps/web/components/AcBalanceLabel.tsx",
         "web/apps/web/lib/acBalance.ts",
         "web/apps/api/src/modules/finance/lifecycle.ts",
-        "web/apps/api/src/modules/vouchers/list.ts"
+        "web/apps/api/src/modules/vouchers/list.ts",
+        "web/apps/web/lib/contraKeys.ts",
+        "web/apps/api/src/modules/finance/contraLedger.ts",
+        "web/packages/core/src/contraText.ts"
       ]
     },
     "fineJv": {
@@ -171,7 +186,13 @@
         "web/apps/api/src/routes/fineJv.ts",
         "web/apps/api/src/modules/finance/acBalance.ts",
         "web/apps/web/components/AcBalanceLabel.tsx",
-        "web/apps/web/lib/acBalance.ts"
+        "web/apps/web/lib/acBalance.ts",
+        "web/apps/web/components/FineJvF1List.tsx",
+        "web/apps/web/lib/contraKeys.ts",
+        "web/apps/api/src/modules/finance/fineJvList.ts",
+        "web/apps/api/src/modules/vouchers/list.ts",
+        "web/apps/web/lib/fineJvList.ts",
+        "web/packages/core/src/contraText.ts"
       ]
     },
     "salesOrder": {
@@ -393,8 +414,17 @@
         "web/apps/api/src/modules/utilities/accountRefreshEvidence.ts",
         "web/apps/api/src/modules/purchase/purchaseReturnRefresh.ts",
         "web/apps/api/src/modules/sales/saleReturnRefresh.ts",
+        "web/apps/api/src/modules/utilities/dataRefreshFieldUpdate.ts",
+        "web/apps/api/src/modules/utilities/dataRefreshOldField.ts",
+        "web/apps/api/src/modules/utilities/dataRefreshUndo.ts",
+        "web/apps/api/src/modules/utilities/stockRefresh.ts",
+        "web/apps/api/src/modules/utilities/stockRefreshCoverage.ts",
+        "web/apps/api/src/modules/utilities/stockRefreshSpecs.ts",
         "web/apps/api/src/modules/shared/postingAccounts.ts",
-        "web/apps/api/src/routes/dataRepair.ts"
+        "web/apps/api/src/routes/dataRepair.ts",
+        "web/apps/api/src/routes/dataRefreshContract.ts",
+        "web/apps/web/app/(app)/utilities/data-refresh/AccountCheck.tsx",
+        "web/apps/web/app/(app)/utilities/data-refresh/StockCheck.tsx"
       ]
     },
     "stockAdjust": {

@@ -7,7 +7,7 @@ import {
   insertRowTx,
   materializeVoucherRowsListTx,
 } from '../posting/posting.js';
-import { contraLedger } from './contra.js';
+import { contraLedger } from './contraLedger.js';
 import { OPENING_BOOK, type PartyOpeningScope } from './partyOpening.js';
 
 /**

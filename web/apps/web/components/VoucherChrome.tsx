@@ -1,8 +1,18 @@
 'use client';
-import { type ReactNode, type Ref, useEffect, useId, useState } from 'react';
+import { type ReactNode, type Ref, useEffect, useId, useRef, useState } from 'react';
 import { useBusinessScope } from './BusinessScope';
 import { formatDesktopDate } from '@datacare/core';
 import { DesktopDateInput } from './DesktopDateInput';
+import {
+  HEADER_BOX_ATTRIBUTE,
+  HEADER_BOX_ORDER,
+  HEADER_NEXT_ATTRIBUTE,
+  isEntryField,
+  isHeaderBox,
+  nextHeaderStep,
+  screenTargets,
+  type HeaderBox,
+} from '../lib/voucherHeaderFlow';
 
 /**
  * Shared voucher chrome (mirrors the desktop voucher form): a header strip with Vch No / Date
@@ -10,6 +20,8 @@ import { DesktopDateInput } from './DesktopDateInput';
  * Save Cancel Delete Exit). Every action + field is optional; a control renders only when its
  * handler is supplied. If `onSave` is omitted the Save button is a native submit (drop inside a
  * <form>). Print supports desktop-style Original/Duplicate/Triplicate copy selection.
+ * Enter in the header follows the desktop (B121): Date → Ref No → the screen, Employe → Bank → Vch Desc → Save. A screen
+ * whose first box after the header is not its first text box names it with `data-header-next`.
  */
 export interface VoucherChromeProps {
   title?: string;
@@ -52,6 +64,7 @@ export function VoucherChrome(props: VoucherChromeProps) {
   const wd = weekdayOf(props.date);
   const { coYear } = useBusinessScope();
   const dateId = useId();
+  const chrome = useRef<HTMLDivElement>(null);
   const [now, setNow] = useState('');
   const [copy, setCopy] = useState((props.printCopies && props.printCopies[0]) || 'Original');
   useEffect(() => {
@@ -63,6 +76,78 @@ export function VoucherChrome(props: VoucherChromeProps) {
     return () => clearInterval(id);
   }, [props.showTime]);
 
+  /** The header box an input is (lib/voucherHeaderFlow.ts): the date by its id, the others by their attribute. */
+  const boxOf = (element: Element | null): HeaderBox | null => {
+    if (!element) return null;
+    if (element.id === dateId) return 'date';
+    const box = element.getAttribute(HEADER_BOX_ATTRIBUTE);
+    return isHeaderBox(box) ? box : null;
+  };
+  const inputOf = (box: HeaderBox): HTMLInputElement | null => {
+    const root = chrome.current;
+    if (!root) return null;
+    const marked = root.querySelector<HTMLInputElement>(
+      `.voucher-header input[${HEADER_BOX_ATTRIBUTE}="${box}"]`,
+    );
+    return box === 'date'
+      ? ((document.getElementById(dateId) as HTMLInputElement | null) ?? marked)
+      : marked;
+  };
+  const focusFirst = (candidates: readonly (HTMLInputElement | HTMLTextAreaElement)[]) => {
+    for (const next of candidates) {
+      next.focus();
+      if (document.activeElement !== next) continue;
+      next.select();
+      return;
+    }
+  };
+  /**
+   * B121: Enter moves on as the desktop does (lib/voucherHeaderFlow.ts): Date → Ref No → the screen (TR_SALE.cs:17136-17160,
+   * :19450-19457), Employe → Bank → Vch Desc → Save (TR_REP_REC.cs:5496-5543). The screen starts at the box it names
+   * with data-header-next, else at its first text box after the shell. Never onto the action bar through the DOM order.
+   */
+  const advanceFrom = (from: Element | null) => {
+    const root = chrome.current;
+    const box = boxOf(from);
+    if (!root || !box) return;
+    const editable = new Set<HeaderBox>(
+      HEADER_BOX_ORDER.filter((name) => {
+        const input = inputOf(name);
+        return input ? isEntryField(input) : false;
+      }),
+    );
+    const step = nextHeaderStep(box, editable);
+    if (step === 'save') {
+      root
+        .querySelector<HTMLButtonElement>(
+          '.voucher-actions button[data-mnemonic="save"]:not(:disabled)',
+        )
+        ?.focus();
+      return;
+    }
+    if (step !== 'screen') {
+      const input = inputOf(step);
+      if (input) focusFirst([input]);
+      return;
+    }
+    const scope = root.closest('form') ?? root.closest('main') ?? document.body;
+    const following = (element: Element) =>
+      !root.contains(element) &&
+      Boolean(root.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const boxesIn = (container: ParentNode) =>
+      Array.from(
+        container.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea'),
+      );
+    const declared = Array.from(scope.querySelectorAll<HTMLElement>(`[${HEADER_NEXT_ATTRIBUTE}]`))
+      .filter(following)
+      .flatMap((element) =>
+        element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement
+          ? [element]
+          : boxesIn(element),
+      );
+    focusFirst(screenTargets(boxesIn(scope).filter(following), declared));
+  };
+
   const fld = (label: ReactNode, node: ReactNode) => (
     <div className="field">
       <label>{label}</label>
@@ -71,9 +156,21 @@ export function VoucherChrome(props: VoucherChromeProps) {
   );
 
   return (
-    <div className="voucher-chrome">
+    <div className="voucher-chrome" ref={chrome}>
       {props.title && <h1 className="voucher-title">{props.title}</h1>}
-      <div className="row voucher-header">
+      <div
+        className="row voucher-header"
+        onKeyDown={(event) => {
+          // The date box runs SetDate on Enter itself (it prevents the default) and then calls onAdvance.
+          if (event.key !== 'Enter' || event.defaultPrevented || event.nativeEvent.isComposing)
+            return;
+          if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+          if (!(event.target instanceof HTMLInputElement)) return;
+          // Enter in the header never saves the voucher: it moves on, as {TAB} does on the desktop.
+          event.preventDefault();
+          advanceFrom(event.target);
+        }}
+      >
         {props.onPrev && (
           <button type="button" className="ghost" onClick={props.onPrev} title="Previous">
             ◀
@@ -88,6 +185,7 @@ export function VoucherChrome(props: VoucherChromeProps) {
           'Vch No',
           <input
             data-vch-no
+            data-header-box="vchNo"
             value={props.vchNo != null ? String(props.vchNo) : ''}
             readOnly
             placeholder="auto"
@@ -113,11 +211,13 @@ export function VoucherChrome(props: VoucherChromeProps) {
               coYear={coYear}
               inputRef={props.dateInputRef}
               onChange={props.onDateChange}
+              onAdvance={() => advanceFrom(document.getElementById(dateId))}
             />
           ) : (
             <input
               ref={props.dateInputRef}
               aria-label="Date"
+              data-header-box="date"
               value={props.date ? formatDesktopDate(props.date) : ''}
               readOnly
               style={{ width: '13ch', fontFamily: 'monospace' }}
@@ -127,6 +227,7 @@ export function VoucherChrome(props: VoucherChromeProps) {
         {fld(
           'Ref No',
           <input
+            data-header-box="refNo"
             value={props.refNo ?? ''}
             onChange={(e) => props.onRefNoChange?.(e.target.value)}
             readOnly={!props.onRefNoChange}
@@ -138,6 +239,7 @@ export function VoucherChrome(props: VoucherChromeProps) {
           fld(
             'Employe',
             <input
+              data-header-box="employee"
               value={props.employee ?? ''}
               onChange={(e) => props.onEmployeeChange?.(e.target.value)}
               placeholder="emp code"
@@ -148,6 +250,7 @@ export function VoucherChrome(props: VoucherChromeProps) {
           fld(
             'Bank',
             <input
+              data-header-box="bank"
               value={props.bank ?? ''}
               onChange={(e) => props.onBankChange?.(e.target.value)}
               placeholder="deposit bank"
@@ -158,6 +261,7 @@ export function VoucherChrome(props: VoucherChromeProps) {
           fld(
             'Vch Desc',
             <input
+              data-header-box="vchDesc"
               value={props.vchDesc ?? ''}
               onChange={(e) => props.onVchDescChange?.(e.target.value)}
               placeholder="narration"

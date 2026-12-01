@@ -79,9 +79,10 @@ type Line = { crdr: 'DR' | 'CR'; acCode: string; fine: number; itDesc?: string }
     });
   const adminRequest = (method: string, url: string, payload?: unknown) =>
     request(adminCookie, method, url, payload);
+  // Descriptions are posted in the capitals the form's KeyPress holds (U107, TR_CONTRA.cs:2621-2633).
   const twoRows = (fine = 1.25): Line[] => [
-    { crdr: 'DR', acCode: FROM, fine, itDesc: 'From detail' },
-    { crdr: 'CR', acCode: TO, fine, itDesc: 'To detail' },
+    { crdr: 'DR', acCode: FROM, fine, itDesc: 'FROM DETAIL' },
+    { crdr: 'CR', acCode: TO, fine, itDesc: 'TO DETAIL' },
   ];
   const body = (overrides: Record<string, unknown> = {}) => ({
     coBook: BOOK,
@@ -382,8 +383,8 @@ type Line = { crdr: 'DR' | 'CR'; acCode: string; fine: number; itDesc?: string }
     const vchNo = await create({
       lines: [
         { crdr: 'DR', acCode: FROM, fine: 5, itDesc: '' },
-        { crdr: 'CR', acCode: TO2, fine: 2, itDesc: 'split' },
-        { crdr: 'CR', acCode: TO2, fine: 3, itDesc: 'split' },
+        { crdr: 'CR', acCode: TO2, fine: 2, itDesc: 'SPLIT' },
+        { crdr: 'CR', acCode: TO2, fine: 3, itDesc: 'SPLIT' },
       ],
     });
     expect(await source(vchNo)).toHaveLength(4);
@@ -391,7 +392,7 @@ type Line = { crdr: 'DR' | 'CR'; acCode: string; fine: number; itDesc?: string }
     expect(reopened.statusCode, reopened.body).toBe(200);
     expect(reopened.json().lines).toEqual([
       { crdr: 'DR', acCode: FROM, acName: FROM_NAME, itDesc: '', fine: 5 },
-      { crdr: 'CR', acCode: TO2, acName: TO2_NAME, itDesc: 'split', fine: 5 },
+      { crdr: 'CR', acCode: TO2, acName: TO2_NAME, itDesc: 'SPLIT', fine: 5 },
     ]);
     await exec(`DELETE FROM "AC_MAST" WHERE tenant_id=$1 AND "AC_CODE"=$2`, tenantId, TO2);
     try {
@@ -409,7 +410,7 @@ type Line = { crdr: 'DR' | 'CR'; acCode: string; fine: number; itDesc?: string }
       ]);
       // Vch_Remark LEFT JOINs AC_MAST, so the orphan account's remark carries no name.
       expect((await remarks(vchNo)).map((r) => [r.sr, r.ac, r.name, r.remark])).toEqual([
-        [1, TO2, '', 'split'],
+        [1, TO2, '', 'SPLIT'],
       ]);
       const reopenedAfterSave = await adminRequest('GET', `/fine-jv/${vchNo}?coBook=${BOOK}`);
       const changed = await adminRequest('PUT', `/fine-jv/${vchNo}?coBook=${BOOK}`, {
@@ -445,7 +446,7 @@ type Line = { crdr: 'DR' | 'CR'; acCode: string; fine: number; itDesc?: string }
           cr: 1.25,
           dr: 0,
           metal: 'G',
-          desc: 'To detail',
+          desc: 'TO DETAIL',
           emp: EMP,
         },
         vchNo,
@@ -461,7 +462,7 @@ type Line = { crdr: 'DR' | 'CR'; acCode: string; fine: number; itDesc?: string }
           cr: 0,
           dr: 1.25,
           metal: 'G',
-          desc: 'From detail',
+          desc: 'FROM DETAIL',
           emp: EMP,
         },
         vchNo,
@@ -476,7 +477,7 @@ type Line = { crdr: 'DR' | 'CR'; acCode: string; fine: number; itDesc?: string }
           sign: '+',
           fine: 1.25,
           metal: 'G',
-          desc: 'To detail',
+          desc: 'TO DETAIL',
           party: TO,
         },
         vchNo,
@@ -489,7 +490,7 @@ type Line = { crdr: 'DR' | 'CR'; acCode: string; fine: number; itDesc?: string }
           sign: '-',
           fine: 1.25,
           metal: 'G',
-          desc: 'From detail',
+          desc: 'FROM DETAIL',
           party: FROM,
         },
         vchNo,
@@ -510,29 +511,29 @@ type Line = { crdr: 'DR' | 'CR'; acCode: string; fine: number; itDesc?: string }
       vchNo,
     );
     expect(dayBook).toEqual([
-      { ac: TO, name: TO_NAME, desc: 'To detail', dtype: 'A' },
-      { ac: FROM, name: FROM_NAME, desc: 'From detail', dtype: 'A' },
+      { ac: TO, name: TO_NAME, desc: 'TO DETAIL', dtype: 'A' },
+      { ac: FROM, name: FROM_NAME, desc: 'FROM DETAIL', dtype: 'A' },
     ]);
     expect(await remarks(vchNo)).toEqual([
-      { sr: 1, ac: TO, name: TO_NAME, main: 'FINE JV', remark: 'To detail', date: DAY },
-      { sr: 2, ac: FROM, name: FROM_NAME, main: 'FINE JV', remark: 'From detail', date: DAY },
+      { sr: 1, ac: TO, name: TO_NAME, main: 'FINE JV', remark: 'TO DETAIL', date: DAY },
+      { sr: 2, ac: FROM, name: FROM_NAME, main: 'FINE JV', remark: 'FROM DETAIL', date: DAY },
     ]);
   });
 
   it('saves, reopens and prints a multi-account desktop grid', async () => {
     const vchNo = await create({
       lines: [
-        { crdr: 'DR', acCode: FROM, fine: 5, itDesc: 'From detail' },
-        { crdr: 'CR', acCode: TO, fine: 3, itDesc: 'first receiver' },
+        { crdr: 'DR', acCode: FROM, fine: 5, itDesc: 'FROM DETAIL' },
+        { crdr: 'CR', acCode: TO, fine: 3, itDesc: 'FIRST RECEIVER' },
         { crdr: 'CR', acCode: TO2, fine: 2, itDesc: '' },
       ],
     });
     const rows = await source(vchNo);
     expect(rows.map((r) => [r.sr, r.ac, r.ld, r.crdr, r.ldr, r.cr, r.dr, r.desc])).toEqual([
-      [1, TO, FROM, 'CR', '0', 3, 0, 'first receiver'],
-      [2, FROM, TO, 'DR', '1', 0, 3, 'From detail'],
+      [1, TO, FROM, 'CR', '0', 3, 0, 'FIRST RECEIVER'],
+      [2, FROM, TO, 'DR', '1', 0, 3, 'FROM DETAIL'],
       [3, TO2, FROM, 'CR', '0', 2, 0, ''],
-      [4, FROM, TO2, 'DR', '1', 0, 2, 'From detail'],
+      [4, FROM, TO2, 'DR', '1', 0, 2, 'FROM DETAIL'],
     ]);
     expect((await ledger(vchNo)).map((r) => [r.key, r.ac, r.sign, r.fine])).toEqual([
       [ledgerKey(vchNo, 1, '03'), TO, '+', 3],
@@ -541,9 +542,9 @@ type Line = { crdr: 'DR' | 'CR'; acCode: string; fine: number; itDesc?: string }
       [ledgerKey(vchNo, 4, '04'), FROM, '-', 2],
     ]);
     expect((await remarks(vchNo)).map((r) => [r.sr, r.ac, r.remark])).toEqual([
-      [1, TO, 'first receiver'],
-      [2, FROM, 'From detail'],
-      [4, FROM, 'From detail'],
+      [1, TO, 'FIRST RECEIVER'],
+      [2, FROM, 'FROM DETAIL'],
+      [4, FROM, 'FROM DETAIL'],
     ]);
 
     const reopened = await adminRequest('GET', `/fine-jv/${vchNo}?coBook=${BOOK}`);
@@ -555,8 +556,8 @@ type Line = { crdr: 'DR' | 'CR'; acCode: string; fine: number; itDesc?: string }
       empCode: '',
       bookName: BOOK_NAME,
       lines: [
-        { crdr: 'DR', acCode: FROM, acName: FROM_NAME, itDesc: 'From detail', fine: 5 },
-        { crdr: 'CR', acCode: TO, acName: TO_NAME, itDesc: 'first receiver', fine: 3 },
+        { crdr: 'DR', acCode: FROM, acName: FROM_NAME, itDesc: 'FROM DETAIL', fine: 5 },
+        { crdr: 'CR', acCode: TO, acName: TO_NAME, itDesc: 'FIRST RECEIVER', fine: 3 },
         { crdr: 'CR', acCode: TO2, acName: TO2_NAME, itDesc: '', fine: 2 },
       ],
     });
@@ -565,10 +566,10 @@ type Line = { crdr: 'DR' | 'CR'; acCode: string; fine: number; itDesc?: string }
     expect(printed.statusCode, printed.body).toBe(200);
     const html = printed.body;
     expect(html).toContain(`Gold ${BOOK_NAME}`);
-    for (const text of ['Party Name', 'Cr Fine', 'Dr Fine', TO_NAME, TO2_NAME, 'first receiver'])
+    for (const text of ['Party Name', 'Cr Fine', 'Dr Fine', TO_NAME, TO2_NAME, 'FIRST RECEIVER'])
       expect(html).toContain(text);
     expect(html.split(FROM_NAME).length - 1).toBe(2);
-    expect(html.split('From detail').length - 1).toBe(2);
+    expect(html.split('FROM DETAIL').length - 1).toBe(2);
     expect(html).toContain('3.000');
     expect(html).toContain('2.000');
     // {@InVoiceTipe} is 'ORIGINAL' on a preview; {@CurPag} prints the page number; CR/DR fields are not suppressed.
@@ -619,8 +620,8 @@ type Line = { crdr: 'DR' | 'CR'; acCode: string; fine: number; itDesc?: string }
     const updated = await adminRequest('PUT', `/fine-jv/${vchNo}?coBook=${BOOK}`, {
       expectedVersion: opened.json().version,
       lines: [
-        { crdr: 'DR', acCode: FROM, fine: 4.3216, itDesc: 'new from' },
-        { crdr: 'CR', acCode: TO2, fine: 4.3216, itDesc: 'new to' },
+        { crdr: 'DR', acCode: FROM, fine: 4.3216, itDesc: 'NEW FROM' },
+        { crdr: 'CR', acCode: TO2, fine: 4.3216, itDesc: 'NEW TO' },
       ],
     });
     expect(updated.statusCode, updated.body).toBe(200);
@@ -636,7 +637,7 @@ type Line = { crdr: 'DR' | 'CR'; acCode: string; fine: number; itDesc?: string }
           cr: 4.322,
           dr: 0,
           metal: 'S',
-          desc: 'new to',
+          desc: 'NEW TO',
           emp: EMP,
         },
         vchNo,
@@ -652,7 +653,7 @@ type Line = { crdr: 'DR' | 'CR'; acCode: string; fine: number; itDesc?: string }
           cr: 0,
           dr: 4.322,
           metal: 'S',
-          desc: 'new from',
+          desc: 'NEW FROM',
           emp: EMP,
         },
         vchNo,
@@ -663,8 +664,8 @@ type Line = { crdr: 'DR' | 'CR'; acCode: string; fine: number; itDesc?: string }
       [ledgerKey(vchNo, 2, '04'), FROM, '-', 4.322, 'S'],
     ]);
     expect((await remarks(vchNo)).map((r) => [r.sr, r.ac, r.name, r.remark])).toEqual([
-      [1, TO2, TO2_NAME, 'new to'],
-      [2, FROM, FROM_NAME, 'new from'],
+      [1, TO2, TO2_NAME, 'NEW TO'],
+      [2, FROM, FROM_NAME, 'NEW FROM'],
     ]);
     const openedBeforeOutOfYear = await adminRequest('GET', `/fine-jv/${vchNo}?coBook=${BOOK}`);
     const outOfYear = await adminRequest('PUT', `/fine-jv/${vchNo}?coBook=${BOOK}`, {
@@ -684,7 +685,7 @@ type Line = { crdr: 'DR' | 'CR'; acCode: string; fine: number; itDesc?: string }
       expectedVersion: openedBeforeDescribe.json().version,
       lines: [
         { crdr: 'DR', acCode: FROM, fine: 4.322, itDesc: longDesc },
-        { crdr: 'CR', acCode: TO2, fine: 4.322, itDesc: 'new to' },
+        { crdr: 'CR', acCode: TO2, fine: 4.322, itDesc: 'NEW TO' },
       ],
     });
     expect(described.statusCode, described.body).toBe(200);
@@ -811,9 +812,9 @@ type Line = { crdr: 'DR' | 'CR'; acCode: string; fine: number; itDesc?: string }
   it('reopens row 1 with Sum CrFine and Sum DrFine separately when it is paired with rows on both sides (TR_CONTRA.cs:2467, :2500-2513)', async () => {
     const vchNo = await create({
       lines: [
-        { crdr: 'DR', acCode: FROM, fine: 60, itDesc: 'net' },
-        { crdr: 'CR', acCode: TO, fine: 100, itDesc: 'out' },
-        { crdr: 'DR', acCode: TO2, fine: 40, itDesc: 'in' },
+        { crdr: 'DR', acCode: FROM, fine: 60, itDesc: 'NET' },
+        { crdr: 'CR', acCode: TO, fine: 100, itDesc: 'OUT' },
+        { crdr: 'DR', acCode: TO2, fine: 40, itDesc: 'IN' },
       ],
     });
     // The mirrors of the CR counter row are Dr fine 100, those of the DR counter row are Cr fine 40.
@@ -831,7 +832,7 @@ type Line = { crdr: 'DR' | 'CR'; acCode: string; fine: number; itDesc?: string }
       crdr: 'DR',
       acCode: FROM,
       acName: FROM_NAME,
-      itDesc: 'net',
+      itDesc: 'NET',
       fine: 60,
     });
     // A plain two-row voucher shows its fine on one side only.

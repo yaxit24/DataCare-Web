@@ -19,7 +19,9 @@ export async function seedCashReceiptPayment(sql) {
     ['CRB', 'Browser Cash Rec', 'CREC', 'CASH REC', 'I', 'CASH_DATA'],
     ['CPB', 'Browser Cash Pay', 'CPAY', 'CASH PAY', 'O', 'CASH_DATA'],
     ['BRB', 'Browser Bank Rec', 'BREC', 'BANK REC', 'I', 'CASH_DATA'],
-    ['CNB', 'Browser Contra', 'CONT', 'CONTRA', 'I', 'CONTRA_DATA'],
+    // 'O': Contra_Ledr posts a Contra book's ledger legs only when BOOK_INOUT is 'O' (Ac_Ledr.cs:842, :844), and this
+    // journey reads them back.
+    ['CNB', 'Browser Contra', 'CONT', 'CONTRA', 'O', 'CONTRA_DATA'],
   ])
     await sql(
       `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","BOOK_SNAME","MAIN_BOOK","BOOK_INOUT","CUR_USE","BOOK_TBL_NAME")

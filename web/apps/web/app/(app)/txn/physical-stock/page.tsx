@@ -368,7 +368,7 @@ export default function PhysicalStockPage() {
           </button>
         </div>
         <div className="row" style={{ marginTop: 10 }}>
-          <div className="field" style={{ flex: 1 }}>
+          <div className="field" style={{ flex: 1 }} data-header-next>
             <label>Scan tag</label>
             <input
               value={scan}

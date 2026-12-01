@@ -316,7 +316,7 @@ export default function StoneDmCfPage() {
 
       <div className="panel">
         <div className="row" style={{ alignItems: 'flex-end' }}>
-          <div className="field">
+          <div className="field" data-header-next>
             <label>Tag filter</label>
             <input value={tagFilter} onChange={(event) => setTagFilter(event.target.value)} />
           </div>
