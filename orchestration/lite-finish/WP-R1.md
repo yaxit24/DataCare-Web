@@ -1,11 +1,11 @@
-# WP-R1 — Ledger Report, Stock Report, Tag Stock
+# WP-R1 — **(Mac)** Ledger Report, Stock Report, Tag Stock
 
 Wave 2 — reports and Data Refresh (6 sessions). Generated from [`../LITE-FINISH-PLAN.md`](../LITE-FINISH-PLAN.md) on 30 November 2026; the plan is the
 source of truth — if they differ, the plan wins.
 
 | | |
 |---|---|
-| Branch | `agent/wp-r1-ledger-report-stock-report-tag-stock` (own worktree, from `origin/main`) |
+| Branch | `agent/wp-r1-mac-ledger-report-stock-report-tag-stock` (own worktree, from `origin/main`) |
 | Port slot | 15 — `PARITY_TEST_PORT=55750`, `PARITY_API_PORT=55751`, `PARITY_WEB_PORT=55752`, `PARITY_TEST_PROJECT=wp-r1` |
 | Depends on | WP-A2 and WP-X1 merged (adopt the shared shell and save guards) ([`ORDER.md`](ORDER.md)) |
 | Files you own | `reports/account-ledger`, `stock-report`, `tag-stock` + their API modules |
@@ -65,7 +65,7 @@ cd ..; python3 docs/tools/docs_check.py
 ```
 You are implementing WP-R1 of orchestration/LITE-FINISH-PLAN.md in DataCare-Web.
 Read START-HERE.md, AGENTS.md and orchestration/lite-finish/WP-R1.md (this brief) first.
-Work only in this worktree on branch agent/wp-r1-ledger-report-stock-report-tag-stock; use port slot 15 (PARITY_TEST_PORT=55750, API 55751, web 55752).
+Work only in this worktree on branch agent/wp-r1-mac-ledger-report-stock-report-tag-stock; use port slot 15 (PARITY_TEST_PORT=55750, API 55751, web 55752).
 Do exactly the items in the brief, test-first, citing the desktop source for every behaviour.
 Do not edit files owned by other work packages; if you must, stop and report.
 Never push to main, force-push, reset hard, clean, or use --no-verify. Open a pull request when the gates pass; do not merge.
