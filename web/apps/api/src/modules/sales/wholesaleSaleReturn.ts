@@ -1,4 +1,5 @@
 import { toIsoDate } from '@datacare/core';
+import { voucherDate } from '../shared/businessClock.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import { assertBalanced, assertPeriodOpen, insertRowTx } from '../posting/posting.js';
 import {
@@ -1457,7 +1458,7 @@ export async function deleteWholesaleSaleReturn(
       table: 'RATE_CUT_DATA',
       scope,
       requestedVoucherNo: voucherNo,
-      requestedDate: new Date(),
+      requestedDate: voucherDate(),
       checkRequestedDate: false,
       extraColumns: [
         'AC_CODE',

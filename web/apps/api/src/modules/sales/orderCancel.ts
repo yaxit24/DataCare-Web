@@ -9,7 +9,7 @@ import { assertBalanced, postVoucherTx, type LedgerLine } from '../posting/posti
 import { rojmelLedrKey, type RojmelRow } from '../shared/rojmel.js';
 import { kasarAccountTx } from '../finance/finance.js';
 import { deleteVoucherWriteSetTx } from '../vouchers/lifecycle.js';
-import { businessDate } from '../shared/businessClock.js';
+import { businessDate, voucherDate } from '../shared/businessClock.js';
 import {
   assertVoucherVersionTx,
   requiredVersion,
@@ -591,7 +591,7 @@ async function writeOrderCancelTx(
 }
 
 const requestedDate = (value: Date | string | undefined): Date => {
-  const date = value ? new Date(value) : businessDate();
+  const date = voucherDate(value);
   if (Number.isNaN(date.getTime()))
     throw new OrderCancelValidationError('the voucher date is not a date');
   return date;
@@ -776,7 +776,7 @@ export async function deleteOrderCancel(
   const scope = completeFinanceScope(input.scope);
   return withTxBudget(prisma, scope.tenantId, 'voucher', async (tx: any) => {
     const identity = await lockedVoucherTx(tx, scope, input.vchNo, expectedVersion, {
-      requested: new Date(),
+      requested: businessDate(),
       check: false,
     });
     await markOrderTagsTx(tx, scope, identity.voucherNo, 'N');

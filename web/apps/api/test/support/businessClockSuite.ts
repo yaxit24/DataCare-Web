@@ -2,11 +2,15 @@ import { PrismaClient, withTenant } from '@datacare/db';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { accountOpeningBalance } from '../../src/modules/finance/acBalance.js';
 import { deleteReceipt, postReceipt } from '../../src/modules/finance/cashBank.js';
+import { deletePartyOpening, savePartyOpening } from '../../src/modules/finance/partyOpening.js';
+import { deleteKarigar, issueKarigar } from '../../src/modules/manufacturing/karigar.js';
 import { seedCompany } from '../../src/modules/ops/seedCompany.js';
 import { createPurchase } from '../../src/modules/purchase/purchase.js';
 import { createSale, deleteSale, editSale, getSale } from '../../src/modules/sales/sales.js';
+import { createLabourInvoice, deleteLabourInvoice } from '../../src/modules/sales/labourInvoice.js';
 import { createSaleReturn } from '../../src/modules/sales/salesReturn.js';
 import { createSalesOrder } from '../../src/modules/sales/salesOrder.js';
+import { createStockIn, deleteStockIn } from '../../src/modules/stock/stockInout.js';
 import { formatVoucherNo } from '../../src/modules/vouchers/numbering.js';
 import { assertIsolatedTestDatabase } from './isolatedDatabase.js';
 import { tenantTables } from './tenantSnapshot.js';
@@ -96,7 +100,12 @@ export function businessClockSuite(tenant: string, processZone: string): void {
 
     beforeAll(async () => {
       assertIsolatedTestDatabase();
+      // Assert the zone actually in effect, not only the TZ string: a Vitest worker may ignore a late TZ change, so a
+      // string check would pass while Dates stayed UTC. India Standard Time is UTC+05:30 (−330 min), UTC is 0.
       expect(process.env.TZ).toBe(processZone);
+      expect(new Date('2026-01-01T00:00:00Z').getTimezoneOffset()).toBe(
+        processZone === 'UTC' ? 0 : -330,
+      );
       stampColumns = (
         await owner.$queryRawUnsafe<
           Array<{ table_name: string; column_name: string; data_type: string }>
@@ -148,6 +157,10 @@ export function businessClockSuite(tenant: string, processZone: string): void {
       await exec(
         `INSERT INTO "ITEM_MAST"(tenant_id,"CO_CODE","IT_CODE","IT_NAME","IT_TYPE","GR_CODE","PR_CODE")
          VALUES ($1,'01','TZGL','Clock Gold 22','G','TZG','TZ')`,
+      );
+      // A branch location for the Stock In family.
+      await exec(
+        `INSERT INTO "LOCT_MAST"(tenant_id,"CO_CODE","LC_CODE","LC_NAME") VALUES ($1,'01','03','Clock Workshop')`,
       );
       vi.useRealTimers();
     }, 120_000);
@@ -390,5 +403,154 @@ export function businessClockSuite(tenant: string, processZone: string): void {
       );
       expectStamped(stamps, SAVE_DAY, '00:53:45.678');
     });
+
+    /**
+     * One create + delete per remaining writer family, each stamping through `businessNow()`. A family's first-save
+     * VCH_TIME is the voucher day and the save clock (voucherTimestamp); its delete, run later the same night, stamps
+     * DELETE_DATA.DELETE_DATE / DELETE_TIME with the delete's day and clock (businessNow). This proves the shop clock
+     * reaches the delete audit in finance (party opening), sales (labour invoice), manufacturing (karigar) and stock
+     * (stock in), the four module areas the clock adoption touched beyond the cases above. Families whose delete needs
+     * a version token or extra books/tags (sale, cash receipt, sales order, sales return, purchase) are covered above.
+     */
+    type Family = {
+      name: string;
+      book: string;
+      create: () => Promise<number | string>;
+      headerClock: (vchNo: string) => Promise<string | undefined>;
+      remove: (vchNo: number | string) => Promise<void>;
+      deleteStamp: (vchNo: string) => Promise<{ d: string; t: string } | undefined>;
+    };
+    const vchTimeOf = (table: string, book: string) => async (vchNo: string) => {
+      const rows = await query(
+        `SELECT to_char("VCH_TIME",'YYYY-MM-DD HH24:MI:SS.MS') AS t FROM "${table}"
+          WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3 AND "VCH_TIME" IS NOT NULL LIMIT 1`,
+        tenant,
+        book,
+        vchNo,
+      );
+      return rows[0]?.t as string | undefined;
+    };
+    const deleteStamp = async (where: string, ...params: unknown[]) => {
+      const rows = await query(
+        `SELECT "DELETE_DATE"::text AS d,to_char("DELETE_TIME",'YYYY-MM-DD HH24:MI:SS.MS') AS t
+           FROM "DELETE_DATA" WHERE tenant_id=$1 AND ${where} LIMIT 1`,
+        tenant,
+        ...params,
+      );
+      return rows[0] as { d: string; t: string } | undefined;
+    };
+    /** A family keyed by CO_BOOK + VCH_NO reads its delete audit by the voucher number. */
+    const deleteStampByVoucher = (book: string) => (no: string) =>
+      deleteStamp(`"CO_BOOK"='${book}' AND "VCH_NO"=$2`, no);
+
+    const families: Family[] = [
+      {
+        name: 'party opening (finance)',
+        book: '017',
+        create: async () => {
+          await savePartyOpening(runtime, {
+            scope: { tenantId: tenant, coCode: CO, lcCode: LC, coYear: YEAR },
+            acCode: 'TZPARTY',
+            amount: 700,
+            sign: 'C',
+          } as any);
+          return 'TZPARTY';
+        },
+        headerClock: async () => undefined, // OP_DATA has no VCH_TIME; its delete carries the clock
+        remove: async () =>
+          void (await deletePartyOpening(
+            runtime,
+            { tenantId: tenant, coCode: CO, lcCode: LC, coYear: YEAR } as any,
+            'TZPARTY',
+            'clock',
+          )),
+        deleteStamp: () => deleteStamp(`"AC_CODE"=$2 AND "VCH_TYPE"='OPBAL'`, 'TZPARTY'),
+      },
+      {
+        name: 'labour invoice (sales)',
+        book: 'LBR',
+        create: async () =>
+          (
+            await createLabourInvoice(runtime, {
+              scope: scope('LBR'),
+              acCode: 'TZCUST',
+              acName: 'Clock Customer',
+              vchDate: SAVE_DAY,
+              mainUser: 'clock',
+              lines: [{ itCode: 'TZGL', pcs: 1, netWt: 2, metalAmount: 200, labourAmount: 40 }],
+            } as any)
+          ).vchNo,
+        headerClock: vchTimeOf('LBR_DATA', 'LBR'),
+        remove: async (vchNo) =>
+          void (await deleteLabourInvoice(runtime, {
+            scope: scope('LBR'),
+            vchNo,
+            deleteUser: 'clock',
+          })),
+        deleteStamp: deleteStampByVoucher('LBR'),
+      },
+      {
+        name: 'karigar issue (manufacturing)',
+        book: 'KRI',
+        create: async () =>
+          (
+            await issueKarigar(runtime, {
+              scope: scope('KRI'),
+              karigarAc: 'TZPARTY',
+              karigarName: 'Clock Party',
+              vchDate: SAVE_DAY,
+              mainUser: 'clock',
+              lines: [{ itCode: 'TZGL', pcs: 1, grossWt: 11, netWt: 10, touch: 90 }],
+            } as any)
+          ).vchNo,
+        headerClock: vchTimeOf('KR_DATA', 'KRI'),
+        remove: async (vchNo) =>
+          void (await deleteKarigar(runtime, {
+            scope: scope('KRI'),
+            vchNo,
+            deleteUser: 'clock',
+          })),
+        deleteStamp: deleteStampByVoucher('KRI'),
+      },
+      {
+        name: 'stock in (stock)',
+        book: 'SIN',
+        create: async () =>
+          (
+            await createStockIn(runtime, {
+              scope: scope('SIN'),
+              vchDate: SAVE_DAY,
+              fromLcCode: '03',
+              mainUser: 'clock',
+              lines: [{ itCode: 'TZGL', pcs: 1, netWt: 2, fineWt: 1.8, rate: 0, amount: 100 }],
+            } as any)
+          ).vchNo,
+        headerClock: vchTimeOf('INOUT_DATA', 'SIN'),
+        remove: async (vchNo) =>
+          void (await deleteStockIn(runtime, {
+            scope: scope('SIN'),
+            vchNo,
+            deleteUser: 'clock',
+          })),
+        deleteStamp: deleteStampByVoucher('SIN'),
+      },
+    ];
+
+    it.each(families)(
+      '$name: first save stamps the shop clock, delete stamps DELETE_DATA on the shop clock',
+      async (family) => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        at(SAVE_AT);
+        const vchNo = await family.create();
+        // A numeric voucher number is padded to five digits; a keyed family (party opening) returns its own id.
+        const no = /^\d+$/.test(String(vchNo)) ? formatVoucherNo(vchNo as any) : String(vchNo);
+        const header = await family.headerClock(no);
+        if (header !== undefined) expect(header).toBe(SAVE_STAMP);
+
+        at(LATER_AT);
+        await family.remove(vchNo);
+        expect(await family.deleteStamp(no)).toEqual({ d: SAVE_DAY, t: LATER_STAMP });
+      },
+    );
   });
 }

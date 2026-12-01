@@ -1,5 +1,5 @@
 import { withTxBudget } from '../shared/txBudget.js';
-import { businessDate } from '../shared/businessClock.js';
+import { voucherDate } from '../shared/businessClock.js';
 import { formatVoucherNo, nextVoucherNoTx } from '../vouchers/numbering.js';
 import { postVoucherTx, assertBalanced, type LedgerLine } from '../posting/posting.js';
 
@@ -265,7 +265,7 @@ export async function settleBills(prisma: any, input: BillSettleInput): Promise<
       const cashAc = mode === 'bank' ? (input.bankAc ?? 'BANK') : (input.cashAc ?? 'CASH');
       const kasarAc = input.kasarAc ?? 'KASAR';
       const vchType = mode === 'bank' ? 'BREC' : 'CREC';
-      const vchDate = input.vchDate ? new Date(input.vchDate) : businessDate();
+      const vchDate = voucherDate(input.vchDate);
       const base = { ...key, VCH_TYPE: vchType };
       const ledger: LedgerLine[] = [];
       // Mixed tender: Dr one leg per tender (Σ must equal totalRec). Otherwise a single leg for totalRec.

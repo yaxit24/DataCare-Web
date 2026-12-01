@@ -1,4 +1,5 @@
 import { round } from '@datacare/core';
+import { businessToday } from '../../shared/businessClock.js';
 import { resolveSettingsBehaviorTx } from '../../shared/settingsBehavior.js';
 import { withTxBudget } from '../../shared/txBudget.js';
 import {
@@ -237,15 +238,6 @@ export interface StockDefaults {
   futureVoucher: { bookName: string; vchNo: string; vchDate: string; message: string } | null;
 }
 
-function todayIso(): string {
-  const zone = process.env.PRINT_TIME_ZONE?.trim() || 'Asia/Kolkata';
-  try {
-    return new Intl.DateTimeFormat('en-CA', { timeZone: zone }).format(new Date());
-  } catch {
-    return new Date().toISOString().slice(0, 10);
-  }
-}
-
 /** Form defaults: From = the year's opening date, To = the system date, Gold, All, STK_RPT_TYPE (RP_STOCK.cs:3705-3647). */
 export async function stockDefaults(prisma: any, session: StockSession): Promise<StockDefaults> {
   return withTxBudget(prisma, session.tenantId, 'read', async (tx: any) => {
@@ -257,7 +249,7 @@ export async function stockDefaults(prisma: any, session: StockSession): Promise
       session.coCode,
       session.coYear,
     );
-    const start = /^(\d{4})/.exec(session.coYear)?.[1] ?? String(new Date().getUTCFullYear());
+    const start = /^(\d{4})/.exec(session.coYear)?.[1] ?? businessToday().slice(0, 4);
     // MsMetalType (MS_OPNCOMP.cs:481-485, a blank one is G): Gold when G, otherwise Silver (RP_STOCK.cs:3628-3635).
     const metal: Array<{ metal: string | null }> = await tx.$queryRawUnsafe(
       `SELECT "METAL_TYPE" AS metal FROM "CO_MAST" WHERE tenant_id=$1 AND "CO_CODE"::text=$2 LIMIT 1`,
@@ -265,7 +257,7 @@ export async function stockDefaults(prisma: any, session: StockSession): Promise
       session.coCode,
     );
     const metalType = String(metal[0]?.metal ?? '').trim() || 'G';
-    const today = todayIso();
+    const today = businessToday();
     // RP_STOCK.cs:3713: any later-dated movement of this location (every year), the latest first.
     const future: Array<{ bookName: string | null; vchNo: string | null; vchDate: string }> =
       await tx.$queryRawUnsafe(

@@ -1,5 +1,5 @@
 import { withTxBudget } from '../shared/txBudget.js';
-import { businessDate } from '../shared/businessClock.js';
+import { voucherDate } from '../shared/businessClock.js';
 import { formatVoucherNo, nextVoucherNoTx, type VoucherScope } from '../vouchers/numbering.js';
 import { nextHiddenVoucherNoTx } from '../vouchers/lifecycle.js';
 import { postVoucherTx, reverseVoucherTx } from '../posting/posting.js';
@@ -165,7 +165,7 @@ export async function fineInout(
   const sign: '+' | '-' = isIn ? '+' : '-';
   const vchType = isIn ? 'FNIN' : 'FNOUT';
   const inoutType = isIn ? 'I' : 'O';
-  const vchDate = input.vchDate ? new Date(input.vchDate) : businessDate();
+  const vchDate = voucherDate(input.vchDate);
   const partyAc = input.partyAc ?? null;
 
   const computed = input.lines.map((l) => ({ in: l, fine: lineFine(l) }));

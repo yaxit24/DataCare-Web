@@ -226,14 +226,10 @@ async function resolveBookTx(
   };
 }
 
-function todayIso(): string {
-  return businessToday();
-}
-
 function businessDate(value: unknown): { date: Date; iso: string } {
   let raw: string;
   try {
-    raw = value == null || String(value).trim() === '' ? todayIso() : toIsoDate(value);
+    raw = value == null || String(value).trim() === '' ? businessToday() : toIsoDate(value);
   } catch {
     throw new TagCancelValidationError('voucher date is missing or invalid');
   }

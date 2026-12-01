@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { businessNow } from '../shared/businessClock.js';
 import sharp from 'sharp';
 import {
   lockImageRevisionTx,
@@ -379,16 +380,17 @@ export async function changeOrderImage(
       );
     } else {
       await tx.$executeRawUnsafe(
-        `INSERT INTO "ENTITY_IMAGE" (tenant_id,"CO_CODE","LC_CODE","ENTITY_TYPE","ENTITY_KEY","INSTANCE","IMAGE_TYPE","MIME_TYPE","IMAGE_SIZE","IMAGE_BYTES","MAIN_USER")
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+        `INSERT INTO "ENTITY_IMAGE" (tenant_id,"CO_CODE","LC_CODE","ENTITY_TYPE","ENTITY_KEY","INSTANCE","IMAGE_TYPE","MIME_TYPE","IMAGE_SIZE","IMAGE_BYTES","MAIN_USER","ENTRY_TIME")
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
         ON CONFLICT (tenant_id,"CO_CODE","LC_CODE","ENTITY_TYPE","ENTITY_KEY","INSTANCE") DO UPDATE SET
-        "IMAGE_TYPE"=EXCLUDED."IMAGE_TYPE","MIME_TYPE"=EXCLUDED."MIME_TYPE","IMAGE_SIZE"=EXCLUDED."IMAGE_SIZE","IMAGE_BYTES"=EXCLUDED."IMAGE_BYTES","MAIN_USER"=EXCLUDED."MAIN_USER","ENTRY_TIME"=now()`,
+        "IMAGE_TYPE"=EXCLUDED."IMAGE_TYPE","MIME_TYPE"=EXCLUDED."MIME_TYPE","IMAGE_SIZE"=EXCLUDED."IMAGE_SIZE","IMAGE_BYTES"=EXCLUDED."IMAGE_BYTES","MAIN_USER"=EXCLUDED."MAIN_USER","ENTRY_TIME"=EXCLUDED."ENTRY_TIME"`,
         ...args,
         key.imageType,
         decoded!.mimeType,
         decoded!.bytes.length,
         decoded!.bytes,
         str(input.user).slice(0, 64) || null,
+        businessNow(),
       );
     }
     if (key.entityType === 'TAG') {

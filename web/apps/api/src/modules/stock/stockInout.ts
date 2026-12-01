@@ -191,7 +191,6 @@ const n = (value: unknown): number => (value == null || value === '' ? 0 : Numbe
 const text = (value: unknown): string => String(value ?? '').trim();
 // Kernel half-up 2dp for posted money (N48): TR_INOUT re-displays stored amounts through Strings.Format "0.00".
 const r2 = (value: number): number => round(value, 2);
-const today = (): string => businessToday();
 const short = (value: unknown, len: number): string => text(value).slice(0, len);
 const nullable = (value: unknown, len?: number): string | null => {
   const out = len == null ? text(value) : short(value, len);
@@ -207,7 +206,8 @@ function completeScope(scope: VoucherScope): asserts scope is CompleteScope {
 }
 
 function businessDate(value: Date | string | undefined): { date: Date; iso: string } {
-  const raw = value instanceof Date ? value.toISOString().slice(0, 10) : text(value) || today();
+  const raw =
+    value instanceof Date ? value.toISOString().slice(0, 10) : text(value) || businessToday();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
     throw new StockInoutValidationError('voucher date is missing or invalid');
   }

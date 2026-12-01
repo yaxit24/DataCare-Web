@@ -1,5 +1,5 @@
 import { withTxBudget } from '../shared/txBudget.js';
-import { businessDate } from '../shared/businessClock.js';
+import { voucherDate } from '../shared/businessClock.js';
 import { DESKTOP_MESSAGES } from '../shared/desktopMessages.js';
 import {
   formatVoucherNo,
@@ -791,7 +791,7 @@ export async function counterTransfer(
   const N = (v: unknown): number => (v == null ? 0 : Number(v));
   const r3 = (n: number): number => Math.round((n + 1e-9) * 1000) / 1000;
   const r2 = (n: number): number => Math.round((n + 1e-9) * 100) / 100;
-  const vchDate = input.vchDate ? new Date(input.vchDate) : businessDate();
+  const vchDate = voucherDate(input.vchDate);
   return withTxBudget(prisma, tenantId, 'voucher', async (tx: any) => {
     const no = await nextVoucherNoTx(tx, { ...input.scope, coBook: 'CTR' });
     const key = {

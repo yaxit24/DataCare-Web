@@ -63,7 +63,7 @@ import {
   persistedVoucherHeaderTx,
   voucherTimestamp,
 } from '../vouchers/lifecycle.js';
-import { businessDate, businessNow } from '../shared/businessClock.js';
+import { businessDate, businessNow, voucherDate } from '../shared/businessClock.js';
 
 /**
  * Sales order (TR_SALE_ORD.cs): a customer order placed for later fulfilment. It is NOT a sale —
@@ -2156,10 +2156,7 @@ export async function cancelSalesOrderAdjust(
       CO_BOOK: 'ORC',
       VCH_NO: formatVoucherNo(no),
     };
-    const vchDate = voucherTimestamp(
-      input.vchDate ? new Date(input.vchDate) : businessDate(),
-      lifecycle?.persistedClock,
-    );
+    const vchDate = voucherTimestamp(voucherDate(input.vchDate), lifecycle?.persistedClock);
     const adjRow = {
       ...key,
       SR_NO: 1,
@@ -2293,7 +2290,7 @@ export async function editSalesOrderAdjustment(
 ): Promise<{ vchNo: number; refunded: number; kasar: number }> {
   const sc = adjustScope(input.scope),
     voucherNo = formatVoucherNo(requestedVoucherNo),
-    requestedDate = input.vchDate ? new Date(input.vchDate) : businessDate();
+    requestedDate = voucherDate(input.vchDate);
   return withTxBudget(prisma, sc.tenantId, 'voucher', async (tx: any) => {
     const persisted = await persistedVoucherHeaderTx(tx, {
       table: 'SL_ORD_ADJ',

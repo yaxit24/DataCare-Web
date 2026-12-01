@@ -232,8 +232,8 @@ async function copyTagImageTx(
 ): Promise<void> {
   await tx.$executeRawUnsafe(
     `INSERT INTO "ENTITY_IMAGE"(tenant_id,"CO_CODE","LC_CODE","ENTITY_TYPE","ENTITY_KEY","INSTANCE",
-       "IMAGE_TYPE","MIME_TYPE","IMAGE_SIZE","IMAGE_BYTES","MAIN_USER")
-     SELECT tenant_id,"CO_CODE","LC_CODE","ENTITY_TYPE",$6,$7,"IMAGE_TYPE","MIME_TYPE","IMAGE_SIZE","IMAGE_BYTES",$8
+       "IMAGE_TYPE","MIME_TYPE","IMAGE_SIZE","IMAGE_BYTES","MAIN_USER","ENTRY_TIME")
+     SELECT tenant_id,"CO_CODE","LC_CODE","ENTITY_TYPE",$6,$7,"IMAGE_TYPE","MIME_TYPE","IMAGE_SIZE","IMAGE_BYTES",$8,$9
        FROM "ENTITY_IMAGE"
       WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "ENTITY_TYPE"='TAG'
         AND "ENTITY_KEY"=$4 AND "INSTANCE"=$5
@@ -246,6 +246,7 @@ async function copyTagImageTx(
     child.tagNo,
     child.vchSrno,
     mainUser.slice(0, 64) || null,
+    businessNow(),
   );
 }
 

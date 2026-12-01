@@ -1,6 +1,6 @@
 import { formatVoucherNo } from '../vouchers/numbering.js';
 import { withTxBudget } from '../shared/txBudget.js';
-import { businessNow } from '../shared/businessClock.js';
+import { businessNow, businessToday } from '../shared/businessClock.js';
 
 /**
  * E-Invoice (IRN) generation + cancellation — NIC e-invoice schema v1.1, ported from the desktop
@@ -225,7 +225,7 @@ export class FakeIrnTransport implements IrnTransport {
     };
   }
   async cancelIRN(irn: string): Promise<IrnCancelResult> {
-    return { Irn: irn, CancelDate: new Date().toISOString().slice(0, 10), Status: 'CNL' };
+    return { Irn: irn, CancelDate: businessToday(), Status: 'CNL' };
   }
 }
 
@@ -536,7 +536,7 @@ export class CharteredInfoIrnTransport implements IrnTransport {
       throw new EInvoiceValidationError('IRN cancel failed: ' + JSON.stringify(j).slice(0, 160));
     return {
       Irn: String(d.Irn ?? irn),
-      CancelDate: String(d.CancelDate ?? d.CancelDt ?? new Date().toISOString().slice(0, 10)),
+      CancelDate: String(d.CancelDate ?? d.CancelDt ?? businessToday()),
       Status: 'CNL',
     };
   }
@@ -730,7 +730,7 @@ export async function cancelIrnForSale(
   const { transport, mode } = irnTransportFromEnv();
   const res = transport.cancelIRN
     ? await transport.cancelIRN(irn, args.reason ?? '2', args.remark)
-    : { Irn: irn, CancelDate: new Date().toISOString().slice(0, 10), Status: 'CNL' };
+    : { Irn: irn, CancelDate: businessToday(), Status: 'CNL' };
   await withTxBudget(prisma, scope.tenantId, 'voucher', async (tx: any) => {
     await tx.$executeRawUnsafe(
       `UPDATE "SL_DATA" SET "IRN_NO"=NULL,"ACK_NO"=NULL,"ACK_DATE"=NULL

@@ -1,7 +1,7 @@
 import { round, toIsoDate } from '@datacare/core';
 import { formatVoucherNo, type VoucherScope } from '../vouchers/numbering.js';
 import { withTxBudget } from '../shared/txBudget.js';
-import { businessDate } from '../shared/businessClock.js';
+import { voucherDate } from '../shared/businessClock.js';
 import {
   deleteLinkedPurchaseTx,
   findLinkedPurchasesTx,
@@ -344,7 +344,7 @@ export function linkedOldPurchaseHook(
           ...body,
           acCode,
           acName: input.acName ?? body.acName,
-          vchDate: input.vchDate ?? businessDate(),
+          vchDate: voucherDate(input.vchDate),
           mainUser: input.mainUser,
           linkedCashParty: true,
         },

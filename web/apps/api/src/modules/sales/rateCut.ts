@@ -37,7 +37,7 @@ import {
 import { assertVoucherVersionTx, requiredVersion, voucherVersionTx } from '../vouchers/version.js';
 import { formatVoucherNo, nextVoucherNoTx, type VoucherScope } from '../vouchers/numbering.js';
 import { nextHiddenVoucherNoTx, voucherTimestamp } from '../vouchers/lifecycle.js';
-import { businessDate, businessNow } from '../shared/businessClock.js';
+import { businessNow, voucherDate } from '../shared/businessClock.js';
 import { assertSavedRateCutTx, persistedHeaderTx } from './rateCutHeader.js';
 import { asStored, krNet } from './wholesaleLineCells.js';
 import {
@@ -1988,7 +1988,7 @@ export async function writeRateCut(
   const quotation = options.bookGuard === 'wholesale-quotation';
   const workflow: RateCutWorkflow = options.bookGuard === 'bullion-sale' ? 'bullion' : 'wholesale';
   const itType: 'G' | 'S' = input.itType === 'S' ? 'S' : 'G';
-  let vchDate = input.vchDate ? new Date(input.vchDate) : businessDate();
+  let vchDate = voucherDate(input.vchDate);
   if (Number.isNaN(vchDate.getTime())) {
     throw new RateCutValidationError(`invalid voucher date: ${String(input.vchDate)}`);
   }

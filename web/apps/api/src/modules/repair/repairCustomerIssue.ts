@@ -1,5 +1,5 @@
 import { withTxBudget } from '../shared/txBudget.js';
-import { businessDate, businessNow } from '../shared/businessClock.js';
+import { businessNow, voucherDate } from '../shared/businessClock.js';
 import { formatVoucherNo, nextVoucherNoTx, type VoucherScope } from '../vouchers/numbering.js';
 import {
   assertPeriodOpen,
@@ -1156,7 +1156,7 @@ export async function saveCustomerRepairIssue(
       'card account is required when card amount is non-zero',
     );
   }
-  const vchDate = input.vchDate ? new Date(input.vchDate) : businessDate();
+  const vchDate = voucherDate(input.vchDate);
   if (Number.isNaN(vchDate.getTime())) {
     throw new RepairWorkflowValidationError('voucher date is invalid');
   }

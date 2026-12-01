@@ -1,6 +1,6 @@
 import { toIsoDate } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
-import { businessDate } from '../shared/businessClock.js';
+import { businessDate, voucherDate } from '../shared/businessClock.js';
 import { formatVoucherNo, type VoucherScope } from '../vouchers/numbering.js';
 import { resolveBookAccountTx, type BookPolicy } from '../shared/bookPolicy.js';
 import {
@@ -446,7 +446,7 @@ export async function receiveDhrnInterest(
 ): Promise<{ vchNo: number }> {
   if (!input.borrowerAc) throw new DhrnValidationError('borrower account is required');
   const tenantId = input.scope.tenantId;
-  const d = input.vchDate ? new Date(input.vchDate) : businessDate();
+  const d = voucherDate(input.vchDate);
   const res = await withTxBudget(prisma, tenantId, 'voucher', async (tx: any) =>
     writeDhrnInterestTx(tx, input, await createIdentityTx(tx, input.scope, d, input.mainUser)),
   );
@@ -510,7 +510,7 @@ export async function editDhrnInterest(
 ): Promise<{ vchNo: number }> {
   if (!input.borrowerAc) throw new DhrnValidationError('borrower account is required');
   const tenantId = input.scope.tenantId;
-  const d = input.vchDate ? new Date(input.vchDate) : businessDate();
+  const d = voucherDate(input.vchDate);
   const res = await withTxBudget(prisma, tenantId, 'voucher', async (tx: any) => {
     const { identity } = await editIdentityTx(tx, {
       table: 'DHRN_REC_DATA',

@@ -1,6 +1,6 @@
 import { toIsoDate } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
-import { businessDate, businessNow } from '../shared/businessClock.js';
+import { businessNow, voucherDate } from '../shared/businessClock.js';
 import type { VoucherScope } from '../vouchers/numbering.js';
 
 /**
@@ -118,7 +118,7 @@ async function writeRows(
   vchNoStr: string,
   mainUser: string,
 ): Promise<number> {
-  const vchDate = i.vchDate ? new Date(i.vchDate) : businessDate();
+  const vchDate = voucherDate(i.vchDate);
   const now = businessNow();
   const rows = (i.rows ?? []).filter(rowQualifies);
   let sr = 0;

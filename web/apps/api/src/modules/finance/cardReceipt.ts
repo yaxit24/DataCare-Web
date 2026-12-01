@@ -1,6 +1,6 @@
 import { toIsoDate } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
-import { businessDate } from '../shared/businessClock.js';
+import { businessDate, voucherDate } from '../shared/businessClock.js';
 import { formatVoucherNo, type VoucherScope } from '../vouchers/numbering.js';
 import {
   assertBalanced,
@@ -420,7 +420,7 @@ export function cardReceiptInputFromBody(
 export async function postCardReceipt(p: any, i: CardReceiptInput) {
   assertCardReceiptInput(i);
   completeFinanceScope(i.scope);
-  const d = i.vchDate ? new Date(i.vchDate) : businessDate();
+  const d = voucherDate(i.vchDate);
   return withTxBudget(p, i.scope.tenantId, 'voucher', async (tx) =>
     write(tx, i, await createIdentityTx(tx, i.scope, d, i.mainUser)),
   );
@@ -478,7 +478,7 @@ export async function getCardReceipt(p: any, s: VoucherScope, x: number | string
 export async function editCardReceipt(p: any, i: CardReceiptInput, x: number | string) {
   assertCardReceiptInput(i);
   completeFinanceScope(i.scope);
-  const d = i.vchDate ? new Date(i.vchDate) : businessDate();
+  const d = voucherDate(i.vchDate);
   return withTxBudget(p, i.scope.tenantId, 'voucher', async (tx) => {
     const { identity } = await editIdentityTx(tx, {
       table: 'CARD_DATA',

@@ -1,6 +1,6 @@
 import { toIsoDate } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
-import { businessDate } from '../shared/businessClock.js';
+import { businessDate, voucherDate } from '../shared/businessClock.js';
 import { buildJournalRojmel } from '../shared/rojmel.js';
 import { formatVoucherNo, type VoucherScope } from '../vouchers/numbering.js';
 import {
@@ -156,7 +156,7 @@ export async function postJournal(
   ctx?: Context,
 ): Promise<JournalResult> {
   completeFinanceScope(input.scope);
-  const date = input.vchDate ? new Date(input.vchDate) : businessDate();
+  const date = voucherDate(input.vchDate);
   input = { ...input, vchDate: date };
   if (ctx) return writeJournalTx(ctx.tx, input, ctx.identity);
   return withTxBudget(prisma, input.scope.tenantId, 'voucher', async (tx) =>
@@ -195,7 +195,7 @@ export async function getJournal(prisma: any, scope: VoucherScope, requested: nu
 }
 export async function editJournal(prisma: any, input: JournalInput, requested: number | string) {
   completeFinanceScope(input.scope);
-  const date = input.vchDate ? new Date(input.vchDate) : businessDate();
+  const date = voucherDate(input.vchDate);
   return withTxBudget(prisma, input.scope.tenantId, 'voucher', async (tx) => {
     requireBookFamily(await configuredBookTx(tx, input.scope), 'JOURNAL', 'journal');
     const { identity } = await editIdentityTx(tx, {

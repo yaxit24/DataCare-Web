@@ -1,6 +1,6 @@
 import { toIsoDate } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
-import { businessDate } from '../shared/businessClock.js';
+import { businessDate, voucherDate } from '../shared/businessClock.js';
 import { formatVoucherNo, type VoucherScope } from '../vouchers/numbering.js';
 import {
   assertBalanced,
@@ -131,7 +131,7 @@ async function write(
 export async function postLedgerAdjust(prisma: any, input: LedgerAdjustInput) {
   assertLedgerAdjustInput(input);
   completeFinanceScope(input.scope);
-  const date = input.vchDate ? new Date(input.vchDate) : businessDate();
+  const date = voucherDate(input.vchDate);
   return withTxBudget(prisma, input.scope.tenantId, 'voucher', async (tx) =>
     write(tx, input, await createIdentityTx(tx, input.scope, date, input.mainUser)),
   );
@@ -175,7 +175,7 @@ export async function editLedgerAdjust(
 ) {
   assertLedgerAdjustInput(input);
   completeFinanceScope(input.scope);
-  const date = input.vchDate ? new Date(input.vchDate) : businessDate();
+  const date = voucherDate(input.vchDate);
   return withTxBudget(prisma, input.scope.tenantId, 'voucher', async (tx) => {
     const { identity } = await editIdentityTx(tx, {
       table: 'LDR_ADJ_DATA',

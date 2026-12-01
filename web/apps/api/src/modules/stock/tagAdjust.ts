@@ -1,5 +1,5 @@
 import { SNAPSHOT_READ, withTxBudget } from '../shared/txBudget.js';
-import { businessDate } from '../shared/businessClock.js';
+import { voucherDate } from '../shared/businessClock.js';
 import { formatVoucherNo, nextVoucherNoTx, type VoucherScope } from '../vouchers/numbering.js';
 import { insertRowTx } from '../posting/posting.js';
 import { assertSavedVoucherTx } from '../vouchers/lifecycle.js';
@@ -402,7 +402,7 @@ export async function saveTagAdjust(
 }> {
   if (!input.lines?.length) throw new TagAdjustError('tagAdjust requires at least one line');
   const scope = normalizeScope(input);
-  const vchDate = input.vchDate ? new Date(input.vchDate) : businessDate();
+  const vchDate = voucherDate(input.vchDate);
   return withTxBudget(prisma, scope.tenantId, 'voucher', async (tx: any) => {
     const meta = await assertTagAdjustBookTx(tx, scope);
     const editing = input.vchNo != null;

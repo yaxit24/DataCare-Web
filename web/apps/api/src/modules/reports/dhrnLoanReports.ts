@@ -1,4 +1,5 @@
 import { toIsoDate } from '@datacare/core';
+import { businessToday } from '../shared/businessClock.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import { applyFilters } from './reportFilters.js';
 import type { ReportScope } from './reports.js';
@@ -18,7 +19,6 @@ const d = (v: unknown): string | null => {
     return null;
   }
 };
-const todayIso = (): string => new Date().toISOString().slice(0, 10);
 
 export interface DhrnLoanReportOptions {
   /** `D` = Dhiran Report, `L` = Loan Report. */
@@ -62,7 +62,7 @@ export interface DhrnLoanReportRow {
 
 function range(s: ReportScope): { fromDate: string; toDate: string } {
   const fromDate = s.fromDate ?? '2010-04-01';
-  const toDate = s.toDate ?? todayIso();
+  const toDate = s.toDate ?? businessToday();
   if (fromDate > toDate) {
     const err = new Error('fromDate must be before or equal to toDate');
     err.name = 'ReportValidationError';

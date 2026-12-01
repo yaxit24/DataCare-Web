@@ -34,9 +34,9 @@ const AS_OF = /^\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}:\d{2})?$/;
  * (voucherTimestamp, vouchers/lifecycle.ts), so the opening is read before that moment, on the same business clock
  * (B37). A saved voucher sends its own stored date and time.
  */
-function cutoffOf(asOf: string, now: Date): string {
+function cutoffOf(asOf: string, now?: Date): string {
   if (asOf.length > 10) return asOf.replace('T', ' ');
-  return `${asOf} ${businessWallClock(now).time.slice(0, 8)}`;
+  return `${asOf} ${businessWallClock(now).seconds}`;
 }
 
 export class AccountBalanceInputError extends Error {
@@ -59,7 +59,8 @@ export async function accountOpeningBalance(
   },
   acCode: string,
   asOf: string,
-  now: Date = new Date(),
+  /** The instant of the request (tests freeze it); the shop's clock at that instant completes a date-only cut-off. */
+  now?: Date,
 ): Promise<AccountOpeningBalance> {
   if (!AS_OF.test(asOf))
     throw new AccountBalanceInputError(

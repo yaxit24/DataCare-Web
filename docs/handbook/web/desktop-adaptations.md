@@ -215,10 +215,14 @@ the voucher is reopened (`TR_SALE.cs:14242`). AC_DATA.ENTRY_TIME and MAIN_STOCK.
 
 A web server has no shop clock and runs in UTC. The API reads "now" in the business time zone instead: the IANA zone
 in `BUSINESS_TIME_ZONE`, else `PRINT_TIME_ZONE`, else Asia/Kolkata, whatever zone the server process runs in
-(`web/apps/api/src/modules/shared/businessClock.ts`; `voucherTimestamp` in `web/apps/api/src/modules/vouchers/lifecycle.ts`).
-The stored values are the shop's day and wall clock, as on the desktop. Before this, a sale saved at 00:53 in India
-on 1 December took the UTC clock (19:23) on a UTC server; with the API in India Standard Time it was stamped
-30 November 19:23, and a voucher typed 01/12/2026 was stored on 30 November (B37, B41).
+(`web/apps/api/src/modules/shared/businessClock.ts`; `voucherDate` and `voucherTimestamp` in
+`web/apps/api/src/modules/vouchers/lifecycle.ts`). It is one zone per deployment and read through `RuntimeConfig`, so
+a zone the runtime does not know refuses start-up rather than silently using another (per-company zones come with the
+SaaS phase). Every writer and every report "today" goes through this one clock; a test
+(`web/apps/api/test/businessClockGuard.test.ts`) fails if a `new Date()`, `CURRENT_DATE` or `now()` regrows in a
+writer or report module. The stored values are the shop's day and wall clock, as on the desktop. Before this, a sale
+saved at 00:53 in India on 1 December took the UTC clock (19:23) on a UTC server; with the API in India Standard Time
+it was stamped 30 November 19:23, and a voucher typed 01/12/2026 was stored on 30 November (B37, B41).
 
 One desktop weakness is not copied: USER_DATA.ENTRY_TIME is formatted `MM/dd/yyyy hh:mm`, a 12-hour clock without
 AM/PM, so an edit at 15:10 is stored as 03:10. The web stores the 24-hour time.

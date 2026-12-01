@@ -6,7 +6,9 @@
  * "<voucher date> <HH:mm:ss of Now>" (TR_SALE.cs:14013, :15054, :15331); AC_DATA.ENTRY_TIME and MAIN_STOCK.ENTRY_TIME
  * copy VCH_TIME (Ac_Ledr.cs:64, Ac_Stock.cs:28); DELETE_DATA and USER_DATA stamp Now (TR_SALE.cs:16320,
  * TR_SALE_RTN.cs:13541). A web server runs in UTC, so the shop's wall clock is read in the business time zone:
- * `BUSINESS_TIME_ZONE` (an IANA zone), else `PRINT_TIME_ZONE`, else Asia/Kolkata, whatever the process zone is.
+ * `BUSINESS_TIME_ZONE` (an IANA zone), else `PRINT_TIME_ZONE`, else Asia/Kolkata, whatever the process zone is. A
+ * configured zone the runtime does not know refuses start-up (ops/runtimeConfig.ts) and throws here; it never falls
+ * back silently to another zone.
  *
  * Storage: the PostgreSQL driver adapter writes a JavaScript Date into a `date` or `timestamp without time zone`
  * column from its UTC parts and reads it back the same way (`@prisma/adapter-pg` formatDate / formatDateTime), for
@@ -17,11 +19,25 @@
  */
 export const DEFAULT_BUSINESS_TIME_ZONE = 'Asia/Kolkata';
 
+/** The variables that set the business time zone, in the order they are read. */
+const ZONE_VARIABLES = ['BUSINESS_TIME_ZONE', 'PRINT_TIME_ZONE'] as const;
+
+type Environment = Record<string, string | undefined>;
+
+export class BusinessTimeZoneError extends RangeError {
+  constructor(message: string) {
+    super(message);
+    this.name = 'BusinessTimeZoneError';
+  }
+}
+
 export interface BusinessWallClock {
   /** The calendar day, `YYYY-MM-DD`. */
   readonly date: string;
   /** The time of day, `HH:mm:ss.SSS` (24-hour). */
   readonly time: string;
+  /** The time of day to the second, `HH:mm:ss` (24-hour): the desktop's `Format(Now, "HH:mm:ss")`. */
+  readonly seconds: string;
 }
 
 const formatters = new Map<string, Intl.DateTimeFormat>();
@@ -48,13 +64,27 @@ function formatterFor(zone: string): Intl.DateTimeFormat | undefined {
   return formatter;
 }
 
-/** The IANA zone the shop's clock runs in. A zone the runtime does not know is skipped, never guessed at. */
-export function businessTimeZone(
-  environment: Record<string, string | undefined> = process.env,
-): string {
-  for (const configured of [environment.BUSINESS_TIME_ZONE, environment.PRINT_TIME_ZONE]) {
-    const zone = configured?.trim();
-    if (zone && formatterFor(zone)) return zone;
+/** Every configured zone variable whose value the runtime does not know; empty when the configuration is usable. */
+export function businessTimeZoneProblems(environment: Environment = process.env): string[] {
+  const problems: string[] = [];
+  for (const name of ZONE_VARIABLES) {
+    const zone = environment[name]?.trim();
+    if (zone && !formatterFor(zone))
+      problems.push(`${name} must be an IANA time zone the runtime knows (got ${zone})`);
+  }
+  return problems;
+}
+
+/**
+ * The IANA zone the shop's clock runs in: BUSINESS_TIME_ZONE, else PRINT_TIME_ZONE, else Asia/Kolkata. An unknown
+ * configured zone throws instead of being skipped; start-up refuses it first (ops/runtimeConfig.ts).
+ */
+export function businessTimeZone(environment: Environment = process.env): string {
+  const problems = businessTimeZoneProblems(environment);
+  if (problems.length) throw new BusinessTimeZoneError(problems.join('; '));
+  for (const name of ZONE_VARIABLES) {
+    const zone = environment[name]?.trim();
+    if (zone) return zone;
   }
   return DEFAULT_BUSINESS_TIME_ZONE;
 }
@@ -65,15 +95,14 @@ export function businessWallClock(
   zone: string = businessTimeZone(),
 ): BusinessWallClock {
   if (Number.isNaN(instant.getTime())) throw new RangeError('invalid date');
-  const formatter = formatterFor(zone) ?? formatterFor(DEFAULT_BUSINESS_TIME_ZONE)!;
+  const formatter = formatterFor(zone);
+  if (!formatter) throw new BusinessTimeZoneError(`unknown business time zone ${zone}`);
   const part: Record<string, string> = {};
   for (const { type, value } of formatter.formatToParts(instant)) part[type] = value;
   // Zone offsets are whole minutes, so the milliseconds are the instant's own.
   const ms = String(instant.getUTCMilliseconds()).padStart(3, '0');
-  return {
-    date: `${part.year}-${part.month}-${part.day}`,
-    time: `${part.hour}:${part.minute}:${part.second}.${ms}`,
-  };
+  const seconds = `${part.hour}:${part.minute}:${part.second}`;
+  return { date: `${part.year}-${part.month}-${part.day}`, time: `${seconds}.${ms}`, seconds };
 }
 
 /** Today in the shop, `YYYY-MM-DD`: the desktop's MsSysDate. */
@@ -84,6 +113,19 @@ export function businessToday(instant: Date = new Date()): string {
 /** Today in the shop as a calendar date (midnight UTC): the voucher date when a request carries none. */
 export function businessDate(instant: Date = new Date()): Date {
   return new Date(`${businessToday(instant)}T00:00:00.000Z`);
+}
+
+/**
+ * The calendar day a voucher is dated: a typed `YYYY-MM-DD` is that day at midnight UTC (what a `date` column
+ * stores); a Date is copied; no date is today in the shop (`MsSysDate`, MS_OPNCOMP.cs:1366). Other text is read as
+ * `new Date(text)` reads it, so a writer that refuses an invalid date still sees one.
+ */
+export function voucherDate(value?: string | Date | null): Date {
+  if (value == null || value === '') return businessDate();
+  if (value instanceof Date) return new Date(value.getTime());
+  const text = String(value).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return new Date(`${text}T00:00:00.000Z`);
+  return new Date(text);
 }
 
 /**
