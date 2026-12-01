@@ -466,6 +466,7 @@ export const bankEntryCases = [
         observation: `grid voucher ${vchNo} edited to 215 + 120; the grid is one blank row and Voucher No holds the next number`,
         expected: 'the screen clears after an edit as after a new voucher',
         database: { rows },
+        downstream: { next: await nextNumber(ctx, RECEIPT_BOOK) },
       };
     },
   ),

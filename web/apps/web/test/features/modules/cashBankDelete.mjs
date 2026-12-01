@@ -186,6 +186,7 @@ export const bankDeleteCases = [
         return {
           observation: `clerk without FRM_DELETE: voucher ${vchNo} kept with "${refusal}" from the form and the list, no question; deleted once its own USER_DELETE was Y`,
           expected: { text: refusal, questionsBeforeOverride: 0 },
+          database: { rowsAfterTheOverride: await voucherRows() },
         };
       } finally {
         await ctx.owner.$executeRawUnsafe(
