@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { USERS } from '../fixtures/catalogue.mjs';
+import { PARTIES, USERS } from '../fixtures/catalogue.mjs';
+import { salesScreen as S } from './salesInvoice.mjs';
 
 /**
  * Company → Company, Lock Date (B11, G40). Desktop: a double-click on the form's bottom panel reveals the Lock Date
@@ -39,43 +40,92 @@ const restore = (ctx, value) =>
     ctx.tenantId,
     value === '' ? null : value,
   );
+const salesCount = async (ctx) =>
+  (await ctx.rows(`SELECT count(*)::int n FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_CODE"='01'`))[0]
+    .n;
 async function reveal(page) {
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.goto('/masters/companies');
   await page.getByRole('heading', { name: 'Company', exact: true }).waitFor();
   await page.waitForFunction(() => document.querySelector('#company-code')?.value === '01');
-  assert.equal(await page.locator('#company-lock-date').count(), 0, 'hidden until double-click');
-  await page.getByTestId('company-footer').dblclick();
   const input = page.locator('#company-lock-date');
-  await input.waitFor();
+  assert.equal(await input.count(), 0, 'hidden until double-click');
+  // A double-click that lands before the page has finished loading is lost; repeat it until the box shows.
+  for (let attempt = 0; attempt < 10 && !(await input.count()); attempt += 1) {
+    await page.getByTestId('company-footer').dblclick();
+    await input.waitFor({ timeout: 1500 }).catch(() => {});
+  }
+  await input.waitFor({ timeout: 5000 });
   return input;
 }
+const saveLockDate = async (page, input, text) => {
+  await input.fill(text);
+  const [response] = await Promise.all([
+    page.waitForResponse(
+      (r) =>
+        r.request().method() === 'PUT' &&
+        new URL(r.url()).pathname === '/api/company-identity/lock-date',
+    ),
+    input.press('Enter'),
+  ]);
+  return response;
+};
 
 export const companyLockDateCases = [
   C('lock-date.set-and-refuse-voucher', 'mutation', async (ctx) => {
     const original = await lockDate(ctx);
     try {
       const { page } = await ctx.session(as(USERS.admin.user, 'company-master-lock'));
+      await page.setViewportSize({ width: 1366, height: 768 });
+      // The voucher date the Sales screen proposes, read from the shell's typed Date box (dd/MM/yyyy, WP-A2).
+      await S.openSales(page);
+      const dateBox = page.getByLabel('Date', { exact: true }).first();
+      await page.waitForFunction(
+        (el) => /^\d{2}\/\d{2}\/\d{4}$/.test(el?.value ?? ''),
+        await dateBox.elementHandle(),
+      );
+      const voucherDate = await dateBox.inputValue();
+      const [d, m, y] = voucherDate.split('/');
+
       const input = await reveal(page);
-      await input.fill('31/03/2020');
-      await input.press('Enter');
+      const response = await saveLockDate(page, input, voucherDate);
+      assert.equal(response.status(), 200, await response.text());
       await page.getByRole('status').filter({ hasText: 'Lock Date Is Set...' }).waitFor();
       const saved = await lockDate(ctx);
-      assert.match(saved, /^2020-03-31/);
+      assert.match(saved, new RegExp(`^${y}-${m}-${d}`));
       // Reopened, the box shows the stored date.
       await page.reload();
       await page.getByRole('heading', { name: 'Company', exact: true }).waitFor();
-      await page.getByTestId('company-footer').dblclick();
+      await page.waitForFunction(() => document.querySelector('#company-code')?.value === '01');
+      const reopened = await reveal(page);
       await page.waitForFunction(
-        () => document.querySelector('#company-lock-date')?.value === '31/03/2020',
+        ([el, want]) => el?.value === want,
+        [await reopened.elementHandle(), voucherDate],
       );
       await ctx.shot(page, 'lock-date-set');
+
+      // The period lock is live: a sale on the lock date is refused with the desktop text and writes nothing
+      // (posting.assertPeriodOpen, TR_SALE.cs:15066). Save is the bottom action bar's Alt+S (U04).
+      const before = await salesCount(ctx);
+      await S.openSales(page);
+      await S.pickParty(page, PARTIES.local.code);
+      await S.fillLine(page, 0, S.LINE_A);
+      const [refused] = await Promise.all([
+        page.waitForResponse(
+          (r) => new URL(r.url()).pathname === '/api/sales' && r.request().method() === 'POST',
+        ),
+        page.keyboard.press('Alt+s'),
+      ]);
+      assert.ok(refused.status() >= 400 && refused.status() < 500, String(refused.status()));
+      const text = `You Cant Save and Delete This Voucher Becouse Lock Date is = ${voucherDate} ....`;
+      await page.getByText(text, { exact: false }).first().waitFor();
+      assert.equal(await salesCount(ctx), before);
+      await ctx.shot(page, 'sale-refused');
       return {
-        observation:
-          'double-click revealed Lock Date; Enter stored 31/03/2020 and said "Lock Date Is Set..."; reopened it shows the date',
-        expected: { lockDate: '2020-03-31' },
-        database: { CO_SET_LOCK_DATE: saved },
-        downstream: { reload: '31/03/2020' },
+        observation: `double-click revealed Lock Date; Enter stored ${voucherDate} ("Lock Date Is Set..."); reopened it shows the date; a sale dated ${voucherDate} was refused with the lock text`,
+        expected: { lockDate: `${y}-${m}-${d}`, refusal: text },
+        database: { CO_SET_LOCK_DATE: saved, salesBefore: before, salesAfter: before },
+        downstream: { reload: voucherDate, saleStatus: refused.status() },
       };
     } finally {
       await restore(ctx, original);
@@ -86,8 +136,8 @@ export const companyLockDateCases = [
     try {
       const { page } = await ctx.session(as(USERS.admin.user, 'company-master-lock'));
       const input = await reveal(page);
-      await input.fill('31/02/2020');
-      await input.press('Enter');
+      const response = await saveLockDate(page, input, '31/02/2020');
+      assert.equal(response.status(), 400);
       await page.getByRole('status').filter({ hasText: 'Date Not Valid...' }).waitFor();
       assert.equal(await lockDate(ctx), original);
       return {
