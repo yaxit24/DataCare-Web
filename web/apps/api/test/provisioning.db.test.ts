@@ -77,8 +77,9 @@ d('company provisioning produces a postable company', () => {
     // plus WALKIN (the walk-in customer the sales screens default to, G124), plus ORDADV (the sale books'
     // slot-4 order-advance account, N198), plus DISCOUNT (the purchase books' slot 5, N240), plus the installer's
     // sales-other, purchase-old-silver and purchase-other accounts (OTHSALE, OLDSLVPR, OTHPURC), plus TDS (the
-    // sale's TDS pair 13/14, Ac_Ledr.cs:112-114).
-    expect(await count('AC_MAST')).toBe(34);
+    // sale's TDS pair 13/14, Ac_Ledr.cs:112-114), plus BANKCHRG (00048 BANK CHARGES A/C, the slot 3 of the BANK REC and
+    // BANK PAY books: Ac_Ledr.cs:597, :609; B117).
+    expect(await count('AC_MAST')).toBe(35);
   });
 
   it('creates every book with its posting legs', async () => {
@@ -93,12 +94,13 @@ d('company provisioning produces a postable company', () => {
     // Three legs per book (1 = control/sales, 2 = cash/bank, 3 = round-off), except the cash books.
     // RCT, PAY and ORC (order cancel, N233) carry the cash-book layout, 1 = cash and 2 = kasar: Ac_Ledr.cs:567-581 joins
     // BOOK_DETL SR_NO 1 and SR_NO 2 for legs 01-08. Their slot 2 used to be CASH, which would have posted
-    // a write-off to the cash account. The TR_WH_SALE books carry the twelve slots Wh_Sales_Ledr joins.
+    // a write-off to the cash account. BKR and BKP (BANK REC / BANK PAY) add slot 3, the bank charges account of
+    // legs 06 and 12 (Ac_Ledr.cs:597, :609; B117). The TR_WH_SALE books carry the twelve slots Wh_Sales_Ledr joins.
     // TSP (Tag Split) carries the five Tag_Split_Ledr slots (5 labour, 6/7 gold DR/CR, 8/9 silver DR/CR).
     const legs = Object.fromEntries(rows.map((r) => [String(r.CO_BOOK), Number(r.n)]));
     for (const [book, n] of Object.entries(legs))
       expect(n, book).toBe(
-        book === 'RCT' || book === 'PAY' || book === 'ORC' || book === 'BKR' || book === 'BKP'
+        book === 'RCT' || book === 'PAY' || book === 'ORC'
           ? 2
           : book === 'WHS' || book === 'RTC' || book === 'TSL'
             ? 12
@@ -120,7 +122,8 @@ d('company provisioning produces a postable company', () => {
                     : // FSL/FPR (fine settlement) each carry their single configured control slot.
                       book === 'FSL' || book === 'FPR'
                       ? 1
-                      : // OTH INC / OTH EXP: slot 1 and the template's cash 2 and kasar 3 (N240).
+                      : // OTH INC / OTH EXP: slot 1 and the template's cash 2 and kasar 3 (N240); BKR / BKP: bank 1,
+                        // kasar 2 and the bank charges account 3 (B117).
                         3,
       );
   });
@@ -388,7 +391,8 @@ d('company provisioning produces a postable company', () => {
     // 146: the template slots N240 adds (OIN/OEX +2 each, TSP +4, PR/TPR +1 each, LBR +4).
     // 147: the sale book's discount slot 5 (Ac_Ledr.cs:155-157).
     // 151: the BANK REC / BANK PAY books, slots 1 bank and 2 kasar each (B106, Ac_Ledr.cs:585-610).
-    expect(await count('BOOK_DETL')).toBe(151);
+    // 153: their slot 3, the bank charges account (B117, Ac_Ledr.cs:597, :609).
+    expect(await count('BOOK_DETL')).toBe(153);
   });
 
   /**

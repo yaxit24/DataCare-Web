@@ -22,6 +22,8 @@ const PAYMENT_BOOK = 'PAY';
 const BANK_RECEIPT_BOOK = 'BKR';
 const BANK_PAYMENT_BOOK = 'BKP';
 const BOOK_BANK = 'BANK';
+// Slot 3 of the BANK REC / BANK PAY books: the installer's 00048 BANK CHARGES A/C (BOOK_IDTL SR_NO 3; B117).
+const BANK_CHARGES_AC = 'BANKCHRG';
 const DATE_OUTSIDE_YEAR_MESSAGE =
   'You Cant Save Entry Because Voucher Date Not In Current Year... Please Change Date...';
 const EMPLOYEE_REQUIRED_MESSAGE = 'Please Select Employee Code and Try......';
@@ -153,6 +155,51 @@ async function deleteLoaded(page, vchNo) {
 }
 const receipt = (page, amount = 5000) =>
   enter(page, { path: '/txn/receipt', party: PARTIES.local.code, amount, label: 'Save Receipt' });
+const dmy = (iso) => iso.split('-').reverse().join('/');
+/** The number the next save of a book takes: CLEAR_DATA writes it into Voucher No (TR_CASH.cs:2674-2683). */
+const nextNumber = async (ctx, book) =>
+  String(
+    (
+      await ctx.rows(
+        `SELECT coalesce(max("VCH_NO"::int),0)::int top FROM "CASH_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${book}'`,
+      )
+    )[0].top + 1,
+  ).padStart(5, '0');
+/** Voucher No holds `value` and has the cursor: CLEAR_DATA writes the number and focuses the box (TR_CASH.cs:2674-2683, :2738). */
+const voucherNoHolds = (page, value) =>
+  page.waitForFunction((n) => {
+    const box = document.querySelector('[aria-label="Voucher No"]');
+    return box?.value === n && document.activeElement === box;
+  }, value);
+/** The value of a single-party box that has a visible caption but no accessible name. */
+const captioned = (page, caption) =>
+  page
+    .locator('.field', { has: page.locator('label', { hasText: new RegExp(`^${caption}$`) }) })
+    .locator('input')
+    .inputValue();
+/** Wait until a labelled box holds a value: a pick fills the payee a moment after Enter. */
+const boxHolds = (page, label, value) =>
+  page.waitForFunction(
+    ([name, wanted]) => document.querySelector(`[aria-label="${name}"]`)?.value === wanted,
+    [label, value],
+  );
+/** Every box of the single-party entry (TR_CASH CLEAR_DATA blanks them all, :2609-2619). */
+async function entryBoxes(page) {
+  const named = async (label) => page.getByLabel(label, { exact: true }).inputValue();
+  return {
+    party: await named('Party account'),
+    partyName: await captioned(page, 'Party Name'),
+    amount: await named('Amount'),
+    narration: await named('Narration'),
+    cheque: await named('Cheque No'),
+    clearing: await named('Clearing date'),
+    charges: await named('Charges'),
+    payee: await named('Chq Ac Name'),
+    bank: await named('Bank Name'),
+    pan: await named('PAN'),
+    kasar: await named('Kasar ₹ (write-off)'),
+  };
+}
 
 export const cashBank = {
   feature: 'cash-bank',
@@ -160,12 +207,14 @@ export const cashBank = {
   defaultUser: as(USERS.admin.user),
   inputs: [
     'web/apps/web/components/PaymentForm.tsx',
+    'web/apps/web/lib/cashBankEntry.ts',
     'web/apps/api/src/modules/finance/finance.ts',
     'web/apps/web/test/features/modules/cashBank.mjs',
   ],
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: {
-    companySettings: 'catalogue defaults; the cash-limit case restores CASH_LIMIT',
+    companySettings:
+      'catalogue defaults; the cash-limit case restores CASH_LIMIT, the lock-date case restores LOCK_DATE',
   },
   cases: [
     C(
@@ -1182,12 +1231,11 @@ export const cashBank = {
             `SELECT coalesce(max("VCH_NO"::int),0)::int top FROM "CASH_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${RECEIPT_BOOK}'`,
           );
           const next = String(top + 1).padStart(5, '0');
-          await page.waitForFunction(
-            (n) =>
-              document.querySelector('[aria-label="Voucher No"]')?.getAttribute('placeholder') ===
-              n,
-            next,
-          );
+          // B38, U116: the number the save will take is the box's value, as CLEAR_DATA writes it (TR_CASH.cs:2674-2683).
+          await page.waitForFunction((n) => {
+            const box = document.querySelector('[aria-label="Voucher No"]');
+            return box?.getAttribute('placeholder') === n && box?.value === n;
+          }, next);
           await page.getByRole('checkbox', { name: 'Multi-line' }).check();
           await page.getByRole('button', { name: '+ Add line', exact: true }).click();
           const fillLine = async (n, party, amount, remark) => {
@@ -1338,19 +1386,6 @@ export const cashBank = {
       'mutation',
       'TR_CASH bank grid (TR_CASH.cs:1754-1772): Chq No, Clearing Dt, Amount, Charges, Kasar, Remark per row, plus the Chq Ac Name and Bank Name boxes (:3699-3736); Bank_Ledr payment legs 07/08 and the charges legs 11/12 (Ac_Ledr.cs:585-610); btnChqPrint prints ChqPrint<book>, one cheque per CASH_DATA row (:3641-3697); the print dialog labels the copy CUSTOMER COPY / ACCOUNT COPY (:3283-3300)',
       async (ctx) => {
-        const exec = (sql, ...params) => ctx.owner.$executeRawUnsafe(sql, ctx.tenantId, ...params);
-        const CHARGES_AC = 'E2ECHG';
-        await exec(
-          `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GR")
-           SELECT $1::text,'01','01',$2::text,'E2E BANK CHARGES A/C','02'
-            WHERE NOT EXISTS (SELECT 1 FROM "AC_MAST" WHERE tenant_id=$1::text AND "CO_CODE"='01' AND btrim("AC_CODE")=$2::text)`,
-          CHARGES_AC,
-        );
-        await exec(
-          `INSERT INTO "BOOK_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","SR_NO","AC_CODE")
-           VALUES($1,'01','01','${BANK_PAYMENT_BOOK}',3,$2)`,
-          CHARGES_AC,
-        );
         const { page } = await ctx.session();
         await page.setViewportSize({ width: 1366, height: 768 });
         try {
@@ -1441,7 +1476,8 @@ export const cashBank = {
               ['107', PARTIES.local.code, 1500, 0],
               ['108', BOOK_BANK, 0, 1500],
               ['111', BOOK_BANK, 0, 12.5],
-              ['112', CHARGES_AC, 12.5, 0],
+              // B117: slot 3 of the provisioned BANK PAY book is its bank charges account (Ac_Ledr.cs:609).
+              ['112', BANK_CHARGES_AC, 12.5, 0],
               ['207', PARTIES.interState.code, 2250.25, 0],
               ['208', BOOK_BANK, 0, 2250.25],
             ],
@@ -1498,9 +1534,315 @@ export const cashBank = {
           };
         } finally {
           await page.setViewportSize({ width: 1600, height: 1000 });
-          await exec(
-            `DELETE FROM "BOOK_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='${BANK_PAYMENT_BOOK}' AND "SR_NO"=3`,
+        }
+      },
+    ),
+    C(
+      'entry.bank-single-line-cells',
+      'T02',
+      'mutation',
+      "TR_CASH.cs:1754-1772: a BANK REC book always lays out Chq No, Clearing Dt and Charges, so one party in Bank Received (BANK mode) takes them; Bank_Ledr posts the charges legs 05/06 to the book's slot 3 (Ac_Ledr.cs:595-597) and the voucher reopens in the bank layout, not as a cheque mode",
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        try {
+          await openForm(page, '/txn/receipt?mode=BANK');
+          assert.equal(await page.getByLabel('Mode', { exact: true }).inputValue(), 'bank');
+          for (const label of ['Cheque No', 'Clearing date', 'Charges', 'Chq Ac Name', 'Bank Name'])
+            await page.getByLabel(label, { exact: true }).waitFor();
+          const voucherDate = await page.getByLabel('Voucher date', { exact: true }).inputValue();
+          const clearing = new Date(`${voucherDate}T00:00:00Z`);
+          clearing.setUTCDate(clearing.getUTCDate() + 5);
+          const clr = clearing.toISOString().slice(0, 10);
+          await pickParty(page, PARTIES.local.code);
+          await page.getByLabel('Cheque No', { exact: true }).fill('987654');
+          await page.getByLabel('Clearing date', { exact: true }).fill(clr);
+          await page.getByLabel('Amount', { exact: true }).fill('2500');
+          await page.getByLabel('Charges', { exact: true }).fill('18.5');
+          await page.getByLabel('Chq Ac Name', { exact: true }).fill('E2E PAYER');
+          await page.getByLabel('Bank Name', { exact: true }).fill('E2E BANK ONE');
+          const overflow = await page.evaluate(
+            () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
           );
+          assert.ok(overflow <= 0, `the page scrolls sideways by ${overflow}px at 1366x768`);
+          await ctx.shot(page, 'bank-receipt-one-party-1366x768');
+          const response = await save(page, 'Save Receipt');
+          assert.equal(response.status(), 201, await response.text());
+          const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+          const cashRows = () =>
+            ctx.rows(
+              `SELECT "AC_CODE" ac,"REC_AMT"::float amt,"BANK_CHARGES"::float chg,"CHQ_NO" chq,left("CLR_DATE"::text,10) clr,
+                      "CHQ_PRINT_NAME" cpn,"BANK_NAME" bank
+                 FROM "CASH_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BANK_RECEIPT_BOOK}' AND "VCH_NO"=$2`,
+              vchNo,
+            );
+          const ledgerRows = () =>
+            ctx.rows(
+              `SELECT btrim(substr("LEDR_KEY",22)) k,"AC_CODE" ac,"DR_AMT"::float dr,"CR_AMT"::float cr,coalesce("CHQ_NO",'') chq
+                 FROM "AC_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BANK_RECEIPT_BOOK}' AND "VCH_NO"=$2 ORDER BY "LEDR_KEY"`,
+              vchNo,
+            );
+          const saved = await cashRows();
+          assert.deepEqual(saved, [
+            {
+              ac: PARTIES.local.code,
+              amt: 2500,
+              chg: 18.5,
+              chq: '987654',
+              clr,
+              cpn: 'E2E PAYER',
+              bank: 'E2E BANK ONE',
+            },
+          ]);
+          // Bank_Ledr: 01 party Cr / 02 bank Dr; 05 bank Cr the charges / 06 the charges account Dr (Ac_Ledr.cs:587-597).
+          const shape = (rows) => rows.map((r) => [r.k, r.ac, r.dr, r.cr]);
+          const ledger = await ledgerRows();
+          assert.deepEqual(shape(ledger), [
+            ['101', PARTIES.local.code, 0, 2500],
+            ['102', BOOK_BANK, 2500, 0],
+            ['105', BOOK_BANK, 0, 18.5],
+            ['106', BANK_CHARGES_AC, 18.5, 0],
+          ]);
+          assert.ok(
+            ledger.every((r) => r.chq === '987654'),
+            'the cheque number is on every leg',
+          );
+
+          // Reopen: the bank layout with its cells, in BANK mode (the reader used to answer CHEQUE for a voucher with a cheque no).
+          await openForm(page, '/txn/receipt?mode=BANK');
+          await loadReceipt(page, vchNo);
+          assert.equal(await page.getByLabel('Mode', { exact: true }).inputValue(), 'bank');
+          assert.deepEqual(
+            {
+              cheque: await page.getByLabel('Cheque No', { exact: true }).inputValue(),
+              clearing: await page.getByLabel('Clearing date', { exact: true }).inputValue(),
+              charges: await page.getByLabel('Charges', { exact: true }).inputValue(),
+              payee: await page.getByLabel('Chq Ac Name', { exact: true }).inputValue(),
+              bank: await page.getByLabel('Bank Name', { exact: true }).inputValue(),
+              amount: await page.getByLabel('Amount', { exact: true }).inputValue(),
+            },
+            {
+              cheque: '987654',
+              clearing: clr,
+              charges: '18.5',
+              payee: 'E2E PAYER',
+              bank: 'E2E BANK ONE',
+              amount: '2500',
+            },
+          );
+          // Saved again as it stands, nothing changes (T08).
+          const unchanged = await save(page, `Update #${vchNo}`);
+          assert.equal(unchanged.status(), 200, await unchanged.text());
+          assert.deepEqual(await cashRows(), saved);
+          assert.deepEqual(await ledgerRows(), ledger);
+
+          // Edit: other charges, the cheque number and the clearing date cleared.
+          await page.getByLabel('Charges', { exact: true }).fill('20');
+          await page.getByLabel('Cheque No', { exact: true }).fill('');
+          await page.getByLabel('Clearing date', { exact: true }).fill('');
+          const edited = await save(page, `Update #${vchNo}`);
+          assert.equal(edited.status(), 200, await edited.text());
+          const after = await cashRows();
+          assert.deepEqual(after, [{ ...saved[0], chg: 20, chq: '', clr: voucherDate }]);
+          assert.deepEqual(shape(await ledgerRows()), [
+            ['101', PARTIES.local.code, 0, 2500],
+            ['102', BOOK_BANK, 2500, 0],
+            ['105', BOOK_BANK, 0, 20],
+            ['106', BANK_CHARGES_AC, 20, 0],
+          ]);
+          return {
+            observation: `voucher ${vchNo}: charges 18.5 posted to ${BANK_CHARGES_AC}, reopened in BANK mode, unchanged save a no-op, then edited to charges 20`,
+            expected: 'bank cells saved, reopened, unchanged and edited',
+            database: { saved, ledger, after },
+            downstream: { legs: ledger.length },
+          };
+        } finally {
+          await page.setViewportSize({ width: 1600, height: 1000 });
+        }
+      },
+    ),
+    C(
+      'entry.bank-payment-clears-and-refocuses',
+      'T02',
+      'mutation',
+      'TR_CASH.cs:2297-2300 (a BANK PAY pick always sets Chq Ac Name), :2609-2619 (CLEAR_DATA blanks every box), :2674-2683 and :2738 (the next number goes into Voucher No and takes the focus): after a cheque is saved no box keeps the old payee, bank or PAN, and the next party pick names the next payee',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        try {
+          await openForm(page, '/txn/payment?mode=BANK');
+          await page.getByLabel('Mode', { exact: true }).selectOption('cheque');
+          assert.equal(
+            await page.getByRole('combobox', { name: 'Configured book', exact: true }).inputValue(),
+            BANK_PAYMENT_BOOK,
+          );
+          const first = await nextNumber(ctx, BANK_PAYMENT_BOOK);
+          // The pick names the payee; the operator overtypes it, as a cheque to another name.
+          await pickParty(page, PARTIES.local.code);
+          // A BANK PAY pick sets the Chq Ac Name box to the account name (TR_CASH.cs:2299).
+          await boxHolds(page, 'Chq Ac Name', PARTIES.local.name);
+          await page.getByLabel('Chq Ac Name', { exact: true }).fill('E2E PAYEE ONE');
+          await page.getByLabel('Bank Name', { exact: true }).fill('E2E BANK ONE');
+          await page.getByLabel('PAN', { exact: true }).fill('ABCDE1234F');
+          await page.getByLabel('Cheque No', { exact: true }).fill('555111');
+          await page.getByLabel('Amount', { exact: true }).fill('120');
+          await page.getByLabel('Charges', { exact: true }).fill('3');
+          await page.getByLabel('Narration', { exact: true }).fill('first cheque');
+          const sideways = await page.evaluate(
+            () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          );
+          assert.ok(sideways <= 0, `the page scrolls sideways by ${sideways}px at 1366x768`);
+          await ctx.shot(page, 'bank-payment-cheque-1366x768');
+          const one = await save(page, 'Save Payment');
+          assert.equal(one.status(), 201, await one.text());
+          assert.equal(String((await one.json()).vchNo).padStart(5, '0'), first);
+
+          // U116: Voucher No holds the next number as its value (not a placeholder) and has the cursor.
+          const second = String(Number(first) + 1).padStart(5, '0');
+          await voucherNoHolds(page, second);
+          await ctx.shot(page, 'after-save-boxes-cleared');
+          // B118: no box keeps what the saved cheque had.
+          assert.deepEqual(await entryBoxes(page), {
+            party: '',
+            partyName: '',
+            amount: '',
+            narration: '',
+            cheque: '',
+            clearing: '',
+            charges: '',
+            payee: '',
+            bank: '',
+            pan: '',
+            kasar: '',
+          });
+          // Enter on the number the next save takes is a new entry: on to the date, no "not found".
+          await page.keyboard.press('Enter');
+          await page.waitForFunction(
+            () => document.activeElement?.getAttribute('aria-label') === 'Voucher date',
+          );
+          assert.equal(
+            await page.locator('.msg.err').count(),
+            0,
+            'no error after Enter on the next number',
+          );
+
+          // The next cheque: the pick names its own payee, also over a payee already typed (TR_CASH.cs:2297-2300).
+          await pickParty(page, PARTIES.interState.code);
+          // The old rule filled the box only when it was empty, so this cheque would have kept the first payee.
+          await boxHolds(page, 'Chq Ac Name', PARTIES.interState.name);
+          await page.getByLabel('Chq Ac Name', { exact: true }).fill('SOMEONE ELSE');
+          await pickParty(page, PARTIES.local.code);
+          // A pick sets the payee whether the box is empty or not.
+          await boxHolds(page, 'Chq Ac Name', PARTIES.local.name);
+          assert.equal(await page.getByLabel('Bank Name', { exact: true }).inputValue(), '');
+          await page.getByLabel('Cheque No', { exact: true }).fill('555112');
+          await page.getByLabel('Amount', { exact: true }).fill('130');
+          const two = await save(page, 'Save Payment');
+          assert.equal(two.status(), 201, await two.text());
+          const rows = await ctx.rows(
+            `SELECT "VCH_NO" v,"CHQ_NO" chq,"CHQ_PRINT_NAME" cpn,"BANK_NAME" bank,"BANK_CHARGES"::float chg,"IT_DESC" remark
+               FROM "CASH_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BANK_PAYMENT_BOOK}' AND "VCH_NO" IN ($2,$3) ORDER BY "VCH_NO"`,
+            first,
+            second,
+          );
+          assert.deepEqual(rows, [
+            {
+              v: first,
+              chq: '555111',
+              cpn: 'E2E PAYEE ONE',
+              bank: 'E2E BANK ONE',
+              chg: 3,
+              remark: 'first cheque',
+            },
+            { v: second, chq: '555112', cpn: PARTIES.local.name, bank: '', chg: 0, remark: '' },
+          ]);
+          return {
+            observation: `cheques ${first} and ${second}: the second carries its own payee and no bank of the first`,
+            expected:
+              'boxes cleared, payee set on every BANK PAY pick, next number in Voucher No with the focus',
+            database: { rows },
+            downstream: { next: String(Number(second) + 1).padStart(5, '0') },
+          };
+        } finally {
+          await page.setViewportSize({ width: 1600, height: 1000 });
+        }
+      },
+    ),
+    C(
+      'delete.lock-date-checked-first',
+      'T10',
+      'refusal',
+      'TR_CASH.cs:3207-3215: Delete checks the Lock Date first ("You Cant Save and Delete This Voucher Becouse Lock Date is = ... ....") and only then asks "Are You Sure To Delete This Voucher now?"; a lock the server finds later shows the same text, not the error name; the cursor returns to Voucher No (:2738)',
+      async (ctx) => {
+        const { page, requests } = await ctx.session();
+        const said = [];
+        page.on('dialog', (dialog) => said.push(dialog.message()));
+        const vchNo = await receipt(page, 777);
+        const [{ vd }] = await ctx.rows(
+          `SELECT left("VCH_DATE"::text,10) vd FROM "CASH_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${RECEIPT_BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        const [{ was }] = await ctx.rows(
+          `SELECT "LOCK_DATE" was FROM "CO_SET" WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+        );
+        const setLock = (value) =>
+          ctx.owner.$executeRawUnsafe(
+            `UPDATE "CO_SET" SET "LOCK_DATE"=$2 WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+            ctx.tenantId,
+            value,
+          );
+        const lockText = `You Cant Save and Delete This Voucher Becouse Lock Date is = ${dmy(vd)} ....`;
+        const voucherRows = () =>
+          ctx.rows(
+            `SELECT (SELECT count(*) FROM "CASH_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${RECEIPT_BOOK}' AND "VCH_NO"=$2)::int cash,
+                    (SELECT count(*) FROM "AC_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${RECEIPT_BOOK}' AND "VCH_NO"=$2)::int ledger`,
+            vchNo,
+          );
+        const deletes = () =>
+          requests.filter((r) => r.method === 'DELETE' && /\/api\/receipts\//.test(r.path)).length;
+        try {
+          // The lock is already set when the voucher is opened: the first check stops the delete, no question is asked.
+          await setLock(vd);
+          await openForm(page, '/txn/receipt');
+          await loadReceipt(page, vchNo);
+          const before = await voucherRows();
+          said.length = 0;
+          await page.getByRole('button', { name: 'Delete', exact: true }).first().click();
+          await page.getByText(lockText, { exact: true }).waitFor();
+          assert.deepEqual(said, [], 'no question is asked before the lock check');
+          assert.equal(deletes(), 0, 'no delete request is sent');
+          assert.deepEqual(await voucherRows(), before);
+
+          // The lock is set after the voucher was opened: the screen asks, the server refuses, the desktop text shows.
+          await setLock(was);
+          await openForm(page, '/txn/receipt');
+          await loadReceipt(page, vchNo);
+          await setLock(vd);
+          said.length = 0;
+          await page.getByRole('button', { name: 'Delete', exact: true }).first().click();
+          await page.getByText(lockText, { exact: true }).waitFor();
+          assert.deepEqual(said, ['Are You Sure To Delete This Voucher now?']);
+          assert.equal(deletes(), 1);
+          assert.equal(await page.getByText('PeriodLockValidationError').count(), 0);
+          assert.deepEqual(await voucherRows(), before);
+
+          // With the lock lifted the same delete goes through, and the cursor is back in Voucher No.
+          await setLock(was);
+          await openForm(page, '/txn/receipt');
+          await loadReceipt(page, vchNo);
+          said.length = 0;
+          const removed = await deleteLoaded(page, vchNo);
+          assert.equal(removed.response.status(), 200, await removed.response.text());
+          assert.deepEqual(said, ['Are You Sure To Delete This Voucher now?']);
+          assert.deepEqual(await voucherRows(), [{ cash: 0, ledger: 0 }]);
+          await voucherNoHolds(page, await nextNumber(ctx, RECEIPT_BOOK));
+          return {
+            observation: `lock ${vd}: voucher ${vchNo} kept with the desktop text and no question; a late lock shows the text; unlocked, the delete asks once and removes it`,
+            expected: { text: lockText, questions: 1 },
+            database: { before },
+          };
+        } finally {
+          await setLock(was);
         }
       },
     ),

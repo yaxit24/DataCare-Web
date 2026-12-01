@@ -290,8 +290,8 @@ double-clicked (`:4663-4666`), stays out of the web.
   (`TR_CASH.cs:3283-3300`); the web picks one label per print ("Plain" prints no label, as before).
 - **Clearing Dt** is a native date box in the grid; empty saves the voucher date as the desktop does.
 - **Bank books (B106).** A web-provisioned company now gets the desktop's BANK REC and BANK PAY books (BKR, BKP; slot 1
-  BANK, slot 2 KASAR; BOOK_TBL_NAME CASH_DATA, MS_UPDATE.cs:7821), and the Bank Received / Bank Payment menus pick
-  them. A desktop CASH or BANK book always settles to its slot 1, as Cash_Ledr / Bank_Ledr do (Ac_Ledr.cs:565-610); the
+  BANK, slot 2 KASAR, slot 3 BANKCHRG since B117; BOOK_TBL_NAME CASH_DATA, MS_UPDATE.cs:7821), and the Bank Received /
+  Bank Payment menus pick them. A desktop CASH or BANK book always settles to its slot 1, as Cash_Ledr / Bank_Ledr do (Ac_Ledr.cs:565-610); the
   screen hides the bank picker for them. Only the web's generic RECEIPT / PAYMENT books (D17 card/UPI) still ask for
   the bank account and keep it in REC_AC_CODE.
 - **F1 list (B107)** opens in the page under the form, one line per CASH_DATA row (TR_CASH.cs:3406-3434), instead of
@@ -299,6 +299,37 @@ double-clicked (`:4663-4666`), stays out of the web.
 - **Print after save (G101).** TR_CASH clears the form and runs BtnPrint_Click after every save (TR_CASH.cs:3098-3104);
   the web keeps the saved confirmation and shows the voucher print in the page (as Contra does). The MS_PRINT
   print/preview choice and printer settings are a local-printer mechanic (plan §1).
+
+## Cash/Bank follow-up: bank charges slot, one party in the bank layout, after a save, Delete (WP-V1F)
+
+- **Bank charges account (B117).** The installer ships `00048 BANK CHARGES A/C` as slot 3 of every BANK REC and BANK PAY
+  book (BOOK_IDTL SR_NO 3) and Bank_Ledr / Bank_Rojmel post the Charges counter leg to it (`Ac_Ledr.cs:597`, `:609`;
+  `Ac_Rojmel.cs:205`, `:217`). The web chart names system accounts by role, so the account is `BANKCHRG` ("BANK CHARGES
+  A/C", group 45 like the installer's) and BKR / BKP carry it in slot 3. A company provisioned before gets the account and
+  the slot when it is provisioned again (at boot for the demo company, through Admin → Provision Company for the others); the slots it
+  already has, and any account it re-pointed, are left as they are. Without slot 3 the desktop joins nothing and writes
+  only the bank leg of the charges, an unbalanced voucher; the web refuses a voucher with Charges ("bank-charges
+  account is not configured") and writes nothing.
+- **One party in the bank layout (U117).** The desktop has one grid, and a BANK REC / BANK PAY book always lays out Chq
+  No, Clearing Dt and Charges (`TR_CASH.cs:1754-1772`). The web's one-party form is that grid's single row: in BANK or
+  CHEQUE mode it shows Cheque No and Clearing Date before Amount, Charges after it, and the Chq Ac Name and Bank Name
+  boxes after Narration. An empty Clearing Date saves the voucher date (`:3022-3029`). BANK and CHEQUE are the web's two
+  names for this layout: a voucher saved in a BANK REC / BANK PAY book reopens as BANK whatever its cheque number (the
+  generic RECEIPT / PAYMENT books still tell the two by the cheque number, as the mode is not stored). Card and UPI keep
+  their own boxes (D17).
+- **Payee and cleared boxes (B118).** Picking the account of a new row in a BANK PAY book sets Chq Ac Name to the account
+  name every time (`TR_CASH.cs:2297-2300`); BANK REC and the cash books leave the box alone, as does a saved voucher
+  (the desktop tests `mSG.Row == mSG.Rows - 1`). After a save the web blanks every box of the one-party entry
+  (`CLEAR_DATA`, `:2609-2619`). It keeps the voucher date and the Employee box, which the desktop resets to the system
+  date and blanks (`:2623`, `:2669-2672`), and its Mode and Book boxes, which the desktop does not have; and after an
+  edit the voucher stays on the screen, where the desktop clears it.
+- **Next number and cursor (U116).** `CLEAR_DATA` writes the next number into Voucher No and ends with `tVchNo.Focus()`
+  (`:2674-2683`, `:2738`). The web does the same after Save, New and Delete, with the number selected so typing replaces
+  it; Enter on that number moves to the date (DISPLAY_DATA finds no voucher, `:2836-2841`).
+- **Delete (U122).** The desktop checks the Lock Date first, then the delete right, then asks (`TR_CASH.cs:3207-3215`).
+  The voucher read carries the company Lock Date, so the screen shows "You Cant Save and Delete This Voucher Becouse Lock
+  Date is = dd/MM/yyyy ...." before it asks anything; a lock set after the voucher was opened is refused by the server
+  with the same text. The delete right is still the server's.
 
 ## Lookup and help (WP-X2)
 

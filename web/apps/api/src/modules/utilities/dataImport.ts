@@ -79,6 +79,7 @@ export const SYSTEM_ACCOUNT_CODES: readonly string[] = Object.freeze([
   'FINEKSR',
   'DISCOUNT',
   'BRANCH',
+  'BANKCHRG', // slot 3 of the BANK REC / BANK PAY books (B117)
 ]);
 
 export const DATA_IMPORT_MESSAGES = {

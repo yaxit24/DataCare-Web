@@ -134,11 +134,15 @@
     "cashBank": {
       "covers": [
         "web/apps/web/components/PaymentForm.tsx",
+        "web/apps/web/components/CashBankSaved.tsx",
+        "web/apps/web/lib/cashBankEntry.ts",
+        "web/apps/web/lib/cashBankPrint.ts",
         "web/apps/web/app/(app)/txn/receipt/page.tsx",
         "web/apps/web/app/(app)/txn/payment/page.tsx",
         "web/apps/api/src/modules/finance/finance.ts",
         "web/apps/api/src/modules/finance/cashBank.ts",
         "web/apps/api/src/modules/finance/cashBankLegs.ts",
+        "web/apps/api/src/modules/finance/cashBankLock.ts",
         "web/apps/api/src/modules/finance/financeVoucher.ts",
         "web/apps/api/src/modules/finance/legCodes.ts",
         "web/packages/core/src/cashGridTotals.ts",

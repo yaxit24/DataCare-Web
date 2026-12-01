@@ -29,6 +29,7 @@ import { CASH_BANK_CARD_UPI, tenantFeatureEnabledTx } from '../rbac/tenantFeatur
 import { tenderThresholdDecision } from './tender.js';
 import { FinanceValidationError, gridLinesToSave } from './gridLines.js';
 import { cashBankPostInput, type CashGridRow, type CashLayout } from './cashBankLegs.js';
+import { lockDateIsoTx } from './cashBankLock.js';
 
 export { FinanceValidationError };
 
@@ -1235,15 +1236,12 @@ async function readCash(
     const h = rows[0]!;
     const { mainBook, slotOne } = await bookFamilyTx(tx, scope);
     // TR_CASH never stores the settlement account (REC_AC_CODE is only kept when it is not the book's slot 1), so a
-    // desktop BANK book is the bank layout, a desktop CASH book the cash layout, and any other (generic) book is a
-    // bank movement exactly when it names an account other than its slot 1.
+    // desktop BANK book is the bank layout (its Chq No is a cell of it, never a cheque mode: TR_CASH.cs:1754-1772, U117),
+    // a desktop CASH book the cash layout, and any other (generic) book is a bank movement when it names another account.
     const named = text(h.REC_AC_CODE);
-    const bank =
-      mainBook === 'BANK REC' || mainBook === 'BANK PAY'
-        ? true
-        : mainBook === 'CASH REC' || mainBook === 'CASH PAY'
-          ? false
-          : named !== '' && named !== slotOne;
+    const desktopBank = mainBook === 'BANK REC' || mainBook === 'BANK PAY';
+    const cashBook = mainBook === 'CASH REC' || mainBook === 'CASH PAY';
+    const bank = desktopBank || (!cashBook && named !== '' && named !== slotOne);
     return {
       voucherNo: text(h.VCH_NO),
       hiddenVoucherNo: text(h.HD_VCH_NO),
@@ -1265,7 +1263,7 @@ async function readCash(
           ? 'upi'
           : !bank
             ? 'cash'
-            : text(h.CHQ_NO)
+            : text(h.CHQ_NO) && !desktopBank
               ? 'cheque'
               : 'bank',
       cardCommissionPct: numv(card[0]?.CARD_COM_PRC),
@@ -1273,6 +1271,7 @@ async function readCash(
       upiId: text(upi[0]?.UPI_ID),
       description: text(h.IT_DESC),
       bookName: text(h.BOOK_NAME),
+      lockDate: await lockDateIsoTx(tx, scope.tenantId, scope.coCode),
     };
   });
 }

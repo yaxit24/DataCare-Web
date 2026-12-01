@@ -395,7 +395,8 @@ describe.runIf(RUN)('cash and bank vouchers are written as TR_CASH writes them',
     expect(read).toMatchObject({
       amount: 750,
       partyAc: PARTY,
-      mode: 'cheque',
+      // A BANK PAY book has no cheque mode: its Chq No is a cell of the one bank layout (TR_CASH.cs:1754-1772, U117).
+      mode: 'bank',
       bankAc: BANK, // the book's slot 1: TR_CASH stores no REC_AC_CODE
       chqNo: '123456',
       bookName: 'BANK PAY',
