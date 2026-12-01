@@ -37,7 +37,8 @@
       "tax-master",
       "auto-item",
       "group-master",
-      "books"
+      "books",
+      "voucher-shell"
     ],
     "f4": [
       "product-master",

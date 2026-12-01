@@ -47,6 +47,7 @@ import { taxMaster } from './modules/taxMaster.mjs';
 import { autoItem } from './modules/autoItem.mjs';
 import { groupMaster } from './modules/groupMaster.mjs';
 import { books } from './modules/books.mjs';
+import { voucherShell } from './modules/voucherShell.mjs';
 import { productMaster } from './modules/productMaster.mjs';
 import { addressMaster } from './modules/addressMaster.mjs';
 import { partyMaster } from './modules/partyMaster.mjs';
@@ -111,6 +112,7 @@ const MODULES = [
   autoItem,
   groupMaster,
   books,
+  voucherShell,
   productMaster,
   addressMaster,
   partyMaster,

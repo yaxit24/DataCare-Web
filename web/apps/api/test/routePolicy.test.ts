@@ -206,12 +206,13 @@ describe('route policy registry', () => {
     // Data Refresh > Stock check (WP-D3) adds its per-area voucher list GET /utilities/data-refresh/stock/:area/vouchers: 863.
     // Data Refresh undo of an applied run (WP-D3) adds POST /utilities/data-refresh/runs/:runId/undo: 864.
     // The Stock and Old Field checks are read over GET /utilities/data-refresh/checks/:id, which writes nothing: 865.
+    // WP-V2F adds the Fine Jv F1 list GET /fine-jv/list (TR_CONTRA.cs:3135-3156, B109): 866.
     // WP-R3 (B02) moves the Cash Bank screen to its own plugin and adds the Party Code help, the AcLedger print and the
     // Excel and CSV exports and the Book help (GET /reports/cash-book/accounts, /books, /print, /export.xlsx,
-    // /export.csv): 865 + 5 = 870.
-    // WP-R3 (G57) adds the Gst Report's statutory Gstr 1, Gstr 2 and Gstr 3 print (GET /reports/gst-report/print): 871.
-    expect(routes).toHaveLength(871);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(871);
+    // /export.csv): 866 + 5 = 871.
+    // WP-R3 (G57) adds the Gst Report's statutory Gstr 1, Gstr 2 and Gstr 3 print (GET /reports/gst-report/print): 872.
+    expect(routes).toHaveLength(872);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(872);
 
     const policies = routes.map((route) => ({
       ...route,

@@ -476,7 +476,7 @@ export default function RepairKarigarReceiptPage() {
             >
               Load
             </button>
-            <div className="field" data-testid="repair-krrec-party">
+            <div className="field" data-testid="repair-krrec-party" data-header-next>
               <label>Karigar</label>
               <LookupPicker
                 entity="accounts"
