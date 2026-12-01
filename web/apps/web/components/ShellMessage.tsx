@@ -3,9 +3,10 @@ import { useEffect } from 'react';
 import {
   REFUSAL_SELECTOR,
   REFUSAL_WAIT_MS,
-  fullyInView,
+  isSaveAction,
   messageSnapshot,
   newRefusal,
+  stillRefusal,
 } from '../lib/shellMessage';
 
 /** The pinned refusal box, and the work area's room for it (globals.css). */
@@ -18,10 +19,11 @@ const ROOM_PROPERTY = '--shell-message-space';
  * (`Interaction.MsgBox`, e.g. "Please Insert Party and try", TR_SALE.cs:15076-15081). A web screen draws its refusal as
  * a `.msg.err` box, often under the items grid and so below the fold at 1366x768.
  *
- * After a button press or a form submit in the work area, the first refusal box that appears or changes is pinned to
- * the top of the work area when it is not on screen. It is the screen's own box (the text stays exactly the
- * screen's), and the work area makes room for it, so it covers nothing that was on screen. It goes back to its place
- * when the screen clears it, on Esc, or on a click on it (the MsgBox's OK).
+ * After a save (lib/shellMessage.ts `isSaveAction`), the first refusal box that appears or changes is pinned to the top
+ * of the work area. It is the screen's own box (the text stays exactly the screen's), and the work area makes room for
+ * it, so it covers nothing that was on screen. It goes back to its place as soon as it is no longer a refusal on the
+ * screen (removed, emptied, hidden or turned into another kind of message), on Esc, or on a click on it. Visual only:
+ * the focus stays where it was and the form is not blocked.
  */
 export function useShellMessage(): void {
   useEffect(() => {
@@ -47,6 +49,7 @@ export function useShellMessage(): void {
       content.style.removeProperty(ROOM_PROPERTY);
     };
     const pin = (box: HTMLElement) => {
+      if (pinned === box) return;
       release();
       pinned = box;
       box.setAttribute(PINNED_ATTRIBUTE, 'pinned');
@@ -60,14 +63,13 @@ export function useShellMessage(): void {
       sizer = new ResizeObserver(room);
       sizer.observe(box);
     };
-    /** What the operator sees of the work area: below the top bar, above the fixed action bar. */
-    const visibleBand = () => {
-      const area = content.getBoundingClientRect();
-      const bar = content.querySelector('.voucher-actions')?.getBoundingClientRect();
-      return { top: area.top, bottom: bar ? Math.min(area.bottom, bar.top) : area.bottom };
+    const showing = (box: HTMLElement) => {
+      if (!stillRefusal(box)) return false;
+      const style = getComputedStyle(box);
+      return style.display !== 'none' && style.visibility !== 'hidden';
     };
     const check = () => {
-      if (pinned && !pinned.isConnected) release();
+      if (pinned && !showing(pinned)) release();
       if (!waitUntil) return;
       if (Date.now() > waitUntil || window.location.pathname !== waitPath) {
         waitUntil = 0;
@@ -76,16 +78,16 @@ export function useShellMessage(): void {
       const box = newRefusal(boxes(), before);
       if (!box) return;
       waitUntil = 0;
-      if (!fullyInView(box.getBoundingClientRect(), visibleBand())) pin(box);
+      pin(box);
     };
     const onAction = (event: Event) => {
       const target = event.target instanceof Element ? event.target : null;
       if (!target || !content.contains(target)) return;
-      if (pinned?.contains(target)) {
+      if (event.type === 'click' && pinned?.contains(target)) {
         release();
         return;
       }
-      if (event.type === 'click' && !target.closest('button')) return;
+      if (!isSaveAction(event.type, target)) return;
       waitUntil = Date.now() + REFUSAL_WAIT_MS;
       waitPath = window.location.pathname;
       before = messageSnapshot(boxes());
@@ -93,8 +95,15 @@ export function useShellMessage(): void {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') release();
     };
+    // Attributes too: a status box that turns from error to success, or is hidden, changes only its class or hidden.
     const observer = new MutationObserver(check);
-    observer.observe(content, { childList: true, subtree: true, characterData: true });
+    observer.observe(content, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ['class', 'hidden', 'style'],
+    });
     document.addEventListener('click', onAction, true);
     document.addEventListener('submit', onAction, true);
     document.addEventListener('keydown', onKey, true);

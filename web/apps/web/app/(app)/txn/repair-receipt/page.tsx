@@ -489,7 +489,7 @@ export default function RepairReceiptPage() {
             >
               Load
             </button>
-            <div className="field" data-testid="repair-party">
+            <div className="field" data-testid="repair-party" data-header-next>
               <label>Party</label>
               <LookupPicker
                 entity="accounts"

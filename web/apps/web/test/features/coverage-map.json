@@ -27,6 +27,18 @@
         "web/apps/api/src/modules/sales/linkedOldPurchaseSale.ts"
       ]
     },
+    "voucherShell": {
+      "covers": [
+        "web/apps/web/components/VoucherChrome.tsx",
+        "web/apps/web/components/FormKeys.tsx",
+        "web/apps/web/components/GlobalFormKeys.tsx",
+        "web/apps/web/components/ShellMessage.tsx",
+        "web/apps/web/lib/voucherHeaderFlow.ts",
+        "web/apps/web/lib/shellMessage.ts",
+        "web/apps/web/lib/formKeyStrip.ts",
+        "web/apps/web/lib/voucherMnemonics.ts"
+      ]
+    },
     "salesReport": {
       "covers": [
         "web/apps/web/app/(app)/reports/sales-report/",

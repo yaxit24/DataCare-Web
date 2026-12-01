@@ -1,15 +1,20 @@
 /**
  * The shell message area (U100). The desktop shows a save refusal as a MsgBox in front of the form
  * (`Interaction.MsgBox(..., (MsgBoxStyle)0, ...)`, e.g. "Please Insert Party and try", TR_SALE.cs:15076-15081). The
- * web screens draw their refusal as a `.msg.err` box, usually under the items grid, which at 1366x768 is below the fold.
+ * web screens draw their refusal as a `.msg.err` box, often under the items grid, which at 1366x768 is below the fold.
  *
- * After an operator action (a button press or a form submit) the shell takes the first refusal box that appeared or
- * changed. When it is not on screen, the shell pins that same box to the top of the work area (no copy, so the text
- * is exactly the screen's) until the screen clears it, Esc is pressed or the box is clicked.
+ * After a save (a form submit, or a press of a Save button: the bar's, or one marked for Alt+S) the shell takes the
+ * first refusal box that appeared or changed and pins that same box to the top of the work area (no copy, so the text
+ * is exactly the screen's). It stays there while it is still a refusal on the screen, and goes back to its place when
+ * the screen clears, hides or changes it, on Esc, or on a click on it. This is visual only: unlike the MsgBox it does
+ * not block the form or move the focus (docs/handbook/web/desktop-adaptations.md).
  */
 export const REFUSAL_SELECTOR = 'div.msg.err, p.msg.err';
 
-/** How long after an action its refusal may still arrive (a save answers within the API's request budget). */
+/** The Save buttons: the shared bar's and every screen's own Alt+S button (lib/voucherMnemonics.ts, lib/saveMnemonic.ts). */
+export const SAVE_ACTION_SELECTOR = 'button[data-mnemonic="save"], button[data-save-mnemonic]';
+
+/** How long after a save its refusal may still arrive (a save answers within the API's request budget). */
 export const REFUSAL_WAIT_MS = 20_000;
 
 export interface MessageCandidate {
@@ -20,9 +25,19 @@ export interface MessageCandidate {
 /** A dialog shows its own message in front of the form already. */
 const IN_DIALOG = 'dialog, [role="dialog"], [role="alertdialog"]';
 
-const textOf = (element: MessageCandidate): string => (element.textContent ?? '').trim();
+const textOf = (element: { textContent: string | null }): string =>
+  (element.textContent ?? '').trim();
 
-/** The refusal boxes and their text when the action started, so only a new or changed one counts. */
+/** Whether an event starts a save: a form submit, or a press of a Save button (Alt+S presses one too). */
+export function isSaveAction(
+  type: string,
+  target: { closest(selector: string): unknown },
+): boolean {
+  if (type === 'submit') return true;
+  return type === 'click' && Boolean(target.closest(SAVE_ACTION_SELECTOR));
+}
+
+/** The refusal boxes and their text when the save started, so only a new or changed one counts. */
 export function messageSnapshot<T extends MessageCandidate>(
   elements: readonly T[],
 ): Map<T, string> {
@@ -43,12 +58,23 @@ export function newRefusal<T extends MessageCandidate>(
   );
 }
 
-export interface Box {
-  top: number;
-  bottom: number;
+export interface PinnedCandidate {
+  isConnected: boolean;
+  textContent: string | null;
+  matches(selector: string): boolean;
+  closest(selector: string): unknown;
 }
 
-/** Whether the whole box is inside the visible band (the work area above the fixed action bar). */
-export function fullyInView(box: Box, band: Box): boolean {
-  return box.top >= band.top - 1 && box.bottom <= band.bottom + 1;
+/**
+ * Whether a pinned box is still a refusal on the screen: still in the page, still an error box (a reusable status box
+ * may turn into a success message, ApprovalVoucherForm.tsx renders `msg ${kind}` on one node), still saying something,
+ * and not hidden. The caller adds the computed-style check.
+ */
+export function stillRefusal(element: PinnedCandidate): boolean {
+  return (
+    element.isConnected &&
+    element.matches(REFUSAL_SELECTOR) &&
+    textOf(element) !== '' &&
+    !element.closest('[hidden]')
+  );
 }
