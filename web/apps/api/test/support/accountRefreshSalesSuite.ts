@@ -5,10 +5,11 @@ import {
   accountCheck,
   ACCOUNT_REFRESH_VERIFIED,
 } from '../../src/modules/utilities/accountRefresh.js';
-import { applyRepair, previewRepair } from '../../src/modules/utilities/dataRepair.js';
+import { previewRepair } from '../../src/modules/utilities/dataRepair.js';
+import { applyAccountRefresh, REFRESH_OPERATOR as OPERATOR } from './accountRefreshApply.js';
 import { assertIsolatedTestDatabase } from './isolatedDatabase.js';
 
-/** Synthetic writer -> stored-row check. No acceptance/replay claim; Apply stays disabled throughout. */
+/** Synthetic writer -> stored-row check. Apply is enabled for sales after the 28 Nov real-year replay (G46). */
 export function salesRefreshSuite(tenant: string) {
   const run = process.env.RUN_DB_INTEGRITY_TESTS === '1';
   (run ? describe : describe.skip)(`Sales account preview ${tenant}`, () => {
@@ -124,6 +125,8 @@ export function salesRefreshSuite(tenant: string) {
       return String(saved.vchNo).padStart(5, '0');
     };
     const check = () => accountCheck(runtime, 'sales', scope, { limit: 100 });
+    const apply = (operation: string, previewHash: string) =>
+      applyAccountRefresh(runtime, owner, scope, operation, previewHash);
     const first = async () =>
       (await check()).vouchers[0] ??
       (await accountCheck(runtime, 'sales', scope, { status: 'match' })).vouchers[0]!;
@@ -194,26 +197,29 @@ export function salesRefreshSuite(tenant: string) {
         expect(await snapshot()).toEqual(before);
       },
     );
-    it('detects a changed amount and refuses apply for this preview-only family', async () => {
+    it('repairs a changed amount through apply, now that sales is verified (G46, D10)', async () => {
       await save();
-      await exec(`UPDATE "AC_DATA" SET "DR_AMT"="DR_AMT"+1 WHERE tenant_id=$1 AND "DR_AMT">0`);
-      expect((await first()).status).toBe('differs');
-      expect(ACCOUNT_REFRESH_VERIFIED.has('sales')).toBe(false);
-      const p = await previewRepair(runtime, 'data-refresh-account-sales', scope, 'test');
-      const before = await query(
-        `SELECT to_jsonb(t) r FROM "AC_DATA" t WHERE tenant_id=$1 ORDER BY "LEDR_KEY"`,
+      const postings = () =>
+        query(
+          `SELECT t, r FROM (SELECT 'AC_DATA' t, to_jsonb(a) - 'row_id' r FROM "AC_DATA" a WHERE tenant_id=$1
+             UNION ALL SELECT 'ROJ_MEL_DATA', to_jsonb(m) - 'row_id' FROM "ROJ_MEL_DATA" m WHERE tenant_id=$1
+             UNION ALL SELECT 'TAX_DATA', to_jsonb(x) - 'row_id' FROM "TAX_DATA" x WHERE tenant_id=$1) q
+            ORDER BY t, r::text`,
+        );
+      const writer = await postings();
+      const sources = await snapshot();
+      const damaged = await exec(
+        `UPDATE "AC_DATA" SET "DR_AMT"="DR_AMT"+1 WHERE tenant_id=$1 AND "DR_AMT">0`,
       );
-      await expect(
-        applyRepair(runtime, 'data-refresh-account-sales', scope, {
-          previewHash: p.previewHash,
-          operator: 'test',
-          confirmation: 'data-refresh-account-sales 01',
-          reason: 'must refuse',
-        } as any),
-      ).rejects.toMatchObject({ code: 'preview-only' });
-      expect(
-        await query(`SELECT to_jsonb(t) r FROM "AC_DATA" t WHERE tenant_id=$1 ORDER BY "LEDR_KEY"`),
-      ).toEqual(before);
+      expect(damaged).toBeGreaterThan(0);
+      expect((await first()).status).toBe('differs');
+      expect(ACCOUNT_REFRESH_VERIFIED.has('sales')).toBe(true);
+      const p = await previewRepair(runtime, 'data-refresh-account-sales', scope, OPERATOR);
+      expect(p.diffs).toEqual([{ table: 'AC_DATA', insert: 0, update: damaged, delete: 0 }]);
+      await apply('data-refresh-account-sales', p.previewHash);
+      expect(await postings()).toEqual(writer);
+      expect(await snapshot()).toEqual(sources);
+      expect((await check()).summary).toMatchObject({ match: 1, differs: 0, total: 1 });
     });
     const mutations: Array<[string, string, string]> = [
       [

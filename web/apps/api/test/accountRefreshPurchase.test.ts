@@ -4,15 +4,34 @@ import {
   ACCOUNT_REFRESH_VERIFIED,
 } from '../src/modules/utilities/accountRefresh.js';
 
-describe('Purchase account refresh rollout', () => {
-  it('registers purchase for preview without granting apply', () => {
+describe('Account refresh rollout (G45, G46)', () => {
+  it('grants purchase and sales apply after their real-year replay (D10, D11)', () => {
     expect(accountRefreshFamilies().find((f) => f.id === 'purchase')).toEqual({
       id: 'purchase',
       title: 'Purchase',
       operationId: 'data-refresh-account-purchase',
-      verified: false,
+      verified: true,
     });
-    expect(ACCOUNT_REFRESH_VERIFIED.has('purchase')).toBe(false);
+    expect(ACCOUNT_REFRESH_VERIFIED.has('purchase')).toBe(true);
+    expect(ACCOUNT_REFRESH_VERIFIED.has('sales')).toBe(true);
+  });
+  it('registers purchase-return and sales-return for preview without granting apply', () => {
+    expect(
+      accountRefreshFamilies().filter((f) => ['purchase-return', 'sales-return'].includes(f.id)),
+    ).toEqual([
+      {
+        id: 'purchase-return',
+        title: 'Purchase Return',
+        operationId: 'data-refresh-account-purchase-return',
+        verified: false,
+      },
+      {
+        id: 'sales-return',
+        title: 'Sales Return',
+        operationId: 'data-refresh-account-sales-return',
+        verified: false,
+      },
+    ]);
   });
 });
 
@@ -127,19 +146,36 @@ describe('Purchase posting stored facts (Ac_Ledr.cs:377-476)', () => {
   });
 });
 
-import { applyRepair } from '../src/modules/utilities/dataRepair.js';
-it('refuses purchase apply before opening a database transaction', async () => {
-  await expect(
-    applyRepair(
-      {},
-      'data-refresh-account-purchase',
-      {
-        tenantId: 'synthetic',
-        coCode: '01',
-        lcCode: '01',
-        coYear: '2024-2025',
-      },
-      { previewHash: 'unused', operator: 'test' } as any,
-    ),
-  ).rejects.toMatchObject({ code: 'preview-only' });
+import { positionalLedgerShape } from '../src/modules/utilities/accountRefreshEvidence.js';
+
+describe('positional ledger evidence (purchase-return, sales-return)', () => {
+  const p = '01012024-2025PRT00001';
+  it('accepts only the web writer keys 51-99 after the voucher key', () => {
+    expect(positionalLedgerShape([{ LEDR_KEY: p + '51' }, { LEDR_KEY: p + '64' }], p)).toBe(true);
+    expect(positionalLedgerShape([], p)).toBe(true);
+    // Purc_Rtn_Ledr (Ac_Ledr.cs:484) keys the party leg 01; SaleReturn_Ledr appends STR(SR_NO) after '01'.
+    expect(positionalLedgerShape([{ LEDR_KEY: p + '01' }], p)).toBe(false);
+    expect(positionalLedgerShape([{ LEDR_KEY: p + '01         1' }], p)).toBe(false);
+    expect(positionalLedgerShape([{ LEDR_KEY: '0101x' + '51' }], p)).toBe(false);
+  });
 });
+
+import { applyRepair } from '../src/modules/utilities/dataRepair.js';
+it.each(['purchase-return', 'sales-return'])(
+  'refuses %s apply before opening a database transaction',
+  async (family) => {
+    await expect(
+      applyRepair(
+        {},
+        `data-refresh-account-${family}`,
+        {
+          tenantId: 'synthetic',
+          coCode: '01',
+          lcCode: '01',
+          coYear: '2024-2025',
+        },
+        { previewHash: 'unused', operator: 'test' } as any,
+      ),
+    ).rejects.toMatchObject({ code: 'preview-only' });
+  },
+);

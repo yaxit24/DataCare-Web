@@ -1,5 +1,13 @@
 import { derivePurchasePostingsTx, PURCHASE_REFRESH_BOOKS } from '../purchase/purchaseRefresh.js';
+import {
+  derivePurchaseReturnPostingsTx,
+  PURCHASE_RETURN_REFRESH_BOOKS,
+} from '../purchase/purchaseReturnRefresh.js';
 import { deriveSalePostingsTx, SALE_REFRESH_BOOKS } from '../sales/saleRefresh.js';
+import {
+  deriveSaleReturnPostingsTx,
+  SALE_RETURN_REFRESH_BOOKS,
+} from '../sales/saleReturnRefresh.js';
 import { createHash } from 'node:crypto';
 import {
   assertPeriodOpen,
@@ -110,13 +118,24 @@ export interface AccountRefreshFamily {
 /**
  * Families whose apply is enabled. A family is listed only after every write-set fixture of it, saved through the
  * normal writer, previews clean (accountRefresh.db.test.ts) and a replay of real desktop vouchers checks with no
- * `differs`; every other family is preview-only. Cash/Bank passed both on 28 Nov 2026 (289 real desktop vouchers,
- * loaded as stored, all match; docs/handbook/web/data-refresh.md). The set is read on every preview and apply.
+ * `differs` (owner decision D11); every other family is preview-only. The set is read on every preview and apply.
+ *
+ * - Cash/Bank, 28 Nov 2026: 289 real desktop vouchers, loaded as stored, all match (docs/handbook/web/data-refresh.md).
+ * - Purchase (G46), replay of 28 Nov 2026: 45 of 51 real desktop vouchers match exactly, 6 unverified by design
+ *   (4 older ledger numbering, 2 on a book that is not a tax-register book), none differs.
+ * - Sales (G46), replay of 28 Nov 2026: all 189 real desktop sales post the same money as the builder (account,
+ *   contra account, debit and credit on every leg) and their day book and GST register match; they differ only in
+ *   the older desktop build's leg numbering, and owner decision D10 says a repair writes the current source's keys.
+ *
+ * Purchase Return and Sales Return check only: their writers number ledger legs positionally, not as
+ * Purc_Rtn_Ledr / SaleReturn_Ledr do, and no real-year replay has checked them (plan B42, B43).
  */
 export const ACCOUNT_REFRESH_VERIFIED: ReadonlySet<string> = new Set([
   'contra',
   'fine-jv',
   'cash-bank',
+  'purchase',
+  'sales',
 ]);
 
 export type VoucherStatus = 'match' | 'differs' | 'missing' | 'orphan' | 'locked' | 'unverified';
@@ -828,5 +847,36 @@ registerAccountRefreshFamily({
     'Ac_Ledr.cs:61-172 Sales_Ledr; Ac_Rojmel.cs:61-113 Sales_Rojmel; Ac_Tax.cs:92-98 Sales_GST',
   derive: deriveSalePostingsTx,
   // Framework locks SL_DATA FOR UPDATE, as the sale's edit and delete do (persistedSaleHeaderTx).
+  lock: async () => {},
+});
+
+registerAccountRefreshFamily({
+  id: 'purchase-return',
+  title: 'Purchase Return',
+  mainBook: PURCHASE_RETURN_REFRESH_BOOKS,
+  // PR_DATA also holds purchases (inward books); Purc_Rtn_Ledr takes the outward PURC RETURN books (Ac_Ledr.cs:484).
+  bookFilter: `upper(btrim(coalesce(b."BOOK_INOUT",'')))='O'`,
+  headerTable: 'PR_DATA',
+  // Only these sources derive postings. No stock, tag or DM_DATA row is read or locked.
+  versionTables: ['PR_DATA', 'PR_DETL', 'AC_DATA', 'ROJ_MEL_DATA', 'TAX_DATA'],
+  desktopSource:
+    'Ac_Ledr.cs:481-564 Purc_Rtn_Ledr; Ac_Rojmel.cs:763-796 Purc_Rtn_Rojmel; Ac_Tax.cs:229-250 Purc_Rtn_GST',
+  derive: derivePurchaseReturnPostingsTx,
+  // Framework locks PR_DATA FOR UPDATE, the row the return's edit and delete lock before rewriting it.
+  lock: async () => {},
+});
+
+registerAccountRefreshFamily({
+  id: 'sales-return',
+  title: 'Sales Return',
+  mainBook: SALE_RETURN_REFRESH_BOOKS,
+  bookFilter: `upper(btrim(coalesce(b."BOOK_INOUT",'')))='I'`,
+  // SL_DATA also holds sales; only the SALES RETURNE books are taken (SaleReturn_Ledr, Ac_Ledr.cs:1324).
+  headerTable: 'SL_DATA',
+  versionTables: ['SL_DATA', 'SL_DETL_RTN', 'SL_DETL', 'AC_DATA', 'ROJ_MEL_DATA', 'TAX_DATA'],
+  desktopSource:
+    'Ac_Ledr.cs:1321-1396 SaleReturn_Ledr; Ac_Rojmel.cs:584-616 SaleReturn_RojMel; Ac_Tax.cs:179-204 Sales_Rtn_GST',
+  derive: deriveSaleReturnPostingsTx,
+  // Framework locks SL_DATA FOR UPDATE, the row the return's edit and delete lock before rewriting it.
   lock: async () => {},
 });

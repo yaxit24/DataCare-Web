@@ -5,10 +5,11 @@ import {
   accountCheck,
   ACCOUNT_REFRESH_VERIFIED,
 } from '../../src/modules/utilities/accountRefresh.js';
-import { applyRepair, previewRepair } from '../../src/modules/utilities/dataRepair.js';
+import { previewRepair } from '../../src/modules/utilities/dataRepair.js';
+import { applyAccountRefresh, REFRESH_OPERATOR as OPERATOR } from './accountRefreshApply.js';
 import { assertIsolatedTestDatabase } from './isolatedDatabase.js';
 
-/** Synthetic writer -> stored-row check. No acceptance/replay claim; Apply stays disabled throughout. */
+/** Synthetic writer -> stored-row check. Apply is enabled for purchase after the 28 Nov real-year replay (G46). */
 export function purchaseRefreshSuite(tenant: string) {
   const run = process.env.RUN_DB_INTEGRITY_TESTS === '1';
   (run ? describe : describe.skip)(`Purchase account preview ${tenant}`, () => {
@@ -108,6 +109,8 @@ export function purchaseRefreshSuite(tenant: string) {
       return String(saved.vchNo).padStart(5, '0');
     };
     const check = () => accountCheck(runtime, 'purchase', scope, { limit: 100 });
+    const apply = (operation: string, previewHash: string) =>
+      applyAccountRefresh(runtime, owner, scope, operation, previewHash);
     const first = async () =>
       (await check()).vouchers[0] ??
       (await accountCheck(runtime, 'purchase', scope, { status: 'match' })).vouchers[0]!;
@@ -168,12 +171,11 @@ export function purchaseRefreshSuite(tenant: string) {
       await save({ upiAmt: 10, bankAc: 'BANK' });
       expect((await first()).reason).toContain('payment ambiguity');
     });
-    it('detects a missing posting set but never enables apply', async () => {
+    it('detects a missing posting set', async () => {
       await save();
       for (const table of ['AC_DATA', 'ROJ_MEL_DATA', 'TAX_DATA'])
         await exec(`DELETE FROM "${table}" WHERE tenant_id=$1`);
       expect((await first()).status).toBe('missing');
-      expect(ACCOUNT_REFRESH_VERIFIED.has('purchase')).toBe(false);
     });
     it('distinguishes CON PUR source references from sale links', async () => {
       await exec(
@@ -212,26 +214,29 @@ export function purchaseRefreshSuite(tenant: string) {
         expect(await snapshot()).toEqual(before);
       },
     );
-    it('detects a changed amount and refuses apply for this preview-only family', async () => {
+    it('repairs a changed amount through apply, now that purchase is verified (G46)', async () => {
       await save();
-      await exec(`UPDATE "AC_DATA" SET "DR_AMT"="DR_AMT"+1 WHERE tenant_id=$1 AND "DR_AMT">0`);
-      expect((await first()).status).toBe('differs');
-      expect(ACCOUNT_REFRESH_VERIFIED.has('purchase')).toBe(false);
-      const p = await previewRepair(runtime, 'data-refresh-account-purchase', scope, 'test');
-      const before = await query(
-        `SELECT to_jsonb(t) r FROM "AC_DATA" t WHERE tenant_id=$1 ORDER BY "LEDR_KEY"`,
+      const postings = () =>
+        query(
+          `SELECT t, r FROM (SELECT 'AC_DATA' t, to_jsonb(a) - 'row_id' r FROM "AC_DATA" a WHERE tenant_id=$1
+             UNION ALL SELECT 'ROJ_MEL_DATA', to_jsonb(m) - 'row_id' FROM "ROJ_MEL_DATA" m WHERE tenant_id=$1
+             UNION ALL SELECT 'TAX_DATA', to_jsonb(x) - 'row_id' FROM "TAX_DATA" x WHERE tenant_id=$1) q
+            ORDER BY t, r::text`,
+        );
+      const writer = await postings();
+      const sources = await snapshot();
+      const damaged = await exec(
+        `UPDATE "AC_DATA" SET "DR_AMT"="DR_AMT"+1 WHERE tenant_id=$1 AND "DR_AMT">0`,
       );
-      await expect(
-        applyRepair(runtime, 'data-refresh-account-purchase', scope, {
-          previewHash: p.previewHash,
-          operator: 'test',
-          confirmation: 'data-refresh-account-purchase 01',
-          reason: 'must refuse',
-        } as any),
-      ).rejects.toMatchObject({ code: 'preview-only' });
-      expect(
-        await query(`SELECT to_jsonb(t) r FROM "AC_DATA" t WHERE tenant_id=$1 ORDER BY "LEDR_KEY"`),
-      ).toEqual(before);
+      expect(damaged).toBeGreaterThan(0);
+      expect((await first()).status).toBe('differs');
+      expect(ACCOUNT_REFRESH_VERIFIED.has('purchase')).toBe(true);
+      const p = await previewRepair(runtime, 'data-refresh-account-purchase', scope, OPERATOR);
+      expect(p.diffs).toEqual([{ table: 'AC_DATA', insert: 0, update: damaged, delete: 0 }]);
+      await apply('data-refresh-account-purchase', p.previewHash);
+      expect(await postings()).toEqual(writer);
+      expect(await snapshot()).toEqual(sources);
+      expect((await check()).summary).toMatchObject({ match: 1, differs: 0, total: 1 });
     });
     const mutations: Array<[string, string, string]> = [
       [
