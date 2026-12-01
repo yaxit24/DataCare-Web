@@ -226,7 +226,13 @@
     "partyOpening": {
       "covers": [
         "web/apps/web/app/(app)/txn/ac-opbl/page.tsx",
+        "web/apps/web/app/(app)/txn/ac-opbl/BillGrid.tsx",
+        "web/apps/web/app/(app)/txn/ac-opbl/bills.ts",
+        "web/apps/web/app/(app)/txn/ac-opbl/billGridKeys.ts",
+        "web/apps/web/app/(app)/txn/ac-opbl/PartyCodeBox.tsx",
+        "web/apps/web/app/(app)/txn/ac-opbl/partyPick.ts",
         "web/apps/web/app/(app)/txn/ac-opbl/useOpeningContra.ts",
+        "web/apps/web/app/(app)/txn/ac-opbl/useOpeningCursor.ts",
         "web/apps/api/src/modules/finance/partyOpening.ts",
         "web/apps/api/src/modules/finance/partyOpeningContra.ts",
         "web/apps/api/src/routes/partyOpening.ts"
@@ -321,6 +327,7 @@
     "addressMaster": {
       "covers": [
         "web/apps/web/app/(app)/masters/addresses/page.tsx",
+        "web/apps/web/app/(app)/masters/addresses/AddressActionBar.tsx",
         "web/apps/api/src/modules/masters/addressMaster.ts",
         "web/apps/api/src/routes/addressMaster.ts"
       ]
