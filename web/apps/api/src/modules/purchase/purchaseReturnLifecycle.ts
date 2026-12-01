@@ -3,11 +3,11 @@
  * mode, dispatched from MDI_FORM.cs:7893-7917). The writer itself lives in `purchaseReturn.ts` and is shared with
  * create, because the desktop saves a new and a reopened voucher through the same handler.
  */
+import { assertCommonSaveGuardsTx } from '../shared/saveGuards.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import { resolveBookPolicyTx } from '../shared/bookPolicy.js';
 import { formatVoucherNo, type VoucherScope } from '../vouchers/numbering.js';
 import {
-  assertFiscalDateTx,
   deleteVoucherWriteSetTx,
   nextHiddenVoucherNoTx,
   persistedVoucherHeaderTx,
@@ -188,13 +188,6 @@ async function tagStockOnlyReturnTagsTx(
   return restores;
 }
 
-function isoDay(value: Date | string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime()))
-    throw new PurchaseValidationError(`invalid voucher date: ${String(value)}`);
-  return date.toISOString().slice(0, 10);
-}
-
 /**
  * Edit a saved Purchase Return.
  *
@@ -227,7 +220,14 @@ export async function editPurchaseReturn(
     );
     // A client that omits the date keeps the voucher's date; it is never silently moved to today.
     const vchDate = input.vchDate ?? (persisted.VCH_DATE as Date);
-    await assertFiscalDateTx(tx, scope, isoDay(vchDate));
+    // X01: the desktop's text for a date outside the year (TR_KR_ISU.cs:4972-4977).
+    if (Number.isNaN(new Date(vchDate).getTime()))
+      throw new PurchaseValidationError(`invalid voucher date: ${String(vchDate)}`);
+    await assertCommonSaveGuardsTx(tx, scope, {
+      isNew: false,
+      date: vchDate,
+      noEmployeeField: true,
+    });
     for (const date of [persisted.VCH_DATE, vchDate])
       await assertPeriodOpen(tx, scope.tenantId, {
         ledger: { table: 'AC_DATA', lines: [{ CO_CODE: scope.coCode, VCH_DATE: date }] },

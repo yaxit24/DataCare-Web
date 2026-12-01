@@ -45,7 +45,7 @@ browser module locally, and it contains the newest `main`.
 | Wave | Order |
 |---|---|
 | 0 | WP-A1 → WP-X1 → WP-A2 |
-| 1 | WP-X3 → WP-X2 → WP-M1 → WP-C1 → WP-V2 → WP-V1 → WP-M2 → WP-T1 → WP-T2 → WP-T4 → WP-V3 → WP-T3 → WP-T5 |
+| 1 | WP-X3 (Mac) → WP-X1F, WP-V2F, WP-M1F (Mac, any order) → WP-X2 → WP-M1 → WP-C1 → WP-V2 → WP-V1 → WP-M2 → WP-T1 → WP-T2 → WP-T4 → WP-V3 → WP-T3 → WP-T5 |
 | 2 | WP-R1 → WP-R3 → WP-R2 → WP-D1 → WP-D2 → WP-D3 |
 | 3 | WP-C3 → WP-P1 → WP-P2 |
 

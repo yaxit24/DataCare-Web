@@ -105,6 +105,13 @@ d('Order advance confirmation (owner decision 3B)', () => {
   const seed = async () => {
     await seedCompany(prisma, TENANT, CO, { coName: 'OADV', lcCode: LC });
     await withTenant(prisma, TENANT, async (tx: any) => {
+      // X01 (WP-X1): the fixtures' year; the shared save guards read its dates.
+      await tx.$executeRawUnsafe(
+        `INSERT INTO "YEAR_MAST"(tenant_id,"CO_CODE","CO_YEAR","OP_DATE","CL_DATE") VALUES ($1,$2,$3,'2024-04-01','2025-03-31')`,
+        TENANT,
+        CO,
+        YEAR,
+      );
       await tx.$executeRawUnsafe(
         `UPDATE "CO_SET_NEW" SET "TOT_AMT_ROF"=2 WHERE tenant_id=$1 AND "CO_CODE"=$2`,
         TENANT,

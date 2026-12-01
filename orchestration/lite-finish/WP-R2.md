@@ -9,7 +9,7 @@ source of truth — if they differ, the plan wins.
 | Port slot | 16 — `PARITY_TEST_PORT=55760`, `PARITY_API_PORT=55761`, `PARITY_WEB_PORT=55762`, `PARITY_TEST_PROJECT=wp-r2` |
 | Depends on | WP-T2 merged (the return variant reads the RTN_* columns) ([`ORDER.md`](ORDER.md)) |
 | Files you own | `modules/reports/rpAll*`, those pages |
-| Closes | B10, G53, G54, G58 |
+| Closes | B10, G53, G54, G58, B102, B103, U106 |
 
 ## Context (read once)
 
@@ -28,6 +28,9 @@ source of truth — if they differ, the plan wins.
 |  [ ] G53 | Sales Report                       | 7 of 13 buttons disabled: Sales Bill, Wh Sales, Cash/Bank Bill, Wh Summ, Emp WhSales, Counter Sales, Labour Work                                                                             | L    | WP-R2 |
 |  [ ] G54 | Sales / Order Report               | PDF output (grid/CSV/XLSX only today)                                                                                                                                                        | M    | WP-R2 |
 |  [ ] G58 | Purchase Rpt / Approval Rpt / HuId | Print content checks vs desktop report queries; Approval Rpt NULL-tag footer and decimals (Q08)                                                                                              | S    | WP-R2 |
+|  [ ] B102 | Sales Report **Item Wise** and **Group Sales** refuse valid City and Area filters (desktop applies them, RP_ALL). | Mac QA 1 Dec | S | WP-R2 |
+|  [ ] B103 | Purchase Rpt **Group Purc** refuses valid City and Area filters. | Mac QA 1 Dec | S | WP-R2 |
+|  [ ] U106 | Purchase Rpt: the desktop's report buttons and Cancel/Exit flow are replaced by one dropdown and Run. | Mac QA 1 Dec | S | WP-R2 |
 
 Items marked `[x]` are already settled (kept for context). Ignore them.
 

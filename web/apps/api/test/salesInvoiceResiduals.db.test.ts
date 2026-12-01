@@ -133,6 +133,13 @@ d('WP-26 Sales Invoice residuals (database)', () => {
   const seedMasters = async (tenantId: string) => {
     await seedCompany(prisma, tenantId, CO, { coName: 'WP26', lcCode: LC });
     await withTenant(prisma, tenantId, async (tx: any) => {
+      // X01 (WP-X1): the fixtures' year; the shared save guards read its dates.
+      await tx.$executeRawUnsafe(
+        `INSERT INTO "YEAR_MAST"(tenant_id,"CO_CODE","CO_YEAR","OP_DATE","CL_DATE") VALUES ($1,$2,$3,'2024-04-01','2025-03-31')`,
+        tenantId,
+        CO,
+        YEAR,
+      );
       // The installer CO_SET (TAX_ROF 2, LBR_ROF 0, ITM_RATE_ROF 0, CASH_LIMIT 0) and CO_SET_NEW (TOT_AMT_ROF 0) that
       // seedCompany copies (MS_YEAR.cs:1568-1570) round differently from these fixtures, which were measured with 2
       // decimals throughout and the 200,000 cash limit (CASH_LIMIT 0 would lift the limit the cash-limit case measures).

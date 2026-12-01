@@ -1,4 +1,5 @@
 import { round, toIsoDate } from '@datacare/core';
+import { assertTagOpeningSaveTx } from '../shared/saveGuards.js';
 import { tagKarigarLineColumns } from './tagKarigarLine.js';
 import {
   auditRemovedTagRowsTx,
@@ -954,6 +955,12 @@ export async function tagOpening(prisma: any, input: TagOpeningInput) {
   const requested = businessDate(input.vchDate);
   return withTxBudget(prisma, scope.tenantId, 'voucher', async (tx: any) => {
     const policy = await resolveBookTx(tx, scope, 'tag-opening');
+    // X01 / G35: TR_TAG_OPBL.cs:10748-10772 (type B on a new voucher, a date after the closing date).
+    await assertTagOpeningSaveTx(tx, scope, {
+      isNew: true,
+      date: requested.date,
+      noEmployeeField: true,
+    });
     await assertDatesOpenTx(tx, scope, requested);
     // TR_TAG_OPBL.cs:10793-10806: with counter-wise stock on, every tag row needs its counter code.
     await assertTagOpeningCounterCodes(tx, scope, input.lines);
@@ -1285,6 +1292,13 @@ export async function editTagOpening(
   const requested = businessDate(input.vchDate);
   return withTxBudget(prisma, scope.tenantId, 'voucher', async (tx: any) => {
     const policy = await resolveBookTx(tx, scope, 'tag-opening');
+    // X01 / G35: TR_TAG_OPBL.cs:10748 (voucher number) and :10767 (a date after the closing date).
+    await assertTagOpeningSaveTx(tx, scope, {
+      isNew: false,
+      vchNo: voucherNo,
+      date: requested.date,
+      noEmployeeField: true,
+    });
     const ctx = await editContextTx(tx, scope, voucherNo, 'tag-opening', requested);
     // N51 (D17): refuse a stale token after the header lock, before the write set is replaced.
     await assertTagOpeningVersionTx(tx, scope, voucherNo, expectedVersion ?? '');

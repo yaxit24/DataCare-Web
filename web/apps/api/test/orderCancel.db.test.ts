@@ -20,6 +20,7 @@ import {
   listPendingOrders,
   postOrderCancel,
 } from '../src/modules/sales/orderCancel.js';
+import { orderCancelF1List } from '../src/modules/sales/orderCancelList.js';
 import { adjustOrderIntoSaleTx, orderAdvanceAvailableTx } from '../src/modules/sales/salesOrder.js';
 import { orderCancelTagSrNo } from '../src/modules/sales/orderCancelTags.js';
 import { diffTenant, snapshotTenant } from './support/tenantSnapshot.js';
@@ -938,6 +939,43 @@ describe.runIf(RUN)('Order Cancel voucher (TR_SL_ORD_ADJ)', () => {
         );
         expect(sum!.total).toBeLessThanOrEqual(1000);
       }
+    });
+  });
+
+  describe('F1 voucher list (TR_SL_ORD_ADJ.BtnF1_Click, :3885)', () => {
+    it('lists each voucher of the book once with party, description, user, OrdAmt and PaidAmt, then the order-tag vouchers', async () => {
+      const { vchNo: first } = await create([rowA, rowB]);
+      const { vchNo: second } = await create([
+        { ...rowA, ordNo: '00009', adjAmt: 500, kasarAmt: 0, paidAmt: 500, itDesc: '' },
+      ]);
+      // A voucher that holds an order tag: an APR_DETL line of the book (no SL_ORD_ADJ row of its own).
+      await exec(
+        `INSERT INTO "APR_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","VCH_DATE","AC_CODE","MAIN_USER")
+         VALUES ($1,$2,$3,$4,'ORC','00099','2024-05-03',$5,'tagger')`,
+        TENANT,
+        CO,
+        LC,
+        YEAR,
+        CUST_B,
+      );
+      const list = await orderCancelF1List(runtime, scope);
+      const no = (n: number) => String(n).padStart(5, '0');
+      // rowA and rowB sit on different customers and descriptions, so the desktop's GROUP BY keeps them apart.
+      expect(
+        list.map((r) => [r.vchNo, r.vchDate, r.partyName, r.vchDesc, r.user, r.ordAmt, r.paidAmt]),
+      ).toEqual([
+        [no(first), '01/05/2024', 'ORDER CUSTOMER A', 'ring order dropped', 'clerk', 1000, 900],
+        [no(first), '01/05/2024', 'ORDER CUSTOMER B', '', 'clerk', 1500, 1500],
+        [no(second), '01/05/2024', 'ORDER CUSTOMER A', '', 'clerk', 500, 500],
+        ['00099', '03/05/2024', 'ORDER CUSTOMER B', 'Order Tag', 'tagger', 0, 0],
+      ]);
+    });
+
+    it('lists nothing for a book without vouchers and only this book, year and location', async () => {
+      expect(await orderCancelF1List(runtime, scope)).toEqual([]);
+      await create([rowB]);
+      expect(await orderCancelF1List(runtime, { ...scope, coBook: 'ORA' })).toHaveLength(1);
+      expect(await orderCancelF1List(runtime, { ...scope, coYear: '2023-2024' })).toEqual([]);
     });
   });
 });

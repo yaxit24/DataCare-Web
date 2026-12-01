@@ -15,6 +15,7 @@ import { DESKTOP_MESSAGES } from '../shared/desktopMessages.js';
 import { recordFieldChangesTx } from '../vouchers/fieldAudit.js';
 import { assertVoucherVersionTx, versionKeyOf, voucherVersionTx } from '../vouchers/version.js';
 import { formatVoucherNo, nextVoucherNoTx, type VoucherScope } from '../vouchers/numbering.js';
+import { assertCompanyTypeAndYearTx } from '../shared/saveGuards.js';
 import {
   deleteVoucherWriteSetTx,
   nextHiddenVoucherNoTx,
@@ -997,6 +998,12 @@ async function writeSaleTx(
   ) {
     throw new SaleValidationError(DESKTOP_MESSAGES.CARD_WITHOUT_BANK);
   }
+  // X01 / G09: TR_SALE.cs:15046-15063, company type B on a new bill and the date inside the year.
+  if (!isSalesQuotation)
+    await assertCompanyTypeAndYearTx(tx, input.scope as VoucherScope & { coYear: string }, {
+      isNew: !ctx.isEdit,
+      date: input.vchDate ?? new Date(),
+    });
   let roundAc = requestedRoundAc ?? controlAc;
   // BOOK_DETL is a per-book account SLOT table: SR_NO 1 sale, 2 cash, 3 kasar, 4 advance, 5 discount,
   // 6 labour income, 7 cash purchase, 8 scheme bonus. The Rojmel's advance row names slot 4.

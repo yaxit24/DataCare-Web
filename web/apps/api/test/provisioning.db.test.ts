@@ -564,6 +564,14 @@ d('company provisioning produces a postable company', () => {
     const scopeFor = (coBook: string) =>
       ({ tenantId, coCode: CO, lcCode: LC, coBook, coYear: '2024-2025' }) as any;
     await withTenant(prisma, tenantId, async (tx: any) => {
+      // X01 (WP-X1): the vouchers below are dated in 2024-2025, so that year needs its YEAR_MAST row.
+      await tx.$executeRawUnsafe(
+        `INSERT INTO "YEAR_MAST"(tenant_id,"CO_CODE","CO_YEAR","OP_DATE","CL_DATE")
+         SELECT $1::text,$2::text,'2024-2025','2024-04-01'::timestamp,'2025-03-31'::timestamp
+          WHERE NOT EXISTS (SELECT 1 FROM "YEAR_MAST" WHERE tenant_id=$1::text AND "CO_CODE"=$2::text AND "CO_YEAR"='2024-2025')`,
+        tenantId,
+        CO,
+      );
       await tx.$executeRawUnsafe(
         `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GST_TYPE")
          VALUES ($1,$2,$3,'G82SUP','G82 Supplier','L'),($1,$2,$3,'G82CUS','G82 Customer','L')`,
