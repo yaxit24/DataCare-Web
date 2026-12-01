@@ -307,8 +307,33 @@ const OUTSTATE = { acCode: 'CUST02', interState: true };
         status: 409,
         body: { error: 'book-unavailable' },
       });
+      // WP-C1: a book is active only with CUR_USE = 'Y' (bookPolicy.ts, businessScope.ts); blank is retired too.
+      await retire('');
+      expect(await refusal(`coBook=${BOOK}`)).toEqual({
+        status: 409,
+        body: { error: 'book-unavailable' },
+      });
     } finally {
       await retire(use?.v ?? null);
+    }
+    // A retired copy of the book beside the active one: the book type is the active row's, as the resolver checks it.
+    const [copy] = await rows<{ id: string }>(
+      `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","MAIN_BOOK","BOOK_INOUT",
+                               "CUR_USE","BOOK_TYPE")
+       SELECT tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","MAIN_BOOK","BOOK_INOUT",'','M'
+         FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "CO_BOOK"=$2
+       RETURNING row_id::text id`,
+      tenantId,
+      BOOK,
+    );
+    try {
+      expect(await taxes()).toMatchObject({ defaultCode: '10', taxInvoice: true });
+    } finally {
+      await exec(
+        `DELETE FROM "BOOK_DATA" WHERE tenant_id=$1 AND row_id=$2::bigint`,
+        tenantId,
+        copy?.id,
+      );
     }
   });
 

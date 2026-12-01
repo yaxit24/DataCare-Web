@@ -274,10 +274,12 @@ export async function saleTaxesTx(tx: any, scope: VoucherScope): Promise<SaleTax
     scope.tenantId,
     scope.coCode,
   );
+  // The row resolveBookPolicyTx has just checked: its active-book rule, CUR_USE = 'Y' (WP-C1), so a retired copy of
+  // the book is never read in its place.
   const [kind]: Array<{ book_type: unknown }> = await tx.$queryRawUnsafe(
     `SELECT "BOOK_TYPE" AS book_type FROM "BOOK_DATA"
       WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_BOOK"=$4
-        AND coalesce(nullif(btrim("CUR_USE"::text),''),'Y') <> 'N'`,
+        AND upper(btrim(coalesce("CUR_USE"::text,''))) = 'Y'`,
     scope.tenantId,
     scope.coCode,
     scope.lcCode,
