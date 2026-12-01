@@ -60,6 +60,34 @@ describe('Data Refresh operator surface', () => {
     expect(page).toContain('Preview only: {preview.blockedReason}');
   });
 
+  it('shows the operator plain wording, with no source references or internal terms (U103)', () => {
+    const screens = [
+      page,
+      source('app/(app)/utilities/data-refresh/AccountCheck.tsx'),
+      source('app/(app)/utilities/data-refresh/StockCheck.tsx'),
+      source('app/(app)/backup/page.tsx'),
+    ];
+    for (const withComments of screens) {
+      // Comments are for maintainers; only what a screen can print is checked.
+      const text = withComments.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+      expect(text).not.toMatch(/MS_UPDATE|Ac_Stock|Ac_Ledr|\.cs:\d|builder graph|AcRefresh/);
+      expect(text).not.toMatch(/classification-pending|milestone|unproved|JSON company archive/i);
+      // Table names may key the label maps; they are never shown as text.
+      const shown = text
+        .replace(/^\s*[A-Z_]+: '[^']*',?$/gm, '')
+        .replace(/\[table\]|\.table\b/g, '');
+      expect(shown).not.toMatch(/AC_DATA|ROJ_MEL_DATA|TAX_DATA|MAIN_STOCK|BAR_DETL/);
+    }
+    // The desktop evidence stays in the API payload; the screen never prints it.
+    expect(page.match(/desktopSource/g)).toHaveLength(1); // the type of the API payload, never rendered
+    expect(page).not.toMatch(/\{\s*(active|operation)[.?]*\.?desktopSource/);
+    expect(page).not.toMatch(/<code>/);
+    // What the operator reads in the operations themselves (descriptions, reasons and samples).
+    const wording = operations.replace(/desktopSource: '[^']*'/g, '');
+    expect(wording).not.toMatch(/builder graph|classification-pending|unproved|milestone item/i);
+    expect(operations).toContain('Old Field only reports.');
+  });
+
   it('gates every authority input and Apply control for preview-only results', () => {
     for (const input of [
       'id="reason"',

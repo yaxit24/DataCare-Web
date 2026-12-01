@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, get, post } from '../../../../lib/api';
 import { AccountCheck, type AccountFamily } from './AccountCheck';
+import { StockCheck, type StockAreaPage } from './StockCheck';
 
 const ORDER = [
   'data-refresh-account',
@@ -46,6 +47,7 @@ interface Preview {
   diffs: TableDiff[];
   samples: string[];
   clean: boolean;
+  detail?: { stock?: { areas: StockAreaPage[] } };
   authority: {
     confirmation: string | null;
     reason: boolean;
@@ -62,6 +64,35 @@ interface RunRow {
   created_at: string;
 }
 
+/** What the operator calls the tables a run reports on. */
+const TABLE_LABELS: Record<string, string> = {
+  AC_DATA: 'Ledger postings',
+  ROJ_MEL_DATA: 'Day book',
+  TAX_DATA: 'GST register',
+  MAIN_STOCK: 'Stock rows',
+  BAR_DETL: 'Tags',
+  SL_DETL_RTN: 'Sales return lines',
+  APR_DETL: 'Approval lines',
+  AC_MAST: 'Accounts',
+  TAG_IMAGE_DATA: 'Tag images',
+  BOOK_DATA: 'Books',
+  BOOK_DETL: 'Book accounts',
+  CASH_DATA: 'Cash and bank vouchers',
+  BANK_RECONCILE: 'Bank reconciliation',
+};
+const tableLabel = (table: string) => TABLE_LABELS[table] ?? table;
+/** The caption of an action, or `Account: <family>` for one voucher family. */
+const operationName = (id: string) =>
+  CAPTIONS[id as (typeof ORDER)[number]] ??
+  (id.startsWith('data-refresh-account-')
+    ? `Account: ${id.slice('data-refresh-account-'.length).replace(/-/g, ' ')}`
+    : id);
+const STATE_LABELS: Record<string, string> = {
+  previewed: 'Checked',
+  applied: 'Applied',
+  failed: 'Failed',
+  undone: 'Undone',
+};
 const total = (diffs: TableDiff[] | null | undefined) =>
   (diffs ?? []).reduce((n, d) => n + d.insert + d.update + d.delete, 0);
 const errorText = (error: unknown, fallback: string) =>
@@ -177,13 +208,13 @@ export default function DataRefreshPage() {
     <main aria-busy={busy !== null}>
       <h1>Data Refresh</h1>
       <p className="muted">
-        Preview every operation before it runs. Preview is audited. Apply, where available, uses one
-        transaction and records the completed run.
+        Each action first shows what it found and changes nothing. Where a repair is possible, you
+        review the result and apply it in one recorded step. Every check and repair is listed under
+        History.
       </p>
       <p className="muted">
-        All six actions need the Print right of the Data Refresh menu (the desktop handlers check it
-        for Account and Stock, MS_UPDATE.cs:2338, :2675; the owner applied one boundary to all six).
-        Without it the screen answers &quot;You Have No Print Rights.....&quot;.
+        All six actions need the Print right of the Data Refresh menu. Without it the screen says
+        &quot;You Have No Print Rights.....&quot;.
       </p>
 
       {busy && (
@@ -199,7 +230,7 @@ export default function DataRefreshPage() {
       )}
 
       <section className="panel" aria-labelledby="operations-heading">
-        <h2 id="operations-heading">Operations</h2>
+        <h2 id="operations-heading">Actions</h2>
         <div className="row" role="group" aria-label="Data refresh operations">
           {visible.map(({ id, caption, operation }) => (
             <button
@@ -231,15 +262,12 @@ export default function DataRefreshPage() {
           <h2 id="preview-heading" ref={previewHeadingRef} tabIndex={-1} aria-live="polite">
             {CAPTIONS[active.id as (typeof ORDER)[number]]} preview
           </h2>
-          <p>
-            <code>{active.desktopSource}</code>
-          </p>
           {preview.diffs.length > 0 ? (
             <table className="grid">
-              <caption>Exact candidate counts</caption>
+              <caption>What would change</caption>
               <thead>
                 <tr>
-                  <th>Table</th>
+                  <th>Records</th>
                   <th className="num">Insert</th>
                   <th className="num">Update</th>
                   <th className="num">Delete</th>
@@ -248,7 +276,7 @@ export default function DataRefreshPage() {
               <tbody>
                 {preview.diffs.map((item, index) => (
                   <tr key={`${item.table}-${index}`}>
-                    <td>{item.table}</td>
+                    <td>{tableLabel(item.table)}</td>
                     <td className="num">{item.insert}</td>
                     <td className="num">{item.update}</td>
                     <td className="num">{item.delete}</td>
@@ -257,16 +285,14 @@ export default function DataRefreshPage() {
               </tbody>
             </table>
           ) : (
-            <p>No row changes are classified for this milestone.</p>
+            <p>Nothing needs to change.</p>
           )}
           {preview.samples.length > 0 && (
             <>
-              <h3>Classification and sample</h3>
+              <h3>What was found</h3>
               <ul>
                 {preview.samples.slice(0, 20).map((sample, index) => (
-                  <li key={`${index}-${sample}`}>
-                    <code>{sample}</code>
-                  </li>
+                  <li key={`${index}-${sample}`}>{sample}</li>
                 ))}
               </ul>
             </>
@@ -281,6 +307,9 @@ export default function DataRefreshPage() {
               Apply {CAPTIONS[active.id as (typeof ORDER)[number]]}
             </button>
           )}
+          {active.id === 'data-refresh-stock' && preview.detail?.stock && (
+            <StockCheck areas={preview.detail.stock.areas} />
+          )}
           {active.id === 'data-refresh-account' && accountFamilies.length > 0 && (
             <AccountCheck families={accountFamilies} disabled={busy !== null} onRun={loadRuns} />
           )}
@@ -288,13 +317,13 @@ export default function DataRefreshPage() {
       )}
 
       <section className="panel" aria-labelledby="history-heading">
-        <h2 id="history-heading">Audited history</h2>
+        <h2 id="history-heading">History</h2>
         <table className="grid">
           <thead>
             <tr>
               <th>When</th>
-              <th>Operation</th>
-              <th>State</th>
+              <th>Action</th>
+              <th>Result</th>
               <th className="num">Records</th>
               <th>Operator</th>
             </tr>
@@ -303,8 +332,8 @@ export default function DataRefreshPage() {
             {runs.slice(0, 20).map((run, index) => (
               <tr key={`${run.operation_id}-${run.created_at}-${index}`}>
                 <td>{new Date(run.created_at).toLocaleString()}</td>
-                <td>{run.operation_id}</td>
-                <td>{run.state}</td>
+                <td>{operationName(run.operation_id)}</td>
+                <td>{STATE_LABELS[run.state] ?? run.state}</td>
                 <td className="num">
                   {total(run.state === 'applied' ? run.applied_counts : run.counts)}
                 </td>
@@ -313,7 +342,7 @@ export default function DataRefreshPage() {
             ))}
             {runs.length === 0 && (
               <tr>
-                <td colSpan={5}>No Data Refresh previews or applies have been recorded.</td>
+                <td colSpan={5}>Nothing has been checked or repaired yet.</td>
               </tr>
             )}
           </tbody>

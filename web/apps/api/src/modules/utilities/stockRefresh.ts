@@ -238,17 +238,36 @@ type Row = Record<string, unknown>;
 const voucherKey = (row: Row): string => `${text(row.CO_BOOK).trim()}/${text(row.VCH_NO).trim()}`;
 const rowKey = (row: Row): string => `${Number(row.SR_NO ?? 0)}/${Number(row.ISR_NO ?? 0)}`;
 
+/**
+ * Columns the comparison leaves out. ENTRY_TIME is the voucher's entry time (the desktop copies VCH_TIME); the sale
+ * writer leaves it empty on its stock rows. It is an audit timestamp, not a quantity, so it changes no stock figure,
+ * and a check that flagged it on every sale would bury the differences that matter (WP-D3 finding, plan B128).
+ */
+const NOT_COMPARED = new Set(['ENTRY_TIME']);
+
 /** A text column that holds a number (the desktop converts the sum to text): compared as a number. */
 const NUMERIC_TEXT = new Set(['ITM_DISC']);
 
+/**
+ * A missing value is the desktop's default: its upgrade back-fills a NULL number with 0 and a NULL text with ''
+ * (MS_UPDATE.cs Old Field, 180 such statements), and the web writers leave such columns empty (plan U25). So an empty
+ * text equals a missing one and a missing number equals 0. A real value is never equal to a different one.
+ */
 function sameValue(col: string, have: unknown, want: unknown): boolean {
-  if (have == null && want == null) return true;
-  if (have == null || want == null) return false;
+  const blank = (v: unknown) => v == null || (typeof v === 'string' && v.trim() === '');
+  if (blank(have) && blank(want)) return true;
+  const zero = (v: unknown) => v == null || Number(v) === 0;
   if (NUMERIC_TEXT.has(col)) {
-    const a = Number(have);
-    const b = Number(want);
+    const a = Number(have ?? 0);
+    const b = Number(want ?? 0);
     if (Number.isFinite(a) && Number.isFinite(b)) return a === b;
   }
+  if (
+    (have == null && typeof want === 'number' && zero(want)) ||
+    (want == null && typeof have === 'number' && zero(have))
+  )
+    return true;
+  if (have == null || want == null) return false;
   // Desktop text keeps trailing spaces the web trims; a value that differs only there is not a stock fault.
   if (typeof have === 'string' && typeof want === 'string') return have.trim() === want.trim();
   if (typeof have === 'number' || typeof want === 'number') return Number(have) === Number(want);
@@ -278,6 +297,7 @@ function compareRows(stored: Row[], expected: Row[]) {
     const have = s.get(key);
     if (!have) continue;
     for (const col of STOCK_COLUMNS) {
+      if (NOT_COMPARED.has(col)) continue;
       if (!sameValue(col, have[col] ?? null, want[col] ?? null))
         changed.push({ key, col, stored: have[col] ?? null, expected: want[col] ?? null });
     }

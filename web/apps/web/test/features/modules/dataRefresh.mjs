@@ -1177,8 +1177,8 @@ export const dataRefresh = {
           assert.deepEqual(
             mine.sort(),
             [
-              `AC_MAST ${here.code}: main group Z -> M1; defaulter blank -> N`,
-              `AC_MAST ${there.code}: defaulter blank -> N`,
+              `Account ${here.code}: main group Z should be M1; defaulter flag is blank and should be N`,
+              `Account ${there.code}: defaulter flag is blank and should be N`,
             ].sort(),
           );
           await page.getByRole('heading', { name: 'Field Update preview', exact: true }).waitFor();

@@ -18,7 +18,7 @@ import {
 /**
  * The stock specs are the desktop's `Ac_Stock.cs` statements, transcribed. This test reads that source and proves the
  * transcription: for every statement, the table, the books, the in/out direction and the 49 SELECT expressions are the
- * desktop's, at the line the spec cites. Only the slots listed in DIALECT differ from the desktop text, and each of
+ * desktop's, at the line the spec cites. Only the slots listed in DIALECT differ from the desktop text (a blank book data type reads as 'A', as the posting layer reads it, and a missing number is the desktop's default 0), and each of
  * those is covered by a database case in stockRefresh.db.test.ts.
  */
 const SOURCE = resolve(__dirname, '../../../../unified/src/csharp/DataCareNext/Ac_Stock.cs');
@@ -43,7 +43,7 @@ function desktopStatements(): Map<number, string> {
 
 /** A desktop slot the spec words differently on purpose: dynamic text or a T-SQL function with a PostgreSQL form. */
 const DIALECT =
-  /MM\/dd\/yyyy|^$|IIF\(|FORMAT\(|SUBSTRING\(|^ITM_LOT$|CASE WHEN (RATE_TYPE|A\.TAG_NO = '')/;
+  /MM\/dd\/yyyy|^$|IIF\(|FORMAT\(|SUBSTRING\(|^ITM_LOT$|^B\.DATA_TYPE$|FINE_CUT_|IT_DISC_AMT|CASE WHEN (RATE_TYPE|A\.TAG_NO = '')/;
 
 const OPEN: StockSettings = {
   stockView: 'OLD',
