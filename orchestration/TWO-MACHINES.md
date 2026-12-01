@@ -61,6 +61,16 @@ Claimed on 1 December 2026 (Windows had pushed nothing for 9 hours; the Mac sess
 
 Windows continues the wave-1 order from WP-X2 onwards and skips these.
 
+**Split for the remaining work (owner goal: finish in about 24 hours from 1 December 2026, 12:00 IST):**
+
+| Machine | Packages |
+|---|---|
+| Windows | the rest of wave 1: WP-X2, WP-V1, WP-M2, WP-T1, WP-T2, WP-T4, WP-V3, WP-T3, WP-T5 (writers and screens) |
+| Mac | waves 2-3: WP-R1, WP-R3, WP-D3, WP-C3 (restore part; the Lite Soft import still needs K02) now; WP-R2, WP-D1, WP-D2, WP-P1, WP-P2 once their wave-1 dependencies merge (ORDER.md); continuous operator QA and re-test of every merge |
+
+The Kiro rate limit is per account: if both machines use the same Kiro account, keep the total at about 3-4 concurrent
+sessions (the Mac hit "sending requests faster than your rate limit allows" with four).
+
 ## Running the stack on the Mac
 
 One shared stack (8 GB cannot hold one per tester): a disposable database (`PARITY_TEST_PROJECT=dc-qa
