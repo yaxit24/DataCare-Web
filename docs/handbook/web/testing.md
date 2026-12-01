@@ -151,17 +151,17 @@ a PR that changes a page, component, web library, API module, route or core calc
 browser-visible effect states why in the PR body with a line `Browser-Test-Exempt: <reason>`; the reason is printed
 in the CI log. Run it locally with `node scripts/check-browser-test-coverage.mjs --base origin/main`.
 
-**Time zone and clock.** The processes run in UTC (`parity-test-env.mjs` sets `TZ=UTC`), as a production server
-does, and the API reads every "now" and "today" in the business time zone (`BUSINESS_TIME_ZONE`, else
+**Time zone and clock.** The processes run in UTC (`web/scripts/parity-test-env.mjs` sets `TZ=UTC`), as a production
+server does, and the API reads every "now" and "today" in the business time zone (`BUSINESS_TIME_ZONE`, else
 `PRINT_TIME_ZONE`, else Asia/Kolkata; `web/apps/api/src/modules/shared/businessClock.ts`). The harness runs the
-browser in the business time zone, as the shop's PC is, so a screen's default date is the API's business day. A
-case reads "today" from `fixtures/businessClock.mjs`, never from `new Date()` with local getters, `toISOString()` or
-SQL `CURRENT_DATE`: those are the UTC or database day, a day behind the shop from 00:00 to 05:30 IST. On 2 Dec 2026
-at 00:22 IST that broke three cases: Tag Stock read Stock up to the UTC day and lost a Sales Return the API had
-dated in the shop's day, and Purchase Rpt's default range (the shop's day) missed purchases dated in the UTC day.
-`web/apps/web/test/featureBusinessClock.test.mjs` fails when another clock read appears in the feature sources. To
-check a date-dependent change at any hour, run it with a business zone whose day differs from the UTC day at that
-moment (for example `BUSINESS_TIME_ZONE=Pacific/Kiritimati`, UTC+14).
+browser in the business time zone, as the shop's PC is, so a screen's default date is the API's business day. A case
+reads "today" from `web/apps/web/test/features/fixtures/businessClock.mjs`, never from `new Date()` with local
+getters, `toISOString()` or SQL `CURRENT_DATE`: those are the UTC or database day, a day behind the shop from 00:00 to
+05:30 IST. On 2 Dec 2026 at 00:22 IST that broke three cases: Tag Stock read Stock up to the UTC day and lost a Sales
+Return the API had dated in the shop's day, and Purchase Rpt's default range (the shop's day) missed purchases dated
+in the UTC day. `web/apps/web/test/featureBusinessClock.test.mjs` fails when another clock read appears in the feature
+sources. To check a date-dependent change at any hour, run it with a business zone whose day differs from the UTC day
+at that moment (for example `BUSINESS_TIME_ZONE=Pacific/Kiritimati`, UTC+14).
 
 **Progress page.** `docs/handbook/web/standard-progress.md` is generated from the menu editions, the catalog and this suite's coverage map and baseline (D32). A change that adds a module, adds or removes a baseline entry or changes a catalog status runs `pnpm progress` in `web/` and commits the page; `pnpm progress:check` reports a stale page.
 
