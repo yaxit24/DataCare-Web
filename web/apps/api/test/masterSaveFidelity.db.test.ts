@@ -195,7 +195,13 @@ databaseDescribe('master and year save fidelity (desktop blank/stamp/date rules)
       MAIN_USER: 'admin',
     });
     await expect(listYears(runtime, scope)).resolves.toEqual([
-      { coYear: '2027-2028', opDate: '2027-04-01', clDate: '2028-03-31', yearMonth: '04' },
+      {
+        coYear: '2027-2028',
+        opDate: '2027-04-01',
+        clDate: '2028-03-31',
+        yearMonth: '04',
+        alternateYear: false,
+      },
     ]);
     const voucherScope = { ...scope, coYear: '2027-2028', coBook: '000' } as any;
     await withTxBudget(runtime, TENANT, 'read', async (tx: any) => {
@@ -204,6 +210,32 @@ databaseDescribe('master and year save fidelity (desktop blank/stamp/date rules)
         /outside fiscal year 2027-04-01 to 2028-03-31/,
       );
     });
+  });
+
+  it('tells the screen whether the company counts alternate years (MsAlterYear, MS_OPNCOMP.cs:475)', async () => {
+    // The desktop shows the Start Month box only for ALTER_YEAR = Y (MS_YEAR.cs:884-893); the list carries the flag.
+    await owner.$executeRawUnsafe(
+      `INSERT INTO "YEAR_MAST"(tenant_id,"CO_CODE","CO_YEAR","OP_DATE","CL_DATE","YEAR_MONTH")
+       VALUES ($1,$2,'2026-2027','2026-04-01','2027-03-31','04')`,
+      TENANT,
+      CO,
+    );
+    const flag = async () => (await listYears(runtime, scope)).map((y) => y.alternateYear);
+    const setFlag = (co: string, value: string | null) =>
+      owner.$executeRawUnsafe(
+        `UPDATE "CO_MAST" SET "ALTER_YEAR"=$3 WHERE tenant_id=$1 AND "CO_CODE"=$2`,
+        TENANT,
+        co,
+        value,
+      );
+    expect(await flag()).toEqual([false]);
+    // Another company's flag does not leak in: the template company 01 alternates, company 07 does not.
+    await setFlag('01', 'Y');
+    expect(await flag()).toEqual([false]);
+    await setFlag(CO, 'N');
+    expect(await flag()).toEqual([false]);
+    await setFlag(CO, 'Y');
+    expect(await flag()).toEqual([true]);
   });
 
   it('opens the next year of the template company without cloning it into itself', async () => {

@@ -434,6 +434,7 @@ export const companyMaster = {
   defaultUser: as(USERS.admin.user),
   inputs: [
     'web/apps/web/app/(app)/masters/companies/page.tsx',
+    'web/apps/web/components/DesktopDateInput.tsx',
     'web/apps/api/src/modules/masters/configs.ts',
     'web/apps/api/src/modules/masters/master.service.ts',
     'web/apps/api/src/modules/auth/businessScope.ts',
@@ -444,6 +445,7 @@ export const companyMaster = {
     'web/apps/api/src/modules/masters/companyReset.ts',
     'web/apps/web/components/CompanyResetPanel.tsx',
     'web/apps/web/test/features/modules/companyMasterReset.mjs',
+    'web/apps/web/test/features/modules/companyMasterLock.mjs',
   ],
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: {

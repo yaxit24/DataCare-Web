@@ -3,6 +3,7 @@ import { withTxBudget } from '../shared/txBudget.js';
 import { insertRowTx } from '../posting/posting.js';
 import { openingLegs } from '../finance/partyOpening.js';
 import { CARRIED_OPENING_BOOK_NAME } from '../shared/carriedOpening.js';
+import { yearStockRowsSql } from '../shared/carriedStock.js';
 import {
   acOpeningHeads,
   dayBefore,
@@ -328,9 +329,14 @@ export async function carryAcBalance(
  * AVG_TOUCH as stored (the desktop first recomputes it with DC_Main.AvgTouch, a write to the closing year that is not
  * ported: cases.md item.rule.touch-is-recomputed-average is blocked on it). The Transfer Year's ITM_OPBL is replaced:
  * book '000', VCH_NO = the item type, SR_NO = the query row + 1 (skipped rows keep their number), rate, labour, other
- * and diamond 0, DATA_TRFR 'Y', DATA_TYPE 'A'. The web's Item Opening screen reads these rows. No stock reader adds
- * ITM_OPBL: stock is MAIN_STOCK of every year (stock.ts onHandNet), so the closing balance already continues into the
- * next year and the carry changes no balance (Q9, decided 2026-11-22 by the architect, owner may override).
+ * and diamond 0, DATA_TRFR 'Y', DATA_TYPE 'A'. The web's Item Opening screen reads these rows. No cross-year stock reader
+ * adds ITM_OPBL: stock is MAIN_STOCK of every year (stock.ts onHandNet), so the closing balance already continues into
+ * the next year and the carry changes no balance (Q9, decided 2026-11-22 by the architect, owner may override). The
+ * Stock Report, which reads one year, adds the carried rows as the year's opening (shared/carriedStock.ts).
+ *
+ * The closing is the closed year's stock as that report shows it: its MAIN_STOCK rows and, when the year itself opened
+ * with a carry, those carried rows too. The desktop has the latter as ITOBL rows in the closed year's database
+ * (Ac_Stock.cs:11-17), which is why its next carry includes them (B125).
  */
 export async function carryItemStock(
   prisma: any,
@@ -342,18 +348,24 @@ export async function carryItemStock(
     await lockTx(tx, scope, target.toYear, 'item-stock');
     const lc = lcOf(scope);
     const signed = (c: string) => `CASE WHEN a."ITM_SIGN"='+' THEN ${c} ELSE -(${c}) END`;
+    // $1 tenant, $2 company, $3 location, $4 the closing year, $5 its closing date.
+    const closingRows = yearStockRowsSql(
+      { tenant: '$1', company: '$2', location: '$3', year: '$4' },
+      { tags: false },
+    );
     const groups: any[] = await tx.$queryRawUnsafe(
       `SELECT a."IT_CODE" it, max(b."IT_TYPE") ty, max(b."AVG_TOUCH")::text touch,
               coalesce(sum(${signed('coalesce(a."ITM_PCS",0)')}),0)::text pcs,
               coalesce(sum(${signed('coalesce(a."ITM_GWT",0)')}),0)::text gross,
               coalesce(sum(${signed('coalesce(a."ITM_NWT",0)')}),0)::text net,
               coalesce(sum(${signed('coalesce(a."ITM_PCS",0) * coalesce(b."ITEM_RATE",0)')}),0)::text amt
-         FROM "MAIN_STOCK" a
+         FROM ${closingRows} a
          LEFT JOIN "ITEM_MAST" b ON b."CO_CODE"=a."CO_CODE" AND b."IT_CODE"=a."IT_CODE"
-        WHERE a."CO_CODE"=$1 AND a."LC_CODE"=$2 AND a."CO_YEAR"=$3 AND a."VCH_DATE" <= $4::date
+        WHERE a."VCH_DATE" <= $5::date
           AND coalesce(a."IT_CODE",'') <> '' AND (a."TAG_NO"='N' OR a."TAG_NO"='' OR a."TAG_NO" IS NULL)
         GROUP BY a."IT_CODE", b."GR_CODE"
         ORDER BY b."GR_CODE", a."IT_CODE"`,
+      scope.tenantId,
       scope.coCode,
       lc,
       target.fromYear,

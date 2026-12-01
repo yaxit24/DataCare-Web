@@ -18,6 +18,11 @@ export interface YearRow {
   opDate: string | null;
   clDate: string | null;
   yearMonth: string;
+  /**
+   * The company counts alternate years (CO_MAST.ALTER_YEAR = 'Y', the desktop's MsAlterYear, MS_OPNCOMP.cs:475). The
+   * screen shows the Start Month box only then (MS_YEAR.cs:884-893) and `createYear` builds the year code from it.
+   */
+  alternateYear: boolean;
 }
 
 export class YearValidationError extends Error {
@@ -30,7 +35,11 @@ export async function listYears(
 ): Promise<YearRow[]> {
   return withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => {
     const rows: any[] = await tx.$queryRawUnsafe(
-      `SELECT "CO_YEAR" y, "OP_DATE"::text od, "CL_DATE"::text cd, coalesce("YEAR_MONTH",'') ym FROM "YEAR_MAST" WHERE "CO_CODE"=$1 ORDER BY "CO_YEAR"`,
+      `SELECT y."CO_YEAR" y, y."OP_DATE"::text od, y."CL_DATE"::text cd, coalesce(y."YEAR_MONTH",'') ym,
+              coalesce((SELECT c."ALTER_YEAR" = 'Y' FROM "CO_MAST" c
+                         WHERE c.tenant_id = y.tenant_id AND c."CO_CODE" = y."CO_CODE" AND c.deleted_at IS NULL
+                         LIMIT 1), false) alt
+         FROM "YEAR_MAST" y WHERE y."CO_CODE"=$1 ORDER BY y."CO_YEAR"`,
       scope.coCode,
     );
     return rows.map((r) => ({
@@ -38,6 +47,7 @@ export async function listYears(
       opDate: r.od ? toIsoDate(r.od) : null,
       clDate: r.cd ? toIsoDate(r.cd) : null,
       yearMonth: String(r.ym ?? ''),
+      alternateYear: r.alt === true,
     }));
   });
 }

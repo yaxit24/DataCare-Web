@@ -274,6 +274,74 @@ export const nextYearCases = [
     },
   ),
   C(
+    'journey.item-carry-two-years-running',
+    'T18',
+    'mutation',
+    'BtmSchm.cs:2921-3002 run in two consecutive years; Ac_Stock.cs:11-17: the first carry is MAIN_STOCK of the second year, so the second carry reads it',
+    async (ctx) => {
+      const { page } = await admin(ctx, 'bt-journey-chain');
+      return withNextYears(ctx, page, 2, async ({ current, clDate, next }) => {
+        await seedItemStock(ctx, current, clDate);
+        try {
+          // Year N → N+1, then, in N+1, N+1 → N+2. E2EBI has no movement in N+1: its stock reaches N+2 only through the
+          // opening that N+1 itself carried.
+          await openScreen(page);
+          const first = await runDataset(page, 'Item Stock');
+          assert.equal(first.response.status(), 200, await first.response.text());
+          await switchYear(page, next[0].year);
+          await openScreen(page);
+          const second = await runDataset(page, 'Item Stock');
+          assert.equal(second.response.status(), 200, await second.response.text());
+          const rows = await ctx.rows(
+            `SELECT "CO_YEAR" yr,"ITM_PCS"::float pcs,"ITM_GWT"::float gwt,"ITM_NWT"::float nwt,"CARRIED_FROM" "from"
+               FROM "ITM_OPBL" WHERE tenant_id=$1 AND "IT_CODE"=$2 ORDER BY "CO_YEAR"`,
+            ITEM.code,
+          );
+          // 10 in and 4 out = 6 pcs, 100.5 - 40.2 = 60.3 gross, 98.25 - 39.3 = 58.95 net, in both years.
+          const expected = [
+            { yr: next[0].year, pcs: 6, gwt: 60.3, nwt: 58.95, from: current },
+            { yr: next[1].year, pcs: 6, gwt: 60.3, nwt: 58.95, from: next[0].year },
+          ];
+          assert.deepEqual(rows, expected);
+          // The second Transfer Year's Item Opening shows the item with its stock.
+          await switchYear(page, next[1].year);
+          await page.goto('/txn/item-opening');
+          await page.getByRole('heading', { name: 'Item Opening', exact: true }).waitFor();
+          const type = page.getByLabel('Item Type', { exact: true });
+          await type.selectOption('G');
+          await Promise.all([
+            page.waitForResponse((r) =>
+              new URL(r.url()).pathname.startsWith('/api/stock/item-opening/type/G'),
+            ),
+            type.press('Enter'),
+          ]);
+          let at = 0;
+          for (let r = 1; r <= 40; r++) {
+            const cell = page.getByLabel(`ItCode row ${r}`, { exact: true });
+            if ((await cell.count()) && (await cell.inputValue()) === ITEM.code) {
+              at = r;
+              break;
+            }
+          }
+          assert.ok(at > 0, 'the item carried two years running is on the Item Opening grid');
+          const shown = {
+            pcs: Number(await page.getByLabel(`Pcs row ${at}`, { exact: true }).inputValue()),
+            net: Number(await page.getByLabel(`NetWt row ${at}`, { exact: true }).inputValue()),
+          };
+          assert.deepEqual(shown, { pcs: 6, net: 58.95 });
+          return {
+            observation: `Item Stock carried ${current} → ${next[0].year} → ${next[1].year}: ${ITEM.code} stays 6 pcs / 58.950 in both Transfer Years`,
+            expected: { pcs: 6, net: 58.95 },
+            database: rows,
+            downstream: { itemOpening: shown },
+          };
+        } finally {
+          await dropItemStock(ctx);
+        }
+      });
+    },
+  ),
+  C(
     'identity.ledger-opening-line-party',
     'T16',
     'output',
