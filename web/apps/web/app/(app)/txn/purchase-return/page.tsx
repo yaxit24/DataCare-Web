@@ -1,9 +1,15 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { del, get, post, put, ApiError } from '../../../../lib/api';
 import { useBusinessScope, useRoundingPolicy } from '../../../../components/BusinessScope';
 import { companyFlag, useCompanySettings } from '../../../../lib/companySettings';
-import { BookSelect } from '../../../../components/BookSelect';
+import { BookSelect, type ScopeBook } from '../../../../components/BookSelect';
+import {
+  EmployeeField,
+  NarrationField,
+  UserRequestDialog,
+  useProposedEmployee,
+} from '../../../../components/PurchaseVoucherHelps';
 import { LookupPicker } from '../../../../components/LookupPicker';
 import { TenderPanel, type Tender } from '../../../../components/TenderPanel';
 import { VoucherList } from '../../../../components/VoucherList';
@@ -38,6 +44,20 @@ const failure = (e: unknown, fallback: string) =>
 
 /** Books a purchase return can come from: TR_PURC and TR_PURC_HM purchase books. */
 const ORIGINAL_PURCHASE_BOOKS = ['PURCHASE', 'TAG PURCHASE'];
+/**
+ * B101: a new return proposes TAX_MAST code 10 (GST 3%) only on a tax-invoice book (TR_KR_ISU.cs:4563-4577); on any
+ * other book the tax row stays blank.
+ */
+const proposedTax = (book: ScopeBook | undefined) =>
+  String(book?.BOOK_TYPE ?? '')
+    .trim()
+    .toUpperCase() === 'T'
+    ? '3'
+    : '0';
+/** TR_KR_ISU.cs:5371, :5388, :6910. */
+const DELETE_QUESTION = 'Are You Sure To Delete This Voucher now?';
+const DELETE_DONE = 'Delete Success.';
+const IMPORT_QUESTION = 'All Item In This Voucher Import?';
 
 export default function PurchaseReturnPage() {
   // G11: per-gram labour is on (net + ghat) unless the company sets LBR_WITH_GHT='N' (blank default Y).
@@ -88,6 +108,40 @@ export default function PurchaseReturnPage() {
   const [result, setResult] = useState<any>(null);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  // G05: tEmpCode (TR_KR_ISU.cs:4580-4584, :5112) and U14: tVchDesc with its F1 list (:5113, :6029-6060).
+  const [empCode, setEmpCode] = useState('');
+  const [empName, setEmpName] = useState('');
+  const [vchDesc, setVchDesc] = useState('');
+  const [freshKey, setFreshKey] = useState(0);
+  const [requestOpen, setRequestOpen] = useState(false);
+  const [note, setNote] = useState('');
+  const booksRef = useRef<ScopeBook[]>([]);
+  const dateRef = useRef<HTMLInputElement>(null);
+
+  function chooseBook(code: string) {
+    setCoBook(code);
+    if (!loadedVchNo) setTaxRatePct(proposedTax(booksRef.current.find((b) => b.CO_BOOK === code)));
+  }
+
+  useProposedEmployee('/purchase-returns', freshKey, (code, name) => {
+    if (loadedVchNo) return;
+    setEmpCode(code);
+    setEmpName(name);
+  });
+
+  // U14: F1 on the date of an opened voucher sends a user request (TR_KR_ISU.cs:5750-5757).
+  useEffect(() => {
+    const input = dateRef.current;
+    if (!input || !loadedVchNo) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'F1') return;
+      event.preventDefault();
+      event.stopPropagation();
+      setRequestOpen(true);
+    };
+    input.addEventListener('keydown', onKey);
+    return () => input.removeEventListener('keydown', onKey);
+  }, [loadedVchNo]);
 
   const setLine = (i: number, k: Parameters<typeof setLineCell>[1], v: string) =>
     setLines((ls) => ls.map((l, j) => (j === i ? setLineCell(l, k, v) : l)));
@@ -122,7 +176,7 @@ export default function PurchaseReturnPage() {
     setAcCode('');
     setAcName('');
     setBillNo('');
-    setTaxRatePct('3');
+    setTaxRatePct(proposedTax(booksRef.current.find((b) => b.CO_BOOK === coBook)));
     setDiscountAmount('');
     setInterState(false);
     setLines([blank()]);
@@ -130,6 +184,11 @@ export default function PurchaseReturnPage() {
     setTender({});
     setResult(null);
     setErr('');
+    setNote('');
+    setEmpCode('');
+    setEmpName('');
+    setVchDesc('');
+    setFreshKey((k) => k + 1);
   }
 
   useVoucherZoom({
@@ -166,6 +225,9 @@ export default function PurchaseReturnPage() {
       setTaxRatePct(cell(view.taxRatePct) || '0');
       setDiscountAmount(cell(view.discountAmount));
       setInterState(!!view.interState);
+      setEmpCode(String(view.empCode ?? ''));
+      setEmpName('');
+      setVchDesc(String(view.vchDesc ?? ''));
       setTender({
         cashAmt: cell(view.cashAmt),
         chequeAmt: cell(view.chequeAmt),
@@ -186,7 +248,7 @@ export default function PurchaseReturnPage() {
   }
 
   async function removeLoadedReturn() {
-    if (!loadedVchNo || !window.confirm(`Delete purchase return ${loadedVchNo}?`)) return;
+    if (!loadedVchNo || !window.confirm(DELETE_QUESTION)) return;
     setBusy(true);
     setErr('');
     try {
@@ -194,6 +256,7 @@ export default function PurchaseReturnPage() {
         `/purchase-returns/${encodeURIComponent(loadedVchNo)}?${scopeQuery()}&expectedVersion=${encodeURIComponent(loadedVersion)}`,
       );
       newReturn();
+      setNote(DELETE_DONE);
     } catch (e) {
       setErr(failure(e, 'delete failed'));
     } finally {
@@ -201,8 +264,9 @@ export default function PurchaseReturnPage() {
     }
   }
 
-  // Import the original purchase: supplier, tax and every line with its tag instance, so the operator
-  // returns what was bought instead of retyping it (desktop TR_KR_ISU source picker, :6845-6975).
+  // Import the original purchase (desktop tConsiNo_KeyDown, TR_KR_ISU.cs:6879-6987): the supplier is taken from it at
+  // once (:6903-6909); only after "All Item In This Voucher Import?" is answered Yes are its lines put in the grid
+  // with their tag instances (:6910-6981). The tax row is the return book's own, so it is not copied.
   async function importPurchase() {
     if (!origBook || !origVchNo.trim()) {
       setErr('select the original purchase book and voucher first');
@@ -217,9 +281,9 @@ export default function PurchaseReturnPage() {
       setOrigVchNo(String(view.voucherNo));
       setAcCode(String(view.acCode ?? ''));
       setAcName(String(view.acName ?? ''));
-      setBillNo(String(view.billNo ?? ''));
-      setTaxRatePct(cell(view.taxRatePct) || '0');
       setInterState(!!view.interState);
+      if (!window.confirm(IMPORT_QUESTION)) return;
+      setBillNo(String(view.billNo ?? ''));
       const imported: Line[] = (view.lines ?? []).map((line: Record<string, unknown>) =>
         lineFromPurchase(line),
       );
@@ -261,6 +325,8 @@ export default function PurchaseReturnPage() {
         cashAc: tender.cashAc || undefined,
         bankAc: tender.bankAc || undefined,
         kasarAc: tender.kasarAc || undefined,
+        empCode: empCode.trim() || undefined,
+        vchDesc: vchDesc.trim() || undefined,
         expectedVersion: loadedVchNo ? loadedVersion : undefined,
       };
       const saved = loadedVchNo
@@ -286,7 +352,10 @@ export default function PurchaseReturnPage() {
               <label>Book</label>
               <BookSelect
                 value={coBook}
-                onChange={setCoBook}
+                onChange={chooseBook}
+                onBooks={(rows) => {
+                  booksRef.current = rows;
+                }}
                 mainBooks={['PURC RETURN']}
                 preferred="PRT"
               />
@@ -319,6 +388,7 @@ export default function PurchaseReturnPage() {
             <div className="field">
               <label>Date</label>
               <input
+                ref={dateRef}
                 type="date"
                 aria-label="Voucher date"
                 value={vchDate}
@@ -367,18 +437,19 @@ export default function PurchaseReturnPage() {
             </div>
             <div className="field">
               <label>Orig Voucher</label>
-              <div style={{ display: 'flex', gap: 4 }}>
-                <input
-                  aria-label="Original purchase voucher"
-                  value={origVchNo}
-                  onChange={(e) => setOrigVchNo(e.target.value)}
-                  placeholder="00001"
-                />
-                <button type="button" className="ghost" disabled={busy} onClick={importPurchase}>
-                  Import
-                </button>
-              </div>
+              <input
+                aria-label="Original purchase voucher"
+                value={origVchNo}
+                onChange={(e) => setOrigVchNo(e.target.value)}
+                placeholder="00001"
+                style={{ width: 90 }}
+              />
             </div>
+            {/* U105: the Import button sits beside the field, not inside its box, so the next field cannot paint
+                over it at 1366x768 (TR_KR_ISU.cs:4479-4484 keeps tConsiNo and btnConsiNo apart). */}
+            <button type="button" className="ghost" disabled={busy} onClick={importPurchase}>
+              Import
+            </button>
             <div className="field">
               <label>Bill No</label>
               <input value={billNo} onChange={(e) => setBillNo(e.target.value)} />
@@ -401,6 +472,15 @@ export default function PurchaseReturnPage() {
                 <option value="y">Yes (IGST)</option>
               </select>
             </div>
+            <EmployeeField
+              empCode={empCode}
+              empName={empName}
+              onChange={(code, name) => {
+                setEmpCode(code);
+                setEmpName(name);
+              }}
+            />
+            <NarrationField basePath="/purchase-returns" value={vchDesc} onChange={setVchDesc} />
           </div>
         </div>
 
@@ -560,6 +640,18 @@ export default function PurchaseReturnPage() {
       </form>
 
       {err && <div className="msg err">{err}</div>}
+      {note && (
+        <div className="msg ok" data-testid="purchase-return-delete-done">
+          {note}
+        </div>
+      )}
+      <UserRequestDialog
+        open={requestOpen}
+        onClose={() => setRequestOpen(false)}
+        coBook={coBook}
+        vchNo={loadedVchNo}
+        acCode={acCode}
+      />
       {result && (
         <div className="panel">
           <div className="msg ok">

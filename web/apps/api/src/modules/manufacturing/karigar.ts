@@ -6,6 +6,7 @@ import {
   type RojmelRow,
 } from '../shared/rojmel.js';
 import { withTxBudget } from '../shared/txBudget.js';
+import { resolveSettingsBehaviorTx } from '../shared/settingsBehavior.js';
 import { resolveLiveTagIdentityTx } from '../stock/stock.js';
 import {
   formatVoucherNo,
@@ -216,6 +217,11 @@ export interface IssueInput {
   saleBillBook?: string; // tSlBill_DbCd.Text   :13050
   /** OLD ITEM SALES only: desktop writes operator-visible `nPartyFine` to KR_DATA.PARTY_FINE. */
   partyFine?: number;
+  /**
+   * OLD ITEM SALES only: the operator answered Yes to TR_PURC's "You Want Save Whout Party fine Value or item Amount
+   * Value" (TR_PURC.cs:12891). Set only by the screen after showing that question.
+   */
+  confirmNoPartyFine?: boolean;
 }
 
 export interface ReceiveInput extends IssueInput {
@@ -385,6 +391,34 @@ const OLD_ITEM_SALE_WORKFLOW: KarigarReceiveWorkflow = {
   partyFineOf: (input, lineFineTotal) =>
     input.partyFine != null ? round3(num(input.partyFine)) : lineFineTotal,
 };
+
+/** G03: the desktop texts of an OLD ITEM SALES save with neither party fine nor item amount. */
+export const OLD_ITEM_SALE_MESSAGES = {
+  /** TR_PURC.cs:12891, a Yes/No question; Yes saves. */
+  confirmNoPartyFine: 'You Want Save Whout Party fine Value or item Amount Value',
+  /** TR_PURC_HM.cs:7769-7771, a refusal (the desktop's spelling). */
+  hallmarkRefusal: 'Please Insert Party fine Value or item Amount Valeu and try....',
+} as const;
+
+/**
+ * G03: an OLD ITEM SALES voucher with neither party fine nor item amount. The book opens TR_PURC_HM when
+ * `MsPurcWithHmTax = 'Y'` (MDI_FORM.cs:7866), which refuses it (TR_PURC_HM.cs:7769-7771); otherwise TR_PURC asks
+ * whether to save anyway (TR_PURC.cs:12891) and saves on Yes, which the request states with `confirmNoPartyFine`.
+ */
+async function assertOldItemSaleValue(prisma: any, input: ReceiveInput): Promise<void> {
+  const lineFineTotal = round3(
+    input.lines?.reduce((sum, line) => sum + oldItemSaleFine(line), 0) ?? 0,
+  );
+  const fine = input.partyFine != null ? num(input.partyFine) : lineFineTotal;
+  if (oldItemSaleValue(input, fine) > 0) return;
+  const behavior = await withTxBudget(prisma, input.scope.tenantId, 'read', (tx: any) =>
+    resolveSettingsBehaviorTx(tx, input.scope),
+  );
+  if (behavior.purchaseWithHallmarkTax)
+    throw new KarigarValidationError(OLD_ITEM_SALE_MESSAGES.hallmarkRefusal);
+  if (input.confirmNoPartyFine !== true)
+    throw new KarigarValidationError(OLD_ITEM_SALE_MESSAGES.confirmNoPartyFine);
+}
 
 function oldItemSaleValue(input: ReceiveInput, fineTotal: number): number {
   return (
@@ -993,14 +1027,8 @@ export async function createOldItemSale(
   labourGst: number;
   tagNos: string[];
 }> {
-  const lineFineTotal = round3(
-    input.lines?.reduce((sum, line) => sum + oldItemSaleFine(line), 0) ?? 0,
-  );
-  if (
-    oldItemSaleValue(input, input.partyFine != null ? num(input.partyFine) : lineFineTotal) <= 0
-  ) {
-    throw new KarigarValidationError('old item sales requires party fine or item amount');
-  }
+  await assertOldItemSaleValue(prisma, input);
+
   return receiveKarigar(prisma, input, OLD_ITEM_SALE_WORKFLOW);
 }
 
@@ -1833,14 +1861,8 @@ export async function editOldItemSale(
   prisma: any,
   input: Omit<KarigarLifecycleInput, 'mode'> & { mode?: 'receive' },
 ) {
-  const lineFineTotal = round3(
-    input.lines?.reduce((sum, line) => sum + oldItemSaleFine(line), 0) ?? 0,
-  );
-  if (
-    oldItemSaleValue(input, input.partyFine != null ? num(input.partyFine) : lineFineTotal) <= 0
-  ) {
-    throw new KarigarValidationError('old item sales requires party fine or item amount');
-  }
+  await assertOldItemSaleValue(prisma, input);
+
   return editKarigar(
     prisma,
     { ...input, mode: 'receive' } as KarigarLifecycleInput,

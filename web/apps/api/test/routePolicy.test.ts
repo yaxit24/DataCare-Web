@@ -198,8 +198,11 @@ describe('route policy registry', () => {
     // Company reset (MS_COMPANY Ctrl+R) adds its admin-only preview and reset: 848.
     // Party Opening's location-wise contra opening (POST /ac-opbl/contra-opening, TR_AC_OPBL OpStk_Val): 849.
     // WP-V2 adds the Order Cancel F1 voucher list GET /order-cancel/list (TR_SL_ORD_ADJ.cs:3885): 850.
-    expect(routes).toHaveLength(850);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(850);
+    // WP-T1 adds the proposed employee of Purchase and Purchase Rtn (MsEmpAsUser, TR_PURC.cs:12083,
+    // TR_KR_ISU.cs:4580) and their narration F1 lists (TR_PURC.cs:14857, TR_KR_ISU.cs:6043):
+    // GET /purchases/{employee-default,narrations} and GET /purchase-returns/{employee-default,narrations}: 854.
+    expect(routes).toHaveLength(854);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(854);
 
     const policies = routes.map((route) => ({
       ...route,

@@ -34,6 +34,8 @@ const BOOK = 'PUR';
  */
 const FOOTPRINT_PURCHASE: string[] = [
   'AC_DATA',
+  // The tags' header, rewritten with the voucher when its tag lines hold weight (TR_PURC.cs:13297-13329, WP-T1 B06).
+  'BAR_DATA',
   'BAR_DETL',
   'BAR_IDTL',
   'MAIN_STOCK',
@@ -212,12 +214,13 @@ databaseDescribe('database-backed purchase voucher lifecycle', () => {
       TENANT,
       CO,
     );
+    // A GST tax-invoice purchase book: Purc_GST writes TAX_DATA only for BOOK_TYPE 'T' (Ac_Tax.cs:111-132, WP-T1).
     await owner.$executeRawUnsafe(
       `INSERT INTO "BOOK_DATA"(
          tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","BOOK_SNAME","MAIN_BOOK",
-         "BOOK_INOUT","CUR_USE","BOOK_TBL_NAME","ITM_TYPE")
-       VALUES ($1,$2,$3,'PUR','Configured Purchase Book','CPB','PURCHASE','I','Y','PR_DATA','A'),
-              ($1,$2,$3,'SAL','Configured Sales Book','CSB','SALES','O','Y','SL_DATA','A')`,
+         "BOOK_INOUT","CUR_USE","BOOK_TBL_NAME","ITM_TYPE","BOOK_TYPE")
+       VALUES ($1,$2,$3,'PUR','Configured Purchase Book','CPB','PURCHASE','I','Y','PR_DATA','A','T'),
+              ($1,$2,$3,'SAL','Configured Sales Book','CSB','SALES','O','Y','SL_DATA','A',NULL)`,
       TENANT,
       CO,
       LC,
@@ -456,8 +459,8 @@ databaseDescribe('database-backed purchase voucher lifecycle', () => {
   it('posts a TAG PURCHASE book exactly like a PURCHASE book, and supports reopen and delete', async () => {
     await owner.$executeRawUnsafe(
       `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","BOOK_SNAME","MAIN_BOOK",
-         "BOOK_INOUT","CUR_USE","BOOK_TBL_NAME","ITM_TYPE")
-       VALUES ($1,$2,$3,'TPR','Tag Wise Purchase','CPB','TAG PURCHASE','I','Y','PR_DATA','A')`,
+         "BOOK_INOUT","CUR_USE","BOOK_TBL_NAME","ITM_TYPE","BOOK_TYPE")
+       VALUES ($1,$2,$3,'TPR','Tag Wise Purchase','CPB','TAG PURCHASE','I','Y','PR_DATA','A','T')`,
       TENANT,
       CO,
       LC,

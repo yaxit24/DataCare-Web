@@ -1,12 +1,18 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { PurchaseSaleLink, PurchaseEntryFields } from '../../../../components/PurchaseSaleLink';
 import { useRouter } from 'next/navigation';
 import { del, get, post, put, ApiError } from '../../../../lib/api';
 import { usePrintGate } from '../../../../lib/formRights';
 import { useBusinessScope } from '../../../../components/BusinessScope';
-import { BookSelect } from '../../../../components/BookSelect';
+import { BookSelect, type ScopeBook } from '../../../../components/BookSelect';
+import {
+  EmployeeField,
+  NarrationField,
+  UserRequestDialog,
+  useProposedEmployee,
+} from '../../../../components/PurchaseVoucherHelps';
 import { LookupPicker } from '../../../../components/LookupPicker';
 import { TenderPanel, type Tender } from '../../../../components/TenderPanel';
 import { VoucherChrome } from '../../../../components/VoucherChrome';
@@ -35,6 +41,19 @@ import { useVoucherZoom } from '../../../../lib/voucherZoom';
 const n = (v: string) => Number(v || 0);
 const str = (v: unknown) => (v == null || Number(v) === 0 ? '' : String(v));
 const editableString = (v: unknown) => (v == null ? '' : String(v));
+/**
+ * The tax % a new purchase proposes: TAX_MAST code 10 (GST 3%) on a tax-invoice book only, none on another book or on
+ * the URD books 043/044 (TR_PURC.cs:12017, :12043-12058).
+ */
+const proposedTax = (book: ScopeBook | undefined) =>
+  String(book?.BOOK_TYPE ?? '')
+    .trim()
+    .toUpperCase() === 'T' && !['043', '044'].includes(String(book?.CO_BOOK ?? '').trim())
+    ? '3'
+    : '0';
+/** TR_PURC.cs:13859, :13897. */
+const DELETE_QUESTION = 'Are You Sure To Delete This Voucher now?';
+const DELETE_DONE = 'Delete Success.';
 
 /**
  * WP-28 (D1, D2): the one `Purchase` entry opens the layout the company setting chooses, as the desktop does:
@@ -61,6 +80,13 @@ function PlainPurchasePage() {
   const [acName, setAcName] = useState('');
   const [billNo, setBillNo] = useState('');
   const [taxRatePct, setTaxRatePct] = useState('3');
+  // G01: tEmpCode (TR_PURC.cs:12083-12087, PR_DATA.EMP_CODE) and U14: tVchDesc with its F1 list (:14845-14870).
+  const [empCode, setEmpCode] = useState('');
+  const [empName, setEmpName] = useState('');
+  const [vchDesc, setVchDesc] = useState('');
+  const [freshKey, setFreshKey] = useState(0);
+  const [requestOpen, setRequestOpen] = useState(false);
+  const [deleteNote, setDeleteNote] = useState('');
   const [discountAmount, setDiscountAmount] = useState('');
   const [interState, setInterState] = useState(false);
   const [urd, setUrd] = useState(false);
@@ -153,14 +179,32 @@ function PlainPurchasePage() {
     setAcCode('');
     setAcName('');
     setBillNo('');
-    setTaxRatePct('3');
+    setTaxRatePct(proposedTax(booksRef.current.find((b) => b.CO_BOOK === coBook)));
     setDiscountAmount('');
     setInterState(false);
     setUrd(false);
     setRoundOff('');
     setLines([blank()]);
     setTender({});
+    setEmpCode('');
+    setEmpName('');
+    setVchDesc('');
+    setFreshKey((k) => k + 1);
   }
+
+  // B24: a new voucher on a book that is not a tax invoice proposes no tax (TR_PURC.cs:12017). BookSelect reports
+  // its books before it picks one, so the ref holds them when the pick arrives.
+  const booksRef = useRef<ScopeBook[]>([]);
+  function chooseBook(code: string) {
+    setCoBook(code);
+    if (!loadedVchNo) setTaxRatePct(proposedTax(booksRef.current.find((b) => b.CO_BOOK === code)));
+  }
+
+  useProposedEmployee('/purchases', freshKey, (code, name) => {
+    if (loadedVchNo) return;
+    setEmpCode(code);
+    setEmpName(name);
+  });
 
   useVoucherZoom({
     ready: !!coBook,
@@ -213,6 +257,10 @@ function PlainPurchasePage() {
       setHmAmount(str(view.hmAmount));
       setHmTaxPct(str(view.hmTaxPct));
       setRateUnfix(!!view.rateUnfix);
+      setEmpCode(editableString(view.empCode));
+      setEmpName('');
+      setVchDesc(editableString(view.vchDesc));
+      setDeleteNote('');
       setAcCode(String(view.acCode ?? ''));
       setAcName(String(view.acName ?? ''));
       setBillNo(String(view.billNo ?? ''));
@@ -256,8 +304,23 @@ function PlainPurchasePage() {
     fresh: newPurchase,
   });
 
+  // U14: F1 on the date of an opened voucher sends a user request (TR_PURC.cs:14448-14455).
+  const dateRef = numberKeys.dateRef;
+  useEffect(() => {
+    const input = dateRef.current;
+    if (!input || !loadedVchNo) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'F1') return;
+      event.preventDefault();
+      event.stopPropagation();
+      setRequestOpen(true);
+    };
+    input.addEventListener('keydown', onKey);
+    return () => input.removeEventListener('keydown', onKey);
+  }, [dateRef, loadedVchNo]);
+
   async function removeLoadedPurchase() {
-    if (!loadedVchNo || !window.confirm(`Delete voucher ${loadedVchNo}?`)) return;
+    if (!loadedVchNo || !window.confirm(DELETE_QUESTION)) return;
     setBusy(true);
     setErr('');
     try {
@@ -265,6 +328,7 @@ function PlainPurchasePage() {
         `/purchases/${encodeURIComponent(loadedVchNo)}?coBook=${encodeURIComponent(coBook)}&coYear=${encodeURIComponent(coYear)}&lcCode=${encodeURIComponent(lcCode)}&expectedVersion=${encodeURIComponent(loadedVersion)}`,
       );
       newPurchase();
+      setDeleteNote(DELETE_DONE);
     } catch (e) {
       setErr(e instanceof ApiError ? e.body?.message || e.body?.error || e.message : 'failed');
     } finally {
@@ -321,6 +385,8 @@ function PlainPurchasePage() {
         tdsAmount: tdsAmount ? n(tdsAmount) : undefined,
         hmAmount: hmAmount ? n(hmAmount) : undefined,
         hmTaxPct: hmTaxPct ? n(hmTaxPct) : undefined,
+        empCode: empCode.trim() || undefined,
+        vchDesc: vchDesc.trim() || undefined,
 
         vchDate,
         urd,
@@ -416,7 +482,15 @@ function PlainPurchasePage() {
                 <label>Book</label>
                 {/* TR_PURC opens on CurBookHelp("PURCHASE") (MDI_FORM.cs:7868); the writer refuses any other
                   MAIN_BOOK, so only purchase books are offered. */}
-                <BookSelect value={coBook} onChange={setCoBook} preferred="PUR" family="purchase" />
+                <BookSelect
+                  value={coBook}
+                  onChange={chooseBook}
+                  onBooks={(rows) => {
+                    booksRef.current = rows;
+                  }}
+                  preferred="PUR"
+                  family="purchase"
+                />
               </div>
               <div className="field">
                 <label>Year</label>
@@ -483,6 +557,15 @@ function PlainPurchasePage() {
                     <option value="y">Yes — unregistered dealer</option>
                   </select>
                 </div>
+                <EmployeeField
+                  empCode={empCode}
+                  empName={empName}
+                  onChange={(code, name) => {
+                    setEmpCode(code);
+                    setEmpName(name);
+                  }}
+                />
+                <NarrationField basePath="/purchases" value={vchDesc} onChange={setVchDesc} />
               </div>
             </div>
             <div className="panel" style={{ overflow: 'auto' }}>
@@ -693,6 +776,18 @@ function PlainPurchasePage() {
         </form>
       </PurchaseSaleLink>
       {err && <div className="msg err">{err}</div>}
+      {deleteNote && (
+        <div className="msg ok" data-testid="purchase-delete-done">
+          {deleteNote}
+        </div>
+      )}
+      <UserRequestDialog
+        open={requestOpen}
+        onClose={() => setRequestOpen(false)}
+        coBook={coBook}
+        vchNo={loadedVchNo}
+        acCode={acCode}
+      />
       {result && (
         <div className="panel">
           <div className="msg ok">Saved — Voucher #{result.vchNo}</div>

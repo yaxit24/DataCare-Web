@@ -274,6 +274,11 @@ export interface PurchasePostingSettings {
   billTotalDecimals: number;
   /** UPI is not persisted. Refresh only admits a zero unexplained settlement residual. */
   upiAmt?: number;
+  /**
+   * B24: false on a book that is not a tax-invoice purchase book (BOOK_TYPE 'T', Ac_Tax.cs:111-132): no TAX_DATA
+   * rows. Absent means true (Data Refresh refuses such a voucher before it gets here, purchaseRefresh.ts:79).
+   */
+  gstRegister?: boolean;
 }
 
 /**
@@ -428,16 +433,17 @@ export function purchasePostInput(
     TAX_CODE: s.taxPolicy.taxCode,
   };
   const interState = text(h.AC_GST_TYPE) === 'I';
-  const taxRows: Record<string, unknown>[] = tax
-    ? gstTaxRows(taxBase, s.taxPolicy, {
-        interState,
-        ratePct: num(h.TAX_PRC),
-        igst: num(h.IGST_TAX),
-        sgst: num(h.SGST_TAX),
-        cgst: num(h.CGST_TAX),
-      })
-    : [];
-  if (hmAmt > 0 && hmTax > 0) {
+  const taxRows: Record<string, unknown>[] =
+    tax && s.gstRegister !== false
+      ? gstTaxRows(taxBase, s.taxPolicy, {
+          interState,
+          ratePct: num(h.TAX_PRC),
+          igst: num(h.IGST_TAX),
+          sgst: num(h.SGST_TAX),
+          cgst: num(h.CGST_TAX),
+        })
+      : [];
+  if (hmAmt > 0 && hmTax > 0 && s.gstRegister !== false) {
     const cgst = s.roundTaxAmount(hmTax / 2);
     for (const amount of interState ? [hmTax] : [cgst, s.roundTaxAmount(hmTax - cgst)]) {
       taxRows.push({

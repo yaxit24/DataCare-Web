@@ -567,38 +567,16 @@ export function PurchaseLineGrid({
                   />
                 </td>
                 <td>
-                  <LookupPicker
-                    entity="tags"
-                    value={l.tagNo}
-                    onChange={(v) => setLine(i, 'tagNo', v)}
+                  {/*
+                    B39: TR_PURC's TagNo cell takes a typed number, or a new one when left blank on a tag row
+                    (NewTagNo, TR_PURC.cs:9302-9304); it has no help over existing tags, since a purchase creates the
+                    tag. A sold or another item's tag is therefore never offered, and nothing overwrites the line.
+                  */}
+                  <input
+                    aria-label={`Tag ${i + 1}`}
                     style={{ width: 110 }}
-                    onPick={(r) =>
-                      setLines((ls) =>
-                        ls.map((x, j) => {
-                          if (j !== i) return x;
-                          const invalidateLabour =
-                            !!x.loadedLabourAmount &&
-                            (
-                              ['grossWt', 'netWt', 'touch', 'rate'] as Array<keyof PurchaseLine>
-                            ).some((field) => loadedLabourDependsOn(x, field, labourWithGhat));
-                          return {
-                            ...x,
-                            tagNo: String(r.code),
-                            itCode: String(r.name || x.itCode),
-                            netWt: String(r.ITM_NWT ?? x.netWt),
-                            grossWt: String(r.ITM_GWT ?? x.grossWt),
-                            touch: String(r.ITM_TOUCH ?? x.touch),
-                            rate: String(r.ITM_RATE ?? x.rate),
-                            fineWt: x.loadedFineWt ? '' : x.fineWt,
-                            metalAmount: x.loadedMetalAmount ? '' : x.metalAmount,
-                            labourAmount: invalidateLabour ? '' : x.labourAmount,
-                            loadedFineWt: false,
-                            loadedMetalAmount: false,
-                            loadedLabourAmount: invalidateLabour ? false : x.loadedLabourAmount,
-                          };
-                        }),
-                      )
-                    }
+                    value={l.tagNo}
+                    onChange={(e) => setLine(i, 'tagNo', e.target.value)}
                   />
                 </td>
                 {numCell('pcs', 44)}

@@ -12,6 +12,7 @@ import {
 import { purchaseBillData, purchaseBillHtml } from '../modules/purchase/purchaseBill.js';
 import { resolvePrintScope, sendVoucherDocument } from '../modules/documents/voucherPrint.js';
 import { requiredVersion } from '../modules/vouchers/version.js';
+import { employeeForUser, purchaseNarrations } from '../modules/purchase/purchaseBookRules.js';
 
 /**
  * Purchase Return (TR_KR_ISU, PURC RETURN mode): create, read, update, delete and print. Moved out of routes/txn.ts
@@ -64,6 +65,20 @@ export function registerPurchaseReturnRoutes(
         requiredVersion(b.expectedVersion),
       ),
     );
+  });
+  // G05: the employee a new return proposes (MsEmpAsUser, TR_KR_ISU.cs:4580-4584); null when none.
+  app.get('/purchase-returns/employee-default', auth as any, async (req, reply) => {
+    if (!guard(req, reply, 'view')) return;
+    return run(reply, 200, async () => ({
+      employee: await employeeForUser(prisma, scopeOf(req), mainUserOf(req)),
+    }));
+  });
+  // U14: the narration box's F1 list (tVchDesc_KeyDown, TR_KR_ISU.cs:6043).
+  app.get('/purchase-returns/narrations', auth as any, async (req, reply) => {
+    if (!guard(req, reply, 'view')) return;
+    return run(reply, 200, async () => ({
+      narrations: await purchaseNarrations(prisma, scopeOf(req)),
+    }));
   });
   app.get('/purchase-returns/:vchNo', auth as any, async (req, reply) => {
     if (!guard(req, reply, 'view')) return;

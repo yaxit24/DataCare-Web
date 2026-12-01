@@ -3554,6 +3554,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
     saleBillNo: b.saleBillNo,
     saleBillBook: b.saleBillBook,
     partyFine: b.partyFine != null ? Number(b.partyFine) : undefined,
+    confirmNoPartyFine: b.confirmNoPartyFine === true,
     labourAmt: b.labourAmt != null ? Number(b.labourAmt) : undefined,
     labourGstPct: b.labourGstPct != null ? Number(b.labourGstPct) : undefined,
     gstAc: b.gstAc,

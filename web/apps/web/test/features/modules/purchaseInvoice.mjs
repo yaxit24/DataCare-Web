@@ -2130,5 +2130,110 @@ export const purchaseInvoice = {
           };
         }),
     ),
+    // ── WP-T1 ───────────────────────────────────────────────────────────────────────────────────────────────────
+    C(
+      'wp-t1.tag-cell-and-bar-data',
+      'T04',
+      'mutation',
+      'B39 + B06: the Tag cell takes a typed number and offers no list of existing tags (TR_PURC.cs:9302-9304, the tag is created by the purchase); the save writes the tag and its BAR_DATA header (:13297-13329)',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await openPurchase(page);
+        await pickSupplier(page, PARTIES.local.code);
+        const tag = cell(page, 0, 2);
+        await tag.click();
+        await tag.fill('RNG');
+        await page.waitForTimeout(600);
+        const offered = await grid(page)
+          .locator('tbody tr')
+          .first()
+          .locator('td:nth-child(2) li')
+          .count();
+        assert.equal(offered, 0, 'the tag cell lists no existing tags');
+        const tagNo = `WT1${String(Date.now()).slice(-5)}`;
+        await tag.fill(tagNo);
+        await fillLine(page, 0, LINE_G);
+        assert.equal(await cell(page, 0, 1).inputValue(), LINE_G.item, 'the line item is kept');
+        const response = await save(page);
+        assert.equal(response.status(), 201, await response.text());
+        const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+        const bar = await ctx.rows(
+          `SELECT "STK_IT_CODE"::text stk,"DATA_TRFR"::text trfr,btrim("MAIN_USER"::text) mu FROM "BAR_DATA"
+            WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        const tags = await ctx.rows(
+          `SELECT btrim("TAG_NO"::text) tag FROM "BAR_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        assert.deepEqual(bar, [{ stk: '', trfr: 'N', mu: USERS.admin.user }]);
+        assert.deepEqual(tags, [{ tag: tagNo }]);
+        return {
+          observation: `tag cell offered ${offered} rows; voucher ${vchNo} tag ${tagNo}, BAR_DATA ${JSON.stringify(bar)}`,
+          expected: { offered: 0, barData: 1, tag: tagNo },
+          database: { bar, tags },
+          downstream: { tagCreated: tagNo },
+        };
+      },
+    ),
+
+    C(
+      'wp-t1.employee-narration-request-delete',
+      'T03',
+      'mutation',
+      'G01 + U14 + U13: the Employee and Narration boxes save to PR_DATA (TR_PURC.cs:12083-12087, :14845-14870); F1 on the date of an opened voucher opens the User Request (:14448-14455); Delete asks "Are You Sure To Delete This Voucher now?" and reports "Delete Success." (:13859, :13897)',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await openPurchase(page);
+        await pickSupplier(page, PARTIES.local.code);
+        await fillLine(page, 0, LINE_G);
+        await page.getByLabel('Narration', { exact: true }).fill('WPT1 PURCHASE NOTE');
+        const response = await save(page);
+        assert.equal(response.status(), 201, await response.text());
+        const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+        const [h] = await ctx.rows(
+          `SELECT "VCH_DESC"::text descr FROM "PR_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        assert.deepEqual(h, { descr: 'WPT1 PURCHASE NOTE' });
+        await page.getByRole('button', { name: 'New', exact: true }).first().click();
+        await loadVoucher(page, vchNo);
+        assert.equal(
+          await page.getByLabel('Narration', { exact: true }).inputValue(),
+          'WPT1 PURCHASE NOTE',
+        );
+        const date = page.getByLabel('Date', { exact: true }).first();
+        await date.focus();
+        await date.press('F1');
+        const request = page.getByRole('dialog', { name: 'User Request', exact: true });
+        await request.waitFor();
+        const shown = await request
+          .locator('input[readonly]')
+          .evaluateAll((els) => els.map((e) => e.value));
+        assert.deepEqual(shown, [BOOK, vchNo, PARTIES.local.code]);
+        await request.getByRole('button', { name: 'Close', exact: true }).click();
+        const questions = [];
+        page.on('dialog', (dialog) => questions.push(dialog.message()));
+        const [removed] = await Promise.all([
+          page.waitForResponse(
+            (r) => r.request().method() === 'DELETE' && /\/api\/purchases\//.test(r.url()),
+          ),
+          page.getByRole('button', { name: 'Delete', exact: true }).first().click(),
+        ]);
+        assert.equal(removed.status(), 200, await removed.text());
+        await page.getByTestId('purchase-delete-done').getByText('Delete Success.').waitFor();
+        assert.deepEqual(questions, ['Are You Sure To Delete This Voucher now?']);
+        return {
+          observation: `voucher ${vchNo} narration stored; user request showed ${JSON.stringify(shown)}; delete asked ${JSON.stringify(questions)}`,
+          expected: {
+            narration: 'WPT1 PURCHASE NOTE',
+            request: [BOOK, vchNo, PARTIES.local.code],
+            question: 'Are You Sure To Delete This Voucher now?',
+          },
+          database: { header: h },
+          downstream: { deleted: true },
+        };
+      },
+    ),
   ],
 };

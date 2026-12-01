@@ -87,6 +87,17 @@ import {
 } from '@datacare/core';
 import { PurchaseValidationError } from './purchaseValidation.js';
 import { assertCommonSaveGuardsTx } from '../shared/saveGuards.js';
+import {
+  bookWritesGstRegisterTx,
+  effectivePurchaseMainBook,
+  PURC_GST_MAIN_BOOKS,
+  purchaseBarDataRow,
+  purchaseLineMovesStock,
+  purchaseOldSrNos,
+  purchaseTagsHaveContent,
+  purchaseWithStock,
+  stoneRowIsWritten,
+} from './purchaseBookRules.js';
 export { PurchaseValidationError } from './purchaseValidation.js';
 
 export interface PurchaseLineInput extends HallmarkLineInput {
@@ -131,6 +142,8 @@ export interface PurchaseLineInput extends HallmarkLineInput {
   lotNo?: string; // mSG_PR[i,5]  :13104
   itmLot?: string; // mSG_PR[i,6]  :13105
   withStock?: string; // mSG_PR[i,7]  :13151
+  /** The line's own TaxPrc cell (mSG_PR[i,43] → PR_DETL.TAX_PRC, TR_PURC.cs:13143), blank (0) unless typed. */
+  lineTaxPct?: number;
   bagWt?: number; // mSG_PR[i,8]  :13107
   lossWt?: number; // mSG_PR[i,14] :13112
   lessWt?: number; // mSG_PR[i,13] :13111 (ITM_OTH_WT)
@@ -781,6 +794,8 @@ async function writePurchaseTx(
   const vchDate = input.vchDate ? new Date(input.vchDate) : new Date();
   // TR_PURC.cs:12134-12135,13051,13066,13148,13173 preserve the opened wall clock on edit.
   const sharedVoucherTime = voucherTimestamp(vchDate, ctx.persistedClock);
+  // B30: each line's OLD_SRNO (RowSrNo), which its PR_IDTL rows are keyed by (TR_PURC.cs:6523-6530, :13098, :13222).
+  const oldSrNos = purchaseOldSrNos(priorRows, ctx.isEdit);
   // WP-28 (D6): a reopened line keeps its persisted columns the writer does not build (carryUnownedColumns).
   const detl = computed.map((c, idx) =>
     carryUnownedColumns(priorRows[idx], {
@@ -796,8 +811,9 @@ async function writePurchaseTx(
       HD_VCH_NO: ctx.hdVchNo,
       SR_NO: idx + 1,
       // OLD_SRNO carries the line's own serial on original entry — measured equal to SR_NO on all 103 real
-      // PR_DETL rows (0 zero, 0 null). The web wrote 0, breaking any back-reference that joins on it.
-      OLD_SRNO: idx + 1,
+      // PR_DETL rows (0 zero, 0 null). The web wrote 0, breaking any back-reference that joins on it. A reopened
+      // line keeps its stored value (TR_PURC.cs:12371, :13098).
+      OLD_SRNO: oldSrNos[idx] ?? idx + 1,
       IT_CODE: c.in.itCode,
       IT_TYPE: lineItemType(idx),
       /**
@@ -853,7 +869,9 @@ async function writePurchaseTx(
       NET_AMT: round2(
         round2(c.calc.metal + c.calc.labour + num(c.in.otherAmount)) + num(c.in.commissionAmount),
       ),
-      TAX_PRC: taxPct,
+      // U25: the line's own TaxPrc cell, blank (0) unless the operator types one (TR_PURC.cs:13143,
+      // TR_PURC_HM.cs:8001); the bill's tax % lives on PR_DATA. 0 on the desktop's 2024-25 purchase lines.
+      TAX_PRC: num(c.in.lineTaxPct),
       HM_ID: text(c.in.huid) || null, // a reopened blank HUID stays NULL (WP-28)
       // Desktop PR_DETL columns (TR_PURC.cs:13100-13192). Grid cells left blank persist as ''/0,
       // which is what an absent input reproduces here.
@@ -862,7 +880,7 @@ async function writePurchaseTx(
       DESIGN_NO: text(c.in.designNo).slice(0, 20) || null, // mSG_PR[i,4]  :13103
       LOT_NO: text(c.in.lotNo).slice(0, 10) || null, // mSG_PR[i,5]  :13104
       ITM_LOT: text(c.in.itmLot).slice(0, 10) || null, // mSG_PR[i,6]  :13105
-      WITH_STOCK: text(c.in.withStock).slice(0, 1) || null, // mSG_PR[i,7]  :13151
+      WITH_STOCK: purchaseWithStock(c.in.withStock, isTagBook), // B07, TR_PURC.cs:13149-13155
       BAG_WT: num(c.in.bagWt), // mSG_PR[i,8]  :13107
       ITM_OTH_WT: num(c.in.lessWt), // mSG_PR[i,13] :13111
       ITM_LOSS_WT: num(c.in.lossWt), // mSG_PR[i,14] :13112
@@ -916,7 +934,7 @@ async function writePurchaseTx(
    * PR_IDTL is already part of PURCHASE_WRITE_TABLES, so edit and delete reverse these rows.
    */
   const prIdtl = computed.flatMap((c, idx) =>
-    (c.in.stones ?? []).map((stone, sIdx) => ({
+    (c.in.stones ?? []).filter(stoneRowIsWritten).map((stone, sIdx) => ({
       ...key,
       VCH_DATE: vchDate,
       VCH_TYPE: bookPolicy.vchType, // FormBookSname :13217
@@ -929,7 +947,7 @@ async function writePurchaseTx(
       // Not set by the writer (:13213-13244), so the desktop column default applies: VCH_SRNO is
       // NOT NULL DEFAULT 0 on PR_IDTL, 0 on every desktop row.
       VCH_SRNO: 0,
-      SR_NO: idx + 1, // parent line   :13222
+      SR_NO: oldSrNos[idx] ?? idx + 1, // parent's RowSrNo = OLD_SRNO :13222 (B30)
       ISR_NO: stone.isrNo ?? sIdx + 1, // [0]           :13223
       IT_CODE: text(stone.itCode).slice(0, 10) || null, // [1]  :13224
       DM_CODE: text(stone.dmCode).slice(0, 10) || null, // [3]  :13225
@@ -1173,6 +1191,26 @@ async function writePurchaseTx(
     VCH_DESC: text(input.vchDesc) || null,
   });
 
+  // B06: the tags' BAR_DATA header (TR_PURC.cs:13297-13329, TR_PURC_HM.cs:8155-8179), rewritten with the voucher.
+  const barData =
+    barDetl.length &&
+    purchaseTagsHaveContent(
+      computed
+        .filter((c) => !!c.in.tagNo)
+        .map((c) => ({ ...c.in, metal: c.calc.metal, labour: c.calc.labour })),
+    )
+      ? [
+          purchaseBarDataRow({
+            key,
+            vchDate,
+            vchTime: sharedVoucherTime,
+            empCode: input.empCode,
+            vchDesc: input.vchDesc,
+            mainUser: ctx.mainUser,
+          }),
+        ]
+      : [];
+
   // Preserve the tender helper's component-by-component rounding for stored BILL_OS.
   const tender = isPurchaseQuotation
     ? {
@@ -1210,83 +1248,88 @@ async function writePurchaseTx(
     BANK_AC: input.bankAc ?? null,
   });
 
-  // Every purchase detail moves stock; loose inventory uses TAG_NO=N/VCH_SRNO=0.
-  const mainStock = computed.map((c, idx) => ({
-    ...key,
-    /**
-     * MAIN_STOCK.SR_NO is 1 on a goods-received voucher, NOT a running line number. Measured over every
-     * purchase-book row in the real database: 77 rows, all SR_NO=1, exactly one distinct value — including
-     * multi-line vouchers, where a 3-line purchase writes 1,1,1 and a 4-line writes 1,1,1,1.
-     *
-     * The web wrote `idx + 1`, so every line after the first carried a serial the desktop never uses (27
-     * field differences). This is the same shape as the ITM_QTY defect fixed in F4.1: a column the web
-     * treats as a line ordinal that the desktop uses as a constant on transaction vouchers.
-     *
-     * Deliberately NOT generalised. The bulk stock books DO use SR_NO as a sequence — OPSTK reaches 108 and
-     * TAG GEN 35 — and no single rule fits them: TAG GEN matches rank-within-voucher on 0 of 190 rows while
-     * OPSTK matches on 1189 of 1241. Those paths are left alone because this dataset cannot settle them.
-     */
-    SR_NO: 1,
-    VCH_DATE: header.VCH_DATE,
-    /**
-     * The desktop's own purchase stock rows, measured across all 77 in the retained capture, fix these eight
-     * columns exactly. The web wrote none of them, which the 70-case comparison counted as 635 of its 3,813
-     * field differences — the single largest block, and all of it one omission repeated per row.
-     *
-     *   ISR_NO      the LINE ORDINAL within the voucher: 1 row -> 1; 2 rows -> 1,2; 3 -> 1,2,3; 4 -> 1,2,3,4.
-     *               77/77. This is the counterpart to the SR_NO finding recorded below: the desktop holds SR_NO
-     *               constant at 1 on a goods-received voucher and uses ISR_NO for the ordinal, so the web had
-     *               the two exactly the wrong way round.
-     *   STK_DATE    equals VCH_DATE, 77/77.
-     *   KR_NWT      equals ITM_NWT, 77/77.   KR_FINE equals ITM_FINE, 77/77.
-     *   KR_TOUCH    equals ITM_TOUCH, 77/77. KR_WEST equals ITM_WEST, 77/77.
-     *   EMP_CODE    '' on 77/77.             ITM_SIZE '' on 77/77.
-     *
-     * The KR_* group is not a coincidence: on a purchase the karigar-valuation columns carry the same weights as
-     * the item itself, because the metal came in at that purity. Derived from the data rather than reasoned from
-     * the C#, because the data is what the comparison is against.
-     */
-    ISR_NO: idx + 1,
-    /**
-     * A 10-character date STRING, not a Date.
-     *
-     * `MAIN_STOCK.STK_DATE` is `character varying` in this schema while the desktop's is `date` — the only such
-     * divergence in 1,127 compared columns, so it is an isolated schema quirk rather than a systematic one. Every
-     * other writer already accommodates it the same way (`vpParcel.ts:989`, `wholesaleSaleReturn.ts:979` and
-     * `:1036`, `meltingPro.ts:347`, `stockVoucherLifecycle.ts:603`), and passing a Date instead stored a full
-     * timestamp that differed from the desktop on all 79 rows.
-     */
-    STK_DATE: new Date(header.VCH_DATE as Date).toISOString().slice(0, 10),
-    VCH_TYPE: bookPolicy.vchType,
-    BOOK_NAME: bookPolicy.bookName,
-    AC_CODE: input.acCode,
-    IT_CODE: c.in.itCode,
-    TAG_NO: c.in.tagNo || 'N', // '' from a reopened untagged line is still the 'N' sentinel (WP-28)
-    VCH_SRNO: tagSrnos.get(idx) ?? 0,
-    TR_TYPE: 'P',
-    ITM_SIGN: '+',
-    ITM_QTY: 1,
-    ITM_PCS: num(c.in.pcs) || 1,
-    ITM_GWT: num(c.in.grossWt),
-    ITM_NWT: num(c.in.netWt),
-    ITM_TOUCH: num(c.in.touch),
-    ITM_WEST: num(c.in.westPct),
-    ITM_FINE: c.calc.fine,
-    ITM_RATE: num(c.in.rate),
-    ITM_AMT: c.calc.metal,
-    LBR_AMT: c.calc.labour,
-    // Also carried on the desktop's stock row: 13 of 77 rows have a non-zero OTH_AMT and 5 a non-zero LBR_RATE,
-    // so both are line values the builder simply was not passing on.
-    LBR_RATE: num(c.in.labourRate),
-    OTH_AMT: num(c.in.otherAmount),
-    NET_AMT: c.calc.net,
-    KR_NWT: num(c.in.netWt),
-    KR_TOUCH: num(c.in.touch),
-    KR_WEST: num(c.in.westPct),
-    KR_FINE: c.calc.fine,
-    EMP_CODE: '',
-    ITM_SIZE: '',
-  }));
+  // Every purchase detail moves stock; loose inventory uses TAG_NO=N/VCH_SRNO=0. B07: a loose line saved with
+  // WITH_STOCK 'N' does not (Purc_Stk, Ac_Stock.cs:140 `AND A.WITH_STOCK = 'Y'`).
+  const mainStock = computed
+    .flatMap((c, idx) =>
+      purchaseLineMovesStock(c.in, detl[idx]?.WITH_STOCK, isTagBook) ? [{ c, idx }] : [],
+    )
+    .map(({ c, idx }) => ({
+      ...key,
+      /**
+       * MAIN_STOCK.SR_NO is 1 on a goods-received voucher, NOT a running line number. Measured over every
+       * purchase-book row in the real database: 77 rows, all SR_NO=1, exactly one distinct value — including
+       * multi-line vouchers, where a 3-line purchase writes 1,1,1 and a 4-line writes 1,1,1,1.
+       *
+       * The web wrote `idx + 1`, so every line after the first carried a serial the desktop never uses (27
+       * field differences). This is the same shape as the ITM_QTY defect fixed in F4.1: a column the web
+       * treats as a line ordinal that the desktop uses as a constant on transaction vouchers.
+       *
+       * Deliberately NOT generalised. The bulk stock books DO use SR_NO as a sequence — OPSTK reaches 108 and
+       * TAG GEN 35 — and no single rule fits them: TAG GEN matches rank-within-voucher on 0 of 190 rows while
+       * OPSTK matches on 1189 of 1241. Those paths are left alone because this dataset cannot settle them.
+       */
+      SR_NO: 1,
+      VCH_DATE: header.VCH_DATE,
+      /**
+       * The desktop's own purchase stock rows, measured across all 77 in the retained capture, fix these eight
+       * columns exactly. The web wrote none of them, which the 70-case comparison counted as 635 of its 3,813
+       * field differences — the single largest block, and all of it one omission repeated per row.
+       *
+       *   ISR_NO      the LINE ORDINAL within the voucher: 1 row -> 1; 2 rows -> 1,2; 3 -> 1,2,3; 4 -> 1,2,3,4.
+       *               77/77. This is the counterpart to the SR_NO finding recorded below: the desktop holds SR_NO
+       *               constant at 1 on a goods-received voucher and uses ISR_NO for the ordinal, so the web had
+       *               the two exactly the wrong way round.
+       *   STK_DATE    equals VCH_DATE, 77/77.
+       *   KR_NWT      equals ITM_NWT, 77/77.   KR_FINE equals ITM_FINE, 77/77.
+       *   KR_TOUCH    equals ITM_TOUCH, 77/77. KR_WEST equals ITM_WEST, 77/77.
+       *   EMP_CODE    '' on 77/77.             ITM_SIZE '' on 77/77.
+       *
+       * The KR_* group is not a coincidence: on a purchase the karigar-valuation columns carry the same weights as
+       * the item itself, because the metal came in at that purity. Derived from the data rather than reasoned from
+       * the C#, because the data is what the comparison is against.
+       */
+      ISR_NO: idx + 1,
+      /**
+       * A 10-character date STRING, not a Date.
+       *
+       * `MAIN_STOCK.STK_DATE` is `character varying` in this schema while the desktop's is `date` — the only such
+       * divergence in 1,127 compared columns, so it is an isolated schema quirk rather than a systematic one. Every
+       * other writer already accommodates it the same way (`vpParcel.ts:989`, `wholesaleSaleReturn.ts:979` and
+       * `:1036`, `meltingPro.ts:347`, `stockVoucherLifecycle.ts:603`), and passing a Date instead stored a full
+       * timestamp that differed from the desktop on all 79 rows.
+       */
+      STK_DATE: new Date(header.VCH_DATE as Date).toISOString().slice(0, 10),
+      VCH_TYPE: bookPolicy.vchType,
+      BOOK_NAME: bookPolicy.bookName,
+      AC_CODE: input.acCode,
+      IT_CODE: c.in.itCode,
+      TAG_NO: c.in.tagNo || 'N', // '' from a reopened untagged line is still the 'N' sentinel (WP-28)
+      VCH_SRNO: tagSrnos.get(idx) ?? 0,
+      TR_TYPE: 'P',
+      ITM_SIGN: '+',
+      ITM_QTY: 1,
+      ITM_PCS: num(c.in.pcs) || 1,
+      ITM_GWT: num(c.in.grossWt),
+      ITM_NWT: num(c.in.netWt),
+      ITM_TOUCH: num(c.in.touch),
+      ITM_WEST: num(c.in.westPct),
+      ITM_FINE: c.calc.fine,
+      ITM_RATE: num(c.in.rate),
+      ITM_AMT: c.calc.metal,
+      LBR_AMT: c.calc.labour,
+      // Also carried on the desktop's stock row: 13 of 77 rows have a non-zero OTH_AMT and 5 a non-zero LBR_RATE,
+      // so both are line values the builder simply was not passing on.
+      LBR_RATE: num(c.in.labourRate),
+      OTH_AMT: num(c.in.otherAmount),
+      NET_AMT: c.calc.net,
+      KR_NWT: num(c.in.netWt),
+      KR_TOUCH: num(c.in.touch),
+      KR_WEST: num(c.in.westPct),
+      KR_FINE: c.calc.fine,
+      EMP_CODE: '',
+      ITM_SIZE: '',
+    }));
 
   // TR_PURC.cs:12100,12108,12923,12927: hidden voucher evidence uses configured BOOK_DATA name.
   await insertRowTx(tx, 'TEMP_BOOK_DATA', tenantId, {
@@ -1367,6 +1410,8 @@ async function writePurchaseTx(
       roundTaxAmount: roundingPolicy.roundTaxAmount,
       billTotalDecimals: roundingPolicy.billTotalDecimals,
       upiAmt: input.upiAmt,
+      // B24: GST-register rows only on a tax-invoice purchase book (Purc_GST, Ac_Tax.cs:111-132).
+      gstRegister: await bookWritesGstRegisterTx(tx, input.scope, PURC_GST_MAIN_BOOKS),
     },
   );
 
@@ -1376,6 +1421,7 @@ async function writePurchaseTx(
       { table: 'PR_DATA', rows: [header] },
       { table: 'PR_DETL', rows: detl },
       ...(prIdtl.length ? [{ table: 'PR_IDTL', rows: prIdtl }] : []),
+      ...(barData.length ? [{ table: 'BAR_DATA', rows: barData }] : []),
       ...(barDetl.length ? [{ table: 'BAR_DETL', rows: barDetl }] : []),
       ...(barIdtl.length ? [{ table: 'BAR_IDTL', rows: barIdtl }] : []),
       ...(mainStock.length ? [{ table: 'MAIN_STOCK', rows: mainStock }] : []),
@@ -1672,7 +1718,8 @@ export async function purchaseMainBookTx(
   if (rows.length !== 1) {
     throw new PurchaseValidationError(`purchase book configuration is ambiguous: ${scope.coBook}`);
   }
-  return text(rows[0]?.MAIN_BOOK).toUpperCase();
+  // B23: a blank family on the desktop URD books 043/044 is PURCHASE (TR_SALE.cs:19006-19017, :19043-19054).
+  return effectivePurchaseMainBook(rows[0]?.MAIN_BOOK, scope.coBook);
 }
 
 async function assertPurchaseMainBookTx(
@@ -1879,6 +1926,9 @@ async function assertPurchaseTagsUnconsumedTx(
       voucherNo,
     );
     if (Number(issued[0]?.n ?? 0) > 0) {
+      // U13: the desktop's delete text (TR_PURC.cs:13849, the same words as TR_TAG_OPBL.cs:11383).
+      if (action === 'deleted')
+        throw new PurchaseValidationError(DESKTOP_MESSAGES.TAG_OPENING_DELETE_SOLD);
       throw new PurchaseValidationError(
         `tag already issued and purchase cannot be ${action}: ${text(tag.TAG_NO)}`,
       );
@@ -1977,10 +2027,12 @@ export async function getPurchaseTx(
     list.push(purchaseStoneView(row));
     stonesBySrNo.set(num(row.SR_NO), list);
   }
+  // B30: a line's stones are keyed by its OLD_SRNO (RowSrNo, TR_PURC.cs:12371, :13222); a line without one by SR_NO.
+  const stoneKey = (row: Record<string, unknown>) => num(row.OLD_SRNO) || num(row.SR_NO);
   return {
     ...purchaseHeaderView(headers[0]!, await hasWebRoundOffLegTx(tx, params)),
     linkedSale: await purchaseSaleLinkStateTx(tx, scope, headers[0]!),
-    lines: details.map((row) => purchaseLineView(row, stonesBySrNo.get(num(row.SR_NO)) ?? [])),
+    lines: details.map((row) => purchaseLineView(row, stonesBySrNo.get(stoneKey(row)) ?? [])),
     tags: tags.map(purchaseTagView),
     version: await purchaseVersionTx(tx, scope, voucherNo), // N51: sent back as expectedVersion
   };
