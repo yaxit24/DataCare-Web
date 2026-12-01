@@ -226,6 +226,7 @@ import {
   tagOpeningSetDefaultLabelFile,
   tagOpeningSetup,
 } from '../modules/stock/tagOpeningPrint.js';
+import { tagOpeningStockItem } from '../modules/stock/tagOpeningLinks.js';
 import { registerVoucherNavigationRoutes } from './voucherNavigation.js';
 import { getContra } from '../modules/finance/contra.js';
 import { registerContraRoutes } from './contra.js';
@@ -4797,6 +4798,17 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
     lotTouch: b.lotTouch,
     lotWestPrc: b.lotWestPrc,
     lines: b.lines ?? [],
+  });
+  // U17: the stock item's name and balance (TR_TAG_OPBL.cs:12384-12432).
+  app.get('/stock/tag-opening/stock-item', auth, async (req, reply) => {
+    if (!guard(req, reply, 'view')) return;
+    const q = (req.query as any) ?? {};
+    return run(reply, 200, () =>
+      tagOpeningStockItem(prisma, scopeOf(req), {
+        itCode: String(q.itCode ?? ''),
+        vchDate: q.vchDate == null ? undefined : String(q.vchDate),
+      }),
+    );
   });
   // The screen's chooser, Set and grid settings (TR_TAG_OPBL.cs:10086-10090, :5156, :5395-5402).
   app.get('/stock/tag-opening/setup', auth, async (req, reply) => {

@@ -569,6 +569,8 @@ route('Inventory/Tag Opening', [
   // WP-32: the screen's label-file chooser and grid settings, its Set button, and the print
   // (BtnPrint_Click TR_TAG_OPBL.cs:11477-11551) behind the print right.
   'GET /stock/tag-opening/setup',
+  // U17: the stock item's name and balance beside the Only Tag Entry header (TR_TAG_OPBL.cs:12418-12432).
+  'GET /stock/tag-opening/stock-item',
   'POST /stock/tag-opening/:vchNo/print',
   'POST /stock/tag-opening/default-file',
 ]);

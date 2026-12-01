@@ -6,6 +6,7 @@ import {
   getTagOpening,
   tagOpening,
 } from '../src/modules/stock/stockVoucherLifecycle.js';
+import { tagOpeningStockItem } from '../src/modules/stock/tagOpeningLinks.js';
 
 /**
  * WP-M2 (B18, B20, G34, G35) for Tag Opening and Only Tag Entry (TR_TAG_OPBL.cs).
@@ -96,7 +97,12 @@ async function seed(): Promise<void> {
   );
 }
 
-const line = (tagNo: string, grossWt: number, netWt: number, extra: Record<string, unknown> = {}) => ({
+const line = (
+  tagNo: string,
+  grossWt: number,
+  netWt: number,
+  extra: Record<string, unknown> = {},
+) => ({
   tagNo,
   itCode: 'GOLD',
   pcs: 1,
@@ -162,7 +168,9 @@ describe.skipIf(!RUN)('WP-M2 Tag Opening / Only Tag Entry (B18, B20, G34, G35)',
       { t: 'KEEP-1', g: 5 },
     ]);
     // The sale row is untouched and nothing was audited as removed.
-    expect(await rows(`SELECT 1 FROM "MAIN_STOCK" WHERE tenant_id=$1 AND "ITM_SIGN"='-'`)).toHaveLength(1);
+    expect(
+      await rows(`SELECT 1 FROM "MAIN_STOCK" WHERE tenant_id=$1 AND "ITM_SIGN"='-'`),
+    ).toHaveLength(1);
     expect(await rows(`SELECT 1 FROM "DELETE_DATA" WHERE tenant_id=$1`)).toHaveLength(0);
   });
 
@@ -273,7 +281,12 @@ describe.skipIf(!RUN)('WP-M2 Tag Opening / Only Tag Entry (B18, B20, G34, G35)',
   it('G35: a blank employee is refused when the company makes it mandatory', async () => {
     await exec(`UPDATE "CO_SET" SET "EMP_CODE_MANDATORY"='Y' WHERE tenant_id=$1`, TENANT);
     await expect(
-      tagOpening(runtime, { scope: scopeOf('TGN'), vchDate: DAY, stockItCode: 'GOLD', lines: [line('M-1', 5, 5)] }),
+      tagOpening(runtime, {
+        scope: scopeOf('TGN'),
+        vchDate: DAY,
+        stockItCode: 'GOLD',
+        lines: [line('M-1', 5, 5)],
+      }),
     ).rejects.toThrow('Please Select Employee Code and Try......');
     expect(await rows(`SELECT 1 FROM "BAR_DATA" WHERE tenant_id=$1`)).toHaveLength(0);
     const ok = await tagOpening(runtime, {
@@ -284,5 +297,31 @@ describe.skipIf(!RUN)('WP-M2 Tag Opening / Only Tag Entry (B18, B20, G34, G35)',
       lines: [line('M-1', 5, 5)],
     });
     expect(ok.tags).toBe(1);
+  });
+
+  it('U17: the stock item answers its name and balance up to the voucher date', async () => {
+    const stockRow = (sign: string, day: string, pcs: number, gwt: number, nwt: number) =>
+      exec(
+        `INSERT INTO "MAIN_STOCK"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","VCH_DATE","IT_CODE","TAG_NO","TR_TYPE","ITM_SIGN","ITM_PCS","ITM_GWT","ITM_NWT")
+         VALUES ($1,$2,$3,$4,'TGN','00009',1,$5::date,'GOLD','N','I',$6,$7,$8,$9)`,
+        TENANT,
+        CO,
+        LC,
+        YEAR,
+        day,
+        sign,
+        pcs,
+        gwt,
+        nwt,
+      );
+    await stockRow('+', '2024-05-01', 10, 100.5, 100);
+    await stockRow('-', '2024-05-02', 3, 30.25, 30);
+    await stockRow('+', '2024-07-01', 99, 999, 999);
+    expect(
+      await tagOpeningStockItem(runtime, scopeOf('TGN'), { itCode: 'GOLD', vchDate: DAY }),
+    ).toEqual({ itCode: 'GOLD', itName: 'GOLD ORNAMENT', pcs: 7, grossWt: 70.25, netWt: 70 });
+    expect(
+      await tagOpeningStockItem(runtime, scopeOf('TGN'), { itCode: 'NOPE', vchDate: DAY }),
+    ).toBeNull();
   });
 });

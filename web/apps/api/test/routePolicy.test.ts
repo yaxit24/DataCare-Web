@@ -198,7 +198,7 @@ describe('route policy registry', () => {
     // Company reset (MS_COMPANY Ctrl+R) adds its admin-only preview and reset: 848.
     // Party Opening's location-wise contra opening (POST /ac-opbl/contra-opening, TR_AC_OPBL OpStk_Val): 849.
     expect(routes).toHaveLength(849);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(849);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(850);
 
     const policies = routes.map((route) => ({
       ...route,

@@ -1,4 +1,5 @@
 import { insertRowTx } from '../posting/posting.js';
+import { withTxBudget } from '../shared/txBudget.js';
 import type { VoucherScope } from '../vouchers/numbering.js';
 
 /**
@@ -65,7 +66,8 @@ export async function tagOpeningEmployeeTx(
     scope.coCode,
   );
   if (!code) {
-    if (text(settings[0]?.mandatory).toUpperCase() === 'Y') throw fail(TAG_OPENING_EMPLOYEE_REQUIRED);
+    if (text(settings[0]?.mandatory).toUpperCase() === 'Y')
+      throw fail(TAG_OPENING_EMPLOYEE_REQUIRED);
     return '';
   }
   const found: unknown[] = await tx.$queryRawUnsafe(
@@ -149,4 +151,49 @@ export async function auditRemovedTagRowsTx(
     });
   }
   return removed.length;
+}
+
+/**
+ * The stock item beside the Only Tag Entry header (TR_TAG_OPBL.cs:12384-12432): its name and its balance in the
+ * company, location and year up to the voucher date, `+` rows minus `-` rows of MAIN_STOCK (pcs, gross, net).
+ * An unknown code answers null (the desktop opens the item help instead).
+ */
+export async function tagOpeningStockItem(
+  prisma: any,
+  scope: VoucherScope,
+  query: { itCode: string; vchDate?: string },
+): Promise<{ itCode: string; itName: string; pcs: number; grossWt: number; netWt: number } | null> {
+  return withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => {
+    const code = text(query.itCode);
+    if (!code) return null;
+    const items: Array<{ IT_NAME: unknown }> = await tx.$queryRawUnsafe(
+      `SELECT "IT_NAME" FROM "ITEM_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "IT_CODE"=$3 LIMIT 1`,
+      scope.tenantId,
+      scope.coCode,
+      code,
+    );
+    if (!items.length) return null;
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(text(query.vchDate)) ? text(query.vchDate) : null;
+    const sums: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
+      `SELECT sum(CASE WHEN "ITM_SIGN"='+' THEN coalesce("ITM_PCS",0) ELSE -coalesce("ITM_PCS",0) END) pcs,
+              sum(CASE WHEN "ITM_SIGN"='+' THEN coalesce("ITM_GWT",0) ELSE -coalesce("ITM_GWT",0) END) gwt,
+              sum(CASE WHEN "ITM_SIGN"='+' THEN coalesce("ITM_NWT",0) ELSE -coalesce("ITM_NWT",0) END) nwt
+         FROM "MAIN_STOCK" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4
+          AND "IT_CODE"=$5 AND ($6::date IS NULL OR "VCH_DATE" <= $6::date)`,
+      scope.tenantId,
+      scope.coCode,
+      scope.lcCode,
+      scope.coYear,
+      code,
+      date,
+    );
+    const sum = sums[0] ?? {};
+    return {
+      itCode: code,
+      itName: text(items[0]!.IT_NAME),
+      pcs: n(sum.pcs),
+      grossWt: Math.round(n(sum.gwt) * 1000) / 1000,
+      netWt: Math.round(n(sum.nwt) * 1000) / 1000,
+    };
+  });
 }

@@ -331,6 +331,18 @@ export default function TagOpeningPage() {
   const [busy, setBusy] = useState(false);
   // P3: The loose-stock item code the opened tag draws its metal from.
   const [stockItCode, setStockItCode] = useState('');
+  // G34: the employee box and the narration (tEmpCode, tVchDesc: TR_TAG_OPBL.cs:10893-10894).
+  const [empCode, setEmpCode] = useState('');
+  const [vchDesc, setVchDesc] = useState('');
+  // U21: cboItType (TR_TAG_OPBL.cs:10137-10146) narrows the item help to Gold, Silver or All items.
+  const [itemType, setItemType] = useState<'G' | 'S' | ''>('G');
+  // U17: the stock item's name and balance (TR_TAG_OPBL.cs:12418-12432).
+  const [stockItem, setStockItem] = useState<{
+    itName: string;
+    pcs: number;
+    grossWt: number;
+    netWt: number;
+  } | null>(null);
   const [lotNo, setLotNo] = useState('');
   const [lotTouch, setLotTouch] = useState('');
   const [lotWestPrc, setLotWestPrc] = useState('');
@@ -384,11 +396,37 @@ export default function TagOpeningPage() {
     },
     onEscape: () => submitRef.current?.focus(),
   });
+  // U18: Enter on the last cell of the last row saves the voucher when the settings say so (MsTagVchAutoSave,
+  // TempSave) and prints that row's label (MsTagRowAutoPrint, TagLastRowPrint): TR_TAG_OPBL.cs:9105-9114.
+  const lastColumn = extendedGridColumnCount(fullGrid, 14, configuredExtendedFields.length) - 1;
+  const onGridKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
+    if (event.key === 'Enter' && setup && (setup.autoSave || setup.autoRowPrint)) {
+      const cell = (event.target as HTMLElement).closest('[data-grid-row]');
+      const row = Number(cell?.getAttribute('data-grid-row'));
+      const column = Number(cell?.getAttribute('data-grid-column'));
+      if (cell && row === lines.length - 1 && column === lastColumn && lines[row]?.itCode) {
+        event.preventDefault();
+        void (async () => {
+          const saved = setup.autoSave ? await submit() : null;
+          if (setup.autoRowPrint) {
+            const vchNo = saved ? String(saved.vchNo).padStart(5, '0') : loadedVchNo;
+            if (vchNo) await printVoucher(row + 1, vchNo);
+          }
+        })();
+        return;
+      }
+    }
+    handleGridKey(event);
+  };
   const setLine = (i: number, k: keyof Line, v: string) =>
     setLines((ls) =>
       ls.map((l, j) => {
         if (j !== i) return l;
         const next = { ...l, [k]: v, ...(FINE_INPUTS.has(k) ? { fineWt: '' } : {}) };
+        // B33: NetWt = GrWt - LsWt as the grid leaves the cell (TR_TAG_OPBL.cs:6520-6546, :4939): a new gross always
+        // refigures the net; a new Ls Wt does once there is a gross. Weights show with three decimals.
+        if ((k === 'grossWt' && n(v) !== 0) || (k === 'lessWt' && n(next.grossWt) !== 0))
+          next.netWt = (n(next.grossWt) - n(next.lessWt)).toFixed(3);
         return KARIGAR_FINE_INPUTS.has(k) || karigarNet(next) !== karigarNet(l)
           ? { ...next, karigarFine: '' }
           : next;
@@ -434,6 +472,23 @@ export default function TagOpeningPage() {
       live = false;
     };
   }, [coBook, coYear, lcCode, scopeQuery]);
+  // U17: tItName, nPcs, nitGwt and nItNwt follow the stock item code (TR_TAG_OPBL.cs:12384-12432).
+  useEffect(() => {
+    const code = stockItCode.trim();
+    if (!tagGen || !code || !coBook || !coYear || !lcCode) {
+      setStockItem(null);
+      return;
+    }
+    let live = true;
+    get<typeof stockItem>(
+      `/stock/tag-opening/stock-item?${scopeQuery}&itCode=${encodeURIComponent(code)}&vchDate=${encodeURIComponent(vchDate)}`,
+    )
+      .then((value) => live && setStockItem(value))
+      .catch(() => live && setStockItem(null));
+    return () => {
+      live = false;
+    };
+  }, [tagGen, stockItCode, vchDate, coBook, coYear, lcCode, scopeQuery]);
   const errorText = (error: unknown) =>
     error instanceof ApiError
       ? error.body?.detail || error.body?.message || error.body?.error || error.message
@@ -446,6 +501,8 @@ export default function TagOpeningPage() {
     setVchDate(currentDate());
     setLines([blank()]);
     setStockItCode('');
+    setEmpCode('');
+    setVchDesc('');
     setLotNo('');
     setLotTouch('');
     setLotWestPrc('');
@@ -468,6 +525,8 @@ export default function TagOpeningPage() {
       setVchDate(String(view.vchDate));
       // TR_TAG_OPBL.cs:10398 reloads the stock item (BAR_DATA.STK_IT_CODE) with the voucher.
       setStockItCode(String(view.stockItCode ?? ''));
+      setEmpCode(String(view.empCode ?? ''));
+      setVchDesc(String(view.vchDesc ?? ''));
       // Every field the API returns goes back into the row (G214): copying only the 15 visible columns made an
       // unchanged save blank the other 50 (hallmark ids, karigar costing, JDT weights, order and mfg links).
       const loaded = (view.lines ?? []).map((line: any): Line => fromSaved(line));
@@ -519,8 +578,8 @@ export default function TagOpeningPage() {
     }
   }
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
+  async function submit(e?: React.FormEvent): Promise<SavedOpening | null> {
+    e?.preventDefault();
     setErr('');
     setRes(null);
     setBusy(true);
@@ -528,6 +587,8 @@ export default function TagOpeningPage() {
       const body = {
         expectedVersion: loadedVchNo ? version : undefined,
         stockItCode: tagGen ? stockItCode.trim() || undefined : undefined,
+        empCode: empCode.trim() || undefined,
+        vchDesc: vchDesc.trim() || undefined,
         lotNo: lotNo.trim() || undefined,
         lotTouch: n(lotTouch),
         lotWestPrc: n(lotWestPrc),
@@ -626,8 +687,12 @@ export default function TagOpeningPage() {
       setLoadedVchNo(savedNo);
       setVoucherLookup(savedNo);
       setVersion(saved.version);
-      setRes(saved);
       if (!loadedVchNo) command.renew();
+      // B34: the generated tag numbers show in the grid after the save (the desktop shows them and prints the label),
+      // so the voucher is read back; the grid then carries the numbers and their tag ids.
+      await openVoucher(savedNo);
+      setRes(saved);
+      return saved;
     } catch (error) {
       const message = errorText(error);
       setErr(message);
@@ -638,6 +703,7 @@ export default function TagOpeningPage() {
             .querySelector<HTMLInputElement>(`[aria-label="Tag opening tblCode row ${row + 1}"]`)
             ?.focus();
       }
+      return null;
     } finally {
       setBusy(false);
     }
@@ -657,13 +723,13 @@ export default function TagOpeningPage() {
     }
   }
 
-  async function printVoucher(srNo?: number) {
-    if (!loadedVchNo) return;
+  async function printVoucher(srNo?: number, vchNo: string = loadedVchNo) {
+    if (!vchNo) return;
     setBusy(true);
     setErr('');
     try {
       const rendered = await post<any>(
-        `/stock/tag-opening/${encodeURIComponent(loadedVchNo)}/print?${scopeQuery}`,
+        `/stock/tag-opening/${encodeURIComponent(vchNo)}/print?${scopeQuery}`,
         { labelSkip, labelFile, srNo },
       );
       const html = typeof rendered === 'string' ? rendered : String(rendered?.error ?? '');
@@ -680,14 +746,7 @@ export default function TagOpeningPage() {
   return (
     <div>
       <FormKeyHints actions={formKeys} />
-      <h1>
-        {tagGen ? 'Only Tag Entry' : 'Tag Opening Balance'}{' '}
-        <span className="muted">
-          {tagGen
-            ? '— tags made from a loose stock item (Tag No auto-generates when blank)'
-            : '— barcoded opening stock (Tag No auto-generates when blank)'}
-        </span>
-      </h1>
+      <h1>{tagGen ? 'Only Tag Entry' : 'Tag Opening Balance'}</h1>
       {notice && (
         <div className="msg ok" role="status">
           {notice}
@@ -695,20 +754,44 @@ export default function TagOpeningPage() {
       )}
       <form onSubmit={submit}>
         <div className="panel">
-          {tagGen && (
-            <div className="row">
-              <div className="field">
-                <label>Stock Item Code</label>
-                <LookupPicker
-                  entity="items"
-                  ariaLabel="Stock Item Code"
-                  value={stockItCode}
-                  onChange={setStockItCode}
-                  style={{ width: 120 }}
-                />
-              </div>
+          <div className="row">
+            <div className="field">
+              <label>Item Type</label>
+              <select
+                aria-label="Item Type"
+                value={itemType}
+                onChange={(e) => setItemType(e.target.value as 'G' | 'S' | '')}
+              >
+                <option value="G">Gold</option>
+                <option value="S">Silver</option>
+                <option value="">All</option>
+              </select>
             </div>
-          )}
+            {tagGen && (
+              <>
+                <div className="field">
+                  <label>Stock Item Code</label>
+                  <LookupPicker
+                    entity="items"
+                    searchPath={itemType ? `/lookup/items?itType=${itemType}` : undefined}
+                    ariaLabel="Stock Item Code"
+                    value={stockItCode}
+                    onChange={setStockItCode}
+                    style={{ width: 120 }}
+                  />
+                </div>
+                {stockItem && (
+                  <div className="field" data-testid="tag-opening-stock-item">
+                    <label>Stock Item</label>
+                    <span>
+                      {stockItem.itName} · Pcs {stockItem.pcs} · Gross{' '}
+                      {stockItem.grossWt.toFixed(3)} · Net {stockItem.netWt.toFixed(3)}
+                    </span>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
           <div className="row">
             <div className="field">
               <label>Voucher No</label>
@@ -774,6 +857,27 @@ export default function TagOpeningPage() {
                 aria-label="Lot Wastage %"
                 value={lotWestPrc}
                 onChange={(e) => setLotWestPrc(e.target.value)}
+              />
+            </div>
+          </div>
+          <div className="row">
+            <div className="field">
+              <label>Employee</label>
+              <LookupPicker
+                entity="employees"
+                ariaLabel="Employee Code"
+                value={empCode}
+                onChange={setEmpCode}
+                style={{ width: 80 }}
+              />
+            </div>
+            <div className="field" style={{ flex: 1 }}>
+              <label>Narration</label>
+              <input
+                aria-label="Narration"
+                value={vchDesc}
+                onChange={(e) => setVchDesc(e.target.value)}
+                style={{ width: '100%' }}
               />
             </div>
           </div>
@@ -872,7 +976,7 @@ export default function TagOpeningPage() {
                 <th></th>
               </tr>
             </thead>
-            <tbody data-testid="tag-opening-grid" onKeyDown={handleGridKey}>
+            <tbody data-testid="tag-opening-grid" onKeyDown={onGridKeyDown}>
               {lines.map((line, i) => (
                 <tr key={`${line.vchSrno ?? 'new'}-${i}`}>
                   <td {...gridCell(i, 0)}>
@@ -889,6 +993,7 @@ export default function TagOpeningPage() {
                   <td {...gridCell(i, 1)}>
                     <LookupPicker
                       entity="items"
+                      searchPath={itemType ? `/lookup/items?itType=${itemType}` : undefined}
                       ariaLabel={`Item code row ${i + 1}`}
                       value={line.itCode}
                       onChange={(value) => setLine(i, 'itCode', value)}
@@ -933,7 +1038,7 @@ export default function TagOpeningPage() {
                     </td>
                   ))}
                   <td className="num" data-testid={`tag-opening-fine-row-${i + 1}`}>
-                    {fine(line).toLocaleString('en-IN')}
+                    {fine(line).toFixed(3)}
                   </td>
                   {(
                     [

@@ -959,13 +959,10 @@ export async function tagOpening(prisma: any, input: TagOpeningInput) {
     await assertTagOpeningCounterCodes(tx, scope, input.lines);
     // TR_TAG_OPBL.cs:10760: the employee box (mandatory when the company says so) and the narration.
     const header = await tagOpeningHeaderTx(tx, scope, input, stockError);
-    const result = await writeTagOpeningTx(
-      tx,
-      input,
-      policy,
-      requested.date,
-      { ...(await createContextTx(tx, scope, input.mainUser)), ...header },
-    );
+    const result = await writeTagOpeningTx(tx, input, policy, requested.date, {
+      ...(await createContextTx(tx, scope, input.mainUser)),
+      ...header,
+    });
     // N51 (D17): the token a reopen hands back for PUT/DELETE as expectedVersion.
     return {
       ...result,
