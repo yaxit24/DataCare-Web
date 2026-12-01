@@ -451,9 +451,23 @@ entry on a T book while the bill has a tax. The deliberate differences:
   the stones of the current row. Its arithmetic is the desktop's CommPassTotal_Idtl (`TR_TAG_OPBL.cs:4704-4957`,
   `@datacare/core` `tagStoneRow` / `tagStoneTotals`), run when a stone cell is left, after a stone row is removed and
   when the tag's LsWt or KrOthWt is left; the COL_MAST TAG_IDTL rows decide its column-dependent branches as on the
-  desktop. Two deliberate differences: the registration-only branches (MotiPs / MotiWt for DM119NEDG, `:4711-4721`;
-  VK289NEPH, `:4839-4842`) are not ported, and KrLsWt (column 18) is shown and worked out but not stored, because
-  the web BAR_IDTL has no KR_LESS_WT column; it is worked out again from KrWt and KrLs% on the next pass.
+  desktop. One deliberate difference: the registration-only branches (MotiPs / MotiWt for DM119NEDG, `:4711-4721`;
+  VK289NEPH, `:4839-4842`) are not ported.
 - **Auto save / row print.** With TAG_VCH_AUTO_SAVE the desktop's TempSave keeps a temporary copy of the voucher after
   each row (`TR_TAG_OPBL.cs:9108-9111`); the web saves the voucher itself (a saved voucher is the web's recovery copy),
   and TAG_AUTO_PRINT prints that row's label from the saved voucher.
+- **Removing a saved tag row** asks the desktop's question and checks the tag at once, as Ctrl+D does; only its
+  DELETE_DATA row waits for the save (see above).
+- **Tag numbers.** A blank tag number gets the desktop's PR_CODE + TAG_TYPE + location + five-digit product/type
+  serial (`TR_TAG_OPBL.cs:9696-9785`), with TAG_SRNO, PR_CODE, TAG_TYPE and RATE_TYPE saved (`:11066-11070`). The
+  setting variants (MsNewTagNo, MsTagRpt, MsRendomTag, MsVbImport, MsLastYearTagSires) are not ported, and a company of
+  a type other than blank or P reads the last serial from BAR_DETL instead of the desktop's SRNO_MAST rows
+  (`:9690-9693`), because the web keeps one SRNO_MAST counter row per location. The tag id (VCH_SRNO) is that counter.
+  A number another tag already uses is skipped.
+- **Typed voucher number.** A new voucher is saved under the number typed in Vch No, refused when shorter than two
+  characters, and moved to the next number with the desktop's message when another voucher has it
+  (`TR_TAG_OPBL.cs:10748-10753`, `:10823-10835`, `:10887`). Only digits name a voucher on the web; other text takes the
+  next number.
+- **Row label print without auto save.** TagLastRowPrint copies the row from BAR_DETL (`TR_TAG_OPBL.cs:9189-9190`),
+  so on the desktop it prints only a row that is already saved. The web does the same: with TAG_AUTO_PRINT on and
+  TAG_VCH_AUTO_SAVE off, Enter on the last cell prints the row of an opened voucher and nothing for a new one.

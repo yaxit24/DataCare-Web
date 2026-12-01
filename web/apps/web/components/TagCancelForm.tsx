@@ -48,11 +48,7 @@ import { useBusinessScope } from './BusinessScope';
 import { EntityImagePanel } from './EntityImagePanel';
 import { useGridKeyboard } from './GridKeyboard';
 import { LookupPicker, type LookupRow } from './LookupPicker';
-import SubDetailGrid, {
-  isSubDetailRowFilled,
-  type SubDetailField,
-  type SubDetailRow,
-} from './SubDetailGrid';
+import SubDetailGrid, { type SubDetailField, type SubDetailRow } from './SubDetailGrid';
 import { useVoucherZoom } from '../lib/voucherZoom';
 
 /**
@@ -1027,18 +1023,21 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
         <div style={{ flex: '1 1 1100px', minWidth: 0 }}>
           <SubDetailGrid
             rows={stoneRows.length ? stoneRows : [{}]}
-            onRowsChange={(stones) => {
-              // TR_TAG_CAN.cs:2014: a stone row removed from the stone grid answers "Record is Deleted....".
-              if (
-                stones.filter(isSubDetailRowFilled).length <
-                stoneRows.filter(isSubDetailRowFilled).length
-              )
-                setStatus('Record is Deleted....');
+            onRowsChange={(stones) =>
+              updateRow(activeIndex, (r) => ({
+                ...r,
+                stones: stones as StoneDraft[],
+                stonesEdited: true,
+              }))
+            }
+            onRowRemoved={(stones) => {
+              // TR_TAG_CAN.cs:1996-2018: only removing a stone row answers "Record is Deleted....".
               updateRow(activeIndex, (r) => ({
                 ...r,
                 stones: stones as StoneDraft[],
                 stonesEdited: true,
               }));
+              setStatus('Record is Deleted....');
             }}
             onCellCommit={(stoneIndex) => updateRow(activeIndex, (r) => commitStone(r, stoneIndex))}
             columns={STONE_COLUMNS}

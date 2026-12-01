@@ -2,12 +2,18 @@ import { PrismaClient, withTenant } from '@datacare/db';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   deleteTagOpening,
+  editItemOpening,
   editTagOpening,
   getTagOpening,
+  itemOpening,
   tagOpening,
 } from '../src/modules/stock/stockVoucherLifecycle.js';
-import { tagOpeningItems, tagOpeningStockItem } from '../src/modules/stock/tagOpeningLinks.js';
-import { tagStoneRow, tagStoneTotals } from '@datacare/core';
+import {
+  tagOpeningItems,
+  tagOpeningStockItem,
+  tagRowUse,
+} from '../src/modules/stock/tagOpeningLinks.js';
+import { TAG_STONE_ALL_COLUMNS, tagStoneRow, tagStoneTotals } from '@datacare/core';
 
 /**
  * WP-M2 (B18, B20, G34, G35) for Tag Opening and Only Tag Entry (TR_TAG_OPBL.cs).
@@ -65,6 +71,7 @@ async function seed(): Promise<void> {
   for (const [book, name, short, family] of [
     ['000', 'Opening Stock', 'OPSTK', 'OPSTK'],
     ['TGN', 'Only Tag Entry', 'TGEN', 'TAG GEN'],
+    ['IOP', 'Item Opening', 'IOPN', 'ITEM OPENING'],
   ])
     await exec(
       `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","BOOK_SNAME","MAIN_BOOK","BOOK_INOUT","CUR_USE","BOOK_TBL_NAME")
@@ -510,7 +517,7 @@ describe.skipIf(!RUN)('WP-M2 Tag Opening / Only Tag Entry (B18, B20, G34, G35)',
               "IT_GWT"::float gwt, "IT_CON_PRC"::float conp, "IT_CON_WT"::float conwt, "KR_CON_PRC"::float krconp,
               "KR_CON_WT"::float krconwt, "IT_RATE"::float rate, "IT_AMT"::float amt, "IT_DISC_PRC"::float discp,
               "IT_DISC_AMT"::float disc, "IT_LBR_RATE"::float lr, "IT_LBR_AMT"::float la, "IT_NET_AMT"::float net,
-              "KR_RATE_TYPE" krpw, "KR_RATE"::float krrate, "KR_AMT"::float kramt, "KR_LBR_RATE"::float klr,
+              "KR_RATE_TYPE" krpw, "KR_RATE"::float krrate, coalesce("KR_LESS_WT",0)::float krls, "KR_AMT"::float kramt, "KR_LBR_RATE"::float klr,
               "KR_LBR_AMT"::float kla
          FROM "BAR_IDTL" WHERE tenant_id=$1 AND "VCH_NO"=$2`,
       vchNo,
@@ -534,6 +541,7 @@ describe.skipIf(!RUN)('WP-M2 Tag Opening / Only Tag Entry (B18, B20, G34, G35)',
       net: 9790,
       krpw: 'W',
       krrate: 40000,
+      krls: 0,
       kramt: 8000,
       klr: 5,
       kla: 20,
@@ -557,6 +565,169 @@ describe.skipIf(!RUN)('WP-M2 Tag Opening / Only Tag Entry (B18, B20, G34, G35)',
       discAmt: 250,
       karigarRateType: 'W',
     });
+  });
+
+  it('B124: a blank tag number is PR_CODE + TAG_TYPE + location + the product/type serial, with its identity columns', async () => {
+    await exec(
+      `UPDATE "ITEM_MAST" SET "PR_CODE"='GL',"TAG_TYPE"='A',"RATE_TYPE"='G' WHERE tenant_id=$1 AND "IT_CODE"='GOLD'`,
+      TENANT,
+    );
+    // The product/type's last serial is 41 (TR_TAG_OPBL.cs:9696, :9750-9757): the next two rows take 42 and 43
+    // (:9760-9776), as GL + A + Val('01') = 1 + 00042 (:9778-9781).
+    await exec(
+      `INSERT INTO "BAR_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","TAG_NO","IT_CODE","PR_CODE","TAG_TYPE","TAG_SRNO")
+       VALUES ($1,$2,$3,$4,'PRX','00009',1,'GLA100041','GOLD','GL','A',41)`,
+      TENANT,
+      CO,
+      LC,
+      YEAR,
+    );
+    const saved = await tagOpening(runtime, {
+      scope: scopeOf('000'),
+      vchDate: DAY,
+      lines: [line('', 5, 5), line('', 6, 6), line('TYPED-1', 2, 2)],
+    });
+    expect(saved.tagNos).toEqual(['GLA100042', 'GLA100043', 'TYPED-1']);
+    const vchNo = String(saved.vchNo).padStart(5, '0');
+    const identity = () =>
+      rows(
+        `SELECT "TAG_NO" t, "TAG_SRNO" s, "PR_CODE" p, "TAG_TYPE" ty, "RATE_TYPE" r
+           FROM "BAR_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='000' AND "VCH_NO"=$2 ORDER BY "SR_NO"`,
+        vchNo,
+      );
+    const expected = [
+      { t: 'GLA100042', s: 42, p: 'GL', ty: 'A', r: 'G' },
+      { t: 'GLA100043', s: 43, p: 'GL', ty: 'A', r: 'G' },
+      { t: 'TYPED-1', s: 0, p: 'GL', ty: 'A', r: 'G' },
+    ];
+    expect(await identity()).toEqual(expected);
+    // A save with nothing changed keeps them (the reopen reloads columns 61-66, :10528-10534).
+    const view = (await getTagOpening(runtime, scopeOf('000'), vchNo)) as any;
+    await editTagOpening(
+      runtime,
+      { scope: scopeOf('000'), vchDate: DAY, lines: view.lines },
+      vchNo,
+      view.version,
+    );
+    expect(await identity()).toEqual(expected);
+  });
+
+  it('G35: a date before the year opening is allowed; only the closing and lock dates refuse (TR_TAG_OPBL.cs:10767-10778)', async () => {
+    const saved = await tagOpening(runtime, {
+      scope: scopeOf('000'),
+      vchDate: '2024-03-15',
+      lines: [line('PRE-OPEN', 3, 3)],
+    });
+    const [header] = await rows(
+      `SELECT "VCH_DATE"::text d FROM "BAR_DATA" WHERE tenant_id=$1 AND "VCH_NO"=$2`,
+      String(saved.vchNo).padStart(5, '0'),
+    );
+    expect(header).toEqual({ d: '2024-03-15' });
+  });
+
+  it('G35: the typed Vch No of a new voucher is checked, used, or moved on with the desktop message', async () => {
+    await expect(
+      tagOpening(runtime, {
+        scope: scopeOf('000'),
+        vchDate: DAY,
+        requestedVchNo: '7',
+        lines: [line('VN-0', 1, 1)],
+      }),
+    ).rejects.toThrow('Please Change VchNo its Not Valid......');
+    expect(await rows(`SELECT 1 FROM "BAR_DATA" WHERE tenant_id=$1`)).toHaveLength(0);
+    const typed = await tagOpening(runtime, {
+      scope: scopeOf('000'),
+      vchDate: DAY,
+      requestedVchNo: '00050',
+      lines: [line('VN-1', 1, 1)],
+    });
+    expect(typed.vchNo).toBe(50);
+    const taken = (await tagOpening(runtime, {
+      scope: scopeOf('000'),
+      vchDate: DAY,
+      requestedVchNo: '00050',
+      lines: [line('VN-2', 1, 1)],
+    })) as { vchNo: number; notice?: string };
+    expect(taken.vchNo).toBe(51);
+    expect(taken.notice).toBe("Current Voucher No has been changd New Voucher No is  '00051'");
+  });
+
+  it('B18: the row check answers the voucher that issued the tag (TR_TAG_OPBL.cs:7677-7682)', async () => {
+    const saved = await tagOpening(runtime, {
+      scope: scopeOf('000'),
+      vchDate: DAY,
+      lines: [line('USE-1', 10.5, 10)],
+    });
+    const view = (await getTagOpening(runtime, scopeOf('000'), String(saved.vchNo))) as any;
+    const query = { tagNo: 'USE-1', vchSrno: view.lines[0].vchSrno };
+    expect(await tagRowUse(runtime, scopeOf('000'), query)).toEqual({ used: false });
+    await sell('USE-1');
+    expect(await tagRowUse(runtime, scopeOf('000'), query)).toEqual({
+      used: true,
+      message:
+        'You Cant Delete This Tag Because Tag Use in Book = SL And VchNo = 00001 Transection....',
+    });
+  });
+
+  it('an Item Opening edit keeps the employee and narration its header holds (no such boxes on that form)', async () => {
+    const saved = await itemOpening(runtime, {
+      scope: scopeOf('IOP'),
+      vchDate: DAY,
+      lines: [{ itCode: 'GOLD', pcs: 1, grossWt: 5, netWt: 5, touch: 90, rate: 500 }],
+    });
+    const vchNo = String(saved.vchNo).padStart(5, '0');
+    await exec(
+      `UPDATE "BAR_DATA" SET "EMP_CODE"='001',"VCH_DESC"='KEEP ME' WHERE tenant_id=$1 AND "CO_BOOK"='IOP' AND "VCH_NO"=$2`,
+      TENANT,
+      vchNo,
+    );
+    await editItemOpening(
+      runtime,
+      {
+        scope: scopeOf('IOP'),
+        vchDate: DAY,
+        lines: [{ itCode: 'GOLD', pcs: 2, grossWt: 6, netWt: 6, touch: 90, rate: 500 }],
+      },
+      vchNo,
+    );
+    const [header] = await rows(
+      `SELECT "EMP_CODE" e, "VCH_DESC" d FROM "BAR_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='IOP' AND "VCH_NO"=$2`,
+      vchNo,
+    );
+    expect(header).toEqual({ e: '001', d: 'KEEP ME' });
+  });
+
+  it('the employee box takes any code the help filled; the save does not look it up (TR_TAG_OPBL.cs:12437-12465)', async () => {
+    const saved = await tagOpening(runtime, {
+      scope: scopeOf('000'),
+      vchDate: DAY,
+      empCode: 'ZZZ',
+      lines: [line('EMP-X', 1, 1)],
+    });
+    expect(saved.tags).toBe(1);
+  });
+
+  it('G103: KrLsWt is stored in BAR_IDTL.KR_LESS_WT and read back (TR_TAG_OPBL.cs:11264, :10594-10650)', async () => {
+    const stone = tagStoneRow(
+      { pcs: 10, pcsWt: 0.02, karigarLessPct: 10 },
+      { ...TAG_STONE_ALL_COLUMNS, karigarActWt: false },
+    );
+    // KrWt 0.200, KrLsWt 0.020, Weight 0.180 (:4781-4793)
+    expect(stone).toMatchObject({ karigarWt: 0.2, karigarLessWt: 0.02, grossWt: 0.18 });
+    const saved = await tagOpening(runtime, {
+      scope: scopeOf('000'),
+      vchDate: DAY,
+      lines: [{ ...line('KLS-1', 3, 3), stones: [{ itCode: 'GOLD', ...stone }] }],
+    });
+    const vchNo = String(saved.vchNo).padStart(5, '0');
+    const [row] = await rows(
+      `SELECT "KR_LESS_WT"::float ls, "KR_LESS_PRC"::float lp, "KR_WT"::float kr, "IT_GWT"::float g
+         FROM "BAR_IDTL" WHERE tenant_id=$1 AND "VCH_NO"=$2`,
+      vchNo,
+    );
+    expect(row).toEqual({ ls: 0.02, lp: 10, kr: 0.2, g: 0.18 });
+    const view = (await getTagOpening(runtime, scopeOf('000'), vchNo)) as any;
+    expect(view.lines[0].stones[0]).toMatchObject({ karigarLessWt: 0.02, karigarLessPct: 10 });
   });
 
   it('U110: Only Tag Entry with no stock item says the desktop text before the line check', async () => {

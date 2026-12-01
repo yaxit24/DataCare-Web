@@ -111,6 +111,8 @@ export interface TagOpeningStone extends StoneSubDetailInput {
   discPct?: number;
   discAmt?: number;
   karigarRateType?: string;
+  /** KrLsWt (MSG_IDTL 18; BAR_IDTL KR_LESS_WT, TR_TAG_OPBL.cs:11264). */
+  karigarLessWt?: number;
 }
 
 export interface TagOpeningInput {
@@ -118,6 +120,8 @@ export interface TagOpeningInput {
   mainUser?: string;
   vchDate?: Date | string;
   stockItCode?: string;
+  /** tVchNo of a new voucher (TR_TAG_OPBL.cs:10748, :10887); blank takes the next number. */
+  requestedVchNo?: string;
   /** tEmpCode (TR_TAG_OPBL.cs:10893): the employee; mandatory when CO_SET.EMP_CODE_MANDATORY = 'Y'. */
   empCode?: string;
   /** tVchDesc (TR_TAG_OPBL.cs:10894): the narration. */

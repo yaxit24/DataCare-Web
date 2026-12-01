@@ -53,7 +53,8 @@ export async function setOrderTagGenTx(
 /**
  * The employee box (tEmpCode, TR_TAG_OPBL.cs:10760, :12437-12465): blank is refused when the company makes the
  * employee mandatory (CO_SET.EMP_CODE_MANDATORY, DC_Main.MsEmpCodeMendetry); a typed code must be a company employee
- * (the box is filled from the EMP_MAST help). Returns the code BAR_DATA.EMP_CODE stores.
+ * (the box is filled from the EMP_MAST help, which opens for an unknown code; the save does not look the code up).
+ * Returns the code BAR_DATA.EMP_CODE stores.
  */
 export async function tagOpeningEmployeeTx(
   tx: any,
@@ -72,13 +73,6 @@ export async function tagOpeningEmployeeTx(
       throw fail(TAG_OPENING_EMPLOYEE_REQUIRED);
     return '';
   }
-  const found: unknown[] = await tx.$queryRawUnsafe(
-    `SELECT 1 FROM "EMP_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "EMP_CODE"=$3 LIMIT 1`,
-    scope.tenantId,
-    scope.coCode,
-    code,
-  );
-  if (!found.length) throw fail(`Employee ${code} is not in this company`);
   return code;
 }
 
@@ -290,5 +284,68 @@ export async function tagOpeningItems(
       IT_TYPE: text(row.IT_TYPE),
       RATE_TYPE: text(row.RATE_TYPE),
     }));
+  });
+}
+
+/** TR_TAG_OPBL.cs:10833 (BtnSave_Click, a new voucher whose number another voucher took). */
+export const tagVoucherNoChanged = (next: string): string =>
+  `Current Voucher No has been changd New Voucher No is  '${next}'`;
+
+/**
+ * G35: a new voucher saves under the number in the Vch No box (tVchNo, TR_TAG_OPBL.cs:10887). The box is checked first
+ * (fewer than 2 characters: "Please Change VchNo its Not Valid......", :10748-10753, the shared save guard). A number
+ * another voucher of the book already has is replaced by the next one with the desktop's message (:10823-10835). A blank
+ * box takes the next number, as the desktop's box always shows it (:10352-10357). Only digits name a voucher on the web
+ * (numbering.ts); any other text takes the next number (desktop-adaptations.md).
+ */
+export async function typedTagVoucherNoTx(
+  tx: any,
+  scope: CompleteScope,
+  typed: unknown,
+  allocated: string,
+): Promise<{ voucherNo: string; notice?: string }> {
+  const raw = text(typed);
+  if (!/^\d+$/.test(raw) || Number(raw) < 1 || Number(raw) > 99999) return { voucherNo: allocated };
+  const voucherNo = raw.padStart(5, '0');
+  if (voucherNo === allocated) return { voucherNo };
+  const used: unknown[] = await tx.$queryRawUnsafe(
+    `SELECT 1 FROM "BAR_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4
+       AND "CO_BOOK"=$5 AND "VCH_NO"=$6 LIMIT 1`,
+    scope.tenantId,
+    scope.coCode,
+    scope.lcCode,
+    scope.coYear,
+    scope.coBook,
+    voucherNo,
+  );
+  return used.length
+    ? { voucherNo: allocated, notice: tagVoucherNoChanged(allocated) }
+    : { voucherNo };
+}
+
+/**
+ * B18: Ctrl+D on a saved tag row (TR_TAG_OPBL.cs:7675-7682) first looks for another voucher that issued the tag
+ * (MAIN_STOCK, company, location, TAG_NO, VCH_SRNO, ITM_SIGN '-'); the screen asks this before it removes the row.
+ */
+export async function tagRowUse(
+  prisma: any,
+  scope: VoucherScope,
+  query: { tagNo: string; vchSrno: number },
+): Promise<{ used: false } | { used: true; message: string }> {
+  return withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => {
+    const rows: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
+      `SELECT "CO_BOOK","VCH_NO" FROM "MAIN_STOCK" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3
+         AND "TAG_NO"=$4 AND coalesce("VCH_SRNO",0)=$5::numeric AND "ITM_SIGN"='-' ORDER BY row_id LIMIT 1`,
+      scope.tenantId,
+      scope.coCode,
+      scope.lcCode,
+      text(query.tagNo),
+      n(query.vchSrno),
+    );
+    if (!rows.length) return { used: false };
+    return {
+      used: true,
+      message: tagRowSoldMessage(text(rows[0]!.CO_BOOK), text(rows[0]!.VCH_NO)),
+    };
   });
 }

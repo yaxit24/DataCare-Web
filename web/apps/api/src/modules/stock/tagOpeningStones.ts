@@ -44,6 +44,7 @@ export function tagStoneRows(
         KR_ACT_WT: n(stone.karigarActWt),
         KR_ACT_PRC: n(stone.karigarActPct),
         // Disc%, DiscAmt and KrP/W (TR_TAG_OPBL.cs:11269-11272; columns 24, 25, 27).
+        KR_LESS_WT: n(stone.karigarLessWt), // mSG_IDTL[i, 18] :11264
         IT_DISC_PRC: n(stone.discPct),
         IT_DISC_AMT: n(stone.discAmt),
         KR_RATE_TYPE: text(stone.karigarRateType).slice(0, 1),
@@ -73,6 +74,7 @@ export async function readTagStonesTx(
       ...readStoneSubDetail(row),
       karigarActWt: n(row.KR_ACT_WT),
       karigarActPct: n(row.KR_ACT_PRC),
+      karigarLessWt: n(row.KR_LESS_WT),
       discPct: n(row.IT_DISC_PRC),
       discAmt: n(row.IT_DISC_AMT),
       karigarRateType: text(row.KR_RATE_TYPE),

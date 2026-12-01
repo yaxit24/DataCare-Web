@@ -7,6 +7,7 @@ import {
   setOrderTagGenTx,
   tagOpeningHeaderTx,
   tagRowSoldMessage,
+  typedTagVoucherNoTx,
 } from './tagOpeningLinks.js';
 import type { TagOpeningInput, TagOpeningLine } from './tagOpeningLifecycle.js';
 import {
@@ -19,6 +20,12 @@ import {
 } from './tagOpeningLifecycle.js';
 import { DESKTOP_MESSAGES } from '../shared/desktopMessages.js';
 import { readTagStonesTx, tagStoneItemCodes, tagStoneRows } from './tagOpeningStones.js';
+import {
+  persistedTagIdentitiesTx,
+  tagIdentitiesTx,
+  tagIdentityColumns,
+  type PersistedTagIdentity,
+} from './tagOpeningNumbers.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import { businessToday } from '../shared/businessClock.js';
 import { assertPeriodOpen, insertRowTx, postVoucherTx } from '../posting/posting.js';
@@ -109,6 +116,7 @@ type WriteContext = {
   mainUser: string;
   persistedClock?: unknown;
   persistedTagSrnos?: Map<string, number>;
+  persistedTagIdentities?: Map<string, PersistedTagIdentity>;
   /** BAR_DATA.EMP_CODE / VCH_DESC (TR_TAG_OPBL.cs:10893-10894): the employee box and the narration. */
   empCode?: string;
   vchDesc?: string;
@@ -189,9 +197,11 @@ async function assertDatesOpenTx(
   scope: CompleteScope,
   requested: { date: Date; iso: string },
   persistedDate?: unknown,
+  /** Tag Opening checks the closing date (its save guard) and the lock date only (TR_TAG_OPBL.cs:10767-10778). */
+  fiscal = true,
 ): Promise<void> {
   try {
-    await assertFiscalDateTx(tx, scope, requested.iso);
+    if (fiscal) await assertFiscalDateTx(tx, scope, requested.iso);
   } catch (error) {
     if (error instanceof Error && error.name === 'FiscalDateValidationError') {
       throw new StockVoucherValidationError(error.message);
@@ -221,7 +231,7 @@ async function headerTx(
       table: 'BAR_DATA',
       scope,
       voucherNo,
-      extraColumns: ['STK_IT_CODE', 'AC_CODE'],
+      extraColumns: ['STK_IT_CODE', 'AC_CODE', 'EMP_CODE', 'VCH_DESC'],
     });
   } catch (error) {
     if (error instanceof Error && error.name === 'PersistedVoucherNotFoundError') {
@@ -533,20 +543,10 @@ async function writeTagOpeningTx(
     .find((tagNo, index, values) => tagNo && values.indexOf(tagNo) !== index);
   // TR_TAG_OPBL.cs:8562: a tag number typed twice in the grid is refused with the desktop's message.
   if (duplicateTag) throw new StockVoucherValidationError(DESKTOP_MESSAGES.TAG_DUPLICATE);
-  const identities: Array<{ tagNo: string; vchSrno: number }> = [];
-  for (const line of input.lines) {
-    if (!text(line.itCode)) throw new StockVoucherValidationError('tag opening item is required');
-    const persistedSrno = ctx.persistedTagSrnos?.get(text(line.tagNo));
-    if (persistedSrno != null && persistedSrno > 0 && text(line.tagNo)) {
-      identities.push({ tagNo: text(line.tagNo), vchSrno: persistedSrno });
-    } else {
-      const allocated = await nextTagNoTx(tx, scope, { prefix: text(line.itCode).slice(0, 3) });
-      identities.push({
-        tagNo: text(line.tagNo) || allocated.tagNo,
-        vchSrno: allocated.srno,
-      });
-    }
-  }
+  // B124: product, tag type, rate type and the product/type serial (TR_TAG_OPBL.cs:8153-8157, :9696-9785).
+  const identities = await tagIdentitiesTx(tx, scope, input.lines, ctx, () =>
+    nextTagNoTx(tx, scope),
+  );
   const duplicate = identities.find(
     (identity, index) =>
       identities.findIndex(
@@ -587,6 +587,7 @@ async function writeTagOpeningTx(
     VCH_SRNO: identities[index]!.vchSrno,
     IT_CODE: text(line.itCode),
     IT_TYPE: types.get(text(line.itCode)) || null,
+    ...tagIdentityColumns(identities[index]!),
     ITM_PCS: n(line.pcs),
     ITM_GWT: n(line.grossWt),
     ITM_NWT: n(line.netWt),
@@ -966,21 +967,26 @@ export async function tagOpening(prisma: any, input: TagOpeningInput) {
     // X01 / G35: TR_TAG_OPBL.cs:10748-10772 (type B on a new voucher, a date after the closing date).
     await assertTagOpeningSaveTx(tx, scope, {
       isNew: true,
+      ...(input.requestedVchNo !== undefined ? { vchNo: input.requestedVchNo } : {}),
       date: requested.date,
       noEmployeeField: true,
     });
-    await assertDatesOpenTx(tx, scope, requested);
+    await assertDatesOpenTx(tx, scope, requested, undefined, false);
     // TR_TAG_OPBL.cs:10793-10806: with counter-wise stock on, every tag row needs its counter code.
     await assertTagOpeningCounterCodes(tx, scope, input.lines);
     // TR_TAG_OPBL.cs:10760: the employee box (mandatory when the company says so) and the narration.
     const header = await tagOpeningHeaderTx(tx, scope, input, stockError);
+    const context = await createContextTx(tx, scope, input.mainUser);
+    const typed = await typedTagVoucherNoTx(tx, scope, input.requestedVchNo, context.voucherNo);
     const result = await writeTagOpeningTx(tx, input, policy, requested.date, {
-      ...(await createContextTx(tx, scope, input.mainUser)),
+      ...context,
+      voucherNo: typed.voucherNo,
       ...header,
     });
     // N51 (D17): the token a reopen hands back for PUT/DELETE as expectedVersion.
     return {
       ...result,
+      ...(typed.notice ? { notice: typed.notice } : {}),
       version: await tagOpeningVersionTx(tx, scope, formatVoucherNo(String(result.vchNo))),
     };
   });
@@ -1283,12 +1289,15 @@ async function editContextTx(
   requested: { date: Date; iso: string },
 ): Promise<WriteContext> {
   const persisted = await headerTx(tx, scope, voucherNo, kind);
-  await assertDatesOpenTx(tx, scope, requested, persisted.VCH_DATE);
+  await assertDatesOpenTx(tx, scope, requested, persisted.VCH_DATE, kind !== 'tag-opening');
   return {
     voucherNo,
     hiddenVoucherNo: formatVoucherNo(text(persisted.HD_VCH_NO)),
     mainUser: text(persisted.MAIN_USER),
     persistedClock: persisted.VCH_CLOCK,
+    // Item Opening and Item Lot have no employee or narration box: an edit keeps what the header holds.
+    empCode: text(persisted.EMP_CODE),
+    vchDesc: text(persisted.VCH_DESC),
   };
 }
 
@@ -1320,6 +1329,7 @@ export async function editTagOpening(
     // Desktop blocks only the removal of a tag row whose tag a later voucher consumed (TR_TAG_OPBL.cs:7675-7682);
     // a kept tag is rewritten with the voucher (:10852-10866).
     const keep = new Set(input.lines.map((line) => text(line.tagNo)).filter(Boolean));
+    ctx.persistedTagIdentities = await persistedTagIdentitiesTx(tx, params(scope, voucherNo));
     ctx.persistedTagSrnos = await assertTagOpeningUnconsumedTx(
       tx,
       scope,
@@ -1416,7 +1426,8 @@ export async function deleteTagOpening(
     // N51 (D17): refuse a stale token after the header lock, before anything is deleted.
     await assertTagOpeningVersionTx(tx, scope, voucherNo, input.expectedVersion ?? '');
     const persistedBusinessDate = businessDate(toIsoDate(persisted.VCH_DATE));
-    await assertDatesOpenTx(tx, scope, persistedBusinessDate, persisted.VCH_DATE);
+    // BtnDelete checks the lock date only (TR_TAG_OPBL.cs:11367-11371).
+    await assertDatesOpenTx(tx, scope, persistedBusinessDate, persisted.VCH_DATE, false);
     // TR_TAG_OPBL.cs:11376-11385: a voucher whose tag is already sold cannot be deleted.
     await assertTagOpeningUnconsumedTx(
       tx,

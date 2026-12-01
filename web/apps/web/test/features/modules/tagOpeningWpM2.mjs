@@ -21,6 +21,10 @@ export function tagOpeningWpM2Cases(h) {
     const body = await response.json();
     assert.equal(response.status(), 201, JSON.stringify(body));
     await page.getByTestId('tag-opening-loaded').waitFor();
+    // The save reads the voucher back (B34); wait until the grid holds the saved rows.
+    const first = page.getByLabel('Tag no row 1', { exact: true });
+    for (let i = 0; i < 50 && (await first.inputValue()) !== body.tagNos[0]; i++)
+      await page.waitForTimeout(100);
     return { vchNo: pad(body.vchNo), tagNos: body.tagNos };
   };
   return [
@@ -289,6 +293,244 @@ export function tagOpeningWpM2Cases(h) {
         const rows = await lookup.json();
         assert.ok(rows.every((row) => row.IT_TYPE === 'S'));
         return { observation: `lookup ${url.search}, ${rows.length} rows`, expected: 'itType=S' };
+      },
+    ),
+    C(
+      'wpm2.row-remove-sold-and-unsold',
+      'T10',
+      'refusal',
+      'TR_TAG_OPBL.cs:7671-7730: removing a row asks "This Row Record will Removed permantley ?"; a tag another voucher issued is refused with the desktop text and the row stays; an unissued row goes with "Please Save This Voucher Then Effect...."',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await at1366(page);
+        await openScreen(page);
+        await fillTag(page, 1, { gross: '4', net: '4', touch: '91.6' });
+        await fillTag(page, 2, { gross: '3', net: '3', touch: '91.6' });
+        const saved = await saveNew(page);
+        const [sold] = await ctx.rows(
+          `SELECT "TAG_NO" tag, "VCH_SRNO" srno, "IT_CODE" it FROM "BAR_DETL"
+            WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3 AND "SR_NO"=1`,
+          OPEN_BOOK,
+          saved.vchNo,
+        );
+        await ctx.owner.$executeRawUnsafe(
+          `INSERT INTO "MAIN_STOCK"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","VCH_DATE","IT_CODE","TAG_NO","VCH_SRNO","TR_TYPE","ITM_SIGN","ITM_PCS","ITM_GWT","ITM_NWT")
+           SELECT tenant_id,"CO_CODE","LC_CODE","CO_YEAR",'W2S','09901',1,"VCH_DATE","IT_CODE","TAG_NO","VCH_SRNO",'S','-',1,4,4
+             FROM "BAR_DETL" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3 AND "SR_NO"=1`,
+          TENANT,
+          OPEN_BOOK,
+          saved.vchNo,
+        );
+        const asked = [];
+        const onDialog = (dialog) => asked.push(dialog.message());
+        page.on('dialog', onDialog);
+        try {
+          await page.getByRole('button', { name: 'Remove tag row 1', exact: true }).click();
+          const refusal = `You Cant Delete This Tag Because Tag Use in Book = W2S And VchNo = 09901 Transection....`;
+          await page.getByText(refusal, { exact: true }).waitFor();
+          assert.equal(
+            await page.getByLabel('Tag no row 1', { exact: true }).inputValue(),
+            sold.tag,
+          );
+          await page.getByRole('button', { name: 'Remove tag row 2', exact: true }).click();
+          await page
+            .getByText('Please Save This Voucher Then Effect....', { exact: true })
+            .waitFor();
+          assert.equal(await page.getByLabel('Tag no row 2', { exact: true }).count(), 0);
+          assert.deepEqual(asked, [
+            'This Row Record will Removed permantley ?',
+            'This Row Record will Removed permantley ?',
+          ]);
+          return {
+            observation: `asked ${asked.length} times; sold row kept, unsold row removed`,
+            expected: 'the desktop question, refusal and notice',
+            database: { sold },
+          };
+        } finally {
+          page.off('dialog', onDialog);
+          await ctx.owner.$executeRawUnsafe(
+            `DELETE FROM "MAIN_STOCK" WHERE tenant_id=$1 AND "CO_BOOK"='W2S'`,
+            TENANT,
+          );
+          await removeVoucher(page, saved.vchNo);
+        }
+      },
+    ),
+    C(
+      'wpm2.book-enter-moves-on',
+      'T15',
+      'read-only',
+      'B123, TR_TAG_OPBL.cs:11928-11935: Enter on a header box moves on; it never saves',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await at1366(page);
+        await openScreen(page);
+        let posted = 0;
+        const onRequest = (r) => {
+          if (r.method() === 'POST' && new URL(r.url()).pathname === '/api/stock/tag-opening')
+            posted++;
+        };
+        page.on('request', onRequest);
+        try {
+          await page.getByRole('combobox', { name: 'Configured book', exact: true }).press('Enter');
+          await page.waitForTimeout(300);
+          const focused = await page.evaluate(() =>
+            document.activeElement?.getAttribute('aria-label'),
+          );
+          assert.equal(focused, 'Lot No');
+          assert.equal(posted, 0);
+          return { observation: `focus ${focused}, ${posted} saves`, expected: 'Lot No, no save' };
+        } finally {
+          page.off('request', onRequest);
+        }
+      },
+    ),
+    C(
+      'wpm2.vch-no-and-pre-opening-date',
+      'T06',
+      'refusal',
+      'G35, TR_TAG_OPBL.cs:10748-10753 and :10767-10778: a Vch No under two characters is refused; a date before the year opening is allowed',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await at1366(page);
+        await openScreen(page);
+        await page.getByLabel('Voucher No', { exact: true }).fill('7');
+        await fillTag(page, 1, { gross: '1', net: '1', touch: '91.6' });
+        const refused = await save(page);
+        assert.equal(refused.status(), 400);
+        await page.getByText('Please Change VchNo its Not Valid......', { exact: true }).waitFor();
+        const [year] = await ctx.rows(
+          `SELECT "OP_DATE"::date::text op FROM "YEAR_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01'
+            AND current_date BETWEEN "OP_DATE"::date AND "CL_DATE"::date LIMIT 1`,
+        );
+        const before = new Date(`${year.op}T00:00:00Z`);
+        before.setUTCDate(before.getUTCDate() - 1);
+        const day = before.toISOString().slice(0, 10);
+        await page.getByLabel('Voucher No', { exact: true }).fill('');
+        await page.getByLabel('Date', { exact: true }).fill(day);
+        const saved = await saveNew(page);
+        try {
+          const [header] = await ctx.rows(
+            `SELECT "VCH_DATE"::text d FROM "BAR_DATA" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3`,
+            OPEN_BOOK,
+            saved.vchNo,
+          );
+          assert.equal(header.d, day);
+          return {
+            observation: `refused '7'; saved ${saved.vchNo} on ${header.d}`,
+            expected: `the desktop refusal; ${day} allowed`,
+            database: { header },
+          };
+        } finally {
+          await removeVoucher(page, saved.vchNo);
+        }
+      },
+    ),
+    C(
+      'wpm2.generated-tag-number',
+      'T02',
+      'mutation',
+      'B124, TR_TAG_OPBL.cs:9696-9785, :11066-11070: a blank tag number is PR_CODE + TAG_TYPE + location + the product/type serial; TAG_SRNO, PR_CODE, TAG_TYPE, RATE_TYPE are saved',
+      async (ctx) => {
+        const [item] = await ctx.rows(
+          `SELECT coalesce("PR_CODE",'') pr, coalesce("TAG_TYPE",'') ty, coalesce("RATE_TYPE",'') rt
+             FROM "ITEM_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "IT_CODE"=$2`,
+          GOLD,
+        );
+        const [last] = await ctx.rows(
+          `SELECT coalesce(max("TAG_SRNO"),0)::int s FROM "BAR_DETL" WHERE tenant_id=$1 AND "CO_CODE"='01'
+             AND "LC_CODE"='01' AND coalesce("PR_CODE",'')=$2 AND coalesce("TAG_TYPE",'')=$3`,
+          item.pr,
+          item.ty,
+        );
+        const { page } = await ctx.session();
+        await at1366(page);
+        await openScreen(page);
+        await fillTag(page, 1, { gross: '2', net: '2', touch: '91.6' });
+        const saved = await saveNew(page);
+        try {
+          const [row] = await ctx.rows(
+            `SELECT "TAG_NO" tag, "TAG_SRNO" s, coalesce("PR_CODE",'') pr, coalesce("TAG_TYPE",'') ty,
+                    coalesce("RATE_TYPE",'') rt
+               FROM "BAR_DETL" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3`,
+            OPEN_BOOK,
+            saved.vchNo,
+          );
+          assert.ok(row.s > last.s, `serial ${row.s} follows ${last.s}`);
+          assert.equal(row.tag, `${item.pr}${item.ty}1${String(row.s).padStart(5, '0')}`);
+          assert.deepEqual([row.pr, row.ty, row.rt], [item.pr, item.ty, item.rt]);
+          assert.equal(
+            await page.getByLabel('Tag no row 1', { exact: true }).inputValue(),
+            row.tag,
+          );
+          return {
+            observation: JSON.stringify(row),
+            expected: `${item.pr}${item.ty}1 + serial after ${last.s}`,
+            database: { row },
+            downstream: { shown: row.tag },
+          };
+        } finally {
+          await removeVoucher(page, saved.vchNo);
+        }
+      },
+    ),
+    C(
+      'wpm2.row-print-without-auto-save',
+      'T15',
+      'output',
+      'TR_TAG_OPBL.cs:9112-9114, :9189-9190: with TAG_AUTO_PRINT on and auto save off, Enter on the last cell prints the saved row of an opened voucher, and nothing for an unsaved one',
+      async (ctx) => {
+        const before = await ctx.rows(
+          `SELECT "TAG_AUTO_PRINT" p, "TAG_VCH_AUTO_SAVE" s FROM "CO_SET_NEW" WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+        );
+        await ctx.owner.$executeRawUnsafe(
+          `UPDATE "CO_SET_NEW" SET "TAG_AUTO_PRINT"='Y',"TAG_VCH_AUTO_SAVE"='N' WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+          TENANT,
+        );
+        const { page } = await ctx.session();
+        let saved;
+        const prints = [];
+        const onRequest = (r) => {
+          if (
+            r.method() === 'POST' &&
+            /\/api\/stock\/tag-opening\/\d+\/print$/.test(new URL(r.url()).pathname)
+          )
+            prints.push(r.postDataJSON());
+        };
+        page.on('request', onRequest);
+        try {
+          await at1366(page);
+          await openScreen(page);
+          await fillTag(page, 1, { gross: '1.5', net: '1.5', touch: '91.6' });
+          await grid(page, 'mrp', 1).press('Enter');
+          await page.waitForTimeout(500);
+          assert.equal(prints.length, 0, 'an unsaved row prints nothing');
+          saved = await saveNew(page);
+          await reopen(page, saved.vchNo);
+          const [response] = await Promise.all([
+            page.waitForResponse((r) =>
+              /\/api\/stock\/tag-opening\/\d+\/print$/.test(new URL(r.url()).pathname),
+            ),
+            grid(page, 'mrp', 1).press('Enter'),
+          ]);
+          assert.equal(response.status(), 200, await response.text());
+          assert.equal(prints.length, 1);
+          assert.equal(prints[0].srNo, 1);
+          return {
+            observation: `prints ${JSON.stringify(prints)}`,
+            output: { status: response.status() },
+            expected: 'no print for the unsaved row, then the saved row 1',
+          };
+        } finally {
+          page.off('request', onRequest);
+          if (saved) await removeVoucher(page, saved.vchNo);
+          await ctx.owner.$executeRawUnsafe(
+            `UPDATE "CO_SET_NEW" SET "TAG_AUTO_PRINT"=$2,"TAG_VCH_AUTO_SAVE"=$3 WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+            TENANT,
+            before[0].p,
+            before[0].s,
+          );
+        }
       },
     ),
     C(

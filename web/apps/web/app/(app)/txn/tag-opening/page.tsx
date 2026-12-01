@@ -43,12 +43,11 @@ import {
 } from './tagOpeningGrid';
 import { tagStoneColumns } from '@datacare/core';
 
-/** The stone grid's shown columns in the desktop's order (MSG_IDTL, TR_TAG_OPBL.cs:3995-4145; Lite hides DmCode to
- *  DmOrigin, MotiPs / MotiWt and ConWt / KrConWt, :4028-4058, :4146-4149). COL_MAST TAG_IDTL rows with YES_NO 'N' hide
+/** The stone grid's shown columns in the desktop's order (MSG_IDTL, TR_TAG_OPBL.cs:3995-4145; outside MsSoftType 'E'
+ *  Lite hides ItName, DmCode to DmSfNo, MotiPs / MotiWt and ConWt / KrConWt, :4000, :4026-4058, :4146-4149). COL_MAST TAG_IDTL rows with YES_NO 'N' hide
  *  more (:4161-4179). */
 const TAG_STONE_COLUMNS: ReadonlyArray<readonly [SubDetailField, string]> = [
   ['itCode', 'ItCode'],
-  ['dmSfNo', 'DmSfNo'],
   ['pcs', 'Pcs'],
   ['pcsWt', 'PcsWt'],
   ['karigarActWt', 'KrAWt'],
@@ -84,6 +83,10 @@ const TAG_STONE_COLUMNS: ReadonlyArray<readonly [SubDetailField, string]> = [
  *  save / row print (:9108-9114). */
 const DELETE_CONFIRM = 'Are You Sure To Delete This Voucher now?'; // TR_TAG_OPBL.cs:11387
 const DELETE_DONE = 'Delete Success.'; // :11431
+/** Ctrl+D on a grid row (TR_TAG_OPBL.cs:7671-7730). */
+const ROW_REMOVE_CONFIRM = 'This Row Record will Removed permantley ?';
+const ROW_REMOVED = 'Please Save This Voucher Then Effect....';
+const NO_RIGHTS = 'You Have No Rights.....';
 /** BtnTagSet_Click, TR_TAG_OPBL.cs:12362. */
 const DEFAULT_SET = 'Tag Print Report Default Set';
 /** TR_TAG_OPBL.cs:10801 — the counter rule's refusal; the row's counter cell takes focus, as MSG.Col = 6 does. */
@@ -116,6 +119,7 @@ interface SavedOpening {
   tags: number;
   tagNos: string[];
   version: string;
+  notice?: string;
 }
 interface Line {
   tagNo: string;
@@ -447,11 +451,8 @@ export default function TagOpeningPage() {
     columnCount: extendedGridColumnCount(fullGrid, 14, configuredExtendedFields.length),
     onAppendRow: () => setLines((current) => [...current, blank()]),
     onRemoveRow: (row) => {
-      if (!window.confirm('Remove this tag row?')) return false;
-      setLines((current) =>
-        current.length > 1 ? current.filter((_, index) => index !== row) : [blank()],
-      );
-      return true;
+      void removeTagRow(row);
+      return false;
     },
     onEscape: () => submitRef.current?.focus(),
   });
@@ -582,6 +583,32 @@ export default function TagOpeningPage() {
           westPct: n(l.westPct),
         });
   const scopeQuery = `coBook=${encodeURIComponent(coBook)}&coYear=${encodeURIComponent(coYear)}&lcCode=${encodeURIComponent(lcCode)}`;
+  // B18: Ctrl+D / × on a row (TR_TAG_OPBL.cs:7671-7730): the desktop asks first, then, for a saved tag, refuses an
+  // operator without the delete right ("You Have No Rights.....") and a tag another voucher issued; otherwise the row
+  // goes with its stones and the desktop says to save. The row stays when refused.
+  async function removeTagRow(row: number) {
+    const line = lines[row];
+    if (!line || !window.confirm(ROW_REMOVE_CONFIRM)) return;
+    setErr('');
+    if (loadedVchNo) {
+      try {
+        const use = await get<{ used: boolean; message?: string }>(
+          `/stock/tag-opening/${encodeURIComponent(loadedVchNo)}/tag-use?${scopeQuery}&tagNo=${encodeURIComponent(line.tagNo)}&vchSrno=${line.vchSrno}`,
+        );
+        if (use.used) {
+          setErr(use.message ?? '');
+          return;
+        }
+      } catch (error) {
+        setErr(error instanceof ApiError && error.status === 403 ? NO_RIGHTS : errorText(error));
+        return;
+      }
+    }
+    setLines((current) =>
+      current.length > 1 ? current.filter((_, index) => index !== row) : [blank()],
+    );
+    setNotice(ROW_REMOVED);
+  }
   useEffect(() => {
     if (!coBook || !coYear || !lcCode) return;
     let live = true;
@@ -713,6 +740,8 @@ export default function TagOpeningPage() {
       const body = {
         expectedVersion: loadedVchNo ? version : undefined,
         stockItCode: tagGen ? stockItCode.trim() || undefined : undefined,
+        // G35: a new voucher is saved under the typed Vch No (TR_TAG_OPBL.cs:10748, :10887).
+        vchNo: loadedVchNo ? undefined : voucherLookup.trim() || undefined,
         empCode: empCode.trim() || undefined,
         vchDesc: vchDesc.trim() || undefined,
         lotNo: lotNo.trim() || undefined,
@@ -819,6 +848,8 @@ export default function TagOpeningPage() {
       // so the voucher is read back; the grid then carries the numbers and their tag ids.
       await openVoucher(savedNo);
       setRes(saved);
+      // The number another voucher took is replaced with the desktop's message (TR_TAG_OPBL.cs:10833).
+      if (saved.notice) setNotice(saved.notice);
       return saved;
     } catch (error) {
       const message = errorText(error);
@@ -962,12 +993,23 @@ export default function TagOpeningPage() {
             </div>
             <div className="field">
               <label>Book</label>
-              <BookSelect
-                value={coBook}
-                onChange={setCoBook}
-                preferred={tagGen ? 'TGN' : 'TOP'}
-                mainBooks={tagGen ? ['TAG GEN'] : ['OPSTK', 'TAG OPENING']}
-              />
+              {/* B123: Enter on the book moves on to the next box and never submits the form (the desktop's header boxes
+                  send Tab on Enter, TR_TAG_OPBL.cs:11928-11935). */}
+              <span
+                onKeyDown={(e) => {
+                  if (e.key !== 'Enter') return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  document.querySelector<HTMLInputElement>('[aria-label="Lot No"]')?.focus();
+                }}
+              >
+                <BookSelect
+                  value={coBook}
+                  onChange={setCoBook}
+                  preferred={tagGen ? 'TGN' : 'TOP'}
+                  mainBooks={tagGen ? ['TAG GEN'] : ['OPSTK', 'TAG OPENING']}
+                />
+              </span>
             </div>
             <div className="field">
               <label>Lot No</label>
@@ -1203,13 +1245,7 @@ export default function TagOpeningPage() {
                       type="button"
                       className="danger"
                       aria-label={`Remove tag row ${i + 1}`}
-                      onClick={() =>
-                        setLines((current) =>
-                          current.length > 1
-                            ? current.filter((_, index) => index !== i)
-                            : [blank()],
-                        )
-                      }
+                      onClick={() => void removeTagRow(i)}
                     >
                       ×
                     </button>
@@ -1225,12 +1261,11 @@ export default function TagOpeningPage() {
             rows={
               lines[imageRow]?.stones?.length ? lines[imageRow]!.stones! : [blankSubDetailRow()]
             }
-            onRowsChange={(stones) => {
-              const before = lines[imageRow]?.stones?.length ?? 0;
-              // A removed stone row works the grid out again (:4278).
-              if (stones.length < before) updateStones(imageRow, 0, stones);
-              else setLines((ls) => ls.map((l, j) => (j === imageRow ? { ...l, stones } : l)));
-            }}
+            onRowsChange={(stones) =>
+              setLines((ls) => ls.map((l, j) => (j === imageRow ? { ...l, stones } : l)))
+            }
+            // A removed stone row works the grid out again (:4278).
+            onRowRemoved={(stones) => updateStones(imageRow, 0, stones)}
             onCellCommit={(stoneIndex) => updateStones(imageRow, stoneIndex)}
             columns={stoneFields}
             parentLabel={`tag row ${imageRow + 1}${lines[imageRow]?.tagNo ? ` — ${lines[imageRow]!.tagNo}` : ''}`}

@@ -772,6 +772,11 @@ export const tagOpening = {
       async (ctx) => {
         const { page } = await ctx.session();
         const saved = await enter(page, [{ gross: '10.5', net: '10', touch: '91.6' }]);
+        // Voucher and tag numbers are both reused once the last voucher of a book or product is deleted (MAX + 1,
+        // TR_TAG_OPBL.cs:10352-10357, :9696), so only the rows this delete writes are read.
+        const [mark] = await ctx.rows(
+          `SELECT coalesce(max(row_id),0)::bigint::text m FROM "DELETE_DATA" WHERE tenant_id=$1`,
+        );
         const response = await removeVoucher(page, saved.vchNo);
         assert.equal(response.status(), 200, await response.text());
         await page.getByText('Delete Success.', { exact: true }).waitFor();
@@ -781,13 +786,12 @@ export const tagOpening = {
           saved.vchNo,
         );
         const posted = await stock(ctx, OPEN_BOOK, saved.vchNo);
-        // Voucher numbers are reused once the last voucher is deleted, so the audit is read for this tag only.
         const audit = await ctx.rows(
           `SELECT "VCH_DESC" d, coalesce("VCH_FINE_CR",0)::float fcr FROM "DELETE_DATA"
-            WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3 AND "VCH_DESC" LIKE $4`,
+            WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3 AND row_id > $4::bigint`,
           OPEN_BOOK,
           saved.vchNo,
-          `%TagNo/${saved.tagNos[0]}`,
+          mark.m,
         );
         assert.equal(header.length, 0);
         assert.equal(posted.length, 0);

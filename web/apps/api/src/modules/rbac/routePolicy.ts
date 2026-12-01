@@ -541,6 +541,7 @@ route('Inventory/Tag Opening', [
   'DELETE /stock/tag-opening/:vchNo',
   'GET /stock/tag-opening/setup', // WP-32: chooser, grid settings (TR_TAG_OPBL.cs:11477-11551)
   'GET /stock/tag-opening/items', // U17, U21: TR_TAG_OPBL.cs:12418-12432, :10137-10146
+  'GET /stock/tag-opening/:vchNo/tag-use', // B18: TR_TAG_OPBL.cs:7671-7682
   'POST /stock/tag-opening/:vchNo/print',
   'POST /stock/tag-opening/default-file',
 ]);

@@ -390,6 +390,11 @@ export interface SubDetailGridProps {
    * runs (TR_TAG_CAN `CommPassTotal_Idtl`). Forms without one keep the grid as plain entry.
    */
   onCellCommit?: (rowIndex: number, field: SubDetailField) => void;
+  /**
+   * Called instead of `onRowsChange` when the operator removes a row (the × button or Ctrl+D), with the rows left, so a
+   * form can tell a removal from an edit (TR_TAG_CAN.cs:2014 "Record is Deleted....", TR_TAG_OPBL.cs:4278).
+   */
+  onRowRemoved?: (rows: SubDetailRow[], removedIndex: number) => void;
   /** Test-id prefix for the grid's inputs. */
   testId?: string;
 }
@@ -402,8 +407,14 @@ export default function SubDetailGrid({
   desktopSource,
   disabled,
   onCellCommit,
+  onRowRemoved,
   testId,
 }: SubDetailGridProps) {
+  const remove = (index: number) => {
+    const left = rows.length === 1 ? [blankSubDetailRow()] : rows.filter((_, i) => i !== index);
+    if (onRowRemoved) onRowRemoved(left, index);
+    else onRowsChange(left);
+  };
   const setCell = (index: number, field: SubDetailField, value: string) =>
     onRowsChange(rows.map((row, i) => (i === index ? { ...row, [field]: value } : row)));
 
@@ -411,9 +422,7 @@ export default function SubDetailGrid({
     rowCount: rows.length,
     onAppendRow: () => onRowsChange([...rows, blankSubDetailRow()]),
     onRemoveRow: (row) => {
-      onRowsChange(
-        rows.length === 1 ? [blankSubDetailRow()] : rows.filter((_, index) => index !== row),
-      );
+      remove(row);
       return true;
     },
     onEscape: () => {},
@@ -482,13 +491,7 @@ export default function SubDetailGrid({
                   type="button"
                   className="ghost"
                   disabled={disabled}
-                  onClick={() =>
-                    onRowsChange(
-                      rows.length === 1
-                        ? [blankSubDetailRow()]
-                        : rows.filter((_, i) => i !== index),
-                    )
-                  }
+                  onClick={() => remove(index)}
                   aria-label={`Remove stone row ${index + 1}`}
                 >
                   ×
