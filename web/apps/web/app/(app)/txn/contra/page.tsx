@@ -9,6 +9,7 @@ import { VoucherList } from '../../../../components/VoucherList';
 import { useVoucherNumberKeys, VoucherNumberNote } from '../../../../components/VoucherNumberKeys';
 import { AcBalanceLabel } from '../../../../components/AcBalanceLabel';
 import { todayLocal } from '../../../../lib/localDate';
+import { contraTyped } from '../../../../lib/contraKeys';
 
 /** Desktop "Contra Entry" opens with `CurBookHelp("CONTRA")` (MDI_FORM.cs:8100-8111). */
 const CONTRA_MAIN_BOOKS = ['CONTRA'];
@@ -47,7 +48,8 @@ const focusLabel = (label: string) =>
  * cell of a CR row are read-only (:1643-1661). The totals row sums both columns as "0.00" (:1516); the server refuses
  * unequal totals with the desktop message (:2694). Keys: Enter in the amount of the last row adds a row (:2055), Ctrl+D
  * blanks a row after asking (:1814), Esc closes an untouched screen or goes to the employee box (:2978), F1 in the
- * voucher number box lists the book (:3135). A saved voucher is printed at once (:2902).
+ * voucher number box lists the book (:3135). A saved voucher is printed at once (:2902). Every key typed in a name or
+ * narration is upper-cased and the apostrophe refused (TR_CONTRA_KeyPress, :2621-2633; U107).
  */
 export default function ContraPage() {
   const router = useRouter();
@@ -426,7 +428,7 @@ export default function ContraPage() {
                         aria-label={`Name row ${i + 1}`}
                         value={r.acName}
                         maxLength={50}
-                        onChange={(e) => setRow(i, { acName: e.target.value })}
+                        onChange={(e) => setRow(i, { acName: contraTyped(e.target.value) })}
                       />
                     </td>
                     <td>
@@ -434,7 +436,7 @@ export default function ContraPage() {
                         aria-label={`Narration row ${i + 1}`}
                         value={r.itDesc}
                         maxLength={150}
-                        onChange={(e) => setRow(i, { itDesc: e.target.value })}
+                        onChange={(e) => setRow(i, { itDesc: contraTyped(e.target.value) })}
                         onKeyDown={(e) => {
                           if (e.ctrlKey && e.key.toLowerCase() === 'd') {
                             e.preventDefault();

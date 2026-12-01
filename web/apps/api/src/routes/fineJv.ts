@@ -7,6 +7,7 @@ import {
   getFineJv,
   postFineJv,
 } from '../modules/finance/fineJv.js';
+import { fineJvF1List } from '../modules/finance/fineJvList.js';
 import { contraVoucherData, fineJvVoucherHtml } from '../modules/finance/contraVoucher.js';
 import { resolvePrintScope, sendVoucherDocument } from '../modules/documents/voucherPrint.js';
 
@@ -109,6 +110,12 @@ export function registerFineJvRoutes(app: FastifyInstance, h: FineJvRouteHelpers
   app.post('/fine-jv', fineJvBodyRoute(auth), async (req, reply) => {
     if (!guard(req, reply, 'create')) return;
     return run(reply, 201, () => postFineJv(prisma, { ...input(req), mainUser: mainUserOf(req) }));
+  });
+  // TR_CONTRA.BtnF1_Click in FINE JV mode (TR_CONTRA.cs:3135-3156): the registered literal path must come before
+  // /fine-jv/:vchNo.
+  app.get('/fine-jv/list', auth, async (req, reply) => {
+    if (!guard(req, reply, 'view')) return;
+    return run(reply, 200, () => fineJvF1List(prisma, scopeOf(req)));
   });
   app.get('/fine-jv/:vchNo', auth, async (req, reply) => {
     if (!guard(req, reply, 'view')) return;

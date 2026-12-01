@@ -198,8 +198,9 @@ describe('route policy registry', () => {
     // Company reset (MS_COMPANY Ctrl+R) adds its admin-only preview and reset: 848.
     // Party Opening's location-wise contra opening (POST /ac-opbl/contra-opening, TR_AC_OPBL OpStk_Val): 849.
     // WP-V2 adds the Order Cancel F1 voucher list GET /order-cancel/list (TR_SL_ORD_ADJ.cs:3885): 850.
-    expect(routes).toHaveLength(850);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(850);
+    // WP-V2F adds the Fine Jv F1 list GET /fine-jv/list (TR_CONTRA.cs:3135-3156, B109): 851.
+    expect(routes).toHaveLength(851);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(851);
 
     const policies = routes.map((route) => ({
       ...route,

@@ -48,6 +48,31 @@ describe('Fine Jv Entry page (TR_CONTRA in FINE JV mode)', () => {
     expect(page).toContain('data-save-mnemonic');
   });
 
+  it('follows the TR_CONTRA key rules: capitals without apostrophes, Item Type enters the grid, later sides read-only (U107, U108)', () => {
+    // TR_CONTRA_KeyPress (TR_CONTRA.cs:2621-2633) governs the description box.
+    expect(page).toContain('setRow(i, { itDesc: contraTyped(e.target.value) })');
+    // cboItemTyp_KeyDown (:3419-3429) enters grid row 1.
+    const itemType = page.slice(
+      page.indexOf('id="fine-jv-metal"'),
+      page.indexOf('<option value="G">'),
+    );
+    expect(itemType).toContain("e.key !== 'Enter'");
+    expect(itemType).toContain("focusLabel(bothSides ? 'AcCode row 1' : 'Cr/Dr row 1')");
+    // Only row 1 has an editable Cr/Dr (:1625-1631); the others are read-only boxes.
+    expect(page).toContain('aria-label="Cr/Dr row 1"');
+    expect(page).toMatch(/aria-label=\{`Cr\/Dr row \$\{i \+ 1\}`\}\s+value=\{r\.crdr\}\s+readOnly/);
+    // Both fine cells hold a box, so Enter walks CrFine then DrFine (:2032-2068).
+    expect(page).toContain("aria-label={`${column === 'cr' ? 'CrFine' : 'DrFine'} row ${i + 1}`}");
+    expect(page).toContain('onKeyDown={(e) => fineKey(e, i, column)}');
+  });
+
+  it('shows the desktop F1 help with CrFine and DrFine (TR_CONTRA.cs:3135-3156, B109)', () => {
+    expect(page).toContain('`/fine-jv/list?coBook=${encodeURIComponent(coBook)}`');
+    expect(page).toContain('<FineJvF1List rows={f1}');
+    // F1 opens the help; the recent list stays a toggle, as on Contra Entry.
+    expect(page).not.toContain('openKey={numberKeys.listKey}');
+  });
+
   it('uses WCAG-AA-safe colors for screen success feedback and sidebar group labels', () => {
     expect(css).toContain('--ok: #187344;');
     expect(css).toContain('color: #8297ad;');

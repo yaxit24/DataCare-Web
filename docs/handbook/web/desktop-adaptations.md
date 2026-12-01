@@ -200,3 +200,24 @@ because the voucher will be stamped with the server's clock (`voucherTimestamp`)
 
 The desktop shows row 1's Sum CrFine and Sum DrFine (`TR_CONTRA.cs:2467-2513`). The web does the same, and row 1 then
 follows the other rows (its own side holds the net that a save sends), because the web grid keeps one fine per row.
+
+## Contra and Fine Jv: book direction, F1 help, keys and typed text
+
+- **Ledger legs follow the book's direction.** `Contra_Ledr` inserts the AC_DATA legs of a Contra voucher only for a
+  book that is `MAIN_BOOK` `CONTRA` with `BOOK_INOUT` `O` (`Ac_Ledr.cs:842`, `:844`), and the Fine Jv legs only for a
+  `FINE JV` book with `I` (`:846`, `:848`); `Contra_Rojmel` (`Ac_Rojmel.cs:336-344`) and `Vch_Remark` have no such
+  condition. The web does the same on every save, edit and Data Refresh check. This is not an adaptation, it is
+  recorded because it surprises: the desktop's own default Contra book ("Contra Entry 1", `MS_UPDATE.cs:19789`) is
+  inward, and so is the web's seeded `CON`, so a Contra saved there reaches the day book and the print but not the
+  ledger until the book is set to Outword in Books.
+- **F1 help.** The desktop's help window (`TR_CONTRA.cs:3135-3156`) is a panel under the form, as on every web voucher
+  screen: one line per voucher, account and description with the summed CrFine and DrFine (CrAmt and DrAmt on Contra),
+  Up and Down move between the lines and Load opens the voucher. The web's recent-voucher list, which the desktop does
+  not have, shows the weight a Fine Jv moved as its Total.
+- **Fine Jv grid.** The web grid starts with two rows (the desktop with one and adds a row at the last DrFine), so
+  changing row 1's side re-derives the later rows' sides; the desktop gives a row the opposite of row 1's side only at
+  the moment it adds the row (`CommPassAdd`, `TR_CONTRA.cs:1526-1545`). A voucher that reopens with a later row on
+  row 1's side keeps it, read-only, until row 1's side is changed.
+- **Typed text.** `TR_CONTRA_KeyPress` (`TR_CONTRA.cs:2621-2633`) upper-cases each key and swallows the apostrophe. The web
+  normalises a name or description when its value changes, so pasted text is normalised too; text that is already saved
+  is shown as it was written until the operator edits it.

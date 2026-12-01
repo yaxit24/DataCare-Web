@@ -6,10 +6,12 @@ import { useIdempotencyKey } from '../../../../lib/idempotencyKey';
 import { useBusinessScope } from '../../../../components/BusinessScope';
 import { BookSelect } from '../../../../components/BookSelect';
 import { VoucherList } from '../../../../components/VoucherList';
+import { FineJvF1List, type FineJvF1Row } from '../../../../components/FineJvF1List';
 import { LookupPicker } from '../../../../components/LookupPicker';
 import { useVoucherNumberKeys, VoucherNumberNote } from '../../../../components/VoucherNumberKeys';
 import { AcBalanceLabel } from '../../../../components/AcBalanceLabel';
 import { todayLocal } from '../../../../lib/localDate';
+import { contraTyped, fineEnter, type FineColumn } from '../../../../lib/contraKeys';
 
 /** Desktop "Fine Jv Entry" opens TR_CONTRA with `CurBookHelp('FINE JV')` (MDI_FORM.cs:8360-8365). */
 const FINE_JV_MAIN_BOOKS = ['FINE JV'];
@@ -27,6 +29,10 @@ function rowOfFocus(target: EventTarget, set: (row: number) => void) {
   const body = tr?.parentElement;
   if (tr && body) set(Array.prototype.indexOf.call(body.children, tr));
 }
+const focusLabel = (label: string) =>
+  document.querySelector<HTMLElement>(`[aria-label="${label}"]`)?.focus();
+/** Focus a control once the render that created it has been committed. */
+const focusLater = (label: string) => window.setTimeout(() => focusLabel(label), 0);
 const VISUALLY_HIDDEN: React.CSSProperties = {
   position: 'absolute',
   width: 1,
@@ -41,6 +47,10 @@ const VISUALLY_HIDDEN: React.CSSProperties = {
  * account, DR by default, and a new row takes the other side (TR_CONTRA.cs:1530-1545). The CrFine and DrFine
  * columns show 0.000 (:1439-1446, :1509-1512) and their totals must agree before the server saves
  * (:2692-2697). Item Type (Gold/Silver) and Employee are the FINE JV header fields (:2329-2343, :1345).
+ * Keys: Enter on Item Type enters grid row 1 (:3419-3429); only row 1's Cr/Dr is editable (:1625-1631); Enter walks CrFine
+ * then DrFine through the read-only counterpart cell and, after the last row's DrFine, adds the next account row
+ * (:2032-2068); F1 in the voucher number box lists the book's vouchers with their summed CrFine and DrFine (:3135-3156);
+ * every key typed in a description is upper-cased and the apostrophe refused (TR_CONTRA_KeyPress, :2621-2633).
  */
 export default function FineJvPage() {
   const { lcCode, coYear } = useBusinessScope();
@@ -57,6 +67,7 @@ export default function FineJvPage() {
   const [version, setVersion] = useState('');
   const [loadedVch, setLoadedVch] = useState('');
   const [voucherLookup, setVoucherLookup] = useState('');
+  const [f1, setF1] = useState<FineJvF1Row[] | null>(null);
   const command = useIdempotencyKey();
   // The clock is set after mount so the server-rendered page and the first client render agree.
   const [time, setTime] = useState('');
@@ -97,6 +108,31 @@ export default function FineJvPage() {
   const setRow = (i: number, patch: Partial<Row>) =>
     setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   const addRow = () => setRows((rs) => [...rs, blankRow(other(rs[0]?.crdr ?? 'DR'))]);
+  // U108: only row 1 chooses its side; every later row takes the other one and its Cr/Dr cell is read-only
+  // (TR_CONTRA.cs:1538, :1625-1631).
+  const setFirstSide = (side: Side) =>
+    setRows((rs) => rs.map((r, j) => ({ ...r, crdr: j === 0 ? side : other(side) })));
+  /**
+   * U108: Enter in a fine cell (TR_CONTRA.cs:2032-2068). It walks CrFine then DrFine, so the counterpart cell is
+   * traversed, and leaving DrFine adds the next account row and starts at its AcCode, or goes to the next row.
+   */
+  function fineKey(e: React.KeyboardEvent<HTMLInputElement>, i: number, column: FineColumn) {
+    if (e.key !== 'Enter') return;
+    const action = fineEnter({
+      side: rows[i]!.crdr,
+      column,
+      value: Number(rows[i]!.fine),
+      lastRow: i === rows.length - 1,
+    });
+    // The shared Enter handler moves on to the next control, the DrFine cell.
+    if (action === 'advance') return;
+    e.preventDefault();
+    if (action === 'stay') return;
+    if (action === 'append') {
+      addRow();
+      focusLater(`AcCode row ${i + 2}`);
+    } else focusLater(`Cr/Dr row ${i + 2}`);
+  }
   function removeRow(i: number) {
     // TR_CONTRA.cs:1816
     if (rows.length <= 2 || !window.confirm('This Row Record will Removed permantley ?')) return;
@@ -116,6 +152,7 @@ export default function FineJvPage() {
     setErr('');
     setBothSides(false);
     setActiveRow(0);
+    setF1(null);
     setTime(clock());
   }
 
@@ -147,6 +184,7 @@ export default function FineJvPage() {
       setEmpCode(String(d.empCode ?? ''));
       setEmpName('');
       setVchDate(toIsoDate(d.vchDate ?? todayLocal()));
+      setF1(null);
       return true;
     } catch (e) {
       setErr(
@@ -182,6 +220,16 @@ export default function FineJvPage() {
     open: (vchNo) => loadFineJv(vchNo),
     fresh: resetForm,
   });
+
+  // B109: F1 (TR_CONTRA.BtnF1_Click, TR_CONTRA.cs:3135-3156) lists the book's vouchers with their summed CrFine and DrFine.
+  useEffect(() => {
+    if (!numberKeys.listKey || !coBook) return;
+    void get<FineJvF1Row[]>(`/fine-jv/list?coBook=${encodeURIComponent(coBook)}`)
+      .then(setF1)
+      .catch((e) =>
+        setErr(e instanceof ApiError ? e.body?.message || e.body?.error || e.message : 'failed'),
+      );
+  }, [numberKeys.listKey, coBook]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -296,6 +344,12 @@ export default function FineJvPage() {
                 id="fine-jv-metal"
                 value={metal}
                 onChange={(e) => setMetal(e.target.value === 'S' ? 'S' : 'G')}
+                onKeyDown={(e) => {
+                  // U108: cboItemTyp_KeyDown (TR_CONTRA.cs:3419-3429) enters the grid at row 1, column 1.
+                  if (e.key !== 'Enter') return;
+                  e.preventDefault();
+                  focusLabel(bothSides ? 'AcCode row 1' : 'Cr/Dr row 1');
+                }}
               >
                 <option value="G">Gold</option>
                 <option value="S">Silver</option>
@@ -351,30 +405,58 @@ export default function FineJvPage() {
             <tbody onFocusCapture={(e) => rowOfFocus(e.target, setActiveRow)}>
               {rows.map((r, i) => {
                 const derived = bothSides && i === 0;
-                const fineInput = (
-                  <input
-                    aria-label={`Fine row ${i + 1}`}
-                    value={r.fine}
-                    inputMode="decimal"
-                    placeholder="0.000"
-                    onChange={(e) => setRow(i, { fine: e.target.value })}
-                    onBlur={() => r.fine && setRow(i, { fine: f3(n(r.fine)) })}
-                    style={{ width: 110, textAlign: 'right' }}
-                  />
-                );
+                // The row's own fine cell takes the weight; the other is read-only, but the cursor still stops in it
+                // (TR_CONTRA.cs:1633-1661), so Enter walks CrFine then DrFine in every row.
+                const fineCell = (column: FineColumn) =>
+                  r.crdr === (column === 'cr' ? 'CR' : 'DR') ? (
+                    <input
+                      aria-label={`Fine row ${i + 1}`}
+                      value={r.fine}
+                      inputMode="decimal"
+                      placeholder="0.000"
+                      onChange={(e) => setRow(i, { fine: e.target.value })}
+                      onBlur={() => r.fine && setRow(i, { fine: f3(n(r.fine)) })}
+                      onKeyDown={(e) => fineKey(e, i, column)}
+                      style={{ width: 110, textAlign: 'right' }}
+                    />
+                  ) : (
+                    <input
+                      aria-label={`${column === 'cr' ? 'CrFine' : 'DrFine'} row ${i + 1}`}
+                      value="0.000"
+                      readOnly
+                      className="muted"
+                      onKeyDown={(e) => fineKey(e, i, column)}
+                      style={{ width: 110, textAlign: 'right' }}
+                    />
+                  );
                 return (
                   <tr key={i}>
                     <td className="c">{i + 1}</td>
                     <td>
-                      <select
-                        aria-label={`Cr/Dr row ${i + 1}`}
-                        disabled={derived}
-                        value={r.crdr}
-                        onChange={(e) => setRow(i, { crdr: e.target.value === 'CR' ? 'CR' : 'DR' })}
-                      >
-                        <option value="DR">DR</option>
-                        <option value="CR">CR</option>
-                      </select>
+                      {i === 0 ? (
+                        <select
+                          aria-label="Cr/Dr row 1"
+                          disabled={derived}
+                          value={r.crdr}
+                          onChange={(e) => setFirstSide(e.target.value === 'CR' ? 'CR' : 'DR')}
+                          onKeyDown={(e) => {
+                            // Cr/Dr is a cell of the desktop grid: Enter goes on to AcCode (:2070-2075).
+                            if (e.key !== 'Enter') return;
+                            e.preventDefault();
+                            focusLabel('AcCode row 1');
+                          }}
+                        >
+                          <option value="DR">DR</option>
+                          <option value="CR">CR</option>
+                        </select>
+                      ) : (
+                        <input
+                          aria-label={`Cr/Dr row ${i + 1}`}
+                          value={r.crdr}
+                          readOnly
+                          style={{ width: 48 }}
+                        />
+                      )}
                     </td>
                     <td>
                       <LookupPicker
@@ -394,14 +476,14 @@ export default function FineJvPage() {
                         aria-label={`It Desc row ${i + 1}`}
                         value={r.itDesc}
                         maxLength={150}
-                        onChange={(e) => setRow(i, { itDesc: e.target.value })}
+                        onChange={(e) => setRow(i, { itDesc: contraTyped(e.target.value) })}
                       />
                     </td>
                     <td className="num" data-cell={`cr-${i + 1}`}>
-                      {derived ? f3(rowOneCr) : r.crdr === 'CR' ? fineInput : ''}
+                      {derived ? f3(rowOneCr) : fineCell('cr')}
                     </td>
                     <td className="num" data-cell={`dr-${i + 1}`}>
-                      {derived ? f3(rowOneDr) : r.crdr === 'DR' ? fineInput : ''}
+                      {derived ? f3(rowOneDr) : fineCell('dr')}
                     </td>
                     <td>
                       {rows.length > 2 && (
@@ -479,13 +561,13 @@ export default function FineJvPage() {
           </div>
         </div>
       )}
+      {f1 && <FineJvF1List rows={f1} onLoad={(vchNo) => void loadFineJv(vchNo)} />}
       {coBook && (
         <VoucherList
           table="CONTRA_DATA"
           book={coBook}
           deleteBase="/fine-jv"
           onLoad={(vchNo) => void loadFineJv(vchNo)}
-          openKey={numberKeys.listKey}
           printHref={(v) =>
             `/api/fine-jv/${encodeURIComponent(v)}/print?coBook=${encodeURIComponent(coBook)}&format=html`
           }

@@ -45,8 +45,10 @@ import { captureClearingTx, dropClearingTx, restoreClearingTx } from './contraCl
  * rows (TR_CONTRA.cs:2760-2866): LDR_TYPE '0' with row i's account and amount against row 1 (LD_CODE = row 1's
  * account), and LDR_TYPE '1' with row 1's account, row 1's description (TR_CONTRA.cs:2868) and the amount on the other
  * side against row i. Contra_Ledr (Ac_Ledr.cs:840-) posts each row as one leg keyed STR(SR_NO)+'01' (credit) or
- * +'02' (debit), Contra_Rojmel (Ac_Rojmel.cs:336-) one day-book row per CONTRA_DATA row, and Vch_Remark (Ac_Tax.cs:686)
- * one REMARK_DATA row per described row. Unequal totals are refused with the desktop message (TR_CONTRA.cs:2694).
+ * +'02' (debit), but only for a book that is MAIN_BOOK 'CONTRA' with BOOK_INOUT 'O' (:842, :844: an inward Contra book
+ * gets no AC_DATA row, B108); Contra_Rojmel (Ac_Rojmel.cs:336-) writes one day-book row per CONTRA_DATA row whatever
+ * the direction, and Vch_Remark (Ac_Tax.cs:686) one REMARK_DATA row per described row. Unequal totals are refused with
+ * the desktop message (TR_CONTRA.cs:2694).
  * Reopen rebuilds the grid from the LDR_TYPE '1' rows (row 1) and the LDR_TYPE '0' rows (the others), as
  * TR_CONTRA.cs:2467 and :2541 do.
  *
@@ -162,6 +164,16 @@ export function contraRows(lines: ContraLine[]) {
       },
     ];
   });
+}
+
+/**
+ * B108: does this book get the money legs of Contra_Ledr? Its two INSERT ... SELECT statements join BOOK_DATA
+ * `WHERE B.MAIN_BOOK = 'CONTRA' AND B.BOOK_INOUT = 'O'` (Ac_Ledr.cs:842, :844), so an inward Contra book (the
+ * desktop's own default "Contra Entry 1" is 'I', MS_UPDATE.cs:19789) saves CONTRA_DATA, the day book and the remarks
+ * and nothing else. SQL Server compares case-blind and ignores trailing blanks, hence the trim and upper-case.
+ */
+export function contraPostsLedger(book: { mainBook: string; inout: string }): boolean {
+  return book.mainBook.trim().toUpperCase() === 'CONTRA' && book.inout.trim().toUpperCase() === 'O';
 }
 
 /** Contra_Ledr (Ac_Ledr.cs:840-): one leg per row, STR(SR_NO)+'01' for a credit, +'02' for a debit. */
@@ -301,15 +313,16 @@ export async function reTransferredTx(
 
 /**
  * The whole posting of one contra voucher from its CONTRA_DATA rows: the rows themselves, the AC_DATA legs
- * (Contra_Ledr, Ac_Ledr.cs:840-848), the day book (Contra_Rojmel, Ac_Rojmel.cs:336-340) and REMARK_DATA
- * (Ac_Tax.cs:686). Pure: the writer posts it, and Data Refresh re-derives it from the stored rows to check them.
+ * (Contra_Ledr, Ac_Ledr.cs:840-848; only on an outward book, see contraPostsLedger), the day book (Contra_Rojmel,
+ * Ac_Rojmel.cs:336-340) and REMARK_DATA (Ac_Tax.cs:686). Pure: the writer posts it, and Data Refresh re-derives it from
+ * the stored rows to check them.
  */
 export function contraPostInput(
   rows: ReturnType<typeof contraRows>,
   ctx: ContraPostingContext,
 ): PostInput {
   const { key, book, vchDate } = ctx;
-  const ledger = contraLedger(key, book.shortName, rows, vchDate);
+  const ledger = contraPostsLedger(book) ? contraLedger(key, book.shortName, rows, vchDate) : [];
   const rojmelRows = buildJournalRojmel(
     {
       scope: { coCode: key.CO_CODE, lcCode: key.LC_CODE, coYear: key.CO_YEAR },

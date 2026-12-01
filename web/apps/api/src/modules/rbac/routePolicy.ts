@@ -17,8 +17,7 @@ export interface RoutePolicy {
 const PUBLIC = new Set([
   'GET /health',
   'GET /ready',
-  // Development-only visual test harness registered by server.ts when NODE_ENV !== 'production'.
-  // The onRoute hook fails closed on any unmapped route: without this entry the API cannot boot.
+  // Development-only test harness (server.ts, NODE_ENV !== 'production'); the fail-closed onRoute hook needs this entry.
   'GET /',
   'POST /auth/login',
   // Refresh/logout must remain callable after an access token expires. Their handlers validate and
@@ -510,6 +509,7 @@ route('Cash / Bank/Account Opening Bal', [
 ]);
 route('Cash / Bank/Fine JV (metal transfer)', [
   'POST /fine-jv',
+  'GET /fine-jv/list',
   'GET /fine-jv/:vchNo',
   'GET /fine-jv/:vchNo/print',
   'PUT /fine-jv/:vchNo',

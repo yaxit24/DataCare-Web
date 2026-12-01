@@ -69,6 +69,22 @@ export interface VoucherRow {
  */
 const LEGACY_HEADERS: Record<string, readonly string[]> = { CASH_DATA: ['PAY_DATA'] };
 
+/**
+ * B109: is this book a FINE JV book? Fine Jv saves its weight in CONTRA_DATA.CR_FINE / DR_FINE and zero in the money
+ * columns (TR_CONTRA.cs:2786-2795), so the list of such a book totals the fines, as its F1 help does
+ * (TR_CONTRA.cs:3140 sums CR_FINE and DR_FINE).
+ */
+async function isFineJvBook(tx: any, scope: VoucherListScope, book: string): Promise<boolean> {
+  const rows: Array<{ main: string }> = await tx.$queryRawUnsafe(
+    `SELECT upper(btrim(coalesce("MAIN_BOOK",''))) main FROM "BOOK_DATA"
+      WHERE "CO_CODE"=$1 AND "LC_CODE"=$2 AND "CO_BOOK"=$3 ORDER BY row_id LIMIT 1`,
+    scope.coCode,
+    scope.lcCode,
+    book,
+  );
+  return rows[0]?.main === 'FINE JV';
+}
+
 async function listOneTable(
   tx: any,
   scope: VoucherListScope,
@@ -97,16 +113,22 @@ async function listOneTable(
   const nameSel = cols.has('AC_NAME') ? '"AC_NAME"' : `''`;
   const typeSel = cols.has('VCH_TYPE') ? `coalesce("VCH_TYPE",'')` : `''`;
   const acSel = cols.has('AC_CODE') ? `coalesce("AC_CODE",'')` : `''`;
+  // B109: a Fine Jv voucher moves weight, not money: its total is the summed debit fine, which equals the summed credit
+  // fine (the F1 help shows both sums, TR_CONTRA.cs:3140). Every other CONTRA_DATA book keeps the money total below.
+  const fineJv =
+    table === 'CONTRA_DATA' && cols.has('DR_FINE') && (await isFineJvBook(tx, scope, book));
   // CONTRA_DATA (contra, fine JV, journal) has no amount column; each money voucher is a set of one-sided
   // DR_AMT / CR_AMT rows. Its total is the amount transferred, the voucher's summed debits (the desktop voucher
   // list selects SUM(CR_AMT) and SUM(DR_AMT), TR_CONTRA.cs:3140-3144). Compute it before DISTINCT ON.
   const amtSel = amtCol
     ? `coalesce(NULLIF(${qid(amtCol)}::text,'')::numeric,0)::float`
-    : table === 'SL_ORD_ADJ'
-      ? `coalesce(sum(coalesce(NULLIF("ORD_AMT"::text,'')::numeric,0)) OVER (PARTITION BY "VCH_NO"),0)::float`
-      : cols.has('DR_AMT')
-        ? `coalesce(sum(coalesce(NULLIF("DR_AMT"::text,'')::numeric,0)) OVER (PARTITION BY "VCH_NO"),0)::float`
-        : '0::float';
+    : fineJv
+      ? `coalesce(sum(coalesce(NULLIF("DR_FINE"::text,'')::numeric,0)) OVER (PARTITION BY "VCH_NO"),0)::float`
+      : table === 'SL_ORD_ADJ'
+        ? `coalesce(sum(coalesce(NULLIF("ORD_AMT"::text,'')::numeric,0)) OVER (PARTITION BY "VCH_NO"),0)::float`
+        : cols.has('DR_AMT')
+          ? `coalesce(sum(coalesce(NULLIF("DR_AMT"::text,'')::numeric,0)) OVER (PARTITION BY "VCH_NO"),0)::float`
+          : '0::float';
   const dateSel = cols.has('VCH_DATE') ? `"VCH_DATE"::text` : 'NULL';
   // The header table can hold several rows per voucher (party leg + tax + old-gold components share one
   // VCH_NO). The desktop voucher navigator lists ONE row per voucher, so collapse with DISTINCT ON and
