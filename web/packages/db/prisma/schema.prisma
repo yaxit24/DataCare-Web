@@ -1214,6 +1214,7 @@ model CASH_DATA {
   CLR_DATE       DateTime? @db.Date
   USER_UPDATE    String?   @db.VarChar(1)
   USER_DELETE    String?   @db.VarChar(1)
+  RE_TRFR        String?   @db.VarChar(1)
   BANK_CHARGES   Float?
   MOB_ENTRY_SAVE String?   @db.VarChar(255)
 

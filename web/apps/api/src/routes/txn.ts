@@ -106,6 +106,8 @@ import {
 import { sendVoucherDocument, resolvePrintScope } from '../modules/documents/voucherPrint.js';
 import { karigarIssueData, karigarIssueHtml } from '../modules/manufacturing/karigarVoucher.js';
 import { financeVoucherData, financeVoucherHtml } from '../modules/finance/financeVoucher.js';
+import { financeCopyRefusal, financeVoucherCopy } from '../modules/finance/cashBankCheque.js';
+import { registerCashBankGridRoutes } from './cashBankGrid.js';
 import { dhrnIssueData, dhrnIssueHtml } from '../modules/dhrn/dhrnReceipt.js';
 import {
   DocumentScopeError,
@@ -156,7 +158,6 @@ import {
   deleteReceiptLines,
   deletePaymentLines,
 } from '../modules/finance/finance.js';
-import { renderCheque } from '../modules/finance/chequePrint.js';
 import {
   issueDhrn,
   receiveDhrn,
@@ -1099,6 +1100,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
     standardDocumentCopy,
   };
   registerCrmRoutes(app, extraRouteHelpers);
+  registerCashBankGridRoutes(app, { ...extraRouteHelpers, documentScope });
   registerLoanInterestRoutes(app, extraRouteHelpers);
   registerVoucherNavigationRoutes(app, extraRouteHelpers);
   registerPartyOpeningRoutes(app, extraRouteHelpers, formMutationCapabilities);
@@ -2406,6 +2408,8 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
 
   app.get('/finance/receipt-voucher', auth, async (req, reply) => {
     const q = req.query as any;
+    const copy = financeVoucherCopy(q.copy);
+    if (copy === null) return reply.code(400).send(financeCopyRefusal);
     const scope = documentScope(req, reply);
     if (!scope) return reply;
     const data = await financeVoucherData(prisma, 'receipt', scope);
@@ -2413,6 +2417,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
     const html = financeVoucherHtml('receipt', data.header, data.lines, {
       company: data.company,
       party: data.party,
+      copy,
     });
     return sendVoucherDocument(reply, html, {
       format: q.format,
@@ -2422,6 +2427,8 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
 
   app.get('/finance/payment-voucher', auth, async (req, reply) => {
     const q = req.query as any;
+    const copy = financeVoucherCopy(q.copy);
+    if (copy === null) return reply.code(400).send(financeCopyRefusal);
     const scope = documentScope(req, reply);
     if (!scope) return reply;
     const data = await financeVoucherData(prisma, 'payment', scope);
@@ -2429,6 +2436,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
     const html = financeVoucherHtml('payment', data.header, data.lines, {
       company: data.company,
       party: data.party,
+      copy,
     });
     return sendVoucherDocument(reply, html, {
       format: q.format,
@@ -2747,19 +2755,6 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
     if (!guard(req, reply, 'update')) return;
     return run(reply, 200, () =>
       editPayment(prisma, paymentInput(req, body(req)), (req.params as any).vchNo),
-    );
-  });
-  app.get('/finance/cheque-print', auth, async (req, reply) => {
-    const qy = (req.query as any) || {};
-    return reply.type('text/html').send(
-      renderCheque({
-        payee: String(qy.payee ?? ''),
-        amount: Number(qy.amount ?? 0),
-        date: qy.date,
-        chqNo: qy.chqNo,
-        acPayee: qy.acPayee === 'true' || qy.acPayee === '1',
-        autoPrint: qy.autoPrint === 'true' || qy.autoPrint === '1',
-      }),
     );
   });
   app.post('/receipts/multi', auth, async (req, reply) => {

@@ -278,4 +278,9 @@ export const EXPECTED_MIGRATIONS: ReadonlyArray<{
     name: '20261201100000_contra_data_re_trfr',
     checksum: '2654b6c2099329c65859d50422885c9d40f236215f3e8f1b88806ffb41fc96ad',
   },
+  {
+    // WP-V1 (G102): CASH_DATA.RE_TRFR, the TR_CASH data-transfer flag a reopened voucher carries (TR_CASH.cs:2767, :3051).
+    name: '20261201120000_cash_data_re_trfr',
+    checksum: 'b6faf2bd23f90839580993928c9bdf09b8841a8cacf5db4fe25cd4664870b3f6',
+  },
 ];

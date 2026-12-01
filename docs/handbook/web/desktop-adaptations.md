@@ -201,6 +201,29 @@ because the voucher will be stamped with the server's clock (`voucherTimestamp`)
 The desktop shows row 1's Sum CrFine and Sum DrFine (`TR_CONTRA.cs:2467-2513`). The web does the same, and row 1 then
 follows the other rows (its own side holds the net that a save sends), because the web grid keeps one fine per row.
 
+## Cash/Bank grid edit, cheques and print copies (WP-V1)
+
+- **Grid edit.** TR_CASH opens a saved voucher into its grid and Save in edit mode rewrites the whole grid
+  (`TR_CASH.cs:2742-2834`, `:2995-3069`). The web does the same through `PUT /receipts|payments/multi/:vchNo`: the
+  request is the grid, a cell it omits is empty, and the voucher keeps its number, hidden number, user and time.
+- **Cheque print.** `btnChqPrint` (`TR_CASH.cs:3641-3697`) is visible on BANK PAY only and prints
+  `ChqPrint<book>.RPT`, one cheque per CASH_DATA row (payee CHQ_PRINT_NAME, REC_AMT, upper-case words, VCH_DATE).
+  The web shows **Print Cheques** on any payment in the bank layout and prints a web cheque slip (D8). A row with a zero
+  amount prints no cheque, a row saved without a Chq Ac Name prints the account name, and the slip says "A/c Payee Only".
+- **Copy labels.** The desktop's print dialog can print both CUSTOMER COPY and ACCOUNT COPY in one go
+  (`TR_CASH.cs:3283-3300`); the web picks one label per print ("Plain" prints no label, as before).
+- **Clearing Dt** is a native date box in the grid; empty saves the voucher date as the desktop does.
+- **Bank books (B106).** A web-provisioned company now gets the desktop's BANK REC and BANK PAY books (BKR, BKP; slot 1
+  BANK, slot 2 KASAR; BOOK_TBL_NAME CASH_DATA, MS_UPDATE.cs:7821), and the Bank Received / Bank Payment menus pick
+  them. A desktop CASH or BANK book always settles to its slot 1, as Cash_Ledr / Bank_Ledr do (Ac_Ledr.cs:565-610); the
+  screen hides the bank picker for them. Only the web's generic RECEIPT / PAYMENT books (D17 card/UPI) still ask for
+  the bank account and keep it in REC_AC_CODE.
+- **F1 list (B107)** opens in the page under the form, one line per CASH_DATA row (TR_CASH.cs:3406-3434), instead of
+  the MS_HELP dialog (the shared dialog is X06, WP-X2).
+- **Print after save (G101).** TR_CASH clears the form and runs BtnPrint_Click after every save (TR_CASH.cs:3098-3104);
+  the web keeps the saved confirmation and shows the voucher print in the page (as Contra does). The MS_PRINT
+  print/preview choice and printer settings are a local-printer mechanic (plan §1).
+
 ## Sales Invoice tax cell (B100)
 
 The desktop keeps a bill's tax by code: CLEAR_DATA opens a T book (or any book when `CO_SET_NEW.ESTMATE_TAX` is 'Y')
@@ -221,8 +244,8 @@ entry on a T book while the bill has a tax. The deliberate differences:
 - **The default needs a header row.** CLEAR_DATA takes the name and rate from `Rows[0]` of any `TAX_MAST` row of the
   code, with no `SR_NO` filter (`TR_SALE.cs:14170-14175`). The web opens with the default only when the code has its
   header row (`SR_NO = 0`); otherwise the bill opens with no tax, as when the code is missing (`:14172`). Every code the
-  Tax master saves has one (`MS_TAX.cs:1871` writes `SR_NO = 0`), and the G82 migration (`20261002010000_tax_mast_parent_row`)
-  gives one to a legacy single-row GST code 10 to 14.
+  Tax master saves has one (`MS_TAX.cs:1871` writes `SR_NO = 0`), and the G82 migration
+  (`20261002010000_tax_mast_parent_row`) gives one to a legacy single-row GST code 10 to 14.
 - **No list yet.** A new bill holds no tax until the book's list answers (`GET /sales/taxes`); when the list cannot be
   read the page says why and the bill stays without tax. The desktop reads `TAX_MAST` directly in CLEAR_DATA, so it
   has no such state.

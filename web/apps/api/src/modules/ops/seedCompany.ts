@@ -329,6 +329,34 @@ const BOOKS: {
       { srNo: 2, acCode: 'KASAR' },
     ],
   },
+  // B106 (WP-V1): the Bank Received and Bank Payment menus open a BANK REC / BANK PAY book (MDI_FORM.cs:8052-8099)
+  // and Bank_Ledr settles every voucher to its BOOK_DETL slot 1 (Ac_Ledr.cs:585-610), slot 2 kasar, slot 3 bank
+  // charges when configured. BOOK_TBL_NAME CASH_DATA (MS_UPDATE.cs:7821). The operator re-points slot 1 to the
+  // company's own bank in Books.
+  {
+    book: 'BKR',
+    name: 'Bank Received',
+    mainBook: 'BANK REC',
+    inout: 'I',
+    acCode: 'BANK',
+    table: 'CASH_DATA',
+    slots: [
+      { srNo: 1, acCode: 'BANK' },
+      { srNo: 2, acCode: 'KASAR' },
+    ],
+  },
+  {
+    book: 'BKP',
+    name: 'Bank Payment',
+    mainBook: 'BANK PAY',
+    inout: 'O',
+    acCode: 'BANK',
+    table: 'CASH_DATA',
+    slots: [
+      { srNo: 1, acCode: 'BANK' },
+      { srNo: 2, acCode: 'KASAR' },
+    ],
+  },
   // N198 (G207): Order_Ledr debits slot 1 with the cash advance (Ac_Ledr.cs:28-35) and Order_Rojmel names it as the
   // advance contra (Ac_Rojmel.cs:11). On the real data every cash leg 02 of book 020 is 00001 CASH ON HAND.
   {
