@@ -172,6 +172,23 @@ type Cookie = string;
       )
     ).map((row) => `${row.sr}:${row.rec}`);
 
+  const barFlags = async (tag: string) =>
+    (
+      await query<Array<{ apr: string; transfer: string }>>(
+        `SELECT "APR_ISU" apr,"APP_TRFR" transfer FROM "BAR_DETL" WHERE tenant_id=$1 AND "TAG_NO"=$2`,
+        tenantId,
+        tag,
+      )
+    ).map((row) => `${row.apr}/${row.transfer}`);
+  const returnStock = (vchNo: string) =>
+    query<Array<Record<string, unknown>>>(
+      `SELECT "TAG_NO" tag,"TR_TYPE" tr,"ITM_SIGN" sign,"BOOK_NAME" book FROM "MAIN_STOCK"
+        WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3 ORDER BY "SR_NO","ISR_NO"`,
+      tenantId,
+      RETURN_BOOK,
+      vchNo,
+    );
+
   beforeAll(async () => {
     assertIsolatedTestDatabase();
     owner = new PrismaClient({ datasources: { db: { url: process.env.MIGRATE_DATABASE_URL } } });
@@ -479,7 +496,14 @@ type Cookie = string;
     ]);
     expect(await isuRec(first)).toEqual(['1:N', '2:Y']);
     expect(await isuRec(second)).toEqual(['1:Y']);
-
+    // :6416 clears BAR_DETL.APR_ISU and APP_TRFR of every returned tag; Apr_Rtn_Stk writes I/+ (Ac_Stock.cs:60-85).
+    expect(await barFlags(TAGS[0])).toEqual(['Y/N']);
+    expect(await barFlags(TAGS[1])).toEqual(['N/N']);
+    expect(await barFlags(TAGS[2])).toEqual(['N/N']);
+    expect(await returnStock(voucherNo)).toEqual([
+      { tag: TAGS[1], tr: 'I', sign: '+', book: 'APR RTN' },
+      { tag: TAGS[2], tr: 'I', sign: '+', book: 'APR RTN' },
+    ]);
     const view = await admin('GET', `/tour/return/${voucherNo}?coBook=${RETURN_BOOK}`);
     expect(view.statusCode, view.body).toBe(200);
     const opened = view.json() as { origVchNo: string; lines: any[] };
@@ -513,13 +537,46 @@ type Cookie = string;
       diffTenant(unchangedBefore, await snapshotTenant(owner, tenantId, BUSINESS_TABLES)),
     ).toEqual(NO_CHANGE);
 
+    // Edit: drop the line of issue 2. The edit first reopens every source (:6666) and then closes the kept lines
+    // again (:6414), so issue 2 is open and its tag is back on approval; issue 1 line 2 stays returned.
+    const edited = await admin('PUT', `/tour/return/${voucherNo}`, {
+      coBook: RETURN_BOOK,
+      vchDate: DAY,
+      partyAc: PARTY,
+      origVchNo: '',
+      expectedVersion: version,
+      lines: [opened.lines[0]].map((line) => ({
+        oldSrNo: line.oldSrNo,
+        origSrNo: line.origSrNo,
+        itCode: line.itCode,
+        tagNo: line.tagNo,
+        vchSrno: line.vchSrno,
+        isuNo: line.isuNo,
+        isuYrcd: line.isuYrcd,
+        isuDbcd: line.isuDbcd,
+      })),
+    });
+    expect(edited.statusCode, edited.body).toBe(200);
+    const editedVersion = (edited.json() as { version: string }).version;
+    expect(await isuRec(first)).toEqual(['1:N', '2:Y']);
+    expect(await isuRec(second)).toEqual(['1:N']);
+    expect(await barFlags(TAGS[1])).toEqual(['N/N']);
+    expect(await barFlags(TAGS[2])).toEqual(['Y/N']);
+    expect(await returnStock(voucherNo)).toEqual([
+      { tag: TAGS[1], tr: 'I', sign: '+', book: 'APR RTN' },
+    ]);
+
     const removed = await admin(
       'DELETE',
-      `/tour/return/${voucherNo}?coBook=${RETURN_BOOK}&expectedVersion=${version}`,
+      `/tour/return/${voucherNo}?coBook=${RETURN_BOOK}&expectedVersion=${editedVersion}`,
     );
     expect(removed.statusCode, removed.body).toBe(200);
     expect(await isuRec(first)).toEqual(['1:N', '2:N']);
     expect(await isuRec(second)).toEqual(['1:N']);
+    // :6674-6680: the delete puts every returned tag back on approval.
+    expect(await barFlags(TAGS[1])).toEqual(['Y/N']);
+    expect(await barFlags(TAGS[2])).toEqual(['Y/N']);
+    expect(await returnStock(voucherNo)).toEqual([]);
     const [left] = await query<Array<{ n: number }>>(
       `SELECT count(*)::int n FROM "APR_DETL" WHERE tenant_id=$1 AND "CO_BOOK"=$2`,
       tenantId,
@@ -528,28 +585,137 @@ type Cookie = string;
     expect(left!.n).toBe(0);
   });
 
-  it('exports the voucher grid to Excel only with the print right', async () => {
+  it('clears a saved Isu No when the edit sends it blank (tIsuNo.Text, TR_APR_ISU.cs:6133)', async () => {
     const first = await issue(PARTY, [tagLine(0)]);
-    const response = await admin('GET', `/tour/${first}/export.xlsx?coBook=${ISSUE_BOOK}`);
-    expect(response.statusCode, response.body).toBe(200);
-    expect(response.headers['content-type']).toContain('spreadsheetml');
-    expect(response.rawPayload.subarray(0, 2).toString()).toBe('PK');
-    const denied = await request(
-      viewerCookie,
-      'GET',
-      `/tour/${first}/export.xlsx?coBook=${ISSUE_BOOK}`,
+    const created = await admin('POST', '/tour/return', {
+      coBook: RETURN_BOOK,
+      origBook: ISSUE_BOOK,
+      origYear: YEAR,
+      origVchNo: first,
+      vchDate: DAY,
+      partyAc: PARTY,
+      lines: [{ origSrNo: 1, itCode: ITEM, tagNo: TAGS[0], vchSrno: SRNO }],
+    });
+    expect(created.statusCode, created.body).toBe(201);
+    const { voucherNo, version } = created.json() as { voucherNo: string; version: string };
+    const header = () =>
+      query<Array<Record<string, unknown>>>(
+        `SELECT "ISU_NO" no,"ISU_YRCD" yr,"ISU_DBCD" book FROM "APR_DATA"
+          WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3`,
+        tenantId,
+        RETURN_BOOK,
+        voucherNo,
+      );
+    expect(await header()).toEqual([{ no: first, yr: YEAR, book: ISSUE_BOOK }]);
+    const opened = (
+      await admin('GET', `/tour/return/${voucherNo}?coBook=${RETURN_BOOK}`)
+    ).json() as {
+      lines: any[];
+    };
+    const line = opened.lines[0];
+    const cleared = await admin('PUT', `/tour/return/${voucherNo}`, {
+      coBook: RETURN_BOOK,
+      vchDate: DAY,
+      partyAc: PARTY,
+      origVchNo: '',
+      expectedVersion: version,
+      lines: [
+        {
+          oldSrNo: line.oldSrNo,
+          origSrNo: line.origSrNo,
+          itCode: line.itCode,
+          tagNo: line.tagNo,
+          vchSrno: line.vchSrno,
+          isuNo: line.isuNo,
+          isuYrcd: line.isuYrcd,
+          isuDbcd: line.isuDbcd,
+        },
+      ],
+    });
+    expect(cleared.statusCode, cleared.body).toBe(200);
+    expect(await header()).toEqual([{ no: null, yr: null, book: null }]);
+    // The line keeps its own source and the issue line stays returned.
+    const [detail] = await query<Array<Record<string, unknown>>>(
+      `SELECT "ISU_NO" no,"ISU_SRNO"::int sr FROM "APR_DETL" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3`,
+      tenantId,
+      RETURN_BOOK,
+      voucherNo,
     );
-    expect(denied.statusCode).toBe(403);
-    expect((await admin('GET', `/tour/99999/export.xlsx?coBook=${ISSUE_BOOK}`)).statusCode).toBe(
-      404,
-    );
+    expect(detail).toEqual({ no: first, sr: 1 });
+    expect(await isuRec(first)).toEqual(['1:Y']);
   });
 
-  it('shows the line tag picture only for a tag on an approval voucher', async () => {
-    await issue(PARTY, [tagLine(0)]);
-    const url = (tag: string, serial: number) =>
-      `/tour/image?coBook=${ISSUE_BOOK}&tagNo=${tag}&vchSrno=${serial}`;
-    expect((await admin('GET', url(TAGS[0], SRNO))).statusCode).toBe(404);
+  it('returns an open line of an Approval Isu book that is no longer in use (CUR_USE N)', async () => {
+    const first = await issue(PARTY, [tagLine(0)]);
+    await exec(
+      `UPDATE "BOOK_DATA" SET "CUR_USE"='N' WHERE tenant_id=$1 AND "CO_CODE"='01' AND "CO_BOOK"=$2`,
+      tenantId,
+      ISSUE_BOOK,
+    );
+    try {
+      // btnIsuNo_Click (:7572) and the Tag No scan (:4749) take any APR ISU book; Save checks no book state.
+      const pending = await admin('GET', `/tour/return/pending-issues?coBook=${RETURN_BOOK}`);
+      expect((pending.json() as Array<{ vchNo: string }>).map((row) => row.vchNo)).toEqual([first]);
+      const created = await admin('POST', '/tour/return', {
+        coBook: RETURN_BOOK,
+        vchDate: DAY,
+        partyAc: PARTY,
+        lines: [
+          {
+            origSrNo: 1,
+            itCode: ITEM,
+            tagNo: TAGS[0],
+            vchSrno: SRNO,
+            isuNo: first,
+            isuYrcd: YEAR,
+            isuDbcd: ISSUE_BOOK,
+          },
+        ],
+      });
+      expect(created.statusCode, created.body).toBe(201);
+      expect(await isuRec(first)).toEqual(['1:Y']);
+    } finally {
+      await exec(
+        `UPDATE "BOOK_DATA" SET "CUR_USE"='Y' WHERE tenant_id=$1 AND "CO_CODE"='01' AND "CO_BOOK"=$2`,
+        tenantId,
+        ISSUE_BOOK,
+      );
+    }
+  });
+
+  it('exports the grid on the screen to Excel, saved or not, only with the print right', async () => {
+    const lines = [{ ...tagLine(0), fineWt: 9.16 }, { ...tagLine(1) }];
+    const response = await admin('POST', '/tour/excel', { coBook: ISSUE_BOOK, lines });
+    expect(response.statusCode, response.body).toBe(200);
+    const sheet = response.json() as { fileName: string; contentType: string; data: string };
+    expect(sheet.contentType).toContain('spreadsheetml');
+    expect(sheet.fileName).toMatch(/\.xlsx$/);
+    const bytes = Buffer.from(sheet.data, 'base64');
+    expect(bytes.subarray(0, 2).toString()).toBe('PK');
+    // Nothing was saved: the export is a read.
+    const [saved] = await query<Array<{ n: number }>>(
+      `SELECT count(*)::int n FROM "APR_DATA" WHERE tenant_id=$1`,
+      tenantId,
+    );
+    expect(saved!.n).toBe(0);
+    const denied = await request(viewerCookie, 'POST', '/tour/excel', {
+      coBook: ISSUE_BOOK,
+      lines,
+    });
+    expect(denied.statusCode).toBe(403);
+    // The menu's own book family only.
+    expect((await admin('POST', '/tour/excel', { coBook: RETURN_BOOK, lines })).statusCode).toBe(
+      400,
+    );
+    expect(
+      (await admin('POST', '/tour/excel', { coBook: ISSUE_BOOK, lines: [{ ...tagLine(0), x: 1 }] }))
+        .statusCode,
+    ).toBe(400);
+  });
+
+  it('shows the line picture: a picked tag before save, the design image, and only on the menu book', async () => {
+    const url = (query: Record<string, string>, book = ISSUE_BOOK) =>
+      `/tour/image?${new URLSearchParams({ coBook: book, ...query }).toString()}`;
     for (const [index, tag] of TAGS.entries())
       await saveEntityImage(
         runtime,
@@ -563,11 +729,65 @@ type Cookie = string;
         },
         { data: JPEG.toString('base64'), mimeType: 'image/jpeg', user: ADMIN },
       );
-    const shown = await request(viewerCookie, 'GET', url(TAGS[0], SRNO));
-    expect(shown.statusCode, shown.body).toBe(200);
-    expect(shown.headers['content-type']).toBe('image/jpeg');
-    expect(Buffer.compare(shown.rawPayload, JPEG)).toBe(0);
-    // A tag that is on no approval voucher is not opened by the approval right.
-    expect((await admin('GET', url(TAGS[1], SRNO + 1))).statusCode).toBe(404);
+    // A tag picked on a new issue has a BAR_DETL source and no approval line yet (:7081-7167 runs on row change).
+    const unsaved = await request(
+      viewerCookie,
+      'GET',
+      url({ tagNo: TAGS[0], vchSrno: String(SRNO) }),
+    );
+    expect(unsaved.statusCode, unsaved.body).toBe(200);
+    expect(unsaved.headers['content-type']).toBe('image/jpeg');
+    expect(Buffer.compare(unsaved.rawPayload, JPEG)).toBe(0);
+    // A tag that is on no approval line and no BAR_DETL tag of this location is not opened.
+    expect((await admin('GET', url({ tagNo: 'NOSUCH', vchSrno: '1' }))).statusCode).toBe(404);
+    // The menu's book is checked like the other helps.
+    expect(
+      (await admin('GET', url({ tagNo: TAGS[0], vchSrno: String(SRNO) }, RETURN_BOOK))).statusCode,
+    ).toBe(400);
+
+    // Design image (:7033-7065): a line with a design and an image id other than 'N' shows the design picture.
+    await exec(
+      `INSERT INTO "DESIGN_DETL"(tenant_id,"CO_CODE","BOOK_NAME","PR_CODE","SR_NO","DESIGN_NO","DESIGN_IMG_ID")
+       VALUES ($1,'01','DESIGN BOOK','AP',1,'D-1','APH-DIMG')`,
+      tenantId,
+    );
+    try {
+      const png = Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+        'base64',
+      );
+      await saveEntityImage(
+        runtime,
+        {
+          tenantId,
+          coCode: '01',
+          lcCode: '',
+          entityType: 'DESIGN',
+          entityKey: 'APH-DIMG',
+          instance: 0,
+          imageType: 'D',
+          requireDesignParent: true,
+        },
+        { data: png.toString('base64'), mimeType: 'image/png', user: ADMIN },
+      );
+      const design = await admin(
+        'GET',
+        url({ tagNo: TAGS[0], vchSrno: String(SRNO), designNo: 'D-1', designImageId: 'APH-DIMG' }),
+      );
+      expect(design.statusCode, design.body).toBe(200);
+      expect(design.headers['content-type']).toBe('image/png');
+      // 'N' (the desktop column default) or a blank id falls back to the tag picture.
+      for (const id of ['N', ''])
+        expect(
+          (
+            await admin(
+              'GET',
+              url({ tagNo: TAGS[0], vchSrno: String(SRNO), designNo: 'D-1', designImageId: id }),
+            )
+          ).headers['content-type'],
+        ).toBe('image/jpeg');
+    } finally {
+      await exec(`DELETE FROM "DESIGN_DETL" WHERE tenant_id=$1`, tenantId);
+    }
   });
 });

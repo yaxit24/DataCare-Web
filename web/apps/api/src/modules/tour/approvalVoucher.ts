@@ -664,13 +664,14 @@ async function edit(
       if (kind === 'issue') lines = await resolveIssueTagsTx(tx, scope, lines);
       else {
         const sent = mergedInput as TourReturnInput;
-        // A saved voucher keeps its Isu No when the edit does not send one (TR_APR_ISU.cs:6133).
+        // Save writes tIsuNo.Text as it is (TR_APR_ISU.cs:6133): a sent blank clears the Isu No; only an edit that
+        // does not send the field keeps the saved one.
+        const kept = sent.origVchNo === undefined;
         const rtn: TourReturnInput = {
           ...sent,
-          origBook: text(sent.origBook) || current.view.origBook,
-          origYear: text(sent.origYear) || current.view.origYear,
-          origVchNo:
-            (sent.origVchNo != null && String(sent.origVchNo).trim()) || current.view.origVchNo,
+          origBook: kept ? current.view.origBook : text(sent.origBook),
+          origYear: kept ? current.view.origYear : text(sent.origYear),
+          origVchNo: kept ? current.view.origVchNo : sent.origVchNo,
         };
         lines = await sourceLinesTx(tx, scope, { ...rtn, lines }, true);
         lines = await resolveStoneItemsTx(tx, scope, lines);

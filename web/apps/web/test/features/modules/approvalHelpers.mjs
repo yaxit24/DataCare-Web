@@ -207,12 +207,18 @@ export async function pickIssue(page, issue, { answer = true } = {}) {
     page.getByTestId('approval-return-issue-f1').click(),
   ]);
   const help = page.getByRole('dialog', { name: 'Pending Approval Issues', exact: true });
+  // The pick fills Isu No, Year and Book and returns to Isu No (TR_APR_ISU.cs:7582-7595); Enter imports (:7599).
+  await help
+    .locator(`tr[data-row-key="${YEAR}/${ISSUE_BOOK}/${issue.voucherNo}"]`)
+    .getByRole('button')
+    .click();
+  const box = label(page, 'Isu No');
+  await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Isu No');
+  assert.equal(await box.inputValue(), issue.voucherNo);
+  assert.equal(await label(page, 'Isu Book').inputValue(), ISSUE_BOOK);
   await Promise.all([
     page.waitForResponse((r) => isApi(r, 'GET', '/tour/return/source')),
-    help
-      .locator(`tr[data-row-key="${YEAR}/${ISSUE_BOOK}/${issue.voucherNo}"]`)
-      .getByRole('button')
-      .click(),
+    box.press('Enter'),
   ]);
   return () => prompt;
 }

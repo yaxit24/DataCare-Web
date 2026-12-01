@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { formatDesktopDate, round, toIsoDate } from '@datacare/core';
-import { ApiError, del, get, getDownload, postCommand, put } from '../lib/api';
+import { ApiError, del, get, post, postCommand, put } from '../lib/api';
 import { useIdempotencyKey } from '../lib/idempotencyKey';
 import { todayLocal } from '../lib/localDate';
 import { useBusinessScope } from './BusinessScope';
@@ -277,15 +277,24 @@ export default function ApprovalVoucherForm({
 
   /** btnExel_Click (TR_APR_ISU.cs:8194-8290): the voucher's grid as an Excel sheet, behind the print right. */
   async function exportExcel() {
-    if (!loadedNo) return;
+    if (!coBook) return;
     try {
-      const { blob, filename } = await getDownload(
-        `${route}/${encodeURIComponent(loadedNo)}/export.xlsx?coBook=${encodeURIComponent(coBook)}`,
+      // The grid on the screen, saved or not (btnExel writes MSG's own rows, :8213-8245).
+      const sheet = await post<{ fileName: string; contentType: string; data: string }>(
+        `${route}/excel`,
+        {
+          coBook,
+          lines: lines
+            .map((line, index) => ({ line, index }))
+            .filter(({ line }) => line.itCode.trim())
+            .map(({ line, index }) => approvalLineInput(line, sub.inputsFor(index))),
+        },
       );
-      const url = URL.createObjectURL(blob);
+      const bytes = Uint8Array.from(atob(sheet.data), (char) => char.charCodeAt(0));
+      const url = URL.createObjectURL(new Blob([bytes], { type: sheet.contentType }));
       const link = document.createElement('a');
       link.href = url;
-      link.download = filename || `approval-${kind}-${loadedNo}.xlsx`;
+      link.download = sheet.fileName;
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -401,7 +410,7 @@ export default function ApprovalVoucherForm({
             <span className="muted" style={{ paddingBottom: 6 }} aria-label="Vch Day">
               {dayName}
             </span>
-            {returning && source.header(!!loadedNo)}
+            {returning && source.header()}
             <VoucherNumberNote note={numberKeys.note} />
           </div>
           <div className="row" style={{ alignItems: 'flex-end' }}>
@@ -476,6 +485,8 @@ export default function ApprovalVoucherForm({
             coBook={coBook}
             tagNo={active.tagNo}
             vchSrno={active.vchSrno}
+            designNo={active.designNo}
+            designImageId={active.designImageId}
           />
         </div>
         <div className="toolbar voucher-actions" role="toolbar" aria-label="Voucher actions">
@@ -513,7 +524,7 @@ export default function ApprovalVoucherForm({
             data-testid={`approval-${kind}-excel`}
             className="ghost"
             onClick={() => void exportExcel()}
-            disabled={!loadedNo}
+            disabled={!coBook}
           >
             Exel
           </button>

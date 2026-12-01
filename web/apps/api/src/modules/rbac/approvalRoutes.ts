@@ -10,7 +10,7 @@ export const APPROVAL_ISSUE_ROUTES = [
   'GET /tour/:vchNo/print',
   // F1 voucher list (TR_APR_ISU.cs:6906), Excel export (:8194) and the line picture (:7135).
   'GET /tour/list',
-  'GET /tour/:vchNo/export.xlsx',
+  'POST /tour/excel',
   'GET /tour/image',
 ] as const;
 
@@ -27,7 +27,7 @@ export const APPROVAL_RETURN_ROUTES = [
   'GET /tour/return/pending-issues',
   'GET /tour/return/source',
   'GET /tour/return/pending-tags',
-  'GET /tour/return/:vchNo/export.xlsx',
+  'POST /tour/return/excel',
   'GET /tour/return/image',
 ] as const;
 
@@ -35,6 +35,6 @@ export const APPROVAL_RETURN_ROUTES = [
 export const APPROVAL_PRINT_ROUTES = [
   'GET /tour/:vchNo/print',
   'GET /tour/return/:vchNo/print',
-  'GET /tour/:vchNo/export.xlsx',
-  'GET /tour/return/:vchNo/export.xlsx',
+  'POST /tour/excel',
+  'POST /tour/return/excel',
 ] as const;

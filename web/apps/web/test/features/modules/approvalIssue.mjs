@@ -914,73 +914,115 @@ export const approvalIssue = {
       'export.excel',
       'T16',
       'output',
-      'G26: btnExel_Click (TR_APR_ISU.cs:8194-8290) exports the grid to Excel and refuses without the print right with "You Have No Print Rights.....".',
+      'G26: btnExel_Click (TR_APR_ISU.cs:8194-8290) writes the grid on the screen (MSG headers and rows), saved or not, and refuses without the print right with "You Have No Print Rights.....".',
       async (ctx) => {
         await ensureViewerRight(ctx);
         const tag = await seedApprovalTag(ctx, 'AIX');
-        const created = await createIssue(ctx, tag.tag, 'excel export');
-        await reopenApproval(created.page, 'issue', created.voucherNo);
-        const [download] = await Promise.all([
-          created.page.waitForEvent('download'),
-          created.page.getByTestId('approval-issue-excel').click(),
+        const { page } = await openApproval(ctx);
+        await fillIssue(page, tag.tag, 'excel before save');
+        const before = await approvalWriteCounts(ctx);
+        const [download, response] = await Promise.all([
+          page.waitForEvent('download'),
+          page.waitForResponse((r) => isApi(r, 'POST', '/tour/excel')),
+          page.getByTestId('approval-issue-excel').click(),
         ]);
+        assert.equal(response.status(), 200, await response.text());
+        const sent = response.request().postDataJSON();
+        assert.deepEqual(
+          sent.lines.map((line) => line.tagNo),
+          [tag.tag],
+          'the unsaved grid line is exported',
+        );
         assert.match(download.suggestedFilename(), /\.xlsx$/);
-        const path = await download.path();
-        const bytes = (await import('node:fs')).readFileSync(path);
+        const bytes = (await import('node:fs')).readFileSync(await download.path());
         assert.equal(bytes.subarray(0, 2).toString(), 'PK');
+        assert.deepEqual(await approvalWriteCounts(ctx), before, 'the export saves nothing');
         const viewer = await ctx.session(as(USERS.printViewer.user));
-        await openApproval(ctx, 'issue', viewer);
-        await reopenApproval(viewer.page, 'issue', created.voucherNo);
+        const { page: viewerPage } = await openApproval(ctx, 'issue', viewer);
+        await fillIssue(viewerPage, (await seedApprovalTag(ctx, 'AIX')).tag, 'viewer excel');
         const [refused] = await Promise.all([
-          viewer.page.waitForResponse((r) =>
-            isApi(r, 'GET', `/tour/${created.voucherNo}/export.xlsx`),
-          ),
-          viewer.page.getByTestId('approval-issue-excel').click(),
+          viewerPage.waitForResponse((r) => isApi(r, 'POST', '/tour/excel')),
+          viewerPage.getByTestId('approval-issue-excel').click(),
         ]);
         assert.equal(refused.status(), 403);
-        await viewer.page
+        await viewerPage
           .getByRole('alert')
           .filter({ hasText: 'You Have No Print Rights.....' })
           .waitFor();
         return {
-          observation: `${download.suggestedFilename()} ${bytes.length} bytes; viewer refused`,
-          expected: 'xlsx for a print user, the desktop refusal otherwise',
+          observation: `${download.suggestedFilename()} ${bytes.length} bytes before save; viewer refused`,
+          expected: 'xlsx of the screen grid for a print user, the desktop refusal otherwise',
           output: bytes,
         };
       },
     ),
     C(
-      'image.tag-picture',
+      'image.tag-and-design-picture',
       'T16',
       'read-only',
-      "G25: MSG_RowColChange (TR_APR_ISU.cs:7135-7177) shows the selected line's tag picture (TAG_IMAGE_DATA by TAG_NO and VCH_SRNO); the approval books show it read only (:5649-5653).",
+      "G25: MSG_RowColChange (TR_APR_ISU.cs:7033-7177) runs on every row change: a line with a design and an image id other than 'N' shows the design image (:7033-7065), otherwise the tag picture by TAG_NO and VCH_SRNO (:7081-7167), before save; the approval books show it read only (:5649-5653).",
       async (ctx) => {
-        const tag = await seedApprovalTag(ctx, 'AIG');
         const png = Buffer.from(
           'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
           'base64',
         );
+        const image = (type, key, instance, lc, imageType) =>
+          ctx.owner.$executeRawUnsafe(
+            `INSERT INTO "ENTITY_IMAGE"(tenant_id,"CO_CODE","LC_CODE","ENTITY_TYPE","ENTITY_KEY","INSTANCE",
+               "IMAGE_TYPE","MIME_TYPE","IMAGE_SIZE","IMAGE_BYTES","MAIN_USER")
+             VALUES ($1,'01',$2,$3,$4,$5,$6,'image/png',$7,$8,'e2e')`,
+            TENANT,
+            lc,
+            type,
+            key,
+            instance,
+            imageType,
+            png.length,
+            png,
+          );
+        const plain = await seedApprovalTag(ctx, 'AIG');
+        await image('TAG', plain.tag, plain.serial, '01', 'T');
+        const designed = await seedApprovalTag(ctx, 'AIG');
+        const designId = `E2E-DIMG-${designed.serial}`;
         await ctx.owner.$executeRawUnsafe(
-          `INSERT INTO "ENTITY_IMAGE"(tenant_id,"CO_CODE","LC_CODE","ENTITY_TYPE","ENTITY_KEY","INSTANCE",
-             "IMAGE_TYPE","MIME_TYPE","IMAGE_SIZE","IMAGE_BYTES","MAIN_USER")
-           VALUES ($1,'01','01','TAG',$2,$3,'T','image/png',$4,$5,'e2e')`,
+          `UPDATE "BAR_DETL" SET "DESIGN_NO"='E2E-D1',"DESIGN_IMG_ID"=$3
+            WHERE tenant_id=$1 AND "TAG_NO"=$2`,
           TENANT,
-          tag.tag,
-          tag.serial,
-          png.length,
-          png,
+          designed.tag,
+          designId,
         );
-        const created = await createIssue(ctx, tag.tag, 'image line');
-        await reopenApproval(created.page, 'issue', created.voucherNo);
-        await label(created.page, 'Pcs line 1').focus();
-        const preview = created.page.getByTestId('approval-image-preview');
+        await ctx.owner.$executeRawUnsafe(
+          `INSERT INTO "DESIGN_DETL"(tenant_id,"CO_CODE","BOOK_NAME","PR_CODE","SR_NO","DESIGN_NO","DESIGN_IMG_ID")
+           VALUES ($1,'01','E2E DESIGN',$2,$3,'E2E-D1',$4)`,
+          TENANT,
+          'AP',
+          designed.serial,
+          designId,
+        );
+        await image('DESIGN', designId, 0, '', 'D');
+        const { page } = await openApproval(ctx);
+        await fillIssue(page, plain.tag, 'image line');
+        await label(page, 'Pcs line 1').focus();
+        const preview = page.getByTestId('approval-image-preview');
         await preview.waitFor();
-        assert.ok(
-          await preview.evaluate((img) => img.complete && img.naturalWidth === 1),
-          'the tag picture is drawn',
-        );
-        assert.equal(await created.page.getByTestId('entity-image-select').count(), 0);
-        return { observation: `picture of ${tag.tag} shown`, expected: 'read-only tag picture' };
+        assert.equal(await preview.getAttribute('alt'), `Tag ${plain.tag}`);
+        assert.ok(await preview.evaluate((img) => img.complete && img.naturalWidth === 1));
+        await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+        const second = label(page, 'TagNo line 2');
+        await second.fill(designed.tag);
+        await second
+          .locator('xpath=..')
+          .getByText(designed.tag, { exact: false })
+          .first()
+          .waitFor();
+        await second.press('Enter');
+        await label(page, 'Pcs line 2').focus();
+        await page.locator('[data-testid="approval-image-preview"][alt="Design E2E-D1"]').waitFor();
+        assert.equal(await page.getByTestId('entity-image-select').count(), 0);
+        return {
+          observation: `tag picture of ${plain.tag} and design picture of ${designed.tag}, before save`,
+          expected: 'read-only tag and design pictures',
+        };
       },
     ),
   ],

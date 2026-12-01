@@ -358,39 +358,65 @@ export function approvalExportSheet(title: string, lines: TourIssueLine[]): Xlsx
     }),
   };
 }
-
 /**
- * The picture beside the grid (PicImage, MSG_RowColChange, TR_APR_ISU.cs:7135-7177): on the approval books the
- * desktop only shows the selected line's tag image (TAG_IMAGE_DATA by TAG_NO and VCH_SRNO); capture, select and
- * delete exist only on the karigar-order books (:5649-5653). The tag must be on an approval voucher of this company
- * and location, so the approval right does not open every tag picture.
+ * The picture beside the grid (PicImage, MSG_RowColChange, TR_APR_ISU.cs:7033-7177). When the line has a design
+ * (grid column 8) and a design image id (column 76) other than 'N', the desktop shows the design image (TagImage file
+ * or TAG_IMAGE_DATA with IMAGE_TYPE 'D', :7033-7065) and nothing else; otherwise the line's tag image by TAG_NO and
+ * VCH_SRNO (:7081-7167). Both run on every row change, so a tag picked on a new issue shows its picture before save.
+ * Capture, select and delete exist only on the karigar-order books (:5649-5653).
+ *
+ * The menu's book is checked like every other help (approvalBookTx). A tag is shown only when it is on an approval
+ * line or a BAR_DETL tag of this company and location, so the approval right does not open other pictures. The
+ * web's DESIGN_IMG_ID column is nullable where the desktop's is NOT NULL DEFAULT 'N' (MS_UPDATE.cs, APR_DETL and
+ * BAR_DETL), so a blank id reads as 'N'.
  */
 export async function approvalTagImage(
   prisma: any,
-  scope: { tenantId: string; coCode: string; lcCode: string },
-  tagNo: string,
-  vchSrno: number,
+  scopeInput: VoucherScope,
+  kind: ApprovalKind,
+  line: { tagNo: string; vchSrno: number; designNo?: string; designImageId?: string },
 ): Promise<EntityImageRecord | null> {
-  const tag = text(tagNo);
-  if (!isApprovalTag(tag) || !scope.coCode || !scope.lcCode) return null;
-  const known: unknown[] = await withTxBudget(prisma, scope.tenantId, 'read', (tx: any) =>
-    tx.$queryRawUnsafe(
+  const scope = completeApprovalScope(scopeInput);
+  const tag = text(line.tagNo);
+  const designId = text(line.designImageId) || 'N';
+  const designImage = designId.toUpperCase() !== 'N' && !!text(line.designNo);
+  const known = await withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => {
+    await approvalBookTx(tx, scope, kind);
+    if (designImage || !isApprovalTag(tag)) return false;
+    const rows: unknown[] = await tx.$queryRawUnsafe(
       `SELECT 1 FROM "APR_DETL" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "TAG_NO"=$4
-         AND coalesce("VCH_SRNO",0)::numeric=$5::numeric LIMIT 1`,
+         AND coalesce("VCH_SRNO",0)::numeric=$5::numeric
+       UNION ALL
+       SELECT 1 FROM "BAR_DETL" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "TAG_NO"=$4
+         AND coalesce("VCH_SRNO",0)::numeric=$5::numeric
+       LIMIT 1`,
       scope.tenantId,
       scope.coCode,
       scope.lcCode,
       tag,
-      num(vchSrno),
-    ),
-  );
-  if (!known.length) return null;
+      num(line.vchSrno),
+    );
+    return rows.length > 0;
+  });
+  if (designImage)
+    // Design images are company-wide and keyed by the saved DESIGN_IMG_ID (entityImage.ts, MS_DESIGN_BOOK).
+    return getEntityImage(prisma, {
+      tenantId: scope.tenantId,
+      coCode: scope.coCode,
+      lcCode: '',
+      entityType: 'DESIGN',
+      entityKey: designId,
+      instance: 0,
+      imageType: 'D',
+      requireDesignParent: true,
+    });
+  if (!known) return null;
   return getEntityImage(prisma, {
     tenantId: scope.tenantId,
     coCode: scope.coCode,
     lcCode: scope.lcCode,
     entityType: 'TAG',
     entityKey: tag,
-    instance: num(vchSrno),
+    instance: num(line.vchSrno),
   });
 }

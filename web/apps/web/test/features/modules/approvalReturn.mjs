@@ -816,6 +816,155 @@ export const approvalReturn = {
         return { observation: `picked ${issue.tag} from the help`, expected: 'row filled' };
       },
     ),
+    C(
+      'layout.header-1366',
+      'T01',
+      'read-only',
+      'U06: TR_APR_ISU.cs:1877-1918 keeps Vch No / Vch Date on one row with the book as the banner; on an inward book the Isu No box, its year, book and F1 join that row (:2272-2318, :5671-5677); Location and HD_VCH_NO are hidden (:2206, :2352-2358).',
+      async (ctx) => {
+        const { page } = await openApproval(ctx, 'return');
+        await page.setViewportSize({ width: 1366, height: 768 });
+        try {
+          const box = async (locator) => {
+            const b = await locator.boundingBox();
+            assert.ok(b, 'control is rendered');
+            return b;
+          };
+          const boxes = {
+            vchNo: await box(label(page, 'Vch No')),
+            date: await box(label(page, 'Vch Date')),
+            isuNo: await box(label(page, 'Isu No')),
+            isuYear: await box(label(page, 'Isu Year')),
+            isuBook: await box(label(page, 'Isu Book')),
+            isuF1: await box(page.getByTestId('approval-return-issue-f1')),
+            book: await box(page.getByRole('combobox', { name: 'Configured book', exact: true })),
+            party: await box(label(page, 'Party Code')),
+          };
+          const overlap = (a, b) =>
+            a.x < b.x + b.width &&
+            b.x < a.x + a.width &&
+            a.y < b.y + b.height &&
+            b.y < a.y + a.height;
+          const names = Object.keys(boxes);
+          for (const [i, a] of names.entries())
+            for (const b of names.slice(i + 1))
+              assert.ok(!overlap(boxes[a], boxes[b]), `${a} overlaps ${b}`);
+          for (const name of ['date', 'isuNo', 'isuYear', 'isuBook'])
+            assert.ok(Math.abs(boxes.vchNo.y - boxes[name].y) < 4, `${name} is on the voucher row`);
+          assert.equal(await page.getByText('Location', { exact: true }).count(), 0);
+          assert.equal(await page.getByLabel('Hidden Vch No', { exact: true }).count(), 0);
+          const clipped = await page.evaluate(() =>
+            Array.from(
+              document.querySelectorAll(
+                '[data-testid="approval-return-header"] :is(input, select, button), [role="toolbar"][aria-label="Voucher actions"] :is(input, select, button)',
+              ),
+            )
+              .filter((el) => {
+                const r = el.getBoundingClientRect();
+                return r.width > 0 && r.right > window.innerWidth + 1;
+              })
+              .map((el) => el.getAttribute('aria-label') || el.textContent || el.tagName),
+          );
+          assert.deepEqual(clipped, []);
+          await ctx.shot(page, 'header-1366');
+          return {
+            observation: `Vch No y ${Math.round(boxes.vchNo.y)}, Isu No x ${Math.round(boxes.isuNo.x)}; no overlap, nothing clipped`,
+            expected: 'one voucher row with the Isu No fields, no overlap, no clipped control',
+          };
+        } finally {
+          await page.setViewportSize({ width: 1600, height: 1000 });
+        }
+      },
+    ),
+    C(
+      'navigation.f1-list-and-arrows',
+      'T17',
+      'read-only',
+      'U15: on APR RTN too, BtnF1_Click (TR_APR_ISU.cs:6906-6933) lists the book vouchers, Up opens the next voucher (:7202, BtnLast :7282-7310) and the > button does the same.',
+      async (ctx) => {
+        const first = await createReturn(ctx, await issueFor(ctx, 'ARV'), 'nav return one');
+        const second = await createReturn(ctx, await issueFor(ctx, 'ARV'), 'nav return two', {
+          page: first.page,
+        });
+        const { page } = second;
+        await page.getByTestId('approval-return-new').click();
+        const box = label(page, 'Vch No');
+        await box.focus();
+        await Promise.all([
+          page.waitForResponse((r) => isApi(r, 'GET', '/tour/return/list')),
+          box.press('F1'),
+        ]);
+        const help = page.getByRole('dialog', { name: 'Approval Return Vouchers', exact: true });
+        const row = help.locator(`tr[data-row-key="${first.voucherNo}"]`);
+        const cells = await row.locator('td').allInnerTexts();
+        assert.deepEqual(cells.slice(1, 5), [
+          first.voucherNo,
+          dmy(DAY),
+          'E2E LOCAL CUSTOMER',
+          'NAV RETURN ONE',
+        ]);
+        await Promise.all([
+          page.waitForResponse((r) => isApi(r, 'GET', `/tour/return/${first.voucherNo}`)),
+          row.getByRole('button').click(),
+        ]);
+        await page.getByText(`Loaded voucher ${first.voucherNo}`, { exact: true }).waitFor();
+        await box.focus();
+        await Promise.all([
+          page.waitForResponse((r) => isApi(r, 'GET', `/tour/return/${second.voucherNo}`)),
+          box.press('ArrowUp'),
+        ]);
+        await page.getByText(`Loaded voucher ${second.voucherNo}`, { exact: true }).waitFor();
+        await Promise.all([
+          page.waitForResponse((r) => isApi(r, 'GET', `/tour/return/${first.voucherNo}`)),
+          page.getByTestId('approval-return-previous').click(),
+        ]);
+        await page.getByText(`Loaded voucher ${first.voucherNo}`, { exact: true }).waitFor();
+        await Promise.all([
+          page.waitForResponse((r) => isApi(r, 'GET', `/tour/return/${second.voucherNo}`)),
+          page.getByTestId('approval-return-next').click(),
+        ]);
+        await page.getByText(`Loaded voucher ${second.voucherNo}`, { exact: true }).waitFor();
+        return {
+          observation: `F1 listed ${first.voucherNo}; Up and > opened ${second.voucherNo}; < back`,
+          expected: 'desktop voucher list and neighbour walk on Approval Rtn',
+        };
+      },
+    ),
+    C(
+      'edit.clear-isu-no',
+      'T09',
+      'mutation',
+      'Save writes tIsuNo.Text as it is (TR_APR_ISU.cs:6133): clearing Isu No on a saved return blanks APR_DATA.ISU_NO, ISU_YRCD and ISU_DBCD, while each line keeps its own source (:6178, :6235-6237).',
+      async (ctx) => {
+        const issue = await issueFor(ctx, 'ARZ');
+        const returned = await createReturn(ctx, issue, 'clear isu no');
+        const header = () =>
+          ctx.rows(
+            `SELECT "ISU_NO" no,"ISU_DBCD" book FROM "APR_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='TRR' AND "VCH_NO"=$2`,
+            returned.voucherNo,
+          );
+        assert.deepEqual(await header(), [{ no: issue.voucherNo, book: ISSUE_BOOK }]);
+        await reopenApproval(returned.page, 'return', returned.voucherNo);
+        assert.equal(await label(returned.page, 'Isu No').inputValue(), issue.voucherNo);
+        await label(returned.page, 'Isu No').fill('');
+        const response = await saveApproval(returned.page, 'return', 'PUT');
+        assert.equal(response.status(), 200, await response.text());
+        assert.equal(response.request().postDataJSON().origVchNo, '');
+        const after = await header();
+        assert.deepEqual(after, [{ no: null, book: null }]);
+        const lines = await ctx.rows(
+          `SELECT "ISU_NO" no,"ISU_DBCD" book FROM "APR_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='TRR' AND "VCH_NO"=$2`,
+          returned.voucherNo,
+        );
+        assert.deepEqual(lines, [{ no: issue.voucherNo, book: ISSUE_BOOK }]);
+        return {
+          observation: 'Isu No cleared on the saved return',
+          expected: 'header source blank, line source kept',
+          database: { header: after, lines },
+          downstream: await tagState(ctx, issue.tag),
+        };
+      },
+    ),
   ],
 };
 

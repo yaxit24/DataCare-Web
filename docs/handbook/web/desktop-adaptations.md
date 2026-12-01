@@ -457,11 +457,18 @@ entry on a T book while the bill has a tax. The deliberate differences:
 - **Line source.** A return line keeps its own issue (IsuNo, Year, Book, SrNo) as the desktop grid does
   (`:6174-6237`), so one return may close lines of several issues of the party (the Tag No scan, `:4749`). The header
   Isu No is saved only when the operator chose one (`:6133`).
-- **Excel (G26).** `btnExel_Click` drives Excel on the PC with the on-screen grid (`:8194-8290`). The web downloads an
-  .xlsx of the saved voucher with the same columns (0-34) and the same print right; the button needs a saved voucher.
-  Grid captions follow the form's defaults, not a company's COL_MAST changes.
-- **Picture (G25).** The approval books show the selected line's tag picture read only (`:7135-7177`); capture, select
-  and delete (`BtnImgS`, `BtnImgC`, `BtnImgD`, `:7887-8030`) are shown only on the karigar-order books (`:5649-5653`),
-  which are not Lite menus, so the web approval screens do not offer them either. The picture is read from the web's
-  tag images (`ENTITY_IMAGE`), not from a local image folder or `MsHttpPath`. A design picture with no tag
-  (`DESIGN_IMG_ID`) is not shown yet.
+- **Excel (G26).** `btnExel_Click` drives Excel on the PC with the on-screen grid (`:8194-8290`). The web sends the
+  grid on the screen, saved or not, and downloads an .xlsx with the same columns (0-34) under the same print right.
+  Lines without an item code are left out. Grid captions follow the form's defaults, not a company's COL_MAST changes.
+- **Picture (G25).** The approval books show the selected line's picture read only, saved or not: the design image when
+  the line has a design and a design image id other than 'N' (`:7033-7065`), otherwise the tag picture (`:7081-7167`).
+  Capture, select and delete (`BtnImgS`, `BtnImgC`, `BtnImgD`, `:7887-8030`) are shown only on the karigar-order books
+  (`:5649-5653`), which are not Lite menus, so the web approval screens do not offer them either. Pictures come from
+  the web's images (`ENTITY_IMAGE`: tag images, and Design Book images by `DESIGN_IMG_ID`), not from a local image
+  folder or `MsHttpPath`. The web's `DESIGN_IMG_ID` is nullable where the desktop column is `NOT NULL DEFAULT 'N'`
+  (`MS_UPDATE.cs`, `ALTER TABLE APR_DETL/BAR_DETL ADD DESIGN_IMG_ID`), so a blank id is read as 'N' and the tag picture
+  is shown.
+- **Isu No.** As on the desktop, a pick in the Isu No list fills Isu No, Year and Book and returns to Isu No; Enter
+  there loads the issue (`:7582-7599`). The box stays editable on a saved return, and a blank box is saved blank
+  (`:6133`). An issue of an APR ISU book that is no longer in use (`CUR_USE = 'N'`) is still offered and accepted, as
+  the desktop list and save do not check the book's state.

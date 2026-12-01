@@ -190,7 +190,8 @@ const RETURN_SCHEMA = {
     origYear: { type: 'string', pattern: '^[0-9]{4}-[0-9]{4}$' },
     origVchNo: {
       anyOf: [
-        { type: 'string', pattern: '^[0-9]{1,8}$' },
+        // A blank Isu No is saved blank (tIsuNo.Text, TR_APR_ISU.cs:6133): it clears a saved one on edit.
+        { type: 'string', pattern: '^[0-9]{0,8}$' },
         { type: 'number', minimum: 1, maximum: 99_999_999 },
       ],
     },
@@ -236,11 +237,23 @@ const PENDING_TAGS_QUERY = {
 const IMAGE_QUERY = {
   type: 'object',
   additionalProperties: false,
-  required: ['coBook', 'tagNo'],
+  required: ['coBook'],
   properties: {
     ...BOOK_QUERY.properties,
-    tagNo: { type: 'string', minLength: 1, maxLength: 15 },
+    tagNo: { type: 'string', maxLength: 15 },
     vchSrno: { type: 'string', pattern: '^[0-9]{1,15}$' },
+    designNo: { type: 'string', maxLength: 20 },
+    designImageId: { type: 'string', maxLength: 50 },
+  },
+} as const;
+/** btnExel exports the grid on the screen, saved or not (TR_APR_ISU.cs:8194-8245). */
+const EXPORT_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['coBook', 'lines'],
+  properties: {
+    coBook: { type: 'string', minLength: 1, maxLength: 3 },
+    lines: { type: 'array', minItems: 0, maxItems: 200, items: LINE_SCHEMA },
   },
 } as const;
 const DELETE_QUERY = {
@@ -263,12 +276,12 @@ const PRINT_QUERY = {
   },
 } as const;
 
-const bodyKeys = (schema: typeof ISSUE_SCHEMA | typeof RETURN_SCHEMA) =>
-  new Set(Object.keys(schema.properties));
+type BodySchema = typeof ISSUE_SCHEMA | typeof RETURN_SCHEMA | typeof EXPORT_SCHEMA;
+const bodyKeys = (schema: BodySchema) => new Set(Object.keys(schema.properties));
 const lineKeys = new Set(Object.keys(LINE_SCHEMA.properties));
 const stoneKeys = new Set(Object.keys(STONE_SCHEMA.properties));
 
-function unknownFields(raw: unknown, schema: typeof ISSUE_SCHEMA | typeof RETURN_SCHEMA): string[] {
+function unknownFields(raw: unknown, schema: BodySchema): string[] {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return [];
   const body = raw as Record<string, unknown>;
   const unknown = Object.keys(body).filter((key) => !bodyKeys(schema).has(key));
@@ -308,7 +321,7 @@ function trimStoneItemCodes(raw: unknown): string[] {
   return missing;
 }
 
-const bodyRoute = (auth: unknown, schema: typeof ISSUE_SCHEMA | typeof RETURN_SCHEMA) => ({
+const bodyRoute = (auth: unknown, schema: BodySchema) => ({
   ...(auth as object),
   schema: { body: schema },
   preValidation: async (req: FastifyRequest, reply: FastifyReply) => {
@@ -504,49 +517,51 @@ export function registerApprovalRoutes(app: FastifyInstance, h: ApprovalRouteHel
     },
   );
 
-  // btnExel_Click (TR_APR_ISU.cs:8194-8290): the grid to Excel, behind the print right.
+  // btnExel_Click (TR_APR_ISU.cs:8194-8290): the grid on the screen, saved or not, behind the print right. The sheet
+  // comes back as base64 in JSON so the screen downloads it through the shared API client.
   const exportXlsx =
     (kind: 'issue' | 'return') => async (req: FastifyRequest, reply: FastifyReply) => {
       if (!guard(req, reply, 'print')) return;
-      try {
-        const view = await getApproval(prisma, scopeOf(req), kind, no(req));
+      return run(reply, 200, async () => {
+        await approvalPrintBook(prisma, scopeOf(req), kind);
         const title = kind === 'issue' ? 'Approval Issu' : 'Approval Rtn';
+        const lines = (body(req).lines ?? []) as Parameters<typeof approvalExportSheet>[1];
         const out = await renderXlsx(
-          [approvalExportSheet(title, view.lines)],
-          `approval-${kind}-${view.voucherNo}`,
+          [approvalExportSheet(title, lines)],
+          `approval-${kind}-${String(body(req).coBook)}`,
         );
-        return reply
-          .header('content-type', out.contentType)
-          .header('content-disposition', `attachment; filename="${out.fileName}"`)
-          .send(out.buffer);
-      } catch (error) {
-        if (error instanceof ApprovalNotFoundError)
-          return reply.code(404).send({ error: 'approval-not-found', message: error.message });
-        if (error instanceof Error && /ValidationError$/.test(error.name))
-          return reply.code(400).send({ error: error.name, message: error.message });
-        throw error;
-      }
+        return {
+          fileName: out.fileName,
+          contentType: out.contentType,
+          data: out.buffer.toString('base64'),
+        };
+      });
     };
-  app.get('/tour/:vchNo/export.xlsx', paramRoute(auth, BOOK_QUERY), exportXlsx('issue'));
-  app.get('/tour/return/:vchNo/export.xlsx', paramRoute(auth, BOOK_QUERY), exportXlsx('return'));
+  app.post('/tour/excel', bodyRoute(auth, EXPORT_SCHEMA), exportXlsx('issue'));
+  app.post('/tour/return/excel', bodyRoute(auth, EXPORT_SCHEMA), exportXlsx('return'));
 
-  // PicImage (MSG_RowColChange, TR_APR_ISU.cs:7135-7177): the selected line's tag picture.
-  const image = async (req: FastifyRequest, reply: FastifyReply) => {
+  // PicImage (MSG_RowColChange, TR_APR_ISU.cs:7033-7177): the selected line's design or tag picture.
+  const image = (kind: 'issue' | 'return') => async (req: FastifyRequest, reply: FastifyReply) => {
     if (!guard(req, reply, 'view')) return;
-    const q = req.query as Record<string, string>;
-    const s = scopeOf(req);
-    const rec = await approvalTagImage(
-      prisma,
-      { tenantId: s.tenantId, coCode: s.coCode, lcCode: s.lcCode },
-      q.tagNo!,
-      Number(q.vchSrno ?? 0),
-    );
-    if (!rec) return reply.code(404).send({ error: 'tag-image-not-found' });
-    return reply
-      .header('content-type', rec.mimeType)
-      .header('cache-control', 'no-store')
-      .send(rec.bytes);
+    const q = req.query as Record<string, string | undefined>;
+    try {
+      const rec = await approvalTagImage(prisma, scopeOf(req), kind, {
+        tagNo: q.tagNo ?? '',
+        vchSrno: Number(q.vchSrno ?? 0),
+        designNo: q.designNo,
+        designImageId: q.designImageId,
+      });
+      if (!rec) return reply.code(404).send({ error: 'tag-image-not-found' });
+      return reply
+        .header('content-type', rec.mimeType)
+        .header('cache-control', 'no-store')
+        .send(rec.bytes);
+    } catch (error) {
+      if (error instanceof Error && /ValidationError$/.test(error.name))
+        return reply.code(400).send({ error: error.name, message: error.message });
+      throw error;
+    }
   };
-  app.get('/tour/image', { ...auth, schema: { querystring: IMAGE_QUERY } }, image);
-  app.get('/tour/return/image', { ...auth, schema: { querystring: IMAGE_QUERY } }, image);
+  app.get('/tour/image', { ...auth, schema: { querystring: IMAGE_QUERY } }, image('issue'));
+  app.get('/tour/return/image', { ...auth, schema: { querystring: IMAGE_QUERY } }, image('return'));
 }

@@ -185,8 +185,9 @@ export async function sourceLinesTx(
   for (const { source } of wanted) {
     if (checkedBooks.has(source.book)) continue;
     const books: Array<{ MAIN_BOOK: unknown }> = await tx.$queryRawUnsafe(
+      // The desktop takes an issue of any APR ISU book, in use or not (btnIsuNo_Click :7572, the Tag No scan :4749).
       `SELECT "MAIN_BOOK" FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3
-        AND "CO_BOOK"=$4 AND coalesce(nullif(btrim("CUR_USE"::text),''),'Y')<>'N'`,
+        AND "CO_BOOK"=$4`,
       scope.tenantId,
       scope.coCode,
       scope.lcCode,

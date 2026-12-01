@@ -96,9 +96,11 @@ export async function saveApprovalReturn(page, { date, issueVch, party = data.CU
     page.getByTestId('approval-return-issue-f1').click(),
   ]);
   const help = page.getByRole('dialog', { name: 'Pending Approval Issues', exact: true });
+  // The pick fills Isu No and returns to it; Enter there imports (TR_APR_ISU.cs:7582-7599).
+  await help.locator(`tr[data-row-key$="/TUR/${issueVch}"]`).getByRole('button').click();
   await Promise.all([
     page.waitForResponse((r) => isApi(r, 'GET', '/tour/return/source')),
-    help.locator(`tr[data-row-key$="/TUR/${issueVch}"]`).getByRole('button').click(),
+    apLabel(page, 'Isu No').press('Enter'),
   ]);
   await page.waitForFunction(
     () => document.querySelector('input[aria-label="ItCode line 1"]')?.value,

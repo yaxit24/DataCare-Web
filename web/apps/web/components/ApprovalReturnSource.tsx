@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { formatDesktopDate } from '@datacare/core';
 import { ApiError, get } from '../lib/api';
 import {
@@ -79,6 +79,7 @@ export function useApprovalReturnSource({
   const [isuYear, setIsuYear] = useState('');
   const [isuBook, setIsuBook] = useState('');
   const [dialog, setDialog] = useState<ReactNode>(null);
+  const isuBox = useRef<HTMLInputElement>(null);
   const close = () => setDialog(null);
 
   const reset = () => {
@@ -131,11 +132,12 @@ export function useApprovalReturnSource({
           rowKey={(r) => [r.year, r.book, r.vchNo].join('/')}
           onClose={close}
           onPick={(row) => {
+            // The pick fills Isu No, Year and Book and returns to Isu No; Enter there imports (:7582-7599).
             close();
             setIsuNo(row.vchNo);
             setIsuYear(row.year);
             setIsuBook(row.book);
-            void importIssue(row.vchNo, row.year, row.book);
+            isuBox.current?.focus();
           }}
           columns={[
             { key: 'vch', label: 'Vch No', value: (r) => r.vchNo },
@@ -249,23 +251,23 @@ export function useApprovalReturnSource({
     }
   }
 
-  const header = (locked: boolean) => (
+  // The desktop Isu No box stays editable after a voucher is opened; Save writes what it holds (:6133).
+  const header = () => (
     <>
       <div className="field" style={{ flex: '0 0 auto' }}>
         <label>
           Isu No
           <input
+            ref={isuBox}
             aria-label="Isu No"
             value={isuNo}
             style={{ width: 80 }}
-            readOnly={locked}
             onChange={(event) => {
               setIsuNo(event.target.value);
               setIsuYear('');
               setIsuBook('');
             }}
             onKeyDown={(event) => {
-              if (locked) return;
               if (event.key === 'F1') {
                 event.preventDefault();
                 void openIssues();
@@ -296,7 +298,7 @@ export function useApprovalReturnSource({
         className="ghost"
         data-testid="approval-return-issue-f1"
         title="Pending approval issues (F1)"
-        disabled={locked || !coBook}
+        disabled={!coBook}
         onClick={() => void openIssues()}
       >
         F1
@@ -304,11 +306,11 @@ export function useApprovalReturnSource({
     </>
   );
 
-  /** The voucher's Isu No for the save; omitted when the lines were scanned without one. */
+  /** The voucher's Isu No for the save; a blank box is sent blank, so an edit clears a saved Isu No (:6133). */
   const payload = () =>
     isuNo.trim() && isuBook
       ? { origBook: isuBook, ...(isuYear ? { origYear: isuYear } : {}), origVchNo: isuNo.trim() }
-      : {};
+      : { origVchNo: '' };
 
   return { header, dialog, scanTag, reset, hydrate, payload };
 }
