@@ -30,6 +30,8 @@ web version that suits a shared server; features no Lite business can reach are 
 | Year Create Delete        | `BtnDelete` on the year form deletes the `LOGIN_MAST` and `USER_SET` rows whose user name equals the text of the year-code box (`MS_YEAR.cs:970-990`) | Not ported. Year Create has no Delete | A desktop copy-paste defect: it deletes a login, not a year. The web keeps every year and readers filter on `CO_YEAR` (G41) |
 | User Create Menu Update   | `btnMenuUpdate` rebuilds `MENU_DATA` and the users' `USER_SET` rows from the menu list (`MS_USER.cs:2504`, `:3486`); "Data Reset Pwd" (`tResetPwd`) is a hidden box | Not ported (Q02 default) | The web derives menus and rights from code (`web/apps/web/lib/liteMenus.ts`, `web/apps/api/src/modules/rbac/routePolicy.ts`), so there is no menu table to rebuild; the reset-password box is dormant (G44) |
 | Year Create session       | After a year is created the desktop says "Now ReOpen Sofware..." and the program must be restarted (`MS_YEAR.cs:1361-1397`) | The message stays and a "Switch to <year>" button moves the session into the new year, with the same call as the shell's year box | Restarting is an offline-program mechanic (Q11 default, U19) |
+| Wh Sales approval and quotation books | The save bills approval lines only on book `'018'` (`TR_WH_SALE.cs:13343`); the "Q" help reads book `'434'` (`:17440`); the quotation's `RATE_CUT_DATA`, `RATE_CUT_ISU` and `SL_IDTL` rows are deleted after the sale's transaction commits (`:13359-13365`) | Approval lines of any `APR ISU` book and quotations of any `WH QUOT` book; the quotation is deleted inside the sale's transaction, `RATE_CUT_REC` included; an approval-imported tag must still be open and belong to the bill's party | Web companies number their books themselves (`seedCompany.ts`: `TUR`, `WHQ`); one transaction leaves no orphan rows and no half-consumed quotation (WP-T4: G11, G13) |
+| Wh Sales order and approval links on bookings | `TR_WH_SALE` never touches `BUL_DATA` | The web's booking draw-down on the same engine skips lines whose `ISU_*` names a `SALES ORDER` or `APR ISU` book | Those lines name an order or an approval, not a booking (WP-T4: B05, G11) |
 
 ## Wh Sales interest fine and silver cut
 
@@ -260,6 +262,32 @@ only when the code is not found, blank included, then fills the box from the ope
   writes money `0.00` with its side and a zero balance with none, as `LOpAmt` does (`TR_SALE.cs:14469-14479`), and
   reads the ledger again after every successful save on the page (`web/apps/web/lib/dataChanged.ts`), so it never shows the figure
   from before the save.
+
+## Sales Invoice tax cell (B100)
+
+The desktop keeps a bill's tax by code: CLEAR_DATA opens a T book (or any book when `CO_SET_NEW.ESTMATE_TAX` is 'Y')
+with `CO_SET.TAX_CODE`, '10' when blank (`TR_SALE.cs:14168-14184`, `MS_OPNCOMP.cs:704`, `:869-872`); the operator types
+a tax name in the totals grid, an unknown name opens the help of every header row (`SR_NO = 0 ORDER BY TAX_CODE`), and
+the pick sets the rate and the code (`TR_SALE.cs:18660-18724`); the save stores the code (`:15203`). The web keeps the
+same rows, default, rate and stored code, and offers the header rows as a list (name shown, code order, type-ahead)
+instead of a typed name with F1 help; the rate stays editable and keeps the code, as the desktop's cell does.
+
+An empty name changes nothing on a T book: the desktop blanks the name cell and keeps the rate and the code
+(`TR_SALE.cs:18709-18716` sets TAX FREE only when the book is not T). The web reproduces this by offering no blank
+entry on a T book while the bill has a tax. The deliberate differences:
+
+- **Empty name on a non-T book.** The desktop sets TAX FREE, 0.00 and code '00', which the save stores
+  (`TR_SALE.cs:18709-18716`). The web has no such cell event: its blank entry leaves the code blank at 0%, and the
+  operator picks TAX FREE when the code is wanted. Neither posts tax, and an estimate book writes no GST register row
+  (`Ac_Tax.cs:92-98`).
+- **The default needs a header row.** CLEAR_DATA takes the name and rate from `Rows[0]` of any `TAX_MAST` row of the
+  code, with no `SR_NO` filter (`TR_SALE.cs:14170-14175`). The web opens with the default only when the code has its
+  header row (`SR_NO = 0`); otherwise the bill opens with no tax, as when the code is missing (`:14172`). Every code the
+  Tax master saves has one (`MS_TAX.cs:1871` writes `SR_NO = 0`), and the G82 migration
+  (`20261002010000_tax_mast_parent_row`) gives one to a legacy single-row GST code 10 to 14.
+- **No list yet.** A new bill holds no tax until the book's list answers (`GET /sales/taxes`); when the list cannot be
+  read the page says why and the bill stays without tax. The desktop reads `TAX_MAST` directly in CLEAR_DATA, so it
+  has no such state.
 
 ## Tag Opening and Only Tag Entry (WP-M2)
 

@@ -76,10 +76,12 @@ export function saleResidualFromView(view: any): SaleResidual {
   };
 }
 
-/** The reopened header overrides (rate unfix, tax code) the save sends back (study gap 1, G82 gap 9b). */
+/**
+ * The reopened header override (rate unfix) the save sends back (study gap 1). The tax code is the tax field's
+ * (components/SaleTaxField.tsx, B100), no longer a free override box.
+ */
 export const headerExtraFromView = (view: any): Record<string, string> => ({
   ...(view.rateUnfix ? { rateUnfix: 'Y' } : {}),
-  ...(view.taxCode ? { taxCode: String(view.taxCode) } : {}),
 });
 
 /** Request fields; grids with rows only, so a voucher without them keeps the legacy single figures. */

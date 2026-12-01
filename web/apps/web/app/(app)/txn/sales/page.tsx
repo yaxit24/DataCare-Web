@@ -48,6 +48,7 @@ import {
 } from '../../../../components/SaleResidualPanel';
 import * as wp26 from '../../../../lib/saleResidual';
 import { useOrderAdvanceConfirm } from '../../../../components/OrderAdvanceConfirm';
+import { SaleTaxField, useSaleTax } from '../../../../components/SaleTaxField';
 
 /** BOOK_DATA.MAIN_BOOK values the retail sale writer accepts (sales.ts, workflowPolicy.SALES). */
 const SALE_MAIN_BOOKS = ['SALES'];
@@ -264,7 +265,6 @@ const extendedHeaderFields: Array<[string, string]> = [
   ['roundAc', 'Round Ac'],
   ['salesAc', 'Sales Ac'],
   ['taxAc', 'Tax Ac'],
-  ['taxCode', 'Tax Code'],
   ['tcsAc', 'Tcs Ac'],
   ['tcsAmount', 'Tcs Amount'],
 ];
@@ -286,7 +286,6 @@ export default function SalesEntryPage() {
   const [refNo, setRefNo] = useState('');
   const [acCode, setAcCode] = useState('WALKIN');
   const [acName, setAcName] = useState('');
-  const [taxRatePct, setTaxRatePct] = useState('3');
   const [discountAmount, setDiscountAmount] = useState('');
   const [interState, setInterState] = useState(false);
   const [cashAmt, setCashAmt] = useState('');
@@ -347,6 +346,10 @@ export default function SalesEntryPage() {
   const [loadedVchNo, setLoadedVchNo] = useState('');
   const [loadedVersion, setLoadedVersion] = useState(''); // N51 (D17): sent on update and delete
   const [err, setErr] = useState('');
+  // B100: the bill tax travels by its code; a new bill opens with the book's default and a list that cannot be read
+  // says why in the page's message (components/SaleTaxField).
+  const tax = useSaleTax({ coBook, coYear, lcCode }, !loadedVchNo, setErr);
+  const taxRatePct = tax.pct;
   const orderAdvance = useOrderAdvanceConfirm(); // owner decision 3B
   const printGate = usePrintGate('Sales/Sales Invoice', setErr); // TR_SALE.cs:16248-16254
   const [busy, setBusy] = useState(false);
@@ -463,7 +466,7 @@ export default function SalesEntryPage() {
     setRefNo('');
     setAcCode('WALKIN');
     setAcName('');
-    setTaxRatePct('3');
+    tax.reset();
     setDiscountAmount('');
     setInterState(false);
     setCashAmt('');
@@ -548,7 +551,7 @@ export default function SalesEntryPage() {
       setRefNo(String(view.billNo ?? ''));
       setAcCode(String(view.acCode ?? ''));
       setAcName(String(view.acName ?? ''));
-      setTaxRatePct(str(view.taxRatePct) || '0');
+      tax.load(view);
       setDiscountAmount(str(view.discountAmount));
       setInterState(!!view.interState);
       setCashAmt(str(view.cashAmt));
@@ -587,7 +590,7 @@ export default function SalesEntryPage() {
       setDescription(String(view.description ?? ''));
       setOrnamentIssued(view.ornamentIssued !== false);
       setResidual(wp26.saleResidualFromView(view));
-      setHeaderExtra(wp26.headerExtraFromView(view)); // rate unfix and tax code go back on save (G82)
+      setHeaderExtra(wp26.headerExtraFromView(view)); // rate unfix goes back on save (G82)
       setOgRows(ogRowsFromView(view));
       linked.load(view); // owner decision 2B: the linked URD purchases
       cashBefore.current = null;
@@ -693,7 +696,7 @@ export default function SalesEntryPage() {
         roundAc: headerExtra.roundAc || undefined,
         salesAc: headerExtra.salesAc || undefined,
         taxAc: headerExtra.taxAc || undefined,
-        taxCode: headerExtra.taxCode || undefined,
+        taxCode: tax.code || undefined,
         tcsAc: headerExtra.tcsAc || undefined,
         tcsAmount: headerExtra.tcsAmount || undefined,
         ...wp26.saleResidualBody(residual),
@@ -896,10 +899,7 @@ export default function SalesEntryPage() {
               <label>Customer Name</label>
               <input value={acName} onChange={(e) => setAcName(e.target.value)} />
             </div>
-            <div className="field">
-              <label>Tax %</label>
-              <input value={taxRatePct} onChange={(e) => setTaxRatePct(e.target.value)} />
-            </div>
+            <SaleTaxField tax={tax} />
             <div className="field">
               <label>Discount ₹</label>
               <input value={discountAmount} onChange={(e) => setDiscountAmount(e.target.value)} />

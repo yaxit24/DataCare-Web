@@ -1,11 +1,11 @@
-# WP-P2 — WhatsApp share button (D6)
+# WP-P2 — **(Windows)** WhatsApp share button (D6)
 
 Wave 3 — prints, restore, share (3 sessions). Generated from [`../LITE-FINISH-PLAN.md`](../LITE-FINISH-PLAN.md) on 30 November 2026; the plan is the
 source of truth — if they differ, the plan wins.
 
 | | |
 |---|---|
-| Branch | `agent/wp-p2-whatsapp-share-button-d6` (own worktree, from `origin/main`) |
+| Branch | `agent/wp-p2-windows-whatsapp-share-button-d6` (own worktree, from `origin/main`) |
 | Port slot | 23 — `PARITY_TEST_PORT=55830`, `PARITY_API_PORT=55831`, `PARITY_WEB_PORT=55832`, `PARITY_TEST_PROJECT=wp-p2` |
 | Depends on | everything else in wave 3 ([`ORDER.md`](ORDER.md)) |
 | Files you own | (see scope) |
@@ -59,7 +59,7 @@ cd ..; python3 docs/tools/docs_check.py
 ```
 You are implementing WP-P2 of orchestration/LITE-FINISH-PLAN.md in DataCare-Web.
 Read START-HERE.md, AGENTS.md and orchestration/lite-finish/WP-P2.md (this brief) first.
-Work only in this worktree on branch agent/wp-p2-whatsapp-share-button-d6; use port slot 23 (PARITY_TEST_PORT=55830, API 55831, web 55832).
+Work only in this worktree on branch agent/wp-p2-windows-whatsapp-share-button-d6; use port slot 23 (PARITY_TEST_PORT=55830, API 55831, web 55832).
 Do exactly the items in the brief, test-first, citing the desktop source for every behaviour.
 Do not edit files owned by other work packages; if you must, stop and report.
 Never push to main, force-push, reset hard, clean, or use --no-verify. Open a pull request when the gates pass; do not merge.

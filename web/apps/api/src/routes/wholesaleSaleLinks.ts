@@ -1,0 +1,97 @@
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { getWholesaleQuotation } from '../modules/sales/rateCut.js';
+import {
+  quotationApprovalIssuedTag,
+  saveWholesaleTouch,
+  WholesaleLinkValidationError,
+  wholesaleApprovalHelp,
+  wholesaleApprovalImport,
+  wholesaleOrderTagHelp,
+  wholesaleQuotationHelp,
+} from '../modules/sales/wholesaleLinks.js';
+import type { VoucherScope } from '../modules/vouchers/numbering.js';
+
+/**
+ * The Wh Sales helps and imports (wholesaleLinks.ts), all under the Wh Sales right. Query names avoid `year` and
+ * `book`, which are the session scope keys (businessScope.ts enforceRequestScope).
+ */
+export interface WholesaleLinkRouteHelpers {
+  prisma: any;
+  auth: any;
+  guard: (
+    req: FastifyRequest,
+    reply: FastifyReply,
+    action: 'view' | 'create' | 'update' | 'delete' | 'print',
+  ) => boolean;
+  scopeOf: (req: FastifyRequest) => VoucherScope;
+  run: (reply: FastifyReply, okCode: number, fn: () => Promise<unknown>) => Promise<unknown>;
+  body: (req: FastifyRequest) => Record<string, any>;
+}
+
+export function registerWholesaleLinkRoutes(
+  app: FastifyInstance,
+  helpers: WholesaleLinkRouteHelpers,
+): void {
+  const { prisma, auth, guard, scopeOf, run, body } = helpers;
+  const query = (req: FastifyRequest) => req.query as Record<string, string | undefined>;
+
+  // TR_WH_SALE.cs:10287-10343: F1 on the tag column with no IsuNo lists the party's order-reserved tags.
+  app.get('/wholesale-sales/help/order-tags', auth, async (req, reply) => {
+    if (!guard(req, reply, 'view')) return;
+    return run(reply, 200, () =>
+      wholesaleOrderTagHelp(prisma, scopeOf(req), String(query(req).acCode ?? '')),
+    );
+  });
+  // TR_WH_SALE.cs:16224 the IsuNo "A" help, and :16576 the open lines of the chosen approval.
+  app.get('/wholesale-sales/help/approvals', auth, async (req, reply) => {
+    if (!guard(req, reply, 'view')) return;
+    return run(reply, 200, () => wholesaleApprovalHelp(prisma, scopeOf(req)));
+  });
+  app.get('/wholesale-sales/approval-import', auth, async (req, reply) => {
+    if (!guard(req, reply, 'view')) return;
+    const q = query(req);
+    return run(reply, 200, () =>
+      wholesaleApprovalImport(prisma, scopeOf(req), {
+        year: String(q.aprYear ?? ''),
+        book: String(q.aprBook ?? ''),
+        vchNo: String(q.aprNo ?? ''),
+      }),
+    );
+  });
+  // TR_WH_SALE.cs:17432-17960 the "Q" button: the quotation list, then the chosen one into a new bill.
+  app.get('/wholesale-sales/help/quotations', auth, async (req, reply) => {
+    if (!guard(req, reply, 'view')) return;
+    return run(reply, 200, () => wholesaleQuotationHelp(prisma, scopeOf(req)));
+  });
+  app.get('/wholesale-sales/quotation-import', auth, async (req, reply) => {
+    if (!guard(req, reply, 'view')) return;
+    const q = query(req);
+    const scope = scopeOf(req);
+    const quotationScope = { ...scope, coBook: String(q.qtBook ?? '') };
+    return run(reply, 200, async () => {
+      const refused = await quotationApprovalIssuedTag(
+        prisma,
+        scope,
+        quotationScope.coBook,
+        String(q.qtNo ?? ''),
+      );
+      if (refused) throw new WholesaleLinkValidationError(refused);
+      // getWholesaleQuotation refuses a book that is not WH QUOT (assertRateCutBookGuard).
+      return getWholesaleQuotation(prisma, quotationScope, String(q.qtNo ?? ''));
+    });
+  });
+  // TR_WH_SALE.cs:10345-10382: F1 on Touch / West % / Lbr Rate saves the party-item default ("Touch Update...").
+  app.post('/wholesale-sales/touch', auth, async (req, reply) => {
+    if (!guard(req, reply, 'create')) return;
+    const b = body(req);
+    return run(reply, 200, () =>
+      saveWholesaleTouch(prisma, scopeOf(req), {
+        acCode: b.acCode,
+        itCode: b.itCode,
+        column: b.column,
+        value: b.value,
+        touch: b.touch,
+      }),
+    );
+  });
+}
