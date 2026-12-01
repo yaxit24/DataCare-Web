@@ -61,6 +61,17 @@ const apiPath = (response) => new URL(response.url()).pathname;
 const isApi = (response, suffix) => apiPath(response) === `/api${suffix}`;
 const exec = (ctx, sql, ...params) => ctx.owner.$executeRawUnsafe(sql, ctx.tenantId, ...params);
 
+/** The desktop reference size (docs/handbook/web/testing.md): the new panels must fit it without sideways scrolling. */
+async function atDesktopSize(page) {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  return async () => {
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    assert.ok(overflow <= 0, `the page scrolls sideways by ${overflow}px at 1366x768`);
+  };
+}
+
 async function openScreen(page) {
   await page.goto('/dashboard');
   const link = page.getByRole('link', { name: 'Data Refresh', exact: true });
@@ -533,7 +544,7 @@ async function accountFamilyLifecycle(ctx, family, after) {
     );
     assert.deepEqual(first.diffs, [{ table: 'AC_DATA', insert: 0, update: 1, delete: 0 }]);
     const row = page.locator(`tr[data-voucher="${coBook}/${vchNo}"]`);
-    await row.getByText('AC_DATA: 0 missing, 0 extra, 1 changed (DR_AMT)').waitFor();
+    await row.getByText('Ledger: 0 missing, 0 extra, 1 changed (DR_AMT)').waitFor();
     if (!spec.applies) {
       // Preview-only family: the screen says so, offers no Apply, and a direct apply changes nothing.
       await page.getByText(/Apply not available until verified/).waitFor();
@@ -1174,7 +1185,7 @@ export const dataRefresh = {
           const preview = await previewResponse.json();
           const mine = preview.samples.filter(
             (line) =>
-              line.startsWith(`AC_MAST ${here.code}:`) || line.startsWith(`AC_MAST ${there.code}:`),
+              line.startsWith(`Account ${here.code}:`) || line.startsWith(`Account ${there.code}:`),
           );
           assert.deepEqual(
             mine.sort(),
@@ -1239,7 +1250,8 @@ export const dataRefresh = {
             .getByText('Approval Refersh Process Complete.', { exact: true })
             .innerText();
           const history = await page.getByRole('table').last().innerText();
-          assert.match(history, /approval-reconcile/);
+          assert.match(history, /Approval Adj/);
+          assert.match(history, /Applied/);
           return { observation: `${text}; history rendered`, expected: text, output: history };
         }),
     ),
@@ -1355,6 +1367,7 @@ export const dataRefresh = {
             date,
           );
           const { page } = await ctx.session(as(USERS.admin.user, 'data-refresh-stock-check'));
+          const fits = await atDesktopSize(page);
           await openScreen(page);
           const before = await tenantFingerprint(ctx);
           const [response] = await Promise.all([
@@ -1380,8 +1393,9 @@ export const dataRefresh = {
           await voucher.waitFor();
           assert.match(await voucher.innerText(), /Differs/);
           assert.match(await voucher.innerText(), /net weight/);
+          await fits();
           // The screen shows plain words, never a source file or a table name.
-          const text = await page.locator('main').innerText();
+          const text = await page.locator('main[aria-busy]').innerText();
           assert.doesNotMatch(text, /MS_UPDATE|Ac_Stock|\.cs:\d|MAIN_STOCK|PR_DETL|builder graph/);
           await page.getByText(/Preview only:/).waitFor();
           assert.equal(
@@ -1407,6 +1421,7 @@ export const dataRefresh = {
       'MS_UPDATE.cs:9412-32332 btnFildUpdate2_Click: 1,768 statements classified one by one (D-REF-3); none is a repair the web needs',
       async (ctx) => {
         const { page } = await ctx.session(as(USERS.admin.user, 'data-refresh-old-field'));
+        const fits = await atDesktopSize(page);
         await openScreen(page);
         const before = await tenantFingerprint(ctx);
         const [response] = await Promise.all([
@@ -1421,12 +1436,13 @@ export const dataRefresh = {
         assert.equal(preview.applyAvailable, false);
         await page.getByText(/1,768 statements/).waitFor();
         await page.getByText(/None of them needs a repair on data entered on the web/).waitFor();
+        await fits();
         await page.getByText(/Preview only:/).waitFor();
         assert.equal(
           await page.getByRole('button', { name: 'Apply Old Field', exact: true }).count(),
           0,
         );
-        const text = await page.locator('main').innerText();
+        const text = await page.locator('main[aria-busy]').innerText();
         assert.doesNotMatch(text, /MS_UPDATE|classification-pending|milestone|btnFildUpdate/);
         assert.deepEqual(changedTables(before, await tenantFingerprint(ctx)), ['data_repair_run']);
         return {
@@ -1455,6 +1471,7 @@ export const dataRefresh = {
                 vchNo,
               )
             ).map((r) => r.d);
+            const fits = await atDesktopSize(page);
             const undoButton = page.getByRole('button', {
               name: /^Undo the Account: contra repair/,
             });
@@ -1465,6 +1482,7 @@ export const dataRefresh = {
               await page.getByRole('button', { name: 'Undo this repair' }).isDisabled(),
               true,
             );
+            await fits();
             await page.locator('#undo-reason').fill('put the postings back as they were');
             await page.locator('#undo-confirmation').fill(`undo ${operation} 01`);
             await page.locator('#undo-backup').fill(checksum);
@@ -1486,18 +1504,19 @@ export const dataRefresh = {
             ).map((r) => r.d);
             assert.notDeepEqual(restored, damagedRows, 'the undo changed the repaired amount');
             assert.equal(restored.length, damagedRows.length);
-            // The amount the writer posted plus the damage of 1: the state before the repair.
-            const writerAmounts = writer.AC_DATA.map((r) => Number(r.DR_AMT))
-              .filter((n) => n !== 0)
-              .sort();
-            assert.deepEqual(
-              restored.map(Number).sort(),
-              writerAmounts.map((n, i) => (i === 0 ? n + 1 : n)).sort(),
+            // The state before the repair: the amounts the writer posted, each raised by the damage of 1.
+            const byValue = (x, y) => x - y;
+            const writerAmounts = writer.AC_DATA.map((row) => Number(row.r.DR_AMT)).filter(
+              (n) => n !== 0,
             );
-            const history = await page
-              .locator('#history-heading')
-              .locator('xpath=ancestor::section')
-              .innerText();
+            assert.deepEqual(
+              restored.map(Number).sort(byValue),
+              writerAmounts.map((n) => n + 1).sort(byValue),
+              `restored ${JSON.stringify(restored)} damaged ${JSON.stringify(damagedRows)} writer ${JSON.stringify(writerAmounts)}`,
+            );
+            const historyPanel = page.locator('section[aria-labelledby="history-heading"]');
+            await historyPanel.getByText('Undone', { exact: true }).first().waitFor();
+            const history = await historyPanel.innerText();
             assert.match(history, /Undone/);
             assert.equal(await undoButton.count(), 0, 'an undone run offers no second undo');
             proof = { restored, damagedRows };
