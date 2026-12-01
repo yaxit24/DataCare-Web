@@ -52,7 +52,6 @@ import {
   type LabourBasisRule,
 } from '@datacare/core';
 import { resolveTaxPolicyTx } from '../shared/taxPolicy.js';
-import type { EditionCode } from '@datacare/core';
 import { assertSaleSaveChecksTx } from './saleSaveChecks.js';
 import { postedSaleLine, withSaleGhat } from './saleLinePosting.js';
 import { oldMetalHeaderTotals } from '@datacare/core';
@@ -219,8 +218,6 @@ export interface SaleLineInput {
 
 export interface SaleInput extends SaleResidualInput {
   scope: VoucherScope; // tenantId, coCode, lcCode, coYear, coBook
-  /** The deployment's desktop edition (APP_EDITION, MsSoftType); absent runs every edition's rules (saleSaveChecks.ts). */
-  edition?: EditionCode;
   mainUser?: string; // authenticated user; persisted and preserved by edit
   acCode: string; // customer account (required)
   acName?: string;
@@ -1585,36 +1582,13 @@ async function writeSaleTx(
     : cashAmt;
   if (!isSalesQuotation && postedCash !== 0 && cashAmt === 0)
     cashAc = await resolveBookAccountTx(tx, input.scope, bookPolicy, 2);
-  // TR_SALE.cs: MsDefaulterAc = 'Y' AND outstanding > 0 -> credit to a flagged party is blocked.
-  // The flag is read from the persisted account (AC_MAST.DEFAULTER_AC), never from the request.
-  if (!isSalesQuotation && round2s(billOS) > 0) {
-    const flagged: Array<{ d: string | null }> = await tx.$queryRawUnsafe(
-      `SELECT "DEFAULTER_AC" AS d FROM "AC_MAST"
-        WHERE "CO_CODE"=$1 AND "LC_CODE"=$2 AND "AC_CODE"::text=$3::text LIMIT 1`,
-      input.scope.coCode,
-      input.scope.lcCode,
-      input.acCode,
-    );
-    if (
-      String(flagged[0]?.d ?? '')
-        .trim()
-        .toUpperCase() === 'Y'
-    ) {
-      throw new SaleValidationError(DESKTOP_MESSAGES.PARTY_IN_DEFAULTER_LIST);
-    }
-  }
-  // WP-T3 B13/B14: the party's amount limit, the credit notes' value and a UPI id used before (saleSaveChecks.ts).
+  // TR_SALE.cs:14920-14966, :6602-6664, :7069-7078: defaulter, amount limit, credit notes, UPI id (saleSaveChecks.ts).
   if (!isSalesQuotation)
-    await assertSaleSaveChecksTx(tx, {
-      scope: input.scope,
-      acCode: input.acCode,
-      vchDate: toIsoDate(header.VCH_DATE),
+    await assertSaleSaveChecksTx(tx, input, {
       isEdit: ctx.isEdit,
+      key,
       billOS,
-      edition: input.edition,
-      own: ctx.isEdit ? { coYear: key.CO_YEAR, coBook: key.CO_BOOK, vchNo: key.VCH_NO } : undefined,
-      creditNotes: input.creditNotes ?? [],
-      upiRows: input.upiRows ?? [],
+      vchDate: header.VCH_DATE,
     });
 
   // The sale's ledger, keyed as Sales_Ledr keys it (SALE_LEG, Ac_Ledr.cs:61-172).

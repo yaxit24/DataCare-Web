@@ -1,7 +1,8 @@
-import { round } from '@datacare/core';
+import { round, toIsoDate } from '@datacare/core';
 import type { EditionCode } from '@datacare/core';
 import { SaleValidationError } from './sales.js';
 import { withTxBudget } from '../shared/txBudget.js';
+import { DESKTOP_MESSAGES } from '../shared/desktopMessages.js';
 
 /**
  * Sales Invoice save refusals the writer did not carry (WP-T3: B13, B14). Kept out of sales.ts (size budget);
@@ -97,24 +98,48 @@ export const amountLimitEdition = (edition: EditionCode | undefined): boolean =>
 export interface SaleSaveCheckInput {
   scope: Scope;
   acCode: string;
-  vchDate: string;
-  isEdit: boolean;
-  billOS: number;
   edition?: EditionCode;
-  /** The voucher being edited, whose own UPI and credit-note rows do not count against it. */
-  own?: { coYear: string; coBook: string; vchNo: string };
-  creditNotes: ReadonlyArray<{
+  creditNotes?: ReadonlyArray<{
     crntNo: string;
     amount: number;
     crntYear?: string;
     crntBook?: string;
   }>;
-  upiRows: ReadonlyArray<{ upiId?: string }>;
+  upiRows?: ReadonlyArray<{ upiId?: string }>;
 }
 
-export async function assertSaleSaveChecksTx(tx: any, input: SaleSaveCheckInput): Promise<void> {
+/** The writer's facts: edit or new, the voucher key (an edit's own rows do not count), the bill outstanding. */
+export interface SaleSaveCheckContext {
+  isEdit: boolean;
+  key: { CO_YEAR: string; CO_BOOK: string; VCH_NO: string };
+  billOS: number;
+  vchDate: unknown;
+}
+
+/**
+ * The Sales Invoice save checks, in the desktop's order: the defaulter list and the amount limit (TR_SALE.cs:14920-14966),
+ * then the credit-note value (:6602-6664) and a used UPI id (:7069-7078), which the desktop runs as their cells are left.
+ */
+export async function assertSaleSaveChecksTx(
+  tx: any,
+  input: SaleSaveCheckInput,
+  ctx: SaleSaveCheckContext,
+): Promise<void> {
   const { scope } = input;
-  if (input.acCode !== '00045' && !input.isEdit && amountLimitEdition(input.edition)) {
+  // MsDefaulterAc = 'Y' AND outstanding > 0: credit to a flagged party is blocked. The flag is read from the
+  // persisted account (AC_MAST.DEFAULTER_AC), never from the request.
+  if (r2(ctx.billOS) > 0) {
+    const flagged: Array<{ d: string | null }> = await tx.$queryRawUnsafe(
+      `SELECT "DEFAULTER_AC" AS d FROM "AC_MAST"
+        WHERE "CO_CODE"=$1 AND "LC_CODE"=$2 AND "AC_CODE"::text=$3::text LIMIT 1`,
+      scope.coCode,
+      scope.lcCode,
+      input.acCode,
+    );
+    if (text(flagged[0]?.d).toUpperCase() === 'Y')
+      throw new SaleValidationError(DESKTOP_MESSAGES.PARTY_IN_DEFAULTER_LIST);
+  }
+  if (input.acCode !== '00045' && !ctx.isEdit && amountLimitEdition(input.edition)) {
     const [party]: Row[] = await tx.$queryRawUnsafe(
       `SELECT "AMT_LIMIT"::float8 lim FROM "AC_MAST"
         WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "AC_CODE"=$3 AND coalesce("AMT_LIMIT",0) > 0
@@ -132,21 +157,23 @@ export async function assertSaleSaveChecksTx(tx: any, input: SaleSaveCheckInput)
         scope.coCode,
         input.acCode,
         text(scope.coYear),
-        input.vchDate,
+        toIsoDate(ctx.vchDate),
       );
       const refusal = partyAmountLimitRefusal(
         num(party.lim),
         balance?.amount == null ? null : num(balance.amount),
-        input.billOS,
+        ctx.billOS,
       );
       if (refusal) throw new SaleValidationError(refusal);
     }
   }
-  const own = input.own;
+  const own = ctx.isEdit
+    ? { coYear: ctx.key.CO_YEAR, coBook: ctx.key.CO_BOOK, vchNo: ctx.key.VCH_NO }
+    : undefined;
   // B14, TR_SALE.cs:6602-6664: a credit-note row may adjust at most the note's RTN_BILL_OS less what other bills have
   // already adjusted (the help's CrntAmtR − AdjAmtR). A note whose value is not recorded is left as the desktop leaves
   // a zero column 8 (:6661, no cap).
-  for (const row of input.creditNotes) {
+  for (const row of input.creditNotes ?? []) {
     const [note]: Row[] = await tx.$queryRawUnsafe(
       `SELECT coalesce(a."RTN_BILL_OS",0)::float8 os,
               (SELECT coalesce(sum(b."CRNT_AMT"),0)::float8 FROM "CRNT_DATA" b
@@ -173,7 +200,7 @@ export async function assertSaleSaveChecksTx(tx: any, input: SaleSaveCheckInput)
       throw new SaleValidationError(creditNoteValueMessage(available));
   }
   // B14, TR_SALE.cs:7069-7078: a UPI id already in UPI_DATA of this company and location is refused.
-  for (const row of input.upiRows) {
+  for (const row of input.upiRows ?? []) {
     const upiId = text(row.upiId);
     if (!upiId) continue;
     const [used]: Row[] = await tx.$queryRawUnsafe(
