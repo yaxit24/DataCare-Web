@@ -241,7 +241,7 @@ const rowKey = (row: Row): string => `${Number(row.SR_NO ?? 0)}/${Number(row.ISR
 /**
  * Columns the comparison leaves out. ENTRY_TIME is the voucher's entry time (the desktop copies VCH_TIME); the sale
  * writer leaves it empty on its stock rows. It is an audit timestamp, not a quantity, so it changes no stock figure,
- * and a check that flagged it on every sale would bury the differences that matter (WP-D3 finding, plan B128).
+ * and a check that flagged it on every sale would bury the differences that matter (WP-D3 finding, plan B129).
  */
 const NOT_COMPARED = new Set(['ENTRY_TIME']);
 

@@ -2,7 +2,7 @@
 
 ## Milestone state
 
-Company → Data Refresh remains **PARTIAL**. PR-1 exposes the six operator-visible `MS_UPDATE` actions in desktop tab order and implements Approval Adj as a complete writer; Account adds check-and-repair for the Contra, Fine Jv and Cash/Bank families (below). Desktop-match coverage remains 0% because no case has run on the original Windows desktop.
+Company → Data Refresh remains **PARTIAL**. PR-1 exposes the six operator-visible `MS_UPDATE` actions in desktop tab order and implements Approval Adj as a complete writer; Account adds check-and-repair for the Contra, Fine Jv and Cash/Bank families (below). WP-D3 adds the **Stock check by area** (MAIN_STOCK, twelve areas, read-only), the statement-by-statement **Old Field classification**, and **undo of an applied run**; every text the operator reads on the Data Refresh and Data Backup screens is plain wording (U103). Desktop-match coverage remains 0% because no case has run on the original Windows desktop.
 
 The web deliberately uses preview-first, audited, idempotent execution. A preview writes no business row, but it appends a `data_repair_run` audit row, so it is not literally read-only. Apply re-derives the candidate set under the repair lock and writes the business changes plus the applied audit record in one transaction.
 
@@ -17,7 +17,7 @@ The screen shows exactly these actions:
 5. Image Data
 6. Old Field
 
-This order follows the controls' desktop declaration and tab order (`MS_UPDATE.cs:1371-1504,1606-1615`). After an asynchronous preview, focus moves to the preview heading without adding that heading to the native tab order; after a successful apply removes the preview panel, focus returns to the operation that started it. Ctrl+O reveals eleven vendor controls and conditionally Scheme Data on the desktop (`MS_UPDATE.cs:2275-2301`); none is exposed on the web. Mfg Refresh is edition/setting controlled (`MS_UPDATE.cs:2178-2183`) and is also absent.
+This order follows the controls' desktop declaration and tab order (`MS_UPDATE.cs:1371-1504,1606-1615`). After an asynchronous preview, focus moves to the preview heading without adding that heading to the native tab order; after a successful apply removes the preview panel, focus returns to the operation that started it. The screen never prints a source file, a line number, a table name or a builder name: those stay in the API payload (`desktopSource`) and in this handbook, and `dataRefreshPage.test.ts` guards it. Ctrl+O reveals eleven vendor controls and conditionally Scheme Data on the desktop (`MS_UPDATE.cs:2275-2301`); none is exposed on the web. Mfg Refresh is edition/setting controlled (`MS_UPDATE.cs:2178-2183`) and is also absent.
 
 Account and Stock locally check `UserPrint` and answer `You Have No Print Rights.....` (`MS_UPDATE.cs:2334-2342,2671-2679`). Approval Adj and Image Data do not contain that local check (`MS_UPDATE.cs:8809-9038`). The owner chose one consistent Data Refresh Print boundary for all six web actions. The screen therefore reads `USER_SET.SUB_MENU = 'Data Refresh'` (`MS_UPDATE.cs:2042-2050`): the six actions run through `GET /utilities/data-refresh/operations`, `POST /utilities/data-refresh/:id/preview`, `POST /utilities/data-refresh/:id/apply` and `GET /utilities/data-refresh/runs`, which need the caption's View and Print rights and answer `You Have No Print Rights.....` without them. These routes run the same registered repairs as the advanced Data Repair console, narrowed to the six; the advanced console (`/utilities/data-repair/*`) stays administrator-only (G225).
 
@@ -126,17 +126,72 @@ Apply is enabled. Every write-set fixture checks clean (`accountRefreshCashBank.
 
 Bank reconciliation writes only `AC_DATA.CLR_DATE` (`bankRecon.ts`), which the check ignores and the apply carries by `LEDR_KEY`, including a cleared mark removed (NULL). A bank leg's ledger date is the row's clearing date, so a changed `CASH_DATA.CLR_DATE` re-dates the leg and changes its key-stable row only; a cleared leg whose key the voucher no longer posts is warned about in the preview and in the run record. `BANK_RECONCILE` is not touched.
 
-### Stock: preview-only
+### Stock: check by area (WP-D3, G47)
 
-The preview reports exact missing-fine candidates from the opening Stock step, using net weight × (touch + wastage) / 100, and exact matching `SL_DETL_RTN` rows whose copied fine value differs (`MS_UPDATE.cs:2671-2705`). The complete `StockRefresh()` and `Ac_Stock` builder graph is not proved (`MS_UPDATE.cs:2671-3047`), so the full Stock operation refuses Apply. The separately named advanced `stock-fine-refresh` operation remains available and is not relabelled as full Stock parity.
+The desktop's Stock button (`MS_UPDATE.cs:2671-3047`) first lists tags with a missing fine weight (:2671-2705, kept: the preview still reports those candidates), then `StockRefresh()` (:2852-3047) deletes MAIN_STOCK, LOT_DETL, DM_DATA and DM_KR_DATA for the company and location and rebuilds them through about 75 `Ac_Stock` builders. The web does not copy the wipe. **Stock checks, per area, and changes nothing** (`stockRefresh.ts`, `stockRefreshSpecs.ts`):
+
+1. Each `INSERT INTO MAIN_STOCK ... SELECT` of the Lite families is a declarative statement in `stockRefreshSpecs.ts`: 32 statements, the desktop's 49-column SELECT list copied verbatim. `stockRefreshSpecs.test.ts` re-reads `Ac_Stock.cs` and proves every statement (table, books, in/out, every expression) is the desktop's, at the line it cites; only the documented dialect slots differ (T-SQL `IIF`/`FORMAT`/`SUBSTRING`, a blank book data type reads as `A`, a missing number is the desktop's default 0).
+2. The check runs each statement as a read-only SELECT over the stored source rows of the session's company, location and year, casts every value to the MAIN_STOCK column type, and compares the built rows with the stored rows by voucher and by row key (`SR_NO/ISR_NO`).
+3. Each voucher gets a status: `match`, `differs` (rows changed, missing or extra, with both values), `missing` (lines but no stock rows), `orphan` (stock rows without any line; never deleted) or `unverified`. The screen shows the counts per area and, on request, the vouchers that need attention a page at a time (`GET /utilities/data-refresh/stock/:area/vouchers`). The preview's counts promise only what a rebuild would do: the rows of the differing and missing vouchers.
+
+| Area | Desktop builders (`Ac_Stock.cs`) | Source tables |
+|---|---|---|
+| Sales | `Sale_Stk` SR_NO 3-8 (:114-130) | SL_DETL, SL_PR_DETL |
+| Sales Return | `SaleReturn_Stk` (:246-248) | SL_DETL, SL_DETL_RTN |
+| Wholesale | `Wh_Sale_Stk` (:154-172) | RATE_CUT_ISU, RATE_CUT_REC |
+| Wholesale Return | `Wh_Sale_Rtn_Stk` (:184-186) | RATE_CUT_REC |
+| Sales Order | `Order_Stk` (:93-95) | SL_PR_DETL, SL_ORD_DETL |
+| Order Cancel | `Ord_Adj_Stk` (:617-619) | BAR_CAN_DETL, BAR_DETL |
+| Purchase | `Purc_Stk` (:141-143) | PR_DETL, BAR_DETL |
+| Purchase Return | `Purc_Rtn_Stk` (:332) | PR_DETL |
+| Approval | `Apr_Isu_Stk`, `Apr_Rtn_Stk` (:69, :82) | APR_DETL |
+| Tag Opening | `Tag_Opbl_Stk` (:29-33) | BAR_DETL |
+| Tag Cancel and Stock Adjust | `Tag_Can_Stk` (:55-57) | BAR_CAN_DETL |
+| Item Opening | `Itm_Opbl_Stk` (:16-18) | ITM_OPBL |
+
+What the desktop branches on, and what the check does:
+
+- `CO_SET.STOCK_RPT_TYPE` (`MsStockRptView`, :112-113): `NEW` takes a sale's weights from the tag (`TAG_GWT`, `TAG_NWT`), anything else the line's; the installed default is `OLD` (`Ac_Image.cs:7333`).
+- `CO_SET_NEW.SL_TAG_WT_DIFF = 'Y'` (`MsSlAndTagWtDiff`, :125): the tag-weight difference rows (Sales SR_NO 7 and 8, Wholesale 5 and 6). `CO_SET_NEW.OLD_GOLD_TYPE = 'G'` (`MsOldGoldType`, :146-153): an old-metal wholesale line posts its gross weight as net.
+- Never guess: a company of type P (`Ac_Stock.cs:104`) is not checked for Sales (the web has no such sale), and a year with no opening date is not checked for Sales Order, Approval and Item Opening (they read `MOp_dt`); their vouchers are listed `unverified` with the reason. The vendor-registration branches (`SSRegSrNo`) take the general branch.
+- Comparison: every desktop column except `ENTRY_TIME` (an audit time; finding B129). A missing value equals the desktop's default (an empty text, a zero), because the desktop's own upgrade back-fills them (Old Field, 180 statements) and the web writers leave such columns empty (plan U25). Text compares without trailing spaces; `ITM_DISC`, a text column holding a sum, compares as a number.
+- The date-window mode (`CUR_DAY_POSTING = 'Y'`, :2852-2862) is not used: the check always covers the whole year.
+
+Proof: a sale saved through `createSale` (plain, with old gold, cash, discount, unfixed rate) checks `match`; a purchase saved with `WITH_STOCK = 'Y'` matches; the desktop-derived rows of `stockRefresh.db.test.ts` match; every area's status logic is tested (`stockRefresh.db.test.ts`, `stockRefreshWriters.db.test.ts`). **Findings** the check made about the web writers (plan): a purchase line saved with a blank With Stock cell stores NULL where the desktop writes `Y` (`TR_PURC.cs:13151-13167`), so the web posts a stock row the desktop builder would not (B128); the web leaves `ENTRY_TIME` empty (B129).
+
+**Not covered, and not claimed** (plan G109): Apply, `LOT_DETL`, `DM_DATA`, `DM_KR_DATA` and their `Dm_*`/lot builders, the lot-tracked `Item_Lot_Stk` (`Ac_Stock.cs:36-47`), the company-type-P sale, the manufacturing, loan and Dhiran builders (not Lite). Apply per area follows only after its fixtures check clean and a replay of the real year shows no `differs` (D11); the replay needs the owner's database, which this session did not have.
 
 ### Field Update: implemented (two repairs)
 
 Of the 520 writes in `btnFildUpdate_Click` (`MS_UPDATE.cs:3958-8807`), two repair web data: `AC_MAST.AC_MAIN_GR` re-aligned to its `AC_GROUP` (`MS_UPDATE.cs:7214`) and a blank `AC_MAST.DEFAULTER_AC` set to `N` (`MS_UPDATE.cs:8608`). The preview reports the row count and up to 20 account codes; Apply runs both in one transaction with an audit row, scoped to the tenant and company, and a second run changes nothing. When nothing differs the screen says "No records need adjustment." The other statements are anomaly queries that must return no rows on web data (tested) or desktop migration-loader work; see `orchestration/work/WP-24/field-update.md`.
 
-### Old Field: classification pending
+### Old Field: classified (WP-D3, G48)
 
-Old Field covers about 22,900 lines of legacy updates. D-REF-3 requires each statement to be classified before implementation. It exposes the caption and an audited classification preview, with no Apply.
+`btnFildUpdate2_Click` (`MS_UPDATE.cs:9412-32332`) is the desktop's upgrade script for an old database: 1,768 statements run one after another with no preview, transaction or row count, ending in "Old Field Is Update ok....Please Re open Software" (:16362). D-REF-3 requires each statement to be classified before anything is built. `orchestration/work/WP-D3/old-field-statements.jsonl` lists every one with its line and class; `classify-old-field.py` regenerates it, and `dataRefreshOldField.test.ts` pins the totals below to it and checks each statement sits at its line in the desktop source.
+
+| Class | Statements | Meaning |
+|---|---|---|
+| `schema` | 866 | `ALTER TABLE`, `CREATE TABLE`, indexes: the web's migrations own the schema |
+| `c` | 480 | Rows of the desktop's own catalogue, menu, rights, print and book-detail tables: the web keeps these in code or seeds them per tenant |
+| `b-book` | 186 | `UPDATE` of a book's metadata (WP-24 replays the 169 of Field Update against the web books) |
+| `b-null` | 180 | `UPDATE t SET c = default WHERE c IS NULL`: the back-fill after the desktop added column `c` to an old database |
+| `b-fix` | 44 | Other corrections of rows an older version wrote |
+| `a-done` | 3 | Repairs the web already has: Field Update `AC_MAIN_GR` (:26201) and `DEFAULTER_AC` (:27677), Account `CLR_DATE` (:21551) |
+| `read` | 9 | `SELECT`s that drive the statements around them |
+| `a` | 0 | A repair the web needs and lacks: none |
+
+So the button reports this and changes nothing; the operator reads it in plain words. The 224 `b-null` and `b-fix` statements are not scanned: whether a web row may hold an empty value where the desktop wrote a default is an owner question (plan G109, default: no scan), and five of them name a column the web does not have.
+
+### Undo of an applied run (WP-D3, G48)
+
+The desktop has no undo. The web's repairs keep the rows they replaced (`data_repair_run.before_rows`), so an applied Account repair or Approval Adj run can be put back from the History list (`POST /utilities/data-refresh/runs/:runId/undo`, Print right):
+
+- **Exactly**: a voucher's ledger, day-book and GST rows are deleted and the replaced rows inserted with their original row ids; Approval Adj's `ISU_REC` and `APR_ISU` flags are set back, a value that was NULL as NULL.
+- **Refused as a whole when anything changed since**: the apply fingerprints the rows it wrote in its own transaction (`after_marks`); an undo restores a voucher only if its rows still carry that fingerprint, so a voucher saved, edited or reconciled afterwards is never overwritten, and an Approval flag changed afterwards stops the undo. Nothing is half-undone.
+- **Same authority as the apply**: an Account undo needs the reason, the typed confirmation (`undo <the apply's confirmation>`), the operator's password and a backup of the last 24 hours; Approval Adj, which needs none to apply, needs none to undo. The period lock is checked.
+- **Append-only**: the undo is a new run (state `undone`, `undoes_run_id`); the applied run is never edited, a run is undone once (unique index), and the immutability trigger now protects `undone` runs too (migration `20261201130000_data_repair_undo`).
+- **Applying again**: the number of undone runs of the operation is part of the preview hash, so after an undo the same repair previews with a new hash and applies normally; a replay of the undone apply is refused as stale.
+- Field Update and Image Data keep no before-image and cannot be undone.
 
 ### Approval Adj: implemented
 
@@ -161,4 +216,4 @@ Every statement of the desktop handler is schema work in a side database: it cre
 
 `/utilities/data-repair` remains the advanced operation/history console. Preview-only operations publish neutral authority metadata: no confirmation, reason, reauthentication or backup requirement. Both consoles independently gate Apply and authority inputs on `applyAvailable`, and direct API calls are refused with `code: preview-only` before a transaction starts.
 
-PR-2 must classify Field Update and Old Field statement by statement. Account check-and-repair must be extended family by family (Purchase currently previews only); Stock's builder graph remains unproved (see KIRO-REPORT.md of the company-utils-blocked branch), and Old Field must be classified. No current record claims FULL, accepted, verified desktop parity, or a non-zero desktop match.
+Field Update and Old Field are classified statement by statement (WP-24, WP-D3). Account check-and-repair is extended family by family (WP-D1, WP-D2). Stock is checked, not applied (above, plan G109). No current record claims FULL, accepted, verified desktop parity, or a non-zero desktop match.
