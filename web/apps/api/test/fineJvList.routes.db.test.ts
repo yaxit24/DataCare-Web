@@ -19,6 +19,15 @@ import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
  *
  * For a voucher whose grid is row 1 DR 5 against rows CR 3 and CR 2, the rows are (TR_CONTRA.cs:2760-2847): SR 1 the
  * first counter row (CR 3), SR 2 row 1 mirrored (DR 3), SR 3 the second counter row (CR 2), SR 4 row 1 mirrored (DR 2).
+ *
+ * Contract of the web route (engineering standards section 3): `coBook` is required, `limit` (vouchers per page) and
+ * `after` (the cursor the previous page returned) are optional and nothing else is accepted; every line carries the
+ * voucher's full identity; the fines are exact decimal text (CR_FINE and DR_FINE are NUMERIC(14,3)); the page is
+ * `{ rows, hasMore, nextAfter }`.
+ *
+ * Recorded adaptation (desktop-adaptations.md): the desktop joins AC_MAST on company and code alone (:3140), and the
+ * desktop numbers account codes per location (MS_ACCT.cs:6016-6026, :6247-6260), so a code held at two locations
+ * would be joined twice and double its sums. The web names the account once, the voucher's location first.
  */
 const enabled = process.env.RUN_DB_INTEGRITY_TESTS === '1';
 const tenantId = 'fine-jv-list-db';
@@ -145,9 +154,12 @@ const BANK = 'FLBANK';
     ]);
     const r = await call(admin, 'GET', `/fine-jv/list?coBook=${BOOK}`);
     expect(r.statusCode, r.body).toBe(200);
+    expect(r.json().hasMore).toBe(false);
+    expect(r.json().nextAfter).toBeNull();
+    const all = r.json().rows as any[];
     // GROUP BY VCH_NO, VCH_DATE, AC_NAME, IT_DESC, MAIN_USER: the two mirror rows of row 1 share one line, so the
     // five-gram voucher has three lines (TO 3, FROM 3 + 2, TO2 2), and the two-account voucher two.
-    const lines = (r.json() as any[]).map((x) => [
+    const lines = all.map((x) => [
       x.vchNo,
       x.vchDate,
       x.partyName,
@@ -156,19 +168,27 @@ const BANK = 'FLBANK';
       x.crFine,
       x.drFine,
     ]);
+    // The fines are decimal text at three places, never a float (CR_FINE and DR_FINE are NUMERIC(14,3)).
     expect(lines).toEqual([
-      [two, DAY_TEXT, 'FL FROM PARTY', 'FROM DESC', ADMIN, 0, 5.125],
-      [two, DAY_TEXT, 'FL TO PARTY', 'TO DESC', ADMIN, 5.125, 0],
-      [three, DAY_TEXT, 'FL FROM PARTY', 'POOLED', ADMIN, 0, 5],
-      [three, DAY_TEXT, 'FL SECOND TO', '', ADMIN, 2, 0],
-      [three, DAY_TEXT, 'FL TO PARTY', 'FIRST', ADMIN, 3, 0],
+      [two, DAY_TEXT, 'FL FROM PARTY', 'FROM DESC', ADMIN, '0.000', '5.125'],
+      [two, DAY_TEXT, 'FL TO PARTY', 'TO DESC', ADMIN, '5.125', '0.000'],
+      [three, DAY_TEXT, 'FL FROM PARTY', 'POOLED', ADMIN, '0.000', '5.000'],
+      [three, DAY_TEXT, 'FL SECOND TO', '', ADMIN, '2.000', '0.000'],
+      [three, DAY_TEXT, 'FL TO PARTY', 'FIRST', ADMIN, '3.000', '0.000'],
     ]);
     // The lines of a voucher add up to the weight it moved, on both sides.
     for (const side of ['crFine', 'drFine'] as const) {
       expect(
-        (r.json() as any[]).filter((x) => x.vchNo === two).reduce((sum, x) => sum + x[side], 0),
-      ).toBe(5.125);
+        all
+          .filter((x) => x.vchNo === two)
+          .reduce((sum, x) => sum + Math.round(Number(x[side]) * 1000), 0),
+      ).toBe(5125);
     }
+    // Full identity on every line (engineering standards section 3: lists return company, location, year, book, number).
+    for (const x of all)
+      expect([x.coCode, x.lcCode, x.coYear, x.coBook]).toEqual(['01', '01', YEAR, BOOK]);
+    for (const x of all)
+      expect(typeof x.crFine === 'string' && typeof x.drFine === 'string').toBe(true);
   });
 
   it('F1 belongs to the Fine Jv menu: a Contra book is refused, as MDI_FORM.cs:8360 opens FINE JV books only', async () => {
@@ -201,12 +221,174 @@ const BANK = 'FLBANK';
     // One row per voucher; the total is the weight moved (the sum of the debit fines, which equals the credit fines).
     expect(
       (r.json() as any[])
-        .map((x) => [x.vchNo, x.coBook, x.total])
+        .map((x) => [x.vchNo, x.coBook, x.total, x.totalText])
         .sort(([a], [b]) => (a < b ? -1 : 1)),
     ).toEqual([
-      [two, BOOK, 5.125],
-      [three, BOOK, 5],
+      [two, BOOK, 5.125, '5.125'],
+      [three, BOOK, 5, '5.000'],
     ]);
+  });
+
+  describe('query schema (D16: required coBook, additionalProperties false)', () => {
+    const list = (query: string) => call(admin, 'GET', `/fine-jv/list${query}`);
+
+    it('accepts coBook alone, and with a limit and a cursor', async () => {
+      await fine([
+        { crdr: 'DR', acCode: FROM, fine: 1 },
+        { crdr: 'CR', acCode: TO, fine: 1 },
+      ]);
+      for (const query of [
+        `?coBook=${BOOK}`,
+        `?coBook=${BOOK}&limit=2`,
+        `?coBook=${BOOK}&limit=2&after=00001`,
+      ]) {
+        const r = await list(query);
+        expect(r.statusCode, `${query}: ${r.body}`).toBe(200);
+      }
+    });
+
+    it('refuses a missing coBook', async () => {
+      for (const query of ['', '?limit=2']) {
+        const r = await list(query);
+        expect(r.statusCode, `${query}: ${r.body}`).toBe(400);
+      }
+    });
+
+    it.each([
+      ['an empty coBook', '?coBook='],
+      ['a coBook longer than a book code', '?coBook=FJVX'],
+      ['a limit of zero', `?coBook=${BOOK}&limit=0`],
+      ['a limit that is not a number', `?coBook=${BOOK}&limit=many`],
+      ['a negative limit', `?coBook=${BOOK}&limit=-1`],
+      ['a limit of four digits', `?coBook=${BOOK}&limit=1000`],
+      ['a cursor that is not a voucher number', `?coBook=${BOOK}&after=abc`],
+    ])('refuses %s', async (_name, query) => {
+      const r = await list(query);
+      expect(r.statusCode, r.body).toBe(400);
+    });
+
+    it.each([
+      ['an unknown field', `?coBook=${BOOK}&foo=1`],
+      [
+        'a company, location or year in the query (the session owns them)',
+        `?coBook=${BOOK}&lcCode=01`,
+      ],
+      ['a repeated coBook', `?coBook=${BOOK}&coBook=${BOOK}`],
+    ])('refuses %s', async (_name, query) => {
+      const r = await list(query);
+      expect(r.statusCode, r.body).toBe(400);
+    });
+  });
+
+  it('pages by voucher: a page holds whole vouchers, hasMore and nextAfter lead to the next one', async () => {
+    const one = await fine([
+      { crdr: 'DR', acCode: FROM, fine: 1 },
+      { crdr: 'CR', acCode: TO, fine: 1 },
+    ]);
+    const two = await fine([
+      { crdr: 'DR', acCode: FROM, fine: 5 },
+      { crdr: 'CR', acCode: TO, fine: 3 },
+      { crdr: 'CR', acCode: TO2, fine: 2 },
+    ]);
+    const three = await fine([
+      { crdr: 'DR', acCode: FROM, fine: 2 },
+      { crdr: 'CR', acCode: TO, fine: 2 },
+    ]);
+    const first = (await call(admin, 'GET', `/fine-jv/list?coBook=${BOOK}&limit=2`)).json();
+    // Two vouchers, four lines (the second voucher has three): the limit counts vouchers, never splits one.
+    expect([...new Set(first.rows.map((x: any) => x.vchNo))]).toEqual([one, two]);
+    expect(first.rows).toHaveLength(5);
+    expect(first.hasMore).toBe(true);
+    expect(first.nextAfter).toBe(two);
+    const next = (
+      await call(admin, 'GET', `/fine-jv/list?coBook=${BOOK}&limit=2&after=${first.nextAfter}`)
+    ).json();
+    expect([...new Set(next.rows.map((x: any) => x.vchNo))]).toEqual([three]);
+    expect(next.hasMore).toBe(false);
+    expect(next.nextAfter).toBeNull();
+    // Following the cursor to the end gives the same lines as one unpaged read.
+    const unpaged = (await call(admin, 'GET', `/fine-jv/list?coBook=${BOOK}`)).json();
+    expect([...first.rows, ...next.rows]).toEqual(unpaged.rows);
+  });
+
+  it('keeps the fines as exact decimal text, including sums a float cannot print at three places', async () => {
+    // Rows written straight into CONTRA_DATA: the grid cannot send these weights, the column (NUMERIC(14,3)) can hold them.
+    await fine([
+      { crdr: 'DR', acCode: FROM, fine: 1 },
+      { crdr: 'CR', acCode: TO, fine: 1 },
+    ]);
+    const vch = (
+      await query<Array<{ v: string }>>(
+        `SELECT "VCH_NO" v FROM "CONTRA_DATA" WHERE tenant_id=$1 AND "CO_BOOK"=$2 LIMIT 1`,
+        tenantId,
+        BOOK,
+      )
+    )[0]!.v;
+    await exec(
+      `UPDATE "CONTRA_DATA" SET "CR_FINE"=CASE WHEN "LDR_TYPE"='0' THEN 99999999999.999 ELSE 0 END,
+              "DR_FINE"=CASE WHEN "LDR_TYPE"='1' THEN 0.003 ELSE 0 END
+        WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3`,
+      tenantId,
+      BOOK,
+      vch,
+    );
+    const r = await call(admin, 'GET', `/fine-jv/list?coBook=${BOOK}`);
+    expect(r.statusCode, r.body).toBe(200);
+    expect(r.json().rows.map((x: any) => [x.crFine, x.drFine])).toEqual([
+      ['0.000', '0.003'],
+      ['99999999999.999', '0.000'],
+    ]);
+  });
+
+  describe('a FINE JV book of either direction is read and printed (TR_CONTRA.cs:3135-3137 tests only FormMainBook)', () => {
+    it('lists, reopens and prints a voucher of an outward book; only posting needs the inward book', async () => {
+      const vchNo = await fine([
+        { crdr: 'DR', acCode: FROM, fine: 2.5, itDesc: 'OUT' },
+        { crdr: 'CR', acCode: TO, fine: 2.5 },
+      ]);
+      await exec(
+        `UPDATE "BOOK_DATA" SET "BOOK_INOUT"='O' WHERE tenant_id=$1 AND "CO_BOOK"=$2`,
+        tenantId,
+        BOOK,
+      );
+      try {
+        const listed = await call(admin, 'GET', `/fine-jv/list?coBook=${BOOK}`);
+        expect(listed.statusCode, listed.body).toBe(200);
+        expect(listed.json().rows.map((x: any) => [x.vchNo, x.crFine, x.drFine])).toEqual([
+          [vchNo, '0.000', '2.500'],
+          [vchNo, '2.500', '0.000'],
+        ]);
+        const opened = await call(admin, 'GET', `/fine-jv/${vchNo}?coBook=${BOOK}`);
+        expect(opened.statusCode, opened.body).toBe(200);
+        expect(opened.json().lines).toHaveLength(2);
+        const printed = await call(
+          admin,
+          'GET',
+          `/fine-jv/${vchNo}/print?coBook=${BOOK}&format=html`,
+        );
+        expect(printed.statusCode, printed.body.slice(0, 200)).toBe(200);
+        // The posting guard is separate and unchanged: Ac_Ledr.cs:846 posts fine legs for an inward book only.
+        const post = await call(admin, 'POST', `/fine-jv?coBook=${BOOK}`, {
+          coBook: BOOK,
+          lcCode: '01',
+          coYear: YEAR,
+          vchDate: DAY,
+          metal: 'G',
+          lines: [
+            { crdr: 'DR', acCode: FROM, fine: 1 },
+            { crdr: 'CR', acCode: TO, fine: 1 },
+          ],
+        });
+        expect(post.statusCode, post.body).toBe(400);
+        expect(post.body).toContain('fine-jv requires an inward FINE JV book');
+      } finally {
+        await exec(
+          `UPDATE "BOOK_DATA" SET "BOOK_INOUT"='I' WHERE tenant_id=$1 AND "CO_BOOK"=$2`,
+          tenantId,
+          BOOK,
+        );
+      }
+    });
   });
 
   it('the recent-voucher list of a Contra book keeps summing money', async () => {
@@ -223,6 +405,8 @@ const BANK = 'FLBANK';
     expect(r1.statusCode, r1.body).toBe(201);
     const r = await call(admin, 'GET', `/vouchers/recent?table=CONTRA_DATA&book=${CONTRA_BOOK}`);
     expect(r.statusCode, r.body).toBe(200);
-    expect((r.json() as any[]).map((x) => [x.coBook, x.total])).toEqual([[CONTRA_BOOK, 250.5]]);
+    expect((r.json() as any[]).map((x) => [x.coBook, x.total, x.totalText])).toEqual([
+      [CONTRA_BOOK, 250.5, undefined],
+    ]);
   });
 });

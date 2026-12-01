@@ -1,5 +1,5 @@
-import { toIsoDate } from '@datacare/core';
-import { withTxBudget } from '../shared/txBudget.js';
+import { decimalCellText, toIsoDate } from '@datacare/core';
+import { withTxBudget, type Tx } from '../shared/txBudget.js';
 
 /**
  * Generic "recent vouchers" list for a header table + book — powers the reusable <VoucherList> that
@@ -59,6 +59,11 @@ export interface VoucherRow {
   acCode: string;
   acName: string;
   total: number;
+  /**
+   * The total as exact decimal text, set where the total is a weight (a FINE JV book, three places); `total` is the same
+   * value as a number for the callers that only sort or sum. Show this when it is present.
+   */
+  totalText?: string;
 }
 
 /**
@@ -74,14 +79,11 @@ const LEGACY_HEADERS: Record<string, readonly string[]> = { CASH_DATA: ['PAY_DAT
  * columns (TR_CONTRA.cs:2786-2795), so the list of such a book totals the fines, as its F1 help does
  * (TR_CONTRA.cs:3140 sums CR_FINE and DR_FINE).
  */
-async function isFineJvBook(tx: any, scope: VoucherListScope, book: string): Promise<boolean> {
-  const rows: Array<{ main: string }> = await tx.$queryRawUnsafe(
-    `SELECT upper(btrim(coalesce("MAIN_BOOK",''))) main FROM "BOOK_DATA"
-      WHERE "CO_CODE"=$1 AND "LC_CODE"=$2 AND "CO_BOOK"=$3 ORDER BY row_id LIMIT 1`,
-    scope.coCode,
-    scope.lcCode,
-    book,
-  );
+async function isFineJvBook(tx: Tx, scope: VoucherListScope, book: string): Promise<boolean> {
+  const rows = await tx.$queryRaw<Array<{ main: string }>>`
+    SELECT upper(btrim(coalesce("MAIN_BOOK", ''))) AS main FROM "BOOK_DATA"
+     WHERE tenant_id = ${scope.tenantId} AND "CO_CODE" = ${scope.coCode} AND "LC_CODE" = ${scope.lcCode}
+       AND "CO_BOOK" = ${book} ORDER BY row_id LIMIT 1`;
   return rows[0]?.main === 'FINE JV';
 }
 
@@ -123,7 +125,7 @@ async function listOneTable(
   const amtSel = amtCol
     ? `coalesce(NULLIF(${qid(amtCol)}::text,'')::numeric,0)::float`
     : fineJv
-      ? `coalesce(sum(coalesce(NULLIF("DR_FINE"::text,'')::numeric,0)) OVER (PARTITION BY "VCH_NO"),0)::float`
+      ? `round(coalesce(sum(coalesce(NULLIF("DR_FINE"::text,'')::numeric,0)) OVER (PARTITION BY "VCH_NO"),0),3)::text`
       : table === 'SL_ORD_ADJ'
         ? `coalesce(sum(coalesce(NULLIF("ORD_AMT"::text,'')::numeric,0)) OVER (PARTITION BY "VCH_NO"),0)::float`
         : cols.has('DR_AMT')
@@ -166,6 +168,8 @@ async function listOneTable(
     acCode: String(r.ac ?? ''),
     acName: String(r.acn ?? ''),
     total: Number(r.tot),
+    // A weight is carried as the decimal text the database summed, so the screen never formats a float.
+    ...(fineJv ? { totalText: decimalCellText(String(r.tot), 3) } : {}),
   }));
 }
 

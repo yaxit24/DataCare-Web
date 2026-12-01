@@ -1,4 +1,4 @@
-import { round, toIsoDate } from '@datacare/core';
+import { contraTyped, round, toIsoDate } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
 import { businessDate, voucherDate } from '../shared/businessClock.js';
 import { buildJournalRojmel } from '../shared/rojmel.js';
@@ -9,7 +9,6 @@ import {
   reverseVoucherTx,
   assertBalanced,
   assertPeriodOpen,
-  type LedgerLine,
   type PostInput,
 } from '../posting/posting.js';
 import {
@@ -37,6 +36,7 @@ import {
 import { FinanceValidationError } from './gridLines.js';
 import type { FinanceResult } from './cashBank.js';
 import { captureClearingTx, dropClearingTx, restoreClearingTx } from './contraClearing.js';
+import { contraLedger, contraPostsLedger } from './contraLedger.js';
 
 /**
  * Contra Entry (desktop TR_CONTRA).
@@ -111,7 +111,8 @@ export function contraLines(input: Pick<ContraInput, 'lines'>): ContraLine[] {
     crdr: String(line?.crdr ?? '').toUpperCase() === 'CR' ? ('CR' as const) : ('DR' as const),
     acCode: String(line?.acCode ?? '').trim(),
     acName: line?.acName ? String(line.acName) : undefined,
-    itDesc: line?.itDesc ? String(line.itDesc) : undefined,
+    // U107: a description is held as the form's KeyPress holds it (TR_CONTRA.cs:2621-2633).
+    itDesc: line?.itDesc ? contraTyped(String(line.itDesc)) : undefined,
     amount: round(Number(line?.amount ?? 0) || 0, 2),
   }));
   const filled = grid.filter((line, index) => index === 0 || line.acCode || line.amount !== 0);
@@ -165,37 +166,6 @@ export function contraRows(lines: ContraLine[]) {
       },
     ];
   });
-}
-
-/**
- * B108: does this book get the money legs of Contra_Ledr? Its two INSERT ... SELECT statements join BOOK_DATA
- * `WHERE B.MAIN_BOOK = 'CONTRA' AND B.BOOK_INOUT = 'O'` (Ac_Ledr.cs:842, :844), so an inward Contra book (the
- * desktop's own default "Contra Entry 1" is 'I', MS_UPDATE.cs:19789) saves CONTRA_DATA, the day book and the remarks
- * and nothing else. SQL Server compares case-blind and ignores trailing blanks, hence the trim and upper-case.
- */
-export function contraPostsLedger(book: { mainBook: string; inout: string }): boolean {
-  return book.mainBook.trim().toUpperCase() === 'CONTRA' && book.inout.trim().toUpperCase() === 'O';
-}
-
-/** Contra_Ledr (Ac_Ledr.cs:840-): one leg per row, STR(SR_NO)+'01' for a credit, +'02' for a debit. */
-export function contraLedger(
-  key: Record<string, unknown>,
-  vchType: string,
-  rows: ReturnType<typeof contraRows>,
-  vchDate: Date,
-): LedgerLine[] {
-  return rows.map((row) => ({
-    ...key,
-    VCH_TYPE: vchType,
-    VCH_DATE: vchDate,
-    legKeySuffix: `${row.SR_NO}${row.CR_AMT !== 0 ? '01' : '02'}`.padStart(12, ' '),
-    AC_CODE: row.AC_CODE,
-    LD_CODE: row.LD_CODE,
-    DR_AMT: row.DR_AMT,
-    CR_AMT: row.CR_AMT,
-    IT_TYPE: 'A',
-    IT_DESC: row.IT_DESC ?? '',
-  }));
 }
 
 /**

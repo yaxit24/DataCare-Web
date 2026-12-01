@@ -92,6 +92,35 @@ const fineJvBodyRoute = (auth: unknown, edit = false) => ({
   preValidation: rejectUnknownFineJvFields,
 });
 
+/**
+ * GET /fine-jv/list (D16: `additionalProperties: false`, no coercion): the book is required and is the only thing the
+ * query may name besides the page. `limit` counts vouchers (at most three digits; the module caps it at 500) and
+ * `after` is the cursor of the previous page, a voucher number.
+ */
+const F1_LIST_QUERY = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['coBook'],
+  properties: {
+    coBook: FINE_JV_BODY_SCHEMA.properties.coBook,
+    limit: { type: 'string', pattern: '^[1-9][0-9]{0,2}$' },
+    after: { type: 'string', pattern: '^[0-9]{1,8}$' },
+  },
+} as const;
+const F1_QUERY_KEYS = new Set(Object.keys(F1_LIST_QUERY.properties));
+
+/** Fastify strips unknown query keys by default; the list names every key it takes or is refused, as the bodies are. */
+async function rejectUnknownListFields(req: FastifyRequest, reply: FastifyReply): Promise<void> {
+  const unknown = Object.keys((req.query ?? {}) as Record<string, unknown>).filter(
+    (key) => !F1_QUERY_KEYS.has(key),
+  );
+  if (unknown.length)
+    await reply.code(400).send({
+      error: 'invalid-input',
+      message: `Fine JV list request contains unsupported field(s): ${unknown.join(', ')}`,
+    });
+}
+
 export function registerFineJvRoutes(app: FastifyInstance, h: FineJvRouteHelpers): void {
   const { prisma, auth, guard, scopeOf, readScope, run, body, mainUserOf, standardDocumentCopy } =
     h;
@@ -112,11 +141,21 @@ export function registerFineJvRoutes(app: FastifyInstance, h: FineJvRouteHelpers
     return run(reply, 201, () => postFineJv(prisma, { ...input(req), mainUser: mainUserOf(req) }));
   });
   // TR_CONTRA.BtnF1_Click in FINE JV mode (TR_CONTRA.cs:3135-3156): the registered literal path must come before
-  // /fine-jv/:vchNo.
-  app.get('/fine-jv/list', auth, async (req, reply) => {
-    if (!guard(req, reply, 'view')) return;
-    return run(reply, 200, () => fineJvF1List(prisma, scopeOf(req)));
-  });
+  // /fine-jv/:vchNo. Company, location and year are the session's; the query names the book and the page.
+  app.get(
+    '/fine-jv/list',
+    { ...auth, schema: { querystring: F1_LIST_QUERY }, preValidation: rejectUnknownListFields },
+    async (req, reply) => {
+      if (!guard(req, reply, 'view')) return;
+      const q = req.query as { limit?: string; after?: string };
+      return run(reply, 200, () =>
+        fineJvF1List(prisma, scopeOf(req), {
+          ...(q.limit ? { limit: Number(q.limit) } : {}),
+          ...(q.after ? { after: q.after } : {}),
+        }),
+      );
+    },
+  );
   app.get('/fine-jv/:vchNo', auth, async (req, reply) => {
     if (!guard(req, reply, 'view')) return;
     return run(reply, 200, () => getFineJv(prisma, scopeOf(req), (req.params as any).vchNo));

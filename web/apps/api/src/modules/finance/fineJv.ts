@@ -1,4 +1,4 @@
-import { formatDesktopDate, round, toIsoDate } from '@datacare/core';
+import { contraTyped, formatDesktopDate, round, toIsoDate } from '@datacare/core';
 import {
   requiredVersion,
   versionKeyOf,
@@ -11,6 +11,15 @@ import { buildFineJvRojmel, rojmelMetalFor } from '../shared/rojmel.js';
 import { DESKTOP_MESSAGES } from '../shared/desktopMessages.js';
 import { formatVoucherNo, type VoucherScope } from '../vouchers/numbering.js';
 import { assertFiscalDateTx } from '../vouchers/lifecycle.js';
+import {
+  FineJvValidationError,
+  fineJvBookTx,
+  fineJvFamilyBookTx,
+  fineJvPrintBook,
+  type Book,
+} from './fineJvBook.js';
+
+export { FineJvValidationError, fineJvBookTx, fineJvFamilyBookTx, fineJvPrintBook };
 import {
   assertPeriodOpen,
   insertRowTx,
@@ -48,13 +57,6 @@ import { reTransferredTx } from './contra.js';
  * Contra_Rojmel projects the same rows into the day book (Ac_Rojmel.cs:342-344), and Vch_Remark mode 3
  * rebuilds REMARK_DATA from the rows that carry a description (TR_CONTRA.cs:2890; Ac_Tax.cs:686-694).
  */
-export class FineJvValidationError extends Error {
-  constructor(m: string) {
-    super(m);
-    this.name = 'FineJvValidationError';
-  }
-}
-
 /** A missing saved Fine JV is a stale document (N183), not a server error. */
 export class FineJvNotFoundError extends Error {
   readonly statusCode = 404;
@@ -122,12 +124,10 @@ export interface FineJvGridLine {
 }
 
 type SourceRow = Record<string, unknown>;
-type Book = Awaited<ReturnType<typeof configuredBookTx>>;
 type Line = { crdr: 'DR' | 'CR'; acCode: string; itDesc?: string; fine: number };
 
 /** Fine weights are 0.000 on the desktop grid (TR_CONTRA.cs:1509-1512, :1689-1692). */
 const r3 = (n: number) => round(n, 3);
-const FINE_JV_MAIN_BOOK = 'FINE JV';
 // ROJ_MEL_DATA is in the edit set because its primary key is LEDR_KEY alone. REMARK_DATA is rebuilt by
 // every save (Vch_Remark), and delete also clears it and APR_IDTL (TR_CONTRA.cs:2963-2968).
 const WRITE_TABLES = ['CONTRA_DATA', 'AC_DATA', 'ROJ_MEL_DATA'] as const;
@@ -147,28 +147,6 @@ async function lockExtraRowsTx(tx: any, s: VoucherScope, no: string): Promise<vo
       s.coBook,
       no,
     );
-}
-
-/** Ac_Ledr.cs:846 joins `B.MAIN_BOOK = 'FINE JV' AND B.BOOK_INOUT = 'I'`; no other book posts fine legs. */
-function requireFineJvBook(book: { mainBook: string; inout: string }): void {
-  if (book.mainBook.trim().toUpperCase() !== FINE_JV_MAIN_BOOK)
-    throw new FineJvValidationError(
-      `fine-jv requires BOOK_DATA.MAIN_BOOK='${FINE_JV_MAIN_BOOK}' for the configured book`,
-    );
-  if (book.inout.trim().toUpperCase() !== 'I')
-    throw new FineJvValidationError('fine-jv requires an inward FINE JV book');
-}
-
-/** The configured book, after the FINE JV family check; shared by the document route. */
-export async function fineJvBookTx(tx: any, scope: VoucherScope): Promise<Book> {
-  const book = await configuredBookTx(tx, scope);
-  requireFineJvBook(book);
-  return book;
-}
-
-export async function fineJvPrintBook(prisma: any, scope: VoucherScope): Promise<Book> {
-  completeFinanceScope(scope);
-  return withTxBudget(prisma, scope.tenantId, 'read', (tx: any) => fineJvBookTx(tx, scope));
 }
 
 function metalOf(value: unknown): 'G' | 'S' {
@@ -192,8 +170,11 @@ export function fineJvLines(raw: unknown): Line[] {
       return {
         crdr,
         acCode: text(line?.acCode),
+        // U107: a description is held as the form's KeyPress holds it (TR_CONTRA.cs:2621-2633).
         itDesc:
-          line?.itDesc === undefined || line?.itDesc === null ? undefined : String(line.itDesc),
+          line?.itDesc === undefined || line?.itDesc === null
+            ? undefined
+            : contraTyped(String(line.itDesc)),
         fine: r3(fine),
       };
     })
@@ -647,7 +628,7 @@ export async function getFineJv(p: any, s: VoucherScope, x: number | string) {
   completeFinanceScope(s);
   const no = formatVoucherNo(x);
   return withTxBudget(p, s.tenantId, SNAPSHOT_READ, async (tx) => {
-    const book = await fineJvBookTx(tx, s);
+    const book = await fineJvFamilyBookTx(tx, s);
     const rows = await sourceRowsTx(tx, s, no);
     if (!rows.length) throw new FineJvNotFoundError(no);
     const header = rows[0]!;
