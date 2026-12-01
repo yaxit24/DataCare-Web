@@ -201,8 +201,9 @@ describe('route policy registry', () => {
     // Cash/Bank grid edit (TR_CASH Save in edit mode, WP-V1): PUT /receipts/multi/:vchNo and PUT
     // /payments/multi/:vchNo, and the F1 voucher help GET /receipts/list and GET /payments/list: 854.
     // Company Lock Date (MS_COMPANY.cs:7253-7277, WP-C1) adds PUT /company-identity/lock-date: 855.
-    expect(routes).toHaveLength(855);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(855);
+    // Data Refresh > Stock check (WP-D3) adds its per-area voucher list GET /utilities/data-refresh/stock/:area/vouchers: 856.
+    expect(routes).toHaveLength(856);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(856);
 
     const policies = routes.map((route) => ({
       ...route,
@@ -1226,6 +1227,7 @@ describe('desktop Print-right boundary of the Company utilities (G225)', () => {
       ['POST', '/utilities/data-refresh/:id/apply'],
       ['GET', '/utilities/data-refresh/runs'],
       ['GET', '/utilities/data-refresh/account/:family/vouchers'],
+      ['GET', '/utilities/data-refresh/stock/:area/vouchers'],
     ] as const)
       expect(routePolicyFor(method, path), `${method} ${path}`).toMatchObject({
         form: 'Utilities/Data Refresh',

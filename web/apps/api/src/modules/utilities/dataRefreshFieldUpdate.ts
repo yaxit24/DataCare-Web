@@ -31,7 +31,7 @@ registerRepair({
   id: 'data-refresh-field-update',
   title: 'Field Update',
   description:
-    'Re-aligns AC_MAST main group with its account group and fills a blank defaulter flag with N. Every other Field Update statement is a desktop schema, catalog or migration step the web does not run.',
+    "Re-aligns each account's main group with its account group and fills a blank defaulter flag with N. The other Field Update steps only upgrade the desktop's own structure and are not needed on the web.",
   desktopSource: 'MS_UPDATE.cs:3958-8807',
   risk: 'medium',
   applyAvailable: true,
@@ -40,8 +40,8 @@ registerRepair({
   async preview(tx, scope) {
     const rows: any[] = await tx.$queryRawUnsafe(
       `SELECT m."AC_CODE" AS code,
-              CASE WHEN ${SCOPED_MISMATCH} THEN 'main group ' || coalesce(m."AC_MAIN_GR",'') || ' -> ' || grp."AC_MAIN_GR" ELSE '' END AS gr,
-              CASE WHEN ${NULL_DEFAULTER} THEN 'defaulter blank -> N' ELSE '' END AS df
+              CASE WHEN ${SCOPED_MISMATCH} THEN 'main group ' || coalesce(m."AC_MAIN_GR",'') || ' should be ' || grp."AC_MAIN_GR" ELSE '' END AS gr,
+              CASE WHEN ${NULL_DEFAULTER} THEN 'defaulter flag is blank and should be N' ELSE '' END AS df
          FROM "AC_MAST" m ${GROUP}
         WHERE ${WHERE}
         ORDER BY m."AC_CODE",m.row_id`,
@@ -53,7 +53,7 @@ registerRepair({
       diffs,
       samples: rows
         .slice(0, 20)
-        .map((r) => `AC_MAST ${r.code}: ${[r.gr, r.df].filter(Boolean).join('; ')}`),
+        .map((r) => `Account ${r.code}: ${[r.gr, r.df].filter(Boolean).join('; ')}`),
       candidateFingerprint: createHash('sha256').update(JSON.stringify(rows)).digest('hex'),
     };
   },

@@ -7,6 +7,7 @@ import {
 } from '../modules/utilities/dataRepair.js';
 import '../modules/utilities/dataRepairOps.js';
 import { accountCheck, accountRefreshFamilies } from '../modules/utilities/accountRefresh.js';
+import { stockAreaList, stockCheck } from '../modules/utilities/stockRefresh.js';
 
 interface DataRepairRouteDeps {
   prisma: any;
@@ -146,7 +147,27 @@ export function registerDataRepairRoutes(app: FastifyInstance, deps: DataRepairR
           completionText: operation.completionText ?? null,
         })),
       accountFamilies: accountRefreshFamilies(),
+      stockAreas: stockAreaList(),
     };
+  });
+
+  // The Stock check's per-voucher list of one area, a page at a time (read-only; the audited preview shows page one).
+  app.get('/utilities/data-refresh/stock/:area/vouchers', auth as any, async (req, reply) => {
+    if (!guard(req, reply, 'print')) return;
+    const query = (req.query ?? {}) as Record<string, unknown>;
+    try {
+      return await stockCheck(prisma, String((req.params as any).area), scopeOf(req), {
+        offset: Number(query.offset ?? 0) || 0,
+        limit: Number(query.limit ?? 50) || 50,
+        status: query.status ? String(query.status) : undefined,
+      });
+    } catch (error: any) {
+      if (error?.name === 'RepairError')
+        return reply
+          .code(error.code === 'unknown-operation' ? 404 : 400)
+          .send({ error: 'RepairError', code: error.code, message: error.message });
+      throw error;
+    }
   });
 
   // The Account check's per-voucher list, a page at a time (read-only; the audited preview shows the first page).

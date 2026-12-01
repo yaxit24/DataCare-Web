@@ -9,11 +9,17 @@ import {
 } from './dataRepair.js';
 import './dataRefreshFieldUpdate.js';
 import './accountRefresh.js';
+import { oldFieldSummary } from './dataRefreshOldField.js';
+import { checkStockTx, stockPageOf, stockSampleOf } from './stockRefresh.js';
 
 /**
- * The six operator-visible MS_UPDATE actions. Account, Stock, Field Update, Image Data and Old Field are
- * intentionally classifications in this milestone. Their desktop graphs are not proved safe to execute on
- * shared PostgreSQL data. Approval Adj is the only complete writer here.
+ * The six operator-visible MS_UPDATE actions. Approval Adj, Field Update and Image Data apply. Account applies one
+ * voucher family at a time (accountRefresh.ts). Stock is a check only (stockRefresh.ts): it lists the vouchers whose
+ * stock rows differ from what the desktop's stock builders would write, and changes nothing (D11). Old Field checks
+ * the data for the old-version problems the desktop button repaired.
+ *
+ * Every string that reaches the operator here is plain wording; the desktop evidence stays in `desktopSource`, which
+ * the screen does not show.
  */
 
 const fingerprint = (value: unknown): string =>
@@ -25,18 +31,17 @@ const refuseApply = (reason: string) => async (): Promise<RepairTableDiff[]> => 
 
 const blocked = {
   account:
-    'Full Account apply is unavailable: the complete Ac_Ledr, Ac_Rojmel and Ac_Tax builder graph after AcRefresh is not yet proved.',
-  stock:
-    'Full Stock apply is unavailable: the remaining Ac_Stock builder graph after StockRefresh is not yet proved.',
+    'Account Refresh does not rebuild every posting in one step. Check and repair the postings one voucher family at a time, below.',
+  stock: 'The stock check only reports differences. It does not change any stock row.',
   oldField:
-    'Old Field is classification-pending; its legacy statements must be classified as web repair, historical anomaly, or migration-loader work before apply is safe.',
+    'Old Field only reports. It does not change any record, because none of the old-version problems it looks for can occur in data entered on the web.',
 } as const;
 
 registerRepair({
   id: 'data-refresh-account',
   title: 'Account',
   description:
-    'Classifies the proven book flag, cash clearing-date and bank-reconciliation anomalies. It does not run the unproved full AcRefresh ledger rebuild.',
+    'Checks the book flags, the cash clearing dates and the bank reconciliation, and lets you check and repair the ledger, day book and GST postings of one voucher family at a time.',
   desktopSource: 'MS_UPDATE.cs:2334-2669',
   risk: 'danger',
   applyAvailable: false,
@@ -57,11 +62,17 @@ registerRepair({
   apply: refuseApply(blocked.account),
 });
 
+/**
+ * Stock (`btnStock_Click`, `MS_UPDATE.cs:2671-3047`). Its opening step lists the tags whose fine weight is missing
+ * (:2671-2705); the rest of the desktop button deletes MAIN_STOCK, LOT_DETL, DM_DATA and DM_KR_DATA and rebuilds them
+ * from every voucher. The web checks instead (stockRefresh.ts) and never writes: the preview lists, area by area,
+ * the vouchers whose stock rows differ from what the desktop's builders would write for them.
+ */
 registerRepair({
   id: 'data-refresh-stock',
   title: 'Stock',
   description:
-    'Classifies missing tag fine-weight candidates from the opening Stock refresh step. It does not run the unproved full StockRefresh builder graph.',
+    'Checks the stock rows of every voucher (Sales, Purchase, Tags, Approval and the other areas) against the voucher lines they come from, lists the vouchers whose stock differs, and lists tags whose fine weight is missing. It changes nothing.',
   desktopSource: 'MS_UPDATE.cs:2671-3047',
   risk: 'danger',
   applyAvailable: false,
@@ -121,18 +132,45 @@ registerRepair({
     const diffs: RepairTableDiff[] = [];
     if (rows.length) diffs.push(diff('BAR_DETL', { update: rows.length }));
     if (returns.length) diffs.push(diff('SL_DETL_RTN', { update: returns.length }));
+    // The check needs the session's company, location and year; without them only the opening step is listed.
+    const complete = Boolean(scope.coCode && scope.lcCode && scope.coYear);
+    const check = complete ? await checkStockTx(tx, scope) : null;
+    if (check) diffs.push(...check.diffs);
+    const stockSamples = (check?.areas ?? []).flatMap((area) =>
+      area.vouchers
+        .filter((v) => v.status !== 'match')
+        .slice(0, 5)
+        .map((v) => stockSampleOf(area, v)),
+    );
     return {
       diffs,
       samples: [
         ...rows
           .slice(0, 10)
-          .map((r) => `BAR_DETL ${r.tag}/${r.serial}: ITM_FINE ${r.stored} -> ${r.expected}`),
+          .map(
+            (r) =>
+              `Tag ${r.tag} (serial ${r.serial}): fine weight ${r.stored} should be ${r.expected}`,
+          ),
         ...returns
           .slice(0, 10)
-          .map((r) => `SL_DETL_RTN ${r.tag}/${r.serial}: ITM_FINE ${r.stored} -> ${r.expected}`),
+          .map(
+            (r) =>
+              `Sales return line of tag ${r.tag} (serial ${r.serial}): fine weight ${r.stored} should be ${r.expected}`,
+          ),
+        ...stockSamples,
+        ...(complete
+          ? []
+          : ['The stock check needs a company, a location and a year to be selected.']),
         blocked.stock,
       ],
-      candidateFingerprint: fingerprint({ rows, returns }),
+      candidateFingerprint: fingerprint({ rows, returns, stock: check?.fingerprint ?? null }),
+      detail: check
+        ? {
+            stock: {
+              areas: check.areas.map((area) => stockPageOf(area, { limit: 20 })),
+            },
+          }
+        : undefined,
     };
   },
   apply: refuseApply(blocked.stock),
@@ -186,7 +224,7 @@ registerRepair({
   id: 'approval-reconcile',
   title: 'Approval Adj',
   description:
-    'Recomputes APR ISU consumed status from APR RTN, SALES, WH SALES and RATE CUT references, then marks only unconsumed issue tags as on approval.',
+    'Marks each approval issue as used when a later approval return, sale, wholesale sale or rate cut takes it back, and marks only the tags still out on approval.',
   desktopSource: 'MS_UPDATE.cs:8809-8823',
   risk: 'medium',
   applyAvailable: true,
@@ -222,10 +260,15 @@ registerRepair({
     const samples = [
       ...issues
         .slice(0, 10)
-        .map((r) => `APR_DETL ${r.tag}: ISU_REC ${r.stored || '(blank)'} -> ${r.expected}`),
+        .map(
+          (r) =>
+            `Approval issue of tag ${r.tag}: used flag ${r.stored || '(blank)'} should be ${r.expected}`,
+        ),
       ...bars
         .slice(0, 10)
-        .map((r) => `BAR_DETL ${r.tag}: APR_ISU ${r.stored || '(blank)'} -> ${r.expected}`),
+        .map(
+          (r) => `Tag ${r.tag}: on-approval flag ${r.stored || '(blank)'} should be ${r.expected}`,
+        ),
     ];
     return {
       diffs,
@@ -274,8 +317,7 @@ const IMAGE_KEY_COLUMNS = ['CO_CODE', 'LC_CODE', 'TAG_NO', 'VCH_SRNO', 'IMAGE_TY
 registerRepair({
   id: 'data-refresh-image-data',
   title: 'Image Data',
-  description:
-    'The desktop action only creates the image table and its flag columns; the web schema is owned by the migrations, so this verifies that the committed tag image table is in place and changes no row.',
+  description: 'Checks that the tag image storage is ready. It changes no record.',
   desktopSource: 'MS_UPDATE.cs:8825-9038',
   risk: 'low',
   applyAvailable: true,
@@ -290,9 +332,9 @@ registerRepair({
     const missing = IMAGE_KEY_COLUMNS.filter((column) => !have.has(column));
     const samples = [
       missing.length
-        ? `TAG_IMAGE_DATA is missing ${missing.join(', ')}: a migration must add it (runtime DDL is not run)`
-        : `TAG_IMAGE_DATA has ${IMAGE_KEY_COLUMNS.join(', ')} (the desktop table of MS_UPDATE.cs:8966): nothing to create`,
-      'MOB_IMAGE, IMG_IMPORT and CONV_IMAGE are desktop side-database flags; the web has no column or reader for them.',
+        ? `The tag image storage is not ready (missing ${missing.join(', ')}). It needs a database update; nothing was changed.`
+        : 'The tag image storage is ready. There is nothing to create.',
+      'The desktop flags for mobile and imported images have no use on the web.',
     ];
     return { diffs: [], samples, candidateFingerprint: fingerprint({ missing, samples }) };
   },
@@ -301,18 +343,24 @@ registerRepair({
   },
 });
 
+/**
+ * Old Field (`btnFildUpdate2_Click`, `MS_UPDATE.cs:9412-32332`): classified statement by statement in
+ * dataRefreshOldField.ts. It reports that classification and changes nothing: no statement is a repair the web needs.
+ */
 registerRepair({
   id: 'data-refresh-old-field',
   title: 'Old Field',
-  description: 'Visible desktop action retained as a classification-pending milestone item.',
-  desktopSource: 'MS_UPDATE.cs:9412-33074',
+  description:
+    'Explains what the desktop Old Field upgrade would do to your data and confirms that none of it is needed for data entered on the web. It changes nothing.',
+  desktopSource: 'MS_UPDATE.cs:9412-32332',
   risk: 'danger',
   applyAvailable: false,
   blockedReason: blocked.oldField,
   completionText: 'Old Field Is Update ok....Please Re open Software',
   tables: ['BOOK_DATA'],
   async preview() {
-    return { diffs: [], samples: [blocked.oldField], candidateFingerprint: fingerprint([]) };
+    const samples = oldFieldSummary();
+    return { diffs: [], samples, candidateFingerprint: fingerprint(samples) };
   },
   apply: refuseApply(blocked.oldField),
 });
