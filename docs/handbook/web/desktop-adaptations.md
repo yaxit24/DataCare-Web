@@ -227,3 +227,18 @@ follows the other rows (its own side holds the net that a save sends), because t
 - **Print after save (G101).** TR_CASH clears the form and runs BtnPrint_Click after every save (TR_CASH.cs:3098-3104);
   the web keeps the saved confirmation and shows the voucher print in the page (as Contra does). The MS_PRINT
   print/preview choice and printer settings are a local-printer mechanic (plan §1).
+
+## Tag Opening and Only Tag Entry (WP-M2)
+
+- **Removing a tag row.** The desktop's Ctrl+D removes a grid row at once: it checks the tag was not issued by another
+  voucher ("You Cant Delete This Tag Because Tag Use in Book = … And VchNo = … Transection....") and writes that row's
+  DELETE_DATA immediately, before the voucher is saved (`TR_TAG_OPBL.cs:7675-7703`). The web removes the row in the
+  grid and does both inside the save that drops it, in the same transaction, so an unsaved removal leaves no audit row.
+- **Stock item header.** tItName, nPcs, nitGwt and nItNwt sit beside the stock item code on the desktop
+  (`TR_TAG_OPBL.cs:12418-12432`); the web shows them as one line under the code.
+- **Stone grid.** MSG_IDTL is shown for the current tag row (the row whose cell last had focus), as the desktop shows
+  the stones of the current row; the 41 columns are reduced to the ones BAR_IDTL keeps that the operator types (the
+  full set travels with the row).
+- **Auto save / row print.** With TAG_VCH_AUTO_SAVE the desktop's TempSave keeps a temporary copy of the voucher after
+  each row (`TR_TAG_OPBL.cs:9108-9111`); the web saves the voucher itself (a saved voucher is the web's recovery copy),
+  and TAG_AUTO_PRINT prints that row's label from the saved voucher.

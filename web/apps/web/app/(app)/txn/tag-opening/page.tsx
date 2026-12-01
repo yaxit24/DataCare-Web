@@ -486,7 +486,7 @@ export default function TagOpeningPage() {
         lbrPct: number;
         touch: number;
         westPct: number;
-      } | null>(`/stock/tag-opening/stock-item?${scopeQuery}&itCode=${encodeURIComponent(code)}`);
+      } | null>(`/stock/tag-opening/items?${scopeQuery}&itCode=${encodeURIComponent(code)}`);
       if (!item) return;
       setLines((ls) =>
         ls.map((l, j) => {
@@ -560,7 +560,7 @@ export default function TagOpeningPage() {
     }
     let live = true;
     get<typeof stockItem>(
-      `/stock/tag-opening/stock-item?${scopeQuery}&itCode=${encodeURIComponent(code)}&vchDate=${encodeURIComponent(vchDate)}`,
+      `/stock/tag-opening/items?${scopeQuery}&itCode=${encodeURIComponent(code)}&vchDate=${encodeURIComponent(vchDate)}`,
     )
       .then((value) => live && setStockItem(value))
       .catch(() => live && setStockItem(null));
