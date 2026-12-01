@@ -67,10 +67,27 @@ The keys, captions, field order and focus copy the desktop. Only placement and s
   (`VoucherChrome`), so it stays visible while the items grid scrolls. Alt+P/S/C/D/X press these buttons
   (`GlobalFormKeys`). The ◀ ▶ voucher steps moved from the bar to the start of the header band.
 - **MDI shortcuts.** The desktop shows its F-key shortcuts in the MDI menu (`MDI_FORM.cs:5571-5601`). The web
-  shows them as one compact scrolling strip (`FormKeyHints`); the keys are unchanged (`MDI_FORM.cs:12462-12525`).
+  shows them as one compact strip (`FormKeyHints`); the keys are unchanged (`MDI_FORM.cs:12462-12525`). The strip
+  is fitted to the width (WP-A2F, U101): it shows as many shortcuts as fit, in the desktop's key order, and lists
+  the rest under **More**, the way the desktop lists all of them in its MenuShort drop-down (`MDI_FORM.cs:5542-5627`).
+  Nothing is clipped at 1366 or 1512 px, and every key works whether its button is in the row or under More.
 - **Date box.** The voucher date is the typed `dd/MM/yyyy` box with `DC_Main.SetDate` on Enter
   (`DC_Main.cs:1561-1683`, `DesktopDateInput`), as on the desktop. The browser's native date picker is no longer
   used there.
+- **Enter in the header (WP-A2F, B121).** As on the desktop, Enter on a valid date moves on to Ref No and Enter on
+  Ref No moves on to the party (`SendKeys.Send("{TAB}")` in `mVchDate_KeyDown`, `TR_SALE.cs:17136-17160`,
+  `TR_PURC.cs:14441-14473`, and `tBillNo_KeyDown`, `TR_SALE.cs:19450-19457`, `TR_PURC.cs:15664-15671`; tab order
+  Date 1, Ref No 2, party 3, button panel 15). The web draws the action bar right after the header, so a plain
+  "next control" would land on Save; the header's Enter instead goes to the next header box and then to the first
+  text box of the screen after the shell. It skips the screen's own Voucher No box, because Enter there sends the
+  cursor back to the date, and it skips the book list and read-only boxes. Tab still visits the action bar after
+  the header.
+- **Save refusals (WP-A2F, U100).** The desktop shows a refusal as a MsgBox in front of the form
+  (`Interaction.MsgBox`, e.g. `TR_SALE.cs:15076-15094`). A web screen draws its refusal (`.msg.err`) where its
+  layout puts it, often under the items grid. After a button press or a submit, the shell pins a refusal that is not
+  on screen to the top of the work area (`ShellMessage`), and the work area makes room so the message covers
+  nothing that was on screen. It is the screen's own message with its own text. It is not modal: the focus stays
+  where it was, and the message goes back to its place when the screen clears it, on Esc, or on a click on it.
 - **Initial focus.** As on the desktop (`CurActCtrl = tVchNo`, `TR_SALE.cs:13989`, `TR_PURC.cs:11891`,
   `TR_CASH.cs:2601`), the cursor starts in Voucher No. A screen can name a different first field with
   `data-initial-focus`.

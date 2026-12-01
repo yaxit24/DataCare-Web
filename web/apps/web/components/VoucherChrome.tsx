@@ -1,8 +1,9 @@
 'use client';
-import { type ReactNode, type Ref, useEffect, useId, useState } from 'react';
+import { type ReactNode, type Ref, useEffect, useId, useRef, useState } from 'react';
 import { useBusinessScope } from './BusinessScope';
 import { formatDesktopDate } from '@datacare/core';
 import { DesktopDateInput } from './DesktopDateInput';
+import { headerEnterTargets } from '../lib/voucherHeaderFlow';
 
 /**
  * Shared voucher chrome (mirrors the desktop voucher form): a header strip with Vch No / Date
@@ -10,6 +11,7 @@ import { DesktopDateInput } from './DesktopDateInput';
  * Save Cancel Delete Exit). Every action + field is optional; a control renders only when its
  * handler is supplied. If `onSave` is omitted the Save button is a native submit (drop inside a
  * <form>). Print supports desktop-style Original/Duplicate/Triplicate copy selection.
+ * Enter in the header moves from box to box and then into the screen (B121), never onto the action bar.
  */
 export interface VoucherChromeProps {
   title?: string;
@@ -52,6 +54,7 @@ export function VoucherChrome(props: VoucherChromeProps) {
   const wd = weekdayOf(props.date);
   const { coYear } = useBusinessScope();
   const dateId = useId();
+  const chrome = useRef<HTMLDivElement>(null);
   const [now, setNow] = useState('');
   const [copy, setCopy] = useState((props.printCopies && props.printCopies[0]) || 'Original');
   useEffect(() => {
@@ -63,6 +66,34 @@ export function VoucherChrome(props: VoucherChromeProps) {
     return () => clearInterval(id);
   }, [props.showTime]);
 
+  /**
+   * B121: Enter moves on as the desktop's SendKeys "{TAB}" does (TR_SALE.cs:17136-17160, :19450-19457): to the next
+   * header box, and from the last one into the screen, never onto the action bar (lib/voucherHeaderFlow.ts).
+   */
+  const advanceFrom = (from: HTMLElement | null) => {
+    const root = chrome.current;
+    if (!root || !(from instanceof HTMLInputElement)) return;
+    const header = Array.from(root.querySelectorAll<HTMLInputElement>('.voucher-header input'));
+    const scope = root.closest('form') ?? root.closest('main') ?? document.body;
+    const after = Array.from(
+      scope.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea'),
+    ).filter(
+      (element) =>
+        !root.contains(element) &&
+        Boolean(root.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING),
+    );
+    for (const next of headerEnterTargets<HTMLInputElement | HTMLTextAreaElement>(
+      header,
+      after,
+      from,
+    )) {
+      next.focus();
+      if (document.activeElement !== next) continue;
+      next.select();
+      return;
+    }
+  };
+
   const fld = (label: ReactNode, node: ReactNode) => (
     <div className="field">
       <label>{label}</label>
@@ -71,9 +102,21 @@ export function VoucherChrome(props: VoucherChromeProps) {
   );
 
   return (
-    <div className="voucher-chrome">
+    <div className="voucher-chrome" ref={chrome}>
       {props.title && <h1 className="voucher-title">{props.title}</h1>}
-      <div className="row voucher-header">
+      <div
+        className="row voucher-header"
+        onKeyDown={(event) => {
+          // The date box runs SetDate on Enter itself (it prevents the default) and then calls onAdvance.
+          if (event.key !== 'Enter' || event.defaultPrevented || event.nativeEvent.isComposing)
+            return;
+          if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+          if (!(event.target instanceof HTMLInputElement)) return;
+          // Enter in the header never saves the voucher: it moves on, as {TAB} does on the desktop.
+          event.preventDefault();
+          advanceFrom(event.target);
+        }}
+      >
         {props.onPrev && (
           <button type="button" className="ghost" onClick={props.onPrev} title="Previous">
             ◀
@@ -113,6 +156,7 @@ export function VoucherChrome(props: VoucherChromeProps) {
               coYear={coYear}
               inputRef={props.dateInputRef}
               onChange={props.onDateChange}
+              onAdvance={() => advanceFrom(document.getElementById(dateId))}
             />
           ) : (
             <input
