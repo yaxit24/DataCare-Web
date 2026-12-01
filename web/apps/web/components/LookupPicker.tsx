@@ -4,6 +4,9 @@ import { get } from '../lib/api';
 import { focusNext } from './focus';
 import { exactCodeRow, isCurrentAnswer, lookupEnterAction } from '../lib/lookupEnter';
 
+/** U28: the narrowest the list gets, whatever the width of its box. */
+const LIST_MIN_WIDTH = 360;
+
 export interface LookupRow {
   code: string;
   name: string;
@@ -29,6 +32,7 @@ export function LookupPicker({
   id,
   openOnFocus = true,
   readOnly = false,
+  required = false,
 }: {
   entity: string;
   value: string;
@@ -57,10 +61,18 @@ export function LookupPicker({
   openOnFocus?: boolean;
   /** The box shows its value but takes no typing (a screen still reading the record it belongs to). */
   readOnly?: boolean;
+  /**
+   * B32: the box needs a code. Enter on a blank code opens the list (the desktop opens MS_HELP for a code not found,
+   * blank included, MS_ITEM.cs:3081-3110) and the next Enter picks its highlighted row. Without it, Enter on a blank
+   * code closes the list and moves on: nothing is picked from a list the operator did not ask for.
+   */
+  required?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [rows, setRows] = useState<LookupRow[]>([]);
   const [hi, setHi] = useState(0);
+  /** U28: open the list leftwards when the box sits too near the right edge for the list's width. */
+  const [alignRight, setAlignRight] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const tmr = useRef<any>(null);
@@ -76,6 +88,11 @@ export function LookupPicker({
   const rowsFor = useRef<string | null>(null);
   const latest = useRef<string>(value ?? '');
   latest.current = value ?? '';
+  /**
+   * B32: the operator has the list in hand (opened it with F1 or with Enter on a mandatory blank box, or moved in it
+   * with the arrows). Only then does Enter on a blank code pick from it; the list opened on focus is a preview.
+   */
+  const explicit = useRef(false);
 
   useEffect(() => {
     const onDoc = (e: MouseEvent) => {
@@ -84,6 +101,11 @@ export function LookupPicker({
     document.addEventListener('mousedown', onDoc);
     return () => document.removeEventListener('mousedown', onDoc);
   }, []);
+
+  function close() {
+    explicit.current = false;
+    setOpen(false);
+  }
 
   function search(q: string) {
     clearTimeout(tmr.current);
@@ -102,18 +124,26 @@ export function LookupPicker({
         rowsFor.current = q;
         setRows(r || []);
         setHi(0);
+        placeList();
         setOpen(true);
       } catch {
         setRows([]);
       }
     }, 180);
   }
+  /** The list is at least LIST_MIN_WIDTH wide; near the right edge of the window it opens to the left. */
+  function placeList() {
+    const box = boxRef.current?.getBoundingClientRect();
+    if (!box || typeof window === 'undefined') return;
+    setAlignRight(box.left + Math.max(box.width, LIST_MIN_WIDTH) > window.innerWidth - 8);
+  }
+
   const pick = (r: LookupRow) => {
     picked.current = String(r.code);
     pickedFrom.current = String(value ?? '').trim();
     onChange(String(r.code));
     onPick?.(r);
-    setOpen(false);
+    close();
     // Enter-advance moves on from THIS box only. A pick that lands after an awaited lookup (resolveEnter) finds the
     // operator already in another cell; moving the focus then sent the keys being typed there into the cell after
     // this box (a Tag Opening weight typed into the 3-character counter cell, 2026-11-27 browser run).
@@ -172,6 +202,7 @@ export function LookupPicker({
       rowsFor.current = typed;
       setRows(r);
       setHi(0);
+      placeList();
       setOpen(true);
     } catch {
       // An unreachable lookup leaves the typed value as it is; the save validates it.
@@ -206,13 +237,14 @@ export function LookupPicker({
           // (the list's own scrollbar, another window) leaves it open.
           const next = e.relatedTarget;
           if (next instanceof Node && !boxRef.current?.contains(next)) {
-            setOpen(false);
+            close();
             void resolveTyped();
           }
         }}
         onKeyDown={(e) => {
           if (e.key === 'F1') {
             e.preventDefault();
+            explicit.current = true;
             search(value ?? '');
             return;
           } // desktop F1-LOV: open lookup
@@ -222,7 +254,22 @@ export function LookupPicker({
               rowCount: rows.length,
               rowsFor: rowsFor.current,
               value: String(value ?? ''),
+              explicit: explicit.current,
+              required,
             });
+            if (action === 'none') {
+              // B32: a blank code picks nothing. The list closes now (also for the screens' own Enter handlers, which
+              // skip a key aimed into an open lookup) and Enter goes on to the form.
+              boxRef.current?.removeAttribute('data-lookup-open');
+              if (open) close();
+              return;
+            }
+            if (action === 'open-help') {
+              e.preventDefault();
+              explicit.current = true;
+              search('');
+              return;
+            }
             if (action === 'resolve-typed' && (open || resolveTypedCode)) {
               e.preventDefault();
               void resolveEnter();
@@ -235,16 +282,18 @@ export function LookupPicker({
           }
           if (e.key === 'ArrowDown') {
             e.preventDefault();
+            explicit.current = true;
             setHi((h) => Math.min(h + 1, rows.length - 1));
           } else if (e.key === 'ArrowUp') {
             e.preventDefault();
+            explicit.current = true;
             setHi((h) => Math.max(h - 1, 0));
           } else if (e.key === 'Enter' && rows[hi]) {
             e.preventDefault();
             pick(rows[hi]);
           } else if (e.key === 'Escape') {
             e.preventDefault();
-            setOpen(false);
+            close();
           }
         }}
         style={{ width: '100%' }}
@@ -254,8 +303,12 @@ export function LookupPicker({
           style={{
             position: 'absolute',
             zIndex: 50,
-            left: 0,
-            right: 0,
+            // U28: the desktop help is a wide dialog (MS_HELP's width is the sum of the call's ColWidth,
+            // MS_HELP.cs:1262-1289); a list as narrow as a 66 px code box wrapped every name word by word.
+            ...(alignRight ? { right: 0 } : { left: 0 }),
+            minWidth: `max(100%, ${LIST_MIN_WIDTH}px)`,
+            width: 'max-content',
+            maxWidth: 'min(720px, 92vw)',
             top: '100%',
             maxHeight: 240,
             overflow: 'auto',
@@ -277,6 +330,7 @@ export function LookupPicker({
                 display: 'flex',
                 justifyContent: 'space-between',
                 gap: 12,
+                whiteSpace: 'nowrap',
               }}
             >
               <span>

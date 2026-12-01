@@ -12,8 +12,17 @@ export type LookupEnterAction =
   | 'pick-highlighted'
   /** The list is for older text, or not there yet: look the typed code up exactly before picking anything. */
   | 'resolve-typed'
-  /** Nothing typed and no list: let Enter do what it does in the form. */
-  | 'none';
+  /**
+   * B32: nothing typed and nothing to pick. Close any list opened on focus and let Enter do what it does in the form;
+   * nothing is picked from a list the operator did not ask for.
+   */
+  | 'none'
+  /**
+   * B32: nothing typed in a mandatory box. A blank code is "not found", so the desktop opens its help
+   * (MS_ITEM.cs:3081-3110): show the list; the next Enter picks the highlighted row as MS_HELP's Enter does
+   * (MS_HELP.cs:2196-2222).
+   */
+  | 'open-help';
 
 export function lookupEnterAction(state: {
   open: boolean;
@@ -21,16 +30,25 @@ export function lookupEnterAction(state: {
   /** The text the shown rows were fetched for; null before any list arrived. */
   rowsFor: string | null;
   value: string;
+  /**
+   * B32: the operator has the list in hand: opened it with F1, moved in it with the arrows, or opened it with Enter on
+   * a mandatory box. Only then does Enter on a blank code pick from it. LookupPicker, whose list opens on focus, always
+   * says; the report lookup fields open their list only on F1 or an unknown code, so when they do not say, an open
+   * list counts as asked for.
+   */
+  explicit?: boolean;
+  /** The box needs a code: a blank Enter opens the help instead of moving on. */
+  required?: boolean;
 }): LookupEnterAction {
   const typed = state.value.trim();
-  if (
+  const listForText =
     state.open &&
     state.rowCount > 0 &&
     state.rowsFor !== null &&
-    sameText(state.rowsFor, state.value)
-  )
-    return 'pick-highlighted';
-  return typed ? 'resolve-typed' : 'none';
+    sameText(state.rowsFor, state.value);
+  if (listForText && (typed || (state.explicit ?? true))) return 'pick-highlighted';
+  if (typed) return 'resolve-typed';
+  return state.required ? 'open-help' : 'none';
 }
 
 /** The row whose code is exactly the typed text (case-insensitive, trimmed), as the desktop's `AC_CODE = ` lookup. */
