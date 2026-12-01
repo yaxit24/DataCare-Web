@@ -24,7 +24,7 @@ source of truth — if they differ, the plan wins.
 
 | ID | Item | Evidence | Size | Lane |
 |---|---|---|---|---|
-|  [ ] B100 | **A second tax master at the same rate stops all billing.** Creating any tax at 3% (Tax master, an ordinary operator action) makes every 3% sale refuse with "tax rate maps to multiple configurations: 3": the Sales page sends only the percentage and `taxPolicy.ts:136-145` resolves TAX_MAST by rate. Desktop takes the tax by code — the company/book tax code `MsTaxCode` (TR_SALE.cs:14170), item/party tax by TAX_NAME (:18664-18732). Send and resolve the tax **code**. **High.** | Mac QA 1 Dec | S | WP-X1 (follow-up) |
+|  [x] B100 | **A second tax master at the same rate stops all billing.** *(WP-X1F: the Sales page sends the code: its Tax list offers the TAX_MAST header rows and a new bill opens with the default from `GET /sales/taxes`. Sales Order and Sales Return still send only the rate, and Purchase / Purchase Rtn do when their Tax Code box is blank.)* Creating any tax at 3% (Tax master, an ordinary operator action) makes every 3% sale refuse with "tax rate maps to multiple configurations: 3": the Sales page sends only the percentage and `taxPolicy.ts:136-145` resolves TAX_MAST by rate. Desktop takes the tax by code — the company/book tax code `MsTaxCode` (TR_SALE.cs:14170), item/party tax by TAX_NAME (:18664-18732). Send and resolve the tax **code**. **High.** | Mac QA 1 Dec | S | WP-X1 (follow-up) |
 
 Items marked `[x]` are already settled (kept for context). Ignore them.
 
