@@ -368,6 +368,29 @@ const scope = { tenantId: T, coCode: CO, lcCode: LC, coYear: YEAR };
     expect((await previewRepair(runtime, FAMILY, scope, OP)).clean).toBe(true);
   });
 
+  it('keeps asking for the destructive authority even if the family is switched back to preview-only', async () => {
+    const { ACCOUNT_REFRESH_VERIFIED } = await import('../src/modules/utilities/accountRefresh.js');
+    const { undoAuthorityFor } = await import('../src/modules/utilities/dataRefreshUndo.js');
+    const verified = ACCOUNT_REFRESH_VERIFIED as Set<string>;
+    verified.delete('contra');
+    try {
+      expect(undoAuthorityFor(FAMILY, scope)).toEqual({
+        confirmation: `undo ${FAMILY} ${CO}`,
+        reason: true,
+        reauthentication: true,
+        backupReference: true,
+      });
+    } finally {
+      verified.add('contra');
+    }
+    expect(undoAuthorityFor('approval-reconcile', scope)).toEqual({
+      confirmation: null,
+      reason: false,
+      reauthentication: false,
+      backupReference: false,
+    });
+  });
+
   it('lists in the history which runs can be undone, and which were', async () => {
     const vchNo = await saveContra(500);
     const { runId } = await repair(vchNo);

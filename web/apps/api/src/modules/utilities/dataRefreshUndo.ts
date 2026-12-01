@@ -3,9 +3,9 @@ import { assertPeriodOpen } from '../posting/posting.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import { ACCOUNT_REFRESH_TABLES } from './accountRefresh.js';
 import {
-  authorityFor,
   diff,
   getRepair,
+  isDestructive,
   registerUndoAdapter,
   RepairError,
   requireBackupReference,
@@ -207,16 +207,21 @@ export interface UndoResult {
   restored: RepairTableDiff[];
 }
 
-/** The text an operator types to confirm undoing a destructive run: `undo <the apply's confirmation>`. */
-export function undoConfirmationFor(operationId: string, scope: RepairScope): string | null {
-  const confirmation = authorityFor(getRepair(operationId), scope).confirmation;
-  return confirmation ? `undo ${confirmation}` : null;
-}
-
-/** What undoing a run of this operation demands: the apply's own authority, with the confirmation worded as an undo. */
+/**
+ * What undoing a run demands: the authority of a destructive apply (the typed confirmation worded as an undo, a reason,
+ * the operator's password, a recent backup) for a high-risk repair, nothing for a low-risk one. It follows the repair's
+ * risk, not whether Apply is on today: a family switched back to preview-only must not make the undo of an old,
+ * destructive run easier than its apply was.
+ */
 export function undoAuthorityFor(operationId: string, scope: RepairScope) {
-  const authority = authorityFor(getRepair(operationId), scope);
-  return { ...authority, confirmation: undoConfirmationFor(operationId, scope) };
+  const op = getRepair(operationId);
+  const destructive = isDestructive(op);
+  return {
+    confirmation: destructive ? `undo ${op.id} ${scope.coCode}` : null,
+    reason: destructive,
+    reauthentication: destructive,
+    backupReference: destructive,
+  };
 }
 
 /** Undo one applied run of the session's company. All of it or none of it, in one transaction. */
