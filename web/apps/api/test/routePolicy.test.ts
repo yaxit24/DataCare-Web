@@ -203,8 +203,10 @@ describe('route policy registry', () => {
     // Company Lock Date (MS_COMPANY.cs:7253-7277, WP-C1) adds PUT /company-identity/lock-date: 855.
     // WP-X1F (B100) adds the Sales Invoice tax help and new-bill default GET /sales/taxes: 856.
     // WP-T4 adds the Wh Sales order-tag, approval and quotation helps and imports and the F1 touch master: 862.
-    expect(routes).toHaveLength(862);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(862);
+    // WP-R3 (B02) moves the Cash Bank screen to its own plugin and adds the Party Code help, the AcLedger print and the
+    // Excel and CSV exports (GET /reports/cash-book/accounts, /print, /export.xlsx, /export.csv): 862 + 4 = 866.
+    expect(routes).toHaveLength(866);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(866);
 
     const policies = routes.map((route) => ({
       ...route,

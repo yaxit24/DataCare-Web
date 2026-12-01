@@ -1,0 +1,355 @@
+import { PrismaClient, withTenant } from '@datacare/db';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { businessToday } from '../src/modules/shared/businessClock.js';
+import {
+  cashBankAccounts,
+  cashBankCompany,
+  cashBankReport,
+  CashBankRequestError,
+  type CashBankScope,
+} from '../src/modules/reports/cashBankReport.js';
+
+/**
+ * Report -> Cash Bank (desktop RP_CASH_BANK, "Cash Bank" menu) against the real tables, with every expected figure
+ * worked out by hand from the desktop SQL (RP_CASH_BANK.cs:3149-3165):
+ *
+ *   opening   Σ(CR_AMT - DR_AMT) of the account before From, in the session location, for the session data type and the
+ *             book filter (A blank DATA_TYPE reads as 'A'; All reads everything)
+ *   rows      one per ledger key in From..To, in VCH_DATE, BOOK_NAME order; Dr when the sum is negative, else Cr
+ *   names     SALES and PURCHASE books show the voucher's own party (SL_DATA / PR_DATA), MEMB ENTRY books the member
+ *
+ * A carried opening (book 000, BAL TRFR) is a copy of earlier years and is left out (carriedOpening.ts).
+ */
+const RUN = process.env.RUN_DB_INTEGRITY_TESTS === '1';
+const TENANT = 'cash-bank-report';
+const OTHER_TENANT = 'cash-bank-report-x';
+const CO = '01';
+const LC = '01';
+const YEAR = '2024-2025';
+const FROM = '2024-04-10';
+const TO = '2024-04-20';
+
+const owner = new PrismaClient({
+  datasources: { db: { url: process.env.MIGRATE_DATABASE_URL ?? process.env.DATABASE_URL ?? '' } },
+});
+const runtime = new PrismaClient({ datasources: { db: { url: process.env.DATABASE_URL ?? '' } } });
+const exec = (tenant: string, sql: string, ...p: unknown[]) =>
+  withTenant(owner, tenant, (tx) => tx.$executeRawUnsafe(sql, ...p));
+
+async function wipe() {
+  const rows = (await owner.$queryRawUnsafe(
+    `SELECT table_name FROM information_schema.columns WHERE column_name='tenant_id' AND table_schema='public'`,
+  )) as { table_name: string }[];
+  for (const tenant of [TENANT, OTHER_TENANT])
+    for (const r of rows)
+      await owner.$executeRawUnsafe(`DELETE FROM "${r.table_name}" WHERE tenant_id=$1`, tenant);
+}
+
+const scope = (over: Partial<CashBankScope> = {}): CashBankScope => ({
+  tenantId: TENANT,
+  coCode: CO,
+  lcCode: LC,
+  coYear: YEAR,
+  dataType: 'C',
+  ...over,
+});
+
+let key = 0;
+interface Leg {
+  tenant?: string;
+  account?: string;
+  counter?: string;
+  book: string;
+  bookName?: string;
+  vch: string;
+  date: string;
+  cr?: number;
+  dr?: number;
+  desc?: string | null;
+  type?: string | null;
+  lc?: string;
+}
+async function leg(l: Leg) {
+  key += 1;
+  await exec(
+    l.tenant ?? TENANT,
+    `INSERT INTO "AC_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","VCH_TYPE","VCH_DATE","LEDR_KEY",
+       "BOOK_NAME","AC_CODE","LD_CODE","CR_AMT","DR_AMT","IT_DESC","DATA_TYPE")
+     VALUES ($1,$2,$3,$4,$5,$6,'RCT',$7::date,$8,$9,$10,$11,$12,$13,$14,$15)`,
+    l.tenant ?? TENANT,
+    CO,
+    l.lc ?? LC,
+    YEAR,
+    l.book,
+    l.vch,
+    l.date,
+    `${l.tenant ?? TENANT}-${String(key).padStart(4, '0')}`,
+    l.bookName ?? 'CASH',
+    l.account ?? '00001',
+    l.counter ?? 'A100',
+    l.cr ?? 0,
+    l.dr ?? 0,
+    l.desc ?? null,
+    l.type === undefined ? 'A' : l.type,
+  );
+}
+
+async function seed() {
+  for (const tenant of [TENANT, OTHER_TENANT]) {
+    for (const [code, name, group, area, city] of [
+      ['00001', 'CASH ON HAND', '21', null, null],
+      ['00002', 'HDFC BANK', '22', null, null],
+      ['00003', 'GOLD LOAN', '03', null, null],
+      ['A100', 'ALPHA PARTY', '05', 'WARD1', 'RAJKOT'],
+      ['B200', 'BETA SUPPLIER', '05', 'WARD2', 'SURAT'],
+      ['S0001', 'SALES A/C', '07', null, null],
+      ['P0001', 'PURCHASE A/C', '08', null, null],
+      ['M0001', 'MEMBER A/C', '09', 'MEMBER AREA', null],
+      ['00150', 'OTHER HUNDRED', '06', null, null],
+      ['00050', 'LOW NUMBER', '06', null, null],
+    ] as const)
+      await exec(
+        tenant,
+        `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GR","AC_AREA","AC_CITY")
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+        tenant,
+        CO,
+        LC,
+        code,
+        name,
+        group,
+        area,
+        city,
+      );
+    for (const [gr, name] of [
+      ['21', 'CASH IN HAND'],
+      ['22', 'BANK ACCOUNTS'],
+      ['03', 'SECURED LOANS'],
+      ['05', 'SUNDRY DEBTORS'],
+    ])
+      await exec(
+        tenant,
+        `INSERT INTO "AC_GROUP"(tenant_id,"CO_CODE","AC_GR","AC_GR_NAME") VALUES ($1,$2,$3,$4)`,
+        tenant,
+        CO,
+        gr,
+        name,
+      );
+    for (const [book, name, main] of [
+      ['001', 'CASH RECEIVED', 'CASH REC'],
+      ['002', 'CASH PAYMENT', 'CASH PAY'],
+      ['003', 'SALES', 'SALES'],
+      ['004', 'PURCHASE', 'PURCHASE'],
+      ['005', 'MEMBER ENTRY', 'MEMB ENTRY'],
+      ['000', 'BAL TRFR', 'OPSTK'],
+    ])
+      await exec(
+        tenant,
+        `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","MAIN_BOOK","DATA_TYPE")
+         VALUES ($1,$2,$3,$4,$5,$6,'A')`,
+        tenant,
+        CO,
+        LC,
+        book,
+        name,
+        main,
+      );
+  }
+  await exec(
+    TENANT,
+    `INSERT INTO "CO_MAST"(tenant_id,"CO_CODE","CO_NAME","CO_ADD1","CO_CITY") VALUES ($1,$2,'SHREE JEWELLERS','MG ROAD','RAJKOT')`,
+    TENANT,
+    CO,
+  );
+
+  // Before From: Cr 1000 and Dr 300 -> an opening of Cr 700. A carried opening and another location are left out.
+  await leg({ book: '001', vch: '00001', date: '2024-03-31', cr: 1000 });
+  await leg({ book: '002', vch: '00002', date: '2024-04-05', dr: 300 });
+  await leg({ book: '000', bookName: 'BAL TRFR', vch: '00000', date: '2024-04-01', cr: 5000 });
+  await leg({ book: '001', vch: '00090', date: '2024-04-05', cr: 777, lc: '02' });
+  // In range.
+  await leg({ book: '001', vch: '00003', date: '2024-04-12', cr: 250, desc: 'ADVANCE' });
+  await leg({ book: '002', vch: '00004', date: '2024-04-12', dr: 100, counter: 'B200' });
+  await leg({ book: '001', vch: '00010', date: '2024-04-13', cr: 11, type: 'B' });
+  await leg({
+    book: '003',
+    vch: '00005',
+    date: '2024-04-15',
+    cr: 500,
+    counter: 'S0001',
+    type: null,
+  });
+  await leg({ book: '004', vch: '00006', date: '2024-04-16', dr: 75.5, counter: 'P0001' });
+  await leg({ book: '001', vch: '00008', date: '2024-04-18', cr: 0 });
+  // Left out: after To, another account, another tenant.
+  await leg({ book: '001', vch: '00009', date: '2024-04-25', cr: 999 });
+  await leg({ book: '001', vch: '00011', date: '2024-04-12', cr: 40, account: '00002' });
+  await leg({ tenant: OTHER_TENANT, book: '001', vch: '00001', date: '2024-04-12', cr: 123456 });
+
+  // The voucher's own party on a SALES and a PURCHASE book (SL_DATA and PR_DATA, session year and dates).
+  await exec(
+    TENANT,
+    `INSERT INTO "SL_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","VCH_DATE","AC_NAME")
+     VALUES ($1,$2,$3,$4,'003','00005','2024-04-15','WALK-IN CUSTOMER'),
+            ($1,$2,$3,$4,'003','00005','2024-04-15','SECOND ROW IGNORED')`,
+    TENANT,
+    CO,
+    LC,
+    YEAR,
+  );
+  await exec(
+    TENANT,
+    `INSERT INTO "PR_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","VCH_DATE","AC_NAME")
+     VALUES ($1,$2,$3,$4,'004','00006','2024-04-16','GOLD SUPPLIER')`,
+    TENANT,
+    CO,
+    LC,
+    YEAR,
+  );
+}
+
+(RUN ? describe : describe.skip)('Cash Bank report on the database (RP_CASH_BANK)', () => {
+  beforeAll(async () => {
+    await wipe();
+    await seed();
+  });
+  afterAll(async () => {
+    await wipe();
+    await owner.$disconnect();
+    await runtime.$disconnect();
+  });
+
+  const run = (query: Record<string, string | undefined> = {}, over: Partial<CashBankScope> = {}) =>
+    cashBankReport(runtime, scope(over), { fromDate: FROM, toDate: TO, ...query });
+
+  it('opens at the Op Balance of the entries before From and carries the running balance', async () => {
+    const out = await run({ acCode: '00001' });
+    expect(out.account).toEqual({ acCode: '00001', acName: 'CASH ON HAND' });
+    expect(out.period).toEqual({ fromDate: FROM, toDate: TO });
+    // Cr 1000 - Dr 300 = Cr 700; the carried opening, the other location and the other tenant do not count.
+    expect(out.opening).toEqual({ drAmt: 0, crAmt: 700, net: 700 });
+    expect(
+      out.rows.map((r) => [
+        r.srNo,
+        r.book,
+        r.vchNo,
+        r.date,
+        r.party,
+        r.drAmt,
+        r.crAmt,
+        r.balAmt,
+        r.side,
+      ]),
+    ).toEqual([
+      [1, 'Op Balance', '', null, '', 0, 700, 700, 'Cr'],
+      // 2024-04-12, ordered by book name: CASH PAYMENT before CASH RECEIVED.
+      [2, 'CASH PAYMENT', '00004', '2024-04-12', 'BETA SUPPLIER', 100, 0, 600, 'Cr'],
+      [3, 'CASH RECEIVED', '00003', '2024-04-12', 'ALPHA PARTY', 0, 250, 850, 'Cr'],
+      [4, 'CASH RECEIVED', '00010', '2024-04-13', 'ALPHA PARTY', 0, 11, 861, 'Cr'],
+      // The SALES and PURCHASE rows show the voucher's party, not the counter account (first SL_DATA row of the voucher).
+      [5, 'SALES', '00005', '2024-04-15', 'WALK-IN CUSTOMER', 0, 500, 1361, 'Cr'],
+      [6, 'PURCHASE', '00006', '2024-04-16', 'GOLD SUPPLIER', 75.5, 0, 1285.5, 'Cr'],
+      // A zero movement is still a row (the desktop's query has no HAVING).
+      [7, 'CASH RECEIVED', '00008', '2024-04-18', 'ALPHA PARTY', 0, 0, 1285.5, 'Cr'],
+    ]);
+    expect(out.rows[2]).toMatchObject({
+      area: 'WARD1',
+      desc: 'ADVANCE',
+      vchType: 'RCT',
+      coBook: '001',
+    });
+    // Dr 75.50 + 100; Cr 700 + 250 + 11 + 500.
+    expect(out.totals).toEqual({ drAmt: 175.5, crAmt: 1461, balAmt: 1285.5, side: 'Cr' });
+  });
+
+  it('reads the session Data Type only, a blank type as A, All as everything', async () => {
+    const a = await run({ acCode: '00001' }, { dataType: 'A' });
+    // The type-B voucher (Cr 11) is left out: Cr 700 + 250 + 500, Dr 175.50.
+    expect(a.rows.map((r) => r.vchNo)).toEqual(['', '00004', '00003', '00005', '00006', '00008']);
+    expect(a.totals).toEqual({ drAmt: 175.5, crAmt: 1450, balAmt: 1274.5, side: 'Cr' });
+    const b = await run({ acCode: '00001' }, { dataType: 'B' });
+    // Nothing of type B before From, so there is no Op Balance row; only the type-B voucher.
+    expect(b.opening.net).toBe(0);
+    expect(b.rows.map((r) => [r.vchNo, r.crAmt, r.balAmt, r.side])).toEqual([
+      ['00010', 11, 11, 'Cr'],
+    ]);
+  });
+
+  it('narrows to one book, opening included', async () => {
+    const out = await run({ acCode: '00001', bookCode: '001' });
+    expect(out.book).toEqual({ coBook: '001', bookName: 'CASH RECEIVED' });
+    // Book 001 before From: Cr 1000 only (the Dr 300 is in book 002).
+    expect(out.opening.net).toBe(1000);
+    expect(out.rows.map((r) => r.vchNo)).toEqual(['', '00003', '00010', '00008']);
+    expect(out.totals).toEqual({ drAmt: 0, crAmt: 1261, balAmt: 1261, side: 'Cr' });
+  });
+
+  it('shows the Dr side once payments pass the receipts', async () => {
+    // The bank account: Cr 40 on 04-12 (seeded), then Dr 100 on 04-14: the running balance is Dr 60.
+    await leg({ account: '00002', book: '002', vch: '00020', date: '2024-04-14', dr: 100 });
+    const out = await run({ acCode: '00002' });
+    expect(out.opening.net).toBe(0);
+    expect(out.rows.map((r) => [r.vchNo, r.drAmt, r.crAmt, r.balAmt, r.side])).toEqual([
+      ['00011', 0, 40, 40, 'Cr'],
+      ['00020', 100, 0, 60, 'Dr'],
+    ]);
+    expect(out.totals).toEqual({ drAmt: 100, crAmt: 40, balAmt: 60, side: 'Dr' });
+  });
+
+  it('starts from today and the CASH ON HAND account when the query names neither', async () => {
+    const out = await cashBankReport(runtime, scope(), {});
+    expect(out.account).toEqual({ acCode: '00001', acName: 'CASH ON HAND' });
+    expect(out.period).toEqual({ fromDate: businessToday(), toDate: businessToday() });
+    // Everything seeded is in April 2024, so the opening is the whole history of the account.
+    expect(out.opening.net).toBe(1000 - 300 + 250 - 100 + 11 + 500 - 75.5 + 0 + 999);
+  });
+
+  it('refuses an unknown account or book without running the query', async () => {
+    await expect(run({ acCode: 'NOPE' })).rejects.toMatchObject({
+      code: 'account-not-found',
+      statusCode: 404,
+    });
+    await expect(run({ acCode: '00001', bookCode: '999' })).rejects.toMatchObject({
+      code: 'book-not-found',
+      statusCode: 404,
+    });
+    await expect(run({ acCode: 'NOPE' })).rejects.toBeInstanceOf(CashBankRequestError);
+  });
+
+  it('never reads another company, location or tenant', async () => {
+    const other = await cashBankReport(runtime, scope({ tenantId: OTHER_TENANT }), {
+      fromDate: FROM,
+      toDate: TO,
+      acCode: '00001',
+    });
+    expect(other.rows.map((r) => r.vchNo)).toEqual(['00001']);
+    expect(other.totals.crAmt).toBe(123456);
+    const noLocation = await run({ acCode: '00001' }, { lcCode: '02' });
+    // Location 02 has only its own Cr 777 before From, and no master of its own: the code is found company-wide.
+    expect(noLocation.opening.net).toBe(777);
+    expect(noLocation.rows.map((r) => r.vchNo)).toEqual(['']);
+  });
+
+  it('answers the Party Code help with cash, bank and loan accounts, any exact code, and the low numbers', async () => {
+    const all = await cashBankAccounts(runtime, scope(), '', 50);
+    // Groups 02,03,19,21,22,23 (RP_CASH_BANK.cs:3661-3665); in a branch location also codes below 100.
+    expect(all.map((r) => r.code)).toEqual(['00001', '00003', '00002', '00050']);
+    expect(all[0]).toMatchObject({ name: 'CASH ON HAND', group: 'CASH IN HAND' });
+    // Enter accepts any AC_MAST code, so an exact code comes back whatever its group.
+    const exact = await cashBankAccounts(runtime, scope(), 'A100', 50);
+    expect(exact.map((r) => r.code)).toEqual(['A100']);
+    expect(exact[0]).toMatchObject({ name: 'ALPHA PARTY', AC_AREA: 'WARD1', AC_CITY: 'RAJKOT' });
+    const byName = await cashBankAccounts(runtime, scope(), 'bank', 50);
+    expect(byName.map((r) => r.code)).toEqual(['00002']);
+    expect(await cashBankAccounts(runtime, scope(), '', 2)).toHaveLength(2);
+  });
+
+  it('reads the company block of the print', async () => {
+    expect(await cashBankCompany(runtime, scope())).toEqual({
+      CO_NAME: 'SHREE JEWELLERS',
+      CO_ADD1: 'MG ROAD',
+      CO_ADD2: null,
+      CO_CITY: 'RAJKOT',
+    });
+  });
+});

@@ -1037,7 +1037,16 @@ route('Reports/Account Ledger', [
 route('Reports/Account Balances', ['GET /reports/account-balances']);
 route('Reports/Outstanding (Debtors/Creditors)', ['GET /reports/outstanding']);
 route('Reports/Bill-wise Outstanding', ['GET /reports/bill-outstanding']);
-route('Reports/Cash / Bank Book', ['GET /reports/cash-book']);
+// RP_CASH_BANK "Cash Bank" mode (WP-R3): the screen, its Party Code help and the AcLedger print are View routes. Only the
+// Excel button reads UserPrint (RP_CASH_BANK.cs:2389; BtnPrint_Click :3461 has no such check), so the two exports are print
+// routes below.
+route('Reports/Cash / Bank Book', [
+  'GET /reports/cash-book',
+  'GET /reports/cash-book/accounts',
+  'GET /reports/cash-book/print',
+  'GET /reports/cash-book/export.xlsx',
+  'GET /reports/cash-book/export.csv',
+]);
 route('Reports/Party Statement', ['GET /reports/party-statement']);
 route('Reports/HSN Tax Summary', ['GET /reports/hsn-summary']);
 route('Reports/Scheme / Member Adjustments', ['GET /reports/scheme-adjustments']);
@@ -1241,6 +1250,8 @@ const PRINT_ROUTES = new Set([
   'GET /reports/sales-report/export.csv',
   'GET /reports/sales-report/export.xlsx',
   'GET /reports/gst-report/workbook.xlsx',
+  'GET /reports/cash-book/export.xlsx',
+  'GET /reports/cash-book/export.csv',
   'GET /reports/stock-report/export.csv',
   'GET /reports/stock-report/export.xlsx',
   'GET /reports/stock-report/export.pdf',

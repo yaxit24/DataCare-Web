@@ -91,15 +91,15 @@ describe('Lite edition navigation', () => {
     expect(problems).toEqual([]);
   });
 
-  it('no Lite report opens the generic /reports/[report] page, except the Cash Bank placeholder (B02)', () => {
-    // The generic page calls /api/reports/<name>/filters, which only a few reports have (B01: Purchase Rpt 404).
+  it('no Lite report opens the generic /reports/[report] page', () => {
+    // The generic page calls /api/reports/<name>/filters, which only a few reports have (B01: Purchase Rpt 404; B02: Cash
+    // Bank, now /reports/cash-book).
     const reportsDir = resolve(__dirname, '../app/(app)/reports');
-    const stillGeneric = new Set(['cash-book']); // B02, WP-R3 replaces it with a dedicated screen
     const generic = shown
       .map((entry) => entry.item.href.split('?')[0]!)
       .filter((path) => path.startsWith('/reports/'))
       .map((path) => path.split('/')[2]!)
-      .filter((slug) => !existsSync(resolve(reportsDir, slug)) && !stillGeneric.has(slug));
+      .filter((slug) => !existsSync(resolve(reportsDir, slug)));
     expect(generic).toEqual([]);
   });
 
