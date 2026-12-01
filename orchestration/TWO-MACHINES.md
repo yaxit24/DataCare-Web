@@ -4,7 +4,7 @@ Written 1 December 2026. Two machines work on the Lite finish at the same time:
 
 | Machine | Who runs there | Role |
 |---|---|---|
-| **Windows** (64 GB, native) | Claude Code **main agent**, Kiro implementation sessions, OpenCode workers | Builds: runs the waves of [`LITE-FINISH-PLAN.md`](LITE-FINISH-PLAN.md), one work package per Kiro session, reviews and merges code pull requests (D12). |
+| **Windows** (16 GB, native) | Claude Code **main agent**, Kiro implementation sessions, OpenCode workers | Builds: runs the waves of [`LITE-FINISH-PLAN.md`](LITE-FINISH-PLAN.md), one work package per Kiro session, reviews and merges code pull requests (D12). |
 | **Mac** (8 GB) | Claude Code **QA lead**, up to 3 Kiro **testers** | Finds and verifies: uses the app as a shop would on a running stack, compares every behaviour with the desktop source, writes findings into the plan, and re-tests each work package after it merges. |
 
 A third machine, **Win(2)**, runs the real desktop next to a local web install and compares them side by side; it
@@ -88,3 +88,31 @@ PARITY_TEST_PORT=55460 node scripts/parity-test-env.mjs`), the built API on port
 SEED_DEMO=1` and a `DEMO_PASSWORD`, and the web app (`pnpm build` + `pnpm start`, `API_ORIGIN=http://127.0.0.1:4000`)
 on port 4001. Testers prefix their masters with their lane id (`K1 …`) so they do not collide. Secrets stay in
 `~/dc-qa/` on the Mac, never in the repository.
+
+## Windows status board
+
+Updated by the Windows main agent whenever its work changes; last update 2 December 2026, 00:40 IST. **The Mac does
+not start anything listed here**: each package has a running Kiro session, local work, or an open PR. Anything not
+listed, and every package marked **(Mac)** in the wave table, is free for the Mac.
+
+| Package | State on Windows | PR | Next step |
+|---|---|---|---|
+| WP-T1 Purchase, Purchase Rtn | approved; fixing CI (kernel rounding-site baseline, purchase-return edit audit) | #362 | merge when green |
+| WP-T2 Sales Return | approved; fixing CI (shard f1 stock-report cases) | #355 | merge when green |
+| WP-M2 Tag Opening, Only Tag Entry, Tag Cancel, Stock Adjust | approved; fixing CI after the WP-X3 merge (business-clock guard, tag-opening lifecycle) | #359 | merge when green |
+| WP-T3 Sales, Sales Order | review fixes in progress (CI, labour basis by LBR_TYPE, G07, defaulter check); also doing B128, B119, B120, B122, U118-U121, G107, G108, then U209, U210 | #372 | re-review |
+| WP-D1 Data Refresh Account (purchase, sales, returns) | review fixes in progress (bank clearing on re-key, return TAX_DATA, rollback tests) | #373 | re-review |
+| WP-V3 Approval Isu, Approval Rtn | approved in substance; small follow-ups queued | #371 | merge when green |
+| WP-R2 RP_ALL reports | review fixes queued (G58, U126, U127, bill copy path, Cancel) | #374 | re-review |
+| WP-T5 Hallmark Sale | review fixes queued (scheme legs and BILL_OS, idempotency, order confirm, HM tax) | #375 | re-review |
+| WP-D2 Data Refresh Account (order cancel, sales order, wholesale, …) | in progress since 1 Dec 16:50 (local work, branch not pushed yet) | none yet | open PR |
+| WP-P1 Print content parity | in progress since 1 Dec 16:50 (local work, branch not pushed yet); B132-B136 queued for it | none yet | open PR |
+| WP-P2 WhatsApp share | not started (last in the plan, after WP-P1) | none yet | start after WP-P1 |
+
+From 17:26 to 00:05 IST on 1-2 December a hung browser run held the Windows machine's shared heavy-step lock, so every
+Windows session stalled and nothing was pushed. That is fixed: the lock now kills a step after 45 minutes.
+
+**Free for the Mac** (Windows will not start them): the follow-ups the plan assigns to merged packages and not listed
+above. These are WP-M1 (B137-B139, B200-B202, U130-U134, U205-U208; claimed as WP-M1G), WP-X2 (B203, U200, U201),
+WP-V1 and WP-V1F (B204, U202-U204, U211, U213-U215, U218), WP-V2F (U212, U214, U216, U217) and WP-T4F (B129). Waves
+2-3 already claimed by the Mac (WP-R1, WP-R3, WP-D3, WP-C3) are also free for it.
