@@ -9,7 +9,7 @@ source of truth — if they differ, the plan wins.
 | Port slot | 10 — `PARITY_TEST_PORT=55700`, `PARITY_API_PORT=55701`, `PARITY_WEB_PORT=55702`, `PARITY_TEST_PROJECT=wp-v2` |
 | Depends on | WP-A2 and WP-X1 merged (adopt the shared shell and save guards) ([`ORDER.md`](ORDER.md)) |
 | Files you own | `modules/finance/contra*`, `fineJv*`, `sales/orderCancel*`, their pages |
-| Closes | U10, U16, G23, G24, B29, B108, B109, U107, U108, G101 |
+| Closes | U10, U16, G23, G24, B29, G101 |
 
 ## Context (read once)
 
@@ -29,10 +29,6 @@ source of truth — if they differ, the plan wins.
 |  [x] G23 | Contra, Fine Jv                    | RE_TRFR data-transfer flag                                                                                                                                                           | S    | WP-V2 |
 |  [x] G24 | Fine Jv                            | Reopen of a both-sides row 1: desktop shows Sum CrFine and Sum DrFine separately (TR_CONTRA.cs:2467, :2500-2513); web shows the net on one side (`fineJv.ts:612-621`). Display only. | S    | WP-V2 |
 |  [ ] B29 | **Ledger/day-book row shape differs on a few vouchers**: Sales 3 vouchers (3 AC_DATA rows missing + 3 extra) and 10 extra ROJ_MEL_DATA rows; Wholesale 2 AC_DATA missing + 2 extra, 1 extra day-book row; Sales Order 4 extra day-book rows; Contra 1 voucher `CRDR_TYPE`. Compare each with its desktop builder. *(WP-V2: the Contra voucher could not be examined without the real year; hypothesis: a stored blank or odd CRDR_TYPE that the replay's side() normalises to DR. Still open for the Contra part.)* | replay 30 Nov | M | WP-T3 / WP-T4 / WP-V2 |
-|  [ ] B108 | **Contra writes AC_DATA legs on an inward Contra book.** CON is MAIN_BOOK CONTRA, BOOK_INOUT 'I'; the web always writes two ledger legs (`contra.ts:307-342,433-442`). Desktop `Contra_Ledr` inserts money legs only for MAIN_BOOK 'CONTRA' **and BOOK_INOUT 'O'** (Ac_Ledr.cs:842-845). **High.** | Mac QA 1 Dec | S | WP-V2 (follow-up) |
-|  [ ] B109 | Fine Jv F1 list shows **Total 0** for a 5.125 g voucher: the generic list sums CONTRA_DATA.DR_AMT (`vouchers/list.ts:100-109`), Fine Jv stores money as 0. Desktop help shows summed CrFine and DrFine per account (TR_CONTRA.cs:3135-3156). | Mac QA 1 Dec | S | WP-V2 (follow-up) |
-|  [ ] U107 | Contra / Fine Jv keep lowercase and apostrophes in narrations (CONTRA_DATA, AC_DATA, ROJ_MEL_DATA, REMARK_DATA); the desktop form upper-cases every key and drops the apostrophe (TR_CONTRA.cs:2621-2633). | Mac QA 1 Dec | S | WP-V2 (follow-up) |
-|  [ ] U108 | Fine Jv keyboard: Enter on Item Type stays there (desktop enters grid row 1, TR_CONTRA.cs:3419-3429); Enter from row-2 Fine leaves the grid instead of traversing the counterpart cell and appending the next account (:2032-2075); row-2 Cr/Dr stays editable (desktop read-only after row 1, :1625-1631). | Mac QA 1 Dec | S | WP-V2 (follow-up) |
 |  [ ] G101 | Cash/Bank, Fine Jv | Save does not start the print: desktop clears and calls BtnPrint_Click after every save (TR_CASH.cs:3098-3104; TR_CONTRA.cs:2897-2903), then applies print rights and print/preview settings. Contra already does. | S | WP-V1, WP-V2 (follow-up) |
 
 Items marked `[x]` are already settled (kept for context). Ignore them.
