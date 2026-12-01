@@ -485,9 +485,9 @@ async function writePurchaseTx(
   const behavior = await resolveSettingsBehaviorTx(tx, input.scope);
   // TR_PURC.cs:11977: enabled cash purchase defaults the persisted party to desktop account 00050.
   input = { ...input, acCode: cashPurchaseParty(input.acCode, behavior.cashPurchaseAccount) };
-  if (!input.acCode) throw new PurchaseValidationError('supplier account (acCode) is required');
+  if (!input.acCode) throw new PurchaseValidationError('Please Insert Party and try'); // TR_PURC.cs:12845-12851
   if (!lines || lines.length === 0)
-    throw new PurchaseValidationError('at least one line item is required');
+    throw new PurchaseValidationError('Please Insert Party Entry And Try.....'); // TR_PURC.cs:12897-12904, U100
 
   // N59/G166: the purchase expense account is the book's slot-1 account, resolved below once the book
   // policy is known (explicit request wins, fail-closed when a posting purchase needs it). The tax-input

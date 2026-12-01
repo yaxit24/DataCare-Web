@@ -360,6 +360,7 @@ export {
   itemOpeningTotals,
 } from './itemOpening.js';
 export type { ItemOpeningRow, ItemOpeningRowInput, ItemOpeningTypeCode } from './itemOpening.js';
+export { contraTyped } from './contraText.js';
 export {
   DESKTOP_DATE_MASK,
   desktopDateMaskText,

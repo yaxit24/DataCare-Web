@@ -1,5 +1,6 @@
 import { reportFormForSlug } from '../reports/reportAuthorization.js';
 import { getFormEntry } from './formCatalog.js';
+import { DATA_REFRESH_PRINT_ROUTES } from './routePolicyDataRefresh.js';
 import { EXTRA_FORM_ROUTES } from './routePolicyTables.js';
 
 export type RouteAction = 'read' | 'create' | 'update' | 'delete' | 'print';
@@ -113,18 +114,7 @@ route('Utilities/Voucher Renumber', [
   'GET /utilities/vch-renumber/preview',
   'POST /utilities/vch-renumber/apply',
 ]);
-route('Utilities/Data Refresh', [
-  'POST /utilities/data-refresh',
-  // MS_UPDATE.cs:2042-2050, :2338, :2675: the six Data Refresh actions read USER_SET under the caption Data Refresh and
-  // need its Print right ("You Have No Print Rights....."). The owner chose one Print boundary for all six (G225).
-  // They run the same registered repairs as the admin-only Data Repair console, restricted to those six.
-  'GET /utilities/data-refresh/operations',
-  'POST /utilities/data-refresh/:id/preview',
-  'POST /utilities/data-refresh/:id/apply',
-  'GET /utilities/data-refresh/runs',
-  // Account check-and-repair's per-voucher list, a page at a time (same Print boundary).
-  'GET /utilities/data-refresh/account/:family/vouchers',
-]);
+route('Utilities/Data Refresh', ['POST /utilities/data-refresh', ...DATA_REFRESH_PRINT_ROUTES]);
 // Desktop MS_UPDATE maintenance console. Preview and apply rewrite historical data, so the whole console is
 // admin-only in the registry rather than by handler comment, and the actions are classified for what they do:
 // preview reads, apply deletes/rewrites. See SCOPED_ADMIN_ONLY — unlike the other admin routes these must
@@ -439,7 +429,6 @@ route('Transaction/Stock In', [
   'PUT /stock/in/:vchNo',
   'DELETE /stock/in/:vchNo',
 ]);
-
 route('Cash / Bank/Receipt', [
   'POST /receipts',
   'GET /receipts/list',
@@ -493,6 +482,7 @@ route('Cash / Bank/Account Opening Bal', [
 ]);
 route('Cash / Bank/Fine JV (metal transfer)', [
   'POST /fine-jv',
+  'GET /fine-jv/list',
   'GET /fine-jv/:vchNo',
   'GET /fine-jv/:vchNo/print',
   'PUT /fine-jv/:vchNo',
@@ -1163,12 +1153,8 @@ route('Reports/Mfg Lot IsuRec', ['GET /reports/mfg-lot-isurec']);
 route('Reports/Mfg Ledger', ['GET /reports/mfg-ledger', 'GET /reports/mfg-ledger/detail']);
 route('Reports/Scheme Monthly Report', ['GET /reports/scheme-monthly']);
 
-const PRINT_ROUTES = new Set([
-  'GET /utilities/data-refresh/operations',
-  'POST /utilities/data-refresh/:id/preview',
-  'POST /utilities/data-refresh/:id/apply',
-  'GET /utilities/data-refresh/runs',
-  'GET /utilities/data-refresh/account/:family/vouchers',
+const PRINT_ROUTES = new Set<string>([
+  ...DATA_REFRESH_PRINT_ROUTES,
   // UT_BKP.cs:942-965, :1203-1210: Backup reads USER_SET FRM_PRINT under the caption Data Backup and answers "You Have
   // No Print Rights....." without it (G225). Restore stays admin-only and contained.
   'GET /backup',

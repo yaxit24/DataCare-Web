@@ -1,0 +1,42 @@
+import type { LedgerLine } from '../posting/posting.js';
+
+/** The CONTRA_DATA fields Contra_Ledr reads; a row of `contraRows` has them all. */
+export interface ContraLedgerRow {
+  SR_NO: number;
+  AC_CODE: string;
+  LD_CODE: string;
+  DR_AMT: number;
+  CR_AMT: number;
+  IT_DESC: string | null;
+}
+
+/**
+ * B108: does this book get the money legs of Contra_Ledr? Its two INSERT ... SELECT statements join BOOK_DATA
+ * `WHERE B.MAIN_BOOK = 'CONTRA' AND B.BOOK_INOUT = 'O'` (Ac_Ledr.cs:842, :844), so an inward Contra book (the
+ * desktop's own default "Contra Entry 1" is 'I', MS_UPDATE.cs:19789) saves CONTRA_DATA, the day book and the remarks
+ * and nothing else. SQL Server compares case-blind and ignores trailing blanks, hence the trim and upper-case.
+ */
+export function contraPostsLedger(book: { mainBook: string; inout: string }): boolean {
+  return book.mainBook.trim().toUpperCase() === 'CONTRA' && book.inout.trim().toUpperCase() === 'O';
+}
+
+/** Contra_Ledr (Ac_Ledr.cs:840-): one leg per row, STR(SR_NO)+'01' for a credit, +'02' for a debit. */
+export function contraLedger(
+  key: Record<string, unknown>,
+  vchType: string,
+  rows: ContraLedgerRow[],
+  vchDate: Date,
+): LedgerLine[] {
+  return rows.map((row) => ({
+    ...key,
+    VCH_TYPE: vchType,
+    VCH_DATE: vchDate,
+    legKeySuffix: `${row.SR_NO}${row.CR_AMT !== 0 ? '01' : '02'}`.padStart(12, ' '),
+    AC_CODE: row.AC_CODE,
+    LD_CODE: row.LD_CODE,
+    DR_AMT: row.DR_AMT,
+    CR_AMT: row.CR_AMT,
+    IT_TYPE: 'A',
+    IT_DESC: row.IT_DESC ?? '',
+  }));
+}
