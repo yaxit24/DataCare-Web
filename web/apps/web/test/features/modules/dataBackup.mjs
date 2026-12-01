@@ -58,7 +58,7 @@ const backupRuns = (ctx) =>
   );
 const hashText = (value) => createHash('sha256').update(value, 'utf8').digest('hex');
 const RECOVERY_WARNING =
-  'Recovery limitation: This integrity-checked JSON company archive does not replace the production disaster-recovery backup. It holds no passwords or integration keys. An administrator can bring it back with Restore Data below.';
+  "Please note: This file is a copy of your company's data for safe-keeping. It does not replace the regular backup of the whole system, and it holds no passwords. An administrator can restore it with Restore Data below.";
 const DESKTOP_SCREEN = { width: 1366, height: 768 };
 const restoreRuns = (ctx) =>
   ctx.rows(

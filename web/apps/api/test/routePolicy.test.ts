@@ -203,10 +203,14 @@ describe('route policy registry', () => {
     // Company Lock Date (MS_COMPANY.cs:7253-7277, WP-C1) adds PUT /company-identity/lock-date: 855.
     // WP-X1F (B100) adds the Sales Invoice tax help and new-bill default GET /sales/taxes: 856.
     // WP-T4 adds the Wh Sales order-tag, approval and quotation helps and imports and the F1 touch master: 862.
+    // Data Refresh > Stock check (WP-D3) adds its per-area voucher list GET /utilities/data-refresh/stock/:area/vouchers: 863.
+    // Data Refresh undo of an applied run (WP-D3) adds POST /utilities/data-refresh/runs/:runId/undo: 864.
+    // The Stock and Old Field checks are read over GET /utilities/data-refresh/checks/:id, which writes nothing: 865.
+    // WP-V2F adds the Fine Jv F1 list GET /fine-jv/list (TR_CONTRA.cs:3135-3156, B109): 866.
     // WP-C3 (B12) adds the Data Backup restore's file check, POST /backup/restore/preview; the restore route
-    // itself moves from routes/txn.ts to routes/backupRestore.ts: 862 + 1 = 863.
-    expect(routes).toHaveLength(863);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(863);
+    // itself moves from routes/txn.ts to routes/backupRestore.ts: 866 + 1 = 867.
+    expect(routes).toHaveLength(867);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(867);
 
     const policies = routes.map((route) => ({
       ...route,
@@ -1237,10 +1241,13 @@ describe('desktop Print-right boundary of the Company utilities (G225)', () => {
   it('puts the six Data Refresh actions on the caption Print right and leaves Data Repair administrator-only (MS_UPDATE.cs:2042-2050)', () => {
     for (const [method, path] of [
       ['GET', '/utilities/data-refresh/operations'],
+      ['GET', '/utilities/data-refresh/checks/:id'],
       ['POST', '/utilities/data-refresh/:id/preview'],
       ['POST', '/utilities/data-refresh/:id/apply'],
       ['GET', '/utilities/data-refresh/runs'],
       ['GET', '/utilities/data-refresh/account/:family/vouchers'],
+      ['GET', '/utilities/data-refresh/stock/:area/vouchers'],
+      ['POST', '/utilities/data-refresh/runs/:runId/undo'],
     ] as const)
       expect(routePolicyFor(method, path), `${method} ${path}`).toMatchObject({
         form: 'Utilities/Data Refresh',

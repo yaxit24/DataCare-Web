@@ -16,15 +16,16 @@ describe('Data Backup operator page source contract', () => {
     expect(text).toContain('Please Select Path and Try');
     expect(text).toContain('Backup Process Complete.');
     expect(text).toContain('aria-label="Backup recovery limitation"');
-    expect(text).toContain('This integrity-checked JSON company archive does not');
-    expect(text).toContain('replace the production disaster-recovery backup.');
-    // B12: the restore is released; the page says who can use it and still claims no disaster-recovery cover.
-    expect(text).toContain('It holds no passwords or integration keys.');
-    expect(text).toContain('An administrator can bring it back with Restore Data below.');
+    // U103: plain wording for the operator, no developer terms. B12: the restore is released, so the notice says
+    // who can use it and still claims no cover for the whole system.
+    const flat = text.replace(/\s+/g, ' ');
+    expect(flat).toContain(
+      'This file is a copy of your company&apos;s data for safe-keeping. It does not replace the regular backup of the whole system, and it holds no passwords. An administrator can restore it with Restore Data below.',
+    );
+    expect(text).not.toMatch(/JSON|integrity-checked|disaster-recovery/i);
     expect(text).toContain('<BackupRestorePanel />');
-    expect(text).not.toContain('provides no operator restore');
     expect(text).not.toMatch(/Dattach/i);
-    expect(text).not.toMatch(/disaster-recovery ready|certified/i);
+    expect(text).not.toMatch(/can be restored|restorable|disaster-recovery ready|certified/i);
     expect(text).not.toMatch(/logical-restore|server path|registry/i);
     expect(text.split('\n').length).toBeLessThan(300);
   });

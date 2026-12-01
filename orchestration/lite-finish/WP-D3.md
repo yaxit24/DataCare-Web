@@ -8,8 +8,8 @@ source of truth — if they differ, the plan wins.
 | Branch | `agent/wp-d3-mac-data-refresh-stock-check-preview-old` (own worktree, from `origin/main`) |
 | Port slot | 20 — `PARITY_TEST_PORT=55800`, `PARITY_API_PORT=55801`, `PARITY_WEB_PORT=55802`, `PARITY_TEST_PROJECT=wp-d3` |
 | Depends on | WP-A2 and WP-X1 merged (adopt the shared shell and save guards) ([`ORDER.md`](ORDER.md)) |
-| Files you own | `modules/utilities/stockRefresh*`, `dataRefreshOps.ts` |
-| Closes | G47, G48, U103 |
+| Files you own | `modules/utilities/stockRefresh*`, `dataRefreshOps.ts`. **Amendment, for the main agent to approve or send back at merge (PR #368):** the undo and the read-only checks cannot live in those two files, so WP-D3 also touched `utilities/dataRepair.ts` (the framework: `recordPreview`, the undo rule, the scoped history), `dataRefreshUndo.ts`, `dataRefreshOldField.ts` and `dataRefreshFieldUpdate.ts` (new or only Data Refresh's own), `routes/dataRepair.ts` and `routes/dataRefreshContract.ts`, `rbac/routePolicy.ts` (it shrank) with the new `rbac/routePolicyDataRefresh.ts`, the migration `20261201130000_data_repair_undo` with `schema.prisma` and the migration manifest, the Data Refresh page and `StockCheck.tsx`, the Account panel and Data Backup wording (U103). No file of another work package (WP-D1 owns `accountRefresh.ts`) was changed. |
+| Closes | G47 (open), G48 (open), U103 |
 
 ## Context (read once)
 
@@ -24,9 +24,9 @@ source of truth — if they differ, the plan wins.
 
 | ID | Item | Evidence | Size | Lane |
 |---|---|---|---|---|
-|  [ ] G47 | Data Refresh | Stock side (~75 Ac_Stock builders): check first, apply later                                                                                                                                                                                    | L    | WP-D3        |
-|  [ ] G48 | Data Refresh | Old Field classification; undo of an applied run                                                                                                                                                                                                | M    | WP-D3        |
-|  [ ] U103 | Data Refresh and Data Backup show developer text to operators ("MS_UPDATE.cs:2338, :2675", "unproved full AcRefresh ledger rebuild", "builder graph", "classification-pending milestone item", "integrity-checked JSON company archive"). Use plain operator wording. | Mac QA 1 Dec | S | WP-D3 |
+|  [ ] G47 | Data Refresh | Stock side (~75 Ac_Stock builders): check first, apply later. *(WP-D3, PARTIAL: the check reads 13 of the desktop's 74 builders (32 statements, 12 areas), read-only and writing nothing, in `stockRefresh.ts`. Every result names what it does not check: the other 36 MAIN_STOCK builders, the 25 builders of lot and design-movement records, one branch of Sales, and the 11 groups of corrections the desktop makes to the source rows first; it never reports a clean refresh. The rest is G109.)* | L    | WP-D3        |
+|  [ ] G48 | Data Refresh | Old Field classification; undo of an applied run. *(WP-D3, PARTIAL: all 1,768 Old Field statements are sorted by their verb and table, and the 424 that touch data or add starting rows are reported as not checked against the web's data (the claim that none is needed was withdrawn). 2 are Field Update's own statements, which the web applies and can undo; 1 (CLR_DATE) the web has only in the administrator's Data Repair console. Undo is built for the Account families, Approval Adj and Field Update, in the session's own location and year, refused when anything changed since. The 424 are G109.)* | M    | WP-D3        |
+|  [x] U103 | Data Refresh and Data Backup show developer text to operators ("MS_UPDATE.cs:2338, :2675", "unproved full AcRefresh ledger rebuild", "builder graph", "classification-pending milestone item", "integrity-checked JSON company archive"). Use plain operator wording. *(WP-D3: every text of Data Refresh, its Account and Stock panels and Data Backup is plain; the desktop evidence stays in the API payload, never on the screen; a unit test guards it.)* | Mac QA 1 Dec | S | WP-D3 |
 
 Items marked `[x]` are already settled (kept for context). Ignore them.
 
