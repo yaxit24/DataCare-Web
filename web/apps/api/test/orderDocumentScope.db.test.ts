@@ -160,7 +160,7 @@ databaseDescribe('order confirmation full desktop document identity', () => {
       );
     }
     const duplicate = await owner.$queryRawUnsafe<{ row_id: bigint }[]>(
-      `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","MAIN_BOOK","BOOK_INOUT") VALUES ($1,$2,$3,$4,'SALES ORDER','O') RETURNING row_id`,
+      `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","MAIN_BOOK","BOOK_INOUT","CUR_USE") VALUES ($1,$2,$3,$4,'SALES ORDER','O','Y') RETURNING row_id`,
       ...key,
     );
     try {

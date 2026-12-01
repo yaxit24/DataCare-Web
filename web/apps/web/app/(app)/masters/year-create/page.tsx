@@ -4,6 +4,8 @@ import { useRouter } from 'next/navigation';
 import { fiscalYearDates, formatDesktopDate } from '@datacare/core';
 import { get, post, ApiError } from '../../../../lib/api';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
+import { useBusinessScope } from '../../../../components/BusinessScope';
+import { switchSessionYear } from '../../../../lib/switchYear';
 
 /** Year Create (desktop MS_YEAR, YEAR_MAST): create a financial year.
  *
@@ -34,7 +36,22 @@ export default function YearCreatePage() {
   const [yearMonth, setYearMonth] = useState('04');
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [createdYear, setCreatedYear] = useState('');
+  const scope = useBusinessScope();
 
+  // Same selection call as the year box in the shell (components/Shell.tsx switchContext): the new year becomes the
+  // session's year and the page reloads so every screen reads it.
+  async function switchToYear(year: string) {
+    setBusy(true);
+    setMsg(null);
+    try {
+      await switchSessionYear({ coCode: scope.coCode, lcCode: scope.lcCode }, year);
+      window.location.reload();
+    } catch (e) {
+      setMsg({ kind: 'err', text: errorText(e) });
+      setBusy(false);
+    }
+  }
   const load = useCallback(async () => {
     try {
       setYears(await get<Year[]>('/years'));
@@ -106,6 +123,20 @@ export default function YearCreatePage() {
           {msg.text}
         </div>
       )}
+      {createdYear && createdYear !== scope.coYear && (
+        // MS_YEAR.cs:1361-1397 ends with "Now ReOpen Sofware..." and the desktop must be reopened to work in the new
+        // year. The web keeps the session in the old year until the operator switches (Q11 default).
+        <div className="row" style={{ alignItems: 'center' }}>
+          <button
+            type="button"
+            className="primary"
+            disabled={busy}
+            onClick={() => void switchToYear(createdYear)}
+          >
+            Switch to {createdYear}
+          </button>
+        </div>
+      )}
       <div className="panel">
         <h2>New year</h2>
         <div className="row">
@@ -163,6 +194,7 @@ export default function YearCreatePage() {
                     clDate: clDate || undefined,
                     yearMonth,
                   });
+                  setCreatedYear(coYear.trim());
                   return 'New Year are Created...Now ReOpen Sofware...';
                 })
               }
