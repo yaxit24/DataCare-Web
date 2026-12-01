@@ -13,6 +13,26 @@ files findings only ([`DESKTOP-COMPARE.md`](DESKTOP-COMPARE.md)).
 The machines never talk directly. **GitHub is the only channel**: the plan file is the shared state, pull requests
 are the messages.
 
+## Who works on what now
+
+Updated 2 December 2026, 00:30 IST. **One package, one machine.** Before starting anything, fetch `main` and check this
+table; a package not listed here is free only after a claim PR. Rows from the Win(2) comparison go to the package that
+owns the screen.
+
+| Package | Machine | Status |
+|---|---|---|
+| WP-A1, WP-A2, WP-X1, WP-X2, WP-X3, WP-M1, WP-V1, WP-V2, WP-C1, WP-T4 | done | merged |
+| WP-X1F, WP-M1F, WP-V2F, WP-A2F, WP-D3 | Mac | merged |
+| WP-T1 (#362), WP-T2 (#355), WP-T3 (#372), WP-M2 (#359), WP-V3 (#371), WP-R2 (#374), WP-D1 (#373), WP-T5 (#375) | **Windows** | open PRs — finish the Mac review items and merge; no new packages until these are merged |
+| WP-P2 (WhatsApp share, D6) | **Windows** | after the open PRs |
+| WP-C1F (#370), WP-X2F (#376), WP-V1F (#377), WP-R1 (#378), WP-C3 (#379), WP-R3 (#382) | **Mac** | open PRs in review/fix rounds |
+| WP-D2, WP-P1 (taken over from Windows), WP-T4F, WP-M1G, WP-V2G (Contra/Fine Jv follow-up of WP-V2F) | **Mac** | starting |
+| Desktop vs web comparison (DESKTOP-COMPARE.md) | **Win(2)** | running; files rows B200+/U200+/G200+ |
+| Wave 4 verification (plan §12) | all three | after the open PRs merge: Win(2) side by side, Mac operator QA, Windows automated suites |
+
+Win(2) rows land on the owning package: Windows packages pick up theirs in their open PRs (the Mac notes them on the PR),
+Mac packages in their next round.
+
 ## Who owns what
 
 | Thing | Windows main agent | Mac QA lead |
