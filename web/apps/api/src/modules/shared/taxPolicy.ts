@@ -1,4 +1,6 @@
 import type { VoucherScope } from '../vouchers/numbering.js';
+import { resolveBookPolicyTx } from './bookPolicy.js';
+import { resolveSettingsBehaviorTx } from './settingsBehavior.js';
 
 export class TransactionTaxValidationError extends Error {
   constructor(message: string) {
@@ -212,7 +214,36 @@ export interface SaleTaxHead {
   pct: number;
 }
 
+/** The Sales Invoice tax list (`GET /sales/taxes`). */
+export interface SaleTaxes {
+  /** The code a new bill opens with, '' for none. */
+  defaultCode: string;
+  /** BOOK_TYPE 'T': on a tax-invoice book an empty tax name keeps the bill's tax (TR_SALE.cs:18709-18716). */
+  taxInvoice: boolean;
+  rows: SaleTaxHead[];
+}
+
 const trimmed = (value: unknown): string => String(value ?? '').trim();
+
+/** The company's header rows (SR_NO 0) in code order, one per code (TR_SALE.cs:18668). */
+async function taxHeadsTx(tx: any, scope: VoucherScope): Promise<SaleTaxHead[]> {
+  const heads: Array<{ code: unknown; name: unknown; pct: number }> = await tx.$queryRawUnsafe(
+    `SELECT "TAX_CODE" AS code,"TAX_NAME" AS name,coalesce("TAX_PRC",0)::float8 AS pct
+       FROM "TAX_MAST"
+      WHERE tenant_id=$1 AND "CO_CODE"=$2 AND coalesce("SR_NO",0)=0
+      ORDER BY "TAX_CODE",row_id`,
+    scope.tenantId,
+    scope.coCode,
+  );
+  const rows: SaleTaxHead[] = [];
+  for (const head of heads) {
+    const code = trimmed(head.code);
+    // A duplicated header row would offer the same code twice.
+    if (!code || rows.some((row) => row.code === code)) continue;
+    rows.push({ code, name: trimmed(head.name), pct: head.pct });
+  }
+  return rows;
+}
 
 /**
  * The taxes a Sales Invoice offers, and the code a new bill opens with (B100).
@@ -226,49 +257,39 @@ const trimmed = (value: unknown): string => String(value ?? '').trim();
  * - A new bill (CLEAR_DATA) opens with `MsTaxCode` on a T book or when `MsTaxWithEstmate` is 'Y'
  *   (TR_SALE.cs:14168-14184): `MsTaxCode` is CO_SET.TAX_CODE, '10' when blank (MS_OPNCOMP.cs:657-658, :704, :869-872),
  *   and `MsTaxWithEstmate` is CO_SET_NEW.ESTMATE_TAX, 'N' when blank (:948, :992, :1184-1187). A code with no
- *   TAX_MAST row leaves the cells blank (:14172), so `defaultCode` is '' then, and on an estimate book.
+ *   header row leaves the cells blank (:14172), so `defaultCode` is '' then, and on an estimate book.
  * - The save stores the code (SL_DATA.TAX_CODE = MSG2_TOTAL[2, 4], :15203), which `resolveTaxPolicyTx` resolves.
  *
- * One row per code: a duplicated header row would offer the same code twice.
+ * The book and the settings come from the resolvers the sale writer uses, so the list answers only where the save
+ * would: `resolveBookPolicyTx(..., 'SALES')` refuses a book of another family, direction or data type, and
+ * `resolveSettingsBehaviorTx` gives ESTMATE_TAX and refuses a company without exactly one CO_SET row or with a flag it
+ * does not know. Only CO_SET.TAX_CODE and BOOK_DATA.BOOK_TYPE, which neither carries, are read here, from the rows
+ * they have just checked.
  */
-export async function saleTaxesTx(
-  tx: any,
-  scope: VoucherScope,
-): Promise<{ defaultCode: string; rows: SaleTaxHead[] }> {
-  const heads: Array<{ code: unknown; name: unknown; pct: unknown }> = await tx.$queryRawUnsafe(
-    `SELECT "TAX_CODE" AS code,"TAX_NAME" AS name,coalesce("TAX_PRC",0)::float8 AS pct
-       FROM "TAX_MAST"
-      WHERE tenant_id=$1 AND "CO_CODE"=$2 AND coalesce("SR_NO",0)=0
-      ORDER BY "TAX_CODE",row_id`,
+export async function saleTaxesTx(tx: any, scope: VoucherScope): Promise<SaleTaxes> {
+  const book = await resolveBookPolicyTx(tx, scope, 'SALES');
+  const { estimateTax } = await resolveSettingsBehaviorTx(tx, scope);
+  const [company]: Array<{ tax_code: unknown }> = await tx.$queryRawUnsafe(
+    `SELECT "TAX_CODE" AS tax_code FROM "CO_SET" WHERE tenant_id=$1 AND "CO_CODE"=$2`,
     scope.tenantId,
     scope.coCode,
   );
-  const rows: SaleTaxHead[] = [];
-  for (const head of heads) {
-    const code = trimmed(head.code);
-    if (!code || rows.some((row) => row.code === code)) continue;
-    rows.push({ code, name: trimmed(head.name), pct: Number(head.pct ?? 0) });
-  }
-  const settings: Array<{ tax_code: unknown; estimate_tax: unknown; book_type: unknown }> =
-    await tx.$queryRawUnsafe(
-      `SELECT (SELECT "TAX_CODE" FROM "CO_SET" WHERE tenant_id=$1 AND "CO_CODE"=$2
-                ORDER BY row_id LIMIT 1) AS tax_code,
-              (SELECT "ESTMATE_TAX" FROM "CO_SET_NEW" WHERE tenant_id=$1 AND "CO_CODE"=$2) AS estimate_tax,
-              (SELECT "BOOK_TYPE" FROM "BOOK_DATA"
-                WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_BOOK"=$4
-                  AND coalesce(nullif(btrim("CUR_USE"::text),''),'Y') <> 'N'
-                ORDER BY row_id LIMIT 1) AS book_type`,
-      scope.tenantId,
-      scope.coCode,
-      scope.lcCode,
-      scope.coBook ?? '',
-    );
-  const companyCode = trimmed(settings[0]?.tax_code) || '10';
-  const taxInvoiceBook = trimmed(settings[0]?.book_type).toUpperCase() === 'T';
-  const taxOnEstimate = trimmed(settings[0]?.estimate_tax).toUpperCase() === 'Y';
-  const opensWithTax = taxInvoiceBook || taxOnEstimate;
+  const [kind]: Array<{ book_type: unknown }> = await tx.$queryRawUnsafe(
+    `SELECT "BOOK_TYPE" AS book_type FROM "BOOK_DATA"
+      WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_BOOK"=$4
+        AND coalesce(nullif(btrim("CUR_USE"::text),''),'Y') <> 'N'`,
+    scope.tenantId,
+    scope.coCode,
+    scope.lcCode,
+    book.coBook,
+  );
+  const rows = await taxHeadsTx(tx, scope);
+  const companyCode = trimmed(company?.tax_code) || '10';
+  const taxInvoice = trimmed(kind?.book_type).toUpperCase() === 'T';
+  const opensWithTax = taxInvoice || estimateTax;
   return {
     defaultCode: opensWithTax && rows.some((row) => row.code === companyCode) ? companyCode : '',
+    taxInvoice,
     rows,
   };
 }

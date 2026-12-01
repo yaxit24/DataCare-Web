@@ -1,36 +1,17 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import { get } from '../lib/api';
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { ApiError, get } from '../lib/api';
+import {
+  blankSaleTaxOffered,
+  NO_SALE_TAX,
+  openingSaleTax,
+  parseSaleTaxes,
+  type SaleTaxes,
+} from '../lib/saleTax';
 
-/** One tax the bill can take: a TAX_MAST header row (SR_NO 0), as `GET /sales/taxes` lists it. */
-export interface SaleTaxHead {
-  code: string;
-  name: string;
-  pct: number;
-}
-
-interface SaleTaxes {
-  defaultCode: string;
-  rows: SaleTaxHead[];
-}
-
-/** Before the book's taxes arrive the bill keeps the screen's former opening rate, with no code. */
-const BEFORE_ANSWER = { code: '', pct: '3' };
-
-/** The answer is used only in its own shape; anything else leaves the bill as it was before an answer. */
-function asSaleTaxes(value: unknown): SaleTaxes | null {
-  const answer = value as Partial<SaleTaxes> | null;
-  if (!answer || typeof answer.defaultCode !== 'string' || !Array.isArray(answer.rows)) return null;
-  return { defaultCode: answer.defaultCode, rows: answer.rows };
-}
-
-/** The tax a new bill opens with: the book's default code and its rate, or none (TR_SALE.cs:14168-14184). */
-function openingTax(answer: SaleTaxes | null): { code: string; pct: string } {
-  if (!answer) return BEFORE_ANSWER;
-  const head = answer.rows.find((row) => row.code === answer.defaultCode);
-  return head ? { code: head.code, pct: String(head.pct) } : { code: '', pct: '0' };
-}
+/** The start of the page message when the list cannot be read. */
+const LIST_FAILED = 'Tax list could not be loaded';
 
 /**
  * B100: the Sales Invoice's bill tax, carried by its CODE.
@@ -41,6 +22,9 @@ function openingTax(answer: SaleTaxes | null): { code: string; pct: string } {
  *
  * - A new bill opens with the book's default code and its rate (CLEAR_DATA, TR_SALE.cs:14168-14184), which
  *   `GET /sales/taxes` computes; a bill the operator has already touched keeps what was typed.
+ * - Until the selected book's list answers, and when it cannot be read, an untouched new bill holds no tax (no code,
+ *   0%), never a rate without its code nor another book's default. Why the list failed goes to the page's message
+ *   (`setErr`, as the print gate's refusal does); a later answer takes that message away, and only that one.
  * - Picking a tax by name sets its rate and its code (TR_SALE.cs:18660-18724). The rate stays editable and editing it
  *   keeps the code, as the desktop's Tax % cell does (:18156-18176, :18233-18236).
  * - A reopened bill shows its stored code and rate (DISPLAY_DATA, :14252-14254).
@@ -50,11 +34,15 @@ function openingTax(answer: SaleTaxes | null): { code: string; pct: string } {
 export function useSaleTax(
   scope: { coBook: string; coYear: string; lcCode: string },
   fresh: boolean,
+  setErr: Dispatch<SetStateAction<string>>,
 ) {
-  const [taxes, setTaxes] = useState<SaleTaxes | null>(null);
-  const [code, setCode] = useState(BEFORE_ANSWER.code);
-  const [pct, setPct] = useState(BEFORE_ANSWER.pct);
+  /** The last answer, with the query it answers. */
+  const [answer, setAnswer] = useState<{ query: string; taxes: SaleTaxes | null } | null>(null);
+  const [code, setCode] = useState(NO_SALE_TAX.code);
+  const [pct, setPct] = useState(NO_SALE_TAX.pct);
   const touched = useRef(false);
+  /** The message this hook put on the page. */
+  const reported = useRef('');
   // The session scope travels with the book, as the other Sales Invoice reads send it; a blank part is left out.
   const params = new URLSearchParams({ coBook: scope.coBook });
   if (scope.coYear) params.set('coYear', scope.coYear);
@@ -64,20 +52,38 @@ export function useSaleTax(
   useEffect(() => {
     if (!hasBook) return;
     let live = true;
+    const settle = (taxes: SaleTaxes | null, failure?: string) => {
+      if (!live) return;
+      setAnswer({ query, taxes });
+      const shown = reported.current;
+      if (failure) {
+        reported.current = `${LIST_FAILED}: ${failure}`;
+        setErr(reported.current);
+      } else if (shown) {
+        reported.current = '';
+        setErr((current) => (current === shown ? '' : current));
+      }
+    };
     get<unknown>(`/sales/taxes?${query}`)
-      .then((answer) => {
-        if (live) setTaxes(asSaleTaxes(answer));
+      .then((value) => {
+        const taxes = parseSaleTaxes(value);
+        settle(taxes, taxes ? undefined : 'unexpected answer');
       })
-      .catch(() => {
-        if (live) setTaxes(null);
-      });
+      .catch((e: unknown) =>
+        settle(
+          null,
+          e instanceof ApiError ? e.body?.message || e.body?.error || e.message : 'failed',
+        ),
+      );
     return () => {
       live = false;
     };
-  }, [query, hasBook]);
+  }, [query, hasBook, setErr]);
+  // This book's answer only: while its list is pending, or after it failed, there is none.
+  const taxes = answer?.query === query ? answer.taxes : null;
   useEffect(() => {
-    if (!fresh || touched.current || !taxes) return;
-    const start = openingTax(taxes);
+    if (!fresh || touched.current) return;
+    const start = openingSaleTax(taxes);
     setCode(start.code);
     setPct(start.pct);
   }, [taxes, fresh]);
@@ -86,13 +92,15 @@ export function useSaleTax(
     rows,
     code,
     pct,
+    /** The answered book is a tax invoice (BOOK_TYPE 'T'); false while there is no answer. */
+    taxInvoice: taxes?.taxInvoice ?? false,
     /** A tax picked by name: its rate and its code (TR_SALE.cs:18681-18683); the blank entry is no tax. */
     pick(next: string) {
       touched.current = true;
+      setCode(next);
       const head = rows.find((row) => row.code === next);
-      setCode(head?.code ?? next);
       if (head) setPct(String(head.pct));
-      else if (!next) setPct('0');
+      else if (!next) setPct(NO_SALE_TAX.pct);
     },
     /** The typed rate; the code stays (TR_SALE.cs:18233-18236). */
     type(next: string) {
@@ -102,7 +110,7 @@ export function useSaleTax(
     /** A new bill: the book's opening tax again. */
     reset() {
       touched.current = false;
-      const start = openingTax(taxes);
+      const start = openingSaleTax(taxes);
       setCode(start.code);
       setPct(start.pct);
     },
@@ -120,7 +128,8 @@ export type SaleTax = ReturnType<typeof useSaleTax>;
 /**
  * The tax name and rate cells of the bill (TR_SALE MSG2_TOTAL row 2). The desktop types a name and opens its help
  * (F1) on an unknown one; the web offers the same header rows in a list, in code order, that takes type-ahead.
- * A stored code with no header row still shows, so a reopened bill keeps it.
+ * A stored code with no header row still shows, so a reopened bill keeps it. The blank entry is offered as the
+ * desktop's empty name allows (lib/saleTax.ts blankSaleTaxOffered): on a T book only while the bill has no tax.
  */
 export function SaleTaxField({ tax }: { tax: SaleTax }) {
   const listed = tax.rows.some((row) => row.code === tax.code);
@@ -129,7 +138,7 @@ export function SaleTaxField({ tax }: { tax: SaleTax }) {
       <div className="field">
         <label>Tax</label>
         <select aria-label="Tax" value={tax.code} onChange={(e) => tax.pick(e.target.value)}>
-          <option value="" />
+          {blankSaleTaxOffered(tax.taxInvoice, tax.code) && <option value="" />}
           {tax.code && !listed && <option value={tax.code}>{tax.code}</option>}
           {tax.rows.map((row) => (
             <option key={row.code} value={row.code}>

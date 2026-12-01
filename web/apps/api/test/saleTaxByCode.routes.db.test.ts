@@ -19,7 +19,9 @@ import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
  *   - the operator takes another tax by its NAME: TAX_MAST SR_NO 0 by TAX_NAME, else the help of every SR_NO 0 row
  *     ordered by TAX_CODE, which sets the rate and the code (TR_SALE.cs:18660-18724).
  * The web used to send only the rate, so a second 3% master (Tax master, an ordinary operator action) made every 3% sale
- * refuse with "tax rate maps to multiple configurations: 3". Every value below is synthetic.
+ * refuse with "tax rate maps to multiple configurations: 3". The list reads its book and settings through the shared
+ * resolvers the sale writer uses (resolveBookPolicyTx 'SALES', resolveSettingsBehaviorTx), so a book or setting the
+ * save would refuse is refused here with the same typed error. Every value below is synthetic.
  */
 const enabled = process.env.RUN_DB_INTEGRITY_TESTS === '1';
 const tenantId = 'sale-tax-by-code';
@@ -38,6 +40,9 @@ const LINE = { itCode: 'GLD01', pcs: 1, grossWt: 10.25, netWt: 10, touch: 91.6, 
 const TAX = 1800;
 /** The second 3% master the operator creates: a header row and its SGST / CGST / IGST rows (MS_TAX save). */
 const SECOND = { code: '15', name: 'GST 3% B100', account: 'TXB100' };
+/** An intra-state (AC_GST_TYPE 'L') and an inter-state ('I') customer. */
+const LOCAL = { acCode: 'CUST01', interState: false };
+const OUTSTATE = { acCode: 'CUST02', interState: true };
 
 (enabled ? describe : describe.skip)('B100: the sale takes its tax by code, not by rate', () => {
   let owner: PrismaClient;
@@ -56,25 +61,30 @@ const SECOND = { code: '15', name: 'GST 3% B100', account: 'TXB100' };
   };
   const call = (method: 'POST' | 'PUT' | 'GET' | 'DELETE', url: string, payload?: unknown) =>
     app.inject({ method, url, headers: { cookie }, payload: payload as any });
-  const sale = (taxCode?: string) => ({
+  const sale = (taxCode?: string, party: { acCode: string; interState: boolean } = LOCAL) => ({
     coBook: BOOK,
-    acCode: 'CUST01',
+    acCode: party.acCode,
     vchDate: DAY,
     taxRatePct: 3,
     ...(taxCode === undefined ? {} : { taxCode }),
-    interState: false,
+    interState: party.interState,
     lines: [LINE],
   });
   const taxes = async (query = `coBook=${BOOK}`) => {
     const response = await call('GET', `/sales/taxes?${query}`);
     expect(response.statusCode, response.body).toBe(200);
-    return response.json() as { defaultCode: string; rows: unknown[] };
+    return response.json() as { defaultCode: string; taxInvoice: boolean; rows: unknown[] };
+  };
+  /** The answer of a refused list: its status and body. */
+  const refusal = async (query: string) => {
+    const response = await call('GET', `/sales/taxes?${query}`);
+    return { status: response.statusCode, body: response.json() };
   };
   const header = async (vchNo: string) =>
     (
       await rows(
         `SELECT btrim("TAX_CODE"::text) code,"TAX_PRC"::float pct,"TAX_AMT"::float tax,"SGST_TAX"::float sgst,
-                "CGST_TAX"::float cgst,"TOT_AMT"::float tot
+                "CGST_TAX"::float cgst,"IGST_TAX"::float igst,"TOT_AMT"::float tot
            FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3`,
         tenantId,
         BOOK,
@@ -100,8 +110,8 @@ const SECOND = { code: '15', name: 'GST 3% B100', account: 'TXB100' };
       vchNo,
       SECOND.account,
     );
-  const create = async (taxCode: string) => {
-    const saved = await call('POST', '/sales', sale(taxCode));
+  const create = async (taxCode: string, party = LOCAL) => {
+    const saved = await call('POST', '/sales', sale(taxCode, party));
     expect(saved.statusCode, saved.body).toBe(201);
     return String(saved.json().vchNo).padStart(5, '0');
   };
@@ -143,6 +153,7 @@ const SECOND = { code: '15', name: 'GST 3% B100', account: 'TXB100' };
     );
     for (const [code, name, gstType, group] of [
       ['CUST01', 'LOCAL CUSTOMER', 'L', '20'],
+      ['CUST02', 'OUTSTATE CUSTOMER', 'I', '20'],
       [SECOND.account, 'GST 3% B100 OUTPUT', null, '12'],
     ])
       await exec(
@@ -221,6 +232,8 @@ const SECOND = { code: '15', name: 'GST 3% B100', account: 'TXB100' };
     // not code 16, which has no header row.
     expect(await taxes()).toEqual({
       defaultCode: '10',
+      // BOOK_TYPE 'T': on a tax-invoice book an empty tax name keeps the bill's tax (TR_SALE.cs:18709-18716).
+      taxInvoice: true,
       rows: [
         { code: '00', name: 'TAX FREE', pct: 0 },
         { code: '10', name: 'GST 3%', pct: 3 },
@@ -249,9 +262,11 @@ const SECOND = { code: '15', name: 'GST 3% B100', account: 'TXB100' };
         tenantId,
         BOOK,
       );
-      expect((await taxes()).defaultCode).toBe(''); // an estimate book, ESTMATE_TAX blank = 'N' (:1184-1187)
+      // An estimate book, ESTMATE_TAX blank = 'N' (:1184-1187).
+      expect(await taxes()).toMatchObject({ defaultCode: '', taxInvoice: false });
       await setting('CO_SET_NEW', 'ESTMATE_TAX', 'Y');
-      expect((await taxes()).defaultCode).toBe(SECOND.code); // MsTaxWithEstmate = 'Y' (:14168)
+      // MsTaxWithEstmate = 'Y' (:14168).
+      expect(await taxes()).toMatchObject({ defaultCode: SECOND.code, taxInvoice: false });
     } finally {
       await exec(
         `UPDATE "BOOK_DATA" SET "BOOK_TYPE"='T' WHERE tenant_id=$1 AND "CO_CODE"='01' AND "CO_BOOK"=$2`,
@@ -261,6 +276,77 @@ const SECOND = { code: '15', name: 'GST 3% B100', account: 'TXB100' };
       await setting('CO_SET', 'TAX_CODE', code);
       await setting('CO_SET_NEW', 'ESTMATE_TAX', estimate);
     }
+  });
+
+  it('refuses a book the sale would refuse, with a typed 4xx and no list', async () => {
+    // Another family: resolveBookPolicyTx(..., 'SALES'), the sale writer's own book check (sales.ts writeSaleTx).
+    expect(await refusal('coBook=PR')).toEqual({
+      status: 400,
+      body: { error: 'BookPolicyValidationError', message: 'book PR is PURCHASE, expected SALES' },
+    });
+    // An unknown or retired book never reaches the route: the request scope refuses it (businessScope.ts).
+    expect(await refusal('coBook=ZZ')).toEqual({
+      status: 409,
+      body: { error: 'book-unavailable' },
+    });
+    const [use] = await rows<{ v: string | null }>(
+      `SELECT "CUR_USE"::text v FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "CO_BOOK"=$2`,
+      tenantId,
+      BOOK,
+    );
+    const retire = (value: string | null) =>
+      exec(
+        `UPDATE "BOOK_DATA" SET "CUR_USE"=$3 WHERE tenant_id=$1 AND "CO_CODE"='01' AND "CO_BOOK"=$2`,
+        tenantId,
+        BOOK,
+        value,
+      );
+    await retire('N');
+    try {
+      expect(await refusal(`coBook=${BOOK}`)).toEqual({
+        status: 409,
+        body: { error: 'book-unavailable' },
+      });
+    } finally {
+      await retire(use?.v ?? null);
+    }
+  });
+
+  it('reads the settings through the shared resolver: an invalid ESTMATE_TAX or a second CO_SET row is refused', async () => {
+    // resolveSettingsBehaviorTx (settingsBehavior.ts) refuses a flag it does not know rather than reading it as 'N'.
+    const estimate = await setting('CO_SET_NEW', 'ESTMATE_TAX', 'X');
+    try {
+      expect(await refusal(`coBook=${BOOK}`)).toEqual({
+        status: 400,
+        body: {
+          error: 'SettingsBehaviorValidationError',
+          message: 'CO_SET_NEW.ESTMATE_TAX is invalid: X',
+        },
+      });
+    } finally {
+      await setting('CO_SET_NEW', 'ESTMATE_TAX', estimate);
+    }
+    // ...and a company without exactly one CO_SET row, where MsTaxCode would be one of two values.
+    const [extra] = await rows<{ id: string }>(
+      `INSERT INTO "CO_SET"(tenant_id,"CO_CODE") VALUES ($1,'01') RETURNING row_id::text id`,
+      tenantId,
+    );
+    try {
+      expect(await refusal(`coBook=${BOOK}`)).toEqual({
+        status: 400,
+        body: {
+          error: 'SettingsBehaviorValidationError',
+          message: 'company 01 must have exactly one CO_SET behavior row',
+        },
+      });
+    } finally {
+      await exec(
+        `DELETE FROM "CO_SET" WHERE tenant_id=$1 AND row_id=$2::bigint`,
+        tenantId,
+        extra?.id,
+      );
+    }
+    expect((await taxes()).defaultCode).toBe('10');
   });
 
   it('refuses a query without the book or with a malformed one; a field it does not know is dropped', async () => {
@@ -291,6 +377,7 @@ const SECOND = { code: '15', name: 'GST 3% B100', account: 'TXB100' };
       tax: TAX,
       sgst: TAX / 2,
       cgst: TAX / 2,
+      igst: 0,
       tot: 61800,
     });
     // Ac_Tax.Sales_GST: the code's SR_NO 1 and 2 component rows; the provisioned code 10 has no TAX_AC, so the tax
@@ -300,6 +387,27 @@ const SECOND = { code: '15', name: 'GST 3% B100', account: 'TXB100' };
       { sr: 2, type: 'CGST', pct: 1.5, amt: TAX / 2, code: '10' },
     ]);
     expect(await taxLegs(vchNo)).toEqual([{ ac: 'GST', cr: TAX }]);
+  });
+
+  it('posts the second code to an inter-state customer as its IGST row and its own account', async () => {
+    const vchNo = await create(SECOND.code, OUTSTATE);
+    // TR_SALE.cs:15277-15283: AC_GST_TYPE 'I' puts the whole tax in IGST_TAX, none in SGST/CGST.
+    expect(await header(vchNo)).toEqual({
+      code: SECOND.code,
+      pct: 3,
+      tax: TAX,
+      sgst: 0,
+      cgst: 0,
+      igst: TAX,
+      tot: 61800,
+    });
+    // Ac_Tax.cs:96 (Sales_GST): one row at SR_NO 3, TAX_TYPE and TAX_PRC of the code's C.SR_NO = 3 row, the whole
+    // TAX_AMT, for D.AC_GST_TYPE = 'I'.
+    expect(await register(vchNo)).toEqual([
+      { sr: 3, type: 'IGST', pct: 3, amt: TAX, code: SECOND.code },
+    ]);
+    // Ac_Ledr Sales_Ledr: the tax leg on the header row's TAX_AC, inter-state as intra-state.
+    expect(await taxLegs(vchNo)).toEqual([{ ac: SECOND.account, cr: TAX }]);
   });
 
   it('posts the second 3% master picked by the operator to its own account; reopen and edit keep the code', async () => {

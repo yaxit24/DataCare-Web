@@ -10,6 +10,7 @@
         "web/apps/api/src/modules/sales/salePrintChoice.ts",
         "web/apps/web/components/SaleResidualPanel.tsx",
         "web/apps/web/components/SaleTaxField.tsx",
+        "web/apps/web/lib/saleTax.ts",
         "web/apps/web/lib/saleResidual.ts",
         "web/packages/core/src/saleAmount.ts",
         "web/packages/core/src/calc.ts",

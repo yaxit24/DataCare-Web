@@ -106,6 +106,11 @@ async function openSales(page) {
   const book = page.getByRole('combobox', { name: 'Configured book', exact: true });
   for (let i = 0; i < 50 && (await book.inputValue()) !== BOOK; i++) await page.waitForTimeout(100);
   assert.equal(await book.inputValue(), BOOK, 'the provisioned SALES book is selected');
+  // B100: a new bill holds no tax until the book's tax list answers (components/SaleTaxField.tsx), so a case that
+  // types and saves at once does not save a bill the list has not reached yet.
+  await page.waitForFunction(
+    () => (document.querySelector('select[aria-label="Tax"]')?.options.length ?? 0) > 1,
+  );
   return book;
 }
 
@@ -281,6 +286,7 @@ export const salesInvoice = {
     'web/apps/api/src/modules/sales/linkedOldPurchaseSale.ts',
     'web/apps/web/components/SaleResidualPanel.tsx',
     'web/apps/web/components/SaleTaxField.tsx',
+    'web/apps/web/lib/saleTax.ts',
     'web/apps/api/src/modules/shared/taxPolicy.ts',
     'web/apps/api/src/routes/saleVoucher.ts',
     'web/apps/web/lib/saleResidual.ts',
@@ -417,6 +423,10 @@ export const salesInvoice = {
           saved.push(vchNo);
           return vchNo;
         };
+        // Cleanup never throws: a failure is collected and asserted after it, so it cannot hide the case's own
+        // failure, and the tax master is removed even when a sale could not be.
+        const cleanupFailures = [];
+        let outcome;
         try {
           await openSales(page);
           const opening = await shownTax(page, '10');
@@ -466,7 +476,7 @@ export const salesInvoice = {
           );
           assert.equal(overflow, false, 'no horizontal overflow at 1366x768');
           await ctx.shot(page, 'tax-by-code');
-          return {
+          outcome = {
             observation: `with a second 3% master (${second.code}) the default bill ${byDefault} saved code ${first.header.code}; the bill that picked "${second.name}" (${byName}) saved code ${picked.header.code}, its register rows and its account ${picked.legs[0]?.ac}, and reopened showing it`,
             expected: {
               opening: { code: '10', name: 'GST 3%', pct: '3' },
@@ -478,15 +488,171 @@ export const salesInvoice = {
           };
         } finally {
           for (const vchNo of saved) {
-            const read = await page.request.get(`/api/sales/${vchNo}?coBook=${BOOK}`);
-            const version = (await read.json()).version;
-            const removed = await page.request.delete(
-              `/api/sales/${vchNo}?coBook=${BOOK}&expectedVersion=${encodeURIComponent(version)}`,
-            );
-            assert.equal(removed.status(), 200, await removed.text());
+            try {
+              const read = await page.request.get(`/api/sales/${vchNo}?coBook=${BOOK}`);
+              const version = (await read.json()).version;
+              const removed = await page.request.delete(
+                `/api/sales/${vchNo}?coBook=${BOOK}&expectedVersion=${encodeURIComponent(version)}`,
+              );
+              if (removed.status() !== 200)
+                cleanupFailures.push(`sale ${vchNo}: ${removed.status()} ${await removed.text()}`);
+            } catch (error) {
+              cleanupFailures.push(`sale ${vchNo}: ${error?.message ?? error}`);
+            }
           }
-          await clean();
+          try {
+            await clean();
+          } catch (error) {
+            cleanupFailures.push(`tax ${second.code}: ${error?.message ?? error}`);
+          }
         }
+        assert.deepEqual(cleanupFailures, [], 'the sales and the second master are removed');
+        return outcome;
+      },
+    ),
+
+    C(
+      'tax.list-failure-clears-new-bill',
+      'T15',
+      'read-only',
+      "B100 review: the tax list is read for the selected book, through the sale writer's book check (resolveBookPolicyTx 'SALES'). A new bill holds no tax until its book's list answers. A book the sale refuses (here a SALES book whose BOOK_INOUT is I, not O) answers 400: the screen shows why and the untouched bill holds no tax instead of the previous book's default; back on SL the bill opens with code 10 again (TR_SALE.cs:14168-14184) and the message goes. At 1366x768.",
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const BAD = 'SLI';
+        const exec = (sql, ...params) => ctx.owner.$executeRawUnsafe(sql, ctx.tenantId, ...params);
+        const drop = () =>
+          exec(
+            `DELETE FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "CO_BOOK"=$2`,
+            BAD,
+          );
+        await drop();
+        // A copy of SL with the other direction: the sale writer refuses it (bookPolicy.ts workflowPolicy SALES 'O').
+        const added = await exec(
+          `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","BOOK_SNAME","MAIN_BOOK",
+                                   "BOOK_INOUT","CUR_USE","BOOK_TBL_NAME","BOOK_TBL_DETL","DATA_TYPE","BOOK_TYPE","ITM_TYPE")
+           SELECT tenant_id,"CO_CODE","LC_CODE",$2,'Sales Inward',$2,"MAIN_BOOK",'I',"CUR_USE","BOOK_TBL_NAME",
+                  "BOOK_TBL_DETL","DATA_TYPE","BOOK_TYPE","ITM_TYPE"
+             FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "CO_BOOK"='${BOOK}'`,
+          BAD,
+        );
+        assert.equal(added, 1, 'the SL book is copied once');
+        const message = page
+          .locator('.msg.err')
+          .filter({ hasText: 'Tax list could not be loaded' });
+        try {
+          await page.goto('/txn/sales');
+          await page.getByRole('heading', { name: 'Sales Invoice', exact: true }).waitFor();
+          const book = page.getByRole('combobox', { name: 'Configured book', exact: true });
+          await book.locator(`option[value="${BAD}"]`).waitFor({ state: 'attached' });
+          // Two SALES books and no SAL: BookSelect picks none, so no list has answered yet.
+          assert.equal(await book.inputValue(), '');
+          const before = await shownTax(page, '');
+          const choose = async (value) => {
+            const [answer] = await Promise.all([
+              page.waitForResponse(
+                (r) =>
+                  new URL(r.url()).pathname === '/api/sales/taxes' &&
+                  new URL(r.url()).searchParams.get('coBook') === value,
+              ),
+              book.selectOption(value),
+            ]);
+            return answer.status();
+          };
+          assert.equal(await choose(BOOK), 200);
+          const onSl = await shownTax(page, '10');
+          assert.equal(await choose(BAD), 400);
+          await message.waitFor();
+          await ctx.shot(page, 'tax-list-refused');
+          const failed = {
+            message: (await message.innerText()).trim(),
+            ...(await shownTax(page, '')),
+          };
+          assert.equal(await choose(BOOK), 200);
+          const back = await shownTax(page, '10');
+          await message.waitFor({ state: 'detached' });
+          await ctx.shot(page, 'tax-list-back-on-sl');
+          assert.deepEqual(
+            { before, onSl, failed, back },
+            {
+              before: { code: '', name: '', pct: '0' },
+              onSl: { code: '10', name: 'GST 3%', pct: '3' },
+              failed: {
+                message: `Tax list could not be loaded: book ${BAD} direction is I, expected O`,
+                code: '',
+                name: '',
+                pct: '0',
+              },
+              back: { code: '10', name: 'GST 3%', pct: '3' },
+            },
+          );
+          return {
+            observation: `no book: ${JSON.stringify(before)}; SL: ${JSON.stringify(onSl)}; ${BAD}: "${failed.message}", tax ${JSON.stringify({ code: failed.code, pct: failed.pct })}; SL again: ${JSON.stringify(back)}, message gone`,
+            expected:
+              'no tax until a list answers; the refusal shown and no stale default on a refused book',
+          };
+        } finally {
+          await drop();
+        }
+      },
+    ),
+
+    C(
+      'tax.t-book-keeps-a-tax',
+      'T01',
+      'read-only',
+      'TR_SALE.cs:18704-18716: an empty tax name sets TAX FREE / 0.00 / 00 on a non-T book and changes nothing on a T book. So the T book SL offers no blank entry once the bill has a tax, also after another tax is picked; an estimate book (BOOK_TYPE M, ESTMATE_TAX blank = N) opens with no tax (TR_SALE.cs:14168) and keeps the blank entry. At 1366x768.',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const offered = () =>
+          taxBox(page)
+            .locator('option')
+            .evaluateAll((options) => options.map((option) => option.value));
+        const setType = (type) =>
+          ctx.owner.$executeRawUnsafe(
+            `UPDATE "BOOK_DATA" SET "BOOK_TYPE"=$2 WHERE tenant_id=$1 AND "CO_CODE"='01' AND "CO_BOOK"='${BOOK}'`,
+            ctx.tenantId,
+            type,
+          );
+        await openSales(page);
+        const tOpening = await shownTax(page, '10');
+        const tOffered = await offered();
+        await taxBox(page).selectOption({ label: 'GST 5%' });
+        const tPicked = await offered();
+        await setType('M');
+        let mOpening;
+        let mOffered;
+        let mPicked;
+        try {
+          await openSales(page);
+          mOpening = await shownTax(page, '');
+          mOffered = await offered();
+          await taxBox(page).selectOption({ label: 'GST 3%' });
+          mPicked = await offered();
+        } finally {
+          await setType('T');
+        }
+        const blank = (values) => values.includes('');
+        assert.deepEqual(
+          {
+            tOpening,
+            t: [blank(tOffered), blank(tPicked)],
+            mOpening,
+            m: [blank(mOffered), blank(mPicked)],
+          },
+          {
+            tOpening: { code: '10', name: 'GST 3%', pct: '3' },
+            t: [false, false],
+            mOpening: { code: '', name: '', pct: '0' },
+            m: [true, true],
+          },
+        );
+        return {
+          observation: `T book: opens ${JSON.stringify(tOpening)}, blank entry ${blank(tOffered)}, after GST 5% ${blank(tPicked)}; M book: opens ${JSON.stringify(mOpening)}, blank entry ${blank(mOffered)}, after GST 3% ${blank(mPicked)}`,
+          expected:
+            'T book: no blank entry while the bill has a tax; M book: opens with none and keeps the blank entry',
+        };
       },
     ),
 
