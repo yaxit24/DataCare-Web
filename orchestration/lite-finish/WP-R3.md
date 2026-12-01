@@ -1,11 +1,11 @@
-# WP-R3 — Cash Bank report (rebuild from RP_CASH_BANK) + Gst prints
+# WP-R3 — **(Mac)** Cash Bank report (rebuild from RP_CASH_BANK) + Gst prints
 
 Wave 2 — reports and Data Refresh (6 sessions). Generated from [`../LITE-FINISH-PLAN.md`](../LITE-FINISH-PLAN.md) on 30 November 2026; the plan is the
 source of truth — if they differ, the plan wins.
 
 | | |
 |---|---|
-| Branch | `agent/wp-r3-cash-bank-report-rebuild-from-rp-cash-ba` (own worktree, from `origin/main`) |
+| Branch | `agent/wp-r3-mac-cash-bank-report-rebuild-from-rp-cas` (own worktree, from `origin/main`) |
 | Port slot | 17 — `PARITY_TEST_PORT=55770`, `PARITY_API_PORT=55771`, `PARITY_WEB_PORT=55772`, `PARITY_TEST_PROJECT=wp-r3` |
 | Depends on | WP-A2 and WP-X1 merged (adopt the shared shell and save guards) ([`ORDER.md`](ORDER.md)) |
 | Files you own | new `reports/cash-book` page + API; gst docs |
@@ -60,7 +60,7 @@ cd ..; python3 docs/tools/docs_check.py
 ```
 You are implementing WP-R3 of orchestration/LITE-FINISH-PLAN.md in DataCare-Web.
 Read START-HERE.md, AGENTS.md and orchestration/lite-finish/WP-R3.md (this brief) first.
-Work only in this worktree on branch agent/wp-r3-cash-bank-report-rebuild-from-rp-cash-ba; use port slot 17 (PARITY_TEST_PORT=55770, API 55771, web 55772).
+Work only in this worktree on branch agent/wp-r3-mac-cash-bank-report-rebuild-from-rp-cas; use port slot 17 (PARITY_TEST_PORT=55770, API 55771, web 55772).
 Do exactly the items in the brief, test-first, citing the desktop source for every behaviour.
 Do not edit files owned by other work packages; if you must, stop and report.
 Never push to main, force-push, reset hard, clean, or use --no-verify. Open a pull request when the gates pass; do not merge.
