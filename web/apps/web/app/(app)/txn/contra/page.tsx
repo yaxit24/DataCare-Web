@@ -7,6 +7,7 @@ import { BookSelect } from '../../../../components/BookSelect';
 import { LookupPicker } from '../../../../components/LookupPicker';
 import { VoucherList } from '../../../../components/VoucherList';
 import { useVoucherNumberKeys, VoucherNumberNote } from '../../../../components/VoucherNumberKeys';
+import { AcBalanceLabel } from '../../../../components/AcBalanceLabel';
 import { todayLocal } from '../../../../lib/localDate';
 
 /** Desktop "Contra Entry" opens with `CurBookHelp("CONTRA")` (MDI_FORM.cs:8100-8111). */
@@ -31,6 +32,12 @@ const clock = () => new Date().toTimeString().slice(0, 8);
 const weekday = (iso: string) =>
   new Date(`${iso}T00:00:00`).toLocaleDateString('en-US', { weekday: 'long' });
 const PRINT_DENIED = 'You Have No Print Rights.....';
+/** The grid row (0-based) a focused control sits in, for the balance label. */
+function rowOfFocus(target: EventTarget, set: (row: number) => void) {
+  const tr = (target as HTMLElement).closest('tr');
+  const body = tr?.parentElement;
+  if (tr && body) set(Array.prototype.indexOf.call(body.children, tr));
+}
 const focusLabel = (label: string) =>
   document.querySelector<HTMLInputElement>(`[aria-label="${label}"]`)?.focus();
 
@@ -61,6 +68,8 @@ export default function ContraPage() {
   const [version, setVersion] = useState('');
   const [voucherLookup, setVoucherLookup] = useState('');
   const [f1, setF1] = useState<F1Row[] | null>(null);
+  // The grid row the cursor is on: its account's balance is the LOpAmt label (TR_CONTRA.cs:1975-2025).
+  const [activeRow, setActiveRow] = useState(0);
   const [printDoc, setPrintDoc] = useState('');
   const [printNote, setPrintNote] = useState('');
   const n = (v: string) => Number(v || 0);
@@ -95,6 +104,7 @@ export default function ContraPage() {
     setVchDate(todayLocal());
     setTime(clock());
     setTouched(false);
+    setActiveRow(0);
     setRes(null);
     setErr('');
     setPrintDoc('');
@@ -126,6 +136,8 @@ export default function ContraPage() {
       setEmpCode(String(d.empCode ?? ''));
       setEmpName('');
       setVchDate(toIsoDate(d.vchDate ?? todayLocal()));
+      // The label reads the balance before the saved entry time, not before now.
+      if (d.vchTime) setTime(String(d.vchTime));
       setTouched(false);
       setF1(null);
       return true;
@@ -334,6 +346,14 @@ export default function ContraPage() {
           </div>
         </div>
         <div className="panel" style={{ overflow: 'auto' }}>
+          <div style={{ marginBottom: 6 }}>
+            <AcBalanceLabel
+              acCode={rows[activeRow]?.acCode ?? ''}
+              date={vchDate}
+              time={loadedVch ? time : ''}
+              unit="amount"
+            />
+          </div>
           <table className="grid">
             <thead>
               <tr>
@@ -347,7 +367,7 @@ export default function ContraPage() {
                 <th></th>
               </tr>
             </thead>
-            <tbody>
+            <tbody onFocusCapture={(e) => rowOfFocus(e.target, setActiveRow)}>
               {rows.map((r, i) => {
                 const side = sideOf(firstSide, i);
                 const amountInput = (

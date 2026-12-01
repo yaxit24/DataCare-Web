@@ -569,7 +569,12 @@ const splitAudit = (diff: TenantDiff) => {
 
     const outOfYear = await put(EDITOR, payloadOf(view, { vchDate: `${startYear + 1}-04-15` }));
     expect(outOfYear.statusCode, outOfYear.body).toBe(400);
-    expect(outOfYear.json().error).toBe('FiscalDateValidationError');
+    // X01: the desktop's own text (TR_KR_ISU.cs:4972-4977).
+    expect(outOfYear.json()).toMatchObject({
+      error: 'SaveGuardValidationError',
+      message:
+        'You Cant Save Entry Because Voucher Date Not In Current Year... Please Change Date...',
+    });
 
     const viewer = await put(VIEWER, payloadOf(view));
     expect(viewer.statusCode, viewer.body).toBe(403);

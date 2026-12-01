@@ -86,6 +86,7 @@ import {
   type BillTotals,
 } from '@datacare/core';
 import { PurchaseValidationError } from './purchaseValidation.js';
+import { assertCommonSaveGuardsTx } from '../shared/saveGuards.js';
 export { PurchaseValidationError } from './purchaseValidation.js';
 
 export interface PurchaseLineInput extends HallmarkLineInput {
@@ -1439,6 +1440,22 @@ export async function createPurchase(
   );
 }
 
+/**
+ * The shared save refusals of TR_PURC.cs:12802-12832 (employee, cheque bank, card bank, company type B, year).
+ * The web posts card tender through `bankAc`, so a card amount is accepted with either the card or the bank account.
+ */
+function purchaseGuardInput(input: PurchaseInput, isNew: boolean) {
+  return {
+    isNew,
+    date: input.vchDate ?? new Date(),
+    empCode: input.empCode,
+    chequeAmt: input.chequeAmt,
+    chequeBank: input.bankAc,
+    cardAmt: input.cardAmt,
+    cardBank: input.cardAc || input.bankAc,
+  };
+}
+
 /** The create path inside a caller's transaction (also the linked old-gold purchase, linkedPurchase.ts). */
 export async function createPurchaseTx(
   tx: any,
@@ -1452,6 +1469,8 @@ export async function createPurchaseTx(
   const scope = input.scope;
   const mainBook = await purchaseMainBookTx(tx, scope);
   assertPurchaseFamilyBook(mainBook, scope.coBook); // WP-28 D7: refused on the server, not only in the list
+  // X01, TR_PURC.cs:12802-12832. A sale's linked URD purchase is saved by the sale form, which ran its own checks.
+  if (!linkedSale) await assertCommonSaveGuardsTx(tx, scope, purchaseGuardInput(input, true));
   const isConsignmentPurchase = mainBook === 'CON PUR';
   // A sale link is set only by the linked old-gold path (linkedPurchase.ts), never from a request.
   let writeInput = isConsignmentPurchase ? input : withSaleLink(input, linkedSale);
@@ -2199,6 +2218,7 @@ export async function editPurchaseTx(
   await assertPurchaseVersionTx(tx, scope, voucherNo, expectedVersion); // G170: before any write
   // WP-28: an edit without a date keeps the STORED date; it never defaults to today.
   if (!input.vchDate) input = { ...input, vchDate: persisted.VCH_DATE as Date };
+  if (!linkedSale) await assertCommonSaveGuardsTx(tx, scope, purchaseGuardInput(input, false)); // X01
   const requestedDate = new Date(input.vchDate as Date | string);
   // Full prior header for the USER_DATA edit audit, read BEFORE the write set is replaced.
   const priorHeaderRow: Record<string, unknown> | undefined = (

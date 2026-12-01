@@ -30,6 +30,14 @@ The orchestration tooling (`orchestration/README.md`: dispatcher, packets, merge
 available and may be used; the work order is the Lite finish plan, not the older package table in
 `orchestration/PLAN.md`.
 
+A second machine (the Mac) runs a QA lead at the same time: it tests the app as an operator, adds findings to the
+plan in its own ID range (B100+, U100+, G100+, X100+) through docs-only PRs, and re-tests each package after it
+merges. Pick its rows up like any other; see [`orchestration/TWO-MACHINES.md`](orchestration/TWO-MACHINES.md).
+
+**The QA lead (Mac).** The owner opened you on the Mac to test and verify. Follow
+[`orchestration/TWO-MACHINES.md`](orchestration/TWO-MACHINES.md): never change code under `web/`, add findings only
+in the Mac ID ranges, merge only your own docs-only plan PRs.
+
 **An implementation session.** You were given one work package. Follow its brief and `AGENTS.md`; open a pull
 request; do not merge.
 

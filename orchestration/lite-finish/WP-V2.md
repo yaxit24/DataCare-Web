@@ -9,7 +9,7 @@ source of truth — if they differ, the plan wins.
 | Port slot | 10 — `PARITY_TEST_PORT=55700`, `PARITY_API_PORT=55701`, `PARITY_WEB_PORT=55702`, `PARITY_TEST_PROJECT=wp-v2` |
 | Depends on | WP-A2 and WP-X1 merged (adopt the shared shell and save guards) ([`ORDER.md`](ORDER.md)) |
 | Files you own | `modules/finance/contra*`, `fineJv*`, `sales/orderCancel*`, their pages |
-| Closes | U10, U16, G23, G24, B29 |
+| Closes | U10, U16, G23, G24, B29, G101 |
 
 ## Context (read once)
 
@@ -24,11 +24,12 @@ source of truth — if they differ, the plan wins.
 
 | ID | Item | Evidence | Size | Lane |
 |---|---|---|---|---|
-|  [ ] U10 | Account balance label (desktop LOpAmt) missing on Contra, Fine Jv (fine balance), Order Cancel; Cash/Bank shows it only in single-party mode and not as of the voucher date.                                                                                                                                                                                                                                              | TR_CONTRA.cs:1975-1990; TR_SL_ORD_ADJ.cs:2674                   | S each                          | WP-V2                 |
-|  [ ] U16 | Order Cancel F1 voucher list should show party, description, user, OrdAmt, PaidAmt like the desktop.                                                                                                                                                                                                                                                                                                                      | BtnF1_Click                                                     | S                               | WP-V2                 |
-|  [ ] G23 | Contra, Fine Jv                    | RE_TRFR data-transfer flag                                                                                                                                                           | S    | WP-V2 |
-|  [ ] G24 | Fine Jv                            | Reopen of a both-sides row 1: desktop shows Sum CrFine and Sum DrFine separately (TR_CONTRA.cs:2467, :2500-2513); web shows the net on one side (`fineJv.ts:612-621`). Display only. | S    | WP-V2 |
-|  [ ] B29 | **Ledger/day-book row shape differs on a few vouchers**: Sales 3 vouchers (3 AC_DATA rows missing + 3 extra) and 10 extra ROJ_MEL_DATA rows; Wholesale 2 AC_DATA missing + 2 extra, 1 extra day-book row; Sales Order 4 extra day-book rows; Contra 1 voucher `CRDR_TYPE`. Compare each with its desktop builder. | replay 30 Nov | M | WP-T3 / WP-T4 / WP-V2 |
+|  [x] U10 | Account balance label (desktop LOpAmt) missing on Contra, Fine Jv (fine balance), Order Cancel; Cash/Bank shows it only in single-party mode and not as of the voucher date.                                                                                                                                                                                                                                              | TR_CONTRA.cs:1975-1990; TR_SL_ORD_ADJ.cs:2674                   | S each                          | WP-V2                 |
+|  [x] U16 | Order Cancel F1 voucher list should show party, description, user, OrdAmt, PaidAmt like the desktop.                                                                                                                                                                                                                                                                                                                      | BtnF1_Click                                                     | S                               | WP-V2                 |
+|  [x] G23 | Contra, Fine Jv                    | RE_TRFR data-transfer flag                                                                                                                                                           | S    | WP-V2 |
+|  [x] G24 | Fine Jv                            | Reopen of a both-sides row 1: desktop shows Sum CrFine and Sum DrFine separately (TR_CONTRA.cs:2467, :2500-2513); web shows the net on one side (`fineJv.ts:612-621`). Display only. | S    | WP-V2 |
+|  [ ] B29 | **Ledger/day-book row shape differs on a few vouchers**: Sales 3 vouchers (3 AC_DATA rows missing + 3 extra) and 10 extra ROJ_MEL_DATA rows; Wholesale 2 AC_DATA missing + 2 extra, 1 extra day-book row; Sales Order 4 extra day-book rows; Contra 1 voucher `CRDR_TYPE`. Compare each with its desktop builder. *(WP-V2: the Contra voucher could not be examined without the real year; hypothesis: a stored blank or odd CRDR_TYPE that the replay's side() normalises to DR. Still open for the Contra part.)* | replay 30 Nov | M | WP-T3 / WP-T4 / WP-V2 |
+|  [ ] G101 | Cash/Bank, Fine Jv | Save does not start the print: desktop clears and calls BtnPrint_Click after every save (TR_CASH.cs:3098-3104; TR_CONTRA.cs:2897-2903), then applies print rights and print/preview settings. Contra already does. | S | WP-V1, WP-V2 (follow-up) |
 
 Items marked `[x]` are already settled (kept for context). Ignore them.
 

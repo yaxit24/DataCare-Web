@@ -168,7 +168,7 @@ import {
 import { fineInout, deleteFineInout } from '../modules/inout/fineInout.js';
 import { restoreCompany } from '../modules/ops/backup.js';
 import type { MetricsRegistry } from '../modules/ops/metrics.js';
-import { partyBalance } from '../modules/finance/partyBalance.js';
+import { BALANCE_SCHEMA, balanceFor } from '../modules/finance/acBalance.js';
 import { bankReconList, bankReconClear } from '../modules/finance/bankRecon.js';
 import { registerDailyRateRoutes } from './dailyRate.js';
 import { stockAdjustLots } from '../modules/stock/stockAdjustLots.js';
@@ -4615,14 +4615,11 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
     const s = readScope(req);
     return rateGroups(prisma, s.tenantId, s.coCode);
   });
-  app.get('/party/:acCode/balance', auth, async (req) => {
-    const s = readScope(req);
-    return partyBalance(
-      prisma,
-      { tenantId: s.tenantId, coCode: s.coCode },
-      String((req.params as any).acCode),
-    );
-  });
+  // WP-V2 (U10): with `asOf` this is DC_Main.MsAcBal for the voucher screens' balance label; without it, the
+  // party pickers' bar (modules/finance/acBalance.ts).
+  app.get('/party/:acCode/balance', { ...(auth as object), schema: BALANCE_SCHEMA }, async (req) =>
+    balanceFor(prisma, readScope(req), String((req.params as any).acCode), (req.query as any).asOf),
+  );
   app.get('/reminders', auth, async (req) => {
     const s = readScope(req);
     const qy = (req.query as any) || {};

@@ -319,6 +319,7 @@ route('Sales/Order Cancel', [
   'GET /sales-orders/:vchNo/adjustment',
   'GET /order-cancel/pending-orders',
   'GET /order-cancel/defaults',
+  'GET /order-cancel/list',
   'POST /order-cancel',
   'GET /order-cancel/:vchNo',
   'PUT /order-cancel/:vchNo',

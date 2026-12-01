@@ -9,7 +9,7 @@ source of truth — if they differ, the plan wins.
 | Port slot | 20 — `PARITY_TEST_PORT=55800`, `PARITY_API_PORT=55801`, `PARITY_WEB_PORT=55802`, `PARITY_TEST_PROJECT=wp-d3` |
 | Depends on | WP-A2 and WP-X1 merged (adopt the shared shell and save guards) ([`ORDER.md`](ORDER.md)) |
 | Files you own | `modules/utilities/stockRefresh*`, `dataRefreshOps.ts` |
-| Closes | G47, G48 |
+| Closes | G47, G48, U103 |
 
 ## Context (read once)
 
@@ -26,6 +26,7 @@ source of truth — if they differ, the plan wins.
 |---|---|---|---|---|
 |  [ ] G47 | Data Refresh | Stock side (~75 Ac_Stock builders): check first, apply later                                                                                                                                                                                    | L    | WP-D3        |
 |  [ ] G48 | Data Refresh | Old Field classification; undo of an applied run                                                                                                                                                                                                | M    | WP-D3        |
+|  [ ] U103 | Data Refresh and Data Backup show developer text to operators ("MS_UPDATE.cs:2338, :2675", "unproved full AcRefresh ledger rebuild", "builder graph", "classification-pending milestone item", "integrity-checked JSON company archive"). Use plain operator wording. | Mac QA 1 Dec | S | WP-D3 |
 
 Items marked `[x]` are already settled (kept for context). Ignore them.
 
