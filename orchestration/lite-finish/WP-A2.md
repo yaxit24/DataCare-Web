@@ -9,7 +9,7 @@ source of truth — if they differ, the plan wins.
 | Port slot | 2 — `PARITY_TEST_PORT=55620`, `PARITY_API_PORT=55621`, `PARITY_WEB_PORT=55622`, `PARITY_TEST_PROJECT=wp-a2` |
 | Depends on | none ([`ORDER.md`](ORDER.md)) |
 | Files you own | `components/` shell/layout pieces, `FormKeys.tsx`, CSS |
-| Closes | U02 (shared part), U03, U04, U05, U08, U09, U100, U101 |
+| Closes | U02 (shared part), U03, U04, U05, U08, U09, U100, U101, B121 |
 
 ## Context (read once)
 
@@ -32,6 +32,7 @@ source of truth — if they differ, the plan wins.
 |  [x] U09 | *(WP-A2: one compact strip.)* The global F-key bar duplicates the desktop's MDI shortcuts as large buttons on every transaction screen. Keep the keys, show them compactly (status-bar strip or a "?" overlay).                                                                                                                                                                                                                                         | screenshots 38, 41                                              | S                               | WP-A2                 |
 |  [ ] U100 | Save refusals appear below the fold: Sales ("at least one line item is required"), Sales Return and others render the message under the items grid, off screen at 1366×768, with nothing at the top where the operator is. Desktop shows a MsgBox in front of the form. Show it in the shared shell (and use the desktop texts). | Mac QA 1 Dec | S | WP-A2 (follow-up) |
 |  [ ] U101 | The compact F-key strip (WP-A2) overflows to the right and is clipped ("Ctrl+F5 Bill-") on Sales, Books and others at 1512 px; more at 1366. | Mac QA 1 Dec | S | WP-A2 (follow-up) |
+|  [ ] B121 | **Enter on the shared voucher Date box does nothing**, so keyboard entry stops at the date on Sales, Purchase and the other screens using the shell: `VoucherChrome.tsx:108` renders DesktopDateInput without `onAdvance` (DesktopDateInput.tsx:51, :135). Desktop moves on from the date (TR_SALE.cs:17136-17160). **High.** | Mac QA 1 Dec | S | WP-A2 (follow-up) |
 
 Shared items: `U02`: only your screens' overflow, after WP-A2.
 

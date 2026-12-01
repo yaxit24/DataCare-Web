@@ -61,6 +61,7 @@ import { approvalIssue } from './modules/approvalIssue.mjs';
 import { approvalReturn } from './modules/approvalReturn.mjs';
 import { approvalReportRp } from './modules/approvalReportRp.mjs';
 import { dataImport } from './modules/dataImport.mjs';
+import { sharedLookup } from './modules/sharedLookup.mjs';
 import { runSurface } from './surface/runner.mjs';
 
 /**
@@ -123,6 +124,7 @@ const MODULES = [
   approvalReturn,
   approvalReportRp,
   dataImport,
+  sharedLookup,
 ];
 
 const artifacts = resolve(webRoot, 'test-results/feature-e2e');

@@ -243,3 +243,36 @@ follows the other rows (its own side holds the net that a save sends), because t
   with a blank or impossible date is refused with SetDate's "Date Not Valid..." instead of being dated by the server.
 - **UPI.** The desktop return has no UPI column; a UPI refund is kept in `UPI_AMT` and taken off `RTN_BILL_OS`, as
   the ledger does.
+
+## Lookup and help (WP-X2)
+
+The desktop has one help, the modal dialog `MS_HELP`: a code box looks the typed code up on Enter and opens the dialog
+only when the code is not found, blank included, then fills the box from the operator's pick
+(`MS_ITEM.cs:3081-3110`, `TR_PURC.cs:14619-14628`). What the web keeps and what it adds:
+
+- **Help dialog.** `web/apps/web/components/HelpDialog.tsx` is MS_HELP: a modal over the form; headers are the column aliases
+  without their type letter and the widths the call's `ColWidth`, 0 hiding a column (`MS_HELP.cs:1262-1289`); the
+  first row is current (`HelpSelect = 1`, `:1243-1258`); typing goes to the upper-cased search box under the grid
+  (`:250`, `:2280-2360`); Left and Right change the search column and clear the text (`:2162-2180`); Enter takes
+  the current row, or closes as no pick when there is none (`:2196-2222`); Esc closes (`:2236`). The search follows
+  the company's `CO_SET.HELP_SERCH` (blank = `S`, `MS_OPNCOMP.cs:787-790`) in `web/apps/web/lib/msHelp.ts`: `S` keeps the rows
+  whose current L/M column starts with the text (`:1778`), `M` those containing it (`:1887`), W columns a weight
+  range of +0.3, other columns `>= Val(text)`; `W` and `A` only move the current row. The `Like '%x%'` branch at
+  `:1672-1720` runs only after F1 in one registration's sale screen (`F1Search`, `TR_SALE.cs:17353`, `HM285NEKU`),
+  so it is not ported. A filter that matches nothing leaves the grid as it was (`Count <= 0`). The Party master's
+  helps use it; the other screens move to it in their own work packages.
+- **Type-ahead list (web addition).** `web/apps/web/components/LookupPicker.tsx` also shows the matching rows under the code box
+  while the operator types, which the desktop does not. Its first row is a preview, never a pick: Enter on a blank
+  code closes the list and moves on in an optional box, and in a box marked `required` it opens the list for a
+  pick (Item master's Pr Code and Gr Code), as a blank code opens MS_HELP on the desktop. F1, the arrows, or that
+  first Enter make the list the operator's help, and Enter then takes its current row. The list is at least 360 px
+  wide and does not wrap, in place of the dialog's `ColWidth` sum.
+  A read-only picker only shows its code: F1, focus and Enter open nothing (U113).
+- **Sidebar.** The desktop MDI marks the open form, and the opened form takes the cursor (`CurActCtrl = tVchNo`,
+  `TR_SALE.cs:13989`): a sidebar link left focused by the click counts as free focus, so the shared initial focus
+  still places the cursor (U112, `web/apps/web/lib/initialFocus.ts`). Menus that share a web path (Cash Received `/txn/receipt` and
+  Bank Received `/txn/receipt?mode=BANK`) are told apart by their query (`web/apps/web/lib/navActive.ts`).
+- **Party balance banner.** The banner over a party box is a web addition (the desktop shows `LOpAmt` per screen). It
+  writes money `0.00` with its side and a zero balance with none, as `LOpAmt` does (`TR_SALE.cs:14469-14479`), and
+  reads the ledger again after every successful save on the page (`web/apps/web/lib/dataChanged.ts`), so it never shows the figure
+  from before the save.
