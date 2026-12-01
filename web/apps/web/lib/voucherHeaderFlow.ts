@@ -12,7 +12,7 @@ import { INITIAL_FOCUS_SELECTORS } from './initialFocus';
  * On the web the action bar is drawn right after the header, so a plain "next control" would land on the bar's Save
  * and submit the voucher. Enter therefore moves to the next editable header box and, from the last one, into the
  * screen: the first editable text box after the shell. The screen's own voucher number box is skipped, because Enter
- * there sends the cursor back to the date (VoucherNumberKeys, as DISPLAY_DATA does, TR_SALE.cs:14845).
+ * there sends the cursor back to the date (VoucherNumberKeys, as DISPLAY_DATA does, TR_SALE.cs:14846, :14850).
  */
 export interface EntryCandidate {
   tagName: string;

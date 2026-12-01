@@ -166,7 +166,8 @@ export function voucherShellCases(h) {
           undefined,
           { timeout: 5000 },
         );
-        // Enter in the empty Voucher No box goes to the date (tVchNo_KeyDown → DISPLAY_DATA, TR_SALE.cs:17092-17095).
+        // Enter in the empty Voucher No box goes to the date (tVchNo_KeyDown → DISPLAY_DATA, TR_SALE.cs:17093-17096,
+        // which focuses mVchDate for a new voucher, :14850).
         const steps = ['Voucher No'];
         for (let i = 0; i < 3; i++) steps.push(await pressAndFollow(page, 'Enter'));
         await page.waitForTimeout(500);
