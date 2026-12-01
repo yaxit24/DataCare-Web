@@ -197,3 +197,43 @@ export async function tagOpeningStockItem(
     };
   });
 }
+
+/** BtnDelete (TR_TAG_OPBL.cs:11391): one DELETE_DATA row per tag row, item type and net weight, no header row. */
+export async function auditDeletedVoucherTx(
+  tx: any,
+  scope: CompleteScope,
+  voucherNo: string,
+  rows: Array<Record<string, unknown>>,
+  persisted: Record<string, unknown>,
+  book: { vchType: string; bookName: string },
+  deleteUser: string | undefined,
+): Promise<void> {
+  const deletedAt = new Date();
+  for (const row of rows) {
+    await insertRowTx(tx, 'DELETE_DATA', scope.tenantId, {
+      CO_CODE: scope.coCode,
+      LC_CODE: scope.lcCode,
+      CO_YEAR: scope.coYear,
+      CO_BOOK: scope.coBook,
+      VCH_NO: voucherNo,
+      SR_NO: n(row.SR_NO),
+      VCH_DATE: row.VCH_DATE,
+      DELETE_DATE: deletedAt,
+      VCH_TYPE: book.vchType,
+      VCH_TIME: row.VCH_TIME ?? persisted.VCH_TIME,
+      DELETE_TIME: deletedAt,
+      BOOK_NAME: book.bookName,
+      AC_CODE: text(row.AC_CODE),
+      AC_NAME: '',
+      VCH_VAL_DR: 0,
+      VCH_VAL_CR: 0,
+      FINE_TYPE: text(row.IT_TYPE),
+      VCH_FINE_DR: 0,
+      VCH_FINE_CR: n(row.ITM_NWT),
+      HD_VCH_NO: text(row.HD_VCH_NO) || text(persisted.HD_VCH_NO),
+      MAIN_USER: text(row.MAIN_USER) || text(persisted.MAIN_USER),
+      DELETE_USER: text(deleteUser) || 'system',
+      VCH_DESC: `ItCode/${text(row.IT_CODE)} TagNo/${text(row.TAG_NO)}`.slice(0, 150),
+    });
+  }
+}

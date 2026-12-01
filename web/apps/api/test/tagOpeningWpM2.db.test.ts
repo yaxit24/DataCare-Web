@@ -324,4 +324,104 @@ describe.skipIf(!RUN)('WP-M2 Tag Opening / Only Tag Entry (B18, B20, G34, G35)',
       await tagOpeningStockItem(runtime, scopeOf('TGN'), { itCode: 'NOPE', vchDate: DAY }),
     ).toBeNull();
   });
+
+  it('B112: a tag without stone rows writes no BAR_IDTL row', async () => {
+    await tagOpening(runtime, {
+      scope: scopeOf('000'),
+      vchDate: DAY,
+      lines: [line('PLAIN-1', 5, 5), line('PLAIN-2', 6, 6)],
+    });
+    expect(await rows(`SELECT 1 FROM "BAR_IDTL" WHERE tenant_id=$1`)).toHaveLength(0);
+  });
+
+  it('G103: stone rows are written per tag (blank rows skipped), reopened and kept by an unchanged save', async () => {
+    await exec(
+      `INSERT INTO "ITEM_MAST"(tenant_id,"CO_CODE","IT_CODE","IT_NAME","IT_TYPE") VALUES ($1,$2,'DM','DIAMOND','D')`,
+      TENANT,
+      CO,
+    );
+    const stone = {
+      itCode: 'DM',
+      dmCode: 'D1',
+      pcs: 4,
+      grossWt: 0.12,
+      rateType: 'W',
+      rate: 50000,
+      amount: 6000,
+      lbrRate: 10,
+      lbrAmount: 40,
+      netAmount: 6040,
+      karigarWt: 0.12,
+    };
+    const saved = await tagOpening(runtime, {
+      scope: scopeOf('000'),
+      vchDate: DAY,
+      lines: [
+        line('ST-1', 5, 4.88, { stones: [stone, { itCode: 'DM' }] }),
+        line('ST-2', 3, 3, { stones: [{ ...stone, pcs: 1, grossWt: 0.03, netAmount: 1510 }] }),
+      ],
+    });
+    const vchNo = String(saved.vchNo).padStart(5, '0');
+    const idtl = () =>
+      rows(
+        `SELECT "SR_NO"::int sr, "ISR_NO"::int isr, "TAG_NO" tag, "IT_CODE" it, "IT_TYPE" ty, "DM_CODE" dm,
+                "IT_PCS"::float pcs, "IT_GWT"::float gwt, "IT_RATE_TYPE" rt, "IT_RATE"::float rate,
+                "IT_AMT"::float amt, "IT_LBR_RATE"::float lr, "IT_LBR_AMT"::float la, "IT_NET_AMT"::float net,
+                "KR_WT"::float kr
+           FROM "BAR_IDTL" WHERE tenant_id=$1 ORDER BY "SR_NO","ISR_NO"`,
+      );
+    const expected = [
+      {
+        sr: 1,
+        isr: 1,
+        tag: 'ST-1',
+        it: 'DM',
+        ty: 'D',
+        dm: 'D1',
+        pcs: 4,
+        gwt: 0.12,
+        rt: 'W',
+        rate: 50000,
+        amt: 6000,
+        lr: 10,
+        la: 40,
+        net: 6040,
+        kr: 0.12,
+      },
+      {
+        sr: 2,
+        isr: 1,
+        tag: 'ST-2',
+        it: 'DM',
+        ty: 'D',
+        dm: 'D1',
+        pcs: 1,
+        gwt: 0.03,
+        rt: 'W',
+        rate: 50000,
+        amt: 6000,
+        lr: 10,
+        la: 40,
+        net: 1510,
+        kr: 0.12,
+      },
+    ];
+    expect(await idtl()).toEqual(expected);
+    const view = (await getTagOpening(runtime, scopeOf('000'), vchNo)) as any;
+    expect(view.lines[0].stones).toHaveLength(1);
+    expect(view.lines[0].stones[0]).toMatchObject({ itCode: 'DM', pcs: 4, netAmount: 6040 });
+    await editTagOpening(
+      runtime,
+      { scope: scopeOf('000'), vchDate: DAY, lines: view.lines },
+      vchNo,
+      view.version,
+    );
+    expect(await idtl()).toEqual(expected);
+  });
+
+  it('U110: Only Tag Entry with no stock item says the desktop text before the line check', async () => {
+    await expect(
+      tagOpening(runtime, { scope: scopeOf('TGN'), vchDate: DAY, lines: [] }),
+    ).rejects.toThrow('Stock item code Insert First...');
+  });
 });

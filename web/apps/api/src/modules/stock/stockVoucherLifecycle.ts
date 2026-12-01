@@ -2,6 +2,7 @@ import { round, toIsoDate } from '@datacare/core';
 import { assertTagOpeningSaveTx } from '../shared/saveGuards.js';
 import { tagKarigarLineColumns } from './tagKarigarLine.js';
 import {
+  auditDeletedVoucherTx,
   auditRemovedTagRowsTx,
   setOrderTagGenTx,
   tagOpeningHeaderTx,
@@ -17,6 +18,7 @@ import {
   withLotKarigarFill,
 } from './tagOpeningLifecycle.js';
 import { DESKTOP_MESSAGES } from '../shared/desktopMessages.js';
+import { readTagStonesTx, tagStoneItemCodes, tagStoneRows } from './tagOpeningStones.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import { assertPeriodOpen, insertRowTx, postVoucherTx } from '../posting/posting.js';
 import { fineFor, type FineWorkflow } from '../shared/finePolicy.js';
@@ -504,22 +506,27 @@ async function writeTagOpeningTx(
   date: Date,
   ctx: WriteContext,
 ): Promise<{ vchNo: number; tags: number; tagNos: string[] }> {
+  // U110: Only Tag Entry asks for its stock item before anything else on the grid (TR_TAG_OPBL.cs:10813-10819).
+  if (policy.mainBook === TAG_GEN && !text(input.stockItCode))
+    throw new StockVoucherValidationError(DESKTOP_MESSAGES.TAG_GEN_STOCK_ITEM_REQUIRED);
   if (!input.lines?.length) {
     throw new StockVoucherValidationError('tag opening requires at least one tag line');
   }
   const scope = input.scope as CompleteScope;
   const key = voucherKey(scope, ctx.voucherNo);
-  const types = await itemTypesTx(
-    tx,
-    scope,
-    input.lines.map((line) => text(line.itCode)),
-  );
+  const types = await itemTypesTx(tx, scope, [
+    ...input.lines.map((line) => text(line.itCode)),
+    ...tagStoneItemCodes(input.lines),
+  ]);
   const missingItems = input.lines
     .map((line) => text(line.itCode))
     .filter((code) => !types.has(code));
   if (missingItems.length) {
     throw new StockVoucherValidationError(`tag opening item not found: ${missingItems[0]}`);
   }
+  const missingStone = tagStoneItemCodes(input.lines).find((code) => !types.has(code));
+  if (missingStone)
+    throw new StockVoucherValidationError(`tag opening stone item not found: ${missingStone}`);
   const duplicateTag = input.lines
     .map((line) => text(line.tagNo))
     .find((tagNo, index, values) => tagNo && values.indexOf(tagNo) !== index);
@@ -648,23 +655,23 @@ async function writeTagOpeningTx(
     MFG_DBCD: text(line.mfgDbcd).slice(0, 3) || null, // mSG[i,104]:11124
     MFG_SRNO: n(line.mfgSrno), // mSG[i,106]:11125
   }));
-  const itemDetails = lines.map((line, index) => ({
-    ...key,
-    SR_NO: index + 1,
-    ISR_NO: 1,
-    VCH_DATE: date,
-    VCH_TYPE: policy.vchType,
-    BOOK_NAME: policy.bookName.slice(0, 20),
-    INOUT_TYPE: 'I',
-    ENTRY_TYPE: 'O',
-    TAG_NO: identities[index]!.tagNo,
-    VCH_SRNO: identities[index]!.vchSrno,
-    IT_CODE: text(line.itCode),
-    IT_TYPE: types.get(text(line.itCode)) || null,
-    IT_PCS: n(line.pcs),
-    IT_GWT: n(line.grossWt),
-    MAIN_USER: ctx.mainUser || null,
-  }));
+  // B112 / G103: BAR_IDTL holds only the operator's stone/component rows (MSG_IDTL), one per row with a non-zero Pcs,
+  // Weight, KrWt or NetAmt (TR_TAG_OPBL.cs:11188-11287), ISR_NO counting from 1 under each tag; a blank grid writes
+  // none. The tag's own item is never copied into it.
+  const itemDetails = tagStoneRows(
+    lines,
+    {
+      ...key,
+      VCH_DATE: date,
+      VCH_TYPE: policy.vchType,
+      BOOK_NAME: policy.bookName.slice(0, 20),
+      INOUT_TYPE: 'I',
+      ENTRY_TYPE: 'O',
+    },
+    identities,
+    types,
+    ctx.mainUser,
+  );
   // The stock rows of Ac_Stock.Tag_Opbl_Stk (Ac_Stock.cs:22-36): an opening book's tag is a purchase-in ('P', VCH_TYPE
   // 'TAGOP', BOOK_NAME 'TAG OPBL'); an Only Tag Entry tag is an issue-in ('I', the book's short name and family), and
   // the stock item it was made from goes out once, by the voucher's totals ('O', '-', TAG_NO 'N'). A tag row's quantity
@@ -1096,6 +1103,10 @@ export async function getTagOpening(
     // N51 (D17): the write set's token, handed back for PUT/DELETE as expectedVersion.
     TAG_OPENING_VERSION_TABLES,
   );
+  // G103: the stone rows of each tag, read back with the voucher so an unchanged save keeps them.
+  const stones = await withTxBudget(prisma, scope.tenantId, 'read', (tx: any) =>
+    readTagStonesTx(tx, params(scope as CompleteScope, voucherNo)),
+  );
   return {
     voucherNo,
     version,
@@ -1107,6 +1118,7 @@ export async function getTagOpening(
     vchDesc: text(header.VCH_DESC),
     lines: rows.map((row) => ({
       srNo: n(row.SR_NO),
+      stones: stones.get(n(row.SR_NO)) ?? [],
       tagNo: text(row.TAG_NO),
       vchSrno: n(row.VCH_SRNO),
       itCode: text(row.IT_CODE),
@@ -1417,32 +1429,8 @@ export async function deleteTagOpening(
           AND "CO_YEAR"=$4 AND "CO_BOOK"=$5 AND "VCH_NO"=$6 ORDER BY "SR_NO" FOR UPDATE`,
       ...params(scope, voucherNo),
     );
-    const deletedAt = new Date();
-    // Exact desktop audit: detail rows only (no header), NWT in VCH_FINE_CR and configured book
-    // identity. TR_TAG_OPBL.cs:11391.
-    for (const row of rows) {
-      await insertRowTx(tx, 'DELETE_DATA', scope.tenantId, {
-        ...voucherKey(scope, voucherNo),
-        SR_NO: n(row.SR_NO),
-        VCH_DATE: row.VCH_DATE,
-        DELETE_DATE: deletedAt,
-        VCH_TYPE: policy.vchType,
-        VCH_TIME: row.VCH_TIME ?? persisted.VCH_TIME,
-        DELETE_TIME: deletedAt,
-        BOOK_NAME: policy.bookName,
-        AC_CODE: text(row.AC_CODE),
-        AC_NAME: '',
-        VCH_VAL_DR: 0,
-        VCH_VAL_CR: 0,
-        FINE_TYPE: text(row.IT_TYPE),
-        VCH_FINE_DR: 0,
-        VCH_FINE_CR: n(row.ITM_NWT),
-        HD_VCH_NO: text(row.HD_VCH_NO) || text(persisted.HD_VCH_NO),
-        MAIN_USER: text(row.MAIN_USER) || text(persisted.MAIN_USER),
-        DELETE_USER: text(input.deleteUser) || 'system',
-        VCH_DESC: `ItCode/${text(row.IT_CODE)} TagNo/${text(row.TAG_NO)}`.slice(0, 150),
-      });
-    }
+    // Exact desktop audit: detail rows only (no header), NWT in VCH_FINE_CR (TR_TAG_OPBL.cs:11391).
+    await auditDeletedVoucherTx(tx, scope, voucherNo, rows, persisted, policy, input.deleteUser);
     // TR_TAG_OPBL.cs:11404, :11413: the order lines go back to TAG_GEN = 'N' before the tag rows are removed.
     await setOrderTagGenTx(tx, scope, voucherNo, 'N');
     await deleteTagOpeningOwnedRows(tx, scope, voucherNo, rows);

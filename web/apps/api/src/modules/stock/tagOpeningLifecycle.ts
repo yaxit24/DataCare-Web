@@ -1,6 +1,7 @@
 import { round, tagKarigarBlock } from '@datacare/core';
 import { assertCounterCodes, resolveCounterStockPolicyTx } from '../shared/counterStockPolicy.js';
 import { DESKTOP_MESSAGES } from '../shared/desktopMessages.js';
+import { type StoneSubDetailInput } from '../shared/stoneSubDetail.js';
 import { assertVoucherVersionTx, versionKeyOf, voucherVersionTx } from '../vouchers/version.js';
 import type { VoucherScope } from '../vouchers/numbering.js';
 
@@ -89,6 +90,23 @@ export interface TagOpeningLine {
   sourceType?: string;
   /** Set by the lot-header fill only: the "0.00" KrFine of TR_TAG_OPBL.cs:10996 (0 = left unwritten). */
   lotFine?: number;
+  /** The tag's stone/component rows (MSG_IDTL, TR_TAG_OPBL.cs:3303-3308) written to BAR_IDTL (:11188-11287). */
+  stones?: TagOpeningStone[];
+}
+
+/** One MSG_IDTL row: the shared stone block plus the columns BAR_IDTL keeps per row (TR_TAG_OPBL.cs:11249-11282). */
+export interface TagOpeningStone extends StoneSubDetailInput {
+  itCode?: string;
+  itType?: string;
+  pcs?: number;
+  grossWt?: number;
+  amount?: number;
+  netAmount?: number;
+  netAmt?: number;
+  lbrRate?: number;
+  lbrAmount?: number;
+  karigarActWt?: number;
+  karigarActPct?: number;
 }
 
 export interface TagOpeningInput {
