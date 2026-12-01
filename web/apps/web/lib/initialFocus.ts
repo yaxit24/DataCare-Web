@@ -35,7 +35,14 @@ export function pickInitialFocus<T extends FocusCandidate>(
   return null;
 }
 
-/** True while nothing the operator chose holds the focus (the page body, or nothing). */
-export function focusIsFree(active: { tagName?: string } | null | undefined): boolean {
-  return !active || active.tagName === 'BODY';
+/**
+ * True while nothing the operator chose holds the focus: the page body, nothing, or a sidebar menu link (U112). A click
+ * on a menu leaves the focus on its link; the desktop MDI menu never keeps it, the opened form puts the cursor in its
+ * first box (TR_SALE.cs:13989), so the link does not count as the operator's choice.
+ */
+export function focusIsFree(
+  active: { tagName?: string; closest?: (selector: string) => unknown } | null | undefined,
+): boolean {
+  if (!active || active.tagName === 'BODY') return true;
+  return !!active.closest?.('nav.sidebar');
 }

@@ -620,7 +620,8 @@ export const partyMaster = {
             await help.locator('tr').evaluateAll((rows) => rows.map((tr) => tr.dataset.code))
           ).filter((c) => c.startsWith('1999'));
           assert.deepEqual(helpCodes, ['199902', '199901'], 'by name, this location only');
-          await page.keyboard.type('zeta');
+          // MS_HELP (HELP_SERCH blank = S): the name column keeps the names that START with the text (MS_HELP.cs:1778).
+          await page.keyboard.type('e2ep z');
           await page.waitForFunction(
             () => document.querySelectorAll('[data-testid="party-help"] tr').length === 1,
           );
@@ -636,12 +637,14 @@ export const partyMaster = {
           await label(page, 'Ac Group').fill('zz');
           await label(page, 'Ac Group').press('Enter');
           await help.waitFor();
-          // MS_HELP's search box has the cursor and filters the first column (MS_HELP.cs:1687).
+          // MS_HELP's search box has the cursor and searches the current column, the code first (ColNumber 0,
+          // MS_HELP.cs:1026); Right moves to the group name (:2170-2180), where the text matches the start of the name.
           await waitFocus(page, 'Help search');
-          await page.keyboard.type(GROUP.code);
+          await page.keyboard.press('ArrowRight');
+          await page.keyboard.type(GROUP.name.slice(0, 8));
           await page.waitForFunction(
             (code) =>
-              [...document.querySelectorAll('[data-testid="party-help"] tr')].some(
+              [...document.querySelectorAll('[data-testid="party-help"] tr')].every(
                 (tr) => tr.dataset.code === code,
               ),
             GROUP.code,
@@ -668,6 +671,81 @@ export const partyMaster = {
           return {
             observation: `help ${helpCodes.join(',')}; group ${GROUP.code} picked; the search and the name filtered the list`,
             expected: { help: ['199902', '199901'] },
+          };
+        }),
+    ),
+    C(
+      'lookup.help-dialog-ms-help',
+      'T04',
+      'read-only',
+      "U27 / X06: F1 opens MS_HELP, a modal dialog over the form (ShowDialog, MS_ACCT.cs:6776-6790), at 1366x768 without scrolling the page. Headers are the aliases without their type letter and the widths the call's ColWidth (MS_HELP.cs:1262-1289, MS_ACCT.cs:6779-6784); the search works on the current column, the first one on opening (:1026); a search that matches nothing leaves the grid (:1729 `Count <= 0`); Right moves to the next column and clears the text (:2170-2180); L columns keep the values that start with the text (:1778); Down and Enter take the current row (:2196-2222); Esc closes without a pick (:2236)",
+      async (ctx) =>
+        withCase(ctx, async () => {
+          await seedParty(ctx, '199901', 'E2EP ZETA', { mobile: '9800000011' });
+          await seedParty(ctx, '199902', 'E2EP ALPHA', { mobile: '9700000012' });
+          const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
+          await openScreen(page);
+          await page.keyboard.press('F1');
+          const dialog = page.getByRole('dialog', { name: 'Party help' });
+          await dialog.waitFor();
+          await waitFocus(page, 'Help search');
+          assert.equal(await dialog.getAttribute('aria-modal'), 'true');
+          const box = await dialog.boundingBox();
+          assert.ok(
+            box.x >= 0 && box.y >= 0 && box.x + box.width <= 1366 && box.y + box.height <= 768,
+            `dialog inside the window: ${JSON.stringify(box)}`,
+          );
+          assert.equal(await page.evaluate(() => window.scrollY), 0, 'the page did not scroll');
+          const headers = (await dialog.locator('th').allInnerTexts()).map((t) => t.trim());
+          assert.deepEqual(headers, ['AcName', 'AcCode', 'Group', 'Address', 'Phone', 'Mobile']);
+          const nameWidth = await dialog
+            .locator('th')
+            .first()
+            .evaluate((th) => th.offsetWidth);
+          assert.ok(nameWidth >= 280, `name column ${nameWidth}px (ColWidth 300)`);
+          const rows = page.locator('[data-testid="party-help"] tr');
+          const codes = async () =>
+            (await rows.evaluateAll((trs) => trs.map((tr) => tr.dataset.code))).filter((c) =>
+              c.startsWith('1999'),
+            );
+          const all = await rows.count();
+          await page.keyboard.type('zzzq');
+          assert.equal(await label(page, 'Help search').inputValue(), 'ZZZQ', 'upper-cased');
+          assert.equal(await rows.count(), all, 'no match leaves the grid');
+          await page.keyboard.press('ArrowRight');
+          assert.equal(await label(page, 'Help search').inputValue(), '', 'Right clears the text');
+          assert.equal(
+            (await dialog.locator('th[data-search-column]').innerText()).trim(),
+            'AcCode',
+          );
+          await page.keyboard.type('19990');
+          await page.waitForFunction(() =>
+            [...document.querySelectorAll('[data-testid="party-help"] tr')].every((tr) =>
+              tr.dataset.code.startsWith('19990'),
+            ),
+          );
+          assert.deepEqual(await codes(), ['199902', '199901'], 'codes starting 19990, by name');
+          await page.keyboard.press('ArrowDown');
+          const [opened] = await Promise.all([
+            page.waitForResponse((r) => isApi(r, 'GET', `${API}/199901`)),
+            page.keyboard.press('Enter'),
+          ]);
+          assert.equal(opened.status(), 200);
+          await dialog.waitFor({ state: 'detached' });
+          await cancel(page);
+          await page.keyboard.press('F1');
+          await dialog.waitFor();
+          await page.keyboard.press('Escape');
+          await dialog.waitFor({ state: 'detached' });
+          await waitFocus(page, 'Ac Name');
+          return {
+            observation: `dialog ${Math.round(box.width)}x${Math.round(box.height)} at 1366x768; headers ${headers.join(',')}; Right + 19990 kept 199902,199901; Down + Enter opened 199901; Esc closed`,
+            expected: {
+              headers: ['AcName', 'AcCode'],
+              filtered: ['199902', '199901'],
+              opened: '199901',
+            },
           };
         }),
     ),

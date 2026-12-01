@@ -17,8 +17,6 @@
         "web/packages/core/src/roundingPolicy.ts",
         "web/apps/web/lib/lineRecalc.ts",
         "web/apps/api/src/modules/posting/lineLegs.ts",
-        "web/apps/web/components/LookupPicker.tsx",
-        "web/apps/web/lib/lookupEnter.ts",
         "web/apps/web/components/VoucherNumberKeys.tsx",
         "web/apps/web/components/VoucherList.tsx",
         "web/apps/web/lib/voucherNumberKeys.ts",
@@ -76,8 +74,6 @@
         "web/apps/web/app/(app)/txn/purchase/page.tsx",
         "web/apps/api/src/modules/purchase/purchase.ts",
         "web/apps/api/src/modules/posting/lineLegs.ts",
-        "web/apps/web/components/LookupPicker.tsx",
-        "web/apps/web/lib/lookupEnter.ts",
         "web/apps/web/components/VoucherNumberKeys.tsx",
         "web/apps/web/components/VoucherList.tsx",
         "web/apps/web/lib/voucherNumberKeys.ts",
@@ -517,6 +513,20 @@
         "web/apps/web/components/UrdBookSettings.tsx",
         "web/apps/api/src/modules/purchase/urdBook.ts",
         "web/apps/api/src/routes/urdBookSettings.ts"
+      ]
+    },
+    "sharedLookup": {
+      "covers": [
+        "web/apps/web/components/LookupPicker.tsx",
+        "web/apps/web/lib/lookupEnter.ts",
+        "web/apps/web/components/HelpDialog.tsx",
+        "web/apps/web/lib/msHelp.ts",
+        "web/apps/web/components/Shell.tsx",
+        "web/apps/web/lib/navActive.ts",
+        "web/apps/web/components/PartyBalance.tsx",
+        "web/apps/web/lib/partyBalanceText.ts",
+        "web/apps/web/lib/dataChanged.ts",
+        "web/apps/web/lib/initialFocus.ts"
       ]
     }
   }
