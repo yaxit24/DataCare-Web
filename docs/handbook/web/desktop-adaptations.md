@@ -200,3 +200,16 @@ because the voucher will be stamped with the server's clock (`voucherTimestamp`)
 
 The desktop shows row 1's Sum CrFine and Sum DrFine (`TR_CONTRA.cs:2467-2513`). The web does the same, and row 1 then
 follows the other rows (its own side holds the net that a save sends), because the web grid keeps one fine per row.
+
+## Sales Invoice tax cell (B100)
+
+The desktop keeps a bill's tax by code: CLEAR_DATA opens a T book (or any book when `CO_SET_NEW.ESTMATE_TAX` is 'Y')
+with `CO_SET.TAX_CODE`, '10' when blank (`TR_SALE.cs:14168-14184`, `MS_OPNCOMP.cs:704`, `:869-872`); the operator types
+a tax name in the totals grid, an unknown name opens the help of every header row (`SR_NO = 0 ORDER BY TAX_CODE`), and
+the pick sets the rate and the code (`TR_SALE.cs:18660-18724`); the save stores the code (`:15203`). The web keeps the
+same rows, default, rate and stored code, and offers the header rows as a list (name shown, code order, type-ahead)
+instead of a typed name with F1 help; the rate stays editable and keeps the code, as the desktop's cell does. Leaving
+the name cell empty on a non-T book makes the desktop set TAX FREE, 0.00 and code '00', which the save stores
+(`TR_SALE.cs:18709-18716`); the web has no such cell event, so the bill keeps a blank code at 0% unless the operator
+picks TAX FREE. Neither changes a posting: 0% posts no tax, and an estimate book writes no GST register row
+(`Ac_Tax.cs:92-98`).

@@ -204,3 +204,71 @@ export async function resolveTaxPolicyTx(
     components,
   };
 }
+
+/** One tax the bill can take: a TAX_MAST header row (SR_NO 0). */
+export interface SaleTaxHead {
+  code: string;
+  name: string;
+  pct: number;
+}
+
+const trimmed = (value: unknown): string => String(value ?? '').trim();
+
+/**
+ * The taxes a Sales Invoice offers, and the code a new bill opens with (B100).
+ *
+ * The desktop takes a bill's tax by CODE and never looks a master up by its rate, so a second master at a rate another
+ * code already has changes nothing for the bills that keep their code:
+ *
+ * - The tax cell's help lists every header row, `TAX_NAME`, `TAX_PRC` and the hidden `TAX_CODE`, `SR_NO = 0 ORDER BY
+ *   TAX_CODE` (TR_SALE.cs:18668-18672); picking one sets the rate and the code (:18681-18683), as does typing a name
+ *   that has a header row (:18664, :18700-18701).
+ * - A new bill (CLEAR_DATA) opens with `MsTaxCode` on a T book or when `MsTaxWithEstmate` is 'Y'
+ *   (TR_SALE.cs:14168-14184): `MsTaxCode` is CO_SET.TAX_CODE, '10' when blank (MS_OPNCOMP.cs:657-658, :704, :869-872),
+ *   and `MsTaxWithEstmate` is CO_SET_NEW.ESTMATE_TAX, 'N' when blank (:948, :992, :1184-1187). A code with no
+ *   TAX_MAST row leaves the cells blank (:14172), so `defaultCode` is '' then, and on an estimate book.
+ * - The save stores the code (SL_DATA.TAX_CODE = MSG2_TOTAL[2, 4], :15203), which `resolveTaxPolicyTx` resolves.
+ *
+ * One row per code: a duplicated header row would offer the same code twice.
+ */
+export async function saleTaxesTx(
+  tx: any,
+  scope: VoucherScope,
+): Promise<{ defaultCode: string; rows: SaleTaxHead[] }> {
+  const heads: Array<{ code: unknown; name: unknown; pct: unknown }> = await tx.$queryRawUnsafe(
+    `SELECT "TAX_CODE" AS code,"TAX_NAME" AS name,coalesce("TAX_PRC",0)::float8 AS pct
+       FROM "TAX_MAST"
+      WHERE tenant_id=$1 AND "CO_CODE"=$2 AND coalesce("SR_NO",0)=0
+      ORDER BY "TAX_CODE",row_id`,
+    scope.tenantId,
+    scope.coCode,
+  );
+  const rows: SaleTaxHead[] = [];
+  for (const head of heads) {
+    const code = trimmed(head.code);
+    if (!code || rows.some((row) => row.code === code)) continue;
+    rows.push({ code, name: trimmed(head.name), pct: Number(head.pct ?? 0) });
+  }
+  const settings: Array<{ tax_code: unknown; estimate_tax: unknown; book_type: unknown }> =
+    await tx.$queryRawUnsafe(
+      `SELECT (SELECT "TAX_CODE" FROM "CO_SET" WHERE tenant_id=$1 AND "CO_CODE"=$2
+                ORDER BY row_id LIMIT 1) AS tax_code,
+              (SELECT "ESTMATE_TAX" FROM "CO_SET_NEW" WHERE tenant_id=$1 AND "CO_CODE"=$2) AS estimate_tax,
+              (SELECT "BOOK_TYPE" FROM "BOOK_DATA"
+                WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_BOOK"=$4
+                  AND coalesce(nullif(btrim("CUR_USE"::text),''),'Y') <> 'N'
+                ORDER BY row_id LIMIT 1) AS book_type`,
+      scope.tenantId,
+      scope.coCode,
+      scope.lcCode,
+      scope.coBook ?? '',
+    );
+  const companyCode = trimmed(settings[0]?.tax_code) || '10';
+  const taxInvoiceBook = trimmed(settings[0]?.book_type).toUpperCase() === 'T';
+  const taxOnEstimate = trimmed(settings[0]?.estimate_tax).toUpperCase() === 'Y';
+  const opensWithTax = taxInvoiceBook || taxOnEstimate;
+  return {
+    defaultCode: opensWithTax && rows.some((row) => row.code === companyCode) ? companyCode : '',
+    rows,
+  };
+}

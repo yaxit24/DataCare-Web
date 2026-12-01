@@ -166,6 +166,19 @@ async function loadVoucher(page, vchNo) {
     .waitFor();
 }
 
+/** The bill's Tax list (components/SaleTaxField.tsx): TAX_MAST header rows by name, each option's value its code. */
+const taxBox = (page) => page.getByRole('combobox', { name: 'Tax', exact: true });
+/** The Tax list once it shows `code`: a new bill takes the book's default when GET /sales/taxes answers. */
+async function shownTax(page, code) {
+  const box = taxBox(page);
+  for (let i = 0; i < 50 && (await box.inputValue()) !== code; i++) await page.waitForTimeout(100);
+  return {
+    code: await box.inputValue(),
+    name: (await box.locator('option:checked').innerText()).trim(),
+    pct: await field(page, 'Tax %').inputValue(),
+  };
+}
+
 // --- database observers ---------------------------------------------------------------------------------------
 const header = (ctx, vchNo) =>
   ctx.rows(
@@ -267,6 +280,9 @@ export const salesInvoice = {
     'web/apps/web/components/PurchaseEntryForm.tsx',
     'web/apps/api/src/modules/sales/linkedOldPurchaseSale.ts',
     'web/apps/web/components/SaleResidualPanel.tsx',
+    'web/apps/web/components/SaleTaxField.tsx',
+    'web/apps/api/src/modules/shared/taxPolicy.ts',
+    'web/apps/api/src/routes/saleVoucher.ts',
     'web/apps/web/lib/saleResidual.ts',
     'web/apps/api/src/modules/sales/saleResiduals.ts',
     'web/apps/api/src/modules/sales/saleRead.ts',
@@ -309,7 +325,7 @@ export const salesInvoice = {
       'entry.defaults',
       'T01',
       'read-only',
-      'MDI_FORM.cs:7918-7919 CurBookHelp("SALES"): only SALES books; the only one is preselected',
+      'MDI_FORM.cs:7918-7919 CurBookHelp("SALES"): only SALES books; the only one is preselected. TR_SALE.cs:14168-14184 CLEAR_DATA: a T book opens with MsTaxCode, CO_SET.TAX_CODE or 10 when blank (MS_OPNCOMP.cs:704, :869-872), its name and rate',
       async (ctx) => {
         const { page } = await ctx.session();
         const book = await openSales(page);
@@ -317,14 +333,160 @@ export const salesInvoice = {
           t.includes('—'),
         );
         assert.deepEqual(offered, ['SL — Sales'], 'only SALES-family books are offered');
-        assert.equal(await field(page, 'Tax %').inputValue(), '3', 'default tax rate');
+        const tax = await shownTax(page, '10');
+        assert.deepEqual(tax, { code: '10', name: 'GST 3%', pct: '3' }, 'default tax');
         const party = await page.getByPlaceholder('search accounts… (F1)').first().inputValue();
         assert.equal(party, 'WALKIN', 'walk-in party default (G124)');
         await ctx.shot(page, 'defaults');
         return {
-          observation: `book list ${JSON.stringify(offered)}, tax 3, party WALKIN`,
-          expected: { offered: ['SL — Sales'], tax: '3', party: 'WALKIN' },
+          observation: `book list ${JSON.stringify(offered)}, tax ${JSON.stringify(tax)}, party WALKIN`,
+          expected: {
+            offered: ['SL — Sales'],
+            tax: { code: '10', name: 'GST 3%', pct: '3' },
+            party: 'WALKIN',
+          },
         };
+      },
+    ),
+
+    C(
+      'tax.second-master-same-rate',
+      'T15',
+      'mutation',
+      'B100: TR_SALE takes the bill tax by CODE. CLEAR_DATA opens a T book with MsTaxCode (TR_SALE.cs:14168-14184); a name picks a header row, rate and code (:18660-18724, help :18668 SR_NO = 0 ORDER BY TAX_CODE); the save stores MSG2_TOTAL[2, 4] as TAX_CODE (:15203); Ac_Tax Sales_GST and Ac_Ledr Sales_Ledr read that code (D.SR_NO = 0 for TAX_AC). A second 3% master must not stop a 3% sale. At 1366x768.',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const second = { code: '21', name: 'GST 3% SECOND', account: 'TXB21' };
+        const exec = (sql, ...params) => ctx.owner.$executeRawUnsafe(sql, ctx.tenantId, ...params);
+        const clean = async () => {
+          await exec(`DELETE FROM "TAX_MAST" WHERE tenant_id=$1 AND "TAX_CODE"=$2`, second.code);
+          await exec(`DELETE FROM "AC_MAST" WHERE tenant_id=$1 AND "AC_CODE"=$2`, second.account);
+        };
+        const saved = [];
+        await clean();
+        // The operator's second 3% tax as MS_TAX writes it: a header row and its SGST / CGST / IGST rows.
+        await exec(
+          `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GR")
+           VALUES ($1,'01','01',$2,'GST 3% SECOND OUTPUT','12')`,
+          second.account,
+        );
+        for (const [sr, group, name, pct] of [
+          [0, 'N', second.name, 3],
+          [1, 'SGST', 'SGST 1.5%', 1.5],
+          [2, 'CGST', 'CGST 1.5%', 1.5],
+          [3, 'IGST', 'IGST 3%', 3],
+        ])
+          await exec(
+            `INSERT INTO "TAX_MAST"(tenant_id,"CO_CODE","TAX_CODE","SR_NO","TAX_GROUP","TAX_NAME","TAX_PRC","TAX_AC")
+             VALUES ($1,'01',$2,$3,$4,$5,$6,$7)`,
+            second.code,
+            sr,
+            group,
+            name,
+            pct,
+            second.account,
+          );
+        const facts = async (vchNo) => {
+          const [h] = await ctx.rows(
+            `SELECT btrim("TAX_CODE"::text) code,"TAX_PRC"::float pct,"TAX_AMT"::float tax FROM "SL_DATA"
+              WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+            vchNo,
+          );
+          const register = await ctx.rows(
+            `SELECT btrim("TAX_TYPE"::text) type,btrim("TAX_CODE"::text) code,"TAX_AMT"::float amt FROM "TAX_DATA"
+              WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2 ORDER BY "SR_NO"`,
+            vchNo,
+          );
+          const legs = await ctx.rows(
+            `SELECT btrim("AC_CODE"::text) ac,"CR_AMT"::float cr FROM "AC_DATA"
+              WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2 AND btrim("AC_CODE"::text) IN ('GST',$3)`,
+            vchNo,
+            second.account,
+          );
+          return { header: h, register, legs };
+        };
+        const bill = async () => {
+          await pickParty(page, PARTIES.local.code);
+          await fillLine(page, 0, LINE_A);
+        };
+        const saveBill = async () => {
+          const response = await save(page);
+          assert.equal(response.status(), 201, await response.text());
+          const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+          saved.push(vchNo);
+          return vchNo;
+        };
+        try {
+          await openSales(page);
+          const opening = await shownTax(page, '10');
+          const offered = await taxBox(page).locator('option').allTextContents();
+          assert.deepEqual(opening, { code: '10', name: 'GST 3%', pct: '3' }, 'the book default');
+          assert.ok(offered.includes(second.name), `the second master is offered: ${offered}`);
+          await bill();
+          // Before B100 the screen sent only 3% and the save answered 400 "tax rate maps to multiple
+          // configurations: 3".
+          const byDefault = await saveBill();
+          const first = await facts(byDefault);
+          // 63,609 x 3% = 1,908.27 (ONE_LINE); SGST = CGST = 954.135.
+          assert.deepEqual(first, {
+            header: { code: '10', pct: 3, tax: ONE_LINE.tax },
+            register: [
+              { type: 'SGST', code: '10', amt: ONE_LINE.sgst },
+              { type: 'CGST', code: '10', amt: ONE_LINE.cgst },
+            ],
+            legs: [{ ac: 'GST', cr: ONE_LINE.tax }],
+          });
+
+          await page.getByRole('button', { name: 'New', exact: true }).click();
+          await bill();
+          await taxBox(page).selectOption({ label: second.name });
+          assert.equal(
+            await field(page, 'Tax %').inputValue(),
+            '3',
+            'the picked header row sets the rate',
+          );
+          const byName = await saveBill();
+          const picked = await facts(byName);
+          assert.deepEqual(picked, {
+            header: { code: second.code, pct: 3, tax: ONE_LINE.tax },
+            register: [
+              { type: 'SGST', code: second.code, amt: ONE_LINE.sgst },
+              { type: 'CGST', code: second.code, amt: ONE_LINE.cgst },
+            ],
+            legs: [{ ac: second.account, cr: ONE_LINE.tax }],
+          });
+
+          await page.getByRole('button', { name: 'New', exact: true }).click();
+          await loadVoucher(page, byName);
+          const reopened = await shownTax(page, second.code);
+          assert.deepEqual(reopened, { code: second.code, name: second.name, pct: '3' });
+          const overflow = await page.evaluate(
+            () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+          );
+          assert.equal(overflow, false, 'no horizontal overflow at 1366x768');
+          await ctx.shot(page, 'tax-by-code');
+          return {
+            observation: `with a second 3% master (${second.code}) the default bill ${byDefault} saved code ${first.header.code}; the bill that picked "${second.name}" (${byName}) saved code ${picked.header.code}, its register rows and its account ${picked.legs[0]?.ac}, and reopened showing it`,
+            expected: {
+              opening: { code: '10', name: 'GST 3%', pct: '3' },
+              byDefault: { code: '10', account: 'GST' },
+              byName: { code: second.code, account: second.account },
+            },
+            database: { byDefault: first, byName: picked },
+            downstream: { taxRegister: [first.register, picked.register], reopened },
+          };
+        } finally {
+          for (const vchNo of saved) {
+            const read = await page.request.get(`/api/sales/${vchNo}?coBook=${BOOK}`);
+            const version = (await read.json()).version;
+            const removed = await page.request.delete(
+              `/api/sales/${vchNo}?coBook=${BOOK}&expectedVersion=${encodeURIComponent(version)}`,
+            );
+            assert.equal(removed.status(), 200, await removed.text());
+          }
+          await clean();
+        }
       },
     ),
 
