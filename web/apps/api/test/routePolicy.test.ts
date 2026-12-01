@@ -201,10 +201,12 @@ describe('route policy registry', () => {
     // Cash/Bank grid edit (TR_CASH Save in edit mode, WP-V1): PUT /receipts/multi/:vchNo and PUT
     // /payments/multi/:vchNo, and the F1 voucher help GET /receipts/list and GET /payments/list: 854.
     // Company Lock Date (MS_COMPANY.cs:7253-7277, WP-C1) adds PUT /company-identity/lock-date: 855.
-    // Data Refresh > Stock check (WP-D3) adds its per-area voucher list GET /utilities/data-refresh/stock/:area/vouchers: 856.
-    // Data Refresh undo of an applied run (WP-D3) adds POST /utilities/data-refresh/runs/:runId/undo: 857.
-    expect(routes).toHaveLength(857);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(857);
+    // WP-X1F (B100) adds the Sales Invoice tax help and new-bill default GET /sales/taxes: 856.
+    // WP-T4 adds the Wh Sales order-tag, approval and quotation helps and imports and the F1 touch master: 862.
+    // Data Refresh > Stock check (WP-D3) adds its per-area voucher list GET /utilities/data-refresh/stock/:area/vouchers: 863.
+    // Data Refresh undo of an applied run (WP-D3) adds POST /utilities/data-refresh/runs/:runId/undo: 864.
+    expect(routes).toHaveLength(864);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(864);
 
     const policies = routes.map((route) => ({
       ...route,

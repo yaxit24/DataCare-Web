@@ -7,6 +7,9 @@ Written 1 December 2026. Two machines work on the Lite finish at the same time:
 | **Windows** (64 GB, native) | Claude Code **main agent**, Kiro implementation sessions, OpenCode workers | Builds: runs the waves of [`LITE-FINISH-PLAN.md`](LITE-FINISH-PLAN.md), one work package per Kiro session, reviews and merges code pull requests (D12). |
 | **Mac** (8 GB) | Claude Code **QA lead**, up to 3 Kiro **testers** | Finds and verifies: uses the app as a shop would on a running stack, compares every behaviour with the desktop source, writes findings into the plan, and re-tests each work package after it merges. |
 
+A third machine, **Win(2)**, runs the real desktop next to a local web install and compares them side by side; it
+files findings only ([`DESKTOP-COMPARE.md`](DESKTOP-COMPARE.md)).
+
 The machines never talk directly. **GitHub is the only channel**: the plan file is the shared state, pull requests
 are the messages.
 
@@ -31,6 +34,7 @@ Both machines add rows, so they take IDs from separate ranges and never collide:
 |---|---|---|---|---|
 | Windows (and anything already in the plan) | next free below B100 | below U100 | below G100 | below X100 |
 | Mac QA | **B100–B199** | **U100–U199** | **G100–G199** | **X100–X199** |
+| Win(2) comparison lab ([`DESKTOP-COMPARE.md`](DESKTOP-COMPARE.md)) | **B200–B299** | **U200–U299** | **G200–G299** | **X200–X299** |
 
 The brief generator (`orchestration/tools/gen-lite-briefs.py`) accepts three-digit IDs.
 
@@ -69,8 +73,8 @@ Windows continues the wave-1 order from WP-X2 onwards and skips these.
 
 | Machine | Packages |
 |---|---|
-| Windows | the rest of wave 1: WP-X2, WP-V1, WP-M2, WP-T1, WP-T2, WP-T4, WP-V3, WP-T3, WP-T5 (writers and screens) |
-| Mac | waves 2-3: WP-R1, WP-R3, WP-D3, WP-C3 (restore part; the Lite Soft import still needs K02) now; WP-R2, WP-D1, WP-D2, WP-P1, WP-P2 once their wave-1 dependencies merge (ORDER.md); continuous operator QA and re-test of every merge |
+| Windows | the rest of wave 1: WP-X2, WP-V1, WP-M2, WP-T1, WP-T2, WP-T4, WP-V3, WP-T3, WP-T5 (writers and screens); from 1 December 13:00 IST also WP-R2, WP-D1, WP-D2, WP-P1, WP-P2 (claimed by Windows: its wave 1 is fully running and the Mac had not started them; they start before their dependencies merge and rebase, ORDER.md) |
+| Mac | waves 2-3: WP-R1, WP-R3, WP-D3, WP-C3 (restore part; the Lite Soft import still needs K02); continuous operator QA and re-test of every merge |
 
 The Kiro rate limit is per account: if both machines use the same Kiro account, keep the total at about 3-4 concurrent
 sessions (the Mac hit "sending requests faster than your rate limit allows" with four).

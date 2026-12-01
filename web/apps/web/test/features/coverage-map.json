@@ -9,6 +9,8 @@
         "web/apps/api/src/modules/sales/saleResiduals.ts",
         "web/apps/api/src/modules/sales/salePrintChoice.ts",
         "web/apps/web/components/SaleResidualPanel.tsx",
+        "web/apps/web/components/SaleTaxField.tsx",
+        "web/apps/web/lib/saleTax.ts",
         "web/apps/web/lib/saleResidual.ts",
         "web/packages/core/src/saleAmount.ts",
         "web/packages/core/src/calc.ts",
@@ -352,7 +354,13 @@
         "web/apps/web/components/VoucherNumberKeys.tsx",
         "web/apps/web/components/VoucherList.tsx",
         "web/apps/api/src/modules/vouchers/list.ts",
-        "web/apps/api/src/routes/wholesaleSale.ts"
+        "web/apps/api/src/routes/wholesaleSale.ts",
+        "web/apps/api/src/routes/wholesaleSaleLinks.ts",
+        "web/apps/api/src/modules/sales/wholesaleLinks.ts",
+        "web/apps/api/src/modules/sales/wholesaleLineDefaults.ts",
+        "web/apps/web/components/WholesaleLinks.tsx",
+        "web/apps/web/components/WholesaleLinkHelp.tsx",
+        "web/apps/web/lib/wholesaleLinks.ts"
       ]
     },
     "dataImport": {
