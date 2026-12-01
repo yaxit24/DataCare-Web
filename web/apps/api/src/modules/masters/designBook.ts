@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { withTxBudget } from '../shared/txBudget.js';
+import { businessDate } from '../shared/businessClock.js';
 import {
   createDesignCalculationState,
   applyDesignCalculationEvent,
@@ -525,7 +526,7 @@ export async function saveDesignBook(prisma: any, input: DesignBookInput): Promi
               ? date(input.vchDate)
               : previous
                 ? previous.VCH_DATE
-                : new Date(),
+                : businessDate(),
         DESIGN_IMG_ID:
           line.designImageId !== undefined
             ? previous && previous.DESIGN_IMG_ID === line.designImageId

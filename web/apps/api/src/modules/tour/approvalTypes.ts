@@ -1,5 +1,6 @@
 import { formatDesktopDate, round, toIsoDate } from '@datacare/core';
 import { assertWestPct } from '../shared/counterStockPolicy.js';
+import { businessToday } from '../shared/businessClock.js';
 import type { StoneSubDetailInput } from '../shared/stoneSubDetail.js';
 import { completeFinanceScope, num, text } from '../finance/lifecycle.js';
 import type { VoucherScope } from '../vouchers/numbering.js';
@@ -213,7 +214,7 @@ export function completeApprovalScope(scope: VoucherScope): CompleteApprovalScop
 }
 
 export function approvalBusinessDate(value: unknown): { iso: string; date: Date } {
-  const iso = toIsoDate(value || new Date());
+  const iso = toIsoDate(value || businessToday());
   if (!iso) throw new TourValidationError('voucher date is missing or invalid');
   return { iso, date: new Date(`${iso}T00:00:00.000Z`) };
 }

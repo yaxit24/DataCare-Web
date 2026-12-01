@@ -1,5 +1,6 @@
 import { toIsoDate } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
+import { businessDate, businessNow } from '../shared/businessClock.js';
 import { assertFiscalDateTx, deleteVoucherWriteSetTx } from '../vouchers/lifecycle.js';
 import { formatVoucherNo, type VoucherScope } from '../vouchers/numbering.js';
 import {
@@ -753,7 +754,7 @@ async function insertApprovalDeleteAuditTx(
   partyName: unknown,
   deleteUser?: string,
 ): Promise<void> {
-  const deletedAt = new Date();
+  const deletedAt = businessNow();
   for (const row of details) {
     await insertRowTx(tx, 'DELETE_DATA', scope.tenantId, {
       ...voucherKey(scope, text(header.VCH_NO)),
@@ -795,7 +796,7 @@ async function remove(
         table: 'APR_DATA',
         scope,
         requestedVoucherNo: voucherNo,
-        requestedDate: new Date(),
+        requestedDate: businessDate(),
         checkRequestedDate: false,
       });
       if (kind === 'issue') await assertIssueDeleteAllowedTx(tx, scope, voucherNo);

@@ -1,4 +1,5 @@
 import { round } from '@datacare/core';
+import { businessToday } from '../shared/businessClock.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import { reportTitle, runLayout, formatCell } from './rpAll/engine.js';
 import { exportTable, type ExportTable } from './rpAll/exportRows.js';
@@ -63,11 +64,6 @@ export interface PurchaseRequest {
   filters: RpAllFilters;
 }
 
-const todayServer = (now = new Date()): string => {
-  const pad = (v: number) => String(v).padStart(2, '0');
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-};
-
 /**
  * Parse the whole request. Both dates default to today, as the desktop form opens with the system date in both
  * boxes (RP_ALL.cs:7195-7202). From after To is not an error here: the desktop prints an empty report; the screen
@@ -76,7 +72,7 @@ const todayServer = (now = new Date()): string => {
 export function parsePurchaseRequest(
   query: Record<string, unknown>,
   session: RpAllSessionScope,
-  today: string = todayServer(),
+  today: string = businessToday(),
 ): PurchaseRequest {
   const rawMode = query.mode;
   const mode = (typeof rawMode === 'string' && rawMode !== '' ? rawMode : 'report') as PurchaseMode;
