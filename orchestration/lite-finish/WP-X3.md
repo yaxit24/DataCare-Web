@@ -1,11 +1,11 @@
-# WP-X3 — Business time zone: one "now" for voucher dates, VCH_TIME and ENTRY_TIME in the company's zone (Asia/Kolkata), adopted by every writer
+# WP-X3 — **(Mac)** Business time zone: one "now" for voucher dates, VCH_TIME and ENTRY_TIME in the company's zone (Asia/Kolkata), adopted by every writer
 
 Wave 1 — screens and writers (8–10 sessions in parallel). Generated from [`../LITE-FINISH-PLAN.md`](../LITE-FINISH-PLAN.md) on 30 November 2026; the plan is the
 source of truth — if they differ, the plan wins.
 
 | | |
 |---|---|
-| Branch | `agent/wp-x3-business-time-zone-one-now-for-voucher-d` (own worktree, from `origin/main`) |
+| Branch | `agent/wp-x3-mac-business-time-zone-one-now-for-vouch` (own worktree, from `origin/main`) |
 | Port slot | 25 — `PARITY_TEST_PORT=55850`, `PARITY_API_PORT=55851`, `PARITY_WEB_PORT=55852`, `PARITY_TEST_PROJECT=wp-x3` |
 | Depends on | WP-A2 and WP-X1 merged (adopt the shared shell and save guards) ([`ORDER.md`](ORDER.md)) |
 | Files you own | `modules/vouchers/lifecycle.ts`, a shared clock helper, writer call sites |
@@ -60,7 +60,7 @@ cd ..; python3 docs/tools/docs_check.py
 ```
 You are implementing WP-X3 of orchestration/LITE-FINISH-PLAN.md in DataCare-Web.
 Read START-HERE.md, AGENTS.md and orchestration/lite-finish/WP-X3.md (this brief) first.
-Work only in this worktree on branch agent/wp-x3-business-time-zone-one-now-for-voucher-d; use port slot 25 (PARITY_TEST_PORT=55850, API 55851, web 55852).
+Work only in this worktree on branch agent/wp-x3-mac-business-time-zone-one-now-for-vouch; use port slot 25 (PARITY_TEST_PORT=55850, API 55851, web 55852).
 Do exactly the items in the brief, test-first, citing the desktop source for every behaviour.
 Do not edit files owned by other work packages; if you must, stop and report.
 Never push to main, force-push, reset hard, clean, or use --no-verify. Open a pull request when the gates pass; do not merge.
