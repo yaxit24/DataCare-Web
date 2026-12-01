@@ -1216,6 +1216,8 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
     ksrFineDr: b.ksrFineDr,
     ksrFineCr: b.ksrFineCr,
     expectedVersion: b.expectedVersion,
+    // Wh Sales "Q": the quotation a new bill was imported from (TR_WH_SALE.cs:13360-13365).
+    quotation: b.quotation,
     // Party contact snapshot (RATE_CUT_DATA carries its own copy, as the desktop form does).
     add1: b.add1,
     add2: b.add2,

@@ -30,6 +30,8 @@ web version that suits a shared server; features no Lite business can reach are 
 | Year Create Delete        | `BtnDelete` on the year form deletes the `LOGIN_MAST` and `USER_SET` rows whose user name equals the text of the year-code box (`MS_YEAR.cs:970-990`) | Not ported. Year Create has no Delete | A desktop copy-paste defect: it deletes a login, not a year. The web keeps every year and readers filter on `CO_YEAR` (G41) |
 | User Create Menu Update   | `btnMenuUpdate` rebuilds `MENU_DATA` and the users' `USER_SET` rows from the menu list (`MS_USER.cs:2504`, `:3486`); "Data Reset Pwd" (`tResetPwd`) is a hidden box | Not ported (Q02 default) | The web derives menus and rights from code (`web/apps/web/lib/liteMenus.ts`, `web/apps/api/src/modules/rbac/routePolicy.ts`), so there is no menu table to rebuild; the reset-password box is dormant (G44) |
 | Year Create session       | After a year is created the desktop says "Now ReOpen Sofware..." and the program must be restarted (`MS_YEAR.cs:1361-1397`) | The message stays and a "Switch to <year>" button moves the session into the new year, with the same call as the shell's year box | Restarting is an offline-program mechanic (Q11 default, U19) |
+| Wh Sales approval and quotation books | The save bills approval lines only on book `'018'` (`TR_WH_SALE.cs:13343`); the "Q" help reads book `'434'` (`:17440`); the quotation's `RATE_CUT_DATA`, `RATE_CUT_ISU` and `SL_IDTL` rows are deleted after the sale's transaction commits (`:13359-13365`) | Approval lines of any `APR ISU` book and quotations of any `WH QUOT` book; the quotation is deleted inside the sale's transaction, `RATE_CUT_REC` included; an approval-imported tag must still be open and belong to the bill's party | Web companies number their books themselves (`seedCompany.ts`: `TUR`, `WHQ`); one transaction leaves no orphan rows and no half-consumed quotation (WP-T4: G11, G13) |
+| Wh Sales order and approval links on bookings | `TR_WH_SALE` never touches `BUL_DATA` | The web's booking draw-down on the same engine skips lines whose `ISU_*` names a `SALES ORDER` or `APR ISU` book | Those lines name an order or an approval, not a booking (WP-T4: B05, G11) |
 
 ## Wh Sales interest fine and silver cut
 
@@ -204,6 +206,46 @@ because the voucher will be stamped with the server's clock (`voucherTimestamp`)
 
 The desktop shows row 1's Sum CrFine and Sum DrFine (`TR_CONTRA.cs:2467-2513`). The web does the same, and row 1 then
 follows the other rows (its own side holds the net that a save sends), because the web grid keeps one fine per row.
+
+## Party Opening: locked code, clear after save, bill grid first
+
+`DISPLAY_DATA` ends with `EntryMode = "E"` and `tAcCode.ReadOnly = true` (`TR_AC_OPBL.cs:2621-2622`), but only when the
+party has an `OP_DATA` row (it returns first when there is none, `:2540-2543`). Save then says "Data Are Saved." and runs
+`CLEAR_DATA` (`:2830-2831`): every text box blank, the three combos on Cr, the grid cleared, the opening list read
+again, the cursor in Party Code (`:2474-2524`). The web does the same (B110: it used to keep the saved opening loaded
+with an editable code, so retyping a code and saving copied one party's opening, bills and ledger legs to another),
+with one difference:
+
+- No statement of the desktop form sets `ReadOnly` back, so after the first opening has been loaded its code box stays
+  read-only until the form is closed (a party can then only be chosen from the help that Enter opens on a blank code,
+  or from the opening list). The web unlocks the box with the clear: Save, Delete and Cancel give it back, blank.
+  While an opening is loaded it is a plain read-only box, with no lookup list.
+
+The desktop's tab order is Party Code, the bill grid, Opening Amount, Gold, Silver, then Save (`TabIndex` 0-8,
+`:1229-1455`), and Enter in Party Code loads the party and goes to the grid's first cell (`:3016-3030`); Enter on a
+blank VchNo leaves the grid for Opening Amount (`:3088-3094`); Enter on the last Cr/Dr adds a row and goes to its VchNo
+(`:3111-3122`). The web keeps the same order by putting the grid directly under Party Code (the desktop also shows the
+opening list at the left and the heads at the right under the grid; the web keeps the heads at the left and the list at
+the right). The form opens with the cursor in Party Code, and a row chosen in the opening list puts it back there
+(`:2248`, `:3250-3256`).
+
+Two more details of `tAcCode_KeyDown` (`:2959-3030`) are kept. Enter reads the account and runs `DISPLAY_DATA()` again
+before the cursor enters the grid, also in the read-only code of a loaded opening, so Enter there reloads the saved
+opening and drops what was typed since. A party chosen from the help list is loaded and the cursor stays in Party Code
+(`DISPLAY_DATA(); tAcCode.Focus(); return;`, `:3007-3014`); only Enter on a code that exists goes on to the grid, which
+for a loaded opening is the second Enter. The web's list is the lookup under the box (the shared help dialog is X06,
+WP-X2): a party picked from it counts as chosen from the help unless the box already held its whole code. A failed read
+of the next party (the desktop reads a local database and has no such case) leaves the loaded party on the screen under
+its own code, so a Save cannot write one party's opening under another.
+
+## Address master: action bar
+
+The desktop keeps Save, Cancel, Delete, Exit and Print in `PnlBotam`, the panel along the bottom of the form
+(`MS_ADD_MAST.cs:2960-3018`), whatever the length of the fields above it. The web form is taller than a 1366x768
+window, so the buttons sat below the fold in the page's own scroll area (U111). They are now the shared shell's action bar
+(`VoucherChrome` styling, fixed to the bottom of the work area, Print Save Cancel Delete Exit from the left, Alt+P, Alt+S,
+Alt+C, Alt+D and Alt+X). The desktop's `&Exel Import` button (`btnAcImport`), which only appears when the panel is
+double-clicked (`:4663-4666`), stays out of the web.
 
 ## Cash/Bank grid edit, cheques and print copies (WP-V1)
 
