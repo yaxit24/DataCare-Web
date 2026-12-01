@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { useBusinessScope } from '../../../../components/BusinessScope';
-import { get } from '../../../../lib/api';
+import { downloadPdf, get } from '../../../../lib/api';
 import { openDocument } from '../../../../lib/openDocument';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import { LookupField, focusControl, type HelpRow } from './LookupField';
@@ -133,6 +133,7 @@ export default function OrderReportPage() {
   const error = validationError || report.error;
   const exportPathCsv = report.exportPath('csv');
   const exportPathXlsx = report.exportPath('xlsx');
+  const exportPathPdf = report.exportPath('pdf');
 
   return (
     <div>
@@ -307,6 +308,15 @@ export default function OrderReportPage() {
               onClick={() => exportPathXlsx && openDocument(`/api${exportPathXlsx}`)}
             >
               XLSX
+            </button>
+            {/* G54: the same result as PDF, rendered on the server (RP_ALL.cs Crystal preview, D8). */}
+            <button
+              type="button"
+              className="ghost"
+              disabled={!exportPathPdf}
+              onClick={() => exportPathPdf && void downloadPdf(exportPathPdf, 'order-report')}
+            >
+              Download PDF
             </button>
           </div>
         </div>

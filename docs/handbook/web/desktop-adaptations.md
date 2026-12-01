@@ -358,3 +358,38 @@ entry on a T book while the bill has a tax. The deliberate differences:
 - **No list yet.** A new bill holds no tax until the book's list answers (`GET /sales/taxes`); when the list cannot be
   read the page says why and the bill stays without tax. The desktop reads `TAX_MAST` directly in CLEAR_DATA, so it
   has no such state.
+
+## RP_ALL reports: Sales, Purchase, Approval, Order (WP-R2)
+
+- **Session data type (B10).** Every Sales, Purchase and Order click handler ends its formula with
+  `{BOOK_DATA.DATA_TYPE} = MsDataType` when the session type is A or B (`RP_ALL.cs:7653-7660` and the matching lines of
+  each handler); Counter Sales tests `{MAIN_STOCK.DATA_TYPE}` (`RP_ALL.cs:11706-11712`). The web adds the same
+  predicate from the server session's type (`web/apps/api/src/modules/reports/rpAll/dataType.ts`), never from the
+  request. A blank book type reads as A, the rule every typed report follows (`web/apps/api/src/modules/reports/reportDataType.ts`).
+- **City, Area and State on templates without a party master (B102, B103).** Item Wise and Group Sales append
+  `{AC_MAST.AC_CITY}`, `AC_AREA` and `AC_STATE` (`RP_ALL.cs:7893-7901`, `:11965-11973`) and Group Purc `AC_CITY` and
+  `AC_AREA` (`RP_ALL.cs:12175` btnGroupPurc), but `SalesItem`, `SalesRtnItem`, `SalesGroupWise` and `PurcGroupWise`
+  contain no `AC_MAST` table, so what Crystal does with them is not in the source (verify: K04). The web applies
+  them through the voucher's party master, as the handler asks, instead of refusing the run.
+- **Staged reports read, not write (G53).** Wh Sales, Wh Summ, Emp WhSales and Labour Work first `DELETE` and
+  re-`INSERT` `RATE_CUT_ISU_REC` for the whole company (`RP_ALL.cs:8924-8930`, `:11000-11006`, `:11276-11280`,
+  `:12031-12037`), a table shared by every user of the company. The web reads the same rows (session location,
+  year and dates of `RATE_CUT_ISU`/`RATE_CUT_REC` or `LBR_ISU_DETL`/`LBR_REC_DETL`) in one query and writes nothing
+  (`web/apps/api/src/modules/reports/rpAll/salesMoreQuery.ts`). The filters and bands are the templates' (`WhSalesIsuRec`, `WhSalesSumm`, `WhSalesEmp`,
+  `LbrWorkRpt`).
+- **Bill-print buttons (G53).** Sales Bill, Cash/Bank Bill and Wh Summ's "Wh Sales Bill Print" Yes open one Crystal
+  bill template over every selected voucher (`RP_ALL.cs:9005-9133`, `:9797-9895`, `:11009-11122`). The web lists the
+  selected vouchers and prints each with its voucher print (Sales Invoice with the `PRINT_MAST` file the desktop
+  picks, Sales Return credit note, Wh Sales bill, Receipt/Payment voucher with "ACCOUNT COPY"), D8. That print is
+  refused without the voucher form's own Print right, as the voucher screens refuse it. `SalesRtnA4Print` (the
+  return branch of Sales Bill) is not in the repository, so the web prints the credit notes of the selected bills
+  that carry return lines.
+- **PDF (G54).** The desktop opens the Crystal preview (`RP_ALL.cs:7665-7677`). Sales and Order Report print a
+  server-built PDF of the same lines as the grid, CSV and Excel (`web/apps/api/src/modules/reports/rpAll/reportHtml.ts`), D8.
+- **Purchase Rpt buttons (U106).** PanelPurc's seven buttons run on click, with no prompt (`RP_ALL.cs:5021-5130`);
+  Print, Cancel (`CLEAR_DATA`, `RP_ALL.cs:7208-7225`) and Exit sit in the bottom panel (`RP_ALL.cs:4284-4343`). The
+  desktop's `BtnPrint_Click` is empty (`RP_ALL.cs:7267-7269`); the web's Print opens the PDF of the last run.
+- **Approval tag footer (G58).** AprInOut and AprPan print the tag's voucher, date, tag, design, item code and name
+  in the tag footer beside its sums, with no caption, and suppress the tag header (`AprInOut.xml`/`AprPan.xml`
+  Section9, Section7). A NULL tag groups with a blank tag and prints a blank Tag No (verify: K04). Weights print 3
+  places, pieces 0 and money 2 (D19): the templates carry no number format the extraction can read.

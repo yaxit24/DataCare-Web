@@ -936,6 +936,122 @@ function readXlsx(buffer) {
   return sheets;
 }
 
+// G53 (WP-R2): the seven further PanelSale buttons, their templates and prompts (salesMoreLayouts.ts).
+const MORE_MODES = [
+  ['Sales Bill', null, 'Sales Return (Creditnote) Report'],
+  ['Wh Sales', 'WhSalesIsuRec', null],
+  ['Cash/Bank Bill', null, null],
+  ['Wh Summ', 'WhSalesSumm', 'Wh Sales Bill Print'],
+  ['Emp  WhSales', 'WhSalesEmp', null],
+  ['Counter Sales', 'CounterSale', null],
+  ['Labour Work', 'LbrWorkRpt', null],
+];
+/** Run a further button: answer its prompt if it has one, return the API result. */
+async function runMore(page, caption, answer = false) {
+  const [, template, prompt] = MORE_MODES.find(([name]) => name === caption);
+  const responsePromise = page.waitForResponse(
+    (r) => new URL(r.url()).pathname === `/api${ROUTE}` && r.request().method() === 'GET',
+  );
+  await button(page, caption).click();
+  if (prompt) {
+    const dialog = page.getByRole('dialog').filter({ hasText: prompt });
+    await dialog.waitFor();
+    await dialog.getByRole('button', { name: answer ? 'Yes' : 'No', exact: true }).click();
+  }
+  const response = await responsePromise;
+  assert.equal(response.status(), 200, `${caption} runs`);
+  const result = await response.json();
+  // A Yes to "Wh Sales Bill Print" prints the bills, whose template is the PRINT_MAST file (RP_ALL.cs:11020-11059).
+  if (template && !(answer && caption === 'Wh Summ')) assert.equal(result.template, template);
+  await page.locator('table').first().waitFor();
+  return { result, query: new URL(response.url()).searchParams };
+}
+Object.assign(exercises, {
+  async 'actions.further-buttons'(ctx) {
+    return withFixture(ctx, async (page, { code, create }) => {
+      await page.setViewportSize({ width: 1366, height: 768 });
+      const sale = await create({ lines: [LINES[0]] });
+      await scoped(page, code);
+      const seen = {};
+      // RP_ALL.cs:9053 Sales Bill asks "Sales Return (Creditnote) Report" (default Yes); No lists the bills.
+      const bill = await runMore(page, 'Sales Bill', false);
+      assert.deepEqual(
+        bill.result.bills.map((b) => b.voucherKey.split('|').slice(2, 4).join('|')),
+        [`${sale.book}|${sale.no}`],
+      );
+      const [popup] = await Promise.all([
+        page.waitForEvent('popup'),
+        page
+          .locator('table.grid tbody tr')
+          .getByRole('button', { name: 'Print', exact: true })
+          .first()
+          .click(),
+      ]);
+      await popup.waitForLoadState();
+      await popup.waitForURL(/\/api\/sales\/\d+\/print\?/);
+      assert.doesNotMatch(await popup.content(), /"error"/, 'the bill print opens, not a refusal');
+      await popup.close();
+      seen['Sales Bill'] = bill.result.template;
+      const ret = await runMore(page, 'Sales Bill', true);
+      assert.equal(ret.query.get('returns'), 'yes');
+      assert.deepEqual(ret.result.bills, [], 'no return lines on the fixture sale');
+      // RP_ALL.cs:9810 Cash/Bank Bill refuses with no book, before any request.
+      let asked = false;
+      const watch = (r) => {
+        if (new URL(r.url()).pathname === `/api${ROUTE}`) asked = true;
+      };
+      page.on('request', watch);
+      await button(page, 'Cash/Bank Bill').click();
+      await page
+        .getByRole('alertdialog', { name: 'Please Select Book Code First And Try...' })
+        .waitFor();
+      page.off('request', watch);
+      assert.equal(asked, false, 'no report request without a book');
+      await page.getByRole('button', { name: 'OK', exact: true }).click();
+      for (const caption of ['Wh Sales', 'Emp  WhSales', 'Labour Work']) {
+        const { result } = await runMore(page, caption);
+        seen[caption] = result.template;
+      }
+      const summ = await runMore(page, 'Wh Summ', false);
+      assert.equal(summ.query.get('billPrint'), null);
+      const summBills = await runMore(page, 'Wh Summ', true);
+      assert.equal(summBills.query.get('billPrint'), 'yes');
+      seen['Wh Summ'] = `${summ.result.template} / ${summBills.result.template}`;
+      // Counter Sales lists the sale's MAIN_STOCK TR_TYPE 'S' rows (RP_ALL.cs:11669).
+      const stock = await ctx.rows(
+        `SELECT count(*)::int n FROM "MAIN_STOCK" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "LC_CODE"='01' AND "AC_CODE"=$2 AND "TR_TYPE"='S'`,
+        code,
+      );
+      const counter = await runMore(page, 'Counter Sales');
+      assert.equal(counter.result.rows.length, stock[0].n);
+      seen['Counter Sales'] = counter.result.template;
+      // B102: Item Wise now applies City (RP_ALL.cs:7893 {AC_MAST.AC_CITY}).
+      await setField(page, 'City', 'WP11 CITY');
+      const item = await runReport(page, 'Item Wise');
+      assertIds(item.result, [sale]);
+      await setField(page, 'City', '');
+      await ctx.shot(page, 'further-buttons');
+      return { observation: `every further button ran: ${JSON.stringify(seen)}` };
+    });
+  },
+  async 'output.pdf'(ctx) {
+    return withFixture(ctx, async (page, { code, create }) => {
+      await create({ lines: [LINES[0]] });
+      await scoped(page, code);
+      await runReport(page, 'Sales Report');
+      const [download] = await Promise.all([
+        page.waitForEvent('download', { timeout: 60_000 }),
+        button(page, 'Download PDF').click(),
+      ]);
+      assert.equal(await download.failure(), null);
+      const chunks = [];
+      for await (const chunk of await download.createReadStream()) chunks.push(chunk);
+      const pdf = Buffer.concat(chunks);
+      assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
+      return { observation: `PDF ${pdf.length} bytes`, output: { pdf: pdf.length } };
+    });
+  },
+});
 export const salesReport = {
   feature: 'sales-report',
   title: 'Reports → Sales Report (RP_ALL)',
@@ -952,7 +1068,8 @@ export const salesReport = {
   ],
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: {
-    MsDataType: 'not ported (no session data type in the web); see inventory §6',
+    MsDataType:
+      'the server session type (B10); the catalogue sessions are All (C), the A/B split is proved by rpAllSalesMore.db.test.ts',
     masters:
       'cases set distinct AC_CITY/AC_AREA, product and group codes; vouchers via real screens',
   },
@@ -1020,6 +1137,20 @@ export const salesReport = {
       'read-only',
       'TR_SALE_RTN.cs:12623 (NET_AMT = sale part), 12707 (RTN_NET_AMT = return part)',
       'A sale created on the Sales Invoice screen appears; editing it re-totals; deleting it removes it; a Sales Return appears only under the return prompt (blocked on G246 until the web return writes RTN_NET_AMT)',
+    ),
+    C(
+      'actions.further-buttons',
+      'T05',
+      'read-only',
+      'RP_ALL.cs:9005-9133 (Sales Bill), 8913-9003 (Wh Sales), 9797-9895 (Cash/Bank Bill, :9810 refusal), 10996-11202 (Wh Summ, :11009 prompt), 11265-11353 (Emp WhSales), 11658-11733 (Counter Sales), 12020-12110 (Labour Work); B102 RP_ALL.cs:7893-7901',
+      'Each of the seven further buttons runs its template with its own prompt; Sales Bill lists the bill and its row Print opens the sale bill; Cash/Bank Bill without a book shows "Please Select Book Code First And Try..." and sends nothing; Counter Sales lists the MAIN_STOCK sale rows; Item Wise applies City',
+    ),
+    C(
+      'output.pdf',
+      'T16',
+      'output',
+      'G54: RP_ALL.cs:7665-7677 opens the Crystal preview; D8 prints the same content as a web PDF',
+      'Download PDF after a run gives a PDF of the same result',
     ),
     ...['T08', 'T09', 'T10'].map(writesNothing),
     C(

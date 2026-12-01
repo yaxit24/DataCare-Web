@@ -18,7 +18,7 @@ import {
 } from './rpAll/purchaseLayouts.js';
 import { buildPurchaseQuery } from './rpAll/purchaseQuery.js';
 import type { RpAllRecord, RpAllValue } from './rpAll/types.js';
-import { escapeHtml } from './render.js';
+import { rpAllReportHtml } from './rpAll/reportHtml.js';
 
 /**
  * Report → Purchase Rpt: the desktop RP_ALL form in its "Purchase Rpt" caption (MDI_FORM.cs:8911-8920,
@@ -91,14 +91,6 @@ export function parsePurchaseRequest(
       dated[key] = today;
   }
   const filters = parseRpAllFilters(dated, session);
-  const spec = PURCHASE_SPECS[mode];
-  const lacking = spec.templateLacks.filter((key) => filters[key] !== undefined);
-  if (lacking.length)
-    throw new RpAllRequestError(
-      'filter-not-in-template',
-      `${spec.caption}: the desktop template has no party master, so ${lacking.join(', ')} cannot be applied`,
-      { fields: lacking },
-    );
   return { mode, filters };
 }
 
@@ -289,48 +281,9 @@ export function purchaseOutputTable(response: PurchaseReportResponse): ExportTab
 }
 
 /** Column slots of a result: columns of different levels with one slot header print in one table column. */
-export function slotsOf(
-  response: Pick<PurchaseReportResponse, 'columns'>,
-): { header: string; keys: string[] }[] {
-  const slots: { header: string; keys: string[] }[] = [];
-  const bySlot = new Map<string, number>();
-  for (const c of response.columns) {
-    const name = c.slot ?? c.caption;
-    let i = bySlot.get(name);
-    if (i === undefined) {
-      i = slots.length;
-      bySlot.set(name, i);
-      slots.push({ header: name, keys: [] });
-    }
-    slots[i]!.keys.push(c.key);
-  }
-  return slots;
-}
+export { slotsOf } from './rpAll/reportHtml.js';
 
-/** Print HTML for the PDF export (server-built: no client HTML reaches Chromium). */
+/** Print HTML for the PDF export (server-built: no client HTML reaches Chromium), the shared RP_ALL print. */
 export function purchaseReportHtml(response: PurchaseReportResponse): string {
-  const e = (v: unknown) => escapeHtml(v);
-  const table = purchaseOutputTable(response);
-  const slots = slotsOf(response);
-  const head = `<th></th>${slots.map((slot) => `<th>${e(slot.header)}</th>`).join('')}`;
-  const body = table.lines
-    .map((line) => {
-      const kind = line._kind ?? '';
-      const isRow = kind === 'voucher' || kind === 'line' || kind === 'sub';
-      const label = isRow ? '' : (line._band ?? '');
-      if (kind === 'selection')
-        return `<tr class="selection"><td colspan="${slots.length + 1}">${e(label)}</td></tr>`;
-      const cells = slots
-        .map((slot) => {
-          const key = slot.keys.find((k) => line[k] !== undefined);
-          return `<td>${e(key ? line[key] : '')}</td>`;
-        })
-        .join('');
-      return `<tr class="${e(kind)}"><td>${e(label)}</td>${cells}</tr>`;
-    })
-    .join('');
-  return `<!doctype html><html><head><meta charset="utf-8"><title>${e(response.title)}</title><style>
-body{font:9px Arial,sans-serif;color:#111}h1{font-size:15px;margin:0 0 4px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #888;padding:2px 3px;vertical-align:top}th{background:#eee;text-align:left}tr.total,tr.group,tr.selection,tr.voucher{font-weight:bold}</style></head><body>
-<h1>${e(response.title)}</h1><div>${e(response.caption)} · ${e(response.template)}</div>
-<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></body></html>`;
+  return rpAllReportHtml(response, purchaseOutputTable(response));
 }

@@ -38,7 +38,14 @@ export function registerPurchaseReportRoutes(
     const s = readScope(req);
     return purchaseReport(
       prisma,
-      { tenantId: s.tenantId, coCode: s.coCode, lcCode: s.lcCode ?? '', coYear: s.coYear ?? '' },
+      {
+        tenantId: s.tenantId,
+        coCode: s.coCode,
+        lcCode: s.lcCode ?? '',
+        coYear: s.coYear ?? '',
+        // The server session's data type (B10, rpAll/dataType.ts).
+        dataType: s.dataType,
+      },
       (req.query ?? {}) as Record<string, unknown>,
     );
   };

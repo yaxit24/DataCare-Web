@@ -47,11 +47,11 @@ function buildLines(report: ApprovalResult): DisplayLine[] {
     const isLeaf = group.depth === report.groupLevels.length - 1;
     const label = `${'  '.repeat(group.depth)}${group.label}`;
     if (level.subtotal === 'header') lines.push(totalLine(label, group.totals));
-    else lines.push({ kind: 'band', label, cells: {} });
+    else if (!level.headerSuppressed) lines.push({ kind: 'band', label, cells: {} });
     if (isLeaf) {
       flush(pathKey(group.groupPath));
       if (level.subtotal === 'footer')
-        lines.push(totalLine(level.subtotalCaption ?? 'Total', group.totals));
+        lines.push(totalLine(group.caption ?? level.subtotalCaption ?? 'Total', group.totals));
     }
     const next = report.groups[index + 1];
     for (let depth = group.depth - 1; depth >= 0; depth -= 1) {

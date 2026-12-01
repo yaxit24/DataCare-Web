@@ -6,10 +6,7 @@ export function keyOf(caption: string): string | null {
   return at >= 0 ? (caption[at + 1] ?? '').toUpperCase() : null;
 }
 
-/**
- * PanelSale (RP_ALL.cs:4364-4378): the 13 Lite buttons in tab order. A button whose report the API does not serve yet is
- * shown, disabled and titled "Not available yet" (inventory section 5).
- */
+/** PanelSale (RP_ALL.cs:4364-4378): the 13 Lite buttons in tab order, each served by the API (G53). */
 export function SalesButtons({
   busy,
   onRun,
@@ -28,8 +25,7 @@ export function SalesButtons({
             type="button"
             className="ghost"
             accessKey={key ? key.toLowerCase() : undefined}
-            disabled={!button.mode || busy}
-            title={button.mode ? undefined : 'Not available yet'}
+            disabled={busy}
             onClick={(event) => onRun(button, event.currentTarget)}
           >
             {key ? (

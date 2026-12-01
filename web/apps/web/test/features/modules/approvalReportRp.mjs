@@ -1220,12 +1220,40 @@ export const approvalReportRp = {
       'RP_ALL.cs:8199 {{DC_Main.RptName = "AprPartyWise";}} (AprPartyWise.xml:12 TableLinks)',
       'ITEM_MAST_pkey forbids the duplicate; the test records that constraint.',
     ),
-    blocked(
+    desiredCase(
       'grouping.null-tag-footer',
       'T05',
       'read-only',
-      'RP_ALL.cs:8274 {{DC_Main.RptName = "AprInOut";}} (runtime Crystal null-default/group-sort)',
-      'D2: MISSING generated Crystal SQL and runtime null-default/group-sort semantics. Owner question: how does a NULL (vs blank vs N) TAG_NO render and group in the tag footer at runtime? Unblocks: original-Windows runtime evidence or an owner decision.',
+      'RP_ALL.cs:8274 {{DC_Main.RptName = "AprInOut";}}; AprInOut.xml GroupFooter Section9 prints {APR_DETL.VCH_NO}, {@OpDate}, {APR_DETL.TAG_NO}, {ITEM_MAST.IT_NAME} and the Sum ({...}, {@Group}) fields with no caption; GroupHeader Section7 is suppressed (G58)',
+      {
+        footer: '<Vch No> <date> <Tag No> <Item Name>',
+        nullTag: 'blank tag, its own band, sorted first (verify: K04)',
+      },
+      async ({ ctx, page }) => {
+        await withFixture(ctx, async () => {
+          await insertLine(
+            ctx,
+            line(OVERFLOW[31], 1, D(10), 'AP1', 'AI1', null, {
+              pcs: 1,
+              gwt: 2,
+              nwt: 2,
+              itm: 0,
+              lbr: 0,
+              oth: 0,
+              net: 0,
+            }),
+          );
+          await runMode(page, 'inout', { Book: BOOK });
+          const grid = await readGrid(page);
+          const bands = grid.rows.map((row) => row[0]);
+          const dmy = (iso) => iso.replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$3/$2/$1');
+          assert(bands.includes(`AV1 ${dmy(D(10))} AT1 APR GOLD ITEM`), bands.join(' | '));
+          // A NULL tag prints a blank Tag No in its footer line (the web groups NULL with blank, D19-style rule).
+          assert(bands.includes(`${OVERFLOW[31]} ${dmy(D(10))} APR GOLD ITEM`), bands.join(' | '));
+          assert(!bands.includes('Total'), 'the tag footer has no "Total" caption');
+          assert(!bands.includes('AT1'), 'the tag header band is suppressed');
+        });
+      },
     ),
 
     // ---- T06 Required/invalid ---------------------------------------------------------------------------

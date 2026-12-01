@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, downloadPdf, get } from '../../../../lib/api';
 import { todayLocal } from '../../../../lib/localDate';
 import { openDocument } from '../../../../lib/openDocument';
-import type { PurchaseFilters, PurchaseOptions, PurchaseResult } from './types';
+import type { PurchaseFilters, PurchaseMode, PurchaseOptions, PurchaseResult } from './types';
 
 /**
  * Purchase Rpt controller (desktop RP_ALL, "Purchase Rpt"). Owns the selectors, the last successful result and the
@@ -20,7 +20,9 @@ export interface UsePurchaseReport {
   busy: boolean;
   /** The query the displayed result belongs to (pinned so exports match the screen, not pending edits). */
   ranQuery: string | null;
-  run: () => Promise<void>;
+  /** Run one PanelPurc button's report (the last one when omitted). */
+  run: (mode?: PurchaseMode) => Promise<void>;
+  clear: () => void;
   print: () => void;
   pdf: () => Promise<void>;
   excel: () => void;
@@ -91,31 +93,57 @@ export function usePurchaseReport(sessionLcCode: string): UsePurchaseReport {
     setFiltersState((prev) => ({ ...prev, ...patch }));
   }, []);
 
-  const run = useCallback(async () => {
+  const run = useCallback(
+    async (mode?: PurchaseMode) => {
+      setError('');
+      if (filters.fromDate && filters.toDate && filters.fromDate > filters.toDate) {
+        setResult(null);
+        setRanQuery(null);
+        setError(REVERSED_DATES_MESSAGE);
+        return;
+      }
+      const chosen = mode ?? filters.mode;
+      if (mode) setFiltersState((prev) => ({ ...prev, mode }));
+      const query = buildQuery({ ...filters, mode: chosen }, sessionLcCode);
+      const ticket = ++seq.current;
+      setBusy(true);
+      try {
+        const data = await get<PurchaseResult>(`/reports/purchase-report?${query}`);
+        if (ticket !== seq.current) return;
+        setResult(data);
+        setRanQuery(query);
+      } catch (e) {
+        if (ticket !== seq.current) return;
+        setResult(null);
+        setRanQuery(null);
+        setError(e instanceof ApiError ? e.body?.message || e.body?.error || e.message : 'failed');
+      } finally {
+        if (ticket === seq.current) setBusy(false);
+      }
+    },
+    [filters, sessionLcCode],
+  );
+
+  /**
+   * Cancel (BtnCancel → CLEAR_DATA, RP_ALL.cs:7208-7225): the form's text boxes go blank and the report is dropped;
+   * the combo boxes (City, Area, Item Type) keep their selection. The dates keep their value, as on the Sales Report
+   * screen. The location box stays the session's outside head office (it is locked there).
+   */
+  const clear = useCallback(() => {
+    seq.current += 1;
+    setFiltersState((prev) => ({
+      ...prev,
+      lcCode: sessionLcCode === '00' ? '' : sessionLcCode,
+      coBook: '',
+      prCode: '',
+      grCode: '',
+      acCode: '',
+    }));
+    setResult(null);
+    setRanQuery(null);
     setError('');
-    if (filters.fromDate && filters.toDate && filters.fromDate > filters.toDate) {
-      setResult(null);
-      setRanQuery(null);
-      setError(REVERSED_DATES_MESSAGE);
-      return;
-    }
-    const query = buildQuery(filters, sessionLcCode);
-    const ticket = ++seq.current;
-    setBusy(true);
-    try {
-      const data = await get<PurchaseResult>(`/reports/purchase-report?${query}`);
-      if (ticket !== seq.current) return;
-      setResult(data);
-      setRanQuery(query);
-    } catch (e) {
-      if (ticket !== seq.current) return;
-      setResult(null);
-      setRanQuery(null);
-      setError(e instanceof ApiError ? e.body?.message || e.body?.error || e.message : 'failed');
-    } finally {
-      if (ticket === seq.current) setBusy(false);
-    }
-  }, [filters, sessionLcCode]);
+    setBusy(false);
+  }, [sessionLcCode]);
 
   const exportPath = useCallback(
     (ext: 'pdf' | 'xlsx' | 'csv'): string | null =>
@@ -143,6 +171,7 @@ export function usePurchaseReport(sessionLcCode: string): UsePurchaseReport {
     busy,
     ranQuery,
     run,
+    clear,
     print: () => open('pdf'),
     pdf,
     excel: () => open('xlsx'),

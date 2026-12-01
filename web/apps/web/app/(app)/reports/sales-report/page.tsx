@@ -7,6 +7,7 @@ import {
   type DesktopDateInputHandle,
 } from '../../../../components/DesktopDateInput';
 import { get } from '../../../../lib/api';
+import { openDocument } from '../../../../lib/openDocument';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import { BookPicker, type BookRow } from './BookPicker';
 import { ListField } from './ListField';
@@ -118,22 +119,23 @@ export default function SalesReportPage() {
     return to ? { fromDate: from, toDate: to } : null;
   };
   const start = (button: SalesButton) => {
-    if (!button.mode) return;
     const dates = commitDates();
     if (!dates) return;
+    // Cash/Bank Bill: "Please Select Book Code First And Try..." then the Book box (RP_ALL.cs:9808-9813).
+    if (button.requiresBook && !filters.bookCode.trim()) {
+      setBookMessage(button.requiresBook);
+      focusControl('Book');
+      return;
+    }
     if (button.prompt) setPrompt({ button, dates });
     else void report.run(button.mode, {}, dates);
   };
   const answer = (yes: boolean) => {
-    if (!prompt?.button.mode) return;
+    if (!prompt?.button.prompt) return;
     const { button, dates } = prompt;
     setPrompt(null);
     lastButton.current?.focus();
-    void report.run(
-      button.mode!,
-      button.prompt === 'order' ? { orderOnly: yes } : { returns: yes },
-      dates,
-    );
+    void report.run(button.mode, { [SALES_PROMPTS[button.prompt!].answer]: yes }, dates);
   };
 
   // Alt + the caption's mnemonic runs the button (the first one wins, as the duplicates cycle in WinForms).
@@ -143,7 +145,7 @@ export default function SalesReportPage() {
     const onKey = (event: KeyboardEvent) => {
       if (!event.altKey || event.ctrlKey || event.metaKey || !event.code.startsWith('Key')) return;
       const letter = event.code.slice(3);
-      const hit = SALES_BUTTONS.find((button) => button.mode && keyOf(button.caption) === letter);
+      const hit = SALES_BUTTONS.find((button) => keyOf(button.caption) === letter);
       if (!hit) return;
       event.preventDefault();
       startRef.current(hit);
@@ -384,6 +386,14 @@ export default function SalesReportPage() {
             >
               Excel
             </button>
+            <button
+              type="button"
+              className="ghost"
+              disabled={!report.ranQuery}
+              onClick={() => void report.download('pdf')}
+            >
+              Download PDF
+            </button>
           </div>
         </div>
         {report.error && (
@@ -421,7 +431,13 @@ export default function SalesReportPage() {
           Selectors ignored by this report: {ignored.join(', ')}
         </div>
       )}
-      {result && <SalesReportGrid report={result} onZoom={zoom} />}
+      {result && (
+        <SalesReportGrid
+          report={result}
+          onZoom={zoom}
+          onPrintBill={(print) => openDocument(`/api${print}`)}
+        />
+      )}
     </div>
   );
 }

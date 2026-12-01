@@ -8,7 +8,7 @@ import {
   type ApprovalModeSpec,
 } from './approvalLayouts.js';
 import { buildApprovalQuery, type NormalizedApprovalFilters } from './approvalQuery.js';
-import { reportTitle, runLayout } from './engine.js';
+import { levelKey, reportTitle, runLayout, sortRecords } from './engine.js';
 import {
   parseFlag,
   parseOnlySummary,
@@ -28,12 +28,13 @@ import {
 } from './orderLayouts.js';
 import {
   SALES_MODES,
-  SALES_SPECS,
+  SALES_SPECS as SALES_BASE_SPECS,
   type SalesFilterKey,
   type SalesMode,
   type SalesModeSpec,
   type SalesVariant,
 } from './salesLayouts.js';
+import { SALES_MORE_SPECS } from './salesMoreLayouts.js';
 import { buildOrderQuery } from './orderQuery.js';
 import { buildSalesQuery } from './salesQuery.js';
 import type {
@@ -54,6 +55,12 @@ import type {
 export { RpAllRequestError } from './filters.js';
 export type { RpAllFilters, RpAllSessionScope } from './filters.js';
 
+/** Every Sales Report button the web serves: the register templates and the seven further buttons (G53). */
+export const SALES_SPECS: Readonly<Record<SalesMode, SalesModeSpec>> = {
+  ...SALES_BASE_SPECS,
+  ...SALES_MORE_SPECS,
+};
+
 export interface RpAllRequest {
   branch: RpAllBranch;
   mode: SalesMode | OrderMode;
@@ -63,7 +70,15 @@ export interface RpAllRequest {
   orderOnly: boolean;
   /** The desktop's Yes/No prompt "Only Design Summery Report.." answered Yes (Order branch). */
   onlySummary: boolean;
+  /** The desktop's Yes/No prompt "Wh Sales Bill Print" answered Yes (Wh Summ, RP_ALL.cs:11009). */
+  billPrint?: boolean;
   filters: RpAllFilters;
+}
+
+/** A row of a bill-print button and the API path that prints its voucher (the screen opens it under /api). */
+export interface RpAllBill {
+  voucherKey: string;
+  print: string;
 }
 
 export interface RpAllResult {
@@ -84,6 +99,10 @@ export interface RpAllResult {
   filters: RpAllFilters;
   /** Filters the request carried that this button's formula does not use (the desktop ignores them too). */
   ignoredFilters: (SalesFilterKey | OrderFilterKey)[];
+  /** Double-click on a row opens its sale voucher (Sales register modes only). */
+  zoom?: boolean;
+  /** Bill-print buttons (Sales Bill, Cash/Bank Bill, Wh Summ "Wh Sales Bill Print"): one print per row. */
+  bills?: RpAllBill[];
   cite: string;
 }
 
@@ -115,6 +134,7 @@ function parseSalesRequest(
   const spec = SALES_SPECS[mode];
   const returns = parseFlag(query, 'returns');
   const orderOnly = parseFlag(query, 'orderOnly');
+  const billPrint = parseFlag(query, 'billPrint');
   if (returns && !spec.returnPrompt)
     throw new RpAllRequestError('invalid-mode', `${spec.caption} has no sales-return variant`, {
       field: 'returns',
@@ -123,15 +143,15 @@ function parseSalesRequest(
     throw new RpAllRequestError('invalid-mode', `${spec.caption} has no order-only prompt`, {
       field: 'orderOnly',
     });
+  if (billPrint && !spec.billPrompt)
+    throw new RpAllRequestError('invalid-mode', `${spec.caption} has no bill-print prompt`, {
+      field: 'billPrint',
+    });
   const filters = parseRpAllFilters(query, session);
-  const lacking = spec.templateLacks.filter((key) => filters[key] !== undefined);
-  if (lacking.length)
-    throw new RpAllRequestError(
-      'filter-not-in-template',
-      `${spec.caption}: the desktop template has no party master, so ${lacking.join(', ')} cannot be applied`,
-      { fields: lacking },
-    );
-  return { mode, returns, orderOnly, onlySummary: false, filters };
+  // Cash/Bank Bill refuses before it runs when the Book box is blank (RP_ALL.cs:9808-9813).
+  if (spec.requiresBook && filters.coBook === undefined)
+    throw new RpAllRequestError('book-required', spec.requiresBook, { field: 'bookCode' });
+  return { mode, returns, orderOnly, onlySummary: false, billPrint, filters };
 }
 
 function parseOrderRequest(
@@ -179,8 +199,10 @@ export function parseRpAllRequest(
   return { branch, ...base };
 }
 
-function variantOf(spec: SalesModeSpec, returns: boolean): SalesVariant {
-  return returns && spec.ret ? spec.ret : spec.sale;
+function variantOf(spec: SalesModeSpec, request: Pick<RpAllRequest, 'returns' | 'billPrint'>) {
+  if (request.billPrint && spec.bill) return { variant: spec.bill, isReturn: false };
+  if (request.returns && spec.ret) return { variant: spec.ret, isReturn: true };
+  return { variant: spec.sale, isReturn: false };
 }
 
 function presentFilters(filters: RpAllFilters): (SalesFilterKey | OrderFilterKey)[] {
@@ -196,7 +218,7 @@ export function shapeSalesResult(
   records: readonly RpAllRecord[],
 ): RpAllResult {
   const spec = SALES_SPECS[request.mode as SalesMode];
-  const variant = variantOf(spec, request.returns);
+  const { variant, isReturn } = variantOf(spec, request);
   const layout = variant.layout;
   const derived: RpAllRecord[] = records.map((record) =>
     variant.derive
@@ -204,19 +226,27 @@ export function shapeSalesResult(
       : record,
   );
   const result = runLayout(layout, derived);
+  const bills: RpAllBill[] | undefined = variant.printPath
+    ? sortRecords(layout, derived).flatMap((record) => {
+        const print = variant.printPath!(record);
+        const voucherKey = levelKey(record, layout.keys.voucher);
+        return print && voucherKey !== null ? [{ voucherKey, print }] : [];
+      })
+    : undefined;
   return {
     branch: request.branch,
     mode: request.mode,
     caption: spec.caption,
-    variant: request.returns && spec.ret ? 'return' : 'sale',
-    template: layout.template,
+    variant: isReturn ? 'return' : 'sale',
+    template: variant.templateOf ? variant.templateOf(derived) : layout.template,
     title: reportTitle(layout.titlePrefix, request.filters.fromDate, request.filters.toDate),
     columns: [...layout.columns],
     groups: result.groups,
     groupLevels: layout.groups.map((g) => ({
       key: g.key,
       subtotal: g.subtotal,
-      ...(g.subtotalCaption ? { subtotalCaption: g.subtotalCaption } : {}),
+      // A blank caption is kept: WhSalesIsuRec's entry-type footer prints its sums with no caption.
+      ...(g.subtotalCaption !== undefined ? { subtotalCaption: g.subtotalCaption } : {}),
     })),
     rows: result.rows,
     totals: result.totals,
@@ -225,6 +255,8 @@ export function shapeSalesResult(
     voucherCount: result.voucherCount,
     filters: request.filters,
     ignoredFilters: presentFilters(request.filters).filter((key) => !spec.filters.includes(key)),
+    zoom: spec.zoom === true,
+    ...(bills ? { bills } : {}),
     cite: variant.cite,
   };
 }
@@ -248,7 +280,7 @@ export async function fetchSalesRecords(
   request: RpAllRequest,
 ): Promise<RpAllRecord[]> {
   const spec = SALES_SPECS[request.mode as SalesMode];
-  const variant = variantOf(spec, request.returns);
+  const { variant } = variantOf(spec, request);
   const query = buildSalesQuery({
     shape: variant.query,
     scope: session,
@@ -455,7 +487,12 @@ export interface ApprovalResult {
   title: string;
   columns: RpAllColumn[];
   groups: RpAllGroup[];
-  groupLevels: { key: string; subtotal: 'header' | 'footer' | 'none'; subtotalCaption?: string }[];
+  groupLevels: {
+    key: string;
+    subtotal: 'header' | 'footer' | 'none';
+    subtotalCaption?: string;
+    headerSuppressed?: boolean;
+  }[];
   rows: RpAllRow[];
   totals: Record<string, number>;
   grandTotal: boolean;
@@ -558,6 +595,7 @@ export function shapeApprovalResult(
       key: g.key,
       subtotal: g.subtotal,
       ...(g.subtotalCaption ? { subtotalCaption: g.subtotalCaption } : {}),
+      ...(g.headerSuppressed ? { headerSuppressed: true } : {}),
     })),
     rows: result.rows,
     totals: result.totals,

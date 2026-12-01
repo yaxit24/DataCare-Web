@@ -90,14 +90,20 @@ async function openReport(page) {
   await page.getByRole('heading', { name: 'Purchase Rpt', exact: true }).waitFor();
 }
 
+/** U106: each PanelPurc button runs its own report on click (RP_ALL.cs:5021-5130), as on the desktop. */
+const modeButton = (page, mode) =>
+  page.locator('[data-panel="purc"]').getByRole('button', {
+    name: MODES.find(([value]) => value === mode)[1],
+    exact: true,
+  });
+
 async function runMode(page, mode, expectedStatus = 200) {
-  await field(page, 'mode').selectOption(mode);
   const [response] = await Promise.all([
     page.waitForResponse((r) => {
       const url = new URL(r.url());
       return url.pathname === `/api${API}` && r.request().method() === 'GET';
     }),
-    button(page, 'Run').click(),
+    modeButton(page, mode).click(),
   ]);
   assert.equal(response.status(), expectedStatus, await response.text());
   if (expectedStatus === 200) await reportGrid(page).waitFor();
@@ -177,7 +183,8 @@ export const purchaseReport = {
   ],
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: {
-    MsDataType: 'catalogue default (neither A nor B); dedicated filter cases provision A/B books',
+    MsDataType:
+      'the server session type (B10); catalogue sessions are All (C); the A/B predicate is proved by purchaseReport.test.ts',
     masters:
       'cases add product codes and distinct city/area values; vouchers always use real screens',
   },
@@ -190,22 +197,23 @@ export const purchaseReport = {
       async (ctx) => {
         const { page } = await ctx.session();
         await openReport(page);
-        const primaries = (await page.locator('main button.primary').allInnerTexts()).map((x) =>
-          x.trim(),
-        );
-        assert.deepEqual(primaries, ['Run']);
+        // U106: PanelPurc's seven buttons in tab order (RP_ALL.cs:5021-5130), no mode list and no Run, and the
+        // bottom panel's &Print, &Cancel and E&xit (RP_ALL.cs:4284-4343).
+        assert.equal(await field(page, 'mode').count(), 0, 'no mode drop-down');
+        assert.equal(await button(page, 'Run').count(), 0, 'no Run button');
         assert.deepEqual(
-          await field(page, 'mode')
-            .locator('option')
-            .evaluateAll((options) => options.map((o) => [o.value, o.textContent.trim()])),
-          MODES,
+          (await page.locator('[data-panel="purc"] button').allInnerTexts()).map((x) => x.trim()),
+          MODES.map(([, label]) => label),
         );
+        for (const name of ['Print', 'Cancel', 'Exit'])
+          assert.equal(await button(page, name).isVisible(), true, name);
         for (const id of ['from', 'to', 'location', 'book', 'party', 'city', 'area'])
           assert.equal(await field(page, id).count(), 1, `${id} selector`);
         await ctx.shot(page, 'entry-defaults');
         return {
-          observation: 'opened from Reports navigation; one Run; seven RP_ALL purchase commands',
-          expected: { modes: MODES, primary: 'Run' },
+          observation:
+            'opened from Reports navigation; seven RP_ALL purchase buttons; Print, Cancel, Exit',
+          expected: { modes: MODES, bottom: ['Print', 'Cancel', 'Exit'] },
         };
       },
     ),
@@ -475,7 +483,7 @@ export const purchaseReport = {
         const before = await purchase.counts(ctx);
         await field(page, 'from').fill('2026-12-31');
         await field(page, 'to').fill('2026-01-01');
-        await button(page, 'Run').click();
+        await modeButton(page, 'report').click();
         // Next's route announcer is a second role=alert on every page; address the screen's own.
         const alert = page.locator('[role="alert"][data-testid="purchase-report-error"]');
         await alert.waitFor();
@@ -773,11 +781,83 @@ export const purchaseReport = {
           assert.equal(await field(page, id).evaluate((el) => el === document.activeElement), true);
           if (index < order.length - 1) await field(page, id).press('Enter');
         }
-        const response = page.waitForResponse((r) => new URL(r.url()).pathname === `/api${API}`);
+        // RP_ALL.cs:7562-7569: Enter on Item Type tabs on, to the first PanelPurc button; Enter there runs it.
         await field(page, 'item-type').press('Enter');
+        assert.equal(
+          await modeButton(page, 'report').evaluate((el) => el === document.activeElement),
+          true,
+          'Enter on Item Type reaches Purc Report',
+        );
+        const response = page.waitForResponse((r) => new URL(r.url()).pathname === `/api${API}`);
+        await page.keyboard.press('Enter');
         assert.equal((await response).status(), 200);
         await ctx.shot(page, 'keyboard-run');
-        return { observation: `keyboard order ${order.join(' → ')} → Run`, expected: { order } };
+        return {
+          observation: `keyboard order ${order.join(' → ')} → Purc Report`,
+          expected: { order },
+        };
+      },
+    ),
+    C(
+      'filters.group-purc-city-area',
+      'T02',
+      'read-only',
+      'B103: RP_ALL.cs:12175 btnGroupPurc appends {AC_MAST.AC_CITY} and {AC_MAST.AC_AREA}; the web applies them through the voucher party master',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await openReport(page);
+        await prepareFilterMasters(ctx);
+        await createPair(ctx, page);
+        await openReport(page);
+        const totalOf = async (patch) => {
+          if (patch) await field(page, patch[0]).selectOption({ label: patch[1] });
+          const response = await runMode(page, 'group');
+          const grand = (await response.json()).table.lines.at(-1);
+          assert.equal(grand._band, 'Total:');
+          if (patch) await field(page, patch[0]).selectOption('');
+          return Number(grand.lineNetAmt);
+        };
+        await page.reload();
+        await page.getByRole('heading', { name: 'Purchase Rpt', exact: true }).waitFor();
+        const all = await totalOf(null);
+        const surat = await totalOf(['city', 'SURAT']);
+        const mumbai = await totalOf(['city', 'MUMBAI']);
+        const adajan = await totalOf(['area', 'ADAJAN']);
+        assert.ok(surat > 0 && mumbai > 0, 'both cities have purchases');
+        assert.ok(surat + mumbai <= all + 0.005, 'the city split never exceeds the whole');
+        assert.equal(adajan, surat, 'ADAJAN is the SURAT party');
+        return {
+          observation: `Group Purc net: all ${all}, SURAT ${surat}, MUMBAI ${mumbai}, ADAJAN ${adajan}`,
+          expected: 'City and Area narrow Group Purc instead of refusing it',
+        };
+      },
+    ),
+    C(
+      'actions.cancel-and-exit',
+      'T17',
+      'read-only',
+      'U106: RP_ALL.cs:7271-7274 BtnCancel → CLEAR_DATA (:7208-7225 text boxes blank, combos kept); RP_ALL.cs:7227-7230 BtnExit closes',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await openReport(page);
+        await prepareFilterMasters(ctx);
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await page.reload();
+        await page.getByRole('heading', { name: 'Purchase Rpt', exact: true }).waitFor();
+        await field(page, 'party').fill(PARTIES.local.code);
+        await field(page, 'city').selectOption({ label: 'SURAT' });
+        await runMode(page, 'register');
+        await button(page, 'Cancel').click();
+        assert.equal(await reportGrid(page).count(), 0, 'Cancel drops the report');
+        assert.equal(await field(page, 'party').inputValue(), '', 'text boxes are cleared');
+        assert.equal(await field(page, 'city').inputValue(), 'SURAT', 'combo selections stay');
+        await button(page, 'Exit').click();
+        await page.waitForURL((url) => !url.pathname.startsWith(ROUTE));
+        return {
+          observation:
+            'Cancel cleared the text boxes and the grid, kept City; Exit left the screen',
+          expected: { cleared: ['party'], kept: ['city'] },
+        };
       },
     ),
     C(

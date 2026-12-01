@@ -485,12 +485,17 @@ const lines = (vs: Voucher[]) => vs.flatMap((v) => v.lines);
         `/reports/purchase-report?fromDate=${FROM}&toDate=${TO}&lcCode=02`,
       );
       expect(locked.statusCode).toBe(409);
-      const lacks = await get(
+      // B103: Group Purc applies City through the voucher's party master (RP_ALL.cs:12175 btnGroupPurc):
+      // only Party C1 (SURAT) remains, its purchase V1 and its return V3, raw line amounts (PurcGroupWise).
+      const surat = await get(
         'printer',
         `/reports/purchase-report?fromDate=${FROM}&toDate=${TO}&mode=group&city=SURAT`,
       );
-      expect(lacks.statusCode).toBe(400);
-      expect(lacks.json().error).toBe('filter-not-in-template');
+      expect(surat.statusCode, surat.body).toBe(200);
+      const suratTotals = surat.json().table.lines.at(-1);
+      expect(suratTotals._band).toBe('Total:');
+      expect(suratTotals.lineNetAmt).toBe((113836 + 5000).toFixed(2));
+      expect(suratTotals.nwt).toBe((20 + 10).toFixed(3));
       const mode = await get('printer', `/reports/purchase-report?mode=nope`);
       expect(mode.statusCode).toBe(400);
       expect(mode.json().error).toBe('invalid-mode');

@@ -1760,6 +1760,26 @@ export const orderReportRp = {
     ),
 
     desiredCase(
+      'output.pdf',
+      'T16',
+      'output',
+      'G54: RP_ALL.cs:8413-8425 opens the Crystal preview of the order template; D8 prints the same content as a web PDF',
+      { download: 'PDF of the run result', right: 'Print' },
+      async ({ ctx, page }) => {
+        await withFixture(ctx, async () => {
+          await runMode(page, 'report');
+          const [download] = await Promise.all([
+            page.waitForEvent('download', { timeout: 60_000 }),
+            page.getByRole('button', { name: 'Download PDF', exact: true }).click(),
+          ]);
+          assert.equal(await download.failure(), null);
+          const chunks = [];
+          for await (const chunk of await download.createReadStream()) chunks.push(chunk);
+          assert.equal(Buffer.concat(chunks).subarray(0, 5).toString(), '%PDF-');
+        });
+      },
+    ),
+    desiredCase(
       'output.grid-export-print-match',
       'T16',
       'output',
