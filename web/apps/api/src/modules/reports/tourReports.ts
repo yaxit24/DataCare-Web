@@ -1,4 +1,5 @@
 import { round } from '@datacare/core';
+import { businessToday } from '../shared/businessClock.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import { applyFilters } from './reportFilters.js';
 import type { ListReport, ReportScope } from './reports.js';
@@ -21,7 +22,6 @@ const isoDate = (v: unknown): string | null => {
   const d = v instanceof Date ? v : new Date(String(v));
   return Number.isFinite(d.getTime()) ? d.toISOString().slice(0, 10) : null;
 };
-const todayIso = (): string => new Date().toISOString().slice(0, 10);
 
 function statusFrom(v: unknown): TourStatus {
   const s = String(v ?? '')
@@ -96,7 +96,7 @@ async function tourVoucherReport(
   options: { status?: unknown; employeeCode?: unknown; onlyTagged?: unknown },
 ): Promise<ListReport> {
   const fromDate = s.fromDate ?? '2020-01-01';
-  const toDate = s.toDate ?? todayIso();
+  const toDate = s.toDate ?? businessToday();
   const status = statusFrom(options.status);
   const onlyTagged = flagFrom(options.onlyTagged, true);
 
@@ -192,7 +192,7 @@ async function tourItemWiseReport(
   options: { employeeCode?: unknown },
 ): Promise<ListReport> {
   const fromDate = s.fromDate ?? '2020-01-01';
-  const toDate = s.toDate ?? todayIso();
+  const toDate = s.toDate ?? businessToday();
 
   return withTxBudget(prisma, s.tenantId, 'read', async (tx: any) => {
     const params: unknown[] = [s.coCode, s.lcCode ?? '', s.coYear ?? '', fromDate, toDate];
@@ -290,7 +290,7 @@ export async function tourTagReport(
     issueNo?: unknown;
   } = {},
 ): Promise<ListReport> {
-  const toDate = s.toDate ?? todayIso();
+  const toDate = s.toDate ?? businessToday();
   const status = statusFrom(options.status);
   const onlyTagged = flagFrom(options.onlyTagged, true);
 

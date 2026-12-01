@@ -1,4 +1,5 @@
 import { isEditionCode, type EditionPolicy } from '@datacare/core';
+import { businessTimeZone, businessTimeZoneProblems } from '../shared/businessClock.js';
 
 export interface RuntimeConfig {
   isProduction: boolean;
@@ -16,6 +17,12 @@ export interface RuntimeConfig {
    * Lite is the edition being completed, so the menus of Basic and above stay behind Beta until their turn.
    */
   edition: EditionPolicy;
+  /**
+   * The IANA zone of the shop's clock (B37, WP-X3): BUSINESS_TIME_ZONE, else PRINT_TIME_ZONE, else Asia/Kolkata. Every
+   * voucher date, VCH_TIME and audit stamp is read in it (modules/shared/businessClock.ts). An unknown zone refuses
+   * start-up in every environment, so the server never stamps a shifted clock.
+   */
+  businessTimeZone: string;
 }
 
 const DEFAULT_DEV_SECRET = 'dev-secret-change-me';
@@ -63,6 +70,8 @@ export function resolveRuntimeConfig(env: NodeJS.ProcessEnv = process.env): Runt
   const editionCode = env.APP_EDITION?.trim().toUpperCase() || 'L';
   if (!isEditionCode(editionCode)) problems.push('APP_EDITION must be one of L, B, S, U, P, A, E');
 
+  problems.push(...businessTimeZoneProblems(env));
+
   if (isProduction) {
     if (!env.DATABASE_URL?.trim()) problems.push('DATABASE_URL is required');
     if (!suppliedSecret) problems.push('JWT_SECRET is required');
@@ -95,6 +104,7 @@ export function resolveRuntimeConfig(env: NodeJS.ProcessEnv = process.env): Runt
       code: isEditionCode(editionCode) ? editionCode : 'L',
       beta: isEnabled(env.APP_EDITION_BETA),
     },
+    businessTimeZone: businessTimeZone(env),
   };
 }
 

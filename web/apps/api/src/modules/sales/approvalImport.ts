@@ -1,4 +1,5 @@
 import { roundHalfEven, toIsoDate, type LabourType } from '@datacare/core';
+import { businessToday } from '../shared/businessClock.js';
 import { legacyLabourModeFor } from '../shared/labourDesktop.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import { formatVoucherNo } from '../vouchers/numbering.js';
@@ -17,20 +18,6 @@ type Scope = { tenantId: string; coCode: string; lcCode: string };
 type Row = Record<string, any>;
 const text = (value: unknown): string => String(value ?? '').trim();
 const num = (value: unknown): number => Number(value ?? 0) || 0;
-
-/**
- * The desktop's MsSysDate: the working date the rate view was loaded for at login (MS_OPNCOMP.cs:1366-1386,
- * MDI_FORM.cs:14297-14302), i.e. today, never the voucher date. The web has no separate session system date, so it
- * is the server's today in the shop's zone (as the Stock Report's system date, stockReport/index.ts todayIso).
- */
-export function systemDateIso(now: Date = new Date()): string {
-  const zone = process.env.PRINT_TIME_ZONE?.trim() || 'Asia/Kolkata';
-  try {
-    return new Intl.DateTimeFormat('en-CA', { timeZone: zone }).format(now);
-  } catch {
-    return now.toISOString().slice(0, 10);
-  }
-}
 
 /** One row of the Apr No help: VchNoL, VchDateL, PartyNameL, TagQtyM, YearL, BookL (TR_SALE.cs:20565). */
 export interface SaleApprovalHelpRow {
@@ -130,7 +117,9 @@ export async function saleApprovalImport(
   }
   const year = text(query.year);
   const book = text(query.book);
-  const rateDate = systemDateIso();
+  // The desktop's MsSysDate: the working date the rate view was loaded for at login (MS_OPNCOMP.cs:1366-1386,
+  // MDI_FORM.cs:14297-14302), i.e. today in the shop, never the voucher date.
+  const rateDate = businessToday();
   return withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => {
     const details: Row[] = await tx.$queryRawUnsafe(
       `SELECT a.*,i."IT_NAME" it_name,i."GR_CODE" rate_gr

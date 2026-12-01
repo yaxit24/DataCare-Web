@@ -125,3 +125,38 @@ describe('desktop edition (N171)', () => {
     );
   });
 });
+
+describe('business time zone (B37, WP-X3)', () => {
+  it('defaults to Asia/Kolkata and reads BUSINESS_TIME_ZONE, then PRINT_TIME_ZONE', () => {
+    expect(resolveRuntimeConfig({ NODE_ENV: 'development' }).businessTimeZone).toBe('Asia/Kolkata');
+    expect(
+      resolveRuntimeConfig({ NODE_ENV: 'development', PRINT_TIME_ZONE: 'Asia/Kathmandu' })
+        .businessTimeZone,
+    ).toBe('Asia/Kathmandu');
+    expect(
+      resolveRuntimeConfig({
+        NODE_ENV: 'development',
+        BUSINESS_TIME_ZONE: 'Asia/Dubai',
+        PRINT_TIME_ZONE: 'Asia/Kathmandu',
+      }).businessTimeZone,
+    ).toBe('Asia/Dubai');
+  });
+
+  it.each([
+    ['BUSINESS_TIME_ZONE', 'Mars/Olympus'],
+    ['PRINT_TIME_ZONE', 'UTC+5:30'],
+  ])('refuses to start with an unknown %s instead of falling back', (name, zone) => {
+    for (const NODE_ENV of ['development', 'production']) {
+      const env = {
+        NODE_ENV,
+        DATABASE_URL: 'postgresql://db',
+        JWT_SECRET: 'a-random-production-key-with-more-than-32-characters',
+        [name]: zone,
+      };
+      expect(() => resolveRuntimeConfig(env)).toThrow(RuntimeConfigError);
+      expect(() => resolveRuntimeConfig(env)).toThrow(
+        `${name} must be an IANA time zone the runtime knows (got ${zone})`,
+      );
+    }
+  });
+});

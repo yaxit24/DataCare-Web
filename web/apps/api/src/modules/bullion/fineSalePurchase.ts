@@ -1,5 +1,6 @@
 import { gstSplit, toIsoDate } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
+import { voucherDate } from '../shared/businessClock.js';
 import { resolveTaxPolicyTx } from '../shared/taxPolicy.js';
 import { gstTaxRows } from '../shared/taxDataRows.js';
 import { formatVoucherNo, nextVoucherNoTx, type VoucherScope } from '../vouchers/numbering.js';
@@ -196,7 +197,7 @@ export async function createFineSalePurchase(
 
     const no = context?.forceVchNo ?? (await nextVoucherNoTx(tx, input.scope));
     const key = keyOf(input.scope, no, book);
-    const vchDate = input.vchDate ? new Date(input.vchDate) : new Date();
+    const vchDate = voucherDate(input.vchDate);
 
     // Balanced ledger (money) + metal fine-weight leg (DR=CR=0, never unbalances money).
     const base = { ...key, VCH_TYPE: vchType };

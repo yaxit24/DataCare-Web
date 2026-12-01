@@ -1,4 +1,5 @@
 import { roundHalfEven, vbVal } from '@datacare/core';
+import { businessToday } from '../shared/businessClock.js';
 import { insertRowTx } from '../posting/posting.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import { resolveSettingsBehaviorTx } from '../shared/settingsBehavior.js';
@@ -354,7 +355,7 @@ export async function tagPrintStock(
   // C.STK_DATE <= today (:5578); the web keeps STK_DATE as ISO text, a text it cannot read passes.
   add(
     `(s."STK_DATE" !~ '^\\d{4}-\\d{2}-\\d{2}' OR substr(s."STK_DATE",1,10) <= ?)`,
-    new Date().toISOString().slice(0, 10),
+    businessToday(),
   );
   return withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => {
     const rows: any[] = await tx.$queryRawUnsafe(

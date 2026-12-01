@@ -3,42 +3,39 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { del, get, postCommand, ApiError } from '../../../../lib/api';
 import { useIdempotencyKey } from '../../../../lib/idempotencyKey';
-import { LookupPicker } from '../../../../components/LookupPicker';
 import { PartyBalance } from '../../../../components/PartyBalance';
-import { useGridKeyboard } from '../../../../components/GridKeyboard';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import { useFormRights } from '../../../../lib/formRights';
+import { OPENING_AMOUNT_ID } from './billGridKeys';
+import { BillGrid } from './BillGrid';
+import {
+  BILL_COLUMNS,
+  asBill,
+  billTotals,
+  blankBill,
+  fixed,
+  isBlank,
+  n,
+  type Bill,
+  type BillRow,
+} from './bills';
+import { PartyCodeBox } from './PartyCodeBox';
 import { useOpeningContra } from './useOpeningContra';
+import { useOpeningCursor } from './useOpeningCursor';
 
 /**
  * Party Opening (desktop TR_AC_OPBL). One opening per party: the amount, gold fine and silver fine, each Cr or Dr
  * (the combos default to Cr, TR_AC_OPBL.cs:2232-2239). Save rewrites the party's opening and its ledger legs; the list
  * on the right is the desktop's opening list by balance type (:2299-2311). Picking a party or a list row reloads it.
+ *
+ * The form opens with the cursor in Party Code (:2248). Enter on a code that exists reads the party (DISPLAY_DATA) and
+ * enters the bill grid (:3015-3030), in the locked code of a loaded opening too, where it reads the party again and drops
+ * what was typed since (:2959-3030); a party chosen from the help list is loaded and the cursor stays in Party Code
+ * (:3007-3014), as it does after a row of the opening list (:3250-3256). A loaded opening locks the code (:2621-2622,
+ * B110), and Save, Delete and Cancel clear the screen (CLEAR_DATA, :2474-2524). The tab order is the desktop's: Party
+ * Code, the bill grid, the three heads, the buttons (TabIndex 0-8, :1229-1455), so the grid sits under the code.
  */
 type CrDr = 'C' | 'D';
-/** One bill-wise row (TR_AC_OPBL MSG columns 1-18). Numbers are kept as typed text until save. */
-interface Bill {
-  key: number;
-  vchNo: string;
-  vchDate: string;
-  billNo: string;
-  crDays: string;
-  itemDesc: string;
-  itType: string;
-  grossWt: string;
-  netWt: string;
-  ghatWt: string;
-  touch: string;
-  wastage: string;
-  goldFine: string;
-  silverFine: string;
-  dmPcs: string;
-  dmWt: string;
-  dmAmt: string;
-  amount: string;
-  sign: string;
-}
-type BillField = Exclude<keyof Bill, 'key'>;
 interface Opening {
   acCode: string;
   acName: string | null;
@@ -49,7 +46,7 @@ interface Opening {
   goldSign: CrDr;
   silver: number;
   silverSign: CrDr;
-  bills: Record<BillField, string | number | null>[];
+  bills: BillRow[];
   billDate: string | null;
 }
 interface Form {
@@ -72,99 +69,6 @@ interface OpeningList {
   totalCr: number;
   totalDr: number;
 }
-
-/** The grid's columns in desktop order (MSG_CLEAR, TR_AC_OPBL.cs:1562-1675). */
-const BILL_COLUMNS: { field: BillField; label: string; width: number; num?: number }[] = [
-  { field: 'vchNo', label: 'VchNo', width: 70 },
-  { field: 'vchDate', label: 'VchDate', width: 130 },
-  { field: 'billNo', label: 'BillNo', width: 70 },
-  { field: 'crDays', label: 'Days', width: 50, num: 0 },
-  { field: 'itemDesc', label: 'Item Name', width: 140 },
-  { field: 'itType', label: 'ItType', width: 50 },
-  { field: 'grossWt', label: 'GrWt', width: 80, num: 3 },
-  { field: 'netWt', label: 'NetWt', width: 80, num: 3 },
-  { field: 'ghatWt', label: 'GhtWt', width: 70, num: 2 },
-  { field: 'touch', label: 'Touch', width: 60, num: 2 },
-  { field: 'wastage', label: 'West%', width: 60, num: 2 },
-  { field: 'goldFine', label: 'Gold Fine', width: 80, num: 3 },
-  { field: 'silverFine', label: 'Silver Fine', width: 80, num: 3 },
-  { field: 'dmPcs', label: 'DmPcs', width: 55, num: 0 },
-  { field: 'dmWt', label: 'DmWt', width: 65, num: 2 },
-  { field: 'dmAmt', label: 'DmAmt', width: 80, num: 2 },
-  { field: 'amount', label: 'Amount', width: 100, num: 2 },
-  { field: 'sign', label: 'Cr/Dr', width: 50 },
-];
-let billKey = 0;
-const blankBill = (vchDate = '', itType = 'A'): Bill => ({
-  key: (billKey += 1),
-  vchNo: '',
-  vchDate,
-  billNo: '',
-  crDays: '',
-  itemDesc: '',
-  itType,
-  grossWt: '',
-  netWt: '',
-  ghatWt: '',
-  touch: '',
-  wastage: '',
-  goldFine: '',
-  silverFine: '',
-  dmPcs: '',
-  dmWt: '',
-  dmAmt: '',
-  amount: '',
-  sign: 'C',
-});
-const n = (v: string) => Number(v || 0) || 0;
-const fixed = (v: number, places: number) => (v ? v.toFixed(places) : '');
-/**
- * CommPassTotal (TR_AC_OPBL.cs:1855-1883): a G row's gold fine and an S row's silver fine are the net weight times
- * (touch + wastage) / 100, or the net weight when touch is blank. A gross weight fills a blank net weight (case 7).
- */
-function recalc(b: Bill, changed: BillField): Bill {
-  const next = { ...b };
-  if (changed === 'grossWt' && !n(next.netWt)) next.netWt = next.grossWt;
-  if (['grossWt', 'netWt', 'touch', 'wastage', 'itType'].includes(changed)) {
-    const fine = n(next.touch)
-      ? (n(next.netWt) * (n(next.touch) + n(next.wastage))) / 100
-      : n(next.netWt);
-    if (next.itType === 'G') next.goldFine = fixed(fine, 3);
-    if (next.itType === 'S') next.silverFine = fixed(fine, 3);
-  }
-  return next;
-}
-const isBlank = (b: Bill) =>
-  ![b.vchNo, b.billNo, b.itemDesc].some((v) => v.trim()) &&
-  ![b.grossWt, b.netWt, b.goldFine, b.silverFine, b.amount, b.dmWt].some((v) => n(v));
-/** MSG_TOT_FILL: Cr rows add and Dr rows subtract; gold only from G rows, silver only from S rows. */
-function billTotals(bills: Bill[]) {
-  const t = { grossWt: 0, netWt: 0, goldFine: 0, silverFine: 0, dmWt: 0, dmAmt: 0, amount: 0 };
-  for (const b of bills) {
-    const k = b.sign === 'D' ? -1 : 1;
-    t.grossWt += k * n(b.grossWt);
-    t.netWt += k * n(b.netWt);
-    if (b.itType === 'G') t.goldFine += k * n(b.goldFine);
-    if (b.itType === 'S') t.silverFine += k * n(b.silverFine);
-    t.dmWt += k * n(b.dmWt);
-    t.dmAmt += k * n(b.dmAmt);
-    t.amount += k * n(b.amount);
-  }
-  return t;
-}
-const asBill = (r: Record<BillField, string | number | null>): Bill => {
-  const b = blankBill();
-  for (const c of BILL_COLUMNS) {
-    const v = r[c.field];
-    b[c.field] =
-      v === null || v === undefined
-        ? ''
-        : c.num !== undefined
-          ? fixed(Number(v), c.num)
-          : String(v);
-  }
-  return b;
-};
 
 const EMPTY: Form = { amount: '', sign: 'C', gold: '', goldSign: 'C', silver: '', silverSign: 'C' };
 const DELETE_CONFIRM = 'Are You Sure To Delete This Record now?'; // TR_AC_OPBL.cs:2870
@@ -225,35 +129,13 @@ export default function PartyOpeningPage() {
   const [list, setList] = useState<OpeningList | null>(null);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  // Bumped after a save or delete so the balance bar reads the party's new ledger balance.
-  const [balanceKey, setBalanceKey] = useState(0);
   const [bills, setBills] = useState<Bill[]>([blankBill()]);
+  const { partyBox, billsBox, toParty, toGrid } = useOpeningCursor();
   const router = useRouter();
   useOpeningContra((text) => setMsg({ kind: 'err', text }));
   const { canPrint } = useFormRights('Cash / Bank/Account Opening Bal');
   const saveRef = useRef<HTMLButtonElement>(null);
   const [billDate, setBillDate] = useState('');
-  // Desktop grids are keyboard-driven (TEXT_ENTRY_KeyDown, TR_AC_OPBL.cs:3034-3142): arrows move between cells,
-  // Enter advances and adds a row after the last cell of the last row, Ctrl/Cmd+D removes a row.
-  const handleGridKey = useGridKeyboard({
-    rowCount: bills.length,
-    columnCount: BILL_COLUMNS.length,
-    onAppendRow: () =>
-      setBills((rows) => [...rows, blankBill(billDate, rows[rows.length - 1]?.itType || 'A')]),
-    onRemoveRow: (row) => {
-      setBills((rows) =>
-        rows.length === 1 ? [blankBill(billDate)] : rows.filter((_, i) => i !== row),
-      );
-      return true;
-    },
-    onEscape: () => {},
-  });
-  // TR_AC_OPBL.cs:2905-2916 (TR_AC_OPBL_KeyPress): every typed character is upper-cased and an apostrophe is swallowed.
-  const TEXT_FIELDS: BillField[] = ['vchNo', 'billNo', 'itemDesc'];
-  const setBill = (i: number, field: BillField, raw: string) => {
-    const value = TEXT_FIELDS.includes(field) ? raw.toUpperCase().replace(/'/g, '') : raw;
-    setBills((rows) => rows.map((b, j) => (j === i ? recalc({ ...b, [field]: value }, field) : b)));
-  };
   const filledBills = bills.filter((b) => !isBlank(b));
   const totals = billTotals(filledBills);
   const fromBills = filledBills.length > 0;
@@ -270,18 +152,23 @@ export default function PartyOpeningPage() {
     void loadList(balanceType);
   }, [balanceType, loadList]);
 
-  const open = useCallback(async (code: string) => {
+  // `moveCursor` puts the cursor once the opening shows: in the bill grid after Enter on the code (:3015-3030), in Party Code
+  // after a party chosen from the help list (:3007-3014) or a row of the opening list (MSG_AC_DoubleClick, :3250-3256).
+  // The code changes with the opening, once the read has worked. A failed read leaves the party that is on the screen with
+  // its own code, so a Save cannot write that opening under the party that was asked for.
+  const open = useCallback(async (code: string, moveCursor: () => void) => {
     const ac = code.trim();
-    setAcCode(ac);
     if (!ac) return;
     setBusy(true);
     try {
       const o = await get<Opening>(`/ac-opbl/${encodeURIComponent(ac)}`);
+      setAcCode(ac);
       setLoaded(o);
       setForm(asForm(o));
       const date = o.billDate ?? '';
       setBillDate(date);
       setBills([...(o.bills ?? []).map(asBill), blankBill(date)]);
+      moveCursor();
     } catch (e) {
       setMsg({ kind: 'err', text: messageOf(e) });
     } finally {
@@ -289,11 +176,14 @@ export default function PartyOpeningPage() {
     }
   }, []);
 
-  const clear = () => {
+  // CLEAR_DATA (:2474-2524): blank boxes, the three combos on Cr, one blank bill row, the cursor in Party Code.
+  const clear = (date = billDate) => {
     setAcCode('');
     setLoaded(null);
     setForm(EMPTY);
-    setBills([blankBill(billDate)]);
+    setBillDate(date);
+    setBills([blankBill(date)]);
+    toParty();
   };
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }));
 
@@ -326,11 +216,9 @@ export default function PartyOpeningPage() {
         },
         command.key,
       );
-      setLoaded(saved);
-      setForm(asForm(saved));
-      setBills([...(saved.bills ?? []).map(asBill), blankBill(saved.billDate ?? billDate)]);
+      // TR_AC_OPBL.cs:2830-2831: "Data Are Saved." and then CLEAR_DATA (B110: the web kept the saved opening loaded).
+      clear(saved.billDate ?? billDate);
       setMsg({ kind: 'ok', text: SAVED });
-      setBalanceKey((k) => k + 1);
       command.renew();
       await loadList(balanceType);
     } catch (e) {
@@ -385,6 +273,28 @@ export default function PartyOpeningPage() {
           {msg.text}
         </div>
       )}
+      <section className="panel" aria-label="Party">
+        <div className="row">
+          <div ref={partyBox} className="field" style={{ flex: 'none', width: 280 }}>
+            <label>Party Code</label>
+            <PartyCodeBox
+              value={acCode}
+              locked={!!loaded?.exists}
+              onChange={(v) => setAcCode(v.toUpperCase().replace(/'/g, ''))}
+              onPick={(r, from) => void open(String(r.code), from === 'typed' ? toGrid : toParty)}
+              onEnterLocked={() => void open(acCode, toGrid)}
+            />
+          </div>
+        </div>
+        {acCode && <PartyBalance key={acCode} acCode={acCode} />}
+      </section>
+      <BillGrid
+        bills={bills}
+        setBills={setBills}
+        billDate={billDate}
+        totals={totals}
+        boxRef={billsBox}
+      />
       <div className="row" style={{ alignItems: 'flex-start', gap: 16 }}>
         <form
           className="panel"
@@ -392,30 +302,16 @@ export default function PartyOpeningPage() {
           onSubmit={save}
           aria-label="Party Opening editor"
         >
-          <div className="row">
-            <div className="field" style={{ flex: 2 }}>
-              <label>Party Code</label>
-              <LookupPicker
-                entity="accounts"
-                ariaLabel="Party Code"
-                resolveTypedCode
-                value={acCode}
-                onChange={(v) => setAcCode(v.toUpperCase().replace(/'/g, ''))}
-                onPick={(r) => void open(String(r.code))}
-              />
-            </div>
-          </div>
-          {acCode && <PartyBalance key={`${acCode}:${balanceKey}`} acCode={acCode} />}
           {filledBills.length > 0 && (
             <div className="muted" style={{ marginBottom: 6 }}>
-              The opening is the total of the bill rows below.
+              The opening is the total of the bill rows above.
             </div>
           )}
           <div className="row">
             <div className="field">
-              <label htmlFor="opening-amount">Opening Amount</label>
+              <label htmlFor={OPENING_AMOUNT_ID}>Opening Amount</label>
               <input
-                id="opening-amount"
+                id={OPENING_AMOUNT_ID}
                 inputMode="decimal"
                 value={filledBills.length ? fixed(Math.abs(totals.amount), 2) : form.amount}
                 readOnly={filledBills.length > 0}
@@ -499,7 +395,7 @@ export default function PartyOpeningPage() {
             >
               Delete
             </button>
-            <button type="button" className="ghost" onClick={clear} disabled={busy}>
+            <button type="button" className="ghost" onClick={() => clear()} disabled={busy}>
               Cancel
             </button>
           </div>
@@ -534,7 +430,7 @@ export default function PartyOpeningPage() {
               {(list?.rows ?? []).map((r, i) => (
                 <tr
                   key={r.acCode}
-                  onClick={() => void open(r.acCode)}
+                  onClick={() => void open(r.acCode, toParty)}
                   style={{ cursor: 'pointer' }}
                   aria-selected={r.acCode === acCode}
                 >
@@ -562,75 +458,6 @@ export default function PartyOpeningPage() {
           </table>
         </section>
       </div>
-
-      <section className="panel" style={{ overflowX: 'auto' }} aria-label="Bill-wise opening">
-        <h2>Bills</h2>
-        <table className="grid" onKeyDown={handleGridKey}>
-          <thead>
-            <tr>
-              <th>Sr.</th>
-              {BILL_COLUMNS.map((c) => (
-                <th key={c.field} className={c.num !== undefined ? 'num' : undefined}>
-                  {c.label}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {bills.map((b, i) => (
-              <tr key={b.key}>
-                <td>{i + 1}</td>
-                {BILL_COLUMNS.map((c) => (
-                  <td key={c.field} className={c.num !== undefined ? 'num' : undefined}>
-                    {c.field === 'itType' || c.field === 'sign' ? (
-                      <select
-                        aria-label={`${c.label} row ${i + 1}`}
-                        value={b[c.field]}
-                        onChange={(e) => setBill(i, c.field, e.target.value)}
-                      >
-                        {(c.field === 'itType' ? ['G', 'S', 'A'] : ['C', 'D']).map((v) => (
-                          <option key={v} value={v}>
-                            {v}
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <input
-                        aria-label={`${c.label} row ${i + 1}`}
-                        type={c.field === 'vchDate' ? 'date' : 'text'}
-                        inputMode={c.num !== undefined ? 'decimal' : undefined}
-                        value={b[c.field]}
-                        onChange={(e) => setBill(i, c.field, e.target.value)}
-                        style={{
-                          width: c.width,
-                          textAlign: c.num !== undefined ? 'right' : undefined,
-                        }}
-                      />
-                    )}
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-          <tfoot>
-            <tr>
-              <td colSpan={7} style={{ textAlign: 'right', fontWeight: 600 }}>
-                Total :
-              </td>
-              <td className="num">{fixed(totals.grossWt, 3)}</td>
-              <td className="num">{fixed(totals.netWt, 3)}</td>
-              <td colSpan={3}></td>
-              <td className="num">{fixed(totals.goldFine, 3)}</td>
-              <td className="num">{fixed(totals.silverFine, 3)}</td>
-              <td></td>
-              <td className="num">{fixed(totals.dmWt, 2)}</td>
-              <td className="num">{fixed(totals.dmAmt, 2)}</td>
-              <td className="num">{fixed(totals.amount, 2)}</td>
-              <td>{totals.amount < 0 ? 'D' : totals.amount > 0 ? 'C' : ''}</td>
-            </tr>
-          </tfoot>
-        </table>
-      </section>
     </div>
   );
 }

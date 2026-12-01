@@ -1,4 +1,5 @@
 import { carriedOpeningFilter } from '../shared/carriedOpening.js';
+import { businessDate } from '../shared/businessClock.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import { applyFilters, type ReportFilters } from './reportFilters.js';
 import { closingStockValuationTx } from './closingStock.js';
@@ -578,7 +579,7 @@ export async function balanceSheet(
       { tenantId: s.tenantId, coCode: s.coCode, coYear: s.coYear, lcCode: (s as any).lcCode },
       {
         // No closing date supplied means "as of today", matching the desktop's default final date.
-        closingDate: opts.closingDate ?? new Date(),
+        closingDate: opts.closingDate ?? businessDate(),
         goldRate: opts.goldRate,
         silverRate: opts.silverRate,
         ledgerFineGold: opts.ledgerFineGold,

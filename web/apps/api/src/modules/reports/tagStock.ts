@@ -1,4 +1,5 @@
 import { withTxBudget } from '../shared/txBudget.js';
+import { businessToday } from '../shared/businessClock.js';
 import {
   r2,
   r3,
@@ -369,8 +370,7 @@ export async function tagStockReport(
     const co = p.add(scope.CO_CODE);
     // Bound only where the Day column uses it: an unused parameter has no type and PostgreSQL refuses it.
     let sysExpr: string | undefined;
-    const sys = (): string =>
-      (sysExpr ??= f.sysDate ? `${p.add(f.sysDate)}::date` : 'CURRENT_DATE');
+    const sys = (): string => (sysExpr ??= `${p.add(f.sysDate ?? businessToday())}::date`);
     const where: string[] = [];
     const dataType = f.dataType && f.dataType !== 'C' ? f.dataType : undefined;
     const year = scope.CO_YEAR ? scope.CO_YEAR : undefined;

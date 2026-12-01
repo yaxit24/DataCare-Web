@@ -9,7 +9,7 @@ source of truth — if they differ, the plan wins.
 | Port slot | 17 — `PARITY_TEST_PORT=55770`, `PARITY_API_PORT=55771`, `PARITY_WEB_PORT=55772`, `PARITY_TEST_PROJECT=wp-r3` |
 | Depends on | WP-A2 and WP-X1 merged (adopt the shared shell and save guards) ([`ORDER.md`](ORDER.md)) |
 | Files you own | new `reports/cash-book` page + API; gst docs |
-| Closes | B02, G57 |
+| Closes | B02, G57, B128 |
 
 ## Context (read once)
 
@@ -26,6 +26,7 @@ source of truth — if they differ, the plan wins.
 |---|---|---|---|---|
 |  [ ] B02 | **Cash Bank** report is a placeholder: generic page, `/filters` 404, no date range, account, opening row or running balance, no scheme mode, no prints.                                                                                                           | probe; `reports2.ts:25-58`; desktop RP_CASH_BANK.cs:1648-4310            | L    | WP-R3 |
 |  [ ] G57 | Gst Report                         | Statutory prints Gstr 1 / Gstr 2 / Gstr 3 (renderGstr1Doc exists, unused here)                                                                                                               | M    | WP-R3 |
+|  [ ] B128 | **Sales with a bill discount: GST returns contradict the bills.** TAX_DATA.NET_AMT is stored after the discount and DISC_AMT holds the discount again, so GSTR-1 B2CS and HSN disagree with the vouchers (B2CS 485,545 vs 487,045 taxable; HSN 629,789 / 18,893.68 vs 628,289 / 18,848.67). Desktop copies the pre-discount SL_DATA.NET_AMT and DISC_AMT into TAX_DATA (Ac_Tax.cs:92-96) and B2CS subtracts once (RP_GST.cs:2679-2683); after save it spreads header tax and discount to SL_DETL.IT_TAX_AMT / IT_DISC_AMT (TR_SALE.cs:16138-16158, :16168-16187) and HSN uses item amount − item discount (RP_GST.cs:2718-2720, :2945-2964). **High** (statutory returns). | Mac QA 1 Dec | S | WP-T3, WP-R3 |
 
 Items marked `[x]` are already settled (kept for context). Ignore them.
 

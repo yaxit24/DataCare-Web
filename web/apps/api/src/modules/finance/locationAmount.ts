@@ -1,4 +1,5 @@
 import { toIsoDate } from '@datacare/core';
+import { voucherDate } from '../shared/businessClock.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import { assertBalanced, assertPeriodOpen, insertRowTx } from '../posting/posting.js';
 import { assertFiscalDateTx } from '../vouchers/lifecycle.js';
@@ -781,7 +782,7 @@ export async function deleteLocationAmount(
       table: 'LOCT_AMT',
       scope,
       requestedVoucherNo: voucherNo,
-      requestedDate: new Date(),
+      requestedDate: voucherDate(),
       checkRequestedDate: false,
     });
     await assertFiscalDateTx(

@@ -40,6 +40,7 @@ import {
   voucherTimestamp,
 } from '../vouchers/lifecycle.js';
 import { recordFieldChangesTx } from '../vouchers/fieldAudit.js';
+import { businessNow, voucherDate } from '../shared/businessClock.js';
 import { assertVoucherVersionTx, versionKeyOf, voucherVersionTx } from '../vouchers/version.js';
 import {
   assertSaleReturnSaveTx,
@@ -282,7 +283,7 @@ export async function createSaleReturn(
   const run = async (tx: any): Promise<SaleReturnResult> => {
     // WP-27 (N242): the desktop's save refusals, in its order, before anything is numbered or written.
     await assertSaleReturnSaveTx(tx, input.scope, {
-      vchDate: input.vchDate ? new Date(input.vchDate) : new Date(),
+      vchDate: voucherDate(input.vchDate),
       empCode: input.empCode,
       chequeAmt: input.chequeAmt,
       cardAmt: input.cardAmt,
@@ -414,7 +415,7 @@ export async function createSaleReturn(
       kasarAc = configured;
     }
 
-    const requestedDate = input.vchDate ? new Date(input.vchDate) : new Date();
+    const requestedDate = voucherDate(input.vchDate);
     const vchDate = voucherTimestamp(requestedDate, lifecycle?.persistedClock);
     const originalBook = input.origVchNo == null ? null : String(input.origBook ?? 'SAL').trim();
     const originalNo = input.origVchNo == null ? null : formatVoucherNo(input.origVchNo);
@@ -981,7 +982,7 @@ export async function deleteSaleReturn(
       scope.coBook,
       text(header.HD_VCH_NO),
     );
-    const now = new Date();
+    const now = businessNow();
     await insertRowTx(tx, 'DELETE_DATA', tenantId, {
       ...key,
       SR_NO: 0,

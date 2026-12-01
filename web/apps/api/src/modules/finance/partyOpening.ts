@@ -1,6 +1,7 @@
 import { openingDataType, rowDataTypeSql } from '../auth/dataTypePolicy.js';
 import { round, toIsoDate } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
+import { businessNow } from '../shared/businessClock.js';
 import { insertRowTx } from '../posting/posting.js';
 import { DESKTOP_MESSAGES } from '../shared/desktopMessages.js';
 import { CARRIED_OPENING_BOOK_NAME } from '../shared/carriedOpening.js';
@@ -806,7 +807,7 @@ export async function deletePartyOpening(
     const legDate = await openingLegDateTx(tx, scope);
     const opDate = new Date(legDate);
     opDate.setUTCDate(opDate.getUTCDate() + 1);
-    const now = new Date();
+    const now = businessNow();
     for (const r of rows) {
       const audit = (
         srNo: number,
