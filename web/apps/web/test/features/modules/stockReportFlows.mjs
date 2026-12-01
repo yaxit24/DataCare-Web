@@ -80,20 +80,30 @@ export async function deleteSalesReturn(page, vchNo) {
   assert.equal(response.status(), 200, await response.text());
 }
 
-/** Approval Return of an issued tag: the issue voucher's lines are loaded, then saved (book TRR). */
+/**
+ * Approval Return of an issued tag (book TRR). WP-V3: Isu No's F1 lists the pending issues (TR_APR_ISU.cs:7572); the
+ * pick loads the issue's open lines and party (:7599-7628) and the harness answers Yes to "All Item In This Voucher
+ * Import?" (:7630). The issue's party is the return's party, so `party` must be the issue's.
+ */
 export async function saveApprovalReturn(page, { date, issueVch, party = data.CUS.code }) {
   await page.goto('/txn/tour-return');
   await page.getByRole('heading', { name: 'Approval Return', exact: true }).waitFor();
   await waitBook(page, 'TRR');
-  await apLabel(page, 'Vch Date').fill(date);
-  await pickApproval(page, 'Party Code', party);
+  await apLabel(page, 'Vch Date').fill(date.split('-').reverse().join('/'));
   await pickApproval(page, 'Employee Code', data.EMPLOYEE);
-  await apLabel(page, 'Original Issue Vch No').fill(issueVch);
   await Promise.all([
-    page.waitForResponse((r) => new URL(r.url()).pathname === `/api/tour/${issueVch}/lines`),
-    page.getByTestId('approval-return-load-lines').click(),
+    page.waitForResponse((r) => isApi(r, 'GET', '/tour/return/pending-issues')),
+    page.getByTestId('approval-return-issue-f1').click(),
   ]);
-  await apLabel(page, 'TagNo line 1').waitFor();
+  const help = page.getByRole('dialog', { name: 'Pending Approval Issues', exact: true });
+  await Promise.all([
+    page.waitForResponse((r) => isApi(r, 'GET', '/tour/return/source')),
+    help.locator(`tr[data-row-key$="/TUR/${issueVch}"]`).getByRole('button').click(),
+  ]);
+  await page.waitForFunction(
+    () => document.querySelector('input[aria-label="ItCode line 1"]')?.value,
+  );
+  assert.equal(await apLabel(page, 'Party Code').inputValue(), party);
   const [response] = await Promise.all([
     page.waitForResponse((r) => isApi(r, 'POST', '/tour/return')),
     page.getByTestId('approval-return-save').click(),
