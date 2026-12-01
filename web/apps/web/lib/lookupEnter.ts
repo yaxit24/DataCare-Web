@@ -33,6 +33,43 @@ export function lookupEnterAction(state: {
   return typed ? 'resolve-typed' : 'none';
 }
 
+/** What Enter on a blank code does: open the help (a mandatory code) or leave Enter to the form (an optional cell). */
+export type BlankEnter = 'help' | 'next';
+
+/**
+ * Enter in a LookupPicker box (B32). The type-ahead list a blank box opens on focus is a preview the operator did not
+ * ask for: in the 1 December business test Enter on a blank Item Pr Code took DM DIAMOND and on a blank Purchase tag
+ * cell a tag already sold. The desktop never fills a blank code from a list: Enter looks the code up, finds nothing and
+ * opens the MS_HELP dialog, which fills only on a pick (MS_ITEM.cs:3081-3110, TR_PURC.cs:14619-14628). So a blank Enter
+ * is 'blank' (the calling form decides: help or move on, `BlankEnter`) unless the operator moved the highlight with the
+ * arrow keys (`chosen`), which is a choice they saw. Typed text keeps lookupEnterAction's rules.
+ */
+export function pickerEnterAction(state: {
+  open: boolean;
+  rowCount: number;
+  rowsFor: string | null;
+  value: string;
+  chosen: boolean;
+}): LookupEnterAction | 'blank' {
+  const action = lookupEnterAction(state);
+  if (state.value.trim()) return action;
+  return action === 'pick-highlighted' && state.chosen ? action : 'blank';
+}
+
+/**
+ * The row Enter picks from a list that belongs to the typed text: the row the operator moved to, otherwise the row
+ * whose code is exactly the typed text (the desktop's `AC_CODE = <typed>` lookup), otherwise the first row.
+ */
+export function enterPickRow<T extends { code: unknown }>(
+  rows: readonly T[],
+  highlighted: number,
+  typed: string,
+  chosen: boolean,
+): T | undefined {
+  if (chosen) return rows[highlighted];
+  return exactCodeRow(rows, typed) ?? rows[highlighted];
+}
+
 /** The row whose code is exactly the typed text (case-insensitive, trimmed), as the desktop's `AC_CODE = ` lookup. */
 export function exactCodeRow<T extends { code: unknown }>(
   rows: readonly T[],

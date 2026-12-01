@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { round, vbVal } from '@datacare/core';
 import { del, get, post, put, ApiError } from '../../../../lib/api';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
-import { LookupPicker } from '../../../../components/LookupPicker';
+import { LookupPicker, type LookupHelp } from '../../../../components/LookupPicker';
 import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../components/FormKeys';
 
 /**
@@ -160,6 +160,15 @@ const messageOf = (error: unknown) =>
   error instanceof ApiError
     ? String(error.body?.message || error.body?.detail || error.body?.error || error.message)
     : String((error as Error)?.message ?? error);
+
+/** tPrCode_KeyDown's help: products by name, PrNameL 300 / PrCodeL 100, first row selected (MS_ITEM.cs:3087-3099). */
+const PRODUCT_HELP: LookupHelp = {
+  title: 'Product',
+  columns: [
+    { key: 'name', name: 'PrNameL', width: 300 },
+    { key: 'code', name: 'PrCodeL', width: 100 },
+  ],
+};
 
 export default function ItemMasterPage() {
   const router = useRouter();
@@ -560,6 +569,8 @@ export default function ItemMasterPage() {
                   value={fields.productCode}
                   placeholder=""
                   resolveTypedCode
+                  blankEnter="help"
+                  help={PRODUCT_HELP}
                   onChange={(code) =>
                     setFields((f) => ({
                       ...f,

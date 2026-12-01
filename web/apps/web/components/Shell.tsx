@@ -2,10 +2,11 @@
 import Link from 'next/link';
 import { DataTypesFeature, DataTypeBadge } from './DataTypeControls';
 import type { TenantFeatureFlags } from './BusinessScope';
-import { usePathname } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { NAV } from '../lib/nav';
 import { editionNav, navItemForm } from '../lib/editionNav';
+import { activeNavHref } from '../lib/navActive';
 import { get, post } from '../lib/api';
 import type { BrowserSessionContext } from '../lib/pageContext';
 import { routeAvailability, type EditionCode, type RoundingFlagValues } from '@datacare/core';
@@ -52,6 +53,13 @@ export default function Shell({
     ? { code: session.edition.code, beta: session.edition.beta }
     : null;
   const editionMenus = editionNav(NAV, edition);
+  // U26: the query decides between menus that share a page (Cash Received / Bank Received on /txn/receipt).
+  const search = useSearchParams();
+  const activeHref = activeNavHref(
+    [...editionMenus.groups.flatMap((g) => g.items), ...editionMenus.beta].map((it) => it.href),
+    pathname,
+    search?.toString() ?? '',
+  );
   const pageAvailability = edition ? routeAvailability(pathname, edition) : 'available';
 
   // --- Phase 13: Company / Year switcher ---------------------------------
@@ -269,7 +277,7 @@ export default function Shell({
               <div key={g.label}>
                 <div className="group">{g.label}</div>
                 {items.map((it) => {
-                  const active = pathname === it.href.split('?')[0];
+                  const active = it.href === activeHref;
                   // G182: no prefetch. Each page drew about 240 route prefetches, one per navigation link.
                   return (
                     <Link
@@ -300,7 +308,7 @@ export default function Shell({
                     key={`beta-${it.label}-${it.href}`}
                     href={it.href}
                     prefetch={false}
-                    className={pathname === it.href.split('?')[0] ? 'active' : ''}
+                    className={it.href === activeHref ? 'active' : ''}
                   >
                     {it.label} <span className="soon">beta</span>
                   </Link>

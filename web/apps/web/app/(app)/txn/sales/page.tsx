@@ -794,7 +794,7 @@ export default function SalesEntryPage() {
     <div>
       <FormKeyHints actions={formKeys} />
       <RateTicker />
-      <PartyBalance acCode={acCode} />
+      <PartyBalance acCode={acCode} refreshKey={result} />
       <form onSubmit={submit}>
         <VoucherChrome
           title="Sales Invoice"

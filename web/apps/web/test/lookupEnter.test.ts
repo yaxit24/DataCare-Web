@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { exactCodeRow, isCurrentAnswer, lookupEnterAction } from '../lib/lookupEnter';
+import {
+  enterPickRow,
+  exactCodeRow,
+  isCurrentAnswer,
+  lookupEnterAction,
+  pickerEnterAction,
+} from '../lib/lookupEnter';
 
 /** G185: Enter in a lookup never picks from a list fetched for different text (TR_PURC.cs:14619-14628). */
 describe('lookupEnterAction', () => {
@@ -58,5 +64,50 @@ describe('lookupEnterAction with an upper-casing box', () => {
     expect(lookupEnterAction({ open: true, rowCount: 2, rowsFor: 'gm', value: 'GM' })).toBe(
       'pick-highlighted',
     );
+  });
+});
+
+/** B32: Enter on a blank code never picks from the list the box opened on focus (MS_ITEM.cs:3081-3110). */
+describe('pickerEnterAction', () => {
+  it('the 1 December case: a blank Pr Code whose focus list shows every product is blank, not a pick', () => {
+    expect(
+      pickerEnterAction({ open: true, rowCount: 20, rowsFor: '', value: '', chosen: false }),
+    ).toBe('blank');
+  });
+  it('a blank cell with no list is blank too', () => {
+    expect(
+      pickerEnterAction({ open: false, rowCount: 0, rowsFor: null, value: '  ', chosen: false }),
+    ).toBe('blank');
+  });
+  it('a row the operator moved to with the arrow keys is a choice: it is picked', () => {
+    expect(
+      pickerEnterAction({ open: true, rowCount: 20, rowsFor: '', value: '', chosen: true }),
+    ).toBe('pick-highlighted');
+  });
+  it('arrow keys on a list that is not for the (blank) text still pick nothing', () => {
+    expect(
+      pickerEnterAction({ open: true, rowCount: 3, rowsFor: 'RNG', value: '', chosen: true }),
+    ).toBe('blank');
+  });
+  it('typed text keeps the G185 rules', () => {
+    expect(
+      pickerEnterAction({ open: true, rowCount: 3, rowsFor: 'SUPL', value: 'SUPL', chosen: false }),
+    ).toBe('pick-highlighted');
+    expect(
+      pickerEnterAction({ open: true, rowCount: 20, rowsFor: '', value: 'SUPL', chosen: false }),
+    ).toBe('resolve-typed');
+  });
+});
+
+describe('enterPickRow', () => {
+  const rows = [{ code: 'AIM' }, { code: 'IM' }, { code: 'IMX' }];
+  it('without arrow keys, the exact code wins over the first row of a list that contains the text', () => {
+    expect(enterPickRow(rows, 0, 'im', false)).toEqual({ code: 'IM' });
+  });
+  it('without an exact code, the highlighted (first) row', () => {
+    expect(enterPickRow(rows, 0, 'I', false)).toEqual({ code: 'AIM' });
+  });
+  it('a row the operator moved to is picked as it is', () => {
+    expect(enterPickRow(rows, 2, 'IM', true)).toEqual({ code: 'IMX' });
   });
 });
