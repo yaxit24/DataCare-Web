@@ -1387,13 +1387,12 @@ export const taxMaster = {
       'journey.code-on-a-sale',
       'T18',
       'mutation',
-      "A sale at the new code's rate resolves the code by its rate (taxPolicy, header SR_NO 0) and posts its tax to the header's account (Ac_Ledr Sales_Ledr, D.TAX_AC); deleting the sale and then the code leaves no row behind",
+      "A sale that picks the new code by its name (TR_SALE.cs:18660-18701) stores that code (:15203, B100) and posts its tax to the header's account (Ac_Ledr Sales_Ledr, D.TAX_AC with D.SR_NO = 0); deleting the sale and then the code leaves no row behind",
       async (ctx) =>
         withAccounts(ctx, async () => {
           const { page } = await ctx.session();
           await openScreen(page);
-          // 2%: a rate no other code's header or component carries, so the sale resolves this code alone
-          // (a rate shared with another code, such as 1.5% = code 10's SGST and CGST, is refused as ambiguous).
+          // 2%, a rate no other code carries; the sale below names the code, so the rate no longer decides it (B100).
           await fillHeader(page, {
             code: '15',
             name: 'GST 2% JOURNEY',
@@ -1414,12 +1413,17 @@ export const taxMaster = {
             .first()
             .waitFor();
           await party.press('Enter');
+          // The sale takes the new code by its name, as TR_SALE's tax cell does (TR_SALE.cs:18660-18701): the header
+          // row sets the rate (2%) and the code the save stores (:15203, B100).
+          await page
+            .getByRole('combobox', { name: 'Tax', exact: true })
+            .selectOption({ label: 'GST 2% JOURNEY' });
           const taxBox = page
             .locator('.field')
             .filter({ has: page.locator('label', { hasText: /^Tax %$/ }) })
             .locator('input')
             .first();
-          await taxBox.fill('2');
+          assert.equal(await taxBox.inputValue(), '2', 'the picked code sets its rate');
           const line = (column) =>
             page.locator(`[data-grid-row="0"][data-grid-column="${column}"] input`).first();
           await line(0).fill(ITEMS.gold.code);
