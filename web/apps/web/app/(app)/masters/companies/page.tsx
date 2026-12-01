@@ -57,13 +57,25 @@ const blank = (): Record<string, string> => ({
   WORK_TYPE: 'R',
   METAL_TYPE: 'G',
 });
-const hydrate = (row: Record<string, string>) => ({
-  ...blank(),
-  ...Object.fromEntries(Object.entries(row).map(([key, value]) => [key, value ?? ''])),
-  REP_ADD_TYPE: row.REP_ADD_TYPE || 'C',
-  WORK_TYPE: row.WORK_TYPE || 'R',
-  METAL_TYPE: row.METAL_TYPE || 'G',
-});
+const hydrate = (row: Record<string, string>) => {
+  // lockDate belongs to the Lock Date box, not to the identity that Save sends back.
+  const { lockDate: _lockDate, ...identity } = row;
+  return {
+    ...blank(),
+    ...Object.fromEntries(Object.entries(identity).map(([key, value]) => [key, value ?? ''])),
+    REP_ADD_TYPE: row.REP_ADD_TYPE || 'C',
+    WORK_TYPE: row.WORK_TYPE || 'R',
+    METAL_TYPE: row.METAL_TYPE || 'G',
+  };
+};
+const isoToDisplay = (iso: string) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : '';
+};
+const displayToIso = (text: string) => {
+  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(text.trim());
+  return m ? `${m[3]}-${m[2]!.padStart(2, '0')}-${m[1]!.padStart(2, '0')}` : text.trim();
+};
 const errorText = (e: unknown) =>
   e instanceof ApiError
     ? String(e.body?.message || e.body?.error || e.message)
@@ -87,6 +99,8 @@ export default function CompanyPage() {
   const [coTypeOpen, setCoTypeOpen] = useState(false);
   const [saveLocked, setSaveLocked] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
+  const [lockOpen, setLockOpen] = useState(false);
+  const [lockText, setLockText] = useState('');
   const saveRef = useRef<HTMLButtonElement>(null);
   const focusField = (key: string) => document.getElementById(companyFieldId(key))?.focus();
   const load = async () => setCompanies(await get('/context/companies'));
@@ -490,6 +504,46 @@ export default function CompanyPage() {
             </fieldset>
           )}
         </section>
+      </div>
+      {/* PnlBotam_DoubleClick (MS_COMPANY.cs:7267-7271) reveals the Lock Date box; Enter in it saves CO_SET.LOCK_DATE
+          for the open company and says "Lock Date Is Set..." (:7253-7264). */}
+      <div
+        className="row"
+        data-testid="company-footer"
+        style={{ minHeight: 28, alignItems: 'center' }}
+        title="Double-click to set the Lock Date"
+        onDoubleClick={() => {
+          setLockOpen(true);
+          void get<{ lockDate?: string }>(`/company-identity/${encodeURIComponent(coCode)}`)
+            .then((out) => setLockText(isoToDisplay(out.lockDate ?? '')))
+            .catch((e) => setMessage(errorText(e)));
+        }}
+      >
+        {lockOpen && (
+          <>
+            <label htmlFor="company-lock-date">Lock Date</label>
+            <input
+              id="company-lock-date"
+              placeholder="dd/mm/yyyy"
+              maxLength={10}
+              value={lockText}
+              disabled={busy}
+              onChange={(e) => setLockText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter') return;
+                e.preventDefault();
+                void act(async () => {
+                  const out = await put<{ lockDate: string; message: string }>(
+                    '/company-identity/lock-date',
+                    { lockDate: displayToIso(lockText) },
+                  );
+                  setLockText(isoToDisplay(out.lockDate));
+                  setMessage(out.message);
+                });
+              }}
+            />
+          </>
+        )}
       </div>
     </main>
   );

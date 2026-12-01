@@ -9,7 +9,7 @@ source of truth — if they differ, the plan wins.
 | Port slot | 11 — `PARITY_TEST_PORT=55710`, `PARITY_API_PORT=55711`, `PARITY_WEB_PORT=55712`, `PARITY_TEST_PROJECT=wp-v3` |
 | Depends on | WP-A2 and WP-X1 merged (adopt the shared shell and save guards) ([`ORDER.md`](ORDER.md)) |
 | Files you own | `modules/approval*`, `ApprovalVoucherForm.tsx`, `ApprovalGrid.tsx` |
-| Closes | U06, U15, G25, G26, G27, G28 |
+| Closes | U06, U15, G25, G26, G27, G28, B115 |
 
 ## Context (read once)
 
@@ -30,6 +30,7 @@ source of truth — if they differ, the plan wins.
 |  [ ] G26 | Approval Isu                       | Excel export (btnExel)                                                                                                                                                               | S    | WP-V3 |
 |  [ ] G27 | Approval Rtn                       | Pending-issue picker with Issued / Adjusted / Balance                                                                                                                                | M    | WP-V3 |
 |  [ ] G28 | Approval Rtn                       | Tag-scan return across a party's issues; "All Item In This Voucher Import?" Yes/No                                                                                                   | M–L  | WP-V3 |
+|  [ ] B115 | Approval Rtn: "Load lines" does not take the party from the issue; Save is refused "Please Insert Party and try" until it is typed (`ApprovalVoucherForm.tsx:158-184`). Desktop sets the party from APR_DETL.AC_CODE (TR_APR_ISU.cs:7622-7628). | Mac QA scenarios 1 Dec | S | WP-V3 |
 
 Items marked `[x]` are already settled (kept for context). Ignore them.
 

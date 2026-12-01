@@ -9,7 +9,7 @@ source of truth — if they differ, the plan wins.
 | Port slot | 21 — `PARITY_TEST_PORT=55810`, `PARITY_API_PORT=55811`, `PARITY_WEB_PORT=55812`, `PARITY_TEST_PROJECT=wp-p1` |
 | Depends on | WP-T1, WP-T2, WP-T3 and WP-T4 merged ([`ORDER.md`](ORDER.md)) |
 | Files you own | (see scope) |
-| Closes | G04, G08, G10, G14, G29, G30 |
+| Closes | G04, G08, G10, G14, G29, G30, B116, G106 |
 
 ## Context (read once)
 
@@ -30,6 +30,8 @@ source of truth — if they differ, the plan wins.
 |  [ ] G14 | Wh Sales            | Print file choice: `PrintVchSet()` fills `cboPrintfile` from PRINT_MAST on load and prints that layout (TR_WH_SALE.cs:11929-11990, :13751-13805); web prints a fixed HTML. Reuse `salePrintChoice.ts`. Duplicate print. | S–M  | WP-P1         |
 |  [ ] G29 | Tag Print                          | Crystal label positions/fonts; physical printer acceptance (K03)                                                                                                                     | M    | WP-P1 |
 |  [ ] G30 | Party, Address, Employee, Tax, Group | Master prints (AcMast, PartyMast, EmpMast, TaxMast, GroupMast) as web layouts from the desktop report queries (D8)                                               | M (all five) | WP-P1         |
+|  [ ] B116 | Sales invoice PDF: the HSN tax summary prints the taxable value **before** the bill discount (90,000) while tax and TAX_DATA use 89,000. Desktop taxes net minus discount (TR_SALE.cs:19202). | Mac QA scenarios 1 Dec | S | WP-P1 |
+|  [ ] G106 | Sales print | (verify) The bill shows neither the customer's opening/closing balance (desktop passes OpAmt/ClAmt, TR_SALE.cs:16503-16507) nor the settlement lines (cash, card, order advance, kasar, balance due). The SalesBillHzGST.RPT layout is not in the repository; confirm the lines from the report fields. | S | WP-P1 |
 
 Items marked `[x]` are already settled (kept for context). Ignore them.
 

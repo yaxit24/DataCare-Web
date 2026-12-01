@@ -3,6 +3,7 @@ import { SECOND_TENANT, TENANT, purgeCompany } from '../harness.mjs';
 import { changedTables, tenantFingerprint, withWriteFault } from '../faults.mjs';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
 import { companyResetCases } from './companyMasterReset.mjs';
+import { companyLockDateCases } from './companyMasterLock.mjs';
 
 /**
  * Frozen Company → Company matrix. WP-07 adds the desktop New/Edit/Save/reopen identity workflow (MS_COMPANY) and
@@ -1722,5 +1723,6 @@ export const companyMaster = {
       'Blocked: no original desktop-runtime comparison has been executed; desktop-match remains 0%.',
     ),
     ...companyResetCases,
+    ...companyLockDateCases,
   ],
 };

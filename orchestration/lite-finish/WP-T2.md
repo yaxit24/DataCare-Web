@@ -9,7 +9,7 @@ source of truth — if they differ, the plan wins.
 | Port slot | 5 — `PARITY_TEST_PORT=55650`, `PARITY_API_PORT=55651`, `PARITY_WEB_PORT=55652`, `PARITY_TEST_PROJECT=wp-t2` |
 | Depends on | WP-A2 and WP-X1 merged (adopt the shared shell and save guards) ([`ORDER.md`](ORDER.md)) |
 | Files you own | `modules/sales/salesReturn*`, `saleReturn*`, `txn/sale-return` |
-| Closes | B03, B04, B16, U20, U14 (return) + unblocks 3 browser cases, B22, B40, U104 |
+| Closes | B03, B04, B16, U20, U14 (return) + unblocks 3 browser cases, B22, B40, U104, B113 |
 
 ## Context (read once)
 
@@ -32,6 +32,7 @@ source of truth — if they differ, the plan wins.
 |  [ ] B22 | **Sales Return does not write BILL_OS_DATA**: desktop writes one outstanding row when the party is not 00045 and the bill total ≠ 0 (TR_SALE_RTN.cs:13194-13270); web `createSaleReturn` writes none (`salesReturn.ts:683-687`).                                  | verified 30 Nov                                                          | S    | WP-T2 |
 |  [ ] B40 | **Sales Return opens with a blank date and saves anyway**, with a wrong date: at 00:55 IST on 1 Dec the return of bill 00001 (1 Dec) was stored as 29 Nov, before its own bill (B37). Desktop defaults the voucher date to today. The save message appears far below the fold. | business test 1 Dec | S | WP-T2 |
 |  [ ] U104 | U03 is ticked, but 5 screens still open with **no field focused** (1366×768 probe): Sales Return, Sales Order, Wh Sales, Party Opening, Daily Rate (its page tries to focus the date, `daily-rate/page.tsx:159`, but nothing has focus after load). Desktop focuses Voucher No (Rate Master: the date, MS_RATE.cs:1749). | Mac QA 1 Dec | S | WP-T2, WP-T3, WP-T4, WP-M1 |
+|  [ ] B113 | **Other screens still resolve tax by rate** (spec review of #347): Sale Return (`sale-return/page.tsx:240,:392` → `salesReturn.ts:308-312`), Hallmark Sale (`hallmark-sale/page.tsx:71,:153` → `/sales`), Purchase and Purchase Return (`purchase.ts:570`, `purchaseReturn.ts:306` when the Tax Code box is blank). With two tax masters at one rate they are still refused (B100). Send the tax code like Sales does after WP-X1F (shared `SaleTaxField`). | Mac QA 1 Dec | S | WP-T2, WP-T5, WP-T1 |
 
 Shared items: `U14`: only the F1 keys of your screens.
 
