@@ -10,6 +10,7 @@ import {
   seedApprovalTag,
   tagState,
 } from './approvalHelpers.mjs';
+import { fillGrid } from './fineJvShared.mjs';
 
 /**
  * WP-A2: the shared transaction shell (VoucherChrome, GlobalFormKeys, DesktopDateInput, FormKeyHints) on the Sales
@@ -692,14 +693,13 @@ export const voucherShell = {
       async (ctx) => {
         const page = await open(ctx, '/txn/fine-jv');
         const before = await footprint(ctx);
-        for (const [row, crdr, code, fine] of [
-          [1, 'DR', PARTIES.local.code, '5'],
-          [2, 'CR', PARTIES.interState.code, '4'],
-        ]) {
-          await page.getByLabel(`Cr/Dr row ${row}`, { exact: true }).selectOption(crdr);
-          await pickAccount(page, page.getByLabel(`AcCode row ${row}`, { exact: true }), code);
-          await page.getByLabel(`Fine row ${row}`, { exact: true }).fill(fine);
-        }
+        // The grid is filled as the Fine Jv module fills it (fineJvShared.mjs), so a change to the screen is made in one
+        // place. TR_CONTRA.cs:1530-1545 and :1625-1631: the operator chooses row 1's side; every later row is read-only
+        // and holds the other side, which fillGrid reads back and asserts (row 2 must show CR).
+        await fillGrid(page, [
+          { crdr: 'DR', code: PARTIES.local.code, fine: '5' },
+          { crdr: 'CR', code: PARTIES.interState.code, fine: '4' },
+        ]);
         const answer = await answerOf(page, /^\/api\/fine-jv$/, () => pressSave(page));
         const facts = await pinnedRefusal(page);
         const after = await footprint(ctx);
