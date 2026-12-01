@@ -82,6 +82,8 @@ export interface HallmarkLine {
   hallmarkId2Wt: string;
   hallmarkId3Wt: string;
   hallmarkId4Wt: string;
+  /** SL_DETL.HM_AMT, the line's HmAmt cell (TR_SALE_HM grid column 32); the header HM_AMT is their rounded sum. */
+  hallmarkCharge: string;
   /** The line as the server returned it and as the editor first showed it. Absent on a new line. */
   loaded?: { view: Record<string, unknown>; editor: HallmarkLineFields };
 }
@@ -135,7 +137,14 @@ export const NUMERIC_EXTENDED = new Set<string>([
   'ordSrno',
   'isuSrno',
 ]);
-const NUMERIC_BASE = new Set<string>(['pcs', 'grossWt', 'netWt', 'touch', 'rate']);
+const NUMERIC_BASE = new Set<string>([
+  'pcs',
+  'grossWt',
+  'netWt',
+  'touch',
+  'rate',
+  'hallmarkCharge',
+]);
 
 export const extendedLineFields: Array<[FieldKey, string]> = [
   ['lessWt', 'Ls Wt'],
@@ -249,6 +258,7 @@ export const blankHallmarkLine = (): HallmarkLine => ({
   hallmarkId2Wt: '',
   hallmarkId3Wt: '',
   hallmarkId4Wt: '',
+  hallmarkCharge: '',
 });
 
 /** Display text for a loaded value: zero and absent numbers show as a blank cell, as the desktop grid does. */
@@ -308,6 +318,7 @@ function freshLineCommand(line: HallmarkLineFields): Record<string, unknown> {
     rate: n(line.rate),
     huid: line.huid || undefined,
     ...(line.making ? { labourType: 'per_gram', labourRate: n(line.making) } : {}),
+    ...(line.hallmarkCharge.trim() ? { hallmarkCharge: n(line.hallmarkCharge) } : {}),
     ...Object.fromEntries(
       extendedLineFields
         .map(([key]) => [key, String(line[key] ?? '').trim()] as const)
@@ -374,6 +385,8 @@ export interface HallmarkHeader {
   discountAmount: string;
   interState: boolean;
   hallmarkAmount: string;
+  /** HM_TAX_CODE: the hallmark charge's own tax (TR_SALE_HM.cs:13484-13525, :11082); blank = none. */
+  hmTaxCode: string;
   cashAmt: string;
   cardAmt: string;
   upiAmt: string;
@@ -411,6 +424,7 @@ const VIEW_HEADER_PASSTHROUGH = [
   'discountAmount',
   'discountPct',
   'taxCode',
+  'hmTaxCode',
   'taxRatePct',
   'interState',
   'rateUnfix',
@@ -460,6 +474,7 @@ export function hallmarkHeaderFromView(view: Record<string, unknown>): HallmarkH
     discountAmount: cell(view.discountAmount),
     interState: !!view.interState,
     hallmarkAmount: cell(view.hallmarkAmount),
+    hmTaxCode: String(view.hmTaxCode ?? '').trim(),
     cashAmt: cell(view.cashAmt),
     cardAmt: cell(view.cardAmt),
     upiAmt: cell(view.upiAmt),
@@ -484,6 +499,7 @@ export const blankHallmarkHeader = (): HallmarkHeader => ({
   discountAmount: '',
   interState: false,
   hallmarkAmount: '',
+  hmTaxCode: '',
   cashAmt: '',
   cardAmt: '',
   upiAmt: '',
@@ -511,6 +527,7 @@ function freshHeader(header: HallmarkHeader): Record<string, unknown> {
     interState: header.interState,
     discountAmount: header.discountAmount ? Number(header.discountAmount) : undefined,
     hallmarkAmount: amountOrUndefined(header.hallmarkAmount),
+    hmTaxCode: textOrUndefined(header.hmTaxCode),
     cashAmt: amountOrUndefined(header.cashAmt),
     cardAmt: amountOrUndefined(header.cardAmt),
     upiAmt: amountOrUndefined(header.upiAmt),

@@ -464,3 +464,9 @@ The Hallmark Sale screen (`TR_SALE_HM`, D14) writes the same `SL_DATA` sale as t
 - **Old metal, approval import and print** are the Sales Invoice's: the linked Gold / Silver URD purchase on a T book
   and the in-bill exchange grid elsewhere (`TR_SALE_HM.cs:13619-13703`), the Apr No import (`:14563-14660`), and the
   print-file choice with the HuId Print box and the print right (`:11837-11959`).
+- **Hm Amt and Hm Tax.** Hm Amt is derived as the desktop derives it, `Math.Round` of the lines' HmAmt cells
+  (`TR_SALE_HM.cs:13833`; a line cell is SL_DETL.HM_AMT, `:11264`); a reopened bill whose lines carry none keeps its
+  stored header figure. The Hm Tax row is a list of the TAX_MAST header rows, blank by default, shown only when
+  `SALES_WITH_HMTAX` is 'Y' (`TR_SALE_HM.cs:13484-13525`; MDI_FORM.cs:7922); the desktop types a name with F1 help.
+  The stored HM_TAX_CODE / HM_TAX_PRC, the leg-12 account and the GST rows 10/20/30 follow the desktop
+  (`:11082-11084`; Ac_Ledr.cs:101; Ac_Tax.cs:98-102).

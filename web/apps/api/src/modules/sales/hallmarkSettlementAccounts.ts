@@ -30,7 +30,17 @@ export function settlementKind(value: unknown): HallmarkSettlementKind {
   return kind as HallmarkSettlementKind;
 }
 
-/** The help rows for one row of the grid, as LookupPicker rows (code, name, group name). */
+/** A LIKE pattern that matches the typed text literally: `%`, `_` and `\` are escaped (ESCAPE '\'). */
+export function containsPattern(term: unknown): string {
+  return `%${String(term ?? '')
+    .trim()
+    .replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+}
+
+/**
+ * The help rows for one row of the grid, as LookupPicker rows (code, name, group name): one per account code (its
+ * first row), ordered by name as the desktop help is (`ORDER BY A.AC_NAME`), the page limit applied in SQL.
+ */
 export async function hallmarkSettlementAccounts(
   prisma: any,
   scope: { tenantId: string; coCode: string },
@@ -38,28 +48,29 @@ export async function hallmarkSettlementAccounts(
   term: string,
   limit = 20,
 ): Promise<Array<{ code: string; name: string; group: string }>> {
-  const find = `%${String(term ?? '').trim()}%`;
-  const n = Math.min(Math.max(Number(limit) || 20, 1), 50);
+  const n = Math.min(Math.max(Math.trunc(Number(limit)) || 20, 1), 50);
   return withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => {
     const rows: Array<{ code: unknown; name: unknown; group: unknown }> = await tx.$queryRawUnsafe(
-      `SELECT DISTINCT ON (a."AC_CODE") a."AC_CODE" code,a."AC_NAME" "name",g."AC_GR_NAME" "group"
-         FROM "AC_MAST" a
-         LEFT JOIN "AC_GROUP" g ON g.tenant_id=a.tenant_id AND g."CO_CODE"=a."CO_CODE" AND g."AC_GR"=a."AC_GR"
-        WHERE a.tenant_id=$1 AND a."CO_CODE"=$2 AND a."AC_GR"::text = ANY($3::text[])
-          AND (a."AC_CODE"::text ILIKE $4 OR coalesce(a."AC_NAME",'')::text ILIKE $4)
-        ORDER BY a."AC_CODE",a.row_id`,
+      `SELECT code,"name","group" FROM (
+         SELECT DISTINCT ON (a."AC_CODE") a."AC_CODE" code,a."AC_NAME" "name",g."AC_GR_NAME" "group"
+           FROM "AC_MAST" a
+           LEFT JOIN "AC_GROUP" g ON g.tenant_id=a.tenant_id AND g."CO_CODE"=a."CO_CODE" AND g."AC_GR"=a."AC_GR"
+          WHERE a.tenant_id=$1 AND a."CO_CODE"=$2 AND a."AC_GR"::text = ANY($3::text[])
+            AND (a."AC_CODE"::text ILIKE $4 ESCAPE '\\' OR coalesce(a."AC_NAME",'')::text ILIKE $4 ESCAPE '\\')
+          ORDER BY a."AC_CODE",a.row_id
+       ) accounts
+       ORDER BY coalesce("name",''),code
+       LIMIT $5`,
       scope.tenantId,
       scope.coCode,
       [...HALLMARK_SETTLEMENT_GROUPS[kind]],
-      find,
+      containsPattern(term),
+      n,
     );
-    return rows
-      .map((r) => ({
-        code: String(r.code ?? '').trim(),
-        name: String(r.name ?? '').trim(),
-        group: String(r.group ?? '').trim(),
-      }))
-      .sort((a, b) => a.name.localeCompare(b.name) || a.code.localeCompare(b.code))
-      .slice(0, n);
+    return rows.map((r) => ({
+      code: String(r.code ?? '').trim(),
+      name: String(r.name ?? '').trim(),
+      group: String(r.group ?? '').trim(),
+    }));
   });
 }

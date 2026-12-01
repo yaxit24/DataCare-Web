@@ -1390,6 +1390,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
     hallmarkAmount: b.hallmarkAmount != null ? Number(b.hallmarkAmount) : undefined,
     hmChargeAc: b.hmChargeAc,
     hmTaxPct: b.hmTaxPct != null ? Number(b.hmTaxPct) : undefined,
+    hmTaxCode: b.hmTaxCode != null ? String(b.hmTaxCode) : undefined,
     tcsAmount: b.tcsAmount != null ? Number(b.tcsAmount) : undefined,
     tcsPct: b.tcsPct != null ? Number(b.tcsPct) : undefined,
     tcsAc: b.tcsAc,

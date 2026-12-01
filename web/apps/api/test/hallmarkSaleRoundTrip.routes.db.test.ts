@@ -139,6 +139,7 @@ function differences(
         ['UPI01', 'UPI BANK', '02'],
         ['CARD01', 'CARD SWIPE', '19'],
         ['SCH01', 'GOLD SCHEME', '04'],
+        ['TXB11', 'GST 5% OUTPUT', '11'],
         ['TXB21', 'GST SECOND OUTPUT', '11'],
       ])
         await owner.$executeRawUnsafe(
@@ -197,7 +198,13 @@ function differences(
         return (res.json() as Array<{ code: string; name: string }>).map((r) => r.code);
       };
       // Groups: bank 02/22/03/23, card 19/22/23, scheme 04 (TR_SALE_HM.cs:13313, :13317, :13321); by name.
-      expect(await codes('bank')).toEqual(expect.arrayContaining(['HDFC01', 'UPI01']));
+      // Ordered by name in SQL (TR_SALE_HM.cs:13313 ORDER BY A.AC_NAME): BANK A/C, HDFC BANK, UPI BANK.
+      expect(await codes('bank')).toEqual(['BANK', 'HDFC01', 'UPI01']);
+      // The typed text is literal: % and _ match only themselves.
+      expect(await codes('bank', encodeURIComponent('%'))).toEqual([]);
+      expect(await codes('bank', '_')).toEqual([]);
+      const first = await request('GET', '/sales/settlement-accounts?kind=bank&limit=1');
+      expect((first.json() as Array<{ code: string }>).map((r) => r.code)).toEqual(['BANK']);
       expect(await codes('bank')).not.toContain('CARD01');
       expect(await codes('bank', 'hdfc')).toEqual(['HDFC01']);
       // The seeded BANK A/C (group 22) is in both the bank and the card help; ORDER ADVANCE (04) in the scheme help.
@@ -329,6 +336,27 @@ function differences(
       expect(
         (before.UPI_DATA ?? []).map((row) => [row.UPI_AC_CODE, Number(row.UPI_AMT), row.UPI_ID]),
       ).toEqual([['UPI01', 900, 'asha@upi']]);
+      // Scheme Amt settles the bill: Sales_Ledr legs 19 (party Cr, LD SCHM_AC) and 20 (SCHM_AC Dr) when SCHM_AMT <> 0
+      // AND SCHM_AC <> '' (Ac_Ledr.cs:124-128), and the Os row subtracts it (TR_SALE_HM.cs:13966):
+      // Os = Total − UPI 900 − Cheque 7,000 − Card 3,000 − Old Gold 25,822 − Scheme 500 − Cash 20,000 − Kasar 4.
+      const leg = (suffix: string) =>
+        (before.AC_DATA ?? [])
+          .filter((row) => String(row.LEDR_KEY) === `0101${YEAR}${BOOK}${vchNo}${suffix}`)
+          .map((row) => [row.AC_CODE, row.LD_CODE, Number(row.CR_AMT), Number(row.DR_AMT)]);
+      expect(leg('19')).toEqual([['CUST07', 'SCH01', 500, 0]]);
+      expect(leg('20')).toEqual([['SCH01', 'CUST07', 0, 500]]);
+      const total = Number(before.SL_DATA?.[0]?.TOT_AMT);
+      const os = Math.round((total - 900 - 7000 - 3000 - 25822 - 500 - 20000 - 4) * 100) / 100;
+      expect(Number(before.SL_DATA?.[0]?.BILL_OS)).toBe(os);
+      expect((before.BILL_OS_DATA ?? []).map((row) => Number(row.REC_AMT))).toEqual([
+        Math.round((total - (os + 4)) * 100) / 100,
+      ]);
+      const dr = (before.AC_DATA ?? []).reduce((s, row) => s + Number(row.DR_AMT), 0);
+      const cr = (before.AC_DATA ?? []).reduce((s, row) => s + Number(row.CR_AMT), 0);
+      // Only the bill's unposted rounding is left (saleRoundingResidue; at most 1 rupee on the line path).
+      expect(Math.abs(dr - cr)).toBeLessThanOrEqual(1);
+      const pair = [...leg('19'), ...leg('20')];
+      expect(pair.reduce((s, r) => s + Number(r[2]) - Number(r[3]), 0)).toBe(0);
 
       // Reopen as the screen does, then save without touching anything.
       const loadedResponse = await request(
@@ -422,9 +450,20 @@ function differences(
           ],
         });
       // Without a code the rate is ambiguous and nothing is written (the B100 refusal).
+      const counts = async () =>
+        (await owner.$queryRawUnsafe(
+          `SELECT (SELECT count(*) FROM "SL_DATA" WHERE tenant_id=$1)::int sl,
+                  (SELECT count(*) FROM "SL_DETL" WHERE tenant_id=$1)::int detl,
+                  (SELECT count(*) FROM "AC_DATA" WHERE tenant_id=$1)::int ac,
+                  (SELECT count(*) FROM "TAX_DATA" WHERE tenant_id=$1)::int tax,
+                  (SELECT count(*) FROM "MAIN_STOCK" WHERE tenant_id=$1)::int stock`,
+          tenantId,
+        )) as Array<Record<string, number>>;
+      const beforeRefusal = await counts();
       const refused = await request('POST', '/sales', command(''));
       expect(refused.statusCode).toBe(400);
       expect(refused.body).toContain('tax rate maps to multiple configurations: 3');
+      expect(await counts()).toEqual(beforeRefusal);
       // 2 g × 6,000 = 12,000; 3% = 360; CGST = SGST = 180.
       for (const [code, account] of [
         ['21', 'TXB21'],
@@ -447,6 +486,93 @@ function differences(
           (row) => row.AC_CODE === account && Number(row.CR_AMT) !== 0,
         );
         expect(taxLeg.map((row) => Number(row.CR_AMT))).toEqual([360]);
+      }
+    });
+
+    it('B113: the hallmark charge is the HmAmt sum of the lines with its own tax code (TR_SALE_HM.cs:13833-13836)', async () => {
+      await owner.$executeRawUnsafe(
+        `UPDATE "TAX_MAST" SET "TAX_AC"='TXB11' WHERE tenant_id=$1 AND "TAX_CODE"='11' AND coalesce("SR_NO",0)=0`,
+        tenantId,
+      );
+      const setFlag = (value: string) =>
+        owner.$executeRawUnsafe(
+          `UPDATE "CO_SET_NEW" SET "SALES_WITH_HMTAX"=$2 WHERE tenant_id=$1`,
+          tenantId,
+          value,
+        );
+      const sell = async (hmTax: Record<string, unknown> = { hmTaxCode: '11' }) => {
+        const res = await request('POST', '/sales', {
+          coBook: BOOK,
+          coYear: YEAR,
+          lcCode: '01',
+          acCode: 'CUST07',
+          taxCode: '10',
+          taxRatePct: 3,
+          interState: false,
+          ...hmTax,
+          cashAmt: 1000,
+          lines: [
+            {
+              itCode: 'GOLD',
+              netWt: 1,
+              touch: 91.6,
+              rate: 6000,
+              huid: 'HMC001',
+              hallmarkCharge: 45.4,
+            },
+            {
+              itCode: 'GOLD',
+              netWt: 1,
+              touch: 91.6,
+              rate: 6000,
+              huid: 'HMC002',
+              hallmarkCharge: 30,
+            },
+          ],
+        });
+        expect(res.statusCode, res.body).toBe(201);
+        return writeSet(String(res.json().vchNo).padStart(5, '0'));
+      };
+      try {
+        await setFlag('Y');
+        const on = await sell();
+        // HM_AMT = Math.Round(45.4 + 30, 0) = 75; GST 5% of code 11 = 3.75, its own account TXB11.
+        expect(on.SL_DATA?.[0]).toMatchObject({
+          HM_AMT: 75,
+          HM_TAX_CODE: '11',
+          HM_TAX_PRC: 5,
+          HM_TAX_AMT: 3.75,
+        });
+        expect((on.SL_DETL ?? []).map((row) => Number(row.HM_AMT)).sort()).toEqual([30, 45.4]);
+        const hmLeg = (on.AC_DATA ?? []).filter((row) =>
+          /^0101.{9}SL\d{5}12$/.test(String(row.LEDR_KEY)),
+        );
+        expect(hmLeg.map((row) => [row.AC_CODE, Number(row.CR_AMT)])).toEqual([['TXB11', 3.75]]);
+        // Sales_GST rows 10/20 (Ac_Tax.cs:98-100): code 11's SGST/CGST at 2.5%, HM_TAX_AMT / 2 each.
+        const hmRows = (on.TAX_DATA ?? [])
+          .filter((row) => [10, 20].includes(Number(row.SR_NO)))
+          .map((row) => [
+            Number(row.SR_NO),
+            row.TAX_TYPE,
+            Number(row.TAX_PRC),
+            Number(row.NET_AMT),
+            Number(row.TAX_AMT),
+            Number(row.TOT_AMT),
+          ])
+          .sort((a, b) => Number(a[0]) - Number(b[0]));
+        expect(hmRows).toEqual([
+          [10, 'SGST', 2.5, 75, 1.875, 78.75],
+          [20, 'CGST', 2.5, 75, 1.875, 78.75],
+        ]);
+        // A blank Hm Tax row is no hallmark tax (TR_SALE_HM.cs:13510-13514), sent as an explicit 0.
+        const blankRow = await sell({ hmTaxPct: 0 });
+        expect(blankRow.SL_DATA?.[0]).toMatchObject({ HM_AMT: 75, HM_TAX_CODE: '', HM_TAX_AMT: 0 });
+        // SALES_WITH_HMTAX 'N': the charge posts, its tax and code do not.
+        await setFlag('N');
+        const off = await sell();
+        expect(off.SL_DATA?.[0]).toMatchObject({ HM_AMT: 75, HM_TAX_CODE: '', HM_TAX_AMT: 0 });
+      } finally {
+        await setFlag('');
       }
     });
   },

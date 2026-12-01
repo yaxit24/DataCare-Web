@@ -122,6 +122,9 @@ export function HallmarkItemsGrid({
             <th className="num">Touch%</th>
             <th className="num">Rate</th>
             <th className="num">Making/g</th>
+            <th className="num" title="TR_SALE_HM grid column 32, SL_DETL.HM_AMT">
+              HmAmt
+            </th>
             <th className="num">Fine</th>
             <th className="num">Amount</th>
             <ExtendedHeaderCells full={fullGrid} fields={extendedFields} />
@@ -180,6 +183,7 @@ export function HallmarkItemsGrid({
                 {num(l, i, 'touch', 56)}
                 {num(l, i, 'rate', 72)}
                 {num(l, i, 'making', 64)}
+                {num(l, i, 'hallmarkCharge', 56)}
                 <td className="num">{c.fine.toLocaleString('en-IN')}</td>
                 <td className="num">{c.net.toLocaleString('en-IN')}</td>
                 <ExtendedBodyCells
@@ -187,7 +191,7 @@ export function HallmarkItemsGrid({
                   fields={extendedFields}
                   line={l}
                   row={i}
-                  baseColumns={11}
+                  baseColumns={12}
                   setValue={(row, key, value) => setLine(row, key, value)}
                 />
                 <td>

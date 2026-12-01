@@ -206,6 +206,9 @@ export const hallmarkSale = {
     'web/apps/web/app/(app)/txn/hallmark-sale/HallmarkTenderGrids.tsx',
     'web/apps/web/app/(app)/txn/hallmark-sale/HallmarkItemsGrid.tsx',
     'web/apps/web/app/(app)/txn/hallmark-sale/approvalLine.ts',
+    'web/apps/web/app/(app)/txn/hallmark-sale/hallmarkCharge.tsx',
+    'web/apps/api/src/modules/sales/saleHallmark.ts',
+    'web/apps/web/components/OrderAdvanceConfirm.tsx',
     'web/packages/core/src/hallmarkSaleForm.ts',
     'web/apps/api/src/modules/sales/hallmarkSettlementAccounts.ts',
     'web/apps/web/test/features/modules/hallmarkSale.mjs',
@@ -615,16 +618,12 @@ export const hallmarkSale = {
       },
     ),
     ...lifecycleCases(),
+    ...reviewCases(),
     ...[
       [
         'concurrency',
         'T12',
         'blocked: two browser sessions cannot be ordered deterministically in this harness; the stale-version refusal of PUT/DELETE /sales (the writer this screen shares) is a DB-layer case (saleVersion.routes.db.test.ts). Unblocks with a two-session barrier.',
-      ],
-      [
-        'retry',
-        'T13',
-        'blocked: a lost acknowledgment cannot be injected from this screen; the shared /sales create is idempotency-keyed (idempotencyRoutePolicy.test.ts). Unblocks with a response-drop fault in the harness.',
       ],
       [
         'rollback',
@@ -872,6 +871,170 @@ function lifecycleCases() {
           observation: `${JSON.stringify(seen)}; card name for ${PARTIES.bank.code}: "${name.trim()}"`,
           expected: 'bank lists E2EBANK and BANK; card lists BANK only; scheme none; no card name',
         };
+      },
+    ),
+  ];
+}
+
+/** The review fixes of PR #375: the create's Idempotency-Key, the order-advance confirmation, Hm Amt and Hm Tax. */
+function reviewCases() {
+  const ORDER = '09082';
+  const counts = async (ctx) =>
+    (
+      await ctx.rows(
+        `SELECT (SELECT count(*) FROM "SL_DATA" WHERE tenant_id=$1)::int sl,
+                (SELECT count(*) FROM "AC_DATA" WHERE tenant_id=$1)::int ac,
+                (SELECT count(*) FROM "MAIN_STOCK" WHERE tenant_id=$1)::int stock`,
+      )
+    )[0];
+  return [
+    C(
+      'retry.same-key-replays-once',
+      'T13',
+      'mutation',
+      'N52: the create carries the draft Idempotency-Key, so a resent create returns the first result and posts nothing twice (the linked URD purchase is written in the same transaction, owner decision 2B)',
+      async (ctx) => {
+        const page = await newBill(ctx);
+        await label(page, 'Cash Amt').fill('61800');
+        const response = await save(page);
+        assert.equal(response.status(), 201, await response.text());
+        const key = response.request().headers()['idempotency-key'];
+        assert.ok(key, 'the create sends an Idempotency-Key');
+        const first = await response.json();
+        const before = await counts(ctx);
+        const replay = await page.request.post('/api/sales', {
+          data: response.request().postDataJSON(),
+          headers: { 'idempotency-key': key },
+        });
+        assert.ok([200, 201].includes(replay.status()), await replay.text());
+        const again = await replay.json();
+        const after = await counts(ctx);
+        assert.equal(String(again.vchNo), String(first.vchNo));
+        assert.deepEqual(after, before);
+        await deleteSale(page, String(first.vchNo).padStart(5, '0'));
+        return {
+          observation: `key ${key.slice(0, 8)}…; replay ${replay.status()} vch ${again.vchNo}; rows ${JSON.stringify(before)} -> ${JSON.stringify(after)}`,
+          expected: 'the same voucher, no new rows',
+          database: { before, after },
+          downstream: { vchNo: again.vchNo },
+        };
+      },
+    ),
+    C(
+      'confirm.order-advance-yes',
+      'T09',
+      'mutation',
+      "Owner 3B: another customer's order advance on the order grid (TR_SALE_HM.cs:13578-13586) asks Yes/No; Yes saves with the acknowledgement",
+      async (ctx) => {
+        await exec(
+          ctx,
+          `INSERT INTO "SL_ORD_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","HD_VCH_NO","VCH_DATE","AC_CODE","AC_NAME","ADV_AMT")
+           SELECT $1::text,'01','01','2024-2025','SOR',$2::text,$2::text,CURRENT_DATE,$3::text,$4::text,3000
+            WHERE NOT EXISTS (SELECT 1 FROM "SL_ORD_DATA" WHERE tenant_id=$1::text AND "VCH_NO"=$2::text)`,
+          ORDER,
+          PARTIES.interState.code,
+          PARTIES.interState.name,
+        );
+        try {
+          const page = await newBill(ctx);
+          await page.getByRole('button', { name: '+ Order', exact: true }).click();
+          await label(page, 'Order No line 1').fill(ORDER);
+          await label(page, 'Order Amt line 1').fill('3500');
+          await label(page, 'Cash Amt').fill('58300');
+          const refused = await save(page);
+          assert.equal(refused.status(), 409, await refused.text());
+          assert.equal((await refused.json()).error, 'order-advance-confirm');
+          const dialog = page.getByRole('alertdialog', { name: 'Confirm order advance' });
+          await dialog.waitFor();
+          const [saved] = await Promise.all([
+            page.waitForResponse(
+              (r) =>
+                new URL(r.url()).pathname === '/api/sales' &&
+                r.request().method() === 'POST' &&
+                r.status() === 201,
+            ),
+            dialog.getByRole('button', { name: 'Yes', exact: true }).click(),
+          ]);
+          assert.equal(saved.request().postDataJSON().orderAdvanceAck.length, 1);
+          const vchNo = String((await saved.json()).vchNo).padStart(5, '0');
+          const adj = await ctx.rows(
+            `SELECT "ORD_NO","ORD_AMT"::float amt FROM "SL_ORD_ADJ"
+              WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+            vchNo,
+          );
+          const row = await header(ctx, vchNo);
+          assert.deepEqual(adj, [{ ORD_NO: ORDER, amt: 3500 }]);
+          // 61,800 − 3,500 order − 58,300 cash = 0.00
+          assert.equal(row.os, 0);
+          await deleteSale(page, vchNo);
+          return {
+            observation: `409 then Yes: SL_ORD_ADJ ${JSON.stringify(adj)}, Os ${row.os}`,
+            expected: 'one SL_ORD_ADJ row of 3,500, Os 0',
+            database: { adj, header: row },
+            downstream: { os: row.os },
+          };
+        } finally {
+          await exec(
+            ctx,
+            `DELETE FROM "SL_ORD_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='SOR' AND "VCH_NO"=$2`,
+            ORDER,
+          );
+        }
+      },
+    ),
+    C(
+      'hallmark.line-charges-and-hm-tax',
+      'T02',
+      'mutation',
+      'B113: Hm Amt = Math.Round(sum of the lines HmAmt, 0) (TR_SALE_HM.cs:13833); Hm Tax by its own code, shown only with SALES_WITH_HMTAX Y (MDI_FORM.cs:7922), amount Round(Hm Amt × rate / 100) (:13836), saved as HM_TAX_CODE / HM_TAX_PRC (:11082-11084)',
+      async (ctx) => {
+        const flag = (v) =>
+          exec(ctx, `UPDATE "CO_SET_NEW" SET "SALES_WITH_HMTAX"=$2 WHERE tenant_id=$1`, v);
+        await flag('Y');
+        try {
+          const page = await newBill(ctx);
+          await itemCell(page, 9).fill('45.4');
+          await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+          for (const [column, value] of [
+            [0, ITEMS.gold.code],
+            [2, 'HMT002'],
+            [5, '1'],
+            [6, '91.6'],
+            [7, '6000'],
+            [9, '30'],
+          ])
+            await itemCell(page, column, 1).fill(value);
+          assert.equal(await money(page, 'hallmark-hm-amt'), 75);
+          await label(page, 'Hm Tax').selectOption({ label: 'GST 5%' });
+          const shown = (await page.getByTestId('hallmark-hm-tax').innerText()).trim();
+          assert.equal(shown, '5% · 3.75');
+          await label(page, 'Cash Amt').fill('1000');
+          const response = await save(page);
+          assert.equal(response.status(), 201, await response.text());
+          const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+          const [row] = await ctx.rows(
+            `SELECT "HM_AMT"::float hm,"HM_TAX_CODE" code,"HM_TAX_PRC"::float prc,"HM_TAX_AMT"::float tax
+               FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+            vchNo,
+          );
+          const lineCharges = (
+            await ctx.rows(
+              `SELECT "HM_AMT"::float hm FROM "SL_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2 ORDER BY "SR_NO"`,
+              vchNo,
+            )
+          ).map((r) => r.hm);
+          assert.deepEqual(row, { hm: 75, code: '11', prc: 5, tax: 3.75 });
+          assert.deepEqual(lineCharges, [45.4, 30]);
+          await deleteSale(page, vchNo);
+          return {
+            observation: `screen Hm Amt 75, Hm Tax "${shown}"; SL_DATA ${JSON.stringify(row)}; SL_DETL HM_AMT ${JSON.stringify(lineCharges)}`,
+            expected: { hm: 75, code: '11', prc: 5, tax: 3.75 },
+            database: { header: row, lineCharges },
+            downstream: { shown },
+          };
+        } finally {
+          await flag('');
+        }
       },
     ),
   ];

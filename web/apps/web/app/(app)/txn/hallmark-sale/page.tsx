@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { get, post, put, del, ApiError } from '../../../../lib/api';
+import { get, del, ApiError } from '../../../../lib/api';
 import { useBusinessScope, useRoundingPolicy } from '../../../../components/BusinessScope';
 import { companyFlag, companySetting, useCompanySettings } from '../../../../lib/companySettings';
 import { BookSelect } from '../../../../components/BookSelect';
@@ -36,6 +36,8 @@ import { HallmarkItemsGrid, lineCalc } from './HallmarkItemsGrid';
 import { HallmarkSettlement } from './HallmarkSettlement';
 import { HallmarkTenderGrids } from './HallmarkTenderGrids';
 import { approvalHallmarkLine } from './approvalLine';
+import { HallmarkTaxField, hallmarkChargeOf, hallmarkTaxPct } from './hallmarkCharge';
+import { useOrderAdvanceConfirm } from '../../../../components/OrderAdvanceConfirm';
 
 interface Totals {
   net: number;
@@ -85,6 +87,9 @@ export default function HallmarkSalePage() {
   // B113: the bill tax travels by its TAX_MAST code (TR_SALE_HM.cs:10316-10328 opens a T book with MsTaxCode).
   const tax = useSaleTax({ coBook, coYear, lcCode }, !loadedVchNo, setErr);
   const apr = useSaleApprovalNo();
+  // Owner decision 3B (409 order-advance-confirm) and the create's Idempotency-Key (N52): the Sales Invoice save path.
+  const orderAdvance = useOrderAdvanceConfirm();
+  const hmTaxOn = companyFlag(companySettings, 'SALES_WITH_HMTAX', 'N');
   // G15: a T book's Old Gold / Old Silver rows open the Gold / Silver URD purchase (TR_SALE_HM.cs:13619-13676).
   const taxInvoiceBook = bookTypes[coBook] === 'T';
   const linked = useLinkedOldPurchase(
@@ -115,8 +120,10 @@ export default function HallmarkSalePage() {
     },
     roundingPolicy,
   );
-  const hmAmt = n(header.hallmarkAmount);
-  const hmTax = r2((hmAmt * n(tax.pct)) / 100);
+  // Hm Amt from the lines and Hm Tax by its own code (hallmarkCharge.tsx).
+  const hmAmt = hallmarkChargeOf(lines, header.hallmarkAmount);
+  const hmTaxPct = hmTaxOn ? hallmarkTaxPct(tax, header.hmTaxCode) : 0;
+  const hmTax = roundingPolicy.roundTaxAmount((hmAmt * hmTaxPct) / 100);
   const total = r2(previewTotals.total + hmAmt + hmTax);
   // TR_SALE_HM.cs:13935-13950: the in-bill exchange rows add into Old Gold (G) or Old Silver (S).
   const metalSum = (m: 'G' | 'S') =>
@@ -173,6 +180,7 @@ export default function HallmarkSalePage() {
     setVchDate(todayLocal());
     tax.reset();
     apr.reset();
+    orderAdvance.load(null);
     linked.reset();
     cashBefore.current = null;
     setOgRows([]);
@@ -202,6 +210,7 @@ export default function HallmarkSalePage() {
       setVchDate(String(view.vchDate ?? todayLocal()));
       tax.load(view);
       apr.load(view);
+      orderAdvance.load(view);
       linked.load(view);
       cashBefore.current = null;
       setOgRows(ogRowsFromView(view));
@@ -248,16 +257,15 @@ export default function HallmarkSalePage() {
           ...residualOf.saleResidualBody(residual),
           ...apr.body(),
           linkedOldPurchase: linkedBody,
+          // A blank Hm Tax is no hallmark tax (TR_SALE_HM.cs:13510-13514), not the bill's rate.
+          hmTaxPct: hmTaxOn && !header.hmTaxCode && !loadedVchNo ? 0 : undefined,
+          hmTaxCode: hmTaxOn ? header.hmTaxCode || undefined : undefined,
         }),
         lines,
         loaded: loadedVchNo ? loaded : undefined,
       });
-      const saved = loadedVchNo
-        ? await put<any>(`/sales/${encodeURIComponent(loadedVchNo)}`, {
-            ...body,
-            expectedVersion: loadedVersion,
-          })
-        : await post<any>('/sales', body);
+      const saved = await orderAdvance.saveSale<any>(loadedVchNo, loadedVersion, body);
+      if (!saved) return; // No: nothing saved, back at the order amount
       const savedNo = String(saved.vchNo).padStart(5, '0');
       setLoadedVchNo(savedNo);
       setVoucherLookup(savedNo);
@@ -368,12 +376,19 @@ export default function HallmarkSalePage() {
               />
             </div>
             <div className="field">
-              <label>Hallmark chg ₹</label>
-              <input
-                value={header.hallmarkAmount}
-                onChange={(e) => set({ hallmarkAmount: e.target.value })}
-              />
+              <label>Hm Amt</label>
+              <output data-testid="hallmark-hm-amt" style={{ display: 'block', minWidth: 80 }}>
+                {hmAmt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+              </output>
             </div>
+            {hmTaxOn && (
+              <HallmarkTaxField
+                tax={tax}
+                code={header.hmTaxCode}
+                onChange={(hmTaxCode) => set({ hmTaxCode })}
+                amount={hmTax}
+              />
+            )}
             <div className="field">
               <label>Inter-state</label>
               <select
@@ -406,6 +421,7 @@ export default function HallmarkSalePage() {
         {(!taxInvoiceBook || ogRows.length > 0) && (
           <SaleOldGoldGrid rows={ogRows} setRows={setOgRows} todayRates={todayRates} />
         )}
+        {orderAdvance.node}
         <div className="panel">
           <HallmarkTenderGrids value={residual} onChange={setResidual} />
         </div>

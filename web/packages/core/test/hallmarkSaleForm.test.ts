@@ -336,6 +336,7 @@ describe('hallmark sale lossless reopen (G45)', () => {
       making: '400',
       hallmarkId2: 'H2',
       fineWt: '',
+      hallmarkCharge: '45.4',
     };
     const command = hallmarkSaleCommand({
       scope,
@@ -344,6 +345,7 @@ describe('hallmark sale lossless reopen (G45)', () => {
         taxCode: '10',
         taxRatePct: '3',
         hallmarkAmount: '45',
+        hmTaxCode: '11',
         cashAmt: '1000',
         chequeAmt: '2000',
         bankAc: 'HDFC01',
@@ -363,6 +365,7 @@ describe('hallmark sale lossless reopen (G45)', () => {
       discountAmount: undefined,
       hallmarkAmount: 45,
       taxCode: '10',
+      hmTaxCode: '11',
       cashAmt: 1000,
       cardAmt: 500,
       upiAmt: undefined,
@@ -388,6 +391,7 @@ describe('hallmark sale lossless reopen (G45)', () => {
           huid: undefined,
           labourType: 'per_gram',
           labourRate: 400,
+          hallmarkCharge: 45.4,
           hallmarkId2: 'H2',
         },
       ],
