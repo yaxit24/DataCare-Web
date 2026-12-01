@@ -6,7 +6,11 @@ import {
   ACCOUNT_REFRESH_VERIFIED,
 } from '../../src/modules/utilities/accountRefresh.js';
 import { previewRepair } from '../../src/modules/utilities/dataRepair.js';
-import { applyAccountRefresh, REFRESH_OPERATOR as OPERATOR } from './accountRefreshApply.js';
+import {
+  applyAccountRefresh,
+  REFRESH_OPERATOR as OPERATOR,
+  undoAccountRefresh,
+} from './accountRefreshApply.js';
 import { assertIsolatedTestDatabase } from './isolatedDatabase.js';
 
 /** Synthetic writer -> stored-row check. Apply is enabled for sales after the 28 Nov real-year replay (G46). */
@@ -306,6 +310,20 @@ export function salesRefreshSuite(tenant: string) {
         { key: oldBankKey, clr: cleared, reconciled: true },
       ]);
       expect((await check()).summary).toMatchObject({ match: 1, differs: 0, total: 1 });
+      // Undo puts the older keys back, with the clearing date and the BANK_RECONCILE row on the old bank leg.
+      const [applied] = await query(
+        `SELECT row_id::text id FROM "data_repair_run" WHERE tenant_id=$1 AND operation_id=$2 AND state='applied'`,
+        OP,
+      );
+      await undoAccountRefresh(runtime, owner, scope, OP, applied.id);
+      expect((await ledger()).filter((l) => l.clr).map((l) => [l.k, l.clr])).toEqual([
+        [oldBankKey, cleared],
+      ]);
+      expect(
+        await query(
+          `SELECT "LEDR_KEY" k, "CLR_DATE"::text d FROM "BANK_RECONCILE" WHERE tenant_id=$1`,
+        ),
+      ).toEqual([{ k: oldBankKey, d: cleared }]);
     });
     it('a re-keyed cleared bank leg with no successor is unverified and never repaired', async () => {
       await save({ chequeAmt: 700, bankAc: 'BANKAC', chequeNo: '111' });
