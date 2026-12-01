@@ -16,6 +16,9 @@ import { notRunCases } from './stockReportNotRun.mjs';
  * The API layer (every dimension, filter, drill-down, rights, tenant and year scope) is proven by
  * apps/api/test/stockReport.db.test.ts, which computes its figures from the same rows.
  *
+ * The open-time behaviour is covered too (stockReportEntryCases.mjs): the company metal type, the future-dated warning,
+ * the View right and, since WP-R1 (U129), the cursor opening in From (RP_STOCK.cs:3717, :4262).
+ *
  * The data set is built by the first case that needs it and removed after the last case that runs.
  */
 
