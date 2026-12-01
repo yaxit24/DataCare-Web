@@ -1,5 +1,5 @@
 /**
- * Which accounts are parties, in SQL (Balance TrFr, Year-End Close and the year-scoped readers of the Account Ledger).
+ * Which accounts are parties, in SQL (Balance TrFr and Year-End Close write their openings, the Account Ledger reads them).
  *
  * The desktop's Ac Balance carries the accounts with `AC_MAIN_GR < '3'` (BtmSchm.cs:2768-2786), the main group taken from
  * the account's AC_GROUP row when it has one: BtmSchm.cs:2733 copies it into AC_MAST before reading. An account with no
