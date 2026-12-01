@@ -280,7 +280,11 @@ double-clicked (`:4663-4666`), stays out of the web.
   return's own narrations are the ones the operator typed before.
 - **User request on F1 (U14).** F1 on the date of an opened voucher opens UT_USER_REQUEST (TR_PURC.cs:14448-14455,
   TR_KR_ISU.cs:5750-5757). The web shows a small dialog in the page that saves through the User Request utility
-  (POST /utilities/user-requests), with book, voucher and party filled in.
+  (POST /utilities/user-requests), with book, voucher and party filled in. The desktop opens the form in every edition,
+  but only Enterprise reads and grants the requests (the "UReq" label and RP_REMINDER show only when MsSoftType = 'E',
+  MDI_FORM.cs:11249-11254, :15969, :16019-16043), and User Request is an Enterprise form. So the web offers the F1 only
+  when the running edition includes Utilities/User Request (lib/userRequestGate.ts); in Lite the F1 does nothing,
+  instead of saving a request nobody in that edition can see (D33).
 - **Entry helps in one read.** The proposed employee (MsEmpAsUser), the tax help and the narration list come from one
   `GET /purchases/entry-helps` (or `/purchase-returns/entry-helps`) instead of three desktop queries.
 - **Tax row (B113).** The desktop's tax row is a grid cell with an F1 help over TAX_MAST parent rows

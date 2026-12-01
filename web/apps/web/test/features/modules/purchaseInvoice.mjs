@@ -2206,12 +2206,20 @@ export const purchaseInvoice = {
         await date.focus();
         await date.press('F1');
         const request = page.getByRole('dialog', { name: 'User Request', exact: true });
-        await request.waitFor();
-        const shown = await request
-          .locator('input[readonly]')
-          .evaluateAll((els) => els.map((e) => e.value));
-        assert.deepEqual(shown, [BOOK, vchNo, PARTIES.local.code]);
-        await request.getByRole('button', { name: 'Close', exact: true }).click();
+        // D33: User Request is an Enterprise form (MDI_FORM.cs:11249-11254), so a Lite tenant gets no dialog.
+        const lite = process.env.FEATURE_E2E_EDITION?.trim().toUpperCase() === 'L';
+        let shown = [];
+        if (lite) {
+          await page.waitForTimeout(500);
+          assert.equal(await request.count(), 0, 'no user request in the Lite edition');
+        } else {
+          await request.waitFor();
+          shown = await request
+            .locator('input[readonly]')
+            .evaluateAll((els) => els.map((e) => e.value));
+          assert.deepEqual(shown, [BOOK, vchNo, PARTIES.local.code]);
+          await request.getByRole('button', { name: 'Close', exact: true }).click();
+        }
         const questions = [];
         page.on('dialog', (dialog) => questions.push(dialog.message()));
         const [removed] = await Promise.all([
@@ -2227,7 +2235,10 @@ export const purchaseInvoice = {
           observation: `voucher ${vchNo} narration stored; user request showed ${JSON.stringify(shown)}; delete asked ${JSON.stringify(questions)}`,
           expected: {
             narration: 'WPT1 PURCHASE NOTE',
-            request: [BOOK, vchNo, PARTIES.local.code],
+            request:
+              process.env.FEATURE_E2E_EDITION?.trim().toUpperCase() === 'L'
+                ? []
+                : [BOOK, vchNo, PARTIES.local.code],
             question: 'Are You Sure To Delete This Voucher now?',
           },
           database: { header: h },

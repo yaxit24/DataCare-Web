@@ -1,18 +1,23 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { del, get, post, put, ApiError } from '../../../../lib/api';
-import { useBusinessScope, useRoundingPolicy } from '../../../../components/BusinessScope';
+import {
+  useBusinessScope,
+  useRoundingPolicy,
+  useEditionCode,
+} from '../../../../components/BusinessScope';
 import { companyFlag, useCompanySettings } from '../../../../lib/companySettings';
 import { BookSelect, type ScopeBook } from '../../../../components/BookSelect';
 import {
   EmployeeField,
   NarrationField,
-  UserRequestDialog,
   proposedTaxRow,
   TaxCodeField,
   useProposedEmployee,
   useTaxCodes,
 } from '../../../../components/PurchaseVoucherHelps';
+import { UserRequestDialog } from '../../../../components/PurchaseUserRequest';
+import { userRequestOffered } from '../../../../lib/userRequestGate';
 import { LookupPicker } from '../../../../components/LookupPicker';
 import { TenderPanel, type Tender } from '../../../../components/TenderPanel';
 import { VoucherList } from '../../../../components/VoucherList';
@@ -108,6 +113,8 @@ export default function PurchaseReturnPage() {
   const [vchDesc, setVchDesc] = useState('');
   const [freshKey, setFreshKey] = useState(0);
   const [requestOpen, setRequestOpen] = useState(false);
+  // U14 / D33: the date F1 user request only where the edition has User Request (lib/userRequestGate.ts).
+  const requestOffered = userRequestOffered(useEditionCode());
   const [note, setNote] = useState('');
   const booksRef = useRef<ScopeBook[]>([]);
   // B113: the tax row by code (TR_KR_ISU.cs:6396); a new return proposes code 10 on a 'T' book (:4563-4577).
@@ -140,7 +147,7 @@ export default function PurchaseReturnPage() {
   // U14: F1 on the date of an opened voucher sends a user request (TR_KR_ISU.cs:5750-5757).
   useEffect(() => {
     const input = dateRef.current;
-    if (!input || !loadedVchNo) return;
+    if (!input || !loadedVchNo || !requestOffered) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'F1') return;
       event.preventDefault();
@@ -149,7 +156,7 @@ export default function PurchaseReturnPage() {
     };
     input.addEventListener('keydown', onKey);
     return () => input.removeEventListener('keydown', onKey);
-  }, [loadedVchNo]);
+  }, [loadedVchNo, requestOffered]);
 
   const setLine = (i: number, k: Parameters<typeof setLineCell>[1], v: string) =>
     setLines((ls) => ls.map((l, j) => (j === i ? setLineCell(l, k, v) : l)));
@@ -661,7 +668,7 @@ export default function PurchaseReturnPage() {
         </div>
       )}
       <UserRequestDialog
-        open={requestOpen}
+        open={requestOpen && requestOffered}
         onClose={() => setRequestOpen(false)}
         coBook={coBook}
         vchNo={loadedVchNo}

@@ -5,17 +5,18 @@ import { PurchaseSaleLink, PurchaseEntryFields } from '../../../../components/Pu
 import { useRouter } from 'next/navigation';
 import { del, get, post, put, ApiError } from '../../../../lib/api';
 import { usePrintGate } from '../../../../lib/formRights';
-import { useBusinessScope } from '../../../../components/BusinessScope';
+import { useBusinessScope, useEditionCode } from '../../../../components/BusinessScope';
 import { BookSelect, type ScopeBook } from '../../../../components/BookSelect';
 import {
   EmployeeField,
   NarrationField,
-  UserRequestDialog,
   proposedTaxRow,
   TaxCodeField,
   useProposedEmployee,
   useTaxCodes,
 } from '../../../../components/PurchaseVoucherHelps';
+import { UserRequestDialog } from '../../../../components/PurchaseUserRequest';
+import { userRequestOffered } from '../../../../lib/userRequestGate';
 import { LookupPicker } from '../../../../components/LookupPicker';
 import { TenderPanel, type Tender } from '../../../../components/TenderPanel';
 import { VoucherChrome } from '../../../../components/VoucherChrome';
@@ -79,6 +80,8 @@ function PlainPurchasePage() {
   const [vchDesc, setVchDesc] = useState('');
   const [freshKey, setFreshKey] = useState(0);
   const [requestOpen, setRequestOpen] = useState(false);
+  // U14 / D33: the date F1 user request only where the edition has User Request (lib/userRequestGate.ts).
+  const requestOffered = userRequestOffered(useEditionCode());
   const [deleteNote, setDeleteNote] = useState('');
   const [discountAmount, setDiscountAmount] = useState('');
   const [interState, setInterState] = useState(false);
@@ -316,7 +319,7 @@ function PlainPurchasePage() {
   const dateRef = numberKeys.dateRef;
   useEffect(() => {
     const input = dateRef.current;
-    if (!input || !loadedVchNo) return;
+    if (!input || !loadedVchNo || !requestOffered) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'F1') return;
       event.preventDefault();
@@ -325,7 +328,7 @@ function PlainPurchasePage() {
     };
     input.addEventListener('keydown', onKey);
     return () => input.removeEventListener('keydown', onKey);
-  }, [dateRef, loadedVchNo]);
+  }, [dateRef, loadedVchNo, requestOffered]);
 
   async function removeLoadedPurchase() {
     if (!loadedVchNo || !window.confirm(DELETE_QUESTION)) return;
@@ -794,7 +797,7 @@ function PlainPurchasePage() {
         </div>
       )}
       <UserRequestDialog
-        open={requestOpen}
+        open={requestOpen && requestOffered}
         onClose={() => setRequestOpen(false)}
         coBook={coBook}
         vchNo={loadedVchNo}

@@ -37,10 +37,12 @@ const VOUCHER_TABLES = [
 
 export async function seedPurchaseReturn(sql) {
   await cleanupPurchaseReturn(sql);
-  // BOOK_NAME contains "Return": the purchase-return register lists PR_DATA books named so.
+  // BOOK_NAME contains "Return": the purchase-return register lists PR_DATA books named so. A GST return book is a
+  // tax-invoice book, like the desktop's Debit Note 348 (MS_UPDATE.cs:28045): only then does TR_KR_ISU propose the tax
+  // (TR_KR_ISU.cs:4563-4577) and Purc_Rtn_GST write TAX_DATA (Ac_Tax.cs:229-246).
   await sql(
-    `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","BOOK_SNAME","MAIN_BOOK","BOOK_INOUT","CUR_USE","BOOK_TBL_NAME")
-     VALUES($1,'01','01',$2,'Browser Purc Return','PRTB','PURC RETURN','O','Y','PR_DATA')`,
+    `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","BOOK_SNAME","MAIN_BOOK","BOOK_INOUT","CUR_USE","BOOK_TBL_NAME","BOOK_TYPE")
+     VALUES($1,'01','01',$2,'Browser Purc Return','PRTB','PURC RETURN','O','Y','PR_DATA','T')`,
     BOOK,
   );
   for (const [srNo, account] of [
