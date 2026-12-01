@@ -74,6 +74,11 @@ const focusedId = (page) =>
       '',
   );
 const message = (page, text) => page.getByText(text, { exact: true }).waitFor();
+const waitFocusId = (page, want) =>
+  page.waitForFunction(
+    (label) => document.activeElement?.getAttribute('aria-label') === label,
+    want,
+  );
 const exec = (ctx, sql, ...params) => ctx.owner.$executeRawUnsafe(sql, ctx.tenantId, ...params);
 
 const addressRows = (ctx, code) =>
@@ -624,9 +629,15 @@ export const addressMaster = {
               document.activeElement?.id === 'address-name' &&
               document.activeElement.value === 'E2E ZETA',
           );
+          // The F1 button opens the same help (BtnF1_Click, :4558-4580).
+          await button(page, 'F1').click();
+          await dialog.waitFor();
+          await waitFocusId(page, 'Help search');
+          await page.keyboard.press('Escape');
+          await dialog.waitFor({ state: 'detached' });
           return {
-            observation: `help ${helpRows.join(',')} in a modal (${headers.join(',')}); 'E2E Z' kept 019901 and Right showed all ${all} again; typing listed ${typedList.map((r) => r[0]).join(',')}; the help's pick opened 019901`,
-            expected: { help: ['019902', '019901'], picked: '019901' },
+            observation: `help ${helpRows.join(',')} in a modal (${headers.join(',')}); 'E2E Z' kept 019901 and Right showed all ${all} again; typing listed ${typedList.map((r) => r[0]).join(',')}; the help's pick opened 019901; the F1 button opened the help too`,
+            expected: { help: ['019902', '019901'], picked: '019901', button: 'Address help' },
           };
         }),
     ),

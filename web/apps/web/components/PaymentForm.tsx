@@ -9,7 +9,7 @@ import { BookSelect, type ScopeBook } from './BookSelect';
 import { VoucherList } from './VoucherList';
 import { useVoucherNumberKeys, VoucherNumberNote } from './VoucherNumberKeys';
 import { neighbourPath, type NeighbourVoucher } from '../lib/voucherNumberKeys';
-import { LookupPicker } from './LookupPicker';
+import { LookupPicker, PartyPicker } from './LookupPicker';
 import { PartyBalance } from './PartyBalance';
 import { RateTicker } from './RateTicker';
 import { useGridKeyboard } from './GridKeyboard';
@@ -481,14 +481,11 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
             <>
               <div className="field">
                 <label>Party (AC_CODE)</label>
-                <LookupPicker
-                  entity="accounts"
+                <PartyPicker
                   value={partyAc}
                   onChange={setPartyAc}
                   ariaLabel="Party account"
                   resolveTypedCode
-                  // B127: Enter on a blank AcCode opens the party help (TEXT_ENTRY_KeyDown col 1, TR_CASH.cs:2216-2249).
-                  required
                   onPick={(r) => {
                     const name = String(r.name || '');
                     setPartyName(name);

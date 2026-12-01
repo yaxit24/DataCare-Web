@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { get } from '../lib/api';
+import { ApiError, get } from '../lib/api';
 import { focusNext } from './focus';
 import { HelpDialog } from './HelpDialog';
 import {
@@ -9,7 +9,7 @@ import {
   lookupEnterAction,
   lookupF1Opens,
 } from '../lib/lookupEnter';
-import { LOOKUP_HELP_ROWS, lookupHelp, type LookupHelp } from '../lib/lookupHelp';
+import { LOOKUP_HELP_QUERY, lookupHelp, type LookupHelp } from '../lib/lookupHelp';
 
 /** U28: the narrowest the list gets, whatever the width of its box. */
 const LIST_MIN_WIDTH = 360;
@@ -20,32 +20,7 @@ export interface LookupRow {
   [k: string]: unknown;
 }
 
-/**
- * Type-ahead picker over a master (accounts/items/tags/...). Searches /api/lookup/:entity,
- * shows a dropdown, and on select fills the code + calls onPick(row) so the form can autofill
- * related fields (party name/GST-type, tag weight/rate, etc.) — mirrors the desktop F-key lookups.
- *
- * U125: F1, and Enter on a blank code in a `required` box, open the desktop help MS_HELP (HelpDialog) over every row of
- * the box's lookup, with the desktop help's columns (lib/lookupHelp.ts). A pick fills the code and leaves the cursor in
- * the box, as the desktop's help does (`tAcCode.Focus()`, TR_PURC.cs:14686-14702; `tPrCode.SelectAll()`,
- * MS_ITEM.cs:3101-3108); the next Enter goes on with the code found.
- */
-export function LookupPicker({
-  entity,
-  value,
-  onChange,
-  onPick,
-  searchPath,
-  placeholder,
-  ariaLabel,
-  style,
-  advanceOnPick = true,
-  resolveTypedCode = false,
-  id,
-  openOnFocus = true,
-  readOnly = false,
-  required = false,
-}: {
+export interface LookupPickerProps {
   entity: string;
   value: string;
   onChange: (code: string) => void;
@@ -79,7 +54,35 @@ export function LookupPicker({
    * it, Enter on a blank code closes the list and moves on: nothing is picked from a list the operator did not ask for.
    */
   required?: boolean;
-}) {
+}
+
+/**
+ * Type-ahead picker over a master (accounts/items/tags/...). Searches /api/lookup/:entity,
+ * shows a dropdown, and on select fills the code + calls onPick(row) so the form can autofill
+ * related fields (party name/GST-type, tag weight/rate, etc.) — mirrors the desktop F-key lookups.
+ *
+ * U125: F1, Enter on a blank code in a `required` box and Enter on a code that is not found open the desktop help
+ * MS_HELP (HelpDialog, modal) over every row of the box's help query, with the desktop help's columns
+ * (lib/lookupHelp.ts). A pick fills the code and leaves the cursor in the box, as the desktop's help does
+ * (`tAcCode.Focus()`, TR_PURC.cs:14686-14702; `tPrCode.SelectAll()`, MS_ITEM.cs:3101-3108); the next Enter goes on with
+ * the code found.
+ */
+export function LookupPicker({
+  entity,
+  value,
+  onChange,
+  onPick,
+  searchPath,
+  placeholder,
+  ariaLabel,
+  style,
+  advanceOnPick = true,
+  resolveTypedCode = false,
+  id,
+  openOnFocus = true,
+  readOnly = false,
+  required = false,
+}: LookupPickerProps) {
   const [open, setOpen] = useState(false);
   const [rows, setRows] = useState<LookupRow[]>([]);
   const [hi, setHi] = useState(0);
@@ -87,9 +90,10 @@ export function LookupPicker({
   const [alignRight, setAlignRight] = useState(false);
   /** U125: the open help (MS_HELP) and its rows. */
   const [help, setHelp] = useState<LookupHelp<LookupRow> | null>(null);
+  /** U125: the help's rows could not be read; shown until a help opens or the box takes other text. */
+  const [helpError, setHelpError] = useState<string | null>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const helpBoxRef = useRef<HTMLDivElement>(null);
   const tmr = useRef<any>(null);
   /** The help is open or its rows are on the way: the type-ahead stays shut meanwhile. */
   const helpWanted = useRef(false);
@@ -203,7 +207,7 @@ export function LookupPicker({
 
   /**
    * G185: Enter while the list is for other text, or before it arrived, looks the typed code up exactly, as the desktop
-   * does (TR_PURC.cs:14619-14628): an exact code is picked, otherwise the list for the typed text opens.
+   * does (TR_PURC.cs:14619-14628): an exact code is picked, otherwise the help opens (U125).
    */
   async function resolveEnter(): Promise<void> {
     const typed = String(value ?? '');
@@ -219,19 +223,18 @@ export function LookupPicker({
         pick(exact);
         return;
       }
-      rowsFor.current = typed;
-      setRows(r);
-      setHi(0);
-      placeList();
-      setOpen(true);
+      // A code that is not found opens the help, as every desktop code box does (TR_PURC.cs:14628-14657,
+      // MS_STK_LIMIT.cs:1326-1337, MS_ITEM.cs:3090-3100), U125.
+      void openHelp();
     } catch {
       // An unreachable lookup leaves the typed value as it is; the save validates it.
     }
   }
 
   /**
-   * U125: F1, or Enter on a blank code in a required box, opens MS_HELP over every row of the box's lookup (the desktop
-   * help lists its whole query, TR_PURC.cs:14634-14657). The type-ahead closes and stays shut while the help is up.
+   * U125: F1, Enter on a blank code in a required box, or Enter on a code that is not found opens MS_HELP over every
+   * row of the box's help query (`help=Y`; the desktop help lists its whole query, TR_PURC.cs:14632-14657). The
+   * type-ahead closes and stays shut while the help is up. Rows that cannot be read leave a message under the box.
    */
   async function openHelp(): Promise<void> {
     clearTimeout(tmr.current);
@@ -240,16 +243,21 @@ export function LookupPicker({
     try {
       const base = searchPath || `/lookup/${entity}`;
       const separator = base.includes('?') ? '&' : '?';
-      const r = ((await get(`${base}${separator}q=&limit=${LOOKUP_HELP_ROWS}`)) ||
-        []) as LookupRow[];
+      const r = ((await get(`${base}${separator}${LOOKUP_HELP_QUERY}`)) || []) as LookupRow[];
+      setHelpError(null);
       // G94: rows that arrive after the operator has left the box (or typed on) open nothing.
       if (!helpWanted.current || document.activeElement !== inputRef.current) {
         helpWanted.current = false;
         return;
       }
-      setHelp(lookupHelp(entity, r, { generic: !searchPath }));
-    } catch {
+      setHelp(lookupHelp(entity, searchPath, r));
+    } catch (error) {
       helpWanted.current = false;
+      setHelpError(
+        error instanceof ApiError
+          ? String(error.body?.message || error.body?.error || error.message)
+          : String((error as Error)?.message ?? error),
+      );
     }
   }
   /**
@@ -313,6 +321,7 @@ export function LookupPicker({
         placeholder={placeholder || `search ${entity}… (F1)`}
         onChange={(e) => {
           picked.current = null;
+          setHelpError(null);
           onChange(e.target.value);
           search(e.target.value);
         }}
@@ -459,21 +468,28 @@ export function LookupPicker({
           ))}
         </div>
       )}
-      {help && (
+      {helpError && (
         <div
-          ref={helpBoxRef}
-          // A click in the help never reaches a <label> around the box, which would hand the click to the box.
-          onClick={(e) => e.preventDefault()}
-          onBlur={(e) => {
-            // G94: the help closes when the cursor goes to another control; back in its own box it stays (Esc there
-            // closes it).
-            const next = e.relatedTarget;
-            if (!(next instanceof Node) || helpBoxRef.current?.contains(next)) return;
-            if (next === inputRef.current) return;
-            endHelp(false);
-            void resolveTyped();
+          role="alert"
+          className="msg err"
+          data-testid="lookup-help-error"
+          style={{
+            position: 'absolute',
+            zIndex: 50,
+            top: '100%',
+            left: 0,
+            whiteSpace: 'nowrap',
+            margin: 0,
+            padding: '4px 8px',
           }}
         >
+          The help could not be read: {helpError}
+        </div>
+      )}
+      {help && (
+        // The help is modal (HelpDialog keeps the cursor and the keys); a click in it never reaches a <label> around
+        // the box, which would hand the click to the box.
+        <div onClick={(e) => e.preventDefault()}>
           <HelpDialog
             label={`${ariaLabel || help.title} help`}
             testId="lookup-help"
@@ -487,4 +503,20 @@ export function LookupPicker({
       )}
     </div>
   );
+}
+
+type CodeBoxProps = Omit<LookupPickerProps, 'entity' | 'required'>;
+
+/**
+ * B127: the voucher party box. Its desktop handler looks the typed code up and opens the party help for a code that is
+ * not found, blank included, so a blank Enter opens the help: Purchase tAcCode_KeyDown (TR_PURC.cs:14619-14657), Sales
+ * (TR_SALE.cs:17695-17732), Sales Order (TR_SALE_ORD.cs:10447-10482) and Cash/Bank AcCode (TR_CASH.cs:2216-2249).
+ */
+export function PartyPicker(props: CodeBoxProps) {
+  return <LookupPicker {...props} entity="accounts" required />;
+}
+
+/** B127: the voucher grid's ItCode; a blank code opens the item help (TEXT_ENTRY_KeyDown col 2, TR_PURC.cs:10457-10473). */
+export function ItemPicker(props: CodeBoxProps) {
+  return <LookupPicker {...props} entity="items" required />;
 }

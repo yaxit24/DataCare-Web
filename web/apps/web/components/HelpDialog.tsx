@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useCompanySettings, companySetting } from '../lib/companySettings';
 import {
   helpColumnStep,
@@ -8,12 +8,16 @@ import {
   searchHelp,
   type HelpColumn,
 } from '../lib/msHelp';
+import { voucherMnemonicOf } from '../lib/voucherMnemonics';
 
 /** The current row, as the desktop grid's selection shows it (no stylesheet rule marks it). */
 const CURRENT_CELL = { background: 'var(--accent)', color: 'var(--accent-ink)' } as const;
+/** A help with more rows than this draws only the rows around the scroll position (the whole query can be large). */
+const WINDOW_FROM = 300;
+const OVERSCAN = 20;
 
 /**
- * The desktop help dialog MS_HELP as one shared web dialog (X06, U27): a modal over the form, not a table below it.
+ * The desktop help dialog MS_HELP as one shared web dialog (X06, U27, U125): a modal over the form, not a table below it.
  *
  * - The grid shows the help's columns with the alias minus its type letter as the header; a ColWidth of 0 hides a
  *   column, any other width is its width (MS_HELP.cs:1262-1289). The first row is current on opening (HelpSelect = 1,
@@ -23,6 +27,9 @@ const CURRENT_CELL = { background: 'var(--accent)', color: 'var(--accent-ink)' }
  *   which shows every row again (:2162-2180 with :1354, U125); Up and Down move the current row.
  * - Enter takes the current row; with no rows it closes as "no pick" (HelpClose, :2196-2222). A double click takes the
  *   row too (:2037-2101). Esc closes without a pick (:2236-2238).
+ * - It is modal, as ShowDialog is (e.g. TR_PURC.cs:14657): no key reaches the form behind it, the shell's Alt+P/S/C/D/X
+ *   included; Tab, a click beside it and a focus moved by the page leave the cursor in its search box; only a pick or
+ *   Esc closes it.
  *
  * The dialog carries `data-lookup-open`, so the screens' own Enter and F-key handlers leave its keys alone.
  */
@@ -53,8 +60,17 @@ export function HelpDialog<T extends Record<string, unknown>>({
   const [col, setCol] = useState(0);
   const [shown, setShown] = useState<T[]>(rows);
   const [current, setCurrent] = useState(0);
+  const [rowHeight, setRowHeight] = useState(26);
+  const [view, setView] = useState({ top: 0, height: 600 });
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const bodyRef = useRef<HTMLTableSectionElement>(null);
+  const windowed = shown.length > WINDOW_FROM;
+  const first = windowed ? Math.max(0, Math.floor(view.top / rowHeight) - OVERSCAN) : 0;
+  const last = windowed
+    ? Math.min(shown.length, Math.ceil((view.top + view.height) / rowHeight) + OVERSCAN)
+    : shown.length;
 
   useEffect(() => {
     setShown(rows);
@@ -64,9 +80,60 @@ export function HelpDialog<T extends Record<string, unknown>>({
   useEffect(() => {
     searchRef.current?.focus();
   }, []);
+  /**
+   * Modal (ShowDialog). The shell presses the screen's buttons for Alt+P/S/C/D/X from a document capture listener
+   * (GlobalFormKeys); the window's capture phase runs first, so the mnemonic stops there. A focus that lands outside
+   * the dialog while it is open (a page's own focus call) goes back to its search box once the page is done; when the
+   * host closes the dialog the box is gone and nothing moves.
+   */
   useEffect(() => {
-    bodyRef.current?.children[current]?.scrollIntoView?.({ block: 'nearest' });
-  }, [current, shown]);
+    let alive = true;
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (!voucherMnemonicOf(event)) return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    const onFocus = (event: FocusEvent) => {
+      const target = event.target as Node | null;
+      if (!target || dialogRef.current?.contains(target)) return;
+      setTimeout(() => {
+        if (alive && !dialogRef.current?.contains(document.activeElement))
+          searchRef.current?.focus();
+      }, 0);
+    };
+    window.addEventListener('keydown', onKey, true);
+    document.addEventListener('focusin', onFocus);
+    return () => {
+      alive = false;
+      window.removeEventListener('keydown', onKey, true);
+      document.removeEventListener('focusin', onFocus);
+    };
+  }, []);
+  /** The height of a drawn row and of the grid's view, for the window over a large help. */
+  useLayoutEffect(() => {
+    const tr = bodyRef.current?.querySelector<HTMLTableRowElement>('tr[data-row]');
+    const height = tr?.getBoundingClientRect().height ?? 0;
+    if (height > 0 && Math.abs(height - rowHeight) > 0.5) setRowHeight(height);
+    const box = scrollRef.current;
+    if (box && box.clientHeight && box.clientHeight !== view.height)
+      setView((v) => ({ ...v, height: box.clientHeight }));
+  }, [shown, rowHeight, view.height]);
+  /** The current row stays in view. */
+  useEffect(() => {
+    const box = scrollRef.current;
+    if (!box) return;
+    if (!windowed) {
+      bodyRef.current
+        ?.querySelector(`tr[data-row="${current}"]`)
+        ?.scrollIntoView?.({ block: 'nearest' });
+      return;
+    }
+    const head = box.querySelector('thead')?.getBoundingClientRect().height ?? 0;
+    const top = current * rowHeight;
+    const room = box.clientHeight - head;
+    if (top < box.scrollTop) box.scrollTop = top;
+    else if (top + rowHeight > box.scrollTop + room) box.scrollTop = top + rowHeight - room;
+  }, [current, shown, windowed, rowHeight]);
 
   function search(next: string, column = col) {
     setText(next);
@@ -106,11 +173,20 @@ export function HelpDialog<T extends Record<string, unknown>>({
     } else if (key === 'Escape') {
       event.preventDefault();
       onClose();
-    } else if (/^F\d+$/.test(key)) {
-      // The screen's F-keys are not the help's (the desktop dialog is modal).
+    } else if (key === 'Tab' || /^F\d+$/.test(key)) {
+      // The cursor stays in the help; the screen's F-keys are not the help's (the desktop dialog is modal).
       event.preventDefault();
     }
   }
+
+  const cell = (row: T, c: HelpColumn) =>
+    row[c.key] === null || row[c.key] === undefined ? '' : String(row[c.key]);
+  const spacer = (height: number, at: string) =>
+    height > 0 ? (
+      <tr aria-hidden="true" data-spacer={at}>
+        <td colSpan={visible.length} style={{ height, padding: 0, border: 0 }} />
+      </tr>
+    ) : null;
 
   return (
     <div
@@ -124,11 +200,13 @@ export function HelpDialog<T extends Record<string, unknown>>({
         alignItems: 'center',
         justifyContent: 'center',
       }}
+      // A click beside the modal dialog does nothing and leaves the cursor where it is.
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget) e.preventDefault();
       }}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-label={label}
@@ -144,7 +222,14 @@ export function HelpDialog<T extends Record<string, unknown>>({
           padding: 10,
         }}
       >
-        <div style={{ overflow: 'auto', flex: 1, minHeight: 0 }}>
+        <div
+          ref={scrollRef}
+          style={{ overflow: 'auto', flex: 1, minHeight: 0 }}
+          onScroll={(e) =>
+            windowed &&
+            setView({ top: e.currentTarget.scrollTop, height: e.currentTarget.clientHeight })
+          }
+        >
           <table className="grid" style={{ tableLayout: 'fixed', width: 'max-content' }}>
             <colgroup>
               {visible.map((c) => (
@@ -164,34 +249,40 @@ export function HelpDialog<T extends Record<string, unknown>>({
                 ))}
               </tr>
             </thead>
-            <tbody ref={bodyRef} data-testid={testId}>
-              {shown.map((row, i) => (
-                <tr
-                  key={`${rowKey ? rowKey(row) : ''}-${i}`}
-                  data-code={rowKey ? rowKey(row) : undefined}
-                  aria-selected={i === current}
-                  className={i === current ? 'selected' : undefined}
-                  onClick={() => {
-                    setCurrent(i);
-                    searchRef.current?.focus();
-                  }}
-                  onDoubleClick={() => onPick(row)}
-                >
-                  {visible.map((c) => (
-                    <td
-                      key={c.key}
-                      style={{
-                        whiteSpace: 'nowrap',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        ...(i === current ? CURRENT_CELL : null),
-                      }}
-                    >
-                      {row[c.key] === null || row[c.key] === undefined ? '' : String(row[c.key])}
-                    </td>
-                  ))}
-                </tr>
-              ))}
+            <tbody ref={bodyRef} data-testid={testId} data-rows={shown.length}>
+              {spacer(first * rowHeight, 'above')}
+              {shown.slice(first, last).map((row, k) => {
+                const i = first + k;
+                return (
+                  <tr
+                    key={`${rowKey ? rowKey(row) : ''}-${i}`}
+                    data-row={i}
+                    data-code={rowKey ? rowKey(row) : undefined}
+                    aria-selected={i === current}
+                    className={i === current ? 'selected' : undefined}
+                    onClick={() => {
+                      setCurrent(i);
+                      searchRef.current?.focus();
+                    }}
+                    onDoubleClick={() => onPick(row)}
+                  >
+                    {visible.map((c) => (
+                      <td
+                        key={c.key}
+                        style={{
+                          whiteSpace: 'nowrap',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          ...(i === current ? CURRENT_CELL : null),
+                        }}
+                      >
+                        {cell(row, c)}
+                      </td>
+                    ))}
+                  </tr>
+                );
+              })}
+              {spacer((shown.length - last) * rowHeight, 'below')}
             </tbody>
           </table>
         </div>

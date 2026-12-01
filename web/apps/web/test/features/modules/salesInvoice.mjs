@@ -707,7 +707,7 @@ export const salesInvoice = {
         assert.equal(await party.inputValue(), '', 'a blank code picks nothing');
         await page.keyboard.type(PARTIES.local.name.toLowerCase());
         await page.waitForFunction((code) => {
-          const rows = [...document.querySelectorAll('[data-testid="lookup-help"] tr')];
+          const rows = [...document.querySelectorAll('[data-testid="lookup-help"] tr[data-row]')];
           return rows.length === 1 && rows[0].dataset.code === code;
         }, PARTIES.local.code);
         await page.keyboard.press('Enter');

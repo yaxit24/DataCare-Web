@@ -498,7 +498,7 @@ import {
   tagSplitSource,
   TagSplitConflictError,
 } from '../modules/stock/tagSplit.js';
-import { lookup } from '../modules/masters/lookup.js';
+import { lookup, requestedRows } from '../modules/masters/lookup.js';
 import { postJournal, deleteJournal, getJournal } from '../modules/finance/journal.js';
 import {
   postLedgerAdjust,
@@ -4005,12 +4005,14 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
       String(entity),
       String(qy.q ?? ''),
       s.coCode,
-      Number(qy.limit) || 20,
+      // U125: help=Y is the F1 help, the whole desktop help query.
+      requestedRows(qy),
       {
         lcCode: s.lcCode,
         coYear: s.coYear,
         acCode: qy.acCode == null ? undefined : String(qy.acCode),
         itType: qy.itType == null ? undefined : String(qy.itType),
+        help: qy.help === 'Y',
       },
     );
   });

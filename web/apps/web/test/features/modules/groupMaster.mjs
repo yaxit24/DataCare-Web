@@ -589,11 +589,25 @@ export const groupMaster = {
           await saleHelp.getByText('GMSAS', { exact: true }).waitFor();
           const saleCodes = (await saleHelp.locator('b').allInnerTexts()).map((t) => t.trim());
           assert.deepEqual(saleCodes, ['GMSAL', 'GMSAS'], 'group 25 by name, without 00099');
-          // A purchase account typed in Sales Ac is not taken: the help for the text opens instead.
+          // A purchase account typed in Sales Ac is not taken: MS_HELP opens over group 25 by name without 00099
+          // (:2204-2213, U125); Esc (HelpClose) leaves the code and the cursor in the box.
           await sale.fill('GMPUR');
           await sale.press('Enter');
-          await page.waitForTimeout(500);
-          assert.equal(await focusedId(page), 'Sales Ac');
+          const saleDialog = page.getByRole('dialog', { name: 'Sales Ac help' });
+          await saleDialog.locator('tbody tr[data-code="GMSAS"]').waitFor();
+          const dialogCodes = await saleDialog
+            .locator('tbody tr[data-row]')
+            .evaluateAll((rows) => rows.map((tr) => tr.dataset.code));
+          assert.ok(
+            !dialogCodes.includes('GMPUR') && !dialogCodes.includes('00099'),
+            `group 25 only: ${dialogCodes.join(',')}`,
+          );
+          await page.keyboard.press('Escape');
+          await saleDialog.waitFor({ state: 'detached' });
+          await page.waitForFunction(
+            () => document.activeElement?.getAttribute('aria-label') === 'Sales Ac',
+          );
+          assert.equal(await sale.inputValue(), 'GMPUR');
           assert.equal(await label(page, 'Sales Account Name').inputValue(), '');
           // 00099 is not listed but is taken when typed (:2204).
           await sale.fill('00099');

@@ -413,6 +413,74 @@ export const autoItem = {
         }),
     ),
     C(
+      'lookup.group-help-dialog',
+      'T04',
+      'read-only',
+      'U125: Enter on a Group Code GROUP_MAST does not have opens MS_HELP over every group by GR_NAME (tGrCode_KeyDown :3434-3447: GrName 300, GrCode 100, Type 100, TradType 100, HsnCode 120); its Enter fills the name, type, trade type and HSN code, lists the products and puts the cursor in the first Y/N (:3452-3466)',
+      async (ctx) =>
+        withMasters(ctx, async () => {
+          const { page } = await ctx.session();
+          await openScreen(page);
+          const box = label(page, 'Group Code');
+          await box.fill('ZQ9');
+          await Promise.all([
+            page.waitForResponse(
+              (r) => isApi(r, 'GET', `${API}/groups`) && r.url().includes('help=Y'),
+            ),
+            box.press('Enter'),
+          ]);
+          const dialog = page.getByRole('dialog', { name: 'Group Code help' });
+          await dialog.locator('tbody tr[data-row]').first().waitFor();
+          const headers = (await dialog.locator('thead th').allInnerTexts()).map((t) => t.trim());
+          assert.deepEqual(headers, ['GrName', 'GrCode', 'Type', 'TradType', 'HsnCode']);
+          const widths = await dialog
+            .locator('col')
+            .evaluateAll((cols) => cols.map((c) => c.style.width));
+          assert.deepEqual(widths, ['300px', '100px', '100px', '100px', '120px']);
+          const codes = await dialog
+            .locator('tbody tr[data-row]')
+            .evaluateAll((rows) => rows.map((tr) => tr.dataset.code));
+          const want = (
+            await ctx.rows(
+              `SELECT "GR_CODE" c FROM "GROUP_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' ORDER BY "GR_NAME","GR_CODE"`,
+            )
+          ).map((r) => String(r.c ?? '').trim());
+          assert.deepEqual(codes, want, 'every group of the company by GR_NAME');
+          // The search box takes the typing and the current row follows the name (MS_HELP.cs:1354).
+          await page.keyboard.type('E2E AUTO S');
+          await dialog.locator('tr[aria-selected="true"][data-code="AIS"]').waitFor();
+          const [response] = await Promise.all([
+            page.waitForResponse(
+              (r) => isApi(r, 'GET', API) && new URL(r.url()).searchParams.get('grCode') === 'AIS',
+            ),
+            page.keyboard.press('Enter'),
+          ]);
+          assert.equal(response.status(), 200);
+          await page.waitForFunction(
+            () => document.activeElement?.getAttribute('aria-label') === 'Y/N row 1',
+          );
+          assert.equal(await dialog.count(), 0);
+          const boxes = {
+            code: await box.inputValue(),
+            name: await label(page, 'Group Name').inputValue(),
+            type: await label(page, 'Group Type').inputValue(),
+            trade: await label(page, 'Trade Type').inputValue(),
+            hsn: await label(page, 'Hsn Code').inputValue(),
+          };
+          assert.deepEqual(boxes, {
+            code: 'AIS',
+            name: 'E2E AUTO SILVER',
+            type: 'S',
+            trade: 'SL',
+            hsn: '7114',
+          });
+          return {
+            observation: `help of ${codes.length} groups (${headers.join(', ')}); AIS taken from it`,
+            expected: { boxes },
+          };
+        }),
+    ),
+    C(
       'children.added-row',
       'T05',
       'mutation',

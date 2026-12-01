@@ -3,7 +3,7 @@ import { formatDesktopDate } from '@datacare/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { get, postCommand, put, del, ApiError } from '../../../../lib/api';
 import { useIdempotencyKey } from '../../../../lib/idempotencyKey';
-import { LookupPicker } from '../../../../components/LookupPicker';
+import { LookupPicker, PartyPicker } from '../../../../components/LookupPicker';
 import { BookSelect } from '../../../../components/BookSelect';
 import { useBusinessScope } from '../../../../components/BusinessScope';
 import SubDetailGrid, {
@@ -578,13 +578,10 @@ export default function SalesOrderPage() {
             <div className="row">
               <div className="field" style={{ flex: 2 }}>
                 <label>Customer</label>
-                <LookupPicker
-                  entity="accounts"
+                <PartyPicker
                   ariaLabel="Customer account"
                   value={f.acCode}
                   onChange={(v) => set('acCode', v)}
-                  // B127: a blank code is not found, so Enter opens the party help (TR_SALE_ORD.cs:10447-10482).
-                  required
                   onPick={(r) => {
                     if (!f.acName) set('acName', String(r.name || ''));
                   }}

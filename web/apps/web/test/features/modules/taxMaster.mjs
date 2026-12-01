@@ -599,10 +599,10 @@ export const taxMaster = {
         await openScreen(page);
         const box = label(page, 'Ac Code');
         await box.focus();
-        // F1 opens the MS_HELP dialog over the header help's rows (U125); the rows carry their account codes.
+        // F1 opens the MS_HELP dialog over the header help's whole query (help=Y, U125); the rows carry their codes.
         await Promise.all([
           page.waitForResponse(
-            (r) => path(r) === `/api${API}/accounts` && r.url().includes('limit=5000'),
+            (r) => path(r) === `/api${API}/accounts` && r.url().includes('help=Y'),
           ),
           box.press('F1'),
         ]);

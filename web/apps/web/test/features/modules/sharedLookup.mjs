@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
+import { FIXTURE_MANIFEST, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 
 /**
  * Feature: the shared lookup and help pieces every screen uses (WP-X2, WP-X2F): the sidebar's active entry, the code
@@ -10,10 +10,12 @@ import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
  * - A help fills a box only from a pick: a typed code that is not found, blank included, opens MS_HELP
  *   (MS_ITEM.cs:3081-3110, TR_PURC.cs:14619-14628). An optional box moves on from a blank Enter (B32), as SendKeys {tab}
  *   does (UT_TAG_PRINT.cs:5477-5480), also outside a form (B127).
- * - F1 opens MS_HELP over the whole help query (TR_PURC.cs:14634-14657), headed by the aliases without their type letter
- *   (MS_HELP.cs:1269-1281); Left and Right clear the search text, which shows every row again with the first current
- *   (MSG_KeyDown :2162-2180, tSearchText_TextChanged :1354, :1844-1851); a pick fills the box and leaves the cursor in it
- *   (TR_PURC.cs:14686-14702); Esc closes without a pick (U125).
+ * - F1 opens MS_HELP over the whole help query (TR_PURC.cs:14632-14657: the party help's columns and location rule),
+ *   headed by the aliases without their type letter (MS_HELP.cs:1269-1281); Left and Right clear the search text, which
+ *   shows every row again with the first current (MSG_KeyDown :2162-2180, tSearchText_TextChanged :1354, :1844-1851); a
+ *   pick fills the box and leaves the cursor in it (TR_PURC.cs:14686-14702); Esc closes without a pick (U125). The help
+ *   is modal (ShowDialog): the form behind it takes no key and no click. A code that is not found opens the help
+ *   (MS_STK_LIMIT.cs:1326-1337).
  * - The balance is written `0.00` with its side, a zero balance with none (LOpAmt, TR_SALE.cs:14469-14479), and it is
  *   the ledger's figure (DC_Main.MsAcBal, DC_Main.cs:1463-1486, AC_DATA alone): after a save that posts to the party,
  *   the banner shows the new figure (U30).
@@ -55,6 +57,30 @@ const NO_RECORD =
 const PARTY = { code: '199981', name: 'E2EX BALANCE PARTY' };
 const HELP_A = { code: '199982', name: 'E2EX HELP ALPHA' };
 const HELP_Z = { code: '199983', name: 'E2EX HELP ZETA' };
+/** A code from 200 at another location: the party help of location 01 leaves it out (TR_PURC.cs:14638). */
+const HELP_OTHER = { code: '199984', name: 'E2EX HELP AT 02' };
+/** Every row of the desktop party help at location 01 with BRANCH_ALL_AC_SHOW 'N' (TR_PURC.cs:14636-14639). */
+const partyHelpCount = async (ctx) =>
+  (
+    await ctx.rows(
+      `SELECT count(*)::int n FROM "AC_MAST" a WHERE a.tenant_id=$1 AND a."CO_CODE"='01'
+          AND CASE WHEN btrim(a."AC_CODE") ~ '^[0-9]+$'
+                   THEN btrim(a."AC_CODE")::numeric < 100
+                        OR (a."LC_CODE"='01' AND btrim(a."AC_CODE")::numeric >= 200)
+                   ELSE a."LC_CODE"='01' END`,
+    )
+  )[0].n;
+const allBranch = async (ctx) =>
+  (
+    await ctx.rows(
+      `SELECT coalesce(max("BRANCH_ALL_AC_SHOW"),'') v FROM "CO_SET_NEW" WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+    )
+  )[0].v;
+const waitFocusLabel = (page, label) =>
+  page.waitForFunction(
+    (want) => document.activeElement?.getAttribute('aria-label') === want,
+    label,
+  );
 const exec = (ctx, sql, ...params) => ctx.owner.$executeRawUnsafe(sql, ctx.tenantId, ...params);
 const path = (r) => new URL(r.url()).pathname;
 
@@ -82,23 +108,26 @@ async function withHelpParties(ctx, run) {
   const clean = () =>
     exec(
       ctx,
-      `DELETE FROM "AC_MAST" WHERE tenant_id=$1 AND "AC_CODE" IN ($2,$3)`,
+      `DELETE FROM "AC_MAST" WHERE tenant_id=$1 AND "AC_CODE" IN ($2,$3,$4)`,
       HELP_A.code,
       HELP_Z.code,
+      HELP_OTHER.code,
     );
   await clean();
-  for (const [party, city] of [
-    [HELP_A, 'SURAT'],
-    [HELP_Z, 'RAJKOT'],
+  for (const [party, city, lc] of [
+    [HELP_A, 'SURAT', '01'],
+    [HELP_Z, 'RAJKOT', '01'],
+    [HELP_OTHER, 'SURAT', '02'],
   ])
     await exec(
       ctx,
       `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GR","AC_MAIN_GR","AC_TYPE",
-         "AC_GST_TYPE","AC_CITY","AC_MOBILE","MAIN_USER","DATA_TRFR","VISIT_TRAN")
-       VALUES ($1,'01','01',$2,$3,'E1','A','A','L',$4,'9800000000','DESKUSER','N','AC')`,
+         "AC_GST_TYPE","AC_AREA","AC_ADD1","AC_CITY","AC_MOBILE","MAIN_USER","DATA_TRFR","VISIT_TRAN")
+       VALUES ($1,'01',$5,$2,$3,'20','A','A','L','RING ROAD','12 MAIN ST',$4,'9800000000','DESKUSER','N','AC')`,
       party.code,
       party.name,
       city,
+      lc,
     );
   try {
     return await run();
@@ -106,10 +135,11 @@ async function withHelpParties(ctx, run) {
     await clean();
   }
 }
-const helpRows = (page) => page.locator('[data-testid="lookup-help"] tr');
+/** The help's drawn rows (a large help draws the rows in view, between spacer rows) and its count of rows. */
+const helpRows = (page) => page.locator('[data-testid="lookup-help"] tr[data-row]');
 const helpCount = (page, n) =>
   page.waitForFunction(
-    (want) => document.querySelectorAll('[data-testid="lookup-help"] tr').length === want,
+    (want) => document.querySelector('[data-testid="lookup-help"]')?.dataset.rows === String(want),
     n,
   );
 const ledger = async (ctx) =>
@@ -299,14 +329,14 @@ export const sharedLookup = {
       'help.f1-dialog',
       'T04',
       'read-only',
-      'U125: F1 in a code box opens MS_HELP, a modal over the form, with every row of the help query (the party help, TR_PURC.cs:14634-14657: AcNameL 270, AcCodeL 80, CityL 160, MobileL 110 of the columns the lookup carries, ORDER BY AC_NAME); typing filters the current column by prefix (MS_HELP.cs:1778); Right clears the text and shows every row again with the first current (:2162-2180 with :1354, :1844-1851); Enter takes the current row into the box and leaves the cursor there (TR_PURC.cs:14686-14702); Esc closes without a pick (:2236)',
+      "U125: F1 in a code box opens MS_HELP, a modal over the form, with every row of the help query: the party help (TR_PURC.cs:14632-14657) shows AcName 270, AcCode 80, Group 170 (the group's name), Area 180, Address 220, City 160 and Mobile 110, and at location 01 (BRANCH_ALL_AC_SHOW N) lists the company's codes below 100 and the location's codes from 200, by name; typing filters the current column by prefix (MS_HELP.cs:1778); Right clears the text and shows every row again with the first current (:2162-2180 with :1354, :1844-1851); Enter takes the current row into the box and leaves the cursor there (TR_PURC.cs:14686-14702); Esc closes without a pick (:2236)",
       async (ctx) =>
         withHelpParties(ctx, async () => {
-          const expected = (
+          assert.equal(await allBranch(ctx), 'N', 'the fixture company shows the location rule');
+          const expected = await partyHelpCount(ctx);
+          const groupName = (
             await ctx.rows(
-              `SELECT count(*)::int n FROM (SELECT DISTINCT "AC_CODE","AC_NAME","AC_GST_TYPE","AC_CITY","AC_MOBILE","AC_STATE"
-                 FROM "AC_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01'
-                  AND ("AC_CODE" IS NOT NULL OR "AC_NAME" IS NOT NULL)) t`,
+              `SELECT "AC_GR_NAME" n FROM "AC_GROUP" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "AC_GR"='20' ORDER BY row_id LIMIT 1`,
             )
           )[0].n;
           const { page } = await ctx.session();
@@ -330,14 +360,22 @@ export const sharedLookup = {
             `dialog inside the window: ${JSON.stringify(frame)}`,
           );
           const headers = (await dialog.locator('th').allInnerTexts()).map((t) => t.trim());
-          assert.deepEqual(headers, ['AcName', 'AcCode', 'City', 'Mobile']);
+          assert.deepEqual(headers, [
+            'AcName',
+            'AcCode',
+            'Group',
+            'Area',
+            'Address',
+            'City',
+            'Mobile',
+          ]);
           const nameWidth = await dialog
             .locator('th')
             .first()
             .evaluate((th) => th.offsetWidth);
           assert.ok(nameWidth >= 250, `name column ${nameWidth}px (ColWidth 270)`);
-          const all = await helpRows(page).count();
-          assert.equal(all, expected, 'every account of the company, not the first 20 or 50');
+          const all = Number(await page.getByTestId('lookup-help').getAttribute('data-rows'));
+          assert.equal(all, expected, 'every account of the help query, not the first 20 or 50');
           await page.keyboard.type('e2ex help');
           assert.equal(
             await page.getByLabel('Help search', { exact: true }).inputValue(),
@@ -345,10 +383,16 @@ export const sharedLookup = {
           );
           await helpCount(page, 2);
           const codes = await helpRows(page).evaluateAll((trs) => trs.map((tr) => tr.dataset.code));
+          // 'E2EX HELP AT 02' starts with the text too: a code from 200 of location 02 is not in the help.
           assert.deepEqual(
             codes,
             [HELP_A.code, HELP_Z.code],
-            'the names that start with the text, by name',
+            'the names that start with the text, by name, without the other location',
+          );
+          const alpha = await helpRows(page).first().locator('td').allInnerTexts();
+          assert.deepEqual(
+            alpha.map((t) => t.trim()),
+            [HELP_A.name, HELP_A.code, groupName, 'RING ROAD', '12 MAIN ST', 'SURAT', '9800000000'],
           );
           await page.keyboard.press('ArrowDown');
           assert.equal(await helpRows(page).nth(1).getAttribute('aria-selected'), 'true');
@@ -385,7 +429,8 @@ export const sharedLookup = {
             observation: `F1 opened the modal Party help with ${all} rows (${headers.join(',')}); 'E2EX HELP' kept ${codes.join(',')}; Right cleared it back to ${all} rows; Enter took ${HELP_Z.code} with the cursor in the box; Esc closed`,
             expected: {
               rows: expected,
-              headers: ['AcName', 'AcCode', 'City', 'Mobile'],
+              headers: ['AcName', 'AcCode', 'Group', 'Area', 'Address', 'City', 'Mobile'],
+              leftOut: HELP_OTHER.code,
               filtered: [HELP_A.code, HELP_Z.code],
               picked: HELP_Z.code,
             },
@@ -414,6 +459,235 @@ export const sharedLookup = {
           observation: 'F1 in Account Code opened New Account and no help',
           expected: { dialog: 'New Account', help: 0 },
         };
+      },
+    ),
+    C(
+      'help.modal',
+      'T04',
+      'read-only',
+      'U125: MS_HELP is modal (ShowDialog, TR_PURC.cs:14657; TR_CASH.cs:2249): while it is open the form behind it takes no key, so the Alt mnemonics of the form (Alt+S Save, Alt+D Delete) do nothing, Tab leaves the cursor in the help, a click beside it does nothing, and a focus moved by the page returns to the help; only a pick or Esc closes it',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await page.goto('/txn/receipt');
+        const party = page.getByLabel('Party account', { exact: true });
+        await party.waitFor();
+        // A receipt ready to save: Alt+S would press Save Receipt (data-save-mnemonic) behind an open help.
+        await party.fill(PARTIES.local.code);
+        await party
+          .locator('xpath=..')
+          .getByText(PARTIES.local.code, { exact: true })
+          .first()
+          .waitFor();
+        await party.press('Enter');
+        await page.getByLabel('Amount', { exact: true }).fill('100');
+        const writes = [];
+        page.on('request', (r) => {
+          if (r.method() !== 'GET' && new URL(r.url()).pathname.startsWith('/api/receipts'))
+            writes.push(`${r.method()} ${new URL(r.url()).pathname}`);
+        });
+        // A probe where the shell's Alt mnemonics listen: the document's capture phase (GlobalFormKeys). It counts the
+        // mnemonic keys (the bare Alt that comes first is no mnemonic and goes through).
+        await page.evaluate(() => {
+          window.__e2eAltKeys = 0;
+          document.addEventListener(
+            'keydown',
+            (e) =>
+              e.altKey &&
+              ['KeyP', 'KeyS', 'KeyC', 'KeyD', 'KeyX'].includes(e.code) &&
+              (window.__e2eAltKeys += 1),
+            true,
+          );
+        });
+        await party.focus();
+        await party.press('F1');
+        const dialog = page.getByRole('dialog', { name: 'Party account help' });
+        await dialog.waitFor();
+        await waitFocusLabel(page, 'Help search');
+        for (const key of ['Alt+s', 'Alt+d']) await page.keyboard.press(key);
+        await page.keyboard.press('Tab');
+        await page.keyboard.press('Shift+Tab');
+        await page.mouse.click(4, 4);
+        await page.evaluate(() => document.querySelector('input[aria-label="Amount"]')?.focus());
+        await page.waitForTimeout(400);
+        assert.equal(await dialog.isVisible(), true, 'the help is still open');
+        await waitFocusLabel(page, 'Help search');
+        assert.equal(
+          await page.evaluate(() => window.__e2eAltKeys),
+          0,
+          'no Alt key reached the form',
+        );
+        assert.deepEqual(writes, [], 'nothing was saved or deleted');
+        await page.keyboard.press('Escape');
+        await dialog.waitFor({ state: 'detached' });
+        await waitFocusLabel(page, 'Party account');
+        // With the help closed the probe hears a mnemonic (Alt+D: this form has no Delete mnemonic, nothing happens).
+        await page.keyboard.press('Alt+d');
+        assert.equal(await page.evaluate(() => window.__e2eAltKeys), 1, 'the probe hears Alt+D');
+        assert.deepEqual(writes, []);
+        return {
+          observation:
+            'Alt+S, Alt+D, Tab, Shift+Tab, a click beside the help and a page focus left the help open with the cursor in its search box; nothing was posted; Esc closed it',
+          expected: { altKeysAtForm: 0, writes: [], open: true },
+        };
+      },
+    ),
+    C(
+      'help.request-failure',
+      'T04',
+      'read-only',
+      'U125: when the help rows cannot be read, the box says so in an alert under it instead of opening nothing; the next F1 that reads them opens the help and the alert goes',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await page.goto('/masters/opening-balance');
+        const box = page.getByPlaceholder('search accounts… (F1)');
+        const failing = (url) =>
+          url.pathname === '/api/lookup/accounts' && url.searchParams.get('help') === 'Y';
+        // A refused read (403): the harness takes a 5xx in the console for a page error, a 4xx is the case's answer.
+        await page.route(failing, (route) =>
+          route.fulfill({
+            status: 403,
+            contentType: 'application/json',
+            body: JSON.stringify({ error: 'forbidden', message: 'E2E help failure' }),
+          }),
+        );
+        await box.focus();
+        await box.press('F1');
+        const alert = page.getByTestId('lookup-help-error');
+        await alert.waitFor();
+        assert.equal(await alert.getAttribute('role'), 'alert');
+        assert.equal(
+          (await alert.innerText()).trim(),
+          'The help could not be read: E2E help failure',
+        );
+        assert.equal(await page.getByRole('dialog').count(), 0);
+        await page.unroute(failing);
+        await box.press('F1');
+        const dialog = page.getByRole('dialog', { name: 'Party help' });
+        await dialog.waitFor();
+        assert.equal(await alert.count(), 0, 'the alert goes once the help is read');
+        await page.keyboard.press('Escape');
+        await dialog.waitFor({ state: 'detached' });
+        return {
+          observation:
+            'a failed help request showed the alert; the retry opened the help and cleared it',
+          expected: { alert: 'The help could not be read: E2E help failure', retry: 'Party help' },
+        };
+      },
+    ),
+    C(
+      'help.labour-code',
+      'T04',
+      'read-only',
+      "U125: Item Stock Limits' Labour Code reads LBR_MAST: F1 shows LbrCode 90, Category 250 and LbrValue 110 by category and code, and a code that is not found opens the same help (MS_STK_LIMIT.cs:1324-1347), whose pick fills the cell",
+      async (ctx) => {
+        const codes = ['Q7', 'Q8'];
+        const clean = () =>
+          exec(ctx, `DELETE FROM "LBR_MAST" WHERE tenant_id=$1 AND "LBR_CODE" = ANY($2)`, codes);
+        await clean();
+        await exec(
+          ctx,
+          `INSERT INTO "LBR_MAST"(tenant_id,"CO_CODE","LBR_CODE","LBR_CATG","LBR_VAL")
+           VALUES ($1,'01','Q8','E2EX RING',350),($1,'01','Q7','E2EX BANGLE',12.5)`,
+        );
+        try {
+          const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
+          await page.goto('/masters/item-stock-limits');
+          const box = page.getByPlaceholder('search labour… (F1)').first();
+          await box.waitFor();
+          await box.focus();
+          await box.press('F1');
+          const dialog = page.getByRole('dialog', { name: 'Labour help' });
+          await dialog.waitFor();
+          const headers = (await dialog.locator('th').allInnerTexts()).map((t) => t.trim());
+          assert.deepEqual(headers, ['LbrCode', 'Category', 'LbrValue']);
+          const ours = (
+            await helpRows(page).evaluateAll((trs) =>
+              trs.map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent.trim())),
+            )
+          ).filter((cells) => codes.includes(cells[0]));
+          assert.deepEqual(ours, [
+            ['Q7', 'E2EX BANGLE', '12.5'],
+            ['Q8', 'E2EX RING', '350'],
+          ]);
+          await page.keyboard.press('Escape');
+          await dialog.waitFor({ state: 'detached' });
+          // A code that is not found opens the help (MS_STK_LIMIT.cs:1328-1337).
+          const typed = page.waitForResponse(
+            (r) =>
+              new URL(r.url()).pathname === '/api/lookup/labour' &&
+              new URL(r.url()).searchParams.get('q') === 'ZZ',
+          );
+          await box.fill('ZZ');
+          await typed;
+          await box.press('Enter');
+          await dialog.waitFor();
+          await page.keyboard.type('Q8');
+          await helpCount(page, 1);
+          await page.keyboard.press('Enter');
+          await dialog.waitFor({ state: 'detached' });
+          assert.equal(await box.inputValue(), 'Q8');
+          return {
+            observation: `F1 listed ${headers.join(',')} with Q7 before Q8 (by category); ZZ + Enter opened the help, whose pick filled Q8`,
+            expected: { headers: ['LbrCode', 'Category', 'LbrValue'], picked: 'Q8' },
+          };
+        } finally {
+          await clean();
+        }
+      },
+    ),
+    C(
+      'help.large-query',
+      'T04',
+      'read-only',
+      'U125: the help lists the whole query, however many rows it has (the desktop help has no row limit): with 400 more accounts the party help holds every row of the query, draws only the rows in view, and its search still finds the last account',
+      async (ctx) => {
+        const clean = () =>
+          exec(ctx, `DELETE FROM "AC_MAST" WHERE tenant_id=$1 AND "AC_CODE" LIKE 'E2EW%'`);
+        await clean();
+        await exec(
+          ctx,
+          `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GR")
+           SELECT $1,'01','01','E2EW'||lpad(i::text,4,'0'),'E2EW PARTY '||lpad(i::text,4,'0'),'20'
+             FROM generate_series(1,400) i`,
+        );
+        try {
+          const expected = await partyHelpCount(ctx);
+          const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
+          await page.goto('/masters/opening-balance');
+          const box = page.getByPlaceholder('search accounts… (F1)');
+          await box.focus();
+          await box.press('F1');
+          const dialog = page.getByRole('dialog', { name: 'Party help' });
+          await dialog.waitFor();
+          const body = page.getByTestId('lookup-help');
+          assert.equal(Number(await body.getAttribute('data-rows')), expected);
+          const drawn = await page.locator('[data-testid="lookup-help"] tr[data-row]').count();
+          assert.ok(drawn < expected, `${drawn} rows drawn of ${expected}`);
+          await page.keyboard.press('ArrowRight');
+          await page.keyboard.type('E2EW04');
+          await page.waitForFunction(
+            () => document.querySelector('[data-testid="lookup-help"]')?.dataset.rows === '1',
+          );
+          assert.equal(
+            await page
+              .locator('[data-testid="lookup-help"] tr[data-row]')
+              .getAttribute('data-code'),
+            'E2EW0400',
+          );
+          await page.keyboard.press('Enter');
+          await dialog.waitFor({ state: 'detached' });
+          assert.equal(await box.inputValue(), 'E2EW0400');
+          return {
+            observation: `the help held ${expected} rows and drew ${drawn}; E2EW04 in AcCode found E2EW0400, which Enter took`,
+            expected: { rows: expected, picked: 'E2EW0400' },
+          };
+        } finally {
+          await clean();
+        }
       },
     ),
     ...[

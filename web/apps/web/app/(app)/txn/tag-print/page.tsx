@@ -87,6 +87,8 @@ type HelpKind = 'vouchers' | 'books' | 'groups' | 'products' | 'tags';
 interface HelpState {
   kind: HelpKind;
   rows: Array<Record<string, string>>;
+  /** The voucher help of F1 (BtnF1_Click): a pick clears the form first (CLEAR_DATA, UT_TAG_PRINT.cs:5256-5263). */
+  clear?: boolean;
 }
 const columnsOf = (...columns: Array<[string, string, number]>): HelpColumn[] =>
   columns.map(([key, name, width]) => ({ key, name, width }));
@@ -296,6 +298,19 @@ export default function TagPrintPage() {
     })();
   }, [focus]);
 
+  /** CLEAR_DATA's boxes and grid without the Book and the combos (BtnF1_Click's clear, UT_TAG_PRINT.cs:5014-5042). */
+  function clearForVoucher() {
+    setGroup('');
+    setGroupName('');
+    setProduct('');
+    setProductName('');
+    setHm(false);
+    setHmDone(false);
+    setSkip('');
+    setRows([blankRow()]);
+    setCurrent(0);
+    setMsg(null);
+  }
   /** CLEAR_DATA / Cancel: blank boxes and grid, the cursor in Vch No. */
   function clear() {
     setBook('');
@@ -329,7 +344,7 @@ export default function TagPrintPage() {
     setHmDone(false);
   }
 
-  async function openHelp(kind: HelpKind, back: string) {
+  async function openHelp(kind: HelpKind, back: string, clear = false) {
     try {
       const path =
         kind === 'vouchers'
@@ -341,7 +356,7 @@ export default function TagPrintPage() {
               : `/stock/tag-print-screen/lookups/${kind}`;
       const r = await get<{ rows: Array<Record<string, string>> }>(path);
       helpBack.current = back;
-      setHelp({ kind, rows: r.rows });
+      setHelp({ kind, rows: r.rows, clear });
     } catch (error) {
       setMsg({ kind: 'err', text: messageOf(error) });
     }
@@ -357,6 +372,9 @@ export default function TagPrintPage() {
     const { kind } = help;
     setHelp(null);
     if (kind === 'vouchers') {
+      // F1 (BtnF1_Click :5256-5263) runs CLEAR_DATA before it sets Vch No: the grid, the Hm Id Update tick, the boxes
+      // (:5014-5042); the Book stays (see above). Enter on an unknown Vch No only sets it (:5333-5337).
+      if (help.clear) clearForVoucher();
       setVchNo(row.vchNo ?? '');
       return focus('vchNo');
     }
@@ -789,7 +807,7 @@ export default function TagPrintPage() {
             setVchNo,
             76,
             () => void onVchEnter(),
-            () => void openHelp('vouchers', 'vchNo'),
+            () => void openHelp('vouchers', 'vchNo', true),
             8,
           )}
           <span className="row" style={{ gap: 6, alignItems: 'center', flexWrap: 'nowrap' }}>
@@ -797,7 +815,7 @@ export default function TagPrintPage() {
               type="button"
               className="ghost"
               tabIndex={-1}
-              onClick={() => void openHelp('vouchers', 'vchNo')}
+              onClick={() => void openHelp('vouchers', 'vchNo', true)}
             >
               F1
             </button>

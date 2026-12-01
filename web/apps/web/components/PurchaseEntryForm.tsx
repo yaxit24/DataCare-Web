@@ -3,7 +3,7 @@
 import type { Dispatch, KeyboardEvent, SetStateAction } from 'react';
 import { ExtendedBodyCells, ExtendedHeaderCells, GridModeToggle } from './ExtendedGrid';
 import { useRoundingPolicy } from './BusinessScope';
-import { LookupPicker } from './LookupPicker';
+import { ItemPicker, LookupPicker } from './LookupPicker';
 import { companyFlag, companySetting, useCompanySettingsState } from '../lib/companySettings';
 import {
   billTotals,
@@ -559,12 +559,9 @@ export function PurchaseLineGrid({
             return (
               <tr key={i}>
                 <td>
-                  <LookupPicker
-                    entity="items"
+                  <ItemPicker
                     value={l.itCode}
                     onChange={(v) => setLine(i, 'itCode', v)}
-                    // B127: Enter on a blank ItCode opens the item help (TEXT_ENTRY_KeyDown col 2, TR_PURC.cs:10457-10473).
-                    required
                     style={{ width: 80 }}
                   />
                 </td>

@@ -389,7 +389,7 @@ None. Slice N85 (gap G71) corrected the register to this catalog; `pnpm register
 - **Looks:** Item/design header, ten-column weight and labour grid and a saved summary.
 - **Writes:** ITM_WT_MAST.
 - **Web:** `/masters/item-stock-limits`; `GET /masters/item-stock-limits`, `POST /masters/item-stock-limits`, `DELETE /masters/item-stock-limits`. Can: create, reopen, edit, delete, list.
-- **Remaining:** Print, focus/keyboard rules and key semantics need side-by-side validation. Open: no matching browser feature module in web/apps/web/test/features/modules/.
+- **Remaining:** Print, focus/keyboard rules and key semantics need side-by-side validation. Open: no matching browser feature module in web/apps/web/test/features/modules/. The Labour Code cell's F1 and unknown-code help read LBR_MAST with the desktop's LbrCode, Category and LbrValue columns (MS_STK_LIMIT.cs:1324-1347; WP-X2F, U125); before it, the cell had no lookup source.
 - **Owners:** X10, N77, X25.
 - **Evidence:** [page.tsx:66-172](../../web/apps/web/app/%28app%29/masters/item-stock-limits/page.tsx#L66-L172).
 

@@ -1,15 +1,15 @@
 import type { HelpColumn } from './msHelp';
 
 /**
- * The F1 help of a code box (LookupPicker), U125: the desktop opens MS_HELP over its help query, whose column aliases end
- * in their type letter and whose ColWidth sizes them. A LookupPicker's rows come from its lookup (`/lookup/:entity`, or
- * the screen's own source), so its help shows, for the box's entity, the desktop help's columns that the rows carry, in
- * the desktop's order and ColWidth. The generic lookup returns its rows by code; the help orders them as the desktop
- * query does. A screen's own source already returns its desktop help's order and keeps it.
+ * The F1 help of a code box (LookupPicker), U125. The desktop opens MS_HELP over its help query, whose column aliases end
+ * in their type letter and whose ColWidth sizes them; the query has no row limit. The box asks its source for the help
+ * (`help=Y`): the server answers every row of the desktop query in its ORDER BY (modules/masters/lookup.ts and the
+ * screens' own sources), and this file names the desktop call's columns for that source: the generic lookup by entity, a
+ * screen's own source by its path. An unknown source shows its code and name.
  */
 
-/** The F1 help asks its source for every row up to this many (the desktop help lists the whole query). */
-export const LOOKUP_HELP_ROWS = 5000;
+/** The query string of the help request: every row, not a page. */
+export const LOOKUP_HELP_QUERY = 'q=&help=Y';
 
 /** [row field, desktop alias (type letter last), ColWidth]. */
 type Column = readonly [field: string, alias: string, width: number];
@@ -17,75 +17,70 @@ interface Spec {
   /** The dialog's name, "<title> help", when the box has no label of its own. */
   title: string;
   columns: readonly Column[];
-  /** The desktop query's ORDER BY. */
-  order: 'name' | 'code' | 'source';
 }
 
-/** The party help of every voucher (TR_PURC.cs:14634-14655; TR_SALE.cs:17705-17730, TR_CASH.cs:2229-2247 alike). */
+/** The party help of the voucher screens (TR_PURC.cs:14634-14655; TR_CASH.cs:2229-2247, TR_SALE_ORD.cs:10462-10480). */
 const PARTY: Spec = {
   title: 'Party',
   columns: [
     ['name', 'AcNameL', 270],
     ['code', 'AcCodeL', 80],
-    // GroupL 170, AreaL 180 and AddressL 220 are not in the lookup's rows.
+    ['group', 'GroupL', 170],
+    ['area', 'AreaL', 180],
+    ['address', 'AddressL', 220],
     ['AC_CITY', 'CityL', 160],
     ['AC_MOBILE', 'MobileL', 110],
   ],
-  order: 'name',
 };
-/** The stock help of the sale grid (TR_SALE.cs:12381-12393): TagNoL, DesignNoL, ItNameL, ItCodeL, weights, Mrp. */
-const TAG_COLUMNS: readonly Column[] = [
-  ['code', 'TagNoL', 120],
-  ['DESIGN_NO', 'DesignNoL', 120],
-  ['IT_NAME', 'ItNameL', 300],
-  ['IT_CODE', 'ItCodeL', 100],
-  ['ITM_GWT', 'GrWtW', 100],
-  ['ITM_NWT', 'NetWtW', 100],
-  ['ITM_MRP', 'MrpR', 110],
-];
 
-const SPECS: Record<string, Spec> = {
+const BY_ENTITY: Record<string, Spec> = {
   accounts: PARTY,
   customers: PARTY,
-  // The item help of the voucher grids (TR_PURC.cs:10463-10471); GroupL 250 is not in the lookup's rows.
+  // The voucher grids' item help (TR_PURC.cs:10463-10471): ItemNameL 300, ItCodeL 100, GroupL 250 (the rest hidden).
   items: {
     title: 'Item',
     columns: [
       ['name', 'ItemNameL', 300],
       ['code', 'ItCodeL', 100],
+      ['group', 'GroupL', 250],
     ],
-    order: 'name',
   },
-  // MS_ITEM.cs:3410-3416 (GrNameL 300, GrCodeL 100, TypeL 100, TradTypeL 100, ORDER BY GR_NAME).
+  // MS_ITEM.cs:3410-3416.
   groups: {
     title: 'Group',
     columns: [
       ['name', 'GrNameL', 300],
       ['code', 'GrCodeL', 100],
-      ['type', 'TypeL', 100],
-      ['trade', 'TradTypeL', 100],
+      ['GR_TYPE', 'TypeL', 100],
+      ['TRAD_TYPE', 'TradTypeL', 100],
     ],
-    order: 'name',
   },
-  // MS_ITEM.cs:3094-3098 (PrNameL 300, PrCodeL 100, ORDER BY PR_NAME).
+  // MS_ITEM.cs:3094-3098.
   products: {
     title: 'Product',
     columns: [
       ['name', 'PrNameL', 300],
       ['code', 'PrCodeL', 100],
     ],
-    order: 'name',
   },
-  // TR_CASH.cs:3612-3616 (EmpNameL 300, EmpL 100, ORDER BY EMP_NAME).
+  // TR_CASH.cs:3612-3616.
   employees: {
     title: 'Employee',
     columns: [
       ['name', 'EmpNameL', 300],
       ['code', 'EmpL', 100],
     ],
-    order: 'name',
   },
-  // /lookup/tags: code TAG_NO and name IT_CODE with the weights (ORDER BY A.TAG_NO, TR_SALE.cs:12381).
+  // MS_STK_LIMIT.cs:1330-1335.
+  labour: {
+    title: 'Labour',
+    columns: [
+      ['code', 'LbrCodeL', 90],
+      ['name', 'CategoryL', 250],
+      ['LBR_VAL', 'LbrValueR', 110],
+    ],
+  },
+  // /lookup/tags: code TAG_NO and name IT_CODE with the weights (TR_SALE.cs:12381-12393 without ItName and DesignNo).
   tags: {
     title: 'Tag',
     columns: [
@@ -95,27 +90,87 @@ const SPECS: Record<string, Spec> = {
       ['ITM_NWT', 'NetWtW', 100],
       ['ITM_MRP', 'MrpR', 110],
     ],
-    order: 'code',
   },
-  // The in-stock tags, already in the stock's order (TAG_NO, then the instance).
-  'available-tags': { title: 'Tag', columns: TAG_COLUMNS, order: 'source' },
-  // UT_TAG_PRINT.cs:5454-5458 (BookNameL 300, BookL 100).
+  // The in-stock tags (TR_SALE.cs:12381-12393).
+  'available-tags': {
+    title: 'Tag',
+    columns: [
+      ['code', 'TagNoL', 120],
+      ['DESIGN_NO', 'DesignNoL', 120],
+      ['IT_NAME', 'ItNameL', 300],
+      ['IT_CODE', 'ItCodeL', 100],
+      ['ITM_GWT', 'GrWtW', 100],
+      ['ITM_NWT', 'NetWtW', 100],
+      ['ITM_MRP', 'MrpR', 110],
+    ],
+  },
+  // UT_TAG_PRINT.cs:5454-5458.
   books: {
     title: 'Book',
     columns: [
       ['name', 'BookNameL', 300],
       ['code', 'BookL', 100],
     ],
-    order: 'name',
   },
-  // TR_PURC.cs:5742-5747 (DM_NAME As ItemNameL 300, DM_CODE As ItCodeL 100).
+  // TR_PURC.cs:5742-5747 (DM_NAME As ItemNameL, DM_CODE As ItCodeL).
   diamonds: {
     title: 'Diamond',
     columns: [
       ['name', 'ItemNameL', 300],
       ['code', 'ItCodeL', 100],
     ],
-    order: 'name',
+  },
+};
+
+const ACCOUNT_CODE_NAME = (name: number): readonly Column[] => [
+  ['name', 'AcNameL', name],
+  ['code', 'AcCodeL', 100],
+];
+const ITEM_GROUPS: readonly Column[] = [
+  ['name', 'GrNameL', 300],
+  ['code', 'GrCodeL', 100],
+  ['type', 'TypeL', 100],
+  ['trade', 'TradTypeL', 100],
+];
+
+/** The screens' own help sources, by the path the box asks (each answers every row for `help=Y`). */
+const BY_PATH: Record<string, Spec> = {
+  // MS_ITEM.cs:3094-3098 and :3410-3416.
+  '/masters/item-master/products': BY_ENTITY.products!,
+  '/masters/item-master/groups': { title: 'Group', columns: ITEM_GROUPS },
+  // MS_AUTO_ITEM.cs:3259-3266.
+  '/masters/auto-item/groups': {
+    title: 'Group',
+    columns: [...ITEM_GROUPS, ['hsn', 'HsnCodeL', 120]],
+  },
+  // MS_TAX.cs:2039-2043 (GroupL has no width, so it is hidden) and :1252-1257.
+  '/masters/tax-master/accounts?kind=header': { title: 'Account', columns: ACCOUNT_CODE_NAME(300) },
+  '/masters/tax-master/accounts?kind=component': {
+    title: 'Account',
+    columns: [...ACCOUNT_CODE_NAME(400), ['groupName', 'GrNameL', 350]],
+  },
+  // MS_GROUP.cs:2208-2212, :2246-2250 (GroupL hidden) and :2284-2288.
+  '/masters/group-master/accounts?kind=sale': { title: 'Account', columns: ACCOUNT_CODE_NAME(300) },
+  '/masters/group-master/accounts?kind=purchase': {
+    title: 'Account',
+    columns: ACCOUNT_CODE_NAME(300),
+  },
+  '/masters/group-master/trade-types': {
+    title: 'Trade Type',
+    columns: [
+      ['name', 'TradNameL', 300],
+      ['code', 'CodeL', 100],
+    ],
+  },
+  // MS_EMP.cs:1644-1649.
+  '/masters/employee-master/accounts': {
+    title: 'Account',
+    columns: [...ACCOUNT_CODE_NAME(300), ['group', 'AcGrL', 100]],
+  },
+  // MS_BOOK.cs:2318-2324.
+  '/masters/books-master/accounts': {
+    title: 'Account',
+    columns: [...ACCOUNT_CODE_NAME(300), ['group', 'GroupL', 100], ['groupName', 'GrNameL', 250]],
   },
 };
 
@@ -125,36 +180,25 @@ export interface LookupHelp<T> {
   rows: T[];
 }
 
-const text = (value: unknown) => (value === null || value === undefined ? '' : String(value));
-
 /**
- * The help of a LookupPicker over `entity` from the rows its source returned. `generic` says the rows came from
- * `/lookup/:entity` (by code), which the help orders as the desktop query does; a screen's own source keeps its order.
+ * The help of a LookupPicker over `entity`, asked of `searchPath` (a screen's own source) or of the generic lookup, from
+ * the rows the source answered. The rows keep the source's order: it is the desktop query's ORDER BY.
  */
-export function lookupHelp<T extends Record<string, unknown>>(
+export function lookupHelp<T>(
   entity: string,
+  searchPath: string | undefined,
   rows: readonly T[],
-  { generic }: { generic: boolean },
 ): LookupHelp<T> {
-  const spec: Spec = SPECS[entity] ?? {
+  const spec: Spec = (searchPath ? BY_PATH[searchPath] : BY_ENTITY[entity]) ?? {
     title: entity,
     columns: [
       ['code', 'CodeL', 100],
       ['name', 'NameL', 300],
     ],
-    order: 'source',
   };
-  const first: Record<string, unknown> = rows[0] ?? {};
-  const columns = spec.columns
-    .filter(
-      ([field]) =>
-        field === 'code' || field === 'name' || Object.prototype.hasOwnProperty.call(first, field),
-    )
-    .map(([key, name, width]) => ({ key, name, width }));
-  const order = generic ? spec.order : 'source';
-  const sorted =
-    order === 'source'
-      ? [...rows]
-      : [...rows].sort((a, b) => text(a[order]).localeCompare(text(b[order])));
-  return { title: spec.title, columns, rows: sorted };
+  return {
+    title: spec.title,
+    columns: spec.columns.map(([key, name, width]) => ({ key, name, width })),
+    rows: [...rows],
+  };
 }

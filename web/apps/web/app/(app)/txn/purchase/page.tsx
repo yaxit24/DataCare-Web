@@ -7,7 +7,7 @@ import { del, get, post, put, ApiError } from '../../../../lib/api';
 import { usePrintGate } from '../../../../lib/formRights';
 import { useBusinessScope } from '../../../../components/BusinessScope';
 import { BookSelect } from '../../../../components/BookSelect';
-import { LookupPicker } from '../../../../components/LookupPicker';
+import { PartyPicker } from '../../../../components/LookupPicker';
 import { TenderPanel, type Tender } from '../../../../components/TenderPanel';
 import { VoucherChrome } from '../../../../components/VoucherChrome';
 import { VoucherList } from '../../../../components/VoucherList';
@@ -436,13 +436,10 @@ function PlainPurchasePage() {
               <div className="row">
                 <div className="field">
                   <label>Supplier (AC_CODE)</label>
-                  <LookupPicker
-                    entity="accounts"
+                  <PartyPicker
                     value={acCode}
                     onChange={setAcCode}
                     resolveTypedCode
-                    // B127: a blank code is not found, so Enter opens the party help (TR_PURC.cs:14619-14657).
-                    required
                     onPick={(r) => {
                       setAcName(String(r.name || ''));
                       if (r.AC_GST_TYPE) setInterState(String(r.AC_GST_TYPE) !== 'L');
