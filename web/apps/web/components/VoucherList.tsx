@@ -21,6 +21,8 @@ interface VRow extends VoucherIdentity {
   acCode: string;
   acName: string;
   total: number;
+  /** Exact decimal text of a total that is a weight (Fine Jv); shown as it is. */
+  totalText?: string;
 }
 export function VoucherList({
   table,
@@ -157,7 +159,7 @@ export function VoucherList({
                   <td>{r.vchNo}</td>
                   <td>{formatDesktopDate(r.vchDate)}</td>
                   <td>{r.acName || r.acCode}</td>
-                  <td className="num">{money(r.total)}</td>
+                  <td className="num">{r.totalText ?? money(r.total)}</td>
                   <td style={{ whiteSpace: 'nowrap' }}>
                     {onLoad && (
                       <button

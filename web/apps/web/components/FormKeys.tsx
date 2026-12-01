@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { fittingShortcuts } from '../lib/formKeyStrip';
 
 /**
  * Plain F-keys the desktop MDI shell binds, by virtual-key code (`MDI_FORM.cs:12462-12525`):
@@ -248,26 +249,144 @@ export function desktopGlobalFormKeyActions(navigate: (href: string) => void): F
   };
 }
 
-/** Visible buttons make every accelerator keyboard- and screen-reader-accessible without F-keys. */
+/**
+ * Visible buttons make every accelerator keyboard- and screen-reader-accessible without F-keys.
+ *
+ * U101: one row that clips nothing. The desktop lists every shortcut in the MenuShort drop-down of its main tool strip
+ * (MDI_FORM.cs:5542-5627); the strip shows as many as fit the width, in the desktop's key order, and lists the rest
+ * under More. The keys themselves work whether a shortcut is in the row or under More.
+ */
 export function FormKeyHints({ actions }: { actions: FormKeyActions }) {
   useFormKeys(actions);
+  const keys = ALL_FORM_KEYS.filter((key) => Boolean(actions[key]));
+  const strip = useRef<HTMLElement>(null);
+  const widths = useRef<number[]>([]);
+  const moreWidth = useRef(0);
+  // null until the row is measured: the first pass draws every shortcut and More, so their widths can be read.
+  const [shown, setShown] = useState<number | null>(null);
+  const [open, setOpen] = useState(false);
+  // A strip at the foot of a screen (Books) opens its More list upwards when there is no room below.
+  const [up, setUp] = useState(false);
+  const listId = useId();
+
+  useLayoutEffect(() => {
+    const nav = strip.current;
+    if (!nav) return;
+    const fit = () => {
+      if (widths.current.length !== keys.length) {
+        widths.current = Array.from(nav.querySelectorAll<HTMLElement>('[data-form-key]')).map(
+          (button) => button.getBoundingClientRect().width,
+        );
+        moreWidth.current =
+          nav.querySelector<HTMLElement>('[data-form-key-more]')?.getBoundingClientRect().width ??
+          0;
+      }
+      const gap = parseFloat(getComputedStyle(nav).columnGap) || 0;
+      // One pixel spare: the measured widths are fractional.
+      setShown(fittingShortcuts(widths.current, nav.clientWidth - 1, gap, moreWidth.current));
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(nav);
+    return () => observer.disconnect();
+  }, [keys.length]);
+
+  useLayoutEffect(() => {
+    const nav = strip.current;
+    const list = nav?.querySelector<HTMLElement>('[data-form-key-list]');
+    if (!open || !nav || !list) return setUp(false);
+    const box = nav.getBoundingClientRect();
+    const below = window.innerHeight - box.bottom;
+    setUp(list.offsetHeight + 4 > below && box.top > below);
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: Event) => {
+      if (event instanceof KeyboardEvent) {
+        if (event.key === 'Escape') setOpen(false);
+        return;
+      }
+      const more = strip.current?.querySelector('.form-key-more');
+      if (!more?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener('pointerdown', close, true);
+    document.addEventListener('keydown', close, true);
+    return () => {
+      document.removeEventListener('pointerdown', close, true);
+      document.removeEventListener('keydown', close, true);
+    };
+  }, [open]);
+
+  const count = shown ?? keys.length;
+  const rest = keys.slice(count);
+  const hint = (key: FormKey, action: FormKeyAction) => (
+    <>
+      <kbd>{key}</kbd> {action.label}
+    </>
+  );
   return (
-    <nav className="toolbar form-key-hints" aria-label="Desktop keyboard shortcuts">
-      {ALL_FORM_KEYS.map((key) => {
-        const action = actions[key];
-        if (!action) return null;
+    <nav
+      ref={strip}
+      className="toolbar form-key-hints"
+      aria-label="Desktop keyboard shortcuts"
+      data-fitted={shown === null ? undefined : ''}
+    >
+      {keys.map((key, index) => {
+        const action = actions[key] as FormKeyAction;
         return (
           <button
             key={key}
             type="button"
             className="ghost"
+            data-form-key={key}
+            hidden={index >= count}
             aria-label={`${key}: ${action.label}`}
             onClick={action.run}
           >
-            <kbd>{key}</kbd> {action.label}
+            {hint(key, action)}
           </button>
         );
       })}
+      <span className="form-key-more" hidden={shown !== null && rest.length === 0}>
+        <button
+          type="button"
+          className="ghost"
+          data-form-key-more
+          aria-label="More shortcuts"
+          aria-expanded={open && rest.length > 0}
+          aria-controls={open && rest.length > 0 ? listId : undefined}
+          onClick={() => setOpen((value) => !value)}
+        >
+          More ▾
+        </button>
+        {open && rest.length > 0 && (
+          <span
+            id={listId}
+            className="form-key-list"
+            data-form-key-list
+            data-up={up ? '' : undefined}
+          >
+            {rest.map((key) => {
+              const action = actions[key] as FormKeyAction;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  className="ghost"
+                  aria-label={`${key}: ${action.label}`}
+                  onClick={() => {
+                    setOpen(false);
+                    action.run();
+                  }}
+                >
+                  {hint(key, action)}
+                </button>
+              );
+            })}
+          </span>
+        )}
+      </span>
     </nav>
   );
 }

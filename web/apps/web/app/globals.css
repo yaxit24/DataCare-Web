@@ -329,19 +329,68 @@ button.danger {
 /* The desktop's MDI shortcuts as one compact strip, not three rows of large buttons (U09). */
 .form-key-hints {
   flex-wrap: nowrap;
-  overflow-x: auto;
+  overflow: hidden;
   gap: 2px;
   margin-bottom: 6px;
   font-size: 11px;
   white-space: nowrap;
 }
 .form-key-hints button {
+  flex: 0 0 auto;
   padding: 1px 6px;
   font-size: 11px;
   line-height: 1.4;
 }
 .form-key-hints kbd {
   font-weight: 700;
+}
+/* U101: the row is fitted to the width (FormKeyHints); what does not fit is under More, as in the desktop's MenuShort
+   drop-down (MDI_FORM.cs:5542-5627). Once fitted nothing overflows, so the More list may show below the row. */
+.form-key-hints[data-fitted] {
+  overflow: visible;
+}
+.form-key-more {
+  position: relative;
+  flex: 0 0 auto;
+}
+.form-key-list {
+  position: absolute;
+  top: calc(100% + 2px);
+  right: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  box-shadow: 0 6px 18px rgba(20, 40, 70, 0.18);
+}
+.form-key-list button {
+  text-align: left;
+}
+.form-key-list[data-up] {
+  top: auto;
+  bottom: calc(100% + 2px);
+}
+/* U100: the shell message area. A refusal the screen draws below the fold is pinned to the top of the work area, as
+   the desktop shows a MsgBox in front of the form (ShellMessage); the work area makes room, so it covers nothing. */
+.content [data-shell-message='pinned'] {
+  position: fixed;
+  top: 44px;
+  left: 232px;
+  right: 0;
+  z-index: 30;
+  margin: 0;
+  border-radius: 0;
+  padding: 8px 22px;
+  box-shadow: 0 2px 6px rgba(20, 40, 70, 0.18);
+  cursor: pointer;
+}
+.content[data-shell-message-open] {
+  padding-top: calc(18px + var(--shell-message-space, 0px));
+  overflow-anchor: none;
 }
 /* Header fields keep their own width instead of sharing the row (U02). */
 .voucher-chrome .voucher-header > * {
