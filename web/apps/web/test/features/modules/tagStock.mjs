@@ -533,6 +533,27 @@ const tagStockCases = [
       assert.equal(await page.locator('.msg.err').count(), 0, 'no error, so no raw scope code');
       // The Book selector the desktop keeps next to it is still there.
       await page.getByLabel('Book', { exact: true }).waitFor();
+      // The action row gained Counter and Checks: every button and the first selector still sit inside 1366x768.
+      await page.setViewportSize({ width: 1366, height: 768 });
+      for (const name of [
+        'Stock Tag',
+        'Excel',
+        'Print',
+        'Summ',
+        'Counter',
+        'Checks',
+        'Cancel',
+        'Exit',
+      ]) {
+        const box = await page.getByRole('button', { name, exact: true }).boundingBox();
+        assert.ok(
+          box && box.x >= 0 && box.y >= 0 && box.x + box.width <= 1366 && box.y + box.height <= 768,
+          `${name} is inside 1366x768: ${JSON.stringify(box)}`,
+        );
+      }
+      const from = await page.locator('#ts-from').boundingBox();
+      assert.ok(from && from.x + from.width <= 1366 && from.y + from.height <= 768, 'From fits');
+      await page.setViewportSize({ width: 1600, height: 1000 });
       return {
         observation: 'no Location box; the report request carries no lcCode; no error text',
         expected: { locationBox: 0, lcCodeParam: false },
