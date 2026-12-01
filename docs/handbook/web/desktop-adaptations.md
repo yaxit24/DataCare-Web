@@ -15,7 +15,7 @@ web version that suits a shared server; features no Lite business can reach are 
 | Data Refresh                             | About 190 wipe-and-rebuild routines (`MS_UPDATE.cs`)                                                                                                                                                                                   | Check and repair (being built): preview the differences, then apply per voucher type in one transaction                                                                                                         | A shared server must not wipe live postings; see [data-refresh.md](data-refresh.md)                                                                               |
 | Company credential panels                | F1 or a double-click on the Company name opens `GroupBox1` (e-invoice GST portal and ASP logins) or, for UAE, `pnlUae` (client id and secret) (`MS_COMPANY.cs:6502-6521,7411-7421`)                                                    | Not shown; F1 on the name does nothing                                                                                                                                                                          | The panels hold integration credentials, not company identity, and the web keeps them off the screen (`web/apps/web/app/(app)/masters/companies/page.tsx` header) |
 | Company reset                            | Ctrl+R shows "Reset Compnay" for six licences only (`MS_COMPANY.cs:6477-6480`); ticked and saved it sets `CO_MAST.RTGS_TYPE='Y'` (`:6116,6162`) and the next login clears the company (`Module_Schm.cs:60-230`, `MS_LOGIN.cs:581-593`) | Immediate clear of the company's data in one transaction, keeping the company; every web administrator; second confirmation; deleted rows archived                                                              | A shared server cannot leave a wipe pending until someone signs in, and the web has no operator backup step; see [Company reset](#company-reset)                  |
-| Data Backup                              | Local file backup and restore on the PC (`UT_BKP.cs:1216-1248`)                                                                                                                                                                        | JSON snapshot download with the desktop's file name; restore not enabled yet (B12); the server also backs up continuously                                                                                       | A hosted service has no local disk to back up; see [data-backup.md](data-backup.md)                                                                               |
+| Data Backup | Local file backup, and a Restore button that is never shown (`UT_BKP.cs:859`, `:1216-1248`, `:1253-1273`) | JSON snapshot download with the desktop's file name; an administrator restores that file after a check and a typed confirmation, one company at a time; the server also backs up continuously | A hosted service has no local disk to back up, and a restore replaces a shared server's company data; see [Data Backup restore](#data-backup-restore) and [data-backup.md](data-backup.md) |
 | Data Import                              | Five steps, no transaction, Jet OLEDB                                                                                                                                                                                                  | One transaction, preview first, `mdb-reader`; Lite Soft importer only (D7)                                                                                                                                      | See the table in [data-import.md](data-import.md#deliberate-differences)                                                                                          |
 | Licence and registration                 | Registration, expiry checks and save refusals                                                                                                                                                                                          | Not ported; they come with SaaS plans (D5)                                                                                                                                                                      | Plans and licensing are a later phase                                                                                                                             |
 | Registry, INI, printer and image folders | Per-PC settings in registry/INI, local printer setup, image folders                                                                                                                                                                    | Server-side settings and web prints                                                                                                                                                                             | No single-PC state in a shared service                                                                                                                            |
@@ -158,6 +158,49 @@ SELECT r.tenant_id, r."CO_CODE", r."LC_CODE", r."AC_CODE", r."AC_NAME" /* , … 
 Restore parents before children (the company backup's table order, `orderedCompanyTables`). The reset test
 (`companyReset.db.test.ts`) runs this recovery for `AC_DATA` and reads image bytes back the same way. The archive itself is never edited;
 removing it needs `SET LOCAL app.allow_repair_purge = 'on'`.
+
+## Data Backup restore
+
+Lite finish plan, bug B12 (30 November 2026, WP-C3). Desktop: `UT_BKP` keeps a Restore button that is never shown
+(`UT_BKP.cs:859`, `Visible = false`; Dattach is hidden too, `:899-901`). Its handler refuses without the Print right,
+"You Have No Print Rights....." (`:1258-1261`), refuses without a chosen file, "Please Select Path and Try"
+(`:1264-1267`), and then runs `RESTORE DATABASE <company database> FROM disk='<file>'` (`:1271`) with no further
+question. It restores the company database only, never `NextMain`, and the file is the SQL Server `.BAK`.
+
+Web (`web/apps/api/src/modules/ops/backupRestoreOps.ts`, `web/apps/web/components/BackupRestorePanel.tsx`): the
+operator restores the **JSON archive** that Backup Data downloads, for **administrators**. Everything that makes the
+result the same as the desktop's (the company's data is replaced by the file's, as `RESTORE DATABASE` does) is kept;
+what differs, and why:
+
+- **A check first, then a typed confirmation.** The desktop restores at once; the web replaces every row of a shared
+  server's company (every year and location) in one transaction, so it checks the file (integrity, tenant, company,
+  live schema) without writing, shows what would be replaced, and asks for the company code again, the operator's own
+  password and a reason (at least 12 characters), as the company reset does. The messages "Please Select Path and
+  Try" and "You Have No Print Rights....." are the desktop's.
+- **Administrators, not the Print right.** The desktop's refusal text stays, but the right is administrator-only in
+  the route policy (`POST /backup/restore`, `POST /backup/restore/preview`) and checked again before the archive is
+  read. The Print right still gates taking a backup.
+- **JSON archive, not `.BAK`.** The archive is the web's company backup (docs/handbook/web/data-backup.md): the
+  company-scoped tables plus the tenant configuration section that stands for `NextMain`. The desktop never restores
+  `NextMain`; the web loads that section only into tenant tables that have no row (they are shared by every company of
+  the tenant and the section cannot tell two versions of a row apart), and never touches a table that has rows.
+- **Passwords and keys stay.** An archive holds no password hash or integration key (D37). Its amendment of
+  22 November also switched the restore off; the Lite finish plan (B12) supersedes that part. Before the delete the
+  live `LOGIN_PWD`, `URL_PWD`, `MAIL_API`, `API_KEY`, `ASP_PWD` and `E_LOGIN_PWD` are read, and after the insert each
+  goes back into the restored row with the same key; a login whose live row still requires a password change keeps
+  that requirement. A restore is refused when it would leave the operator without an active administrator login of
+  their name in the company, because the web resolves the principal from `LOGIN_MAST` on every request.
+- **Replaced rows are archived.** The desktop overwrites the database. The web copies every row it deletes, in the
+  statement that deletes it, into `company_reset_archive` under a `data_repair_run` row (operation `company-restore`),
+  like the company reset; recover rows with the SQL in [Recovering archived rows](#recovering-archived-rows-support).
+- **Readiness.** The database, role and row-level-security part of `/ready` must be green; otherwise a retryable 503.
+- **Limit.** 256 MB per archive (`RESTORE_BODY_LIMIT`); a larger company is restored by support from the physical
+  backup. The container-level recovery path (`pg_dump`) is unchanged.
+- **Completion text.** The desktop shows none after a restore; the web shows "Restore Process Complete.", the
+  counterpart of the Backup button's "Backup Process Complete." (`:1250`).
+
+Evidence: `backupRestoreRoute.db.test.ts`, the browser cases of `dataBackup.mjs`, and `web/scripts/restore-drill.mjs`
+(`docs/handbook/web/data-backup.md`, "Restore (B12)").
 
 ## Item Opening
 

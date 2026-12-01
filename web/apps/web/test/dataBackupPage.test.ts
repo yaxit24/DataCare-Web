@@ -3,6 +3,8 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const source = () => readFileSync(resolve(process.cwd(), 'app/(app)/backup/page.tsx'), 'utf8');
+const panel = () =>
+  readFileSync(resolve(process.cwd(), 'components/BackupRestorePanel.tsx'), 'utf8');
 
 describe('Data Backup operator page source contract', () => {
   it('keeps the desktop-visible Backup-only controls and exact messages', () => {
@@ -16,10 +18,13 @@ describe('Data Backup operator page source contract', () => {
     expect(text).toContain('aria-label="Backup recovery limitation"');
     expect(text).toContain('This integrity-checked JSON company archive does not');
     expect(text).toContain('replace the production disaster-recovery backup.');
-    expect(text).toContain('DataCare Web provides no operator restore');
-    expect(text).toContain('path for this archive.');
-    expect(text).not.toMatch(/>\s*(Restore|Dattach)\s*</i);
-    expect(text).not.toMatch(/can be restored|restorable|disaster-recovery ready/i);
+    // B12: the restore is released; the page says who can use it and still claims no disaster-recovery cover.
+    expect(text).toContain('It holds no passwords or integration keys.');
+    expect(text).toContain('An administrator can bring it back with Restore Data below.');
+    expect(text).toContain('<BackupRestorePanel />');
+    expect(text).not.toContain('provides no operator restore');
+    expect(text).not.toMatch(/Dattach/i);
+    expect(text).not.toMatch(/disaster-recovery ready|certified/i);
     expect(text).not.toMatch(/logical-restore|server path|registry/i);
     expect(text.split('\n').length).toBeLessThan(300);
   });
@@ -36,5 +41,29 @@ describe('Data Backup operator page source contract', () => {
       text.indexOf("getDownload('/backup')"),
     );
     expect(text).toContain('busyRef.current');
+  });
+
+  it('restores through a checked file, then the company code, password and reason (UT_BKP.cs:1253-1273, B12)', () => {
+    const text = panel();
+    // The desktop's refusal for a missing file, verbatim, before any request (UT_BKP.cs:1265).
+    expect(text).toContain("const NO_FILE = 'Please Select Path and Try'");
+    expect(text.indexOf('setMessage(NO_FILE)')).toBeLessThan(
+      text.indexOf("'/backup/restore/preview'"),
+    );
+    expect(text).toContain('type="file"');
+    expect(text).toContain('Restore Process Complete.');
+    // Check first, then restore; the apply carries the typed code, the password and the reason.
+    expect(text.indexOf("'/backup/restore/preview'")).toBeLessThan(
+      text.indexOf("'/backup/restore',"),
+    );
+    expect(text).toContain('Company code (');
+    expect(text).toContain('Your password');
+    expect(text).toContain('preview.reasonMinLength');
+    expect(text).toContain('code === preview.archive.company');
+    // Administrators only, as on the server; no path is read, sent or stored; no Dattach.
+    expect(text).toContain("get<{ isAdmin: boolean }>('/me')");
+    expect(text).toContain('if (!admin) return null');
+    expect(text).not.toMatch(/Dattach|logical-restore|localStorage|sessionStorage/i);
+    expect(text.split('\n').length).toBeLessThan(400);
   });
 });

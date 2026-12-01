@@ -203,8 +203,10 @@ describe('route policy registry', () => {
     // Company Lock Date (MS_COMPANY.cs:7253-7277, WP-C1) adds PUT /company-identity/lock-date: 855.
     // WP-X1F (B100) adds the Sales Invoice tax help and new-bill default GET /sales/taxes: 856.
     // WP-T4 adds the Wh Sales order-tag, approval and quotation helps and imports and the F1 touch master: 862.
-    expect(routes).toHaveLength(862);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(862);
+    // WP-C3 (B12) adds the Data Backup restore's file check, POST /backup/restore/preview; the restore route
+    // itself moves from routes/txn.ts to routes/backupRestore.ts: 862 + 1 = 863.
+    expect(routes).toHaveLength(863);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(863);
 
     const policies = routes.map((route) => ({
       ...route,
@@ -1219,6 +1221,17 @@ describe('desktop Print-right boundary of the Company utilities (G225)', () => {
       form: 'Utilities/Backup',
       adminOnly: true,
     });
+  });
+
+  it('keeps Data Backup restore and its file check administrator-only and free of the session company scope (B12)', () => {
+    // The company comes from the signed-in session and the archive; neither route reads a business scope field.
+    for (const path of ['/backup/restore/preview', '/backup/restore'])
+      expect(routePolicyFor('POST', path), path).toMatchObject({
+        kind: 'form',
+        form: 'Utilities/Backup',
+        adminOnly: true,
+        businessScope: false,
+      });
   });
 
   it('puts the six Data Refresh actions on the caption Print right and leaves Data Repair administrator-only (MS_UPDATE.cs:2042-2050)', () => {

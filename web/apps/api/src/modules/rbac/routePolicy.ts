@@ -95,7 +95,9 @@ const route = (form: string, paths: readonly string[]): void => {
 };
 
 route('Utilities/Audit Log', ['GET /audit', 'GET /ops/metrics', 'GET /ops/invariants']);
-route('Utilities/Backup', ['GET /backup', 'POST /backup/restore']);
+// UT_BKP.cs:1253-1273: the hidden Restore. The web restores the downloaded archive (B12, routes/backupRestore.ts): a
+// file check and the restore, both administrator-only (refused with the desktop's Print-right text, utilityRefusal.ts).
+route('Utilities/Backup', ['GET /backup', 'POST /backup/restore/preview', 'POST /backup/restore']);
 // Desktop MS_USER, menu caption "User Create" (formCatalog alias). Save of an existing user is Edit, Delete is Delete.
 route('Utilities/Users & Rights', [
   'GET /admin/users',
@@ -1170,7 +1172,7 @@ const PRINT_ROUTES = new Set([
   'GET /utilities/data-refresh/runs',
   'GET /utilities/data-refresh/account/:family/vouchers',
   // UT_BKP.cs:942-965, :1203-1210: Backup reads USER_SET FRM_PRINT under the caption Data Backup and answers "You Have
-  // No Print Rights....." without it (G225). Restore stays admin-only and contained.
+  // No Print Rights....." without it (G225). Restore is admin-only (B12).
   'GET /backup',
   'GET /years/print',
   'GET /company-identity/print',
@@ -1324,6 +1326,8 @@ const READ_POST_ROUTES = new Set([
   'POST /year-end/preview',
   'POST /utilities/estimate-reset/preview',
   'POST /utilities/data-import/lite/preview',
+  // B12: the check of a backup file before a restore reads only.
+  'POST /backup/restore/preview',
   // Reads only: the framework asserts a preview writes nothing, and the diff it returns is what the operator
   // reviews before any apply exists.
   'POST /utilities/data-repair/:id/preview',
@@ -1343,6 +1347,7 @@ const ADMIN_ONLY = new Set([
   'GET /ops/metrics',
   'GET /ops/invariants',
   'POST /backup/restore',
+  'POST /backup/restore/preview',
   'GET /admin/users',
   'POST /admin/users',
   'POST /admin/users/:loginName/update',

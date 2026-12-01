@@ -4,14 +4,9 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PrismaClient } from '../packages/db/dist/index.js';
 import { backupCompany, restoreCompany } from '../apps/api/dist/modules/ops/backup.js';
-import { parityContainmentProblem } from '../packages/core/containment.mjs';
 
-const containment = parityContainmentProblem('logical-restore');
-if (containment) {
-  process.stdout.write(`${JSON.stringify(containment.body, null, 2)}\n`);
-  process.exit(1);
-}
-
+// B12 (WP-C3): the logical restore is released from the parity containment registry (DISCHARGED `logical-restore`).
+// This drill is the controlled-drill evidence of that release and stays restricted to the isolated database below.
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..');
 const databaseUrl = process.env.DATABASE_URL;

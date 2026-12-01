@@ -413,7 +413,10 @@
         "web/apps/api/src/modules/ops/backup.ts",
         "web/apps/api/src/modules/ops/backupManifest.ts",
         "web/apps/api/src/modules/ops/backupDownload.ts",
-        "web/apps/api/src/modules/ops/backupFilename.ts"
+        "web/apps/api/src/modules/ops/backupFilename.ts",
+        "web/apps/api/src/modules/ops/backupRestoreOps.ts",
+        "web/apps/api/src/routes/backupRestore.ts",
+        "web/apps/web/components/BackupRestorePanel.tsx"
       ]
     },
     "accountLedger": {

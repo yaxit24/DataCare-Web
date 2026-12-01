@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { ApiError, getDownload } from '../../../lib/api';
+import { BackupRestorePanel } from '../../../components/BackupRestorePanel';
 
 const DESTINATION = 'Browser Save dialog';
 
@@ -78,8 +79,8 @@ export default function BackupPage() {
       <h1>Backup Data</h1>
       <aside className="msg err" aria-label="Backup recovery limitation">
         <strong>Recovery limitation:</strong> This integrity-checked JSON company archive does not
-        replace the production disaster-recovery backup. DataCare Web provides no operator restore
-        path for this archive.
+        replace the production disaster-recovery backup. It holds no passwords or integration keys.
+        An administrator can bring it back with Restore Data below.
       </aside>
       <div className="panel" aria-busy={busy}>
         <p>The browser Save dialog chooses the download location. No path is sent or stored.</p>
@@ -124,6 +125,7 @@ export default function BackupPage() {
           </p>
         )}
       </div>
+      <BackupRestorePanel />
     </div>
   );
 }

@@ -61,9 +61,32 @@ export const PARITY_CONTAINMENT_WORK_PACKAGE = 'WP-01';
  *   • desktop database diff — derived from the source; no desktop TAG SPLIT rows were ever captured, so the card
  *     stays open until a desktop replay and business acceptance.
  * Merging this change is the release decision.
+ *
+ * DISCHARGED — `logical-restore` (B12, WP-C3; orchestration/LITE-FINISH-PLAN.md, 30 November 2026), against its exit
+ * gate: "P0-01 engineering gate passed in WP-02A; release still requires migrate-deploy confirmation, a green /ready
+ * probe, an authorized controlled drill, and an explicit containment-policy change". The Lite finish plan lists "a
+ * backup can be taken but never brought back" as a bug and assigns it to WP-C3, which supersedes D37's "restore from
+ * the archive is disabled" (docs/handbook/web/data-backup.md). Evidence for the gate clauses:
+ *   • engineering gate — the v2 company restore of WP-02A stays the engine (`restoreCompany`,
+ *     apps/api/test/backupRestore.db.test.ts): integrity and checksum checks before the first delete, one
+ *     serializable transaction under the company's exclusive write lock, per-table checksums read back, rollback on
+ *     any refusal, sequences advanced
+ *   • migrate-deploy confirmation — a restore is refused unless the live schema equals the archive's manifest and the
+ *     guarded sequence function installed by the migrations is present; the database tests run on a database built by
+ *     `prisma migrate deploy` (scripts/parity-test-env.mjs)
+ *   • green /ready probe — the preview and the restore first run the database, role and row-level-security part of
+ *     the readiness probe (modules/ops/health.ts) and answer a retryable 503 unless it is green
+ *   • controlled drill — scripts/restore-drill.mjs against the isolated database; its output is quoted in the pull
+ *     request of WP-C3
+ *   • operator safeguards (apps/api/test/backupRestoreRoute.db.test.ts) — administrators only; the company code typed
+ *     again, the operator's own password and a written reason; every replaced row copied to the protected archive
+ *     and one `data_repair_run` row written in the same transaction; password hashes and integration secrets are never
+ *     overwritten by an archive (it carries none); a restore that would leave the operator without a login is
+ *     refused; tenant-shared configuration is loaded only into tables that are empty
+ *   • documentation — docs/handbook/web/data-backup.md and docs/handbook/web/desktop-adaptations.md "Data Backup restore"
+ * Merging this change is the release decision.
  */
 export const parityContainmentOperations = Object.freeze([
-  'logical-restore',
   'production-cutover-load',
   'tag-weight-difference',
 ]);
@@ -86,13 +109,6 @@ const rule = (operation, title, reason, safeAlternative, exitGate) =>
  * change that cites the desktop-differential and safety evidence satisfying its exit gate.
  */
 export const parityContainmentRules = Object.freeze({
-  'logical-restore': rule(
-    'logical-restore',
-    'Logical company restore',
-    'The v2 company-scoped restore has passed WP-02A engineering verification, but destructive logical restore remains disabled pending explicit operator release authorization and a controlled post-deploy drill.',
-    'Continue using the verified physical database recovery procedure. Retain v2 JSON backups as integrity-checked artifacts, but do not invoke logical restore until this containment rule is explicitly lifted.',
-    'P0-01 engineering gate passed in WP-02A; release still requires migrate-deploy confirmation, a green /ready probe, an authorized controlled drill, and an explicit containment-policy change.',
-  ),
   'production-cutover-load': rule(
     'production-cutover-load',
     'Production migration load',
