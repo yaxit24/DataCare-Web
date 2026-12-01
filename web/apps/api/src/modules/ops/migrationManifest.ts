@@ -284,6 +284,11 @@ export const EXPECTED_MIGRATIONS: ReadonlyArray<{
     checksum: 'b6faf2bd23f90839580993928c9bdf09b8841a8cacf5db4fe25cd4664870b3f6',
   },
   {
+    // WP-D3 (G48): Data Refresh undo of an applied run: after-image marks and the undone run's link (MS_UPDATE.cs:2379-2396).
+    name: '20261201130000_data_repair_undo',
+    checksum: '412bc62faedd0d976f2231f66ec48e819f58d4820b194e4972c6ce608882716d',
+  },
+  {
     // WP-T1 (B24, B101): the web purchase books PR, TPR and PRT take BOOK_TYPE 'T' (Ac_Tax.cs:111-132, :229-246).
     name: '20261201140000_web_purchase_book_type',
     checksum: '18cfa735b66412b4bb9addd438ac9c36640995d630f63ee74a5167e117fbd838',

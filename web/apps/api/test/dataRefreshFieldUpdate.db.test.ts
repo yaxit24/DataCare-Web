@@ -97,7 +97,7 @@ db('WP-24 Field Update class-a repairs', () => {
     const otherBefore = await snapshot(other);
     const preview = await previewRepair(runtime, 'data-refresh-field-update', scope, 'admin');
     expect(preview.diffs).toEqual([{ table: 'AC_MAST', insert: 0, update: 1, delete: 0 }]);
-    expect(preview.samples).toEqual(['AC_MAST 010001: defaulter blank -> N']);
+    expect(preview.samples).toEqual(['Account 010001: defaulter flag is blank and should be N']);
     expect(await snapshot(tenantId)).toEqual({ ...before, data_repair_run: expect.any(Array) });
 
     const applied = await applyRepair(runtime, 'data-refresh-field-update', scope, {
@@ -138,9 +138,9 @@ db('WP-24 Field Update class-a repairs', () => {
     const preview = await previewRepair(runtime, 'data-refresh-field-update', scope, 'admin');
     expect(preview.diffs).toEqual([{ table: 'AC_MAST', insert: 0, update: 3, delete: 0 }]);
     expect([...preview.samples].sort()).toEqual([
-      'AC_MAST 010001: main group Z -> 2',
-      'AC_MAST 010002: main group Z -> 1; defaulter blank -> N',
-      'AC_MAST CASH: defaulter blank -> N',
+      'Account 010001: main group Z should be 2',
+      'Account 010002: main group Z should be 1; defaulter flag is blank and should be N',
+      'Account CASH: defaulter flag is blank and should be N',
     ]);
     expect(await snapshot(tenantId)).toEqual({
       ...before,
