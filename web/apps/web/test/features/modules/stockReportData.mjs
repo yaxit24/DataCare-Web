@@ -467,7 +467,8 @@ export async function saveSalesReturn(page, { date, sale }) {
   await page.waitForFunction(
     () => document.querySelector('table.grid tbody tr td:nth-child(2) input')?.value,
   );
-  await field(page, 'Vch Date').fill(date);
+  // The Vch Date box is the typed dd/MM/yyyy DesktopDateInput (WP-T2, B40), like the voucher shell's date.
+  await field(page, 'Vch Date').fill(date.split('-').reverse().join('/'));
   const [response] = await Promise.all([
     page.waitForResponse(
       (r) => new URL(r.url()).pathname === '/api/sales-returns' && r.request().method() === 'POST',
