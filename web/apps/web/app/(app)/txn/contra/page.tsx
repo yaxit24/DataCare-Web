@@ -9,6 +9,7 @@ import { VoucherList } from '../../../../components/VoucherList';
 import { useVoucherNumberKeys, VoucherNumberNote } from '../../../../components/VoucherNumberKeys';
 import { AcBalanceLabel } from '../../../../components/AcBalanceLabel';
 import { todayLocal } from '../../../../lib/localDate';
+import { focusLabel, rowOfFocus } from '../../../../lib/gridFocus';
 import { contraTyped } from '../../../../lib/contraKeys';
 
 /** Desktop "Contra Entry" opens with `CurBookHelp("CONTRA")` (MDI_FORM.cs:8100-8111). */
@@ -33,14 +34,6 @@ const clock = () => new Date().toTimeString().slice(0, 8);
 const weekday = (iso: string) =>
   new Date(`${iso}T00:00:00`).toLocaleDateString('en-US', { weekday: 'long' });
 const PRINT_DENIED = 'You Have No Print Rights.....';
-/** The grid row (0-based) a focused control sits in, for the balance label. */
-function rowOfFocus(target: EventTarget, set: (row: number) => void) {
-  const tr = (target as HTMLElement).closest('tr');
-  const body = tr?.parentElement;
-  if (tr && body) set(Array.prototype.indexOf.call(body.children, tr));
-}
-const focusLabel = (label: string) =>
-  document.querySelector<HTMLInputElement>(`[aria-label="${label}"]`)?.focus();
 
 /**
  * Contra Entry (TR_CONTRA): a grid of accounts. Row 1 is the main account, DR by default; every later row takes the

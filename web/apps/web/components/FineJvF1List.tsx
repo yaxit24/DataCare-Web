@@ -1,16 +1,8 @@
 'use client';
 import { useEffect, useRef, type KeyboardEvent } from 'react';
+import type { FineJvF1Row } from '../lib/fineJvList';
 
-/** One line of the Fine Jv F1 list (GET /fine-jv/list), as TR_CONTRA.BtnF1_Click selects it (TR_CONTRA.cs:3140). */
-export interface FineJvF1Row {
-  vchNo: string;
-  vchDate: string;
-  partyName: string;
-  vchDesc: string;
-  user: string;
-  crFine: number;
-  drFine: number;
-}
+export type { FineJvF1Row };
 
 /**
  * The F1 help of Fine Jv Entry (TR_CONTRA.BtnF1_Click, TR_CONTRA.cs:3135-3156): one line per voucher, account, description
@@ -64,8 +56,8 @@ export function FineJvF1List({
               <td>{r.partyName}</td>
               <td>{r.vchDesc}</td>
               <td>{r.user}</td>
-              <td className="num">{r.crFine.toFixed(3)}</td>
-              <td className="num">{r.drFine.toFixed(3)}</td>
+              <td className="num">{r.crFine}</td>
+              <td className="num">{r.drFine}</td>
               <td>
                 <button
                   type="button"

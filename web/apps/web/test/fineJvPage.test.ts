@@ -57,7 +57,9 @@ describe('Fine Jv Entry page (TR_CONTRA in FINE JV mode)', () => {
       page.indexOf('<option value="G">'),
     );
     expect(itemType).toContain("e.key !== 'Enter'");
-    expect(itemType).toContain("focusLabel(bothSides ? 'AcCode row 1' : 'Cr/Dr row 1')");
+    // Unconditionally: the desktop handler does not look at the voucher (:3419-3429), a reopened both-sides one included.
+    expect(itemType).toContain("focusLabel('Cr/Dr row 1')");
+    expect(itemType).not.toContain('bothSides');
     // Only row 1 has an editable Cr/Dr (:1625-1631); the others are read-only boxes.
     expect(page).toContain('aria-label="Cr/Dr row 1"');
     expect(page).toMatch(/aria-label=\{`Cr\/Dr row \$\{i \+ 1\}`\}\s+value=\{r\.crdr\}\s+readOnly/);
@@ -66,8 +68,25 @@ describe('Fine Jv Entry page (TR_CONTRA in FINE JV mode)', () => {
     expect(page).toContain('onKeyDown={(e) => fineKey(e, i, column)}');
   });
 
+  it('keeps row 1 reachable in a reopened voucher paired with rows on both sides (TR_CONTRA.cs:2467, :3419-3429, :1625-1631)', () => {
+    // Row 1's Cr/Dr is never disabled: Item Type Enter enters it, and only rows below row 1 are read-only (:1628-1631).
+    const rowOneSide = page.slice(
+      page.indexOf('aria-label="Cr/Dr row 1"'),
+      page.indexOf('<option value="DR">'),
+    );
+    expect(rowOneSide).not.toContain('disabled');
+    // Editing it in that shape changes the cell only: Save writes from grid row 2 (:2761), row 1 is read back from the
+    // mirrors, so the later rows keep the sides they were saved with.
+    expect(page).toContain('bothSides ? setRow(0, { crdr: side }) : setFirstSide(side)');
+    // Row 1's two sums are boxes the cursor stops in, so Enter walks CrFine then DrFine as in every other row.
+    expect(page).toContain("aria-label={`${column === 'cr' ? 'CrFine' : 'DrFine'} row 1`}");
+    expect(page).toContain('fineKey(e, 0, column, shownValue)');
+  });
+
   it('shows the desktop F1 help with CrFine and DrFine (TR_CONTRA.cs:3135-3156, B109)', () => {
-    expect(page).toContain('`/fine-jv/list?coBook=${encodeURIComponent(coBook)}`');
+    // Every voucher of the book, read a page at a time (engineering standards section 3: lists are paginated).
+    expect(page).toContain('readFineJvList(get, coBook)');
+    expect(page).not.toContain('`/fine-jv/list?coBook=');
     expect(page).toContain('<FineJvF1List rows={f1}');
     // F1 opens the help; the recent list stays a toggle, as on Contra Entry.
     expect(page).not.toContain('openKey={numberKeys.listKey}');
