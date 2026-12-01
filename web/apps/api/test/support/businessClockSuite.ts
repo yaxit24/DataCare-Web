@@ -290,7 +290,7 @@ export function businessClockSuite(tenant: string, processZone: string): void {
         'TZPARTY',
         SAVE_DAY,
       );
-      expect(opening.asOf).toBe('2026-12-01 01:45:30');
+      expect(opening.asOf).toBe('2026-12-01 01:45:30.000');
       expect(opening.amount).toBe(500);
 
       await deleteReceipt(runtime, {
