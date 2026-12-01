@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { businessToday, fiscalYearStart } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import { holdAdvisoryLock } from '../harness.mjs';
 import { changedTables, tenantFingerprint } from '../faults.mjs';
@@ -53,8 +54,7 @@ const previewOnlyOperations = [
   ['data-refresh-old-field', 'Old Field'],
 ];
 const hidden = ['Crm Data', 'Problem Qry', 'TagDiff Set', 'Mfg Refresh', 'Scheme Data'];
-const now = new Date();
-const startYear = now.getMonth() + 1 >= 4 ? now.getFullYear() : now.getFullYear() - 1;
+const startYear = fiscalYearStart();
 const YEAR = `${startYear}-${startYear + 1}`;
 const PADDED_YEAR = `${YEAR} `;
 const WRONG_YEAR = `${startYear - 1}-${startYear}`;
@@ -547,8 +547,7 @@ async function accountFamilyLifecycle(ctx, family, after) {
     );
   const { page } = await ctx.session(as(USERS.admin.user, operation));
   await openScreen(page);
-  const today = new Date();
-  const vchDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  const vchDate = businessToday();
   const created = await page.evaluate(
     async ({ endpoint, body }) => {
       const response = await fetch(endpoint, {
