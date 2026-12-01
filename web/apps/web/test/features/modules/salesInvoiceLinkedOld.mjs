@@ -426,7 +426,9 @@ export function salesInvoiceLinkedOldCases(h) {
           );
 
           // Delete the sale: the linked purchase goes with it (TR_SALE.cs:16159-16175).
-          // The Delete confirm is accepted by the harness's page dialog handler.
+          // The Delete confirm is accepted by the harness's page dialog handler. The save cleared the form
+          // (B122, TR_SALE.cs:16263), so the bill is reopened by its number first.
+          await h.loadVoucher(page, vchNo);
           await page.locator('form').getByRole('button', { name: 'Delete', exact: true }).click();
           await page.getByTestId('sales-loaded').waitFor({ state: 'detached' });
           const afterDelete = await linkedPurchases(ctx, vchNo);
@@ -530,6 +532,8 @@ export function salesInvoiceLinkedOldCases(h) {
             [[PARTIES.interState.code, 9270, 9270]],
           );
           assert.equal(head.old_amt, 9270);
+          // The save cleared the form (B122, TR_SALE.cs:16263); reopened, the row shows the stored amount.
+          await h.loadVoucher(page, vchNo);
           assert.equal(await rowAmount(page), 9270, 'the row shows the stored amount');
           await page.locator('form').getByRole('button', { name: 'Delete', exact: true }).click();
           await page.getByTestId('sales-loaded').waitFor({ state: 'detached' });

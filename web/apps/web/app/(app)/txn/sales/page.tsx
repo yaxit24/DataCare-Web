@@ -8,7 +8,7 @@ import {
 } from '../../../../components/ExtendedGrid';
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { del, get, ApiError } from '../../../../lib/api';
+import { del, get, getDownload, ApiError } from '../../../../lib/api';
 import { usePrintGate } from '../../../../lib/formRights';
 import { useBusinessScope, useRoundingPolicy } from '../../../../components/BusinessScope';
 import { BookSelect } from '../../../../components/BookSelect';
@@ -25,6 +25,7 @@ import { editSaleGridRow, recalcSaleGridRow, saleGridRowLabour } from '../../../
 import { applySaleTagScan, type SaleTagScanCells } from '../../../../lib/saleTagScan';
 import { useNextVoucherNo } from '../../../../lib/useNextVoucherNo';
 import { SaleOrderAdvanceField } from '../../../../components/SaleOrderAdvanceField';
+import { SaleLabourCells } from '../../../../components/SaleLabourCells';
 import { billTotals, lineNet as lineNetAmount } from '@datacare/core';
 import {
   oldGoldBody,
@@ -78,6 +79,8 @@ interface Line {
   lessWt: string;
   lbrPct: string;
   lbrPctApplied?: string; // column 83 (TR_SALE.cs:10999-11021)
+  lbrType: string; // column 25 LType, G / N / K / P (G107, B120)
+  lbrAmt: string; // column 27 LbrAmt, a fixed labour amount when Making/g is blank (G107)
   othAmt: string;
   bagWt: string;
   tagGrossWt: string;
@@ -150,6 +153,8 @@ const blank = (): Line => ({
   itmSize: '',
   lessWt: '',
   lbrPct: '',
+  lbrType: '',
+  lbrAmt: '',
   othAmt: '',
   bagWt: '',
   westPct: '',
@@ -334,6 +339,15 @@ export default function SalesEntryPage() {
    */
   const companySettings = useCompanySettings();
   const netWeightLocked = companyFlag(companySettings, 'SL_NWT_LOCK', 'N');
+  // G108, TR_SALE.cs:14103-14111: a new bill's Employee is 001 unless the employee is mandatory (then blank). The
+  // EMP_AS_USER branch (the user's own employee, :14112-14116) is not ported here.
+  const defaultEmpCode = companyFlag(companySettings, 'EMP_CODE_MANDATORY', 'N') ? '' : '001';
+  const settingsLoaded = companySettings != null;
+  useEffect(() => {
+    if (settingsLoaded && !loadedVchNo) setEmpCode((code) => code || defaultEmpCode);
+    // Once, when the settings arrive; later bills take it in newSale.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settingsLoaded]);
   // `billProfit` is present only when CO_SET_NEW.BILL_PROFIT is on, so its absence means "the shop does not
   // show margins" rather than "the margin is zero".
   const [result, setResult] = useState<{
@@ -352,12 +366,16 @@ export default function SalesEntryPage() {
   const orderAdvance = useOrderAdvanceConfirm(); // owner decision 3B
   const printGate = usePrintGate('Sales/Sales Invoice', setErr); // TR_SALE.cs:16248-16254
   const [busy, setBusy] = useState(false);
+  const [printDoc, setPrintDoc] = useState(''); // B122: the saved bill's print (BtnPrint_Click)
   const cashRef = useRef<HTMLInputElement>(null);
+  const partyFieldRef = useRef<HTMLDivElement>(null);
+  const voucherNoRef = useRef<HTMLInputElement>(null);
+  const customerNameRef = useRef<HTMLInputElement>(null);
   // Desktop parity: TR_SALE's main item grid (MSG) exposes every operator-typed field as a grid
   // COLUMN, so an operator tabs across ~30 cells per line. Full grid mode promotes the same fields
   // from the per-row panel into real cells; compact stays the default for narrow screens.
   const [fullGrid, setFullGrid] = useState(false);
-  const baseItemColumns = 13;
+  const baseItemColumns = 15;
   const handleItemGridKey = useGridKeyboard({
     rowCount: lines.length,
     columnCount: extendedGridColumnCount(fullGrid, baseItemColumns, extendedLineFields.length),
@@ -405,11 +423,15 @@ export default function SalesEntryPage() {
 
   // P5: the live line preview delegates to the shared recalculation kernel (lib/lineRecalc.ts), so the figures on
   // screen are the ones the server posts (fine 3dp with wastage, ghat in the labour base, the money kernel).
+  const companyLabourType = String(companySetting(companySettings, 'LBR_TYPE') ?? '');
   const calc = (l: Line) => {
     // Lbr% rows follow TR_SALE.cs:11021/:11084-11127 and amounts the Sale line precision (:10343-10362).
-    const r = recalcSaleGridRow(l, {
+    // B119: the Oth Amt cell is the OTH_AMT the save sends (TR_SALE.cs:11548 adds column 29 into the line amount).
+    // B120: the row's LType, a new row's being the company LBR_TYPE (:9135).
+    const row = { ...l, otherAmount: l.othAmt, lbrType: l.lbrType || companyLabourType };
+    const r = recalcSaleGridRow(row, {
       roundingPolicy,
-      labourBasis: String(companySetting(companySettings, 'LBR_TYPE') ?? ''),
+      labourBasis: companyLabourType,
       labourIncludesGhat: companyFlag(companySettings, 'LBR_WITH_GHT', 'Y'),
       // CO_SET.SL_AMT_TYPE: the basis a line without its own RtWith is priced on (blank = N).
       saleAmountType: String(companySetting(companySettings, 'SL_AMT_TYPE') ?? ''),
@@ -423,7 +445,13 @@ export default function SalesEntryPage() {
       labour: r.labourAmount,
       other: r.otherAmount,
     });
-    return { fine: r.fineWt, metal: r.metalAmount, mk: r.netLabourAmount, net };
+    return {
+      fine: r.fineWt,
+      metal: r.metalAmount,
+      mk: r.netLabourAmount,
+      labour: r.labourAmount,
+      net,
+    };
   };
   const lineNet = lines.reduce((s, l) => s + calc(l).net, 0);
   // G102: the item portion previews with the same arithmetic and company rounding policy the server posts.
@@ -481,6 +509,7 @@ export default function SalesEntryPage() {
   }, [walkInCash?.cash, walkInCash?.paid, loadedVersion]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function newSale() {
+    setPrintDoc('');
     setLoadedVchNo('');
     setLoadedVersion('');
     setVoucherLookup('');
@@ -506,7 +535,7 @@ export default function SalesEntryPage() {
     setOrdBook('');
     orderAdvance.load(null);
     setCrDays('');
-    setEmpCode('');
+    setEmpCode(defaultEmpCode);
     setDiscountPct('');
     setTcsCode('');
     setTdsCode('');
@@ -643,8 +672,26 @@ export default function SalesEntryPage() {
     fresh: newSale,
   });
 
+  /** BtnPrint_Click after a save: needs the print right ("You Have No Print Rights....."). */
+  async function printSaved(vchNo: string) {
+    setPrintDoc('');
+    if (!printGate.canPrint) {
+      setErr('You Have No Print Rights.....');
+      return;
+    }
+    try {
+      const { blob } = await getDownload(
+        `/sales/invoice?coBook=${encodeURIComponent(coBook)}&coYear=${encodeURIComponent(coYear)}&vchNo=${encodeURIComponent(vchNo)}&format=html&copy=O`,
+      );
+      setPrintDoc(await blob.text());
+    } catch {
+      setPrintDoc('');
+    }
+  }
+
   async function removeLoadedSale() {
-    if (!loadedVchNo || !window.confirm(`Delete voucher ${loadedVchNo}?`)) return;
+    // U119, TR_SALE.cs:16299-16392: the desktop's Yes/No, then "Delete Success." and CLEAR_DATA, Voucher No focused.
+    if (!loadedVchNo || !window.confirm('Are You Sure To Delete This Voucher now?')) return;
     setBusy(true);
     setErr('');
     try {
@@ -652,6 +699,8 @@ export default function SalesEntryPage() {
         `/sales/${encodeURIComponent(loadedVchNo)}?coBook=${encodeURIComponent(coBook)}&coYear=${encodeURIComponent(coYear)}&lcCode=${encodeURIComponent(lcCode)}&expectedVersion=${encodeURIComponent(loadedVersion)}`,
       );
       newSale();
+      window.alert('Delete Success.');
+      voucherNoRef.current?.focus();
     } catch (e) {
       setErr(e instanceof ApiError ? e.body?.message || e.body?.error || e.message : 'failed');
     } finally {
@@ -801,7 +850,7 @@ export default function SalesEntryPage() {
             mrp: n(l.mrp) || undefined,
             metalAmount: wp26.cell(l.metalAmount),
             metal: l.metal === 'S' ? ('S' as const) : l.metal === 'G' ? ('G' as const) : undefined,
-            ...saleGridRowLabour(l),
+            ...saleGridRowLabour(l, companyLabourType),
           })),
       };
       type Saved = {
@@ -812,12 +861,12 @@ export default function SalesEntryPage() {
       };
       const saved = await orderAdvance.saveSale<Saved>(loadedVchNo, loadedVersion, body);
       if (!saved) return; // No: nothing saved, back at the order amount
-      setResult(saved);
       linked.saved(saved, !!linkedBody);
-      const savedNo = String(saved.vchNo).padStart(5, '0');
-      setLoadedVersion((saved as { version?: string }).version ?? ''); // N51: create and update return it
-      setLoadedVchNo(savedNo);
-      setVoucherLookup(savedNo);
+      // B122, TR_SALE.cs:16263-16264: after the save CLEAR_DATA, then BtnPrint_Click. The form starts the next bill
+      // (Voucher No shows the next number) and the saved bill's print shows in the page.
+      newSale();
+      setResult(saved);
+      void printSaved(String(saved.vchNo).padStart(5, '0'));
     } catch (e) {
       setErr(e instanceof ApiError ? e.body?.message || e.body?.error || e.message : 'failed');
     } finally {
@@ -833,7 +882,7 @@ export default function SalesEntryPage() {
       <form onSubmit={submit}>
         <VoucherChrome
           title="Sales Invoice"
-          vchNo={loadedVchNo ? Number(loadedVchNo) : (result?.vchNo ?? (nextNo || null))}
+          vchNo={loadedVchNo ? Number(loadedVchNo) : nextNo || (result?.vchNo ?? null)}
           date={vchDate}
           onDateChange={setVchDate}
           dateInputRef={numberKeys.dateRef}
@@ -855,6 +904,7 @@ export default function SalesEntryPage() {
             <div className="field">
               <label>Voucher No</label>
               <input
+                ref={voucherNoRef}
                 aria-label="Voucher No"
                 value={voucherLookup}
                 onChange={(e) => setVoucherLookup(e.target.value)}
@@ -903,14 +953,27 @@ export default function SalesEntryPage() {
               <label>Location</label>
               <input value={lcCode} readOnly />
             </div>
-            <div className="field">
+            <div className="field" ref={partyFieldRef}>
               <label>Party (AC_CODE)</label>
               <LookupPicker
                 entity="accounts"
                 value={acCode}
                 onChange={setAcCode}
                 resolveTypedCode
+                advanceOnPick={false}
                 onPick={(r) => {
+                  // U118, TR_SALE.cs:17835-17843: from the party the cursor goes to the grid's first cell; a cash party
+                  // (00045, 00040, 00100) types its name first.
+                  if (partyFieldRef.current?.contains(document.activeElement))
+                    setTimeout(() =>
+                      ['00045', '00040', '00100'].includes(String(r.code ?? ''))
+                        ? customerNameRef.current?.focus()
+                        : document
+                            .querySelector<HTMLInputElement>(
+                              '[data-grid-row="0"][data-grid-column="1"] input',
+                            )
+                            ?.focus(),
+                    );
                   setAcName(String(r.name || ''));
                   setAddress1(String(r.AC_ADD1 ?? ''));
                   setAddress2(String(r.AC_ADD2 ?? ''));
@@ -929,7 +992,11 @@ export default function SalesEntryPage() {
             />
             <div className="field">
               <label>Customer Name</label>
-              <input value={acName} onChange={(e) => setAcName(e.target.value)} />
+              <input
+                ref={customerNameRef}
+                value={acName}
+                onChange={(e) => setAcName(e.target.value)}
+              />
             </div>
             <SaleTaxField tax={tax} />
             <div className="field">
@@ -1141,13 +1208,13 @@ export default function SalesEntryPage() {
                 <th className="num">Ls Wt</th>
                 <th className="num">Lbr%</th>
                 <th className="num">Oth Amt</th>
+                <th>LType</th>
+                <th className="num">LbrAmt</th>
                 <ExtendedHeaderCells full={fullGrid} fields={extendedLineFields} />
                 {/* P5: derived roll-ups the desktop recomputes on every cell exit
                     (TR_SALE.cs:9400-9522). Read-only by nature: they are results, not entry cells. */}
                 <th className="num">Fine</th>
                 <th className="num">Total</th>
-                <th className="num">Fine</th>
-                <th className="num">Amount</th>
                 <th></th>
               </tr>
             </thead>
@@ -1258,6 +1325,15 @@ export default function SalesEntryPage() {
                         onChange={(e) => setLine(i, 'othAmt', e.target.value)}
                       />
                     </td>
+                    <SaleLabourCells
+                      row={i}
+                      lbrType={l.lbrType}
+                      lbrAmt={l.lbrAmt}
+                      companyType={companyLabourType}
+                      computed={c.labour}
+                      cellProps={gridCell}
+                      onChange={(key, value) => setLine(i, key, value)}
+                    />
                     <ExtendedBodyCells
                       full={fullGrid}
                       fields={extendedLineFields}
@@ -1390,6 +1466,16 @@ export default function SalesEntryPage() {
               </div>
             </div>
           )}
+        </div>
+      )}
+      {printDoc && (
+        <div className="panel">
+          <iframe
+            title="Sales Invoice print"
+            data-testid="sales-saved-print"
+            srcDoc={printDoc}
+            style={{ width: '100%', height: 360, border: '1px solid #ccc' }}
+          />
         </div>
       )}
       <VoucherList

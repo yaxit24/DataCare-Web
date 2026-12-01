@@ -5,7 +5,8 @@ import { get, postCommand, put, del, ApiError } from '../../../../lib/api';
 import { useIdempotencyKey } from '../../../../lib/idempotencyKey';
 import { LookupPicker } from '../../../../components/LookupPicker';
 import { BookSelect } from '../../../../components/BookSelect';
-import { useBusinessScope } from '../../../../components/BusinessScope';
+import { useBusinessScope, useEditionCode } from '../../../../components/BusinessScope';
+import { userRequestOffered } from '../../../../lib/userRequestGate';
 import SubDetailGrid, {
   SUB_DETAIL_COLUMNS,
   type SubDetailField,
@@ -399,6 +400,8 @@ export default function SalesOrderPage() {
     },
   });
   const [userRequestOpen, setUserRequestOpen] = useState(false);
+  // U14 / D33: the date F1 user request only where the edition has User Request (lib/userRequestGate.ts).
+  const requestOffered = userRequestOffered(useEditionCode());
 
   function errorText(error: unknown) {
     return error instanceof ApiError
@@ -432,7 +435,7 @@ export default function SalesOrderPage() {
     }
     setBusy(true);
     try {
-      const payload = salesOrderPayload(
+      let payload = salesOrderPayload(
         f,
         header,
         rowsRef.current,
@@ -442,19 +445,28 @@ export default function SalesOrderPage() {
         upiRows,
         oldMetalRows,
       );
-      const send = (body: typeof payload) =>
-        selected
-          ? put<any>(`/sales-orders/${encodeURIComponent(selected.voucherNo)}?${scopeQuery}`, body)
-          : postCommand<any>(`/sales-orders?${scopeQuery}`, body, command.key);
       let result: any;
-      try {
-        result = await send(payload);
-      } catch (error) {
-        // G07 (Q14): TR_SALE_ORD.cs:9017-9025 asks before saving an earlier-year order; Yes saves it.
-        if (!(error instanceof ApiError) || error.body?.code !== 'prior-year-confirmation')
-          throw error;
-        if (!window.confirm(String(error.body?.message ?? ''))) return;
-        result = await send({ ...payload, priorYearConfirmed: true } as typeof payload);
+      for (;;) {
+        try {
+          result = selected
+            ? await put(
+                `/sales-orders/${encodeURIComponent(selected.voucherNo)}?${scopeQuery}`,
+                payload,
+              )
+            : await postCommand<any>(`/sales-orders?${scopeQuery}`, payload, command.key);
+          break;
+        } catch (error) {
+          // G07 (Q14): TR_SALE_ORD.cs:9017-9025 asks before saving an earlier-year order; Yes saves it. The same
+          // Idempotency-Key is reused: a receipt is stored only for a successful command.
+          if (
+            !(error instanceof ApiError) ||
+            error.body?.code !== 'prior-year-confirmation' ||
+            (payload as { priorYearConfirmed?: boolean }).priorYearConfirmed
+          )
+            throw error;
+          if (!window.confirm(String(error.body?.message ?? ''))) return;
+          payload = { ...payload, priorYearConfirmed: true } as typeof payload;
+        }
       }
       if (!selected) command.renew();
       if (scopeRef.current !== scopeQuery) return;
@@ -603,7 +615,7 @@ export default function SalesOrderPage() {
               onChange={(event) => set('vchDate', event.target.value)}
               onKeyDown={(event) => {
                 // U14: F1 on the date of a saved order opens the user request (TR_SALE_ORD.cs:10326-10332).
-                if (event.key !== 'F1' || !selected) return;
+                if (event.key !== 'F1' || !selected || !requestOffered) return;
                 event.preventDefault();
                 setUserRequestOpen(true);
               }}
@@ -996,7 +1008,7 @@ export default function SalesOrderPage() {
         reloadKey={orders.length}
       />
       <UserRequestDialog
-        open={userRequestOpen && !!selected}
+        open={requestOffered && userRequestOpen && !!selected}
         coBook={coBook}
         vchNo={selected?.voucherNo ?? ''}
         acCode={f.acCode}

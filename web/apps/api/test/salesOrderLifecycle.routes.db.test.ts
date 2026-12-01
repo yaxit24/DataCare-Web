@@ -392,7 +392,16 @@ db('ordinary Sales Order configured HTTP lifecycle', () => {
     ).toBe(403);
     expect(await snapshot()).toEqual(before);
   });
-  it('G07: saves an earlier-year order after the Yes to the last-year question (Q14)', async () => {
+  it('G07: saves an earlier-year order after the Yes to the last-year question (Q14), past the lock date', async () => {
+    // TR_SALE_ORD.cs:9017-9028: the Yes sets the flag and the lock-date refusal is skipped (`&& !flag`); an in-year
+    // date on or before the lock is still refused.
+    await sql(`UPDATE "CO_SET" SET "LOCK_DATE"='2024-06-30' WHERE tenant_id=$1`);
+    const locked = await request('POST', path(), {
+      ...draft('Locked order'),
+      vchDate: '2024-06-15',
+    });
+    expect(locked.statusCode, locked.body).toBe(400);
+    expect(locked.json().error).toBe('PeriodLockValidationError');
     const confirmed = await request('POST', path(), {
       ...draft('Last-year order'),
       vchDate: '2024-03-31',
@@ -405,5 +414,6 @@ db('ordinary Sales Order configured HTTP lifecycle', () => {
       String(confirmed.json().vchNo).padStart(5, '0'),
     );
     expect(saved?.d).toBe('2024-03-31');
+    await sql(`UPDATE "CO_SET" SET "LOCK_DATE"=NULL WHERE tenant_id=$1`);
   });
 });

@@ -1,9 +1,5 @@
 import { valueOldGoldLine } from './oldGoldValuation.js';
-import {
-  desktopLabourTypeFor,
-  effectiveLabourRate,
-  legacyLabourModeFor,
-} from '../shared/labourDesktop.js';
+import { effectiveLabourRate, legacyLabourModeFor } from '../shared/labourDesktop.js';
 import {
   averageTouchByItemTx,
   billProfit,
@@ -53,7 +49,12 @@ import {
 } from '@datacare/core';
 import { resolveTaxPolicyTx } from '../shared/taxPolicy.js';
 import { assertSaleSaveChecksTx } from './saleSaveChecks.js';
-import { postedSaleLine, withSaleGhat } from './saleLinePosting.js';
+import {
+  postedSaleLine,
+  saleLineBasis,
+  saleLineBasisQuantity,
+  withSaleGhat,
+} from './saleLinePosting.js';
 import { oldMetalHeaderTotals } from '@datacare/core';
 import {
   checkSaleOrdersTx,
@@ -173,6 +174,7 @@ export interface SaleLineInput {
   rate?: number; // metal rate (per fine unit)
   metalAmount?: number; // precomputed metal amount (overrides fineWt*rate)
   labourType?: LabourType;
+  labourBasis?: string; // LBR_TYPE, grid column 25: G / N / K / P (saleLinePosting.ts saleLineBasis)
   labourRate?: number;
   labourPct?: number;
   labourFixed?: number;
@@ -313,6 +315,9 @@ type VoucherKey = {
 };
 
 const num = (v: unknown): number => (v == null ? 0 : Number(v));
+/** A line's share of a header amount by NET_AMT (TR_SALE.cs:16151, :16181), or undefined when either is 0. */
+const lineShare = (lineNet: number, amount: number, net: number): number | undefined =>
+  amount && net ? dotNetRoundDouble((lineNet * amount) / net, 2) : undefined;
 const round3s = (n: number): number => Math.round((n + 1e-9) * 1000) / 1000;
 const round2s = (n: number): number => Math.round((n + 1e-9) * 100) / 100;
 
@@ -713,9 +718,9 @@ async function writeSaleTx(
       roundingPolicy,
       behavior.saleAmountType,
       behavior.labourIncludesGhat,
-      { basis: desktopLabourTypeFor(rounded.labourType, behavior.labourType), rule: 'sale' }, // the LBR_TYPE written
+      { basis: saleLineBasis(rounded, behavior.labourType), rule: 'sale' }, // the LBR_TYPE written
     );
-    const basis = rounded.labourType === 'per_piece' ? num(rounded.pcs) : num(rounded.netWt);
+    const basis = saleLineBasisQuantity(rounded, saleLineBasis(rounded, behavior.labourType));
     // LBR_RATE_GEN = Y: LBR_RATE = LBR_AMT / basis (TR_SALE.cs:11139-11186). Not yet for a percentage line (G247).
     const generated =
       rounded.labourType === 'percentage'
@@ -1204,7 +1209,7 @@ async function writeSaleTx(
         ),
       // LBR_TYPE is the weight BASIS (G/N/K/P, TR_SALE.cs:11104, :11119; shared/labourDesktop.ts), the company's on
       // a percentage line, which its amount multiplied (computeLine's labourBasis).
-      LBR_TYPE: desktopLabourTypeFor(c.in.labourType, behavior.labourType),
+      LBR_TYPE: saleLineBasis(c.in, behavior.labourType),
       LBR_AMT: c.calc.labour,
       DISC_PRC: num(c.in.discountPct),
       DISC_AMT: num(c.in.discountAmount),
@@ -1286,14 +1291,16 @@ async function writeSaleTx(
       ITM_CGST_AMT: half,
       ITM_SGST_AMT: half,
       ITM_IGST_AMT: igst,
-      IT_TAX_AMT: roundedLineTax,
+      // B128, TR_SALE.cs:16138-16187: after the save the header tax and discount are spread over the lines in the ratio
+      // of NET_AMT, Math.Round(.., 2); a bill without a discount keeps IT_DISC_AMT as inserted.
+      IT_TAX_AMT: lineShare(c.calc.net, totals.tax, totals.net) ?? roundedLineTax,
+      IT_DISC_AMT: lineShare(c.calc.net, totals.discount, totals.net) ?? null,
       TBL_CODE: c.in.tblCode ?? (c.in.tagNo ? '' : '001'),
       ADD_USER: null,
       DATA_TRFR: null,
       FINE_RATE: null,
       GRAND_TOTAL: null,
       ITM_COLOR: null,
-      IT_DISC_AMT: null,
       LOT_NO: null,
       MCX_RATE: null,
       NEW_VCH_NO: null,
@@ -2027,7 +2034,7 @@ async function writeSaleTx(
         num(c.in.touch),
         num(c.in.westPct),
         num(c.in.labourRate),
-        desktopLabourTypeFor(c.in.labourType, behavior.labourType) || null,
+        saleLineBasis(c.in, behavior.labourType) || null,
         ctx.mainUser || null,
       );
     }

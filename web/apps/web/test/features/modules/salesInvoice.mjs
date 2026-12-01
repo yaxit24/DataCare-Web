@@ -1882,7 +1882,18 @@ export const salesInvoice = {
       loadVoucher,
     }),
     // WP-T3: tag scan price and labour, next voucher number, Ord No help, Lbr% minimum (B35, B36, B38, G105, B14).
-    ...salesInvoiceWpT3Cases({ C, BOOK, LINE_A, openSales, pickParty, fillLine, save, cell }),
+    ...salesInvoiceWpT3Cases({
+      C,
+      BOOK,
+      LINE_A,
+      openSales,
+      pickParty,
+      fillLine,
+      save,
+      cell,
+      field,
+      loadVoucher,
+    }),
   ],
 };
 

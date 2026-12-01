@@ -236,6 +236,8 @@ const BOOKS: {
   /** BOOK_DATA.BOOK_TYPE ('T' tax invoice, 'M' estimate) and ITM_TYPE ('A' item side per line), when the book has them. */
   bookType?: string;
   itmType?: string;
+  /** BOOK_DATA.MENU_NAME, as the template row and MS_UPDATE's Field Update set it (MS_UPDATE.cs:8037). */
+  menuName?: string;
 }[] = [
   // A GST tax-invoice book over every item type, the desktop's 'Sales Invoice' book (MS_UPDATE.cs:7320 inserts it
   // with BOOK_TYPE 'T', ITM_TYPE 'A'): Sales_GST writes TAX_DATA only for type 'T' (Ac_Tax.cs:92-98), and 'A' posts
@@ -324,6 +326,7 @@ const BOOKS: {
     shortName,
     bookType: 'T',
     itmType,
+    menuName: 'Purchase',
     slots: PURCHASE_BOOK_SLOTS.map((s) => (s.srNo === 1 ? { srNo: 1, acCode } : s)),
   })),
   { book: 'PRT', name: 'Purchase Return', workflow: 'PURCHASE RETURN', acCode: 'PURCHASE' },
@@ -959,8 +962,9 @@ export async function provisionCompanyTx(
     ) {
       await tx.$executeRawUnsafe(
         `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","BOOK_SNAME",
-           "MAIN_BOOK","BOOK_INOUT","CUR_USE","BOOK_TBL_NAME","BOOK_TBL_DETL","DATA_TYPE","BOOK_TYPE","ITM_TYPE")
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'Y',$9,$10,'A',$11,$12)`,
+           "MAIN_BOOK","BOOK_INOUT","CUR_USE","BOOK_TBL_NAME","BOOK_TBL_DETL","DATA_TYPE","BOOK_TYPE","ITM_TYPE",
+           "MENU_NAME")
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'Y',$9,$10,'A',$11,$12,$13)`,
         tenantId,
         coCode,
         lcCode,
@@ -973,6 +977,7 @@ export async function provisionCompanyTx(
         b.table ? null : (desktopTables?.detail ?? null),
         b.bookType ?? null,
         b.itmType ?? null,
+        b.menuName ?? null,
       );
       // BOOK_DETL carries ONE ROW PER POSTING LEG, and `bookPolicy.resolveBookAccountTx` asks for a
       // specific SR_NO. The sale path alone resolves three: 1 = the control/sales account, 2 = the

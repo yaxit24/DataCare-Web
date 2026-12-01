@@ -5,7 +5,7 @@ import { editSaleGridRow } from './lineRecalc';
  * The Sales Invoice tag scan (B35/B36): GET /sales/tag-scan (api modules/sales/saleTagScan.ts) answers the cells the
  * desktop's scan fills (TR_SALE.cs:12487-12640). `applySaleTagScan` writes them into the row in the desktop's order:
  * the plain cells first, then weights, touch and rate through the grid's edit rules (so the row re-prices, :10822-10880),
- * then Lbr% (which re-derives Making/g from the new rate, :10999-11021) and the tag's labour rate.
+ * then Lbr% (which re-derives Making/g from the new rate, :10999-11021), and the tag's LBR_TYPE, labour rate or amount.
  */
 export interface SaleTagScanCells {
   found: boolean;
@@ -31,6 +31,7 @@ export interface SaleTagScanCells {
   labourPct?: number;
   labourCode?: string;
   labourRate?: number;
+  labourAmount?: number;
   otherAmount?: number;
   mrp?: number;
   karigarNetWt?: number;
@@ -129,12 +130,17 @@ export function applySaleTagScan<T extends SaleScanRow>(
   ];
   for (const [key, value] of edits)
     if (value !== undefined) next = editSaleGridRow(next, key as keyof T, value, policy);
+  // Columns 25-27 (TR_SALE.cs:12586-12592): the tag's LBR_TYPE when it has one (else the row keeps its own), its rate as
+  // Making/g whatever the basis, and with no rate its LBR_AMT as a fixed amount.
+  next = {
+    ...next,
+    lbrType: scan.labourCode || (next as { lbrType?: string }).lbrType || '',
+    lbrAmt: '',
+  };
   const labourRate = Number(scan.labourRate ?? 0);
-  if (labourRate !== 0 && Number(scan.labourPct ?? 0) === 0) {
-    // A Pcs Wise tag keeps its rate per piece; every other basis is the grid's Making/g cell.
-    if (scan.labourCode === 'P')
-      next = { ...next, making: '', labourType: 'per_piece', labourRate };
-    else next = editSaleGridRow(next, 'making', String(labourRate), policy);
-  }
+  if (labourRate !== 0 && Number(scan.labourPct ?? 0) === 0)
+    next = editSaleGridRow(next, 'making', String(labourRate), policy);
+  else if (labourRate === 0 && Number(scan.labourPct ?? 0) === 0 && Number(scan.labourAmount ?? 0))
+    next = { ...next, making: '', lbrAmt: String(scan.labourAmount) };
   return next;
 }

@@ -1,5 +1,6 @@
 import { computeSaleLine, saleGhatWeight, type RoundingPolicy } from '@datacare/core';
-import type { SaleLineInput } from './sales.js';
+import { SaleValidationError, type SaleLineInput } from './sales.js';
+import { desktopLabourTypeFor } from '../shared/labourDesktop.js';
 
 /**
  * A Sale line as it posts: the ONE shared Sale line (core `computeSaleLine`, TR_SALE.cs CommPassTotal in IEEE double
@@ -40,7 +41,8 @@ export function postedSaleLine(
           : type === 'percentage'
             ? type
             : 'rate',
-      labourBasis: type === 'per_gram' ? 'N' : type === 'per_piece' ? 'P' : (basis ?? ''),
+      // The line's LBR_TYPE (saleLineBasis): a per-gram rate multiplies it, as a percentage's derived rate does.
+      labourBasis: type === 'per_piece' ? 'P' : basis || (type === 'per_gram' ? 'N' : ''),
       labourPct: num(line.labourPct),
       labourRate:
         line.labourRate == null ? (type === 'percentage' ? null : 0) : num(line.labourRate),
@@ -60,6 +62,39 @@ export function postedSaleLine(
     net: r.netAmount,
     labourRate: r.labourRate,
   };
+}
+
+/**
+ * A Sale line's LBR_TYPE, grid column 25 (B114, B36, B120): the basis its labour rate multiplies. A new row takes the
+ * company LBR_TYPE (TR_SALE.cs:9135); a scanned tag or an imported approval line brings its own (:12586-12589,
+ * :20245-20257); CommPassTotal then computes by it: G on gross (:11104), N on net (+ ghat, :11112-11123), K as
+ * (net + ghat) x rate / 1000 (:11108), P on pieces (:11127). `labourBasis` is that cell; without it the legacy
+ * vocabulary decides (per_gram N, per_piece P, a percentage the company type).
+ */
+export function saleLineBasis(
+  line: Pick<SaleLineInput, 'labourType' | 'labourBasis'>,
+  companyDefault: string | undefined,
+): string {
+  const code = String(line.labourBasis ?? '')
+    .trim()
+    .toUpperCase();
+  // The cell is copied as stored (an approval can carry another code, e.g. 'W'); CommPassTotal's switch then takes its
+  // default branch, (net + ghat) x rate (:11084-11127), as core computeSaleLine does for an unknown code.
+  if (code.length > 1) throw new SaleValidationError(`labourBasis must be one letter: ${code}`);
+  if (code && line.labourType !== 'per_piece' && line.labourType !== 'fixed') return code;
+  return desktopLabourTypeFor(line.labourType, companyDefault);
+}
+
+/** The quantity LBR_RATE_GEN divides by (TR_SALE.cs:11139-11186): the line's basis. */
+export function saleLineBasisQuantity(
+  line: Pick<SaleLineInput, 'pcs' | 'grossWt' | 'netWt' | 'ghtWt'>,
+  basis: string,
+): number {
+  const n = (v: unknown) => Number(v ?? 0) || 0;
+  if (basis === 'P') return n(line.pcs);
+  if (basis === 'G') return n(line.grossWt);
+  if (basis === 'K') return (n(line.netWt) + n(line.ghtWt)) / 1000;
+  return n(line.netWt);
 }
 
 /**

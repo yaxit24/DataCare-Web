@@ -30,6 +30,11 @@ export interface PostInput {
   partyAc?: string;
   /** The desktop's unposted bill-total rounding (sale and purchase only); see DesktopRoundingResidue. */
   desktopRoundingResidue?: DesktopRoundingResidue;
+  /**
+   * A Sales Order saved into the previous year after the operator's Yes skips the lock date, as the desktop's flag does
+   * (TR_SALE_ORD.cs:9017-9028 `&& !flag`). Set only by salesOrderSaveChecks.ts, never from a request.
+   */
+  skipPeriodLock?: boolean;
 }
 
 export class UnbalancedError extends Error {
@@ -755,7 +760,7 @@ export async function materializeVoucherRowsTx(
 /** Post a voucher's writes within an EXISTING transaction (used by sales/purchase composition). */
 export async function postVoucherTx(tx: any, tenantId: string, input: PostInput): Promise<void> {
   assertVoucherBalanced(input.ledger.lines, input.desktopRoundingResidue);
-  await assertPeriodOpen(tx, tenantId, input);
+  if (!input.skipPeriodLock) await assertPeriodOpen(tx, tenantId, input);
   for (const { table, row } of await materializeVoucherRowsListTx(tx, tenantId, input))
     await insertMaterializedRowTx(tx, table, tenantId, row);
 }

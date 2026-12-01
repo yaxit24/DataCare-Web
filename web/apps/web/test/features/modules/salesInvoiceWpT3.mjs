@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { PARTIES } from '../fixtures/catalogue.mjs';
+import { ITEMS, PARTIES } from '../fixtures/catalogue.mjs';
 import { seedApprovalTag } from './approvalHelpers.mjs';
 
 /**
@@ -13,11 +13,6 @@ export function salesInvoiceWpT3Cases(h) {
   const exec = (ctx, sql, ...params) => ctx.owner.$executeRawUnsafe(sql, ctx.tenantId, ...params);
   const ITEM = 'T3GLD';
   const GROUP = 'T3';
-  const today = (page) =>
-    page.evaluate(() => {
-      const d = new Date();
-      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    });
   /** A gram-wise (RATE_TYPE G) item in a group of its own, so its day rate touches no other case. */
   async function seedRateItem(ctx) {
     await exec(
@@ -108,7 +103,10 @@ export function salesInvoiceWpT3Cases(h) {
         );
         const { page } = await ctx.session();
         await page.setViewportSize({ width: 1366, height: 768 });
-        const day = await today(page);
+        // The rate view is the shop's today (MS_OPNCOMP.cs:1366-1386, MsSysDate), the API's business day.
+        const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(
+          new Date(),
+        );
         await exec(
           ctx,
           `INSERT INTO "RATE_MAST"(tenant_id,"CO_CODE","LC_CODE","VCH_DATE","SR_NO","GR_CODE","GR_RATE")
@@ -126,8 +124,11 @@ export function salesInvoiceWpT3Cases(h) {
             (r) => new URL(r.url()).pathname === '/api/sales/tag-scan',
           );
           await tagBox.press('Enter');
-          assert.equal((await scan).status(), 200);
+          const scanned = await scan;
+          assert.equal(scanned.status(), 200);
+          const scanBody = await scanned.json();
           // Math.Round(72,345 / 10, 2) = 7,234.50; Making/g 450.
+          assert.equal(scanBody.rate, 7234.5, `scan answered ${JSON.stringify(scanBody)}`);
           await page.waitForFunction(
             () =>
               document.querySelector('[data-grid-row="0"][data-grid-column="6"] input')?.value ===
@@ -247,6 +248,198 @@ export function salesInvoiceWpT3Cases(h) {
           observation: `dialog "${seen[0]}"`,
           expected: 'You Cant Insert Lbr% Less then  12....',
         };
+      },
+    ),
+
+    C(
+      'wp-t3.labour-type-and-other-amount',
+      'T02',
+      'mutation',
+      "B119/B120/G107/U120, TR_SALE.cs:11084-11127, :11548: a row's LType decides the labour basis (G on gross), Oth Amt is in the line and bill totals, a typed LbrAmt with no Making/g is a fixed amount, and the grid has one header per cell",
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await h.openSales(page);
+        await h.pickParty(page, PARTIES.local.code);
+        // Line 1: 10.25 g gross, 10 g net x 6,000 = 60,000; G labour Math.Round(10.25 x 450, 0) = 4,612; other 25.
+        await h.fillLine(page, 0, {
+          item: ITEMS.gold.code,
+          pcs: '1',
+          gross: '10.25',
+          net: '10',
+          touch: '91.6',
+          rate: '6000',
+          making: '450',
+        });
+        await page.getByLabel('LType line 1', { exact: true }).selectOption('G');
+        await h.cell(page, 0, 12).fill('25');
+        await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+        // Line 2: 5 g x 6,000 = 30,000; fixed labour 1,250.
+        await h.fillLine(page, 1, {
+          item: ITEMS.gold.code,
+          pcs: '1',
+          gross: '5',
+          net: '5',
+          touch: '91.6',
+          rate: '6000',
+        });
+        await page.getByLabel('LbrAmt line 2', { exact: true }).fill('1250');
+        const headers = await page.locator('table.grid thead th').count();
+        const cells = await page
+          .locator('[data-testid="sales-items-grid"] tr')
+          .first()
+          .locator('td')
+          .count();
+        assert.equal(headers, cells, 'one header per grid cell');
+        // Net 64,637 + 31,250 = 95,887; tax 3% = 2,876.61; total 98,763.61.
+        const panel = page.locator('.panel', {
+          has: page.getByRole('heading', { name: 'Totals', exact: true }),
+        });
+        const text = await panel.innerText();
+        assert.match(text, /Net\s*\n?\s*95,887/);
+        assert.match(text, /Total\s*\n?\s*98,763\.61/);
+        const saved = await h.save(page);
+        assert.equal(saved.status(), 201, await saved.text());
+        const vchNo = String((await saved.json()).vchNo).padStart(5, '0');
+        const rows = await ctx.rows(
+          `SELECT "LBR_TYPE" t,"LBR_AMT"::float lbr,"OTH_AMT"::float oth FROM "SL_DETL"
+            WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2 ORDER BY "SR_NO"`,
+          vchNo,
+        );
+        assert.deepEqual(
+          rows.map((r) => [r.t, r.lbr, r.oth]),
+          [
+            ['G', 4612, 25],
+            [rows[1].t, 1250, 0],
+          ],
+        );
+        const [head] = await ctx.rows(
+          `SELECT "TOT_AMT"::float tot FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        assert.equal(head.tot, 98763.61);
+        return {
+          observation: `preview net 95,887 / total 98,763.61; saved ${vchNo}: ${JSON.stringify(rows)}`,
+          expected: {
+            lines: [
+              [4612, 25],
+              [1250, 0],
+            ],
+            total: 98763.61,
+          },
+          database: { rows, head },
+          downstream: { total: head.tot },
+        };
+      },
+    ),
+
+    C(
+      'wp-t3.save-clears-and-prints',
+      'T01',
+      'mutation',
+      'B122/G108, TR_SALE.cs:16263-16264: after the save CLEAR_DATA (next number, Employee 001 as :14103-14111 when the employee is not mandatory) then BtnPrint_Click shows the saved bill',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await h.openSales(page);
+        assert.equal(await h.field(page, 'Employee').inputValue(), '001');
+        await h.pickParty(page, PARTIES.local.code);
+        await h.fillLine(page, 0, h.LINE_A);
+        const saved = await h.save(page);
+        assert.equal(saved.status(), 201, await saved.text());
+        const vchNo = String((await saved.json()).vchNo).padStart(5, '0');
+        await page.getByTestId('sales-saved-print').waitFor();
+        const next = String(Number(vchNo) + 1).padStart(5, '0');
+        await page.waitForFunction(
+          (want) =>
+            document
+              .querySelector('input[aria-label="Voucher No"]')
+              ?.getAttribute('placeholder') === want,
+          next,
+        );
+        assert.equal(await page.getByTestId('sales-loaded').count(), 0, 'no bill stays loaded');
+        assert.equal(
+          await page.getByPlaceholder('search accounts… (F1)').first().inputValue(),
+          'WALKIN',
+        );
+        const [head] = await ctx.rows(
+          `SELECT "EMP_CODE" e FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        assert.equal(head.e, '001');
+        return {
+          observation: `saved ${vchNo}; form cleared to ${next}; print shown; EMP_CODE ${head.e}`,
+          expected: { next, employee: '001' },
+          database: { head },
+          downstream: { printShown: true },
+        };
+      },
+    ),
+
+    C(
+      'wp-t3.party-enter-and-delete',
+      'T17',
+      'mutation',
+      'U118/U119, TR_SALE.cs:17835-17843 (Enter on the party goes to the grid), :16299-16392 ("Are You Sure To Delete This Voucher now?", "Delete Success.", CLEAR_DATA to Voucher No)',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await h.openSales(page);
+        await h.pickParty(page, PARTIES.local.code);
+        await page.waitForFunction(() =>
+          document.activeElement?.closest('[data-grid-row="0"][data-grid-column="1"]'),
+        );
+        await h.fillLine(page, 0, h.LINE_A);
+        const saved = await h.save(page);
+        const vchNo = String((await saved.json()).vchNo).padStart(5, '0');
+        await h.loadVoucher(page, vchNo);
+        const seen = [];
+        page.removeAllListeners('dialog');
+        page.on('dialog', (dialog) => {
+          seen.push(dialog.message());
+          void dialog.accept();
+        });
+        await page
+          .locator('form')
+          .getByRole('button', { name: 'Delete', exact: true })
+          .first()
+          .click();
+        await page.getByTestId('sales-loaded').waitFor({ state: 'detached' });
+        for (let i = 0; i < 50 && seen.length < 2; i++) await page.waitForTimeout(100);
+        assert.deepEqual(seen, ['Are You Sure To Delete This Voucher now?', 'Delete Success.']);
+        const focus = await page.evaluate(() => document.activeElement?.getAttribute('aria-label'));
+        assert.equal(focus, 'Voucher No');
+        const left = await ctx.rows(
+          `SELECT 1 FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        assert.equal(left.length, 0);
+        return {
+          observation: `Enter on the party reached the Tag cell; delete said ${JSON.stringify(seen)}; focus ${focus}`,
+          expected: { dialogs: ['Are You Sure To Delete This Voucher now?', 'Delete Success.'] },
+          database: { left },
+          downstream: { focus },
+        };
+      },
+    ),
+
+    C(
+      'wp-t3.upi-account-name',
+      'T02',
+      'read-only',
+      'U121, TR_SALE.cs:7029-7034: leaving the UPI AcCode cell fills the account name from AC_MAST',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await h.openSales(page);
+        await page.getByRole('button', { name: '+ UPI row', exact: true }).click();
+        await page.getByLabel('UPI AcCode line 1', { exact: true }).fill(PARTIES.bank.code);
+        await page.getByLabel('UPI AcCode line 1', { exact: true }).press('Tab');
+        const name = page.getByLabel('UPI Name line 1', { exact: true });
+        for (let i = 0; i < 50 && (await name.inputValue()) === ''; i++)
+          await page.waitForTimeout(100);
+        assert.equal(await name.inputValue(), PARTIES.bank.name);
+        return { observation: `name ${await name.inputValue()}`, expected: PARTIES.bank.name };
       },
     ),
   ];

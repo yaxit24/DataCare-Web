@@ -96,19 +96,28 @@ export function approvalImportRate(
 }
 
 /**
- * The labour cells of an imported line (B114). TR_SALE.cs:20245-20257 copies LBR_PRC, LBR_TYPE, LBR_RATE
- * and LBR_AMT into columns 24-27, so the bill keeps the approval's labour rate whatever its basis. In the request's
- * vocabulary a Pcs Wise rate is `per_piece`; any other rate is the grid's Making/g cell, `per_gram`. (Before, only an
- * 'N' or 'P' code carried a type, so a gross-wise or blank-coded approval arrived with no Making/g.)
+ * The labour cells of an imported line (B114). TR_SALE.cs:20245-20257 copies LBR_PRC, LBR_TYPE, LBR_RATE and LBR_AMT into
+ * columns 24-27, and CommPassTotal computes the amount from the rate by that LBR_TYPE (G gross, N net, K per kg, P pieces,
+ * :11084-11127). A zero rate leaves column 27 as copied, a fixed amount. In the request's vocabulary a rate is
+ * `per_gram` (the Making/g cell) or `per_piece` for P, with the code as `labourBasis`; a zero rate with an amount is
+ * `fixed`.
  */
 export function approvalImportLabour(
   code: string,
   rate: number,
-): { labourType?: LabourType; labourRate: number } {
-  if (rate === 0) return { labourRate: 0 };
-  return { labourType: code.toUpperCase() === 'P' ? 'per_piece' : 'per_gram', labourRate: rate };
+  amount = 0,
+): { labourType?: LabourType; labourRate: number; labourBasis?: string; labourFixed?: number } {
+  const basis = code.trim().toUpperCase();
+  if (rate === 0)
+    return amount !== 0
+      ? { labourType: 'fixed', labourRate: 0, labourFixed: amount }
+      : { labourRate: 0 };
+  return {
+    labourType: basis === 'P' ? 'per_piece' : 'per_gram',
+    labourRate: rate,
+    ...(basis ? { labourBasis: basis } : {}),
+  };
 }
-
 /**
  * tIsuNo_KeyDown (TR_SALE.cs:20008-20050, :20120-20520): the open lines (ISU_REC = 'N') of one approval voucher, with
  * the party (AC_CODE, AC_NAME) the bill adopts. Each line copies the tag (blank for 'N'), item, counter, design, size,
@@ -221,7 +230,7 @@ export async function saleApprovalImport(
         touch: num(row.ITM_TOUCH),
         westPct: num(row.ITM_WEST_PRC),
         labourPct: num(row.LBR_PRC),
-        ...approvalImportLabour(text(row.LBR_TYPE), num(row.LBR_RATE)),
+        ...approvalImportLabour(text(row.LBR_TYPE), num(row.LBR_RATE), num(row.LBR_AMT)),
         otherAmount: num(row.OTH_AMT),
         mrp,
         rateType,

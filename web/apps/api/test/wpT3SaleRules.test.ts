@@ -8,6 +8,8 @@ import {
   upiIdUsedMessage,
 } from '../src/modules/sales/saleSaveChecks.js';
 import { approvalImportLabour } from '../src/modules/sales/approvalImport.js';
+import { postedSaleLine, saleLineBasis } from '../src/modules/sales/saleLinePosting.js';
+import { resolveRoundingPolicy } from '@datacare/core';
 import { orderCashLimitMessage } from '../src/modules/sales/salesOrderSaveChecks.js';
 
 /** WP-T3 pure rules, expected values worked from the cited desktop lines. */
@@ -72,11 +74,60 @@ describe('desktop texts', () => {
 });
 
 describe('approvalImportLabour (B114, TR_SALE.cs:20245-20257)', () => {
-  it('carries any non-zero labour rate, per piece only for a Pcs Wise code', () => {
-    expect(approvalImportLabour('G', 500)).toEqual({ labourType: 'per_gram', labourRate: 500 });
+  it('carries the rate with its LBR_TYPE, per piece for P, and a rate-less amount as fixed', () => {
+    expect(approvalImportLabour('G', 500)).toEqual({
+      labourType: 'per_gram',
+      labourRate: 500,
+      labourBasis: 'G',
+    });
+    expect(approvalImportLabour('K', 45000)).toEqual({
+      labourType: 'per_gram',
+      labourRate: 45000,
+      labourBasis: 'K',
+    });
     expect(approvalImportLabour('', 500)).toEqual({ labourType: 'per_gram', labourRate: 500 });
-    expect(approvalImportLabour('N', 500)).toEqual({ labourType: 'per_gram', labourRate: 500 });
-    expect(approvalImportLabour('P', 75)).toEqual({ labourType: 'per_piece', labourRate: 75 });
+    expect(approvalImportLabour('P', 75)).toEqual({
+      labourType: 'per_piece',
+      labourRate: 75,
+      labourBasis: 'P',
+    });
+    expect(approvalImportLabour('G', 0, 1250)).toEqual({
+      labourType: 'fixed',
+      labourRate: 0,
+      labourFixed: 1250,
+    });
     expect(approvalImportLabour('G', 0)).toEqual({ labourRate: 0 });
+  });
+});
+
+describe('saleLineBasis and the posted labour (B114, B36, B120; TR_SALE.cs:11084-11127)', () => {
+  const policy = resolveRoundingPolicy({});
+  const line = { itCode: 'X', pcs: 2, grossWt: 6.75, netWt: 6.6, touch: 91.6, rate: 7000 };
+  const labour = (extra: Record<string, unknown>) =>
+    postedSaleLine(
+      { ...line, ...extra } as any,
+      6.046,
+      7000,
+      'N',
+      saleLineBasis(extra as any, ''),
+      policy,
+      true,
+    ).labour;
+  it('takes the line LBR_TYPE before the legacy vocabulary', () => {
+    expect(saleLineBasis({ labourType: 'per_gram', labourBasis: 'g' }, 'N')).toBe('G');
+    expect(saleLineBasis({ labourType: 'per_gram' }, 'G')).toBe('N');
+    expect(saleLineBasis({ labourType: 'percentage' }, 'G')).toBe('G');
+    expect(saleLineBasis({ labourType: 'per_piece', labourBasis: 'G' }, '')).toBe('P');
+    // Another stored code is kept (CommPassTotal's default branch computes it on net + ghat).
+    expect(saleLineBasis({ labourType: 'per_gram', labourBasis: 'w' }, '')).toBe('W');
+    expect(() => saleLineBasis({ labourType: 'per_gram', labourBasis: 'XY' }, '')).toThrow(
+      /labourBasis/,
+    );
+  });
+  it('posts G on gross, K per kilogram, N on net', () => {
+    expect(labour({ labourType: 'per_gram', labourRate: 450, labourBasis: 'G' })).toBe(3038);
+    expect(labour({ labourType: 'per_gram', labourRate: 45000, labourBasis: 'K' })).toBe(297);
+    expect(labour({ labourType: 'per_gram', labourRate: 450 })).toBe(2970);
+    expect(labour({ labourType: 'fixed', labourFixed: 1250 })).toBe(1250);
   });
 });

@@ -128,13 +128,15 @@ export async function assertSaleSaveChecksTx(
   const { scope } = input;
   // MsDefaulterAc = 'Y' AND outstanding > 0: credit to a flagged party is blocked. The flag is read from the
   // persisted account (AC_MAST.DEFAULTER_AC), never from the request.
-  if (r2(ctx.billOS) > 0) {
+  // Both run inside the A / E MsSoftType block (TR_SALE.cs:14920-14921), like the amount limit below.
+  if (r2(ctx.billOS) > 0 && amountLimitEdition(input.edition)) {
     const flagged: Array<{ d: string | null }> = await tx.$queryRawUnsafe(
       `SELECT "DEFAULTER_AC" AS d FROM "AC_MAST"
-        WHERE "CO_CODE"=$1 AND "LC_CODE"=$2 AND "AC_CODE"::text=$3::text LIMIT 1`,
+        WHERE tenant_id=$4 AND "CO_CODE"=$1 AND "LC_CODE"=$2 AND "AC_CODE"::text=$3::text LIMIT 1`,
       scope.coCode,
       scope.lcCode,
       input.acCode,
+      scope.tenantId,
     );
     if (text(flagged[0]?.d).toUpperCase() === 'Y')
       throw new SaleValidationError(DESKTOP_MESSAGES.PARTY_IN_DEFAULTER_LIST);

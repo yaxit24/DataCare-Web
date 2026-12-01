@@ -1,5 +1,6 @@
 import { roundHalfEven, toIsoDate } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
+import { barTagAvailableSql } from '../shared/stockSql.js';
 import { businessToday } from '../shared/businessClock.js';
 import { SaleValidationError } from './sales.js';
 
@@ -132,7 +133,10 @@ export async function saleTagScan(
                              LIMIT 1) i ON true
         WHERE a.tenant_id=$1 AND a."CO_CODE"=$2 AND a."LC_CODE"=$3 AND upper(a."TAG_NO")=$4
           AND ($5::text='' OR coalesce(a."VCH_SRNO",0)=$5::numeric)
-        ORDER BY a."VCH_SRNO",a.row_id LIMIT 1`,
+          -- Without the picked serial, the instance still in stock (TR_SALE.cs:12441-12447 groups MAIN_STOCK by
+          -- VCH_SRNO, HAVING the signed balance > 0), the newest first as the help orders it.
+          AND ($5::text<>'' OR ${barTagAvailableSql('a')})
+        ORDER BY a."VCH_DATE" DESC NULLS LAST,a."VCH_SRNO" DESC,a.row_id LIMIT 1`,
       scope.tenantId,
       scope.coCode,
       scope.lcCode,

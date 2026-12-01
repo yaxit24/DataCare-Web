@@ -363,8 +363,78 @@ const LINE = { itCode: 'GLD01', pcs: 1, grossWt: 10, netWt: 10, touch: 91.6, rat
       const again = await call('POST', '/sales-orders?coBook=SOR', order(300));
       expect(again.statusCode, again.body).toBe(400);
       expect(again.json().message).toContain('Old Ledr Value Is 800');
+      // TR_SALE_ORD.cs:8967-8969 compares the cash plus AcCash whatever the order's cash: with the limit under the
+      // party's 800 already received, an order without cash is refused too.
+      await exec(`UPDATE "CO_SET" SET "CASH_LIMIT"=500 WHERE tenant_id=$1`, tenantId);
+      const noCash = await call('POST', '/sales-orders?coBook=SOR', order(0));
+      expect(noCash.statusCode, noCash.body).toBe(400);
+      expect(noCash.json().message).toBe(
+        'Cash Recieved Limit Amount = 500 \r\nOld Ledr Value Is 800 \r\nAnd Total Cash Amount Is 800 You Can Not Receive More Then Cash Limit ...',
+      );
     } finally {
       await exec(`UPDATE "CO_SET" SET "CASH_LIMIT"=NULL WHERE tenant_id=$1`, tenantId);
     }
+  });
+
+  const savedSale = async (extra: Record<string, unknown>) => {
+    const saved = await call('POST', '/sales', sale(extra));
+    expect(saved.statusCode, saved.body).toBe(201);
+    return String(saved.json().vchNo).padStart(5, '0');
+  };
+
+  it('B128: a bill discount leaves TAX_DATA.NET_AMT before the discount and spreads tax and discount on the lines', async () => {
+    // Lines 10 g and 5 g x 6,000 = 60,000 + 30,000 = 90,000; discount 1,000; tax 3% of 89,000 = 2,670, half 1,335.
+    const vchNo = await savedSale({
+      cashAmt: 91670,
+      discountAmount: 1000,
+      lines: [LINE, { ...LINE, grossWt: 5, netWt: 5 }],
+    });
+    const tax = await rows<{ sr: number; net: number; disc: number; tax: number }>(
+      `SELECT "SR_NO"::int sr,"NET_AMT"::float net,"DISC_AMT"::float disc,"TAX_AMT"::float tax FROM "TAX_DATA"
+        WHERE tenant_id=$1 AND "CO_BOOK"='SL' AND "VCH_NO"=$2 ORDER BY "SR_NO"`,
+      vchNo,
+    );
+    // Ac_Tax.cs:92-96: SL_DATA.NET_AMT and DISC_AMT, TAX_AMT / 2 on each of SGST and CGST.
+    expect(tax).toEqual([
+      { sr: 1, net: 90000, disc: 1000, tax: 1335 },
+      { sr: 2, net: 90000, disc: 1000, tax: 1335 },
+    ]);
+    const lines = await rows<{ net: number; tax: number; disc: number }>(
+      `SELECT "NET_AMT"::float net,"IT_TAX_AMT"::float tax,"IT_DISC_AMT"::float disc FROM "SL_DETL"
+        WHERE tenant_id=$1 AND "CO_BOOK"='SL' AND "VCH_NO"=$2 ORDER BY "SR_NO"`,
+      vchNo,
+    );
+    // TR_SALE.cs:16138-16187: Math.Round(line NET_AMT x header / header NET_AMT, 2).
+    expect(lines).toEqual([
+      { net: 60000, tax: 1780, disc: 666.67 },
+      { net: 30000, tax: 890, disc: 333.33 },
+    ]);
+  });
+
+  it('B120/B114/B36: a line posts its labour by its LBR_TYPE (G gross, K per kg) and writes that type', async () => {
+    const vchNo = await savedSale({
+      lines: [
+        { ...LINE, grossWt: 10.25, labourType: 'per_gram', labourRate: 450, labourBasis: 'G' },
+        { ...LINE, labourType: 'per_gram', labourRate: 45000, labourBasis: 'K' },
+        { ...LINE, labourType: 'per_gram', labourRate: 450 },
+      ],
+    });
+    const lines = await rows<{ type: string; rate: number; amt: number }>(
+      `SELECT "LBR_TYPE" type,"LBR_RATE"::float rate,"LBR_AMT"::float amt FROM "SL_DETL"
+        WHERE tenant_id=$1 AND "CO_BOOK"='SL' AND "VCH_NO"=$2 ORDER BY "SR_NO"`,
+      vchNo,
+    );
+    // G: Math.Round(10.25 x 450, 0) = 4,612.5 -> 4,612 (half to even); K: 10 x 45,000 / 1000 = 450; N: 10 x 450.
+    expect(lines).toEqual([
+      { type: 'G', rate: 450, amt: 4612 },
+      { type: 'K', rate: 45000, amt: 450 },
+      { type: 'N', rate: 450, amt: 4500 },
+    ]);
+    const bad = await call(
+      'POST',
+      '/sales',
+      sale({ lines: [{ ...LINE, labourType: 'per_gram', labourRate: 1, labourBasis: 'XY' }] }),
+    );
+    expect(bad.statusCode, bad.body).toBe(400);
   });
 });

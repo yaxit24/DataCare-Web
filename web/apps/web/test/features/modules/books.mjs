@@ -2592,6 +2592,52 @@ export const books = {
           };
         }),
     ),
+    C(
+      'provisioning.template-purchase-books',
+      'T01',
+      'read-only',
+      'G104: a new company carries the template rows 041 Gold Purchase Tax, 042 Silver Purchase Tax, 043 Gold URD Purchase and 044 Silver URD Purchase (MAIN_BOOK PURCHASE, Invoice Type T, Item Type G / S, MENU_NAME Purchase; MS_UPDATE.cs:24507-24519, :8037; desktop template BOOK_DATA); Book Master lists and reopens them, slot 1 the metal purchase account',
+      async (ctx) =>
+        withBooks(ctx, async () => {
+          const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
+          await openScreen(page);
+          const expected = {
+            '041': { name: 'Gold Purchase Tax', itemType: 'G' },
+            '042': { name: 'Silver Purchase Tax', itemType: 'S' },
+            '043': { name: 'Gold URD Purchase', itemType: 'G' },
+            '044': { name: 'Silver URD Purchase', itemType: 'S' },
+          };
+          const shown = {};
+          for (const code of Object.keys(expected)) {
+            await openBook(page, code);
+            shown[code] = {
+              name: await label(page, 'Book Name').inputValue(),
+              itemType: await label(page, 'Item Type').inputValue(),
+              bookType: await label(page, 'Invoice Type').inputValue(),
+              family: await label(page, 'Transaction Name').inputValue(),
+            };
+            assert.deepEqual(shown[code], {
+              ...expected[code],
+              bookType: 'T',
+              family: 'PURCHASE',
+            });
+          }
+          const rows = await ctx.rows(
+            `SELECT "CO_BOOK" b,"MENU_NAME" m,"BOOK_TBL_NAME" t,"BOOK_TBL_DETL" d FROM "BOOK_DATA"
+              WHERE tenant_id=$1 AND "CO_BOOK" IN ('041','042','043','044') ORDER BY 1`,
+          );
+          assert.deepEqual(
+            rows.map((r) => [r.b, r.m, r.t, r.d]),
+            ['041', '042', '043', '044'].map((b) => [b, 'Purchase', 'PR_DATA', 'PR_DETL']),
+          );
+          return {
+            observation: `041-044 reopened: ${JSON.stringify(shown)}`,
+            expected: 'four template purchase books of type T',
+            database: { rows },
+          };
+        }),
+    ),
     blocked(
       'journey.tag-split-slots',
       'T18',

@@ -207,6 +207,8 @@ export async function getSaleTx(
       rate: num(row.ITM_RATE),
       metalAmount: num(row.ITM_AMT),
       labourType: labourType(row.LBR_TYPE),
+      labourBasis: text(row.LBR_TYPE).toUpperCase(),
+      labourAmount: num(row.LBR_AMT),
       labourPct: num(row.LBR_PRC),
       labourRate: num(row.LBR_RATE),
       labourFixed: text(row.LBR_TYPE) === 'N' ? num(row.LBR_AMT) : undefined,

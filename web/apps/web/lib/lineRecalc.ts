@@ -271,6 +271,10 @@ export interface SaleGridRow extends Omit<RecalcLine, 'labourType' | 'labourRate
   lbrPctApplied?: string;
   /** A typed ITM_AMT (detail panel). */
   metalAmount?: string;
+  /** Column 25, LBR_TYPE (G / N / K / P). */
+  lbrType?: string;
+  /** Column 27 typed with no rate: a fixed labour amount. */
+  lbrAmt?: string;
 }
 
 /**
@@ -287,6 +291,8 @@ export function recalcSaleGridRow(
   const r = recalcLine({ ...row, labourRate: row.making, labourType: 'G' }, 'sale', options);
   const policy = options.roundingPolicy;
   const typedMaking = supplied(row.making) ? n(row.making) : null;
+  // G107: column 27 typed with no rate is a fixed labour amount.
+  const fixedAmount = supplied(row.lbrAmt) && n(row.lbrAmt) !== 0 ? n(row.lbrAmt) : null;
   const line = computeSaleLine(
     {
       pcs: n(row.pcs),
@@ -298,8 +304,16 @@ export function recalcSaleGridRow(
       rateType: row.rateType,
       itemRate: policy ? policy.roundItemRate(n(row.rate)) : n(row.rate),
       itemAmount: supplied(row.metalAmount) && n(row.metalAmount) !== 0 ? n(row.metalAmount) : null,
-      labourMode: percentage ? 'percentage' : typedMaking ? 'rate' : 'none',
-      labourBasis: percentage ? (options.labourBasis ?? '') : 'N',
+      labourMode: percentage
+        ? 'percentage'
+        : typedMaking
+          ? 'rate'
+          : fixedAmount != null
+            ? 'fixed'
+            : 'none',
+      // The row's column 25 (B120): a Lbr% row falls back to the company type, a Making/g row to N.
+      labourBasis: saleRowBasis(row) || (percentage ? (options.labourBasis ?? '') : 'N'),
+      labourFixed: fixedAmount ?? 0,
       labourPct: n(row.lbrPct),
       labourRate: percentage ? typedMaking : (typedMaking ?? 0),
       otherAmount: n(row.otherAmount),
@@ -334,30 +348,52 @@ export function recalcSaleGridRow(
  * derives the rate only when the cell is blank (TR_SALE.cs:10999-11021). Otherwise Making/g is a per-gram rate, and a
  * row loaded with another labour type keeps it.
  */
-export function saleGridRowLabour(row: {
-  making?: string;
-  lbrPct?: string;
-  rate?: string;
+export function saleGridRowLabour(
+  row: {
+    making?: string;
+    lbrPct?: string;
+    rate?: string;
+    /** Column 25, LBR_TYPE (G / N / K / P); blank takes `companyBasis`, the company LBR_TYPE (TR_SALE.cs:9135). */
+    lbrType?: string;
+    /** Column 27 typed with no rate: a fixed labour amount (G107, TR_SALE.cs:8850-8866). */
+    lbrAmt?: string;
+    labourType?: 'per_gram' | 'per_piece' | 'percentage' | 'fixed';
+    labourRate?: number;
+    labourFixed?: number;
+  },
+  companyBasis = '',
+): {
   labourType?: 'per_gram' | 'per_piece' | 'percentage' | 'fixed';
   labourRate?: number;
   labourFixed?: number;
-}): {
-  labourType?: 'per_gram' | 'per_piece' | 'percentage' | 'fixed';
-  labourRate?: number;
-  labourFixed?: number;
+  labourBasis?: string;
 } {
+  const basis = saleRowBasis(row, companyBasis);
+  const withBasis = basis ? { labourBasis: basis } : {};
   if (saleLineLabourMode(row) === 'percentage') {
     return supplied(row.making)
-      ? { labourType: 'percentage', labourRate: n(row.making) }
-      : { labourType: 'percentage' };
+      ? { labourType: 'percentage', labourRate: n(row.making), ...withBasis }
+      : { labourType: 'percentage', ...withBasis };
   }
-  if (row.making) return { labourType: 'per_gram', labourRate: n(row.making) };
+  if (row.making)
+    return basis === 'P'
+      ? { labourType: 'per_piece', labourRate: n(row.making), labourBasis: 'P' }
+      : { labourType: 'per_gram', labourRate: n(row.making), ...withBasis };
+  if (supplied(row.lbrAmt) && n(row.lbrAmt) !== 0)
+    return { labourType: 'fixed', labourFixed: n(row.lbrAmt) };
   if (row.labourType) {
     return { labourType: row.labourType, labourRate: row.labourRate, labourFixed: row.labourFixed };
   }
   return {};
 }
 
+/** A Sale row's LBR_TYPE: its own column 25, else the company type, upper-cased ('' when neither is set). */
+export function saleRowBasis(row: { lbrType?: string }, companyBasis = ''): string {
+  return String(row.lbrType || companyBasis || '')
+    .trim()
+    .toUpperCase()
+    .slice(0, 1);
+}
 /** One cell edit of a Sale / Sales Quotation row in the desktop's event order (core `applySaleGridEdit`). */
 export function editSaleGridRow<T extends SaleGridLabourCells>(
   row: T,

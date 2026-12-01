@@ -65,12 +65,19 @@ describe('applySaleTagScan', () => {
     expect(applySaleTagScan(row(), { ...scan, rate: undefined }).rate).toBe('6000');
     expect(applySaleTagScan(row(), { ...scan, rate: null }).rate).toBe('');
   });
-  it('derives Making/g from Lbr% and the rate; a Pcs Wise tag keeps a per-piece rate', () => {
+  it('derives Making/g from Lbr% and the rate; the tag LBR_TYPE goes to column 25', () => {
     const pct = applySaleTagScan(row(), { ...scan, labourPct: 10, labourRate: 0 });
     expect(pct.lbrPct).toBe('10');
     expect(pct.making).toBe('723.45');
+    // Column 25 takes the tag's LBR_TYPE and column 26 its rate whatever the basis (TR_SALE.cs:12586-12590).
     const pcs = applySaleTagScan(row(), { ...scan, labourCode: 'P', labourRate: 300 });
-    expect(pcs).toMatchObject({ making: '', labourType: 'per_piece', labourRate: 300 });
+    expect(pcs).toMatchObject({ making: '300', lbrType: 'P', labourType: undefined });
+    const gross = applySaleTagScan(row(), { ...scan, labourCode: 'G', labourRate: 450 });
+    expect(gross).toMatchObject({ making: '450', lbrType: 'G' });
+  });
+  it('a tag with no labour rate brings its LBR_AMT as a fixed amount (column 27)', () => {
+    const fixed = applySaleTagScan(row(), { ...scan, labourRate: 0, labourAmount: 750 });
+    expect(fixed).toMatchObject({ making: '', lbrAmt: '750' });
   });
   it('changes nothing for a tag that was not found', () => {
     const before = row();
