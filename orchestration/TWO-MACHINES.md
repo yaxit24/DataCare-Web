@@ -58,6 +58,8 @@ Claimed on 1 December 2026 (Windows had pushed nothing for 9 hours; the Mac sess
 | WP-X1F | B100 (tax resolved by rate stops billing) | follow-up of merged WP-X1 |
 | WP-V2F | B108, B109, U107, U108 (Contra/Fine Jv) | follow-up of merged WP-V2 |
 | WP-M1F | B110, U109, U111, U104 part (Party Opening, Address, Daily Rate) | follow-up of merged WP-M1 |
+| WP-A2F | B121, U100, U101 (shared Date Enter, messages at the top, F-key strip) | follow-up of merged WP-A2 (claimed 1 Dec, 13:00) |
+| WP-V1F | B117, B118, U116, U117 (Cash/Bank follow-ups from the Mac verification) | follow-up of merged WP-V1 (claimed 1 Dec, 13:00) |
 
 Windows continues the wave-1 order from WP-X2 onwards and skips these.
 
