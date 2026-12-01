@@ -269,6 +269,34 @@ export interface ContraPostingContext {
   voucherTime: Date | string;
   hiddenVoucherNo: string;
   mainUser: string;
+  /** CONTRA_DATA.RE_TRFR to write; an edit of a transferred voucher passes 'Y' (see reTransferredTx). */
+  reTrfr?: 'Y' | 'N';
+}
+
+/**
+ * TR_CONTRA.cs:2454-2457 and :2806-2812: a voucher reopened with DATA_TRFR or RE_TRFR 'Y' counts as already
+ * transferred, and every save writes DATA_TRFR 'N' with RE_TRFR 'Y' for it ('N' otherwise), so the data-transfer
+ * utility knows the voucher changed after it was sent. The desktop reads the first row of the voucher.
+ * Shared by Contra and Fine Jv (one form).
+ */
+export async function reTransferredTx(
+  tx: any,
+  scope: VoucherScope,
+  voucherNo: string,
+): Promise<'Y' | 'N'> {
+  const rows: Array<{ d: string | null; r: string | null }> = await tx.$queryRawUnsafe(
+    `SELECT "DATA_TRFR" d, "RE_TRFR" r FROM "CONTRA_DATA"
+      WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4 AND "CO_BOOK"=$5 AND "VCH_NO"=$6
+      ORDER BY "SR_NO" LIMIT 1`,
+    scope.tenantId,
+    scope.coCode,
+    scope.lcCode,
+    scope.coYear,
+    scope.coBook,
+    voucherNo,
+  );
+  const first = rows[0];
+  return text(first?.r) === 'Y' || text(first?.d) === 'Y' ? 'Y' : 'N';
 }
 
 /**
@@ -322,6 +350,8 @@ export function contraPostInput(
           VCH_TYPE: book.shortName,
           EMP_CODE: ctx.empCode || null,
           DATA_TRFR: 'N',
+          // TR_CONTRA.cs:2806-2812.
+          RE_TRFR: ctx.reTrfr ?? 'N',
           USER_UPDATE: 'N',
           USER_DELETE: 'N',
           // TR_CONTRA.cs:2786-2794 — a money transfer carries no metal: zero fine, item type 'A'.
@@ -373,6 +403,7 @@ async function writeContraTx(
     identity: VoucherIdentity;
     book: Awaited<ReturnType<typeof configuredBookTx>>;
     vchDate: Date;
+    reTrfr?: 'Y' | 'N';
   },
 ): Promise<number> {
   const { identity, book, vchDate, lines } = ctx;
@@ -391,6 +422,7 @@ async function writeContraTx(
     voucherTime: identity.voucherTime,
     hiddenVoucherNo: identity.hiddenVoucherNo,
     mainUser: identity.mainUser,
+    reTrfr: ctx.reTrfr,
   });
   assertBalanced(posting.ledger.lines);
   await insertHiddenIdentityTx(tx, scope, identity, book.name);
@@ -466,7 +498,8 @@ export async function getContra(
     requireBookFamily(await configuredBookTx(tx, scope), 'CONTRA', 'contra');
     const rows: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
       `SELECT "VCH_NO","VCH_DATE"::text,"HD_VCH_NO","MAIN_USER","EMP_CODE","SR_NO","LDR_TYPE","CRDR_TYPE","AC_CODE","AC_NAME",
-              "LD_CODE","DR_AMT","CR_AMT","IT_DESC"
+              "LD_CODE","DR_AMT","CR_AMT","IT_DESC",
+              to_char("VCH_TIME",'HH24:MI:SS') AS vch_time
          FROM "CONTRA_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4
           AND "CO_BOOK"=$5 AND "VCH_NO"=$6 ORDER BY "SR_NO"`,
       scope.tenantId,
@@ -486,6 +519,8 @@ export async function getContra(
       mainUser: text(h.MAIN_USER),
       empCode: text(h.EMP_CODE),
       vchDate: toIsoDate(h.VCH_DATE), // N56 (D19)
+      // The saved entry time: the balance label reads the account before it (DC_Main.MsAcBal).
+      vchTime: text(h.vch_time),
       lines,
       // The two-account form, for a two-row contra.
       toAc: two ? (lines.find((l) => l.crdr === 'DR')?.acCode ?? '') : '',
@@ -553,6 +588,7 @@ export async function editContra(
       withEmp = { ...input, empCode: text(saved[0]?.e) };
     }
     const checked = await checkedGridTx(tx, withEmp, { creating: false, vchDate });
+    const reTrfr = await reTransferredTx(tx, scope, voucherNo);
     const marks = await captureClearingTx(tx, scope, voucherNo);
     await dropClearingTx(tx, scope, voucherNo);
     await replaceWriteSetTx(
@@ -562,7 +598,7 @@ export async function editContra(
       identity.hiddenVoucherNo,
       CONTRA_WRITE_TABLES,
     );
-    const vchNo = await writeContraTx(tx, input, { ...checked, identity, book, vchDate });
+    const vchNo = await writeContraTx(tx, input, { ...checked, identity, book, vchDate, reTrfr });
     await restoreClearingTx(tx, scope, voucherNo, marks);
     return {
       vchNo,

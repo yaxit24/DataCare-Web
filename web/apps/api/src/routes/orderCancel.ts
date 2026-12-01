@@ -8,6 +8,7 @@ import {
   orderCancelDefaults,
   postOrderCancel,
 } from '../modules/sales/orderCancel.js';
+import { orderCancelF1List } from '../modules/sales/orderCancelList.js';
 import {
   orderCancelVoucherHtml,
   OrderCancelPrintNotFoundError,
@@ -112,6 +113,11 @@ export function registerOrderCancelRoutes(app: FastifyInstance, h: OrderCancelRo
   app.get('/order-cancel/defaults', auth, async (req, reply) => {
     if (!guard(req, reply, 'view')) return;
     return run(reply, 200, () => orderCancelDefaults(prisma, scopeOf(req)));
+  });
+  // TR_SL_ORD_ADJ.BtnF1_Click (:3885-3901): the book's vouchers with party, description, user, OrdAmt and PaidAmt.
+  app.get('/order-cancel/list', auth, async (req, reply) => {
+    if (!guard(req, reply, 'view')) return;
+    return run(reply, 200, () => orderCancelF1List(prisma, scopeOf(req)));
   });
   app.post('/order-cancel', bodyRoute, async (req, reply) => {
     if (!guard(req, reply, 'create')) return;

@@ -17,6 +17,7 @@ import {
 } from './approvalHelpers.mjs';
 import { rollbackMatrix } from '../faults.mjs';
 import { salesInvoiceResidualCases } from './salesInvoiceResiduals.mjs';
+import { voucherShellCases } from './voucherShell.mjs';
 import { salesInvoiceOrderAdvanceCases } from './salesInvoiceOrderAdvance.mjs';
 import { salesInvoiceLinkedOldCases } from './salesInvoiceLinkedOld.mjs';
 
@@ -259,6 +260,7 @@ export const salesInvoice = {
     'web/apps/api/src/routes/txn.ts',
     'web/apps/web/test/features/modules/salesInvoice.mjs',
     'web/apps/web/test/features/modules/salesInvoiceResiduals.mjs',
+    'web/apps/web/test/features/modules/voucherShell.mjs',
     'web/apps/web/test/features/modules/salesInvoiceLinkedOld.mjs',
     'web/apps/web/components/LinkedOldPurchaseModal.tsx',
     'web/apps/web/components/SaleOldGoldGrid.tsx',
@@ -1336,7 +1338,9 @@ export const salesInvoice = {
         await box.fill(first);
         await page.keyboard.press('Enter');
         await expectLoaded(first, 'Enter');
-        await page.waitForFunction(() => document.activeElement?.getAttribute('type') === 'date');
+        await page.waitForFunction(
+          () => document.activeElement?.getAttribute('aria-label') === 'Date',
+        );
         seen.push('Enter: focus on the date');
         // F1 opens the voucher list on its newest voucher; Down moves to the next row and Enter opens it.
         await box.focus();
@@ -1535,6 +1539,8 @@ export const salesInvoice = {
       save,
       loadVoucher,
     }),
+    // WP-A2: the shared transaction shell at 1366x768 (U02-U05, U08, U09).
+    ...voucherShellCases({ C, openSales }),
     // Owner decision 2B (PR3): the T book's Old Gold / Silver rows open the linked URD purchase.
     ...salesInvoiceLinkedOldCases({
       C,

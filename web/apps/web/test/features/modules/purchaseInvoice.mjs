@@ -1639,7 +1639,10 @@ export const purchaseInvoice = {
         await box.fill(first);
         await page.keyboard.press('Enter');
         await expectLoaded(first, 'Enter');
-        await page.waitForFunction(() => document.activeElement?.getAttribute('type') === 'date');
+        // The shell's typed date box (WP-A2, U08).
+        await page.waitForFunction(
+          () => document.activeElement?.getAttribute('aria-label') === 'Date',
+        );
         seen.push('Enter: focus on the date');
         // F1 opens the voucher list on its newest voucher; Down moves to the next row and Enter opens it.
         await box.focus();

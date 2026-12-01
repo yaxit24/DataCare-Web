@@ -849,6 +849,12 @@ databaseDescribe('database-backed transaction integrity', () => {
 
   it('resolves a tagged return against the original purchase year, book and voucher', async () => {
     const priorYear = '2023-2024';
+    // X01 (WP-X1): the prior year's own YEAR_MAST row; the purchase save checks its date against it.
+    await owner.$executeRawUnsafe(
+      `INSERT INTO "YEAR_MAST"(tenant_id,"CO_CODE","CO_YEAR","OP_DATE","CL_DATE") VALUES ($1,'01',$2,'2023-04-01','2024-03-31')`,
+      TENANT,
+      priorYear,
+    );
     const source = await createPurchase(
       runtime,
       {

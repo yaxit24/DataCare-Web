@@ -1,5 +1,6 @@
 import { isRebuiltOrderStockRow } from './salesOrderStock.js';
 import type { VoucherScope } from '../vouchers/numbering.js';
+import { assertSalesOrderSaveGuardsTx } from '../shared/saveGuards.js';
 import { SaleValidationError } from './sales.js';
 import { Prisma } from '@datacare/db';
 const Decimal = Prisma.Decimal;
@@ -256,7 +257,18 @@ export async function salesOrderFiscalConfigurationTx(tx: any, scope: VoucherSco
   };
 }
 
-export async function assertSalesOrderDateTx(tx: any, scope: VoucherScope, date: Date) {
+/**
+ * `guards` (the save, not the edit re-check) runs the shared save refusals first, in the desktop's order
+ * (X01 / G07: TR_SALE_ORD.cs:8955 employee, :8999 company type B on a new order, :9011 a date after the closing date).
+ */
+export async function assertSalesOrderDateTx(
+  tx: any,
+  scope: VoucherScope,
+  date: Date,
+  guards?: { isNew: boolean; input: { empCode?: unknown } },
+) {
+  if (guards)
+    await assertSalesOrderSaveGuardsTx(tx, scope, guards.isNew, date, guards.input.empCode);
   const policy = await salesOrderFiscalConfigurationTx(tx, scope);
   const iso = date.toISOString().slice(0, 10);
   // TR_SALE_ORD:9011–9026: later dates fail; earlier dates have a distinct confirmation/lock bypass.

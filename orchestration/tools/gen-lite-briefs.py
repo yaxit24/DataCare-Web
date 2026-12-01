@@ -32,7 +32,7 @@ def expand(closes):
         if c: ids+= [f'{a}{n:02d}' for n in range(int(b),int(c)+1)]
         else: ids.append(f'{a}{b}')
     return [i for i in dict.fromkeys(ids)]
-slots={w:i for i,w in enumerate(['WP-A1','WP-A2','WP-X1','WP-T1','WP-T2','WP-T3','WP-T4','WP-T5','WP-V1','WP-V2','WP-V3','WP-M1','WP-M2','WP-C1','WP-R1','WP-R2','WP-R3','WP-D1','WP-D2','WP-D3','WP-P1','WP-C3','WP-P2'],1)}
+slots={w:i for i,w in enumerate(['WP-A1','WP-A2','WP-X1','WP-T1','WP-T2','WP-T3','WP-T4','WP-T5','WP-V1','WP-V2','WP-V3','WP-M1','WP-M2','WP-C1','WP-R1','WP-R2','WP-R3','WP-D1','WP-D2','WP-D3','WP-P1','WP-C3','WP-P2','WP-X2','WP-X3','WP-X1F','WP-V2F','WP-M1F'],1)}
 deps={'WP-A1':'none','WP-X1':'none','WP-A2':'none',
  'WP-T5':'WP-T3 merged first (both touch `modules/sales/sales.ts`); WP-A2 and WP-X1 merged',
  'WP-R2':'WP-T2 merged (the return variant reads the RTN_* columns)',

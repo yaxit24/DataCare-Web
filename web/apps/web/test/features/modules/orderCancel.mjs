@@ -315,6 +315,11 @@ export const orderCancel = {
     'web/apps/api/src/modules/sales/orderCancelTags.ts',
     'web/apps/api/src/modules/sales/orderCancelPrint.ts',
     'web/apps/api/src/routes/orderCancel.ts',
+    'web/apps/api/src/modules/sales/orderCancelList.ts',
+    'web/apps/api/src/modules/finance/acBalance.ts',
+    'web/apps/web/components/AcBalanceLabel.tsx',
+    'web/apps/web/components/OrderCancelF1List.tsx',
+    'web/apps/web/lib/acBalance.ts',
     'web/apps/web/test/features/fixtures/catalogue.mjs',
     'web/apps/web/test/features/modules/orderCancel.mjs',
   ],
@@ -1417,6 +1422,110 @@ export const orderCancel = {
           expected: { firstAdj: 1000, secondOrdAmt: 500 },
           database: { adv, chq, second: row },
           downstream: { pending: false },
+        };
+      },
+    ),
+    C(
+      'list.f1-party-description-user-amounts',
+      'T04',
+      'read-only',
+      'TR_SL_ORD_ADJ.BtnF1_Click (:3885-3901): F1 lists Vch No, Vch Date, Party Name, Vch Desc, User, OrdAmt and PaidAmt of the book; Load fills the grid (:3905-3911). At 1366x768.',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const ordNo = await createOrder(page, { advance: 650 });
+        const vchNo = await create(page, [{ ordNo, desc: 'F1 LIST ROW', adj: 650 }]);
+        await openCancel(page);
+        await page.locator('#order-cancel-vch-no').press('F1');
+        await page.locator('[data-f1-list] thead th').first().waitFor();
+        const heads = (await page.locator('[data-f1-list] thead th').allInnerTexts()).map((x) =>
+          x.trim(),
+        );
+        assert.deepEqual(heads, [
+          'Vch No',
+          'Vch Date',
+          'Party Name',
+          'Vch Desc',
+          'User',
+          'OrdAmt',
+          'PaidAmt',
+          '',
+        ]);
+        const mine = page.locator('[data-f1-list] tbody tr', { hasText: 'F1 LIST ROW' });
+        assert.equal(await mine.count(), 1);
+        const cells = (await mine.locator('td').allInnerTexts()).map((x) => x.trim());
+        assert.equal(cells[0], vchNo);
+        const shown = await page.locator('#order-cancel-date').inputValue();
+        assert.equal(cells[1], shown.split('-').reverse().join('/'));
+        assert.equal(cells[2], CUSTOMER.name);
+        assert.equal(cells[3], 'F1 LIST ROW');
+        assert.equal(cells[5], '650.00');
+        assert.equal(cells[6], '650.00');
+        const overflow = await page.evaluate(
+          () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+        );
+        assert.equal(overflow, false, 'no horizontal overflow at 1366x768');
+        await mine.getByRole('button', { name: 'Load', exact: true }).click();
+        await page.getByRole('button', { name: `Update #${vchNo}`, exact: true }).waitFor();
+        assert.equal(await label(page, 'OrdNo row 1').inputValue(), ordNo);
+        return {
+          observation: `voucher ${vchNo}: ${cells.join(' | ')}`,
+          expected: 'the desktop F1 columns with party, description, user and amounts',
+        };
+      },
+    ),
+    C(
+      'balance.label-before-voucher-time',
+      'T04',
+      'read-only',
+      'DC_Main.MsAcBal (DC_Main.cs:1463) fills LOpAmt (TR_SL_ORD_ADJ.cs:2674-2690, :3917): Sum(CR_AMT-DR_AMT) of the row account before the voucher time, "<n> : Cr Amt" / "<n> : Dr Amt"; a reopened voucher uses its saved time. At 1366x768.',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const label0 = async () => {
+          await page.waitForTimeout(600);
+          const text = (await page.locator('[aria-label="Account balance"]').innerText()).trim();
+          if (text === ': Amt') return 0;
+          const m = /^(\d+\.\d{2}) : (Cr|Dr) Amt$/.exec(text);
+          assert.ok(m, `label text ${text}`);
+          return (m[2] === 'Cr' ? 1 : -1) * Number(m[1]);
+        };
+        const ordNo = await createOrder(page, { advance: 800 });
+        // Entry times have one-second resolution and the label reads strictly before the screen's clock.
+        await page.waitForTimeout(1200);
+        await openCancel(page);
+        await pickOrder(page, 1, ordNo);
+        const open = await label0();
+        const saved = await (async () => {
+          await setAmount(page, 'AdjAmt', 1, 800);
+          const response = await save(page);
+          assert.equal(response.status(), 201, await response.text());
+          return String((await response.json()).vchNo).padStart(5, '0');
+        })();
+        await page.waitForTimeout(1200);
+        await openCancel(page);
+        await load(page, saved);
+        const reopened = await label0();
+        // The independent expectation: the customer's Cr minus Dr strictly before the voucher's own entry time.
+        const expected = (
+          await ctx.rows(
+            `SELECT coalesce(sum(coalesce("CR_AMT",0)-coalesce("DR_AMT",0)),0)::float v FROM "AC_DATA"
+              WHERE tenant_id=$1 AND btrim("AC_CODE")=$2
+                AND "CO_YEAR"=(SELECT min("CO_YEAR") FROM "SL_ORD_ADJ" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$3)
+                AND "ENTRY_TIME" < (SELECT min("VCH_TIME") FROM "SL_ORD_ADJ" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$3)`,
+            CUSTOMER.code,
+            saved,
+          )
+        )[0].v;
+        assert.equal(
+          reopened,
+          Math.round(expected * 100) / 100,
+          `label ${reopened} expected ${expected}`,
+        );
+        assert.equal(reopened, open, 'the same opening before and after the voucher is saved');
+        return {
+          observation: `customer opening ${open} before saving, ${reopened} on reopening ${saved}`,
+          expected: 'Cr minus Dr before the voucher time',
         };
       },
     ),

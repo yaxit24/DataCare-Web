@@ -9,7 +9,7 @@ source of truth — if they differ, the plan wins.
 | Port slot | 9 — `PARITY_TEST_PORT=55690`, `PARITY_API_PORT=55691`, `PARITY_WEB_PORT=55692`, `PARITY_TEST_PROJECT=wp-v1` |
 | Depends on | WP-A2 and WP-X1 merged (adopt the shared shell and save guards) ([`ORDER.md`](ORDER.md)) |
 | Files you own | `modules/finance/cashBank*`, `PaymentForm.tsx` |
-| Closes | B08, B09, G20, G21, U11 |
+| Closes | B08, B09, G20, G21, U11, B38, G60, B104, B105, B106, B107, G101, G102 |
 
 ## Context (read once)
 
@@ -29,6 +29,14 @@ source of truth — if they differ, the plan wins.
 |  [ ] G20 | Bank Received / Payment            | Per-row Chq No, Clearing Dt, Charges, Kasar, Remark in the grid (API already supports them)                                                                                          | M    | WP-V1 |
 |  [ ] G21 | Cash/Bank                          | Saved-voucher cheque print (ChqPrint<book>) after reopening                                                                                                                          | S    | WP-V1 |
 |  [ ] U11 | Print copy labels (CUSTOMER COPY / ACCOUNT COPY) cannot be chosen in the UI although the API accepts `copy`.                                                                                                                                                                                                                                                                                                              | TR_CASH.cs:3283-3300                                            | S                               | WP-V1                 |
+|  [ ] B38 | **Voucher No shows a fixed placeholder, not the next number.** Cash/Bank (`PaymentForm.tsx:281` `placeholder="00001"`) still shows 00001 after receipt 00001 is saved and after reload; Sales shows `auto` and `00001` in two boxes. Desktop shows the book's next number on load and after each save. Check every voucher form. | business test 1 Dec | S | WP-V1, WP-T3 (each lane its screen) |
+|  [ ] G60 | Cash Received / Payment (single-line) | No narration box in single-line mode (only multi-line rows have Remark). Desktop TR_CASH always carries the row description CASH_DATA.IT_DESC (kept even in DELETE_DATA, TR_CASH.cs:3217); receipts saved in single mode have none. | S | WP-V1 |
+|  [ ] B104 | **Cash Received multi-line: New keeps the loaded rows** (parties, amounts, kasar, remarks) and leaves Save enabled, so one click posts the old voucher again under a new number (`PaymentForm.tsx:90-132,519-540`). Desktop `CLEAR_DATA` clears every control and recreates a blank grid (TR_CASH.cs:2605-2673). **High.** | Mac QA 1 Dec | S | WP-V1 |
+|  [ ] B105 | Cash/Bank: line remarks are saved in CASH_DATA.IT_DESC but **no REMARK_DATA row** is written, so Ledger Detail shows a blank remark. Desktop calls `Ac_Tax.Vch_Remark(...,3)` after every Cash/Bank save (TR_CASH.cs:3071-3091; Ac_Tax.cs:686-694). | Mac QA 1 Dec | S | WP-V1 |
+|  [ ] B106 | **Bank Received / Bank Payment post to whatever bank the operator picks**, not the book's settlement account: the menus keep the generic RCT/PAY books (slot 1 = CASH) and the picked bank (100205) goes into CASH_DATA.REC_AC_CODE and every settlement leg (`cashBank.ts:394-398,460-488`). Desktop opens a configured BANK REC / BANK PAY book (MDI_FORM.cs:8052-8099) and Bank_Ledr always takes the settlement account from BOOK_DETL slot 1 (Ac_Ledr.cs:585-610); TR_CASH never writes REC_AC_CODE (TR_CASH.cs:3016-3062). **High.** | Mac QA 1 Dec | M | WP-V1 |
+|  [ ] B107 | Cash Received F1 collapses a multi-line voucher to one row with an understated total (₹1,000 for ₹1,500), and F1 is unavailable after a voucher is loaded in multi-line mode (`PaymentForm.tsx:573-584`). Desktop help lists every CASH_DATA line with party, address, description, user, amount, kasar (TR_CASH.cs:3406-3434). | Mac QA 1 Dec | S | WP-V1 |
+|  [ ] G101 | Cash/Bank, Fine Jv | Save does not start the print: desktop clears and calls BtnPrint_Click after every save (TR_CASH.cs:3098-3104; TR_CONTRA.cs:2897-2903), then applies print rights and print/preview settings. Contra already does. | S | WP-V1, WP-V2 (follow-up) |
+|  [ ] G102 | Cash/Bank | CASH_DATA has no RE_TRFR column and the writer sets only DATA_TRFR (`cashBank.ts:468-496`); desktop writes RE_TRFR 'Y' when a transferred voucher is reopened and saved, else 'N' (TR_CASH.cs:3051-3058). (G23 covers Contra/Fine Jv.) | S | WP-V1 |
 
 Items marked `[x]` are already settled (kept for context). Ignore them.
 

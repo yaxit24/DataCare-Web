@@ -7,6 +7,8 @@ import { LookupPicker } from '../../../../components/LookupPicker';
 import { PartyBalance } from '../../../../components/PartyBalance';
 import { useGridKeyboard } from '../../../../components/GridKeyboard';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
+import { useFormRights } from '../../../../lib/formRights';
+import { useOpeningContra } from './useOpeningContra';
 
 /**
  * Party Opening (desktop TR_AC_OPBL). One opening per party: the amount, gold fine and silver fine, each Cr or Dr
@@ -181,6 +183,7 @@ const asForm = (o: Opening): Form =>
       }
     : EMPTY;
 const NO_RIGHTS = 'You Have No Rights.....'; // TR_AC_OPBL.cs:2649, :2864
+const NO_PRINT_RIGHTS = 'You Have No Print Rights.....'; // TR_AC_OPBL.cs:2631-2634
 const messageOf = (e: unknown) =>
   e instanceof ApiError
     ? e.status === 403
@@ -226,6 +229,8 @@ export default function PartyOpeningPage() {
   const [balanceKey, setBalanceKey] = useState(0);
   const [bills, setBills] = useState<Bill[]>([blankBill()]);
   const router = useRouter();
+  useOpeningContra((text) => setMsg({ kind: 'err', text }));
+  const { canPrint } = useFormRights('Cash / Bank/Account Opening Bal');
   const saveRef = useRef<HTMLButtonElement>(null);
   const [billDate, setBillDate] = useState('');
   // Desktop grids are keyboard-driven (TEXT_ENTRY_KeyDown, TR_AC_OPBL.cs:3034-3142): arrows move between cells,
@@ -475,6 +480,16 @@ export default function PartyOpeningPage() {
           <div className="toolbar" style={{ marginTop: 10 }}>
             <button ref={saveRef} className="primary" data-save-mnemonic disabled={busy}>
               {busy ? 'Saving…' : 'Save'}
+            </button>
+            {/* BtnPrint_Click (TR_AC_OPBL.cs:2629-2635) only checks the Print right: it prints nothing. */}
+            <button
+              type="button"
+              className="ghost"
+              onClick={() => {
+                if (!canPrint) setMsg({ kind: 'err', text: NO_PRINT_RIGHTS });
+              }}
+            >
+              Print
             </button>
             <button
               type="button"

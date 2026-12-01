@@ -157,6 +157,9 @@
         "web/apps/api/src/modules/finance/contraList.ts",
         "web/apps/api/src/modules/finance/contraVoucher.ts",
         "web/apps/api/src/routes/contra.ts",
+        "web/apps/api/src/modules/finance/acBalance.ts",
+        "web/apps/web/components/AcBalanceLabel.tsx",
+        "web/apps/web/lib/acBalance.ts",
         "web/apps/api/src/modules/finance/lifecycle.ts",
         "web/apps/api/src/modules/vouchers/list.ts"
       ]
@@ -167,7 +170,10 @@
         "web/apps/api/src/modules/finance/fineJv.ts",
         "web/apps/api/src/modules/finance/lifecycle.ts",
         "web/apps/api/src/modules/finance/contraVoucher.ts",
-        "web/apps/api/src/routes/fineJv.ts"
+        "web/apps/api/src/routes/fineJv.ts",
+        "web/apps/api/src/modules/finance/acBalance.ts",
+        "web/apps/web/components/AcBalanceLabel.tsx",
+        "web/apps/web/lib/acBalance.ts"
       ]
     },
     "salesOrder": {
@@ -197,7 +203,12 @@
         "web/apps/api/src/modules/sales/orderCancel.ts",
         "web/apps/api/src/modules/sales/orderCancelTags.ts",
         "web/apps/api/src/modules/sales/orderCancelPrint.ts",
-        "web/apps/api/src/routes/orderCancel.ts"
+        "web/apps/api/src/routes/orderCancel.ts",
+        "web/apps/api/src/modules/sales/orderCancelList.ts",
+        "web/apps/api/src/modules/finance/acBalance.ts",
+        "web/apps/web/components/AcBalanceLabel.tsx",
+        "web/apps/web/components/OrderCancelF1List.tsx",
+        "web/apps/web/lib/acBalance.ts"
       ]
     },
     "balanceTransfer": {
@@ -212,7 +223,9 @@
     "partyOpening": {
       "covers": [
         "web/apps/web/app/(app)/txn/ac-opbl/page.tsx",
+        "web/apps/web/app/(app)/txn/ac-opbl/useOpeningContra.ts",
         "web/apps/api/src/modules/finance/partyOpening.ts",
+        "web/apps/api/src/modules/finance/partyOpeningContra.ts",
         "web/apps/api/src/routes/partyOpening.ts"
       ]
     },
@@ -264,6 +277,7 @@
     "employeeMaster": {
       "covers": [
         "web/apps/web/app/(app)/masters/employees/page.tsx",
+        "web/apps/web/app/(app)/masters/employees/NewAccountDialog.tsx",
         "web/apps/api/src/modules/masters/employeeMaster.ts",
         "web/apps/api/src/routes/employeeMaster.ts",
         "web/packages/core/src/vbVal.ts"

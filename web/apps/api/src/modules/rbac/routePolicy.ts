@@ -18,8 +18,7 @@ const PUBLIC = new Set([
   'GET /health',
   'GET /ready',
   // Development-only visual test harness registered by server.ts when NODE_ENV !== 'production'.
-  // The onRoute hook fails closed on any unmapped route, so without this entry the API cannot boot
-  // outside production at all.
+  // The onRoute hook fails closed on any unmapped route: without this entry the API cannot boot.
   'GET /',
   'POST /auth/login',
   // Refresh/logout must remain callable after an access token expires. Their handlers validate and
@@ -86,7 +85,6 @@ export const MASTER_FORM_BY_NAME: Readonly<Record<string, string>> = {
   'ac-groups': 'Masters/Account Group',
   trade: 'Masters/Trade Master',
 };
-
 const formRoutes = new Map<string, string>();
 const route = (form: string, paths: readonly string[]): void => {
   if (!getFormEntry(form)) throw new Error(`route policy references unknown form: ${form}`);
@@ -321,6 +319,7 @@ route('Sales/Order Cancel', [
   'GET /sales-orders/:vchNo/adjustment',
   'GET /order-cancel/pending-orders',
   'GET /order-cancel/defaults',
+  'GET /order-cancel/list',
   'POST /order-cancel',
   'GET /order-cancel/:vchNo',
   'PUT /order-cancel/:vchNo',
@@ -506,6 +505,7 @@ route('Cash / Bank/Account Opening Bal', [
   'GET /ac-opbl',
   'GET /ac-opbl/:acCode',
   'POST /ac-opbl',
+  'POST /ac-opbl/contra-opening',
   'DELETE /ac-opbl/:acCode',
 ]);
 route('Cash / Bank/Fine JV (metal transfer)', [

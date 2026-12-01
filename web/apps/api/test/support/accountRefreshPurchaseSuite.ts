@@ -36,6 +36,13 @@ export function purchaseRefreshSuite(tenant: string) {
     beforeEach(async () => {
       await wipe();
       await exec(`INSERT INTO "CO_SET"(tenant_id,"CO_CODE","PURC_WITH_LBR") VALUES ($1,'01','Y')`);
+      // X01 (WP-X1): the shared save guards read the year's dates; every desktop session has its YEAR_MAST row.
+      await exec(
+        `INSERT INTO "YEAR_MAST"(tenant_id,"CO_CODE","CO_YEAR","OP_DATE","CL_DATE") VALUES ($1,'01',$2,$3,$4)`,
+        scope.coYear,
+        `${y}-04-01`,
+        `${y + 1}-03-31`,
+      );
       await exec(
         `INSERT INTO "CO_SET_NEW"(tenant_id,"CO_CODE","PR_TDS_TAX","PURC_WITH_HMTAX","TOT_AMT_ROF") VALUES ($1,'01','N','Y',0)`,
       );

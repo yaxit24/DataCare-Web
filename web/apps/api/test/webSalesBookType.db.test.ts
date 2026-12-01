@@ -111,6 +111,13 @@ const slotInsert = slotSql.slice(
     await wipe();
     for (const co of ['01', '02']) {
       await seedCompany(runtime, tenantId, co, { coName: `Book Type ${co}`, lcCode: '01' });
+      // X01 (WP-X1): the sales below are dated in 2024-2025; the save guards read that year's dates.
+      await exec(
+        `INSERT INTO "YEAR_MAST"(tenant_id,"CO_CODE","CO_YEAR","OP_DATE","CL_DATE") VALUES ($1,$2,$3,'2024-04-01','2025-03-31')`,
+        tenantId,
+        co,
+        YEAR,
+      );
       await exec(
         `INSERT INTO "GROUP_MAST"(tenant_id,"CO_CODE","GR_CODE","GR_NAME","SALE_AC") VALUES ($1,$2,'GW','Gold','SALES')`,
         tenantId,
