@@ -6,9 +6,11 @@ import { changedTables, tenantFingerprint } from '../faults.mjs';
 /**
  * Feature: Company → Data Refresh (desktop MS_UPDATE).
  *
- * PR-1 deliberately proves only Approval Adj as a complete writer. Account and Stock expose exact proven
- * partial anomaly counts but cannot apply the unproved builder graphs. Field Update runs its two class-a repairs; Old Field awaits the
- * PR-2 statement classification. Image Data is schema architecture, not a runtime DDL operation on the web.
+ * Approval Adj, Field Update and Image Data apply. Account checks and repairs one voucher family at a time. Stock is a
+ * partial check by area (WP-D3, G47): it lists the vouchers whose stock rows differ from what the desktop's builders
+ * would write, says what it does not check, and writes nothing (it is read over GET). Old Field reports its
+ * statement-by-statement sorting and what has not been checked (G48). An applied Account, Approval Adj or Field Update
+ * run can be undone from the history (G48).
  */
 const as = (user, slot) => ({
   user,
@@ -58,7 +60,22 @@ const PADDED_YEAR = `${YEAR} `;
 const WRONG_YEAR = `${startYear - 1}-${startYear}`;
 const apiPath = (response) => new URL(response.url()).pathname;
 const isApi = (response, suffix) => apiPath(response) === `/api${suffix}`;
+/** A pure check (Stock, Old Field) is read over GET, so looking at it writes nothing; the others post a preview. */
+const CHECKS = new Set(['data-refresh-stock', 'data-refresh-old-field']);
+const previewPath = (id) =>
+  CHECKS.has(id) ? `/utilities/data-refresh/checks/${id}` : `/utilities/data-refresh/${id}/preview`;
 const exec = (ctx, sql, ...params) => ctx.owner.$executeRawUnsafe(sql, ctx.tenantId, ...params);
+
+/** The desktop reference size (docs/handbook/web/testing.md): the new panels must fit it without sideways scrolling. */
+async function atDesktopSize(page) {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  return async () => {
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    assert.ok(overflow <= 0, `the page scrolls sideways by ${overflow}px at 1366x768`);
+  };
+}
 
 async function openScreen(page) {
   await page.goto('/dashboard');
@@ -473,7 +490,7 @@ async function checkFamily(page, family) {
   return response.json();
 }
 
-async function accountFamilyLifecycle(ctx, family) {
+async function accountFamilyLifecycle(ctx, family, after) {
   const spec = ACCOUNT_FAMILIES[family];
   const operation = `data-refresh-account-${family}`;
   const { page } = await ctx.session(as(USERS.admin.user, operation));
@@ -532,7 +549,7 @@ async function accountFamilyLifecycle(ctx, family) {
     );
     assert.deepEqual(first.diffs, [{ table: 'AC_DATA', insert: 0, update: 1, delete: 0 }]);
     const row = page.locator(`tr[data-voucher="${coBook}/${vchNo}"]`);
-    await row.getByText('AC_DATA: 0 missing, 0 extra, 1 changed (DR_AMT)').waitFor();
+    await row.getByText('Ledger: 0 missing, 0 extra, 1 changed (DR_AMT)').waitFor();
     if (!spec.applies) {
       // Preview-only family: the screen says so, offers no Apply, and a direct apply changes nothing.
       await page.getByText(/Apply not available until verified/).waitFor();
@@ -579,6 +596,7 @@ async function accountFamilyLifecycle(ctx, family) {
       operation,
     );
     assert.equal(Number(run.n), 1);
+    if (after) await after({ page, vchNo, coBook, writer, repaired, checksum, operation });
     return { vchNo, first, applied, second, writer, repaired };
   } finally {
     await ctx.owner.$transaction(async (tx) => {
@@ -654,13 +672,22 @@ export const dataRefresh = {
         await openScreen(page);
         for (const caption of captions) {
           const [response] = await Promise.all([
-            page.waitForResponse((value) => apiPath(value).endsWith('/preview')),
+            // Stock and Old Field are read over GET (.../checks/<id>), the other four post a preview.
+            page.waitForResponse(
+              (value) =>
+                apiPath(value).endsWith('/preview') ||
+                /\/utilities\/data-refresh\/checks\/[\w-]+$/.test(apiPath(value)),
+            ),
             page.getByRole('button', { name: caption, exact: true }).click(),
           ]);
           assert.equal(response.status(), 200, `${caption}: ${await response.text()}`);
           await page.getByRole('heading', { name: `${caption} preview`, exact: true }).waitFor();
         }
-        return { observation: 'all six actions produced audited previews', expected: captions };
+        return {
+          observation:
+            'all six actions produced a preview; the two pure checks (Stock, Old Field) were read over GET and recorded nothing',
+          expected: captions,
+        };
       },
     ),
     C(
@@ -750,7 +777,7 @@ export const dataRefresh = {
         await openScreen(page);
         for (const [id, caption] of previewOnlyOperations) {
           const [response] = await Promise.all([
-            page.waitForResponse((value) => isApi(value, `/utilities/data-refresh/${id}/preview`)),
+            page.waitForResponse((value) => isApi(value, previewPath(id))),
             page.getByRole('button', { name: caption, exact: true }).click(),
           ]);
           assert.equal(response.status(), 200, `${caption}: ${await response.text()}`);
@@ -785,7 +812,7 @@ export const dataRefresh = {
         const image = await imageResponse.json();
         assert.equal(image.applyAvailable, true);
         assert.equal(image.clean, true);
-        assert.match(image.samples.join('\n'), /TAG_IMAGE_DATA has CO_CODE, LC_CODE, TAG_NO/);
+        assert.match(image.samples.join('\n'), /tag image storage is ready/);
         await page.getByText('No records need adjustment.', { exact: true }).waitFor();
         assert.equal(await page.getByText(/Preview only:/).count(), 0);
         // Field Update is no longer a preview-only classification: its two class-a repairs
@@ -1172,13 +1199,13 @@ export const dataRefresh = {
           const preview = await previewResponse.json();
           const mine = preview.samples.filter(
             (line) =>
-              line.startsWith(`AC_MAST ${here.code}:`) || line.startsWith(`AC_MAST ${there.code}:`),
+              line.startsWith(`Account ${here.code}:`) || line.startsWith(`Account ${there.code}:`),
           );
           assert.deepEqual(
             mine.sort(),
             [
-              `AC_MAST ${here.code}: main group Z -> M1; defaulter blank -> N`,
-              `AC_MAST ${there.code}: defaulter blank -> N`,
+              `Account ${here.code}: main group Z should be M1; defaulter flag is blank and should be N`,
+              `Account ${there.code}: defaulter flag is blank and should be N`,
             ].sort(),
           );
           await page.getByRole('heading', { name: 'Field Update preview', exact: true }).waitFor();
@@ -1237,7 +1264,8 @@ export const dataRefresh = {
             .getByText('Approval Refersh Process Complete.', { exact: true })
             .innerText();
           const history = await page.getByRole('table').last().innerText();
-          assert.match(history, /approval-reconcile/);
+          assert.match(history, /Approval Adj/);
+          assert.match(history, /Applied/);
           return { observation: `${text}; history rendered`, expected: text, output: history };
         }),
     ),
@@ -1319,17 +1347,326 @@ export const dataRefresh = {
       'MS_UPDATE.cs:2334-2669; playbook J23',
       'Partly built: per the owner decision of 27 Nov 2026 Account is check-and-repair per voucher family, and Contra and Fine Jv apply (case account.contra-check-and-repair) and Cash/Bank apply too after its real desktop replay check (case account.cash-bank-check-and-repair); the other families remain. The desktop Account button deletes AC_DATA, ROJ_MEL_DATA, TAX_DATA, DHRN_DATA and re-posts every voucher of the year through about 120 builder methods (Ac_Ledr 55, Ac_Rojmel 44, Ac_Tax 48; MS_UPDATE.cs:2401-2663). The web writes those rows inside each voucher save with its own posting rules, so an equal rebuild needs a per-voucher-type re-posting engine the web does not have. D-REF-3 (owner, 2 Nov 2026) says ship preview-only when the effect cannot be reproduced exactly. The proven prefix (book flags, clearing dates, bank reconciliation) is applied by the advanced operation ledger-normalise, covered by dataRepair.db.test.ts. Owner question: approve a re-posting engine, or accept preview-only for good.',
     ),
-    blocked(
-      'journey.stock-full-builder',
+    C(
+      'stock.check-by-area',
       'T18',
-      'MS_UPDATE.cs:2671-3047; playbook J23',
-      'Not built, and not an external limit: StockRefresh deletes MAIN_STOCK, LOT_DETL, DM_DATA and DM_KR_DATA and rebuilds them through about 70 Ac_Stock builder methods (MS_UPDATE.cs:2852-3047). The web writes stock rows in each voucher save, so an equal rebuild needs a re-posting engine for every voucher type. D-REF-3 says ship preview-only when the effect cannot be reproduced exactly. The proven prefix (missing tag fine weight) is applied by the advanced operation stock-fine-refresh. Owner question: approve a stock re-posting engine, or accept preview-only for good.',
+      'read-only',
+      'MS_UPDATE.cs:2671-3047 StockRefresh; Purc_Stk Ac_Stock.cs:141-143: the check lists a voucher whose stock rows differ from what the desktop builder would write, says what it does not check, and writes nothing',
+      async (ctx) => {
+        const date = `${startYear}-06-10`;
+        const cleanup = async () => {
+          for (const table of ['MAIN_STOCK', 'PR_DETL'])
+            await exec(ctx, `DELETE FROM "${table}" WHERE tenant_id=$1 AND "CO_BOOK"='ZS1'`);
+          await exec(ctx, `DELETE FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='ZS1'`);
+        };
+        await cleanup();
+        try {
+          await exec(
+            ctx,
+            `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","BOOK_SNAME","MAIN_BOOK","BOOK_INOUT","CUR_USE","DATA_TYPE")
+             VALUES ($1,'01','01','ZS1','Stock check book','ZPR','PURCHASE','I','Y','A')`,
+          );
+          await exec(
+            ctx,
+            `INSERT INTO "PR_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","VCH_DATE","IT_CODE","TAG_NO","WITH_STOCK","ITM_PCS","ITM_GWT","ITM_NWT")
+             VALUES ($1,'01','01',$2,'ZS1','ZS001',1,$3::date,'G','N','Y',1,2,1.9)`,
+            YEAR,
+            date,
+          );
+          await exec(
+            ctx,
+            `INSERT INTO "MAIN_STOCK"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","ISR_NO","VCH_DATE","IT_CODE","TAG_NO","TR_TYPE","ITM_SIGN","ITM_NWT")
+             VALUES ($1,'01','01',$2,'ZS1','ZS001',1,1,$3::date,'G','N','P','+',9)`,
+            YEAR,
+            date,
+          );
+          const { page } = await ctx.session(as(USERS.admin.user, 'data-refresh-stock-check'));
+          const fits = await atDesktopSize(page);
+          await openScreen(page);
+          const before = await tenantFingerprint(ctx);
+          const [response] = await Promise.all([
+            page.waitForResponse((value) => isApi(value, previewPath('data-refresh-stock'))),
+            page.getByRole('button', { name: 'Stock', exact: true }).click(),
+          ]);
+          assert.equal(response.request().method(), 'GET', 'a check is read, not posted');
+          assert.equal(response.status(), 200, await response.text());
+          const preview = await response.json();
+          assert.equal(preview.applyAvailable, false);
+          const purchase = preview.detail.stock.areas.find((a) => a.area === 'purchase');
+          assert.equal(purchase.summary.differs, 1);
+          assert.deepEqual(
+            purchase.vouchers.map((v) => [v.coBook, v.vchNo, v.status]),
+            [['ZS1', 'ZS001', 'differs']],
+          );
+          // The result says it is partial, and what it leaves out, in the API and on the screen.
+          assert.deepEqual(preview.detail.stock.coverage.builders, {
+            total: 74,
+            checked: 13,
+            notChecked: 61,
+          });
+          await page.getByRole('heading', { name: 'Stock check by area', exact: true }).waitFor();
+          const row = page.locator('tr[data-area="purchase"]');
+          assert.equal((await row.locator('td[data-status="differs"]').innerText()).trim(), '1');
+          await row.getByRole('button', { name: 'Show the Purchase vouchers' }).click();
+          const voucher = page.locator('tr[data-voucher="ZS1/ZS001"]');
+          await voucher.waitFor();
+          assert.match(await voucher.innerText(), /Differs/);
+          assert.match(await voucher.innerText(), /net weight/);
+          const coverage = page.locator('[data-testid="stock-coverage"]');
+          await coverage.getByRole('heading', { name: 'Not checked', exact: true }).waitFor();
+          assert.match(
+            await coverage.innerText(),
+            /This check is not complete\. It reads 13 of the 74 steps/,
+          );
+          await coverage.getByText(/61 steps are not checked/).click();
+          await coverage.getByText(/Karigar issue: not built into this check yet/).waitFor();
+          await coverage.getByText(/corrections the desktop makes first are not applied/).click();
+          await coverage.getByText(/Table code of sale lines/).waitFor();
+          await fits();
+          // The screen shows plain words, never a source file or a table name.
+          const text = await page.locator('main[aria-busy]').innerText();
+          assert.doesNotMatch(text, /MS_UPDATE|Ac_Stock|\.cs:\d|MAIN_STOCK|PR_DETL|builder/);
+          await page.getByText(/Preview only:/).waitFor();
+          assert.equal(
+            await page.getByRole('button', { name: 'Apply Stock', exact: true }).count(),
+            0,
+          );
+          // Looking at the check wrote nothing: not a business row, not a run record.
+          assert.deepEqual(changedTables(before, await tenantFingerprint(ctx)), []);
+          return {
+            observation:
+              'Stock listed the purchase voucher ZS1/ZS001 as differing in net weight, said it reads 13 of 74 steps and named the rest, offered no Apply, and wrote no row at all',
+            expected: { area: 'purchase', differs: 1, checked: 13, of: 74 },
+          };
+        } finally {
+          await cleanup();
+        }
+      },
     ),
-    blocked(
-      'journey.old-field-classification',
+    C(
+      'old-field.classification-report',
       'T18',
-      'MS_UPDATE.cs:9412-33074; D-REF-3',
-      'Not done, and not an external limit: Old Field is about 22,900 lines, 1,570 statements (826 ALTER, 493 INSERT, 429 UPDATE, 51 CREATE) that D-REF-3 requires to be classified one by one (a repair, b anomaly query returning 0, c migration loader) before anything is built. Field Update was classified this way in orchestration/work/WP-24/field-update.md (520 statements); Old Field has no such table yet. Until it exists the button stays a classification preview with no Apply.',
+      'read-only',
+      'MS_UPDATE.cs:9412-32332 btnFildUpdate2_Click: 1,768 statements sorted one by one (D-REF-3); 424 that touch data are reported as not checked, and nothing is claimed about the web data',
+      async (ctx) => {
+        const { page } = await ctx.session(as(USERS.admin.user, 'data-refresh-old-field'));
+        const fits = await atDesktopSize(page);
+        await openScreen(page);
+        const before = await tenantFingerprint(ctx);
+        const [response] = await Promise.all([
+          page.waitForResponse((value) => isApi(value, previewPath('data-refresh-old-field'))),
+          page.getByRole('button', { name: 'Old Field', exact: true }).click(),
+        ]);
+        assert.equal(response.request().method(), 'GET', 'a check is read, not posted');
+        assert.equal(response.status(), 200, await response.text());
+        const preview = await response.json();
+        assert.deepEqual(preview.diffs, []);
+        assert.equal(preview.applyAvailable, false);
+        await page
+          .getByText(/1,768 statements/)
+          .first()
+          .waitFor();
+        await page.getByText(/424 statements have not been checked against your data/).waitFor();
+        await fits();
+        await page.getByText(/Preview only:/).waitFor();
+        assert.equal(
+          await page.getByRole('button', { name: 'Apply Old Field', exact: true }).count(),
+          0,
+        );
+        const text = await page.locator('main[aria-busy]').innerText();
+        assert.doesNotMatch(text, /MS_UPDATE|classification-pending|milestone|btnFildUpdate/);
+        // The Old Field result claims nothing about the data: no "none needed" in its own panel.
+        const panel = await page.locator('section[aria-labelledby="preview-heading"]').innerText();
+        assert.doesNotMatch(panel, /None of them needs|cannot occur|not needed|no repair/i);
+        assert.deepEqual(changedTables(before, await tenantFingerprint(ctx)), []);
+        return {
+          observation:
+            'Old Field sorted what the desktop button would do, in plain words, said which 424 statements are not checked against the data, and wrote no row at all',
+          expected: { statements: 1768, notChecked: 424 },
+        };
+      },
+    ),
+    C(
+      'history.undo-account-repair',
+      'T07',
+      'mutation',
+      'Undo of an applied Account repair (G48): the rows MS_UPDATE.cs:2334-2398 replaced are put back exactly; Contra_Ledr Ac_Ledr.cs:840-848',
+      async (ctx) => {
+        let proof;
+        const result = await accountFamilyLifecycle(
+          ctx,
+          'contra',
+          async ({ page, vchNo, coBook, writer, repaired, checksum, operation }) => {
+            assert.deepEqual(repaired, writer);
+            const damagedRows = (
+              await ctx.rows(
+                `SELECT "DR_AMT"::float d FROM "AC_DATA" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3 AND "DR_AMT"<>0`,
+                coBook,
+                vchNo,
+              )
+            ).map((r) => r.d);
+            const fits = await atDesktopSize(page);
+            const undoButton = page.getByRole('button', {
+              name: /^Undo the Account: contra repair/,
+            });
+            await undoButton.first().waitFor();
+            await undoButton.first().click();
+            await page.getByRole('heading', { name: 'Undo the Account: contra repair' }).waitFor();
+            assert.equal(
+              await page.getByRole('button', { name: 'Undo this repair' }).isDisabled(),
+              true,
+            );
+            await fits();
+            await page.locator('#undo-reason').fill('put the postings back as they were');
+            await page.locator('#undo-confirmation').fill(`undo ${operation} 01`);
+            await page.locator('#undo-backup').fill(checksum);
+            await page.locator('#undo-password').fill(process.env.FEATURE_E2E_PASSWORD ?? '');
+            const [undoResponse] = await Promise.all([
+              page.waitForResponse((value) =>
+                /\/utilities\/data-refresh\/runs\/\d+\/undo$/.test(apiPath(value)),
+              ),
+              page.getByRole('button', { name: 'Undo this repair' }).click(),
+            ]);
+            assert.equal(undoResponse.status(), 200, await undoResponse.text());
+            await page.getByText(/repair was undone/).waitFor();
+            const restored = (
+              await ctx.rows(
+                `SELECT "DR_AMT"::float d FROM "AC_DATA" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3 AND "DR_AMT"<>0`,
+                coBook,
+                vchNo,
+              )
+            ).map((r) => r.d);
+            assert.notDeepEqual(restored, damagedRows, 'the undo changed the repaired amount');
+            assert.equal(restored.length, damagedRows.length);
+            // The state before the repair: the amounts the writer posted, each raised by the damage of 1.
+            const byValue = (x, y) => x - y;
+            const writerAmounts = writer.AC_DATA.map((row) => Number(row.r.DR_AMT)).filter(
+              (n) => n !== 0,
+            );
+            assert.deepEqual(
+              restored.map(Number).sort(byValue),
+              writerAmounts.map((n) => n + 1).sort(byValue),
+              `restored ${JSON.stringify(restored)} damaged ${JSON.stringify(damagedRows)} writer ${JSON.stringify(writerAmounts)}`,
+            );
+            const historyPanel = page.locator('section[aria-labelledby="history-heading"]');
+            await historyPanel.getByText('Undone', { exact: true }).first().waitFor();
+            const history = await historyPanel.innerText();
+            assert.match(history, /Undone/);
+            assert.equal(await undoButton.count(), 0, 'an undone run offers no second undo');
+            proof = { restored, damagedRows };
+          },
+        );
+        return {
+          observation: `Contra ${result.vchNo}: the repair was undone from the history; the repaired rows were replaced by the rows it had replaced, and the run shows Undone`,
+          expected: proof.restored,
+          database: proof,
+          downstream: 'a second undo is not offered',
+        };
+      },
+    ),
+    C(
+      'history.undo-field-update',
+      'T07',
+      'mutation',
+      'Undo of an applied Field Update (G48): AC_MAST.AC_MAIN_GR (MS_UPDATE.cs:7214) and DEFAULTER_AC (MS_UPDATE.cs:8608) go back to the values the apply replaced',
+      async (ctx) => {
+        const accounts = () =>
+          ctx.rows(
+            `SELECT row_id::text id,"AC_CODE" code,"LC_CODE" lc,"AC_GR" gr,"AC_MAIN_GR" mg,"DEFAULTER_AC" df
+               FROM "AC_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' ORDER BY row_id`,
+          );
+        const original = await accounts();
+        const target = original
+          .filter((row) => row.lc === '01')
+          .sort((x, y) => (x.code < y.code ? -1 : 1))[0];
+        assert.ok(target, 'an account in the session location');
+        try {
+          await exec(
+            ctx,
+            `INSERT INTO "AC_GROUP"(tenant_id,"CO_CODE","AC_GR","AC_MAIN_GR") VALUES ($1,'01','DRU','M2')`,
+          );
+          await exec(
+            ctx,
+            `UPDATE "AC_MAST" SET "AC_GR"='DRU',"AC_MAIN_GR"='Z',"DEFAULTER_AC"=NULL
+              WHERE tenant_id=$1 AND row_id=$2::bigint`,
+            target.id,
+          );
+          const before = await accounts();
+          const { page } = await ctx.session(as(USERS.admin.user, 'data-refresh-field-undo'));
+          const fits = await atDesktopSize(page);
+          await openScreen(page);
+          const [previewResponse] = await Promise.all([
+            page.waitForResponse((value) =>
+              isApi(value, '/utilities/data-refresh/data-refresh-field-update/preview'),
+            ),
+            page.getByRole('button', { name: 'Field Update', exact: true }).click(),
+          ]);
+          assert.equal(previewResponse.status(), 200, await previewResponse.text());
+          const [applyResponse] = await Promise.all([
+            page.waitForResponse((value) =>
+              isApi(value, '/utilities/data-refresh/data-refresh-field-update/apply'),
+            ),
+            page.getByRole('button', { name: 'Apply Field Update', exact: true }).click(),
+          ]);
+          assert.equal(applyResponse.status(), 200, await applyResponse.text());
+          const repaired = (await accounts()).find((row) => row.id === target.id);
+          // Main group M2, not the M1 of the other case: an identical preview of an earlier run would be answered as a replay.
+          assert.deepEqual([repaired.mg, repaired.df], ['M2', 'N'], JSON.stringify(repaired));
+
+          // The applied run offers Undo; a Field Update asks for no password or backup.
+          const undoButton = page.getByRole('button', { name: /^Undo the Field Update repair/ });
+          await undoButton.first().click();
+          await page.getByRole('heading', { name: 'Undo the Field Update repair' }).waitFor();
+          assert.equal(await page.locator('#undo-password').count(), 0);
+          assert.equal(
+            await page.getByRole('button', { name: 'Undo this repair' }).isEnabled(),
+            true,
+          );
+          await fits();
+          const [undoResponse] = await Promise.all([
+            page.waitForResponse((value) =>
+              /\/utilities\/data-refresh\/runs\/\d+\/undo$/.test(apiPath(value)),
+            ),
+            page.getByRole('button', { name: 'Undo this repair' }).click(),
+          ]);
+          assert.equal(undoResponse.status(), 200, await undoResponse.text());
+          await page.getByText(/Field Update repair was undone/).waitFor();
+          // Every account is back as it was before the apply, the seeded ones included.
+          const restored = await accounts();
+          assert.deepEqual(
+            restored.filter((row, i) => JSON.stringify(row) !== JSON.stringify(before[i])),
+            [],
+            'accounts that differ from before the apply',
+          );
+          const history = page.locator('section[aria-labelledby="history-heading"]');
+          await history.getByText('Undone', { exact: true }).first().waitFor();
+          return {
+            observation: `${target.code}: main group Z and a blank defaulter flag were repaired to M2 and N, then the undo put Z and the blank flag back; no other account changed`,
+            expected: {
+              repaired: ['M2', 'N'],
+              restored: [before.find((r) => r.id === target.id).mg, null],
+            },
+            database: { before: before.find((r) => r.id === target.id), repaired },
+            downstream: 'History shows the run as Undone',
+          };
+        } finally {
+          for (const row of original)
+            await exec(
+              ctx,
+              `UPDATE "AC_MAST" SET "LC_CODE"=$3,"AC_GR"=$4,"AC_MAIN_GR"=$5,"DEFAULTER_AC"=$6
+                WHERE tenant_id=$1 AND row_id=$2::bigint`,
+              row.id,
+              row.lc,
+              row.gr,
+              row.mg,
+              row.df,
+            );
+          await exec(
+            ctx,
+            `DELETE FROM "AC_GROUP" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "AC_GR"='DRU'`,
+          );
+        }
+      },
     ),
     C(
       'journey.image-semantic-migration',

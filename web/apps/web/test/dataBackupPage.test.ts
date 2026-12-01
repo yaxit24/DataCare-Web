@@ -14,10 +14,12 @@ describe('Data Backup operator page source contract', () => {
     expect(text).toContain('Please Select Path and Try');
     expect(text).toContain('Backup Process Complete.');
     expect(text).toContain('aria-label="Backup recovery limitation"');
-    expect(text).toContain('This integrity-checked JSON company archive does not');
-    expect(text).toContain('replace the production disaster-recovery backup.');
-    expect(text).toContain('DataCare Web provides no operator restore');
-    expect(text).toContain('path for this archive.');
+    // U103: plain wording for the operator, no developer terms.
+    const flat = text.replace(/\s+/g, ' ');
+    expect(flat).toContain(
+      'This file is a copy of your company&apos;s data for safe-keeping. It does not replace the regular backup of the whole system, and it cannot be restored from this screen.',
+    );
+    expect(text).not.toMatch(/JSON|integrity-checked|disaster-recovery/i);
     expect(text).not.toMatch(/>\s*(Restore|Dattach)\s*</i);
     expect(text).not.toMatch(/can be restored|restorable|disaster-recovery ready/i);
     expect(text).not.toMatch(/logical-restore|server path|registry/i);
