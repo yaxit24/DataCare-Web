@@ -376,6 +376,7 @@ export default function TagOpeningPage() {
   const [vchDesc, setVchDesc] = useState('');
   // U21: cboItType (TR_TAG_OPBL.cs:10137-10146) narrows the item help to Gold, Silver or All items.
   const [itemType, setItemType] = useState<'G' | 'S' | ''>('G');
+  const itemTypeChosen = useRef(false);
   // U17: the stock item's name and balance (TR_TAG_OPBL.cs:12418-12432).
   const [stockItem, setStockItem] = useState<{
     itName: string;
@@ -541,7 +542,8 @@ export default function TagOpeningPage() {
       .then((value) => {
         if (!live) return;
         setSetup(value);
-        setItemType(value.metalType === 'S' ? 'S' : 'G');
+        // The company's metal opens the combo (TR_TAG_OPBL.cs:10140-10147) unless the operator already chose.
+        if (!itemTypeChosen.current) setItemType(value.metalType === 'S' ? 'S' : 'G');
         setLabelFile(value.defaultLabelFile || value.labelFiles?.[0] || '');
       })
       .catch((error) => live && setErr(errorText(error)));
@@ -838,7 +840,10 @@ export default function TagOpeningPage() {
               <select
                 aria-label="Item Type"
                 value={itemType}
-                onChange={(e) => setItemType(e.target.value as 'G' | 'S' | '')}
+                onChange={(e) => {
+                  itemTypeChosen.current = true;
+                  setItemType(e.target.value as 'G' | 'S' | '');
+                }}
               >
                 <option value="G">Gold</option>
                 <option value="S">Silver</option>

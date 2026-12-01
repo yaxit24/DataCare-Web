@@ -81,7 +81,10 @@ export function tagOpeningWpM2Cases(h) {
         await fillTag(page, 1, { gross: '3', net: '3', touch: '91.6' });
         const saved = await saveNew(page);
         try {
-          const shown = await page.getByLabel('Tag no row 1', { exact: true }).inputValue();
+          // The grid is read back after the save; wait for the reopened row to carry the number.
+          const box = page.getByLabel('Tag no row 1', { exact: true });
+          for (let i = 0; i < 50 && !(await box.inputValue()); i++) await page.waitForTimeout(100);
+          const shown = await box.inputValue();
           assert.equal(shown, saved.tagNos[0]);
           const [stored] = await ctx.rows(
             `SELECT "TAG_NO" tag FROM "BAR_DETL" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3`,
@@ -202,7 +205,7 @@ export function tagOpeningWpM2Cases(h) {
              FROM "MAIN_STOCK" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "LC_CODE"='01' AND "IT_CODE"=$2
               AND "VCH_DATE" <= $3::date
               AND "CO_YEAR"=(SELECT "CO_YEAR" FROM "YEAR_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01'
-                              AND $3::date BETWEEN "OP_DATE" AND "CL_DATE" LIMIT 1)`,
+                              AND $3::date BETWEEN "OP_DATE"::date AND "CL_DATE"::date LIMIT 1)`,
           GOLD,
           date,
         );
@@ -224,7 +227,13 @@ export function tagOpeningWpM2Cases(h) {
         assert.equal(await page.getByLabel('Item Type', { exact: true }).inputValue(), 'G');
         await page.getByLabel('Item Type', { exact: true }).selectOption('S');
         const [lookup] = await Promise.all([
-          page.waitForResponse((r) => new URL(r.url()).pathname === '/api/stock/tag-opening/items'),
+          page.waitForResponse((r) => {
+            const url = new URL(r.url());
+            return (
+              url.pathname === '/api/stock/tag-opening/items' &&
+              url.searchParams.get('itType') === 'S'
+            );
+          }),
           page.getByLabel('Item code row 1', { exact: true }).fill(GOLD.slice(0, 1)),
         ]);
         const url = new URL(lookup.url());

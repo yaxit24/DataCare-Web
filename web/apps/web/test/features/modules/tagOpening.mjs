@@ -274,12 +274,13 @@ export const tagOpening = {
         try {
           const [d] = await detl(ctx, OPEN_BOOK, vchNo);
           const [s] = await stock(ctx, OPEN_BOOK, vchNo);
-          assert.equal(shownBefore, '9.16');
-          assert.equal(shownAfter, '9.36');
+          // U29: the Fine column shows "0.000" as every desktop weight and fine does.
+          assert.equal(shownBefore, '9.160');
+          assert.equal(shownAfter, '9.360');
           assert.deepEqual([d.fine, s.fine], [9.36, 9.36]);
           return {
             observation: `grid fine ${shownBefore} → ${shownAfter} with 2% wastage; stored ${d.fine} / ${s.fine}`,
-            expected: '9.16 then 9.36',
+            expected: '9.160 then 9.360',
             database: { detail: d, stock: s },
             downstream: { fine: s.fine },
           };
@@ -507,7 +508,7 @@ export const tagOpening = {
         let release;
         const gate = new Promise((resolve) => (release = resolve));
         const forCode = (url) =>
-          url.pathname === '/api/lookup/items' && url.searchParams.get('q') === GOLD;
+          url.pathname === '/api/stock/tag-opening/items' && url.searchParams.get('q') === GOLD;
         const hold = async (route) => {
           await gate;
           await route.continue();

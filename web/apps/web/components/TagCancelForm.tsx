@@ -48,7 +48,11 @@ import { useBusinessScope } from './BusinessScope';
 import { EntityImagePanel } from './EntityImagePanel';
 import { useGridKeyboard } from './GridKeyboard';
 import { LookupPicker, type LookupRow } from './LookupPicker';
-import SubDetailGrid, { type SubDetailField, type SubDetailRow } from './SubDetailGrid';
+import SubDetailGrid, {
+  isSubDetailRowFilled,
+  type SubDetailField,
+  type SubDetailRow,
+} from './SubDetailGrid';
 import { useVoucherZoom } from '../lib/voucherZoom';
 
 /**
@@ -1025,7 +1029,11 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
             rows={stoneRows.length ? stoneRows : [{}]}
             onRowsChange={(stones) => {
               // TR_TAG_CAN.cs:2014: a stone row removed from the stone grid answers "Record is Deleted....".
-              if (stones.length < stoneRows.length) setStatus('Record is Deleted....');
+              if (
+                stones.filter(isSubDetailRowFilled).length <
+                stoneRows.filter(isSubDetailRowFilled).length
+              )
+                setStatus('Record is Deleted....');
               updateRow(activeIndex, (r) => ({
                 ...r,
                 stones: stones as StoneDraft[],
