@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { businessToday, fiscalYearStart } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
 
 /**
@@ -58,8 +59,7 @@ const label = (page, text) => page.getByLabel(text, { exact: true });
 let day = 0;
 /** A distinct day per case, inside the fixture's current year, so cases never share a saved day. */
 function nextDay() {
-  const now = new Date();
-  const start = now.getMonth() + 1 >= 4 ? now.getFullYear() : now.getFullYear() - 1;
+  const start = fiscalYearStart();
   day += 1;
   return `${start}-08-${String(day).padStart(2, '0')}`;
 }
@@ -275,11 +275,8 @@ async function sessionLocation(page) {
   );
 }
 
-const todayLocal = () => {
-  const now = new Date();
-  const pad = (v) => String(v).padStart(2, '0');
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-};
+/** Today in the shop, the date the screen opens on (fixtures/businessClock.mjs). */
+const todayLocal = () => businessToday();
 const addDays = (iso, n) => {
   const d = new Date(`${iso}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + n);
