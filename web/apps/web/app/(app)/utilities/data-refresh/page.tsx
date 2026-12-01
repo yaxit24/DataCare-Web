@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, get, post } from '../../../../lib/api';
 import { AccountCheck, type AccountFamily } from './AccountCheck';
-import { StockCheck, type StockAreaPage } from './StockCheck';
+import { StockCheck, type StockAreaPage, type StockCoverage } from './StockCheck';
 
 const ORDER = [
   'data-refresh-account',
@@ -31,6 +31,8 @@ interface Operation {
   applyAvailable: boolean;
   blockedReason: string | null;
   completionText: string | null;
+  /** A pure check (Stock, Old Field): read with GET, it records nothing. */
+  check?: boolean;
 }
 interface TableDiff {
   table: string;
@@ -47,7 +49,7 @@ interface Preview {
   diffs: TableDiff[];
   samples: string[];
   clean: boolean;
-  detail?: { stock?: { areas: StockAreaPage[] } };
+  detail?: { stock?: { areas: StockAreaPage[]; coverage?: StockCoverage } };
   authority: {
     confirmation: string | null;
     reason: boolean;
@@ -183,7 +185,10 @@ export default function DataRefreshPage() {
     setPreview(null);
     setMessage(null);
     try {
-      const result = await post<Preview>(`/utilities/data-refresh/${operation.id}/preview`, {});
+      // A pure check is read, not posted: looking at it writes nothing.
+      const result = operation.check
+        ? await get<Preview>(`/utilities/data-refresh/checks/${operation.id}`)
+        : await post<Preview>(`/utilities/data-refresh/${operation.id}/preview`, {});
       setPreview(result);
       if (result.applyAvailable && result.clean) {
         setMessage({ kind: 'ok', text: 'No records need adjustment.' });
@@ -259,8 +264,8 @@ export default function DataRefreshPage() {
       <h1>Data Refresh</h1>
       <p className="muted">
         Each action first shows what it found and changes nothing. Where a repair is possible, you
-        review the result and apply it in one recorded step. Every check and repair is listed under
-        History.
+        review the result and apply it in one recorded step. Every repair, and every undo of one, is
+        listed under History. Looking at a check (Stock, Old Field) records nothing.
       </p>
       <p className="muted">
         All six actions need the Print right of the Data Refresh menu. Without it the screen says
@@ -334,6 +339,11 @@ export default function DataRefreshPage() {
                 ))}
               </tbody>
             </table>
+          ) : active.id === 'data-refresh-stock' ? (
+            <p>
+              No differences found in the areas checked below. The check is not complete: see what
+              is not checked.
+            </p>
           ) : (
             <p>Nothing needs to change.</p>
           )}
@@ -358,7 +368,10 @@ export default function DataRefreshPage() {
             </button>
           )}
           {active.id === 'data-refresh-stock' && preview.detail?.stock && (
-            <StockCheck areas={preview.detail.stock.areas} />
+            <StockCheck
+              areas={preview.detail.stock.areas}
+              coverage={preview.detail.stock.coverage}
+            />
           )}
           {active.id === 'data-refresh-account' && accountFamilies.length > 0 && (
             <AccountCheck families={accountFamilies} disabled={busy !== null} onRun={loadRuns} />
