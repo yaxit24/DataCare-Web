@@ -1,5 +1,6 @@
 'use client';
 import { LookupPicker, type LookupRow } from '../../../../components/LookupPicker';
+import { pickSource, type PickSource } from './partyPick';
 
 /**
  * The Party Code box of Party Opening (tAcCode).
@@ -13,8 +14,9 @@ import { LookupPicker, type LookupRow } from '../../../../components/LookupPicke
  * the web unlocks it with the clear, see desktop-adaptations.md.)
  *
  * The lookup opens no list when it takes the focus: the form opens with the cursor here (:2248), and the desktop shows
- * its help only when Enter finds no account for the code (:2968-3014). It moves no focus after a pick either, the page
- * takes the cursor to the bill grid once the opening has loaded (:3016-3030).
+ * its help only when Enter finds no account for the code (:2968-3014). It moves no focus after a pick either; the page
+ * decides once the opening has loaded, and `from` tells it how the party was chosen: a whole code typed and Enter takes the
+ * cursor to the bill grid (:3015-3030), a party chosen from the list leaves it in Party Code (:3007-3014).
  */
 export function PartyCodeBox({
   value,
@@ -26,8 +28,8 @@ export function PartyCodeBox({
   value: string;
   locked: boolean;
   onChange: (code: string) => void;
-  onPick: (row: LookupRow) => void;
-  /** Enter in the locked box: the desktop reloads the party and enters the grid (:3016-3030). */
+  onPick: (row: LookupRow, from: PickSource) => void;
+  /** Enter in the locked box: the desktop reads the party again and enters the grid (:2959-3030). */
   onEnterLocked: () => void;
 }) {
   if (locked)
@@ -53,7 +55,7 @@ export function PartyCodeBox({
       openOnFocus={false}
       value={value}
       onChange={onChange}
-      onPick={onPick}
+      onPick={(row) => onPick(row, pickSource(value, String(row.code)))}
     />
   );
 }

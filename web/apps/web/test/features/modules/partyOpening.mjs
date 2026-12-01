@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { rollbackMatrix } from '../faults.mjs';
+import { rollbackMatrix, withReadFault } from '../faults.mjs';
 import { FIXTURE_MANIFEST, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 
 /**
@@ -54,6 +54,18 @@ async function focusIs(page, name) {
     return (el?.getAttribute('aria-label') || el?.id || caption) === want;
   }, name);
 }
+/** The same name, read now: for a cursor that must NOT have moved, where waiting for it would only time out. */
+const focusedName = (page) =>
+  page.evaluate(() => {
+    const el = document.activeElement;
+    const caption = el instanceof HTMLButtonElement ? el.textContent.trim() : '';
+    return el?.getAttribute('aria-label') || el?.id || caption;
+  });
+/** The page moves the cursor in an effect after the render that shows the opening: let that run before looking. */
+const settle = (page) =>
+  page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  );
 
 async function openScreen(page) {
   await page.goto('/txn/ac-opbl');
@@ -102,31 +114,31 @@ async function save(page, trigger) {
   ]);
   return response;
 }
-async function enter(page, heads) {
+async function enter(page, heads, code = PARTY.code) {
   await openScreen(page);
-  await pickParty(page, PARTY.code);
+  await pickParty(page, code);
   await fillHeads(page, heads);
   const response = await save(page);
   assert.equal(response.status(), 200, await response.text());
   await page.getByText('Data Are Saved.', { exact: true }).waitFor();
 }
-async function removeOpening(page) {
+async function removeOpening(page, code = PARTY.code) {
   await openScreen(page);
-  const opening = await pickParty(page, PARTY.code);
+  const opening = await pickParty(page, code);
   if (!opening.exists) return;
   const button = page.getByRole('button', { name: 'Delete', exact: true });
   await Promise.all([
-    page.waitForResponse((r) => isApi(r, 'DELETE', `/ac-opbl/${PARTY.code}`)),
+    page.waitForResponse((r) => isApi(r, 'DELETE', `/ac-opbl/${code}`)),
     button.click(),
   ]);
   await page.getByText('Delete Success.', { exact: true }).waitFor();
 }
-const opData = (ctx) =>
+const opData = (ctx, code = PARTY.code) =>
   ctx.rows(
     `SELECT "CO_BOOK" bk, "VCH_NO" vch, coalesce("OP_AMT",0)::float amt, "OP_SIGN" osg, coalesce("FINE_BAL",0)::float g,
             "FINE_SIGN" gsg, coalesce("SL_FINE_BAL",0)::float s, "SL_FINE_SIGN" ssg, "MAIN_USER" mu
        FROM "OP_DATA" WHERE tenant_id=$1 AND "AC_CODE"=$2`,
-    PARTY.code,
+    code,
   );
 const legs = (ctx) =>
   ctx.rows(
@@ -136,7 +148,8 @@ const legs = (ctx) =>
       WHERE a.tenant_id=$1 AND a."CO_BOOK"='000' AND a."VCH_TYPE"='ACOP' AND a."AC_CODE"=$2 ORDER BY a."LEDR_KEY"`,
     PARTY.code,
   );
-// The balance bar's text: Σ(DR−CR) over the party's AC_DATA (DC_Main.MsAcBal), Dr when not negative. Other
+// The balance bar's text: Σ(DR−CR) over the party's AC_DATA (DC_Main.MsAcBal), written as the bar does since U30: two
+// decimals and the side, Dr when positive, and a zero balance with no side (LOpAmt, TR_SALE.cs:14469-14479). Other
 // modules post to the same party in a full run, so the expected text comes from the ledger, not a constant.
 async function balanceText(ctx) {
   const [{ bal }] = await ctx.rows(
@@ -144,7 +157,11 @@ async function balanceText(ctx) {
     PARTY.code,
   );
   const r = Math.round((Number(bal) + 1e-9) * 100) / 100;
-  return `₹${Math.abs(r).toLocaleString('en-IN')} ${r >= 0 ? 'Dr' : 'Cr'}`;
+  const shown = Math.abs(r).toLocaleString('en-IN', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  return r === 0 ? `₹${shown}` : `₹${shown} ${r > 0 ? 'Dr' : 'Cr'}`;
 }
 const legShape = (rows) => rows.map((l) => [l.code, l.dr, l.cr, l.it, l.sg, l.fine]);
 
@@ -155,8 +172,11 @@ export const partyOpening = {
   inputs: [
     'web/apps/web/test/features/faults.mjs',
     'web/apps/web/app/(app)/txn/ac-opbl/page.tsx',
+    'web/apps/web/app/(app)/txn/ac-opbl/BillGrid.tsx',
+    'web/apps/web/app/(app)/txn/ac-opbl/bills.ts',
     'web/apps/web/app/(app)/txn/ac-opbl/billGridKeys.ts',
     'web/apps/web/app/(app)/txn/ac-opbl/PartyCodeBox.tsx',
+    'web/apps/web/app/(app)/txn/ac-opbl/partyPick.ts',
     'web/apps/web/app/(app)/txn/ac-opbl/useOpeningContra.ts',
     'web/apps/web/app/(app)/txn/ac-opbl/useOpeningCursor.ts',
     'web/apps/api/src/modules/finance/partyOpening.ts',
@@ -1110,6 +1130,7 @@ export const partyOpening = {
       async (ctx) => {
         const OTHER = PARTIES.local.code;
         const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
         const amountsOf = (code) =>
           ctx.rows(
             `SELECT coalesce("OP_AMT",0)::float amt FROM "OP_DATA" WHERE tenant_id=$1 AND "AC_CODE"=$2`,
@@ -1172,6 +1193,7 @@ export const partyOpening = {
       'TR_AC_OPBL.cs:3250-3256 MSG_AC_DoubleClick: a row of the opening list loads that party (DISPLAY_DATA) and leaves the cursor in Party Code, which is read-only once an opening is loaded (:2622)',
       async (ctx) => {
         const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
         try {
           await enter(page, { amount: '650', sign: 'D' });
           const row = page
@@ -1421,6 +1443,7 @@ export const partyOpening = {
       'TR_AC_OPBL.cs:2920-2945 TR_AC_OPBL_KeyDown (KeyPreview): Esc closes the form when nothing changed, otherwise leaves the grid and puts the cursor on Save; the cursor is in the grid once the code is entered (:3016-3030)',
       async (ctx) => {
         const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
         await openScreen(page);
         await pickParty(page, PARTY.code);
         await focusIs(page, 'VchNo row 1');
@@ -1441,6 +1464,216 @@ export const partyOpening = {
             'Esc from the grid: Save focused after a change, the screen closed without one',
           expected: 'Esc follows the changed state, from the grid too',
         };
+      },
+    ),
+    // ---- PR 349 review: a failed load, Enter in the locked code, a pick from the help list -------------------------
+    C(
+      'lookup.load-failure-keeps-the-loaded-party',
+      'T14',
+      'mutation',
+      "TR_AC_OPBL.cs:2621-2622 DISPLAY_DATA: the code on the screen is the code of the opening shown (the desktop reads a local database and has no failed read to copy). Web: when the read of the next party fails (a database read fault on OP_DATA), party A stays on screen under A's own code, locked, and Save posts A and leaves B as it was",
+      async (ctx) => {
+        const OTHER = PARTIES.local.code;
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        try {
+          await enter(page, { amount: '480', sign: 'C' }, OTHER);
+          await enter(page, { amount: '900', sign: 'D' });
+          await openScreen(page);
+          await pickParty(page, PARTY.code);
+          const code = page.getByLabel('Party Code', { exact: true });
+          const row = page
+            .getByRole('region', { name: 'Opening list' })
+            .locator('tr', { hasText: OTHER });
+          await row.waitFor();
+          // A's opening is loaded and its code locked, so a row of the opening list is the way to ask for B.
+          const fault = await withReadFault(ctx, 'OP_DATA', async () => {
+            const [response] = await Promise.all([
+              page.waitForResponse((r) => isApi(r, 'GET', `/ac-opbl/${OTHER}`)),
+              row.click(),
+            ]);
+            await page.locator('.msg.err').waitFor();
+            return response.status();
+          });
+          assert.equal(fault.fired, true, 'the read fault fired inside the read of the opening');
+          assert.ok(fault.result >= 400, `the read of ${OTHER} failed (answered ${fault.result})`);
+          const shown = {
+            code: await code.inputValue(),
+            codeReadOnly: await code.evaluate((el) => el.readOnly),
+            amount: await page.getByLabel('Opening Amount', { exact: true }).inputValue(),
+            sign: await page.getByLabel('Opening Amount Cr or Dr', { exact: true }).inputValue(),
+          };
+          await ctx.shot(page, 'load-failure-keeps-the-loaded-party');
+          assert.deepEqual(
+            shown,
+            { code: PARTY.code, codeReadOnly: true, amount: '900.00', sign: 'D' },
+            "the failed read of B leaves A's opening under A's code",
+          );
+          // Save posts the party that is shown: A again, and B keeps its own opening.
+          const response = await save(page);
+          assert.equal(response.status(), 200, await response.text());
+          assert.equal(response.request().postDataJSON().acCode, PARTY.code);
+          await page.getByText('Data Are Saved.', { exact: true }).waitFor();
+          const op = await opData(ctx);
+          const other = await opData(ctx, OTHER);
+          assert.deepEqual(
+            op.map((r) => [r.amt, r.osg]),
+            [[900, 'D']],
+          );
+          assert.deepEqual(
+            other.map((r) => [r.amt, r.osg]),
+            [[480, 'C']],
+            "B's opening was not replaced by A's",
+          );
+          return {
+            observation: `the read of ${OTHER} answered ${fault.result}; the screen kept ${JSON.stringify(shown)}; the save posted ${PARTY.code}`,
+            expected: `${PARTY.code} on screen, locked, saved under ${PARTY.code}; ${OTHER} unchanged`,
+            database: { op, other },
+            downstream: { shown, savedAcCode: PARTY.code },
+          };
+        } finally {
+          await removeOpening(page);
+          await removeOpening(page, OTHER);
+        }
+      },
+    ),
+    C(
+      'keyboard.enter-in-locked-code-rereads-the-party',
+      'T17',
+      'mutation',
+      'TR_AC_OPBL.cs:2959-3030 tAcCode_KeyDown: Enter in Party Code reads the account, runs DISPLAY_DATA() again and then enters the grid, also in the read-only code of a loaded opening (:2622): what was typed since the load is discarded and the cursor goes to row 1 VchNo (U109)',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        try {
+          await enter(page, { amount: '700', sign: 'D' });
+          await openScreen(page);
+          await pickParty(page, PARTY.code);
+          await focusIs(page, 'VchNo row 1');
+          // Edits that are not saved: a bill row, which also takes over the heads (the head is the row's total).
+          const cell = (name) => page.getByLabel(`${name} row 1`, { exact: true });
+          await cell('VchNo').fill('00071');
+          await cell('Amount').fill('123');
+          await page.waitForFunction(
+            () => document.getElementById('opening-amount')?.value === '123.00',
+          );
+          const code = page.getByLabel('Party Code', { exact: true });
+          await code.focus();
+          const [response] = await Promise.all([
+            page.waitForResponse((r) => isApi(r, 'GET', `/ac-opbl/${PARTY.code}`)),
+            page.keyboard.press('Enter'),
+          ]);
+          assert.equal(response.status(), 200, 'Enter read the party again');
+          await page.waitForFunction(
+            () => document.getElementById('opening-amount')?.value === '700.00',
+          );
+          await focusIs(page, 'VchNo row 1');
+          const shown = {
+            vchNo: await cell('VchNo').inputValue(),
+            billAmount: await cell('Amount').inputValue(),
+            head: await page.getByLabel('Opening Amount', { exact: true }).inputValue(),
+            sign: await page.getByLabel('Opening Amount Cr or Dr', { exact: true }).inputValue(),
+            codeReadOnly: await code.evaluate((el) => el.readOnly),
+            billRows: await page.getByLabel(/^VchNo row \d+$/).count(),
+          };
+          assert.deepEqual(shown, {
+            vchNo: '',
+            billAmount: '',
+            head: '700.00',
+            sign: 'D',
+            codeReadOnly: true,
+            billRows: 1,
+          });
+          const op = await opData(ctx);
+          const [{ n: savedBills }] = await ctx.rows(
+            `SELECT count(*)::int n FROM "OP_DETL" WHERE tenant_id=$1 AND "AC_CODE"=$2`,
+            PARTY.code,
+          );
+          assert.deepEqual(
+            op.map((r) => [r.amt, r.osg]),
+            [[700, 'D']],
+          );
+          assert.equal(savedBills, 0, 'the edits were never saved');
+          return {
+            observation: `Enter in the locked ${PARTY.code} read it again: ${JSON.stringify(shown)}, cursor in row 1 VchNo`,
+            expected: 'unsaved edits discarded, the saved opening shown, cursor in the grid',
+            database: { op, savedBills },
+            downstream: { shown },
+          };
+        } finally {
+          await removeOpening(page);
+        }
+      },
+    ),
+    C(
+      'keyboard.help-pick-stays-in-party-code',
+      'T17',
+      'mutation',
+      'TR_AC_OPBL.cs:3007-3014 tAcCode_KeyDown: a party chosen in the help list is loaded (DISPLAY_DATA) and the cursor stays in Party Code (tAcCode.Focus(); return); only Enter on a code that exists goes on to the grid (:3015-3030), the second Enter (U109)',
+      async (ctx) => {
+        const OTHER = PARTIES.local.code;
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        // A part of a code is no account: the list opens, and Enter on its row is a pick from the help.
+        const pickFromHelp = async (party) => {
+          const box = page.getByLabel('Party Code', { exact: true });
+          await box.fill(party.slice(0, 5));
+          await box.locator('xpath=..').getByText(party, { exact: true }).first().waitFor();
+          const [response] = await Promise.all([
+            page.waitForResponse((r) => isApi(r, 'GET', `/ac-opbl/${party}`)),
+            box.press('Enter'),
+          ]);
+          await settle(page);
+          return response.json();
+        };
+        // The second Enter: the code exists now, so the party is read again and the cursor enters the grid.
+        const enterOnTheCode = async (party) => {
+          await Promise.all([
+            page.waitForResponse((r) => isApi(r, 'GET', `/ac-opbl/${party}`)),
+            page.keyboard.press('Enter'),
+          ]);
+          await focusIs(page, 'VchNo row 1');
+        };
+        try {
+          await enter(page, { amount: '820', sign: 'D' });
+          await openScreen(page);
+          // A party with an opening: loaded and locked, the cursor still in Party Code.
+          const withOpening = await pickFromHelp(PARTY.code);
+          assert.equal(withOpening.exists, true);
+          await page.waitForFunction(
+            () => document.getElementById('opening-amount')?.value === '820.00',
+          );
+          await settle(page);
+          const afterPick = {
+            focus: await focusedName(page),
+            locked: await page
+              .getByLabel('Party Code', { exact: true })
+              .evaluate((el) => el.readOnly),
+            listOpen: await page.locator('[data-lookup-open]').count(),
+          };
+          await ctx.shot(page, 'help-pick-stays-in-party-code');
+          assert.deepEqual(afterPick, { focus: 'Party Code', locked: true, listOpen: 0 });
+          await enterOnTheCode(PARTY.code);
+          // A party without an opening: not locked, the cursor still in Party Code, the second Enter enters the grid.
+          await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+          await focusIs(page, 'Party Code');
+          const without = await pickFromHelp(OTHER);
+          assert.equal(without.exists, false);
+          assert.equal(await focusedName(page), 'Party Code');
+          assert.equal(
+            await page.getByLabel('Party Code', { exact: true }).evaluate((el) => el.readOnly),
+            false,
+          );
+          await enterOnTheCode(OTHER);
+          return {
+            observation: `a pick from the help list left the cursor in Party Code (${JSON.stringify(afterPick)}); the second Enter entered the grid; the same with ${OTHER}, which has no opening`,
+            expected: 'help pick: cursor stays in Party Code; Enter on the code: row 1 VchNo',
+            database: { op: await opData(ctx), other: await opData(ctx, OTHER) },
+            downstream: { afterPick },
+          };
+        } finally {
+          await removeOpening(page);
+        }
       },
     ),
   ],

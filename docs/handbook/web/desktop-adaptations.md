@@ -227,6 +227,15 @@ opening list at the left and the heads at the right under the grid; the web keep
 the right). The form opens with the cursor in Party Code, and a row chosen in the opening list puts it back there
 (`:2248`, `:3250-3256`).
 
+Two more details of `tAcCode_KeyDown` (`:2959-3030`) are kept. Enter reads the account and runs `DISPLAY_DATA()` again
+before the cursor enters the grid, also in the read-only code of a loaded opening, so Enter there reloads the saved
+opening and drops what was typed since. A party chosen from the help list is loaded and the cursor stays in Party Code
+(`DISPLAY_DATA(); tAcCode.Focus(); return;`, `:3007-3014`); only Enter on a code that exists goes on to the grid, which
+for a loaded opening is the second Enter. The web's list is the lookup under the box (the shared help dialog is X06,
+WP-X2): a party picked from it counts as chosen from the help unless the box already held its whole code. A failed read
+of the next party (the desktop reads a local database and has no such case) leaves the loaded party on the screen under
+its own code, so a Save cannot write one party's opening under another.
+
 ## Address master: action bar
 
 The desktop keeps Save, Cancel, Delete, Exit and Print in `PnlBotam`, the panel along the bottom of the form

@@ -12,6 +12,7 @@ import { useRouter } from 'next/navigation';
 import { del, get, post, put, ApiError } from '../../../../lib/api';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../components/FormKeys';
+import { AddressActionBar } from './AddressActionBar';
 
 /**
  * Address master (desktop MS_ADD_MAST, Master → Address), laid out as its form spec
@@ -645,70 +646,20 @@ export default function AddressMasterPage() {
             </section>
           )}
         </div>
-        {/*
-          PnlBotam, the bottom panel of the form (MS_ADD_MAST.cs:2960-3018: Save, Cancel, Delete, Exit, Print in a right-to-left
-          flow, so Print Save Cancel Delete Exit from the left). It is the shared shell's action bar, fixed to the bottom of
-          the work area with the Alt mnemonics `&Print &Save &Cancel &Delete E&xit`: the fields above are taller than 768 px
-          and the buttons below them sat out of sight in the page's scroll area (U111).
-        */}
-        <div className="voucher-chrome" style={{ gridArea: 'buttons' }}>
-          <div
-            className="toolbar voucher-actions"
-            role="toolbar"
-            aria-label="Address master actions"
-          >
-            <button
-              ref={saveRef}
-              type="button"
-              className="primary"
-              data-save-mnemonic
-              data-mnemonic="save"
-              disabled={busy}
-              onClick={() => void save()}
-            >
-              <u>S</u>ave
-            </button>
-            <button
-              type="button"
-              className="ghost"
-              data-mnemonic="print"
-              disabled={busy}
-              style={{ order: -1 }}
-              onClick={() => void print()}
-            >
-              <u>P</u>rint
-            </button>
-            <button
-              type="button"
-              className="ghost"
-              data-mnemonic="cancel"
-              disabled={busy}
-              onClick={() => {
-                setMsg(null);
-                void clear();
-              }}
-            >
-              <u>C</u>ancel
-            </button>
-            <button
-              type="button"
-              className="danger"
-              data-mnemonic="delete"
-              disabled={busy}
-              onClick={() => void remove()}
-            >
-              <u>D</u>elete
-            </button>
-            <button
-              type="button"
-              className="ghost"
-              data-mnemonic="exit"
-              onClick={() => router.back()}
-            >
-              E<u>x</u>it
-            </button>
-          </div>
-        </div>
+        <AddressActionBar
+          busy={busy}
+          saveRef={saveRef}
+          run={{
+            print: () => void print(),
+            save: () => void save(),
+            cancel: () => {
+              setMsg(null);
+              void clear();
+            },
+            delete: () => void remove(),
+            exit: () => router.back(),
+          }}
+        />
         <div className="panel" style={{ gridArea: 'list', width: 440 }}>
           <input
             ref={searchRef}

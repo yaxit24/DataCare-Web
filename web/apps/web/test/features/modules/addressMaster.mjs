@@ -261,6 +261,7 @@ export const addressMaster = {
   defaultUser: as(USERS.admin.user),
   inputs: [
     'web/apps/web/app/(app)/masters/addresses/page.tsx',
+    'web/apps/web/app/(app)/masters/addresses/AddressActionBar.tsx',
     'web/apps/web/lib/screenEscape.ts',
     'web/apps/api/src/modules/masters/addressMaster.ts',
     'web/apps/api/src/routes/addressMaster.ts',
@@ -326,8 +327,8 @@ export const addressMaster = {
             'Birth Date',
             'Anv Date',
             'L Birth Date',
-            'Save',
             'Print',
+            'Save',
             'Cancel',
             'Delete',
             'Exit',
@@ -371,6 +372,24 @@ export const addressMaster = {
           );
           // One bar fixed to the bottom of the window, and the fields still scroll clear of it.
           const bar = page.getByRole('toolbar', { name: 'Address master actions' });
+          // The buttons are the shell's list (VOUCHER_ACTION_BAR): its order in the page too, and its accelerator letters.
+          assert.deepEqual(
+            await bar
+              .locator('button')
+              .evaluateAll((buttons) =>
+                buttons.map((b) => [
+                  b.getAttribute('data-mnemonic'),
+                  b.querySelector('u')?.textContent,
+                ]),
+              ),
+            [
+              ['print', 'P'],
+              ['save', 'S'],
+              ['cancel', 'C'],
+              ['delete', 'D'],
+              ['exit', 'x'],
+            ],
+          );
           const barBox = await bar.boundingBox();
           assert.ok(
             barBox && Math.abs(barBox.y + barBox.height - 768) <= 1,

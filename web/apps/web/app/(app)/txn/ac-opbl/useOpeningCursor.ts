@@ -10,11 +10,13 @@ import { focusIsFree } from '../../../../lib/initialFocus';
  * - Once the code is entered and the opening shows, the cursor goes to the bill grid, row 1 VchNo (`MSG.Col = 1; MSG.Row = 1`,
  *   :3016-3030): `toGrid()`. The page loads asynchronously, so the move waits for the render that holds the new rows, and
  *   it leaves a cursor the operator has already put somewhere of their own (a click on Save, a Tab that left the code).
+ * - A party chosen from the help list, or a row of the opening list, leaves the cursor in Party Code (`tAcCode.Focus()`,
+ *   :3007-3014; MSG_AC_DoubleClick, :3250-3256): `toParty()`.
  *
  * The page puts `partyBox` on the element that holds the Party Code input and `billsBox` on the bill grid's section.
  */
 export function useOpeningCursor() {
-  const [at, setAt] = useState<{ to: 'party' | 'grid'; n: number }>({ to: 'party', n: 0 });
+  const [at, setAt] = useState<{ to: 'party' | 'grid' }>({ to: 'party' });
   const partyBox = useRef<HTMLDivElement>(null);
   const billsBox = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -34,7 +36,7 @@ export function useOpeningCursor() {
     first?.select();
   }, [at]);
   // A new object each time, so asking for the same place again still moves the cursor.
-  const toParty = useCallback(() => setAt((f) => ({ to: 'party', n: f.n + 1 })), []);
-  const toGrid = useCallback(() => setAt((f) => ({ to: 'grid', n: f.n + 1 })), []);
+  const toParty = useCallback(() => setAt({ to: 'party' }), []);
+  const toGrid = useCallback(() => setAt({ to: 'grid' }), []);
   return { partyBox, billsBox, toParty, toGrid };
 }
