@@ -9,7 +9,7 @@ source of truth — if they differ, the plan wins.
 | Port slot | 15 — `PARITY_TEST_PORT=55750`, `PARITY_API_PORT=55751`, `PARITY_WEB_PORT=55752`, `PARITY_TEST_PROJECT=wp-r1` |
 | Depends on | WP-A2 and WP-X1 merged (adopt the shared shell and save guards) ([`ORDER.md`](ORDER.md)) |
 | Files you own | `reports/account-ledger`, `stock-report`, `tag-stock` + their API modules |
-| Closes | U07, G50, G51, G52, G55, G56, B111, U114, U115 |
+| Closes | U07, G50, G51, G52, G55, G56, B111, U114, U115, U128, U129 |
 
 ## Context (read once)
 
@@ -33,6 +33,8 @@ source of truth — if they differ, the plan wins.
 |  [ ] B111 | Ledger Report Detail and Voucher Summary omit the **opening balance row** and leave the opening out of the Dr/Cr footer totals (footer Cr ₹1,965.50 instead of ₹3,199.50; gold 0 instead of 8.370), although Closing includes it (`accountLedgerQueries.ts:374-420`). Desktop inserts an `Op Balance` row and adds the opening to the running Dr/Cr totals (RP_LEDR.cs:7023-7083, :7197-7231; Voucher Summary :7841-7900, :7994-8040). | Mac QA 1 Dec | S | WP-R1 |
 |  [ ] U114 | Ledger Report "Closing Amt" tile shows a Dr balance as a negative number (-40,000.00) while the grid says 40,000.00 Dr; desktop labels Cr/Dr (RP_LEDR.cs:7038-7042). | Mac QA scenarios 1 Dec | S | WP-R1 |
 |  [ ] U115 | Ledger Detail's Remark column joins every remark of the voucher, other parties' lines too; desktop shows the voucher's first remark (RP_LEDR.cs:6894, :7178-7181). | Mac QA 1 Dec | S | WP-R1 |
+|  [ ] U128 | Tag Stock (Lite): shows a Location filter that is not available in Lite and leaks the code "scope-mismatch". | Mac QA 1 Dec | S | WP-R1 |
+|  [ ] U129 | Stock Report opens without focus on From (desktop focuses the from-date). | Mac QA 1 Dec | S | WP-R1 |
 
 Items marked `[x]` are already settled (kept for context). Ignore them.
 

@@ -219,7 +219,7 @@ function harness(tenant: string) {
   });
 
   /**
-   * FINDING (plan B128, WP-T1 owns purchase.ts): the desktop writes WITH_STOCK 'Y' when the grid cell is blank
+   * FINDING (plan B130, WP-T1 owns purchase.ts): the desktop writes WITH_STOCK 'Y' when the grid cell is blank
    * (TR_PURC.cs:13151-13167) and Purc_Stk builds a stock row only for 'Y' (Ac_Stock.cs:141); the web stores NULL for a
    * blank cell and still posts the stock row. The check says so, as it should: the voucher differs from the
    * desktop's rebuild by one row.

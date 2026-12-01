@@ -6,6 +6,7 @@ import {
   voucherTimestamp,
 } from '../vouchers/lifecycle.js';
 import { assertPeriodOpen, insertRowTx } from '../posting/posting.js';
+import { businessNow } from '../shared/businessClock.js';
 import { assertFiscalDateTx } from '../vouchers/lifecycle.js';
 import { toIsoDate } from '@datacare/core';
 
@@ -304,7 +305,8 @@ export async function insertDesktopDeleteAuditTx(
     deleteUser?: string;
   },
 ): Promise<void> {
-  const deletedAt = new Date();
+  // TR_CASH.cs:3217 and the other forms stamp DELETE_DATE / DELETE_TIME with Now, the shop's clock.
+  const deletedAt = businessNow();
   const h = options.header;
   for (const row of options.rows) {
     await insertRowTx(tx, 'DELETE_DATA', options.scope.tenantId, {

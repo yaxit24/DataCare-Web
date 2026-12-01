@@ -6,6 +6,7 @@ import {
   assertVoucherVersionTx,
 } from '../vouchers/version.js';
 import { SNAPSHOT_READ, withTxBudget } from '../shared/txBudget.js';
+import { businessDate, voucherDate } from '../shared/businessClock.js';
 import { buildFineJvRojmel, rojmelMetalFor } from '../shared/rojmel.js';
 import { DESKTOP_MESSAGES } from '../shared/desktopMessages.js';
 import { formatVoucherNo, type VoucherScope } from '../vouchers/numbering.js';
@@ -544,7 +545,7 @@ export async function postFineJv(p: any, i: FineJvInput): Promise<FineJvResult> 
   completeFinanceScope(i.scope);
   const lines = fineJvLines(i.lines);
   const metal = metalOf(i.metal ?? 'G');
-  const date = i.vchDate ? new Date(i.vchDate) : new Date();
+  const date = voucherDate(i.vchDate);
   const empCode = text(i.empCode);
   return withTxBudget(p, i.scope.tenantId, 'voucher', (tx) =>
     withDesktopLockText(async () => {
@@ -754,7 +755,7 @@ export async function deleteFineJv(
         table: 'CONTRA_DATA',
         scope: s,
         requestedVoucherNo: no,
-        requestedDate: new Date(),
+        requestedDate: businessDate(),
         checkRequestedDate: false,
       });
       await reverseVoucherTx(tx, s.tenantId, {

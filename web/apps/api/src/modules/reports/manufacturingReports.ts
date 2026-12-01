@@ -1,4 +1,5 @@
 import { round } from '@datacare/core';
+import { businessToday } from '../shared/businessClock.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import type { ListReport, ReportScope } from './reports.js';
 
@@ -18,7 +19,6 @@ const isoDate = (v: unknown): string | null => {
   const d = v instanceof Date ? v : new Date(String(v));
   return Number.isFinite(d.getTime()) ? d.toISOString().slice(0, 10) : null;
 };
-const todayIso = (): string => new Date().toISOString().slice(0, 10);
 const flagFrom = (v: unknown, defaultValue: boolean): boolean => {
   if (v == null || v === '') return defaultValue;
   const s = String(v).trim().toLowerCase();
@@ -63,8 +63,8 @@ export async function mfgInoutReport(
   s: ReportScope,
   options: { karigarCode?: unknown } = {},
 ): Promise<ListReport> {
-  const fromDate = s.fromDate ?? todayIso();
-  const toDate = s.toDate ?? todayIso();
+  const fromDate = s.fromDate ?? businessToday();
+  const toDate = s.toDate ?? businessToday();
   return withTxBudget(prisma, s.tenantId, 'read', async (tx: any) => {
     const params: unknown[] = [s.coCode, s.lcCode ?? '', s.coYear ?? '', fromDate, toDate];
     const where = [
@@ -292,7 +292,7 @@ export async function mfgLedgerReport(
   s: ReportScope,
   options: { lcCode?: unknown; acGroup?: unknown; khataNo?: unknown; includeZero?: unknown } = {},
 ): Promise<ListReport> {
-  const toDate = s.toDate ?? todayIso();
+  const toDate = s.toDate ?? businessToday();
   const includeZero = flagFrom(options.includeZero, false);
   return withTxBudget(prisma, s.tenantId, 'read', async (tx: any) => {
     const params: unknown[] = [s.coCode, toDate];
@@ -391,7 +391,7 @@ export async function mfgLedgerDetailReport(
   if (!acCode) return { rows: [], totals: { rows: 0 } };
   const lcCode = txt(options.lcCode) ?? s.lcCode ?? '';
   const fromDate = s.fromDate ?? '1900-01-01';
-  const toDate = s.toDate ?? todayIso();
+  const toDate = s.toDate ?? businessToday();
   return withTxBudget(prisma, s.tenantId, 'read', async (tx: any) => {
     const params: unknown[] = [s.coCode, lcCode, acCode];
     const baseWhere = [

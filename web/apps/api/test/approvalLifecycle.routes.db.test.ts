@@ -5,7 +5,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { hashPassword } from '../src/modules/auth/password.js';
 import { seedCompany } from '../src/modules/ops/seedCompany.js';
-import { approvalSaleBill, systemDateIso } from '../src/modules/sales/approvalImport.js';
+import { approvalSaleBill } from '../src/modules/sales/approvalImport.js';
+import { businessToday } from '../src/modules/shared/businessClock.js';
 import { createSale, deleteSale } from '../src/modules/sales/sales.js';
 import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
 import { diffTenant, snapshotTenant } from './support/tenantSnapshot.js';
@@ -2167,7 +2168,7 @@ type Cookie = string;
       tenantId,
     );
     // The rate view is today's (MsSysDate, MS_OPNCOMP.cs:1366-1386), not the back-dated voucher's day.
-    const today = systemDateIso();
+    const today = businessToday();
     expect(today).not.toBe(DAY);
     await exec(
       `INSERT INTO "RATE_MAST"(tenant_id,"CO_CODE","LC_CODE","VCH_DATE","SR_NO","GR_CODE","GR_RATE")
