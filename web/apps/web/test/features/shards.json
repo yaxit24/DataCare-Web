@@ -53,7 +53,8 @@
       "approval-issue",
       "approval-return",
       "approval-report",
-      "data-import"
+      "data-import",
+      "shared-lookup"
     ]
   }
 }
