@@ -51,14 +51,23 @@ async function ledgerDetail(page, code, from, to) {
   await page.getByRole('button', { name: 'Run', exact: true }).click();
   const tile = (caption) => page.locator('.tile', { hasText: caption }).locator('.kpi').first();
   await tile('Opening Amt').waitFor();
+  // A balance reads as a size with its side, "3,499.25 Cr" or "40.00 Dr", never a minus sign (RP_LEDR.cs:7038-7042):
+  // here Cr is positive and Dr negative.
+  const signed = (text) => (/\bDr\s*$/.test(text) ? -num(text) : num(text));
+  // The first row of the grid is the Op Balance row when anything precedes From (RP_LEDR.cs:7023-7083); the entries
+  // of the period are the rows after it.
   const rows = [];
+  let opBalance = null;
   for (const row of await page.locator('table.grid tbody tr').all()) {
     const cells = (await row.locator('td').allInnerTexts()).map((t) => t.trim());
-    if (cells.length >= 9) rows.push(cells);
+    if (cells.length < 9) continue;
+    if (cells[1] === 'Op Balance') opBalance = cells;
+    else rows.push(cells);
   }
   return {
-    opening: num(await tile('Opening Amt').innerText()),
-    closing: num(await tile('Closing Amt').innerText()),
+    opening: signed(await tile('Opening Amt').innerText()),
+    closing: signed(await tile('Closing Amt').innerText()),
+    opBalance,
     rows,
   };
 }
@@ -291,6 +300,11 @@ export const nextYearCases = [
           const ledger = await ledgerDetail(page, P1.code, from, addDays(from, 30));
           // 5000.00 − 1200.50 − 300.25 = 3499.25 Cr, once: the carried leg is not added to the closed year's history.
           assert.equal(ledger.opening, 3499.25);
+          // The carried balance is the grid's Op Balance row, once: Cr 3,499.25, Bal 3,499.25 Cr.
+          assert.deepEqual(
+            [ledger.opBalance?.[5], ledger.opBalance?.[7], ledger.opBalance?.[8]],
+            ['3,499.25', '3,499.25', 'Cr'],
+          );
           assert.equal(ledger.rows.length, 0, 'no entry of its own in the Transfer Year yet');
           return {
             observation: `Ledger Report of ${P1.code} from ${from}: opening ${ledger.opening} Cr`,
