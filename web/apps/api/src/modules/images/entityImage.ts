@@ -1,4 +1,5 @@
 import { withTxBudget, SNAPSHOT_READ } from '../shared/txBudget.js';
+import { businessNow } from '../shared/businessClock.js';
 import {
   lockImageRevisionTx,
   readImageRevisionTx,
@@ -271,12 +272,12 @@ export async function saveEntityImage(
       );
     await tx.$executeRawUnsafe(
       `INSERT INTO "ENTITY_IMAGE"(tenant_id,"CO_CODE","LC_CODE","ENTITY_TYPE","ENTITY_KEY","INSTANCE",
-         "IMAGE_TYPE","MIME_TYPE","IMAGE_SIZE","IMAGE_BYTES","MAIN_USER")
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+         "IMAGE_TYPE","MIME_TYPE","IMAGE_SIZE","IMAGE_BYTES","MAIN_USER","ENTRY_TIME")
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
        ON CONFLICT (tenant_id,"CO_CODE","LC_CODE","ENTITY_TYPE","ENTITY_KEY","INSTANCE")
        DO UPDATE SET "IMAGE_TYPE"=EXCLUDED."IMAGE_TYPE","MIME_TYPE"=EXCLUDED."MIME_TYPE",
                      "IMAGE_SIZE"=EXCLUDED."IMAGE_SIZE","IMAGE_BYTES"=EXCLUDED."IMAGE_BYTES",
-                     "MAIN_USER"=EXCLUDED."MAIN_USER","ENTRY_TIME"=now()`,
+                     "MAIN_USER"=EXCLUDED."MAIN_USER","ENTRY_TIME"=EXCLUDED."ENTRY_TIME"`,
       k.tenantId,
       k.coCode,
       k.lcCode,
@@ -288,6 +289,8 @@ export async function saveEntityImage(
       bytes.length,
       bytes,
       (input.user ?? '').slice(0, 64) || null,
+      // The shop's clock, not the database's (B37); the column default is never relied on.
+      businessNow(),
     );
     if (k.entityType === 'TAG') {
       // The desktop's tag index, so a desktop-shaped read still finds the image.

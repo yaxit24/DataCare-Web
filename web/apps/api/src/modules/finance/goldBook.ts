@@ -1,4 +1,5 @@
 import { toIsoDate } from '@datacare/core';
+import { voucherDate } from '../shared/businessClock.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import { assertBalanced, assertPeriodOpen, insertRowTx } from '../posting/posting.js';
 import { assertFiscalDateTx } from '../vouchers/lifecycle.js';
@@ -617,7 +618,7 @@ export async function deleteGoldBook(
       table: 'DG_GOLD_DATA',
       scope,
       requestedVoucherNo: voucherNo,
-      requestedDate: new Date(),
+      requestedDate: voucherDate(),
       checkRequestedDate: false,
     });
     const persistedIso = new Date(edited.persisted.VCH_DATE as any).toISOString().slice(0, 10);

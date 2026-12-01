@@ -1,5 +1,6 @@
 import { toIsoDate } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
+import { businessDate, voucherDate } from '../shared/businessClock.js';
 import { buildJournalRojmel } from '../shared/rojmel.js';
 import { formatVoucherNo, type VoucherScope } from '../vouchers/numbering.js';
 import {
@@ -155,7 +156,7 @@ export async function postJournal(
   ctx?: Context,
 ): Promise<JournalResult> {
   completeFinanceScope(input.scope);
-  const date = input.vchDate ? new Date(input.vchDate) : new Date();
+  const date = voucherDate(input.vchDate);
   input = { ...input, vchDate: date };
   if (ctx) return writeJournalTx(ctx.tx, input, ctx.identity);
   return withTxBudget(prisma, input.scope.tenantId, 'voucher', async (tx) =>
@@ -194,7 +195,7 @@ export async function getJournal(prisma: any, scope: VoucherScope, requested: nu
 }
 export async function editJournal(prisma: any, input: JournalInput, requested: number | string) {
   completeFinanceScope(input.scope);
-  const date = input.vchDate ? new Date(input.vchDate) : new Date();
+  const date = voucherDate(input.vchDate);
   return withTxBudget(prisma, input.scope.tenantId, 'voucher', async (tx) => {
     requireBookFamily(await configuredBookTx(tx, input.scope), 'JOURNAL', 'journal');
     const { identity } = await editIdentityTx(tx, {
@@ -231,7 +232,7 @@ export async function deleteJournal(
       table: 'CONTRA_DATA',
       scope,
       requestedVoucherNo: voucherNo,
-      requestedDate: new Date(),
+      requestedDate: businessDate(),
     });
     const rows: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
       `SELECT "SR_NO","AC_CODE","AC_NAME","DR_AMT","CR_AMT","DR_FINE","CR_FINE","IT_TYPE","IT_DESC" FROM "CONTRA_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4 AND "CO_BOOK"=$5 AND "VCH_NO"=$6 ORDER BY "SR_NO" FOR UPDATE`,

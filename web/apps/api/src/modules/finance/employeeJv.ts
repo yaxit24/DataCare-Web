@@ -1,5 +1,6 @@
 import { toIsoDate } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
+import { businessDate, voucherDate } from '../shared/businessClock.js';
 import { formatVoucherNo, type VoucherScope } from '../vouchers/numbering.js';
 import {
   assertBalanced,
@@ -143,7 +144,7 @@ async function write(tx: any, i: EmployeeJvInput, id: VoucherIdentity): Promise<
 export async function postEmployeeJv(p: any, i: EmployeeJvInput) {
   assertEmployeeJvInput(i);
   completeFinanceScope(i.scope);
-  const d = i.vchDate ? new Date(i.vchDate) : new Date();
+  const d = voucherDate(i.vchDate);
   return withTxBudget(p, i.scope.tenantId, 'voucher', async (tx) =>
     write(tx, i, await createIdentityTx(tx, i.scope, d, i.mainUser)),
   );
@@ -183,7 +184,7 @@ export async function getEmployeeJv(p: any, s: VoucherScope, x: number | string)
 export async function editEmployeeJv(p: any, i: EmployeeJvInput, x: number | string) {
   assertEmployeeJvInput(i);
   completeFinanceScope(i.scope);
-  const d = i.vchDate ? new Date(i.vchDate) : new Date();
+  const d = voucherDate(i.vchDate);
   return withTxBudget(p, i.scope.tenantId, 'voucher', async (tx) => {
     const { identity } = await editIdentityTx(tx, {
       table: 'EMP_DATA',
@@ -207,7 +208,7 @@ export async function editEmployeeJv(p: any, i: EmployeeJvInput, x: number | str
       table: 'EMP_DATA',
       scope: s,
       requestedVoucherNo: no,
-      requestedDate: new Date(),
+      requestedDate: businessDate(),
     });
     await reverseVoucherTx(tx, s.tenantId, { tables: [...T], key: voucherKey(s, no) });
     await tx.$executeRawUnsafe(

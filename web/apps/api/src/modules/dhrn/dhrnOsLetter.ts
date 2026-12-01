@@ -1,4 +1,5 @@
 import { round, toIsoDate } from '@datacare/core';
+import { businessToday } from '../shared/businessClock.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import {
   resolveSettingsBehaviorTx,
@@ -66,8 +67,7 @@ export async function dhrnOsLetterData(
   pledges: DhrnOsLetterPledge[];
   totals: { principal: number; repaid: number; outstanding: number; interest: number; due: number };
 } | null> {
-  const asOf =
-    s.asOf && /^\d{4}-\d{2}-\d{2}$/.test(s.asOf) ? s.asOf : new Date().toISOString().slice(0, 10);
+  const asOf = s.asOf && /^\d{4}-\d{2}-\d{2}$/.test(s.asOf) ? s.asOf : businessToday();
   return withTxBudget(prisma, s.tenantId, 'read', async (tx: any) => {
     const party: any[] = await tx.$queryRawUnsafe(
       `SELECT * FROM "AC_MAST" WHERE "CO_CODE"=$1 AND "AC_CODE"=$2 LIMIT 1`,

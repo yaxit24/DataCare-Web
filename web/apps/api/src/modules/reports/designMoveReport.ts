@@ -1,4 +1,5 @@
 import { round } from '@datacare/core';
+import { businessToday } from '../shared/businessClock.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import { applyFilters } from './reportFilters.js';
 import type { ListReport, ReportScope } from './reports.js';
@@ -30,7 +31,7 @@ function scopeWhere(s: ReportScope, params: unknown[]): string[] {
     'a."CO_YEAR"=$3',
     `coalesce(a."TAG_NO",'') <> 'N'`,
   ];
-  const toDate = s.toDate ?? new Date().toISOString().slice(0, 10);
+  const toDate = s.toDate ?? businessToday();
   params.push(toDate);
   where.push(`a."VCH_DATE" <= $${params.length}::date`);
   return where;

@@ -1,4 +1,5 @@
 import { withTxBudget } from '../shared/txBudget.js';
+import { businessToday } from '../shared/businessClock.js';
 import { PRECISION, round } from '@datacare/core';
 import type { ListReport, ReportScope } from './reports.js';
 
@@ -54,7 +55,6 @@ const num = (v: unknown): number => {
 };
 const w3 = (n: number): number => round(n, PRECISION.weight);
 const a2 = (n: number): number => round(n, PRECISION.amount);
-const todayIso = (): string => new Date().toISOString().slice(0, 10);
 const flagFrom = (v: unknown, defaultValue: boolean): boolean => {
   if (v == null || v === '') return defaultValue;
   const s = String(v).trim().toLowerCase();
@@ -146,7 +146,7 @@ export async function schemeMonthlyReport(
   const schemeCode = txt(options.schemeCode);
   if (!schemeCode) return { rows: [], totals: { rows: 0 } };
   const lcCode = txt(options.lcCode) ?? s.lcCode ?? '';
-  const toDate = s.toDate ?? todayIso();
+  const toDate = s.toDate ?? businessToday();
   const withAdjScheme = flagFrom(options.withAdjScheme, false);
   return withTxBudget(prisma, s.tenantId, 'read', async (tx: any) => {
     const rows: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(

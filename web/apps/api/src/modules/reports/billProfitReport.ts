@@ -1,4 +1,5 @@
 import { withTxBudget } from '../shared/txBudget.js';
+import { businessDate } from '../shared/businessClock.js';
 import { PRECISION, round, toIsoDate } from '@datacare/core';
 import { lineProfit, todaySaleRateTx, type ProfitBasis } from '../sales/billProfit.js';
 
@@ -147,7 +148,7 @@ export async function billProfitReport(
     const saleRate = await todaySaleRateTx(
       tx,
       { coCode: scope.CO_CODE, lcCode: scope.LC_CODE },
-      options.to ?? new Date(),
+      options.to ?? businessDate(),
     );
 
     const mapped: BillProfitRow[] = rows.map((r) => {

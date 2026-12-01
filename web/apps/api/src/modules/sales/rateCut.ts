@@ -44,6 +44,7 @@ import {
 import { assertVoucherVersionTx, requiredVersion, voucherVersionTx } from '../vouchers/version.js';
 import { formatVoucherNo, nextVoucherNoTx, type VoucherScope } from '../vouchers/numbering.js';
 import { nextHiddenVoucherNoTx, voucherTimestamp } from '../vouchers/lifecycle.js';
+import { businessNow, voucherDate } from '../shared/businessClock.js';
 import { assertSavedRateCutTx, persistedHeaderTx } from './rateCutHeader.js';
 import { asStored, krNet } from './wholesaleLineCells.js';
 import {
@@ -1998,7 +1999,7 @@ export async function writeRateCut(
   // Order and approval links (RATE_CUT_ISU.ISU_*, TR_WH_SALE.cs:13341-13346); a quotation document moves nothing.
   const links = workflow === 'wholesale' && !quotation;
   const itType: 'G' | 'S' = input.itType === 'S' ? 'S' : 'G';
-  let vchDate = input.vchDate ? new Date(input.vchDate) : new Date();
+  let vchDate = voucherDate(input.vchDate);
   if (Number.isNaN(vchDate.getTime())) {
     throw new RateCutValidationError(`invalid voucher date: ${String(input.vchDate)}`);
   }
@@ -2614,7 +2615,7 @@ export async function reverseRateCut(
     // TR_WH_SALE.cs:13571-13577: the order lines, approval lines and tags this voucher consumed are given back.
     if (!quotation && options.bookGuard !== 'bullion-sale')
       await releaseWholesaleLinksTx(tx, tenantId, key);
-    const now = new Date();
+    const now = businessNow();
     const text = (value: unknown, length: number): string =>
       String(value ?? '')
         .trim()

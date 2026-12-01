@@ -317,6 +317,11 @@ API_ORIGIN='http://127.0.0.1:4000' pnpm --filter @datacare/web exec next start -
 Login: company `01`, user `admin`. `pkill -f "next-server"` before `pnpm build --force` — stale servers hold
 the build directory.
 
+`BUSINESS_TIME_ZONE` (an IANA zone, default `Asia/Kolkata`; falls back to `PRINT_TIME_ZONE` when unset) is the
+shop's clock: every voucher date default, `VCH_TIME`, `ENTRY_TIME` and audit stamp is read in it whatever zone the
+server runs in (B37/B41, `modules/shared/businessClock.ts`). A value the runtime does not know refuses start-up
+(`resolveRuntimeConfig`).
+
 The demo seed calls `seedCompany`, so it provisions books **with their `BOOK_DETL` account rows** plus a
 group, two items and a customer. It previously hand-rolled a thinner subset and a sale failed with
 `book SAL account row 1 is missing`; `seedCompleteness.db.test.ts` now gates that.

@@ -1,4 +1,5 @@
 import { round, roundHalfEven, toIsoDate } from '@datacare/core';
+import { voucherDate } from '../shared/businessClock.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import { assertBalanced, assertPeriodOpen, insertRowTx } from '../posting/posting.js';
 import { resolveTaxPolicyTx, type ResolvedTaxPolicy } from '../shared/taxPolicy.js';
@@ -1091,7 +1092,7 @@ export async function deleteOtherPurc(
       table: 'PAY_DATA',
       scope,
       requestedVoucherNo: voucherNo,
-      requestedDate: new Date(),
+      requestedDate: voucherDate(),
       checkRequestedDate: false,
     });
     const persistedIso = new Date(edited.persisted.VCH_DATE as any).toISOString().slice(0, 10);

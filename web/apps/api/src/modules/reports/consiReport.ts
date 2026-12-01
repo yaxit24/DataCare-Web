@@ -1,4 +1,5 @@
 import { notCarriedOpening } from '../shared/carriedOpening.js';
+import { businessToday } from '../shared/businessClock.js';
 import { round } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
 import type { ListReport, ReportScope } from './reports.js';
@@ -32,7 +33,7 @@ const isoDate = (v: unknown): string | null => {
  * predicates; the tenant and company remain enforced.
  */
 export async function consiReport(prisma: any, s: ReportScope): Promise<ListReport> {
-  const toDate = s.toDate ?? new Date().toISOString().slice(0, 10);
+  const toDate = s.toDate ?? businessToday();
   return withTxBudget(prisma, s.tenantId, 'read', async (tx: any) => {
     const rows: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
       `SELECT a."AC_CODE" AS "acCode", b."AC_NAME" AS "party", b."AC_ADD1" AS "address",
@@ -101,7 +102,7 @@ export async function consiDetailReport(
   const partyCode = String(acCode ?? '').trim();
   if (!partyCode) return { rows: [], totals: { rows: 0 } };
   const fromDate = s.fromDate ?? '0001-01-01';
-  const toDate = s.toDate ?? new Date().toISOString().slice(0, 10);
+  const toDate = s.toDate ?? businessToday();
 
   return withTxBudget(prisma, s.tenantId, 'read', async (tx: any) => {
     const openingRows: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
