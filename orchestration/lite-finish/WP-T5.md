@@ -9,7 +9,7 @@ source of truth — if they differ, the plan wins.
 | Port slot | 8 — `PARITY_TEST_PORT=55680`, `PARITY_API_PORT=55681`, `PARITY_WEB_PORT=55682`, `PARITY_TEST_PROJECT=wp-t5` |
 | Depends on | WP-T3 merged first (both touch `modules/sales/sales.ts`); WP-A2 and WP-X1 merged ([`ORDER.md`](ORDER.md)) |
 | Files you own | `txn/hallmark-sale`, `modules/sales/` hallmark-only files (coordinate `sales.ts` changes with WP-T3) |
-| Closes | B17, G15, G16, G17 |
+| Closes | B17, G15, G16, G17, B113 |
 
 ## Context (read once)
 
@@ -28,6 +28,7 @@ source of truth — if they differ, the plan wins.
 |  [ ] G15 | Hallmark Sale (D14) | Linked Gold/Silver URD purchase from old gold                                                                                                                                                                           | M    | WP-T5         |
 |  [ ] G16 | Hallmark Sale       | Totals rows: Order Amt, Old Silver, Scheme, Cash Paid, Kasar, Os; UPI and credit-note grids; approval import                                                                                                            | M    | WP-T5         |
 |  [ ] G17 | Hallmark Sale       | Print choice (RtlHuidPrint / cboPrintfile), print-rights gate                                                                                                                                                           | S    | WP-T5         |
+|  [ ] B113 | **Other screens still resolve tax by rate** (spec review of #347): Sale Return (`sale-return/page.tsx:240,:392` → `salesReturn.ts:308-312`), Hallmark Sale (`hallmark-sale/page.tsx:71,:153` → `/sales`), Purchase and Purchase Return (`purchase.ts:570`, `purchaseReturn.ts:306` when the Tax Code box is blank). With two tax masters at one rate they are still refused (B100). Send the tax code like Sales does after WP-X1F (shared `SaleTaxField`). | Mac QA 1 Dec | S | WP-T2, WP-T5, WP-T1 |
 
 Items marked `[x]` are already settled (kept for context). Ignore them.
 

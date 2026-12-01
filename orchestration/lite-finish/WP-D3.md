@@ -1,11 +1,11 @@
-# WP-D3 — Data Refresh Stock check (preview), Old Field classification, undo of a run
+# WP-D3 — **(Mac)** Data Refresh Stock check (preview), Old Field classification, undo of a run
 
 Wave 2 — reports and Data Refresh (6 sessions). Generated from [`../LITE-FINISH-PLAN.md`](../LITE-FINISH-PLAN.md) on 30 November 2026; the plan is the
 source of truth — if they differ, the plan wins.
 
 | | |
 |---|---|
-| Branch | `agent/wp-d3-data-refresh-stock-check-preview-old-fie` (own worktree, from `origin/main`) |
+| Branch | `agent/wp-d3-mac-data-refresh-stock-check-preview-old` (own worktree, from `origin/main`) |
 | Port slot | 20 — `PARITY_TEST_PORT=55800`, `PARITY_API_PORT=55801`, `PARITY_WEB_PORT=55802`, `PARITY_TEST_PROJECT=wp-d3` |
 | Depends on | WP-A2 and WP-X1 merged (adopt the shared shell and save guards) ([`ORDER.md`](ORDER.md)) |
 | Files you own | `modules/utilities/stockRefresh*`, `dataRefreshOps.ts` |
@@ -61,7 +61,7 @@ cd ..; python3 docs/tools/docs_check.py
 ```
 You are implementing WP-D3 of orchestration/LITE-FINISH-PLAN.md in DataCare-Web.
 Read START-HERE.md, AGENTS.md and orchestration/lite-finish/WP-D3.md (this brief) first.
-Work only in this worktree on branch agent/wp-d3-data-refresh-stock-check-preview-old-fie; use port slot 20 (PARITY_TEST_PORT=55800, API 55801, web 55802).
+Work only in this worktree on branch agent/wp-d3-mac-data-refresh-stock-check-preview-old; use port slot 20 (PARITY_TEST_PORT=55800, API 55801, web 55802).
 Do exactly the items in the brief, test-first, citing the desktop source for every behaviour.
 Do not edit files owned by other work packages; if you must, stop and report.
 Never push to main, force-push, reset hard, clean, or use --no-verify. Open a pull request when the gates pass; do not merge.
