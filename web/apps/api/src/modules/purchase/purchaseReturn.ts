@@ -1,5 +1,6 @@
 import { withTxBudget } from '../shared/txBudget.js';
 import { assertCommonSaveGuardsTx } from '../shared/saveGuards.js';
+import { voucherDate } from '../shared/businessClock.js';
 import { formatVoucherNo, nextVoucherNoTx, type VoucherScope } from '../vouchers/numbering.js';
 import { nextHiddenVoucherNoTx, voucherTimestamp } from '../vouchers/lifecycle.js';
 import { issueTagTx } from '../stock/stock.js';
@@ -279,7 +280,7 @@ export async function createPurchaseReturn(
     // X01: TR_KR_ISU.cs:4959-4977, employee, company type B on a new voucher and the voucher date inside the year.
     await assertCommonSaveGuardsTx(tx, input.scope as VoucherScope & { coYear: string }, {
       isNew: true,
-      date: input.vchDate ?? new Date(),
+      date: voucherDate(input.vchDate),
       empCode: input.empCode,
     });
     const vchNo = await nextVoucherNoTx(tx, input.scope);
@@ -320,7 +321,7 @@ export async function writePurchaseReturnTx(
     await assertReturnLooseStockTx(
       tx,
       { ...input.scope, coYear: key.CO_YEAR },
-      toIsoDate(input.vchDate ?? new Date()),
+      toIsoDate(voucherDate(input.vchDate)),
       lines,
     );
   // B101: TAX_DATA only on a tax-invoice PURC RETURN book (Purc_Rtn_GST, Ac_Tax.cs:229-246).
@@ -441,7 +442,7 @@ export async function writePurchaseReturnTx(
     kasarAc = configured;
   }
 
-  const vchDate = input.vchDate ? new Date(input.vchDate) : new Date();
+  const vchDate = voucherDate(input.vchDate);
   // TR_KR_ISU stamps `mVchDate + " " + mTime` (:5123, :5205): the voucher date with the current clock on a
   // new voucher, and with the loaded clock (:4622) on an edit.
   const voucherTime = voucherTimestamp(vchDate, ctx.persistedClock);

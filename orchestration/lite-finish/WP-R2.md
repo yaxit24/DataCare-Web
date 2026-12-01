@@ -9,7 +9,7 @@ source of truth — if they differ, the plan wins.
 | Port slot | 16 — `PARITY_TEST_PORT=55760`, `PARITY_API_PORT=55761`, `PARITY_WEB_PORT=55762`, `PARITY_TEST_PROJECT=wp-r2` |
 | Depends on | WP-T2 merged (the return variant reads the RTN_* columns) ([`ORDER.md`](ORDER.md)) |
 | Files you own | `modules/reports/rpAll*`, those pages |
-| Closes | B10, G53, G54, G58, B102, B103, U106 |
+| Closes | B10, G53, G54, G58, B102, B103, U106, U126, U127 |
 
 ## Context (read once)
 
@@ -31,6 +31,8 @@ source of truth — if they differ, the plan wins.
 |  [ ] B102 | Sales Report **Item Wise** and **Group Sales** refuse valid City and Area filters (desktop applies them, RP_ALL). | Mac QA 1 Dec | S | WP-R2 |
 |  [ ] B103 | Purchase Rpt **Group Purc** refuses valid City and Area filters. | Mac QA 1 Dec | S | WP-R2 |
 |  [ ] U106 | Purchase Rpt: the desktop's report buttons and Cancel/Exit flow are replaced by one dropdown and Run. | Mac QA 1 Dec | S | WP-R2 |
+|  [ ] U126 | Sales Report, Approval Rpt and Order Report: data cells flex-wrap out from under their column headers. | Mac QA 1 Dec | S | WP-R2 |
+|  [ ] U127 | Order Report: mnemonic markers print literally and the Alt shortcuts do nothing. | Mac QA 1 Dec | S | WP-R2 |
 
 Items marked `[x]` are already settled (kept for context). Ignore them.
 

@@ -17,6 +17,7 @@ import {
   type SaleLink,
 } from './linkedSale.js';
 import { withTxBudget } from '../shared/txBudget.js';
+import { businessNow, voucherDate } from '../shared/businessClock.js';
 import {
   assertPurchaseFamilyBook,
   carryUnownedColumns,
@@ -791,7 +792,7 @@ async function writePurchaseTx(
     tagSrnos.set(index, allocated.srno);
   }
 
-  const vchDate = input.vchDate ? new Date(input.vchDate) : new Date();
+  const vchDate = voucherDate(input.vchDate);
   // TR_PURC.cs:12134-12135,13051,13066,13148,13173 preserve the opened wall clock on edit.
   const sharedVoucherTime = voucherTimestamp(vchDate, ctx.persistedClock);
   // B30: each line's OLD_SRNO (RowSrNo), which its PR_IDTL rows are keyed by (TR_PURC.cs:6523-6530, :13098, :13222).
@@ -1496,7 +1497,7 @@ export async function createPurchase(
 function purchaseGuardInput(input: PurchaseInput, isNew: boolean) {
   return {
     isNew,
-    date: input.vchDate ?? new Date(),
+    date: voucherDate(input.vchDate),
     empCode: input.empCode,
     chequeAmt: input.chequeAmt,
     chequeBank: input.bankAc,
@@ -1597,7 +1598,7 @@ export async function editPurchaseQuotation(
   input.taxRatePct = requirePurchaseNumber(input.taxRatePct, 'taxRatePct');
   const scope = input.scope;
   const voucherNo = formatVoucherNo(requestedVoucherNo);
-  const requestedDate = input.vchDate ? new Date(input.vchDate) : new Date();
+  const requestedDate = voucherDate(input.vchDate);
   return withTxBudget(prisma, scope.tenantId, 'voucher', async (tx: any) => {
     await assertPurchaseMainBookTx(tx, scope, 'PR QUOT', 'purchase quotation');
     const persisted = await persistedPurchaseHeaderTx(tx, scope, voucherNo);
@@ -2448,7 +2449,7 @@ export async function deletePurchaseTx(
     scope.coBook,
     text(header.HD_VCH_NO),
   );
-  const deletedAt = new Date();
+  const deletedAt = businessNow();
   const common = {
     ...key,
     VCH_DATE: header.VCH_DATE,
@@ -2535,7 +2536,7 @@ export async function deletePurchaseQuotation(
       scope.coBook,
       text(header.HD_VCH_NO),
     );
-    const deletedAt = new Date();
+    const deletedAt = businessNow();
     const common = {
       ...key,
       VCH_DATE: header.VCH_DATE,

@@ -1,4 +1,5 @@
 import { withTxBudget } from '../shared/txBudget.js';
+import { voucherDate } from '../shared/businessClock.js';
 import { formatVoucherNo, nextVoucherNoTx, type VoucherScope } from '../vouchers/numbering.js';
 import {
   postVoucherTx,
@@ -126,7 +127,7 @@ export async function postBatchReceipt(
       throw new BatchReceiptValidationError(`kasar cannot be negative for party "${l.partyAc}"`);
   }
 
-  const vchDate = input.vchDate ? new Date(input.vchDate) : new Date();
+  const vchDate = voucherDate(input.vchDate);
   const tenantId = input.scope.tenantId;
 
   // `editBatchReceipt` passes its own transaction so the reverse and the re-post commit ATOMICALLY
@@ -386,7 +387,7 @@ export async function editBatchReceipt(
   input: EditBatchReceiptInput,
 ): Promise<BatchReceiptResult> {
   const tenantId = input.scope.tenantId;
-  const requestedDate = input.vchDate ? new Date(input.vchDate) : new Date();
+  const requestedDate = voucherDate(input.vchDate);
   const key = keyOf(input.scope, Number(input.vchNo), input.book ?? RCT_BOOK);
   return withTxBudget(prisma, tenantId, 'voucher', async (tx: any) => {
     await assertFinanceVoucherDateTx(tx, input.scope, requestedDate);

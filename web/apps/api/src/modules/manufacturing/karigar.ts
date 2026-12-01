@@ -7,6 +7,7 @@ import {
 } from '../shared/rojmel.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import { assertOldItemSaleHasValue } from './oldItemSaleGuard.js';
+import { businessNow, voucherDate } from '../shared/businessClock.js';
 import { resolveLiveTagIdentityTx } from '../stock/stock.js';
 import {
   formatVoucherNo,
@@ -650,7 +651,7 @@ export async function issueKarigar(
   const scope = completeScope(input.scope);
   const tenantId = scope.tenantId;
   const fineIssued = round3(input.lines.reduce((sum, line) => sum + issueFine(line), 0));
-  const vchDate = input.vchDate ? new Date(input.vchDate) : new Date();
+  const vchDate = voucherDate(input.vchDate);
 
   const vchNo = await withTxBudget(prisma, tenantId, 'voucher', async (tx: any) => {
     const policy = await karigarBookPolicyTx(tx, scope);
@@ -808,7 +809,7 @@ export async function receiveKarigar(
   const creditToKarigar = round2(labourAmt + labourGst);
   const lineFineTotal = round3(input.lines.reduce((sum, line) => sum + workflow.fineOf(line), 0));
   const fineReceived = workflow.partyFineOf?.(input, lineFineTotal) ?? lineFineTotal;
-  const vchDate = input.vchDate ? new Date(input.vchDate) : new Date();
+  const vchDate = voucherDate(input.vchDate);
   const inter = !!input.interState;
 
   return withTxBudget(prisma, tenantId, 'voucher', async (tx: any) => {
@@ -1596,7 +1597,7 @@ export async function editKarigar(
   if (!input.lines?.length) throw new KarigarValidationError('at least one line is required');
   const scope = completeScope(input.scope);
   const vchNo = formatVoucherNo(input.vchNo);
-  const requestedDate = input.vchDate ? new Date(input.vchDate) : new Date();
+  const requestedDate = voucherDate(input.vchDate);
   return withTxBudget(prisma, scope.tenantId, 'voucher', async (tx: any) => {
     const prior = await persistedVoucherHeaderTx(tx, {
       table: 'KR_DATA',
@@ -1881,7 +1882,7 @@ export async function deleteKarigar(
     if (guard === 'karigar') {
       await assertKarigarReplacementSafeTx(tx, scope, vchNo, String(h.AC_CODE ?? ''), mode, []);
     }
-    const now = new Date();
+    const now = businessNow();
     const base = {
       CO_CODE: scope.coCode,
       LC_CODE: scope.lcCode,

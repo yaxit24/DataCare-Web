@@ -1,5 +1,6 @@
 import { toIsoDate } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
+import { businessNow } from '../shared/businessClock.js';
 import { assertPeriodOpen, insertRowTx } from '../posting/posting.js';
 import {
   assertFiscalDateTx as assertVoucherFiscalDateTx,
@@ -225,7 +226,7 @@ async function auditDetailsTx(
     scope.coBook,
     voucherNo,
   );
-  const now = new Date();
+  const now = businessNow();
   for (const row of rows) {
     const inout = text(row.INOUT_TYPE);
     await insertRowTx(tx, 'DELETE_DATA', scope.tenantId, {

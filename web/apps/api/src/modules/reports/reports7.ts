@@ -1,4 +1,5 @@
 import { dateWhere } from './reports.js';
+import { businessToday } from '../shared/businessClock.js';
 import { bookDataTypeSql } from './reportDataType.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import type { ReportScope, ListReport } from './reports.js';
@@ -54,18 +55,19 @@ export async function salesGstMonthly(prisma: any, s: ReportScope): Promise<List
 
 /**
  * Bill ageing (BILL_OS_DATA): net balance per bill = BILL_AMT − REC_AMT, bucketed by age in days
- * (CURRENT_DATE − VCH_DATE) into 0-30 / 31-60 / 61-90 / 90+. Only bills with an outstanding net
+ * (today in the shop − VCH_DATE) into 0-30 / 31-60 / 61-90 / 90+. Only bills with an outstanding net
  * balance are aged. All four buckets are always returned (zero-filled) in fixed order. Optional
  * fiscal-year scope ("CO_YEAR").
  */
 export async function billAging(prisma: any, s: ReportScope): Promise<ListReport> {
   return withTxBudget(prisma, s.tenantId, 'read', async (tx: any) => {
-    const yr = s.coYear ? ' AND "CO_YEAR"=$2' : '';
-    const params: unknown[] = s.coYear ? [s.coCode, s.coYear] : [s.coCode];
+    // $1 company, $2 today in the shop (the age's start, B37), $3 the optional year.
+    const yr = s.coYear ? ' AND "CO_YEAR"=$3' : '';
+    const params: unknown[] = [s.coCode, businessToday(), ...(s.coYear ? [s.coYear] : [])];
     const rows: any[] = await tx.$queryRawUnsafe(
       `SELECT CASE WHEN age<=30 THEN '0-30' WHEN age<=60 THEN '31-60' WHEN age<=90 THEN '61-90' ELSE '90+' END AS bucket,
               count(*)::int AS bills, sum(balance) AS balance
-       FROM (SELECT (CURRENT_DATE - "VCH_DATE") AS age, ${NN('"BILL_AMT"')} - ${NN('"REC_AMT"')} AS balance
+       FROM (SELECT ($2::date - "VCH_DATE") AS age, ${NN('"BILL_AMT"')} - ${NN('"REC_AMT"')} AS balance
              FROM "BILL_OS_DATA" WHERE "CO_CODE"=$1${yr}${bookDataTypeSql(s.dataType, '"BILL_OS_DATA"')} AND "VCH_DATE" IS NOT NULL) t
        WHERE abs(balance) > 0.005 GROUP BY 1`,
       ...params,

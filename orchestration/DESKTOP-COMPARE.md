@@ -14,18 +14,20 @@ for side-by-side checks") and is the strongest test we have, so run it in depth.
 Win(2) never changes code under `web/` and never merges code. It produces findings (plan rows) through docs-only
 pull requests, in its own ID range: **B200–B299, U200–U299, G200–G299, X200–X299**.
 
-## 1. Rules on this machine (real data lives here)
+## 1. Data on this machine (owner, 1 December 2026)
 
-- The desktop on this laptop holds **real companies**. Do every test in a **separate test company** created for this
-  purpose in the desktop (Company Create, e.g. code `99` "COMPARE TEST"). Never open, change or delete a real company,
-  never run Data Refresh, Balance TrFr, Year Create or Company Reset on a real company.
-- **Back up the desktop database first** (desktop Data Backup, or a SQL Server backup of the database), and keep the
-  backup outside the repository.
-- Desktop database access from scripts is **read-only** and limited to the test company (`WHERE CO_CODE = '<test>'`).
-  Never print or commit real rows, names, amounts or screenshots of a real company. Test-company data you typed
-  yourself may appear in findings.
-- The SQL Server password goes into a file outside the repository and is never printed.
-- Kiro testers follow these rules too: they are repeated in their brief ([`compare/TESTER-BRIEF.md`](compare/TESTER-BRIEF.md)).
+The desktop on Win(2) holds **only mock data or none** — no real customer data. So:
+
+- Test in **any company and every menu**, including the company utilities (Data Refresh, Balance TrFr, Year Create,
+  Company Reset, Data Backup, Data Import). Creating, editing and deleting companies, masters and vouchers is fine.
+- Desktop database queries may read and compare everything; findings may quote the rows, amounts and screenshots.
+- Still never print or commit **passwords or keys** (SQL Server login, the web login, JWT secret); keep them in files
+  outside the repository.
+- Keep large outputs (screenshots, logs, row dumps) in an output folder outside the repository; findings files and
+  short evidence summaries go into the plan PRs.
+
+The goal is the **most detailed side-by-side comparison possible**: every Lite menu, every field, keystroke, message,
+calculation, saved row, print and report, on both apps with the same input.
 
 ## 2. Pro on the desktop, Lite on the web
 
@@ -34,9 +36,9 @@ pull requests, in its own ID range: **B200–B299, U200–U299, G200–G299, X20
   screen but not in the web Lite screen, check the desktop source: if it is shown only for a non-Lite software type
   or registration (`MsSoftType`, `DC_Main.SSRegSrNo`, `MsAdvance…` branches, e.g. `MS_ACCT.cs:5964-5973`), it is
   **not** a finding; otherwise it is.
-- Align the **company settings** of the two test companies before comparing (labour type, tax code, round-off,
+- Align the **company settings** of the two companies before comparing (labour type, tax code, round-off,
   rate type, negative stock, counter stock, data type A/B/C, print settings). Read the desktop's `CO_SET` /
-  `CO_SET_NEW` rows of the test company and set the same values in the web test tenant (the disposable database may
+  `CO_SET_NEW` rows of the desktop company you compare and set the same values in the web tenant (the disposable database may
   be written directly; record what you set). Every difference you then see is a real difference.
 
 ## 3. Install the web app on Win(2)
@@ -68,11 +70,10 @@ data are in the bundled backups instead, attach them as in `SETUP-WINDOWS.md` §
 
 ### A. Data parity — "the same voucher writes the same rows"
 
-1. Enter vouchers **on the desktop** in the test company (by hand or by a driver script, see B), covering every Lite
+1. Enter vouchers **on the desktop** (by hand or by a driver script, see B), covering every Lite
    voucher family and the awkward cases: discounts, kasar, round-off, old gold, order advance, approval import,
    inter-state, edit after save, delete, returns, year end.
-2. Run the **replay oracle** against the desktop database, restricted to the test company and the families you
-   entered: `web/apps/api/integration/replay-desktop.mjs` (its header lists the options; outputs to `ORACLE_OUT_DIR`
+2. Run the **replay oracle** against the desktop database, for the company and families you entered: `web/apps/api/integration/replay-desktop.mjs` (its header lists the options; outputs to `ORACLE_OUT_DIR`
    **outside the repository**). It rebuilds each desktop voucher into the request the web page posts, saves it
    through the real web API, and compares every row the web wrote with the desktop's rows
    (`modules/parity/bundleDiff.ts`).
@@ -115,7 +116,7 @@ the plan. Kiro sessions do the testing (`kiro-cli chat --no-interactive --trust-
 | C3 | Cash Received/Payment, Bank Received/Payment, Contra, Fine Jv Entry |
 | C4 | Tag Opening, Only Tag Entry, Tag Cancel, Tag Print, Stock Adjust, Item Opening, Approval Isu/Rtn |
 | C5 | Masters (Party, Address, Product, Group, Item, AutoItem, Employee, Tax), Party Opening, Daily Rate |
-| C6 | Company utilities (Company, Year Create, Balance TrFr, Books, User Create, Data Backup, Data Refresh, Data Import) — test company only |
+| C6 | Company utilities (Company, Year Create, Balance TrFr, Books, User Create, Data Backup, Data Refresh, Data Import, Company Reset) |
 | C7 | Reports: Ledger, Stock, Tag Stock, Sales, Purchase, Approval, Order, Cash Bank, Gst, HuId |
 | C8 | Data parity runs (method A) across all families after C1–C4 have entered their vouchers |
 
@@ -139,11 +140,11 @@ rest; a tester stopped by "rate limit" or a network error is resumed with `--res
 Paste this as the first message:
 
 ```
-You are the comparison lead on Win(2), the laptop with the real desktop DataCareNext (Pro) installed.
-Read START-HERE.md, then orchestration/DESKTOP-COMPARE.md and follow it exactly: back up the desktop database,
-create a desktop test company, install and start the local web stack, align the two test companies' settings,
-then run the Kiro testing lanes C1-C8 (3-4 at a time) with orchestration/compare/TESTER-BRIEF.md, check every
-finding against the desktop source and file confirmed ones as plan rows (IDs B200+/U200+/G200+/X200+) through
-docs-only PRs. Never touch a real company, never change code under web/, never print secrets or real data.
-Use Claude Code to lead and verify; let Kiro do the testing.
+You are the comparison lead on Win(2), the laptop with the desktop DataCareNext (Pro) installed; its data is mock
+data only. Read START-HERE.md, then orchestration/DESKTOP-COMPARE.md and follow it: install and start the local web
+stack, set up matching companies and settings on both apps, then run the Kiro testing lanes C1-C8 (3-4 at a time)
+with orchestration/compare/TESTER-BRIEF.md — the most detailed side-by-side comparison possible, every Lite menu,
+field, keystroke, message, calculation, saved row, print and report. Check every finding against the desktop source
+and file confirmed ones as plan rows (IDs B200+/U200+/G200+/X200+) through docs-only PRs. Never change code under
+web/ and never print passwords or keys. Use Claude Code to lead and verify; let Kiro do the testing.
 ```

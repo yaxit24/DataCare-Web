@@ -1,4 +1,5 @@
 import { round } from '@datacare/core';
+import { businessToday } from '../shared/businessClock.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import { applyFilters } from './reportFilters.js';
 import type { ListReport, ReportScope } from './reports.js';
@@ -39,7 +40,7 @@ export async function oldStockReport(
   options: { karigarCode?: unknown } = {},
 ): Promise<ListReport> {
   const karigarCode = String(options.karigarCode ?? '').trim();
-  const toDate = s.toDate ?? new Date().toISOString().slice(0, 10);
+  const toDate = s.toDate ?? businessToday();
   const filters = {
     ...(s.filters ?? {}),
     itType: String(s.filters?.itType ?? 'G').slice(0, 1) || 'G',
