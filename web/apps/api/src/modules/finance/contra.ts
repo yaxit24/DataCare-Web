@@ -1,4 +1,4 @@
-import { round, toIsoDate } from '@datacare/core';
+import { contraTyped, round, toIsoDate } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
 import { businessDate, voucherDate } from '../shared/businessClock.js';
 import { buildJournalRojmel } from '../shared/rojmel.js';
@@ -9,7 +9,6 @@ import {
   reverseVoucherTx,
   assertBalanced,
   assertPeriodOpen,
-  type LedgerLine,
   type PostInput,
 } from '../posting/posting.js';
 import {
@@ -37,6 +36,7 @@ import {
 import { FinanceValidationError } from './gridLines.js';
 import type { FinanceResult } from './cashBank.js';
 import { captureClearingTx, dropClearingTx, restoreClearingTx } from './contraClearing.js';
+import { contraLedger, contraPostsLedger } from './contraLedger.js';
 
 /**
  * Contra Entry (desktop TR_CONTRA).
@@ -46,8 +46,10 @@ import { captureClearingTx, dropClearingTx, restoreClearingTx } from './contraCl
  * rows (TR_CONTRA.cs:2760-2866): LDR_TYPE '0' with row i's account and amount against row 1 (LD_CODE = row 1's
  * account), and LDR_TYPE '1' with row 1's account, row 1's description (TR_CONTRA.cs:2868) and the amount on the other
  * side against row i. Contra_Ledr (Ac_Ledr.cs:840-) posts each row as one leg keyed STR(SR_NO)+'01' (credit) or
- * +'02' (debit), Contra_Rojmel (Ac_Rojmel.cs:336-) one day-book row per CONTRA_DATA row, and Vch_Remark (Ac_Tax.cs:686)
- * one REMARK_DATA row per described row. Unequal totals are refused with the desktop message (TR_CONTRA.cs:2694).
+ * +'02' (debit), but only for a book that is MAIN_BOOK 'CONTRA' with BOOK_INOUT 'O' (:842, :844: an inward Contra book
+ * gets no AC_DATA row, B108); Contra_Rojmel (Ac_Rojmel.cs:336-) writes one day-book row per CONTRA_DATA row whatever
+ * the direction, and Vch_Remark (Ac_Tax.cs:686) one REMARK_DATA row per described row. Unequal totals are refused with
+ * the desktop message (TR_CONTRA.cs:2694).
  * Reopen rebuilds the grid from the LDR_TYPE '1' rows (row 1) and the LDR_TYPE '0' rows (the others), as
  * TR_CONTRA.cs:2467 and :2541 do.
  *
@@ -109,7 +111,8 @@ export function contraLines(input: Pick<ContraInput, 'lines'>): ContraLine[] {
     crdr: String(line?.crdr ?? '').toUpperCase() === 'CR' ? ('CR' as const) : ('DR' as const),
     acCode: String(line?.acCode ?? '').trim(),
     acName: line?.acName ? String(line.acName) : undefined,
-    itDesc: line?.itDesc ? String(line.itDesc) : undefined,
+    // U107: a description is held as the form's KeyPress holds it (TR_CONTRA.cs:2621-2633).
+    itDesc: line?.itDesc ? contraTyped(String(line.itDesc)) : undefined,
     amount: round(Number(line?.amount ?? 0) || 0, 2),
   }));
   const filled = grid.filter((line, index) => index === 0 || line.acCode || line.amount !== 0);
@@ -163,27 +166,6 @@ export function contraRows(lines: ContraLine[]) {
       },
     ];
   });
-}
-
-/** Contra_Ledr (Ac_Ledr.cs:840-): one leg per row, STR(SR_NO)+'01' for a credit, +'02' for a debit. */
-export function contraLedger(
-  key: Record<string, unknown>,
-  vchType: string,
-  rows: ReturnType<typeof contraRows>,
-  vchDate: Date,
-): LedgerLine[] {
-  return rows.map((row) => ({
-    ...key,
-    VCH_TYPE: vchType,
-    VCH_DATE: vchDate,
-    legKeySuffix: `${row.SR_NO}${row.CR_AMT !== 0 ? '01' : '02'}`.padStart(12, ' '),
-    AC_CODE: row.AC_CODE,
-    LD_CODE: row.LD_CODE,
-    DR_AMT: row.DR_AMT,
-    CR_AMT: row.CR_AMT,
-    IT_TYPE: 'A',
-    IT_DESC: row.IT_DESC ?? '',
-  }));
 }
 
 /**
@@ -302,15 +284,16 @@ export async function reTransferredTx(
 
 /**
  * The whole posting of one contra voucher from its CONTRA_DATA rows: the rows themselves, the AC_DATA legs
- * (Contra_Ledr, Ac_Ledr.cs:840-848), the day book (Contra_Rojmel, Ac_Rojmel.cs:336-340) and REMARK_DATA
- * (Ac_Tax.cs:686). Pure: the writer posts it, and Data Refresh re-derives it from the stored rows to check them.
+ * (Contra_Ledr, Ac_Ledr.cs:840-848; only on an outward book, see contraPostsLedger), the day book (Contra_Rojmel,
+ * Ac_Rojmel.cs:336-340) and REMARK_DATA (Ac_Tax.cs:686). Pure: the writer posts it, and Data Refresh re-derives it from
+ * the stored rows to check them.
  */
 export function contraPostInput(
   rows: ReturnType<typeof contraRows>,
   ctx: ContraPostingContext,
 ): PostInput {
   const { key, book, vchDate } = ctx;
-  const ledger = contraLedger(key, book.shortName, rows, vchDate);
+  const ledger = contraPostsLedger(book) ? contraLedger(key, book.shortName, rows, vchDate) : [];
   const rojmelRows = buildJournalRojmel(
     {
       scope: { coCode: key.CO_CODE, lcCode: key.LC_CODE, coYear: key.CO_YEAR },

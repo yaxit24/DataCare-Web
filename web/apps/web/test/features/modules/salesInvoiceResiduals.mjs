@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { businessToday } from '../fixtures/businessClock.mjs';
 import { PARTIES } from '../fixtures/catalogue.mjs';
 import {
   APPROVAL_IMPORT_PROMPT,
@@ -461,9 +462,10 @@ export function salesInvoiceResidualCases(h) {
         await one(
           ctx,
           `INSERT INTO "SL_ORD_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","HD_VCH_NO","VCH_DATE","AC_CODE","ADV_AMT")
-           SELECT $1::text,'01','01','2024-2025','SOR','09071','09071',CURRENT_DATE,$2::text,5000
+           SELECT $1::text,'01','01','2024-2025','SOR','09071','09071',$3::date,$2::text,5000
             WHERE NOT EXISTS (SELECT 1 FROM "SL_ORD_DATA" WHERE tenant_id=$1::text AND "VCH_NO"='09071')`,
           PARTIES.local.code,
+          businessToday(),
         );
         // The case owns its order: the SOR header it planted is removed again, so book SOR's numbering
         // (max VCH_NO + 1) and its pending-order lists are as the Sales Order suite expects.
@@ -588,7 +590,8 @@ export function salesInvoiceResidualCases(h) {
           await one(
             ctx,
             `INSERT INTO "RATE_MAST"(tenant_id,"CO_CODE","LC_CODE","GR_CODE","VCH_DATE","SR_NO","FINE_GL_RATE","FINE_SL_RATE")
-           VALUES ($1,'01','01','',CURRENT_DATE,1,60000,80000)`,
+           VALUES ($1,'01','01','',$2::date,1,60000,80000)`,
+            businessToday(),
           );
           try {
             const page = await newBill(ctx);

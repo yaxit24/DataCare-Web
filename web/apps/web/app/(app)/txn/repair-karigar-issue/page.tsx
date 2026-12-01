@@ -384,7 +384,7 @@ export default function RepairKarigarIssuePage() {
             <button type="button" className="ghost" disabled={!coBook || busy} onClick={loadIssue}>
               Load
             </button>
-            <div className="field" data-testid="repair-issue-party">
+            <div className="field" data-testid="repair-issue-party" data-header-next>
               <label>Karigar</label>
               <LookupPicker
                 entity="accounts"

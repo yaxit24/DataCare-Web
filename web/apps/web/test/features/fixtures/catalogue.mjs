@@ -8,7 +8,8 @@
  *
  * Packs follow docs/master-parity-plan-2026-09-29/04-verification-playbook.md §2 "Required fixture packs".
  * Rules:
- * - Fixtures seed masters and sentinels only. The voucher under test is always created through the screen.
+ * - Fixtures seed masters and sentinels only. The voucher under test is always created through the screen, with one
+ *   reviewed exception: a LEGACY voucher (see LEGACY_VOUCHERS below), for a shape the screen can no longer key.
  * - Values are deliberately non-default (touch 91.6, rate 6123.45, making 237.5) so a dropped field cannot
  *   pass by coincidence.
  * - A second tenant holds a same-numbered sentinel voucher so a cross-scope leak shows up as a changed row.
@@ -33,6 +34,34 @@ export const PARTIES = Object.freeze({
   bank: { code: 'E2EBANK', name: 'E2E BANK A/C' },
 });
 
+/**
+ * Legacy vouchers: the only vouchers a case may be given without creating them through the screen.
+ *
+ * A legacy voucher has a shape that earlier versions and API clients produced but the screen can no longer key, so no
+ * browser-created scenario can reach it. Each entry says why. It is created by the product's own writer (`POST` of
+ * the same route the screen uses, by `seedLegacyVoucher` in legacyVouchers.mjs), never by SQL, so its write set is
+ * exactly what that writer produces. The case that uses one is limited to what an operator does with it on the screen:
+ * reopen, look, edit, save. A new entry needs a reason that names the desktop rule and the web adaptation.
+ */
+export const LEGACY_VOUCHERS = Object.freeze({
+  fineJvBothSides: {
+    route: '/api/fine-jv',
+    book: 'FJV',
+    metal: 'G',
+    reason:
+      'Row 1 (net DR 60) against CR 100 and DR 40: later rows on both sides of row 1. The desktop grid can key it ' +
+      '(CommPassAdd gives a new row the opposite of row 1 only when it is added, TR_CONTRA.cs:1526-1545), the web grid ' +
+      "cannot, because changing row 1's side re-derives every later row (desktop-adaptations.md, Contra and Fine Jv). " +
+      'Vouchers saved by earlier web versions and by the API have it, and the reopen must show them as the desktop does ' +
+      '(TR_CONTRA.cs:2467, :2500-2513).',
+    lines: Object.freeze([
+      { crdr: 'DR', acCode: PARTIES.local.code, fine: 60, itDesc: 'NET' },
+      { crdr: 'CR', acCode: PARTIES.interState.code, fine: 100 },
+      { crdr: 'DR', acCode: PARTIES.bank.code, fine: 40 },
+    ]),
+  },
+});
+
 /** What the matrices may rely on; hashed into the run record's fixtureHash. */
 export const FIXTURE_MANIFEST = Object.freeze({
   base: 'seedCompany(tenant, "01", { coName: "E2E Jeweller", lcCode: "01" }) — real web provisioning',
@@ -43,6 +72,9 @@ export const FIXTURE_MANIFEST = Object.freeze({
   groups: { E1: 'SALES/PURCHASE', E2: 'SLVSALE/SLVPURC' },
   openingStock: { [ITEMS.gold.code]: 500, [ITEMS.silver.code]: 2000 },
   sentinel: `${SECOND_TENANT}: same company code 01, SL book, voucher 00001`,
+  legacyVouchers: Object.fromEntries(
+    Object.entries(LEGACY_VOUCHERS).map(([name, v]) => [name, { book: v.book, lines: v.lines }]),
+  ),
 });
 
 export async function seedCatalogue(stack, { password }) {

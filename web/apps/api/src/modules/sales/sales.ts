@@ -589,9 +589,9 @@ async function writeSaleTx(
   lines: SaleLineInput[],
   ctx: WriteSaleContext,
 ): Promise<SaleResult> {
-  if (!input.acCode) throw new SaleValidationError('customer account (acCode) is required');
+  if (!input.acCode) throw new SaleValidationError('Please Insert Party and try'); // TR_SALE.cs:15076-15081
   if (!lines || lines.length === 0)
-    throw new SaleValidationError('at least one line item is required');
+    throw new SaleValidationError('Please Insert Item Value Nat Amount  = 0 and try'); // TR_SALE.cs:15090-15094, U100
   assertSaleTaxRate(input.taxRatePct);
   input = resolveSaleTenders(input, (msg) => new SaleValidationError(msg)); // WP-26 D1, D2, G8a
   completeSaleScope(input.scope);

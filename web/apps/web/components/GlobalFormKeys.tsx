@@ -5,6 +5,7 @@ import { desktopGlobalFormKeyActions, useFormKeys } from './FormKeys';
 import { findMnemonicButton, voucherMnemonicOf } from '../lib/voucherMnemonics';
 import { documentLinkFrom, openDocument } from '../lib/openDocument';
 import { focusIsFree, pickInitialFocus } from '../lib/initialFocus';
+import { useShellMessage } from './ShellMessage';
 
 /**
  * Installs the desktop MDI shell's global accelerators on every authenticated page.
@@ -22,6 +23,8 @@ export function GlobalFormKeys() {
   const router = useRouter();
   const pathname = usePathname();
   useFormKeys(desktopGlobalFormKeyActions((href) => router.push(href)));
+  // U100: a save refusal drawn below the fold is shown at the top of the work area (the desktop's MsgBox).
+  useShellMessage();
   // The action-bar mnemonics (G171, U04): Alt+P/S/C/D/X press the screen's Print, Save, Cancel, Delete and Exit
   // button (`&Print &Save &Cancel &Delete E&xit`, TR_SALE.cs:4877-4936) from any field.
   useEffect(() => {

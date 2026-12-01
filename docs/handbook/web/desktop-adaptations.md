@@ -34,6 +34,32 @@ web version that suits a shared server; features no Lite business can reach are 
 | Wh Sales approval and quotation books         | The save bills approval lines only on book `'018'` (`TR_WH_SALE.cs:13343`); the "Q" help reads book `'434'` (`:17440`); the quotation's `RATE_CUT_DATA`, `RATE_CUT_ISU` and `SL_IDTL` rows are deleted after the sale's transaction commits (`:13359-13365`)                                            | Approval lines of any `APR ISU` book and quotations of any `WH QUOT` book; the quotation is deleted inside the sale's transaction, `RATE_CUT_REC` included; an approval-imported tag must still be open and belong to the bill's party | Web companies number their books themselves (`seedCompany.ts`: `TUR`, `WHQ`); one transaction leaves no orphan rows and no half-consumed quotation (WP-T4: G11, G13)                                        |
 | Wh Sales order and approval links on bookings | `TR_WH_SALE` never touches `BUL_DATA`                                                                                                                                                                                                                                                                   | The web's booking draw-down on the same engine skips lines whose `ISU_*` names a `SALES ORDER` or `APR ISU` book                                                                                                                       | Those lines name an order or an approval, not a booking (WP-T4: B05, G11)                                                                                                                                   |
 
+| Area                                     | Desktop                                                                                                                                                                                                                                | Web                                                                                                                                                                                                             | Reason                                                                                                                                                            |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Wh Sales interest fine                   | `PnlAcInt` (Month Int%, IntDay, IntFine) shows only when `CO_SET_NEW.OS_FINE_INT='Y'` (`TR_WH_SALE.cs:11871-11875`, `MS_OPNCOMP.cs:985,1119-1121`)                                                                                     | Not built. The setting stays `SCHEMA_ONLY`                                                                                                                                                                      | No desktop screen writes `OS_FINE_INT`; only the vendor can turn it on in the database                                                                            |
+| Wh Sales silver cut                      | `chkSilverCut` and `PnlSilverCut` show only when `MsMfgType='B'` (`TR_WH_SALE.cs:11842-11845`), set for one registration serial (`MS_OPNCOMP.cs:48527-48533`)                                                                          | Not built                                                                                                                                                                                                       | A single-customer build option, not part of Lite                                                                                                                  |
+| Data Refresh                             | About 190 wipe-and-rebuild routines (`MS_UPDATE.cs`); Stock first corrects 56 fields of the source rows, then deletes MAIN_STOCK, LOT_DETL, DM_DATA and DM_KR_DATA and rebuilds them through 74 builders (`:2671-3047`); Old Field is an upgrade script of 1,768 statements that ends the program (`:9412-32332`, `:16362`); no undo | Check and repair: Account per voucher family; **Stock is a partial check of MAIN_STOCK by area (13 of the 74 builders, none of the corrections), writes nothing, and names on every result what it does not check**; **Old Field sorts its statements and reports that 424 of them are not checked against the data; it changes and records nothing**; an applied Account, Approval Adj or Field Update run can be **undone**, within the session's own location and year; every screen text is plain wording | A shared server must not wipe live postings; Stock Apply follows only after every builder and correction is covered and a replay of the real year is clean (D11, plan G109); Old Field makes no claim that the web needs none of its statements until they are checked against the data (G109); see [data-refresh.md](data-refresh.md) |
+| Company credential panels                | F1 or a double-click on the Company name opens `GroupBox1` (e-invoice GST portal and ASP logins) or, for UAE, `pnlUae` (client id and secret) (`MS_COMPANY.cs:6502-6521,7411-7421`)                                                    | Not shown; F1 on the name does nothing                                                                                                                                                                          | The panels hold integration credentials, not company identity, and the web keeps them off the screen (`web/apps/web/app/(app)/masters/companies/page.tsx` header) |
+| Company reset                            | Ctrl+R shows "Reset Compnay" for six licences only (`MS_COMPANY.cs:6477-6480`); ticked and saved it sets `CO_MAST.RTGS_TYPE='Y'` (`:6116,6162`) and the next login clears the company (`Module_Schm.cs:60-230`, `MS_LOGIN.cs:581-593`) | Immediate clear of the company's data in one transaction, keeping the company; every web administrator; second confirmation; deleted rows archived                                                              | A shared server cannot leave a wipe pending until someone signs in, and the web has no operator backup step; see [Company reset](#company-reset)                  |
+| Data Backup                              | Local file backup and restore on the PC (`UT_BKP.cs:1216-1248`)                                                                                                                                                                        | JSON snapshot download with the desktop's file name; restore not enabled yet (B12); the server also backs up continuously                                                                                       | A hosted service has no local disk to back up; see [data-backup.md](data-backup.md)                                                                               |
+| Data Import                              | Five steps, no transaction, Jet OLEDB                                                                                                                                                                                                  | One transaction, preview first, `mdb-reader`; Lite Soft importer only (D7)                                                                                                                                      | See the table in [data-import.md](data-import.md#deliberate-differences)                                                                                          |
+| Licence and registration                 | Registration, expiry checks and save refusals                                                                                                                                                                                          | Not ported; they come with SaaS plans (D5)                                                                                                                                                                      | Plans and licensing are a later phase                                                                                                                             |
+| Registry, INI, printer and image folders | Per-PC settings in registry/INI, local printer setup, image folders                                                                                                                                                                    | Server-side settings and web prints                                                                                                                                                                             | No single-PC state in a shared service                                                                                                                            |
+| Crystal Reports prints                   | Crystal layouts                                                                                                                                                                                                                        | Web prints with the same fields, totals and order (D8)                                                                                                                                                          | Content parity, not pixel copies                                                                                                                                  |
+| Screen layout                            | MDI forms                                                                                                                                                                                                                              | Layout that fits 1366x768 with the same fields, order and keyboard flow                                                                                                                                         | Web shell                                                                                                                                                         |
+| Menu rights rebuild                      | User Create "Menu Update" rebuilds `MENU_DATA` and rights                                                                                                                                                                              | Not ported; menus come from code (Q02 default)                                                                                                                                                                  | The web derives menus from code                                                                                                                                   |
+| Company Url Set                          | `BtnUrlSet` / `tHttpPath`                                                                                                                                                                                                              | Not ported (Q03 default)                                                                                                                                                                                        | Desktop deployment setting                                                                                                                                        |
+| Party Opening A/B merge                  | Hidden A/B merge                                                                                                                                                                                                                       | Not ported (Q05 default)                                                                                                                                                                                        | Hidden desktop utility                                                                                                                                            |
+| Card/UPI on Cash/Bank vouchers           | `TR_CASH` has no such mode                                                                                                                                                                                                             | Card and UPI modes kept (D17)                                                                                                                                                                                   | Web addition owners want                                                                                                                                          |
+| Purchase card bank check                 | `Please Select Card Bank Account And Try Because Card Amt <> 0......` when the card amount is set and the card bank cell `MSG2_TOTAL[7,4]` is blank (`TR_PURC.cs:12814-12819`)                                                         | The same refusal and text, but the card amount passes when either the card account (`cardAc`) or the bank account (`bankAc`) is given (`purchaseGuardInput` in `web/apps/api/src/modules/purchase/purchase.ts`) | The web purchase posts card tender through `bankAc`, so a purchase with only `bankAc` has the account its posting uses                                            |
+| Business clock                           | The shop PC's clock: the voucher date defaults to `Now` (`MS_OPNCOMP.cs:1366`), VCH_TIME is that date with `Now`'s time (`TR_SALE.cs:15054,15331`), DELETE_DATA and USER_DATA stamp `Now`                                              | The shop's wall clock in the business time zone (`BUSINESS_TIME_ZONE`, else `PRINT_TIME_ZONE`, else Asia/Kolkata), whatever zone the server runs in; see [Business clock](#business-clock)                      | Servers run in UTC: a voucher saved after midnight in India took the UTC day and clock (B37, B41)                                                                 |
+| Company Lock Date         | A double-click on the form's bottom panel shows the Lock Date box; Enter runs `UPDATE CO_SET SET LOCK_DATE` for the open company (`MS_COMPANY.cs:7253-7277`). The date goes through `DC_Main.SetDate`, which completes a partial entry to today's month and the financial year (`DC_Main.cs:1561-1680`) | Same reveal, Enter, message "Lock Date Is Set..." and refusals "Date Not Valid..." / "Month Not Valid...". The date is typed in full as dd/mm/yyyy; partial-date completion waits for the shared typed date control (U08) | The completion is an input convenience of the desktop's masked box. The stored date and the period lock are identical (G40) |
+| Year Create Delete        | `BtnDelete` on the year form deletes the `LOGIN_MAST` and `USER_SET` rows whose user name equals the text of the year-code box (`MS_YEAR.cs:970-990`) | Not ported. Year Create has no Delete | A desktop copy-paste defect: it deletes a login, not a year. The web keeps every year and readers filter on `CO_YEAR` (G41) |
+| User Create Menu Update   | `btnMenuUpdate` rebuilds `MENU_DATA` and the users' `USER_SET` rows from the menu list (`MS_USER.cs:2504`, `:3486`); "Data Reset Pwd" (`tResetPwd`) is a hidden box | Not ported (Q02 default) | The web derives menus and rights from code (`web/apps/web/lib/liteMenus.ts`, `web/apps/api/src/modules/rbac/routePolicy.ts`), so there is no menu table to rebuild; the reset-password box is dormant (G44) |
+| Year Create session       | After a year is created the desktop says "Now ReOpen Sofware..." and the program must be restarted (`MS_YEAR.cs:1361-1397`) | The message stays and a "Switch to <year>" button moves the session into the new year, with the same call as the shell's year box | Restarting is an offline-program mechanic (Q11 default, U19) |
+| Wh Sales approval and quotation books | The save bills approval lines only on book `'018'` (`TR_WH_SALE.cs:13343`); the "Q" help reads book `'434'` (`:17440`); the quotation's `RATE_CUT_DATA`, `RATE_CUT_ISU` and `SL_IDTL` rows are deleted after the sale's transaction commits (`:13359-13365`) | Approval lines of any `APR ISU` book and quotations of any `WH QUOT` book; the quotation is deleted inside the sale's transaction, `RATE_CUT_REC` included; an approval-imported tag must still be open and belong to the bill's party | Web companies number their books themselves (`seedCompany.ts`: `TUR`, `WHQ`); one transaction leaves no orphan rows and no half-consumed quotation (WP-T4: G11, G13) |
+| Wh Sales order and approval links on bookings | `TR_WH_SALE` never touches `BUL_DATA` | The web's booking draw-down on the same engine skips lines whose `ISU_*` names a `SALES ORDER` or `APR ISU` book | Those lines name an order or an approval, not a booking (WP-T4: B05, G11) |
+
 ## Wh Sales interest fine and silver cut
 
 Evidence that no Lite business uses either (2026-11-27, the owner's local desktop databases Next23, Next24,
@@ -68,10 +94,46 @@ The keys, captions, field order and focus copy the desktop. Only placement and s
   (`VoucherChrome`), so it stays visible while the items grid scrolls. Alt+P/S/C/D/X press these buttons
   (`GlobalFormKeys`). The ◀ ▶ voucher steps moved from the bar to the start of the header band.
 - **MDI shortcuts.** The desktop shows its F-key shortcuts in the MDI menu (`MDI_FORM.cs:5571-5601`). The web
-  shows them as one compact scrolling strip (`FormKeyHints`); the keys are unchanged (`MDI_FORM.cs:12462-12525`).
+  shows them as one compact strip (`FormKeyHints`); the keys are unchanged (`MDI_FORM.cs:12462-12525`). The strip
+  is fitted to the width (WP-A2F, U101): it shows as many shortcuts as fit, in the desktop's key order, and lists
+  the rest under **More** (a web control; the desktop lists its shortcuts in one MenuShort drop-down,
+  `MDI_FORM.cs:5542-5627`). Nothing is clipped at 1366 or 1512 px, and all 18 accelerators the desktop binds (ten
+  plain, eight with Ctrl, `MDI_FORM.cs:12458-12530`) work whether their button is in the row or under More. The
+  drop-down's "F10 Reminder" entry is not on the strip: F10 is inert on the desktop (no VK 121 branch) and Reminder
+  is not a Lite menu.
 - **Date box.** The voucher date is the typed `dd/MM/yyyy` box with `DC_Main.SetDate` on Enter
   (`DC_Main.cs:1561-1683`, `DesktopDateInput`), as on the desktop. The browser's native date picker is no longer
   used there.
+- **Enter in the header (WP-A2F, B121).** As on the desktop, Enter on a valid date moves on to Ref No and Enter on
+  Ref No moves on to the party (`SendKeys.Send("{TAB}")` in `mVchDate_KeyDown` and `tBillNo_KeyDown`:
+  `TR_SALE.cs:17136-17160`, `:19450-19457`; `TR_PURC.cs:14441-14473`, `:15664-15671`; `TR_REP_REC.cs:5242-5266`,
+  `:6165-6172`; tab order Date 1, Ref No 2, party 3). Employe, Bank and Vch Desc sit later in the desktop tab order
+  (after the party and the grid, `TR_REP_REC.cs` TabIndex 11-13), so Ref No never goes to them; Employe and Bank
+  move on and Vch Desc puts the focus on Save without pressing it (`TR_REP_REC.cs:5496-5543`,
+  `TR_PHYSTK.cs:4784-4792`). The web draws Employe, Bank and Vch Desc in the header and the action bar right after
+  it, so the flow is explicit (`web/apps/web/lib/voucherHeaderFlow.ts`) rather than the DOM order. "Into the screen" means the box
+  the screen names with `data-header-next`, where the web lays the screen out in another order: the party on the
+  four repair forms, the supplier on Consi Purc (the UAE rate boxes `TR_PR_SL_UAE.cs` Tabs through are not on the
+  web, and its Consi No is hidden and read-only, `:4304-4312`), Scan tag on Physical Stock and Tag filter on
+  Stone/Dm-Cf (the desktop date opens grid row 1 at TagNo, `TR_PHYSTK.cs:4379-4390`; the web enters a tag there).
+  Otherwise it is the first text box after the shell, skipping the screen's own Voucher No box (Enter there sends
+  the cursor back to the date): the party on Sales, Purchase and the two quotations. This covers the eleven screens
+  that use the shared header; screens with their own date box (Hallmark Purchase, Sales Return, Sales Order,
+  Cash/Bank, Contra, Fine JV, Approval, Tag Opening) take the shared box in their lanes (U08). Tab still visits the
+  action bar after the header.
+- **Save refusals (WP-A2F, U100).** The desktop shows a refusal as a MsgBox in front of the form
+  (`Interaction.MsgBox`, e.g. `TR_SALE.cs:15076-15094`). A web screen draws its refusal (`.msg.err`) where its
+  layout puts it, often under the items grid. After a save (a form submit or a press of a Save button, Alt+S
+  included), the shell pins the screen's refusal box to the top of the work area (`ShellMessage`), whether or not it
+  was on screen, and the work area makes room so the message covers nothing that was on screen. It is the screen's
+  own box with its own text; a message after any other button stays where the screen draws it. **This is visual
+  only, not the MsgBox's behaviour:** the form is not blocked, there is no OK to press, and the focus stays where it
+  was, so the desktop's focus moves after some refusals (to the party after "Please Insert Party and try",
+  `TR_SALE.cs:15079`, `TR_PURC.cs:12849`) are not made by the shell. The box goes back to its place as soon as it is
+  no longer a refusal on the screen (removed, emptied, hidden, or turned into a success message), on Esc, or on a
+  click on it. Sales and Purchase refuse an empty bill with the desktop texts ("Please Insert Party and try",
+  "Please Insert Item Value Nat Amount  = 0 and try", "Please Insert Party Entry And Try....."); the other writers'
+  wording stays with their lanes (U100, U13).
 - **Initial focus.** As on the desktop (`CurActCtrl = tVchNo`, `TR_SALE.cs:13989`, `TR_PURC.cs:11891`,
   `TR_CASH.cs:2601`), the cursor starts in Voucher No. A screen can name a different first field with
   `data-initial-focus`.
@@ -230,12 +292,19 @@ writer or report module. The stored values are the shop's day and wall clock, as
 saved at 00:53 in India on 1 December took the UTC clock (19:23) on a UTC server; with the API in India Standard Time
 it was stamped 30 November 19:23, and a voucher typed 01/12/2026 was stored on 30 November (B37, B41).
 
+Company open's previous-day lock (`LAST_DAY_LOCK`, `MS_OPNCOMP.cs:1505`: `MsSysDate.AddDays(-1)`) and the fiscal year a
+provisioned company opens with (`seedCompany`) read the same clock. They used to read the database's `current_date`
+and the server's day: from 00:00 to 05:30 IST that locked the day before yesterday and left yesterday open, and on
+1 April a company provisioned in those hours opened the previous fiscal year (B209). The API guard matches SQL clock
+keywords in any case, because the lock's lower-case `current_date` slipped past an upper-case-only pattern.
+
 One desktop weakness is not copied: USER_DATA.ENTRY_TIME is formatted `MM/dd/yyyy hh:mm`, a 12-hour clock without
 AM/PM, so an edit at 15:10 is stored as 03:10. The web stores the 24-hour time.
 
 Evidence: `web/apps/api/test/businessClock.test.ts`, `web/apps/api/test/voucherLifecycle.test.ts`, and the write-set
-suite `web/apps/api/test/support/businessClockSuite.ts`, run with the API process in UTC
-(`businessClock.db.test.ts`) and in Asia/Kolkata (`businessClockTz.db.test.ts`).
+suite `web/apps/api/test/support/businessClockSuite.ts` (voucher stamps, the previous-day lock, the provisioned fiscal
+year), run with the API process in UTC (`businessClock.db.test.ts`) and in Asia/Kolkata (`businessClockTz.db.test.ts`);
+`web/apps/web/test/featureBusinessClock.test.mjs` for the feature suites' clock.
 
 ## Party Opening: locked code, clear after save, bill grid first
 
@@ -299,6 +368,50 @@ double-clicked (`:4663-4666`), stays out of the web.
 - **Print after save (G101).** TR_CASH clears the form and runs BtnPrint_Click after every save (TR_CASH.cs:3098-3104);
   the web keeps the saved confirmation and shows the voucher print in the page (as Contra does). The MS_PRINT
   print/preview choice and printer settings are a local-printer mechanic (plan §1).
+
+## Contra and Fine Jv: book direction, F1 help, keys and typed text
+
+- **Ledger legs follow the book's direction.** `Contra_Ledr` inserts the AC_DATA legs of a Contra voucher only for a
+  book that is `MAIN_BOOK` `CONTRA` with `BOOK_INOUT` `O` (`Ac_Ledr.cs:842`, `:844`), and the Fine Jv legs only for a
+  `FINE JV` book with `I` (`:846`, `:848`); `Contra_Rojmel` (`Ac_Rojmel.cs:336-344`) and `Vch_Remark` have no such
+  condition. The web does the same on every save, edit and Data Refresh check. This is not an adaptation, it is
+  recorded because it surprises: the desktop's own default Contra book ("Contra Entry 1", `MS_UPDATE.cs:19789`) is
+  inward, and so is the web's seeded `CON`, so a Contra saved there reaches the day book and the print but not the
+  ledger until the book is set to Outword in Books.
+- **F1 help.** The desktop's help window (`TR_CONTRA.cs:3135-3156`) is a panel under the form, as on every web voucher
+  screen: one line per voucher, account and description with the summed CrFine and DrFine (CrAmt and DrAmt on Contra),
+  Up and Down move between the lines and Load opens the voucher. Three differences, all deliberate:
+  - The web returns the Fine Jv help a page of vouchers at a time (`GET /fine-jv/list`: `coBook` required, `limit` and
+    `after` optional, nothing else accepted) with the full identity of every line, as the engineering standards require
+    of a list; the screen reads the pages until there are no more, so the operator sees the whole book as in the
+    desktop's window. The fines travel as exact decimal text (`CR_FINE` and `DR_FINE` are NUMERIC(14,3)), never a float.
+  - The account name is looked up once per row, the voucher's location first. The desktop joins `AC_MAST` on company
+    and code alone (`:3140`) and numbers account codes per location (`MS_ACCT.cs:6016-6026`, `:6247-6260`), so a code
+    held at two locations is joined twice: its sums double when the two names agree, and the voucher's line appears once
+    per name when they differ. The web keeps the business outcome, not the join (desktop handbook section 8).
+  - The lines of one voucher are ordered by account name and description; the desktop orders by voucher number only
+    and leaves the order within a voucher to the server.
+
+  A FINE JV book of either direction is listed, reopened and printed: the desktop tests only `FormMainBook` (`:3135-3137`)
+  and reads `CONTRA_DATA` with no condition on `BOOK_INOUT` (`:2467`). Only posting needs the inward book (`Ac_Ledr.cs:846`).
+  The web's recent-voucher list, which the desktop does not have, shows the weight a Fine Jv moved as its Total
+  (`web/apps/api/src/modules/vouchers/list.ts`, the Fine Jv branch the work package owns), as exact decimal text.
+
+- **Fine Jv grid.** The web grid starts with two rows (the desktop with one and adds a row at the last DrFine), so
+  changing row 1's side re-derives the later rows' sides; the desktop gives a row the opposite of row 1's side only at
+  the moment it adds the row (`CommPassAdd`, `TR_CONTRA.cs:1526-1545`). A voucher that reopens with later rows on both
+  sides of row 1 keeps the sides it was saved with. Row 1 of that voucher shows both sums (`:2467`, `:2500-2517`) in two
+  read-only boxes, because they are derived from the other rows, and the cursor stops in them as in every row: Enter on
+  Item Type enters row 1's Cr/Dr (`:3419-3429`), which stays editable (only rows below row 1 are read-only, `:1625-1631`),
+  and Enter then walks Cr/Dr, AcCode, It Desc, CrFine, DrFine and on to row 2 (`:2032-2068`). Editing row 1's side in
+  that voucher changes the cell only, as on the desktop, whose Save writes from grid row 2 and never from row 1 (`:2761`).
+- **Typed text.** `TR_CONTRA_KeyPress` (`TR_CONTRA.cs:2621-2633`) upper-cases each key and swallows the apostrophe, so
+  the form can hold no other description. The screen applies the rule as the operator types, and the Contra and Fine Jv
+  writers apply it to every description they are sent (`contraTyped` in `@datacare/core`), so a voucher posted by another
+  client holds the same text. Two limits: an account name is master data, copied as the master holds it, and is not
+  passed through the rule; and text that is already saved is not rewritten by anything but a save of that voucher, which
+  applies the rule to the text it sends (a voucher saved lower case by an earlier version becomes capitals the next
+  time it is saved, as if it had been retyped on the desktop form).
 
 ## Lookup and help (WP-X2)
 

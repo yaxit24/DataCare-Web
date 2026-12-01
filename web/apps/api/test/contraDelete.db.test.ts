@@ -94,11 +94,12 @@ async function seed() {
       name,
     );
   }
-  // BOOK_SNAME is the VCH_TYPE — verified on 39 of 40 real books.
+  // BOOK_SNAME is the VCH_TYPE — verified on 39 of 40 real books. BOOK_INOUT is 'O' because Contra_Ledr posts the
+  // ledger legs this test reverses only for an outward Contra book (Ac_Ledr.cs:842, :844; B108).
   await exec(
     `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","BOOK_SNAME",
         "MAIN_BOOK","BOOK_INOUT","CUR_USE","BOOK_TBL_NAME")
-     VALUES ($1,$2,$3,$4,'Journal Voucher','JV','CONTRA','I','Y','CONTRA_DATA')`,
+     VALUES ($1,$2,$3,$4,'Journal Voucher','JV','CONTRA','O','Y','CONTRA_DATA')`,
     TENANT,
     CO,
     LC,
