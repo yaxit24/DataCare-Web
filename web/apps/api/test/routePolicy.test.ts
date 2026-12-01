@@ -201,9 +201,10 @@ describe('route policy registry', () => {
     // Cash/Bank grid edit (TR_CASH Save in edit mode, WP-V1): PUT /receipts/multi/:vchNo and PUT
     // /payments/multi/:vchNo, and the F1 voucher help GET /receipts/list and GET /payments/list: 854.
     // Company Lock Date (MS_COMPANY.cs:7253-7277, WP-C1) adds PUT /company-identity/lock-date: 855.
-    // WP-V2F adds the Fine Jv F1 list GET /fine-jv/list (TR_CONTRA.cs:3135-3156, B109): 856.
-    expect(routes).toHaveLength(856);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(856);
+    // WP-X1F (B100) adds the Sales Invoice tax help and new-bill default GET /sales/taxes: 856.
+    // WP-V2F adds the Fine Jv F1 list GET /fine-jv/list (TR_CONTRA.cs:3135-3156, B109): 857.
+    expect(routes).toHaveLength(857);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(857);
 
     const policies = routes.map((route) => ({
       ...route,
