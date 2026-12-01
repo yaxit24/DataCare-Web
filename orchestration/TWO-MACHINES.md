@@ -1,0 +1,59 @@
+# Two machines, one plan
+
+Written 1 December 2026. Two machines work on the Lite finish at the same time:
+
+| Machine | Who runs there | Role |
+|---|---|---|
+| **Windows** (64 GB, native) | Claude Code **main agent**, Kiro implementation sessions, OpenCode workers | Builds: runs the waves of [`LITE-FINISH-PLAN.md`](LITE-FINISH-PLAN.md), one work package per Kiro session, reviews and merges code pull requests (D12). |
+| **Mac** (8 GB) | Claude Code **QA lead**, up to 3 Kiro **testers** | Finds and verifies: uses the app as a shop would on a running stack, compares every behaviour with the desktop source, writes findings into the plan, and re-tests each work package after it merges. |
+
+The machines never talk directly. **GitHub is the only channel**: the plan file is the shared state, pull requests
+are the messages.
+
+## Who owns what
+
+| Thing | Windows main agent | Mac QA lead |
+|---|---|---|
+| Code under `web/` | owns (through work packages) | does not change it |
+| Code pull requests | reviews, merges | may comment (desktop citations), never merges |
+| `LITE-FINISH-PLAN.md` | ticks items, edits WP rows, records decisions | adds new finding rows and adds their IDs to WP "Closes" lists |
+| `lite-finish/` briefs | regenerates when it changes WP rows | regenerates after adding findings |
+| Docs-only plan PRs (`docs(plan): qa …`) | may merge them when green | opens them; merges its own when green (D12) |
+
+A Mac plan PR only **appends** rows at the end of a table and **appends** IDs to a WP's Closes list, so it merges
+cleanly with Windows edits. If it does conflict, the Mac rebases; the Windows side never waits for it.
+
+## Finding IDs: separate ranges
+
+Both machines add rows, so they take IDs from separate ranges and never collide:
+
+| Machine | Bugs | UI/UX | Gaps | Cross-cutting |
+|---|---|---|---|---|
+| Windows (and anything already in the plan) | next free below B100 | below U100 | below G100 | below X100 |
+| Mac QA | **B100–B199** | **U100–U199** | **G100–G199** | **X100–X199** |
+
+The brief generator (`orchestration/tools/gen-lite-briefs.py`) accepts three-digit IDs.
+
+## The loop
+
+1. **Mac finds.** QA runs business flows menu by menu and writes rows with desktop citations, size and the owning WP
+   (or a new WP when the fix is shared). Rows marked **High** are also listed in the PR body.
+2. **Windows builds.** The main agent picks the rows up through the normal waves. A finding for a WP that already
+   merged gets a small follow-up PR on that WP's files.
+3. **Mac verifies.** After a WP merges, QA re-tests its screens on `main` as an operator. Pass → a line in plan §2.
+   Fail → a new Mac-range row naming the WP and the merged PR.
+4. **Wave 4** (verification) is shared: Windows runs the automated suites, the Mac runs the operator pass.
+
+## Claiming work on the other machine
+
+When the Windows queue is long, the Mac may implement a small, self-contained package. To avoid two sessions on the
+same files, it first claims it: a docs PR that adds `(Mac)` after the WP id in the wave table, merged before any code
+is written. Windows skips claimed packages. Today no package is claimed.
+
+## Running the stack on the Mac
+
+One shared stack (8 GB cannot hold one per tester): a disposable database (`PARITY_TEST_PROJECT=dc-qa
+PARITY_TEST_PORT=55460 node scripts/parity-test-env.mjs`), the built API on port 4000 with `NODE_ENV=development
+SEED_DEMO=1` and a `DEMO_PASSWORD`, and the web app (`pnpm build` + `pnpm start`, `API_ORIGIN=http://127.0.0.1:4000`)
+on port 4001. Testers prefix their masters with their lane id (`K1 …`) so they do not collide. Secrets stay in
+`~/dc-qa/` on the Mac, never in the repository.
