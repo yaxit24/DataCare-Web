@@ -358,3 +358,47 @@ entry on a T book while the bill has a tax. The deliberate differences:
 - **No list yet.** A new bill holds no tax until the book's list answers (`GET /sales/taxes`); when the list cannot be
   read the page says why and the bill stays without tax. The desktop reads `TAX_MAST` directly in CLEAR_DATA, so it
   has no such state.
+
+## Sales and Sales Order (WP-T3)
+
+- **Tag scan rate (B35).** The desktop prices a no-MRP tag from the day's RATE_MAST row of the item's group, falling back
+  to the rate view loaded at login (`TR_SALE.cs:12545-12579`, `MS_OPNCOMP.cs:1366-1386`). The web reads both from
+  RATE_MAST in `GET /sales/tag-scan`: the voucher date's row, else today's row (the rate view is today's rows). Only
+  VK142NEVK copies BAR_DETL.ITM_RATE (`:12541-12544`), a single-customer branch the web does not port.
+- **Party amount limit (B13).** `TR_SALE.cs:14920-14966` runs only in the A and E editions (`MsSoftType`,
+  `MDI_FORM.cs:11157-11193`); a Lite company (`MS_OPNCOMP.cs:612-652`) never sees it. The web runs it when the
+  deployment's `APP_EDITION` is A or E, and when no edition is configured (test runs). The ledger balance is the session
+  year's AC_DATA; the desktop's query has no year filter.
+- **Lbr% minimum (B14).** `TR_SALE.cs:13113-13130` shows the message and then keeps the typed percentage (only VS055NEVS
+  and VS182NEBU keep the cell open). The web shows the same text when the Lbr% cell is left and keeps the value.
+- **Sale line TOT_AMT (B25).** The current source writes grid column 35 (`TR_SALE.cs:15436`), which CommPassTotal sets to
+  item + labour + other − discount (`:11548`, `:11559`) whenever the line's own Tax% (column 36) is 0. Only a line with
+  its own Tax% treats column 35 as the tax-inclusive figure (`:11614`). The 2024-25 rows, where TOT_AMT is 1.03 × the
+  web's on 3% bills, were written by an older build (D10); the web keeps the current source.
+- **Sale OLD_GL / OLD_GL_AMT (B26).** The current writer fills them from the linked URD purchase (`TR_SALE.cs:16718-16725`)
+  or the old-metal grid (`:19333-19352`), saved at `:15231` / `:15257`; the 15 real sales with 0 there and agreeing
+  SL_PR_DETL rows are not reproduced by the current writer on fixtures (`saleLinkedOldPurchase.db.test.ts`); they are to
+  be re-checked in the next real-year replay (plan §12).
+- **Sale stock rows (B27).** MAIN_STOCK.SR_NO is 3 for a sale line and 4 for old metal in the current Sale_Stk
+  (`Ac_Stock.cs:112-116`); the 2024-25 rows carry 1 / 2 (older build, D10). VCH_SRNO and KR_NET_WT now come from the
+  scanned tag instance (`TR_SALE.cs:12594`, `:12643`), as the desktop grid carries them to the save (`:15440`, `:15450`).
+- **Columns the 2024-25 data leaves empty (U25).** The current source writes RATE_WITH from SL_AMT_TYPE (`:9161`,
+  `:15432`), SL_DATA LBR_AMT / OTH_AMT as the line sums (`:15223-15224`), SL_DETL TBL_CODE '001' or the counter
+  (`:15388-15399`), SL_ORD_DETL TAG_NO 'N' or the tag (`TR_SALE_ORD.cs:9208-9215`) and MAIN_STOCK ITM_LOT from the line
+  (`Ac_Stock.cs:114`); the web follows the source. Two web additions: SL_DETL ITM_CGST_AMT / ITM_SGST_AMT (TR_SALE never
+  writes them; the web's GST register and e-invoice read them) and the line TAX_PRC, which the web fills with the bill
+  rate where the desktop leaves 0 unless typed (`:9151-9157`, `:15437`), because the web's e-invoice and HSN summary
+  read the line rate.
+- **Sales Order last-year order (G07, Q14).** The desktop's Yes to "This Voucher Save In Last Year..." also skips the lock
+  date refusal (`TR_SALE_ORD.cs:9017-9028`, `&& !flag`). The web asks the same question and saves after Yes, but keeps the
+  period lock: a locked period stays locked.
+- **Sales Order narration help (U14).** F1 on the description box lists earlier narrations only in the A and E editions
+  (`TR_SALE_ORD.cs:10594`); Lite has no such help, so the web adds none.
+- **User request from the order date (U14).** F1 on the date of a saved order opens UT_USER_REQUEST
+  (`TR_SALE_ORD.cs:10326-10332`); the web opens the same request as a dialog that writes through the User Request
+  utility.
+- **Template purchase books (G104).** A new web company gets the desktop template's 041 Gold Purchase Tax, 042 Silver
+  Purchase Tax, 043 Gold URD Purchase and 044 Silver URD Purchase (MAIN_BOOK PURCHASE, BOOK_TYPE 'T', in use, as
+  `MS_UPDATE.cs:24507-24519` keeps 043 / 044). Slot 1 is the metal's purchase account (043 OLDGOLD, 044 OLDSLVPR, the
+  template's 00010 / 00011 roles). The Purchase screen then offers several PURCHASE books and the operator chooses, as
+  CurBookHelp does on the desktop.

@@ -7,8 +7,8 @@ import { ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
  * TR_PURC.cs:13724-13740, :13283-13312; TR_SALE.cs:16482-16497, :19125-19150). Synthetic fixtures only.
  *
  * The seeded SL book is BOOK_TYPE 'T' (seedCompany, as the desktop's 'Sales Invoice' book). The URD book 043 "Gold URD
- * Purchase" is a copy of the seeded PR book, switched on only inside these cases (CUR_USE 'N' afterwards, so the other
- * modules' book lists are unchanged).
+ * Purchase" is provisioned by seedCompany (G104, the desktop template's book); a company without it gets a copy of the
+ * seeded PR book. These cases switch it on and leave it CUR_USE 'N' afterwards.
  *
  * Expected figures (hand calculation):
  * - Sale line GLD22 net 4.000 × 6,000 (SL_AMT_TYPE N) = 24,000; GST 3% = 720.00; bill 24,720.00.

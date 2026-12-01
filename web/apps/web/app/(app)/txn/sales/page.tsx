@@ -21,12 +21,10 @@ import { VoucherList, type VoucherIdentity } from '../../../../components/Vouche
 import { useVoucherNumberKeys, VoucherNumberNote } from '../../../../components/VoucherNumberKeys';
 import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../components/FormKeys';
 import { companyFlag, useCompanySettings, companySetting } from '../../../../lib/companySettings';
-import {
-  applySaleTagPick,
-  editSaleGridRow,
-  recalcSaleGridRow,
-  saleGridRowLabour,
-} from '../../../../lib/lineRecalc';
+import { editSaleGridRow, recalcSaleGridRow, saleGridRowLabour } from '../../../../lib/lineRecalc';
+import { applySaleTagScan, type SaleTagScanCells } from '../../../../lib/saleTagScan';
+import { useNextVoucherNo } from '../../../../lib/useNextVoucherNo';
+import { SaleOrderAdvanceField } from '../../../../components/SaleOrderAdvanceField';
 import { billTotals, lineNet as lineNetAmount } from '@datacare/core';
 import {
   oldGoldBody,
@@ -297,6 +295,7 @@ export default function SalesEntryPage() {
   const [kasar, setKasar] = useState('');
   const [ordNo, setOrdNo] = useState('');
   const [ordAmt, setOrdAmt] = useState('');
+  const [ordBook, setOrdBook] = useState(''); // G105: the picked order's book (TR_SALE.cs:7339-7343)
   const [crDays, setCrDays] = useState('');
   const [empCode, setEmpCode] = useState('');
   const [discountPct, setDiscountPct] = useState('');
@@ -378,6 +377,31 @@ export default function SalesEntryPage() {
     setLines((ls) =>
       ls.map((l, j) => (j === i ? wp26.keepFine(editSaleGridRow(l, k, v, roundingPolicy), k) : l)),
     );
+
+  // B35/B36: a picked tag fills its row from GET /sales/tag-scan (TR_SALE.cs:12487-12640), priced from the day's rate.
+  async function scanTag(i: number, picked: Record<string, unknown>) {
+    const tagNo = String(picked.code ?? picked.TAG_NO ?? '');
+    const serial =
+      picked.VCH_SRNO == null ? '' : `&vchSrno=${encodeURIComponent(String(picked.VCH_SRNO))}`;
+    try {
+      const scan = await get<SaleTagScanCells>(
+        `/sales/tag-scan?tagNo=${encodeURIComponent(tagNo)}${serial}&vchDate=${encodeURIComponent(vchDate)}`,
+      );
+      setLines((ls) => ls.map((x, j) => (j === i ? applySaleTagScan(x, scan, roundingPolicy) : x)));
+    } catch (e) {
+      setErr(e instanceof ApiError ? e.body?.message || e.body?.error || e.message : 'failed');
+    }
+  }
+
+  // B14 (TR_SALE.cs:13113-13130): leaving Lbr% below the item's weight band minimum shows the desktop's warning.
+  async function warnMinLabour(l: Line) {
+    if (!l.itCode) return;
+    const q = `itCode=${encodeURIComponent(l.itCode)}&grossWt=${n(l.grossWt)}&labourPct=${n(l.lbrPct)}`;
+    const answer = await get<{ message: string | null }>(`/sales/min-labour?${q}`).catch(
+      () => null,
+    );
+    if (answer?.message) window.alert(answer.message);
+  }
 
   // P5: the live line preview delegates to the shared recalculation kernel (lib/lineRecalc.ts), so the figures on
   // screen are the ones the server posts (fine 3dp with wastage, ghat in the labour base, the money kernel).
@@ -479,6 +503,7 @@ export default function SalesEntryPage() {
     setKasar('');
     setOrdNo('');
     setOrdAmt('');
+    setOrdBook('');
     orderAdvance.load(null);
     setCrDays('');
     setEmpCode('');
@@ -563,6 +588,7 @@ export default function SalesEntryPage() {
       setKasar(str(view.kasarAmount));
       setOrdNo(String(view.orderRef?.ordNo ?? ''));
       setOrdAmt(str(view.orderRef?.adjustAmt));
+      setOrdBook(String(view.orderRef?.ordBook ?? ''));
       orderAdvance.load(view);
       setCrDays(str(view.crDays));
       setEmpCode(String(view.empCode ?? ''));
@@ -607,6 +633,8 @@ export default function SalesEntryPage() {
   }
 
   // N172 (G179): the voucher number box's F1, Up, Down and Enter (tVchNo_KeyDown, TR_SALE.cs:17068-17096).
+  // B38: the book's next number in the Voucher No box of a new entry (TR_SALE.cs:14197-14208).
+  const nextNo = useNextVoucherNo('SL_DATA', coBook, !!loadedVchNo, result?.vchNo);
   const numberKeys = useVoucherNumberKeys({
     table: 'SL_DATA',
     book: coBook,
@@ -659,7 +687,11 @@ export default function SalesEntryPage() {
         tcsPct: n(tcsPct) > 0 ? n(tcsPct) : undefined,
         kasarAmount: kasarAmt > 0 ? kasarAmt : undefined,
         orderRef: ordNo.trim()
-          ? { ordNo: ordNo.trim(), adjustAmt: n(ordAmt) > 0 ? n(ordAmt) : undefined }
+          ? {
+              ordNo: ordNo.trim(),
+              adjustAmt: n(ordAmt) > 0 ? n(ordAmt) : undefined,
+              ordBook: ordBook || undefined,
+            }
           : undefined,
         crDays: crDays ? Number(crDays) : undefined,
         empCode: empCode || undefined,
@@ -801,7 +833,7 @@ export default function SalesEntryPage() {
       <form onSubmit={submit}>
         <VoucherChrome
           title="Sales Invoice"
-          vchNo={loadedVchNo ? Number(loadedVchNo) : (result?.vchNo ?? null)}
+          vchNo={loadedVchNo ? Number(loadedVchNo) : (result?.vchNo ?? (nextNo || null))}
           date={vchDate}
           onDateChange={setVchDate}
           dateInputRef={numberKeys.dateRef}
@@ -827,7 +859,7 @@ export default function SalesEntryPage() {
                 value={voucherLookup}
                 onChange={(e) => setVoucherLookup(e.target.value)}
                 onKeyDown={numberKeys.onKeyDown}
-                placeholder="00001"
+                placeholder={nextNo || '00001'}
               />
             </div>
             <button type="button" className="ghost" disabled={busy} onClick={loadSale}>
@@ -953,22 +985,14 @@ export default function SalesEntryPage() {
               <label>Kasar ₹</label>
               <input value={kasar} onChange={(e) => setKasar(e.target.value)} />
             </div>
-            <div className="field">
-              <label>Ord No (advance)</label>
-              <input
-                value={ordNo}
-                onChange={(e) => setOrdNo(e.target.value)}
-                placeholder="sales order #"
-              />
-            </div>
-            <div className="field">
-              <label>Order Amt</label>
-              <input
-                value={ordAmt}
-                onChange={(e) => setOrdAmt(e.target.value)}
-                placeholder="advance to apply"
-              />
-            </div>
+            <SaleOrderAdvanceField
+              ordNo={ordNo}
+              ordAmt={ordAmt}
+              onOrdNo={setOrdNo}
+              onOrdAmt={setOrdAmt}
+              onOrdBook={setOrdBook}
+              onError={setErr}
+            />
             <div className="field">
               <label>CR Days</label>
               <input
@@ -1142,18 +1166,11 @@ export default function SalesEntryPage() {
                     </td>
                     <td {...gridCell(i, 1)}>
                       <LookupPicker
-                        entity="tags"
+                        entity="available-tags"
                         value={l.tagNo}
                         onChange={(v) => setLine(i, 'tagNo', v)}
                         style={{ width: 110 }}
-                        onPick={(r) =>
-                          // Through the grid's edit rules: a new rate or weight re-prices (TR_SALE.cs:10822-10880).
-                          setLines((ls) =>
-                            ls.map((x, j) =>
-                              j === i ? applySaleTagPick(x, r, roundingPolicy) : x,
-                            ),
-                          )
-                        }
+                        onPick={(r) => void scanTag(i, r)}
                       />
                     </td>
                     <td className="num" {...gridCell(i, 2)}>
@@ -1231,6 +1248,7 @@ export default function SalesEntryPage() {
                         style={{ width: 44, textAlign: 'right' }}
                         value={l.lbrPct}
                         onChange={(e) => setLine(i, 'lbrPct', e.target.value)}
+                        onBlur={() => void warnMinLabour(l)}
                       />
                     </td>
                     <td className="num" {...gridCell(i, 12)}>

@@ -1,0 +1,82 @@
+import { describe, expect, it } from 'vitest';
+import { tagScanRate } from '../src/modules/sales/saleTagScan.js';
+import {
+  amountLimitEdition,
+  creditNoteValueMessage,
+  minLabourMessage,
+  partyAmountLimitRefusal,
+  upiIdUsedMessage,
+} from '../src/modules/sales/saleSaveChecks.js';
+import { approvalImportLabour } from '../src/modules/sales/approvalImport.js';
+import { orderCashLimitMessage } from '../src/modules/sales/salesOrderSaveChecks.js';
+
+/** WP-T3 pure rules, expected values worked from the cited desktop lines. */
+describe('tagScanRate (TR_SALE.cs:12545-12579)', () => {
+  it('converts the group rate by rate type', () => {
+    expect(tagScanRate('G', 0, true, 72345, undefined)).toBe(7234.5); // Round(72345 / 10, 2)
+    expect(tagScanRate('K', 0, true, 72.3456, undefined)).toBe(723); // Round(72.3456 x 10, 0)
+    expect(tagScanRate('1', 0, true, 905.5, undefined)).toBe(906); // Round(905.5, 0), half to even
+    expect(tagScanRate('1', 0, true, 904.5, undefined)).toBe(904);
+  });
+  it('prefers the voucher date rate and falls back to the rate view', () => {
+    expect(tagScanRate('G', 0, true, undefined, 71000)).toBe(7100);
+    expect(tagScanRate('G', 0, true, 72000, 71000)).toBe(7200);
+  });
+  it('does not touch the cell for an MRP tag, without a rate view, or for another rate type', () => {
+    expect(tagScanRate('G', 12500, true, 72000, 71000)).toBeUndefined();
+    expect(tagScanRate('G', 0, false, 72000, 71000)).toBeUndefined();
+    expect(tagScanRate('', 0, true, 72000, 71000)).toBeUndefined();
+  });
+  it('blanks the cell when the group has no rate', () => {
+    expect(tagScanRate('G', 0, true, undefined, undefined)).toBeNull();
+    expect(tagScanRate('G', 0, true, 0, undefined)).toBeNull();
+  });
+});
+
+describe('partyAmountLimitRefusal (TR_SALE.cs:14930-14966)', () => {
+  const message =
+    ' You Cant Save Entry Because This Party Amount Os Limit Is 50000...Please Change It';
+  it('measures a party without ledger rows by the bill alone', () => {
+    expect(partyAmountLimitRefusal(50000, null, 61800)).toBe(message);
+    expect(partyAmountLimitRefusal(50000, null, 50000)).toBeNull();
+  });
+  it('nets a credit balance off the bill and adds a debit balance to it', () => {
+    expect(partyAmountLimitRefusal(50000, 20000, 61800)).toBeNull(); // 61,800 - 20,000 = 41,800
+    expect(partyAmountLimitRefusal(50000, -10000, 41000)).toBe(message); // 10,000 + 41,000 = 51,000
+  });
+  it('is off without a positive limit', () => {
+    expect(partyAmountLimitRefusal(0, null, 1e9)).toBeNull();
+  });
+  it('runs in the A and E editions, and when no edition is configured', () => {
+    expect(amountLimitEdition(undefined)).toBe(true);
+    expect(amountLimitEdition('A')).toBe(true);
+    expect(amountLimitEdition('E')).toBe(true);
+    expect(amountLimitEdition('L')).toBe(false);
+  });
+});
+
+describe('desktop texts', () => {
+  it('copies the messages verbatim', () => {
+    expect(creditNoteValueMessage(1000)).toBe(
+      'Cant Insert Mor Then CreditNot Value CreditNot Value Is 1000 Please Insert Less Value...',
+    );
+    expect(creditNoteValueMessage(1234.5)).toContain('Is 1234.5 Please');
+    expect(upiIdUsedMessage('SL', '00003')).toBe(
+      'This UpiId already Exist In Book No =  SL AND VchNo = 00003 Please Change Upi Id ...',
+    );
+    expect(minLabourMessage(10)).toBe('You Cant Insert Lbr% Less then  10....');
+    expect(orderCashLimitMessage(1000, 800, 1100)).toBe(
+      'Cash Recieved Limit Amount = 1000 \r\nOld Ledr Value Is 800 \r\nAnd Total Cash Amount Is 1100 You Can Not Receive More Then Cash Limit ...',
+    );
+  });
+});
+
+describe('approvalImportLabour (B114, TR_SALE.cs:20245-20257)', () => {
+  it('carries any non-zero labour rate, per piece only for a Pcs Wise code', () => {
+    expect(approvalImportLabour('G', 500)).toEqual({ labourType: 'per_gram', labourRate: 500 });
+    expect(approvalImportLabour('', 500)).toEqual({ labourType: 'per_gram', labourRate: 500 });
+    expect(approvalImportLabour('N', 500)).toEqual({ labourType: 'per_gram', labourRate: 500 });
+    expect(approvalImportLabour('P', 75)).toEqual({ labourType: 'per_piece', labourRate: 75 });
+    expect(approvalImportLabour('G', 0)).toEqual({ labourRate: 0 });
+  });
+});

@@ -1597,6 +1597,97 @@ export const salesOrder = {
     ),
 
     C(
+      'wp-t3.prior-year-confirm',
+      'T06',
+      'mutation',
+      'G07 / Q14, TR_SALE_ORD.cs:9017-9025: an order dated before the year opening asks "This Voucher Save In Last Year...So Amt or Fine Ledger effect Is Not Disply In Curent Year Ledger Report You Want Save This... ?"; No writes nothing, Yes saves it with that date',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const { op } = await yearOf(ctx);
+        const d = new Date(`${op}T00:00:00Z`);
+        d.setUTCDate(d.getUTCDate() - 1);
+        const date = d.toISOString().slice(0, 10);
+        const question =
+          'This Voucher Save In Last Year...So Amt or Fine Ledger effect Is Not Disply In Curent Year Ledger Report You Want Save This... ?';
+        const before = await counts(ctx);
+        await enterOrder(page, { date });
+        const seen = [];
+        let answer = false;
+        page.removeAllListeners('dialog');
+        page.on('dialog', (dialog) => {
+          seen.push(dialog.message());
+          void (answer ? dialog.accept() : dialog.dismiss());
+        });
+        const first = await save(page);
+        assert.equal(first.status(), 422, await first.text());
+        for (let i = 0; i < 50 && !seen.length; i++) await page.waitForTimeout(100);
+        assert.deepEqual(seen, [question]);
+        assert.deepEqual(await counts(ctx), before);
+        answer = true;
+        // Yes: the screen sends the same order again with the answer (the 422 first, then the 201).
+        const created = page.waitForResponse(
+          (r) =>
+            new URL(r.url()).pathname === '/api/sales-orders' &&
+            r.request().method() === 'POST' &&
+            r.status() === 201,
+        );
+        await page.getByRole('button', { name: 'Save Sales Order', exact: true }).click();
+        const confirmed = await created;
+        assert.deepEqual(seen, [question, question]);
+        const vchNo = String((await confirmed.json()).vchNo).padStart(5, '0');
+        const [h] = await header(ctx, vchNo);
+        assert.equal(h.dt, date);
+        return {
+          observation: `asked "${seen[0]}"; No wrote nothing; Yes saved ${vchNo} dated ${h.dt}`,
+          expected: { date },
+          database: { before, header: h },
+          downstream: { saved: vchNo },
+        };
+      },
+    ),
+
+    C(
+      'wp-t3.number-box-focus-and-keys',
+      'T17',
+      'read-only',
+      'U104 / B38 / U14: the form opens with the cursor in the number box holding the next number (TR_SALE_ORD.cs:8361, :8496-8521); F1 there lists the book (:10295-10298); F1 on the date of a saved order opens the user request (:10326-10332), whose Save refuses a blank remark with "Please Insert Reseon For Edit Or Delete in Remarks..." (UT_USER_REQUEST.cs:386-390)',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const vchNo = await createOrder(ctx, page);
+        await page.reload();
+        await openOrder(page);
+        const number = page.getByLabel('Order number', { exact: true });
+        const expected = String(Number(vchNo) + 1).padStart(5, '0');
+        await page.waitForFunction(
+          (want) =>
+            document.getElementById('sales-order-number')?.getAttribute('placeholder') === want,
+          expected,
+        );
+        const focused = await page.evaluate(() => document.activeElement?.id);
+        assert.equal(focused, 'sales-order-number');
+        await number.press('F1');
+        const list = page.locator('button[data-voucher-load]').first();
+        await list.waitFor();
+        await loadOrder(page, vchNo);
+        await page.getByLabel('Order date', { exact: true }).press('F1');
+        const dialog = page.getByRole('dialog', { name: 'User Request' });
+        await dialog.waitFor();
+        await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+        await dialog
+          .getByText('Please Insert Reseon For Edit Or Delete in Remarks...', { exact: true })
+          .waitFor();
+        await dialog.getByRole('button', { name: 'Exit', exact: true }).click();
+        await dialog.waitFor({ state: 'detached' });
+        return {
+          observation: `focus ${focused}, placeholder ${expected}; F1 list opened; date F1 user request refused a blank remark`,
+          expected: { focus: 'sales-order-number', next: expected },
+        };
+      },
+    ),
+
+    C(
       'reopen.load',
       'T08',
       'read-only',

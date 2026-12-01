@@ -33,6 +33,10 @@ import { SalesOrderUpiGrid } from '../../../../components/SalesOrderUpiGrid';
 import { SalesOrderOldMetalGrid } from '../../../../components/SalesOrderOldMetalGrid';
 import { oldMetalGridTotals, type OldMetalRow } from '../../../../lib/salesOrderOldMetal';
 import { OrderImagePanel } from '../../../../components/OrderImagePanel';
+import { useVoucherNumberKeys, VoucherNumberNote } from '../../../../components/VoucherNumberKeys';
+import { VoucherList } from '../../../../components/VoucherList';
+import { UserRequestDialog } from '../../../../components/UserRequestDialog';
+import { useNextVoucherNo } from '../../../../lib/useNextVoucherNo';
 import { useGridKeyboard } from '../../../../components/GridKeyboard';
 import { round, type SalesOrderDesignOption } from '@datacare/core';
 import {
@@ -378,6 +382,24 @@ export default function SalesOrderPage() {
     }
   }
 
+  // B38: the book's next number in the Order number box of a new order (TR_SALE_ORD.cs:8496-8507).
+  const nextNo = useNextVoucherNo('SL_ORD_DATA', coBook, !!selected, orders.length);
+  // U14: the number box's F1 list, Up / Down and Enter (TR_SALE_ORD.cs:10295-10298, BtnF1_Click :10089-10117).
+  const numberKeys = useVoucherNumberKeys({
+    table: 'SL_ORD_DATA',
+    book: coBook,
+    value: voucherLookup,
+    open: async (vchNo) => {
+      await openOrder(vchNo);
+      return true;
+    },
+    fresh: () => {
+      resetForm();
+      setMsg(null);
+    },
+  });
+  const [userRequestOpen, setUserRequestOpen] = useState(false);
+
   function errorText(error: unknown) {
     return error instanceof ApiError
       ? error.body?.message || error.body?.error || error.message
@@ -420,12 +442,20 @@ export default function SalesOrderPage() {
         upiRows,
         oldMetalRows,
       );
-      const result = selected
-        ? await put(
-            `/sales-orders/${encodeURIComponent(selected.voucherNo)}?${scopeQuery}`,
-            payload,
-          )
-        : await postCommand<any>(`/sales-orders?${scopeQuery}`, payload, command.key);
+      const send = (body: typeof payload) =>
+        selected
+          ? put<any>(`/sales-orders/${encodeURIComponent(selected.voucherNo)}?${scopeQuery}`, body)
+          : postCommand<any>(`/sales-orders?${scopeQuery}`, body, command.key);
+      let result: any;
+      try {
+        result = await send(payload);
+      } catch (error) {
+        // G07 (Q14): TR_SALE_ORD.cs:9017-9025 asks before saving an earlier-year order; Yes saves it.
+        if (!(error instanceof ApiError) || error.body?.code !== 'prior-year-confirmation')
+          throw error;
+        if (!window.confirm(String(error.body?.message ?? ''))) return;
+        result = await send({ ...payload, priorYearConfirmed: true } as typeof payload);
+      }
       if (!selected) command.renew();
       if (scopeRef.current !== scopeQuery) return;
       resetForm();
@@ -500,11 +530,15 @@ export default function SalesOrderPage() {
             <input
               id="sales-order-number"
               data-testid="sales-order-image-lookup"
+              data-initial-focus
               value={voucherLookup}
               onChange={(event) => setVoucherLookup(event.target.value)}
+              onKeyDown={numberKeys.onKeyDown}
+              placeholder={nextNo}
               disabled={busy}
             />
           </div>
+          <VoucherNumberNote note={numberKeys.note} />
           <button
             type="button"
             onClick={() => void openOrder(voucherLookup)}
@@ -563,16 +597,18 @@ export default function SalesOrderPage() {
             <input
               id="sales-order-date"
               type="date"
-              min={previewReady ? labourPolicy?.fiscalOpeningDate : undefined}
+              ref={numberKeys.dateRef}
               max={previewReady ? labourPolicy?.fiscalClosingDate : undefined}
               value={editorCurrent ? f.vchDate : ''}
               onChange={(event) => set('vchDate', event.target.value)}
+              onKeyDown={(event) => {
+                // U14: F1 on the date of a saved order opens the user request (TR_SALE_ORD.cs:10326-10332).
+                if (event.key !== 'F1' || !selected) return;
+                event.preventDefault();
+                setUserRequestOpen(true);
+              }}
               required
             />
-            <small>
-              Choose a date in the selected financial year. The desktop’s prior-year confirmation
-              exception is not available here.
-            </small>
           </div>
           <div className="panel">
             <div className="row">
@@ -951,6 +987,21 @@ export default function SalesOrderPage() {
         </fieldset>
       </form>
 
+      <VoucherList
+        table="SL_ORD_DATA"
+        book={coBook}
+        onLoad={(vchNo) => void openOrder(vchNo)}
+        openKey={numberKeys.listKey}
+        printHref={printHref}
+        reloadKey={orders.length}
+      />
+      <UserRequestDialog
+        open={userRequestOpen && !!selected}
+        coBook={coBook}
+        vchNo={selected?.voucherNo ?? ''}
+        acCode={f.acCode}
+        onClose={() => setUserRequestOpen(false)}
+      />
       <div className="panel" style={{ overflow: 'auto' }}>
         <h2>Recent Sales Orders</h2>
         {listError && <p className="msg err">{listError}</p>}

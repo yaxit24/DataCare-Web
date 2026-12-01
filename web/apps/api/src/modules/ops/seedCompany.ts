@@ -303,6 +303,29 @@ const BOOKS: {
     ],
   },
   { book: 'SRT', name: 'Sales Return', workflow: 'SALES RETURN', acCode: 'SALES' },
+  // G104: the desktop template's tax purchase books 041 / 042 and URD purchase books 043 / 044 (BOOK_DATA template rows,
+  // web/apps/api/test/fixtures/desktop-template/BOOK_DATA.json: MAIN_BOOK PURCHASE, BOOK_TYPE 'T', ITM_TYPE G / S, short
+  // names TGLPR / TSLPR / GLURD / SLURD). MS_UPDATE.cs:24507-24519 keeps 043 / 044 named and in use (CUR_USE 'Y') on
+  // every company, and a tax-invoice sale opens them for old gold and silver (TR_SALE.cs:18993-19060, owner decision 2).
+  // Slot 1 is the purchase account of the metal; old metal posts to the template's 00010 PURCHASE OLD GOLD A/C role.
+  ...(
+    [
+      ['041', 'Gold Purchase Tax', 'TGLPR', 'G', 'PURCHASE'],
+      ['042', 'Silver Purchase Tax', 'TSLPR', 'S', 'SLVPURC'],
+      ['043', 'Gold URD Purchase', 'GLURD', 'G', 'OLDGOLD'],
+      ['044', 'Silver URD Purchase', 'SLURD', 'S', 'OLDSLVPR'],
+    ] as const
+  ).map(([book, name, shortName, itmType, acCode]) => ({
+    book,
+    name,
+    mainBook: 'PURCHASE',
+    inout: 'I',
+    acCode,
+    shortName,
+    bookType: 'T',
+    itmType,
+    slots: PURCHASE_BOOK_SLOTS.map((s) => (s.srNo === 1 ? { srNo: 1, acCode } : s)),
+  })),
   { book: 'PRT', name: 'Purchase Return', workflow: 'PURCHASE RETURN', acCode: 'PURCHASE' },
   // Cash books: slot 1 is the cash account and slot 2 the kasar write-off account
   // (Ac_Ledr.cs:567-581, legs 01-08 join BOOK_DETL SR_NO 1 and SR_NO 2). The sale-book layout put CASH

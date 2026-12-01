@@ -53,6 +53,14 @@ export async function seedCatalogue(stack, { password }) {
   });
   assert(created, 'seedCompany must provision the base company');
 
+  // G104 (WP-T3): seedCompany provisions the desktop template's tax and URD purchase books 041-044. With them a
+  // Purchase screen offers five PURCHASE books and selects none, as CurBookHelp("PURCHASE") asks the desktop operator
+  // to choose (DC_Main.cs:1495-1508). The matrices were measured on the one PR book, so the fixture company keeps the
+  // four off; salesInvoiceLinkedOld switches 043 on around its cases.
+  await sql(
+    `UPDATE "BOOK_DATA" SET "CUR_USE"='N' WHERE tenant_id=$1 AND "CO_CODE"='01' AND "CO_BOOK" IN ('041','042','043','044')`,
+  );
+
   // The installer CO_SET_NEW that seedCompany now copies (MS_YEAR.cs:1555-1592) has TOT_AMT_ROF 0 (whole-rupee bill
   // totals). The matrices' measured totals (65,517.27 ...) were taken with 2 decimals, so the fixture company keeps
   // 2 decimals on purpose by leaving the setting NULL, which the web rule reads as 2 dp. (The desktop does not read

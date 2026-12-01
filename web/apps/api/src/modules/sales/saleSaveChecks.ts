@@ -1,0 +1,194 @@
+import { round } from '@datacare/core';
+import type { EditionCode } from '@datacare/core';
+import { SaleValidationError } from './sales.js';
+import { withTxBudget } from '../shared/txBudget.js';
+
+/**
+ * Sales Invoice save refusals the writer did not carry (WP-T3: B13, B14). Kept out of sales.ts (size budget);
+ * `writeSaleTx` calls `assertSaleSaveChecksTx` beside the defaulter check (TR_SALE.cs:14920-14927).
+ */
+
+type Scope = { tenantId: string; coCode: string; lcCode: string; coYear?: string; coBook?: string };
+type Row = Record<string, unknown>;
+const text = (v: unknown): string => String(v ?? '').trim();
+const num = (v: unknown): number => Number(v ?? 0) || 0;
+const r2 = (v: number): number => round(v, 2);
+
+/** .NET Conversions.ToString(double): no trailing zeros ("50000", "1234.5"). */
+const dotNetNumber = (v: number): string => String(r2(v));
+
+/** TR_SALE.cs:14957 / :14964, with the desktop's leading space. */
+export const partyAmountLimitMessage = (limit: number): string =>
+  ` You Cant Save Entry Because This Party Amount Os Limit Is ${dotNetNumber(limit)}...Please Change It`;
+
+/** TR_SALE.cs:6663. */
+export const creditNoteValueMessage = (available: number): string =>
+  `Cant Insert Mor Then CreditNot Value CreditNot Value Is ${dotNetNumber(available)} Please Insert Less Value...`;
+
+/** TR_SALE.cs:7075, two spaces after the first '='. */
+export const upiIdUsedMessage = (book: string, vchNo: string): string =>
+  `This UpiId already Exist In Book No =  ${book} AND VchNo = ${vchNo} Please Change Upi Id ...`;
+
+/** TR_SALE.cs:13123, two spaces after "then". */
+export const minLabourMessage = (min: number): string =>
+  `You Cant Insert Lbr% Less then  ${dotNetNumber(min)}....`;
+
+/**
+ * B14, TR_SALE.cs:13113-13130: leaving the Lbr% cell, a percentage below the item's weight band
+ * (ITM_WT_MAST.MIN_LBR_PRC for FROM_WT <= gross <= TO_WT) shows the message. It is a warning: after OK the cell takes
+ * the typed value (only VS055NEVS and VS182NEBU keep the cell open). Answers the message, or null.
+ */
+export async function saleMinLabourWarning(
+  prisma: any,
+  scope: Scope,
+  query: { itCode: string; grossWt: string; labourPct: string },
+): Promise<{ message: string | null; minLabourPct: number | null }> {
+  const itCode = text(query.itCode);
+  const gross = Number(query.grossWt || 0);
+  const pct = Number(query.labourPct || 0);
+  if (!itCode || !Number.isFinite(gross) || !Number.isFinite(pct))
+    throw new SaleValidationError('itCode, grossWt and labourPct are required numbers');
+  const [band]: Row[] = await withTxBudget(prisma, scope.tenantId, 'read', (tx: any) =>
+    tx.$queryRawUnsafe(
+      `SELECT "MIN_LBR_PRC"::float8 min FROM "ITM_WT_MAST"
+        WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "IT_CODE"=$3 AND "FROM_WT" <= $4::numeric
+          AND "TO_WT" >= $4::numeric AND coalesce("MIN_LBR_PRC",0) <> 0
+        ORDER BY "SR_NO" LIMIT 1`,
+      scope.tenantId,
+      scope.coCode,
+      itCode,
+      gross,
+    ),
+  );
+  if (!band) return { message: null, minLabourPct: null };
+  const min = num(band.min);
+  return { message: pct < min ? minLabourMessage(min) : null, minLabourPct: min };
+}
+
+/**
+ * B13, TR_SALE.cs:14920-14966: a party with AC_MAST.AMT_LIMIT > 0 may not owe more than the limit after this bill.
+ * The ledger balance is Σ(CR_AMT − DR_AMT) of AC_DATA up to the voucher date; a credit balance is netted off the bill's
+ * outstanding (MSG2_TOTAL[15,3]), a debit balance added to it, and a party with no ledger rows is measured by the bill
+ * alone. Not for the cash party 00045 and not when editing (`EntryMode <> "E"`). The desktop runs the check only in
+ * the A and E editions (`MsSoftType`, MDI_FORM.cs:11157-11193); Lite ('L', MS_OPNCOMP.cs:612-652) skips it.
+ *
+ * Adaptation: the balance is the session year's AC_DATA. The desktop's query has no CO_YEAR filter, so a carried-forward
+ * opening and the previous year's rows would both count.
+ */
+export function partyAmountLimitRefusal(
+  limit: number,
+  ledgerBalance: number | null,
+  billOS: number,
+): string | null {
+  if (!(limit > 0)) return null;
+  const exposure =
+    ledgerBalance == null || ledgerBalance === 0
+      ? billOS
+      : ledgerBalance > 0
+        ? billOS - ledgerBalance
+        : Math.abs(ledgerBalance) + billOS;
+  return r2(exposure) > limit ? partyAmountLimitMessage(limit) : null;
+}
+
+/** The desktop editions that run the limit check (TR_SALE.cs:14920). No configured edition runs every edition's rules. */
+export const amountLimitEdition = (edition: EditionCode | undefined): boolean =>
+  edition === undefined || edition === 'A' || edition === 'E';
+
+export interface SaleSaveCheckInput {
+  scope: Scope;
+  acCode: string;
+  vchDate: string;
+  isEdit: boolean;
+  billOS: number;
+  edition?: EditionCode;
+  /** The voucher being edited, whose own UPI and credit-note rows do not count against it. */
+  own?: { coYear: string; coBook: string; vchNo: string };
+  creditNotes: ReadonlyArray<{
+    crntNo: string;
+    amount: number;
+    crntYear?: string;
+    crntBook?: string;
+  }>;
+  upiRows: ReadonlyArray<{ upiId?: string }>;
+}
+
+export async function assertSaleSaveChecksTx(tx: any, input: SaleSaveCheckInput): Promise<void> {
+  const { scope } = input;
+  if (input.acCode !== '00045' && !input.isEdit && amountLimitEdition(input.edition)) {
+    const [party]: Row[] = await tx.$queryRawUnsafe(
+      `SELECT "AMT_LIMIT"::float8 lim FROM "AC_MAST"
+        WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "AC_CODE"=$3 AND coalesce("AMT_LIMIT",0) > 0
+        ORDER BY CASE WHEN "LC_CODE"=$4 THEN 0 ELSE 1 END,row_id LIMIT 1`,
+      scope.tenantId,
+      scope.coCode,
+      input.acCode,
+      scope.lcCode,
+    );
+    if (party) {
+      const [balance]: Row[] = await tx.$queryRawUnsafe(
+        `SELECT sum(coalesce("CR_AMT",0)-coalesce("DR_AMT",0))::float8 amount FROM "AC_DATA"
+          WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "AC_CODE"=$3 AND "CO_YEAR"=$4 AND "VCH_DATE"::date <= $5::date`,
+        scope.tenantId,
+        scope.coCode,
+        input.acCode,
+        text(scope.coYear),
+        input.vchDate,
+      );
+      const refusal = partyAmountLimitRefusal(
+        num(party.lim),
+        balance?.amount == null ? null : num(balance.amount),
+        input.billOS,
+      );
+      if (refusal) throw new SaleValidationError(refusal);
+    }
+  }
+  const own = input.own;
+  // B14, TR_SALE.cs:6602-6664: a credit-note row may adjust at most the note's RTN_BILL_OS less what other bills have
+  // already adjusted (the help's CrntAmtR − AdjAmtR). A note whose value is not recorded is left as the desktop leaves
+  // a zero column 8 (:6661, no cap).
+  for (const row of input.creditNotes) {
+    const [note]: Row[] = await tx.$queryRawUnsafe(
+      `SELECT coalesce(a."RTN_BILL_OS",0)::float8 os,
+              (SELECT coalesce(sum(b."CRNT_AMT"),0)::float8 FROM "CRNT_DATA" b
+                WHERE b.tenant_id=a.tenant_id AND b."CO_CODE"=a."CO_CODE" AND b."LC_CODE"=a."LC_CODE"
+                  AND b."CRNT_YRCD"=a."CO_YEAR" AND b."CRNT_DBCD"=a."CO_BOOK" AND b."CRNT_NO"=a."VCH_NO"
+                  AND NOT ($6::text<>'' AND b."CO_YEAR"=$6 AND b."CO_BOOK"=$7 AND b."VCH_NO"=$8)) adjusted
+         FROM "SL_DATA" a
+        WHERE a.tenant_id=$1 AND a."CO_CODE"=$2 AND a."LC_CODE"=$3 AND a."VCH_NO"=$4
+          AND ($5::text='' OR a."CO_YEAR"=$5) AND ($9::text='' OR a."CO_BOOK"=$9)
+        ORDER BY a."CO_YEAR" DESC LIMIT 1`,
+      scope.tenantId,
+      scope.coCode,
+      scope.lcCode,
+      text(row.crntNo),
+      text(row.crntYear),
+      text(own?.coYear),
+      text(own?.coBook),
+      text(own?.vchNo),
+      text(row.crntBook),
+    );
+    if (!note || !(num(note.os) > 0)) continue;
+    const available = r2(num(note.os) - num(note.adjusted));
+    if (r2(num(row.amount)) > available)
+      throw new SaleValidationError(creditNoteValueMessage(available));
+  }
+  // B14, TR_SALE.cs:7069-7078: a UPI id already in UPI_DATA of this company and location is refused.
+  for (const row of input.upiRows) {
+    const upiId = text(row.upiId);
+    if (!upiId) continue;
+    const [used]: Row[] = await tx.$queryRawUnsafe(
+      `SELECT btrim("CO_BOOK"::text) book,btrim("VCH_NO"::text) vch FROM "UPI_DATA"
+        WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND btrim("UPI_ID"::text)=$4
+          AND NOT ($5::text<>'' AND "CO_YEAR"=$5 AND "CO_BOOK"=$6 AND "VCH_NO"=$7)
+        ORDER BY "CO_YEAR","CO_BOOK","VCH_NO" LIMIT 1`,
+      scope.tenantId,
+      scope.coCode,
+      scope.lcCode,
+      upiId,
+      text(own?.coYear),
+      text(own?.coBook),
+      text(own?.vchNo),
+    );
+    if (used) throw new SaleValidationError(upiIdUsedMessage(text(used.book), text(used.vch)));
+  }
+}

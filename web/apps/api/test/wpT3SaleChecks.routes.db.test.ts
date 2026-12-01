@@ -1,0 +1,370 @@
+import { PrismaClient } from '@datacare/db';
+import type { FastifyInstance } from 'fastify';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { buildApp } from '../src/app.js';
+import { hashPassword } from '../src/modules/auth/password.js';
+import { seedCompany } from '../src/modules/ops/seedCompany.js';
+import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
+
+/**
+ * WP-T3 over HTTP on a provisioned company (expected values worked from the desktop source, cited per case):
+ * - G104: seedCompany provisions the template's 041/042 tax purchase books and 043/044 URD purchase books.
+ * - B35/B36: GET /sales/tag-scan prices a no-MRP tag from RATE_MAST and carries its labour (TR_SALE.cs:12487-12640).
+ * - B13: AC_MAST.AMT_LIMIT refuses a bill whose outstanding passes it (TR_SALE.cs:14920-14966), nothing written.
+ * - B14: a UPI id used before (TR_SALE.cs:7069-7078), a credit note above its value (:6602-6664), the Lbr% minimum
+ *   warning (:13113-13130).
+ * - G105: the Ord No help lists the open advance (TR_SALE.cs:7293-7356).
+ * - G07: the Sales Order cash received limit (TR_SALE_ORD.cs:8967-8974).
+ */
+const enabled = process.env.RUN_DB_INTEGRITY_TESTS === '1';
+const tenantId = 'wp-t3-sale-checks';
+const LOGIN = 'counter';
+const PASSWORD = 'Wp-T3-Sale-Checks!2026';
+const SECRET = 'wp-t3-sale-checks-route-test-signing-secret-32+';
+const now = new Date();
+const startYear = now.getMonth() + 1 >= 4 ? now.getFullYear() : now.getFullYear() - 1;
+const YEAR = `${startYear}-${startYear + 1}`;
+const DAY = `${startYear}-06-15`;
+/** The desktop's MsSysDate, the day the login loads its rate view (shared/businessClock.ts businessToday). */
+const TODAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(now);
+const LINE = { itCode: 'GLD01', pcs: 1, grossWt: 10, netWt: 10, touch: 91.6, rate: 6000 };
+
+(enabled ? describe : describe.skip)('WP-T3 Sales and Sales Order checks over HTTP', () => {
+  let owner: PrismaClient;
+  let runtime: PrismaClient;
+  let app: FastifyInstance;
+  let cookie = '';
+  const exec = (sql: string, ...params: unknown[]) => owner.$executeRawUnsafe(sql, ...params);
+  const rows = <T = Record<string, unknown>>(sql: string, ...params: unknown[]) =>
+    owner.$queryRawUnsafe<T[]>(sql, tenantId, ...params);
+  const wipe = async () => {
+    const tables: Array<{ table_name: string }> = await owner.$queryRawUnsafe(
+      `SELECT DISTINCT table_name FROM information_schema.columns WHERE table_schema='public' AND column_name='tenant_id'`,
+    );
+    for (const row of tables)
+      await owner.$executeRawUnsafe(`DELETE FROM "${row.table_name}" WHERE tenant_id=$1`, tenantId);
+  };
+  const call = (method: 'POST' | 'PUT' | 'GET' | 'DELETE', url: string, payload?: unknown) =>
+    app.inject({ method, url, headers: { cookie }, payload: payload as any });
+  const sale = (extra: Record<string, unknown> = {}) => ({
+    coBook: 'SL',
+    acCode: 'CUST01',
+    vchDate: DAY,
+    taxRatePct: 3,
+    interState: false,
+    lines: [LINE],
+    ...extra,
+  });
+  const saleCount = async () =>
+    Number(
+      (await rows<{ n: number }>(`SELECT count(*)::int n FROM "SL_DATA" WHERE tenant_id=$1`))[0]!.n,
+    );
+
+  beforeAll(async () => {
+    assertIsolatedTestDatabase();
+    owner = new PrismaClient({ datasources: { db: { url: process.env.MIGRATE_DATABASE_URL } } });
+    runtime = new PrismaClient();
+    await wipe();
+    await seedCompany(runtime, tenantId, '01');
+    await exec(
+      `INSERT INTO "GROUP_MAST"(tenant_id,"CO_CODE","GR_CODE","GR_NAME","SALE_AC","PURC_AC") VALUES ($1,'01','E1','E2E GOLD','SALES','PURCHASE')`,
+      tenantId,
+    );
+    await exec(
+      `INSERT INTO "ITEM_MAST"(tenant_id,"CO_CODE","IT_CODE","IT_NAME","IT_TYPE","GR_CODE","RATE_TYPE") VALUES ($1,'01','GLD01','GOLD 22K ORNAMENT','G','E1','G')`,
+      tenantId,
+    );
+    await exec(
+      `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GST_TYPE","AC_GR","AMT_LIMIT")
+       VALUES ($1,'01','01','CUST01','LOCAL CUSTOMER','L','10',NULL),($1,'01','01','CUST02','LIMITED CUSTOMER','L','10',50000)`,
+      tenantId,
+    );
+    await exec(
+      `INSERT INTO "LOGIN_MAST"(tenant_id,"CO_CODE","LOGIN_NAME","LOGIN_PWD","LOGIN_CATG","USER_UPDATE","USER_DELETE","USER_PRINT","PASSWORD_RESET_REQUIRED")
+       VALUES($1,'01',$2,$3,'ADMIN','Y','Y','Y','N')`,
+      tenantId,
+      LOGIN,
+      await hashPassword(PASSWORD),
+    );
+    app = await buildApp({ prisma: runtime, secret: SECRET, secureCookies: false });
+    const response = await app.inject({
+      method: 'POST',
+      url: '/auth/login',
+      headers: { 'x-tenant-id': tenantId },
+      payload: { coCode: '01', lcCode: '01', coYear: YEAR, loginName: LOGIN, password: PASSWORD },
+    });
+    expect(response.statusCode, response.body).toBe(200);
+    const value = response.headers['set-cookie'];
+    cookie = (Array.isArray(value) ? value : [value ?? ''])
+      .map((part) => part.split(';', 1)[0])
+      .join('; ');
+  });
+  afterAll(async () => {
+    if (app) await app.close();
+    if (owner) await wipe();
+    if (runtime) await runtime.$disconnect();
+    if (owner) await owner.$disconnect();
+  });
+
+  it('G104: a new company has the template tax and URD purchase books, and the sale resolves 043 / 044', async () => {
+    const books = await rows(
+      `SELECT d."CO_BOOK" b,d."BOOK_NAME" n,d."BOOK_SNAME" s,d."MAIN_BOOK" m,d."BOOK_INOUT" io,d."BOOK_TYPE" t,
+              d."ITM_TYPE" it,d."CUR_USE" u,
+              (SELECT x."AC_CODE" FROM "BOOK_DETL" x WHERE x.tenant_id=d.tenant_id AND x."CO_BOOK"=d."CO_BOOK"
+                  AND x."SR_NO"=1) s1
+         FROM "BOOK_DATA" d WHERE d.tenant_id=$1 AND d."CO_BOOK" IN ('041','042','043','044') ORDER BY 1`,
+    );
+    expect(books).toEqual([
+      {
+        b: '041',
+        n: 'Gold Purchase Tax',
+        s: 'TGLPR',
+        m: 'PURCHASE',
+        io: 'I',
+        t: 'T',
+        it: 'G',
+        u: 'Y',
+        s1: 'PURCHASE',
+      },
+      {
+        b: '042',
+        n: 'Silver Purchase Tax',
+        s: 'TSLPR',
+        m: 'PURCHASE',
+        io: 'I',
+        t: 'T',
+        it: 'S',
+        u: 'Y',
+        s1: 'SLVPURC',
+      },
+      {
+        b: '043',
+        n: 'Gold URD Purchase',
+        s: 'GLURD',
+        m: 'PURCHASE',
+        io: 'I',
+        t: 'T',
+        it: 'G',
+        u: 'Y',
+        s1: 'OLDGOLD',
+      },
+      {
+        b: '044',
+        n: 'Silver URD Purchase',
+        s: 'SLURD',
+        m: 'PURCHASE',
+        io: 'I',
+        t: 'T',
+        it: 'S',
+        u: 'Y',
+        s1: 'OLDSLVPR',
+      },
+    ]);
+    const urd = await call('GET', '/sales/urd-books');
+    expect(urd.statusCode, urd.body).toBe(200);
+    expect(urd.json().resolved).toEqual({
+      gold: { coBook: '043', bookName: 'Gold URD Purchase' },
+      silver: { coBook: '044', bookName: 'Silver URD Purchase' },
+    });
+  });
+
+  it('B35/B36: a scanned tag without MRP takes the group rate / 10 and carries its labour and karigar net', async () => {
+    await exec(
+      `INSERT INTO "BAR_DETL"(tenant_id,"CO_CODE","LC_CODE","TAG_NO","VCH_SRNO","IT_CODE","ITM_PCS","ITM_GWT","ITM_OTH_WT",
+          "ITM_NWT","ITM_TOUCH","LBR_PRC","LBR_TYPE","LBR_RATE","LBR_AMT","OTH_AMT","ITM_MRP","ITM_RATE","KR_NET_WT","KR_GHT_WT")
+       VALUES ($1,'01','01','RNG000001',7,'GLD01',1,5.25,0,5,91.6,0,'N',450,0,25,0,0,4.8,0.15),
+              ($1,'01','01','MRP000001',8,'GLD01',1,3,0,3,91.6,0,'',0,0,0,12500,0,3,0)`,
+      tenantId,
+    );
+    const scan = (tag: string, serial: number, date = DAY) =>
+      call('GET', `/sales/tag-scan?tagNo=${tag}&vchSrno=${serial}&vchDate=${date}`);
+    // No rate saved today: the login has no rate view (MS_OPNCOMP.cs:1366-1386) and the rate cell is left alone.
+    const none = await scan('RNG000001', 7);
+    expect(none.statusCode, none.body).toBe(200);
+    expect(none.json().rate).toBeUndefined();
+    await exec(
+      `INSERT INTO "RATE_MAST"(tenant_id,"CO_CODE","LC_CODE","VCH_DATE","SR_NO","GR_CODE","GR_RATE")
+       VALUES ($1,'01','01',$2::date,1,'E1',71000)`,
+      tenantId,
+      TODAY,
+    );
+    // Only today's rate: the rate view's GR_RATE 71,000 / 10 = 7,100.00 (RateType G, :12550-12566).
+    const fromView = await scan('RNG000001', 7, DAY === TODAY ? `${startYear}-06-16` : DAY);
+    expect(fromView.json().rate).toBe(7100);
+    if (DAY !== TODAY)
+      await exec(
+        `INSERT INTO "RATE_MAST"(tenant_id,"CO_CODE","LC_CODE","VCH_DATE","SR_NO","GR_CODE","GR_RATE")
+         VALUES ($1,'01','01',$2::date,1,'E1',72345)`,
+        tenantId,
+        DAY,
+      );
+    const tagged = await scan('RNG000001', 7);
+    expect(tagged.statusCode, tagged.body).toBe(200);
+    // The voucher date's row wins: Math.Round(72,345 / 10, 2) = 7,234.50 (:12547-12566).
+    expect(tagged.json()).toMatchObject({
+      found: true,
+      tagNo: 'RNG000001',
+      vchSrno: 7,
+      itCode: 'GLD01',
+      rateType: 'G',
+      rate: DAY === TODAY ? 7100 : 7234.5,
+      grossWt: 5.25,
+      netWt: 5,
+      // :12527-12529: gross 5.250 and net 5.000 with no less weight show 0.250 as less weight.
+      lessWt: 0.25,
+      touch: 91.6,
+      labourCode: 'N',
+      labourRate: 450,
+      otherAmount: 25,
+      mrp: 0,
+      // :12594: KR_NET_WT 4.800 + KR_GHT_WT 0.150.
+      karigarNetWt: 4.95,
+    });
+    // A tag with an MRP keeps its rate cell (:12545 `ITM_MRP == 0`).
+    const mrp = await scan('MRP000001', 8);
+    expect(mrp.json()).toMatchObject({ found: true, mrp: 12500 });
+    expect(mrp.json().rate).toBeUndefined();
+  });
+
+  it('B13: a party with AMT_LIMIT 50,000 cannot be billed 61,800 on credit; nothing is written', async () => {
+    const before = await saleCount();
+    // 10 g x 6,000 = 60,000 + 3% GST 1,800 = 61,800 outstanding, no ledger rows: the bill alone passes the limit.
+    const refused = await call('POST', '/sales', sale({ acCode: 'CUST02' }));
+    expect(refused.statusCode, refused.body).toBe(400);
+    expect(refused.json().message).toBe(
+      ' You Cant Save Entry Because This Party Amount Os Limit Is 50000...Please Change It',
+    );
+    expect(await saleCount()).toBe(before);
+    // Paid in cash the outstanding is 0, under the limit.
+    const paid = await call('POST', '/sales', sale({ acCode: 'CUST02', cashAmt: 61800 }));
+    expect(paid.statusCode, paid.body).toBe(201);
+    expect(await saleCount()).toBe(before + 1);
+  });
+
+  it('B14: a UPI id already on a voucher is refused with its book and number', async () => {
+    const upi = { upiAmt: 1000, upiRows: [{ acCode: 'BANK', upiId: 'WPT3-UPI-1', amount: 1000 }] };
+    const first = await call('POST', '/sales', sale(upi));
+    expect(first.statusCode, first.body).toBe(201);
+    const vchNo = String(first.json().vchNo).padStart(5, '0');
+    const before = await saleCount();
+    const second = await call('POST', '/sales', sale(upi));
+    expect(second.statusCode, second.body).toBe(400);
+    expect(second.json().message).toBe(
+      `This UpiId already Exist In Book No =  SL AND VchNo = ${vchNo} Please Change Upi Id ...`,
+    );
+    expect(await saleCount()).toBe(before);
+  });
+
+  it('B14: a credit-note row above the note value less what other bills used is refused', async () => {
+    await exec(
+      `INSERT INTO "SL_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","VCH_DATE","AC_CODE","RTN_BILL_OS")
+       VALUES ($1,'01','01',$2,'SRT','00091',$3::date,'CUST01',1000)`,
+      tenantId,
+      YEAR,
+      DAY,
+    );
+    const before = await saleCount();
+    const refused = await call(
+      'POST',
+      '/sales',
+      sale({
+        currentAdjustmentAmount: 1500,
+        creditNotes: [{ crntNo: '00091', crntYear: YEAR, crntBook: 'SRT', amount: 1500 }],
+      }),
+    );
+    expect(refused.statusCode, refused.body).toBe(400);
+    expect(refused.json().message).toBe(
+      'Cant Insert Mor Then CreditNot Value CreditNot Value Is 1000 Please Insert Less Value...',
+    );
+    expect(await saleCount()).toBe(before);
+  });
+
+  it('B14: Lbr% below the weight band minimum answers the desktop warning', async () => {
+    await exec(
+      `INSERT INTO "ITM_WT_MAST"(tenant_id,"CO_CODE","IT_CODE","SR_NO","FROM_WT","TO_WT","MIN_LBR_PRC")
+       VALUES ($1,'01','GLD01',1,0,20,10)`,
+      tenantId,
+    );
+    const low = await call('GET', '/sales/min-labour?itCode=GLD01&grossWt=10&labourPct=8');
+    expect(low.statusCode, low.body).toBe(200);
+    expect(low.json()).toEqual({
+      message: 'You Cant Insert Lbr% Less then  10....',
+      minLabourPct: 10,
+    });
+    const ok = await call('GET', '/sales/min-labour?itCode=GLD01&grossWt=10&labourPct=12');
+    expect(ok.json().message).toBeNull();
+    const outside = await call('GET', '/sales/min-labour?itCode=GLD01&grossWt=25&labourPct=8');
+    expect(outside.json()).toEqual({ message: null, minLabourPct: null });
+  });
+
+  it('G105: the Ord No help lists an order with its open advance', async () => {
+    await exec(
+      `INSERT INTO "SL_ORD_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","VCH_DATE","AC_CODE","AC_NAME","ADV_AMT","HD_VCH_NO")
+       VALUES ($1,'01','01',$2,'SOR','00077',$3::date,'CUST01','LOCAL CUSTOMER',5000,'00077')`,
+      tenantId,
+      YEAR,
+      DAY,
+    );
+    const help = await call('GET', '/sales/pending-orders');
+    expect(help.statusCode, help.body).toBe(200);
+    expect(help.json()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          ordNo: '00077',
+          ordBook: 'SOR',
+          advAmt: 5000,
+          adjAmt: 0,
+          openAmt: 5000,
+        }),
+      ]),
+    );
+  });
+
+  it('G07: a Sales Order whose cash passes CASH_LIMIT is refused with the desktop text', async () => {
+    await exec(`UPDATE "CO_SET" SET "CASH_LIMIT"=1000 WHERE tenant_id=$1`, tenantId);
+    try {
+      const order = (advanceAmount: number) => ({
+        acCode: 'CUST01',
+        acName: 'LOCAL CUSTOMER',
+        vchDate: DAY,
+        advanceAmount,
+        taxRatePct: 0,
+        lines: [
+          {
+            itCode: 'GLD01',
+            designImageId: 'N',
+            pcs: 1,
+            grossWt: 10,
+            netWt: 10,
+            touch: 91.6,
+            rate: 6000,
+            components: [],
+          },
+        ],
+      });
+      const count = async () =>
+        Number(
+          (
+            await rows<{ n: number }>(
+              `SELECT count(*)::int n FROM "SL_ORD_DATA" WHERE tenant_id=$1`,
+            )
+          )[0]!.n,
+        );
+      const before = await count();
+      const refused = await call('POST', '/sales-orders?coBook=SOR', order(1500));
+      expect(refused.statusCode, refused.body).toBe(400);
+      expect(refused.json().message).toBe(
+        'Cash Recieved Limit Amount = 1000 \r\nOld Ledr Value Is 0 \r\nAnd Total Cash Amount Is 1500 You Can Not Receive More Then Cash Limit ...',
+      );
+      expect(await count()).toBe(before);
+      const saved = await call('POST', '/sales-orders?coBook=SOR', order(800));
+      expect(saved.statusCode, saved.body).toBe(201);
+      // The second order counts the first one's cash leg (DC_Main.cs:2149-2165 LedrCash).
+      const again = await call('POST', '/sales-orders?coBook=SOR', order(300));
+      expect(again.statusCode, again.body).toBe(400);
+      expect(again.json().message).toContain('Old Ledr Value Is 800');
+    } finally {
+      await exec(`UPDATE "CO_SET" SET "CASH_LIMIT"=NULL WHERE tenant_id=$1`, tenantId);
+    }
+  });
+});

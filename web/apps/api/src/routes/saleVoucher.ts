@@ -12,6 +12,9 @@ import {
   saleApprovalHelp,
   saleApprovalImport,
 } from '../modules/sales/approvalImport.js';
+import { saleTagScan } from '../modules/sales/saleTagScan.js';
+import { saleMinLabourWarning } from '../modules/sales/saleSaveChecks.js';
+import { listPendingOrders } from '../modules/sales/orderCancel.js';
 import { requiredVersion } from '../modules/vouchers/version.js';
 import { salePrintFiles, setSalePrintDefault } from '../modules/sales/salePrintChoice.js';
 import { resolveUrdPurchaseBookTx, UrdBookValidationError } from '../modules/purchase/urdBook.js';
@@ -42,7 +45,12 @@ export function registerSaleVoucherRoutes(
     };
   },
 ): void {
-  const { prisma, auth, guard, scopeOf, body, mainUserOf, saleInput, purchaseInputOf, sess } = h;
+  const { prisma, auth, guard, scopeOf, body, mainUserOf, purchaseInputOf, sess } = h;
+  // B13: the deployment's edition decides the desktop's MsSoftType-gated refusals (saleSaveChecks.ts).
+  const saleInput = (req: FastifyRequest, b: Record<string, any>) => ({
+    ...h.saleInput(req, b),
+    edition: (app as any).editionPolicy?.code ?? undefined,
+  });
   // `run` answers the domain errors and rethrows the rest; the linked purchase's missing right is a 403.
   const run = async (reply: FastifyReply, okCode: number, fn: () => Promise<unknown>) => {
     try {
@@ -138,6 +146,35 @@ export function registerSaleVoucherRoutes(
   app.get('/sales/approval-help', auth as any, async (req, reply) => {
     if (!guard(req, reply, 'view')) return;
     return run(reply, 200, () => saleApprovalHelp(prisma, scopeOf(req)));
+  });
+  // TR_SALE.cs:12487-12640 (B35/B36): the grid cells a scanned tag fills, priced from the day's rate.
+  app.get('/sales/tag-scan', auth as any, async (req, reply) => {
+    if (!guard(req, reply, 'view')) return;
+    const q = req.query as Record<string, string | undefined>;
+    return run(reply, 200, () =>
+      saleTagScan(prisma, scopeOf(req), {
+        tagNo: String(q.tagNo ?? ''),
+        vchSrno: q.vchSrno == null ? undefined : String(q.vchSrno),
+        vchDate: String(q.vchDate ?? ''),
+      }),
+    );
+  });
+  // TR_SALE.cs:7293-7356 (G105): the pending orders an Ord No help lists, with their open advance.
+  app.get('/sales/pending-orders', auth as any, async (req, reply) => {
+    if (!guard(req, reply, 'view')) return;
+    return run(reply, 200, () => listPendingOrders(prisma, scopeOf(req)));
+  });
+  // TR_SALE.cs:13113-13130 (B14): the Lbr% cell's minimum-percentage warning.
+  app.get('/sales/min-labour', auth as any, async (req, reply) => {
+    if (!guard(req, reply, 'view')) return;
+    const q = req.query as Record<string, string | undefined>;
+    return run(reply, 200, () =>
+      saleMinLabourWarning(prisma, scopeOf(req), {
+        itCode: String(q.itCode ?? ''),
+        grossWt: String(q.grossWt ?? ''),
+        labourPct: String(q.labourPct ?? ''),
+      }),
+    );
   });
   // TR_SALE.cs:20008-20050, :20120-20520: the open lines of one approval, as Sales Invoice lines.
   app.get('/sales/approval-import', auth as any, async (req, reply) => {

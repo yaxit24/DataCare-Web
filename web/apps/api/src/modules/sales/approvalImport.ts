@@ -1,6 +1,5 @@
 import { roundHalfEven, toIsoDate, type LabourType } from '@datacare/core';
 import { businessToday } from '../shared/businessClock.js';
-import { legacyLabourModeFor } from '../shared/labourDesktop.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import { formatVoucherNo } from '../vouchers/numbering.js';
 import { STONE_COLUMNS } from './saleResiduals.js';
@@ -94,6 +93,20 @@ export function approvalImportRate(
   if (rateType === 'K') return roundHalfEven(groupRate / 10, 0);
   if (rateType === '1') return roundHalfEven(groupRate, 0);
   return undefined;
+}
+
+/**
+ * The labour cells of an imported line (B114). TR_SALE.cs:20245-20257 copies LBR_PRC, LBR_TYPE, LBR_RATE
+ * and LBR_AMT into columns 24-27, so the bill keeps the approval's labour rate whatever its basis. In the request's
+ * vocabulary a Pcs Wise rate is `per_piece`; any other rate is the grid's Making/g cell, `per_gram`. (Before, only an
+ * 'N' or 'P' code carried a type, so a gross-wise or blank-coded approval arrived with no Making/g.)
+ */
+export function approvalImportLabour(
+  code: string,
+  rate: number,
+): { labourType?: LabourType; labourRate: number } {
+  if (rate === 0) return { labourRate: 0 };
+  return { labourType: code.toUpperCase() === 'P' ? 'per_piece' : 'per_gram', labourRate: rate };
 }
 
 /**
@@ -208,9 +221,7 @@ export async function saleApprovalImport(
         touch: num(row.ITM_TOUCH),
         westPct: num(row.ITM_WEST_PRC),
         labourPct: num(row.LBR_PRC),
-        labourType: legacyLabourModeFor(row.LBR_TYPE) as LabourType | undefined,
-        labourRate: num(row.LBR_RATE),
-        labourFixed: text(row.LBR_TYPE) === 'N' ? num(row.LBR_AMT) : undefined,
+        ...approvalImportLabour(text(row.LBR_TYPE), num(row.LBR_RATE)),
         otherAmount: num(row.OTH_AMT),
         mrp,
         rateType,

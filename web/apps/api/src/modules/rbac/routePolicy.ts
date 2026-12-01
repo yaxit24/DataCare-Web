@@ -221,16 +221,16 @@ route('Sales/Sales Invoice', [
   'GET /sales/:vchNo/print',
   'PUT /sales/:vchNo',
   // WP-26 (D6): the sale book's PRINT_MAST file list and its "Set" default.
-  'GET /sales/print-files',
-  'POST /sales/print-files/default',
+  ...['GET /sales/print-files', 'POST /sales/print-files/default'],
   'DELETE /sales/:vchNo',
   'GET /sales/invoice',
   // TR_SALE.cs:20562 Apr No help, :20008 its import, and both saved in one createSale transaction.
-  'GET /sales/approval-help',
-  'GET /sales/approval-import',
+  ...['GET /sales/approval-help', 'GET /sales/approval-import'],
   'POST /tour/:vchNo/bill',
   'GET /sales/urd-books', // Owner decision 2B: a T book's Old Gold / Silver URD book (TR_SALE.cs:18756-18842)
   'GET /sales/taxes', // B100: the bill tax help and a new bill's code (TR_SALE.cs:18668, :14168-14184)
+  // WP-T3: the tag scan (TR_SALE.cs:12487-12640), Lbr% minimum (:13113-13130) and Ord No help (:7293-7356).
+  ...['GET /sales/tag-scan', 'GET /sales/min-labour', 'GET /sales/pending-orders'],
 ]);
 route('Sales/Sales Quotation', [
   'POST /sales-quotations',

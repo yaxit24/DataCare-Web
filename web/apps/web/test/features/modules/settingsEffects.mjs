@@ -634,6 +634,14 @@ export const settingsEffects = {
           return response;
         };
         const before = await storedBooks();
+        // G104: a new company is provisioned with 043 / 044; this case is about a company without them.
+        const urdInUse = await ctx.rows(
+          `SELECT "CO_BOOK" b,"CUR_USE" u FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_BOOK" IN ('043','044')`,
+        );
+        const setUrdInUse = (sql) => ctx.owner.$executeRawUnsafe(sql, ctx.tenantId);
+        await setUrdInUse(
+          `UPDATE "BOOK_DATA" SET "CUR_USE"='N' WHERE tenant_id=$1 AND "CO_BOOK" IN ('043','044')`,
+        );
         await page.goto('/settings');
         await page.getByRole('heading', { name: 'Old Gold Purchase Books', exact: true }).waitFor();
         const goldNote = page.getByTestId('urd-gold-resolved');
@@ -679,6 +687,13 @@ export const settingsEffects = {
             .locator('#urd-silver-book')
             .selectOption(before.s ? String(before.s).trim() : '');
           assert.equal((await saveBooks()).status(), 200);
+          for (const row of urdInUse)
+            await ctx.owner.$executeRawUnsafe(
+              `UPDATE "BOOK_DATA" SET "CUR_USE"=$2 WHERE tenant_id=$1 AND "CO_BOOK"=$3`,
+              ctx.tenantId,
+              row.u,
+              row.b,
+            );
         }
       },
     ),

@@ -52,6 +52,8 @@ import {
   type LabourBasisRule,
 } from '@datacare/core';
 import { resolveTaxPolicyTx } from '../shared/taxPolicy.js';
+import type { EditionCode } from '@datacare/core';
+import { assertSaleSaveChecksTx } from './saleSaveChecks.js';
 import { postedSaleLine, withSaleGhat } from './saleLinePosting.js';
 import { oldMetalHeaderTotals } from '@datacare/core';
 import {
@@ -217,6 +219,8 @@ export interface SaleLineInput {
 
 export interface SaleInput extends SaleResidualInput {
   scope: VoucherScope; // tenantId, coCode, lcCode, coYear, coBook
+  /** The deployment's desktop edition (APP_EDITION, MsSoftType); absent runs every edition's rules (saleSaveChecks.ts). */
+  edition?: EditionCode;
   mainUser?: string; // authenticated user; persisted and preserved by edit
   acCode: string; // customer account (required)
   acName?: string;
@@ -1599,6 +1603,19 @@ async function writeSaleTx(
       throw new SaleValidationError(DESKTOP_MESSAGES.PARTY_IN_DEFAULTER_LIST);
     }
   }
+  // WP-T3 B13/B14: the party's amount limit, the credit notes' value and a UPI id used before (saleSaveChecks.ts).
+  if (!isSalesQuotation)
+    await assertSaleSaveChecksTx(tx, {
+      scope: input.scope,
+      acCode: input.acCode,
+      vchDate: toIsoDate(header.VCH_DATE),
+      isEdit: ctx.isEdit,
+      billOS,
+      edition: input.edition,
+      own: ctx.isEdit ? { coYear: key.CO_YEAR, coBook: key.CO_BOOK, vchNo: key.VCH_NO } : undefined,
+      creditNotes: input.creditNotes ?? [],
+      upiRows: input.upiRows ?? [],
+    });
 
   // The sale's ledger, keyed as Sales_Ledr keys it (SALE_LEG, Ac_Ledr.cs:61-172).
   //

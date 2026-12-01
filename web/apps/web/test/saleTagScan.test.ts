@@ -1,0 +1,79 @@
+import { describe, expect, it } from 'vitest';
+import { applySaleTagScan, type SaleScanRow } from '../lib/saleTagScan';
+
+/**
+ * B35/B36: a scanned tag fills the Sale row as TR_SALE.cs:12487-12640 does. Expected values are the tag's cells; the
+ * Making/g cell is the tag's LBR_RATE (column 26, :12590), a Lbr% tag derives it from the rate (:10999-11021).
+ */
+const row = (): SaleScanRow & Record<string, unknown> => ({
+  tagNo: '',
+  itCode: 'OLD',
+  pcs: '1',
+  grossWt: '',
+  netWt: '',
+  touch: '',
+  rate: '6000',
+  making: '99',
+  lbrPct: '',
+  labourType: 'per_piece',
+  labourRate: 5,
+});
+
+const scan = {
+  found: true,
+  tagNo: 'RNG000001',
+  vchSrno: 7,
+  itCode: 'GLD01',
+  tblCode: 'C1',
+  grossWt: 5.25,
+  lessWt: 0.25,
+  netWt: 5,
+  touch: 91.6,
+  rateType: 'G',
+  rate: 7234.5,
+  labourPct: 0,
+  labourCode: 'N',
+  labourRate: 450,
+  otherAmount: 25,
+  mrp: 0,
+  karigarNetWt: 4.95,
+};
+
+describe('applySaleTagScan', () => {
+  it('copies the tag cells, prices from the scan rate and carries the labour rate as Making/g', () => {
+    const next = applySaleTagScan(row(), scan);
+    expect(next).toMatchObject({
+      tagNo: 'RNG000001',
+      vchSrno: 7,
+      itCode: 'GLD01',
+      tblCode: 'C1',
+      grossWt: '5.25',
+      lessWt: '0.25',
+      netWt: '5',
+      touch: '91.6',
+      rate: '7234.5',
+      rateType: 'G',
+      making: '450',
+      othAmt: '25',
+      karigarNetWt: '4.95',
+      mrp: '',
+      labourType: undefined,
+      labourRate: undefined,
+    });
+  });
+  it('leaves the rate cell alone when the scan does not touch it, and blanks it when there is no rate', () => {
+    expect(applySaleTagScan(row(), { ...scan, rate: undefined }).rate).toBe('6000');
+    expect(applySaleTagScan(row(), { ...scan, rate: null }).rate).toBe('');
+  });
+  it('derives Making/g from Lbr% and the rate; a Pcs Wise tag keeps a per-piece rate', () => {
+    const pct = applySaleTagScan(row(), { ...scan, labourPct: 10, labourRate: 0 });
+    expect(pct.lbrPct).toBe('10');
+    expect(pct.making).toBe('723.45');
+    const pcs = applySaleTagScan(row(), { ...scan, labourCode: 'P', labourRate: 300 });
+    expect(pcs).toMatchObject({ making: '', labourType: 'per_piece', labourRate: 300 });
+  });
+  it('changes nothing for a tag that was not found', () => {
+    const before = row();
+    expect(applySaleTagScan(before, { found: false, tagNo: 'X' })).toBe(before);
+  });
+});

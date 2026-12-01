@@ -33,6 +33,7 @@ import { SaleValidationError } from './sales.js';
 import * as pricing from './salesOrderPricing.js';
 import * as tenders from './salesOrderTender.js';
 import * as oldMetal from './salesOrderOldMetal.js';
+import { orderEditDateTx, assertOrderSaveTx } from './salesOrderSaveChecks.js';
 import * as rateCut from './salesOrderRateCutPosting.js';
 import { orderStockWrites } from './salesOrderStock.js';
 import * as orderTags from './salesOrderTags.js';
@@ -47,7 +48,6 @@ import {
   orderDate,
   orderClock,
   salesOrderFiscalConfigurationTx,
-  assertSalesOrderDateTx,
   preserveOrderRow,
   unsupportedOrderEdit,
   preserveOrderInputRow,
@@ -837,7 +837,7 @@ function prepareSalesOrderCreate(input: SalesOrderInput, lifecycle?: OrderWriteC
     await tenders.resolveOrderTenderTx(tx, input.scope, tender, !lifecycle);
     await oldMetal.resolveOrderOldMetalTx(tx, input.scope, tender.oldMetal);
     if (mode.mainBook === 'SALES ORDER')
-      await assertSalesOrderDateTx(tx, input.scope, requestedDate, { isNew: !lifecycle, input });
+      await assertOrderSaveTx(tx, input, book.coBook, tender.cash, requestedDate, !lifecycle);
     const configuration = await orderLabourConfigurationTx(tx, input.scope);
     const policy = await pricing.orderPricingPolicyTx(tx, input.scope, mode.mainBook, {
       includesGhat: configuration.labourIncludesGhat,
@@ -1735,7 +1735,7 @@ async function runSalesOrderEditTx(
       'This order has multiple components. Reload it and submit complete component lists before editing.',
     );
   const writeDate = requestedDate ?? orderDate(persisted.VCH_DATE, 'saved vchDate', true)!;
-  if (input.orderMainBook !== 'TOUR ORDER') await assertSalesOrderDateTx(tx, scope, writeDate);
+  if (input.orderMainBook !== 'TOUR ORDER') await orderEditDateTx(tx, input, scope, writeDate);
   for (const date of [persisted.VCH_DATE, writeDate])
     await assertPeriodOpen(tx, scope.tenantId, {
       ledger: { table: 'AC_DATA', lines: [{ CO_CODE: scope.coCode, VCH_DATE: date }] },
