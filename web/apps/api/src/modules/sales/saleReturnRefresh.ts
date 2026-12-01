@@ -99,6 +99,24 @@ export async function deriveSaleReturnPostingsTx(
     return refuse('rate-unfixed return (RATE_UNFIX Y) is not re-derived');
   if (['HM_AMT', 'HM_TAX_AMT', 'TCS_AMT', 'TDS_AMT', 'ROF_AMT'].some((c) => num(h[c])))
     return refuse('hallmark, TCS, TDS or round-off amounts the web return writer does not post');
+  // Sales_Rtn_GST writes NET_AMT = RTN_NET_AMT before discount, DISC_AMT 0 and TOT_AMT = RTN_TOT_AMT on the
+  // CGST/SGST rows (Ac_Tax.cs:191-199) and a separate '00' discount row (:187); the web writer writes the taxable
+  // value after discount with DISC_AMT (plan B43, B128).
+  if (num(h.DISC_AMT))
+    return refuse(
+      'discounted return: the web GST register rows are not Sales_Rtn_GST (Ac_Tax.cs:187-199; B43)',
+    );
+  // The interstate (IGST) row takes TOT_AMT from the sale-side columns (Ac_Tax.cs:183) and is not written for books
+  // 099 and 199 (:183, :185, :187); the CGST/SGST rows are written for every book (:191-199). The web writer posts
+  // neither rule (B43), so such a voucher's register cannot be checked.
+  if (num(h.TAX_AMT) && text(h.AC_GST_TYPE).toUpperCase() === 'I')
+    return refuse(
+      'interstate return: Sales_Rtn_GST IGST row (Ac_Tax.cs:183) is not re-derived (B43)',
+    );
+  if (num(h.TAX_AMT) && ['099', '199'].includes(text(scope.coBook)))
+    return refuse(
+      'book 099/199: Sales_Rtn_GST excludes it from some rows only (Ac_Tax.cs:183-199)',
+    );
   const side = returnSideOf(h);
   if (!side)
     return refuse(

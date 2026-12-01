@@ -130,7 +130,6 @@ export function purchaseReturnRefreshSuite(tenant: string) {
       ['cheque refund', { chequeAmt: 700, bankAc: 'BANKAC' }, undefined],
       ['card refund', { cardAmt: 300, bankAc: 'BANKAC' }, undefined],
       ['kasar', { cashAmt: 11000, kasar: 1 }, undefined],
-      ['discount', { discountAmount: 100 }, undefined],
       [
         'two groups and labour',
         {},
@@ -248,6 +247,17 @@ export function purchaseReturnRefreshSuite(tenant: string) {
       expect(c.vouchers[0]?.reason).toContain(reason);
       expect((await previewRepair(runtime, OP, scope, 'test')).diffs).toEqual([]);
       expect(await snapshot()).toEqual(before);
+    });
+    it('a discounted return is unverified: Purc_Rtn_GST is not what the writer posts (B42)', async () => {
+      await save({ discountAmount: 100 });
+      const v = await first();
+      expect(v.status).toBe('unverified');
+      expect(v.reason).toContain('discounted return');
+    });
+    it('treats a NULL RATE_UNFIX as N, as Purc_Rtn_Ledr sets it first (Ac_Ledr.cs:483)', async () => {
+      await save();
+      await exec(`UPDATE "PR_DATA" SET "RATE_UNFIX"=NULL WHERE tenant_id=$1`);
+      expect((await first()).status).toBe('match');
     });
     it('still checks a return in a book retired afterwards (CUR_USE N), as Purc_Rtn_Ledr does', async () => {
       await save();

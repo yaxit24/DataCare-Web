@@ -238,6 +238,81 @@ export function purchaseRefreshSuite(tenant: string) {
       expect(await snapshot()).toEqual(sources);
       expect((await check()).summary).toMatchObject({ match: 1, differs: 0, total: 1 });
     });
+    const OP = 'data-refresh-account-purchase';
+    const allPostings = () =>
+      query(
+        `SELECT t, r FROM (SELECT 'AC_DATA' t, to_jsonb(a) - 'row_id' r FROM "AC_DATA" a WHERE tenant_id=$1
+           UNION ALL SELECT 'ROJ_MEL_DATA', to_jsonb(m) - 'row_id' FROM "ROJ_MEL_DATA" m WHERE tenant_id=$1
+           UNION ALL SELECT 'TAX_DATA', to_jsonb(x) - 'row_id' FROM "TAX_DATA" x WHERE tenant_id=$1
+           UNION ALL SELECT 'BANK_RECONCILE', to_jsonb(b) - 'row_id' FROM "BANK_RECONCILE" b WHERE tenant_id=$1) q
+          ORDER BY t, r::text`,
+      );
+    it('a cheque purchase whose bank legs were renumbered and cleared is unverified, never re-keyed', async () => {
+      await save({ chequeAmt: 10, bankAc: 'BANK' });
+      // The writer posts the bank pair in the positional band (purchasePosting.ts receiptLegs); an older writer's
+      // numbering moves it 20 places up the band.
+      await exec(
+        `UPDATE "AC_DATA" SET "LEDR_KEY"=left("LEDR_KEY",length("LEDR_KEY")-2)||(right("LEDR_KEY",2)::int+20)::text
+          WHERE tenant_id=$1 AND ("AC_CODE"='BANK' OR "LD_CODE"='BANK')`,
+      );
+      const [leg] = await query(
+        `SELECT "LEDR_KEY" k FROM "AC_DATA" WHERE tenant_id=$1 AND "AC_CODE"='BANK'`,
+      );
+      await exec(
+        `UPDATE "AC_DATA" SET "CLR_DATE"=$2::date WHERE tenant_id=$1 AND "LEDR_KEY"=$3`,
+        `${y}-07-01`,
+        leg.k,
+      );
+      await exec(
+        `INSERT INTO "BANK_RECONCILE"(tenant_id,"CO_CODE","LC_CODE","LEDR_KEY","CLR_DATE") VALUES ($1,'01','01',$2,$3::date)`,
+        leg.k,
+        `${y}-07-01`,
+      );
+      const before = await allPostings();
+      const v = await first();
+      expect(v.status).toBe('unverified');
+      expect(v.reason).toContain('incomplete positional ledger shape');
+      const p = await previewRepair(runtime, OP, scope, OPERATOR);
+      expect(p.diffs).toEqual([]);
+      await apply(OP, p.previewHash);
+      expect(await allPostings()).toEqual(before);
+    });
+    it('rolls every voucher back when the apply fails on the second voucher', async () => {
+      const v1 = await save();
+      const v2 = await save({ cashAmt: 10 });
+      await exec(`UPDATE "AC_DATA" SET "DR_AMT"="DR_AMT"+1 WHERE tenant_id=$1 AND "DR_AMT">0`);
+      // The second voucher's first leg moves to another book: its key stays taken, so re-inserting it fails.
+      const [moved] = await query(
+        `SELECT "LEDR_KEY" k FROM "AC_DATA" WHERE tenant_id=$1 AND "VCH_NO"=$2 ORDER BY "LEDR_KEY" LIMIT 1`,
+        v2,
+      );
+      await exec(
+        `UPDATE "AC_DATA" SET "CO_BOOK"='ZZZ' WHERE tenant_id=$1 AND "LEDR_KEY"=$2`,
+        moved.k,
+      );
+      const before = await allPostings();
+      expect((await check()).vouchers.map((x) => [x.vchNo, x.status])).toEqual([
+        [v1, 'differs'],
+        [v2, 'differs'],
+      ]);
+      const p = await previewRepair(runtime, OP, scope, OPERATOR);
+      await expect(apply(OP, p.previewHash)).rejects.toThrow();
+      expect(await allPostings()).toEqual(before);
+    });
+    it('refuses a stale preview: a voucher changed after the review is not overwritten', async () => {
+      await save();
+      await exec(`UPDATE "AC_DATA" SET "DR_AMT"="DR_AMT"+1 WHERE tenant_id=$1 AND "DR_AMT">0`);
+      const p = await previewRepair(runtime, OP, scope, OPERATOR);
+      await exec(`UPDATE "AC_DATA" SET "DR_AMT"="DR_AMT"+1 WHERE tenant_id=$1 AND "DR_AMT">0`);
+      const before = await allPostings();
+      await expect(apply(OP, p.previewHash)).rejects.toMatchObject({ code: 'stale-preview' });
+      expect(await allPostings()).toEqual(before);
+    });
+    it('treats a NULL RATE_UNFIX as N, as Purc_Ledr sets it first (Ac_Ledr.cs:376)', async () => {
+      await save();
+      await exec(`UPDATE "PR_DATA" SET "RATE_UNFIX"=NULL WHERE tenant_id=$1`);
+      expect((await first()).status).toBe('match');
+    });
     const mutations: Array<[string, string, string]> = [
       [
         'tax book coverage',

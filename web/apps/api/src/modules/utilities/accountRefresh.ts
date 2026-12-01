@@ -33,6 +33,11 @@ import {
 import { deriveCashBankPostingsTx } from '../finance/cashBankRefresh.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import {
+  clearedSaleLegsTx,
+  restoreSaleClearingTx,
+  type ClearedLeg,
+} from '../sales/saleBankClearing.js';
+import {
   diff,
   registerRepair,
   RepairError,
@@ -113,6 +118,12 @@ export interface AccountRefreshFamily {
   ) => Promise<RefreshCandidate | RefreshCandidate[]>;
   /** Serialise with the family's writer before the voucher is replaced. */
   lock: (tx: any, scope: RefreshVoucherScope, voucherNo: string) => Promise<void>;
+  /**
+   * Carry bank clearing by leg, not only by LEDR_KEY: a repair that renumbers the voucher's legs into the current
+   * source's keys (D10) moves AC_DATA.CLR_DATE and the BANK_RECONCILE row to the leg with the same account and
+   * amounts (saleBankClearing.ts), and a cleared leg with no such successor makes the voucher unverified.
+   */
+  clearingByLeg?: boolean;
 }
 
 /**
@@ -237,6 +248,43 @@ async function normalisedTx(
 }
 
 const where = `tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4 AND "CO_BOOK"=$5 AND "VCH_NO"=$6`;
+const voucherKeyOf = (scope: RefreshVoucherScope, vchNo: string) => ({
+  CO_CODE: scope.coCode,
+  LC_CODE: scope.lcCode,
+  CO_YEAR: scope.coYear,
+  CO_BOOK: scope.coBook,
+  VCH_NO: vchNo,
+});
+
+/**
+ * The cleared legs a repair to `expected` would not carry over, matched the way the apply carries them: by the same
+ * LEDR_KEY, and for a by-leg family also by the same account, debit and credit when the key changes (the matching of
+ * restoreSaleClearingTx, saleBankClearing.ts).
+ */
+export function unmatchedClearing(
+  cleared: readonly ClearedLeg[],
+  expected: readonly Record<string, unknown>[],
+  byLeg: boolean,
+): ClearedLeg[] {
+  const fresh = expected.map((r) => ({
+    k: String(r.LEDR_KEY ?? ''),
+    ac: String(r.AC_CODE ?? '').trim(),
+    dr: Number(r.DR_AMT ?? 0),
+    cr: Number(r.CR_AMT ?? 0),
+  }));
+  const used = new Set<string>();
+  const lost: ClearedLeg[] = [];
+  for (const old of cleared) {
+    const match =
+      fresh.find((f) => !used.has(f.k) && f.k === old.key && (!byLeg || f.ac === old.ac)) ??
+      (byLeg
+        ? fresh.find((f) => !used.has(f.k) && f.ac === old.ac && f.dr === old.dr && f.cr === old.cr)
+        : undefined);
+    if (match) used.add(match.k);
+    else lost.push(old);
+  }
+  return lost;
+}
 const keyParams = (scope: RefreshVoucherScope, vchNo: string) => [
   scope.tenantId,
   scope.coCode,
@@ -402,18 +450,23 @@ async function checkVoucherTx(
   const configuration = candidates.map((c) => c.configurationFingerprint).filter(Boolean);
   const expectedRows = [...expected.entries()].map(([t, rows]) => [t, rows]);
   const expectedHash = sha(configuration.length ? { expectedRows, configuration } : expectedRows);
-  // CLR_DATE is carried over by LEDR_KEY only (MS_UPDATE.cs:2379-2396); a cleared leg with no same-key successor
-  // loses its mark, so the preview and the run record say so.
-  const expectedKeys = new Set(
-    (expected.get('AC_DATA') ?? []).map((row) => String(row.LEDR_KEY ?? '')),
+  // Bank clearing on the voucher's legs: AC_DATA.CLR_DATE and the BANK_RECONCILE row keyed by the whole LEDR_KEY.
+  // A by-key family carries both by LEDR_KEY only (MS_UPDATE.cs:2379-2396); a by-leg family also follows a leg whose
+  // key the repair renumbers (D10), as the sale edit does (saleBankClearing.ts). A cleared leg with no successor loses
+  // its mark and leaves its BANK_RECONCILE row on a dead key, so the preview and the run record say so.
+  const lost = unmatchedClearing(
+    await clearedSaleLegsTx(tx, scope.tenantId, voucherKeyOf(scope, vchNo)),
+    expected.get('AC_DATA') ?? [],
+    family.clearingByLeg === true,
   );
-  const warnings = stored
-    .get('AC_DATA')!
-    .filter((row) => row.CLR_DATE != null && !expectedKeys.has(String(row.LEDR_KEY ?? '')))
-    .map(
-      (row) =>
-        `bank clearing mark ${String(row.CLR_DATE)} on ${String(row.LEDR_KEY)} will be dropped`,
+  if (tables.length && family.clearingByLeg && lost.length)
+    return unverified(
+      `voucher ${vchNo}: cleared or reconciled bank leg ${lost.map((l) => l.key.trimEnd()).join(', ')} has no matching leg in the expected posting; a repair would drop its clearing`,
     );
+  const warnings = lost.map(
+    (leg) =>
+      `bank clearing mark ${String(leg.clr)} on ${leg.key} will be dropped${leg.reconciled ? ' and its BANK_RECONCILE row left on a key the voucher no longer posts' : ''}`,
+  );
   let status: VoucherStatus = 'match';
   if (tables.length) {
     const storedCount = [...stored.values()].reduce((n, rows) => n + rows.length, 0);
@@ -656,6 +709,8 @@ async function applyFamilyTx(tx: any, family: AccountRefreshFamily, repairScope:
     coBook: string;
     vchNo: string;
     rows: Record<string, unknown[]>;
+    /** The cleared legs as they were, so an undo can put clearing dates and BANK_RECONCILE keys back. */
+    clearing?: ClearedLeg[];
     warnings?: string[];
   }> = [];
   for (const c of check.vouchers.filter((x) => x.status === 'differs' || x.status === 'missing')) {
@@ -683,6 +738,10 @@ async function applyFamilyTx(tx: any, family: AccountRefreshFamily, repairScope:
       ledger: { table: 'AC_DATA', lines: [{ CO_CODE: scope.coCode, VCH_DATE: c.vchDate }] },
     });
     const before: Record<string, unknown[]> = {};
+    const voucherKey = voucherKeyOf(vScope, c.vchNo);
+    const cleared = family.clearingByLeg
+      ? await clearedSaleLegsTx(tx, scope.tenantId, voucherKey)
+      : [];
     for (const { table, key } of ACCOUNT_REFRESH_TABLES) {
       before[table] = await storedRowsTx(tx, table, vScope, c.vchNo);
       const carried = await carriedTx(tx, table, key, vScope, c.vchNo);
@@ -696,10 +755,13 @@ async function applyFamilyTx(tx: any, family: AccountRefreshFamily, repairScope:
         await insertMaterializedRowTx(tx, table, scope.tenantId, { ...row, ...carry });
       }
     }
+    // A renumbered cleared leg takes its clearing date and BANK_RECONCILE row to its successor (saleBankClearing.ts).
+    if (cleared.length) await restoreSaleClearingTx(tx, scope.tenantId, voucherKey, cleared);
     beforeRows.push({
       coBook: c.coBook,
       vchNo: c.vchNo,
       rows: before,
+      ...(cleared.length ? { clearing: cleared } : {}),
       ...(again.check.warnings ? { warnings: again.check.warnings } : {}),
     });
     for (const t of c.tables) {
@@ -823,6 +885,7 @@ registerAccountRefreshFamily({
   desktopSource:
     'Ac_Ledr.cs:377-476 Purc_Ledr; Ac_Rojmel.cs:115-177 Purc_Rojmel; Ac_Tax.cs:111-132 Purc_GST',
   derive: derivePurchasePostingsTx,
+  clearingByLeg: true,
   // Framework locks PR_DATA FOR UPDATE, the same lock as persistedPurchaseHeaderTx.
   lock: async () => {},
 });
@@ -846,6 +909,7 @@ registerAccountRefreshFamily({
   desktopSource:
     'Ac_Ledr.cs:61-172 Sales_Ledr; Ac_Rojmel.cs:61-113 Sales_Rojmel; Ac_Tax.cs:92-98 Sales_GST',
   derive: deriveSalePostingsTx,
+  clearingByLeg: true,
   // Framework locks SL_DATA FOR UPDATE, as the sale's edit and delete do (persistedSaleHeaderTx).
   lock: async () => {},
 });
@@ -862,6 +926,7 @@ registerAccountRefreshFamily({
   desktopSource:
     'Ac_Ledr.cs:481-564 Purc_Rtn_Ledr; Ac_Rojmel.cs:763-796 Purc_Rtn_Rojmel; Ac_Tax.cs:229-250 Purc_Rtn_GST',
   derive: derivePurchaseReturnPostingsTx,
+  clearingByLeg: true,
   // Framework locks PR_DATA FOR UPDATE, the row the return's edit and delete lock before rewriting it.
   lock: async () => {},
 });
@@ -877,6 +942,7 @@ registerAccountRefreshFamily({
   desktopSource:
     'Ac_Ledr.cs:1321-1396 SaleReturn_Ledr; Ac_Rojmel.cs:584-616 SaleReturn_RojMel; Ac_Tax.cs:179-204 Sales_Rtn_GST',
   derive: deriveSaleReturnPostingsTx,
+  clearingByLeg: true,
   // Framework locks SL_DATA FOR UPDATE, the row the return's edit and delete lock before rewriting it.
   lock: async () => {},
 });

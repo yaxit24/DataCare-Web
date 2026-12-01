@@ -138,7 +138,6 @@ export function saleReturnRefreshSuite(tenant: string) {
       ['card refund', { cardAmt: 300, bankAc: 'BANKAC' }, undefined],
       ['UPI refund', { upiAmt: 200, bankAc: 'BANKAC' }, undefined],
       ['kasar', { cashAmt: 11000, kasar: 1 }, undefined],
-      ['discount', { discountAmount: 100 }, undefined],
       [
         'two groups and other amount',
         {},
@@ -148,8 +147,14 @@ export function saleReturnRefreshSuite(tenant: string) {
         ],
       ],
       [
-        'interstate',
-        { acCode: 'ICUST', acName: 'Interstate Customer', interState: true },
+        'untaxed interstate',
+        {
+          acCode: 'ICUST',
+          acName: 'Interstate Customer',
+          interState: true,
+          taxRatePct: 0,
+          taxCode: undefined,
+        },
         undefined,
       ],
       ['no tax', { taxRatePct: 0, taxCode: undefined }, undefined],
@@ -245,6 +250,41 @@ export function saleReturnRefreshSuite(tenant: string) {
       expect(c.vouchers[0]?.reason).toContain(reason);
       expect((await previewRepair(runtime, OP, scope, 'test')).diffs).toEqual([]);
       expect(await snapshot()).toEqual(before);
+    });
+    it.each([
+      ['discounted', { discountAmount: 100 }, 'discounted return'],
+      [
+        'taxed interstate',
+        { acCode: 'ICUST', acName: 'Interstate Customer', interState: true },
+        'interstate return',
+      ],
+    ])(
+      'a %s return is unverified: Sales_Rtn_GST is not what the writer posts (B43)',
+      async (_label, overrides, reason) => {
+        await save(overrides as any);
+        const v = await first();
+        expect(v.status).toBe('unverified');
+        expect(v.reason).toContain(reason);
+      },
+    );
+    it('a taxed return in book 099 is unverified (Ac_Tax.cs:183 excludes 099/199)', async () => {
+      await exec(
+        `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","BOOK_SNAME","MAIN_BOOK","BOOK_INOUT","CUR_USE","BOOK_TBL_NAME","BOOK_TYPE")
+         VALUES ($1,'01','01','099','Sales Return 099','099','SALES RETURNE','I','Y','SL_DATA','T')`,
+      );
+      for (const [i, ac] of ['CTRL', 'CASH', 'KASAR'].entries())
+        await exec(
+          `INSERT INTO "BOOK_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","SR_NO","AC_CODE","MAIN_BOOK","BOOK_INOUT") VALUES ($1,'01','01','099',$2,$3,'SALES RETURNE','I')`,
+          i + 1,
+          ac,
+        );
+      await save({ scope: { ...scope, coBook: '099' } });
+      expect((await first()).reason).toContain('book 099/199');
+    });
+    it('treats a NULL RATE_UNFIX as N, as SaleReturn_Ledr sets it first (Ac_Ledr.cs:1323)', async () => {
+      await save();
+      await exec(`UPDATE "SL_DATA" SET "RATE_UNFIX"=NULL WHERE tenant_id=$1`);
+      expect((await first()).status).toBe('match');
     });
     it('an exchange sale line (SL_DETL) on the return voucher is unverified', async () => {
       const vchNo = await save();

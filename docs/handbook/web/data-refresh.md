@@ -69,6 +69,21 @@ desktop build's leg numbering, which owner decision D10 says a repair rewrites t
 Apply over that year therefore rewrites the ledger keys of every sale it lists as `differs`; the money, day book and GST
 register stay the same. The replaced rows stay on the run record.
 
+**Bank clearing across a re-key.** A leg's `CLR_DATE` and its `BANK_RECONCILE` row (keyed by the whole `LEDR_KEY`)
+follow the leg, not only the key, in the Purchase, Sales, Purchase Return and Sales Return families: the apply reads
+the voucher's cleared and reconciled legs before it replaces the rows and gives each one's clearing to the new leg with
+the same account, debit and credit, moving the `BANK_RECONCILE` row to the new key (`restoreSaleClearingTx`,
+`saleBankClearing.ts`, the routine the sale edit uses). A cleared or reconciled leg that has no such successor makes
+the voucher `unverified` ("a repair would drop its clearing"), so it is never repaired. The other families carry
+clearing by key and warn in the preview when a cleared or reconciled leg's key would disappear. The run record keeps
+the cleared legs as they were (`clearing`), for an undo.
+
+**Apply over a copy of the real year, 1 Dec 2026** (`web/apps/api/integration/replay-check/apply-check.mjs` on the replay tenant
+in the throw-away parity database; aggregates only): Purchase 45 match, 6 unverified, nothing to apply. Sales 189
+`differs` before; the apply replaced 648 and updated 183 AC_DATA rows; afterwards 189 match, 0 differs. The sales
+books' ledger kept 1,020 legs with the same debit and credit totals; the year has no cleared sale leg, and its 476
+`BANK_RECONCILE` rows had none on a dead key before or after.
+
 Purchase checks inward `PURCHASE`, `TAG PURCHASE` and `CON PUR` stored `PR_DATA`/`PR_DETL`
 through the same pure posting builder as the writer. Purchase Return, Other Purchase,
 quotations and B2B/UAE are outside this family.
@@ -117,7 +132,10 @@ the sale columns when it was saved before B04.
 What the stored rows cannot settle is **unverified** and never repaired: the desktop's own leg keys or any other
 layout than the writer's positional keys 51-99 (so a desktop-saved return is reported, not re-posted into the web
 layout); an exchange sale on the return voucher (amounts on both sides, or `SL_DETL` lines); `RATE_UNFIX` 'Y';
-hallmark, TCS, TDS or a typed round-off; a tax amount on a book that is not a tax-invoice book (Purc_Rtn_GST and
+hallmark, TCS, TDS or a typed round-off; a bill discount (Purc_Rtn_GST and Sales_Rtn_GST write the GST register
+before discount with their own discount row, `Ac_Tax.cs:233-244` and `:187-199`, the web writers after it; B42, B43,
+B128); for Sales Return a taxed interstate return (its IGST row takes `TOT_AMT` from the sale side, `:183`) or a taxed
+return on book 099/199 (excluded from some rows only, `:183-199`); a tax amount on a book that is not a tax-invoice book (Purc_Rtn_GST and
 Sales_Rtn_GST post only for `BOOK_TYPE` 'T', `Ac_Tax.cs:229-246` and `:183-201`); a tax master without `TAX_AC` (the
 writer then took the request's account); negative tenders, an outstanding that disagrees with the tender, a missing
 bank account; stored totals that disagree with the lines; and a changed group account, book short name, item metal

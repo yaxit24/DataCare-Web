@@ -73,6 +73,12 @@ export async function derivePurchaseReturnPostingsTx(
     return refuse('rate-unfixed return (RATE_UNFIX Y) is not re-derived');
   if (['HM_AMT', 'HM_TAX_AMT', 'TCS_AMT', 'TDS_AMT', 'ROF_AMT'].some((c) => num(h[c])))
     return refuse('hallmark, TCS, TDS or round-off amounts the web return writer does not post');
+  // Purc_Rtn_GST writes the pre-discount A.NET_AMT with A.DISC_AMT and a separate '00' discount row
+  // (Ac_Tax.cs:233, :237, :242-244); the web writer writes the taxable value after discount (plan B42, B128).
+  if (num(h.DISC_AMT))
+    return refuse(
+      'discounted return: the web GST register rows are not Purc_Rtn_GST (Ac_Tax.cs:233-244; B42)',
+    );
 
   const details = (await load('PR_DETL')).sort((x, y) => num(x.SR_NO) - num(y.SR_NO));
   const identity = ['CO_CODE', 'LC_CODE', 'CO_YEAR', 'CO_BOOK', 'VCH_NO', 'AC_CODE'];
