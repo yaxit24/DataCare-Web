@@ -528,6 +528,13 @@
         "web/apps/web/lib/dataChanged.ts",
         "web/apps/web/lib/initialFocus.ts"
       ]
+    },
+    "hallmarkSale": {
+      "covers": [
+        "web/apps/web/app/(app)/txn/hallmark-sale/",
+        "web/packages/core/src/hallmarkSaleForm.ts",
+        "web/apps/api/src/modules/sales/hallmarkSettlementAccounts.ts"
+      ]
     }
   }
 }

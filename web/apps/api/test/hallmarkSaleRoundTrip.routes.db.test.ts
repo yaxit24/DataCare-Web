@@ -1,8 +1,9 @@
 import { PrismaClient } from '@datacare/db';
 import {
+  blankHallmarkHeader,
+  blankHallmarkLine,
   hallmarkHeaderFromView,
   hallmarkLineFromView,
-  hallmarkOldGoldFromView,
   hallmarkSaleCommand,
 } from '@datacare/core';
 import type { FastifyInstance } from 'fastify';
@@ -132,6 +133,21 @@ function differences(
         `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GR","AC_GST_TYPE") VALUES ($1,'01','01','CUST07','Asha Jewellers','10','L')`,
         tenantId,
       );
+      // Settlement accounts in the desktop's help groups: bank 02, card 19, scheme 04 (TR_SALE_HM.cs:13311-13322).
+      for (const [code, name, group] of [
+        ['HDFC01', 'HDFC BANK', '02'],
+        ['UPI01', 'UPI BANK', '02'],
+        ['CARD01', 'CARD SWIPE', '19'],
+        ['SCH01', 'GOLD SCHEME', '04'],
+        ['TXB21', 'GST SECOND OUTPUT', '11'],
+      ])
+        await owner.$executeRawUnsafe(
+          `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GR","AC_GST_TYPE") VALUES ($1,'01','01',$2,$3,$4,'L')`,
+          tenantId,
+          code,
+          name,
+          group,
+        );
       await owner.$executeRawUnsafe(
         `INSERT INTO "GROUP_MAST"(tenant_id,"CO_CODE","GR_CODE","GR_NAME","SALE_AC") VALUES ($1,'01','G01','Gold','SALES')`,
         tenantId,
@@ -174,6 +190,23 @@ function differences(
       if (owner) await owner.$disconnect();
     });
 
+    it('B17: the cheque, card and scheme rows offer the accounts of their desktop groups', async () => {
+      const codes = async (kind: string, q = '') => {
+        const res = await request('GET', `/sales/settlement-accounts?kind=${kind}&q=${q}&limit=20`);
+        expect(res.statusCode, res.body).toBe(200);
+        return (res.json() as Array<{ code: string; name: string }>).map((r) => r.code);
+      };
+      // Groups: bank 02/22/03/23, card 19/22/23, scheme 04 (TR_SALE_HM.cs:13313, :13317, :13321); by name.
+      expect(await codes('bank')).toEqual(expect.arrayContaining(['HDFC01', 'UPI01']));
+      expect(await codes('bank')).not.toContain('CARD01');
+      expect(await codes('bank', 'hdfc')).toEqual(['HDFC01']);
+      // The seeded BANK A/C (group 22) is in both the bank and the card help; ORDER ADVANCE (04) in the scheme help.
+      expect(await codes('card')).toEqual(['BANK', 'CARD01']);
+      expect(await codes('scheme')).toEqual(['SCH01', 'ORDADV']);
+      const bad = await request('GET', '/sales/settlement-accounts?kind=cash');
+      expect(bad.statusCode).toBe(400);
+    });
+
     it('keeps every header, line and old-metal value through the screen mapping', async () => {
       const created = await request('POST', '/sales', {
         coBook: BOOK,
@@ -188,6 +221,22 @@ function differences(
         discountAmount: 150,
         hallmarkAmount: 245,
         cashAmt: 20000,
+        // B17 / G16 / B113: the totals grid's accounts and amounts (TR_SALE_HM.cs:11086-11123), the UPI grid
+        // (:11544-11575) and the bill tax by its code (:10316-10328).
+        taxCode: '10',
+        chequeAmt: 7000,
+        bankAc: 'HDFC01',
+        chequeNo: '004512',
+        bankName: 'HDFC MG ROAD',
+        cardAmt: 3000,
+        cardAc: 'CARD01',
+        schemeAc: 'SCH01',
+        schemeAmount: 500,
+        kasarAmount: 4,
+        upiRows: [
+          { acCode: 'UPI01', acName: 'UPI BANK', type: 'GPAY', upiId: 'asha@upi', amount: 900 },
+        ],
+        upiAmt: 900,
         empCode: 'E09',
         description: 'Wedding order',
         address1: 'Ring Road',
@@ -263,6 +312,23 @@ function differences(
         (row) => row.AC_CODE === 'OLDGOLD' && Number(row.DR_AMT) !== 0,
       );
       expect(oldGoldLeg.map((row) => Number(row.DR_AMT))).toEqual([25822]);
+      // The totals grid's accounts reach SL_DATA as TR_SALE_HM.cs:11086-11123 stores them; UPI rows reach UPI_DATA.
+      expect(before.SL_DATA?.[0]).toMatchObject({
+        TAX_CODE: '10',
+        CHQ_AMT: 7000,
+        BANK_AC: 'HDFC01',
+        CHQ_NO: '004512',
+        BANK_NAME: 'HDFC MG ROAD',
+        CARD_AMT: 3000,
+        CARD_AC: 'CARD01',
+        SCHM_AC: 'SCH01',
+        SCHM_AMT: 500,
+        KASAR_AMT: 4,
+        UPI_AMT: 900,
+      });
+      expect(
+        (before.UPI_DATA ?? []).map((row) => [row.UPI_AC_CODE, Number(row.UPI_AMT), row.UPI_ID]),
+      ).toEqual([['UPI01', 900, 'asha@upi']]);
 
       // Reopen as the screen does, then save without touching anything.
       const loadedResponse = await request(
@@ -272,7 +338,8 @@ function differences(
       expect(loadedResponse.statusCode, loadedResponse.body).toBe(200);
       const view = loadedResponse.json() as Record<string, unknown>;
       const header = hallmarkHeaderFromView(view);
-      const oldGold = hallmarkOldGoldFromView(view);
+      // The screen's grids hand back what they loaded: the exchange rows and the UPI rows.
+      const oldGold = view.oldGold as Array<Record<string, unknown>>;
       const lines = ((view.lines as Array<Record<string, unknown>>) ?? []).map(
         hallmarkLineFromView,
       );
@@ -280,8 +347,9 @@ function differences(
         scope: { coBook: BOOK, coYear: YEAR, lcCode: '01' },
         header,
         oldGold,
+        extra: { upiRows: view.upiRows, upiAmt: view.upiAmt },
         lines,
-        loaded: { view, header, oldGold },
+        loaded: { view, header },
       });
       // N51: the update carries the version the voucher was read with.
       const saved = await request('PUT', `/sales/${vchNo}`, {
@@ -305,6 +373,81 @@ function differences(
         ITM_REMARK: 'Bridal set',
       });
       expect(String(after.SL_DATA?.[0]?.VCH_DATE)).toContain(DAY);
+    });
+
+    it('B113: with a second tax master at the same rate the screen command saves by its code', async () => {
+      // A second 3% master, code 21, copied from code 10 with its own account (an ordinary Tax master action).
+      const cols = (
+        (await owner.$queryRawUnsafe(
+          `SELECT column_name c FROM information_schema.columns
+            WHERE table_schema='public' AND table_name='TAX_MAST' AND column_name<>'row_id'
+            ORDER BY ordinal_position`,
+        )) as Array<{ c: string }>
+      ).map((r) => r.c);
+      const select = cols
+        .map((c) =>
+          c === 'TAX_CODE'
+            ? `'21'`
+            : c === 'TAX_NAME'
+              ? `'GST 3% SECOND'`
+              : c === 'TAX_AC'
+                ? `'TXB21'`
+                : `"${c}"`,
+        )
+        .join(',');
+      await owner.$executeRawUnsafe(
+        `INSERT INTO "TAX_MAST"(${cols.map((c) => `"${c}"`).join(',')})
+         SELECT ${select} FROM "TAX_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "TAX_CODE"='10'`,
+        tenantId,
+      );
+      const command = (taxCode: string) =>
+        hallmarkSaleCommand({
+          scope: { coBook: BOOK, coYear: YEAR, lcCode: '01' },
+          header: {
+            ...blankHallmarkHeader(),
+            acCode: 'CUST07',
+            taxCode,
+            taxRatePct: '3',
+            cashAmt: '1000',
+          },
+          lines: [
+            {
+              ...blankHallmarkLine(),
+              itCode: 'GOLD',
+              netWt: '2',
+              touch: '91.6',
+              rate: '6000',
+              huid: 'HUIDT1',
+            },
+          ],
+        });
+      // Without a code the rate is ambiguous and nothing is written (the B100 refusal).
+      const refused = await request('POST', '/sales', command(''));
+      expect(refused.statusCode).toBe(400);
+      expect(refused.body).toContain('tax rate maps to multiple configurations: 3');
+      // 2 g × 6,000 = 12,000; 3% = 360; CGST = SGST = 180.
+      for (const [code, account] of [
+        ['21', 'TXB21'],
+        ['10', 'GST'],
+      ] as const) {
+        const saved = await request('POST', '/sales', command(code));
+        expect(saved.statusCode, saved.body).toBe(201);
+        const vchNo = String(saved.json().vchNo).padStart(5, '0');
+        const set = await writeSet(vchNo);
+        expect(set.SL_DATA?.[0]).toMatchObject({ TAX_CODE: code, TAX_AMT: 360 });
+        expect(
+          (set.TAX_DATA ?? []).map((row) => [row.TAX_CODE, row.TAX_TYPE, Number(row.TAX_AMT)]),
+        ).toEqual(
+          expect.arrayContaining([
+            [code, 'SGST', 180],
+            [code, 'CGST', 180],
+          ]),
+        );
+        const taxLeg = (set.AC_DATA ?? []).filter(
+          (row) => row.AC_CODE === account && Number(row.CR_AMT) !== 0,
+        );
+        expect(taxLeg.map((row) => Number(row.CR_AMT))).toEqual([360]);
+      }
     });
   },
 );

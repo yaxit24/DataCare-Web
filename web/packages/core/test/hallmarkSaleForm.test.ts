@@ -5,8 +5,8 @@ import {
   hallmarkHeaderFromView,
   hallmarkLineCommand,
   hallmarkLineFromView,
-  hallmarkOldGold,
-  hallmarkOldGoldFromView,
+  blankHallmarkHeader,
+  hallmarkBillOutstanding,
   hallmarkSaleCommand,
   type HallmarkLine,
   type LoadedHallmarkSale,
@@ -156,12 +156,26 @@ const view = (): Record<string, unknown> => ({
   ],
 });
 
+const blankSettlement = () => ({
+  total: 0,
+  upi: 0,
+  cheque: 0,
+  card: 0,
+  order: 0,
+  oldGold: 0,
+  oldSilver: 0,
+  scheme: 0,
+  cash: 0,
+  cashPaid: 0,
+  kasar: 0,
+});
+
 const scope = { coBook: 'HSL', coYear: '2024-2025', lcCode: '01' };
 
 function loadedEditor(v: Record<string, unknown>) {
   const header = hallmarkHeaderFromView(v);
-  const oldGold = hallmarkOldGoldFromView(v);
-  const loaded: LoadedHallmarkSale = { view: v, header, oldGold };
+  const oldGold = v.oldGold as Array<Record<string, unknown>>;
+  const loaded: LoadedHallmarkSale = { view: v, header };
   const lines = ((v.lines as Array<Record<string, unknown>>) ?? []).map(hallmarkLineFromView);
   return { header, oldGold, loaded, lines };
 }
@@ -186,22 +200,18 @@ describe('hallmark sale lossless reopen (G45)', () => {
       billOutstanding: _billOs,
       totals: _totals,
       lines: viewLines,
-      // Resolved from the tax rate on save, never passed back (see VIEW_HEADER_PASSTHROUGH).
-      taxCode: _taxCode,
       ...headerPassthrough
     } = v;
     const { oldGold: viewOldGold, ...headerFields } = headerPassthrough as Record<string, unknown>;
     expect(command).toEqual({
       ...scope,
       ...headerFields,
-      // The one gold row carries the stored header total (25821.6), not its detail valuation (25810),
-      // so the header and ledger are posted exactly as before (G83).
-      oldGold: (viewOldGold as Array<Record<string, unknown>>).map((row) => ({
-        ...row,
-        amount: 25821.6,
-      })),
+      // The exchange rows go back as the screen's grid holds them; here, exactly as loaded.
+      oldGold: viewOldGold,
       lines: (viewLines as Array<Record<string, unknown>>).map(expectedLine),
     });
+    // B113: the bill tax goes back by its code.
+    expect(command.taxCode).toBe('G3');
     // The fields the old screen dropped are all present.
     const [line] = command.lines as Array<Record<string, unknown>>;
     expect(line).toMatchObject({
@@ -265,39 +275,58 @@ describe('hallmark sale lossless reopen (G45)', () => {
     expect(command).toEqual({ ...unchanged, cashAmt: 25000 });
   });
 
-  it('previews the old-metal amount the writer stores, not net x touch x rate to the paisa (G83)', () => {
-    // 5.3 g at 84 touch: fine 4.452 (three decimals, TR_SALE.cs:7905), Math.Round(4.452 x 5800, 0) = 25822.
-    // The screen used to show 25821.60.
-    expect(hallmarkOldGold.value('5.3', '84', '5800')).toBe(25822);
-    expect(hallmarkOldGold.value('6', '84', '5800')).toBe(29232);
-    expect(hallmarkOldGold.value('', '', '')).toBe(0);
-    // The same helper object reads a loaded row.
-    expect(hallmarkOldGold.fromView(view())).toEqual(hallmarkOldGoldFromView(view()));
-  });
-
-  it('an edited old-metal row keeps its other loaded fields and recomputes its amount', () => {
+  it('a changed settlement account or amount overlays only that field (B17, G16)', () => {
     const { header, oldGold, loaded, lines } = loadedEditor(view());
+    const unchanged = hallmarkSaleCommand({ scope, header, oldGold, lines, loaded });
     const command = hallmarkSaleCommand({
       scope,
-      header,
-      oldGold: { ...oldGold, netWt: '6' },
+      header: { ...header, bankAc: 'SBI02', kasarAmount: '', taxCode: '11' },
+      oldGold,
       lines,
       loaded,
     });
-    expect(command.oldGold).toEqual([
-      expect.objectContaining({
-        itCode: 'OG',
-        description: 'Old chain',
-        grossWt: 5.5,
-        netWt: 6,
-        touch: 84,
-        rate: 5800,
-        amount: 29232,
-      }),
-    ]);
+    const { kasarAmount: _kasar, ...rest } = unchanged;
+    expect(command).toEqual({ ...rest, bankAc: 'SBI02', taxCode: '11' });
   });
 
-  it('a new voucher is built from the editor alone, exactly as before', () => {
+  it("the screen's other grids override the loaded voucher's fields", () => {
+    const { header, oldGold, loaded, lines } = loadedEditor(view());
+    const upiRows = [{ acCode: 'UPI01', acName: '', type: '', upiId: 'a@b', amount: 900 }];
+    const command = hallmarkSaleCommand({
+      scope,
+      header,
+      oldGold,
+      extra: { upiRows, upiAmt: 900, issueNo: '00004' },
+      lines,
+      loaded,
+    });
+    expect(command).toMatchObject({ upiRows, upiAmt: 900, issueNo: '00004', cardAc: 'CARD01' });
+  });
+
+  it('Os Amt is the desktop row-16 arithmetic (TR_SALE_HM.cs:13966)', () => {
+    // 65,517.27 − 900 − 7,000 − 15,000 − 1,000 − 25,822 − 3,100 − 500 − 10,000 + 0 − 4 = 2,191.27
+    const s = {
+      total: 65517.27,
+      upi: 900,
+      cheque: 7000,
+      card: 15000,
+      order: 1000,
+      oldGold: 25822,
+      oldSilver: 3100,
+      scheme: 500,
+      cash: 10000,
+      cashPaid: 0,
+      kasar: 4,
+    };
+    expect(hallmarkBillOutstanding(s)).toBe(2191.27);
+    // Cash Paid is added back: 2,191.27 + 300 = 2,491.27; 0.1 + 0.2 sums without float noise.
+    expect(hallmarkBillOutstanding({ ...s, cashPaid: 300 })).toBe(2491.27);
+    expect(
+      hallmarkBillOutstanding({ ...blankSettlement(), total: 0.3, cash: 0.1, card: 0.2 }),
+    ).toBe(0);
+  });
+
+  it('a new voucher is built from the editor alone, settlement accounts and tax code included', () => {
     const line: HallmarkLine = {
       ...blankHallmarkLine(),
       itCode: 'GOLD',
@@ -311,18 +340,18 @@ describe('hallmark sale lossless reopen (G45)', () => {
     const command = hallmarkSaleCommand({
       scope,
       header: {
-        acCode: 'WALKIN',
-        acName: '',
+        ...blankHallmarkHeader(),
+        taxCode: '10',
         taxRatePct: '3',
-        discountAmount: '',
-        interState: false,
         hallmarkAmount: '45',
         cashAmt: '1000',
-        cardAmt: '',
-        upiAmt: '',
-        chequeAmt: '',
+        chequeAmt: '2000',
+        bankAc: 'HDFC01',
+        chequeNo: '004512',
+        cardAmt: '500',
+        cardAc: 'CARD01',
       },
-      oldGold: { netWt: '', touch: '', rate: '' },
+      oldGold: [],
       lines: [line, blankHallmarkLine()],
     });
     expect(command).toEqual({
@@ -333,10 +362,19 @@ describe('hallmark sale lossless reopen (G45)', () => {
       interState: false,
       discountAmount: undefined,
       hallmarkAmount: 45,
+      taxCode: '10',
       cashAmt: 1000,
-      cardAmt: undefined,
+      cardAmt: 500,
       upiAmt: undefined,
-      chequeAmt: undefined,
+      chequeAmt: 2000,
+      bankAc: 'HDFC01',
+      chequeNo: '004512',
+      bankName: undefined,
+      cardAc: 'CARD01',
+      schemeAc: undefined,
+      schemeAmount: undefined,
+      cashPaid: undefined,
+      kasarAmount: undefined,
       oldGold: undefined,
       lines: [
         {
