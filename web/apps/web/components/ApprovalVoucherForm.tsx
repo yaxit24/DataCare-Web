@@ -1,12 +1,14 @@
 'use client';
 
-import { useState } from 'react';
-import { round, toIsoDate } from '@datacare/core';
-import { ApiError, del, get, postCommand, put } from '../lib/api';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useRouter } from 'next/navigation';
+import { formatDesktopDate, round, toIsoDate } from '@datacare/core';
+import { ApiError, del, get, getDownload, postCommand, put } from '../lib/api';
 import { useIdempotencyKey } from '../lib/idempotencyKey';
 import { todayLocal } from '../lib/localDate';
 import { useBusinessScope } from './BusinessScope';
 import { BookSelect } from './BookSelect';
+import { DesktopDateInput } from './DesktopDateInput';
 import { LookupPicker } from './LookupPicker';
 import { useSubDetail } from './SubDetailGrid';
 import {
@@ -19,6 +21,10 @@ import {
   type ApprovalExtendedField,
   type ApprovalLine,
 } from './ApprovalGrid';
+import { ApprovalHelpDialog } from './ApprovalHelpDialog';
+import { ApprovalImagePanel } from './ApprovalImagePanel';
+import { useApprovalReturnSource } from './ApprovalReturnSource';
+import { useVoucherNumberKeys, VoucherNumberNote } from './VoucherNumberKeys';
 import { useVoucherZoom } from '../lib/voucherZoom';
 
 interface ApprovalView {
@@ -43,6 +49,16 @@ interface SaveResult {
   version: string;
   closedLines?: number;
 }
+interface ListRow {
+  vchNo: string;
+  vchDate: string | null;
+  partyName: string;
+  vchDesc: string;
+  user: string;
+}
+
+/** TR_APR_ISU.cs:8199 (btnExel_Click) and :6713 (BtnPrint_Click) without the print right. */
+const PRINT_DENIED = 'You Have No Print Rights.....';
 
 const messageOf = (error: unknown): string =>
   error instanceof ApiError
@@ -63,12 +79,10 @@ export default function ApprovalVoucherForm({
   const mainBook = returning ? 'APR RTN' : 'APR ISU';
   const preferredBook = returning ? 'TRR' : 'TUR';
   const route = returning ? '/tour/return' : '/tour';
+  const router = useRouter();
   const command = useIdempotencyKey();
-  const { coYear, lcCode } = useBusinessScope();
+  const { coYear } = useBusinessScope();
   const [coBook, setCoBook] = useState('');
-  const [origBook, setOrigBook] = useState('');
-  const [origYear, setOrigYear] = useState(coYear);
-  const [origVchNo, setOrigVchNo] = useState('');
   const [voucherNo, setVoucherNo] = useState('');
   const [loadedNo, setLoadedNo] = useState('');
   const [version, setVersion] = useState('');
@@ -85,7 +99,25 @@ export default function ApprovalVoucherForm({
   const [fullGrid, setFullGrid] = useState(false);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const [listDialog, setListDialog] = useState<ListRow[] | null>(null);
   const sub = useSubDetail(lines.length);
+  const partyBox = useRef<HTMLDivElement>(null);
+  const numberBox = useRef<HTMLInputElement>(null);
+
+  const focusParty = () => partyBox.current?.querySelector<HTMLInputElement>('input')?.focus();
+  const source = useApprovalReturnSource({
+    coBook,
+    partyAc,
+    setParty: (code, name) => {
+      setPartyAc(code);
+      setPartyName(name);
+    },
+    lines,
+    setLines,
+    sub,
+    setStatus,
+    focusParty,
+  });
 
   const reset = () => {
     setVoucherNo('');
@@ -98,9 +130,7 @@ export default function ApprovalVoucherForm({
     setEmpCode('');
     setEmpName('');
     setVchDesc('');
-    setOrigVchNo('');
-    setOrigBook('');
-    setOrigYear(coYear);
+    source.reset();
     setLines([blankApprovalLine()]);
     sub.reset();
     setStatus(null);
@@ -117,14 +147,34 @@ export default function ApprovalVoucherForm({
     setEmpCode(String(view.empCode || ''));
     setEmpName(String(view.empName || ''));
     setVchDesc(String(view.vchDesc || ''));
-    setOrigVchNo(String(view.origVchNo || ''));
-    setOrigBook(String(view.origBook || ''));
-    setOrigYear(String(view.origYear || coYear));
+    source.hydrate(view);
     const loaded = (view.lines ?? []).map((line) => approvalLineFromApi(line));
     setLines(loaded.length ? loaded : [blankApprovalLine()]);
     sub.load((view.lines ?? []).map((line) => approvalStonesFromApi(line)));
     setStatus({ kind: 'ok', text: `Loaded voucher ${view.voucherNo}` });
   };
+
+  async function loadVoucher(requested?: string): Promise<boolean> {
+    const number = (requested ?? voucherNo).trim();
+    if (!number) {
+      setStatus({ kind: 'err', text: 'Please Insert VchNo and try' });
+      return false;
+    }
+    setBusy(true);
+    try {
+      hydrate(
+        await get<ApprovalView>(
+          `${route}/${encodeURIComponent(number)}?coBook=${encodeURIComponent(coBook)}`,
+        ),
+      );
+      return true;
+    } catch (error) {
+      setStatus({ kind: 'err', text: messageOf(error) });
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
 
   useVoucherZoom({
     ready: !!coBook,
@@ -136,53 +186,30 @@ export default function ApprovalVoucherForm({
     },
   });
 
-  async function loadVoucher(requested?: string) {
-    const number = (requested ?? voucherNo).trim();
-    if (!number) {
-      setStatus({ kind: 'err', text: 'Please Insert VchNo and try' });
-      return;
-    }
-    setBusy(true);
-    try {
-      hydrate(
-        await get<ApprovalView>(
-          `${route}/${encodeURIComponent(number)}?coBook=${encodeURIComponent(coBook)}`,
-        ),
-      );
-    } catch (error) {
-      setStatus({ kind: 'err', text: messageOf(error) });
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function loadIssueLines() {
-    if (!origBook || !origVchNo.trim()) {
-      setStatus({ kind: 'err', text: 'Please select the original Approval Isu book and voucher' });
-      return;
-    }
-    setBusy(true);
-    try {
-      const source = await get<Array<Record<string, unknown>>>(
-        `/tour/${encodeURIComponent(origVchNo.trim())}/lines?coBook=${encodeURIComponent(origBook)}`,
-      );
-      const open = source.filter((line) => line.open !== false);
-      const loaded = open.map((line, index) =>
-        approvalLineFromApi({ ...line, origSrNo: line.srNo, oldSrNo: index + 1 }),
-      );
-      setLines(loaded.length ? loaded : [blankApprovalLine()]);
-      sub.load(loaded.map(() => [{}]));
-      setOrigYear(coYear);
-      setStatus({
-        kind: 'ok',
-        text: `Loaded ${loaded.length} open line(s) from issue ${origVchNo.trim()}`,
-      });
-    } catch (error) {
-      setStatus({ kind: 'err', text: messageOf(error) });
-    } finally {
-      setBusy(false);
-    }
-  }
+  // tVchNo_KeyDown (TR_APR_ISU.cs:7188-7213): F1 the list, Up the next voucher, Down the previous, Enter opens.
+  const numberKeys = useVoucherNumberKeys({
+    table: 'APR_DATA',
+    book: coBook,
+    value: voucherNo,
+    open: (vchNo) => {
+      setVoucherNo(vchNo);
+      return loadVoucher(vchNo);
+    },
+    fresh: reset,
+  });
+  // BtnF1_Click (:6906-6933): VchNo, VchDate, PartyName, VchDesc and User of the book's vouchers.
+  useEffect(() => {
+    if (!numberKeys.listKey || !coBook) return;
+    void get<ListRow[]>(`${route}/list?coBook=${encodeURIComponent(coBook)}`)
+      .then(setListDialog)
+      .catch((error) => setStatus({ kind: 'err', text: messageOf(error) }));
+  }, [numberKeys.listKey, coBook, route]);
+  /** BtnFirst / BtnLast (:7253-7310) step like Down / Up in the number box. */
+  const step = (key: 'ArrowUp' | 'ArrowDown') =>
+    numberKeys.onKeyDown({
+      key,
+      preventDefault: () => undefined,
+    } as unknown as KeyboardEvent<HTMLInputElement>);
 
   const payload = () => ({
     coBook,
@@ -191,7 +218,7 @@ export default function ApprovalVoucherForm({
     empCode,
     vchDesc,
     ...(loadedNo ? { expectedVersion: version } : {}),
-    ...(returning ? { origBook, origYear: origYear || coYear, origVchNo: origVchNo.trim() } : {}),
+    ...(returning ? source.payload() : {}),
     lines: lines
       .map((line, index) => ({ line, index }))
       .filter(({ line }) => line.itCode.trim())
@@ -247,6 +274,30 @@ export default function ApprovalVoucherForm({
       'noopener,noreferrer',
     );
   };
+
+  /** btnExel_Click (TR_APR_ISU.cs:8194-8290): the voucher's grid as an Excel sheet, behind the print right. */
+  async function exportExcel() {
+    if (!loadedNo) return;
+    try {
+      const { blob, filename } = await getDownload(
+        `${route}/${encodeURIComponent(loadedNo)}/export.xlsx?coBook=${encodeURIComponent(coBook)}`,
+      );
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = filename || `approval-${kind}-${loadedNo}.xlsx`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      setStatus({
+        kind: 'err',
+        text: error instanceof ApiError && error.status === 403 ? PRINT_DENIED : messageOf(error),
+      });
+    }
+  }
+
   const totalPcs = round(
     lines.reduce((sum, line) => sum + Number(line.pcs || 0), 0),
     3,
@@ -262,35 +313,65 @@ export default function ApprovalVoucherForm({
   const dayName = vchDate
     ? new Date(`${vchDate}T00:00:00`).toLocaleDateString('en-US', { weekday: 'long' })
     : '';
+  const active = lines[sub.activeLine] ?? lines[0]!;
+  const fixed = { flex: '0 0 auto' } as const;
 
   return (
     <div>
-      <h1>{title}</h1>
+      <div className="toolbar" style={{ margin: '0 0 4px' }}>
+        <h1 style={{ margin: 0 }}>{title}</h1>
+        <span className="spacer" />
+        <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          Book
+          <BookSelect
+            value={coBook}
+            onChange={setCoBook}
+            preferred={preferredBook}
+            mainBooks={[mainBook]}
+            disabled={!!loadedNo}
+          />
+        </label>
+        <span className="muted">Year {coYear}</span>
+      </div>
       {status && (
         <div role={status.kind === 'err' ? 'alert' : 'status'} className={`msg ${status.kind}`}>
           {status.text}
         </div>
       )}
       <form onSubmit={save}>
-        <div className="panel">
-          <div className="row">
-            <div className="field">
+        <div className="panel" data-testid={`approval-${kind}-header`}>
+          <div className="row" style={{ alignItems: 'flex-end', flexWrap: 'nowrap' }}>
+            <div className="field" style={fixed}>
               <label>
                 Vch No
                 <input
+                  ref={numberBox}
                   aria-label="Vch No"
+                  data-initial-focus
                   value={voucherNo}
+                  style={{ width: 80 }}
                   onChange={(e) => setVoucherNo(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      void loadVoucher();
-                    }
-                  }}
+                  onKeyDown={numberKeys.onKeyDown}
                   readOnly={!!loadedNo}
                 />
               </label>
             </div>
+            <button
+              type="button"
+              className="ghost"
+              title="Voucher list (F1)"
+              data-testid={`approval-${kind}-f1`}
+              disabled={!coBook}
+              onClick={() => {
+                numberBox.current?.focus();
+                numberKeys.onKeyDown({
+                  key: 'F1',
+                  preventDefault: () => undefined,
+                } as unknown as KeyboardEvent<HTMLInputElement>);
+              }}
+            >
+              F1
+            </button>
             <button
               type="button"
               className="ghost"
@@ -299,104 +380,32 @@ export default function ApprovalVoucherForm({
             >
               Load
             </button>
-            <div className="field">
-              <label>
-                Book
-                <BookSelect
-                  value={coBook}
-                  onChange={setCoBook}
-                  preferred={preferredBook}
-                  mainBooks={[mainBook]}
-                  disabled={!!loadedNo}
-                />
-              </label>
+            <div className="field" style={fixed}>
+              <label htmlFor={`approval-${kind}-date`}>Vch Date</label>
+              <DesktopDateInput
+                id={`approval-${kind}-date`}
+                label="Vch Date"
+                value={vchDate}
+                coYear={coYear}
+                bare
+                inputRef={numberKeys.dateRef}
+                onChange={(iso) => iso && setVchDate(iso)}
+              />
             </div>
-            <div className="field">
-              <label>
-                Vch Date
-                <input
-                  aria-label="Vch Date"
-                  type="date"
-                  value={vchDate}
-                  onChange={(e) => setVchDate(e.target.value)}
-                />
-              </label>
-            </div>
-            <div className="field">
-              <label>
-                Hidden Vch No
-                <input aria-label="Hidden Vch No" value={loadedNo} readOnly />
-              </label>
-            </div>
-            <div className="field">
+            <div className="field" style={fixed}>
               <label>
                 Time
-                <input aria-label="Vch Time" value={vchTime} readOnly />
+                <input aria-label="Vch Time" value={vchTime} readOnly style={{ width: 80 }} />
               </label>
             </div>
-            <div className="field">
-              <label>
-                Day
-                <input aria-label="Vch Day" value={dayName} readOnly />
-              </label>
-            </div>
-            <div className="field">
-              <label>
-                Year
-                <input value={coYear} readOnly />
-              </label>
-            </div>
-            <div className="field">
-              <label>
-                Location
-                <input value={lcCode} readOnly />
-              </label>
-            </div>
+            <span className="muted" style={{ paddingBottom: 6 }} aria-label="Vch Day">
+              {dayName}
+            </span>
+            {returning && source.header(!!loadedNo)}
+            <VoucherNumberNote note={numberKeys.note} />
           </div>
-          {returning && (
-            <div className="row">
-              <div className="field">
-                <label>
-                  Original Issue Book
-                  <BookSelect
-                    value={origBook}
-                    onChange={setOrigBook}
-                    preferred="TUR"
-                    mainBooks={['APR ISU']}
-                    disabled={!!loadedNo}
-                  />
-                </label>
-              </div>
-              <div className="field">
-                <label>
-                  Original Issue Year
-                  <input aria-label="Original Issue Year" value={origYear} readOnly />
-                </label>
-              </div>
-              <div className="field">
-                <label>
-                  Original Issue Vch No
-                  <input
-                    aria-label="Original Issue Vch No"
-                    value={origVchNo}
-                    onChange={(e) => setOrigVchNo(e.target.value)}
-                    readOnly={!!loadedNo}
-                  />
-                </label>
-              </div>
-              <button
-                type="button"
-                data-testid="approval-return-load-lines"
-                className="ghost"
-                onClick={() => void loadIssueLines()}
-                disabled={busy || !!loadedNo}
-              >
-                Load lines
-              </button>
-            </div>
-          )}
-          <div className="row">
-            <div className="field">
+          <div className="row" style={{ alignItems: 'flex-end' }}>
+            <div className="field" style={fixed} ref={partyBox}>
               <label>
                 Party Code
                 <LookupPicker
@@ -415,7 +424,7 @@ export default function ApprovalVoucherForm({
                 <input value={partyName} readOnly />
               </label>
             </div>
-            <div className="field">
+            <div className="field" style={fixed}>
               <label>
                 Employee Code
                 <LookupPicker
@@ -434,7 +443,7 @@ export default function ApprovalVoucherForm({
                 <input value={empName} readOnly />
               </label>
             </div>
-            <div className="field" style={{ flex: 1 }}>
+            <div className="field" style={{ flex: 2 }}>
               <label>
                 Vch Desc
                 <input
@@ -446,17 +455,30 @@ export default function ApprovalVoucherForm({
             </div>
           </div>
         </div>
-        <ApprovalGrid
-          kind={kind}
-          lines={lines}
-          setLines={setLines}
-          full={fullGrid}
-          setFull={setFullGrid}
-          extended={extendedFields}
-          sub={sub}
-          disabled={busy}
-        />
-        <div className="toolbar">
+        <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <ApprovalGrid
+              kind={kind}
+              lines={lines}
+              setLines={setLines}
+              full={fullGrid}
+              setFull={setFullGrid}
+              extended={extendedFields}
+              sub={sub}
+              disabled={busy}
+              onScanTag={
+                returning && !loadedNo ? (row, tag) => void source.scanTag(row, tag) : undefined
+              }
+            />
+          </div>
+          <ApprovalImagePanel
+            route={route}
+            coBook={coBook}
+            tagNo={active.tagNo}
+            vchSrno={active.vchSrno}
+          />
+        </div>
+        <div className="toolbar voucher-actions" role="toolbar" aria-label="Voucher actions">
           <label>
             Total Pcs
             <input aria-label="Total Pcs" value={totalPcs} readOnly style={{ width: 70 }} />
@@ -468,7 +490,56 @@ export default function ApprovalVoucherForm({
           <span className="spacer" />
           <button
             type="button"
+            className="ghost"
+            title="Previous voucher"
+            data-testid={`approval-${kind}-previous`}
+            onClick={() => step('ArrowDown')}
+            disabled={!coBook}
+          >
+            ◀
+          </button>
+          <button
+            type="button"
+            className="ghost"
+            title="Next voucher"
+            data-testid={`approval-${kind}-next`}
+            onClick={() => step('ArrowUp')}
+            disabled={!coBook}
+          >
+            ▶
+          </button>
+          <button
+            type="button"
+            data-testid={`approval-${kind}-excel`}
+            className="ghost"
+            onClick={() => void exportExcel()}
+            disabled={!loadedNo}
+          >
+            Exel
+          </button>
+          <button
+            type="button"
+            data-testid={`approval-${kind}-print`}
+            data-mnemonic="print"
+            className="ghost"
+            onClick={print}
+            disabled={!loadedNo}
+          >
+            <u>P</u>rint
+          </button>
+          <button
+            data-testid={`approval-${kind}-save`}
+            data-save-mnemonic
+            data-mnemonic="save"
+            className="primary"
+            disabled={busy || !coBook || !lines.some((line) => line.itCode.trim())}
+          >
+            {busy ? 'Saving…' : loadedNo ? `Update #${loadedNo}` : 'Save'}
+          </button>
+          <button
+            type="button"
             data-testid={`approval-${kind}-new`}
+            data-mnemonic="cancel"
             className="ghost"
             onClick={reset}
           >
@@ -476,32 +547,52 @@ export default function ApprovalVoucherForm({
           </button>
           <button
             type="button"
-            data-testid={`approval-${kind}-print`}
-            className="ghost"
-            onClick={print}
-            disabled={!loadedNo}
-          >
-            Print
-          </button>
-          <button
-            type="button"
             data-testid={`approval-${kind}-delete`}
+            data-mnemonic="delete"
             className="danger"
             onClick={() => void remove()}
             disabled={!loadedNo || busy}
           >
-            Delete
+            <u>D</u>elete
           </button>
           <button
-            data-testid={`approval-${kind}-save`}
-            data-save-mnemonic
-            className="primary"
-            disabled={busy || !coBook || !lines.some((line) => line.itCode.trim())}
+            type="button"
+            data-mnemonic="exit"
+            className="ghost"
+            onClick={() => router.back()}
           >
-            {busy ? 'Saving…' : loadedNo ? `Update #${loadedNo}` : 'Save'}
+            E<u>x</u>it
           </button>
         </div>
       </form>
+      {listDialog && (
+        <ApprovalHelpDialog
+          title={`${title} Vouchers`}
+          testId={`approval-${kind}-list`}
+          rows={listDialog}
+          rowKey={(r) => r.vchNo}
+          onClose={() => {
+            setListDialog(null);
+            numberBox.current?.focus();
+          }}
+          onPick={(row) => {
+            setListDialog(null);
+            reset();
+            setVoucherNo(row.vchNo);
+            void loadVoucher(row.vchNo).then((ok) => {
+              if (ok) numberKeys.dateRef.current?.focus();
+            });
+          }}
+          columns={[
+            { key: 'vch', label: 'Vch No', value: (r) => r.vchNo },
+            { key: 'date', label: 'Vch Date', value: (r) => formatDesktopDate(r.vchDate) },
+            { key: 'party', label: 'Party Name', value: (r) => r.partyName },
+            { key: 'desc', label: 'Vch Desc', value: (r) => r.vchDesc },
+            { key: 'user', label: 'User', value: (r) => r.user },
+          ]}
+        />
+      )}
+      {source.dialog}
     </div>
   );
 }

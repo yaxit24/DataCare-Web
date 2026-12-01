@@ -201,8 +201,10 @@ describe('route policy registry', () => {
     // Cash/Bank grid edit (TR_CASH Save in edit mode, WP-V1): PUT /receipts/multi/:vchNo and PUT
     // /payments/multi/:vchNo, and the F1 voucher help GET /receipts/list and GET /payments/list: 854.
     // Company Lock Date (MS_COMPANY.cs:7253-7277, WP-C1) adds PUT /company-identity/lock-date: 855.
-    expect(routes).toHaveLength(855);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(855);
+    // WP-V3 adds Approval Isu/Rtn's F1 lists, the Isu No picker, issue import and tag scan, the Excel exports and
+    // the line picture (TR_APR_ISU.cs:6906, :7572, :7599, :4741, :8194, :7135): 855 + 9 = 864.
+    expect(routes).toHaveLength(864);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(864);
 
     const policies = routes.map((route) => ({
       ...route,

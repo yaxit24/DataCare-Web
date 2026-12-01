@@ -19,6 +19,9 @@ export const as = (user, slot) => ({
   },
 });
 export const label = (page, name) => page.getByLabel(name, { exact: true });
+/** The voucher date is a desktop masked box (DesktopDateInput, dd/MM/yyyy as DC_Main.SetDate reads it). */
+export const dmy = (iso) => iso.split('-').reverse().join('/');
+export const fillDate = (page, iso) => label(page, 'Vch Date').fill(dmy(iso));
 export const isApi = (response, method, path) =>
   response.request().method() === method && new URL(response.url()).pathname === `/api${path}`;
 
@@ -129,7 +132,7 @@ export async function openApproval(ctx, kind = 'issue', session) {
 }
 
 export async function fillIssue(page, tag, description = 'browser approval') {
-  await label(page, 'Vch Date').fill(DAY);
+  await fillDate(page, DAY);
   await pick(label(page, 'Party Code'), PARTIES.local.code);
   await pick(label(page, 'Employee Code'), EMPLOYEE);
   await label(page, 'Vch Desc').fill(description);
@@ -184,20 +187,49 @@ export async function reopenApproval(page, kind, voucherNo) {
   await page.getByText(`Loaded voucher ${voucherNo}`, { exact: true }).waitFor();
 }
 
+/**
+ * Approval Rtn's Isu No (TR_APR_ISU.cs:7537-7630): F1 lists the pending issues, a pick loads the issue's open
+ * lines and its party (B115), and "All Item In This Voucher Import?" is answered `answer` (the harness accepts).
+ */
+export async function pickIssue(page, issue, { answer = true } = {}) {
+  let prompt = '';
+  // The harness accepts every dialog (harness.mjs:331); a No answer replaces that handler for this one question.
+  if (!answer) page.removeAllListeners('dialog');
+  page.once('dialog', (dialog) => {
+    prompt = dialog.message();
+    if (!answer) {
+      void dialog.dismiss();
+      page.on('dialog', (next) => void next.accept());
+    }
+  });
+  await Promise.all([
+    page.waitForResponse((r) => isApi(r, 'GET', '/tour/return/pending-issues')),
+    page.getByTestId('approval-return-issue-f1').click(),
+  ]);
+  const help = page.getByRole('dialog', { name: 'Pending Approval Issues', exact: true });
+  await Promise.all([
+    page.waitForResponse((r) => isApi(r, 'GET', '/tour/return/source')),
+    help
+      .locator(`tr[data-row-key="${YEAR}/${ISSUE_BOOK}/${issue.voucherNo}"]`)
+      .getByRole('button')
+      .click(),
+  ]);
+  return () => prompt;
+}
+
 export async function prepareReturn(ctx, issue, session) {
   const { page } = await openApproval(ctx, 'return', session);
-  await label(page, 'Vch Date').fill(DAY);
-  await pick(label(page, 'Party Code'), PARTIES.local.code);
+  await fillDate(page, DAY);
   await pick(label(page, 'Employee Code'), EMPLOYEE);
-  await label(page, 'Original Issue Vch No').fill(issue.voucherNo);
-  await Promise.all([
-    page.waitForResponse(
-      (response) => new URL(response.url()).pathname === `/api/tour/${issue.voucherNo}/lines`,
-    ),
-    page.getByTestId('approval-return-load-lines').click(),
-  ]);
+  const prompt = await pickIssue(page, issue);
   await label(page, 'TagNo line 1').waitFor();
-  assert.equal(await label(page, 'TagNo line 1').inputValue(), issue.tag);
+  await page.waitForFunction(
+    (tag) => document.querySelector('input[aria-label="TagNo line 1"]')?.value === tag,
+    issue.tag,
+  );
+  assert.equal(prompt(), 'All Item In This Voucher Import?');
+  // B115: the party comes from the issue (TR_APR_ISU.cs:7621-7628).
+  assert.equal(await label(page, 'Party Code').inputValue(), PARTIES.local.code);
   return page;
 }
 

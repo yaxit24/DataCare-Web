@@ -227,3 +227,31 @@ follows the other rows (its own side holds the net that a save sends), because t
 - **Print after save (G101).** TR_CASH clears the form and runs BtnPrint_Click after every save (TR_CASH.cs:3098-3104);
   the web keeps the saved confirmation and shows the voucher print in the page (as Contra does). The MS_PRINT
   print/preview choice and printer settings are a local-printer mechanic (plan §1).
+
+## Approval Isu and Approval Rtn helps (WP-V3)
+
+- **Header (U06).** The desktop puts the book name in the form banner and keeps Vch No, Vch Date and time on one row,
+  with the location box and the hidden voucher number not shown (`TR_APR_ISU.cs:1877-1918`, `:2206`, `:2352-2358`).
+  The web shows the book chooser and the year in the title row, and Vch No, F1, Vch Date, time and day (and on Approval
+  Rtn the Isu No, Isu Year, Isu Book and F1) on one row. The Employee and Vch Desc boxes, which the desktop draws
+  beside the totals (`:2209-2248`), sit in the second header row next to the party.
+- **Lists (U15).** The voucher F1 (`BtnF1_Click`, `:6906-6933`), the Isu No F1 (`btnIsuNo_Click`, `:7572-7589`) and
+  the Tag No help (`:4756-4777`) open as a dialog over the form with the desktop's columns. Until the shared MS_HELP
+  dialog (X06, WP-X2) lands, these dialogs move with Up/Down and pick with Enter or a click; they do not filter by
+  typing.
+- **Pending-issue picker (G27).** The desktop lists the issue, its party and `COUNT(*)` of its lines still out
+  (`TagQtyM`), with year and book. The web shows that count as **Balance** and adds **Issued** (all lines of the issue)
+  and **Adjusted** (lines returned or billed) beside it. The words "Issued / Adjusted / Balance" are the desktop's
+  weight columns of the Consi Isu variant of the same form (`ItmNwtW`, `AdjWtW`, `BalWtW`, `:7543`); Approval Rtn
+  counts lines, not weights.
+- **Line source.** A return line keeps its own issue (IsuNo, Year, Book, SrNo) as the desktop grid does
+  (`:6174-6237`), so one return may close lines of several issues of the party (the Tag No scan, `:4749`). The header
+  Isu No is saved only when the operator chose one (`:6133`).
+- **Excel (G26).** `btnExel_Click` drives Excel on the PC with the on-screen grid (`:8194-8290`). The web downloads an
+  .xlsx of the saved voucher with the same columns (0-34) and the same print right; the button needs a saved voucher.
+  Grid captions follow the form's defaults, not a company's COL_MAST changes.
+- **Picture (G25).** The approval books show the selected line's tag picture read only (`:7135-7177`); capture, select
+  and delete (`BtnImgS`, `BtnImgC`, `BtnImgD`, `:7887-8030`) are shown only on the karigar-order books (`:5649-5653`),
+  which are not Lite menus, so the web approval screens do not offer them either. The picture is read from the web's
+  tag images (`ENTITY_IMAGE`), not from a local image folder or `MsHttpPath`. A design picture with no tag
+  (`DESIGN_IMG_ID`) is not shown yet.

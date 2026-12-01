@@ -118,27 +118,54 @@ export async function resolveStoneItemsTx(
   }));
 }
 
+/** The Approval Isu voucher a return line comes from (TR_APR_ISU grid columns 36-39). */
+export interface ApprovalIssueSource {
+  year: string;
+  book: string;
+  no: string;
+}
+
+/**
+ * The issue a return line is taken from. The desktop keeps the source on every grid row (IsuNo, Year, Book,
+ * SrNo; TR_APR_ISU.cs:6174-6237), filled by the issue import (:7632-7774) or by scanning a tag across the party's
+ * open issues (:4741-4876), so one return may hold lines of several issues. A line without its own source takes
+ * the voucher's Isu No (the header fields).
+ */
+export function returnLineSource(
+  line: TourIssueLine,
+  header: Partial<ApprovalIssueSource> | undefined,
+  coYear: string,
+): ApprovalIssueSource | undefined {
+  const own = text(line.isuNo);
+  if (own && text(line.isuDbcd))
+    return {
+      year: text(line.isuYrcd) || coYear,
+      book: text(line.isuDbcd),
+      no: formatVoucherNo(own),
+    };
+  if (header?.no && header.book)
+    return { year: header.year || coYear, book: header.book, no: header.no };
+  return undefined;
+}
+
+/** The voucher's own Isu No (header ISU_NO/ISU_YRCD/ISU_DBCD), or none when the return was scanned. */
+export function returnHeaderSource(
+  input: Pick<TourReturnInput, 'origBook' | 'origYear' | 'origVchNo'>,
+  coYear: string,
+): ApprovalIssueSource | undefined {
+  const book = text(input.origBook);
+  const raw = input.origVchNo == null ? '' : String(input.origVchNo).trim();
+  if (!book || !raw) return undefined;
+  return { year: text(input.origYear) || coYear, book, no: formatVoucherNo(raw) };
+}
+
 export async function sourceLinesTx(
   tx: any,
   scope: CompleteApprovalScope,
   input: TourReturnInput,
   lock = false,
 ): Promise<TourIssueLine[]> {
-  const origBook = text(input.origBook);
-  const origYear = text(input.origYear) || scope.coYear;
-  if (!origBook) throw new TourValidationError('the original approval issue book is required');
-  if (!input.origVchNo)
-    throw new TourValidationError('the original approval issue voucher is required');
-  const books: Array<{ MAIN_BOOK: unknown }> = await tx.$queryRawUnsafe(
-    `SELECT "MAIN_BOOK" FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3
-      AND "CO_BOOK"=$4 AND coalesce(nullif(btrim("CUR_USE"::text),''),'Y')<>'N'`,
-    scope.tenantId,
-    scope.coCode,
-    scope.lcCode,
-    origBook,
-  );
-  if (books.length !== 1 || text(books[0]!.MAIN_BOOK).toUpperCase() !== 'APR ISU')
-    throw new TourValidationError("approval return requires an original MAIN_BOOK='APR ISU'");
+  const header = returnHeaderSource(input, scope.coYear);
   if (!Array.isArray(input.lines) || input.lines.length === 0)
     throw new TourValidationError('at least one return line is required');
   const wanted = input.lines.map((line, index) => {
@@ -149,13 +176,31 @@ export async function sourceLinesTx(
       throw new TourValidationError(
         `approval return line ${index + 1} needs a positive integer original Sr No`,
       );
-    return { ...line, origSrNo };
+    const source = returnLineSource(line, header, scope.coYear);
+    if (!source)
+      throw new TourValidationError('the original approval issue book and voucher are required');
+    return { ...line, origSrNo, source };
   });
-  const requestedSources = new Set<number>();
+  const checkedBooks = new Set<string>();
+  for (const { source } of wanted) {
+    if (checkedBooks.has(source.book)) continue;
+    const books: Array<{ MAIN_BOOK: unknown }> = await tx.$queryRawUnsafe(
+      `SELECT "MAIN_BOOK" FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3
+        AND "CO_BOOK"=$4 AND coalesce(nullif(btrim("CUR_USE"::text),''),'Y')<>'N'`,
+      scope.tenantId,
+      scope.coCode,
+      scope.lcCode,
+      source.book,
+    );
+    if (books.length !== 1 || text(books[0]!.MAIN_BOOK).toUpperCase() !== 'APR ISU')
+      throw new TourValidationError("approval return requires an original MAIN_BOOK='APR ISU'");
+    checkedBooks.add(source.book);
+  }
+  const requestedSources = new Set<string>();
   for (const line of wanted) {
-    if (requestedSources.has(line.origSrNo))
-      throw new TourValidationError(APPROVAL_MESSAGES.DUPLICATE_TAG);
-    requestedSources.add(line.origSrNo);
+    const id = `${line.source.year}|${line.source.book}|${line.source.no}|${line.origSrNo}`;
+    if (requestedSources.has(id)) throw new TourValidationError(APPROVAL_MESSAGES.DUPLICATE_TAG);
+    requestedSources.add(id);
   }
   const rows: Row[] = [];
   for (const line of wanted) {
@@ -167,14 +212,14 @@ export async function sourceLinesTx(
       scope.tenantId,
       scope.coCode,
       scope.lcCode,
-      origYear,
-      origBook,
-      formatVoucherNo(input.origVchNo),
+      line.source.year,
+      line.source.book,
+      line.source.no,
       num(line.origSrNo),
     );
     if (source.length !== 1)
       throw new TourValidationError(
-        `approval issue line is unavailable: ${formatVoucherNo(input.origVchNo)}/${num(line.origSrNo)}`,
+        `approval issue line is unavailable: ${line.source.no}/${num(line.origSrNo)}`,
       );
     const row = source[0]!;
     if (text(row.AC_CODE) !== text(input.partyAc ?? input.salesmanAc))
@@ -208,19 +253,27 @@ export async function sourceLinesTx(
       scope.tenantId,
       scope.coCode,
       scope.lcCode,
-      origYear,
-      origBook,
-      formatVoucherNo(input.origVchNo),
+      line.source.year,
+      line.source.book,
+      line.source.no,
       num(row.OLD_SRNO),
     );
     rows.push({ ...row, stones });
   }
   return allocateApprovalStableIds(
-    rows.map((row, index) => ({
-      ...lineFromRow(row),
-      oldSrNo: wanted[index]!.oldSrNo,
-      origSrNo: num(row.OLD_SRNO ?? row.SR_NO),
-    })),
+    rows.map((row, index) => {
+      const { source } = wanted[index]!;
+      return {
+        ...lineFromRow(row),
+        oldSrNo: wanted[index]!.oldSrNo,
+        origSrNo: num(row.OLD_SRNO ?? row.SR_NO),
+        // The row's own source columns (TR_APR_ISU.cs:6178, :6235-6237).
+        isuNo: source.no,
+        isuYrcd: source.year,
+        isuDbcd: source.book,
+        isuSrNo: num(row.OLD_SRNO ?? row.SR_NO),
+      };
+    }),
   );
 }
 
@@ -376,10 +429,10 @@ export function detailRow(
     KR_NAME: t(line.karigarName, 5),
     RATE_TYPE: t(line.rateType, 1),
     PR_CODE: t(line.prCode, 2),
-    ISU_YRCD: source?.year ?? t(line.isuYrcd, 10),
-    ISU_DBCD: source?.book ?? t(line.isuDbcd, 3),
-    ISU_NO: source?.no ?? t((line as Row).isuNo, 10),
-    ISU_SRNO: source ? num(line.origSrNo) : num(line.isuSrNo) || null,
+    ISU_YRCD: t(line.isuYrcd, 10) ?? source?.year ?? null,
+    ISU_DBCD: t(line.isuDbcd, 3) ?? source?.book ?? null,
+    ISU_NO: t((line as Row).isuNo, 10) ?? source?.no ?? null,
+    ISU_SRNO: num(line.isuSrNo) || (source ? num(line.origSrNo) : null) || null,
     ISU_LC_CODE: key.LC_CODE,
     DESIGN_IMG_ID: t(line.designImageId, 50),
     MAIN_USER: identity.mainUser || null,

@@ -14,6 +14,7 @@ import {
   as,
   createIssue,
   createReturn,
+  fillDate,
   fillIssue,
   isApi,
   label,
@@ -80,7 +81,8 @@ export const approvalIssue = {
           .locator('option')
           .evaluateAll((o) => o.map((x) => x.getAttribute('value')).filter(Boolean));
         assert.deepEqual(values, [ISSUE_BOOK]);
-        assert.match(await label(page, 'Vch Date').inputValue(), /^\d{4}-\d{2}-\d{2}$/);
+        // CLEAR_DATA puts today in the masked dd/MM/yyyy date box (TR_APR_ISU.cs:5697-5786).
+        assert.match(await label(page, 'Vch Date').inputValue(), /^\d{2}\/\d{2}\/\d{4}$/);
         await ctx.shot(page, 'entry');
         return { observation: `book ${values.join(',')}`, expected: ISSUE_BOOK };
       },
@@ -212,7 +214,7 @@ export const approvalIssue = {
       async (ctx) => {
         const tag = await seedApprovalTag(ctx, 'AIR');
         const { page } = await openApproval(ctx);
-        await label(page, 'Vch Date').fill(DAY);
+        await fillDate(page, DAY);
         const tagInput = label(page, 'TagNo line 1');
         await tagInput.fill(tag.tag);
         await tagInput.locator('xpath=..').getByText(tag.tag, { exact: false }).first().waitFor();
@@ -791,6 +793,194 @@ export const approvalIssue = {
           database: { billed, reversed },
           downstream: { issueDeleteWhileBilled: 400 },
         };
+      },
+    ),
+    C(
+      'layout.header-1366',
+      'T01',
+      'read-only',
+      'U06: TR_APR_ISU.cs:1877-1918 keeps the book as the form banner and Vch No / Vch Date on one row; the location box is hidden on approval books (:2352-2358, :5655-5659) and HD_VCH_NO is hidden (:2206).',
+      async (ctx) => {
+        const { page } = await openApproval(ctx);
+        await page.setViewportSize({ width: 1366, height: 768 });
+        try {
+          const box = async (locator) => {
+            const b = await locator.boundingBox();
+            assert.ok(b, 'control is rendered');
+            return b;
+          };
+          const boxes = {
+            vchNo: await box(label(page, 'Vch No')),
+            date: await box(label(page, 'Vch Date')),
+            book: await box(page.getByRole('combobox', { name: 'Configured book', exact: true })),
+            party: await box(label(page, 'Party Code')),
+          };
+          const overlap = (a, b) =>
+            a.x < b.x + b.width &&
+            b.x < a.x + a.width &&
+            a.y < b.y + b.height &&
+            b.y < a.y + a.height;
+          const names = Object.keys(boxes);
+          for (const [i, a] of names.entries())
+            for (const b of names.slice(i + 1))
+              assert.ok(!overlap(boxes[a], boxes[b]), `${a} overlaps ${b}`);
+          assert.ok(Math.abs(boxes.vchNo.y - boxes.date.y) < 4, 'Vch No and Vch Date share a row');
+          assert.equal(await page.getByText('Location', { exact: true }).count(), 0);
+          assert.equal(await page.getByLabel('Hidden Vch No', { exact: true }).count(), 0);
+          // The header band and the action bar fit; the grids scroll inside their own panel (U02, per screen).
+          const clipped = await page.evaluate(() =>
+            Array.from(
+              document.querySelectorAll(
+                '[data-testid="approval-issue-header"] :is(input, select, button), [role="toolbar"][aria-label="Voucher actions"] :is(input, select, button)',
+              ),
+            )
+              .filter((el) => {
+                const r = el.getBoundingClientRect();
+                return r.width > 0 && r.right > window.innerWidth + 1;
+              })
+              .map((el) => el.getAttribute('aria-label') || el.textContent || el.tagName),
+          );
+          assert.deepEqual(clipped, []);
+          assert.equal(
+            await page.evaluate(() => document.activeElement?.getAttribute('aria-label')),
+            'Vch No',
+            'the cursor starts in Vch No (CurActCtrl = tVchNo)',
+          );
+          await ctx.shot(page, 'header-1366');
+          return {
+            observation: `Vch No at ${Math.round(boxes.vchNo.x)},${Math.round(boxes.vchNo.y)}; Vch Date at ${Math.round(boxes.date.x)},${Math.round(boxes.date.y)}; book at ${Math.round(boxes.book.x)},${Math.round(boxes.book.y)}; no overlap, nothing clipped`,
+            expected: 'no overlap, one voucher row, no clipped control',
+          };
+        } finally {
+          await page.setViewportSize({ width: 1600, height: 1000 });
+        }
+      },
+    ),
+    C(
+      'navigation.f1-list-and-arrows',
+      'T17',
+      'read-only',
+      'U15: BtnF1_Click (TR_APR_ISU.cs:6906-6933) lists VchNo, VchDate, PartyName, VchDesc, User of the book and opens the pick with the focus in the date; tVchNo_KeyDown (:7188-7213) maps Up to the next voucher and Down to the previous one.',
+      async (ctx) => {
+        const first = await createIssue(ctx, (await seedApprovalTag(ctx, 'AIN')).tag, 'nav one');
+        const second = await createIssue(ctx, (await seedApprovalTag(ctx, 'AIN')).tag, 'nav two', {
+          page: first.page,
+        });
+        const { page } = second;
+        await pageNew(page);
+        const box = label(page, 'Vch No');
+        await box.focus();
+        await Promise.all([
+          page.waitForResponse((r) => isApi(r, 'GET', '/tour/list')),
+          box.press('F1'),
+        ]);
+        const help = page.getByRole('dialog', { name: 'Approval Issue Vouchers', exact: true });
+        const row = help.locator(`tr[data-row-key="${first.voucherNo}"]`);
+        const cells = await row.locator('td').allInnerTexts();
+        assert.deepEqual(cells.slice(1, 5), [
+          first.voucherNo,
+          DAY.split('-').reverse().join('/'),
+          'E2E LOCAL CUSTOMER',
+          'NAV ONE',
+        ]);
+        await Promise.all([
+          page.waitForResponse((r) => isApi(r, 'GET', `/tour/${first.voucherNo}`)),
+          row.getByRole('button').click(),
+        ]);
+        await page.getByText(`Loaded voucher ${first.voucherNo}`, { exact: true }).waitFor();
+        assert.equal(
+          await page.evaluate(() => document.activeElement?.getAttribute('aria-label')),
+          'Vch Date',
+        );
+        // Up from the first voucher opens the next saved one; Down goes back.
+        await box.focus();
+        await Promise.all([
+          page.waitForResponse((r) => isApi(r, 'GET', `/tour/${second.voucherNo}`)),
+          box.press('ArrowUp'),
+        ]);
+        await page.getByText(`Loaded voucher ${second.voucherNo}`, { exact: true }).waitFor();
+        await Promise.all([
+          page.waitForResponse((r) => isApi(r, 'GET', `/tour/${first.voucherNo}`)),
+          page.getByTestId('approval-issue-previous').click(),
+        ]);
+        await page.getByText(`Loaded voucher ${first.voucherNo}`, { exact: true }).waitFor();
+        return {
+          observation: `F1 listed ${first.voucherNo}; Up opened ${second.voucherNo}; ? back to ${first.voucherNo}`,
+          expected: 'desktop voucher list and neighbour walk',
+        };
+      },
+    ),
+    C(
+      'export.excel',
+      'T16',
+      'output',
+      'G26: btnExel_Click (TR_APR_ISU.cs:8194-8290) exports the grid to Excel and refuses without the print right with "You Have No Print Rights.....".',
+      async (ctx) => {
+        await ensureViewerRight(ctx);
+        const tag = await seedApprovalTag(ctx, 'AIX');
+        const created = await createIssue(ctx, tag.tag, 'excel export');
+        await reopenApproval(created.page, 'issue', created.voucherNo);
+        const [download] = await Promise.all([
+          created.page.waitForEvent('download'),
+          created.page.getByTestId('approval-issue-excel').click(),
+        ]);
+        assert.match(download.suggestedFilename(), /\.xlsx$/);
+        const path = await download.path();
+        const bytes = (await import('node:fs')).readFileSync(path);
+        assert.equal(bytes.subarray(0, 2).toString(), 'PK');
+        const viewer = await ctx.session(as(USERS.printViewer.user));
+        await openApproval(ctx, 'issue', viewer);
+        await reopenApproval(viewer.page, 'issue', created.voucherNo);
+        const [refused] = await Promise.all([
+          viewer.page.waitForResponse((r) =>
+            isApi(r, 'GET', `/tour/${created.voucherNo}/export.xlsx`),
+          ),
+          viewer.page.getByTestId('approval-issue-excel').click(),
+        ]);
+        assert.equal(refused.status(), 403);
+        await viewer.page
+          .getByRole('alert')
+          .filter({ hasText: 'You Have No Print Rights.....' })
+          .waitFor();
+        return {
+          observation: `${download.suggestedFilename()} ${bytes.length} bytes; viewer refused`,
+          expected: 'xlsx for a print user, the desktop refusal otherwise',
+          output: bytes,
+        };
+      },
+    ),
+    C(
+      'image.tag-picture',
+      'T16',
+      'read-only',
+      "G25: MSG_RowColChange (TR_APR_ISU.cs:7135-7177) shows the selected line's tag picture (TAG_IMAGE_DATA by TAG_NO and VCH_SRNO); the approval books show it read only (:5649-5653).",
+      async (ctx) => {
+        const tag = await seedApprovalTag(ctx, 'AIG');
+        const png = Buffer.from(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+          'base64',
+        );
+        await ctx.owner.$executeRawUnsafe(
+          `INSERT INTO "ENTITY_IMAGE"(tenant_id,"CO_CODE","LC_CODE","ENTITY_TYPE","ENTITY_KEY","INSTANCE",
+             "IMAGE_TYPE","MIME_TYPE","IMAGE_SIZE","IMAGE_BYTES","MAIN_USER")
+           VALUES ($1,'01','01','TAG',$2,$3,'T','image/png',$4,$5,'e2e')`,
+          TENANT,
+          tag.tag,
+          tag.serial,
+          png.length,
+          png,
+        );
+        const created = await createIssue(ctx, tag.tag, 'image line');
+        await reopenApproval(created.page, 'issue', created.voucherNo);
+        await label(created.page, 'Pcs line 1').focus();
+        const preview = created.page.getByTestId('approval-image-preview');
+        await preview.waitFor();
+        assert.ok(
+          await preview.evaluate((img) => img.complete && img.naturalWidth === 1),
+          'the tag picture is drawn',
+        );
+        assert.equal(await created.page.getByTestId('entity-image-select').count(), 0);
+        return { observation: `picture of ${tag.tag} shown`, expected: 'read-only tag picture' };
       },
     ),
   ],

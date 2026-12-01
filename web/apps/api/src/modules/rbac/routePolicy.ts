@@ -1,4 +1,9 @@
 import { reportFormForSlug } from '../reports/reportAuthorization.js';
+import {
+  APPROVAL_ISSUE_ROUTES,
+  APPROVAL_PRINT_ROUTES,
+  APPROVAL_RETURN_ROUTES,
+} from './approvalRoutes.js';
 import { getFormEntry } from './formCatalog.js';
 
 export type RouteAction = 'read' | 'create' | 'update' | 'delete' | 'print';
@@ -338,24 +343,13 @@ route('Sales/Bul Sales', [
   'DELETE /bullion-sales/:vchNo',
 ]);
 route('Sales/Tour / Approval Sale', [
-  'POST /tour/issue',
-  'GET /tour/:vchNo',
-  'PUT /tour/:vchNo',
-  'DELETE /tour/:vchNo',
-  'GET /tour/:vchNo/print',
+  ...APPROVAL_ISSUE_ROUTES,
   'POST /tour-sales',
   'GET /tour-sales/:vchNo',
   'PUT /tour-sales/:vchNo',
   'DELETE /tour-sales/:vchNo',
 ]);
-route('Sales/Approval Return', [
-  'GET /tour/:vchNo/lines',
-  'POST /tour/return',
-  'GET /tour/return/:vchNo',
-  'PUT /tour/return/:vchNo',
-  'DELETE /tour/return/:vchNo',
-  'GET /tour/return/:vchNo/print',
-]);
+route('Sales/Approval Return', [...APPROVAL_RETURN_ROUTES]);
 // "Wh Sales" opens TR_WH_SALE on 'WH SALES' (MDI_FORM.cs:8038-8046) and "Rate Cut" on 'RATE CUT' (:8110-8118), each own right.
 route('Sales/Wholesale Sale', [
   'POST /wholesale-sales',
@@ -1289,9 +1283,7 @@ const PRINT_ROUTES = new Set([
   'GET /stock/stock-adjust/:vchNo/print',
   // TR_TAG_OPBL.cs:11477-11479: the tag-opening label print needs the print right.
   'POST /stock/tag-opening/:vchNo/print',
-  // TR_APR_ISU.cs:6712-6717: AprBill needs the selected menu's print right.
-  'GET /tour/:vchNo/print',
-  'GET /tour/return/:vchNo/print',
+  ...APPROVAL_PRINT_ROUTES,
 ]);
 
 const UPDATE_POST_ROUTES = new Set([
