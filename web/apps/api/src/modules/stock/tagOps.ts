@@ -1,4 +1,5 @@
 import { withTxBudget } from '../shared/txBudget.js';
+import { voucherDate } from '../shared/businessClock.js';
 import { formatVoucherNo, nextVoucherNoTx, type VoucherScope } from '../vouchers/numbering.js';
 import { postVoucherTx, reverseVoucherTx, type LedgerLine } from '../posting/posting.js';
 import { resolveLiveTagIdentityTx } from './stock.js';
@@ -108,7 +109,7 @@ export async function tagWeightDiff(
 ): Promise<{ vchNo: number; tags: number; diffFine: number; value: number }> {
   if (!input.lines?.length) throw new TagOpsError('tagWeightDiff: at least one tag line required');
   const tenantId = input.scope.tenantId;
-  const vchDate = input.vchDate ? new Date(input.vchDate) : new Date();
+  const vchDate = voucherDate(input.vchDate);
   const stockAdjAc = input.stockAdjAc ?? DEFAULT_STOCK_ADJ_AC;
   const diffAc = input.diffAc ?? DEFAULT_DIFF_AC;
 

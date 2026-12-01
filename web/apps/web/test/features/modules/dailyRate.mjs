@@ -426,6 +426,32 @@ export const dailyRate = {
         return { observation: `grid order ${ours.join(', ')}`, expected: 'R18, R22, RSV' };
       },
     ),
+    C(
+      'entry.initial-focus-vch-date',
+      'T17',
+      'read-only',
+      'MS_RATE.cs:1718 CurActCtrl = mVchDate, :1725 _Activated sets ActiveControl to it and CLEAR_DATA ends with mVchDate.Focus() (:1749): the screen opens with the cursor in Vch Date (U104)',
+      async (ctx) => {
+        await ensureWorld(ctx);
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await page.goto('/txn/daily-rate');
+        await page.getByRole('heading', { name: 'Rate Master', exact: true }).waitFor();
+        await label(page, 'Touch R22').waitFor();
+        const onDate = () => document.activeElement?.id === 'daily-rate-date';
+        await page.waitForFunction(onDate);
+        await ctx.shot(page, 'daily-rate-1366');
+        // Reached from the sidebar, the clicked link holds the focus; the screen takes it, as the desktop form does.
+        await page.goto('/dashboard');
+        await page.locator('nav a[href="/txn/daily-rate"]').first().click();
+        await page.getByRole('heading', { name: 'Rate Master', exact: true }).waitFor();
+        await page.waitForFunction(onDate);
+        return {
+          observation: 'the cursor is in Vch Date after a load and after the sidebar link',
+          expected: 'focus: Vch Date',
+        };
+      },
+    ),
     notApplicable(
       'branches',
       'T02',

@@ -1,4 +1,5 @@
 import { withTxBudget } from '../shared/txBudget.js';
+import { businessNow, voucherDate } from '../shared/businessClock.js';
 import { formatVoucherNo, nextVoucherNoTx, type VoucherScope } from '../vouchers/numbering.js';
 import {
   assertPeriodOpen,
@@ -848,7 +849,7 @@ export async function issueMfg(
 
   const scope = completeScope(input.scope);
   const tenantId = scope.tenantId;
-  const vchDate = input.vchDate ? new Date(input.vchDate) : new Date();
+  const vchDate = voucherDate(input.vchDate);
   const t = totalsOf(input.lines, {});
 
   const vchNo = await withTxBudget(prisma, tenantId, 'voucher', async (tx: any) => {
@@ -923,7 +924,7 @@ export async function receiveMfg(
 
   const scope = completeScope(input.scope);
   const tenantId = scope.tenantId;
-  const vchDate = input.vchDate ? new Date(input.vchDate) : new Date();
+  const vchDate = voucherDate(input.vchDate);
   const labourAmt = round2(num(input.labourAmt));
   const labourAc = input.labourAc ?? 'LABOUR';
   const creditAc = input.karigarAc ?? input.partyAc;
@@ -1289,7 +1290,7 @@ export async function editMfg(prisma: any, input: MfgLifecycleInput) {
   if (!input.lines?.length) throw new MfgValidationError('at least one line is required');
   const scope = completeScope(input.scope);
   const vchNo = formatVoucherNo(input.vchNo);
-  const requestedDate = input.vchDate ? new Date(input.vchDate) : new Date();
+  const requestedDate = voucherDate(input.vchDate);
   return withTxBudget(prisma, scope.tenantId, 'voucher', async (tx: any) => {
     const prior = await persistedVoucherHeaderTx(tx, {
       table: 'MFG_DATA',
@@ -1428,7 +1429,7 @@ export async function deleteMfg(prisma: any, input: DeleteMfgInput): Promise<{ r
       scope.tenantId,
       h.AC_CODE,
     );
-    const now = new Date();
+    const now = businessNow();
     const base = {
       CO_CODE: scope.coCode,
       LC_CODE: scope.lcCode,

@@ -91,6 +91,7 @@ prints = same content, web layout; keep card/UPI on cash/bank; real data and bin
 | Work order (all remaining items) | `orchestration/LITE-FINISH-PLAN.md` |
 | Per-package briefs, ports, order, recipes | `orchestration/lite-finish/` |
 | Windows builds, Mac tests: who owns what, ID ranges | `orchestration/TWO-MACHINES.md` |
+| Desktop vs web side-by-side lab on the laptop with the real desktop (Win(2)) | `orchestration/DESKTOP-COMPARE.md` |
 | Rules for every AI tool | `AGENTS.md` (Claude Code also reads `CLAUDE.md`; Kiro reads `.kiro/steering/`) |
 | Windows setup | `orchestration/SETUP-WINDOWS.md` |
 | CI pipeline, local fast lane, machine sizing | `orchestration/CI.md` |

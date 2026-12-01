@@ -1,4 +1,5 @@
 import { toIsoDate } from '@datacare/core';
+import { businessToday } from '../shared/businessClock.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import { applyFilters } from './reportFilters.js';
 import type { ReportScope } from './reports.js';
@@ -32,10 +33,8 @@ const boolFlag = (v: unknown, fallback = true): boolean => {
   return !['0', 'false', 'n', 'no', 'all'].includes(s);
 };
 
-const todayIso = (): string => new Date().toISOString().slice(0, 10);
-
 function entryDateRange(s: ReportScope): { fromDate: string; toDate: string } {
-  const fromDate = s.fromDate ?? todayIso();
+  const fromDate = s.fromDate ?? businessToday();
   const toDate = s.toDate ?? fromDate;
   if (fromDate > toDate) {
     const err = new Error('fromDate must be before or equal to toDate');

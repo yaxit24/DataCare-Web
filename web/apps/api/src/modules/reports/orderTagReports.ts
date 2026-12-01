@@ -1,4 +1,5 @@
 import { toIsoDate } from '@datacare/core';
+import { businessToday } from '../shared/businessClock.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import { dateWhere, type ListReport, type ReportScope } from './reports.js';
 import { applyFilters, type ReportFilters } from './reportFilters.js';
@@ -23,7 +24,6 @@ const isoDate = (v: unknown): string | null => {
   const d = v instanceof Date ? v : new Date(String(v));
   return Number.isFinite(d.getTime()) ? d.toISOString().slice(0, 10) : null;
 };
-const todayIso = (): string => new Date().toISOString().slice(0, 10);
 const txt = (v: unknown): string | null => {
   const s = String(v ?? '').trim();
   return s ? s : null;
@@ -278,15 +278,11 @@ export async function orderLotZoom(
   });
 }
 
-const isoToday = (): string => new Date().toISOString().slice(0, 10);
-const firstOfThisMonth = (): string => {
-  const now = new Date();
-  return `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}-01`;
-};
+const firstOfThisMonth = (): string => `${businessToday().slice(0, 7)}-01`;
 
 function deleteDataRange(s: ReportScope): { fromDate: string; toDate: string } {
   const fromDate = s.fromDate ?? firstOfThisMonth();
-  const toDate = s.toDate ?? isoToday();
+  const toDate = s.toDate ?? businessToday();
   if (fromDate > toDate) {
     const err = new Error('fromDate must be before or equal to toDate');
     err.name = 'ReportValidationError';
@@ -296,7 +292,7 @@ function deleteDataRange(s: ReportScope): { fromDate: string; toDate: string } {
 }
 
 function pointAsOf(s: ReportScope): string {
-  return s.toDate ?? isoToday();
+  return s.toDate ?? businessToday();
 }
 
 /** Delete Record Report — `RP_ORDER.cs` with `CurRpt = "Delete Data"`. */
@@ -497,7 +493,7 @@ export async function orderTrackReport(
   } = {},
 ): Promise<ListReport> {
   const fromDate = s.fromDate ?? '2010-01-01';
-  const toDate = s.toDate ?? todayIso();
+  const toDate = s.toDate ?? businessToday();
   const status = String(options.status ?? 'sales-pending')
     .trim()
     .toLowerCase() as OrderTrackStatus;

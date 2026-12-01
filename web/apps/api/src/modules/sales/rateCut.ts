@@ -13,6 +13,13 @@ import {
 import { settleMoneyMetal, type SettlementResult } from './settlement.js';
 import { wholesaleChecksBeforeWrite, wholesaleChecksOnBand } from './wholesaleSaveChecks.js';
 import { releaseRateCutTagsTx } from './rateCutTags.js';
+import { withDesktopDefaults } from './wholesaleLineDefaults.js';
+import {
+  consumeWholesaleLinksTx,
+  consumeWholesaleQuotationTx,
+  lockWholesaleApprovalTagsTx,
+  releaseWholesaleLinksTx,
+} from './wholesaleLinks.js';
 import { buildWholesaleStoneRows } from './wholesaleTagStones.js';
 import {
   companyLabourType,
@@ -37,6 +44,7 @@ import {
 import { assertVoucherVersionTx, requiredVersion, voucherVersionTx } from '../vouchers/version.js';
 import { formatVoucherNo, nextVoucherNoTx, type VoucherScope } from '../vouchers/numbering.js';
 import { nextHiddenVoucherNoTx, voucherTimestamp } from '../vouchers/lifecycle.js';
+import { businessNow, voucherDate } from '../shared/businessClock.js';
 import { assertSavedRateCutTx, persistedHeaderTx } from './rateCutHeader.js';
 import { asStored, krNet } from './wholesaleLineCells.js';
 import {
@@ -552,6 +560,8 @@ export interface RateCutInput {
   ksrFineDr?: number;
   ksrFineCr?: number;
   expectedVersion?: string;
+  /** Wh Sales "Q" (BtnQtion): the WH QUOT voucher this new bill was imported from, consumed by the save (:13360). */
+  quotation?: { coBook?: unknown; vchNo?: unknown };
 }
 
 export interface RateCutResult {
@@ -1986,8 +1996,10 @@ export async function writeRateCut(
   }
   const quotation = options.bookGuard === 'wholesale-quotation';
   const workflow: RateCutWorkflow = options.bookGuard === 'bullion-sale' ? 'bullion' : 'wholesale';
+  // Order and approval links (RATE_CUT_ISU.ISU_*, TR_WH_SALE.cs:13341-13346); a quotation document moves nothing.
+  const links = workflow === 'wholesale' && !quotation;
   const itType: 'G' | 'S' = input.itType === 'S' ? 'S' : 'G';
-  let vchDate = input.vchDate ? new Date(input.vchDate) : new Date();
+  let vchDate = voucherDate(input.vchDate);
   if (Number.isNaN(vchDate.getTime())) {
     throw new RateCutValidationError(`invalid voucher date: ${String(input.vchDate)}`);
   }
@@ -2070,6 +2082,8 @@ export async function writeRateCut(
         await assertDetailsSent(tx, { tenantId, ...key }, issuedInput, input);
       }
       const restores = quotation ? [] : await releaseRateCutTagsTx(tx, tenantId, key);
+      // TR_WH_SALE.cs:13571-13577 on the voucher being replaced: its order and approval links are given back.
+      if (links) await releaseWholesaleLinksTx(tx, tenantId, key);
       if (!quotation) await applyBookingDrawDownTx(tx, tenantId, key, -1);
       await reverseVoucherTx(tx, tenantId, { tables: RATE_CUT_WRITE_TABLES, key });
       if (hiddenVoucherNo) {
@@ -2116,9 +2130,21 @@ export async function writeRateCut(
       mobile: hasValue(input.mobile) ? input.mobile : (party?.mobile ?? input.mobile),
     };
 
-    // Reserve each issued tag instance inside this transaction, then apply the tag's and item's defaults.
+    // Reserve each issued tag instance inside this transaction, then apply the tag's and item's defaults. A tag
+    // imported from an approval is already out on the APR ISU movement: its locked BAR identity is reused.
+    const approvalTags =
+      movesStock && links
+        ? await lockWholesaleApprovalTagsTx(
+            tx,
+            tenantId,
+            key,
+            customer,
+            issuedInput,
+            RateCutValidationError,
+          )
+        : new Map<number, ResolvedTagIdentity>();
     const tags = movesStock
-      ? await reserveIssuedTagsTx(tx, key, issuedInput)
+      ? await reserveIssuedTagsTx(tx, key, issuedInput, approvalTags)
       : issuedInput.map(() => undefined);
     const items = await readItemsTx(tx, tenantId, key.CO_CODE, [
       ...issuedInput.map((line) => String(line.itCode ?? '')),
@@ -2361,6 +2387,10 @@ export async function writeRateCut(
       ],
     });
     if (!quotation) await applyBookingDrawDownTx(tx, tenantId, key, 1);
+    // TR_WH_SALE.cs:13341-13346 (order delivered, approval line billed, tag back from approval), then :13360-13365.
+    if (links) await consumeWholesaleLinksTx(tx, tenantId, key);
+    if (options.bookGuard === 'wholesale-sale' && options.vchNo == null && input.quotation)
+      await consumeWholesaleQuotationTx(tx, tenantId, key, input.quotation, RateCutValidationError);
     return {
       vchNo: no,
       // The metal on the voucher, issued plus received, priced or not.
@@ -2399,84 +2429,6 @@ const RATE_CUT_WRITE_TABLES = [
   'DM_DATA',
 ];
 
-const LABOUR_TYPES = new Set(['G', 'N', 'K', 'P']);
-const RATE_TYPES = new Set(['G', '1', 'K', 'P']);
-
-/**
- * Fill what the desktop grid fills when a tag or item is entered, leaving everything the caller supplied alone.
- *
- * A tag (TR_WH_SALE.cs:10641-10736) brings its weights, ghat %, touch, wastage and stored fine, its counter,
- * design, size, hallmark, karigar and product, its labour basis, labour rate, labour and other amounts, its item
- * rate, rate type, MRP and cost (`KR_COST` → TagCost, col 58). An item (:11109-11116) brings its name, product
- * and rate type. So an API caller can sell a tag by number alone, as the operator does, and the rows carry the
- * desktop's values instead of blanks. The receive grid has no tags and does not save a product (:13255-13320).
- */
-function withDesktopDefaults(
-  line: RateCutLine,
-  side: 'issue' | 'receive',
-  tag: Record<string, unknown> | undefined,
-  item: ItemInfo | undefined,
-): RateCutLine {
-  const out: RateCutLine = { ...line };
-  const text = (value: unknown): string => String(value ?? '').trim();
-  if (tag) {
-    const weighed = line.grossWt != null || line.netWt != null;
-    if (!weighed) {
-      if (tag.ITM_GWT != null) out.grossWt = num(tag.ITM_GWT);
-      if (tag.ITM_NWT != null) out.netWt = num(tag.ITM_NWT);
-      if (line.othWt == null && tag.ITM_OTH_WT != null) out.othWt = num(tag.ITM_OTH_WT);
-    }
-    if (line.pcs == null && tag.ITM_PCS != null) out.pcs = num(tag.ITM_PCS);
-    if (line.ghtPct == null && tag.ITM_GHT_PRC != null) out.ghtPct = num(tag.ITM_GHT_PRC);
-    if (line.touch == null && tag.ITM_TOUCH != null) out.touch = num(tag.ITM_TOUCH);
-    if (line.westPct == null && tag.ITM_WEST_PRC != null) out.westPct = num(tag.ITM_WEST_PRC);
-    // The tag's stored fine stands while the operator changes neither weight nor purity (:10697).
-    if (
-      line.fine == null &&
-      !weighed &&
-      line.touch == null &&
-      line.westPct == null &&
-      line.ghtPct == null &&
-      line.ghtWt == null &&
-      tag.ITM_FINE != null
-    ) {
-      out.fine = num(tag.ITM_FINE);
-    }
-    if (line.lbrRate == null && tag.LBR_RATE != null) out.lbrRate = num(tag.LBR_RATE);
-    if (line.lbrAmt == null && tag.LBR_AMT != null) out.lbrAmt = num(tag.LBR_AMT);
-    if (line.othAmt == null && tag.OTH_AMT != null) out.othAmt = num(tag.OTH_AMT);
-    if (line.rate == null && tag.ITM_RATE != null) out.rate = num(tag.ITM_RATE);
-    if (line.mrp == null && tag.ITM_MRP != null) out.mrp = num(tag.ITM_MRP);
-    if (line.tagCost == null && tag.KR_COST != null) out.tagCost = num(tag.KR_COST);
-    if (!hasValue(line.tblCode) && text(tag.TBL_CODE)) out.tblCode = text(tag.TBL_CODE);
-    if (!hasValue(line.designNo) && text(tag.DESIGN_NO)) out.designNo = text(tag.DESIGN_NO);
-    if (!hasValue(line.itemSize) && text(tag.ITM_SIZE)) out.itemSize = text(tag.ITM_SIZE);
-    if (!hasValue(line.hallmarkId) && text(tag.HM_ID)) out.hallmarkId = text(tag.HM_ID);
-    if (line.hallmarkIdWt == null && tag.HM_ID_WT != null) out.hallmarkIdWt = num(tag.HM_ID_WT);
-    if (!hasValue(line.karigarName) && text(tag.KR_NAME)) out.karigarName = text(tag.KR_NAME);
-    if (!hasValue(line.prCode) && text(tag.PR_CODE)) out.prCode = text(tag.PR_CODE);
-    // The tag's basis replaces the row's company default, a blank one included (:10702, Next23 034/4 saves '').
-    const labourType = text(tag.LBR_TYPE).toUpperCase();
-    if (line.lbrType == null && (labourType === '' || LABOUR_TYPES.has(labourType))) {
-      out.lbrType = labourType as RateCutLine['lbrType'];
-    }
-    const rateType = text(tag.RATE_TYPE).toUpperCase();
-    if (line.rateType == null && RATE_TYPES.has(rateType)) {
-      out.rateType = rateType as RateCutLine['rateType'];
-    }
-  }
-  if (item) {
-    if (!hasValue(line.itemName) && item.name) out.itemName = item.name;
-    if (side === 'issue' && !tag && !hasValue(line.prCode) && item.prCode) {
-      out.prCode = item.prCode;
-    }
-    if (out.rateType == null && RATE_TYPES.has(item.rateType)) {
-      out.rateType = item.rateType as RateCutLine['rateType'];
-    }
-  }
-  return out;
-}
-
 /**
  * Reserve every issued tag instance under its identity lock (`issueTagTx`): a `TAG_STOCK` row is removed, and
  * a `BAR_DETL` tag becomes unavailable through the '-' row this voucher writes. A tag that is not in stock is
@@ -2487,6 +2439,7 @@ async function reserveIssuedTagsTx(
   tx: any,
   key: VoucherKey,
   lines: RateCutLine[],
+  approvalTags: Map<number, ResolvedTagIdentity> = new Map(),
 ): Promise<Array<ResolvedTagIdentity | undefined>> {
   const asked = new Set<string>();
   const reserved = new Set<string>();
@@ -2503,15 +2456,17 @@ async function reserveIssuedTagsTx(
     }
     asked.add(requested);
     const lineItem = String(line.itCode ?? '').trim();
-    const identity = await issueTagTx(tx, {
-      CO_CODE: key.CO_CODE,
-      LC_CODE: key.LC_CODE,
-      TAG_NO: tagNo,
-      ...(Number.isFinite(Number(line.vchSrno)) && line.vchSrno != null
-        ? { VCH_SRNO: Number(line.vchSrno) }
-        : {}),
-      ...(lineItem ? { IT_CODE: lineItem } : {}),
-    });
+    const identity =
+      approvalTags.get(index) ??
+      (await issueTagTx(tx, {
+        CO_CODE: key.CO_CODE,
+        LC_CODE: key.LC_CODE,
+        TAG_NO: tagNo,
+        ...(Number.isFinite(Number(line.vchSrno)) && line.vchSrno != null
+          ? { VCH_SRNO: Number(line.vchSrno) }
+          : {}),
+        ...(lineItem ? { IT_CODE: lineItem } : {}),
+      }));
     const itCode = String(identity.IT_CODE ?? '').trim() || lineItem;
     if (!itCode) {
       throw new RateCutValidationError(
@@ -2657,7 +2612,10 @@ export async function reverseRateCut(
     // Release the booked weight BEFORE the reversal runs: the draw-down joins against
     // RATE_CUT_ISU, and `reverseVoucherTx` deletes those rows. Quotation never consumes a booking.
     if (!quotation) await applyBookingDrawDownTx(tx, tenantId, key, -1);
-    const now = new Date();
+    // TR_WH_SALE.cs:13571-13577: the order lines, approval lines and tags this voucher consumed are given back.
+    if (!quotation && options.bookGuard !== 'bullion-sale')
+      await releaseWholesaleLinksTx(tx, tenantId, key);
+    const now = businessNow();
     const text = (value: unknown, length: number): string =>
       String(value ?? '')
         .trim()

@@ -1,4 +1,5 @@
 import { withTxBudget } from '../shared/txBudget.js';
+import { businessNow, voucherDate } from '../shared/businessClock.js';
 import { formatVoucherNo, nextVoucherNoTx, type VoucherScope } from '../vouchers/numbering.js';
 import {
   resolveBookAccountTx,
@@ -158,7 +159,7 @@ export async function bullionBooking(
     const cashAc = await resolveBullionAccountTx(tx, input.scope, 2, input.cashAc);
     const vchNo = await nextVoucherNoTx(tx, input.scope);
     const key = keyOf(input.scope, vchNo);
-    const vchDate = input.vchDate ? new Date(input.vchDate) : new Date();
+    const vchDate = voucherDate(input.vchDate);
 
     const ledger = buildBookingLedger({
       key,
@@ -197,7 +198,7 @@ export async function bullionBooking(
       TOT_AMT: amount,
       IT_DESC: input.itDesc ?? null,
       EMP_CODE: input.empCode ?? null,
-      ENTRY_TIME: new Date(),
+      ENTRY_TIME: businessNow(),
       DATA_TRFR: 'N',
       DATA_TYPE: 'A',
       MAIN_USER: input.mainUser ?? 'system',
