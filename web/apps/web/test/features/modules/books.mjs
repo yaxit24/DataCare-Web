@@ -2580,18 +2580,18 @@ export const books = {
           const { page } = await ctx.session();
           await openScreen(page);
           const checked = {};
-          for (const code of ['SL', 'PR', 'RCT', 'PAY', 'CON', 'SOR']) {
+          for (const code of ['SL', 'PR', 'RCT', 'PAY', 'CON', 'SOR', 'BKR', 'BKP']) {
             const stored = (await slotRows(ctx, code)).map((s) => [s.sr, s.ac]);
             const shown = (await (await page.request.get(`/api${API}/${code}`)).json()).slots
               .filter((s) => stored.some(([sr]) => sr === s.srNo))
               .map((s) => [s.srNo, s.acCode]);
             assert.deepEqual(shown, stored, code);
-            checked[code] = stored.length;
+            checked[code] = stored.map(([sr, ac]) => `${sr} ${ac}`).join(', ');
           }
-          return {
-            observation: `provisioned books reopen with their slots: ${JSON.stringify(checked)}`,
-            expected: 'unchanged slots',
-          };
+          // B117: the provisioned bank books carry slot 3, the bank charges account (Ac_Ledr.cs:597, :609).
+          for (const book of ['BKR', 'BKP'])
+            assert.equal(checked[book], '1 BANK, 2 KASAR, 3 BANKCHRG', book);
+          return { observation: JSON.stringify(checked), expected: 'unchanged slots' };
         }),
     ),
     blocked(

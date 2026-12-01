@@ -160,7 +160,10 @@
         "web/packages/core/src/cashGridTotals.ts",
         "web/apps/api/src/modules/finance/batchReceipt.ts",
         "web/apps/api/src/modules/finance/lifecycle.ts",
-        "web/apps/api/src/modules/vouchers/list.ts"
+        "web/apps/api/src/modules/vouchers/list.ts",
+        "web/apps/web/components/CashBankChequeBoxes.tsx",
+        "web/apps/web/lib/cashBankDelete.ts",
+        "web/apps/api/src/modules/ops/seedBookSlots.ts"
       ]
     },
     "contraEntry": {
@@ -334,7 +337,8 @@
         "web/apps/api/src/modules/masters/booksMaster.ts",
         "web/apps/api/src/modules/masters/bookTemplates.ts",
         "web/apps/api/src/routes/booksMaster.ts",
-        "web/apps/api/src/modules/ops/seedCompany.ts"
+        "web/apps/api/src/modules/ops/seedCompany.ts",
+        "web/apps/api/src/modules/ops/seedBookSlots.ts"
       ]
     },
     "productMaster": {
