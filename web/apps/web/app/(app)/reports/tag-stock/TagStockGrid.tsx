@@ -37,6 +37,7 @@ export function TagStockGrid({
   onSelect,
   onOpen,
   gridRef,
+  testId = 'tag-stock-grid',
 }: {
   columns: TagStockColumn[];
   rows: TagStockRow[];
@@ -45,6 +46,8 @@ export function TagStockGrid({
   /** Double click on a row: the desktop opens the row's voucher (RP_TAG.cs:8917). */
   onOpen?: (i: number) => void;
   gridRef: RefObject<HTMLDivElement | null>;
+  /** The data checks show their own grid under another id, so a case reads the right one. */
+  testId?: string;
 }) {
   const totals = footerTotals(columns, rows);
   const num = (c: TagStockColumn) => c.kind === 'int' || c.kind === 'wt' || c.kind === 'amt';
@@ -54,7 +57,7 @@ export function TagStockGrid({
       style={{ overflow: 'auto', maxHeight: '60vh' }}
       ref={gridRef}
       tabIndex={0}
-      data-testid="tag-stock-grid"
+      data-testid={testId}
     >
       <table className="grid">
         <thead>

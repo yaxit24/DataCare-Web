@@ -1084,6 +1084,8 @@ route('Reports/Tag-Stock Report', [
   'GET /reports/tag-stock/print',
   'GET /reports/tag-stock/sizes',
   'GET /reports/tag-stock/zoom',
+  // WP-R1 (G56): Zero Tag Id and Tag Less 2 Time, the two data checks of the form's difference panel.
+  'GET /reports/tag-stock/checks',
 ]);
 // WP-16: the RP_STOCK Stock Report screen, its drill-down and exports (routes/stockReport.ts), its own rights key.
 route('Reports/Stock Report', [

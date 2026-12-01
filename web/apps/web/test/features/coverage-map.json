@@ -241,7 +241,11 @@
         "web/apps/web/app/(app)/reports/tag-stock/dateText.ts",
         "web/apps/api/src/modules/reports/tagStock.ts",
         "web/apps/api/src/modules/reports/tagStockColumns.ts",
-        "web/apps/api/src/routes/tagStock.ts"
+        "web/apps/api/src/routes/tagStock.ts",
+        "web/apps/web/app/(app)/reports/tag-stock/types.ts",
+        "web/apps/api/src/modules/reports/tagStockChecks.ts",
+        "web/apps/api/src/modules/reports/tagStockCounterPrint.ts",
+        "web/apps/api/src/modules/reports/tagStockPrint.ts"
       ]
     },
     "tagOpening": {

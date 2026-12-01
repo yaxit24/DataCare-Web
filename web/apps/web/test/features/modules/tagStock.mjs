@@ -508,6 +508,38 @@ const tagStockCases = [
     },
   ),
   C(
+    'entry.no-location-box',
+    'T01',
+    'read-only',
+    'RP_TAG.cs:3311, :3701 tLcCode is visible only when DC_Main.MsLcBoxShow; MS_OPNCOMP.cs:1417-1428 sets it for edition E with several locations signed in at the head office, so Lite never shows it (U128)',
+    async (ctx) => {
+      const { page } = await ctx.session();
+      const calls = [];
+      page.on('request', (r) => {
+        const url = new URL(r.url());
+        if (url.pathname === '/api/reports/tag-stock') calls.push(url);
+      });
+      await openScreen(page);
+      assert.equal(await page.locator('#ts-location').count(), 0, 'no Location box');
+      assert.equal(await page.getByLabel('Location', { exact: true }).count(), 0);
+      await setDates(page, iso(4, 1), iso(5, 31));
+      await runMode(page, 'Stock Tag', 'stock');
+      assert.equal(calls.length, 1);
+      assert.equal(
+        calls[0].searchParams.has('lcCode'),
+        false,
+        "the screen never names a location: the session location is the server's",
+      );
+      assert.equal(await page.locator('.msg.err').count(), 0, 'no error, so no raw scope code');
+      // The Book selector the desktop keeps next to it is still there.
+      await page.getByLabel('Book', { exact: true }).waitFor();
+      return {
+        observation: 'no Location box; the report request carries no lcCode; no error text',
+        expected: { locationBox: 0, lcCodeParam: false },
+      };
+    },
+  ),
+  C(
     'entry.summ-relabel',
     'T01',
     'read-only',
@@ -1060,15 +1092,9 @@ const tagStockCases = [
         await page.getByTestId('tag-stock-grid').locator('tbody tr').first().dblclick();
         await page.waitForTimeout(800);
         assert.match(new URL(page.url()).pathname, /\/reports\/tag-stock/);
-        await page.getByLabel('RptType', { exact: true }).selectOption('tag');
-        await page.getByLabel('TagNo', { exact: true }).fill(tags[0]);
-        await runMode(page, 'Stock Tag', 'stock');
-        // The Location box now names another location than the session's (RP_TAG.cs:8920 tLcCode.Text != MLc_code).
-        await page.locator('#ts-location').fill('L2');
-        await page.getByTestId('tag-stock-grid').locator('tbody tr').first().dblclick();
-        await page.waitForTimeout(800);
-        assert.match(new URL(page.url()).pathname, /\/reports\/tag-stock/);
-        rights.push('Tag Summ and a second location open nothing');
+        // RP_TAG.cs:8920 also refuses a Location box that names another location than the session's; Lite has no such
+        // box (U128, case entry.no-location-box), so every row belongs to the session location.
+        rights.push('Tag Summ opens nothing');
 
         // Rights: the clerk may run Tag Stock; the Sale menu is denied (explicit N), then Tag Cancel has no row.
         const sub = async (menu, view) =>
@@ -1195,7 +1221,7 @@ const tagStockCases = [
     'output.print-window',
     'T16',
     'output',
-    'RP_TAG.cs:8578-8754 BtnPrint_Click and :8755-8897 BtnSumm_Click: the print window is titled "Tag Wise Stock As on Date " + From + " To " + To (:8696, :8626-8635, branch prefix with the location), lists the grid columns and the footer totals; Summ asks "Product Wise Group Report" and prints TagStkSummRpt (Yes) or TagStkItemSumRpt (No)',
+    'RP_TAG.cs:8578-8754 BtnPrint_Click and :8755-8897 BtnSumm_Click: the print window is titled "Tag Wise Stock As on Date " + From + " To " + To (:8696, :8626-8635; the "Branch - <location> " prefix only with the Location box, :8625, which Lite does not show), lists the grid columns and the footer totals; Summ asks "Product Wise Group Report" and prints TagStkSummRpt (Yes) or TagStkItemSumRpt (No)',
     async (ctx) => {
       const { page } = await ctx.session();
       const seed = await seedB(ctx);
@@ -1228,7 +1254,7 @@ const tagStockCases = [
       const printed = await read(popup);
       assert.equal(
         printed.title,
-        `Branch - 01 Tag Wise Stock As on Date ${ui(iso(4, 1))} To ${ui(iso(5, 31))}`,
+        `Tag Wise Stock As on Date ${ui(iso(4, 1))} To ${ui(iso(5, 31))}`,
       );
       assert.equal(printed.template, 'TagStkRpt');
       assert.deepEqual(printed.heads, grid.heads);
@@ -1254,7 +1280,7 @@ const tagStockCases = [
       ]);
       const product = await read(yes);
       assert.equal(product.template, 'TagStkSummRpt');
-      assert.match(product.title, /^Branch - 01 Tag Wise Stock Summary As on Date /);
+      assert.match(product.title, /^Tag Wise Stock Summary As on Date /);
       assert.equal(product.heads[0], 'Product');
       await yes.close();
       page.removeAllListeners('dialog');
@@ -1280,6 +1306,292 @@ const tagStockCases = [
           ),
         ),
       };
+    },
+  ),
+  C(
+    'output.counter-print',
+    'T16',
+    'output',
+    'RP_TAG.cs:3254-3330 BtnDelete_Click (caption Counter, :2336): after "\'Yes\' Then Counter Wise Summ Report?" Yes prints CntrTagSumRpt, No CntrTagStkRpt, titled "Counter Wise Tag Stock As on Date " + From + " To " + To; the rows of the grid, grouped by counter (TABLE_NAME), product (PR_NAME) and item, with Tag Pcs (1 per tag), Item Pcs, Gross Wt, Net Wt and the item, product, counter and report totals (G56)',
+    async (ctx) => {
+      const { page } = await ctx.session();
+      const seed = await seedB(ctx);
+      await ctx.owner.$executeRawUnsafe(
+        `INSERT INTO "TABLE_MAST"(tenant_id,"CO_CODE","LC_CODE","TABLE_CODE","TABLE_NAME")
+         VALUES ($1,'01','01','C1','TS COUNTER ONE'),($1,'01','01','C2','TS COUNTER TWO')`,
+        TENANT,
+      );
+      try {
+        await openScreen(page);
+        await setDates(page, iso(4, 1), iso(5, 31));
+        await filterRows(page, seed.prefix);
+        await runMode(page, 'Stock Tag', 'stock');
+        // Tags 1, 2 and 5 sit in counter C1 (item TS1), tag 7 in C2 (item TS2): the rows the grid shows.
+        const shown = inStock(seed, iso(5, 31));
+        const inCounter = (c) => shown.filter((t) => t.ctr === c);
+        const sums = (rows) => ({
+          tags: rows.length,
+          pcs: sumOf(rows, 'pcs'),
+          gross: sumOf(rows, 'gwt'),
+          net: sumOf(rows, 'nwt'),
+        });
+        const read = async (popup) => {
+          await popup.waitForURL(/\/api\/reports\/tag-stock\/print/);
+          await popup.getByTestId('print-title').waitFor();
+          return popup.evaluate(() => ({
+            template: document.body.dataset.template,
+            title: document.querySelector('[data-testid="print-title"]').textContent,
+            heads: [...document.querySelectorAll('thead th')].map((th) => th.textContent.trim()),
+            rows: [...document.querySelectorAll('tbody tr')].map((tr) => ({
+              kind: tr.dataset.row,
+              cells: [...tr.querySelectorAll('th,td')].map((c) => c.textContent.trim()),
+            })),
+          }));
+        };
+        const answer = async (yes) => {
+          const questions = [];
+          page.removeAllListeners('dialog');
+          page.on('dialog', async (dialog) => {
+            questions.push(dialog.message());
+            await (yes ? dialog.accept() : dialog.dismiss());
+          });
+          const [popup] = await Promise.all([
+            page.waitForEvent('popup'),
+            page.getByRole('button', { name: 'Counter', exact: true }).click(),
+          ]);
+          const doc = await read(popup);
+          await popup.close();
+          return { doc, questions };
+        };
+        const title = `Counter Wise Tag Stock As on Date ${ui(iso(4, 1))} To ${ui(iso(5, 31))}`;
+        // No: the detail print.
+        const detail = await answer(false);
+        assert.deepEqual(detail.questions, ["'Yes' Then Counter Wise Summ Report?"]);
+        assert.equal(detail.doc.template, 'CntrTagStkRpt');
+        assert.equal(detail.doc.title, title);
+        assert.deepEqual(detail.doc.heads, [
+          'TagNo',
+          'Design',
+          'Size',
+          'Item Name',
+          'Tag Pcs',
+          'Item Pcs',
+          'Gross Wt',
+          'Net Wt',
+        ]);
+        const tagRows = detail.doc.rows.filter((r) => r.kind === 'tag');
+        assert.deepEqual(
+          tagRows.map((r) => r.cells[0]).sort(),
+          shown.map((t) => t.tag).sort(),
+          'every tag of the grid prints once',
+        );
+        const kinds = detail.doc.rows.map((r) => r.kind);
+        assert.equal(kinds.filter((k) => k === 'counter').length, 2);
+        const c1 = detail.doc.rows.find(
+          (r) => r.kind === 'counter-total' && /TS COUNTER ONE/.test(r.cells[0]),
+        );
+        const one = sums(inCounter('C1'));
+        assert.deepEqual(c1.cells.slice(1), [
+          String(one.tags),
+          String(one.pcs),
+          one.gross.toFixed(3),
+          one.net.toFixed(3),
+        ]);
+        const grand = sums(shown);
+        const total = detail.doc.rows.find((r) => r.kind === 'grand-total');
+        assert.deepEqual(total.cells.slice(1), [
+          String(grand.tags),
+          String(grand.pcs),
+          grand.gross.toFixed(3),
+          grand.net.toFixed(3),
+        ]);
+        assert.ok(
+          detail.doc.rows.some(
+            (r) => r.kind === 'product-total' && /TS Rings TOTAL :/.test(r.cells[0]),
+          ),
+        );
+        // Yes: the summary print has the product lines and no tags.
+        const summary = await answer(true);
+        assert.equal(summary.doc.template, 'CntrTagSumRpt');
+        assert.equal(summary.doc.title, title);
+        assert.equal(summary.doc.rows.filter((r) => r.kind === 'tag').length, 0);
+        const rings = summary.doc.rows.find(
+          (r) => r.kind === 'product' && /TS Rings/.test(r.cells[0]),
+        );
+        assert.deepEqual(rings.cells.slice(1), [
+          String(one.tags),
+          String(one.pcs),
+          one.gross.toFixed(3),
+          one.net.toFixed(3),
+        ]);
+        page.removeAllListeners('dialog');
+        page.on('dialog', (dialog) => void dialog.accept());
+        return {
+          observation: `Counter prints ${tagRows.length} tags in ${detail.doc.rows.filter((r) => r.kind === 'counter').length} counters (${detail.doc.template}); the summary is ${summary.doc.template}`,
+          expected: { detail: 'CntrTagStkRpt', summary: 'CntrTagSumRpt', title },
+          output: Buffer.from(
+            detail.doc.rows.map((r) => `${r.kind}: ${r.cells.join(' | ')}`).join('\n'),
+          ),
+        };
+      } finally {
+        await ctx.owner.$executeRawUnsafe(
+          `DELETE FROM "TABLE_MAST" WHERE tenant_id=$1 AND "TABLE_CODE" IN ('C1','C2') AND "TABLE_NAME" LIKE 'TS COUNTER%'`,
+          TENANT,
+        );
+      }
+    },
+  ),
+  C(
+    'check.zero-tag-id',
+    'T03',
+    'read-only',
+    'RP_TAG.cs:10165-10185 chkZeroId_Click: the year rows of the session location whose tag id (VCH_SRNO) is 0, shown in the form grid (G56); the box sits in the difference panel (:2827)',
+    async (ctx) => {
+      const { page } = await ctx.session();
+      const seed = await seedB(ctx, { only: ['1'] });
+      const zero = `${seed.prefix}Z0`;
+      await ctx.owner.$executeRawUnsafe(
+        `INSERT INTO "MAIN_STOCK"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","VCH_DATE","VCH_TYPE",
+           "BOOK_NAME","IT_CODE","TAG_NO","TBL_CODE","ITM_SIGN","ITM_PCS","ITM_GWT","ITM_NWT","VCH_SRNO")
+         VALUES ($1,'01','01',$2,'TOP','0Z000',$3::date,'TO','TAG OPENING','TS1',$4,'C1','+',1,1.5,1.2,0)`,
+        TENANT,
+        YEAR,
+        iso(4, 6),
+        zero,
+      );
+      try {
+        await openScreen(page);
+        await page.getByRole('button', { name: 'Checks', exact: true }).click();
+        const panel = page.getByTestId('tag-stock-checks');
+        await panel.waitFor();
+        const [response] = await Promise.all([
+          page.waitForResponse(
+            (r) => new URL(r.url()).pathname === '/api/reports/tag-stock/checks',
+          ),
+          panel.getByLabel('Zero Tag Id', { exact: true }).check(),
+        ]);
+        assert.equal(response.status(), 200, await response.text());
+        assert.equal(new URL(response.url()).searchParams.get('check'), 'zero-tag-id');
+        const grid = page.getByTestId('tag-stock-check-grid');
+        await grid.waitFor();
+        const heads = await grid.locator('thead th').allInnerTexts();
+        assert.ok(heads.includes('TagNo') && heads.includes('TagId'));
+        const rows = await grid
+          .locator('tbody tr')
+          .evaluateAll((trs) =>
+            trs.map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent.trim())),
+          );
+        const mine = rows.filter((r) => r[heads.indexOf('TagNo')] === zero);
+        assert.equal(mine.length, 1, 'the id-0 row of the case is listed once');
+        assert.equal(mine[0][heads.indexOf('TagId')], '0');
+        // The tag with a real id is not on the list.
+        assert.ok(
+          rows.every((r) => r[heads.indexOf('TagNo')] !== seed.tags[0].tag),
+          'a tag with an id is not listed',
+        );
+        // The report grid is replaced while the check shows, and comes back when the box is cleared.
+        assert.equal(await page.getByTestId('tag-stock-grid').count(), 0);
+        await panel.getByLabel('Zero Tag Id', { exact: true }).uncheck();
+        await grid.waitFor({ state: 'detached' });
+        return {
+          observation: `Zero Tag Id lists ${zero} with TagId 0 and not ${seed.tags[0].tag}`,
+          expected: { listed: zero },
+        };
+      } finally {
+        await ctx.owner.$executeRawUnsafe(
+          `DELETE FROM "MAIN_STOCK" WHERE tenant_id=$1 AND "TAG_NO"=$2`,
+          TENANT,
+          zero,
+        );
+      }
+    },
+  ),
+  C(
+    'check.tag-less-twice',
+    'T03',
+    'read-only',
+    'RP_TAG.cs:9634-9645 chkDoubelTag_Click and :3154-3262 Dgv_Adj_Feel: a tag whose "-" movement appears twice, approvals not counted, listed row by row with Sr, TagNo, TagId, Book, BookName, VchNo, VchDate, RowSr, ItCode, TblCode and GrWt (G56)',
+    async (ctx) => {
+      const { page } = await ctx.session();
+      const seed = await seedB(ctx, { only: ['1'] });
+      const twice = `${seed.prefix}W1`;
+      const once = `${seed.prefix}W2`;
+      const id = 930000000000 + caseNo * 1000;
+      const move = (tag, tagId, sign, book, vchNo, date, bookName) =>
+        ctx.owner.$executeRawUnsafe(
+          `INSERT INTO "MAIN_STOCK"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","VCH_DATE","VCH_TYPE",
+             "BOOK_NAME","IT_CODE","TAG_NO","TBL_CODE","ITM_SIGN","ITM_PCS","ITM_GWT","ITM_NWT","VCH_SRNO")
+           VALUES ($1,'01','01',$2,$3,$4,1,$5::date,'X',$6,'TS1',$7,'C1',$8,1,3,2.5,$9::float8)`,
+          TENANT,
+          YEAR,
+          book,
+          vchNo,
+          date,
+          bookName,
+          tag,
+          sign,
+          tagId,
+        );
+      await move(twice, id + 1, '+', 'TOP', 'W0000', iso(4, 5), 'TAG OPENING');
+      await move(twice, id + 1, '-', 'SL', 'W0001', iso(4, 20), 'SALES');
+      await move(twice, id + 1, '-', 'SL', 'W0002', iso(4, 21), 'SALES');
+      await move(once, id + 2, '+', 'TOP', 'W0003', iso(4, 5), 'TAG OPENING');
+      await move(once, id + 2, '-', 'SL', 'W0004', iso(4, 22), 'SALES');
+      try {
+        await openScreen(page);
+        await page.getByRole('button', { name: 'Checks', exact: true }).click();
+        const panel = page.getByTestId('tag-stock-checks');
+        const [response] = await Promise.all([
+          page.waitForResponse(
+            (r) => new URL(r.url()).pathname === '/api/reports/tag-stock/checks',
+          ),
+          panel.getByLabel('Tag Less 2 Time', { exact: true }).check(),
+        ]);
+        assert.equal(response.status(), 200, await response.text());
+        const grid = page.getByTestId('tag-stock-check-grid');
+        await grid.waitFor();
+        const heads = await grid.locator('thead th').allInnerTexts();
+        assert.deepEqual(heads, [
+          'Sr',
+          'TagNo',
+          'TagId',
+          'Book',
+          'BookName',
+          'VchNo',
+          'VchDate',
+          'RowSr',
+          'ItCode',
+          'TblCode',
+          'GrWt',
+        ]);
+        const rows = await grid
+          .locator('tbody tr')
+          .evaluateAll((trs) =>
+            trs.map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent.trim())),
+          );
+        const mine = rows.filter((r) => r[1].startsWith(seed.prefix));
+        assert.deepEqual(
+          mine.map((r) => [r[1], r[5], r[10]]),
+          [
+            [twice, 'W0001', '3.000'],
+            [twice, 'W0002', '3.000'],
+          ],
+          'only the tag that left twice, one row per "-" movement',
+        );
+        assert.equal(mine[0][2], String(id + 1));
+        assert.equal(mine[0][3], 'SL');
+        return {
+          observation: `Tag Less 2 Time lists ${twice} twice and not ${once}`,
+          expected: { rows: 2 },
+        };
+      } finally {
+        await ctx.owner.$executeRawUnsafe(
+          `DELETE FROM "MAIN_STOCK" WHERE tenant_id=$1 AND "TAG_NO" IN ($2,$3)`,
+          TENANT,
+          twice,
+          once,
+        );
+      }
     },
   ),
   C(
@@ -1750,8 +2062,12 @@ export const tagStock = {
     'web/apps/web/app/(app)/reports/tag-stock/TagStockGrid.tsx',
     'web/apps/web/app/(app)/reports/tag-stock/useTagStock.ts',
     'web/apps/web/app/(app)/reports/tag-stock/dateText.ts',
+    'web/apps/web/app/(app)/reports/tag-stock/types.ts',
     'web/apps/api/src/modules/reports/tagStock.ts',
     'web/apps/api/src/modules/reports/tagStockColumns.ts',
+    'web/apps/api/src/modules/reports/tagStockChecks.ts',
+    'web/apps/api/src/modules/reports/tagStockCounterPrint.ts',
+    'web/apps/api/src/modules/reports/tagStockPrint.ts',
     'web/apps/api/src/routes/tagStock.ts',
     'web/apps/web/test/features/modules/tagStock.mjs',
   ],

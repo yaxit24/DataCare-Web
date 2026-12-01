@@ -204,8 +204,9 @@ describe('route policy registry', () => {
     // WP-X1F (B100) adds the Sales Invoice tax help and new-bill default GET /sales/taxes: 856.
     // WP-T4 adds the Wh Sales order-tag, approval and quotation helps and imports and the F1 touch master: 862.
     // WP-R1 adds the Ledger Report form defaults and its voucher zoom (GET /reports/account-ledger/defaults, /zoom): 864.
-    expect(routes).toHaveLength(864);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(864);
+    // WP-R1 (G56) adds the Tag Stock data checks (GET /reports/tag-stock/checks): 865.
+    expect(routes).toHaveLength(865);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(865);
 
     const policies = routes.map((route) => ({
       ...route,
