@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { businessToday } from '../fixtures/businessClock.mjs';
 import {
   BARE,
   base,
@@ -21,17 +22,9 @@ import {
  * (packages/core/test/fiscalYear.test.ts) and, with an injected instant and zone, by masterSaveFidelity.db.test.ts.
  */
 
-/** The shop's today (year, month) as the server reads it: BUSINESS_TIME_ZONE, else PRINT_TIME_ZONE, else Asia/Kolkata. */
+/** The shop's today (year, month): the cases' business clock, which is the API's (fixtures/businessClock.mjs). */
 function shopToday() {
-  const zone =
-    process.env.BUSINESS_TIME_ZONE?.trim() || process.env.PRINT_TIME_ZONE?.trim() || 'Asia/Kolkata';
-  const text = new Intl.DateTimeFormat('en-CA', {
-    timeZone: zone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(new Date());
-  const [year, month] = text.split('-').map(Number);
+  const [year, month] = businessToday().split('-').map(Number);
   return { year, month };
 }
 
