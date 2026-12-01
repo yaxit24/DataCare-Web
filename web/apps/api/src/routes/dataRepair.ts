@@ -8,6 +8,7 @@ import {
 import '../modules/utilities/dataRepairOps.js';
 import { accountCheck, accountRefreshFamilies } from '../modules/utilities/accountRefresh.js';
 import { stockAreaList, stockCheck } from '../modules/utilities/stockRefresh.js';
+import { undoAuthorityFor, undoRun } from '../modules/utilities/dataRefreshUndo.js';
 
 interface DataRepairRouteDeps {
   prisma: any;
@@ -251,6 +252,52 @@ export function registerDataRepairRoutes(app: FastifyInstance, deps: DataRepairR
       coCode: s.coCode,
       operationIds: [...SIX],
     });
-    return { runs };
+    // What undoing a run asks for, published up front like the authority of an apply.
+    return {
+      runs: runs.map((run: any) =>
+        run.can_undo
+          ? {
+              ...run,
+              undo_authority: undoAuthorityFor(String(run.operation_id), {
+                tenantId: s.tenantId,
+                coCode: String(run.co_code),
+              }),
+            }
+          : run,
+      ),
+    };
+  });
+
+  // Undo of an applied run of the session's company: the rows the repair replaced are put back, all or nothing.
+  app.post('/utilities/data-refresh/runs/:runId/undo', auth as any, async (req, reply) => {
+    if (!guard(req, reply, 'print')) return;
+    const scope = sess(req);
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    try {
+      const result = await undoRun(prisma, String((req.params as any).runId), scopeOf(req), {
+        operator: scope.sub ?? 'unknown',
+        loginCoCode: scope.loginCoCode,
+        reason: body.reason ? String(body.reason) : undefined,
+        confirmation: body.confirmation ? String(body.confirmation) : undefined,
+        operatorPassword: body.operatorPassword ? String(body.operatorPassword) : undefined,
+        backupReference: body.backupReference ? String(body.backupReference) : undefined,
+      });
+      return reply.code(200).send(result);
+    } catch (error: any) {
+      if (error?.name === 'RepairError') {
+        const status =
+          error.code === 'run-not-found'
+            ? 404
+            : error.code === 'reauthentication-required' || error.code === 'reauthentication-failed'
+              ? 403
+              : error.code === 'already-undone' || error.code === 'changed-since'
+                ? 409
+                : 400;
+        return reply
+          .code(status)
+          .send({ error: 'RepairError', code: error.code, message: error.message });
+      }
+      throw error;
+    }
   });
 }

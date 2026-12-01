@@ -1,0 +1,300 @@
+import { createHash } from 'node:crypto';
+import { assertPeriodOpen } from '../posting/posting.js';
+import { withTxBudget } from '../shared/txBudget.js';
+import { ACCOUNT_REFRESH_TABLES } from './accountRefresh.js';
+import {
+  authorityFor,
+  diff,
+  getRepair,
+  registerUndoAdapter,
+  RepairError,
+  requireBackupReference,
+  requireReason,
+  requireReauthentication,
+  undoAdapterFor,
+  type RepairScope,
+  type RepairTableDiff,
+} from './dataRepair.js';
+
+/**
+ * Undo of an applied Data Refresh run (WP-D3, G48). The desktop's refresh has no undo; the web's repairs keep the rows
+ * they replaced on the run record (`before_rows`), so an applied run can be put back.
+ *
+ * Safety: an undo restores a voucher only if it still carries what the repair wrote. The apply fingerprints those rows
+ * in its own transaction (`after_marks`); a voucher saved, edited or reconciled since no longer matches, and then the
+ * whole undo is refused rather than overwriting newer work. An undo is a new run (state `undone`, linked by
+ * `undoes_run_id`), so the applied run stays on the ledger untouched, and a run can be undone once.
+ *
+ * Which runs: the Account repairs (a voucher's ledger, day book and GST rows) and Approval Adj (two flags). Field Update
+ * and Image Data keep no before-image and are not undoable.
+ */
+
+const sha = (value: unknown): string =>
+  createHash('sha256').update(JSON.stringify(value)).digest('hex');
+const q = (id: string): string => '"' + id.replace(/[^A-Za-z0-9_]/g, '') + '"';
+
+// ---- Account families: a voucher's posting rows ---------------------------------------------------------------------
+
+interface VoucherBefore {
+  coBook: string;
+  vchNo: string;
+  rows: Record<string, Array<Record<string, unknown>>>;
+}
+interface VoucherMark {
+  coBook: string;
+  vchNo: string;
+  hashes: Record<string, string>;
+}
+
+const VOUCHER_WHERE = `tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4 AND "CO_BOOK"=$5 AND "VCH_NO"=$6`;
+const voucherParams = (scope: RepairScope, v: { coBook: string; vchNo: string }) => [
+  scope.tenantId,
+  scope.coCode,
+  scope.lcCode,
+  scope.coYear,
+  v.coBook,
+  v.vchNo,
+];
+
+async function currentRowsTx(
+  tx: any,
+  table: string,
+  scope: RepairScope,
+  v: { coBook: string; vchNo: string },
+  lock = false,
+): Promise<Array<Record<string, unknown>>> {
+  const rows: Array<{ r: Record<string, unknown> }> = await tx.$queryRawUnsafe(
+    `SELECT to_jsonb(t) AS r FROM ${q(table)} t WHERE ${VOUCHER_WHERE} ORDER BY to_jsonb(t)::text${lock ? ' FOR UPDATE' : ''}`,
+    ...voucherParams(scope, v),
+  );
+  return rows.map((row) => row.r);
+}
+
+const vouchersOf = (beforeRows: unknown): VoucherBefore[] =>
+  Array.isArray(beforeRows) ? (beforeRows as VoucherBefore[]) : [];
+
+registerUndoAdapter({
+  handles: (operationId) => operationId.startsWith('data-refresh-account-'),
+  async capture(tx, scope, beforeRows) {
+    const marks: VoucherMark[] = [];
+    for (const v of vouchersOf(beforeRows)) {
+      const hashes: Record<string, string> = {};
+      for (const { table } of ACCOUNT_REFRESH_TABLES)
+        hashes[table] = sha(await currentRowsTx(tx, table, scope, v));
+      marks.push({ coBook: v.coBook, vchNo: v.vchNo, hashes });
+    }
+    return { kind: 'voucher-postings', marks };
+  },
+  async restore(tx, scope, run) {
+    const before = vouchersOf(run.beforeRows);
+    const marks = ((run.afterMarks as { marks?: VoucherMark[] } | null)?.marks ??
+      []) as VoucherMark[];
+    // One Account repair per company at a time, as the apply takes it.
+    await tx.$executeRawUnsafe(
+      'SELECT pg_advisory_xact_lock(hashtext($1))',
+      `account-refresh:${scope.tenantId}:${scope.coCode}`,
+    );
+    const changed: string[] = [];
+    for (const v of before) {
+      const mark = marks.find((m) => m.coBook === v.coBook && m.vchNo === v.vchNo);
+      let same = Boolean(mark);
+      for (const { table } of ACCOUNT_REFRESH_TABLES) {
+        const rows = await currentRowsTx(tx, table, scope, v, true);
+        if (!mark || sha(rows) !== mark.hashes[table]) same = false;
+      }
+      if (!same) changed.push(`${v.coBook}/${v.vchNo}`);
+    }
+    if (changed.length)
+      throw new RepairError(
+        'changed-since',
+        `These vouchers were changed after the repair, so it cannot be undone: ${changed.slice(0, 10).join(', ')}${changed.length > 10 ? ` and ${changed.length - 10} more` : ''}.`,
+      );
+    const counts = new Map<string, RepairTableDiff>();
+    for (const v of before) {
+      const date = ACCOUNT_REFRESH_TABLES.map((t) => v.rows[t.table]?.[0]?.VCH_DATE).find(Boolean);
+      if (date)
+        await assertPeriodOpen(tx, scope.tenantId, {
+          ledger: { table: 'AC_DATA', lines: [{ CO_CODE: scope.coCode, VCH_DATE: date }] },
+        });
+      for (const { table } of ACCOUNT_REFRESH_TABLES) {
+        const removed: number = await tx.$executeRawUnsafe(
+          `DELETE FROM ${q(table)} WHERE ${VOUCHER_WHERE}`,
+          ...voucherParams(scope, v),
+        );
+        const rows = v.rows[table] ?? [];
+        if (rows.length)
+          await tx.$executeRawUnsafe(
+            `INSERT INTO ${q(table)} SELECT * FROM jsonb_populate_recordset(NULL::${q(table)}, $1::jsonb)`,
+            JSON.stringify(rows),
+          );
+        const d = counts.get(table) ?? diff(table, {});
+        d.delete += removed;
+        d.insert += rows.length;
+        counts.set(table, d);
+      }
+    }
+    return [...counts.values()];
+  },
+});
+
+// ---- Approval Adj: the value of one or two columns per row ----------------------------------------------------------
+
+export interface ValueImage {
+  kind: 'columns';
+  table: string;
+  column: string;
+  /** Row id, the value before the repair, and the value the repair wrote. */
+  rows: Array<{ id: string; was: string | null; now: string | null }>;
+}
+
+const IMAGE_TABLES = new Set(['APR_DETL', 'BAR_DETL']);
+const IMAGE_COLUMNS = new Set(['ISU_REC', 'APR_ISU']);
+
+registerUndoAdapter({
+  handles: (operationId) => operationId === 'approval-reconcile',
+  async capture() {
+    return { kind: 'columns' };
+  },
+  async restore(tx, _scope, run) {
+    const images = (Array.isArray(run.beforeRows) ? run.beforeRows : []) as ValueImage[];
+    const counts: RepairTableDiff[] = [];
+    for (const image of images) {
+      if (!IMAGE_TABLES.has(image.table) || !IMAGE_COLUMNS.has(image.column))
+        throw new RepairError(
+          'not-undoable',
+          'The record of this run is not in a form that can be undone.',
+        );
+      if (!image.rows.length) continue;
+      // Only a row that still holds the value the repair wrote is put back; any other row changed since. A value that
+      // was NULL before the repair is put back as NULL.
+      const restored: number = await tx.$executeRawUnsafe(
+        `UPDATE ${q(image.table)} t SET ${q(image.column)}=CASE WHEN x.was_null THEN NULL ELSE x.was END
+           FROM (SELECT unnest($1::bigint[]) AS id, unnest($2::text[]) AS was, unnest($3::boolean[]) AS was_null,
+                        unnest($4::text[]) AS now) x
+          WHERE t.tenant_id=current_setting('app.tenant_id',true) AND t.row_id=x.id
+            AND coalesce(t.${q(image.column)},'') = coalesce(x.now,'')`,
+        image.rows.map((r) => r.id),
+        image.rows.map((r) => r.was ?? ''),
+        image.rows.map((r) => r.was == null),
+        image.rows.map((r) => r.now ?? ''),
+      );
+      if (restored !== image.rows.length)
+        throw new RepairError(
+          'changed-since',
+          `${image.rows.length - restored} record(s) were changed after the repair, so it cannot be undone.`,
+        );
+      counts.push(diff(image.table, { update: restored }));
+    }
+    return counts;
+  },
+});
+
+// ---- The undo --------------------------------------------------------------------------------------------------------
+
+export interface UndoInput {
+  operator: string;
+  loginCoCode?: string;
+  reason?: string;
+  confirmation?: string;
+  operatorPassword?: string;
+  backupReference?: string;
+}
+
+export interface UndoResult {
+  runId: string;
+  undoRunId: string;
+  operationId: string;
+  restored: RepairTableDiff[];
+}
+
+/** The text an operator types to confirm undoing a destructive run: `undo <the apply's confirmation>`. */
+export function undoConfirmationFor(operationId: string, scope: RepairScope): string | null {
+  const confirmation = authorityFor(getRepair(operationId), scope).confirmation;
+  return confirmation ? `undo ${confirmation}` : null;
+}
+
+/** What undoing a run of this operation demands: the apply's own authority, with the confirmation worded as an undo. */
+export function undoAuthorityFor(operationId: string, scope: RepairScope) {
+  const authority = authorityFor(getRepair(operationId), scope);
+  return { ...authority, confirmation: undoConfirmationFor(operationId, scope) };
+}
+
+/** Undo one applied run of the session's company. All of it or none of it, in one transaction. */
+export async function undoRun(
+  prisma: any,
+  runId: string,
+  sessionScope: RepairScope,
+  input: UndoInput,
+): Promise<UndoResult> {
+  if (!/^\d+$/.test(runId)) throw new RepairError('run-not-found', 'No such run.');
+  return withTxBudget(prisma, sessionScope.tenantId, 'heavy', async (tx: any) => {
+    const runs: any[] = await tx.$queryRawUnsafe(
+      `SELECT row_id::text AS id, operation_id, co_code, lc_code, co_year, state, preview_hash,
+              before_rows, after_marks
+         FROM "data_repair_run" WHERE tenant_id=$1 AND row_id=$2::bigint AND co_code=$3`,
+      sessionScope.tenantId,
+      runId,
+      sessionScope.coCode,
+    );
+    const run = runs[0];
+    if (!run) throw new RepairError('run-not-found', 'No such run.');
+    if (run.state !== 'applied' || run.before_rows == null || run.after_marks == null)
+      throw new RepairError('not-undoable', 'This run cannot be undone.');
+    const operationId = String(run.operation_id);
+    const adapter = undoAdapterFor(operationId);
+    if (!adapter) throw new RepairError('not-undoable', 'This run cannot be undone.');
+    // The run's own company, location and year: where the repair wrote.
+    const scope: RepairScope = {
+      tenantId: sessionScope.tenantId,
+      coCode: String(run.co_code),
+      lcCode: run.lc_code ?? undefined,
+      coYear: run.co_year ?? undefined,
+    };
+    const authority = undoAuthorityFor(operationId, scope);
+    if (authority.confirmation && input.confirmation !== authority.confirmation)
+      throw new RepairError(
+        'confirmation-required',
+        `Type "${authority.confirmation}" to confirm the undo.`,
+      );
+    const reason = authority.reason ? requireReason(input.reason) : (input.reason ?? '').trim();
+    // Authority first: an unauthorised caller must not hold the operation lock.
+    const applyInput = { previewHash: '', ...input };
+    if (authority.reauthentication) await requireReauthentication(tx, scope, applyInput);
+    if (authority.backupReference) await requireBackupReference(tx, scope, applyInput);
+    await tx.$executeRawUnsafe(
+      'SELECT pg_advisory_xact_lock(hashtext($1))',
+      `repair:${scope.tenantId}:${operationId}`,
+    );
+    const done: any[] = await tx.$queryRawUnsafe(
+      `SELECT 1 FROM "data_repair_run" WHERE tenant_id=$1 AND undoes_run_id=$2::bigint AND state='undone' LIMIT 1`,
+      scope.tenantId,
+      runId,
+    );
+    if (done.length) throw new RepairError('already-undone', 'This run has already been undone.');
+    const restored = await adapter.restore(tx, scope, {
+      beforeRows: run.before_rows,
+      afterMarks: run.after_marks,
+    });
+    const inserted: Array<{ id: string }> = await tx.$queryRawUnsafe(
+      `INSERT INTO "data_repair_run"
+         (tenant_id,operation_id,co_code,lc_code,co_year,state,preview_hash,counts,applied_counts,samples,
+          operator,reason,backup_reference,reauthenticated_at,applied_at,undoes_run_id)
+       VALUES ($1,$2,$3,$4,$5,'undone',$6,$7::jsonb,$7::jsonb,$8::jsonb,$9,$10,$11,$12,now(),$13::bigint)
+       RETURNING row_id::text AS id`,
+      scope.tenantId,
+      operationId,
+      scope.coCode,
+      scope.lcCode ?? null,
+      scope.coYear ?? null,
+      run.preview_hash,
+      JSON.stringify(restored),
+      JSON.stringify([`Undid run ${runId}`]),
+      input.operator.slice(0, 64),
+      reason || null,
+      (input.backupReference ?? '').trim() || null,
+      authority.reauthentication ? new Date() : null,
+      runId,
+    );
+    return { runId, undoRunId: inserted[0]!.id, operationId, restored };
+  });
+}

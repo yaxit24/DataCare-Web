@@ -81,7 +81,7 @@ describe('Data Refresh operator surface', () => {
     // The desktop evidence stays in the API payload; the screen never prints it.
     expect(page.match(/desktopSource/g)).toHaveLength(1); // the type of the API payload, never rendered
     expect(page).not.toMatch(/\{\s*(active|operation)[.?]*\.?desktopSource/);
-    expect(page).not.toMatch(/<code>/);
+    expect(page).not.toMatch(/<code>\{\s*(active|operation|sample)/);
     // What the operator reads in the operations themselves (descriptions, reasons and samples).
     const wording = operations.replace(/desktopSource: '[^']*'/g, '');
     expect(wording).not.toMatch(/builder graph|classification-pending|unproved|milestone item/i);

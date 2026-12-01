@@ -152,6 +152,32 @@ export class RepairError extends Error {
   }
 }
 
+/**
+ * What an applied run needs so it can be undone later (WP-D3, G48). An operation that replaces rows returns them as
+ * `beforeRows`; the adapter that handles it fingerprints what the apply wrote (`capture`, inside the apply's own
+ * transaction) and later puts the replaced rows back (`restore`), refusing if anything it would overwrite has changed
+ * since. The adapters live in dataRefreshUndo.ts; this registry keeps the framework free of their tables.
+ */
+export interface UndoAdapter {
+  handles: (operationId: string) => boolean;
+  capture: (tx: any, scope: RepairScope, beforeRows: unknown) => Promise<unknown>;
+  restore: (
+    tx: any,
+    scope: RepairScope,
+    run: { beforeRows: unknown; afterMarks: unknown },
+  ) => Promise<RepairTableDiff[]>;
+}
+
+const UNDO_ADAPTERS: UndoAdapter[] = [];
+
+export function registerUndoAdapter(adapter: UndoAdapter): void {
+  UNDO_ADAPTERS.push(adapter);
+}
+
+export function undoAdapterFor(operationId: string): UndoAdapter | undefined {
+  return UNDO_ADAPTERS.find((adapter) => adapter.handles(operationId));
+}
+
 const REGISTRY = new Map<string, RepairOperation>();
 
 export function registerRepair(op: RepairOperation): void {
@@ -229,8 +255,11 @@ function hashPreview(
   diffs: RepairTableDiff[],
   samples: string[],
   candidateFingerprint?: string,
+  undoGeneration = 0,
 ): string {
   const canonical = JSON.stringify({
+    // Present only after a run of this operation has been undone, so every earlier hash is unchanged. It lets the same
+    // repair be reviewed and applied again once its earlier apply was undone, instead of replaying the undone run.
     op: op.id,
     tenant: scope.tenantId,
     co: scope.coCode,
@@ -241,12 +270,25 @@ function hashPreview(
       .map((d) => [d.table, d.insert, d.update, d.delete]),
     samples: [...samples].sort(),
     candidates: candidateFingerprint ?? null,
+    ...(undoGeneration > 0 ? { undone: undoGeneration } : {}),
   });
   return createHash('sha256').update(canonical).digest('hex');
 }
 
 const totalChanges = (diffs: RepairTableDiff[]): number =>
   diffs.reduce((a, d) => a + d.insert + d.update + d.delete, 0);
+
+/** How many runs of this operation have been undone for the company: part of the preview hash. */
+async function undoGenerationTx(tx: any, op: RepairOperation, scope: RepairScope): Promise<number> {
+  const rows: Array<{ n: number }> = await tx.$queryRawUnsafe(
+    `SELECT count(*)::int AS n FROM "data_repair_run"
+      WHERE tenant_id=$1 AND operation_id=$2 AND co_code=$3 AND state='undone'`,
+    scope.tenantId,
+    op.id,
+    scope.coCode,
+  );
+  return rows[0]?.n ?? 0;
+}
 
 /** Preview an operation without business-data writes; append the reviewed set to the audit ledger. */
 export async function previewRepair(
@@ -258,7 +300,14 @@ export async function previewRepair(
   const op = getRepair(operationId);
   return withTxBudget(prisma, scope.tenantId, 'heavy', async (tx: any) => {
     const { diffs, samples, candidateFingerprint, detail } = await op.preview(tx, scope);
-    const previewHash = hashPreview(op, scope, diffs, samples, candidateFingerprint);
+    const previewHash = hashPreview(
+      op,
+      scope,
+      diffs,
+      samples,
+      candidateFingerprint,
+      await undoGenerationTx(tx, op, scope),
+    );
     const clean = totalChanges(diffs) === 0;
     await tx.$executeRawUnsafe(
       `INSERT INTO "data_repair_run"
@@ -425,9 +474,13 @@ export async function applyRepair(
     );
 
     // A replayed apply resolves to the run that already happened instead of repeating the work.
+    // A run that was since undone is not "already applied": its hash no longer stands for the data.
     const prior: any[] = await tx.$queryRawUnsafe(
-      `SELECT applied_counts FROM "data_repair_run"
-        WHERE tenant_id=$1 AND operation_id=$2 AND preview_hash=$3 AND state='applied' LIMIT 1`,
+      `SELECT r.applied_counts FROM "data_repair_run" r
+        WHERE r.tenant_id=$1 AND r.operation_id=$2 AND r.preview_hash=$3 AND r.state='applied'
+          AND NOT EXISTS (SELECT 1 FROM "data_repair_run" u
+                           WHERE u.tenant_id=r.tenant_id AND u.undoes_run_id=r.row_id AND u.state='undone')
+        LIMIT 1`,
       scope.tenantId,
       op.id,
       input.previewHash,
@@ -443,7 +496,14 @@ export async function applyRepair(
 
     // Re-derive under the lock and refuse if the data moved since the review.
     const { diffs, samples, candidateFingerprint } = await op.preview(tx, scope);
-    const recomputed = hashPreview(op, scope, diffs, samples, candidateFingerprint);
+    const recomputed = hashPreview(
+      op,
+      scope,
+      diffs,
+      samples,
+      candidateFingerprint,
+      await undoGenerationTx(tx, op, scope),
+    );
     if (recomputed !== input.previewHash) {
       throw new RepairError(
         'stale-preview',
@@ -454,11 +514,14 @@ export async function applyRepair(
     const outcome = await op.apply(tx, scope);
     const applied = Array.isArray(outcome) ? outcome : outcome.applied;
     const beforeRows = Array.isArray(outcome) ? null : outcome.beforeRows;
+    // What the apply just wrote, so a later undo can tell whether anything has changed since.
+    const adapter = beforeRows == null ? undefined : undoAdapterFor(op.id);
+    const afterMarks = adapter ? await adapter.capture(tx, scope, beforeRows) : null;
     await tx.$executeRawUnsafe(
       `INSERT INTO "data_repair_run"
          (tenant_id,operation_id,co_code,lc_code,co_year,state,preview_hash,counts,applied_counts,
-          samples,operator,reason,backup_reference,reauthenticated_at,applied_at,before_rows)
-       VALUES ($1,$2,$3,$4,$5,'applied',$6,$7::jsonb,$8::jsonb,$9::jsonb,$10,$11,$12,$13,now(),$14::jsonb)`,
+          samples,operator,reason,backup_reference,reauthenticated_at,applied_at,before_rows,after_marks)
+       VALUES ($1,$2,$3,$4,$5,'applied',$6,$7::jsonb,$8::jsonb,$9::jsonb,$10,$11,$12,$13,now(),$14::jsonb,$15::jsonb)`,
       scope.tenantId,
       op.id,
       scope.coCode,
@@ -473,6 +536,7 @@ export async function applyRepair(
       (input.backupReference ?? '').trim() || null,
       reauthenticatedAt,
       beforeRows == null ? null : JSON.stringify(beforeRows),
+      afterMarks == null ? null : JSON.stringify(afterMarks),
     );
     return { operationId: op.id, previewHash: input.previewHash, applied, deduplicated: false };
   });
@@ -489,18 +553,26 @@ export async function repairHistory(
     let where = '';
     if (scope.coCode) {
       params.push(scope.coCode);
-      where += ` AND co_code=$${params.length}`;
+      where += ` AND r.co_code=$${params.length}`;
     }
     // Filtered in SQL so the limit counts only the asked operations (Data Refresh lists its six).
     if (scope.operationIds) {
       params.push(scope.operationIds);
-      where += ` AND operation_id = ANY($${params.length}::text[])`;
+      where += ` AND r.operation_id = ANY($${params.length}::text[])`;
     }
     return tx.$queryRawUnsafe(
-      `SELECT operation_id, co_code, state, preview_hash, counts, applied_counts, operator, reason,
-              backup_reference, reauthenticated_at, error, created_at, applied_at
-         FROM "data_repair_run" WHERE tenant_id=$1${where}
-        ORDER BY created_at DESC LIMIT ${Math.min(Math.max(1, limit), 200)}`,
+      `SELECT r.row_id::text AS run_id, r.operation_id, r.co_code, r.state, r.preview_hash, r.counts,
+              r.applied_counts, r.operator, r.reason, r.backup_reference, r.reauthenticated_at, r.error,
+              r.created_at, r.applied_at, r.undoes_run_id::text AS undoes_run_id,
+              (r.state='applied' AND r.before_rows IS NOT NULL AND r.after_marks IS NOT NULL
+                 AND NOT EXISTS (SELECT 1 FROM "data_repair_run" u
+                                  WHERE u.tenant_id=r.tenant_id AND u.undoes_run_id=r.row_id
+                                    AND u.state='undone')) AS can_undo,
+              (r.state='applied' AND EXISTS (SELECT 1 FROM "data_repair_run" u
+                                  WHERE u.tenant_id=r.tenant_id AND u.undoes_run_id=r.row_id
+                                    AND u.state='undone')) AS was_undone
+         FROM "data_repair_run" r WHERE r.tenant_id=$1${where}
+        ORDER BY r.created_at DESC, r.row_id DESC LIMIT ${Math.min(Math.max(1, limit), 200)}`,
       ...params,
     );
   });

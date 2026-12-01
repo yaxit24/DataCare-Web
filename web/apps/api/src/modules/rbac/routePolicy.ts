@@ -125,6 +125,8 @@ route('Utilities/Data Refresh', [
   'GET /utilities/data-refresh/account/:family/vouchers',
   // The Stock check's per-voucher list of one area, a page at a time (same Print boundary).
   'GET /utilities/data-refresh/stock/:area/vouchers',
+  // Undo of an applied run (WP-D3, G48): the same Print boundary as the apply it reverses.
+  'POST /utilities/data-refresh/runs/:runId/undo',
 ]);
 // Desktop MS_UPDATE maintenance console. Preview and apply rewrite historical data, so the whole console is
 // admin-only in the registry rather than by handler comment, and the actions are classified for what they do:
@@ -1191,6 +1193,7 @@ const PRINT_ROUTES = new Set([
   'GET /utilities/data-refresh/runs',
   'GET /utilities/data-refresh/account/:family/vouchers',
   'GET /utilities/data-refresh/stock/:area/vouchers',
+  'POST /utilities/data-refresh/runs/:runId/undo',
   // UT_BKP.cs:942-965, :1203-1210: Backup reads USER_SET FRM_PRINT under the caption Data Backup and answers "You Have
   // No Print Rights....." without it (G225). Restore stays admin-only and contained.
   'GET /backup',

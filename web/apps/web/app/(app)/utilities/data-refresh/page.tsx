@@ -55,7 +55,17 @@ interface Preview {
     backupReference: boolean;
   };
 }
+interface UndoAuthority {
+  confirmation: string | null;
+  reason: boolean;
+  reauthentication: boolean;
+  backupReference: boolean;
+}
 interface RunRow {
+  run_id: string;
+  can_undo?: boolean;
+  was_undone?: boolean;
+  undo_authority?: UndoAuthority;
   operation_id: string;
   state: string;
   counts: TableDiff[] | null;
@@ -93,6 +103,7 @@ const STATE_LABELS: Record<string, string> = {
   failed: 'Failed',
   undone: 'Undone',
 };
+const REASON_MIN_LENGTH = 12;
 const total = (diffs: TableDiff[] | null | undefined) =>
   (diffs ?? []).reduce((n, d) => n + d.insert + d.update + d.delete, 0);
 const errorText = (error: unknown, fallback: string) =>
@@ -106,6 +117,13 @@ export default function DataRefreshPage() {
   const [preview, setPreview] = useState<Preview | null>(null);
   const [busy, setBusy] = useState<'loading' | 'preview' | 'apply' | null>('loading');
   const [message, setMessage] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const [undoing, setUndoing] = useState<RunRow | null>(null);
+  const [undoForm, setUndoForm] = useState({
+    reason: '',
+    confirmation: '',
+    operatorPassword: '',
+    backupReference: '',
+  });
   const operationRefs = useRef<Partial<Record<(typeof ORDER)[number], HTMLButtonElement | null>>>(
     {},
   );
@@ -203,6 +221,38 @@ export default function DataRefreshPage() {
       setBusy(null);
     }
   }
+
+  async function runUndo() {
+    if (!undoing) return;
+    setBusy('apply');
+    setMessage(null);
+    try {
+      await post(`/utilities/data-refresh/runs/${undoing.run_id}/undo`, {
+        reason: undoForm.reason,
+        confirmation: undoForm.confirmation,
+        operatorPassword: undoForm.operatorPassword,
+        backupReference: undoForm.backupReference,
+      });
+      setMessage({
+        kind: 'ok',
+        text: `The ${operationName(undoing.operation_id)} repair was undone. The earlier records are back.`,
+      });
+      setUndoing(null);
+      setUndoForm({ reason: '', confirmation: '', operatorPassword: '', backupReference: '' });
+      await loadRuns();
+    } catch (error) {
+      setMessage({ kind: 'err', text: errorText(error, 'Undo failed') });
+    } finally {
+      setBusy(null);
+    }
+  }
+  const need = undoing?.undo_authority;
+  const undoBlocked =
+    !undoing ||
+    Boolean(need?.confirmation && undoForm.confirmation !== need.confirmation) ||
+    Boolean(need?.reason && undoForm.reason.trim().length < REASON_MIN_LENGTH) ||
+    Boolean(need?.reauthentication && !undoForm.operatorPassword) ||
+    Boolean(need?.backupReference && !undoForm.backupReference.trim());
 
   return (
     <main aria-busy={busy !== null}>
@@ -316,6 +366,79 @@ export default function DataRefreshPage() {
         </section>
       )}
 
+      {undoing && (
+        <section className="panel" aria-labelledby="undo-heading">
+          <h2 id="undo-heading">Undo the {operationName(undoing.operation_id)} repair</h2>
+          <p>
+            The records the repair replaced are put back exactly as they were. If anything they
+            cover was changed after the repair, nothing is undone.
+          </p>
+          <div className="row">
+            {need?.reason && (
+              <div className="field">
+                <label htmlFor="undo-reason">
+                  Reason (recorded), at least {REASON_MIN_LENGTH} characters
+                </label>
+                <input
+                  id="undo-reason"
+                  value={undoForm.reason}
+                  onChange={(e) => setUndoForm({ ...undoForm, reason: e.target.value })}
+                />
+              </div>
+            )}
+            {need?.confirmation && (
+              <div className="field">
+                <label htmlFor="undo-confirmation">
+                  Type <code>{need.confirmation}</code> to confirm
+                </label>
+                <input
+                  id="undo-confirmation"
+                  value={undoForm.confirmation}
+                  onChange={(e) => setUndoForm({ ...undoForm, confirmation: e.target.value })}
+                />
+              </div>
+            )}
+          </div>
+          <div className="row">
+            {need?.backupReference && (
+              <div className="field">
+                <label htmlFor="undo-backup">Backup checksum (last 24 hours)</label>
+                <input
+                  id="undo-backup"
+                  value={undoForm.backupReference}
+                  onChange={(e) => setUndoForm({ ...undoForm, backupReference: e.target.value })}
+                />
+              </div>
+            )}
+            {need?.reauthentication && (
+              <div className="field">
+                <label htmlFor="undo-password">Confirm your password</label>
+                <input
+                  id="undo-password"
+                  type="password"
+                  autoComplete="current-password"
+                  value={undoForm.operatorPassword}
+                  onChange={(e) => setUndoForm({ ...undoForm, operatorPassword: e.target.value })}
+                />
+              </div>
+            )}
+          </div>
+          <div className="row">
+            <button
+              type="button"
+              className="primary"
+              disabled={busy !== null || undoBlocked}
+              onClick={runUndo}
+            >
+              Undo this repair
+            </button>
+            <button type="button" disabled={busy !== null} onClick={() => setUndoing(null)}>
+              Cancel
+            </button>
+          </div>
+        </section>
+      )}
+
       <section className="panel" aria-labelledby="history-heading">
         <h2 id="history-heading">History</h2>
         <table className="grid">
@@ -326,6 +449,7 @@ export default function DataRefreshPage() {
               <th>Result</th>
               <th className="num">Records</th>
               <th>Operator</th>
+              <th />
             </tr>
           </thead>
           <tbody>
@@ -338,11 +462,24 @@ export default function DataRefreshPage() {
                   {total(run.state === 'applied' ? run.applied_counts : run.counts)}
                 </td>
                 <td>{run.operator}</td>
+                <td>
+                  {run.can_undo && (
+                    <button
+                      type="button"
+                      disabled={busy !== null}
+                      aria-label={`Undo the ${operationName(run.operation_id)} repair of ${new Date(run.created_at).toLocaleString()}`}
+                      onClick={() => setUndoing(run)}
+                    >
+                      Undo
+                    </button>
+                  )}
+                  {run.was_undone && <span className="muted">Undone</span>}
+                </td>
               </tr>
             ))}
             {runs.length === 0 && (
               <tr>
-                <td colSpan={5}>Nothing has been checked or repaired yet.</td>
+                <td colSpan={6}>Nothing has been checked or repaired yet.</td>
               </tr>
             )}
           </tbody>

@@ -10,6 +10,7 @@ import {
 import './dataRefreshFieldUpdate.js';
 import './accountRefresh.js';
 import { oldFieldSummary } from './dataRefreshOldField.js';
+import './dataRefreshUndo.js';
 import { checkStockTx, stockPageOf, stockSampleOf } from './stockRefresh.js';
 
 /**
@@ -278,6 +279,27 @@ registerRepair({
   },
   async apply(tx, scope) {
     const params = [scope.coCode, scope.lcCode ?? '', scope.coYear ?? ''];
+    // The value of every flag the two updates below will change, so the run can be undone (dataRefreshUndo.ts).
+    const aprImage: any[] = await tx.$queryRawUnsafe(
+      `SELECT i.row_id::text AS id, i."ISU_REC" AS was, ${ISSUE_EXPECTED} AS now
+         FROM "APR_DETL" i
+        WHERE i.tenant_id=current_setting('app.tenant_id',true)
+          AND i."CO_CODE"=$1 AND ($2::text='' OR i."LC_CODE"=$2)
+          AND ($3::text='' OR i."CO_YEAR"=$3) AND i."BOOK_NAME"='APR ISU'
+          AND coalesce(i."ISU_REC",'')<>${ISSUE_EXPECTED}
+        ORDER BY i.row_id`,
+      ...params,
+    );
+    const barImage: any[] = await tx.$queryRawUnsafe(
+      `SELECT b.row_id::text AS id, b."APR_ISU" AS was, ${BAR_EXPECTED} AS now
+         FROM "BAR_DETL" b
+        WHERE b.tenant_id=current_setting('app.tenant_id',true)
+          AND b."CO_CODE"=$1 AND ($2::text='' OR b."LC_CODE"=$2)
+          AND ($3::text='' OR b."CO_YEAR"=$3)
+          AND coalesce(b."APR_ISU",'')<>${BAR_EXPECTED}
+        ORDER BY b.row_id`,
+      ...params,
+    );
     const apr: number = await tx.$executeRawUnsafe(
       `UPDATE "APR_DETL" i SET "ISU_REC"=${ISSUE_EXPECTED}
         WHERE i.tenant_id=current_setting('app.tenant_id',true)
@@ -297,7 +319,11 @@ registerRepair({
     const applied: RepairTableDiff[] = [];
     if (apr) applied.push(diff('APR_DETL', { update: apr }));
     if (bar) applied.push(diff('BAR_DETL', { update: bar }));
-    return applied;
+    const images = [
+      { kind: 'columns', table: 'APR_DETL', column: 'ISU_REC', rows: aprImage },
+      { kind: 'columns', table: 'BAR_DETL', column: 'APR_ISU', rows: barImage },
+    ].filter((image) => image.rows.length > 0);
+    return images.length ? { applied, beforeRows: images } : applied;
   },
 });
 
