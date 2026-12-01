@@ -13,26 +13,6 @@ files findings only ([`DESKTOP-COMPARE.md`](DESKTOP-COMPARE.md)).
 The machines never talk directly. **GitHub is the only channel**: the plan file is the shared state, pull requests
 are the messages.
 
-## Who works on what now
-
-Updated 2 December 2026, 00:30 IST. **One package, one machine.** Before starting anything, fetch `main` and check this
-table; a package not listed here is free only after a claim PR. Rows from the Win(2) comparison go to the package that
-owns the screen.
-
-| Package | Machine | Status |
-|---|---|---|
-| WP-A1, WP-A2, WP-X1, WP-X2, WP-X3, WP-M1, WP-V1, WP-V2, WP-C1, WP-T4 | done | merged |
-| WP-X1F, WP-M1F, WP-V2F, WP-A2F, WP-D3 | Mac | merged |
-| WP-T1 (#362), WP-T2 (#355), WP-T3 (#372), WP-M2 (#359), WP-V3 (#371), WP-R2 (#374), WP-D1 (#373), WP-T5 (#375) | **Windows** | open PRs — finish the Mac review items and merge; no new packages until these are merged |
-| WP-P2 (WhatsApp share, D6) | **Windows** | after the open PRs |
-| WP-C1F (#370), WP-X2F (#376), WP-V1F (#377), WP-R1 (#378), WP-C3 (#379), WP-R3 (#382) | **Mac** | open PRs in review/fix rounds |
-| WP-D2, WP-P1 (taken over from Windows), WP-T4F, WP-M1G, WP-V2G (Contra/Fine Jv follow-up of WP-V2F) | **Mac** | starting |
-| Desktop vs web comparison (DESKTOP-COMPARE.md) | **Win(2)** | running; files rows B200+/U200+/G200+ |
-| Wave 4 verification (plan §12) | all three | after the open PRs merge: Win(2) side by side, Mac operator QA, Windows automated suites |
-
-Win(2) rows land on the owning package: Windows packages pick up theirs in their open PRs (the Mac notes them on the PR),
-Mac packages in their next round.
-
 ## Who owns what
 
 | Thing | Windows main agent | Mac QA lead |
@@ -86,7 +66,6 @@ Claimed on 1 December 2026 (Windows had pushed nothing for 9 hours; the Mac sess
 | WP-V1F | B117, B118, U116, U117, U122 (Cash/Bank follow-ups from the Mac verification) | follow-up of merged WP-V1 (claimed 1 Dec, 13:00) |
 | WP-X2F | B127, U125 (help everywhere, blank Enter in mandatory pickers) | follow-up of merged WP-X2 (claimed 1 Dec, 13:20) |
 | WP-C1F | B125, B126, U123, U124 (new-year stock and P&L, Lock Date box, Year Create defaults) | follow-up of merged WP-C1 (claimed 1 Dec, 13:20) |
-| WP-D2, WP-P1 | Data Refresh for orders/wholesale; print parity incl. B132-B136 | taken over from Windows on 1 Dec 23:00 (claimed 16:00, not started) so Windows can finish its 8 open PRs |
 | WP-T4F | B129 | follow-up of merged WP-T4 |
 | WP-M1G | B137-B139, U130-U134 | follow-up of merged WP-M1 (K5 masters) |
 
