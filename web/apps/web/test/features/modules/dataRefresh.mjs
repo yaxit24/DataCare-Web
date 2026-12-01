@@ -493,6 +493,14 @@ async function checkFamily(page, family) {
 async function accountFamilyLifecycle(ctx, family, after) {
   const spec = ACCOUNT_FAMILIES[family];
   const operation = `data-refresh-account-${family}`;
+  // B108: Contra_Ledr posts a Contra book's ledger legs only when BOOK_INOUT is 'O' (Ac_Ledr.cs:842, :844). The Contra
+  // family damages and repairs those legs (and its undo puts them back), and the catalogue's CON is seeded inward, so
+  // the book is made outward first.
+  if (family === 'contra')
+    await exec(
+      ctx,
+      `UPDATE "BOOK_DATA" SET "BOOK_INOUT"='O' WHERE tenant_id=$1 AND "CO_BOOK"='CON'`,
+    );
   const { page } = await ctx.session(as(USERS.admin.user, operation));
   await openScreen(page);
   const today = new Date();
@@ -1731,12 +1739,6 @@ export const dataRefresh = {
       'mutation',
       'Owner decision 2026-11-27 (docs/handbook/web/data-refresh.md): Account is check-and-repair per family; MS_UPDATE.cs:2334-2669 with Contra_Ledr Ac_Ledr.cs:840-848 and Contra_Rojmel Ac_Rojmel.cs:336-340',
       async (ctx) => {
-        // B108: Contra_Ledr posts a Contra book's ledger legs only when BOOK_INOUT is 'O' (Ac_Ledr.cs:842, :844). This case
-        // damages and repairs those legs, and the catalogue's CON is seeded inward, so the book is made outward first.
-        await exec(
-          ctx,
-          `UPDATE "BOOK_DATA" SET "BOOK_INOUT"='O' WHERE tenant_id=$1 AND "CO_BOOK"='CON'`,
-        );
         const result = await accountFamilyLifecycle(ctx, 'contra');
         return {
           observation: `Contra ${result.vchNo}: the check showed the damaged DR_AMT, the apply restored the writer's rows, the second check did not list it`,

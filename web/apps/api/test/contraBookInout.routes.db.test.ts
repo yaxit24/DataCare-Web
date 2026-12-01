@@ -150,7 +150,7 @@ const twoRows = (amount = 250): Line[] => [
     const rowsOf = (table: string, vchNo: string) =>
       query(
         `SELECT to_jsonb(t) - 'row_id' AS j FROM "${table}" t
-        WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3 AND "CO_YEAR"=$4 ORDER BY to_jsonb(t)::text`,
+        WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3 AND "CO_YEAR"=$4 ORDER BY (to_jsonb(t) - 'row_id')::text`,
         tenantId,
         BOOK,
         vchNo,

@@ -146,6 +146,12 @@ const scope = { tenantId: T, coCode: CO, lcCode: LC, coYear: YEAR };
     for (const tenant of [T, OTHER]) {
       await seedCompany(runtime, tenant, CO);
       await withTenant(owner, tenant, async (tx: any) => {
+        // B108: Contra_Ledr posts a Contra book's ledger legs only when BOOK_INOUT is 'O' (Ac_Ledr.cs:842, :844), and
+        // these cases damage and repair those legs; seedCompany's CON is inward, so the fixture makes it outward.
+        await tx.$executeRawUnsafe(
+          `UPDATE "BOOK_DATA" SET "BOOK_INOUT"='O' WHERE tenant_id=$1 AND "CO_BOOK"='CON'`,
+          tenant,
+        );
         for (const code of ['UCASH', 'UBANK'])
           await tx.$executeRawUnsafe(
             `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GR") VALUES ($1,$2,$3,$4,$4,'10')`,
