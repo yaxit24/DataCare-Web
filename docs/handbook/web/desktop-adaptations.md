@@ -26,6 +26,10 @@ web version that suits a shared server; features no Lite business can reach are 
 | Party Opening A/B merge                  | Hidden A/B merge                                                                                                                                                                                                                       | Not ported (Q05 default)                                                                                                                                                                                        | Hidden desktop utility                                                                                                                                            |
 | Card/UPI on Cash/Bank vouchers           | `TR_CASH` has no such mode                                                                                                                                                                                                             | Card and UPI modes kept (D17)                                                                                                                                                                                   | Web addition owners want                                                                                                                                          |
 | Purchase card bank check                 | `Please Select Card Bank Account And Try Because Card Amt <> 0......` when the card amount is set and the card bank cell `MSG2_TOTAL[7,4]` is blank (`TR_PURC.cs:12814-12819`)                                                         | The same refusal and text, but the card amount passes when either the card account (`cardAc`) or the bank account (`bankAc`) is given (`purchaseGuardInput` in `web/apps/api/src/modules/purchase/purchase.ts`) | The web purchase posts card tender through `bankAc`, so a purchase with only `bankAc` has the account its posting uses                                            |
+| Company Lock Date         | A double-click on the form's bottom panel shows the Lock Date box; Enter runs `UPDATE CO_SET SET LOCK_DATE` for the open company (`MS_COMPANY.cs:7253-7277`). The date goes through `DC_Main.SetDate`, which completes a partial entry to today's month and the financial year (`DC_Main.cs:1561-1680`) | Same reveal, Enter, message "Lock Date Is Set..." and refusals "Date Not Valid..." / "Month Not Valid...". The date is typed in full as dd/mm/yyyy; partial-date completion waits for the shared typed date control (U08) | The completion is an input convenience of the desktop's masked box. The stored date and the period lock are identical (G40) |
+| Year Create Delete        | `BtnDelete` on the year form deletes the `LOGIN_MAST` and `USER_SET` rows whose user name equals the text of the year-code box (`MS_YEAR.cs:970-990`) | Not ported. Year Create has no Delete | A desktop copy-paste defect: it deletes a login, not a year. The web keeps every year and readers filter on `CO_YEAR` (G41) |
+| User Create Menu Update   | `btnMenuUpdate` rebuilds `MENU_DATA` and the users' `USER_SET` rows from the menu list (`MS_USER.cs:2504`, `:3486`); "Data Reset Pwd" (`tResetPwd`) is a hidden box | Not ported (Q02 default) | The web derives menus and rights from code (`web/apps/web/lib/liteMenus.ts`, `web/apps/api/src/modules/rbac/routePolicy.ts`), so there is no menu table to rebuild; the reset-password box is dormant (G44) |
+| Year Create session       | After a year is created the desktop says "Now ReOpen Sofware..." and the program must be restarted (`MS_YEAR.cs:1361-1397`) | The message stays and a "Switch to <year>" button moves the session into the new year, with the same call as the shell's year box | Restarting is an offline-program mechanic (Q11 default, U19) |
 
 ## Wh Sales interest fine and silver cut
 
@@ -167,7 +171,7 @@ The web reads and deletes less than the desktop does, on purpose:
 `OpStk_Val` (`TR_AC_OPBL.cs:3314-3360`) moves the opening of each `BAL_GR` closing account (`CLG_AC`) to its opening
 account (`OP_AC`) with a book `017` journal voucher dated the year's opening date, and rewrites its ledger legs
 (`Contra_Ledr`, `Ac_Ledr.cs:840-848`). The desktop runs it every time the Party Opening form loads; with more than one
-location it first asks "Are You Sure To insert Opning blance Entry In Contra Data  Location Wise...?" and No stops it.
+location it first asks "Are You Sure To insert Opning blance Entry In Contra Data Location Wise...?" and No stops it.
 The web does the same when the page loads (`POST /ac-opbl/contra-opening`, the question as a browser confirm) with
 three differences:
 
@@ -254,3 +258,36 @@ double-clicked (`:4663-4666`), stays out of the web.
 - **Print after save (G101).** TR_CASH clears the form and runs BtnPrint_Click after every save (TR_CASH.cs:3098-3104);
   the web keeps the saved confirmation and shows the voucher print in the page (as Contra does). The MS_PRINT
   print/preview choice and printer settings are a local-printer mechanic (plan §1).
+
+## Lookup and help (WP-X2)
+
+The desktop has one help, the modal dialog `MS_HELP`: a code box looks the typed code up on Enter and opens the dialog
+only when the code is not found, blank included, then fills the box from the operator's pick
+(`MS_ITEM.cs:3081-3110`, `TR_PURC.cs:14619-14628`). What the web keeps and what it adds:
+
+- **Help dialog.** `web/apps/web/components/HelpDialog.tsx` is MS_HELP: a modal over the form; headers are the column aliases
+  without their type letter and the widths the call's `ColWidth`, 0 hiding a column (`MS_HELP.cs:1262-1289`); the
+  first row is current (`HelpSelect = 1`, `:1243-1258`); typing goes to the upper-cased search box under the grid
+  (`:250`, `:2280-2360`); Left and Right change the search column and clear the text (`:2162-2180`); Enter takes
+  the current row, or closes as no pick when there is none (`:2196-2222`); Esc closes (`:2236`). The search follows
+  the company's `CO_SET.HELP_SERCH` (blank = `S`, `MS_OPNCOMP.cs:787-790`) in `web/apps/web/lib/msHelp.ts`: `S` keeps the rows
+  whose current L/M column starts with the text (`:1778`), `M` those containing it (`:1887`), W columns a weight
+  range of +0.3, other columns `>= Val(text)`; `W` and `A` only move the current row. The `Like '%x%'` branch at
+  `:1672-1720` runs only after F1 in one registration's sale screen (`F1Search`, `TR_SALE.cs:17353`, `HM285NEKU`),
+  so it is not ported. A filter that matches nothing leaves the grid as it was (`Count <= 0`). The Party master's
+  helps use it; the other screens move to it in their own work packages.
+- **Type-ahead list (web addition).** `web/apps/web/components/LookupPicker.tsx` also shows the matching rows under the code box
+  while the operator types, which the desktop does not. Its first row is a preview, never a pick: Enter on a blank
+  code closes the list and moves on in an optional box, and in a box marked `required` it opens the list for a
+  pick (Item master's Pr Code and Gr Code), as a blank code opens MS_HELP on the desktop. F1, the arrows, or that
+  first Enter make the list the operator's help, and Enter then takes its current row. The list is at least 360 px
+  wide and does not wrap, in place of the dialog's `ColWidth` sum.
+  A read-only picker only shows its code: F1, focus and Enter open nothing (U113).
+- **Sidebar.** The desktop MDI marks the open form, and the opened form takes the cursor (`CurActCtrl = tVchNo`,
+  `TR_SALE.cs:13989`): a sidebar link left focused by the click counts as free focus, so the shared initial focus
+  still places the cursor (U112, `web/apps/web/lib/initialFocus.ts`). Menus that share a web path (Cash Received `/txn/receipt` and
+  Bank Received `/txn/receipt?mode=BANK`) are told apart by their query (`web/apps/web/lib/navActive.ts`).
+- **Party balance banner.** The banner over a party box is a web addition (the desktop shows `LOpAmt` per screen). It
+  writes money `0.00` with its side and a zero balance with none, as `LOpAmt` does (`TR_SALE.cs:14469-14479`), and
+  reads the ledger again after every successful save on the page (`web/apps/web/lib/dataChanged.ts`), so it never shows the figure
+  from before the save.

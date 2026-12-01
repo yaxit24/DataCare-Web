@@ -2,9 +2,10 @@
 import Link from 'next/link';
 import { DataTypesFeature, DataTypeBadge } from './DataTypeControls';
 import type { TenantFeatureFlags } from './BusinessScope';
-import { usePathname } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { usePathname, useSearchParams } from 'next/navigation';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { NAV } from '../lib/nav';
+import { activeNavHrefs } from '../lib/navActive';
 import { editionNav, navItemForm } from '../lib/editionNav';
 import { get, post } from '../lib/api';
 import type { BrowserSessionContext } from '../lib/pageContext';
@@ -35,6 +36,24 @@ export interface Session {
   allowedForms: string[] | null;
   /** The running desktop edition (N171); null when the deployment has no edition gate. */
   edition?: { code: EditionCode; name: string; beta: boolean } | null;
+}
+
+/**
+ * U26: the sidebar entries active for the address, its query included (lib/navActive.ts). Cash Received and Bank
+ * Received share `/txn/receipt`; matching the path alone lit both. A render prop, so the search-params hook sits under
+ * the sidebar's own Suspense boundary and never holds back the page.
+ */
+function ActiveHrefs({
+  pathname,
+  hrefs,
+  children,
+}: {
+  pathname: string;
+  hrefs: string[];
+  children: (active: Set<string>) => React.ReactNode;
+}) {
+  const search = useSearchParams()?.toString() ?? '';
+  return <>{children(new Set(activeNavHrefs(pathname, search, hrefs)))}</>;
 }
 
 export default function Shell({
@@ -257,57 +276,73 @@ export default function Shell({
             }
           }}
         >
-          {editionMenus.groups.map((g) => {
-            // Only explicit null (server-verified admin) means show all; [] hides every form.
-            const allowed = session.allowedForms;
-            const items =
-              allowed === null
-                ? g.items
-                : g.items.filter((it) => allowed.includes(it.form ?? `${g.label}/${it.label}`));
-            if (!items.length) return null;
-            return (
-              <div key={g.label}>
-                <div className="group">{g.label}</div>
-                {items.map((it) => {
-                  const active = pathname === it.href.split('?')[0];
-                  // G182: no prefetch. Each page drew about 240 route prefetches, one per navigation link.
-                  return (
-                    <Link
-                      key={it.label + it.href}
-                      href={it.href}
-                      prefetch={false}
-                      className={active ? 'active' : ''}
-                    >
-                      {it.label}
-                      {!it.ready && <span className="soon">soon</span>}
-                    </Link>
-                  );
-                })}
-              </div>
-            );
-          })}
-          {(() => {
-            const allowed = session.allowedForms;
-            const betaItems = editionMenus.beta.filter(
-              (it) => allowed === null || allowed.includes(navItemForm(it.group, it)),
-            );
-            if (!betaItems.length) return null;
-            return (
-              <div key="beta" data-testid="beta-menus">
-                <div className="group">Beta</div>
-                {betaItems.map((it) => (
-                  <Link
-                    key={`beta-${it.label}-${it.href}`}
-                    href={it.href}
-                    prefetch={false}
-                    className={pathname === it.href.split('?')[0] ? 'active' : ''}
-                  >
-                    {it.label} <span className="soon">beta</span>
-                  </Link>
-                ))}
-              </div>
-            );
-          })()}
+          <Suspense fallback={null}>
+            <ActiveHrefs
+              pathname={pathname}
+              hrefs={[
+                ...editionMenus.groups.flatMap((g) => g.items.map((it) => it.href)),
+                ...editionMenus.beta.map((it) => it.href),
+              ]}
+            >
+              {(activeHrefs) => (
+                <>
+                  {editionMenus.groups.map((g) => {
+                    // Only explicit null (server-verified admin) means show all; [] hides every form.
+                    const allowed = session.allowedForms;
+                    const items =
+                      allowed === null
+                        ? g.items
+                        : g.items.filter((it) =>
+                            allowed.includes(it.form ?? `${g.label}/${it.label}`),
+                          );
+                    if (!items.length) return null;
+                    return (
+                      <div key={g.label}>
+                        <div className="group">{g.label}</div>
+                        {items.map((it) => {
+                          const active = activeHrefs.has(it.href);
+                          // G182: no prefetch. Each page drew about 240 route prefetches, one per navigation link.
+                          return (
+                            <Link
+                              key={it.label + it.href}
+                              href={it.href}
+                              prefetch={false}
+                              className={active ? 'active' : ''}
+                            >
+                              {it.label}
+                              {!it.ready && <span className="soon">soon</span>}
+                            </Link>
+                          );
+                        })}
+                      </div>
+                    );
+                  })}
+                  {(() => {
+                    const allowed = session.allowedForms;
+                    const betaItems = editionMenus.beta.filter(
+                      (it) => allowed === null || allowed.includes(navItemForm(it.group, it)),
+                    );
+                    if (!betaItems.length) return null;
+                    return (
+                      <div key="beta" data-testid="beta-menus">
+                        <div className="group">Beta</div>
+                        {betaItems.map((it) => (
+                          <Link
+                            key={`beta-${it.label}-${it.href}`}
+                            href={it.href}
+                            prefetch={false}
+                            className={activeHrefs.has(it.href) ? 'active' : ''}
+                          >
+                            {it.label} <span className="soon">beta</span>
+                          </Link>
+                        ))}
+                      </div>
+                    );
+                  })()}
+                </>
+              )}
+            </ActiveHrefs>
+          </Suspense>
         </nav>
         <main className="content">
           {(pending || selectionError) && (
