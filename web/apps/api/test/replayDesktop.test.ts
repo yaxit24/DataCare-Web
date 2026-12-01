@@ -613,6 +613,44 @@ describe('replay oracle: request rebuild', () => {
     );
   });
 
+  // G59: a real rate cut is header only (book 064, 25 of 25): the fine cut and its rate post legs 01/02 or 08/09.
+  it('rebuilds a header-only rate cut into the /rate-cut body the Rate Cut page posts', () => {
+    const h = {
+      CO_BOOK: '064',
+      VCH_NO: '00004',
+      CO_YEAR: '2024-2025',
+      LC_CODE: '00',
+      VCH_DATE: '2024-06-01T00:00:00.000Z',
+      AC_CODE: 'R1',
+      IT_TYPE: 'G',
+      FINE_RATE: 7300,
+      DR_FINE: 0,
+      CR_FINE: 2.05,
+      CR_AMT: 0,
+      DR_AMT: 14965,
+      PR_CASH_AMT: 0,
+      SL_CASH_AMT: 15000,
+    };
+    const v = voucher('RATE CUT', '064', { RATE_CUT_DATA: [h] });
+    expect(lib.REPLAYABLE.has('RATE CUT')).toBe(true);
+    const r = lib.buildRequest(v);
+    expect(r).toMatchObject({ method: 'POST', path: '/rate-cut' });
+    expect(r.body).toMatchObject({
+      coBook: '064',
+      acCode: 'R1',
+      itType: 'G',
+      fineRate: 7300,
+      settleCrFine: 2.05,
+      pay: { cash: 15000 },
+      lines: [],
+      receivedLines: [],
+    });
+    // The money follows from the fine and the rate (BILL_TOTAL); it is not typed.
+    for (const k of ['settleDrAmt', 'settleCrAmt', 'settleDrFine'])
+      expect(r.body).not.toHaveProperty(k);
+    expect(() => lib.rateCutRequest(voucher('RATE CUT', '064', {}))).toThrow(/RATE_CUT_DATA/);
+  });
+
   // TR_PURC.cs:7312 computes the Fine cell, :7138-7146 and :7225-7231 let the operator type over it, :13122 saves it.
   it('sends a purchase fine only when the stored cell is not the grid formula (the operator typed it)', () => {
     const base = { ITM_NWT: 2, ITM_TOUCH: 85, ITM_WEST_PRC: 0 };
@@ -664,6 +702,52 @@ describe('replay oracle: order and numbering', () => {
       'A/00002',
       'B/00002',
     ]);
+  });
+
+  // G59: TR_SALE.cs:15715 stores the order a sale adjusts as ORD_YRCD + ORD_DBCD + ORD_NO; the web refuses a sale whose
+  // order is not there yet, so the order book is replayed up to that order first, in its own number order.
+  it('replays the sales order (and the earlier orders of its book) before the sale that adjusts it', () => {
+    const sale = {
+      family: 'SALES',
+      book: 'SL',
+      vchNo: '00001',
+      vchDate: '2024-05-01',
+      vchTime: '2024-05-01T09:00:00Z',
+      tables: {
+        SL_ORD_ADJ: [
+          { ORD_DBCD: 'SOR', ORD_NO: '00002', ORD_YRCD: '2024-2025', ORD_SIGN: '-' },
+          // Another year's order is not under replay and adds no dependency.
+          { ORD_DBCD: 'SOR', ORD_NO: '00009', ORD_YRCD: '2023-2024', ORD_SIGN: '-' },
+        ],
+      },
+    };
+    const ord = (vchNo: string, vchTime: string) => ({
+      family: 'SALES ORDER',
+      book: 'SOR',
+      vchNo,
+      vchDate: '2024-05-01',
+      vchTime,
+      tables: {},
+    });
+    const vouchers = [
+      sale,
+      ord('00001', '2024-05-01T10:00:00Z'),
+      ord('00002', '2024-05-01T11:00:00Z'),
+      ord('00003', '2024-05-01T12:00:00Z'),
+    ];
+    expect(lib.orderDependencies(sale, '2024-2025')).toEqual(['SOR|00002']);
+    const deps = (v: any) => lib.orderDependencies(v, '2024-2025');
+    expect(lib.replayOrder(vouchers, deps).map((x: any) => `${x.book}/${x.vchNo}`)).toEqual([
+      'SOR/00001',
+      'SOR/00002',
+      'SL/00001',
+      'SOR/00003',
+    ]);
+    // Without the dependency the sale, entered first that day, came before its order.
+    expect(lib.replayOrder(vouchers).map((x: any) => `${x.book}/${x.vchNo}`)[0]).toBe('SL/00001');
+    // A dependency on a voucher not under replay, or a cycle, leaves date order unchanged.
+    expect(lib.replayOrder([sale], deps).map((x: any) => x.vchNo)).toEqual(['00001']);
+    expect(lib.orderDependencies({ ...sale, family: 'PURCHASE' }, '2024-2025')).toEqual([]);
   });
 
   it('places a throwaway voucher only across a gap, or when forced after a collision', () => {

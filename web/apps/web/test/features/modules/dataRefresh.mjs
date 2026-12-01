@@ -429,6 +429,50 @@ const ACCOUNT_FAMILIES = {
       'TEMP_BOOK_DATA',
     ],
   },
+  // WP-D2: a Sales Order with a cash advance in the seeded SOR book (Order_Ledr legs 01/02, Ac_Ledr.cs:30-32).
+  'sales-order': {
+    title: 'Sales Order',
+    coBook: 'SOR',
+    endpoint: '/api/sales-orders',
+    applies: false,
+    body: (date) => ({
+      coBook: 'SOR',
+      vchDate: date,
+      acCode: PARTIES.local.code,
+      acName: PARTIES.local.name,
+      taxRatePct: 0,
+      advanceAmount: 150,
+      lines: [
+        {
+          srNo: 1,
+          itCode: ITEMS.gold.code,
+          designNo: 'DRF',
+          designImageId: 'N',
+          pcs: 1,
+          grossWt: 1,
+          netWt: 1,
+          touch: 100,
+          rate: 100,
+          labourAmount: 0,
+          labourRate: 0,
+          labourPct: 0,
+          components: [],
+        },
+      ],
+    }),
+    tables: [
+      'SL_ORD_DATA',
+      'SL_ORD_DETL',
+      'SL_ORD_IDTL',
+      'SL_ORD_ADJ',
+      'SL_PR_DETL',
+      'UPI_DATA',
+      'MAIN_STOCK',
+      'AC_DATA',
+      'ROJ_MEL_DATA',
+      'TEMP_BOOK_DATA',
+    ],
+  },
   contra: {
     title: 'Contra',
     coBook: 'CON',
@@ -1787,6 +1831,21 @@ export const dataRefresh = {
         const result = await accountFamilyLifecycle(ctx, 'sales');
         return {
           observation: `Sales SL/${result.vchNo}: preview detected the damaged amount; Apply was unavailable and direct apply refused`,
+          expected: result.first.diffs,
+          database: { writer: result.writer, unchangedDamaged: result.repaired },
+          downstream: { preview: result.second.detail.summary },
+        };
+      },
+    ),
+    C(
+      'account.sales-order-preview-only',
+      'T07',
+      'mutation',
+      'WP-D2: Order_Ledr Ac_Ledr.cs:28-58; Order_Rojmel Ac_Rojmel.cs:9-26 (MS_UPDATE.cs:2454-2456); Sales Order apply stays disabled until a real-year replay checks it (D11)',
+      async (ctx) => {
+        const result = await accountFamilyLifecycle(ctx, 'sales-order');
+        return {
+          observation: `Sales Order SOR/${result.vchNo}: preview detected the damaged cash leg; Apply was unavailable and direct apply refused`,
           expected: result.first.diffs,
           database: { writer: result.writer, unchangedDamaged: result.repaired },
           downstream: { preview: result.second.detail.summary },

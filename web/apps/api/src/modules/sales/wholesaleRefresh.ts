@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { round } from '@datacare/core';
 import { type RefreshCandidate, type RefreshVoucherScope } from '../finance/contraRefresh.js';
 import { materializeVoucherRowsTx, type PostInput } from '../posting/posting.js';
 import {
@@ -219,7 +220,6 @@ export async function deriveWholesalePostingsTx(
     if (error instanceof RateCutValidationError) return refuse(error.message);
     throw error;
   }
-  const money2 = (v: number) => Math.round((v + Number.EPSILON) * 100) / 100;
   const rojmelRows = rateCutRojmelRows({
     scope: { coCode: scope.coCode, lcCode: scope.lcCode, coYear: scope.coYear },
     key,
@@ -241,7 +241,7 @@ export async function deriveWholesalePostingsTx(
     bankAc,
     cardAc,
     slots: accounts.slotRows ?? {},
-    labourAmount: money2(figures.slLbrAmt + figures.slOthAmt),
+    labourAmount: round(figures.slLbrAmt + figures.slOthAmt, 2),
     ksrFineDr: figures.ksrFineDr ?? 0,
     ksrFineCr: figures.ksrFineCr ?? 0,
     issuedRows: issued,

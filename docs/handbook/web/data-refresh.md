@@ -60,6 +60,10 @@ Families and their state (`ACCOUNT_REFRESH_VERIFIED` in `web/apps/api/src/module
 | Cash/Bank | `data-refresh-account-cash-bank` | `cashBankPostInput` (Cash_Ledr / Bank_Ledr `Ac_Ledr.cs:565-610`, Cash_Rojmel / Bank_Rojmel `Ac_Rojmel.cs:179-219`)     | yes   | yes                   |
 | Purchase  | `data-refresh-account-purchase`  | `purchasePostInput` (Purc_Ledr `Ac_Ledr.cs:377-476`, Purc_Rojmel `Ac_Rojmel.cs:115-177`, Purc_GST `Ac_Tax.cs:111-132`) | yes   | **no — preview only** |
 | Sales     | `data-refresh-account-sales`     | `salePostInput` (Sales_Ledr `Ac_Ledr.cs:61-172`, Sales_Rojmel `Ac_Rojmel.cs:61-113`, Sales_GST `Ac_Tax.cs:92-98`)      | yes   | **no — preview only** |
+| Order Cancel | `data-refresh-account-order-cancel` | `orderCancelPostings` (Order_Adj_Ledr `Ac_Ledr.cs:928-937`, Order_Adj_Rojmel `Ac_Rojmel.cs:392-400`) | yes | **no — preview only** |
+| Sales Order | `data-refresh-account-sales-order` | `orderPostingRowsTx` (Order_Ledr `Ac_Ledr.cs:28-58`, Order_Rojmel `Ac_Rojmel.cs:9-26`) | yes | **no — preview only** |
+| Wholesale | `data-refresh-account-wholesale` | `buildRateCutLedger`, `rateCutRojmelRows` (Wh_Sales_Ledr `Ac_Ledr.cs:613-779`, Wh_Sales_Rojmel `Ac_Rojmel.cs:221-311`) | yes | **no — preview only** |
+| Wh Sales Return | `data-refresh-account-wholesale-return` | `wholesaleReturnPostings` (Wh_Sales_Rtn_Ledr `Ac_Ledr.cs:780-839`, Wh_Sales_Rtn_Rojmel `Ac_Rojmel.cs:312-335`) | yes | **no — preview only** |
 
 Purchase checks inward `PURCHASE`, `TAG PURCHASE` and `CON PUR` stored `PR_DATA`/`PR_DETL`
 through the same pure posting builder as the writer. Apply remains disabled pending complete
@@ -85,6 +89,39 @@ scheme or outstanding-adjustment settlements; UPI or order-advance rows that dis
 header; missing bank/card accounts; and observable item, group, tax rate, customer GST type, card
 commission or hallmark-tax drift. Accounts the save takes from the request (a tax code without
 `TAX_AC`, a custom hallmark charge account) are read from the stored leg, and refused without it.
+
+#### Order Cancel, Sales Order, Wholesale, Wh Sales Return (WP-D2, preview only)
+
+Each reads the voucher's stored rows and passes them to the builder its writer posts with (the
+writers were changed only to call the extracted builder; their DB suites are unchanged and green).
+All four stay preview only (D11) until `account-check.mjs` runs them over the real year with no
+`differs`; that run needs the desktop database (SETUP-WINDOWS.md §5) and has not been made yet.
+Fixture suites: `accountRefreshOrderCancel`, `accountRefreshSalesOrder`, `accountRefreshWholesale`
+(`*.db.test.ts` and `*Tz.db.test.ts`, the API in UTC and Asia/Kolkata).
+
+- **Order Cancel** reads `SL_ORD_ADJ` (`ORDER CANCEL` books). The desktop posts kasar to the literal
+  `00042` and leaves out the day-book refund row when `PAID_AC` is `00001`; the web uses slots 2 and
+  1 of the cancel book. `SL_ORD_ADJ` does not store the kasar account, so a voucher with kasar is
+  unverified when slot 2 is unusable or its stored kasar legs name another account. Rows that
+  disagree on date, time, hidden number or user, and a refund without `PAID_AC`, are unverified.
+- **Sales Order** reads `SL_ORD_DATA`, `SL_PR_DETL` and `UPI_DATA` on `SALES ORDER` and
+  `TOUR ORDER` books, the rate-cut leg 11 one-sided as on the desktop (D16). A scheme amount (its
+  day-book account is the MEMB ADJUST book's slot 1 at save time, desktop literal `00079`), UPI rows
+  that disagree with `UPI_AMT`, a cheque without bank, and old metal whose group has no purchase
+  account are unverified.
+- **Wholesale** covers `WH SALES`, `RATE CUT`, `BUL WH SALE` and `TOUR SALES` from the
+  `RATE_CUT_DATA` header (every ledger leg is a function of it and the book slots) and the stored
+  `RATE_CUT_ISU` / `RATE_CUT_REC` lines for the day book. A voucher carrying legs the web does not
+  build (silver fine on gold, interest fine, bullion tax, silver amounts, TDS:
+  `Ac_Ledr.cs:633-765`) is unverified, as is one whose stored legs name other accounts than the
+  book's slots today (a changed slot, or an account the request typed). The web writes no
+  `TAX_DATA` for these books, so none is expected; the desktop's `Bul_Sales_GST` stays unchecked.
+- **Wh Sales Return** reads `RATE_CUT_DATA` and `RATE_CUT_REC` on `WH RTN` books (kept apart from
+  Wholesale by the book filter). The desktop rebuilds no GST for it (`MS_UPDATE.cs:2626-2628`).
+
+Replay oracle (G59): `replay-desktop.mjs` now rebuilds Rate Cut vouchers (`rateCutRequest`, the Wh
+Sales body on `/rate-cut`) and replays a same-year sales order before the sale that adjusts it
+(`orderDependencies`, from the sale's `SL_ORD_ADJ` rows).
 
 Real desktop replay, 28 Nov 2026 (the owner's 2024-25 year, loaded as stored, aggregate results only):
 
