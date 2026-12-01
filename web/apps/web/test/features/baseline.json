@@ -14,16 +14,6 @@
       "case": "data-refresh.journey.account-full-builder",
       "gap": "X27/P11-01",
       "reason": "The desktop Account rebuild (about 120 Ac_Ledr/Ac_Rojmel/Ac_Tax builders) needs a re-posting engine the web does not have; D-REF-3 keeps Account preview-only. Owner question recorded in KIRO-REPORT.md."
-    },
-    {
-      "case": "data-refresh.journey.stock-full-builder",
-      "gap": "X27/P11-01",
-      "reason": "The desktop Stock rebuild (about 70 Ac_Stock builders) needs a re-posting engine the web does not have; D-REF-3 keeps Stock preview-only. Owner question recorded in KIRO-REPORT.md."
-    },
-    {
-      "case": "data-refresh.journey.old-field-classification",
-      "gap": "X27/P11-01",
-      "reason": "Old Field (about 1,570 statements) has no statement-by-statement D-REF-3 classification yet; no Apply until it exists."
     }
   ],
   "books": []

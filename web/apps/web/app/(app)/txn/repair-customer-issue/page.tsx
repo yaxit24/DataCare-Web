@@ -504,7 +504,7 @@ export default function RepairCustomerIssuePage() {
             <button type="button" className="ghost" disabled={!coBook || busy} onClick={loadIssue}>
               Load
             </button>
-            <div className="field" data-testid="repair-custisu-party">
+            <div className="field" data-testid="repair-custisu-party" data-header-next>
               <label>Customer</label>
               <LookupPicker
                 entity="accounts"
