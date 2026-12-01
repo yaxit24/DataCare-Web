@@ -10,6 +10,7 @@ import {
   DEFAULT_BUSINESS_TIME_ZONE,
   voucherDate,
 } from '../src/modules/shared/businessClock.js';
+import { lastDayLockDate } from '../src/modules/shared/lastDayLock.js';
 
 /**
  * B37, B41 (WP-X3): the desktop stamps the shop PC's wall clock — the voucher date defaults to today
@@ -158,4 +159,20 @@ describe('voucherDate: the calendar day a voucher is dated', () => {
     expect(voucherDate(day)).not.toBe(day);
     expect(Number.isNaN(voucherDate('not a date').getTime())).toBe(true);
   });
+});
+
+describe('lastDayLockDate: the day company open locks (MS_OPNCOMP.cs:1505, MsSysDate - 1)', () => {
+  it.each(PROCESS_ZONES)(
+    'is yesterday in the shop, turning at midnight in India (process in %s)',
+    (zone, offset) => {
+      process.env.TZ = zone;
+      expect(offsetInEffect()).toBe(offset);
+      clearZones();
+      expect(lastDayLockDate(new Date('2026-12-01T18:29:59.999Z'))).toBe('2026-11-30');
+      // 00:22 IST on 2 December: the UTC day is still 1 December, and its yesterday 30 November.
+      expect(lastDayLockDate(new Date('2026-12-01T18:52:00.000Z'))).toBe('2026-12-01');
+      expect(lastDayLockDate(new Date('2027-01-01T00:00:00.000Z'))).toBe('2026-12-31');
+      expect(lastDayLockDate(new Date('2028-03-01T00:00:00.000Z'))).toBe('2028-02-29');
+    },
+  );
 });

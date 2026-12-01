@@ -1,4 +1,5 @@
 import { toIsoDate } from '@datacare/core';
+import { businessDate } from './businessClock.js';
 import { withTxBudget } from './txBudget.js';
 
 /**
@@ -31,6 +32,18 @@ export interface LastDayLockResult {
   lockDate: string | null;
 }
 
+/**
+ * The day MS_OPNCOMP.cs:1505 locks, `MsSysDate.AddDays(-1)`: yesterday in the shop, MsSysDate being the shop PC's
+ * day (`DateAndTime.Now`, MS_OPNCOMP.cs:1366). It is read from the business clock (B37), not the database's
+ * current_date: on a UTC database that is still the previous day from 00:00 to 05:30 IST, so opening the company
+ * then locked the day before yesterday and left yesterday open.
+ */
+export function lastDayLockDate(instant?: Date): string {
+  const day = businessDate(instant);
+  day.setUTCDate(day.getUTCDate() - 1);
+  return day.toISOString().slice(0, 10);
+}
+
 /** Apply the desktop previous-day auto lock for one company. Safe to call on every company open. */
 export async function applyLastDayLockTx(
   tx: any,
@@ -38,17 +51,15 @@ export async function applyLastDayLockTx(
   coCode: string,
 ): Promise<LastDayLockResult> {
   // LOCK_DATE is stored as text in this schema, so the comparison happens here rather than in SQL.
-  const rows: Array<{ flag: unknown; lock_date: unknown; yesterday: unknown }> =
-    await tx.$queryRawUnsafe(
-      `SELECT upper(btrim(coalesce("LAST_DAY_LOCK"::text,''))) AS flag,
-              btrim(coalesce("LOCK_DATE"::text,'')) AS lock_date,
-              (current_date - INTERVAL '1 day')::date::text AS yesterday
-         FROM "CO_SET"
-        WHERE tenant_id=$1 AND "CO_CODE"::text=$2::text
-        ORDER BY row_id FOR UPDATE`,
-      tenantId,
-      coCode,
-    );
+  const rows: Array<{ flag: unknown; lock_date: unknown }> = await tx.$queryRawUnsafe(
+    `SELECT upper(btrim(coalesce("LAST_DAY_LOCK"::text,''))) AS flag,
+            btrim(coalesce("LOCK_DATE"::text,'')) AS lock_date
+       FROM "CO_SET"
+      WHERE tenant_id=$1 AND "CO_CODE"::text=$2::text
+      ORDER BY row_id FOR UPDATE`,
+    tenantId,
+    coCode,
+  );
   // Opening a company must not fail because settings are absent or ambiguous - the desktop simply
   // reads whatever CO_SET holds. The authoritative save-time gate (posting.assertPeriodOpen) still
   // fails closed on a missing or ambiguous row, so no voucher can slip through unlocked.
@@ -59,12 +70,12 @@ export async function applyLastDayLockTx(
     throw new LastDayLockConfigurationError(`CO_SET.LAST_DAY_LOCK is invalid: ${flag}`);
   }
   const current = toIsoDate(rows[0]?.lock_date);
-  const yesterday = toIsoDate(rows[0]?.yesterday);
+  const yesterday = lastDayLockDate();
   if (flag !== 'Y') return { applied: false, lockDate: current || null };
   // The lock only moves forward; an existing later lock date is left untouched.
   if (current && current >= yesterday) return { applied: false, lockDate: current };
 
-  // MS_OPNCOMP.cs:1505 writes the system date minus one day; the database clock is authoritative.
+  // MS_OPNCOMP.cs:1505 writes the system date minus one day, the shop's yesterday (lastDayLockDate).
   await tx.$executeRawUnsafe(
     `UPDATE "CO_SET" SET "LOCK_DATE" = $3 WHERE tenant_id=$1 AND "CO_CODE"::text=$2::text`,
     tenantId,

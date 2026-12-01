@@ -48,7 +48,7 @@ Every Markdown file in the repository, classified by the first matching rule in 
 | `orchestration/packets/*.md` | 91 | work packet | current | — | Work packets: one file per worker session, with its scope, reading list, checks and brief. |
 | `orchestration/work/*` | 5 | evidence | evidence | — | What dispatched sessions produced per work package (study, case list, red list, verification). Evidence of what was known and checked; not a status or behaviour authority. |
 | `orchestration/lite-finish/*.md` | 38 | plan | current | — | Work-package briefs, port slots, merge order and Data Refresh recipes for the Lite finish plan. |
-| `orchestration/*.md` | 13 | plan | current | — | The orchestration layer: plan, architecture, quality ladder, packet format, worker tools and providers, machine setup. |
+| `orchestration/*.md` | 15 | plan | current | — | The orchestration layer: plan, architecture, quality ladder, packet format, worker tools and providers, machine setup. |
 
 ## Master plan
 

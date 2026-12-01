@@ -116,7 +116,8 @@ duplicate submission, keyboard, downstream reports.
 
 | File                                                | Role                                                                                                                                                                                                                                                                                                                                           |
 | --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `web/apps/web/test/features/harness.mjs`            | Boots the same zero-mock stack as the journeys (disposable DB, in-process API as `app_user`, production Next, Chromium); one real login per user slot, reused through saved browser state because `/auth/login` is limited to 10 per minute; per-case screenshots, API request log, console errors; evidence bundle                            |
+| `web/apps/web/test/features/harness.mjs`            | Boots the same zero-mock stack as the journeys (disposable DB, in-process API as `app_user`, production Next, Chromium); one real login per user slot, reused through saved browser state because `/auth/login` is limited to 10 per minute; per-case screenshots, API request log, console errors; evidence bundle. The browser runs in the business time zone (below), and start-up checks that the cases' clock agrees with the API's |
+| `web/apps/web/test/features/fixtures/businessClock.mjs` | The cases' "today": the shop's day in the business time zone (`businessToday`, `fiscalYearStart`, `addDays`, `dmy`), read as the API reads it. See "Time zone and clock" below                                                                                                                                                                 |
 | `web/apps/web/test/features/fixtures/catalogue.mjs` | Sample data. The base company comes from the real `seedCompany` provisioning; packs add items, groups, local/inter-state parties, bank account, opening stock, an admin and a restricted clerk, a historic year and a second-tenant sentinel voucher. Masters and sentinels only — the voucher under test is always created through the screen, except a reviewed *legacy voucher* (`LEGACY_VOUCHERS`, created by `web/apps/web/test/features/fixtures/legacyVouchers.mjs` through the product's own writer, each with the reason the screen cannot key it) |
 | `web/apps/web/test/features/modules/<feature>.mjs`  | The frozen matrix for one feature. Each case cites its desktop source and computes its expected values by hand; mutations read back the database and a downstream screen                                                                                                                                                                       |
 | `web/apps/web/test/features/baseline.json`          | Known failures, each with a gap id. Shrink-only                                                                                                                                                                                                                                                                                                |
@@ -149,6 +150,18 @@ a PR that changes a page, component, web library, API module, route or core calc
 `web/apps/web/test/features/coverage-map.json` must change the feature module that covers it. A change with no
 browser-visible effect states why in the PR body with a line `Browser-Test-Exempt: <reason>`; the reason is printed
 in the CI log. Run it locally with `node scripts/check-browser-test-coverage.mjs --base origin/main`.
+
+**Time zone and clock.** The processes run in UTC (`web/scripts/parity-test-env.mjs` sets `TZ=UTC`), as a production
+server does, and the API reads every "now" and "today" in the business time zone (`BUSINESS_TIME_ZONE`, else
+`PRINT_TIME_ZONE`, else Asia/Kolkata; `web/apps/api/src/modules/shared/businessClock.ts`). The harness runs the
+browser in the business time zone, as the shop's PC is, so a screen's default date is the API's business day. A case
+reads "today" from `web/apps/web/test/features/fixtures/businessClock.mjs`, never from `new Date()` with local
+getters, `toISOString()` or SQL `CURRENT_DATE`: those are the UTC or database day, a day behind the shop from 00:00 to
+05:30 IST. On 2 Dec 2026 at 00:22 IST that broke three cases: Tag Stock read Stock up to the UTC day and lost a Sales
+Return the API had dated in the shop's day, and Purchase Rpt's default range (the shop's day) missed purchases dated
+in the UTC day. `web/apps/web/test/featureBusinessClock.test.mjs` fails when another clock read appears in the feature
+sources. To check a date-dependent change at any hour, run it with a business zone whose day differs from the UTC day
+at that moment (for example `BUSINESS_TIME_ZONE=Pacific/Kiritimati`, UTC+14).
 
 **Progress page.** `docs/handbook/web/standard-progress.md` is generated from the menu editions, the catalog and this suite's coverage map and baseline (D32). A change that adds a module, adds or removes a baseline entry or changes a catalog status runs `pnpm progress` in `web/` and commits the page; `pnpm progress:check` reports a stale page.
 
@@ -313,5 +326,6 @@ P1-core journeys, then edition journeys, then J25–J28.
 3. Database tests fail, not skip, when no database is reachable (`web/apps/api/test/globalSetup.ts`); skipping needs
    an explicit `ALLOW_SKIP_DB_TESTS=1`.
 4. Fixtures are hermetic: each test creates and removes its own rows, with unique codes per run.
-5. Time zone and clock are fixed in tests; dates travel as `YYYY-MM-DD` (D19).
+5. Time zone and clock are fixed in tests: the processes run in UTC, and "today" is the business clock's day in the
+   API, in the browser and in every feature case (§4a "Time zone and clock"); dates travel as `YYYY-MM-DD` (D19).
 6. Every new route is added to the route policy and the exact route-universe test.
