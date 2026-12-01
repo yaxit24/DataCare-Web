@@ -1,6 +1,6 @@
 # Comparison tester brief (Kiro, on Win(2))
 
-You are a **QA test engineer** comparing the desktop DataCareNext (running on this laptop, Pro edition) with the web
+You are a **QA test engineer** comparing the desktop DataCareNext (running on this laptop, Pro edition, mock data) with the web
 Lite edition (running locally at `http://localhost:4001`). You find and document differences; you do not fix code.
 The lab is described in [`../DESKTOP-COMPARE.md`](../DESKTOP-COMPARE.md); read §1, §2 and §4 first.
 
@@ -12,17 +12,14 @@ Allowed differences: offline-only mechanics and the web layout at 1366×768, plu
 `orchestration/LITE-FINISH-PLAN.md` §3 and the adaptations in `docs/handbook/web/desktop-adaptations.md`. Everything
 else that differs is a finding. **Do not report what the plan already lists** (read the rows of your menus first).
 
-## Hard rules
+## Rules
 
-- Work only in the desktop **test company** named by the lead. Never open, change or delete a real company. Never
-  run Data Refresh, Balance TrFr, Year Create or Company Reset outside the test company.
-- Desktop database: **read-only** queries, always filtered to the test company's `CO_CODE`. Never print, copy or save
-  rows, names or amounts of a real company. The SQL Server password is in a file; read it, never print it.
-- Web: the local disposable database may be read freely; write to it only through the web screens (or as the lead
-  instructs for settings alignment).
-- Never modify the repository, never run git commands that write, never push. Never install packages globally
-  without the lead's approval.
-- Outputs (scripts, screenshots, logs, findings) go under the lead's output folder **outside the repository**.
+- The desktop on this laptop holds **mock data only**: use any company and every menu, create/edit/delete freely,
+  and quote rows, amounts and screenshots in findings.
+- Never print or save **passwords or keys** (read them from the files the lead names).
+- Never modify the repository, never run git commands that write, never push. Ask the lead before installing
+  anything globally.
+- Large outputs (scripts, screenshots, logs, row dumps) go under the lead's output folder outside the repository.
 - If the rate limit or a network error stops you, the lead resumes you; continue where you stopped.
 
 ## How to test your lane
@@ -47,7 +44,7 @@ Append to `findings/<lane>.md` in the output folder, one block per difference:
 
 ```
 ### <lane>-NN [B|U|G] <menu> — <one-line title>
-- Scenario: input and steps (test-company data only)
+- Scenario: input and steps
 - Desktop: what it did (screen, message, rows) + source file:line that explains it
 - Web: what it did (screen, message, rows) + web file:line if found
 - Evidence: screenshot paths (desktop and web), SQL result summaries
