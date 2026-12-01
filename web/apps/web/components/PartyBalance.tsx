@@ -1,6 +1,8 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { get } from '../lib/api';
+import { onDataChanged } from '../lib/dataChanged';
+import { partyBalanceText } from '../lib/partyBalanceText';
 
 // Party balance bar — desktop shows the selected party's Dr/Cr amount + Gold + Silver the moment a
 // party is picked. Reads GET /party/:acCode/balance. Renders nothing until an account is selected.
@@ -15,8 +17,15 @@ interface Bal {
 /** How long the party code must stay unchanged before its balance is fetched. */
 export const BALANCE_DELAY_MS = 300;
 
+const TONE = { dr: '#f87171', cr: '#34d399', nil: undefined } as const;
+const weight = (x: number) =>
+  Number(x || 0).toLocaleString('en-IN', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+
 export function PartyBalance({ acCode }: { acCode: string }) {
   const [b, setB] = useState<Bal | null>(null);
+  /** U30: bumped when the screen saves something, so the balance is read again (lib/dataChanged.ts). */
+  const [changes, setChanges] = useState(0);
+  useEffect(() => onDataChanged(() => setChanges((n) => n + 1)), []);
   useEffect(() => {
     const ac = (acCode ?? '').trim();
     if (!ac) {
@@ -38,11 +47,12 @@ export function PartyBalance({ acCode }: { acCode: string }) {
       on = false;
       clearTimeout(timer);
     };
-  }, [acCode]);
+  }, [acCode, changes]);
   if (!b) return null;
-  const n = (x: number) => Number(x || 0).toLocaleString('en-IN');
+  const money = partyBalanceText(b.amount, b.sign);
   return (
     <div
+      data-testid="party-balance"
       style={{
         display: 'flex',
         gap: 14,
@@ -56,11 +66,11 @@ export function PartyBalance({ acCode }: { acCode: string }) {
       }}
     >
       {b.name && <b>{b.name}</b>}
-      <span style={{ color: b.sign === 'Dr' ? '#f87171' : '#34d399' }}>
-        ₹{n(b.amount)} {b.sign}
+      <span data-testid="party-balance-amount" style={{ color: TONE[money.tone] }}>
+        {money.text}
       </span>
-      {b.gold ? <span>Gold {n(b.gold)} g</span> : null}
-      {b.silver ? <span>Silver {n(b.silver)} g</span> : null}
+      {b.gold ? <span>Gold {weight(b.gold)} g</span> : null}
+      {b.silver ? <span>Silver {weight(b.silver)} g</span> : null}
       {!b.gold && !b.silver && <span className="muted">no metal balance</span>}
     </div>
   );

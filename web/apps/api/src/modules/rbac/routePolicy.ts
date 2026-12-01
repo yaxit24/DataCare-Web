@@ -5,6 +5,7 @@ import {
   APPROVAL_RETURN_ROUTES,
 } from './approvalRoutes.js';
 import { getFormEntry } from './formCatalog.js';
+import { WHOLESALE_FORM_ROUTES } from './routePolicyWholesale.js';
 
 export type RouteAction = 'read' | 'create' | 'update' | 'delete' | 'print';
 export type RoutePolicyKind = 'public' | 'system' | 'form';
@@ -233,8 +234,8 @@ route('Sales/Sales Invoice', [
   'GET /sales/approval-help',
   'GET /sales/approval-import',
   'POST /tour/:vchNo/bill',
-  // Owner decision 2B: the URD purchase book a T book's Old Gold / Silver row opens (TR_SALE.cs:18756-18842).
-  'GET /sales/urd-books',
+  'GET /sales/urd-books', // Owner decision 2B: a T book's Old Gold / Silver URD book (TR_SALE.cs:18756-18842)
+  'GET /sales/taxes', // B100: the bill tax help and a new bill's code (TR_SALE.cs:18668, :14168-14184)
 ]);
 route('Sales/Sales Quotation', [
   'POST /sales-quotations',
@@ -350,27 +351,7 @@ route('Sales/Tour / Approval Sale', [
   'DELETE /tour-sales/:vchNo',
 ]);
 route('Sales/Approval Return', [...APPROVAL_RETURN_ROUTES]);
-// "Wh Sales" opens TR_WH_SALE on 'WH SALES' (MDI_FORM.cs:8038-8046) and "Rate Cut" on 'RATE CUT' (:8110-8118), each own right.
-route('Sales/Wholesale Sale', [
-  'POST /wholesale-sales',
-  'GET /wholesale-sales/:vchNo',
-  'GET /wholesale-sales/:vchNo/print',
-  'PUT /wholesale-sales/:vchNo',
-  'DELETE /wholesale-sales/:vchNo',
-]);
-route('Sales/Wholesale Quotation', [
-  'POST /wholesale-quotations',
-  'GET /wholesale-quotations/:vchNo',
-  'GET /wholesale-quotations/:vchNo/print',
-  'PUT /wholesale-quotations/:vchNo',
-  'DELETE /wholesale-quotations/:vchNo',
-]);
-route('Sales/Wholesale Sale Return', [
-  'POST /sales/wholesale-sale-return',
-  'GET /sales/wholesale-sale-return/:vchNo',
-  'PUT /sales/wholesale-sale-return/:vchNo',
-  'DELETE /sales/wholesale-sale-return/:vchNo',
-]);
+for (const [form, paths] of WHOLESALE_FORM_ROUTES) route(form, paths);
 route('Sales/VP Parcel', [
   'POST /sales/vp-parcel',
   'GET /sales/vp-parcel/:vchNo',

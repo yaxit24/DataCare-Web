@@ -1,15 +1,15 @@
-# WP-R2 — RP_ALL family: Sales, Purchase, Approval, Order reports
+# WP-R2 — **(Windows)** RP_ALL family: Sales, Purchase, Approval, Order reports
 
 Wave 2 — reports and Data Refresh (6 sessions). Generated from [`../LITE-FINISH-PLAN.md`](../LITE-FINISH-PLAN.md) on 30 November 2026; the plan is the
 source of truth — if they differ, the plan wins.
 
 | | |
 |---|---|
-| Branch | `agent/wp-r2-rp-all-family-sales-purchase-approval-or` (own worktree, from `origin/main`) |
+| Branch | `agent/wp-r2-windows-rp-all-family-sales-purchase-app` (own worktree, from `origin/main`) |
 | Port slot | 16 — `PARITY_TEST_PORT=55760`, `PARITY_API_PORT=55761`, `PARITY_WEB_PORT=55762`, `PARITY_TEST_PROJECT=wp-r2` |
 | Depends on | WP-T2 merged (the return variant reads the RTN_* columns) ([`ORDER.md`](ORDER.md)) |
 | Files you own | `modules/reports/rpAll*`, those pages |
-| Closes | B10, G53, G54, G58, B102, B103, U106 |
+| Closes | B10, G53, G54, G58, B102, B103, U106, U126, U127 |
 
 ## Context (read once)
 
@@ -31,6 +31,8 @@ source of truth — if they differ, the plan wins.
 |  [ ] B102 | Sales Report **Item Wise** and **Group Sales** refuse valid City and Area filters (desktop applies them, RP_ALL). | Mac QA 1 Dec | S | WP-R2 |
 |  [ ] B103 | Purchase Rpt **Group Purc** refuses valid City and Area filters. | Mac QA 1 Dec | S | WP-R2 |
 |  [ ] U106 | Purchase Rpt: the desktop's report buttons and Cancel/Exit flow are replaced by one dropdown and Run. | Mac QA 1 Dec | S | WP-R2 |
+|  [ ] U126 | Sales Report, Approval Rpt and Order Report: data cells flex-wrap out from under their column headers. | Mac QA 1 Dec | S | WP-R2 |
+|  [ ] U127 | Order Report: mnemonic markers print literally and the Alt shortcuts do nothing. | Mac QA 1 Dec | S | WP-R2 |
 
 Items marked `[x]` are already settled (kept for context). Ignore them.
 
@@ -65,7 +67,7 @@ cd ..; python3 docs/tools/docs_check.py
 ```
 You are implementing WP-R2 of orchestration/LITE-FINISH-PLAN.md in DataCare-Web.
 Read START-HERE.md, AGENTS.md and orchestration/lite-finish/WP-R2.md (this brief) first.
-Work only in this worktree on branch agent/wp-r2-rp-all-family-sales-purchase-approval-or; use port slot 16 (PARITY_TEST_PORT=55760, API 55761, web 55762).
+Work only in this worktree on branch agent/wp-r2-windows-rp-all-family-sales-purchase-app; use port slot 16 (PARITY_TEST_PORT=55760, API 55761, web 55762).
 Do exactly the items in the brief, test-first, citing the desktop source for every behaviour.
 Do not edit files owned by other work packages; if you must, stop and report.
 Never push to main, force-push, reset hard, clean, or use --no-verify. Open a pull request when the gates pass; do not merge.

@@ -84,7 +84,11 @@ async function lockAndValidateBookingDrawDownForTableTx(
         AND b."CO_YEAR" = $4
         AND b."CO_BOOK" = $5
         AND b."VCH_NO" = $6
-        AND coalesce(b."ISU_NO",'') <> ''`,
+        AND coalesce(b."ISU_NO",'') <> ''
+        -- A Wh Sales line linked to an order or an approval (TR_WH_SALE.cs:10318, :9932) is not a booking.
+        AND NOT EXISTS (SELECT 1 FROM "BOOK_DATA" d WHERE d.tenant_id=b.tenant_id AND d."CO_CODE"=b."CO_CODE"
+                         AND d."LC_CODE"=b."LC_CODE" AND d."CO_BOOK"=b."ISU_DBCD"
+                         AND upper(btrim(d."MAIN_BOOK")) IN ('SALES ORDER','APR ISU'))`,
     tenantId,
     key.CO_CODE,
     key.LC_CODE,

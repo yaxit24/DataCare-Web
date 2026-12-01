@@ -9,14 +9,14 @@
         "web/apps/api/src/modules/sales/saleResiduals.ts",
         "web/apps/api/src/modules/sales/salePrintChoice.ts",
         "web/apps/web/components/SaleResidualPanel.tsx",
+        "web/apps/web/components/SaleTaxField.tsx",
+        "web/apps/web/lib/saleTax.ts",
         "web/apps/web/lib/saleResidual.ts",
         "web/packages/core/src/saleAmount.ts",
         "web/packages/core/src/calc.ts",
         "web/packages/core/src/roundingPolicy.ts",
         "web/apps/web/lib/lineRecalc.ts",
         "web/apps/api/src/modules/posting/lineLegs.ts",
-        "web/apps/web/components/LookupPicker.tsx",
-        "web/apps/web/lib/lookupEnter.ts",
         "web/apps/web/components/VoucherNumberKeys.tsx",
         "web/apps/web/components/VoucherList.tsx",
         "web/apps/web/lib/voucherNumberKeys.ts",
@@ -74,8 +74,6 @@
         "web/apps/web/app/(app)/txn/purchase/page.tsx",
         "web/apps/api/src/modules/purchase/purchase.ts",
         "web/apps/api/src/modules/posting/lineLegs.ts",
-        "web/apps/web/components/LookupPicker.tsx",
-        "web/apps/web/lib/lookupEnter.ts",
         "web/apps/web/components/VoucherNumberKeys.tsx",
         "web/apps/web/components/VoucherList.tsx",
         "web/apps/web/lib/voucherNumberKeys.ts",
@@ -223,7 +221,13 @@
     "partyOpening": {
       "covers": [
         "web/apps/web/app/(app)/txn/ac-opbl/page.tsx",
+        "web/apps/web/app/(app)/txn/ac-opbl/BillGrid.tsx",
+        "web/apps/web/app/(app)/txn/ac-opbl/bills.ts",
+        "web/apps/web/app/(app)/txn/ac-opbl/billGridKeys.ts",
+        "web/apps/web/app/(app)/txn/ac-opbl/PartyCodeBox.tsx",
+        "web/apps/web/app/(app)/txn/ac-opbl/partyPick.ts",
         "web/apps/web/app/(app)/txn/ac-opbl/useOpeningContra.ts",
+        "web/apps/web/app/(app)/txn/ac-opbl/useOpeningCursor.ts",
         "web/apps/api/src/modules/finance/partyOpening.ts",
         "web/apps/api/src/modules/finance/partyOpeningContra.ts",
         "web/apps/api/src/routes/partyOpening.ts"
@@ -318,6 +322,7 @@
     "addressMaster": {
       "covers": [
         "web/apps/web/app/(app)/masters/addresses/page.tsx",
+        "web/apps/web/app/(app)/masters/addresses/AddressActionBar.tsx",
         "web/apps/api/src/modules/masters/addressMaster.ts",
         "web/apps/api/src/routes/addressMaster.ts"
       ]
@@ -356,7 +361,13 @@
         "web/apps/web/components/VoucherNumberKeys.tsx",
         "web/apps/web/components/VoucherList.tsx",
         "web/apps/api/src/modules/vouchers/list.ts",
-        "web/apps/api/src/routes/wholesaleSale.ts"
+        "web/apps/api/src/routes/wholesaleSale.ts",
+        "web/apps/api/src/routes/wholesaleSaleLinks.ts",
+        "web/apps/api/src/modules/sales/wholesaleLinks.ts",
+        "web/apps/api/src/modules/sales/wholesaleLineDefaults.ts",
+        "web/apps/web/components/WholesaleLinks.tsx",
+        "web/apps/web/components/WholesaleLinkHelp.tsx",
+        "web/apps/web/lib/wholesaleLinks.ts"
       ]
     },
     "dataImport": {
@@ -525,6 +536,20 @@
         "web/apps/web/components/UrdBookSettings.tsx",
         "web/apps/api/src/modules/purchase/urdBook.ts",
         "web/apps/api/src/routes/urdBookSettings.ts"
+      ]
+    },
+    "sharedLookup": {
+      "covers": [
+        "web/apps/web/components/LookupPicker.tsx",
+        "web/apps/web/lib/lookupEnter.ts",
+        "web/apps/web/components/HelpDialog.tsx",
+        "web/apps/web/lib/msHelp.ts",
+        "web/apps/web/components/Shell.tsx",
+        "web/apps/web/lib/navActive.ts",
+        "web/apps/web/components/PartyBalance.tsx",
+        "web/apps/web/lib/partyBalanceText.ts",
+        "web/apps/web/lib/dataChanged.ts",
+        "web/apps/web/lib/initialFocus.ts"
       ]
     }
   }
