@@ -9,9 +9,11 @@ import {
 } from './dataRepair.js';
 import './dataRefreshFieldUpdate.js';
 import './accountRefresh.js';
+import { accountRefreshFamilies } from './accountRefresh.js';
 import { oldFieldSummary } from './dataRefreshOldField.js';
 import './dataRefreshUndo.js';
 import { checkStockTx, stockPageOf, stockSampleOf } from './stockRefresh.js';
+import { stockCoverage } from './stockRefreshCoverage.js';
 
 /**
  * The six operator-visible MS_UPDATE actions. Approval Adj, Field Update and Image Data apply. Account applies one
@@ -22,6 +24,17 @@ import { checkStockTx, stockPageOf, stockSampleOf } from './stockRefresh.js';
  * Every string that reaches the operator here is plain wording; the desktop evidence stays in `desktopSource`, which
  * the screen does not show.
  */
+
+/** The six operator actions of Data Refresh, then one operation per Account voucher family. */
+export const dataRefreshOperationIds = (): string[] => [
+  'data-refresh-account',
+  'data-refresh-stock',
+  'data-refresh-field-update',
+  'approval-reconcile',
+  'data-refresh-image-data',
+  'data-refresh-old-field',
+  ...accountRefreshFamilies().map((family) => family.operationId),
+];
 
 const fingerprint = (value: unknown): string =>
   createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -35,7 +48,7 @@ const blocked = {
     'Account Refresh does not rebuild every posting in one step. Check and repair the postings one voucher family at a time, below.',
   stock: 'The stock check only reports differences. It does not change any stock row.',
   oldField:
-    'Old Field only reports. It does not change any record, because none of the old-version problems it looks for can occur in data entered on the web.',
+    'Old Field only reports. It does not change any record, and it has not checked your data against the desktop upgrade yet.',
 } as const;
 
 registerRepair({
@@ -73,10 +86,11 @@ registerRepair({
   id: 'data-refresh-stock',
   title: 'Stock',
   description:
-    'Checks the stock rows of every voucher (Sales, Purchase, Tags, Approval and the other areas) against the voucher lines they come from, lists the vouchers whose stock differs, and lists tags whose fine weight is missing. It changes nothing.',
+    'Compares the stock rows of the vouchers in twelve areas with the stock the desktop would rebuild from their lines, lists the vouchers that differ and the tags whose fine weight is missing, and names what it does not check. It changes nothing.',
   desktopSource: 'MS_UPDATE.cs:2671-3047',
   risk: 'danger',
   applyAvailable: false,
+  recordPreview: false,
   blockedReason: blocked.stock,
   completionText: 'Stock Refresh Process Complete.',
   tables: ['BAR_DETL', 'SL_DETL_RTN', 'MAIN_STOCK'],
@@ -143,9 +157,11 @@ registerRepair({
         .slice(0, 5)
         .map((v) => stockSampleOf(area, v)),
     );
+    const coverage = check?.coverage ?? stockCoverage();
     return {
       diffs,
       samples: [
+        `This check is not complete. It reads ${coverage.builders.checked} of the ${coverage.builders.total} steps of the desktop's Stock Refresh and makes none of the corrections the desktop makes to the voucher lines first. The lists below name what is not checked.`,
         ...rows
           .slice(0, 10)
           .map(
@@ -165,13 +181,12 @@ registerRepair({
         blocked.stock,
       ],
       candidateFingerprint: fingerprint({ rows, returns, stock: check?.fingerprint ?? null }),
-      detail: check
-        ? {
-            stock: {
-              areas: check.areas.map((area) => stockPageOf(area, { limit: 20 })),
-            },
-          }
-        : undefined,
+      detail: {
+        stock: {
+          areas: (check?.areas ?? []).map((area) => stockPageOf(area, { limit: 20 })),
+          coverage,
+        },
+      },
     };
   },
   apply: refuseApply(blocked.stock),
@@ -370,17 +385,19 @@ registerRepair({
 });
 
 /**
- * Old Field (`btnFildUpdate2_Click`, `MS_UPDATE.cs:9412-32332`): classified statement by statement in
- * dataRefreshOldField.ts. It reports that classification and changes nothing: no statement is a repair the web needs.
+ * Old Field (`btnFildUpdate2_Click`, `MS_UPDATE.cs:9412-32332`): sorted statement by statement in dataRefreshOldField.ts.
+ * It reports that sorting and changes nothing. It does NOT claim the web needs none of the repairs: the statements that
+ * correct business data are reported as not yet checked against the web's data.
  */
 registerRepair({
   id: 'data-refresh-old-field',
   title: 'Old Field',
   description:
-    'Explains what the desktop Old Field upgrade would do to your data and confirms that none of it is needed for data entered on the web. It changes nothing.',
+    "Sorts the statements of the desktop's Old Field upgrade by what they do, and says which ones the web already covers and which it has not checked. It changes nothing.",
   desktopSource: 'MS_UPDATE.cs:9412-32332',
   risk: 'danger',
   applyAvailable: false,
+  recordPreview: false,
   blockedReason: blocked.oldField,
   completionText: 'Old Field Is Update ok....Please Re open Software',
   tables: ['BOOK_DATA'],
