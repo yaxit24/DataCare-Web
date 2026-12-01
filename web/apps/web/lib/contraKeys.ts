@@ -5,8 +5,9 @@
 /**
  * U107: TR_CONTRA_KeyPress (TR_CONTRA.cs:2621-2633) sees every key typed on the form. It replaces the key with its
  * upper-case and handles key 39 (the apostrophe) away, so narrations and names are held in capitals without apostrophes.
+ * The rule lives in `@datacare/core` because the writers apply it too; the screen applies it as the operator types.
  */
-export const contraTyped = (text: string): string => text.replace(/'/g, '').toUpperCase();
+export { contraTyped } from '@datacare/core';
 
 export type FineSide = 'DR' | 'CR';
 /** The two fine columns of the Fine Jv grid: CrFine (column 5) and DrFine (column 6). */
