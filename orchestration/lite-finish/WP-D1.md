@@ -1,11 +1,11 @@
-# WP-D1 — Data Refresh Account: enable Apply for Purchase and Sales; new families purchase-return, sales-return (recipes 1–2)
+# WP-D1 — **(Windows)** Data Refresh Account: enable Apply for Purchase and Sales; new families purchase-return, sales-return (recipes 1–2)
 
 Wave 2 — reports and Data Refresh (6 sessions). Generated from [`../LITE-FINISH-PLAN.md`](../LITE-FINISH-PLAN.md) on 30 November 2026; the plan is the
 source of truth — if they differ, the plan wins.
 
 | | |
 |---|---|
-| Branch | `agent/wp-d1-data-refresh-account-enable-apply-for-pu` (own worktree, from `origin/main`) |
+| Branch | `agent/wp-d1-windows-data-refresh-account-enable-appl` (own worktree, from `origin/main`) |
 | Port slot | 18 — `PARITY_TEST_PORT=55780`, `PARITY_API_PORT=55781`, `PARITY_WEB_PORT=55782`, `PARITY_TEST_PROJECT=wp-d1` |
 | Depends on | WP-T1 and WP-T2 merged ([`ORDER.md`](ORDER.md)) |
 | Files you own | `modules/utilities/accountRefresh.ts` registry + new `*Refresh.ts` |
@@ -60,7 +60,7 @@ cd ..; python3 docs/tools/docs_check.py
 ```
 You are implementing WP-D1 of orchestration/LITE-FINISH-PLAN.md in DataCare-Web.
 Read START-HERE.md, AGENTS.md and orchestration/lite-finish/WP-D1.md (this brief) first.
-Work only in this worktree on branch agent/wp-d1-data-refresh-account-enable-apply-for-pu; use port slot 18 (PARITY_TEST_PORT=55780, API 55781, web 55782).
+Work only in this worktree on branch agent/wp-d1-windows-data-refresh-account-enable-appl; use port slot 18 (PARITY_TEST_PORT=55780, API 55781, web 55782).
 Do exactly the items in the brief, test-first, citing the desktop source for every behaviour.
 Do not edit files owned by other work packages; if you must, stop and report.
 Never push to main, force-push, reset hard, clean, or use --no-verify. Open a pull request when the gates pass; do not merge.
