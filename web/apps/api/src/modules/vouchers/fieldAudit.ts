@@ -1,4 +1,5 @@
 import { insertRowTx } from '../posting/posting.js';
+import { businessNow } from '../shared/businessClock.js';
 
 /**
  * Per-field edit audit (`USER_DATA`) — the desktop's record of *what changed* when a voucher is
@@ -15,7 +16,10 @@ import { insertRowTx } from '../posting/posting.js';
  *   VALUES (..., <changed column name>, <old value>, <new value>, 'N')
  *
  * `USER_NAME` is the user who originally entered the voucher and `NEW_USER` the one editing it, so
- * the pair answers "who changed this, and from what". `ENTRY_CHECK` is the literal 'N'.
+ * the pair answers "who changed this, and from what". `ENTRY_CHECK` is the literal 'N'. VCH_DATE is the
+ * voucher date; EDIT_DATE and ENTRY_TIME are Now (`Format(Now, "MM/dd/yyyy")`, `Format(Now, "MM/dd/yyyy hh:mm")`,
+ * TR_SALE_RTN.cs:13541, TR_SALE.cs:16220, TR_PURC.cs:13753), the shop's clock (shared/businessClock.ts, B37).
+ * The desktop's `hh` is a 12-hour clock with no AM/PM; the web keeps the 24-hour time.
  *
  * This table is deliberately NOT part of any voucher write-set: an edit or delete must not erase the
  * audit trail it just produced.
@@ -94,6 +98,7 @@ export async function recordFieldChangesTx(
   const ignored = new Set<string>([...DEFAULT_IGNORED, ...(input.ignore ?? [])]);
   const columns = new Set<string>([...Object.keys(input.before), ...Object.keys(input.after)]);
   const changed: string[] = [];
+  const editedAt = businessNow();
 
   for (const column of [...columns].sort()) {
     if (ignored.has(column)) continue;
@@ -115,8 +120,9 @@ export async function recordFieldChangesTx(
       VCH_NO: input.key.VCH_NO,
       AC_CODE: input.acCode ?? null,
       VCH_DATE: input.vchDate,
-      EDIT_DATE: input.vchDate,
-      ENTRY_TIME: new Date(),
+      // A wall-clock Date written to the date column stores the shop's day.
+      EDIT_DATE: editedAt,
+      ENTRY_TIME: editedAt,
       USER_NAME: input.originalUser ?? null,
       NEW_USER: input.editingUser ?? null,
       BOOK_NAME: input.bookName ? String(input.bookName).slice(0, 20) : null,

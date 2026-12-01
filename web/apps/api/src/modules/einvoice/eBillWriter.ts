@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { voucherDate } from '../shared/businessClock.js';
 import { withTxBudget, SNAPSHOT_READ } from '../shared/txBudget.js';
 import {
   calculateEBillLine,
@@ -1602,7 +1603,7 @@ export async function deleteEBill(
       table: 'SL_DATA',
       scope,
       requestedVoucherNo: voucherNo,
-      requestedDate: new Date(),
+      requestedDate: voucherDate(),
       checkRequestedDate: false,
       extraColumns: ['AC_CODE'],
     });

@@ -1,4 +1,5 @@
 import { round } from '@datacare/core';
+import { businessWallClock } from '../shared/businessClock.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import { partyBalance } from './partyBalance.js';
 
@@ -29,14 +30,18 @@ export interface AccountOpeningBalance {
 const AS_OF = /^\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}:\d{2})?$/;
 
 /**
- * A date alone means a voucher that is not saved yet: it will be stamped with its date and the server's clock
- * (voucherTimestamp, vouchers/lifecycle.ts), so the opening is read before that moment. A saved voucher sends its own
- * stored date and time.
+ * A date alone means a voucher that is not saved yet: it will be stamped with its date and the shop's clock
+ * (`voucherTimestamp`, vouchers/lifecycle.ts), so the opening is read strictly before that moment, on the same
+ * business clock (B37). The time-of-day is the full business wall clock *with milliseconds*, exactly the precision
+ * `voucherTimestamp`/`businessNow` store in ENTRY_TIME/VCH_TIME. Flooring it to whole seconds (an earlier mistake)
+ * opened a `[floor, now)` window: an entry committed a few hundred ms before the read — e.g. the previous voucher —
+ * was momentarily excluded here yet counted a second later, so the balance label jumped by that entry's amount
+ * between two reads taken moments apart. A saved voucher sends its own stored date and time (seconds, as the desktop
+ * shows them); its own legs share that exact VCH_TIME and the strict `<` keeps them out of their own opening.
  */
-function cutoffOf(asOf: string, now: Date): string {
+function cutoffOf(asOf: string, now?: Date): string {
   if (asOf.length > 10) return asOf.replace('T', ' ');
-  const pad = (value: number) => String(value).padStart(2, '0');
-  return `${asOf} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+  return `${asOf} ${businessWallClock(now).time}`;
 }
 
 export class AccountBalanceInputError extends Error {
@@ -59,7 +64,8 @@ export async function accountOpeningBalance(
   },
   acCode: string,
   asOf: string,
-  now: Date = new Date(),
+  /** The instant of the request (tests freeze it); the shop's clock at that instant completes a date-only cut-off. */
+  now?: Date,
 ): Promise<AccountOpeningBalance> {
   if (!AS_OF.test(asOf))
     throw new AccountBalanceInputError(

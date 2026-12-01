@@ -1,4 +1,5 @@
 import { escapeHtml } from './render.js';
+import { businessTimeZone } from '../shared/businessClock.js';
 
 /**
  * Server-owned report PDF (N54 / G32).
@@ -141,21 +142,6 @@ export function buildReportHtml(opts: {
   </body></html>`;
 }
 
-/**
- * The business time zone for printed timestamps. The screen printed the browser's local time; the server
- * prints in `PRINT_TIME_ZONE` (an IANA zone), defaulting to India Standard Time, where the businesses
- * running this application operate.
- */
-export function printTimeZone(): string {
-  const zone = process.env.PRINT_TIME_ZONE?.trim() || 'Asia/Kolkata';
-  try {
-    new Intl.DateTimeFormat('en-IN', { timeZone: zone });
-    return zone;
-  } catch {
-    return 'Asia/Kolkata';
-  }
-}
-
 /** "01 Oct 2026, 09:15 pm"-style timestamp, as the screen printed it, in the business time zone. */
 export function printedTimestamp(at: Date): string {
   return at.toLocaleString('en-IN', {
@@ -164,7 +150,7 @@ export function printedTimestamp(at: Date): string {
     year: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
-    timeZone: printTimeZone(),
+    timeZone: businessTimeZone(),
   });
 }
 
@@ -255,6 +241,6 @@ export function estimatePdfHtml(input: {
     )
     .join('');
   const t = input.totals;
-  const day = input.printedAt.toLocaleDateString('en-IN', { timeZone: printTimeZone() });
+  const day = input.printedAt.toLocaleDateString('en-IN', { timeZone: businessTimeZone() });
   return `<!doctype html><html><head><meta charset="utf-8"><style>body{font:12px Arial;padding:24px}h1{color:#0b5cab}table{border-collapse:collapse;width:100%}th,td{border:1px solid #bbb;padding:5px 7px;font-size:11px}th{background:#eef3f9}</style></head><body><h1>${esc(input.company || 'Estimate')}</h1><div><b>ESTIMATE / QUOTATION</b> &middot; ${esc(input.customer || 'Customer')} &middot; ${esc(day)}</div><table><thead><tr><th>#</th><th>Item</th><th>Metal</th><th>Labour</th><th>Net</th></tr></thead><tbody>${rows}</tbody></table><p style="text-align:right">Taxable: ${t.taxable} &nbsp; Tax: ${t.tax} &nbsp; <b>Total: ${t.total}</b></p><p class="muted">This is an estimate, not a tax invoice.</p></body></html>`;
 }

@@ -1,5 +1,6 @@
 import { toIsoDate } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
+import { businessToday, voucherDate } from '../shared/businessClock.js';
 import { formatVoucherNo, nextVoucherNoTx, type VoucherScope } from '../vouchers/numbering.js';
 
 /**
@@ -32,8 +33,11 @@ export async function createReminderEntry(
   if (!input.remark || !String(input.remark).trim())
     throw new Error('a reminder description is required');
   const tenantId = input.scope.tenantId;
-  const remDate = input.remindDate ? new Date(input.remindDate) : new Date();
-  const entIso = (input.entDate ? new Date(input.entDate) : new Date()).toISOString().slice(0, 10); // entry date → spare MAIN_BOOK (no ENT_DATE column)
+  const remDate = voucherDate(input.remindDate);
+  // entry date → spare MAIN_BOOK (no ENT_DATE column)
+  const entIso = input.entDate
+    ? voucherDate(input.entDate).toISOString().slice(0, 10)
+    : businessToday();
   return withTxBudget(prisma, tenantId, 'voucher', async (tx: any) => {
     const vchNo = await nextVoucherNoTx(tx, { ...input.scope, coBook: 'REM' });
     await tx.$executeRawUnsafe(

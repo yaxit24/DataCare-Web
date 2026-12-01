@@ -1,5 +1,6 @@
 import { round, toIsoDate } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
+import { businessDate, voucherDate } from '../shared/businessClock.js';
 import { buildJournalRojmel } from '../shared/rojmel.js';
 import { DESKTOP_MESSAGES } from '../shared/desktopMessages.js';
 import { formatVoucherNo, type VoucherScope } from '../vouchers/numbering.js';
@@ -446,7 +447,7 @@ async function writeContraTx(
 export async function postContra(prisma: any, input: ContraInput): Promise<FinanceResult> {
   completeFinanceScope(input.scope);
   const scope = completeFinanceScope(input.scope);
-  const vchDate = input.vchDate ? new Date(input.vchDate) : new Date();
+  const vchDate = voucherDate(input.vchDate);
   return withTxBudget(prisma, scope.tenantId, 'voucher', async (tx: any) => {
     const book = await configuredBookTx(tx, scope);
     requireBookFamily(book, 'CONTRA', 'contra');
@@ -645,7 +646,7 @@ export async function deleteContra(
       table: 'CONTRA_DATA',
       scope,
       requestedVoucherNo: voucherNo,
-      requestedDate: new Date(),
+      requestedDate: businessDate(),
       checkRequestedDate: false,
     });
     await assertVoucherVersionTx(tx, CONTRA_WRITE_TABLES, versionKeyOf(scope, voucherNo), expected);
