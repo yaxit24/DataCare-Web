@@ -1,6 +1,43 @@
 import assert from 'node:assert/strict';
 import { rollbackMatrix, tenantFingerprint, changedTables, withWriteFault } from '../faults.mjs';
-import { FIXTURE_MANIFEST, PARTIES, USERS, sentinelSnapshot } from '../fixtures/catalogue.mjs';
+import { FIXTURE_MANIFEST, USERS, sentinelSnapshot } from '../fixtures/catalogue.mjs';
+import { seedLegacyVoucher } from '../fixtures/legacyVouchers.mjs';
+import {
+  BOOK,
+  BOOK_NAME,
+  FROM,
+  TO,
+  THIRD,
+  OUT_OF_YEAR,
+  todayLocal,
+  as,
+  C,
+  notApplicable,
+  isApi,
+  label,
+  openFineJv,
+  pickAccount,
+  fillGrid,
+  twoRows,
+  save,
+  create,
+  recentRow,
+  load,
+  gridValues,
+  sourceRows,
+  ledgerRows,
+  rojmelRows,
+  remarkRows,
+  deleteRows,
+  countRows,
+  expectedSource,
+  expectedProjection,
+  plainLedger,
+  assertHiddenNumber,
+  assertLedgerIdentity,
+  browserFetch,
+} from './fineJvShared.mjs';
+import { screenCases } from './fineJvScreen.mjs';
 
 /**
  * Feature: ExtraTran → Fine Jv Entry (desktop TR_CONTRA in FINE JV mode, web /txn/fine-jv).
@@ -18,339 +55,6 @@ import { FIXTURE_MANIFEST, PARTIES, USERS, sentinelSnapshot } from '../fixtures/
  * - TR_CONTRA.cs:2961-2968 audits every source row, then removes remarks, identity, ledger, day book and source rows.
  * - TR_CONTRA.cs:3000-3004 needs UserPrint; :3021/:3061-3069 print FineJvBill.RPT.
  */
-const BOOK = 'FJV';
-const BOOK_NAME = 'Fine JV';
-const FROM = PARTIES.local;
-const TO = PARTIES.interState;
-const THIRD = PARTIES.bank;
-const STR = (n) => String(n).padStart(10, ' ');
-const now = new Date();
-const startYear = now.getMonth() + 1 >= 4 ? now.getFullYear() : now.getFullYear() - 1;
-const OUT_OF_YEAR = `${startYear - 1}-12-31`;
-const pad2 = (n) => String(n).padStart(2, '0');
-const todayLocal = () => `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
-const as = (user, slot) => ({
-  user,
-  slot,
-  get password() {
-    return process.env.FEATURE_E2E_PASSWORD;
-  },
-});
-const C = (id, group, kind, source, run, extra = {}) => ({
-  id: `fine-jv.${id}`,
-  group,
-  kind,
-  source,
-  applicable: true,
-  requiredEvidence:
-    kind === 'mutation'
-      ? ['browser', 'expected', 'database', 'downstream']
-      : kind === 'refusal'
-        ? ['browser', 'expected', 'database']
-        : kind === 'output'
-          ? ['browser', 'expected', 'output']
-          : ['browser', 'expected'],
-  run,
-  ...extra,
-});
-const notApplicable = (name, group, source, reason) => ({
-  ...C(`${name}.not-applicable`, group, 'read-only', source, async () => ({})),
-  applicable: false,
-  reason,
-});
-const isApi = (response, method, path) =>
-  response.request().method() === method && new URL(response.url()).pathname === `/api${path}`;
-const label = (page, text) => page.getByLabel(text, { exact: true });
-
-async function openFineJv(page) {
-  await page.goto('/txn/fine-jv');
-  await page.getByRole('heading', { name: 'Fine Jv Entry', exact: true }).waitFor();
-  const book = page.getByRole('combobox', { name: 'Configured book', exact: true });
-  for (let attempt = 0; attempt < 50 && (await book.isDisabled()); attempt++)
-    await page.waitForTimeout(100);
-  assert.equal(await book.inputValue(), BOOK, 'provisioned Fine JV book auto-selected');
-  return book;
-}
-
-async function pickAccount(page, row, code) {
-  const input = label(page, `AcCode row ${row}`);
-  await input.fill(code);
-  await input.locator('xpath=..').getByText(code, { exact: true }).first().waitFor();
-  await input.press('Enter');
-}
-
-/** Type an account code into the AcCode box that holds the focus and wait for its list entry; the caller presses Enter. */
-async function pickByKeyboard(page, row, code) {
-  const input = label(page, `AcCode row ${row}`);
-  await page.keyboard.type(code);
-  await input.locator('xpath=..').getByText(code, { exact: true }).first().waitFor();
-}
-
-/** Fill the TR_CONTRA grid; `code: null` types nothing, `typed` types a code without picking it. */
-async function fillGrid(page, rows, { metal } = {}) {
-  for (let i = 2; i < rows.length; i++)
-    await page.getByRole('button', { name: '+ Add line', exact: true }).click();
-  for (const [index, row] of rows.entries()) {
-    const n = index + 1;
-    // TR_CONTRA.cs:1625-1631: only row 1's Cr/Dr is the operator's; every later row is read-only and takes the other side.
-    if (n === 1) await label(page, 'Cr/Dr row 1').selectOption(row.crdr);
-    else assert.equal(await label(page, `Cr/Dr row ${n}`).inputValue(), row.crdr, `row ${n} side`);
-    if (row.typed) await label(page, `AcCode row ${n}`).fill(row.typed);
-    else if (row.code) await pickAccount(page, n, row.code);
-    if (row.desc !== undefined) await label(page, `It Desc row ${n}`).fill(row.desc);
-    await label(page, `Fine row ${n}`).fill(String(row.fine));
-  }
-  if (metal) await label(page, 'Item Type').selectOption(metal);
-}
-
-const twoRows = ({ from = FROM.code, to = TO.code, fine = '12.3456', fromDesc, toDesc } = {}) => [
-  { crdr: 'DR', code: from, fine, desc: fromDesc },
-  { crdr: 'CR', code: to, fine, desc: toDesc },
-];
-
-async function save(page, expectedMethod = 'POST') {
-  const [response] = await Promise.all([
-    page.waitForResponse((response) => {
-      const pathname = new URL(response.url()).pathname;
-      return (
-        response.request().method() === expectedMethod &&
-        (expectedMethod === 'POST'
-          ? pathname === '/api/fine-jv'
-          : /^\/api\/fine-jv\/\d+$/.test(pathname))
-      );
-    }),
-    page.locator('button[data-save-mnemonic]').click(),
-  ]);
-  return response;
-}
-
-async function create(page, rows = twoRows(), options = {}) {
-  await openFineJv(page);
-  await fillGrid(page, rows, options);
-  const response = await save(page);
-  assert.equal(response.status(), 201, await response.text());
-  const { vchNo } = await response.json();
-  const formatted = String(vchNo).padStart(5, '0');
-  await page.getByText(`Posted — Fine JV #${vchNo}`, { exact: true }).waitFor();
-  return formatted;
-}
-
-/** A voucher saved through the API the screen uses, for a shape the grid can no longer key. */
-async function createViaApi(page, lines, { metal = 'G' } = {}) {
-  const response = await page.request.post('/api/fine-jv', {
-    data: { coBook: BOOK, vchDate: todayLocal(), metal, lines },
-  });
-  assert.equal(response.status(), 201, await response.text());
-  return String((await response.json()).vchNo).padStart(5, '0');
-}
-
-/** The aria-label (or id) of the control that holds the focus. */
-const focusedName = (page) =>
-  page.evaluate(
-    () => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.id ?? '',
-  );
-
-/** Press Enter and wait for the focus to reach `expected` (the grid moves it after the render). */
-async function enterTo(page, expected) {
-  await page.keyboard.press('Enter');
-  try {
-    await page.waitForFunction(
-      (name) =>
-        (document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.id) === name,
-      expected,
-      { timeout: 5000 },
-    );
-  } catch (error) {
-    throw new Error(
-      `Enter should reach "${expected}", the focus is on "${await focusedName(page)}"`,
-      {
-        cause: error,
-      },
-    );
-  }
-}
-
-/**
- * The Recent vouchers row of one voucher, found by its Vch cell alone. Do not search the row text: its cells sit
- * together in it, so voucher 00001 beside a date that begins with 1 reads "0000116/11/2026" and matched voucher 00011.
- * That sent print.fine-jv-bill to the wrong voucher on the 10th to the 19th of every month.
- */
-function recentRow(page, vchNo) {
-  return page
-    .locator('table.grid tr')
-    .filter({ has: page.getByRole('cell', { name: vchNo, exact: true }) })
-    .last();
-}
-
-async function load(page, vchNo) {
-  await page.getByRole('button', { name: '▸ Recent vouchers', exact: true }).click();
-  const row = recentRow(page, vchNo);
-  await row.getByRole('button', { name: 'Load', exact: true }).click();
-  await page.getByRole('button', { name: `Update #${vchNo}`, exact: true }).waitFor();
-}
-
-async function gridValues(page) {
-  const count = await page.locator('[aria-label^="Cr/Dr row "]').count();
-  const rows = [];
-  for (let n = 1; n <= count; n++)
-    rows.push({
-      crdr: await label(page, `Cr/Dr row ${n}`).inputValue(),
-      code: await label(page, `AcCode row ${n}`).inputValue(),
-      desc: await label(page, `It Desc row ${n}`).inputValue(),
-      fine: await label(page, `Fine row ${n}`).inputValue(),
-    });
-  return rows;
-}
-
-const sourceRows = (ctx, vchNo) =>
-  ctx.rows(
-    `SELECT "SR_NO"::int sr,"AC_CODE" ac,coalesce("AC_NAME",'') name,"LD_CODE" ld,"CRDR_TYPE" crdr,"LDR_TYPE" ldr,
-            coalesce("CR_FINE",0)::float crfine,coalesce("DR_FINE",0)::float drfine,"IT_TYPE" metal,
-            coalesce("IT_DESC",'') "desc","VCH_TYPE" vtype,coalesce("INOUT_TYPE",'') inout,
-            coalesce("ENTRY_TYPE",'') entry,coalesce("BOOK_NAME",'') book,coalesce("HD_VCH_NO",'') hidden,
-            coalesce("MAIN_USER",'') mainuser
-       FROM "CONTRA_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2 ORDER BY "SR_NO"`,
-    vchNo,
-  );
-const ledgerRows = (ctx, vchNo) =>
-  ctx.rows(
-    `SELECT "LEDR_KEY" key,length("LEDR_KEY")::int len,right("LEDR_KEY",2) leg,"AC_CODE" ac,"LD_CODE" ld,
-            "SIGN" sign,"IT_TYPE" metal,coalesce("FINE_WT",0)::float fine,coalesce("DR_AMT",0)::float dr,
-            coalesce("CR_AMT",0)::float cr,coalesce("BOOK_NAME",'') book,coalesce("HD_VCH_NO",'') hidden,
-            coalesce("MAIN_USER",'') mainuser
-       FROM "AC_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2 ORDER BY "LEDR_KEY"`,
-    vchNo,
-  );
-const rojmelRows = (ctx, vchNo) =>
-  ctx.rows(
-    `SELECT "AC_CODE" ac,"LD_CODE" ld,"SIGN" sign,"IT_TYPE" metal,
-            coalesce("ITM_FINE",0)::float fine,coalesce("DR_AMT",0)::float dr,coalesce("CR_AMT",0)::float cr,
-            coalesce("ITM_GWT",0)::float gross
-       FROM "ROJ_MEL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2 ORDER BY "LEDR_KEY"`,
-    vchNo,
-  );
-const remarkRows = (ctx, vchNo) =>
-  ctx.rows(
-    `SELECT "SR_NO"::int sr,"AC_CODE" ac,coalesce("AC_NAME",'') name,coalesce("MAIN_BOOK",'') main,
-            coalesce("VCH_REMARK",'') remark
-       FROM "REMARK_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2 ORDER BY "SR_NO"`,
-    vchNo,
-  );
-const deleteRows = (ctx, vchNo) =>
-  ctx.rows(
-    `SELECT "SR_NO"::int sr,"AC_CODE" ac,"DELETE_USER" deleteuser,"MAIN_USER" mainuser,
-            coalesce("VCH_FINE_CR",0)::float crfine,coalesce("VCH_FINE_DR",0)::float drfine
-       FROM "DELETE_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2 ORDER BY "SR_NO"`,
-    vchNo,
-  );
-const countRows = (ctx) =>
-  ctx
-    .rows(
-      `SELECT
-       (SELECT count(*)::int FROM "CONTRA_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}') source,
-       (SELECT count(*)::int FROM "AC_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}') ledger,
-       (SELECT count(*)::int FROM "ROJ_MEL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}') rojmel,
-       (SELECT count(*)::int FROM "REMARK_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}') remarks`,
-    )
-    .then(([row]) => row);
-
-const accountName = (code) =>
-  Object.values(PARTIES).find((party) => party.code === code)?.name ?? code;
-
-function expectedSource({ from, to, fine, metal, mainuser, fromDesc = '', toDesc = '' }) {
-  const base = { metal, vtype: 'FJV', inout: 'I', entry: 'J', book: 'FINE JV', mainuser };
-  return [
-    {
-      sr: 1,
-      ac: to,
-      name: accountName(to),
-      ld: from,
-      crdr: 'CR',
-      ldr: '0',
-      crfine: fine,
-      drfine: 0,
-      desc: toDesc,
-      ...base,
-    },
-    {
-      sr: 2,
-      ac: from,
-      name: accountName(from),
-      ld: to,
-      crdr: 'DR',
-      ldr: '1',
-      crfine: 0,
-      drfine: fine,
-      desc: fromDesc,
-      ...base,
-    },
-  ];
-}
-function expectedProjection({ from, to, fine, metal }) {
-  return [
-    { ac: to, ld: from, sign: '+', metal, fine, dr: 0, cr: 0 },
-    { ac: from, ld: to, sign: '-', metal, fine, dr: 0, cr: 0 },
-  ];
-}
-
-const plainLedger = (rows) =>
-  rows.map(
-    ({
-      key: _key,
-      len: _len,
-      leg: _leg,
-      book: _book,
-      hidden: _hidden,
-      mainuser: _mainuser,
-      ...row
-    }) => row,
-  );
-
-/**
- * TR_CONTRA.cs:2802/:2870 stamp every row with tHdVchNo, the hidden TEMP_BOOK_DATA number (its own sequence, not the
- * visible voucher number); :2430 reloads it. One non-empty value must be shared by source rows, ledger rows and
- * the TEMP_BOOK_DATA identity row.
- */
-async function assertHiddenNumber(ctx, source, ledger, message) {
-  const hidden = source[0]?.hidden;
-  assert(hidden, `${message}: source rows have a hidden number`);
-  assert(
-    [...source, ...ledger].every((row) => row.hidden === hidden),
-    message,
-  );
-  const [identity] = await ctx.rows(
-    `SELECT count(*)::int n FROM "TEMP_BOOK_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
-    hidden,
-  );
-  assert.equal(identity.n, 1, `${message}: one TEMP_BOOK_DATA identity row`);
-  return hidden;
-}
-
-function assertLedgerIdentity(rows, vchNo, hidden) {
-  assert.deepEqual(
-    rows.map((row) => [row.len, row.book, row.hidden, row.mainuser]),
-    rows.map(() => [33, 'FINE JV', hidden, USERS.admin.user]),
-  );
-  rows.forEach((row) =>
-    assert(
-      String(row.key).endsWith(
-        `${vchNo}${STR(rows.indexOf(row) + 1)}${row.sign === '+' ? '03' : '04'}`,
-      ),
-      `ledger key ${JSON.stringify(row.key)} is VCH_NO + STR(SR_NO) + leg`,
-    ),
-  );
-}
-
-/** Same-origin API calls from the signed-in browser page (session cookie and headers included). */
-const browserFetch = (page, method, url) =>
-  page.evaluate(
-    async ({ method: m, url: u }) => {
-      const response = await fetch(u, { method: m, credentials: 'include' });
-      return { status: response.status, body: await response.text() };
-    },
-    { method, url },
-  );
-
 export const fineJv = {
   feature: 'fine-jv',
   title: 'ExtraTran → Fine Jv Entry (TR_CONTRA, FINE JV)',
@@ -373,6 +77,10 @@ export const fineJv = {
     'web/apps/web/lib/contraKeys.ts',
     'web/apps/web/test/features/fixtures/catalogue.mjs',
     'web/apps/web/test/features/modules/fineJv.mjs',
+    'web/apps/web/lib/fineJvList.ts',
+    'web/apps/web/test/features/fixtures/legacyVouchers.mjs',
+    'web/apps/web/test/features/modules/fineJvScreen.mjs',
+    'web/apps/web/test/features/modules/fineJvShared.mjs',
   ],
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: { companySettings: 'catalogue defaults; no setting is changed' },
@@ -1226,228 +934,7 @@ export const fineJv = {
         };
       },
     ),
-
-    C(
-      'keyboard.item-type-enters-grid-and-fine-cells-walk',
-      'T17',
-      'read-only',
-      "TR_CONTRA.cs:3419-3429: Enter on Item Type enters grid row 1; :1625-1631 only row 1's Cr/Dr is editable; :2032-2068 Enter walks CrFine then DrFine through the read-only counterpart cell and, after the last row's DrFine, adds the next account row at its AcCode; :2033 and :2040 a zero fine keeps the cursor. At 1366x768.",
-      async (ctx) => {
-        const { page } = await ctx.session();
-        await page.setViewportSize({ width: 1366, height: 768 });
-        await openFineJv(page);
-        // Date -> Item Type is the shared Enter; Item Type -> Cr/Dr of row 1 is TR_CONTRA's cboItemTyp_KeyDown.
-        await label(page, 'Vch Date').focus();
-        await enterTo(page, 'fine-jv-metal');
-        await enterTo(page, 'Cr/Dr row 1');
-        assert.equal(
-          await label(page, 'Cr/Dr row 1').isEnabled(),
-          true,
-          'row 1 side is the operator',
-        );
-        assert.equal(
-          await label(page, 'Cr/Dr row 2').isEditable(),
-          false,
-          'later sides are read-only',
-        );
-        assert.equal(await label(page, 'Cr/Dr row 2').inputValue(), 'CR');
-        // Row 1 (DR): side, account, description, then CrFine (read-only, traversed) and DrFine (its own cell).
-        await enterTo(page, 'AcCode row 1');
-        await pickByKeyboard(page, 1, FROM.code);
-        await enterTo(page, 'It Desc row 1');
-        await enterTo(page, 'CrFine row 1');
-        assert.equal(await label(page, 'CrFine row 1').isEditable(), false);
-        await enterTo(page, 'Fine row 1');
-        await page.keyboard.press('Enter');
-        assert.equal(await focusedName(page), 'Fine row 1', 'a zero fine keeps the cursor');
-        await page.keyboard.type('5.125');
-        // DrFine of a row that is not the last goes on to the next row's first cell.
-        await enterTo(page, 'Cr/Dr row 2');
-        await enterTo(page, 'AcCode row 2');
-        await pickByKeyboard(page, 2, TO.code);
-        await enterTo(page, 'It Desc row 2');
-        await enterTo(page, 'Fine row 2');
-        await page.keyboard.press('Enter');
-        assert.equal(await focusedName(page), 'Fine row 2', 'a zero CrFine keeps the cursor');
-        await page.keyboard.type('5.125');
-        // CrFine is this CR row's own cell, so DrFine is the counterpart; leaving it adds the next account row.
-        await enterTo(page, 'DrFine row 2');
-        assert.equal(await label(page, 'DrFine row 2').isEditable(), false);
-        assert.equal(await label(page, 'Cr/Dr row 3').count(), 0);
-        await enterTo(page, 'AcCode row 3');
-        assert.equal(
-          await label(page, 'Cr/Dr row 3').inputValue(),
-          'CR',
-          'the new row takes the other side',
-        );
-        assert.equal(await label(page, 'Cr/Dr row 3').isEditable(), false);
-        const overflow = await page.evaluate(
-          () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
-        );
-        assert.equal(overflow, false, 'no horizontal overflow at 1366x768');
-        await ctx.shot(page, 'keyboard');
-        return {
-          observation:
-            'Item Type -> Cr/Dr row 1 -> AcCode -> It Desc -> CrFine (read-only) -> Fine; zero stays; DrFine -> next row; the last DrFine appended row 3 at AcCode',
-          expected: 'the desktop Enter chain of TR_CONTRA in FINE JV mode',
-        };
-      },
-    ),
-    C(
-      'keyboard.later-rows-follow-row-one-side',
-      'T17',
-      'read-only',
-      'TR_CONTRA.cs:1530-1545 and :1625-1631: row 1 chooses its side and every later row takes the other, read-only; a CR first row makes the later rows DR and their DrFine the cell that takes the weight.',
-      async (ctx) => {
-        const { page } = await ctx.session();
-        await openFineJv(page);
-        await page.getByRole('button', { name: '+ Add line', exact: true }).click();
-        assert.deepEqual(
-          (await gridValues(page)).map((row) => row.crdr),
-          ['DR', 'CR', 'CR'],
-        );
-        await label(page, 'Cr/Dr row 1').selectOption('CR');
-        assert.deepEqual(
-          (await gridValues(page)).map((row) => row.crdr),
-          ['CR', 'DR', 'DR'],
-        );
-        for (const n of [2, 3]) {
-          assert.equal(await label(page, `Cr/Dr row ${n}`).isEditable(), false);
-          // The weight is typed in the cell of the row's own side: DrFine for a DR row.
-          assert.equal(
-            await page.locator(`[data-cell="dr-${n}"] input`).getAttribute('aria-label'),
-            `Fine row ${n}`,
-          );
-          assert.equal(await label(page, `CrFine row ${n}`).isEditable(), false);
-        }
-        return {
-          observation:
-            'rows DR/CR/CR became CR/DR/DR when row 1 was set to CR; rows 2 and 3 are read-only',
-          expected: 'later rows take the other side of row 1 and cannot be edited',
-        };
-      },
-    ),
-    C(
-      'typing.description-upper-case-without-apostrophe',
-      'T17',
-      'mutation',
-      'TR_CONTRA.cs:2621-2633 (TR_CONTRA_KeyPress): every typed key is upper-cased and key 39, the apostrophe, is swallowed; the text reaches CONTRA_DATA, AC_DATA, ROJ_MEL_DATA and REMARK_DATA. At 1366x768.',
-      async (ctx) => {
-        const { page } = await ctx.session();
-        await page.setViewportSize({ width: 1366, height: 768 });
-        await openFineJv(page);
-        await fillGrid(page, twoRows({ fine: '2.5' }));
-        await label(page, 'It Desc row 1').pressSequentially("k2 giver's note");
-        await label(page, 'It Desc row 2').pressSequentially("k2 taker's note");
-        assert.equal(await label(page, 'It Desc row 1').inputValue(), 'K2 GIVERS NOTE');
-        assert.equal(await label(page, 'It Desc row 2').inputValue(), 'K2 TAKERS NOTE');
-        const response = await save(page);
-        assert.equal(response.status(), 201, await response.text());
-        const vchNo = String((await response.json()).vchNo).padStart(5, '0');
-        const texts = await ctx.rows(
-          `SELECT 'CONTRA_DATA' t,coalesce("IT_DESC",'') d FROM "CONTRA_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2
-           UNION ALL SELECT 'AC_DATA',coalesce("IT_DESC",'') FROM "AC_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2
-           UNION ALL SELECT 'ROJ_MEL_DATA',coalesce("IT_DESC",'') FROM "ROJ_MEL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2
-           UNION ALL SELECT 'REMARK_DATA',coalesce("VCH_REMARK",'') FROM "REMARK_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2
-           ORDER BY 1,2`,
-          vchNo,
-        );
-        const byTable = {};
-        for (const { t, d } of texts) (byTable[t] ??= []).push(d);
-        // Each table holds both descriptions (the mirror row carries row 1's), upper case, with no apostrophe.
-        assert.deepEqual(byTable, {
-          AC_DATA: ['K2 GIVERS NOTE', 'K2 TAKERS NOTE'],
-          CONTRA_DATA: ['K2 GIVERS NOTE', 'K2 TAKERS NOTE'],
-          REMARK_DATA: ['K2 GIVERS NOTE', 'K2 TAKERS NOTE'],
-          ROJ_MEL_DATA: ['K2 GIVERS NOTE', 'K2 TAKERS NOTE'],
-        });
-        await openFineJv(page);
-        await load(page, vchNo);
-        assert.equal(await label(page, 'It Desc row 1').inputValue(), 'K2 GIVERS NOTE');
-        return {
-          observation: `voucher ${vchNo}: "k2 giver's note" and "k2 taker's note" were held as K2 GIVERS NOTE and K2 TAKERS NOTE in all four tables`,
-          expected: 'upper case, no apostrophe',
-          database: { byTable },
-          downstream: { reopened: await gridValues(page) },
-        };
-      },
-    ),
-    C(
-      'list.f1-fine-columns-and-recent-total',
-      'T17',
-      'read-only',
-      'TR_CONTRA.cs:3135-3156: F1 in FINE JV mode lists one line per voucher, account and description with the summed CrFine and DrFine, and Load reopens the voucher; the recent-voucher Total is the weight moved, not 0 (B109). At 1366x768.',
-      async (ctx) => {
-        const { page } = await ctx.session();
-        await page.setViewportSize({ width: 1366, height: 768 });
-        const vchNo = await create(
-          page,
-          twoRows({ fine: '5.125', fromDesc: 'FROM LINE', toDesc: 'TO LINE' }),
-        );
-        await openFineJv(page);
-        await label(page, 'Vch No').press('F1');
-        await page.locator('[data-f1-list] thead th').first().waitFor();
-        const heads = (await page.locator('[data-f1-list] thead th').allInnerTexts()).map((t) =>
-          t.trim(),
-        );
-        assert.deepEqual(heads, [
-          'Vch No',
-          'Vch Date',
-          'Party Name',
-          'Vch Desc',
-          'User',
-          'CrFine',
-          'DrFine',
-          '',
-        ]);
-        await page.waitForFunction(() =>
-          document.activeElement?.matches('[data-f1-list] button[data-voucher-load]'),
-        );
-        const mine = page.locator('[data-f1-list] tbody tr').filter({
-          has: page.getByRole('cell', { name: vchNo, exact: true }),
-        });
-        assert.equal(await mine.count(), 2);
-        const lines = await mine.evaluateAll((rows) =>
-          rows.map((row) => [...row.querySelectorAll('td')].map((cell) => cell.innerText.trim())),
-        );
-        const date = todayLocal().split('-').reverse().join('/');
-        // The receiver (CR_FINE) and the giver (DR_FINE) are separate lines, the account names in alphabetical order.
-        assert.deepEqual(lines, [
-          [vchNo, date, TO.name, 'TO LINE', USERS.admin.user, '5.125', '0.000', 'Load'],
-          [vchNo, date, FROM.name, 'FROM LINE', USERS.admin.user, '0.000', '5.125', 'Load'],
-        ]);
-        await ctx.shot(page, 'f1');
-        // The recent-voucher list shows one line for the voucher and its Total is the weight moved. The F1 table above it
-        // has cells of the same voucher number, so the row is read inside the Recent vouchers panel.
-        await page.getByRole('button', { name: '▸ Recent vouchers', exact: true }).click();
-        const panel = page
-          .getByRole('button', { name: '▾ Recent vouchers', exact: true })
-          .locator('xpath=ancestor::div[contains(@class,"panel")][1]');
-        const recent = panel
-          .locator('tbody tr')
-          .filter({ has: page.getByRole('cell', { name: vchNo, exact: true }) });
-        await recent.first().waitFor();
-        assert.equal(await recent.count(), 1, 'one recent line per voucher');
-        assert.equal((await recent.getByRole('cell').nth(3).innerText()).trim(), '5.125');
-        // Load from F1 reopens the voucher for update and closes the list.
-        await mine.first().getByRole('button', { name: 'Load', exact: true }).click();
-        await page.getByRole('button', { name: `Update #${vchNo}`, exact: true }).waitFor();
-        assert.equal(await page.locator('[data-f1-list]').count(), 0);
-        assert.deepEqual(
-          (await gridValues(page)).map((row) => [row.crdr, row.code, row.fine]),
-          [
-            ['DR', FROM.code, '5.125'],
-            ['CR', TO.code, '5.125'],
-          ],
-        );
-        return {
-          observation: `voucher ${vchNo}: F1 listed ${JSON.stringify(lines)}; the recent list Total reads 5.125`,
-          expected:
-            'the desktop help columns with CrFine and DrFine, and a fine total in the recent list',
-          downstream: { lines },
-        };
-      },
-    ),
+    ...screenCases,
     C(
       'downstream-report',
       'T18',
@@ -1583,17 +1070,14 @@ export const fineJv = {
       async (ctx) => {
         const { page } = await ctx.session();
         await page.setViewportSize({ width: 1366, height: 768 });
-        // Row 1 (net DR 60) against CR 100 and DR 40: mirrors Dr 100 (of the CR row) and Cr 40 (of the DR row). The grid can
-        // no longer key this shape (a later row's Cr/Dr is read-only, TR_CONTRA.cs:1625-1631), but vouchers of an older
-        // web version and of the API have it, and the reopen has to show them as the desktop does.
-        const vchNo = await createViaApi(page, [
-          { crdr: 'DR', acCode: FROM.code, fine: 60, itDesc: 'NET' },
-          { crdr: 'CR', acCode: TO.code, fine: 100 },
-          { crdr: 'DR', acCode: THIRD.code, fine: 40 },
-        ]);
+        // The reviewed legacy voucher `fineJvBothSides` (catalogue.mjs LEGACY_VOUCHERS says why the screen cannot key it):
+        // row 1 (net DR 60) against CR 100 and DR 40, whose mirrors are Dr 100 (of the CR row) and Cr 40 (of the DR row).
+        // From here on the case only reopens, looks, edits and saves, on the screen.
+        const vchNo = await seedLegacyVoucher(page, 'fineJvBothSides');
         await openFineJv(page);
         await load(page, vchNo);
-        const cell = (name) => page.locator(`[data-cell="${name}"]`).innerText();
+        // Row 1's two sums are read-only boxes the cursor stops in (U108), so the value is the box's.
+        const cell = (name) => page.locator(`[data-cell="${name}"] input`).inputValue();
         assert.equal((await cell('cr-1')).trim(), '40.000', 'row 1 Sum CrFine');
         assert.equal((await cell('dr-1')).trim(), '100.000', 'row 1 Sum DrFine');
         assert.equal(await label(page, 'CrFine total').innerText(), '100.000');
