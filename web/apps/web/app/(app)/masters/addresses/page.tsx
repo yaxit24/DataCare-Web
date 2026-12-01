@@ -12,6 +12,7 @@ import { useRouter } from 'next/navigation';
 import { del, get, post, put, ApiError } from '../../../../lib/api';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../components/FormKeys';
+import { AddressActionBar } from './AddressActionBar';
 
 /**
  * Address master (desktop MS_ADD_MAST, Master → Address), laid out as its form spec
@@ -645,44 +646,20 @@ export default function AddressMasterPage() {
             </section>
           )}
         </div>
-        <div className="row" style={{ gridArea: 'buttons', gap: 8, justifyContent: 'flex-end' }}>
-          <button
-            ref={saveRef}
-            type="button"
-            className="primary"
-            data-save-mnemonic
-            disabled={busy}
-            onClick={() => void save()}
-          >
-            Save
-          </button>
-          <button
-            type="button"
-            className="ghost"
-            disabled={busy}
-            style={{ order: -1 }}
-            onClick={() => void print()}
-          >
-            Print
-          </button>
-          <button
-            type="button"
-            className="ghost"
-            disabled={busy}
-            onClick={() => {
+        <AddressActionBar
+          busy={busy}
+          saveRef={saveRef}
+          run={{
+            print: () => void print(),
+            save: () => void save(),
+            cancel: () => {
               setMsg(null);
               void clear();
-            }}
-          >
-            Cancel
-          </button>
-          <button type="button" className="danger" disabled={busy} onClick={() => void remove()}>
-            Delete
-          </button>
-          <button type="button" className="ghost" onClick={() => router.back()}>
-            Exit
-          </button>
-        </div>
+            },
+            delete: () => void remove(),
+            exit: () => router.back(),
+          }}
+        />
         <div className="panel" style={{ gridArea: 'list', width: 440 }}>
           <input
             ref={searchRef}
