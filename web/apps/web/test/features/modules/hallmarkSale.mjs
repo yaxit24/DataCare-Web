@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { businessToday } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import {
   ISSUE_BOOK as APPROVAL_BOOK,
@@ -929,11 +930,12 @@ function reviewCases() {
         await exec(
           ctx,
           `INSERT INTO "SL_ORD_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","HD_VCH_NO","VCH_DATE","AC_CODE","AC_NAME","ADV_AMT")
-           SELECT $1::text,'01','01','2024-2025','SOR',$2::text,$2::text,CURRENT_DATE,$3::text,$4::text,3000
+           SELECT $1::text,'01','01','2024-2025','SOR',$2::text,$2::text,$5::date,$3::text,$4::text,3000
             WHERE NOT EXISTS (SELECT 1 FROM "SL_ORD_DATA" WHERE tenant_id=$1::text AND "VCH_NO"=$2::text)`,
           ORDER,
           PARTIES.interState.code,
           PARTIES.interState.name,
+          businessToday(),
         );
         try {
           const page = await newBill(ctx);
