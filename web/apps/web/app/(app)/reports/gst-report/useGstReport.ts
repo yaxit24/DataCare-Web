@@ -32,6 +32,27 @@ export function gstQuery(view: GstView, filters: GstFilters): string {
   return query.toString();
 }
 
+export type GstPrintDoc = 'gstr1' | 'gstr2' | 'gstr3';
+
+/** The desktop's report names for the three statutory prints (RP_GST.cs:1773, :2012, :2171). */
+const PRINT_FILE: Record<GstPrintDoc, string> = {
+  gstr1: 'Gstr_1',
+  gstr2: 'Gstr_2',
+  gstr3: 'GSTR_3',
+};
+
+/**
+ * The query of a statutory print: the screen's dates, Book and Party, and for Gstr 1 the Section Type box, which picks the
+ * heading and the records of the print (RP_GST.cs:2025-2130). Gstr 2 and Gstr 3 ignore the section.
+ */
+export function gstPrintQuery(doc: GstPrintDoc, filters: GstFilters): string {
+  const query = new URLSearchParams({ doc, fromDate: filters.fromDate, toDate: filters.toDate });
+  if (doc === 'gstr1' && filters.section) query.set('section', filters.section);
+  if (filters.bookCode.trim()) query.set('bookCode', filters.bookCode.trim());
+  if (filters.partyCode.trim()) query.set('partyCode', filters.partyCode.trim());
+  return query.toString();
+}
+
 const messageOf = (error: unknown): string => {
   if (!(error instanceof ApiError)) return 'Unable to run the GST report.';
   // A server or database failure carries internal text; the operator gets one plain message (nothing was written).
@@ -63,6 +84,7 @@ export function useGstReport(coYear: string) {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [busyView, setBusyView] = useState<GstView | null>(null);
+  const [printing, setPrinting] = useState<GstPrintDoc | null>(null);
   const [ranQuery, setRanQuery] = useState<string | null>(null);
   const sequence = useRef(0);
 
@@ -130,6 +152,31 @@ export function useGstReport(coYear: string) {
     },
     [filters],
   );
+  /**
+   * "Gstr 1", "Gstr 2" and "Gstr 3" of the desktop's Lite edition print the Crystal forms (RP_GST.cs:2640-2655,
+   * :3165-3180, :3465-3480). The screen's own buttons keep the grids, so the prints have their own: the form for the
+   * dates, Book, Party and (Gstr 1) Section Type on the screen, saved as a PDF.
+   */
+  const printDoc = useCallback(
+    async (doc: GstPrintDoc, dates: Partial<Pick<GstFilters, 'fromDate' | 'toDate'>> = {}) => {
+      setError('');
+      setMessage('');
+      setPrinting(doc);
+      try {
+        const current = { ...filters, ...dates };
+        await downloadPdf(
+          `/reports/gst-report/print?${gstPrintQuery(doc, current)}`,
+          `${PRINT_FILE[doc]}-${current.fromDate}-${current.toDate}`,
+        );
+      } catch (cause) {
+        // A refused print keeps the shown grid and says why, as the grid's own refusals do.
+        setError(messageOf(cause));
+      } finally {
+        setPrinting(null);
+      }
+    },
+    [filters],
+  );
   const pdf = useCallback(async () => {
     const path = exportPath('pdf');
     if (!path) return;
@@ -150,6 +197,8 @@ export function useGstReport(coYear: string) {
     error,
     message,
     busyView,
+    printing,
+    printDoc,
     ranQuery,
     run,
     csv,

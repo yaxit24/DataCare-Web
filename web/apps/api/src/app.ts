@@ -484,6 +484,9 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
     // WP-14: the Order Report (RP_ALL) shares that parser; its handlers append party, city, area and name
     // (RP_ALL.cs:8391-8403, :12620-12631).
     if (url.startsWith('/reports/order-report')) return;
+    // Cash Bank (RP_CASH_BANK, WP-R3) owns a typed parser (modules/reports/cashBankReport.ts parseCashBankQuery): the
+    // account and the book are its own selectors (RP_CASH_BANK.cs:3613-3696, :4685-4735) and it fails closed itself.
+    if (url.startsWith('/reports/cash-book')) return;
     const q = (req.query ?? {}) as Record<string, string | undefined>;
     const asked = REPORT_FILTER_KEYS.filter((k) => String(q[k] ?? '').trim());
     if (!asked.length) return;

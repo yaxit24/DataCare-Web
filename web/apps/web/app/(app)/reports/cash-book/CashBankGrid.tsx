@@ -1,7 +1,7 @@
 import { formatDesktopDate } from '@datacare/core';
 import type { CashBankResult } from './types';
 
-/** Amounts as the desktop's N2 cells show them; a zero amount is a blank cell (RP_CASH_BANK.cs:3355-3361). */
+/** Amounts as the desktop's N2 cells show them; a zero amount is a blank cell (DGV_DETL_CellFormatting, RP_CASH_BANK.cs:3343-3394). */
 const amount = (value: number): string =>
   value
     ? value.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })

@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { sendVoucherDocument } from '../modules/documents/voucherPrint.js';
 import {
   cashBankAccounts,
+  cashBankBooks,
   cashBankCompany,
   cashBankReport,
   CashBankRequestError,
@@ -20,6 +21,7 @@ import { renderXlsx } from '../modules/reports/xlsx.js';
  *
  *   GET /reports/cash-book              the account's ledger over the dates: Op Balance row, running balance, totals
  *   GET /reports/cash-book/accounts     the Party Code help list (RP_CASH_BANK.cs:3640-3670)
+ *   GET /reports/cash-book/books        the Book help list (RP_CASH_BANK.cs:4693-4702)
  *   GET /reports/cash-book/print        the AcLedger print (BtnPrint_Click :3461): the View right is enough
  *   GET /reports/cash-book/export.xlsx  the grid as Excel (BtnSave_Click :2357): the Print right ("You Have No Print
  *                                       Rights.....", :2389-2394)
@@ -92,29 +94,31 @@ export function registerCashBankReportRoutes(app: FastifyInstance, h: CashBankRo
     (req, reply) => run(reply, async () => reply.send(await build(req))),
   );
 
-  app.get(
-    '/reports/cash-book/accounts',
-    {
-      ...auth,
-      schema: {
-        querystring: {
-          type: 'object',
-          additionalProperties: false,
-          properties: { q: text(60), limit: { type: 'string', pattern: '^[0-9]{1,3}$' } },
-        },
-      },
-    } as any,
+  const helpQuery = {
+    type: 'object',
+    additionalProperties: false,
+    properties: { q: text(60), limit: { type: 'string', pattern: '^[0-9]{1,3}$' } },
+  } as const;
+  const help =
+    (
+      list: (scope: CashBankScope, search: string, limit: number) => Promise<unknown>,
+    ): ((req: FastifyRequest, reply: FastifyReply) => Promise<unknown>) =>
     (req, reply) =>
       run(reply, async () => {
         const { q, limit } = queryOf(req) as { q?: string; limit?: string };
-        const rows = await cashBankAccounts(
-          prisma,
-          scopeOf(req),
-          String(q ?? ''),
-          Math.min(Number(limit) || 20, 100),
+        return reply.send(
+          await list(scopeOf(req), String(q ?? ''), Math.min(Number(limit) || 20, 100)),
         );
-        return reply.send(rows);
-      }),
+      });
+  app.get(
+    '/reports/cash-book/accounts',
+    { ...auth, schema: { querystring: helpQuery } } as any,
+    help((scope, search, limit) => cashBankAccounts(prisma, scope, search, limit)),
+  );
+  app.get(
+    '/reports/cash-book/books',
+    { ...auth, schema: { querystring: helpQuery } } as any,
+    help((scope, search, limit) => cashBankBooks(prisma, scope, search, limit)),
   );
 
   app.get(

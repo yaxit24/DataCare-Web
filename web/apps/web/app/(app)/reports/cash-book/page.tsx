@@ -101,6 +101,7 @@ export default function CashBankReportPage() {
                 entity="accounts"
                 searchPath="/reports/cash-book/accounts"
                 ariaLabel="Party Code"
+                placeholder="F1"
                 value={filters.acCode}
                 required
                 resolveTypedCode
@@ -126,7 +127,9 @@ export default function CashBankReportPage() {
               <LookupPicker
                 id="cb-book"
                 entity="books"
+                searchPath="/reports/cash-book/books"
                 ariaLabel="Book"
+                placeholder="F1"
                 value={filters.bookCode}
                 resolveTypedCode
                 openOnFocus={false}
@@ -164,45 +167,52 @@ export default function CashBankReportPage() {
       )}
       {result && <CashBankGrid result={result} />}
 
-      <div className="toolbar voucher-actions" role="toolbar" aria-label="Cash Bank actions">
-        <span className="spacer" />
-        <button
-          type="button"
-          className="ghost"
-          data-mnemonic="print"
-          disabled={!result}
-          onClick={cash.print}
-        >
-          <u>P</u>rint
-        </button>
-        <button
-          type="button"
-          className="ghost"
-          aria-keyshortcuts="Alt+E"
-          disabled={!result}
-          onClick={() => void cash.exportFile('xlsx')}
-        >
-          <u>E</u>xcel
-        </button>
-        <button
-          type="button"
-          className="ghost"
-          disabled={!result}
-          onClick={() => void cash.exportFile('csv')}
-        >
-          CSV
-        </button>
-        <button
-          type="button"
-          className="ghost"
-          data-mnemonic="cancel"
-          onClick={() => void cash.reset()}
-        >
-          <u>C</u>ancel
-        </button>
-        <button type="button" className="ghost" data-mnemonic="exit" onClick={() => router.back()}>
-          E<u>x</u>it
-        </button>
+      <div className="voucher-chrome">
+        <div className="toolbar voucher-actions" role="toolbar" aria-label="Cash Bank actions">
+          <span className="spacer" />
+          <button
+            type="button"
+            className="ghost"
+            data-mnemonic="print"
+            disabled={!result}
+            onClick={cash.print}
+          >
+            <u>P</u>rint
+          </button>
+          <button
+            type="button"
+            className="ghost"
+            aria-keyshortcuts="Alt+E"
+            disabled={!result}
+            onClick={() => void cash.exportFile('xlsx')}
+          >
+            <u>E</u>xcel
+          </button>
+          <button
+            type="button"
+            className="ghost"
+            disabled={!result}
+            onClick={() => void cash.exportFile('csv')}
+          >
+            CSV
+          </button>
+          <button
+            type="button"
+            className="ghost"
+            data-mnemonic="cancel"
+            onClick={() => void cash.reset()}
+          >
+            <u>C</u>ancel
+          </button>
+          <button
+            type="button"
+            className="ghost"
+            data-mnemonic="exit"
+            onClick={() => router.back()}
+          >
+            E<u>x</u>it
+          </button>
+        </div>
       </div>
     </div>
   );

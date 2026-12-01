@@ -1,0 +1,237 @@
+import { SNAPSHOT_READ, withTxBudget, type Tx } from '../shared/txBudget.js';
+import {
+  assembleBills,
+  assembleReturn,
+  type GstPrintDoc,
+  type GstTaxRecord,
+} from './gstPrintFigures.js';
+import { gstBillsHtml, gstr3Html, type GstPrintContext } from './gstPrintHtml.js';
+import type { GstReportInput } from './gstReportTypes.js';
+
+/**
+ * Report -> Gst Report -> the Gstr 1, Gstr 2 and Gstr 3 prints (RP_GST.cs:1758-2207): TAX_DATA of the session company,
+ * year and dates, joined to the book (a tax book, BOOK_TYPE 'T'), the party, its state and the company, as the .RPT
+ * links them (extraction_output/rpt_xml/Gstr_*.xml TableLinks).
+ *
+ *   :1758-1850  Gstr 2 (BtnPrint_Click): TRAN_TYPE = 'P'
+ *   :2000-2160  Gstr 1 (BtnGstr1_Click): TRAN_TYPE = 'S' and the section chosen on the screen
+ *   :2162-2207  Gstr 3 (BtnSave_Click): both transaction types
+ * All three also narrow to the screen's Book (TAX_DATA.CO_BOOK) and Party (TAX_DATA.AC_CODE) boxes.
+ */
+const OUTWARD_BOOKS = ['SALES', 'LABOUR WORK', 'SERVICE INC', 'E INVOICE'];
+const NOTE_BOOKS = ['SALES RETURNE', 'PURC RETURN'];
+
+export interface Gstr1Selection {
+  /** `SectionType`, the heading under the form title. */
+  title: string;
+  /** The extra selection formula, with its values added to `params`. */
+  where: (params: unknown[]) => string;
+}
+
+const registered = `coalesce(m."AC_GSTNO",'')<>''`;
+const unregistered = `coalesce(m."AC_GSTNO",'')=''`;
+
+function inBooks(books: readonly string[], params: unknown[]): string {
+  return `a."BOOK_NAME" IN (${books
+    .map((book) => {
+      params.push(book);
+      return `$${params.length}`;
+    })
+    .join(',')})`;
+}
+
+/**
+ * RP_GST.cs:2025-2124: the section combo of the screen picks the extra record selection and the heading. CDNR prints
+ * its own name: the desktop's new-viewer branch labels it `Summary For B2CS(7)` (:2064-2076), a copy-and-paste slip its
+ * old-viewer branch (:2062) does not make. ATADJ, EXEMP, HSN, DOCS and a blank box select every outward row.
+ */
+export function gstr1Selection(section: string | undefined): Gstr1Selection {
+  const total = { title: 'Gstr 1 Total Entry', where: () => '' };
+  switch (section) {
+    case 'B2B':
+      return {
+        title: 'Summary For B2B(4)',
+        where: (params) => ` AND ${registered} AND ${inBooks(OUTWARD_BOOKS, params)}`,
+      };
+    case 'B2CL':
+      return {
+        title: 'Summary For B2CL(5)',
+        // The B2CL / B2CS split is 250,000 on the bill's total (RP_GST.cs:2043, :2056).
+        where: (params) =>
+          ` AND ${unregistered} AND ${inBooks(OUTWARD_BOOKS, params)} AND a."TOT_AMT">=250000`,
+      };
+    case 'B2CS':
+      return {
+        title: 'Summary For B2CS(7)',
+        where: (params) =>
+          ` AND ${unregistered} AND ${inBooks(OUTWARD_BOOKS, params)} AND a."TOT_AMT"<250000`,
+      };
+    case 'CDNR':
+      return {
+        title: 'Summary For CDNR(9B)',
+        where: (params) => ` AND ${registered} AND ${inBooks(NOTE_BOOKS, params)}`,
+      };
+    case 'CDNUR':
+      return {
+        title: 'Summary For CDNR(9B)',
+        where: (params) => ` AND ${unregistered} AND ${inBooks(NOTE_BOOKS, params)}`,
+      };
+    case 'EXP':
+      return {
+        title: 'Summary For EXP(6)',
+        where: (params) => ` AND ${inBooks(['EXPORT'], params)}`,
+      };
+    case 'AT':
+      return {
+        title: 'Summary For Advance Adjust(11B)',
+        where: (params) => ` AND ${inBooks(['ORD ADJUST'], params)}`,
+      };
+    default:
+      return total;
+  }
+}
+
+interface RawRecord {
+  order: string;
+  coYear: string | null;
+  coBook: string | null;
+  vchNo: string | null;
+  vchDate: string | null;
+  taxCode: string | null;
+  taxType: string | null;
+  taxSign: string | null;
+  taxPrc: string | null;
+  netAmt: string | null;
+  taxAmt: string | null;
+  discAmt: string | null;
+  totAmt: string | null;
+  isrNo: string | null;
+  partyName: string | null;
+  billNo: string | null;
+  bookSrName: string | null;
+  acName: string | null;
+  acGstNo: string | null;
+  acGstType: string | null;
+  stateShort: string | null;
+  stateCode: string | null;
+}
+
+/** A blank or NULL LC_CODE is company-wide, like '00' (the same rule every master join of the reports uses). */
+const sameOrCompanyWide = (alias: string): string =>
+  `(${alias}."LC_CODE"=a."LC_CODE" OR ${alias}."LC_CODE" IS NULL OR btrim(${alias}."LC_CODE")='' OR ${alias}."LC_CODE"='00')`;
+
+export async function loadGstTaxRecords(
+  tx: Tx,
+  input: GstReportInput,
+  doc: GstPrintDoc,
+  section?: string,
+): Promise<GstTaxRecord[]> {
+  const params: unknown[] = [
+    input.tenantId,
+    input.coCode,
+    input.lcCode,
+    input.coYear,
+    input.fromDate,
+    input.toDate,
+  ];
+  let where = '';
+  if (doc !== 'gstr3') {
+    params.push(doc === 'gstr1' ? 'S' : 'P');
+    where += ` AND a."TRAN_TYPE"=$${params.length}`;
+  }
+  if (input.bookCode) {
+    params.push(input.bookCode);
+    where += ` AND a."CO_BOOK"=$${params.length}`;
+  }
+  if (input.partyCode) {
+    params.push(input.partyCode);
+    where += ` AND a."AC_CODE"=$${params.length}`;
+  }
+  if (doc === 'gstr1') where += gstr1Selection(section).where(params);
+  const rows = await tx.$queryRawUnsafe<RawRecord[]>(
+    `SELECT a.row_id::text AS "order", a."CO_YEAR" AS "coYear", a."CO_BOOK" AS "coBook", a."VCH_NO" AS "vchNo",
+            to_char(a."VCH_DATE",'YYYY-MM-DD') AS "vchDate", a."TAX_CODE" AS "taxCode", a."TAX_TYPE" AS "taxType",
+            a."TAX_SIGN" AS "taxSign", a."TAX_PRC"::text AS "taxPrc", a."NET_AMT"::text AS "netAmt",
+            a."TAX_AMT"::text AS "taxAmt", a."DISC_AMT"::text AS "discAmt", a."TOT_AMT"::text AS "totAmt",
+            a."ISR_NO"::text AS "isrNo", a."PARTY_NAME" AS "partyName", a."BILL_NO" AS "billNo",
+            bk.sr_name AS "bookSrName", m."AC_NAME" AS "acName", m."AC_GSTNO" AS "acGstNo",
+            m."AC_GST_TYPE" AS "acGstType", st."STATE_SHORT" AS "stateShort", st."STATE_CODE" AS "stateCode"
+       FROM "TAX_DATA" a
+       JOIN LATERAL (
+         SELECT d."BOOK_SR_NAME" AS sr_name FROM "BOOK_DATA" d
+          WHERE d.tenant_id=a.tenant_id AND d."CO_CODE"=a."CO_CODE" AND d."CO_BOOK"=a."CO_BOOK"
+            AND d."BOOK_TYPE"='T' AND ${sameOrCompanyWide('d')}
+          ORDER BY CASE WHEN d."LC_CODE"=a."LC_CODE" THEN 0 ELSE 1 END, d.row_id LIMIT 1
+       ) bk ON TRUE
+       LEFT JOIN LATERAL (
+         SELECT x."AC_NAME", x."AC_GSTNO", x."AC_GST_TYPE", x."AC_STATE" FROM "AC_MAST" x
+          WHERE x.tenant_id=a.tenant_id AND x."CO_CODE"=a."CO_CODE" AND x."AC_CODE"=a."AC_CODE"
+          ORDER BY CASE WHEN x."LC_CODE"=a."LC_CODE" THEN 0 ELSE 1 END, x.row_id LIMIT 1
+       ) m ON TRUE
+       LEFT JOIN LATERAL (
+         SELECT s."STATE_SHORT", s."STATE_CODE" FROM "STATE_MAST" s
+          WHERE s.tenant_id=a.tenant_id AND s."STATE_NAME"=m."AC_STATE" ORDER BY s.row_id LIMIT 1
+       ) st ON TRUE
+      WHERE a.tenant_id=$1 AND a."CO_CODE"=$2 AND a."LC_CODE"=$3 AND a."CO_YEAR"=$4
+        AND a."VCH_DATE">=$5::date AND a."VCH_DATE"<=$6::date${where}
+      ORDER BY a.row_id`,
+    ...params,
+  );
+  const text = (value: string | null): string => value ?? '';
+  return rows.map((row): GstTaxRecord => ({
+    order: Number(row.order),
+    coYear: text(row.coYear),
+    coBook: text(row.coBook),
+    vchNo: text(row.vchNo),
+    vchDate: text(row.vchDate),
+    taxCode: text(row.taxCode),
+    taxType: text(row.taxType),
+    taxSign: text(row.taxSign),
+    taxPrc: text(row.taxPrc),
+    netAmt: text(row.netAmt),
+    taxAmt: text(row.taxAmt),
+    discAmt: text(row.discAmt),
+    totAmt: text(row.totAmt),
+    isrNo: text(row.isrNo),
+    partyName: text(row.partyName),
+    billNo: text(row.billNo),
+    bookSrName: text(row.bookSrName),
+    acName: text(row.acName),
+    acGstNo: text(row.acGstNo),
+    acGstType: text(row.acGstType),
+    stateShort: text(row.stateShort),
+    stateCode: text(row.stateCode),
+  }));
+}
+
+/** The company block of the form: CO_MAST.CO_NAME and CO_GST_NO (the layouts read `{CO_MAST.CO_NAME}`, `{CO_MAST.CO_GST_NO}`). */
+async function company(tx: Tx, input: GstReportInput): Promise<GstPrintContext['company']> {
+  const rows = await tx.$queryRawUnsafe<
+    Array<{ CO_NAME: string | null; CO_GST_NO: string | null }>
+  >(
+    `SELECT "CO_NAME","CO_GST_NO" FROM "CO_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 LIMIT 1`,
+    input.tenantId,
+    input.coCode,
+  );
+  return rows[0] ?? null;
+}
+
+/** One statutory print as an HTML document, built from one tenant-bound snapshot. */
+export async function gstStatutoryPrint(
+  prisma: any,
+  input: GstReportInput,
+  doc: GstPrintDoc,
+  section?: string,
+): Promise<string> {
+  return withTxBudget(prisma, input.tenantId, SNAPSHOT_READ, async (tx: Tx) => {
+    const records = await loadGstTaxRecords(tx, input, doc, section);
+    const context: GstPrintContext = {
+      company: await company(tx, input),
+      fromDate: input.fromDate,
+      toDate: input.toDate,
+      sectionTitle: doc === 'gstr1' ? gstr1Selection(section).title : undefined,
+    };
+    if (doc === 'gstr3') return gstr3Html(assembleReturn(records), context);
+    return gstBillsHtml(doc, assembleBills(doc, records), context);
+  });
+}

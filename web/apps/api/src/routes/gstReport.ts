@@ -3,12 +3,15 @@ import type { PdfRenderer } from '../modules/reports/render.js';
 import { pdfRenderFailure, PlaywrightPdfRenderer, renderToPdf } from '../modules/reports/render.js';
 import {
   assertGstCsvSection,
+  GST_SECTIONS,
   gstReport,
   gstReportHtml,
   gstReportSheet,
   gstWorkbook,
   parseGstReportQuery,
 } from '../modules/reports/gstReport.js';
+import { gstStatutoryPrint } from '../modules/reports/gstPrintData.js';
+import type { GstPrintDoc } from '../modules/reports/gstPrintFigures.js';
 import { serializeGstCsv } from '../modules/reports/gstReportCsv.js';
 import { GstReportRequestError } from '../modules/reports/gstReportTypes.js';
 import { renderXlsx } from '../modules/reports/xlsx.js';
@@ -116,5 +119,74 @@ export function registerGstReportRoutes(app: FastifyInstance, helpers: GstRouteH
         .header('content-disposition', `inline; filename="${report.fileName}.pdf"`)
         .send(pdf);
     }),
+  );
+
+  /**
+   * The statutory prints (RP_GST.cs BtnGstr1_Click :1997, BtnPrint_Click :1758, BtnSave_Click :2162): Gstr 1, Gstr 2 and
+   * Gstr 3 as documents (PDF, or HTML with `format=html`). The desktop never tests UserPrint on these buttons, so the View
+   * right is enough here; Lite's own Gstr buttons are these prints (:2640-2655, :3165-3180, :3465-3480).
+   */
+  const printQuery = {
+    type: 'object',
+    additionalProperties: false,
+    required: ['doc', 'fromDate', 'toDate'],
+    properties: {
+      doc: { type: 'string', enum: ['gstr1', 'gstr2', 'gstr3'] },
+      section: { type: 'string', maxLength: 8 },
+      fromDate: { type: 'string', maxLength: 10 },
+      toDate: { type: 'string', maxLength: 10 },
+      bookCode: { type: 'string', maxLength: 3 },
+      partyCode: { type: 'string', maxLength: 8 },
+      format: { type: 'string', enum: ['html', 'pdf'] },
+    },
+  } as const;
+  app.get(
+    '/reports/gst-report/print',
+    { ...auth, schema: { querystring: printQuery } } as any,
+    async (req, reply) =>
+      handle(reply, async () => {
+        const q = (req.query ?? {}) as Record<string, unknown>;
+        const doc = q.doc as GstPrintDoc;
+        // The section box picks Gstr 1's heading and records (RP_GST.cs:2025-2130); Gstr 2 and Gstr 3 ignore it.
+        const section = typeof q.section === 'string' ? q.section.trim().toUpperCase() : '';
+        if (section && !(GST_SECTIONS as readonly string[]).includes(section)) {
+          throw new GstReportRequestError('invalid-section', 400, { section });
+        }
+        // The shared parser checks the dates against the session year and the book and party boxes; its view and
+        // section are the grid's, so the print gives it the one view that takes no section.
+        const scope = helpers.scopeOf(req);
+        const input = parseGstReportQuery(
+          { ...scope, coYear: scope.coYear ?? '' },
+          {
+            view: 'gstr3b',
+            fromDate: q.fromDate,
+            toDate: q.toDate,
+            bookCode: q.bookCode,
+            partyCode: q.partyCode,
+          },
+        );
+        const html = await gstStatutoryPrint(
+          prisma,
+          input,
+          doc,
+          doc === 'gstr1' ? section : undefined,
+        );
+        if (q.format === 'html') return reply.type('text/html').send(html);
+        let pdf: Buffer;
+        try {
+          pdf = await renderToPdf(
+            html,
+            helpers.pdfRenderer ?? new PlaywrightPdfRenderer({ preferCSSPageSize: true }),
+          );
+        } catch (error) {
+          const failure = pdfRenderFailure(error);
+          if (failure.retryAfter) reply.header('Retry-After', String(failure.retryAfter));
+          return reply.code(failure.status).send(failure.body);
+        }
+        return reply
+          .header('content-type', 'application/pdf')
+          .header('content-disposition', `inline; filename="${doc}.pdf"`)
+          .send(pdf);
+      }),
   );
 }

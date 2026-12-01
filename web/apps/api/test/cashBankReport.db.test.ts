@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { businessToday } from '../src/modules/shared/businessClock.js';
 import {
   cashBankAccounts,
+  cashBankBooks,
   cashBankCompany,
   cashBankReport,
   CashBankRequestError,
@@ -342,6 +343,23 @@ async function seed() {
     const byName = await cashBankAccounts(runtime, scope(), 'bank', 50);
     expect(byName.map((r) => r.code)).toEqual(['00002']);
     expect(await cashBankAccounts(runtime, scope(), '', 2)).toHaveLength(2);
+  });
+
+  it("answers the Book help with the session location's books by name, an exact code first", async () => {
+    const all = await cashBankBooks(runtime, scope(), '', 50);
+    expect(all.map((r) => r.code)).toEqual(['000', '002', '001', '005', '004', '003']);
+    expect(all.find((r) => r.code === '001')).toEqual({ code: '001', name: 'CASH RECEIVED' });
+    expect((await cashBankBooks(runtime, scope(), 'cash', 50)).map((r) => r.code)).toEqual([
+      '002',
+      '001',
+    ]);
+    // An exact code comes first even when a name also matches.
+    expect((await cashBankBooks(runtime, scope(), '003', 50))[0]).toEqual({
+      code: '003',
+      name: 'SALES',
+    });
+    // Another location sees none of them.
+    expect(await cashBankBooks(runtime, scope({ lcCode: '02' }), '', 50)).toEqual([]);
   });
 
   it('reads the company block of the print', async () => {

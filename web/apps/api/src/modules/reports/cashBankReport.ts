@@ -592,3 +592,35 @@ export async function cashBankAccounts(
     }));
   });
 }
+
+export interface CashBankBookHelpRow {
+  code: string;
+  name: string;
+}
+
+/**
+ * The Book help (RP_CASH_BANK.cs:4693-4702): the session location's books by name. An exact code is answered first, so
+ * Enter on a typed code resolves it before any list is shown.
+ */
+export async function cashBankBooks(
+  prisma: any,
+  s: CashBankScope,
+  search: string,
+  limit: number,
+): Promise<CashBankBookHelpRow[]> {
+  const term = search.trim();
+  return withTxBudget(prisma, s.tenantId, 'read', async (tx: Tx) => {
+    const rows = await tx.$queryRawUnsafe<Array<{ code: string; name: string | null }>>(
+      `SELECT b."CO_BOOK" AS code, b."BOOK_NAME" AS name FROM "BOOK_DATA" b
+        WHERE b.tenant_id=$1 AND b."CO_CODE"=$2 AND b."LC_CODE"=$3
+          AND ($4='' OR upper(b."CO_BOOK")=upper($4) OR b."BOOK_NAME" ILIKE '%'||$4||'%' OR b."CO_BOOK" ILIKE $4||'%')
+        ORDER BY (upper(b."CO_BOOK")=upper($4)) DESC, b."BOOK_NAME", b."CO_BOOK" LIMIT $5::int`,
+      s.tenantId,
+      s.coCode,
+      s.lcCode ?? '',
+      term,
+      limit,
+    );
+    return rows.map((row) => ({ code: String(row.code), name: String(row.name ?? '') }));
+  });
+}

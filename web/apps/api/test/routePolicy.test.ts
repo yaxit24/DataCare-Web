@@ -204,9 +204,11 @@ describe('route policy registry', () => {
     // WP-X1F (B100) adds the Sales Invoice tax help and new-bill default GET /sales/taxes: 856.
     // WP-T4 adds the Wh Sales order-tag, approval and quotation helps and imports and the F1 touch master: 862.
     // WP-R3 (B02) moves the Cash Bank screen to its own plugin and adds the Party Code help, the AcLedger print and the
-    // Excel and CSV exports (GET /reports/cash-book/accounts, /print, /export.xlsx, /export.csv): 862 + 4 = 866.
-    expect(routes).toHaveLength(866);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(866);
+    // Excel and CSV exports and the Book help (GET /reports/cash-book/accounts, /books, /print, /export.xlsx,
+    // /export.csv): 862 + 5 = 867.
+    // WP-R3 (G57) adds the Gst Report's statutory Gstr 1, Gstr 2 and Gstr 3 print (GET /reports/gst-report/print): 868.
+    expect(routes).toHaveLength(868);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(868);
 
     const policies = routes.map((route) => ({
       ...route,

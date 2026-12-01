@@ -1043,6 +1043,7 @@ route('Reports/Bill-wise Outstanding', ['GET /reports/bill-outstanding']);
 route('Reports/Cash / Bank Book', [
   'GET /reports/cash-book',
   'GET /reports/cash-book/accounts',
+  'GET /reports/cash-book/books',
   'GET /reports/cash-book/print',
   'GET /reports/cash-book/export.xlsx',
   'GET /reports/cash-book/export.csv',
@@ -1143,8 +1144,11 @@ route('Reports/Entry Check', [
 route('Reports/User Report', ['GET /reports/user-report']);
 route('Reports/Dhiran Report', ['GET /reports/dhiran-report']);
 route('Reports/Loan Report', ['GET /reports/loan-report']);
+// 'GET /reports/gst-report/print' is the Gstr 1, Gstr 2 and Gstr 3 print: RP_GST never tests UserPrint on those buttons
+// (RP_GST.cs:1758, :1997, :2162), so it is a View route; the exports below keep the Print right the screen already had.
 route('Reports/GST Report', [
   'GET /reports/gst-report',
+  'GET /reports/gst-report/print',
   'GET /reports/gst-report/export.csv',
   'GET /reports/gst-report/export.xlsx',
   'GET /reports/gst-report/export.pdf',
