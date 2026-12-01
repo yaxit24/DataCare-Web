@@ -3,7 +3,7 @@
 Every session that runs database or browser tests needs its own isolated Postgres project and ports, or two
 sessions collide. The main agent assigns one slot per work package and writes it into the brief it hands over.
 
-Slot `n` (0–28) uses:
+Slot `n` (0–30) uses:
 
 | Variable | Value |
 |---|---|
@@ -44,6 +44,8 @@ Slot `n` (0–28) uses:
 | 26 | WP-X1F | 55860 | 55861 | 55862 |
 | 27 | WP-V2F | 55870 | 55871 | 55872 |
 | 28 | WP-M1F | 55880 | 55881 | 55882 |
+| 29 | WP-A2F | 55890 | 55891 | 55892 |
+| 30 | WP-V1F | 55900 | 55901 | 55902 |
 
 Example (PowerShell, slot 4, WP-T1):
 
