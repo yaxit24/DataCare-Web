@@ -296,17 +296,26 @@ const firstYearCases = [
           .getByText('Year Is Already Exist...Now ReOpen Sofware...', { exact: true })
           .waitFor();
         assert.deepEqual(await companyCounts(ctx, BARE.code), after);
-        // "Now ReOpen Software": the company opens on its new year through the Open Company screen.
-        await page.goto('/select');
-        await page.locator('#context-company').waitFor();
-        await page.waitForFunction(
-          () => document.querySelectorAll('#context-year option').length > 0,
-        );
-        await page.locator('#context-year').selectOption(FIRST_YEAR);
+        // "Now ReOpen Software" (MS_YEAR.cs:1361-1397): the web offers a switch button (Q11 default) and the session
+        // moves into the new year without a second login.
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const switchButton = page.getByRole('button', {
+          name: `Switch to ${FIRST_YEAR}`,
+          exact: true,
+        });
+        await switchButton.waitFor();
+        await ctx.shot(page, 'switch-button');
         await Promise.all([
-          page.waitForURL('**/dashboard', { timeout: 20_000 }),
-          page.getByRole('button', { name: 'Open', exact: true }).click(),
+          page.waitForResponse(
+            (r) =>
+              r.request().method() === 'POST' &&
+              new URL(r.url()).pathname === '/api/context/select',
+          ),
+          page.waitForEvent('load'),
+          switchButton.click(),
         ]);
+        await page.getByRole('heading', { name: /Year Create/ }).waitFor();
+        await page.waitForFunction(() => !document.body.innerText.includes('Switch to 2030'));
         const me = await (await page.request.get('/api/me')).json();
         assert.deepEqual([me.coCode, me.coYear], [BARE.code, FIRST_YEAR]);
         const years = await (await page.request.get('/api/years')).json();

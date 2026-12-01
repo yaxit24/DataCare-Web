@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { exactCodeRow, isCurrentAnswer, lookupEnterAction } from '../lib/lookupEnter';
+import {
+  exactCodeRow,
+  isCurrentAnswer,
+  lookupEnterAction,
+  lookupF1Opens,
+} from '../lib/lookupEnter';
 
 /** G185: Enter in a lookup never picks from a list fetched for different text (TR_PURC.cs:14619-14628). */
 describe('lookupEnterAction', () => {
@@ -30,6 +35,69 @@ describe('lookupEnterAction', () => {
     expect(lookupEnterAction({ open: false, rowCount: 0, rowsFor: null, value: '  ' })).toBe(
       'none',
     );
+  });
+});
+
+/**
+ * B32: the desktop never fills a code the operator did not pick. A blank code is "not found", so tPrCode_KeyDown opens
+ * MS_HELP and fills only on a pick (MS_ITEM.cs:3081-3110); MS_HELP's own Enter then takes the highlighted row
+ * (MS_HELP.cs:2196-2222). The list the web opens on focus is not that dialog: Enter on it must not pick its first row.
+ */
+describe('lookupEnterAction on a blank code (B32)', () => {
+  const blankList = { open: true, rowCount: 5, rowsFor: '', value: '' };
+  it('an optional cell moves on and picks nothing from the list opened on focus', () => {
+    expect(lookupEnterAction({ ...blankList, explicit: false, required: false })).toBe('none');
+  });
+  it('a mandatory cell opens the help instead (the desktop opens MS_HELP for a code not found)', () => {
+    expect(lookupEnterAction({ ...blankList, explicit: false, required: true })).toBe('open-help');
+    expect(
+      lookupEnterAction({ open: false, rowCount: 0, rowsFor: null, value: '', required: true }),
+    ).toBe('open-help');
+  });
+  it('once the operator has the help in hand (F1, the arrows, or the first Enter), Enter picks the highlighted row', () => {
+    expect(lookupEnterAction({ ...blankList, explicit: true })).toBe('pick-highlighted');
+    expect(lookupEnterAction({ ...blankList, explicit: true, required: true })).toBe(
+      'pick-highlighted',
+    );
+  });
+  it('an explicit help that is still empty or not yet arrived does not pick', () => {
+    expect(
+      lookupEnterAction({ open: true, rowCount: 0, rowsFor: '', value: '', explicit: true }),
+    ).toBe('none');
+    expect(
+      lookupEnterAction({
+        open: true,
+        rowCount: 0,
+        rowsFor: '',
+        value: '',
+        explicit: true,
+        required: true,
+      }),
+    ).toBe('open-help');
+  });
+  it('a caller that does not say (the report fields, whose list opens only on F1) picks from an open list', () => {
+    expect(lookupEnterAction(blankList)).toBe('pick-highlighted');
+  });
+  it('typed text keeps the G185 behaviour whatever the flags say', () => {
+    expect(lookupEnterAction({ open: true, rowCount: 2, rowsFor: 'DM', value: 'DM' })).toBe(
+      'pick-highlighted',
+    );
+    expect(
+      lookupEnterAction({ open: true, rowCount: 2, rowsFor: '', value: 'DM', required: true }),
+    ).toBe('resolve-typed');
+  });
+});
+
+/** U113: a read-only picker shows its code and takes no keys: no help, no pick, no resolve (PartyCodeBox, #349). */
+describe('lookupF1Opens and a read-only picker', () => {
+  it('F1 opens the help on an editable box only', () => {
+    expect(lookupF1Opens({ readOnly: false })).toBe(true);
+    expect(lookupF1Opens({ readOnly: true })).toBe(false);
+  });
+  it('Enter on a read-only box picks and opens nothing, typed or blank', () => {
+    const base = { open: true, rowCount: 3, rowsFor: 'X', value: 'X', readOnly: true };
+    expect(lookupEnterAction(base)).toBe('none');
+    expect(lookupEnterAction({ ...base, value: '', rowsFor: '', required: true })).toBe('none');
   });
 });
 

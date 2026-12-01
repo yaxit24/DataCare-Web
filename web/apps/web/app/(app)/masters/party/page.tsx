@@ -4,6 +4,8 @@ import { useRouter } from 'next/navigation';
 import { del, get, post, put, ApiError } from '../../../../lib/api';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../components/FormKeys';
+import { HelpDialog } from '../../../../components/HelpDialog';
+import type { HelpColumn } from '../../../../lib/msHelp';
 
 /**
  * Party master (desktop MS_ACCT, Master → Party; MDI_FORM.cs:7600-7609), laid out as its form spec
@@ -263,65 +265,70 @@ interface HelpState {
   rows: Array<Record<string, string>>;
   back: Stop;
 }
-const HELP_COLUMNS: Record<HelpKind, Array<[string, string]>> = {
+/**
+ * Each help's columns: the row key, the desktop alias (its last letter is the MS_HELP search type) and the desktop
+ * ColWidth (MS_ACCT.cs:6779-6784 names, :8044-8051 F1, :7046-7049 groups, :7243-7246 short, :9571-9577 main account,
+ * :8507-8511 address, :8544-8548 member, :9030-9034 reference account).
+ */
+const HELP_COLUMNS: Record<HelpKind, Array<[string, string, number]>> = {
   names: [
-    ['name', 'AcNameL'],
-    ['code', 'AcCodeL'],
-    ['group', 'GroupL'],
-    ['address', 'AddressL'],
-    ['phone', 'PhoneL'],
-    ['mobile', 'MobileL'],
+    ['name', 'AcNameL', 300],
+    ['code', 'AcCodeL', 100],
+    ['group', 'GroupL', 75],
+    ['address', 'AddressL', 300],
+    ['phone', 'PhoneL', 100],
+    ['mobile', 'MobileL', 100],
   ],
   f1: [
-    ['name', 'AcNameL'],
-    ['code', 'AcCodeL'],
-    ['short', 'ShortL'],
-    ['group', 'GroupL'],
-    ['address', 'AddressL'],
-    ['phone', 'PhoneL'],
-    ['mobile', 'MobileL'],
-    ['user', 'UserL'],
+    ['name', 'AcNameL', 300],
+    ['code', 'AcCodeL', 100],
+    ['short', 'ShortL', 100],
+    ['group', 'GroupL', 75],
+    ['address', 'AddressL', 300],
+    ['phone', 'PhoneL', 100],
+    ['mobile', 'MobileL', 110],
+    ['user', 'UserL', 120],
   ],
   groups: [
-    ['code', 'GrCode'],
-    ['name', 'AcGroupL'],
-    ['subGroup', 'MainGroupL'],
+    ['code', 'GrCode', 100],
+    ['name', 'AcGroupL', 300],
+    ['subGroup', 'MainGroupL', 300],
   ],
   short: [
-    ['short', 'ShortL'],
-    ['name', 'AcNameL'],
-    ['address', 'AddressL'],
-    ['mobile', 'MobileL'],
+    ['short', 'ShortL', 100],
+    ['name', 'AcNameL', 300],
+    ['address', 'AddressL', 300],
+    ['mobile', 'MobileL', 100],
   ],
   main: [
-    ['name', 'AcNameL'],
-    ['code', 'AcCodeL'],
-    ['group', 'GroupL'],
-    ['area', 'AreaL'],
-    ['address', 'AddressL'],
-    ['city', 'CityL'],
-    ['mobile', 'MobileL'],
+    ['name', 'AcNameL', 270],
+    ['code', 'AcCodeL', 80],
+    ['group', 'GroupL', 170],
+    ['area', 'AreaL', 180],
+    ['address', 'AddressL', 220],
+    ['city', 'CityL', 160],
+    ['mobile', 'MobileL', 110],
   ],
   address: [
-    ['name', 'AcNameL'],
-    ['code', 'AcCodeL'],
-    ['area', 'AreaL'],
-    ['address', 'AddressL'],
-    ['city', 'CityL'],
+    ['name', 'AcNameL', 350],
+    ['code', 'AcCodeL', 110],
+    ['area', 'AreaL', 200],
+    ['address', 'AddressL', 250],
+    ['city', 'CityL', 200],
   ],
   member: [
-    ['name', 'AcNameL'],
-    ['code', 'MembCodeL'],
-    ['scheme', 'SchmCodeL'],
-    ['address', 'AddressL'],
-    ['city', 'CityL'],
+    ['name', 'AcNameL', 350],
+    ['code', 'MembCodeL', 100],
+    ['scheme', 'SchmCodeL', 100],
+    ['address', 'AddressL', 275],
+    ['city', 'CityL', 200],
   ],
   account: [
-    ['name', 'AcNameL'],
-    ['code', 'AcCodeL'],
-    ['area', 'AreaL'],
-    ['address', 'AddressL'],
-    ['city', 'CityL'],
+    ['name', 'AcNameL', 350],
+    ['code', 'AcCodeL', 110],
+    ['area', 'AreaL', 200],
+    ['address', 'AddressL', 250],
+    ['city', 'CityL', 200],
   ],
 };
 
@@ -395,8 +402,6 @@ export default function PartyMasterPage() {
   const [typing, setTyping] = useState(false);
   const [current, setCurrent] = useState(0);
   const [help, setHelp] = useState<HelpState | null>(null);
-  const [helpFilter, setHelpFilter] = useState('');
-  const [helpAt, setHelpAt] = useState(0);
   const [photo, setPhoto] = useState<string | null>(null);
   const [zoom, setZoom] = useState(false);
   const [printRows, setPrintRows] = useState<Array<Record<string, string>> | null>(null);
@@ -406,7 +411,6 @@ export default function PartyMasterPage() {
   const saveRef = useRef<HTMLButtonElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLTableSectionElement>(null);
-  const helpFilterRef = useRef<HTMLInputElement>(null);
   const photoInput = useRef<HTMLInputElement>(null);
   const cameraInput = useRef<HTMLInputElement>(null);
   const focusAfter = useRef<Stop | null>(null);
@@ -422,9 +426,6 @@ export default function PartyMasterPage() {
     focusAfter.current = null;
     setTimeout(() => focus(stop), 0);
   }, [busy, entryMode, code, tab, focus]);
-  useEffect(() => {
-    if (help) setTimeout(() => helpFilterRef.current?.focus(), 0);
-  }, [help]);
 
   /** CLEAR_DATA: blank boxes, the combos and the list read again, the next code, the cursor in the name. */
   const clear = useCallback(async () => {
@@ -651,26 +652,21 @@ export default function PartyMasterPage() {
                 `/masters/party-master/help/${kind}`,
               )
             ).rows;
-      setHelpFilter('');
-      setHelpAt(0);
       setHelp({ kind, target, rows, back });
     } catch (error) {
       setMsg({ kind: 'err', text: messageOf(error) });
     }
   }
-  /** MS_HELP's search box keeps the rows whose first column contains the text (MS_HELP.cs:1687). */
-  const helpRows = useMemo(() => {
-    if (!help) return [];
-    const first = HELP_COLUMNS[help.kind][0]![0];
-    const wanted = helpFilter.trim().toUpperCase();
-    return wanted
-      ? help.rows.filter((r) =>
-          String(r[first] ?? '')
-            .toUpperCase()
-            .includes(wanted),
-        )
-      : help.rows;
-  }, [help, helpFilter]);
+  /** The open help's columns; the short name shows in the F1 help for an administrator only. */
+  const helpColumns = useMemo<HelpColumn[]>(
+    () =>
+      help
+        ? HELP_COLUMNS[help.kind]
+            .filter(([key]) => key !== 'short' || help.kind !== 'f1' || admin)
+            .map(([key, name, width]) => ({ key, name, width }))
+        : [],
+    [help, admin],
+  );
   function closeHelp() {
     const back = help?.back ?? 'name';
     setHelp(null);
@@ -844,25 +840,6 @@ export default function PartyMasterPage() {
       );
       setCurrent(n);
       listRows()[n]?.focus();
-    }
-  }
-
-  function onHelpKeyDown(event: KeyboardEvent<HTMLElement>) {
-    if (!help) return;
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      event.preventDefault();
-      setHelpAt((at) =>
-        Math.max(0, Math.min(helpRows.length - 1, at + (event.key === 'ArrowDown' ? 1 : -1))),
-      );
-    } else if (event.key === 'Enter') {
-      event.preventDefault();
-      const row = helpRows[helpAt];
-      if (row && help.target !== 'view') void pick(row);
-      else closeHelp();
-    } else if (event.key === 'Escape') {
-      event.preventDefault();
-      event.stopPropagation();
-      closeHelp();
     }
   }
 
@@ -1313,56 +1290,15 @@ export default function PartyMasterPage() {
           </div>
           <div role="tabpanel" hidden={tab !== 'family'} />
           {help && (
-            <section
-              className="panel"
-              aria-label="Party help"
-              style={{ marginTop: 8 }}
-              onKeyDown={onHelpKeyDown}
-            >
-              <input
-                ref={helpFilterRef}
-                autoFocus
-                aria-label="Help search"
-                value={helpFilter}
-                onChange={(e) => {
-                  setHelpFilter(typed(e.target.value));
-                  setHelpAt(0);
-                }}
-                style={{ width: 240, marginBottom: 6 }}
-              />
-              <div style={{ maxHeight: 260, overflowY: 'auto' }}>
-                <table className="grid">
-                  <thead>
-                    <tr>
-                      {HELP_COLUMNS[help.kind]
-                        .filter(([key]) => key !== 'short' || help.kind !== 'f1' || admin)
-                        .map(([key, title]) => (
-                          <th key={key}>{title}</th>
-                        ))}
-                    </tr>
-                  </thead>
-                  <tbody data-testid="party-help">
-                    {helpRows.map((row, i) => (
-                      <tr
-                        key={`${row.code ?? row.short}-${row.scheme ?? ''}-${i}`}
-                        data-code={row.code ?? row.short}
-                        className={i === helpAt ? 'selected' : undefined}
-                        onClick={() => setHelpAt(i)}
-                        onDoubleClick={() =>
-                          help.target === 'view' ? closeHelp() : void pick(row)
-                        }
-                      >
-                        {HELP_COLUMNS[help.kind]
-                          .filter(([key]) => key !== 'short' || help.kind !== 'f1' || admin)
-                          .map(([key]) => (
-                            <td key={key}>{row[key]}</td>
-                          ))}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </section>
+            <HelpDialog
+              label="Party help"
+              testId="party-help"
+              columns={helpColumns}
+              rows={help.rows}
+              rowKey={(row) => String(row.code ?? row.short ?? '')}
+              onPick={(row) => (help.target === 'view' ? closeHelp() : void pick(row))}
+              onClose={closeHelp}
+            />
           )}
         </div>
         <div className="row" style={{ gridArea: 'buttons', gap: 8, justifyContent: 'flex-end' }}>
