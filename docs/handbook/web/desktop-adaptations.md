@@ -325,7 +325,7 @@ double-clicked (`:4663-4666`), stays out of the web.
   edit the voucher stays on the screen, where the desktop clears it.
 - **Next number and cursor (U116).** `CLEAR_DATA` writes the next number into Voucher No and ends with `tVchNo.Focus()`
   (`:2674-2683`, `:2738`). The web does the same after Save, New and Delete, with the number selected so typing replaces
-  it; Enter on that number moves to the date (DISPLAY_DATA finds no voucher, `:2836-2841`).
+  it; Enter on that number moves to the date (DISPLAY_DATA finds no voucher, `:2840-2844`).
 - **Delete (U122).** The desktop checks the Lock Date first, then the delete right, then asks (`TR_CASH.cs:3207-3215`).
   The voucher read carries the company Lock Date, so the screen shows "You Cant Save and Delete This Voucher Becouse Lock
   Date is = dd/MM/yyyy ...." before it asks anything; a lock set after the voucher was opened is refused by the server

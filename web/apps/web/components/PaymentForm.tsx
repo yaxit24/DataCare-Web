@@ -235,7 +235,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
     book: coBook,
     value: voucherLookup,
     // The number the next save takes is no saved voucher: DISPLAY_DATA finds none and moves on to the date
-    // (TR_CASH.cs:2836-2841), so Enter on it is a new entry, not a "voucher not found".
+    // (TR_CASH.cs:2840-2844), so Enter on it is a new entry, not a "voucher not found".
     open: async (vchNo) => (Number(vchNo) === Number(nextNo) ? true : loadVoucher(vchNo)),
     fresh: resetForm,
   });

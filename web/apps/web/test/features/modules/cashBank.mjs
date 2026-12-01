@@ -1801,6 +1801,7 @@ export const cashBank = {
         const deletes = () =>
           requests.filter((r) => r.method === 'DELETE' && /\/api\/receipts\//.test(r.path)).length;
         try {
+          await page.setViewportSize({ width: 1366, height: 768 });
           // The lock is already set when the voucher is opened: the first check stops the delete, no question is asked.
           await setLock(vd);
           await openForm(page, '/txn/receipt');
@@ -1842,6 +1843,7 @@ export const cashBank = {
             database: { before },
           };
         } finally {
+          await page.setViewportSize({ width: 1600, height: 1000 });
           await setLock(was);
         }
       },
