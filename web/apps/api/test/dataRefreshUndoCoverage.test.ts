@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { dataRefreshOperationIds } from '../src/modules/utilities/dataRefreshOps.js';
-import { getRepair, undoAdapterFor } from '../src/modules/utilities/dataRepair.js';
+import { getRepair, registerRepair, undoAdapterFor } from '../src/modules/utilities/dataRepair.js';
 import '../src/modules/utilities/dataRepairOps.js';
 
 /**
@@ -35,5 +35,22 @@ describe('every Data Refresh operation that can change a row can be undone', () 
     // The checks that record nothing are exactly the operations that refuse an apply and are read over GET.
     const checks = dataRefreshOperationIds().filter((id) => getRepair(id).recordPreview === false);
     expect(checks.sort()).toEqual(['data-refresh-old-field', 'data-refresh-stock']);
+  });
+
+  it('refuses to register an operation that can apply but records no preview', () => {
+    // An apply is bound to the preview that was reviewed; a check that records none can never be applied.
+    expect(() =>
+      registerRepair({
+        id: 'test-unbound-apply',
+        title: 'Test only',
+        description: 'x',
+        desktopSource: 'test',
+        risk: 'low',
+        recordPreview: false,
+        tables: [],
+        preview: async () => ({ diffs: [], samples: [] }),
+        apply: async () => [],
+      }),
+    ).toThrow(/records no preview, so it cannot apply/);
   });
 });
