@@ -205,8 +205,9 @@ describe('route policy registry', () => {
     // WP-T4 adds the Wh Sales order-tag, approval and quotation helps and imports and the F1 touch master: 862.
     // Data Refresh > Stock check (WP-D3) adds its per-area voucher list GET /utilities/data-refresh/stock/:area/vouchers: 863.
     // Data Refresh undo of an applied run (WP-D3) adds POST /utilities/data-refresh/runs/:runId/undo: 864.
-    expect(routes).toHaveLength(864);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(864);
+    // The Stock and Old Field checks are read over GET /utilities/data-refresh/checks/:id, which writes nothing: 865.
+    expect(routes).toHaveLength(865);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(865);
 
     const policies = routes.map((route) => ({
       ...route,
@@ -1226,6 +1227,7 @@ describe('desktop Print-right boundary of the Company utilities (G225)', () => {
   it('puts the six Data Refresh actions on the caption Print right and leaves Data Repair administrator-only (MS_UPDATE.cs:2042-2050)', () => {
     for (const [method, path] of [
       ['GET', '/utilities/data-refresh/operations'],
+      ['GET', '/utilities/data-refresh/checks/:id'],
       ['POST', '/utilities/data-refresh/:id/preview'],
       ['POST', '/utilities/data-refresh/:id/apply'],
       ['GET', '/utilities/data-refresh/runs'],

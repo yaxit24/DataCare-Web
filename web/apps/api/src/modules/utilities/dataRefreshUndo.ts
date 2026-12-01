@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { assertPeriodOpen } from '../posting/posting.js';
+import { quoteIdent } from '../security/sql.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import { ACCOUNT_REFRESH_TABLES } from './accountRefresh.js';
 import {
@@ -25,13 +26,16 @@ import {
  * whole undo is refused rather than overwriting newer work. An undo is a new run (state `undone`, linked by
  * `undoes_run_id`), so the applied run stays on the ledger untouched, and a run can be undone once.
  *
- * Which runs: the Account repairs (a voucher's ledger, day book and GST rows) and Approval Adj (two flags). Field Update
- * and Image Data keep no before-image and are not undoable.
+ * Which runs: the Account repairs (a voucher's ledger, day book and GST rows), Approval Adj (two flags) and Field Update
+ * (two account columns). Image Data writes no row, so it has nothing to undo. Each of the three has an undo adapter here,
+ * so the framework refuses (and rolls back) an apply of any of them that changed rows and left no before-image.
+ *
+ * Scope: a run belongs to the company, location and year it was applied in. The undo looks the run up by the SESSION's
+ * company, location and year, so a run of any other is simply not found, as one of another tenant is.
  */
 
 const sha = (value: unknown): string =>
   createHash('sha256').update(JSON.stringify(value)).digest('hex');
-const q = (id: string): string => '"' + id.replace(/[^A-Za-z0-9_]/g, '') + '"';
 
 // ---- Account families: a voucher's posting rows ---------------------------------------------------------------------
 
@@ -64,7 +68,7 @@ async function currentRowsTx(
   lock = false,
 ): Promise<Array<Record<string, unknown>>> {
   const rows: Array<{ r: Record<string, unknown> }> = await tx.$queryRawUnsafe(
-    `SELECT to_jsonb(t) AS r FROM ${q(table)} t WHERE ${VOUCHER_WHERE} ORDER BY to_jsonb(t)::text${lock ? ' FOR UPDATE' : ''}`,
+    `SELECT to_jsonb(t) AS r FROM ${quoteIdent(table)} t WHERE ${VOUCHER_WHERE} ORDER BY to_jsonb(t)::text${lock ? ' FOR UPDATE' : ''}`,
     ...voucherParams(scope, v),
   );
   return rows.map((row) => row.r);
@@ -118,13 +122,13 @@ registerUndoAdapter({
         });
       for (const { table } of ACCOUNT_REFRESH_TABLES) {
         const removed: number = await tx.$executeRawUnsafe(
-          `DELETE FROM ${q(table)} WHERE ${VOUCHER_WHERE}`,
+          `DELETE FROM ${quoteIdent(table)} WHERE ${VOUCHER_WHERE}`,
           ...voucherParams(scope, v),
         );
         const rows = v.rows[table] ?? [];
         if (rows.length)
           await tx.$executeRawUnsafe(
-            `INSERT INTO ${q(table)} SELECT * FROM jsonb_populate_recordset(NULL::${q(table)}, $1::jsonb)`,
+            `INSERT INTO ${quoteIdent(table)} SELECT * FROM jsonb_populate_recordset(NULL::${quoteIdent(table)}, $1::jsonb)`,
             JSON.stringify(rows),
           );
         const d = counts.get(table) ?? diff(table, {});
@@ -137,7 +141,7 @@ registerUndoAdapter({
   },
 });
 
-// ---- Approval Adj: the value of one or two columns per row ----------------------------------------------------------
+// ---- Approval Adj and Field Update: the value of one column per row --------------------------------------------------
 
 export interface ValueImage {
   kind: 'columns';
@@ -147,19 +151,24 @@ export interface ValueImage {
   rows: Array<{ id: string; was: string | null; now: string | null }>;
 }
 
-const IMAGE_TABLES = new Set(['APR_DETL', 'BAR_DETL']);
-const IMAGE_COLUMNS = new Set(['ISU_REC', 'APR_ISU']);
+/** The only columns a value image may name: the tables and columns these repairs write. */
+const IMAGE_COLUMNS: Readonly<Record<string, readonly string[]>> = {
+  APR_DETL: ['ISU_REC'],
+  BAR_DETL: ['APR_ISU'],
+  AC_MAST: ['AC_MAIN_GR', 'DEFAULTER_AC'],
+};
+const IMAGE_OPERATIONS = new Set(['approval-reconcile', 'data-refresh-field-update']);
 
 registerUndoAdapter({
-  handles: (operationId) => operationId === 'approval-reconcile',
+  handles: (operationId) => IMAGE_OPERATIONS.has(operationId),
   async capture() {
     return { kind: 'columns' };
   },
   async restore(tx, _scope, run) {
     const images = (Array.isArray(run.beforeRows) ? run.beforeRows : []) as ValueImage[];
-    const counts: RepairTableDiff[] = [];
+    const rowsByTable = new Map<string, Set<string>>();
     for (const image of images) {
-      if (!IMAGE_TABLES.has(image.table) || !IMAGE_COLUMNS.has(image.column))
+      if (!IMAGE_COLUMNS[image.table]?.includes(image.column))
         throw new RepairError(
           'not-undoable',
           'The record of this run is not in a form that can be undone.',
@@ -168,11 +177,11 @@ registerUndoAdapter({
       // Only a row that still holds the value the repair wrote is put back; any other row changed since. A value that
       // was NULL before the repair is put back as NULL.
       const restored: number = await tx.$executeRawUnsafe(
-        `UPDATE ${q(image.table)} t SET ${q(image.column)}=CASE WHEN x.was_null THEN NULL ELSE x.was END
+        `UPDATE ${quoteIdent(image.table)} t SET ${quoteIdent(image.column)}=CASE WHEN x.was_null THEN NULL ELSE x.was END
            FROM (SELECT unnest($1::bigint[]) AS id, unnest($2::text[]) AS was, unnest($3::boolean[]) AS was_null,
                         unnest($4::text[]) AS now) x
           WHERE t.tenant_id=current_setting('app.tenant_id',true) AND t.row_id=x.id
-            AND coalesce(t.${q(image.column)},'') = coalesce(x.now,'')`,
+            AND coalesce(t.${quoteIdent(image.column)},'') = coalesce(x.now,'')`,
         image.rows.map((r) => r.id),
         image.rows.map((r) => r.was ?? ''),
         image.rows.map((r) => r.was == null),
@@ -183,9 +192,12 @@ registerUndoAdapter({
           'changed-since',
           `${image.rows.length - restored} record(s) were changed after the repair, so it cannot be undone.`,
         );
-      counts.push(diff(image.table, { update: restored }));
+      const ids = rowsByTable.get(image.table) ?? new Set<string>();
+      for (const row of image.rows) ids.add(row.id);
+      rowsByTable.set(image.table, ids);
     }
-    return counts;
+    // A row whose two columns were both repaired is one record, counted once.
+    return [...rowsByTable].map(([table, ids]) => diff(table, { update: ids.size }));
   },
 });
 
@@ -231,15 +243,19 @@ export async function undoRun(
   sessionScope: RepairScope,
   input: UndoInput,
 ): Promise<UndoResult> {
-  if (!/^\d+$/.test(runId)) throw new RepairError('run-not-found', 'No such run.');
+  if (!/^[0-9]{1,18}$/.test(runId)) throw new RepairError('run-not-found', 'No such run.');
   return withTxBudget(prisma, sessionScope.tenantId, 'heavy', async (tx: any) => {
+    // The run must belong to the session's own company, location and year (a missing one matches only a missing one).
     const runs: any[] = await tx.$queryRawUnsafe(
-      `SELECT row_id::text AS id, operation_id, co_code, lc_code, co_year, state, preview_hash,
-              before_rows, after_marks
-         FROM "data_repair_run" WHERE tenant_id=$1 AND row_id=$2::bigint AND co_code=$3`,
+      `SELECT row_id::text AS id, operation_id, state, preview_hash, before_rows, after_marks
+         FROM "data_repair_run"
+        WHERE tenant_id=$1 AND row_id=$2::bigint AND co_code=$3
+          AND lc_code IS NOT DISTINCT FROM $4::text AND co_year IS NOT DISTINCT FROM $5::text`,
       sessionScope.tenantId,
       runId,
       sessionScope.coCode,
+      sessionScope.lcCode ?? null,
+      sessionScope.coYear ?? null,
     );
     const run = runs[0];
     if (!run) throw new RepairError('run-not-found', 'No such run.');
@@ -248,13 +264,8 @@ export async function undoRun(
     const operationId = String(run.operation_id);
     const adapter = undoAdapterFor(operationId);
     if (!adapter) throw new RepairError('not-undoable', 'This run cannot be undone.');
-    // The run's own company, location and year: where the repair wrote.
-    const scope: RepairScope = {
-      tenantId: sessionScope.tenantId,
-      coCode: String(run.co_code),
-      lcCode: run.lc_code ?? undefined,
-      coYear: run.co_year ?? undefined,
-    };
+    // The repair wrote in exactly the session's scope: that is what the lookup above matched.
+    const scope: RepairScope = sessionScope;
     const authority = undoAuthorityFor(operationId, scope);
     if (authority.confirmation && input.confirmation !== authority.confirmation)
       throw new RepairError(

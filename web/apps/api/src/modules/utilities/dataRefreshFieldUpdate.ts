@@ -13,6 +13,11 @@ import { diff, registerRepair, type RepairTableDiff } from './dataRepair.js';
  *      no company filter; the web deliberately scopes to the session tenant and company for safety.
  *
  * Both run as ONE statement so a row that needs both is counted and written once.
+ *
+ * Both columns are kept as before-images on the run (a value image per column: the row, the value it held, the value
+ * written), so an applied Field Update can be undone, and refused if any of those cells changed since
+ * (dataRefreshUndo.ts). The framework refuses, and rolls back, an apply that changed rows without them, because an
+ * operation with an undo adapter must leave what the adapter needs.
  */
 
 const GROUP = `LEFT JOIN LATERAL (
@@ -58,6 +63,24 @@ registerRepair({
     };
   },
   async apply(tx, scope) {
+    const params = [scope.coCode, scope.lcCode ?? ''];
+    // The cells the update below will write, locked so they cannot move before it runs: row, value held, value written.
+    const groupImage: any[] = await tx.$queryRawUnsafe(
+      `SELECT m.row_id::text AS id, m."AC_MAIN_GR"::text AS was, grp."AC_MAIN_GR"::text AS now
+         FROM "AC_MAST" m ${GROUP}
+        WHERE ${WHERE} AND ${SCOPED_MISMATCH}
+        ORDER BY m.row_id
+        FOR UPDATE OF m`,
+      ...params,
+    );
+    const defaulterImage: any[] = await tx.$queryRawUnsafe(
+      `SELECT m.row_id::text AS id, m."DEFAULTER_AC"::text AS was, 'N'::text AS now
+         FROM "AC_MAST" m ${GROUP}
+        WHERE ${WHERE} AND ${NULL_DEFAULTER}
+        ORDER BY m.row_id
+        FOR UPDATE OF m`,
+      ...params,
+    );
     const n: number = await tx.$executeRawUnsafe(
       `UPDATE "AC_MAST" t
           SET "AC_MAIN_GR"=CASE WHEN x.mismatch THEN x.gr ELSE t."AC_MAIN_GR" END,
@@ -68,9 +91,13 @@ registerRepair({
             WHERE ${WHERE}
          ) x
         WHERE t.row_id=x.row_id AND t.tenant_id=current_setting('app.tenant_id',true)`,
-      scope.coCode,
-      scope.lcCode ?? '',
+      ...params,
     );
-    return n ? [diff('AC_MAST', { update: n })] : [];
+    if (!n) return [];
+    const beforeRows = [
+      { kind: 'columns', table: 'AC_MAST', column: 'AC_MAIN_GR', rows: groupImage },
+      { kind: 'columns', table: 'AC_MAST', column: 'DEFAULTER_AC', rows: defaulterImage },
+    ].filter((image) => image.rows.length > 0);
+    return { applied: [diff('AC_MAST', { update: n })], beforeRows };
   },
 });

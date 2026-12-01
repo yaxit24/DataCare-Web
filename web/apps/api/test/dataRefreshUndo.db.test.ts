@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PrismaClient, withTenant } from '@datacare/db';
 import { hashPassword } from '../src/modules/auth/password.js';
 import { editContra, getContra, postContra } from '../src/modules/finance/contra.js';
@@ -19,7 +19,10 @@ const T = 'refresh-undo-db';
 const OTHER = 'refresh-undo-other-db';
 const CO = '01';
 const LC = '01';
-const y = new Date().getMonth() + 1 >= 4 ? new Date().getFullYear() : new Date().getFullYear() - 1;
+// A fixed clock, never the live one: 00:53 on 1 December 2026 in India (still 30 November in UTC). seedCompany opens the
+// fiscal year of "today", so under this clock it opens 2026-2027 and every date below lies inside it.
+const FROZEN = new Date('2026-11-30T19:23:45.678Z');
+const y = 2026;
 const YEAR = `${y}-${y + 1}`;
 const OP = 'dba-undo';
 const PASSWORD = 'Undo-Refresh-1!';
@@ -134,6 +137,8 @@ const scope = { tenantId: T, coCode: CO, lcCode: LC, coYear: YEAR };
     } as any);
 
   beforeAll(async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(FROZEN);
     assertIsolatedTestDatabase();
   });
   beforeEach(async () => {
@@ -163,6 +168,7 @@ const scope = { tenantId: T, coCode: CO, lcCode: LC, coYear: YEAR };
     await wipe();
     await runtime.$disconnect();
     await owner.$disconnect();
+    vi.useRealTimers();
   });
 
   it('puts a repaired voucher back exactly as it was before the repair', async () => {
@@ -432,7 +438,11 @@ const scope = { tenantId: T, coCode: CO, lcCode: LC, coYear: YEAR };
       `SELECT 'APR' k, "TAG_NO" tag, "ISU_REC" f FROM "APR_DETL" WHERE tenant_id=$1 AND "BOOK_NAME"='APR ISU'
        UNION ALL SELECT 'BAR', "TAG_NO", "APR_ISU" FROM "BAR_DETL" WHERE tenant_id=$1 ORDER BY 1,2`,
     );
-  beforeAll(() => assertIsolatedTestDatabase());
+  beforeAll(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(FROZEN);
+    assertIsolatedTestDatabase();
+  });
   beforeEach(async () => {
     await wipe();
     // One approval issue nobody has consumed (flag N, tag out on approval but flagged blank) and one stale Y.
@@ -451,6 +461,7 @@ const scope = { tenantId: T, coCode: CO, lcCode: LC, coYear: YEAR };
     await wipe();
     await runtime.$disconnect();
     await owner.$disconnect();
+    vi.useRealTimers();
   });
   const apply = async () => {
     const p = await previewRepair(runtime, 'approval-reconcile', scopeA, 'u');

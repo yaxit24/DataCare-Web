@@ -19,6 +19,8 @@ import { verifyWithMigration } from '../auth/password.js';
  *   1. PREVIEW  — compute the expected state, diff it against what is stored, return exact
  *                 insert/update/delete counts plus a bounded sample, and append an audit row. It writes
  *                 no business data, but it is deliberately not literally read-only because it is audited.
+ *                 A pure check (`recordPreview: false`: the Stock check, the Old Field report) has no apply
+ *                 to bind a hash to, so it writes nothing at all, the audit row included.
  *   2. REVIEW   — the operator sees those counts. A destructive operation additionally requires a typed
  *                 confirmation and, where marked, a backup reference.
  *   3. APPLY    — re-derive the candidate set inside ONE transaction under an advisory lock, refuse if the
@@ -116,6 +118,12 @@ export interface RepairOperation {
   applyAvailable?: boolean;
   /** Required when applyAvailable is false. */
   blockedReason?: string;
+  /**
+   * Defaults to true: a preview appends an audit row. False marks a pure check, which can never be applied: its preview
+   * writes no row at all, so looking at it changes nothing (WP-D3). Never false for an operation that can apply, because
+   * an apply is bound to the preview that was reviewed.
+   */
+  recordPreview?: boolean;
   /** Exact desktop success text. It is never shown for a refused preview-only apply. */
   completionText?: string;
   /** Tables the operation may write. Used for the cleanup contract in tests and for the audit record. */
@@ -182,6 +190,9 @@ const REGISTRY = new Map<string, RepairOperation>();
 
 export function registerRepair(op: RepairOperation): void {
   if (REGISTRY.has(op.id)) throw new Error(`duplicate repair operation ${op.id}`);
+  // A preview that is not recorded cannot be the preview an apply is bound to.
+  if (op.recordPreview === false && op.applyAvailable !== false)
+    throw new Error(`repair operation ${op.id} records no preview, so it cannot apply`);
   REGISTRY.set(op.id, op);
 }
 
@@ -290,7 +301,10 @@ async function undoGenerationTx(tx: any, op: RepairOperation, scope: RepairScope
   return rows[0]?.n ?? 0;
 }
 
-/** Preview an operation without business-data writes; append the reviewed set to the audit ledger. */
+/**
+ * Preview an operation without business-data writes; append the reviewed set to the audit ledger (a pure check, whose
+ * `recordPreview` is false, appends nothing).
+ */
 export async function previewRepair(
   prisma: any,
   operationId: string,
@@ -309,20 +323,21 @@ export async function previewRepair(
       await undoGenerationTx(tx, op, scope),
     );
     const clean = totalChanges(diffs) === 0;
-    await tx.$executeRawUnsafe(
-      `INSERT INTO "data_repair_run"
-         (tenant_id,operation_id,co_code,lc_code,co_year,state,preview_hash,counts,samples,operator)
-       VALUES ($1,$2,$3,$4,$5,'previewed',$6,$7::jsonb,$8::jsonb,$9)`,
-      scope.tenantId,
-      op.id,
-      scope.coCode,
-      scope.lcCode ?? null,
-      scope.coYear ?? null,
-      previewHash,
-      JSON.stringify(diffs),
-      JSON.stringify(samples.slice(0, 50)),
-      operator.slice(0, 64),
-    );
+    if (op.recordPreview !== false)
+      await tx.$executeRawUnsafe(
+        `INSERT INTO "data_repair_run"
+           (tenant_id,operation_id,co_code,lc_code,co_year,state,preview_hash,counts,samples,operator)
+         VALUES ($1,$2,$3,$4,$5,'previewed',$6,$7::jsonb,$8::jsonb,$9)`,
+        scope.tenantId,
+        op.id,
+        scope.coCode,
+        scope.lcCode ?? null,
+        scope.coYear ?? null,
+        previewHash,
+        JSON.stringify(diffs),
+        JSON.stringify(samples.slice(0, 50)),
+        operator.slice(0, 64),
+      );
     return {
       operationId: op.id,
       previewHash,
@@ -517,6 +532,13 @@ export async function applyRepair(
     // What the apply just wrote, so a later undo can tell whether anything has changed since.
     const adapter = beforeRows == null ? undefined : undoAdapterFor(op.id);
     const afterMarks = adapter ? await adapter.capture(tx, scope, beforeRows) : null;
+    // An operation that has an undo adapter must leave what the adapter needs whenever it changed anything; otherwise the
+    // whole apply is rolled back rather than recorded as a change nobody can take back (WP-D3).
+    if (undoAdapterFor(op.id) && totalChanges(applied) > 0 && afterMarks == null)
+      throw new RepairError(
+        'not-reversible',
+        'This repair cannot be undone, so it was not applied and nothing was changed.',
+      );
     await tx.$executeRawUnsafe(
       `INSERT INTO "data_repair_run"
          (tenant_id,operation_id,co_code,lc_code,co_year,state,preview_hash,counts,applied_counts,
@@ -545,12 +567,23 @@ export async function applyRepair(
 /** Append-only run history for the console. */
 export async function repairHistory(
   prisma: any,
-  scope: { tenantId: string; coCode?: string; operationIds?: string[] },
+  scope: {
+    tenantId: string;
+    coCode?: string;
+    operationIds?: string[];
+    /** The session's location and year: only a run of exactly this scope is offered for undo (WP-D3). */
+    canUndoIn?: { lcCode: string | null; coYear: string | null };
+  },
   limit = 50,
 ): Promise<Record<string, unknown>[]> {
   return withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => {
     const params: unknown[] = [scope.tenantId];
     let where = '';
+    let inScope = 'true';
+    if (scope.canUndoIn) {
+      params.push(scope.canUndoIn.lcCode, scope.canUndoIn.coYear);
+      inScope = `r.lc_code IS NOT DISTINCT FROM $${params.length - 1}::text AND r.co_year IS NOT DISTINCT FROM $${params.length}::text`;
+    }
     if (scope.coCode) {
       params.push(scope.coCode);
       where += ` AND r.co_code=$${params.length}`;
@@ -564,7 +597,7 @@ export async function repairHistory(
       `SELECT r.row_id::text AS run_id, r.operation_id, r.co_code, r.state, r.preview_hash, r.counts,
               r.applied_counts, r.operator, r.reason, r.backup_reference, r.reauthenticated_at, r.error,
               r.created_at, r.applied_at, r.undoes_run_id::text AS undoes_run_id,
-              (r.state='applied' AND r.before_rows IS NOT NULL AND r.after_marks IS NOT NULL
+              (r.state='applied' AND r.before_rows IS NOT NULL AND r.after_marks IS NOT NULL AND ${inScope}
                  AND NOT EXISTS (SELECT 1 FROM "data_repair_run" u
                                   WHERE u.tenant_id=r.tenant_id AND u.undoes_run_id=r.row_id
                                     AND u.state='undone')) AS can_undo,
