@@ -9,7 +9,7 @@ source of truth — if they differ, the plan wins.
 | Port slot | 3 — `PARITY_TEST_PORT=55630`, `PARITY_API_PORT=55631`, `PARITY_WEB_PORT=55632`, `PARITY_TEST_PROJECT=wp-x1` |
 | Depends on | none ([`ORDER.md`](ORDER.md)) |
 | Files you own | new `modules/shared/saveGuards.ts`, writer call sites (one line each) |
-| Closes | X01, X02, G02, G05 (refusals), G07 (refusals), G09, G22, G35 (refusals), B100 |
+| Closes | X01, X02, G02, G05 (refusals), G07 (refusals), G09, G22, G35 (refusals) |
 
 ## Context (read once)
 
@@ -32,7 +32,6 @@ source of truth — if they differ, the plan wins.
 |  [x] G09 | Sales               | Year-range refusal (sales.ts never calls assertFiscalDateTx); type B                                                                                                                                                    | S    | WP-X1         |
 |  [x] G22 | Cash/Bank, Contra, stock, approval | Per-voucher USER_UPDATE / USER_DELETE override (only sales honour it)                                                                                                                | M    | WP-X1 |
 |  [ ] G35 | Tag Opening / Only Tag Entry         | Save refusals: invalid VchNo, company type B, employee mandatory (VchNo, type-B and after-closing refusals done in WP-X1; the employee check waits for G34's field, and the web still refuses a date before the year opening, which TR_TAG_OPBL.cs:10767 allows)                                                                                                 | S            | WP-M2 / WP-X1 |
-|  [ ] B100 | **A second tax master at the same rate stops all billing.** Creating any tax at 3% (Tax master, an ordinary operator action) makes every 3% sale refuse with "tax rate maps to multiple configurations: 3": the Sales page sends only the percentage and `taxPolicy.ts:136-145` resolves TAX_MAST by rate. Desktop takes the tax by code — the company/book tax code `MsTaxCode` (TR_SALE.cs:14170), item/party tax by TAX_NAME (:18664-18732). Send and resolve the tax **code**. **High.** | Mac QA 1 Dec | S | WP-X1 (follow-up) |
 
 Items marked `[x]` are already settled (kept for context). Ignore them.
 
