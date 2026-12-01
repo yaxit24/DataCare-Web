@@ -15,7 +15,7 @@ are the messages.
 | Thing | Windows main agent | Mac QA lead |
 |---|---|---|
 | Code under `web/` | owns (through work packages) | does not change it |
-| Code pull requests | reviews, merges | may comment (desktop citations), never merges |
+| Code pull requests | reviews, merges its own | reviews and merges only the PRs of packages it claimed (D12: in scope, CI green, local tests run) |
 | `LITE-FINISH-PLAN.md` | ticks items, edits WP rows, records decisions | adds new finding rows and adds their IDs to WP "Closes" lists |
 | `lite-finish/` briefs | regenerates when it changes WP rows | regenerates after adding findings |
 | Docs-only plan PRs (`docs(plan): qa …`) | may merge them when green | opens them; merges its own when green (D12) |
@@ -48,7 +48,18 @@ The brief generator (`orchestration/tools/gen-lite-briefs.py`) accepts three-dig
 
 When the Windows queue is long, the Mac may implement a small, self-contained package. To avoid two sessions on the
 same files, it first claims it: a docs PR that adds `(Mac)` after the WP id in the wave table, merged before any code
-is written. Windows skips claimed packages. Today no package is claimed.
+is written. Windows skips claimed packages. Claimed packages are marked **(Mac)** in the plan's wave table.
+
+Claimed on 1 December 2026 (Windows had pushed nothing for 9 hours; the Mac sessions use Kiro on the Mac):
+
+| Package | Items | Why the Mac |
+|---|---|---|
+| WP-X3 | B37, B41 (dates/times shifted by UTC vs local) | high, small, shared helper |
+| WP-X1F | B100 (tax resolved by rate stops billing) | follow-up of merged WP-X1 |
+| WP-V2F | B108, B109, U107, U108 (Contra/Fine Jv) | follow-up of merged WP-V2 |
+| WP-M1F | B110, U109, U111, U104 part (Party Opening, Address, Daily Rate) | follow-up of merged WP-M1 |
+
+Windows continues the wave-1 order from WP-X2 onwards and skips these.
 
 ## Running the stack on the Mac
 
