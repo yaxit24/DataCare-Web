@@ -199,9 +199,9 @@ describe('route policy registry', () => {
     // Party Opening's location-wise contra opening (POST /ac-opbl/contra-opening, TR_AC_OPBL OpStk_Val): 849.
     // WP-V2 adds the Order Cancel F1 voucher list GET /order-cancel/list (TR_SL_ORD_ADJ.cs:3885): 850.
     // Cash/Bank grid edit (TR_CASH Save in edit mode, WP-V1): PUT /receipts/multi/:vchNo and PUT
-    // /payments/multi/:vchNo: 852.
-    expect(routes).toHaveLength(852);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(852);
+    // /payments/multi/:vchNo, and the F1 voucher help GET /receipts/list and GET /payments/list: 854.
+    expect(routes).toHaveLength(854);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(854);
 
     const policies = routes.map((route) => ({
       ...route,

@@ -213,3 +213,13 @@ follows the other rows (its own side holds the net that a save sends), because t
 - **Copy labels.** The desktop's print dialog can print both CUSTOMER COPY and ACCOUNT COPY in one go
   (`TR_CASH.cs:3283-3300`); the web picks one label per print ("Plain" prints no label, as before).
 - **Clearing Dt** is a native date box in the grid; empty saves the voucher date as the desktop does.
+- **Bank books (B106).** A web-provisioned company now gets the desktop's BANK REC and BANK PAY books (BKR, BKP; slot 1
+  BANK, slot 2 KASAR; BOOK_TBL_NAME CASH_DATA, MS_UPDATE.cs:7821), and the Bank Received / Bank Payment menus pick
+  them. A desktop CASH or BANK book always settles to its slot 1, as Cash_Ledr / Bank_Ledr do (Ac_Ledr.cs:565-610); the
+  screen hides the bank picker for them. Only the web's generic RECEIPT / PAYMENT books (D17 card/UPI) still ask for
+  the bank account and keep it in REC_AC_CODE.
+- **F1 list (B107)** opens in the page under the form, one line per CASH_DATA row (TR_CASH.cs:3406-3434), instead of
+  the MS_HELP dialog (the shared dialog is X06, WP-X2).
+- **Print after save (G101).** TR_CASH clears the form and runs BtnPrint_Click after every save (TR_CASH.cs:3098-3104);
+  the web keeps the saved confirmation and shows the voucher print in the page (as Contra does). The MS_PRINT
+  print/preview choice and printer settings are a local-printer mechanic (plan §1).

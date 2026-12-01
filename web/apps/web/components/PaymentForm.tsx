@@ -2,10 +2,10 @@
 import { cashGridTotals, toIsoDate } from '@datacare/core';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { postCommand, put, get, del, ApiError } from '../lib/api';
+import { postCommand, put, get, del, getDownload, ApiError } from '../lib/api';
 import { useIdempotencyKey } from '../lib/idempotencyKey';
 import { financeMainBooks, initialFinanceMode } from '../lib/financeBooks';
-import { BookSelect } from './BookSelect';
+import { BookSelect, type ScopeBook } from './BookSelect';
 import { VoucherList } from './VoucherList';
 import { useVoucherNumberKeys, VoucherNumberNote } from './VoucherNumberKeys';
 import { neighbourPath, type NeighbourVoucher } from '../lib/voucherNumberKeys';
@@ -17,6 +17,7 @@ import { todayLocal } from '../lib/localDate';
 import { openDocument } from '../lib/openDocument';
 import { useTenantFeature } from './BusinessScope';
 import { CashBankGrid, mblank, type MLine } from './CashBankGrid';
+import { CashBankF1List, type CashBankF1Row } from './CashBankF1List';
 
 // The copy label of a voucher print (TR_CASH.cs:3283-3300: MsPrintDup CUSTOMER COPY, MsPrintOg ACCOUNT COPY).
 const PRINT_COPIES = ['', 'CUSTOMER COPY', 'ACCOUNT COPY'] as const;
@@ -39,6 +40,20 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
   // opens (CurBookHelp by MAIN_BOOK). Without it every save was refused with HTTP 400
   // (PARITY-EVALUATION-2026-09-28 D1).
   const [coBook, setCoBook] = useState('');
+  const [books, setBooks] = useState<ScopeBook[]>([]);
+  // With both a desktop book of the menu's family and the generic web book on offer, the desktop book is the menu's
+  // (MDI_FORM.cs:8052-8099 CurBookHelp by MAIN_BOOK). Runs after BookSelect's own pick, which leaves two books unpicked.
+  const ownFamily = financeMainBooks(kind, mode)[0];
+  useEffect(() => {
+    if (!books.length || books.some((b) => b.CO_BOOK === coBook)) return;
+    const own = books.find(
+      (b) =>
+        String(b.MAIN_BOOK ?? '')
+          .trim()
+          .toUpperCase() === ownFamily,
+    );
+    if (own) setCoBook(own.CO_BOOK);
+  }, [books, coBook, ownFamily]);
   // TR_CASH saves the operator's voucher date (mVchDate, TR_CASH.cs:3021). The form had no date field,
   // so every receipt and payment was dated the moment it was saved.
   const [vchDate, setVchDate] = useState(() => todayLocal());
@@ -80,6 +95,10 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
     onEscape: () => {},
   });
   const [res, setRes] = useState<{ vchNo: number; total?: number; coBook: string } | null>(null);
+  const [f1, setF1] = useState<CashBankF1Row[] | null>(null);
+  // G101: TR_CASH prints the voucher straight after every save (TR_CASH.cs:3098-3104); the print shows in the page.
+  const [printDoc, setPrintDoc] = useState('');
+  const [printNote, setPrintNote] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [loadedVch, setLoadedVch] = useState('');
@@ -121,6 +140,9 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
     setEmpCode('');
     setRes(null);
     setErr('');
+    setPrintDoc('');
+    setPrintNote('');
+    setF1(null);
   }
 
   async function loadVoucher(vchNo: string): Promise<boolean> {
@@ -179,6 +201,30 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
     open: (vchNo) => loadVoucher(vchNo),
     fresh: resetForm,
   });
+
+  // B107: F1 in the voucher number box opens the TR_CASH help, one line per CASH_DATA row (TR_CASH.cs:3406-3434).
+  useEffect(() => {
+    if (!numberKeys.listKey || !coBook) return;
+    void get<CashBankF1Row[]>(`${ep}/list?coBook=${encodeURIComponent(coBook)}`)
+      .then(setF1)
+      .catch((e) => setErr(e instanceof ApiError ? e.body?.message || e.message : 'failed'));
+  }, [numberKeys.listKey, coBook, ep]);
+
+  /** BtnPrint_Click after a save (TR_CASH.cs:3103, :3251-3256): needs the print right ("You Have No Print Rights....."). */
+  async function printVoucher(book: string, vch: string) {
+    setPrintDoc('');
+    setPrintNote('');
+    try {
+      const { blob } = await getDownload(voucherHref(book, vch).replace(/^\/api/, ''));
+      setPrintDoc(await blob.text());
+    } catch (e) {
+      setPrintNote(
+        e instanceof ApiError && e.status === 403
+          ? 'You Have No Print Rights.....'
+          : 'print failed',
+      );
+    }
+  }
 
   async function removeVoucher() {
     if (!loadedVch || !window.confirm(`Delete ${title} #${loadedVch}?`)) return;
@@ -254,6 +300,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
           setMlines([mblank()]);
         } else setLoadedVch(String(r.vchNo).padStart(5, '0'));
         setRes({ ...r, coBook });
+        void printVoucher(coBook, String(r.vchNo).padStart(5, '0'));
       } else {
         const singleBody = {
           coBook,
@@ -293,6 +340,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
           : await postCommand<{ vchNo: number; total?: number }>(ep, singleBody, command.key);
         if (!loadedVch) command.renew();
         setRes({ ...r, coBook });
+        void printVoucher(coBook, String(r.vchNo).padStart(5, '0'));
         if (!loadedVch) {
           // Clear the entry inputs for the next voucher but KEEP `res` so the
           // "Saved — Voucher #N" confirmation stays visible (resetForm() nulls res).
@@ -316,7 +364,15 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
     }
   }
 
-  const bankNeeded = mode !== 'cash';
+  // B106: the desktop menu opens its own CASH/BANK book (MDI_FORM.cs:8052-8099) and posts to its slot 1
+  // (Ac_Ledr.cs:565-610). A configured desktop book is chosen before the web's generic RECEIPT/PAYMENT book, and
+  // only the generic book asks which bank account the money moves through.
+  const selectedMain = String(books.find((b) => b.CO_BOOK === coBook)?.MAIN_BOOK ?? '')
+    .trim()
+    .toUpperCase();
+  const desktopBook =
+    selectedMain !== '' && selectedMain !== 'RECEIPT' && selectedMain !== 'PAYMENT';
+  const bankNeeded = mode !== 'cash' && !desktopBook;
   // The voucher print, with the copy label the operator chose (TR_CASH.cs:3283-3300), and the voucher's cheques
   // (ChqPrint<book>, :3641-3697).
   const voucherHref = (book: string, vch: string) =>
@@ -363,7 +419,12 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
           </div>
           <div className="field">
             <label>Book</label>
-            <BookSelect value={coBook} onChange={setCoBook} mainBooks={mainBooks} />
+            <BookSelect
+              value={coBook}
+              onChange={setCoBook}
+              mainBooks={mainBooks}
+              onBooks={setBooks}
+            />
           </div>
           <div className="field">
             <label>Date</label>
@@ -603,13 +664,32 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
           </div>
         </div>
       )}
+      {printNote && <div className="msg err">{printNote}</div>}
+      {printDoc && (
+        <div className="panel">
+          <iframe
+            title={`${title} voucher print`}
+            srcDoc={printDoc}
+            style={{ width: '100%', height: 360, border: '1px solid #ccc' }}
+          />
+        </div>
+      )}
+      {f1 && (
+        <CashBankF1List
+          rows={f1}
+          onClose={() => setF1(null)}
+          onLoad={(vchNo) => {
+            setF1(null);
+            void loadVoucher(vchNo).then((ok) => ok && numberKeys.dateRef.current?.focus());
+          }}
+        />
+      )}
       {coBook && (
         <VoucherList
           table="CASH_DATA"
           book={coBook}
           deleteBase={ep}
           onLoad={(vchNo) => void loadVoucher(vchNo)}
-          openKey={numberKeys.listKey}
           printHref={(v) => voucherHref(coBook, v)}
           reloadKey={res?.vchNo}
         />

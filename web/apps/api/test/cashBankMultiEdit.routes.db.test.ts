@@ -95,6 +95,7 @@ const CHARGES_AC = 'BCHG';
       'AC_DATA',
       'ROJ_MEL_DATA',
       'TEMP_BOOK_DATA',
+      'REMARK_DATA',
       'DELETE_DATA',
       'CARD_DATA',
       'UPI_DATA',
@@ -453,6 +454,174 @@ const CHARGES_AC = 'BCHG';
       const res = await request('GET', '/finance/cheque-print?payee=ABC&amount=10');
       expect(res.statusCode, res.body).toBe(200);
       expect(res.body).toContain('ABC');
+    });
+  });
+  describe('the TR_CASH save tail and the bank books', () => {
+    it('B105: every row with a Remark gets a REMARK_DATA row; an edit rewrites them and a delete removes them', async () => {
+      const remarks = () =>
+        query<Array<Record<string, unknown>>>(
+          `SELECT "SR_NO"::int sr,"AC_CODE" ac,"AC_NAME" name,"MAIN_BOOK" mb,"VCH_REMARK" r,"VCH_DATE"::text vd
+             FROM "REMARK_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='RCT' AND "VCH_NO"=$2 ORDER BY "SR_NO"`,
+          tenantId,
+          vch,
+        );
+      const saved = await request('POST', '/receipts/multi', {
+        coBook: 'RCT',
+        vchDate: DAY,
+        mode: 'cash',
+        lines: [
+          { partyAc: 'CUST01', partyName: 'typed name', amount: 50, itDesc: 'with remark' },
+          { partyAc: 'CUST02', amount: 60 },
+          { partyAc: 'CUST03', amount: 70, itDesc: 'third' },
+        ],
+      });
+      expect(saved.statusCode, saved.body).toBe(201);
+      const vch = String(saved.json().vchNo).padStart(5, '0');
+      // Ac_Tax.cs:684-686: SR_NO from the row, AC_NAME from AC_MAST (not the typed name), MAIN_BOOK of the book.
+      expect(await remarks()).toEqual([
+        { sr: 1, ac: 'CUST01', name: 'First Customer', mb: 'RECEIPT', r: 'with remark', vd: DAY },
+        { sr: 3, ac: 'CUST03', name: 'Third Customer', mb: 'RECEIPT', r: 'third', vd: DAY },
+      ]);
+      const put = await request('PUT', `/receipts/multi/${vch}`, {
+        coBook: 'RCT',
+        vchDate: DAY,
+        mode: 'cash',
+        lines: [{ partyAc: 'CUST02', amount: 60, itDesc: 'only now' }],
+      });
+      expect(put.statusCode, put.body).toBe(200);
+      expect(await remarks()).toEqual([
+        { sr: 1, ac: 'CUST02', name: 'Second Customer', mb: 'RECEIPT', r: 'only now', vd: DAY },
+      ]);
+      const del = await request('DELETE', `/receipts/${vch}`, { coBook: 'RCT' });
+      expect(del.statusCode, del.body).toBe(200);
+      expect(await remarks()).toEqual([]);
+    });
+
+    it('G102: RE_TRFR is N on a new voucher and Y when a transferred voucher is edited', async () => {
+      const saved = await request('POST', '/receipts', {
+        coBook: 'RCT',
+        vchDate: DAY,
+        partyAc: 'CUST01',
+        amount: 10,
+        mode: 'cash',
+      });
+      expect(saved.statusCode, saved.body).toBe(201);
+      const vch = String(saved.json().vchNo).padStart(5, '0');
+      const flags = () =>
+        query<Array<{ d: string; r: string }>>(
+          `SELECT "DATA_TRFR" d,"RE_TRFR" r FROM "CASH_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='RCT' AND "VCH_NO"=$2`,
+          tenantId,
+          vch,
+        );
+      expect(await flags()).toEqual([{ d: 'N', r: 'N' }]);
+      const edit = () =>
+        request('PUT', `/receipts/${vch}`, {
+          coBook: 'RCT',
+          vchDate: DAY,
+          partyAc: 'CUST01',
+          amount: 11,
+          mode: 'cash',
+        });
+      expect((await edit()).statusCode).toBe(200);
+      expect(await flags(), 'an edit of a voucher never transferred').toEqual([{ d: 'N', r: 'N' }]);
+      // The data-transfer utility marks the voucher sent (TR_CASH.cs:2767 reads DATA_TRFR on reopen).
+      await exec(
+        `UPDATE "CASH_DATA" SET "DATA_TRFR"='Y' WHERE tenant_id=$1 AND "CO_BOOK"='RCT' AND "VCH_NO"=$2`,
+        tenantId,
+        vch,
+      );
+      expect((await edit()).statusCode).toBe(200);
+      expect(await flags()).toEqual([{ d: 'N', r: 'Y' }]);
+      // Still transferred-and-changed on the next save (RE_TRFR 'Y' also counts, :2768-2771).
+      const grid = await request('PUT', `/receipts/multi/${vch}`, {
+        coBook: 'RCT',
+        vchDate: DAY,
+        mode: 'cash',
+        lines: [{ partyAc: 'CUST01', amount: 12 }],
+      });
+      expect(grid.statusCode, grid.body).toBe(200);
+      expect(await flags()).toEqual([{ d: 'N', r: 'Y' }]);
+    });
+
+    it('B106: a BANK REC book settles to its slot 1 whatever bank the screen sends', async () => {
+      const books = await query<Array<{ b: string; m: string; t: string; s1: string }>>(
+        `SELECT d."CO_BOOK" b, d."MAIN_BOOK" m, d."BOOK_TBL_NAME" t,
+                (SELECT "AC_CODE" FROM "BOOK_DETL" x WHERE x.tenant_id=d.tenant_id AND x."CO_BOOK"=d."CO_BOOK" AND x."SR_NO"=1) s1
+           FROM "BOOK_DATA" d WHERE tenant_id=$1 AND "MAIN_BOOK" IN ('BANK REC','BANK PAY') ORDER BY 1`,
+        tenantId,
+      );
+      expect(books).toEqual([
+        { b: 'BKP', m: 'BANK PAY', t: 'CASH_DATA', s1: 'BANK' },
+        { b: 'BKR', m: 'BANK REC', t: 'CASH_DATA', s1: 'BANK' },
+      ]);
+      const saved = await request('POST', '/receipts', {
+        coBook: 'BKR',
+        vchDate: DAY,
+        partyAc: 'CUST01',
+        amount: 900,
+        mode: 'bank',
+        bankAc: BANK,
+      });
+      expect(saved.statusCode, saved.body).toBe(201);
+      const vch = String(saved.json().vchNo).padStart(5, '0');
+      const legs = await query<Array<{ k: string; ac: string; dr: number; cr: number }>>(
+        `SELECT right("LEDR_KEY",2) k,"AC_CODE" ac,"DR_AMT"::float dr,"CR_AMT"::float cr FROM "AC_DATA"
+          WHERE tenant_id=$1 AND "CO_BOOK"='BKR' AND "VCH_NO"=$2 ORDER BY "LEDR_KEY"`,
+        tenantId,
+        vch,
+      );
+      // Bank_Ledr 01 party CR / 02 bank DR against BOOK_DETL slot 1 (Ac_Ledr.cs:585-593), not the picked BANK2.
+      expect(legs).toEqual([
+        { k: '01', ac: 'CUST01', dr: 0, cr: 900 },
+        { k: '02', ac: 'BANK', dr: 900, cr: 0 },
+      ]);
+      const [row] = await query<Array<{ rac: string | null }>>(
+        `SELECT "REC_AC_CODE" rac FROM "CASH_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='BKR' AND "VCH_NO"=$2`,
+        tenantId,
+        vch,
+      );
+      expect(row).toEqual({ rac: null });
+      const read = (await request('GET', `/receipts/${vch}?coBook=BKR`)).json();
+      expect([read.mode, read.bankAc]).toEqual(['bank', 'BANK']);
+    });
+
+    it('B107: the F1 list shows every CASH_DATA row with name, address, remark, user, amount and kasar', async () => {
+      const saved = await request('POST', '/payments/multi', {
+        coBook: 'BKP',
+        vchDate: DAY,
+        mode: 'bank',
+        lines: [
+          { partyAc: 'CUST01', amount: 1000, kasar: 5, itDesc: 'one' },
+          { partyAc: 'CUST02', amount: 500 },
+        ],
+      });
+      expect(saved.statusCode, saved.body).toBe(201);
+      const list = await request('GET', '/payments/list?coBook=BKP');
+      expect(list.statusCode, list.body).toBe(200);
+      const [y, m, d] = DAY.split('-');
+      expect(list.json()).toEqual([
+        {
+          vchNo: '00001',
+          vchDate: `${d}/${m}/${y}`,
+          partyName: 'First Customer',
+          address: '',
+          vchDesc: 'one',
+          user: LOGIN,
+          recAmt: 1000,
+          kasarAmt: 5,
+        },
+        {
+          vchNo: '00001',
+          vchDate: `${d}/${m}/${y}`,
+          partyName: 'Second Customer',
+          address: '',
+          vchDesc: '',
+          user: LOGIN,
+          recAmt: 500,
+          kasarAmt: 0,
+        },
+      ]);
+      expect((await request('GET', '/payments/list')).statusCode).toBe(400);
     });
   });
 });

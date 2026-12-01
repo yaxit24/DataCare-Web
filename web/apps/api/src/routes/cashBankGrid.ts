@@ -3,6 +3,7 @@ import type { CrmRouteHelpers } from './crm.js';
 import { editPaymentLines, editReceiptLines } from '../modules/finance/finance.js';
 import { renderCheque } from '../modules/finance/chequePrint.js';
 import { chequeVoucherHtml, chequeVoucherSlips } from '../modules/finance/cashBankCheque.js';
+import { cashBankF1List } from '../modules/finance/cashBankList.js';
 import type { VoucherDocumentScope } from '../modules/documents/voucherDocument.js';
 
 /**
@@ -18,7 +19,8 @@ export function registerCashBankGridRoutes(
     documentScope: (req: FastifyRequest, reply: FastifyReply) => VoucherDocumentScope | null;
   },
 ): void {
-  const { prisma, auth, guard, scopeOf, run, body, mainUserOf, documentScope } = h;
+  const { prisma, guard, scopeOf, run, body, mainUserOf, documentScope } = h;
+  const auth = h.auth as any;
   // The grid of an edit: the same header boxes and lines the create takes (POST .../multi).
   const gridInput = (req: FastifyRequest) => {
     const b = body(req);
@@ -36,6 +38,13 @@ export function registerCashBankGridRoutes(
       lines: b.lines ?? [],
     };
   };
+  // B107: the F1 voucher help of TR_CASH, one line per CASH_DATA row (TR_CASH.cs:3406-3434).
+  const f1List = async (req: FastifyRequest, reply: FastifyReply) => {
+    if (!guard(req, reply, 'view')) return;
+    return run(reply, 200, () => cashBankF1List(prisma, scopeOf(req)));
+  };
+  app.get('/receipts/list', auth, f1List);
+  app.get('/payments/list', auth, f1List);
   app.put('/receipts/multi/:vchNo', auth, async (req, reply) => {
     if (!guard(req, reply, 'update')) return;
     return run(reply, 200, () =>
