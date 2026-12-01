@@ -270,8 +270,12 @@ only when the code is not found, blank included, then fills the box from the ope
 - **Stock item header.** tItName, nPcs, nitGwt and nItNwt sit beside the stock item code on the desktop
   (`TR_TAG_OPBL.cs:12418-12432`); the web shows them as one line under the code.
 - **Stone grid.** MSG_IDTL is shown for the current tag row (the row whose cell last had focus), as the desktop shows
-  the stones of the current row; the 41 columns are reduced to the ones BAR_IDTL keeps that the operator types (the
-  full set travels with the row).
+  the stones of the current row. Its arithmetic is the desktop's CommPassTotal_Idtl (`TR_TAG_OPBL.cs:4704-4957`,
+  `@datacare/core` `tagStoneRow` / `tagStoneTotals`), run when a stone cell is left, after a stone row is removed and
+  when the tag's LsWt or KrOthWt is left; the COL_MAST TAG_IDTL rows decide its column-dependent branches as on the
+  desktop. Two deliberate differences: the registration-only branches (MotiPs / MotiWt for DM119NEDG, `:4711-4721`;
+  VK289NEPH, `:4839-4842`) are not ported, and KrLsWt (column 18) is shown and worked out but not stored, because
+  the web BAR_IDTL has no KR_LESS_WT column; it is worked out again from KrWt and KrLs% on the next pass.
 - **Auto save / row print.** With TAG_VCH_AUTO_SAVE the desktop's TempSave keeps a temporary copy of the voucher after
   each row (`TR_TAG_OPBL.cs:9108-9111`); the web saves the voucher itself (a saved voucher is the web's recovery copy),
   and TAG_AUTO_PRINT prints that row's label from the saved voucher.

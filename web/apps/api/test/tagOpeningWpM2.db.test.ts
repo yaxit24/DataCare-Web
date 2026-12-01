@@ -7,6 +7,7 @@ import {
   tagOpening,
 } from '../src/modules/stock/stockVoucherLifecycle.js';
 import { tagOpeningItems, tagOpeningStockItem } from '../src/modules/stock/tagOpeningLinks.js';
+import { tagStoneRow, tagStoneTotals } from '@datacare/core';
 
 /**
  * WP-M2 (B18, B20, G34, G35) for Tag Opening and Only Tag Entry (TR_TAG_OPBL.cs).
@@ -444,6 +445,118 @@ describe.skipIf(!RUN)('WP-M2 Tag Opening / Only Tag Entry (B18, B20, G34, G35)',
       view.version,
     );
     expect(await idtl()).toEqual(expected);
+  });
+
+  it('G103: the stone arithmetic (CommPassTotal_Idtl) feeds BAR_IDTL and the tag row it belongs to', async () => {
+    await exec(
+      `INSERT INTO "ITEM_MAST"(tenant_id,"CO_CODE","IT_CODE","IT_NAME","IT_TYPE") VALUES ($1,$2,'DM','DIAMOND','D')`,
+      TENANT,
+      CO,
+    );
+    // The operator types Pcs 4, PcsWt 0.05, Con% 5, KrCon% 5, Rate 50000, Disc% 2.5, LbrRate 10, KrP/W W, PRate
+    // 40000, KrLRate 5; the grid works the rest out (TR_TAG_OPBL.cs:4704-4919), by hand:
+    //   KrAWt = 4 x 0.05 = 0.200; KrWt = KrAWt = 0.200 (no KrA%); Weight = KrWt = 0.200 (first pass, :4741-4744)
+    //   ConWt = 0.2 x 5 = 1.000; KrConWt = 0.2 x 5 = 1.000
+    //   ItAmt = 50000 x 0.2 = 10000.00; DiscAmt = Math.Round(10000 x 2.5 / 100) = 250.00; LbrAmt = 10 x 4 = 40.00
+    //   NetAmt = 10000 - 250 + 40 = 9790.00; PAmt = 40000 x 0.2 = 8000.00 (KrP/W W prices KrWt); KrLAmt = 5 x 4 = 20.00
+    // and the tag row takes the totals (:4936-4957): LsWt 1.000, NetWt 10.5 - 1 = 9.500, KrOthWt 1.000,
+    // KrNwt 10.5 - 1 = 9.500, OthAmt 9790.00, KrOthAmt 8000 + 20 = 8020.00.
+    const stone = tagStoneRow({
+      pcs: 4,
+      pcsWt: 0.05,
+      conPct: 5,
+      karigarConPct: 5,
+      rate: 50000,
+      discPct: 2.5,
+      lbrRate: 10,
+      karigarRateType: 'W',
+      karigarRate: 40000,
+      karigarLabourRate: 5,
+    });
+    const totals = tagStoneTotals([stone], 10.5);
+    expect(totals).toEqual({
+      lessWt: 1,
+      netWt: 9.5,
+      karigarOthWt: 1,
+      karigarNetWt: 9.5,
+      othAmt: 9790,
+      karigarOthAmt: 8020,
+    });
+    const saved = await tagOpening(runtime, {
+      scope: scopeOf('000'),
+      vchDate: DAY,
+      lines: [
+        {
+          ...line('CALC-1', 10.5, totals.netWt!),
+          lessWt: totals.lessWt,
+          karigarOthWt: totals.karigarOthWt,
+          karigarNetWt: totals.karigarNetWt,
+          othAmt: totals.othAmt,
+          karigarOthAmt: totals.karigarOthAmt,
+          stones: [
+            {
+              itCode: 'DM',
+              ...stone,
+              lbrAmount: stone.lbrAmount,
+              karigarRateType: stone.karigarRateType,
+            },
+          ],
+        },
+      ],
+    });
+    const vchNo = String(saved.vchNo).padStart(5, '0');
+    const [idtl] = await rows(
+      `SELECT "IT_PCS"::float pcs, "IT_PCS_WT"::float pcswt, "KR_ACT_WT"::float kraw, "KR_WT"::float krwt,
+              "IT_GWT"::float gwt, "IT_CON_PRC"::float conp, "IT_CON_WT"::float conwt, "KR_CON_PRC"::float krconp,
+              "KR_CON_WT"::float krconwt, "IT_RATE"::float rate, "IT_AMT"::float amt, "IT_DISC_PRC"::float discp,
+              "IT_DISC_AMT"::float disc, "IT_LBR_RATE"::float lr, "IT_LBR_AMT"::float la, "IT_NET_AMT"::float net,
+              "KR_RATE_TYPE" krpw, "KR_RATE"::float krrate, "KR_AMT"::float kramt, "KR_LBR_RATE"::float klr,
+              "KR_LBR_AMT"::float kla
+         FROM "BAR_IDTL" WHERE tenant_id=$1 AND "VCH_NO"=$2`,
+      vchNo,
+    );
+    expect(idtl).toEqual({
+      pcs: 4,
+      pcswt: 0.05,
+      kraw: 0.2,
+      krwt: 0.2,
+      gwt: 0.2,
+      conp: 5,
+      conwt: 1,
+      krconp: 5,
+      krconwt: 1,
+      rate: 50000,
+      amt: 10000,
+      discp: 2.5,
+      disc: 250,
+      lr: 10,
+      la: 40,
+      net: 9790,
+      krpw: 'W',
+      krrate: 40000,
+      kramt: 8000,
+      klr: 5,
+      kla: 20,
+    });
+    const [tag] = await rows(
+      `SELECT "ITM_OTH_WT"::float ls, "ITM_NWT"::float nwt, "KR_OTH_WT"::float kroth, "KR_NET_WT"::float krnwt,
+              "OTH_AMT"::float oth, "KR_OTH_AMT"::float kroamt
+         FROM "BAR_DETL" WHERE tenant_id=$1 AND "VCH_NO"=$2`,
+      vchNo,
+    );
+    expect(tag).toEqual({ ls: 1, nwt: 9.5, kroth: 1, krnwt: 9.5, oth: 9790, kroamt: 8020 });
+    const [stock] = await rows(
+      `SELECT "ITM_NWT"::float nwt FROM "MAIN_STOCK" WHERE tenant_id=$1 AND "VCH_NO"=$2 AND "TAG_NO"='CALC-1'`,
+      vchNo,
+    );
+    expect(stock).toEqual({ nwt: 9.5 });
+    // Reopen hands the Disc%, DiscAmt and KrP/W back, so an unchanged save keeps them.
+    const view = (await getTagOpening(runtime, scopeOf('000'), vchNo)) as any;
+    expect(view.lines[0].stones[0]).toMatchObject({
+      discPct: 2.5,
+      discAmt: 250,
+      karigarRateType: 'W',
+    });
   });
 
   it('U110: Only Tag Entry with no stock item says the desktop text before the line check', async () => {

@@ -107,6 +107,10 @@ export interface TagOpeningStone extends StoneSubDetailInput {
   lbrAmount?: number;
   karigarActWt?: number;
   karigarActPct?: number;
+  /** Disc% / DiscAmt / KrP/W (MSG_IDTL 24, 25, 27; BAR_IDTL IT_DISC_PRC, IT_DISC_AMT, KR_RATE_TYPE). */
+  discPct?: number;
+  discAmt?: number;
+  karigarRateType?: string;
 }
 
 export interface TagOpeningInput {

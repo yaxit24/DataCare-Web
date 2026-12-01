@@ -56,6 +56,13 @@ export type SubDetailField =
   | 'karigarLabourRate'
   | 'karigarLabourAmount'
   | 'karigarNetAmount'
+  // Tag Opening's MSG_IDTL (TR_TAG_OPBL.cs:4075-4124): KrAWt, KrA%, KrLsWt, Disc%, DiscAmt, KrP/W.
+  | 'karigarActWt'
+  | 'karigarActPct'
+  | 'karigarLessWt'
+  | 'discPct'
+  | 'discAmt'
+  | 'karigarRateType'
   // Manufacturing return / breakage columns. Desktop headers RtnPcs, RtnWt, BrkPcs, BrkWt appear on
   // 5-6 of the 38 sub-detail grids (TR_MFG_ORD_REC.cs:3499-3598 and the other MFG_IDTL grids), where
   // a component can come back unused or broken.
@@ -110,6 +117,12 @@ export const SUB_DETAIL_COLUMNS: Record<SubDetailField, SubDetailColumnSpec> = {
   karigarLabourRate: { label: 'KrLRate', numeric: true, width: 80 },
   karigarLabourAmount: { label: 'KrLAmt', numeric: true, width: 85 },
   karigarNetAmount: { label: 'KrNetAmt', numeric: true, width: 90 },
+  karigarActWt: { label: 'KrAWt', numeric: true, width: 75 },
+  karigarActPct: { label: 'KrA%', numeric: true, width: 65 },
+  karigarLessWt: { label: 'KrLsWt', numeric: true, width: 75 },
+  discPct: { label: 'Disc%', numeric: true, width: 65 },
+  discAmt: { label: 'DiscAmt', numeric: true, width: 80 },
+  karigarRateType: { label: 'KrP/W', width: 55 },
   rtnPcs: { label: 'RtnPcs', numeric: true, width: 65 }, // 5 forms
   rtnWt: { label: 'RtnWt', numeric: true, width: 75 }, // 6
   brokPcs: { label: 'BrkPcs', numeric: true, width: 65 }, // 5
@@ -182,7 +195,12 @@ export const SUB_DETAIL_KARIGAR: readonly SubDetailField[] = [
 ];
 
 /** A row is held as strings, matching every other grid on the web so inputs stay uncontrolled-free. */
-export type SubDetailRow = Partial<Record<SubDetailField, string>> & { isrNo?: string };
+export type SubDetailRow = Partial<Record<SubDetailField, string>> & {
+  isrNo?: string;
+  /** Hidden working cells of a stone row (Tag Opening MSG_IDTL 39 OldKrWt / 40 OldGrWt); never sent. */
+  oldKrWt?: string;
+  oldGrWt?: string;
+};
 
 export const blankSubDetailRow = (): SubDetailRow => ({});
 

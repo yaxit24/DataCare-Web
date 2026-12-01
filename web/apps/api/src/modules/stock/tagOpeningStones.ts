@@ -43,6 +43,10 @@ export function tagStoneRows(
         IT_NET_AMT: n(stone.netAmount ?? stone.netAmt),
         KR_ACT_WT: n(stone.karigarActWt),
         KR_ACT_PRC: n(stone.karigarActPct),
+        // Disc%, DiscAmt and KrP/W (TR_TAG_OPBL.cs:11269-11272; columns 24, 25, 27).
+        IT_DISC_PRC: n(stone.discPct),
+        IT_DISC_AMT: n(stone.discAmt),
+        KR_RATE_TYPE: text(stone.karigarRateType).slice(0, 1),
         MAIN_USER: mainUser || null,
       })),
   );
@@ -69,6 +73,9 @@ export async function readTagStonesTx(
       ...readStoneSubDetail(row),
       karigarActWt: n(row.KR_ACT_WT),
       karigarActPct: n(row.KR_ACT_PRC),
+      discPct: n(row.IT_DISC_PRC),
+      discAmt: n(row.IT_DISC_AMT),
+      karigarRateType: text(row.KR_RATE_TYPE),
     });
     bySrNo.set(n(row.SR_NO), list);
   }

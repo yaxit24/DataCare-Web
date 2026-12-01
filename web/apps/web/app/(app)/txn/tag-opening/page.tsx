@@ -38,24 +38,40 @@ import {
   labourAmount,
   netAfterEdit,
   weight3,
+  applyStones,
+  withStoneHistory,
 } from './tagOpeningGrid';
+import { tagStoneColumns } from '@datacare/core';
 
-/** The stone grid's columns (MSG_IDTL, TR_TAG_OPBL.cs:3980-4472; the desktop's own captions). */
-const TAG_STONE_COLUMNS: readonly SubDetailField[] = [
-  'itCode',
-  'dmCode',
-  'dmName',
-  'dmSize',
-  'pcs',
-  'grossWt',
-  'karigarWt',
-  'conPct',
-  'rateType',
-  'rate',
-  'amount',
-  'lbrRate',
-  'lbrAmount',
-  'netAmount',
+/** The stone grid's shown columns in the desktop's order (MSG_IDTL, TR_TAG_OPBL.cs:3995-4145; Lite hides DmCode to
+ *  DmOrigin, MotiPs / MotiWt and ConWt / KrConWt, :4028-4058, :4146-4149). COL_MAST TAG_IDTL rows with YES_NO 'N' hide
+ *  more (:4161-4179). */
+const TAG_STONE_COLUMNS: ReadonlyArray<readonly [SubDetailField, string]> = [
+  ['itCode', 'ItCode'],
+  ['dmSfNo', 'DmSfNo'],
+  ['pcs', 'Pcs'],
+  ['pcsWt', 'PcsWt'],
+  ['karigarActWt', 'KrAWt'],
+  ['karigarActPct', 'KrA%'],
+  ['karigarWt', 'KrWt'],
+  ['karigarLessPct', 'KrLs%'],
+  ['karigarLessWt', 'KrLsWt'],
+  ['grossWt', 'Weight'],
+  ['conPct', 'Con%'],
+  ['rateType', 'P/W'],
+  ['rate', 'Rate'],
+  ['amount', 'ItAmt'],
+  ['discPct', 'Disc%'],
+  ['discAmt', 'DiscAmt'],
+  ['karigarConPct', 'KrCon%'],
+  ['karigarRateType', 'KrP/W'],
+  ['karigarRate', 'PRate'],
+  ['karigarAmount', 'PAmt'],
+  ['karigarLabourRate', 'KrLRate'],
+  ['karigarLabourAmount', 'KrLAmt'],
+  ['lbrRate', 'LbrRate'],
+  ['lbrAmount', 'LbrAmt'],
+  ['netAmount', 'NetAmt'],
 ];
 
 /** Tag Opening and Only Tag Entry (TR_TAG_OPBL): load opening barcoded stock. Tag No auto-generates (SRNO_MAST.TAG_SRNO)
@@ -324,7 +340,9 @@ function fromSaved(saved: Record<string, unknown>): Line {
   }
   line.vchSrno = Number(saved.vchSrno ?? 0) || undefined;
   line.stones = Array.isArray(saved.stones)
-    ? (saved.stones as Array<Record<string, unknown>>).map(stoneRowFromApi)
+    ? (saved.stones as Array<Record<string, unknown>>).map((row) =>
+        withStoneHistory(stoneRowFromApi(row)),
+      )
     : [];
   if (!line.tblCode) line.tblCode = '001';
   return line;
@@ -509,11 +527,40 @@ export default function TagOpeningPage() {
       // The proposal is a convenience; a failed read leaves the row as typed.
     }
   }
-  // Leaving a cell runs CommPassTotal's karigar block (TR_TAG_OPBL.cs:6679-6826): KrNwt and KrFine are filled in.
-  const leaveKarigar = (i: number) =>
+  // G103: the stone grid's columns and the branches they decide (CommPassTotal_Idtl, TR_TAG_OPBL.cs:4704-4957).
+  const stoneSettings = useMemo(() => setup?.columns?.TAG_IDTL ?? [], [setup]);
+  const stoneBranches = useMemo(() => tagStoneColumns(stoneSettings), [stoneSettings]);
+  const stoneFields = useMemo(() => {
+    const hidden = new Set(stoneSettings.filter((c) => !c.visible).map((c) => c.name));
+    return TAG_STONE_COLUMNS.filter(([, name]) => !hidden.has(name)).map(([field]) => field);
+  }, [stoneSettings]);
+  /** The tag row after its stones changed: stone row `index` worked out, the totals carried, then the tag's own
+   *  fine and labour follow the new weights (CommPassTotal after CommPassTotal_Idtl, :4920-4957, :8978). */
+  const withStones = (l: Line, index: number): Line => {
+    const next = applyStones(l, index, stoneBranches);
+    if (next.netWt === l.netWt && next.karigarNetWt === l.karigarNetWt) return next;
+    const amount = labourAmount(next, setup?.lbrWithGht ?? true);
+    return {
+      ...next,
+      fineWt: '',
+      karigarFine: '',
+      ...(amount !== undefined ? { lbrAmt: amount } : {}),
+    };
+  };
+  const updateStones = (i: number, index: number, stones?: SubDetailRow[]) =>
     setLines((ls) =>
-      ls.map((l, j) => {
-        if (j !== i) return l;
+      ls.map((l, j) => (j === i ? withStones(stones ? { ...l, stones } : l, index) : l)),
+    );
+  // Leaving a cell runs CommPassTotal's karigar block (TR_TAG_OPBL.cs:6679-6826): KrNwt and KrFine are filled in.
+  // Leaving LsWt or KrOthWt first lets the stone totals stand over them (:5917-5921).
+  const leaveKarigar = (i: number, field?: keyof Line) =>
+    setLines((ls) =>
+      ls.map((current, j) => {
+        if (j !== i) return current;
+        const l =
+          (field === 'lessWt' || field === 'karigarOthWt') && current.stones?.length
+            ? withStones(current, 0)
+            : current;
         const block = tagKarigarBlock(l);
         const cell = (current: string, worked: number) =>
           worked === 0 && !current.trim() ? current : worked.toFixed(3);
@@ -1110,7 +1157,7 @@ export default function TagOpeningPage() {
                         onBlur={() => {
                           if (field === 'netWt')
                             setScaleRow((current) => (current === i ? null : current));
-                          leaveKarigar(i);
+                          leaveKarigar(i, field);
                         }}
                         aria-label={`Tag opening ${field} row ${i + 1}`}
                         // The counter cell is a 3-character box (TR_TAG_OPBL.cs:5712-5714), as BAR_DETL.TBL_CODE is.
@@ -1148,7 +1195,7 @@ export default function TagOpeningPage() {
                     row={i}
                     baseColumns={14}
                     setValue={(row, key, value) => setLine(row, key, value)}
-                    onLeave={(row) => leaveKarigar(row)}
+                    onLeave={(row, key) => leaveKarigar(row, key)}
                     cellProps={gridCell}
                   />
                   <td>
@@ -1178,10 +1225,14 @@ export default function TagOpeningPage() {
             rows={
               lines[imageRow]?.stones?.length ? lines[imageRow]!.stones! : [blankSubDetailRow()]
             }
-            onRowsChange={(stones) =>
-              setLines((ls) => ls.map((l, j) => (j === imageRow ? { ...l, stones } : l)))
-            }
-            columns={TAG_STONE_COLUMNS}
+            onRowsChange={(stones) => {
+              const before = lines[imageRow]?.stones?.length ?? 0;
+              // A removed stone row works the grid out again (:4278).
+              if (stones.length < before) updateStones(imageRow, 0, stones);
+              else setLines((ls) => ls.map((l, j) => (j === imageRow ? { ...l, stones } : l)));
+            }}
+            onCellCommit={(stoneIndex) => updateStones(imageRow, stoneIndex)}
+            columns={stoneFields}
             parentLabel={`tag row ${imageRow + 1}${lines[imageRow]?.tagNo ? ` — ${lines[imageRow]!.tagNo}` : ''}`}
             testId="tag-opening-stone"
           />
@@ -1207,7 +1258,7 @@ export default function TagOpeningPage() {
                       aria-label={`${aria} row ${index + 1}`}
                       value={String(line[key] ?? '')}
                       onChange={(e) => setLine(index, key, e.target.value)}
-                      onBlur={() => leaveKarigar(index)}
+                      onBlur={() => leaveKarigar(index, key)}
                     />
                   </div>
                 ))}

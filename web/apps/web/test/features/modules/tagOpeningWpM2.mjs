@@ -153,30 +153,78 @@ export function tagOpeningWpM2Cases(h) {
       'wpm2.stone-rows',
       'T05',
       'mutation',
-      'TR_TAG_OPBL.cs:11188-11287: BAR_IDTL holds the stone grid rows only; a tag without stones writes none (B112)',
+      'TR_TAG_OPBL.cs:4704-4957 (CommPassTotal_Idtl) and :11188-11287: the stone grid works out its cells and the tag totals, BAR_IDTL holds the stone rows only (B112)',
       async (ctx) => {
         const { page } = await ctx.session();
         await at1366(page);
         await openScreen(page);
-        await fillTag(page, 1, { gross: '4', net: '3.9', touch: '91.6' });
-        await page.getByTestId('tag-opening-stone-pcs-0').fill('3');
-        await page.getByTestId('tag-opening-stone-grossWt-0').fill('0.100');
-        await page.getByTestId('tag-opening-stone-netAmount-0').fill('900');
+        await fillTag(page, 1, { gross: '10.5', touch: '91.6' });
+        const stone = (field) => page.getByTestId(`tag-opening-stone-${field}-0`);
+        const type = async (field, value) => {
+          await stone(field).fill(value);
+          await stone(field).blur();
+        };
+        // Typed: Pcs 4, PcsWt 0.05, Con% 5, Rate 50000, Disc% 2.5, LbrRate 10. Worked out by hand from the desktop:
+        // KrAWt 4 x 0.05 = 0.200; KrWt = KrAWt; Weight = KrWt (first pass, :4741-4744); ConWt 0.2 x 5 = 1.000;
+        // ItAmt 50000 x 0.2 = 10000.00; DiscAmt Math.Round(10000 x 2.5 / 100) = 250.00; LbrAmt 10 x 4 = 40.00;
+        // NetAmt 10000 - 250 + 40 = 9790.00; the tag takes LsWt 1.000, NetWt 10.5 - 1 = 9.500, OthAmt 9790.00.
+        await type('pcs', '4');
+        await type('pcsWt', '0.05');
+        await type('conPct', '5');
+        await type('rate', '50000');
+        await type('discPct', '2.5');
+        await type('lbrRate', '10');
+        const shown = {
+          karigarActWt: await stone('karigarActWt').inputValue(),
+          karigarWt: await stone('karigarWt').inputValue(),
+          grossWt: await stone('grossWt').inputValue(),
+          amount: await stone('amount').inputValue(),
+          discAmt: await stone('discAmt').inputValue(),
+          lbrAmount: await stone('lbrAmount').inputValue(),
+          netAmount: await stone('netAmount').inputValue(),
+          lessWt: await grid(page, 'lessWt', 1).inputValue(),
+          netWt: await grid(page, 'netWt', 1).inputValue(),
+          othAmt: await grid(page, 'othAmt', 1).inputValue(),
+        };
+        assert.deepEqual(shown, {
+          karigarActWt: '0.200',
+          karigarWt: '0.200',
+          grossWt: '0.200',
+          amount: '10000.00',
+          discAmt: '250.00',
+          lbrAmount: '40.00',
+          netAmount: '9790.00',
+          lessWt: '1.000',
+          netWt: '9.500',
+          othAmt: '9790.00',
+        });
         await fillTag(page, 2, { gross: '2', net: '2', touch: '91.6' });
         const saved = await saveNew(page);
         try {
           const idtl = await ctx.rows(
             `SELECT "SR_NO"::int sr, "ISR_NO"::int isr, coalesce("IT_PCS",0)::float pcs,
-                    coalesce("IT_GWT",0)::float gwt, coalesce("IT_NET_AMT",0)::float net
+                    coalesce("IT_GWT",0)::float gwt, coalesce("IT_AMT",0)::float amt,
+                    coalesce("IT_DISC_AMT",0)::float disc, coalesce("IT_NET_AMT",0)::float net
                FROM "BAR_IDTL" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3 ORDER BY "SR_NO","ISR_NO"`,
             OPEN_BOOK,
             saved.vchNo,
           );
-          assert.deepEqual(idtl, [{ sr: 1, isr: 1, pcs: 3, gwt: 0.1, net: 900 }]);
+          assert.deepEqual(idtl, [
+            { sr: 1, isr: 1, pcs: 4, gwt: 0.2, amt: 10000, disc: 250, net: 9790 },
+          ]);
+          const [tag] = await ctx.rows(
+            `SELECT coalesce("ITM_OTH_WT",0)::float ls, coalesce("ITM_NWT",0)::float nwt,
+                    coalesce("OTH_AMT",0)::float oth
+               FROM "BAR_DETL" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3 AND "SR_NO"=1`,
+            OPEN_BOOK,
+            saved.vchNo,
+          );
+          assert.deepEqual(tag, { ls: 1, nwt: 9.5, oth: 9790 });
           return {
-            observation: JSON.stringify(idtl),
-            expected: 'one stone row under tag 1, none under tag 2',
-            database: { idtl },
+            observation: `grid ${JSON.stringify(shown)}; stored ${JSON.stringify({ idtl, tag })}`,
+            expected:
+              'the desktop stone arithmetic and tag totals; one stone row under tag 1, none under tag 2',
+            database: { idtl, tag },
             downstream: { voucher: saved.vchNo },
           };
         } finally {
