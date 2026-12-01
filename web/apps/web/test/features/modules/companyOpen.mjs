@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { withWriteFault } from '../faults.mjs';
+import { addDays, businessToday } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
 
 /**
@@ -149,8 +150,9 @@ const setLock = (ctx, flag, date) =>
     flag,
     date,
   );
-const yesterday = async (ctx) =>
-  (await ctx.rows('SELECT (CURRENT_DATE - 1)::text AS day WHERE $1::text IS NOT NULL'))[0].day;
+// MS_OPNCOMP.cs:1505 locks MsSysDate - 1: yesterday in the shop (fixtures/businessClock.mjs), not the database's
+// CURRENT_DATE - 1, which is the day before from 00:00 to 05:30 IST.
+const yesterday = async () => addDays(businessToday(), -1);
 /** A second company with two locations and two years, removed afterwards (only the admin sees it). */
 async function withSecondCompany(ctx, body) {
   const t = ctx.tenantId;
@@ -482,9 +484,7 @@ export const companyOpen = {
           await page.waitForURL(/\/dashboard/);
           const lock = await lockSettings(ctx);
           assert.equal(lock.date, await yesterday(ctx));
-          const [{ today }] = await ctx.rows(
-            'SELECT CURRENT_DATE::text today WHERE $1::text IS NOT NULL',
-          );
+          const today = businessToday();
           const dates = await checkVoucherDates(ctx, page, [today, lock.date]);
           return {
             observation: 'Yesterday locked; today saves',

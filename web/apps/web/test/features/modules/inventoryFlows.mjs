@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { businessToday } from '../fixtures/businessClock.mjs';
 import { ITEMS, PARTIES } from '../fixtures/catalogue.mjs';
 import { createIssue } from './approvalHelpers.mjs';
 
@@ -12,12 +13,11 @@ export const pad = (n) => String(n).padStart(5, '0');
 const isApi = (r, method, test) =>
   r.request().method() === method && test(new URL(r.url()).pathname);
 
-/** Desktop dd/mm/yyyy of today, the date the Tag Opening, Sale and Tag Cancel screens start on. */
-export const today = () => {
-  const d = new Date();
-  const p = (n) => String(n).padStart(2, '0');
-  return { iso: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}` };
-};
+/**
+ * Today in the shop, the date the Tag Opening, Sale and Tag Cancel screens start on and the API gives a voucher saved
+ * without one (fixtures/businessClock.mjs).
+ */
+export const today = () => ({ iso: businessToday() });
 
 // ───────────── Tag Opening (TR_TAG_OPBL) ─────────────
 async function openOpeningScreen(page, book = 'TOP') {

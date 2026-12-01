@@ -1,4 +1,5 @@
 import { PrismaClient } from '@datacare/db';
+import { businessDate } from '../src/modules/shared/businessClock.js';
 import { applyLastDayLock } from '../src/modules/shared/lastDayLock.js';
 import { withTenant } from '@datacare/db';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -571,11 +572,11 @@ databaseDescribe('restricted-role CO_SET behavior integration', () => {
 
   it('LAST_DAY_LOCK applies the desktop previous-day lock when the company is opened', async () => {
     // MS_OPNCOMP.cs:1503-1507 / UT_SETTING_MAIN.cs:9159-9165 write LOCK_DATE = system date - 1 on
-    // company open; the ordinary persisted-lock gate then blocks that date.
-    const dates = (await owner.$queryRawUnsafe(
-      `SELECT (current_date-1)::text yesterday, current_date::text today`,
-    )) as Array<{ yesterday: string; today: string }>;
-    const yesterday = dates[0]!.yesterday;
+    // company open; the ordinary persisted-lock gate then blocks that date. The system date is the shop's day
+    // (the business clock), not the database's current_date.
+    const day = businessDate();
+    day.setUTCDate(day.getUTCDate() - 1);
+    const yesterday = day.toISOString().slice(0, 10);
 
     await set({ lastDayLock: 'N' });
     await owner.$executeRawUnsafe(

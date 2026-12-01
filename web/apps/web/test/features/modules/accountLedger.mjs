@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { fiscalYearStart } from '../fixtures/businessClock.mjs';
 import { USERS } from '../fixtures/catalogue.mjs';
 import { SECOND_TENANT } from '../harness.mjs';
 
@@ -111,8 +112,7 @@ async function seedLeg(ctx, code, o) {
 }
 
 function yearOf() {
-  const now = new Date();
-  const start = now.getMonth() + 1 >= 4 ? now.getFullYear() : now.getFullYear() - 1;
+  const start = fiscalYearStart();
   return `${start}-${start + 1}`;
 }
 
