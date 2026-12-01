@@ -416,7 +416,7 @@ export const autoItem = {
       'lookup.group-help-dialog',
       'T04',
       'read-only',
-      'U125: Enter on a Group Code GROUP_MAST does not have opens MS_HELP over every group by GR_NAME (tGrCode_KeyDown :3434-3447: GrName 300, GrCode 100, Type 100, TradType 100, HsnCode 120); its Enter fills the name, type, trade type and HSN code, lists the products and puts the cursor in the first Y/N (:3452-3466)',
+      'U125: Enter on a Group Code GROUP_MAST does not have opens MS_HELP over every group by GR_NAME (tGrCode_KeyDown :3434-3447: GrName 300, GrCode 100, Type 100, TradType 100, HsnCode 120); its Enter fills the name, type, trade type and HSN code, lists the products and puts the cursor in the first Y/N (:3452-3470)',
       async (ctx) =>
         withMasters(ctx, async () => {
           const { page } = await ctx.session();
