@@ -1,20 +1,27 @@
 import { describe, expect, it } from 'vitest';
 import {
+  DELETE_QUESTION,
+  DELETE_RIGHTS_MESSAGE,
+  buildSingleBody,
+  deleteRefusal,
   gridLinesBody,
   hasBankCells,
+  hasChequeCells,
   linesFromVoucher,
   lockedMessage,
+  numberAfterSave,
   payeeAfterPick,
-  buildSingleBody,
   type SingleEntry,
 } from '../lib/cashBankEntry';
 
 /**
  * The Cash/Bank screen's rules (WP-V1F), each read off the desktop TR_CASH source:
  *
- *   B118  picking the account of a new row in a BANK PAY book always sets the Chq Ac Name box (TR_CASH.cs:2297-2300)
+ *   B118  picking the account of the last row of a BANK PAY voucher always sets the Chq Ac Name box (TR_CASH.cs:2297-2300),
+ *         a voucher that was read back included (DISPLAY_DATA leaves its rows as the grid's rows, :2782-2826)
  *   U117  the bank layout always has Chq No, Clearing Dt and Charges (TR_CASH.cs:1754-1772)
- *   U122  Delete checks the Lock Date first (TR_CASH.cs:3207-3209) and says so in the desktop's words
+ *   U116  after every save the next number goes into Voucher No (TR_CASH.cs:2674-2683)
+ *   U122  Delete checks the Lock Date, then the delete right, then asks (TR_CASH.cs:3207-3215), in the desktop's words
  *
  * Synthetic names and amounts only.
  */
@@ -42,15 +49,15 @@ const head = (kind: 'receipt' | 'payment', mode: string) => ({
   empCode: '',
 });
 
-describe('hasBankCells: the modes that lay out the bank grid for one party', () => {
-  it('is the bank and cheque modes; cash, card and UPI have their own boxes', () => {
-    expect(['bank', 'cheque', 'cash', 'card', 'upi'].map(hasBankCells)).toEqual([
-      true,
-      true,
-      false,
-      false,
-      false,
-    ]);
+describe('the layouts of one party (U117)', () => {
+  const modes = ['bank', 'cheque', 'cash', 'card', 'upi'];
+
+  it('lays out the whole bank grid in BANK mode only; cash, card and UPI have their own boxes', () => {
+    expect(modes.map(hasBankCells)).toEqual([true, false, false, false, false]);
+  });
+
+  it('keeps the three boxes the web has always shown in CHEQUE mode: cheque no, payee and bank', () => {
+    expect(modes.map(hasChequeCells)).toEqual([false, true, false, false, false]);
   });
 });
 
@@ -59,7 +66,6 @@ describe('payeeAfterPick (B118, TR_CASH.cs:2297-2300)', () => {
     kind: 'payment' as const,
     mainBook: 'BANK PAY',
     mode: 'bank',
-    saved: false,
     ...over,
   });
 
@@ -69,15 +75,21 @@ describe('payeeAfterPick (B118, TR_CASH.cs:2297-2300)', () => {
     expect(payeeAfterPick(at(), 'SECOND PARTY', 'FIRST PARTY')).toBe('SECOND PARTY');
   });
 
-  it('leaves the box alone for BANK REC, the cash books and a voucher that is already saved', () => {
+  it("follows the pick on a voucher that was read back too: its row is the grid's last row (DISPLAY_DATA, :2782-2826)", () => {
+    // TR_CASH.cs:2297 tests `mSG.Row == mSG.Rows - 1`; DISPLAY_DATA ends with `Rows -= 1`, so the one row of a one-line
+    // voucher is that row, and a change of party on it names a new payee. `saved` was a proxy that kept the old one.
+    expect(payeeAfterPick({ ...at(), saved: true } as never, 'NEW PARTY', 'OLD PARTY')).toBe(
+      'NEW PARTY',
+    );
+  });
+
+  it('leaves the box alone for BANK REC and the cash books', () => {
     expect(payeeAfterPick(at({ kind: 'receipt', mainBook: 'BANK REC' }), 'B', 'A')).toBe('A');
     expect(payeeAfterPick(at({ kind: 'receipt', mainBook: 'BANK REC' }), 'B', '')).toBe('');
     expect(payeeAfterPick(at({ mainBook: 'CASH PAY', mode: 'cash' }), 'B', 'A')).toBe('A');
-    // TR_CASH.cs:2297 tests `mSG.Row == mSG.Rows - 1`: only the new, last row follows the account.
-    expect(payeeAfterPick(at({ saved: true }), 'B', 'A')).toBe('A');
   });
 
-  it("treats the web's generic PAYMENT book as BANK PAY only in the bank layout", () => {
+  it("treats the web's generic PAYMENT book as BANK PAY in the bank and cheque modes only", () => {
     expect(payeeAfterPick(at({ mainBook: 'PAYMENT', mode: 'cheque' }), 'B', 'A')).toBe('B');
     expect(payeeAfterPick(at({ mainBook: 'PAYMENT', mode: 'bank' }), 'B', 'A')).toBe('B');
     expect(payeeAfterPick(at({ mainBook: 'PAYMENT', mode: 'cash' }), 'B', 'A')).toBe('A');
@@ -103,6 +115,43 @@ describe('lockedMessage (U122, TR_CASH.cs:3207-3209)', () => {
   });
 });
 
+describe('deleteRefusal (U122, TR_CASH.cs:3207-3213)', () => {
+  const locked = 'You Cant Save and Delete This Voucher Becouse Lock Date is = 15/06/2026 ....';
+  const open = { lockDate: '', vchDate: '2026-06-15', canDelete: true, userDelete: false };
+
+  it('says the desktop texts, and the question is the desktop question (:3215)', () => {
+    expect(DELETE_RIGHTS_MESSAGE).toBe('You Have No Rights.....');
+    expect(DELETE_QUESTION).toBe('Are You Sure To Delete This Voucher now?');
+  });
+
+  it('checks the Lock Date first, so a locked voucher says so whatever the right is', () => {
+    expect(deleteRefusal({ ...open, lockDate: '2026-06-15' })).toBe(locked);
+    expect(deleteRefusal({ ...open, lockDate: '2026-06-15', canDelete: false })).toBe(locked);
+  });
+
+  it("then checks the delete right, which the voucher's own USER_DELETE flag can stand in for (UsDelete or UserDelete)", () => {
+    expect(deleteRefusal({ ...open, canDelete: false })).toBe('You Have No Rights.....');
+    expect(deleteRefusal({ ...open, canDelete: false, userDelete: true })).toBeNull();
+    expect(deleteRefusal({ ...open, userDelete: true })).toBeNull();
+  });
+
+  it('lets a delete go on to the question when neither check refuses', () => {
+    expect(deleteRefusal(open)).toBeNull();
+    expect(deleteRefusal({ ...open, lockDate: '2026-06-14' })).toBeNull();
+  });
+});
+
+describe('numberAfterSave (U116, TR_CASH.cs:2674-2683)', () => {
+  it('is one more than the voucher a new save took', () => {
+    expect(numberAfterSave({ vchNo: 7, edited: false }, '00007')).toBe('00008');
+    expect(numberAfterSave({ vchNo: 99999, edited: false }, '99999')).toBe('100000');
+  });
+
+  it('is the number the box already showed after an edit, which takes none', () => {
+    expect(numberAfterSave({ vchNo: 3, edited: true }, '00009')).toBe('00009');
+  });
+});
+
 describe('buildSingleBody (U117, B118)', () => {
   const stale: SingleEntry = {
     ...blank,
@@ -121,27 +170,36 @@ describe('buildSingleBody (U117, B118)', () => {
     kasar: '10',
   };
 
-  it('sends the whole bank layout in bank and cheque modes: cheque, clearing date, charges, payee, bank', () => {
-    for (const mode of ['bank', 'cheque']) {
-      expect(buildSingleBody(head('payment', mode), stale)).toEqual({
-        coBook: 'BKP',
-        vchDate: '2026-06-15',
-        partyAc: 'P1',
-        partyName: 'FIRST PARTY',
-        amount: 1000,
-        mode,
-        bankAc: undefined,
-        pan: 'ABCDE1234F',
-        kasar: 10,
-        empCode: undefined,
-        itDesc: 'march',
-        chqNo: '123456',
-        clrDate: '2026-06-20',
-        bankCharges: 18,
-        chqPrintName: 'FIRST PARTY LTD',
-        bankName: 'HDFC',
-      });
-    }
+  it('sends the whole bank layout in BANK mode: cheque, clearing date, charges, payee, bank', () => {
+    expect(buildSingleBody(head('payment', 'bank'), stale)).toEqual({
+      coBook: 'BKP',
+      vchDate: '2026-06-15',
+      partyAc: 'P1',
+      partyName: 'FIRST PARTY',
+      amount: 1000,
+      mode: 'bank',
+      bankAc: undefined,
+      pan: 'ABCDE1234F',
+      kasar: 10,
+      empCode: undefined,
+      itDesc: 'march',
+      chqNo: '123456',
+      clrDate: '2026-06-20',
+      bankCharges: 18,
+      chqPrintName: 'FIRST PARTY LTD',
+      bankName: 'HDFC',
+    });
+  });
+
+  it('sends only the three boxes of CHEQUE mode, with no clearing date or charges', () => {
+    const body = buildSingleBody(head('payment', 'cheque'), stale);
+    expect(body).toMatchObject({
+      mode: 'cheque',
+      chqNo: '123456',
+      chqPrintName: 'FIRST PARTY LTD',
+      bankName: 'HDFC',
+    });
+    for (const cell of ['clrDate', 'bankCharges']) expect(body).not.toHaveProperty(cell);
   });
 
   it('sends an empty bank cell as an empty cell, so an edit can clear it', () => {

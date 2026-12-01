@@ -16,15 +16,19 @@ import { todayLocal } from '../lib/localDate';
 import { useTenantFeature } from './BusinessScope';
 import { CashBankGrid, mblank, type MLine } from './CashBankGrid';
 import { CashBankF1List, type CashBankF1Row } from './CashBankF1List';
+import { CashBankChequeBoxes } from './CashBankChequeBoxes';
 import { CashBankSaved, PrintButtons, PrintCopySelect } from './CashBankSaved';
 import { useCashBankPrint } from '../lib/cashBankPrint';
+import { useCashBankDelete } from '../lib/cashBankDelete';
 import {
+  DELETE_QUESTION,
+  buildSingleBody,
   gridLinesBody,
   hasBankCells,
+  hasChequeCells,
   linesFromVoucher,
-  lockedMessage,
+  numberAfterSave,
   payeeAfterPick,
-  buildSingleBody,
 } from '../lib/cashBankEntry';
 
 export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
@@ -113,8 +117,11 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
   const [busy, setBusy] = useState(false);
   const [loadedVch, setLoadedVch] = useState('');
   const [voucherLookup, setVoucherLookup] = useState('');
-  // The company Lock Date the voucher read carried: Delete checks it before it asks (TR_CASH.cs:3207-3215, U122).
+  // What the voucher read carried for Delete, which checks them before it asks (TR_CASH.cs:3207-3215, U122): the company
+  // Lock Date, and the voucher's own USER_DELETE = 'Y' (DISPLAY_DATA's UsDelete, :2765) that stands in for the right.
   const [lockDate, setLockDate] = useState('');
+  const [userDelete, setUserDelete] = useState(false);
+  const deletion = useCashBankDelete(kind, ep, coBook);
   const voucherNoRef = useRef<HTMLInputElement>(null);
   // Bumped when the cursor goes back to Voucher No, once the box has its new value (TR_CASH.cs:2738, U116).
   const [focusTick, setFocusTick] = useState(0);
@@ -160,30 +167,40 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
     voucherNoRef.current?.select();
   }, [focusTick]);
 
-  /** CLEAR_DATA blanks every box of the entry (TR_CASH.cs:2609-2619); the voucher date, mode and book stay. */
-  function clearEntry() {
-    setPartyAc('');
-    setPartyName('');
-    setAmount('');
-    setKasar('');
-    setNarration('');
-    setChqNo('');
-    setClrDate('');
-    setCharges('');
-    setChqPrintName('');
-    setBankName('');
-    setPan('');
-    setUpiId('');
-    setCardCommissionPct('');
+  /**
+   * CLEAR_DATA (TR_CASH.cs:2605-2738), the one routine behind a save, Delete and New: every box of the entry blank
+   * (:2609-2619), the voucher date back to today (:2623), Employee blank (:2669-2673), no voucher open. Mode and Book are
+   * the menu's, so they stay.
+   */
+  function clearScreen() {
+    for (const clear of [
+      setPartyAc,
+      setPartyName,
+      setAmount,
+      setKasar,
+      setNarration,
+      setChqNo,
+      setClrDate,
+      setCharges,
+      setChqPrintName,
+      setBankName,
+      setPan,
+      setUpiId,
+      setCardCommissionPct,
+      setEmpCode,
+    ])
+      clear('');
+    setMlines([mblank()]);
+    setActiveRow(0);
+    setLoadedVch('');
+    setLockDate('');
+    setUserDelete(false);
+    setVchDate(todayLocal());
   }
 
   function resetForm() {
+    clearScreen();
     writeNumber(nextNo);
-    setLoadedVch('');
-    clearEntry();
-    setMlines([mblank()]);
-    setActiveRow(0);
-    setEmpCode('');
     setRes(null);
     setErr('');
     print.clearPrint();
@@ -216,6 +233,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
       setChqPrintName(String(d.chqPrintName ?? ''));
       setBankName(String(d.bankName ?? ''));
       setLockDate(String(d.lockDate ?? ''));
+      setUserDelete(d.userDelete === true);
       setNarration(String(rows[0]?.itDesc ?? d.description ?? ''));
       setKasar(Number(d.kasar ?? 0) ? String(d.kasar) : '');
       setEmpCode(String(d.empCode ?? ''));
@@ -250,33 +268,31 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
 
   async function removeVoucher() {
     if (!loadedVch) return;
-    // TR_CASH.cs:3207-3215: the Lock Date is checked first, then the question.
-    const locked = lockedMessage(lockDate, vchDate);
-    if (locked) return setErr(locked);
-    if (!window.confirm('Are You Sure To Delete This Voucher now?')) return;
+    // TR_CASH.cs:3207-3215: the Lock Date, then the delete right, and only then the question.
+    const refusal = deletion.refusal({ lockDate, vchDate, userDelete });
+    if (refusal) return setErr(refusal);
+    if (!window.confirm(DELETE_QUESTION)) return;
     setBusy(true);
     setErr('');
     try {
       await del(`${ep}/${encodeURIComponent(loadedVch)}`, { coBook });
       resetForm();
-      setRes(null);
     } catch (e) {
-      // `error` is the class name (PeriodLockValidationError); `message` is the desktop text.
-      setErr(
-        e instanceof ApiError ? e.body?.message || e.body?.error || e.message : 'delete failed',
-      );
+      setErr(deletion.errorText(e));
     } finally {
       setBusy(false);
     }
   }
 
-  /** After a save the next number is the box's value and the cursor is in it (TR_CASH.cs:2674-2683, :2738). */
-  function afterSave(vchNo: number) {
-    if (!loadedVch) {
-      const next = String(vchNo + 1).padStart(5, '0');
-      setNextNo(next);
-      writeNumber(next);
-    }
+  /**
+   * After every save, a new voucher or an edit, the screen clears as CLEAR_DATA does (TR_CASH.cs:3092-3103): the next number
+   * goes into Voucher No and takes the cursor (:2674-2683, :2738). The saved confirmation stays up.
+   */
+  function finishSave(vchNo: number) {
+    const next = numberAfterSave({ vchNo, edited: !!loadedVch }, nextNo);
+    clearScreen();
+    setNextNo(next);
+    writeNumber(next);
     setFocusTick((tick) => tick + 1);
   }
 
@@ -315,13 +331,10 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
               multiBody,
               command.key,
             );
-        if (!loadedVch) {
-          command.renew();
-          setMlines([mblank()]);
-        } else setLoadedVch(String(r.vchNo).padStart(5, '0'));
+        if (!loadedVch) command.renew();
         setRes({ ...r, coBook });
         void print.printVoucher(coBook, String(r.vchNo).padStart(5, '0'));
-        afterSave(r.vchNo);
+        finishSave(r.vchNo);
       } else {
         const singleBody = buildSingleBody(
           { kind, coBook, vchDate, mode, bankAc, empCode },
@@ -352,11 +365,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
         const chequeLink = `/txn/cheque-print?payee=${encodeURIComponent((chqPrintName || partyName).trim())}&amount=${encodeURIComponent(String(amount || r.total || ''))}&chqNo=${encodeURIComponent(chqNo.trim())}&acPayee=true`;
         setRes({ ...r, coBook, chequeLink });
         void print.printVoucher(coBook, String(r.vchNo).padStart(5, '0'));
-        // CLEAR_DATA blanks every box for the next voucher but KEEPS `res` so the "Saved — Voucher #N"
-        // confirmation stays visible (resetForm() nulls res).
-        if (!loadedVch) clearEntry();
-        else setLoadedVch(String(r.vchNo).padStart(5, '0'));
-        afterSave(r.vchNo);
+        finishSave(r.vchNo);
       }
     } catch (e) {
       // `detail` carries the database reason behind an `invalid-data` refusal (txn.ts run()).
@@ -381,6 +390,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
   const bankNeeded = mode !== 'cash' && !desktopBook;
   // One party in the bank layout: Chq No, Clearing Dt, Charges and the Chq Ac Name and Bank Name boxes (TR_CASH.cs:1754-1772).
   const bankCells = !multi && hasBankCells(mode);
+  const chequeCells = !multi && hasChequeCells(mode);
 
   return (
     <div>
@@ -452,6 +462,16 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
               />
             </div>
           )}
+          {chequeCells && (
+            <CashBankChequeBoxes
+              chqNo={chqNo}
+              onChqNo={setChqNo}
+              payee={chqPrintName}
+              onPayee={setChqPrintName}
+              bankName={bankName}
+              onBankName={setBankName}
+            />
+          )}
           <div className="field">
             <label>Employee</label>
             <LookupPicker entity="employees" value={empCode} onChange={setEmpCode} />
@@ -469,13 +489,9 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
                   onPick={(r) => {
                     const name = String(r.name || '');
                     setPartyName(name);
-                    // TR_CASH.cs:2297-2300: a BANK PAY pick of a new row names the payee, every time (B118).
+                    // TR_CASH.cs:2297-2300: a BANK PAY pick of the last row names the payee, every time (B118).
                     setChqPrintName(
-                      payeeAfterPick(
-                        { kind, mainBook: selectedMain, mode, saved: !!loadedVch },
-                        name,
-                        chqPrintName,
-                      ),
+                      payeeAfterPick({ kind, mainBook: selectedMain, mode }, name, chqPrintName),
                     );
                   }}
                 />
@@ -672,6 +688,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
           table="CASH_DATA"
           book={coBook}
           deleteBase={ep}
+          confirmDelete={deletion.confirmListDelete}
           onLoad={(vchNo) => void loadVoucher(vchNo)}
           printHref={(v) => print.voucherHref(coBook, v)}
           reloadKey={res?.vchNo}
