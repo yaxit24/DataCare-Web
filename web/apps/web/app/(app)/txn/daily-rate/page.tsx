@@ -104,6 +104,12 @@ export default function DailyRatePage() {
   // CLEAR_DATA puts the date back to today without reading it: the day is read when the cursor leaves the date.
   const skipLoad = useRef<string | null>(null);
   const dateInput = useRef<HTMLInputElement>(null);
+  // MS_RATE.cs:1718, :1725: the form opens with the cursor in Vch Date (`CurActCtrl = mVchDate`; _Activated sets the active
+  // control to it), as CLEAR_DATA leaves it after a save (:1749). The shell's own first-focus rule only takes a free focus,
+  // and the sidebar link that opened the screen still holds it.
+  useEffect(() => {
+    dateInput.current?.focus();
+  }, []);
 
   const load = useCallback(async (d: string) => {
     shown.current = d;
