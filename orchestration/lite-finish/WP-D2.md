@@ -1,11 +1,11 @@
-# WP-D2 — **(Windows)** Data Refresh Account: order-cancel, sales-order, wholesale (+ rate cut, tour sales), wholesale-return (recipes 3–6)
+# WP-D2 — **(Mac, taken over 1 Dec 23:00 — Windows had not started it)** Data Refresh Account: order-cancel, sales-order, wholesale (+ rate cut, tour sales), wholesale-return (recipes 3–6)
 
 Wave 2 — reports and Data Refresh (6 sessions). Generated from [`../LITE-FINISH-PLAN.md`](../LITE-FINISH-PLAN.md) on 30 November 2026; the plan is the
 source of truth — if they differ, the plan wins.
 
 | | |
 |---|---|
-| Branch | `agent/wp-d2-windows-data-refresh-account-order-cance` (own worktree, from `origin/main`) |
+| Branch | `agent/wp-d2-mac-taken-over-1-dec-23-00-windows-had-n` (own worktree, from `origin/main`) |
 | Port slot | 19 — `PARITY_TEST_PORT=55790`, `PARITY_API_PORT=55791`, `PARITY_WEB_PORT=55792`, `PARITY_TEST_PROJECT=wp-d2` |
 | Depends on | WP-T3, WP-T4 and WP-V2 merged ([`ORDER.md`](ORDER.md)) |
 | Files you own | new `*Refresh.ts` per family |
@@ -60,7 +60,7 @@ cd ..; python3 docs/tools/docs_check.py
 ```
 You are implementing WP-D2 of orchestration/LITE-FINISH-PLAN.md in DataCare-Web.
 Read START-HERE.md, AGENTS.md and orchestration/lite-finish/WP-D2.md (this brief) first.
-Work only in this worktree on branch agent/wp-d2-windows-data-refresh-account-order-cance; use port slot 19 (PARITY_TEST_PORT=55790, API 55791, web 55792).
+Work only in this worktree on branch agent/wp-d2-mac-taken-over-1-dec-23-00-windows-had-n; use port slot 19 (PARITY_TEST_PORT=55790, API 55791, web 55792).
 Do exactly the items in the brief, test-first, citing the desktop source for every behaviour.
 Do not edit files owned by other work packages; if you must, stop and report.
 Never push to main, force-push, reset hard, clean, or use --no-verify. Open a pull request when the gates pass; do not merge.

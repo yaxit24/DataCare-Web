@@ -66,6 +66,9 @@ Claimed on 1 December 2026 (Windows had pushed nothing for 9 hours; the Mac sess
 | WP-V1F | B117, B118, U116, U117, U122 (Cash/Bank follow-ups from the Mac verification) | follow-up of merged WP-V1 (claimed 1 Dec, 13:00) |
 | WP-X2F | B127, U125 (help everywhere, blank Enter in mandatory pickers) | follow-up of merged WP-X2 (claimed 1 Dec, 13:20) |
 | WP-C1F | B125, B126, U123, U124 (new-year stock and P&L, Lock Date box, Year Create defaults) | follow-up of merged WP-C1 (claimed 1 Dec, 13:20) |
+| WP-D2, WP-P1 | Data Refresh for orders/wholesale; print parity incl. B132-B136 | taken over from Windows on 1 Dec 23:00 (claimed 16:00, not started) so Windows can finish its 8 open PRs |
+| WP-T4F | B129 | follow-up of merged WP-T4 |
+| WP-M1G | B137-B139, U130-U134 | follow-up of merged WP-M1 (K5 masters) |
 
 Windows continues the wave-1 order from WP-X2 onwards and skips these.
 
