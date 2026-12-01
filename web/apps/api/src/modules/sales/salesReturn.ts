@@ -47,6 +47,7 @@ import {
   SALE_RETURN_MESSAGES,
 } from './saleReturnSaveChecks.js';
 import { savedReturnHeader, savedReturnLine } from './saleReturnReopen.js';
+import { returnSideAmounts } from './saleReturnHeaderAmounts.js';
 
 export interface SaleReturnInput {
   scope: VoucherScope;
@@ -288,6 +289,7 @@ export async function createSaleReturn(
       cardAmt: input.cardAmt,
       bankAc: input.bankAc,
       isNew: !lifecycle,
+      lines,
     });
     const vchNo = lifecycle?.vchNo ?? (await nextVoucherNoTx(tx, input.scope));
     const hdVchNo =
@@ -505,7 +507,6 @@ export async function createSaleReturn(
       EMP_CODE: str(input.empCode) || null,
       BANK_AC: str(input.bankAc) || null,
       VCH_DATE: vchDate,
-      NET_AMT: totals.net,
       DISC_AMT: totals.discount,
       TAX_CODE: taxPolicy.taxCode,
       AC_GST_TYPE: taxPolicy.accountGstType,
@@ -515,7 +516,6 @@ export async function createSaleReturn(
       SGST_TAX: totals.sgst,
       IGST_TAX: totals.igst,
       ROF_AMT: 0, // TR_SALE_RTN.cs:12538
-      TOT_AMT: totals.total,
       VCH_TIME: vchDate,
       ENTRY_TIME: vchDate,
       HD_VCH_NO: hdVchNo,
@@ -549,14 +549,7 @@ export async function createSaleReturn(
     ledger.push(...refund.legs);
     const roundingResidue = returnRoundingResidue(-totals.roundOff);
     assertVoucherBalanced(ledger, roundingResidue);
-    Object.assign(header, {
-      CASH_AMT: refund.cashAmt,
-      CHQ_AMT: round2(num(input.chequeAmt)),
-      CARD_AMT: round2(num(input.cardAmt)),
-      UPI_AMT: round2(num(input.upiAmt)),
-      KASAR_AMT: refund.kasar,
-      BILL_OS: round2(totals.total - refund.paidNow - refund.kasar),
-    });
+    Object.assign(header, returnSideAmounts(totals, refund, input));
     // TR_SALE_RTN.cs:13512-13541: an edit writes one USER_DATA row per changed header column (WP-27 D5).
     if (lifecycle?.persistedHeader)
       await recordFieldChangesTx(tx, tenantId, {
@@ -827,7 +820,8 @@ export async function getSaleReturn(
       `SELECT "VCH_NO","VCH_DATE"::text,"VCH_TIME","BILL_NO","HD_VCH_NO","MAIN_USER",
               "AC_CODE","AC_NAME","ISU_NO","ISU_DBCD","EMP_CODE","BANK_AC","DISC_AMT","TAX_CODE","TAX_PRC",
               "IGST_TAX","CASH_AMT","CHQ_AMT","CARD_AMT","UPI_AMT","KASAR_AMT",
-              "NET_AMT","TAX_AMT","TOT_AMT"
+              "NET_AMT","TAX_AMT","TOT_AMT","RTN_NET_AMT","RTN_TOT_AMT","RTN_CASH_AMT","RTN_CHQ_AMT",
+              "RTN_CARD_AMT","RTN_KASAR_AMT","RTN_BILL_OS","BILL_OS"
          FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3
           AND "CO_YEAR"=$4 AND "CO_BOOK"=$5 AND "VCH_NO"=$6`,
       ...params,
