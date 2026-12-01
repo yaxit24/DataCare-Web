@@ -18,6 +18,13 @@ interface SaleTaxes {
 /** Before the book's taxes arrive the bill keeps the screen's former opening rate, with no code. */
 const BEFORE_ANSWER = { code: '', pct: '3' };
 
+/** The answer is used only in its own shape; anything else leaves the bill as it was before an answer. */
+function asSaleTaxes(value: unknown): SaleTaxes | null {
+  const answer = value as Partial<SaleTaxes> | null;
+  if (!answer || typeof answer.defaultCode !== 'string' || !Array.isArray(answer.rows)) return null;
+  return { defaultCode: answer.defaultCode, rows: answer.rows };
+}
+
 /** The tax a new bill opens with: the book's default code and its rate, or none (TR_SALE.cs:14168-14184). */
 function openingTax(answer: SaleTaxes | null): { code: string; pct: string } {
   if (!answer) return BEFORE_ANSWER;
@@ -57,9 +64,9 @@ export function useSaleTax(
   useEffect(() => {
     if (!hasBook) return;
     let live = true;
-    get<SaleTaxes>(`/sales/taxes?${query}`)
+    get<unknown>(`/sales/taxes?${query}`)
       .then((answer) => {
-        if (live) setTaxes(answer);
+        if (live) setTaxes(asSaleTaxes(answer));
       })
       .catch(() => {
         if (live) setTaxes(null);
