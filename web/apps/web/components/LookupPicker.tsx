@@ -2,7 +2,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { get } from '../lib/api';
 import { focusNext } from './focus';
-import { exactCodeRow, isCurrentAnswer, lookupEnterAction } from '../lib/lookupEnter';
+import {
+  exactCodeRow,
+  isCurrentAnswer,
+  lookupEnterAction,
+  lookupF1Opens,
+} from '../lib/lookupEnter';
 
 /** U28: the narrowest the list gets, whatever the width of its box. */
 const LIST_MIN_WIDTH = 360;
@@ -160,7 +165,7 @@ export function LookupPicker({
    */
   async function resolveTyped(): Promise<void> {
     const typed = String(value ?? '').trim();
-    if (!resolveTypedCode || !typed || !onPick || picked.current === typed) return;
+    if (readOnly || !resolveTypedCode || !typed || !onPick || picked.current === typed) return;
     // The leave that follows a pick still sees the text the pick replaced; the pick stands.
     if (picked.current !== null && pickedFrom.current === typed) return;
     try {
@@ -228,7 +233,8 @@ export function LookupPicker({
           search(e.target.value);
         }}
         onFocus={() => {
-          if (openOnFocus && value !== undefined) search(value);
+          // U113: a read-only box shows its code; it opens no list.
+          if (openOnFocus && !readOnly && value !== undefined) search(value);
         }}
         onBlur={(e) => {
           // G94: the list closes when focus moves to another control (Tab, Enter-advance, a programmatic
@@ -244,6 +250,8 @@ export function LookupPicker({
         onKeyDown={(e) => {
           if (e.key === 'F1') {
             e.preventDefault();
+            // U113: F1 does nothing on a read-only picker.
+            if (!lookupF1Opens({ readOnly })) return;
             explicit.current = true;
             search(value ?? '');
             return;
@@ -255,6 +263,7 @@ export function LookupPicker({
               rowsFor: rowsFor.current,
               value: String(value ?? ''),
               explicit: explicit.current,
+              readOnly,
               required,
             });
             if (action === 'none') {

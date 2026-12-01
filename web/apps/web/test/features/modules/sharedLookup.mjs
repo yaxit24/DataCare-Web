@@ -93,6 +93,7 @@ export const sharedLookup = {
     'web/apps/web/components/PartyBalance.tsx',
     'web/apps/web/lib/partyBalanceText.ts',
     'web/apps/web/lib/dataChanged.ts',
+    'web/apps/web/lib/initialFocus.ts',
     'web/apps/web/lib/api.ts',
     'web/apps/web/test/features/modules/sharedLookup.mjs',
   ],
@@ -140,6 +141,30 @@ export const sharedLookup = {
           observation: `one active entry on each of ${shared.length} shared-path menus`,
           expected: Object.fromEntries(shared.map((h) => [h, [h]])),
           actual: seen,
+        };
+      },
+    ),
+    C(
+      'focus.after-sidebar-click',
+      'T17',
+      'read-only',
+      'U112: the desktop opens a voucher form with the cursor in Voucher No (CurActCtrl = tVchNo, TR_CASH.cs:2601; TR_SALE.cs:13989); the MDI menu never keeps the focus. A sidebar click used to leave it on the link, so the shared initial focus (GlobalFormKeys) skipped the form',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await page.goto('/dashboard');
+        const link = page.locator('nav.sidebar a[href="/txn/receipt"]').first();
+        await link.waitFor();
+        await link.click();
+        await page.waitForURL('**/txn/receipt');
+        await page.waitForFunction(
+          () => document.activeElement?.getAttribute('aria-label') === 'Voucher No',
+        );
+        const inNav = await page.evaluate(() => !!document.activeElement?.closest('nav.sidebar'));
+        assert.equal(inNav, false);
+        return {
+          observation: 'after the sidebar click the cursor is in Voucher No',
+          expected: 'Voucher No focused',
         };
       },
     ),

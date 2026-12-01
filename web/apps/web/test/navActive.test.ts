@@ -1,6 +1,25 @@
 import { describe, expect, it } from 'vitest';
+import { focusIsFree } from '../lib/initialFocus';
 import { activeNavHrefs } from '../lib/navActive';
 import { partyBalanceText } from '../lib/partyBalanceText';
+
+/**
+ * U112: a sidebar click leaves the focus on the menu link. The desktop opens the form with the cursor in its first box
+ * (CurActCtrl = tVchNo, TR_SALE.cs:13989; MDI menus never keep the focus), so a focused nav link counts as free.
+ */
+describe('focusIsFree after a sidebar click', () => {
+  const inNav = (inside: boolean) => ({
+    tagName: 'A',
+    closest: (selector: string) => (inside && selector === 'nav.sidebar' ? {} : null),
+  });
+  it('a link in the sidebar is free', () => {
+    expect(focusIsFree(inNav(true))).toBe(true);
+  });
+  it('a link or box in the screen is not', () => {
+    expect(focusIsFree(inNav(false))).toBe(false);
+    expect(focusIsFree({ tagName: 'INPUT', closest: () => null })).toBe(false);
+  });
+});
 
 /** U26: one menu is highlighted, the one whose path and query both fit the address. */
 describe('activeNavHrefs', () => {

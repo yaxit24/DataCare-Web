@@ -39,7 +39,10 @@ export function lookupEnterAction(state: {
   explicit?: boolean;
   /** The box needs a code: a blank Enter opens the help instead of moving on. */
   required?: boolean;
+  /** U113: the box takes no keys; Enter leaves it to the form. */
+  readOnly?: boolean;
 }): LookupEnterAction {
+  if (state.readOnly) return 'none';
   const typed = state.value.trim();
   const listForText =
     state.open &&
@@ -49,6 +52,11 @@ export function lookupEnterAction(state: {
   if (listForText && (typed || (state.explicit ?? true))) return 'pick-highlighted';
   if (typed) return 'resolve-typed';
   return state.required ? 'open-help' : 'none';
+}
+
+/** U113: F1 opens the help only on a box that takes typing; a read-only picker only shows its code. */
+export function lookupF1Opens(state: { readOnly: boolean }): boolean {
+  return !state.readOnly;
 }
 
 /** The row whose code is exactly the typed text (case-insensitive, trimmed), as the desktop's `AC_CODE = ` lookup. */

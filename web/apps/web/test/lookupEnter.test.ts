@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { exactCodeRow, isCurrentAnswer, lookupEnterAction } from '../lib/lookupEnter';
+import {
+  exactCodeRow,
+  isCurrentAnswer,
+  lookupEnterAction,
+  lookupF1Opens,
+} from '../lib/lookupEnter';
 
 /** G185: Enter in a lookup never picks from a list fetched for different text (TR_PURC.cs:14619-14628). */
 describe('lookupEnterAction', () => {
@@ -80,6 +85,19 @@ describe('lookupEnterAction on a blank code (B32)', () => {
     expect(
       lookupEnterAction({ open: true, rowCount: 2, rowsFor: '', value: 'DM', required: true }),
     ).toBe('resolve-typed');
+  });
+});
+
+/** U113: a read-only picker shows its code and takes no keys: no help, no pick, no resolve (PartyCodeBox, #349). */
+describe('lookupF1Opens and a read-only picker', () => {
+  it('F1 opens the help on an editable box only', () => {
+    expect(lookupF1Opens({ readOnly: false })).toBe(true);
+    expect(lookupF1Opens({ readOnly: true })).toBe(false);
+  });
+  it('Enter on a read-only box picks and opens nothing, typed or blank', () => {
+    const base = { open: true, rowCount: 3, rowsFor: 'X', value: 'X', readOnly: true };
+    expect(lookupEnterAction(base)).toBe('none');
+    expect(lookupEnterAction({ ...base, value: '', rowsFor: '', required: true })).toBe('none');
   });
 });
 
