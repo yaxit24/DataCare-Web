@@ -1,6 +1,8 @@
 import { formatDesktopDate } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
 import { docShell, num, gstBillBody, billFooter, type DocMeta } from '../documents/docChrome.js';
+import { saleSettlementHtml, type SaleBalances } from '../documents/saleSettlement.js';
+import { salePartyBalancesTx } from './salePrintChoice.js';
 import {
   documentCompanyTx,
   documentPartyTx,
@@ -22,7 +24,14 @@ export type InvoiceScope = VoucherDocumentScope;
 export async function invoiceData(
   prisma: any,
   scope: InvoiceScope,
-): Promise<{ header: any; lines: any[]; company: any; party: any } | null> {
+  opts: { balances?: boolean } = {},
+): Promise<{
+  header: any;
+  lines: any[];
+  company: any;
+  party: any;
+  balances?: SaleBalances;
+} | null> {
   const s = requireVoucherDocumentScope(scope);
   return withTxBudget(prisma, s.tenantId, 'read', async (tx: any) => {
     const params = voucherKeyParams(s);
@@ -43,7 +52,12 @@ export async function invoiceData(
     );
     const company = await documentCompanyTx(tx, s);
     const party = await documentPartyTx(tx, s, header.AC_CODE);
-    return { header, lines, company, party };
+    // G106: OpAmt / ClAmt of the party at the voucher time (TR_SALE.cs:16259-16261, :16503-16507; TR_SALE_HM.cs:11888-11891).
+    const at = header.VCH_TIME instanceof Date ? header.VCH_TIME : new Date(header.VCH_DATE);
+    const balances = opts.balances
+      ? await salePartyBalancesTx(tx, s as any, String(header.AC_CODE), at)
+      : undefined;
+    return { header, lines, company, party, balances };
   });
 }
 
@@ -53,6 +67,8 @@ export interface InvoiceCtx {
   copy?: string;
   fallbackName?: string;
   title?: string;
+  /** G106: the party's opening and closing balance (`OpAmt` / `ClAmt`). */
+  balances?: SaleBalances;
 }
 
 export function invoiceHtml(header: any, lines: any[], ctx: InvoiceCtx = {}): string {
@@ -86,7 +102,7 @@ export function invoiceHtml(header: any, lines: any[], ctx: InvoiceCtx = {}): st
       state: p.AC_STATE,
     },
     meta,
-    body: gstBillBody(h, lines),
+    body: gstBillBody(h, lines) + saleSettlementHtml(h, ctx.balances),
     footer: billFooter(
       ctx.company,
       ctx.fallbackName,

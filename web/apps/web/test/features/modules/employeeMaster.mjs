@@ -1,3 +1,4 @@
+import { masterPrintDocumentCase } from './masterPrintDocument.mjs';
 import assert from 'node:assert/strict';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
 import { escLeavesWithNoFocus, SECOND_TENANT } from '../harness.mjs';
@@ -243,6 +244,15 @@ export const employeeMaster = {
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: { companySettings: 'catalogue defaults; no setting is changed' },
   cases: [
+    masterPrintDocumentCase({
+      C,
+      openScreen,
+      button,
+      sheet: 'employee-print',
+      path: API,
+      report: 'EmpMast',
+      title: 'Employee Master',
+    }),
     C(
       'entry.defaults',
       'T01',

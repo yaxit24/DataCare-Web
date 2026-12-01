@@ -2065,15 +2065,11 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
     const q = req.query as any;
     const scope = documentScope(req, reply);
     if (!scope) return reply;
-    const data = await invoiceData(prisma, scope);
+    const data = await invoiceData(prisma, scope, { balances: true }); // G106: OpAmt / ClAmt
     if (!data) return reply.code(404).send({ error: 'invoice-not-found' });
     const copyLabel = standardDocumentCopy(q.copy, reply);
     if (copyLabel === null) return reply;
-    const html = invoiceHtml(data.header, data.lines, {
-      company: data.company,
-      party: data.party,
-      copy: copyLabel,
-    });
+    const html = invoiceHtml(data.header, data.lines, { ...data, copy: copyLabel });
     return sendVoucherDocument(reply, html, {
       format: q.format,
       filename: `invoice-${q.vchNo ?? ''}`,

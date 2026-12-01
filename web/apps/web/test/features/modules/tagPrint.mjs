@@ -1878,7 +1878,7 @@ export const tagPrint = {
       'output.layout-per-file',
       'T16',
       'output',
-      'The four files place different fields: QrPrint10 a QR picture and no barcode text, BarPrint13 the L. line and no sub-report, BarPrint10 and GhatTagPrnt the sub-report and *tag*; all place G., N., MRP, karigar, shop, group, item and tag',
+      'The four files place different fields: QrPrint10 a QR picture and no barcode, BarPrint13 the L. line and no sub-report, labour, karigar or shop, BarPrint10 and GhatTagPrnt the sub-report and the *tag* barcode; all place G., N., group and tag, none the item code (G29, extraction_output/rpt_xml Detail sections)',
       async (ctx) =>
         withCase(ctx, async () => {
           await putFiles(ctx, fourFiles('BarPrint10'));
@@ -1889,23 +1889,55 @@ export const tagPrint = {
           for (const file of LABEL_FILES) {
             htmls[file] = await sheetFor(page, file);
             const one = labelFor(labelParts(htmls[file]), 'TP0001');
-            for (const t of [
-              'G.10.500',
-              'N.10.000',
-              'MRP: 55000',
-              'KARI1',
-              'E2E SHOP',
-              '>E1<',
-              'TPG1',
-              'TP0001',
-            ])
-              assert.ok(one.includes(t), `${file} ${t}`);
+            // G29: BarPrint13's Detail section places no labour, karigar or shop object, and no file prints the
+            // item code (its object is 0 twips wide in all four files).
+            const placed =
+              file === 'BarPrint13'
+                ? ['G.10.500', 'N.10.000', '>E1<', 'TP0001']
+                : ['G.10.500', 'N.10.000', 'MRP: 55000', 'KARI1', 'E2E SHOP', '>E1<', 'TP0001'];
+            for (const t of placed) assert.ok(one.includes(t), `${file} ${t}`);
+            if (file === 'BarPrint13')
+              for (const t of ['MRP: 55000', 'KARI1', 'E2E SHOP'])
+                assert.ok(!one.includes(t), `${file} places no ${t}`);
+            assert.ok(!one.includes('TPG1'), `${file} prints no item code`);
           }
           assert.equal(new Set(Object.values(htmls)).size, 4, 'four different sheets');
           return sheetResult(
             'common fields on all four, file fields differ',
             'differ',
             Object.values(htmls).join('\n'),
+          );
+        }),
+    ),
+    C(
+      'output.crystal-positions',
+      'T16',
+      'output',
+      "G29: each object at its Crystal place, size and font, one label per Detail section on the file's A4 margins. BarPrint10.xml Field5 TAG_NO Top 20 Left 40 Width 960 Height 226 twips, Arial 9 bold -> 1pt/2pt/48pt/11.3pt; Detail 780 twips -> 39pt; PageMargins 475/2304/6768/3168 -> 23.75pt 115.2pt 338.4pt 158.4pt. BarPrint13.xml: Detail 630 -> 31.5pt, margins 101/2304/6768/2448 -> 5.05pt 115.2pt 338.4pt 122.4pt",
+      async (ctx) =>
+        withCase(ctx, async () => {
+          await putFiles(ctx, fourFiles('BarPrint10'));
+          const { page } = await ctx.session();
+          await openScreen(page);
+          const b10 = await sheetFor(page, 'BarPrint10');
+          assert.ok(
+            b10.includes(
+              'class="o tagNo" style="top:1pt;left:2pt;width:48pt;height:11.3pt;font-size:9pt;font-weight:700;text-align:left"',
+            ),
+            'BarPrint10 TAG_NO box',
+          );
+          assert.ok(b10.includes('data-file="BarPrint10" style="height:39pt"'), 'BarPrint10 label');
+          assert.ok(b10.includes('@page{size:A4;margin:23.75pt 115.2pt 338.4pt 158.4pt}'));
+          const b13 = await sheetFor(page, 'BarPrint13');
+          assert.ok(
+            b13.includes('data-file="BarPrint13" style="height:31.5pt"'),
+            'BarPrint13 label',
+          );
+          assert.ok(b13.includes('@page{size:A4;margin:5.05pt 115.2pt 338.4pt 122.4pt}'));
+          return sheetResult(
+            'Crystal positions on BarPrint10 and BarPrint13',
+            'positions',
+            b10 + b13,
           );
         }),
     ),
@@ -2050,7 +2082,7 @@ export const tagPrint = {
       'output.master-fields',
       'T16',
       'output',
-      'BarPrint13.xml:205 {TAG_PRINT_DATA.KR_NAME} and the placed CO_MAST.CO_NAME, ITEM_MAST.GR_CODE, IT_CODE, TAG_NO: every sheet shows karigar, shop, purity group, item and tag',
+      'The placed {@ACName} (TAG_PRINT_DATA.KR_NAME), CO_MAST.CO_NAME, ITEM_MAST.GR_CODE and TAG_NO (BarPrint10.xml:436-508, QrPrint10.xml, GhatTagPrnt.xml); BarPrint13 places only GR_CODE and TAG_NO of these (its @ACName is defined, :205, but not placed), and IT_CODE (Field3) is 0 twips wide in all four',
       async (ctx) =>
         withCase(ctx, async () => {
           await putFiles(ctx, fourFiles());
@@ -2060,10 +2092,16 @@ export const tagPrint = {
           for (const file of LABEL_FILES) {
             last = await sheetFor(page, file);
             const one = labelFor(labelParts(last), 'TP0001');
-            for (const t of ['KARI1', 'E2E SHOP', '>E1<', 'TPG1', 'TP0001'])
-              assert.ok(one.includes(t), `${file} ${t}`);
+            const placed =
+              file === 'BarPrint13' ? ['>E1<', 'TP0001'] : ['KARI1', 'E2E SHOP', '>E1<', 'TP0001'];
+            for (const t of placed) assert.ok(one.includes(t), `${file} ${t}`);
+            assert.ok(!one.includes('TPG1'), `${file} prints no item code`);
           }
-          return sheetResult('karigar, shop and group on every file', 'present', last);
+          return sheetResult(
+            'karigar and shop where placed, group and tag on every file',
+            'present',
+            last,
+          );
         }),
     ),
     C(

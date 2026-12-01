@@ -358,3 +358,37 @@ entry on a T book while the bill has a tax. The deliberate differences:
 - **No list yet.** A new bill holds no tax until the book's list answers (`GET /sales/taxes`); when the list cannot be
   read the page says why and the bill stays without tax. The desktop reads `TAX_MAST` directly in CLEAR_DATA, so it
   has no such state.
+
+
+## Prints: content parity (WP-P1, D8)
+
+The desktop prints with Crystal files the repository does not hold, or holds only as extracted definitions. D8 asks
+for the same content in a web layout. What the web does and where it differs:
+
+- **Master prints (G30).** Party, Address, Employee, Tax and Group open UT_REPORT with `AcMast`, `PartyMast`,
+  `EmpMast`, `TaxMast` and `GroupMast` and their record selection (`MS_ACCT.cs:6688-6702`, `MS_ADD_MAST.cs:3675-3689`,
+  `MS_EMP.cs:1585-1599`, `MS_TAX.cs:1958-1972`, `MS_GROUP.cs:1810-1824`; `UT_REPORT.cs:254-255`). The five `.rpt`
+  layouts are not in the repository (K01). The web lists the selected rows on the screen as before; **Print now**
+  opens a server-built document (`GET /masters/<master>/print?format=html`, or `format=pdf`) with the company name,
+  the report's name, the rows in the master's code order with the fields the form shows, and the row count. A closer
+  copy of the Crystal layout needs the `.rpt` files (K01).
+- **Wh Sales print file and copies (G14).** `PrintVchSet` (`TR_WH_SALE.cs:11929-11990`) fills the print-file list from
+  `PRINT_MAST` and Set makes the default (`:17401-17410`); the web does both (`GET /wholesale-sales/print-files`,
+  `POST …/default`), including the desktop's last fallback (`WhSalesBill`, or `RateCutItmBill` on a RATE CUT book).
+  The only web template is WhSalesBill; another file name prints with it and the response says so
+  (`X-Print-Template: wh-sales-bill; file=<name>; default`), as the Sales print choice does. Print opens the Print
+  Menu (Original, Duplicate ticked when `CO_SET.DUP_PRINT` is Y, Triplicate). The desktop sends one print job per
+  ticked copy (`:13822-13838`); a browser window can open only once per click, so the web prints the ticked copies
+  as one document, each copy on its own sheet with its ORIGINAL / DUPLICATE / TRIPLICATE caption. The HUID and item
+  image prints (WhHuidPrint, WhSalesImage) have no web template.
+- **Tag labels (G29).** Each of QrPrint10, BarPrint10, BarPrint13 and GhatTagPrnt places its objects at the
+  positions, sizes and font sizes of its Detail section, one label per section on the file's A4 margins
+  (`extraction_output/rpt_xml/<file>.xml`; `tagLabelLayouts.ts`), with each object's suppress condition. Crystal's
+  twips print as points (20 twips = 1 pt). The barcode is drawn as a Code 39 SVG filling the `{@TagNo}` box instead
+  of the "Free 3 of 9 Extended" font. Acceptance on a physical label printer waits for K03.
+- **Sale bill settlement and balances (G106).** The SalesBillHzGST layout is not in the repository; its formulas are
+  (`web/apps/api/report-specs/SalesBillHzGst.spec.json`). The web bill prints, below the totals, each non-zero tender of `SL_DATA`
+  (order advance, old gold, old silver, scheme, cash per `@Cashamt`, card, UPI, cheque with `@DrownBank`), the total
+  received (`@TotalRecAmt`), kasar and the balance due, then the party's opening and closing balance with Cr/Dr as
+  TR_SALE passes them (`OpAmt`/`ClAmt`, `TR_SALE.cs:16503-16507`, `DC_Main.MsAcBal`). The web always prints these
+  lines; on the desktop a layout file decides which of them it places.

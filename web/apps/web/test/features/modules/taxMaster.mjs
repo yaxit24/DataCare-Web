@@ -1,3 +1,4 @@
+import { masterPrintDocumentCase } from './masterPrintDocument.mjs';
 import assert from 'node:assert/strict';
 import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import { escLeavesWithNoFocus, SECOND_TENANT } from '../harness.mjs';
@@ -281,6 +282,15 @@ export const taxMaster = {
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: { companySettings: 'catalogue defaults; no setting is changed' },
   cases: [
+    masterPrintDocumentCase({
+      C,
+      openScreen,
+      button,
+      sheet: 'tax-print',
+      path: API,
+      report: 'TaxMast',
+      title: 'Tax Master',
+    }),
     C(
       'entry.defaults',
       'T01',

@@ -1,3 +1,4 @@
+import { masterPrintDocumentCase } from './masterPrintDocument.mjs';
 import assert from 'node:assert/strict';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
 import { escLeavesWithNoFocus, SECOND_TENANT } from '../harness.mjs';
@@ -359,6 +360,15 @@ export const partyMaster = {
       'catalogue defaults (AC_LC_CODE_LEN blank = 1, VB_IMPORT N); T06 turns BRANCH_ALL_AC_SHOW on and off again',
   },
   cases: [
+    masterPrintDocumentCase({
+      C,
+      openScreen,
+      button,
+      sheet: 'party-print',
+      path: API,
+      report: 'AcMast',
+      title: 'Account Master',
+    }),
     C(
       'entry.defaults',
       'T01',

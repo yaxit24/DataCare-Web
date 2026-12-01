@@ -1,0 +1,141 @@
+import assert from 'node:assert/strict';
+import { PARTIES } from '../fixtures/catalogue.mjs';
+
+/**
+ * WP-P1 (D8): the retail sale bill's content. Expected values are worked by hand from TR_SALE.cs and the
+ * SalesBillHzGst formulas (web/apps/api/report-specs/SalesBillHzGst.spec.json), not read from the web output.
+ *
+ * Line A (salesInvoice.mjs): metal 61,234 + labour 2,375 = 63,609. With a 1,000 bill discount the desktop taxes
+ * 62,609 (TR_SALE.cs:19202): 3% = 1,878.27, the figure create.discount checks in SL_DATA.
+ *
+ * `h` carries the screen helpers of salesInvoice.mjs (C, BOOK, LINE_A, openSales, pickParty, fillLine, field, save,
+ * loadVoucher).
+ */
+export function salesInvoicePrintCases(h) {
+  const { C, BOOK, LINE_A } = h;
+  const money = (v) =>
+    Number(v).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const saveNew = async (page) => {
+    const response = await h.save(page);
+    assert.equal(response.status(), 201, await response.text());
+    return String((await response.json()).vchNo).padStart(5, '0');
+  };
+  /** Print the loaded voucher from the screen and return the document the new window opened. */
+  const printed = async (page, vchNo) => {
+    await page.getByRole('button', { name: 'New', exact: true }).click();
+    await h.loadVoucher(page, vchNo);
+    const request = page
+      .context()
+      .waitForEvent('request', (r) => /\/api\/sales\/invoice\?.*format=html/.test(r.url()), {
+        timeout: 15_000,
+      });
+    const [popup] = await Promise.all([
+      page.waitForEvent('popup'),
+      page.getByRole('button', { name: 'Print', exact: true }).click(),
+    ]);
+    const response = await page.request.get((await request).url());
+    assert.equal(response.status(), 200, await response.text());
+    const html = await response.text();
+    await popup.close();
+    return html;
+  };
+  return [
+    C(
+      'print.hsn-after-discount',
+      'T16',
+      'output',
+      'B116: TR_SALE.cs:19202 taxes (net − discount); the HSN summary prints the value taxed. 63,609 − 1,000 = 62,609 at 3% = 1,878.27 (939.135 + 939.135)',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await h.openSales(page);
+        await h.pickParty(page, PARTIES.local.code);
+        await h.fillLine(page, 0, LINE_A);
+        await h.field(page, 'Discount ₹').fill('1000');
+        const vchNo = await saveNew(page);
+        const html = await printed(page, vchNo);
+        const table = html.slice(html.indexOf('class="hsn"'), html.indexOf('class="tot"'));
+        const row =
+          /<tr><td>([^<]*)<\/td><td>([^<]*)<\/td>(?:<td>[^<]*<\/td>)*<td>([^<]*)<\/td><\/tr>/.exec(
+            table,
+          );
+        assert.ok(row, 'an HSN row');
+        assert.equal(row[2], '62,609.00', 'HSN taxable = net − discount');
+        assert.equal(row[3], '1,878.27', 'HSN tax = the bill tax');
+        return {
+          observation: `voucher ${vchNo}: HSN ${row[1]} taxable ${row[2]}, tax ${row[3]}`,
+          expected: { taxable: '62,609.00', tax: '1,878.27' },
+          output: Buffer.from(html),
+        };
+      },
+    ),
+    C(
+      'print.settlement-and-balances',
+      'T16',
+      'output',
+      "G106: the bill prints the tenders (SalesBillHzGst Cashamt, TotalRecAmt = CASH_AMT + CARD_AMT + CHQ_AMT), the balance due (BILL_OS) and the party's OpAmt / ClAmt with Cr/Dr (TR_SALE.cs:16503-16507: Sum(CR_AMT − DR_AMT) before and after the voucher; OpAmtCrDr: > 0 Cr else Dr)",
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await h.openSales(page);
+        await h.pickParty(page, PARTIES.local.code);
+        await h.fillLine(page, 0, LINE_A);
+        await h.field(page, 'Cash ₹').fill('10000');
+        const vchNo = await saveNew(page);
+        const [bill] = await ctx.rows(
+          `SELECT "AC_CODE" ac,"CASH_AMT"::float cash,"CARD_AMT"::float card,"CHQ_AMT"::float chq,
+                  "BILL_OS"::float os FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        // The party's ledger in the voucher's company, location and year before (<) and up to (<=) the voucher time
+        // (DC_Main.MsAcBal: ENTRY_TIME against the voucher's date and time); the difference is this voucher's legs.
+        const [bal] = await ctx.rows(
+          `SELECT coalesce(sum(CASE WHEN coalesce(a."ENTRY_TIME",a."VCH_DATE"::timestamp) < s."VCH_TIME"
+                    THEN coalesce(a."CR_AMT",0)-coalesce(a."DR_AMT",0) ELSE 0 END),0)::float opening,
+                  coalesce(sum(CASE WHEN coalesce(a."ENTRY_TIME",a."VCH_DATE"::timestamp) <= s."VCH_TIME"
+                    THEN coalesce(a."CR_AMT",0)-coalesce(a."DR_AMT",0) ELSE 0 END),0)::float closing,
+                  coalesce(sum(CASE WHEN a."CO_BOOK"=s."CO_BOOK" AND a."VCH_NO"=s."VCH_NO"
+                    THEN coalesce(a."CR_AMT",0)-coalesce(a."DR_AMT",0) ELSE 0 END),0)::float own
+             FROM "SL_DATA" s JOIN "AC_DATA" a ON a.tenant_id=s.tenant_id AND a."CO_CODE"=s."CO_CODE"
+                  AND a."LC_CODE"=s."LC_CODE" AND a."CO_YEAR"=s."CO_YEAR" AND a."AC_CODE"=s."AC_CODE"
+            WHERE s.tenant_id=$1 AND s."CO_BOOK"='${BOOK}' AND s."VCH_NO"=$2`,
+          vchNo,
+        );
+        const html = await printed(page, vchNo);
+        const crDr = (v) => `${money(Math.abs(v))} ${v > 0 ? 'Cr' : 'Dr'}`;
+        const round2 = (v) => Math.round(v * 100) / 100;
+        const expected = {
+          cash: money(bill.cash),
+          received: money(bill.cash + bill.card + bill.chq),
+          due: money(bill.os),
+          opening: crDr(round2(bal.opening)),
+          closing: crDr(round2(bal.closing)),
+        };
+        assert.equal(bill.cash, 10000);
+        assert.equal(
+          round2(bal.closing - bal.opening),
+          round2(bal.own),
+          'closing includes the bill',
+        );
+        assert.ok(html.includes(`<td>Cash</td><td class="r">${expected.cash}</td>`), 'cash');
+        assert.ok(
+          html.includes(`<td>Total Received</td><td class="r">${expected.received}</td>`),
+          'total received',
+        );
+        if (bill.os)
+          assert.ok(html.includes(`<td>Balance Due</td><td class="r">${expected.due}</td>`), 'due');
+        assert.ok(
+          html.includes(`<td>Opening Balance</td><td class="r">${expected.opening}</td>`),
+          `opening ${expected.opening}`,
+        );
+        assert.ok(
+          html.includes(`<td>Closing Balance</td><td class="r">${expected.closing}</td>`),
+          `closing ${expected.closing}`,
+        );
+        return {
+          observation: `voucher ${vchNo}: cash ${expected.cash}, received ${expected.received}, due ${expected.due}, opening ${expected.opening}, closing ${expected.closing}`,
+          expected,
+          output: Buffer.from(html),
+        };
+      },
+    ),
+  ];
+}

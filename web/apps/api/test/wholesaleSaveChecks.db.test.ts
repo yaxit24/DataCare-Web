@@ -253,4 +253,85 @@ describe('assertWholesaleItemCodes', () => {
     });
     expect(deleted.statusCode, deleted.body).toBe(200);
   });
+  it('G14: lists the print files, Set moves the default, and prints the ticked copies with their InVoiceType', async () => {
+    const files = () =>
+      app.inject({
+        method: 'GET',
+        url: '/wholesale-sales/print-files?coBook=WHS',
+        headers: { cookie },
+      });
+    // No PRINT_MAST row in either company: WhSalesBill, selected (TR_WH_SALE.cs:11981-11984); DUP_PRINT blank.
+    await exec(`DELETE FROM "PRINT_MAST" WHERE tenant_id=$1`, tenantId);
+    let list = await files();
+    expect(list.statusCode, list.body).toBe(200);
+    expect(list.json()).toMatchObject({
+      files: ['', 'WhSalesBill'],
+      selected: 'WhSalesBill',
+      duplicate: false,
+    });
+    const [book]: any[] = await owner.$queryRawUnsafe(
+      `SELECT "MAIN_BOOK" m, coalesce("BOOK_TYPE",'') t FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='WHS' LIMIT 1`,
+      tenantId,
+    );
+    await exec(
+      `INSERT INTO "PRINT_MAST"(tenant_id,"CO_CODE","PRINT_TYPE","PRINT_FILE","PRINT_SET_A","BOOK_TYPE")
+       VALUES ($1,'01',$2,'WhSalesBill','Y',$3),($1,'01',$2,'WhSalesBillSumm','N',$3),($1,'01','SALES','Other','Y',$3)`,
+      tenantId,
+      book.m,
+      book.t,
+    );
+    await exec(`UPDATE "CO_SET" SET "DUP_PRINT"='Y' WHERE tenant_id=$1`, tenantId);
+    list = await files();
+    expect(list.json()).toMatchObject({
+      files: ['', 'WhSalesBill', 'WhSalesBillSumm'],
+      selected: 'WhSalesBill',
+      duplicate: true,
+    });
+    const set = await app.inject({
+      method: 'POST',
+      url: '/wholesale-sales/print-files/default?coBook=WHS',
+      headers: { cookie },
+      payload: { file: 'WhSalesBillSumm' },
+    });
+    expect(set.statusCode, set.body).toBe(200);
+    expect(set.json().message).toBe('Print Report Default Set');
+    expect((await files()).json().selected).toBe('WhSalesBillSumm');
+    const created = await post(sale());
+    expect(created.statusCode, created.body).toBe(201);
+    const vchNo = String(created.json().vchNo).padStart(5, '0');
+    const printed = await app.inject({
+      method: 'GET',
+      url: `/wholesale-sales/${vchNo}/print?coBook=WHS&format=html&file=WhSalesBillSumm&copies=OD`,
+      headers: { cookie },
+    });
+    expect(printed.statusCode, printed.body).toBe(200);
+    expect(printed.headers['x-print-template']).toBe(
+      'wh-sales-bill; file=WhSalesBillSumm; default',
+    );
+    const html = printed.body;
+    const original = html.indexOf('<td>ORIGINAL</td>');
+    expect(original).toBeGreaterThan(0);
+    expect(html.indexOf('<td>DUPLICATE</td>')).toBeGreaterThan(original);
+    expect(html.match(/<div class="page">/g)?.length).toBe(2);
+    const refused = await app.inject({
+      method: 'GET',
+      url: `/wholesale-sales/${vchNo}/print?coBook=WHS&format=html&copies=OX`,
+      headers: { cookie },
+    });
+    expect(refused.statusCode).toBe(400);
+    await exec(`UPDATE "CO_SET" SET "DUP_PRINT"=NULL WHERE tenant_id=$1`, tenantId);
+    await exec(`DELETE FROM "PRINT_MAST" WHERE tenant_id=$1`, tenantId);
+    const view = await app.inject({
+      method: 'GET',
+      url: `/wholesale-sales/${vchNo}?coBook=WHS`,
+      headers: { cookie },
+    });
+    const deleted = await app.inject({
+      method: 'DELETE',
+      url: `/wholesale-sales/${vchNo}?expectedVersion=${view.json().version}`,
+      headers: { cookie },
+      payload: { book: 'WHS' } as any,
+    });
+    expect(deleted.statusCode, deleted.body).toBe(200);
+  });
 });

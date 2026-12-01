@@ -190,6 +190,35 @@ export function docShell(opts: {
 }
 
 /**
+ * B116: the HSN summary prints the value the tax was charged on, which is after the bill discount. The desktop
+ * taxes net minus discount (TR_SALE.cs:19202 `(MSG2_TOTAL[0,3] - MSG2_TOTAL[1,3]) * tax% / 100`; TR_PURC.cs the same)
+ * and spreads the header discount over the lines as `Round(line NET_AMT * DISC_AMT / NET_AMT, 2)` after save
+ * (SL_DETL.IT_DISC_AMT, TR_SALE.cs:16168-16187). Each HSN group takes its taxable share of SL_DATA.DISC_AMT (or
+ * PR_DATA.DISC_AMT), rounded to the paisa, and the last group takes the remainder, so the Taxable column adds up to
+ * NET_AMT − DISC_AMT exactly.
+ */
+function allocateHeaderDiscountToHsn(
+  hsn: Record<string, { taxable: number; cgst: number; sgst: number; igst: number }>,
+  header: any,
+): void {
+  const discount = num(header.DISC_AMT);
+  const groups = Object.values(hsn);
+  if (!discount || groups.length === 0) return;
+  const totalTaxable = groups.reduce((sum, g) => sum + g.taxable, 0);
+  let allocated = 0;
+  groups.forEach((group, index) => {
+    const share =
+      index === groups.length - 1
+        ? round(discount - allocated, 2)
+        : totalTaxable === 0
+          ? 0
+          : round((discount * group.taxable) / totalTaxable, 2);
+    group.taxable = round(group.taxable - share, 2);
+    allocated = round(allocated + share, 2);
+  });
+}
+
+/**
  * The HSN summary prints the voucher's header tax heads, split across the HSN groups (G95, G181).
  *
  * Every desktop GST bill prints the header heads and never the line halves: the sales bills `SalesBillA4Gst`,
@@ -276,6 +305,7 @@ export function gstBillBody(header: any, lines: any[]): string {
       <th>#</th><th style="width:34%">Description</th><th>HSN</th><th>Pcs</th><th>Gross Wt</th><th>Net Wt</th><th>Rate</th><th>Making</th><th>Taxable</th>
     </tr></thead><tbody>${rows || '<tr><td colspan="9" class="c">No line items</td></tr>'}</tbody>
     <tfoot><tr><td class="c" colspan="3">Total</td><td class="r">${sPcs || ''}</td><td class="r">${wt(sGwt)}</td><td class="r">${wt(sNwt)}</td><td></td><td class="r">${money(sMaking)}</td><td class="r">${money(sTaxable)}</td></tr></tfoot></table>`;
+  allocateHeaderDiscountToHsn(hsn, h);
   allocateHeaderTaxToHsn(hsn, h);
   const hsnRows = Object.entries(hsn)
     .map(

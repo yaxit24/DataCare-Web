@@ -3,6 +3,7 @@ import { decimalCellText } from '@datacare/core';
 import { insertRowTx } from '../posting/posting.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import { barTagAvailableSql } from '../shared/stockSql.js';
+import { SUB_LINE_TWIPS, TAG_LABEL_LAYOUTS, pt, type TagLabelObject } from './tagLabelLayouts.js';
 
 /**
  * Tag Print (desktop tag-label reprint): list in-stock barcoded tags (BAR_DETL, not sold) and render a
@@ -307,7 +308,7 @@ export interface PrintableTag {
   lbrAmt?: number;
   /** TAG_PRINT_DATA.KR_NAME: `@ACName` of the label files (`{TAG_PRINT_DATA.KR_NAME}`). */
   krName?: string;
-  /** CO_MAST.CO_NAME, placed by all four label files. */
+  /** CO_MAST.CO_NAME, placed by QrPrint10, BarPrint10 and GhatTagPrnt (not BarPrint13). */
   shopName?: string;
   /** ITEM_MAST.GR_CODE, placed by all four label files. */
   grCode?: string;
@@ -542,57 +543,87 @@ export function code39Svg(data: string, opts: { height?: number; narrow?: number
 
 /**
  * Render a print-ready HTML sheet of jewellery tag labels in the layout of the chosen Crystal file (QrPrint10,
- * BarPrint10, BarPrint13, GhatTagPrnt; `tagLabelFile`). Every file places the karigar, the shop, the purity group, the
- * item code and tag, the weights and the labour line; the files differ in the `L.` line (BarPrint13), the `*tag*`
- * barcode text, the QR picture (QrPrint10) and the SubTagPrint lines. None places the hallmark id, so none is printed.
+ * BarPrint10, BarPrint13, GhatTagPrnt; `tagLabelFile`). G29: every object sits at the Crystal file's position and
+ * size, in its font size and weight (`TAG_LABEL_LAYOUTS`, from extraction_output/rpt_xml/<file>.xml), one label per
+ * Detail section down an A4 page with the file's margins, and each object's suppress condition applies. None of the
+ * files places the hallmark id or (with a non-zero width) the item code, so neither is printed.
  */
 export function renderTagLabels(tags: PrintableTag[], labelSkip = 0, file?: string): string {
   const layout = tagLabelFile(file);
+  const place = TAG_LABEL_LAYOUTS[layout.name] ?? TAG_LABEL_LAYOUTS.BarPrint10!;
+  const labelStyle = `style="height:${pt(place.height)}"`;
   // Blank stickers before the first real label, so a part-used sheet can be reused. Eleven TR_* forms plus
   // UT_TAG_PRINT expose this as `nLableSkip`; the desktop stages placeholder rows with IT_CODE='00'
   // (TR_TAG_OPBL.cs:11485-11492). The count uses .NET banker's rounding, so 2.5 skips 2, not 3.
   const skip = Math.max(0, roundHalfEven(Number(labelSkip) || 0, 0));
   const blanks = Array.from(
     { length: skip },
-    () => '<div class="lbl blank" aria-hidden="true"></div>',
+    () => `<div class="lbl blank" aria-hidden="true" ${labelStyle}></div>`,
   ).join('');
+  const box = (o: TagLabelObject) =>
+    `style="top:${pt(o.top)};left:${pt(o.left)};width:${pt(o.width)};height:${pt(o.height)}` +
+    (o.size ? `;font-size:${o.size}pt;font-weight:${o.bold ? 700 : 400}` : '') +
+    (o.size ? `;text-align:${o.align ?? 'left'}` : '') +
+    '"';
   const cells = tags
     .map((t) => {
       const lines = tagLabelLines(t);
-      const barcode =
-        layout.qr && t.qrSvg
-          ? `<div class="qr" data-qr="${esc(t.tagNo)}">${t.qrSvg}</div>`
-          : `<div class="bcode">${code39Svg(t.tagNo, { height: 26 })}</div>`;
-      const subs = layout.subReport
-        ? (t.subLines ?? []).map((l) => `<div class="row sub">${esc(l)}</div>`).join('')
-        : '';
-      return `
-    <div class="lbl" data-file="${esc(layout.name)}">
-      ${barcode}
-      ${layout.barcodeText ? `<div class="bcnum">${esc(lines.barcodeText)}</div>` : `<div class="bcnum">${esc(t.tagNo)}</div>`}
-      <div class="row"><b>${esc(t.itCode)}</b>${t.designNo ? ' · ' + esc(t.designNo) : ''}${t.pcs > 1 ? ' · ' + t.pcs + ' pc' : ''}${t.touch ? ' · ' + t.touch + '%' : ''}</div>
-      <div class="row">${esc(t.grCode ?? '')}</div>
-      <div class="row">${esc(t.krName ?? '')}</div>
-      <div class="row">${esc(t.shopName ?? '')}</div>
-      <div class="row">${esc(lines.gross)}</div>
-      <div class="row">${esc(lines.net)}</div>
-      ${layout.lessWt ? `<div class="row">${esc(lines.less)}</div>` : ''}
-      ${lines.labour ? `<div class="row">${esc(lines.labour)}</div>` : ''}
-      ${subs}
-    </div>`;
+      const suppressed = (o: TagLabelObject) =>
+        (o.suppress === 'nwt' && !(Number(t.netWt) || 0)) ||
+        (o.suppress === 'pcs' && !(Number(t.pcs) || 0)) ||
+        (o.suppress === 'tag' && !t.tagNo);
+      const content = (o: TagLabelObject): string => {
+        switch (o.field) {
+          case 'tagNo':
+            return esc(t.tagNo);
+          case 'gross':
+            return esc(lines.gross);
+          case 'net':
+            return esc(lines.net);
+          case 'less':
+            return esc(lines.less);
+          case 'labour':
+            return esc(lines.labour);
+          case 'krName':
+            return esc(t.krName ?? '');
+          case 'shopName':
+            return esc(t.shopName ?? '');
+          case 'grCode':
+            return esc(t.grCode ?? '');
+          case 'text':
+            return esc(o.text ?? '');
+          // `*TAG_NO*` in the 3-of-9 font is the bars themselves; the text stays in the markup, not on the label.
+          case 'barcode':
+            return `${code39Svg(t.tagNo, { height: Math.round(o.height / 15) })}<span class="bctext">${esc(lines.barcodeText)}</span>`;
+          case 'qr':
+            return t.qrSvg ? `<div class="qr" data-qr="${esc(t.tagNo)}">${t.qrSvg}</div>` : '';
+          case 'sub':
+            return (t.subLines ?? [])
+              .map((l) => `<div class="sl" style="height:${pt(SUB_LINE_TWIPS)}">${esc(l)}</div>`)
+              .join('');
+        }
+      };
+      const objects = place.objects
+        .filter((o) => !suppressed(o))
+        .map((o) => `<div class="o ${o.field}" ${box(o)}>${content(o)}</div>`)
+        .join('');
+      return `<div class="lbl" data-file="${esc(layout.name)}" ${labelStyle}>${objects}</div>`;
     })
     .join('');
+  const [mt, mr, mb, ml] = place.margins;
   return `<!doctype html><html><head><meta charset="utf-8"><title>Tag Labels (${tags.length})</title>
     <style>
       *{box-sizing:border-box;font-family:Arial,Helvetica,sans-serif}
-      body{margin:8px}
-      .sheet{display:flex;flex-wrap:wrap;gap:6px}
-      .lbl{width:150px;border:1px solid #999;border-radius:4px;padding:6px 8px;font-size:11px}
-      .bcode{height:26px;margin:1px 0}
-      .qr{width:56px;height:56px;margin:1px auto}
-      .qr svg{width:100%;height:100%}
-      .bcnum{font-weight:700;font-size:12px;letter-spacing:1px;text-align:center;margin-bottom:2px}
-      .row{line-height:1.35}
+      @page{size:A4;margin:${pt(mt)} ${pt(mr)} ${pt(mb)} ${pt(ml)}}
+      body{margin:0}
+      .sheet{display:flex;flex-direction:column}
+      .lbl{position:relative;width:100%;overflow:hidden;break-inside:avoid}
+      .o{position:absolute;overflow:hidden;white-space:nowrap;line-height:1.15}
+      .o svg{display:block}
+      .sl{font-size:6pt;line-height:7.5pt}
+      .qr,.qr svg{width:100%;height:100%}
+      .bctext{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+      @media screen{body{margin:${pt(mt)} ${pt(mr)} 0 ${pt(ml)}}.lbl{outline:1px dashed #bbb}}
       @media print{.noprint{display:none}}
     </style></head><body>
     <div class="noprint" style="margin-bottom:8px"><button onclick="window.print()">Print</button> ${tags.length} label(s)</div>

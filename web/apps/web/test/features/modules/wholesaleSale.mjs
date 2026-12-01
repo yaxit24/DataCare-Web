@@ -130,6 +130,20 @@ async function seedTag(ctx, { net = 10, touch = 91.6, lbrRate = 0, stones = [] }
   return { tag, srno, net, fine };
 }
 
+/**
+ * Print the loaded voucher: the screen's Print opens the Print Menu (MS_PRINT, TR_WH_SALE.cs:13667) and its Print
+ * opens the bill (G14). Returns the bill's window.
+ */
+async function printFromMenu(page) {
+  await page.getByRole('button', { name: 'Print', exact: true }).click();
+  const menu = page.getByRole('dialog', { name: 'Print Menu' });
+  const [doc] = await Promise.all([
+    page.waitForEvent('popup'),
+    menu.getByRole('button', { name: 'Print', exact: true }).click(),
+  ]);
+  return doc;
+}
+
 /** Type into a picker, wait for the code in its list, and take it with Enter (the desktop's F1 help). */
 async function pick(page, label, code) {
   const input = page.getByLabel(label, { exact: true });
@@ -1580,7 +1594,14 @@ export const wholesaleSale = {
         assert.equal(response.status(), 201, await response.text());
         const print = page.getByRole('button', { name: 'Print', exact: true });
         assert.equal(await print.count(), 1, 'a saved Wh Sales voucher offers Print');
-        const [doc] = await Promise.all([page.waitForEvent('popup'), print.click()]);
+        // G14: Print opens the Print Menu (MS_PRINT, TR_WH_SALE.cs:13667), Original ticked; its Print prints it.
+        await print.click();
+        const menu = page.getByRole('dialog', { name: 'Print Menu' });
+        assert.equal(await menu.getByLabel('Original').isChecked(), true);
+        const [doc] = await Promise.all([
+          page.waitForEvent('popup'),
+          menu.getByRole('button', { name: 'Print', exact: true }).click(),
+        ]);
         // openDocument opens a blank window, checks the session, then navigates it to the bill.
         await doc.waitForURL(/\/api\/wholesale-sales\/\d+\/print/);
         await doc.waitForLoadState();
@@ -1599,7 +1620,8 @@ export const wholesaleSale = {
           'Purchase Amt',
           'Sales Amt',
           'Kasar Fine',
-          'ESTIMATE',
+          // InVoiceType = 'ORIGINAL' for the Original copy (TR_WH_SALE.cs:13824-13826).
+          'ORIGINAL',
         ];
         for (const expected of shows) assert(body.includes(expected), `the bill shows ${expected}`);
         assert.equal(await doc.title(), bookName, 'the bill is titled with the book name');
@@ -1608,6 +1630,109 @@ export const wholesaleSale = {
           expected: { title: bookName, shows },
           output: Buffer.from(body),
         };
+      },
+    ),
+    C(
+      'output.print-file-choice',
+      'T16',
+      'output',
+      "G14: PrintVchSet (TR_WH_SALE.cs:11929-11990) lists the book's PRINT_MAST files with the PRINT_SET_A 'Y' one selected; Set (:17401-17410) moves the default and says \"Print Report Default Set\"; Print opens MS_PRINT with Duplicate ticked when CO_SET.DUP_PRINT = 'Y' (MS_PRINT.cs:389-396) and prints the chosen file once per ticked copy as ORIGINAL and DUPLICATE (:13822-13838)",
+      async (ctx) => {
+        const [book] = await ctx.rows(
+          `SELECT "MAIN_BOOK" m, coalesce("BOOK_TYPE",'') t FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' ORDER BY row_id LIMIT 1`,
+        );
+        const marks = async () =>
+          (
+            await ctx.rows(
+              `SELECT "PRINT_FILE" f,"PRINT_SET_A" a FROM "PRINT_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01'
+                 AND "PRINT_TYPE"=$2 AND coalesce("BOOK_TYPE",'')=$3 ORDER BY "PRINT_FILE"`,
+              book.m,
+              book.t,
+            )
+          ).map((r) => `${r.f}:${r.a}`);
+        const clear = () =>
+          ctx.owner.$executeRawUnsafe(
+            `DELETE FROM "PRINT_MAST" WHERE tenant_id=$1 AND "PRINT_TYPE"=$2 AND coalesce("BOOK_TYPE",'')=$3`,
+            ctx.tenantId,
+            book.m,
+            book.t,
+          );
+        const [{ dup }] = await ctx.rows(
+          `SELECT "DUP_PRINT" dup FROM "CO_SET" WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+        );
+        await clear();
+        for (const [file, flag] of [
+          ['WhSalesBill', 'Y'],
+          ['WhSalesBillSumm', 'N'],
+        ])
+          await ctx.owner.$executeRawUnsafe(
+            `INSERT INTO "PRINT_MAST"(tenant_id,"CO_CODE","PRINT_TYPE","PRINT_FILE","PRINT_SET_A","BOOK_TYPE")
+             VALUES ($1,'01',$2,$3,$4,$5)`,
+            ctx.tenantId,
+            book.m,
+            file,
+            flag,
+            book.t,
+          );
+        await ctx.owner.$executeRawUnsafe(
+          `UPDATE "CO_SET" SET "DUP_PRINT"='Y' WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+          ctx.tenantId,
+        );
+        try {
+          const t = await seedTag(ctx);
+          const { page } = await open(ctx);
+          const response = await sell(page, { tag: t.tag, cutFine: t.fine, cash: 59540 });
+          assert.equal(response.status(), 201, await response.text());
+          const select = page.getByRole('combobox', { name: 'Print file', exact: true });
+          for (let i = 0; i < 50 && (await select.inputValue()) !== 'WhSalesBill'; i++)
+            await page.waitForTimeout(100);
+          const options = await select
+            .locator('option')
+            .evaluateAll((all) => all.map((o) => o.value));
+          assert.deepEqual(options, ['', 'WhSalesBill', 'WhSalesBillSumm']);
+          assert.equal(await select.inputValue(), 'WhSalesBill', 'the default file is selected');
+          await select.selectOption('WhSalesBillSumm');
+          await page.getByRole('button', { name: 'Set', exact: true }).click();
+          await page.getByText('Print Report Default Set', { exact: true }).waitFor();
+          assert.deepEqual(await marks(), ['WhSalesBill:N', 'WhSalesBillSumm:Y']);
+          await page.getByRole('button', { name: 'Print', exact: true }).click();
+          const menu = page.getByRole('dialog', { name: 'Print Menu' });
+          assert.equal(await menu.getByLabel('Duplicate').isChecked(), true, 'DUP_PRINT ticks it');
+          const request = page
+            .context()
+            .waitForEvent('request', (r) => /\/api\/wholesale-sales\/\d+\/print\?/.test(r.url()));
+          const [popup] = await Promise.all([
+            page.waitForEvent('popup'),
+            menu.getByRole('button', { name: 'Print', exact: true }).click(),
+          ]);
+          const url = new URL((await request).url());
+          assert.equal(url.searchParams.get('copies'), 'OD');
+          assert.equal(url.searchParams.get('file'), 'WhSalesBillSumm');
+          const document = await page.request.get(url.toString());
+          const html = await document.text();
+          await popup.close();
+          assert.equal(document.status(), 200, html.slice(0, 200));
+          // WhSalesBillSumm has no web template yet: it prints the WhSalesBill layout and says so.
+          assert.match(
+            document.headers()['x-print-template'] ?? '',
+            /file=WhSalesBillSumm; default/,
+          );
+          assert.ok(
+            html.indexOf('ORIGINAL') >= 0 && html.indexOf('DUPLICATE') > html.indexOf('ORIGINAL'),
+          );
+          return {
+            observation: `options ${options.join('|')}; Set moved the default; one document with ORIGINAL then DUPLICATE`,
+            expected: { options, marks: ['WhSalesBill:N', 'WhSalesBillSumm:Y'], copies: 'OD' },
+            output: Buffer.from(html),
+          };
+        } finally {
+          await clear();
+          await ctx.owner.$executeRawUnsafe(
+            `UPDATE "CO_SET" SET "DUP_PRINT"=$2 WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+            ctx.tenantId,
+            dup,
+          );
+        }
       },
     ),
     C(
@@ -2594,10 +2719,7 @@ export const wholesaleSale = {
         const { page } = await open(ctx);
         const created = await looseSale(page);
         assert.equal(created.status(), 201, await created.text());
-        const [doc] = await Promise.all([
-          page.waitForEvent('popup'),
-          page.getByRole('button', { name: 'Print', exact: true }).click(),
-        ]);
+        const doc = await printFromMenu(page);
         await doc.waitForURL(/\/api\/wholesale-sales\/\d+\/print/);
         await doc.waitForLoadState();
         const body = ((await doc.textContent('body')) ?? '').replace(/\s+/g, ' ');
@@ -2629,10 +2751,7 @@ export const wholesaleSale = {
           },
         });
         assert.equal(created.status(), 201, await created.text());
-        const [doc] = await Promise.all([
-          page.waitForEvent('popup'),
-          page.getByRole('button', { name: 'Print', exact: true }).click(),
-        ]);
+        const doc = await printFromMenu(page);
         await doc.waitForURL(/\/api\/wholesale-sales\/\d+\/print/);
         await doc.waitForLoadState();
         const body = ((await doc.textContent('body')) ?? '').replace(/\s+/g, ' ');

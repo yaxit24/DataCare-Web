@@ -20,6 +20,9 @@ export const WHOLESALE_FORM_ROUTES: ReadonlyArray<readonly [string, readonly str
       'GET /wholesale-sales/help/quotations',
       'GET /wholesale-sales/quotation-import',
       'POST /wholesale-sales/touch',
+      // WP-P1 (G14): PrintVchSet's file list (TR_WH_SALE.cs:11929-11990) and BtnTagSet_Click's Set (:17401-17410).
+      'GET /wholesale-sales/print-files',
+      'POST /wholesale-sales/print-files/default',
     ],
   ],
   [

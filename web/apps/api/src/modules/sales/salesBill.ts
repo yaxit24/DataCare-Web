@@ -2,6 +2,7 @@ import { salePartyBalancesTx } from './salePrintChoice.js';
 import { formatDesktopDate } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
 import { docShell, gstBillBody, billFooter, type DocMeta } from '../documents/docChrome.js';
+import { saleSettlementHtml } from '../documents/saleSettlement.js';
 import {
   documentCompanyTx,
   documentPartyTx,
@@ -79,12 +80,6 @@ export function salesBillHtml(header: any, lines: any[], ctx: SalesBillCtx = {})
     { k: 'Bill No', v: String(h.BILL_NO || h.VCH_NO || '') },
     { k: 'Date', v: vchDate },
     { k: 'Book / Vch', v: `${h.CO_BOOK ?? ''} / ${h.VCH_NO ?? ''}` },
-    ...(ctx.balances
-      ? [
-          { k: 'Opening Bal', v: ctx.balances.opAmt.toFixed(2) },
-          { k: 'Closing Bal', v: ctx.balances.clAmt.toFixed(2) },
-        ]
-      : []),
   ];
 
   const mob = h.MOBILE ?? p.AC_MOBILE;
@@ -107,7 +102,8 @@ export function salesBillHtml(header: any, lines: any[], ctx: SalesBillCtx = {})
       state: p.AC_STATE,
     },
     meta,
-    body: gstBillBody(h, lines),
+    // G106: settlement lines and the Cr/Dr opening and closing balance below the totals.
+    body: gstBillBody(h, lines) + saleSettlementHtml(h, ctx.balances),
     footer: billFooter(
       ctx.company,
       ctx.fallbackName,
