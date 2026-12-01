@@ -33,6 +33,8 @@ web version that suits a shared server; features no Lite business can reach are 
 | Year Create session       | After a year is created the desktop says "Now ReOpen Sofware..." and the program must be restarted (`MS_YEAR.cs:1361-1397`) | The message stays and a "Switch to <year>" button moves the session into the new year, with the same call as the shell's year box | Restarting is an offline-program mechanic (Q11 default, U19) |
 | Wh Sales approval and quotation books | The save bills approval lines only on book `'018'` (`TR_WH_SALE.cs:13343`); the "Q" help reads book `'434'` (`:17440`); the quotation's `RATE_CUT_DATA`, `RATE_CUT_ISU` and `SL_IDTL` rows are deleted after the sale's transaction commits (`:13359-13365`) | Approval lines of any `APR ISU` book and quotations of any `WH QUOT` book; the quotation is deleted inside the sale's transaction, `RATE_CUT_REC` included; an approval-imported tag must still be open and belong to the bill's party | Web companies number their books themselves (`seedCompany.ts`: `TUR`, `WHQ`); one transaction leaves no orphan rows and no half-consumed quotation (WP-T4: G11, G13) |
 | Wh Sales order and approval links on bookings | `TR_WH_SALE` never touches `BUL_DATA` | The web's booking draw-down on the same engine skips lines whose `ISU_*` names a `SALES ORDER` or `APR ISU` book | Those lines name an order or an approval, not a booking (WP-T4: B05, G11) |
+| Ledger Report voucher zoom | A double click on a Detail or Voucher Summary row opens the entry form of about 55 book families (`RP_LEDR.cs:10667-11100`) | Seven families open (Sales, Sales Return, Purchase, Purchase Return, Purchase HM, Fine Jv, Tag Transfer); the others open nothing, with no message, until their screen reads the voucher address | A screen that cannot open a voucher by number would open an empty form (WP-R1: G51, G110) |
+| Tag Stock Location box | `tLcCode` shows when `MsLcBoxShow` is set: edition E, several locations, signed in at the head office (`RP_TAG.cs:3311`, `MS_OPNCOMP.cs:1417-1428`) | Never shown; the report is of the session location | Lite and Basic never set it; the old box leaked the code `scope-mismatch` when a code was typed (WP-R1: U128) |
 
 ## Wh Sales interest fine and silver cut
 
@@ -358,3 +360,49 @@ entry on a T book while the bill has a tax. The deliberate differences:
 - **No list yet.** A new bill holds no tax until the book's list answers (`GET /sales/taxes`); when the list cannot be
   read the page says why and the bill stays without tax. The desktop reads `TAX_MAST` directly in CLEAR_DATA, so it
   has no such state.
+
+## Ledger Report, Stock Report and Tag Stock (WP-R1)
+
+**Ledger Report (`RP_LEDR`).**
+
+- *Summary window.* The desktop's account summary reads no date box: it sums every leg dated up to today
+  (`MsSysDate`), or those before the year opening with "Opning Balance" (`RP_LEDR.cs:6408`, `:6417`, `:6426`). The
+  web opens with From = the year opening and To = today (`:4595-4596`, from `GET /reports/account-ledger/defaults`)
+  and keeps To as the summary's "as of" date, so a past balance can be read; with the defaults the figures are the
+  desktop's. "Opning Balance" uses the From the operator typed, and the year opening when there is none.
+- *Voucher zoom.* Double click on a row opens its voucher where the web screen can open a voucher by number
+  (`?vchNo=&coBook=`, Fine Jv `?vch=&book=`): Sales, Sales Return, Purchase, Purchase Return, Purchase HM, Fine Jv and
+  Tag Transfer. Other families open nothing and say nothing (G110). Enter on a focused row does the same, a keyboard
+  addition. The desktop text "This Is a Opening Ledger Voucher You Cant Zoom ...." (`:10665`) belongs to a test,
+  `Len(vch) < "00000"`, that can never be true, so it is not ported; the Op Balance row simply opens nothing.
+- *Not offered in Lite.* Balance Type (a box with the one item `Dr`), Half Month Show and the OP_LDR opening-ledger
+  union belong to Debit Ageing, which the desktop hides in Lite and Basic (`:4587-4589`); the web hides it the same
+  way (N255), so the three have no screen to sit on. The Gold Col Show box appears for silver companies only
+  (`CO_MAST.METAL_TYPE`, `:4555-4558`).
+- *Remark.* The desktop picks the first remark of the book and number with no year (`:6894`, `:7178-7181`). The web
+  reads every year in one database, so the first remark is taken within the voucher's own year and location.
+- *Date column.* Detail and Voucher Summary show the voucher date; the desktop shows the date part of `ENTRY_TIME`
+  (`:7123`, `:7863`). They agree for an entry made on its voucher date; the period filter and the order are the same.
+- *Closing tiles.* The four tiles over the grid are a web addition; they read the size with Cr or Dr, as the grid's
+  Cr/Dr columns do (`:7038-7042`).
+
+**Tag Stock (`RP_TAG`).**
+
+- *Counter print* (`BtnDelete_Click`, `:3254-3330`). The question text, the two templates and the title are the
+  desktop's. The extracted layouts (`web/apps/api/report-specs/CntrTagStkRpt.spec.json`, `web/apps/api/report-specs/CntrTagSumRpt.spec.json`) give the
+  columns, the groups (counter, product, item) and the sums, but not Crystal's suppress flags; that the summary leaves
+  the tag lines and item footers out is **inferred** from its product sums moving to the product header. The Print
+  right is required (the desktop's button does not test it). Offered for Tag Wise, like Summ.
+- *Checks.* Zero Tag Id (`:10169-10185`) and Tag Less 2 Time (`:3154-3262`) sit in the desktop's difference panel, which
+  a double click on the bottom panel reveals (`:9650-9660`); the web has a Checks button. Both are lists: the panel's
+  repair button and its other check boxes are not part of this work. A row that fits both arms of the Zero Tag Id
+  query is listed once (the desktop's UNION ALL lists it twice).
+
+**Stock Report (`RP_STOCK`).**
+
+- *LC box and EMP ISU adjustment.* The box shows only with `MsLcBoxShow` (edition E, head office), so it does not arise
+  in Lite. The print's EMP ISU branch (`:4041-4046`) runs when `APR_DETL` holds `EMP ISU` rows not yet received; the
+  web writes none and Lite has no Stock Isu menu, so the branch cannot trigger.
+- *Print content.* The title per dimension is the desktop's (`:4029-4051`); the PDF carries the on-screen grid. The
+  desktop's reports print Op / In / Out / Cl. Pcs and Net grouped by main group; their group and suppress definitions
+  are not in the repository (G112).
