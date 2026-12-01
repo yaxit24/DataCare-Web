@@ -1,5 +1,31 @@
 import assert from 'node:assert/strict';
 import { FIXTURE_MANIFEST, PARTIES, USERS } from '../fixtures/catalogue.mjs';
+import {
+  BOOK,
+  DATE_OUTSIDE_YEAR_MESSAGE,
+  as,
+  C,
+  withDirection,
+  openContra,
+  pickAccount,
+  fillRow,
+  save,
+  enter,
+  contraRows,
+  legs,
+  counts,
+  balance,
+  yearOf,
+  shift,
+  dmy,
+  recentRow,
+  loadFromList,
+  deleteLoaded,
+  deleteFromList,
+  trySave,
+  DEPOSIT,
+} from './contraEntryShared.mjs';
+import { directionCases } from './contraEntryDirection.mjs';
 
 /**
  * Feature: Transaction → Contra Entry (desktop TR_CONTRA, web /txn/contra).
@@ -12,198 +38,12 @@ import { FIXTURE_MANIFEST, PARTIES, USERS } from '../fixtures/catalogue.mjs';
  *   STR(SR_NO)+'02' for a debit, the counter-account in LD_CODE.
  * - Save refuses unequal totals with "You Cant Save This Voucher Becouse Cr Value and Dr Value is not same...."
  *   (TR_CONTRA.cs:2694); delete asks "Are You Sure To Delete This Voucher now?" (:2959).
+ * - Contra_Ledr inserts those legs only WHERE B.MAIN_BOOK = 'CONTRA' AND B.BOOK_INOUT = 'O' (Ac_Ledr.cs:842, :844),
+ *   while Contra_Rojmel (Ac_Rojmel.cs:336-340) has no BOOK_INOUT condition (B108). The catalogue's CON is seeded inward,
+ *   as the desktop's own default Contra book is (MS_UPDATE.cs:19789), so every case runs under the direction it names:
+ *   the cases that read the ledger run on an outward book, the B108 cases on an inward one.
+ * - TR_CONTRA_KeyPress (TR_CONTRA.cs:2621-2633) upper-cases every typed key and swallows the apostrophe (U107).
  */
-const BOOK = 'CON';
-const DATE_OUTSIDE_YEAR_MESSAGE =
-  'You Cant Save Entry Because Voucher Date Not In Current Year... Please Change Date...';
-const as = (user, slot) => ({
-  user,
-  slot,
-  get password() {
-    return process.env.FEATURE_E2E_PASSWORD;
-  },
-});
-const C = (id, group, kind, source, run, extra = {}) => ({
-  id: `contra.${id}`,
-  group,
-  kind,
-  source,
-  applicable: true,
-  requiredEvidence:
-    kind === 'mutation'
-      ? ['browser', 'expected', 'database', 'downstream']
-      : kind === 'refusal'
-        ? ['browser', 'expected', 'database']
-        : kind === 'output'
-          ? ['browser', 'expected', 'output']
-          : ['browser', 'expected'],
-  run,
-  ...extra,
-});
-const pending = (name, group, reason) => ({
-  ...C(`${name}.pending`, group, 'read-only', `Playbook ${group}`, async () => ({})),
-  blocked: reason,
-});
-
-async function openContra(page) {
-  await page.goto('/txn/contra');
-  await page
-    .getByRole('heading', { name: /Contra/ })
-    .first()
-    .waitFor();
-  const book = page.getByRole('combobox', { name: 'Configured book', exact: true });
-  for (let i = 0; i < 50 && !(await book.inputValue()); i++) await page.waitForTimeout(100);
-}
-async function pickAccount(page, row, code) {
-  const picker = page.getByLabel(`Account row ${row}`, { exact: true });
-  await picker.fill(code);
-  const exact = picker.locator('xpath=..').getByText(code, { exact: true }).first();
-  await exact.waitFor();
-  await exact.dispatchEvent('mousedown');
-}
-/** Fill grid row `row` (1-based): Dr/Cr, account and amount; adds the row when it does not exist yet. */
-async function fillRow(page, row, { crdr, account, amount }) {
-  if (!(await page.getByLabel(`Account row ${row}`, { exact: true }).count()))
-    await page.getByRole('button', { name: '+ Add line', exact: true }).click();
-  // TR_CONTRA.cs:1538, :1630: only row 1 takes a side; every later row is read-only and opposite.
-  const side = page.getByLabel(`Dr/Cr row ${row}`, { exact: true });
-  if (row === 1) await side.selectOption(crdr);
-  else assert.equal(await side.inputValue(), crdr, `row ${row} side`);
-  await pickAccount(page, row, account);
-  await page.getByLabel(`Amount row ${row}`, { exact: true }).fill(String(amount));
-}
-async function save(page, label = 'Save Contra') {
-  const [response] = await Promise.all([
-    page.waitForResponse(
-      (r) =>
-        /\/api\/contra(\/|$)/.test(new URL(r.url()).pathname) &&
-        ['POST', 'PUT'].includes(r.request().method()),
-    ),
-    page.getByRole('button', { name: label, exact: true }).click(),
-  ]);
-  return response;
-}
-async function enter(page, rows) {
-  await openContra(page);
-  for (const [i, row] of rows.entries()) await fillRow(page, i + 1, row);
-  const response = await save(page);
-  assert.equal(response.status(), 201, await response.text());
-  return String((await response.json()).vchNo).padStart(5, '0');
-}
-const contraRows = (ctx, vchNo) =>
-  ctx.rows(
-    `SELECT "SR_NO"::int sr,"LDR_TYPE" ldr,"CRDR_TYPE" crdr,"AC_CODE" ac,"LD_CODE" ld,"DR_AMT"::float dr,"CR_AMT"::float cr
-       FROM "CONTRA_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2 ORDER BY "SR_NO"`,
-    vchNo,
-  );
-const legs = (ctx, vchNo) =>
-  ctx.rows(
-    `SELECT right("LEDR_KEY",2) code,trim(substr("LEDR_KEY",length("LEDR_KEY")-11,10)) sr,"AC_CODE" ac,"LD_CODE" ld,
-            "DR_AMT"::float dr,"CR_AMT"::float cr
-       FROM "AC_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2 ORDER BY "LEDR_KEY"`,
-    vchNo,
-  );
-
-const counts = async (ctx) =>
-  (
-    await ctx.rows(
-      `SELECT (SELECT count(DISTINCT "VCH_NO") FROM "CONTRA_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}')::int vch,
-              (SELECT count(*) FROM "AC_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}')::int ac`,
-    )
-  )[0];
-const balance = async (ctx, ac) =>
-  (
-    await ctx.rows(
-      `SELECT round(coalesce(sum(coalesce("DR_AMT",0)-coalesce("CR_AMT",0)),0)::numeric,2)::float n
-         FROM "AC_DATA" WHERE tenant_id=$1 AND btrim("AC_CODE")=$2`,
-      ac,
-    )
-  )[0].n;
-const yearOf = async (ctx) =>
-  (
-    await ctx.rows(
-      `SELECT left("OP_DATE"::text,10) op,"CL_DATE"::date::text cl FROM "YEAR_MAST"
-        WHERE tenant_id=$1 AND "CO_CODE"='01' ORDER BY "OP_DATE" DESC LIMIT 1`,
-    )
-  )[0];
-const shift = (iso, days) => {
-  const d = new Date(`${iso}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-};
-const dmy = (iso) => iso.split('-').reverse().join('/');
-const recentRow = async (page, vchNo) => {
-  // A save returns before the screen is done with it: it still prints the voucher (TR_CONTRA.cs:2902) and reloads
-  // the list. Wait until the Save button is enabled again, then open the list and confirm it is open.
-  await page.locator('button[data-save-mnemonic]:enabled').waitFor();
-  const opened = page.getByRole('button', { name: '▾ Recent vouchers', exact: true });
-  const closed = page.getByRole('button', { name: '▸ Recent vouchers', exact: true });
-  await opened.or(closed).waitFor();
-  for (let i = 0; i < 3 && !(await opened.isVisible()); i++) {
-    if (await closed.isVisible()) await closed.click();
-    await opened.waitFor({ timeout: 2_000 }).catch(() => {});
-  }
-  await opened.waitFor({ timeout: 1_000 });
-  // The list loads once when it opens. A load that fails under a busy database (the read's 2 s start wait, 503
-  // transaction-timeout) leaves its message and no rows, and the list never retries by itself; the operator presses
-  // Refresh. Do the same, then read the row the page shows.
-  const cell = page.getByRole('cell', { name: vchNo, exact: true }).last();
-  const panel = opened.locator('xpath=ancestor::div[contains(@class,"panel")][1]');
-  for (let i = 0; i < 6 && !(await cell.isVisible()); i++) {
-    if (
-      await cell.waitFor({ timeout: 4_000 }).then(
-        () => true,
-        () => false,
-      )
-    )
-      break;
-    await panel.getByRole('button', { name: 'Refresh', exact: true }).click();
-  }
-  if (!(await cell.isVisible()))
-    throw new Error(
-      `voucher ${vchNo} is not in the recent list: ${(await panel.innerText()).slice(0, 1500)}`,
-    );
-  return cell.locator('xpath=..');
-};
-const loadFromList = async (page, vchNo) => {
-  const row = await recentRow(page, vchNo);
-  await row.getByRole('button', { name: 'Load' }).click();
-  await page.getByRole('button', { name: `Update #${vchNo}`, exact: true }).waitFor();
-};
-const deleteLoaded = async (page, vchNo) => {
-  const [response] = await Promise.all([
-    page.waitForResponse(
-      (r) =>
-        new URL(r.url()).pathname === `/api/contra/${vchNo}` && r.request().method() === 'DELETE',
-    ),
-    page.locator('form').getByRole('button', { name: 'Delete', exact: true }).click(),
-  ]);
-  return response;
-};
-/** A delete carries the voucher version, so it is done from the opened voucher (D7), as the desktop does. */
-const deleteFromList = async (page, vchNo) => {
-  await loadFromList(page, vchNo);
-  return deleteLoaded(page, vchNo);
-};
-/** Clicks Save and reports the response, or null when the screen sent nothing within 4 s. */
-const trySave = async (page) => {
-  const response = page
-    .waitForResponse(
-      (r) =>
-        /\/api\/contra(\/|$)/.test(new URL(r.url()).pathname) &&
-        ['POST', 'PUT'].includes(r.request().method()),
-      { timeout: 4000 },
-    )
-    .catch(() => null);
-  const button = page.getByRole('button', { name: 'Save Contra', exact: true });
-  if (await button.isEnabled()) await button.click();
-  return response;
-};
-const DEPOSIT = [
-  { crdr: 'DR', account: 'BANK', amount: 12345.67 },
-  { crdr: 'CR', account: 'CASH', amount: 12345.67 },
-];
-
 export const contraEntry = {
   feature: 'contra',
   title: 'Transaction → Contra Entry (TR_CONTRA)',
@@ -218,7 +58,12 @@ export const contraEntry = {
     'web/apps/api/src/modules/finance/acBalance.ts',
     'web/apps/web/components/AcBalanceLabel.tsx',
     'web/apps/web/lib/acBalance.ts',
+    'web/apps/web/lib/contraKeys.ts',
+    'web/apps/api/src/modules/vouchers/list.ts',
     'web/apps/web/test/features/modules/contraEntry.mjs',
+    'web/apps/api/src/modules/finance/contraLedger.ts',
+    'web/apps/web/test/features/modules/contraEntryDirection.mjs',
+    'web/apps/web/test/features/modules/contraEntryShared.mjs',
   ],
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: { companySettings: 'catalogue defaults; no setting is changed' },
@@ -354,13 +199,9 @@ export const contraEntry = {
           { crdr: 'DR', account: 'BANK', amount: 1200 },
           { crdr: 'CR', account: 'CASH', amount: 1200 },
         ]);
-        await page.getByRole('button', { name: '▸ Recent vouchers', exact: true }).click();
-        await page
-          .locator('table.grid tr', { hasText: vchNo })
-          .last()
-          .getByRole('button', { name: 'Load' })
-          .click();
-        await page.getByRole('button', { name: `Update #${vchNo}`, exact: true }).waitFor();
+        // loadFromList waits for the save to finish (it prints and reloads the list) and opens the list; a click made the
+        // moment the save returns can land while the screen is still busy and leave the list closed.
+        await loadFromList(page, vchNo);
         assert.equal(await page.getByLabel('Amount row 2', { exact: true }).inputValue(), '1200');
         await page.getByLabel('Amount row 1', { exact: true }).fill('1500');
         await page.getByLabel('Amount row 2', { exact: true }).fill('1500');
@@ -1344,7 +1185,11 @@ export const contraEntry = {
           'DrAmt',
           '',
         ]);
-        const mine = page.locator('[data-f1-list] tbody tr', { hasText: vchNo });
+        // By the Vch No cell, not the row text: the number and the date run together in it, so 00002 beside a date that
+        // begins with 1 reads "000021..." and would match voucher 00021.
+        const mine = page.locator('[data-f1-list] tbody tr').filter({
+          has: page.getByRole('cell', { name: vchNo, exact: true }),
+        });
         assert.equal(await mine.count(), 3);
         await mine.first().getByRole('button', { name: 'Load' }).click();
         await page.getByRole('button', { name: `Update #${vchNo}`, exact: true }).waitFor();
@@ -1481,5 +1326,6 @@ export const contraEntry = {
         };
       },
     ),
-  ],
+    ...directionCases,
+  ].map(withDirection),
 };
