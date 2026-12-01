@@ -40,7 +40,7 @@ export function leavesGridForHeads(
 
 /**
  * The key handler of the grid's table: the blank-VchNo exit above, Esc left to the screen, and every other key as the shared
- * grid keys have it. Esc is the screen's (TR_AC_OPBL_KeyDown, :2918-2944: close when nothing changed, otherwise leave the
+ * grid keys have it. Esc is the screen's (TR_AC_OPBL_KeyDown, :2920-2945: close when nothing changed, otherwise leave the
  * grid and put the cursor on Save); the shared keys would swallow it, and the cursor enters the grid as soon as a party is
  * chosen (:3016-3030), so a swallowed Esc would leave no way out from the keyboard.
  */

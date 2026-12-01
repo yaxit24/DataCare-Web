@@ -79,7 +79,7 @@ describe('Party Opening bill grid: the 18 tagged columns through the shared key 
 });
 
 /**
- * The table's key handler. Esc belongs to the screen (TR_AC_OPBL_KeyDown, :2918-2944: close when nothing changed, else leave
+ * The table's key handler. Esc belongs to the screen (TR_AC_OPBL_KeyDown, :2920-2945: close when nothing changed, else leave
  * the grid and put the cursor on Save): the shared grid keys would swallow it, and the cursor now enters the grid as soon as
  * a party is chosen (:3016-3030), so a swallowed Esc would leave the operator no way out from the keyboard.
  */

@@ -211,9 +211,9 @@ with an editable code, so retyping a code and saving copied one party's opening,
 with one difference:
 
 - No statement of the desktop form sets `ReadOnly` back, so after the first opening has been loaded its code box stays
-  read-only until the form is closed (the operator can only choose a party through F1 or the opening list). The web
-  unlocks the box with the clear: Save, Delete and Cancel give it back, blank. While an opening is loaded it is a plain
-  read-only box, with no lookup list.
+  read-only until the form is closed (a party can then only be chosen from the help that Enter opens on a blank code,
+  or from the opening list). The web unlocks the box with the clear: Save, Delete and Cancel give it back, blank.
+  While an opening is loaded it is a plain read-only box, with no lookup list.
 
 The desktop's tab order is Party Code, the bill grid, Opening Amount, Gold, Silver, then Save (`TabIndex` 0-8,
 `:1229-1455`), and Enter in Party Code loads the party and goes to the grid's first cell (`:3016-3030`); Enter on a

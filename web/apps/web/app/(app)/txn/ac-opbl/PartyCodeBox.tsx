@@ -9,12 +9,12 @@ import { LookupPicker, type LookupRow } from '../../../../components/LookupPicke
  * then wrote the loaded opening, its bills and its ledger legs for the new party). While `locked` the box is a plain
  * read-only input: the lookup opens its list on F1 whatever its own read-only flag says, and a pick from that list would
  * change the party. Cancel, Save and Delete clear the screen (CLEAR_DATA, :2474-2524) and the lookup comes back.
- * (The desktop never resets the flag, so after the first loaded opening its box stays read-only for the session; the web
- * unlocks it with the clear, see desktop-adaptations.md.)
+ * (The desktop never resets the flag, so after the first loaded opening its box stays read-only until the form is closed;
+ * the web unlocks it with the clear, see desktop-adaptations.md.)
  *
  * The lookup opens no list when it takes the focus: the form opens with the cursor here (:2248), and the desktop shows
- * its help only on F1 or an unknown code (:2968-3014). It moves no focus after a pick either, the page takes the cursor
- * to the bill grid once the opening has loaded (:3016-3030).
+ * its help only when Enter finds no account for the code (:2968-3014). It moves no focus after a pick either, the page
+ * takes the cursor to the bill grid once the opening has loaded (:3016-3030).
  */
 export function PartyCodeBox({
   value,

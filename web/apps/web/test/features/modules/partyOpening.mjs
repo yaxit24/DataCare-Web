@@ -1079,7 +1079,7 @@ export const partyOpening = {
       'focus.initial-party-code',
       'T17',
       'read-only',
-      'TR_AC_OPBL.cs:2248 CurActCtrl = tAcCode, :2262 _Activated sets ActiveControl to it and CLEAR_DATA ends with tAcCode.Focus() (:2523): the form opens with the cursor in Party Code and no list open (U104)',
+      'TR_AC_OPBL.cs:2248 CurActCtrl = tAcCode, :2263 _Activated sets ActiveControl to it and CLEAR_DATA ends with tAcCode.Focus() (:2523): the form opens with the cursor in Party Code and no list open (U104)',
       async (ctx) => {
         const { page } = await ctx.session();
         await page.setViewportSize({ width: 1366, height: 768 });
@@ -1089,7 +1089,7 @@ export const partyOpening = {
         assert.equal(
           await page.locator('[data-lookup-open]').count(),
           0,
-          'the desktop opens its help only on F1 or an unknown code: no list opens over the grid',
+          'the desktop opens its help only when Enter finds no account for the code: no list opens over the grid',
         );
         // Reached from the sidebar, the clicked link holds the focus; the screen takes it, as the desktop form does.
         await page.goto('/dashboard');
@@ -1418,7 +1418,7 @@ export const partyOpening = {
       'keyboard.esc-from-the-bill-grid',
       'T17',
       'read-only',
-      'TR_AC_OPBL.cs:2918-2944 TR_AC_OPBL_KeyDown (KeyPreview): Esc closes the form when nothing changed, otherwise leaves the grid and puts the cursor on Save; the cursor is in the grid once the code is entered (:3016-3030)',
+      'TR_AC_OPBL.cs:2920-2945 TR_AC_OPBL_KeyDown (KeyPreview): Esc closes the form when nothing changed, otherwise leaves the grid and puts the cursor on Save; the cursor is in the grid once the code is entered (:3016-3030)',
       async (ctx) => {
         const { page } = await ctx.session();
         await openScreen(page);

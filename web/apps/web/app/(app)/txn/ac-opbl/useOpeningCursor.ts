@@ -5,7 +5,7 @@ import { focusIsFree } from '../../../../lib/initialFocus';
 /**
  * Where the cursor is on Party Opening (TR_AC_OPBL).
  *
- * - The form opens with the cursor in Party Code (`CurActCtrl = tAcCode`, :2248; `_Activated` puts it there, :2262), and
+ * - The form opens with the cursor in Party Code (`CurActCtrl = tAcCode`, :2248; `_Activated` puts it there, :2263), and
  *   CLEAR_DATA ends the same way (:2523): `toParty()` after a save, a delete or Cancel (U104, B110).
  * - Once the code is entered and the opening shows, the cursor goes to the bill grid, row 1 VchNo (`MSG.Col = 1; MSG.Row = 1`,
  *   :3016-3030): `toGrid()`. The page loads asynchronously, so the move waits for the render that holds the new rows, and
