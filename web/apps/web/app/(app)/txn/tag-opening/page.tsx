@@ -25,6 +25,38 @@ import { parityContainmentMessage, parityContainmentRule } from '@datacare/core/
 import { fineFor, tagKarigarBlock } from '@datacare/core';
 import { todayLocal } from '../../../../lib/localDate';
 import { useVoucherZoom } from '../../../../lib/voucherZoom';
+import SubDetailGrid, {
+  blankSubDetailRow,
+  stoneRowFromApi,
+  subDetailInputs,
+  type SubDetailField,
+  type SubDetailRow,
+} from '../../../../components/SubDetailGrid';
+import {
+  itemProposals,
+  LABOUR_INPUTS,
+  labourAmount,
+  netAfterEdit,
+  weight3,
+} from './tagOpeningGrid';
+
+/** The stone grid's columns (MSG_IDTL, TR_TAG_OPBL.cs:3980-4472; the desktop's own captions). */
+const TAG_STONE_COLUMNS: readonly SubDetailField[] = [
+  'itCode',
+  'dmCode',
+  'dmName',
+  'dmSize',
+  'pcs',
+  'grossWt',
+  'karigarWt',
+  'conPct',
+  'rateType',
+  'rate',
+  'amount',
+  'lbrRate',
+  'lbrAmount',
+  'netAmount',
+];
 
 /** Tag Opening and Only Tag Entry (TR_TAG_OPBL): load opening barcoded stock. Tag No auto-generates (SRNO_MAST.TAG_SRNO)
  *  when left blank. Rich per-tag fields → BAR_DETL (Counter/Design/Size/LsWt/Lbr%/LbrRate/OthAmt).
@@ -58,6 +90,9 @@ interface Setup {
   hideKarigarTouch: boolean;
   autoSave: boolean;
   autoRowPrint: boolean;
+  lbrType: string;
+  lbrWithGht: boolean;
+  metalType: 'G' | 'S';
   columns: Record<'TAG_DETL' | 'TAG_IDTL', ColumnSetting[]>;
 }
 interface SavedOpening {
@@ -142,6 +177,8 @@ interface Line {
   slType: string;
   tagCost: string;
   westPct: string;
+  /** G103: the tag's stone/component rows (MSG_IDTL, TR_TAG_OPBL.cs:3303-3308). */
+  stones?: SubDetailRow[];
 }
 const extendedLineFields: Array<[keyof Line, string]> = [
   // TR_TAG_OPBL columns 17-23 follow NetWt on the desktop grid, with these headers (TR_TAG_OPBL.cs:5146-5172).
@@ -279,13 +316,16 @@ const blank = (): Line => ({
 function fromSaved(saved: Record<string, unknown>): Line {
   const line = blank();
   for (const key of Object.keys(line) as Array<keyof Line>) {
-    if (key === 'vchSrno') continue;
+    if (key === 'vchSrno' || key === 'stones') continue;
     const value = saved[key];
     if (value === undefined || value === null) continue;
     (line as unknown as Record<string, string>)[key] =
       typeof value === 'number' ? (value === 0 ? '' : String(value)) : String(value);
   }
   line.vchSrno = Number(saved.vchSrno ?? 0) || undefined;
+  line.stones = Array.isArray(saved.stones)
+    ? (saved.stones as Array<Record<string, unknown>>).map(stoneRowFromApi)
+    : [];
   if (!line.tblCode) line.tblCode = '001';
   return line;
 }
@@ -423,15 +463,51 @@ export default function TagOpeningPage() {
       ls.map((l, j) => {
         if (j !== i) return l;
         const next = { ...l, [k]: v, ...(FINE_INPUTS.has(k) ? { fineWt: '' } : {}) };
-        // B33: NetWt = GrWt - LsWt as the grid leaves the cell (TR_TAG_OPBL.cs:6520-6546, :4939): a new gross always
-        // refigures the net; a new Ls Wt does once there is a gross. Weights show with three decimals.
-        if ((k === 'grossWt' && n(v) !== 0) || (k === 'lessWt' && n(next.grossWt) !== 0))
-          next.netWt = (n(next.grossWt) - n(next.lessWt)).toFixed(3);
+        // B33: NetWt = GrWt - LsWt (TR_TAG_OPBL.cs:6520-6546) and the labour amount by type (:6918-6962).
+        const net = netAfterEdit(k, next);
+        if (net !== undefined) next.netWt = net;
+        if (LABOUR_INPUTS.has(k)) {
+          const amount = labourAmount(next, setup?.lbrWithGht ?? true);
+          if (amount !== undefined) next.lbrAmt = amount;
+        }
         return KARIGAR_FINE_INPUTS.has(k) || karigarNet(next) !== karigarNet(l)
           ? { ...next, karigarFine: '' }
           : next;
       }),
     );
+  // B33: choosing the item proposes its master's labour type, labour rate, labour %, touch and wastage
+  // (TR_TAG_OPBL.cs:8168-8236) into the row's blank cells.
+  async function proposeFromItem(i: number, code: string, row: Record<string, unknown>) {
+    if (!code) return;
+    try {
+      const item = await get<{
+        lbrRate: number;
+        lbrPct: number;
+        touch: number;
+        westPct: number;
+      } | null>(`/stock/tag-opening/stock-item?${scopeQuery}&itCode=${encodeURIComponent(code)}`);
+      if (!item) return;
+      setLines((ls) =>
+        ls.map((l, j) => {
+          if (j !== i) return l;
+          const next = {
+            ...l,
+            ...itemProposals(
+              l,
+              { ...item, rateType: String(row.RATE_TYPE ?? row.rateType ?? '') },
+              setup?.lbrType || 'G',
+            ),
+          };
+          const amount = labourAmount(next, setup?.lbrWithGht ?? true);
+          return amount !== undefined
+            ? { ...next, lbrAmt: amount, fineWt: '' }
+            : { ...next, fineWt: '' };
+        }),
+      );
+    } catch {
+      // The proposal is a convenience; a failed read leaves the row as typed.
+    }
+  }
   // Leaving a cell runs CommPassTotal's karigar block (TR_TAG_OPBL.cs:6679-6826): KrNwt and KrFine are filled in.
   const leaveKarigar = (i: number) =>
     setLines((ls) =>
@@ -465,6 +541,7 @@ export default function TagOpeningPage() {
       .then((value) => {
         if (!live) return;
         setSetup(value);
+        setItemType(value.metalType === 'S' ? 'S' : 'G');
         setLabelFile(value.defaultLabelFile || value.labelFiles?.[0] || '');
       })
       .catch((error) => live && setErr(errorText(error)));
@@ -667,6 +744,7 @@ export default function TagOpeningPage() {
             slType: line.slType || undefined,
             tagCost: Number(line.tagCost || 0) || undefined,
             westPct: Number(line.westPct || 0) || undefined,
+            stones: subDetailInputs(line.stones ?? []),
 
             pcs: n(line.pcs),
             grossWt: n(line.grossWt),
@@ -773,7 +851,7 @@ export default function TagOpeningPage() {
                   <label>Stock Item Code</label>
                   <LookupPicker
                     entity="items"
-                    searchPath={itemType ? `/lookup/items?itType=${itemType}` : undefined}
+                    searchPath={`/stock/tag-opening/items?${scopeQuery}&itType=${itemType}`}
                     ariaLabel="Stock Item Code"
                     value={stockItCode}
                     onChange={setStockItCode}
@@ -993,10 +1071,11 @@ export default function TagOpeningPage() {
                   <td {...gridCell(i, 1)}>
                     <LookupPicker
                       entity="items"
-                      searchPath={itemType ? `/lookup/items?itType=${itemType}` : undefined}
+                      searchPath={`/stock/tag-opening/items?${scopeQuery}&itType=${itemType}`}
                       ariaLabel={`Item code row ${i + 1}`}
                       value={line.itCode}
                       onChange={(value) => setLine(i, 'itCode', value)}
+                      onPick={(row) => void proposeFromItem(i, String(row.code ?? ''), row)}
                       style={{ width: 80 }}
                     />
                   </td>
@@ -1038,7 +1117,7 @@ export default function TagOpeningPage() {
                     </td>
                   ))}
                   <td className="num" data-testid={`tag-opening-fine-row-${i + 1}`}>
-                    {fine(line).toFixed(3)}
+                    {weight3(fine(line))}
                   </td>
                   {(
                     [
@@ -1088,6 +1167,19 @@ export default function TagOpeningPage() {
             </tbody>
           </table>
 
+          {/* G103: the stone/component grid of the current tag row (MSG_IDTL, TR_TAG_OPBL.cs:3303-3308), saved to
+              BAR_IDTL; rows with no Pcs, Weight, KrWt or NetAmt are not written (:11206). */}
+          <SubDetailGrid
+            rows={
+              lines[imageRow]?.stones?.length ? lines[imageRow]!.stones! : [blankSubDetailRow()]
+            }
+            onRowsChange={(stones) =>
+              setLines((ls) => ls.map((l, j) => (j === imageRow ? { ...l, stones } : l)))
+            }
+            columns={TAG_STONE_COLUMNS}
+            parentLabel={`tag row ${imageRow + 1}${lines[imageRow]?.tagNo ? ` — ${lines[imageRow]!.tagNo}` : ''}`}
+            testId="tag-opening-stone"
+          />
           {/* Desktop BtnImgS / BtnImgC / BtnImgD act on the current grid row, so the panel follows focus. */}
           <EntityImagePanel
             entityType="TAG"

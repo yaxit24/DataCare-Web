@@ -1,3 +1,4 @@
+import { round } from '@datacare/core';
 import { insertRowTx } from '../posting/posting.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import type { VoucherScope } from '../vouchers/numbering.js';
@@ -153,21 +154,35 @@ export async function auditRemovedTagRowsTx(
   return removed.length;
 }
 
+export interface TagOpeningItemView {
+  itCode: string;
+  itName: string;
+  pcs: number;
+  grossWt: number;
+  netWt: number;
+  /** The item master's proposals for a new grid row (TR_TAG_OPBL.cs:8183-8236): IT_LBR_RATE, LBR_PRC, IT_TOUCH, IT_WEST. */
+  lbrRate: number;
+  lbrPct: number;
+  touch: number;
+  westPct: number;
+}
+
 /**
  * The stock item beside the Only Tag Entry header (TR_TAG_OPBL.cs:12384-12432): its name and its balance in the
  * company, location and year up to the voucher date, `+` rows minus `-` rows of MAIN_STOCK (pcs, gross, net).
- * An unknown code answers null (the desktop opens the item help instead).
+ * An unknown code answers null (the desktop opens the item help instead). The grid's item cell reads the same view for
+ * the master's labour rate, labour %, touch and wastage, which fill the row's blank cells (TR_TAG_OPBL.cs:8183-8236).
  */
 export async function tagOpeningStockItem(
   prisma: any,
   scope: VoucherScope,
   query: { itCode: string; vchDate?: string },
-): Promise<{ itCode: string; itName: string; pcs: number; grossWt: number; netWt: number } | null> {
+): Promise<TagOpeningItemView | null> {
   return withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => {
     const code = text(query.itCode);
     if (!code) return null;
-    const items: Array<{ IT_NAME: unknown }> = await tx.$queryRawUnsafe(
-      `SELECT "IT_NAME" FROM "ITEM_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "IT_CODE"=$3 LIMIT 1`,
+    const items: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
+      `SELECT "IT_NAME","IT_LBR_RATE","LBR_PRC","IT_TOUCH","IT_WEST" FROM "ITEM_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "IT_CODE"=$3 LIMIT 1`,
       scope.tenantId,
       scope.coCode,
       code,
@@ -192,8 +207,12 @@ export async function tagOpeningStockItem(
       itCode: code,
       itName: text(items[0]!.IT_NAME),
       pcs: n(sum.pcs),
-      grossWt: Math.round(n(sum.gwt) * 1000) / 1000,
-      netWt: Math.round(n(sum.nwt) * 1000) / 1000,
+      grossWt: round(n(sum.gwt), 3),
+      netWt: round(n(sum.nwt), 3),
+      lbrRate: n(items[0]!.IT_LBR_RATE),
+      lbrPct: n(items[0]!.LBR_PRC),
+      touch: n(items[0]!.IT_TOUCH),
+      westPct: n(items[0]!.IT_WEST),
     };
   });
 }
@@ -236,4 +255,39 @@ export async function auditDeletedVoucherTx(
       VCH_DESC: `ItCode/${text(row.IT_CODE)} TagNo/${text(row.TAG_NO)}`.slice(0, 150),
     });
   }
+}
+
+/**
+ * U21: the item help of the tag grid and the stock item box, narrowed by the Item Type combo (cboItType,
+ * TR_TAG_OPBL.cs:10137-10146): Gold and Silver add `IT_TYPE = 'G' | 'S'`, All adds nothing (:8102, :12384).
+ */
+export async function tagOpeningItems(
+  prisma: any,
+  scope: VoucherScope,
+  query: { q?: string; itType?: string; limit?: number },
+): Promise<Array<{ code: string; name: string; IT_TYPE: string; RATE_TYPE: string }>> {
+  const itType = ['G', 'S'].includes(text(query.itType).toUpperCase())
+    ? text(query.itType).toUpperCase()
+    : null;
+  const term = `%${text(query.q)}%`;
+  const limit = Math.min(Math.max(Number(query.limit) || 20, 1), 50);
+  return withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => {
+    const rows: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
+      `SELECT "IT_CODE","IT_NAME","IT_TYPE","RATE_TYPE" FROM "ITEM_MAST"
+        WHERE tenant_id=$1 AND "CO_CODE"=$2 AND ("IT_CODE"::text ILIKE $3 OR "IT_NAME"::text ILIKE $3)
+          AND ($4::text IS NULL OR "IT_TYPE"=$4)
+        ORDER BY "IT_CODE" LIMIT $5`,
+      scope.tenantId,
+      scope.coCode,
+      term,
+      itType,
+      limit,
+    );
+    return rows.map((row) => ({
+      code: text(row.IT_CODE),
+      name: text(row.IT_NAME),
+      IT_TYPE: text(row.IT_TYPE),
+      RATE_TYPE: text(row.RATE_TYPE),
+    }));
+  });
 }

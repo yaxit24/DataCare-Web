@@ -571,6 +571,8 @@ route('Inventory/Tag Opening', [
   'GET /stock/tag-opening/setup',
   // U17: the stock item's name and balance beside the Only Tag Entry header (TR_TAG_OPBL.cs:12418-12432).
   'GET /stock/tag-opening/stock-item',
+  // U21: the item help narrowed by the Item Type combo (TR_TAG_OPBL.cs:10137-10146).
+  'GET /stock/tag-opening/items',
   'POST /stock/tag-opening/:vchNo/print',
   'POST /stock/tag-opening/default-file',
 ]);

@@ -6,7 +6,7 @@ import {
   getTagOpening,
   tagOpening,
 } from '../src/modules/stock/stockVoucherLifecycle.js';
-import { tagOpeningStockItem } from '../src/modules/stock/tagOpeningLinks.js';
+import { tagOpeningItems, tagOpeningStockItem } from '../src/modules/stock/tagOpeningLinks.js';
 
 /**
  * WP-M2 (B18, B20, G34, G35) for Tag Opening and Only Tag Entry (TR_TAG_OPBL.cs).
@@ -314,15 +314,42 @@ describe.skipIf(!RUN)('WP-M2 Tag Opening / Only Tag Entry (B18, B20, G34, G35)',
         gwt,
         nwt,
       );
+    await exec(
+      `UPDATE "ITEM_MAST" SET "IT_LBR_RATE"=450,"IT_TOUCH"=91.6,"IT_WEST"=2 WHERE tenant_id=$1 AND "IT_CODE"='GOLD'`,
+      TENANT,
+    );
     await stockRow('+', '2024-05-01', 10, 100.5, 100);
     await stockRow('-', '2024-05-02', 3, 30.25, 30);
     await stockRow('+', '2024-07-01', 99, 999, 999);
     expect(
       await tagOpeningStockItem(runtime, scopeOf('TGN'), { itCode: 'GOLD', vchDate: DAY }),
-    ).toEqual({ itCode: 'GOLD', itName: 'GOLD ORNAMENT', pcs: 7, grossWt: 70.25, netWt: 70 });
+    ).toEqual({
+      itCode: 'GOLD',
+      itName: 'GOLD ORNAMENT',
+      pcs: 7,
+      grossWt: 70.25,
+      netWt: 70,
+      lbrRate: 450,
+      lbrPct: 0,
+      touch: 91.6,
+      westPct: 2,
+    });
     expect(
       await tagOpeningStockItem(runtime, scopeOf('TGN'), { itCode: 'NOPE', vchDate: DAY }),
     ).toBeNull();
+  });
+
+  it('U21: the item help follows the Item Type (Gold, Silver, All)', async () => {
+    await exec(
+      `INSERT INTO "ITEM_MAST"(tenant_id,"CO_CODE","IT_CODE","IT_NAME","IT_TYPE") VALUES ($1,$2,'SILV','SILVER ORNAMENT','S')`,
+      TENANT,
+      CO,
+    );
+    const codes = async (itType: string) =>
+      (await tagOpeningItems(runtime, scopeOf('000'), { itType })).map((row) => row.code);
+    expect(await codes('G')).toEqual(['GOLD']);
+    expect(await codes('S')).toEqual(['SILV']);
+    expect(await codes('')).toEqual(['GOLD', 'SILV']);
   });
 
   it('B112: a tag without stone rows writes no BAR_IDTL row', async () => {

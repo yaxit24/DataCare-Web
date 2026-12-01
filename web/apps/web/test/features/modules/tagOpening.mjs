@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { changedTables, rollbackMatrix, tenantFingerprint, withWriteFault } from '../faults.mjs';
 import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import { TENANT } from '../harness.mjs';
+import { tagOpeningWpM2Cases } from './tagOpeningWpM2.mjs';
 
 /**
  * Feature: Master → Tag Opening and Other → Only Tag Entry (desktop TR_TAG_OPBL, web /txn/tag-opening and
@@ -161,6 +162,21 @@ const stock = (ctx, book, vchNo) =>
   );
 const shape = (rows) =>
   rows.map((r) => [r.tr, r.sg, r.vt, r.bn, r.it, r.qty, r.gwt, r.nwt, r.fine]);
+
+const wpM2Cases = tagOpeningWpM2Cases({
+  C,
+  openScreen,
+  pick,
+  grid,
+  fillTag,
+  save,
+  reopen,
+  removeVoucher,
+  pad,
+  OPEN_BOOK,
+  TAG_GEN_BOOK,
+  GOLD,
+});
 
 export const tagOpening = {
   feature: 'tag-opening',
@@ -454,9 +470,13 @@ export const tagOpening = {
       'The item code cell takes the item from the help list (TR_TAG_OPBL item help): typing the code and Enter picks it',
       async (ctx) => {
         const { page } = await ctx.session();
-        const saved = await enter(page, [
-          { item: ITEMS.silver.code, gross: '20', net: '20', touch: '92.5' },
-        ]);
+        // The item help lists the Item Type's metal (TR_TAG_OPBL.cs:8102, :10137-10146): Silver for a silver item.
+        await openScreen(page);
+        await page.getByLabel('Item Type', { exact: true }).selectOption('S');
+        await fillTag(page, 1, { item: ITEMS.silver.code, gross: '20', net: '20', touch: '92.5' });
+        const response = await save(page);
+        assert.equal(response.status(), 201, await response.text());
+        const saved = { vchNo: pad((await response.json()).vchNo) };
         try {
           const [d] = await detl(ctx, OPEN_BOOK, saved.vchNo);
           assert.equal(d.it, ITEMS.silver.code);
@@ -1200,5 +1220,6 @@ export const tagOpening = {
         };
       },
     ),
+    ...wpM2Cases,
   ],
 };
