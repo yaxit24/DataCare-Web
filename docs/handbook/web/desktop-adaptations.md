@@ -200,3 +200,34 @@ because the voucher will be stamped with the server's clock (`voucherTimestamp`)
 
 The desktop shows row 1's Sum CrFine and Sum DrFine (`TR_CONTRA.cs:2467-2513`). The web does the same, and row 1 then
 follows the other rows (its own side holds the net that a save sends), because the web grid keeps one fine per row.
+
+## Party Opening: locked code, clear after save, bill grid first
+
+`DISPLAY_DATA` ends with `EntryMode = "E"` and `tAcCode.ReadOnly = true` (`TR_AC_OPBL.cs:2621-2622`), but only when the
+party has an `OP_DATA` row (it returns first when there is none, `:2540-2543`). Save then says "Data Are Saved." and runs
+`CLEAR_DATA` (`:2830-2831`): every text box blank, the three combos on Cr, the grid cleared, the opening list read
+again, the cursor in Party Code (`:2474-2524`). The web does the same (B110: it used to keep the saved opening loaded
+with an editable code, so retyping a code and saving copied one party's opening, bills and ledger legs to another),
+with one difference:
+
+- No statement of the desktop form sets `ReadOnly` back, so after the first opening has been loaded its code box stays
+  read-only until the form is closed (the operator can only choose a party through F1 or the opening list). The web
+  unlocks the box with the clear: Save, Delete and Cancel give it back, blank. While an opening is loaded it is a plain
+  read-only box, with no lookup list.
+
+The desktop's tab order is Party Code, the bill grid, Opening Amount, Gold, Silver, then Save (`TabIndex` 0-8,
+`:1229-1455`), and Enter in Party Code loads the party and goes to the grid's first cell (`:3016-3030`); Enter on a
+blank VchNo leaves the grid for Opening Amount (`:3088-3094`); Enter on the last Cr/Dr adds a row and goes to its VchNo
+(`:3111-3122`). The web keeps the same order by putting the grid directly under Party Code (the desktop also shows the
+opening list at the left and the heads at the right under the grid; the web keeps the heads at the left and the list at
+the right). The form opens with the cursor in Party Code, and a row chosen in the opening list puts it back there
+(`:2248`, `:3250-3256`).
+
+## Address master: action bar
+
+The desktop keeps Save, Cancel, Delete, Exit and Print in `PnlBotam`, the panel along the bottom of the form
+(`MS_ADD_MAST.cs:2960-3018`), whatever the length of the fields above it. The web form is taller than a 1366x768
+window, so the buttons sat below the fold in the page's own scroll area (U111). They are now the shared shell's action bar
+(`VoucherChrome` styling, fixed to the bottom of the work area, Print Save Cancel Delete Exit from the left, Alt+P, Alt+S,
+Alt+C, Alt+D and Alt+X). The desktop's `&Exel Import` button (`btnAcImport`), which only appears when the panel is
+double-clicked (`:4663-4666`), stays out of the web.

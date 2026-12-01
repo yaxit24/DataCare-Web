@@ -301,7 +301,9 @@ export const addressMaster = {
           );
           const order = await page.evaluate(() =>
             [...document.querySelectorAll('main input,main button')]
-              .filter((el) => !el.closest('nav') && el.tabIndex >= 0 && el.offsetParent !== null)
+              .filter(
+                (el) => !el.closest('nav') && el.tabIndex >= 0 && el.getClientRects().length > 0,
+              )
               .map((el) => el.getAttribute('aria-label') || el.id || el.textContent.trim()),
           );
           assert.deepEqual(order.slice(0, 25), [
@@ -337,6 +339,61 @@ export const addressMaster = {
           return {
             observation: `next code ${await codeBox.inputValue()}, ${list.length} addresses of the location, tabs ${tabs.join('/')}`,
             expected: { tabs },
+          };
+        }),
+    ),
+    C(
+      'layout.action-bar-1366',
+      'T01',
+      'read-only',
+      'MS_ADD_MAST.cs:2960-3018 PnlBotam holds Save, Cancel, Delete, Exit and Print (&Save &Cancel &Delete E&xit &Print) at the bottom of the form, a right-to-left flow like the other forms (TR_AC_OPBL.cs:1398-1399, MS_RATE.cs:1066-1067): Print, Save, Cancel, Delete, Exit from the left. At 1366x768 the bar stays in view however long the fields above it are (U111)',
+      async (ctx) =>
+        withCase(ctx, async () => {
+          const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
+          await openScreen(page);
+          await ctx.shot(page, 'address-1366');
+          const names = ['Print', 'Save', 'Cancel', 'Delete', 'Exit'];
+          const boxes = {};
+          for (const name of names) boxes[name] = await button(page, name).boundingBox();
+          for (const name of names) {
+            const b = boxes[name];
+            assert.ok(
+              b && b.x >= 0 && b.y >= 0 && b.x + b.width <= 1366 && b.y + b.height <= 768,
+              `${name} is inside 1366x768 without scrolling: ${JSON.stringify(b)}`,
+            );
+          }
+          const xs = names.map((name) => boxes[name].x);
+          assert.deepEqual(
+            xs,
+            [...xs].sort((a, b) => a - b),
+            'Print, Save, Cancel, Delete, Exit from the left',
+          );
+          // One bar fixed to the bottom of the window, and the fields still scroll clear of it.
+          const bar = page.getByRole('toolbar', { name: 'Address master actions' });
+          const barBox = await bar.boundingBox();
+          assert.ok(
+            barBox && Math.abs(barBox.y + barBox.height - 768) <= 1,
+            `the bar ends at the bottom of the window: ${JSON.stringify(barBox)}`,
+          );
+          assert.equal(await bar.evaluate((el) => getComputedStyle(el).position), 'fixed');
+          await page.locator('main.content').evaluate((el) => {
+            el.scrollTop = el.scrollHeight;
+          });
+          const last = await label(page, 'L Birth Date').boundingBox();
+          const afterScroll = await bar.boundingBox();
+          assert.ok(
+            last && afterScroll && last.y + last.height <= afterScroll.y,
+            `the last box ends above the bar: ${JSON.stringify({ last, afterScroll })}`,
+          );
+          assert.equal(afterScroll.y, barBox.y, 'the bar did not move with the scroll');
+          // The bar answers the desktop's Alt mnemonics: Alt+C is Cancel, which blanks the boxes (CLEAR_DATA).
+          await label(page, 'Ac Name').fill('E2E MNEMONIC');
+          await page.keyboard.press('Alt+c');
+          await page.waitForFunction(() => document.querySelector('#address-name')?.value === '');
+          return {
+            observation: `bar ${JSON.stringify(barBox)}; buttons ${JSON.stringify(boxes)}`,
+            expected: 'Print, Save, Cancel, Delete, Exit inside 1366x768, fixed to the bottom',
           };
         }),
     ),

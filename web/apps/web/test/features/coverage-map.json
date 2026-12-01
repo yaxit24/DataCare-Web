@@ -223,7 +223,10 @@
     "partyOpening": {
       "covers": [
         "web/apps/web/app/(app)/txn/ac-opbl/page.tsx",
+        "web/apps/web/app/(app)/txn/ac-opbl/billGridKeys.ts",
+        "web/apps/web/app/(app)/txn/ac-opbl/PartyCodeBox.tsx",
         "web/apps/web/app/(app)/txn/ac-opbl/useOpeningContra.ts",
+        "web/apps/web/app/(app)/txn/ac-opbl/useOpeningCursor.ts",
         "web/apps/api/src/modules/finance/partyOpening.ts",
         "web/apps/api/src/modules/finance/partyOpeningContra.ts",
         "web/apps/api/src/routes/partyOpening.ts"

@@ -1,0 +1,59 @@
+'use client';
+import { LookupPicker, type LookupRow } from '../../../../components/LookupPicker';
+
+/**
+ * The Party Code box of Party Opening (tAcCode).
+ *
+ * Loading an existing opening ends with `EntryMode = "E"` and `tAcCode.ReadOnly = true` (TR_AC_OPBL.cs:2621-2622), so the
+ * opening on the screen is saved under its own party and no other (B110: the web let the code be retyped, and a save
+ * then wrote the loaded opening, its bills and its ledger legs for the new party). While `locked` the box is a plain
+ * read-only input: the lookup opens its list on F1 whatever its own read-only flag says, and a pick from that list would
+ * change the party. Cancel, Save and Delete clear the screen (CLEAR_DATA, :2474-2524) and the lookup comes back.
+ * (The desktop never resets the flag, so after the first loaded opening its box stays read-only for the session; the web
+ * unlocks it with the clear, see desktop-adaptations.md.)
+ *
+ * The lookup opens no list when it takes the focus: the form opens with the cursor here (:2248), and the desktop shows
+ * its help only on F1 or an unknown code (:2968-3014). It moves no focus after a pick either, the page takes the cursor
+ * to the bill grid once the opening has loaded (:3016-3030).
+ */
+export function PartyCodeBox({
+  value,
+  locked,
+  onChange,
+  onPick,
+  onEnterLocked,
+}: {
+  value: string;
+  locked: boolean;
+  onChange: (code: string) => void;
+  onPick: (row: LookupRow) => void;
+  /** Enter in the locked box: the desktop reloads the party and enters the grid (:3016-3030). */
+  onEnterLocked: () => void;
+}) {
+  if (locked)
+    return (
+      <input
+        aria-label="Party Code"
+        value={value}
+        readOnly
+        style={{ width: '100%', background: 'var(--muted-bg,#f3f4f6)' }}
+        onKeyDown={(e) => {
+          if (e.key !== 'Enter') return;
+          e.preventDefault();
+          onEnterLocked();
+        }}
+      />
+    );
+  return (
+    <LookupPicker
+      entity="accounts"
+      ariaLabel="Party Code"
+      resolveTypedCode
+      advanceOnPick={false}
+      openOnFocus={false}
+      value={value}
+      onChange={onChange}
+      onPick={onPick}
+    />
+  );
+}
