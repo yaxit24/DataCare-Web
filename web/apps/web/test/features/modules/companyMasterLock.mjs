@@ -50,16 +50,39 @@ async function reveal(page) {
   await page.waitForFunction(() => document.querySelector('#company-code')?.value === '01');
   const input = page.locator('#company-lock-date');
   assert.equal(await input.count(), 0, 'hidden until double-click');
-  // A double-click that lands before the page has finished loading is lost; repeat it until the box shows.
+  // The double-click shows the box and loads the stored date (GET /company-identity/01) into it. Wait for that
+  // response before typing: a late answer would otherwise overwrite the typed text. A double-click that lands before
+  // the page has finished loading is lost, so it is repeated until the box shows.
   for (let attempt = 0; attempt < 10 && !(await input.count()); attempt += 1) {
+    const loaded = page
+      .waitForResponse(
+        (r) =>
+          r.request().method() === 'GET' &&
+          new URL(r.url()).pathname === '/api/company-identity/01',
+        { timeout: 3000 },
+      )
+      .catch(() => null);
     await page.getByTestId('company-footer').dblclick();
-    await input.waitFor({ timeout: 1500 }).catch(() => {});
+    if (await loaded) await input.waitFor({ timeout: 3000 }).catch(() => {});
   }
   await input.waitFor({ timeout: 5000 });
+  // Let the stored-date answer render into the box before anything is typed.
+  await page.waitForTimeout(200);
   return input;
 }
+/** dd/MM/yyyy as YYYY-MM-DD; the test's own conversion, so a wrong box value fails here and not on the server. */
+const isoOfDisplay = (text) => {
+  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(text);
+  assert.ok(match, `not a complete dd/MM/yyyy date: "${text}"`);
+  return `${match[3]}-${match[2]}-${match[1]}`;
+};
 const saveLockDate = async (page, input, text) => {
   await input.fill(text);
+  // The box must hold exactly what was typed when Enter is pressed.
+  await page.waitForFunction(
+    ([el, want]) => el?.value === want,
+    [await input.elementHandle(), text],
+  );
   const [response] = await Promise.all([
     page.waitForResponse(
       (r) =>
@@ -80,19 +103,26 @@ export const companyLockDateCases = [
       // The voucher date the Sales screen proposes, read from the shell's typed Date box (dd/MM/yyyy, WP-A2).
       await S.openSales(page);
       const dateBox = page.getByLabel('Date', { exact: true }).first();
+      // The screen fills its date after it loads; wait for a complete dd/MM/yyyy value, never the mask.
       await page.waitForFunction(
         (el) => /^\d{2}\/\d{2}\/\d{4}$/.test(el?.value ?? ''),
         await dateBox.elementHandle(),
+        { timeout: 15_000 },
       );
       const voucherDate = await dateBox.inputValue();
-      const [d, m, y] = voucherDate.split('/');
+      const voucherIso = isoOfDisplay(voucherDate);
 
       const input = await reveal(page);
       const response = await saveLockDate(page, input, voucherDate);
+      assert.deepEqual(response.request().postDataJSON(), { lockDate: voucherIso });
       assert.equal(response.status(), 200, await response.text());
+      assert.deepEqual(await response.json(), {
+        lockDate: voucherIso,
+        message: 'Lock Date Is Set...',
+      });
       await page.getByRole('status').filter({ hasText: 'Lock Date Is Set...' }).waitFor();
       const saved = await lockDate(ctx);
-      assert.match(saved, new RegExp(`^${y}-${m}-${d}`));
+      assert.match(saved, new RegExp(`^${voucherIso}`));
       // Reopened, the box shows the stored date.
       await page.reload();
       await page.getByRole('heading', { name: 'Company', exact: true }).waitFor();
@@ -123,7 +153,7 @@ export const companyLockDateCases = [
       await ctx.shot(page, 'sale-refused');
       return {
         observation: `double-click revealed Lock Date; Enter stored ${voucherDate} ("Lock Date Is Set..."); reopened it shows the date; a sale dated ${voucherDate} was refused with the lock text`,
-        expected: { lockDate: `${y}-${m}-${d}`, refusal: text },
+        expected: { lockDate: voucherIso, refusal: text },
         database: { CO_SET_LOCK_DATE: saved, salesBefore: before, salesAfter: before },
         downstream: { reload: voucherDate, saleStatus: refused.status() },
       };
@@ -137,6 +167,8 @@ export const companyLockDateCases = [
       const { page } = await ctx.session(as(USERS.admin.user, 'company-master-lock'));
       const input = await reveal(page);
       const response = await saveLockDate(page, input, '31/02/2020');
+      // The box converts nothing itself: an impossible date reaches the server, which refuses it (DC_Main.SetDate).
+      assert.deepEqual(response.request().postDataJSON(), { lockDate: '2020-02-31' });
       assert.equal(response.status(), 400);
       await page.getByRole('status').filter({ hasText: 'Date Not Valid...' }).waitFor();
       assert.equal(await lockDate(ctx), original);
