@@ -380,7 +380,7 @@ double-clicked (`:4663-4666`), stays out of the web.
   applies the rule to the text it sends (a voucher saved lower case by an earlier version becomes capitals the next
   time it is saved, as if it had been retyped on the desktop form).
 - **Voucher steps (`<` and `>`).** The desktop draws `BtnFirst` and `BtnLast` at the left of the bottom bar
-  (`TR_CONTRA.cs:1231-1250`), and the voucher number box calls the same two handlers for Down and Up
+  (`TR_CONTRA.cs:1231-1254`), and the voucher number box calls the same two handlers for Down and Up
   (`tVchNo_KeyDown`, `:3227-3234`). Both screens draw the same two buttons in the same place, ahead of "+ Add line"
   (these two forms are not on the shared voucher shell, whose ◀ ▶ sit at the head of the header band, see
   [Transaction shell](#transaction-shell-wp-a2)). A button presses its key in the Vch No box

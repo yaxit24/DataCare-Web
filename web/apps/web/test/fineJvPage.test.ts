@@ -37,7 +37,7 @@ describe('Fine Jv Entry page (TR_CONTRA in FINE JV mode)', () => {
     expect(page).toContain('restartClock()');
   });
 
-  it('has the desktop < and > voucher buttons, which press Down and Up in the Vch No box (TR_CONTRA.cs:1231-1250, :3227-3234, U214)', () => {
+  it('has the desktop < and > voucher buttons, which press Down and Up in the Vch No box (TR_CONTRA.cs:1231-1254, :3227-3234, U214)', () => {
     expect(page).toContain('<VoucherStepButtons numberBox={vchNoRef}');
     const at = page.indexOf('id="fine-jv-vch-no"');
     expect(page.slice(page.lastIndexOf('<', at), page.indexOf('/>', at))).toContain(

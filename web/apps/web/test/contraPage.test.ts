@@ -55,7 +55,7 @@ describe('Contra Entry page (TR_CONTRA)', () => {
     expect(chip).toContain("'Balanced ✓' : 'Dr must equal Cr'");
   });
 
-  it('has the desktop < and > voucher buttons, which press Down and Up in the Vch No box (TR_CONTRA.cs:1231-1250, :3227-3234, U214)', () => {
+  it('has the desktop < and > voucher buttons, which press Down and Up in the Vch No box (TR_CONTRA.cs:1231-1254, :3227-3234, U214)', () => {
     expect(page).toContain('<VoucherStepButtons numberBox={vchNoRef}');
     expect(element('aria-label="Voucher No"')).toContain('ref={vchNoRef}');
     // At the left of the action bar, ahead of + Add line, as the desktop draws them at the left of PnlBotam.

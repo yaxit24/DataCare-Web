@@ -182,7 +182,7 @@ export const keyCases = [
     'keyboard.step-buttons',
     'T17',
     'read-only',
-    'TR_CONTRA.cs:1231-1250 puts < and > at the left of the bottom bar; BtnFirst_Click and BtnLast_Click (:3283-3342) open the previous and the next saved voucher, > on the last voucher shows the new number and again says "Last Record..."; tVchNo_KeyDown (:3227-3234) calls the same handlers for Down and Up, and each leaves the cursor in Vch No (:3283-3342, tVchNo.Focus()) (U214). At 1366x768.',
+    'TR_CONTRA.cs:1231-1254 puts < and > at the left of the bottom bar; BtnFirst_Click and BtnLast_Click (:3283-3342) open the previous and the next saved voucher, > on the last voucher shows the new number and again says "Last Record..."; tVchNo_KeyDown (:3227-3234) calls the same handlers for Down and Up, and each leaves the cursor in Vch No (:3283-3342, tVchNo.Focus()) (U214). At 1366x768.',
     async (ctx) => {
       const { page } = await ctx.session();
       await page.setViewportSize({ width: 1366, height: 768 });

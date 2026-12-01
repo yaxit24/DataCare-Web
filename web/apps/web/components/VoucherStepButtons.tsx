@@ -2,7 +2,7 @@
 import type { RefObject } from 'react';
 
 /**
- * The desktop's `<` and `>` buttons (TR_CONTRA BtnFirst and BtnLast, TR_CONTRA.cs:1231-1250), at the left of the bottom
+ * The desktop's `<` and `>` buttons (TR_CONTRA BtnFirst and BtnLast, TR_CONTRA.cs:1231-1254), at the left of the bottom
  * bar. `<` shows the previous saved voucher and `>` the next one; `>` on the last voucher shows the new number, and
  * pressed again says "Last Record..." (BtnLast_Click, :3283-3342).
  *
