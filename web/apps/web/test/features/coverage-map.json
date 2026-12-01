@@ -245,6 +245,7 @@
         "web/apps/web/app/(app)/reports/tag-stock/types.ts",
         "web/apps/api/src/modules/reports/tagStockChecks.ts",
         "web/apps/api/src/modules/reports/tagStockCounterPrint.ts",
+        "web/apps/api/src/modules/reports/tagStockSql.ts",
         "web/apps/api/src/modules/reports/tagStockPrint.ts"
       ]
     },
@@ -431,6 +432,7 @@
         "web/apps/api/src/modules/reports/accountLedgerQueries.ts",
         "web/apps/api/src/modules/reports/accountLedgerShared.ts",
         "web/apps/api/src/modules/reports/accountLedgerDefaults.ts",
+        "web/apps/api/src/modules/reports/accountLedgerDefaultsSql.ts",
         "web/apps/api/src/modules/reports/ledgerZoom.ts"
       ]
     },

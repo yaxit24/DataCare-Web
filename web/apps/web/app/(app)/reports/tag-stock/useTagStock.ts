@@ -47,7 +47,10 @@ export function useTagStock() {
   const [busy, setBusy] = useState(false);
   /** The result of the data check ticked in the difference panel; it shows instead of the report grid. */
   const [check, setCheck] = useState<TagStockCheck | null>(null);
+  const [checkBusy, setCheckBusy] = useState(false);
   const seq = useRef(0);
+  /** The latest check request: an answer to an older one, or to one cleared since, is dropped like a stale report. */
+  const checkSeq = useRef(0);
   const ran = useRef<string | null>(null);
 
   const setFilters = useCallback(
@@ -139,12 +142,19 @@ export function useTagStock() {
     setBusy(false);
   }, []);
 
+  /** A check's answer no longer wanted: the ticked box was cleared, or Cancel was pressed. */
+  const clearCheck = useCallback(() => {
+    checkSeq.current++;
+    setCheckBusy(false);
+    setCheck(null);
+  }, []);
+
   /** Cancel: every selector back to its default and the grid cleared. */
   const reset = useCallback(() => {
     setFiltersState(blankFilters());
-    setCheck(null);
+    clearCheck();
     clearGrid();
-  }, [clearGrid]);
+  }, [clearCheck, clearGrid]);
 
   /**
    * Excel and CSV download the file; Print and Summ open the print window. Each first asks for the document, so a user
@@ -191,21 +201,24 @@ export function useTagStock() {
       setError('');
       const q = new URLSearchParams({ check: kind });
       if (filters.prCode.trim()) q.set('prCode', filters.prCode.trim());
-      setBusy(true);
+      const ticket = ++checkSeq.current;
+      setCheckBusy(true);
       try {
-        setCheck(await get<TagStockCheck>(`/reports/tag-stock/checks?${q.toString()}`));
+        const answer = await get<TagStockCheck>(`/reports/tag-stock/checks?${q.toString()}`);
+        if (ticket !== checkSeq.current) return; // a newer selection or a clear superseded this answer
+        setCheck(answer);
       } catch (e) {
+        if (ticket !== checkSeq.current) return;
         setCheck(null);
         setError(
           e instanceof ApiError ? (e.body?.message ?? e.body?.error ?? e.message) : 'failed',
         );
       } finally {
-        setBusy(false);
+        if (ticket === checkSeq.current) setCheckBusy(false);
       }
     },
     [filters.prCode],
   );
-  const clearCheck = useCallback(() => setCheck(null), []);
 
   return {
     filters,
@@ -214,7 +227,7 @@ export function useTagStock() {
     check,
     error,
     setError,
-    busy,
+    busy: busy || checkBusy,
     run,
     runCheck,
     clearCheck,

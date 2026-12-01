@@ -1,6 +1,6 @@
 import { reportFormForSlug } from '../reports/reportAuthorization.js';
 import { getFormEntry } from './formCatalog.js';
-import { WHOLESALE_FORM_ROUTES } from './routePolicyWholesale.js';
+import { EXTRA_FORM_ROUTES } from './routePolicyTables.js';
 
 export type RouteAction = 'read' | 'create' | 'update' | 'delete' | 'print';
 export type RoutePolicyKind = 'public' | 'system' | 'form';
@@ -357,7 +357,7 @@ route('Sales/Approval Return', [
   'DELETE /tour/return/:vchNo',
   'GET /tour/return/:vchNo/print',
 ]);
-for (const [form, paths] of WHOLESALE_FORM_ROUTES) route(form, paths);
+for (const [form, paths] of EXTRA_FORM_ROUTES) route(form, paths);
 route('Sales/VP Parcel', [
   'POST /sales/vp-parcel',
   'GET /sales/vp-parcel/:vchNo',
@@ -1023,9 +1023,6 @@ route('Reports/Account Ledger', [
   'GET /reports/account-ledger/export.csv',
   'GET /reports/account-ledger/:acCode',
   'GET /reports/account-ledger/:acCode/export.pdf',
-  // WP-R1: the form defaults (From = year opening, To = today) and the voucher zoom of a Detail / Voucher Summary row.
-  'GET /reports/account-ledger/defaults',
-  'GET /reports/account-ledger/zoom',
   // WP-20: the JmaUdr, Gold and Silver prints (RP_LEDR): view right for the data, print right for the exports.
   'GET /reports/account-ledger/jama-udhar',
   'GET /reports/account-ledger/jama-udhar/export.pdf',
@@ -1084,8 +1081,6 @@ route('Reports/Tag-Stock Report', [
   'GET /reports/tag-stock/print',
   'GET /reports/tag-stock/sizes',
   'GET /reports/tag-stock/zoom',
-  // WP-R1 (G56): Zero Tag Id and Tag Less 2 Time, the two data checks of the form's difference panel.
-  'GET /reports/tag-stock/checks',
 ]);
 // WP-16: the RP_STOCK Stock Report screen, its drill-down and exports (routes/stockReport.ts), its own rights key.
 route('Reports/Stock Report', [

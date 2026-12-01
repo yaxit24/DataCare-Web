@@ -1,5 +1,11 @@
 import { businessToday } from '../shared/businessClock.js';
-import { withTxBudget } from '../shared/txBudget.js';
+import { withTxBudget, type Tx, type TxBudgetPrisma } from '../shared/txBudget.js';
+import {
+  selectCompanyMetal,
+  selectDistinctMasterValues,
+  selectLedgerSummarySetting,
+  selectYearOpening,
+} from './accountLedgerDefaultsSql.js';
 import type { LedgerScope } from './accountLedgerShared.js';
 
 /**
@@ -28,51 +34,32 @@ export interface AccountLedgerDefaults {
  * The session year's opening date (`YEAR_MAST.OP_DATE`), or 1 April of the year the session year starts in when the
  * year has no row. Runs inside the caller's tenant-scoped transaction.
  */
-export async function yearOpeningDate(tx: any, s: LedgerScope): Promise<string> {
-  const rows: Array<{ opening: string | null }> = await tx.$queryRawUnsafe(
-    `SELECT "OP_DATE"::date::text AS opening FROM "YEAR_MAST"
-      WHERE tenant_id=$1 AND "CO_CODE"::text=$2 AND "CO_YEAR"=$3 LIMIT 1`,
-    s.tenantId,
-    s.coCode,
-    s.coYear ?? '',
-  );
+export async function yearOpeningDate(tx: Tx, s: LedgerScope): Promise<string> {
+  const opening = await selectYearOpening(tx, {
+    tenantId: s.tenantId,
+    coCode: s.coCode,
+    coYear: s.coYear ?? '',
+  });
   const start = /^(\d{4})/.exec(s.coYear ?? '')?.[1] ?? businessToday().slice(0, 4);
-  return rows[0]?.opening ?? `${start}-04-01`;
+  return opening ?? `${start}-04-01`;
 }
 
 export async function accountLedgerDefaults(
-  prisma: any,
+  prisma: TxBudgetPrisma,
   s: LedgerScope,
 ): Promise<AccountLedgerDefaults> {
-  return withTxBudget(prisma, s.tenantId, 'read', async (tx: any) => {
-    const fromDate = await yearOpeningDate(tx, s);
-    const metal: Array<{ metal: string | null }> = await tx.$queryRawUnsafe(
-      `SELECT "METAL_TYPE" AS metal FROM "CO_MAST" WHERE tenant_id=$1 AND "CO_CODE"::text=$2 LIMIT 1`,
-      s.tenantId,
-      s.coCode,
-    );
-    const settings: Array<{ summ: string | null }> = await tx.$queryRawUnsafe(
-      `SELECT "LDR_SUMM" AS summ FROM "CO_SET" WHERE tenant_id=$1 AND "CO_CODE"::text=$2 LIMIT 1`,
-      s.tenantId,
-      s.coCode,
-    );
-    const distinct = async (column: 'AC_CITY' | 'AC_AREA' | 'AC_STATE'): Promise<string[]> => {
-      const rows: Array<{ v: string | null }> = await tx.$queryRawUnsafe(
-        `SELECT DISTINCT trim("${column}") AS v FROM "AC_MAST"
-          WHERE tenant_id=$1 AND "CO_CODE"::text=$2 AND trim(coalesce("${column}",''))<>'' ORDER BY 1`,
-        s.tenantId,
-        s.coCode,
-      );
-      return rows.map((r) => String(r.v ?? ''));
-    };
+  return withTxBudget(prisma, s.tenantId, 'read', async (tx) => {
+    const company = { tenantId: s.tenantId, coCode: s.coCode };
+    const metal = await selectCompanyMetal(tx, company);
+    const summary = await selectLedgerSummarySetting(tx, company);
     return {
-      fromDate,
+      fromDate: await yearOpeningDate(tx, s),
       toDate: businessToday(),
-      metalType: (String(metal[0]?.metal ?? '').trim() || 'G') === 'G' ? 'G' : 'S',
-      voucherSummary: String(settings[0]?.summ ?? '').trim() === 'Y',
-      cities: await distinct('AC_CITY'),
-      areas: await distinct('AC_AREA'),
-      states: await distinct('AC_STATE'),
+      metalType: (String(metal ?? '').trim() || 'G') === 'G' ? 'G' : 'S',
+      voucherSummary: String(summary ?? '').trim() === 'Y',
+      cities: await selectDistinctMasterValues(tx, company, 'cities'),
+      areas: await selectDistinctMasterValues(tx, company, 'areas'),
+      states: await selectDistinctMasterValues(tx, company, 'states'),
     };
   });
 }

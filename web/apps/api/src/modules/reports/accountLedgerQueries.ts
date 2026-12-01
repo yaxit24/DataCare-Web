@@ -29,6 +29,7 @@ import {
   type MetalTriple,
   type SummaryRow,
 } from './accountLedgerShared.js';
+import { businessToday } from '../shared/businessClock.js';
 import { yearOpeningDate } from './accountLedgerDefaults.js';
 
 /**
@@ -38,6 +39,13 @@ import { yearOpeningDate } from './accountLedgerDefaults.js';
  * session's). See accountLedgerShared.ts for the sign conventions and the desktop citations.
  */
 
+/** The calendar day before an ISO day, for the window an "Opning Balance" summary reports. */
+function dayBefore(iso: string): string {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - 1);
+  return d.toISOString().slice(0, 10);
+}
+
 export async function summaryDataset(
   tx: any,
   s: LedgerScope,
@@ -45,15 +53,18 @@ export async function summaryDataset(
 ): Promise<AccountLedgerResult> {
   const params: unknown[] = [];
   const scope = acDataScope(s, q, params);
-  // openingOnly (the desktop's "Opning Balance" box): the balances before the year's opening date (RP_LEDR.cs:6408
-  // `A.VCH_DATE < MOp_dt`). The operator's From, when typed, wins over it (a documented extension, the desktop has
-  // no such choice); with neither the session year's opening date is the bound. Otherwise: through toDate inclusive.
+  // The desktop's account summary reads neither the From nor the To box: "Opning Balance" lists the balances before the
+  // year's opening date (`A.VCH_DATE < MOp_dt`, RP_LEDR.cs:6408) and every other summary runs through today
+  // (`A.VCH_DATE <= MsSysDate`, :6417, :6426). The operator's dates belong to the drill-down views.
   const dateParts: string[] = [];
+  let upTo: string;
   if (q.openingOnly) {
-    params.push(q.fromDate ?? (await yearOpeningDate(tx, s)));
+    upTo = await yearOpeningDate(tx, s);
+    params.push(upTo);
     dateParts.push(`d."VCH_DATE" < $${params.length}::date`);
-  } else if (q.toDate) {
-    params.push(q.toDate);
+  } else {
+    upTo = businessToday();
+    params.push(upTo);
     dateParts.push(`d."VCH_DATE" <= $${params.length}::date`);
   }
   // Optional master-driven filters (AC_MAST join).
@@ -138,7 +149,9 @@ export async function summaryDataset(
   };
   return {
     view: 'summary',
-    period: { fromDate: q.fromDate ?? null, toDate: q.toDate ?? null },
+    // The window the summary actually read: nothing before it, up to `upTo` (the day before the year opening for
+    // "Opning Balance").
+    period: { fromDate: null, toDate: q.openingOnly ? dayBefore(upTo) : upTo },
     opening: { amount: 0, goldFine: 0, silverFine: 0 },
     rows,
     totals,
@@ -333,11 +346,14 @@ export async function voucherSummaryDataset(
   params.push(acCode);
   const acIdx = params.length;
   const period = periodPredicate(q, params);
-  // Voucher summary keeps GROSS Dr/Cr and gross +/- fine per complete voucher (RP_LEDR.cs:7716).
+  // Voucher summary keeps GROSS Dr/Cr and gross +/- fine per complete voucher (RP_LEDR.cs:7716). A voucher is the
+  // desktop's group BOOK_NAME, CO_BOOK, VCH_NO, ENTRY_TIME (the book name follows the book), and the year besides:
+  // the desktop opens one year's database, this report reads every year of one, so the same book and number in
+  // another year is another voucher, never merged into this one and never given its remark.
   const sql = `
     SELECT d."CO_BOOK" AS book, max(d."BOOK_NAME") AS book_name, d."VCH_NO" AS vch_no,
            max(d."VCH_TYPE") AS vch_type, min(d."VCH_DATE")::text AS vch_date,
-           max(d."ENTRY_TIME") AS entry_time,
+           d."ENTRY_TIME" AS entry_time,
            coalesce(sum(coalesce(d."DR_AMT",0)),0) AS dr,
            coalesce(sum(coalesce(d."CR_AMT",0)),0) AS cr,
            coalesce(sum(CASE WHEN d."IT_TYPE"='G' AND d."SIGN"='-' THEN coalesce(d."FINE_WT",0) ELSE 0 END),0) AS dr_gold,
@@ -348,8 +364,8 @@ export async function voucherSummaryDataset(
       FROM "AC_DATA" d
       ${REMARK_JOIN}
      WHERE ${scope} AND d."AC_CODE"=$${acIdx}${period}
-     GROUP BY d."CO_BOOK", d."VCH_NO"
-     ORDER BY max(d."ENTRY_TIME") NULLS FIRST, max(d."BOOK_NAME"), d."VCH_NO", d."CO_BOOK"`;
+     GROUP BY d."CO_YEAR", d."CO_BOOK", d."VCH_NO", d."ENTRY_TIME"
+     ORDER BY d."ENTRY_TIME" NULLS FIRST, max(d."BOOK_NAME"), d."VCH_NO", d."CO_BOOK", d."CO_YEAR"`;
   const raw: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(sql, ...params);
 
   const base: DetailBase[] = raw.map((r) => ({

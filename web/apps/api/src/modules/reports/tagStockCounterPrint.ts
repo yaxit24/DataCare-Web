@@ -1,6 +1,7 @@
-import { round } from '@datacare/core';
-import { withTxBudget } from '../shared/txBudget.js';
+import { sumRounded } from '@datacare/core';
+import { withTxBudget, type TxBudgetPrisma } from '../shared/txBudget.js';
 import { escapeHtml } from './render.js';
+import { counterNameRows } from './tagStockSql.js';
 
 /**
  * The Counter print of Report -> Tag Stock (desktop RP_TAG `BtnDelete_Click`, caption "Counter", :2336, :3254-3330).
@@ -8,20 +9,22 @@ import { escapeHtml } from './render.js';
  * The desktop asks "'Yes' Then Counter Wise Summ Report?" (:3266): Yes prints the CntrTagSumRpt template, No
  * CntrTagStkRpt (:3279, :3293), titled "Counter Wise Tag Stock As on Date " + From + " To " + To (:3269, :3315).
  * Both read TAG_STOCK_PRINT, which `Stk_Insert` (:8523) refills from the rows of the grid on screen, so the print
- * is of the rows the last mode button listed. The templates (web/apps/api/report-specs/CntrTagStkRpt.spec.json and
- * CntrTagSumRpt.spec.json) print, per tag, TagNo, Design, Size, Item Name, Tag Pcs (the formula `@TagPcs` is 1 per
- * tag), Item Pcs (ITM_PCS), Gross Wt and Net Wt, grouped by counter (TABLE_MAST.TABLE_NAME), product
- * (PRODUCT_MAST.PR_NAME) and item (IT_CODE):
- *   - an item footer with Item Pcs, Gross Wt and Net Wt (Section10);
- *   - a product footer "<product> TOTAL :" with all four sums (CntrTagStkRpt Section13);
- *   - a counter footer and a report footer "TOTAL :" with all four sums (Section11, Section14).
- * CntrTagSumRpt moves the product sums up to the product header line (Section4); its tag lines and item footers are
- * not part of the summary. The extracted spec does not record Crystal's suppress flags, so that the summary leaves the
- * tag lines out is inferred from the moved sums (docs/handbook/web/desktop-adaptations.md).
+ * is of the rows the last mode button listed.
+ *
+ * The layout below is read from the templates themselves (extraction_output/rpt_xml/CntrTagStkRpt.xml and
+ * CntrTagSumRpt.xml, which share their sections): four groups, TBL_CODE (counter, header Section5), ITEM_MAST.PR_CODE
+ * (product, Section4), IT_CODE (item) and TAG_NO, each sorted ascending (:229-238), with TagNo, Design, Size, Item
+ * Name, Tag Pcs (`@TagPcs` is 1 per tag), Item Pcs (`@TagQty` = ITM_PCS), Gross Wt and Net Wt:
+ *   - Section8 prints one line per tag in CntrTagStkRpt and is suppressed in CntrTagSumRpt (:675-676);
+ *   - Section10, the item footer, prints Item Pcs, Gross Wt and Net Wt with no label, in both (:796, :738);
+ *   - Section13, the product footer "<product> TOTAL :" with the four sums, prints in CntrTagStkRpt only: it is
+ *     suppressed in CntrTagSumRpt (:855), whose Section4 product line carries the four sums instead (:564-637);
+ *   - Section11, the counter footer, prints the four sums with no label, and Section14 the report "TOTAL :".
  *
  * The web builds the page from the report rows and the counter names, so nothing is staged in the shared
  * TAG_STOCK_PRINT table (the desktop deletes and refills it for every run, :8525). The Crystal positions and fonts
- * are not reproduced (D8: same content, a clean web layout).
+ * are not reproduced (D8: same content, a clean web layout); like the other Tag Stock prints it names the company
+ * and the title, not the address line of Section2.
  */
 export const COUNTER_PRINT_TITLE = 'Counter Wise Tag Stock As on Date ';
 
@@ -77,24 +80,28 @@ export interface CounterPrintModel {
   totals: CounterSums;
 }
 
-const zero = (): CounterSums => ({ tagPcs: 0, itemPcs: 0, grossWt: 0, netWt: 0 });
-const add = (into: CounterSums, row: CounterPrintRow): void => {
-  into.tagPcs += 1;
-  into.itemPcs += row.pcs;
-  into.grossWt += row.grossWt;
-  into.netWt += row.netWt;
-};
-const settle = (s: CounterSums): CounterSums => ({
-  tagPcs: s.tagPcs,
-  itemPcs: round(s.itemPcs, 3),
-  grossWt: round(s.grossWt, 3),
-  netWt: round(s.netWt, 3),
+/** The four sums of a group, each added exactly in decimal and rounded once (engineering-standards section 4). */
+const sumsOf = (tags: readonly CounterPrintRow[]): CounterSums => ({
+  tagPcs: tags.length,
+  itemPcs: sumRounded(
+    tags.map((t) => t.pcs),
+    3,
+  ),
+  grossWt: sumRounded(
+    tags.map((t) => t.grossWt),
+    3,
+  ),
+  netWt: sumRounded(
+    tags.map((t) => t.netWt),
+    3,
+  ),
 });
 const byCode = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 /**
- * Group the rows as the templates do: counters by code, products by PR_CODE, items by IT_CODE; the tags of an
- * item keep the order of the rows given (the grid's order). `counterNames` maps TABLE_MAST codes to names.
+ * Group the rows as the templates do: counters by code, products by PR_CODE, items by IT_CODE, and the tags of an item
+ * by TAG_NO, every level ascending (CntrTagStkRpt.xml:235-238). `counterNames` maps TABLE_MAST codes to names. Every
+ * total is summed from the tags of its own group, not from the rounded totals below it.
  */
 export function buildCounterPrint(
   rows: CounterPrintRow[],
@@ -116,60 +123,51 @@ export function buildCounterPrint(
     if (!productNames.has(product)) productNames.set(product, String(row.prName ?? product));
     if (!itemNames.has(row.itCode)) itemNames.set(row.itCode, String(row.itName ?? row.itCode));
   }
-  const grand = zero();
   const out: CounterPrintCounter[] = [...counters.keys()].sort(byCode).map((code) => {
-    const counterSums = zero();
     const products: CounterPrintProduct[] = [...counters.get(code)!.keys()]
       .sort(byCode)
       .map((prCode) => {
-        const productSums = zero();
         const items: CounterPrintItem[] = [...counters.get(code)!.get(prCode)!.keys()]
           .sort(byCode)
           .map((itCode) => {
-            const tags = counters.get(code)!.get(prCode)!.get(itCode)!;
-            const itemSums = zero();
-            for (const t of tags) {
-              add(itemSums, t);
-              add(productSums, t);
-              add(counterSums, t);
-              add(grand, t);
-            }
+            const tags = [...counters.get(code)!.get(prCode)!.get(itCode)!].sort((a, b) =>
+              byCode(a.tagNo, b.tagNo),
+            );
             return {
               itCode,
               itName: itemNames.get(itCode) ?? itCode,
               tags,
-              totals: settle(itemSums),
+              totals: sumsOf(tags),
             };
           });
         return {
           prCode,
           prName: productNames.get(prCode) ?? prCode,
           items,
-          totals: settle(productSums),
+          totals: sumsOf(items.flatMap((i) => i.tags)),
         };
       });
     return {
       code,
       name: counterNames.get(code) || code,
       products,
-      totals: settle(counterSums),
+      totals: sumsOf(products.flatMap((p) => p.items.flatMap((i) => i.tags))),
     };
   });
-  return { counters: out, totals: settle(grand) };
+  return {
+    counters: out,
+    totals: sumsOf(out.flatMap((c) => c.products.flatMap((p) => p.items.flatMap((i) => i.tags)))),
+  };
 }
 
 /** TABLE_MAST code -> name of the company (the group header of both templates, `{TABLE_MAST.TABLE_NAME}`). */
 export async function counterNameMap(
-  prisma: any,
+  prisma: TxBudgetPrisma,
   tenantId: string,
   coCode: string,
 ): Promise<Map<string, string>> {
-  return withTxBudget(prisma, tenantId, 'read', async (tx: any) => {
-    const rows: Array<{ code: string | null; name: string | null }> = await tx.$queryRawUnsafe(
-      `SELECT btrim("TABLE_CODE") AS code, max(btrim("TABLE_NAME")) AS name FROM "TABLE_MAST"
-        WHERE "CO_CODE"=$1 GROUP BY btrim("TABLE_CODE")`,
-      coCode,
-    );
+  return withTxBudget(prisma, tenantId, 'read', async (tx) => {
+    const rows = await counterNameRows(tx, coCode);
     return new Map(rows.map((r) => [String(r.code ?? ''), String(r.name ?? '')]));
   });
 }
@@ -196,30 +194,35 @@ export function counterPrintHtml(input: {
     lines.push(`<tr data-row="counter"><th colspan="8">${escapeHtml(counter.name)}</th></tr>`);
     for (const product of counter.products) {
       if (input.summary) {
-        // CntrTagSumRpt Section4: the product line carries its own sums.
+        // CntrTagSumRpt Section4: the product line carries its own sums; Section13 is suppressed.
         lines.push(
           `<tr data-row="product"><td colspan="4">${escapeHtml(product.prName)}</td>${sums(product.totals)}</tr>`,
         );
-        continue;
+      } else {
+        lines.push(
+          `<tr data-row="product"><th colspan="8" class="sub">${escapeHtml(product.prName)}</th></tr>`,
+        );
       }
-      lines.push(
-        `<tr data-row="product"><th colspan="8" class="sub">${escapeHtml(product.prName)}</th></tr>`,
-      );
       for (const item of product.items) {
-        for (const t of item.tags)
-          lines.push(
-            `<tr data-row="tag">${td(t.tagNo)}${td(t.design ?? '')}${td(t.size ?? '')}${td(item.itName)}${td('1', true)}${td(String(t.pcs), true)}${td(weight(t.grossWt), true)}${td(weight(t.netWt), true)}</tr>`,
-          );
+        // Section8, the tag lines, is suppressed in the summary.
+        if (!input.summary)
+          for (const t of item.tags)
+            lines.push(
+              `<tr data-row="tag">${td(t.tagNo)}${td(t.design ?? '')}${td(t.size ?? '')}${td(item.itName)}${td('1', true)}${td(String(t.pcs), true)}${td(weight(t.grossWt), true)}${td(weight(t.netWt), true)}</tr>`,
+            );
+        // Section10: the item sums, unlabelled, in both prints.
         lines.push(
           `<tr data-row="item-total"><td colspan="4"></td>${sums(item.totals, false)}</tr>`,
         );
       }
-      lines.push(
-        `<tr data-row="product-total" class="total"><td colspan="4">${escapeHtml(product.prName)} TOTAL :</td>${sums(product.totals)}</tr>`,
-      );
+      if (!input.summary)
+        lines.push(
+          `<tr data-row="product-total" class="total"><td colspan="4">${escapeHtml(product.prName)} TOTAL :</td>${sums(product.totals)}</tr>`,
+        );
     }
+    // Section11: the counter sums, unlabelled.
     lines.push(
-      `<tr data-row="counter-total" class="total"><td colspan="4">${escapeHtml(counter.name)} TOTAL :</td>${sums(counter.totals)}</tr>`,
+      `<tr data-row="counter-total" class="total"><td colspan="4"></td>${sums(counter.totals)}</tr>`,
     );
   }
   lines.push(

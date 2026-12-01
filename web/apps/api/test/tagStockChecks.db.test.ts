@@ -1,6 +1,6 @@
 import { PrismaClient } from '@datacare/db';
 import type { FastifyInstance } from 'fastify';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { hashPassword } from '../src/modules/auth/password.js';
 import { seedCompany } from '../src/modules/ops/seedCompany.js';
@@ -12,7 +12,8 @@ import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
  *  - the Counter print (RP_TAG.cs BtnDelete_Click :3254-3330): kind=counter (CntrTagStkRpt) and kind=counter-summ
  *    (CntrTagSumRpt) over the rows of the last mode, grouped by counter, product and item;
  *  - the "Zero Tag Id" check (chkZeroId_Click :10169-10185): the year's MAIN_STOCK rows of a tag (TAG_NO <> 'N') whose
- *    VCH_SRNO is 0, plus (UNION ALL) every row whose tag number has six characters or fewer;
+ *    VCH_SRNO is 0, plus (UNION ALL) every row whose tag number has six characters or fewer: a row that fits both
+ *    arms is in the list twice and counted twice in its footer, as on the desktop;
  *  - the "Tag Less 2 Time" check (Dgv_Adj_Feel :3154-3262): a tag whose '-' movements appear more than once,
  *    books APR ISU and SALES ORDER not counted, listed row by row.
  * Expected figures are written by hand from the rows seeded below.
@@ -22,6 +23,8 @@ const tenantId = 'tag-stock-checks';
 const PASSWORD = 'Tag-Stock-Checks!2026';
 const SECRET = 'tag-stock-checks-test-signing-secret-thirty-two';
 const YEAR = '2026-2027';
+/** seedCompany opens the fiscal year around today: pin the day so the seeded year is the literal YEAR (testing.md 8.5). */
+const SEEDED_ON = new Date('2026-12-01T05:00:00.000Z');
 
 (enabled ? describe : describe.skip)('Tag Stock counter print and checks (G56)', () => {
   let owner: PrismaClient;
@@ -141,7 +144,13 @@ const YEAR = '2026-2027';
     owner = new PrismaClient({ datasources: { db: { url: process.env.MIGRATE_DATABASE_URL } } });
     runtime = new PrismaClient();
     await wipe();
-    await seedCompany(runtime, tenantId, '01');
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(SEEDED_ON);
+    try {
+      await seedCompany(runtime, tenantId, '01');
+    } finally {
+      vi.useRealTimers();
+    }
     const hash = await hashPassword(PASSWORD);
     for (const [user, print] of [
       ['tcprint', 'Y'],
@@ -215,6 +224,22 @@ const YEAR = '2026-2027';
       1,
       0.5,
       0.4,
+    );
+    // A row that fits both arms: id 0 and a six-character tag number. UNION ALL lists it once per arm.
+    await seedMove(
+      'OVER01',
+      0,
+      'GR',
+      'C1',
+      '+',
+      'TOP',
+      'Z0005',
+      '2026-04-06',
+      'TAG OPENING',
+      1,
+      1,
+      0.25,
+      0.2,
     );
     await seedMove(
       'N',
@@ -414,7 +439,7 @@ const YEAR = '2026-2027';
     );
   });
 
-  it('Counter, summary: CntrTagSumRpt keeps the product lines and the totals, not the tags', async () => {
+  it('Counter, summary: CntrTagSumRpt keeps the product lines, the item sums and the totals, not the tags (CntrTagSumRpt.xml Sections 4, 8, 10, 13)', async () => {
     const res = await get('tcprint', `/reports/tag-stock/print?kind=counter-summ&${query}`);
     expect(res.statusCode, res.body).toBe(200);
     expect(res.body).toContain('data-template="CntrTagSumRpt"');
@@ -422,9 +447,12 @@ const YEAR = '2026-2027';
     expect(res.body).toMatch(
       /data-row="product"[^>]*><td colspan="4">JEWELLERY<\/td><td class="num">3<\/td><td class="num">4<\/td><td class="num">10\.000<\/td><td class="num">9\.000<\/td>/,
     );
+    // Section10 (the item footer) is not suppressed and Section13 (the product footer) is.
+    expect(res.body.match(/data-row="item-total"/g)).toHaveLength(3);
+    expect(res.body).not.toContain('data-row="product-total"');
   });
 
-  it('the Counter print needs the Print right', async () => {
+  it('the Counter print needs the Print right, as the Print and Summ prints of the same route do (route policy; RP_TAG.cs:3257 tests it for Excel only)', async () => {
     expect((await get('tclist', `/reports/tag-stock/print?kind=counter&${query}`)).statusCode).toBe(
       403,
     );
@@ -435,20 +463,54 @@ const YEAR = '2026-2027';
     expect(res.statusCode, res.body).toBe(200);
     const body = res.json();
     expect(body.check).toBe('zero-tag-id');
+    // ORDER BY VCH_DATE, TAG_NO. OVER01 fits both arms of the UNION ALL, so it is listed twice.
     expect(body.rows.map((r: any) => [r.tagNo, r.tagId])).toEqual([
+      ['OVER01', 0],
+      ['OVER01', 0],
       ['S1', 5],
       ['ZERO0001', 0],
     ]);
-    // The grid of the form: its column set and a footer over the rows shown (RP_TAG.cs:4916-4976).
+    // The grid of the form: its column set and a footer over the rows shown (RP_TAG.cs:4916-4976), duplicates included:
+    // pcs 1+1+1+1, gross 0.25+0.25+0.5+1.5, net 0.2+0.2+0.4+1.2.
     expect(body.columns.map((c: any) => c.header)).toContain('TagId');
-    expect(body.totals).toMatchObject({ qty: 2, pcs: 2, grossWt: 2, netWt: 1.6 });
+    expect(body.totals).toMatchObject({ qty: 4, pcs: 4, grossWt: 2.5, netWt: 2 });
+  });
+
+  it('a row that fits only one arm of the Zero Tag Id union is listed once (id 0 with a long tag, a short tag with an id)', async () => {
+    const body = (await get('tclist', '/reports/tag-stock/checks?check=zero-tag-id')).json();
+    const count = (tag: string) => body.rows.filter((r: any) => r.tagNo === tag).length;
+    expect([count('ZERO0001'), count('S1'), count('OVER01')]).toEqual([1, 1, 2]);
   });
 
   it('Zero Tag Id follows the Product selector (RP_TAG.cs:10180 B.PR_CODE)', async () => {
     const none = await get('tclist', '/reports/tag-stock/checks?check=zero-tag-id&prCode=P2');
     expect(none.json().rows).toEqual([]);
     const some = await get('tclist', '/reports/tag-stock/checks?check=zero-tag-id&prCode=P1');
-    expect(some.json().rows).toHaveLength(2);
+    expect(some.json().rows).toHaveLength(4);
+  });
+
+  it('the checks route has a strict query: check is required and one of two, a field outside the schema never reaches the handler', async () => {
+    const status = async (url: string) => (await get('tclist', url)).statusCode;
+    expect(await status('/reports/tag-stock/checks?check=zero-tag-id')).toBe(200);
+    expect(await status('/reports/tag-stock/checks?check=tag-less-twice')).toBe(200);
+    expect(await status('/reports/tag-stock/checks?check=zero-tag-id&prCode=P1')).toBe(200);
+    expect(await status('/reports/tag-stock/checks?check=zero-tag-id&dataType=A')).toBe(200);
+    // Missing, unknown and badly typed values are refused with the schema's 400.
+    expect(await status('/reports/tag-stock/checks')).toBe(400);
+    expect(await status('/reports/tag-stock/checks?check=other')).toBe(400);
+    expect(await status('/reports/tag-stock/checks?check=zero-tag-id&dataType=Z')).toBe(400);
+    expect(await status('/reports/tag-stock/checks?check=zero-tag-id&prCode=')).toBe(400);
+    expect(
+      await status(`/reports/tag-stock/checks?check=zero-tag-id&prCode=${'P'.repeat(41)}`),
+    ).toBe(400);
+    // The server's schema compiler removes a field the schema does not name (Fastify's default), so a stray location,
+    // tab or date is ignored: the answer is the one the plain request gets, scoped by the session.
+    const plain = (await get('tclist', '/reports/tag-stock/checks?check=zero-tag-id')).json();
+    for (const stray of ['lcCode=02', 'tab=in', 'fromDate=2030-01-01', 'view=item'])
+      expect(
+        (await get('tclist', `/reports/tag-stock/checks?check=zero-tag-id&${stray}`)).json(),
+        stray,
+      ).toEqual(plain);
   });
 
   it('Tag Less 2 Time lists each "-" movement of a tag that left twice, approvals not counted (RP_TAG.cs:3218-3262)', async () => {
@@ -508,6 +570,7 @@ const YEAR = '2026-2027';
   it('an unknown check is a 400', async () => {
     const res = await get('tclist', '/reports/tag-stock/checks?check=everything');
     expect(res.statusCode).toBe(400);
-    expect(res.json()).toMatchObject({ error: 'invalid-request' });
+    // The route's schema refuses it before the handler (the check is an enum of two).
+    expect(res.json().message).toContain('check');
   });
 });

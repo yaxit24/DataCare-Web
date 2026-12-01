@@ -21,6 +21,12 @@ export interface UseAccountLedger {
   setFilters: (patch: Partial<LedgerFilters>) => void;
   /** What the company decides on open: the metal type and the City, Area and State lists (RP_LEDR_Load). */
   defaults: LedgerDefaults | null;
+  /**
+   * Whether those defaults have arrived. The screen cannot run a report before they do (the dates and the company's
+   * settings are not known yet); a failed answer stays visible with a retry instead of an empty filter box.
+   */
+  defaultsState: DefaultsState;
+  retryDefaults: () => void;
   result: AccountLedgerResult | null;
   error: string;
   busy: boolean;
@@ -46,6 +52,8 @@ export interface UseAccountLedger {
 }
 
 export type FinePrintKind = 'jama-udhar' | 'gold-fine' | 'silver-fine';
+
+export type DefaultsState = 'loading' | 'ready' | 'failed';
 
 /** The Yes/No layout question the desktop asks before the Gold and Silver prints; Yes picks the Hz layout. */
 export const FINE_PRINT_QUESTION: Partial<Record<FinePrintKind, string>> = {
@@ -138,12 +146,17 @@ export function useAccountLedger(): UseAccountLedger {
     setFiltersState((prev) => ({ ...prev, ...patch }));
   }, []);
 
-  // RP_LEDR_Load: From = the year's opening date, To = today, "Vch Summ" ticked when the company setting says so.
-  useEffect(() => {
-    let live = true;
-    void get<LedgerDefaults>('/reports/account-ledger/defaults')
+  // RP_LEDR_Load: From = the year's opening date, To = today, "Vch Summ" ticked when the company setting says so. An
+  // answer that arrives after a newer request, or after the screen closed, is dropped.
+  const [defaultsState, setDefaultsState] = useState<DefaultsState>('loading');
+  const defaultsTicket = useRef(0);
+  const loadDefaults = useCallback(() => {
+    defaultsTicket.current += 1;
+    const ticket = defaultsTicket.current;
+    setDefaultsState('loading');
+    get<LedgerDefaults>('/reports/account-ledger/defaults')
       .then((d) => {
-        if (!live) return;
+        if (ticket !== defaultsTicket.current) return;
         setDefaults(d);
         setFiltersState((prev) => ({
           ...prev,
@@ -151,15 +164,23 @@ export function useAccountLedger(): UseAccountLedger {
           toDate: prev.toDate || d.toDate,
           vchSummary: d.voucherSummary,
         }));
+        setDefaultsState('ready');
       })
-      .catch(() => undefined);
-    return () => {
-      live = false;
-    };
+      .catch(() => {
+        if (ticket === defaultsTicket.current) setDefaultsState('failed');
+      });
   }, []);
+  useEffect(() => {
+    loadDefaults();
+    return () => {
+      defaultsTicket.current += 1;
+    };
+  }, [loadDefaults]);
 
   const run = useCallback(
     async (overrides?: Partial<LedgerFilters>) => {
+      // Nothing runs before the defaults are in: the dates and the metal type of the company are not known yet.
+      if (defaultsState !== 'ready') return;
       const f = { ...filters, ...overrides };
       if (overrides) setFiltersState(f);
       setError('');
@@ -188,7 +209,7 @@ export function useAccountLedger(): UseAccountLedger {
         if (ticket === seq.current) setBusy(false);
       }
     },
-    [filters],
+    [filters, defaultsState],
   );
 
   // Double-click / Enter on a summary row drills into that account: the Voucher Summary when "Vch Summ" is ticked,
@@ -291,6 +312,8 @@ export function useAccountLedger(): UseAccountLedger {
     filters,
     setFilters,
     defaults,
+    defaultsState,
+    retryDefaults: loadDefaults,
     result,
     error,
     busy,

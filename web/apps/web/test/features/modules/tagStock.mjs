@@ -1,18 +1,42 @@
 import assert from 'node:assert/strict';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
-import { reopenApproval } from './approvalHelpers.mjs';
+import { deleteCancel, deleteReturn, deleteSale, today } from './inventoryFlows.mjs';
 import {
-  cancelTag,
-  deleteCancel,
-  deleteOpening,
-  deleteReturn,
-  deleteSale,
-  issueApproval,
-  openTags,
-  returnTag,
-  sellTag,
-  today,
-} from './inventoryFlows.mjs';
+  TENANT,
+  as,
+  C,
+  notApplicable,
+  now,
+  startYear,
+  YEAR,
+  iso,
+  ui,
+  RUN,
+  ensureMasters,
+  seedB,
+  inStock,
+  sumOf,
+  close,
+  totalsOf,
+  num,
+  openScreen,
+  setDates,
+  runMode,
+  filterRows,
+  readGrid,
+  FOOT,
+  assertFooter,
+  tagsOf,
+  tagsFrom,
+  tagStockRead,
+  inStockNow,
+  movementsOf,
+  newLife,
+  lifecycle,
+  purge,
+  resetMasters,
+} from './tagStockShared.mjs';
+import { counterCheckCases } from './tagStockCounterChecksCases.mjs';
 
 /**
  * Feature: Report → Tag Stock (desktop RP_TAG, MDI_FORM.cs:8891-8900; web /reports/tag-stock). WP-15.
@@ -32,408 +56,6 @@ import {
  * approval issue would write them) and isolate them from every other module's tags with the Search box (TagNo
  * contains the case prefix). Journeys below operate the real voucher screens.
  */
-const TENANT = 'feature-e2e';
-const as = (user, slot) => ({
-  user,
-  slot,
-  get password() {
-    return process.env.FEATURE_E2E_PASSWORD;
-  },
-});
-const C = (id, group, kind, source, run, extra = {}) => ({
-  id: `tag-stock.${id}`,
-  group,
-  kind,
-  source,
-  applicable: true,
-  requiredEvidence:
-    kind === 'mutation'
-      ? ['browser', 'expected', 'database', 'downstream']
-      : kind === 'output'
-        ? ['browser', 'expected', 'output']
-        : kind === 'refusal'
-          ? ['browser', 'expected', 'database']
-          : ['browser', 'expected'],
-  run,
-  ...extra,
-});
-const notApplicable = (name, group, source, reason) => ({
-  ...C(`${name}.not-applicable`, group, 'read-only', source, async () => ({})),
-  applicable: false,
-  reason,
-});
-
-const now = new Date();
-const startYear = now.getMonth() + 1 >= 4 ? now.getFullYear() : now.getFullYear() - 1;
-const YEAR = `${startYear}-${startYear + 1}`;
-const iso = (m, d) => `${startYear}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-const ui = (isoDate) => isoDate.split('-').reverse().join('/');
-const RUN = Date.now().toString(36).slice(-4).toUpperCase();
-let caseNo = 0;
-let idSeq = 0;
-let mastersReady = false;
-
-/** Seed B of orchestration/work/WP-15/cases.md: id = VCH_SRNO; pcs / gross / net / MRP / cost / labour / other. */
-const TAGS = [
-  ['1', 'TS1', 1, 5, 4.8, 30000, 25000, 500, 100, '7', 'C1', iso(4, 5)],
-  ['2', 'TS1', 2, 3, 2.9, 20000, 16000, 300, 50, '8', 'C1', iso(4, 10)],
-  ['3', 'TS1', 1, 4, 3.8, 25000, 20000, 400, 80, '7', 'C1', iso(4, 5)],
-  ['4', 'TS1', 1, 1, 0.95, 8000, 6000, 100, 10, '7', 'C1', iso(4, 5)],
-  ['5', 'TS1', 1, 2, 1.9, 12000, 9000, 200, 20, '7', 'C1', iso(4, 5)],
-  ['6', 'TS1', 1, 6, 5.8, 40000, 33000, 600, 120, '7', 'C1', iso(4, 5)],
-  ['7', 'TS2', 1, 10, 10, 0, 4000, 100, 0, '18', 'C2', iso(4, 5)],
-].map(([n, it, pcs, gwt, nwt, mrp, cost, lbr, oth, size, ctr, stk]) => ({
-  n,
-  it,
-  pcs,
-  gwt,
-  nwt,
-  mrp,
-  cost,
-  lbr,
-  oth,
-  size,
-  ctr,
-  stk,
-}));
-/** [tag number, sign, date, voucher type, voucher no] after each tag's opening. */
-const MOVES = [
-  ['3', '-', iso(4, 20), 'SL', '0001'],
-  ['5', '-', iso(4, 20), 'SL', '0002'],
-  ['4', '-', iso(4, 25), 'TC', '0001'],
-  ['5', '+', iso(5, 10), 'SR', '0001'],
-  ['6', '-', iso(5, 15), 'AI', '0001'],
-];
-
-async function ensureMasters(ctx) {
-  if (mastersReady) return;
-  const x = (sql, ...p) => ctx.owner.$executeRawUnsafe(sql, TENANT, ...p);
-  for (const [code, name, type, pr, gr] of [
-    ['TS1', 'TS Ring', 'G', 'T1', 'T1'],
-    ['TS2', 'TS Chain', 'S', 'T2', 'T2'],
-  ]) {
-    await x(
-      `INSERT INTO "ITEM_MAST"(tenant_id,"CO_CODE","IT_CODE","IT_NAME","IT_TYPE","PR_CODE","GR_CODE")
-       VALUES ($1,'01',$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING`,
-      code,
-      name,
-      type,
-      pr,
-      gr,
-    );
-    await x(
-      `INSERT INTO "GROUP_MAST"(tenant_id,"CO_CODE","GR_CODE","GR_NAME","GR_TYPE","TRAD_TYPE","SALE_AC","PURC_AC","HSN_CODE")
-       SELECT $1::text,'01',$2::text,$3::text,$4::text,'GO','SALES','PURCHASE','7113' WHERE NOT EXISTS
-         (SELECT 1 FROM "GROUP_MAST" WHERE tenant_id=$1::text AND "CO_CODE"='01' AND "GR_CODE"=$2::text)`,
-      gr,
-      `TS Group ${gr}`,
-      type,
-    );
-    await x(
-      `INSERT INTO "PRODUCT_MAST"(tenant_id,"CO_CODE","PR_CODE","PR_NAME")
-       SELECT $1::text,'01',$2::text,$3::text WHERE NOT EXISTS
-         (SELECT 1 FROM "PRODUCT_MAST" WHERE tenant_id=$1::text AND "CO_CODE"='01' AND "PR_CODE"=$2::text)`,
-      pr,
-      code === 'TS1' ? 'TS Rings' : 'TS Chains',
-    );
-  }
-  mastersReady = true;
-}
-
-/** Seeds the seven tags of Seed B under a fresh prefix and returns { prefix, tags, moves } with the real tag numbers. */
-async function seedB(ctx, { only } = {}) {
-  await ensureMasters(ctx);
-  caseNo += 1;
-  const prefix = `T${RUN}${caseNo}`;
-  const tags = TAGS.filter((t) => !only || only.includes(t.n)).map((t) => {
-    idSeq += 1;
-    return { ...t, tag: `${prefix}A${t.n}`, id: 920000000000 + caseNo * 1000 + idSeq };
-  });
-  const byN = Object.fromEntries(tags.map((t) => [t.n, t]));
-  const movements = [
-    ...tags.map((t) => ({
-      t,
-      sign: '+',
-      date: t.stk,
-      type: 'TO',
-      book: 'TOP',
-      vchNo: `0${t.n}000`,
-    })),
-    ...MOVES.filter(([n]) => byN[n]).map(([n, sign, date, type, vchNo]) => ({
-      t: byN[n],
-      sign,
-      date,
-      type,
-      book: type,
-      vchNo,
-    })),
-  ];
-  for (const t of tags) {
-    await ctx.owner.$executeRawUnsafe(
-      `INSERT INTO "BAR_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","VCH_DATE","STK_DATE","VCH_TYPE",
-         "BOOK_NAME","IT_CODE","TAG_NO","DESIGN_NO","TBL_CODE","ITM_SIZE","ITM_PCS","ITM_GWT","ITM_NWT","LBR_AMT","OTH_AMT",
-         "KR_COST","ITM_MRP","VCH_SRNO","EMP_ISU")
-       VALUES ($1::text,'01','01',$2::text,'TOP','0000',$3::date,$4::text,'TO','TAG OPENING',$5::text,$6::text,$7::text,$8::text,
-         $9::text,$10::numeric,$11::numeric,$12::numeric,$13::numeric,$14::numeric,$15::float8,$16::numeric,$17::float8,'N')`,
-      TENANT,
-      YEAR,
-      t.stk,
-      t.stk,
-      t.it,
-      t.tag,
-      `D${t.n}`,
-      t.ctr,
-      t.size,
-      t.pcs,
-      t.gwt,
-      t.nwt,
-      t.lbr,
-      t.oth,
-      t.cost,
-      t.mrp,
-      t.id,
-    );
-  }
-  for (const m of movements) {
-    const t = m.t;
-    await ctx.owner.$executeRawUnsafe(
-      `INSERT INTO "MAIN_STOCK"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","VCH_DATE","STK_DATE","VCH_TYPE",
-         "BOOK_NAME","IT_CODE","TAG_NO","TBL_CODE","ITM_SIGN","ITM_PCS","ITM_GWT","ITM_NWT","LBR_AMT","OTH_AMT","ITM_MRP",
-         "DESIGN_NO","ITM_SIZE","VCH_SRNO")
-       VALUES ($1::text,'01','01',$2::text,$3::text,$4::text,$5::date,$6::text,$7::text,$8::text,$9::text,$10::text,$11::text,
-         $12::text,$13::numeric,$14::numeric,$15::numeric,$16::numeric,$17::numeric,$18::numeric,$19::text,$20::text,$21::float8)`,
-      TENANT,
-      YEAR,
-      m.book,
-      m.vchNo,
-      m.date,
-      t.stk,
-      m.type,
-      m.type === 'AI' ? 'APR ISU' : m.book,
-      t.it,
-      t.tag,
-      t.ctr,
-      m.sign,
-      t.pcs,
-      t.gwt,
-      t.nwt,
-      t.lbr,
-      t.oth,
-      t.mrp,
-      `D${t.n}`,
-      t.size,
-      t.id,
-    );
-  }
-  const six = byN['6'];
-  if (six)
-    await ctx.owner.$executeRawUnsafe(
-      `INSERT INTO "APR_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","VCH_DATE","VCH_TYPE","BOOK_NAME",
-         "AC_CODE","IT_CODE","TAG_NO","VCH_SRNO","ISU_REC","ITM_PCS","ITM_GWT","ITM_NWT","ITM_MRP")
-       VALUES ($1::text,'01','01',$2::text,'AI','0001',$3::date,'AI','APR ISU','E2ELOC',$4::text,$5::text,$6::float8,'N',9,9.999,9.5,0)`,
-      TENANT,
-      YEAR,
-      iso(5, 15),
-      six.it,
-      six.tag,
-      six.id,
-    );
-  return { prefix, tags, byN, movements };
-}
-
-// ───────────── the desktop rule applied to the seeded movements (the oracle) ─────────────
-const inStock = (seed, asOf) =>
-  seed.tags.filter(
-    (t) =>
-      seed.movements
-        .filter((m) => m.t === t && m.date <= asOf)
-        .reduce((a, m) => a + (m.sign === '+' ? t.id : -t.id), 0) > 0,
-  );
-const sumOf = (rows, key) => rows.reduce((a, r) => a + r[key], 0);
-const close = (a, b, msg) => assert.ok(Math.abs(a - b) < 1e-6, `${msg}: ${a} vs ${b}`);
-const totalsOf = (rows) => ({
-  qty: rows.length,
-  pcs: sumOf(rows, 'pcs'),
-  grossWt: sumOf(rows, 'gwt'),
-  netWt: sumOf(rows, 'nwt'),
-  mrp: sumOf(rows, 'mrp'),
-  prCost: sumOf(rows, 'cost'),
-  lbrAmt: sumOf(rows, 'lbr'),
-  othAmt: sumOf(rows, 'oth'),
-});
-
-// ───────────── the screen ─────────────
-const num = (text) => Number(String(text).replaceAll(',', '') || 0);
-/**
- * The harness accepts every dialog. The desktop asks "Report With Other Detail Item Name..." on every Apr run
- * (RP_TAG.cs:4221), and "Yes" adds columns, so the screen's cases answer No unless a case asks for the columns.
- */
-function answerDialogs(page, { otherItems = false } = {}) {
-  page.removeAllListeners('dialog');
-  const seen = [];
-  page.on('dialog', async (dialog) => {
-    seen.push(dialog.message());
-    if (/^Report With Other Detail Item Name/.test(dialog.message()) && !otherItems)
-      await dialog.dismiss();
-    else await dialog.accept();
-  });
-  return seen;
-}
-async function openScreen(page, options) {
-  const seen = answerDialogs(page, options);
-  await page.goto('/reports/tag-stock');
-  await page.getByRole('heading', { name: 'Tag Stock', exact: true }).waitFor();
-  return seen;
-}
-const setDates = async (page, from, to) => {
-  await page.getByLabel('From', { exact: true }).fill(ui(from));
-  await page.getByLabel('To', { exact: true }).fill(ui(to));
-};
-async function runMode(page, label, tab) {
-  const [response] = await Promise.all([
-    page.waitForResponse((r) => {
-      const url = new URL(r.url());
-      return (
-        url.pathname === '/api/reports/tag-stock' && (!tab || url.searchParams.get('tab') === tab)
-      );
-    }),
-    page.getByRole('button', { name: label, exact: true }).click(),
-  ]);
-  assert.equal(response.status(), 200, await response.text());
-  await page.getByTestId('tag-stock-grid').waitFor();
-  return response;
-}
-const filterRows = async (page, text) => {
-  await page.getByLabel('Search', { exact: true }).fill(text);
-};
-/** The visible grid as { heads, rows: [{header: text}] } and the footer as { colKey: number }. */
-async function readGrid(page) {
-  return page.getByTestId('tag-stock-grid').evaluate((grid) => {
-    const heads = [...grid.querySelectorAll('thead th')].map((h) => h.textContent.trim());
-    const rows = [...grid.querySelectorAll('tbody tr')]
-      .map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent.trim()))
-      .filter((cells) => cells.length === heads.length && cells.some(Boolean))
-      .map((cells) => Object.fromEntries(heads.map((h, i) => [h, cells[i]])));
-    const footer = Object.fromEntries(
-      [...grid.querySelectorAll('[data-testid="tag-stock-footer"] td[data-col]')].map((td) => [
-        td.getAttribute('data-col'),
-        td.textContent.trim(),
-      ]),
-    );
-    return { heads, rows, footer };
-  });
-}
-const FOOT = {
-  qty: 'qty',
-  pcs: 'pcs',
-  grossWt: 'grossWt',
-  netWt: 'netWt',
-  mrp: 'mrp',
-  prCost: 'prCost',
-  lbrAmt: 'lbrAmt',
-  othAmt: 'othAmt',
-};
-function assertFooter(footer, rows) {
-  const want = totalsOf(rows);
-  for (const k of Object.keys(FOOT)) close(num(footer[k]), want[k], `footer ${k}`);
-}
-const tagsOf = (grid) => grid.rows.map((r) => r.TagNo);
-const tagsFrom = (report) => report.rows.map((r) => r.tagNo);
-
-// ───────────── the lifecycle journey: vouchers made through the screens ─────────────
-const tagStockRead = async (page, query) => {
-  const q = new URLSearchParams({ view: 'tag', ...query });
-  const response = await page.request.get(`/api/reports/tag-stock?${q.toString()}`);
-  assert.equal(response.status(), 200, await response.text());
-  return response.json();
-};
-const inStockNow = async (page, tags) => {
-  const found = [];
-  for (const tag of tags) {
-    const report = await tagStockRead(page, {
-      tab: 'stock',
-      tagNo: tag,
-      fromDate: `${startYear}-04-01`,
-      toDate: today().iso,
-    });
-    if (report.rows.length) found.push(tag);
-  }
-  return found;
-};
-const movementsOf = (ctx, tags) =>
-  ctx.rows(
-    `SELECT "TAG_NO" tag,"VCH_TYPE" vt,"BOOK_NAME" bn,"ITM_SIGN" sg,"VCH_NO" vch FROM "MAIN_STOCK"
-      WHERE tenant_id=$1 AND "TAG_NO"=ANY($2::text[]) ORDER BY "TAG_NO",row_id`,
-    tags,
-  );
-const newLife = () => ({ tags: [], steps: [], vouchers: { sales: [] } });
-/**
- * Five tags opened through Tag Opening: tag 1 stays, tags 2 and 3 are sold (Sales Invoice), tag 4 is cancelled (Tag
- * Cancel), tag 3 comes back (Sales Return) and tag 5 goes out on approval (Approval Issue). The Stock of the five after
- * each step is recorded as indexes into the tag list.
- */
-async function lifecycle(ctx, page, life) {
-  const steps = life.steps;
-  const record = async (name, tags) => {
-    const live = await inStockNow(page, tags);
-    steps.push({ name, inStock: live.map((t) => tags.indexOf(t)).sort() });
-  };
-  const opened = await openTags(
-    page,
-    Array.from({ length: 5 }, () => ({ gross: '10.5', net: '10', touch: '91.6' })),
-  );
-  const tags = opened.tagNos;
-  life.tags = tags;
-  life.vouchers.opening = opened.vchNo;
-  await record('opened', tags);
-  life.vouchers.sales.push(await sellTag(page, tags[1]));
-  life.vouchers.sales.push(await sellTag(page, tags[2]));
-  await record('sold', tags);
-  life.vouchers.cancel = await cancelTag(page, tags[3]);
-  await record('cancelled', tags);
-  life.vouchers.returned = await returnTag(page, life.vouchers.sales[1]);
-  await record('returned', tags);
-  const issue = await issueApproval(ctx, tags[4], { page });
-  life.vouchers.issue = issue.voucherNo;
-  await record('approval issued', tags);
-  return life;
-}
-/**
- * The journey cases leave nothing behind: the vouchers are deleted through their screens, last first (an approval
- * issue through its own Delete), and the rows of the tags are swept for what a failed run left.
- */
-async function purge(ctx, life, page) {
-  const tags = life.tags;
-  const attempt = async (work) => {
-    try {
-      await work();
-    } catch {
-      // already deleted by the case, or never created
-    }
-  };
-  if (page) {
-    const { vouchers } = life;
-    if (vouchers.issue)
-      await attempt(async () => {
-        await reopenApproval(page, 'issue', vouchers.issue);
-        await Promise.all([
-          page.waitForResponse((r) => r.request().method() === 'DELETE'),
-          page.getByTestId('approval-issue-delete').click(),
-        ]);
-      });
-    if (vouchers.returned) await attempt(() => deleteReturn(page, vouchers.returned));
-    if (vouchers.cancel) await attempt(() => deleteCancel(page, vouchers.cancel));
-    for (const no of vouchers.sales ?? []) await attempt(() => deleteSale(page, no));
-    if (vouchers.opening) await attempt(() => deleteOpening(page, vouchers.opening));
-  }
-  for (const table of ['APR_DETL', 'MAIN_STOCK', 'BAR_IDTL', 'BAR_DETL'])
-    await ctx.owner.$executeRawUnsafe(
-      `DELETE FROM "${table}" WHERE tenant_id=$1 AND "TAG_NO"=ANY($2::text[])`,
-      TENANT,
-      tags,
-    );
-}
-
 const tagStockCases = [
   C(
     'entry.opens-empty',
@@ -504,59 +126,6 @@ const tagStockCases = [
       return {
         observation: 'defaults and captions as the desktop form',
         expected: 'From = To = today; Tag Wise; six mode buttons',
-      };
-    },
-  ),
-  C(
-    'entry.no-location-box',
-    'T01',
-    'read-only',
-    'RP_TAG.cs:3311, :3701 tLcCode is visible only when DC_Main.MsLcBoxShow; MS_OPNCOMP.cs:1417-1428 sets it for edition E with several locations signed in at the head office, so Lite never shows it (U128)',
-    async (ctx) => {
-      const { page } = await ctx.session();
-      const calls = [];
-      page.on('request', (r) => {
-        const url = new URL(r.url());
-        if (url.pathname === '/api/reports/tag-stock') calls.push(url);
-      });
-      await openScreen(page);
-      assert.equal(await page.locator('#ts-location').count(), 0, 'no Location box');
-      assert.equal(await page.getByLabel('Location', { exact: true }).count(), 0);
-      await setDates(page, iso(4, 1), iso(5, 31));
-      await runMode(page, 'Stock Tag', 'stock');
-      assert.equal(calls.length, 1);
-      assert.equal(
-        calls[0].searchParams.has('lcCode'),
-        false,
-        "the screen never names a location: the session location is the server's",
-      );
-      assert.equal(await page.locator('.msg.err').count(), 0, 'no error, so no raw scope code');
-      // The Book selector the desktop keeps next to it is still there.
-      await page.getByLabel('Book', { exact: true }).waitFor();
-      // The action row gained Counter and Checks: every button and the first selector still sit inside 1366x768.
-      await page.setViewportSize({ width: 1366, height: 768 });
-      for (const name of [
-        'Stock Tag',
-        'Excel',
-        'Print',
-        'Summ',
-        'Counter',
-        'Checks',
-        'Cancel',
-        'Exit',
-      ]) {
-        const box = await page.getByRole('button', { name, exact: true }).boundingBox();
-        assert.ok(
-          box && box.x >= 0 && box.y >= 0 && box.x + box.width <= 1366 && box.y + box.height <= 768,
-          `${name} is inside 1366x768: ${JSON.stringify(box)}`,
-        );
-      }
-      const from = await page.locator('#ts-from').boundingBox();
-      assert.ok(from && from.x + from.width <= 1366 && from.y + from.height <= 768, 'From fits');
-      await page.setViewportSize({ width: 1600, height: 1000 });
-      return {
-        observation: 'no Location box; the report request carries no lcCode; no error text',
-        expected: { locationBox: 0, lcCodeParam: false },
       };
     },
   ),
@@ -1329,292 +898,7 @@ const tagStockCases = [
       };
     },
   ),
-  C(
-    'output.counter-print',
-    'T16',
-    'output',
-    'RP_TAG.cs:3254-3330 BtnDelete_Click (caption Counter, :2336): after "\'Yes\' Then Counter Wise Summ Report?" Yes prints CntrTagSumRpt, No CntrTagStkRpt, titled "Counter Wise Tag Stock As on Date " + From + " To " + To; the rows of the grid, grouped by counter (TABLE_NAME), product (PR_NAME) and item, with Tag Pcs (1 per tag), Item Pcs, Gross Wt, Net Wt and the item, product, counter and report totals (G56)',
-    async (ctx) => {
-      const { page } = await ctx.session();
-      const seed = await seedB(ctx);
-      await ctx.owner.$executeRawUnsafe(
-        `INSERT INTO "TABLE_MAST"(tenant_id,"CO_CODE","LC_CODE","TABLE_CODE","TABLE_NAME")
-         VALUES ($1,'01','01','C1','TS COUNTER ONE'),($1,'01','01','C2','TS COUNTER TWO')`,
-        TENANT,
-      );
-      try {
-        await openScreen(page);
-        await setDates(page, iso(4, 1), iso(5, 31));
-        await filterRows(page, seed.prefix);
-        await runMode(page, 'Stock Tag', 'stock');
-        // Tags 1, 2 and 5 sit in counter C1 (item TS1), tag 7 in C2 (item TS2): the rows the grid shows.
-        const shown = inStock(seed, iso(5, 31));
-        const inCounter = (c) => shown.filter((t) => t.ctr === c);
-        const sums = (rows) => ({
-          tags: rows.length,
-          pcs: sumOf(rows, 'pcs'),
-          gross: sumOf(rows, 'gwt'),
-          net: sumOf(rows, 'nwt'),
-        });
-        const read = async (popup) => {
-          await popup.waitForURL(/\/api\/reports\/tag-stock\/print/);
-          await popup.getByTestId('print-title').waitFor();
-          return popup.evaluate(() => ({
-            template: document.body.dataset.template,
-            title: document.querySelector('[data-testid="print-title"]').textContent,
-            heads: [...document.querySelectorAll('thead th')].map((th) => th.textContent.trim()),
-            rows: [...document.querySelectorAll('tbody tr')].map((tr) => ({
-              kind: tr.dataset.row,
-              cells: [...tr.querySelectorAll('th,td')].map((c) => c.textContent.trim()),
-            })),
-          }));
-        };
-        const answer = async (yes) => {
-          const questions = [];
-          page.removeAllListeners('dialog');
-          page.on('dialog', async (dialog) => {
-            questions.push(dialog.message());
-            await (yes ? dialog.accept() : dialog.dismiss());
-          });
-          const [popup] = await Promise.all([
-            page.waitForEvent('popup'),
-            page.getByRole('button', { name: 'Counter', exact: true }).click(),
-          ]);
-          const doc = await read(popup);
-          await popup.close();
-          return { doc, questions };
-        };
-        const title = `Counter Wise Tag Stock As on Date ${ui(iso(4, 1))} To ${ui(iso(5, 31))}`;
-        // No: the detail print.
-        const detail = await answer(false);
-        assert.deepEqual(detail.questions, ["'Yes' Then Counter Wise Summ Report?"]);
-        assert.equal(detail.doc.template, 'CntrTagStkRpt');
-        assert.equal(detail.doc.title, title);
-        assert.deepEqual(detail.doc.heads, [
-          'TagNo',
-          'Design',
-          'Size',
-          'Item Name',
-          'Tag Pcs',
-          'Item Pcs',
-          'Gross Wt',
-          'Net Wt',
-        ]);
-        const tagRows = detail.doc.rows.filter((r) => r.kind === 'tag');
-        assert.deepEqual(
-          tagRows.map((r) => r.cells[0]).sort(),
-          shown.map((t) => t.tag).sort(),
-          'every tag of the grid prints once',
-        );
-        const kinds = detail.doc.rows.map((r) => r.kind);
-        assert.equal(kinds.filter((k) => k === 'counter').length, 2);
-        const c1 = detail.doc.rows.find(
-          (r) => r.kind === 'counter-total' && /TS COUNTER ONE/.test(r.cells[0]),
-        );
-        const one = sums(inCounter('C1'));
-        assert.deepEqual(c1.cells.slice(1), [
-          String(one.tags),
-          String(one.pcs),
-          one.gross.toFixed(3),
-          one.net.toFixed(3),
-        ]);
-        const grand = sums(shown);
-        const total = detail.doc.rows.find((r) => r.kind === 'grand-total');
-        assert.deepEqual(total.cells.slice(1), [
-          String(grand.tags),
-          String(grand.pcs),
-          grand.gross.toFixed(3),
-          grand.net.toFixed(3),
-        ]);
-        assert.ok(
-          detail.doc.rows.some(
-            (r) => r.kind === 'product-total' && /TS Rings TOTAL :/.test(r.cells[0]),
-          ),
-        );
-        // Yes: the summary print has the product lines and no tags.
-        const summary = await answer(true);
-        assert.equal(summary.doc.template, 'CntrTagSumRpt');
-        assert.equal(summary.doc.title, title);
-        assert.equal(summary.doc.rows.filter((r) => r.kind === 'tag').length, 0);
-        const rings = summary.doc.rows.find(
-          (r) => r.kind === 'product' && /TS Rings/.test(r.cells[0]),
-        );
-        assert.deepEqual(rings.cells.slice(1), [
-          String(one.tags),
-          String(one.pcs),
-          one.gross.toFixed(3),
-          one.net.toFixed(3),
-        ]);
-        page.removeAllListeners('dialog');
-        page.on('dialog', (dialog) => void dialog.accept());
-        return {
-          observation: `Counter prints ${tagRows.length} tags in ${detail.doc.rows.filter((r) => r.kind === 'counter').length} counters (${detail.doc.template}); the summary is ${summary.doc.template}`,
-          expected: { detail: 'CntrTagStkRpt', summary: 'CntrTagSumRpt', title },
-          output: Buffer.from(
-            detail.doc.rows.map((r) => `${r.kind}: ${r.cells.join(' | ')}`).join('\n'),
-          ),
-        };
-      } finally {
-        await ctx.owner.$executeRawUnsafe(
-          `DELETE FROM "TABLE_MAST" WHERE tenant_id=$1 AND "TABLE_CODE" IN ('C1','C2') AND "TABLE_NAME" LIKE 'TS COUNTER%'`,
-          TENANT,
-        );
-      }
-    },
-  ),
-  C(
-    'check.zero-tag-id',
-    'T03',
-    'read-only',
-    'RP_TAG.cs:10165-10185 chkZeroId_Click: the year rows of the session location whose tag id (VCH_SRNO) is 0, shown in the form grid (G56); the box sits in the difference panel (:2827)',
-    async (ctx) => {
-      const { page } = await ctx.session();
-      const seed = await seedB(ctx, { only: ['1'] });
-      const zero = `${seed.prefix}Z0`;
-      await ctx.owner.$executeRawUnsafe(
-        `INSERT INTO "MAIN_STOCK"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","VCH_DATE","VCH_TYPE",
-           "BOOK_NAME","IT_CODE","TAG_NO","TBL_CODE","ITM_SIGN","ITM_PCS","ITM_GWT","ITM_NWT","VCH_SRNO")
-         VALUES ($1,'01','01',$2,'TOP','0Z000',$3::date,'TO','TAG OPENING','TS1',$4,'C1','+',1,1.5,1.2,0)`,
-        TENANT,
-        YEAR,
-        iso(4, 6),
-        zero,
-      );
-      try {
-        await openScreen(page);
-        await page.getByRole('button', { name: 'Checks', exact: true }).click();
-        const panel = page.getByTestId('tag-stock-checks');
-        await panel.waitFor();
-        const [response] = await Promise.all([
-          page.waitForResponse(
-            (r) => new URL(r.url()).pathname === '/api/reports/tag-stock/checks',
-          ),
-          panel.getByLabel('Zero Tag Id', { exact: true }).check(),
-        ]);
-        assert.equal(response.status(), 200, await response.text());
-        assert.equal(new URL(response.url()).searchParams.get('check'), 'zero-tag-id');
-        const grid = page.getByTestId('tag-stock-check-grid');
-        await grid.waitFor();
-        const heads = await grid.locator('thead th').allInnerTexts();
-        assert.ok(heads.includes('TagNo') && heads.includes('TagId'));
-        const rows = await grid
-          .locator('tbody tr')
-          .evaluateAll((trs) =>
-            trs.map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent.trim())),
-          );
-        const mine = rows.filter((r) => r[heads.indexOf('TagNo')] === zero);
-        assert.equal(mine.length, 1, 'the id-0 row of the case is listed once');
-        assert.equal(mine[0][heads.indexOf('TagId')], '0');
-        // The tag with a real id is not on the list.
-        assert.ok(
-          rows.every((r) => r[heads.indexOf('TagNo')] !== seed.tags[0].tag),
-          'a tag with an id is not listed',
-        );
-        // The report grid is replaced while the check shows, and comes back when the box is cleared.
-        assert.equal(await page.getByTestId('tag-stock-grid').count(), 0);
-        await panel.getByLabel('Zero Tag Id', { exact: true }).uncheck();
-        await grid.waitFor({ state: 'detached' });
-        return {
-          observation: `Zero Tag Id lists ${zero} with TagId 0 and not ${seed.tags[0].tag}`,
-          expected: { listed: zero },
-        };
-      } finally {
-        await ctx.owner.$executeRawUnsafe(
-          `DELETE FROM "MAIN_STOCK" WHERE tenant_id=$1 AND "TAG_NO"=$2`,
-          TENANT,
-          zero,
-        );
-      }
-    },
-  ),
-  C(
-    'check.tag-less-twice',
-    'T03',
-    'read-only',
-    'RP_TAG.cs:9634-9645 chkDoubelTag_Click and :3154-3262 Dgv_Adj_Feel: a tag whose "-" movement appears twice, approvals not counted, listed row by row with Sr, TagNo, TagId, Book, BookName, VchNo, VchDate, RowSr, ItCode, TblCode and GrWt (G56)',
-    async (ctx) => {
-      const { page } = await ctx.session();
-      const seed = await seedB(ctx, { only: ['1'] });
-      const twice = `${seed.prefix}W1`;
-      const once = `${seed.prefix}W2`;
-      const id = 930000000000 + caseNo * 1000;
-      const move = (tag, tagId, sign, book, vchNo, date, bookName) =>
-        ctx.owner.$executeRawUnsafe(
-          `INSERT INTO "MAIN_STOCK"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","VCH_DATE","VCH_TYPE",
-             "BOOK_NAME","IT_CODE","TAG_NO","TBL_CODE","ITM_SIGN","ITM_PCS","ITM_GWT","ITM_NWT","VCH_SRNO")
-           VALUES ($1,'01','01',$2,$3,$4,1,$5::date,'X',$6,'TS1',$7,'C1',$8,1,3,2.5,$9::float8)`,
-          TENANT,
-          YEAR,
-          book,
-          vchNo,
-          date,
-          bookName,
-          tag,
-          sign,
-          tagId,
-        );
-      await move(twice, id + 1, '+', 'TOP', 'W0000', iso(4, 5), 'TAG OPENING');
-      await move(twice, id + 1, '-', 'SL', 'W0001', iso(4, 20), 'SALES');
-      await move(twice, id + 1, '-', 'SL', 'W0002', iso(4, 21), 'SALES');
-      await move(once, id + 2, '+', 'TOP', 'W0003', iso(4, 5), 'TAG OPENING');
-      await move(once, id + 2, '-', 'SL', 'W0004', iso(4, 22), 'SALES');
-      try {
-        await openScreen(page);
-        await page.getByRole('button', { name: 'Checks', exact: true }).click();
-        const panel = page.getByTestId('tag-stock-checks');
-        const [response] = await Promise.all([
-          page.waitForResponse(
-            (r) => new URL(r.url()).pathname === '/api/reports/tag-stock/checks',
-          ),
-          panel.getByLabel('Tag Less 2 Time', { exact: true }).check(),
-        ]);
-        assert.equal(response.status(), 200, await response.text());
-        const grid = page.getByTestId('tag-stock-check-grid');
-        await grid.waitFor();
-        const heads = await grid.locator('thead th').allInnerTexts();
-        assert.deepEqual(heads, [
-          'Sr',
-          'TagNo',
-          'TagId',
-          'Book',
-          'BookName',
-          'VchNo',
-          'VchDate',
-          'RowSr',
-          'ItCode',
-          'TblCode',
-          'GrWt',
-        ]);
-        const rows = await grid
-          .locator('tbody tr')
-          .evaluateAll((trs) =>
-            trs.map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent.trim())),
-          );
-        const mine = rows.filter((r) => r[1].startsWith(seed.prefix));
-        assert.deepEqual(
-          mine.map((r) => [r[1], r[5], r[10]]),
-          [
-            [twice, 'W0001', '3.000'],
-            [twice, 'W0002', '3.000'],
-          ],
-          'only the tag that left twice, one row per "-" movement',
-        );
-        assert.equal(mine[0][2], String(id + 1));
-        assert.equal(mine[0][3], 'SL');
-        return {
-          observation: `Tag Less 2 Time lists ${twice} twice and not ${once}`,
-          expected: { rows: 2 },
-        };
-      } finally {
-        await ctx.owner.$executeRawUnsafe(
-          `DELETE FROM "MAIN_STOCK" WHERE tenant_id=$1 AND "TAG_NO" IN ($2,$3)`,
-          TENANT,
-          twice,
-          once,
-        );
-      }
-    },
-  ),
+  ...counterCheckCases,
   C(
     'rights.print-user',
     'T11',
@@ -2065,7 +1349,7 @@ const tagStockCases = [
         `DELETE FROM "GROUP_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "GR_CODE" IN ('T1','T2')`,
         TENANT,
       );
-      mastersReady = false;
+      resetMasters();
       return {
         observation: 'tag-stock fixtures removed',
         expected: 'no rows left for other modules',
@@ -2088,9 +1372,12 @@ export const tagStock = {
     'web/apps/api/src/modules/reports/tagStockColumns.ts',
     'web/apps/api/src/modules/reports/tagStockChecks.ts',
     'web/apps/api/src/modules/reports/tagStockCounterPrint.ts',
+    'web/apps/api/src/modules/reports/tagStockSql.ts',
     'web/apps/api/src/modules/reports/tagStockPrint.ts',
     'web/apps/api/src/routes/tagStock.ts',
     'web/apps/web/test/features/modules/tagStock.mjs',
+    'web/apps/web/test/features/modules/tagStockShared.mjs',
+    'web/apps/web/test/features/modules/tagStockCounterChecksCases.mjs',
   ],
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: {

@@ -60,6 +60,11 @@ export interface AccountLedgerRouteHelpers {
   ) => Promise<unknown>;
 }
 
+/** The defaults take no query: business scope is the session's, so any field at all is refused. */
+const defaultsQuerySchema = {
+  querystring: { type: 'object', additionalProperties: false, properties: {} },
+} as const;
+
 /** Column metadata so exported codes/dates stay text and money/weights keep their precision. */
 function columnsFor(view: AccountLedgerView): XlsxColumn[] {
   const money = (header: string, key: string): XlsxColumn => ({
@@ -168,8 +173,10 @@ export function registerAccountLedgerRoutes(
 
   // Form defaults (RP_LEDR.cs:4595-4596: From = the year's opening date, To = today) and the two company settings the
   // screen reads on open. Read right, like the screen.
-  app.get('/reports/account-ledger/defaults', auth as any, async (req, reply) =>
-    reply.send(await accountLedgerDefaults(prisma, readScope(req))),
+  app.get(
+    '/reports/account-ledger/defaults',
+    { ...auth, schema: defaultsQuerySchema } as any,
+    async (req, reply) => reply.send(await accountLedgerDefaults(prisma, readScope(req))),
   );
 
   // The screen that opens the voucher of a Ledger Detail / Voucher Summary row (RP_LEDR.cs:10624-11119).

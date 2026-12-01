@@ -365,22 +365,29 @@ entry on a T book while the bill has a tax. The deliberate differences:
 
 **Ledger Report (`RP_LEDR`).**
 
-- *Summary window.* The desktop's account summary reads no date box: it sums every leg dated up to today
-  (`MsSysDate`), or those before the year opening with "Opning Balance" (`RP_LEDR.cs:6408`, `:6417`, `:6426`). The
-  web opens with From = the year opening and To = today (`:4595-4596`, from `GET /reports/account-ledger/defaults`)
-  and keeps To as the summary's "as of" date, so a past balance can be read; with the defaults the figures are the
-  desktop's. "Opning Balance" uses the From the operator typed, and the year opening when there is none.
+- *Summary window.* No difference: the desktop's account summary reads neither date box. It sums every leg dated up to
+  today (`MsSysDate`), or with "Opning Balance" those before the session year's opening date (`RP_LEDR.cs:6408`,
+  `:6417`, `:6426`), and so does the web, with today read as the shop's day in the business time zone (B37). The From
+  and To boxes, which open on the year opening and today (`:4595-4596`, from `GET /reports/account-ledger/defaults`),
+  belong to the Ledger Detail and Voucher Summary views.
 - *Voucher zoom.* Double click on a row opens its voucher where the web screen can open a voucher by number
   (`?vchNo=&coBook=`, Fine Jv `?vch=&book=`): Sales, Sales Return, Purchase, Purchase Return, Purchase HM, Fine Jv and
   Tag Transfer. Other families open nothing and say nothing (G110). Enter on a focused row does the same, a keyboard
-  addition. The desktop text "This Is a Opening Ledger Voucher You Cant Zoom ...." (`:10665`) belongs to a test,
+  addition: the desktop's drill-down grids answer F1 only (the voucher description of an LD ADJUST row,
+  `:11733-11780`), and a screen's controls must be reachable by keyboard (engineering-standards section 6). The web
+  refuses when the user has no rights row at all for the target menu, where the desktop refuses only an explicit
+  `FRM_VIEW = N` (`:10647-10651`): the fail-closed decision of the shared zoom handler (WP-15, `voucherZoom.ts`), which
+  Tag Stock and HUID have used since. The desktop text "This Is a Opening Ledger Voucher You Cant Zoom ...." (`:10665`) belongs to a test,
   `Len(vch) < "00000"`, that can never be true, so it is not ported; the Op Balance row simply opens nothing.
 - *Not offered in Lite.* Balance Type (a box with the one item `Dr`), Half Month Show and the OP_LDR opening-ledger
   union belong to Debit Ageing, which the desktop hides in Lite and Basic (`:4587-4589`); the web hides it the same
   way (N255), so the three have no screen to sit on. The Gold Col Show box appears for silver companies only
   (`CO_MAST.METAL_TYPE`, `:4555-4558`).
-- *Remark.* The desktop picks the first remark of the book and number with no year (`:6894`, `:7178-7181`). The web
-  reads every year in one database, so the first remark is taken within the voucher's own year and location.
+- *Remark and voucher identity.* The desktop picks the first remark of the book and number with no year (`:6894`,
+  `:7178-7181`) because it opens one year's database; its Voucher Summary groups by book name, book, number and entry
+  time (`:7716`). The web reads every year of one database, so a voucher is also told apart by its year: the same book
+  and number in another year is another row with its own first remark, and the first remark is taken within the
+  voucher's own year and location.
 - *Date column.* Detail and Voucher Summary show the voucher date; the desktop shows the date part of `ENTRY_TIME`
   (`:7123`, `:7863`). They agree for an entry made on its voucher date; the period filter and the order are the same.
 - *Closing tiles.* The four tiles over the grid are a web addition; they read the size with Cr or Dr, as the grid's
@@ -389,20 +396,30 @@ entry on a T book while the bill has a tax. The deliberate differences:
 **Tag Stock (`RP_TAG`).**
 
 - *Counter print* (`BtnDelete_Click`, `:3254-3330`). The question text, the two templates and the title are the
-  desktop's. The extracted layouts (`web/apps/api/report-specs/CntrTagStkRpt.spec.json`, `web/apps/api/report-specs/CntrTagSumRpt.spec.json`) give the
-  columns, the groups (counter, product, item) and the sums, but not Crystal's suppress flags; that the summary leaves
-  the tag lines and item footers out is **inferred** from its product sums moving to the product header. The Print
-  right is required (the desktop's button does not test it). Offered for Tag Wise, like Summ.
+  desktop's, and the layout is read from the templates themselves (`extraction_output/rpt_xml/CntrTagStkRpt.xml`,
+  `CntrTagSumRpt.xml`): groups counter, product, item and TagNo, each ascending (`:229-238`); the tag line (Section8)
+  is suppressed in the summary (`:675`); the item footer (Section10, Item Pcs, Gross, Net, no label) prints in both; the
+  product footer (Section13) is suppressed in the summary, whose product line carries the four sums instead
+  (Section4); the counter footer (Section11) has no label. Left out as on the other Tag Stock prints: the company
+  address line (Section2) and the Crystal positions and fonts. Offered for Tag Wise, like Summ.
+- *Print right.* The desktop tests `UserPrint` in the Excel button only (`RP_TAG.cs:3257`); its Print (`:8578`), Summ
+  (`:8755`) and Counter (`:3267`) buttons test nothing. The web checks the right on the server for every print route
+  (engineering-standards section 8), so Print, Summ and Counter all need it, as Print and Summ have since WP-15: a user
+  without the Print right cannot print the Counter, which the desktop would let through.
 - *Checks.* Zero Tag Id (`:10169-10185`) and Tag Less 2 Time (`:3154-3262`) sit in the desktop's difference panel, which
   a double click on the bottom panel reveals (`:9650-9660`); the web has a Checks button. Both are lists: the panel's
   repair button and its other check boxes are not part of this work. A row that fits both arms of the Zero Tag Id
-  query is listed once (the desktop's UNION ALL lists it twice).
+  query is listed twice and counted twice in the footer, as the desktop's UNION ALL does (`:10180`).
 
 **Stock Report (`RP_STOCK`).**
 
-- *LC box and EMP ISU adjustment.* The box shows only with `MsLcBoxShow` (edition E, head office), so it does not arise
-  in Lite. The print's EMP ISU branch (`:4041-4046`) runs when `APR_DETL` holds `EMP ISU` rows not yet received; the
-  web writes none and Lite has no Stock Isu menu, so the branch cannot trigger.
+- *LC box.* The box shows only with `MsLcBoxShow` (edition E, head office), so it does not arise in Lite
+  (`MS_OPNCOMP.cs:1417-1428`).
+- *EMP ISU (not ported).* When `APR_DETL` holds `EMP ISU` rows not yet received (`RP_STOCK.cs:4052`) the desktop's
+  Print switches to ItmStkWithGrid over the on-screen grid (`:4052-4106`), and the grid's figures are adjusted for those
+  rows and for the EMP ISU / EMP REC movements (`:4907-4995`). No Lite menu writes such rows and the web writes none, but
+  data imported from an edition with employee issue can hold them. Neither the print switch nor the adjustment is
+  ported: the Stock Report shows the movement figures only, and the PDF the generic grid print (G112).
 - *Print content.* The title per dimension is the desktop's (`:4029-4051`); the PDF carries the on-screen grid. The
-  desktop's reports print Op / In / Out / Cl. Pcs and Net grouped by main group; their group and suppress definitions
-  are not in the repository (G112).
+  desktop's reports print Op / In / Out / Cl. Pcs and Net grouped by main group; their group, sort and suppress
+  definitions are in `extraction_output/rpt_xml/<template>.xml` and are not built yet (G112).

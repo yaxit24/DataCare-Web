@@ -228,7 +228,12 @@ export default function AccountLedgerPage() {
             </div>
           )}
           <div className="field" style={{ ...tight, alignSelf: 'end', flex: '0 0 auto' }}>
-            <button type="button" className="primary" onClick={() => void l.run()} disabled={busy}>
+            <button
+              type="button"
+              className="primary"
+              onClick={() => void l.run()}
+              disabled={busy || l.defaultsState !== 'ready'}
+            >
               {busy ? 'Running…' : 'Run'}
             </button>
           </div>
@@ -377,6 +382,14 @@ export default function AccountLedgerPage() {
         )}
       </div>
 
+      {l.defaultsState === 'failed' && (
+        <div className="msg err" role="alert" data-testid="ledger-defaults-error">
+          The report defaults could not be loaded, so Run is off until they are.{' '}
+          <button type="button" className="ghost" onClick={l.retryDefaults}>
+            Retry
+          </button>
+        </div>
+      )}
       {error && (
         <div className="msg err" role="alert" data-testid="ledger-error">
           {error}

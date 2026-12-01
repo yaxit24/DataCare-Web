@@ -23,7 +23,11 @@ import {
   counterPrintTemplate,
   type CounterPrintRow,
 } from '../modules/reports/tagStockCounterPrint.js';
-import { parseCheckKind, tagStockCheck } from '../modules/reports/tagStockChecks.js';
+import {
+  checksQuerySchema,
+  parseCheckKind,
+  tagStockCheck,
+} from '../modules/reports/tagStockChecks.js';
 import { formatDesktopDate } from '@datacare/core';
 
 /**
@@ -137,26 +141,30 @@ export function registerTagStockRoutes(app: FastifyInstance, h: TagStockRouteHel
   });
 
   // The two data checks of the difference panel (RP_TAG.cs:10169-10185 Zero Tag Id, :3154-3262 Tag Less 2 Time).
-  app.get('/reports/tag-stock/checks', auth as any, async (req, reply) => {
-    try {
-      const { check, ...rest } = (req.query ?? {}) as Record<string, unknown>;
-      const kind = parseCheckKind(check);
-      const s = scopeOf(req);
-      const { filters } = parseTagStockQuery(rest);
-      return reply.send(
-        await tagStockCheck(
-          prisma,
-          s.tenantId,
-          { CO_CODE: s.coCode, LC_CODE: s.lcCode, CO_YEAR: s.coYear },
-          kind,
-          filters,
-        ),
-      );
-    } catch (error) {
-      if (fail(reply, error)) return reply;
-      throw error;
-    }
-  });
+  app.get(
+    '/reports/tag-stock/checks',
+    { ...auth, schema: checksQuerySchema } as any,
+    async (req, reply) => {
+      try {
+        const { check, ...rest } = (req.query ?? {}) as Record<string, unknown>;
+        const kind = parseCheckKind(check);
+        const s = scopeOf(req);
+        const { filters } = parseTagStockQuery(rest);
+        return reply.send(
+          await tagStockCheck(
+            prisma,
+            s.tenantId,
+            { CO_CODE: s.coCode, LC_CODE: s.lcCode, CO_YEAR: s.coYear },
+            kind,
+            filters,
+          ),
+        );
+      } catch (error) {
+        if (fail(reply, error)) return reply;
+        throw error;
+      }
+    },
+  );
 
   // DGV_DoubleClick (RP_TAG.cs:8917): the screen that opens the voucher of the row.
   app.get(
