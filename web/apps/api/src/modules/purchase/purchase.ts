@@ -92,13 +92,12 @@ import {
   bookWritesGstRegisterTx,
   effectivePurchaseMainBook,
   PURC_GST_MAIN_BOOKS,
-  purchaseBarDataRow,
+  purchaseBarDataRows,
   purchaseLineMovesStock,
   purchaseOldSrNos,
-  purchaseTagsHaveContent,
   purchaseWithStock,
-  stoneRowIsWritten,
 } from './purchaseBookRules.js';
+import { purchaseStoneRows } from './purchaseStones.js';
 export { PurchaseValidationError } from './purchaseValidation.js';
 
 export interface PurchaseLineInput extends HallmarkLineInput {
@@ -870,8 +869,7 @@ async function writePurchaseTx(
       NET_AMT: round2(
         round2(c.calc.metal + c.calc.labour + num(c.in.otherAmount)) + num(c.in.commissionAmount),
       ),
-      // U25: the line's own TaxPrc cell, blank (0) unless the operator types one (TR_PURC.cs:13143,
-      // TR_PURC_HM.cs:8001); the bill's tax % lives on PR_DATA. 0 on the desktop's 2024-25 purchase lines.
+      // U25: the line's own TaxPrc cell, 0 unless typed (TR_PURC.cs:13143); the bill rate lives on PR_DATA.
       TAX_PRC: num(c.in.lineTaxPct),
       HM_ID: text(c.in.huid) || null, // a reopened blank HUID stays NULL (WP-28)
       // Desktop PR_DETL columns (TR_PURC.cs:13100-13192). Grid cells left blank persist as ''/0,
@@ -930,60 +928,19 @@ async function writePurchaseTx(
   );
 
   /**
-   * Stone/diamond sub-detail (TR_PURC.cs:13211-13243). One row per sub-grid row, keyed by the
-   * parent line's SR_NO plus ISR_NO. The desktop writes nothing when the sub-grid is empty.
-   * PR_IDTL is already part of PURCHASE_WRITE_TABLES, so edit and delete reverse these rows.
+   * Stone/diamond sub-detail (TR_PURC.cs:13211-13243, purchaseStones.ts). PR_IDTL is part of PURCHASE_WRITE_TABLES,
+   * so edit and delete reverse these rows.
    */
   const prIdtl = computed.flatMap((c, idx) =>
-    (c.in.stones ?? []).filter(stoneRowIsWritten).map((stone, sIdx) => ({
-      ...key,
-      VCH_DATE: vchDate,
-      VCH_TYPE: bookPolicy.vchType, // FormBookSname :13217
-      INOUT_TYPE: bookPolicy.inout, // FormBookInOut :13218
-      ENTRY_TYPE: 'P', // literal       :13219
-      BOOK_NAME: bookPolicy.bookName, // FormMainBook  :13220
-      // tAcCode.Text :13221. Kept although the Next24M rows hold NULL: that data comes from a desktop build whose
-      // writer differs from this source (its Purc_Ledr leg codes differ from Ac_Ledr.cs:377-466 too).
-      AC_CODE: input.acCode,
-      // Not set by the writer (:13213-13244), so the desktop column default applies: VCH_SRNO is
-      // NOT NULL DEFAULT 0 on PR_IDTL, 0 on every desktop row.
-      VCH_SRNO: 0,
-      SR_NO: oldSrNos[idx] ?? idx + 1, // parent's RowSrNo = OLD_SRNO :13222 (B30)
-      ISR_NO: stone.isrNo ?? sIdx + 1, // [0]           :13223
-      IT_CODE: text(stone.itCode).slice(0, 10) || null, // [1]  :13224
-      DM_CODE: text(stone.dmCode).slice(0, 10) || null, // [3]  :13225
-      DM_NAME: text(stone.dmName).slice(0, 50) || null, // [4]  :13226
-      DM_COLOR: text(stone.dmColor).slice(0, 15) || null, // [5]  :13227
-      DM_SIZE: text(stone.dmSize).slice(0, 15) || null, // [6]  :13228
-      DM_ORIGIN: text(stone.dmOrigin).slice(0, 15) || null, // [7]  :13229
-      DM_REMARK: text(stone.dmRemark).slice(0, 50) || null, // [8]  :13230
-      DM_SFNO: text(stone.dmSfNo).slice(0, 15) || null, // [9]  :13231
-      IT_PCS: num(stone.pcs), // [12] :13232
-      IT_GWT: num(stone.grossWt), // [14] :13233
-      IT_CON_PRC: num(stone.conPct), // [15] :13234
-      IT_RATE_TYPE: text(stone.rateType).slice(0, 1) || null, // [16] :13235
-      IT_RATE: num(stone.rate), // [17] :13236
-      IT_AMT: round2(num(stone.amount)), // [18] :13237
-      IT_LBR_RATE: num(stone.lbrRate), // [19] :13238
-      IT_LBR_AMT: round2(num(stone.lbrAmount)), // [20] :13239
-      IT_NET_AMT: round2(num(stone.netAmount)), // [21] :13240
-      IT_CON_WT: num(stone.conWt), // [22] :13241
-      IT_TYPE: text(stone.itType).slice(0, 1) || null, // [23] :13242
-      // Karigar side of the same stone (the desktop's shared TblIdtl block). A job-work settlement
-      // prices the stone portion from these columns.
-      DM_LEB: text(stone.dmLeb).slice(0, 15) || null,
-      IT_PCS_WT: num(stone.pcsWt),
-      KR_WT: num(stone.karigarWt),
-      KR_LESS_PRC: num(stone.karigarLessPct),
-      KR_CON_PRC: num(stone.karigarConPct),
-      KR_CON_WT: num(stone.karigarConWt),
-      KR_RATE: num(stone.karigarRate),
-      KR_AMT: num(stone.karigarAmount),
-      KR_LBR_RATE: num(stone.karigarLabourRate),
-      KR_LBR_AMT: num(stone.karigarLabourAmount),
-      KR_NET_AMT: num(stone.karigarNetAmount),
-      MAIN_USER: ctx.mainUser || null, // MainUser :13243
-    })),
+    purchaseStoneRows({
+      key,
+      vchDate,
+      book: bookPolicy,
+      acCode: input.acCode,
+      mainUser: ctx.mainUser,
+      parentSrNo: oldSrNos[idx] ?? idx + 1,
+      stones: c.in.stones,
+    }),
   );
 
   /**
@@ -1193,24 +1150,14 @@ async function writePurchaseTx(
   });
 
   // B06: the tags' BAR_DATA header (TR_PURC.cs:13297-13329, TR_PURC_HM.cs:8155-8179), rewritten with the voucher.
-  const barData =
-    barDetl.length &&
-    purchaseTagsHaveContent(
-      computed
-        .filter((c) => !!c.in.tagNo)
-        .map((c) => ({ ...c.in, metal: c.calc.metal, labour: c.calc.labour })),
-    )
-      ? [
-          purchaseBarDataRow({
-            key,
-            vchDate,
-            vchTime: sharedVoucherTime,
-            empCode: input.empCode,
-            vchDesc: input.vchDesc,
-            mainUser: ctx.mainUser,
-          }),
-        ]
-      : [];
+  const barData = purchaseBarDataRows(barDetl.length > 0, computed, {
+    key,
+    vchDate,
+    vchTime: sharedVoucherTime,
+    empCode: input.empCode,
+    vchDesc: input.vchDesc,
+    mainUser: ctx.mainUser,
+  });
 
   // Preserve the tender helper's component-by-component rounding for stored BILL_OS.
   const tender = isPurchaseQuotation
@@ -1249,8 +1196,7 @@ async function writePurchaseTx(
     BANK_AC: input.bankAc ?? null,
   });
 
-  // Every purchase detail moves stock; loose inventory uses TAG_NO=N/VCH_SRNO=0. B07: a loose line saved with
-  // WITH_STOCK 'N' does not (Purc_Stk, Ac_Stock.cs:140 `AND A.WITH_STOCK = 'Y'`).
+  // Loose stock uses TAG_NO=N/VCH_SRNO=0; B07: a loose WITH_STOCK 'N' line moves none (Ac_Stock.cs:140).
   const mainStock = computed
     .flatMap((c, idx) =>
       purchaseLineMovesStock(c.in, detl[idx]?.WITH_STOCK, isTagBook) ? [{ c, idx }] : [],
@@ -1330,8 +1276,7 @@ async function writePurchaseTx(
       KR_FINE: c.calc.fine,
       EMP_CODE: '',
       ITM_SIZE: '',
-      // U25: Purc_Stk copies the line's ITM_LOT on a loose row and writes '' on a tag row (Ac_Stock.cs:140, :142);
-      // the desktop's rows hold '' where the web wrote NULL.
+      // U25: Purc_Stk copies ITM_LOT on a loose row, '' on a tag row (Ac_Stock.cs:140, :142); never NULL.
       ITM_LOT: c.in.tagNo ? '' : text(c.in.itmLot).slice(0, 10),
     }));
 

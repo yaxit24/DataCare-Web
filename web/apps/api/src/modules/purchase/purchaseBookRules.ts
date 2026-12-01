@@ -158,6 +158,20 @@ export function purchaseTagsHaveContent(
   );
 }
 
+/** The BAR_DATA rows of a purchase save: one header when it has tags whose lines hold content, else none. */
+export function purchaseBarDataRows(
+  hasTags: boolean,
+  computed: ReadonlyArray<{
+    in: { tagNo?: unknown; grossWt?: unknown; pcs?: unknown; mrp?: unknown; otherAmount?: unknown };
+    calc: { metal: number; labour: number };
+  }>,
+  header: Parameters<typeof purchaseBarDataRow>[0],
+): Record<string, unknown>[] {
+  const tagged = computed
+    .filter((c) => !!text(c.in.tagNo))
+    .map((c) => ({ ...c.in, metal: c.calc.metal, labour: c.calc.labour }));
+  return hasTags && purchaseTagsHaveContent(tagged) ? [purchaseBarDataRow(header)] : [];
+}
 /**
  * B15: TR_KR_ISU refuses a loose (untagged) return row on a new voucher when `MsNegativeStkSale = 'N'` and its gross
  * weight is above the item's loose stock at the voucher date (TR_KR_ISU.cs:3917-3920). The stock is the signed gross
