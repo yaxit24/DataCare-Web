@@ -9,7 +9,7 @@ source of truth — if they differ, the plan wins.
 | Port slot | 13 — `PARITY_TEST_PORT=55730`, `PARITY_API_PORT=55731`, `PARITY_WEB_PORT=55732`, `PARITY_TEST_PROJECT=wp-m2` |
 | Depends on | WP-A2 and WP-X1 merged (adopt the shared shell and save guards) ([`ORDER.md`](ORDER.md)) |
 | Files you own | `modules/stock/*`, their pages |
-| Closes | B18, U13 (tag), U17, U18, U21, G34, G35, B20, B33, B34, U29 |
+| Closes | B18, U13 (tag), U17, U18, U21, G34, G35, B20, B33, B34, U29, B112, U110, G103 |
 
 ## Context (read once)
 
@@ -30,11 +30,14 @@ source of truth — if they differ, the plan wins.
 |  [ ] U18 | Tag Opening Enter on the last cell should auto-save / auto-print the row when the settings say so (`autoSave`, `autoRowPrint` declared but unused).                                                                                                                                                                                                                                                                       | TR_TAG_OPBL.cs:9105-9114; page.tsx:59-60                        | S–M                             | WP-M2                 |
 |  [ ] U21 | Item Type combo (Gold/Silver/All print type) missing on Tag Opening (TR_TAG_OPBL.cs:10137). (Tag Print's Print Type/RFID are registration-specific, not Lite — not a gap.)                                                                                                                                                                                                                                                | audit                                                           | S                               | WP-M2                 |
 |  [ ] G34 | Tag Opening / Only Tag Entry         | Employee and Narration (BAR_DATA.EMP_CODE, VCH_DESC)                                                                                                             | M            | WP-M2         |
-|  [ ] G35 | Tag Opening / Only Tag Entry         | Save refusals: invalid VchNo, company type B, employee mandatory                                                                                                 | S            | WP-M2 / WP-X1 |
+|  [ ] G35 | Tag Opening / Only Tag Entry         | Save refusals: invalid VchNo, company type B, employee mandatory (VchNo, type-B and after-closing refusals done in WP-X1; the employee check waits for G34's field, and the web still refuses a date before the year opening, which TR_TAG_OPBL.cs:10767 allows)                                                                                                 | S            | WP-M2 / WP-X1 |
 |  [ ] B20 | **Tag Opening never sets SL_ORD_DETL.TAG_GEN**: desktop sets 'Y' on save through the BAR_DETL order link and resets 'N' on delete (TR_TAG_OPBL.cs:11303, :11312, :11404, :11413); nothing under `modules/stock` touches SL_ORD_DETL.                              | verified 30 Nov                                                          | S    | WP-M2 |
 |  [ ] B33 | **Tag Opening grid does no cell arithmetic.** Net stays blank after Gross 5.250 / Ls Wt 0.250; desktop sets NetWt = GrWt − LsWt and KrNwt = GrWt − KrOthWt on leaving the cells (TR_TAG_OPBL.cs:4939-4952, :6520-6546). Blank Touch shows Fine = Net (treated as 100). The item's labour rate (ITEM_MAST 450) is not proposed; BAR_DETL.LBR_AMT saved 0. | business test 1 Dec | M | WP-M2 |
 |  [ ] B34 | **Tag Opening: generated tag numbers are not shown after save.** The grid keeps showing `auto` although RNG000001/RNG000002 were written, so the operator cannot mark the pieces. Desktop shows the number in the grid after save (and prints the label). | business test 1 Dec | S | WP-M2 |
 |  [ ] U29 | Fine column formats inconsistently on Tag Opening (4.6 vs 3.496); desktop uses `0.000` for weights and fine everywhere. | business test 1 Dec | S | WP-M2 |
+|  [ ] B112 | **Tag Opening / Only Tag Entry write a fake component row for every tag**: one BAR_IDTL row copying the tag's own item, pieces and gross weight (`stockVoucherLifecycle.ts:636`), which then flows into BAR_CAN_IDTL, APR_IDTL and the Tag Cancel / Stock Adjust / Approval prints as an extra line. Desktop writes BAR_IDTL only from the operator's component grid rows with non-zero Pcs/Weight/KrWt/NetAmt (TR_TAG_OPBL.cs:11188-11287); a blank grid writes none. **High.** | Mac QA 1 Dec | S | WP-M2 |
+|  [ ] U110 | Only Tag Entry blank Save says "tag opening requires at least one tag line" before the desktop's "Stock item code Insert First..." (TR_TAG_OPBL.cs:10813-10819); the line message is not a desktop text. | Mac QA 1 Dec | S | WP-M2 |
+|  [ ] G103 | Only Tag Entry / Tag Opening | No stones/components grid (MSG_IDTL, 41 columns, TR_TAG_OPBL.cs:3303-3308, :3980-4472) — the operator cannot enter the diamond/stone/labour rows that belong in BAR_IDTL (:11188-11287). Fix together with B112. | M | WP-M2 |
 
 Shared items: `U13`: only the messages of your screens.
 
