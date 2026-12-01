@@ -9,7 +9,7 @@ source of truth — if they differ, the plan wins.
 | Port slot | 6 — `PARITY_TEST_PORT=55660`, `PARITY_API_PORT=55661`, `PARITY_WEB_PORT=55662`, `PARITY_TEST_PROJECT=wp-t3` |
 | Depends on | WP-A2 and WP-X1 merged (adopt the shared shell and save guards) ([`ORDER.md`](ORDER.md)) |
 | Files you own | `modules/sales/sales.ts`, `salesOrder*`, `txn/sales`, `txn/sales-order` |
-| Closes | B13, B14, G06, G07, G18, U14 (order), B25, B26, B27, B29, U25, B35, B36, B38, U104, B114, G104, G105 |
+| Closes | B13, B14, G06, G07, G18, U14 (order), B25, B26, B27, B29, U25, B35, B36, B38, U104, B114, G104, G105, B119, B120, B122, U118, U119, U120, U121, G107, G108 |
 
 ## Context (read once)
 
@@ -42,6 +42,15 @@ source of truth — if they differ, the plan wins.
 |  [ ] B114 | Sales approval import (Apr No) drops the labour: the API returns labourRate 500 but no labour type, so Making/g arrives blank (`lib/saleResidual.ts:179`) and the bill loses ₹500/g unless retyped. Desktop copies LBR_PRC, LBR_TYPE, LBR_RATE, LBR_AMT from the approval (TR_SALE.cs:20245-20257). (Tag-scan path is B36.) | Mac QA scenarios 1 Dec | S | WP-T3 |
 |  [ ] G104 | Company setup / Sales | **New companies get no Gold/Silver URD purchase books and no tax ('T') purchase book, so old gold cannot be taken on a sale** — the Sales "Old Gold purchase…" only says "Create a Gold URD Purchase book… or choose one in Settings" (Settings is not a Lite menu). `seedCompany.ts:239-300` creates SL (T) but not 043/044; PR/PRT have a blank BOOK_TYPE. Desktop always creates and enables books 043/044 (MS_UPDATE.cs:24500-24520) and opens them from the sale (TR_SALE.cs:18993-19060; D2). Seed them (and the tax purchase book the desktop template has) for every new company. **High.** | S | WP-T3 |
 |  [ ] G105 | Sales | Ord No (advance): no pending-order F1 help and the open advance is not filled; desktop fills ADV_AMT minus already adjusted and opens a pending-orders list for an unknown number (TR_SALE.cs:7293-7356, help :7299). | S | WP-T3 |
+|  [ ] B119 | **Sales: Oth Amt is left out of the on-screen line and bill totals** but the server saves it — SL/00008 showed Total 23,564 / Balance Due 3,514, saved 23,770 / outstanding 3,720. The preview reads a hidden field instead of the grid cell (`sales/page.tsx:381-399` vs `:716`). Desktop adds it into the line amount (TR_SALE.cs:11548). **High.** | Mac QA 1 Dec | S | WP-T3 |
+|  [ ] B120 | **Sales: Making/g is charged on net weight although the company labour type is Gross**: 450/g on 6.75 g gross = ₹3,037.50 on the desktop, web charged ₹2,970 and wrote LBR_TYPE 'N' (`lineRecalc.ts:296-304` forces 'N' for typed making). Desktop: a new line takes the company labour type `MsLbrType` (TR_SALE.cs:9135) and computes by it (:11104). **High.** | Mac QA 1 Dec | S | WP-T3 |
+|  [ ] B122 | **After Save, Sales and Purchase keep the saved bill loaded in edit mode** — no clear, no next voucher number, no print; the next keystrokes edit the saved bill. Desktop: CLEAR_DATA then BtnPrint_Click (TR_SALE.cs:16263-16264; TR_PURC.cs:13777-13778). **High.** | Mac QA 1 Dec | S | WP-T3, WP-T1 |
+|  [ ] U118 | Sales: Enter on Party goes to Apr No and then stays in the approval search box; desktop goes on to the grid's Tag cell (TR_SALE.cs:17835-17843). | Mac QA 1 Dec | S | WP-T3 |
+|  [ ] U119 | Sales delete: prompt reads "Delete voucher 00009?" (not the desktop text), no "Delete Success." and focus is lost afterwards (TR_SALE.cs:16299-16392). | Mac QA 1 Dec | S | WP-T3 |
+|  [ ] U120 | Sales item grid: 18 headers over 16 cells, so "Total" and "Fine" sit over the wrong columns. | Mac QA 1 Dec | S | WP-T3 |
+|  [ ] U121 | (verify) Sales UPI row: typing the account code does not fill the account name. | Mac QA 1 Dec | S | WP-T3 |
+|  [ ] G107 | Sales | The grid has no LType / LbrAmt cells, so fixed, per-piece or per-kg labour cannot be entered (TR_SALE.cs:8850-8866). | S | WP-T3 |
+|  [ ] G108 | Sales | Employee not defaulted to 001; SL_DATA.EMP_CODE saved blank (desktop defaults it, TR_SALE.cs:14101-14114). | S | WP-T3 |
 
 Shared items: `U14`: only the F1 keys of your screens.
 
