@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { fiscalYearStart } from '../fixtures/businessClock.mjs';
 import { USERS } from '../fixtures/catalogue.mjs';
 
 /**
@@ -109,20 +110,8 @@ export async function seedLeg(ctx, code, o) {
 }
 
 export function yearOf() {
-  const now = new Date();
-  const start = now.getMonth() + 1 >= 4 ? now.getFullYear() : now.getFullYear() - 1;
+  const start = fiscalYearStart();
   return `${start}-${start + 1}`;
-}
-
-/**
- * The shop's day at a real moment, in the business time zone the API reads (BUSINESS_TIME_ZONE, else PRINT_TIME_ZONE,
- * else Asia/Kolkata, B37): the day the screen's To box opens on (RP_LEDR.cs:4596). The run's in-process API cannot be
- * frozen, so a case reads it before and after the page loaded and accepts either.
- */
-export function shopDay(instant = new Date()) {
-  const zone =
-    process.env.BUSINESS_TIME_ZONE?.trim() || process.env.PRINT_TIME_ZONE?.trim() || 'Asia/Kolkata';
-  return new Intl.DateTimeFormat('en-CA', { timeZone: zone }).format(instant);
 }
 
 /**

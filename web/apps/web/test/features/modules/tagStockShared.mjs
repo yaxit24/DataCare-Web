@@ -1,3 +1,4 @@
+import { fiscalYearStart } from '../fixtures/businessClock.mjs';
 import assert from 'node:assert/strict';
 import { reopenApproval } from './approvalHelpers.mjs';
 import {
@@ -50,8 +51,7 @@ export const notApplicable = (name, group, source, reason) => ({
   reason,
 });
 
-export const now = new Date();
-export const startYear = now.getMonth() + 1 >= 4 ? now.getFullYear() : now.getFullYear() - 1;
+export const startYear = fiscalYearStart();
 export const YEAR = `${startYear}-${startYear + 1}`;
 export const iso = (m, d) =>
   `${startYear}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;

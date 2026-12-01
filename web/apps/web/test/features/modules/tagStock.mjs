@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { businessToday } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
 import { deleteCancel, deleteReturn, deleteSale, today } from './inventoryFlows.mjs';
 import {
@@ -6,7 +7,6 @@ import {
   as,
   C,
   notApplicable,
-  now,
   startYear,
   YEAR,
   iso,
@@ -90,9 +90,7 @@ const tagStockCases = [
     async (ctx) => {
       const { page } = await ctx.session();
       await openScreen(page);
-      const today = ui(
-        `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`,
-      );
+      const today = ui(businessToday());
       assert.equal(await page.getByLabel('From', { exact: true }).inputValue(), today);
       assert.equal(await page.getByLabel('To', { exact: true }).inputValue(), today);
       assert.equal(await page.evaluate(() => document.activeElement?.id), 'ts-from');
@@ -226,8 +224,8 @@ const tagStockCases = [
       const a1 = grid.rows.find((r) => r.TagNo === seed.byN['1'].tag);
       assert.equal(a1.Grwt, '5.000');
       assert.equal(a1.LbrAmt, '500');
-      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-      const stk = new Date(`${seed.byN['1'].stk}T00:00:00`);
+      const today = new Date(`${businessToday()}T00:00:00Z`);
+      const stk = new Date(`${seed.byN['1'].stk}T00:00:00Z`);
       assert.equal(
         Number(a1.Day),
         Math.round((today - stk) / 86400000),

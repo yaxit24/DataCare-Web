@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { businessToday } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import { rollbackMatrix } from '../faults.mjs';
 
@@ -455,10 +456,7 @@ export const salesOrder = {
         const { page } = await ctx.session();
         await openOrder(page);
         const date = await page.getByLabel('Order date', { exact: true }).inputValue();
-        const today = await page.evaluate(() => {
-          const d = new Date();
-          return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-        });
+        const today = businessToday();
         const item = await page.getByLabel('Item code 1', { exact: true }).inputValue();
         const advance = await page.getByLabel('Advance ₹', { exact: true }).inputValue();
         assert.deepEqual([date, item, advance.replace(/^0$/, '')], [today, '', '']);

@@ -23,10 +23,12 @@ const CLOCK_FILE = 'src/modules/shared/businessClock.ts';
 const PATTERNS: Array<[string, RegExp]> = [
   ['new Date()', /\bnew Date\(\)/],
   ['Date.now()', /\bDate\.now\(\)/],
-  ['CURRENT_DATE', /\bCURRENT_DATE\b/],
-  ['CURRENT_TIMESTAMP', /\bCURRENT_TIMESTAMP\b/],
-  ['LOCALTIMESTAMP', /\bLOCALTIMESTAMP\b/],
-  ['SQL now()', /(?<![.\w])now\(\)/],
+  // SQL keywords match in any case: shared/lastDayLock.ts read the database's day as `current_date` and slipped past
+  // an upper-case-only pattern, locking the day before yesterday from 00:00 to 05:30 IST.
+  ['CURRENT_DATE', /\bCURRENT_DATE\b/i],
+  ['CURRENT_TIMESTAMP', /\bCURRENT_TIMESTAMP\b/i],
+  ['LOCALTIMESTAMP', /\bLOCALTIMESTAMP\b/i],
+  ['SQL now()', /(?<![.\w])now\(\)/i],
 ];
 
 const ALLOWED: Array<{ file: string; contains: string; reason: string }> = [

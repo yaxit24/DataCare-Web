@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { businessToday } from '../fixtures/businessClock.mjs';
 import { USERS } from '../fixtures/catalogue.mjs';
 import {
   as,
@@ -17,7 +18,6 @@ import {
   seedLeg,
   sessionYearOpening,
   setDates,
-  shopDay,
   TO_2024,
   withCase,
   yearOf,
@@ -40,11 +40,11 @@ export const screenCases = [
         // The in-process API of this run cannot be frozen (the API test freezes it and asserts literal dates), so the
         // opening comes from the session year's own YEAR_MAST row and today is the shop's day read before and after
         // the screen loaded: a midnight in between cannot fail the case.
-        const before = shopDay();
+        const before = businessToday();
         await openScreen(page);
         const { opening } = await sessionYearOpening(ctx, page);
         await page.waitForFunction(() => document.querySelector('#al-from')?.value);
-        const after = shopDay();
+        const after = businessToday();
         assert.equal(await page.locator('#al-from').inputValue(), opening);
         const to = await page.locator('#al-to').inputValue();
         assert.ok(
