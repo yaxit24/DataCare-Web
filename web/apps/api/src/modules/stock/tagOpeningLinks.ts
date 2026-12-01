@@ -1,6 +1,7 @@
 import { round } from '@datacare/core';
 import { insertRowTx } from '../posting/posting.js';
 import { withTxBudget } from '../shared/txBudget.js';
+import { businessNow } from '../shared/businessClock.js';
 import type { VoucherScope } from '../vouchers/numbering.js';
 
 /**
@@ -123,7 +124,7 @@ export async function auditRemovedTagRowsTx(
     voucherNo,
   );
   const removed = rows.filter((row) => !keep.has(text(row.TAG_NO)));
-  const deletedAt = new Date();
+  const deletedAt = businessNow();
   for (const row of removed) {
     await insertRowTx(tx, 'DELETE_DATA', scope.tenantId, {
       CO_CODE: scope.coCode,
@@ -227,7 +228,7 @@ export async function auditDeletedVoucherTx(
   book: { vchType: string; bookName: string },
   deleteUser: string | undefined,
 ): Promise<void> {
-  const deletedAt = new Date();
+  const deletedAt = businessNow();
   for (const row of rows) {
     await insertRowTx(tx, 'DELETE_DATA', scope.tenantId, {
       CO_CODE: scope.coCode,
