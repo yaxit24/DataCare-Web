@@ -9,7 +9,7 @@ source of truth — if they differ, the plan wins.
 | Port slot | 30 — `PARITY_TEST_PORT=55900`, `PARITY_API_PORT=55901`, `PARITY_WEB_PORT=55902`, `PARITY_TEST_PROJECT=wp-v1f` |
 | Depends on | WP-A2 and WP-X1 merged (adopt the shared shell and save guards) ([`ORDER.md`](ORDER.md)) |
 | Files you own | `modules/finance/cashBank*`, `PaymentForm.tsx`, bank book seed |
-| Closes | B117, B118, U116, U117 |
+| Closes | B117, B118, U116, U117, U122 |
 
 ## Context (read once)
 
@@ -28,6 +28,7 @@ source of truth — if they differ, the plan wins.
 |  [ ] B118 | Bank Payment single-line: after a cheque save, Chq Ac Name, Bank Name and PAN stay filled and the next party pick fills the payee only when empty, so the next cheque carries the old payee. Desktop clears every box after save (TR_CASH.cs:2609-2619) and always sets the payee on a BANK PAY party pick (:2297-2300). | Mac QA 1 Dec | S | WP-V1 (follow-up) |
 |  [ ] U116 | Cash/Bank: focus is lost after Save; desktop writes the next number into Voucher No and focuses it (TR_CASH.cs:2674-2683, :2738). | Mac QA 1 Dec | S | WP-V1 (follow-up) |
 |  [ ] U117 | Single-line Bank Received/Payment in BANK mode has no Chq No, Clearing Date or Charges, and a BANK-mode voucher reopens as CHEQUE; the desktop bank layout always has these columns (TR_CASH.cs:1754-1772). | Mac QA 1 Dec | S | WP-V1 (follow-up) |
+|  [ ] U122 | Cash/Bank delete refused by the lock date shows "PeriodLockValidationError" instead of the desktop text (`PaymentForm.tsx:238`; TR_CASH.cs:3207-3209), and delete asks for confirmation before the lock check (desktop checks the lock first, TR_SALE.cs:16306-16316, TR_CASH.cs:3207-3216). | Mac QA 1 Dec | S | WP-V1F |
 
 Items marked `[x]` are already settled (kept for context). Ignore them.
 
