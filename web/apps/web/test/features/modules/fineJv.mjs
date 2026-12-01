@@ -1644,10 +1644,6 @@ export const fineJv = {
           assert.ok(m, `label text ${text}`);
           return (m[2] === 'Cr' ? 1 : -1) * Number(m[1]);
         };
-        // Entry times have one-second resolution and the label reads strictly before the screen's clock, which the
-        // server cuts to whole seconds. The case before this one saved and edited a voucher on this account moments
-        // ago: read in the same second, the first figure would leave it out and the second would count it.
-        await page.waitForTimeout(1200);
         await openFineJv(page);
         await pickAccount(page, 1, FROM.code);
         const before = await read();
