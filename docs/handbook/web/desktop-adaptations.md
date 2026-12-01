@@ -268,12 +268,19 @@ writer or report module. The stored values are the shop's day and wall clock, as
 saved at 00:53 in India on 1 December took the UTC clock (19:23) on a UTC server; with the API in India Standard Time
 it was stamped 30 November 19:23, and a voucher typed 01/12/2026 was stored on 30 November (B37, B41).
 
+Company open's previous-day lock (`LAST_DAY_LOCK`, `MS_OPNCOMP.cs:1505`: `MsSysDate.AddDays(-1)`) and the fiscal year a
+provisioned company opens with (`seedCompany`) read the same clock. They used to read the database's `current_date`
+and the server's day: from 00:00 to 05:30 IST that locked the day before yesterday and left yesterday open, and on
+1 April a company provisioned in those hours opened the previous fiscal year (B209). The API guard matches SQL clock
+keywords in any case, because the lock's lower-case `current_date` slipped past an upper-case-only pattern.
+
 One desktop weakness is not copied: USER_DATA.ENTRY_TIME is formatted `MM/dd/yyyy hh:mm`, a 12-hour clock without
 AM/PM, so an edit at 15:10 is stored as 03:10. The web stores the 24-hour time.
 
 Evidence: `web/apps/api/test/businessClock.test.ts`, `web/apps/api/test/voucherLifecycle.test.ts`, and the write-set
-suite `web/apps/api/test/support/businessClockSuite.ts`, run with the API process in UTC
-(`businessClock.db.test.ts`) and in Asia/Kolkata (`businessClockTz.db.test.ts`).
+suite `web/apps/api/test/support/businessClockSuite.ts` (voucher stamps, the previous-day lock, the provisioned fiscal
+year), run with the API process in UTC (`businessClock.db.test.ts`) and in Asia/Kolkata (`businessClockTz.db.test.ts`);
+`web/apps/web/test/featureBusinessClock.test.mjs` for the feature suites' clock.
 
 ## Party Opening: locked code, clear after save, bill grid first
 

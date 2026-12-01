@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { businessToday, fiscalYearStart } from '../fixtures/businessClock.mjs';
 import { PARTIES, USERS } from '../fixtures/catalogue.mjs';
 
 export const BOOK = 'FJV';
@@ -13,16 +14,14 @@ export const THIRD = PARTIES.bank;
 
 export const STR = (n) => String(n).padStart(10, ' ');
 
-export const now = new Date();
-
-export const startYear = now.getMonth() + 1 >= 4 ? now.getFullYear() : now.getFullYear() - 1;
+export const startYear = fiscalYearStart();
 
 export const OUT_OF_YEAR = `${startYear - 1}-12-31`;
 
 export const pad2 = (n) => String(n).padStart(2, '0');
 
-export const todayLocal = () =>
-  `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
+/** Today in the shop, the date the screen opens on (fixtures/businessClock.mjs). */
+export const todayLocal = () => businessToday();
 
 export const as = (user, slot) => ({
   user,

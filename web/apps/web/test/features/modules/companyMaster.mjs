@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { SECOND_TENANT, TENANT, purgeCompany } from '../harness.mjs';
 import { changedTables, tenantFingerprint, withWriteFault } from '../faults.mjs';
+import { businessToday, dmy } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
 import { companyResetCases } from './companyMasterReset.mjs';
 import { companyLockDateCases } from './companyMasterLock.mjs'; // Lock Date, incl. no edit while it is saving (U123)
@@ -1331,14 +1332,10 @@ export const companyMaster = {
             );
           const date = (await page.getByTestId('company-print-date').textContent()).trim();
           const pageNo = (await page.getByTestId('company-print-page').textContent()).trim();
-          const today = new Date();
-          const pad = (n) => String(n).padStart(2, '0');
           assert.deepEqual(heads, columns);
           assert.deepEqual(body, expected);
-          assert.equal(
-            date,
-            `${pad(today.getDate())}/${pad(today.getMonth() + 1)}/${today.getFullYear()}`,
-          );
+          // The page prints the browser's day, which is the shop's (the harness runs it in the business zone).
+          assert.equal(date, dmy(businessToday()));
           assert.equal(pageNo, '1');
 
           // A login with the Company view right but no print right gets the desktop text and no sheet.
