@@ -1430,13 +1430,17 @@ export const contraEntry = {
           await page.waitForTimeout(600);
           return label();
         };
+        // Entry times have one-second resolution and the label reads strictly before the screen's clock, which the
+        // server cuts to whole seconds. The case before this one saved a BANK voucher moments ago: read in the same
+        // second, the first figure would leave it out and the second would count it.
+        await page.waitForTimeout(1200);
         await openContra(page);
         const before = await labelOf('BANK');
         const vchNo = await enter(page, [
           { crdr: 'DR', account: 'BANK', amount: 1234.5 },
           { crdr: 'CR', account: 'CASH', amount: 1234.5 },
         ]);
-        // Entry times have one-second resolution and the label reads strictly before the screen's clock.
+        // The same one-second resolution applies to the voucher just saved.
         await page.waitForTimeout(1200);
         await openContra(page);
         const after = await labelOf('BANK');
