@@ -15,6 +15,7 @@ import {
 import { requiredVersion } from '../modules/vouchers/version.js';
 import { salePrintFiles, setSalePrintDefault } from '../modules/sales/salePrintChoice.js';
 import { resolveUrdPurchaseBookTx, UrdBookValidationError } from '../modules/purchase/urdBook.js';
+import { saleTaxesTx } from '../modules/shared/taxPolicy.js';
 import { withTxBudget } from '../modules/shared/txBudget.js';
 
 /**
@@ -106,6 +107,33 @@ export function registerSaleVoucherRoutes(
       }),
     );
   });
+  // B100: the bill's tax help and the code a new bill opens with (taxPolicy.saleTaxesTx; TR_SALE.cs:18668,
+  // :14168-14184). Read under the Sales right, as the desktop's tax help needs no Tax master right.
+  app.get(
+    '/sales/taxes',
+    {
+      ...(auth as any),
+      schema: {
+        querystring: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['coBook'],
+          properties: {
+            coBook: { type: 'string', minLength: 1, maxLength: 3 },
+            coYear: { type: 'string', pattern: '^[0-9]{4}-[0-9]{4}$' },
+            lcCode: { type: 'string', minLength: 1, maxLength: 2 },
+          },
+        },
+      },
+    },
+    async (req, reply) => {
+      if (!guard(req, reply, 'view')) return;
+      const scope = scopeOf(req);
+      return run(reply, 200, () =>
+        withTxBudget(prisma, scope.tenantId, 'read', (tx: any) => saleTaxesTx(tx, scope)),
+      );
+    },
+  );
   // TR_SALE.cs:20562-20590 "A" (Approval Help): the open APR ISU vouchers of the session location.
   app.get('/sales/approval-help', auth as any, async (req, reply) => {
     if (!guard(req, reply, 'view')) return;

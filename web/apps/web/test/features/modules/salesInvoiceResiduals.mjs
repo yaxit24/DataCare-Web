@@ -227,19 +227,20 @@ export function salesInvoiceResidualCases(h) {
       'field.header-account-overrides-route',
       'T02',
       'mutation',
-      'TR_SALE.cs:15264, :15267, :15347, :15203 written; :14365, :14398, :14404 shown on reopen',
+      'TR_SALE.cs:15264, :15267, :15347, :15203 written; :14365, :14398, :14404, :14252 shown on reopen; the tax code is the one picked by name (:18681-18683, B100)',
       async (ctx) => {
         const page = await newBill(ctx);
         await page.getByLabel('Memb Ac', { exact: true }).fill('M1');
         await page.getByLabel('Without Comm Bill', { exact: true }).check();
         await page.getByText('Desktop posting accounts and flags', { exact: true }).click();
         await h.field(page, 'Rate Unfix').fill('Y');
-        await h.field(page, 'Tax Code').fill('10');
+        const tax = page.getByRole('combobox', { name: 'Tax', exact: true });
+        await tax.selectOption({ label: 'GST 5%' });
         const vchNo = await saved(page);
         const row = await sl(ctx, vchNo);
         assert.deepEqual(
           [row.MEMB_COM_AC_CODE, row.WHOUT_COMM_BILL, row.RATE_UNFIX, row.TAX_CODE],
-          ['M1', 'Y', 'Y', '10'],
+          ['M1', 'Y', 'Y', '11'],
         );
         await reopen(page, vchNo);
         await page.getByText('Desktop posting accounts and flags', { exact: true }).click();
@@ -247,12 +248,12 @@ export function salesInvoiceResidualCases(h) {
           await page.getByLabel('Memb Ac', { exact: true }).inputValue(),
           await page.getByLabel('Without Comm Bill', { exact: true }).isChecked(),
           await h.field(page, 'Rate Unfix').inputValue(),
-          await h.field(page, 'Tax Code').inputValue(),
+          await tax.inputValue(),
         ];
-        assert.deepEqual(shown, ['M1', true, 'Y', '10']);
+        assert.deepEqual(shown, ['M1', true, 'Y', '11']);
         return {
           observation: `stored ${JSON.stringify([row.MEMB_COM_AC_CODE, row.WHOUT_COMM_BILL, row.RATE_UNFIX, row.TAX_CODE])}; reopened ${JSON.stringify(shown)}`,
-          expected: ['M1', 'Y', 'Y', '10'],
+          expected: ['M1', 'Y', 'Y', '11'],
           database: { row: plain(row) },
           downstream: { shown },
         };
