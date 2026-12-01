@@ -1,4 +1,5 @@
-import { fiscalYearDates, toIsoDate } from '@datacare/core';
+import { fiscalYearDates, toIsoDate, yearCreateDefaults } from '@datacare/core';
+import { businessTimeZone, businessWallClock } from '../shared/businessClock.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import { CLONE_TEMPLATE_CO_CODE, cloneCompanyTx } from './companyClone.js';
 import { carryOpeningsTx } from '../ops/yearEnd.js';
@@ -18,11 +19,6 @@ export interface YearRow {
   opDate: string | null;
   clDate: string | null;
   yearMonth: string;
-  /**
-   * The company counts alternate years (CO_MAST.ALTER_YEAR = 'Y', the desktop's MsAlterYear, MS_OPNCOMP.cs:475). The
-   * screen shows the Start Month box only then (MS_YEAR.cs:884-893) and `createYear` builds the year code from it.
-   */
-  alternateYear: boolean;
 }
 
 export class YearValidationError extends Error {
@@ -35,11 +31,7 @@ export async function listYears(
 ): Promise<YearRow[]> {
   return withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => {
     const rows: any[] = await tx.$queryRawUnsafe(
-      `SELECT y."CO_YEAR" y, y."OP_DATE"::text od, y."CL_DATE"::text cd, coalesce(y."YEAR_MONTH",'') ym,
-              coalesce((SELECT c."ALTER_YEAR" = 'Y' FROM "CO_MAST" c
-                         WHERE c.tenant_id = y.tenant_id AND c."CO_CODE" = y."CO_CODE" AND c.deleted_at IS NULL
-                         LIMIT 1), false) alt
-         FROM "YEAR_MAST" y WHERE y."CO_CODE"=$1 ORDER BY y."CO_YEAR"`,
+      `SELECT "CO_YEAR" y, "OP_DATE"::text od, "CL_DATE"::text cd, coalesce("YEAR_MONTH",'') ym FROM "YEAR_MAST" WHERE "CO_CODE"=$1 ORDER BY "CO_YEAR"`,
       scope.coCode,
     );
     return rows.map((r) => ({
@@ -47,9 +39,46 @@ export async function listYears(
       opDate: r.od ? toIsoDate(r.od) : null,
       clDate: r.cd ? toIsoDate(r.cd) : null,
       yearMonth: String(r.ym ?? ''),
-      alternateYear: r.alt === true,
     }));
   });
+}
+
+/** What Year Create opens with: the company's alternate-year flag and the values for the shop's today. */
+export interface YearCreateOpening {
+  /**
+   * The company counts alternate years (CO_MAST.ALTER_YEAR = 'Y', the desktop's MsAlterYear, MS_OPNCOMP.cs:475). The
+   * screen shows the Start Month box only then (MS_YEAR.cs:884-893) and `createYear` builds the year code from it. It is
+   * the company's own setting, so it is known before the company has a year row.
+   */
+  alternateYear: boolean;
+  coYear: string;
+  opDate: string;
+  clDate: string;
+  yearMonth: string;
+}
+
+/**
+ * The values the Year Create form opens with (MS_YEAR_Load → CLEAR_DATA → BtnCancel_Click, MS_YEAR.cs:883, :917-919,
+ * :993-1055): the financial year that contains today, by the shared kernel rule `yearCreateDefaults`. Today is the
+ * shop's day (the desktop reads its own PC clock), taken in the business time zone at `instant`, so a browser or server
+ * in another zone near 1 April cannot open the form in the wrong financial year (`shared/businessClock.ts`).
+ */
+export async function yearCreateOpening(
+  prisma: any,
+  scope: { tenantId: string; coCode: string },
+  instant: Date = new Date(),
+  zone: string = businessTimeZone(),
+): Promise<YearCreateOpening> {
+  const alternateYear = await withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => {
+    const [company] = await tx.$queryRawUnsafe(
+      'SELECT "ALTER_YEAR" FROM "CO_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND deleted_at IS NULL',
+      scope.tenantId,
+      scope.coCode,
+    );
+    return company?.ALTER_YEAR === 'Y';
+  });
+  const [year, month] = businessWallClock(instant, zone).date.split('-').map(Number);
+  return { alternateYear, ...yearCreateDefaults({ year: year!, month: month! }, alternateYear) };
 }
 
 /**

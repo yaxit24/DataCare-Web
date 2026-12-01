@@ -543,6 +543,8 @@ export default function CompanyPage() {
             label="Lock Date"
             coYear={coYear}
             value={lockDate}
+            // No edit while the date is being saved: the answer would overwrite it. Not `disabled`: that drops the focus.
+            readOnly={busy}
             onChange={setLock}
             onAdvance={saveLock}
           />

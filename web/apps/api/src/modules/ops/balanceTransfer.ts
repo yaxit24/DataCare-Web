@@ -4,6 +4,7 @@ import { insertRowTx } from '../posting/posting.js';
 import { openingLegs } from '../finance/partyOpening.js';
 import { CARRIED_OPENING_BOOK_NAME } from '../shared/carriedOpening.js';
 import { yearStockRowsSql } from '../shared/carriedStock.js';
+import { isPartySql } from '../shared/partyAccounts.js';
 import {
   acOpeningHeads,
   dayBefore,
@@ -168,18 +169,8 @@ export interface BalanceTransferInput {
 /** The Party Opening writer's hand-keyed legs (TR_AC_OPBL via AcOp_Ledr); a carry replaces them with its own. */
 const PARTY_OPENING_LEG_BOOK_NAME = 'TR_AC_OPBL';
 
-/**
- * SQL: the account behind `alias` (an AC_DATA-like row with CO_CODE and AC_CODE) is a party, `AC_MAIN_GR < '3'`, the main
- * group taken from AC_GROUP when the account has a group (BtmSchm.cs:2733 copies it into AC_MAST before reading). An
- * account with no AC_MAST row is not a party.
- */
-export function isPartySql(alias: string): string {
-  return `coalesce((SELECT CASE WHEN g."AC_GR" IS NOT NULL THEN g."AC_MAIN_GR" ELSE m."AC_MAIN_GR" END
-                 FROM "AC_MAST" m
-                 LEFT JOIN LATERAL (SELECT x."AC_GR", x."AC_MAIN_GR" FROM "AC_GROUP" x
-                                     WHERE x."CO_CODE"=m."CO_CODE" AND x."AC_GR"=m."AC_GR" LIMIT 1) g ON true
-                WHERE m."CO_CODE"=${alias}."CO_CODE" AND m."AC_CODE"=${alias}."AC_CODE" LIMIT 1) < '3', false)`;
-}
+/** The party test (`AC_MAIN_GR < '3'`, group first) now lives in shared/partyAccounts.ts, where the ledger reads it too. */
+export { isPartySql };
 
 /** The years a party carry runs between, with the closing date and the Transfer Year's opening date. */
 export interface CarryTarget {

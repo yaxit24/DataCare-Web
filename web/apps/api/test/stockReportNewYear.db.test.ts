@@ -17,6 +17,8 @@ import { PrismaClient, withTenant } from '@datacare/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { carryItemStock } from '../src/modules/ops/balanceTransfer.js';
 import { stockMovements, stockSummary } from '../src/modules/reports/stockReport/index.js';
+import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
+import { diffTenant, snapshotTenant } from './support/tenantSnapshot.js';
 
 const RUN = process.env.RUN_DB_INTEGRITY_TESTS === '1';
 const databaseDescribe = RUN ? describe : describe.skip;
@@ -348,6 +350,7 @@ async function seed() {
 
 databaseDescribe('Stock Report: the new year opens with the carried stock (B125)', () => {
   beforeAll(async () => {
+    assertIsolatedTestDatabase();
     await wipe();
     await seed();
     // The real writer: Balance TrFr, Item Stock (BtmSchm.cs:2921-3002), from 2026-2027 into 2027-2028 ...
@@ -501,12 +504,29 @@ databaseDescribe('Stock Report: the new year opens with the carried stock (B125)
     expect(op).toEqual({ '001': [22, 219], '002': [1, 8] });
   });
 
-  it('is repeatable: carrying again replaces the carried rows, the opening stays', async () => {
+  it('is repeatable: carrying again replaces the carried rows with the very same rows, and writes nothing else', async () => {
+    const before = await snapshotTenant(owner, TENANT);
     await carryItemStock(
       runtime,
       { tenantId: TENANT, coCode: CO, lcCode: LC, coYear: Y1 },
       { toYear: Y2, mainUser: USER },
     );
+    const after = await snapshotTenant(owner, TENANT);
+    // The carried rows of 2027-2028, column for column (the ids the database hands out are the only difference).
+    const carried = (snapshot: Map<string, string[]>) =>
+      (snapshot.get('ITM_OPBL') ?? [])
+        .map((row) => JSON.parse(row) as Record<string, unknown>)
+        .filter((row) => row.CO_YEAR === Y2 && row.CARRIED_FROM === Y1)
+        .map(({ row_id: _id, ...rest }) => rest)
+        .sort((a, b) => String(a.IT_CODE).localeCompare(String(b.IT_CODE)));
+    expect(carried(before).map((row) => row.IT_CODE)).toEqual(['GRNG', 'OLDG', 'SBWL']);
+    expect(carried(after)).toEqual(carried(before));
+    // The whole database: those three rows deleted and written again, no row of any other table touched.
+    const diff = diffTenant(before, after);
+    expect(Object.keys(diff.added)).toEqual(['ITM_OPBL']);
+    expect(Object.keys(diff.removed)).toEqual(['ITM_OPBL']);
+    expect(diff.added.ITM_OPBL).toHaveLength(3);
+    expect(diff.removed.ITM_OPBL).toHaveLength(3);
     expect(await cell(Y2, W2, 'GRNG')).toMatchObject({ opPcs: 15, opWt: 147 });
   });
 

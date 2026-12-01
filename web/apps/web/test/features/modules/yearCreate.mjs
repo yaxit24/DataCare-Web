@@ -1,7 +1,19 @@
 import assert from 'node:assert/strict';
-import { TENANT, switchCompany, purgeCompany, purgeYear } from '../harness.mjs';
+import { TENANT } from '../harness.mjs';
 import { changedTables, tenantFingerprint } from '../faults.mjs';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
+import {
+  BARE,
+  FIRST_YEAR,
+  base,
+  dropBareCompany,
+  dropYears,
+  exec,
+  openBareCompany,
+  submitYear,
+  yearRows,
+} from './yearCreateShared.mjs';
+import { yearCreateDefaultCases } from './yearCreateDefaults.mjs';
 const as = (user, slot) => ({
   user,
   slot,
@@ -9,36 +21,11 @@ const as = (user, slot) => ({
     return process.env.FEATURE_E2E_PASSWORD;
   },
 });
-const base = (id, group, kind, source, run, extra = {}) => ({
-  id: `year-create.${id}`,
-  group,
-  kind,
-  source,
-  applicable: true,
-  requiredEvidence:
-    kind === 'mutation'
-      ? ['browser', 'expected', 'database', 'downstream']
-      : kind === 'refusal'
-        ? ['browser', 'expected', 'database']
-        : ['browser', 'expected'],
-  run,
-  ...extra,
-});
 const notApplicable = (id, group, source, reason) => ({
   ...base(`${id}.not-applicable`, group, 'read-only', source, async () => ({})),
   applicable: false,
   reason,
 });
-const yearRows = (ctx) =>
-  ctx.rows(
-    `SELECT "CO_YEAR","OP_DATE",to_char("CL_DATE",'YYYY-MM-DD') "CL_DATE","YEAR_MONTH","OLD_METHOD" FROM "YEAR_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' ORDER BY "CO_YEAR"`,
-  );
-const dropYears = (ctx, years) =>
-  ctx.owner.$executeRawUnsafe(
-    `DELETE FROM "YEAR_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "CO_YEAR" = ANY($2::text[])`,
-    TENANT,
-    years,
-  );
 async function apiPost(page, data) {
   const me = await (await page.request.get('/api/me')).json();
   const response = await page.request.fetch('/api/years', {
@@ -51,10 +38,6 @@ async function apiPost(page, data) {
   });
   return { status: response.status(), body: await response.json().catch(() => ({})) };
 }
-
-const BARE = { code: '03', name: 'E2E FIRST YEAR COMPANY' };
-const FIRST_YEAR = '2030-2031';
-const exec = (ctx, sql, ...params) => ctx.owner.$executeRawUnsafe(sql, ctx.tenantId, ...params);
 
 /** Rows per table of the company, for every table that has tenant_id and CO_CODE. */
 async function companyCounts(ctx, coCode) {
@@ -73,55 +56,6 @@ async function companyCounts(ctx, coCode) {
     out[table_name] = n;
   }
   return out;
-}
-
-/**
- * A company that has no year yet, and a session of its own on its Year Create screen. The desktop reaches it from
- * Company Master (NewCompCode, MS_COMPANY.cs:6196 → MS_YEAR.cs:1357); here the fixture makes a company with one year,
- * the operator's session switches to it through the header, and the year is removed, leaving what a brand-new company
- * is: a company, a location and no YEAR_MAST row.
- */
-async function openBareCompany(ctx, slot) {
-  await exec(
-    ctx,
-    `INSERT INTO "CO_MAST"(tenant_id,"CO_CODE","CO_NAME","LC_CODE","CO_TYPE") VALUES ($1,$2,$3,'01','S')`,
-    BARE.code,
-    BARE.name,
-  );
-  await exec(
-    ctx,
-    `INSERT INTO "LOCT_MAST"(tenant_id,"CO_CODE","LC_CODE","LC_NAME") VALUES ($1,$2,'01','E2E FIRST YEAR MAIN')`,
-    BARE.code,
-  );
-  await exec(
-    ctx,
-    `INSERT INTO "YEAR_MAST"(tenant_id,"CO_CODE","CO_YEAR","OP_DATE","CL_DATE") VALUES ($1,$2,'2025-2026','2025-04-01','2026-03-31'::timestamp)`,
-    BARE.code,
-  );
-  const session = await ctx.session({
-    user: USERS.admin.user,
-    slot,
-    get password() {
-      return process.env.FEATURE_E2E_PASSWORD;
-    },
-  });
-  await switchCompany(session.page, BARE.code);
-  await exec(ctx, `DELETE FROM "YEAR_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2`, BARE.code);
-  await session.page.goto('/masters/year-create');
-  await session.page.getByLabel('Year (CO_YEAR)', { exact: true }).waitFor();
-  return session;
-}
-const dropBareCompany = (ctx) => purgeCompany(ctx.owner, ctx.tenantId, BARE.code);
-
-async function submitYear(page, year) {
-  await page.getByLabel('Year (CO_YEAR)', { exact: true }).fill(year);
-  const [response] = await Promise.all([
-    page.waitForResponse(
-      (r) => new URL(r.url()).pathname === '/api/years' && r.request().method() === 'POST',
-    ),
-    page.getByRole('button', { name: 'Create Year', exact: true }).click(),
-  ]);
-  return response;
 }
 
 const firstYearCases = [
@@ -350,10 +284,16 @@ export const yearCreate = {
   inputs: [
     'web/apps/web/app/(app)/masters/year-create/page.tsx',
     'web/apps/api/src/modules/masters/year.ts',
+    'web/apps/api/src/routes/yearCreate.ts',
+    'web/packages/core/src/fiscalYear.ts',
     'web/apps/web/test/features/modules/yearCreate.mjs',
+    'web/apps/web/test/features/modules/yearCreateShared.mjs',
+    'web/apps/web/test/features/modules/yearCreateDefaults.mjs',
   ],
   fixtureManifest: FIXTURE_MANIFEST,
-  settingsManifest: { year: 'Standard year; alternate branch covered by DB test' },
+  settingsManifest: {
+    year: 'Standard year; the alternate-year company is set up by its own cases',
+  },
   cases: [
     {
       id: 'year-create.print-right-no-output',
@@ -434,224 +374,7 @@ export const yearCreate = {
       observe: (ctx) =>
         ctx.rows(`SELECT "CO_YEAR" FROM "YEAR_MAST" WHERE tenant_id=$1 ORDER BY "CO_YEAR"`),
     },
-    base(
-      'entry.date-defaults',
-      'T01',
-      'read-only',
-      'MS_YEAR.cs:883, :917-919, :993-1055: the form opens with the financial year that contains today, 01/04 to 31/03, the Start Month box hidden (:888-892), the focus on the year code',
-      async (ctx) => {
-        const { page } = await ctx.session();
-        await page.setViewportSize({ width: 1366, height: 768 });
-        const seen = [];
-        // The browser's date is fixed in the past, so the year split is exercised on both sides of 1 April.
-        for (const [today, year, opening, closing] of [
-          ['2025-12-01T10:00:00Z', '2025-2026', '01/04/2025', '31/03/2026'],
-          ['2026-02-10T10:00:00Z', '2025-2026', '01/04/2025', '31/03/2026'],
-          ['2026-04-01T10:00:00Z', '2026-2027', '01/04/2026', '31/03/2027'],
-          ['2026-03-31T10:00:00Z', '2025-2026', '01/04/2025', '31/03/2026'],
-        ]) {
-          await page.clock.setFixedTime(new Date(today));
-          await page.goto('/masters/year-create');
-          const code = page.getByLabel('Year (CO_YEAR)', { exact: true });
-          await code.waitFor();
-          await page.waitForFunction(
-            (id) => /^\d{4}-\d{4}$/.test(document.getElementById(id)?.value ?? ''),
-            await code.getAttribute('id'),
-          );
-          const shown = {
-            year: await code.inputValue(),
-            opening: await page.getByLabel('Opening Date', { exact: true }).inputValue(),
-            closing: await page.getByLabel('Closing Date', { exact: true }).inputValue(),
-          };
-          assert.deepEqual(shown, { year, opening, closing }, `opened on ${today}`);
-          assert.equal(await page.getByLabel('Start Month', { exact: true }).count(), 0);
-          assert.equal(
-            await page.evaluate(() => document.activeElement?.id),
-            await code.getAttribute('id'),
-            'the focus is on the year code',
-          );
-          seen.push({ today: today.slice(0, 10), ...shown });
-        }
-        await ctx.shot(page, 'year-create-opens-filled');
-        // A year code typed over the default re-fills the dates (and the preview) from it.
-        await page.getByLabel('Year (CO_YEAR)', { exact: true }).fill('2041-2042');
-        await page.getByText('Opens 01/04/2041, closes 31/03/2042', { exact: true }).waitFor();
-        assert.equal(
-          await page.getByLabel('Opening Date', { exact: true }).inputValue(),
-          '01/04/2041',
-        );
-        assert.equal(
-          await page.getByLabel('Closing Date', { exact: true }).inputValue(),
-          '31/03/2042',
-        );
-        return {
-          observation: `opened filled on ${seen.map((x) => `${x.today}: ${x.year} ${x.opening}-${x.closing}`).join('; ')}; no Start Month box; 2041-2042 previews 01/04/2041 to 31/03/2042`,
-          expected: { opens: seen },
-        };
-      },
-    ),
-    base(
-      'entry.dates-follow-the-code-until-typed',
-      'T01',
-      'read-only',
-      'MS_YEAR.cs:1153-1228 saves the two date boxes as they are; web adaptation: a typed year code re-fills the dates it filled, a typed date stays',
-      async (ctx) => {
-        const { page } = await ctx.session();
-        await page.setViewportSize({ width: 1366, height: 768 });
-        await page.goto('/masters/year-create');
-        const code = page.getByLabel('Year (CO_YEAR)', { exact: true });
-        const opening = page.getByLabel('Opening Date', { exact: true });
-        const closing = page.getByLabel('Closing Date', { exact: true });
-        await code.waitFor();
-        await page.waitForFunction(
-          (id) => /^\d{4}-\d{4}$/.test(document.getElementById(id)?.value ?? ''),
-          await code.getAttribute('id'),
-        );
-        await code.fill('2043-2044');
-        assert.deepEqual(
-          [await opening.inputValue(), await closing.inputValue()],
-          ['01/04/2043', '31/03/2044'],
-        );
-        // The operator types an opening date: it stays when the code changes, the closing date keeps following.
-        await opening.fill('01/05/2043');
-        await code.fill('2044-2045');
-        assert.deepEqual(
-          [await opening.inputValue(), await closing.inputValue()],
-          ['01/05/2043', '31/03/2045'],
-        );
-        return {
-          observation:
-            'typing 2043-2044 filled 01/04/2043 - 31/03/2044; a typed opening date 01/05/2043 stayed when the code became 2044-2045 while the closing date followed it (31/03/2045)',
-          expected: { first: ['01/04/2043', '31/03/2044'], second: ['01/05/2043', '31/03/2045'] },
-        };
-      },
-    ),
-    base(
-      'entry.existing-year-shows-its-dates',
-      'T01',
-      'read-only',
-      'MS_YEAR.cs:899-915 DISPLAY_DATA fills the stored opening and closing dates of a year code that exists (EntryMode E)',
-      async (ctx) => {
-        const { page } = await ctx.session();
-        await exec(
-          ctx,
-          `INSERT INTO "YEAR_MAST"(tenant_id,"CO_CODE","CO_YEAR","OP_DATE","CL_DATE","YEAR_MONTH","OLD_METHOD") VALUES ($1,'01','2046-2047','2046-04-15','2047-04-14'::timestamp,'04','Y')`,
-        );
-        try {
-          await page.goto('/masters/year-create');
-          const code = page.getByLabel('Year (CO_YEAR)', { exact: true });
-          await code.waitFor();
-          await page.getByRole('cell', { name: '2046-2047', exact: true }).waitFor();
-          await code.fill('2046-2047');
-          await page.keyboard.press('Enter');
-          assert.deepEqual(
-            [
-              await page.getByLabel('Opening Date', { exact: true }).inputValue(),
-              await page.getByLabel('Closing Date', { exact: true }).inputValue(),
-            ],
-            ['15/04/2046', '14/04/2047'],
-          );
-          return {
-            observation:
-              'a year that exists shows its stored dates 15/04/2046 - 14/04/2047, not the 01/04 - 31/03 default',
-            expected: { opening: '15/04/2046', closing: '14/04/2047' },
-          };
-        } finally {
-          await dropYears(ctx, ['2046-2047']);
-        }
-      },
-    ),
-    base(
-      'field.alternate-year-company-month-box',
-      'T02',
-      'mutation',
-      "MS_YEAR.cs:884-893 the Start Month box is shown only when MsAlterYear = Y, filled with today's month; :1010-1025 the defaults; :1111-1112 Enter on the opening date sets the month from it; :1189,:1197-1198 saved as year + month, OLD_METHOD N",
-      async (ctx) => {
-        const [{ alter }] = await ctx.rows(
-          `SELECT "ALTER_YEAR" alter FROM "CO_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND deleted_at IS NULL`,
-        );
-        await exec(
-          ctx,
-          `UPDATE "CO_MAST" SET "ALTER_YEAR"='Y' WHERE tenant_id=$1 AND "CO_CODE"='01'`,
-        );
-        try {
-          const { page } = await ctx.session();
-          await page.setViewportSize({ width: 1366, height: 768 });
-          await page.clock.setFixedTime(new Date('2026-02-10T10:00:00Z'));
-          await page.goto('/masters/year-create');
-          const month = page.getByLabel('Start Month', { exact: true });
-          await month.waitFor();
-          const code = page.getByLabel('Year (CO_YEAR)', { exact: true });
-          await page.waitForFunction(
-            (id) => /^\d{4}-\d{4}$/.test(document.getElementById(id)?.value ?? ''),
-            await code.getAttribute('id'),
-          );
-          // February: the code is (year-1)-year, the dates start on the 1st of the month in the second year (:1021-1023).
-          const opened = {
-            year: await code.inputValue(),
-            month: await month.inputValue(),
-            opening: await page.getByLabel('Opening Date', { exact: true }).inputValue(),
-            closing: await page.getByLabel('Closing Date', { exact: true }).inputValue(),
-          };
-          assert.deepEqual(opened, {
-            year: '2025-2026',
-            month: '02',
-            opening: '01/02/2026',
-            closing: '01/02/2027',
-          });
-          // The month box takes its place in the tab order, between the year and the opening date.
-          await code.fill('2042-2043');
-          await code.focus();
-          await page.keyboard.press('Enter');
-          assert.equal(
-            await page.evaluate(() => document.activeElement?.id),
-            await month.getAttribute('id'),
-          );
-          await page.keyboard.press('Enter');
-          // Enter on the opening date sets the month from it.
-          const opening = page.getByLabel('Opening Date', { exact: true });
-          await opening.fill('01/05/2042');
-          await page.keyboard.press('Enter');
-          assert.equal(await month.inputValue(), '05');
-          await page.getByLabel('Closing Date', { exact: true }).fill('15/05/2043');
-          const [response] = await Promise.all([
-            page.waitForResponse(
-              (r) => new URL(r.url()).pathname === '/api/years' && r.request().method() === 'POST',
-            ),
-            page.getByRole('button', { name: 'Create Year', exact: true }).click(),
-          ]);
-          assert.equal(response.status(), 201, await response.text());
-          assert.deepEqual(response.request().postDataJSON(), {
-            coYear: '2042-2043',
-            opDate: '2042-05-01',
-            clDate: '2043-05-15',
-            yearMonth: '05',
-          });
-          const database = (await yearRows(ctx)).filter((r) => r.CO_YEAR === '204205');
-          const expected = {
-            CO_YEAR: '204205',
-            OP_DATE: '2042-05-01',
-            CL_DATE: '2043-05-15',
-            YEAR_MONTH: '05',
-            OLD_METHOD: 'N',
-          };
-          assert.deepEqual(database, [expected]);
-          return {
-            observation: `an alternate-year company shows the Start Month box (opened on ${JSON.stringify(opened)}); the month followed the typed opening date and the year was stored as 204205`,
-            expected,
-            database,
-            downstream: { opened },
-          };
-        } finally {
-          await dropYears(ctx, ['204205']);
-          await exec(
-            ctx,
-            `UPDATE "CO_MAST" SET "ALTER_YEAR"=$2 WHERE tenant_id=$1 AND "CO_CODE"='01'`,
-            alter,
-          );
-        }
-      },
-    ),
+    ...yearCreateDefaultCases,
     base(
       'field.explicit-dates-route',
       'T02',

@@ -10,6 +10,7 @@ import {
   COMPLETE,
   dropItemStock,
   dropParty,
+  exec,
   openScreen,
   runDataset,
   seedItemStock,
@@ -29,6 +30,8 @@ import {
  */
 const P1 = PARTY;
 const P2 = { code: 'E2EBT2', name: 'E2E BALANCE TRFR PARTY TWO' };
+// An income account (AC_MAIN_GR 3, in no account group): Balance TrFr does not carry it (BtmSchm.cs:2768-2786).
+const INCOME = { code: 'E2EBTI', name: 'E2E BT INCOME' };
 const PAYMENT = 3000;
 const SALE_LINE = { pcs: '2', gross: '20', net: '19.6', touch: '91.6', rate: '50' };
 
@@ -61,6 +64,26 @@ async function ledgerDetail(page, code, from, to) {
     closing: num(await tile('Closing Amt').innerText()),
     rows,
   };
+}
+
+/** Ledger Report (RP_LEDR) summary up to `to`: the accounts listed, as [name, Dr Amt, Cr Amt]. */
+async function ledgerSummary(page, from, to) {
+  await page.goto('/reports/account-ledger');
+  await page.getByRole('heading', { name: 'Ledger Report', exact: true }).waitFor();
+  await page.locator('#al-view').selectOption('summary');
+  await page.locator('#al-from').fill(from);
+  await page.locator('#al-to').fill(to);
+  await Promise.all([
+    page.waitForResponse((r) => new URL(r.url()).pathname === '/api/reports/account-ledger'),
+    page.getByRole('button', { name: 'Run', exact: true }).click(),
+  ]);
+  await page.locator('table.grid tbody tr').first().waitFor();
+  const rows = [];
+  for (const row of await page.locator('table.grid tbody tr').all()) {
+    const cells = (await row.locator('td').allInnerTexts()).map((t) => t.trim());
+    if (cells.length >= 9) rows.push([cells[1], num(cells[3]), num(cells[4])]);
+  }
+  return rows;
 }
 
 const addDays = (iso, days) => {
@@ -430,6 +453,64 @@ export const nextYearCases = [
         } finally {
           await dropParty(ctx, P1);
           await dropParty(ctx, P2);
+        }
+      });
+    },
+    { requiredEvidence: ['browser', 'expected', 'output'] },
+  ),
+  C(
+    'identity.ledger-summary-income-accounts-start-at-zero',
+    'T16',
+    'output',
+    'BtmSchm.cs:2768-2786 Balance TrFr carries AC_MAIN_GR < 3 only; MS_YEAR.cs:1403-1406 the new year starts the other accounts at zero; RP_LEDR Summary and Detail opening',
+    async (ctx) => {
+      const { page } = await admin(ctx, 'bt-identity-summary');
+      return withNextYears(ctx, page, 1, async ({ current, clDate, next }) => {
+        await seedParty(ctx, current, clDate, P1, { afterVoucher: false });
+        await exec(
+          ctx,
+          `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GR","AC_MAIN_GR") VALUES ($1,'01','01',$2,$3,'E2EI','3')`,
+          INCOME.code,
+          INCOME.name,
+        );
+        await exec(
+          ctx,
+          `INSERT INTO "AC_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","VCH_DATE","AC_CODE","CR_AMT","DR_AMT","IT_TYPE","DATA_TYPE","VCH_TYPE","LEDR_KEY")
+           VALUES ($1,'01','01',$2,'JV','BTI1',$3::date,$4,1000,0,'A','A','JV','E2E-BTI-1')`,
+          current,
+          `${current.slice(0, 4)}-06-01`,
+          INCOME.code,
+        );
+        try {
+          const mine = (rows) =>
+            rows
+              .filter(([name]) => [P1.name, INCOME.name].includes(name))
+              .sort((a, b) => a[0].localeCompare(b[0]));
+          // The year being closed lists both: 3499.25 Cr of the party and 1000 Cr of income.
+          const closed = mine(await ledgerSummary(page, `${current.slice(0, 4)}-04-01`, clDate));
+          assert.deepEqual(closed, [
+            [P1.name, 0, 3499.25],
+            [INCOME.name, 0, 1000],
+          ]);
+          await openScreen(page);
+          const { response } = await runDataset(page, 'Ac Balance');
+          assert.equal(response.status(), 200, await response.text());
+          await switchYear(page, next[0].year);
+          const from = next[0].opDate;
+          const opened = mine(await ledgerSummary(page, from, addDays(from, 364)));
+          // The new year lists the carried party at its closing and no income account: that one starts at zero.
+          assert.deepEqual(opened, [[P1.name, 0, 3499.25]]);
+          const income = await ledgerDetail(page, INCOME.code, from, addDays(from, 364));
+          assert.deepEqual([income.opening, income.closing, income.rows.length], [0, 0, 0]);
+          await ctx.shot(page, 'summary-new-year');
+          return {
+            observation: `Ledger Report summary: ${current} lists ${INCOME.name} 1000 Cr and ${P1.name} 3499.25 Cr; ${next[0].year} lists ${P1.name} 3499.25 Cr and no ${INCOME.name} (its detail opens at 0)`,
+            expected: { closed, opened },
+            output: Buffer.from(JSON.stringify({ closed, opened, income }, null, 2)),
+          };
+        } finally {
+          await dropParty(ctx, INCOME);
+          await dropParty(ctx, P1);
         }
       });
     },

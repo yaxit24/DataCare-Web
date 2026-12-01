@@ -7,7 +7,12 @@ import {
   ITEM_MAST_CONFIG,
 } from '../src/modules/masters/master.service.js';
 import { GROUP_MAST_CONFIG } from '../src/modules/masters/configs.js';
-import { createYear, listYears, YearValidationError } from '../src/modules/masters/year.js';
+import {
+  createYear,
+  listYears,
+  yearCreateOpening,
+  YearValidationError,
+} from '../src/modules/masters/year.js';
 import { assertFiscalDateTx } from '../src/modules/vouchers/lifecycle.js';
 import { withTxBudget } from '../src/modules/shared/txBudget.js';
 
@@ -195,13 +200,7 @@ databaseDescribe('master and year save fidelity (desktop blank/stamp/date rules)
       MAIN_USER: 'admin',
     });
     await expect(listYears(runtime, scope)).resolves.toEqual([
-      {
-        coYear: '2027-2028',
-        opDate: '2027-04-01',
-        clDate: '2028-03-31',
-        yearMonth: '04',
-        alternateYear: false,
-      },
+      { coYear: '2027-2028', opDate: '2027-04-01', clDate: '2028-03-31', yearMonth: '04' },
     ]);
     const voucherScope = { ...scope, coYear: '2027-2028', coBook: '000' } as any;
     await withTxBudget(runtime, TENANT, 'read', async (tx: any) => {
@@ -210,32 +209,6 @@ databaseDescribe('master and year save fidelity (desktop blank/stamp/date rules)
         /outside fiscal year 2027-04-01 to 2028-03-31/,
       );
     });
-  });
-
-  it('tells the screen whether the company counts alternate years (MsAlterYear, MS_OPNCOMP.cs:475)', async () => {
-    // The desktop shows the Start Month box only for ALTER_YEAR = Y (MS_YEAR.cs:884-893); the list carries the flag.
-    await owner.$executeRawUnsafe(
-      `INSERT INTO "YEAR_MAST"(tenant_id,"CO_CODE","CO_YEAR","OP_DATE","CL_DATE","YEAR_MONTH")
-       VALUES ($1,$2,'2026-2027','2026-04-01','2027-03-31','04')`,
-      TENANT,
-      CO,
-    );
-    const flag = async () => (await listYears(runtime, scope)).map((y) => y.alternateYear);
-    const setFlag = (co: string, value: string | null) =>
-      owner.$executeRawUnsafe(
-        `UPDATE "CO_MAST" SET "ALTER_YEAR"=$3 WHERE tenant_id=$1 AND "CO_CODE"=$2`,
-        TENANT,
-        co,
-        value,
-      );
-    expect(await flag()).toEqual([false]);
-    // Another company's flag does not leak in: the template company 01 alternates, company 07 does not.
-    await setFlag('01', 'Y');
-    expect(await flag()).toEqual([false]);
-    await setFlag(CO, 'N');
-    expect(await flag()).toEqual([false]);
-    await setFlag(CO, 'Y');
-    expect(await flag()).toEqual([true]);
   });
 
   it('opens the next year of the template company without cloning it into itself', async () => {
@@ -272,5 +245,82 @@ databaseDescribe('master and year save fidelity (desktop blank/stamp/date rules)
       TENANT,
     )) as Array<{ n: number }>;
     expect(rows[0]!.n).toBe(1);
+  });
+
+  // The form opens with the financial year that contains today (MS_YEAR_Load → CLEAR_DATA → BtnCancel_Click,
+  // MS_YEAR.cs:883, :917-919, :993-1055), "today" being the shop's day (the desktop's own PC clock), and the Start
+  // Month box exists only when the company counts alternate years (MsAlterYear, MS_OPNCOMP.cs:475; :884-893). The kernel
+  // vectors (core fiscalYear.test.ts) hold the rule for every month; these cases hold the server's side of it.
+  describe('the values Year Create opens with', () => {
+    // 2027-03-31 20:00 UTC: 1 April 01:30 in Asia/Kolkata, still 31 March in UTC and in Los Angeles (13:00).
+    const NEAR_NEW_YEAR = new Date('2027-03-31T20:00:00Z');
+    const opening = (instant: Date, zone: string, coCode = CO) =>
+      yearCreateOpening(runtime, { tenantId: TENANT, coCode }, instant, zone);
+    const setAlternate = (coCode: string, value: string | null) =>
+      owner.$executeRawUnsafe(
+        `UPDATE "CO_MAST" SET "ALTER_YEAR"=$3 WHERE tenant_id=$1 AND "CO_CODE"=$2`,
+        TENANT,
+        coCode,
+        value,
+      );
+
+    it("uses the shop's day, not the server's: the same moment is two different financial years", async () => {
+      const standard = (coYear: string, first: number) => ({
+        alternateYear: false,
+        coYear,
+        opDate: `${first}-04-01`,
+        clDate: `${first + 1}-03-31`,
+        yearMonth: '04',
+      });
+      expect(await opening(NEAR_NEW_YEAR, 'Asia/Kolkata')).toEqual(standard('2027-2028', 2027));
+      expect(await opening(NEAR_NEW_YEAR, 'UTC')).toEqual(standard('2026-2027', 2026));
+      expect(await opening(NEAR_NEW_YEAR, 'America/Los_Angeles')).toEqual(
+        standard('2026-2027', 2026),
+      );
+    });
+
+    it('a standard company opens April to December in its own year and January to March in the one before', async () => {
+      const at = async (iso: string) => (await opening(new Date(iso), 'UTC')).coYear;
+      expect(await at('2026-12-01T10:00:00Z')).toBe('2026-2027');
+      expect(await at('2027-01-01T00:00:00Z')).toBe('2026-2027');
+      expect(await at('2027-03-31T23:59:59Z')).toBe('2026-2027');
+      expect(await at('2027-04-01T00:00:00Z')).toBe('2027-2028');
+    });
+
+    it("an alternate-year company with no year row yet starts on the 1st of the shop's month", async () => {
+      // No YEAR_MAST row at all: the flag is the company's, so it cannot be read from the year list.
+      await setAlternate(CO, 'Y');
+      expect(await opening(NEAR_NEW_YEAR, 'America/Los_Angeles')).toEqual({
+        alternateYear: true,
+        coYear: '2026-2027',
+        opDate: '2027-03-01',
+        clDate: '2028-03-01',
+        yearMonth: '03',
+      });
+      expect(await opening(NEAR_NEW_YEAR, 'Asia/Kolkata')).toEqual({
+        alternateYear: true,
+        coYear: '2027-2028',
+        opDate: '2027-04-01',
+        clDate: '2028-04-01',
+        yearMonth: '04',
+      });
+    });
+
+    it('reads the session company only, and not a company that is removed', async () => {
+      // The template company 01 alternates, company 07 does not, and neither has a year row.
+      await setAlternate('01', 'Y');
+      expect((await opening(NEAR_NEW_YEAR, 'UTC')).alternateYear).toBe(false);
+      await setAlternate(CO, 'N');
+      expect((await opening(NEAR_NEW_YEAR, 'UTC')).alternateYear).toBe(false);
+      await setAlternate(CO, 'Y');
+      expect((await opening(NEAR_NEW_YEAR, 'UTC')).alternateYear).toBe(true);
+      expect((await opening(NEAR_NEW_YEAR, 'UTC', '01')).alternateYear).toBe(true);
+      await owner.$executeRawUnsafe(
+        `UPDATE "CO_MAST" SET deleted_at=now() WHERE tenant_id=$1 AND "CO_CODE"=$2`,
+        TENANT,
+        CO,
+      );
+      expect((await opening(NEAR_NEW_YEAR, 'UTC')).alternateYear).toBe(false);
+    });
   });
 });

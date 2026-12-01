@@ -237,4 +237,82 @@ export const companyLockDateCases = [
       await restore(ctx, original);
     }
   }),
+  // The desktop updates CO_SET before the handler returns (MS_COMPANY.cs:7258-7268), so nothing can be typed while the
+  // update runs. The web's update takes a round trip: the box must not accept an edit that the answer would then overwrite.
+  C('lock-date.typing-while-saving', 'mutation', async (ctx) => {
+    const original = await lockDate(ctx);
+    const slow = async (on) => {
+      if (on) {
+        await ctx.owner.$executeRawUnsafe(
+          `CREATE OR REPLACE FUNCTION e2e_lock_slow() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS $f$
+           BEGIN
+             IF NEW.tenant_id = '${ctx.tenantId}' THEN PERFORM pg_sleep(2); END IF;
+             RETURN NEW;
+           END $f$`,
+        );
+        await ctx.owner.$executeRawUnsafe(
+          `CREATE TRIGGER e2e_lock_slow BEFORE UPDATE ON "CO_SET" FOR EACH ROW EXECUTE FUNCTION e2e_lock_slow()`,
+        );
+      } else {
+        await ctx.owner.$executeRawUnsafe(`DROP TRIGGER IF EXISTS e2e_lock_slow ON "CO_SET"`);
+        await ctx.owner.$executeRawUnsafe(`DROP FUNCTION IF EXISTS e2e_lock_slow()`);
+      }
+    };
+    const isLockPut = (r) =>
+      r.method() === 'PUT' && new URL(r.url()).pathname === '/api/company-identity/lock-date';
+    try {
+      const { page } = await ctx.session(as(USERS.admin.user, 'company-master-lock'));
+      const input = await reveal(page);
+      const puts = [];
+      page.on('request', (r) => {
+        if (isLockPut(r)) puts.push(r.postDataJSON());
+      });
+      await slow(true);
+      // The first date is entered; its save is held by the database for two seconds.
+      await input.fill('15/12/2026');
+      let answered = false;
+      const first = page
+        .waitForResponse((r) => isLockPut(r.request()))
+        .then((r) => {
+          answered = true;
+          return r;
+        });
+      await input.press('Enter');
+      await page.waitForFunction(() => document.activeElement?.id === 'company-lock-date');
+      // The operator starts on another date at once: the box refuses the keys while the save is pending.
+      await page.keyboard.press('ControlOrMeta+a');
+      await page.keyboard.type('20012027');
+      await page.keyboard.press('Backspace');
+      assert.equal(answered, false, 'typed while the first save was still pending');
+      const duringSave = await input.inputValue();
+      assert.equal(duringSave, '15/12/2026', 'the box keeps the date being saved');
+      const response = await first;
+      assert.equal(response.status(), 200, await response.text());
+      assert.deepEqual(puts, [{ lockDate: '2026-12-15' }], 'one save, for the first date');
+      assert.equal(await input.inputValue(), '15/12/2026');
+      assert.equal(
+        await page.evaluate(() => document.activeElement?.id),
+        'company-lock-date',
+        'the focus is still in the box when the save is done',
+      );
+      assert.match(await lockDate(ctx), /^2026-12-15/);
+      await ctx.shot(page, 'lock-date-saved-while-typing');
+      // Once the answer is in, the box takes the next date as usual.
+      await slow(false);
+      const second = await saveLockDate(page, input, '20/01/2027');
+      assert.equal(second.status(), 200, await second.text());
+      assert.deepEqual(puts, [{ lockDate: '2026-12-15' }, { lockDate: '2027-01-20' }]);
+      assert.match(await lockDate(ctx), /^2027-01-20/);
+      return {
+        observation:
+          'with the first save held for two seconds, typing a second date (select all, digits, Backspace) changed nothing: the box kept 15/12/2026, one PUT went out, the focus stayed in the box; after the answer the box took 20/01/2027 and it was stored',
+        expected: { duringSave, puts },
+        database: { firstSave: '2026-12-15', afterSecond: '2027-01-20' },
+        downstream: { focus: 'company-lock-date' },
+      };
+    } finally {
+      await slow(false);
+      await restore(ctx, original);
+    }
+  }),
 ];

@@ -3,7 +3,7 @@ import { SECOND_TENANT, TENANT, purgeCompany } from '../harness.mjs';
 import { changedTables, tenantFingerprint, withWriteFault } from '../faults.mjs';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
 import { companyResetCases } from './companyMasterReset.mjs';
-import { companyLockDateCases } from './companyMasterLock.mjs';
+import { companyLockDateCases } from './companyMasterLock.mjs'; // Lock Date, incl. no edit while it is saving (U123)
 
 /**
  * Frozen Company → Company matrix. WP-07 adds the desktop New/Edit/Save/reopen identity workflow (MS_COMPANY) and
@@ -434,7 +434,6 @@ export const companyMaster = {
   defaultUser: as(USERS.admin.user),
   inputs: [
     'web/apps/web/app/(app)/masters/companies/page.tsx',
-    'web/apps/web/components/DesktopDateInput.tsx',
     'web/apps/api/src/modules/masters/configs.ts',
     'web/apps/api/src/modules/masters/master.service.ts',
     'web/apps/api/src/modules/auth/businessScope.ts',
@@ -445,7 +444,6 @@ export const companyMaster = {
     'web/apps/api/src/modules/masters/companyReset.ts',
     'web/apps/web/components/CompanyResetPanel.tsx',
     'web/apps/web/test/features/modules/companyMasterReset.mjs',
-    'web/apps/web/test/features/modules/companyMasterLock.mjs',
   ],
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: {

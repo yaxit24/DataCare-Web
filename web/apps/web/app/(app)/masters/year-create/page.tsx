@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { fiscalYearDates, formatDesktopDate, yearCreateDefaults } from '@datacare/core';
+import { fiscalYearDates, formatDesktopDate } from '@datacare/core';
 import { get, post, ApiError } from '../../../../lib/api';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import { useBusinessScope } from '../../../../components/BusinessScope';
@@ -16,7 +16,9 @@ import { switchSessionYear } from '../../../../lib/switchYear';
  *
  *  The form opens as the desktop's does (MS_YEAR_Load → CLEAR_DATA → BtnCancel_Click, MS_YEAR.cs:883, :917-919,
  *  :993-1055): the financial year that contains today with its dates, the Start Month box hidden unless the company
- *  counts alternate years (:884-893), and the focus on the year code. A year code that already exists shows its stored
+ *  counts alternate years (:884-893), and the focus on the year code. The server works those values out (GET
+ *  /years/defaults): today is the shop's day in the business time zone, not this browser's, and the alternate-year flag
+ *  is the company's own setting, known before it has a year row. A year code that already exists shows its stored
  *  dates (DISPLAY_DATA, :899-915). The dates are typed in the desktop's masked boxes (SetDate on Enter). Unlike the
  *  desktop, which keeps the dates it opened with, they follow a typed year code until a date is typed
  *  (docs/handbook/web/desktop-adaptations.md). */
@@ -25,8 +27,15 @@ interface Year {
   opDate: string | null;
   clDate: string | null;
   yearMonth: string;
+}
+/** What the form opens with (GET /years/defaults). */
+interface Opening {
   /** The company counts alternate years (MsAlterYear): the Start Month box is shown. */
   alternateYear: boolean;
+  coYear: string;
+  opDate: string;
+  clDate: string;
+  yearMonth: string;
 }
 
 const errorText = (e: unknown): string =>
@@ -49,7 +58,7 @@ export default function YearCreatePage() {
   const [createdYear, setCreatedYear] = useState('');
   const scope = useBusinessScope();
   // The Start Month box exists only for a company that counts alternate years (MS_YEAR.cs:884-893).
-  const alternate = years.some((y) => y.alternateYear);
+  const [alternate, setAlternate] = useState(false);
   // A date the operator has typed is kept when the year code changes; the others follow the code. `opIso` is the
   // Opening Date box's latest value, read by the Enter that commits it before the next render.
   const typed = useRef({ op: false, cl: false, opIso: '' });
@@ -80,9 +89,15 @@ export default function YearCreatePage() {
     }
   }, []);
 
-  // The dates of a year that exists (DISPLAY_DATA, MS_YEAR.cs:899-915).
-  const storedDates = (code: string, rows: Year[]) => {
-    const stored = rows.find((y) => y.coYear === code.trim() && y.opDate && y.clDate);
+  // The dates of a year that exists (DISPLAY_DATA, MS_YEAR.cs:899-915): the row of this year code and this start month.
+  const storedDates = (code: string, month: string, rows: Year[]) => {
+    const stored = rows.find(
+      (y) =>
+        y.coYear === code.trim() &&
+        y.yearMonth.padStart(2, '0') === month.trim().padStart(2, '0') &&
+        y.opDate &&
+        y.clDate,
+    );
     return stored ? { opDate: stored.opDate!, clDate: stored.clDate! } : null;
   };
   // A typed year code shows its stored dates, else the ones the server would store for it (the same @datacare/core rule
@@ -90,31 +105,33 @@ export default function YearCreatePage() {
   const followCode = (code: string, month: string) => {
     const derived = fiscalYearDates({ coYear: code, yearMonth: month });
     const dates =
-      storedDates(code, years) ??
+      storedDates(code, month, years) ??
       (derived.error === undefined ? { opDate: derived.opDate, clDate: derived.clDate } : null);
     if (!dates) return;
     if (!typed.current.op) setOpDate(dates.opDate);
     if (!typed.current.cl) setClDate(dates.clDate);
   };
 
-  // The form opens filled (BtnCancel_Click, MS_YEAR.cs:993-1055). The browser's date is read after mount, so the server
-  // and the first client render agree; the year list answers first because an alternate-year company starts differently.
+  // The form opens filled (BtnCancel_Click, MS_YEAR.cs:993-1055) with the values the server works out for the shop's today
+  // and the company's own setting; the year list answers beside them (a year that exists shows its stored dates).
   useEffect(() => {
     let live = true;
-    void load().then((rows) => {
-      if (!live) return;
-      const now = new Date();
-      const start = yearCreateDefaults(
-        { year: now.getFullYear(), month: now.getMonth() + 1 },
-        rows.some((y) => y.alternateYear),
-      );
-      const stored = storedDates(start.coYear, rows);
-      setCoYear(start.coYear);
-      setYearMonth(start.yearMonth);
-      setOpDate(stored?.opDate ?? start.opDate);
-      setClDate(stored?.clDate ?? start.clDate);
-      setReady(true);
-    });
+    void Promise.all([load(), get<Opening>('/years/defaults').catch((e) => e as Error)]).then(
+      ([rows, start]) => {
+        if (!live) return;
+        if (start instanceof Error) {
+          setMsg({ kind: 'err', text: errorText(start) });
+          return;
+        }
+        const stored = storedDates(start.coYear, start.yearMonth, rows);
+        setAlternate(start.alternateYear);
+        setCoYear(start.coYear);
+        setYearMonth(start.yearMonth);
+        setOpDate(stored?.opDate ?? start.opDate);
+        setClDate(stored?.clDate ?? start.clDate);
+        setReady(true);
+      },
+    );
     return () => {
       live = false;
     };
