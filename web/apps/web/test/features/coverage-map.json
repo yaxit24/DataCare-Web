@@ -398,8 +398,17 @@
         "web/apps/api/src/modules/utilities/dataRepair.ts",
         "web/apps/api/src/modules/utilities/dataRepairOps.ts",
         "web/apps/api/src/modules/utilities/dataRefreshOps.ts",
+        "web/apps/api/src/modules/utilities/dataRefreshFieldUpdate.ts",
+        "web/apps/api/src/modules/utilities/dataRefreshOldField.ts",
+        "web/apps/api/src/modules/utilities/dataRefreshUndo.ts",
+        "web/apps/api/src/modules/utilities/stockRefresh.ts",
+        "web/apps/api/src/modules/utilities/stockRefreshCoverage.ts",
+        "web/apps/api/src/modules/utilities/stockRefreshSpecs.ts",
         "web/apps/api/src/modules/shared/postingAccounts.ts",
-        "web/apps/api/src/routes/dataRepair.ts"
+        "web/apps/api/src/routes/dataRepair.ts",
+        "web/apps/api/src/routes/dataRefreshContract.ts",
+        "web/apps/web/app/(app)/utilities/data-refresh/AccountCheck.tsx",
+        "web/apps/web/app/(app)/utilities/data-refresh/StockCheck.tsx"
       ]
     },
     "stockAdjust": {
