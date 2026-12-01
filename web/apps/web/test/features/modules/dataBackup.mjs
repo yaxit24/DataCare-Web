@@ -52,7 +52,7 @@ const backupRuns = (ctx) =>
   );
 const hashText = (value) => createHash('sha256').update(value, 'utf8').digest('hex');
 const RECOVERY_WARNING =
-  'Recovery limitation: This integrity-checked JSON company archive does not replace the production disaster-recovery backup. DataCare Web provides no operator restore path for this archive.';
+  "Please note: This file is a copy of your company's data for safe-keeping. It does not replace the regular backup of the whole system, and it cannot be restored from this screen.";
 const stable = (value) => {
   if (
     value === null ||

@@ -77,9 +77,9 @@ export default function BackupPage() {
     <div onKeyDown={(event) => event.key === 'Escape' && cancel()}>
       <h1>Backup Data</h1>
       <aside className="msg err" aria-label="Backup recovery limitation">
-        <strong>Recovery limitation:</strong> This integrity-checked JSON company archive does not
-        replace the production disaster-recovery backup. DataCare Web provides no operator restore
-        path for this archive.
+        <strong>Please note:</strong> This file is a copy of your company&apos;s data for
+        safe-keeping. It does not replace the regular backup of the whole system, and it cannot be
+        restored from this screen.
       </aside>
       <div className="panel" aria-busy={busy}>
         <p>The browser Save dialog chooses the download location. No path is sent or stored.</p>

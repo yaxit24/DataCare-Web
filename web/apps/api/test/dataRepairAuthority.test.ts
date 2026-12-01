@@ -304,7 +304,7 @@ describe('data repair console authority', () => {
       applyAvailable: false,
       completionText: 'Account Refersh Process Complete.',
     });
-    expect(account.blockedReason).toContain('Ac_Ledr');
+    expect(account.blockedReason).toContain('one voucher family at a time');
 
     const response = await call('POST', '/utilities/data-repair/data-refresh-account/apply', {
       previewHash: '0'.repeat(64),
