@@ -1,0 +1,231 @@
+import { PrismaClient, withTenant } from '@datacare/db';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { postOrderCancel } from '../../src/modules/sales/orderCancel.js';
+import {
+  accountCheck,
+  ACCOUNT_REFRESH_VERIFIED,
+} from '../../src/modules/utilities/accountRefresh.js';
+import { applyRepair, previewRepair } from '../../src/modules/utilities/dataRepair.js';
+import { assertIsolatedTestDatabase } from './isolatedDatabase.js';
+
+/**
+ * Order Cancel account check (Order_Adj_Ledr Ac_Ledr.cs:928-937, Order_Adj_Rojmel Ac_Rojmel.cs:392-400): vouchers saved
+ * through the writer check clean, damaged postings differ, what the stored rows cannot settle is unverified, and the
+ * apply is refused while the family is preview-only. No replay claim.
+ */
+export function orderCancelRefreshSuite(tenant: string) {
+  const run = process.env.RUN_DB_INTEGRITY_TESTS === '1';
+  (run ? describe : describe.skip)(`Order Cancel account preview ${tenant}`, () => {
+    const owner = new PrismaClient({
+      datasources: { db: { url: process.env.MIGRATE_DATABASE_URL ?? '' } },
+    });
+    const runtime = new PrismaClient();
+    const YEAR = '2024-2025';
+    const scope = { tenantId: tenant, coCode: '01', lcCode: '00', coYear: YEAR };
+    const exec = (sql: string, ...args: unknown[]) =>
+      withTenant(owner, tenant, (tx: any) => tx.$executeRawUnsafe(sql, tenant, ...args));
+    const query = (sql: string, ...args: unknown[]): Promise<any[]> =>
+      withTenant(owner, tenant, (tx: any) => tx.$queryRawUnsafe(sql, tenant, ...args));
+    const wipe = async () => {
+      const tables: any[] = await owner.$queryRawUnsafe(
+        `SELECT table_name FROM information_schema.columns WHERE table_schema='public' AND column_name='tenant_id'`,
+      );
+      await withTenant(owner, tenant, async (tx: any) => {
+        await tx.$executeRawUnsafe(`SET LOCAL "app.allow_repair_purge"='on'`);
+        for (const { table_name } of tables)
+          await tx.$executeRawUnsafe(`DELETE FROM "${table_name}" WHERE tenant_id=$1`, tenant);
+      });
+    };
+    beforeAll(() => assertIsolatedTestDatabase());
+    beforeEach(async () => {
+      await wipe();
+      await exec(`INSERT INTO "CO_SET"(tenant_id,"CO_CODE") VALUES ($1,'01')`);
+      await exec(
+        `INSERT INTO "YEAR_MAST"(tenant_id,"CO_CODE","CO_YEAR","OP_DATE","CL_DATE") VALUES ($1,'01',$2,'2024-04-01','2025-03-31')`,
+        YEAR,
+      );
+      for (const [code, name] of [
+        ['CUSTA', 'ORDER CUSTOMER A'],
+        ['CUSTB', 'ORDER CUSTOMER B'],
+        ['CASH', 'CASH ON HAND'],
+        ['BANK', 'HDFC BANK'],
+        ['KASAR', 'KASAR JAVK A/C'],
+        ['KASAR2', 'OTHER KASAR'],
+      ])
+        await exec(
+          `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GST_TYPE") VALUES ($1,'01','00',$2,$3,'L')`,
+          code,
+          name,
+        );
+      await exec(
+        `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","BOOK_SNAME","MAIN_BOOK","BOOK_INOUT","CUR_USE","BOOK_TBL_NAME")
+         VALUES ($1,'01','00','SOR','Sales Order','SORD','SALES ORDER','O','Y','SL_ORD_DATA'),
+                ($1,'01','00','ORC','Order Cancel','SADJ','ORDER CANCEL','O','Y','SL_ORD_ADJ')`,
+      );
+      await exec(
+        `INSERT INTO "BOOK_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","SR_NO","AC_CODE","MAIN_BOOK","BOOK_INOUT")
+         VALUES ($1,'01','00','ORC',1,'CASH','ORDER CANCEL','O'),($1,'01','00','ORC',2,'KASAR','ORDER CANCEL','O')`,
+      );
+      for (const [no, ac, name, adv] of [
+        ['00007', 'CUSTA', 'ORDER CUSTOMER A', 1000],
+        ['00008', 'CUSTB', 'ORDER CUSTOMER B', 2000],
+      ] as const)
+        await exec(
+          `INSERT INTO "SL_ORD_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","VCH_DATE","HD_VCH_NO","AC_CODE","AC_NAME","ADV_AMT","TOT_AMT")
+           VALUES ($1,'01','00',$2,'SOR',$3,'2024-04-10',$3,$4,$5,$6,5000)`,
+          YEAR,
+          no,
+          ac,
+          name,
+          adv,
+        );
+    });
+    afterAll(async () => {
+      if (run) await wipe();
+      await runtime.$disconnect();
+      await owner.$disconnect();
+    });
+    const cancel = (rows: any[]) =>
+      postOrderCancel(runtime, {
+        scope: { ...scope, coBook: 'ORC' },
+        rows,
+        vchDate: '2024-05-01',
+        mainUser: 'clerk',
+        empCode: '',
+      });
+    const rowA = {
+      ordNo: '00007',
+      ordYear: YEAR,
+      ordBook: 'SOR',
+      adjAmt: 1000,
+      kasarAmt: 100,
+      paidAc: 'CASH',
+      itDesc: 'dropped',
+    };
+    const rowB = {
+      ordNo: '00008',
+      ordYear: YEAR,
+      ordBook: 'SOR',
+      adjAmt: 1500,
+      kasarAmt: 0,
+      paidAc: 'BANK',
+    };
+    const check = () => accountCheck(runtime, 'order-cancel', scope, { limit: 100 });
+    const all = async () => [
+      ...(await check()).vouchers,
+      ...(await accountCheck(runtime, 'order-cancel', scope, { status: 'match' })).vouchers,
+    ];
+    const source = () =>
+      query(
+        `SELECT to_jsonb(t) - 'row_id' r FROM "SL_ORD_ADJ" t WHERE tenant_id=$1 ORDER BY "CO_BOOK","VCH_NO","SR_NO"`,
+      );
+
+    it.each([
+      ['cash refund with kasar', [rowA]],
+      ['bank refund (its day-book row is kept)', [rowB]],
+      ['two orders, cash and bank', [rowA, rowB]],
+      ['kasar only', [{ ...rowA, kasarAmt: 1000 }]],
+    ])('writer %s checks clean', async (_label, rows) => {
+      await cancel(rows);
+      const before = await source();
+      const vouchers = await all();
+      expect(vouchers.map((v) => [v.status, v.reason ?? ''])).toEqual([['match', '']]);
+      expect((await check()).summary).toMatchObject({ total: 1, match: 1 });
+      expect(await source()).toEqual(before);
+    });
+
+    it.each(['AC_DATA', 'ROJ_MEL_DATA'])('detects damaged %s', async (table) => {
+      await cancel([rowA, rowB]);
+      await exec(`DELETE FROM "${table}" WHERE tenant_id=$1 AND right(rtrim("LEDR_KEY"),1)='1'`);
+      const [v] = (await check()).vouchers;
+      expect(v?.status).toBe('differs');
+      expect(v?.tables.map((t) => t.table)).toEqual([table]);
+    });
+
+    it('detects a changed amount and refuses apply for this preview-only family', async () => {
+      await cancel([rowA]);
+      await exec(`UPDATE "AC_DATA" SET "DR_AMT"="DR_AMT"+1 WHERE tenant_id=$1 AND "DR_AMT">0`);
+      const [v] = (await check()).vouchers;
+      expect(v?.status).toBe('differs');
+      expect(v?.tables[0]?.changed.map((c) => c.col)).toEqual(['DR_AMT', 'DR_AMT']);
+      expect(ACCOUNT_REFRESH_VERIFIED.has('order-cancel')).toBe(false);
+      const p = await previewRepair(runtime, 'data-refresh-account-order-cancel', scope, 'test');
+      const before = await query(
+        `SELECT to_jsonb(t) r FROM "AC_DATA" t WHERE tenant_id=$1 ORDER BY "LEDR_KEY"`,
+      );
+      await expect(
+        applyRepair(runtime, 'data-refresh-account-order-cancel', scope, {
+          previewHash: p.previewHash,
+          operator: 'test',
+          confirmation: 'data-refresh-account-order-cancel 01',
+          reason: 'must refuse',
+        } as any),
+      ).rejects.toMatchObject({ code: 'preview-only' });
+      expect(
+        await query(`SELECT to_jsonb(t) r FROM "AC_DATA" t WHERE tenant_id=$1 ORDER BY "LEDR_KEY"`),
+      ).toEqual(before);
+    });
+
+    it('a voucher with missing postings is reported missing', async () => {
+      await cancel([rowA]);
+      await exec(`DELETE FROM "AC_DATA" WHERE tenant_id=$1`);
+      await exec(`DELETE FROM "ROJ_MEL_DATA" WHERE tenant_id=$1`);
+      expect((await check()).vouchers[0]?.status).toBe('missing');
+    });
+
+    const unverified: Array<[string, string, string]> = [
+      [
+        'kasar slot changed after the save',
+        `UPDATE "BOOK_DETL" SET "AC_CODE"='KASAR2' WHERE tenant_id=$1 AND "SR_NO"=2`,
+        'configuration drift: kasar',
+      ],
+      [
+        'kasar slot removed',
+        `DELETE FROM "BOOK_DETL" WHERE tenant_id=$1 AND "SR_NO"=2`,
+        'kasar account not settled',
+      ],
+      [
+        'refund without its account',
+        `UPDATE "SL_ORD_ADJ" SET "PAID_AC"='' WHERE tenant_id=$1`,
+        'paid account',
+      ],
+      [
+        'rows of one voucher disagree on the time',
+        `UPDATE "SL_ORD_ADJ" SET "VCH_TIME"="VCH_TIME"+interval '1 minute' WHERE tenant_id=$1 AND "SR_NO"=2`,
+        'rows disagree',
+      ],
+    ];
+    it.each(unverified)('%s is unverified and not a repair target', async (_n, sql, reason) => {
+      await cancel([rowA, rowB]);
+      await exec(sql);
+      const [v] = (await check()).vouchers;
+      expect(v?.status).toBe('unverified');
+      expect(v?.reason).toContain(reason);
+      expect(
+        (await previewRepair(runtime, 'data-refresh-account-order-cancel', scope, 'test')).diffs,
+      ).toEqual([]);
+    });
+
+    it('still checks a voucher of a book retired afterwards (CUR_USE N), as Order_Adj_Ledr does', async () => {
+      await cancel([rowA]);
+      await exec(`UPDATE "BOOK_DATA" SET "CUR_USE"='N' WHERE tenant_id=$1 AND "CO_BOOK"='ORC'`);
+      expect((await all()).map((v) => v.status)).toEqual(['match']);
+    });
+
+    it('keeps the stored wall clock on a non-UTC server', async () => {
+      await cancel([rowA]);
+      const late = '2024-05-01 23:59:47';
+      await exec(`UPDATE "SL_ORD_ADJ" SET "VCH_TIME"=$2::timestamp WHERE tenant_id=$1`, late);
+      await exec(`UPDATE "AC_DATA" SET "ENTRY_TIME"=$2::timestamp WHERE tenant_id=$1`, late);
+      expect((await all()).map((v) => v.status)).toEqual(['match']);
+    });
+
+    it('a broken builder variant would fail: a swapped leg side is reported', async () => {
+      await cancel([rowA]);
+      await exec(
+        `UPDATE "AC_DATA" SET "DR_AMT"="CR_AMT","CR_AMT"="DR_AMT" WHERE tenant_id=$1 AND right(rtrim("LEDR_KEY"),2)='04'`,
+      );
+      expect((await check()).vouchers[0]?.status).toBe('differs');
+    });
+  });
+}
