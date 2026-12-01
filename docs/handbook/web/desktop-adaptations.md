@@ -379,6 +379,28 @@ double-clicked (`:4663-4666`), stays out of the web.
   passed through the rule; and text that is already saved is not rewritten by anything but a save of that voucher, which
   applies the rule to the text it sends (a voucher saved lower case by an earlier version becomes capitals the next
   time it is saved, as if it had been retyped on the desktop form).
+- **Voucher steps (`<` and `>`).** The desktop draws `BtnFirst` and `BtnLast` at the left of the bottom bar
+  (`TR_CONTRA.cs:1231-1250`), and the voucher number box calls the same two handlers for Down and Up
+  (`tVchNo_KeyDown`, `:3227-3234`). Both screens draw the same two buttons in the same place, ahead of "+ Add line"
+  (these two forms are not on the shared voucher shell, whose ◀ ▶ sit at the head of the header band, see
+  [Transaction shell](#transaction-shell-wp-a2)). A button presses its key in the Vch No box
+  (`web/apps/web/components/VoucherStepButtons.tsx`), so it takes the keyboard's walk (`GET /vouchers/neighbour`, which
+  copies `BtnFirst_Click` and `BtnLast_Click`, `:3283-3342`) and leaves the cursor in the box, as `tVchNo.Focus()` does.
+  One difference: the desktop's "Last Record..." is a message box, the web's is the grey note beside the Vch No box that
+  the keys already use (N172).
+- **Day and Time boxes.** `mTime` and `mDay` are read-only boxes right of Vch Date (`TR_CONTRA.cs:1126-1143`), at the
+  end of the tab order (TabIndex 1132, 1133), so the cursor never visits them: Enter in the date goes to grid row 1 on
+  Contra and to Item Type on Fine Jv (`:3247-3281`). The web draws them on both screens, Time before Day, with
+  `tabIndex` -1 (`web/apps/web/components/VoucherClock.tsx`). Two differences, both about when the value is read. The desktop fills `mDay` when the form is cleared
+  or a voucher is shown and does not refresh it when the date is typed over (`:2369`, `:2448`); the web reads the
+  weekday from the date box, so it never shows the weekday of another date. `mTime` is `Now` when the form is cleared
+  (`:2368`) and is saved as `VCH_TIME = date + mTime` (`:2801`, `:2869`); the web shows the browser's clock when the form
+  opens and after a save, the saved clock for a reopened voucher, and the server stamps `VCH_TIME` with the voucher date
+  and the business clock at the first save (see [Business clock](#business-clock)): the same date, with the clock read
+  at the save instead of when the form was opened.
+- **Balance chip.** The desktop compares the two totals on Save only and says nothing before (`TR_CONTRA.cs:2692-2697`).
+  The web keeps its small chip under the Contra grid ("Dr must equal Cr" / "Balanced ✓") as an early warning, but only
+  while an amount exists: an empty form and the form after a save or Cancel show nothing (U217).
 
 ## Lookup and help (WP-X2)
 
