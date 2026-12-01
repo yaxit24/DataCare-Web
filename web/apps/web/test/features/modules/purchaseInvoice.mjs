@@ -1347,19 +1347,23 @@ export const purchaseInvoice = {
       'refusal.no-lines',
       'T06',
       'refusal',
-      'A purchase needs at least one item line; nothing written',
+      'TR_PURC.cs:12897-12904: after MSG_TOT_FILL a voucher with no item value is refused with "Please Insert Party Entry And Try....." (U100); nothing written',
       async (ctx) => {
+        const NO_ITEM_VALUE = 'Please Insert Party Entry And Try.....';
         const { page } = await ctx.session();
         const before = await counts(ctx);
         await openPurchase(page);
         await pickSupplier(page, PARTIES.local.code);
         const response = await save(page);
-        assert(response.status() >= 400 && response.status() < 500, `status ${response.status()}`);
+        assert.equal(response.status(), 400);
+        assert.equal((await response.json()).message, NO_ITEM_VALUE);
         await page.locator('.msg.err').waitFor();
+        const shown = (await page.locator('.msg.err').textContent()).trim();
+        assert.equal(shown, NO_ITEM_VALUE);
         assert.deepEqual(await counts(ctx), before);
         return {
-          observation: `refused ${response.status()}: ${await page.locator('.msg.err').innerText()}`,
-          expected: '4xx + message + no write',
+          observation: `refused 400: ${shown}`,
+          expected: `refused 400: ${NO_ITEM_VALUE}`,
           database: { before, after: before },
         };
       },
