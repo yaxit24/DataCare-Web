@@ -340,13 +340,6 @@ export default function AccountLedgerPage() {
               (v) => setFilters({ goldCol: v }),
               'al-goldcol',
             )}
-          {filters.view === 'ageing' &&
-            check(
-              'Half Month Show',
-              filters.halfMonth,
-              (v) => setFilters({ halfMonth: v }),
-              'al-half',
-            )}
         </div>
         {result && (
           <div className="row" style={{ marginTop: 4, gap: 8 }}>

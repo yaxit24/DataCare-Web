@@ -78,7 +78,6 @@ const DEFAULTS: LedgerFilters = {
   state: '',
   openingOnly: false,
   vchSummary: false,
-  halfMonth: false,
   goldCol: false,
 };
 
@@ -89,10 +88,7 @@ export function buildQuery(f: LedgerFilters): string {
   if (f.acCode.trim()) p.set('acCode', f.acCode.trim());
   if (f.fromDate) p.set('fromDate', f.fromDate);
   if (f.toDate) p.set('toDate', f.toDate);
-  if (f.view === 'ageing') {
-    p.set('fineType', f.fineType);
-    if (f.halfMonth) p.set('halfMonth', 'true');
-  }
+  if (f.view === 'ageing') p.set('fineType', f.fineType);
   // The summary is the screen the account selectors and the two balance boxes act on (AcSumm, RP_LEDR.cs:6403-6436).
   if (f.view === 'summary') {
     if (f.withZero) p.set('withZero', 'true');

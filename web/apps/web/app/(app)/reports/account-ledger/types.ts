@@ -114,8 +114,6 @@ export interface LedgerFilters {
   openingOnly: boolean;
   /** "Vch Summ": a drill-down from the summary opens the Voucher Summary instead of the Ledger Detail (chkVchSum). */
   vchSummary: boolean;
-  /** "Half Month Show": the debit ageing keeps its half-month columns (chkHalfMonth). */
-  halfMonth: boolean;
   /** "Gold Col Show": a silver company's drill-downs show the gold columns (chkGoldCol). */
   goldCol: boolean;
 }
