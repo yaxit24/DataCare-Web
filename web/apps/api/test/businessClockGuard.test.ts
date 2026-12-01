@@ -76,6 +76,16 @@ const ALLOWED: Array<{ file: string; contains: string; reason: string }> = [
     reason: 'data_repair_run.applied_at, a web table',
   },
   {
+    file: 'src/modules/utilities/dataRefreshUndo.ts',
+    contains: 'authority.reauthentication ? new Date()',
+    reason: 'web audit instant',
+  },
+  {
+    file: 'src/modules/utilities/dataRefreshUndo.ts',
+    contains: '$12,now(),$13::bigint)',
+    reason: 'data_repair_run.applied_at, a web table',
+  },
+  {
     file: 'src/modules/masters/companyReset.ts',
     contains: 'const reauthenticatedAt = new Date()',
     reason: 'web audit instant',

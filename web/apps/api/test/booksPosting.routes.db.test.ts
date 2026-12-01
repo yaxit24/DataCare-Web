@@ -374,7 +374,8 @@ interface Leg {
     });
 
     it('T18 a contra posts in a CONTRA book made on the screen and never on the provisioned slot accounts', async () => {
-      await createBook('JK1', 'CONTRA', 'I', [
+      // Outword: Contra_Ledr posts the ledger legs only for an outward Contra book (Ac_Ledr.cs:842, :844; B108).
+      await createBook('JK1', 'CONTRA', 'O', [
         [1, M[0]],
         [2, M[1]],
       ]);

@@ -55,17 +55,22 @@ interface Preview {
 
 const REASON_MIN_LENGTH = 12;
 const STATUSES = ['match', 'differs', 'missing', 'locked', 'orphan', 'unverified'] as const;
+const TABLE_NAMES: Record<string, string> = {
+  AC_DATA: 'Ledger',
+  ROJ_MEL_DATA: 'Day book',
+  TAX_DATA: 'GST register',
+};
 const errorText = (error: unknown, fallback: string) =>
   error instanceof ApiError ? error.body?.message || error.body?.error || fallback : fallback;
 
 function differenceText(v: VoucherCheck): string {
   if (v.orphanRows)
     return Object.entries(v.orphanRows)
-      .map(([table, n]) => `${table}: ${n} row(s) without a voucher`)
+      .map(([table, n]) => `${TABLE_NAMES[table] ?? table}: ${n} row(s) without a voucher`)
       .join('; ');
   const tables = v.tables.map((t) => {
     const cols = [...new Set(t.changed.map((c) => c.col))];
-    return `${t.table}: ${t.onlyExpected.length} missing, ${t.onlyStored.length} extra, ${
+    return `${TABLE_NAMES[t.table] ?? t.table}: ${t.onlyExpected.length} missing, ${t.onlyStored.length} extra, ${
       new Set(t.changed.map((c) => c.key)).size
     } changed${cols.length ? ` (${cols.join(', ')})` : ''}`;
   });
@@ -181,10 +186,11 @@ export function AccountCheck({
     <section className="panel" aria-labelledby="account-check-heading" aria-busy={busy}>
       <h3 id="account-check-heading">Account check and repair</h3>
       <p className="muted">
-        For one voucher family, compares each voucher&apos;s AC_DATA, ROJ_MEL_DATA and TAX_DATA with
-        what the voucher&apos;s own rows post, then repairs only the vouchers that differ, in one
-        audited transaction that keeps the replaced rows. Vouchers in a locked period, postings
-        without a voucher and books 888/000 are never changed; clearing dates are kept.
+        For one voucher family, compares each voucher&apos;s ledger, day book and GST register
+        postings with what the voucher&apos;s own lines say they should be, then repairs only the
+        vouchers that differ, in one recorded step that keeps the replaced rows. Vouchers in a
+        locked period, postings without a voucher and books 888 and 000 are never changed; bank
+        clearing dates are kept.
       </p>
       <div className="row">
         <div className="field">

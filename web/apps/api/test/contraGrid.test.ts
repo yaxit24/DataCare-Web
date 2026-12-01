@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { contraLines, contraRows } from '../src/modules/finance/contra.js';
+import { contraLines, contraPostInput, contraRows } from '../src/modules/finance/contra.js';
 
 /**
  * WP-31 (N246 / G258): the Contra Entry grid rules, with no database.
@@ -135,5 +135,76 @@ describe('contraRows (CONTRA_DATA pairs, TR_CONTRA.cs:2760-2866)', () => {
       'FROM B2',
       'DEPOSIT',
     ]);
+  });
+});
+
+/**
+ * B108: Contra_Ledr (Ac_Ledr.cs:842-845) inserts the money legs of a voucher only `WHERE B.MAIN_BOOK = 'CONTRA' AND
+ * B.BOOK_INOUT = 'O'`; Contra_Rojmel (Ac_Rojmel.cs:336-340) has no BOOK_INOUT condition, and Vch_Remark
+ * (TR_CONTRA.cs:2890) does not read the book at all. So a Contra book that is not outward still gets its CONTRA_DATA
+ * rows, its day book and its remarks, and no AC_DATA leg.
+ */
+describe('contraPostInput (Contra_Ledr is gated on BOOK_INOUT, Ac_Ledr.cs:842-845)', () => {
+  const grid = contraLines(
+    input([
+      { crdr: 'DR', acCode: '00008', itDesc: 'ROW ONE', amount: 250 },
+      { crdr: 'CR', acCode: '00001', itDesc: 'ROW TWO', amount: 250 },
+    ]),
+  );
+  const key = {
+    CO_CODE: '01',
+    LC_CODE: '01',
+    CO_YEAR: '2026-2027',
+    CO_BOOK: 'CON',
+    VCH_NO: '00001',
+  };
+  const post = (inout: string, mainBook = 'CONTRA') =>
+    contraPostInput(contraRows(grid), {
+      key,
+      book: { shortName: 'CON', mainBook, inout },
+      vchDate: new Date('2026-06-15T00:00:00.000Z'),
+      empCode: '',
+      voucherTime: new Date('2026-06-15T10:20:30.000Z'),
+      hiddenVoucherNo: '00001',
+      mainUser: 'ADMIN',
+    });
+  const tables = (posting: ReturnType<typeof post>) => (posting.writes ?? []).map((w) => w.table);
+
+  it.each(['O', 'o', ' O '])(
+    'an outward book (BOOK_INOUT %j) posts one leg per CONTRA_DATA row, keyed STR(SR_NO)+01 or +02',
+    (inout) => {
+      const posting = post(inout);
+      expect(
+        posting.ledger.lines.map((l) => [
+          String(l.legKeySuffix).trim(),
+          l.AC_CODE,
+          l.DR_AMT,
+          l.CR_AMT,
+        ]),
+      ).toEqual([
+        ['101', '00001', 0, 250],
+        ['202', '00008', 250, 0],
+      ]);
+    },
+  );
+
+  it.each(['I', 'i', '', ' ', 'X'])(
+    'a book whose BOOK_INOUT is %j posts no ledger leg but keeps CONTRA_DATA, the day book and the remarks',
+    (inout) => {
+      const posting = post(inout);
+      expect(posting.ledger.table).toBe('AC_DATA');
+      expect(posting.ledger.lines).toEqual([]);
+      expect(tables(posting)).toEqual(['CONTRA_DATA', 'ROJ_MEL_DATA', 'REMARK_DATA']);
+      const dayBook = posting.writes!.find((w) => w.table === 'ROJ_MEL_DATA')!.rows;
+      expect(dayBook.map((r) => [r.AC_CODE, r.DR_AMT, r.CR_AMT])).toEqual([
+        ['00001', 0, 250],
+        ['00008', 250, 0],
+      ]);
+    },
+  );
+
+  it("posts money legs for the CONTRA main book only (the desktop's join is MAIN_BOOK = 'CONTRA')", () => {
+    expect(post('O', 'FINE JV').ledger.lines).toEqual([]);
+    expect(post('O', 'contra').ledger.lines).toHaveLength(2);
   });
 });
