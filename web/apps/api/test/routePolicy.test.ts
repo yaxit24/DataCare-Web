@@ -201,8 +201,10 @@ describe('route policy registry', () => {
     // Cash/Bank grid edit (TR_CASH Save in edit mode, WP-V1): PUT /receipts/multi/:vchNo and PUT
     // /payments/multi/:vchNo, and the F1 voucher help GET /receipts/list and GET /payments/list: 854.
     // Company Lock Date (MS_COMPANY.cs:7253-7277, WP-C1) adds PUT /company-identity/lock-date: 855.
-    expect(routes).toHaveLength(855);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(855);
+    // WP-X1F (B100) adds the Sales Invoice tax help and new-bill default GET /sales/taxes: 856.
+    // WP-T4 adds the Wh Sales order-tag, approval and quotation helps and imports and the F1 touch master: 862.
+    expect(routes).toHaveLength(862);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(862);
 
     const policies = routes.map((route) => ({
       ...route,

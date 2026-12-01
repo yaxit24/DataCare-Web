@@ -650,6 +650,281 @@ const defaulterFlag = () => ({
   keys: [PARTIES.local.code],
 });
 
+/** Session headers for a direct API call from the page (the screen's own requests carry them). */
+async function sessionHeaders(page) {
+  const me = await (await page.request.get('/api/me')).json();
+  return {
+    'x-session-context-id': me.context.sessionId,
+    'x-session-context-epoch': String(me.context.contextEpoch),
+  };
+}
+/** Pick a row in a Wh Sales help dialog by filtering on `text` and pressing Enter. */
+async function helpPick(page, title, text) {
+  const dialog = page.getByRole('dialog', { name: title });
+  await dialog.waitFor();
+  await dialog.getByLabel(`Search ${title}`, { exact: true }).fill(text);
+  await dialog.locator('tbody tr').first().waitFor();
+  await page.keyboard.press('Enter');
+  await dialog.waitFor({ state: 'detached' });
+}
+/** Cut the 9.160 fine of one 10 g 91.6 tag at 6500 and receive the 59540 in cash, then save. */
+async function settleOneTag(page) {
+  await page.getByLabel('1gm Rate', { exact: true }).fill('6500');
+  await page.getByLabel('Ac Fine Cr', { exact: true }).fill('9.16');
+  await page.getByLabel('Received Cash Amt', { exact: true }).fill('59540');
+  return save(page);
+}
+
+/**
+ * WP-T4 (TR_WH_SALE): the screen opens in Voucher No (:12176, U104); F1 on the tag column offers the party's
+ * order-reserved tags and the save delivers the order line (:10295, :13341, B05/G12); the "A" help imports an
+ * approval's open lines and the save bills them (:16224, :16622, :13343-13345, G11); "Q" imports a quotation and the
+ * save consumes it (:17440, :13360-13365, G13); F1 on West % saves the party-item touch (:10364, :10382, U14).
+ */
+const linkCases = [
+  C(
+    'focus.voucher-no-on-open',
+    'T17',
+    'read-only',
+    'TR_WH_SALE.cs:12176 CLEAR_DATA ends with tVchNo.Focus(): the form opens with the cursor in Voucher No',
+    async (ctx) => {
+      const { page } = await open(ctx);
+      let focused = '';
+      for (let i = 0; i < 40 && focused !== 'wholesale-sale-voucher-no'; i++) {
+        focused = await page.evaluate(() => document.activeElement?.id ?? '');
+        if (focused !== 'wholesale-sale-voucher-no') await page.waitForTimeout(100);
+      }
+      assert.equal(focused, 'wholesale-sale-voucher-no');
+      return { observation: `focused #${focused}`, expected: { focus: 'Voucher No' } };
+    },
+  ),
+  C(
+    'links.order-tag-f1-delivers-order',
+    'T05',
+    'mutation',
+    "TR_WH_SALE.cs:10295 F1 on the tag column lists the party's order-reserved tags whose order line is not sold; the pick carries the order (:10318-10330 → ISU_*), the save sets SL_ORD_DETL.TAG_SALE 'Y' (:13341) and the delete sets it back (:13571)",
+    async (ctx) => {
+      const t = await seedTag(ctx);
+      const ordNo = String(80000 + seq).padStart(5, '0');
+      await ctx.owner.$executeRawUnsafe(
+        `INSERT INTO "SL_ORD_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","OLD_SRNO",
+           "AC_CODE","IT_CODE","IT_TYPE","TAG_SALE")
+         VALUES ($1::text,'01','01',$2::text,'SOR',$3::text,1,1,$4::text,$5::text,'G','N')`,
+        ctx.tenantId,
+        YEAR,
+        ordNo,
+        PARTIES.local.code,
+        ITEMS.gold.code,
+      );
+      await ctx.owner.$executeRawUnsafe(
+        `UPDATE "BAR_DETL" SET "ORD_NO"=$2::text,"ORD_YRCD"=$3::text,"ORD_DBCD"='SOR',"ORD_SRNO"=1,"ORD_AC"=$4::text
+          WHERE tenant_id=$1::text AND "TAG_NO"=$5::text`,
+        ctx.tenantId,
+        ordNo,
+        YEAR,
+        PARTIES.local.code,
+        t.tag,
+      );
+      const orderLine = async () =>
+        (
+          await ctx.rows(
+            `SELECT "TAG_SALE" FROM "SL_ORD_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='SOR' AND "VCH_NO"=$2`,
+            ordNo,
+          )
+        )[0]?.TAG_SALE;
+      const { page } = await open(ctx);
+      await page.getByLabel('Date', { exact: true }).fill(DAY);
+      await pick(page, 'Party', PARTIES.local.code);
+      const cell = page.getByLabel('TagNo Issue line 1', { exact: true });
+      await cell.focus();
+      await page.keyboard.press('F1');
+      await helpPick(page, 'Order Tags', t.tag);
+      await value(page, 'TagNo Issue line 1', t.tag);
+      const response = await settleOneTag(page);
+      assert.equal(response.status(), 201, await response.text());
+      assert.deepEqual(response.request().postDataJSON().lines[0].isuRef, {
+        yrcd: YEAR,
+        dbcd: 'SOR',
+        no: ordNo,
+        srno: 1,
+      });
+      const vchNo = await voucherOf(response);
+      const delivered = await orderLine();
+      assert.equal(delivered, 'Y');
+      const { question, response: deleted } = await deleteLoaded(page, true);
+      assert.equal(question, 'Are You Sure To Delete This Voucher now?');
+      assert.equal(deleted.status(), 200, await deleted.text());
+      const undone = await orderLine();
+      assert.equal(undone, 'N');
+      return {
+        observation: `F1 offered ${t.tag} of order ${ordNo}; voucher ${vchNo} delivered it; delete undid it`,
+        expected: { saved: 'Y', deleted: 'N' },
+        database: { delivered, undone },
+        downstream: { tagBalance: await tagBalance(ctx, t.tag) },
+      };
+    },
+  ),
+  C(
+    'links.approval-import-bills-approval',
+    'T05',
+    'mutation',
+    'TR_WH_SALE.cs:16224 the "A" help lists open approvals; :16622 asks "All Approval Tag In This Voucher Import?" and fills the grid and party; the save sets APR_DETL.ISU_REC \'Y\' and BAR_DETL.APR_ISU \'N\' (:13343-13345)',
+    async (ctx) => {
+      const t = await seedTag(ctx);
+      const aprNo = String(70000 + seq).padStart(5, '0');
+      await ctx.owner.$executeRawUnsafe(
+        `UPDATE "BAR_DETL" SET "APR_ISU"='Y' WHERE tenant_id=$1::text AND "TAG_NO"=$2::text`,
+        ctx.tenantId,
+        t.tag,
+      );
+      await ctx.owner.$executeRawUnsafe(
+        `INSERT INTO "APR_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","OLD_SRNO",
+           "VCH_DATE","AC_CODE","IT_CODE","TAG_NO","VCH_SRNO","ITM_PCS","ITM_GWT","ITM_NWT","ITM_TOUCH","ITM_FINE",
+           "TBL_CODE","ISU_REC","IT_TYPE")
+         VALUES ($1::text,'01','01',$2::text,'TUR',$3::text,1,1,$4::date,$5::text,$6::text,$7::text,$8::numeric,
+                 1,10,10,91.6,9.16,'001','N','G')`,
+        ctx.tenantId,
+        YEAR,
+        aprNo,
+        OPEN_DAY,
+        PARTIES.local.code,
+        ITEMS.gold.code,
+        t.tag,
+        t.srno,
+      );
+      const flags = async () =>
+        (
+          await ctx.rows(
+            `SELECT (SELECT "ISU_REC" FROM "APR_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='TUR' AND "VCH_NO"=$2) AS isu_rec,
+                    (SELECT "APR_ISU" FROM "BAR_DETL" WHERE tenant_id=$1 AND "TAG_NO"=$3) AS apr_isu`,
+            aprNo,
+            t.tag,
+          )
+        )[0];
+      const { page } = await open(ctx);
+      await page.getByLabel('Date', { exact: true }).fill(DAY);
+      let question = '';
+      page.removeAllListeners('dialog');
+      page.on('dialog', (dialog) => {
+        question = dialog.message();
+        void dialog.accept();
+      });
+      await page.getByRole('button', { name: 'A', exact: true }).click();
+      await helpPick(page, 'Approval Help', aprNo);
+      await value(page, 'TagNo Issue line 1', t.tag);
+      page.removeAllListeners('dialog');
+      page.on('dialog', (dialog) => void dialog.accept());
+      assert.equal(question, 'All Approval Tag In This Voucher Import?');
+      await value(page, 'Party', PARTIES.local.code);
+      const response = await settleOneTag(page);
+      assert.equal(response.status(), 201, await response.text());
+      const vchNo = await voucherOf(response);
+      const after = await flags();
+      assert.deepEqual(after, { isu_rec: 'Y', apr_isu: 'N' });
+      return {
+        observation: `approval ${aprNo} imported after "${question}"; voucher ${vchNo} billed it`,
+        expected: { isu_rec: 'Y', apr_isu: 'N' },
+        database: after,
+        downstream: { stock: await stockRows(ctx, vchNo) },
+      };
+    },
+  ),
+  C(
+    'links.quotation-import-consumes-quotation',
+    'T05',
+    'mutation',
+    'TR_WH_SALE.cs:17440 "Q" lists the WH QUOT vouchers; the pick loads the quotation into the bill (:17462-17940) and the save deletes its RATE_CUT_DATA, RATE_CUT_ISU and SL_IDTL rows (:13360-13365)',
+    async (ctx) => {
+      const t = await seedTag(ctx);
+      const { page } = await open(ctx);
+      const created = await page.request.post('/api/wholesale-quotations', {
+        headers: await sessionHeaders(page),
+        data: {
+          coBook: QUOTE_BOOK,
+          vchDate: DAY,
+          acCode: PARTIES.local.code,
+          itType: 'G',
+          vchDesc: 'WP-T4 quotation',
+          lines: [
+            { tagNo: t.tag, vchSrno: t.srno, itCode: ITEMS.gold.code, grossWt: 10, touch: 91.6 },
+          ],
+          fineRate: 6500,
+          settleCrFine: 9.16,
+        },
+      });
+      assert.equal(created.status(), 201, await created.text());
+      const qtNo = String((await created.json()).vchNo).padStart(5, '0');
+      const quotationRows = async () =>
+        Number(
+          (
+            await ctx.rows(
+              `SELECT count(*)::int AS n FROM "RATE_CUT_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${QUOTE_BOOK}' AND "VCH_NO"=$2`,
+              qtNo,
+            )
+          )[0].n,
+        );
+      assert.equal(await quotationRows(), 1);
+      await page.getByLabel('Date', { exact: true }).fill(DAY);
+      await page.getByRole('button', { name: 'Q', exact: true }).click();
+      await helpPick(page, 'Quotation', qtNo);
+      await text(page, 'wholesale-sale-status', `Quotation ${qtNo} imported`);
+      await value(page, 'TagNo Issue line 1', t.tag);
+      await value(page, 'Party', PARTIES.local.code);
+      await page.getByLabel('Received Cash Amt', { exact: true }).fill('59540');
+      const response = await save(page);
+      assert.equal(response.status(), 201, await response.text());
+      assert.deepEqual(response.request().postDataJSON().quotation, {
+        coBook: QUOTE_BOOK,
+        vchNo: qtNo,
+      });
+      const left = await quotationRows();
+      assert.equal(left, 0);
+      const vchNo = await voucherOf(response);
+      return {
+        observation: `quotation ${qtNo} imported into voucher ${vchNo} and consumed`,
+        expected: { quotationRows: 0 },
+        database: { quotationRows: left },
+        downstream: { header: await header(ctx, vchNo) },
+      };
+    },
+  ),
+  C(
+    'keyboard.west-f1-touch-master',
+    'T17',
+    'mutation',
+    'TR_WH_SALE.cs:10345-10382: F1 on West % inserts TOUCH_MAST (AC_TOUCH = the line touch, AC_WEST = typed, AC_LBR_RATE 0) and says "Touch Update..."',
+    async (ctx) => {
+      const { page } = await open(ctx);
+      await ctx.owner.$executeRawUnsafe(
+        `DELETE FROM "TOUCH_MAST" WHERE tenant_id=$1::text AND "AC_CODE"=$2::text AND "AC_IT_CODE"=$3::text`,
+        ctx.tenantId,
+        PARTIES.local.code,
+        ITEMS.gold.code.slice(0, 5),
+      );
+      await pick(page, 'Party', PARTIES.local.code);
+      await pick(page, 'ItCode Issue line 1', ITEMS.gold.code);
+      await page.getByLabel('Touch Issue line 1', { exact: true }).fill('91.6');
+      const west = page.getByLabel('West% Issue line 1', { exact: true });
+      await west.fill('1.25');
+      await west.press('F1');
+      await text(page, 'wholesale-sale-status', 'Touch Update...');
+      const [row] = await ctx.rows(
+        `SELECT "AC_TOUCH"::float8 AS touch,"AC_WEST"::float8 AS west,"AC_LBR_RATE"::float8 AS lbr
+           FROM "TOUCH_MAST" WHERE tenant_id=$1 AND "AC_CODE"=$2 AND "AC_IT_CODE"=$3`,
+        PARTIES.local.code,
+        ITEMS.gold.code.slice(0, 5),
+      );
+      assert.deepEqual(row, { touch: 91.6, west: 1.25, lbr: 0 });
+      return {
+        observation: 'F1 on West% saved the party-item touch',
+        expected: { touch: 91.6, west: 1.25, lbr: 0 },
+        database: row,
+        downstream: { message: 'Touch Update...' },
+      };
+    },
+  ),
+];
+
 export const wholesaleSale = {
   feature: 'wholesale-sale',
   title: 'Transaction → Wh Sales (TR_WH_SALE)',
@@ -2529,5 +2804,6 @@ export const wholesaleSale = {
         };
       },
     ),
+    ...linkCases,
   ],
 };

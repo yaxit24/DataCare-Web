@@ -42,6 +42,7 @@ import { LookupPicker, type LookupRow } from './LookupPicker';
 import { openDocument } from '../lib/openDocument';
 import { VoucherList } from './VoucherList';
 import { useVoucherNumberKeys, VoucherNumberNote } from './VoucherNumberKeys';
+import { useWholesaleLinks, WholesaleLinkFields } from './WholesaleLinks';
 
 /**
  * TR_WH_SALE on the web: one form for "Wh Sales" and "Rate Cut" (lib/wholesaleVoucher.ts explains the split).
@@ -267,6 +268,23 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
   }, [voucher]);
 
   const preview = useMemo(() => previewVoucher(voucher, settings), [voucher, settings]);
+  // Order tags, approval and quotation imports, and the F1 touch master: Wh Sales only (TR_WH_SALE on WH SALES).
+  const links = useWholesaleLinks({
+    enabled: workflow === 'wholesale-sale',
+    coBook,
+    latest,
+    setVoucher,
+    setError,
+    setStatus,
+    clear: () => reset(),
+  });
+  // TR_WH_SALE.cs:12176: the form opens with the cursor in Voucher No.
+  const voucherNoRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const active = document.activeElement;
+    if (!active || active === document.body || active.closest('nav, aside'))
+      voucherNoRef.current?.focus();
+  }, []);
   const { band, settlement } = preview;
   const h = voucher.header;
   const id = (name: string) => `${cfg.testId}-${name}`;
@@ -352,6 +370,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
     setLoadedVoucherNo('');
     setError('');
     setStatus('');
+    links.reset();
   }
 
   async function open(no: string): Promise<SavedVoucher> {
@@ -412,6 +431,8 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
       const body = {
         ...voucherPayload(voucher, { coBook, coYear, lcCode }),
         ...(loadedVoucherNo && voucher.version ? { expectedVersion: voucher.version } : {}),
+        // The quotation this new bill was imported from is consumed by the save (TR_WH_SALE.cs:13360-13365).
+        ...(!loadedVoucherNo && links.quotation ? { quotation: links.quotation } : {}),
       };
       const verb = loadedVoucherNo ? 'Updated' : 'Saved';
       const result = loadedVoucherNo
@@ -511,6 +532,12 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
           value={line[field]}
           inputMode={text ? undefined : 'decimal'}
           onChange={(event) => setLine(side, index, field, event.target.value)}
+          onKeyDown={(event) => {
+            // F1 on Touch / West % / Lbr Rate: the party-item default (TR_WH_SALE.cs:10345-10382).
+            if (event.key !== 'F1' || side !== 'issue' || !links.enabled) return;
+            event.preventDefault();
+            void links.touchMaster(field, line);
+          }}
           style={{ width, textAlign: text ? 'left' : 'right' }}
         />
       </td>
@@ -520,7 +547,17 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
         return <td key={position}>{index + 1}</td>;
       case 'tag':
         return (
-          <td key={position} onBlur={() => void resolveTypedTag(index)}>
+          <td
+            key={position}
+            onBlur={() => void resolveTypedTag(index)}
+            onKeyDownCapture={(event) => {
+              // F1: the party's order tags, or the approval's tags while Apr No is set (TR_WH_SALE.cs:10287-10343).
+              if (event.key !== 'F1' || !links.enabled) return;
+              event.preventDefault();
+              event.stopPropagation();
+              void links.tagHelp(index);
+            }}
+          >
             <LookupPicker
               entity="available-tags"
               value={line.tagNo}
@@ -877,6 +914,8 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
             <div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
               <input
                 id={id('voucher-no')}
+                ref={voucherNoRef}
+                data-initial-focus
                 value={voucherNo}
                 onChange={(event) => setVoucherNo(event.target.value)}
                 onKeyDown={numberKeys.onKeyDown}
@@ -923,6 +962,11 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
               <option value="S">Silver</option>
             </select>
           </div>
+          <WholesaleLinkFields
+            links={links}
+            canImportQuotation={!loadedVoucherNo && !busy}
+            testId={cfg.testId}
+          />
         </div>
         <div className="row">
           <div className="field" style={{ flex: 2 }}>
