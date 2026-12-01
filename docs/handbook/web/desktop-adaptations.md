@@ -227,3 +227,27 @@ follows the other rows (its own side holds the net that a save sends), because t
 - **Print after save (G101).** TR_CASH clears the form and runs BtnPrint_Click after every save (TR_CASH.cs:3098-3104);
   the web keeps the saved confirmation and shows the voucher print in the page (as Contra does). The MS_PRINT
   print/preview choice and printer settings are a local-printer mechanic (plan §1).
+
+
+## Purchase and Purchase Rtn (WP-T1)
+
+- **Narration F1 list (U14).** TR_PURC lists the distinct VCH_DESC of its own table for every company
+  (TR_PURC.cs:14859); TR_KR_ISU lists KR_DATA's even in PURC RETURN mode, where the voucher is saved into PR_DATA
+  (TR_KR_ISU.cs:6043). The web lists PR_DATA of the session company for both screens, with the same length limit
+  (CO_SET_NEW.VCH_DESC_HELP_LENT, 25 when 0). A company's help should not show another company's narrations, and the
+  return's own narrations are the ones the operator typed before.
+- **User request on F1 (U14).** F1 on the date of an opened voucher opens UT_USER_REQUEST (TR_PURC.cs:14448-14455,
+  TR_KR_ISU.cs:5750-5757). The web shows a small dialog in the page that saves through the User Request utility
+  (POST /utilities/user-requests), with book, voucher and party filled in.
+- **Entry helps in one read.** The proposed employee (MsEmpAsUser), the tax help and the narration list come from one
+  `GET /purchases/entry-helps` (or `/purchase-returns/entry-helps`) instead of three desktop queries.
+- **Tax row (B113).** The desktop's tax row is a grid cell with an F1 help over TAX_MAST parent rows
+  (TR_PURC.cs:15211, TR_KR_ISU.cs:6396). The web shows a Tax select over the same rows beside the editable Tax %; the
+  picked code is sent, so two masters at one rate are told apart.
+- **BAR_DATA.RE_TRFR (B06).** TR_PURC writes RE_TRFR on the tags' BAR_DATA header (TR_PURC.cs:13317-13324); the web
+  table has no such column, so the flag is not stored. DATA_TRFR 'N' is.
+- **Tag cell (B39).** The purchase Tag cell is a plain box: a purchase creates its tags (NewTagNo, TR_PURC.cs:9302),
+  so no list of existing tags is offered.
+- **OLD ITEM SALES with no value (G03).** TR_PURC asks "You Want Save Whout Party fine Value or item Amount Value"
+  (TR_PURC.cs:12891); the API refuses with that text unless the request carries `confirmNoPartyFine`, which a screen
+  sets after the operator answers Yes. TR_PURC_HM refuses outright (TR_PURC_HM.cs:7769-7771).

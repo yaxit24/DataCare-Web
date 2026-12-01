@@ -11,7 +11,10 @@ import {
   EmployeeField,
   NarrationField,
   UserRequestDialog,
+  proposedTaxRow,
+  TaxCodeField,
   useProposedEmployee,
+  useTaxCodes,
 } from '../../../../components/PurchaseVoucherHelps';
 import { LookupPicker } from '../../../../components/LookupPicker';
 import { TenderPanel, type Tender } from '../../../../components/TenderPanel';
@@ -41,16 +44,6 @@ import { useVoucherZoom } from '../../../../lib/voucherZoom';
 const n = (v: string) => Number(v || 0);
 const str = (v: unknown) => (v == null || Number(v) === 0 ? '' : String(v));
 const editableString = (v: unknown) => (v == null ? '' : String(v));
-/**
- * The tax % a new purchase proposes: TAX_MAST code 10 (GST 3%) on a tax-invoice book only, none on another book or on
- * the URD books 043/044 (TR_PURC.cs:12017, :12043-12058).
- */
-const proposedTax = (book: ScopeBook | undefined) =>
-  String(book?.BOOK_TYPE ?? '')
-    .trim()
-    .toUpperCase() === 'T' && !['043', '044'].includes(String(book?.CO_BOOK ?? '').trim())
-    ? '3'
-    : '0';
 /** TR_PURC.cs:13859, :13897. */
 const DELETE_QUESTION = 'Are You Sure To Delete This Voucher now?';
 const DELETE_DONE = 'Delete Success.';
@@ -179,7 +172,7 @@ function PlainPurchasePage() {
     setAcCode('');
     setAcName('');
     setBillNo('');
-    setTaxRatePct(proposedTax(booksRef.current.find((b) => b.CO_BOOK === coBook)));
+    proposeTax(coBook);
     setDiscountAmount('');
     setInterState(false);
     setUrd(false);
@@ -195,9 +188,24 @@ function PlainPurchasePage() {
   // B24: a new voucher on a book that is not a tax invoice proposes no tax (TR_PURC.cs:12017). BookSelect reports
   // its books before it picks one, so the ref holds them when the pick arrives.
   const booksRef = useRef<ScopeBook[]>([]);
+  // B113: the tax row by code (TR_PURC.cs:15211); a new voucher proposes code 10 on a 'T' book (:12017-12058).
+  const taxCodes = useTaxCodes('/purchases');
+  const taxCodesRef = useRef(taxCodes);
+  taxCodesRef.current = taxCodes;
+  function proposeTax(book: string) {
+    const row = booksRef.current.find((b) => b.CO_BOOK === book);
+    const proposed = proposedTaxRow(row?.BOOK_TYPE, book, taxCodesRef.current);
+    setTaxCode(proposed.code);
+    setTaxRatePct(proposed.pct);
+  }
+  useEffect(() => {
+    // The tax list may arrive after the book: propose again once it is there, on a fresh voucher only.
+    if (!loadedVchNo && taxCodes.length && coBook) proposeTax(coBook);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [taxCodes]);
   function chooseBook(code: string) {
     setCoBook(code);
-    if (!loadedVchNo) setTaxRatePct(proposedTax(booksRef.current.find((b) => b.CO_BOOK === code)));
+    if (!loadedVchNo) proposeTax(code);
   }
 
   useProposedEmployee('/purchases', freshKey, (code, name) => {
@@ -529,6 +537,14 @@ function PlainPurchasePage() {
                   <label>Bill No</label>
                   <input value={billNo} onChange={(e) => setBillNo(e.target.value)} />
                 </div>
+                <TaxCodeField
+                  rows={taxCodes}
+                  code={taxCode}
+                  onChange={(code, pct) => {
+                    setTaxCode(code);
+                    if (pct != null) setTaxRatePct(pct);
+                  }}
+                />
                 <div className="field">
                   <label>Tax %</label>
                   <input value={taxRatePct} onChange={(e) => setTaxRatePct(e.target.value)} />
@@ -654,10 +670,6 @@ function PlainPurchasePage() {
                   <div className="field">
                     <label>Card A/c</label>
                     <input value={cardAc} onChange={(e) => setCardAc(e.target.value)} />
-                  </div>
-                  <div className="field">
-                    <label>Tax Code</label>
-                    <input value={taxCode} onChange={(e) => setTaxCode(e.target.value)} />
                   </div>
                   <div className="field">
                     <label>TCS Code</label>

@@ -1366,17 +1366,7 @@ export const purchaseReturn = {
           const employee = page.getByLabel('Employee', { exact: true });
           for (let i = 0; i < 30 && (await employee.inputValue()) !== 'T1E'; i++)
             await page.waitForTimeout(100);
-          const answer = await page.evaluate(async () =>
-            (await fetch('/api/purchase-returns/employee-default', { credentials: 'include' })).text(),
-          );
-          const flags = await ctx.rows(
-            `SELECT "EMP_AS_USER" v FROM "CO_SET_NEW" WHERE tenant_id=$1 AND "CO_CODE"='01'`,
-          );
-          assert.equal(
-            await employee.inputValue(),
-            'T1E',
-            `the user employee is proposed (API ${answer}, flags ${JSON.stringify(flags)})`,
-          );
+          assert.equal(await employee.inputValue(), 'T1E', 'the user employee is proposed');
           const narration = page.getByLabel('Narration', { exact: true });
           await narration.focus();
           await narration.press('F1');

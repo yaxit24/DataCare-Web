@@ -185,6 +185,8 @@ const LINE = { itCode: 'GT1', pcs: 1, grossWt: 10, netWt: 10, touch: 75, rate: 6
     expect(detail.map((r) => r.WITH_STOCK)).toEqual(['Y', 'N']);
     const stock = await rows('MAIN_STOCK', 'PR', vchNo, '"ISR_NO"');
     expect(stock.map((r) => [Number(r.ISR_NO), Number(r.ITM_GWT)])).toEqual([[1, 10]]);
+    // U25: a loose stock row carries the line's ITM_LOT, '' when blank (Ac_Stock.cs:140).
+    expect(stock.map((r) => r.ITM_LOT)).toEqual(['']);
   });
 
   it('U25: the line TaxPrc cell is 0 unless typed (TR_PURC.cs:13143); the header keeps the bill rate', async () => {
@@ -327,13 +329,13 @@ const LINE = { itCode: 'GT1', pcs: 1, grossWt: 10, netWt: 10, touch: 75, rate: 6
     expect(reopened.lines[0].stones).toHaveLength(1);
   });
 
-  it('G01: GET /purchases/employee-default proposes the user employee only with EMP_AS_USER Y (MS_OPNCOMP.cs:1438)', async () => {
-    const off = await call('GET', '/purchases/employee-default');
+  it('G01: GET /purchases/entry-helps proposes the user employee only with EMP_AS_USER Y (MS_OPNCOMP.cs:1438)', async () => {
+    const off = await call('GET', '/purchases/entry-helps');
     expect(off.statusCode, off.body).toBe(200);
-    expect(off.json()).toEqual({ employee: null });
+    expect(off.json().employee).toBeNull();
     await setFlag('CO_SET_NEW', 'EMP_AS_USER', 'Y');
-    const on = await call('GET', '/purchase-returns/employee-default');
-    expect(on.json()).toEqual({ employee: { empCode: 'E07', empName: 'WPT1 CLERK' } });
+    const on = await call('GET', '/purchase-returns/entry-helps');
+    expect(on.json().employee).toEqual({ empCode: 'E07', empName: 'WPT1 CLERK' });
   });
 
   it('G05: Purchase Rtn refuses a blank employee when EMP_CODE_MANDATORY is Y (TR_KR_ISU.cs:4959) and stores it', async () => {
@@ -386,11 +388,34 @@ const LINE = { itCode: 'GT1', pcs: 1, grossWt: 10, netWt: 10, touch: 75, rate: 6
     await create('/purchase-returns', purchase('PRT', [LINE]));
   });
 
+  it('B113: with two tax masters at 3% the purchase and the return save by code; GET entry-helps lists the parents (TR_PURC.cs:15211)', async () => {
+    await exec(
+      `INSERT INTO "TAX_MAST"(tenant_id,"CO_CODE","TAX_CODE","SR_NO","TAX_NAME","TAX_PRC","TAX_AC")
+       VALUES ($1,'01','T3',0,'SECOND 3 PCT',3,'GSTINPUT')`,
+      tenantId,
+    );
+    try {
+      const byRate = await call('POST', '/purchases', purchase('PR', [LINE]));
+      expect(byRate.statusCode).toBe(400);
+      expect(byRate.body).toContain('tax rate maps to multiple configurations');
+      const vchNo = await create('/purchases', purchase('PR', [LINE], { taxCode: '10' }));
+      const [head] = await rows('PR_DATA', 'PR', vchNo, '"VCH_NO"');
+      expect(head).toMatchObject({ TAX_CODE: '10' });
+      const ret = await create('/purchase-returns', purchase('PRT', [LINE], { taxCode: '10' }));
+      const [rhead] = await rows('PR_DATA', 'PRT', ret, '"VCH_NO"');
+      expect(rhead).toMatchObject({ TAX_CODE: '10' });
+      const listed = (await call('GET', '/purchase-returns/entry-helps')).json().taxes;
+      expect(listed.filter((t: any) => t.pct === 3).map((t: any) => t.code)).toEqual(['10', 'T3']);
+    } finally {
+      await exec(`DELETE FROM "TAX_MAST" WHERE tenant_id=$1 AND "TAX_CODE"='T3'`, tenantId);
+    }
+  });
+
   it('U14: the narration F1 lists earlier narrations shorter than the help length (TR_PURC.cs:14859)', async () => {
     await create('/purchases', purchase('PR', [LINE], { vchDesc: 'CASH BUY' }));
     await create('/purchases', purchase('PR', [LINE], { vchDesc: 'X'.repeat(40) }));
-    const answer = await call('GET', '/purchases/narrations');
+    const answer = await call('GET', '/purchases/entry-helps');
     expect(answer.statusCode, answer.body).toBe(200);
-    expect(answer.json()).toEqual({ narrations: ['CASH BUY'] });
+    expect(answer.json().narrations).toEqual(['CASH BUY']);
   });
 });

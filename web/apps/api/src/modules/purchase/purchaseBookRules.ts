@@ -225,43 +225,67 @@ export async function employeeForUserTx(
   return row ? { empCode: text(row.EMP_CODE), empName: text(row.EMP_NAME) } : null;
 }
 
-/** The same read in its own short read transaction, for `GET /purchases/employee-default` and the return's twin. */
-export function employeeForUser(
-  prisma: any,
-  scope: Pick<VoucherScope, 'tenantId' | 'coCode'>,
-  user: string,
-): Promise<{ empCode: string; empName: string } | null> {
-  return withTxBudget(prisma, scope.tenantId, 'read', (tx: any) =>
-    employeeForUserTx(tx, scope, user),
-  );
-}
-
 /**
  * U14: the narration F1 help of TR_PURC and TR_KR_ISU (tVchDesc_KeyDown, TR_PURC.cs:14857-14869, TR_KR_ISU.cs:6043):
  * the distinct non-blank VCH_DESC values shorter than `MsVchDescHelpLenth` (CO_SET_NEW.VCH_DESC_HELP_LENT, 25 when
  * 0, MS_OPNCOMP.cs:995, :1196-1198), in order. The web reads PR_DATA of the session company for both forms; the
  * desktop reads every company's rows, and the return form reads KR_DATA (desktop-adaptations.md).
  */
-export function purchaseNarrations(
-  prisma: any,
+async function purchaseNarrationsTx(
+  tx: any,
   scope: Pick<VoucherScope, 'tenantId' | 'coCode'>,
 ): Promise<string[]> {
-  return withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => {
-    const settings: Array<{ len: unknown }> = await tx.$queryRawUnsafe(
-      `SELECT "VCH_DESC_HELP_LENT" AS len FROM "CO_SET_NEW" WHERE tenant_id=$1 AND "CO_CODE"=$2 LIMIT 1`,
-      scope.tenantId,
-      scope.coCode,
-    );
-    const length = Math.trunc(num(settings[0]?.len)) || 25;
-    const rows: Array<{ desc: unknown }> = await tx.$queryRawUnsafe(
-      `SELECT "VCH_DESC" AS "desc" FROM "PR_DATA"
-        WHERE tenant_id=$1 AND "CO_CODE"=$2 AND coalesce("VCH_DESC",'') <> ''
-          AND length("VCH_DESC") < $3
-        GROUP BY "VCH_DESC" ORDER BY "VCH_DESC" LIMIT 500`,
-      scope.tenantId,
-      scope.coCode,
-      length,
-    );
-    return rows.map((row) => text(row.desc));
-  });
+  const settings: Array<{ len: unknown }> = await tx.$queryRawUnsafe(
+    `SELECT "VCH_DESC_HELP_LENT" AS len FROM "CO_SET_NEW" WHERE tenant_id=$1 AND "CO_CODE"=$2 LIMIT 1`,
+    scope.tenantId,
+    scope.coCode,
+  );
+  const length = Math.trunc(num(settings[0]?.len)) || 25;
+  const rows: Array<{ desc: unknown }> = await tx.$queryRawUnsafe(
+    `SELECT "VCH_DESC" AS "desc" FROM "PR_DATA"
+      WHERE tenant_id=$1 AND "CO_CODE"=$2 AND coalesce("VCH_DESC",'') <> ''
+        AND length("VCH_DESC") < $3
+      GROUP BY "VCH_DESC" ORDER BY "VCH_DESC" LIMIT 500`,
+    scope.tenantId,
+    scope.coCode,
+    length,
+  );
+  return rows.map((row) => text(row.desc));
+}
+
+/**
+ * B113: the tax row's F1 help of TR_PURC and TR_KR_ISU (TR_PURC.cs:15211, TR_KR_ISU.cs:6396): every TAX_MAST parent
+ * row (SR_NO 0) of the company by code, with its name and rate. The screen sends the picked CODE, so two masters at
+ * one rate are told apart (resolveTaxPolicyTx resolves by code).
+ */
+async function purchaseTaxCodesTx(
+  tx: any,
+  scope: Pick<VoucherScope, 'tenantId' | 'coCode'>,
+): Promise<Array<{ code: string; name: string; pct: number }>> {
+  const rows: Array<{ code: unknown; name: unknown; pct: unknown }> = await tx.$queryRawUnsafe(
+    `SELECT DISTINCT ON (btrim("TAX_CODE"::text)) btrim("TAX_CODE"::text) AS code,"TAX_NAME" AS name,
+            coalesce("TAX_PRC",0)::float8 AS pct
+       FROM "TAX_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND coalesce("SR_NO",0)=0
+      ORDER BY btrim("TAX_CODE"::text)`,
+    scope.tenantId,
+    scope.coCode,
+  );
+  return rows.map((r) => ({ code: text(r.code), name: text(r.name), pct: num(r.pct) }));
+}
+
+/** `GET /purchases/entry-helps` and `GET /purchase-returns/entry-helps`: the three helps in one read transaction. */
+export function purchaseEntryHelps(
+  prisma: any,
+  scope: Pick<VoucherScope, 'tenantId' | 'coCode'>,
+  user: string,
+): Promise<{
+  employee: { empCode: string; empName: string } | null;
+  narrations: string[];
+  taxes: Array<{ code: string; name: string; pct: number }>;
+}> {
+  return withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => ({
+    employee: await employeeForUserTx(tx, scope, user),
+    narrations: await purchaseNarrationsTx(tx, scope),
+    taxes: await purchaseTaxCodesTx(tx, scope),
+  }));
 }

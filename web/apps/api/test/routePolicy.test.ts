@@ -201,11 +201,10 @@ describe('route policy registry', () => {
     // Cash/Bank grid edit (TR_CASH Save in edit mode, WP-V1): PUT /receipts/multi/:vchNo and PUT
     // /payments/multi/:vchNo, and the F1 voucher help GET /receipts/list and GET /payments/list: 854.
     // Company Lock Date (MS_COMPANY.cs:7253-7277, WP-C1) adds PUT /company-identity/lock-date: 855.
-    // WP-T1 adds the proposed employee of Purchase and Purchase Rtn (MsEmpAsUser, TR_PURC.cs:12083,
-    // TR_KR_ISU.cs:4580) and their narration F1 lists (TR_PURC.cs:14857, TR_KR_ISU.cs:6043):
-    // GET /purchases/{employee-default,narrations} and GET /purchase-returns/{employee-default,narrations}: 859.
-    expect(routes).toHaveLength(859);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(859);
+    // WP-T1 adds the entry helps of Purchase and Purchase Rtn (proposed employee TR_PURC.cs:12083 / TR_KR_ISU.cs:4580,
+    // tax row by code TR_PURC.cs:15211, narration F1 TR_PURC.cs:14857): GET /purchase{s,-returns}/entry-helps: 857.
+    expect(routes).toHaveLength(857);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(857);
 
     const policies = routes.map((route) => ({
       ...route,

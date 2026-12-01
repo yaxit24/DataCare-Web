@@ -29,7 +29,7 @@ export function useProposedEmployee(
   }, [apply]);
   useEffect(() => {
     let cancelled = false;
-    get<{ employee: { empCode: string; empName: string } | null }>(`${basePath}/employee-default`)
+    get<{ employee: { empCode: string; empName: string } | null }>(`${basePath}/entry-helps`)
       .then((answer) => {
         if (!cancelled && answer?.employee)
           applyRef.current(answer.employee.empCode, answer.employee.empName);
@@ -88,7 +88,7 @@ export function NarrationField({
   async function openHelp() {
     setError('');
     try {
-      const answer = await get<{ narrations: string[] }>(`${basePath}/narrations`);
+      const answer = await get<{ narrations: string[] }>(`${basePath}/entry-helps`);
       setList(answer.narrations ?? []);
     } catch (e) {
       setError(errorText(e));
@@ -265,3 +265,82 @@ const dialogStyle: React.CSSProperties = {
   maxWidth: '95vw',
   boxShadow: '0 8px 32px rgba(0,0,0,0.3)',
 };
+
+export interface TaxCodeRow {
+  code: string;
+  name: string;
+  pct: number;
+}
+
+/** B113: the TAX_MAST parent rows the tax row's help lists (TR_PURC.cs:15211, TR_KR_ISU.cs:6396). */
+export function useTaxCodes(basePath: '/purchases' | '/purchase-returns'): TaxCodeRow[] {
+  const [rows, setRows] = useState<TaxCodeRow[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    get<{ taxes: TaxCodeRow[] }>(`${basePath}/entry-helps`)
+      .then((answer) => {
+        if (!cancelled) setRows(answer?.taxes ?? []);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [basePath]);
+  return rows;
+}
+
+/**
+ * The tax a new voucher proposes: TAX_MAST code 10 on a tax-invoice book (TR_PURC.cs:12017-12058,
+ * TR_KR_ISU.cs:4563-4577), none on any other book or on the URD books 043/044 (TR_PURC.cs:12043).
+ */
+export function proposedTaxRow(
+  bookType: unknown,
+  coBook: unknown,
+  rows: readonly TaxCodeRow[],
+): { code: string; pct: string } {
+  const isTax =
+    String(bookType ?? '')
+      .trim()
+      .toUpperCase() === 'T';
+  const urd = ['043', '044'].includes(String(coBook ?? '').trim());
+  if (!isTax || urd) return { code: '', pct: '0' };
+  const row = rows.find((r) => r.code === '10');
+  return row ? { code: row.code, pct: String(row.pct) } : { code: '', pct: '3' };
+}
+
+/**
+ * The tax row (MSG2_TOTAL row 2): the operator picks a tax master BY CODE, which fills the rate. Sending the code lets
+ * the server tell two masters at one rate apart (B113); the rate box stays editable as on the desktop grid.
+ */
+export function TaxCodeField({
+  rows,
+  code,
+  onChange,
+}: {
+  rows: readonly TaxCodeRow[];
+  code: string;
+  onChange: (code: string, pct: string | null) => void;
+}) {
+  const known = rows.some((r) => r.code === code);
+  return (
+    <div className="field">
+      <label>Tax</label>
+      <select
+        aria-label="Tax code"
+        value={code}
+        onChange={(e) => {
+          const row = rows.find((r) => r.code === e.target.value);
+          onChange(e.target.value, row ? String(row.pct) : e.target.value ? null : '0');
+        }}
+      >
+        <option value="">(none)</option>
+        {!known && code && <option value={code}>{code}</option>}
+        {rows.map((r) => (
+          <option key={r.code} value={r.code}>
+            {r.code} — {r.name || r.code} ({r.pct}%)
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}

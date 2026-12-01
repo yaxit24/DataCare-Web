@@ -383,7 +383,6 @@ route('Sales/VP Parcel', [
   'PUT /sales/vp-parcel/:vchNo',
   'DELETE /sales/vp-parcel/:vchNo',
 ]);
-
 route('Purchase/Purchase Invoice', [
   'POST /purchases',
   'GET /purchases/:vchNo',
@@ -392,8 +391,7 @@ route('Purchase/Purchase Invoice', [
   'DELETE /purchases/:vchNo',
   'POST /purchases/:vchNo/delete-stray-link',
   'GET /purchases/invoice',
-  'GET /purchases/employee-default',
-  'GET /purchases/narrations',
+  'GET /purchases/entry-helps',
 ]);
 route('Purchase/Consignment Purchase', [
   'GET /consignment-purchases/open-receipts',
@@ -435,8 +433,7 @@ route('Purchase/Purchase Return', [
   'PUT /purchase-returns/:vchNo',
   'DELETE /purchase-returns/:vchNo',
   'GET /purchase-returns/:vchNo/print',
-  'GET /purchase-returns/employee-default',
-  'GET /purchase-returns/narrations',
+  'GET /purchase-returns/entry-helps',
 ]);
 route('Purchase/Fine Settlement', [
   'POST /fine-sale',
@@ -462,7 +459,6 @@ route('Transaction/Stock In', [
   'PUT /stock/in/:vchNo',
   'DELETE /stock/in/:vchNo',
 ]);
-
 route('Cash / Bank/Receipt', [
   'POST /receipts',
   'GET /receipts/list',

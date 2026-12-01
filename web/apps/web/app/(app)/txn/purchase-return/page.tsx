@@ -8,7 +8,10 @@ import {
   EmployeeField,
   NarrationField,
   UserRequestDialog,
+  proposedTaxRow,
+  TaxCodeField,
   useProposedEmployee,
+  useTaxCodes,
 } from '../../../../components/PurchaseVoucherHelps';
 import { LookupPicker } from '../../../../components/LookupPicker';
 import { TenderPanel, type Tender } from '../../../../components/TenderPanel';
@@ -44,16 +47,7 @@ const failure = (e: unknown, fallback: string) =>
 
 /** Books a purchase return can come from: TR_PURC and TR_PURC_HM purchase books. */
 const ORIGINAL_PURCHASE_BOOKS = ['PURCHASE', 'TAG PURCHASE'];
-/**
- * B101: a new return proposes TAX_MAST code 10 (GST 3%) only on a tax-invoice book (TR_KR_ISU.cs:4563-4577); on any
- * other book the tax row stays blank.
- */
-const proposedTax = (book: ScopeBook | undefined) =>
-  String(book?.BOOK_TYPE ?? '')
-    .trim()
-    .toUpperCase() === 'T'
-    ? '3'
-    : '0';
+/** B101: a new return proposes tax only on a tax-invoice book (TR_KR_ISU.cs:4563-4577, proposedTaxRow). */
 /** TR_KR_ISU.cs:5371, :5388, :6910. */
 const DELETE_QUESTION = 'Are You Sure To Delete This Voucher now?';
 const DELETE_DONE = 'Delete Success.';
@@ -116,11 +110,25 @@ export default function PurchaseReturnPage() {
   const [requestOpen, setRequestOpen] = useState(false);
   const [note, setNote] = useState('');
   const booksRef = useRef<ScopeBook[]>([]);
+  // B113: the tax row by code (TR_KR_ISU.cs:6396); a new return proposes code 10 on a 'T' book (:4563-4577).
+  const taxCodes = useTaxCodes('/purchase-returns');
+  const taxCodesRef = useRef(taxCodes);
+  taxCodesRef.current = taxCodes;
+  function proposeTax(book: string) {
+    const row = booksRef.current.find((b) => b.CO_BOOK === book);
+    const proposed = proposedTaxRow(row?.BOOK_TYPE, book, taxCodesRef.current);
+    setTaxCode(proposed.code);
+    setTaxRatePct(proposed.pct);
+  }
+  useEffect(() => {
+    if (!loadedVchNo && taxCodes.length && coBook) proposeTax(coBook);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [taxCodes]);
   const dateRef = useRef<HTMLInputElement>(null);
 
   function chooseBook(code: string) {
     setCoBook(code);
-    if (!loadedVchNo) setTaxRatePct(proposedTax(booksRef.current.find((b) => b.CO_BOOK === code)));
+    if (!loadedVchNo) proposeTax(code);
   }
 
   useProposedEmployee('/purchase-returns', freshKey, (code, name) => {
@@ -169,14 +177,13 @@ export default function PurchaseReturnPage() {
     setLoadedVchNo('');
     setLoadedVersion('');
     setVchDate(today());
-    setTaxCode('');
     setOrigBook('');
     setOrigYear(coYear);
     setOrigVchNo('');
     setAcCode('');
     setAcName('');
     setBillNo('');
-    setTaxRatePct(proposedTax(booksRef.current.find((b) => b.CO_BOOK === coBook)));
+    proposeTax(coBook);
     setDiscountAmount('');
     setInterState(false);
     setLines([blank()]);
@@ -312,7 +319,7 @@ export default function PurchaseReturnPage() {
         acName: acName || undefined,
         billNo: billNo || undefined,
         taxRatePct: Number(taxRatePct),
-        taxCode: loadedVchNo ? taxCode || undefined : undefined,
+        taxCode: taxCode || undefined,
         interState,
         discountAmount: discountAmount ? Number(discountAmount) : undefined,
         // A loaded line is sent back as loaded; a new line only with the cells the operator filled.
@@ -454,6 +461,14 @@ export default function PurchaseReturnPage() {
               <label>Bill No</label>
               <input value={billNo} onChange={(e) => setBillNo(e.target.value)} />
             </div>
+            <TaxCodeField
+              rows={taxCodes}
+              code={taxCode}
+              onChange={(code, pct) => {
+                setTaxCode(code);
+                if (pct != null) setTaxRatePct(pct);
+              }}
+            />
             <div className="field">
               <label>Tax %</label>
               <input value={taxRatePct} onChange={(e) => setTaxRatePct(e.target.value)} />

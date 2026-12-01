@@ -1329,6 +1329,9 @@ async function writePurchaseTx(
       KR_FINE: c.calc.fine,
       EMP_CODE: '',
       ITM_SIZE: '',
+      // U25: Purc_Stk copies the line's ITM_LOT on a loose row and writes '' on a tag row (Ac_Stock.cs:140, :142);
+      // the desktop's rows hold '' where the web wrote NULL.
+      ITM_LOT: c.in.tagNo ? '' : text(c.in.itmLot).slice(0, 10),
     }));
 
   // TR_PURC.cs:12100,12108,12923,12927: hidden voucher evidence uses configured BOOK_DATA name.
