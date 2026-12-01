@@ -44,6 +44,8 @@ function bookDataStatements(): Stmt[] {
 }
 
 const F1_BOOKS = [
+  'BKP/BANK PAY',
+  'BKR/BANK REC',
   'BUL/BUL SALE',
   'CON/CONTRA',
   'CRD/CARD ADJUST',

@@ -17,12 +17,11 @@ export interface RoutePolicy {
 const PUBLIC = new Set([
   'GET /health',
   'GET /ready',
-  // Development-only visual test harness registered by server.ts when NODE_ENV !== 'production'.
-  // The onRoute hook fails closed on any unmapped route: without this entry the API cannot boot.
+  // Development-only visual test harness registered by server.ts when NODE_ENV !== 'production'; the onRoute
+  // hook fails closed on any unmapped route, so without this entry the API cannot boot outside production.
   'GET /',
   'POST /auth/login',
-  // Refresh/logout must remain callable after an access token expires. Their handlers validate and
-  // rotate/revoke the refresh session directly.
+  // Refresh/logout stay callable after an access token expires; their handlers rotate/revoke the session.
   'POST /auth/refresh',
   'POST /auth/logout',
 ]);
@@ -357,8 +356,7 @@ route('Sales/Approval Return', [
   'DELETE /tour/return/:vchNo',
   'GET /tour/return/:vchNo/print',
 ]);
-// Desktop menu "Wh Sales" opens TR_WH_SALE scoped to MAIN_BOOK 'WH SALES' (MDI_FORM.cs:8038-8046), under its
-// own right; "Rate Cut" opens the same form scoped to 'RATE CUT' (:8110-8118). One right no longer grants both.
+// "Wh Sales" opens TR_WH_SALE on 'WH SALES' (MDI_FORM.cs:8038-8046) and "Rate Cut" on 'RATE CUT' (:8110-8118), each own right.
 route('Sales/Wholesale Sale', [
   'POST /wholesale-sales',
   'GET /wholesale-sales/:vchNo',
@@ -463,6 +461,7 @@ route('Transaction/Stock In', [
 
 route('Cash / Bank/Receipt', [
   'POST /receipts',
+  'GET /receipts/list',
   'GET /receipts/:vchNo',
   'PUT /receipts/:vchNo',
   'DELETE /receipts/:vchNo',
@@ -470,6 +469,7 @@ route('Cash / Bank/Receipt', [
 ]);
 route('Cash / Bank/Multi-Party Receipt', [
   'POST /receipts/multi',
+  'PUT /receipts/multi/:vchNo',
   'DELETE /receipts/multi/:vchNo',
   'POST /receipts/batch',
   'GET /receipts/batch/:vchNo',
@@ -478,10 +478,12 @@ route('Cash / Bank/Multi-Party Receipt', [
 ]);
 route('Cash / Bank/Payment', [
   'POST /payments',
+  'GET /payments/list',
   'GET /payments/:vchNo',
   'PUT /payments/:vchNo',
   'DELETE /payments/:vchNo',
   'POST /payments/multi',
+  'PUT /payments/multi/:vchNo',
   'DELETE /payments/multi/:vchNo',
   'GET /finance/payment-voucher',
   'GET /finance/cheque-print',
@@ -566,8 +568,7 @@ route('Inventory/Tag Opening', [
   'GET /stock/tag-opening/:vchNo',
   'PUT /stock/tag-opening/:vchNo',
   'DELETE /stock/tag-opening/:vchNo',
-  // WP-32: the screen's label-file chooser and grid settings, its Set button, and the print
-  // (BtnPrint_Click TR_TAG_OPBL.cs:11477-11551) behind the print right.
+  // WP-32: label-file chooser, grid settings, Set and the print (TR_TAG_OPBL.cs:11477-11551, print right).
   'GET /stock/tag-opening/setup',
   'POST /stock/tag-opening/:vchNo/print',
   'POST /stock/tag-opening/default-file',
@@ -709,7 +710,6 @@ route('Inventory/Stone/Dm-Cf', [
   'DELETE /stock/stone-dm-cf/:vchNo',
 ]);
 route('Inventory/Fine In / Out', ['POST /inout/fine', 'DELETE /inout/fine/:vchNo']);
-
 route('Manufacturing/Repair Receipt', [
   'POST /repair-receipts',
   'GET /repair-receipts',

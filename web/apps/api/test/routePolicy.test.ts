@@ -198,9 +198,11 @@ describe('route policy registry', () => {
     // Company reset (MS_COMPANY Ctrl+R) adds its admin-only preview and reset: 848.
     // Party Opening's location-wise contra opening (POST /ac-opbl/contra-opening, TR_AC_OPBL OpStk_Val): 849.
     // WP-V2 adds the Order Cancel F1 voucher list GET /order-cancel/list (TR_SL_ORD_ADJ.cs:3885): 850.
-    // Company Lock Date (MS_COMPANY.cs:7253-7277) adds PUT /company-identity/lock-date: 851.
-    expect(routes).toHaveLength(851);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(851);
+    // Cash/Bank grid edit (TR_CASH Save in edit mode, WP-V1): PUT /receipts/multi/:vchNo and PUT
+    // /payments/multi/:vchNo, and the F1 voucher help GET /receipts/list and GET /payments/list: 854.
+    // Company Lock Date (MS_COMPANY.cs:7253-7277, WP-C1) adds PUT /company-identity/lock-date: 855.
+    expect(routes).toHaveLength(855);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(855);
 
     const policies = routes.map((route) => ({
       ...route,
