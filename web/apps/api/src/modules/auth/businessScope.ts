@@ -276,7 +276,7 @@ export async function listScopeBooks(
     tx.$queryRawUnsafe(
       `SELECT "CO_BOOK","BOOK_NAME","BOOK_SNAME","MAIN_BOOK","BOOK_TYPE" FROM "BOOK_DATA"
         WHERE "CO_CODE"=$1 AND ("LC_CODE"=$2 OR "LC_CODE"='00' OR "LC_CODE" IS NULL)
-          AND "CO_BOOK" IS NOT NULL AND COALESCE(UPPER("CUR_USE"),'Y')<>'N'
+          AND "CO_BOOK" IS NOT NULL AND UPPER(btrim(COALESCE("CUR_USE"::text,'')))='Y'
           AND ($4::text IS NULL OR $4='C' OR COALESCE(NULLIF(btrim("DATA_TYPE"),''),'A')=$4)
           AND ($3::text[] IS NULL OR UPPER(btrim(COALESCE("MAIN_BOOK",''))) = ANY($3::text[]))
         ORDER BY CASE WHEN $3::text[] IS NULL THEN "CO_BOOK" ELSE "BOOK_NAME" END, "CO_BOOK"`,
@@ -294,7 +294,7 @@ async function validateBook(prisma: any, scope: BusinessScope, coBook: string): 
       `SELECT 1 FROM "BOOK_DATA"
         WHERE "CO_CODE"=$1 AND "CO_BOOK"=$2
           AND ("LC_CODE"=$3 OR "LC_CODE"='00' OR "LC_CODE" IS NULL)
-          AND COALESCE(UPPER("CUR_USE"),'Y')<>'N' LIMIT 1`,
+          AND UPPER(btrim(COALESCE("CUR_USE"::text,'')))='Y' LIMIT 1`,
       scope.coCode,
       coBook,
       scope.lcCode,

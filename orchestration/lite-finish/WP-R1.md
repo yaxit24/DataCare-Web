@@ -1,15 +1,15 @@
-# WP-R1 — Ledger Report, Stock Report, Tag Stock
+# WP-R1 — **(Mac)** Ledger Report, Stock Report, Tag Stock
 
 Wave 2 — reports and Data Refresh (6 sessions). Generated from [`../LITE-FINISH-PLAN.md`](../LITE-FINISH-PLAN.md) on 30 November 2026; the plan is the
 source of truth — if they differ, the plan wins.
 
 | | |
 |---|---|
-| Branch | `agent/wp-r1-ledger-report-stock-report-tag-stock` (own worktree, from `origin/main`) |
+| Branch | `agent/wp-r1-mac-ledger-report-stock-report-tag-stock` (own worktree, from `origin/main`) |
 | Port slot | 15 — `PARITY_TEST_PORT=55750`, `PARITY_API_PORT=55751`, `PARITY_WEB_PORT=55752`, `PARITY_TEST_PROJECT=wp-r1` |
 | Depends on | WP-A2 and WP-X1 merged (adopt the shared shell and save guards) ([`ORDER.md`](ORDER.md)) |
 | Files you own | `reports/account-ledger`, `stock-report`, `tag-stock` + their API modules |
-| Closes | U07, G50, G51, G52, G55, G56, B111 |
+| Closes | U07, G50, G51, G52, G55, G56, B111, U114 |
 
 ## Context (read once)
 
@@ -31,6 +31,7 @@ source of truth — if they differ, the plan wins.
 |  [ ] G55 | Stock Report                       | LC box; print content per dimension (D8); EMP ISU adjustment (verify)                                                                                                                        | S–M  | WP-R1 |
 |  [ ] G56 | Tag Stock                          | Counter print (CntrTagSumRpt / CntrTagStkRpt); Zero Tag Id and Tag Less 2 Time checks                                                                                                        | M    | WP-R1 |
 |  [ ] B111 | Ledger Report Detail and Voucher Summary omit the **opening balance row** and leave the opening out of the Dr/Cr footer totals (footer Cr ₹1,965.50 instead of ₹3,199.50; gold 0 instead of 8.370), although Closing includes it (`accountLedgerQueries.ts:374-420`). Desktop inserts an `Op Balance` row and adds the opening to the running Dr/Cr totals (RP_LEDR.cs:7023-7083, :7197-7231; Voucher Summary :7841-7900, :7994-8040). | Mac QA 1 Dec | S | WP-R1 |
+|  [ ] U114 | Ledger Report "Closing Amt" tile shows a Dr balance as a negative number (-40,000.00) while the grid says 40,000.00 Dr; desktop labels Cr/Dr (RP_LEDR.cs:7038-7042). | Mac QA scenarios 1 Dec | S | WP-R1 |
 
 Items marked `[x]` are already settled (kept for context). Ignore them.
 
@@ -65,7 +66,7 @@ cd ..; python3 docs/tools/docs_check.py
 ```
 You are implementing WP-R1 of orchestration/LITE-FINISH-PLAN.md in DataCare-Web.
 Read START-HERE.md, AGENTS.md and orchestration/lite-finish/WP-R1.md (this brief) first.
-Work only in this worktree on branch agent/wp-r1-ledger-report-stock-report-tag-stock; use port slot 15 (PARITY_TEST_PORT=55750, API 55751, web 55752).
+Work only in this worktree on branch agent/wp-r1-mac-ledger-report-stock-report-tag-stock; use port slot 15 (PARITY_TEST_PORT=55750, API 55751, web 55752).
 Do exactly the items in the brief, test-first, citing the desktop source for every behaviour.
 Do not edit files owned by other work packages; if you must, stop and report.
 Never push to main, force-push, reset hard, clean, or use --no-verify. Open a pull request when the gates pass; do not merge.

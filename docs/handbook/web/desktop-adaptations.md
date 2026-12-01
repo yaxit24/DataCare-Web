@@ -26,6 +26,10 @@ web version that suits a shared server; features no Lite business can reach are 
 | Party Opening A/B merge                  | Hidden A/B merge                                                                                                                                                                                                                       | Not ported (Q05 default)                                                                                                                                                                                        | Hidden desktop utility                                                                                                                                            |
 | Card/UPI on Cash/Bank vouchers           | `TR_CASH` has no such mode                                                                                                                                                                                                             | Card and UPI modes kept (D17)                                                                                                                                                                                   | Web addition owners want                                                                                                                                          |
 | Purchase card bank check                 | `Please Select Card Bank Account And Try Because Card Amt <> 0......` when the card amount is set and the card bank cell `MSG2_TOTAL[7,4]` is blank (`TR_PURC.cs:12814-12819`)                                                         | The same refusal and text, but the card amount passes when either the card account (`cardAc`) or the bank account (`bankAc`) is given (`purchaseGuardInput` in `web/apps/api/src/modules/purchase/purchase.ts`) | The web purchase posts card tender through `bankAc`, so a purchase with only `bankAc` has the account its posting uses                                            |
+| Company Lock Date         | A double-click on the form's bottom panel shows the Lock Date box; Enter runs `UPDATE CO_SET SET LOCK_DATE` for the open company (`MS_COMPANY.cs:7253-7277`). The date goes through `DC_Main.SetDate`, which completes a partial entry to today's month and the financial year (`DC_Main.cs:1561-1680`) | Same reveal, Enter, message "Lock Date Is Set..." and refusals "Date Not Valid..." / "Month Not Valid...". The date is typed in full as dd/mm/yyyy; partial-date completion waits for the shared typed date control (U08) | The completion is an input convenience of the desktop's masked box. The stored date and the period lock are identical (G40) |
+| Year Create Delete        | `BtnDelete` on the year form deletes the `LOGIN_MAST` and `USER_SET` rows whose user name equals the text of the year-code box (`MS_YEAR.cs:970-990`) | Not ported. Year Create has no Delete | A desktop copy-paste defect: it deletes a login, not a year. The web keeps every year and readers filter on `CO_YEAR` (G41) |
+| User Create Menu Update   | `btnMenuUpdate` rebuilds `MENU_DATA` and the users' `USER_SET` rows from the menu list (`MS_USER.cs:2504`, `:3486`); "Data Reset Pwd" (`tResetPwd`) is a hidden box | Not ported (Q02 default) | The web derives menus and rights from code (`web/apps/web/lib/liteMenus.ts`, `web/apps/api/src/modules/rbac/routePolicy.ts`), so there is no menu table to rebuild; the reset-password box is dormant (G44) |
+| Year Create session       | After a year is created the desktop says "Now ReOpen Sofware..." and the program must be restarted (`MS_YEAR.cs:1361-1397`) | The message stays and a "Switch to <year>" button moves the session into the new year, with the same call as the shell's year box | Restarting is an offline-program mechanic (Q11 default, U19) |
 
 ## Wh Sales interest fine and silver cut
 
@@ -200,3 +204,26 @@ because the voucher will be stamped with the server's clock (`voucherTimestamp`)
 
 The desktop shows row 1's Sum CrFine and Sum DrFine (`TR_CONTRA.cs:2467-2513`). The web does the same, and row 1 then
 follows the other rows (its own side holds the net that a save sends), because the web grid keeps one fine per row.
+
+## Cash/Bank grid edit, cheques and print copies (WP-V1)
+
+- **Grid edit.** TR_CASH opens a saved voucher into its grid and Save in edit mode rewrites the whole grid
+  (`TR_CASH.cs:2742-2834`, `:2995-3069`). The web does the same through `PUT /receipts|payments/multi/:vchNo`: the
+  request is the grid, a cell it omits is empty, and the voucher keeps its number, hidden number, user and time.
+- **Cheque print.** `btnChqPrint` (`TR_CASH.cs:3641-3697`) is visible on BANK PAY only and prints
+  `ChqPrint<book>.RPT`, one cheque per CASH_DATA row (payee CHQ_PRINT_NAME, REC_AMT, upper-case words, VCH_DATE).
+  The web shows **Print Cheques** on any payment in the bank layout and prints a web cheque slip (D8). A row with a zero
+  amount prints no cheque, a row saved without a Chq Ac Name prints the account name, and the slip says "A/c Payee Only".
+- **Copy labels.** The desktop's print dialog can print both CUSTOMER COPY and ACCOUNT COPY in one go
+  (`TR_CASH.cs:3283-3300`); the web picks one label per print ("Plain" prints no label, as before).
+- **Clearing Dt** is a native date box in the grid; empty saves the voucher date as the desktop does.
+- **Bank books (B106).** A web-provisioned company now gets the desktop's BANK REC and BANK PAY books (BKR, BKP; slot 1
+  BANK, slot 2 KASAR; BOOK_TBL_NAME CASH_DATA, MS_UPDATE.cs:7821), and the Bank Received / Bank Payment menus pick
+  them. A desktop CASH or BANK book always settles to its slot 1, as Cash_Ledr / Bank_Ledr do (Ac_Ledr.cs:565-610); the
+  screen hides the bank picker for them. Only the web's generic RECEIPT / PAYMENT books (D17 card/UPI) still ask for
+  the bank account and keep it in REC_AC_CODE.
+- **F1 list (B107)** opens in the page under the form, one line per CASH_DATA row (TR_CASH.cs:3406-3434), instead of
+  the MS_HELP dialog (the shared dialog is X06, WP-X2).
+- **Print after save (G101).** TR_CASH clears the form and runs BtnPrint_Click after every save (TR_CASH.cs:3098-3104);
+  the web keeps the saved confirmation and shows the voucher print in the page (as Contra does). The MS_PRINT
+  print/preview choice and printer settings are a local-printer mechanic (plan §1).

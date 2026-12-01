@@ -9,7 +9,7 @@ source of truth — if they differ, the plan wins.
 | Port slot | 4 — `PARITY_TEST_PORT=55640`, `PARITY_API_PORT=55641`, `PARITY_WEB_PORT=55642`, `PARITY_TEST_PROJECT=wp-t1` |
 | Depends on | WP-A2 and WP-X1 merged (adopt the shared shell and save guards) ([`ORDER.md`](ORDER.md)) |
 | Files you own | `modules/purchase/*`, `txn/purchase*`, `txn/purchase-return` |
-| Closes | B06, B07, B15, G01, G03, G05, U13 (purchase), U14 (purchase), B23, B24, B30, U25, B39, B101, U105, G100 |
+| Closes | B06, B07, B15, G01, G03, G05, U13 (purchase), U14 (purchase), B23, B24, B30, U25, B39, B101, U105, G100, B113 |
 
 ## Context (read once)
 
@@ -40,6 +40,7 @@ source of truth — if they differ, the plan wins.
 |  [ ] B101 | **Purchase Return on a non-tax book charges GST and writes GST-register rows** (PRT, BOOK_TYPE blank): 3% defaulted, supplier debited ₹6,065 instead of ₹5,888, GSTINPUT credited, CGST/SGST TAX_DATA rows, the note shows in GSTR-2 CDNR. Desktop loads tax only when the book type is 'T' (TR_KR_ISU.cs:4563-4577), stores TAX_PRC 0 on the return detail (:5204-5207), and every `Purc_Rtn_GST` insert is guarded by BOOK_TYPE = 'T' (Ac_Tax.cs:229-246). Return-side twin of B24. **High.** | Mac QA 1 Dec | S | WP-T1 |
 |  [ ] U105 | Purchase Rtn at 1366×768: the Bill No input is painted over the original-purchase **Import** button, which cannot be clicked (hit-test returns the input). Desktop keeps the Purc Bill field and its F1 help button separate (TR_KR_ISU.cs:4479-4484, :6843-6876). | Mac QA 1 Dec | S | WP-T1 |
 |  [ ] G100 | Purchase Rtn | Importing an original purchase skips the desktop's Yes/No confirmation before it fills the grid. | S | WP-T1 |
+|  [ ] B113 | **Other screens still resolve tax by rate** (spec review of #347): Sale Return (`sale-return/page.tsx:240,:392` → `salesReturn.ts:308-312`), Hallmark Sale (`hallmark-sale/page.tsx:71,:153` → `/sales`), Purchase and Purchase Return (`purchase.ts:570`, `purchaseReturn.ts:306` when the Tax Code box is blank). With two tax masters at one rate they are still refused (B100). Send the tax code like Sales does after WP-X1F (shared `SaleTaxField`). | Mac QA 1 Dec | S | WP-T2, WP-T5, WP-T1 |
 
 Shared items: `U13`: only the messages of your screens. `U14`: only the F1 keys of your screens.
 
