@@ -74,7 +74,8 @@ function fixture(table: (typeof TABLES)[number]): Row[] {
 }
 
 // New-company projection, independently derived from MS_YEAR.cs:1562-1590.
-// Fixture company 00 is not the source. Columns absent from the desktop INSERT stay NULL in SQL.
+// Fixture company 00 is not the source. A column absent from the desktop INSERT takes the table's default constraint
+// (COLUMN_DEFAULTS below) and stays NULL in SQL only where the table has none.
 const COPIED_COLUMNS: Partial<Record<(typeof TABLES)[number], string[]>> = {
   BAL_GR: [
     'CO_CODE',
@@ -311,6 +312,39 @@ const COPIED_COLUMNS: Partial<Record<(typeof TABLES)[number], string[]>> = {
 const NOT_COPIED = ['WEIGHT_MAST', 'MFG_MAST', 'STATE_MAST', 'COUNTRY_MAST'];
 
 /**
+ * What SQL Server puts in the columns the new-company INSERT leaves out (B200): the `ALTER TABLE ... ADD ... DEFAULT` lines
+ * of unified/database/schema/01_Schema.sql (EMP_MAST :1637-1641, GROUP_MAST :1652-1677, ITEM_MAST :353 and :1748-1815).
+ * The installer's own template rows were inserted before those ALTERs, which is why the captured fixture holds NULL in
+ * them; a company made with the INSERT gets the defaults, and so does the web table since migration
+ * 20261202100000_masters_desktop_column_defaults. Columns of these tables with no default (UNICODE_NAME, RATE_DISPLAY)
+ * stay NULL.
+ */
+const COLUMN_DEFAULTS: Partial<Record<(typeof TABLES)[number], Record<string, unknown>>> = {
+  EMP_MAST: { TDS_PRC: 0, TDS_AMT: 0, PF_PRC: 0, PF_AMT: 0, DAY_HOURS: 0 },
+  GROUP_MAST: {
+    DATA_TRFR: 'N',
+    OP_TOUCH: 0,
+    OP_FINE: 0,
+    TOT_PCS: 0,
+    PCS_RATE: 0,
+    AVG_RATE: 0,
+  },
+  ITEM_MAST: {
+    OP_TOUCH: 0,
+    OP_FINE: 0,
+    OTH_RATE_TYPE: 'W',
+    BULK_SALE: 'Y',
+    MRP_DISC_PRC: 0,
+    IT_GHT_PRC: 0,
+    OTH_DETL_POSTING: 'N',
+    OTH_ITM_WT_REMOVE: 'N',
+    TOT_PCS: 0,
+    PCS_RATE: 0,
+    ITM_WITH_LOT_STK: 'N',
+  },
+};
+
+/**
  * The two documented adaptations of a copied value (desktopTemplateMasters.ts): the installer account codes of
  * GROUP_MAST and BAL_GR become the web role accounts, and the TABLE_MAST counter takes the company's location ('01').
  */
@@ -329,6 +363,7 @@ function adapted(table: string, column: string, value: unknown): unknown {
 function companyFixture(table: (typeof TABLES)[number], coCode: string): Row[] {
   const columns = COPIED_COLUMNS[table];
   if (!columns) return fixture(table);
+  const defaults = COLUMN_DEFAULTS[table] ?? {};
   return fixture(table)
     .filter((row) => row.CO_CODE === '01')
     .map((row) =>
@@ -339,7 +374,7 @@ function companyFixture(table: (typeof TABLES)[number], coCode: string): Row[] {
             ? coCode
             : columns.includes(column)
               ? adapted(table, column, row[column])
-              : null,
+              : (defaults[column] ?? null),
         ]),
       ),
     );

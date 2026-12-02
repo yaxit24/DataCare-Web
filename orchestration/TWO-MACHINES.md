@@ -91,23 +91,29 @@ on port 4001. Testers prefix their masters with their lane id (`K1 …`) so they
 
 ## Mac status board
 
-Updated by the Mac QA lead whenever its work changes; last update 2 December 2026, 00:45 IST. **Windows does not start
-anything listed here.** The Mac runs at most 4 Kiro sessions at a time (scheduler), reviews every Windows PR (spec
-review posted as a PR comment) and re-tests merged work as an operator.
+Updated by the Mac QA lead whenever its work changes; last update 2 December 2026, 16:40 IST. **Windows does not start
+anything listed here.** The Mac runs up to 6 Kiro sessions. Each Mac PR gets a spec review and a standards review,
+then a fix round, and merges when it's green. New rows are claimed on issue #395 before they are queued.
 
-| Package / task | State on the Mac | PR | Next step |
+**Merged today (Mac):** #370 WP-C1F, #376 WP-X2F, #377 WP-V1F, #378 WP-R1, #379 WP-C3, #382 WP-R3, #390 (after-midnight
+dates, B209), #391 WP-V2G, #397 WP-T4F, #400 WP-X3F.
+
+| Package | Rows | State | PR |
 |---|---|---|---|
-| **CI red 00:00-05:30 IST** (tag-stock lifecycle/reverse, purchase-report register net fail after midnight IST; suspected UTC vs business-clock date) | Kiro (Opus) reproducing and fixing the root cause | coming | merge first; see *Blockers* |
-| voucher-shell Fine Jv case (main red after #365 + #369) | fixed in the test | #385 | merge when the midnight fix is in |
-| WP-C1F new-year stock and P&L, Lock Date box, Year Create defaults | review fixes running | #370 | merge when green |
-| WP-X2F help on every lookup, blank Enter in mandatory pickers | review fixes running; Win(2) B203, U200, U201 next round | #376 | merge when green |
-| WP-V1F Cash/Bank follow-ups | review fixes running; Win(2) B204, U202-U204, U211, U213-U215, U218 next round | #377 | merge when green |
-| WP-R1 Ledger, Stock, Tag Stock reports | reviewed, fix queued | #378 | fix round |
-| WP-C3 Data Backup restore | reviewed, fix queued | #379 | fix round |
-| WP-R3 Cash Bank report, GST prints | reviews queued | #382 | review, fix |
-| WP-T4F (B129, Win(2) U221), WP-M1G (K5 B137-B139, U130-U134; Win(2) B200-B202, U205-U208) | claimed | #381 | start after #381 merges |
-| WP-V2G Contra/Fine Jv Win(2) follow-ups (U212, U214, U216, U217) | queued | — | start |
-| Operator QA, re-tests of merged packages | between the above | — | after each merge |
+| WP-M1G masters K5 + Win(2) | B137-B139, U130-U134, B200-B202, U205-U208 | review fixes done, merging when green | #401 |
+| WP-X2F round 2 (lookups) | B203, U200, U201 | review fixes | #404 |
+| WP-D3F Data Refresh Stock check, Old Field | G109 | review fixes | #405 |
+| WP-T2G Sales Return follow-ups | B211, B43, B214 (committed), G202 (in progress) | building | soon |
+| WP-V1F round 2 (Cash/Bank, Win(2)) | B204, U202-U204, U211, U213, U214 (Cash/Bank part), U215, U218 | building | soon |
+| WP-C1G Lite Estimate and Credit Note books | G201 | building | soon |
+| WP-M2G Item Opening grid, Tag Opening Enter order | U223, U227 | building | soon |
+| WP-S1 merged-package leftovers (shared/UI) | U02, U04, U08, U100, G05, B140-B143, B31, G101, G41-G43 (**not G07**: Windows WP-T3B) | building (B140, B143, B31, G101, U100 committed) | soon |
+| WP-S2 merged-package leftovers (reports/data) | U07, G51, G52, G55, G110-G112, G45, G49 (**not B44, G59**: Windows D2 round 2) | building | soon |
+| WP-R1G report follow-ups (Win(2) batch 5) | U234, U235, G203, G204 | queued; waiting for Windows' OK on #395 | — |
+
+**Split with Windows (Windows' fbb4a210 and docs/windows-split-t3b-t2f crossed with Mac work; see #395):** WP-T2F
+duplicates the Mac's WP-T2G, so please drop it. B143 and U227 are the Mac's (done / in progress). U228-U231, U233 and
+U236 are Windows' (WP-M2F / WP-R2F); the Mac dropped its WP-M2H. G07 belongs to Windows WP-T3B.
 
 ## Blockers and help wanted
 
