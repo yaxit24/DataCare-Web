@@ -1563,7 +1563,7 @@ export const dataRefresh = {
             .waitFor();
           assert.match(
             await coverage.innerText(),
-            /every step of the desktop.s Stock Refresh for the vouchers the Lite edition makes \(27 of its 74 steps\)/,
+            /every step of the desktop.s Stock Refresh for the vouchers the Lite edition makes \(24 of its 74 steps\)/,
           );
           await coverage
             .getByText(/50 steps for voucher types the Lite edition does not make are not checked/)
