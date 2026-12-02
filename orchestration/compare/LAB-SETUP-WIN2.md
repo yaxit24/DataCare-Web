@@ -88,7 +88,8 @@ Toolchain: Node 26.13, pnpm 9.15.4, Python 3.11 (venv with `pywinauto mss pillow
    gaps also get a full desktop reference spec in `findings\specs\` (screen, flow, messages, formulas, rows, reports).
 3. The lead (Claude) verifies each finding against the desktop source and the screenshots of both apps, files it as a
    plan row (B200+/U200+/G200+/X200+) with a detailed section in `findings/WIN2-BATCH-*.md`, updates
-   `COVERAGE.md`, and merges a docs-only PR.
+   `COVERAGE.md`, publishes the screenshots the doc cites with [`lab/publish_evidence.py`](lab/publish_evidence.py)
+   (into [`evidence/<lane>/`](evidence/README.md), each cited name becomes a link), and merges a docs-only PR.
 
 ## 6. Pitfalls met (and the fix)
 
