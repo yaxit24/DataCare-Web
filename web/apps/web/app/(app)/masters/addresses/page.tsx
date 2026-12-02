@@ -13,6 +13,8 @@ import { del, get, post, put, ApiError } from '../../../../lib/api';
 import { openDocument } from '../../../../lib/openDocument';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../components/FormKeys';
+import { HelpDialog } from '../../../../components/HelpDialog';
+import type { HelpColumn } from '../../../../lib/msHelp';
 import { AddressActionBar } from './AddressActionBar';
 
 /**
@@ -25,10 +27,10 @@ import { AddressActionBar } from './AddressActionBar';
  *   MS_ADD_MAST.cs:3454-3547); Ctrl+E unlocks the code box (:3721-3738). Enter on the list or a double click opens an
  *   address with the cursor in the name (:3690-3719).
  * - Keys: typed letters are upper-cased and the apostrophe refused (:3604-3617). F1 on the name or the F1 button opens the
- *   help of the location's addresses (:3740-3775); typing a name lists up to 99 of the company's addresses whose name
- *   starts with it (tAcName_KeyUp :4171-4294); Enter on a blank name says "Please Insert Party Name ..."; Enter on the
- *   mobile of a new entry refuses a mobile the company has (:3867-3887); Enter on every other box moves on, and on L Birth
- *   Date goes to Save (:4316-4325). Esc leaves the screen.
+ *   help of the location's addresses, the shared MS_HELP dialog (:3740-3775, :4558-4580); typing a name lists up to 99 of
+ *   the company's addresses whose name starts with it (tAcName_KeyUp :4171-4294); Enter on a blank name says "Please
+ *   Insert Party Name ..."; Enter on the mobile of a new entry refuses a mobile the company has (:3867-3887); Enter on
+ *   every other box moves on, and on L Birth Date goes to Save (:4316-4325). Esc leaves the screen.
  * - Leaving the name refuses a name another code has (:4389-4409); a refusal also stops Save, Delete and Print, as the
  *   desktop's cancelled Validating suppresses the button's click.
  * - Save, Delete and Print answer with the desktop texts and rights (:3675-3689, :4411-4544).
@@ -114,14 +116,23 @@ interface Rights {
   canDelete: boolean;
   canPrint: boolean;
 }
-interface ListRow {
+type ListRow = {
   code: string;
   name: string;
   group?: string;
   address?: string;
   phone?: string;
   mobile?: string;
-}
+};
+/** The help's columns and ColWidth (tAcName_KeyDown F1 and BtnF1_Click, MS_ADD_MAST.cs:3750-3758, :4561-4569). */
+const HELP_COLUMNS: HelpColumn[] = [
+  { key: 'name', name: 'AcNameL', width: 300 },
+  { key: 'code', name: 'AcCodeL', width: 100 },
+  { key: 'group', name: 'GroupL', width: 75 },
+  { key: 'address', name: 'AddressL', width: 300 },
+  { key: 'phone', name: 'PhoneL', width: 100 },
+  { key: 'mobile', name: 'MobileL', width: 100 },
+];
 type Values = Record<Key, string>;
 const blank = (): Values =>
   Object.fromEntries([...COMPANY, ...OTHER].map((f) => [f.key, ''])) as Values;
@@ -160,7 +171,7 @@ export default function AddressMasterPage() {
   const [tab, setTab] = useState<'company' | 'other' | 'family'>('company');
   const [search, setSearch] = useState(SEARCH_TEXT);
   const [current, setCurrent] = useState(0);
-  const [help, setHelp] = useState<number | null>(null);
+  const [help, setHelp] = useState(false);
   const [printRows, setPrintRows] = useState<Array<Record<string, string>> | null>(null);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -168,7 +179,6 @@ export default function AddressMasterPage() {
   const saveRef = useRef<HTMLButtonElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLTableSectionElement>(null);
-  const helpRef = useRef<HTMLTableSectionElement>(null);
   const focusName = useRef(false);
   const focusCode = useRef(false);
 
@@ -187,9 +197,6 @@ export default function AddressMasterPage() {
     focusCode.current = false;
     boxes.current.code?.focus();
   }, [codeLocked]);
-  useEffect(() => {
-    if (help !== null) helpRef.current?.querySelectorAll<HTMLTableRowElement>('tr')[help]?.focus();
-  }, [help]);
 
   /** CLEAR_DATA: blank boxes, the combos and the list read again, the next code, the cursor in the name. */
   const clear = useCallback(async () => {
@@ -238,7 +245,7 @@ export default function AddressMasterPage() {
     if (!openCode) return;
     setBusy(true);
     setMsg(null);
-    setHelp(null);
+    setHelp(false);
     try {
       const found = await get<Values & { code: string; version: string }>(
         `/masters/address-master/${encodeURIComponent(openCode)}`,
@@ -367,7 +374,7 @@ export default function AddressMasterPage() {
   async function onBoxKeyDown(event: KeyboardEvent<HTMLInputElement>, key: Key) {
     if (key === 'name' && event.key === 'F1') {
       event.preventDefault();
-      setHelp(0);
+      setHelp(true);
       return;
     }
     if (event.key !== 'Enter') return;
@@ -410,7 +417,7 @@ export default function AddressMasterPage() {
       } else boxes.current.code?.focus();
     } else if (event.key === 'Escape') {
       event.preventDefault();
-      if (help !== null) setHelp(null);
+      if (help) closeHelp();
       else router.back();
     }
   }
@@ -439,23 +446,14 @@ export default function AddressMasterPage() {
     }
   }
 
-  function onHelpKeyDown(event: KeyboardEvent<HTMLTableSectionElement>) {
-    if (help === null) return;
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      event.preventDefault();
-      setHelp(
-        Math.max(0, Math.min(helpRows.length - 1, help + (event.key === 'ArrowDown' ? 1 : -1))),
-      );
-    } else if (event.key === 'Enter') {
-      event.preventDefault();
-      const row = helpRows[help];
-      if (row) void open(row.code);
-    } else if (event.key === 'Escape') {
-      event.preventDefault();
-      event.stopPropagation();
-      setHelp(null);
-      boxes.current.name?.focus();
-    }
+  /**
+   * The help closed without a pick (Esc, or Enter on an empty grid): the cursor goes back to the name, before the dialog
+   * leaves (so it is never on the page in between) and once more after a backdrop click has moved it.
+   */
+  function closeHelp() {
+    boxes.current.name?.focus();
+    setHelp(false);
+    setTimeout(() => boxes.current.name?.focus(), 0);
   }
 
   const field = (f: (typeof COMPANY)[number]) => (
@@ -553,7 +551,7 @@ export default function AddressMasterPage() {
                 }
               }}
             />
-            <button type="button" className="ghost" tabIndex={-1} onClick={() => setHelp(0)}>
+            <button type="button" className="ghost" tabIndex={-1} onClick={() => setHelp(true)}>
               F1
             </button>
           </div>
@@ -611,40 +609,17 @@ export default function AddressMasterPage() {
             </div>
           </div>
           <div role="tabpanel" hidden={tab !== 'family'} />
-          {help !== null && (
-            <section className="panel" aria-label="Address help" style={{ marginTop: 8 }}>
-              <table className="grid">
-                <thead>
-                  <tr>
-                    <th>Name</th>
-                    <th>Code</th>
-                    <th>Group</th>
-                    <th>Address</th>
-                    <th>Phone</th>
-                    <th>Mobile</th>
-                  </tr>
-                </thead>
-                <tbody ref={helpRef} data-testid="address-help" onKeyDown={onHelpKeyDown}>
-                  {helpRows.map((row, i) => (
-                    <tr
-                      key={row.code}
-                      tabIndex={0}
-                      data-code={row.code}
-                      className={i === help ? 'selected' : undefined}
-                      onFocus={() => setHelp(i)}
-                      onDoubleClick={() => void open(row.code)}
-                    >
-                      <td>{row.name}</td>
-                      <td>{row.code}</td>
-                      <td>{row.group}</td>
-                      <td>{row.address}</td>
-                      <td>{row.phone}</td>
-                      <td>{row.mobile}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </section>
+          {help && (
+            <HelpDialog
+              label="Address help"
+              testId="address-help"
+              columns={HELP_COLUMNS}
+              rows={helpRows}
+              rowKey={(row) => row.code}
+              // A pick opens the address with the cursor in the name (DISPLAY_DATA, EntryMode E, :3761-3771).
+              onPick={(row) => void open(row.code)}
+              onClose={closeHelp}
+            />
           )}
         </div>
         <AddressActionBar

@@ -940,6 +940,7 @@ model BAR_IDTL {
   IT_PCS_WT    Decimal?  @db.Decimal(14, 3)
   KR_WT        Decimal?  @db.Decimal(14, 3)
   KR_LESS_PRC  Decimal?  @db.Decimal(9, 4)
+  KR_LESS_WT   Decimal?  @db.Decimal(14, 3)
   IT_GWT       Decimal?  @db.Decimal(14, 3)
   IT_CON_PRC   Decimal?  @db.Decimal(9, 4)
   IT_CON_WT    Decimal?  @db.Decimal(14, 3)

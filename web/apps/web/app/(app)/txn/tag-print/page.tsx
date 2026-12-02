@@ -5,6 +5,8 @@ import { get, post, ApiError } from '../../../../lib/api';
 import { openDocument } from '../../../../lib/openDocument';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../components/FormKeys';
+import { HelpDialog } from '../../../../components/HelpDialog';
+import type { HelpColumn } from '../../../../lib/msHelp';
 
 /**
  * Tag Print (desktop UT_TAG_PRINT, Other → Tag Print; MDI_FORM.cs:8596-8605), laid out as its form spec
@@ -16,7 +18,8 @@ import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../component
  *   Code and Pr Code, Enter, filtered by the Item Type), every row marked Y (tVchNo_KeyDown :5284-5403, MSG_VCH_FILL
  *   :5575-5635). A tag typed in the TagNo column is looked up in the stock; one already in the grid says "Duplicate Tag
  *   No"; an unknown tag opens the tag help (:4102-4420). Y/N toggles a row; Ctrl+D removes a row after "This Row Record
- *   will Removed permantley ?" (:3532-3561). F1 on Vch No, Gr Code, Pr Code and TagNo opens their helps.
+ *   will Removed permantley ?" (:3532-3561). F1 on Vch No, Gr Code, Pr Code and TagNo opens their helps, each the shared
+ *   MS_HELP dialog with the call's columns and ColWidth.
  * - Print (BtnPrint_Click :5122-5226) needs the print right ("You Have No Print Rights....."), stages the Y rows after the
  *   Lable Skip blanks and shows the label sheet. With Hm Id Update ticked the grid shows the four HM ids and weights,
  *   Lbr%, LRate and Mrp for editing, and Print first says "Please First Update Hmid Data and Then print"; Save writes them
@@ -84,37 +87,40 @@ type HelpKind = 'vouchers' | 'books' | 'groups' | 'products' | 'tags';
 interface HelpState {
   kind: HelpKind;
   rows: Array<Record<string, string>>;
-  at: number;
+  /** The voucher help of F1 (BtnF1_Click): a pick clears the form first (CLEAR_DATA, UT_TAG_PRINT.cs:5256-5263). */
+  clear?: boolean;
 }
-const HELP_COLUMNS: Record<HelpKind, Array<[string, string]>> = {
-  vouchers: [
-    ['vchNo', 'VchNoL'],
-    ['vchDate', 'VchDateL'],
-    ['party', 'PartyNameL'],
-  ],
-  books: [
-    ['name', 'BookNameL'],
-    ['code', 'BookL'],
-  ],
-  groups: [
-    ['name', 'GrNameL'],
-    ['code', 'GrCodeL'],
-    ['type', 'TypeL'],
-    ['trade', 'TradTypeL'],
-  ],
-  products: [
-    ['name', 'PrNameL'],
-    ['code', 'PrCodeL'],
-  ],
-  tags: [
-    ['tagNo', 'TagNoL'],
-    ['itName', 'ItNameL'],
-    ['itCode', 'ItCodeL'],
-    ['design', 'DesignNoL'],
-    ['grossWt', 'GrWtW'],
-    ['netWt', 'NetWtW'],
-    ['mrp', 'MrpR'],
-  ],
+const columnsOf = (...columns: Array<[string, string, number]>): HelpColumn[] =>
+  columns.map(([key, name, width]) => ({ key, name, width }));
+/**
+ * Each help's columns: the row key, the desktop alias (its last letter is the MS_HELP search type) and the ColWidth:
+ * vouchers BtnF1_Click and tVchNo_KeyDown (:5243-5253, :5320-5330), books tBookCode_KeyDown (:5454-5458), groups
+ * tGrCode_KeyDown (:5512-5518), products tPrCode_KeyDown (:5551-5555), tags TEXT_ENTRY_KeyDown (:4136-4180, VCH_SRNO and
+ * VCH_TIME at width 0).
+ */
+const HELP_COLUMNS: Record<HelpKind, HelpColumn[]> = {
+  vouchers: columnsOf(
+    ['vchNo', 'VchNoL', 100],
+    ['vchDate', 'VchDateL', 120],
+    ['party', 'PartyNameL', 300],
+  ),
+  books: columnsOf(['name', 'BookNameL', 300], ['code', 'BookL', 100]),
+  groups: columnsOf(
+    ['name', 'GrNameL', 300],
+    ['code', 'GrCodeL', 100],
+    ['type', 'TypeL', 100],
+    ['trade', 'TradTypeL', 100],
+  ),
+  products: columnsOf(['name', 'PrNameL', 300], ['code', 'PrCodeL', 100]),
+  tags: columnsOf(
+    ['tagNo', 'TagNoL', 120],
+    ['itName', 'ItNameL', 300],
+    ['itCode', 'ItCodeL', 100],
+    ['design', 'DesignNoL', 120],
+    ['grossWt', 'GrWtW', 100],
+    ['netWt', 'NetWtW', 100],
+    ['mrp', 'MrpR', 110],
+  ),
 };
 
 /** The grid's columns in the desktop's column order (MSG_CLEAR :1816-2077), per mode. */
@@ -233,7 +239,6 @@ export default function TagPrintPage() {
   const [rows, setRows] = useState<GridRow[]>([blankRow()]);
   const [current, setCurrent] = useState(0);
   const [help, setHelp] = useState<HelpState | null>(null);
-  const [helpFilter, setHelpFilter] = useState('');
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const refs = useRef<Record<string, HTMLElement | null>>({});
@@ -293,6 +298,19 @@ export default function TagPrintPage() {
     })();
   }, [focus]);
 
+  /** CLEAR_DATA's boxes and grid without the Book and the combos (BtnF1_Click's clear, UT_TAG_PRINT.cs:5014-5042). */
+  function clearForVoucher() {
+    setGroup('');
+    setGroupName('');
+    setProduct('');
+    setProductName('');
+    setHm(false);
+    setHmDone(false);
+    setSkip('');
+    setRows([blankRow()]);
+    setCurrent(0);
+    setMsg(null);
+  }
   /** CLEAR_DATA / Cancel: blank boxes and grid, the cursor in Vch No. */
   function clear() {
     setBook('');
@@ -326,7 +344,7 @@ export default function TagPrintPage() {
     setHmDone(false);
   }
 
-  async function openHelp(kind: HelpKind, back: string, query = '') {
+  async function openHelp(kind: HelpKind, back: string, clear = false) {
     try {
       const path =
         kind === 'vouchers'
@@ -338,25 +356,14 @@ export default function TagPrintPage() {
               : `/stock/tag-print-screen/lookups/${kind}`;
       const r = await get<{ rows: Array<Record<string, string>> }>(path);
       helpBack.current = back;
-      setHelpFilter(query);
-      setHelp({ kind, rows: r.rows, at: 0 });
+      setHelp({ kind, rows: r.rows, clear });
     } catch (error) {
       setMsg({ kind: 'err', text: messageOf(error) });
     }
   }
-  const helpRows = useMemo(() => {
-    if (!help) return [];
-    const first = HELP_COLUMNS[help.kind][0]![0];
-    const wanted = helpFilter.trim().toUpperCase();
-    return wanted
-      ? help.rows.filter((r) =>
-          String(r[first] ?? '')
-            .toUpperCase()
-            .includes(wanted),
-        )
-      : help.rows;
-  }, [help, helpFilter]);
   function closeHelp() {
+    // The cursor goes back before the dialog leaves, so it is never on the page in between.
+    refs.current[helpBack.current]?.focus();
     setHelp(null);
     focus(helpBack.current);
   }
@@ -365,6 +372,9 @@ export default function TagPrintPage() {
     const { kind } = help;
     setHelp(null);
     if (kind === 'vouchers') {
+      // F1 (BtnF1_Click :5256-5263) runs CLEAR_DATA before it sets Vch No: the grid, the Hm Id Update tick, the boxes
+      // (:5014-5042); the Book stays (see above). Enter on an unknown Vch No only sets it (:5333-5337).
+      if (help.clear) clearForVoucher();
       setVchNo(row.vchNo ?? '');
       return focus('vchNo');
     }
@@ -681,26 +691,6 @@ export default function TagPrintPage() {
     window.addEventListener('keydown', onAltP);
     return () => window.removeEventListener('keydown', onAltP);
   }, []);
-  function onHelpKeyDown(event: KeyboardEvent<HTMLElement>) {
-    if (!help) return;
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      event.preventDefault();
-      const at = Math.max(
-        0,
-        Math.min(helpRows.length - 1, help.at + (event.key === 'ArrowDown' ? 1 : -1)),
-      );
-      setHelp({ ...help, at });
-    } else if (event.key === 'Enter') {
-      event.preventDefault();
-      const row = helpRows[help.at];
-      if (row) void pickHelp(row);
-      else closeHelp();
-    } else if (event.key === 'Escape') {
-      event.preventDefault();
-      event.stopPropagation();
-      closeHelp();
-    }
-  }
 
   const input = (
     id: string,
@@ -817,7 +807,7 @@ export default function TagPrintPage() {
             setVchNo,
             76,
             () => void onVchEnter(),
-            () => void openHelp('vouchers', 'vchNo'),
+            () => void openHelp('vouchers', 'vchNo', true),
             8,
           )}
           <span className="row" style={{ gap: 6, alignItems: 'center', flexWrap: 'nowrap' }}>
@@ -825,7 +815,7 @@ export default function TagPrintPage() {
               type="button"
               className="ghost"
               tabIndex={-1}
-              onClick={() => void openHelp('vouchers', 'vchNo')}
+              onClick={() => void openHelp('vouchers', 'vchNo', true)}
             >
               F1
             </button>
@@ -991,49 +981,15 @@ export default function TagPrintPage() {
           </span>
         </div>
         {help && (
-          <section
-            className="panel"
-            aria-label="Tag Print help"
-            style={{ marginTop: 8 }}
-            onKeyDown={onHelpKeyDown}
-          >
-            <input
-              autoFocus
-              aria-label="Help search"
-              value={helpFilter}
-              onChange={(e) => {
-                setHelpFilter(typed(e.target.value));
-                setHelp({ ...help, at: 0 });
-              }}
-              style={{ width: 240, marginBottom: 6 }}
-            />
-            <div style={{ maxHeight: 240, overflowY: 'auto' }}>
-              <table className="grid">
-                <thead>
-                  <tr>
-                    {HELP_COLUMNS[help.kind].map(([, title]) => (
-                      <th key={title}>{title}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody data-testid="tag-print-help">
-                  {helpRows.map((row, i) => (
-                    <tr
-                      key={i}
-                      data-code={row.tagNo ?? row.code ?? row.vchNo}
-                      className={i === help.at ? 'selected' : undefined}
-                      onClick={() => setHelp({ ...help, at: i })}
-                      onDoubleClick={() => void pickHelp(row)}
-                    >
-                      {HELP_COLUMNS[help.kind].map(([key]) => (
-                        <td key={key}>{row[key]}</td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
+          <HelpDialog
+            label="Tag Print help"
+            testId="tag-print-help"
+            columns={HELP_COLUMNS[help.kind]}
+            rows={help.rows}
+            rowKey={(row) => row.tagNo ?? row.code ?? row.vchNo ?? ''}
+            onPick={(row) => void pickHelp(row)}
+            onClose={closeHelp}
+          />
         )}
       </div>
       <div className="row" style={{ gap: 8, justifyContent: 'flex-end', marginTop: 10 }}>

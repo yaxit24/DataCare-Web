@@ -599,11 +599,25 @@ export const groupMaster = {
           await saleHelp.getByText('GMSAS', { exact: true }).waitFor();
           const saleCodes = (await saleHelp.locator('b').allInnerTexts()).map((t) => t.trim());
           assert.deepEqual(saleCodes, ['GMSAL', 'GMSAS'], 'group 25 by name, without 00099');
-          // A purchase account typed in Sales Ac is not taken: the help for the text opens instead.
+          // A purchase account typed in Sales Ac is not taken: MS_HELP opens over group 25 by name without 00099
+          // (:2204-2213, U125); Esc (HelpClose) leaves the code and the cursor in the box.
           await sale.fill('GMPUR');
           await sale.press('Enter');
-          await page.waitForTimeout(500);
-          assert.equal(await focusedId(page), 'Sales Ac');
+          const saleDialog = page.getByRole('dialog', { name: 'Sales Ac help' });
+          await saleDialog.locator('tbody tr[data-code="GMSAS"]').waitFor();
+          const dialogCodes = await saleDialog
+            .locator('tbody tr[data-row]')
+            .evaluateAll((rows) => rows.map((tr) => tr.dataset.code));
+          assert.ok(
+            !dialogCodes.includes('GMPUR') && !dialogCodes.includes('00099'),
+            `group 25 only: ${dialogCodes.join(',')}`,
+          );
+          await page.keyboard.press('Escape');
+          await saleDialog.waitFor({ state: 'detached' });
+          await page.waitForFunction(
+            () => document.activeElement?.getAttribute('aria-label') === 'Sales Ac',
+          );
+          assert.equal(await sale.inputValue(), 'GMPUR');
           assert.equal(await label(page, 'Sales Account Name').inputValue(), '');
           // 00099 is not listed but is taken when typed (:2204).
           await sale.fill('00099');
@@ -650,17 +664,23 @@ export const groupMaster = {
       async (ctx) => {
         const { page } = await ctx.session();
         await openScreen(page);
-        const helpCodes = async (box, waitFor) => {
-          await box.focus();
-          await box.press('F1');
-          const help = box.locator('xpath=..');
-          await help.getByText(waitFor, { exact: true }).waitFor();
-          return (await help.locator('b').allInnerTexts()).map((t) => t.trim());
+        // F1 opens the MS_HELP dialog (U125); its rows carry their account codes.
+        const helpCodes = async (name, waitFor) => {
+          await label(page, name).focus();
+          await page.keyboard.press('F1');
+          const help = page.getByRole('dialog', { name: `${name} help` });
+          await help.locator(`tbody tr[data-code="${waitFor}"]`).waitFor();
+          const codes = await help
+            .locator('tbody tr')
+            .evaluateAll((rows) => rows.map((tr) => tr.dataset.code));
+          await page.keyboard.press('Escape');
+          await help.waitFor({ state: 'detached' });
+          return codes;
         };
         const PROVISIONED = ['FINESALE', 'SALES', 'SLVSALE', 'FINEPURC', 'PURCHASE', 'SLVPURC'];
         const TAX = ['GST', 'GSTINPUT', 'TCS'];
-        const sale = await helpCodes(label(page, 'Sales Ac'), 'SALES');
-        const purc = await helpCodes(label(page, 'Purchase Ac'), 'PURCHASE');
+        const sale = await helpCodes('Sales Ac', 'SALES');
+        const purc = await helpCodes('Purchase Ac', 'PURCHASE');
         const ours = (codes) => codes.filter((c) => PROVISIONED.includes(c));
         // By AC_NAME: FINE METAL SALE, SALES A/C, SALES SILVER A/C; FINE METAL PURCHASE, PURCHASE A/C, PURCHASE SILVER A/C.
         assert.deepEqual(ours(sale), ['FINESALE', 'SALES', 'SLVSALE'], 'group 25 sale ledgers');

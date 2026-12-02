@@ -6,7 +6,20 @@ import { round } from '@datacare/core';
  * The server owns every selected value, group band and total (web/apps/api/src/modules/reports/rpAll/index.ts).
  * These types describe that JSON at the browser boundary; the screen only formats the cells for display.
  */
-export type SalesReportMode = 'report' | 'register' | 'item' | 'group' | 'employee' | 'with-order';
+export type SalesReportMode =
+  | 'report'
+  | 'register'
+  | 'item'
+  | 'group'
+  | 'employee'
+  | 'with-order'
+  | 'bill'
+  | 'wh-sales'
+  | 'cash-bank-bill'
+  | 'wh-summ'
+  | 'emp-wh-sales'
+  | 'counter'
+  | 'labour';
 
 export type SalesColumnKind = 'text' | 'date' | 'money' | 'weight' | 'pcs' | 'rate';
 export type SalesRowLevel = 'voucher' | 'line' | 'sub';
@@ -32,7 +45,17 @@ export interface SalesGroup {
   label: string;
   groupPath: string[];
   rowCount: number;
+  /** Effective placement after conditional suppression. */
+  subtotal?: 'header' | 'footer' | 'none';
   totals: Record<string, number>;
+  /** Footer caption when the band prints its label in the footer (WhSalesIsuRec "Gold Total :"). */
+  caption?: string;
+}
+
+/** A row of a bill-print button and the API path printing its voucher. */
+export interface SalesBill {
+  voucherKey: string;
+  print: string;
 }
 
 export interface SalesResult {
@@ -52,6 +75,10 @@ export interface SalesResult {
   voucherCount: number;
   /** Selectors the request carried that this button's formula does not use (the desktop ignores them). */
   ignoredFilters: string[];
+  /** Double-click on a row opens the sale voucher (register modes only). */
+  zoom?: boolean;
+  /** Bill-print buttons: one print per row, in report order. */
+  bills?: SalesBill[];
 }
 
 export interface SalesFilters {
@@ -127,37 +154,52 @@ export function formatCell(kind: SalesColumnKind, value: string | number | null)
   return round(number, places).toFixed(places);
 }
 
-/** One button of PanelSale (RP_ALL.cs:4364-4378, tab order); `mode` is absent where the API serves no report yet. */
+/** One button of PanelSale (RP_ALL.cs:4364-4378, tab order). */
 export interface SalesButton {
   /** Caption verbatim, `&` marks the access key (WinForms mnemonic). */
   caption: string;
-  mode?: SalesReportMode;
+  mode: SalesReportMode;
   /** The Yes/No prompt the click handler opens first. */
-  prompt?: 'returns' | 'order';
+  prompt?: SalesPromptKey;
+  /** The handler refuses with this text before it runs when the Book box is blank (RP_ALL.cs:9810). */
+  requiresBook?: string;
 }
 
-export const SALES_PROMPTS = {
+export type SalesPromptKey = 'returns' | 'returnsYes' | 'order' | 'billPrint';
+
+export const SALES_PROMPTS: Record<
+  SalesPromptKey,
+  { text: string; defaultAnswer: 'Yes' | 'No'; answer: 'returns' | 'orderOnly' | 'billPrint' }
+> = {
   // RP_ALL.cs:7584 {{MsgBox("Sales Return (Creditnote) Report", 260)}}: Yes/No, default button No.
-  returns: { text: 'Sales Return (Creditnote) Report', defaultAnswer: 'No' },
+  returns: { text: 'Sales Return (Creditnote) Report', defaultAnswer: 'No', answer: 'returns' },
+  // RP_ALL.cs:9053 Sales Bill: the same text with style 4, Yes/No, default button Yes.
+  returnsYes: { text: 'Sales Return (Creditnote) Report', defaultAnswer: 'Yes', answer: 'returns' },
   // RP_ALL.cs:11749 {{MsgBox("Only Item Sales With Order", 4)}}: Yes/No, default button Yes.
-  order: { text: 'Only Item Sales With Order', defaultAnswer: 'Yes' },
-} as const;
+  order: { text: 'Only Item Sales With Order', defaultAnswer: 'Yes', answer: 'orderOnly' },
+  // RP_ALL.cs:11009 {{MsgBox("Wh Sales Bill Print", 4)}}: Yes/No, default button Yes.
+  billPrint: { text: 'Wh Sales Bill Print', defaultAnswer: 'Yes', answer: 'billPrint' },
+};
 
 /** The 13 Lite buttons in desktop tab order (RP_ALL.cs:4409-4775; Item Bill and B2B Bill are UAE only, :6682-6686). */
 export const SALES_BUTTONS: readonly SalesButton[] = [
   { caption: '&Sales Report', mode: 'report', prompt: 'returns' },
   { caption: '&Sales Reg', mode: 'register', prompt: 'returns' },
   { caption: '&Item Wise', mode: 'item', prompt: 'returns' },
-  { caption: '&Sales Bill' },
-  { caption: '&Wh Sales' },
+  { caption: '&Sales Bill', mode: 'bill', prompt: 'returnsYes' },
+  { caption: '&Wh Sales', mode: 'wh-sales' },
   { caption: 'Employ  Sales', mode: 'employee' },
-  { caption: '&Cash/Bank Bill' },
-  { caption: '&Wh Summ' },
-  { caption: 'Emp  WhSales' },
-  { caption: '&Counter Sales' },
+  {
+    caption: '&Cash/Bank Bill',
+    mode: 'cash-bank-bill',
+    requiresBook: 'Please Select Book Code First And Try...',
+  },
+  { caption: '&Wh Summ', mode: 'wh-summ', prompt: 'billPrint' },
+  { caption: 'Emp  WhSales', mode: 'emp-wh-sales' },
+  { caption: '&Counter Sales', mode: 'counter' },
   { caption: '&Sale With Order', mode: 'with-order', prompt: 'order' },
   { caption: '&Group Sales', mode: 'group' },
-  { caption: '&Labour Work' },
+  { caption: '&Labour Work', mode: 'labour' },
 ];
 
 /** cboItemTyp items (RP_ALL.cs:7165-7172). */

@@ -1,6 +1,7 @@
 export {
   PRECISION,
   round,
+  sumRounded,
   roundHalfEven,
   dotNetRoundDouble,
   fineWeight,
@@ -316,8 +317,8 @@ export type {
   TagCancelTotalsRow,
 } from './tagCancelLine.js';
 export * from './hallmarkSaleForm.js';
-export { fiscalYearDates, isIsoDay } from './fiscalYear.js';
-export type { FiscalYearDates, FiscalYearInput } from './fiscalYear.js';
+export { fiscalYearDates, isIsoDay, yearCreateDefaults } from './fiscalYear.js';
+export type { FiscalYearDates, FiscalYearInput, YearCreateDefaults } from './fiscalYear.js';
 export {
   resolveRoundingPolicy,
   roundNearest,
@@ -382,3 +383,4 @@ export type {
   SaleLineLabourMode,
   SaleGridLabourCells,
 } from './saleLine.js';
+export * from './tagStone.js';

@@ -8,8 +8,8 @@ source of truth — if they differ, the plan wins.
 | Branch | `agent/wp-t4f-mac-follow-up-of-merged-wp-t4-tour-sale` (own worktree, from `origin/main`) |
 | Port slot | 33 — `PARITY_TEST_PORT=55930`, `PARITY_API_PORT=55931`, `PARITY_WEB_PORT=55932`, `PARITY_TEST_PROJECT=wp-t4f` |
 | Depends on | WP-A2 and WP-X1 merged (adopt the shared shell and save guards) ([`ORDER.md`](ORDER.md)) |
-| Files you own | `modules/sales/rateCut.ts` (links condition), `modules/sales/wholesaleLinks.ts` |
-| Closes | B129 |
+| Files you own | `modules/sales/rateCut.ts` (links condition), `modules/sales/wholesaleLinks.ts`, `modules/sales/rateCutBookingDrawDown.ts` (the employee-issue exemption), `routes/wholesaleSaleLinks.ts` (quotation import); for U221, the Wh Sales screen files WP-T4 owned: `components/WholesaleVoucherForm.tsx`, `components/useWholesalePartyNav.ts`, `test/features/modules/wholesaleSale*.mjs`; and the walk-in flag in `modules/masters/lookup.ts` with `walkInParty.ts` (additive; no other open pull request has these files) |
+| Closes | B129, U221 |
 
 ## Context (read once)
 
@@ -25,6 +25,7 @@ source of truth — if they differ, the plan wins.
 | ID | Item | Evidence | Size | Lane |
 |---|---|---|---|---|
 |  [ ] B129 | WP-T4 follow-up (#360 merged with the review open): **Tour Sale now runs the Wh Sales approval/order link updates** — `rateCut.ts:1997-1999` sets `links` for every non-bullion workflow including bookGuard 'tour-sale' (`tourSale.ts:19,27`); limit it to 'wholesale-sale'. Also: the approval import changes approval rows for any APR ISU book (desktop only book 018, TR_WH_SALE.cs:13343, :13573) and the quotation import lists any book (desktop 434, :17436-17441); `rateCut.ts:2001` still defaults the date with `new Date()`. Rows B05, G11, G13 are partly done (see the review on #360). | Mac QA 1 Dec | S | WP-T4 (follow-up) |
+|  [ ] U221 | **Wh Sales: Enter on Party goes to Party Name, which has no Enter handler** (dead end). The desktop goes from Party to grid cell 1 and enters the name box only for the walk-in `00045` (`TR_WH_SALE.cs:14683-14703`; web `WholesaleVoucherForm.tsx:994-999`). From source only (desktop Wh Sales not run yet). Verify: Party 100206 Enter → TagNo, Issue line 1. Medium. | Win(2) compare 1 Dec (C2-08) | S | WP-T4 (follow-up) |
 
 Items marked `[x]` are already settled (kept for context). Ignore them.
 

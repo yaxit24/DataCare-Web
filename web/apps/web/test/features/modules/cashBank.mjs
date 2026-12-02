@@ -1,6 +1,27 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { FIXTURE_MANIFEST, PARTIES, USERS } from '../fixtures/catalogue.mjs';
+import {
+  BANK_CHARGES_AC,
+  BANK_PAYMENT_BOOK,
+  BANK_RECEIPT_BOOK,
+  BOOK_BANK,
+  C,
+  PAYMENT_BOOK,
+  RECEIPT_BOOK,
+  as,
+  deleteLoaded,
+  enter,
+  legs,
+  loadReceipt,
+  openForm,
+  pickParty,
+  receipt,
+  recentRow,
+  save,
+} from './cashBankSupport.mjs';
+import { bankEntryCases } from './cashBankBankEntry.mjs';
+import { bankDeleteCases } from './cashBankDelete.mjs';
 
 /**
  * Feature: Transaction → Cash Received, Cash Payment, Bank Received and Bank Payment (desktop TR_CASH; web
@@ -15,55 +36,9 @@ import { FIXTURE_MANIFEST, PARTIES, USERS } from '../fixtures/catalogue.mjs';
  * - Save refusals (TR_CASH.cs:2903-2955): employee code when mandatory, the cash-received limit, company type B,
  *   a date outside the year, the lock date, edit rights and a missing voucher number, each with its message.
  */
-const RECEIPT_BOOK = 'RCT';
-const PAYMENT_BOOK = 'PAY';
-// The Bank Received / Bank Payment menus open the provisioned BANK REC / BANK PAY books, which settle to their
-// BOOK_DETL slot 1 (MDI_FORM.cs:8052-8099, Ac_Ledr.cs:585-610; B106).
-const BANK_RECEIPT_BOOK = 'BKR';
-const BANK_PAYMENT_BOOK = 'BKP';
-const BOOK_BANK = 'BANK';
 const DATE_OUTSIDE_YEAR_MESSAGE =
   'You Cant Save Entry Because Voucher Date Not In Current Year... Please Change Date...';
 const EMPLOYEE_REQUIRED_MESSAGE = 'Please Select Employee Code and Try......';
-const as = (user, slot) => ({
-  user,
-  slot,
-  get password() {
-    return process.env.FEATURE_E2E_PASSWORD;
-  },
-});
-
-const C = (id, group, kind, source, run, extra = {}) => ({
-  id: `cash-bank.${id}`,
-  group,
-  kind,
-  source,
-  applicable: true,
-  requiredEvidence:
-    kind === 'mutation'
-      ? ['browser', 'expected', 'database', 'downstream']
-      : kind === 'refusal'
-        ? ['browser', 'expected', 'database']
-        : kind === 'output'
-          ? ['browser', 'expected', 'output']
-          : ['browser', 'expected'],
-  run,
-  ...extra,
-});
-
-async function openForm(page, path) {
-  await page.goto(path);
-  await page.getByLabel('Party account', { exact: true }).waitFor();
-  const book = page.getByRole('combobox', { name: 'Configured book', exact: true });
-  for (let i = 0; i < 50 && !(await book.inputValue()); i++) await page.waitForTimeout(100);
-  return book;
-}
-async function pickParty(page, code) {
-  const party = page.getByLabel('Party account', { exact: true });
-  await party.fill(code);
-  await party.locator('xpath=..').getByText(code, { exact: true }).first().waitFor();
-  await party.press('Enter');
-}
 /** The generic web books ask for the bank account; a desktop BANK book shows no picker (B106). */
 async function pickBankIfAsked(page) {
   const bank = page.getByLabel('Bank account', { exact: true });
@@ -72,35 +47,6 @@ async function pickBankIfAsked(page) {
   await bank.locator('xpath=..').getByText(PARTIES.bank.code, { exact: true }).first().waitFor();
   await bank.press('Enter');
 }
-async function save(page, label) {
-  const [response] = await Promise.all([
-    page.waitForResponse(
-      (r) =>
-        /\/api\/(receipts|payments)(\/|$)/.test(new URL(r.url()).pathname) &&
-        ['POST', 'PUT'].includes(r.request().method()),
-    ),
-    page.getByRole('button', { name: label, exact: true }).click(),
-  ]);
-  return response;
-}
-/** A receipt or payment through the screen; returns its voucher number (5 digits). */
-async function enter(page, { path, party, amount, kasar, label }) {
-  await openForm(page, path);
-  await pickParty(page, party);
-  await page.getByLabel('Amount', { exact: true }).fill(String(amount));
-  if (kasar) await page.getByLabel('Kasar ₹ (write-off)', { exact: true }).fill(String(kasar));
-  const response = await save(page, label);
-  assert.equal(response.status(), 201, await response.text());
-  const vchNo = String((await response.json()).vchNo).padStart(5, '0');
-  await page.getByText(`Saved — Voucher #${Number(vchNo)}`, { exact: false }).waitFor();
-  return vchNo;
-}
-const legs = (ctx, book, vchNo) =>
-  ctx.rows(
-    `SELECT right("LEDR_KEY",2) code,"AC_CODE" ac,"LD_CODE" ld,"DR_AMT"::float dr,"CR_AMT"::float cr
-       FROM "AC_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${book}' AND "VCH_NO"=$2 ORDER BY "LEDR_KEY"`,
-    vchNo,
-  );
 const partyBalance = async (ctx, ac) =>
   (
     await ctx.rows(
@@ -127,32 +73,6 @@ const dayBefore = (iso) => {
   d.setUTCDate(d.getUTCDate() - 1);
   return d.toISOString().slice(0, 10);
 };
-async function recentRow(page, vchNo) {
-  // Wait for the list toggle in either state first; a slow render would otherwise leave the list collapsed.
-  await page.getByRole('button', { name: /^[▸▾] Recent vouchers$/ }).waitFor();
-  const toggle = page.getByRole('button', { name: '▸ Recent vouchers', exact: true });
-  if (await toggle.isVisible().catch(() => false)) await toggle.click();
-  const cell = page.getByRole('cell', { name: vchNo, exact: true }).last();
-  await cell.waitFor();
-  return cell.locator('xpath=..');
-}
-async function loadReceipt(page, vchNo) {
-  const row = await recentRow(page, vchNo);
-  await row.getByRole('button', { name: 'Load', exact: true }).click();
-  await page.getByRole('button', { name: `Update #${vchNo}`, exact: true }).waitFor();
-}
-async function deleteLoaded(page, vchNo) {
-  const [response] = await Promise.all([
-    page.waitForResponse(
-      (r) =>
-        /\/api\/receipts\//.test(new URL(r.url()).pathname) && r.request().method() === 'DELETE',
-    ),
-    page.getByRole('button', { name: 'Delete', exact: true }).first().click(),
-  ]);
-  return { response, vchNo };
-}
-const receipt = (page, amount = 5000) =>
-  enter(page, { path: '/txn/receipt', party: PARTIES.local.code, amount, label: 'Save Receipt' });
 
 export const cashBank = {
   feature: 'cash-bank',
@@ -160,12 +80,14 @@ export const cashBank = {
   defaultUser: as(USERS.admin.user),
   inputs: [
     'web/apps/web/components/PaymentForm.tsx',
+    'web/apps/web/lib/cashBankEntry.ts',
     'web/apps/api/src/modules/finance/finance.ts',
     'web/apps/web/test/features/modules/cashBank.mjs',
   ],
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: {
-    companySettings: 'catalogue defaults; the cash-limit case restores CASH_LIMIT',
+    companySettings:
+      'catalogue defaults; the cash-limit case restores CASH_LIMIT, the lock-date case restores LOCK_DATE',
   },
   cases: [
     C(
@@ -192,6 +114,69 @@ export const cashBank = {
           '/txn/payment?mode=BANK': 'bank',
         });
         return { observation: JSON.stringify(seen), expected: 'cash, bank, cash, bank' };
+      },
+    ),
+    C(
+      'lookup.blank-party-opens-help',
+      'T04',
+      'read-only',
+      'B127: TEXT_ENTRY_KeyDown column 1 (TR_CASH.cs:2216-2249) looks the AcCode up and opens the party help for a code not found, blank included; Esc closes it with nothing picked',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await openForm(page, '/txn/receipt');
+        const party = page.getByLabel('Party account', { exact: true });
+        await party.fill('');
+        await party.press('Enter');
+        const help = page.getByRole('dialog', { name: 'Party account help' });
+        await help.waitFor();
+        assert.equal(await party.inputValue(), '', 'a blank code picks nothing');
+        await page.keyboard.press('Escape');
+        await help.waitFor({ state: 'detached' });
+        assert.equal(await party.inputValue(), '');
+        await page.waitForFunction(
+          (el) => document.activeElement === el,
+          await party.elementHandle(),
+        );
+        return {
+          observation:
+            'blank Enter in Party opened the party help; Esc closed it, the box still blank',
+          expected: { help: 'Party account help', party: '' },
+        };
+      },
+    ),
+    C(
+      'lookup.blank-grid-party-opens-help',
+      'T04',
+      'read-only',
+      'B127: in the multi-line grid, TEXT_ENTRY_KeyDown column 1 (TR_CASH.cs:2216-2249) looks the AcCode up and opens the party help for a code not found, blank included; the pick fills the line and leaves the cursor in its AcCode cell',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await openForm(page, '/txn/receipt');
+        await page.getByRole('checkbox', { name: 'Multi-line' }).check();
+        const party = page.getByLabel('Line 1 party', { exact: true });
+        await party.fill('');
+        await party.press('Enter');
+        const help = page.getByRole('dialog', { name: 'Line 1 party help' });
+        await help.waitFor();
+        assert.equal(await party.inputValue(), '', 'a blank code picks nothing');
+        await page.keyboard.type(PARTIES.local.name.toLowerCase());
+        await page.waitForFunction((code) => {
+          const rows = [...document.querySelectorAll('[data-testid="lookup-help"] tr[data-row]')];
+          return rows.length > 0 && rows.every((tr) => tr.dataset.code === code);
+        }, PARTIES.local.code);
+        await page.keyboard.press('Enter');
+        await help.waitFor({ state: 'detached' });
+        assert.equal(await party.inputValue(), PARTIES.local.code);
+        await page.waitForFunction(
+          (el) => document.activeElement === el,
+          await party.elementHandle(),
+        );
+        return {
+          observation: `blank Enter in the grid AcCode opened the party help; its pick filled ${PARTIES.local.code} with the cursor in the cell`,
+          expected: { help: 'Line 1 party help', party: PARTIES.local.code },
+        };
       },
     ),
     C(
@@ -292,6 +277,8 @@ export const cashBank = {
             ['02', 1500, 0],
           ],
         );
+        // An edit clears the screen as CLEAR_DATA does (TR_CASH.cs:3092-3103); open the voucher again to delete it.
+        await loadReceipt(page, vchNo);
         // The harness accepts the desktop's confirm dialog (harness.mjs).
         await page.locator('form').getByRole('button', { name: 'Delete', exact: true }).click();
         for (let i = 0; i < 50 && (await legs(ctx, RECEIPT_BOOK, vchNo)).length; i++)
@@ -1191,12 +1178,11 @@ export const cashBank = {
             `SELECT coalesce(max("VCH_NO"::int),0)::int top FROM "CASH_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${RECEIPT_BOOK}'`,
           );
           const next = String(top + 1).padStart(5, '0');
-          await page.waitForFunction(
-            (n) =>
-              document.querySelector('[aria-label="Voucher No"]')?.getAttribute('placeholder') ===
-              n,
-            next,
-          );
+          // B38, U116: the number the save will take is the box's value, as CLEAR_DATA writes it (TR_CASH.cs:2674-2683).
+          await page.waitForFunction((n) => {
+            const box = document.querySelector('[aria-label="Voucher No"]');
+            return box?.getAttribute('placeholder') === n && box?.value === n;
+          }, next);
           await page.getByRole('checkbox', { name: 'Multi-line' }).check();
           await page.getByRole('button', { name: '+ Add line', exact: true }).click();
           const fillLine = async (n, party, amount, remark) => {
@@ -1290,6 +1276,7 @@ export const cashBank = {
             { sr: 2, ac: PARTIES.local.code, r: 'third' },
           ]);
           // B104: New clears the loaded grid (CLEAR_DATA, TR_CASH.cs:2605-2673); a save then refuses an empty grid.
+          await loadReceipt(page, vchNo); // the edit above cleared the screen already
           await page.getByRole('button', { name: 'New', exact: true }).click();
           assert.equal(await page.getByLabel('Line 1 amount', { exact: true }).inputValue(), '');
           assert.equal(await page.getByLabel('Line 2 amount', { exact: true }).count(), 0);
@@ -1347,19 +1334,6 @@ export const cashBank = {
       'mutation',
       'TR_CASH bank grid (TR_CASH.cs:1754-1772): Chq No, Clearing Dt, Amount, Charges, Kasar, Remark per row, plus the Chq Ac Name and Bank Name boxes (:3699-3736); Bank_Ledr payment legs 07/08 and the charges legs 11/12 (Ac_Ledr.cs:585-610); btnChqPrint prints ChqPrint<book>, one cheque per CASH_DATA row (:3641-3697); the print dialog labels the copy CUSTOMER COPY / ACCOUNT COPY (:3283-3300)',
       async (ctx) => {
-        const exec = (sql, ...params) => ctx.owner.$executeRawUnsafe(sql, ctx.tenantId, ...params);
-        const CHARGES_AC = 'E2ECHG';
-        await exec(
-          `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GR")
-           SELECT $1::text,'01','01',$2::text,'E2E BANK CHARGES A/C','02'
-            WHERE NOT EXISTS (SELECT 1 FROM "AC_MAST" WHERE tenant_id=$1::text AND "CO_CODE"='01' AND btrim("AC_CODE")=$2::text)`,
-          CHARGES_AC,
-        );
-        await exec(
-          `INSERT INTO "BOOK_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","SR_NO","AC_CODE")
-           VALUES($1,'01','01','${BANK_PAYMENT_BOOK}',3,$2)`,
-          CHARGES_AC,
-        );
         const { page } = await ctx.session();
         await page.setViewportSize({ width: 1366, height: 768 });
         try {
@@ -1450,7 +1424,8 @@ export const cashBank = {
               ['107', PARTIES.local.code, 1500, 0],
               ['108', BOOK_BANK, 0, 1500],
               ['111', BOOK_BANK, 0, 12.5],
-              ['112', CHARGES_AC, 12.5, 0],
+              // B117: slot 3 of the provisioned BANK PAY book is its bank charges account (Ac_Ledr.cs:609).
+              ['112', BANK_CHARGES_AC, 12.5, 0],
               ['207', PARTIES.interState.code, 2250.25, 0],
               ['208', BOOK_BANK, 0, 2250.25],
             ],
@@ -1507,11 +1482,10 @@ export const cashBank = {
           };
         } finally {
           await page.setViewportSize({ width: 1600, height: 1000 });
-          await exec(
-            `DELETE FROM "BOOK_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='${BANK_PAYMENT_BOOK}' AND "SR_NO"=3`,
-          );
         }
       },
     ),
+    ...bankEntryCases,
+    ...bankDeleteCases,
   ],
 };

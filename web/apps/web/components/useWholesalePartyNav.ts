@@ -1,0 +1,63 @@
+import { useRef } from 'react';
+import type { Dispatch, KeyboardEvent, SetStateAction } from 'react';
+import type { VoucherState } from '../lib/wholesaleVoucher';
+import type { LookupRow } from './LookupPicker';
+
+/**
+ * The cursor from the Party box of the Wh Sales form (TR_WH_SALE; shared by Rate Cut, Wh Quotation and Tour Sales,
+ * TR_TOUR_SALE.cs:12362), U221.
+ *
+ * `tAcCode_KeyDown` (TR_WH_SALE.cs:14559) looks the typed code up and fills the party; a found party that is the
+ * walk-in account sends the cursor to the party name (`tAcName.Focus()`, :14683-14686), any other to the grid, row 1,
+ * the first cell: the TagNo of issue line 1 (:14687-14703). `tAcName_KeyDown` (:15802-15833) takes the name on to the
+ * same cell. Which account is the walk-in comes from the lookup row (`isWalkIn`, the server's), not from a code here.
+ */
+export function useWholesalePartyNav(
+  testId: string,
+  setVoucher: Dispatch<SetStateAction<VoucherState>>,
+) {
+  /** The issue grid: the table the cursor is sent into. */
+  const issueTable = useRef<HTMLTableElement>(null);
+  /** `OldAcCode` (TR_WH_SALE.cs:12200, :14620): the party the voucher was loaded with or last resolved. */
+  const oldAcCode = useRef('');
+  const focusIssueLine = () => {
+    const cell =
+      issueTable.current?.querySelector<HTMLInputElement>(
+        'input[aria-label="TagNo Issue line 1"]',
+      ) ?? issueTable.current?.querySelector<HTMLInputElement>('tbody tr input:not([readonly])');
+    cell?.focus();
+    cell?.select();
+  };
+  const onPick = (row: LookupRow) => {
+    // Choosing another party fills its name and mobile (TR_WH_SALE.cs:14618-14623); the party the voucher already
+    // holds keeps what it stored, so a reopened bill is not renamed by passing through the box.
+    const code = String(row.code ?? '');
+    if (code !== oldAcCode.current) {
+      oldAcCode.current = code;
+      setVoucher((v) => ({
+        ...v,
+        header: {
+          ...v.header,
+          acCode: code,
+          acName: String(row.name ?? ''),
+          mobile: String(row.AC_MOBILE ?? '').trim() || v.header.mobile,
+        },
+      }));
+    }
+    // Only while the cursor is still in the Party box: a pick that lands after an awaited lookup, or the resolve of a
+    // typed code on leaving the box, must not pull the cursor back from where the operator went.
+    if (document.activeElement?.id !== `${testId}-party`) return;
+    if (row.isWalkIn === true) document.getElementById(`${testId}-party-name`)?.focus();
+    else focusIssueLine();
+  };
+  /** Enter in the party name goes to the grid. The desktop first asks "Creat New Addres ?" (desktop-adaptations.md). */
+  const onNameKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    focusIssueLine();
+  };
+  const setOldCode = (code: string) => {
+    oldAcCode.current = code;
+  };
+  return { issueTable, onPick, onNameKeyDown, setOldCode };
+}

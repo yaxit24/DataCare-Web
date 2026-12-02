@@ -8,6 +8,11 @@ import {
   postFineJv,
 } from '../modules/finance/fineJv.js';
 import { fineJvF1List } from '../modules/finance/fineJvList.js';
+import {
+  ENTRY_CLOCK_PATTERN,
+  entryClock,
+  refuseEntryClockOnEdit,
+} from '../modules/finance/contraEntryClock.js';
 import { contraVoucherData, fineJvVoucherHtml } from '../modules/finance/contraVoucher.js';
 import { resolvePrintScope, sendVoucherDocument } from '../modules/documents/voucherPrint.js';
 
@@ -58,6 +63,8 @@ const FINE_JV_BODY_SCHEMA = {
     vchDate: { type: 'string', pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' },
     // CONTRA_DATA.EMP_CODE / EMP_MAST.EMP_CODE are varchar(3); '' clears the employee.
     empCode: { type: 'string', maxLength: 3 },
+    // mTime, the clock the form opened with (GET /fine-jv/clock): a create only (U216).
+    vchTime: { type: 'string', pattern: ENTRY_CLOCK_PATTERN },
     expectedVersion: { type: 'string', pattern: '^[0-9a-f]{64}$' },
   },
 } as const;
@@ -89,7 +96,9 @@ const fineJvBodyRoute = (auth: unknown, edit = false) => ({
   schema: {
     body: { ...FINE_JV_BODY_SCHEMA, required: edit ? ['lines', 'expectedVersion'] : ['lines'] },
   },
-  preValidation: rejectUnknownFineJvFields,
+  preValidation: edit
+    ? [rejectUnknownFineJvFields, refuseEntryClockOnEdit('Fine JV')]
+    : rejectUnknownFineJvFields,
 });
 
 /**
@@ -132,6 +141,7 @@ export function registerFineJvRoutes(app: FastifyInstance, h: FineJvRouteHelpers
       metal: b.metal,
       vchDate: b.vchDate,
       empCode: b.empCode,
+      vchTime: b.vchTime,
       expectedVersion: b.expectedVersion,
     };
   };
@@ -139,6 +149,11 @@ export function registerFineJvRoutes(app: FastifyInstance, h: FineJvRouteHelpers
   app.post('/fine-jv', fineJvBodyRoute(auth), async (req, reply) => {
     if (!guard(req, reply, 'create')) return;
     return run(reply, 201, () => postFineJv(prisma, { ...input(req), mainUser: mainUserOf(req) }));
+  });
+  // mTime of a blank form (TR_CONTRA.cs:2367-2368): the shop's clock now, which a create sends back as `vchTime`.
+  app.get('/fine-jv/clock', auth, async (req, reply) => {
+    if (!guard(req, reply, 'view')) return;
+    return run(reply, 200, async () => entryClock());
   });
   // TR_CONTRA.BtnF1_Click in FINE JV mode (TR_CONTRA.cs:3135-3156): the registered literal path must come before
   // /fine-jv/:vchNo. Company, location and year are the session's; the query names the book and the page.

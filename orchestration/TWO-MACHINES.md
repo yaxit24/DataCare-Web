@@ -121,26 +121,31 @@ help. The owner of the line removes it when solved.
 
 ## Windows status board
 
-Updated by the Windows main agent whenever its work changes; last update 2 December 2026, 00:40 IST. **The Mac does
+Updated by the Windows main agent whenever its work changes; last update 2 December 2026, 13:25 IST. **The Mac does
 not start anything listed here**: each package has a running Kiro session, local work, or an open PR. Anything not
 listed, and every package marked **(Mac)** in the wave table, is free for the Mac.
 
 | Package | State on Windows | PR | Next step |
 |---|---|---|---|
-| WP-T1 Purchase, Purchase Rtn | approved; fixing CI (kernel rounding-site baseline, purchase-return edit audit) | #362 | merge when green |
-| WP-T2 Sales Return | approved; fixing CI (shard f1 stock-report cases) | #355 | merge when green |
-| WP-M2 Tag Opening, Only Tag Entry, Tag Cancel, Stock Adjust | approved; fixing CI after the WP-X3 merge (business-clock guard, tag-opening lifecycle) | #359 | merge when green |
-| WP-T3 Sales, Sales Order | review fixes in progress (CI, labour basis by LBR_TYPE, G07, defaulter check); also doing B128, B119, B120, B122, U118-U121, G107, G108, then U209, U210 | #372 | re-review |
-| WP-D1 Data Refresh Account (purchase, sales, returns) | review fixes in progress (bank clearing on re-key, return TAX_DATA, rollback tests) | #373 | re-review |
-| WP-V3 Approval Isu, Approval Rtn | approved in substance; small follow-ups queued | #371 | merge when green |
-| WP-R2 RP_ALL reports | review fixes queued (G58, U126, U127, bill copy path, Cancel) | #374 | re-review |
-| WP-T5 Hallmark Sale | review fixes queued (scheme legs and BILL_OS, idempotency, order confirm, HM tax) | #375 | re-review |
-| WP-D2 Data Refresh Account (order cancel, sales order, wholesale, …) | in progress since 1 Dec 16:50 (local work, branch not pushed yet) | none yet | open PR |
-| WP-P1 Print content parity | in progress since 1 Dec 16:50 (local work, branch not pushed yet); B132-B136 queued for it | none yet | open PR |
-| WP-P2 WhatsApp share | not started (last in the plan, after WP-P1) | none yet | start after WP-P1 |
+| WP-D1 Data Refresh Account (purchase, sales, returns) | **merged** 2 Dec 09:04 (d24d7d37). G45 return checks stay open (they compare against the web writer until WP-T1/WP-T2 align the return writers) | #373 | done |
+| WP-T2 Sales Return | **merged** 2 Dec (977cf017) | #355 | done |
+| WP-M2 Tag Opening, Only Tag Entry, Tag Cancel, Stock Adjust | **merged** 2 Dec (e55f7acf) | #359 | done |
+| WP-T1 Purchase, Purchase Rtn | Mac review answered (B130, U31, U102 Purchase half done); held for B06 (blank-tag numbering must follow NewTagNo, TR_PURC.cs:11177) and B42 (Purc_Rtn_Ledr layout) | #362 | re-review |
+| WP-T3 Sales, Sales Order | review fixes and Mac review in progress; also U209, U210, U102 (Sales half) | #372 | re-review |
+| WP-V3 Approval Isu, Approval Rtn | follow-ups and Mac items in progress | #371 | merge when green |
+| WP-R2 RP_ALL reports | **merged** 2 Dec 13:19 (4e1394d2). G61 (HuId print) and the Purchase Print PDF stay open | #374 | done |
+| WP-T5 Hallmark Sale | Mac review round queued | #375 | re-review |
+| WP-D2 Data Refresh Account (order cancel, sales order, wholesale, ...) | **merged** 2 Dec (ed758309). Second round in progress on a new branch: B44 (Wh Sales Rtn writer posts the party on the wrong side) and the G59 real-year replay | #392; next PR pending | open PR |
+| WP-P1 Print content parity | in progress, branch pushed; B132-B136 included | PR pending | open PR |
+| WP-T3B Sales Order (split from WP-T3: B210, B212, U222, G06, G07, G18) | queued; starts when a Windows session frees | none yet | start |
+| WP-T2F Sales Return follow-up (B211, B214, G202) | queued; starts when a Windows session frees | none yet | start |
+| WP-P2 WhatsApp share | not started (after WP-P1) | none yet | start after WP-P1 |
 
-From 17:26 to 00:05 IST on 1-2 December a hung browser run held the Windows machine's shared heavy-step lock, so every
-Windows session stalled and nothing was pushed. That is fixed: the lock now kills a step after 45 minutes.
+**Paused from 13:05 IST on 2 December:** the Windows Kiro account reached its monthly usage limit. Every session above is stopped where it was and resumes when a new account is added; nothing listed is released to the Mac.
+
+On 2 December an automatic Windows Update rebooted the Windows machine at 04:23 IST, and a second incident stopped
+six sessions at about 08:50. All work was in the worktrees and every session has been resumed; expect pushes from
+about 09:30 IST.
 
 **Free for the Mac** (Windows will not start them): the follow-ups the plan assigns to merged packages and not listed
 above. These are WP-M1 (B137-B139, B200-B202, U130-U134, U205-U208; claimed as WP-M1G), WP-X2 (B203, U200, U201),

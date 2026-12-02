@@ -98,9 +98,7 @@ import {
 import { registerTxnRoutes } from './routes/txn.js';
 import { registerIdempotency } from './modules/shared/idempotency.js';
 import { logAudit, listAudit } from './modules/ops/audit.js';
-import { backupCompany, recordCompanyBackup } from './modules/ops/backup.js';
-import { prepareBackupDownload } from './modules/ops/backupDownload.js';
-import { loadBackupCompanyType } from './modules/ops/backupFilename.js';
+import { registerBackupDownloadRoute } from './routes/backupDownload.js';
 import { healthPayload, readiness, type PdfRendererProbe } from './modules/ops/health.js';
 import type { PdfRenderer } from './modules/reports/render.js';
 import { correlationId, requestCompletedFields } from './modules/ops/requestContext.js';
@@ -459,7 +457,7 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
    */
   const enforceReportFilters = async (req: FastifyRequest, reply: FastifyReply): Promise<void> => {
     const url = req.routeOptions.url ?? '';
-    if (!url.startsWith('/reports/')) return;
+    if (!url.startsWith('/reports/') || req.routeOptions.config?.ownsReportFilters) return;
     // The Account Ledger (RP_LEDR) owns a typed query parser (accountLedgerReport.ts) in which acCode, city,
     // area and state are first-class selectors, not the shared RP_ALL dimensions this guard polices. Its own
     // parser validates and fails closed, so exempt its routes rather than refusing their selectors here.
@@ -868,26 +866,7 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
     listAudit(prisma, sess(req).tenantId),
   );
 
-  app.get(
-    '/backup',
-    { preHandler: requireAuth },
-    async (req: FastifyRequest, reply: FastifyReply) => {
-      const session = sess(req);
-      const filenameTime = new Date();
-      const { data, filename } = await prepareBackupDownload(session.coYear ?? '', {
-        now: () => filenameTime,
-        generate: () => backupCompany(prisma, session.tenantId, session.coCode),
-        loadCompanyType: () => loadBackupCompanyType(prisma, session.tenantId, session.coCode),
-        // Record the completed v2 snapshot before response handoff. This proves generation and admission to the
-        // download response; the browser/OS remains responsible for the physical save.
-        record: (document) => recordCompanyBackup(prisma, document, session.sub),
-      });
-      return reply
-        .header('content-type', 'application/json')
-        .header('content-disposition', `attachment; filename="${filename}"`)
-        .send(data);
-    },
-  );
+  registerBackupDownloadRoute(app, { prisma, sess, requireAuth, filenameClock: () => new Date() });
 
   app.get('/context/companies', { preHandler: requireAuth }, async (req: FastifyRequest) => {
     const s = sess(req);
