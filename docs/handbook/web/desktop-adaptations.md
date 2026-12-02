@@ -1054,3 +1054,49 @@ choice prints "Gstr 1 Total Entry". The deliberate differences:
   does not know is refused with 400 `invalid-request` and its name, and the dates are held to the session year and to
   From before To as the grids' are.
 - **Not reproduced.** The page number and the Crystal page header repeated from page 2.
+
+## Hallmark Sale (WP-T5)
+
+The Hallmark Sale screen (`TR_SALE_HM`, D14) writes the same `SL_DATA` sale as the Sales Invoice through the shared
+`/sales` routes, so it reuses the Sales Invoice pieces for what both forms have in common.
+
+- **Totals grid as boxes.** TR_SALE_HM keeps the settlement in the totals grid `MSG2_TOTAL`, rows 6-16 (Total, Cheque,
+  Card, Order, Old Gold, Old Silver, Scheme, Cash, Cash Paid, Kasar, Os; `TR_SALE_HM.cs:13095-13105`). The web shows the
+  same rows in the same order as labelled boxes, with the Cheque No, bank name and the Cheque, Card and Scheme
+  accounts beside their rows. The Os figure is the desktop's row-16 sum (`TR_SALE_HM.cs:13966`). The grid's Enter walk
+  (`:13560-13716`) is not built yet (plan U32).
+- **Account cells.** The desktop types an account name in the row's account cell and opens MS_HELP over the row's
+  groups when the name is unknown (bank 02/22/03/23, card 19/22/23, scheme 04; `TR_SALE_HM.cs:13306-13338`). The web
+  takes the account code with the same help, filtered by the same groups (`GET /sales/settlement-accounts`), and shows
+  the picked name beside it. The stored columns (`BANK_AC`, `CARD_AC`, `SCHM_AC`, `CHQ_NO`, `BANK_NAME`) are the same.
+- **No credit-note grid.** TR_SALE_HM has none and stores `CRNT_ADJ_AMT = 0` (`TR_SALE_HM.cs:11091`); the web offers
+  none either. A Sales Invoice bill reopened here keeps its stored credit notes.
+- **UPI grid.** The desktop opens the UPI panel with F2 on the Cash row (`TR_SALE_HM.cs:13264-13273`); the web shows the
+  UPI grid below the settlement with a "+ UPI row" button. Its total is the UPI amount, as `MSG2_TOTAL[13, 1]` is.
+- **Opening tax.** A new bill opens with the book's tax code like the Sales Invoice (`GET /sales/taxes`). TR_SALE_HM
+  opens it only on a T book (`TR_SALE_HM.cs:10313-10329`) and does not read `CO_SET_NEW.ESTMATE_TAX`, so on an estimate
+  book with ESTMATE_TAX 'Y' the web opens with the code where the desktop leaves the tax blank. The operator can
+  change it; the posting follows the code on the bill either way.
+- **Old metal, approval import and print** are the Sales Invoice's: the linked Gold / Silver URD purchase on a T book
+  and the in-bill exchange grid elsewhere (`TR_SALE_HM.cs:13619-13703`), the Apr No import (`:14563-14660`), and the
+  print-file choice with the HuId Print box and the print right (`:11837-11959`).
+- **Hm Amt and Hm Tax.** Hm Amt is derived as the desktop derives it, `Math.Round` of the lines' HmAmt cells
+  (`TR_SALE_HM.cs:13833`; a line cell is SL_DETL.HM_AMT, `:11264`); a reopened bill whose lines carry none keeps its
+  stored header figure. The Hm Tax row is a list of the TAX_MAST header rows, blank by default, shown only when
+  `SALES_WITH_HMTAX` is 'Y' (`TR_SALE_HM.cs:13484-13525`; MDI_FORM.cs:7922); the desktop types a name with F1 help.
+  The stored HM_TAX_CODE / HM_TAX_PRC, the leg-12 account and the GST rows 10/20/30 follow the desktop
+  (`:11082-11084`; Ac_Ledr.cs:101; Ac_Tax.cs:98-102).
+- **Print file without a web template.** The desktop opens the chosen `cboPrintfile` Crystal report
+  (`TR_SALE_HM.cs:11945-11953`). The web has no Crystal runtime (D8: same content, web layout), so each PRINT_MAST file
+  name maps to a web template (`web/apps/api/src/modules/sales/salePrintChoice.ts`), and a name with no template prints the standard
+  tax invoice; the response says which (`X-Print-Template: …; default`). HuId Print is unchecked on New and on every
+  load, as CLEAR_DATA does (`:10228`), and the Recent-voucher Print link checks the print right first (`:11837-11841`).
+- **Old Gold / Silver on a T book.** The desktop has one row per metal (`TR_SALE_HM.cs:13099-13100`); on a T book the
+  web shows one combined figure beside the two linked-purchase buttons, which carry the per-metal amounts. The figure
+  adds any in-bill exchange rows stored on the bill, as the writer does, so the Os shown is the BILL_OS saved.
+- **Linked purchase in one transaction.** The desktop saves the URD purchase from its own form before the sale
+  (`TR_SALE_HM.cs:13619-13695`); the web writes both in the sale's transaction (owner decision 2B), so an abandoned
+  sale leaves no purchase behind.
+- **Credit notes and emptied grids.** A hallmark save always stores no credit note (`CRNT_ADJ_AMT = 0`,
+  `TR_SALE_HM.cs:11091`), also for a Sales Invoice bill reopened here; an emptied UPI or order grid clears UPI_DATA,
+  UPI_AMT, SL_ORD_ADJ and ADV_AMT, as the desktop's delete-and-rewrite does (`:11439-11493`, `:11544-11575`).

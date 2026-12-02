@@ -147,6 +147,8 @@ listed, and every package marked **(Mac)** in the wave table, is free for the Ma
 | WP-T2F Sales Return follow-up (B211, B214, G202) | queued; starts when a Windows session frees | none yet | start |
 | WP-M2F Tag Cancel / Stock Adjust follow-up (B143, U227-U231, U233) | queued after WP-T2F | none yet | start |
 | WP-R2F RP_ALL follow-up (U236, G61 HuId print) | queued after WP-M2F | none yet | start |
+| WP-T1F Purchase follow-up (B205, B207, U219, U220, G200 + T1 rows left after #362) | queued; starts after #362 merges | none yet | start |
+| WP-V3F Approval follow-up (B215, U224-U226) | queued; starts after #371 merges | none yet | start |
 | WP-P2 WhatsApp share | not started (after WP-P1) | none yet | start after WP-P1 |
 
 **Paused again from 17:20 IST on 2 December:** the second Windows Kiro account reached its monthly limit (the first ran out at 13:05). Every session above is stopped where it was and resumes when credits are added. Nothing listed is released to the Mac.

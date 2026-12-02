@@ -220,10 +220,11 @@ describe('route policy registry', () => {
     // and CSV exports, the Book help and the old PDF address that now serves the print (GET /reports/cash-book/accounts,
     // /books, /print, /export.xlsx, /export.csv, /export.pdf): 877 + 6 = 883.
     // WP-R3 (G57) adds the Gst Report's statutory Gstr 1, Gstr 2 and Gstr 3 print (GET /reports/gst-report/print): 884.
+    // WP-T5 (B17) adds the Hallmark Sale cheque/card/scheme account help GET /sales/settlement-accounts: 885.
     // WP-V1F round 2 adds what a blank Cash/Bank form opens with, GET /receipts/entry-state and /payments/entry-state: the
-    // Time box and the book balance label (CLEAR_DATA, TR_CASH.cs:2605-2738; U202, U204): 884 + 2 = 886.
-    expect(routes).toHaveLength(886);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(886);
+    // Time box and the book balance label (CLEAR_DATA, TR_CASH.cs:2605-2738; U202, U204): 885 + 2 = 887.
+    expect(routes).toHaveLength(887);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(887);
 
     const policies = routes.map((route) => ({
       ...route,

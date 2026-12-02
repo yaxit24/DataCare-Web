@@ -212,8 +212,7 @@ route('Sales/Sales Invoice', [
   'GET /sales/:vchNo',
   'GET /sales/:vchNo/print',
   'PUT /sales/:vchNo',
-  // WP-26 (D6): the sale book's PRINT_MAST file list and its "Set" default.
-  'GET /sales/print-files',
+  'GET /sales/print-files', // WP-26 (D6): the sale book's PRINT_MAST file list and its "Set" default
   'POST /sales/print-files/default',
   'DELETE /sales/:vchNo',
   'GET /sales/invoice',
@@ -223,6 +222,7 @@ route('Sales/Sales Invoice', [
   'POST /tour/:vchNo/bill',
   'GET /sales/urd-books', // Owner decision 2B: a T book's Old Gold / Silver URD book (TR_SALE.cs:18756-18842)
   'GET /sales/taxes', // B100: the bill tax help and a new bill's code (TR_SALE.cs:18668, :14168-14184)
+  'GET /sales/settlement-accounts', // B17: Hallmark Sale cheque/card/scheme account help (TR_SALE_HM.cs:13306)
 ]);
 route('Sales/Sales Quotation', [
   'POST /sales-quotations',
