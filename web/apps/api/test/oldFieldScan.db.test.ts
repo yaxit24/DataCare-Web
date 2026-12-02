@@ -302,7 +302,7 @@ d('Old Field checked against the data', () => {
         ),
     );
     expect(lines.length).toBe(7);
-    // The desktop writes the voucher date for an empty clearing cell (TR_CASH), and so does the web: none is empty.
+    // The desktop writes the voucher date for an empty clearing cell (TR_CASH.cs:3022-3029), and so does the web.
     expect(lines.filter((l) => l.clr === null)).toEqual([]);
     expect(lines.filter((l) => l.clr !== l.vch).map((l) => l.clr)).toEqual([`${y}-06-12`]);
     expect(await rowsOf(21551)).toMatchObject({ status: 'clean', rows: 0 });
