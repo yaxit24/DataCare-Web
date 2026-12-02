@@ -235,7 +235,8 @@ export const boxCases = ({ C, withParty, PARTY }) => [
         await box.fill(PARTY.code);
         await box.press('Enter');
         await onItsWay(PARTY.code);
-        await letIn();
+        release();
+        for (let i = 0; i < 100 && effects.length === 0; i++) await page.waitForTimeout(100);
         assert.deepEqual(
           effects,
           [`/api/accounts/${PARTY.code}/opening`],
