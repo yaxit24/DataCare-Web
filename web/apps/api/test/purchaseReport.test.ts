@@ -220,13 +220,34 @@ describe('Purchase Rpt request (RP_ALL.cs:7946-8187)', () => {
     expect(r.filters.fromDate > r.filters.toDate).toBe(true);
   });
 
-  it('refuses city and area on Group Purc: PurcGroupWise has no AC_MAST', () => {
-    expect(() => parsePurchaseRequest({ mode: 'group', city: 'SURAT', ...Q }, SESSION)).toThrow(
-      /no party master/,
-    );
-    expect(() =>
-      parsePurchaseRequest({ mode: 'item', city: 'SURAT', ...Q }, SESSION),
-    ).not.toThrow();
+  it('B103: applies City and Area on Group Purc through the voucher party master (RP_ALL.cs:12175)', () => {
+    const r = parsePurchaseRequest({ mode: 'group', city: 'SURAT', area: 'ADAJAN', ...Q }, SESSION);
+    const q = buildPurchaseQuery({
+      shape: PURCHASE_SPECS.group.query,
+      scope: SESSION,
+      filters: r.filters,
+      applied: new Set(PURCHASE_SPECS.group.filters),
+    });
+    expect(q.text).toMatch(/ac\."AC_CITY" = \$\d/);
+    expect(q.text).toMatch(/ac\."AC_AREA" = \$\d/);
+    expect(q.values).toEqual(expect.arrayContaining(['SURAT', 'ADAJAN']));
+  });
+
+  it('B10: adds the session data type on the book only for an A or B session', () => {
+    const r = parsePurchaseRequest({ mode: 'report', ...Q }, SESSION);
+    const build = (dataType?: string) =>
+      buildPurchaseQuery({
+        shape: PURCHASE_SPECS.report.query,
+        scope: { ...SESSION, dataType },
+        filters: r.filters,
+        applied: new Set(PURCHASE_SPECS.report.filters),
+      }).text;
+    expect(build('B')).toMatch(/"BOOK_DATA" bt[\s\S]*LIMIT 1\) = 'B'/);
+    expect(build('A')).toMatch(/LIMIT 1\) = 'A'/);
+    // Exact, as the Crystal formula compares: a blank book type is never read as A (RP_ALL.cs:7978-7984).
+    expect(build('A')).not.toMatch(/coalesce\(\(SELECT nullif\(btrim\(bt/i);
+    expect(build('C')).not.toMatch(/"BOOK_DATA" bt/);
+    expect(build(undefined)).not.toMatch(/"BOOK_DATA" bt/);
   });
 
   it('locks the location to the session unless it is head office 00 (RP_ALL.cs:6660-6671)', () => {

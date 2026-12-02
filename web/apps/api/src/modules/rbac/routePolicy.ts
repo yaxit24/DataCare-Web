@@ -2,6 +2,7 @@ import { reportFormForSlug } from '../reports/reportAuthorization.js';
 import { getFormEntry } from './formCatalog.js';
 import { DATA_REFRESH_PRINT_ROUTES } from './routePolicyDataRefresh.js';
 import { EXTRA_FORM_ROUTES } from './routePolicyTables.js';
+import { BACKUP_POLICY } from './routePolicyBackup.js';
 
 export type RouteAction = 'read' | 'create' | 'update' | 'delete' | 'print';
 export type RoutePolicyKind = 'public' | 'system' | 'form';
@@ -96,7 +97,7 @@ const route = (form: string, paths: readonly string[]): void => {
 };
 
 route('Utilities/Audit Log', ['GET /audit', 'GET /ops/metrics', 'GET /ops/invariants']);
-route('Utilities/Backup', ['GET /backup', 'POST /backup/restore']);
+route(BACKUP_POLICY.form, BACKUP_POLICY.routes);
 // Desktop MS_USER, menu caption "User Create" (formCatalog alias). Save of an existing user is Edit, Delete is Delete.
 route('Utilities/Users & Rights', [
   'GET /admin/users',
@@ -539,8 +540,9 @@ route('Inventory/Tag Opening', [
   'GET /stock/tag-opening/:vchNo',
   'PUT /stock/tag-opening/:vchNo',
   'DELETE /stock/tag-opening/:vchNo',
-  // WP-32: label-file chooser, grid settings, Set and the print (TR_TAG_OPBL.cs:11477-11551, print right).
-  'GET /stock/tag-opening/setup',
+  'GET /stock/tag-opening/setup', // WP-32: chooser, grid settings (TR_TAG_OPBL.cs:11477-11551)
+  'GET /stock/tag-opening/items', // U17, U21: TR_TAG_OPBL.cs:12418-12432, :10137-10146
+  'GET /stock/tag-opening/:vchNo/tag-use', // B18: TR_TAG_OPBL.cs:7671-7682
   'POST /stock/tag-opening/:vchNo/print',
   'POST /stock/tag-opening/default-file',
 ]);
@@ -974,24 +976,22 @@ route('Masters/Accounts', [
 
 route('Reports/Sales Register', [
   'GET /reports/sales-register',
-  // WP-11: the RP_ALL Sales Report screen and its exports (routes/rpAllReport.ts), the "Sales Report" caption.
+  // WP-11 Sales Report (rpAllReport.ts); /books is the Select Book panel's own list (RP_ALL.cs:11421).
   'GET /reports/sales-report',
-  // The Select Book panel's own book list (RP_ALL.cs:11421 BookMast): every book of the session
-  // company+location, uncapped — the generic /lookup/books stays capped at 50 and company-wide.
   'GET /reports/sales-report/books',
   'GET /reports/sales-report/export.csv',
   'GET /reports/sales-report/export.xlsx',
+  'GET /reports/sales-report/export.pdf',
 ]);
-// WP-14: the RP_ALL Order Report screen and its exports, keyed on the "Order Report" caption's own USER_SET
-// row (MDI_FORM.cs:7034 {{DC_Main.MsUserRightForm = MsSideBtn;}}), never on Sales Order (D6).
+// WP-14: RP_ALL Order Report on its own caption's USER_SET row (MDI_FORM.cs:7034), never Sales Order (D6).
 route('Reports/Order Report', [
   'GET /reports/order-report',
   'GET /reports/order-report/export.csv',
   'GET /reports/order-report/export.xlsx',
+  'GET /reports/order-report/export.pdf',
 ]);
 route('Reports/Purchase Register', ['GET /reports/purchase-register']);
-// WP-12: the RP_ALL Purchase Rpt screen, its City/Area options and its exports (routes/purchaseReport.ts), the
-// "Purchase Rpt" caption.
+// WP-12: the RP_ALL Purchase Rpt screen, City/Area options and exports (routes/purchaseReport.ts).
 route('Reports/Purchase Rpt', [
   'GET /reports/purchase-report',
   'GET /reports/purchase-report/options',
@@ -1156,9 +1156,7 @@ route('Reports/Scheme Monthly Report', ['GET /reports/scheme-monthly']);
 
 const PRINT_ROUTES = new Set<string>([
   ...DATA_REFRESH_PRINT_ROUTES,
-  // UT_BKP.cs:942-965, :1203-1210: Backup reads USER_SET FRM_PRINT under the caption Data Backup and answers "You Have
-  // No Print Rights....." without it (G225). Restore stays admin-only and contained.
-  'GET /backup',
+  ...BACKUP_POLICY.print,
   'GET /years/print',
   'GET /company-identity/print',
   'GET /masters/party-master/print',
@@ -1227,6 +1225,7 @@ const PRINT_ROUTES = new Set<string>([
   'GET /reports/gst-report/export.pdf',
   'GET /reports/sales-report/export.csv',
   'GET /reports/sales-report/export.xlsx',
+  'GET /reports/sales-report/export.pdf',
   'GET /reports/gst-report/workbook.xlsx',
   'GET /reports/stock-report/export.csv',
   'GET /reports/stock-report/export.xlsx',
@@ -1236,6 +1235,7 @@ const PRINT_ROUTES = new Set<string>([
   'GET /reports/purchase-report/export.pdf',
   'GET /reports/order-report/export.csv',
   'GET /reports/order-report/export.xlsx',
+  'GET /reports/order-report/export.pdf',
   'GET /reports/gstr2-doc',
   'GET /reports/gstr1-doc',
   'GET /reports/gstr3b-doc',
@@ -1279,7 +1279,6 @@ const UPDATE_POST_ROUTES = new Set([
   'POST /admin/users/:loginName/rights',
   'POST /admin/users/:loginName/form-rights',
   'POST /admin/users/:loginName/password-reset',
-  'POST /backup/restore',
   'POST /utilities/vch-renumber/apply',
   'POST /utilities/data-refresh',
   'POST /utilities/data-export/mark-exported',
@@ -1311,6 +1310,7 @@ const READ_POST_ROUTES = new Set([
   'POST /year-end/preview',
   'POST /utilities/estimate-reset/preview',
   'POST /utilities/data-import/lite/preview',
+  ...BACKUP_POLICY.readPost,
   // Reads only: the framework asserts a preview writes nothing, and the diff it returns is what the operator
   // reviews before any apply exists.
   'POST /utilities/data-repair/:id/preview',
@@ -1323,13 +1323,14 @@ const DELETE_POST_ROUTES = new Set([
   'POST /purchases/:vchNo/delete-stray-link',
   'POST /utilities/data-repair/:id/apply',
   'POST /utilities/estimate-reset/apply',
+  ...BACKUP_POLICY.deletePost,
 ]);
 
 const ADMIN_ONLY = new Set([
   'GET /audit',
   'GET /ops/metrics',
   'GET /ops/invariants',
-  'POST /backup/restore',
+  ...BACKUP_POLICY.adminOnly,
   'GET /admin/users',
   'POST /admin/users',
   'POST /admin/users/:loginName/update',
@@ -1376,7 +1377,6 @@ const NO_BUSINESS_SCOPE = new Set([
   'GET /audit',
   'GET /ops/metrics',
   'GET /ops/invariants',
-  'POST /backup/restore',
   'POST /years',
   ...[...ADMIN_ONLY].filter((key) => !SCOPED_ADMIN_ONLY.has(key)),
 ]);

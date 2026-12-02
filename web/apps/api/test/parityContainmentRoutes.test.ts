@@ -3,13 +3,17 @@ import { describe, expect, it, vi } from 'vitest';
 import { registerTxnRoutes } from '../src/routes/txn.js';
 
 const containedRoutes = [
-  ['POST', '/backup/restore', 'logical-restore'],
   ['POST', '/stock/tag-weight-diff', 'tag-weight-difference'],
   ['DELETE', '/stock/tag-weight-diff/00001', 'tag-weight-difference'],
 ] as const;
 
-/** TR_TAG_CAN in both menus (N18) and TR_TAG_SPLIT (N19), released with their own evidence (containment.mjs). */
+/**
+ * TR_TAG_CAN in both menus (N18) and TR_TAG_SPLIT (N19), released with their own evidence (containment.mjs), and the
+ * Data Backup restore with its file check (B12, WP-C3): both answer a refusal of their own, never the containment 503.
+ */
 const releasedRoutes = [
+  ['POST', '/backup/restore'],
+  ['POST', '/backup/restore/preview'],
   ['GET', '/stock/tag-cancel'],
   ['GET', '/stock/tag-cancel/00001'],
   ['POST', '/stock/tag-cancel'],
@@ -91,7 +95,7 @@ describe('WP-01 contained transaction routes', () => {
     }
   });
 
-  it('no longer contains Tag Cancel or Tag Transfer: every lifecycle route reaches its writer', async () => {
+  it('no longer contains the logical restore, Tag Cancel or Tag Transfer: every route reaches its own checks', async () => {
     const { app } = await containmentApp();
     try {
       for (const [method, url] of releasedRoutes) {

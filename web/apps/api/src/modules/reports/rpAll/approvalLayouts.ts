@@ -129,7 +129,16 @@ const inoutLayout: RpAllLayout = {
     },
     { key: 'prCode', labelKeys: ['prCode', 'productName'], subtotal: 'header' },
     { key: 'vchDate', labelKeys: ['vchDate'], subtotal: 'none' },
-    { key: 'tagNo', labelKeys: ['tagNo'], subtotal: 'footer' },
+    // Tag footer Section9 prints VCH_NO, @OpDate, TAG_NO and ITEM_MAST.IT_NAME beside its sums, with no caption; the
+    // tag header Section7 is suppressed (AprInOut.xml Areas, G58). A NULL tag groups with a blank one (web rule).
+    {
+      key: 'tagNo',
+      labelKeys: ['vchNo', 'vchDate', 'tagNo', 'itemName'],
+      subtotal: 'footer',
+      subtotalCaption: '',
+      captionFromLabel: true,
+      headerSuppressed: true,
+    },
   ],
   sort: [{ key: 'vchDate' }],
   keys: { voucher: VOUCHER_KEY, line: ['srNo'] },
@@ -184,8 +193,13 @@ const pendingLayout: RpAllLayout = {
     { key: 'prCode', labelKeys: ['prCode', 'productName'], subtotal: 'header' },
     {
       key: 'tagNo',
-      labelKeys: ['tagNo'],
+      // Tag footer Section9 prints @VchNo, @VchDate, TAG_NO, DESIGN_NO, IT_CODE and IT_NAME beside its sums, with
+      // no caption; the tag header Section7 is suppressed (AprPan.xml Areas, G58).
+      labelKeys: ['vchNo', 'vchDate', 'tagNo', 'designNo', 'itemCode', 'itemName'],
       subtotal: 'footer',
+      subtotalCaption: '',
+      captionFromLabel: true,
+      headerSuppressed: true,
       // AprPan.xml:936 {{EnableSuppress="Sum ({@PanPcs}, {@Group}) = 0"}}
       footerSuppressedWhen: (records) => records.every((r) => num(r, 'pendingPcs') === 0),
     },

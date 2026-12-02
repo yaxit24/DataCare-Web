@@ -210,8 +210,12 @@ describe('route policy registry', () => {
     // WP-C1F adds Year Create's opening values GET /years/defaults (MS_YEAR.cs:993-1055, U124): 867.
     // WP-R1 adds the Ledger Report form defaults and its voucher zoom (GET /reports/account-ledger/defaults, /zoom): 869.
     // WP-R1 (G56) adds the Tag Stock data checks (GET /reports/tag-stock/checks): 870.
-    expect(routes).toHaveLength(870);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(870);
+    // WP-C3 (B12) adds the Data Backup restore's file check, POST /backup/restore/preview; the restore route
+    // itself moves from routes/txn.ts to routes/backupRestore.ts: 870 + 1 = 871.
+    // WP-M2 adds GET /stock/tag-opening/items and /:vchNo/tag-use (TR_TAG_OPBL.cs:12418, :7675): 873.
+    // WP-R2 (G54) adds the Sales Report and Order Report PDF prints: 875.
+    expect(routes).toHaveLength(875);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(875);
 
     const policies = routes.map((route) => ({
       ...route,
@@ -1226,6 +1230,22 @@ describe('desktop Print-right boundary of the Company utilities (G225)', () => {
       form: 'Utilities/Backup',
       adminOnly: true,
     });
+  });
+
+  it('keeps Data Backup restore and its file check administrator-only and free of the session company scope (B12)', () => {
+    // The company comes from the signed-in session and the archive; neither route reads a business scope field. The
+    // restore replaces and deletes the company's rows, so it carries the delete action; the file check only reads.
+    for (const [path, action] of [
+      ['/backup/restore/preview', 'read'],
+      ['/backup/restore', 'delete'],
+    ] as const)
+      expect(routePolicyFor('POST', path), path).toEqual({
+        kind: 'form',
+        form: 'Utilities/Backup',
+        action,
+        adminOnly: true,
+        businessScope: false,
+      });
   });
 
   it('puts the six Data Refresh actions on the caption Print right and leaves Data Repair administrator-only (MS_UPDATE.cs:2042-2050)', () => {
