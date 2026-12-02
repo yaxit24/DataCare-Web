@@ -2,6 +2,11 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { VoucherScope } from '../modules/vouchers/numbering.js';
 import { deleteContra, editContra, getContra, postContra } from '../modules/finance/contra.js';
 import { contraF1List } from '../modules/finance/contraList.js';
+import {
+  ENTRY_CLOCK_PATTERN,
+  entryClock,
+  refuseEntryClockOnEdit,
+} from '../modules/finance/contraEntryClock.js';
 
 /**
  * Contra Entry (TR_CONTRA) voucher routes: save, reopen, edit, delete and the F1 list. The print stays in txn.ts with the
@@ -46,6 +51,8 @@ const CONTRA_BODY_SCHEMA = {
     // CONTRA_DATA.EMP_CODE / EMP_MAST.EMP_CODE are varchar(3).
     empCode: { type: 'string', maxLength: 3 },
     itDesc: { type: 'string', maxLength: 150 },
+    // mTime, the clock the form opened with (GET /contra/clock): a create only (U216).
+    vchTime: { type: 'string', pattern: ENTRY_CLOCK_PATTERN },
     expectedVersion: { type: 'string', maxLength: 64 },
   },
 } as const;
@@ -53,6 +60,7 @@ const CONTRA_BODY_SCHEMA = {
 export function registerContraRoutes(app: FastifyInstance, h: ContraRouteHelpers): void {
   const { prisma, auth, guard, scopeOf, run, body, mainUserOf } = h;
   const withBody = { ...(auth as object), schema: { body: CONTRA_BODY_SCHEMA } };
+  const editBody = { ...withBody, preValidation: refuseEntryClockOnEdit('Contra') };
   const input = (req: FastifyRequest) => {
     const b = body(req);
     return {
@@ -63,6 +71,7 @@ export function registerContraRoutes(app: FastifyInstance, h: ContraRouteHelpers
       ),
       vchDate: b.vchDate,
       empCode: b.empCode,
+      vchTime: b.vchTime,
       expectedVersion: b.expectedVersion,
       mainUser: mainUserOf(req),
     };
@@ -71,6 +80,11 @@ export function registerContraRoutes(app: FastifyInstance, h: ContraRouteHelpers
   app.post('/contra', withBody, async (req, reply) => {
     if (!guard(req, reply, 'create')) return;
     return run(reply, 201, () => postContra(prisma, input(req)));
+  });
+  // mTime of a blank form (TR_CONTRA.cs:2367-2368): the shop's clock now, which a create sends back as `vchTime`.
+  app.get('/contra/clock', auth, async (req, reply) => {
+    if (!guard(req, reply, 'view')) return;
+    return run(reply, 200, async () => entryClock());
   });
   // TR_CONTRA.BtnF1_Click (TR_CONTRA.cs:3140-3146): the registered literal path must come before /contra/:vchNo.
   app.get('/contra/list', auth, async (req, reply) => {
@@ -81,7 +95,7 @@ export function registerContraRoutes(app: FastifyInstance, h: ContraRouteHelpers
     if (!guard(req, reply, 'view')) return;
     return run(reply, 200, () => getContra(prisma, scopeOf(req), (req.params as any).vchNo));
   });
-  app.put('/contra/:vchNo', withBody, async (req, reply) => {
+  app.put('/contra/:vchNo', editBody, async (req, reply) => {
     if (!guard(req, reply, 'update')) return;
     return run(reply, 200, () => editContra(prisma, input(req), (req.params as any).vchNo));
   });
