@@ -9,7 +9,7 @@ source of truth — if they differ, the plan wins.
 | Port slot | 7 — `PARITY_TEST_PORT=55670`, `PARITY_API_PORT=55671`, `PARITY_WEB_PORT=55672`, `PARITY_TEST_PROJECT=wp-t4` |
 | Depends on | WP-A2 and WP-X1 merged (adopt the shared shell and save guards) ([`ORDER.md`](ORDER.md)) |
 | Files you own | `modules/sales/wholesale*`, `txn/wholesale-sale` |
-| Closes | B05, G11, G12, G13, U14 (Wh), B28, B29, U104, B129 |
+| Closes | B05, G11, G12, G13, U14 (Wh), B28, B29, U104 |
 
 ## Context (read once)
 
@@ -32,7 +32,6 @@ source of truth — if they differ, the plan wins.
 |  [x] B28 | *(WP-T4: both are desktop build differences recorded in the replay oracle, `integration/replay/lib.mjs` KNOWN_BUILD_DIFFERENCES: the data rounded loose-line fine to 2 decimals up to July 2024 while the source formats "0.000", TR_WH_SALE.cs:9373-9388; the loose-line counter is the line's own typed cell, TR_WH_SALE.cs:11258-11281, Ac_Stock.cs:153, which the data filled with '001'. The web follows the current source, D10.)* **Wholesale fine weight differs by ≤ 0.01 g** on 5 of 15 real vouchers (AC_DATA.FINE_WT, RATE_CUT_DATA.SL_FINE/TOT_FINE_DR, RATE_CUT_ISU.ITM_FINE, MAIN_STOCK.ITM_FINE, ROJ_MEL_DATA.ITM_FINE) — a rounding-step difference in fine; and `MAIN_STOCK.TBL_CODE` (counter) is empty on 12. | replay 30 Nov | S–M | WP-T4 |
 |  [ ] B29 | **Ledger/day-book row shape differs on a few vouchers**: Sales 3 vouchers (3 AC_DATA rows missing + 3 extra) and 10 extra ROJ_MEL_DATA rows; Wholesale 2 AC_DATA missing + 2 extra, 1 extra day-book row; Sales Order 4 extra day-book rows; Contra 1 voucher `CRDR_TYPE`. Compare each with its desktop builder. *(WP-V2: the Contra voucher could not be examined without the real year; hypothesis: a stored blank or odd CRDR_TYPE that the replay's side() normalises to DR. Still open for the Contra part. WP-T4: the wholesale part could not be examined either, without the real year on this machine; the builders follow Ac_Ledr.cs:613-687 and Ac_Rojmel.cs:221-286 condition by condition.)* | replay 30 Nov | M | WP-T3 / WP-T4 / WP-V2 |
 |  [ ] U104 | U03 is ticked, but 5 screens still open with **no field focused** (1366×768 probe): Sales Return, Sales Order, Wh Sales, Party Opening, Daily Rate (its page tries to focus the date, `daily-rate/page.tsx:159`, but nothing has focus after load). *(WP-T4: Wh Sales done, TR_WH_SALE.cs:12176.)* Desktop focuses Voucher No (Rate Master: the date, MS_RATE.cs:1749). Party Opening (Party Code, TR_AC_OPBL.cs:2248) and Daily Rate (Vch Date) done (WP-M1F), also when the sidebar link holds the focus; Sales Return and Sales Order remain. | Mac QA 1 Dec | S | WP-T2, WP-T3, WP-T4, WP-M1 |
-|  [ ] B129 | WP-T4 follow-up (#360 merged with the review open): **Tour Sale now runs the Wh Sales approval/order link updates** — `rateCut.ts:1997-1999` sets `links` for every non-bullion workflow including bookGuard 'tour-sale' (`tourSale.ts:19,27`); limit it to 'wholesale-sale'. Also: the approval import changes approval rows for any APR ISU book (desktop only book 018, TR_WH_SALE.cs:13343, :13573) and the quotation import lists any book (desktop 434, :17436-17441); `rateCut.ts:2001` still defaults the date with `new Date()`. Rows B05, G11, G13 are partly done (see the review on #360). | Mac QA 1 Dec | S | WP-T4 (follow-up) |
 
 Shared items: `U14`: only the F1 keys of your screens.
 
