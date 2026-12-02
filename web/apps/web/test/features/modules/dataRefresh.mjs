@@ -429,7 +429,40 @@ const ACCOUNT_FAMILIES = {
       'TEMP_BOOK_DATA',
     ],
   },
-  // WP-D2: a Sales Order with a cash advance in the seeded SOR book (Order_Ledr legs 01/02, Ac_Ledr.cs:30-32).
+  // B44 / WP-D2b: a loose gold return in a WH RTN book (TR_WH_SALE_RTN; Wh_Sales_Rtn_Ledr Ac_Ledr.cs:780-839). The
+  // Lite catalogue has no WH RTN book, so the case seeds one with its slots (masters only); the voucher goes through
+  // the route the page posts to.
+  'wholesale-return': {
+    title: 'Wh Sales Return',
+    coBook: 'WRT',
+    endpoint: '/api/sales/wholesale-sale-return',
+    applies: false,
+    body: (date) => ({
+      coBook: 'WRT',
+      vchDate: date,
+      partyCode: PARTIES.local.code,
+      description: 'DRF account check',
+      lines: [
+        {
+          tagNo: 'N',
+          itemCode: ITEMS.gold.code,
+          pcs: 1,
+          grossWt: 2,
+          touch: 100,
+          rateType: 'P',
+          rate: 50,
+        },
+      ],
+    }),
+    tables: [
+      'RATE_CUT_DATA',
+      'RATE_CUT_REC',
+      'MAIN_STOCK',
+      'AC_DATA',
+      'ROJ_MEL_DATA',
+      'TEMP_BOOK_DATA',
+    ],
+  }, // WP-D2: a Sales Order with a cash advance in the seeded SOR book (Order_Ledr legs 01/02, Ac_Ledr.cs:30-32).
   'sales-order': {
     title: 'Sales Order',
     coBook: 'SOR',
@@ -594,8 +627,38 @@ async function accountFamilyLifecycle(ctx, family, after) {
       ctx,
       `UPDATE "BOOK_DATA" SET "BOOK_INOUT"='O' WHERE tenant_id=$1 AND "CO_BOOK"='CON'`,
     );
-  const { page } = await ctx.session(as(USERS.admin.user, operation));
-  // Purc_Rtn_Ledr posts group accounts only on an ITM_TYPE 'A' book (Ac_Ledr.cs:518), the only branch the web return
+  if (family === 'wholesale-return') {
+    await exec(
+      ctx,
+      `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","BOOK_SNAME","MAIN_BOOK","BOOK_INOUT","CUR_USE","BOOK_TBL_NAME","DATA_TYPE")
+       SELECT $1::text,'01','01','WRT','Wh Sales Return','WRT','WH RTN','I','Y','RATE_CUT_DATA','A'
+        WHERE NOT EXISTS (SELECT 1 FROM "BOOK_DATA" WHERE tenant_id=$1::text AND "CO_CODE"='01' AND "LC_CODE"='01' AND "CO_BOOK"='WRT')`,
+    );
+    for (const [sr, ac, name] of [
+      [1, 'DRFWRIT', 'DRF WH RTN ITEM'],
+      [3, 'DRFWRCS', 'DRF WH RTN CASH'],
+      [4, 'DRFWRLB', 'DRF WH RTN LABOUR'],
+      [5, 'DRFWRKS', 'DRF WH RTN KASAR'],
+      [6, 'DRFWROT', 'DRF WH RTN OTHER'],
+    ]) {
+      await exec(
+        ctx,
+        `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME")
+         SELECT $1::text,'01','01',$2::text,$3::text WHERE NOT EXISTS (SELECT 1 FROM "AC_MAST" WHERE tenant_id=$1::text AND "CO_CODE"='01' AND "AC_CODE"=$2::text)`,
+        ac,
+        name,
+      );
+      await exec(
+        ctx,
+        `INSERT INTO "BOOK_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","SR_NO","AC_CODE","MAIN_BOOK","BOOK_INOUT","DATA_TYPE","BOOK_SNAME")
+         SELECT $1::text,'01','01','WRT',$2::int,$3::text,'WH RTN','I','A','WRT'
+          WHERE NOT EXISTS (SELECT 1 FROM "BOOK_DETL" WHERE tenant_id=$1::text AND "CO_CODE"='01' AND "LC_CODE"='01' AND "CO_BOOK"='WRT' AND "SR_NO"=$2::int)`,
+        sr,
+        ac,
+      );
+    }
+  }
+  const { page } = await ctx.session(as(USERS.admin.user, operation)); // Purc_Rtn_Ledr posts group accounts only on an ITM_TYPE 'A' book (Ac_Ledr.cs:518), the only branch the web return
   // writer posts; any other book is unverified by design. The case gives the catalogue's PRT that type for its run.
   const priorItmType =
     family === 'purchase-return'
@@ -625,7 +688,9 @@ async function accountFamilyLifecycle(ctx, family, after) {
     { endpoint: spec.endpoint, body: spec.body(vchDate) },
   );
   assert.equal(created.status, 201, created.body);
-  const vchNo = String(JSON.parse(created.body).vchNo).padStart(5, '0');
+  const saved = JSON.parse(created.body);
+  // The Wh Sales Return route answers voucherNo where the others answer vchNo.
+  const vchNo = String(saved.vchNo ?? saved.voucherNo).padStart(5, '0');
   const { coBook } = spec;
   const checksum = `${'d'.repeat(48)}${String(Date.now()).slice(-16).padStart(16, '0')}`;
   try {
@@ -1946,6 +2011,21 @@ export const dataRefresh = {
         const result = await accountFamilyLifecycle(ctx, 'sales-return');
         return {
           observation: `Sales Return SRT/${result.vchNo}: the check showed the damaged DR_AMT; Apply was unavailable and a direct apply was refused`,
+          expected: result.first.diffs,
+          database: { writer: result.writer, unchangedDamaged: result.repaired },
+          downstream: { preview: result.second.detail.summary },
+        };
+      },
+    ),
+    C(
+      'account.wholesale-return-preview-only',
+      'T07',
+      'mutation',
+      'B44: the Wh Sales Return writer posts Wh_Sales_Rtn_Ledr Ac_Ledr.cs:780-839 and Wh_Sales_Rtn_Rojmel Ac_Rojmel.cs:312-335 (TR_WH_SALE_RTN.cs:7754, :7757); the check finds only the damaged leg; apply stays disabled (D11)',
+      async (ctx) => {
+        const result = await accountFamilyLifecycle(ctx, 'wholesale-return');
+        return {
+          observation: `Wh Sales Return WRT/${result.vchNo}: the writer's postings checked clean apart from the damaged slot leg; Apply was unavailable and direct apply refused`,
           expected: result.first.diffs,
           database: { writer: result.writer, unchangedDamaged: result.repaired },
           downstream: { preview: result.second.detail.summary },
