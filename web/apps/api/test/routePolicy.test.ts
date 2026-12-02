@@ -216,8 +216,12 @@ describe('route policy registry', () => {
     // WP-R2 (G54) adds the Sales Report and Order Report PDF prints: 875.
     // WP-V2G (U216) adds the clock a blank Contra and a blank Fine Jv open with, GET /contra/clock and
     // GET /fine-jv/clock (mTime, TR_CONTRA.cs:2367-2368): 875 + 2 = 877.
-    expect(routes).toHaveLength(877);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(877);
+    // WP-R3 (B02) moves the Cash Bank screen to its own plugin and adds the Party Code help, the AcLedger print, the Excel
+    // and CSV exports, the Book help and the old PDF address that now serves the print (GET /reports/cash-book/accounts,
+    // /books, /print, /export.xlsx, /export.csv, /export.pdf): 877 + 6 = 883.
+    // WP-R3 (G57) adds the Gst Report's statutory Gstr 1, Gstr 2 and Gstr 3 print (GET /reports/gst-report/print): 884.
+    expect(routes).toHaveLength(884);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(884);
 
     const policies = routes.map((route) => ({
       ...route,
