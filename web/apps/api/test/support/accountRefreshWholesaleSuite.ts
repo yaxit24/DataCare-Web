@@ -620,7 +620,7 @@ export function wholesaleRefreshSuite(tenant: string) {
       },
     );
 
-    it('a return the web writer saved with the item and labour legs on the wrong side differs (B42)', async () => {
+    it('a return the web writer saved with the item and labour legs on the wrong side differs (B44)', async () => {
       await ret();
       const [v] = (await check('wholesale-return')).vouchers;
       expect(v?.status).toBe('differs');

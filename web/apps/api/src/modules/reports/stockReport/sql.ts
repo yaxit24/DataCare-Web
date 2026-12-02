@@ -1,3 +1,4 @@
+import { yearStockRowsSql } from '../../shared/carriedStock.js';
 import type { Column, Dimension, StockFilters } from './parse.js';
 
 /**
@@ -8,6 +9,9 @@ import type { Column, Dimension, StockFilters } from './parse.js';
  * snapshot. Nothing is written: the desktop's load-time UPDATEs (RP_STOCK.cs:3651-3653) and Trading UPDATE
  * (RP_STOCK.cs:4641) are replaced by COALESCE rules (NULL STK_DISPLAY = shown, NULL SAFE_NAME = MAIN, blank
  * counter = 001, blank item trading type = its group's).
+ *
+ * The rows added up are the year's MAIN_STOCK plus the openings Balance TrFr carries into it without posting them
+ * (`stockRows`, shared/carriedStock.ts), so a new year opens with the closing of the year before (B125).
  */
 export interface SqlQuery {
   text: string;
@@ -22,6 +26,27 @@ export interface StockScope {
   merge: boolean;
   /** ITM_WITH_LOT_STK = Y: the Safe dimension groups by the stock lot (RP_STOCK.cs:4483-4485). */
   itemLot?: boolean;
+}
+
+/**
+ * The stock rows of the report's year as a table expression: its MAIN_STOCK rows and the carried item and tag openings
+ * (RP_STOCK.cs:4284 reads one year's MAIN_STOCK, whose opening rows are the desktop's ITOBL and TAGOP rows). Binds the
+ * tenant, company (dropped when the companies' stock is merged), location and year to `values`.
+ */
+function stockRows(scope: StockScope, values: unknown[]): string {
+  const bind = (v: unknown) => {
+    values.push(v);
+    return `$${values.length}`;
+  };
+  return yearStockRowsSql(
+    {
+      tenant: bind(scope.tenantId),
+      company: scope.merge ? null : bind(scope.coCode),
+      location: bind(scope.lcCode),
+      year: bind(scope.coYear),
+    },
+    { tags: true },
+  );
 }
 
 const ITEM_JOIN = `LEFT JOIN "ITEM_MAST" b ON b.tenant_id = a.tenant_id AND b."CO_CODE" = a."CO_CODE" AND b."IT_CODE" = a."IT_CODE"`;
@@ -87,16 +112,17 @@ const DIM: Record<Dimension, DimSpec> = {
   },
 };
 
-/** The WHERE clause shared by the summary and the drill-down, so a cell and its detail total agree. */
-function where(scope: StockScope, f: StockFilters, values: unknown[]): string {
+/**
+ * The WHERE clause shared by the summary and the drill-down, so a cell and its detail total agree. The business scope
+ * (tenant, company, location, year) is the relation's: `stockRows` applies it inside every branch, so a predicate
+ * repeated here would only hide the branches' row counts from the planner (no statistics reach a union's columns).
+ */
+function where(f: StockFilters, values: unknown[]): string {
   const bind = (v: unknown) => {
     values.push(v);
     return `$${values.length}`;
   };
-  const c: string[] = [`a.tenant_id = ${bind(scope.tenantId)}`];
-  if (!scope.merge) c.push(`a."CO_CODE" = ${bind(scope.coCode)}`);
-  c.push(`a."LC_CODE" = ${bind(scope.lcCode)}`);
-  c.push(`a."CO_YEAR" = ${bind(scope.coYear)}`);
+  const c: string[] = [];
   // Items marked "not displayed in stock" are left out (RP_STOCK.cs:4284 `B.STK_DISPLAY <> 'N'`); NULL is shown.
   c.push(`COALESCE(b."STK_DISPLAY", 'Y') <> 'N'`);
   if (f.dataType && f.dataType !== 'C') c.push(`a."DATA_TYPE" = ${bind(f.dataType)}`);
@@ -130,7 +156,8 @@ export function summaryQuery(
       ? { key: LOT, name: LOT, keyJoins: '', nameJoins: '' }
       : DIM[dimension];
   const w = gross ? 'a."ITM_GWT"' : 'a."ITM_NWT"';
-  const where_ = where(scope, f, values);
+  const rows = stockRows(scope, values);
+  const where_ = where(f, values);
   values.push(f.fromDate, f.toDate);
   const from = `$${values.length - 1}::date`;
   const to = `$${values.length}::date`;
@@ -146,7 +173,7 @@ export function summaryQuery(
   SUM(CASE WHEN a."VCH_DATE" <= ${to} THEN ${sign('a."ITM_PCS"')} ELSE 0 END)::float8 AS "clPcs",
   SUM(CASE WHEN a."VCH_DATE" <= ${to} THEN ${sign(w)} ELSE 0 END)::float8 AS "clWt",
   ${pair('tIn', '+', 'T')}, ${pair('tOut', '-', 'T')}
-FROM "MAIN_STOCK" a ${ITEM_JOIN} ${spec.keyJoins} ${spec.nameJoins}
+FROM ${rows} a ${ITEM_JOIN} ${spec.keyJoins} ${spec.nameJoins}
 WHERE ${where_}
 GROUP BY ${spec.key}, ${spec.name}, ${IT_TYPE}
 ORDER BY ${spec.name}, ${IT_TYPE}, ${spec.key}`;
@@ -191,7 +218,8 @@ export function movementsQuery(
     dimension === 'safe' && scope.itemLot
       ? { key: LOT, name: LOT, keyJoins: '', nameJoins: '' }
       : DIM[dimension];
-  const where_ = where(scope, f, values);
+  const rows = stockRows(scope, values);
+  const where_ = where(f, values);
   values.push(key, rowType, f.fromDate, f.toDate);
   const n = values.length;
   const text = `SELECT bd."BOOK_SNAME" AS "vchType", bd."MAIN_BOOK" AS "mainBook", a."CO_BOOK" AS "coBook",
@@ -200,7 +228,7 @@ export function movementsQuery(
   COALESCE(a."ITM_PCS", 0)::float8 AS pcs, COALESCE(a."ITM_GWT", 0)::float8 AS gwt, COALESCE(a."ITM_NWT", 0)::float8 AS nwt,
   (CASE WHEN a."ITM_SIGN" = '+' THEN COALESCE(a."KR_FINE", 0) ELSE COALESCE(a."ITM_FINE", 0) END)::float8 AS fine,
   CASE WHEN a."ITM_SIGN" = '+' THEN '+' ELSE '-' END AS sign
-FROM "MAIN_STOCK" a ${ITEM_JOIN} ${spec.keyJoins}
+FROM ${rows} a ${ITEM_JOIN} ${spec.keyJoins}
 LEFT JOIN LATERAL (SELECT "BOOK_SNAME","MAIN_BOOK" FROM "BOOK_DATA" x WHERE x."CO_CODE" = a."CO_CODE" AND x."CO_BOOK" = a."CO_BOOK"
    ORDER BY (x."LC_CODE" = a."LC_CODE") DESC NULLS LAST LIMIT 1) bd ON true
 LEFT JOIN LATERAL (SELECT "AC_NAME" FROM "AC_MAST" x WHERE x."CO_CODE" = a."CO_CODE" AND x."AC_CODE" = a."AC_CODE" LIMIT 1) ac ON true

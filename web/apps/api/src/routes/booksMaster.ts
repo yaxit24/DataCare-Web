@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { CrmRouteHelpers } from './crm.js';
+import { requestedRows } from '../modules/masters/lookup.js';
 import {
   BookNotFoundError,
   BookVersionConflictError,
@@ -73,7 +74,7 @@ export function registerBooksMasterRoutes(
   app.get('/masters/books-master/accounts', auth as any, async (req, reply) => {
     if (!guard(req, reply, 'view')) return;
     const q = (req.query as any) ?? {};
-    return run(reply, 200, () => bookAccounts(prisma, scope(req), q.q, Number(q.limit) || 200));
+    return run(reply, 200, () => bookAccounts(prisma, scope(req), q.q, requestedRows(q, 200)));
   });
   app.get('/masters/books-master/:code', auth as any, async (req, reply) => {
     if (!guard(req, reply, 'view')) return;

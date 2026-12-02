@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { CrmRouteHelpers } from './crm.js';
+import { requestedRows } from '../modules/masters/lookup.js';
 import {
   GroupVersionConflictError,
   deleteGroup,
@@ -66,14 +67,14 @@ export function registerGroupMasterRoutes(
     const q = (req.query as any) ?? {};
     const kind = q.kind === 'purchase' ? 'purchase' : 'sale';
     return run(reply, 200, () =>
-      groupAccounts(prisma, scope(req), kind, String(q.q ?? ''), Number(q.limit) || 20),
+      groupAccounts(prisma, scope(req), kind, String(q.q ?? ''), requestedRows(q)),
     );
   });
   app.get('/masters/group-master/trade-types', auth as any, async (req, reply) => {
     if (!guard(req, reply, 'view')) return;
     const q = (req.query as any) ?? {};
     return run(reply, 200, () =>
-      groupTradeTypes(prisma, scope(req), String(q.q ?? ''), Number(q.limit) || 20),
+      groupTradeTypes(prisma, scope(req), String(q.q ?? ''), requestedRows(q)),
     );
   });
   app.get('/masters/group-master/:code', auth as any, async (req, reply) => {

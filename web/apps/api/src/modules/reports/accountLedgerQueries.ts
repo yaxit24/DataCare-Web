@@ -30,8 +30,9 @@ import {
 /**
  * The four Account Ledger datasets (desktop RP_LEDR). Each opens no transaction of its own — the
  * orchestrator in accountLedgerReport.ts runs them inside one tenant-scoped snapshot read. Every value
- * is a positional bind; a query never narrows tenant/company/location/year (business scope is the
- * session's). See accountLedgerShared.ts for the sign conventions and the desktop citations.
+ * is a positional bind; a query never narrows tenant/company/location (business scope is the session's), and
+ * the session year narrows only the accounts Balance TrFr does not carry (acDataScope, B126). See accountLedgerShared.ts
+ * for the sign conventions and the desktop citations.
  */
 
 export async function summaryDataset(

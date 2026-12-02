@@ -24,8 +24,8 @@ source of truth — if they differ, the plan wins.
 
 | ID | Item | Evidence | Size | Lane |
 |---|---|---|---|---|
-|  [ ] G45 | Data Refresh | Account families still missing: Sales Return, Purchase Return, Sales Order + order adjust, Schm/Schm_Adj, Oth_Purc, Labour, Tag_Split, Stk_InOut, OldSale, Approval, Wholesale, Order Cancel (each: shared builder + check + DB suite + replay) | L    | WP-D1, WP-D2 |
-|  [ ] G46 | Data Refresh | Apply for Purchase (replay clean) and Sales (money identical; keys rewritten per D10)                                                                                                                                                           | S    | WP-D1        |
+|  [ ] G45 | Data Refresh | Account families still missing: Sales Return, Purchase Return, Sales Order + order adjust, Schm/Schm_Adj, Oth_Purc, Labour, Tag_Split, Stk_InOut, OldSale, Approval, Wholesale, Order Cancel (each: shared builder + check + DB suite + replay) *(WP-D1: Purchase Return and Sales Return check only — preview, no Apply, B42/B43; real year 1 Dec: 0 purchase returns, 1 sales return unverified, 0 differ. The rest are WP-D2 and later.)* | L    | WP-D1, WP-D2 |
+|  [x] G46 | Data Refresh | Apply for Purchase (replay clean) and Sales (money identical; keys rewritten per D10) *(WP-D1; real-year replay rerun 1 Dec on Windows: Purchase 45 match, 6 unverified, 0 differ; Sales 189 differ in keys only, `sales-money.mjs` 189 same money)* | S    | WP-D1        |
 
 Items marked `[x]` are already settled (kept for context). Ignore them.
 

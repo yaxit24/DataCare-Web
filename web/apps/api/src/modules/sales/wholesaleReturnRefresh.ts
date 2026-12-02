@@ -30,7 +30,7 @@ export const WHOLESALE_RETURN_REFRESH_VERSION_TABLES = [
  * Data Refresh > Account for Wh Sales Return (preview only). AcRefresh rebuilds WH RTN vouchers with
  * Wh_Sales_Rtn_Ledr and Wh_Sales_Rtn_Rojmel and no GST builder (MS_UPDATE.cs:2626-2628). The expected rows are
  * derived here statement by statement from those two routines, NOT from the web writer: the writer
- * (wholesaleSaleReturn.ts) posts the item, labour and other legs on the wrong side (B42), so a voucher it saved is
+ * (wholesaleSaleReturn.ts) posts the item, labour and other legs on the wrong side (B44), so a voucher it saved is
  * reported `differs` until the writer is fixed (WP-T4F), and a desktop-saved voucher checks `match`.
  *
  * Ledger, Ac_Ledr.cs:780-839: `RATE_CUT_DATA A LEFT JOIN BOOK_DETL B ON CO_CODE, LC_CODE, CO_BOOK` with
