@@ -376,7 +376,7 @@ databaseDescribe('WP-27 Sales Return residuals (writer)', () => {
       LINE_R,
     ]);
     const [h] = await rows<{ chq: number; bank: string }>(
-      `SELECT "CHQ_AMT"::float chq,"BANK_AC" bank FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='SRT' AND "VCH_NO"=$2`,
+      `SELECT "RTN_CHQ_AMT"::float chq,"BANK_AC" bank FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='SRT' AND "VCH_NO"=$2`,
       TENANT,
       String(saved.vchNo).padStart(5, '0'),
     );
@@ -400,6 +400,87 @@ databaseDescribe('WP-27 Sales Return residuals (writer)', () => {
       () => createSaleReturn(runtime, input({ vchDate: '2025-04-02' }), [LINE_R]),
       'You Cant Save Entry Because Voucher Date Not In Current Year... Please Change Date...',
     );
+  });
+
+  it('B04 sales-return.header.return-columns: the return side is in RTN_*, the sale side is 0 (TR_SALE_RTN.cs:12623-12809)', async () => {
+    // Line R: net 63,609, tax 1,908.27, total 65,517 (header comment). Refund: cash 1,000, cheque 500, kasar 17.
+    // RTN_BILL_OS = MSG2_TOTAL[8,3] = total - cash - cheque - card - kasar = 65,517 - 1,000 - 500 - 17 = 64,000
+    // (TR_SALE_RTN.cs:16407). The sale side ("Received", column 4) is empty on a return-only voucher (:16391-16428).
+    const saved = await createSaleReturn(
+      runtime,
+      input({ cashAmt: 1000, chequeAmt: 500, bankAc: 'BANK1', kasar: 17 }),
+      [LINE_R],
+    );
+    const [h] = await rows<Record<string, number>>(
+      `SELECT "NET_AMT"::float net,"TOT_AMT"::float tot,"CASH_AMT"::float cash,"CHQ_AMT"::float chq,
+              "CARD_AMT"::float card,"KASAR_AMT"::float kasar,"BILL_OS"::float os,
+              "RTN_NET_AMT"::float rtn_net,"RTN_TOT_AMT"::float rtn_tot,"RTN_CASH_AMT"::float rtn_cash,
+              "RTN_CHQ_AMT"::float rtn_chq,"RTN_CARD_AMT"::float rtn_card,"RTN_KASAR_AMT"::float rtn_kasar,
+              "RTN_BILL_OS"::float rtn_os,"TAX_AMT"::float tax,"CGST_TAX"::float cgst,"SGST_TAX"::float sgst
+         FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='SRT' AND "VCH_NO"=$2`,
+      TENANT,
+      String(saved.vchNo).padStart(5, '0'),
+    );
+    expect(h).toEqual({
+      net: 0,
+      tot: 0,
+      cash: 0,
+      chq: 0,
+      card: 0,
+      kasar: 0,
+      os: 0,
+      rtn_net: 63609,
+      rtn_tot: 65517,
+      rtn_cash: 1000,
+      rtn_chq: 500,
+      rtn_card: 0,
+      rtn_kasar: 17,
+      rtn_os: 64000,
+      tax: 1908.27,
+      cgst: 954.135,
+      sgst: 954.135,
+    });
+    // The reopened voucher reads the refund back from RTN_* (TR_SALE_RTN.cs:10128-10138).
+    const reopened: any = await getSaleReturn(runtime, scope('SRT'), saved.vchNo);
+    expect(reopened).toMatchObject({
+      cashAmt: 1000,
+      chequeAmt: 500,
+      kasar: 17,
+      totals: { net: 63609, tax: 1908.27, total: 65517 },
+    });
+  });
+
+  it('B22 sales-return.bill-os.none-on-return-only: no BILL_OS_DATA row (TR_SALE_RTN.cs:13194-13220 writes one only for the Received side)', async () => {
+    // The desktop writes BILL_OS_DATA for a party other than 00045 only when MSG2_TOTAL[3,4] <> 0 (:13219):
+    // column 4 is "Received" (:15918), the sale side of an exchange, which BILL_TOTAL fills only when the sold value
+    // exceeds the returned value (:16388-16394). A return-only voucher leaves it 0, so no outstanding row is written,
+    // whatever the return total or the refund.
+    for (const extra of [{}, { cashAmt: 1000 }]) {
+      const saved = await createSaleReturn(runtime, input(extra), [LINE_R]);
+      const outstanding = await rows(
+        `SELECT 1 FROM "BILL_OS_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='SRT' AND "VCH_NO"=$2`,
+        TENANT,
+        String(saved.vchNo).padStart(5, '0'),
+      );
+      expect(outstanding).toHaveLength(0);
+    }
+  });
+
+  it('B16 sales-return.refusal.counter-mandatory: with COUNTER_STK=Y a received line needs its counter (TR_SALE_RTN.cs:12321-12347)', async () => {
+    await sql(
+      `INSERT INTO "CO_SET_NEW"(tenant_id,"CO_CODE","COUNTER_STK") VALUES ($1,$2,'Y')`,
+      TENANT,
+      CO,
+    );
+    await expectRefusedWithoutWrite(
+      () => createSaleReturn(runtime, input(), [LINE_R]),
+      /^Please Insert Tag Entry Counter Code and Try Because It is Mandatory\.\.\.$/,
+    );
+    const saved = await createSaleReturn(runtime, input(), [{ ...LINE_R, tblCode: '01' }]);
+    expect(saved.vchNo).toBe(8);
+    // With the setting off (blank becomes 'N', MS_OPNCOMP.cs:1026) the same line saves without a counter.
+    await sql(`UPDATE "CO_SET_NEW" SET "COUNTER_STK"='N' WHERE tenant_id=$1`, TENANT);
+    await expect(createSaleReturn(runtime, input(), [LINE_R])).resolves.toMatchObject({ vchNo: 9 });
   });
 
   it('sales-return.refusal.lock-date: on the lock date is refused with the desktop text', async () => {
@@ -431,7 +512,7 @@ databaseDescribe('WP-27 Sales Return residuals (writer)', () => {
     );
     expect(line).toEqual({ nwt: 9, amt: 55111, lbr: 2138, net: 57249 });
     const [head] = await rows<Record<string, unknown>>(
-      `SELECT "TAX_AMT"::float tax,"TOT_AMT"::float tot,"MAIN_USER" usr
+      `SELECT "TAX_AMT"::float tax,"RTN_TOT_AMT"::float tot,"MAIN_USER" usr
          FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='SRT' AND "VCH_NO"='00008'`,
       TENANT,
     );
@@ -443,12 +524,14 @@ databaseDescribe('WP-27 Sales Return residuals (writer)', () => {
       TENANT,
     );
     const byColumn = Object.fromEntries(audit.map((r) => [r.col, r]));
-    expect(byColumn.NET_AMT).toMatchObject({ old: '63609', new: '57249' });
+    // B04: the return side is logged under RTN_* (TR_SALE_RTN.cs:12707, :12789); the sale side stays 0.
+    expect(byColumn.RTN_NET_AMT).toMatchObject({ old: '63609', new: '57249' });
     expect(byColumn.TAX_AMT).toMatchObject({ old: '1908.27', new: '1717.47' });
-    expect(byColumn.TOT_AMT).toMatchObject({ old: '65517', new: '58966' });
+    expect(byColumn.RTN_TOT_AMT).toMatchObject({ old: '65517', new: '58966' });
+    expect(byColumn.RTN_BILL_OS).toMatchObject({ old: '65517', new: '58966' });
     for (const row of audit)
       expect(row).toMatchObject({ usr: 'return-owner', editor: 'editor', chk: 'N' });
-    for (const unchanged of ['AC_CODE', 'VCH_DATE', 'MAIN_USER', 'HD_VCH_NO'])
+    for (const unchanged of ['AC_CODE', 'VCH_DATE', 'MAIN_USER', 'HD_VCH_NO', 'NET_AMT', 'TOT_AMT'])
       expect(byColumn[unchanged]).toBeUndefined();
   });
 

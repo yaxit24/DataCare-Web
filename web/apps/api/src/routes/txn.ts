@@ -167,7 +167,6 @@ import {
   outstanding,
 } from '../modules/dhrn/dhrn.js';
 import { fineInout, deleteFineInout } from '../modules/inout/fineInout.js';
-import { restoreCompany } from '../modules/ops/backup.js';
 import type { MetricsRegistry } from '../modules/ops/metrics.js';
 import { BALANCE_SCHEMA, balanceFor } from '../modules/finance/acBalance.js';
 import { bankReconList, bankReconClear } from '../modules/finance/bankRecon.js';
@@ -228,6 +227,7 @@ import {
   tagOpeningSetDefaultLabelFile,
   tagOpeningSetup,
 } from '../modules/stock/tagOpeningPrint.js';
+import { registerTagOpeningRoutes } from './tagOpening.js';
 import { registerVoucherNavigationRoutes } from './voucherNavigation.js';
 import { getContra } from '../modules/finance/contra.js';
 import { registerContraRoutes } from './contra.js';
@@ -255,6 +255,7 @@ import { registerAccountLedgerRoutes } from './accountLedger.js';
 import { registerHuidReportRoutes } from './huidReport.js';
 import { registerTagStockRoutes } from './tagStock.js';
 import { registerDataImportRoutes } from './dataImport.js';
+import { registerBackupRestoreRoutes } from './backupRestore.js';
 import { registerApprovalRoutes } from './approval.js';
 import { VoucherVersionConflictError, requiredVersion } from '../modules/vouchers/version.js';
 import { listYears, createYear, carryForwardOpenings } from '../modules/masters/year.js';
@@ -1104,6 +1105,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
   registerCrmRoutes(app, extraRouteHelpers);
   registerCashBankGridRoutes(app, { ...extraRouteHelpers, documentScope });
   registerLoanInterestRoutes(app, extraRouteHelpers);
+  registerTagOpeningRoutes(app, extraRouteHelpers);
   registerVoucherNavigationRoutes(app, extraRouteHelpers);
   registerPartyOpeningRoutes(app, extraRouteHelpers, formMutationCapabilities);
   registerFineJvRoutes(app, extraRouteHelpers);
@@ -4420,12 +4422,11 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
     return sendPdf(reply, html, slug);
   };
 
-  // The desktop Ledger Report (RP_LEDR): account summary, per-voucher / per-ledger-key drill-down,
-  // debit ageing, and its Excel/CSV/PDF outputs. The resolver feeds the screen and every export from
-  // one path. Registered here (not with the other plugins above) because it needs `sendReportPdf`.
-  registerAccountLedgerRoutes(app, { prisma, auth, guard, readScope, sendReportPdf });
-  // RP_HUID report, exports, defaults and voucher zoom.
+  // RP_HUID report, exports, defaults and voucher zoom; the Ledger Report (RP_LEDR) shares the same helpers.
   const huidHelpers = { readScope, sendReportPdf, mayRead: mayReadForm };
+  // The desktop Ledger Report (RP_LEDR): account summary, per-voucher / per-ledger-key drill-down,
+  // debit ageing, voucher zoom, and its Excel/CSV/PDF outputs; one resolver feeds the screen and every export.
+  registerAccountLedgerRoutes(app, { prisma, auth, guard, ...huidHelpers });
   registerHuidReportRoutes(app, { prisma, auth, guard, ...huidHelpers });
   registerRpAllReportRoutes(app, { prisma, auth, guard, readScope }); // WP-11 Sales Report (RP_ALL)
   registerPurchaseReportRoutes(app, {
@@ -4566,6 +4567,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
   // shared transaction route file has a frozen size ceiling.
   registerDataRepairRoutes(app, { prisma, auth, guard, sess, run });
   registerDataImportRoutes(app, { prisma, auth, guard, sess }); // Other → Data Import (UT_IMPORT Lite Soft)
+  registerBackupRestoreRoutes(app, { prisma, auth, requireAuth, guard, sess }); // Company → Data Backup, Restore (UT_BKP, B12)
   app.post('/admin/companies/:coCode/provision', auth, async (req, reply) => {
     if (!guard(req, reply, 'delete')) return; // admin-gate
     const s = sess(req);
@@ -4575,19 +4577,6 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
         coName: b.coName,
         lcCode: b.lcCode ?? s.lcCode,
       }),
-    );
-  });
-  app.post('/backup/restore', auth, async (req, reply) => {
-    if (!guard(req, reply, 'delete')) return; // admin-gate — HIGH-RISK: replaces this tenant's company data
-    if (containMutation(reply, 'logical-restore')) return;
-    const b = body(req);
-    return run(reply, 200, () =>
-      restoreCompany(
-        prisma,
-        { tenantId: sess(req).tenantId, companyCode: sess(req).coCode },
-        b.doc ?? b,
-        { mode: 'replace' },
-      ),
     );
   });
   app.get('/utilities/vch-renumber/preview', auth, async (req) => {
@@ -4792,6 +4781,9 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
     mainUser: sess(req).sub,
     vchDate: b.vchDate,
     stockItCode: b.stockItCode,
+    requestedVchNo: b.vchNo == null ? undefined : String(b.vchNo),
+    empCode: b.empCode,
+    vchDesc: b.vchDesc,
     lotNo: b.lotNo,
     lotTouch: b.lotTouch,
     lotWestPrc: b.lotWestPrc,

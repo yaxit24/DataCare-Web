@@ -141,6 +141,8 @@ export interface BookSlotRow {
   mainBook: string;
   dataType: string;
   bookType: string;
+  /** BOOK_DETL.BOOK_INOUT of the slot row (the desktop builders join on it, e.g. Ac_Ledr.cs:782). */
+  bookInout: string;
 }
 
 /**
@@ -155,7 +157,7 @@ export async function resolveBookSlotRowsTx(
   role: PostingAccountRole,
 ): Promise<Map<number, BookSlotRow>> {
   const rows: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
-    `SELECT "SR_NO","AC_CODE","BOOK_SNAME","MAIN_BOOK","DATA_TYPE","BOOK_TYPE" FROM "BOOK_DETL"
+    `SELECT "SR_NO","AC_CODE","BOOK_SNAME","MAIN_BOOK","DATA_TYPE","BOOK_TYPE","BOOK_INOUT" FROM "BOOK_DETL"
       WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_BOOK"=$4 ORDER BY "SR_NO",row_id`,
     scope.tenantId,
     scope.coCode,
@@ -178,6 +180,7 @@ export async function resolveBookSlotRowsTx(
       mainBook: clean(row.MAIN_BOOK),
       dataType: clean(row.DATA_TYPE),
       bookType: clean(row.BOOK_TYPE),
+      bookInout: clean(row.BOOK_INOUT),
     });
   }
   return slots;
