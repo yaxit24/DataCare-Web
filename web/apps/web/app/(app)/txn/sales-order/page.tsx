@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { get, postCommand, put, del, ApiError } from '../../../../lib/api';
 import { useIdempotencyKey } from '../../../../lib/idempotencyKey';
 import { LookupPicker, PartyPicker } from '../../../../components/LookupPicker';
-import { BookSelect } from '../../../../components/BookSelect';
+import { BookSelect, type ScopeBook } from '../../../../components/BookSelect';
 import { useBusinessScope, useEditionCode } from '../../../../components/BusinessScope';
 import { userRequestOffered } from '../../../../lib/userRequestGate';
 import SubDetailGrid, {
@@ -201,6 +201,19 @@ export default function SalesOrderPage() {
     headerDirty.current.add(k);
     setF((x) => ({ ...x, [k]: v }));
   };
+  // B210, TR_SALE_ORD.cs:8462-8477, :11054-11059: only a 'T' book opens with the company tax; any other book's
+  // order is TAX FREE, 0.00, code 00, unless the operator types a tax.
+  const [orderBooks, setOrderBooks] = useState<ScopeBook[]>([]);
+  const [formEpoch, setFormEpoch] = useState(0);
+  const bookType = String(orderBooks.find((b) => b.CO_BOOK === coBook)?.BOOK_TYPE ?? '')
+    .trim()
+    .toUpperCase();
+  useEffect(() => {
+    if (selected || !coBook || !orderBooks.length || headerDirty.current.has('taxRatePct')) return;
+    const taxed = bookType === 'T';
+    setF((x) => ({ ...x, taxRatePct: taxed ? blankOrderHeader().taxRatePct : '0' }));
+    setHeader((h) => ({ ...h, taxCode: taxed ? (h.taxCode ?? '') : '00' }));
+  }, [selected, coBook, orderBooks, bookType, formEpoch]);
   const setRow = (i: number, k: keyof Row, v: string) =>
     setRows((rs) => rs.map((r, j) => (j === i ? setSalesOrderCell(r, k, v) : r)));
   const priorLabourCell = useRef<Record<string, Row>>({});
@@ -237,6 +250,7 @@ export default function SalesOrderPage() {
     setDesignPreview(null);
     setF(blankOrderHeader());
     setHeader({});
+    setFormEpoch((n) => n + 1);
     setUpiRows([]);
     setOldMetalRows([]);
     setRows([blank(1)]);
@@ -534,6 +548,7 @@ export default function SalesOrderPage() {
               value={coBook}
               onChange={setCoBook}
               mainBooks={['SALES ORDER']}
+              onBooks={setOrderBooks}
               disabled={busy}
             />
           </div>
@@ -630,9 +645,10 @@ export default function SalesOrderPage() {
                   ariaLabel="Customer account"
                   value={f.acCode}
                   onChange={(v) => set('acCode', v)}
-                  onPick={(r) => {
-                    if (!f.acName) set('acName', String(r.name || ''));
-                  }}
+                  // B212, TR_SALE_ORD.cs:10505-10509: a code typed and entered is looked up, and a changed code
+                  // replaces the name with the account's.
+                  resolveTypedCode
+                  onPick={(r) => set('acName', String(r.name || ''))}
                 />
               </div>
               <div className="field">

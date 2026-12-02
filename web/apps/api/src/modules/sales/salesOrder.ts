@@ -33,7 +33,7 @@ import { SaleValidationError } from './sales.js';
 import * as pricing from './salesOrderPricing.js';
 import * as tenders from './salesOrderTender.js';
 import * as oldMetal from './salesOrderOldMetal.js';
-import { orderEditDatesTx, assertOrderSaveTx } from './salesOrderSaveChecks.js';
+import { orderEditDatesTx, assertOrderSaveTx, orderAcNameTx } from './salesOrderSaveChecks.js';
 import * as rateCut from './salesOrderRateCutPosting.js';
 import { orderStockWrites } from './salesOrderStock.js';
 import * as orderTags from './salesOrderTags.js';
@@ -839,6 +839,7 @@ function prepareSalesOrderCreate(input: SalesOrderInput, lifecycle?: OrderWriteC
     const lockWaived = // G07: the desktop's flag (salesOrderSaveChecks.ts)
       mode.mainBook === 'SALES ORDER' &&
       (await assertOrderSaveTx(tx, input, book.coBook, tender.cash, requestedDate, !lifecycle));
+    const acName = await orderAcNameTx(tx, input.scope, input.acCode, input.acName); // B212
     const configuration = await orderLabourConfigurationTx(tx, input.scope);
     const policy = await pricing.orderPricingPolicyTx(tx, input.scope, mode.mainBook, {
       includesGhat: configuration.labourIncludesGhat,
@@ -1018,7 +1019,7 @@ function prepareSalesOrderCreate(input: SalesOrderInput, lifecycle?: OrderWriteC
         // The typed box (TR_SALE_ORD.cs:9115, TR_TOUR_ORD.cs:7286): blank when new, reloaded on edit (:8543).
         BILL_NO: input.billNo ?? lifecycle?.previousHeader?.BILL_NO ?? '',
         AC_CODE: input.acCode,
-        AC_NAME: input.acName ?? null,
+        AC_NAME: acName,
         NET_AMT: totals.taxable,
         TAX_PRC: input.taxRatePct,
         TAX_AMT: totals.tax,

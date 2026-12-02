@@ -77,7 +77,8 @@ const LINE = { itCode: 'GLD01', pcs: 1, grossWt: 10, netWt: 10, touch: 91.6, rat
     await exec(
       `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GST_TYPE","AC_GR","AMT_LIMIT")
        VALUES ($1,'01','01','CUST01','LOCAL CUSTOMER','L','10',NULL),($1,'01','01','CUST02','LIMITED CUSTOMER','L','10',50000),
-              ($1,'01','01','CUST03','ORDER CASH CUSTOMER','L','10',NULL),($1,'01','01','CUST04','STOCK CUSTOMER','L','10',NULL)`,
+              ($1,'01','01','CUST03','ORDER CASH CUSTOMER','L','10',NULL),($1,'01','01','CUST04','STOCK CUSTOMER','L','10',NULL),
+              ($1,'01','01','CUST05','ITEM CUSTOMER','L','10',NULL)`,
       tenantId,
     );
     await exec(
@@ -410,6 +411,41 @@ const LINE = { itCode: 'GLD01', pcs: 1, grossWt: 10, netWt: 10, touch: 91.6, rat
     );
   });
 
+  it('B212: a Sales Order saved with a blank Customer Name stores the account name (TR_SALE_ORD.cs:9118, :10505-10509)', async () => {
+    const order = (acName: string) => ({
+      acCode: 'CUST04',
+      acName,
+      vchDate: DAY,
+      taxRatePct: 0,
+      lines: [
+        {
+          itCode: 'GLD01',
+          designImageId: 'N',
+          pcs: 1,
+          grossWt: 2,
+          netWt: 2,
+          touch: 91.6,
+          rate: 6000,
+          components: [],
+        },
+      ],
+    });
+    const name = async (vchNo: number) =>
+      (
+        await rows<{ n: string | null }>(
+          `SELECT "AC_NAME" n FROM "SL_ORD_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='SOR' AND "VCH_NO"=$2`,
+          String(vchNo).padStart(5, '0'),
+        )
+      )[0]?.n;
+    const blank = await call('POST', '/sales-orders?coBook=SOR', order(''));
+    expect(blank.statusCode, blank.body).toBe(201);
+    expect(await name(blank.json().vchNo)).toBe('STOCK CUSTOMER');
+    // A typed name is the box's text, as the desktop saves it.
+    const typed = await call('POST', '/sales-orders?coBook=SOR', order('WALK IN NAME'));
+    expect(typed.statusCode, typed.body).toBe(201);
+    expect(await name(typed.json().vchNo)).toBe('WALK IN NAME');
+  });
+
   it('G07: a Sales Order whose cash passes CASH_LIMIT is refused with the desktop text', async () => {
     await exec(`UPDATE "CO_SET" SET "CASH_LIMIT"=1000 WHERE tenant_id=$1`, tenantId);
     try {
@@ -471,6 +507,36 @@ const LINE = { itCode: 'GLD01', pcs: 1, grossWt: 10, netWt: 10, touch: 91.6, rat
     expect(saved.statusCode, saved.body).toBe(201);
     return String(saved.json().vchNo).padStart(5, '0');
   };
+
+  it('B213: a tag-less line saves the item PR_CODE, RATE_TYPE and name as ITM_REMARK (TR_SALE.cs:12830-12833, :15443-15449)', async () => {
+    await exec(
+      `UPDATE "ITEM_MAST" SET "PR_CODE"='OR' WHERE tenant_id=$1 AND "IT_CODE"='GLD01'`,
+      tenantId,
+    );
+    try {
+      const plain = await savedSale({ acCode: 'CUST05', cashAmt: 61800, lines: [LINE] });
+      const typed = await savedSale({
+        acCode: 'CUST05',
+        cashAmt: 61800,
+        lines: [{ ...LINE, prCode: 'XX', remark: 'PRINT NAME' }],
+      });
+      const line = async (vchNo: string) =>
+        (
+          await rows(
+            `SELECT "PR_CODE" pr,"RATE_TYPE" rt,"ITM_REMARK" rm FROM "SL_DETL" WHERE tenant_id=$1 AND "VCH_NO"=$2 AND "CO_BOOK"='SL'`,
+            vchNo,
+          )
+        )[0];
+      expect(await line(plain)).toEqual({ pr: 'OR', rt: 'G', rm: 'GOLD 22K ORNAMENT' });
+      // Values the grid carries win, as the desktop saves the cells.
+      expect(await line(typed)).toEqual({ pr: 'XX', rt: 'G', rm: 'PRINT NAME' });
+    } finally {
+      await exec(
+        `UPDATE "ITEM_MAST" SET "PR_CODE"=NULL WHERE tenant_id=$1 AND "IT_CODE"='GLD01'`,
+        tenantId,
+      );
+    }
+  });
 
   it('B128: a bill discount leaves TAX_DATA.NET_AMT before the discount and spreads tax and discount on the lines', async () => {
     // Lines 10 g and 5 g x 6,000 = 60,000 + 30,000 = 90,000; discount 1,000; tax 3% of 89,000 = 2,670, half 1,335.

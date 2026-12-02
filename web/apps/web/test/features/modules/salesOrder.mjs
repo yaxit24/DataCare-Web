@@ -179,10 +179,13 @@ async function trySave(page, label = 'Save Sales Order') {
 }
 async function enterOrder(
   page,
-  { customer = PARTIES.local.code, lines = [LINE_W], advance, date } = {},
+  { customer = PARTIES.local.code, lines = [LINE_W], advance, date, tax = '3' } = {},
 ) {
   await openOrder(page);
   if (date) await page.getByLabel('Order date', { exact: true }).fill(date);
+  // The provisioned SOR book is not a 'T' book, so an order opens tax-free (B210); these cases type 3%, as the
+  // operator may (TR_SALE_ORD.cs:11054-11059 offers the tax list).
+  if (tax != null) await page.locator('#sales-order-tax').fill(tax);
   if (customer) await pickCustomer(page, customer);
   for (const [i, line] of lines.entries()) {
     if (i) await page.getByRole('button', { name: '+ Add line', exact: true }).click();
@@ -1670,6 +1673,66 @@ export const salesOrder = {
           expected: { date },
           database: { before, header: h },
           downstream: { saved: vchNo },
+        };
+      },
+    ),
+
+    C(
+      'wp-t3.tax-free-book',
+      'T05',
+      'mutation',
+      'B210, TR_SALE_ORD.cs:8462-8477, :11054-11059, :9120: an order on a book whose BOOK_TYPE is not T opens with no tax and saves TAX FREE, 0, code 00',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await enterOrder(page, { tax: null });
+        const shown = await page.locator('#sales-order-tax').inputValue();
+        const response = await save(page);
+        assert.equal(response.status(), 201, await response.text());
+        const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+        const [h] = await ctx.rows(
+          `SELECT "TAX_PRC"::float pct,"TAX_AMT"::float tax,"TAX_CODE" code,"NET_AMT"::float net,"TOT_AMT"::float tot
+             FROM "SL_ORD_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        assert.equal(shown, '0');
+        assert.deepEqual(h, { pct: 0, tax: 0, code: '00', net: EXPECT_W.line, tot: EXPECT_W.line });
+        return {
+          observation: `Tax % ${shown}; saved ${vchNo} ${JSON.stringify(h)}`,
+          expected: { pct: 0, tax: 0, code: '00', total: EXPECT_W.line },
+          database: { header: h },
+          downstream: { orderTotal: h.tot },
+        };
+      },
+    ),
+
+    C(
+      'wp-t3.customer-name-from-code',
+      'T04',
+      'read-only',
+      'B212, TR_SALE_ORD.cs:10505-10509: a customer code typed and entered fills Customer Name from AC_MAST, and another code replaces it',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await openOrder(page);
+        const customer = page.getByLabel('Customer account', { exact: true });
+        const name = page.locator('#sales-order-customer-name');
+        const nameIs = async (want) => {
+          for (let i = 0; i < 50 && (await name.inputValue()) !== want; i++)
+            await page.waitForTimeout(100);
+          return name.inputValue();
+        };
+        // Typed in full and entered at once, before any list opens: the code is resolved exactly.
+        await customer.fill(PARTIES.local.code);
+        await customer.press('Enter');
+        const first = await nameIs(PARTIES.local.name);
+        await customer.fill(PARTIES.bank.code);
+        await customer.press('Enter');
+        const second = await nameIs(PARTIES.bank.name);
+        assert.deepEqual([first, second], [PARTIES.local.name, PARTIES.bank.name]);
+        return {
+          observation: `names ${first} then ${second}`,
+          expected: [PARTIES.local.name, PARTIES.bank.name],
         };
       },
     ),

@@ -752,9 +752,13 @@ async function writeSaleTx(
   // The Rojmel's IT_DESC carries the item NAME (Ac_Rojmel.Sales_Rojmel selects C.IT_NAME); all 245 real
   // sale metal rows have it populated.
   const nameByItem: Record<string, string> = {};
+  // B213: the item pick fills grid cells 61 PR_CODE and 58 RATE_TYPE from ITEM_MAST (TR_SALE.cs:12830-12833).
+  const masterByItem: Record<string, { pr: string; rt: string }> = {};
+  const itemKey = (l: { itCode?: unknown }) => String(l.itCode ?? '').trim();
   if (itCodes.length) {
     const rows: any[] = await tx.$queryRawUnsafe(
-      `SELECT i."IT_CODE" ic, i."IT_TYPE" metal, i."IT_NAME" iname, g."SALE_AC" sac FROM "ITEM_MAST" i
+      `SELECT i."IT_CODE" ic, i."IT_TYPE" metal, i."IT_NAME" iname, i."PR_CODE" pr, i."RATE_TYPE" rt,
+              g."SALE_AC" sac FROM "ITEM_MAST" i
          LEFT JOIN "GROUP_MAST" g ON g.tenant_id=i.tenant_id
           AND g."CO_CODE"=i."CO_CODE" AND g."GR_CODE"=i."GR_CODE"
          WHERE i.tenant_id=$1 AND i."CO_CODE"=$2 AND i."IT_CODE"::text = ANY($3::text[])`,
@@ -779,6 +783,7 @@ async function writeSaleTx(
       if (account) saleAcByItem[item] = account;
       metalByItem[item] = metal;
       nameByItem[item] = r.iname != null ? String(r.iname) : '';
+      masterByItem[item] = { pr: String(r.pr ?? '').trim(), rt: String(r.rt ?? '').trim() };
     }
     const missingItems = itCodes.filter((item) => !metalByItem[item]);
     if (missingItems.length) {
@@ -1263,9 +1268,11 @@ async function writeSaleTx(
       KR_FINE: c.in.karigarFine != null ? num(c.in.karigarFine) : num(tagStock?.KR_FINE),
       TAG_COST: num(c.in.tagCost),
       KR_NAME: c.in.karigarName ?? '',
-      RATE_TYPE: c.in.rateType ?? '',
-      PR_CODE: c.in.prCode ?? '',
-      ITM_REMARK: c.in.remark ?? '',
+      // B213: a line without its own values saves the item's (:15443-15449); the Print Name box (cell 75,
+      // tItDesc) holds the item name unless typed (:13052, :19663).
+      RATE_TYPE: c.in.rateType || masterByItem[itemKey(c.in)]?.rt || '',
+      PR_CODE: c.in.prCode || masterByItem[itemKey(c.in)]?.pr || '',
+      ITM_REMARK: c.in.remark || nameByItem[itemKey(c.in)] || '',
       ISU_NO: c.in.isuNo ?? '',
       ISU_LC_CODE: input.scope.lcCode,
       ISU_YRCD: c.in.isuYrcd ?? '',

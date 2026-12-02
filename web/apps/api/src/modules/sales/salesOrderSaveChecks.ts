@@ -64,6 +64,27 @@ async function priorYearLockWaivedTx(
  * saved and the new date. The desktop's Yes waives the lock for the new date (`&& !flag`); the saved date stays checked,
  * as the web refuses to move a voucher out of a locked period. A Tour Order has no year question.
  */
+/**
+ * B212: SL_ORD_DATA.AC_NAME is the Customer Name box (TR_SALE_ORD.cs:9118), which the desktop fills from AC_MAST whenever
+ * the code changes (:10505-10509). A request that leaves the name blank gets the account's name, as the box would show.
+ */
+export async function orderAcNameTx(
+  tx: any,
+  scope: VoucherScope,
+  acCode: string,
+  typed: string | undefined | null,
+): Promise<string | null> {
+  const name = String(typed ?? '').trim();
+  if (name) return name;
+  const rows = (await tx.$queryRawUnsafe(
+    `SELECT "AC_NAME" AS name FROM "AC_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "AC_CODE"=$3 LIMIT 1`,
+    scope.tenantId,
+    scope.coCode,
+    acCode,
+  )) as Array<{ name: string | null }>;
+  return rows[0]?.name ?? null;
+}
+
 export async function orderEditDatesTx(
   tx: any,
   input: { scope: VoucherScope; priorYearConfirmed?: boolean; orderMainBook?: string },

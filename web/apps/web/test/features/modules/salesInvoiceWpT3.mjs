@@ -612,6 +612,7 @@ export function salesInvoiceWpT3Cases(h) {
           observation: `picked ${JSON.stringify(shown)}; saved ${vchNo} ${JSON.stringify(row)}`,
           expected: { cardAc: PARTIES.bank.code, cardAmt: 1000 },
           database: { row },
+          downstream: { saved: vchNo },
         };
       },
     ),
