@@ -5,6 +5,7 @@
 import { round } from '@datacare/core';
 import type { PurchaseStoneInput } from './purchase.js';
 import { stoneRowIsWritten } from './purchaseBookRules.js';
+import { nextTagNoTx, type VoucherScope } from '../vouchers/numbering.js';
 
 const text = (value: unknown): string => String(value ?? '').trim();
 const num = (value: unknown): number => (value == null ? 0 : Number(value));
@@ -68,4 +69,39 @@ export function purchaseStoneRows(p: {
     KR_NET_AMT: num(stone.karigarNetAmount),
     MAIN_USER: p.mainUser || null, // MainUser :13243
   }));
+}
+
+/**
+ * Each purchased tag receives the desktop VCH_SRNO identity even when TAG_NO is manual. On an EDIT the identity must not
+ * move: a tag already carrying a serial from this voucher keeps it. The persisted map is CONSUMED as it is read, so two
+ * lines naming one tag never share a serial. B06: on a TAG PURCHASE book every line is a tag, and a line with an item
+ * and a blank tag cell takes a new number (TR_PURC_HM.cs:8180-8200); its `in.tagNo` is set to it.
+ */
+export async function allocatePurchaseTagsTx(
+  tx: any,
+  scope: VoucherScope,
+  computed: Array<{ in: { tagNo?: string; itCode?: unknown } }>,
+  opts: { isTagBook: boolean; pad: number; persisted?: Map<string, number> },
+): Promise<Map<number, number>> {
+  const persisted = new Map(opts.persisted ?? []);
+  const serials = new Map<number, number>();
+  for (const [index, c] of computed.entries()) {
+    const prefix = text(c.in.itCode).slice(0, 3);
+    if (opts.isTagBook && !text(c.in.tagNo) && text(c.in.itCode)) {
+      const fresh = await nextTagNoTx(tx, scope, { prefix, pad: opts.pad });
+      c.in = { ...c.in, tagNo: fresh.tagNo };
+      serials.set(index, fresh.srno);
+      continue;
+    }
+    const tagNo = text(c.in.tagNo);
+    if (!tagNo) continue;
+    const reused = persisted.get(tagNo);
+    if (reused != null && reused > 0) {
+      persisted.delete(tagNo);
+      serials.set(index, reused);
+      continue;
+    }
+    serials.set(index, (await nextTagNoTx(tx, scope, { prefix, pad: opts.pad })).srno);
+  }
+  return serials;
 }

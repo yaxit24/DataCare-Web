@@ -137,6 +137,9 @@ const n = (v: string) => Number(v || 0);
 const r3 = (x: number) => Math.round((x + 1e-9) * 1000) / 1000;
 const r2 = (x: number) => Math.round((x + 1e-9) * 100) / 100;
 
+/** TR_PURC.cs:12891, the server's refusal text for a zero-value OLD ITEM SALES save (oldItemSaleGuard.ts). */
+const OLD_ITEM_SALE_QUESTION = 'You Want Save Whout Party fine Value or item Amount Value';
+
 export default function KarigarForm({
   mode,
   label = 'Karigar',
@@ -553,10 +556,21 @@ export default function KarigarForm({
         }
         if (oldItemSales && partyFine.trim()) body.partyFine = n(partyFine);
       }
-      const r =
+      const send = () =>
         lifecycle && loadedVch
-          ? await put(`${ep}/${encodeURIComponent(loadedVch)}`, body)
-          : await post(ep, body);
+          ? put(`${ep}/${encodeURIComponent(loadedVch)}`, body)
+          : post(ep, body);
+      let r: unknown;
+      try {
+        r = await send();
+      } catch (first) {
+        // G03: an OLD ITEM SALES voucher with no party fine and no amount: TR_PURC asks this Yes/No question and
+        // saves on Yes (TR_PURC.cs:12891). The server refuses with the question's text until the request says Yes.
+        const text = first instanceof ApiError ? String(first.body?.message ?? '') : '';
+        if (!oldItemSales || text !== OLD_ITEM_SALE_QUESTION || !window.confirm(text)) throw first;
+        body.confirmNoPartyFine = true;
+        r = await send();
+      }
       setRes(r);
       setLines([blank()]);
       checkBalance();

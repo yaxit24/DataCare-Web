@@ -190,7 +190,8 @@ export function proposedTaxRow(
   const urd = ['043', '044'].includes(String(coBook ?? '').trim());
   if (!isTax || urd) return { code: '', pct: '0' };
   const row = rows.find((r) => r.code === '10');
-  return row ? { code: row.code, pct: String(row.pct) } : { code: '', pct: '3' };
+  // No code 10: the desktop leaves the tax row unfilled (TR_PURC.cs:12045-12058, TR_KR_ISU.cs:4563-4577).
+  return row ? { code: row.code, pct: String(row.pct) } : { code: '', pct: '0' };
 }
 
 /**

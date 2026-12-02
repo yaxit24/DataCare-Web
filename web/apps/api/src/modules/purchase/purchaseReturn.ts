@@ -594,7 +594,8 @@ export async function writePurchaseReturnTx(
     VCH_DATE: vchDate,
     AC_CODE: input.acCode,
     PARTY_NAME: input.acName ?? null,
-    NET_AMT: totals.taxable,
+    // B206: Purc_Rtn_GST copies the pre-discount PR_DATA.NET_AMT beside DISC_AMT (Ac_Tax.cs:242).
+    NET_AMT: totals.net,
     DISC_AMT: totals.discount,
     TOT_AMT: totals.total,
     TAX_SIGN: '+',

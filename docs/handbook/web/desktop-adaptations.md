@@ -369,7 +369,7 @@ double-clicked (`:4663-4666`), stays out of the web.
   so no list of existing tags is offered.
 - **OLD ITEM SALES with no value (G03).** TR_PURC asks "You Want Save Whout Party fine Value or item Amount Value"
   (TR_PURC.cs:12891); the API refuses with that text unless the request carries `confirmNoPartyFine`, which a screen
-  sets after the operator answers Yes. TR_PURC_HM refuses outright (TR_PURC_HM.cs:7769-7771).
+  sets after the operator answers Yes (KarigarForm asks the question and resends). TR_PURC_HM refuses outright (TR_PURC_HM.cs:7769-7771).
 
 ## Contra and Fine Jv: book direction, F1 help, keys and typed text
 
@@ -473,3 +473,7 @@ entry on a T book while the bill has a tax. The deliberate differences:
 - **No list yet.** A new bill holds no tax until the book's list answers (`GET /sales/taxes`); when the list cannot be
   read the page says why and the bill stays without tax. The desktop reads `TAX_MAST` directly in CLEAR_DATA, so it
   has no such state.
+- **Tax % follows the tax code (B113).** On Purchase, Hallmark Purchase and Purchase Rtn the Tax % box shows the rate of
+  the picked tax master and is not typed; a rate with no code would be resolved by rate on the server, which two
+  masters at one rate cannot answer. With no TAX_MAST code 10 a new voucher proposes no tax, as the desktop leaves the
+  row unfilled (TR_PURC.cs:12045-12058, TR_KR_ISU.cs:4563-4577).

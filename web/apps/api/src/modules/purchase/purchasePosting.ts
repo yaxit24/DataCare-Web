@@ -416,6 +416,10 @@ export function purchasePostInput(
     // Every Purc_Ledr leg copies the header's HD_VCH_NO and MAIN_USER (Ac_Ledr.cs:377-476 A.HD_VCH_NO, A.MAIN_USER).
     (line as any).HD_VCH_NO ??= h.HD_VCH_NO;
     (line as any).MAIN_USER ??= h.MAIN_USER;
+    // B208: the voucher-level legs carry A.BILL_NO; the per-line legs (05/08, fine 29-33, STR(A.SR_NO) in the key)
+    // carry '' (Ac_Ledr.cs:377-464 vs :395, :410, :466-470).
+    const perLine = (line as any).legKeySuffix != null || (line as any).legLine != null;
+    if (!perLine && text(h.BILL_NO)) (line as any).BILL_NO ??= String(h.BILL_NO);
     if (line.legType === PURC_LEG.party || line.legType === PURC_LEG.settleCash)
       line.LDR_NAME = supplierName;
   }
@@ -426,7 +430,8 @@ export function purchasePostInput(
     VCH_DATE: h.VCH_DATE,
     AC_CODE: acCode,
     PARTY_NAME: supplierName || null,
-    NET_AMT: taxable,
+    // B206: Purc_GST copies the pre-discount PR_DATA.NET_AMT beside DISC_AMT (Ac_Tax.cs:122, A.NET_AMT,...,A.DISC_AMT).
+    NET_AMT: num(h.NET_AMT),
     DISC_AMT: num(h.DISC_AMT),
     TOT_AMT: billWithTcs,
     TAX_SIGN: '-',

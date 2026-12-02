@@ -72,6 +72,7 @@ export interface PurchaseLine {
   prCode: string;
   rateType: string;
   urdRateType: string;
+  lineTaxPct: string;
   /** Loaded persisted calculations remain authoritative until a derivation input is edited. */
   loadedFineWt?: boolean;
   loadedMetalAmount?: boolean;
@@ -122,6 +123,7 @@ export const blankPurchaseLine = (metal: 'G' | 'S' = 'G'): PurchaseLine => ({
   prCode: '',
   rateType: '',
   urdRateType: '',
+  lineTaxPct: '',
 });
 export const purchaseExtendedLineFields: Array<[keyof PurchaseLine, string]> = [
   ['huid', 'HuId'], // TR_PURC.cs:8741, tag grid column 8
@@ -158,6 +160,8 @@ export const purchaseExtendedLineFields: Array<[keyof PurchaseLine, string]> = [
   ['prCode', 'PR Code'],
   ['rateType', 'Rate Type'],
   ['urdRateType', 'URD Rate Type'],
+  // U25: the line's own TaxPrc cell (TR_PURC.cs:6415 "TaxPrc", saved at :13143), blank unless typed.
+  ['lineTaxPct', 'Line Tax %'],
 ];
 const n = (v: string) => Number(v || 0);
 const str = (v: unknown) => (v == null || Number(v) === 0 ? '' : String(v));
@@ -304,6 +308,7 @@ export function purchaseLineFromView(line: any): PurchaseLine {
     fineCutNetWt: str(line.fineCutNetWt),
     fineCutFine: str(line.fineCutFine),
     prCode: editableString(line.prCode),
+    lineTaxPct: str(line.lineTaxPct),
     source: line,
   };
 }
@@ -362,6 +367,7 @@ export function purchaseLinesBody(lines: PurchaseLine[], stonesFor: (index: numb
         fineCutNetWt: n(l.fineCutNetWt) || undefined,
         fineCutFine: n(l.fineCutFine) || undefined,
         prCode: l.prCode || undefined,
+        lineTaxPct: n(l.lineTaxPct) || undefined,
         rateType: l.rateType || undefined,
         urdRateType: l.urdRateType || undefined,
 

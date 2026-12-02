@@ -310,6 +310,8 @@ const LINE = { itCode: 'GT1', pcs: 1, grossWt: 10, netWt: 10, touch: 75, rate: 6
       ]),
     );
     const idtl = await rows('PR_IDTL', 'PR', vchNo);
+    // tAcCode.Text (TR_PURC.cs:13221): the supplier on every stone row.
+    expect(idtl.map((r) => r.AC_CODE)).toEqual(['SUPT1']);
     expect(idtl.map((r) => [Number(r.SR_NO), Number(r.ISR_NO)])).toEqual([[2, 1]]);
     // Reopen: the line keeps its OLD_SRNO; removing line 1 renumbers SR_NO but not the stones' key.
     const view = (await call('GET', `/purchases/${vchNo}?coBook=PR`)).json();
@@ -409,6 +411,56 @@ const LINE = { itCode: 'GT1', pcs: 1, grossWt: 10, netWt: 10, touch: 75, rate: 6
     } finally {
       await exec(`DELETE FROM "TAX_MAST" WHERE tenant_id=$1 AND "TAX_CODE"='T3'`, tenantId);
     }
+  });
+
+  it('B23: GET /context/books?family=purchase lists the blank-family desktop book 043 as PURCHASE', async () => {
+    const listed = await call('GET', '/context/books?family=purchase');
+    expect(listed.statusCode, listed.body).toBe(200);
+    const book = (listed.json() as Array<Record<string, unknown>>).find((b) => b.CO_BOOK === '043');
+    expect(book).toMatchObject({ CO_BOOK: '043', MAIN_BOOK: 'PURCHASE' });
+  });
+
+  it('B06 + B07: a TAG PURCHASE line with a blank tag gets a new tag (TR_PURC_HM.cs:8180-8200), WITH_STOCK N (:8025), BAR_DATA and tag stock', async () => {
+    const vchNo = await create('/purchases', purchase('TPR', [LINE]));
+    const [detail] = await rows('PR_DETL', 'TPR', vchNo);
+    expect(detail!.WITH_STOCK).toBe('N');
+    const tag = String(detail!.TAG_NO).trim();
+    expect(tag).toMatch(/^GT1\d+$/);
+    const tags = await rows('BAR_DETL', 'TPR', vchNo);
+    expect(tags.map((r) => String(r.TAG_NO).trim())).toEqual([tag]);
+    const stock = await rows('MAIN_STOCK', 'TPR', vchNo, '"ISR_NO"');
+    expect(stock.map((r) => String(r.TAG_NO).trim())).toEqual([tag]);
+    expect(await rows('BAR_DATA', 'TPR', vchNo, '"VCH_NO"')).toHaveLength(1);
+  });
+
+  it('B206: with a bill discount TAX_DATA keeps the pre-discount NET_AMT beside DISC_AMT (Ac_Tax.cs:122)', async () => {
+    const vchNo = await create('/purchases', purchase('PR', [LINE], { discountAmount: 1000 }));
+    const [head] = await rows('PR_DATA', 'PR', vchNo, '"VCH_NO"');
+    expect([Number(head!.NET_AMT), Number(head!.DISC_AMT)]).toEqual([45000, 1000]);
+    const tax = await rows('TAX_DATA', 'PR', vchNo);
+    expect(tax.map((r) => [Number(r.NET_AMT), Number(r.DISC_AMT)])).toEqual([
+      [45000, 1000],
+      [45000, 1000],
+    ]);
+  });
+
+  it('B208: the voucher-level AC_DATA rows carry the bill number (Ac_Ledr.cs:377, :414, :426)', async () => {
+    const vchNo = await create('/purchases', purchase('PR', [LINE], { billNo: 'X1' }));
+    const ledger = await rows('AC_DATA', 'PR', vchNo, '"LEDR_KEY"');
+    expect(ledger.length).toBeGreaterThan(0);
+    expect(ledger.map((r) => String(r.BILL_NO ?? '').trim())).toEqual(ledger.map(() => 'X1'));
+  });
+
+  it('B101: a non-tax return with a typed rate still writes no TAX_DATA; the tax leg follows PR_DATA (Ac_Tax.cs:229-246)', async () => {
+    await create('/purchases', purchase('PR', [LINE]));
+    const vchNo = await create('/purchase-returns', purchase('RF', [LINE], { taxCode: '10' }));
+    const [head] = await rows('PR_DATA', 'RF', vchNo, '"VCH_NO"');
+    expect(Number(head!.TAX_AMT)).toBe(1350);
+    expect(await rows('TAX_DATA', 'RF', vchNo)).toEqual([]);
+    const supplier = await rows('AC_DATA', 'RF', vchNo, '"LEDR_KEY"');
+    expect(
+      supplier.filter((r) => r.AC_CODE === 'SUPT1').reduce((s, r) => s + Number(r.DR_AMT), 0),
+    ).toBe(46350);
   });
 
   it('U14: the narration F1 lists earlier narrations shorter than the help length (TR_PURC.cs:14859)', async () => {

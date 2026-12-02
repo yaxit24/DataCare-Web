@@ -97,7 +97,7 @@ import {
   purchaseOldSrNos,
   purchaseWithStock,
 } from './purchaseBookRules.js';
-import { purchaseStoneRows } from './purchaseStones.js';
+import { allocatePurchaseTagsTx, purchaseStoneRows } from './purchaseStones.js';
 export { PurchaseValidationError } from './purchaseValidation.js';
 
 export interface PurchaseLineInput extends HallmarkLineInput {
@@ -764,32 +764,14 @@ async function writePurchaseTx(
       ? { ac: await resolveBookAccountTx(tx, input.scope, bookPolicy, 4), amount: labourOtherTotal }
       : undefined;
 
-  // Each purchased tag receives the desktop VCH_SRNO identity even when TAG_NO is manual.
-  //
-  // On an EDIT the identity must not move: a tag already carrying a serial from this voucher keeps it, so
-  // reopening and saving leaves the ornament identifiable. Only a tag this voucher has not seen takes a new
-  // serial, which is what happens on create and when the operator types a different tag number.
-  //
-  // The map is CONSUMED as it is read. Two input lines naming the same tag number must not both claim the
-  // persisted serial — that would mint a duplicate identity, a strictly worse failure than the field loss this
-  // fixes — so the second such line falls through to a fresh allocation exactly as it does today.
-  const persistedTagSrnos = new Map(ctx.persistedTagSrnos ?? []);
-  const tagSrnos = new Map<number, number>();
-  for (const [index, c] of computed.entries()) {
-    if (isPurchaseQuotation) continue;
-    if (!c.in.tagNo) continue;
-    const reused = persistedTagSrnos.get(String(c.in.tagNo).trim());
-    if (reused != null && reused > 0) {
-      persistedTagSrnos.delete(String(c.in.tagNo).trim());
-      tagSrnos.set(index, reused);
-      continue;
-    }
-    const allocated = await nextTagNoTx(tx, input.scope, {
-      prefix: String(c.in.itCode ?? '').slice(0, 3),
-      pad: tagSerialWidth(behavior),
-    });
-    tagSrnos.set(index, allocated.srno);
-  }
+  // Each purchased tag's VCH_SRNO; an edit keeps a tag's serial; a blank TAG PURCHASE tag is numbered (purchaseStones.ts).
+  const tagSrnos = isPurchaseQuotation
+    ? new Map<number, number>()
+    : await allocatePurchaseTagsTx(tx, input.scope, computed, {
+        isTagBook,
+        pad: tagSerialWidth(behavior),
+        persisted: ctx.persistedTagSrnos,
+      });
 
   const vchDate = voucherDate(input.vchDate);
   // TR_PURC.cs:12134-12135,13051,13066,13148,13173 preserve the opened wall clock on edit.
@@ -1198,9 +1180,7 @@ async function writePurchaseTx(
 
   // Loose stock uses TAG_NO=N/VCH_SRNO=0; B07: a loose WITH_STOCK 'N' line moves none (Ac_Stock.cs:140).
   const mainStock = computed
-    .flatMap((c, idx) =>
-      purchaseLineMovesStock(c.in, detl[idx]?.WITH_STOCK, isTagBook) ? [{ c, idx }] : [],
-    )
+    .flatMap((c, idx) => (purchaseLineMovesStock(c.in, detl[idx]?.WITH_STOCK) ? [{ c, idx }] : []))
     .map(({ c, idx }) => ({
       ...key,
       /**

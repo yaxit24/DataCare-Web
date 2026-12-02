@@ -1,10 +1,18 @@
 'use client';
 import { useVoucherZoom } from '../../../../lib/voucherZoom';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { PurchaseSaleLink, PurchaseEntryFields } from '../../../../components/PurchaseSaleLink';
 import { usePathname, useRouter } from 'next/navigation';
 import { del, get, post, put, ApiError } from '../../../../lib/api';
-import { BookSelect } from '../../../../components/BookSelect';
+import { BookSelect, type ScopeBook } from '../../../../components/BookSelect';
+import {
+  EmployeeField,
+  NarrationField,
+  proposedTaxRow,
+  TaxCodeField,
+  useProposedEmployee,
+  useTaxCodes,
+} from '../../../../components/PurchaseVoucherHelps';
 import { useBusinessScope } from '../../../../components/BusinessScope';
 import { LookupPicker } from '../../../../components/LookupPicker';
 import { VoucherList } from '../../../../components/VoucherList';
@@ -360,6 +368,11 @@ export default function HallmarkPurchasePage() {
     acName: '',
     billNo: '',
     taxRatePct: '3',
+    // B113: the tax row by code (TR_PURC_HM tax help over TAX_MAST parents); G01 / U14: employee and narration.
+    taxCode: '',
+    empCode: '',
+    empName: '',
+    vchDesc: '',
     interState: false,
     hmCharge: '',
     hmTaxCode: '',
@@ -390,6 +403,30 @@ export default function HallmarkPurchasePage() {
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof f, v: string | boolean) => setF((x) => ({ ...x, [k]: v }));
+  // B113 / B24: a new voucher proposes TAX_MAST code 10 on a tax-invoice book only (TR_PURC_HM.cs:6971-7000).
+  const booksRef = useRef<ScopeBook[]>([]);
+  const taxCodes = useTaxCodes('/purchases');
+  const taxCodesRef = useRef(taxCodes);
+  taxCodesRef.current = taxCodes;
+  function proposeTax(book: string) {
+    const row = booksRef.current.find((b) => b.CO_BOOK === book);
+    const proposed = proposedTaxRow(row?.BOOK_TYPE, book, taxCodesRef.current);
+    setF((x) => ({ ...x, taxCode: proposed.code, taxRatePct: proposed.pct }));
+  }
+  function chooseBook(book: string) {
+    setCoBook(book);
+    if (!loadedVchNo) proposeTax(book);
+  }
+  useEffect(() => {
+    if (!loadedVchNo && taxCodes.length && coBook) proposeTax(coBook);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [taxCodes]);
+  // G01: the user's employee on a new voucher (MsEmpAsUser, TR_PURC_HM.cs:7180).
+  const [freshKey, setFreshKey] = useState(0);
+  useProposedEmployee('/purchases', freshKey, (code, name) => {
+    if (loadedVchNo) return;
+    setF((x) => ({ ...x, empCode: code, empName: name }));
+  });
   const setRow = (i: number, k: keyof Row, v: string) =>
     setRows((rs) =>
       rs.map((r, j) => {
@@ -438,6 +475,8 @@ export default function HallmarkPurchasePage() {
     setF(emptyHeader());
     setRows([blank()]);
     sub.reset();
+    setFreshKey((k) => k + 1);
+    proposeTax(coBook);
   }
 
   // Zoom from a report row (Tag Stock, HuId Report): ?vchNo=&coBook= opens that voucher in that book.
@@ -467,6 +506,10 @@ export default function HallmarkPurchasePage() {
         acName: String(view.acName ?? ''),
         billNo: String(view.billNo ?? ''),
         taxRatePct: str(view.taxRatePct) || '0',
+        taxCode: cell(view.taxCode),
+        empCode: cell(view.empCode),
+        empName: '',
+        vchDesc: cell(view.vchDesc),
         interState: !!view.interState,
         hmCharge: str(view.hmAmount),
         hmTaxCode: cell(view.hmTaxCode),
@@ -563,7 +606,7 @@ export default function HallmarkPurchasePage() {
   }
 
   async function deleteVoucher() {
-    if (!loadedVchNo || !window.confirm(`Delete voucher ${loadedVchNo}?`)) return;
+    if (!loadedVchNo || !window.confirm('Are You Sure To Delete This Voucher now?')) return;
     setBusy(true);
     setMsg(null);
     try {
@@ -571,7 +614,7 @@ export default function HallmarkPurchasePage() {
         `/purchases/${encodeURIComponent(loadedVchNo)}?${scopeQuery()}&expectedVersion=${encodeURIComponent(loadedVersion)}`,
       );
       newVoucher();
-      setMsg({ kind: 'ok', text: 'Voucher deleted' });
+      setMsg({ kind: 'ok', text: 'Delete Success.' });
     } catch (err) {
       setMsg({ kind: 'err', text: failure(err) });
     } finally {
@@ -640,6 +683,9 @@ export default function HallmarkPurchasePage() {
         acName: f.acName || undefined,
         billNo: f.billNo || undefined,
         taxRatePct: Number(f.taxRatePct || 0),
+        taxCode: f.taxCode.trim() || undefined,
+        empCode: f.empCode.trim() || undefined,
+        vchDesc: f.vchDesc.trim() || undefined,
         interState: f.interState,
         hmAmount: hmAmt || undefined,
         hmTaxCode: f.hmTaxCode.trim() || undefined,
@@ -688,7 +734,10 @@ export default function HallmarkPurchasePage() {
                 <label>Book</label>
                 <BookSelect
                   value={coBook}
-                  onChange={setCoBook}
+                  onChange={chooseBook}
+                  onBooks={(list) => {
+                    booksRef.current = list;
+                  }}
                   family={tagBook ? 'tag-purchase' : 'purchase'}
                 />
               </div>
@@ -771,9 +820,17 @@ export default function HallmarkPurchasePage() {
                   <label>Bill No</label>
                   <input value={f.billNo} onChange={(e) => set('billNo', e.target.value)} />
                 </div>
+                <TaxCodeField
+                  rows={taxCodes}
+                  code={f.taxCode}
+                  onChange={(code, pct) => {
+                    set('taxCode', code);
+                    if (pct != null) set('taxRatePct', pct);
+                  }}
+                />
                 <div className="field">
                   <label>Tax %</label>
-                  <input value={f.taxRatePct} onChange={(e) => set('taxRatePct', e.target.value)} />
+                  <input aria-label="Tax %" value={f.taxRatePct} readOnly />
                 </div>
                 <div className="field">
                   <label>Hallmark chg ₹</label>
@@ -813,6 +870,16 @@ export default function HallmarkPurchasePage() {
                     <option value="y">Yes (IGST)</option>
                   </select>
                 </div>
+                <EmployeeField
+                  empCode={f.empCode}
+                  empName={f.empName}
+                  onChange={(code, name) => setF((x) => ({ ...x, empCode: code, empName: name }))}
+                />
+                <NarrationField
+                  basePath="/purchases"
+                  value={f.vchDesc}
+                  onChange={(v) => set('vchDesc', v)}
+                />
               </div>
             </div>
 
@@ -854,10 +921,12 @@ export default function HallmarkPurchasePage() {
                         />
                       </td>
                       <td>
-                        <LookupPicker
-                          entity="tags"
+                        {/* B39: a purchase creates its tags; blank asks the server for a new number
+                            (TR_PURC_HM.cs:8180-8200), so no list of existing tags is offered. */}
+                        <input
+                          aria-label={`Tag ${i + 1}`}
                           value={r.tagNo}
-                          onChange={(v) => setRow(i, 'tagNo', v)}
+                          onChange={(e) => setRow(i, 'tagNo', e.target.value)}
                           style={{ width: 100 }}
                         />
                       </td>

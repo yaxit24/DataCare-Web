@@ -550,7 +550,7 @@ function PlainPurchasePage() {
                 />
                 <div className="field">
                   <label>Tax %</label>
-                  <input value={taxRatePct} onChange={(e) => setTaxRatePct(e.target.value)} />
+                  <input aria-label="Tax %" value={taxRatePct} readOnly />
                 </div>
                 <div className="field">
                   <label>Discount ₹</label>
