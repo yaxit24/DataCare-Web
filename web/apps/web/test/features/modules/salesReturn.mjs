@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { rollbackMatrix } from '../faults.mjs';
 import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import { TENANT } from '../harness.mjs';
+import { businessToday, dmy } from '../fixtures/businessClock.mjs';
 import { salesScreen as S } from './salesInvoice.mjs';
 import { mustSet } from './settingsEffects.mjs';
 
@@ -871,8 +872,7 @@ export const salesReturn = {
         const { page } = await ctx.session();
         await page.setViewportSize({ width: 1366, height: 768 });
         await openReturn(page);
-        const d = new Date();
-        const expected = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+        const expected = dmy(businessToday());
         assert.equal(await field(page, 'Vch Date').inputValue(), expected);
         await page.waitForFunction(
           () => document.activeElement?.getAttribute('aria-label') === 'Vch No',
