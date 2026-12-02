@@ -855,17 +855,33 @@ export const books = {
           const box = label(page, 'AcCode row 1');
           await box.fill('99999');
           await box.press('Enter');
-          await page.locator('[data-lookup-open="true"]').waitFor();
-          assert.equal(await focused(page), 'AcCode row 1', 'the grid does not advance');
-          const help = await page.locator('[data-lookup-open="true"] b').allInnerTexts();
+          // U125: the unknown code opens MS_HELP over the whole query (help=Y); the grid does not advance.
+          const dialog = page.getByRole('dialog', { name: 'AcCode row 1 help' });
+          await dialog.locator('tbody tr[data-row]').first().waitFor();
+          assert.deepEqual(
+            (await dialog.locator('thead th').allInnerTexts()).map((t) => t.trim()),
+            ['AcName', 'AcCode', 'Group', 'GrName'],
+            'MS_BOOK.cs:2318-2324 AcNameL, AcCodeL, GroupL, GrNameL',
+          );
           const names = await ctx.rows(
             `SELECT "AC_CODE" code FROM "AC_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' ORDER BY "AC_NAME","AC_CODE"`,
           );
+          assert.equal(
+            Number(await dialog.locator('tbody').getAttribute('data-rows')),
+            names.length,
+            'the help lists every company account',
+          );
+          const help = await dialog
+            .locator('tbody tr[data-row]')
+            .evaluateAll((rows) => rows.map((tr) => tr.dataset.code));
           assert.deepEqual(
             help,
             names.slice(0, help.length).map((r) => r.code),
             'the help lists the company accounts by name',
           );
+          await page.keyboard.press('Escape');
+          await waitFocus(page, 'AcCode row 1');
+          assert.equal(await box.inputValue(), '99999', 'the grid does not advance');
           await box.fill('00057');
           await box.press('Enter');
           await page.waitForFunction(
@@ -2233,9 +2249,10 @@ export const books = {
           const box = label(page, 'AcCode row 2');
           await box.fill('99999');
           await box.press('Enter');
-          await page.locator('[data-lookup-open="true"]').waitFor();
-          await waitFocus(page, 'AcCode row 2');
-          await box.press('Escape');
+          // U125: MS_HELP opens and takes the cursor; Esc hands it back to the cell, which keeps the typed code.
+          await page.getByRole('dialog', { name: 'AcCode row 2 help' }).waitFor();
+          await waitFocus(page, 'Help search');
+          await page.keyboard.press('Escape');
           await waitFocus(page, 'AcCode row 2');
           assert.equal(await box.inputValue(), '99999');
           return { observation: 'help opened, the cell kept the cursor', expected: 'no advance' };
@@ -2581,18 +2598,18 @@ export const books = {
           const { page } = await ctx.session();
           await openScreen(page);
           const checked = {};
-          for (const code of ['SL', 'PR', 'RCT', 'PAY', 'CON', 'SOR']) {
+          for (const code of ['SL', 'PR', 'RCT', 'PAY', 'CON', 'SOR', 'BKR', 'BKP']) {
             const stored = (await slotRows(ctx, code)).map((s) => [s.sr, s.ac]);
             const shown = (await (await page.request.get(`/api${API}/${code}`)).json()).slots
               .filter((s) => stored.some(([sr]) => sr === s.srNo))
               .map((s) => [s.srNo, s.acCode]);
             assert.deepEqual(shown, stored, code);
-            checked[code] = stored.length;
+            checked[code] = stored.map(([sr, ac]) => `${sr} ${ac}`).join(', ');
           }
-          return {
-            observation: `provisioned books reopen with their slots: ${JSON.stringify(checked)}`,
-            expected: 'unchanged slots',
-          };
+          // B117: the provisioned bank books carry slot 3, the bank charges account (Ac_Ledr.cs:597, :609).
+          for (const book of ['BKR', 'BKP'])
+            assert.equal(checked[book], '1 BANK, 2 KASAR, 3 BANKCHRG', book);
+          return { observation: JSON.stringify(checked), expected: 'unchanged slots' };
         }),
     ),
     C(

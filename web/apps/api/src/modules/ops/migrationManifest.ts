@@ -288,4 +288,9 @@ export const EXPECTED_MIGRATIONS: ReadonlyArray<{
     name: '20261201130000_data_repair_undo',
     checksum: '412bc62faedd0d976f2231f66ec48e819f58d4820b194e4972c6ce608882716d',
   },
+  {
+    // WP-V1F (B117): BKR / BKP get slot 3 and the BANKCHRG account on companies provisioned before (Ac_Ledr.cs:595-609).
+    name: '20261202090000_bank_charges_slot',
+    checksum: '8deee6bdbc90ab714baca6a833017f126b1d03a0420f603225da2f30fdd9627b',
+  },
 ];

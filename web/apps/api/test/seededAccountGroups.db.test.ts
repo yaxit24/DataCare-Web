@@ -45,6 +45,7 @@ const PROFIT_AND_LOSS = [
   'OTHCHRG',
   'FINEKSR',
   'KASAR',
+  'BANKCHRG', // 00048 BANK CHARGES A/C: group 45, main group 6, closed to P&L (installer AC_MAST.json)
   'ROUNDOFF',
   'OG',
   'OS',

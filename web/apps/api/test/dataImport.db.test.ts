@@ -11,6 +11,7 @@ import { businessToday } from '../src/modules/shared/businessClock.js';
 import { bigFixture, fixtureBytes, liteFixture } from './fixtures/liteImport.js';
 import { writePartyOpeningTx } from '../src/modules/finance/partyOpening.js';
 import { withTxBudget } from '../src/modules/shared/txBudget.js';
+import { diffTenant, snapshotTenant } from './support/tenantSnapshot.js';
 
 /**
  * Write set of Other → Data Import, Lite Soft (UT_IMPORT.cs:8413-8445) through the SourceReader fixture: the five steps
@@ -324,6 +325,50 @@ describe.skipIf(!RUN)('Data Import (Lite Soft) write set', () => {
     ).toEqual([{ OP_DATE: today }]);
     // Another tenant with the same company code is untouched.
     expect(await fingerprint(OTHER)).toEqual(otherBefore);
+  });
+
+  it('B117: the bank charges account the BANK REC / BANK PAY books name is kept by the import, row for row', async () => {
+    // The oracle is written here, not read from SYSTEM_ACCOUNT_CODES: the installer ships 00048 BANK CHARGES A/C in group 45
+    // as slot 3 of the bank books (AC_MAST.json, BOOK_IDTL.json SR_NO 3) and the web names it BANKCHRG (seedCompany). Lite_AcMast
+    // deletes `AC_CODE >= '00101'` (UT_IMPORT.cs:8696), which a code starting with a letter sorts after, so only the list of
+    // kept web accounts stands between the import and a bank book whose slot 3 names no account.
+    const bankCharges = [
+      { AC_CODE: 'BANKCHRG', AC_NAME: 'BANK CHARGES A/C', AC_GR: '45', LC_CODE: '01' },
+    ];
+    const accountRows = () =>
+      rows(
+        `SELECT "AC_CODE","AC_NAME","AC_GR","LC_CODE" FROM "AC_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "AC_CODE"='BANKCHRG'`,
+        CO,
+      );
+    const slotRows = () =>
+      rows(
+        `SELECT "CO_BOOK","SR_NO"::int sr,"AC_CODE" FROM "BOOK_DETL" WHERE tenant_id=$1 AND "CO_CODE"=$2
+            AND "CO_BOOK" IN ('BKR','BKP') AND "SR_NO"=3 ORDER BY 1`,
+        CO,
+      );
+    expect(await accountRows()).toEqual(bankCharges);
+    expect(await slotRows()).toEqual([
+      { CO_BOOK: 'BKP', sr: 3, AC_CODE: 'BANKCHRG' },
+      { CO_BOOK: 'BKR', sr: 3, AC_CODE: 'BANKCHRG' },
+    ]);
+    const before = await snapshotTenant(owner, TENANT, ['AC_MAST', 'BOOK_DETL']);
+    const p = await previewLiteImport(runtime, scope, file());
+    expect(p.steps[0]!.replaces.AC_MAST, 'only the party typed before the import is replaced').toBe(
+      1,
+    );
+    await applyLiteImport(runtime, scope, file(), p.previewHash, ACK);
+    // The account and the slots that name it are as they were.
+    expect(await accountRows()).toEqual(bankCharges);
+    expect(await slotRows()).toEqual([
+      { CO_BOOK: 'BKP', sr: 3, AC_CODE: 'BANKCHRG' },
+      { CO_BOOK: 'BKR', sr: 3, AC_CODE: 'BANKCHRG' },
+    ]);
+    // The whole write set of the import on these two tables: OLDPTY goes, the file's two parties come, nothing else moves.
+    const diff = diffTenant(before, await snapshotTenant(owner, TENANT, ['AC_MAST', 'BOOK_DETL']));
+    expect(diff.removed.AC_MAST!.map((r) => r.AC_CODE)).toEqual(['OLDPTY']);
+    expect(diff.added.AC_MAST!.map((r) => r.AC_CODE).sort()).toEqual(['00101', '00102']);
+    expect(diff.removed.BOOK_DETL).toBeUndefined();
+    expect(diff.added.BOOK_DETL).toBeUndefined();
   });
 
   it('refuses a company that already has data, and a second import, writing nothing', async () => {

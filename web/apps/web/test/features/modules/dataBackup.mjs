@@ -1,8 +1,22 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
 import { SECOND_TENANT } from '../harness.mjs';
+import {
+  C,
+  as,
+  assertRecoveryBoundary,
+  backupRuns,
+  bytesOf,
+  countRequests,
+  download,
+  normalize,
+  notApplicable,
+  open,
+  seedScopeSentinels,
+  select,
+  verifyArchive,
+} from './dataBackupSupport.mjs';
+import { restoreJourneyCases, restoreRefusalCases } from './dataBackupRestore.mjs';
 
 /**
  * Feature: Company → Data Backup (desktop UT_BKP, web /backup).
@@ -12,161 +26,11 @@ import { SECOND_TENANT } from '../harness.mjs';
  * folder; :942-965 loads rights; :1099-1135 loads/cancels/exits; :1198-1251 checks Print right and path,
  * replaces the same-hour Next<YY>[_<type>]_ddMMyy_HH.BAK, backs up company+NextMain and reports completion;
  * :1275-1285 advances cosmetic progress. The browser Save dialog is the accepted D-BKP-2 path adaptation.
+ *
+ * Restore (B12, WP-C3): the desktop's Restore button is never shown (UT_BKP.cs:859). The web's Restore Data panel for
+ * administrators is driven by the cases of dataBackupRestore.mjs, which this list spreads in; the helpers both files
+ * use are in dataBackupSupport.mjs.
  */
-const as = (user, slot) => ({
-  user,
-  slot,
-  get password() {
-    return process.env.FEATURE_E2E_PASSWORD;
-  },
-});
-const C = (id, group, kind, source, run, extra = {}) => ({
-  id: `data-backup.${id}`,
-  group,
-  kind,
-  source,
-  applicable: true,
-  requiredEvidence:
-    kind === 'mutation'
-      ? ['browser', 'expected', 'database', 'downstream']
-      : kind === 'refusal'
-        ? ['browser', 'expected', 'database']
-        : kind === 'output'
-          ? ['browser', 'expected', 'output']
-          : ['browser', 'expected'],
-  run,
-  ...extra,
-});
-const notApplicable = (name, group, source, reason) => ({
-  ...C(`${name}.not-applicable`, group, 'read-only', source, async () => ({})),
-  applicable: false,
-  reason,
-});
-
-const countRequests = (requests, method, path) =>
-  requests.filter((request) => request.method === method && request.path === path).length;
-const backupRuns = (ctx) =>
-  ctx.rows(
-    `SELECT checksum,operator,table_count,row_count::text rows
-       FROM "company_backup_run" WHERE tenant_id=$1 AND co_code='01' ORDER BY row_id`,
-  );
-const hashText = (value) => createHash('sha256').update(value, 'utf8').digest('hex');
-const RECOVERY_WARNING =
-  "Please note: This file is a copy of your company's data for safe-keeping. It does not replace the regular backup of the whole system, and it cannot be restored from this screen.";
-const stable = (value) => {
-  if (
-    value === null ||
-    typeof value === 'string' ||
-    typeof value === 'boolean' ||
-    typeof value === 'number'
-  )
-    return JSON.stringify(value);
-  if (Array.isArray(value)) return `[${value.map(stable).join(',')}]`;
-  return `{${Object.keys(value)
-    .sort()
-    .map((key) => `${JSON.stringify(key)}:${stable(value[key])}`)
-    .join(',')}}`;
-};
-const verifyArchive = (document) => {
-  for (const table of Object.values(document.tables))
-    assert.equal(
-      table.checksum,
-      hashText(table.rows.map(stable).sort().join('\n')),
-      'table checksum',
-    );
-  const schemaTables = [...document.manifest.tables]
-    .sort((left, right) => left.name.localeCompare(right.name))
-    .map((table) => ({
-      name: table.name,
-      scope: table.scope,
-      included: table.included,
-      exclusionReason: table.exclusionReason,
-      primaryKey: table.primaryKey,
-      dependencies: table.dependencies,
-      rlsEnabled: table.rlsEnabled,
-      rlsForced: table.rlsForced,
-      constraints: table.constraints,
-      indexes: table.indexes,
-      policies: table.policies,
-      triggers: table.triggers,
-      columns: table.columns,
-    }));
-  assert.equal(document.manifest.fingerprint, hashText(stable(schemaTables)), 'schema fingerprint');
-  const { checksum, ...payload } = document;
-  assert.equal(checksum, hashText(stable(payload)), 'document checksum');
-  return { checksum, schemaFingerprint: document.manifest.fingerprint };
-};
-const normalize = (document) => ({
-  schema: document.manifest.fingerprint,
-  tables: Object.fromEntries(
-    Object.entries(document.tables)
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([name, table]) => [name, { rows: table.rowCount, checksum: table.checksum }]),
-  ),
-});
-async function bytesOf(download) {
-  const path = await download.path();
-  assert(path, 'browser download has no local artifact path');
-  return readFile(path);
-}
-async function open(page, throughMenu = false) {
-  if (throughMenu) {
-    await page.goto('/dashboard');
-    const companyGroup = page.locator('nav.sidebar > div', {
-      has: page.locator('.group', { hasText: /^Company$/ }),
-    });
-    await companyGroup.getByRole('link', { name: 'Data Backup', exact: true }).click();
-  } else await page.goto('/backup');
-  await page.getByRole('heading', { name: 'Backup Data', exact: true }).waitFor();
-}
-async function assertRecoveryBoundary(page) {
-  const warning = await page.getByLabel('Backup recovery limitation').innerText();
-  assert.equal(warning.replace(/\s+/g, ' ').trim(), RECOVERY_WARNING);
-  assert.equal(await page.getByRole('button', { name: /^(Restore|Dattach)$/i }).count(), 0);
-  assert.doesNotMatch(
-    await page.locator('main').innerText(),
-    /can be restored|restorable|disaster-recovery ready/i,
-  );
-}
-async function select(page) {
-  await page.getByRole('button', { name: 'Select', exact: true }).click();
-  assert.equal(
-    await page.getByLabel('Backup Path', { exact: true }).inputValue(),
-    'Browser Save dialog',
-  );
-}
-async function download(page) {
-  const pending = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Backup', exact: true }).click();
-  const artifact = await pending;
-  const bytes = await bytesOf(artifact);
-  await page.getByText('Backup Process Complete.', { exact: true }).waitFor();
-  return { artifact, bytes, document: JSON.parse(bytes.toString('utf8')) };
-}
-async function seedScopeSentinels(ctx) {
-  await ctx.owner.$executeRawUnsafe(
-    `UPDATE "CO_MAST" SET "CO_TYPE"='R' WHERE tenant_id=$1 AND "CO_CODE"='01'`,
-    ctx.tenantId,
-  );
-  await ctx.owner.$executeRawUnsafe(
-    `INSERT INTO "LOCT_MAST"(tenant_id,"CO_CODE","LC_CODE","LC_NAME")
-     SELECT $1::text,'01','02','BACKUP BRANCH SENTINEL'
-      WHERE NOT EXISTS (SELECT 1 FROM "LOCT_MAST" WHERE tenant_id=$1::text AND "CO_CODE"='01' AND "LC_CODE"='02')`,
-    ctx.tenantId,
-  );
-  await ctx.owner.$executeRawUnsafe(
-    `INSERT INTO "CO_MAST"(tenant_id,"CO_CODE","CO_NAME","LC_CODE","CO_TYPE")
-     VALUES ($1,'02','OTHER COMPANY BACKUP SENTINEL','01','S') ON CONFLICT DO NOTHING`,
-    ctx.tenantId,
-  );
-  await ctx.owner.$executeRawUnsafe(
-    `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME")
-     SELECT $1::text,'02','01','BKSENT','OTHER COMPANY ROW SENTINEL'
-      WHERE NOT EXISTS (SELECT 1 FROM "AC_MAST" WHERE tenant_id=$1::text AND "CO_CODE"='02' AND "AC_CODE"='BKSENT')`,
-    ctx.tenantId,
-  );
-}
-
 export const dataBackup = {
   feature: 'data-backup',
   title: 'Company → Data Backup (UT_BKP)',
@@ -178,10 +42,21 @@ export const dataBackup = {
     'web/apps/web/lib/api.ts',
     'web/apps/api/src/app.ts',
     'web/apps/api/src/modules/ops/backup.ts',
+    'web/apps/api/src/modules/ops/backupSql.ts',
     'web/apps/api/src/modules/ops/backupManifest.ts',
     'web/apps/api/src/modules/ops/backupDownload.ts',
     'web/apps/api/src/modules/ops/backupFilename.ts',
+    'web/apps/api/src/modules/ops/backupLimits.ts',
+    'web/apps/api/src/modules/ops/backupRestoreEngine.ts',
+    'web/apps/api/src/modules/ops/backupRestoreSecrets.ts',
+    'web/apps/api/src/modules/ops/backupRestoreOps.ts',
+    'web/apps/api/src/modules/rbac/routePolicyBackup.ts',
+    'web/apps/api/src/routes/backupDownload.ts',
+    'web/apps/api/src/routes/backupRestore.ts',
+    'web/apps/web/components/BackupRestorePanel.tsx',
     'web/apps/web/test/features/modules/dataBackup.mjs',
+    'web/apps/web/test/features/modules/dataBackupSupport.mjs',
+    'web/apps/web/test/features/modules/dataBackupRestore.mjs',
   ],
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: {
@@ -541,25 +416,7 @@ export const dataBackup = {
         };
       },
     ),
-    C(
-      'rollback.restore-remains-contained',
-      'T14',
-      'refusal',
-      'UT_BKP.cs:859 hides Restore; POST /backup/restore remains the logical-restore containment route',
-      async (ctx) => {
-        const { page } = await ctx.session();
-        await open(page);
-        const response = await page.request.post('/api/backup/restore', { data: {} });
-        const body = await response.json();
-        assert.equal(response.status(), 503);
-        assert.equal(body.operation, 'logical-restore');
-        return {
-          observation: 'direct restore POST returned the 503 logical-restore containment refusal',
-          expected: { status: 503 },
-          database: { mutation: 'none; contained before DB access' },
-        };
-      },
-    ),
+    ...restoreRefusalCases,
     C(
       'config.nextmain-allowlist',
       'T15',
@@ -771,101 +628,6 @@ export const dataBackup = {
         };
       },
     ),
-    C(
-      'journey.no-restore-ui-path',
-      'T18',
-      'read-only',
-      'UT_BKP.cs:859 keeps Restore hidden and :899-901 keeps Dattach hidden in the ordinary operator screen',
-      async (ctx) => {
-        const { page, requests } = await ctx.session();
-        await open(page);
-        await assertRecoveryBoundary(page);
-        assert.equal(
-          requests.some((request) => request.path === '/api/backup/restore'),
-          false,
-        );
-        return {
-          observation: 'no Restore/Dattach control and no UI request path to restore',
-          expected: { restoreVisible: false },
-        };
-      },
-    ),
-    C(
-      'journey.scratch-zero-diff',
-      'T18',
-      'output',
-      'D-BKP-3: the browser artifact is imported (replace) and the company reads back exactly as the artifact; web restore stays contained (POST /backup/restore 503)',
-      async (ctx) => {
-        await seedScopeSentinels(ctx);
-        const { restoreCompany, backupCompany } =
-          await import('../../../../api/dist/modules/ops/backup.js');
-        const { page } = await ctx.session();
-        await open(page);
-        await select(page);
-        const artifact = await download(page);
-        // The company changes after the backup was taken: a renamed company and a stray account.
-        const [{ name }] = await ctx.rows(
-          `SELECT "CO_NAME" name FROM "CO_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01'`,
-        );
-        await ctx.owner.$executeRawUnsafe(
-          `UPDATE "CO_MAST" SET "CO_NAME"='PERTURBED AFTER BACKUP' WHERE tenant_id=$1 AND "CO_CODE"='01'`,
-          ctx.tenantId,
-        );
-        await ctx.owner.$executeRawUnsafe(
-          `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME") VALUES ($1,'01','01','E2EPERT','STRAY AFTER BACKUP')`,
-          ctx.tenantId,
-        );
-        const contained = await page.request.post('/api/backup/restore', { data: {} });
-        assert.equal(contained.status(), 503, 'the web restore route stays contained');
-        // An archive never carries a secret (D37): the credential columns come back empty from an import. The fixture's
-        // users must still sign in for the modules that run after this one, so their values are put back afterwards.
-        const secrets = [
-          ['LOGIN_MAST', 'LOGIN_PWD', 'LOGIN_NAME'],
-          ['CO_MAST', 'URL_PWD', 'CO_CODE'],
-          ['CO_MAST', 'MAIL_API', 'CO_CODE'],
-        ];
-        // The two other secret columns hold nothing in the fixture; had they held a value, the import would erase it.
-        const [{ other }] = await ctx.rows(
-          `SELECT (SELECT count(*) FROM "BOOK_IDTL" WHERE tenant_id=$1 AND "SVR_PWD" IS NOT NULL)::int
-                + (SELECT count(*) FROM "DG_GOLD_MAST" WHERE tenant_id=$1 AND "API_KEY" IS NOT NULL)::int other`,
-        );
-        assert.equal(other, 0, 'no other secret would be erased by the import');
-        const kept = [];
-        for (const [table, column, key] of secrets)
-          for (const row of await ctx.rows(
-            `SELECT "${key}"::text k,"${column}" v FROM "${table}" WHERE tenant_id=$1 AND "${column}" IS NOT NULL`,
-          ))
-            kept.push({ table, column, key, ...row });
-        let result;
-        try {
-          result = await restoreCompany(
-            ctx.stack.runtime,
-            { tenantId: ctx.tenantId, companyCode: '01' },
-            artifact.document,
-          );
-        } finally {
-          for (const { table, column, key, k, v } of kept)
-            await ctx.owner.$executeRawUnsafe(
-              `UPDATE "${table}" SET "${column}"=$3 WHERE tenant_id=$1 AND "${key}"::text=$2`,
-              ctx.tenantId,
-              k,
-              v,
-            );
-        }
-        const after = await backupCompany(ctx.stack.runtime, ctx.tenantId, '01');
-        assert.deepEqual(normalize(after), normalize(artifact.document));
-        const [back] = await ctx.rows(
-          `SELECT "CO_NAME" name,(SELECT count(*)::int FROM "AC_MAST" WHERE tenant_id=$1 AND "AC_CODE"='E2EPERT') stray
-             FROM "CO_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01'`,
-        );
-        assert.deepEqual(back, { name, stray: 0 });
-        return {
-          observation: `the artifact was imported (${result.restored} rows) and the company reads back with the same schema fingerprint and ${Object.keys(artifact.document.tables).length} identical table checksums; the later changes are gone. The tenantConfig section has no import path (X31) and is not part of this proof`,
-          expected: { zeroDiff: true, restoreRoute: 503 },
-          output: artifact.bytes,
-        };
-      },
-      { requiredEvidence: ['browser', 'expected', 'output'] },
-    ),
+    ...restoreJourneyCases,
   ],
 };
