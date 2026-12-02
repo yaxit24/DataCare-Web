@@ -222,8 +222,10 @@ Web. `seedCompany` gave a new company one book for each family (SL, SRT, SOR, OR
 `Ac_Tax.cs:92`) and no Credit Note (type T, the book a Sales Return carries GST in, `TR_SALE_RTN.cs:10017-10030`). It now also
 creates **032 Estimate** (`MIXSL`, `SALES`, out, type M) and **346 Credit Note** (`CRNOT`, `SALES RETURNE`, in, type T, series
 `CR`), with the installer template's other settings (item type All, in use, data type A, `RESET_BOOK`, `TRFR_BOOK`,
-`DATA_TRFR` and `WITH_MOBILE_ENTRY` `N`, `MENU_NAME` Sales / Sales Return, tables `SL_DATA` / `SL_DETL`). The Sales and Sales
-Return screens therefore ask a new company's operator which book to use, as the desktop does.
+`DATA_TRFR` and `WITH_MOBILE_ENTRY` `N`, `MENU_NAME` Sales / Sales Return, tables `SL_DATA` / `SL_DETL`). With two in-use books in
+a family the web's `BookSelect`, like the desktop's book help, no longer takes one by itself: the Sales book box starts empty (the
+page prefers `SAL`, which no seeded book has), and so does the Sales Return box for the original bill's book (the return's own box
+still prefers `SRT`).
 
 - **Codes.** The two books use the desktop's codes, so a company has `032` and `346` next to the web's own `SL` and `SRT`. The web
   books keep their codes, short names (`SL`, `SRT`, `SOR`, `SADJ`) and Order Cancel direction (`O`; the template's book 081 is `I`):
@@ -240,15 +242,14 @@ Return screens therefore ask a new company's operator which book to use, as the 
   location with the sibling's slots and data type, so a bill in the Estimate posts where the sales book posts and the same users see
   it. It adds nothing where the code is already in use by any book or the name is already taken (any letter case; the Books master
   refuses a second book of one name), so an operator's own estimate or credit note stands alone and a retired book stays retired.
-  Desktop-numbered companies have no `SL` or `SRT` and are never matched. A second run adds nothing. (The desktop adds 346 to an old
-  database only when the operator runs Data Refresh → Old Field; the web adds it for the companies it provisioned, next to their own
-  return book, because a company numbered like the desktop has it from its template. Data Refresh's Old Field is a separate item,
-  G48.)
+  Desktop-numbered companies have no `SL` or `SRT` and are never matched. A second run adds nothing. The desktop adds 346 to an old
+  database only when the operator runs Data Refresh → Old Field (a separate item, G48); the web adds it for the companies it
+  provisioned, next to their own return book.
 - **Provisioning and the migration differ in one case.** Provisioning writes the standard layout, as it does for every web book; the
   migration copies the company's own `SL` / `SRT` slots and data type, which an operator may have changed.
 - **Not done.** The Sales form's credit-note grid opens the Sales Return on book 346 when the sale's book is type T and on 046
   otherwise (`TR_SALE.cs:6541-6563`); the web's grid is not changed here. A new company's Credit Note book is type T, but the Sales
-  Return screen still reverses GST in every book until B211 is done (WP-T2).
+  Return screen still reverses GST in every book until B211 is done (WP-T2F).
 
 ## Data Backup restore
 
