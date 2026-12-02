@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { fiscalYearStart } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
 import { escLeavesWithNoFocus, SECOND_TENANT } from '../harness.mjs';
 
@@ -215,10 +216,7 @@ async function pickAccount(page, code) {
   await box.press('Enter');
   await page.waitForFunction(() => document.activeElement?.id === 'employee-user');
 }
-const fullYear = () => {
-  const now = new Date();
-  return now.getMonth() + 1 >= 4 ? now.getFullYear() : now.getFullYear() - 1;
-};
+const fullYear = () => fiscalYearStart();
 const loginNames = async (ctx) =>
   (
     await ctx.rows(

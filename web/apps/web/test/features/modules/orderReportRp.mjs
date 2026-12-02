@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { assertGridAligned } from './gridAlignment.mjs';
+import { addDays, businessToday, dmy } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
 
 /**
@@ -616,10 +617,8 @@ function parseCsv(text) {
   return rows;
 }
 
-const isoDay = (offsetDays = 0) => {
-  const d = new Date(Date.now() + offsetDays * 86400000);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
+/** Today in the shop moved by `offsetDays` (fixtures/businessClock.mjs). */
+const isoDay = (offsetDays = 0) => addDays(businessToday(), offsetDays);
 
 async function observeCurrent(ctx) {
   const { page } = await ctx.session();
@@ -864,11 +863,7 @@ export const orderReportRp = {
       },
       async ({ page }) => {
         assert.equal(await field(page, 'From').inputValue(), '01/01/2010');
-        const today = await page.evaluate(() => {
-          const d = new Date();
-          return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
-        });
-        assert.equal(await field(page, 'To').inputValue(), today);
+        assert.equal(await field(page, 'To').inputValue(), dmy(businessToday()));
         assert.equal(await field(page, 'lc Code').inputValue(), '01');
         assert.equal(await field(page, 'lc Code').isDisabled(), true);
         for (const caption of ['Book', 'Pr Code', 'Gr Code', 'Party Code', 'Cust Name'])

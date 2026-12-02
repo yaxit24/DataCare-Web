@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { assertGridAligned } from './gridAlignment.mjs';
+import { businessToday, dmy } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import {
   ISSUE_BOOK,
@@ -255,14 +256,9 @@ const EXPECT = Object.freeze({
   },
 });
 
-const today = () => {
-  const d = new Date();
-  return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
-};
-const isoToday = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
+// Today in the shop, the To date the screen opens on (fixtures/businessClock.mjs), as dd/MM/yyyy and as ISO.
+const today = () => dmy(businessToday());
+const isoToday = () => businessToday();
 const title = (mode) => `${TITLE_PREFIX[mode]} From 01/01/2010 To ${today()}`;
 
 async function clearFixture(ctx) {
@@ -1318,12 +1314,9 @@ export const approvalReportRp = {
         await enter('10/02');
         assert.equal(await from.inputValue(), `10/02/${Number(START_YEAR) + 1}`);
         await enter('');
-        const now = new Date();
-        const fnYear = now.getMonth() + 1 < 4 ? Number(START_YEAR) + 1 : START_YEAR;
-        assert.equal(
-          await from.inputValue(),
-          `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${fnYear}`,
-        );
+        const [, month, date] = businessToday().split('-');
+        const fnYear = Number(month) < 4 ? Number(START_YEAR) + 1 : START_YEAR;
+        assert.equal(await from.inputValue(), `${date}/${month}/${fnYear}`);
         await enter('5');
         assert.equal(await focused(page), 'From', 'a single digit does not tab');
         assert.equal(await page.locator('form .msg.err').count(), 0, 'and shows no message');
