@@ -47,11 +47,13 @@ export const DesktopDateInput = forwardRef<
     inputRef?: Ref<HTMLInputElement>;
     /** Render only the box (the caller draws the caption); the label becomes its accessible name. */
     bare?: boolean;
+    /** The box keeps its text and the focus but takes no edit and no Enter, for a save that is under way (not `disabled`, which blurs). */
+    readOnly?: boolean;
     onChange: (iso: string) => void;
     onAdvance?: () => void;
   }
 >(function DesktopDateInput(
-  { id, label, value, coYear, autoFocus, inputRef, bare, onChange, onAdvance },
+  { id, label, value, coYear, autoFocus, inputRef, bare, readOnly, onChange, onAdvance },
   ref,
 ) {
   const input = useRef<HTMLInputElement | null>(null);
@@ -117,12 +119,14 @@ export const DesktopDateInput = forwardRef<
         inputMode="numeric"
         autoComplete="off"
         value={text}
+        readOnly={readOnly}
         autoFocus={autoFocus}
         placeholder={DESKTOP_DATE_MASK}
         style={{ width: '13ch', fontFamily: 'monospace' }}
         onFocus={(event) => event.currentTarget.select()}
         onChange={(event) => update(desktopDateMaskText(digitsOf(event.target.value)))}
         onKeyDown={(event) => {
+          if (readOnly) return;
           if (event.key === 'Backspace' || event.key === 'Delete') {
             event.preventDefault();
             const target = event.currentTarget;

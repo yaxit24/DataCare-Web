@@ -34,17 +34,22 @@ import {
 export {
   AccountLedgerValidationError,
   AccountNotFoundError,
+  OPENING_BOOK_NAME,
   sideOf,
   splitSigned,
   summaryIsZero,
   runningBalances,
+  openingRow,
   ageDebitsFifo,
   AGE_BUCKETS,
 } from './accountLedgerShared.js';
+export { accountLedgerDefaults, yearOpeningDate } from './accountLedgerDefaults.js';
+export type { AccountLedgerDefaults } from './accountLedgerDefaults.js';
 export type {
   AccountLedgerView,
   FineType,
   LedgerScope,
+  LedgerLine,
   AccountLedgerQuery,
   MetalTriple,
   SummaryRow,

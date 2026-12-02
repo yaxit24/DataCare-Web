@@ -468,6 +468,35 @@ export const salesOrder = {
     ),
 
     C(
+      'lookup.blank-customer-opens-help',
+      'T04',
+      'read-only',
+      'B127: tAcCode_KeyDown (TR_SALE_ORD.cs:10447-10482) looks the code up and opens the party help for a code not found, blank included; Esc closes it with nothing picked',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await openOrder(page);
+        const customer = page.getByLabel('Customer account', { exact: true });
+        await customer.fill('');
+        await customer.press('Enter');
+        const help = page.getByRole('dialog', { name: 'Customer account help' });
+        await help.waitFor();
+        assert.equal(await customer.inputValue(), '', 'a blank code picks nothing');
+        await page.keyboard.press('Escape');
+        await help.waitFor({ state: 'detached' });
+        assert.equal(await customer.inputValue(), '');
+        await page.waitForFunction(
+          (el) => document.activeElement === el,
+          await customer.elementHandle(),
+        );
+        return {
+          observation:
+            'blank Enter in Customer opened the party help; Esc closed it, the box still blank',
+          expected: { help: 'Customer account help', customer: '' },
+        };
+      },
+    ),
+    C(
       'formula.whole-rupees',
       'T03',
       'read-only',

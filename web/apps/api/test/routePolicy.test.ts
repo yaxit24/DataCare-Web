@@ -207,12 +207,15 @@ describe('route policy registry', () => {
     // Data Refresh undo of an applied run (WP-D3) adds POST /utilities/data-refresh/runs/:runId/undo: 864.
     // The Stock and Old Field checks are read over GET /utilities/data-refresh/checks/:id, which writes nothing: 865.
     // WP-V2F adds the Fine Jv F1 list GET /fine-jv/list (TR_CONTRA.cs:3135-3156, B109): 866.
+    // WP-C1F adds Year Create's opening values GET /years/defaults (MS_YEAR.cs:993-1055, U124): 867.
+    // WP-R1 adds the Ledger Report form defaults and its voucher zoom (GET /reports/account-ledger/defaults, /zoom): 869.
+    // WP-R1 (G56) adds the Tag Stock data checks (GET /reports/tag-stock/checks): 870.
     // WP-R3 (B02) moves the Cash Bank screen to its own plugin and adds the Party Code help, the AcLedger print, the Excel
     // and CSV exports, the Book help and the old PDF address that now serves the print (GET /reports/cash-book/accounts,
-    // /books, /print, /export.xlsx, /export.csv, /export.pdf): 866 + 6 = 872.
-    // WP-R3 (G57) adds the Gst Report's statutory Gstr 1, Gstr 2 and Gstr 3 print (GET /reports/gst-report/print): 873.
-    expect(routes).toHaveLength(873);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(873);
+    // /books, /print, /export.xlsx, /export.csv, /export.pdf): 870 + 6 = 876.
+    // WP-R3 (G57) adds the Gst Report's statutory Gstr 1, Gstr 2 and Gstr 3 print (GET /reports/gst-report/print): 877.
+    expect(routes).toHaveLength(877);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(877);
 
     const policies = routes.map((route) => ({
       ...route,

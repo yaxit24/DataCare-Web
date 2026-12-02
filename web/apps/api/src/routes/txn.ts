@@ -240,6 +240,7 @@ import { registerPartyOpeningRoutes } from './partyOpening.js';
 import { registerFineJvRoutes } from './fineJv.js';
 import { registerOrderCancelRoutes } from './orderCancel.js';
 import { registerBalanceTransferRoutes } from './balanceTransfer.js';
+import { registerYearCreateRoutes } from './yearCreate.js';
 import { registerItemOpeningRoutes } from './itemOpening.js';
 import { registerEmployeeMasterRoutes } from './employeeMaster.js';
 import { registerTaxMasterRoutes } from './taxMaster.js';
@@ -498,7 +499,7 @@ import {
   tagSplitSource,
   TagSplitConflictError,
 } from '../modules/stock/tagSplit.js';
-import { lookup } from '../modules/masters/lookup.js';
+import { lookup, requestedRows } from '../modules/masters/lookup.js';
 import { postJournal, deleteJournal, getJournal } from '../modules/finance/journal.js';
 import {
   postLedgerAdjust,
@@ -1109,6 +1110,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
   registerContraRoutes(app, extraRouteHelpers);
   registerOrderCancelRoutes(app, extraRouteHelpers);
   registerBalanceTransferRoutes(app, extraRouteHelpers);
+  registerYearCreateRoutes(app, extraRouteHelpers);
   registerDailyRateRoutes(app, { ...extraRouteHelpers, formMutationCapabilities });
   registerItemOpeningRoutes(app, extraRouteHelpers, formCapabilities);
   registerEmployeeMasterRoutes(app, extraRouteHelpers, formCapabilities);
@@ -4005,12 +4007,14 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
       String(entity),
       String(qy.q ?? ''),
       s.coCode,
-      Number(qy.limit) || 20,
+      // U125: help=Y is the F1 help, the whole desktop help query.
+      requestedRows(qy),
       {
         lcCode: s.lcCode,
         coYear: s.coYear,
         acCode: qy.acCode == null ? undefined : String(qy.acCode),
         itType: qy.itType == null ? undefined : String(qy.itType),
+        help: qy.help === 'Y',
       },
     );
   });
@@ -4415,12 +4419,11 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
     return sendPdf(reply, html, slug);
   };
 
-  // The desktop Ledger Report (RP_LEDR): account summary, per-voucher / per-ledger-key drill-down,
-  // debit ageing, and its Excel/CSV/PDF outputs. The resolver feeds the screen and every export from
-  // one path. Registered here (not with the other plugins above) because it needs `sendReportPdf`.
-  registerAccountLedgerRoutes(app, { prisma, auth, guard, readScope, sendReportPdf });
-  // RP_HUID report, exports, defaults and voucher zoom.
+  // RP_HUID report, exports, defaults and voucher zoom; the Ledger Report (RP_LEDR) shares the same helpers.
   const huidHelpers = { readScope, sendReportPdf, mayRead: mayReadForm };
+  // The desktop Ledger Report (RP_LEDR): account summary, per-voucher / per-ledger-key drill-down,
+  // debit ageing, voucher zoom, and its Excel/CSV/PDF outputs; one resolver feeds the screen and every export.
+  registerAccountLedgerRoutes(app, { prisma, auth, guard, ...huidHelpers });
   registerHuidReportRoutes(app, { prisma, auth, guard, ...huidHelpers });
   registerRpAllReportRoutes(app, { prisma, auth, guard, readScope }); // WP-11 Sales Report (RP_ALL)
   registerPurchaseReportRoutes(app, {

@@ -1,8 +1,8 @@
 import { reportFormForSlug } from '../reports/reportAuthorization.js';
 import { getFormEntry } from './formCatalog.js';
 import { DATA_REFRESH_PRINT_ROUTES } from './routePolicyDataRefresh.js';
-import { GST_CASH_BANK_FORM_ROUTES, GST_CASH_BANK_PRINT_ROUTES } from './routePolicyGstCashBank.js';
-import { WHOLESALE_FORM_ROUTES } from './routePolicyWholesale.js';
+import { GST_CASH_BANK_PRINT_ROUTES } from './routePolicyGstCashBank.js';
+import { EXTRA_FORM_ROUTES } from './routePolicyTables.js';
 
 export type RouteAction = 'read' | 'create' | 'update' | 'delete' | 'print';
 export type RoutePolicyKind = 'public' | 'system' | 'form';
@@ -348,7 +348,7 @@ route('Sales/Approval Return', [
   'DELETE /tour/return/:vchNo',
   'GET /tour/return/:vchNo/print',
 ]);
-for (const [form, paths] of WHOLESALE_FORM_ROUTES) route(form, paths);
+for (const [form, paths] of EXTRA_FORM_ROUTES) route(form, paths);
 route('Sales/VP Parcel', [
   'POST /sales/vp-parcel',
   'GET /sales/vp-parcel/:vchNo',
@@ -962,6 +962,7 @@ route('Masters/Companies', [
 ]);
 route('Masters/Year Create', [
   'GET /years',
+  'GET /years/defaults',
   'GET /years/print',
   'POST /years',
   'POST /years/carry-forward',
@@ -1028,7 +1029,6 @@ route('Reports/Account Ledger', [
 route('Reports/Account Balances', ['GET /reports/account-balances']);
 route('Reports/Outstanding (Debtors/Creditors)', ['GET /reports/outstanding']);
 route('Reports/Bill-wise Outstanding', ['GET /reports/bill-outstanding']);
-for (const [form, paths] of GST_CASH_BANK_FORM_ROUTES) route(form, paths);
 route('Reports/Party Statement', ['GET /reports/party-statement']);
 route('Reports/HSN Tax Summary', ['GET /reports/hsn-summary']);
 route('Reports/Scheme / Member Adjustments', ['GET /reports/scheme-adjustments']);

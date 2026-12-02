@@ -1,7 +1,8 @@
 /**
  * The form routes of the Cash Bank report (RP_CASH_BANK, B02) and the Gst Report (RP_GST, G57), kept out of
- * routePolicy.ts, which is over its size budget and may not grow. routePolicy registers them with its own `route()` and
- * lists GST_CASH_BANK_PRINT_ROUTES again as print routes, as routePolicyDataRefresh.ts and routePolicyWholesale.ts work.
+ * routePolicy.ts, which is over its size budget and may not grow. routePolicyTables.ts adds them to EXTRA_FORM_ROUTES,
+ * which routePolicy registers with its own `route()`, and routePolicy lists GST_CASH_BANK_PRINT_ROUTES again as print
+ * routes, as it does for routePolicyDataRefresh.ts.
  *
  * Cash Bank. The screen, its two helps and the AcLedger print are View routes: BtnPrint_Click tests no right
  * (RP_CASH_BANK.cs:3461). Excel reads UserPrint and refuses with "You Have No Print Rights....." (:2389, :2540); its CSV

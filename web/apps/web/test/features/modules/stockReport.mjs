@@ -2,7 +2,9 @@ import { USERS } from '../fixtures/catalogue.mjs';
 import * as data from './stockReportData.mjs';
 import { dataCases } from './stockReportCases.mjs';
 import { moreCases } from './stockReportMoreCases.mjs';
+import { focusCases } from './stockReportFocusCases.mjs';
 import { notRunCases } from './stockReportNotRun.mjs';
+import { stockReportNewYearCases } from './stockReportNewYear.mjs';
 
 /**
  * Feature: Report -> Stock Report (desktop RP_STOCK, web /reports/stock-report).
@@ -16,10 +18,13 @@ import { notRunCases } from './stockReportNotRun.mjs';
  * The API layer (every dimension, filter, drill-down, rights, tenant and year scope) is proven by
  * apps/api/test/stockReport.db.test.ts, which computes its figures from the same rows.
  *
+ * The open-time behaviour is covered too (stockReportEntryCases.mjs): the company metal type, the future-dated warning
+ * and the View right; since WP-R1 (U129) stockReportFocusCases.mjs covers the cursor opening in From (RP_STOCK.cs:3717, :4262).
+ *
  * The data set is built by the first case that needs it and removed after the last case that runs.
  */
 
-const cases = [...dataCases, ...moreCases];
+const cases = [...dataCases, ...moreCases, ...focusCases];
 // Every case signs in at the stock-report location, which must exist before the first sign-in.
 for (const c of cases) {
   const body = c.run;
@@ -60,6 +65,7 @@ export const stockReport = {
     'web/apps/api/src/modules/reports/stockReport/index.ts',
     'web/apps/api/src/modules/reports/stockReport/parse.ts',
     'web/apps/api/src/modules/reports/stockReport/sql.ts',
+    'web/apps/api/src/modules/shared/carriedStock.ts',
     'web/apps/api/src/routes/stockReport.ts',
     'web/apps/web/test/features/modules/stockReport.mjs',
     'web/apps/web/test/features/modules/stockReportData.mjs',
@@ -68,10 +74,12 @@ export const stockReport = {
     'web/apps/web/test/features/modules/stockReportMoreCases.mjs',
     'web/apps/web/test/features/modules/stockReportFlows.mjs',
     'web/apps/web/test/features/modules/stockReportEntryCases.mjs',
+    'web/apps/web/test/features/modules/stockReportFocusCases.mjs',
     'web/apps/web/test/features/modules/stockReportZoomCases.mjs',
     'web/apps/web/app/(app)/reports/stock-report/ItemPicker.tsx',
     'web/apps/web/app/(app)/reports/stock-report/CodeBox.tsx',
     'web/apps/web/test/features/modules/stockReportNotRun.mjs',
+    'web/apps/web/test/features/modules/stockReportNewYear.mjs',
     'web/apps/web/test/features/fixtures/catalogue.mjs',
   ],
   fixtureManifest: {
@@ -81,5 +89,6 @@ export const stockReport = {
     companySettings:
       'catalogue defaults (STK_RPT_TYPE blank = net); no setting is changed unless a case says so',
   },
-  cases: [...cases, ...notRunCases(cases.map((c) => c.id))],
+  // The new-year case builds its own Transfer Year on company 01's base location, not the data set above.
+  cases: [...cases, ...notRunCases(cases.map((c) => c.id)), ...stockReportNewYearCases],
 };
