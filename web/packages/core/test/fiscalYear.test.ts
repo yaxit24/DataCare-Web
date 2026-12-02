@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fiscalYearDates, isIsoDay } from '../src/fiscalYear.js';
+import { fiscalYearDates, isIsoDay, yearCreateDefaults } from '../src/fiscalYear.js';
 
 // MS_YEAR.cs:1035-1043: a yyyy-yyyy code with start month 04 opens 01/04 and closes 31/03 of the next year.
 describe('fiscalYearDates (desktop MS_YEAR date fill)', () => {
@@ -59,5 +59,70 @@ describe('fiscalYearDates (desktop MS_YEAR date fill)', () => {
     expect(isIsoDay('2027-02-29')).toBe(false);
     expect(isIsoDay('2026-4-01')).toBe(false);
     expect(isIsoDay('')).toBe(false);
+  });
+});
+
+// MS_YEAR_Load → CLEAR_DATA → BtnCancel_Click (MS_YEAR.cs:883, :917-919, :993-1055): the form opens with the financial
+// year that contains today. The vectors are worked from the source's branches, never from the function.
+describe('yearCreateDefaults (what Year Create opens with)', () => {
+  const standard = (year: number, month: number) => yearCreateDefaults({ year, month });
+
+  it('opens a standard company on the April–March year that contains today (MS_YEAR.cs:1035-1048)', () => {
+    // Month > 3 and <= 12: `Today.Year-(Today.Year+1)`, opening 01/04/<first>, closing 31/03/<second>, month "04".
+    expect(standard(2026, 12)).toEqual({
+      coYear: '2026-2027',
+      opDate: '2026-04-01',
+      clDate: '2027-03-31',
+      yearMonth: '04',
+    });
+    expect(standard(2026, 4)).toEqual({
+      coYear: '2026-2027',
+      opDate: '2026-04-01',
+      clDate: '2027-03-31',
+      yearMonth: '04',
+    });
+    // Month 1 to 3: `(Today.Year-1)-Today.Year`, the same 01/04 and 31/03.
+    expect(standard(2027, 3)).toEqual({
+      coYear: '2026-2027',
+      opDate: '2026-04-01',
+      clDate: '2027-03-31',
+      yearMonth: '04',
+    });
+    expect(standard(2027, 1).coYear).toBe('2026-2027');
+    expect(standard(2028, 2)).toEqual({
+      coYear: '2027-2028',
+      opDate: '2027-04-01',
+      clDate: '2028-03-31',
+      yearMonth: '04',
+    });
+  });
+
+  it('starts an alternate-year company on the 1st of the current month (MS_YEAR.cs:1010-1025)', () => {
+    // MsAlterYear = Y: the start month is today's month; closing is the 1st of that month a year on, as the source
+    // writes it ("01/" + month + "/" + second year).
+    expect(yearCreateDefaults({ year: 2026, month: 12 }, true)).toEqual({
+      coYear: '2026-2027',
+      opDate: '2026-12-01',
+      clDate: '2027-12-01',
+      yearMonth: '12',
+    });
+    // Month 1 to 3: the code is (year-1)-year, but both dates use the second year (:1021-1023).
+    expect(yearCreateDefaults({ year: 2027, month: 2 }, true)).toEqual({
+      coYear: '2026-2027',
+      opDate: '2027-02-01',
+      clDate: '2028-02-01',
+      yearMonth: '02',
+    });
+  });
+
+  it('gives dates the server accepts (the same rule as the preview)', () => {
+    for (const [year, month] of [
+      [2026, 12],
+      [2027, 3],
+      [2028, 2],
+    ] as const) {
+      const d = yearCreateDefaults({ year, month });
+      expect(fiscalYearDates(d).error).toBeUndefined();
+    }
   });
 });

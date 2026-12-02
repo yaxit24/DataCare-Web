@@ -12,11 +12,14 @@
  * counts, column names and refusal reasons only; per-voucher detail goes to OUT, which must be outside the repository.
  */
 import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
 import { writeFileSync } from 'node:fs';
 const API = process.env.API_ROOT;
 const require = createRequire(API + '/package.json');
 const { PrismaClient } = require('@datacare/db');
-const { accountCheck } = await import(API + '/dist/modules/utilities/accountRefresh.js');
+const { accountCheck } = await import(
+  pathToFileURL(API + '/dist/modules/utilities/accountRefresh.js').href
+);
 const prisma = new PrismaClient();
 const scope = {
   tenantId: process.env.ORACLE_TENANT || 'replay-oracle',
