@@ -1648,12 +1648,13 @@ export const salesOrder = {
     C(
       'wp-t3.number-box-focus-and-keys',
       'T17',
-      'read-only',
-      'U104 / B38 / U14: the form opens with the cursor in the number box holding the next number (TR_SALE_ORD.cs:8361, :8496-8521); F1 there lists the book (:10295-10298); F1 on the date of a saved order opens the user request (:10326-10332), whose Save refuses a blank remark with "Please Insert Reseon For Edit Or Delete in Remarks..." (UT_USER_REQUEST.cs:386-390)',
+      'mutation',
+      'U104 / B38 / U14: the form opens with the cursor in the number box holding the next number (TR_SALE_ORD.cs:8361, :8496-8521); Down / Up / F1 there step and list the book (:10295-10310); F1 on the date of a saved order opens the user request (:10326-10332), whose Save refuses a blank remark with "Please Insert Reseon For Edit Or Delete in Remarks..." and with a remark writes USER_REQUEST and says "Request Sent Successfully..." (UT_USER_REQUEST.cs:386-416)',
       async (ctx) => {
         const { page } = await ctx.session();
         await page.setViewportSize({ width: 1366, height: 768 });
-        const vchNo = await createOrder(ctx, page);
+        // An advance gives the order its party ledger row, which the request reads (UT_USER_REQUEST.cs:393).
+        const vchNo = await createOrder(ctx, page, { advance: ADVANCE });
         await page.reload();
         await openOrder(page);
         const number = page.getByLabel('Order number', { exact: true });
@@ -1665,6 +1666,14 @@ export const salesOrder = {
         );
         const focused = await page.evaluate(() => document.activeElement?.id);
         assert.equal(focused, 'sales-order-number');
+        // Down from the new-entry state opens the last saved order, then Up from it is the new entry again
+        // (TR_SALE_ORD.cs:10295-10310, BtnFirst_Click / BtnLast_Click).
+        await number.press('ArrowDown');
+        await page.getByText(`Editing order #${vchNo}`, { exact: true }).waitFor();
+        await number.press('ArrowUp');
+        await page
+          .getByText(`Editing order #${vchNo}`, { exact: true })
+          .waitFor({ state: 'detached' });
         await number.press('F1');
         const list = page.locator('button[data-voucher-load]').first();
         await list.waitFor();
@@ -1676,11 +1685,35 @@ export const salesOrder = {
         await dialog
           .getByText('Please Insert Reseon For Edit Or Delete in Remarks...', { exact: true })
           .waitFor();
-        await dialog.getByRole('button', { name: 'Exit', exact: true }).click();
+        // With a remark the request is sent (UT_USER_REQUEST.cs:391-416) and the dialog closes.
+        const alerts = [];
+        page.removeAllListeners('dialog');
+        page.on('dialog', (d) => {
+          alerts.push(d.message());
+          void d.accept();
+        });
+        await dialog.getByLabel('Edit Remark', { exact: true }).fill('E2E CHANGE RATE');
+        const [sent] = await Promise.all([
+          page.waitForResponse(
+            (r) =>
+              new URL(r.url()).pathname === '/api/utilities/user-requests' &&
+              r.request().method() === 'POST',
+          ),
+          dialog.getByRole('button', { name: 'Save', exact: true }).click(),
+        ]);
+        assert.ok(sent.status() < 300, await sent.text());
         await dialog.waitFor({ state: 'detached' });
+        assert.deepEqual(alerts, ['Request Sent Successfully...']);
+        const [request] = await ctx.rows(
+          `SELECT "EDIT_RMARK" r,"REQ_TYPE" t FROM "USER_REQUEST" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        assert.deepEqual(request, { r: 'E2E CHANGE RATE', t: 'E' });
         return {
           observation: `focus ${focused}, placeholder ${expected}; F1 list opened; date F1 user request refused a blank remark`,
           expected: { focus: 'sales-order-number', next: expected },
+          database: { request },
+          downstream: { alerts },
         };
       },
     ),

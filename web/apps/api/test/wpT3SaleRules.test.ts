@@ -11,6 +11,68 @@ import { approvalImportLabour } from '../src/modules/sales/approvalImport.js';
 import { postedSaleLine, saleLineBasis } from '../src/modules/sales/saleLinePosting.js';
 import { resolveRoundingPolicy } from '@datacare/core';
 import { orderCashLimitMessage } from '../src/modules/sales/salesOrderSaveChecks.js';
+import { saleStockSet } from '../src/modules/sales/saleStockRows.js';
+
+describe('saleStockSet (B27, Ac_Stock.cs:104-121)', () => {
+  const ctx = {
+    key: { CO_CODE: '01', VCH_NO: '00001' },
+    vchDate: new Date('2026-06-15T00:00:00Z'),
+    bookPolicy: { vchType: 'SL', bookName: 'SALES' },
+    acCode: 'P1',
+    mainUser: 'u',
+  };
+  const line = {
+    SR_NO: 1,
+    IT_CODE: 'GLD01',
+    TAG_NO: 'T1',
+    VCH_SRNO: 7,
+    ITM_GWT: 10.5,
+    ITM_NWT: 10,
+    ITM_MRP: 99,
+    TAG_COST: 5,
+    EMP_CODE: 'E1',
+    ITM_LOT: 'L1',
+    ISU_NO: '00009',
+  };
+  const old = { SR_NO: 1, IT_CODE: 'OG', NET_AMT: 900, ITM_NWT: 2 };
+  const set = (companyType: string) =>
+    saleStockSet({
+      companyType,
+      details: [line],
+      oldMetal: [old],
+      weightOf: () => ({ grossWt: 11, netWt: 10.4 }),
+      acItemOf: () => 'ACI01',
+      ctx,
+    });
+  it('writes 3, the approval stock-back 5 and old metal 4 for any company but P', () => {
+    const rows = set('');
+    expect(rows.map((r) => [r.SR_NO, r.IT_CODE, r.TAG_NO, r.ITM_GWT])).toEqual([
+      [3, 'GLD01', 'T1', 11],
+      [5, 'GLD01', 'T1', 10.5],
+      [4, 'OG', 'N', undefined],
+    ]);
+    expect(rows[2]!.KR_COST).toBe(900);
+  });
+  it('writes 1 (AC_ITEM, no tag, the line weights, MRP and cost 0) and 2 for a P company, no stock-back', () => {
+    const rows = set('p');
+    expect(
+      rows.map((r) => [
+        r.SR_NO,
+        r.IT_CODE,
+        r.TAG_NO,
+        r.VCH_SRNO,
+        r.ITM_GWT,
+        r.ITM_MRP,
+        r.KR_COST,
+        r.EMP_CODE,
+        r.ITM_LOT,
+      ]),
+    ).toEqual([
+      [1, 'ACI01', '', 0, 10.5, 0, 0, '', ''],
+      [2, 'OG', 'N', 0, undefined, 0, 0, '', ''],
+    ]);
+  });
+});
 
 /** WP-T3 pure rules, expected values worked from the cited desktop lines. */
 describe('tagScanRate (TR_SALE.cs:12545-12579)', () => {
@@ -49,8 +111,8 @@ describe('partyAmountLimitRefusal (TR_SALE.cs:14930-14966)', () => {
   it('is off without a positive limit', () => {
     expect(partyAmountLimitRefusal(0, null, 1e9)).toBeNull();
   });
-  it('runs in the A and E editions, and when no edition is configured', () => {
-    expect(amountLimitEdition(undefined)).toBe(true);
+  it('runs in the A and E editions only (TR_SALE.cs:14920 MsSoftType)', () => {
+    expect(amountLimitEdition(undefined)).toBe(false);
     expect(amountLimitEdition('A')).toBe(true);
     expect(amountLimitEdition('E')).toBe(true);
     expect(amountLimitEdition('L')).toBe(false);

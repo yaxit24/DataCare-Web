@@ -208,9 +208,9 @@ describe('route policy registry', () => {
     // The Stock and Old Field checks are read over GET /utilities/data-refresh/checks/:id, which writes nothing: 865.
     // WP-V2F adds the Fine Jv F1 list GET /fine-jv/list (TR_CONTRA.cs:3135-3156, B109): 866.
     // WP-T3 adds the Sales Invoice tag scan, Lbr% minimum warning and Ord No help (GET /sales/tag-scan,
-    // /sales/min-labour, /sales/pending-orders): 869.
-    expect(routes).toHaveLength(869);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(869);
+    // /sales/min-labour, /sales/pending-orders, /sales/settlement-accounts): 870.
+    expect(routes).toHaveLength(870);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(870);
 
     const policies = routes.map((route) => ({
       ...route,

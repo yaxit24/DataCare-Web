@@ -73,8 +73,8 @@ export async function saleMinLabourWarning(
  * alone. Not for the cash party 00045 and not when editing (`EntryMode <> "E"`). The desktop runs the check only in
  * the A and E editions (`MsSoftType`, MDI_FORM.cs:11157-11193); Lite ('L', MS_OPNCOMP.cs:612-652) skips it.
  *
- * Adaptation: the balance is the session year's AC_DATA. The desktop's query has no CO_YEAR filter, so a carried-forward
- * opening and the previous year's rows would both count.
+ * The balance is every year's AC_DATA of the company up to the voucher date, as the desktop's query reads it (no CO_YEAR
+ * or LC_CODE filter, :14937).
  */
 export function partyAmountLimitRefusal(
   limit: number,
@@ -91,9 +91,9 @@ export function partyAmountLimitRefusal(
   return r2(exposure) > limit ? partyAmountLimitMessage(limit) : null;
 }
 
-/** The desktop editions that run the limit check (TR_SALE.cs:14920). No configured edition runs every edition's rules. */
+/** The desktop editions that run the defaulter and limit checks (TR_SALE.cs:14920 `MsSoftType` A or E). */
 export const amountLimitEdition = (edition: EditionCode | undefined): boolean =>
-  edition === undefined || edition === 'A' || edition === 'E';
+  edition === 'A' || edition === 'E';
 
 export interface SaleSaveCheckInput {
   scope: Scope;
@@ -154,11 +154,10 @@ export async function assertSaleSaveChecksTx(
     if (party) {
       const [balance]: Row[] = await tx.$queryRawUnsafe(
         `SELECT sum(coalesce("CR_AMT",0)-coalesce("DR_AMT",0))::float8 amount FROM "AC_DATA"
-          WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "AC_CODE"=$3 AND "CO_YEAR"=$4 AND "VCH_DATE"::date <= $5::date`,
+          WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "AC_CODE"=$3 AND "VCH_DATE"::date <= $4::date`,
         scope.tenantId,
         scope.coCode,
         input.acCode,
-        text(scope.coYear),
         toIsoDate(ctx.vchDate),
       );
       const refusal = partyAmountLimitRefusal(

@@ -15,6 +15,10 @@ import {
 import { saleTagScan } from '../modules/sales/saleTagScan.js';
 import { saleMinLabourWarning } from '../modules/sales/saleSaveChecks.js';
 import { listPendingOrders } from '../modules/sales/orderCancel.js';
+import {
+  isSettlementAccountKind,
+  saleSettlementAccounts,
+} from '../modules/sales/saleSettlementAccounts.js';
 import { requiredVersion } from '../modules/vouchers/version.js';
 import { salePrintFiles, setSalePrintDefault } from '../modules/sales/salePrintChoice.js';
 import { resolveUrdPurchaseBookTx, UrdBookValidationError } from '../modules/purchase/urdBook.js';
@@ -163,6 +167,24 @@ export function registerSaleVoucherRoutes(
   app.get('/sales/pending-orders', auth as any, async (req, reply) => {
     if (!guard(req, reply, 'view')) return;
     return run(reply, 200, () => listPendingOrders(prisma, scopeOf(req)));
+  });
+  // TR_SALE.cs:18618-18650 (U210): the cheque / card account help of the totals grid.
+  app.get('/sales/settlement-accounts', auth as any, async (req, reply) => {
+    if (!guard(req, reply, 'view')) return;
+    const q = req.query as Record<string, string | undefined>;
+    if (!isSettlementAccountKind(q.kind)) {
+      return reply
+        .code(400)
+        .send({ error: 'invalid-request', message: 'kind must be cheque or card' });
+    }
+    const kind = q.kind;
+    return run(reply, 200, () =>
+      saleSettlementAccounts(prisma, scopeOf(req), {
+        kind,
+        q: String(q.q ?? ''),
+        limit: Number(q.limit ?? 20),
+      }),
+    );
   });
   // TR_SALE.cs:13113-13130 (B14): the Lbr% cell's minimum-percentage warning.
   app.get('/sales/min-labour', auth as any, async (req, reply) => {

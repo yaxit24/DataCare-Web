@@ -76,7 +76,8 @@ const LINE = { itCode: 'GLD01', pcs: 1, grossWt: 10, netWt: 10, touch: 91.6, rat
     );
     await exec(
       `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GST_TYPE","AC_GR","AMT_LIMIT")
-       VALUES ($1,'01','01','CUST01','LOCAL CUSTOMER','L','10',NULL),($1,'01','01','CUST02','LIMITED CUSTOMER','L','10',50000)`,
+       VALUES ($1,'01','01','CUST01','LOCAL CUSTOMER','L','10',NULL),($1,'01','01','CUST02','LIMITED CUSTOMER','L','10',50000),
+              ($1,'01','01','CUST03','ORDER CASH CUSTOMER','L','10',NULL),($1,'01','01','CUST04','STOCK CUSTOMER','L','10',NULL)`,
       tenantId,
     );
     await exec(
@@ -86,7 +87,13 @@ const LINE = { itCode: 'GLD01', pcs: 1, grossWt: 10, netWt: 10, touch: 91.6, rat
       LOGIN,
       await hashPassword(PASSWORD),
     );
-    app = await buildApp({ prisma: runtime, secret: SECRET, secureCookies: false });
+    // B13: the defaulter and amount-limit refusals run in the A / E editions (TR_SALE.cs:14920), so this app runs A.
+    app = await buildApp({
+      prisma: runtime,
+      secret: SECRET,
+      secureCookies: false,
+      edition: { code: 'A', beta: false },
+    });
     const response = await app.inject({
       method: 'POST',
       url: '/auth/login',
@@ -241,6 +248,30 @@ const LINE = { itCode: 'GLD01', pcs: 1, grossWt: 10, netWt: 10, touch: 91.6, rat
     expect(await saleCount()).toBe(before + 1);
   });
 
+  it('B13: the balance counts every year of the party up to the voucher date (TR_SALE.cs:14937, no CO_YEAR filter)', async () => {
+    const prior = `${startYear - 1}-${startYear}`;
+    await exec(
+      `INSERT INTO "AC_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","VCH_DATE","LEDR_KEY","AC_CODE","LD_CODE","DR_AMT","CR_AMT")
+       VALUES ($1,'01','01',$2,'SL','00901',$3::date,'WPT3-PRIOR-YEAR','CUST02','SALES',30000,0)`,
+      tenantId,
+      prior,
+      `${startYear - 1}-06-15`,
+    );
+    const before = await saleCount();
+    // A 30,000 debit last year + this bill 5 g x 6,000 = 30,000 + GST 900 = 30,900 on credit: 60,900 > 50,000. The
+    // bill alone (30,900) is under the limit, so only the previous year's row refuses it.
+    const refused = await call(
+      'POST',
+      '/sales',
+      sale({ acCode: 'CUST02', lines: [{ ...LINE, grossWt: 5, netWt: 5 }] }),
+    );
+    expect(refused.statusCode, refused.body).toBe(400);
+    expect(refused.json().message).toBe(
+      ' You Cant Save Entry Because This Party Amount Os Limit Is 50000...Please Change It',
+    );
+    expect(await saleCount()).toBe(before);
+  });
+
   it('B14: a UPI id already on a voucher is refused with its book and number', async () => {
     const upi = { upiAmt: 1000, upiRows: [{ acCode: 'BANK', upiId: 'WPT3-UPI-1', amount: 1000 }] };
     const first = await call('POST', '/sales', sale(upi));
@@ -277,6 +308,35 @@ const LINE = { itCode: 'GLD01', pcs: 1, grossWt: 10, netWt: 10, touch: 91.6, rat
       'Cant Insert Mor Then CreditNot Value CreditNot Value Is 1000 Please Insert Less Value...',
     );
     expect(await saleCount()).toBe(before);
+    // Another bill already used 400 of it: the help's CrntAmtR - AdjAmtR (TR_SALE.cs:6602, :6639-6649) leaves 600.
+    await exec(
+      `INSERT INTO "CRNT_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","CRNT_NO","CRNT_YRCD","CRNT_DBCD","CRNT_AMT")
+       VALUES ($1,'01','01',$2,'SL','00902',1,'00091',$2,'SRT',400)`,
+      tenantId,
+      YEAR,
+    );
+    const less = await call(
+      'POST',
+      '/sales',
+      sale({
+        currentAdjustmentAmount: 700,
+        creditNotes: [{ crntNo: '00091', crntYear: YEAR, crntBook: 'SRT', amount: 700 }],
+      }),
+    );
+    expect(less.statusCode, less.body).toBe(400);
+    expect(less.json().message).toBe(
+      'Cant Insert Mor Then CreditNot Value CreditNot Value Is 600 Please Insert Less Value...',
+    );
+    const fits = await call(
+      'POST',
+      '/sales',
+      sale({
+        cashAmt: 61200,
+        currentAdjustmentAmount: 600,
+        creditNotes: [{ crntNo: '00091', crntYear: YEAR, crntBook: 'SRT', amount: 600 }],
+      }),
+    );
+    expect(fits.statusCode, fits.body).toBe(201);
   });
 
   it('B14: Lbr% below the weight band minimum answers the desktop warning', async () => {
@@ -297,6 +357,28 @@ const LINE = { itCode: 'GLD01', pcs: 1, grossWt: 10, netWt: 10, touch: 91.6, rat
     expect(outside.json()).toEqual({ message: null, minLabourPct: null });
   });
 
+  it('U210: the cheque and card account help lists the desktop groups by name (TR_SALE.cs:18626, :18630)', async () => {
+    await exec(
+      `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GR")
+       VALUES ($1,'01','01','U210A','U210 BANK A','02'),($1,'01','01','U210B','U210 CARD B','19'),
+              ($1,'01','01','U210C','U210 CASH C','03'),($1,'01','01','U210D','U210 PARTY D','10')`,
+      tenantId,
+    );
+    try {
+      const codes = async (kind: string) => {
+        const res = await call('GET', `/sales/settlement-accounts?kind=${kind}&q=U210`);
+        expect(res.statusCode, res.body).toBe(200);
+        return (res.json() as Array<{ code: string }>).map((r) => r.code);
+      };
+      // Cheque: AC_GR 02, 22, 03, 23; card: 02, 19, 22, 23; ordered by AC_NAME; a party (10) is in neither.
+      expect(await codes('cheque')).toEqual(['U210A', 'U210C']);
+      expect(await codes('card')).toEqual(['U210A', 'U210B']);
+      expect((await call('GET', '/sales/settlement-accounts?kind=upi')).statusCode).toBe(400);
+    } finally {
+      await exec(`DELETE FROM "AC_MAST" WHERE tenant_id=$1 AND "AC_CODE" LIKE 'U210%'`, tenantId);
+    }
+  });
+
   it('G105: the Ord No help lists an order with its open advance', async () => {
     await exec(
       `INSERT INTO "SL_ORD_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","VCH_DATE","AC_CODE","AC_NAME","ADV_AMT","HD_VCH_NO")
@@ -304,6 +386,14 @@ const LINE = { itCode: 'GLD01', pcs: 1, grossWt: 10, netWt: 10, touch: 91.6, rat
       tenantId,
       YEAR,
       DAY,
+    );
+    // A sale already used 1,200 of the advance (SL_ORD_ADJ ORD_SIGN '-'): open ADV_AMT - AdjAmount = 3,800
+    // (TR_SALE.cs:7302 AdjAmountR, :7339-7349).
+    await exec(
+      `INSERT INTO "SL_ORD_ADJ"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","ORD_NO","ORD_LC","ORD_YRCD","ORD_DBCD","ORD_SIGN","ORD_AMT")
+       VALUES ($1,'01','01',$2,'SL','00903',1,'00077','01',$2,'SOR','-',1200)`,
+      tenantId,
+      YEAR,
     );
     const help = await call('GET', '/sales/pending-orders');
     expect(help.statusCode, help.body).toBe(200);
@@ -313,8 +403,8 @@ const LINE = { itCode: 'GLD01', pcs: 1, grossWt: 10, netWt: 10, touch: 91.6, rat
           ordNo: '00077',
           ordBook: 'SOR',
           advAmt: 5000,
-          adjAmt: 0,
-          openAmt: 5000,
+          adjAmt: 1200,
+          openAmt: 3800,
         }),
       ]),
     );
@@ -324,7 +414,7 @@ const LINE = { itCode: 'GLD01', pcs: 1, grossWt: 10, netWt: 10, touch: 91.6, rat
     await exec(`UPDATE "CO_SET" SET "CASH_LIMIT"=1000 WHERE tenant_id=$1`, tenantId);
     try {
       const order = (advanceAmount: number) => ({
-        acCode: 'CUST01',
+        acCode: 'CUST03',
         acName: 'LOCAL CUSTOMER',
         vchDate: DAY,
         advanceAmount,
@@ -408,6 +498,68 @@ const LINE = { itCode: 'GLD01', pcs: 1, grossWt: 10, netWt: 10, touch: 91.6, rat
     expect(lines).toEqual([
       { net: 60000, tax: 1780, disc: 666.67 },
       { net: 30000, tax: 890, disc: 333.33 },
+    ]);
+  });
+
+  it('B27: a company of type P writes Sale_Stk rows 1 against ITEM_MAST.AC_ITEM; any other the 3 rows (Ac_Stock.cs:104-116)', async () => {
+    const stock = (vchNo: string) =>
+      rows<{ sr: number; it: string; tag: string; srno: number; mrp: number }>(
+        `SELECT "SR_NO"::int sr,"IT_CODE" it,"TAG_NO" tag,coalesce("VCH_SRNO",0)::int srno,coalesce("ITM_MRP",0)::float mrp
+           FROM "MAIN_STOCK" WHERE tenant_id=$1 AND "CO_BOOK"='SL' AND "VCH_NO"=$2 ORDER BY "SR_NO"`,
+        vchNo,
+      );
+    const plain = await savedSale({ acCode: 'CUST04', cashAmt: 61800, lines: [LINE] });
+    expect(await stock(plain)).toEqual([{ sr: 3, it: 'GLD01', tag: 'N', srno: 0, mrp: 0 }]);
+    await exec(`UPDATE "CO_MAST" SET "CO_TYPE"='P' WHERE tenant_id=$1`, tenantId);
+    await exec(
+      `UPDATE "ITEM_MAST" SET "AC_ITEM"='ACI01' WHERE tenant_id=$1 AND "IT_CODE"='GLD01'`,
+      tenantId,
+    );
+    try {
+      const typeP = await savedSale({ acCode: 'CUST04', cashAmt: 61800, lines: [LINE] });
+      // :106: SR_NO 1, IT_CODE C.AC_ITEM, TAG_NO '', VCH_SRNO 0.
+      expect(await stock(typeP)).toEqual([{ sr: 1, it: 'ACI01', tag: '', srno: 0, mrp: 0 }]);
+    } finally {
+      await exec(`UPDATE "CO_MAST" SET "CO_TYPE"=NULL WHERE tenant_id=$1`, tenantId);
+    }
+  });
+
+  it('B114: an approval line imports its LBR_TYPE, and the bill posts by it (TR_SALE.cs:20245-20257)', async () => {
+    await exec(
+      `INSERT INTO "APR_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","OLD_SRNO","VCH_DATE","AC_CODE","IT_CODE","TAG_NO",
+          "ITM_PCS","ITM_GWT","ITM_NWT","ITM_TOUCH","LBR_PRC","LBR_TYPE","LBR_RATE","LBR_AMT","ISU_REC")
+       VALUES ($1,'01','01',$2,'TUR','00071',1,1,$3::date,'CUST01','GLD01','N',1,10.25,10,91.6,0,'G',500,5125,'N'),
+              ($1,'01','01',$2,'TUR','00071',2,2,$3::date,'CUST01','GLD01','N',1,5,5,91.6,0,'G',0,750,'N')`,
+      tenantId,
+      YEAR,
+      DAY,
+    );
+    const imported = await call(
+      'GET',
+      `/sales/approval-import?aprYear=${YEAR}&aprBook=TUR&aprNo=00071`,
+    );
+    expect(imported.statusCode, imported.body).toBe(200);
+    const lines = imported.json().lines as Array<Record<string, unknown>>;
+    expect(lines.map((l) => [l.labourType, l.labourRate, l.labourBasis, l.labourFixed])).toEqual([
+      ['per_gram', 500, 'G', undefined],
+      ['fixed', 0, undefined, 750],
+    ]);
+    const vchNo = await savedSale({
+      lines: lines.map(
+        ({ itName: _n, stones: _s, isuNo: _i, isuYrcd: _y, isuDbcd: _d, isuSrno: _r, ...l }) => ({
+          ...l,
+          rate: 6000,
+        }),
+      ),
+    });
+    const saved = await rows<{ t: string; amt: number }>(
+      `SELECT "LBR_TYPE" t,"LBR_AMT"::float amt FROM "SL_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='SL' AND "VCH_NO"=$2 ORDER BY "SR_NO"`,
+      vchNo,
+    );
+    // G: Math.Round(10.25 x 500, 0) = 5,125 on gross; the rate-less line keeps its 750.
+    expect(saved.map((r) => [r.t, r.amt])).toEqual([
+      ['G', 5125],
+      [saved[1]!.t, 750],
     ]);
   });
 

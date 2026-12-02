@@ -65,7 +65,7 @@ import {
   type SaleResidualInput,
 } from './saleResiduals.js';
 import { getSale } from './saleRead.js';
-import { saleApprovalStockRow, saleOldMetalStockRow, saleStockRow } from './saleStockRows.js';
+import { saleStockFactsTx, saleStockSet } from './saleStockRows.js';
 export { getSale };
 import { fineWt } from '../shared/fine.js';
 import { resolveBookAccountTx, resolveBookPolicyTx } from '../shared/bookPolicy.js';
@@ -1728,16 +1728,6 @@ async function writeSaleTx(
     };
   });
 
-  const oldGoldStock = oldGoldDetl.map((g) =>
-    saleOldMetalStockRow(g, {
-      key,
-      vchDate: voucherDate,
-      bookPolicy,
-      acCode: input.acCode,
-      mainUser: ctx.mainUser,
-    }),
-  );
-
   // Satellite tables the desktop TR_SALE also writes: tax register + bill outstanding.
   const vchDate = header.VCH_DATE;
   /**
@@ -1799,28 +1789,23 @@ async function writeSaleTx(
   // them twice is how they drift.
   const detailRows = computed.map((c, idx) => buildSaleDetailRow(c, idx));
 
-  const mainStock = detailRows.map((d, idx) =>
-    saleStockRow(
-      d,
+  // B27, Ac_Stock.cs:104-121: Sale_Stk's company-type P branch or the 3 / 4 / 5 rows (saleStockRows.ts).
+  const mainStock = saleStockSet({
+    ...(await saleStockFactsTx(
+      tx,
+      input.scope,
+      detailRows.map((d) => d.IT_CODE),
+    )),
+    details: detailRows,
+    oldMetal: oldGoldDetl,
+    weightOf: (idx) =>
       stockMovementWeights(
         computed[idx]!.in,
         issuedTags.get(idx)?.stock,
         behavior.stockWeightSource,
       ),
-      { key, vchDate: voucherDate, bookPolicy, acCode: input.acCode, mainUser: ctx.mainUser },
-    ),
-  );
-  // Ac_Stock.cs:118-121: a line billed from an Approval Isu first comes back in from the approval.
-  for (const d of detailRows.filter((row) => text(row.ISU_NO) !== ''))
-    mainStock.push(
-      saleApprovalStockRow(d, {
-        key,
-        vchDate: voucherDate,
-        bookPolicy,
-        acCode: input.acCode,
-        mainUser: ctx.mainUser,
-      }),
-    );
+    ctx: { key, vchDate: voucherDate, bookPolicy, acCode: input.acCode, mainUser: ctx.mainUser },
+  });
 
   // TR_SALE.cs:14209,15151: hidden book numbering is a separate TEMP_BOOK_DATA sequence.
   await insertRowTx(tx, 'TEMP_BOOK_DATA', tenantId, {
@@ -1986,7 +1971,6 @@ async function writeSaleTx(
       ...(idtl.length ? [{ table: 'SL_IDTL', rows: idtl }] : []),
       ...(mainStock.length ? [{ table: 'MAIN_STOCK', rows: mainStock }] : []),
       ...(oldGoldDetl.length ? [{ table: 'SL_PR_DETL', rows: oldGoldDetl }] : []),
-      ...(oldGoldStock.length ? [{ table: 'MAIN_STOCK', rows: oldGoldStock }] : []),
       ...(writesTaxRegister && taxRows.length ? [{ table: 'TAX_DATA', rows: taxRows }] : []),
       // The receivable row is written for a named customer only: not for the counter-cash party 00045 and not for
       // a zero bill (TR_SALE.cs:15736 `tAcCode <> '00045'`, :15744 `MSG2_TOTAL[5,3] <> 0`).

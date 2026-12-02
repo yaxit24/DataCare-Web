@@ -74,6 +74,14 @@ describe('applySaleTagScan', () => {
     expect(pcs).toMatchObject({ making: '300', lbrType: 'P', labourType: undefined });
     const gross = applySaleTagScan(row(), { ...scan, labourCode: 'G', labourRate: 450 });
     expect(gross).toMatchObject({ making: '450', lbrType: 'G' });
+    // A Lbr% tag keeps its LBR_TYPE; Making/g is derived from the rate (:10999-11021).
+    const pctG = applySaleTagScan(row(), {
+      ...scan,
+      labourCode: 'K',
+      labourPct: 10,
+      labourRate: 0,
+    });
+    expect(pctG).toMatchObject({ lbrPct: '10', making: '723.45', lbrType: 'K' });
   });
   it('a tag with no labour rate brings its LBR_AMT as a fixed amount (column 27)', () => {
     const fixed = applySaleTagScan(row(), { ...scan, labourRate: 0, labourAmount: 750 });

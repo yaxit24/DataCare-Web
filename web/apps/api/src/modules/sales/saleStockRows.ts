@@ -136,6 +136,72 @@ export function saleOldMetalStockRow(g: Row, ctx: SaleStockContext): Row {
 }
 
 /**
+ * B27: the sale's whole MAIN_STOCK set, by Sale_Stk's two branches (Ac_Stock.cs:104-121).
+ *
+ * A company of CO_MAST.CO_TYPE 'P' (MCo_Type, :104-110) books the sale line as SR_NO 1 against the item's
+ * ITEM_MAST.AC_ITEM with TAG_NO '', VCH_SRNO 0, the line's own ITM_GWT / ITM_NWT, ITM_MRP 0, KR_COST 0, EMP_CODE '',
+ * ITM_LOT ''; old metal as SR_NO 2 with KR_COST 0; and no approval stock-back row (the branch returns, :110). Every
+ * other company takes the rows 3 / 4 / 5 above.
+ */
+export function saleStockSet(input: {
+  companyType: string;
+  details: Row[];
+  oldMetal: Row[];
+  weightOf: (index: number) => { grossWt: number; netWt: number };
+  acItemOf: (itCode: unknown) => string;
+  ctx: SaleStockContext;
+}): Row[] {
+  const { ctx } = input;
+  if (input.companyType.trim().toUpperCase() === 'P')
+    return [
+      ...input.details.map((d) => ({
+        ...saleStockRow(d, { grossWt: num(d.ITM_GWT), netWt: num(d.ITM_NWT) }, ctx),
+        SR_NO: 1,
+        IT_CODE: input.acItemOf(d.IT_CODE),
+        TAG_NO: '',
+        VCH_SRNO: 0,
+        ITM_MRP: 0,
+        KR_COST: 0,
+        EMP_CODE: '',
+        ITM_LOT: '',
+      })),
+      ...input.oldMetal.map((g) => ({ ...saleOldMetalStockRow(g, ctx), SR_NO: 2, KR_COST: 0 })),
+    ];
+  return [
+    ...input.details.map((d, i) => saleStockRow(d, input.weightOf(i), ctx)),
+    ...input.details
+      .filter((d) => String(d.ISU_NO ?? '').trim() !== '')
+      .map((d) => saleApprovalStockRow(d, ctx)),
+    ...input.oldMetal.map((g) => saleOldMetalStockRow(g, ctx)),
+  ];
+}
+
+/** CO_MAST.CO_TYPE of the company and ITEM_MAST.AC_ITEM of the sold items, for `saleStockSet`. */
+export async function saleStockFactsTx(
+  tx: any,
+  scope: { tenantId: string; coCode: string },
+  itCodes: unknown[],
+): Promise<{ companyType: string; acItemOf: (itCode: unknown) => string }> {
+  const [company]: Row[] = await tx.$queryRawUnsafe(
+    `SELECT upper(btrim(coalesce("CO_TYPE"::text,''))) t FROM "CO_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2
+      ORDER BY 1 DESC LIMIT 1`,
+    scope.tenantId,
+    scope.coCode,
+  );
+  const companyType = String(company?.t ?? '');
+  if (companyType !== 'P') return { companyType, acItemOf: () => '' };
+  const items: Row[] = await tx.$queryRawUnsafe(
+    `SELECT "IT_CODE" c,"AC_ITEM" a FROM "ITEM_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "IT_CODE"::text = ANY($3::text[])`,
+    scope.tenantId,
+    scope.coCode,
+    [...new Set(itCodes.map((c) => String(c ?? '')))],
+  );
+  const map = new Map(items.map((r) => [String(r.c), r.a == null ? null : String(r.a)]));
+  // LEFT JOIN ITEM_MAST: an item without AC_ITEM writes NULL, as the desktop's C.AC_ITEM does.
+  return { companyType, acItemOf: (itCode) => map.get(String(itCode ?? '')) as string };
+}
+
+/**
  * The approval stock-back row of a line billed from an Approval Isu (Ac_Stock.cs:118-121, Sale_Stk). The APR ISU
  * voucher already took the tag out (Apr_Isu_Stk, Ac_Stock.cs:60-71), so for every SL_DETL line with an ISU_NO the sale
  * puts it back in before its own OUT row takes it out: SR_NO 5, ISR_NO = the line, TR_TYPE 'I', '+', ITM_QTY 1, the

@@ -184,6 +184,14 @@ export function salesInvoiceWpT3Cases(h) {
           PARTIES.local.code,
           PARTIES.local.name,
         );
+        // An earlier sale used 321 of it (SL_ORD_ADJ ORD_SIGN '-'): the pick fills 4,321 - 321 = 4,000 (:7302, :7339-7349).
+        await exec(
+          ctx,
+          `INSERT INTO "SL_ORD_ADJ"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","ORD_NO","ORD_LC","ORD_YRCD","ORD_DBCD","ORD_SIGN","ORD_AMT")
+           VALUES ($1,'01','01',$2,'SL',$3,1,$3,'01',$2,'SOR','-',321)`,
+          year.y,
+          vchNo,
+        );
         try {
           const { page } = await ctx.session();
           await page.setViewportSize({ width: 1366, height: 768 });
@@ -199,12 +207,13 @@ export function salesInvoiceWpT3Cases(h) {
             ordNo: await page.getByLabel('Ord No (advance)', { exact: true }).inputValue(),
             amount: await page.getByLabel('Order Amt', { exact: true }).inputValue(),
           };
-          assert.deepEqual(got, { ordNo: vchNo, amount: '4321' });
+          assert.deepEqual(got, { ordNo: vchNo, amount: '4000' });
           return {
             observation: `picked ${JSON.stringify(got)}`,
-            expected: { ordNo: vchNo, amount: 4321 },
+            expected: { ordNo: vchNo, amount: 4000 },
           };
         } finally {
+          await exec(ctx, `DELETE FROM "SL_ORD_ADJ" WHERE tenant_id=$1 AND "ORD_NO"=$2`, vchNo);
           await exec(ctx, `DELETE FROM "SL_ORD_DATA" WHERE tenant_id=$1 AND "VCH_NO"=$2`, vchNo);
         }
       },
@@ -440,6 +449,146 @@ export function salesInvoiceWpT3Cases(h) {
           await page.waitForTimeout(100);
         assert.equal(await name.inputValue(), PARTIES.bank.name);
         return { observation: `name ${await name.inputValue()}`, expected: PARTIES.bank.name };
+      },
+    ),
+
+    C(
+      'wp-t3.item-row-enter-order',
+      'T17',
+      'read-only',
+      'U209, TR_SALE.cs:11896-13173 (TEXT_ENTRY_KeyDown): a tag-less line walks Tag, Item, Design, Size, Pcs, Gross, Ls Wt, Net Wt, Rate, L Type, Lbr Rate, Lbr Amt, Oth Amt, then the next row; leaving Gross / Ls Wt sets Net Wt = Gross - Ls Wt (:10440, :10482); the headers read in that order',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await h.openSales(page);
+        await h.pickParty(page, PARTIES.local.code);
+        const focused = () =>
+          page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? '');
+        for (let i = 0; i < 30 && (await focused()) !== 'Tag line 1'; i++)
+          await page.waitForTimeout(100);
+        const path = [await focused()];
+        const step = async (value) => {
+          if (value !== undefined) await page.keyboard.type(value);
+          await page.keyboard.press('Enter');
+          for (let i = 0; i < 20 && (await focused()) === path[path.length - 1]; i++)
+            await page.waitForTimeout(50);
+          path.push(await focused());
+        };
+        // Blank tag: Enter moves on to the item (the line is tag-less).
+        await step();
+        const item = page.getByLabel('Item line 1', { exact: true });
+        await item.fill(ITEMS.gold.code);
+        await item
+          .locator('xpath=..')
+          .getByText(ITEMS.gold.code, { exact: true })
+          .first()
+          .waitFor();
+        await step();
+        await step(); // Design
+        await step(); // Size
+        await step('1'); // Pcs
+        await step('10'); // Gross
+        await step('0.5'); // Ls Wt
+        const net = await page.getByLabel('Net Wt line 1', { exact: true }).inputValue();
+        await step(); // Net Wt
+        await step('6000'); // Rate
+        await step(); // LType
+        await step('450'); // Making/g
+        await step(); // LbrAmt
+        await step(); // Oth Amt
+        const want = [
+          'Tag line 1',
+          'Item line 1',
+          'Design line 1',
+          'Size line 1',
+          'Pcs line 1',
+          'Gross line 1',
+          'Ls Wt line 1',
+          'Net Wt line 1',
+          'Rate line 1',
+          'LType line 1',
+          'Making/g line 1',
+          'LbrAmt line 1',
+          'Oth Amt line 1',
+          'Tag line 2',
+        ];
+        assert.deepEqual(path, want);
+        assert.equal(net, '9.5', 'Net Wt = 10 - 0.5');
+        const headers = await page
+          .getByTestId('sales-items-grid')
+          .locator('xpath=..')
+          .locator('thead th')
+          .allInnerTexts();
+        assert.deepEqual(headers.slice(0, 16), [
+          'Tag',
+          'Item',
+          'Design',
+          'Size',
+          'Pcs',
+          'Gross',
+          'Ls Wt',
+          'Net Wt',
+          'Rate',
+          'Amount',
+          'LType',
+          'Making/g',
+          'LbrAmt',
+          'Oth Amt',
+          'Touch%',
+          'Lbr%',
+        ]);
+        await ctx.shot(page, 'sales-item-enter-order');
+        return {
+          observation: `focus path ${path.join(' > ')}; Net Wt ${net}`,
+          expected: { path: want, netWt: '9.5' },
+        };
+      },
+    ),
+
+    C(
+      'wp-t3.card-account-help',
+      'T05',
+      'mutation',
+      'U210, TR_SALE.cs:18618-18650: Enter after a non-zero Card amount goes to the card account, whose help lists AC_GR 02/19/22/23 (:18630); the pick fills the code and name, and the save writes SL_DATA.CARD_AC (:15042 refuses a card amount without it)',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await h.openSales(page);
+        await h.pickParty(page, PARTIES.local.code);
+        await h.fillLine(page, 0, h.LINE_A);
+        const card = page.getByLabel('Card ₹', { exact: true });
+        await card.fill('1000');
+        await card.press('Enter');
+        const account = page.getByLabel('Card A/c', { exact: true });
+        await page.waitForFunction(
+          () => document.activeElement?.getAttribute('aria-label') === 'Card A/c',
+        );
+        await account.fill('E2E');
+        await account
+          .locator('xpath=..')
+          .getByText(PARTIES.bank.code, { exact: true })
+          .first()
+          .waitFor();
+        await account.press('Enter');
+        await page.getByTestId('sales-card-account-name').waitFor();
+        const shown = {
+          code: await account.inputValue(),
+          name: await page.getByTestId('sales-card-account-name').innerText(),
+        };
+        assert.deepEqual(shown, { code: PARTIES.bank.code, name: PARTIES.bank.name });
+        const saved = await h.save(page);
+        assert.equal(saved.status(), 201, await saved.text());
+        const vchNo = String((await saved.json()).vchNo).padStart(5, '0');
+        const [row] = await ctx.rows(
+          `SELECT "CARD_AC" ac,"CARD_AMT"::float amt FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        assert.deepEqual(row, { ac: PARTIES.bank.code, amt: 1000 });
+        return {
+          observation: `picked ${JSON.stringify(shown)}; saved ${vchNo} ${JSON.stringify(row)}`,
+          expected: { cardAc: PARTIES.bank.code, cardAmt: 1000 },
+          database: { row },
+        };
       },
     ),
   ];

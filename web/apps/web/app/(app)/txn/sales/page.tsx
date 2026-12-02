@@ -24,8 +24,14 @@ import { companyFlag, useCompanySettings, companySetting } from '../../../../lib
 import { editSaleGridRow, recalcSaleGridRow, saleGridRowLabour } from '../../../../lib/lineRecalc';
 import { applySaleTagScan, type SaleTagScanCells } from '../../../../lib/saleTagScan';
 import { useNextVoucherNo } from '../../../../lib/useNextVoucherNo';
+import { SaleSettlementAmount } from '../../../../components/SaleSettlementAmount';
 import { SaleOrderAdvanceField } from '../../../../components/SaleOrderAdvanceField';
-import { SaleLabourCells } from '../../../../components/SaleLabourCells';
+import {
+  derivedNetWt,
+  SALE_GRID_BASE_COLUMNS,
+  SALE_GRID_COLUMN,
+  SaleItemsGrid,
+} from '../../../../components/SaleItemsGrid';
 import { billTotals, lineNet as lineNetAmount } from '@datacare/core';
 import {
   oldGoldBody,
@@ -375,7 +381,7 @@ export default function SalesEntryPage() {
   // COLUMN, so an operator tabs across ~30 cells per line. Full grid mode promotes the same fields
   // from the per-row panel into real cells; compact stays the default for narrow screens.
   const [fullGrid, setFullGrid] = useState(false);
-  const baseItemColumns = 15;
+  const baseItemColumns = SALE_GRID_BASE_COLUMNS;
   const handleItemGridKey = useGridKeyboard({
     rowCount: lines.length,
     columnCount: extendedGridColumnCount(fullGrid, baseItemColumns, extendedLineFields.length),
@@ -393,7 +399,15 @@ export default function SalesEntryPage() {
   const setLine = (i: number, k: keyof Line, v: string) =>
     // Lbr% re-derives Making/g only when it changes (TR_SALE.cs:10999-11021).
     setLines((ls) =>
-      ls.map((l, j) => (j === i ? wp26.keepFine(editSaleGridRow(l, k, v, roundingPolicy), k) : l)),
+      ls.map((l, j) => {
+        if (j !== i) return l;
+        let next = wp26.keepFine(editSaleGridRow(l, k, v, roundingPolicy), k);
+        // U209, TR_SALE.cs:10440, :10482: a Gross or Ls Wt edit sets Net Wt = Gross - Ls Wt.
+        const net = derivedNetWt(next, String(k));
+        if (net !== undefined && net !== next.netWt)
+          next = wp26.keepFine(editSaleGridRow(next, 'netWt', net, roundingPolicy), 'netWt');
+        return next;
+      }),
     );
 
   // B35/B36: a picked tag fills its row from GET /sales/tag-scan (TR_SALE.cs:12487-12640), priced from the day's rate.
@@ -970,7 +984,7 @@ export default function SalesEntryPage() {
                         ? customerNameRef.current?.focus()
                         : document
                             .querySelector<HTMLInputElement>(
-                              '[data-grid-row="0"][data-grid-column="1"] input',
+                              `[data-grid-row="0"][data-grid-column="${SALE_GRID_COLUMN.tagNo}"] input`,
                             )
                             ?.focus(),
                     );
@@ -1028,18 +1042,28 @@ export default function SalesEntryPage() {
                 onChange={(e) => setCashAmt(e.target.value)}
               />
             </div>
-            <div className="field">
-              <label>Card ₹</label>
-              <input value={cardAmt} onChange={(e) => setCardAmt(e.target.value)} />
-            </div>
+            <SaleSettlementAmount
+              label="Card ₹"
+              kind="card"
+              amount={cardAmt}
+              onAmount={setCardAmt}
+              account={cardAc}
+              onAccount={setCardAc}
+              accountLabel="Card A/c"
+            />
             <div className="field">
               <label>UPI ₹</label>
               <input value={upiAmt} onChange={(e) => setUpiAmt(e.target.value)} />
             </div>
-            <div className="field">
-              <label>Cheque ₹</label>
-              <input value={chequeAmt} onChange={(e) => setChequeAmt(e.target.value)} />
-            </div>
+            <SaleSettlementAmount
+              label="Cheque ₹"
+              kind="cheque"
+              amount={chequeAmt}
+              onAmount={setChequeAmt}
+              account={bankAc}
+              onAccount={setBankAc}
+              accountLabel="Cheque Bank A/c"
+            />
             <div className="field">
               <label>Hallmark chg ₹</label>
               <input value={hmCharge} onChange={(e) => setHmCharge(e.target.value)} />
@@ -1085,8 +1109,6 @@ export default function SalesEntryPage() {
                 ['TDS Code', tdsCode, setTdsCode],
                 ['TDS %', tdsPct, setTdsPct],
                 ...(rofOn ? [['Round Off', roundOff, setRoundOff]] : []),
-                ['Cheque Bank A/c', bankAc, setBankAc],
-                ['Card A/c', cardAc, setCardAc],
                 ['Cheque No', chequeNo, setChequeNo],
                 ['Bank Name', bankName, setBankName],
                 ['Card Commission', cardCommissionAmount, setCardCommissionAmount],
@@ -1192,173 +1214,36 @@ export default function SalesEntryPage() {
               testId="sales-grid-mode"
             />
           </div>
-          <table className="grid">
-            <thead>
-              <tr>
-                <th>Item</th>
-                <th>Tag</th>
-                <th className="num">Pcs</th>
-                <th className="num">Gross</th>
-                <th className="num">Net Wt</th>
-                <th className="num">Touch%</th>
-                <th className="num">Rate</th>
-                <th className="num">Making/g</th>
-                <th>Design</th>
-                <th>Size</th>
-                <th className="num">Ls Wt</th>
-                <th className="num">Lbr%</th>
-                <th className="num">Oth Amt</th>
-                <th>LType</th>
-                <th className="num">LbrAmt</th>
-                <ExtendedHeaderCells full={fullGrid} fields={extendedLineFields} />
-                {/* P5: derived roll-ups the desktop recomputes on every cell exit
-                    (TR_SALE.cs:9400-9522). Read-only by nature: they are results, not entry cells. */}
-                <th className="num">Fine</th>
-                <th className="num">Total</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody data-testid="sales-items-grid" onKeyDown={handleItemGridKey}>
-              {lines.map((l, i) => {
-                const c = calc(l);
-                return (
-                  <tr key={i}>
-                    <td {...gridCell(i, 0)}>
-                      <LookupPicker
-                        entity="items"
-                        value={l.itCode}
-                        onChange={(v) => setLine(i, 'itCode', v)}
-                        style={{ width: 80 }}
-                      />
-                    </td>
-                    <td {...gridCell(i, 1)}>
-                      <LookupPicker
-                        entity="available-tags"
-                        value={l.tagNo}
-                        onChange={(v) => setLine(i, 'tagNo', v)}
-                        style={{ width: 110 }}
-                        onPick={(r) => void scanTag(i, r)}
-                      />
-                    </td>
-                    <td className="num" {...gridCell(i, 2)}>
-                      <input
-                        style={{ width: 44, textAlign: 'right' }}
-                        value={l.pcs}
-                        onChange={(e) => setLine(i, 'pcs', e.target.value)}
-                      />
-                    </td>
-                    <td className="num" {...gridCell(i, 3)}>
-                      <input
-                        style={{ width: 64, textAlign: 'right' }}
-                        value={l.grossWt}
-                        onChange={(e) => setLine(i, 'grossWt', e.target.value)}
-                      />
-                    </td>
-                    <td className="num" {...gridCell(i, 4)}>
-                      <input
-                        style={{ width: 64, textAlign: 'right' }}
-                        value={l.netWt}
-                        onChange={(e) => setLine(i, 'netWt', e.target.value)}
-                        readOnly={netWeightLocked}
-                        aria-readonly={netWeightLocked}
-                        title={
-                          netWeightLocked
-                            ? 'Net weight is locked by company setting SL_NWT_LOCK'
-                            : undefined
-                        }
-                      />
-                    </td>
-                    <td className="num" {...gridCell(i, 5)}>
-                      <input
-                        style={{ width: 56, textAlign: 'right' }}
-                        value={l.touch}
-                        onChange={(e) => setLine(i, 'touch', e.target.value)}
-                      />
-                    </td>
-                    <td className="num" {...gridCell(i, 6)}>
-                      <input
-                        style={{ width: 72, textAlign: 'right' }}
-                        value={l.rate}
-                        onChange={(e) => setLine(i, 'rate', e.target.value)}
-                      />
-                    </td>
-                    <td className="num" {...gridCell(i, 7)}>
-                      <input
-                        style={{ width: 64, textAlign: 'right' }}
-                        value={l.making}
-                        onChange={(e) => setLine(i, 'making', e.target.value)}
-                      />
-                    </td>
-                    <td {...gridCell(i, 8)}>
-                      <input
-                        value={l.designNo}
-                        onChange={(e) => setLine(i, 'designNo', e.target.value)}
-                        style={{ width: 60 }}
-                      />
-                    </td>
-                    <td {...gridCell(i, 9)}>
-                      <input
-                        value={l.itmSize}
-                        onChange={(e) => setLine(i, 'itmSize', e.target.value)}
-                        style={{ width: 44 }}
-                      />
-                    </td>
-                    <td className="num" {...gridCell(i, 10)}>
-                      <input
-                        style={{ width: 50, textAlign: 'right' }}
-                        value={l.lessWt}
-                        onChange={(e) => setLine(i, 'lessWt', e.target.value)}
-                      />
-                    </td>
-                    <td className="num" {...gridCell(i, 11)}>
-                      <input
-                        style={{ width: 44, textAlign: 'right' }}
-                        value={l.lbrPct}
-                        onChange={(e) => setLine(i, 'lbrPct', e.target.value)}
-                        onBlur={() => void warnMinLabour(l)}
-                      />
-                    </td>
-                    <td className="num" {...gridCell(i, 12)}>
-                      <input
-                        style={{ width: 56, textAlign: 'right' }}
-                        value={l.othAmt}
-                        onChange={(e) => setLine(i, 'othAmt', e.target.value)}
-                      />
-                    </td>
-                    <SaleLabourCells
-                      row={i}
-                      lbrType={l.lbrType}
-                      lbrAmt={l.lbrAmt}
-                      companyType={companyLabourType}
-                      computed={c.labour}
-                      cellProps={gridCell}
-                      onChange={(key, value) => setLine(i, key, value)}
-                    />
-                    <ExtendedBodyCells
-                      full={fullGrid}
-                      fields={extendedLineFields}
-                      line={l}
-                      row={i}
-                      baseColumns={baseItemColumns}
-                      setValue={(row, key, value) => setLine(row, key, value)}
-                      cellProps={gridCell}
-                    />
-                    <td className="num">{c.fine.toLocaleString('en-IN')}</td>
-                    <td className="num">{c.net.toLocaleString('en-IN')}</td>
-                    <td>
-                      <button
-                        type="button"
-                        className="danger"
-                        onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}
-                      >
-                        ×
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          {/* U209: the desktop grid's column and Enter order (components/SaleItemsGrid). */}
+          <SaleItemsGrid
+            lines={lines}
+            calc={calc}
+            setLine={(i, key, value) => setLine(i, key, value)}
+            onRemove={(i) => setLines((ls) => ls.filter((_, j) => j !== i))}
+            onTagPick={(i, r) => void scanTag(i, r)}
+            onLbrPctBlur={(l) => void warnMinLabour(l)}
+            netWeightLocked={netWeightLocked}
+            companyLabourType={companyLabourType}
+            extendedHeader={<ExtendedHeaderCells full={fullGrid} fields={extendedLineFields} />}
+            extendedBody={(l, i) => (
+              <ExtendedBodyCells
+                full={fullGrid}
+                fields={extendedLineFields}
+                line={l}
+                row={i}
+                baseColumns={baseItemColumns}
+                setValue={(row, key, value) => setLine(row, key, value)}
+                cellProps={gridCell}
+              />
+            )}
+            columnCount={extendedGridColumnCount(
+              fullGrid,
+              baseItemColumns,
+              extendedLineFields.length,
+            )}
+            onAppendRow={() => setLines((current) => [...current, blank()])}
+            onKeyDown={handleItemGridKey}
+          />
           <details style={{ marginTop: 8 }}>
             <summary>Desktop posting accounts and flags</summary>
             <div className="row">
