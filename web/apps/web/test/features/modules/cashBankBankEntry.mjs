@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { businessToday } from '../fixtures/businessClock.mjs';
 import { PARTIES } from '../fixtures/catalogue.mjs';
 import {
   BANK_CHARGES_AC,
@@ -80,13 +81,6 @@ const yearOpening = async (ctx) =>
       `SELECT left("OP_DATE"::text,10) op FROM "YEAR_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' ORDER BY "OP_DATE" DESC LIMIT 1`,
     )
   )[0].op;
-/** The operator's today as the screen reads it (`todayLocal`, in the browser's own zone). */
-const browserToday = (page) =>
-  page.evaluate(() => {
-    const d = new Date();
-    const pad = (n) => String(n).padStart(2, '0');
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-  });
 
 export const bankEntryCases = [
   C(
@@ -366,7 +360,7 @@ export const bankEntryCases = [
         await pickParty(page, PARTIES.interState.code);
         await boxHolds(page, 'Chq Ac Name', PARTIES.interState.name);
         const opening = await yearOpening(ctx);
-        const today = await browserToday(page);
+        const today = businessToday(); // the browser runs in the business zone (harness.mjs)
         assert.notEqual(
           opening,
           today,
