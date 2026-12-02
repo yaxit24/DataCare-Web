@@ -404,13 +404,20 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
   const chequeCells = !multi && hasChequeCells(mode);
 
   const entered = entryHasText({ ...single, empCode }, mlines);
+  // The form as it stood when the voucher was read (OldValTot = NewValTot, TR_CASH.cs:2833-2834): Esc closes while unchanged.
+  const entrySig = JSON.stringify([single, empCode, mlines, vchDate, bankAc, mode]);
+  const loadedSig = useRef('');
+  useEffect(() => {
+    loadedSig.current = entrySig;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loadedVch]);
 
   /**
    * Esc (TR_CASH_KeyDown, TR_CASH.cs:3229-3248; U203): a form with nothing entered closes, otherwise the cursor goes to the
    * Employee box, the one box the Enter chain never visits.
    */
   function leaveEntry() {
-    if (escapeAction({ entered, loaded: !!loadedVch }) === 'close') router.push('/');
+    if (escapeAction({ entered, loaded: !!loadedVch, edited: entrySig !== loadedSig.current }) === 'close') router.push('/');
     else focusLabel('Employee');
   }
   function formKey(e: React.KeyboardEvent<HTMLFormElement>) {
@@ -591,7 +598,20 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
                   aria-label="Kasar ₹ (write-off)"
                   value={kasar}
                   onChange={(e) => setKasar(e.target.value)}
-                  // The last stop of one party: the desktop adds the next row here (TR_CASH.cs:2312-2326); the web goes on to Save.
+                  // The desktop adds the next row here (TR_CASH.cs:2312-2326); the web goes on to PAN, then Save.
+                  onKeyDown={(e) => {
+                    if (!plainEnter(e)) return;
+                    e.preventDefault();
+                    focusLabel('PAN');
+                  }}
+                />
+              </div>
+              <div className="field">
+                <label>PAN (if &gt; cash limit)</label>
+                <input
+                  aria-label="PAN"
+                  value={pan}
+                  onChange={(e) => setPan(e.target.value)}
                   onKeyDown={(e) => {
                     if (!plainEnter(e)) return;
                     e.preventDefault();
@@ -600,10 +620,6 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
                 />
               </div>
               {employeeBox}
-              <div className="field">
-                <label>PAN (if &gt; cash limit)</label>
-                <input aria-label="PAN" value={pan} onChange={(e) => setPan(e.target.value)} />
-              </div>
             </>
           )}
         </div>

@@ -79,10 +79,14 @@ describe('Esc (U203)', () => {
     expect(escapeAction({ entered: false, loaded: false })).toBe('close');
   });
 
-  it('goes to Employee once something is entered, or a voucher is open', () => {
+  it('goes to Employee once something is entered, or a loaded voucher is changed', () => {
     expect(escapeAction({ entered: true, loaded: false })).toBe('employee');
-    expect(escapeAction({ entered: false, loaded: true })).toBe('employee');
-    expect(escapeAction({ entered: true, loaded: true })).toBe('employee');
+    expect(escapeAction({ entered: true, loaded: true, edited: true })).toBe('employee');
+  });
+
+  it('closes a loaded voucher that is unchanged (TR_CASH.cs:2833-2835, 3235)', () => {
+    expect(escapeAction({ entered: true, loaded: true, edited: false })).toBe('close');
+    expect(escapeAction({ entered: true, loaded: true })).toBe('close');
   });
 });
 

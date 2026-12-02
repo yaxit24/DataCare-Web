@@ -45,10 +45,12 @@ export function bookBalanceLabel(amount: number | null): BookBalanceLabel {
 /**
  * U203: Esc on the form (TR_CASH_KeyDown, TR_CASH.cs:3229-3248). The desktop closes the form when the totals still equal
  * the loaded ones and otherwise goes to the Employee box. The web closes only a screen with nothing entered and no voucher
- * open: leaving a half-typed entry or a loaded voucher would lose text the desktop's totals test cannot see.
+ * open: leaving a half-typed entry would lose text the desktop's totals test cannot see. A loaded voucher left unchanged
+ * closes (DISPLAY_DATA sets OldValTot = NewValTot, TR_CASH.cs:2833-2835, 3235-3237).
  */
-export function escapeAction(at: { entered: boolean; loaded: boolean }): 'close' | 'employee' {
-  return at.entered || at.loaded ? 'employee' : 'close';
+export function escapeAction(at: { entered: boolean; loaded: boolean; edited?: boolean }): 'close' | 'employee' {
+  if (at.loaded) return at.edited ? 'employee' : 'close';
+  return at.entered ? 'employee' : 'close';
 }
 
 /** Something is typed on the entry: in a box of the one party (`SingleEntry` and Employee) or in a cell of the grid. */
