@@ -46,9 +46,9 @@ Rows = plan IDs filed on `main`.
 | Report | HuId Report | C7 | Lite | U236 |
 | Transaction | Purchase | C2 | Lite (+ spec) | B205–B208, B217, U219, U220, G104, G200 |
 | Transaction | Purchase Rtn | C2 | Lite | B206 (return twin), B218 |
-| Transaction | Sales Order | C1 | Lite (advance posting re-check pending: desktop save was blocked by UPI_DATA) | B210, B212, U222 |
-| Transaction | Sales | C1 | Lite screens; saved rows from Pro-2020 (Lite re-save pending) | B203, U201, U209, U210, B213, G201, B128 note |
-| Transaction | Sales Return | C1 | Lite | B211, B214, G201, G202 |
+| Transaction | Sales Order | C1 | Lite (real saves) | B210, B212, B220, B221, U222, U239 |
+| Transaction | Sales | C1 | Lite (real saves; + Estimate spec) | B128, B203, B213, U201, U209, U210, U238, U240, G201, G205 |
+| Transaction | Sales Return | C1 | Lite (real saves, + spec) | B211, B214, B222, B223, G201, G202 |
 | Transaction | Wh Sales | C2 | Lite | U221 (fixed), B219, U237 |
 | Transaction | Cash Received | C3 | Pro-2020 | U202–U204, U211, U213–U215, U218 |
 | Transaction | Cash Payment | C3 | Pro-2020 | as Cash Received |
@@ -56,5 +56,5 @@ Rows = plan IDs filed on `main`.
 | Transaction | Bank Payment | C3 | Pro-2020 | B204 |
 | Transaction | Contra Entry | C3 | Pro-2020 | U212, U214, U217 |
 
-Running (2 Dec 18:10, web `main` 1b7f9b08): C5 masters and C3 cash/bank re-runs on Lite; C1 Lite re-run done, being filed. Queue after: C7 re-test of Tag Stock Summ / Apr Pending and Making Summ with the dialogs answered, Cash Bank on 74afeb57 → C5/C3 Lite
+Running (2 Dec 18:10, web `main` 1b7f9b08): C5 masters and C3 cash/bank re-runs on Lite; C1 and C2 Lite re-runs filed (batches 6, 7). Queue after: C7 re-test of Tag Stock Summ / Apr Pending and Making Summ with the dialogs answered, Cash Bank on 74afeb57 → C5/C3 Lite
 re-check of screens and keys → C8 data parity replays → C6 company utilities (alone, last).
