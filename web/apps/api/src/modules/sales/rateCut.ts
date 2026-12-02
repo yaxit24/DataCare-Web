@@ -19,6 +19,7 @@ import {
   consumeWholesaleQuotationTx,
   lockWholesaleApprovalTagsTx,
   releaseWholesaleLinksTx,
+  saleLinkKind,
 } from './wholesaleLinks.js';
 import { buildWholesaleStoneRows } from './wholesaleTagStones.js';
 import {
@@ -1996,8 +1997,8 @@ export async function writeRateCut(
   }
   const quotation = options.bookGuard === 'wholesale-quotation';
   const workflow: RateCutWorkflow = options.bookGuard === 'bullion-sale' ? 'bullion' : 'wholesale';
-  // Order and approval links (RATE_CUT_ISU.ISU_*, TR_WH_SALE.cs:13341-13346); a quotation document moves nothing.
-  const links = workflow === 'wholesale' && !quotation;
+  // Order, approval and employee-issue links (RATE_CUT_ISU.ISU_*, B129): Wh Sales, Rate Cut and Tour Sales; not a quotation.
+  const links = saleLinkKind(options.bookGuard);
   const itType: 'G' | 'S' = input.itType === 'S' ? 'S' : 'G';
   let vchDate = voucherDate(input.vchDate);
   if (Number.isNaN(vchDate.getTime())) {
@@ -2083,7 +2084,7 @@ export async function writeRateCut(
       }
       const restores = quotation ? [] : await releaseRateCutTagsTx(tx, tenantId, key);
       // TR_WH_SALE.cs:13571-13577 on the voucher being replaced: its order and approval links are given back.
-      if (links) await releaseWholesaleLinksTx(tx, tenantId, key);
+      if (links) await releaseWholesaleLinksTx(tx, tenantId, key, links, 'edit', issuedInput);
       if (!quotation) await applyBookingDrawDownTx(tx, tenantId, key, -1);
       await reverseVoucherTx(tx, tenantId, { tables: RATE_CUT_WRITE_TABLES, key });
       if (hiddenVoucherNo) {
@@ -2133,7 +2134,7 @@ export async function writeRateCut(
     // Reserve each issued tag instance inside this transaction, then apply the tag's and item's defaults. A tag
     // imported from an approval is already out on the APR ISU movement: its locked BAR identity is reused.
     const approvalTags =
-      movesStock && links
+      movesStock && links === 'wholesale'
         ? await lockWholesaleApprovalTagsTx(
             tx,
             tenantId,
@@ -2388,7 +2389,7 @@ export async function writeRateCut(
     });
     if (!quotation) await applyBookingDrawDownTx(tx, tenantId, key, 1);
     // TR_WH_SALE.cs:13341-13346 (order delivered, approval line billed, tag back from approval), then :13360-13365.
-    if (links) await consumeWholesaleLinksTx(tx, tenantId, key);
+    if (links) await consumeWholesaleLinksTx(tx, tenantId, key, links);
     if (options.bookGuard === 'wholesale-sale' && options.vchNo == null && input.quotation)
       await consumeWholesaleQuotationTx(tx, tenantId, key, input.quotation, RateCutValidationError);
     return {
@@ -2612,9 +2613,8 @@ export async function reverseRateCut(
     // Release the booked weight BEFORE the reversal runs: the draw-down joins against
     // RATE_CUT_ISU, and `reverseVoucherTx` deletes those rows. Quotation never consumes a booking.
     if (!quotation) await applyBookingDrawDownTx(tx, tenantId, key, -1);
-    // TR_WH_SALE.cs:13571-13577: the order lines, approval lines and tags this voucher consumed are given back.
-    if (!quotation && options.bookGuard !== 'bullion-sale')
-      await releaseWholesaleLinksTx(tx, tenantId, key);
+    // TR_WH_SALE.cs:13571-13577, TR_TOUR_SALE.cs:11381-11389: what this voucher consumed is given back.
+    await releaseWholesaleLinksTx(tx, tenantId, key, saleLinkKind(options.bookGuard));
     const now = businessNow();
     const text = (value: unknown, length: number): string =>
       String(value ?? '')
