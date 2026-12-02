@@ -2710,6 +2710,8 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
     bankCharges: b.bankCharges != null ? Number(b.bankCharges) : undefined,
     clrDate: b.clrDate,
     chqPrintName: b.chqPrintName,
+    // mTime, the clock the form opened with (GET /receipts/entry-state): a create stores it as VCH_TIME (U204).
+    vchTime: b.vchTime,
   });
   const receiptInput = (req: FastifyRequest, b: Record<string, any>) => ({
     scope: scopeOf(req),
@@ -2775,6 +2777,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
         bankAc: b.bankAc,
         chqNo: b.chqNo,
         vchDate: b.vchDate,
+        vchTime: b.vchTime,
         kasarAc: b.kasarAc,
         empCode: b.empCode,
         mainUser: sess(req).sub,
@@ -2817,6 +2820,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
         bankAc: b.bankAc,
         chqNo: b.chqNo,
         vchDate: b.vchDate,
+        vchTime: b.vchTime,
         kasarAc: b.kasarAc,
         empCode: b.empCode,
         mainUser: sess(req).sub,

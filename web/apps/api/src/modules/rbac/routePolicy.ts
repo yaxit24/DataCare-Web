@@ -433,6 +433,7 @@ route('Transaction/Stock In', [
 route('Cash / Bank/Receipt', [
   'POST /receipts',
   'GET /receipts/list',
+  'GET /receipts/entry-state',
   'GET /receipts/:vchNo',
   'PUT /receipts/:vchNo',
   'DELETE /receipts/:vchNo',
@@ -450,6 +451,7 @@ route('Cash / Bank/Multi-Party Receipt', [
 route('Cash / Bank/Payment', [
   'POST /payments',
   'GET /payments/list',
+  'GET /payments/entry-state',
   'GET /payments/:vchNo',
   'PUT /payments/:vchNo',
   'DELETE /payments/:vchNo',

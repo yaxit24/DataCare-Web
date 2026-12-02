@@ -213,8 +213,10 @@ describe('route policy registry', () => {
     // WP-C3 (B12) adds the Data Backup restore's file check, POST /backup/restore/preview; the restore route
     // itself moves from routes/txn.ts to routes/backupRestore.ts: 870 + 1 = 871.
     // WP-M2 adds GET /stock/tag-opening/items and /:vchNo/tag-use (TR_TAG_OPBL.cs:12418, :7675): 873.
-    expect(routes).toHaveLength(873);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(873);
+    // WP-V1F round 2 adds what a blank Cash/Bank form opens with, GET /receipts/entry-state and /payments/entry-state: the
+    // Time box and the book balance label (CLEAR_DATA, TR_CASH.cs:2605-2738; U202, U204): 875.
+    expect(routes).toHaveLength(875);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(875);
 
     const policies = routes.map((route) => ({
       ...route,

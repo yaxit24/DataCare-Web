@@ -1,4 +1,4 @@
-import { round, toIsoDate } from '@datacare/core';
+import { round, toIsoDate, contraTyped } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
 import { businessDate, voucherDate } from '../shared/businessClock.js';
 import { DEFAULT_CASH_LIMIT, resolveSettingsBehaviorTx } from '../shared/settingsBehavior.js';
@@ -30,6 +30,7 @@ import { tenderThresholdDecision } from './tender.js';
 import { FinanceValidationError, gridLinesToSave } from './gridLines.js';
 import { cashBankPostInput, type CashGridRow, type CashLayout } from './cashBankLegs.js';
 import { deleteFactsTx } from './cashBankLock.js';
+import { entryVoucherTime } from './cashBankEntryState.js';
 
 export { FinanceValidationError };
 
@@ -314,6 +315,8 @@ export interface ReceiptPaymentLinesInput {
   bankAc?: string; // cash/bank ledger (defaults to the book's slot 1)
   chqNo?: string;
   vchDate?: Date | string;
+  /** mTime, the clock the form opened with (`GET /receipts/entry-state`): a create stores it as VCH_TIME with the voucher date. */
+  vchTime?: string;
   kasarAc?: string;
   empCode?: string; // header-level employee
   mainUser?: string;
@@ -332,6 +335,8 @@ interface CashVoucherFields {
   bankAc?: string; // cash/bank ledger (defaults by mode)
   chqNo?: string;
   vchDate?: Date | string;
+  /** mTime, the clock the form opened with (`GET /receipts/entry-state`): a create stores it as VCH_TIME with the voucher date. */
+  vchTime?: string;
   /** The employee box (TR_CASH tEmpCode), stored in CASH_DATA.EMP_CODE. */
   empCode?: string;
   kasar?: number; // write-off applied against the party
@@ -377,6 +382,14 @@ interface CashWrite {
 }
 
 const clip = (value: unknown, width: number): string => text(value).slice(0, width);
+/**
+ * A box the operator types in (Remark, Chq Ac Name, Bank Name): TR_CASH_KeyPress (TR_CASH.cs:2862-2875, KeyPreview :1719)
+ * replaces every key with its upper-case and swallows the apostrophe, so the form can hold no other text (U211). The
+ * screen applies it as the operator types; the writer applies it to what it is sent, so a voucher posted by any other client
+ * holds the same text. Typing stops at the box's width, so the text is cut after the rule, not before.
+ */
+const typedClip = (value: unknown, width: number): string =>
+  contraTyped(text(value)).slice(0, width);
 
 /**
  * Write ONE TR_CASH voucher: CASH_DATA (one row per grid line, TR_CASH.cs:3011-3069), the ledger legs
@@ -422,7 +435,8 @@ async function writeCashVoucherTx(w: CashWrite): Promise<FinanceResult & { total
     recAmt: round2(numv(line.amount)),
     kasar: round2(numv(line.kasar)),
     charges: round2(numv(line.bankCharges)),
-    itDesc: text(line.itDesc),
+    // U211: the Remark, held as the form holds it (typedClip below).
+    itDesc: contraTyped(text(line.itDesc)),
     chqNo: clip(line.chqNo ?? w.headerChqNo, 10),
     vchDate,
     clrDate: line.clrDate ? new Date(line.clrDate) : vchDate,
@@ -490,8 +504,8 @@ async function writeCashVoucherTx(w: CashWrite): Promise<FinanceResult & { total
       KASAR_AMT: r.kasar,
       IT_DESC: r.itDesc,
       CHQ_NO: r.chqNo,
-      CHQ_PRINT_NAME: clip(line.chqPrintName ?? w.headerChqPrintName, 255),
-      BANK_NAME: w.detail ? '' : clip(line.bankName ?? w.headerBankName, 50),
+      CHQ_PRINT_NAME: typedClip(line.chqPrintName ?? w.headerChqPrintName, 255),
+      BANK_NAME: w.detail ? '' : typedClip(line.bankName ?? w.headerBankName, 50),
       REC_AC_CODE: recAcCode,
       VCH_TIME: identity.voucherTime,
       HD_VCH_NO: identity.hiddenVoucherNo,
@@ -552,6 +566,8 @@ async function postCash(
   const mode = String(input.mode || 'cash').toLowerCase() as PayMode;
   const scope = completeFinanceScope(input.scope);
   const vchDate = voucherDate(input.vchDate);
+  // U204: a create stores the clock its form opened with (an edit keeps the saved one, TR_CASH.cs:2763, :3048).
+  const voucherTime = lifecycle ? undefined : entryVoucherTime(vchDate, input.vchTime);
   const receipt = direction === 'receipt' ? (input as ReceiptInput) : undefined;
   const cardOrUpi = receipt && (mode === 'card' || mode === 'upi');
   const write = async (tx: any, identity: VoucherIdentity): Promise<FinanceResult> => {
@@ -586,9 +602,10 @@ async function postCash(
     return { vchNo };
   };
   if (lifecycle) return write(lifecycle.tx, lifecycle.identity);
-  return withTxBudget(prisma, scope.tenantId, 'voucher', async (tx: any) =>
-    write(tx, await createFinanceIdentityTx(tx, scope, vchDate, input.mainUser)),
-  );
+  return withTxBudget(prisma, scope.tenantId, 'voucher', async (tx: any) => {
+    const created = await createFinanceIdentityTx(tx, scope, vchDate, input.mainUser);
+    return write(tx, voucherTime ? { ...created, voucherTime } : created);
+  });
 }
 
 /** Payment-mode detail tables (desktop TR_CARD_REC / TR_UPI_REC): additive to the CASH_DATA row. */
@@ -695,13 +712,15 @@ async function postCashLines(
   const mode = String(input.mode || 'cash').toLowerCase() as PayMode;
   const scope = completeFinanceScope(input.scope);
   const vchDate = voucherDate(input.vchDate);
-  return withTxBudget(prisma, scope.tenantId, 'voucher', async (tx: any) =>
-    writeCashVoucherTx({
+  const voucherTime = entryVoucherTime(vchDate, input.vchTime);
+  return withTxBudget(prisma, scope.tenantId, 'voucher', async (tx: any) => {
+    const created = await createFinanceIdentityTx(tx, scope, vchDate, input.mainUser);
+    return writeCashVoucherTx({
       tx,
       scope,
       direction,
       mode,
-      identity: await createFinanceIdentityTx(tx, scope, vchDate, input.mainUser),
+      identity: voucherTime ? { ...created, voucherTime } : created,
       lines,
       bankAc: input.bankAc,
       kasarAc: input.kasarAc,
@@ -709,8 +728,8 @@ async function postCashLines(
       headerChqNo: input.chqNo,
       headerChqPrintName: input.chqPrintName,
       headerBankName: input.bankName,
-    }),
-  );
+    });
+  });
 }
 
 export async function postReceiptLines(
@@ -1173,8 +1192,8 @@ async function readCash(
   const voucherNo = formatVoucherNo(requestedVoucherNo);
   return withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => {
     const rows: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
-      `SELECT "VCH_NO","VCH_DATE"::text,"VCH_TIME","HD_VCH_NO","MAIN_USER","AC_CODE","AC_NAME",
-              "REC_AMT","KASAR_AMT","BANK_CHARGES","REC_AC_CODE","CHQ_NO","IT_DESC","BOOK_NAME","EMP_CODE",
+      `SELECT "VCH_NO","VCH_DATE"::text,"VCH_TIME",to_char("VCH_TIME",'HH24:MI:SS') AS vch_time,"HD_VCH_NO","MAIN_USER",
+              "AC_CODE","AC_NAME","REC_AMT","KASAR_AMT","BANK_CHARGES","REC_AC_CODE","CHQ_NO","IT_DESC","BOOK_NAME","EMP_CODE",
               "CLR_DATE"::text clr,"CHQ_PRINT_NAME","BANK_NAME","USER_DELETE"
          FROM "CASH_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3
           AND "CO_YEAR"=$4 AND "CO_BOOK"=$5 AND "VCH_NO"=$6 ORDER BY "SR_NO" NULLS FIRST, row_id`,
@@ -1247,6 +1266,8 @@ async function readCash(
       hiddenVoucherNo: text(h.HD_VCH_NO),
       mainUser: text(h.MAIN_USER),
       vchDate: toIsoDate(h.VCH_DATE),
+      // DISPLAY_DATA shows the clock the voucher was saved with, Format(VCH_TIME, "HH:mm:ss") (TR_CASH.cs:2763; U204).
+      vchTime: text(h.vch_time),
       partyAc: text(h.AC_CODE),
       partyName: text(h.AC_NAME),
       amount: round2(lines.reduce((t, l) => t + l.amount, 0)),
@@ -1283,8 +1304,8 @@ async function readLegacyPaymentTx(
   voucherNo: string,
 ): Promise<Record<string, unknown> | null> {
   const rows: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
-    `SELECT "VCH_NO","VCH_DATE"::text,"VCH_TIME","HD_VCH_NO","MAIN_USER","AC_CODE","AC_NAME",
-            "NET_AMT","TOT_AMT","KASAR_AMT","BANK_AC","CASH_AMT","CHQ_AMT","CARD_AMT","CHQ_NO",
+    `SELECT "VCH_NO","VCH_DATE"::text,"VCH_TIME",to_char("VCH_TIME",'HH24:MI:SS') AS vch_time,"HD_VCH_NO","MAIN_USER",
+            "AC_CODE","AC_NAME","NET_AMT","TOT_AMT","KASAR_AMT","BANK_AC","CASH_AMT","CHQ_AMT","CARD_AMT","CHQ_NO",
             "VCH_DESC","BOOK_NAME","EMP_CODE"
        FROM "PAY_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3
         AND "CO_YEAR"=$4 AND "CO_BOOK"=$5 AND "VCH_NO"=$6`,
@@ -1309,6 +1330,7 @@ async function readLegacyPaymentTx(
     hiddenVoucherNo: text(h.HD_VCH_NO),
     mainUser: text(h.MAIN_USER),
     vchDate: toIsoDate(h.VCH_DATE),
+    vchTime: text(h.vch_time),
     partyAc: text(h.AC_CODE),
     partyName: text(h.AC_NAME),
     amount: numv(h.NET_AMT) || numv(h.TOT_AMT),
