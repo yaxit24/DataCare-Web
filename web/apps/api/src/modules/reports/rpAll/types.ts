@@ -61,6 +61,13 @@ export interface RpAllGroupLevel {
   subtotal: 'header' | 'footer' | 'none';
   /** Caption printed beside a footer subtotal, verbatim. */
   subtotalCaption?: string;
+  /**
+   * The footer prints the group's own label before the caption (WhSalesIsuRec.xml Section9: `{@ItemType}` then
+   * "Total :"; WhSalesEmp.xml Section17: `{@EmpName}` alone). The engine records the result on the group.
+   */
+  captionFromLabel?: boolean;
+  /** The group header section is suppressed (Crystal EnableSuppress): no band line precedes the rows. */
+  headerSuppressed?: boolean;
   /** Map raw key values to a printed label (Crystal formula such as @ItemType). */
   labelMap?: Readonly<Record<string, string>>;
   labelDefault?: string;
@@ -130,6 +137,8 @@ export interface RpAllGroup {
   /** Effective subtotal placement after conditional suppression (a suppressed footer becomes 'none'). */
   subtotal: 'header' | 'footer' | 'none';
   totals: Record<string, number>;
+  /** Footer caption of this band when its level prints the label in the footer (`captionFromLabel`). */
+  caption?: string;
 }
 
 export interface RpAllEngineResult {

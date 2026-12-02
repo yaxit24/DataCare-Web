@@ -18,10 +18,12 @@ export interface ExportTable {
 }
 
 /** The parts of a result the flattening reads; the Approval branch's result has the same band shape. */
-export type ExportableResult = Pick<
+export interface ExportableResult extends Pick<
   RpAllResult,
-  'columns' | 'groupLevels' | 'groups' | 'rows' | 'totals' | 'grandTotal' | 'grandTotalCaption'
->;
+  'columns' | 'groups' | 'rows' | 'totals' | 'grandTotal' | 'grandTotalCaption'
+> {
+  groupLevels: (RpAllResult['groupLevels'][number] & { headerSuppressed?: boolean })[];
+}
 
 export function exportTable(result: ExportableResult): ExportTable {
   const columns = [
@@ -70,11 +72,12 @@ export function exportTable(result: ExportableResult): ExportTable {
     const label = `${'  '.repeat(group.depth)}${group.label}`;
     if (level.subtotal === 'header') lines.push(totalLine(label, group.totals, 'group'));
     // A band whose label is blank (Employ Sales without an employee) prints nothing; a blank line also cannot survive Excel.
-    else if (label.trim() !== '') lines.push({ _band: label, _kind: 'group' });
+    else if (label.trim() !== '' && !level.headerSuppressed)
+      lines.push({ _band: label, _kind: 'group' });
     if (isLeaf) {
       flushRowsFor(pathKey(group.groupPath));
       if (level.subtotal === 'footer')
-        lines.push(totalLine(level.subtotalCaption ?? 'Total', group.totals));
+        lines.push(totalLine(group.caption ?? level.subtotalCaption ?? 'Total', group.totals));
     }
     // A footer of an outer level closes after its last inner group.
     const next = groups[i + 1];
@@ -83,7 +86,10 @@ export function exportTable(result: ExportableResult): ExportTable {
       const closes = !next || next.depth <= depth;
       if (closes && outer.subtotal === 'footer') {
         const outerGroup = [...groups.slice(0, i + 1)].reverse().find((g) => g.depth === depth)!;
-        lines.push(totalLine(outer.subtotalCaption ?? 'Total', outerGroup.totals));
+        if (outerGroup.subtotal === 'none') continue;
+        lines.push(
+          totalLine(outerGroup.caption ?? outer.subtotalCaption ?? 'Total', outerGroup.totals),
+        );
       }
     }
   }

@@ -123,7 +123,10 @@ async function listOneTable(
   // DR_AMT / CR_AMT rows. Its total is the amount transferred, the voucher's summed debits (the desktop voucher
   // list selects SUM(CR_AMT) and SUM(DR_AMT), TR_CONTRA.cs:3140-3144). Compute it before DISTINCT ON.
   const amtSel = amtCol
-    ? `coalesce(NULLIF(${qid(amtCol)}::text,'')::numeric,0)::float`
+    ? table === 'SL_DATA' && cols.has('RTN_TOT_AMT')
+      ? // A Sales Return keeps its value in RTN_TOT_AMT and 0 in TOT_AMT (TR_SALE_RTN.cs:12668, :12789; B04).
+        `(coalesce(NULLIF("TOT_AMT"::text,'')::numeric,0)+coalesce(NULLIF("RTN_TOT_AMT"::text,'')::numeric,0))::float`
+      : `coalesce(NULLIF(${qid(amtCol)}::text,'')::numeric,0)::float`
     : fineJv
       ? `round(coalesce(sum(coalesce(NULLIF("DR_FINE"::text,'')::numeric,0)) OVER (PARTITION BY "VCH_NO"),0),3)::text`
       : table === 'SL_ORD_ADJ'

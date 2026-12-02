@@ -149,6 +149,16 @@ table.grid th {
 table.grid tr:nth-child(even) td {
   background: #fafbfc;
 }
+/* RP_ALL report grids (U126): cells never wrap, the table takes its natural width and its panel scrolls sideways,
+   so a value always stays under its column header. */
+table.grid.rp-grid {
+  width: max-content;
+  min-width: 100%;
+}
+table.grid.rp-grid th,
+table.grid.rp-grid td {
+  white-space: nowrap;
+}
 table.grid td.num,
 table.grid th.num {
   text-align: right;
