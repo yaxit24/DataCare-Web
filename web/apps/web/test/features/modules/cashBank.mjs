@@ -195,6 +195,69 @@ export const cashBank = {
       },
     ),
     C(
+      'lookup.blank-party-opens-help',
+      'T04',
+      'read-only',
+      'B127: TEXT_ENTRY_KeyDown column 1 (TR_CASH.cs:2216-2249) looks the AcCode up and opens the party help for a code not found, blank included; Esc closes it with nothing picked',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await openForm(page, '/txn/receipt');
+        const party = page.getByLabel('Party account', { exact: true });
+        await party.fill('');
+        await party.press('Enter');
+        const help = page.getByRole('dialog', { name: 'Party account help' });
+        await help.waitFor();
+        assert.equal(await party.inputValue(), '', 'a blank code picks nothing');
+        await page.keyboard.press('Escape');
+        await help.waitFor({ state: 'detached' });
+        assert.equal(await party.inputValue(), '');
+        await page.waitForFunction(
+          (el) => document.activeElement === el,
+          await party.elementHandle(),
+        );
+        return {
+          observation:
+            'blank Enter in Party opened the party help; Esc closed it, the box still blank',
+          expected: { help: 'Party account help', party: '' },
+        };
+      },
+    ),
+    C(
+      'lookup.blank-grid-party-opens-help',
+      'T04',
+      'read-only',
+      'B127: in the multi-line grid, TEXT_ENTRY_KeyDown column 1 (TR_CASH.cs:2216-2249) looks the AcCode up and opens the party help for a code not found, blank included; the pick fills the line and leaves the cursor in its AcCode cell',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await openForm(page, '/txn/receipt');
+        await page.getByRole('checkbox', { name: 'Multi-line' }).check();
+        const party = page.getByLabel('Line 1 party', { exact: true });
+        await party.fill('');
+        await party.press('Enter');
+        const help = page.getByRole('dialog', { name: 'Line 1 party help' });
+        await help.waitFor();
+        assert.equal(await party.inputValue(), '', 'a blank code picks nothing');
+        await page.keyboard.type(PARTIES.local.name.toLowerCase());
+        await page.waitForFunction((code) => {
+          const rows = [...document.querySelectorAll('[data-testid="lookup-help"] tr[data-row]')];
+          return rows.length > 0 && rows.every((tr) => tr.dataset.code === code);
+        }, PARTIES.local.code);
+        await page.keyboard.press('Enter');
+        await help.waitFor({ state: 'detached' });
+        assert.equal(await party.inputValue(), PARTIES.local.code);
+        await page.waitForFunction(
+          (el) => document.activeElement === el,
+          await party.elementHandle(),
+        );
+        return {
+          observation: `blank Enter in the grid AcCode opened the party help; its pick filled ${PARTIES.local.code} with the cursor in the cell`,
+          expected: { help: 'Line 1 party help', party: PARTIES.local.code },
+        };
+      },
+    ),
+    C(
       'create.cash-receipt-with-kasar',
       'T05',
       'mutation',

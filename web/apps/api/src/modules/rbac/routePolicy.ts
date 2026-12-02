@@ -955,6 +955,7 @@ route('Masters/Companies', [
 ]);
 route('Masters/Year Create', [
   'GET /years',
+  'GET /years/defaults',
   'GET /years/print',
   'POST /years',
   'POST /years/carry-forward',
