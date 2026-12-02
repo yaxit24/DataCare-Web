@@ -207,10 +207,11 @@ describe('route policy registry', () => {
     // Data Refresh undo of an applied run (WP-D3) adds POST /utilities/data-refresh/runs/:runId/undo: 864.
     // The Stock and Old Field checks are read over GET /utilities/data-refresh/checks/:id, which writes nothing: 865.
     // WP-V2F adds the Fine Jv F1 list GET /fine-jv/list (TR_CONTRA.cs:3135-3156, B109): 866.
+    // WP-C1F adds Year Create's opening values GET /years/defaults (MS_YEAR.cs:993-1055, U124): 867.
     // WP-T1 adds the entry helps of Purchase and Purchase Rtn (proposed employee TR_PURC.cs:12083 / TR_KR_ISU.cs:4580,
-    // tax row by code TR_PURC.cs:15211, narration F1 TR_PURC.cs:14857): GET /purchase{s,-returns}/entry-helps: 868.
-    expect(routes).toHaveLength(868);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(868);
+    // tax row by code TR_PURC.cs:15211, narration F1 TR_PURC.cs:14857): GET /purchase{s,-returns}/entry-helps: 869.
+    expect(routes).toHaveLength(869);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(869);
 
     const policies = routes.map((route) => ({
       ...route,

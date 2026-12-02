@@ -10,6 +10,7 @@ import {
   COMPLETE,
   dropItemStock,
   dropParty,
+  exec,
   openScreen,
   runDataset,
   seedItemStock,
@@ -29,6 +30,8 @@ import {
  */
 const P1 = PARTY;
 const P2 = { code: 'E2EBT2', name: 'E2E BALANCE TRFR PARTY TWO' };
+// An income account (AC_MAIN_GR 3, in no account group): Balance TrFr does not carry it (BtmSchm.cs:2768-2786).
+const INCOME = { code: 'E2EBTI', name: 'E2E BT INCOME' };
 const PAYMENT = 3000;
 const SALE_LINE = { pcs: '2', gross: '20', net: '19.6', touch: '91.6', rate: '50' };
 
@@ -61,6 +64,26 @@ async function ledgerDetail(page, code, from, to) {
     closing: num(await tile('Closing Amt').innerText()),
     rows,
   };
+}
+
+/** Ledger Report (RP_LEDR) summary up to `to`: the accounts listed, as [name, Dr Amt, Cr Amt]. */
+async function ledgerSummary(page, from, to) {
+  await page.goto('/reports/account-ledger');
+  await page.getByRole('heading', { name: 'Ledger Report', exact: true }).waitFor();
+  await page.locator('#al-view').selectOption('summary');
+  await page.locator('#al-from').fill(from);
+  await page.locator('#al-to').fill(to);
+  await Promise.all([
+    page.waitForResponse((r) => new URL(r.url()).pathname === '/api/reports/account-ledger'),
+    page.getByRole('button', { name: 'Run', exact: true }).click(),
+  ]);
+  await page.locator('table.grid tbody tr').first().waitFor();
+  const rows = [];
+  for (const row of await page.locator('table.grid tbody tr').all()) {
+    const cells = (await row.locator('td').allInnerTexts()).map((t) => t.trim());
+    if (cells.length >= 9) rows.push([cells[1], num(cells[3]), num(cells[4])]);
+  }
+  return rows;
 }
 
 const addDays = (iso, days) => {
@@ -274,6 +297,74 @@ export const nextYearCases = [
     },
   ),
   C(
+    'journey.item-carry-two-years-running',
+    'T18',
+    'mutation',
+    'BtmSchm.cs:2921-3002 run in two consecutive years; Ac_Stock.cs:11-17: the first carry is MAIN_STOCK of the second year, so the second carry reads it',
+    async (ctx) => {
+      const { page } = await admin(ctx, 'bt-journey-chain');
+      return withNextYears(ctx, page, 2, async ({ current, clDate, next }) => {
+        await seedItemStock(ctx, current, clDate);
+        try {
+          // Year N → N+1, then, in N+1, N+1 → N+2. E2EBI has no movement in N+1: its stock reaches N+2 only through the
+          // opening that N+1 itself carried.
+          await openScreen(page);
+          const first = await runDataset(page, 'Item Stock');
+          assert.equal(first.response.status(), 200, await first.response.text());
+          await switchYear(page, next[0].year);
+          await openScreen(page);
+          const second = await runDataset(page, 'Item Stock');
+          assert.equal(second.response.status(), 200, await second.response.text());
+          const rows = await ctx.rows(
+            `SELECT "CO_YEAR" yr,"ITM_PCS"::float pcs,"ITM_GWT"::float gwt,"ITM_NWT"::float nwt,"CARRIED_FROM" "from"
+               FROM "ITM_OPBL" WHERE tenant_id=$1 AND "IT_CODE"=$2 ORDER BY "CO_YEAR"`,
+            ITEM.code,
+          );
+          // 10 in and 4 out = 6 pcs, 100.5 - 40.2 = 60.3 gross, 98.25 - 39.3 = 58.95 net, in both years.
+          const expected = [
+            { yr: next[0].year, pcs: 6, gwt: 60.3, nwt: 58.95, from: current },
+            { yr: next[1].year, pcs: 6, gwt: 60.3, nwt: 58.95, from: next[0].year },
+          ];
+          assert.deepEqual(rows, expected);
+          // The second Transfer Year's Item Opening shows the item with its stock.
+          await switchYear(page, next[1].year);
+          await page.goto('/txn/item-opening');
+          await page.getByRole('heading', { name: 'Item Opening', exact: true }).waitFor();
+          const type = page.getByLabel('Item Type', { exact: true });
+          await type.selectOption('G');
+          await Promise.all([
+            page.waitForResponse((r) =>
+              new URL(r.url()).pathname.startsWith('/api/stock/item-opening/type/G'),
+            ),
+            type.press('Enter'),
+          ]);
+          let at = 0;
+          for (let r = 1; r <= 40; r++) {
+            const cell = page.getByLabel(`ItCode row ${r}`, { exact: true });
+            if ((await cell.count()) && (await cell.inputValue()) === ITEM.code) {
+              at = r;
+              break;
+            }
+          }
+          assert.ok(at > 0, 'the item carried two years running is on the Item Opening grid');
+          const shown = {
+            pcs: Number(await page.getByLabel(`Pcs row ${at}`, { exact: true }).inputValue()),
+            net: Number(await page.getByLabel(`NetWt row ${at}`, { exact: true }).inputValue()),
+          };
+          assert.deepEqual(shown, { pcs: 6, net: 58.95 });
+          return {
+            observation: `Item Stock carried ${current} → ${next[0].year} → ${next[1].year}: ${ITEM.code} stays 6 pcs / 58.950 in both Transfer Years`,
+            expected: { pcs: 6, net: 58.95 },
+            database: rows,
+            downstream: { itemOpening: shown },
+          };
+        } finally {
+          await dropItemStock(ctx);
+        }
+      });
+    },
+  ),
+  C(
     'identity.ledger-opening-line-party',
     'T16',
     'output',
@@ -362,6 +453,64 @@ export const nextYearCases = [
         } finally {
           await dropParty(ctx, P1);
           await dropParty(ctx, P2);
+        }
+      });
+    },
+    { requiredEvidence: ['browser', 'expected', 'output'] },
+  ),
+  C(
+    'identity.ledger-summary-income-accounts-start-at-zero',
+    'T16',
+    'output',
+    'BtmSchm.cs:2768-2786 Balance TrFr carries AC_MAIN_GR < 3 only; MS_YEAR.cs:1403-1406 the new year starts the other accounts at zero; RP_LEDR Summary and Detail opening',
+    async (ctx) => {
+      const { page } = await admin(ctx, 'bt-identity-summary');
+      return withNextYears(ctx, page, 1, async ({ current, clDate, next }) => {
+        await seedParty(ctx, current, clDate, P1, { afterVoucher: false });
+        await exec(
+          ctx,
+          `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GR","AC_MAIN_GR") VALUES ($1,'01','01',$2,$3,'E2EI','3')`,
+          INCOME.code,
+          INCOME.name,
+        );
+        await exec(
+          ctx,
+          `INSERT INTO "AC_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","VCH_DATE","AC_CODE","CR_AMT","DR_AMT","IT_TYPE","DATA_TYPE","VCH_TYPE","LEDR_KEY")
+           VALUES ($1,'01','01',$2,'JV','BTI1',$3::date,$4,1000,0,'A','A','JV','E2E-BTI-1')`,
+          current,
+          `${current.slice(0, 4)}-06-01`,
+          INCOME.code,
+        );
+        try {
+          const mine = (rows) =>
+            rows
+              .filter(([name]) => [P1.name, INCOME.name].includes(name))
+              .sort((a, b) => a[0].localeCompare(b[0]));
+          // The year being closed lists both: 3499.25 Cr of the party and 1000 Cr of income.
+          const closed = mine(await ledgerSummary(page, `${current.slice(0, 4)}-04-01`, clDate));
+          assert.deepEqual(closed, [
+            [P1.name, 0, 3499.25],
+            [INCOME.name, 0, 1000],
+          ]);
+          await openScreen(page);
+          const { response } = await runDataset(page, 'Ac Balance');
+          assert.equal(response.status(), 200, await response.text());
+          await switchYear(page, next[0].year);
+          const from = next[0].opDate;
+          const opened = mine(await ledgerSummary(page, from, addDays(from, 364)));
+          // The new year lists the carried party at its closing and no income account: that one starts at zero.
+          assert.deepEqual(opened, [[P1.name, 0, 3499.25]]);
+          const income = await ledgerDetail(page, INCOME.code, from, addDays(from, 364));
+          assert.deepEqual([income.opening, income.closing, income.rows.length], [0, 0, 0]);
+          await ctx.shot(page, 'summary-new-year');
+          return {
+            observation: `Ledger Report summary: ${current} lists ${INCOME.name} 1000 Cr and ${P1.name} 3499.25 Cr; ${next[0].year} lists ${P1.name} 3499.25 Cr and no ${INCOME.name} (its detail opens at 0)`,
+            expected: { closed, opened },
+            output: Buffer.from(JSON.stringify({ closed, opened, income }, null, 2)),
+          };
+        } finally {
+          await dropParty(ctx, INCOME);
+          await dropParty(ctx, P1);
         }
       });
     },

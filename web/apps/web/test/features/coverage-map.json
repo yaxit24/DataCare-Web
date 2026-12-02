@@ -51,7 +51,8 @@
       "covers": [
         "web/apps/web/app/(app)/reports/stock-report/",
         "web/apps/api/src/modules/reports/stockReport/",
-        "web/apps/api/src/routes/stockReport.ts"
+        "web/apps/api/src/routes/stockReport.ts",
+        "web/apps/api/src/modules/shared/carriedStock.ts"
       ]
     },
     "orderReportRp": {
@@ -240,7 +241,9 @@
         "web/apps/api/src/modules/ops/balanceTransfer.ts",
         "web/apps/api/src/modules/ops/balanceTransferRules.ts",
         "web/apps/api/src/modules/ops/balanceTransferSelect.ts",
-        "web/apps/api/src/routes/balanceTransfer.ts"
+        "web/apps/api/src/routes/balanceTransfer.ts",
+        "web/apps/api/src/modules/shared/carriedStock.ts",
+        "web/apps/api/src/modules/shared/partyAccounts.ts"
       ]
     },
     "partyOpening": {
@@ -551,7 +554,9 @@
     "yearCreate": {
       "covers": [
         "web/apps/web/app/(app)/masters/year-create/",
-        "web/apps/api/src/modules/masters/year.ts"
+        "web/apps/api/src/modules/masters/year.ts",
+        "web/apps/api/src/routes/yearCreate.ts",
+        "web/packages/core/src/fiscalYear.ts"
       ]
     },
     "settingsEffects": {
