@@ -1,4 +1,4 @@
-import { vbVal } from '@datacare/core';
+import { round, vbVal } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
 import { lookupRowLimit } from './lookup.js';
 import { insertRowTx } from '../posting/posting.js';
@@ -29,17 +29,27 @@ import { requiredVersion, versionOf } from '../vouchers/version.js';
  * - btnTagValUpdate_Click (:3969-4015) sets the labour %, karigar touch and karigar wastage % of the item's tags at the
  *   location where they are zero, and recomputes KR_FINE = KR_NET_WT × (KR_TOUCH + KR_WEST_PRC) / 100 for the year.
  *
+ * - A new row takes the table's default constraints for every column the form does not name: MIN_STK, the averages, the
+ *   opening touch and fine, the other rate and pieces 0, BULK_SALE 'Y', DATA_TRFR 'N' (B200, migration 20261202100000;
+ *   the desktop's DataRow leaves them out and SQL Server fills them, 01_Schema.sql:353, :1748-1815).
+ * - A Save under another Item Code of an opened item writes a copy (BtnSave_Click :3225-3263 names the form's boxes and the
+ *   values DISPLAY_DATA reloaded, :2986-3040): the screen sends the opened item's code and version (`copyOf`), and the copy
+ *   carries its MAIN_USER, Unicode name, Ac Item, the Y/N boxes (Tag Oth Detail, Oth Detail Posting, the wastage and lot
+ *   stock boxes a company setting hides, Tax Free, App Item) and the employee commission. MIN_STK, the averages and the
+ *   other columns the DataRow leaves out take the table's defaults, as in a new item (U134).
+ *
  * Deliberate differences, recorded on the gap:
  * - Save updates the item's row in place in one transaction. The desktop deletes the row and inserts one from a blank
- *   DataRow (:3225-3263), which writes NULL into every column the form does not show: the minimum stock of the Item Stock
- *   Limit screen, the averages and the opening touch and fine.
+ *   DataRow (:3225-3263), which sets the columns the form does not show (the minimum stock of the Item Stock Limit
+ *   screen, the averages and the opening touch and fine) back to their column defaults.
  * - Save refuses a product or group code that is not in its master (the desktop boxes take a code only from the help), a
  *   blank name (the desktop warns on leaving the name but saves it), and a box longer than its MaxLength.
  * - An opened item carries the version read with it (N51 tokens) over the boxes the screen shows.
  * - The Tag Value Update needs the edit right; the desktop button checks none.
  * - The edition- and registration-specific boxes (Ac Item, UniCode Name, Tax Free, Tag Oth Detail, Oth Detail Posting,
- *   App Item) are not shown in Lite; an opened item keeps their stored values and a new item writes 'N' or blank, as the
- *   desktop's unchecked hidden boxes do. The Excel import (Ctrl+O, btnExcel_Click :3856-3909) belongs to Data Import.
+ *   App Item) are not shown in Lite; an opened item keeps their stored values, a copy carries the opened item's and a new
+ *   item writes 'N' or blank, as the desktop's unchecked hidden boxes do. The Excel import (Ctrl+O, btnExcel_Click
+ *   :3856-3909) belongs to Data Import.
  */
 export class ItemMasterValidationError extends Error {
   constructor(message: string) {
@@ -182,6 +192,8 @@ export interface ItemSaveInput {
   code: string;
   values: ItemInput;
   expectedVersion?: unknown;
+  /** The opened item a Save under another Item Code copies: its code and the version read when it was opened. */
+  copyOf?: unknown;
 }
 
 const text = (value: unknown): string => String(value ?? '').trim();
@@ -214,6 +226,48 @@ async function itemVersionTx(tx: any, scope: ItemScope, code: string): Promise<s
     code,
   );
   return versionOf({ ITEM_MAST: rows });
+}
+
+/**
+ * The columns DISPLAY_DATA reloads into controls the Lite screen does not show and BtnSave_Click writes back under the
+ * Item Code in the box (MS_ITEM.cs:2986-3040 and :3252-3263). The controls read each column as `value + ""` (a NULL is
+ * blank) and a box is ticked only for "Y"; the commission shows as 0.00 and is saved from that text.
+ */
+async function copiedColumnsTx(tx: any, scope: ItemScope, code: string) {
+  const [row] = await tx.$queryRawUnsafe(
+    `SELECT "MAIN_USER","UNICODE_NAME","TAG_IDTL_COL","AC_ITEM","OTH_DETL_POSTING","OTH_ITM_WT_REMOVE","ITM_WITH_LOT_STK",
+            "TAX_FREE_ITEM","APP_ITEM","EMP_COM_PRC"
+       FROM "ITEM_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "IT_CODE"=$3`,
+    scope.tenantId,
+    scope.coCode,
+    code,
+  );
+  if (!row) return null;
+  const flag = (value: unknown) => (value === 'Y' ? 'Y' : 'N');
+  const raw = (value: unknown) => (value == null ? '' : String(value));
+  return {
+    MAIN_USER: raw(row.MAIN_USER),
+    UNICODE_NAME: raw(row.UNICODE_NAME),
+    TAG_IDTL_COL: flag(row.TAG_IDTL_COL),
+    AC_ITEM: raw(row.AC_ITEM),
+    OTH_DETL_POSTING: flag(row.OTH_DETL_POSTING),
+    OTH_ITM_WT_REMOVE: flag(row.OTH_ITM_WT_REMOVE),
+    ITM_WITH_LOT_STK: flag(row.ITM_WITH_LOT_STK),
+    TAX_FREE_ITEM: flag(row.TAX_FREE_ITEM),
+    APP_ITEM: flag(row.APP_ITEM),
+    EMP_COM_PRC: round(Number(row.EMP_COM_PRC ?? 0) || 0, 2),
+  };
+}
+
+/** The opened item a copy comes from, as the screen sent it. */
+function copySourceOf(copyOf: unknown): { code: string; expected: string } | null {
+  if (copyOf == null) return null;
+  const { code, expectedVersion } = (typeof copyOf === 'object' ? copyOf : {}) as Record<
+    string,
+    unknown
+  >;
+  if (!typed(code)) throw new ItemMasterValidationError('copyOf needs the code of the opened item');
+  return { code: typed(code), expected: requiredVersion(expectedVersion) };
 }
 
 /** The two company settings that show a check box on the screen (CO_SET_NEW, read at company open, MS_OPNCOMP:1008-1011). */
@@ -392,17 +446,42 @@ export async function saveItem(prisma: any, input: ItemSaveInput): Promise<{ cod
   values.OTH_RATE_TYPE = othRateType;
   values.STK_DISPLAY = typed(v.stockDisplay) === 'N' ? 'N' : 'Y';
   const expected = input.entryMode === 'E' ? requiredVersion(input.expectedVersion) : null;
+  const source = input.entryMode === 'A' ? copySourceOf(input.copyOf) : null;
   await withTxBudget(prisma, input.scope.tenantId, 'voucher', async (tx: any) => {
     const { tenantId, coCode } = input.scope;
     await lockTx(tx, input.scope);
     if (expected && (await itemVersionTx(tx, input.scope, code)) !== expected)
       throw new ItemVersionConflictError();
+    // The opened item is read again under the lock: a copy of an item changed or deleted since it was opened is refused.
+    const copied = source ? await copiedColumnsTx(tx, input.scope, source.code) : null;
+    if (
+      source &&
+      (!copied || (await itemVersionTx(tx, input.scope, source.code)) !== source.expected)
+    )
+      throw new ItemVersionConflictError();
     const settings = await itemSettingsTx(tx, input.scope);
     for (const [key, column] of FLAG_FIELDS) {
       const shown = key === 'othItmWtRemove' ? settings.othItmWtRemove : settings.lotStock;
-      // A box the setting hides keeps the stored value; a new item writes N (CLEAR_DATA unchecks it).
+      // A box the setting hides keeps the stored value (a copy: the opened item's); a new item writes N (CLEAR_DATA unchecks it).
       if (shown) values[column] = v[key] ? 'Y' : 'N';
+      else if (copied) values[column] = copied[column];
     }
+    // The columns the screen never shows: a new item's cleared boxes and the signed-in user (:2857, :2866), or a copy's
+    // reloaded ones (:2986-3040).
+    const hidden = {
+      ...HIDDEN_DEFAULTS,
+      MAIN_USER: input.user,
+      ...(copied && {
+        MAIN_USER: copied.MAIN_USER,
+        UNICODE_NAME: copied.UNICODE_NAME,
+        TAG_IDTL_COL: copied.TAG_IDTL_COL,
+        AC_ITEM: copied.AC_ITEM,
+        OTH_DETL_POSTING: copied.OTH_DETL_POSTING,
+        TAX_FREE_ITEM: copied.TAX_FREE_ITEM,
+        APP_ITEM: copied.APP_ITEM,
+        EMP_COM_PRC: copied.EMP_COM_PRC,
+      }),
+    };
     const items: Array<{ IT_CODE: string; IT_NAME: string | null; MAIN_USER: string | null }> =
       await tx.$queryRawUnsafe(
         `SELECT "IT_CODE","IT_NAME","MAIN_USER" FROM "ITEM_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2`,
@@ -437,7 +516,7 @@ export async function saveItem(prisma: any, input: ItemSaveInput): Promise<{ cod
       // MainUser: the stored user of an opened item (DISPLAY_DATA :2990), the signed-in user for a new entry (:2857).
       const set: Record<string, unknown> = {
         ...values,
-        ...(input.entryMode === 'A' ? { MAIN_USER: input.user, ...HIDDEN_DEFAULTS } : {}),
+        ...(input.entryMode === 'A' ? hidden : {}),
       };
       const columns = Object.keys(set);
       await tx.$executeRawUnsafe(
@@ -457,8 +536,7 @@ export async function saveItem(prisma: any, input: ItemSaveInput): Promise<{ cod
         IT_CODE: code,
         ...values,
         ...flags,
-        ...HIDDEN_DEFAULTS,
-        MAIN_USER: input.user,
+        ...hidden,
       });
     }
   });

@@ -19,6 +19,7 @@ import {
   type Bill,
   type BillRow,
 } from './bills';
+import { openingTable } from './openingList';
 import { PartyCodeBox } from './PartyCodeBox';
 import { useOpeningContra } from './useOpeningContra';
 import { useOpeningCursor } from './useOpeningCursor';
@@ -26,7 +27,9 @@ import { useOpeningCursor } from './useOpeningCursor';
 /**
  * Party Opening (desktop TR_AC_OPBL). One opening per party: the amount, gold fine and silver fine, each Cr or Dr
  * (the combos default to Cr, TR_AC_OPBL.cs:2232-2239). Save rewrites the party's opening and its ledger legs; the list
- * on the right is the desktop's opening list by balance type (:2299-2311). Picking a party or a list row reloads it.
+ * on the right is the desktop's opening list by balance type (:2299-2311): Sr., AcGr, Account Name, Dr Balance and Cr
+ * Balance, then a blank row, `Total :` and `Differenc :` (:2327-2417, `openingList.ts`, U207). Picking a party or a list
+ * row reloads it. On a clean screen the first bill row's date is the day before the year starts (:1656, :1847).
  *
  * The form opens with the cursor in Party Code (:2248). Enter on a code that exists reads the party (DISPLAY_DATA) and
  * enters the bill grid (:3015-3030), in the locked code of a loaded opening too, where it reads the party again and drops
@@ -61,6 +64,7 @@ type BalanceType = 'amount' | 'gold' | 'silver';
 interface ListRow {
   acCode: string;
   acName: string | null;
+  group: string | null;
   cr: number;
   dr: number;
 }
@@ -68,6 +72,8 @@ interface OpeningList {
   rows: ListRow[];
   totalCr: number;
   totalDr: number;
+  /** The day before the year's opening date: the first bill row's VchDate on a clean screen (:1656, :1847). */
+  billDate: string | null;
 }
 
 const EMPTY: Form = { amount: '', sign: 'C', gold: '', goldSign: 'C', silver: '', silverSign: 'C' };
@@ -151,6 +157,18 @@ export default function PartyOpeningPage() {
   useEffect(() => {
     void loadList(balanceType);
   }, [balanceType, loadList]);
+  // A clean screen's first bill row carries the day before the year starts (MSG_CLEAR :1656, CommPassAdd :1847), the date
+  // a loaded opening's rows already show; it is read with the list, so it is there before any party is chosen.
+  const listDate = list?.billDate ?? '';
+  useEffect(() => {
+    if (!listDate) return;
+    setBillDate((date) => date || listDate);
+    setBills((rows) =>
+      rows.length === 1 && isBlank(rows[0]!) && !rows[0]!.vchDate
+        ? [{ ...rows[0]!, vchDate: listDate }]
+        : rows,
+    );
+  }, [listDate]);
 
   // `moveCursor` puts the cursor once the opening shows: in the bill grid after Enter on the code (:3015-3030), in Party Code
   // after a party chosen from the help list (:3007-3014) or a row of the opening list (MSG_AC_DoubleClick, :3250-3256).
@@ -243,9 +261,6 @@ export default function PartyOpeningPage() {
       setBusy(false);
     }
   }
-
-  const fmt = (v: number) =>
-    v.toLocaleString('en-IN', { minimumFractionDigits: places(balanceType) });
 
   // TR_AC_OPBL.cs:2918-2944: Esc closes the form when nothing changed since it was loaded (OldValTot == NewValTot);
   // otherwise it leaves the grid and puts the focus on Save.
@@ -416,45 +431,39 @@ export default function PartyOpeningPage() {
               </select>
             </div>
           </div>
-          <table className="grid">
+          {/* MSG_AC (:2327-2339): Sr., AcGr, Account Name, Dr Balance, Cr Balance; the account code is its hidden column. */}
+          <table className="grid" data-testid="opening-list">
             <thead>
               <tr>
                 <th>Sr.</th>
-                <th>Code</th>
-                <th>Name</th>
-                <th className="num">Cr</th>
-                <th className="num">Dr</th>
+                <th>AcGr</th>
+                <th>Account Name</th>
+                <th className="num">Dr Balance</th>
+                <th className="num">Cr Balance</th>
               </tr>
             </thead>
             <tbody>
-              {(list?.rows ?? []).map((r, i) => (
+              {openingTable(
+                list?.rows ?? [],
+                { cr: list?.totalCr ?? 0, dr: list?.totalDr ?? 0 },
+                places(balanceType),
+              ).map((row) => (
                 <tr
-                  key={r.acCode}
-                  onClick={() => void open(r.acCode, toParty)}
-                  style={{ cursor: 'pointer' }}
-                  aria-selected={r.acCode === acCode}
+                  key={row.key}
+                  data-kind={row.kind}
+                  data-ac-code={row.acCode}
+                  onClick={row.acCode ? () => void open(row.acCode!, toParty) : undefined}
+                  style={row.acCode ? { cursor: 'pointer' } : undefined}
+                  aria-selected={row.acCode ? row.acCode === acCode : undefined}
                 >
-                  <td>{i + 1}</td>
-                  <td>{r.acCode}</td>
-                  <td>{r.acName}</td>
-                  <td className="num">{r.cr ? fmt(r.cr) : ''}</td>
-                  <td className="num">{r.dr ? fmt(r.dr) : ''}</td>
+                  <td>{row.sr}</td>
+                  <td>{row.group}</td>
+                  <td>{row.name}</td>
+                  <td className="num">{row.dr}</td>
+                  <td className="num">{row.cr}</td>
                 </tr>
               ))}
             </tbody>
-            <tfoot>
-              <tr>
-                <td colSpan={3} style={{ textAlign: 'right', fontWeight: 600 }}>
-                  Total
-                </td>
-                <td className="num">
-                  <b>{fmt(list?.totalCr ?? 0)}</b>
-                </td>
-                <td className="num">
-                  <b>{fmt(list?.totalDr ?? 0)}</b>
-                </td>
-              </tr>
-            </tfoot>
           </table>
         </section>
       </div>
