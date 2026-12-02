@@ -941,9 +941,10 @@ choice prints "Gstr 1 Total Entry". The deliberate differences:
   the Tag No help (`:4756-4777`) open as a dialog over the form with the desktop's columns. Until the shared MS_HELP
   dialog (X06, WP-X2) lands, these dialogs move with Up/Down and pick with Enter or a click; they do not filter by
   typing.
-- **Pending-issue picker (G27).** The desktop lists the issue, its party and `COUNT(*)` of its lines still out
-  (`TagQtyM`), with year and book. The web shows that count as **Balance** and adds **Issued** (all lines of the issue)
-  and **Adjusted** (lines returned or billed) beside it. The words "Issued / Adjusted / Balance" are the desktop's
+- **Pending-issue picker (G27), a deliberate web addition.** The desktop lists the issue, its party and `COUNT(*)` of
+  its lines still out (`TagQtyM`), with year and book. The web shows that count as **Balance** and, as plan row G27
+  asks, adds **Issued** (all lines of the issue) and **Adjusted** (lines returned or billed) beside it; the desktop shows
+  neither column. The words "Issued / Adjusted / Balance" are the desktop's
   weight columns of the Consi Isu variant of the same form (`ItmNwtW`, `AdjWtW`, `BalWtW`, `:7543`); Approval Rtn
   counts lines, not weights.
 - **Line source.** A return line keeps its own issue (IsuNo, Year, Book, SrNo) as the desktop grid does
@@ -960,7 +961,8 @@ choice prints "Gstr 1 Total Entry". The deliberate differences:
   folder or `MsHttpPath`. The web's `DESIGN_IMG_ID` is nullable where the desktop column is `NOT NULL DEFAULT 'N'`
   (`MS_UPDATE.cs`, `ALTER TABLE APR_DETL/BAR_DETL ADD DESIGN_IMG_ID`), so a blank id is read as 'N' and the tag picture
   is shown.
-- **Isu No.** As on the desktop, a pick in the Isu No list fills Isu No, Year and Book and returns to Isu No; Enter
-  there loads the issue (`:7582-7599`). The box stays editable on a saved return, and a blank box is saved blank
-  (`:6133`). An issue of an APR ISU book that is no longer in use (`CUR_USE = 'N'`) is still offered and accepted, as
-  the desktop list and save do not check the book's state.
+- **Isu No.** As on the desktop, Isu No, Isu Year and Isu Book are read-only (`:2296`, `:2305`, `:2314`): F1, or Enter
+  while they are empty, opens the Isu No list; a pick fills them and returns to Isu No, and Enter there loads the issue
+  (`:7582-7616`). An edit keeps the saved Isu No (`DISPLAY_DATA` `:5814`, Save `:6133`); a return whose lines were
+  scanned across the party's issues keeps a blank one. An issue of an APR ISU book that is no longer in use
+  (`CUR_USE = 'N'`) is still offered and accepted, as the desktop list and save do not check the book's state.

@@ -251,7 +251,8 @@ export function useApprovalReturnSource({
     }
   }
 
-  // The desktop Isu No box stays editable after a voucher is opened; Save writes what it holds (:6133).
+  // tIsuNo, tIsuYrCd and tIsuDbCd are read-only (TR_APR_ISU.cs:2296, :2305, :2314): only the picker fills them
+  // (:7582-7590), and Enter imports the issue they hold (:7599-7616), or opens the picker when they are empty.
   const header = () => (
     <>
       <div className="field" style={{ flex: '0 0 auto' }}>
@@ -261,12 +262,8 @@ export function useApprovalReturnSource({
             ref={isuBox}
             aria-label="Isu No"
             value={isuNo}
+            readOnly
             style={{ width: 80 }}
-            onChange={(event) => {
-              setIsuNo(event.target.value);
-              setIsuYear('');
-              setIsuBook('');
-            }}
             onKeyDown={(event) => {
               if (event.key === 'F1') {
                 event.preventDefault();
@@ -306,11 +303,11 @@ export function useApprovalReturnSource({
     </>
   );
 
-  /** The voucher's Isu No for the save; a blank box is sent blank, so an edit clears a saved Isu No (:6133). */
+  /** The voucher's Isu No for the save (:6133); omitted when the lines were scanned without one. */
   const payload = () =>
     isuNo.trim() && isuBook
       ? { origBook: isuBook, ...(isuYear ? { origYear: isuYear } : {}), origVchNo: isuNo.trim() }
-      : { origVchNo: '' };
+      : {};
 
   return { header, dialog, scanTag, reset, hydrate, payload };
 }

@@ -190,7 +190,7 @@ const RETURN_SCHEMA = {
     origYear: { type: 'string', pattern: '^[0-9]{4}-[0-9]{4}$' },
     origVchNo: {
       anyOf: [
-        // A blank Isu No is saved blank (tIsuNo.Text, TR_APR_ISU.cs:6133): it clears a saved one on edit.
+        // A return scanned across the party's issues has no Isu No (TR_APR_ISU.cs:4749, :6133).
         { type: 'string', pattern: '^[0-9]{0,8}$' },
         { type: 'number', minimum: 1, maximum: 99_999_999 },
       ],

@@ -791,13 +791,15 @@ export const approvalReturn = {
       async (ctx) => {
         const issue = await issueFor(ctx, 'ARH');
         const { page } = await openApproval(ctx, 'return');
-        await pickIssue(page, issue, { answer: false });
-        await page.waitForFunction(
-          (code) => document.querySelector('input[aria-label="Party Code"]')?.value === code,
-          PARTIES.local.code,
-        );
-        // Clear Isu No so the scan searches all the party's issues.
-        await label(page, 'Isu No').fill('');
+        // No Isu No chosen: the scan searches all the party's issues (:4749).
+        const party = label(page, 'Party Code');
+        await party.fill(PARTIES.local.code);
+        await party
+          .locator('xpath=..')
+          .getByText(PARTIES.local.code, { exact: false })
+          .first()
+          .waitFor();
+        await party.press('Enter');
         const cell = label(page, 'TagNo line 1');
         await cell.fill('NOSUCHTAG');
         await cell.press('Enter');
@@ -931,37 +933,82 @@ export const approvalReturn = {
       },
     ),
     C(
-      'edit.clear-isu-no',
+      'edit.isu-no-read-only',
       'T09',
       'mutation',
-      'Save writes tIsuNo.Text as it is (TR_APR_ISU.cs:6133): clearing Isu No on a saved return blanks APR_DATA.ISU_NO, ISU_YRCD and ISU_DBCD, while each line keeps its own source (:6178, :6235-6237).',
+      'tIsuNo, tIsuYrCd and tIsuDbCd are read-only (TR_APR_ISU.cs:2296, :2305, :2314) and only the picker fills them (:7582-7590); DISPLAY_DATA reloads the saved Isu No (:5814) and Save writes it back (:6133), so an edit keeps APR_DATA.ISU_NO, ISU_YRCD and ISU_DBCD.',
       async (ctx) => {
         const issue = await issueFor(ctx, 'ARZ');
-        const returned = await createReturn(ctx, issue, 'clear isu no');
+        const returned = await createReturn(ctx, issue, 'keep isu no');
         const header = () =>
           ctx.rows(
-            `SELECT "ISU_NO" no,"ISU_DBCD" book FROM "APR_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='TRR' AND "VCH_NO"=$2`,
+            `SELECT "ISU_NO" no,"ISU_YRCD" yr,"ISU_DBCD" book FROM "APR_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='TRR' AND "VCH_NO"=$2`,
             returned.voucherNo,
           );
-        assert.deepEqual(await header(), [{ no: issue.voucherNo, book: ISSUE_BOOK }]);
+        const saved = [{ no: issue.voucherNo, yr: YEAR, book: ISSUE_BOOK }];
+        assert.deepEqual(await header(), saved);
         await reopenApproval(returned.page, 'return', returned.voucherNo);
-        assert.equal(await label(returned.page, 'Isu No').inputValue(), issue.voucherNo);
-        await label(returned.page, 'Isu No').fill('');
+        const box = label(returned.page, 'Isu No');
+        assert.equal(await box.inputValue(), issue.voucherNo);
+        for (const name of ['Isu No', 'Isu Year', 'Isu Book'])
+          assert.equal(
+            await label(returned.page, name).getAttribute('readonly'),
+            '',
+            `${name} is read-only`,
+          );
+        // Typing does nothing.
+        await box.focus();
+        await returned.page.keyboard.type('99');
+        assert.equal(await box.inputValue(), issue.voucherNo);
+        await label(returned.page, 'Vch Desc').fill('keep isu no edited');
         const response = await saveApproval(returned.page, 'return', 'PUT');
         assert.equal(response.status(), 200, await response.text());
-        assert.equal(response.request().postDataJSON().origVchNo, '');
         const after = await header();
-        assert.deepEqual(after, [{ no: null, book: null }]);
-        const lines = await ctx.rows(
-          `SELECT "ISU_NO" no,"ISU_DBCD" book FROM "APR_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='TRR' AND "VCH_NO"=$2`,
-          returned.voucherNo,
-        );
-        assert.deepEqual(lines, [{ no: issue.voucherNo, book: ISSUE_BOOK }]);
+        assert.deepEqual(after, saved);
         return {
-          observation: 'Isu No cleared on the saved return',
-          expected: 'header source blank, line source kept',
-          database: { header: after, lines },
+          observation: `Isu No ${issue.voucherNo} read-only and kept by the edit`,
+          expected: 'read-only boxes, header source preserved',
+          database: { header: after },
           downstream: await tagState(ctx, issue.tag),
+        };
+      },
+    ),
+    C(
+      'image.tag-picture',
+      'T16',
+      'read-only',
+      "G25: the shared form shows the selected return line's tag picture read only (MSG_RowColChange, TR_APR_ISU.cs:7081-7167) on the APR RTN book too; capture, select and delete are karigar-order only (:5649-5653).",
+      async (ctx) => {
+        const issue = await issueFor(ctx, 'ARG');
+        const png = Buffer.from(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+          'base64',
+        );
+        await ctx.owner.$executeRawUnsafe(
+          `INSERT INTO "ENTITY_IMAGE"(tenant_id,"CO_CODE","LC_CODE","ENTITY_TYPE","ENTITY_KEY","INSTANCE",
+             "IMAGE_TYPE","MIME_TYPE","IMAGE_SIZE","IMAGE_BYTES","MAIN_USER")
+           VALUES ($1,'01','01','TAG',$2,$3,'T','image/png',$4,$5,'e2e')`,
+          TENANT,
+          issue.tag,
+          issue.serial,
+          png.length,
+          png,
+        );
+        const page = await prepareReturn(ctx, issue);
+        const [answer] = await Promise.all([
+          page.waitForResponse((r) => isApi(r, 'GET', '/tour/return/image')),
+          label(page, 'Pcs line 1').focus(),
+        ]);
+        assert.equal(answer.status(), 200);
+        assert.equal(new URL(answer.url()).searchParams.get('coBook'), RETURN_BOOK);
+        const preview = page.getByTestId('approval-image-preview');
+        await preview.waitFor();
+        assert.equal(await preview.getAttribute('alt'), `Tag ${issue.tag}`);
+        assert.ok(await preview.evaluate((img) => img.complete && img.naturalWidth === 1));
+        assert.equal(await page.getByTestId('entity-image-select').count(), 0);
+        return {
+          observation: `return line picture of ${issue.tag} shown before save`,
+          expected: 'read-only tag picture on Approval Rtn',
         };
       },
     ),

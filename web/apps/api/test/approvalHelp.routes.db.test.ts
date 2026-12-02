@@ -543,7 +543,6 @@ type Cookie = string;
       coBook: RETURN_BOOK,
       vchDate: DAY,
       partyAc: PARTY,
-      origVchNo: '',
       expectedVersion: version,
       lines: [opened.lines[0]].map((line) => ({
         oldSrNo: line.oldSrNo,
@@ -585,7 +584,7 @@ type Cookie = string;
     expect(left!.n).toBe(0);
   });
 
-  it('clears a saved Isu No when the edit sends it blank (tIsuNo.Text, TR_APR_ISU.cs:6133)', async () => {
+  it('keeps a saved Isu No on edit: tIsuNo is read-only and Save writes it back (TR_APR_ISU.cs:2296, :5814, :6133)', async () => {
     const first = await issue(PARTY, [tagLine(0)]);
     const created = await admin('POST', '/tour/return', {
       coBook: RETURN_BOOK,
@@ -613,10 +612,12 @@ type Cookie = string;
       lines: any[];
     };
     const line = opened.lines[0];
-    const cleared = await admin('PUT', `/tour/return/${voucherNo}`, {
+    // Neither a blank Isu No nor another issue in the request changes the saved header source.
+    const edited = await admin('PUT', `/tour/return/${voucherNo}`, {
       coBook: RETURN_BOOK,
       vchDate: DAY,
       partyAc: PARTY,
+      vchDesc: 'EDITED',
       origVchNo: '',
       expectedVersion: version,
       lines: [
@@ -632,8 +633,8 @@ type Cookie = string;
         },
       ],
     });
-    expect(cleared.statusCode, cleared.body).toBe(200);
-    expect(await header()).toEqual([{ no: null, yr: null, book: null }]);
+    expect(edited.statusCode, edited.body).toBe(200);
+    expect(await header()).toEqual([{ no: first, yr: YEAR, book: ISSUE_BOOK }]);
     // The line keeps its own source and the issue line stays returned.
     const [detail] = await query<Array<Record<string, unknown>>>(
       `SELECT "ISU_NO" no,"ISU_SRNO"::int sr FROM "APR_DETL" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3`,
