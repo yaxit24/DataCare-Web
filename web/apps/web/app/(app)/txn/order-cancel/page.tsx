@@ -283,6 +283,7 @@ export default function OrderCancelPage() {
     value: voucherLookup,
     open: (vchNo) => loadVoucher(vchNo),
     fresh: resetForm,
+    zoom: setCoBook, // the Ledger Report's zoom: RP_LEDR.cs:10809, TR_SL_ORD_ADJ.cs:3863-3871
   });
 
   // F1 in the voucher number box (TR_SL_ORD_ADJ.BtnF1_Click): the book's vouchers with party, description, user and amounts.

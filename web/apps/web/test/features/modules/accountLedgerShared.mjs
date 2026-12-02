@@ -188,6 +188,54 @@ export async function openScreen(page) {
   await page.locator('button.primary:not([disabled])').waitFor();
 }
 
+const literally = (text) => new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`);
+
+/**
+ * The Ledger Report's zoom into a voucher an entry screen saved (G110): Ledger Detail of `account` on the form's own
+ * dates (From = the year opening, To = today, RP_LEDR.cs:4595-4596), then a double click on the row of `book`/`vchNo`
+ * (DGV_DETL_DoubleClick, RP_LEDR.cs:11120), which opens the voucher's entry screen. The row is told apart by its Book
+ * cell (AC_DATA.BOOK_NAME, read from the voucher's own leg) and its Vch No. Returns the address that opened.
+ */
+export async function zoomFromLedger(ctx, page, { account, book, vchNo }) {
+  const [leg] = await ctx.rows(
+    `SELECT max("BOOK_NAME") AS name FROM "AC_DATA"
+      WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3 AND "AC_CODE"=$4`,
+    book,
+    vchNo,
+    account,
+  );
+  assert.ok(leg?.name, `voucher ${book} ${vchNo} posted a ledger leg of ${account}`);
+  await openScreen(page);
+  await page.locator('#al-view').selectOption('detail');
+  await page.getByLabel('Account', { exact: true }).fill(account);
+  await button(page, 'Run').click();
+  const row = page
+    .getByTestId('ledger-detail-grid')
+    .locator('tbody tr')
+    .filter({ has: page.locator('td:nth-child(2)', { hasText: literally(leg.name) }) })
+    .filter({ has: page.locator('td:nth-child(3)', { hasText: literally(vchNo) }) });
+  await row.first().waitFor();
+  await Promise.all([
+    page.waitForURL((url) => url.pathname !== ROUTE, { timeout: 15_000 }),
+    row.first().dblclick(),
+  ]);
+  return new URL(page.url());
+}
+
+/**
+ * The entry screen opened from a zoom shows the voucher and puts the cursor in the date, as the desktop form's
+ * _Activated does with DC_Main.CurBookVch (TR_CASH.cs:3384-3392 and its twins): waits for `shown` (what the screen
+ * shows once the voucher is in) and for the date box `date` (a selector) to hold the focus.
+ */
+export async function zoomedVoucherShown(page, { shown, date }) {
+  await shown.waitFor({ timeout: 15_000 });
+  await page.waitForFunction(
+    (selector) => document.activeElement === document.querySelector(selector),
+    date,
+    { timeout: 10_000 },
+  );
+}
+
 export async function withCase(ctx, fn) {
   await cleanCase(ctx);
   try {
