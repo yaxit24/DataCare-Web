@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { changedTables, rollbackMatrix, tenantFingerprint, withWriteFault } from '../faults.mjs';
 import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import { TENANT } from '../harness.mjs';
+import { tagOpeningWpM2Cases } from './tagOpeningWpM2.mjs';
 
 /**
  * Feature: Master → Tag Opening and Other → Only Tag Entry (desktop TR_TAG_OPBL, web /txn/tag-opening and
@@ -162,6 +163,21 @@ const stock = (ctx, book, vchNo) =>
 const shape = (rows) =>
   rows.map((r) => [r.tr, r.sg, r.vt, r.bn, r.it, r.qty, r.gwt, r.nwt, r.fine]);
 
+const wpM2Cases = tagOpeningWpM2Cases({
+  C,
+  openScreen,
+  pick,
+  grid,
+  fillTag,
+  save,
+  reopen,
+  removeVoucher,
+  pad,
+  OPEN_BOOK,
+  TAG_GEN_BOOK,
+  GOLD,
+});
+
 export const tagOpening = {
   feature: 'tag-opening',
   title: 'Master → Tag Opening and Other → Only Tag Entry (TR_TAG_OPBL)',
@@ -258,12 +274,13 @@ export const tagOpening = {
         try {
           const [d] = await detl(ctx, OPEN_BOOK, vchNo);
           const [s] = await stock(ctx, OPEN_BOOK, vchNo);
-          assert.equal(shownBefore, '9.16');
-          assert.equal(shownAfter, '9.36');
+          // U29: the Fine column shows "0.000" as every desktop weight and fine does.
+          assert.equal(shownBefore, '9.160');
+          assert.equal(shownAfter, '9.360');
           assert.deepEqual([d.fine, s.fine], [9.36, 9.36]);
           return {
             observation: `grid fine ${shownBefore} → ${shownAfter} with 2% wastage; stored ${d.fine} / ${s.fine}`,
-            expected: '9.16 then 9.36',
+            expected: '9.160 then 9.360',
             database: { detail: d, stock: s },
             downstream: { fine: s.fine },
           };
@@ -454,9 +471,13 @@ export const tagOpening = {
       'The item code cell takes the item from the help list (TR_TAG_OPBL item help): typing the code and Enter picks it',
       async (ctx) => {
         const { page } = await ctx.session();
-        const saved = await enter(page, [
-          { item: ITEMS.silver.code, gross: '20', net: '20', touch: '92.5' },
-        ]);
+        // The item help lists the Item Type's metal (TR_TAG_OPBL.cs:8102, :10137-10146): Silver for a silver item.
+        await openScreen(page);
+        await page.getByLabel('Item Type', { exact: true }).selectOption('S');
+        await fillTag(page, 1, { item: ITEMS.silver.code, gross: '20', net: '20', touch: '92.5' });
+        const response = await save(page);
+        assert.equal(response.status(), 201, await response.text());
+        const saved = { vchNo: pad((await response.json()).vchNo) };
         try {
           const [d] = await detl(ctx, OPEN_BOOK, saved.vchNo);
           assert.equal(d.it, ITEMS.silver.code);
@@ -487,7 +508,7 @@ export const tagOpening = {
         let release;
         const gate = new Promise((resolve) => (release = resolve));
         const forCode = (url) =>
-          url.pathname === '/api/lookup/items' && url.searchParams.get('q') === GOLD;
+          url.pathname === '/api/stock/tag-opening/items' && url.searchParams.get('q') === GOLD;
         const hold = async (route) => {
           await gate;
           await route.continue();
@@ -751,6 +772,11 @@ export const tagOpening = {
       async (ctx) => {
         const { page } = await ctx.session();
         const saved = await enter(page, [{ gross: '10.5', net: '10', touch: '91.6' }]);
+        // Voucher and tag numbers are both reused once the last voucher of a book or product is deleted (MAX + 1,
+        // TR_TAG_OPBL.cs:10352-10357, :9696), so only the rows this delete writes are read.
+        const [mark] = await ctx.rows(
+          `SELECT coalesce(max(row_id),0)::bigint::text m FROM "DELETE_DATA" WHERE tenant_id=$1`,
+        );
         const response = await removeVoucher(page, saved.vchNo);
         assert.equal(response.status(), 200, await response.text());
         await page.getByText('Delete Success.', { exact: true }).waitFor();
@@ -760,13 +786,12 @@ export const tagOpening = {
           saved.vchNo,
         );
         const posted = await stock(ctx, OPEN_BOOK, saved.vchNo);
-        // Voucher numbers are reused once the last voucher is deleted, so the audit is read for this tag only.
         const audit = await ctx.rows(
           `SELECT "VCH_DESC" d, coalesce("VCH_FINE_CR",0)::float fcr FROM "DELETE_DATA"
-            WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3 AND "VCH_DESC" LIKE $4`,
+            WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3 AND row_id > $4::bigint`,
           OPEN_BOOK,
           saved.vchNo,
-          `%TagNo/${saved.tagNos[0]}`,
+          mark.m,
         );
         assert.equal(header.length, 0);
         assert.equal(posted.length, 0);
@@ -1200,5 +1225,6 @@ export const tagOpening = {
         };
       },
     ),
+    ...wpM2Cases,
   ],
 };
