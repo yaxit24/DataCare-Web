@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { FIXTURE_MANIFEST, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import { escLeavesWithNoFocus, SECOND_TENANT } from '../harness.mjs';
+import { answerRefusal, assertRefusalBarrier } from './masterRefusalSupport.mjs';
 
 /**
  * Feature: Master → Item (desktop MS_ITEM, web /masters/items).
@@ -15,8 +16,15 @@ import { escLeavesWithNoFocus, SECOND_TENANT } from '../harness.mjs';
  * - Save (:3165-3300): an opened item needs the edit right; "Product Code Is Null Please Create Item Again..", then the
  *   group and the item code texts; Val of the number boxes; the first letter of Rate Per, Stk Display and Oth Dtl Rate
  *   Type; MAIN_USER (the user for a new item, the stored one for an opened item); "Data Are Saved.".
- * - Leaving the item code refuses a code another item has under another name; leaving the name, a name another code has
- *   (:3497-3629). Enter on the number boxes shows Val as 0.00 (bag weight 0.0000) and on Bag Weight goes to Save.
+ * - Leaving the item code refuses a code another item has under another name; leaving the name, a blank name ("Please
+ *   Insert Item Name", the cursor stays, :3603-3611) or a name another code has (:3613-3629). Enter on the number boxes
+ *   shows Val as 0.00 (bag weight 0.0000) and on Bag Weight goes to Save.
+ * - The list: a double click copies the row's code into Item Code and opens it with the cursor in the name (DGV_DoubleClick
+ *   :3390-3395); Enter puts the row's code in Product Code, runs DISPLAY_DATA for the item named in the Item Code box
+ *   (CLEAR_DATA first, :2879-2883) and puts the cursor in Group (DGV_KeyDown :3378-3383). DISPLAY_DATA makes only Product
+ *   Code read-only (:3043), so the Item Code stays editable and a Save under another code writes a copy (:3225-3263).
+ * - CLEAR_DATA picks the first unit of the company's items in Unit Name (cboUnit.SelectedIndex = 0, :2861; AddCboItem
+ *   :3647); a new item is saved with it (B201).
  * - Delete (:3302-3355): stock rows ("You Can't Delete Record This Item Use in Transaction...."), a default code ("You
  *   Cant Delete Record This Item Code Is Default Code....") and a blank code are refused before "Are You Sure To Delete
  *   This Record now?". Print checks the print right and does nothing else (:3697-3705).
@@ -24,8 +32,9 @@ import { escLeavesWithNoFocus, SECOND_TENANT } from '../harness.mjs';
  *   item's tags at the location and recomputes KR_FINE = KR_NET_WT × (KR_TOUCH + KR_WEST_PRC) / 100 for the year.
  * - A sale of the item credits the line to its group's SALE_AC (sales.ts, G169) and the invoice prints the item's HSN.
  * Web rules that differ on purpose (gap G231): the row is updated in place (MIN_STK and the averages kept); unknown product
- * or group and a blank name refused; an opened item's code is read-only; version tokens; the tag update needs the edit
- * right.
+ * or group and a blank name refused; version tokens; the tag update needs the edit right; a copy under a new code takes
+ * the signed-in user. Item Type, Trade Type and Stk Display are drawn on the rows of Item Code, Group and Safe Name (U205);
+ * they come late in the Tab order, as the desktop's tab index puts them.
  */
 const as = (user, slot) => ({
   user,
@@ -105,6 +114,19 @@ const dbList = async (ctx) =>
     )
   ).map((r) => [r.code ?? '', r.name ?? '', r.safe ?? ''].map((v) => String(v).trim()));
 
+/**
+ * CLEAR_DATA's Unit Name: index 0 of the list AddCboItem builds (:3631-3673, :2861), which is every UNIT_NAME of the company
+ * in order, a blank one included and first; blank if the company has no item.
+ */
+const firstUnit = async (ctx) =>
+  String(
+    (
+      await ctx.rows(
+        `SELECT DISTINCT coalesce("UNIT_NAME",'') v FROM "ITEM_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' ORDER BY 1`,
+      )
+    )[0]?.v ?? '',
+  ).trim();
+
 async function cleanCase(ctx) {
   for (const table of ['MAIN_STOCK', 'BAR_DETL', 'ITEM_MAST'])
     await exec(
@@ -118,7 +140,7 @@ async function seedItem(ctx, code, name, extra = {}) {
     ctx,
     `INSERT INTO "ITEM_MAST"(tenant_id,"CO_CODE","IT_CODE","IT_NAME","PR_CODE","GR_CODE","IT_TYPE","TAG_TYPE","TRAD_TYPE","SAFE_NAME",
                              "HSN_CODE","UNIT_NAME","RATE_TYPE","STK_DISPLAY","LBR_PRC","OTH_RATE_TYPE","MAIN_USER","MIN_STK","AVG_TOUCH")
-     VALUES ($1,'01',$2,$3,$4,$5,'G','G','GO',$6,$7,'GM','G','Y',$8,'W',$9,$10,$11)`,
+     VALUES ($1,'01',$2,$3,$4,$5,'G','G','GO',$6,$7,$12,'G','Y',$8,'W',$9,$10,$11)`,
     code,
     name,
     extra.pr ?? 'IM',
@@ -129,6 +151,7 @@ async function seedItem(ctx, code, name, extra = {}) {
     extra.main ?? 'DESKUSER',
     extra.minstk ?? null,
     extra.avg ?? null,
+    extra.unit ?? 'GM',
   );
 }
 async function withMasters(ctx, run) {
@@ -184,16 +207,17 @@ const listed = (page) =>
     .evaluateAll((rows) =>
       rows.map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent.trim())),
     );
-async function openItem(page, code, how = 'dblclick') {
+/** A double click opens the row with the cursor in the name (DGV_DoubleClick, :3390-3395); Enter does not open it. */
+async function openItem(page, code) {
   const row = page.getByTestId('item-list').locator(`tr[data-code="${code}"]`);
   const [response] = await Promise.all([
     page.waitForResponse((r) => isApi(r, 'GET', `${API}/${code}`)),
-    how === 'enter' ? row.press('Enter') : row.dblclick(),
+    row.dblclick(),
   ]);
   assert.equal(response.status(), 200, await response.text());
   await page.waitForFunction((c) => {
     const box = document.querySelector('#item-code');
-    return box?.value === c && box.readOnly && document.activeElement?.id === 'item-name';
+    return box?.value === c && document.activeElement?.id === 'item-name';
   }, code);
   return response.json();
 }
@@ -300,6 +324,14 @@ export const itemMaster = {
   defaultUser: as(USERS.admin.user),
   inputs: [
     'web/apps/web/app/(app)/masters/items/page.tsx',
+    'web/apps/web/app/(app)/masters/MasterActionBar.tsx',
+    'web/apps/web/app/(app)/masters/refusal.ts',
+    'web/apps/web/app/(app)/masters/MasterBanner.tsx',
+    'web/apps/web/app/(app)/masters/items/itemModel.ts',
+    'web/apps/web/app/(app)/masters/items/ItemListPanel.tsx',
+    'web/apps/web/app/(app)/masters/items/ItemTagPanel.tsx',
+    'web/apps/web/app/(app)/masters/items/ItemLateBoxes.tsx',
+    'web/apps/web/test/features/modules/masterRefusalSupport.mjs',
     'web/apps/web/lib/screenEscape.ts',
     'web/apps/api/src/modules/masters/itemMaster.ts',
     'web/apps/api/src/routes/itemMaster.ts',
@@ -312,15 +344,17 @@ export const itemMaster = {
       'entry.defaults',
       'T01',
       'read-only',
-      'MDI_FORM.cs:7650-7659 opens MS_ITEM; CLEAR_DATA (:2845-2877) blank boxes, Safe MAIN, Gram Wise, Yes, Weight, cursor in the product; the list by name with Code / Name / Safe (:2795-2843); the form spec layout and tab order',
+      'MDI_FORM.cs:7650-7659 opens MS_ITEM; CLEAR_DATA (:2845-2877) blank boxes, Unit Name on the first unit of the company (cboUnit.SelectedIndex = 0, :2861; B201), Safe MAIN, Gram Wise, Yes, Weight, cursor in the product; the list by name with Code / Name / Safe (:2795-2843); the form spec layout and tab order: Item Type, Trade Type and Stk Display are drawn beside Item Code, the group name and Safe Name but reached after Bag Weight (U205)',
       async (ctx) =>
         withMasters(ctx, async () => {
           const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
           await openScreen(page);
           const shown = {
             product: await label(page, 'Pr Code').inputValue(),
             code: await label(page, 'Item Code').inputValue(),
             safe: await label(page, 'Safe Name').inputValue(),
+            unit: await label(page, 'Unit Name').inputValue(),
             rate: await label(page, 'Rate Per').inputValue(),
             stk: await label(page, 'Stk Display').inputValue(),
             oth: await page.locator('#item-othRateType').inputValue(),
@@ -329,6 +363,7 @@ export const itemMaster = {
             product: '',
             code: '',
             safe: 'MAIN',
+            unit: await firstUnit(ctx),
             rate: 'G',
             stk: 'Y',
             oth: 'W',
@@ -350,7 +385,9 @@ export const itemMaster = {
               .filter((el) => !el.closest('nav') && el.tabIndex >= 0)
               .map((el) => el.getAttribute('aria-label') || el.id || el.textContent.trim()),
           );
-          assert.deepEqual(order.slice(0, 18), [
+          // The desktop's tab order: Item Type, Trade Type and Stk Display come after Bag Weight (tab index 106-143), though
+          // they are drawn beside Item Code, Group and Safe Name (U205).
+          assert.deepEqual(order.slice(0, 21), [
             'Pr Code',
             'Gr Code',
             'item-code',
@@ -369,6 +406,9 @@ export const itemMaster = {
             'Oth itm Rate',
             'item-othRateType',
             'Bag Weight',
+            'item-itType',
+            'item-tradeType',
+            'item-stockDisplay',
           ]);
           const listBox = await page.getByTestId('item-list').boundingBox();
           const codeBox = await label(page, 'Item Code').boundingBox();
@@ -380,6 +420,176 @@ export const itemMaster = {
         }),
     ),
     C(
+      'layout.action-bar-1366',
+      'T01',
+      'read-only',
+      'MS_ITEM.cs:2268-2273 keeps Print, Save, Cancel, Delete and Exit together in PnlBotam at the bottom of the form, a right-to-left flow like the other forms: Print, Save, Cancel, Delete, Exit from the left; the form spec draws Item Type beside Item Code, Trade Type beside the group name and Stk Display beside Safe Name, and the Trade Type box shows its value. At 1366x768 every box and the five buttons are in view without scrolling (U205, C5-08)',
+      async (ctx) =>
+        withMasters(ctx, async () => {
+          const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
+          await openScreen(page);
+          await choose(page, 'IM', 'IMG');
+          await page.waitForFunction(() => document.querySelector('#item-code')?.value === 'IMIMG');
+          await ctx.shot(page, 'item-1366');
+          const names = ['Print', 'Save', 'Cancel', 'Delete', 'Exit'];
+          const boxes = {};
+          for (const name of names) boxes[name] = await button(page, name).boundingBox();
+          for (const name of names) {
+            const b = boxes[name];
+            assert.ok(
+              b && b.x >= 0 && b.y >= 0 && b.x + b.width <= 1366 && b.y + b.height <= 768,
+              `${name} is inside 1366x768 without scrolling: ${JSON.stringify(b)}`,
+            );
+          }
+          const xs = names.map((name) => boxes[name].x);
+          assert.deepEqual(
+            xs,
+            [...xs].sort((a, b) => a - b),
+            'Print, Save, Cancel, Delete, Exit from the left',
+          );
+          const bar = page.getByRole('toolbar', { name: 'Item master actions' });
+          const barBox = await bar.boundingBox();
+          assert.ok(
+            barBox && Math.abs(barBox.y + barBox.height - 768) <= 1,
+            `the bar ends at the bottom of the window: ${JSON.stringify(barBox)}`,
+          );
+          assert.equal(await bar.evaluate((el) => getComputedStyle(el).position), 'fixed');
+          assert.equal(await page.getByTestId('item-button-bar').count(), 1);
+          // Every box of the form is inside the window, above the bar, with the work area at its top.
+          await page.locator('main.content').evaluate((el) => {
+            el.scrollTop = 0;
+          });
+          const form = await page.evaluate(() => {
+            const bar = document.querySelector('[data-testid="item-button-bar"]');
+            const list = document.querySelector('[data-testid="item-list"]')?.closest('.panel');
+            let lowest = 0;
+            for (const el of document.querySelectorAll(
+              'main.content input, main.content select, main.content textarea',
+            )) {
+              if (bar?.contains(el) || list?.contains(el) || !el.getClientRects().length) continue;
+              lowest = Math.max(lowest, el.getBoundingClientRect().bottom);
+            }
+            return { lowest, barTop: bar.getBoundingClientRect().top };
+          });
+          assert.ok(
+            form.lowest > 0 && form.lowest <= form.barTop,
+            `every box ends above the bar without scrolling: ${JSON.stringify(form)}`,
+          );
+          // The boxes the desktop draws beside others sit on their row, and Trade Type shows its value.
+          const centre = async (name) => {
+            const b = await label(page, name).boundingBox();
+            return b.y + b.height / 2;
+          };
+          for (const [beside, on] of [
+            ['Trade Type', 'Gr Code'],
+            ['Item Type', 'Item Code'],
+            ['Stk Display', 'Safe Name'],
+          ])
+            assert.ok(
+              Math.abs((await centre(beside)) - (await centre(on))) <= 8,
+              `${beside} is on the ${on} row`,
+            );
+          const trade = await label(page, 'Trade Type').evaluate((el) => ({
+            value: el.value,
+            clipped: el.scrollWidth > el.clientWidth,
+            width: el.getBoundingClientRect().width,
+          }));
+          assert.equal(trade.value, 'GO');
+          assert.equal(trade.clipped, false, `Trade Type shows its value in ${trade.width}px`);
+          // The bar answers the desktop's Alt mnemonics: Alt+C is Cancel, which blanks the boxes (CLEAR_DATA).
+          await label(page, 'Item Name').fill('E2E MNEMONIC');
+          await page.keyboard.press('Alt+c');
+          await page.waitForFunction(() => document.querySelector('#item-code')?.value === '');
+          return {
+            observation: `bar ${JSON.stringify(barBox)}; lowest box ${Math.round(form.lowest)} over the bar at ${Math.round(form.barTop)}; Trade Type ${trade.width}px shows ${trade.value}`,
+            expected:
+              'Print, Save, Cancel, Delete, Exit and every box inside 1366x768 without scrolling, Trade Type showing GO',
+          };
+        }),
+    ),
+    C(
+      'entry.unit-first-of-company',
+      'T01',
+      'mutation',
+      "CLEAR_DATA selects index 0 of the company's units in Unit Name (cboUnit.SelectedIndex = 0, MS_ITEM.cs:2861; the list is AddCboItem's, :3631-3673), on open, after Cancel and after Save, so an item saved without touching the box carries it (B201, C5-06); the web started blank and saved ''",
+      async (ctx) =>
+        withMasters(ctx, async () => {
+          // The company has at least one unit (seedItem's GM); index 0 is whatever sorts first, a blank one included.
+          await seedItem(ctx, 'IMX', 'E2E UNIT SEED');
+          const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
+          await openScreen(page);
+          const first = await firstUnit(ctx);
+          const unit = label(page, 'Unit Name');
+          assert.equal(await unit.inputValue(), first, 'on open');
+          await unit.fill('PCS');
+          await cancel(page);
+          assert.equal(await unit.inputValue(), first, 'after Cancel');
+          await choose(page, 'IM', 'IMG');
+          await page.waitForFunction(() => document.querySelector('#item-code')?.value === 'IMIMG');
+          assert.equal(await unit.inputValue(), first, 'untouched on a new item');
+          // The Enter that moves on is SendKeys {tab}: the box it enters has its text selected, so a unit typed there
+          // replaces the preselected one.
+          await label(page, 'Hsn Code').focus();
+          await page.keyboard.press('Enter');
+          await page.waitForFunction(() => document.activeElement?.id === 'item-unit');
+          assert.deepEqual(
+            await unit.evaluate((el) => [el.selectionStart, el.selectionEnd]),
+            [0, first.length],
+            'the preselected unit is selected when Enter moves into the box',
+          );
+          const response = await save(page);
+          assert.equal(response.status(), 201, await response.text());
+          await saved(page);
+          assert.equal(await unit.inputValue(), first, 'after Save');
+          const row = await itemRow(ctx, 'IMIMG');
+          assert.equal(String(row.unit ?? '').trim(), first.toUpperCase());
+          return {
+            observation: `Unit Name showed '${first}' on open, after Cancel and after Save; IMIMG was saved with UNIT_NAME '${row.unit}'`,
+            expected: { unit: first.toUpperCase() },
+            database: { row },
+            downstream: { shown: first },
+          };
+        }),
+    ),
+    C(
+      'entry.unit-blank-sorts-first',
+      'T01',
+      'mutation',
+      'AddCboItem adds every UNIT_NAME of the company in order, a blank one included (MS_ITEM.cs:3631-3648), and CLEAR_DATA selects index 0 (:2861): a company with an item that has no unit starts Unit Name blank, and does not skip to the first unit that has a name; an item saved without touching the box carries the blank (B201, K5-04)',
+      async (ctx) =>
+        withMasters(ctx, async () => {
+          await seedItem(ctx, 'IMX', 'E2E NO UNIT', { unit: '' });
+          await seedItem(ctx, 'ININ1', 'E2E GMS UNIT', { unit: 'GMS', pr: 'IN' });
+          const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
+          assert.equal(await firstUnit(ctx), '', 'the blank unit is index 0 of the list');
+          await openScreen(page);
+          const unit = label(page, 'Unit Name');
+          assert.equal(await unit.inputValue(), '', 'on open: the blank, not GMS');
+          await unit.fill('PCS');
+          await cancel(page);
+          assert.equal(await unit.inputValue(), '', 'after Cancel');
+          await choose(page, 'IM', 'IMG');
+          await page.waitForFunction(() => document.querySelector('#item-code')?.value === 'IMIMG');
+          assert.equal(await unit.inputValue(), '', 'untouched on a new item');
+          const response = await save(page);
+          assert.equal(response.status(), 201, await response.text());
+          await saved(page);
+          assert.equal(await unit.inputValue(), '', 'after Save');
+          const row = await itemRow(ctx, 'IMIMG');
+          assert.equal(String(row.unit ?? '').trim(), '');
+          return {
+            observation:
+              'with a unit-less item and a GMS item in the company, Unit Name stayed blank on open, after Cancel and after Save, and IMIMG was saved with a blank UNIT_NAME',
+            expected: { unit: '' },
+            database: { row },
+            downstream: { shown: '' },
+          };
+        }),
+    ),
+    C(
       'field.every-field',
       'T02',
       'mutation',
@@ -387,6 +597,7 @@ export const itemMaster = {
       async (ctx) =>
         withMasters(ctx, async () => {
           const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
           await openScreen(page);
           await choose(page, 'im', 'img');
           await page.waitForFunction(() => document.querySelector('#item-code')?.value === 'IMIMG');
@@ -418,8 +629,9 @@ export const itemMaster = {
             othtype: 'P',
             bag: 0.013,
             main: USERS.admin.user,
-            minstk: null,
-            avg: null,
+            // B200: the columns the form never sets take the desktop's defaults (0), not NULL.
+            minstk: 0,
+            avg: 0,
           });
           await openItem(page, 'IMIMG');
           const reopened = {
@@ -710,6 +922,8 @@ export const itemMaster = {
           await openScreen(page);
           await button(page, 'Save').click();
           await message(page, 'Product Code Is Null Please Create Item Again..');
+          // The first key after a refusal is its OK (U132): it clears the banner and does nothing else.
+          await answerRefusal(page, 'Product Code Is Null Please Create Item Again..');
           const product = label(page, 'Pr Code');
           await product.fill('IN');
           await product.press('Enter');
@@ -718,6 +932,7 @@ export const itemMaster = {
           );
           await button(page, 'Save').click();
           await message(page, 'Group Code Is Null Please Create Item Again..');
+          await answerRefusal(page, 'Group Code Is Null Please Create Item Again..');
           await label(page, 'Gr Code').fill('IMG');
           await label(page, 'Gr Code').press('Enter');
           await page.waitForFunction(() => document.querySelector('#item-code')?.value === 'INIMG');
@@ -753,6 +968,129 @@ export const itemMaster = {
               'every refusal shown with the desktop text, in the desktop order; nothing sent',
             expected: 'no ITEM_MAST row changed',
             database: { rows: before.length },
+          };
+        }),
+    ),
+    C(
+      'required.name-left-blank',
+      'T06',
+      'refusal',
+      'tItName_Validating (MS_ITEM.cs:3603-3611): leaving a blank Item Name (Tab, not Enter) says "Please Insert Item Name" and puts the cursor back in Item Name; Enter on a blank name does nothing (tItName_KeyDown :3539-3547); nothing is written (U133, K5-09)',
+      async (ctx) =>
+        withMasters(ctx, async () => {
+          const before = await allItems(ctx);
+          const { page, requests } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
+          await openScreen(page);
+          await choose(page, 'IM', 'IMG');
+          await page.waitForFunction(() => document.querySelector('#item-code')?.value === 'IMIMG');
+          await label(page, 'Item Name').fill('');
+          // Enter on the blank name: no text, the cursor stays.
+          await label(page, 'Item Name').press('Enter');
+          assert.equal(await page.locator('.msg').count(), 0);
+          assert.equal(await focusedId(page), 'item-name');
+          // Tab leaves the box: the text, and the cursor is back in the name.
+          await page.keyboard.press('Tab');
+          await message(page, 'Please Insert Item Name');
+          await page.waitForFunction(() => document.activeElement?.id === 'item-name');
+          assert.equal(requests.filter((r) => ['POST', 'PUT'].includes(r.method)).length, 0);
+          assert.deepEqual(await allItems(ctx), before);
+          return {
+            observation:
+              'Enter on the blank name did nothing; Tab said "Please Insert Item Name" and kept the cursor in the name',
+            expected: 'no ITEM_MAST row changed',
+            database: { rows: before.length },
+          };
+        }),
+    ),
+    C(
+      'keyboard.refusal-clears-when-corrected',
+      'T17',
+      'read-only',
+      "The desktop's blank-name text is a modal MsgBox (MS_ITEM.cs:3603-3611) that takes the operator's key: its Esc does not also close the form (:3141-3150) and its Alt+S does not save (U132, K5-08). Escape and Alt+S are consumed (the form stays, nothing is saved), and a letter typed into the corrected name goes on into it, so the name is whole and Enter on it goes on to Safe Name",
+      async (ctx) =>
+        withMasters(ctx, async () => {
+          const { page, requests } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
+          await openScreen(page);
+          await choose(page, 'IM', 'IMG');
+          await page.waitForFunction(() => document.querySelector('#item-code')?.value === 'IMIMG');
+          await label(page, 'Item Name').fill('');
+          await page.keyboard.press('Tab');
+          await message(page, 'Please Insert Item Name');
+          await page.waitForFunction(() => document.activeElement?.id === 'item-name');
+          await assertRefusalBarrier(page, requests, {
+            text: 'Please Insert Item Name',
+            here: '/masters/items',
+            again: () => page.keyboard.press('Tab'),
+          });
+          await page.waitForFunction(() => document.activeElement?.id === 'item-name');
+          // The first key of the correction takes the old text away, before Enter is pressed, and is not lost.
+          await page.keyboard.type('e2e c');
+          assert.equal(
+            await page.getByText('Please Insert Item Name', { exact: true }).count(),
+            0,
+            'the banner is gone with the first key typed into the corrected box',
+          );
+          await page.keyboard.type('orrected ring');
+          assert.equal(await label(page, 'Item Name').inputValue(), 'E2E CORRECTED RING');
+          await page.keyboard.press('Enter');
+          await page.waitForFunction(() => document.activeElement?.id === 'item-safe');
+          assert.equal(await page.locator('.msg').count(), 0);
+          return {
+            observation:
+              'Escape and Alt+S were consumed with the form still open; the name typed whole; Enter moved on to Safe Name',
+            expected: 'no banner after the box is corrected',
+          };
+        }),
+    ),
+    C(
+      'create.desktop-column-defaults',
+      'T07',
+      'mutation',
+      "The DataRow names the boxes of the form (:3225-3263) and SQL Server fills the other columns of ITEM_MAST from its default constraints (01_Schema.sql:353, :1748-1815): MIN_STK, the averages, the opening touch and fine, the pieces and the other rates 0, BULK_SALE 'Y' and DATA_TRFR 'N'; a saved item differs from the desktop's row in MAIN_USER and the code only (B200, C5-07, C5-17)",
+      async (ctx) =>
+        withMasters(ctx, async () => {
+          const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
+          await openScreen(page);
+          await choose(page, 'IM', 'IMG');
+          await page.waitForFunction(() => document.querySelector('#item-code')?.value === 'IMIMG');
+          const response = await save(page);
+          assert.equal(response.status(), 201, await response.text());
+          await saved(page);
+          const [row] = await ctx.rows(
+            `SELECT "BULK_SALE" bulk,"DATA_TRFR" trfr,"OTH_RATE_TYPE" othtype,"ITM_WITH_LOT_STK" lot,"IT_TOUCH"::float it_touch,
+                    "IT_WEST"::float it_west,"OTHER_RATE"::float other_rate,"MIN_STK"::float min_stk,"AVG_TOUCH"::float avg_touch,
+                    "AVG_FINE"::float avg_fine,"AVG_NWT"::float avg_nwt,"AVG_RATE"::float avg_rate,"OP_TOUCH"::float op_touch,
+                    "OP_FINE"::float op_fine,"MRP_DISC_PRC"::float mrp_disc,"TOT_PCS"::float tot_pcs,"PCS_RATE"::float pcs_rate
+               FROM "ITEM_MAST" WHERE tenant_id=$1 AND "IT_CODE"='IMIMG'`,
+          );
+          assert.deepEqual(row, {
+            bulk: 'Y',
+            trfr: 'N',
+            othtype: 'W',
+            lot: 'N',
+            it_touch: 0,
+            it_west: 0,
+            other_rate: 0,
+            min_stk: 0,
+            avg_touch: 0,
+            avg_fine: 0,
+            avg_nwt: 0,
+            avg_rate: 0,
+            op_touch: 0,
+            op_fine: 0,
+            mrp_disc: 0,
+            tot_pcs: 0,
+            pcs_rate: 0,
+          });
+          return {
+            observation:
+              "the saved item has 0 in every average, opening and rate column, BULK_SALE 'Y' and DATA_TRFR 'N'",
+            expected: row,
+            database: { row },
+            downstream: {},
           };
         }),
     ),
@@ -838,19 +1176,20 @@ export const itemMaster = {
       'edit.boxes',
       'T09',
       'mutation',
-      "An opened item saves its changed boxes in place; the product, group and code stay read-only (the desktop's tPrCode is read-only once opened, :3043)",
+      'An opened item saves its changed boxes in place; the product and group stay read-only (DISPLAY_DATA makes only tPrCode read-only, :3043) and the Item Code stays editable (U134)',
       async (ctx) =>
         withMasters(ctx, async () => {
           await seedItem(ctx, 'IMIMG', 'E2E EDIT RING', { minstk: 5 });
           const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
           await openScreen(page);
-          await openItem(page, 'IMIMG', 'enter');
+          await openItem(page, 'IMIMG');
           const readOnly = await page.evaluate(() => [
             document.querySelector('[aria-label="Pr Code"]')?.readOnly,
             document.querySelector('[aria-label="Gr Code"]')?.readOnly,
             document.querySelector('#item-code')?.readOnly,
           ]);
-          assert.deepEqual(readOnly, [true, true, true]);
+          assert.deepEqual(readOnly, [true, true, false]);
           await fill(page, { name: 'E2E EDIT RING 22K', lbrPrc: '14', unit: 'PCS', rateType: 'P' });
           const response = await save(page);
           assert.equal(response.status(), 200, await response.text());
@@ -867,6 +1206,146 @@ export const itemMaster = {
             expected: { name: 'E2E EDIT RING 22K' },
             database: { row },
             downstream: { list: list.length },
+          };
+        }),
+    ),
+    C(
+      'edit.code-stays-editable-and-saves-a-copy',
+      'T09',
+      'mutation',
+      'DISPLAY_DATA makes only Product Code read-only (MS_ITEM.cs:3043), so the Item Code of an opened item takes typing; BtnSave_Click deletes the row of the code in the box and inserts one (:3225-3263), so a Save under another code writes a copy and leaves the old item as it was (U134, K5-10). The copy carries what DISPLAY_DATA reloaded into the boxes Lite hides and Save writes back (MAIN_USER, Unicode name, Ac Item, Tag Oth Detail, Oth Detail Posting, Tax Free, App Item, the employee commission: :2986-3040, :3252-3263); the columns the DataRow leaves out (MIN_STK) take the table defaults',
+      async (ctx) =>
+        withMasters(ctx, async () => {
+          await seedItem(ctx, 'IMIMG', 'E2E COPY SOURCE', { minstk: 5, lbr: 9 });
+          await exec(
+            ctx,
+            `UPDATE "ITEM_MAST" SET "UNICODE_NAME"='E2E UNI',"AC_ITEM"='AC1',"TAG_IDTL_COL"='Y',"OTH_DETL_POSTING"='Y',
+                    "TAX_FREE_ITEM"='Y',"APP_ITEM"='Y',"EMP_COM_PRC"=2.5
+              WHERE tenant_id=$1 AND "CO_CODE"='01' AND "IT_CODE"='IMIMG'`,
+          );
+          const hiddenOf = async (code) =>
+            (
+              await ctx.rows(
+                `SELECT "MAIN_USER" main,"UNICODE_NAME" uni,"AC_ITEM" ac,"TAG_IDTL_COL" tagcol,"OTH_DETL_POSTING" post,
+                        "TAX_FREE_ITEM" tf,"APP_ITEM" app,"EMP_COM_PRC"::float emp
+                   FROM "ITEM_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "IT_CODE"=$2`,
+                code,
+              )
+            )[0];
+          const { page, requests } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
+          await openScreen(page);
+          await openItem(page, 'IMIMG');
+          const code = label(page, 'Item Code');
+          assert.equal(
+            await code.evaluate((el) => el.readOnly),
+            false,
+            'the code box takes typing',
+          );
+          // The K5 run selected the code and typed K5Z, and the box kept the old code.
+          await code.fill('imx');
+          assert.equal(await code.inputValue(), 'IMX');
+          // The old name would be refused on leaving it (another code has it, :3613-3628): a copy needs its own.
+          await fill(page, { name: 'E2E COPY TARGET' });
+          const sent = requests.length;
+          const response = await save(page);
+          assert.equal(response.request().method(), 'POST');
+          assert.equal(response.status(), 201, await response.text());
+          await saved(page);
+          const writes = requests
+            .slice(sent)
+            .filter((r) => ['POST', 'PUT', 'DELETE'].includes(r.method))
+            .map((r) => `${r.method} ${r.path} ${r.status}`);
+          assert.deepEqual(writes, [`POST /api${API} 201`]);
+          const source = await itemRow(ctx, 'IMIMG');
+          const copy = await itemRow(ctx, 'IMX');
+          assert.deepEqual(
+            [source.name, source.minstk, source.lbr, source.main],
+            ['E2E COPY SOURCE', 5, 9, 'DESKUSER'],
+            'the old item is as it was',
+          );
+          // MIN_STK is left out of the DataRow (:3225-3263) and takes the table default 0; the shown boxes are the opened item's.
+          assert.deepEqual(
+            [copy.name, copy.pr, copy.gr, copy.lbr, copy.minstk],
+            ['E2E COPY TARGET', 'IM', 'IMG', 9, 0],
+          );
+          const carried = {
+            main: 'DESKUSER',
+            uni: 'E2E UNI',
+            ac: 'AC1',
+            tagcol: 'Y',
+            post: 'Y',
+            tf: 'Y',
+            app: 'Y',
+            emp: 2.5,
+          };
+          assert.deepEqual(
+            await hiddenOf('IMX'),
+            carried,
+            "the copy carries the opened item's values",
+          );
+          assert.deepEqual(await hiddenOf('IMIMG'), carried, 'and the opened item keeps them');
+          const list = await listed(page);
+          assert.ok(list.some(([c, n]) => c === 'IMIMG' && n === 'E2E COPY SOURCE'));
+          assert.ok(list.some(([c, n]) => c === 'IMX' && n === 'E2E COPY TARGET'));
+          return {
+            observation:
+              "the Item Code of the opened item took IMX; Save created IMX as a copy (POST) that carries IMIMG's MAIN_USER, Unicode name, Ac Item, flags and commission, with MIN_STK 0, and left IMIMG as it was",
+            expected: { source: 'E2E COPY SOURCE', copy: 'E2E COPY TARGET', carried },
+            database: { source, copy, carried: await hiddenOf('IMX') },
+            downstream: { writes },
+          };
+        }),
+    ),
+    C(
+      'list.enter-runs-display-data-for-the-code-box',
+      'T04',
+      'read-only',
+      "DGV_KeyDown, Enter (MS_ITEM.cs:3378-3383): the row's code goes into Product Code, DISPLAY_DATA reads the item named in the Item Code box (CLEAR_DATA blanks the boxes first, :2879-2883) and the cursor goes to Group; only a double click copies the row's code into Item Code and opens it (DGV_DoubleClick :3390-3395) (U134, K5-10)",
+      async (ctx) =>
+        withMasters(ctx, async () => {
+          await seedItem(ctx, 'IMIMG', 'E2E ROW ONE RING');
+          await seedItem(ctx, 'INIMG', 'E2E ROW TWO CHAIN', { pr: 'IN' });
+          const { page, requests } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
+          await openScreen(page);
+          const row = (code) => page.getByTestId('item-list').locator(`tr[data-code="${code}"]`);
+          const itemReads = (from) =>
+            requests
+              .slice(from)
+              .filter(
+                (r) => r.method === 'GET' && /\/masters\/item-master\/[A-Z0-9]+$/.test(r.path),
+              )
+              .map((r) => r.path);
+          // Nothing in the Item Code box: the row is not opened, the entry is cleared and the cursor goes to Group.
+          await row('IMIMG').focus();
+          let from = requests.length;
+          await page.keyboard.press('Enter');
+          await page.waitForFunction(
+            () => document.activeElement?.getAttribute('aria-label') === 'Gr Code',
+          );
+          await page.waitForTimeout(300);
+          assert.equal(await label(page, 'Item Code').inputValue(), '');
+          assert.equal(await label(page, 'Pr Code').inputValue(), '');
+          assert.deepEqual(itemReads(from), [], 'the row was not read');
+          // An item opened by a double click: Enter on another row reads the item named in the Item Code box again.
+          await openItem(page, 'IMIMG');
+          await label(page, 'Item Name').fill('E2E EDITED NOT SAVED');
+          await row('INIMG').focus();
+          from = requests.length;
+          await page.keyboard.press('Enter');
+          await page.waitForFunction(
+            () =>
+              document.activeElement?.getAttribute('aria-label') === 'Gr Code' &&
+              document.querySelector('#item-name')?.value === 'E2E ROW ONE RING',
+          );
+          assert.equal(await label(page, 'Item Code').inputValue(), 'IMIMG');
+          assert.equal(await label(page, 'Pr Code').inputValue(), 'IM');
+          assert.deepEqual(itemReads(from), ['/api/masters/item-master/IMIMG']);
+          return {
+            observation:
+              'Enter with a blank Item Code cleared the entry with the cursor in Gr Code and read no row; with IMIMG in the box it read IMIMG again (not the INIMG row) and dropped the unsaved name',
+            expected: { cursor: 'Gr Code', read: ['IMIMG'] },
           };
         }),
     ),
@@ -1205,10 +1684,11 @@ export const itemMaster = {
       'keyboard.desktop-keys',
       'T17',
       'mutation',
-      "MS_ITEM_KeyPress (:3066-3079), the boxes' Enter keys (:3081-3116, :3397-3450, :3519-3754), the list keys (:3366-3395), Esc (:3141-3155) and the &Save mnemonic",
+      "MS_ITEM_KeyPress (:3066-3079), the boxes' Enter keys (:3081-3116, :3397-3450, :3519-3754), F1 in the list and the double click (:3366-3395), Esc (:3141-3155) and the &Save mnemonic",
       async (ctx) =>
         withMasters(ctx, async () => {
           const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
           await openScreen(page);
           const step = async (text, expectFocus) => {
             if (text) await page.keyboard.type(text);
@@ -1253,10 +1733,10 @@ export const itemMaster = {
             filtered.length >= 1 &&
               filtered.every(([c, n]) => n.startsWith('E2E IM') || c.startsWith('E2E IM')),
           );
-          await page.getByTestId('item-list').locator('tr[data-code="IMIMG"]').focus();
+          // A double click opens the row with the cursor in the name (DGV_DoubleClick, :3390-3395).
           const [opened] = await Promise.all([
             page.waitForResponse((r) => isApi(r, 'GET', `${API}/IMIMG`)),
-            page.keyboard.press('Enter'),
+            page.getByTestId('item-list').locator('tr[data-code="IMIMG"]').dblclick(),
           ]);
           assert.equal(opened.status(), 200);
           await page.waitForFunction(() => document.activeElement?.id === 'item-name');
@@ -1273,7 +1753,7 @@ export const itemMaster = {
           );
           return {
             observation:
-              'keyed in with Enter through every box, saved with Enter, reopened from the list with Enter and saved with Alt+S; Esc left',
+              'keyed in with Enter through every box, saved with Enter, reopened from the list by a double click and saved with Alt+S; Esc left',
             expected: 'every desktop key as listed in the source',
             database: { row },
             downstream: { leftTo: new URL(page.url()).pathname },

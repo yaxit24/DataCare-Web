@@ -299,6 +299,11 @@ export const EXPECTED_MIGRATIONS: ReadonlyArray<{
     checksum: '8deee6bdbc90ab714baca6a833017f126b1d03a0420f603225da2f30fdd9627b',
   },
   {
+    // WP-M1G (B200): the master tables take the desktop's column defaults (the real database's capture), and the rows already there their NULLs.
+    name: '20261202100000_masters_desktop_column_defaults',
+    checksum: 'a0525b62755385bef843150277a17c6079876b9ddfb1811ee2799451e95d04df',
+  },
+  {
     // WP-C1G (G201): the Lite Estimate (032) and Credit Note (346) books for companies provisioned before (MS_YEAR.cs:1563-1566, MS_UPDATE.cs:23668).
     name: '20261202140000_lite_estimate_credit_note_books',
     checksum: 'ea17054364c2e4631f46e01025e3b66f81593ed57dc970daa6b0972d4f67c2a5',

@@ -7,6 +7,7 @@ import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEsca
 import { LookupPicker } from '../../../../components/LookupPicker';
 import { NewAccountDialog } from './NewAccountDialog';
 import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../components/FormKeys';
+import { MasterBanner } from '../MasterBanner';
 
 /**
  * Employee master (desktop MS_EMP, Master → Employee), laid out as its form spec
@@ -356,11 +357,7 @@ export default function EmployeeMasterPage() {
   return (
     <div ref={screenRef} onKeyDown={onScreenKeyDown}>
       <h1>Employee Master</h1>
-      {msg && (
-        <div className={`msg ${msg.kind}`} role={msg.kind === 'err' ? 'alert' : 'status'}>
-          {msg.text}
-        </div>
-      )}
+      <MasterBanner msg={msg} dismiss={() => setMsg(null)} />
       {/* The desktop's tab order is the boxes, the buttons, the search box, then the list (MS_EMP form spec); the grid
           areas draw the list on the left as the form does. */}
       <div

@@ -122,7 +122,7 @@ async function priceDay(page) {
   await label(page, 'Silver Rate 1Kg').press('Enter');
   await page.waitForFunction(() => {
     const el = document.querySelector('input[aria-label="TaxRate R22"]');
-    return el && el.value === '65952';
+    return el && el.value === '65952.00';
   });
 }
 
@@ -261,10 +261,11 @@ async function priceAt(page, gold, silver, taxRateR22) {
   await label(page, 'Gold Rate 10gm').fill(String(gold));
   await label(page, 'Silver Rate 1Kg').fill(String(silver));
   await label(page, 'Silver Rate 1Kg').press('Enter');
+  // The cells read 0.00 (U206).
   await page.waitForFunction((expected) => {
     const el = document.querySelector('input[aria-label="TaxRate R22"]');
     return el && el.value === expected;
-  }, String(taxRateR22));
+  }, `${taxRateR22}.00`);
 }
 const priceB = (page) => priceAt(page, 73000, 86000, 66868);
 
@@ -393,6 +394,7 @@ export const dailyRate = {
   defaultUser: as(USERS.admin.user),
   inputs: [
     'web/apps/web/app/(app)/txn/daily-rate/page.tsx',
+    'web/apps/web/app/(app)/txn/daily-rate/dailyRateCells.ts',
     'web/apps/api/src/modules/masters/dailyRate.ts',
     'web/apps/api/src/routes/dailyRate.ts',
     'web/packages/core/src/dailyRate.ts',
@@ -418,7 +420,7 @@ export const dailyRate = {
           .evaluateAll((cells) => cells.map((c) => c.textContent));
         const ours = codes.filter((c) => ['R18', 'R22', 'RSV'].includes(c));
         assert.deepEqual(ours, ['R18', 'R22', 'RSV']);
-        assert.equal(await label(page, 'Touch R22').inputValue(), '91.6');
+        assert.equal(await label(page, 'Touch R22').inputValue(), '91.60');
         await ctx.shot(page, 'entry');
         return { observation: `grid order ${ours.join(', ')}`, expected: 'R18, R22, RSV' };
       },
@@ -543,6 +545,115 @@ export const dailyRate = {
       },
     ),
     C(
+      'create.column-defaults',
+      'T07',
+      'mutation',
+      "MS_RATE.BtnSave_Click's DataRow names the grid and header columns (:1906-1926) and never CASH_AMT: SQL Server's default constraint gives every saved row 0, so the web row carries 0 and not NULL (B200, C5-20)",
+      async (ctx) => {
+        const date = nextDay();
+        const page = await open(ctx, date);
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await priceDay(page);
+        const response = await save(page);
+        assert.equal(response.status(), 201, await response.text());
+        const rows = await ctx.rows(
+          `SELECT "GR_CODE" gr,"CASH_AMT"::float cash FROM "RATE_MAST"
+            WHERE tenant_id=$1 AND "CO_CODE"='01' AND "VCH_DATE"=$2::date AND "GR_CODE" IN ('R18','R22','RSV')
+            ORDER BY "SR_NO"`,
+          date,
+        );
+        assert.deepEqual(rows, [
+          { gr: 'R18', cash: 0 },
+          { gr: 'R22', cash: 0 },
+          { gr: 'RSV', cash: 0 },
+        ]);
+        return {
+          observation: 'every saved row has CASH_AMT 0',
+          expected: rows,
+          database: { rows },
+          downstream: { date },
+        };
+      },
+    ),
+    C(
+      'display.every-figure-reads-two-decimals',
+      'T03',
+      'mutation',
+      'MS_RATE shows every figure as Strings.Format(Val(x), "0.00"): Touch, Tax% and PrTouch come from the group on every load, a Tax% of 0 as 0.00 (:1793-1801); Rate10gm, TaxRate and PrRate stay blank until a rate prices the row (:1802-1823, :2338-2358) and then read 0.00; a cell holds the text as typed while the cursor is in it, a decimal point included, and is formatted when the cursor leaves it (MSG_LeaveCell :1508-1530); the boxes under the date are blank on a day with no rows and 0.00 on a saved day (DISPLAY_DATA :1759-1780) (U206, C5-12)',
+      async (ctx) => {
+        const date = nextDay();
+        const page = await open(ctx, date);
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const cells = (code, names) =>
+          Promise.all(names.map((name) => label(page, `${name} ${code}`).inputValue()));
+        // A day with no rows: the group's figures read 0.00, the rates and the boxes under the date are blank.
+        assert.deepEqual(await cells('R18', ['Touch', 'Tax%', 'PrTouch']), [
+          '75.00',
+          '0.00',
+          '76.00',
+        ]);
+        assert.deepEqual(await cells('R22', ['Touch', 'Tax%', 'PrTouch']), [
+          '91.60',
+          '3.00',
+          '92.00',
+        ]);
+        assert.deepEqual(await cells('R22', ['Rate10gm', 'TaxRate', 'PrRate']), ['', '', '']);
+        assert.equal(await label(page, 'Gold Rate 10gm').inputValue(), '');
+        assert.equal(await label(page, 'Silver Rate 1Kg').inputValue(), '');
+        // Priced by the metal rates: all three read 0.00.
+        await priceDay(page);
+        assert.deepEqual(await cells('R18', ['Rate10gm', 'TaxRate', 'PrRate']), [
+          '54000.00',
+          '54000.00',
+          '54720.00',
+        ]);
+        assert.deepEqual(await cells('R22', ['Rate10gm', 'TaxRate', 'PrRate']), [
+          '64031.00',
+          '65952.00',
+          '66240.00',
+        ]);
+        // A rate typed key by key keeps its decimal point and is formatted when the cursor leaves the cell.
+        const rate = label(page, 'Rate10gm RSV');
+        await rate.fill('');
+        await page.keyboard.type('12.5');
+        assert.equal(await rate.inputValue(), '12.5', 'the decimal point is kept while typing');
+        await page.keyboard.press('Tab');
+        assert.equal(await rate.inputValue(), '12.50');
+        const response = await save(page);
+        assert.equal(response.status(), 201, await response.text());
+        const rows = await savedRows(ctx, date);
+        assert.deepEqual(
+          rows.map((r) => [r.gr, r.rate]),
+          [
+            ['R18', 54000],
+            ['R22', 64031],
+            ['RSV', 12.5],
+          ],
+        );
+        // The saved day again: the boxes under the date read 0.00-formatted, the cells keep two decimals.
+        await reopen(page, date);
+        assert.equal(await label(page, 'Gold Rate 10gm').inputValue(), '72000.00');
+        assert.equal(await label(page, 'Silver Rate 1Kg').inputValue(), '85000.00');
+        assert.deepEqual(await cells('RSV', ['Rate10gm', 'TaxRate', 'PrRate']), [
+          '12.50',
+          '786.00',
+          '765.00',
+        ]);
+        assert.deepEqual(await cells('RSV', ['Touch', 'Tax%', 'PrTouch']), [
+          '92.50',
+          '3.00',
+          '90.00',
+        ]);
+        return {
+          observation:
+            'blank rates on a new day, 0.00 once priced, 12.5 kept while typed and 12.50 after, the saved day reads 72000.00 / 85000.00',
+          expected: { rsv: ['12.50', '786.00', '765.00'] },
+          database: { rows },
+          downstream: { reopened: date },
+        };
+      },
+    ),
+    C(
       'save.clears-the-form',
       'T07',
       'mutation',
@@ -609,7 +720,7 @@ export const dailyRate = {
         await page.getByRole('button', { name: `Open ${shown}`, exact: true }).click();
         await page.waitForFunction(() => {
           const el = document.querySelector('input[aria-label="Rate10gm R22"]');
-          return el && el.value === '64031';
+          return el && el.value === '64031.00';
         });
         const grid = await gridOf(page);
         assert.deepEqual(grid, DERIVED);
@@ -1373,7 +1484,7 @@ export const dailyRate = {
         const before = JSON.stringify(await dump());
         const page = await open(ctx, date, AT_01);
         await page.waitForFunction(
-          () => document.querySelector('input[aria-label="Rate10gm R22"]')?.value === '64031',
+          () => document.querySelector('input[aria-label="Rate10gm R22"]')?.value === '64031.00',
         );
         assert.equal(await label(page, 'Gold Rate 10gm').inputValue(), '72000.00');
         assert.equal(JSON.stringify(await dump()), before);
@@ -1850,9 +1961,10 @@ export const dailyRate = {
         );
         await label(page, 'Rate10gm R22').fill('45678');
         await page.keyboard.press('Escape');
-        assert.equal(await label(page, 'Rate10gm R22').inputValue(), '45678');
-        assert.equal(await label(page, 'Rate10gm R18').inputValue(), '12345');
-        assert.equal(await label(page, 'Touch R18').inputValue(), '76');
+        // The cursor left each cell, so each reads 0.00 (MSG_LeaveCell, :1508-1530).
+        assert.equal(await label(page, 'Rate10gm R22').inputValue(), '45678.00');
+        assert.equal(await label(page, 'Rate10gm R18').inputValue(), '12345.00');
+        assert.equal(await label(page, 'Touch R18').inputValue(), '76.00');
         assert.equal(
           await page
             .getByRole('button', { name: 'Save', exact: true })
@@ -1885,7 +1997,7 @@ export const dailyRate = {
             await selectDay(page, today);
             await page.waitForFunction(
               (v) => document.querySelector('input[aria-label="Rate10gm R22"]')?.value === v,
-              String(r22),
+              `${r22}.00`,
             );
             const html = await (
               await page.request.get(`/api/daily-rate/print?date=${today}&format=html`)
@@ -1900,7 +2012,7 @@ export const dailyRate = {
         await label(source, 'Touch R22').waitFor();
         await selectDay(source, today);
         await source.waitForFunction(
-          () => document.querySelector('input[aria-label="Rate10gm R22"]')?.value === '64031',
+          () => document.querySelector('input[aria-label="Rate10gm R22"]')?.value === '64031.00',
         );
         await label(source, 'Rate10gm R22').fill('64032');
         assert.equal((await save(source, today)).status(), 201);

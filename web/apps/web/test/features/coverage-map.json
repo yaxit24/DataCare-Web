@@ -261,6 +261,7 @@
     "partyOpening": {
       "covers": [
         "web/apps/web/app/(app)/txn/ac-opbl/page.tsx",
+        "web/apps/web/app/(app)/txn/ac-opbl/openingList.ts",
         "web/apps/web/app/(app)/txn/ac-opbl/BillGrid.tsx",
         "web/apps/web/app/(app)/txn/ac-opbl/bills.ts",
         "web/apps/web/app/(app)/txn/ac-opbl/billGridKeys.ts",
@@ -299,6 +300,7 @@
     "dailyRate": {
       "covers": [
         "web/apps/web/app/(app)/txn/daily-rate/page.tsx",
+        "web/apps/web/app/(app)/txn/daily-rate/dailyRateCells.ts",
         "web/apps/api/src/modules/masters/dailyRate.ts",
         "web/apps/api/src/routes/dailyRate.ts",
         "web/apps/web/components/DailyRateLabels.tsx",
@@ -327,6 +329,8 @@
       "covers": [
         "web/apps/web/app/(app)/masters/employees/page.tsx",
         "web/apps/web/app/(app)/masters/employees/NewAccountDialog.tsx",
+        "web/apps/web/app/(app)/masters/refusal.ts",
+        "web/apps/web/app/(app)/masters/MasterBanner.tsx",
         "web/apps/api/src/modules/masters/employeeMaster.ts",
         "web/apps/api/src/routes/employeeMaster.ts",
         "web/packages/core/src/vbVal.ts"
@@ -335,6 +339,8 @@
     "taxMaster": {
       "covers": [
         "web/apps/web/app/(app)/masters/taxes/page.tsx",
+        "web/apps/web/app/(app)/masters/refusal.ts",
+        "web/apps/web/app/(app)/masters/MasterBanner.tsx",
         "web/apps/api/src/modules/masters/taxMaster.ts",
         "web/apps/api/src/routes/taxMaster.ts"
       ]
@@ -342,6 +348,8 @@
     "groupMaster": {
       "covers": [
         "web/apps/web/app/(app)/masters/groups/page.tsx",
+        "web/apps/web/app/(app)/masters/refusal.ts",
+        "web/apps/web/app/(app)/masters/MasterBanner.tsx",
         "web/apps/api/src/modules/masters/groupMaster.ts",
         "web/apps/api/src/routes/groupMaster.ts"
       ]
@@ -362,6 +370,8 @@
     "productMaster": {
       "covers": [
         "web/apps/web/app/(app)/masters/products/page.tsx",
+        "web/apps/web/app/(app)/masters/refusal.ts",
+        "web/apps/web/app/(app)/masters/MasterBanner.tsx",
         "web/apps/api/src/modules/masters/productMaster.ts",
         "web/apps/api/src/routes/productMaster.ts"
       ]
@@ -370,6 +380,10 @@
       "covers": [
         "web/apps/web/app/(app)/masters/addresses/page.tsx",
         "web/apps/web/app/(app)/masters/addresses/AddressActionBar.tsx",
+        "web/apps/web/app/(app)/masters/MasterActionBar.tsx",
+        "web/apps/web/app/(app)/masters/refusal.ts",
+        "web/apps/web/app/(app)/masters/addresses/addressText.ts",
+        "web/apps/web/app/(app)/masters/MasterBanner.tsx",
         "web/apps/api/src/modules/masters/addressMaster.ts",
         "web/apps/api/src/routes/addressMaster.ts"
       ]
@@ -377,6 +391,13 @@
     "itemMaster": {
       "covers": [
         "web/apps/web/app/(app)/masters/items/page.tsx",
+        "web/apps/web/app/(app)/masters/MasterActionBar.tsx",
+        "web/apps/web/app/(app)/masters/refusal.ts",
+        "web/apps/web/app/(app)/masters/items/ItemLateBoxes.tsx",
+        "web/apps/web/app/(app)/masters/items/ItemTagPanel.tsx",
+        "web/apps/web/app/(app)/masters/items/ItemListPanel.tsx",
+        "web/apps/web/app/(app)/masters/items/itemModel.ts",
+        "web/apps/web/app/(app)/masters/MasterBanner.tsx",
         "web/apps/api/src/modules/masters/itemMaster.ts",
         "web/apps/api/src/routes/itemMaster.ts"
       ]
@@ -384,6 +405,8 @@
     "autoItem": {
       "covers": [
         "web/apps/web/app/(app)/masters/auto-item/page.tsx",
+        "web/apps/web/app/(app)/masters/MasterBanner.tsx",
+        "web/apps/web/app/(app)/masters/auto-item/groupHsn.ts",
         "web/apps/api/src/modules/masters/autoItem.ts",
         "web/apps/api/src/routes/autoItem.ts"
       ]
@@ -515,6 +538,9 @@
     "partyMaster": {
       "covers": [
         "web/apps/web/app/(app)/masters/party/page.tsx",
+        "web/apps/web/app/(app)/masters/MasterActionBar.tsx",
+        "web/apps/web/app/(app)/masters/refusal.ts",
+        "web/apps/web/app/(app)/masters/MasterBanner.tsx",
         "web/apps/api/src/modules/masters/partyMaster.ts",
         "web/apps/api/src/routes/partyMaster.ts"
       ]
