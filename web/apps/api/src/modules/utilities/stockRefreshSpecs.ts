@@ -1,15 +1,16 @@
 /**
- * The desktop's stock builders (`Ac_Stock.cs`) for the Lite voucher families, as declarative statements.
+ * The desktop's stock builders (`Ac_Stock.cs`) for the voucher families the check covers, as declarative statements.
  *
- * Each statement is one `INSERT INTO MAIN_STOCK ... SELECT` of the desktop. `select` is that SELECT list, in the
- * desktop's column order (STOCK_COLUMNS), copied from the decompiled source; only the dialect differs (T-SQL IIF,
- * FORMAT and SUBSTRING became CASE, round and substr, and the stock-view weights come from the company's settings).
- * The check in `stockRefresh.ts` runs every statement as a read-only SELECT over the stored source rows and compares
- * the rows it would write with the rows that are stored. Nothing here writes.
+ * Each statement is one `INSERT INTO <table> ... SELECT` of the desktop. `select` is that SELECT list, in the desktop's
+ * column order (STOCK_COLUMNS for MAIN_STOCK, `stockRefreshDerivedSpecs.ts` for LOT_DETL and DM_DATA), copied from the
+ * decompiled source; only the dialect differs (T-SQL IIF, FORMAT and SUBSTRING became CASE, round and substr, and the
+ * stock-view weights come from the company's settings). The check in `stockRefresh.ts` runs every statement as a
+ * read-only SELECT over the source rows as the desktop would read them after its corrections
+ * (`stockRefreshCorrections.ts`) and compares the rows it would write with the rows that are stored. Nothing here writes.
  *
- * Not ported, and reported as such by the check: the company-type 'P' branch of Sale_Stk (Ac_Stock.cs:104-110, the
- * web has no such sale), the lot-tracked Item_Lot_Stk (Ac_Stock.cs:36-47), every Dm_* (DM_DATA, DM_KR_DATA) and lot
- * (LOT_DETL) builder, and the vendor-registration branches (SSRegSrNo), which take the general branch.
+ * Every builder of a voucher type the Lite edition makes is here (`stockRefreshCoverage.ts` proves it from the source),
+ * with the company-type 'P' branch of Sale_Stk (Ac_Stock.cs:104-110). The vendor-registration branches (SSRegSrNo)
+ * take the general branch.
  */
 export const STOCK_COLUMNS = [
   'CO_CODE',
@@ -71,14 +72,45 @@ export interface StockSettings {
   slTagWtDiff: boolean;
   /** CO_SET_NEW.OLD_GOLD_TYPE = 'G': old-metal wholesale lines post their gross weight as net (MsOldGoldType). */
   oldGoldType: string;
-  /** CO_MAST.CO_TYPE values of the company. */
+  /** CO_MAST.CO_TYPE of the company (one row per company), blank left out. */
   companyTypes: readonly string[];
 }
 
+/** Sale_Stk posts the stock of a company of type P another way (Ac_Stock.cs:104-110, `MCo_Type`). */
+export const isTypeP = (settings: StockSettings): boolean => settings.companyTypes.includes('P');
+
+/** The tables the desktop's Stock button rebuilds and the check compares. */
+export type StockTarget = 'MAIN_STOCK' | 'DM_DATA' | 'LOT_DETL';
+
+/**
+ * Joins a statement may name, each the desktop's: `orderBook` (BOOK_DATA C on A.ORD_DBCD), `barData` (BAR_DATA C of
+ * the same voucher, inner), `item` (ITEM_MAST C of A's item), `headerPr` / `headerBar` / `headerBarCan` (PR_DATA,
+ * BAR_DATA, BAR_CAN_DATA C of A's voucher, outer), `party` (AC_MAST D of C's account), and `detail*` (the line D a stone
+ * line A belongs to: D.OLD_SRNO = A.SR_NO, inner).
+ */
+export type StockJoin =
+  | 'orderBook'
+  | 'barData'
+  | 'item'
+  | 'headerPr'
+  | 'headerBar'
+  | 'headerBarCan'
+  | 'party'
+  | 'detailBar'
+  | 'detailSl'
+  | 'detailRateCutIsu'
+  | 'detailRateCutRec'
+  | 'detailBarCan'
+  | 'detailApr';
+
 export interface StockStatement {
-  /** Unique within its area. */
+  /** Unique within its area and table. */
   id: string;
   area: string;
+  /** The table the desktop INSERT fills; MAIN_STOCK when absent. */
+  target?: StockTarget;
+  /** The desktop INSERT's column list, when it is not the table's usual one. */
+  columns?: readonly string[];
   /** What the statement writes and where the desktop writes it. */
   desktop: string;
   /** The source table, alias A. */
@@ -86,17 +118,19 @@ export interface StockStatement {
   /** BOOK_DATA (alias B) MAIN_BOOK values and BOOK_INOUT of the desktop WHERE; absent when the desktop joins no book. */
   books?: readonly string[];
   inout?: 'I' | 'O';
-  /** Extra joins, by name: orderBook (BOOK_DATA C on A.ORD_DBCD), barData (BAR_DATA C of the same voucher). */
-  joins?: readonly ('orderBook' | 'barData')[];
+  /** Extra joins, by name (StockJoin). */
+  joins?: readonly StockJoin[];
   /** YEAR_MAST (alias Y) of the voucher's year: its OP_DATE is the desktop's MOp_dt. */
   year?: boolean;
-  /** Extra conditions on A, B, C, Y (the desktop WHERE after the scope, book and voucher filters). */
+  /** Extra conditions on A, B, C, D, Y (the desktop WHERE after the scope, book and voucher filters). */
   where?: readonly string[];
   groupBy?: string;
-  /** The desktop SELECT list: 49 expressions in STOCK_COLUMNS order. */
+  /** The desktop SELECT list, one expression per column of the INSERT. */
   select: string | ((S: StatementTerms) => string);
   /** The statement runs only when the desktop's setting says so. */
   when?: (settings: StockSettings) => boolean;
+  /** A row whose value the desktop corrects first in a way the check does not reproduce: the voucher is not checked. */
+  unsure?: { when: string; lines: string };
 }
 
 /** Weight terms the desktop picks by setting before it builds the SQL (Ac_Stock.cs:112-113, :146-153, :176-183). */
@@ -113,8 +147,8 @@ export interface StockArea {
   desktop: string;
   /** BOOK_DATA.MAIN_BOOK values of the family; null when the desktop selects by the source table alone (Item Opening). */
   books: readonly string[] | null;
-  /** MAIN_STOCK.BOOK_NAME of the family's rows when `books` is null. */
-  bookName?: string;
+  /** The BOOK_NAME of the family's rows in each table when `books` is null. */
+  bookNames?: Partial<Record<StockTarget, string>>;
 }
 
 export const STOCK_AREAS: readonly StockArea[] = [
@@ -189,7 +223,8 @@ export const STOCK_AREAS: readonly StockArea[] = [
     title: 'Item Opening',
     desktop: 'Itm_Opbl_Stk, Ac_Stock.cs:11-21',
     books: null,
-    bookName: 'ITM OPBL',
+    // Itm_Opbl_Stk writes 'ITM OPBL' (Ac_Stock.cs:16-18), Dm_Itm_Opbl_Detl 'ITOBL' (:737).
+    bookNames: { MAIN_STOCK: 'ITM OPBL', DM_DATA: 'ITOBL' },
   },
 ];
 
@@ -306,6 +341,7 @@ export const STOCK_STATEMENTS: readonly StockStatement[] = [
     table: 'SL_DETL',
     books: ['SALES', 'B2B SALES'],
     inout: 'O',
+    when: (s) => !isTypeP(s),
     select: (S) =>
       `A.CO_CODE,A.LC_CODE,A.CO_YEAR,A.CO_BOOK,A.VCH_NO,3,A.SR_NO,A.VCH_DATE,A.VCH_DATE,B.BOOK_SNAME,B.MAIN_BOOK,A.AC_CODE,A.IT_CODE,A.TAG_NO,A.VCH_SRNO,A.TBL_CODE,'S','-',1,A.ITM_PCS,${S.saleGross},${S.saleNet},A.ITM_TOUCH,0,A.ITM_FINE,A.ITM_RATE,A.ITM_AMT,A.LBR_RATE,A.LBR_AMT,A.OTH_AMT,A.ITM_MRP,A.NET_AMT,A.KR_NET_WT,A.KR_TOUCH,A.KR_WEST_PRC,A.KR_FINE,0,0,A.TAG_COST,A.EMP_CODE,A.VCH_TIME,A.MAIN_USER,coalesce(nullif(btrim(B.DATA_TYPE),''),'A'),A.DESIGN_NO,A.ITM_SIZE,'',A.ITM_GHT_PRC,A.ITM_LOT,coalesce(A.IT_DISC_AMT,0)+coalesce(A.DISC_AMT,0)`,
   },
@@ -316,7 +352,31 @@ export const STOCK_STATEMENTS: readonly StockStatement[] = [
     table: 'SL_PR_DETL',
     books: ['SALES', 'B2B SALES'],
     inout: 'O',
+    when: (s) => !isTypeP(s),
     select: `A.CO_CODE,A.LC_CODE,A.CO_YEAR,A.CO_BOOK,A.VCH_NO,4,A.SR_NO,A.VCH_DATE,A.VCH_DATE,B.BOOK_SNAME,B.MAIN_BOOK,A.AC_CODE,A.IT_CODE,'N',0,'','P','+',1,A.ITM_PCS,A.ITM_GWT,A.ITM_NWT,A.ITM_TOUCH,0,A.ITM_FINE,A.ITM_RATE,A.NET_AMT,0,0,0,0,A.NET_AMT,A.ITM_NWT,A.ITM_TOUCH,0,A.ITM_FINE,0,0,A.NET_AMT,'',A.VCH_TIME,A.MAIN_USER,coalesce(nullif(btrim(B.DATA_TYPE),''),'A'),'','','',0,'',0`,
+  },
+  {
+    id: 'type-p-line',
+    area: 'sales',
+    desktop:
+      "Ac_Stock.cs:107 Sale_Stk SR_NO 1, company type P: the line goes out as the item's account item",
+    table: 'SL_DETL',
+    books: ['SALES', 'B2B SALES'],
+    inout: 'O',
+    joins: ['item'],
+    when: isTypeP,
+    select: `A.CO_CODE,A.LC_CODE,A.CO_YEAR,A.CO_BOOK,A.VCH_NO,1,A.SR_NO,A.VCH_DATE,A.VCH_DATE,B.BOOK_SNAME,B.MAIN_BOOK,A.AC_CODE,C.AC_ITEM,'',0,A.TBL_CODE,'S','-',1,A.ITM_PCS,A.ITM_GWT,A.ITM_NWT,A.ITM_TOUCH,0,A.ITM_FINE,A.ITM_RATE,A.ITM_AMT,A.LBR_RATE,A.LBR_AMT,A.OTH_AMT,0,A.NET_AMT,A.KR_NET_WT,A.KR_TOUCH,A.KR_WEST_PRC,A.KR_FINE,0,0,0,'',A.VCH_TIME,A.MAIN_USER,coalesce(nullif(btrim(B.DATA_TYPE),''),'A'),A.DESIGN_NO,A.ITM_SIZE,'',A.ITM_GHT_PRC,'',coalesce(A.IT_DISC_AMT,0)+coalesce(A.DISC_AMT,0)`,
+  },
+  {
+    id: 'type-p-old-metal',
+    area: 'sales',
+    desktop:
+      'Ac_Stock.cs:109 Sale_Stk SR_NO 2, company type P: one IN row per SL_PR_DETL old-metal line',
+    table: 'SL_PR_DETL',
+    books: ['SALES', 'B2B SALES'],
+    inout: 'O',
+    when: isTypeP,
+    select: `A.CO_CODE,A.LC_CODE,A.CO_YEAR,A.CO_BOOK,A.VCH_NO,2,A.SR_NO,A.VCH_DATE,A.VCH_DATE,B.BOOK_SNAME,B.MAIN_BOOK,A.AC_CODE,A.IT_CODE,'N',0,'','P','+',1,A.ITM_PCS,A.ITM_GWT,A.ITM_NWT,A.ITM_TOUCH,0,A.ITM_FINE,A.ITM_RATE,A.NET_AMT,0,0,0,0,A.NET_AMT,A.ITM_NWT,A.ITM_TOUCH,0,A.ITM_FINE,0,0,0,'',A.VCH_TIME,A.MAIN_USER,coalesce(nullif(btrim(B.DATA_TYPE),''),'A'),'','','',0,'',0`,
   },
   {
     id: 'approval-back',
@@ -326,6 +386,7 @@ export const STOCK_STATEMENTS: readonly StockStatement[] = [
     books: ['SALES', 'B2B SALES'],
     inout: 'O',
     where: ["rtrim(coalesce(A.ISU_NO,''))<>''"],
+    when: (s) => !isTypeP(s),
     select: `A.CO_CODE,A.LC_CODE,A.CO_YEAR,A.CO_BOOK,A.VCH_NO,5,A.SR_NO,A.VCH_DATE,A.VCH_DATE,B.BOOK_SNAME,B.MAIN_BOOK,A.AC_CODE,A.IT_CODE,A.TAG_NO,A.VCH_SRNO,A.TBL_CODE,'I','+',1,A.ITM_PCS,A.ITM_GWT,A.ITM_NWT,A.ITM_TOUCH,0,A.ITM_FINE,A.ITM_RATE,A.ITM_AMT,A.LBR_RATE,A.LBR_AMT,A.OTH_AMT,A.ITM_MRP,A.NET_AMT,A.KR_NET_WT,A.KR_TOUCH,A.KR_WEST_PRC,A.KR_FINE,0,0,0,'',A.VCH_TIME,A.MAIN_USER,'A',A.DESIGN_NO,A.ITM_SIZE,'',A.ITM_GHT_PRC,'',0`,
   },
   {
@@ -337,6 +398,7 @@ export const STOCK_STATEMENTS: readonly StockStatement[] = [
     inout: 'O',
     joins: ['orderBook'],
     where: ["rtrim(coalesce(A.ORD_NO,''))<>''", "A.ORD_TAG_STK_ADD='Y'"],
+    when: (s) => !isTypeP(s),
     select: `A.CO_CODE,A.LC_CODE,A.CO_YEAR,A.CO_BOOK,A.VCH_NO,6,A.SR_NO,A.VCH_DATE,A.VCH_DATE,C.BOOK_SNAME,B.MAIN_BOOK,A.AC_CODE,A.IT_CODE,A.TAG_NO,A.VCH_SRNO,A.TBL_CODE,'I','+',1,A.ITM_PCS,A.ITM_GWT,A.ITM_NWT,A.ITM_TOUCH,0,A.ITM_FINE,A.ITM_RATE,A.ITM_AMT,A.LBR_RATE,A.LBR_AMT,A.OTH_AMT,A.ITM_MRP,A.NET_AMT,A.KR_NET_WT,A.KR_TOUCH,A.KR_WEST_PRC,A.KR_FINE,0,0,0,'',A.VCH_TIME,A.MAIN_USER,'A',A.DESIGN_NO,A.ITM_SIZE,'',A.ITM_GHT_PRC,'',0`,
   },
   {
@@ -347,7 +409,7 @@ export const STOCK_STATEMENTS: readonly StockStatement[] = [
     books: ['SALES', 'B2B SALES'],
     inout: 'O',
     where: ['A.TAG_GWT<>0', '((A.ITM_GWT+A.ITM_NWT)-(A.TAG_GWT+A.TAG_NWT))<0'],
-    when: (s) => s.slTagWtDiff,
+    when: (s) => !isTypeP(s) && s.slTagWtDiff,
     select: `A.CO_CODE,A.LC_CODE,A.CO_YEAR,A.CO_BOOK,A.VCH_NO,7,A.SR_NO,A.VCH_DATE,A.VCH_DATE,B.BOOK_SNAME,B.MAIN_BOOK,A.AC_CODE,A.IT_CODE,A.TAG_NO,111,A.TBL_CODE,'O','-',0,0,A.TAG_GWT-A.ITM_GWT,A.TAG_NWT-A.ITM_NWT,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,'',A.VCH_TIME,A.MAIN_USER,coalesce(nullif(btrim(B.DATA_TYPE),''),'A'),A.DESIGN_NO,A.ITM_SIZE,'',A.ITM_GHT_PRC,'',0`,
   },
   {
@@ -358,7 +420,7 @@ export const STOCK_STATEMENTS: readonly StockStatement[] = [
     books: ['SALES', 'B2B SALES'],
     inout: 'O',
     where: ['A.TAG_GWT<>0', '((A.ITM_GWT+A.ITM_NWT)-(A.TAG_GWT+A.TAG_NWT))>0'],
-    when: (s) => s.slTagWtDiff,
+    when: (s) => !isTypeP(s) && s.slTagWtDiff,
     select: `A.CO_CODE,A.LC_CODE,A.CO_YEAR,A.CO_BOOK,A.VCH_NO,8,A.SR_NO,A.VCH_DATE,A.VCH_DATE,B.BOOK_SNAME,B.MAIN_BOOK,A.AC_CODE,A.IT_CODE,A.TAG_NO,222,'','I','+',0,0,A.ITM_GWT-A.TAG_GWT,A.ITM_NWT-A.TAG_NWT,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,'',A.VCH_TIME,A.MAIN_USER,coalesce(nullif(btrim(B.DATA_TYPE),''),'A'),A.DESIGN_NO,A.ITM_SIZE,'',A.ITM_GHT_PRC,'',0`,
   },
   {

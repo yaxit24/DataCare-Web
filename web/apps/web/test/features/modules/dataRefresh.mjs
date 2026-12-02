@@ -8,10 +8,11 @@ import { changedTables, tenantFingerprint } from '../faults.mjs';
  * Feature: Company → Data Refresh (desktop MS_UPDATE).
  *
  * Approval Adj, Field Update and Image Data apply. Account checks and repairs one voucher family at a time. Stock is a
- * partial check by area (WP-D3, G47): it lists the vouchers whose stock rows differ from what the desktop's builders
- * would write, says what it does not check, and writes nothing (it is read over GET). Old Field reports its
- * statement-by-statement sorting and what has not been checked (G48). An applied Account, Approval Adj or Field Update
- * run can be undone from the history (G48).
+ * check by area of every Lite voucher type (WP-D3, WP-D3F: G47, G109): it lists the vouchers whose stock, stone and lot
+ * rows differ from what the desktop's builders would write after the corrections it makes first, says what it covers,
+ * and writes nothing (it is read over GET). Old Field reads the statements of the desktop's upgrade that change business
+ * records against the company's data (G48, G109). An applied Account, Approval Adj or Field Update run can be undone from
+ * the history (G48).
  */
 const as = (user, slot) => ({
   user,
@@ -1428,11 +1429,11 @@ export const dataRefresh = {
       'stock.check-by-area',
       'T18',
       'read-only',
-      'MS_UPDATE.cs:2671-3047 StockRefresh; Purc_Stk Ac_Stock.cs:141-143: the check lists a voucher whose stock rows differ from what the desktop builder would write, says what it does not check, and writes nothing',
+      'MS_UPDATE.cs:2671-3047 StockRefresh; Purc_Stk Ac_Stock.cs:141-143; StockRefresh deletes LOT_DETL first (MS_UPDATE.cs:2865) and PrKr_Lot (Ac_Stock.cs:625) builds lots only for lines with a lot number: the check lists a voucher whose stock and lot rows differ from what the desktop would write, says what it covers, and writes nothing',
       async (ctx) => {
         const date = `${startYear}-06-10`;
         const cleanup = async () => {
-          for (const table of ['MAIN_STOCK', 'PR_DETL'])
+          for (const table of ['MAIN_STOCK', 'PR_DETL', 'LOT_DETL'])
             await exec(ctx, `DELETE FROM "${table}" WHERE tenant_id=$1 AND "CO_BOOK"='ZS1'`);
           await exec(ctx, `DELETE FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='ZS1'`);
         };
@@ -1457,6 +1458,13 @@ export const dataRefresh = {
             YEAR,
             date,
           );
+          // A lot row the line has no lot number for: a desktop Stock Refresh deletes it and does not build it again.
+          await exec(
+            ctx,
+            `INSERT INTO "LOT_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","LOT_NO")
+             VALUES ($1,'01','01',$2,'ZS1','ZS001',1,'L9')`,
+            YEAR,
+          );
           const { page } = await ctx.session(as(USERS.admin.user, 'data-refresh-stock-check'));
           const fits = await atDesktopSize(page);
           await openScreen(page);
@@ -1471,15 +1479,14 @@ export const dataRefresh = {
           assert.equal(preview.applyAvailable, false);
           const purchase = preview.detail.stock.areas.find((a) => a.area === 'purchase');
           assert.equal(purchase.summary.differs, 1);
-          assert.deepEqual(
-            purchase.vouchers.map((v) => [v.coBook, v.vchNo, v.status]),
-            [['ZS1', 'ZS001', 'differs']],
-          );
-          // The result says it is partial, and what it leaves out, in the API and on the screen.
+          const [found] = purchase.vouchers;
+          assert.deepEqual([found.coBook, found.vchNo, found.status], ['ZS1', 'ZS001', 'differs']);
+          assert.deepEqual(found.onlyStored, ['LOT_DETL 1']);
+          // The result says what it covers: every step of the Lite voucher types, and the corrections made first.
           assert.deepEqual(preview.detail.stock.coverage.builders, {
             total: 74,
-            checked: 13,
-            notChecked: 61,
+            checked: 27,
+            notLite: 47,
           });
           await page.getByRole('heading', { name: 'Stock check by area', exact: true }).waitFor();
           const row = page.locator('tr[data-area="purchase"]');
@@ -1489,20 +1496,28 @@ export const dataRefresh = {
           await voucher.waitFor();
           assert.match(await voucher.innerText(), /Differs/);
           assert.match(await voucher.innerText(), /net weight/);
+          assert.match(await voucher.innerText(), /1 lot row\(s\) extra/);
           const coverage = page.locator('[data-testid="stock-coverage"]');
-          await coverage.getByRole('heading', { name: 'Not checked', exact: true }).waitFor();
+          await coverage
+            .getByRole('heading', { name: 'What this check covers', exact: true })
+            .waitFor();
           assert.match(
             await coverage.innerText(),
-            /This check is not complete\. It reads 13 of the 74 steps/,
+            /every step of the desktop.s Stock Refresh for the vouchers the Lite edition makes \(27 of its 74 steps\)/,
           );
-          await coverage.getByText(/61 steps are not checked/).click();
-          await coverage.getByText(/Karigar issue: not built into this check yet/).waitFor();
-          await coverage.getByText(/corrections the desktop makes first are not applied/).click();
-          await coverage.getByText(/Table code of sale lines/).waitFor();
+          await coverage
+            .getByText(/47 steps for voucher types the Lite edition does not make are not checked/)
+            .click();
+          await coverage.getByText(/^Karigar issue$/).waitFor();
+          await coverage.getByText(/corrections the desktop makes first/).click();
+          await coverage.getByText(/Table code of sale lines \(1\): 1 made here first/).waitFor();
           await fits();
           // The screen shows plain words, never a source file or a table name.
           const text = await page.locator('main[aria-busy]').innerText();
-          assert.doesNotMatch(text, /MS_UPDATE|Ac_Stock|\.cs:\d|MAIN_STOCK|PR_DETL|builder/);
+          assert.doesNotMatch(
+            text,
+            /MS_UPDATE|Ac_Stock|\.cs:\d|MAIN_STOCK|PR_DETL|LOT_DETL|DM_DATA|builder/,
+          );
           await page.getByText(/Preview only:/).waitFor();
           assert.equal(
             await page.getByRole('button', { name: 'Apply Stock', exact: true }).count(),
@@ -1512,8 +1527,8 @@ export const dataRefresh = {
           assert.deepEqual(changedTables(before, await tenantFingerprint(ctx)), []);
           return {
             observation:
-              'Stock listed the purchase voucher ZS1/ZS001 as differing in net weight, said it reads 13 of 74 steps and named the rest, offered no Apply, and wrote no row at all',
-            expected: { area: 'purchase', differs: 1, checked: 13, of: 74 },
+              'Stock listed the purchase voucher ZS1/ZS001 as differing in net weight and by one extra lot row, said it reads all 27 steps of the Lite voucher types of 74 and named the 47 others, listed the corrections it makes first, offered no Apply, and wrote no row at all',
+            expected: { area: 'purchase', differs: 1, checked: 27, of: 74, extraLotRows: 1 },
           };
         } finally {
           await cleanup();
@@ -1521,46 +1536,76 @@ export const dataRefresh = {
       },
     ),
     C(
-      'old-field.classification-report',
+      'old-field.checked-against-data',
       'T18',
       'read-only',
-      'MS_UPDATE.cs:9412-32332 btnFildUpdate2_Click: 1,768 statements sorted one by one (D-REF-3); 424 that touch data are reported as not checked, and nothing is claimed about the web data',
+      'MS_UPDATE.cs:9412-32332 btnFildUpdate2_Click: the 427 statements that change or add business rows are read against the company data; MS_UPDATE.cs:17205 back-fills an empty RATE_CUT_ISU.HM_FINE with 0',
       async (ctx) => {
-        const { page } = await ctx.session(as(USERS.admin.user, 'data-refresh-old-field'));
-        const fits = await atDesktopSize(page);
-        await openScreen(page);
-        const before = await tenantFingerprint(ctx);
-        const [response] = await Promise.all([
-          page.waitForResponse((value) => isApi(value, previewPath('data-refresh-old-field'))),
-          page.getByRole('button', { name: 'Old Field', exact: true }).click(),
-        ]);
-        assert.equal(response.request().method(), 'GET', 'a check is read, not posted');
-        assert.equal(response.status(), 200, await response.text());
-        const preview = await response.json();
-        assert.deepEqual(preview.diffs, []);
-        assert.equal(preview.applyAvailable, false);
-        await page
-          .getByText(/1,768 statements/)
-          .first()
-          .waitFor();
-        await page.getByText(/424 statements have not been checked against your data/).waitFor();
-        await fits();
-        await page.getByText(/Preview only:/).waitFor();
-        assert.equal(
-          await page.getByRole('button', { name: 'Apply Old Field', exact: true }).count(),
-          0,
-        );
-        const text = await page.locator('main[aria-busy]').innerText();
-        assert.doesNotMatch(text, /MS_UPDATE|classification-pending|milestone|btnFildUpdate/);
-        // The Old Field result claims nothing about the data: no "none needed" in its own panel.
-        const panel = await page.locator('section[aria-labelledby="preview-heading"]').innerText();
-        assert.doesNotMatch(panel, /None of them needs|cannot occur|not needed|no repair/i);
-        assert.deepEqual(changedTables(before, await tenantFingerprint(ctx)), []);
-        return {
-          observation:
-            'Old Field sorted what the desktop button would do, in plain words, said which 424 statements are not checked against the data, and wrote no row at all',
-          expected: { statements: 1768, notChecked: 424 },
-        };
+        const cleanup = () =>
+          exec(ctx, `DELETE FROM "RATE_CUT_ISU" WHERE tenant_id=$1 AND "CO_BOOK"='ZOF'`);
+        await cleanup();
+        try {
+          await exec(
+            ctx,
+            `INSERT INTO "RATE_CUT_ISU"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","HM_FINE")
+             VALUES ($1,'01','01',$2,'ZOF','ZOF01',1,NULL)`,
+            YEAR,
+          );
+          const { page } = await ctx.session(as(USERS.admin.user, 'data-refresh-old-field'));
+          const fits = await atDesktopSize(page);
+          await openScreen(page);
+          const before = await tenantFingerprint(ctx);
+          const [response] = await Promise.all([
+            page.waitForResponse((value) => isApi(value, previewPath('data-refresh-old-field'))),
+            page.getByRole('button', { name: 'Old Field', exact: true }).click(),
+          ]);
+          assert.equal(response.request().method(), 'GET', 'a check is read, not posted');
+          assert.equal(response.status(), 200, await response.text());
+          const preview = await response.json();
+          assert.deepEqual(preview.diffs, []);
+          assert.equal(preview.applyAvailable, false);
+          const detail = preview.detail.oldField;
+          assert.equal(detail.statements, 427);
+          assert.equal(detail.counts.unread, 0, 'every statement was read against the data');
+          assert.ok(detail.counts.changes >= 1);
+          await page
+            .getByRole('heading', { name: 'Old Field checked against your data' })
+            .waitFor();
+          await page
+            .getByText(/427 of them change or add business records, and each was checked/)
+            .first()
+            .waitFor();
+          await page
+            .getByText(/^Records of your data would change\. They are listed below/)
+            .waitFor();
+          const outcome = page.locator('tr[data-outcome="changes"]');
+          assert.match(await outcome.innerText(), /would change records of your data/);
+          await page
+            .locator('[data-testid="old-field-findings"] li')
+            .filter({
+              hasText: /^Wholesale lines: \d+ row\(s\), empty values the desktop fills in$/,
+            })
+            .waitFor();
+          await fits();
+          await page.getByText(/Preview only:/).waitFor();
+          assert.equal(
+            await page.getByRole('button', { name: 'Apply Old Field', exact: true }).count(),
+            0,
+          );
+          const text = await page.locator('main[aria-busy]').innerText();
+          assert.doesNotMatch(
+            text,
+            /MS_UPDATE|classification-pending|milestone|btnFildUpdate|RATE_CUT_ISU|HM_FINE/,
+          );
+          assert.deepEqual(changedTables(before, await tenantFingerprint(ctx)), []);
+          return {
+            observation:
+              'Old Field read the 427 statements that change business records against the company data, listed the wholesale line with an empty value the desktop fills in, in plain words, offered no Apply, and wrote no row at all',
+            expected: { statements: 427, unread: 0 },
+          };
+        } finally {
+          await cleanup();
+        }
       },
     ),
     C(

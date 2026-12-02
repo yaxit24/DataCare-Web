@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, get, post } from '../../../../lib/api';
 import { AccountCheck, type AccountFamily } from './AccountCheck';
+import { OldFieldCheck, type OldFieldDetail } from './OldFieldCheck';
 import { StockCheck, type StockAreaPage, type StockCoverage } from './StockCheck';
 
 const ORDER = [
@@ -49,7 +50,10 @@ interface Preview {
   diffs: TableDiff[];
   samples: string[];
   clean: boolean;
-  detail?: { stock?: { areas: StockAreaPage[]; coverage?: StockCoverage } };
+  detail?: {
+    stock?: { areas: StockAreaPage[]; coverage?: StockCoverage };
+    oldField?: OldFieldDetail;
+  };
   authority: {
     confirmation: string | null;
     reason: boolean;
@@ -82,6 +86,8 @@ const TABLE_LABELS: Record<string, string> = {
   ROJ_MEL_DATA: 'Day book',
   TAX_DATA: 'GST register',
   MAIN_STOCK: 'Stock rows',
+  DM_DATA: 'Stone rows',
+  LOT_DETL: 'Lot rows',
   BAR_DETL: 'Tags',
   SL_DETL_RTN: 'Sales return lines',
   APR_DETL: 'Approval lines',
@@ -341,8 +347,14 @@ export default function DataRefreshPage() {
             </table>
           ) : active.id === 'data-refresh-stock' ? (
             <p>
-              No differences found in the areas checked below. The check is not complete: see what
-              is not checked.
+              No differences found in the areas checked below. Steps for voucher types the Lite
+              edition does not make are not checked: see what this check covers.
+            </p>
+          ) : active.id === 'data-refresh-old-field' && preview.detail?.oldField ? (
+            <p>
+              {(preview.detail.oldField.counts.changes ?? 0) > 0
+                ? 'Records of your data would change. They are listed below for you to review; nothing was changed.'
+                : 'No record of your data would change.'}
             </p>
           ) : (
             <p>Nothing needs to change.</p>
@@ -372,6 +384,9 @@ export default function DataRefreshPage() {
               areas={preview.detail.stock.areas}
               coverage={preview.detail.stock.coverage}
             />
+          )}
+          {active.id === 'data-refresh-old-field' && preview.detail?.oldField && (
+            <OldFieldCheck detail={preview.detail.oldField} />
           )}
           {active.id === 'data-refresh-account' && accountFamilies.length > 0 && (
             <AccountCheck families={accountFamilies} disabled={busy !== null} onRun={loadRuns} />

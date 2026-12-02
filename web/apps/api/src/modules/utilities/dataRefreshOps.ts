@@ -10,16 +10,16 @@ import {
 import './dataRefreshFieldUpdate.js';
 import './accountRefresh.js';
 import { accountRefreshFamilies } from './accountRefresh.js';
-import { oldFieldSummary } from './dataRefreshOldField.js';
 import './dataRefreshUndo.js';
-import { checkStockTx, stockPageOf, stockSampleOf } from './stockRefresh.js';
-import { stockCoverage } from './stockRefreshCoverage.js';
+// The Stock and Old Field actions, checks that never write (WP-D3, WP-D3F).
+import './oldFieldOperation.js';
+import './stockRefreshOperation.js';
 
 /**
  * The six operator-visible MS_UPDATE actions. Approval Adj, Field Update and Image Data apply. Account applies one
- * voucher family at a time (accountRefresh.ts). Stock is a check only (stockRefresh.ts): it lists the vouchers whose
- * stock rows differ from what the desktop's stock builders would write, and changes nothing (D11). Old Field checks
- * the data for the old-version problems the desktop button repaired.
+ * voucher family at a time (accountRefresh.ts). Stock is a check only (stockRefreshOperation.ts): it lists the vouchers
+ * whose stock rows differ from what the desktop's stock builders would write, and changes nothing (D11). Old Field
+ * (oldFieldOperation.ts) checks the data against the statements of the desktop's upgrade and changes nothing either.
  *
  * Every string that reaches the operator here is plain wording; the desktop evidence stays in `desktopSource`, which
  * the screen does not show.
@@ -46,9 +46,6 @@ const refuseApply = (reason: string) => async (): Promise<RepairTableDiff[]> => 
 const blocked = {
   account:
     'Account Refresh does not rebuild every posting in one step. Check and repair the postings one voucher family at a time, below.',
-  stock: 'The stock check only reports differences. It does not change any stock row.',
-  oldField:
-    'Old Field only reports. It does not change any record, and it has not checked your data against the desktop upgrade yet.',
 } as const;
 
 registerRepair({
@@ -74,122 +71,6 @@ registerRepair({
     };
   },
   apply: refuseApply(blocked.account),
-});
-
-/**
- * Stock (`btnStock_Click`, `MS_UPDATE.cs:2671-3047`). Its opening step lists the tags whose fine weight is missing
- * (:2671-2705); the rest of the desktop button deletes MAIN_STOCK, LOT_DETL, DM_DATA and DM_KR_DATA and rebuilds them
- * from every voucher. The web checks instead (stockRefresh.ts) and never writes: the preview lists, area by area,
- * the vouchers whose stock rows differ from what the desktop's builders would write for them.
- */
-registerRepair({
-  id: 'data-refresh-stock',
-  title: 'Stock',
-  description:
-    'Compares the stock rows of the vouchers in twelve areas with the stock the desktop would rebuild from their lines, lists the vouchers that differ and the tags whose fine weight is missing, and names what it does not check. It changes nothing.',
-  desktopSource: 'MS_UPDATE.cs:2671-3047',
-  risk: 'danger',
-  applyAvailable: false,
-  recordPreview: false,
-  blockedReason: blocked.stock,
-  completionText: 'Stock Refresh Process Complete.',
-  tables: ['BAR_DETL', 'SL_DETL_RTN', 'MAIN_STOCK'],
-  async preview(tx, scope) {
-    const rows: any[] = await tx.$queryRawUnsafe(
-      `SELECT b.row_id::text AS id,b."TAG_NO" AS tag,b."VCH_SRNO" AS serial,
-              coalesce(b."ITM_FINE",0)::text AS stored,
-              round(CASE WHEN coalesce(b."ITM_NWT",0) <> 0
-                THEN coalesce(b."ITM_NWT",0) *
-                     (coalesce(b."ITM_TOUCH",0) + coalesce(b."ITM_WEST_PRC",0)) / 100.0
-                ELSE 0 END,3)::text AS expected
-         FROM "BAR_DETL" b
-        WHERE b.tenant_id=current_setting('app.tenant_id',true)
-          AND b."CO_CODE"=$1 AND ($2::text='' OR b."LC_CODE"=$2)
-          AND ($3::text='' OR b."CO_YEAR"=$3)
-          AND (coalesce(b."ITM_TOUCH",0)+coalesce(b."ITM_WEST_PRC",0))<>0
-          AND coalesce(b."ITM_FINE",0)<=0
-          AND coalesce(b."ITM_FINE",0)<>round(CASE WHEN coalesce(b."ITM_NWT",0) <> 0
-                THEN coalesce(b."ITM_NWT",0) *
-                     (coalesce(b."ITM_TOUCH",0) + coalesce(b."ITM_WEST_PRC",0)) / 100.0
-                ELSE 0 END,3)
-        ORDER BY b."TAG_NO",b."VCH_SRNO",b.row_id`,
-      scope.coCode,
-      scope.lcCode ?? '',
-      scope.coYear ?? '',
-    );
-    const returns: any[] = await tx.$queryRawUnsafe(
-      `SELECT concat_ws('/',r."CO_YEAR",r."CO_BOOK",r."VCH_NO",r."SR_NO") AS id,
-              r."TAG_NO" AS tag,r."VCH_SRNO" AS serial,
-              coalesce(r."ITM_FINE",0)::text AS stored,x.expected::text AS expected
-         FROM "SL_DETL_RTN" r
-         JOIN LATERAL (
-           SELECT round(CASE WHEN coalesce(b."ITM_NWT",0) <> 0
-                    THEN coalesce(b."ITM_NWT",0) *
-                         (coalesce(b."ITM_TOUCH",0) + coalesce(b."ITM_WEST_PRC",0)) / 100.0
-                    ELSE 0 END,3) AS expected
-             FROM "BAR_DETL" b
-            WHERE b.tenant_id=r.tenant_id AND b."CO_CODE"=$1
-              AND ($2::text='' OR b."LC_CODE"=$2) AND ($3::text='' OR b."CO_YEAR"=$3)
-              AND b."TAG_NO"=r."TAG_NO" AND b."VCH_SRNO"=r."VCH_SRNO"
-              AND (coalesce(b."ITM_TOUCH",0)+coalesce(b."ITM_WEST_PRC",0))<>0
-              AND coalesce(b."ITM_FINE",0)<=0
-            ORDER BY b.row_id LIMIT 1
-         ) x ON true
-        WHERE r.tenant_id=current_setting('app.tenant_id',true)
-          AND r."CO_CODE"=$1 AND ($2::text='' OR r."LC_CODE"=$2)
-          AND ($3::text='' OR r."CO_YEAR"=$3)
-          AND coalesce(r."ITM_FINE",0)<>x.expected
-        ORDER BY r."TAG_NO",r."VCH_SRNO",r."CO_YEAR",r."CO_BOOK",r."VCH_NO",r."SR_NO"`,
-      scope.coCode,
-      scope.lcCode ?? '',
-      scope.coYear ?? '',
-    );
-    const diffs: RepairTableDiff[] = [];
-    if (rows.length) diffs.push(diff('BAR_DETL', { update: rows.length }));
-    if (returns.length) diffs.push(diff('SL_DETL_RTN', { update: returns.length }));
-    // The check needs the session's company, location and year; without them only the opening step is listed.
-    const complete = Boolean(scope.coCode && scope.lcCode && scope.coYear);
-    const check = complete ? await checkStockTx(tx, scope) : null;
-    if (check) diffs.push(...check.diffs);
-    const stockSamples = (check?.areas ?? []).flatMap((area) =>
-      area.vouchers
-        .filter((v) => v.status !== 'match')
-        .slice(0, 5)
-        .map((v) => stockSampleOf(area, v)),
-    );
-    const coverage = check?.coverage ?? stockCoverage();
-    return {
-      diffs,
-      samples: [
-        `This check is not complete. It reads ${coverage.builders.checked} of the ${coverage.builders.total} steps of the desktop's Stock Refresh and makes none of the corrections the desktop makes to the voucher lines first. The lists below name what is not checked.`,
-        ...rows
-          .slice(0, 10)
-          .map(
-            (r) =>
-              `Tag ${r.tag} (serial ${r.serial}): fine weight ${r.stored} should be ${r.expected}`,
-          ),
-        ...returns
-          .slice(0, 10)
-          .map(
-            (r) =>
-              `Sales return line of tag ${r.tag} (serial ${r.serial}): fine weight ${r.stored} should be ${r.expected}`,
-          ),
-        ...stockSamples,
-        ...(complete
-          ? []
-          : ['The stock check needs a company, a location and a year to be selected.']),
-        blocked.stock,
-      ],
-      candidateFingerprint: fingerprint({ rows, returns, stock: check?.fingerprint ?? null }),
-      detail: {
-        stock: {
-          areas: (check?.areas ?? []).map((area) => stockPageOf(area, { limit: 20 })),
-          coverage,
-        },
-      },
-    };
-  },
-  apply: refuseApply(blocked.stock),
 });
 
 const CONSUMED = `
@@ -382,28 +263,4 @@ registerRepair({
   async apply() {
     return [];
   },
-});
-
-/**
- * Old Field (`btnFildUpdate2_Click`, `MS_UPDATE.cs:9412-32332`): sorted statement by statement in dataRefreshOldField.ts.
- * It reports that sorting and changes nothing. It does NOT claim the web needs none of the repairs: the statements that
- * correct business data are reported as not yet checked against the web's data.
- */
-registerRepair({
-  id: 'data-refresh-old-field',
-  title: 'Old Field',
-  description:
-    "Sorts the statements of the desktop's Old Field upgrade by what they do, and says which ones the web already covers and which it has not checked. It changes nothing.",
-  desktopSource: 'MS_UPDATE.cs:9412-32332',
-  risk: 'danger',
-  applyAvailable: false,
-  recordPreview: false,
-  blockedReason: blocked.oldField,
-  completionText: 'Old Field Is Update ok....Please Re open Software',
-  tables: ['BOOK_DATA'],
-  async preview() {
-    const samples = oldFieldSummary();
-    return { diffs: [], samples, candidateFingerprint: fingerprint(samples) };
-  },
-  apply: refuseApply(blocked.oldField),
 });
