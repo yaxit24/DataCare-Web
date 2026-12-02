@@ -849,16 +849,25 @@ try {
   await expectFocused(item, 'item');
 
   // G94: an open list closes when focus moves to another control, so it cannot cover later controls or keep
-  // F-keys inert (FormKeys treats an open list as an overlay). The list that opens on focus is the type-ahead; the F1
-  // help (MS_HELP) is modal and keeps the cursor until a pick or Esc (U125).
+  // F-keys inert (FormKeys treats an open list as an overlay). The list is the type-ahead: it opens when a key is typed,
+  // not when the box takes the focus (U200, the desktop shows nothing until F1 or an unknown code); the F1 help (MS_HELP)
+  // is modal and keeps the cursor until a pick or Esc (U125).
   await tag.focus();
   await item.focus();
+  await page.waitForTimeout(600);
+  assert.equal(
+    await page.getByText('Gold Ornament').count(),
+    0,
+    'nothing opens when the box takes the focus',
+  );
+  await page.keyboard.type('G');
   await page.getByText('Gold Ornament').waitFor();
   await tag.focus();
   await page.getByText('Gold Ornament').waitFor({ state: 'hidden' });
   // A reply that arrives after the operator has left the field opens nothing: neither the type-ahead nor the help.
   lookupItemsDelayMs = 700;
   await item.focus();
+  await page.keyboard.type('O');
   await tag.focus();
   await item.focus();
   await page.keyboard.press('F1');
@@ -872,6 +881,7 @@ try {
   assert.equal(await page.locator('[data-lookup-open="true"]').count(), 0);
   lookupItemsDelayMs = 0;
   await item.focus();
+  await page.keyboard.type('G');
   await page.getByText('Gold Ornament').waitFor();
   await page.keyboard.press('Escape');
   await page.getByText('Gold Ornament').waitFor({ state: 'hidden' });
@@ -1242,7 +1252,10 @@ try {
   await page.getByRole('button', { name: 'Delete image' }).click();
   await page.getByTestId('repair-issue-image-empty').waitFor();
 
+  // The open lines show on F1 (the help, MS_HELP), not when the cell takes the focus (U200); Esc closes it with the cursor
+  // still in the cell.
   await issueSource.focus();
+  await page.keyboard.press('F1');
   await page.getByText('Repair Customer · Gold Ornament').waitFor();
   await page.keyboard.press('Escape');
   await page.getByText('Repair Customer · Gold Ornament').waitFor({ state: 'hidden' });
@@ -1259,6 +1272,7 @@ try {
   await secondIssueSource.waitFor({ state: 'detached' });
 
   await issueSource.focus();
+  await page.keyboard.press('F1');
   await page.getByText('Repair Customer · Gold Ornament').waitFor();
   await page.keyboard.press('Escape');
   await page.getByText('Repair Customer · Gold Ornament').waitFor({ state: 'hidden' });

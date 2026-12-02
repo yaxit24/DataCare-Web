@@ -609,7 +609,9 @@
         "web/apps/web/components/PartyBalance.tsx",
         "web/apps/web/lib/partyBalanceText.ts",
         "web/apps/web/lib/dataChanged.ts",
-        "web/apps/web/lib/initialFocus.ts"
+        "web/apps/web/lib/initialFocus.ts",
+        "web/apps/web/lib/selectOnFocus.ts",
+        "web/apps/web/components/KeyboardNav.tsx"
       ]
     }
   }

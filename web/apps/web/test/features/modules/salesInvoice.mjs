@@ -755,6 +755,71 @@ export const salesInvoice = {
       },
     ),
     C(
+      'lookup.party-typed-over-the-default',
+      'T04',
+      'read-only',
+      'B203, U201: the party box takes the cursor with its code selected (tAcCode.SelectAll(), TR_SALE.cs:17337, :17415, :17767-17768), so the code typed over the default party replaces it; Enter on a code AC_MAST does not have opens the party help over the whole query and Esc leaves the code and the cursor in the box, selected again for the next code (:17695-17732); a code it has fills the name and takes the cursor on (:17771-17843)',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await openSales(page);
+        const party = page.getByPlaceholder('search accounts… (F1)').first();
+        const selection = () =>
+          party.evaluate((el) => [el.selectionStart, el.selectionEnd, el.value.length]);
+        // The operator's keys only: the cursor comes to the party box holding the default party, selected.
+        await party.focus();
+        assert.deepEqual(await selection(), [0, 6, 6], 'WALKIN is selected');
+        await page.keyboard.type('ZZZ');
+        assert.equal(await party.inputValue(), 'ZZZ', 'the typed code replaced WALKIN');
+        await page.keyboard.press('Enter');
+        const help = page.getByRole('dialog', { name: 'Party help' });
+        await help.waitFor();
+        assert.equal(await page.getByLabel('Help search', { exact: true }).inputValue(), '');
+        const rows = Number(await page.getByTestId('lookup-help').getAttribute('data-rows'));
+        assert.ok(rows > 1, `the whole help query: ${rows} rows`);
+        await page.keyboard.press('Escape');
+        await help.waitFor({ state: 'detached' });
+        await page.waitForFunction(
+          (el) => document.activeElement === el,
+          await party.elementHandle(),
+        );
+        assert.equal(await party.inputValue(), 'ZZZ', 'Esc keeps the typed code');
+        assert.deepEqual(await selection(), [0, 3, 3], 'ZZZ is selected again');
+        // The next code replaces it; a code AC_MAST has fills the name and the cursor leaves the box.
+        await page.keyboard.type(PARTIES.local.code);
+        await page.keyboard.press('Enter');
+        await page.waitForFunction(
+          (name) => [...document.querySelectorAll('input')].some((i) => i.value === name),
+          PARTIES.local.name,
+        );
+        assert.equal(await party.inputValue(), PARTIES.local.code);
+        assert.equal(await field(page, 'Customer Name').inputValue(), PARTIES.local.name);
+        assert.equal(await page.getByRole('dialog').count(), 0, 'no help for a known code');
+        await page.waitForFunction(
+          (el) => document.activeElement !== el,
+          await party.elementHandle(),
+        );
+        const landed = await page.evaluate(() => {
+          const el = document.activeElement;
+          return (
+            el?.getAttribute('aria-label') ||
+            el?.closest('.field')?.querySelector('label')?.textContent ||
+            el?.id ||
+            el?.tagName
+          );
+        });
+        return {
+          observation: `WALKIN selected on focus; ZZZ + Enter opened the party help over ${rows} rows; Esc kept ZZZ selected; ${PARTIES.local.code} + Enter filled ${PARTIES.local.name} and moved on to ${landed}`,
+          expected: {
+            selected: [0, 6, 6],
+            help: 'Party help',
+            kept: 'ZZZ',
+            party: PARTIES.local.code,
+          },
+        };
+      },
+    ),
+    C(
       'formula.single-line',
       'T03',
       'read-only',

@@ -290,6 +290,9 @@ export function HelpDialog<T extends Record<string, unknown>>({
           ref={searchRef}
           aria-label="Help search"
           data-no-advance
+          // The box collects what is typed (MS_HELP's tSearchText): a click on a row gives it the focus back and the next key goes
+          // on from the text, where every other box has its value selected for the key to replace (U201, lib/selectOnFocus.ts).
+          data-keep-caret
           value={text}
           onChange={(e) => search(e.target.value.toUpperCase())}
           style={{ width: '100%' }}

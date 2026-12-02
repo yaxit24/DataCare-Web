@@ -13,7 +13,7 @@ export type LookupEnterAction =
   /** The list is for older text, or not there yet: look the typed code up exactly before picking anything. */
   | 'resolve-typed'
   /**
-   * B32, B127: nothing typed and nothing to pick. Close any list opened on focus and let Enter move on, as the
+   * B32, B127: nothing typed and nothing to pick. Close any list left under the emptied box and let Enter move on, as the
    * desktop's SendKeys {tab} does (UT_TAG_PRINT.cs:5477-5480): the form or the screen moves the cursor, and LookupPicker
    * moves it itself when neither does. Nothing is picked from a list the operator did not ask for.
    */
@@ -33,9 +33,9 @@ export function lookupEnterAction(state: {
   value: string;
   /**
    * B32: the operator has the list in hand: moved in it with the arrows. Only then does Enter on a blank code pick from
-   * it. LookupPicker, whose list opens on focus, always says (F1 and a blank Enter in a mandatory box open the help
-   * dialog instead, U125); the report lookup fields open their list only on F1 or an unknown code, so when they do not
-   * say, an open list counts as asked for.
+   * it. LookupPicker always says, since the type-ahead list can sit under a box the operator typed in and emptied (F1 and a
+   * blank Enter in a mandatory box open the help dialog instead, U125); the report lookup fields open their list only on
+   * F1 or an unknown code, so when they do not say, an open list counts as asked for.
    */
   explicit?: boolean;
   /** The box needs a code: a blank Enter opens the help instead of moving on. */
@@ -53,6 +53,24 @@ export function lookupEnterAction(state: {
   if (listForText && (typed || (state.explicit ?? true))) return 'pick-highlighted';
   if (typed) return 'resolve-typed';
   return state.required ? 'open-help' : 'none';
+}
+
+/**
+ * Whether Enter on a typed code looks it up exactly (the `resolve-typed` action) instead of leaving Enter to the form.
+ *
+ * - The voucher party boxes (`resolveTypedCode`) always do, as `tAcCode_KeyDown` does (TR_PURC.cs:14619-14628).
+ * - A box whose list is open does, when the list is not for the typed text (G185).
+ * - U200: so does a box typed in whose list has not arrived. The list no longer opens when a box takes the focus, so a
+ *   code typed and followed by Enter at once (a scanner, a quick typist) reaches Enter with nothing open; before, the list
+ *   opened on focus was open by then. Enter must not depend on the list having arrived.
+ */
+export function resolvesTypedCode(state: {
+  open: boolean;
+  resolveTypedCode: boolean;
+  /** The operator typed in the box and the list for that text has not arrived. */
+  awaitingList: boolean;
+}): boolean {
+  return state.open || state.resolveTypedCode || state.awaitingList;
 }
 
 /**

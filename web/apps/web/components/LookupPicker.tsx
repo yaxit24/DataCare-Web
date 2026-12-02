@@ -8,6 +8,7 @@ import {
   isCurrentAnswer,
   lookupEnterAction,
   lookupF1Opens,
+  resolvesTypedCode,
 } from '../lib/lookupEnter';
 import { LOOKUP_HELP_QUERY, lookupHelp, type LookupHelp } from '../lib/lookupHelp';
 
@@ -42,8 +43,10 @@ export interface LookupPickerProps {
   /** DOM id of the text box, for screens whose labels and tests address it. */
   id?: string;
   /**
-   * Open the list when the box takes the focus (the default). The Report selectors turn it off: the desktop opens F1
-   * help only on F1 or on an unknown code, so tabbing across blank selectors must not pop a list over the next one.
+   * Open the type-ahead list when the box takes the focus. Off by default (U200): the desktop's code box shows nothing
+   * until F1 or an Enter on a code that is not found (`tPrCode_KeyDown`, MS_ITEM.cs:3081-3116), so a form that opens with
+   * the cursor in a code box, Enter-advance and Tab must not drop a list over the boxes below. The list opens when a key
+   * is typed; F1 opens the help.
    */
   openOnFocus?: boolean;
   /** The box shows its value but takes no typing (a screen still reading the record it belongs to). */
@@ -60,6 +63,10 @@ export interface LookupPickerProps {
  * Type-ahead picker over a master (accounts/items/tags/...). Searches /api/lookup/:entity,
  * shows a dropdown, and on select fills the code + calls onPick(row) so the form can autofill
  * related fields (party name/GST-type, tag weight/rate, etc.) — mirrors the desktop F-key lookups.
+ *
+ * U200: nothing opens when the box takes the focus; the list opens on typing, the help on F1 or an unknown code. U201: the
+ * box that takes the focus has its code selected (lib/selectOnFocus.ts), as the help's pick leaves it
+ * (`tAcCode.SelectAll()`, TR_SALE.cs:17337, :17415).
  *
  * U125: F1, Enter on a blank code in a `required` box and Enter on a code that is not found open the desktop help
  * MS_HELP (HelpDialog, modal) over every row of the box's help query, with the desktop help's columns
@@ -79,7 +86,7 @@ export function LookupPicker({
   advanceOnPick = true,
   resolveTypedCode = false,
   id,
-  openOnFocus = true,
+  openOnFocus = false,
   readOnly = false,
   required = false,
 }: LookupPickerProps) {
@@ -113,9 +120,14 @@ export function LookupPicker({
   latest.current = value ?? '';
   /**
    * B32: the operator has the list in hand (moved in it with the arrows). Only then does Enter on a blank code pick
-   * from it; the list opened on focus is a preview.
+   * from it; the list left under a box the operator typed in and emptied is a preview.
    */
   const explicit = useRef(false);
+  /**
+   * U200: the operator typed and the list for that text has not arrived. The list no longer opens on focus, so Enter right
+   * after the last key (a scanner, a quick typist) finds nothing open and must still look the typed code up exactly.
+   */
+  const awaitingList = useRef(false);
 
   useEffect(() => {
     const onDoc = (e: MouseEvent) => {
@@ -127,6 +139,7 @@ export function LookupPicker({
 
   function close() {
     explicit.current = false;
+    awaitingList.current = false;
     setOpen(false);
   }
 
@@ -146,11 +159,13 @@ export function LookupPicker({
         // G185: a reply for older text (the operator kept typing) must not replace the current list.
         if (!isCurrentAnswer(q, latest.current)) return;
         rowsFor.current = q;
+        awaitingList.current = false;
         setRows(r || []);
         setHi(0);
         placeList();
         setOpen(true);
       } catch {
+        awaitingList.current = false;
         setRows([]);
       }
     }, 180);
@@ -321,6 +336,7 @@ export function LookupPicker({
         placeholder={placeholder || `search ${entity}… (F1)`}
         onChange={(e) => {
           picked.current = null;
+          awaitingList.current = true;
           setHelpError(null);
           onChange(e.target.value);
           search(e.target.value);
@@ -332,6 +348,7 @@ export function LookupPicker({
             return;
           }
           if (helpWanted.current) return;
+          awaitingList.current = false;
           // U113: a read-only box shows its code; it opens no list.
           if (openOnFocus && !readOnly && value !== undefined) search(value);
         }}
@@ -393,13 +410,22 @@ export function LookupPicker({
               void openHelp();
               return;
             }
-            if (action === 'resolve-typed' && (open || resolveTypedCode)) {
+            if (
+              action === 'resolve-typed' &&
+              resolvesTypedCode({ open, resolveTypedCode, awaitingList: awaitingList.current })
+            ) {
               e.preventDefault();
               void resolveEnter();
               return;
             }
           }
           if (!open) {
+            // Esc dismisses a list that has not arrived yet: it never opens for the text typed so far, and Enter then
+            // leaves the box to the form as it does for a closed list.
+            if (e.key === 'Escape' && awaitingList.current) {
+              clearTimeout(tmr.current);
+              awaitingList.current = false;
+            }
             if (e.key === 'Enter') void resolveTyped();
             return;
           }

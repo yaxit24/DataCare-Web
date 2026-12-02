@@ -20,6 +20,11 @@ import { FIXTURE_MANIFEST, PARTIES, USERS } from '../fixtures/catalogue.mjs';
  *   the ledger's figure (DC_Main.MsAcBal, DC_Main.cs:1463-1486, AC_DATA alone): after a save that posts to the party,
  *   the banner shows the new figure (U30).
  * - The MDI menu marks the one form that is open (U26): two menus on one path differ by their query.
+ * - A code box shows nothing when it takes the focus: tPrCode_KeyDown has an Enter branch only (MS_ITEM.cs:3081-3116) and
+ *   the help opens on F1 or on a code that is not found (U200). A TextBox that takes the focus by keyboard or by a
+ *   Focus() call has its whole text selected, so the next key typed replaces it (MS_PRODUCT.cs:2944-2948 opens the
+ *   name with Focus() alone; TR_SALE.cs:17337, :17415 SelectAll the party code); a click puts the caret where the mouse
+ *   is (U201).
  * Web rules that differ on purpose: the type-ahead list under a code box (desktop-adaptations.md, WP-X2).
  */
 const as = (user, slot) => ({
@@ -168,6 +173,8 @@ export const sharedLookup = {
     'web/apps/web/lib/partyBalanceText.ts',
     'web/apps/web/lib/dataChanged.ts',
     'web/apps/web/lib/initialFocus.ts',
+    'web/apps/web/lib/selectOnFocus.ts',
+    'web/apps/web/components/KeyboardNav.tsx',
     'web/apps/web/lib/api.ts',
     'web/apps/web/test/features/modules/sharedLookup.mjs',
   ],
@@ -255,10 +262,16 @@ export const sharedLookup = {
           const box = page.getByPlaceholder('search accounts… (F1)');
           await box.focus();
           const picker = box.locator('xpath=..');
+          // U200: the box takes the focus with nothing open. A letter opens the type-ahead list; taking the letter back
+          // leaves a list under a blank box, which a blank Enter never picks from (B32).
+          await page.waitForTimeout(500);
+          assert.equal(await picker.getAttribute('data-lookup-open'), null, 'no list on focus');
+          await page.keyboard.type('e');
           await page.waitForFunction(
             (el) => el.dataset.lookupOpen === 'true',
             await picker.elementHandle(),
           );
+          await page.keyboard.press('Backspace');
           await box.press('Enter');
           await page.waitForFunction(
             (el) => el.dataset.lookupOpen !== 'true',
@@ -322,6 +335,135 @@ export const sharedLookup = {
             },
             database: { ledgerCr: cr },
             downstream: { banner: await amount.innerText() },
+          };
+        }),
+    ),
+    C(
+      'lookup.nothing-opens-on-focus',
+      'T17',
+      'read-only',
+      'U200: a code box opens nothing when it takes the focus, however the focus comes (a focus call, Shift+Tab, a click): the desktop cursor sits in the box and its help opens only on F1 or on Enter with a code that is not found (tPrCode_KeyDown, MS_ITEM.cs:3081-3116; tAcCode_KeyDown, TR_SALE.cs:17695-17732). The type-ahead list opens when a key is typed, Esc closes it, F1 opens MS_HELP; a code typed and followed by Enter at once is still looked up exactly although no list had arrived (G185)',
+      async (ctx) =>
+        withParty(ctx, async () => {
+          const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
+          await page.goto('/masters/opening-balance');
+          const box = page.getByPlaceholder('search accounts… (F1)');
+          const picker = box.locator('xpath=..');
+          const handle = await picker.elementHandle();
+          const quiet = async (how) => {
+            await page.waitForTimeout(500);
+            assert.equal(
+              await picker.getAttribute('data-lookup-open'),
+              null,
+              `no list after ${how}`,
+            );
+            assert.equal(await page.getByRole('dialog').count(), 0, `no help after ${how}`);
+          };
+          await box.focus();
+          await quiet('a focus call');
+          await page.keyboard.press('Tab');
+          await page.waitForFunction(() => document.activeElement?.textContent?.trim() === 'Load');
+          await page.keyboard.press('Shift+Tab');
+          await page.waitForFunction(
+            () => document.activeElement?.getAttribute('placeholder') === 'search accounts… (F1)',
+          );
+          await quiet('Shift+Tab');
+          await page.keyboard.press('Tab');
+          await page.waitForFunction(() => document.activeElement?.textContent?.trim() === 'Load');
+          await box.click();
+          await quiet('a click');
+          // A key typed opens the list; Esc closes it.
+          await page.keyboard.type('e2ex');
+          await page.waitForFunction((el) => el.dataset.lookupOpen === 'true', handle);
+          await page.keyboard.press('Escape');
+          await page.waitForFunction((el) => el.dataset.lookupOpen !== 'true', handle);
+          // F1 opens MS_HELP over the form; Esc closes it and the cursor stays in the box.
+          await page.keyboard.press('F1');
+          const dialog = page.getByRole('dialog', { name: 'Party help' });
+          await dialog.waitFor();
+          await page.keyboard.press('Escape');
+          await dialog.waitFor({ state: 'detached' });
+          // Esc before the list has arrived keeps it from opening for the text typed so far.
+          await box.fill('');
+          await page.keyboard.type('e2');
+          await page.keyboard.press('Escape');
+          await quiet('Esc before the list arrived');
+          // The whole code and Enter at once, before any list: looked up exactly and loaded.
+          await box.fill('');
+          await page.keyboard.type(PARTY.code);
+          const [loaded] = await Promise.all([
+            page.waitForResponse((r) => path(r) === `/api/accounts/${PARTY.code}/opening`),
+            page.keyboard.press('Enter'),
+          ]);
+          assert.equal(loaded.status(), 200);
+          assert.equal(await box.inputValue(), PARTY.code);
+          return {
+            observation:
+              'no list after a focus call, Shift+Tab or a click; a typed key opened the list, Esc closed it (or kept it from opening), F1 opened the help; the whole code and Enter at once loaded the party',
+            expected: {
+              listOnFocus: false,
+              typedOpens: true,
+              f1: 'Party help',
+              enterAtOnce: PARTY.code,
+            },
+          };
+        }),
+    ),
+    C(
+      'focus.value-selected-on-focus',
+      'T17',
+      'read-only',
+      "U201: a box that takes the focus by the page's focus call, Enter-advance or Tab has its whole value selected, so the next key replaces it: the Product master opens a name with Focus() alone (MS_PRODUCT.cs:2944-2948) and the operator's key replaces it (Win(2) lab C5-03: desktop `X`, web `C5 TESTS PRODX`), the Sales party box does SelectAll() itself (TR_SALE.cs:17337, :17415). A click puts the caret where the mouse is, as the desktop TextBox does; the help dialog's search box keeps the text typed in it",
+      async (ctx) =>
+        withParty(ctx, async () => {
+          const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
+          await page.goto('/masters/opening-balance');
+          const box = page.getByPlaceholder('search accounts… (F1)');
+          const selection = (locator) =>
+            locator.evaluate((el) => [el.selectionStart, el.selectionEnd, el.value.length]);
+          await box.fill(PARTY.code);
+          await box.press('Enter');
+          const amount = page.locator('form.panel input').first();
+          await amount.waitFor();
+          // A picker the page gives the focus to: its code is selected and the typed code replaces it.
+          await box.focus();
+          assert.deepEqual(await selection(box), [0, PARTY.code.length, PARTY.code.length]);
+          await page.keyboard.type('E2');
+          assert.equal(await box.inputValue(), 'E2', 'the typed keys replaced the code');
+          // A plain box: the amount (a figure the page loaded) is selected when the cursor comes to it.
+          await amount.focus();
+          const shown = await amount.inputValue();
+          assert.ok(shown.length > 0, 'the loaded amount is shown');
+          assert.deepEqual(await selection(amount), [0, shown.length, shown.length]);
+          await page.keyboard.type('5');
+          assert.equal(await amount.inputValue(), '5', 'the typed digit replaced the amount');
+          // A click goes where the mouse is: the caret, no selection.
+          await box.click({ position: { x: 6, y: 8 } });
+          const [start, end] = await selection(box);
+          assert.equal(start, end, 'a click leaves a caret, not a selection');
+          // The help dialog's search box keeps what was typed in it: a click on a row gives it the focus back and
+          // the next key goes on from the text.
+          await box.press('F1');
+          const dialog = page.getByRole('dialog', { name: 'Party help' });
+          await dialog.waitFor();
+          const search = page.getByLabel('Help search', { exact: true });
+          await page.keyboard.type('e2ex');
+          await helpRows(page).first().click();
+          await waitFocusLabel(page, 'Help search');
+          await page.keyboard.type('h');
+          assert.equal(await search.inputValue(), 'E2EXH', 'the key went on from the text');
+          await page.keyboard.press('Escape');
+          await dialog.waitFor({ state: 'detached' });
+          return {
+            observation: `the picker's code, the loaded amount were selected on focus and the typed keys replaced them; a click left a caret [${start},${end}]; the help search kept its text`,
+            expected: {
+              picker: 'selected',
+              plainBox: 'selected',
+              click: 'caret',
+              helpSearch: 'E2EXH',
+            },
           };
         }),
     ),

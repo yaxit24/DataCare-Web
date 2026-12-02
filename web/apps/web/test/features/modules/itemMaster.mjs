@@ -500,7 +500,7 @@ export const itemMaster = {
       'lookup.blank-enter-opens-help',
       'T04',
       'read-only',
-      'B32, U125: tPrCode_KeyDown (:3081-3110) looks the typed code up; a blank code is not found, so MS_HELP opens (the modal dialog, PrNameL 300 and PrCodeL 100 by name, :3094-3098) and the box is filled only from a pick (MS_HELP Enter takes the current row, MS_HELP.cs:2196-2222), the cursor staying in Pr Code with the code selected (:3101-3108); Enter on the code found goes on (SendKeys {tab}, :3111-3115). The list shown on focus is not that help: a blank Enter used to fill the first product (DM DIAMOND in the 1 Dec business test). At 1366x768 the list is wider than the code box (U28). Gr Code alike (tGrCode_KeyDown :3397-3420, GrNameL, GrCodeL, TypeL, TradTypeL)',
+      'B32, U125: tPrCode_KeyDown (:3081-3110) looks the typed code up; a blank code is not found, so MS_HELP opens (the modal dialog, PrNameL 300 and PrCodeL 100 by name, :3094-3098) and the box is filled only from a pick (MS_HELP Enter takes the current row, MS_HELP.cs:2196-2222), the cursor staying in Pr Code with the code selected (:3101-3108); Enter on the code found goes on (SendKeys {tab}, :3111-3115). The type-ahead list a letter opens is not that help: a blank Enter used to fill the first product (DM DIAMOND in the 1 Dec business test). At 1366x768 the list is wider than the code box (U28). Gr Code alike (tGrCode_KeyDown :3397-3420, GrNameL, GrCodeL, TypeL, TradTypeL)',
       async (ctx) =>
         withMasters(ctx, async () => {
           const { page } = await ctx.session();
@@ -508,7 +508,8 @@ export const itemMaster = {
           await openScreen(page);
           const product = label(page, 'Pr Code');
           const box = product.locator('xpath=..');
-          // The list the box opens on focus: a preview, wider than its code box.
+          // U200: the form opens with nothing over it; a letter opens the type-ahead list, wider than its code box.
+          await page.keyboard.type('i');
           await box.locator('b').first().waitFor();
           const widths = await box.evaluate((el) => ({
             box: el.querySelector('input').getBoundingClientRect().width,
@@ -520,6 +521,8 @@ export const itemMaster = {
           assert.ok(widths.list >= 360, `list ${widths.list}px wide`);
           assert.ok(widths.list > widths.box, 'the list is wider than its code box');
           assert.equal(widths.wrapped, false, 'no row wraps');
+          // Taking the letter back leaves a list under a blank box: a blank Enter picks nothing from it (B32).
+          await page.keyboard.press('Backspace');
           await product.press('Enter');
           // A blank code is not found: the help opens over the form and nothing is picked.
           const help = page.getByRole('dialog', { name: 'Pr Code help' });
@@ -556,9 +559,94 @@ export const itemMaster = {
             () => document.activeElement?.getAttribute('aria-label') === 'Gr Code',
           );
           return {
-            observation: `the preview list is ${widths.list}px over a ${widths.box}px box; blank Enter kept Pr Code blank and opened the help (${headers.join(',')}); its Enter picked ${first} with the cursor in Pr Code, the next Enter went to Gr Code, whose blank Enter opened its help (${groupHeaders.join(',')})`,
+            observation: `the type-ahead list is ${widths.list}px over a ${widths.box}px box; blank Enter kept Pr Code blank and opened the help (${headers.join(',')}); its Enter picked ${first} with the cursor in Pr Code, the next Enter went to Gr Code, whose blank Enter opened its help (${groupHeaders.join(',')})`,
             expected:
               'no pick on a blank Enter; the help opens; Enter in the help picks its current row and the cursor stays in the box',
+          };
+        }),
+    ),
+    C(
+      'lookup.nothing-opens-on-open',
+      'T17',
+      'read-only',
+      'U200: the Item form opens with the cursor in Pr Code and nothing over it: tPrCode_KeyDown has an Enter branch only (MS_ITEM.cs:3081-3116) and CLEAR_DATA ends in tPrCode.Focus() (:2845-2877); the help opens on Enter with a code that is not found, on F1 on the web. Nothing opens when Enter-advance reaches Gr Code or when Cancel brings the cursor back; a letter opens the type-ahead list and F1 the help',
+      async (ctx) =>
+        withMasters(ctx, async () => {
+          const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
+          await openScreen(page);
+          const open = () => page.locator('[data-lookup-open="true"]').count();
+          const quiet = async (how) => {
+            // The type-ahead asks 180 ms after the focus and its answer takes a moment more.
+            await page.waitForTimeout(600);
+            assert.equal(await open(), 0, `nothing is open ${how}`);
+          };
+          await quiet('when the form opens');
+          await ctx.shot(page, 'item-open-1366');
+          // A letter opens the list; F1 the help; Esc closes each and leaves the cursor in Pr Code.
+          const product = label(page, 'Pr Code');
+          await page.keyboard.type('i');
+          await product.locator('xpath=..').locator('b').first().waitFor();
+          await page.keyboard.press('Escape');
+          await page.waitForFunction(
+            () => document.querySelectorAll('[data-lookup-open="true"]').length === 0,
+          );
+          await page.keyboard.press('F1');
+          const help = page.getByRole('dialog', { name: 'Pr Code help' });
+          await help.waitFor();
+          await page.keyboard.press('Escape');
+          await help.waitFor({ state: 'detached' });
+          await page.waitForFunction(
+            () => document.activeElement?.getAttribute('aria-label') === 'Pr Code',
+          );
+          // Enter-advance onto Gr Code opens nothing over Item Code, Item Name and the rest.
+          await product.fill(PRODUCTS[0][0]);
+          await product.press('Enter');
+          await page.waitForFunction(
+            () => document.activeElement?.getAttribute('aria-label') === 'Gr Code',
+          );
+          await quiet('when Enter-advance reaches Gr Code');
+          // Cancel is CLEAR_DATA: blank boxes and the cursor in Pr Code, with nothing open.
+          await cancel(page);
+          await quiet('after Cancel');
+          return {
+            observation:
+              'no list at open, after Enter-advance onto Gr Code or after Cancel; a letter opened the list and F1 the Pr Code help',
+            expected: { open: 0, letter: 'list', f1: 'Pr Code help' },
+          };
+        }),
+    ),
+    C(
+      'focus.enter-selects-value',
+      'T17',
+      'read-only',
+      'U201: Enter on Item Name is SendKeys {tab} (MS_ITEM.cs) and the WinForms TextBox that takes the focus by Tab or Focus() has its whole text selected, so the first key typed at Safe Name replaces MAIN; a double click on the list opens an item with Focus() on the name (:3366-3395), selected too; a click goes where the mouse is',
+      async (ctx) =>
+        withMasters(ctx, async () => {
+          await seedItem(ctx, 'IMIM2', 'E2E IM SECOND');
+          const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
+          await openScreen(page);
+          const selection = (el) =>
+            el.evaluate((box) => [box.selectionStart, box.selectionEnd, box.value.length]);
+          // An opened item takes the cursor in its name, selected.
+          await openItem(page, 'IMIM2', 'dblclick');
+          const name = label(page, 'Item Name');
+          assert.deepEqual(await selection(name), [0, 13, 13], 'the opened name is selected');
+          // Enter moves on to Safe Name, whose value is selected: the next key replaces it.
+          await page.keyboard.press('Enter');
+          await page.waitForFunction(() => document.activeElement?.id === 'item-safe');
+          const safe = label(page, 'Safe Name');
+          assert.deepEqual(await selection(safe), [0, 4, 4], 'MAIN is selected');
+          await page.keyboard.type('x');
+          assert.equal(await safe.inputValue(), 'X', 'the first key replaced MAIN');
+          // A click puts the caret where the mouse is.
+          await name.click({ position: { x: 6, y: 8 } });
+          const [start, end] = await selection(name);
+          assert.equal(start, end, 'a click leaves a caret, not a selection');
+          return {
+            observation: `the opened name and MAIN were selected on focus (typed x gave ${await safe.inputValue()}); a click left a caret at ${start}`,
+            expected: { name: [0, 13, 13], safe: [0, 4, 4], typed: 'X', click: 'caret' },
           };
         }),
     ),
