@@ -620,21 +620,40 @@ export function wholesaleRefreshSuite(tenant: string) {
       },
     );
 
-    it('a return the web writer saved with the item and labour legs on the wrong side differs (B44)', async () => {
-      await ret();
-      const [v] = (await check('wholesale-return')).vouchers;
-      expect(v?.status).toBe('differs');
-      const ac = v?.tables.find((t) => t.table === 'AC_DATA');
-      // Wh_Sales_Rtn_Ledr credits the party on legs 01, 07, 09 (Ac_Ledr.cs:782, :800, :804); the writer debits it.
-      expect(ac?.changed.some((c) => c.key.endsWith('01') && c.col === 'CR_AMT')).toBe(true);
-      expect(ac?.changed.some((c) => c.key.endsWith('07') && c.col === 'CR_AMT')).toBe(true);
+    // B44 fixed: the writer posts Wh_Sales_Rtn_Ledr / Wh_Sales_Rtn_Rojmel, so what it saves equals the desktop layout.
+    it.each([
+      ['with item, labour and other', {}],
+      [
+        'with cash, cheque and kasar',
+        { cashAmount: 10, chequeAmount: 20, bankAccount: 'BANK', chequeNo: 'C1', kasarAmount: 5 },
+      ],
+      ['metal only', metalOnly],
+    ])('a return the web writer saved %s checks match (B44)', async (_l, extra) => {
+      await ret(extra);
+      const writer = await query(
+        `SELECT "LEDR_KEY",to_jsonb(t)-'row_id'-'created_at'-'updated_at' r FROM "AC_DATA" t WHERE tenant_id=$1 AND "CO_BOOK"='WRT' ORDER BY 1`,
+      );
+      expect(
+        (await all('wholesale-return')).map((v) => [v.coBook, v.status, v.reason ?? '']),
+      ).toEqual([['WRT', 'match', '']]);
+      // The writer's rows are the desktop statements' rows (the SQL translation above), key by key.
+      await desktopLayout();
+      const desktop = await query(
+        `SELECT "LEDR_KEY",to_jsonb(t)-'row_id'-'created_at'-'updated_at' r FROM "AC_DATA" t WHERE tenant_id=$1 AND "CO_BOOK"='WRT' ORDER BY 1`,
+      );
+      const amounts = (rs: any[]) =>
+        rs.map((x) => [
+          x.LEDR_KEY,
+          x.r.AC_CODE,
+          x.r.LD_CODE,
+          Number(x.r.CR_AMT),
+          Number(x.r.DR_AMT),
+          x.r.IT_TYPE,
+          x.r.SIGN,
+          Number(x.r.FINE_WT),
+        ]);
+      expect(amounts(writer)).toEqual(amounts(desktop));
     });
-
-    it('a metal-only return the web writer saved differs too (day-book type 03 key and fine leg)', async () => {
-      await ret(metalOnly);
-      expect((await check('wholesale-return')).vouchers[0]?.status).toBe('differs');
-    });
-
     it('a damaged desktop-layout return differs, and apply is refused', async () => {
       await ret();
       await desktopLayout();
