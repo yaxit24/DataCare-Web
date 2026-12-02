@@ -8,6 +8,14 @@ export interface TagStockColumn {
   total?: boolean;
 }
 export type TagStockRow = Record<string, string | number | null> & { tagNo?: string };
+/** The two data checks of the difference panel (RP_TAG.cs:10169 Zero Tag Id, :3154 Tag Less 2 Time). */
+export type TagStockCheckKind = 'zero-tag-id' | 'tag-less-twice';
+export interface TagStockCheck {
+  check: TagStockCheckKind;
+  columns: TagStockColumn[];
+  rows: TagStockRow[];
+  totals: Record<string, number>;
+}
 export interface TagStockReport {
   tab: TagStockTab;
   view: TagStockView;
@@ -30,7 +38,6 @@ export interface TagStockFilters {
   grCode: string;
   tagNo: string;
   size: string;
-  lcCode: string;
   bookCode: string;
 }
 export const IT_TYPES: Array<{ value: string; label: string }> = [
