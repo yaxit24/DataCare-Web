@@ -43,14 +43,68 @@ describe('Ledger Report zoom table', () => {
       form: 'Inventory/Tag Transfer',
     });
     expect(Object.keys(LEDGER_ZOOM_TARGETS).sort()).toEqual([
+      'BANK PAY',
+      'BANK REC',
+      'CASH PAY',
+      'CASH REC',
+      'CONTRA',
       'FINE JV',
+      'ORDER CANCEL',
+      'PAYMENT',
       'PURC RETURN',
       'PURCHASE',
+      'RATE CUT',
+      'RECEIPT',
       'SALES',
       'SALES RETURNE',
       'TAG PURCHASE',
       'TAG TRFR',
+      'WH SALES',
     ]);
+  });
+
+  it('opens the Cash/Bank, Contra, Wh Sales, Rate Cut and Order Cancel vouchers on their own screens (G110)', () => {
+    const family = (mainBook: string) => {
+      const t = LEDGER_ZOOM_TARGETS[mainBook];
+      return t ? { path: t.path, query: t.query, form: t.form } : undefined;
+    };
+    // RP_LEDR.cs:10746 CASH REC, :10753 CASH PAY, :10760 BANK REC and :10767 BANK PAY all open TR_CASH. The web serves
+    // the four desktop menus on two screens: Bank Received / Bank Payment are the same screens in bank mode
+    // (lib/financeBooks.ts, MDI_FORM.cs:8052-8099), and each screen's right covers both of its menus (formCatalog).
+    const receipt = { path: '/txn/receipt', query: {}, form: 'Cash / Bank/Receipt' };
+    const payment = { path: '/txn/payment', query: {}, form: 'Cash / Bank/Payment' };
+    expect(family('CASH REC')).toEqual(receipt);
+    expect(family('CASH PAY')).toEqual(payment);
+    expect(family('BANK REC')).toEqual({ ...receipt, query: { mode: 'BANK' } });
+    expect(family('BANK PAY')).toEqual({ ...payment, query: { mode: 'BANK' } });
+    // The receipt and payment books a new web company gets (seedCompany RCT / PAY) carry the MAIN_BOOK names
+    // RECEIPT / PAYMENT; they are TR_CASH books too (lib/financeBooks.ts), so a Cash Received row of such a company opens.
+    expect(family('RECEIPT')).toEqual(receipt);
+    expect(family('PAYMENT')).toEqual(payment);
+    // :10781 CONTRA -> TR_CONTRA.
+    expect(family('CONTRA')).toEqual({
+      path: '/txn/contra',
+      query: {},
+      form: 'Cash / Bank/Contra',
+    });
+    // :10774 WH SALES and RATE CUT -> TR_WH_SALE, which the web serves on two pages with their own rights (Wh Sales,
+    // and Rate Cut from Ctrl+F6, MDI_FORM.cs:16107-16121).
+    expect(family('WH SALES')).toEqual({
+      path: '/txn/wholesale-sale',
+      query: {},
+      form: 'Sales/Wholesale Sale',
+    });
+    expect(family('RATE CUT')).toEqual({
+      path: '/txn/rate-cut',
+      query: {},
+      form: 'Cash / Bank/Rate Cut (price fixing)',
+    });
+    // :10809 ORDER CANCEL -> TR_SL_ORD_ADJ.
+    expect(family('ORDER CANCEL')).toEqual({
+      path: '/txn/order-cancel',
+      query: {},
+      form: 'Sales/Order Cancel',
+    });
   });
 
   it('opens only screens that read the zoom address', () => {
@@ -64,8 +118,9 @@ describe('Ledger Report zoom table', () => {
   });
 
   it('families whose screens cannot open a voucher yet have no target', () => {
-    // The desktop opens these (RP_LEDR.cs:10667-11100); the web screens do not read the zoom address yet.
-    for (const mainBook of ['CASH REC', 'CASH PAY', 'BANK REC', 'BANK PAY', 'CONTRA', 'WH SALES'])
+    // The desktop opens these (RP_LEDR.cs:10667 SALES ORDER, :10795 KARIGAR ISSUE, :11084 WH RTN, :11008 TOUR SALES,
+    // :10837 DHIRAN ISSUE); their web screens do not read the zoom address yet (plan item G110).
+    for (const mainBook of ['SALES ORDER', 'KARIGAR ISSUE', 'WH RTN', 'TOUR SALES', 'DHIRAN ISSUE'])
       expect(LEDGER_ZOOM_TARGETS[mainBook]).toBeUndefined();
   });
 });

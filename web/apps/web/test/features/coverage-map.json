@@ -660,6 +660,13 @@
         "web/apps/api/src/routes/cashBankReport.ts"
       ]
     },
+    "hallmarkSale": {
+      "covers": [
+        "web/apps/web/app/(app)/txn/hallmark-sale/",
+        "web/packages/core/src/hallmarkSaleForm.ts",
+        "web/apps/api/src/modules/sales/hallmarkSettlementAccounts.ts"
+      ]
+    },
     "lookupFocus": {
       "covers": ["web/apps/web/lib/selectOnFocus.ts", "web/apps/web/components/KeyboardNav.tsx"]
     }
