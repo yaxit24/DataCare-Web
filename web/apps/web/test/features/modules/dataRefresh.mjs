@@ -1545,8 +1545,8 @@ export const dataRefresh = {
           // The result says what it covers: every step of the Lite voucher types, and the corrections made first.
           assert.deepEqual(preview.detail.stock.coverage.builders, {
             total: 74,
-            checked: 27,
-            notLite: 47,
+            checked: 24,
+            notLite: 50,
           });
           await page.getByRole('heading', { name: 'Stock check by area', exact: true }).waitFor();
           const row = page.locator('tr[data-area="purchase"]');
@@ -1566,7 +1566,7 @@ export const dataRefresh = {
             /every step of the desktop.s Stock Refresh for the vouchers the Lite edition makes \(27 of its 74 steps\)/,
           );
           await coverage
-            .getByText(/47 steps for voucher types the Lite edition does not make are not checked/)
+            .getByText(/50 steps for voucher types the Lite edition does not make are not checked/)
             .click();
           await coverage.getByText(/^Karigar issue$/).waitFor();
           await coverage.getByText(/corrections the desktop makes first/).click();
@@ -1587,8 +1587,8 @@ export const dataRefresh = {
           assert.deepEqual(changedTables(before, await tenantFingerprint(ctx)), []);
           return {
             observation:
-              'Stock listed the purchase voucher ZS1/ZS001 as differing in net weight and by one extra lot row, said it reads all 27 steps of the Lite voucher types of 74 and named the 47 others, listed the corrections it makes first, offered no Apply, and wrote no row at all',
-            expected: { area: 'purchase', differs: 1, checked: 27, of: 74, extraLotRows: 1 },
+              'Stock listed the purchase voucher ZS1/ZS001 as differing in net weight and by one extra lot row, said it reads 24 of the 74 steps, the ones of the Lite voucher types, and named the 50 others, listed the corrections it makes first, offered no Apply, and wrote no row at all',
+            expected: { area: 'purchase', differs: 1, checked: 24, of: 74, extraLotRows: 1 },
           };
         } finally {
           await cleanup();
@@ -1744,6 +1744,86 @@ export const dataRefresh = {
           database: proof,
           downstream: 'a second undo is not offered',
         };
+      },
+    ),
+    C(
+      'old-field.clearing-dates-fill-and-undo',
+      'T07',
+      'mutation',
+      'Old Field gives every cash and bank line with no clearing date its voucher date (MS_UPDATE.cs:21551, UPDATE CASH_DATA SET CLR_DATE = VCH_DATE WHERE CLR_DATE Is NULL; Account does the same at :2336). The desktop has no button for it, so the web offers it under Old Field, with undo',
+      async (ctx) => {
+        const date = `${startYear}-06-10`;
+        const clearing = () =>
+          ctx.rows(
+            `SELECT "VCH_DATE"::date::text vch,"CLR_DATE"::date::text clr FROM "CASH_DATA"
+              WHERE tenant_id=$1 AND "CO_BOOK"='ZC1' AND "VCH_NO"='ZC001'`,
+          );
+        const cleanup = () =>
+          exec(ctx, `DELETE FROM "CASH_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='ZC1'`);
+        await cleanup();
+        try {
+          await exec(
+            ctx,
+            `INSERT INTO "CASH_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","VCH_DATE","CLR_DATE","REC_AMT")
+             VALUES ($1,'01','01',$2,'ZC1','ZC001',1,$3::date,NULL,1)`,
+            YEAR,
+            date,
+          );
+          const { page } = await ctx.session(as(USERS.admin.user, 'data-refresh-clearing-dates'));
+          const fits = await atDesktopSize(page);
+          await openScreen(page);
+          // The six desktop buttons stay six; the follow-up sits in its own group.
+          assert.equal(
+            await page
+              .getByRole('group', { name: 'Data refresh operations' })
+              .getByRole('button')
+              .count(),
+            6,
+          );
+          const [preview] = await Promise.all([
+            page.waitForResponse((value) =>
+              isApi(value, '/utilities/data-refresh/data-refresh-clearing-date/preview'),
+            ),
+            page
+              .getByRole('group', { name: 'Old Field follow-up' })
+              .getByRole('button', { name: 'Clearing Dates', exact: true })
+              .click(),
+          ]);
+          assert.equal(preview.status(), 200, await preview.text());
+          await page
+            .getByText(/cash and bank voucher line\(s\) have no clearing date/)
+            .first()
+            .waitFor();
+          await fits();
+          const [applied] = await Promise.all([
+            page.waitForResponse((value) =>
+              isApi(value, '/utilities/data-refresh/data-refresh-clearing-date/apply'),
+            ),
+            page.getByRole('button', { name: 'Apply Clearing Dates', exact: true }).click(),
+          ]);
+          assert.equal(applied.status(), 200, await applied.text());
+          assert.deepEqual(await clearing(), [{ vch: date, clr: date }]);
+          await page
+            .getByRole('button', { name: /^Undo the Clearing Dates repair/ })
+            .first()
+            .click();
+          const [undone] = await Promise.all([
+            page.waitForResponse((value) =>
+              /\/utilities\/data-refresh\/runs\/\d+\/undo$/.test(apiPath(value)),
+            ),
+            page.getByRole('button', { name: 'Undo this repair' }).click(),
+          ]);
+          assert.equal(undone.status(), 200, await undone.text());
+          await page.getByText(/Clearing Dates repair was undone/).waitFor();
+          assert.deepEqual(await clearing(), [{ vch: date, clr: null }]);
+          return {
+            observation:
+              'A cash line with no clearing date was given its voucher date by Clearing Dates, and the undo put the empty date back',
+            expected: { filled: date, undone: null },
+          };
+        } finally {
+          await cleanup();
+        }
       },
     ),
     C(

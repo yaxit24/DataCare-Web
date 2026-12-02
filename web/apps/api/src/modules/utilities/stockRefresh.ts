@@ -507,14 +507,14 @@ export async function checkStockAreaTx(
       ? `bool_and(A."CARRIED_FROM" IS NOT NULL)`
       : 'false';
     const rows = await queryBound<{ b: string; v: string; d: string | null; c: boolean }>(
-        tx,
-        `SELECT btrim(A."CO_BOOK") AS b, btrim(A."VCH_NO") AS v, ${dated ? 'min(A."VCH_DATE")::text' : 'NULL::text'} AS d,
+      tx,
+      `SELECT btrim(A."CO_BOOK") AS b, btrim(A."VCH_NO") AS v, ${dated ? 'min(A."VCH_DATE")::text' : 'NULL::text'} AS d,
                 ${carried} AS c
            FROM ${sourceTable(table)} A
           WHERE A.tenant_id=$1 AND A."CO_CODE"=$2 AND A."LC_CODE"=$3 AND A."CO_YEAR"=$4 AND ${bookIds('A')}
           GROUP BY 1,2`,
-        bookParams,
-      );
+      bookParams,
+    );
     for (const row of rows) {
       const key = `${row.b}/${row.v}`;
       const known = sourceVouchers.get(key);

@@ -413,7 +413,10 @@ function value(ctx: Context, e: Expr): { sql: string; type: string | null } {
     case 'str':
       return { sql: ctx.binds.lit(e.v, 'varchar'), type: 'character varying' };
     case 'num':
-      return { sql: ctx.binds.lit(e.v.startsWith('.') ? `0${e.v}` : e.v, 'numeric'), type: 'numeric' };
+      return {
+        sql: ctx.binds.lit(e.v.startsWith('.') ? `0${e.v}` : e.v, 'numeric'),
+        type: 'numeric',
+      };
     case 'null':
       return { sql: 'NULL', type: null };
     case 'ph':

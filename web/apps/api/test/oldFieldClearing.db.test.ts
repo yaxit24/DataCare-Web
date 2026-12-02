@@ -77,7 +77,11 @@ d('Old Field clearing dates, filled with undo', () => {
 
   /** A company that saves Bill Wise Rec and Multi-Party Receipt vouchers (the fixtures of their own suites). */
   async function seed() {
-    await exec(T, `INSERT INTO "CO_MAST"(tenant_id,"CO_CODE","CO_NAME") VALUES ($1,$2,'Clearing Co')`, CO);
+    await exec(
+      T,
+      `INSERT INTO "CO_MAST"(tenant_id,"CO_CODE","CO_NAME") VALUES ($1,$2,'Clearing Co')`,
+      CO,
+    );
     await exec(
       T,
       `INSERT INTO "YEAR_MAST"(tenant_id,"CO_CODE","CO_YEAR","OP_DATE","CL_DATE") VALUES ($1,$2,$3,$4,$5)`,
