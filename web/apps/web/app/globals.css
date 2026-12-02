@@ -173,6 +173,19 @@ table.grid.dense td {
 table.grid.dense input {
   padding: 4px 5px;
 }
+/* Entry grids with a desktop form's whole column list (Item Opening has 17, Tag Opening up to 18 before its company
+   hides any): tighter still than `dense`, so every column and the Total row fit the 1088 px work area beside the 232 px
+   sidebar at 1366x768 (U223, U227). The inputs carry their own widths. */
+table.grid.tight th,
+table.grid.tight td {
+  padding: 2px 1px;
+}
+table.grid.tight th {
+  font-size: 12px;
+}
+table.grid.tight input {
+  padding: 3px 2px;
+}
 .totals td {
   font-weight: 700;
   background: #eef4fb !important;

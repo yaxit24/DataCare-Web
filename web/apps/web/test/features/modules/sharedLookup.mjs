@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { FIXTURE_MANIFEST, PARTIES, USERS } from '../fixtures/catalogue.mjs';
+import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 
 /**
  * Feature: the shared lookup and help pieces every screen uses (WP-X2, WP-X2F): the sidebar's active entry, the code
@@ -636,6 +636,58 @@ export const sharedLookup = {
         } finally {
           await clean();
         }
+      },
+    ),
+    C(
+      'help.screen-source-with-query',
+      'T04',
+      'read-only',
+      "WP-M2G (U227): a screen's own help source may carry its scope and a filter in the query (Tag Opening's item cell asks /stock/tag-opening/items?...&itType=G): F1 shows the item help's columns, ItemName 300, ItCode 100, Group 250 (TR_TAG_OPBL.cs:8101-8118, TR_PURC.cs:10463-10471), every row of the Item Type with its group's name, and Esc leaves the cursor in the box",
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await page.goto('/txn/tag-opening');
+        const box = page.getByLabel('Item code row 1', { exact: true });
+        await box.waitFor();
+        await box.focus();
+        const asked = page.waitForResponse((r) => {
+          const url = new URL(r.url());
+          return (
+            url.pathname === '/api/stock/tag-opening/items' && url.searchParams.get('help') === 'Y'
+          );
+        });
+        await box.press('F1');
+        const response = await asked;
+        assert.equal(new URL(response.url()).searchParams.get('itType'), 'G');
+        const dialog = page.getByRole('dialog', { name: 'Item code row 1 help' });
+        await dialog.waitFor();
+        const headers = (await dialog.locator('th').allInnerTexts()).map((t) => t.trim());
+        assert.deepEqual(headers, ['ItemName', 'ItCode', 'Group']);
+        const [group] = await ctx.rows(
+          `SELECT "GR_NAME" name FROM "GROUP_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "GR_CODE"=$2`,
+          ITEMS.gold.group,
+        );
+        const row = await helpRows(page)
+          .filter({ has: page.locator(`td:text-is("${ITEMS.gold.code}")`) })
+          .evaluateAll((trs) =>
+            trs.map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent.trim())),
+          );
+        assert.deepEqual(row, [[ITEMS.gold.name, ITEMS.gold.code, group.name]]);
+        // The same screen's help holds the gold items only: the Item Type combo is Gold.
+        const codes = await helpRows(page).evaluateAll((trs) =>
+          trs.map((tr) => tr.getAttribute('data-code')),
+        );
+        assert.ok(!codes.includes(ITEMS.silver.code), 'no silver item in the Gold help');
+        await page.keyboard.press('Escape');
+        await dialog.waitFor({ state: 'detached' });
+        assert.equal(
+          await page.evaluate(() => document.activeElement?.getAttribute('aria-label')),
+          'Item code row 1',
+        );
+        return {
+          observation: `F1 on the Tag Opening item cell: ${headers.join(',')}, ${codes.length} gold items, ${ITEMS.gold.code} in group ${group.name}`,
+          expected: { headers: ['ItemName', 'ItCode', 'Group'], group: group.name },
+        };
       },
     ),
     C(

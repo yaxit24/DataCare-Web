@@ -255,25 +255,38 @@ export async function auditDeletedVoucherTx(
 /**
  * U21: the item help of the tag grid and the stock item box, narrowed by the Item Type combo (cboItType,
  * TR_TAG_OPBL.cs:10137-10146): Gold and Silver add `IT_TYPE = 'G' | 'S'`, All adds nothing (:8102, :12384).
+ *
+ * `help` is the desktop's help dialog (MS_HELP) over the whole query, which lists every item of the type by name with
+ * its group: ItemNameL, ItCodeL, GroupL (A.IT_NAME, A.IT_CODE, B.GR_NAME LEFT JOIN GROUP_MAST, ORDER BY A.IT_NAME,
+ * :8101-8118, the same help the voucher grids use, TR_PURC.cs:10463-10471). The type-ahead stays a short list by code.
  */
 export async function tagOpeningItems(
   prisma: any,
   scope: VoucherScope,
-  query: { q?: string; itType?: string; limit?: number },
-): Promise<Array<{ code: string; name: string; IT_TYPE: string; RATE_TYPE: string }>> {
+  query: { q?: string; itType?: string; limit?: number; help?: boolean },
+): Promise<
+  Array<{ code: string; name: string; IT_TYPE: string; RATE_TYPE: string; group: string }>
+> {
   const itType = ['G', 'S'].includes(text(query.itType).toUpperCase())
     ? text(query.itType).toUpperCase()
     : null;
+  const help = query.help === true;
   const term = `%${text(query.q)}%`;
-  const limit = Math.min(Math.max(Number(query.limit) || 20, 1), 50);
+  const limit = help ? 100000 : Math.min(Math.max(Number(query.limit) || 20, 1), 50);
   return withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => {
     const rows: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
-      `SELECT "IT_CODE","IT_NAME","IT_TYPE","RATE_TYPE" FROM "ITEM_MAST"
-        WHERE tenant_id=$1 AND "CO_CODE"=$2 AND ("IT_CODE"::text ILIKE $3 OR "IT_NAME"::text ILIKE $3)
-          AND ($4::text IS NULL OR "IT_TYPE"=$4)
-        ORDER BY "IT_CODE" LIMIT $5`,
+      `SELECT i."IT_CODE",i."IT_NAME",i."IT_TYPE",i."RATE_TYPE",
+              (SELECT g."GR_NAME" FROM "GROUP_MAST" g
+                WHERE g.tenant_id=i.tenant_id AND g."CO_CODE"=i."CO_CODE" AND g."GR_CODE"=i."GR_CODE"
+                ORDER BY g.row_id LIMIT 1) AS "GR_NAME"
+         FROM "ITEM_MAST" i
+        WHERE i.tenant_id=$1 AND i."CO_CODE"=$2
+          AND ($3::boolean OR i."IT_CODE"::text ILIKE $4 OR i."IT_NAME"::text ILIKE $4)
+          AND ($5::text IS NULL OR i."IT_TYPE"=$5)
+        ORDER BY CASE WHEN $3::boolean THEN i."IT_NAME" ELSE i."IT_CODE" END, i."IT_CODE" LIMIT $6`,
       scope.tenantId,
       scope.coCode,
+      help,
       term,
       itType,
       limit,
@@ -283,6 +296,7 @@ export async function tagOpeningItems(
       name: text(row.IT_NAME),
       IT_TYPE: text(row.IT_TYPE),
       RATE_TYPE: text(row.RATE_TYPE),
+      group: text(row.GR_NAME),
     }));
   });
 }

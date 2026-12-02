@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { rollbackMatrix, tenantFingerprint, changedTables, withWriteFault } from '../faults.mjs';
 import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import { escLeavesWithNoFocus } from '../harness.mjs';
+import { itemOpeningLayoutCases } from './itemOpeningLayout.mjs';
 
 /**
  * Feature: Master → Item Opening (desktop TR_ITM_OPBL, web /txn/item-opening).
@@ -204,6 +205,9 @@ async function ledgerRow(page, item) {
 }
 const r3 = (n) => Math.round(n * 1000) / 1000;
 
+// WP-M2G (U223): the grid at the desktop reference size 1366x768.
+const layoutCases = itemOpeningLayoutCases({ C, HEADERS, openScreen, loadType, cell });
+
 export const itemOpening = {
   feature: 'item-opening',
   title: 'Master → Item Opening (TR_ITM_OPBL)',
@@ -216,6 +220,7 @@ export const itemOpening = {
     'web/apps/api/src/routes/itemOpening.ts',
     'web/packages/core/src/itemOpening.ts',
     'web/apps/web/test/features/modules/itemOpening.mjs',
+    'web/apps/web/test/features/modules/itemOpeningLayout.mjs',
   ],
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: { companySettings: 'catalogue defaults; no setting is changed' },
@@ -1239,5 +1244,6 @@ export const itemOpening = {
         }
       },
     ),
+    ...layoutCases,
   ],
 };
