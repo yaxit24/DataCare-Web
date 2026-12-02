@@ -48,6 +48,24 @@ const C = (id, group, kind, source, run, extra = {}) => ({
 });
 
 const exec = (ctx, sql, ...params) => ctx.owner.$executeRawUnsafe(sql, ctx.tenantId, ...params);
+
+/**
+ * The module's own customer. The feature shards run several modules against one company, and the shared sale writer
+ * applies the party's cumulative cash limit (CO_SET.CASH_LIMIT, blank = 200,000; TR_SALE.cs:14978-14988): the earlier
+ * modules' cash on the catalogue party would refuse these bills. Same group and GST type as the catalogue party.
+ */
+const HM_PARTY = { code: 'E2EHMS', name: 'E2E HALLMARK CUSTOMER' };
+async function ensureParty(ctx, party = HM_PARTY) {
+  await exec(
+    ctx,
+    `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GR","AC_GST_TYPE","AC_PANNO")
+     SELECT $1::text,'01','01',$2::text,$3::text,'10','L','HMSPA1234Q'
+      WHERE NOT EXISTS (SELECT 1 FROM "AC_MAST" WHERE tenant_id=$1::text AND "AC_CODE"=$2::text)`,
+    party.code,
+    party.name,
+  );
+  return party;
+}
 const label = (page, name) => page.getByLabel(name, { exact: true });
 
 async function openHallmark(page) {
@@ -98,7 +116,8 @@ const LINE = {
   rate: '6000',
 };
 
-async function newBill(ctx, user, party = PARTIES.local.code) {
+async function newBill(ctx, user, party = HM_PARTY.code) {
+  if (party === HM_PARTY.code) await ensureParty(ctx);
   const { page } = await ctx.session(user);
   await openHallmark(page);
   await pickCode(page.getByPlaceholder('search accounts… (F1)').first(), party);
@@ -306,6 +325,35 @@ export const hallmarkSale = {
       },
     ),
 
+    C(
+      'refusal.cash-limit',
+      'T06',
+      'refusal',
+      'TR_SALE.cs:14978-14988 (shared writer): cash on a party above CO_SET.CASH_LIMIT (blank = 200,000) refuses the save with the desktop text; the cash party 00045 is exempt',
+      async (ctx) => {
+        const party = await ensureParty(ctx, { code: 'E2EHML', name: 'E2E HALLMARK CASH LIMIT' });
+        const page = await newBill(ctx, undefined, party.code);
+        await label(page, 'Cash Amt').fill('200001');
+        const before = await saleCount(ctx);
+        const response = await save(page);
+        assert.equal(response.status(), 400, await response.text());
+        // No earlier cash on this party: 0 + 200,001 > 200,000.
+        const text =
+          'Cash Recieved Limit Amount = 200000 \r\nOld Ledr Value Is 0 \r\nAnd Total Cash Amount Is 200001 You Can Not Receive More Then Cash Limit ...';
+        assert.equal((await response.json()).message, text);
+        await page
+          .locator('.msg.err')
+          .filter({ hasText: 'Cash Recieved Limit Amount = 200000' })
+          .waitFor();
+        const after = await saleCount(ctx);
+        assert.equal(after, before);
+        return {
+          observation: `400 "${text.replace(/\r\n/g, ' ')}"; SL_DATA ${before} -> ${after}`,
+          expected: 'the desktop cash-limit text and nothing written',
+          database: { before, after },
+        };
+      },
+    ),
     C(
       'settlement.cheque-card-upi-kasar-saved',
       'T03',
@@ -533,7 +581,7 @@ export const hallmarkSale = {
             vchNo,
           );
           assert.deepEqual([row.old_amt, row.old_wt, row.os], [9000, 2, 52800]);
-          assert.deepEqual(purchases, [{ book: URD, ac: PARTIES.local.code, tot: 9000 }]);
+          assert.deepEqual(purchases, [{ book: URD, ac: HM_PARTY.code, tot: 9000 }]);
           await deleteSale(page, vchNo);
           const gone = await ctx.rows(
             `SELECT count(*)::int n FROM "PR_DATA" WHERE tenant_id=$1 AND "SL_BILL_DBCD"='${BOOK}' AND "SL_BILL_NO"=$2`,
@@ -649,7 +697,7 @@ export const hallmarkSale = {
           headers: { 'idempotency-key': `hm-t-exchange-${Date.now()}` },
           data: {
             coBook: BOOK,
-            acCode: PARTIES.local.code,
+            acCode: (await ensureParty(ctx)).code,
             taxCode: '10',
             taxRatePct: 3,
             interState: false,
@@ -719,7 +767,10 @@ export const hallmarkSale = {
           await page.waitForTimeout(100);
         assert.equal(await itemCell(page, 1).inputValue(), seeded.tag);
         await itemCell(page, 7).fill('6000');
-        await label(page, 'Cash Amt').fill('61800');
+        // The bill takes the approval's party, the catalogue customer: settled by card so its cash limit is not touched.
+        await label(page, 'Card Amt').fill('61800');
+        await pickCode(label(page, 'Card A/c'), 'BANK');
+        await page.getByTestId('hallmark-card-name').filter({ hasText: 'BANK A/C' }).waitFor();
         const response = await save(page);
         assert.equal(response.status(), 201, await response.text());
         const vchNo = String((await response.json()).vchNo).padStart(5, '0');
