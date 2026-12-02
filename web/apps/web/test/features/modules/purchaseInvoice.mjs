@@ -1,5 +1,6 @@
 import { salesScreen } from './salesInvoice.mjs';
 import assert from 'node:assert/strict';
+import { fiscalYearStart } from '../fixtures/businessClock.mjs';
 import {
   FIXTURE_MANIFEST,
   ITEMS,
@@ -556,6 +557,53 @@ export const purchaseInvoice = {
       },
     ),
 
+    C(
+      'lookup.blank-codes',
+      'T04',
+      'read-only',
+      "B127: tAcCode_KeyDown (TR_PURC.cs:14619-14657) looks the code up and opens the party help for a code not found, blank included; the grid's ItCode (TEXT_ENTRY_KeyDown col 2, :10457-10473) opens the item help the same way; TagNo has no Enter case and moves to the next column (:10925-10930). Nothing is picked from a list the operator did not ask for (B32); Esc leaves the help with the cursor back in the box",
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await openPurchase(page);
+        const party = page.getByPlaceholder('search accounts… (F1)').first();
+        await party.fill('');
+        await party.press('Enter');
+        const partyHelp = page.getByRole('dialog', { name: 'Party help' });
+        await partyHelp.waitFor();
+        assert.equal(await partyHelp.getAttribute('aria-modal'), 'true');
+        assert.equal(await party.inputValue(), '', 'a blank supplier picks nothing');
+        await page.keyboard.press('Escape');
+        await partyHelp.waitFor({ state: 'detached' });
+        await page.waitForFunction(
+          (el) => document.activeElement === el,
+          await party.elementHandle(),
+        );
+        const item = cell(page, 0, 1);
+        await item.fill('');
+        await item.press('Enter');
+        const itemHelp = page.getByRole('dialog', { name: 'Item help' });
+        await itemHelp.waitFor();
+        assert.equal(await item.inputValue(), '', 'a blank ItCode picks nothing');
+        await page.keyboard.press('Escape');
+        await itemHelp.waitFor({ state: 'detached' });
+        const tag = cell(page, 0, 2);
+        await tag.focus();
+        await tag.press('Enter');
+        await page.waitForFunction(
+          (el) => document.activeElement === el,
+          await cell(page, 0, 3).elementHandle(),
+        );
+        assert.equal(await tag.inputValue(), '', 'a blank TagNo picks no tag');
+        assert.equal(await item.inputValue(), '', "and leaves the line's item alone");
+        assert.equal(await page.locator('[data-testid="lookup-help"]').count(), 0, 'no help');
+        return {
+          observation:
+            'blank supplier and ItCode opened their helps and picked nothing; blank TagNo moved on to Pcs',
+          expected: { supplier: 'Party help', item: 'Item help', tag: 'next cell, blank' },
+        };
+      },
+    ),
     C(
       'formula.preview',
       'T03',
@@ -2051,10 +2099,7 @@ export const purchaseInvoice = {
           const book = page.getByRole('combobox', { name: 'Configured book', exact: true });
           for (let i = 0; i < 50 && (await book.inputValue()) !== BOOK; i++)
             await page.waitForTimeout(100);
-          const year =
-            new Date().getMonth() + 1 >= 4
-              ? new Date().getFullYear()
-              : new Date().getFullYear() - 1;
+          const year = fiscalYearStart();
           const earlier = `${year}-04-15`;
           await page.getByLabel('Vch Date', { exact: true }).fill(earlier);
           await pickSupplier(page, PARTIES.local.code);

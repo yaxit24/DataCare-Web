@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { businessToday } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import { rollbackMatrix } from '../faults.mjs';
 
@@ -455,10 +456,7 @@ export const salesOrder = {
         const { page } = await ctx.session();
         await openOrder(page);
         const date = await page.getByLabel('Order date', { exact: true }).inputValue();
-        const today = await page.evaluate(() => {
-          const d = new Date();
-          return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-        });
+        const today = businessToday();
         const item = await page.getByLabel('Item code 1', { exact: true }).inputValue();
         const advance = await page.getByLabel('Advance ₹', { exact: true }).inputValue();
         assert.deepEqual([date, item, advance.replace(/^0$/, '')], [today, '', '']);
@@ -469,6 +467,35 @@ export const salesOrder = {
       },
     ),
 
+    C(
+      'lookup.blank-customer-opens-help',
+      'T04',
+      'read-only',
+      'B127: tAcCode_KeyDown (TR_SALE_ORD.cs:10447-10482) looks the code up and opens the party help for a code not found, blank included; Esc closes it with nothing picked',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await openOrder(page);
+        const customer = page.getByLabel('Customer account', { exact: true });
+        await customer.fill('');
+        await customer.press('Enter');
+        const help = page.getByRole('dialog', { name: 'Customer account help' });
+        await help.waitFor();
+        assert.equal(await customer.inputValue(), '', 'a blank code picks nothing');
+        await page.keyboard.press('Escape');
+        await help.waitFor({ state: 'detached' });
+        assert.equal(await customer.inputValue(), '');
+        await page.waitForFunction(
+          (el) => document.activeElement === el,
+          await customer.elementHandle(),
+        );
+        return {
+          observation:
+            'blank Enter in Customer opened the party help; Esc closed it, the box still blank',
+          expected: { help: 'Customer account help', customer: '' },
+        };
+      },
+    ),
     C(
       'formula.whole-rupees',
       'T03',

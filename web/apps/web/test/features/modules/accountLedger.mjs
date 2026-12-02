@@ -1,6 +1,29 @@
 import assert from 'node:assert/strict';
 import { USERS } from '../fixtures/catalogue.mjs';
 import { SECOND_TENANT } from '../harness.mjs';
+import {
+  as,
+  C,
+  notApplicable,
+  exec,
+  button,
+  cleanCase,
+  seedAccount,
+  seedLeg,
+  FROM_2024,
+  TO_2024,
+  setDates,
+  openScreen,
+  withCase,
+  seedAlpha,
+  PRINT_FROM,
+  PRINT_TO,
+  seedPrintAccount,
+  drillIntoPrintAccount,
+  pressPrint,
+  printData,
+} from './accountLedgerShared.mjs';
+import { screenCases } from './accountLedgerScreenCases.mjs';
 
 /**
  * Feature: Reports → Ledger Report (desktop RP_LEDR, web /reports/account-ledger).
@@ -16,247 +39,6 @@ import { SECOND_TENANT } from '../harness.mjs';
  * sign split; :6989-7160 for running balances; :9877-10282 for FIFO ageing), seeded into AC_DATA/AC_MAST
  * directly because the report has no web writer.
  */
-const as = (user, slot) => ({
-  user,
-  slot,
-  get password() {
-    return process.env.FEATURE_E2E_PASSWORD;
-  },
-});
-const C = (id, group, kind, source, run, extra = {}) => ({
-  id: `account-ledger.${id}`,
-  group,
-  kind,
-  source,
-  applicable: true,
-  requiredEvidence:
-    kind === 'mutation'
-      ? ['browser', 'expected', 'database', 'downstream']
-      : kind === 'refusal'
-        ? ['browser', 'expected', 'database']
-        : kind === 'output'
-          ? ['browser', 'expected', 'output']
-          : ['browser', 'expected'],
-  run,
-  ...extra,
-});
-const notApplicable = (name, group, source, reason) => ({
-  ...C(`${name}.not-applicable`, group, 'read-only', source, async () => ({})),
-  applicable: false,
-  reason,
-});
-
-const ROUTE = '/reports/account-ledger';
-const exec = (ctx, sql, ...params) => ctx.owner.$executeRawUnsafe(sql, ctx.tenantId, ...params);
-const button = (page, name) => page.getByRole('button', { name, exact: true });
-
-/** Codes/names the cases own, so cleanup is exact. */
-const CODES = ['Z100', 'Z200', 'Z300', 'Z400', 'Z500', 'Z600'];
-
-async function cleanCase(ctx) {
-  await exec(
-    ctx,
-    `DELETE FROM "AC_DATA" WHERE tenant_id=$1 AND "AC_CODE" = ANY($2::text[])`,
-    CODES,
-  );
-  await exec(
-    ctx,
-    `DELETE FROM "AC_MAST" WHERE tenant_id=$1 AND "AC_CODE" = ANY($2::text[])`,
-    CODES,
-  );
-  await exec(ctx, `DELETE FROM "REMARK_DATA" WHERE tenant_id=$1 AND "VCH_NO" LIKE 'Z%'`);
-  await exec(
-    ctx,
-    `DELETE FROM "USER_SET" WHERE tenant_id=$1 AND "USER_NAME"=$2 AND "SUB_MENU"='Ledger Report'`,
-    USERS.printViewer.user,
-  );
-}
-
-async function seedAccount(ctx, code, name, extra = {}) {
-  await exec(
-    ctx,
-    `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GR","AC_CITY","AC_MOBILE")
-     VALUES($1,'01','01',$2,$3,$4,$5,$6)`,
-    code,
-    name,
-    extra.gr ?? 'DEBTOR',
-    extra.city ?? 'RAJKOT',
-    extra.mobile ?? '9000000009',
-  );
-}
-
-let seq = 0;
-async function seedLeg(ctx, code, o) {
-  seq += 1;
-  await exec(
-    ctx,
-    `INSERT INTO "AC_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","VCH_TYPE","VCH_DATE","LEDR_KEY",
-       "BOOK_NAME","AC_CODE","LD_CODE","CR_AMT","DR_AMT","IT_TYPE","SIGN","FINE_WT","ENTRY_TIME","DATA_TYPE")
-     VALUES($1,'01','01',$2,$3,$4,'SAL',$5::date,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15::timestamp,'A')`,
-    ctx.coYear ?? yearOf(),
-    o.book ?? 'SL',
-    o.vchNo,
-    o.date,
-    `${ctx.tenantId}-ZK${seq}`,
-    o.bookName ?? 'SALES',
-    code,
-    o.ldCode ?? null,
-    o.cr ?? 0,
-    o.dr ?? 0,
-    o.itType ?? null,
-    o.sign ?? null,
-    o.fine ?? null,
-    o.entry ?? `${o.date} 09:00:00`,
-  );
-}
-
-function yearOf() {
-  const now = new Date();
-  const start = now.getMonth() + 1 >= 4 ? now.getFullYear() : now.getFullYear() - 1;
-  return `${start}-${start + 1}`;
-}
-
-async function openScreen(page) {
-  await page.goto(ROUTE);
-  await page.getByRole('heading', { name: 'Ledger Report', exact: true }).waitFor();
-}
-
-async function withCase(ctx, fn) {
-  await cleanCase(ctx);
-  try {
-    return await fn();
-  } finally {
-    await cleanCase(ctx);
-  }
-}
-
-/** Scenario A account: money -40 -> Dr 40; gold +1.75 -> Cr; silver -6.25 -> Dr. */
-async function seedAlpha(ctx) {
-  await seedAccount(ctx, 'Z100', 'ZZ ALPHA');
-  await seedLeg(ctx, 'Z100', { vchNo: 'Z0001', date: '2024-04-01', cr: 100 });
-  await seedLeg(ctx, 'Z100', { vchNo: 'Z0002', date: '2024-04-02', dr: 140 });
-  await seedLeg(ctx, 'Z100', {
-    vchNo: 'Z0003',
-    date: '2024-04-03',
-    itType: 'G',
-    sign: '+',
-    fine: 2.5,
-  });
-  await seedLeg(ctx, 'Z100', {
-    vchNo: 'Z0004',
-    date: '2024-04-04',
-    itType: 'G',
-    sign: '-',
-    fine: 0.75,
-  });
-  await seedLeg(ctx, 'Z100', {
-    vchNo: 'Z0005',
-    date: '2024-04-05',
-    itType: 'S',
-    sign: '-',
-    fine: 6.25,
-  });
-}
-
-/**
- * WP-20 print account Z600 (cases.md output.gold-figures): opening before the from date CR 100, G+ 1.5, S+ 2.256;
- * 2024-05-10 DR 40 with G- 0.5; 2024-06-15 CR 60 with G+ 2.0 and S- 1.0.
- */
-const PRINT_FROM = '2024-04-01';
-const PRINT_TO = '2024-06-30';
-async function seedPrintAccount(ctx) {
-  await seedAccount(ctx, 'Z600', 'ZZ PRINT');
-  await seedLeg(ctx, 'Z600', {
-    vchNo: 'Z6001',
-    date: '2024-03-31',
-    cr: 100,
-    itType: 'G',
-    sign: '+',
-    fine: 1.5,
-  });
-  await seedLeg(ctx, 'Z600', {
-    vchNo: 'Z6002',
-    date: '2024-03-31',
-    itType: 'S',
-    sign: '+',
-    fine: 2.256,
-  });
-  await seedLeg(ctx, 'Z600', {
-    vchNo: 'Z6003',
-    date: '2024-05-10',
-    dr: 40,
-    itType: 'G',
-    sign: '-',
-    fine: 0.5,
-  });
-  await seedLeg(ctx, 'Z600', {
-    vchNo: 'Z6004',
-    date: '2024-06-15',
-    cr: 60,
-    itType: 'G',
-    sign: '+',
-    fine: 2.0,
-  });
-  await seedLeg(ctx, 'Z600', {
-    vchNo: 'Z6005',
-    date: '2024-06-15',
-    bookName: 'FINE JV',
-    itType: 'S',
-    sign: '-',
-    fine: 1.0,
-  });
-}
-
-/** Run the summary for the print dates and double-click Z600 into its detail drill-down. */
-async function drillIntoPrintAccount(page) {
-  await openScreen(page);
-  await page.locator('#al-from').fill(PRINT_FROM);
-  await page.locator('#al-to').fill(PRINT_TO);
-  await button(page, 'Run').click();
-  const row = page.locator('table.grid tbody tr', { hasText: 'ZZ PRINT' }).first();
-  await row.waitFor();
-  await row.dblclick();
-  await page.waitForFunction(() => document.querySelector('#al-view')?.value === 'detail');
-  await button(page, 'Gold').waitFor();
-}
-
-/** Click a print button, answer the layout question, and return the question and the PDF response. */
-async function pressPrint(page, name, answerYes) {
-  let question = null;
-  // The harness accepts every dialog by default; this print answers its own question, then restores it.
-  page.removeAllListeners('dialog');
-  page.on('dialog', (dialog) => {
-    question = dialog.message();
-    void (answerYes ? dialog.accept() : dialog.dismiss());
-  });
-  try {
-    const [response] = await Promise.all([
-      page.waitForResponse((r) =>
-        /\/api\/reports\/account-ledger\/[a-z-]+\/export\.pdf/.test(r.url()),
-      ),
-      button(page, name).click(),
-    ]);
-    return {
-      question,
-      url: response.url(),
-      status: response.status(),
-      type: response.headers()['content-type'] ?? '',
-    };
-  } finally {
-    page.removeAllListeners('dialog');
-    page.on('dialog', (dialog) => void dialog.accept());
-  }
-}
-
-/** The JSON behind a print: the same query the PDF used, from its data route. */
-async function printData(page, pdfUrl) {
-  const path = new URL(pdfUrl).pathname.replace('/export.pdf', '') + new URL(pdfUrl).search;
-  return page.evaluate(async (p) => {
-    const res = await fetch(p, { credentials: 'include' });
-    return { status: res.status, body: await res.json() };
-  }, path);
-}
-
 export const accountLedger = {
   feature: 'account-ledger',
   title: 'Reports → Ledger Report (RP_LEDR)',
@@ -265,12 +47,20 @@ export const accountLedger = {
     'web/apps/web/app/(app)/reports/account-ledger/page.tsx',
     'web/apps/web/app/(app)/reports/account-ledger/useAccountLedger.ts',
     'web/apps/web/app/(app)/reports/account-ledger/AccountLedgerGrid.tsx',
+    'web/apps/web/app/(app)/reports/account-ledger/types.ts',
     'web/apps/api/src/modules/reports/accountLedgerReport.ts',
+    'web/apps/api/src/modules/reports/accountLedgerQueries.ts',
+    'web/apps/api/src/modules/reports/accountLedgerShared.ts',
+    'web/apps/api/src/modules/reports/accountLedgerDefaults.ts',
+    'web/apps/api/src/modules/reports/accountLedgerDefaultsSql.ts',
+    'web/apps/api/src/modules/reports/ledgerZoom.ts',
     'web/apps/api/src/routes/accountLedger.ts',
     'web/apps/api/src/routes/ledgerFinePrints.ts',
     'web/apps/api/src/modules/reports/ledgerFinePrints.ts',
     'web/apps/api/src/modules/reports/ledgerFineSources.ts',
     'web/apps/web/test/features/modules/accountLedger.mjs',
+    'web/apps/web/test/features/modules/accountLedgerShared.mjs',
+    'web/apps/web/test/features/modules/accountLedgerScreenCases.mjs',
   ],
   fixtureManifest: { base: 'seedCompany; cases seed AC_DATA/AC_MAST/REMARK_DATA directly' },
   settingsManifest: { companySettings: 'catalogue defaults; no setting is changed' },
@@ -347,6 +137,8 @@ export const accountLedger = {
           await openScreen(page);
           await page.locator('#al-view').selectOption('detail');
           await page.getByLabel('Account', { exact: true }).fill('Z100');
+          // From opens on the year opening (U07); the legs are dated April 2024, so the period is typed.
+          await setDates(page, FROM_2024, TO_2024);
           await button(page, 'Run').click();
           await page.locator('table.grid tbody tr').first().waitFor();
           const count = await page.locator('table.grid tbody tr').count();
@@ -354,6 +146,7 @@ export const accountLedger = {
           return { observation: `detail drill shows ${count} rows`, expected: { atLeast: 5 } };
         }),
     ),
+    ...screenCases,
     C(
       'refuse.empty-account',
       'T06',

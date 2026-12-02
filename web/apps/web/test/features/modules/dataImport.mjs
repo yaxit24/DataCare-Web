@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { businessToday } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
 import { liteFixture } from '../fixtures/liteImport.mjs';
 import {
@@ -495,9 +496,9 @@ export const dataImport = {
               CO,
             )
           ).map((a) => a.c);
-          assert(
-            accounts.includes('00101') && accounts.includes('CASH') && !accounts.includes('00001'),
-          );
+          // The file's party comes, the web's system accounts stay (BANKCHRG: slot 3 of the bank books, B117), 00001 is gone.
+          assert(['00101', 'CASH', 'BANKCHRG'].every((code) => accounts.includes(code)));
+          assert(!accounts.includes('00001'));
           const [year] = await ctx.rows(
             `SELECT "OP_DATE" op FROM "YEAR_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2`,
             CO,
@@ -871,9 +872,7 @@ export const dataImport = {
         try {
           await importedCompany(ctx, 'journey');
           const s = await companySession(ctx, 'journey-sale');
-          const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(
-            new Date(),
-          );
+          const today = businessToday();
           const sale = await s.page.request.post('/api/sales', {
             data: {
               coBook: 'SL',
