@@ -68,6 +68,21 @@ export function decimalCellText(value: DecimalJs.Value, dp: number): string {
   return decimal.toFixed(dp, DecimalJs.ROUND_HALF_UP);
 }
 
+/**
+ * `decimalCellText` with the en-IN digit grouping the screens show amounts and weights in (engineering-standards section 6):
+ * the last three digits, then pairs, so 12345678.9 at 2 places reads `1,23,45,678.90`. It shows exactly `dp` places, rounds
+ * half away from zero on the exact decimal, and keeps the sign. `Intl` on a Number would round the binary double and, given
+ * only a minimum of fraction digits, print more places than the column holds.
+ */
+export function decimalCellTextIN(value: DecimalJs.Value, dp: number): string {
+  const text = decimalCellText(value, dp);
+  const negative = text.startsWith('-');
+  const [whole = '', places] = (negative ? text.slice(1) : text).split('.');
+  const head = whole.slice(0, -3);
+  const grouped = head ? `${head.replace(/\B(?=(\d{2})+(?!\d))/g, ',')},${whole.slice(-3)}` : whole;
+  return `${negative ? '-' : ''}${grouped}${places === undefined ? '' : `.${places}`}`;
+}
+
 /** Decimal-valued midpoint-to-even primitive for explicit source Math.Round sites. */
 export function roundHalfEvenDecimal(value: DecimalJs.Value, dp: number): DecimalJs {
   const decimal = new DecimalJs(value);

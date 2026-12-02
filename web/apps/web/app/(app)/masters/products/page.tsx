@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { del, get, post, put, ApiError } from '../../../../lib/api';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../components/FormKeys';
+import { MasterBanner } from '../MasterBanner';
 
 /**
  * Product master (desktop MS_PRODUCT with CurMast 'Product', Master → Product), laid out as its form spec
@@ -273,11 +274,7 @@ export default function ProductMasterPage() {
   return (
     <div ref={screenRef} onKeyDown={onScreenKeyDown}>
       <h1>Product</h1>
-      {msg && (
-        <div className={`msg ${msg.kind}`} role={msg.kind === 'err' ? 'alert' : 'status'}>
-          {msg.text}
-        </div>
-      )}
+      <MasterBanner msg={msg} dismiss={() => setMsg(null)} />
       {/* The desktop's tab order is the boxes, the buttons, then the search box and the list (MS_PRODUCT form spec);
           the grid areas draw the list on the left as the form does. */}
       <div

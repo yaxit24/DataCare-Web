@@ -16,6 +16,9 @@ import { FIXTURE_MANIFEST, PARTIES, USERS } from '../fixtures/catalogue.mjs';
  *   (silver), removes OP_DATA, OP_DETL and the legs, and says "Delete Success." (:2872-2879).
  *
  * - The bill grid saves to OP_DETL (:2724-2760); with bill rows the heads are their signed totals (MSG_TOT_FILL).
+ * - The opening list (MSG_AC_FILL :2274-2419) has Sr., AcGr, Account Name, Dr Balance and Cr Balance (the code is a hidden
+ *   column, :2338-2339), then a blank row, `Total :` and `Differenc :`, the difference under the smaller side; the first bill
+ *   row of a clean screen carries the day before the year opens (MSG_CLEAR :1656, CommPassAdd :1847).
  *
  * Every case uses E2EINT and removes its opening at the end, so other modules see the party unchanged.
  */
@@ -66,6 +69,10 @@ const settle = (page) =>
   page.evaluate(
     () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
   );
+
+/** A party's row of the opening list: the desktop hides the code column (MSG_AC :2338-2339), so the row carries it. */
+const listRow = (page, code = PARTY.code) =>
+  page.getByRole('region', { name: 'Opening list' }).locator(`tr[data-ac-code="${code}"]`);
 
 async function openScreen(page) {
   await page.goto('/txn/ac-opbl');
@@ -172,6 +179,7 @@ export const partyOpening = {
   inputs: [
     'web/apps/web/test/features/faults.mjs',
     'web/apps/web/app/(app)/txn/ac-opbl/page.tsx',
+    'web/apps/web/app/(app)/txn/ac-opbl/openingList.ts',
     'web/apps/web/app/(app)/txn/ac-opbl/BillGrid.tsx',
     'web/apps/web/app/(app)/txn/ac-opbl/bills.ts',
     'web/apps/web/app/(app)/txn/ac-opbl/billGridKeys.ts',
@@ -418,9 +426,7 @@ export const partyOpening = {
           ]);
           for (const l of posted)
             assert.equal(l.dt, l.expected, 'leg date is the day before the year opens');
-          const row = page
-            .getByRole('region', { name: 'Opening list' })
-            .locator('tr', { hasText: PARTY.code });
+          const row = listRow(page);
           await row.getByText('25,000.00', { exact: true }).waitFor();
           // The form clears after the save (CLEAR_DATA); the party's balance bar shows when the party is picked again.
           await pickParty(page, PARTY.code);
@@ -557,9 +563,8 @@ export const partyOpening = {
           ],
         );
         assert.ok(await page.getByRole('button', { name: 'Delete', exact: true }).isDisabled());
-        const region = page.getByRole('region', { name: 'Opening list' });
-        await region.locator('tr', { hasText: PARTY.code }).first().waitFor({ state: 'detached' });
-        const listed = await region.locator('tr', { hasText: PARTY.code }).count();
+        await listRow(page).first().waitFor({ state: 'detached' });
+        const listed = await listRow(page).count();
         assert.equal(listed, 0);
         return {
           observation: `removed; audit ${JSON.stringify(audit)}`,
@@ -983,16 +988,17 @@ export const partyOpening = {
       'output.list-by-type',
       'T16',
       'output',
-      'TR_AC_OPBL.cs:2299-2311: the opening list shows the chosen balance type with Cr and Dr columns',
+      'TR_AC_OPBL.cs:2299-2311: the opening list shows the chosen balance type, 2 decimals for the amount and 3 for the fine, under Dr Balance and Cr Balance (:2327-2388)',
       async (ctx) => {
         const { page } = await ctx.session();
         try {
           await enter(page, { amount: '700', gold: '1.25', goldSign: 'D', silver: '3' });
-          const region = page.getByRole('region', { name: 'Opening list' });
-          const cells = async () =>
-            (
-              await region.locator('tr', { hasText: PARTY.code }).locator('td').allInnerTexts()
-            ).slice(1);
+          const [{ gr }] = await ctx.rows(
+            `SELECT coalesce("AC_GR",'') gr FROM "AC_MAST" WHERE tenant_id=$1 AND "AC_CODE"=$2`,
+            PARTY.code,
+          );
+          // Sr. is dropped: AcGr, Account Name, Dr Balance, Cr Balance.
+          const cells = async () => (await listRow(page).locator('td').allInnerTexts()).slice(1);
           // The list re-renders after its response arrives: wait for the row to change before reading it.
           const cellsAfter = async (previous) => {
             const deadline = Date.now() + 5000;
@@ -1003,7 +1009,7 @@ export const partyOpening = {
             }
             return current;
           };
-          await region.locator('tr', { hasText: PARTY.code }).waitFor();
+          await listRow(page).waitFor();
           const amount = await cells();
           await Promise.all([
             page.waitForResponse(
@@ -1019,9 +1025,9 @@ export const partyOpening = {
             page.getByLabel('Balance Type', { exact: true }).selectOption('silver'),
           ]);
           const silver = await cellsAfter(gold);
-          assert.deepEqual(amount, [PARTY.code, PARTY.name, '700.00', '']);
-          assert.deepEqual(gold, [PARTY.code, PARTY.name, '', '1.250']);
-          assert.deepEqual(silver, [PARTY.code, PARTY.name, '3.000', '']);
+          assert.deepEqual(amount, [gr, PARTY.name, '', '700.00']);
+          assert.deepEqual(gold, [gr, PARTY.name, '1.250', '']);
+          assert.deepEqual(silver, [gr, PARTY.name, '', '3.000']);
           const text = `amount ${amount.join('|')}; gold ${gold.join('|')}; silver ${silver.join('|')}`;
           return {
             observation: text,
@@ -1031,6 +1037,116 @@ export const partyOpening = {
         } finally {
           await removeOpening(page);
         }
+      },
+    ),
+    C(
+      'output.list-total-and-difference',
+      'T16',
+      'output',
+      'MSG_AC_FILL (TR_AC_OPBL.cs:2274-2419): the opening list has Sr., AcGr, Account Name, Dr Balance and Cr Balance (:2327-2339, the code is a hidden column), then a blank row, `Total :` and `Differenc :`, the difference under the smaller side (:2392-2417); the rows are numbered by the grid, the added ones too (MSG_AC_RowPrePaint :3230-3236) (U207, C5-15)',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        try {
+          await enter(page, { amount: '700', gold: '1.25', goldSign: 'D', silver: '3' });
+          const [{ gr }] = await ctx.rows(
+            `SELECT coalesce("AC_GR",'') gr FROM "AC_MAST" WHERE tenant_id=$1 AND "AC_CODE"=$2`,
+            PARTY.code,
+          );
+          await listRow(page).waitFor();
+          const table = page.getByTestId('opening-list');
+          const headers = (await table.locator('thead th').allInnerTexts()).map((t) => t.trim());
+          assert.deepEqual(headers, ['Sr.', 'AcGr', 'Account Name', 'Dr Balance', 'Cr Balance']);
+          const read = async () =>
+            table.locator('tbody tr').evaluateAll((trs) =>
+              trs.map((tr) => ({
+                kind: tr.dataset.kind,
+                code: tr.dataset.acCode ?? null,
+                cells: [...tr.querySelectorAll('td')].map((td) => td.textContent.trim()),
+              })),
+            );
+          const rows = await read();
+          const parties = rows.filter((r) => r.kind === 'party');
+          const tail = rows.slice(parties.length);
+          assert.deepEqual(
+            tail.map((r) => r.kind),
+            ['blank', 'total', 'difference'],
+            'a blank row, Total : and Differenc : follow the parties',
+          );
+          assert.deepEqual(
+            rows.map((r) => r.cells[0]),
+            rows.map((_, i) => String(i + 1)),
+            'every row is numbered, the added ones too',
+          );
+          const mine = parties.find((r) => r.code === PARTY.code);
+          assert.deepEqual(mine.cells.slice(1), [gr, PARTY.name, '', '700.00']);
+          assert.deepEqual(
+            tail[0].cells.slice(1),
+            ['', '', '', ''],
+            'the blank row shows only its number',
+          );
+          const money = (text) => Number(text.replace(/,/g, '') || 0);
+          const two = (v) => Math.round(v * 100) / 100;
+          const show = (v) => (v ? v.toLocaleString('en-IN', { minimumFractionDigits: 2 }) : '');
+          const dr = two(parties.reduce((t, r) => t + money(r.cells[3]), 0));
+          const cr = two(parties.reduce((t, r) => t + money(r.cells[4]), 0));
+          assert.deepEqual(tail[1].cells.slice(1), ['', 'Total :', show(dr), show(cr)]);
+          // The difference is the amount that would make the sides equal: it stands under the smaller one.
+          const gap = two(dr - cr);
+          assert.deepEqual(tail[2].cells.slice(1), [
+            '',
+            'Differenc :',
+            gap < 0 ? show(-gap) : '',
+            gap > 0 ? show(gap) : '',
+          ]);
+          // The added rows open nothing; a party's row still does (lookup.opening-list-row).
+          assert.equal(
+            await table.locator('tbody tr[data-kind="total"]').evaluate((tr) => tr.style.cursor),
+            '',
+          );
+          const text = JSON.stringify({
+            headers,
+            parties: parties.length,
+            total: tail[1].cells,
+            difference: tail[2].cells,
+          });
+          return {
+            observation: text,
+            expected:
+              'Sr. / AcGr / Account Name / Dr Balance / Cr Balance, then blank, Total :, Differenc :',
+            output: Buffer.from(text),
+          };
+        } finally {
+          await removeOpening(page);
+        }
+      },
+    ),
+    C(
+      'entry.first-bill-row-date',
+      'T01',
+      'read-only',
+      "MSG_CLEAR (TR_AC_OPBL.cs:1656) and CommPassAdd (:1847) give the bill grid's first row the day before the year starts, the date a loaded opening's rows show, so VchDate of row 1 is not blank on a clean screen nor after a party with no opening is chosen (U207, C5-15)",
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const year = (await (await page.request.get('/api/me')).json()).coYear;
+        const [{ expected }] = await ctx.rows(
+          `SELECT (y."OP_DATE"::date - 1)::text expected FROM "YEAR_MAST" y WHERE y.tenant_id=$1 AND y."CO_CODE"='01' AND y."CO_YEAR"=$2`,
+          year,
+        );
+        assert.match(expected, /^\d{4}-\d{2}-\d{2}$/);
+        await openScreen(page);
+        const date = page.getByLabel('VchDate row 1', { exact: true });
+        await page.waitForFunction(
+          (want) => document.querySelector('[aria-label="VchDate row 1"]')?.value === want,
+          expected,
+        );
+        await pickParty(page, PARTY.code);
+        assert.equal(await date.inputValue(), expected, 'a party with no opening keeps it');
+        return {
+          observation: `VchDate of row 1 is ${expected} on a clean screen and after ${PARTY.code} was chosen`,
+          expected,
+        };
       },
     ),
     C(
@@ -1075,12 +1191,15 @@ export const partyOpening = {
           await page.goto('/txn/receipt');
           const party = page.getByLabel('Party account', { exact: true });
           await party.waitFor();
+          // The balance is read 300 ms after the code stops changing (PartyBalance, G182), which a slow lookup can outlast:
+          // the wait starts before the code is typed, so that read is not missed.
+          const balanceRead = page.waitForResponse((r) =>
+            isApi(r, 'GET', `/party/${PARTY.code}/balance`),
+          );
           await party.fill(PARTY.code);
           await party.locator('xpath=..').getByText(PARTY.code, { exact: true }).first().waitFor();
-          await Promise.all([
-            page.waitForResponse((r) => isApi(r, 'GET', `/party/${PARTY.code}/balance`)),
-            party.press('Enter'),
-          ]);
+          await party.press('Enter');
+          await balanceRead;
           const balance = await balanceText(ctx);
           await page.getByText(balance, { exact: true }).waitFor();
           return {
@@ -1196,9 +1315,7 @@ export const partyOpening = {
         await page.setViewportSize({ width: 1366, height: 768 });
         try {
           await enter(page, { amount: '650', sign: 'D' });
-          const row = page
-            .getByRole('region', { name: 'Opening list' })
-            .locator('tr', { hasText: PARTY.code });
+          const row = listRow(page);
           const [response] = await Promise.all([
             page.waitForResponse((r) => isApi(r, 'GET', `/ac-opbl/${PARTY.code}`)),
             row.click(),
@@ -1296,9 +1413,7 @@ export const partyOpening = {
             bills.map((b) => [b.vch, b.bill, b.amt, b.sg]),
             [['00041', 'B41', 4100, 'D']],
           );
-          const listed = page
-            .getByRole('region', { name: 'Opening list' })
-            .locator('tr', { hasText: PARTY.code });
+          const listed = listRow(page);
           await listed.getByText('4,100.00', { exact: true }).waitFor();
           await pickParty(page, PARTY.code);
           assert.equal(await cell('VchNo', 1).inputValue(), '00041');
@@ -1482,9 +1597,7 @@ export const partyOpening = {
           await openScreen(page);
           await pickParty(page, PARTY.code);
           const code = page.getByLabel('Party Code', { exact: true });
-          const row = page
-            .getByRole('region', { name: 'Opening list' })
-            .locator('tr', { hasText: OTHER });
+          const row = listRow(page, OTHER);
           await row.waitFor();
           // A's opening is loaded and its code locked, so a row of the opening list is the way to ask for B.
           const fault = await withReadFault(ctx, 'OP_DATA', async () => {
