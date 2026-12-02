@@ -207,9 +207,10 @@ describe('route policy registry', () => {
     // Data Refresh undo of an applied run (WP-D3) adds POST /utilities/data-refresh/runs/:runId/undo: 864.
     // The Stock and Old Field checks are read over GET /utilities/data-refresh/checks/:id, which writes nothing: 865.
     // WP-V2F adds the Fine Jv F1 list GET /fine-jv/list (TR_CONTRA.cs:3135-3156, B109): 866.
-    // WP-T5 (B17) adds the Hallmark Sale cheque/card/scheme account help GET /sales/settlement-accounts: 867.
-    expect(routes).toHaveLength(867);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(867);
+    // WP-C1F adds Year Create's opening values GET /years/defaults (MS_YEAR.cs:993-1055, U124): 867.
+    // WP-T5 (B17) adds the Hallmark Sale cheque/card/scheme account help GET /sales/settlement-accounts: 868.
+    expect(routes).toHaveLength(868);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(868);
 
     const policies = routes.map((route) => ({
       ...route,

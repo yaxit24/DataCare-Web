@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { CrmRouteHelpers } from './crm.js';
+import { requestedRows } from '../modules/masters/lookup.js';
 import { autoItemGrid, autoItemGroups, saveAutoItems } from '../modules/masters/autoItem.js';
 
 /** The rights row of the screen and its routes (routePolicy 'Masters/Auto Item', desktop SUB_MENU 'AutoItem'). */
@@ -42,7 +43,7 @@ export function registerAutoItemRoutes(
     if (!guard(req, reply, 'view')) return;
     const q = query(req);
     return run(reply, 200, () =>
-      autoItemGroups(prisma, scope(req), String(q.q ?? ''), Number(q.limit) || 20),
+      autoItemGroups(prisma, scope(req), String(q.q ?? ''), requestedRows(q)),
     );
   });
   app.post('/masters/auto-item', auth as any, async (req, reply) => {

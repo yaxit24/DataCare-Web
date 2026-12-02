@@ -1,4 +1,5 @@
 import { notCarriedOpening } from '../shared/carriedOpening.js';
+import { partyAccountCodesSql } from '../shared/partyAccounts.js';
 import { round, PRECISION } from '@datacare/core';
 
 /**
@@ -262,13 +263,25 @@ export function acDataScope(
 ): string {
   const parts: string[] = [];
   params.push(s.coCode);
-  parts.push(`${alias}."CO_CODE"=$${params.length}`);
+  const coIdx = params.length;
+  parts.push(`${alias}."CO_CODE"=$${coIdx}`);
   if (s.lcCode) {
     params.push(s.lcCode);
     parts.push(`${alias}."LC_CODE"=$${params.length}`);
   }
   // The ledger reads every year, so a carried opening (Balance TrFr / Year-End Close) would repeat history.
   parts.push(notCarriedOpening(alias));
+  // B126: a new year starts the accounts Balance TrFr does not carry at zero. The desktop carries the parties only
+  // (AC_MAIN_GR < '3', BtmSchm.cs:2768-2786) and a new year's database holds that year's AC_DATA alone (MS_YEAR.cs:1403-1406),
+  // so of an income or expense account only the session year counts; a party keeps its history. A row of no year
+  // (legacy data) is kept, as before. The party set is read once and hashed, not tested row by row.
+  if (s.coYear) {
+    params.push(s.coYear);
+    parts.push(
+      `(${alias}."CO_YEAR"=$${params.length} OR NULLIF(btrim(${alias}."CO_YEAR"),'') IS NULL` +
+        ` OR ${alias}."AC_CODE" IN (${partyAccountCodesSql(`$${coIdx}`)}))`,
+    );
+  }
   // DATA_TYPE: the desktop omits the filter only for type 'C' (RP_LEDR.cs:6408). Otherwise filter exactly.
   if (q.dataType && q.dataType !== 'C') {
     params.push(q.dataType);

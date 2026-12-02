@@ -65,3 +65,40 @@ export function fiscalYearDates(input: FiscalYearInput): FiscalYearDates {
     return { error: `closing date ${clDate} must be after opening date ${opDate}` };
   return { opDate, clDate, yearMonth };
 }
+
+/** What the Year Create form opens with: the code, the two dates (ISO) and the start month ('MM'). */
+export interface YearCreateDefaults {
+  coYear: string;
+  opDate: string;
+  clDate: string;
+  yearMonth: string;
+}
+
+/**
+ * The values Year Create opens with (MS_YEAR_Load → CLEAR_DATA → BtnCancel_Click, MS_YEAR.cs:883, :917-919, :993-1055):
+ * the financial year that contains `today`. A standard company (:1033-1048) takes April to December as
+ * `yyyy-(yyyy+1)` and January to March as `(yyyy-1)-yyyy`, opening on 01/04 of the first year and closing on 31/03 of
+ * the second, start month "04". An alternate-year company (MsAlterYear = Y, :1010-1025) starts on the 1st of today's
+ * month: the code follows the same split, the opening date is `01/MM/<second year>` for January to March and
+ * `01/MM/<first year>` otherwise, and the closing date is the 1st of that month a year later, as the source writes it.
+ *
+ * `today` is a calendar day (month 1-12) so the kernel needs no clock or time zone.
+ */
+export function yearCreateDefaults(
+  today: { year: number; month: number },
+  alternateYear = false,
+): YearCreateDefaults {
+  const { year, month } = today;
+  const monthText = String(month).padStart(2, '0');
+  const first = month > 3 && month <= 12 ? year : year - 1;
+  const coYear = `${first}-${first + 1}`;
+  if (!alternateYear)
+    return { coYear, opDate: `${first}-04-01`, clDate: `${first + 1}-03-31`, yearMonth: '04' };
+  const opening = month > 3 && month <= 12 ? first : first + 1;
+  return {
+    coYear,
+    opDate: `${opening}-${monthText}-01`,
+    clDate: `${opening + 1}-${monthText}-01`,
+    yearMonth: monthText,
+  };
+}

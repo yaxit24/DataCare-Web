@@ -2,8 +2,14 @@ import { toIsoDate } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
 import { barTagAvailableSql } from '../shared/stockSql.js';
 
-/** Lookup sources: master table + code/name columns for type-ahead pickers (LookupPicker UI). */
-const SOURCES: Record<string, { table: string; code: string; name: string; extra?: string[] }> = {
+/**
+ * Lookup sources: master table + code/name columns for type-ahead pickers (LookupPicker UI). `help` is the ORDER BY of
+ * the desktop help query over the same table (the F1 help, `help=Y`); the type-ahead orders by code.
+ */
+const SOURCES: Record<
+  string,
+  { table: string; code: string; name: string; extra?: string[]; help?: string[] }
+> = {
   accounts: {
     table: 'AC_MAST',
     code: 'AC_CODE',
@@ -16,13 +22,31 @@ const SOURCES: Record<string, { table: string; code: string; name: string; extra
     name: 'AC_NAME',
     extra: ['AC_GST_TYPE', 'AC_CITY', 'AC_MOBILE', 'AC_STATE'],
   },
+  // The item help is itemHelpTx.
   items: { table: 'ITEM_MAST', code: 'IT_CODE', name: 'IT_NAME', extra: ['IT_TYPE', 'RATE_TYPE'] },
-  groups: { table: 'GROUP_MAST', code: 'GR_CODE', name: 'GR_NAME' },
+  // MS_ITEM.cs:3410 (GrNameL, GrCodeL, TypeL, TradTypeL; ORDER BY GR_NAME).
+  groups: {
+    table: 'GROUP_MAST',
+    code: 'GR_CODE',
+    name: 'GR_NAME',
+    extra: ['GR_TYPE', 'TRAD_TYPE'],
+    help: ['GR_NAME'],
+  },
   'ac-groups': { table: 'AC_GROUP', code: 'AC_GR', name: 'AC_GR_NAME', extra: ['AC_MAIN_GR'] },
-  products: { table: 'PRODUCT_MAST', code: 'PR_CODE', name: 'PR_NAME' },
+  // MS_ITEM.cs:3094 (ORDER BY PR_NAME).
+  products: { table: 'PRODUCT_MAST', code: 'PR_CODE', name: 'PR_NAME', help: ['PR_NAME'] },
   // Purchase Rpt's lc Code help (RP_ALL.cs:7680-7717 reads LOCT_MAST).
   locations: { table: 'LOCT_MAST', code: 'LC_CODE', name: 'LC_NAME' },
-  employees: { table: 'EMP_MAST', code: 'EMP_CODE', name: 'EMP_NAME' },
+  // TR_CASH.cs:3612 (ORDER BY EMP_NAME).
+  employees: { table: 'EMP_MAST', code: 'EMP_CODE', name: 'EMP_NAME', help: ['EMP_NAME'] },
+  // The labour code of Item Stock Limits (MS_STK_LIMIT.cs:1326-1335: LbrCodeL, CategoryL, LbrValueR by category, code).
+  labour: {
+    table: 'LBR_MAST',
+    code: 'LBR_CODE',
+    name: 'LBR_CATG',
+    extra: ['LBR_VAL'],
+    help: ['LBR_CATG', 'LBR_CODE'],
+  },
   designs: { table: 'DESIGN_MAST', code: 'DESIGN_NO', name: 'DESIGN_NO' },
   /**
    * Diamond / stone master, for the `*_IDTL` sub-detail grids' `DM_CODE` column.
@@ -37,6 +61,8 @@ const SOURCES: Record<string, { table: string; code: string; name: string; extra
     code: 'DM_CODE',
     name: 'DM_NAME',
     extra: ['DM_COLOR', 'DM_SHAPE', 'DM_CLARITY', 'SL_RATE', 'PR_RATE'],
+    // TR_PURC.cs:5742 (ORDER BY A.DM_NAME).
+    help: ['DM_NAME'],
   },
   tags: {
     table: 'BAR_DETL',
@@ -58,6 +84,8 @@ const SOURCES: Record<string, { table: string; code: string; name: string; extra
     code: 'CO_BOOK',
     name: 'BOOK_NAME',
     extra: ['BOOK_TYPE', 'BOOK_INOUT', 'BOOK_VCH_TYPE'],
+    // UT_TAG_PRINT.cs:5454 (ORDER BY B.BOOK_NAME).
+    help: ['BOOK_NAME'],
   },
 };
 
@@ -65,11 +93,115 @@ const q = (id: string): string => '"' + id.replace(/[^A-Za-z0-9_]/g, '') + '"';
 const text = (v: unknown): string => String(v ?? '').trim();
 const num = (v: unknown): number => Number(v ?? 0);
 
+/**
+ * U125: the rows a lookup request asks for. The F1 help of a code box (`help=Y`) asks for every row, as the desktop help
+ * lists its whole query (TR_PURC.cs:14632-14657, MS_ITEM.cs:3094-3100, MS_HELP.cs:1745-1852): null, no LIMIT. Any other
+ * request (the type-ahead 20, a report selector 50) asks for `limit`, the caller's fallback when it is missing.
+ */
+export function requestedRows(
+  query: { help?: unknown; limit?: unknown },
+  fallback = 20,
+): number | null {
+  if (query.help === 'Y') return null;
+  return Number(query.limit) || fallback;
+}
+
+/**
+ * The LIMIT of a lookup query: null (every row) for the help; otherwise a whole positive count up to `max` (a negative
+ * LIMIT is a SQL error), `fallback` when the count is missing or not a number.
+ */
+export function lookupRowLimit(limit: unknown, max = 50, fallback = 20): number | null {
+  if (limit === null) return null;
+  const n = Math.trunc(Number(limit));
+  return Number.isFinite(n) && n > 0 ? Math.min(n, max) : fallback;
+}
+
 export interface LookupOptions {
   lcCode?: string;
   coYear?: string;
   acCode?: string;
   itType?: string;
+  /** The F1 help (`help=Y`): the desktop help query, every row in its ORDER BY. */
+  help?: boolean;
+}
+
+/** CO_SET_NEW.BRANCH_ALL_AC_SHOW, the desktop's MsAllBranchAcShow (MS_OPNCOMP.cs:997); a missing row is blank, not 'Y'. */
+async function allBranchAccountsTx(tx: any, coCode: string): Promise<boolean> {
+  const rows: any[] = await tx.$queryRawUnsafe(
+    `SELECT "BRANCH_ALL_AC_SHOW" FROM "CO_SET_NEW" WHERE "CO_CODE"=$1 LIMIT 1`,
+    coCode,
+  );
+  return text(rows[0]?.BRANCH_ALL_AC_SHOW) === 'Y';
+}
+
+/**
+ * The party help of the voucher screens (tAcCode_KeyDown, TR_PURC.cs:14632-14657; TR_CASH.cs:2227-2249 and
+ * TR_SALE_ORD.cs:10460-10480 are the same query): AcName, AcCode, Group (the group's name), Area, Address, City and
+ * Mobile of the accounts in scope. With BRANCH_ALL_AC_SHOW every account of the company by location and name; at a
+ * location other than 00 the company's codes below 100 and the location's codes from 200, by name; at 00 the location's
+ * accounts, by name. A code that is not a number, which the desktop's CAST cannot read, is listed at its own location, as
+ * the Party master's list does (partyMaster.ts). The rows also carry the type-ahead's fields, so a pick fills the screen
+ * as a typed code does.
+ */
+async function partyHelpTx(
+  tx: any,
+  coCode: string,
+  lcCode: string,
+): Promise<Record<string, unknown>[]> {
+  const allBranch = await allBranchAccountsTx(tx, coCode);
+  const code = `btrim(a."AC_CODE")`;
+  const scope = allBranch
+    ? ''
+    : lcCode === '00'
+      ? `AND a."LC_CODE"=$2`
+      : `AND CASE WHEN ${code} ~ '^[0-9]+$'
+               THEN ${code}::numeric < 100 OR (a."LC_CODE"=$2 AND ${code}::numeric >= 200)
+               ELSE a."LC_CODE"=$2 END`;
+  const rows: any[] = await tx.$queryRawUnsafe(
+    `SELECT a."AC_CODE",a."AC_NAME",a."AC_GST_TYPE",a."AC_CITY",a."AC_MOBILE",a."AC_STATE",a."AC_AREA",a."AC_ADD1",
+            (SELECT g."AC_GR_NAME" FROM "AC_GROUP" g
+              WHERE g.tenant_id=a.tenant_id AND g."CO_CODE"=a."CO_CODE" AND g."AC_GR"=a."AC_GR"
+              ORDER BY g.row_id LIMIT 1) AS "AC_GR_NAME"
+       FROM "AC_MAST" a
+      WHERE a."CO_CODE"=$1 ${scope}
+      ORDER BY ${allBranch ? 'a."LC_CODE",' : ''}a."AC_NAME",a.row_id`,
+    ...(allBranch ? [coCode] : [coCode, lcCode]),
+  );
+  return rows.map((r) => ({
+    code: r.AC_CODE,
+    name: r.AC_NAME,
+    AC_GST_TYPE: r.AC_GST_TYPE,
+    AC_CITY: r.AC_CITY,
+    AC_MOBILE: r.AC_MOBILE,
+    AC_STATE: r.AC_STATE,
+    group: text(r.AC_GR_NAME),
+    area: text(r.AC_AREA),
+    address: text(r.AC_ADD1),
+  }));
+}
+
+/**
+ * The voucher grids' item help (TEXT_ENTRY_KeyDown, TR_PURC.cs:10463-10471): ItemNameL, ItCodeL and GroupL, the item's
+ * group name, of every item of the company by name. The rows also carry the type-ahead's fields.
+ */
+async function itemHelpTx(tx: any, coCode: string): Promise<Record<string, unknown>[]> {
+  const rows: any[] = await tx.$queryRawUnsafe(
+    `SELECT i."IT_CODE",i."IT_NAME",i."IT_TYPE",i."RATE_TYPE",
+            (SELECT g."GR_NAME" FROM "GROUP_MAST" g
+              WHERE g.tenant_id=i.tenant_id AND g."CO_CODE"=i."CO_CODE" AND g."GR_CODE"=i."GR_CODE"
+              ORDER BY g.row_id LIMIT 1) AS "GR_NAME"
+       FROM "ITEM_MAST" i
+      WHERE i."CO_CODE"=$1
+      ORDER BY i."IT_NAME",i."IT_CODE"`,
+    coCode,
+  );
+  return rows.map((r) => ({
+    code: r.IT_CODE,
+    name: r.IT_NAME,
+    IT_TYPE: r.IT_TYPE,
+    RATE_TYPE: r.RATE_TYPE,
+    group: text(r.GR_NAME),
+  }));
 }
 
 function serialText(v: unknown): string {
@@ -93,10 +225,10 @@ export async function lookupBullionBookings(
   tenantId: string,
   term: string,
   coCode: string,
-  limit = 20,
+  limit: number | null = 20,
   options: LookupOptions = {},
 ): Promise<Record<string, unknown>[]> {
-  const n = Math.min(Number(limit) || 20, 50);
+  const n = lookupRowLimit(limit) ?? 'ALL';
   const find = `%${text(term)}%`;
   const lcCode = text(options.lcCode);
   const coYear = text(options.coYear);
@@ -193,10 +325,10 @@ export async function lookupAvailableTags(
   tenantId: string,
   term: string,
   coCode: string,
-  limit = 20,
+  limit: number | null = 20,
   options: LookupOptions = {},
 ): Promise<Record<string, unknown>[]> {
-  const n = Math.min(Number(limit) || 20, 50);
+  const n = lookupRowLimit(limit) ?? 'ALL';
   const find = `%${text(term)}%`;
   const lcCode = text(options.lcCode);
   return withTxBudget(prisma, tenantId, 'read', async (tx: any) => {
@@ -369,14 +501,17 @@ export async function lookupAvailableTags(
   });
 }
 
-/** Search a master by code or name (case-insensitive, prefix-weighted), scoped to the company. */
+/**
+ * Search a master by code or name (case-insensitive), scoped to the company: the type-ahead, by code. With `help`, the
+ * desktop help query instead: every row in its ORDER BY (the party help: partyHelpTx).
+ */
 export async function lookup(
   prisma: any,
   tenantId: string,
   entity: string,
   term: string,
   coCode: string,
-  limit = 20,
+  limit: number | null = 20,
   options: LookupOptions = {},
 ): Promise<Record<string, unknown>[]> {
   if (entity === 'bullion-bookings') {
@@ -387,7 +522,15 @@ export async function lookup(
   }
   const s = SOURCES[entity];
   if (!s) return [];
-  const n = Math.min(Number(limit) || 20, 50);
+  const help = options.help === true;
+  if (help && (entity === 'accounts' || entity === 'customers'))
+    return withTxBudget(prisma, tenantId, 'read', (tx: any) =>
+      partyHelpTx(tx, coCode, text(options.lcCode)),
+    );
+  if (help && entity === 'items')
+    return withTxBudget(prisma, tenantId, 'read', (tx: any) => itemHelpTx(tx, coCode));
+  const n = help ? 'ALL' : (lookupRowLimit(limit) ?? 'ALL');
+  const order = (help ? (s.help ?? [s.code]) : [s.code]).map(q).join(',');
   const t = `%${(term || '').trim()}%`;
   const cols = [s.code, s.name, ...(s.extra ?? [])].filter((c, i, a) => a.indexOf(c) === i);
   const sel = cols.map((c) => `${q(c)}`).join(',');
@@ -404,7 +547,7 @@ export async function lookup(
     const params: unknown[] = hasCo ? [t, t, coCode] : [t, t];
     const rows: Record<string, unknown>[] = await tx.$queryRawUnsafe(
       `SELECT DISTINCT ${sel} FROM ${q(s.table)} WHERE ${coClause}(${q(s.code)}::text ILIKE $1 OR ${q(s.name)}::text ILIKE $2)
-       ORDER BY ${q(s.code)} LIMIT ${n}`,
+       ORDER BY ${order} LIMIT ${n}`,
       ...params,
     );
     return rows.map((r) => ({

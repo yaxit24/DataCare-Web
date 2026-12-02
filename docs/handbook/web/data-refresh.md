@@ -2,7 +2,7 @@
 
 ## Milestone state
 
-Company → Data Refresh remains **PARTIAL**. PR-1 exposes the six operator-visible `MS_UPDATE` actions in desktop tab order and implements Approval Adj as a complete writer; Account adds check-and-repair for the Contra, Fine Jv and Cash/Bank families (below). WP-D3 adds a **partial Stock check by area** (MAIN_STOCK, twelve areas, 13 of the desktop's 74 builders; it names what it does not check and writes nothing), the statement-by-statement **Old Field sorting** (424 of its statements are reported as not checked against the data), and **undo of an applied run** (Account families, Approval Adj and Field Update); every text the operator reads on the Data Refresh and Data Backup screens is plain wording (U103). Desktop-match coverage remains 0% because no case has run on the original Windows desktop.
+Company → Data Refresh remains **PARTIAL**. PR-1 exposes the six operator-visible `MS_UPDATE` actions in desktop tab order and implements Approval Adj as a complete writer; Account adds check-and-repair for the Contra, Fine Jv, Cash/Bank, Purchase and Sales families and a check for Purchase Return and Sales Return (below). WP-D3 adds a **partial Stock check by area** (MAIN_STOCK, twelve areas, 13 of the desktop's 74 builders; it names what it does not check and writes nothing), the statement-by-statement **Old Field sorting** (424 of its statements are reported as not checked against the data), and **undo of an applied run** (Account families, Approval Adj and Field Update); every text the operator reads on the Data Refresh and Data Backup screens is plain wording (U103). Desktop-match coverage remains 0% because no case has run on the original Windows desktop.
 
 The web deliberately uses preview-first, audited, idempotent execution. A preview of a repair writes no business row, but it appends a `data_repair_run` audit row, so it is not literally read-only. The two pure checks (Stock, Old Field) have nothing to apply, so their preview records nothing: they are read over `GET /utilities/data-refresh/checks/:id`, which is not an audited mutation either, and leave every row of the tenant as it was. Apply re-derives the candidate set under the repair lock and writes the business changes plus the applied audit record in one transaction.
 
@@ -58,13 +58,35 @@ Families and their state (`ACCOUNT_REFRESH_VERIFIED` in `web/apps/api/src/module
 | Contra    | `data-refresh-account-contra`    | `contraPostInput` (Contra_Ledr `Ac_Ledr.cs:840-848`, Contra_Rojmel `Ac_Rojmel.cs:336-340`)                             | yes   | yes                   |
 | Fine Jv   | `data-refresh-account-fine-jv`   | `fineJvPostInput` (Contra_Ledr `Ac_Ledr.cs:846-848`, Contra_Rojmel `Ac_Rojmel.cs:342-344`)                             | yes   | yes                   |
 | Cash/Bank | `data-refresh-account-cash-bank` | `cashBankPostInput` (Cash_Ledr / Bank_Ledr `Ac_Ledr.cs:565-610`, Cash_Rojmel / Bank_Rojmel `Ac_Rojmel.cs:179-219`)     | yes   | yes                   |
-| Purchase  | `data-refresh-account-purchase`  | `purchasePostInput` (Purc_Ledr `Ac_Ledr.cs:377-476`, Purc_Rojmel `Ac_Rojmel.cs:115-177`, Purc_GST `Ac_Tax.cs:111-132`) | yes   | **no — preview only** |
-| Sales     | `data-refresh-account-sales`     | `salePostInput` (Sales_Ledr `Ac_Ledr.cs:61-172`, Sales_Rojmel `Ac_Rojmel.cs:61-113`, Sales_GST `Ac_Tax.cs:92-98`)      | yes   | **no — preview only** |
+| Purchase  | `data-refresh-account-purchase`  | `purchasePostInput` (Purc_Ledr `Ac_Ledr.cs:377-476`, Purc_Rojmel `Ac_Rojmel.cs:115-177`, Purc_GST `Ac_Tax.cs:111-132`) | yes   | yes (G46)             |
+| Sales     | `data-refresh-account-sales`     | `salePostInput` (Sales_Ledr `Ac_Ledr.cs:61-172`, Sales_Rojmel `Ac_Rojmel.cs:61-113`, Sales_GST `Ac_Tax.cs:92-98`)      | yes   | yes (G46, D10)        |
+| Purchase Return | `data-refresh-account-purchase-return` | the return writer's `buildPurchaseReturnLedger`, `buildExpenseLegs`, `receiptLegs`, `buildPurchaseReturnRojmel`, `gstTaxRows` (desktop: Purc_Rtn_Ledr `Ac_Ledr.cs:481-564`, Purc_Rtn_Rojmel `Ac_Rojmel.cs:763-796`, Purc_Rtn_GST `Ac_Tax.cs:229-250`) | yes | **no — preview only** |
+| Sales Return | `data-refresh-account-sales-return` | the return writer's `buildReturnLedger`, `buildIncomeLegs`, `payoutLegs`, `buildSaleRojmel`, `gstTaxRows` (desktop: SaleReturn_Ledr `Ac_Ledr.cs:1321-1396`, SaleReturn_RojMel `Ac_Rojmel.cs:584-616`, Sales_Rtn_GST `Ac_Tax.cs:179-204`) | yes | **no — preview only** |
+
+Purchase and Sales Apply were enabled on 1 Dec 2026 (plan item G46) on the evidence of the real-year replay of 28 Nov
+2026 below: Purchase showed no `differs`; Sales posts the same money on all 189 vouchers and differs only in the older
+desktop build's leg numbering, which owner decision D10 says a repair rewrites to the current source's keys. A Sales
+Apply over that year therefore rewrites the ledger keys of every sale it lists as `differs`; the money, day book and GST
+register stay the same. The replaced rows stay on the run record.
+
+**Bank clearing across a re-key.** A leg's `CLR_DATE` and its `BANK_RECONCILE` row (keyed by the whole `LEDR_KEY`)
+follow the leg, not only the key, in the Purchase, Sales, Purchase Return and Sales Return families: the apply reads
+the voucher's cleared and reconciled legs before it replaces the rows and gives each one's clearing to the new leg with
+the same account, debit and credit, moving the `BANK_RECONCILE` row to the new key (`restoreSaleClearingTx`,
+`saleBankClearing.ts`, the routine the sale edit uses). A cleared or reconciled leg that has no such successor makes
+the voucher `unverified` ("a repair would drop its clearing"), so it is never repaired. The other families carry
+clearing by key and warn in the preview when a cleared or reconciled leg's key would disappear. The run record keeps
+the cleared legs as they were (`clearing`), for an undo.
+
+**Apply over a copy of the real year, 1 Dec 2026** (`web/apps/api/integration/replay-check/apply-check.mjs` on the replay tenant
+in the throw-away parity database; aggregates only): Purchase 45 match, 6 unverified, nothing to apply. Sales 189
+`differs` before; the apply replaced 648 and updated 183 AC_DATA rows; afterwards 189 match, 0 differs. The sales
+books' ledger kept 1,020 legs with the same debit and credit totals; the year has no cleared sale leg, and its 476
+`BANK_RECONCILE` rows had none on a dead key before or after.
 
 Purchase checks inward `PURCHASE`, `TAG PURCHASE` and `CON PUR` stored `PR_DATA`/`PR_DETL`
-through the same pure posting builder as the writer. Apply remains disabled pending complete
-fixture, browser and authorized stored-desktop verification. Purchase Return, Other Purchase,
-quotations and B2B/UAE are outside this slice.
+through the same pure posting builder as the writer. Purchase Return, Other Purchase,
+quotations and B2B/UAE are outside this family.
 
 Purchase reports **unverified**, with no repair target, for incompatible/ambiguous source identities,
 serials or amounts; missing masters; tax split or taxable-book incompatibility; linked/partial sale
@@ -72,13 +94,12 @@ references outside CON PUR; exact legacy leg 99 or nonzero ROF with lost typed-l
 unrecorded UPI/outstanding residuals, negative tenders, missing bank/card accounts or incomplete
 positional HM/payment legs; unrecoverable day-book labour-rate histories; and observable book,
 group, labour, tax/TCS, hallmark or TDS configuration drift. Complete HM debit/credit evidence can
-recover a custom charge account. An account mismatch is conservatively unverified because the
+recover a custom charge account; likewise a tax master without `TAX_AC` (the writer then took the request's account) is read from the stored tax leg 06, and without that leg the voucher is unverified, never rebuilt with a fallback account. An account mismatch is conservatively unverified because the
 stored rows cannot distinguish an old setting from tampering. TCS uses its saved amount.
 
 Sales checks `SALES` books from the stored `SL_DATA`, `SL_DETL`, `SL_PR_DETL`, `UPI_DATA` and
-`SL_ORD_ADJ` rows through `salePostInput`, the builder the sale save posts through. Apply remains
-disabled until a replay of real desktop sales checks clean. Quotations, Sales Return, Wholesale and
-Tour sales are outside this slice. Sales reports **unverified**, with no repair target, for a header
+`SL_ORD_ADJ` rows through `salePostInput`, the builder the sale save posts through. Quotations, Sales Return, Wholesale and
+Tour sales are outside this family. Sales reports **unverified**, with no repair target, for a header
 or detail shape the builder cannot read (serials, nonfinite amounts, header net or bill total that
 disagree with the stored details under the rounding policy, inconsistent tax splits); credit-note,
 scheme or outstanding-adjustment settlements; UPI or order-advance rows that disagree with the
@@ -98,12 +119,39 @@ Real desktop replay, 28 Nov 2026 (the owner's 2024-25 year, loaded as stored, ag
   and `MAIN_USER` (the web wrote `'00000'` and null), and a retired book (`CUR_USE` N) keeps its vouchers, which
   the check now rebuilds as the desktop does.
 
+#### Purchase Return and Sales Return (check only)
+
+Both families check the vouchers of their own books only: `PURC RETURN` books with `BOOK_INOUT` 'O' in `PR_DATA`
+(the inward purchase books stay with Purchase) and `SALES RETURNE` books with `BOOK_INOUT` 'I' in `SL_DATA` (the
+`SALES` books stay with Sales). From the stored header and lines they rebuild what the web return writer posts, with
+the writer's own builders, and compare. The totals are recomputed with `billTotals` and the return rounding policy
+from the stored line nets, discount and tax rate, and must equal the stored header; the Sales Return reads the
+return-side amounts from the `RTN_*` columns when the header has them (the desktop's columns, plan item B04) and from
+the sale columns when it was saved before B04.
+
+What the stored rows cannot settle is **unverified** and never repaired: the desktop's own leg keys or any other
+layout than the writer's positional keys 51-99 (so a desktop-saved return is reported, not re-posted into the web
+layout); an exchange sale on the return voucher (amounts on both sides, or `SL_DETL` lines); `RATE_UNFIX` 'Y';
+hallmark, TCS, TDS or a typed round-off; for Purchase Return a book whose `ITM_TYPE` is not 'A' (Purc_Rtn_Ledr posts slot 1 there, `Ac_Ledr.cs:522-527`, the web writer the group accounts); a bill discount (Purc_Rtn_GST and Sales_Rtn_GST write the GST register
+before discount with their own discount row, `Ac_Tax.cs:233-244` and `:187-199`, the web writers after it; B42, B43,
+B128); for Sales Return a taxed interstate return (its IGST row takes `TOT_AMT` from the sale side, `:183`) or a taxed
+return on book 099/199 (excluded from some rows only, `:183-199`); a tax amount on a book that is not a tax-invoice book (Purc_Rtn_GST and
+Sales_Rtn_GST post only for `BOOK_TYPE` 'T', `Ac_Tax.cs:229-246` and `:183-201`); a tax master without `TAX_AC` (the
+writer then took the request's account); negative tenders, an outstanding that disagrees with the tender, a missing
+bank account; stored totals that disagree with the lines; and a changed group account, book short name, item metal
+or name, which shows as an account or layout difference on a row both sides share.
+
+These checks compare each return with what the **web return writer** posts; a `match` there is not a desktop match. Apply stays off: the web return writers do not post the desktop's layout (plan items B42 and B43: leg keys, per-line
+pairs, `HD_VCH_NO` / `MAIN_USER` on the legs, and for Sales Return the GST register on a non-tax book), and no
+real-year replay has checked these families (D11).
+
 Coverage limitation: enumeration follows **current** BOOK_DATA membership. A book moved out of
 these families (or out of inward direction) is not covered; a clean summary is not proof that such
 books were checked. Source/posting book-name disagreement inside enumerated books is refused.
 There are no save-time configuration snapshots: complete deletion of postings can erase evidence
 of historical settings or request-only overrides. Expected rows use current configuration for the
-supported subset; this limitation is another reason Purchase apply remains disabled. No stock,
+supported subset, so a Purchase or Sales voucher whose postings are all gone is re-posted with today's
+settings; the preview lists it as `missing`, separately from `differs`, for review before Apply. No stock,
 tag, lot or sale source is changed by checking.
 
 The expected postings are derived from the stored `CONTRA_DATA` rows as they are, the way the desktop's builders read them, not re-gridded through the form. `REMARK_DATA` (rebuilt by the desktop's `Vch_Remark`, `MS_UPDATE.cs:2370-2373`) is not part of this check. The classification preview above stays on the Account button; the family checks are picked on the Account preview's "Account check and repair" panel. Purchase reads the persisted purchase header and details.
@@ -226,4 +274,4 @@ Every statement of the desktop handler is schema work in a side database: it cre
 
 `/utilities/data-repair` remains the advanced operation/history console. Preview-only operations publish neutral authority metadata: no confirmation, reason, reauthentication or backup requirement. Both consoles independently gate Apply and authority inputs on `applyAvailable`, and direct API calls are refused with `code: preview-only` before a transaction starts.
 
-Field Update is classified statement by statement (WP-24) and Old Field is sorted statement by statement (WP-D3); 424 of its statements are not yet checked against the data. Account check-and-repair is extended family by family (WP-D1, WP-D2). Stock is checked partially and not applied (above, plan G47 and G109). No current record claims FULL, accepted, verified desktop parity, or a non-zero desktop match.
+Field Update is classified statement by statement (WP-24) and Old Field is sorted statement by statement (WP-D3); 424 of its statements are not yet checked against the data. Account check-and-repair is extended family by family (WP-D1: Purchase Return and Sales Return check only; WP-D2: order cancel, sales order, wholesale and wholesale return). Stock is checked partially and not applied (above, plan G47 and G109). No current record claims FULL, accepted, verified desktop parity, or a non-zero desktop match.
