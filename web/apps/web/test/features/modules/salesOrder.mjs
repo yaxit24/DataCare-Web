@@ -2085,7 +2085,8 @@ export const salesOrder = {
           .locator('table', { has: page.locator('th', { hasText: 'Making/g' }) })
           .first();
         const cell = (n) =>
-          grid.locator('tbody tr').nth(0).locator(`td:nth-child(${n}) input`).first();
+          // sales/page.tsx data-grid-column (SaleItemsGrid SALE_GRID_COLUMN), as td:nth-child was before U209.
+          grid.locator(`[data-grid-row="0"][data-grid-column="${n - 1}"] input`).first();
         await cell(1).fill(LINE_W.item);
         await cell(1).press('Escape');
         for (const [n, v] of [
@@ -2202,7 +2203,8 @@ export const salesOrder = {
           .locator('table', { has: page.locator('th', { hasText: 'Making/g' }) })
           .first();
         const cell = (n) =>
-          grid.locator('tbody tr').nth(0).locator(`td:nth-child(${n}) input`).first();
+          // sales/page.tsx data-grid-column (SaleItemsGrid SALE_GRID_COLUMN), as td:nth-child was before U209.
+          grid.locator(`[data-grid-row="0"][data-grid-column="${n - 1}"] input`).first();
         await cell(1).fill(LINE_W.item);
         await cell(1).press('Escape');
         for (const [n, v] of [

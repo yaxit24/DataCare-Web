@@ -453,6 +453,30 @@ export function salesInvoiceWpT3Cases(h) {
     ),
 
     C(
+      'wp-t3.one-save-button',
+      'T17',
+      'read-only',
+      'U102, TR_SALE.cs:4877-4936: the form has one BtnSave, in the bottom bar beside Print, Cancel, Delete, Exit (Alt+S)',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await h.openSales(page);
+        const saves = await page
+          .locator('button')
+          .filter({ hasText: /^(Save|Update)( Invoice)?$/ })
+          .evaluateAll((els) =>
+            els.map((el) => ({
+              text: el.textContent?.trim() ?? '',
+              inBar: !!el.closest('.voucher-actions'),
+              mnemonic: el.getAttribute('data-mnemonic'),
+            })),
+          );
+        assert.deepEqual(saves, [{ text: 'Save Invoice', inBar: true, mnemonic: 'save' }]);
+        return { observation: JSON.stringify(saves), expected: { saveButtons: 1, inBar: true } };
+      },
+    ),
+
+    C(
       'wp-t3.item-row-enter-order',
       'T17',
       'read-only',

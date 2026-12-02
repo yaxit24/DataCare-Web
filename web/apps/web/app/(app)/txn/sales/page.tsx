@@ -903,6 +903,8 @@ export default function SalesEntryPage() {
           refNo={refNo}
           onRefNoChange={setRefNo}
           saving={busy}
+          // U102: the bar's Save is the screen's only one (TR_SALE.cs:4877-4936, one BtnSave).
+          saveLabel={loadedVchNo ? 'Update Invoice' : 'Save Invoice'}
           onExit={() => router.back()}
           onPrint={
             loadedVchNo
@@ -1288,9 +1290,6 @@ export default function SalesEntryPage() {
               Taxable ₹{taxable.toLocaleString('en-IN')} · Tax ₹{taxPrev.toLocaleString('en-IN')} ·{' '}
               <b>Total ₹{totalPrev.toLocaleString('en-IN')}</b>
             </span>
-            <button className="primary" disabled={busy}>
-              {busy ? 'Saving…' : loadedVchNo ? 'Update Invoice' : 'Save Invoice'}
-            </button>
           </div>
         </div>
       </form>
