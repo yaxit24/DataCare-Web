@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { assertPortsFree, realStackTarget } from '../real-stack-target.mjs';
 import { IS_WIN, PYTHON, killTree } from '../../../../scripts/proc.mjs';
+import { businessTimeZone, businessToday } from './fixtures/businessClock.mjs';
 
 /**
  * Feature E2E harness (docs/handbook/web/testing.md §4a).
@@ -58,6 +59,26 @@ function dirtyPatchHash() {
   return out.stdout ? sha256(out.stdout) : null;
 }
 
+/**
+ * The cases' clock (fixtures/businessClock.mjs) must be the API's: the same zone, and the same day at the instants
+ * around midnight in India and at the turn of the fiscal year, so a case's "today" is the day the API and the browser
+ * see. The API in this process reads the same environment.
+ */
+function assertCasesReadTheApiClock(api) {
+  assert.equal(businessTimeZone(), api.businessTimeZone(), 'the cases read the API business zone');
+  for (const instant of [
+    '2026-12-01T18:29:59.999Z',
+    '2026-12-01T18:52:00.000Z',
+    '2027-03-31T18:30:00.000Z',
+    '2027-04-01T05:00:00.000Z',
+  ])
+    assert.equal(
+      businessToday(new Date(instant)),
+      api.businessToday(new Date(instant)),
+      `the cases and the API agree on the business day at ${instant}`,
+    );
+}
+
 /** Start the stack. Returns the handles every module and case uses. */
 export async function startStack({ artifacts }) {
   mkdirSync(artifacts, { recursive: true });
@@ -74,6 +95,7 @@ export async function startStack({ artifacts }) {
   const { buildApp } = await import('../../../api/dist/app.js');
   const { hashPassword } = await import('../../../api/dist/modules/auth/password.js');
   const { seedCompany } = await import('../../../api/dist/modules/ops/seedCompany.js');
+  assertCasesReadTheApiClock(await import('../../../api/dist/modules/shared/businessClock.js'));
 
   // U01: FEATURE_E2E_EDITION=L runs the stack as a Lite tenant (sidebar = the 49 Lite menus; routes of a higher edition
   // are refused, as in production). Unset = no edition gate, every edition's suites run (the default for CI).
@@ -129,10 +151,12 @@ export async function startStack({ artifacts }) {
   assert(ready, 'Next startup timed out');
 
   const browser = await chromium.launch({ headless: true });
-  // The browser's clock zone follows the server's (parity-test-env sets TZ=UTC; testing.md: "time zone and clock are
-  // fixed in tests"). Without this a machine in another zone (e.g. Windows in IST after midnight) sees a different
-  // "today" in the page than in the API, and date-dependent cases fail. A caller's own timezoneId still wins.
-  const browserTimeZone = process.env.TZ?.trim() || 'UTC';
+  // The browser runs in the business time zone, as the shop's PC does, so a screen's "today" (lib/localDate.ts) is the
+  // API's business day (shared/businessClock.ts, B37/B41), whatever zone this machine is in; the processes keep TZ=UTC
+  // (parity-test-env.mjs), as a production server does. Following the process zone instead dated the screens'
+  // vouchers on the UTC day, a day before the API's own defaults from 00:00 to 05:30 IST (CI on 2 Dec 2026, 00:22
+  // IST). The cases read the same day from fixtures/businessClock.mjs. A caller's own timezoneId still wins.
+  const browserTimeZone = businessTimeZone();
   const newContext = browser.newContext.bind(browser);
   browser.newContext = (options = {}) => newContext({ timezoneId: browserTimeZone, ...options });
   return {

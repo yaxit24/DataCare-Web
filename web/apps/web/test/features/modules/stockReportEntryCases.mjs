@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { addDays, businessToday } from '../fixtures/businessClock.mjs';
 import { USERS } from '../fixtures/catalogue.mjs';
 import * as data from './stockReportData.mjs';
 import { C, dropRights, grantOnly, onData } from './stockReportCases.mjs';
@@ -183,7 +184,7 @@ export const entryCases = [
     async (ctx) =>
       onData(ctx, async () => {
         const { page } = await ctx.session();
-        const later = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
+        const later = addDays(businessToday(), 3);
         const [{ name }] = await data.rows(
           ctx,
           `SELECT "BOOK_NAME" name FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "LC_CODE"='${data.LC}' AND "CO_BOOK"='SL' LIMIT 1`,
