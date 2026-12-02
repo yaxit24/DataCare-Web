@@ -20,9 +20,9 @@ import {
   recentRow,
   save,
 } from './cashBankSupport.mjs';
+import { zoomCases } from './cashBankZoom.mjs';
 import { bankEntryCases } from './cashBankBankEntry.mjs';
 import { bankDeleteCases } from './cashBankDelete.mjs';
-import { zoomCases } from './cashBankZoom.mjs';
 
 /**
  * Feature: Transaction → Cash Received, Cash Payment, Bank Received and Bank Payment (desktop TR_CASH; web
@@ -1477,8 +1477,8 @@ export const cashBank = {
         }
       },
     ),
+    ...zoomCases,
     ...bankEntryCases,
     ...bankDeleteCases,
-    ...zoomCases,
   ],
 };
