@@ -9,6 +9,7 @@ import {
 } from '../fixtures/catalogue.mjs';
 import { rollbackMatrix } from '../faults.mjs';
 import { TENANT, seedApprovalTag } from './approvalHelpers.mjs';
+import { zoomCases } from './orderCancelZoom.mjs';
 
 /**
  * Feature: Other → Order Cancel (desktop TR_SL_ORD_ADJ, opened with CurBookHelp('ORDER CANCEL'), MDI_FORM.cs:8628-8639;
@@ -1529,5 +1530,6 @@ export const orderCancel = {
         };
       },
     ),
+    ...zoomCases({ C, createOrder, create, label, BOOK, CUSTOMER }),
   ],
 };

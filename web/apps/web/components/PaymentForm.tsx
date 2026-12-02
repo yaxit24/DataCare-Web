@@ -256,6 +256,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
     // (TR_CASH.cs:2840-2844), so Enter on it is a new entry, not a "voucher not found".
     open: async (vchNo) => (Number(vchNo) === Number(nextNo) ? true : loadVoucher(vchNo)),
     fresh: resetForm,
+    zoom: setCoBook, // the Ledger Report's zoom: RP_LEDR.cs:10746-10773, TR_CASH.cs:3384-3392
   });
 
   // B107: F1 in the voucher number box opens the TR_CASH help, one line per CASH_DATA row (TR_CASH.cs:3406-3434).
@@ -385,8 +386,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
   const selectedMain = String(books.find((b) => b.CO_BOOK === coBook)?.MAIN_BOOK ?? '')
     .trim()
     .toUpperCase();
-  const desktopBook =
-    selectedMain !== '' && selectedMain !== 'RECEIPT' && selectedMain !== 'PAYMENT';
+  const desktopBook = !['', 'RECEIPT', 'PAYMENT'].includes(selectedMain);
   const bankNeeded = mode !== 'cash' && !desktopBook;
   // One party in the bank layout: Chq No, Clearing Dt, Charges and the Chq Ac Name and Bank Name boxes (TR_CASH.cs:1754-1772).
   const bankCells = !multi && hasBankCells(mode);
