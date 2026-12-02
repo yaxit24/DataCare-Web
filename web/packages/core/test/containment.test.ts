@@ -9,18 +9,15 @@ import {
   parityContainmentRule,
 } from '../containment.mjs';
 
-const expectedOperations = [
-  'logical-restore',
-  'production-cutover-load',
-  'tag-weight-difference',
-] as const;
+const expectedOperations = ['production-cutover-load', 'tag-weight-difference'] as const;
 
-/** Released with their own evidence (N18/N19); they must never silently return to the registry. */
+/** Released with their own evidence (N18/N19, WP-C3); they must never silently return to the registry. */
 const dischargedOperations = [
   'tag-opening-update',
   'tag-transfer',
   'tag-cancel',
   'tag-split',
+  'logical-restore',
 ] as const;
 
 describe('WP-01 parity containment policy', () => {
@@ -78,16 +75,26 @@ describe('WP-01 parity containment policy', () => {
     expect(registry).toContain('implementation-2026-09-29-n18/contract.md');
     expect(registry).toContain('DISCHARGED — `tag-split`');
     expect(registry).toContain('implementation-2026-09-30-n19/contract.md');
+    // B12 (WP-C3): the restore is released against the gate it named, with its evidence cited.
+    expect(registry).toContain('DISCHARGED — `logical-restore`');
+    expect(registry).toContain('apps/api/test/backupRestoreRoute.db.test.ts');
+    expect(registry).toContain('docs/handbook/web/data-backup.md');
   });
 
-  it('guards the restore-drill CLI before database configuration or client construction', () => {
+  it('keeps the restore-drill CLI on the isolated database only, with no containment guard left', () => {
+    // B12 (WP-C3): the drill ran against the isolated database as the controlled-drill evidence that released the
+    // restore. It no longer asks the registry for a refusal, and it asks the isolated-database question (the one the
+    // database tests ask) before it loads the database client or the API build.
     const script = readFileSync(resolve(process.cwd(), '../../scripts/restore-drill.mjs'), 'utf8');
-    const guard = script.indexOf("parityContainmentProblem('logical-restore')");
-    const databaseConfig = script.indexOf('const databaseUrl = process.env.DATABASE_URL');
-    const client = script.indexOf('const prisma = new PrismaClient');
+    expect(script).not.toContain("parityContainmentProblem('logical-restore')");
+    expect(script).not.toContain('containment.mjs');
+    expect(script).toContain('RESTORE_DRILL_REFUSED');
+    const guard = script.indexOf('isolatedDatabaseProblems(process.env');
     expect(guard).toBeGreaterThan(-1);
-    expect(script).toContain('process.exit(1)');
-    expect(guard).toBeLessThan(databaseConfig);
-    expect(guard).toBeLessThan(client);
+    expect(guard).toBeLessThan(script.indexOf("await import('../packages/db/dist/index.js')"));
+    expect(guard).toBeLessThan(
+      script.indexOf("await import('../apps/api/dist/modules/ops/backup.js')"),
+    );
+    expect(guard).toBeLessThan(script.indexOf('const prisma = new PrismaClient'));
   });
 });

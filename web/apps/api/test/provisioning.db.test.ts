@@ -77,8 +77,8 @@ d('company provisioning produces a postable company', () => {
     // plus WALKIN (the walk-in customer the sales screens default to, G124), plus ORDADV (the sale books'
     // slot-4 order-advance account, N198), plus DISCOUNT (the purchase books' slot 5, N240), plus the installer's
     // sales-other, purchase-old-silver and purchase-other accounts (OTHSALE, OLDSLVPR, OTHPURC), plus TDS (the
-    // sale's TDS pair 13/14, Ac_Ledr.cs:112-114).
-    expect(await count('AC_MAST')).toBe(34);
+    // sale's TDS pair 13/14, Ac_Ledr.cs:112-114), plus BANKCHRG (the bank books' slot 3, Ac_Ledr.cs:597, :609; B117).
+    expect(await count('AC_MAST')).toBe(35);
   });
 
   it('creates every book with its posting legs', async () => {
@@ -98,7 +98,7 @@ d('company provisioning produces a postable company', () => {
     const legs = Object.fromEntries(rows.map((r) => [String(r.CO_BOOK), Number(r.n)]));
     for (const [book, n] of Object.entries(legs))
       expect(n, book).toBe(
-        book === 'RCT' || book === 'PAY' || book === 'ORC' || book === 'BKR' || book === 'BKP'
+        book === 'RCT' || book === 'PAY' || book === 'ORC'
           ? 2
           : book === 'WHS' || book === 'RTC' || book === 'TSL'
             ? 12
@@ -120,7 +120,7 @@ d('company provisioning produces a postable company', () => {
                     : // FSL/FPR (fine settlement) each carry their single configured control slot.
                       book === 'FSL' || book === 'FPR'
                       ? 1
-                      : // OTH INC / OTH EXP: slot 1 and the template's cash 2 and kasar 3 (N240).
+                      : // OTH INC / OTH EXP: slot 1, cash 2, kasar 3 (N240); BKR / BKP: bank 1, kasar 2, bank charges 3 (B117).
                         3,
       );
   });
@@ -387,8 +387,8 @@ d('company provisioning produces a postable company', () => {
     // Ac_Ledr.cs:932-935, N233), not the three sale-book slots.
     // 146: the template slots N240 adds (OIN/OEX +2 each, TSP +4, PR/TPR +1 each, LBR +4).
     // 147: the sale book's discount slot 5 (Ac_Ledr.cs:155-157).
-    // 151: the BANK REC / BANK PAY books, slots 1 bank and 2 kasar each (B106, Ac_Ledr.cs:585-610).
-    expect(await count('BOOK_DETL')).toBe(151);
+    // 153: the BANK REC / BANK PAY books, slots 1 bank, 2 kasar and 3 bank charges each (B106, B117; Ac_Ledr.cs:585-610).
+    expect(await count('BOOK_DETL')).toBe(153);
   });
 
   /**
