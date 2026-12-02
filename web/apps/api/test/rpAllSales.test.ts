@@ -439,9 +439,24 @@ describe('Item Wise and Group Sales (SalesItem, SalesGroupWise)', () => {
     expect(result.totals.itmTotAmt).toBe(sum(lines(VOUCHERS), (l) => l.net + l.itTax - l.itDisc));
   });
 
-  it('refuses party-master filters the template cannot resolve (no AC_MAST in SalesItem.xml)', () => {
-    expect(() => req({ mode: 'item', city: 'Surat' })).toThrowError(RpAllRequestError);
-    expect(() => req({ mode: 'group', area: 'Adajan' })).toThrowError(/party master/);
+  it('B102: applies City, Area and State through the bill party master, as the handler appends them', () => {
+    // RP_ALL.cs:7893-7901 (Item Wise) and :11965-11973 (Group Sales) append {AC_MAST.AC_CITY}/AC_AREA/AC_STATE.
+    for (const mode of ['item', 'group'] as const) {
+      const r = req({ mode, city: 'Surat', area: 'Adajan', state: 'Gujarat' });
+      const spec = SALES_SPECS[mode];
+      const q = buildSalesQuery({
+        shape: spec.sale.query,
+        scope: SESSION,
+        filters: r.filters,
+        applied: new Set(spec.filters),
+        orderOnly: false,
+      });
+      expect(q.text).toMatch(/ac\."AC_CITY" = \$\d/);
+      expect(q.text).toMatch(/ac\."AC_AREA" = \$\d/);
+      expect(q.text).toMatch(/ac\."AC_STATE" = \$\d/);
+      expect(q.values).toEqual(expect.arrayContaining(['Surat', 'Adajan', 'Gujarat']));
+      expect(shapeSalesResult(r, []).ignoredFilters).toEqual([]);
+    }
   });
 });
 
@@ -499,7 +514,9 @@ describe('RP_ALL selectors (filters.ts) — desktop semantics', () => {
   it('offers the return prompt only where the desktop asks it', () => {
     expect(() => req({ mode: 'group', returns: 'yes' })).toThrowError(/no sales-return/);
     expect(() => req({ mode: 'report', orderOnly: 'yes' })).toThrowError(/order-only/);
-    expect(() => req({ mode: 'bill' })).toThrowError(/mode must be/);
+    expect(() => req({ mode: 'item-bill' })).toThrowError(/mode must be/);
+    expect(() => req({ mode: 'report', billPrint: 'yes' })).toThrowError(/bill-print/);
+    expect(() => req({ mode: 'bill', returns: 'yes' })).not.toThrowError();
   });
 });
 
