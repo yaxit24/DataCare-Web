@@ -102,14 +102,18 @@ export async function deriveOrderCancelPostingsTx(
   // it out for slot 1 of the cancel book. The two agree only when slot 1 is 00001 or no row names either account.
   if (
     cashAc !== DESKTOP_CASH_AC &&
-    stored.some((r) => [cashAc, DESKTOP_CASH_AC].includes(text(r.PAID_AC)) && r2(num(r.PAID_AMT)) !== 0)
+    stored.some(
+      (r) => [cashAc, DESKTOP_CASH_AC].includes(text(r.PAID_AC)) && r2(num(r.PAID_AMT)) !== 0,
+    )
   )
     return refuse(
       `cash account not settled: the desktop day book leaves out refunds to ${DESKTOP_CASH_AC}, the web to slot 1 (${cashAc || 'none'})`,
     );
   const opening = await openingDateTx(tx, scope);
   if (!opening)
-    return refuse('the year has no opening date (YEAR_MAST.OP_DATE), which the day book filters on');
+    return refuse(
+      'the year has no opening date (YEAR_MAST.OP_DATE), which the day book filters on',
+    );
 
   const rows: OrderCancelPostingRow[] = stored.map((r) => ({
     srNo: num(r.SR_NO),
