@@ -11,7 +11,8 @@
  * The browser selects the text of a box reached by Tab, but not of one the page focuses with `focus()`, which is how the
  * web's Enter-advance, the opened record and the cleared form all move the cursor: the caret lands after the value and
  * the next key is appended to it. One listener on the document gives every screen the desktop's behaviour; a screen that
- * wants the value left alone says so with `data-keep-caret` (the help dialog's search box, which collects what is typed).
+ * wants the value left alone says so with `data-keep-caret` (the help dialog's search box: a web adaptation, see
+ * HelpDialog.tsx).
  *
  * Nothing is selected when:
  * - the box is the one the mouse was pressed on: the click's own caret stands;

@@ -38,7 +38,8 @@
       "auto-item",
       "group-master",
       "books",
-      "voucher-shell"
+      "voucher-shell",
+      "lookup-focus"
     ],
     "f4": [
       "product-master",

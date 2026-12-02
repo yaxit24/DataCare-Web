@@ -63,6 +63,8 @@ export function lookupEnterAction(state: {
  * - U200: so does a box typed in whose list has not arrived. The list no longer opens when a box takes the focus, so a
  *   code typed and followed by Enter at once (a scanner, a quick typist) reaches Enter with nothing open; before, the list
  *   opened on focus was open by then. Enter must not depend on the list having arrived.
+ * - T1: so does a box whose lookup, started by Enter, could not be answered: the next Enter asks again instead of leaving
+ *   the box with a code nobody looked up (LookupPicker passes `awaitingList` while that lookup is failed).
  */
 export function resolvesTypedCode(state: {
   open: boolean;

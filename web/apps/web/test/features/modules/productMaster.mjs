@@ -532,35 +532,6 @@ export const productMaster = {
         }),
     ),
     C(
-      'focus.open-selects-the-name',
-      'T17',
-      'read-only',
-      "U201: a double click on the list opens the product and DGV_DoubleClick puts the cursor in the name with Focus() alone (:2944-2948), no SelectAll; the WinForms TextBox that takes the focus has its whole text selected, so the first key typed replaces the name (Win(2) lab C5-03: desktop `X`, web `C5 TESTS PRODX`). A click puts the caret where the mouse is, as the desktop's TextBox does",
-      async (ctx) =>
-        withCase(ctx, async () => {
-          await seedProduct(ctx, 'PA', 'E2E ANKLET');
-          const { page } = await ctx.session();
-          await page.setViewportSize({ width: 1366, height: 768 });
-          await openScreen(page);
-          await openProduct(page, 'PA', 'dblclick');
-          const name = label(page, 'Name');
-          const selection = () =>
-            name.evaluate((el) => [el.selectionStart, el.selectionEnd, el.value.length]);
-          assert.deepEqual(await selection(), [0, 10, 10], 'the opened name is selected');
-          await page.keyboard.type('x');
-          assert.equal(await name.inputValue(), 'X', 'the first key replaced the name');
-          // A click puts the caret where the mouse is (the focus comes from the list row first).
-          await page.getByTestId('product-list').locator('tr[data-code="PA"]').focus();
-          await name.click({ position: { x: 6, y: 8 } });
-          const [start, end] = await selection();
-          assert.equal(start, end, 'a click leaves a caret, not a selection');
-          return {
-            observation: `the opened name was selected: typed x gave ${JSON.stringify('X')}; a click left a caret at ${start}`,
-            expected: { selected: [0, 10, 10], typed: 'X', click: 'caret' },
-          };
-        }),
-    ),
-    C(
       'delete.lifecycle',
       'T10',
       'mutation',
@@ -940,9 +911,7 @@ export const productMaster = {
           ]);
           assert.equal(opened.status(), 200);
           await page.waitForFunction(() => document.activeElement?.id === 'product-name');
-          // The opened name is selected (U201); End puts the caret after it, as on the desktop, to go on from the name.
-          await page.keyboard.press('End');
-          await page.keyboard.type(' 22K');
+          await page.keyboard.type('e2e bangle 22k'); // the opened name is selected (U201): the keys replace it
           const altSaved = await save(page, () => page.keyboard.press('Alt+s'));
           assert.equal(altSaved.status(), 200, await altSaved.text());
           await saved(page);

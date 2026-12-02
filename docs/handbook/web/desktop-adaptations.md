@@ -608,8 +608,18 @@ only when the code is not found, blank included, then fills the box from the ope
   and nothing over the boxes below. So a form that opens with the cursor in a code box, Enter-advance, Tab, a click and
   Cancel open no list; `openOnFocus` is off by default and a screen has to ask for the old behaviour. A code typed and
   followed by Enter before its list arrived (a scanner, a quick typist) is looked up exactly all the same
-  (`resolvesTypedCode`, `web/apps/web/lib/lookupEnter.ts`), as it was when the list had opened on focus (G185); Esc
-  before the list has arrived keeps it from opening, and Enter then leaves the box to the form.
+  (`resolvesTypedCode`, `web/apps/web/lib/lookupEnter.ts`), as it was when the list had opened on focus (G185).
+  **Esc drops a lookup that is on its way.** The desktop's lookups are synchronous reads (`DC_Main.OpenRecordSetDc`,
+  `DC_Main.cs:1232-1240`; the exact code lookup on Enter, `TR_TAG_OPBL.cs:8095-8157`, `TR_SALE.cs:17699-17732`) and Esc
+  closes MS_HELP (`MS_HELP.cs:2230-2239`), so no desktop Esc meets an unanswered lookup. The web asks the server: Esc, or
+  leaving the box, makes the answer of a type-ahead or of an Enter's exact lookup that has not come back dismissed, so it
+  opens no list, picks no row, opens no help and does not reach the screen's own pick effects, even though the box is still
+  focused and its text unchanged (a request generation in `LookupPicker`, which Esc, closing, blur and unmounting advance).
+  Esc before the list has arrived keeps it from opening, and Enter then leaves the box to the form. **A lookup that cannot
+  be answered** when Enter looks a typed code up (the desktop's read raises where the key is pressed) shows an alert under
+  the box, "The code could not be looked up: " and the reason, like the help's alert above; nothing is picked, the typed
+  code stays, and the next Enter asks again. Esc, a key typed in the box, or leaving it dismisses the alert, and the box
+  then takes Enter as it does for a closed list.
 - **Select on focus (U201).** A box that takes the focus has its whole value selected, so the next key replaces it, as
   the desktop's TextBox does when the cursor comes by Enter (`SendKeys {tab}`), Tab or `Focus()`: the Product master
   opens a name with `tPrName.Focus()` and nothing else (`MS_PRODUCT.cs:2944-2948`), and in the Win(2) lab the operator's
@@ -621,9 +631,12 @@ only when the code is not found, blank included, then fills the box from the ope
   only: a read-only or disabled box, a check box, a date, a select and a text area keep what the browser does. A click
   puts the caret where the mouse is, as a Windows TextBox does: the Win(2) row lists a click among the ways of getting the
   focus, but a click into the middle of a name to mend one letter would then replace the name with that letter. A window
-  that gets the focus back (Alt+Tab, another tab) leaves the text as it was. A box that
-  collects what is typed, the help dialog's search box, says `data-keep-caret`. To go on from a value instead of
-  replacing it the operator presses End, as on the desktop.
+  that gets the focus back (Alt+Tab, another tab) leaves the text as it was. To go on from a value instead of replacing
+  it the operator presses End, as on the desktop. **The help dialog's search box** (`data-keep-caret`) is a web
+  adaptation of its own: the web gives the search box the focus back when a grid row is clicked
+  (`web/apps/web/components/HelpDialog.tsx`), where the desktop's grid click only changes the search column
+  (`MSG_Click`, `MS_HELP.cs:2394-2400`), and the box keeps what was typed in it, so the next key goes on from the text
+  instead of replacing it. It is not desktop behaviour and is not cited as such.
 - **Sidebar.** The desktop MDI marks the open form, and the opened form takes the cursor (`CurActCtrl = tVchNo`,
   `TR_SALE.cs:13989`): a sidebar link left focused by the click counts as free focus, so the shared initial focus
   still places the cursor (U112, `web/apps/web/lib/initialFocus.ts`). Menus that share a web path (Cash Received `/txn/receipt` and

@@ -8,7 +8,7 @@ source of truth — if they differ, the plan wins.
 | Branch | `agent/wp-x2f-mac-follow-up-of-merged-wp-x2-helpdialog` (own worktree, from `origin/main`) |
 | Port slot | 31 — `PARITY_TEST_PORT=55910`, `PARITY_API_PORT=55911`, `PARITY_WEB_PORT=55912`, `PARITY_TEST_PROJECT=wp-x2f` |
 | Depends on | WP-A2 and WP-X1 merged (adopt the shared shell and save guards) ([`ORDER.md`](ORDER.md)) |
-| Files you own | `components/LookupPicker.tsx`, `components/HelpDialog.tsx`, `lib/msHelp.ts`, `masters/addresses`, `txn/tag-print` help, call sites' `required` flags |
+| Files you own | `components/LookupPicker.tsx`, `components/HelpDialog.tsx`, `lib/msHelp.ts`, `masters/addresses`, `txn/tag-print` help, call sites' `required` flags; round 2 (U200, U201) adds `lib/lookupEnter.ts`, `lib/selectOnFocus.ts` and `components/KeyboardNav.tsx` (the listener's mount) |
 | Closes | B127, U125, B203, U200, U201 |
 
 ## Context (read once)
@@ -31,6 +31,18 @@ source of truth — if they differ, the plan wins.
 |  [x] U201 | **A focused value is not selected, so typing appends.** The desktop selects all on focus (`MS_PRODUCT.cs` SelectAll; `TR_SALE.cs` party SelectAll). Product: open Z5 `C5 TESTS PROD`, type `x`: desktop `X`, web `C5 TESTS PRODX`. Sales: Party keeps WALKIN unselected and typing appends. Likely every master and voucher code box. Verify: open a product and type one character, the name becomes that character; same in Sales Party. Medium. | Win(2) compare 1 Dec (C5-03, C1-04) | S | WP-X2 (follow-up) |
 
 Items marked `[x]` are already settled (kept for context). Ignore them.
+
+**Round 2 (lead dispatch, 2 Dec): B203, U200, U201.** U201's finding is "every master and voucher code box" and its fix hint
+names "the input/LookupPicker primitives and the form Enter-advance helper"
+([`../compare/findings/WIN2-BATCH-1-2.md`](../compare/findings/WIN2-BATCH-1-2.md) §U201), so the work package owns the
+shared place where every screen's box takes the focus: one document listener, `lib/selectOnFocus.ts`, mounted by
+`components/KeyboardNav.tsx` (the shell's Enter-advance component). The lead's dispatch named the Product master and
+Sales party as the verify steps. B203 was already ticked by #376; round 2 only re-verifies it with a keyboard-only run
+(`lookup-focus` module). New feature module `lookup-focus` (`test/features/modules/lookupFocus*.mjs`) holds the round-2
+browser cases so that the oversized modules do not grow (engineering-standards §9). Per-screen validation of the shared
+listener is in the pull request (Item, Product, Sales at 1366×768, plus every module that types into a box it did not
+click: sales invoice, settings effects, contra, purchase return, tag opening, the browser smoke and the Tag Cancel
+journey).
 
 ## How to do it
 
