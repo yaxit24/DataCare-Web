@@ -225,6 +225,7 @@ export async function deriveWholesalePostingsTx(
       coBook: scope.coBook,
       billNo: text(h.BILL_NO).slice(0, 30) || undefined,
       hdVchNo: text(h.HD_VCH_NO),
+      mainUser: text(h.MAIN_USER) || null,
     }).map((line) => ({ ...line, ENTRY_TIME: vchTime }));
   } catch (error) {
     if (error instanceof RateCutValidationError) return refuse(error.message);

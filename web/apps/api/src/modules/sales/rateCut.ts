@@ -851,6 +851,8 @@ interface LedgerCtx {
   coBook: string;
   billNo?: string;
   hdVchNo?: string;
+  /** A.MAIN_USER, copied onto every leg by all 68 Wh_Sales_Ledr inserts (Ac_Ledr.cs:615-776, B45). */
+  mainUser?: string | null;
 }
 
 /** Money to the paisa: the header columns are numeric(18,2). Half-up on the decimal value, not the float. */
@@ -908,6 +910,7 @@ export function buildRateCutLedger(key: VoucherKey, ctx: LedgerCtx): LedgerLine[
     VCH_DATE: ctx.vchDate,
     ...(ctx.billNo ? { BILL_NO: ctx.billNo } : {}),
     ...(ctx.hdVchNo ? { HD_VCH_NO: ctx.hdVchNo } : {}),
+    ...(ctx.mainUser ? { MAIN_USER: ctx.mainUser } : {}),
   };
   const lines: LedgerLine[] = [];
   const leg = (legType: number, row: Record<string, unknown>): void => {
@@ -2298,6 +2301,7 @@ export async function writeRateCut(
           coBook: key.CO_BOOK,
           billNo: txt(voucherInput.billNo, 30) ?? undefined,
           hdVchNo: hiddenVoucherNo,
+          mainUser,
         });
     const issuedRows = buildLineRows(rowCtx, effective, totals);
     const receivedRows = buildReceivedLineRows(rowCtx, receivedLines, receivedTotals);

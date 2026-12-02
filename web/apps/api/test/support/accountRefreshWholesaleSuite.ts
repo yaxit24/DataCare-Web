@@ -250,6 +250,25 @@ export function wholesaleRefreshSuite(tenant: string) {
       expect(v?.reason).toContain(reason);
     });
 
+    it('every Wh Sales ledger leg carries the header MAIN_USER, as all 68 Wh_Sales_Ledr inserts copy A.MAIN_USER (B45)', async () => {
+      await postWholesaleSale(runtime, {
+        ...base('034'),
+        lines: [loose],
+        pay: { cash: 100 },
+      } as any);
+      const users = await query(
+        `SELECT DISTINCT a."MAIN_USER" u, h."MAIN_USER" hu FROM "AC_DATA" a JOIN "RATE_CUT_DATA" h
+           ON h.tenant_id=a.tenant_id AND h."CO_BOOK"=a."CO_BOOK" AND h."VCH_NO"=a."VCH_NO"
+          WHERE a.tenant_id=$1 AND a."CO_BOOK"='034'`,
+      );
+      expect(users).toEqual([{ u: 'desk-user', hu: 'desk-user' }]);
+      // A desktop-stored voucher keeps its user on every leg; the check expects it, never blank.
+      await exec(`UPDATE "RATE_CUT_DATA" SET "MAIN_USER"='OTHER' WHERE tenant_id=$1`);
+      const [v] = (await check('wholesale')).vouchers;
+      expect(v?.status).toBe('differs');
+      expect(new Set(v?.tables[0]?.changed.map((c) => c.col))).toEqual(new Set(['MAIN_USER']));
+    });
+
     it('keeps the stored wall clock on a non-UTC server', async () => {
       await postWholesaleSale(runtime, { ...base('034'), lines: [loose] } as any);
       const late = `${DAY} 23:59:47`;
