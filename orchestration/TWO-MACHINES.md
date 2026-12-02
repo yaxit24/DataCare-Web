@@ -137,6 +137,10 @@ listed, and every package marked **(Mac)** in the wave table, is free for the Ma
 | WP-T5 Hallmark Sale | Mac review round queued | #375 | re-review |
 | WP-D2 Data Refresh Account (order cancel, sales order, wholesale, ...) | **merged** 2 Dec (ed758309). Second round in progress on a new branch: B44 (Wh Sales Rtn writer posts the party on the wrong side) and the G59 real-year replay | #392; next PR pending | open PR |
 | WP-P1 Print content parity | in progress, branch pushed; B132-B136 included | PR pending | open PR |
+| WP-T3B Sales Order (split from WP-T3: B210, B212, U222, G06, G07, G18) | queued; starts when a Windows session frees | none yet | start |
+| WP-T2F Sales Return follow-up (B211, B214, G202) | queued; starts when a Windows session frees | none yet | start |
+| WP-M2F Tag Cancel / Stock Adjust follow-up (B143, U227-U231, U233) | queued after WP-T2F | none yet | start |
+| WP-R2F RP_ALL follow-up (U236, G61 HuId print) | queued after WP-M2F | none yet | start |
 | WP-P2 WhatsApp share | not started (after WP-P1) | none yet | start after WP-P1 |
 
 **Paused from 13:05 IST on 2 December:** the Windows Kiro account reached its monthly usage limit. Every session above is stopped where it was and resumes when a new account is added; nothing listed is released to the Mac.

@@ -1,6 +1,6 @@
-# Win(2) desktop-vs-web comparison, batch 4, lane C4 (part 1: Item Opening, Tag Opening, Only Tag Entry, Approval Isu, Approval Rtn): developer findings
+# Win(2) desktop-vs-web comparison, batch 4, lane C4 (part 1: Item Opening, Tag Opening, Only Tag Entry, Approval Isu, Approval Rtn; part 2: Tag Cancel, Stock Adjust, Tag Print): developer findings
 
-Full detail behind the plan rows B215, U223-U227 of `orchestration/LITE-FINISH-PLAN.md` (part 2 of lane C4, Tag Cancel / Tag Print / Stock Adjust, follows in the same file). Lab: 2 Dec 2026, Lite desktop (NextDm Jul 2025, company 01, year 2023-24, working-year date 01/12/2023) against web `main` 71d4c6ed; every claim re-checked on 2 Dec against the Jun 2026 desktop source and `origin/main` e55f7acf. Since the tested build `origin/main` moved two things that matter here: WP-M2 (#359) rebuilt Tag Opening (arithmetic, stones, employee, product-based tag numbers), and WP-X2F (#376) added the modal MS_HELP to `LookupPicker`; findings were narrowed to what still differs. Parties: `C1 RAMESH` (desktop `000203`, web `100203`). Master-data and book-code differences that are not defects (web has an extra `GOLD` item; books `TUR`/`TRR`/`TOP`/`TGN` against desktop `018`/`019`/`000`) are not reported. Full desktop reference specs: [`C4-approval-isu.md`](specs/C4-approval-isu.md), [`C4-approval-rtn.md`](specs/C4-approval-rtn.md), [`C4-tag-opening.md`](specs/C4-tag-opening.md).
+Full detail behind the plan rows B215, U223-U227 of `orchestration/LITE-FINISH-PLAN.md` and, in part 2 (Tag Cancel / Stock Adjust / Tag Print, verified on `origin/main` 74afeb57), B216 and U228-U233. Lab: 2 Dec 2026, Lite desktop (NextDm Jul 2025, company 01, year 2023-24, working-year date 01/12/2023) against web `main` 71d4c6ed; every claim re-checked on 2 Dec against the Jun 2026 desktop source and `origin/main` e55f7acf. Since the tested build `origin/main` moved two things that matter here: WP-M2 (#359) rebuilt Tag Opening (arithmetic, stones, employee, product-based tag numbers), and WP-X2F (#376) added the modal MS_HELP to `LookupPicker`; findings were narrowed to what still differs. Parties: `C1 RAMESH` (desktop `000203`, web `100203`). Master-data and book-code differences that are not defects (web has an extra `GOLD` item; books `TUR`/`TRR`/`TOP`/`TGN` against desktop `018`/`019`/`000`) are not reported. Full desktop reference specs: [`C4-approval-isu.md`](specs/C4-approval-isu.md), [`C4-approval-rtn.md`](specs/C4-approval-rtn.md), [`C4-tag-opening.md`](specs/C4-tag-opening.md).
 
 ## Index
 
@@ -194,3 +194,213 @@ None of C4-01..07 is a plain duplicate. Related open rows seen again unchanged: 
 ## Rejected
 
 - **C4-06 (generated tag numbers have 6 digits, no location digit):** true at the tested build 71d4c6ed, built since. WP-M2 (#359, B124): `modules/stock/tagOpeningNumbers.ts` makes PR_CODE + TAG_TYPE + location digit (when LC_CODE is not `00`) + a 5-digit serial per product and tag type (`TR_TAG_OPBL.cs:9696-9785`), used for Tag Opening and Only Tag Entry (`stockVoucherLifecycle.ts:547`). The tester's rule was also partly wrong: the serial is the highest `BAR_DETL.TAG_SRNO` of that product and tag type, not `SRNO_MAST.TAG_SRNO`. Note for the lead: Purchase (`purchase.ts:775`), Karigar (`karigar.ts:1211`) and Tag Split (`tagSplit.ts:679`) still use `nextTagNoTx` with a 3-letter item prefix; C4 did not test them.
+
+## Part 2: Tag Cancel, Stock Adjust, Tag Print
+
+Full detail behind the plan rows B216, U228-U233 (lane C4, run 2 of 2 Dec, Tag Cancel / Stock Adjust / Tag Print). Same lab and build as part 1 (web `main` 71d4c6ed tested; claims re-checked on 2 Dec against the Jun 2026 desktop source and `origin/main` 74afeb57). Desktop `TR_TAG_CAN.cs` serves both Tag Cancel (book `TAG CANCEL`) and Stock Adjust (book `STOCK ADJUST`); `csharp_nextdm` has an identical copy. Web `TagCancelForm.tsx` serves both (`mode`). Both menus are Lite. The Crystal viewer does not open on the lab laptop (`Exception from HRESULT: 0x800A5036`, [`C4-tc-view-desk.png`](../evidence/C4/C4-tc-view-desk.png)), so desktop print layouts were not compared. Web line numbers are `origin/main` 74afeb57; desktop line numbers are the source files named. Merged findings: C4-08 + C4-10 -> U228, C4-12 + C4-16 -> U231.
+
+### Index (part 2)
+
+| ID | Menu | Title | Severity | Owner WP |
+|---|---|---|---|---|
+| B216 | Other > Tag Print | New company has no PRINT_MAST label files: empty Print file Name list, Print refuses | Medium | WP-P1 |
+| U228 | Other > Tag Cancel, Stock Adjust | Vch No box: Enter shows "voucher not found", date has no Enter, F1 list is mouse-only | Medium | WP-M2 (follow-up) |
+| U229 | Tag Cancel, Stock Adjust | After Save / Update the desktop clears and opens the copies dialog; web keeps the voucher | Low | WP-M2 (follow-up) |
+| U230 | Tag Cancel, Stock Adjust | BagWt / Ght% / GhtWt columns shown and stopped on; the desktop hides them by company setup | Low | WP-M2 (follow-up) |
+| U231 | Tag Cancel, Stock Adjust | Blank ItCode and unknown Counter / tag open no help; messages off screen; duplicate wording | Medium | WP-M2 (follow-up) |
+| U232 | Other > Tag Print | Save / Delete show web-made messages (lead decision) | Low | WP-P1 |
+| U233 | Tag Cancel, Stock Adjust | Developer sentence under the title and in the stones panel title | Low | WP-M2 (follow-up) |
+
+---
+
+<a id="b216"></a>
+<a id="c4-13"></a>
+### B216 / C4-13 — Tag Print: a new company has no PRINT_MAST label files, so the Print file Name list is empty and Print answers "Unknown print file:"
+
+**Severity / owner:** Medium (no label can be printed from a company created on the web; a company cut over from a desktop database carries its rows). The tester said high. WP-P1. Effort M.
+
+**Where:** Other > Tag Print, `/txn/tag-print`, `UT_TAG_PRINT.cs`; the seed in `modules/ops/seedCompany.ts`.
+
+**Scenario:** Desktop: Other > Tag Print: `Print file Name` already shows `BarPrint10`; Book `015`, F1 on Vch No picks `00001` (Only Tag Entry), the grid fills (`ORG00003 ORG 001 D3 9 1 2.000 ...`), Print. Web: Other > Tag Print, Book `TGN`, Enter, Vch No `00001`, Enter (grid fills `ORG000003`), Print.
+
+**Desktop (expected):** Load fills `cboPrintfile` with a blank item and then every `PRINT_MAST` row of the company with `PRINT_TYPE = 'TAG'` (`'QR'` when QR code generation is on), `ORDER BY PRINT_FILE`, and shows the file marked `PRINT_SET_A = 'Y'` (`UT_TAG_PRINT.cs:4925-4957`); `Set` stores the default (`:5636-5655`); Print sends the chosen name to Crystal (`:5209`) and opens the copies dialog `Original / Duplicate / Triplicate`, `View / Print / Exit` (`BtnPrint_Click :5122-5226`). The lab company has TAG `BarPrint10` (Y), `BarSatoPrint` (N), QR `QrPrint10` (Y) and four SALES files. These rows are not inserted by `MS_UPDATE.cs` for TAG (it inserts QR `:21754`, SALES `:22582-22606`, WH SALES `:29107`, RATE CUT `:29115`, B2B `:6312, :6320`, ITEM `:7167, :7194`); they come with the desktop template company (nine default rows listed in `docs/master-parity-plan-2026-09-29/evidence/audit-2026-10-01/desktop-conventions.json`: QR QrPrint10 T Y; RATE CUT RateCutItmBill F Y; SALES SalesBillA4 M Y, SalesBillHz M N, SalesBillVr M N, SalesBillA4Gst T Y; TAG BarPrint10 F Y, BarSatoPrint F N; WH SALES WhSalesBill F Y), and a year create copies the company's rows (`MS_YEAR.cs:1546-1547, :1585-1586`).
+
+**Web (actual):** `tagPrintSetup` reads the same table (`tagPrintScreen.ts:150-175`) and Print refuses a name the table does not hold with `Unknown print file: <name>` (`:200`, `:537`; an empty name is refused too, on purpose, as the desktop hands Crystal a missing file, `tagPrint.mjs:1680`). Nothing inserts rows for a new company: `modules/ops/seedCompany.ts` has no PRINT_MAST and `companyClone.ts:385` only clones an existing company's rows. Tenant default has 0 rows (`SELECT count(*) FROM "PRINT_MAST"` -> 0), so the select holds only the blank option and Print answers the red line `Unknown print file:`. The same table feeds the Sales print choice (`salePrintChoice.ts:70`), Tag Opening label print (`tagOpeningPrint.ts:176`) and the RP_ALL sales layouts (`salesMoreQuery.ts:180`). `orchestration/work/TEMPLATE-MASTERS.md:27` says PRINT_MAST is "9 rows, 0 seeded, desktop-only; web reports use web renderers", which is out of date. Once rows exist the web already prints: four layouts (QrPrint10, BarPrint10, BarPrint13, GhatTagPrnt) and any other file name prints with the BarPrint10 layout (`tagPrint.ts:353-359`), so `BarSatoPrint` is acceptable.
+
+**Needed:** seed the nine default rows with every new company, and copy them in the company clone and year create, so Tag Print opens with `BarPrint10` selected and Print produces the label sheet; keep `Unknown print file:` for a name not in the list. The `seedCompany.ts` edit is shared with G201 / G104 (WP-T3).
+
+**Verify:** create a company; Other > Tag Print shows `BarPrint10`; load Only Tag Entry voucher 00001 and Print: the label sheet opens, no red line.
+
+**Evidence:** C4-13; desktop [`C4-tp-open-desk.png`](../evidence/C4/C4-tp-open-desk.png), [`C4-tp-loaded-desk.png`](../evidence/C4/C4-tp-loaded-desk.png); web [`C4-tp3-open-web.png`](../evidence/C4/C4-tp3-open-web.png), [`C4-tp3-print-web.png`](../evidence/C4/C4-tp3-print-web.png), [`C4-tp-web-print-web.png`](../evidence/C4/C4-tp-web-print-web.png). (The grid's Net 0.000 in the web screens is web data from before B33.)
+
+**Edition check:** the Print file box is on the Lite screen (`UT_TAG_PRINT.cs:4925-4957` has no registration test); only the RFID button and the Print Type box are registration specific (plan U21).
+
+**Related rows:** G14 and G29 (print content, physical printer), G201 / G104 (new-company seed gaps for books), B143 not related.
+
+---
+
+<a id="u228"></a>
+<a id="c4-08"></a>
+<a id="c4-10"></a>
+### U228 / C4-08 + C4-10 — Tag Cancel / Stock Adjust: Enter on the new Vch No shows "voucher not found: 00002" and stays; the F1 voucher list is mouse-only
+
+**Severity / owner:** Medium (every new voucher starts with a red error and a failed request; an old voucher cannot be opened without the mouse). WP-M2 (follow-up). Effort M.
+
+**Where:** Other > Tag Cancel and Other > Stock Adjust, `TagCancelForm.tsx`, `TR_TAG_CAN.cs`.
+
+**Scenario:** open the menu: Vch No holds the next number (`00002`), cursor in it. Press Enter; on the web eight times in a row (`lanes/C4/tc3.mjs`), and on Stock Adjust Vch No `00003` (`sa6.mjs`). Then F1 in Vch No, Down, Down, Enter (`tc7.mjs`).
+
+**Desktop (expected):** Vch No is read-only (designer `:1509`, `CLEAR_DATA` `:4676`; typing `00002` leaves `00003`). Enter runs `DISPLAY_DATA()` (`tVchNo_KeyDown :5667-5688`); a number with no saved voucher takes the else branch `mVchDate.Focus(); EntryMode = "A"` with no message (`:4906-4910`); a saved number loads and goes to Vch Date (`:4895-4904`). Enter in the date runs `SetDate` and puts the cursor on TagNo row 1 (`mVchDate_KeyDown :5707-5719`); Enter in TagNo opens the tag help. F1 (`BtnF1_Click :5475-5504`) opens the modal `DataCare Help` over `BAR_CAN_DATA` of the book: VchNoL 100, VchDateL 120, PartyNameL 300, VchDescL 250, UserL 125; Up / Down move on the list, Enter loads the voucher (`CLEAR_DATA; DISPLAY_DATA; mVchDate.Focus()`), Esc closes ([`C4-tc2-f1list-desk.png`](../evidence/C4/C4-tc2-f1list-desk.png)). Up / Down in the box step to the next / previous saved voucher (`BtnLast_Click` / `BtnFirst_Click :5726-5790`).
+
+**Web (actual):** the box is editable, digits only (`TagCancelForm.tsx:826-829`); Enter calls `load()` (`:830-833`, `:425-441`), the API answers an error and the page shows `voucher not found: 00002` in the red banner under the buttons (`:1112`); the cursor stays in the box, so each Enter repeats the request (console: one 400 per Enter). The date is a native `<input type="date">` (`:878-884`) with no Enter handler; Date, Employee and the grid are reached only by Tab (Vch No, <, >, Load, F1 List, the date's day / month / year / picker, Employee, Vch Desc, TagNo; `tc4.mjs`). F1 toggles an inline table above the grid (`:834-837`, `:928-960`): VchNo, VchDate, PartyName, VchDesc, User and an extra `Lines` column, rows with `onClick` only and no tabindex; focus stays on the F1 List button and Down / Down / Enter do nothing ([`C4-tc3-f1list-web.png`](../evidence/C4/C4-tc3-f1list-web.png)). Up / Down in the box already match the desktop (`:837-844`).
+
+**Needed:** make the box read-only; Enter on a number with no voucher moves to Vch Date quietly (no message, no request); Enter in the date goes to the first TagNo cell; F1 opens the shared `HelpDialog` of WP-X2F (modal, type-ahead, Up / Down, Enter, Esc) with the five desktop columns and no `Lines`, and a pick puts the cursor on Vch Date.
+
+**Verify:** open Tag Cancel, Enter: no red text, no 400 in the network log, cursor in Vch Date; Enter again: cursor in TagNo row 1. F1, Down, Enter loads the second voucher without the mouse.
+
+**Evidence:** C4-08 and C4-10; desktop [`C4-tc2-open-desk.png`](../evidence/C4/C4-tc2-open-desk.png), [`C4-tc2-help-desk.png`](../evidence/C4/C4-tc2-help-desk.png), [`C4-tc2-f1list-desk.png`](../evidence/C4/C4-tc2-f1list-desk.png); web [`C4-tc3-enterwalk-web.png`](../evidence/C4/C4-tc3-enterwalk-web.png), [`C4-sa3-vchno-enter-web.png`](../evidence/C4/C4-sa3-vchno-enter-web.png), [`C4-tc3-f1list-web.png`](../evidence/C4/C4-tc3-f1list-web.png), [`C4-tc3-loaded-web.png`](../evidence/C4/C4-tc3-loaded-web.png).
+
+**Edition check:** no registration branch in `tVchNo_KeyDown`, `DISPLAY_DATA` or `BtnF1_Click`.
+
+**Related rows:** U08 (typed date control), B121 (WP-A2F, shared voucher Date box only; Tag Cancel has its own), U125 / WP-X2F (HelpDialog), B143 (lot boxes), U15 (Approval list).
+
+---
+
+<a id="u229"></a>
+<a id="c4-09"></a>
+### U229 / C4-09 — Tag Cancel / Stock Adjust: after Save or Update the desktop clears to the next voucher and opens the copies dialog; the web keeps the saved voucher as `Update`
+
+**Severity / owner:** Low. WP-M2 (follow-up). Effort M.
+
+**Where:** Tag Cancel and Stock Adjust, `TagCancelForm.tsx` `save()`.
+
+**Scenario:** Tag Cancel: desktop (2023-24) Enter (Vch No), `01/12/2023` Enter, Enter on TagNo (help), Down Down to `ORG00002`, Enter, Enter, Esc (Employee), Enter (help, `002`), Enter, `C4 TC TWO` in Vch Desc, Alt+S. Web (2026-27): click `TagNo line 1`, `ORG000001`, Enter, Vch Desc `C4 TC TWO`, Save. Stock Adjust: ItCode `ORG`, Counter `001`, Sign `-`, Pcs 1, GrWt 0.500, Esc, Alt+S / Save. Edit: load 00002 (F1), save again.
+
+**Desktop (expected):** no confirmation message. The save ends `CurPrnVch = tVchNo.Text; CLEAR_DATA(); BtnPrint_Click(...)` (`TR_TAG_CAN.cs:5296-5306`; the `CLEAR_DATA(); Close()` branch just above runs when the form was opened from another form): Vch No 00003, date back to today (`02/12/2026`), empty grid, and the `MS_PRINT` dialog with `Original` ticked, `Duplicate`, `Triplicate` and `View`, `Print`, `Exit` (`BtnPrint_Click :5386-5440`; [`C4-tc2-save-desk.png`](../evidence/C4/C4-tc2-save-desk.png), [`C4-sa2-save-desk.png`](../evidence/C4/C4-sa2-save-desk.png)). An edit behaves the same ([`C4-tc2-edit-save-desk.png`](../evidence/C4/C4-tc2-edit-save-desk.png)). Timing: save to dialog 374 ms (Tag Cancel), 311 ms (edit).
+
+**Web (actual):** `save()` reloads what was stored with `open(saved)` and sets `Saved voucher 00002` / `Updated voucher 00002` (`TagCancelForm.tsx:470-500`). The message is rendered under the action bar at the very bottom of the page (`:1112-1121`); at 1366x768 only a sliver shows ([`C4-tc3-saved-web.png`](../evidence/C4/C4-tc3-saved-web.png)). The voucher stays loaded: Vch No `00002`, rows kept, the button reads `Update`, Delete is red, Print is a link to `/api/stock/tag-cancel/00002/print?coBook=TGC&format=html` that opens a tab (`:1088-1100`). No copies dialog. A second Save edits the voucher instead of starting a new one. (Delete does clear, `:512-514`.) Save request 262 ms, update about 150 ms.
+
+**Needed:** after a successful Save or Update clear to the next voucher number (date to the default, empty grid) and show the shared print choice `Original / Duplicate / Triplicate`, `View / Print / Exit` (`SaleReturnPrintMenu.tsx`, `VoucherChrome.tsx`; D8: same content, web layout); show the saved line where it is visible.
+
+**Verify:** save a Tag Cancel on the web: next Vch No, empty grid, print choice shown, and a second Save creates a second voucher.
+
+**Evidence:** C4-09; desktop [`C4-tc2-save-desk.png`](../evidence/C4/C4-tc2-save-desk.png), [`C4-sa2-save-desk.png`](../evidence/C4/C4-sa2-save-desk.png), [`C4-tc2-edit-save-desk.png`](../evidence/C4/C4-tc2-edit-save-desk.png); web [`C4-tc3-saved-web.png`](../evidence/C4/C4-tc3-saved-web.png), [`C4-sa3-saved-web.png`](../evidence/C4/C4-sa3-saved-web.png).
+
+**Edition check:** `BtnSave` / `BtnPrint` have no registration test on this path (only the `MsSoftNoUse` and company type B refusals at the start).
+
+**Related rows:** U224 (Approval, same behaviour), U218 (Cash/Bank update stays loaded), G101 (in-page print adaptation).
+
+---
+
+<a id="u230"></a>
+<a id="c4-11"></a>
+### U230 / C4-11 — Tag Cancel / Stock Adjust: the grid shows BagWt, Ght% and GhtWt and stops on them; the desktop walks Sign -> Pcs -> GrWt
+
+**Severity / owner:** Low (one extra stop shifts every following value into the wrong cell and can save a voucher with zero weight). WP-M2 (follow-up). Effort M (shared with the column part of U227).
+
+**Where:** `TagCancelForm.tsx` column lists; `TR_TAG_CAN.cs` `MSG_CLEAR`.
+
+**Scenario:** Stock Adjust on both, ItCode `ORG`, then Enter cell by cell. Desktop (`lanes/C4/dwalk.py`): TagNo (Enter) -> ItCode -> Counter -> Design -> Size -> Sign (`-` Enter) -> Pcs (`1` Enter) -> GrWt (`0.500` Enter opens the stones grid, Enter) -> LsWt -> NetWt `0.500` -> Touch -> West% -> Fine `0.500` -> Mrp -> KrCode -> next row. Web: ... Size -> Sign -> **BagWt** -> Pcs -> GrWt -> LsWt -> NetWt -> **GhtWt** -> Touch.
+
+**Desktop (expected):** `MSG_CLEAR` builds every column (`TR_TAG_CAN.cs:2426-2766`) and then, for each column, looks up the company column setup (`DC_Main.RsClDetl`, `BOOK_NAME = 'TAG_CAN_DETL'`, `COL_NAME` = the caption) and sets width 0 when `YES_NO = 'N'`, and replaces the caption with `COL_NEW_NAME` (`:2710-2728`); Enter skips zero-width cells. The source seeds only `Color` and `LCode` as `N` for this book (`MS_UPDATE.cs:25297`, `:29488`); BagWt (col 9), Ght% (14) and GhtWt (15) are hidden by this company's own setup, as on Tag Opening (C4-07). Stock Adjust header: `Sr, TagNo, ItCode, Counter, Design, Size, Sign, Pcs, GrWt, LsWt, NetWt, Touch, West%, Fine, Mrp, KrCode` ([`C4-sa2-rowdone-desk.png`](../evidence/C4/C4-sa2-rowdone-desk.png)); Tag Cancel the same without Sign and with LbrRate, LbrAmt, OthAmt ([`C4-tc2-picked-desk.png`](../evidence/C4/C4-tc2-picked-desk.png)).
+
+**Web (actual):** fixed lists `CANCEL_COLUMNS` (`TagCancelForm.tsx:81-104`) and `adjustColumns` (`:130-160`) with BagWt, Ght% (read-only) and GhtWt, each BagWt / GhtWt cell a stop ([`C4-sa3-row-web.png`](../evidence/C4/C4-sa3-row-web.png)). No voucher grid reads `COL_MAST`; only the Column Settings master page does. Typing the desktop key sequence the first time put `1` into BagWt and `0.500` into Pcs, so the voucher saved with Pcs 1, Gross 0.000, Net 0.000 (`sa4.mjs`; that voucher was deleted through its screen, `sa5.mjs`).
+
+**Needed:** drive the visible columns and captions of both grids from the company column setup (`COL_MAST`, `TAG_CAN_DETL`), shared with U227's column handling, so the Enter order is the desktop's; the demo company has to carry the same hidden rows or the order still differs (decision for the lead).
+
+**Verify:** Stock Adjust row typed `ORG`, Enter x5, `-` Enter, `1` Enter, `0.500` Enter gives Pcs 1, GrWt 0.500, Net 0.500, Fine 0.500.
+
+**Evidence:** C4-11; desktop [`C4-sa2-rowdone-desk.png`](../evidence/C4/C4-sa2-rowdone-desk.png), [`C4-tc2-picked-desk.png`](../evidence/C4/C4-tc2-picked-desk.png); web [`C4-sa3-row-web.png`](../evidence/C4/C4-sa3-row-web.png), [`C4-sa3-walk-web.png`](../evidence/C4/C4-sa3-walk-web.png).
+
+**Edition check:** the hide rule is per company setup, not per edition.
+
+**Related rows:** U227 (Tag Opening Enter order and per-company column hide), U02 (Tag Cancel 7 / Stock Adjust 5 controls past the right edge).
+
+---
+
+<a id="u231"></a>
+<a id="c4-12"></a>
+<a id="c4-16"></a>
+### U231 / C4-12 + C4-16 — Tag Cancel / Stock Adjust cells: blank ItCode, unknown Counter and unknown tag open no help; messages sit off screen; `Duplicate Tag No` wording
+
+**Severity / owner:** Medium (a mistyped tag or counter is not caught until Save, and the operator does not see the stocked tags). The tester filed C4-12 as a bug (B); narrowed here to a UI row. WP-M2 (follow-up). Effort M.
+
+**Where:** `TagCancelForm.tsx` tag, ItCode and Counter cells; `TR_TAG_CAN.cs` `TEXT_ENTRY_KeyDown` (Enter handling per column).
+
+**Scenario:** Stock Adjust, date inside the year (desktop `01/12/2023`, web `02/12/2026`): Enter on blank TagNo moves to ItCode; Enter on blank ItCode; Enter in Counter; ... Sign `-`, Pcs 1, GrWt 0.500, Esc, Alt+S / Save. Tag Cancel: type `ZZZ999` Enter in TagNo; pick `ORG00001` from the help; in row 2 type `ORG00001` Enter (web: `ZZZ999`; `ORG000001` twice; `tc11.mjs`).
+
+**Desktop (expected):**
+- ItCode (case 4): Enter on a blank or unknown code finds no `ITEM_MAST` row and opens the item help ItemName, ItCode, Group (`TR_TAG_CAN.cs:4191-4228`; [`C4-sa2-itemhelp-desk.png`](../evidence/C4/C4-sa2-itemhelp-desk.png)).
+- Counter (case 5): a blank cell just moves on (`:4229-4233`); a typed code that is not in `TABLE_MAST` of the location opens the counter help `CounterL / CodeL` (`:4234-4258`). The row of [`C4-sa2-rowdone-desk.png`](../evidence/C4/C4-sa2-rowdone-desk.png) shows Counter `001` and the saved line has `TBL_CODE '001'` (SQL), but nothing in this source puts `001` there when the cell is blank, so how that value arrived is open (desktop re-test); a blank cell would save blank (`:5133`).
+- Tag (case 1): a typed tag with no `MAIN_STOCK` row summing above 0 opens the modal stocked-tag help TagNo, DesignNo, ItName, ItCode, DesignNoL, GrWt, NetWt (`:3866-3935`; [`C4-tc2-unknown-desk.png`](../evidence/C4/C4-tc2-unknown-desk.png)). The `N` first row in that screenshot is data: Stock Adjust lines without a tag are saved with `TAG_NO = 'N'` (`:5127-5130`), so the lab's "+" line makes an `N` row with stock. A tag already in the grid gives the box `Duplicate Tag No` (button OK) the moment Enter is pressed and the cursor stays (`:3933`; [`C4-tc2-dup-desk.png`](../evidence/C4/C4-tc2-dup-desk.png)). A blank Sign gives `Please Insert Item Sign + or - then Try` (`:4261`), which the web matches.
+
+**Web (actual):** the ItCode picker is not `required`, so Enter on a blank ItCode moves to Counter (`TagCancelForm.tsx:596-612`, [`C4-sa3-walk-web.png`](../evidence/C4/C4-sa3-walk-web.png)); Counter is a plain text input (`:614-632`) with no lookup, so any text is accepted and the line saves with `TBL_CODE ''` (SAJ/00001; the desktop line had `001`). The tag cell is a `LookupPicker` over `available-tags` with the stocked-tag help columns since WP-X2F, so F1 opens the desktop-like help; an unknown typed tag moves on (the item type-ahead opens, [`C4-tc3-unknowntag-web.png`](../evidence/C4/C4-tc3-unknowntag-web.png)) and on leaving the cell `resolveTypedTag` sets `tag not available for issue: ZZZ999` (`:332`), but the line is drawn in the banner at the bottom of the page (`:1112`), off screen at 1366x768, and the stones panel is titled `line 1 - ZZZ999`. Only Save refuses the row (`Row 1: resolve tag ZZZ999 before saving`, `:466`). The duplicate reads `Duplicate Tag No: ORG000001` in the same bottom banner (`:289`; [`C4-tc3-duptag-web.png`](../evidence/C4/C4-tc3-duptag-web.png)).
+
+**Needed:** Enter on a blank ItCode opens the item help (`required`, as WP-X2F does for the Purchase ItCode); a counter lookup that opens the location's counter help for an unknown typed code; Enter on an unknown typed tag opens the stocked-tag help and nothing else; a repeated tag shows `Duplicate Tag No` in a box and keeps the cursor; messages shown at the top or in a box (U100 pins refusals there for the shell).
+
+**Verify:** Stock Adjust, Enter on blank ItCode shows the item list; Tag Cancel TagNo `ZZZ999` Enter opens the tag help; the same tag in two rows gives `Duplicate Tag No`.
+
+**Evidence:** C4-12 and C4-16; desktop [`C4-sa2-itemhelp-desk.png`](../evidence/C4/C4-sa2-itemhelp-desk.png), [`C4-sa2-rowdone-desk.png`](../evidence/C4/C4-sa2-rowdone-desk.png), [`C4-tc2-unknown-desk.png`](../evidence/C4/C4-tc2-unknown-desk.png), [`C4-tc2-dup-desk.png`](../evidence/C4/C4-tc2-dup-desk.png); web [`C4-sa3-walk-web.png`](../evidence/C4/C4-sa3-walk-web.png), [`C4-tc3-unknowntag-web.png`](../evidence/C4/C4-tc3-unknowntag-web.png), [`C4-tc3-duptag-web.png`](../evidence/C4/C4-tc3-duptag-web.png).
+
+**Edition check:** no registration branch in the item, counter or tag cell handlers (`:3855-4290`).
+
+**Related rows:** U225 (the same tag help on Approval Isu), B127 / B203 / U125 (help on blank or unknown Enter, other screens), U100.
+
+---
+
+<a id="u232"></a>
+<a id="c4-14"></a>
+### U232 / C4-14 — Tag Print: Save without Hm Id Update and Delete show web-made messages; the desktop does nothing
+
+**Severity / owner:** Low; needs a lead decision (the page author kept the messages on purpose). WP-P1. Effort S.
+
+**Where:** Other > Tag Print, `txn/tag-print/page.tsx`, `UT_TAG_PRINT.cs`.
+
+**Scenario:** load Only Tag Entry voucher 00001 (grid filled), `Hm Id Update` unticked, press Save, then Delete.
+
+**Desktop (expected):** `BtnSave_Click` returns at once when `Hm Id Update` is not ticked (`UT_TAG_PRINT.cs:5073-5078`); `BtnDelete_Click` is an empty handler (`:5097-5099`). The only messages on the screen are `Duplicate Tag No`, `This Row Record will Removed permantley ?`, `Please Save This Voucher Then Effect....`, `You Have No Print Rights.....`, `Please First Update Hmid Data and Then print` and `Tag Print Report Default Set`. Alt+S and Alt+D show nothing and leave the grid unchanged ([`C4-tp2-save2-desk.png`](../evidence/C4/C4-tp2-save2-desk.png), [`C4-tp2-delete2-desk.png`](../evidence/C4/C4-tp2-delete2-desk.png)); Alt+P opens the copies dialog ([`C4-tp2-print-desk.png`](../evidence/C4/C4-tp2-print-desk.png)).
+
+**Web (actual):** Save shows the red line `Save writes the Hm Id data only; tick Hm Id Update to change it.` and Delete shows `Delete does nothing on this screen.` (`tag-print/page.tsx:45, :47`, used at `:621, :1022`; [`C4-tp3-save-web.png`](../evidence/C4/C4-tp3-save-web.png), [`C4-tp3-delete-web.png`](../evidence/C4/C4-tp3-delete-web.png)). The page's header comment records both as deliberate ("Save outside Hm Id Update says so (the desktop does nothing)", `:34-38`), but they are not in plan §3 or `desktop-adaptations.md`.
+
+**Needed:** Save without Hm Id Update and Delete do nothing visible, as the desktop; or the lead records the two messages in `desktop-adaptations.md` and the row is closed.
+
+**Verify:** with a voucher loaded, Save and Delete leave the screen unchanged.
+
+**Evidence:** C4-14; desktop [`C4-tp2-save2-desk.png`](../evidence/C4/C4-tp2-save2-desk.png), [`C4-tp2-delete2-desk.png`](../evidence/C4/C4-tp2-delete2-desk.png), [`C4-tp2-print-desk.png`](../evidence/C4/C4-tp2-print-desk.png); web [`C4-tp3-save-web.png`](../evidence/C4/C4-tp3-save-web.png), [`C4-tp3-delete-web.png`](../evidence/C4/C4-tp3-delete-web.png).
+
+**Edition check:** no registration branch in either handler.
+
+**Related rows:** U110 (message texts that are not desktop texts, Only Tag Entry, done).
+
+---
+
+<a id="u233"></a>
+<a id="c4-15"></a>
+### U233 / C4-15 — Tag Cancel / Stock Adjust: the page shows developer wording
+
+**Severity / owner:** Low. WP-M2 (follow-up). Effort S.
+
+**Where:** `TagCancelForm.tsx` title block, stones panel and grid footer.
+
+**Scenario:** open Other > Tag Cancel and Other > Stock Adjust on the web.
+
+**Desktop (expected):** only the teal title `Tag Cancel` / `Stock Adjust` ([`C4-tc2-open-desk.png`](../evidence/C4/C4-tc2-open-desk.png)).
+
+**Web (actual):** under the title `Desktop TR_TAG_CAN on a TAG CANCEL book. Each tag leaves stock (MAIN_STOCK, ITM_SIGN -) and is recorded in the cancel register with its stones.` and, on Stock Adjust, `Desktop TR_TAG_CAN on a STOCK ADJUST book. Each line adds to stock (Sign +) or takes it out (Sign -); a line needs no tag (MAIN_STOCK I or O).` (`TagCancelForm.tsx:790-799`); the stones panel title reads `Stones / components - line 1 - ORG000001 - TR_TAG_CAN / MSG_IDTL` (`desktopSource`, `:1045`); the grid footer reads `Enter adds a row · Ctrl+D removes one · a tag fills its row from stock` (`:1015`) ([`C4-tc3-open-web.png`](../evidence/C4/C4-tc3-open-web.png), [`C4-sa3-open-web.png`](../evidence/C4/C4-sa3-open-web.png), [`C4-tc3-saved-web.png`](../evidence/C4/C4-tc3-saved-web.png)).
+
+**Needed:** remove the source-code sentence and the `TR_TAG_CAN / MSG_IDTL` part of the panel title; keep the title and the form (same treatment as U31).
+
+**Verify:** both pages show only the title and the form.
+
+**Evidence:** C4-15; desktop [`C4-tc2-open-desk.png`](../evidence/C4/C4-tc2-open-desk.png); web [`C4-tc3-open-web.png`](../evidence/C4/C4-tc3-open-web.png), [`C4-sa3-open-web.png`](../evidence/C4/C4-sa3-open-web.png).
+
+**Edition check:** not applicable (wording).
+
+**Related rows:** U31 (developer wording in Purchase and Tag Opening, WP-T1).
+
+---
+
+## Part 2: still reproduces and rejected
+
+- **Still reproduces (rows already open or merged, seen again unchanged in the tested build):** U02 (Tag Cancel 7 / Stock Adjust 5 controls past the right edge), B143 (lot boxes), U31, U08, U218, U224; B33 and B112 explain the web tag's Net 0 / Fine 0 and the extra component line in the Tag Cancel print ([`C4-tc3-print-web.png`](../evidence/C4/C4-tc3-print-web.png)), data from before the fixes.
+- **Rejected:** none. C4-12's claim that the web saves a wrong counter (`TBL_CODE ''`) is not shown wrong by the source (a blank Counter saves blank on the desktop too); only the missing lookup remains (U231).
