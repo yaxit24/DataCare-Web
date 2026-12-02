@@ -128,6 +128,9 @@
         "web/apps/api/src/modules/sales/salesReturn.ts",
         "web/apps/api/src/modules/sales/saleReturnSaveChecks.ts",
         "web/apps/api/src/modules/sales/saleReturnReopen.ts",
+        "web/apps/api/src/modules/sales/saleReturnHeaderAmounts.ts",
+        "web/apps/api/src/modules/sales/saleReturnBill.ts",
+        "web/apps/web/components/SaleReturnPrintMenu.tsx",
         "web/apps/api/src/routes/saleReturnVoucher.ts",
         "web/packages/core/src/saleAmount.ts"
       ]
@@ -181,6 +184,9 @@
         "web/apps/api/src/modules/finance/lifecycle.ts",
         "web/apps/api/src/modules/vouchers/list.ts",
         "web/apps/web/lib/contraKeys.ts",
+        "web/apps/web/components/ContraStepButtons.tsx",
+        "web/apps/web/components/ContraClock.tsx",
+        "web/apps/api/src/modules/finance/contraEntryClock.ts",
         "web/apps/api/src/modules/finance/contraLedger.ts",
         "web/packages/core/src/contraText.ts"
       ]
@@ -197,6 +203,9 @@
         "web/apps/web/lib/acBalance.ts",
         "web/apps/web/components/FineJvF1List.tsx",
         "web/apps/web/lib/contraKeys.ts",
+        "web/apps/web/components/ContraStepButtons.tsx",
+        "web/apps/web/components/ContraClock.tsx",
+        "web/apps/api/src/modules/finance/contraEntryClock.ts",
         "web/apps/api/src/modules/finance/fineJvList.ts",
         "web/apps/api/src/modules/vouchers/list.ts",
         "web/apps/web/lib/fineJvList.ts",
@@ -382,7 +391,9 @@
       "covers": [
         "web/apps/web/app/(app)/txn/wholesale-sale/page.tsx",
         "web/apps/web/components/WholesaleVoucherForm.tsx",
+        "web/apps/web/components/useWholesalePartyNav.ts",
         "web/apps/web/lib/wholesaleVoucher.ts",
+        "web/apps/api/src/modules/masters/walkInParty.ts",
         "web/apps/api/src/modules/sales/rateCut.ts",
         "web/apps/api/src/modules/sales/rateCutTags.ts",
         "web/apps/api/src/modules/sales/wholesaleSaveChecks.ts",
@@ -536,7 +547,10 @@
         "web/apps/api/src/modules/reports/statementDocs.ts",
         "web/apps/api/src/routes/gstReport.ts",
         "web/apps/web/components/DesktopDateInput.tsx",
-        "web/apps/api/src/modules/sales/labourGstAllocation.ts"
+        "web/apps/api/src/modules/sales/labourGstAllocation.ts",
+        "web/apps/api/src/modules/reports/gstPrintData.ts",
+        "web/apps/api/src/modules/reports/gstPrintFigures.ts",
+        "web/apps/api/src/modules/reports/gstPrintHtml.ts"
       ]
     },
     "approvalIssue": {
@@ -607,6 +621,17 @@
         "web/apps/web/lib/partyBalanceText.ts",
         "web/apps/web/lib/dataChanged.ts",
         "web/apps/web/lib/initialFocus.ts"
+      ]
+    },
+    "cashBankReport": {
+      "covers": [
+        "web/apps/web/app/(app)/reports/cash-book/page.tsx",
+        "web/apps/web/app/(app)/reports/cash-book/useCashBank.ts",
+        "web/apps/web/app/(app)/reports/cash-book/CashBankGrid.tsx",
+        "web/apps/web/app/(app)/reports/cash-book/types.ts",
+        "web/apps/api/src/modules/reports/cashBankReport.ts",
+        "web/apps/api/src/modules/reports/cashBankOutput.ts",
+        "web/apps/api/src/routes/cashBankReport.ts"
       ]
     }
   }

@@ -70,6 +70,8 @@ export interface RpAllSessionScope {
   coCode: string;
   lcCode: string;
   coYear: string;
+  /** The session's data type (A, B or C = All), from the server session only (rpAll/dataType.ts). */
+  dataType?: string;
 }
 
 const ISO = /^(\d{4})-(\d{2})-(\d{2})$/;

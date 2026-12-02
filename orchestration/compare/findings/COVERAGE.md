@@ -13,8 +13,8 @@ Rows = plan IDs filed on `main`.
 | Company | User Create | C6 | — | |
 | Company | Data Refresh | C6 | — | |
 | Company | Data Backup | C6 | — | |
-| ExtraTran | Approval Isu | C4 | running (Lite) | |
-| ExtraTran | Approval Rtn | C4 | running (Lite) | |
+| ExtraTran | Approval Isu | C4 | Lite (+ spec) | B215, U224-U226 |
+| ExtraTran | Approval Rtn | C4 | Lite (+ spec) | U224, U226 |
 | ExtraTran | Fine Jv Entry | C3 | Pro-2020 | U214, U216 |
 | Master | Party | C5 | Pro-2020 | U208 |
 | Master | Address | C5 | Pro-2020 | B202 |
@@ -25,10 +25,10 @@ Rows = plan IDs filed on `main`.
 | Master | Employee | C5 | Pro-2020 | — (passes) |
 | Master | Tax | C5 | Pro-2020 | — (adaptation to record: last-row Tax %) |
 | Master | Party Opening | C5 | Pro-2020 | U207 |
-| Master | Item Opening | C4 | running (Lite) | |
-| Master | Tag Opening | C4 | running (Lite) | |
+| Master | Item Opening | C4 | Lite | U223 |
+| Master | Tag Opening | C4 | Lite (+ spec) | U227 |
 | Other | Daily Rate | C5 | Pro-2020 | B200, U206, B31 note |
-| Other | Only Tag Entry | C4 | running (Lite) | |
+| Other | Only Tag Entry | C4 | Lite | U227 |
 | Other | Tag Cancel | C4 | running (Lite) | |
 | Other | Tag Print | C4 | running (Lite) | |
 | Other | Stock Adjust | C4 | running (Lite) | |

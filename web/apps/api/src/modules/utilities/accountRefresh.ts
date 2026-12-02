@@ -4,6 +4,22 @@ import {
   PURCHASE_RETURN_REFRESH_BOOKS,
 } from '../purchase/purchaseReturnRefresh.js';
 import { deriveSalePostingsTx, SALE_REFRESH_BOOKS } from '../sales/saleRefresh.js';
+import { ORDER_CANCEL_WRITE_TABLES } from '../sales/orderCancel.js';
+import { deriveOrderCancelPostingsTx } from '../sales/orderCancelRefresh.js';
+import {
+  deriveSalesOrderPostingsTx,
+  SALES_ORDER_REFRESH_BOOKS,
+  SALES_ORDER_REFRESH_VERSION_TABLES,
+} from '../sales/salesOrderRefresh.js';
+import {
+  deriveWholesalePostingsTx,
+  WHOLESALE_REFRESH_BOOKS,
+  WHOLESALE_REFRESH_VERSION_TABLES,
+} from '../sales/wholesaleRefresh.js';
+import {
+  deriveWholesaleReturnPostingsTx,
+  WHOLESALE_RETURN_REFRESH_VERSION_TABLES,
+} from '../sales/wholesaleReturnRefresh.js';
 import {
   deriveSaleReturnPostingsTx,
   SALE_RETURN_REFRESH_BOOKS,
@@ -946,5 +962,54 @@ registerAccountRefreshFamily({
   derive: deriveSaleReturnPostingsTx,
   clearingByLeg: true,
   // Framework locks SL_DATA FOR UPDATE, the row the return's edit and delete lock before rewriting it.
+  lock: async () => {},
+});
+
+// WP-D2 (G45): the order and wholesale families, preview only until a real-year replay checks them (D11).
+registerAccountRefreshFamily({
+  id: 'order-cancel',
+  title: 'Order Cancel',
+  mainBook: 'ORDER CANCEL',
+  headerTable: 'SL_ORD_ADJ',
+  versionTables: ORDER_CANCEL_WRITE_TABLES,
+  desktopSource: 'Ac_Ledr.cs:928-937 Order_Adj_Ledr; Ac_Rojmel.cs:392-400 Order_Adj_Rojmel',
+  derive: deriveOrderCancelPostingsTx,
+  // editOrderCancel takes the SL_ORD_ADJ rows FOR UPDATE (editIdentityTx), which the apply also takes.
+  lock: async () => {},
+});
+
+registerAccountRefreshFamily({
+  id: 'sales-order',
+  title: 'Sales Order',
+  // Order_Ledr and Order_Rojmel read both order books (Ac_Ledr.cs:30-57, Ac_Rojmel.cs:11-25).
+  mainBook: SALES_ORDER_REFRESH_BOOKS,
+  headerTable: 'SL_ORD_DATA',
+  versionTables: SALES_ORDER_REFRESH_VERSION_TABLES,
+  desktopSource: 'Ac_Ledr.cs:28-58 Order_Ledr; Ac_Rojmel.cs:9-26 Order_Rojmel',
+  derive: deriveSalesOrderPostingsTx,
+  lock: async () => {},
+});
+
+registerAccountRefreshFamily({
+  id: 'wholesale',
+  title: 'Wholesale',
+  // Wh Sales, Rate Cut, the bullion Wh sale and Tour Sales share RATE_CUT_DATA and Wh_Sales_Ledr.
+  mainBook: WHOLESALE_REFRESH_BOOKS,
+  headerTable: 'RATE_CUT_DATA',
+  versionTables: WHOLESALE_REFRESH_VERSION_TABLES,
+  desktopSource:
+    'Ac_Ledr.cs:613-779 Wh_Sales_Ledr; Ac_Rojmel.cs:221-311 Wh_Sales_Rojmel; Ac_Tax.cs:251-266 Bul_Sales_GST',
+  derive: deriveWholesalePostingsTx,
+  lock: async () => {},
+});
+
+registerAccountRefreshFamily({
+  id: 'wholesale-return',
+  title: 'Wh Sales Return',
+  mainBook: 'WH RTN',
+  headerTable: 'RATE_CUT_DATA',
+  versionTables: WHOLESALE_RETURN_REFRESH_VERSION_TABLES,
+  desktopSource: 'Ac_Ledr.cs:780-839 Wh_Sales_Rtn_Ledr; Ac_Rojmel.cs:312-335 Wh_Sales_Rtn_Rojmel',
+  derive: deriveWholesaleReturnPostingsTx,
   lock: async () => {},
 });

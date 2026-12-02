@@ -1,5 +1,6 @@
 import { toIsoDate } from '@datacare/core';
 import { legacyLabourModeFor } from '../shared/labourDesktop.js';
+import { storedReturnAmounts } from './saleReturnHeaderAmounts.js';
 import type { SaleLineInput } from './sales.js';
 
 /**
@@ -93,6 +94,8 @@ export function savedReturnLine(
 
 /** The header half of the same round trip, named as `POST /sales-returns` takes it. */
 export function savedReturnHeader(h: Record<string, unknown>): Record<string, unknown> {
+  // B04: the return side lives in RTN_* (TR_SALE_RTN.cs:10128-10138 reloads it from there).
+  const amounts = storedReturnAmounts(h);
   return {
     voucherNo: text(h.VCH_NO),
     hiddenVoucherNo: text(h.HD_VCH_NO),
@@ -108,12 +111,12 @@ export function savedReturnHeader(h: Record<string, unknown>): Record<string, un
     taxCode: optionalText(h.TAX_CODE),
     taxRatePct: num(h.TAX_PRC),
     interState: num(h.IGST_TAX) !== 0,
-    cashAmt: num(h.CASH_AMT),
-    chequeAmt: num(h.CHQ_AMT),
-    cardAmt: num(h.CARD_AMT),
+    cashAmt: amounts.cash,
+    chequeAmt: amounts.cheque,
+    cardAmt: amounts.card,
     upiAmt: num(h.UPI_AMT),
-    kasar: num(h.KASAR_AMT),
+    kasar: amounts.kasar,
     bankAc: optionalText(h.BANK_AC),
-    totals: { net: num(h.NET_AMT), tax: num(h.TAX_AMT), total: num(h.TOT_AMT) },
+    totals: { net: amounts.net, tax: num(h.TAX_AMT), total: amounts.total },
   };
 }

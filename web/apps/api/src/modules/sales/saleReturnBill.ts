@@ -9,6 +9,7 @@ import {
   voucherKeyWhere,
   type VoucherDocumentScope,
 } from '../documents/voucherDocument.js';
+import { storedReturnAmounts } from './saleReturnHeaderAmounts.js';
 
 /**
  * Sales-return Credit Note document (G127): SL_DATA header + SL_DETL_RTN lines (the return keeps its
@@ -53,7 +54,10 @@ export interface SaleReturnBillCtx {
 }
 
 export function saleReturnBillHtml(header: any, lines: any[], ctx: SaleReturnBillCtx = {}): string {
-  const h = header;
+  // B04/B03: the return's value is in RTN_NET_AMT and RTN_TOT_AMT (TR_SALE_RTN.cs:12707, :12789); the desktop
+  // SalesRtnA4Gst.rpt prints those (report-specs/SalesRtnA4Gst.spec.json). The bill body reads NET_AMT and TOT_AMT.
+  const amounts = storedReturnAmounts(header);
+  const h = { ...header, NET_AMT: amounts.net, TOT_AMT: amounts.total };
   const p = ctx.party ?? {};
   const vchDate = formatDesktopDate(h.VCH_DATE); // N56 (D19): dd/MM/yyyy, always with the year
   const meta: DocMeta[] = [

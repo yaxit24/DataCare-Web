@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { rollbackMatrix } from '../faults.mjs';
 import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
+import { TENANT } from '../harness.mjs';
+import { businessToday, dmy } from '../fixtures/businessClock.mjs';
 import { salesScreen as S } from './salesInvoice.mjs';
 import { mustSet } from './settingsEffects.mjs';
 
@@ -130,7 +132,7 @@ async function createReturn(
 }
 /** Load a saved return into the New return form (WP-27: Open Vch No + Open). */
 async function openSaved(page, vchNo) {
-  await field(page, 'Open Vch No').fill(vchNo);
+  await field(page, 'Vch No').fill(vchNo);
   const [response] = await Promise.all([
     page.waitForResponse(
       (r) =>
@@ -154,7 +156,9 @@ async function sellOne(page) {
 
 const header = (ctx, v) =>
   ctx.rows(
-    `SELECT "VCH_NO","AC_CODE","NET_AMT"::float net,"TAX_AMT"::float tax,"IGST_TAX"::float igst,"CGST_TAX"::float cgst,"TOT_AMT"::float tot
+    // B04: a return keeps its value in RTN_NET_AMT / RTN_TOT_AMT (TR_SALE_RTN.cs:12707, :12789).
+    `SELECT "VCH_NO","AC_CODE","RTN_NET_AMT"::float net,"TAX_AMT"::float tax,"IGST_TAX"::float igst,"CGST_TAX"::float cgst,"RTN_TOT_AMT"::float tot,
+            "NET_AMT"::float sale_net,"TOT_AMT"::float sale_tot,"RTN_CASH_AMT"::float rtn_cash,"RTN_BILL_OS"::float rtn_os
        FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
     v,
   );
@@ -219,6 +223,9 @@ export const salesReturn = {
   inputs: [
     'web/apps/web/app/(app)/txn/sale-return/page.tsx',
     'web/apps/api/src/modules/sales/salesReturn.ts',
+    'web/apps/api/src/modules/sales/saleReturnHeaderAmounts.ts',
+    'web/apps/api/src/modules/sales/saleReturnBill.ts',
+    'web/apps/web/components/SaleReturnPrintMenu.tsx',
     'web/apps/api/src/modules/sales/saleReturnSaveChecks.ts',
     'web/apps/api/src/modules/sales/saleReturnReopen.ts',
     'web/apps/api/src/routes/saleReturnVoucher.ts',
@@ -311,7 +318,7 @@ export const salesReturn = {
         expected: EXPECT_R,
         observe: async (ctx) => ({
           returns: await ctx.rows(
-            `SELECT "VCH_NO","TOT_AMT"::float tot FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' ORDER BY "VCH_NO" DESC LIMIT 1`,
+            `SELECT "VCH_NO","RTN_TOT_AMT"::float tot FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' ORDER BY "VCH_NO" DESC LIMIT 1`,
           ),
           lines: await ctx.rows(
             `SELECT "VCH_NO","ITM_AMT"::float amt,"NET_AMT"::float net FROM "SL_DETL_RTN" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' ORDER BY "VCH_NO" DESC LIMIT 2`,
@@ -338,6 +345,18 @@ export const salesReturn = {
           'customer credited with the return total',
         );
         assert.deepEqual(s, [{ it: ITEMS.gold.code, sign: '+', nwt: 10 }]);
+        // B04: the return side is in RTN_* and the sale side is 0 (TR_SALE_RTN.cs:12623-12809); no refund, so the
+        // whole total stays outstanding in RTN_BILL_OS (:16407).
+        assert.deepEqual(
+          [h.net, h.tot, h.sale_net, h.sale_tot, h.rtn_cash, h.rtn_os],
+          [EXPECT_R.net, EXPECT_R.total, 0, 0, 0, EXPECT_R.total],
+        );
+        // B22: a return-only voucher writes no BILL_OS_DATA row (TR_SALE_RTN.cs:13219 needs the Received side).
+        const [os] = await ctx.rows(
+          `SELECT count(*)::int n FROM "BILL_OS_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        assert.equal(os.n, 0, 'no BILL_OS_DATA row');
         return {
           observation: `voucher ${vchNo}: stock +10, customer credited ${h.tot}, ${g.length} balanced legs`,
           expected: { stock: '+10', customerCredit: 'bill total' },
@@ -691,28 +710,29 @@ export const salesReturn = {
       'print.credit-note',
       'T16',
       'output',
-      'The saved return prints as a credit note with its total',
+      'B03: the saved return prints as a credit note from its own lines (SL_DETL_RTN) with its total (TR_SALE_RTN.cs:15188-15206 prints SalesRtnA4Gst for the voucher)',
       async (ctx) => {
         const { page } = await ctx.session();
         const vchNo = await createReturn(ctx, page);
         const documentRequest = page
           .context()
-          .waitForEvent('request', (r) => /\/api\/sales\/credit-note\?/.test(r.url()), {
+          .waitForEvent('request', (r) => /\/api\/sales-returns\/\d+\/print\?/.test(r.url()), {
             timeout: 15_000,
           });
         await page.getByRole('button', { name: 'View Credit Note', exact: true }).click();
         const response = await page.request.get((await documentRequest).url());
         assert.equal(response.status(), 200, await response.text());
         const bytes = await response.body();
+        const html = bytes.toString('utf8');
         const [h] = await header(ctx, vchNo);
         const shown = Number(h.tot).toLocaleString('en-IN', { minimumFractionDigits: 2 });
-        assert(
-          bytes.toString('utf8').includes(shown) || bytes.toString('utf8').includes(String(h.tot)),
-          `credit note shows ${shown}`,
-        );
+        assert(html.includes(shown) || html.includes(String(h.tot)), `credit note shows ${shown}`);
+        // The returned line is printed: item code and its weight (the old /sales/credit-note read SL_DETL: no lines).
+        assert(html.includes(ITEMS.gold.code), `credit note lists ${ITEMS.gold.code}`);
+        assert(/10\.000|>10</.test(html), 'credit note shows the 10 g net weight');
         return {
-          observation: `voucher ${vchNo}: credit note ${bytes.length} bytes with total ${shown}`,
-          expected: 'credit note with total',
+          observation: `voucher ${vchNo}: credit note ${bytes.length} bytes with ${ITEMS.gold.code} and total ${shown}`,
+          expected: 'credit note with the returned line and total',
           output: bytes,
         };
       },
@@ -739,7 +759,7 @@ export const salesReturn = {
         ]);
         await refreshed;
         const document = await popup.waitForResponse(
-          (r) => /\/api\/sales\/credit-note\?/.test(r.url()),
+          (r) => /\/api\/sales-returns\/\d+\/print\?/.test(r.url()),
           { timeout: 15_000 },
         );
         const body = await document.body();
@@ -844,6 +864,194 @@ export const salesReturn = {
     ),
 
     C(
+      'entry.date-today-and-focus',
+      'T01',
+      'read-only',
+      'B40, U104: CLEAR_DATA dates the voucher today (TR_SALE_RTN.cs:9969 mVchDate = MsSysDate) and the cursor starts in Vch No (CurActCtrl = tVchNo, :9946)',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await openReturn(page);
+        const expected = dmy(businessToday());
+        assert.equal(await field(page, 'Vch Date').inputValue(), expected);
+        await page.waitForFunction(
+          () => document.activeElement?.getAttribute('aria-label') === 'Vch No',
+          null,
+          { timeout: 5000 },
+        );
+        await ctx.shot(page, 'entry-1366');
+        return {
+          observation: `date ${expected}; focus in Vch No at 1366x768`,
+          expected: { date: expected, focus: 'Vch No' },
+        };
+      },
+    ),
+
+    C(
+      'refusal.blank-date',
+      'T04',
+      'refusal',
+      'B40: the desktop date box is never blank (CLEAR_DATA :9969); a cleared box is refused with SetDate\'s "Date Not Valid..." (DC_Main.cs:1561-1683) and nothing is written',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await openReturn(page);
+        await pickParty(page, PARTIES.local.code);
+        await fillLine(page, 0, LINE_R);
+        await field(page, 'Vch Date').fill('');
+        const before = await counts(ctx);
+        let posted = false;
+        page.on('request', (r) => {
+          if (new URL(r.url()).pathname === '/api/sales-returns' && r.method() === 'POST')
+            posted = true;
+        });
+        await page.getByRole('button', { name: 'Save Return', exact: true }).click();
+        await page.locator('.msg.err', { hasText: 'Date Not Valid...' }).waitFor();
+        assert.equal(posted, false, 'no save request');
+        assert.deepEqual(await counts(ctx), before);
+        return {
+          observation: 'blank date refused with "Date Not Valid..."; no request, nothing written',
+          expected: 'Date Not Valid...',
+          database: { before, after: before },
+        };
+      },
+    ),
+
+    C(
+      'refusal.counter-mandatory',
+      'T15',
+      'refusal',
+      'B16: TR_SALE_RTN.cs:12321-12347: with MsCntrStk (CO_SET_NEW.COUNTER_STK) = Y a received line with a RecCode and no Counter answers "Please Insert Tag Entry Counter Code and Try Because It is Mandatory..." and nothing is saved; with a counter it saves',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        const [prior] = await ctx.rows(
+          `SELECT count(*)::int n, max("COUNTER_STK") v FROM "CO_SET_NEW" WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+        );
+        const setting = (value) =>
+          prior.n
+            ? ctx.owner.$executeRawUnsafe(
+                `UPDATE "CO_SET_NEW" SET "COUNTER_STK"=$2 WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+                TENANT,
+                value,
+              )
+            : ctx.owner.$executeRawUnsafe(
+                `INSERT INTO "CO_SET_NEW"(tenant_id,"CO_CODE","COUNTER_STK") VALUES ($1,'01',$2)`,
+                TENANT,
+                value,
+              );
+        await setting('Y');
+        try {
+          await openReturn(page);
+          await pickParty(page, PARTIES.local.code);
+          await fillLine(page, 0, LINE_R);
+          const before = await counts(ctx);
+          const refused = await saveReturn(page);
+          assert.equal(refused.status(), 400, await refused.text());
+          const text = 'Please Insert Tag Entry Counter Code and Try Because It is Mandatory...';
+          await page.locator('.msg.err', { hasText: text }).waitFor();
+          assert.deepEqual(await counts(ctx), before);
+          // The Counter column is in the full grid (MSG_PR column 4).
+          await page.getByTestId('sale-return-grid-mode').click();
+          const counter = page.getByLabel('Counter row 1', { exact: true });
+          await counter.fill('01');
+          const saved = await saveReturn(page);
+          assert.equal(saved.status(), 201, await saved.text());
+          const vchNo = String((await saved.json()).vchNo).padStart(5, '0');
+          const [line] = await ctx.rows(
+            `SELECT "TBL_CODE" tbl FROM "SL_DETL_RTN" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+            vchNo,
+          );
+          assert.equal(String(line.tbl).trim(), '01');
+          return {
+            observation: `refused without a counter; saved ${vchNo} with counter 01`,
+            expected: text,
+            database: { before, line },
+          };
+        } finally {
+          if (prior.n) await setting(prior.v);
+          else
+            await ctx.owner.$executeRawUnsafe(
+              `DELETE FROM "CO_SET_NEW" WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+              TENANT,
+            );
+        }
+      },
+    ),
+
+    C(
+      'keyboard.vch-no-keys',
+      'T17',
+      'read-only',
+      'U14: tVchNo_KeyDown (TR_SALE_RTN.cs:15485-15510): Down steps to the previous saved return (BtnFirst_Click :15546), Up to the next (BtnLast_Click :15575), F1 opens the voucher list (BtnF1_Click :15297)',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        const first = await createReturn(ctx, page);
+        const second = await createReturn(ctx, page);
+        await openReturn(page);
+        const box = field(page, 'Vch No');
+        const editing = (no) =>
+          page.getByText(`Editing return #${Number(no)}`, { exact: false }).waitFor();
+        await box.focus();
+        await box.press('ArrowDown');
+        await editing(second);
+        await box.press('ArrowDown');
+        await editing(first);
+        await box.press('ArrowUp');
+        await editing(second);
+        await box.press('F1');
+        await page
+          .locator('button[data-voucher-load]')
+          .first()
+          .waitFor({ state: 'visible', timeout: 10_000 });
+        await page.waitForFunction(
+          () => document.activeElement?.hasAttribute('data-voucher-load') === true,
+          null,
+          { timeout: 5000 },
+        );
+        return {
+          observation: `Down opened ${second} then ${first}; Up opened ${second}; F1 opened the list`,
+          expected: { down: [second, first], up: second, f1: 'voucher list' },
+        };
+      },
+    ),
+
+    C(
+      'print.menu-after-save',
+      'T16',
+      'output',
+      'U20: after a save the form is cleared and BtnPrint_Click opens the Print Menu (TR_SALE_RTN.cs:13612-13616, :15180): Original ticked (MS_PRINT.cs:314), Duplicate only with DUP_PRINT=Y; View shows the voucher just saved',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        const vchNo = await createReturn(ctx, page);
+        const menu = page.getByRole('dialog', { name: 'Print Menu' });
+        await menu.waitFor();
+        assert.equal(await menu.getByLabel('Original').isChecked(), true);
+        assert.equal(await menu.getByLabel('Duplicate').isChecked(), false);
+        assert.equal(await menu.getByLabel('Triplicate').isChecked(), false);
+        // CLEAR_DATA: the next voucher starts blank.
+        assert.equal(await cell(page, 0, 1).inputValue(), '');
+        assert.equal(await field(page, 'Party (AC_CODE)').inputValue(), '');
+        const [popup] = await Promise.all([
+          page.waitForEvent('popup'),
+          menu.getByRole('button', { name: 'View', exact: true }).click(),
+        ]);
+        const document = await popup.waitForResponse(
+          (r) => new RegExp(`/api/sales-returns/0*${Number(vchNo)}/print\\?`).test(r.url()),
+          { timeout: 15_000 },
+        );
+        const body = await document.body();
+        await popup.close();
+        assert.equal(document.status(), 200);
+        assert.ok(body.toString('utf8').includes(ITEMS.gold.code));
+        await menu.waitFor({ state: 'detached' });
+        return {
+          observation: `voucher ${vchNo}: Print Menu shown, form cleared, View opened the credit note`,
+          expected: 'Print Menu after save; View prints the saved voucher',
+          output: body,
+        };
+      },
+    ),
+
+    C(
       'import.refused-after-return',
       'T04',
       'refusal',
@@ -891,8 +1099,8 @@ export const salesReturn = {
         const { page } = await ctx.session();
         const vchNo = await createReturn(ctx, page);
         await openReturn(page);
-        await field(page, 'Open Vch No').fill(vchNo);
-        await field(page, 'Open Vch No').press('Enter');
+        await field(page, 'Vch No').fill(vchNo);
+        await field(page, 'Vch No').press('Enter');
         await page.waitForFunction(
           () => document.querySelector('table.grid tbody tr td:nth-child(5) input')?.value === '10',
           null,
@@ -1119,7 +1327,8 @@ export const salesReturn = {
         const total = async (book, vch) =>
           (
             await ctx.rows(
-              `SELECT "TOT_AMT"::float n FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3`,
+              // A sale's value is TOT_AMT, a return's RTN_TOT_AMT (TR_SALE_RTN.cs:12668, :12789).
+              `SELECT (coalesce("TOT_AMT",0)+coalesce("RTN_TOT_AMT",0))::float n FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3`,
               book,
               vch,
             )

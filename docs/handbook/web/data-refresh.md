@@ -62,6 +62,10 @@ Families and their state (`ACCOUNT_REFRESH_VERIFIED` in `web/apps/api/src/module
 | Sales     | `data-refresh-account-sales`     | `salePostInput` (Sales_Ledr `Ac_Ledr.cs:61-172`, Sales_Rojmel `Ac_Rojmel.cs:61-113`, Sales_GST `Ac_Tax.cs:92-98`)      | yes   | yes (G46, D10)        |
 | Purchase Return | `data-refresh-account-purchase-return` | the return writer's `buildPurchaseReturnLedger`, `buildExpenseLegs`, `receiptLegs`, `buildPurchaseReturnRojmel`, `gstTaxRows` (desktop: Purc_Rtn_Ledr `Ac_Ledr.cs:481-564`, Purc_Rtn_Rojmel `Ac_Rojmel.cs:763-796`, Purc_Rtn_GST `Ac_Tax.cs:229-250`) | yes | **no — preview only** |
 | Sales Return | `data-refresh-account-sales-return` | the return writer's `buildReturnLedger`, `buildIncomeLegs`, `payoutLegs`, `buildSaleRojmel`, `gstTaxRows` (desktop: SaleReturn_Ledr `Ac_Ledr.cs:1321-1396`, SaleReturn_RojMel `Ac_Rojmel.cs:584-616`, Sales_Rtn_GST `Ac_Tax.cs:179-204`) | yes | **no — preview only** |
+| Order Cancel | `data-refresh-account-order-cancel` | `orderCancelPostings` (Order_Adj_Ledr `Ac_Ledr.cs:928-937`, Order_Adj_Rojmel `Ac_Rojmel.cs:392-400`) | yes | **no — preview only** |
+| Sales Order | `data-refresh-account-sales-order` | `orderPostingRowsTx` (Order_Ledr `Ac_Ledr.cs:28-58`, Order_Rojmel `Ac_Rojmel.cs:9-26`) | yes | **no — preview only** |
+| Wholesale | `data-refresh-account-wholesale` | `buildRateCutLedger`, `rateCutRojmelRows` (Wh_Sales_Ledr `Ac_Ledr.cs:613-779`, Wh_Sales_Rojmel `Ac_Rojmel.cs:221-311`) | yes | **no — preview only** |
+| Wh Sales Return | `data-refresh-account-wholesale-return` | built in the check from Wh_Sales_Rtn_Ledr `Ac_Ledr.cs:780-839` and Wh_Sales_Rtn_Rojmel `Ac_Rojmel.cs:312-335` (the writer differs, B44) | yes | **no - preview only** |
 
 Purchase and Sales Apply were enabled on 1 Dec 2026 (plan item G46) on the evidence of the real-year replay of 28 Nov
 2026 below: Purchase showed no `differs`; Sales posts the same money on all 189 vouchers and differs only in the older
@@ -106,6 +110,51 @@ scheme or outstanding-adjustment settlements; UPI or order-advance rows that dis
 header; missing bank/card accounts; and observable item, group, tax rate, customer GST type, card
 commission or hallmark-tax drift. Accounts the save takes from the request (a tax code without
 `TAX_AC`, a custom hallmark charge account) are read from the stored leg, and refused without it.
+
+#### Order Cancel, Sales Order, Wholesale, Wh Sales Return (WP-D2, preview only)
+
+Order Cancel, Sales Order and Wholesale read the voucher's stored rows and pass them to the builder
+the writer posts with (Order Cancel's writer was changed only to call the extracted builder; its DB
+suite is unchanged and green). Wh Sales Return is derived statement by statement from the desktop
+routines instead, because the web writer posts differently (plan B42). Every day-book statement of
+the four families, and every Order_Ledr leg, keeps only vouchers dated on or after the year's
+opening date (`VCH_DATE >= MOp_dt`, YEAR_MAST.OP_DATE); a year without one is unverified.
+All four stay preview only (D11) until `account-check.mjs` runs them over the real year with no
+`differs`; that run needs the desktop database (SETUP-WINDOWS.md §5) and has not been made yet.
+Fixture suites: `accountRefreshOrderCancel`, `accountRefreshSalesOrder`, `accountRefreshWholesale`
+(`*.db.test.ts` and `*Tz.db.test.ts`, the API in UTC and Asia/Kolkata).
+
+- **Order Cancel** reads `SL_ORD_ADJ` (`ORDER CANCEL` books). The desktop posts kasar to the literal
+  `00042` and leaves out the day-book refund row when `PAID_AC` is `00001`; the web uses slots 2 and
+  1 of the cancel book; a refund to either account is unverified when slot 1 is not `00001`.
+  `SL_ORD_ADJ` does not store the kasar account, so a voucher with kasar is
+  unverified when slot 2 is unusable or its stored kasar legs name another account. Rows that
+  disagree on date, time, hidden number or user, and a refund without `PAID_AC`, are unverified.
+- **Sales Order** reads `SL_ORD_DATA`, `SL_PR_DETL` and `UPI_DATA` on `SALES ORDER` and
+  `TOUR ORDER` books, the rate-cut leg 11 one-sided as on the desktop (D16). A scheme amount (its
+  day-book account is the MEMB ADJUST book's slot 1 at save time, desktop literal `00079`), UPI rows
+  that disagree with `UPI_AMT`, a cheque without bank, and old metal whose group has no purchase
+  account are unverified.
+- **Wholesale** covers `WH SALES`, `RATE CUT`, `BUL WH SALE` and `TOUR SALES` from the
+  `RATE_CUT_DATA` header (every ledger leg is a function of it and the book slots) and the stored
+  `RATE_CUT_ISU` / `RATE_CUT_REC` lines for the day book. A voucher carrying legs the web does not
+  build (silver fine on gold, interest fine, bullion tax, silver amounts, TDS:
+  `Ac_Ledr.cs:633-765`) is unverified, as is one whose stored legs name other accounts than the
+  book's slots today (a changed slot, an account the request typed, or a damaged row), and one
+  on a book whose direction is not `O` (every Wh_Sales_Ledr insert requires it). The web writes no
+  `TAX_DATA` for these books, so none is expected; the desktop's `Bul_Sales_GST` stays unchecked.
+- **Wh Sales Return** reads `RATE_CUT_DATA` and `RATE_CUT_REC` on `WH RTN` books (kept apart from
+  Wholesale by the book filter) and builds the rows of Wh_Sales_Rtn_Ledr (`Ac_Ledr.cs:780-839`) and
+  Wh_Sales_Rtn_Rojmel (`Ac_Rojmel.cs:312-335`) itself, slot by slot with the `WH RTN` / `I` join of
+  each BOOK_DETL row. A return the web writer saved reports `differs` until B42 is fixed (WP-T4F); a
+  return in the desktop's layout reports `match` (fixture in `accountRefreshWholesaleSuite.ts`). A
+  header with `SL_TAX_AMT` is unverified (leg 01 adds it, leg 02 does not). The desktop rebuilds no
+  GST for it (`MS_UPDATE.cs:2626-2628`).
+
+Replay oracle (G59): `replay-desktop.mjs` now rebuilds Rate Cut vouchers (`rateCutRequest`, the Wh
+Sales body on `/rate-cut`) and replays a same-year sales order before the sale that adjusts it
+(`orderDependencies`, from the sale's `SL_ORD_ADJ` rows, by year, location, book and number). Not
+yet run over the real year (G59 stays open).
 
 Real desktop replay, 28 Nov 2026 (the owner's 2024-25 year, loaded as stored, aggregate results only):
 
@@ -205,7 +254,7 @@ What the desktop branches on, and what the check does:
 - Comparison: every one of the 49 desktop columns, `ENTRY_TIME` included, with no tolerance that hides a difference. Equal means the same figure or text (text compares without trailing spaces; `ITM_DISC`, a text column holding a sum, compares as a number). An empty cell against 0 or blank is `minor`, never a match, because a desktop rebuild would fill it (the web writers leave such cells empty: plan U25). A different or blank `ENTRY_TIME` is `minor` (`MAIN_STOCK.ENTRY_TIME` is a date column in the web, a deviation from the desktop's datetime, so the voucher's date is what is compared; plan B131).
 - The date-window mode (`CUR_DAY_POSTING = 'Y'`, :2852-2862) is not used: the check always covers the whole year.
 
-Proof: the stock rows of a sale saved through `createSale` (plain, with old gold, cash, discount, unfixed rate) are the desktop's in every cell but `ENTRY_TIME`, so each is `minor` and nothing else; a purchase saved with `WITH_STOCK = 'Y'` is the desktop's but for `ENTRY_TIME`, `ITM_LOT` and `ITM_DISC` (`stockRefreshWriters.db.test.ts`, API process in UTC and in Asia/Kolkata on a fixed clock). The expected rows of the Sales and Purchase cases of `stockRefresh.db.test.ts` are derived by hand from `Ac_Stock.cs`; the other ten areas' cases only prove each area's statements run and the status logic holds, so independent fixtures per area are still to do. **Findings** the check made about the web writers (plan): a purchase line saved with a blank With Stock cell stores NULL where the desktop writes `Y` (`TR_PURC.cs:13151-13167`), so the web posts a stock row the desktop builder would not (B130); the web leaves `ENTRY_TIME` empty (B131) and, on a purchase, `ITM_LOT` and `ITM_DISC` (U25).
+Proof: the stock rows of a sale saved through `createSale` (plain, with old gold, cash, discount, unfixed rate) are the desktop's in every cell, `ENTRY_TIME` included, so each is a `match`; a purchase saved with `WITH_STOCK = 'Y'` is the desktop's but for `ITM_LOT` and `ITM_DISC` (`stockRefreshWriters.db.test.ts`, API process in UTC and in Asia/Kolkata on a fixed clock). The expected rows of the Sales and Purchase cases of `stockRefresh.db.test.ts` are derived by hand from `Ac_Stock.cs`; the other ten areas' cases only prove each area's statements run and the status logic holds, so independent fixtures per area are still to do. **Findings** the check made about the web writers (plan): a purchase line saved with a blank With Stock cell stores NULL where the desktop writes `Y` (`TR_PURC.cs:13151-13167`), so the web posts a stock row the desktop builder would not (B130); on a purchase the web leaves `ITM_LOT` and `ITM_DISC` empty (U25). The web writers left `ENTRY_TIME` empty until the posting layer gave every stock row its voucher's time, as the builders copy `A.VCH_TIME` (B131, `web/apps/api/src/modules/shared/stockEntryTime.ts`).
 
 **Not checked, stated on every result and proved complete against the desktop source** (`stockRefreshCoverage.test.ts` reads `MS_UPDATE.cs` and `Ac_Stock.cs`; an omitted builder or correction fails it):
 

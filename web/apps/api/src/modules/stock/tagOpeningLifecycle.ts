@@ -1,6 +1,7 @@
 import { round, tagKarigarBlock } from '@datacare/core';
 import { assertCounterCodes, resolveCounterStockPolicyTx } from '../shared/counterStockPolicy.js';
 import { DESKTOP_MESSAGES } from '../shared/desktopMessages.js';
+import { type StoneSubDetailInput } from '../shared/stoneSubDetail.js';
 import { assertVoucherVersionTx, versionKeyOf, voucherVersionTx } from '../vouchers/version.js';
 import type { VoucherScope } from '../vouchers/numbering.js';
 
@@ -89,6 +90,29 @@ export interface TagOpeningLine {
   sourceType?: string;
   /** Set by the lot-header fill only: the "0.00" KrFine of TR_TAG_OPBL.cs:10996 (0 = left unwritten). */
   lotFine?: number;
+  /** The tag's stone/component rows (MSG_IDTL, TR_TAG_OPBL.cs:3303-3308) written to BAR_IDTL (:11188-11287). */
+  stones?: TagOpeningStone[];
+}
+
+/** One MSG_IDTL row: the shared stone block plus the columns BAR_IDTL keeps per row (TR_TAG_OPBL.cs:11249-11282). */
+export interface TagOpeningStone extends StoneSubDetailInput {
+  itCode?: string;
+  itType?: string;
+  pcs?: number;
+  grossWt?: number;
+  amount?: number;
+  netAmount?: number;
+  netAmt?: number;
+  lbrRate?: number;
+  lbrAmount?: number;
+  karigarActWt?: number;
+  karigarActPct?: number;
+  /** Disc% / DiscAmt / KrP/W (MSG_IDTL 24, 25, 27; BAR_IDTL IT_DISC_PRC, IT_DISC_AMT, KR_RATE_TYPE). */
+  discPct?: number;
+  discAmt?: number;
+  karigarRateType?: string;
+  /** KrLsWt (MSG_IDTL 18; BAR_IDTL KR_LESS_WT, TR_TAG_OPBL.cs:11264). */
+  karigarLessWt?: number;
 }
 
 export interface TagOpeningInput {
@@ -96,6 +120,12 @@ export interface TagOpeningInput {
   mainUser?: string;
   vchDate?: Date | string;
   stockItCode?: string;
+  /** tVchNo of a new voucher (TR_TAG_OPBL.cs:10748, :10887); blank takes the next number. */
+  requestedVchNo?: string;
+  /** tEmpCode (TR_TAG_OPBL.cs:10893): the employee; mandatory when CO_SET.EMP_CODE_MANDATORY = 'Y'. */
+  empCode?: string;
+  /** tVchDesc (TR_TAG_OPBL.cs:10894): the narration. */
+  vchDesc?: string;
   /**
    * The lot header (desktop `tLotNo` / `nLotTouch` / `nLotWestPrc`, TR_TAG_OPBL.cs:3056-3712 area). A
    * tag row left without its own KrTouch takes the lot's touch and wastage at save
