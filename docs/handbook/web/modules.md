@@ -61,7 +61,6 @@ Cash / Bank, Inventory and so on — not the desktop's 13 ribbon tabs), filtered
 | `GridKeyboard`, `KeyboardNav`, `FormKeys` | Arrow, Enter and row keys in grids; Enter navigation; desktop F-keys and Ctrl chords |
 | `SubDetailGrid`, `ExtendedGrid` | Per-line stone/component sub-detail (`*_IDTL`); extended grid columns |
 | `VoucherChrome`, `VoucherList` | Voucher header and toolbar; recent vouchers |
-| `VoucherStepButtons`, `VoucherClock` | The desktop's `<` and `>` voucher buttons (they press Down and Up in the Vch No box); the Time and Day header boxes with the form's clock (Contra, Fine Jv) |
 | `PaymentForm` | Cash and bank receipts and payments |
 | `KarigarForm` | Karigar issue and receipt, old-item sales |
 | `WholesaleVoucherForm` | Wholesale sale and quotation, rate cut |
