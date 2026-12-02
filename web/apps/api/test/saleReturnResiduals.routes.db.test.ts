@@ -260,10 +260,11 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
     });
     expect(edited.statusCode, edited.body).toBe(200);
     const [h] = await rows<Record<string, number>>(
-      `SELECT "TOT_AMT"::float tot,"NET_AMT"::float net FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='SRT' AND "VCH_NO"=$2`,
+      `SELECT "RTN_TOT_AMT"::float tot,"RTN_NET_AMT"::float net FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='SRT' AND "VCH_NO"=$2`,
       tenantId,
       voucherNo,
     );
+    // B04: a return's value is in the RTN_* columns (TR_SALE_RTN.cs:12707, :12789).
     expect(h).toEqual({ tot: 58966, net: 57249 });
     const afterEdit = await writeSet(voucherNo);
 
