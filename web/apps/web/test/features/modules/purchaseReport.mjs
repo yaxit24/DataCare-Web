@@ -352,8 +352,19 @@ export const purchaseReport = {
         // The company accumulates vouchers across cases and modules, so the pair's own contribution is the
         // difference of the server's selection totals before and after it was created.
         const MODES = ['register', 'item', 'party', 'group', 'party-summary'];
+        // Read the same range the screen runs: it opens From = the year's opening date (RP_ALL.cs:7199-7203), so the
+        // shared company's earlier purchases this year are in its footer too.
+        const opening = (await (await page.request.get(`/api${API}/options`)).json()).fromDate;
+        await page.waitForFunction(
+          (op) => document.querySelector('#purchase-report-from')?.value === op,
+          opening,
+        );
+        const range = new URLSearchParams({
+          fromDate: await field(page, 'from').inputValue(),
+          toDate: await field(page, 'to').inputValue(),
+        });
         const selection = async (mode) =>
-          (await (await page.request.get(`/api${API}?mode=${mode}`)).json()).selection;
+          (await (await page.request.get(`/api${API}?mode=${mode}&${range}`)).json()).selection;
         const before = {};
         for (const mode of MODES) before[mode] = await selection(mode);
         const vouchers = await createPair(ctx, page);
@@ -375,10 +386,11 @@ export const purchaseReport = {
         const inr = (n) =>
           n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         for (const mode of MODES) {
-          await runMode(page, mode);
+          // The footer shows the selection of the screen's own run (whatever range it ran with).
+          const response = await runMode(page, mode);
           const text = await reportText(page);
           const foot = await page.getByTestId('purchase-report-selection').innerText();
-          const after = afterOf[mode];
+          const after = (await response.json()).selection;
           for (const expected of [after.netAmt, after.taxAmt, after.totAmt])
             assert.ok(foot.includes(inr(expected)), `${mode}: ${inr(expected)} in ${foot}`);
           observations[mode] = text;
