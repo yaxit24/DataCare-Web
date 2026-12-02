@@ -26,9 +26,9 @@ Full detail behind the plan rows B210-B214, U222, G201, G202 of `orchestration/L
 
 **Scenario:** customer `C1 RAMESH`, item `ORG`, 1 pc, gross 6, net 6, rate 6000, labour 450/g (labour amount 2,700), advance 5,000 cash. Desktop: Tran 1 > Sales Order (opens at once, no book list), Vch Date `01/12/2023`, Enter, Enter, Party `000203` Enter, TagNo Enter, ItCode `ORG` Enter, Design Enter, Size Enter, Remark Enter, Pcs `1`, GrWt `6`, stone grid Enter, LsWt Enter, NetWt Enter, RtFix Enter, ItRate `6000`, ItAmt Enter, LType Enter, LbrRate `450`, LbrAmt Enter, OthAmt Enter, DelDate `10122023` Enter, Esc, Enter on the Tax row, click the Upi / Cash Amt cell, `5000` Enter, Save. Web: `/txn/sales-order`, Customer `100203` Enter, row ORG, 1, 6, 6, rate 6000, labour rate 450, Advance 5000, Save Sales Order.
 
-**Desktop (expected):** the Sales Order opens with a default tax row only when the book type is T (`TR_SALE_ORD.cs:8462-8477`: `FormBookType == "T"`, company tax code `MsTaxCode`; the extra `SSRegSrNo == "VK133NEVK"` term is a client-specific branch). The Lite "Sales Order" book 020 has `BOOK_DATA.BOOK_TYPE 'F'`, so the Tax row stays blank and a blank Enter fills `TAX FREE`, rate `0.00`, code `00` (`:11054-11059`; saved as `TAX_CODE` at `:9120`). The operator can still pick a tax from the help list in that cell (`:10985-11044`). Screen after Enter on the Tax row: `Tax Amt: TAX FREE 0.00 0.00`, `Net Amt 38700.00`, `Total Amt 38700.00`, `Tot Adv Amt 5000.00`, `Panding Amt 33700.00` (`l-so-adv-desk.png`). Saved `SL_ORD_DATA` 020/00001 (Lite build): `NET_AMT 38700, TAX_CODE 00, TOT_AMT 38700, ADV_AMT 5000, CASH_AMT 5000`, no TAX_PRC/TAX_AMT.
+**Desktop (expected):** the Sales Order opens with a default tax row only when the book type is T (`TR_SALE_ORD.cs:8462-8477`: `FormBookType == "T"`, company tax code `MsTaxCode`; the extra `SSRegSrNo == "VK133NEVK"` term is a client-specific branch). The Lite "Sales Order" book 020 has `BOOK_DATA.BOOK_TYPE 'F'`, so the Tax row stays blank and a blank Enter fills `TAX FREE`, rate `0.00`, code `00` (`:11054-11059`; saved as `TAX_CODE` at `:9120`). The operator can still pick a tax from the help list in that cell (`:10985-11044`). Screen after Enter on the Tax row: `Tax Amt: TAX FREE 0.00 0.00`, `Net Amt 38700.00`, `Total Amt 38700.00`, `Tot Adv Amt 5000.00`, `Panding Amt 33700.00` ([`l-so-adv-desk.png`](../evidence/C1/l-so-adv-desk.png)). Saved `SL_ORD_DATA` 020/00001 (Lite build): `NET_AMT 38700, TAX_CODE 00, TOT_AMT 38700, ADV_AMT 5000, CASH_AMT 5000`, no TAX_PRC/TAX_AMT.
 
-**Web (actual):** the form opens with `Tax %` = `3` (`blankOrderHeader()` in `web/apps/web/lib/tourOrderForm.ts:326`; the free box is `app/(app)/txn/sales-order/page.tsx:598-605`, `s7-ready-web.png`). SOR/00001: `NET_AMT 38700, TAX_PRC 3, TAX_AMT 1161, TOT_AMT 39861`, `TAX_CODE` blank (`api/src/modules/sales/salesOrder.ts:1022, :1050`). The customer is quoted 39,861. The web seed gives the Sales Order book no `BOOK_TYPE` (`seedCompany.ts` SOR entry), and the page never reads it, while Sales does (`sales/page.tsx:418`).
+**Web (actual):** the form opens with `Tax %` = `3` (`blankOrderHeader()` in `web/apps/web/lib/tourOrderForm.ts:326`; the free box is `app/(app)/txn/sales-order/page.tsx:598-605`, [`s7-ready-web.png`](../evidence/C1/s7-ready-web.png)). SOR/00001: `NET_AMT 38700, TAX_PRC 3, TAX_AMT 1161, TOT_AMT 39861`, `TAX_CODE` blank (`api/src/modules/sales/salesOrder.ts:1022, :1050`). The customer is quoted 39,861. The web seed gives the Sales Order book no `BOOK_TYPE` (`seedCompany.ts` SOR entry), and the page never reads it, while Sales does (`sales/page.tsx:418`).
 
 **Needed:** replace the Tax % box by a tax picker (TAX_MAST names, like Sales after WP-X1F) whose default comes from the book type: F or blank: `TAX FREE`, 0, code `00`, TAX_AMT 0, total = net; T: the company default tax row (`MsTaxCode`). Save TAX_CODE. **Why:** the customer is quoted and advanced against 39,861 where the desktop says 38,700.
 
@@ -36,7 +36,7 @@ Full detail behind the plan rows B210-B214, U222, G201, G202 of `orchestration/L
 
 **Verify:** company whose Sales Order book is type F: the scenario gives web total 38,700.00 and `SELECT "TAX_CODE","TAX_PRC","TAX_AMT","NET_AMT","TOT_AMT","ADV_AMT" FROM "SL_ORD_DATA" WHERE "CO_BOOK"='SOR' AND "VCH_NO"='<n>'` = `00`, 0, 0, 38700, 38700, 5000. Same order in a T book: the company tax (3%) is preset as a named tax.
 
-**Evidence:** C1-05; desktop `l-so-grid-desk.png`, `l-so-adv-desk.png`; web `s7-ready-web.png`. SQL `lanes\C1\dumpd.ps1 020 00001 SL_ORD_DATA,SL_ORD_DETL,SL_ORD_ADJ`; `node lanes\C1\dumpw.cjs SOR 00001`; `SELECT "CO_BOOK","BOOK_NAME","BOOK_SNAME","BOOK_TYPE" FROM "BOOK_DATA"` (desktop 020 F, web SOR null).
+**Evidence:** C1-05; desktop [`l-so-grid-desk.png`](../evidence/C1/l-so-grid-desk.png), [`l-so-adv-desk.png`](../evidence/C1/l-so-adv-desk.png); web [`s7-ready-web.png`](../evidence/C1/s7-ready-web.png). SQL `lanes\C1\dumpd.ps1 020 00001 SL_ORD_DATA,SL_ORD_DETL,SL_ORD_ADJ`; `node lanes\C1\dumpw.cjs SOR 00001`; `SELECT "CO_BOOK","BOOK_NAME","BOOK_SNAME","BOOK_TYPE" FROM "BOOK_DATA"` (desktop 020 F, web SOR null).
 
 **Edition check:** Lite book 020 is enabled (`CUR_USE 'Y'`); the rule has no `MsSoftType` condition. Rows are from the Lite desktop.
 
@@ -53,7 +53,7 @@ Full detail behind the plan rows B210-B214, U222, G201, G202 of `orchestration/L
 
 **Scenario:** return of bill 026/00001 (10 g ORG, 3% GST on the sale), cut to 2 g, cash refund. Desktop: Tran 1 > Sales Return > book list > "Sales Return", Sale Bill `00001` (year 2023-2024, book 026) Enter, answer Yes to `All Sales Tag In This Voucher Import?`, change GrWt to `2`, Enter through the row, cash 16,500, Save. Web: `/txn/sale-return`, Orig Bill No `00001`, Import, gross/net 2.
 
-**Desktop (expected):** the GST row (tax code `10`) is preset only when `FormBookType == "T"` (`TR_SALE_RTN.cs:10017-10030`). Lite book 046 "Sales Return" is type F (book 346 "Credit Note" is T), so after importing the taxed bill the panel shows `Net Amt 64500.00, Sale Tax 0.00, Total Amt 64500.00, Os Amt 64500.00` (`l-sr-bill2-desk.png`). Saved 046/00001-2: `SL_DATA RTN_NET_AMT 16500, RTN_TOT_AMT 16500, RTN_CASH_AMT 16500`, no `TAX_DATA` row, `AC_DATA` 4 rows (party Cr, return account Dr, cash Dr/Cr), no GST leg.
+**Desktop (expected):** the GST row (tax code `10`) is preset only when `FormBookType == "T"` (`TR_SALE_RTN.cs:10017-10030`). Lite book 046 "Sales Return" is type F (book 346 "Credit Note" is T), so after importing the taxed bill the panel shows `Net Amt 64500.00, Sale Tax 0.00, Total Amt 64500.00, Os Amt 64500.00` ([`l-sr-bill2-desk.png`](../evidence/C1/l-sr-bill2-desk.png)). Saved 046/00001-2: `SL_DATA RTN_NET_AMT 16500, RTN_TOT_AMT 16500, RTN_CASH_AMT 16500`, no `TAX_DATA` row, `AC_DATA` 4 rows (party Cr, return account Dr, cash Dr/Cr), no GST leg.
 
 **Web (actual):** `taxRatePct` starts at `'3'` (`sale-return/page.tsx:240`) and an import sets it from the bill (`:307`; `salesReturn.ts:784` `Number(hdr[0].TAX_PRC ?? 3)`). SRT/00001: `TAX_PRC 3, TAX_AMT 387, TOT_AMT 13287`, 2 `TAX_DATA` rows, an `AC_DATA` GST leg (5 rows). Web SRT book has `BOOK_TYPE` null.
 
@@ -63,7 +63,7 @@ Full detail behind the plan rows B210-B214, U222, G201, G202 of `orchestration/L
 
 **Verify:** book 046 (type F): return 2 g at 450/g: web total 900 + net, `SELECT count(*) FROM "TAX_DATA" WHERE "CO_BOOK"='SRT' AND "VCH_NO"='<n>'` = 0, no GST `AC_DATA` leg; the same return in a type T book: GST 3% row and leg.
 
-**Evidence:** C1-05; desktop `l-sr-bill2-desk.png`, `l-sr-esc-desk.png`; web `s6-ready-web.png`. SQL `lanes\C1\dumpd.ps1 046 00001`; `node lanes\C1\dumpw.cjs SRT 00001`.
+**Evidence:** C1-05; desktop [`l-sr-bill2-desk.png`](../evidence/C1/l-sr-bill2-desk.png), [`l-sr-esc-desk.png`](../evidence/C1/l-sr-esc-desk.png); web [`s6-ready-web.png`](../evidence/C1/s6-ready-web.png). SQL `lanes\C1\dumpd.ps1 046 00001`; `node lanes\C1\dumpw.cjs SRT 00001`.
 
 **Edition check:** books 046 and 346 are enabled in the Lite company; no `MsSoftType` condition at the cited lines (other `MsSoftType` terms in this file, `:2929, :3595, :5226, :10092, :13380`, are for types A/E and do not touch the tax row).
 
@@ -80,9 +80,9 @@ Full detail behind the plan rows B210-B214, U222, G201, G202 of `orchestration/L
 
 **Scenario:** the scenario of B210, then Order Cancel. Desktop: Other > Order Cancel, date `02122023`, Enter (OrdNo), Enter opens the pending-order list, Enter picks 00001. Web: `/txn/order-cancel`, "Pending orders (F1)", pick SOR 00001.
 
-**Desktop (expected):** after the party code Enter the name `C1 RAMESH` shows beside the code (`l-so-grid2-desk.png`); `SL_ORD_DATA.AC_NAME = tAcName.Text` (`TR_SALE_ORD.cs:9118`) = `C1 RAMESH`; the cancel row copies it (`TR_SL_ORD_ADJ.cs:3545`, `AC_NAME = mSG[i,3]`), and the Order Cancel grid column Ac Name shows `C1 RAMESH` (`l-oc-picked2-desk.png`).
+**Desktop (expected):** after the party code Enter the name `C1 RAMESH` shows beside the code ([`l-so-grid2-desk.png`](../evidence/C1/l-so-grid2-desk.png)); `SL_ORD_DATA.AC_NAME = tAcName.Text` (`TR_SALE_ORD.cs:9118`) = `C1 RAMESH`; the cancel row copies it (`TR_SL_ORD_ADJ.cs:3545`, `AC_NAME = mSG[i,3]`), and the Order Cancel grid column Ac Name shows `C1 RAMESH` ([`l-oc-picked2-desk.png`](../evidence/C1/l-oc-picked2-desk.png)).
 
-**Web (actual):** the Customer Name box stays empty after the code (`s7-ready-web.png`): the `PartyPicker` at `sales-order/page.tsx:581-589` fills the name only when a row is picked from its list (`onPick`), and it does not pass `resolveTypedCode`, so a typed code plus Enter never resolves. `salesOrder.ts:1020` saves `input.acName ?? null`: SOR/00001 has no AC_NAME; ORC/00001 `SL_ORD_ADJ.AC_NAME` blank, the grid Ac Name cell is empty (`s8-picked-web.png`; `orderCancel.ts:536` copies `row.order.acName`).
+**Web (actual):** the Customer Name box stays empty after the code ([`s7-ready-web.png`](../evidence/C1/s7-ready-web.png)): the `PartyPicker` at `sales-order/page.tsx:581-589` fills the name only when a row is picked from its list (`onPick`), and it does not pass `resolveTypedCode`, so a typed code plus Enter never resolves. `salesOrder.ts:1020` saves `input.acName ?? null`: SOR/00001 has no AC_NAME; ORC/00001 `SL_ORD_ADJ.AC_NAME` blank, the grid Ac Name cell is empty ([`s8-picked-web.png`](../evidence/C1/s8-picked-web.png); `orderCancel.ts:536` copies `row.order.acName`).
 
 **Needed:** Enter on a valid customer code fills the name from AC_MAST and saves it in SL_ORD_DATA.AC_NAME; when the payload name is blank, the writer defaults it from AC_MAST. An unknown code opens the party help (same rule as B203). **Why:** the order list and cancel list are unreadable without names.
 
@@ -90,7 +90,7 @@ Full detail behind the plan rows B210-B214, U222, G201, G202 of `orchestration/L
 
 **Verify:** new order for `100203`: name shows `C1 RAMESH`; `SELECT "AC_NAME" FROM "SL_ORD_DATA" WHERE "CO_BOOK"='SOR' AND "VCH_NO"='<n>'` = `C1 RAMESH`; Order Cancel F1 list and grid show it and `SELECT "AC_NAME" FROM "SL_ORD_ADJ"` is filled.
 
-**Evidence:** C1-07 and C1-11; web `s7-ready-web.png`, `s8-picked-web.png`, `s8-saved-web.png`; desktop `l-so-grid2-desk.png`, `l-oc-picked2-desk.png`, `l-oc-pend2-desk.png`. SQL `node lanes\C1\dumpw.cjs SOR 00001`, `qw 'SELECT "CO_BOOK","AC_NAME" FROM "SL_ORD_ADJ"'`.
+**Evidence:** C1-07 and C1-11; web [`s7-ready-web.png`](../evidence/C1/s7-ready-web.png), [`s8-picked-web.png`](../evidence/C1/s8-picked-web.png), [`s8-saved-web.png`](../evidence/C1/s8-saved-web.png); desktop [`l-so-grid2-desk.png`](../evidence/C1/l-so-grid2-desk.png), [`l-oc-picked2-desk.png`](../evidence/C1/l-oc-picked2-desk.png), [`l-oc-pend2-desk.png`](../evidence/C1/l-oc-pend2-desk.png). SQL `node lanes\C1\dumpw.cjs SOR 00001`, `qw 'SELECT "CO_BOOK","AC_NAME" FROM "SL_ORD_ADJ"'`.
 
 **Edition check:** shared Sales Order / Order Cancel code, no edition branch.
 
@@ -146,7 +146,7 @@ Full detail behind the plan rows B210-B214, U222, G201, G202 of `orchestration/L
 
 **Verify:** the scenario: `SELECT "TAG_NO","ENTRY_TYPE","ITM_GWT","KR_FINE" FROM "BAR_DETL" WHERE "CO_BOOK"='SRT' AND "VCH_NO"='<n>'` = 1 row with the new tag; `SELECT count(*) FROM "BAR_DATA"` for the voucher = 1; Tag Stock report lists it at 2.000 g.
 
-**Evidence:** C1-14, C1-13; SQL `lanes\C1\dumpd.ps1 046 00002 BAR_DATA,BAR_DETL`, `node lanes\C1\dumpw.cjs SRT 00002 BAR_DATA,BAR_DETL,MAIN_STOCK`; desktop `l-x13-desk.png`, `l-x17-desk.png`.
+**Evidence:** C1-14, C1-13; SQL `lanes\C1\dumpd.ps1 046 00002 BAR_DATA,BAR_DETL`, `node lanes\C1\dumpw.cjs SRT 00002 BAR_DATA,BAR_DETL,MAIN_STOCK`; desktop [`l-x13-desk.png`](../evidence/C1/l-x13-desk.png), [`l-x17-desk.png`](../evidence/C1/l-x17-desk.png).
 
 **Edition check:** no edition condition at the cited lines; rows are from the Lite desktop.
 
@@ -163,9 +163,9 @@ Full detail behind the plan rows B210-B214, U222, G201, G202 of `orchestration/L
 
 **Scenario:** new order, party selected, first item row, press Enter after every value, both apps.
 
-**Desktop (expected):** TagNo, ItCode (typing `ORG` Enter is accepted without opening the list; a blank Enter opens the list), Design, Size, then the Remark box under the grid (`tItRemark`), Pcs, GrWt, the stone grid (blank Enter returns), LsWt, NetWt (filled), RtFix (`N`), ItRate, ItAmt, LType (`G`), LbrRate, LbrAmt, OthAmt, DelDate (a 10-character date is required: `case 26`, `TR_SALE_ORD.cs:7900`, Enter stays in the cell while it is blank or short, no message; `TEXT_ENTRY_KeyUp` `:12005` inserts the `/`), TotAmt, next row. Esc goes to the totals panel: first stop the Tax row, then Upi / Cash Amt (the advance), Cheque, Card, Old Gold, Old Silver, Scheme, Tot Adv Amt (`l-so-grid-desk.png`, `l-so-deldate2-desk.png`).
+**Desktop (expected):** TagNo, ItCode (typing `ORG` Enter is accepted without opening the list; a blank Enter opens the list), Design, Size, then the Remark box under the grid (`tItRemark`), Pcs, GrWt, the stone grid (blank Enter returns), LsWt, NetWt (filled), RtFix (`N`), ItRate, ItAmt, LType (`G`), LbrRate, LbrAmt, OthAmt, DelDate (a 10-character date is required: `case 26`, `TR_SALE_ORD.cs:7900`, Enter stays in the cell while it is blank or short, no message; `TEXT_ENTRY_KeyUp` `:12005` inserts the `/`), TotAmt, next row. Esc goes to the totals panel: first stop the Tax row, then Upi / Cash Amt (the advance), Cheque, Card, Old Gold, Old Silver, Scheme, Tot Adv Amt ([`l-so-grid-desk.png`](../evidence/C1/l-so-grid-desk.png), [`l-so-deldate2-desk.png`](../evidence/C1/l-so-deldate2-desk.png)).
 
-**Web (actual):** row cells Item, Design (+Choose), Pcs, Gross, Net, Touch, Rate, Labour rate, Net Amt, Remark; no LsWt, RtFix, LType, LbrAmt, OthAmt or line delivery date in the row (they sit in the collapsed "Item 1 specifications and components" and "Order details", where Delivery Date, Function Date and Line Delivery Date are optional). Advance is a header box typed before the items (`s7-ready-web.png`, `so2-details-web.png`).
+**Web (actual):** row cells Item, Design (+Choose), Pcs, Gross, Net, Touch, Rate, Labour rate, Net Amt, Remark; no LsWt, RtFix, LType, LbrAmt, OthAmt or line delivery date in the row (they sit in the collapsed "Item 1 specifications and components" and "Order details", where Delivery Date, Function Date and Line Delivery Date are optional). Advance is a header box typed before the items ([`s7-ready-web.png`](../evidence/C1/s7-ready-web.png), [`so2-details-web.png`](../evidence/C1/so2-details-web.png)).
 
 **Needed:** the same cell order for the short row, the line delivery date required before the row is left (same silent refusal), the advance entered in the totals area after Esc. **Why:** speed and mistakes of an operator trained on the desktop.
 
@@ -173,7 +173,7 @@ Full detail behind the plan rows B210-B214, U222, G201, G202 of `orchestration/L
 
 **Verify:** with the same keys the cursor visits the same field after each Enter; a blank delivery date keeps the cursor in the cell.
 
-**Evidence:** C1-08; desktop `l-so-grid-desk.png`, `l-so-deldate2-desk.png`; web `s7-ready-web.png`, `so2-details-web.png`.
+**Evidence:** C1-08; desktop [`l-so-grid-desk.png`](../evidence/C1/l-so-grid-desk.png), [`l-so-deldate2-desk.png`](../evidence/C1/l-so-deldate2-desk.png); web [`s7-ready-web.png`](../evidence/C1/s7-ready-web.png), [`so2-details-web.png`](../evidence/C1/so2-details-web.png).
 
 **Edition check:** the Lite Sales Order is `TR_SALE_ORD` with these columns for every user; no `MsSoftType` branch at the cited lines.
 
@@ -188,7 +188,7 @@ Full detail behind the plan rows B210-B214, U222, G201, G202 of `orchestration/L
 
 **Where:** `api/src/modules/ops/seedCompany.ts`, the Sales and Sales Return book lists.
 
-**Scenario:** Desktop: Tran 1 > Sales: "DataCare HD Help" lists `Estimate, Gold Tax Invoice` (`l-sales-open-desk.png`); Tran 1 > Sales Return lists `Credit Note, Sales Return` (`l-sr-help2-desk.png`); Sales Order and Order Cancel open without a list. Web: read the book boxes of `/txn/sales` and `/txn/sale-return`; `SELECT "CO_BOOK","BOOK_NAME","BOOK_SNAME","BOOK_INOUT","BOOK_TYPE" FROM "BOOK_DATA"`.
+**Scenario:** Desktop: Tran 1 > Sales: "DataCare HD Help" lists `Estimate, Gold Tax Invoice` ([`l-sales-open-desk.png`](../evidence/C1/l-sales-open-desk.png)); Tran 1 > Sales Return lists `Credit Note, Sales Return` ([`l-sr-help2-desk.png`](../evidence/C1/l-sr-help2-desk.png)); Sales Order and Order Cancel open without a list. Web: read the book boxes of `/txn/sales` and `/txn/sale-return`; `SELECT "CO_BOOK","BOOK_NAME","BOOK_SNAME","BOOK_INOUT","BOOK_TYPE" FROM "BOOK_DATA"`.
 
 **Desktop (expected):** enabled sales-family books of the Lite company (Next23): 026 Gold Tax Invoice (TGSL, T), 032 Estimate (MIXSL, M), 046 Sales Return (GSRTN, F), 346 Credit Note (CRNOT, T), 020 Sales Order (SLORD, F), 081 Order Cancel (ODCAN, in/out `I`, F). Source facts: only book 346 is created by code (`MS_UPDATE.cs:23668`: `'346','Credit Note','CRNOT','I','T','A','CR','SALES RETURNE','Y'`). The other names and flags are in the shipped Lite template database and appear in no source file, so they are data, not source. Vouchers take the book short name: `VCH_TYPE = FormBookSname`, `INOUT_TYPE = FormBookInOut` (`TR_SL_ORD_ADJ.cs:3540-3541`; `TR_SALE_RTN.cs:13264`).
 
@@ -200,7 +200,7 @@ Full detail behind the plan rows B210-B214, U222, G201, G202 of `orchestration/L
 
 **Verify:** new company, open Sales: both books listed; a bill in each saves (Estimate has no TAX_DATA); Sales Return in the Credit Note book presets GST 3%, in the plain book it does not.
 
-**Evidence:** C1-06, C1-11; desktop `l-sales-open-desk.png`, `l-sr-help2-desk.png`; SQL results above.
+**Evidence:** C1-06, C1-11; desktop [`l-sales-open-desk.png`](../evidence/C1/l-sales-open-desk.png), [`l-sr-help2-desk.png`](../evidence/C1/l-sr-help2-desk.png); SQL results above.
 
 **Edition check:** Estimate (032) and Credit Note (346) have `CUR_USE 'Y'` in the Lite company (data); the Credit Note insert is in `MS_UPDATE.cs` without an edition condition.
 
@@ -217,9 +217,9 @@ Full detail behind the plan rows B210-B214, U222, G201, G202 of `orchestration/L
 
 **Scenario:** Desktop: Tran 1 > Sales Return > "Sales Return" (Down, Enter), Vch Date `01/12/2023`, Party `000203` Enter. Top grid ("TagNo ItCode ItName Design Size HmId Pcs GrWt OthWt NetWt ItRate ItAmt LType LbrRate LbrAmt OthAmt"): Enter, `ORG` Enter, Enter x4, Pcs `1`, GrWt `4`, stone grid Enter, OthWt Enter, NetWt Enter, ItRate Enter, ItAmt `6000`, LType Enter, LbrAmt `450` (the tester typed the amounts one cell off, so the stored rate is 1,500 and labour rate 112; amounts 6,000 and 450 are what the screen showed). Esc goes to the second grid "Receive Item": RecCode `ORG` Enter, Enter, Enter, Counter help Enter (001), Enter x4, Pcs `1`, GrWt `2`, stone Enter, Enter x4, click Rate, `6000` Enter, Enter x3, LRate `450` Enter (LAmt 900.00). Totals panel: `Net Amt Payment 6450.00`, `Total Amt 6450.00`, `Ac Cr Amt 12900.00`, `Ac Dr Amt 6450.00`; click Cash Amt, `6450` Enter, Save. Web: `/txn/sale-return` has only "Returned Items".
 
-**Desktop (expected):** saved book 046 voucher 00002 (Lite build; `l-x17-desk.png`, `l-x13-desk.png`): `SL_DATA NET_AMT 6450, RTN_NET_AMT 12900, RTN_TOT_AMT 6450, RTN_CASH_AMT 6450`; `SL_DETL` 1 row for the item handed out (`ENTRY_TYPE C, INOUT_TYPE I, IT_CODE ORG, ITM_GWT 4, NET_AMT 6450`), `SL_DETL_RTN` 1 row for the item taken back (`ENTRY_TYPE P, ITM_GWT 2, NET_AMT 12900`); `MAIN_STOCK` 2 rows (`SR_NO 1, TR_TYPE O, ITM_SIGN -` for the new item, `SR_NO 2, TR_TYPE I, ITM_SIGN +` for the returned one); `AC_DATA` 6 rows: party Cr 12900 / return account Dr 12900 (keys `...460000201 1`, `...202 1`), party Dr 6450 / return account Cr 6450 (`...210 1`, `...211 1`), party Dr 6450 / cash Cr 6450 (`...224`, `...225`); `ROJ_MEL_DATA` 2 rows (return 12900 Dr sign `-`, issue 6450 Cr sign `-`). Source: the top grid is saved to SL_DETL (`TR_SALE_RTN.cs:12960`), returned lines to SL_DETL_RTN (`:13030`), header RTN_* columns `:12707-12809`. Print Menu opens 1.03 s after Save.
+**Desktop (expected):** saved book 046 voucher 00002 (Lite build; [`l-x17-desk.png`](../evidence/C1/l-x17-desk.png), [`l-x13-desk.png`](../evidence/C1/l-x13-desk.png)): `SL_DATA NET_AMT 6450, RTN_NET_AMT 12900, RTN_TOT_AMT 6450, RTN_CASH_AMT 6450`; `SL_DETL` 1 row for the item handed out (`ENTRY_TYPE C, INOUT_TYPE I, IT_CODE ORG, ITM_GWT 4, NET_AMT 6450`), `SL_DETL_RTN` 1 row for the item taken back (`ENTRY_TYPE P, ITM_GWT 2, NET_AMT 12900`); `MAIN_STOCK` 2 rows (`SR_NO 1, TR_TYPE O, ITM_SIGN -` for the new item, `SR_NO 2, TR_TYPE I, ITM_SIGN +` for the returned one); `AC_DATA` 6 rows: party Cr 12900 / return account Dr 12900 (keys `...460000201 1`, `...202 1`), party Dr 6450 / return account Cr 6450 (`...210 1`, `...211 1`), party Dr 6450 / cash Cr 6450 (`...224`, `...225`); `ROJ_MEL_DATA` 2 rows (return 12900 Dr sign `-`, issue 6450 Cr sign `-`). Source: the top grid is saved to SL_DETL (`TR_SALE_RTN.cs:12960`), returned lines to SL_DETL_RTN (`:13030`), header RTN_* columns `:12707-12809`. Print Menu opens 1.03 s after Save.
 
-**Web (actual):** `sale-return/page.tsx` (`sr2-open-web.png`) has "Returned Items", Tax %, Discount, Inter-state and a "Settlement - refund to the customer now (blank = full credit note)" block (cash, cheque, card, UPI, kasar). No grid for items given in the same voucher and no Payment / Received split, so an exchange needs two vouchers (a return and a sale) and the desktop's single netted settlement and its six ledger legs cannot be produced.
+**Web (actual):** `sale-return/page.tsx` ([`sr2-open-web.png`](../evidence/C1/sr2-open-web.png)) has "Returned Items", Tax %, Discount, Inter-state and a "Settlement - refund to the customer now (blank = full credit note)" block (cash, cheque, card, UPI, kasar). No grid for items given in the same voucher and no Payment / Received split, so an exchange needs two vouchers (a return and a sale) and the desktop's single netted settlement and its six ledger legs cannot be produced.
 
 **Needed:** a second grid "Items given" with the desktop columns (Tag, Item, Design, Size, Pcs, Gross, Ls Wt, Net Wt, Rate, Amount, L Type, Making, Oth Amt), saved to SL_DETL with ENTRY_TYPE C and a stock-out row, and a settlement block showing `Payment` (shop pays) or `Received` (customer pays) as the net of the two grids, with the ledger legs listed above. **Why:** without it the daily exchange cannot be entered in one voucher and the party ledger legs differ.
 
@@ -227,7 +227,7 @@ Full detail behind the plan rows B210-B214, U222, G201, G202 of `orchestration/L
 
 **Verify:** the scenario: web Net Payment 6,450; SL_DETL 1 row (ENTRY_TYPE C), SL_DETL_RTN 1, MAIN_STOCK 2, AC_DATA 6, ROJ_MEL_DATA 2, RTN_NET_AMT 12900, RTN_TOT_AMT 6450.
 
-**Evidence:** C1-13; desktop `l-x13-desk.png`, `l-x17-desk.png`, `l-x20-desk.png`; web `sr2-open-web.png`. SQL `lanes\C1\dumpd.ps1 046 00002 SL_DATA,SL_DETL,SL_DETL_RTN,AC_DATA,ROJ_MEL_DATA,TAX_DATA,MAIN_STOCK,BAR_DATA,BAR_DETL`.
+**Evidence:** C1-13; desktop [`l-x13-desk.png`](../evidence/C1/l-x13-desk.png), [`l-x17-desk.png`](../evidence/C1/l-x17-desk.png), [`l-x20-desk.png`](../evidence/C1/l-x20-desk.png); web [`sr2-open-web.png`](../evidence/C1/sr2-open-web.png). SQL `lanes\C1\dumpd.ps1 046 00002 SL_DATA,SL_DETL,SL_DETL_RTN,AC_DATA,ROJ_MEL_DATA,TAX_DATA,MAIN_STOCK,BAR_DATA,BAR_DETL`.
 
 **Edition check:** the top grid, the second grid and the Payment / Received columns are on the Lite Sales Return screen for every user; no `MsSoftType` condition on the grids (the `MsSoftType` terms in the file are for types A/E and lie elsewhere). Rows are from the Lite desktop.
 
@@ -248,4 +248,4 @@ Full detail behind the plan rows B210-B214, U222, G201, G202 of `orchestration/L
 
 - **C1-09:** the import message texts match and the web recomputes labour at once when the weight changes, where the desktop recomputes only after the labour rate is retyped. The tester filed it as "not a defect". Optional note in `desktop-adaptations.md`.
 
-_Lab note (2 Dec 02:55): the 21 missing NextDm tables (incl. `UPI_DATA`) are now created ([`../LAB-SETUP-WIN2.md`](../LAB-SETUP-WIN2.md) ง3), so Lite desktop Sales / Sales Order saves work; the rows marked "confirm on Lite desktop" are re-checked in the next C1 round._
+_Lab note (2 Dec 02:55): the 21 missing NextDm tables (incl. `UPI_DATA`) are now created ([`../LAB-SETUP-WIN2.md`](../LAB-SETUP-WIN2.md) ยง3), so Lite desktop Sales / Sales Order saves work; the rows marked "confirm on Lite desktop" are re-checked in the next C1 round._

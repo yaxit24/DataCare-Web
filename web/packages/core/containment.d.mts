@@ -2,7 +2,6 @@ export const PARITY_CONTAINMENT_CODE: 'PARITY_CONTAINMENT';
 export const PARITY_CONTAINMENT_WORK_PACKAGE: 'WP-01';
 
 export const parityContainmentOperations: readonly [
-  'logical-restore',
   'production-cutover-load',
   'tag-weight-difference',
 ];

@@ -15,7 +15,7 @@ web version that suits a shared server; features no Lite business can reach are 
 | Data Refresh                             | About 190 wipe-and-rebuild routines (`MS_UPDATE.cs`); Stock first corrects 56 fields of the source rows, then deletes MAIN_STOCK, LOT_DETL, DM_DATA and DM_KR_DATA and rebuilds them through 74 builders (`:2671-3047`); Old Field is an upgrade script of 1,768 statements that ends the program (`:9412-32332`, `:16362`); no undo | Check and repair: Account per voucher family; **Stock is a partial check of MAIN_STOCK by area (13 of the 74 builders, none of the corrections), writes nothing, and names on every result what it does not check**; **Old Field sorts its statements and reports that 424 of them are not checked against the data; it changes and records nothing**; an applied Account, Approval Adj or Field Update run can be **undone**, within the session's own location and year; every screen text is plain wording | A shared server must not wipe live postings; Stock Apply follows only after every builder and correction is covered and a replay of the real year is clean (D11, plan G109); Old Field makes no claim that the web needs none of its statements until they are checked against the data (G109); see [data-refresh.md](data-refresh.md) |
 | Company credential panels                | F1 or a double-click on the Company name opens `GroupBox1` (e-invoice GST portal and ASP logins) or, for UAE, `pnlUae` (client id and secret) (`MS_COMPANY.cs:6502-6521,7411-7421`)                                                    | Not shown; F1 on the name does nothing                                                                                                                                                                          | The panels hold integration credentials, not company identity, and the web keeps them off the screen (`web/apps/web/app/(app)/masters/companies/page.tsx` header) |
 | Company reset                            | Ctrl+R shows "Reset Compnay" for six licences only (`MS_COMPANY.cs:6477-6480`); ticked and saved it sets `CO_MAST.RTGS_TYPE='Y'` (`:6116,6162`) and the next login clears the company (`Module_Schm.cs:60-230`, `MS_LOGIN.cs:581-593`) | Immediate clear of the company's data in one transaction, keeping the company; every web administrator; second confirmation; deleted rows archived                                                              | A shared server cannot leave a wipe pending until someone signs in, and the web has no operator backup step; see [Company reset](#company-reset)                  |
-| Data Backup                              | Local file backup and restore on the PC (`UT_BKP.cs:1216-1248`)                                                                                                                                                                        | JSON snapshot download with the desktop's file name; restore not enabled yet (B12); the server also backs up continuously                                                                                       | A hosted service has no local disk to back up; see [data-backup.md](data-backup.md)                                                                               |
+| Data Backup | Local file backup, and a Restore button that is never shown (`UT_BKP.cs:859`, `:1216-1248`, `:1253-1273`) | JSON snapshot download with the desktop's file name; an administrator restores that file after a check and a typed confirmation, one company at a time; the server also backs up continuously | A hosted service has no local disk to back up, and a restore replaces a shared server's company data; see [Data Backup restore](#data-backup-restore) and [data-backup.md](data-backup.md) |
 | Data Import                              | Five steps, no transaction, Jet OLEDB                                                                                                                                                                                                  | One transaction, preview first, `mdb-reader`; Lite Soft importer only (D7)                                                                                                                                      | See the table in [data-import.md](data-import.md#deliberate-differences)                                                                                          |
 | Licence and registration                 | Registration, expiry checks and save refusals                                                                                                                                                                                          | Not ported; they come with SaaS plans (D5)                                                                                                                                                                      | Plans and licensing are a later phase                                                                                                                             |
 | Registry, INI, printer and image folders | Per-PC settings in registry/INI, local printer setup, image folders                                                                                                                                                                    | Server-side settings and web prints                                                                                                                                                                             | No single-PC state in a shared service                                                                                                                            |
@@ -203,6 +203,61 @@ Restore parents before children (the company backup's table order, `orderedCompa
 (`companyReset.db.test.ts`) runs this recovery for `AC_DATA` and reads image bytes back the same way. The archive itself is never edited;
 removing it needs `SET LOCAL app.allow_repair_purge = 'on'`.
 
+## Data Backup restore
+
+Lite finish plan, bug B12 (30 November 2026, WP-C3). Desktop: `UT_BKP` keeps a Restore button that is never shown
+(`UT_BKP.cs:859`, `Visible = false`; Dattach is hidden too, `:899-901`). Its handler refuses without the Print right,
+"You Have No Print Rights....." (`:1258-1261`), refuses without a chosen file, "Please Select Path and Try"
+(`:1264-1267`), and then runs `RESTORE DATABASE <company database> FROM disk='<file>'` (`:1271`) with no further
+question. It restores the company database only, never `NextMain`, and the file is the SQL Server `.BAK`.
+
+Web (`web/apps/api/src/modules/ops/backupRestoreOps.ts`, `web/apps/web/components/BackupRestorePanel.tsx`): the
+operator restores the **JSON archive** that Backup Data downloads, for **administrators**. Everything that makes the
+result the same as the desktop's (the company's data is replaced by the file's, as `RESTORE DATABASE` does) is kept;
+what differs, and why:
+
+- **A check first, then a typed confirmation.** The desktop restores at once; the web replaces every row of a shared
+  server's company (every year and location) in one transaction, so it checks the file (integrity, tenant, company,
+  live schema) without writing, shows what would be replaced, and asks for the company code again, the operator's own
+  password and a reason (at least 12 characters), as the company reset does. The messages "Please Select Path and
+  Try" and "You Have No Print Rights....." are the desktop's.
+- **Administrators, not the Print right.** The desktop's refusal text stays, but the right is administrator-only in
+  the route policy (`POST /backup/restore`, a `delete` action because it deletes and rewrites the company's rows;
+  `POST /backup/restore/preview`, a `read` action) and checked again before the archive is read. The Print right still
+  gates taking a backup.
+- **Only files this system made.** The desktop restores any `.BAK` it is given, and SQL Server checks the file
+  itself. The archive's checksums are plain SHA-256 that anyone holding the file can compute again after changing a
+  row, so the web also requires the archive's checksum in `company_backup_run`, the append-only ledger that Backup Data
+  writes before it hands a file out (`backup-not-recorded` otherwise). A changed file, or one made by another
+  installation, is not restored; the physical backup (`pg_dump`) is the way back in those cases.
+- **JSON archive, not `.BAK`.** The archive is the web's company backup (docs/handbook/web/data-backup.md): the
+  company-scoped tables plus the tenant configuration section that stands for `NextMain`. The desktop never restores
+  `NextMain`; the web loads that section only into tenant tables that have no row (they are shared by every company of
+  the tenant and the section cannot tell two versions of a row apart), and never touches a table that has rows.
+- **Passwords and keys stay.** An archive holds no password hash or integration key (D37). Its amendment of
+  22 November also switched the restore off; the Lite finish plan (B12) supersedes that part. Before the delete the
+  live `LOGIN_PWD`, `URL_PWD`, `MAIL_API`, `API_KEY`, `ASP_PWD` and `E_LOGIN_PWD` are read, and after the insert each
+  goes back into the restored row with the same key; a login whose live row still requires a password change keeps
+  that requirement. A restore is refused when it would leave the operator without an active administrator login of
+  their name in the company, because the web resolves the principal from `LOGIN_MAST` on every request.
+- **Replaced rows are archived.** The desktop overwrites the database. The web copies every row it deletes, in the
+  statement that deletes it, into `company_reset_archive` under a `data_repair_run` row (operation `company-restore`),
+  like the company reset; recover rows with the SQL in [Recovering archived rows](#recovering-archived-rows-support).
+- **Readiness.** The database, role and row-level-security part of `/ready` must be green; otherwise a retryable 503.
+- **One size limit for both ends.** The desktop's Restore has no ceiling of its own (`UT_BKP.cs:1253-1273`). The web
+  holds a whole archive in memory, so Backup Data and Restore Data share one limit, 256 MiB by default
+  (`DATACARE_COMPANY_BACKUP_MAX_BYTES` changes it, 1 MiB to 1 GiB, read when the API starts). A company whose file
+  would be larger is told so when it asks for the file (`413 backup-too-large`, nothing recorded), not when the day
+  comes to restore; support recovers it from the physical backup. The container-level recovery path (`pg_dump`) is
+  unchanged.
+- **Failures are opaque.** When the database refuses a row and the restore rolls back, the operator gets
+  `422 backup-restore-failed` with a fixed text and the request id; the database's own message goes to the log.
+- **Completion text.** The desktop shows none after a restore; the web shows "Restore Process Complete.", the
+  counterpart of the Backup button's "Backup Process Complete." (`:1250`).
+
+Evidence: `backupRestoreRoute.db.test.ts`, the browser cases of `dataBackupRestore.mjs`, and
+`web/scripts/restore-drill.mjs` (`docs/handbook/web/data-backup.md`, "Restore (B12)").
+
 ## Item Opening
 
 The web reads and deletes less than the desktop does, on purpose:
@@ -341,8 +396,8 @@ double-clicked (`:4663-4666`), stays out of the web.
   (`TR_CASH.cs:3283-3300`); the web picks one label per print ("Plain" prints no label, as before).
 - **Clearing Dt** is a native date box in the grid; empty saves the voucher date as the desktop does.
 - **Bank books (B106).** A web-provisioned company now gets the desktop's BANK REC and BANK PAY books (BKR, BKP; slot 1
-  BANK, slot 2 KASAR; BOOK_TBL_NAME CASH_DATA, MS_UPDATE.cs:7821), and the Bank Received / Bank Payment menus pick
-  them. A desktop CASH or BANK book always settles to its slot 1, as Cash_Ledr / Bank_Ledr do (Ac_Ledr.cs:565-610); the
+  BANK, slot 2 KASAR, slot 3 BANKCHRG since B117; BOOK_TBL_NAME CASH_DATA, MS_UPDATE.cs:7821), and the Bank Received /
+  Bank Payment menus pick them. A desktop CASH or BANK book always settles to its slot 1, as Cash_Ledr / Bank_Ledr do (Ac_Ledr.cs:565-610); the
   screen hides the bank picker for them. Only the web's generic RECEIPT / PAYMENT books (D17 card/UPI) still ask for
   the bank account and keep it in REC_AC_CODE.
 - **F1 list (B107)** opens in the page under the form, one line per CASH_DATA row (TR_CASH.cs:3406-3434), instead of
@@ -350,6 +405,50 @@ double-clicked (`:4663-4666`), stays out of the web.
 - **Print after save (G101).** TR_CASH clears the form and runs BtnPrint_Click after every save (TR_CASH.cs:3098-3104);
   the web keeps the saved confirmation and shows the voucher print in the page (as Contra does). The MS_PRINT
   print/preview choice and printer settings are a local-printer mechanic (plan §1).
+
+## Cash/Bank follow-up: bank charges slot, one party in the bank layout, after a save, Delete (WP-V1F)
+
+- **Bank charges account (B117).** The installer ships `00048 BANK CHARGES A/C` as slot 3 of every BANK REC and BANK PAY
+  book (BOOK_IDTL SR_NO 3) and Bank_Ledr / Bank_Rojmel post the Charges counter leg to it (`Ac_Ledr.cs:597`, `:609`;
+  `Ac_Rojmel.cs:205`, `:217`). The web chart names system accounts by role, so the account is `BANKCHRG` ("BANK CHARGES
+  A/C", group 45 like the installer's) and BKR / BKP carry it in slot 3. A company provisioned before gets the account
+  and the slot from the forward migration `20261202090000_bank_charges_slot` when the release is deployed, wherever the
+  web-seeded BKR (BANK REC) or BKP (BANK PAY) book has no slot 3; the slots a company has, a slot 3 it set itself, a book
+  of another family that reuses the code and a book the operator made are left as they are. Provisioning a company again
+  (Admin → Provision Company, or boot for the demo company) does the same for a company restored from an older backup.
+  Without slot 3 the desktop joins nothing and writes only the bank leg of the charges, an unbalanced voucher; the web
+  refuses a voucher with Charges ("bank-charges account is not configured") and writes nothing. Lite import keeps the
+  account with the other web system accounts (`SYSTEM_ACCOUNT_CODES`, which `dataImport.db.test.ts` requires of every
+  seeded account).
+- **One party in the bank layout (U117).** The desktop has one grid, and a BANK REC / BANK PAY book always lays out Chq
+  No, Clearing Dt and Charges (`TR_CASH.cs:1754-1772`). The web's one-party form is that grid's single row: in BANK mode
+  it shows Cheque No and Clearing Date before Amount, Charges after it, and the Chq Ac Name and Bank Name boxes after
+  Narration. An empty Clearing Date saves the voucher date (`:3022-3029`). A voucher saved in a BANK REC / BANK PAY book
+  reopens as BANK whatever its cheque number; the generic RECEIPT / PAYMENT books still tell BANK and CHEQUE apart by the
+  cheque number, as the mode is not stored. The older CHEQUE mode is not part of this change: it keeps the three boxes it
+  always had (Cheque No, Chq Ac Name, Bank Name; no clearing date or charges). Card and UPI keep their own boxes (D17).
+- **Payee (B118).** Picking the account of the last row of a BANK PAY voucher sets Chq Ac Name to the account name every
+  time (`TR_CASH.cs:2297-2300`); BANK REC and the cash books leave the box alone. The one-party form shows one row, which
+  is that last row also when the voucher was read back (`DISPLAY_DATA` ends with `Rows -= 1`, `:2782-2826`), so a change
+  of party on a saved cheque names its new payee. In the multi-line grid a pick still fills the payee only when its box is
+  empty, in every book (`CashBankGrid.tsx`; not changed here).
+- **After every save (B118, U116).** `CLEAR_DATA` runs after every successful save, a new voucher or an edit (`TR_CASH.cs:
+  3092-3103`): every box blank (`:2609-2619`), the voucher date back to the system date (`:2623`), Employee blank
+  (`:2669-2673`), no voucher open, and the next number in Voucher No with the cursor in it (`:2674-2683`, `:2738`). The web
+  does the same after Save, an edit, New and Delete, with the number selected so typing replaces it; Enter on that number
+  moves to the date (`DISPLAY_DATA` finds no voucher, `:2840-2844`). Its Mode and Book boxes, which the desktop does not
+  have, stay as they were. The company's "Employee as user" setting (`EMP_AS_USER`, `MS_OPNCOMP.cs:999`), which would put
+  the user's own employee in the box, is stored but no web screen reads it, so Employee is blank, as it is when the screen
+  opens. The saved confirmation and the in-page print stay up.
+- **Delete (U122).** The desktop checks the Lock Date, then the delete right (the voucher's own `USER_DELETE` = Y, or the
+  form's `FRM_DELETE`), then asks "Are You Sure To Delete This Voucher now?" (`TR_CASH.cs:3207-3215`; `UsDelete` is read
+  with the voucher, `:2765`, and `UserDelete` from `USER_SET`, `:2384`). The voucher read carries the company Lock Date
+  (also for a payment saved in the legacy PAY_DATA) and whether every row of the voucher has `USER_DELETE` = Y, and the
+  session carries the form's delete right, so the screen says "You Cant Save and Delete This Voucher Becouse Lock Date is
+  = dd/MM/yyyy ...." or "You Have No Rights....." before it asks anything. The Recent vouchers' Delete, which the desktop
+  does not have, reads the voucher first and runs the same checks (`VoucherList` takes an optional `confirmDelete`). The
+  route decides again on the request: a lock or a missing right found there shows the same desktop text, never the error
+  class name. The override is read from CASH_DATA, as the route reads it, so a legacy PAY_DATA voucher never has it.
 
 ## Contra and Fine Jv: book direction, F1 help, keys and typed text
 
