@@ -1,12 +1,17 @@
 'use client';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef } from 'react';
+import {
+  useEffect,
+  useRef,
+  type FocusEvent as ReactFocusEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from 'react';
 import { useBusinessScope } from '../../../../components/BusinessScope';
 import {
   DesktopDateInput,
   type DesktopDateInputHandle,
 } from '../../../../components/DesktopDateInput';
-import { LookupPicker } from '../../../../components/LookupPicker';
+import { LookupPicker, type LookupRow } from '../../../../components/LookupPicker';
 import { CashBankGrid } from './CashBankGrid';
 import { useCashBank } from './useCashBank';
 
@@ -50,6 +55,33 @@ export default function CashBankReportPage() {
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [excel]);
+
+  /**
+   * Enter in Party Code is the desktop's trigger: tAcCode_KeyDown looks the code up and reads the grid for the boxes,
+   * whether or not the code changed, and opens the help for a code it does not find (RP_CASH_BANK.cs:3613-3696). The
+   * shared picker also resolves a typed code when the cursor merely leaves the box, which the desktop does not do. So a
+   * pick that did not come from Enter and names the account the grid already shows reads nothing; the code the form
+   * opened on arrives from the server and was never picked, so leaving it once would otherwise read the grid again.
+   */
+  const enterAsked = useRef(false);
+  // The picker settles its lookup after the render that started it, so the account on show is read when the pick lands.
+  const shownAccount = useRef('');
+  shownAccount.current = result?.account?.acCode ?? '';
+  const partyKeys = {
+    onKeyDownCapture: (event: ReactKeyboardEvent<HTMLElement>) => {
+      if (event.key === 'Enter') enterAsked.current = true;
+    },
+    // The cursor left the box (its help, inside the box, keeps the Enter that opened it).
+    onBlurCapture: (event: ReactFocusEvent<HTMLElement>) => {
+      if (!event.currentTarget.contains(event.relatedTarget)) enterAsked.current = false;
+    },
+  };
+  const pickAccount = (row: LookupRow) => {
+    const asked = enterAsked.current;
+    enterAsked.current = false;
+    if (!asked && String(row.code) === shownAccount.current) return;
+    void cash.run({ acCode: String(row.code), acName: String(row.name) });
+  };
 
   /** To Date accepted: the grid refills for both dates, then the cursor moves to Party Code. */
   const datesDone = () => {
@@ -95,7 +127,12 @@ export default function CashBankReportPage() {
           </div>
           <div className="field" style={{ marginBottom: 0 }}>
             <label htmlFor="cb-party">Party Code</label>
-            <div ref={partyBox} className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
+            <div
+              ref={partyBox}
+              className="row"
+              style={{ gap: 6, flexWrap: 'nowrap' }}
+              {...partyKeys}
+            >
               <LookupPicker
                 id="cb-party"
                 entity="accounts"
@@ -108,9 +145,7 @@ export default function CashBankReportPage() {
                 openOnFocus={false}
                 style={{ width: 110 }}
                 onChange={(code) => setFilters({ acCode: code.toUpperCase() })}
-                onPick={(row) =>
-                  void cash.run({ acCode: String(row.code), acName: String(row.name) })
-                }
+                onPick={pickAccount}
               />
               <input
                 aria-label="Party Name"

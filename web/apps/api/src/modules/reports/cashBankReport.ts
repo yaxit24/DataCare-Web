@@ -284,20 +284,33 @@ export function parseCashBankPrintQuery(query: unknown): {
   return { query: parsed, format: isFormat(format) ? format : 'pdf' };
 }
 
-/** The query keys of the two help lists (Party Code and Book). */
-export const CASH_BANK_HELP_KEYS: readonly string[] = ['q', 'limit'];
+/**
+ * The query keys of the two help lists (Party Code and Book): the type-ahead's `q` and `limit`, and `help`, which the
+ * shared F1 help sends (`q=&help=Y`, apps/web/lib/lookupHelp.ts).
+ */
+export const CASH_BANK_HELP_KEYS: readonly string[] = ['q', 'limit', 'help'];
 
-/** The help lists' request: the typed search text and the number of rows (at most 100, 20 when not given). */
-export function parseCashBankHelpQuery(query: unknown): { search: string; limit: number } {
+/**
+ * The help lists' request. The type-ahead sends the typed search text and the number of rows (at most 100, 20 when not
+ * given). The F1 help (`help=Y`) asks for the whole help query in its ORDER BY, as MS_HELP lists it
+ * (RP_CASH_BANK.cs:3640-3696, :4693-4702): no search text and no row limit (`limit: null`), as the shared lookup answers
+ * it (modules/masters/lookup.ts `requestedRows`).
+ */
+export function parseCashBankHelpQuery(query: unknown): { search: string; limit: number | null } {
   if (!isRecord(query)) throw new CashBankRequestError('invalid-query', 400);
   const unknown = Object.keys(query)
     .filter((key) => !CASH_BANK_HELP_KEYS.includes(key) && !PLATFORM_KEYS.includes(key))
     .sort();
   if (unknown.length) throw new CashBankRequestError('invalid-query', 400, { fields: unknown });
+  const help = query.help;
+  if (help !== undefined && help !== 'Y')
+    throw new CashBankRequestError('invalid-query', 400, { field: 'help' });
   const limit = text(query, 'limit', 3);
   if (limit !== undefined && !/^\d{1,3}$/.test(limit))
     throw new CashBankRequestError('invalid-query', 400, { field: 'limit' });
-  return { search: text(query, 'q', 60) ?? '', limit: Math.min(Number(limit) || 20, 100) };
+  const search = text(query, 'q', 60) ?? '';
+  if (help === 'Y') return { search: '', limit: null };
+  return { search, limit: Math.min(Number(limit) || 20, 100) };
 }
 
 /** The April-to-March bounds of a session year `YYYY-YYYY`, as the Gst Report reads them (parseGstReportQuery). */
@@ -658,24 +671,31 @@ export async function cashBankCompany(
   });
 }
 
+/**
+ * A row of the Party Code help in the shape of the shared party help (modules/masters/lookup.ts `partyHelpTx`), whose
+ * columns the desktop's help query names: AcNameL, AcCodeL, GroupL, AreaL, AddressL, CityL, MobileL (RP_CASH_BANK.cs:3657).
+ * `AC_CITY` is also the type-ahead's second line.
+ */
 export interface CashBankAccountHelpRow {
   code: string;
   name: string;
   group: string;
-  AC_AREA: string;
+  area: string;
+  address: string;
   AC_CITY: string;
+  AC_MOBILE: string;
 }
 
 /**
  * The Party Code help (RP_CASH_BANK.cs:3640-3670): a company-wide cash, bank, card and loan account list. An exact
  * code is always answered, whatever its group, because Enter accepts any AC_MAST code (:3627). Outside head office
- * the list also holds the accounts numbered below 100 (:3661).
+ * the list also holds the accounts numbered below 100 (:3661). `limit` null is the F1 help, which lists the whole query.
  */
 export async function cashBankAccounts(
   prisma: TxBudgetPrisma,
   s: CashBankScope,
   search: string,
-  limit: number,
+  limit: number | null,
 ): Promise<CashBankAccountHelpRow[]> {
   const term = search.trim();
   return withTxBudget(prisma, s.tenantId, 'read', async (tx: Tx) => {
@@ -686,10 +706,13 @@ export async function cashBankAccounts(
         name: string | null;
         group: string | null;
         area: string | null;
+        address: string | null;
         city: string | null;
+        mobile: string | null;
       }>
     >(
-      `SELECT m."AC_CODE" AS code, m."AC_NAME" AS name, g."AC_GR_NAME" AS "group", m."AC_AREA" AS area, m."AC_CITY" AS city
+      `SELECT m."AC_CODE" AS code, m."AC_NAME" AS name, g."AC_GR_NAME" AS "group", m."AC_AREA" AS area,
+              m."AC_ADD1" AS address, m."AC_CITY" AS city, m."AC_MOBILE" AS mobile
          FROM "AC_MAST" m
          LEFT JOIN "AC_GROUP" g ON g.tenant_id=m.tenant_id AND g."CO_CODE"=m."CO_CODE" AND g."AC_GR"=m."AC_GR"
         WHERE m.tenant_id=$1 AND m."CO_CODE"=$2
@@ -711,8 +734,10 @@ export async function cashBankAccounts(
       code: String(row.code),
       name: String(row.name ?? ''),
       group: String(row.group ?? ''),
-      AC_AREA: String(row.area ?? ''),
+      area: String(row.area ?? ''),
+      address: String(row.address ?? ''),
       AC_CITY: String(row.city ?? ''),
+      AC_MOBILE: String(row.mobile ?? ''),
     }));
   });
 }
@@ -724,13 +749,13 @@ export interface CashBankBookHelpRow {
 
 /**
  * The Book help (RP_CASH_BANK.cs:4693-4702): the session location's books by name. An exact code is answered first, so
- * Enter on a typed code resolves it before any list is shown.
+ * Enter on a typed code resolves it before any list is shown. `limit` null is the F1 help, which lists the whole query.
  */
 export async function cashBankBooks(
   prisma: TxBudgetPrisma,
   s: CashBankScope,
   search: string,
-  limit: number,
+  limit: number | null,
 ): Promise<CashBankBookHelpRow[]> {
   const term = search.trim();
   return withTxBudget(prisma, s.tenantId, 'read', async (tx: Tx) => {

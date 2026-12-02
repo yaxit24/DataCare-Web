@@ -171,6 +171,23 @@ describe('request parsing', () => {
     });
   });
 
+  it('reads the F1 help as the whole help query: help=Y has no search text and no row limit', () => {
+    // The shared F1 help asks `q=&help=Y` (apps/web/lib/lookupHelp.ts); MS_HELP lists its whole query in its ORDER BY
+    // (RP_CASH_BANK.cs:3640-3696, :4693-4702), whatever else the request says.
+    expect(parseCashBankHelpQuery({ q: '', help: 'Y' })).toEqual({ search: '', limit: null });
+    expect(parseCashBankHelpQuery({ q: 'bank', limit: '5', help: 'Y' })).toEqual({
+      search: '',
+      limit: null,
+    });
+    // Without it the type-ahead's page applies.
+    expect(parseCashBankHelpQuery({ q: 'bank' })).toEqual({ search: 'bank', limit: 20 });
+    for (const help of ['N', 'y', '', ['Y', 'Y']]) {
+      expect(() => parseCashBankHelpQuery({ help })).toThrowError(
+        expect.objectContaining({ code: 'invalid-query', details: { field: 'help' } }),
+      );
+    }
+  });
+
   it('reads the print format and the help boxes, and refuses what is not one', () => {
     expect(parseCashBankPrintQuery({}).format).toBe('pdf');
     expect(parseCashBankPrintQuery({ format: 'html' }).format).toBe('html');

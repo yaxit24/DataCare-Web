@@ -60,6 +60,23 @@ const TO = '2024-04-20';
 const exec = (ctx, sql, ...params) => ctx.owner.$executeRawUnsafe(sql, ctx.tenantId, ...params);
 const button = (page, name) => page.getByRole('button', { name, exact: true });
 const grid = (page) => page.getByRole('table', { name: 'Cash Bank', exact: true });
+/** The F1 help is the shared MS_HELP dialog (components/HelpDialog.tsx), named after the box it belongs to. */
+const helpDialog = (page, name) => page.getByRole('dialog', { name, exact: true });
+/** The help's drawn rows (a help of more than 300 rows draws the ones in view) and its count of rows. */
+const helpRows = (page) => page.locator('[data-testid="lookup-help"] tr[data-row]');
+const helpCount = (page, n) =>
+  page.waitForFunction(
+    (want) => document.querySelector('[data-testid="lookup-help"]')?.dataset.rows === String(want),
+    n,
+  );
+const cashBookReads = (requests) => requests.filter((r) => r.path === '/api/reports/cash-book');
+const reportResponse = (page, part) =>
+  page.waitForResponse(
+    (r) =>
+      new URL(r.url()).pathname === '/api/reports/cash-book' &&
+      r.url().includes(part) &&
+      r.status() === 200,
+  );
 
 const ACCOUNTS = ['ZCASH', 'ZBANK', 'Z100', 'Z200'];
 const BOOKS = ['ZB1', 'ZB2'];
@@ -84,20 +101,22 @@ async function cleanCase(ctx, tenantCtx = ctx) {
 }
 
 async function seedMasters(ctx) {
-  for (const [code, name, group, area] of [
-    ['ZCASH', 'ZZ CASH BOX', '21', null],
-    ['ZBANK', 'ZZ BANK', '22', null],
-    ['Z100', 'ZZ PARTY ONE', '05', 'ZAREA ONE'],
-    ['Z200', 'ZZ PARTY TWO', '05', 'ZAREA TWO'],
+  for (const [code, name, group, area, address, mobile] of [
+    ['ZCASH', 'ZZ CASH BOX', '21', null, null, null],
+    ['ZBANK', 'ZZ BANK', '22', null, 'RING ROAD', '9800000011'],
+    ['Z100', 'ZZ PARTY ONE', '05', 'ZAREA ONE', null, null],
+    ['Z200', 'ZZ PARTY TWO', '05', 'ZAREA TWO', null, null],
   ])
     await exec(
       ctx,
-      `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GR","AC_AREA","AC_CITY")
-       VALUES($1,'01','01',$2,$3,$4,$5,'RAJKOT')`,
+      `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GR","AC_AREA","AC_CITY","AC_ADD1","AC_MOBILE")
+       VALUES($1,'01','01',$2,$3,$4,$5,'RAJKOT',$6,$7)`,
       code,
       name,
       group,
       area,
+      address,
+      mobile,
     );
   for (const [book, name, main] of [
     ['ZB1', 'ZZ CASH IN', 'CASH REC'],
@@ -305,6 +324,32 @@ async function defaultAccount(ctx) {
   );
   return rows[0];
 }
+
+/**
+ * The rows of the Party Code help in their ORDER BY, worked from the desktop query (RP_CASH_BANK.cs:3657-3667) at a branch
+ * location: the cash, bank, card and loan accounts (groups 02, 03, 19, 21, 22, 23) of the location, and the accounts
+ * numbered below 100.
+ */
+const partyHelpCodes = async (ctx) =>
+  (
+    await ctx.rows(
+      `SELECT "AC_CODE" code FROM "AC_MAST"
+        WHERE tenant_id=$1 AND "CO_CODE"='01'
+          AND ( ("AC_GR" = ANY($2::text[])
+                 AND ("LC_CODE"='01' OR "LC_CODE" IS NULL OR btrim("LC_CODE")='' OR "LC_CODE"='00'))
+             OR (CASE WHEN "AC_CODE" ~ '^[0-9]{1,5}$' THEN "AC_CODE"::int ELSE 100000 END) < 100 )
+        ORDER BY "AC_NAME", "AC_CODE"`,
+      ['02', '03', '19', '21', '22', '23'],
+    )
+  ).map((row) => row.code);
+/** The rows of the Book help (RP_CASH_BANK.cs:4693-4702): the location's books by name. */
+const bookHelpCodes = async (ctx) =>
+  (
+    await ctx.rows(
+      `SELECT "CO_BOOK" code FROM "BOOK_DATA"
+        WHERE tenant_id=$1 AND "CO_CODE"='01' AND "LC_CODE"='01' ORDER BY "BOOK_NAME", "CO_BOOK"`,
+    )
+  ).map((row) => row.code);
 
 export const cashBankReport = {
   feature: 'cash-bank-report',
@@ -517,39 +562,201 @@ export const cashBankReport = {
       'lookup.party-code-help',
       'T04',
       'read-only',
-      'RP_CASH_BANK.cs:3613-3696: Party Code Enter accepts any AC_MAST code, else opens the cash/bank help (groups 02, 03, 19, 21, 22, 23)',
+      'RP_CASH_BANK.cs:3613-3696: Party Code Enter accepts any AC_MAST code; a code that is not found, blank included, opens MS_HELP over the cash, bank, card and loan accounts (groups 02, 03, 19, 21, 22, 23) in the party help columns (AcName 270, AcCode 80, Group 170, Area 180, Address 220, City 160, Mobile 110), and a pick fills the code and the name and reads the grid (:3688-3690)',
       async (ctx) =>
         withCase(ctx, async () => {
           await seedCashBox(ctx);
-          const { page } = await ctx.session(inHistoricYear(USERS.admin.user));
+          const { page, requests } = await ctx.session(inHistoricYear(USERS.admin.user));
           await openScreen(page);
           const party = page.getByLabel('Party Code', { exact: true });
-          // F1 lists the cash and bank accounts of the company, the seeded ones among them.
-          await party.focus();
-          await party.press('ControlOrMeta+a');
-          await party.fill('ZZ');
-          await party.press('F1');
-          const list = page.locator('[data-lookup-open="true"]');
-          await list.waitFor();
-          const listed = await list.innerText();
-          assert.ok(listed.includes('ZCASH') && listed.includes('ZZ CASH BOX'), listed);
-          assert.ok(listed.includes('ZBANK') && listed.includes('ZZ BANK'), listed);
-          assert.ok(!listed.includes('Z100'), 'a debtor account is not in the help list');
-          // Enter on a typed exact code of another group is accepted without the list (a party account).
-          await party.fill('Z100');
-          await Promise.all([
-            page.waitForResponse((r) => r.url().includes('partyCode=Z100') && r.status() === 200),
-            party.press('Enter'),
-          ]);
-          assert.equal(
-            await page.getByLabel('Party Name', { exact: true }).inputValue(),
-            'ZZ PARTY ONE',
+          const name = page.getByLabel('Party Name', { exact: true });
+          const dialog = helpDialog(page, 'Party Code help');
+          const [{ n: groupName }] = await ctx.rows(
+            `SELECT "AC_GR_NAME" n FROM "AC_GROUP" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "AC_GR"='22' ORDER BY row_id LIMIT 1`,
           );
+          // F1 opens the modal help over the whole help query: the accounts of those groups, by name.
+          await party.focus();
+          await party.press('F1');
+          await dialog.waitFor();
+          assert.equal(await dialog.getAttribute('aria-modal'), 'true');
+          assert.deepEqual(
+            (await dialog.locator('th').allInnerTexts()).map((t) => t.trim()),
+            ['AcName', 'AcCode', 'Group', 'Area', 'Address', 'City', 'Mobile'],
+          );
+          const listed = await helpRows(page).evaluateAll((trs) =>
+            trs.map((tr) => tr.dataset.code),
+          );
+          assert.deepEqual(listed, await partyHelpCodes(ctx), 'every row of the help query');
+          assert.ok(listed.includes('ZCASH') && listed.includes('ZBANK'), listed.join());
+          assert.ok(!listed.includes('Z100') && !listed.includes('Z200'), 'a debtor is not listed');
+          const bank = await page
+            .locator('[data-testid="lookup-help"] tr[data-code="ZBANK"] td')
+            .allInnerTexts();
+          assert.deepEqual(
+            bank.map((t) => t.trim()),
+            ['ZZ BANK', 'ZBANK', groupName, '', 'RING ROAD', 'RAJKOT', '9800000011'],
+          );
+          // Typing filters the name column; Enter takes the row, fills the boxes and reads the grid for it.
+          await page.keyboard.type('ZZ B');
+          await helpCount(page, 1);
+          assert.equal(await helpRows(page).first().getAttribute('data-code'), 'ZBANK');
+          await Promise.all([
+            reportResponse(page, 'partyCode=ZBANK'),
+            page.keyboard.press('Enter'),
+          ]);
+          await dialog.waitFor({ state: 'hidden' });
+          assert.equal(await party.inputValue(), 'ZBANK');
+          assert.equal(await name.inputValue(), 'ZZ BANK');
+          assert.equal(
+            await page.evaluate(() => document.activeElement?.id),
+            'cb-party',
+            'the help hands the cursor back to the box',
+          );
+          // Esc closes the help with no pick and reads nothing.
+          const reads = cashBookReads(requests).length;
+          await party.press('F1');
+          await dialog.waitFor();
+          await page.keyboard.press('Escape');
+          await dialog.waitFor({ state: 'hidden' });
+          assert.equal(await party.inputValue(), 'ZBANK');
+          assert.equal(cashBookReads(requests).length, reads, 'a closed help reads nothing');
+          // A code that is not found opens the help; so does a blank code (the box is mandatory).
+          await party.fill('NOPE');
+          await Promise.all([dialog.waitFor(), party.press('Enter')]);
+          await page.keyboard.press('Escape');
+          await dialog.waitFor({ state: 'hidden' });
+          await party.fill('');
+          await Promise.all([dialog.waitFor(), party.press('Enter')]);
+          await page.keyboard.press('Escape');
+          await dialog.waitFor({ state: 'hidden' });
+          assert.equal(cashBookReads(requests).length, reads, 'neither help read the grid');
+          // An exact code of another group is accepted without the help.
+          await party.fill('Z100');
+          await Promise.all([reportResponse(page, 'partyCode=Z100'), party.press('Enter')]);
+          await page.waitForFunction(
+            () =>
+              document.querySelector('input[aria-label="Party Name"]')?.value === 'ZZ PARTY ONE',
+          );
+          assert.equal(await dialog.count(), 0, 'an exact code opens no help');
           await ctx.shot(page, 'party-help');
           return {
             observation:
-              'F1 lists ZCASH and ZBANK, not the debtor; an exact Z100 is accepted and named',
-            expected: { listed: ['ZCASH', 'ZBANK'], accepted: 'Z100' },
+              'F1 opens MS_HELP with the seven party columns over the cash, bank, card and loan accounts; a pick reads the grid; Esc, an unknown code and a blank code behave as the desktop help; an exact Z100 is accepted',
+            expected: { listed: await partyHelpCodes(ctx), picked: 'ZBANK', accepted: 'Z100' },
+          };
+        }),
+    ),
+    C(
+      'lookup.book-help',
+      'T04',
+      'read-only',
+      "RP_CASH_BANK.cs:4685-4735: Book Enter accepts a book code of the location; a code that is not found opens MS_HELP over the location's books by name (BookName 300, Book 100), and a pick fills the code and the name and reads the grid",
+      async (ctx) =>
+        withCase(ctx, async () => {
+          await seedCashBox(ctx);
+          const { page, requests } = await ctx.session(inHistoricYear(USERS.admin.user));
+          await openScreen(page);
+          const book = page.getByLabel('Book', { exact: true });
+          const dialog = helpDialog(page, 'Book help');
+          await book.focus();
+          await book.press('F1');
+          await dialog.waitFor();
+          assert.deepEqual(
+            (await dialog.locator('th').allInnerTexts()).map((t) => t.trim()),
+            ['BookName', 'Book'],
+          );
+          const listed = await helpRows(page).evaluateAll((trs) =>
+            trs.map((tr) => tr.dataset.code),
+          );
+          assert.deepEqual(listed, await bookHelpCodes(ctx), 'every book of the location by name');
+          assert.ok(listed.includes('ZB1') && listed.includes('ZB2'), listed.join());
+          await page.keyboard.type('ZZ CASH I');
+          await helpCount(page, 1);
+          assert.equal(await helpRows(page).first().getAttribute('data-code'), 'ZB1');
+          await Promise.all([reportResponse(page, 'bookCode=ZB1'), page.keyboard.press('Enter')]);
+          await dialog.waitFor({ state: 'hidden' });
+          assert.equal(await book.inputValue(), 'ZB1');
+          assert.equal(
+            await page.getByLabel('Book Name', { exact: true }).inputValue(),
+            'ZZ CASH IN',
+          );
+          // Esc closes the help with no pick and reads nothing; an unknown code opens it again.
+          const reads = cashBookReads(requests).length;
+          await book.press('F1');
+          await dialog.waitFor();
+          await page.keyboard.press('Escape');
+          await dialog.waitFor({ state: 'hidden' });
+          assert.equal(await book.inputValue(), 'ZB1');
+          await book.fill('ZZ9');
+          await Promise.all([dialog.waitFor(), book.press('Enter')]);
+          await page.keyboard.press('Escape');
+          await dialog.waitFor({ state: 'hidden' });
+          assert.equal(cashBookReads(requests).length, reads, 'a closed help reads nothing');
+          await ctx.shot(page, 'book-help');
+          return {
+            observation:
+              "F1 opens MS_HELP with BookName and Book over the location's books; a pick fills the boxes and reads the grid; Esc and an unknown code behave as the desktop help",
+            expected: { listed: await bookHelpCodes(ctx), picked: 'ZB1' },
+          };
+        }),
+    ),
+    C(
+      'lookup.party-code-enter-reads-leave-does-not',
+      'T04',
+      'read-only',
+      'RP_CASH_BANK.cs:3613-3696: tAcCode_KeyDown (Enter) looks the code up and reads the grid whether or not it changed; the form has no handler for the cursor leaving the box',
+      async (ctx) =>
+        withCase(ctx, async () => {
+          await seedMasters(ctx);
+          const { page, requests } = await ctx.session(inHistoricYear(USERS.admin.user));
+          await openScreen(page);
+          const account = await defaultAccount(ctx);
+          const party = page.getByLabel('Party Code', { exact: true });
+          const book = page.getByLabel('Book', { exact: true });
+          const lookedUp = () =>
+            page.waitForResponse(
+              (r) =>
+                new URL(r.url()).pathname === '/api/reports/cash-book/accounts' &&
+                r.status() === 200,
+            );
+          assert.equal(
+            await party.inputValue(),
+            account.code,
+            'the form opens on the cash account',
+          );
+          // Leaving the code the form opened on, without Enter: the shared picker looks it up and finds the account the
+          // grid already shows, which reads nothing.
+          const before = cashBookReads(requests).length;
+          await party.focus();
+          await Promise.all([lookedUp(), book.focus()]);
+          await page.waitForTimeout(300);
+          assert.equal(
+            cashBookReads(requests).length,
+            before,
+            'leaving the account on show reads nothing',
+          );
+          // Enter on that same code reads the grid again, once.
+          await party.focus();
+          await Promise.all([
+            reportResponse(page, `partyCode=${account.code}`),
+            party.press('Enter'),
+          ]);
+          await page.waitForTimeout(300);
+          assert.equal(cashBookReads(requests).length, before + 1, 'Enter reads the grid once');
+          // A different code typed and left without Enter is still resolved by the picker: one read for that account.
+          await party.focus();
+          await party.fill('ZBANK');
+          await Promise.all([reportResponse(page, 'partyCode=ZBANK'), book.focus()]);
+          await page.waitForTimeout(300);
+          assert.equal(cashBookReads(requests).length, before + 2, 'a changed code is read once');
+          assert.equal(
+            await page.getByLabel('Party Name', { exact: true }).inputValue(),
+            'ZZ BANK',
+          );
+          return {
+            observation:
+              'leaving the account the grid shows reads nothing, Enter on it reads once, a changed code left without Enter reads once',
+            expected: { reads: [0, 1, 1] },
           };
         }),
     ),

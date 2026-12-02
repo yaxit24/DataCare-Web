@@ -28,8 +28,9 @@ import { recordUnknownQuery, refuseUnknownQuery } from './strictQuery.js';
  * Report -> Cash Bank: the desktop RP_CASH_BANK form in its "Cash Bank" mode (MDI_FORM.cs:8941-8950), on its own route.
  *
  *   GET /reports/cash-book              the account's ledger over the dates: Op Balance row, running balance, totals
- *   GET /reports/cash-book/accounts     the Party Code help list (RP_CASH_BANK.cs:3640-3670)
- *   GET /reports/cash-book/books        the Book help list (RP_CASH_BANK.cs:4693-4702)
+ *   GET /reports/cash-book/accounts     the Party Code help list (RP_CASH_BANK.cs:3640-3670); `q` and `limit` for the
+ *                                       type-ahead, `help=Y` for the F1 help (MS_HELP): every row of the help query
+ *   GET /reports/cash-book/books        the Book help list (RP_CASH_BANK.cs:4693-4702), asked the same way
  *   GET /reports/cash-book/print        the AcLedger print (BtnPrint_Click :3461): the View right is enough
  *   GET /reports/cash-book/export.pdf   the same print under the address the generic report PDF used; it needs the
  *                                       Print right that address always needed
@@ -79,7 +80,12 @@ const printQuery = {
 const helpQuery = {
   type: 'object',
   additionalProperties: false,
-  properties: { q: text(60), limit: { type: 'string', pattern: '^[0-9]{1,3}$' } },
+  properties: {
+    q: text(60),
+    limit: { type: 'string', pattern: '^[0-9]{1,3}$' },
+    // The F1 help (MS_HELP) asks for the whole help query: `q=&help=Y` (apps/web/lib/lookupHelp.ts).
+    help: { type: 'string', enum: ['Y'] },
+  },
 } as const;
 
 export function registerCashBankReportRoutes(app: FastifyInstance, h: CashBankRouteHelpers): void {
@@ -128,7 +134,7 @@ export function registerCashBankReportRoutes(app: FastifyInstance, h: CashBankRo
 
   const help =
     (
-      list: (scope: CashBankScope, search: string, limit: number) => Promise<unknown>,
+      list: (scope: CashBankScope, search: string, limit: number | null) => Promise<unknown>,
     ): ((req: FastifyRequest, reply: FastifyReply) => Promise<unknown>) =>
     (req, reply) =>
       run(req, reply, async () => {

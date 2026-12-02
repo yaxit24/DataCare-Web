@@ -179,6 +179,41 @@ const TO = `${startYear}-04-20`;
     expect(books.json()).toEqual([{ code: 'ZB1', name: 'ZZ CASH IN' }]);
   });
 
+  it('answers the F1 help of Party Code and Book with every row of its query (help=Y)', async () => {
+    // lookupHelp.ts asks `q=&help=Y`; MS_HELP lists the whole query, so the text and the row limit are ignored.
+    const accounts = await get('viewer', '/reports/cash-book/accounts?q=&help=Y');
+    expect(accounts.statusCode, accounts.body).toBe(200);
+    const rows: Array<{ code: string }> = accounts.json();
+    const codes = rows.map((r) => r.code);
+    expect(codes).toContain('ZCASH');
+    expect(codes).not.toContain('Z100');
+    expect(Object.keys(rows[0]!).sort()).toEqual([
+      'AC_CITY',
+      'AC_MOBILE',
+      'address',
+      'area',
+      'code',
+      'group',
+      'name',
+    ]);
+    const ignored = await get('viewer', '/reports/cash-book/accounts?q=Z100&limit=1&help=Y');
+    expect(ignored.json().map((r: { code: string }) => r.code)).toEqual(codes);
+    const books = await get('viewer', '/reports/cash-book/books?q=&help=Y');
+    expect(books.statusCode, books.body).toBe(200);
+    expect(books.json()).toContainEqual({ code: 'ZB1', name: 'ZZ CASH IN' });
+    const typed = await get('viewer', '/reports/cash-book/books?q=zz&limit=1&help=Y');
+    expect(typed.json()).toEqual(books.json());
+    // Only Y asks for the help, and the right to view is still the gate.
+    for (const path of ['accounts', 'books']) {
+      expect((await get('viewer', `/reports/cash-book/${path}?q=&help=N`)).statusCode, path).toBe(
+        400,
+      );
+      expect((await get('blocked', `/reports/cash-book/${path}?q=&help=Y`)).statusCode, path).toBe(
+        403,
+      );
+    }
+  });
+
   it('prints the AcLedger document on the View right alone, as HTML or as a PDF', async () => {
     const html = await get('viewer', `/reports/cash-book/print?${q}&format=html`);
     expect(html.statusCode, html.body).toBe(200);

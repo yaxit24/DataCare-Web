@@ -694,8 +694,16 @@ differences:
   Gst Report does. The two sentences are the web's own; the desktop has none.
 - **Refill.** The desktop fills the grid on load and Cancel, on Party Code and Book Enter and whenever the form is
   activated again (`:3125-3132`; returning from a voucher it opened). The web fills it on load and Cancel, when a
-  date is accepted with Enter in To, when a Party Code or Book is chosen, and when the Book is blanked. It has no
+  date is accepted with Enter in To, on Enter in Party Code or Book (an unchanged code too), when a code is chosen
+  from its help or typed and left for another box, and when the Book is blanked. The last of these is the shared
+  picker's own way of resolving a typed code; the desktop has no handler for the cursor leaving a box, so a Party
+  Code that is the account the grid already shows is not read again when the cursor only leaves it. The web has no
   window to return from.
+- **Helps.** F1, Enter on a blank Party Code and Enter on a code that is not found open the shared MS_HELP dialog,
+  modal over the form, with the whole help query in its ORDER BY (the request `help=Y`). Party Code lists the
+  party help's seven columns, AcName, AcCode, Group, Area, Address, City and Mobile, over the cash, bank, card and
+  loan accounts (`:3657-3667`); Book lists BookName and Book over the location's books (`:4693-4702`). A pick
+  fills the code and the name and reads the grid (`:3688-3690`); Esc closes the help with no pick.
 - **Total row.** The desktop writes "Total :" into the last row of the grid: a fresh row when the last row has a party
   name, the last data row itself when that party cell is empty (`:3315-3336`). The web always adds a separate Total
   row, and only when the period has a movement, as the desktop does (an Op Balance row alone gets none).
@@ -720,7 +728,7 @@ differences:
 - **Rights.** Only Excel reads `UserPrint` and refuses with "You Have No Print Rights....." (test `:2389`, message
   `:2540`); Print tests no right (`:3461`), so it needs only the View right. The web follows both.
 - **Request keys.** The report's query keys are `partyCode`, `fromDate`, `toDate` and `bookCode`; the two help lists
-  take `q` and `limit`, and Print and its alias also `format`. A key the report does not know is refused with 400
+  take `q` and `limit` or `help=Y`, and Print and its alias also `format`. A key the report does not know is refused with 400
   `invalid-request` and its name, not dropped (engineering standards section 3). The shared report filters' `acCode` and
   `lcCode`, and the scope resolver's `coBook` and `book` (the session's book, checked against the books the operator
   may use), are not this report's boxes: the Book box takes any book of the location, an old one too (`:4693-4702`).

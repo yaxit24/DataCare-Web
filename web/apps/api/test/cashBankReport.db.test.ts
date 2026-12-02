@@ -412,7 +412,7 @@ async function seed() {
     // Enter accepts any AC_MAST code, so an exact code comes back whatever its group.
     const exact = await cashBankAccounts(runtime, scope(), 'A100', 50);
     expect(exact.map((r) => r.code)).toEqual(['A100']);
-    expect(exact[0]).toMatchObject({ name: 'ALPHA PARTY', AC_AREA: 'WARD1', AC_CITY: 'RAJKOT' });
+    expect(exact[0]).toMatchObject({ name: 'ALPHA PARTY', area: 'WARD1', AC_CITY: 'RAJKOT' });
     const byName = await cashBankAccounts(runtime, scope(), 'bank', 50);
     expect(byName.map((r) => r.code)).toEqual(['00002']);
     expect(await cashBankAccounts(runtime, scope(), '', 2)).toHaveLength(2);
@@ -433,6 +433,75 @@ async function seed() {
     });
     // Another location sees none of them.
     expect(await cashBankBooks(runtime, scope({ lcCode: '02' }), '', 50)).toEqual([]);
+  });
+
+  it('lists the whole help query for F1, past the type-ahead cap, in the party help shape (RP_CASH_BANK.cs:3657-3667, :4693-4702)', async () => {
+    const accounts = Array.from({ length: 105 }, (_, i) => `H${String(i + 1).padStart(3, '0')}`);
+    const books = [
+      ...Array.from({ length: 100 }, (_, i) => `H${String(i).padStart(2, '0')}`),
+      'J00',
+    ];
+    try {
+      for (const code of accounts)
+        await exec(
+          TENANT,
+          `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GR","AC_ADD1","AC_MOBILE")
+           VALUES ($1,$2,$3,$4,$5,'22',$6,$7)`,
+          TENANT,
+          CO,
+          LC,
+          code,
+          `HELP ACC ${code}`,
+          `ADDR ${code}`,
+          `9800000${code.slice(1)}`,
+        );
+      for (const code of books)
+        await exec(
+          TENANT,
+          `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","MAIN_BOOK","DATA_TYPE")
+           VALUES ($1,$2,$3,$4,$5,'CASH REC','A')`,
+          TENANT,
+          CO,
+          LC,
+          code,
+          `HELP BOOK ${code}`,
+        );
+      // The type-ahead's page stops at 100 rows; the F1 help (limit null) lists every row, by name.
+      const all = await cashBankAccounts(runtime, scope(), '', null);
+      expect(all.map((r) => r.code)).toEqual(['00001', '00003', '00002', ...accounts, '00050']);
+      expect(all.find((r) => r.code === 'H001')).toEqual({
+        code: 'H001',
+        name: 'HELP ACC H001',
+        group: 'BANK ACCOUNTS',
+        area: '',
+        address: 'ADDR H001',
+        AC_CITY: '',
+        AC_MOBILE: '9800000001',
+      });
+      expect(await cashBankAccounts(runtime, scope(), '', 100)).toHaveLength(100);
+      const allBooks = await cashBankBooks(runtime, scope(), '', null);
+      expect(allBooks.map((r) => r.code)).toEqual([
+        '000',
+        '002',
+        '001',
+        ...books,
+        '005',
+        '004',
+        '003',
+      ]);
+      expect(await cashBankBooks(runtime, scope(), '', 100)).toHaveLength(100);
+    } finally {
+      await exec(
+        TENANT,
+        `DELETE FROM "AC_MAST" WHERE tenant_id=$1 AND "AC_CODE" LIKE 'H%'`,
+        TENANT,
+      );
+      await exec(
+        TENANT,
+        `DELETE FROM "BOOK_DATA" WHERE tenant_id=$1 AND ("CO_BOOK" LIKE 'H%' OR "CO_BOOK"='J00')`,
+        TENANT,
+      );
+    }
   });
 
   it('reads the company block of the print', async () => {
