@@ -457,7 +457,7 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
    */
   const enforceReportFilters = async (req: FastifyRequest, reply: FastifyReply): Promise<void> => {
     const url = req.routeOptions.url ?? '';
-    if (!url.startsWith('/reports/')) return;
+    if (!url.startsWith('/reports/') || req.routeOptions.config?.ownsReportFilters) return;
     // The Account Ledger (RP_LEDR) owns a typed query parser (accountLedgerReport.ts) in which acCode, city,
     // area and state are first-class selectors, not the shared RP_ALL dimensions this guard polices. Its own
     // parser validates and fails closed, so exempt its routes rather than refusing their selectors here.

@@ -213,10 +213,17 @@ describe('route policy registry', () => {
     // WP-C3 (B12) adds the Data Backup restore's file check, POST /backup/restore/preview; the restore route
     // itself moves from routes/txn.ts to routes/backupRestore.ts: 870 + 1 = 871.
     // WP-M2 adds GET /stock/tag-opening/items and /:vchNo/tag-use (TR_TAG_OPBL.cs:12418, :7675): 873.
+    // WP-R2 (G54) adds the Sales Report and Order Report PDF prints: 875.
+    // WP-V2G (U216) adds the clock a blank Contra and a blank Fine Jv open with, GET /contra/clock and
+    // GET /fine-jv/clock (mTime, TR_CONTRA.cs:2367-2368): 875 + 2 = 877.
+    // WP-R3 (B02) moves the Cash Bank screen to its own plugin and adds the Party Code help, the AcLedger print, the Excel
+    // and CSV exports, the Book help and the old PDF address that now serves the print (GET /reports/cash-book/accounts,
+    // /books, /print, /export.xlsx, /export.csv, /export.pdf): 877 + 6 = 883.
+    // WP-R3 (G57) adds the Gst Report's statutory Gstr 1, Gstr 2 and Gstr 3 print (GET /reports/gst-report/print): 884.
     // WP-V3 adds Approval Isu/Rtn's F1 lists, the Isu No picker, issue import and tag scan, the Excel exports and
-    // the line picture (TR_APR_ISU.cs:6906, :7572, :7599, :4741, :8194, :7135): 873 + 9 = 882.
-    expect(routes).toHaveLength(882);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(882);
+    // the line picture (TR_APR_ISU.cs:6906, :7572, :7599, :4741, :8194, :7135): 884 + 9 = 893.
+    expect(routes).toHaveLength(893);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(893);
 
     const policies = routes.map((route) => ({
       ...route,
