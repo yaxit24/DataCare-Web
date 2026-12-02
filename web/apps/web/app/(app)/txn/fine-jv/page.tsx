@@ -13,6 +13,7 @@ import { readFineJvList, type FineJvF1Row } from '../../../../lib/fineJvList';
 import { LookupPicker } from '../../../../components/LookupPicker';
 import { useVoucherNumberKeys, VoucherNumberNote } from '../../../../components/VoucherNumberKeys';
 import { AcBalanceLabel } from '../../../../components/AcBalanceLabel';
+import { useVoucherPrint, VoucherPrintPanel } from '../../../../components/VoucherPrintPanel';
 import { todayLocal } from '../../../../lib/localDate';
 import { focusLabel, focusLater, rowOfFocus } from '../../../../lib/gridFocus';
 import { contraTyped, fineEnter, plainEnter, type FineColumn } from '../../../../lib/contraKeys';
@@ -43,7 +44,8 @@ const VISUALLY_HIDDEN: React.CSSProperties = {
  * Keys: Enter on Item Type enters grid row 1 (:3419-3429); only row 1's Cr/Dr is editable (:1625-1631); Enter walks CrFine
  * then DrFine through the read-only counterpart cell and, after the last row's DrFine, adds the next account row
  * (:2032-2068); F1 in the voucher number box lists the book's vouchers with their summed CrFine and DrFine (:3135-3156);
- * every key typed in a description is upper-cased and the apostrophe refused (TR_CONTRA_KeyPress, :2621-2633).
+ * every key typed in a description is upper-cased and the apostrophe refused (TR_CONTRA_KeyPress, :2621-2633). A saved voucher
+ * is printed at once (:2897-2903, G101).
  */
 export default function FineJvPage() {
   const { lcCode, coYear } = useBusinessScope();
@@ -63,6 +65,8 @@ export default function FineJvPage() {
   const vchNoRef = useRef<HTMLInputElement>(null); // the < and > buttons press Down and Up in it (U214)
   const [f1, setF1] = useState<FineJvF1Row[] | null>(null);
   const command = useIdempotencyKey();
+  // TR_CONTRA.BtnPrint_Click (:2995-3069): the print (FineJvBill) needs the print right; the preview is shown in the page.
+  const voucherPrint = useVoucherPrint('/fine-jv', coBook);
   const { time, restart: restartClock, show: showClock } = useContraClock('/fine-jv/clock');
   // The grid row the cursor is on: its account's fine balance is the LOpAmt label (TR_CONTRA.cs:1975-2025).
   const [activeRow, setActiveRow] = useState(0);
@@ -153,6 +157,7 @@ export default function FineJvPage() {
     setEmpName('');
     setResult(null);
     setErr('');
+    voucherPrint.clear();
     setBothSides(false);
     setActiveRow(0);
     setF1(null);
@@ -163,6 +168,7 @@ export default function FineJvPage() {
     setErr('');
     setResult(null);
     setNotice('');
+    voucherPrint.clear();
     try {
       const d = await get<any>(
         `/fine-jv/${encodeURIComponent(vchNo)}?coBook=${encodeURIComponent(coBook)}`,
@@ -266,6 +272,8 @@ export default function FineJvPage() {
         command.renew();
         restartClock(); // the blank form that follows starts on the clock of now (TR_CONTRA.cs:2368)
       }
+      // G101: the save clears the form and calls BtnPrint_Click (TR_CONTRA.cs:2897-2903), a new voucher and an edit alike.
+      await voucherPrint.print(String(saved.vchNo).padStart(5, '0'));
     } catch (e) {
       setErr(
         e instanceof ApiError
@@ -582,6 +590,7 @@ export default function FineJvPage() {
           </div>
         </div>
       )}
+      <VoucherPrintPanel title="Fine Jv voucher print" print={voucherPrint} />
       {f1 && <FineJvF1List rows={f1} onLoad={(vchNo) => void loadFineJv(vchNo)} />}
       {coBook && (
         <VoucherList
