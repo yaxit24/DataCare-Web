@@ -4419,12 +4419,11 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
     return sendPdf(reply, html, slug);
   };
 
-  // The desktop Ledger Report (RP_LEDR): account summary, per-voucher / per-ledger-key drill-down,
-  // debit ageing, and its Excel/CSV/PDF outputs. The resolver feeds the screen and every export from
-  // one path. Registered here (not with the other plugins above) because it needs `sendReportPdf`.
-  registerAccountLedgerRoutes(app, { prisma, auth, guard, readScope, sendReportPdf });
-  // RP_HUID report, exports, defaults and voucher zoom.
+  // RP_HUID report, exports, defaults and voucher zoom; the Ledger Report (RP_LEDR) shares the same helpers.
   const huidHelpers = { readScope, sendReportPdf, mayRead: mayReadForm };
+  // The desktop Ledger Report (RP_LEDR): account summary, per-voucher / per-ledger-key drill-down,
+  // debit ageing, voucher zoom, and its Excel/CSV/PDF outputs; one resolver feeds the screen and every export.
+  registerAccountLedgerRoutes(app, { prisma, auth, guard, ...huidHelpers });
   registerHuidReportRoutes(app, { prisma, auth, guard, ...huidHelpers });
   registerRpAllReportRoutes(app, { prisma, auth, guard, readScope }); // WP-11 Sales Report (RP_ALL)
   registerPurchaseReportRoutes(app, {

@@ -208,8 +208,10 @@ describe('route policy registry', () => {
     // The Stock and Old Field checks are read over GET /utilities/data-refresh/checks/:id, which writes nothing: 865.
     // WP-V2F adds the Fine Jv F1 list GET /fine-jv/list (TR_CONTRA.cs:3135-3156, B109): 866.
     // WP-C1F adds Year Create's opening values GET /years/defaults (MS_YEAR.cs:993-1055, U124): 867.
-    expect(routes).toHaveLength(867);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(867);
+    // WP-R1 adds the Ledger Report form defaults and its voucher zoom (GET /reports/account-ledger/defaults, /zoom): 869.
+    // WP-R1 (G56) adds the Tag Stock data checks (GET /reports/tag-stock/checks): 870.
+    expect(routes).toHaveLength(870);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(870);
 
     const policies = routes.map((route) => ({
       ...route,
