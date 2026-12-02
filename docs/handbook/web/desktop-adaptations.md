@@ -520,3 +520,17 @@ The Hallmark Sale screen (`TR_SALE_HM`, D14) writes the same `SL_DATA` sale as t
   `SALES_WITH_HMTAX` is 'Y' (`TR_SALE_HM.cs:13484-13525`; MDI_FORM.cs:7922); the desktop types a name with F1 help.
   The stored HM_TAX_CODE / HM_TAX_PRC, the leg-12 account and the GST rows 10/20/30 follow the desktop
   (`:11082-11084`; Ac_Ledr.cs:101; Ac_Tax.cs:98-102).
+- **Print file without a web template.** The desktop opens the chosen `cboPrintfile` Crystal report
+  (`TR_SALE_HM.cs:11945-11953`). The web has no Crystal runtime (D8: same content, web layout), so each PRINT_MAST file
+  name maps to a web template (`web/apps/api/src/modules/sales/salePrintChoice.ts`), and a name with no template prints the standard
+  tax invoice; the response says which (`X-Print-Template: …; default`). HuId Print is unchecked on New and on every
+  load, as CLEAR_DATA does (`:10228`), and the Recent-voucher Print link checks the print right first (`:11837-11841`).
+- **Old Gold / Silver on a T book.** The desktop has one row per metal (`TR_SALE_HM.cs:13099-13100`); on a T book the
+  web shows one combined figure beside the two linked-purchase buttons, which carry the per-metal amounts. The figure
+  adds any in-bill exchange rows stored on the bill, as the writer does, so the Os shown is the BILL_OS saved.
+- **Linked purchase in one transaction.** The desktop saves the URD purchase from its own form before the sale
+  (`TR_SALE_HM.cs:13619-13695`); the web writes both in the sale's transaction (owner decision 2B), so an abandoned
+  sale leaves no purchase behind.
+- **Credit notes and emptied grids.** A hallmark save always stores no credit note (`CRNT_ADJ_AMT = 0`,
+  `TR_SALE_HM.cs:11091`), also for a Sales Invoice bill reopened here; an emptied UPI or order grid clears UPI_DATA,
+  UPI_AMT, SL_ORD_ADJ and ADV_AMT, as the desktop's delete-and-rewrite does (`:11439-11493`, `:11544-11575`).

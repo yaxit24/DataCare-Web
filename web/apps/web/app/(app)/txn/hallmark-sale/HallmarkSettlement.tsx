@@ -1,5 +1,6 @@
 'use client';
-import { useState, type RefObject } from 'react';
+import { useEffect, useState, type RefObject } from 'react';
+import { get } from '../../../../lib/api';
 import type { HallmarkHeader } from '@datacare/core';
 import { LookupPicker } from '../../../../components/LookupPicker';
 
@@ -32,6 +33,7 @@ export function HallmarkSettlement({
   figures,
   cashRef,
   combinedOldMetal = false,
+  loadKey,
 }: {
   header: HallmarkHeader;
   set: (patch: Partial<HallmarkHeader>) => void;
@@ -40,8 +42,35 @@ export function HallmarkSettlement({
   cashRef?: RefObject<HTMLInputElement | null>;
   /** A T book: the old metal is the linked URD purchases, whose rows show each metal (linked.node). */
   combinedOldMetal?: boolean;
+  /** Changes when a bill is loaded or saved: the stored account names are read again. */
+  loadKey?: string;
 }) {
   const [names, setNames] = useState<Partial<Record<Kind, string>>>({});
+  // A reopened bill shows its stored accounts' names (TR_SALE_HM.cs:10475-10495 reads AC_NAME for each code).
+  useEffect(() => {
+    if (!loadKey) return;
+    let live = true;
+    const wanted: Array<[Kind, string]> = [
+      ['bank', header.bankAc],
+      ['card', header.cardAc],
+      ['scheme', header.schemeAc],
+    ];
+    for (const [kind, code] of wanted) {
+      const typed = code.trim();
+      if (!typed) continue;
+      get<Array<{ code: string; name: string }>>(
+        `/sales/settlement-accounts?kind=${kind}&q=${encodeURIComponent(typed)}&limit=50`,
+      )
+        .then((rows) => {
+          const hit = rows.find((row) => row.code === typed);
+          if (live) setNames((all) => ({ ...all, [kind]: hit?.name ?? '' }));
+        })
+        .catch(() => undefined);
+    }
+    return () => {
+      live = false;
+    };
+  }, [loadKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const account = (kind: Kind, label: string, key: 'bankAc' | 'cardAc' | 'schemeAc') => (
     <div className="field">
       <label>{label}</label>
@@ -119,7 +148,7 @@ export function HallmarkSettlement({
       <div className="row">
         {shown('Order Amt', figures.order, 'hallmark-order')}
         {combinedOldMetal ? (
-          shown('Old Gold / Silver Amt', figures.oldGold, 'hallmark-old-gold')
+          shown('Old Gold / Silver Amt', figures.oldGold + figures.oldSilver, 'hallmark-old-gold')
         ) : (
           <>
             {shown('Old Gold Amt', figures.oldGold, 'hallmark-old-gold')}

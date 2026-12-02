@@ -449,7 +449,6 @@ const VIEW_HEADER_PASSTHROUGH = [
   'bankName',
   'cardCommissionAmount',
   'cashPaid',
-  'currentAdjustmentAmount',
   'schemeAc',
   'schemeAmount',
   'pointValue',
@@ -543,6 +542,12 @@ function freshHeader(header: HallmarkHeader): Record<string, unknown> {
   };
 }
 
+/**
+ * TR_SALE_HM has no credit-note grid and its save stores CRNT_ADJ_AMT = 0 (TR_SALE_HM.cs:11091), so every hallmark
+ * command clears the credit notes: a Sales Invoice bill reopened and saved here loses them, as the desktop does.
+ */
+const NO_CREDIT_NOTE = Object.freeze({ creditNotes: [] as unknown[], currentAdjustmentAmount: 0 });
+
 /** The figures of the totals grid that settle the bill (TR_SALE_HM MSG2_TOTAL rows 6-15), as numbers. */
 export interface HallmarkSettlement {
   total: number;
@@ -599,7 +604,14 @@ export function hallmarkSaleCommand(input: {
     .map(hallmarkLineCommand);
   const oldGold = input.oldGold?.length ? input.oldGold : undefined;
   if (!input.loaded) {
-    return { ...input.scope, ...freshHeader(input.header), oldGold, ...input.extra, lines };
+    return {
+      ...input.scope,
+      ...freshHeader(input.header),
+      oldGold,
+      ...input.extra,
+      ...NO_CREDIT_NOTE,
+      lines,
+    };
   }
   const { view, header: before } = input.loaded;
   const command: Record<string, unknown> = Object.fromEntries(
@@ -613,5 +625,5 @@ export function hallmarkSaleCommand(input: {
     if (fresh[key] === undefined) delete command[key];
     else command[key] = fresh[key];
   }
-  return { ...input.scope, ...command, oldGold, ...input.extra, lines };
+  return { ...input.scope, ...command, oldGold, ...input.extra, ...NO_CREDIT_NOTE, lines };
 }

@@ -486,6 +486,34 @@ function differences(
           (row) => row.AC_CODE === account && Number(row.CR_AMT) !== 0,
         );
         expect(taxLeg.map((row) => Number(row.CR_AMT))).toEqual([360]);
+        if (code !== '21') continue;
+        // Edit through the screen mapping: the reopened bill changes its tax to code 10; the rows move with it.
+        const loadedRes = await request(
+          'GET',
+          `/sales/${vchNo}?coBook=${BOOK}&coYear=${YEAR}&lcCode=01`,
+        );
+        const view = loadedRes.json() as Record<string, unknown>;
+        const header = hallmarkHeaderFromView(view);
+        expect(header.taxCode).toBe('21');
+        const edit = hallmarkSaleCommand({
+          scope: { coBook: BOOK, coYear: YEAR, lcCode: '01' },
+          header: { ...header, taxCode: '10' },
+          lines: ((view.lines as Array<Record<string, unknown>>) ?? []).map(hallmarkLineFromView),
+          loaded: { view, header },
+        });
+        const put = await request('PUT', `/sales/${vchNo}`, {
+          ...edit,
+          expectedVersion: view.version,
+        });
+        expect(put.statusCode, put.body).toBe(200);
+        const after = await writeSet(vchNo);
+        expect(after.SL_DATA?.[0]).toMatchObject({ TAX_CODE: '10', TAX_AMT: 360 });
+        expect([...new Set((after.TAX_DATA ?? []).map((row) => row.TAX_CODE))]).toEqual(['10']);
+        expect(
+          (after.AC_DATA ?? []).filter(
+            (row) => row.AC_CODE === 'TXB21' && Number(row.CR_AMT) !== 0,
+          ),
+        ).toEqual([]);
       }
     });
 

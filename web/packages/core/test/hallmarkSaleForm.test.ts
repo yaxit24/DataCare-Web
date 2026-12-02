@@ -200,6 +200,7 @@ describe('hallmark sale lossless reopen (G45)', () => {
       billOutstanding: _billOs,
       totals: _totals,
       lines: viewLines,
+      currentAdjustmentAmount: _credit,
       ...headerPassthrough
     } = v;
     const { oldGold: viewOldGold, ...headerFields } = headerPassthrough as Record<string, unknown>;
@@ -208,6 +209,9 @@ describe('hallmark sale lossless reopen (G45)', () => {
       ...headerFields,
       // The exchange rows go back as the screen's grid holds them; here, exactly as loaded.
       oldGold: viewOldGold,
+      // TR_SALE_HM.cs:11091: a hallmark save stores no credit note.
+      creditNotes: [],
+      currentAdjustmentAmount: 0,
       lines: (viewLines as Array<Record<string, unknown>>).map(expectedLine),
     });
     // B113: the bill tax goes back by its code.
@@ -303,6 +307,21 @@ describe('hallmark sale lossless reopen (G45)', () => {
     expect(command).toMatchObject({ upiRows, upiAmt: 900, issueNo: '00004', cardAc: 'CARD01' });
   });
 
+  it('a Sales Invoice bill reopened here drops its credit notes (TR_SALE_HM.cs:11091)', () => {
+    const v = { ...view(), creditNotes: [{ crntNo: '00007', amount: 12 }] };
+    const { header, oldGold, loaded, lines } = loadedEditor(v);
+    // Even a caller that hands the loaded rows back cannot keep them.
+    const command = hallmarkSaleCommand({
+      scope,
+      header,
+      oldGold,
+      extra: { creditNotes: v.creditNotes, currentAdjustmentAmount: 12 },
+      lines,
+      loaded,
+    });
+    expect(command).toMatchObject({ creditNotes: [], currentAdjustmentAmount: 0 });
+  });
+
   it('Os Amt is the desktop row-16 arithmetic (TR_SALE_HM.cs:13966)', () => {
     // 65,517.27 − 900 − 7,000 − 15,000 − 1,000 − 25,822 − 3,100 − 500 − 10,000 + 0 − 4 = 2,191.27
     const s = {
@@ -379,6 +398,8 @@ describe('hallmark sale lossless reopen (G45)', () => {
       cashPaid: undefined,
       kasarAmount: undefined,
       oldGold: undefined,
+      creditNotes: [],
+      currentAdjustmentAmount: 0,
       lines: [
         {
           itCode: 'GOLD',

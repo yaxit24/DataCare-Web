@@ -126,7 +126,7 @@ const header = async (ctx, vchNo) =>
     await ctx.rows(
       `SELECT "TAX_CODE" tax_code,"TOT_AMT"::float tot,"CHQ_AMT"::float chq,"BANK_AC" bank,"CHQ_NO" chq_no,
               "BANK_NAME" bank_name,"CARD_AMT"::float card,"CARD_AC" card_ac,"UPI_AMT"::float upi,
-              "CASH_AMT"::float cash,"KASAR_AMT"::float kasar,"BILL_OS"::float os,"OLD_GL_AMT"::float old_amt,
+              "CASH_AMT"::float cash,"SCHM_AC" schm_ac,"SCHM_AMT"::float schm,"KASAR_AMT"::float kasar,"BILL_OS"::float os,"OLD_GL_AMT"::float old_amt,
               "OLD_GL"::float old_wt,"ISU_NO" isu_no,"ISU_DBCD" isu_book
          FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
       vchNo,
@@ -155,8 +155,9 @@ const deleteSale = async (page, vchNo) => {
   assert.equal(d.status(), 200, await d.text());
 };
 
-/** A copy of the seeded PR book as the Gold URD Purchase book 043 (as salesInvoiceLinkedOld.mjs). */
-async function withUrdBook(ctx, fn) {
+/** A copy of the seeded PR book as the Gold (043) or Silver (044) URD Purchase book (as salesInvoiceLinkedOld.mjs). */
+async function withUrdBook(ctx, fn, metal = 'G') {
+  const URD = metal === 'S' ? '044' : '043';
   for (const table of ['BOOK_DATA', 'BOOK_DETL']) {
     const cols = (
       await ctx.owner.$queryRawUnsafe(
@@ -165,12 +166,10 @@ async function withUrdBook(ctx, fn) {
         table,
       )
     ).map((r) => r.c);
-    const set = {
-      BOOK_NAME: 'Gold URD Purchase',
-      BOOK_SNAME: 'GLURD',
-      BOOK_TYPE: 'T',
-      CUR_USE: 'Y',
-    };
+    const set =
+      metal === 'S'
+        ? { BOOK_NAME: 'Silver URD Purchase', BOOK_SNAME: 'SLURD', BOOK_TYPE: 'T', CUR_USE: 'Y' }
+        : { BOOK_NAME: 'Gold URD Purchase', BOOK_SNAME: 'GLURD', BOOK_TYPE: 'T', CUR_USE: 'Y' };
     const select = cols
       .map((c) =>
         c === 'CO_BOOK' ? '$3::text' : table === 'BOOK_DATA' && c in set ? `'${set[c]}'` : `"${c}"`,
@@ -329,9 +328,15 @@ export const hallmarkSale = {
         await pickCode(label(page, 'UPI AcCode line 1'), PARTIES.bank.code);
         await label(page, 'UPI Id line 1').fill('e2e@upi');
         await label(page, 'UPI Amt line 1').fill('1000');
-        await label(page, 'Cash Amt').fill('30000');
+        await label(page, 'Scheme Amt').fill('500');
+        await pickCode(label(page, 'Scheme A/c'), 'ORDADV'); // ORDER ADVANCE, group 04
+        await page
+          .getByTestId('hallmark-scheme-name')
+          .filter({ hasText: 'ORDER ADVANCE' })
+          .waitFor();
+        await label(page, 'Cash Amt').fill('29500');
         await label(page, 'Kasar Amt').fill('800');
-        // 61,800 − 1,000 − 20,000 − 10,000 − 30,000 − 800 = 0.00
+        // 61,800 − 1,000 − 20,000 − 10,000 − 500 scheme − 29,500 − 800 = 0.00
         assert.equal(await money(page, 'hallmark-total'), 61800);
         assert.equal(await money(page, 'hallmark-upi'), 1000);
         assert.equal(await money(page, 'hallmark-os'), 0);
@@ -354,6 +359,8 @@ export const hallmarkSale = {
           bank_name: 'E2E MAIN BRANCH',
           card: 10000,
           card_ac: 'BANK',
+          schm_ac: 'ORDADV',
+          schm: 500,
           upi: 1000,
           kasar: 800,
           os: 0,
@@ -374,19 +381,44 @@ export const hallmarkSale = {
           card: await label(page, 'Card A/c').inputValue(),
           upiId: await label(page, 'UPI Id line 1').inputValue(),
           os: await money(page, 'hallmark-os'),
+          // TR_SALE_HM.cs:10475-10495: the stored accounts' names come back with the bill.
+          names: await Promise.all(
+            ['bank', 'card', 'scheme'].map(async (kind) => {
+              const box = page.getByTestId(`hallmark-${kind}-name`);
+              for (let i = 0; i < 50 && !(await box.innerText()).trim(); i++)
+                await page.waitForTimeout(100);
+              return (await box.innerText()).trim();
+            }),
+          ),
         };
         assert.deepEqual(reopened, {
           bank: PARTIES.bank.code,
           card: 'BANK',
           upiId: 'e2e@upi',
           os: 0,
+          names: [PARTIES.bank.name, 'BANK A/C', 'ORDER ADVANCE'],
         });
+        // G16: removing the last UPI row clears UPI_DATA and UPI_AMT on save (TR_SALE_HM.cs:11544-11575); the
+        // 1,000 it carried is outstanding again.
+        await label(page, 'UPI Id line 1').press('Control+d');
+        await page.getByText('Please Save This Voucher Then Effect....').waitFor();
+        for (let i = 0; i < 50 && (await money(page, 'hallmark-os')) !== 1000; i++)
+          await page.waitForTimeout(100);
+        assert.equal(await money(page, 'hallmark-os'), 1000);
+        const cleared = await save(page, 'Update Hallmark Sale');
+        assert.equal(cleared.status(), 200, await cleared.text());
+        const afterClear = await header(ctx, vchNo);
+        const upiLeft = await ctx.rows(
+          `SELECT count(*)::int n FROM "UPI_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        assert.deepEqual([afterClear.upi, afterClear.os, upiLeft[0].n], [0, 1000, 0]);
         await deleteSale(page, vchNo);
         return {
           observation: `SL_DATA ${JSON.stringify(row)}; UPI_DATA ${JSON.stringify(upiRows)}; reopened ${JSON.stringify(reopened)}`,
           expected,
           database: { header: row, upiRows },
-          downstream: { reopened },
+          downstream: { reopened, afterClear },
         };
       },
     ),
@@ -517,6 +549,147 @@ export const hallmarkSale = {
     ),
 
     C(
+      'old-silver.linked-urd-purchase-create-edit-delete',
+      'T09',
+      'mutation',
+      'G15: TR_SALE_HM.cs:13661-13676 a T book Old Silver row opens the Silver URD Purchase (044); its amount comes back (:12102-12111, OLD_SL_AMT/OLD_SL :11093, :11119); reopen and edit change the same purchase; delete removes it',
+      async (ctx) =>
+        withUrdBook(
+          ctx,
+          async () => {
+            const page = await newBill(ctx);
+            const dialog = page.getByRole('dialog', { name: 'Old Silver purchase' });
+            const cell = (column) =>
+              dialog.locator('table.grid tbody tr').first().locator('input').nth(column);
+            await page.getByRole('button', { name: 'Old Silver purchase…', exact: true }).click();
+            await dialog.waitFor();
+            await cell(0).fill(ITEMS.silver.code);
+            await cell(0).press('Escape');
+            // 10 g at 92.5 touch: fine 9.250 × 80 (PR_AMT_TYPE F) = 740.
+            for (const [column, value] of [
+              [2, '1'],
+              [3, '10.2'],
+              [4, '10'],
+              [5, '92.5'],
+              [6, '80'],
+            ])
+              await cell(column).fill(value);
+            await dialog.getByRole('button', { name: 'Done', exact: true }).click();
+            await dialog.waitFor({ state: 'detached' });
+            // 61,800 − 740 = 61,060
+            assert.equal(await money(page, 'hallmark-os'), 61060);
+            const response = await save(page);
+            assert.equal(response.status(), 201, await response.text());
+            assert.equal(
+              response.request().postDataJSON().linkedOldPurchase.silver.lines.length,
+              1,
+            );
+            const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+            const purchases = async () =>
+              ctx.rows(
+                `SELECT "CO_BOOK" book,"VCH_NO" vch,"TOT_AMT"::float tot FROM "PR_DATA"
+                  WHERE tenant_id=$1 AND "SL_BILL_DBCD"='${BOOK}' AND "SL_BILL_NO"=$2`,
+                vchNo,
+              );
+            const silverHeader = async () =>
+              (
+                await ctx.rows(
+                  `SELECT "OLD_SL_AMT"::float amt,"OLD_SL"::float wt,"BILL_OS"::float os FROM "SL_DATA"
+                    WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+                  vchNo,
+                )
+              )[0];
+            const created = { header: await silverHeader(), purchases: await purchases() };
+            assert.deepEqual(created.header, { amt: 740, wt: 10, os: 61060 });
+            assert.deepEqual(
+              created.purchases.map((r) => [r.book, r.tot]),
+              [['044', 740]],
+            );
+            // Reopen and edit the rate: 9.25 × 100 = 925; the same purchase is changed.
+            await page.getByRole('button', { name: 'New', exact: true }).click();
+            await label(page, 'Hallmark sale voucher').fill(vchNo);
+            await page.getByRole('button', { name: 'Load', exact: true }).click();
+            await page.getByText(`Editing #${vchNo}`).waitFor();
+            await page.getByRole('button', { name: 'Old Silver purchase…', exact: true }).click();
+            await dialog.waitFor();
+            await cell(6).fill('100');
+            await dialog.getByRole('button', { name: 'Done', exact: true }).click();
+            await dialog.waitFor({ state: 'detached' });
+            const edited = await save(page, 'Update Hallmark Sale');
+            assert.equal(edited.status(), 200, await edited.text());
+            const after = { header: await silverHeader(), purchases: await purchases() };
+            assert.deepEqual(after.header, { amt: 925, wt: 10, os: 60875 });
+            assert.deepEqual(
+              after.purchases.map((r) => [r.book, r.vch, r.tot]),
+              [['044', created.purchases[0].vch, 925]],
+            );
+            await deleteSale(page, vchNo);
+            const gone = (await purchases()).length;
+            assert.equal(gone, 0);
+            return {
+              observation: `create ${JSON.stringify(created)}; edit ${JSON.stringify(after)}; after delete ${gone}`,
+              expected: 'OLD_SL_AMT 740 then 925 on the same 044 purchase; deleted with the sale',
+              database: { created, after },
+              downstream: { purchasesAfterDelete: gone },
+            };
+          },
+          'S',
+        ),
+    ),
+    C(
+      'old-gold.t-book-stored-exchange-reopen',
+      'T08',
+      'mutation',
+      'G15: a T-book bill with stored SL_PR_DETL rows and no linked purchase (moved over from another book) reopens with Old Gold = those rows, so Os matches BILL_OS (TR_SALE_HM.cs:10449-10452, :10764-10789, :13935-13950)',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await openHallmark(page);
+        // 2 g at 90 touch: fine 1.800 × 5,000 = 9,000 (Math.Round, TR_SALE.cs CommPassTotal_Old).
+        const created = await page.request.post('/api/sales', {
+          headers: { 'idempotency-key': `hm-t-exchange-${Date.now()}` },
+          data: {
+            coBook: BOOK,
+            acCode: PARTIES.local.code,
+            taxCode: '10',
+            taxRatePct: 3,
+            interState: false,
+            oldGold: [{ itCode: 'OG', metal: 'G', netWt: 2, touch: 90, rate: 5000, amount: 9000 }],
+            lines: [
+              {
+                itCode: ITEMS.gold.code,
+                pcs: 1,
+                grossWt: 10.25,
+                netWt: 10,
+                touch: 91.6,
+                rate: 6000,
+              },
+            ],
+          },
+        });
+        assert.equal(created.status(), 201, await created.text());
+        const vchNo = String((await created.json()).vchNo).padStart(5, '0');
+        const saved = await header(ctx, vchNo);
+        await label(page, 'Hallmark sale voucher').fill(vchNo);
+        await page.getByRole('button', { name: 'Load', exact: true }).click();
+        await page.getByText(`Editing #${vchNo}`).waitFor();
+        const shown = {
+          old: await money(page, 'hallmark-old-gold'),
+          os: await money(page, 'hallmark-os'),
+        };
+        // 61,800 − 9,000 = 52,800 (no cash, so the party's cash limit is untouched)
+        assert.deepEqual(saved.old_amt, 9000);
+        assert.deepEqual(shown, { old: 9000, os: saved.os });
+        assert.equal(saved.os, 52800);
+        await deleteSale(page, vchNo);
+        return {
+          observation: `SL_DATA OLD_GL_AMT ${saved.old_amt}, BILL_OS ${saved.os}; screen ${JSON.stringify(shown)}`,
+          expected: 'Old Gold 9,000 and Os 52,800 on screen and in SL_DATA',
+          database: saved,
+          downstream: shown,
+        };
+      },
+    ),
+    C(
       'approval.import-closes-issue-line',
       'T18',
       'mutation',
@@ -597,6 +770,16 @@ export const hallmarkSale = {
           huid: await template('file=SalesBillA4&huid=1'),
         };
         assert.equal(seen.huid, 'huid; file=RtlHuidPrint');
+        // CLEAR_DATA unchecks HuId Print (TR_SALE_HM.cs:10228): New and a load start unchecked.
+        await label(page, 'HUID print').check();
+        await page.getByRole('button', { name: 'New', exact: true }).click();
+        const afterNew = await label(page, 'HUID print').isChecked();
+        await label(page, 'HUID print').check();
+        await label(page, 'Hallmark sale voucher').fill(vchNo);
+        await page.getByRole('button', { name: 'Load', exact: true }).click();
+        await page.getByText(`Editing #${vchNo}`).waitFor();
+        const afterLoad = await label(page, 'HUID print').isChecked();
+        assert.deepEqual([afterNew, afterLoad], [false, false]);
         // A user without the print right gets the desktop text and no document.
         const viewer = await ctx.session(as(USERS.printViewer.user));
         await openHallmark(viewer.page);
@@ -605,6 +788,16 @@ export const hallmarkSale = {
         await viewer.page.getByText(`Editing #${vchNo}`).waitFor();
         await viewer.page.getByRole('button', { name: 'Print file', exact: true }).click();
         await viewer.page.getByText('You Have No Print Rights.....', { exact: true }).waitFor();
+        // The Recent-voucher Print link checks the right first too (TR_SALE_HM.cs:11837-11841).
+        await viewer.page.getByRole('button', { name: /Recent vouchers/ }).click();
+        let popups = 0;
+        viewer.page.context().on('page', () => popups++);
+        await viewer.page.getByRole('link', { name: 'Print', exact: true }).first().click();
+        await viewer.page
+          .getByText('You Have No Print Rights.....', { exact: true })
+          .nth(1)
+          .waitFor();
+        assert.equal(popups, 0, 'no print document opened');
         const denied = await viewer.page.request.get(
           `/api/sales/${vchNo}/print?coBook=${BOOK}&format=html&copy=O`,
         );
@@ -968,6 +1161,22 @@ function reviewCases() {
           assert.deepEqual(adj, [{ ORD_NO: ORDER, amt: 3500 }]);
           // 61,800 − 3,500 order − 58,300 cash = 0.00
           assert.equal(row.os, 0);
+          // G16: removing the last order row clears SL_ORD_ADJ and ADV_AMT (TR_SALE_HM.cs:11439-11493).
+          await page.getByRole('button', { name: 'New', exact: true }).click();
+          await label(page, 'Hallmark sale voucher').fill(vchNo);
+          await page.getByRole('button', { name: 'Load', exact: true }).click();
+          await page.getByText(`Editing #${vchNo}`).waitFor();
+          await page.getByRole('button', { name: 'Remove order line 1', exact: true }).click();
+          await label(page, 'Cash Amt').fill('61800');
+          const cleared = await save(page, 'Update Hallmark Sale');
+          assert.equal(cleared.status(), 200, await cleared.text());
+          const left = await ctx.rows(
+            `SELECT (SELECT count(*) FROM "SL_ORD_ADJ" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2)::int adj,
+                    (SELECT "ADV_AMT"::float FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2) adv,
+                    (SELECT "BILL_OS"::float FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2) os`,
+            vchNo,
+          );
+          assert.deepEqual(left, [{ adj: 0, adv: 0, os: 0 }]);
           await deleteSale(page, vchNo);
           return {
             observation: `409 then Yes: SL_ORD_ADJ ${JSON.stringify(adj)}, Os ${row.os}`,

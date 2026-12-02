@@ -23,6 +23,8 @@ import { SaleTaxField, useSaleTax } from '../../../../components/SaleTaxField';
 import { SalePrintChoice, useOldMetalTodayRates } from '../../../../components/SaleResidualPanel';
 import { SaleApprovalImport, useSaleApprovalNo } from '../../../../components/SaleApprovalImport';
 import { useLinkedOldPurchase } from '../../../../components/LinkedOldPurchaseModal';
+import { useFormRights } from '../../../../lib/formRights';
+import { hallmarkGridUpi, hallmarkTenderBody } from './tenderBody';
 import {
   oldGoldBody,
   ogRowsFromView,
@@ -87,6 +89,8 @@ export default function HallmarkSalePage() {
   // B113: the bill tax travels by its TAX_MAST code (TR_SALE_HM.cs:10316-10328 opens a T book with MsTaxCode).
   const tax = useSaleTax({ coBook, coYear, lcCode }, !loadedVchNo, setErr);
   const apr = useSaleApprovalNo();
+  // TR_SALE_HM.cs:11837-11841: Print checks the user's print right first (the Recent-voucher Print link too).
+  const printRights = useFormRights('Sales/Sales Invoice');
   // Owner decision 3B (409 order-advance-confirm) and the create's Idempotency-Key (N52): the Sales Invoice save path.
   const orderAdvance = useOrderAdvanceConfirm();
   const hmTaxOn = companyFlag(companySettings, 'SALES_WITH_HMTAX', 'N');
@@ -128,12 +132,20 @@ export default function HallmarkSalePage() {
   // TR_SALE_HM.cs:13935-13950: the in-bill exchange rows add into Old Gold (G) or Old Silver (S).
   const metalSum = (m: 'G' | 'S') =>
     r2(ogRows.filter((o) => o.metal === m).reduce((s, o) => s + oldGoldRowAmount(o), 0));
-  const oldGold = taxInvoiceBook ? linked.amount : metalSum('G');
-  const oldSilver = taxInvoiceBook ? 0 : metalSum('S');
-  const upiFromGrid = residual.upiRows.length > 0;
-  const upi = upiFromGrid
-    ? residualOf.sumRows(residual.upiRows.filter((r) => r.acCode.trim() !== ''))
-    : n(header.upiAmt);
+  // The writer takes both sources on a T book: the linked URD purchases and any stored in-bill rows (SL_PR_DETL moved
+  // over from another book), so the Os shown is the BILL_OS saved (TR_SALE_HM.cs:10449-10452, :10764-10789).
+  const oldGold = r2((taxInvoiceBook ? linked.amount : 0) + metalSum('G'));
+  const oldSilver = metalSum('S');
+  const gridUpi = hallmarkGridUpi(residual);
+  // The grid's total is UPI_AMT (MSG2_TOTAL[13, 1]); once its last row goes, so does the amount it carried.
+  const hadUpiRows = useRef(false);
+  useEffect(() => {
+    const has = residual.upiRows.length > 0;
+    if (hadUpiRows.current && !has) set({ upiAmt: '' });
+    hadUpiRows.current = has;
+  }, [residual.upiRows.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  const upiFromGrid = gridUpi != null;
+  const upi = gridUpi != null ? gridUpi : n(header.upiAmt);
   const order = residualOf.sumRows(residual.orders);
   const outstanding = hallmarkBillOutstanding({
     total,
@@ -184,6 +196,7 @@ export default function HallmarkSalePage() {
     linked.reset();
     cashBefore.current = null;
     setOgRows([]);
+    hadUpiRows.current = false;
     setResidual(residualOf.emptySaleResidual());
     setLines([blank()]);
   }
@@ -214,6 +227,8 @@ export default function HallmarkSalePage() {
       linked.load(view);
       cashBefore.current = null;
       setOgRows(ogRowsFromView(view));
+      // A load is not the operator emptying the grid.
+      hadUpiRows.current = (view.upiRows ?? []).length > 0;
       setResidual(residualOf.saleResidualFromView(view));
       setLoaded({ view, header: loadedHeader });
       const loadedLines: Line[] = (view.lines ?? []).map(hallmarkLineFromView);
@@ -254,7 +269,10 @@ export default function HallmarkSalePage() {
         // A T book takes old metal through the linked purchase only (linkedOldPurchaseSale.ts).
         oldGold: oldGoldBody(ogRows),
         extra: defined({
-          ...residualOf.saleResidualBody(residual),
+          ...hallmarkTenderBody(
+            residual,
+            loadedVchNo ? ((loaded?.view.upiRows as unknown[] | undefined) ?? []).length : 0,
+          ),
           ...apr.body(),
           linkedOldPurchase: linkedBody,
           // A blank Hm Tax is no hallmark tax (TR_SALE_HM.cs:13510-13514), not the bill's rate.
@@ -414,6 +432,7 @@ export default function HallmarkSalePage() {
           set={set}
           cashRef={cashRef}
           figures={{ total, order, oldGold, oldSilver, upi, upiFromGrid, outstanding }}
+          loadKey={loadedVersion}
           combinedOldMetal={taxInvoiceBook}
         />
         {linked.node}
@@ -441,7 +460,14 @@ export default function HallmarkSalePage() {
             </button>
           </div>
           {/* G17: the PRINT_MAST file, Set, the HuId Print box and the print right (TR_SALE_HM.cs:11837-11959). */}
-          <SalePrintChoice coBook={coBook} coYear={coYear} lcCode={lcCode} vchNo={loadedVchNo} />
+          {/* Keyed by the voucher: CLEAR_DATA unchecks HuId Print on New and on every load (TR_SALE_HM.cs:10228). */}
+          <SalePrintChoice
+            key={loadedVchNo || 'new'}
+            coBook={coBook}
+            coYear={coYear}
+            lcCode={lcCode}
+            vchNo={loadedVchNo}
+          />
         </div>
       </form>
 
@@ -461,6 +487,7 @@ export default function HallmarkSalePage() {
       )}
       {coBook && (
         <VoucherList
+          canPrint={printRights.canPrint}
           table="SL_DATA"
           book={coBook}
           deleteBase="/sales"
