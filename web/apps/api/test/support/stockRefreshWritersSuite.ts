@@ -276,7 +276,6 @@ export function stockWriterSuite(prefix: string): void {
         await save();
         await minorPurchase();
       });
-      });
     },
   );
 }
