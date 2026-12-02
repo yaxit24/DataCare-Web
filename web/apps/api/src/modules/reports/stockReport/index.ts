@@ -1,5 +1,6 @@
 import { round } from '@datacare/core';
 import { businessToday } from '../../shared/businessClock.js';
+import { yearStockRowsSql } from '../../shared/carriedStock.js';
 import { resolveSettingsBehaviorTx } from '../../shared/settingsBehavior.js';
 import { withTxBudget } from '../../shared/txBudget.js';
 import {
@@ -478,7 +479,8 @@ const dmy = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice
 
 /**
  * The movements of the ticked items up to the To date (RP_STOCK.cs:5958 `IT_CODE in [..]`, VCH_DATE <= To), grouped by
- * item with the opening before From and the closing at To. The desktop prints them through ItemLedger.rpt.
+ * item with the opening before From and the closing at To. The desktop prints them through ItemLedger.rpt. The rows are the
+ * year's, with the stock Balance TrFr carried into it as the lines dated the day before the year opens (B125).
  */
 export async function itemLedger(
   prisma: any,
@@ -498,18 +500,24 @@ export async function itemLedger(
   if (!ISO.test(fromDate) || !ISO.test(toDate))
     throw new StockReportError('bad-date', 'From and To must be dates');
   return withTxBudget(prisma, session.tenantId, 'read', async (tx: any) => {
+    // The year's stock rows as the Stock Report reads them: its own MAIN_STOCK plus the stock Balance TrFr carried into
+    // it (shared/carriedStock.ts), so an item that is in a new year only through the carry is listed with it as its
+    // opening. The scope ($1 tenant, $2 company, $4 location, $3 year) is the relation's, as in the summary.
+    const yearRows = yearStockRowsSql(
+      { tenant: '$1', company: '$2', location: '$4', year: '$3' },
+      { tags: true },
+    );
     const rows: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
       `SELECT a."IT_CODE" AS code, COALESCE(b."IT_NAME", '') AS name, to_char(a."VCH_DATE", 'YYYY-MM-DD') AS date,
               COALESCE(bd."BOOK_SNAME", '') AS "vchType", COALESCE(a."VCH_NO", '') AS "vchNo", COALESCE(ac."AC_NAME", '') AS party,
               COALESCE(a."TAG_NO", '') AS "tagNo", COALESCE(a."ITM_PCS", 0)::float8 AS pcs, COALESCE(a."ITM_GWT", 0)::float8 AS gwt,
               COALESCE(a."ITM_NWT", 0)::float8 AS nwt, CASE WHEN a."ITM_SIGN" = '+' THEN '+' ELSE '-' END AS sign
-         FROM "MAIN_STOCK" a
+         FROM ${yearRows} a
          LEFT JOIN "ITEM_MAST" b ON b.tenant_id=a.tenant_id AND b."CO_CODE"=a."CO_CODE" AND b."IT_CODE"=a."IT_CODE"
          LEFT JOIN LATERAL (SELECT "BOOK_SNAME" FROM "BOOK_DATA" x WHERE x."CO_CODE" = a."CO_CODE" AND x."CO_BOOK" = a."CO_BOOK"
               ORDER BY (x."LC_CODE" = a."LC_CODE") DESC NULLS LAST LIMIT 1) bd ON true
          LEFT JOIN LATERAL (SELECT "AC_NAME" FROM "AC_MAST" x WHERE x."CO_CODE" = a."CO_CODE" AND x."AC_CODE" = a."AC_CODE" LIMIT 1) ac ON true
-        WHERE a.tenant_id=$1 AND a."CO_CODE"::text=$2 AND a."CO_YEAR"=$3 AND a."LC_CODE"=$4
-          AND a."VCH_DATE"::date <= $5::date AND a."IT_CODE" = ANY($6::text[])
+        WHERE a."VCH_DATE"::date <= $5::date AND a."IT_CODE" = ANY($6::text[])
         ORDER BY a."IT_CODE", a."VCH_DATE", a."VCH_NO", a."SR_NO", a.row_id`,
       session.tenantId,
       session.coCode,
