@@ -14,19 +14,19 @@ import { requiredVersion, versionOf } from '../vouchers/version.js';
  * - A new entry takes the next code: '001' when the company has none, else the highest code + 1 as three digits
  *   (CLEAR_DATA :1260-1268). The code box is read-only once an employee is opened (DISPLAY_DATA :1296).
  * - The user list is LOGIN_MAST's login names of company '01' after a blank entry (AddCboItem :1152-1177).
- * - Save needs the edit right only for an opened employee (BtnSave_Click :1478-1484), refuses a blank code and name
+ * - Save needs the edit right only for an opened employee (BtnSave_Click :1478-1484), refuses a blank code AND name
  *   with "Enter Employee Detail" (:1487-1491), and replaces the row with the code, name, account, amount, day hours,
- *   user ('ABC' when blank) and the creator (:1493-1516). Leaving the code box refuses a code another employee uses
- *   (tEmpCode_Validating :1350-1370, text at :1360), and leaving the name box a name another code uses
- *   (tEmpName_Validating :1391-1411, text at :1401).
+ *   user ('ABC' when blank) and the creator (:1493-1516). CLEAR_DATA always offers the next code (:1260-1271), so Save of
+ *   a new entry with the name left blank writes the row with a blank name (B138); "Please Insert Employee Name ..."
+ *   is the name box's own Enter text (tEmpName_KeyDown :1372-1389). Leaving the code box refuses a code another employee
+ *   uses (tEmpCode_Validating :1350-1370, text at :1360), and leaving the name box a name another code uses
+ *   (tEmpName_Validating :1391-1411, text at :1401), a second nameless employee included.
  * - Delete needs the delete right, refuses a blank code with "Please Select Employee For Delete." and the default
  *   employee '001' with "You Cant Delete Record, This Empoyee Is Default Empoyee...." (:1552-1584; texts at :1562,
  *   :1566, :1573).
  * - Print needs the print right and prints the EmpMast report for the company (:1585-1599).
  *
  * Deliberate differences from the desktop, recorded on the gap:
- * - Save refuses a blank name ("Please Insert Employee Name ...", the desktop's Enter text on the name box :1381);
- *   the desktop checks it only when Enter is pressed there, so a click on Save could store a nameless employee.
  * - Save refuses an account code that is not in AC_MAST; the desktop looks the code up only on Enter (:1631-1680) and
  *   stores whatever the box holds.
  * - Save keeps EMP_TYPE, TDS_PRC, TDS_AMT, PF_PRC and PF_AMT. The desktop's DELETE + INSERT resets them to their
@@ -204,9 +204,9 @@ export async function saveEmployee(
   const name = typed(input.name);
   if (input.entryMode === 'E' && !input.canUpdate)
     throw new EmployeeMasterValidationError(DESKTOP_MESSAGES.EMPLOYEE_NO_RIGHTS);
+  // Only a blank code AND a blank name is refused (MS_EMP.cs:1487-1491); a blank name with a code is saved (B138).
   if (!code && !name)
     throw new EmployeeMasterValidationError(DESKTOP_MESSAGES.EMPLOYEE_DETAIL_REQUIRED);
-  if (!name) throw new EmployeeMasterValidationError(DESKTOP_MESSAGES.EMPLOYEE_NAME_REQUIRED);
   if (!/^.{1,3}$/.test(code))
     throw new EmployeeMasterValidationError(`employee code must be 1 to 3 characters`);
   if (name.length > 40)

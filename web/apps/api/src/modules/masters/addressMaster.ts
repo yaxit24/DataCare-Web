@@ -16,7 +16,8 @@ import { requiredVersion, versionOf } from '../vouchers/version.js';
  *   company's distinct groups, countries, districts, cities and areas, and the states of ADD_MAST with STATE_MAST's
  *   (AddCboItem :3939-4046). DISPLAY_DATA (:3549-3583) reads a code of the company and keeps its MAIN_USER.
  * - BtnSave_Click (:4411-4515) needs the edit right only for an opened address, refuses a blank code or name ("Please
- *   Select Customer name and try...."), deletes the code's row of the location and inserts every box, a date box that is
+ *   Select Customer name and try...."), deletes the code's row of the location and inserts every box upper-cased but the
+ *   email, which lower-cases what the form upper-cased (tEmail CharacterCasing Lower, :2790; B202), a date box that is
  *   not a date as NULL, MAIN_USER and DATA_TRFR 'N'. Leaving the name refuses a name another code has (:4389-4409).
  * - Enter on the mobile of a new entry refuses a mobile another address of the company has ("This Mobile No = <name>
  *   With this Account .....", tmobile_KeyDown :3867-3887).
@@ -96,6 +97,8 @@ export interface AddressSaveInput {
 const text = (value: unknown): string => String(value ?? '').trim();
 /** MS_ADD_MAST_KeyPress upper-cases every key and drops the apostrophe (MS_ADD_MAST.cs:3604-3617). */
 const typed = (value: unknown): string => text(value).toUpperCase().replace(/'/g, '');
+/** tEmail lower-cases what the form upper-cased (CharacterCasing Lower, MS_ADD_MAST.cs:2790); the apostrophe is still refused. */
+const typedEmail = (value: unknown): string => text(value).toLowerCase().replace(/'/g, '');
 
 /** Desktop text of tAcName_Validating (MS_ADD_MAST.cs:4398). */
 export const addressNameTakenMessage = (code: string): string =>
@@ -306,7 +309,7 @@ export async function saveAddress(prisma: any, input: AddressSaveInput): Promise
   const code = typed(input.code);
   const values: Record<string, string> = {};
   for (const [key, column, max] of ADDRESS_FIELDS) {
-    const value = typed(input.values[key]);
+    const value = key === 'email' ? typedEmail(input.values[key]) : typed(input.values[key]);
     if (value.length > max)
       throw new AddressMasterValidationError(`${column} must be at most ${max} characters`);
     values[column] = value;

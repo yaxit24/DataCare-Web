@@ -1,11 +1,15 @@
 'use client';
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { round, vbVal } from '@datacare/core';
 import { del, get, post, put, ApiError } from '../../../../lib/api';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import { LookupPicker } from '../../../../components/LookupPicker';
 import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../components/FormKeys';
+import { MasterActionBar } from '../MasterActionBar';
+import { MasterBanner } from '../MasterBanner';
+import { ItemLateBoxes } from './ItemLateBoxes';
+import { ItemListPanel } from './ItemListPanel';
+import { ItemTagPanel } from './ItemTagPanel';
 
 /**
  * Item master (desktop MS_ITEM, Master → Item), laid out as its form spec
@@ -14,152 +18,67 @@ import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../component
  * Display, Hsn Code, Unit Name, Rate Per, Labour Rate, Labour % with Ght %, Conversion %, Discount %, Item Rate, Oth itm
  * Rate with its type and Bag Weight on the right; Print, Save, Cancel, Delete and Exit along the bottom.
  *
- * - A new entry has blank boxes, Safe MAIN, Gram Wise, Yes, Weight and the cursor in the product (CLEAR_DATA,
- *   MS_ITEM.cs:2845-2877). A double click on the list (or Enter) opens an item with the cursor in the name (:3366-3395).
+ * - A new entry has blank boxes, the first unit of the company's items, Safe MAIN, Gram Wise, Yes, Weight and the cursor in
+ *   the product (CLEAR_DATA, MS_ITEM.cs:2845-2877; AddCboItem :3647). A double click on the list opens an item with the
+ *   cursor in the name (DGV_DoubleClick :3390-3395). Enter on a row does not open it: it puts the row's code in Product
+ *   Code, runs DISPLAY_DATA for the item named in Item Code (CLEAR_DATA blanks the boxes first) and puts the cursor in
+ *   Group (DGV_KeyDown :3378-3383).
  * - Keys: typed letters are upper-cased and the apostrophe refused (:3066-3079). The product and group boxes take a code
  *   from their helps (:3081-3116, :3397-3450); a chosen group fills the types and, on a new entry, the item code (product
  *   + group) and name (product name + " " + group code), and asks "This Item already Exist in ..." when that code exists
  *   (:3452-3495). Enter moves box to box in the desktop order; Enter on the number boxes shows Val as 0.00 (bag weight
  *   0.0000) and on Bag Weight goes to Save (:3559-3754). Esc leaves (:3141-3155). In the list F1 goes to the search box.
- * - Leaving the item code refuses a code another item has under another name, and leaving the name a name another code
- *   has (:3497-3629); a refusal also stops Save and Delete, as the desktop's cancelled Validating suppresses the click.
+ * - Leaving the item code refuses a code another item has under another name, and leaving the name says "Please Insert
+ *   Item Name" when it is blank (and the cursor stays) or refuses a name another code has (:3497-3629); a refusal also stops
+ *   Save and Delete, as the desktop's cancelled Validating suppresses the click. The first key after a refusal is the
+ *   operator's OK of the desktop's modal MsgBox: it clears the banner and does nothing else, so Escape does not leave and
+ *   Alt+S does not save, except a character typed into a text box, which goes on into it (U132, `MasterBanner`).
  * - Save, Delete and Print answer with the desktop texts and rights (:3165-3355, :3697-3705). A double click on the
  *   button bar opens the Item Wise Tag Value Update panel (PnlBotam_DoubleClick :3922-3934, :3936-4015).
+ * - DISPLAY_DATA marks only Product Code read-only (:3043), so the Item Code stays editable on an opened item, and a Save
+ *   with another code writes a copy under it and leaves the old item (:3226-3265).
  *
- * Deliberate differences: an opened item's code is read-only (the desktop leaves it open, and a changed code saves a
- * copy under the new code while the old item stays); Enter on the list opens the item as the double click does (the
- * desktop's Enter puts the item code into the product box and reads the blank item code, which clears the entry); a pick
- * from a help moves on at once; a new entry unlocks the product box again (the desktop keeps it read-only after the first
- * opened item); an opened item carries the version read with it; the boxes the desktop draws late in its tab order (Item
- * and Trade Type, Stk Display, the setting check boxes) follow Bag Weight in the web's tab order.
+ * Deliberate differences: a pick from a help moves on at once; a new entry unlocks the product box again (the desktop keeps
+ * it read-only after the first opened item); an opened item carries the version read with it; the buttons are the shell's
+ * action bar, fixed to the bottom of the work area; Item Type, Trade Type and Stk Display are drawn on the rows of Item Code,
+ * Group and Safe Name, at the right edge of the form, and come late in the Tab order as the desktop's tab index puts them.
+ * A copy under a new code carries the opened item's hidden values (MAIN_USER, Unicode name, Ac Item, the Y/N boxes, the
+ * employee commission), as the desktop's Save writes what DISPLAY_DATA reloaded (:2986-3040, :3252-3263).
  */
-const NO_RIGHTS = 'You Have No Rights.....';
-const NO_PRINT_RIGHTS = 'You Have No Print Rights.....';
-const SAVED = 'Data Are Saved.';
-const DELETED = 'Delete Success.';
-const DELETE_CONFIRM = 'Are You Sure To Delete This Record now?';
-const SELECT_FOR_DELETE = 'Please Select Item For Delete.';
-const IN_TRANSACTION = "You Can't Delete Record This Item Use in Transaction....";
-const DEFAULT_CODE = 'You Cant Delete Record This Item Code Is Default Code....';
-const PRODUCT_REQUIRED = 'Product Code Is Null Please Create Item Again..';
-const GROUP_REQUIRED = 'Group Code Is Null Please Create Item Again..';
-const CODE_REQUIRED = 'Item Code Is Null Please Create Item Again..';
-const NAME_REQUIRED = 'Please Insert Item Name';
-const TAG_CONFIRM = 'Are You Sure To Update This Item Tag With New Value... ?';
-const TAG_DONE = 'Item Tag Value Is Update.....';
-const SEARCH_TEXT = 'SEARCH RECORD';
-const codeTaken = (name: string) =>
-  `This Item Code already Exist in  '${name}'  Item Name...Please Change It Code...`;
-const nameTaken = (code: string) =>
-  `This Item Code already Exist in  '${code}'  Item Name...Please Change It Name...`;
-const existsQuestion = (name: string) =>
-  `This Item already Exist in  '${name}' Item Name...You Want to Creat New Item...`;
-const DEFAULT_ITEMS = new Set([
-  'SN',
-  'RD',
-  'OS',
-  'OG',
-  'OE',
-  'HM',
-  'FSL',
-  'DM',
-  '24CT',
-  '999',
-  'ORG',
-  'ORS',
-  'ORD',
-  'OO',
-]);
-
-const RATE_TYPES = [
-  ['G', 'Gram Wise'],
-  ['1', '10Gm Wise'],
-  ['K', 'Kg Wise'],
-  ['P', 'Pcs Wise'],
-] as const;
-const OTHER_RATE_TYPES = [
-  ['W', 'Weight'],
-  ['P', 'Pcs'],
-  ['F', 'Fix'],
-] as const;
-type NumberKey =
-  'lbrRate' | 'lbrPrc' | 'ghtPrc' | 'conPrc' | 'discPrc' | 'itemRate' | 'othRate' | 'bagWt';
-/** The number boxes with their caption, MaxLength, width and Strings.Format places (:3559-3754). */
-const NUMBERS: Record<NumberKey, { label: string; max: number; width: number; places: number }> = {
-  lbrRate: { label: 'Labour Rate', max: 6, width: 90, places: 2 },
-  lbrPrc: { label: 'Labour %', max: 6, width: 90, places: 2 },
-  ghtPrc: { label: 'Ght %', max: 6, width: 75, places: 2 },
-  conPrc: { label: 'Conversion %', max: 6, width: 90, places: 2 },
-  discPrc: { label: 'Discount %', max: 6, width: 90, places: 2 },
-  itemRate: { label: 'Item Rate', max: 10, width: 90, places: 2 },
-  othRate: { label: 'Oth itm Rate', max: 10, width: 90, places: 2 },
-  bagWt: { label: 'Bag Weight', max: 10, width: 90, places: 4 },
-};
-
-interface Rights {
-  canUpdate: boolean;
-  canDelete: boolean;
-  canPrint: boolean;
-}
-interface ListRow {
-  code: string;
-  name: string;
-  safe: string;
-}
-interface Fields extends Record<NumberKey, string> {
-  productCode: string;
-  productName: string;
-  groupCode: string;
-  groupName: string;
-  code: string;
-  name: string;
-  itType: string;
-  tagType: string;
-  tradeType: string;
-  safe: string;
-  hsn: string;
-  unit: string;
-  rateType: string;
-  stockDisplay: string;
-  othRateType: string;
-  othItmWtRemove: boolean;
-  lotStock: boolean;
-}
-const blankFields = (): Fields => ({
-  productCode: '',
-  productName: '',
-  groupCode: '',
-  groupName: '',
-  code: '',
-  name: '',
-  itType: '',
-  tagType: '',
-  tradeType: '',
-  safe: 'MAIN',
-  hsn: '',
-  unit: '',
-  rateType: 'G',
-  stockDisplay: 'Y',
-  othRateType: 'W',
-  othItmWtRemove: false,
-  lotStock: false,
-  lbrRate: '',
-  lbrPrc: '',
-  ghtPrc: '',
-  conPrc: '',
-  discPrc: '',
-  itemRate: '',
-  othRate: '',
-  bagWt: '',
-});
-/** MS_ITEM_KeyPress: every typed key upper-cased, the apostrophe refused. */
-const typed = (value: string) => value.toUpperCase().replace(/'/g, '');
-const fixed = (value: string | number, places: number) =>
-  round(vbVal(value), places).toFixed(places);
-const messageOf = (error: unknown) =>
-  error instanceof ApiError
-    ? String(error.body?.message || error.body?.detail || error.body?.error || error.message)
-    : String((error as Error)?.message ?? error);
+import {
+  blankFields,
+  CODE_REQUIRED,
+  codeTaken,
+  DEFAULT_CODE,
+  DEFAULT_ITEMS,
+  DELETE_CONFIRM,
+  DELETED,
+  existsQuestion,
+  Fields,
+  fixed,
+  FORM_ROWS,
+  GROUP_REQUIRED,
+  IN_TRANSACTION,
+  lineOf,
+  ListRow,
+  messageOf,
+  NAME_REQUIRED,
+  nameTaken,
+  NO_PRINT_RIGHTS,
+  NO_RIGHTS,
+  NumberKey,
+  NUMBERS,
+  OTHER_RATE_TYPES,
+  PRODUCT_REQUIRED,
+  RATE_TYPES,
+  Rights,
+  SAVED,
+  SEARCH_TEXT,
+  SELECT_FOR_DELETE,
+  TAG_CONFIRM,
+  TAG_DONE,
+  typed,
+} from './itemModel';
 
 export default function ItemMasterPage() {
   const router = useRouter();
@@ -173,6 +92,8 @@ export default function ItemMasterPage() {
   const [rights, setRights] = useState<Rights | null>(null);
   const [fields, setFields] = useState<Fields>(blankFields);
   const [entryMode, setEntryMode] = useState<'A' | 'E'>('A');
+  /** The code DISPLAY_DATA loaded. The Item Code box stays editable, and a changed code saves a copy (:3226-3265). */
+  const [openedCode, setOpenedCode] = useState('');
   const [version, setVersion] = useState('');
   const [inStock, setInStock] = useState(false);
   const [search, setSearch] = useState(SEARCH_TEXT);
@@ -185,23 +106,33 @@ export default function ItemMasterPage() {
   const saveRef = useRef<HTMLButtonElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLTableSectionElement>(null);
-  const focusAfterLoad = useRef<'product' | 'name' | null>(null);
+  const focusAfterLoad = useRef<'product' | 'group' | 'name' | null>(null);
 
-  const focus = (key: string) => {
+  /**
+   * The Enter that moves on is the desktop's SendKeys {tab}, and a box entered that way has its text selected, so what is
+   * typed replaces it (the first unit of the company in Unit Name, B201, is a box the operator types over).
+   */
+  const focus = (key: string, selectText = false) => {
     const el = box.current[key];
     const input = el instanceof HTMLDivElement ? el.querySelector('input') : el;
     (input as HTMLElement | null)?.focus();
+    if (selectText && input instanceof HTMLInputElement) input.select();
   };
   useEffect(() => {
     if (busy || !focusAfterLoad.current) return;
     const which = focusAfterLoad.current;
     focusAfterLoad.current = null;
-    focus(which === 'name' ? 'name' : 'productCode');
+    focus(which === 'name' ? 'name' : which === 'group' ? 'groupCode' : 'productCode');
   }, [busy, entryMode, fields.code]);
 
-  /** CLEAR_DATA: blank boxes, the combos and the list read again, the cursor in the product. */
-  const clear = useCallback(async () => {
+  /**
+   * CLEAR_DATA: blank boxes, the combos and the list read again, Unit Name on the first unit of the company's items
+   * (`cboUnit.SelectedIndex = 0`, :2861, and AddCboItem :3647), the cursor in the product. DISPLAY_DATA runs it too, and
+   * the keyboard row handler then puts the cursor in Group (`focusOn`, :3378-3383).
+   */
+  const clear = useCallback(async (focusOn: 'product' | 'group' = 'product') => {
     setBusy(true);
+    let unit = '';
     try {
       const view = await get<{
         rows: ListRow[];
@@ -213,19 +144,23 @@ export default function ItemMasterPage() {
       setCombos(view.combos);
       setSettings(view.settings);
       setRights(view.rights);
+      // AddCboItem lists every UNIT_NAME in order, a blank one first, and CLEAR_DATA takes index 0 (:3631-3648, :2861); a
+      // company with no items starts blank.
+      unit = view.combos.units[0] ?? '';
     } catch (error) {
       setMsg({
         kind: 'err',
         text: error instanceof ApiError && error.status === 403 ? NO_RIGHTS : messageOf(error),
       });
     } finally {
-      setFields(blankFields());
+      setFields({ ...blankFields(), unit });
       setEntryMode('A');
+      setOpenedCode('');
       setVersion('');
       setInStock(false);
       setSearch(SEARCH_TEXT);
       setCurrent(0);
-      focusAfterLoad.current = 'product';
+      focusAfterLoad.current = focusOn;
       setBusy(false);
     }
   }, []);
@@ -244,7 +179,8 @@ export default function ItemMasterPage() {
       : list;
   }, [list, search]);
 
-  async function open(code: string) {
+  /** DISPLAY_DATA. A double click on the list puts the cursor in the name (:3390-3395), Enter in Group (:3378-3383). */
+  async function open(code: string, focusOn: 'name' | 'group' = 'name') {
     if (!code) return;
     setBusy(true);
     setMsg(null);
@@ -262,9 +198,10 @@ export default function ItemMasterPage() {
       }
       setFields(next);
       setEntryMode('E');
+      setOpenedCode(found.code);
       setVersion(found.version);
       setInStock(found.inStock);
-      focusAfterLoad.current = 'name';
+      focusAfterLoad.current = focusOn;
     } catch (error) {
       setMsg({ kind: 'err', text: messageOf(error) });
     } finally {
@@ -275,9 +212,14 @@ export default function ItemMasterPage() {
   const set = <K extends keyof Fields>(key: K, value: Fields[K]) =>
     setFields((f) => ({ ...f, [key]: value }));
 
-  /** tItCode_Validating: a new entry may not take a code another item has under another name. */
+  /** An opened item whose Item Code is still the one that was loaded: the box is editable, but nothing was copied yet. */
+  const reopened = entryMode === 'E' && fields.code.trim() === openedCode;
+  /**
+   * tItCode_Validating: a code another item has under another name is refused (:3497-3517). The desktop checks every
+   * code, an opened item's too; the code a DISPLAY_DATA loaded is the item's own, so only a changed one can clash.
+   */
   function codeFree() {
-    if (entryMode !== 'A') return true;
+    if (reopened) return true;
     const other = list.find((row) => row.code === fields.code.trim());
     if (other && other.name.toUpperCase() !== fields.name.trim()) {
       setMsg({ kind: 'err', text: codeTaken(other.name) });
@@ -298,6 +240,20 @@ export default function ItemMasterPage() {
       return false;
     }
     return true;
+  }
+
+  /**
+   * tItName_Validating (:3603-3611): leaving a blank Item Name says "Please Insert Item Name" and puts the cursor back in the
+   * name; it is Tab that runs this, where Enter on a blank name does nothing (tItName_KeyDown :3539-3547). A name another
+   * code has is refused after it (:3613-3628).
+   */
+  function nameLeft() {
+    if (!fields.name.trim()) {
+      setMsg({ kind: 'err', text: NAME_REQUIRED });
+      setTimeout(() => focus('name'), 0);
+      return false;
+    }
+    return nameFree();
   }
 
   /** tGrCode_KeyDown and tGrCode_Validating after a group is chosen on a new entry. */
@@ -355,12 +311,20 @@ export default function ItemMasterPage() {
       const { productName, groupName, ...payload } = fields;
       void productName;
       void groupName;
-      if (entryMode === 'E')
+      // A changed Item Code of an opened item saves a copy under the new code and leaves the old item (:3226-3265); the
+      // copy carries the opened item's hidden values, so the screen names the item and the version it opened.
+      if (reopened)
         await put(`/masters/item-master/${encodeURIComponent(fields.code.trim())}`, {
           ...payload,
           expectedVersion: version,
         });
-      else await post('/masters/item-master', payload);
+      else
+        await post(
+          '/masters/item-master',
+          entryMode === 'E'
+            ? { ...payload, copyOf: { code: openedCode, expectedVersion: version } }
+            : payload,
+        );
       setMsg({ kind: 'ok', text: SAVED });
       await clear();
     } catch (error) {
@@ -376,8 +340,8 @@ export default function ItemMasterPage() {
     if (rights && !rights.canDelete) return setMsg({ kind: 'err', text: NO_RIGHTS });
     const code = fields.code.trim();
     // BtnDelete_Click reads the stock rows and the default codes before the blank code and the question (:3311-3346).
-    let used = entryMode === 'E' ? inStock : false;
-    if (entryMode !== 'E' && code) {
+    let used = reopened ? inStock : false;
+    if (!reopened && code) {
       try {
         used = (await get<{ inStock: boolean }>(`/masters/item-master/${encodeURIComponent(code)}`))
           .inStock;
@@ -391,8 +355,7 @@ export default function ItemMasterPage() {
     if (!window.confirm(DELETE_CONFIRM)) return;
     setBusy(true);
     try {
-      const opened =
-        entryMode === 'E' && version ? `?expectedVersion=${encodeURIComponent(version)}` : '';
+      const opened = reopened && version ? `?expectedVersion=${encodeURIComponent(version)}` : '';
       await del(`/masters/item-master/${encodeURIComponent(code)}${opened}`);
       setMsg({ kind: 'ok', text: DELETED });
       await clear();
@@ -439,14 +402,25 @@ export default function ItemMasterPage() {
   }
   const screenRef = useScreenEscape<HTMLDivElement>(onScreenKeyDown);
 
+  /**
+   * DGV_KeyDown, Enter (:3378-3383): the row's item code goes into the Product Code box, DISPLAY_DATA reads the item named in
+   * the Item Code box and the cursor goes to Group. DISPLAY_DATA's CLEAR_DATA blanks the boxes first (:2883), so the row's code
+   * does not survive in Product Code: with no Item Code in the box the entry is cleared, and with one the item in the box is
+   * read again. A row opens only by a double click, which puts its code into Item Code (DGV_DoubleClick :3390-3395).
+   */
+  function onRowEnter() {
+    const wanted = fields.code.trim();
+    if (wanted && list.some((row) => row.code === wanted)) void open(wanted, 'group');
+    else void clear('group');
+  }
+
   function onListKeyDown(event: KeyboardEvent<HTMLTableSectionElement>) {
     if (event.key === 'F1') {
       event.preventDefault();
       toSearch();
     } else if (event.key === 'Enter') {
       event.preventDefault();
-      const row = shown[current];
-      if (row) void open(row.code);
+      onRowEnter();
     } else if (event.key === 'Backspace') {
       event.preventDefault();
       setSearch((s) => (s === SEARCH_TEXT ? s : s.slice(0, -1)));
@@ -468,7 +442,7 @@ export default function ItemMasterPage() {
     (event: KeyboardEvent<HTMLElement>) => {
       if (event.key !== 'Enter') return;
       event.preventDefault();
-      if (guard()) focus(next);
+      if (guard()) focus(next, true);
     };
   const hasProduct = () => fields.productCode.trim() !== '';
   const ref = (key: string) => (el: HTMLElement | null) => {
@@ -499,12 +473,21 @@ export default function ItemMasterPage() {
         event.preventDefault();
         set(key, fixed(fields[key], NUMBERS[key].places));
         if (NUMBER_NEXT[key] === 'save') saveRef.current?.focus();
-        else focus(NUMBER_NEXT[key]);
+        else focus(NUMBER_NEXT[key], true);
       }}
     />
   );
   const row = (label: string, htmlFor: string, ...children: React.ReactNode[]) => (
-    <div className="row" style={{ alignItems: 'center', gap: 6, marginBottom: 5 }}>
+    <div
+      className="row"
+      style={{
+        alignItems: 'center',
+        gap: 6,
+        marginBottom: 5,
+        gridColumn: 1,
+        gridRow: lineOf(htmlFor),
+      }}
+    >
       <label htmlFor={htmlFor} style={{ width: 106 }}>
         {label}
       </label>
@@ -523,11 +506,7 @@ export default function ItemMasterPage() {
   return (
     <div ref={screenRef} onKeyDown={onScreenKeyDown}>
       <h1>Item Master</h1>
-      {msg && (
-        <div className={`msg ${msg.kind}`} role={msg.kind === 'err' ? 'alert' : 'status'}>
-          {msg.text}
-        </div>
-      )}
+      <MasterBanner msg={msg} dismiss={() => setMsg(null)} />
       <datalist id="item-units">
         {combos.units.filter(Boolean).map((v) => (
           <option key={v} value={v} />
@@ -547,7 +526,17 @@ export default function ItemMasterPage() {
           alignItems: 'start',
         }}
       >
-        <div className="panel" style={{ gridArea: 'fields', minWidth: 600 }}>
+        <div
+          className="panel"
+          style={{
+            gridArea: 'fields',
+            minWidth: 600,
+            position: 'relative',
+            display: 'grid',
+            gridTemplateColumns: 'minmax(0, 1fr)',
+            alignContent: 'start',
+          }}
+        >
           {row(
             'Pr Code',
             'item-productCode',
@@ -646,7 +635,6 @@ export default function ItemMasterPage() {
               ref={ref('code')}
               value={fields.code}
               maxLength={5}
-              readOnly={entryMode === 'E'}
               style={{ width: 90 }}
               onChange={(e) => set('code', typed(e.target.value))}
               onBlur={codeFree}
@@ -675,7 +663,7 @@ export default function ItemMasterPage() {
               maxLength={50}
               style={{ width: 344 }}
               onChange={(e) => set('name', typed(e.target.value))}
-              onBlur={nameFree}
+              onBlur={nameLeft}
               onKeyDown={onEnter('safe', () => fields.name.trim() !== '')}
             />,
           )}
@@ -775,199 +763,49 @@ export default function ItemMasterPage() {
             </select>,
           )}
           {row('Bag Weight', 'item-bagWt', <span key="a">{numberBox('bagWt')}</span>)}
-          {/* The boxes the desktop draws on the rows above but reaches late in its tab order (tab index 106-143). */}
-          <div
-            className="row"
-            style={{ alignItems: 'center', gap: 6, marginTop: 8, flexWrap: 'wrap' }}
-          >
-            <label htmlFor="item-itType">Item Type</label>
-            <input
-              id="item-itType"
-              value={fields.itType}
-              maxLength={1}
-              style={{ width: 28 }}
-              onChange={(e) => set('itType', typed(e.target.value))}
-            />
-            <label htmlFor="item-tradeType" style={{ marginLeft: 12 }}>
-              Trade Type
-            </label>
-            <input
-              id="item-tradeType"
-              value={fields.tradeType}
-              maxLength={2}
-              style={{ width: 28 }}
-              onChange={(e) => set('tradeType', typed(e.target.value))}
-            />
-            <label htmlFor="item-stockDisplay" style={{ marginLeft: 12 }}>
-              Stk Display
-            </label>
-            <select
-              id="item-stockDisplay"
-              value={fields.stockDisplay}
-              style={{ width: 70 }}
-              onChange={(e) => set('stockDisplay', e.target.value)}
-            >
-              <option value="Y">Yes</option>
-              <option value="N">No</option>
-            </select>
-            {settings.lotStock && (
-              <label className="row" style={{ gap: 4, marginLeft: 12 }}>
-                <input
-                  type="checkbox"
-                  checked={fields.lotStock}
-                  onChange={(e) => set('lotStock', e.target.checked)}
-                />
-                Lot Wise Stock
-              </label>
-            )}
-            {settings.othItmWtRemove && (
-              <label className="row" style={{ gap: 4, marginLeft: 12 }}>
-                <input
-                  type="checkbox"
-                  checked={fields.othItmWtRemove}
-                  onChange={(e) => set('othItmWtRemove', e.target.checked)}
-                />
-                Oth Item Wt Less In Wh Sal
-              </label>
-            )}
-          </div>
+          <ItemLateBoxes fields={fields} set={set} settings={settings} />
           {tagPanel && (
-            <section
-              className="panel"
-              aria-label="Item Wise Tag Value Update"
-              style={{ marginTop: 10 }}
-            >
-              <h2 style={{ marginTop: 0 }}>Item Wise Tag Value Update</h2>
-              {(
-                [
-                  ['lbrPrc', 'Lbr %', 'krTouch'],
-                  ['krTouch', 'Kr Touch %', 'krWestPrc'],
-                  ['krWestPrc', 'Kr West  %', 'tagButton'],
-                ] as const
-              ).map(([key, caption, next]) => (
-                <div
-                  key={key}
-                  className="row"
-                  style={{ alignItems: 'center', gap: 6, marginBottom: 5 }}
-                >
-                  <label htmlFor={`item-tag-${key}`} style={{ width: 90 }}>
-                    {caption}
-                  </label>
-                  <input
-                    id={`item-tag-${key}`}
-                    ref={ref(`tag-${key}`)}
-                    value={tagBoxes[key]}
-                    maxLength={6}
-                    inputMode="decimal"
-                    style={{ width: 90, textAlign: 'right' }}
-                    onChange={(e) => setTagBoxes((t) => ({ ...t, [key]: e.target.value }))}
-                    onKeyDown={(event) => {
-                      if (event.key !== 'Enter') return;
-                      event.preventDefault();
-                      setTagBoxes((t) => ({ ...t, [key]: fixed(t[key], 2) }));
-                      focus(next === 'tagButton' ? 'tagButton' : `tag-${next}`);
-                    }}
-                  />
-                </div>
-              ))}
-              <button
-                type="button"
-                ref={ref('tagButton')}
-                className="ghost"
-                onClick={() => void updateTags()}
-              >
-                Tag Value Update
-              </button>
-            </section>
+            <ItemTagPanel
+              boxes={tagBoxes}
+              setBoxes={setTagBoxes}
+              boxRef={ref}
+              focus={focus}
+              onUpdate={() => void updateTags()}
+            />
           )}
         </div>
-        <div
-          className="row"
-          data-testid="item-button-bar"
-          style={{ gridArea: 'buttons', gap: 8, justifyContent: 'flex-end', padding: 4 }}
-          onDoubleClick={(event) => {
-            // PnlBotam_DoubleClick: the panel itself, not a button on it.
-            if (event.target !== event.currentTarget) return;
+        <MasterActionBar
+          label="Item master actions"
+          testId="item-button-bar"
+          busy={busy}
+          saveRef={saveRef}
+          // PnlBotam_DoubleClick: the panel itself, not a button on it, shows or hides the Item Wise Tag Value Update panel.
+          onPanelDoubleClick={() => {
             setTagPanel(!tagPanel);
             setTimeout(() => focus(tagPanel ? 'name' : 'tag-lbrPrc'), 0);
           }}
-        >
-          <button
-            ref={saveRef}
-            type="button"
-            className="primary"
-            data-save-mnemonic
-            disabled={busy}
-            onClick={() => void save()}
-          >
-            Save
-          </button>
-          <button
-            type="button"
-            className="ghost"
-            disabled={busy}
-            style={{ order: -1 }}
-            onClick={print}
-          >
-            Print
-          </button>
-          <button
-            type="button"
-            className="ghost"
-            disabled={busy}
-            onClick={() => {
+          run={{
+            print,
+            save: () => void save(),
+            cancel: () => {
               setMsg(null);
               void clear();
-            }}
-          >
-            Cancel
-          </button>
-          <button type="button" className="danger" disabled={busy} onClick={() => void remove()}>
-            Delete
-          </button>
-          <button type="button" className="ghost" onClick={() => router.back()}>
-            Exit
-          </button>
-        </div>
-        <div className="panel" style={{ gridArea: 'list', width: 450 }}>
-          <input
-            ref={searchRef}
-            aria-label="Search record"
-            value={search}
-            onFocus={() => setSearch((s) => (s === SEARCH_TEXT ? '' : s))}
-            onChange={(e) => {
-              setSearch(typed(e.target.value));
-              setCurrent(0);
-            }}
-            style={{ width: '100%' }}
-          />
-          <table className="grid" style={{ marginTop: 6 }}>
-            <thead>
-              <tr>
-                <th style={{ width: 75 }}>Code</th>
-                <th>Name</th>
-                <th style={{ width: 110 }}>Safe</th>
-              </tr>
-            </thead>
-            <tbody ref={listRef} data-testid="item-list" onKeyDown={onListKeyDown}>
-              {shown.map((r, i) => (
-                <tr
-                  key={r.code}
-                  tabIndex={0}
-                  aria-selected={i === current}
-                  data-code={r.code}
-                  className={i === current ? 'selected' : undefined}
-                  onFocus={() => setCurrent(i)}
-                  onDoubleClick={() => void open(r.code)}
-                >
-                  <td>{r.code}</td>
-                  <td>{r.name}</td>
-                  <td>{r.safe}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+            },
+            delete: () => void remove(),
+            exit: () => router.back(),
+          }}
+        />
+        <ItemListPanel
+          search={search}
+          setSearch={setSearch}
+          setCurrent={setCurrent}
+          searchRef={searchRef}
+          listRef={listRef}
+          shown={shown}
+          current={current}
+          onKeyDown={onListKeyDown}
+          onOpen={(code) => void open(code, 'name')}
+        />
       </div>
       <FormKeyHints actions={formKeys} />
     </div>

@@ -298,4 +298,9 @@ export const EXPECTED_MIGRATIONS: ReadonlyArray<{
     name: '20261202090000_bank_charges_slot',
     checksum: '8deee6bdbc90ab714baca6a833017f126b1d03a0420f603225da2f30fdd9627b',
   },
+  {
+    // WP-M1G (B200): the master tables take the desktop's column defaults (the real database's capture), and the rows already there their NULLs.
+    name: '20261202100000_masters_desktop_column_defaults',
+    checksum: 'a0525b62755385bef843150277a17c6079876b9ddfb1811ee2799451e95d04df',
+  },
 ];
