@@ -976,7 +976,8 @@ export const partyMaster = {
           assert.equal(await page.locator('.msg').count(), 0);
           // A successful save's confirmation is not taken away by a key: it stays until the next refusal or action.
           return {
-            observation: 'the banner went with the first key of the correction and Enter moved on to Ac Group',
+            observation:
+              'the banner went with the first key of the correction and Enter moved on to Ac Group',
             expected: 'no banner after the box is corrected',
           };
         }),
@@ -985,7 +986,7 @@ export const partyMaster = {
       'layout.action-bar-1366',
       'T01',
       'read-only',
-      'MS_ACCT.cs:5175-5185 and :5551 keep Print, Save, Cancel, Delete and Exit together in PnlBotam, the form\'s bottom action panel, a right-to-left flow like the other forms: Print, Save, Cancel, Delete, Exit from the left. At 1366x768 the bar stays in view however tall the fields above it are (U131, K5-07)',
+      "MS_ACCT.cs:5175-5185 and :5551 keep Print, Save, Cancel, Delete and Exit together in PnlBotam, the form's bottom action panel, a right-to-left flow like the other forms: Print, Save, Cancel, Delete, Exit from the left. At 1366x768 the bar stays in view however tall the fields above it are (U131, K5-07)",
       async (ctx) =>
         withCase(ctx, async () => {
           const { page } = await ctx.session();
@@ -1037,10 +1038,13 @@ export const partyMaster = {
             el.scrollTop = el.scrollHeight;
           });
           const lowest = await page.evaluate(() => {
-            const bar = document.querySelector('[role="toolbar"][aria-label="Party master actions"]');
+            const bar = document.querySelector(
+              '[role="toolbar"][aria-label="Party master actions"]',
+            );
             let bottom = 0;
             for (const el of document.querySelectorAll('main.content input, main.content select')) {
-              if (bar?.contains(el) || el.closest('[hidden]') || !el.getClientRects().length) continue;
+              if (bar?.contains(el) || el.closest('[hidden]') || !el.getClientRects().length)
+                continue;
               if (el.closest('[data-testid="party-list"]')) continue;
               bottom = Math.max(bottom, el.getBoundingClientRect().bottom);
             }

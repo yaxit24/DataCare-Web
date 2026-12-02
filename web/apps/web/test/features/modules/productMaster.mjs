@@ -437,7 +437,7 @@ export const productMaster = {
       'keyboard.refusal-clears-when-corrected',
       'T17',
       'read-only',
-      "BtnSave_Click's \"Enter Product Code.\" is a modal MsgBox with the cursor back in the code (:2588-2603): once the operator has answered and types a code, the message no longer occupies the form, so Enter on the corrected code leaves no banner (U132, K5-08)",
+      'BtnSave_Click\'s "Enter Product Code." is a modal MsgBox with the cursor back in the code (:2588-2603): once the operator has answered and types a code, the message no longer occupies the form, so Enter on the corrected code leaves no banner (U132, K5-08)',
       async (ctx) =>
         withCase(ctx, async () => {
           const { page } = await ctx.session();

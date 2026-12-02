@@ -462,7 +462,9 @@ export default function DailyRatePage() {
                     inputMode="decimal"
                     // The cell takes the text it shows, so the keys that follow replace or extend it as typed.
                     onFocus={() => setEditing({ id: `${i}:${key}`, text: cellText(r, key) })}
-                    onBlur={() => setEditing((current) => (current?.id === `${i}:${key}` ? null : current))}
+                    onBlur={() =>
+                      setEditing((current) => (current?.id === `${i}:${key}` ? null : current))
+                    }
                     onChange={(e) => {
                       // MS_RATE.cs:1513-1530: purchase touch is displayed but never committed.
                       if (key === 'prTouch') return;

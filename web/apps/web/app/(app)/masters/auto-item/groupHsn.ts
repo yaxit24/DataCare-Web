@@ -11,7 +11,12 @@
  * The web's lookup reports one `onPick` for both, so the page tells them apart by the text the box held when the group
  * was chosen, as Party Opening does for its party box.
  */
-export function hsnAfterGroupPick(typed: string, pickedCode: string, pickedHsn: string, held: string): string {
+export function hsnAfterGroupPick(
+  typed: string,
+  pickedCode: string,
+  pickedHsn: string,
+  held: string,
+): string {
   const text = typed.trim().toUpperCase();
   const exact = text !== '' && text === pickedCode.trim().toUpperCase();
   return exact ? held : pickedHsn;

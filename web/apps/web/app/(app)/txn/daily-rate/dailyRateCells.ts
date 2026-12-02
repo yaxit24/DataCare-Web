@@ -17,7 +17,8 @@ export type RateColumn = 'touch' | 'taxPct' | 'prTouch' | 'rate' | 'taxRate' | '
 export type RateFigures = Record<RateColumn, number>;
 
 /** Strings.Format(Val(x), "0.00"). */
-export const fixed2 = (value: number): string => round(Number.isFinite(value) ? value : 0, 2).toFixed(2);
+export const fixed2 = (value: number): string =>
+  round(Number.isFinite(value) ? value : 0, 2).toFixed(2);
 
 /** A box under the date: formatted for a saved day, blank otherwise. */
 export const headerText = (value: number, saved: boolean): string => (saved ? fixed2(value) : '');

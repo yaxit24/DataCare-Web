@@ -724,7 +724,7 @@ export const addressMaster = {
       'field.email-lower-case',
       'T03',
       'mutation',
-      "tEmail has CharacterCasing = Lower (MS_ADD_MAST.cs:2790), so the box keeps what is typed in lower case while every other box is upper-cased (:3604-3617); the apostrophe is still refused; Save writes the box text (:4441-4467) and DISPLAY_DATA shows it again (:3549-3583) (B202, C5-17)",
+      'tEmail has CharacterCasing = Lower (MS_ADD_MAST.cs:2790), so the box keeps what is typed in lower case while every other box is upper-cased (:3604-3617); the apostrophe is still refused; Save writes the box text (:4441-4467) and DISPLAY_DATA shows it again (:3549-3583) (B202, C5-17)',
       async (ctx) =>
         withCase(ctx, async () => {
           const { page } = await ctx.session();
@@ -747,7 +747,8 @@ export const addressMaster = {
           await openAddress(page, '019903');
           assert.equal(await label(page, 'Email').inputValue(), 'abc.de@mail.com');
           return {
-            observation: 'the email box showed, stored and reopened in lower case; the name stayed upper-case',
+            observation:
+              'the email box showed, stored and reopened in lower case; the name stayed upper-case',
             expected: { email: 'abc.de@mail.com' },
             database: { row },
             downstream: { reopened: true },

@@ -15,8 +15,12 @@ const party = (acCode: string, group: string, acName: string, cr: number, dr: nu
 });
 
 describe('Party Opening list: the desktop MSG_AC rows', () => {
-  it("a party with 1,000.00 Cr lists AcGr, name and the amount under Cr, then the blank, Total and Differenc rows", () => {
-    const table = openingTable([party('100205', '20', 'C5 RAMESH', 1000, 0)], { cr: 1000, dr: 0 }, 2);
+  it('a party with 1,000.00 Cr lists AcGr, name and the amount under Cr, then the blank, Total and Differenc rows', () => {
+    const table = openingTable(
+      [party('100205', '20', 'C5 RAMESH', 1000, 0)],
+      { cr: 1000, dr: 0 },
+      2,
+    );
     expect(table.map((r) => [r.sr, r.kind, r.group, r.name, r.dr, r.cr])).toEqual([
       [1, 'party', '20', 'C5 RAMESH', '', '1,000.00'],
       [2, 'blank', '', '', '', ''],
@@ -37,7 +41,11 @@ describe('Party Opening list: the desktop MSG_AC rows', () => {
       ['Total :', '5,000.00', '1,250.50'],
       ['Differenc :', '', '3,749.50'],
     ]);
-    const level = openingTable([party('A1', '10', 'ALPHA', 100, 0), party('B1', '10', 'BETA', 0, 100)], { cr: 100, dr: 100 }, 2);
+    const level = openingTable(
+      [party('A1', '10', 'ALPHA', 100, 0), party('B1', '10', 'BETA', 0, 100)],
+      { cr: 100, dr: 100 },
+      2,
+    );
     expect(level.at(-1)).toMatchObject({ name: 'Differenc :', dr: '', cr: '' });
   });
 

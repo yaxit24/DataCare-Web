@@ -761,7 +761,8 @@ export const employeeMaster = {
         );
         assert.equal(after.length, before.length + 1);
         return {
-          observation: 'Alt+S with the generated code 002 and a blank name wrote the row and answered Data Are Saved.',
+          observation:
+            'Alt+S with the generated code 002 and a blank name wrote the row and answered Data Are Saved.',
           expected: { code: '002', name: '' },
           database: { before, after },
           downstream: { next: await label(page, 'Employee Code').inputValue() },
@@ -782,7 +783,9 @@ export const employeeMaster = {
         assert.equal(await focusedId(page), 'employee-name');
         await page.keyboard.type('bhavin');
         await page.keyboard.press('Enter');
-        await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Account Code');
+        await page.waitForFunction(
+          () => document.activeElement?.getAttribute('aria-label') === 'Account Code',
+        );
         assert.equal(
           await page.getByText('Please Insert Employee Name ...', { exact: true }).count(),
           0,

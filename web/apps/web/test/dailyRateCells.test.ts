@@ -50,7 +50,8 @@ describe('Daily Rate figures read 0.00', () => {
 
   it('Rate10gm, TaxRate and PrRate are blank until the group has a rate, then all three read 0.00 (:1802-1823, :2340-2357)', () => {
     expect(isPriced(row())).toBe(false);
-    for (const column of ['rate', 'taxRate', 'prRate'] as const) expect(cellText(row(), column)).toBe('');
+    for (const column of ['rate', 'taxRate', 'prRate'] as const)
+      expect(cellText(row(), column)).toBe('');
     // A saved day, or the metal's rate, gives the row its figures; a figure that is zero is then 0.00.
     const priced = row({ rate: 70420, taxRate: 70420, prRate: 0 });
     expect(isPriced(priced)).toBe(true);

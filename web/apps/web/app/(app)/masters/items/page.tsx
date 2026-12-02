@@ -37,9 +37,10 @@ import { dismissRefusalOnKey } from '../refusal';
  *
  * Deliberate differences: a pick from a help moves on at once; a new entry unlocks the product box again (the desktop keeps
  * it read-only after the first opened item); an opened item carries the version read with it; the buttons are the shell's
- * action bar, fixed to the bottom of the work area; Item Type, Trade Type and Stk Display sit beside Item Code, Group and Safe
- * Name where the desktop draws them (and so in that order for Tab, where the desktop reaches them late); a copy under a new
- * code takes the signed-in user and the hidden Lite boxes' defaults, where the desktop copies the opened item's.
+ * action bar, fixed to the bottom of the work area; Item Type, Trade Type and Stk Display are drawn on the rows of Item Code,
+ * Group and Safe Name, at the right edge of the form, and come late in the Tab order as the desktop's tab index puts them; a
+ * copy under a new code takes the signed-in user and the hidden Lite boxes' defaults, where the desktop copies the opened
+ * item's.
  */
 const NO_RIGHTS = 'You Have No Rights.....';
 const NO_PRINT_RIGHTS = 'You Have No Print Rights.....';
@@ -162,6 +163,25 @@ const blankFields = (): Fields => ({
 });
 /** MS_ITEM_KeyPress: every typed key upper-cased, the apostrophe refused. */
 const typed = (value: string) => value.toUpperCase().replace(/'/g, '');
+/** The form's rows, top to bottom: a row's id names its line of the grid, which the boxes drawn beside a row sit on. */
+const FORM_ROWS = [
+  'item-productCode',
+  'item-groupCode',
+  'item-code',
+  'item-name',
+  'item-safe',
+  'item-hsn',
+  'item-unit',
+  'item-rateType',
+  'item-lbrRate',
+  'item-lbrPrc',
+  'item-conPrc',
+  'item-discPrc',
+  'item-itemRate',
+  'item-othRate',
+  'item-bagWt',
+];
+const lineOf = (htmlFor: string) => FORM_ROWS.indexOf(htmlFor) + 1;
 const fixed = (value: string | number, places: number) =>
   round(vbVal(value), places).toFixed(places);
 const messageOf = (error: unknown) =>
@@ -197,10 +217,15 @@ export default function ItemMasterPage() {
   const listRef = useRef<HTMLTableSectionElement>(null);
   const focusAfterLoad = useRef<'product' | 'group' | 'name' | null>(null);
 
-  const focus = (key: string) => {
+  /**
+   * The Enter that moves on is the desktop's SendKeys {tab}, and a box entered that way has its text selected, so what is
+   * typed replaces it (the first unit of the company in Unit Name, B201, is a box the operator types over).
+   */
+  const focus = (key: string, selectText = false) => {
     const el = box.current[key];
     const input = el instanceof HTMLDivElement ? el.querySelector('input') : el;
     (input as HTMLElement | null)?.focus();
+    if (selectText && input instanceof HTMLInputElement) input.select();
   };
   useEffect(() => {
     if (busy || !focusAfterLoad.current) return;
@@ -518,7 +543,7 @@ export default function ItemMasterPage() {
     (event: KeyboardEvent<HTMLElement>) => {
       if (event.key !== 'Enter') return;
       event.preventDefault();
-      if (guard()) focus(next);
+      if (guard()) focus(next, true);
     };
   const hasProduct = () => fields.productCode.trim() !== '';
   const ref = (key: string) => (el: HTMLElement | null) => {
@@ -549,12 +574,21 @@ export default function ItemMasterPage() {
         event.preventDefault();
         set(key, fixed(fields[key], NUMBERS[key].places));
         if (NUMBER_NEXT[key] === 'save') saveRef.current?.focus();
-        else focus(NUMBER_NEXT[key]);
+        else focus(NUMBER_NEXT[key], true);
       }}
     />
   );
   const row = (label: string, htmlFor: string, ...children: React.ReactNode[]) => (
-    <div className="row" style={{ alignItems: 'center', gap: 6, marginBottom: 5 }}>
+    <div
+      className="row"
+      style={{
+        alignItems: 'center',
+        gap: 6,
+        marginBottom: 5,
+        gridColumn: 1,
+        gridRow: lineOf(htmlFor),
+      }}
+    >
       <label htmlFor={htmlFor} style={{ width: 106 }}>
         {label}
       </label>
@@ -565,6 +599,36 @@ export default function ItemMasterPage() {
     <label htmlFor={htmlFor} style={{ width, marginLeft: 18 }}>
       {label}
     </label>
+  );
+  /**
+   * A box the desktop draws beside another one but reaches late in its tab order (tab index 106-143, after Bag Weight). It
+   * comes late in the markup, so Tab, Shift+Tab and the Enter that moves on from a lookup follow the desktop's order, and
+   * the form's grid draws it on the row of the box it sits beside, at the right edge (U205).
+   */
+  const beside = (
+    onRowOf: string,
+    label: string,
+    htmlFor: string,
+    labelWidth: number,
+    control: React.ReactNode,
+  ) => (
+    <div
+      className="row"
+      style={{
+        position: 'absolute',
+        top: 0,
+        right: 0,
+        gridColumn: 1,
+        gridRow: lineOf(onRowOf),
+        alignItems: 'center',
+        gap: 6,
+      }}
+    >
+      <label htmlFor={htmlFor} style={{ width: labelWidth }}>
+        {label}
+      </label>
+      {control}
+    </div>
   );
   const readOnlyName = (label: string, value: string, width: number) => (
     <input aria-label={label} value={value} readOnly tabIndex={-1} style={{ width }} />
@@ -601,7 +665,17 @@ export default function ItemMasterPage() {
           alignItems: 'start',
         }}
       >
-        <div className="panel" style={{ gridArea: 'fields', minWidth: 600 }}>
+        <div
+          className="panel"
+          style={{
+            gridArea: 'fields',
+            minWidth: 600,
+            position: 'relative',
+            display: 'grid',
+            gridTemplateColumns: 'minmax(0, 1fr)',
+            alignContent: 'start',
+          }}
+        >
           {row(
             'Pr Code',
             'item-productCode',
@@ -690,15 +764,6 @@ export default function ItemMasterPage() {
               />
             ),
             <span key="n">{readOnlyName('Group Name', fields.groupName, 240)}</span>,
-            <span key="tl">{inline('Trade Type', 'item-tradeType', 74)}</span>,
-            <input
-              key="tt"
-              id="item-tradeType"
-              value={fields.tradeType}
-              maxLength={2}
-              style={{ width: 44 }}
-              onChange={(e) => set('tradeType', typed(e.target.value))}
-            />,
           )}
           {row(
             'Item Code',
@@ -713,15 +778,6 @@ export default function ItemMasterPage() {
               onChange={(e) => set('code', typed(e.target.value))}
               onBlur={codeFree}
               onKeyDown={onEnter('tagType', hasProduct)}
-            />,
-            <span key="il">{inline('Item Type', 'item-itType', 70)}</span>,
-            <input
-              key="it"
-              id="item-itType"
-              value={fields.itType}
-              maxLength={1}
-              style={{ width: 28 }}
-              onChange={(e) => set('itType', typed(e.target.value))}
             />,
             <input
               key="t"
@@ -764,17 +820,6 @@ export default function ItemMasterPage() {
               onChange={(e) => set('safe', typed(e.target.value))}
               onKeyDown={onEnter('hsn')}
             />,
-            <span key="sl">{inline('Stk Display', 'item-stockDisplay', 78)}</span>,
-            <select
-              key="sd"
-              id="item-stockDisplay"
-              value={fields.stockDisplay}
-              style={{ width: 70 }}
-              onChange={(e) => set('stockDisplay', e.target.value)}
-            >
-              <option value="Y">Yes</option>
-              <option value="N">No</option>
-            </select>,
           )}
           {row(
             'Hsn Code',
@@ -857,6 +902,48 @@ export default function ItemMasterPage() {
             </select>,
           )}
           {row('Bag Weight', 'item-bagWt', <span key="a">{numberBox('bagWt')}</span>)}
+          {/* Late in the tab order, as the desktop reaches them (tab index 106-143), drawn beside Item Code, Group and Safe Name. */}
+          {beside(
+            'item-code',
+            'Item Type',
+            'item-itType',
+            62,
+            <input
+              id="item-itType"
+              value={fields.itType}
+              maxLength={1}
+              style={{ width: 28 }}
+              onChange={(e) => set('itType', typed(e.target.value))}
+            />,
+          )}
+          {beside(
+            'item-groupCode',
+            'Trade Type',
+            'item-tradeType',
+            72,
+            <input
+              id="item-tradeType"
+              value={fields.tradeType}
+              maxLength={2}
+              style={{ width: 44 }}
+              onChange={(e) => set('tradeType', typed(e.target.value))}
+            />,
+          )}
+          {beside(
+            'item-safe',
+            'Stk Display',
+            'item-stockDisplay',
+            76,
+            <select
+              id="item-stockDisplay"
+              value={fields.stockDisplay}
+              style={{ width: 70 }}
+              onChange={(e) => set('stockDisplay', e.target.value)}
+            >
+              <option value="Y">Yes</option>
+              <option value="N">No</option>
+            </select>,
+          )}
           {/* The check boxes a company setting shows, as the desktop reaches them late in its tab order (tab index 142-143). */}
           {(settings.lotStock || settings.othItmWtRemove) && (
             <div

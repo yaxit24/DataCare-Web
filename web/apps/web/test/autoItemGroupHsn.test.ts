@@ -6,7 +6,7 @@ import { hsnAfterGroupPick } from '../app/(app)/masters/auto-item/groupHsn';
  * (MS_AUTO_ITEM.cs:3452-3458 against :3474-3490).
  */
 describe('AutoItem: the HSN a chosen group brings', () => {
-  it("a code typed in full leaves the HSN box as it was, whatever the case or spaces", () => {
+  it('a code typed in full leaves the HSN box as it was, whatever the case or spaces', () => {
     expect(hsnAfterGroupPick('K3G', 'K3G', '711319', '')).toBe('');
     expect(hsnAfterGroupPick(' k3g ', 'K3G', '711319', '')).toBe('');
     // Without Clear the box still holds the earlier group's HSN, as on the desktop.

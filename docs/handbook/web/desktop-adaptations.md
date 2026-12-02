@@ -372,6 +372,44 @@ WP-X2): a party picked from it counts as chosen from the help unless the box alr
 of the next party (the desktop reads a local database and has no such case) leaves the loaded party on the screen under
 its own code, so a Save cannot write one party's opening under another.
 
+## Party and Item masters: action bar, Item layout, copy under a new code (WP-M1G)
+
+- **Action bar (U131, U205, U208).** The desktop keeps Print, Save, Cancel, Delete and Exit together in `PnlBotam`, the
+  panel along the bottom of the form (Party `MS_ACCT.cs:5175-5185`, `:5551`; Item `MS_ITEM.cs:2268-2273`). The web Party
+  and Item forms are taller than a 1366x768 window, so the buttons sat below the fold. They are now the same fixed bar
+  as the Address master (`web/apps/web/app/(app)/masters/MasterActionBar.tsx`). On the Item master a double click on the
+  bar itself, not on a button, still shows the Item Wise Tag Value Update panel (`PnlBotam_DoubleClick`, `:3922-3934`).
+- **Item layout (U205).** The form spec draws Item Type beside Item Code, Trade Type beside the group name and Stk Display
+  beside Safe Name, but the desktop gives them tab indexes 106-143, after Bag Weight, so Tab and Enter skip them on the
+  way down the form. The web draws them on those rows, at the right edge of the form, which saves the extra row they
+  took under Bag Weight, and keeps them late in the markup, so Tab, Shift+Tab and Enter follow the desktop's order (Gr
+  Code to Item Code, Item Code to Tag Type, Safe Name to Hsn Code, Bag Weight to Item Type, Trade Type, Stk Display). Only
+  the picture differs: they sit at the right edge of their rows, not directly after the box. The two check boxes a
+  company setting shows (Lot Wise Stock, Oth Item Wt Less In Wh Sal) come after them and only when a setting shows them.
+- **Copy under a new code (U134).** `DISPLAY_DATA` makes only Product Code read-only (`:3043`), so the Item Code of an
+  opened item takes typing, and `BtnSave_Click` deletes the row of the code in the box and inserts one (`:3225-3263`): a
+  Save under another code writes a copy and leaves the old item. The web does the same with a `POST` and leaves the old
+  row untouched. The desktop's copy carries the opened item's `MAIN_USER` and the hidden columns `DISPLAY_DATA` read back
+  (`:2989`, `:3024`, `:3032`); the web's copy is a new item, so it takes the signed-in user and the hidden boxes' defaults
+  (`TAX_FREE_ITEM` N, `APP_ITEM` N, `EMP_COM_PRC` 0).
+- **Enter on an Item list row (U134).** The desktop's Enter puts the row's code in Product Code, runs `DISPLAY_DATA`
+  for the item named in the Item Code box (its `CLEAR_DATA` blanks the boxes first) and puts the cursor in Group
+  (`DGV_KeyDown`, `:3378-3383`); only a double click opens the row (`DGV_DoubleClick`, `:3390-3395`). The web does the
+  same: Enter on a row with the Item Code box blank clears the entry, and with a code in the box reads that item again.
+  This is not a difference; it replaces the earlier web rule that Enter opened the row.
+- **Refusal banners go with the next key (U132).** A desktop refusal is a modal `MsgBox` that the operator answers; the
+  web shows a banner above the form. The first key typed after it, other than a modifier, takes it away
+  (`web/apps/web/app/(app)/masters/refusal.ts`), so a corrected box is not left beside the old text. Success texts stay
+  until the next action.
+
+## Party Opening list (WP-M1G)
+
+The opening list is the desktop's grid (`MSG_AC`, `TR_AC_OPBL.cs:2327-2339`): Sr., AcGr, Account Name, Dr Balance and
+Cr Balance, with the account code as a hidden column (a click on a row still loads the party, `MSG_AC_DoubleClick`,
+`:3250-3256`). After the parties come a blank row, `Total :` and `Differenc :` (`:2392-2417`), the difference under the
+smaller side. An empty list shows one numbered row; the desktop's unbound row also puts a "0" in Account Name
+(`:2340`), which the web leaves blank.
+
 ## Address master: action bar
 
 The desktop keeps Save, Cancel, Delete, Exit and Print in `PnlBotam`, the panel along the bottom of the form

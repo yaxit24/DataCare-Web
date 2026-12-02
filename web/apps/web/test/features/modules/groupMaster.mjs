@@ -793,7 +793,7 @@ export const groupMaster = {
       'required.unknown-account-saved',
       'T06',
       'mutation',
-      "Save checks only that both account boxes are not blank (:1849-1853) and writes what they hold to SALE_AC and PURC_AC (:1857-1889): the Enter help is the only lookup, so a code typed past it with Tab is kept, with no second check and no message (B137, K5-11)",
+      'Save checks only that both account boxes are not blank (:1849-1853) and writes what they hold to SALE_AC and PURC_AC (:1857-1889): the Enter help is the only lookup, so a code typed past it with Tab is kept, with no second check and no message (B137, K5-11)',
       async (ctx) =>
         withMasters(ctx, async () => {
           const before = await allGroups(ctx);
@@ -819,7 +819,8 @@ export const groupMaster = {
           const after = await allGroups(ctx);
           assert.equal(after.length, before.length + 1);
           return {
-            observation: 'a sales account the master does not have was saved as typed, with no message',
+            observation:
+              'a sales account the master does not have was saved as typed, with no message',
             expected: { sale: 'GMBAD', purcac: 'GMPUR' },
             database: { row },
             downstream: { listed: (await listed(page)).some(([c]) => c === 'GM3') },
@@ -893,7 +894,8 @@ export const groupMaster = {
             trfr: 'N',
           });
           return {
-            observation: 'the saved group has 0 in every day-close, average and opening column and DATA_TRFR N',
+            observation:
+              'the saved group has 0 in every day-close, average and opening column and DATA_TRFR N',
             expected: row,
             database: { row },
             downstream: {},

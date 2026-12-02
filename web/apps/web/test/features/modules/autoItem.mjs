@@ -20,8 +20,11 @@ import { escLeavesWithNoFocus, SECOND_TENANT } from '../harness.mjs';
  *   (blank for a listed product, the user for an added row, CommPassAdd :1957-1976), STK_DISPLAY Y, DATA_TRFR N, flags N;
  *   existing items and N rows are untouched; "Data Are Saved."; the save needs the edit right once a group is shown.
  * - Print and Delete only check their rights in this mode (:2652-2659, :2927-2944).
+ * - The HSN code comes from the help only (:3452-3458): a group code typed in full and followed by Enter fills the name,
+ *   type and trade type and leaves the HSN box as it was, blank after Clear (:3474-3490), and Save copies the box (:2901);
+ *   the items made take the table's column defaults for what the grid never sets (B139, B200).
  * Web rules that differ on purpose (gap G232): one transaction; a code another group's item has and an added unknown
- * product are refused; a typed group code fills the HSN code too.
+ * product are refused; the HSN box can be typed in.
  */
 const as = (user, slot) => ({
   user,
@@ -225,6 +228,7 @@ export const autoItem = {
   defaultUser: as(USERS.admin.user),
   inputs: [
     'web/apps/web/app/(app)/masters/auto-item/page.tsx',
+    'web/apps/web/app/(app)/masters/auto-item/groupHsn.ts',
     'web/apps/web/lib/screenEscape.ts',
     'web/apps/api/src/modules/masters/autoItem.ts',
     'web/apps/api/src/routes/autoItem.ts',
@@ -283,7 +287,7 @@ export const autoItem = {
       'field.every-field',
       'T02',
       'mutation',
-      'BtnSave_Click (:2876-2923) writes CO_CODE, IT_CODE (product + group), IT_NAME, IT_TYPE, TAG_TYPE, TRAD_TYPE, PR_CODE, GR_CODE, SAFE_NAME MAIN, HSN_CODE, UNIT_NAME GMS, RATE_TYPE G, MIN_STK, MAIN_USER, STK_DISPLAY Y, DATA_TRFR N and the flags N for each Y row',
+      'BtnSave_Click (:2876-2923) writes CO_CODE, IT_CODE (product + group), IT_NAME, IT_TYPE, TAG_TYPE, TRAD_TYPE, PR_CODE, GR_CODE, SAFE_NAME MAIN, HSN_CODE (the box: blank after a group typed in full, :3474-3490, B139), UNIT_NAME GMS, RATE_TYPE G, MIN_STK, MAIN_USER, STK_DISPLAY Y, DATA_TRFR N and the flags N for each Y row',
       async (ctx) =>
         withMasters(ctx, async () => {
           const { page } = await ctx.session();
@@ -302,7 +306,8 @@ export const autoItem = {
             trade: 'GO',
             gr: 'AIG',
             safe: 'MAIN',
-            hsn: '7113',
+            // The group was typed in full, so its HSN box was never filled (B139): Save copies the blank box.
+            hsn: '',
             unit: 'GMS',
             rate: 'G',
             main: '',
@@ -322,6 +327,66 @@ export const autoItem = {
             expected: rows,
             database: { rows },
             downstream: { created: ['A1AIG', 'A3AIG'] },
+          };
+        }),
+    ),
+    C(
+      'create.desktop-column-defaults',
+      'T07',
+      'mutation',
+      "The DataRow names 20 columns (:2892-2912) and SQL Server fills the other columns of ITEM_MAST from its default constraints (01_Schema.sql:353, :1748-1815): the averages, the opening touch and fine, the other rates and the pieces 0, BULK_SALE 'Y', OTH_RATE_TYPE 'W' and the flags 'N'; an item made by AutoItem differs from the desktop's row in MAIN_USER and the code only (B200, C5-17)",
+      async (ctx) =>
+        withMasters(ctx, async () => {
+          const { page } = await ctx.session();
+          await openScreen(page);
+          await chooseGroup(page, 'AIG');
+          await mark(page, 'A1', 'Y', 4);
+          const response = await save(page);
+          assert.equal(response.status(), 200, await response.text());
+          await saved(page);
+          const [row] = await ctx.rows(
+            `SELECT "BULK_SALE" bulk,"OTH_RATE_TYPE" othtype,"ITM_WITH_LOT_STK" lot,"IT_TOUCH"::float it_touch,
+                    "IT_WEST"::float it_west,"OTHER_RATE"::float other_rate,"AVG_TOUCH"::float avg_touch,
+                    "AVG_FINE"::float avg_fine,"AVG_NWT"::float avg_nwt,"AVG_RATE"::float avg_rate,
+                    "OP_TOUCH"::float op_touch,"OP_FINE"::float op_fine,"CON_PRC"::float con,"DISC_PRC"::float disc,
+                    "ITEM_RATE"::float item_rate,"LBR_PRC"::float lbr,"IT_LBR_RATE"::float lbr_rate,"OTH_RATE"::float oth,
+                    "IT_BAG_WT"::float bag,"IT_GHT_PRC"::float ght,"MRP_DISC_PRC"::float mrp_disc,"TOT_PCS"::float tot_pcs,
+                    "PCS_RATE"::float pcs_rate,"OTH_DETL_POSTING" othpost,"DATA_TRFR" trfr
+               FROM "ITEM_MAST" WHERE tenant_id=$1 AND "IT_CODE"='A1AIG'`,
+          );
+          assert.deepEqual(row, {
+            bulk: 'Y',
+            othtype: 'W',
+            lot: 'N',
+            it_touch: 0,
+            it_west: 0,
+            other_rate: 0,
+            avg_touch: 0,
+            avg_fine: 0,
+            avg_nwt: 0,
+            avg_rate: 0,
+            op_touch: 0,
+            op_fine: 0,
+            con: 0,
+            disc: 0,
+            item_rate: 0,
+            lbr: 0,
+            lbr_rate: 0,
+            oth: 0,
+            bag: 0,
+            ght: 0,
+            mrp_disc: 0,
+            tot_pcs: 0,
+            pcs_rate: 0,
+            othpost: 'N',
+            trfr: 'N',
+          });
+          return {
+            observation:
+              "the made item has 0 in every average, opening and rate column, BULK_SALE 'Y' and OTH_RATE_TYPE 'W'",
+            expected: row,
+            database: { row },
+            downstream: { created: ['A1AIG'] },
           };
         }),
     ),
@@ -477,6 +542,86 @@ export const autoItem = {
           return {
             observation: `help of ${codes.length} groups (${headers.join(', ')}); AIS taken from it`,
             expected: { boxes },
+          };
+        }),
+    ),
+    C(
+      'lookup.exact-code-keeps-hsn-blank',
+      'T04',
+      'mutation',
+      "tGrCode_KeyDown assigns the HSN box from the help's row only (:3452-3458); a group code typed in full and followed by Enter fills the name, type and trade type and never assigns it (:3474-3490), so the box keeps what it held, blank after Clear, and Save copies the box into every item it makes (:2901) (B139, K5-13)",
+      async (ctx) =>
+        withMasters(ctx, async () => {
+          const { page } = await ctx.session();
+          await openScreen(page);
+          const boxes = async () => ({
+            code: await label(page, 'Group Code').inputValue(),
+            name: await label(page, 'Group Name').inputValue(),
+            type: await label(page, 'Group Type').inputValue(),
+            trade: await label(page, 'Trade Type').inputValue(),
+            hsn: await label(page, 'Hsn Code').inputValue(),
+          });
+          // The code typed in full: name, type and trade type fill; the HSN box stays blank (the group's HSN is 7113).
+          await chooseGroup(page, 'AIG');
+          const typedInFull = await boxes();
+          assert.deepEqual(typedInFull, {
+            code: 'AIG',
+            name: 'E2E AUTO GOLD',
+            type: 'G',
+            trade: 'GO',
+            hsn: '',
+          });
+          // Clear, then the help: the row picked from it brings the group's HSN (7114).
+          await Promise.all([
+            page.waitForResponse((r) => isApi(r, 'GET', API)),
+            button(page, 'Cancel').click(),
+          ]);
+          await page.waitForFunction(
+            () => document.activeElement?.getAttribute('aria-label') === 'Group Code',
+          );
+          assert.equal(await label(page, 'Hsn Code').inputValue(), '', 'blank after Clear');
+          const box = label(page, 'Group Code');
+          await box.focus();
+          await page.keyboard.type('E2E AUTO S');
+          await box.locator('xpath=..').getByText('AIS', { exact: true }).waitFor();
+          await Promise.all([
+            page.waitForResponse(
+              (r) => isApi(r, 'GET', API) && new URL(r.url()).searchParams.get('grCode') === 'AIS',
+            ),
+            box.press('Enter'),
+          ]);
+          await page.waitForFunction(
+            () => document.activeElement?.getAttribute('aria-label') === 'Y/N row 1',
+          );
+          const fromHelp = await boxes();
+          assert.deepEqual(fromHelp, {
+            code: 'AIS',
+            name: 'E2E AUTO SILVER',
+            type: 'S',
+            trade: 'SL',
+            hsn: '7114',
+          });
+          // Another group typed in full afterwards: the HSN box keeps the 7114 the help brought, it is not the group's 7113.
+          await chooseGroup(page, 'AIG');
+          const typedAfterHelp = await boxes();
+          assert.deepEqual(typedAfterHelp, {
+            code: 'AIG',
+            name: 'E2E AUTO GOLD',
+            type: 'G',
+            trade: 'GO',
+            hsn: '7114',
+          });
+          await mark(page, 'A1', 'Y', 2);
+          const response = await save(page);
+          assert.equal(response.status(), 200, await response.text());
+          await saved(page);
+          const made = (await madeItems(ctx)).map((r) => [r.code, r.gr, r.hsn]);
+          assert.deepEqual(made, [['A1AIG', 'AIG', '7114']]);
+          return {
+            observation: `typed in full ${JSON.stringify(typedInFull)}; from the help ${JSON.stringify(fromHelp)}; typed after it ${JSON.stringify(typedAfterHelp)}; the item made has HSN ${made[0][2]}`,
+            expected: { typedInFull, fromHelp, typedAfterHelp, made },
+            database: { made },
+            downstream: { hsnOfItem: made[0][2] },
           };
         }),
     ),

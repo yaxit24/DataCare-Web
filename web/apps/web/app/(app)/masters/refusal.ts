@@ -4,7 +4,15 @@ import type { KeyboardEvent } from 'react';
 export type MasterMessage = { kind: 'ok' | 'err'; text: string } | null;
 
 /** Keys that only hold a modifier down: they are not the operator going on. */
-const MODIFIER_KEYS = new Set(['Shift', 'Control', 'Alt', 'AltGraph', 'Meta', 'CapsLock', 'NumLock']);
+const MODIFIER_KEYS = new Set([
+  'Shift',
+  'Control',
+  'Alt',
+  'AltGraph',
+  'Meta',
+  'CapsLock',
+  'NumLock',
+]);
 
 /**
  * A refusal is dismissed by the next key the operator presses (U132).

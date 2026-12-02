@@ -21,7 +21,8 @@ import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
  */
 const enabled = process.env.RUN_DB_INTEGRITY_TESTS === '1';
 const tenant = 'masters-desktop-defaults';
-const otherTenant = 'masters-desktop-defaults-other';
+// tenant_id is varchar(24).
+const otherTenant = 'masters-defaults-other';
 const MIGRATION = '20261202100000_masters_desktop_column_defaults';
 const sql = readFileSync(
   new URL(`../../../packages/db/prisma/migrations/${MIGRATION}/migration.sql`, import.meta.url),
@@ -90,7 +91,10 @@ const DEFAULTS: Record<string, Record<string, number | string>> = {
 };
 
 /** How to make one row of each table whose key is `n`, and how to find it again. */
-const ROW: Record<string, { columns: string; values: (n: number) => string; match: (n: number) => string }> = {
+const ROW: Record<
+  string,
+  { columns: string; values: (n: number) => string; match: (n: number) => string }
+> = {
   GROUP_MAST: {
     columns: '"GR_CODE"',
     values: (n) => `'B2${n}'`,
@@ -122,7 +126,10 @@ const insertRow = (table: string, n: number) =>
   `INSERT INTO "${table}"(tenant_id,${ROW[table]!.columns}) VALUES ($1,${ROW[table]!.values(n)})`;
 const setNulls = (table: string, n: number, keep?: string) =>
   `UPDATE "${table}" SET ${columnsOf(table)
-    .map((c) => `"${c}"=${c === keep ? (typeof DEFAULTS[table]![c] === 'string' ? `'K'` : '7.25') : 'NULL'}`)
+    .map(
+      (c) =>
+        `"${c}"=${c === keep ? (typeof DEFAULTS[table]![c] === 'string' ? `'K'` : '7.25') : 'NULL'}`,
+    )
     .join(',')} WHERE tenant_id=$1 AND ${ROW[table]!.match(n)}`;
 const readRow = (table: string, n: number) =>
   `SELECT ${columnsOf(table)
@@ -137,79 +144,83 @@ const plain = (row: Record<string, unknown>, table: string) =>
     ]),
   );
 
-(enabled ? describe : describe.skip)('B200 the master tables take the desktop column defaults', () => {
-  let owner: PrismaClient;
-  const query = <T>(text: string, ...params: unknown[]) =>
-    owner.$queryRawUnsafe(text, ...params) as Promise<T>;
-  const exec = (text: string, ...params: unknown[]) => owner.$executeRawUnsafe(text, ...params);
-  const wipe = async () => {
-    for (const table of Object.keys(DEFAULTS))
-      await exec(`DELETE FROM "${table}" WHERE tenant_id IN ($1,$2)`, tenant, otherTenant);
-  };
+(enabled ? describe : describe.skip)(
+  'B200 the master tables take the desktop column defaults',
+  () => {
+    let owner: PrismaClient;
+    const query = <T>(text: string, ...params: unknown[]) =>
+      owner.$queryRawUnsafe(text, ...params) as Promise<T>;
+    const exec = (text: string, ...params: unknown[]) => owner.$executeRawUnsafe(text, ...params);
+    const wipe = async () => {
+      for (const table of Object.keys(DEFAULTS))
+        await exec(`DELETE FROM "${table}" WHERE tenant_id IN ($1,$2)`, tenant, otherTenant);
+    };
 
-  beforeAll(async () => {
-    assertIsolatedTestDatabase();
-    owner = new PrismaClient({ datasources: { db: { url: process.env.MIGRATE_DATABASE_URL } } });
-    await wipe();
-  });
-  afterAll(async () => {
-    if (owner) {
+    beforeAll(async () => {
+      assertIsolatedTestDatabase();
+      owner = new PrismaClient({ datasources: { db: { url: process.env.MIGRATE_DATABASE_URL } } });
       await wipe();
-      await owner.$disconnect();
-    }
-  });
-
-  it('is one migration: a default for every column of every table, then a backfill of the rows already there', () => {
-    for (const table of Object.keys(DEFAULTS)) {
-      expect(sql, table).toContain(`ALTER TABLE "${table}"`);
-      for (const column of columnsOf(table)) expect(sql, `${table}.${column}`).toContain(`"${column}"`);
-    }
-    expect(backfills.map((b) => b.table).sort()).toEqual(Object.keys(DEFAULTS).sort());
-    // The migration role must see every tenant despite forced row-level security (the precedent of 20261126120000).
-    expect(sql).toMatch(/rolsuper OR rolbypassrls/);
-    expect(sql).toContain('SET LOCAL row_security=off');
-  });
-
-  it("an INSERT that names only the key gets each column's desktop default", async () => {
-    for (const table of Object.keys(DEFAULTS)) {
-      await exec(insertRow(table, 0), tenant);
-      const [row] = await query<Array<Record<string, unknown>>>(readRow(table, 0), tenant);
-      expect(plain(row!, table), table).toEqual(DEFAULTS[table]);
-    }
-  });
-
-  it('backfills the NULLs of the rows already there, in every tenant, and keeps each value that is set', async () => {
-    await wipe();
-    for (const table of Object.keys(DEFAULTS)) {
-      // Rows the web wrote before the defaults existed: every listed column NULL, in two tenants.
-      for (const [who, n] of [
-        [tenant, 1],
-        [otherTenant, 2],
-      ] as const) {
-        await exec(insertRow(table, n), who);
-        await exec(setNulls(table, n), who);
+    });
+    afterAll(async () => {
+      if (owner) {
+        await wipe();
+        await owner.$disconnect();
       }
-      // A row with one real value (an operator's or an import's): it must survive the backfill.
-      await exec(insertRow(table, 3), tenant);
-      await exec(setNulls(table, 3, columnsOf(table)[0]), tenant);
-    }
-    for (const { statement } of backfills) await exec(statement);
-    for (const table of Object.keys(DEFAULTS)) {
-      for (const [who, n] of [
-        [tenant, 1],
-        [otherTenant, 2],
-      ] as const) {
-        const [row] = await query<Array<Record<string, unknown>>>(readRow(table, n), who);
-        expect(plain(row!, table), `${table} of ${who}`).toEqual(DEFAULTS[table]);
+    });
+
+    it('is one migration: a default for every column of every table, then a backfill of the rows already there', () => {
+      for (const table of Object.keys(DEFAULTS)) {
+        expect(sql, table).toContain(`ALTER TABLE "${table}"`);
+        for (const column of columnsOf(table))
+          expect(sql, `${table}.${column}`).toContain(`"${column}"`);
       }
-      const [kept] = await query<Array<Record<string, unknown>>>(readRow(table, 3), tenant);
-      const first = columnsOf(table)[0]!;
-      expect(plain(kept!, table), `${table} keeps ${first}`).toEqual({
-        ...DEFAULTS[table],
-        [first]: typeof DEFAULTS[table]![first] === 'string' ? 'K' : 7.25,
-      });
-    }
-    // A second run finds nothing to change.
-    for (const { statement } of backfills) expect(await exec(statement)).toBe(0);
-  });
-});
+      expect(backfills.map((b) => b.table).sort()).toEqual(Object.keys(DEFAULTS).sort());
+      // The migration role must see every tenant despite forced row-level security (the precedent of 20261126120000).
+      expect(sql).toMatch(/rolsuper OR rolbypassrls/);
+      expect(sql).toContain('SET LOCAL row_security=off');
+    });
+
+    it("an INSERT that names only the key gets each column's desktop default", async () => {
+      for (const table of Object.keys(DEFAULTS)) {
+        await exec(insertRow(table, 0), tenant);
+        const [row] = await query<Array<Record<string, unknown>>>(readRow(table, 0), tenant);
+        expect(plain(row!, table), table).toEqual(DEFAULTS[table]);
+      }
+    });
+
+    it('backfills the NULLs of the rows already there, in every tenant, and keeps each value that is set', async () => {
+      await wipe();
+      for (const table of Object.keys(DEFAULTS)) {
+        // Rows the web wrote before the defaults existed: every listed column NULL, in two tenants.
+        for (const [who, n] of [
+          [tenant, 1],
+          [otherTenant, 2],
+        ] as const) {
+          await exec(insertRow(table, n), who);
+          await exec(setNulls(table, n), who);
+        }
+        // A row with one real value (an operator's or an import's): it must survive the backfill.
+        await exec(insertRow(table, 3), tenant);
+        await exec(setNulls(table, 3, columnsOf(table)[0]), tenant);
+      }
+      for (const { statement } of backfills) await exec(statement);
+      for (const table of Object.keys(DEFAULTS)) {
+        for (const [who, n] of [
+          [tenant, 1],
+          [otherTenant, 2],
+        ] as const) {
+          const [row] = await query<Array<Record<string, unknown>>>(readRow(table, n), who);
+          expect(plain(row!, table), `${table} of ${who}`).toEqual(DEFAULTS[table]);
+        }
+        const [kept] = await query<Array<Record<string, unknown>>>(readRow(table, 3), tenant);
+        const first = columnsOf(table)[0]!;
+        expect(plain(kept!, table), `${table} keeps ${first}`).toEqual({
+          ...DEFAULTS[table],
+          [first]: typeof DEFAULTS[table]![first] === 'string' ? 'K' : 7.25,
+        });
+      }
+      // A second run finds nothing to change.
+      for (const { statement } of backfills) expect(await exec(statement)).toBe(0);
+    });
+  },
+);

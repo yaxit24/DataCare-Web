@@ -7,7 +7,10 @@ const read = (file: string) =>
 const page = read('page.tsx');
 const bar = read('AddressActionBar.tsx');
 // The masters' shared bar (Party and Item use it too): the buttons come from the shell list there.
-const shared = readFileSync(join(__dirname, '..', 'app/(app)/masters', 'MasterActionBar.tsx'), 'utf8');
+const shared = readFileSync(
+  join(__dirname, '..', 'app/(app)/masters', 'MasterActionBar.tsx'),
+  'utf8',
+);
 
 /**
  * The Address master's action bar (U111; MS_ADD_MAST.cs:2960-3018, PnlBotam). The five buttons come from the shell's one
@@ -16,7 +19,7 @@ const shared = readFileSync(join(__dirname, '..', 'app/(app)/masters', 'MasterAc
  * (engineering-standards §9).
  */
 describe('Address master page: the action bar is rendered from the shell list', () => {
-  it('maps VOUCHER_ACTION_BAR into the five buttons, in the masters\' shared component', () => {
+  it("maps VOUCHER_ACTION_BAR into the five buttons, in the masters' shared component", () => {
     expect(page).toContain("from './AddressActionBar'");
     expect(bar).toContain("from '../MasterActionBar'");
     expect(shared).toContain("from '../../../lib/voucherMnemonics'");
