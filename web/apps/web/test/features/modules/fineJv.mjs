@@ -39,6 +39,7 @@ import {
 } from './fineJvShared.mjs';
 import { screenCases } from './fineJvScreen.mjs';
 import { headerCases } from './fineJvHeader.mjs';
+import { FINE_JV_INPUTS } from './fineJvInputs.mjs';
 
 /**
  * Feature: ExtraTran → Fine Jv Entry (desktop TR_CONTRA in FINE JV mode, web /txn/fine-jv).
@@ -60,33 +61,7 @@ export const fineJv = {
   feature: 'fine-jv',
   title: 'ExtraTran → Fine Jv Entry (TR_CONTRA, FINE JV)',
   defaultUser: as(USERS.admin.user),
-  inputs: [
-    'web/apps/web/test/features/faults.mjs',
-    'web/apps/api/src/modules/vouchers/version.ts',
-    'web/apps/web/app/(app)/txn/fine-jv/page.tsx',
-    'web/apps/api/src/modules/finance/fineJv.ts',
-    'web/apps/api/src/modules/finance/contraVoucher.ts',
-    'web/apps/api/src/modules/finance/journal.ts',
-    'web/apps/api/src/routes/fineJv.ts',
-    'web/apps/api/src/routes/txn.ts',
-    'web/apps/api/src/modules/finance/acBalance.ts',
-    'web/apps/api/src/modules/finance/fineJvList.ts',
-    'web/apps/api/src/modules/vouchers/list.ts',
-    'web/apps/web/components/AcBalanceLabel.tsx',
-    'web/apps/web/components/FineJvF1List.tsx',
-    'web/apps/web/lib/acBalance.ts',
-    'web/apps/web/lib/contraKeys.ts',
-    'web/apps/web/test/features/fixtures/catalogue.mjs',
-    'web/apps/web/test/features/modules/fineJv.mjs',
-    'web/apps/web/lib/fineJvList.ts',
-    'web/apps/web/test/features/fixtures/legacyVouchers.mjs',
-    'web/apps/web/test/features/modules/fineJvScreen.mjs',
-    'web/apps/web/test/features/modules/fineJvShared.mjs',
-    'web/apps/web/test/features/modules/fineJvHeader.mjs',
-    'web/apps/web/components/VoucherStepButtons.tsx',
-    'web/apps/web/components/VoucherClock.tsx',
-    'web/apps/web/lib/voucherClock.ts',
-  ],
+  inputs: FINE_JV_INPUTS,
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: { companySettings: 'catalogue defaults; no setting is changed' },
   cases: [

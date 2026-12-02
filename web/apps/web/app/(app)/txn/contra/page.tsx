@@ -7,12 +7,12 @@ import { BookSelect } from '../../../../components/BookSelect';
 import { LookupPicker } from '../../../../components/LookupPicker';
 import { VoucherList } from '../../../../components/VoucherList';
 import { useVoucherNumberKeys, VoucherNumberNote } from '../../../../components/VoucherNumberKeys';
-import { VoucherStepButtons } from '../../../../components/VoucherStepButtons';
-import { useVoucherClock, VoucherClockBoxes } from '../../../../components/VoucherClock';
+import { ContraStepButtons } from '../../../../components/ContraStepButtons';
+import { useContraClock, ContraClockBoxes } from '../../../../components/ContraClock';
 import { AcBalanceLabel } from '../../../../components/AcBalanceLabel';
 import { todayLocal } from '../../../../lib/localDate';
 import { focusLabel, rowOfFocus } from '../../../../lib/gridFocus';
-import { contraTyped } from '../../../../lib/contraKeys';
+import { contraTyped, plainEnter } from '../../../../lib/contraKeys';
 
 /** Desktop "Contra Entry" opens with `CurBookHelp("CONTRA")` (MDI_FORM.cs:8100-8111). */
 const CONTRA_MAIN_BOOKS = ['CONTRA'];
@@ -52,7 +52,7 @@ export default function ContraPage() {
   const [firstSide, setFirstSide] = useState<Side>('DR');
   const [rows, setRows] = useState<Row[]>([blankRow(), blankRow()]);
   const [vchDate, setVchDate] = useState(todayLocal());
-  const { time, setTime, restart: restartClock } = useVoucherClock();
+  const { time, restart: restartClock, show: showClock } = useContraClock('/contra/clock');
   const [empCode, setEmpCode] = useState('');
   const [empName, setEmpName] = useState('');
   const [res, setRes] = useState<{ vchNo: number } | null>(null);
@@ -132,8 +132,8 @@ export default function ContraPage() {
       setEmpCode(String(d.empCode ?? ''));
       setEmpName('');
       setVchDate(toIsoDate(d.vchDate ?? todayLocal()));
-      // The label reads the balance before the saved entry time, not before now.
-      if (d.vchTime) setTime(String(d.vchTime));
+      // The box shows the clock the voucher was saved with (:2447-2449), and the label reads the balance before it.
+      showClock(String(d.vchTime ?? ''));
       setTouched(false);
       setF1(null);
       return true;
@@ -193,7 +193,8 @@ export default function ContraPage() {
         coBook,
         vchDate,
         empCode: empCode.trim() || undefined,
-        ...(loadedVch ? { expectedVersion: version } : {}),
+        // A create stores the clock its form opened with (VCH_TIME = date + mTime, :2800-2801); an edit keeps the saved one.
+        ...(loadedVch ? { expectedVersion: version } : time ? { vchTime: time } : {}),
         lines: rows.map((r, i) => ({
           crdr: sideOf(firstSide, i),
           acCode: r.acCode.trim(),
@@ -260,7 +261,7 @@ export default function ContraPage() {
       blankRowAt(i);
       return;
     }
-    if (e.key !== 'Enter') return;
+    if (!plainEnter(e)) return;
     e.preventDefault();
     if (n(rows[i]!.amount) === 0) return;
     if (i === rows.length - 1) addRow();
@@ -313,13 +314,13 @@ export default function ContraPage() {
                   // mVchDate_KeyDown (TR_CONTRA.cs:3247-3281; U212): Enter completes the date and then enters grid row 1,
                   // column 1, the Cr/Dr cell. Day, Time and Employee are not on the way (Esc goes to Employee). A date the
                   // box cannot read keeps the cursor here (DC_Main.SetDate sets RongDate, :3267-3269).
-                  if (e.key !== 'Enter' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+                  if (!plainEnter(e)) return;
                   e.preventDefault();
                   if (vchDate) focusLabel('Dr/Cr row 1');
                 }}
               />
             </div>
-            <VoucherClockBoxes time={time} date={vchDate} />
+            <ContraClockBoxes time={time} date={vchDate} />
             <div className="field" style={{ flex: 2 }}>
               <label>Employee</label>
               <LookupPicker
@@ -398,7 +399,7 @@ export default function ContraPage() {
                           }}
                           onKeyDown={(e) => {
                             // Cr/Dr is a cell of the desktop grid: Enter goes on to AcCode (TR_CONTRA.cs:2032-2075; U212).
-                            if (e.key !== 'Enter') return;
+                            if (!plainEnter(e)) return;
                             e.preventDefault();
                             focusLabel('Account row 1');
                           }}
@@ -492,7 +493,7 @@ export default function ContraPage() {
             </tfoot>
           </table>
           <div className="toolbar" style={{ marginTop: 10 }}>
-            <VoucherStepButtons numberBox={vchNoRef} disabled={busy} />
+            <ContraStepButtons numberBox={vchNoRef} disabled={busy} />
             <button type="button" className="ghost" onClick={addRow}>
               + Add line
             </button>

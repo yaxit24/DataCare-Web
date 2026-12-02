@@ -4,6 +4,7 @@ import {
   todayLocal,
   C,
   label,
+  isApi,
   openFineJv,
   fillGrid,
   twoRows,
@@ -12,7 +13,10 @@ import {
   load,
   enterTo,
   focusedName,
+  sourceRows,
+  ledgerRows,
 } from './fineJvShared.mjs';
+import { clockAfter, clockGap, shopClock, shownClock, storedStamps } from './contraClockChecks.mjs';
 
 /** The weekday of an ISO date, worked out here and not by the screen's own code. */
 const weekdayName = (iso) =>
@@ -25,7 +29,8 @@ const yearStart = async (ctx) =>
   (
     await ctx.rows(
       `SELECT left("OP_DATE"::text,10) op FROM "YEAR_MAST"
-        WHERE tenant_id=$1 AND "CO_CODE"='01' ORDER BY "OP_DATE" DESC LIMIT 1`,
+        WHERE tenant_id=$1 AND "CO_CODE"=$2 ORDER BY "OP_DATE" DESC LIMIT 1`,
+      '01',
     )
   )[0].op;
 
@@ -36,26 +41,27 @@ const addDay = (iso) => {
 };
 
 /**
- * The header boxes and the voucher buttons of TR_CONTRA in FINE JV mode that the Win(2) desktop side-by-side run found
- * missing on the web (U216, U214). Appended to the module after every earlier case, so the voucher numbers they used
- * stay what they were.
+ * The header boxes, the voucher buttons and the keys of TR_CONTRA in FINE JV mode that the Win(2) desktop side-by-side
+ * run found missing or different on the web (U216, U214, U212). Appended to the module after every earlier case, so the
+ * voucher numbers they used stay what they were.
  */
 export const headerCases = [
   C(
     'entry.time-and-day-boxes',
     'T01',
     'mutation',
-    'TR_CONTRA.cs:1126-1143 draws mTime and mDay, read-only with TabIndex 1132 and 1133, beside Vch Date; CLEAR_DATA fills them with Now as HH:mm:ss and Format(date, "dddd") (:2368-2369); a reopened voucher shows its saved clock (:2448-2449); Save stamps VCH_TIME with the Vch Date and the clock (:2801, :2869) (U216). At 1366x768.',
+    'TR_CONTRA.cs:1126-1143 draws mTime and mDay, read-only with TabIndex 1132 and 1133, beside Vch Date; CLEAR_DATA fills them with Now as HH:mm:ss and Format(date, "dddd") (:2368-2369); Save writes VCH_TIME = mVchDate + " " + mTime on every row (:2800-2801, :2868-2869) and the ledger legs copy it, so the clock shown is the clock stored; a reopened voucher shows its saved clock (:2448-2449) and an edit writes it back (U216, review of PR 391). At 1366x768.',
     async (ctx) => {
       const { page } = await ctx.session();
       await page.setViewportSize({ width: 1366, height: 768 });
-      // The browser clock is fixed (as huid-report's default-date case does), so the time the screen shows is known.
-      const clockAt = (time) => new Date(`${todayLocal()}T${time}`);
-      await page.clock.setFixedTime(clockAt('10:15:20'));
       await openFineJv(page);
       const time = label(page, 'Time');
       const day = label(page, 'Day');
-      assert.equal(await time.inputValue(), '10:15:20', 'Now, as HH:mm:ss');
+      const shown = await shownClock(page);
+      assert.ok(
+        clockGap(shown, await shopClock(ctx)) <= 60,
+        `Time shows the shop's clock now: ${shown}`,
+      );
       assert.equal(await day.inputValue(), weekdayName(todayLocal()));
       for (const box of [time, day]) {
         assert.equal(await box.isEditable(), false, 'read-only');
@@ -87,34 +93,40 @@ export const headerCases = [
       );
       assert.equal(overflow, false, 'no horizontal overflow at 1366x768');
       await ctx.shot(page, 'header');
-      // A save stamps VCH_TIME with the voucher date and a clock; the next blank voucher shows a fresh clock.
       await fillGrid(page, twoRows({ fine: '3.5' }));
-      await page.clock.setFixedTime(clockAt('11:30:40'));
+      // The save comes well after the form opened, so a clock taken at the save would differ from the one shown.
+      await page.waitForTimeout(2_200);
       const response = await save(page);
       assert.equal(response.status(), 201, await response.text());
       const vchNo = String((await response.json()).vchNo).padStart(5, '0');
       await page.getByText(`Posted — Fine JV #${Number(vchNo)}`, { exact: true }).waitFor();
-      assert.equal(await time.inputValue(), '11:30:40', 'a new voucher starts on the clock of now');
-      const stamped = await ctx.rows(
-        `SELECT DISTINCT "VCH_DATE"::date::text d, to_char("VCH_TIME",'YYYY-MM-DD') td,
-                to_char("VCH_TIME",'HH24:MI:SS') tt
-           FROM "CONTRA_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
-        vchNo,
-      );
-      assert.equal(stamped.length, 1, JSON.stringify(stamped));
-      assert.equal(stamped[0].d, dated);
-      assert.equal(stamped[0].td, dated, 'VCH_TIME is the voucher date with a clock');
-      assert.notEqual(stamped[0].tt, '00:00:00');
+      // VCH_TIME is the voucher date and the clock the box showed; the ledger legs copy it.
+      const stamps = await storedStamps(ctx, BOOK, vchNo);
+      assert.deepEqual(stamps, { source: [`${dated} ${shown}`], ledger: [`${dated} ${shown}`] });
+      // The blank form that follows asks again: the next voucher has a clock of its own.
+      const next = await clockAfter(page, shown);
+      assert.ok(clockGap(next, shown) >= 2, `a new clock for the next voucher: ${shown}, ${next}`);
       // Reopened, the voucher shows the clock it was saved with and the weekday of its date.
       await openFineJv(page);
       await load(page, vchNo);
-      assert.equal(await time.inputValue(), stamped[0].tt);
+      assert.equal(await time.inputValue(), shown, 'the reopened voucher shows its saved clock');
       assert.equal(await day.inputValue(), weekdayName(dated));
+      // An edit keeps that clock: the page names none, and the stored one stays.
+      await label(page, 'It Desc row 1').fill('clock kept');
+      const edited = await save(page, 'PUT');
+      assert.equal(edited.status(), 200, await edited.text());
+      assert.deepEqual(await storedStamps(ctx, BOOK, vchNo), stamps, 'an edit keeps the clock');
+      assert.equal(await time.inputValue(), shown);
       return {
-        observation: `Time 10:15:20 and ${weekdayName(todayLocal())} on open; the weekday followed ${opening} and ${dated}; voucher ${vchNo} saved with VCH_TIME ${dated} ${stamped[0].tt}, shown again on reopening; a new blank voucher showed 11:30:40`,
-        expected: 'read-only Time and Day beside Vch Date; VCH_TIME = date + clock',
-        database: { stamped },
-        downstream: { reopenedTime: await time.inputValue(), reopenedDay: await day.inputValue() },
+        observation: `Time ${shown} and ${weekdayName(todayLocal())} on open; the weekday followed ${opening} and ${dated}; voucher ${vchNo} saved 2 s or more later with VCH_TIME and ENTRY_TIME ${dated} ${shown}; the next blank voucher showed ${next}; reopened it showed ${shown}; an edit kept it`,
+        expected:
+          'read-only Time and Day beside Vch Date; the clock shown is the clock stored (VCH_TIME = date + clock)',
+        database: { stamps },
+        downstream: {
+          reopenedTime: await time.inputValue(),
+          reopenedDay: await day.inputValue(),
+          afterEdit: await storedStamps(ctx, BOOK, vchNo),
+        },
       };
     },
   ),
@@ -167,6 +179,55 @@ export const headerCases = [
       return {
         observation: `< to ${second}, < to ${first}, > to ${second}, > to the new number, > again "Last Record..."`,
         expected: 'the buttons walk the saved vouchers as Down and Up do',
+      };
+    },
+  ),
+  C(
+    'keyboard.ctrl-enter-still-submits',
+    'T17',
+    'mutation',
+    'The shell saves a form on Ctrl+Enter and Cmd+Enter from any control (KeyboardNav). The keys of TR_CONTRA that move the cursor on Enter (cboItemTyp_KeyDown :3419-3429; the grid :2032-2075) take only a plain Enter, so the chord still saves from Item Type, the Cr/Dr cell and a fine cell (U212, review of PR 391). At 1366x768.',
+    async (ctx) => {
+      const { page } = await ctx.session();
+      await page.setViewportSize({ width: 1366, height: 768 });
+      const saved = [];
+      for (const [from, chord, fine] of [
+        ['Item Type', 'Control+Enter', '1.5'],
+        ['Cr/Dr row 1', 'Meta+Enter', '2.5'],
+        ['Fine row 1', 'Control+Enter', '3.5'],
+      ]) {
+        await openFineJv(page);
+        await fillGrid(page, twoRows({ fine }));
+        await label(page, from).focus();
+        const [response] = await Promise.all([
+          page.waitForResponse((r) => isApi(r, 'POST', '/fine-jv')),
+          page.keyboard.press(chord),
+        ]);
+        assert.equal(response.status(), 201, `${chord} in ${from}: ${await response.text()}`);
+        const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+        saved.push({ from, chord, fine, vchNo });
+      }
+      const rows = {};
+      for (const { vchNo, fine, from } of saved) {
+        rows[vchNo] = (await sourceRows(ctx, vchNo)).map((r) => [r.crdr, r.crfine, r.drfine]);
+        assert.deepEqual(
+          rows[vchNo].map(([crdr]) => crdr).sort(),
+          ['CR', 'DR'],
+          `${from}: ${JSON.stringify(rows[vchNo])}`,
+        );
+        assert.equal(
+          rows[vchNo].reduce((sum, [, cr]) => sum + cr, 0),
+          Number(fine),
+          `${from}: the fine posted is the fine typed`,
+        );
+      }
+      return {
+        observation: saved
+          .map((s) => `${s.chord} in ${s.from} saved voucher ${s.vchNo}`)
+          .join('; '),
+        expected: 'Ctrl+Enter and Cmd+Enter save from Item Type, the Cr/Dr cell and a fine cell',
+        database: { rows },
+        downstream: { ledger: await ledgerRows(ctx, saved[2].vchNo) },
       };
     },
   ),

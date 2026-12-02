@@ -27,6 +27,7 @@ import {
 } from './contraEntryShared.mjs';
 import { directionCases } from './contraEntryDirection.mjs';
 import { keyCases } from './contraEntryKeys.mjs';
+import { CONTRA_ENTRY_INPUTS } from './contraEntryInputs.mjs';
 
 /**
  * Feature: Transaction → Contra Entry (desktop TR_CONTRA, web /txn/contra).
@@ -49,27 +50,7 @@ export const contraEntry = {
   feature: 'contra',
   title: 'Transaction → Contra Entry (TR_CONTRA)',
   defaultUser: as(USERS.admin.user),
-  inputs: [
-    'web/apps/web/app/(app)/txn/contra/page.tsx',
-    'web/apps/api/src/modules/finance/contra.ts',
-    'web/apps/api/src/modules/finance/contraClearing.ts',
-    'web/apps/api/src/modules/finance/contraList.ts',
-    'web/apps/api/src/modules/finance/contraVoucher.ts',
-    'web/apps/api/src/routes/contra.ts',
-    'web/apps/api/src/modules/finance/acBalance.ts',
-    'web/apps/web/components/AcBalanceLabel.tsx',
-    'web/apps/web/lib/acBalance.ts',
-    'web/apps/web/lib/contraKeys.ts',
-    'web/apps/api/src/modules/vouchers/list.ts',
-    'web/apps/web/test/features/modules/contraEntry.mjs',
-    'web/apps/api/src/modules/finance/contraLedger.ts',
-    'web/apps/web/test/features/modules/contraEntryDirection.mjs',
-    'web/apps/web/test/features/modules/contraEntryShared.mjs',
-    'web/apps/web/test/features/modules/contraEntryKeys.mjs',
-    'web/apps/web/components/VoucherStepButtons.tsx',
-    'web/apps/web/components/VoucherClock.tsx',
-    'web/apps/web/lib/voucherClock.ts',
-  ],
+  inputs: CONTRA_ENTRY_INPUTS,
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: { companySettings: 'catalogue defaults; no setting is changed' },
   cases: [

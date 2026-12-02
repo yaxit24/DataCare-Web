@@ -461,6 +461,7 @@ route('Cash / Bank/Payment', [
 ]);
 route('Cash / Bank/Contra', [
   'POST /contra',
+  'GET /contra/clock',
   'GET /contra/list',
   'GET /contra/:vchNo',
   'GET /contra/:vchNo/print',
@@ -483,6 +484,7 @@ route('Cash / Bank/Account Opening Bal', [
 ]);
 route('Cash / Bank/Fine JV (metal transfer)', [
   'POST /fine-jv',
+  'GET /fine-jv/clock',
   'GET /fine-jv/list',
   'GET /fine-jv/:vchNo',
   'GET /fine-jv/:vchNo/print',

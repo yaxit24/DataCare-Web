@@ -14,35 +14,52 @@ const element = (marker: string, end = '/>') => {
 
 /**
  * Contra Entry (TR_CONTRA in CONTRA mode): the keys and header boxes the Win(2) side-by-side run found different
- * (U212, U214, U217). The behaviour itself is proved in the browser (features/modules/contraEntryKeys.mjs); these checks
- * pin the wiring to the desktop lines it copies.
+ * (U212, U214, U216, U217). The behaviour itself is proved in the browser (features/modules/contraEntryKeys.mjs); these
+ * checks pin the wiring to the desktop lines it copies.
  */
 describe('Contra Entry page (TR_CONTRA)', () => {
   it('Enter in the voucher date enters grid row 1, column 1, which is the Cr/Dr cell (TR_CONTRA.cs:3247-3281, U212)', () => {
     const date = element('aria-label="Voucher date"');
-    expect(date).toContain("e.key !== 'Enter'");
+    // A chord is the shell's (Ctrl+Enter submits, KeyboardNav): only a plain Enter moves the cursor.
+    expect(date).toContain('if (!plainEnter(e)) return;');
     expect(date).toContain("focusLabel('Dr/Cr row 1')");
-    // A chord is the shell's (Ctrl+Enter saves, KeyboardNav), and a date the box cannot read keeps the cursor (RongDate).
-    for (const modifier of ['ctrlKey', 'metaKey', 'altKey', 'shiftKey'])
-      expect(date).toContain(`e.${modifier}`);
+    // A date the box cannot read keeps the cursor (DC_Main.SetDate sets RongDate, :3267-3269).
     expect(date).toContain('if (vchDate)');
   });
 
   it('Enter on row 1 Cr/Dr goes on to AcCode, the next cell of the grid (TR_CONTRA.cs:2032-2075, U212)', () => {
     const side = element('aria-label="Dr/Cr row 1"', '</select>');
-    expect(side).toContain("e.key !== 'Enter'");
+    // Not every Enter: Ctrl+Enter and Cmd+Enter still reach the shell and submit the form (review of PR 391).
+    expect(side).toContain('if (!plainEnter(e)) return;');
     expect(side).toContain("focusLabel('Account row 1')");
   });
 
+  it('leaves Ctrl+Enter and Cmd+Enter to the shell in every Enter handler of the screen', () => {
+    // The date, the row 1 side and the amount cells are the handlers that prevent the default of an Enter.
+    expect(page).not.toContain("e.key !== 'Enter'");
+    expect(page.match(/plainEnter\(e\)/g)?.length).toBe(3);
+  });
+
   it('shows the shared read-only Time and Day boxes, which never take the cursor (TabIndex 1132 and 1133, TR_CONTRA.cs:1126-1143, U212)', () => {
-    // components/VoucherClock.tsx draws them read-only with tabIndex -1 (voucherClock.test.ts); Day follows the date box.
-    expect(page).toContain('<VoucherClockBoxes time={time} date={vchDate} />');
+    // components/ContraClock.tsx draws them read-only with tabIndex -1 (contraClock.test.ts); Day follows the date box.
+    expect(page).toContain('<ContraClockBoxes time={time} date={vchDate} />');
+  });
+
+  it('opens with the clock the server issues and saves a new voucher with it (VCH_TIME = mVchDate + mTime, :2800-2801, U216)', () => {
+    expect(page).toContain("useContraClock('/contra/clock')");
+    // A create carries the clock; an edit keeps the saved one and names none.
+    expect(page).toContain(
+      '...(loadedVch ? { expectedVersion: version } : time ? { vchTime: time } : {})',
+    );
+    // A saved voucher shows its own clock, and a blank form asks again (CLEAR_DATA, :2368).
+    expect(page).toContain("showClock(String(d.vchTime ?? ''))");
+    expect(page.match(/restartClock\(\)/g)?.length).toBe(2);
   });
 
   it('draws the boxes right of the date and left of Employee, as mTime and mDay sit right of mVchDate (TR_CONTRA.cs:1092-1143, U216)', () => {
     const at = (marker: string) => page.indexOf(marker);
-    expect(at('aria-label="Voucher date"')).toBeLessThan(at('<VoucherClockBoxes'));
-    expect(at('<VoucherClockBoxes')).toBeLessThan(at('ariaLabel="Employee"'));
+    expect(at('aria-label="Voucher date"')).toBeLessThan(at('<ContraClockBoxes'));
+    expect(at('<ContraClockBoxes')).toBeLessThan(at('ariaLabel="Employee"'));
   });
 
   it('says Dr must equal Cr only once an amount exists: the desktop compares the totals on Save (TR_CONTRA.cs:2692-2697, U217)', () => {
@@ -56,9 +73,9 @@ describe('Contra Entry page (TR_CONTRA)', () => {
   });
 
   it('has the desktop < and > voucher buttons, which press Down and Up in the Vch No box (TR_CONTRA.cs:1231-1254, :3227-3234, U214)', () => {
-    expect(page).toContain('<VoucherStepButtons numberBox={vchNoRef}');
+    expect(page).toContain('<ContraStepButtons numberBox={vchNoRef}');
     expect(element('aria-label="Voucher No"')).toContain('ref={vchNoRef}');
     // At the left of the action bar, ahead of + Add line, as the desktop draws them at the left of PnlBotam.
-    expect(page.indexOf('<VoucherStepButtons')).toBeLessThan(page.indexOf('+ Add line'));
+    expect(page.indexOf('<ContraStepButtons')).toBeLessThan(page.indexOf('+ Add line'));
   });
 });

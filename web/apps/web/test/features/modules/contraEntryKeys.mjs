@@ -10,13 +10,16 @@ import {
   fillRow,
   save,
   enter,
+  loadFromList,
   contraRows,
   legs,
 } from './contraEntryShared.mjs';
+import { clockAfter, clockGap, shopClock, shownClock, storedStamps } from './contraClockChecks.mjs';
 
 /**
  * The keys and header boxes of TR_CONTRA that the Win(2) desktop side-by-side run found different on the web (U212,
- * U214, U217). Appended to the module after every earlier case, so the voucher numbers they used stay what they were.
+ * U214, U216, U217). Appended to the module after every earlier case, so the voucher numbers they used stay what they
+ * were.
  */
 export const keyCases = [
   C(
@@ -108,7 +111,8 @@ export const keyCases = [
       );
       const typed = await ctx.rows(
         `SELECT DISTINCT "IT_DESC" d FROM "CONTRA_DATA"
-          WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2 AND coalesce("IT_DESC",'')<>''`,
+          WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3 AND coalesce("IT_DESC",'')<>''`,
+        BOOK,
         vchNo,
       );
       assert.deepEqual(
@@ -233,6 +237,109 @@ export const keyCases = [
       return {
         observation: `< to ${second}, < to ${first}, > to ${second}, > to the new number, > again "Last Record..."`,
         expected: 'the buttons walk the saved vouchers as Down and Up do',
+      };
+    },
+  ),
+  C(
+    'keyboard.ctrl-enter-still-submits',
+    'T17',
+    'mutation',
+    'The shell saves a form on Ctrl+Enter and Cmd+Enter from any control (KeyboardNav). The keys of TR_CONTRA that move the cursor on Enter (mVchDate_KeyDown :3247-3281; the grid :2032-2075) take only a plain Enter, so the chord still saves from the date, the Cr/Dr cell and an amount cell (U212, review of PR 391). At 1366x768.',
+    async (ctx) => {
+      const { page } = await ctx.session();
+      await page.setViewportSize({ width: 1366, height: 768 });
+      const saved = [];
+      for (const [from, chord, amount] of [
+        ['Voucher date', 'Control+Enter', 31],
+        ['Dr/Cr row 1', 'Meta+Enter', 32],
+        ['Amount row 1', 'Control+Enter', 33],
+      ]) {
+        await openContra(page);
+        await fillRow(page, 1, { crdr: 'DR', account: 'BANK', amount });
+        await fillRow(page, 2, { crdr: 'CR', account: 'CASH', amount });
+        await label(page, from).focus();
+        assert.equal(await focusedName(page), from, `the cursor starts in ${from}`);
+        const [response] = await Promise.all([
+          page.waitForResponse(
+            (r) => new URL(r.url()).pathname === '/api/contra' && r.request().method() === 'POST',
+          ),
+          page.keyboard.press(chord),
+        ]);
+        assert.equal(response.status(), 201, `${chord} in ${from}: ${await response.text()}`);
+        saved.push({
+          from,
+          chord,
+          amount,
+          vchNo: String((await response.json()).vchNo).padStart(5, '0'),
+        });
+      }
+      const rows = {};
+      for (const { vchNo, amount, from } of saved) {
+        rows[vchNo] = await contraRows(ctx, vchNo);
+        assert.deepEqual(
+          rows[vchNo].map((r) => [r.crdr, r.ac, r.dr, r.cr]),
+          [
+            ['CR', 'CASH', 0, amount],
+            ['DR', 'BANK', amount, 0],
+          ],
+          `${from}: ${JSON.stringify(rows[vchNo])}`,
+        );
+      }
+      return {
+        observation: saved
+          .map((s) => `${s.chord} in ${s.from} saved voucher ${s.vchNo}`)
+          .join('; '),
+        expected: 'Ctrl+Enter and Cmd+Enter save from the date, the Cr/Dr cell and an amount cell',
+        database: { rows },
+        downstream: { legs: await legs(ctx, saved[2].vchNo) },
+      };
+    },
+  ),
+  C(
+    'entry.time-box-is-the-stored-clock',
+    'T01',
+    'mutation',
+    'TR_CONTRA.cs:2367-2368 CLEAR_DATA gives mTime the clock of Now as HH:mm:ss; :2800-2801 and :2868-2869 write VCH_TIME = mVchDate + " " + mTime on every row, and the ledger legs copy it (Ac_Ledr.cs:64), so the clock the header shows when the form opens is the clock stored; :2447-2449 a reopened voucher shows its saved clock and an edit writes it back (U216, review of PR 391). At 1366x768.',
+    async (ctx) => {
+      const { page } = await ctx.session();
+      await page.setViewportSize({ width: 1366, height: 768 });
+      await openContra(page);
+      const time = label(page, 'Time');
+      const shown = await shownClock(page);
+      assert.ok(
+        clockGap(shown, await shopClock(ctx)) <= 60,
+        `Time shows the shop's clock now: ${shown}`,
+      );
+      const date = await label(page, 'Voucher date').inputValue();
+      await fillRow(page, 1, { crdr: 'DR', account: 'BANK', amount: 41 });
+      await fillRow(page, 2, { crdr: 'CR', account: 'CASH', amount: 41 });
+      // The save comes well after the form opened, so a clock taken at the save would differ from the one shown.
+      await page.waitForTimeout(2_200);
+      const response = await save(page);
+      assert.equal(response.status(), 201, await response.text());
+      const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+      const stamps = await storedStamps(ctx, BOOK, vchNo);
+      assert.deepEqual(stamps, { source: [`${date} ${shown}`], ledger: [`${date} ${shown}`] });
+      // The blank form that follows asks again: the next voucher has a clock of its own.
+      const next = await clockAfter(page, shown);
+      assert.ok(clockGap(next, shown) >= 2, `a new clock for the next voucher: ${shown}, ${next}`);
+      // Reopened, the voucher shows the clock it was saved with.
+      await openContra(page);
+      await loadFromList(page, vchNo);
+      assert.equal(await time.inputValue(), shown, 'the reopened voucher shows its saved clock');
+      // An edit keeps that clock: the page names none, and the stored one stays.
+      await label(page, 'Narration row 1').fill('clock kept');
+      const edited = await save(page, `Update #${vchNo}`);
+      assert.equal(edited.status(), 200, await edited.text());
+      assert.deepEqual(await storedStamps(ctx, BOOK, vchNo), stamps, 'an edit keeps the clock');
+      assert.equal(await time.inputValue(), shown);
+      await ctx.shot(page, 'saved-clock');
+      return {
+        observation: `Time ${shown} on open; voucher ${vchNo} saved 2 s or more later with VCH_TIME and ENTRY_TIME ${date} ${shown}; the next blank voucher showed ${next}; reopened it showed ${shown}; an edit kept it`,
+        expected:
+          'the clock the header shows is the clock the voucher stores, and a reopened voucher shows it',
+        database: { stamps },
+        downstream: { reopened: shown, afterEdit: await storedStamps(ctx, BOOK, vchNo) },
       };
     },
   ),

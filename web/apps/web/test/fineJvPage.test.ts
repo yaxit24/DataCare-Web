@@ -27,24 +27,38 @@ describe('Fine Jv Entry page (TR_CONTRA in FINE JV mode)', () => {
   it('draws the desktop header clock: read-only Time then Day beside the date, never a cursor stop (TR_CONTRA.cs:1126-1143, U216)', () => {
     // mTime sits at x 378 and mDay at x 458, right of mVchDate (x 297) and left of Item Type (x 551, :1092-1143, :1206-1215).
     const at = (marker: string) => page.indexOf(marker);
-    expect(at('id="fine-jv-date"')).toBeLessThan(at('<VoucherClockBoxes'));
-    expect(at('<VoucherClockBoxes')).toBeLessThan(at('id="fine-jv-metal"'));
-    // The boxes are the shared ones (read-only, Time then Day, never a cursor stop: voucherClock.test.ts), given the
+    expect(at('id="fine-jv-date"')).toBeLessThan(at('<ContraClockBoxes'));
+    expect(at('<ContraClockBoxes')).toBeLessThan(at('id="fine-jv-metal"'));
+    // The boxes are the shared ones (read-only, Time then Day, never a cursor stop: contraClock.test.ts), given the
     // date box's value, so the weekday follows a date the operator changes.
-    expect(page).toContain('<VoucherClockBoxes time={time} date={vchDate} />');
-    // The clock starts on Now with the form (and again after a save and a Cancel); a reopened voucher shows its own.
-    expect(page).toContain('useVoucherClock()');
-    expect(page).toContain('restartClock()');
+    expect(page).toContain('<ContraClockBoxes time={time} date={vchDate} />');
+  });
+
+  it('opens with the clock the server issues and saves a new voucher with it (VCH_TIME = mVchDate + mTime, :2800-2801, U216)', () => {
+    expect(page).toContain("useContraClock('/fine-jv/clock')");
+    // A create carries the clock; an edit keeps the saved one and names none.
+    expect(page).toContain(
+      '...(loadedVch ? { expectedVersion: version } : time ? { vchTime: time } : {})',
+    );
+    // A saved voucher shows its own clock, and a blank form asks again after a save and a Cancel (CLEAR_DATA, :2368).
+    expect(page).toContain("showClock(String(d.vchTime ?? ''))");
+    expect(page.match(/restartClock\(\)/g)?.length).toBe(2);
+  });
+
+  it('leaves Ctrl+Enter and Cmd+Enter to the shell in every Enter handler of the screen (review of PR 391)', () => {
+    // Item Type, row 1's Cr/Dr and the fine cells are the handlers that prevent the default of an Enter.
+    expect(page).not.toContain("e.key !== 'Enter'");
+    expect(page.match(/plainEnter\(e\)/g)?.length).toBe(3);
   });
 
   it('has the desktop < and > voucher buttons, which press Down and Up in the Vch No box (TR_CONTRA.cs:1231-1254, :3227-3234, U214)', () => {
-    expect(page).toContain('<VoucherStepButtons numberBox={vchNoRef}');
+    expect(page).toContain('<ContraStepButtons numberBox={vchNoRef}');
     const at = page.indexOf('id="fine-jv-vch-no"');
     expect(page.slice(page.lastIndexOf('<', at), page.indexOf('/>', at))).toContain(
       'ref={vchNoRef}',
     );
     // At the left of the action bar, ahead of + Add line, as the desktop draws them at the left of PnlBotam.
-    expect(page.indexOf('<VoucherStepButtons')).toBeLessThan(page.indexOf('+ Add line'));
+    expect(page.indexOf('<ContraStepButtons')).toBeLessThan(page.indexOf('+ Add line'));
   });
 
   it('is the desktop grid: Sr, Cr/Dr, AcCode, Ac Name, It Desc, CrFine and DrFine (TR_CONTRA.cs:1426-1446)', () => {
@@ -79,7 +93,7 @@ describe('Fine Jv Entry page (TR_CONTRA in FINE JV mode)', () => {
       page.indexOf('id="fine-jv-metal"'),
       page.indexOf('<option value="G">'),
     );
-    expect(itemType).toContain("e.key !== 'Enter'");
+    expect(itemType).toContain('if (!plainEnter(e)) return;');
     // Unconditionally: the desktop handler does not look at the voucher (:3419-3429), a reopened both-sides one included.
     expect(itemType).toContain("focusLabel('Cr/Dr row 1')");
     expect(itemType).not.toContain('bothSides');
