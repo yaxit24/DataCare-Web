@@ -495,6 +495,48 @@ double-clicked (`:4663-4666`), stays out of the web.
   passed through the rule; and text that is already saved is not rewritten by anything but a save of that voucher, which
   applies the rule to the text it sends (a voucher saved lower case by an earlier version becomes capitals the next
   time it is saved, as if it had been retyped on the desktop form).
+- **Voucher steps (`<` and `>`).** The desktop draws `BtnFirst` and `BtnLast` at the left of the bottom bar
+  (`TR_CONTRA.cs:1231-1254`), and the voucher number box calls the same two handlers for Down and Up
+  (`tVchNo_KeyDown`, `:3227-3234`). Both screens draw the same two buttons in the same place, ahead of "+ Add line"
+  (these two forms are not on the shared voucher shell, whose ◀ ▶ sit at the head of the header band, see
+  [Transaction shell](#transaction-shell-wp-a2)). A button presses its key in the Vch No box
+  (`web/apps/web/components/ContraStepButtons.tsx`), so it takes the keyboard's walk (`GET /vouchers/neighbour`, which
+  copies `BtnFirst_Click` and `BtnLast_Click`, `:3283-3342`) and leaves the cursor in the box, as `tVchNo.Focus()` does.
+  One difference, accepted: the desktop's "Last Record..." is a message box, the web's is the grey note beside the Vch No
+  box that the keys already use (N172). The Cash and Bank forms draw the same pair on their own desktop forms; they are
+  WP-V1F's (U214) and may copy or generalize the component.
+- **Enter and the save chord (U212).** The keys of these two forms that move the cursor on Enter (the date, the Cr/Dr
+  cell, the amount and fine cells, Item Type) act on a plain Enter only. Ctrl+Enter and Cmd+Enter stay the web's save
+  chord from every control (`KeyboardNav`; the desktop has none), so a handler that moves the cursor must not swallow
+  them (`plainEnter` in `web/apps/web/lib/contraKeys.ts`).
+- **Day and Time boxes (U212, U216).** `mTime` and `mDay` are read-only boxes right of Vch Date, Time first
+  (`TR_CONTRA.cs:1126-1143`). On the desktop they are the last two stops of the tab order (TabIndex 1132 and 1133) and
+  no Enter chain visits them: Enter in the date goes to grid row 1 on Contra and to Item Type on Fine Jv (`:3247-3281`,
+  `:3419-3429`). The web draws them on both screens (`web/apps/web/components/ContraClock.tsx`) with three differences,
+  each asked for in the plan and accepted here:
+  - *No cursor stop.* The boxes take `tabIndex` -1, so Tab passes over them as Enter does; the desktop's Tab would reach
+    them last. The Win(2) comparison asks for exactly this (`orchestration/compare/findings/WIN2-BATCH-1-2.md`, C3-05
+    "Needed" and C3-11 "Fix hint": Day/Time `tabIndex={-1}`).
+  - *Day follows the date box.* The desktop fills `mDay` when the form is cleared or a voucher is shown and does not
+    refresh it when the date is typed over (`:2369`, `:2448`); the web reads the weekday from the date box, so it never
+    shows the weekday of another date (plan U216: "weekday follows the date"; U204: "changing the date changes the day").
+  - *Time is the server's clock.* `mTime` is `Now` when the form is cleared (`:2367-2368`), and the save writes
+    `VCH_TIME = mVchDate + " " + mTime` on every row (`:2800-2801`, `:2868-2869`), which the ledger legs copy as
+    `ENTRY_TIME` (`Ac_Ledr.cs:64`). So the box shows the clock that is stored. The web server is the one clock
+    ([Business clock](#business-clock)): a blank form asks it (`GET /contra/clock` and `GET /fine-jv/clock`, answered to
+    a user who may view the screen), a create sends the answer back as `vchTime`, and the server stores the voucher date
+    with that clock. The clock is asked again after a save, a Cancel or a delete (CLEAR_DATA), a reopened voucher shows
+    the clock it was saved with (`:2447-2449`), and an edit keeps it: a PUT that names `vchTime` is refused. A request
+    that carries no clock, from another client, is stamped with the shop's clock at the save, as before. A clock ahead of
+    the shop's now on the shop's today (a form opened before midnight, its date then typed over to the new day, saved
+    after midnight) is stored as the shop's now, because the desktop's clock is never ahead of its save. The browser's
+    own clock is never read. The balance label of an unsaved voucher still sends its date alone and takes the shop's now
+    (see [Account balance label](#account-balance-label-on-contra-fine-jv-and-order-cancel)), which is later than the
+    form's clock by the time the operator has taken to enter the voucher.
+- **Balance chip.** The desktop compares the two totals on Save only and says nothing before (`TR_CONTRA.cs:2692-2697`).
+  The web keeps its small chip under the Contra grid ("Dr must equal Cr" / "Balanced ✓") as an early warning that the
+  desktop does not have, accepted (U217), but only while an amount exists: an empty form and the form after a save or
+  Cancel show nothing.
 
 ## Lookup and help (WP-X2, WP-X2F)
 
