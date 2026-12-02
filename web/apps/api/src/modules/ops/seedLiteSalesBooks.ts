@@ -40,8 +40,8 @@ import { SALE_BOOK_SLOTS } from './seedBookSlots.js';
  *    and a book retired with CUR_USE 'N' stays retired.
  * The two differ only where the operator has changed the sibling: the migration, which runs unattended on every company,
  * takes the company's own SL / SRT slots and data type (so the new book posts where its sibling posts and is seen by the same
- * users), and adds nothing where the web's sibling is not there; provisioning writes the standard layout, as it does for
- * every book.
+ * users), and adds nothing where the web's sibling is not there or has no usable slot 1; provisioning writes the standard
+ * layout, as it does for every book.
  */
 interface LiteSalesBook {
   /** BOOK_DATA.CO_BOOK: the desktop's code. */

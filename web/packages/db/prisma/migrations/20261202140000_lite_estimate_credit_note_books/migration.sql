@@ -17,7 +17,9 @@
 --   * a location where the code is already in use (any family) or the book name is already taken, in any letter case (the
 --     Books master refuses a second book of the same name), keeps what it has: an operator's own estimate or credit note
 --     stands alone, and a book the operator retired stays retired;
---   * a sibling that is not the web's (another family on the code, or no slot 1) is not completed;
+--   * a sibling that is not the web's (another family on the code, or no slot 1 of its own family and direction) is not
+--     completed, and only slot rows the sibling can itself resolve (its family and direction, as resolveBookAccountTx reads
+--     them) are copied;
 --   * desktop-numbered companies have no SL or SRT and are never matched.
 -- The slots are inserted only for the books this statement inserts, so a 032 or 346 that already existed gains no slot.
 -- A second run inserts nothing. The migration role must see every tenant despite FORCE ROW LEVEL SECURITY.
@@ -52,7 +54,9 @@ created AS (
    WHERE EXISTS (SELECT 1 FROM "BOOK_DETL" x
                   WHERE x.tenant_id = s.tenant_id AND x."CO_CODE" = s."CO_CODE" AND x."LC_CODE" = s."LC_CODE"
                     AND btrim(x."CO_BOOK") = btrim(s."CO_BOOK") AND coalesce(x."SR_NO", 0) = 1
-                    AND btrim(coalesce(x."AC_CODE", '')) <> '')
+                    AND btrim(coalesce(x."AC_CODE", '')) <> ''
+                    AND upper(btrim(coalesce(x."MAIN_BOOK", ''))) = w.family
+                    AND upper(btrim(coalesce(x."BOOK_INOUT", ''))) = w.inout)
      AND NOT EXISTS (SELECT 1 FROM "BOOK_DATA" t
                       WHERE t.tenant_id = s.tenant_id AND t."CO_CODE" = s."CO_CODE" AND t."LC_CODE" = s."LC_CODE"
                         AND (btrim(t."CO_BOOK") = w.code OR upper(btrim(t."BOOK_NAME")) = upper(w.name)))
@@ -66,6 +70,8 @@ SELECT c.tenant_id, c."CO_CODE", c."LC_CODE", c."CO_BOOK", d."SR_NO", w.name, w.
   FROM created c
   JOIN wanted w ON w.code = c."CO_BOOK"
   JOIN "BOOK_DETL" d ON d.tenant_id = c.tenant_id AND d."CO_CODE" = c."CO_CODE" AND d."LC_CODE" = c."LC_CODE"
-                    AND btrim(d."CO_BOOK") = w.sibling;
+                    AND btrim(d."CO_BOOK") = w.sibling
+                    AND upper(btrim(coalesce(d."MAIN_BOOK", ''))) = w.family
+                    AND upper(btrim(coalesce(d."BOOK_INOUT", ''))) = w.inout;
 
 COMMIT;

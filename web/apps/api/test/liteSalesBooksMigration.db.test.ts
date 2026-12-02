@@ -236,6 +236,55 @@ class RolledBack extends Error {
         `UPDATE "${table}" SET "DATA_TYPE"='B' WHERE tenant_id=$1 AND "CO_CODE"='08' AND "CO_BOOK" IN ('SL','SRT')`,
         A,
       );
+    // 10: a shop with a second location (decision D15). Location 01 is the web's own; location 02 has the web's SL and SRT
+    // as well (as a branch given the web books would have) and so gets its own pair; location 03 has only a desktop-numbered
+    // sales book (026), so it is not completed.
+    await provisionOldWay(A, '10');
+    await exec(
+      `INSERT INTO "LOCT_MAST"(tenant_id,"CO_CODE","LC_CODE","LC_NAME","AC_CODE") VALUES ($1,'10','02','Branch Two','BRANCH'),($1,'10','03','Branch Three','BRANCH')`,
+      A,
+    );
+    await exec(
+      `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","BOOK_SNAME","MAIN_BOOK","BOOK_INOUT","CUR_USE","BOOK_TYPE","ITM_TYPE","DATA_TYPE")
+       SELECT tenant_id,"CO_CODE",'02',"CO_BOOK","BOOK_NAME","BOOK_SNAME","MAIN_BOOK","BOOK_INOUT","CUR_USE","BOOK_TYPE","ITM_TYPE","DATA_TYPE"
+         FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_CODE"='10' AND "LC_CODE"='01' AND "CO_BOOK" IN ('SL','SRT')`,
+      A,
+    );
+    await exec(
+      `INSERT INTO "BOOK_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","SR_NO","BOOK_NAME","BOOK_SNAME","MAIN_BOOK","BOOK_INOUT","AC_CODE","AC_NAME","DATA_TYPE")
+       SELECT tenant_id,"CO_CODE",'02',"CO_BOOK","SR_NO","BOOK_NAME","BOOK_SNAME","MAIN_BOOK","BOOK_INOUT","AC_CODE","AC_NAME","DATA_TYPE"
+         FROM "BOOK_DETL" WHERE tenant_id=$1 AND "CO_CODE"='10' AND "LC_CODE"='01' AND "CO_BOOK" IN ('SL','SRT')`,
+      A,
+    );
+    await exec(
+      `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","BOOK_SNAME","MAIN_BOOK","BOOK_INOUT","CUR_USE","BOOK_TYPE","ITM_TYPE","DATA_TYPE")
+       VALUES ($1,'10','03','026','Gold Tax Invoice','TGSL','SALES','O','Y','T','G','A')`,
+      A,
+    );
+    // 11: the web's SL has slot rows the sale writer cannot read: they say direction 'I' where a SALES book is 'O'
+    // (resolveBookAccountTx matches family and direction), so the sale book cannot post and an Estimate copied from it would
+    // be built on slots nothing can use. Its SRT is fine, so the Credit Note is still added.
+    await provisionOldWay(A, '11');
+    await exec(
+      `UPDATE "BOOK_DETL" SET "BOOK_INOUT"='I' WHERE tenant_id=$1 AND "CO_CODE"='11' AND "CO_BOOK"='SL'`,
+      A,
+    );
+    // 12: a second location whose SL header exists but has no slot rows of its own (a hand-made branch); location 01 has
+    // them. There is nothing at location 02 to copy, so location 02 gets no Estimate; location 01 does.
+    await provisionOldWay(A, '12');
+    await exec(
+      `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","BOOK_SNAME","MAIN_BOOK","BOOK_INOUT","CUR_USE","BOOK_TYPE","ITM_TYPE","DATA_TYPE")
+       VALUES ($1,'12','02','SL','Sales','SL','SALES','O','Y','T','A','A')`,
+      A,
+    );
+    // 13: the web's SL has all its usable slots plus one stale extra row (slot 6, direction 'I'); the Estimate gets the usable
+    // five and not the stale sixth, which no SALES writer could resolve.
+    await provisionOldWay(A, '13');
+    await exec(
+      `INSERT INTO "BOOK_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","SR_NO","BOOK_NAME","BOOK_SNAME","MAIN_BOOK","BOOK_INOUT","AC_CODE","AC_NAME","DATA_TYPE")
+       VALUES ($1,'13','01','SL',6,'Sales','SL','SALES','I','CASH','CASH ON HAND','A')`,
+      A,
+    );
     // Tenant B: one old-way company, for the owner's run across tenants, and the reference: a company provisioned today.
     await provisionOldWay(B, '01');
     await seedCompany(runtime, B, '09');
@@ -270,11 +319,11 @@ class RolledBack extends Error {
     const measure = async (tx: any) =>
       (
         (await tx.$queryRawUnsafe(
-          `SELECT tenant_id t,"CO_CODE" co,"CO_BOOK" b FROM "BOOK_DATA"
+          `SELECT tenant_id t,"CO_CODE" co,"LC_CODE" lc,"CO_BOOK" b FROM "BOOK_DATA"
             WHERE tenant_id = ANY($1::text[]) AND "CO_BOOK" IN ('032','346')`,
           [A, B],
-        )) as Array<{ t: string; co: string; b: string }>
-      ).map((r) => `${r.t}/${r.co}/${r.b}`);
+        )) as Array<{ t: string; co: string; lc: string; b: string }>
+      ).map((r) => `${r.t}/${r.co}/${r.lc}/${r.b}`);
     const outcome = await owner
       .$transaction(
         async (tx: any) => {
@@ -291,21 +340,25 @@ class RolledBack extends Error {
       });
     // Before: the operator's two books of company 04, company 06 and the reference company B/09 (provisioned today).
     const have = [
-      `${A}/04/032`,
-      `${A}/04/346`,
-      `${A}/06/032`,
-      `${A}/06/346`,
-      `${B}/09/032`,
-      `${B}/09/346`,
+      `${A}/04/01/032`,
+      `${A}/04/01/346`,
+      `${A}/06/01/032`,
+      `${A}/06/01/346`,
+      `${B}/09/01/032`,
+      `${B}/09/01/346`,
     ];
     expect(sorted(outcome.was)).toEqual(sorted(have));
-    // After: tenant A's companies 01, 02 and 08, and tenant B's company 01, now have both; nothing else gained one.
+    // After: tenant A's companies 01, 02 and 08, company 10 at both of its locations that have the web's books (01 and 02, not
+    // 03), and tenant B's company 01, now have both; nothing else gained one.
     expect(sorted(outcome.now)).toEqual(
       sorted([
         ...have,
-        ...['01', '02', '08'].flatMap((co) => [`${A}/${co}/032`, `${A}/${co}/346`]),
-        `${B}/01/032`,
-        `${B}/01/346`,
+        ...['01', '02', '08'].flatMap((co) => [`${A}/${co}/01/032`, `${A}/${co}/01/346`]),
+        ...['01', '02'].flatMap((lc) => [`${A}/10/${lc}/032`, `${A}/10/${lc}/346`]),
+        `${A}/11/01/346`,
+        ...['12', '13'].flatMap((co) => [`${A}/${co}/01/032`, `${A}/${co}/01/346`]),
+        `${B}/01/01/032`,
+        `${B}/01/01/346`,
       ]),
     );
     // A rolled-back run left both tenants as they were.
@@ -320,12 +373,21 @@ class RolledBack extends Error {
     // Nothing the companies already had is removed or changed: the whole difference is rows added.
     expect(diff.removed).toEqual({});
     const added = (rows: Array<Record<string, unknown>> | undefined) =>
-      (rows ?? []).map((r) => `${r.CO_CODE}/${r.CO_BOOK}`);
+      (rows ?? []).map((r) => `${r.CO_CODE}/${r.LC_CODE}/${r.CO_BOOK}`);
     expect(sorted(added(diff.added.BOOK_DATA))).toEqual(
-      sorted(['01', '02', '08'].flatMap((co) => [`${co}/032`, `${co}/346`])),
+      sorted([
+        ...['01', '02', '08'].flatMap((co) => [`${co}/01/032`, `${co}/01/346`]),
+        // Company 10 has the web's books at locations 01 and 02: each gets its own pair; location 03 (desktop-numbered) none.
+        ...['01', '02'].flatMap((lc) => [`10/${lc}/032`, `10/${lc}/346`]),
+        // Company 11's sale slots are unusable, so it gets the Credit Note only.
+        '11/01/346',
+        // Companies 12 (location 01 only: the SL at 02 has no slots to copy) and 13.
+        ...['12', '13'].flatMap((co) => [`${co}/01/032`, `${co}/01/346`]),
+      ]),
     );
-    // 5 sale slots + 3 return slots in each of the three companies.
-    expect(countsOf(diff.added)).toEqual({ BOOK_DATA: 6, BOOK_DETL: 24 });
+    // 5 sale slots + 3 return slots in each of the pairs: three companies, the two locations of company 10, company 12's and
+    // company 13's one, and the 3 return slots of company 11's Credit Note.
+    expect(countsOf(diff.added)).toEqual({ BOOK_DATA: 15, BOOK_DETL: 59 });
 
     // Company 01 is what a company provisioned today is: the same rows, column by column, and so is the one that already
     // had them.
@@ -371,6 +433,47 @@ class RolledBack extends Error {
     ).toEqual([{ dt: 'B', n: 8 }]);
     // Another tenant's old-way company is not seen from this tenant's session.
     expect(await booksOf(B, '01')).toEqual([]);
+
+    // Company 11: no Estimate from unusable sale slots; the Credit Note, from the good return slots, is added.
+    expect((await booksOf(A, '11')).map((r) => r.CO_BOOK)).toEqual(['346']);
+    expect(await slotsOf(A, '11', '032')).toEqual([]);
+    expect(await slotsOf(A, '11', '346')).toEqual(['1 SALES', '2 CASH', '3 ROUNDOFF']);
+
+    // Company 12: location 02's SL has no slot rows, so nothing there is completed; location 01 is.
+    expect(
+      (
+        await query<Array<{ lc: string; b: string }>>(
+          `SELECT "LC_CODE" lc,"CO_BOOK" b FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_CODE"='12' AND "CO_BOOK" IN ('032','346')
+            ORDER BY 1,2`,
+          A,
+        )
+      ).map((r) => `${r.lc}/${r.b}`),
+    ).toEqual(['01/032', '01/346']);
+    // Company 13: the Estimate has the five usable slots and not the stale sixth.
+    expect(await slotsOf(A, '13', '032')).toEqual([
+      '1 SALES',
+      '2 CASH',
+      '3 ROUNDOFF',
+      '4 ORDADV',
+      '5 DISCOUNT',
+    ]);
+
+    // Company 10 has a second location: each location with the web's books gets its own pair, with that location's slots, and
+    // the desktop-numbered location (026 only) none.
+    const byLocation = await query<Array<{ lc: string; b: string; slots: number }>>(
+      `SELECT d."LC_CODE" lc, d."CO_BOOK" b,
+              (SELECT count(*)::int FROM "BOOK_DETL" x WHERE x.tenant_id=d.tenant_id AND x."CO_CODE"=d."CO_CODE"
+                  AND x."LC_CODE"=d."LC_CODE" AND x."CO_BOOK"=d."CO_BOOK") slots
+         FROM "BOOK_DATA" d WHERE d.tenant_id=$1 AND d."CO_CODE"='10' AND d."CO_BOOK" IN ('032','346')
+        ORDER BY d."LC_CODE", d."CO_BOOK"`,
+      A,
+    );
+    expect(byLocation).toEqual([
+      { lc: '01', b: '032', slots: 5 },
+      { lc: '01', b: '346', slots: 3 },
+      { lc: '02', b: '032', slots: 5 },
+      { lc: '02', b: '346', slots: 3 },
+    ]);
 
     // A second run inserts nothing at all.
     const settled = await snapshotTenant(owner, A);

@@ -239,8 +239,9 @@ still prefers `SRT`).
 - **Existing companies.** Provisioning only seeds an absent book, so a company provisioned before gets the books from the forward
   migration `20261202140000_lite_estimate_credit_note_books` when the release is deployed, and from Provision Company (Admin) for a
   company restored from an older backup. Where a company has the web's `SL` (and `SRT`) the migration adds 032 (and 346) at the same
-  location with the sibling's slots and data type, so a bill in the Estimate posts where the sales book posts and the same users see
-  it. It adds nothing where the code is already in use by any book or the name is already taken (any letter case; the Books master
+  location with the sibling's usable slots (those of its own family and direction, which is what the account resolver reads) and
+  its data type, so a bill in the Estimate posts where the sales book posts and the same users see it. A location whose `SL` has
+  no usable slot 1 is not completed. It adds nothing where the code is already in use by any book or the name is already taken (any letter case; the Books master
   refuses a second book of one name), so an operator's own estimate or credit note stands alone and a retired book stays retired.
   Desktop-numbered companies have no `SL` or `SRT` and are never matched. A second run adds nothing. The desktop adds 346 to an old
   database only when the operator runs Data Refresh → Old Field (a separate item, G48); the web adds it for the companies it

@@ -301,6 +301,6 @@ export const EXPECTED_MIGRATIONS: ReadonlyArray<{
   {
     // WP-C1G (G201): the Lite Estimate (032) and Credit Note (346) books for companies provisioned before (MS_YEAR.cs:1563-1566, MS_UPDATE.cs:23668).
     name: '20261202140000_lite_estimate_credit_note_books',
-    checksum: '68bd41e71a9b4b024d5b6962e5b69e0599d25b8ccba74a348cd9b8a0f564e709',
+    checksum: 'ea17054364c2e4631f46e01025e3b66f81593ed57dc970daa6b0972d4f67c2a5',
   },
 ];
