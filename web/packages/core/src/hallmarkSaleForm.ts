@@ -1,4 +1,5 @@
-import { valueOldGoldLine } from './oldGold.js';
+import { Decimal as DecimalJs } from 'decimal.js';
+import { round } from './money.js';
 
 /**
  * Hallmark Sale editor ↔ voucher mapping (N40 / G45).
@@ -23,6 +24,8 @@ import { valueOldGoldLine } from './oldGold.js';
 export interface HallmarkLine {
   itCode: string;
   tagNo: string;
+  /** The tag instance (BAR_DETL.VCH_SRNO) a picked or imported tag carries; the writer matches the approval by it. */
+  vchSrno: string;
   huid: string;
   pcs: string;
   grossWt: string;
@@ -79,6 +82,8 @@ export interface HallmarkLine {
   hallmarkId2Wt: string;
   hallmarkId3Wt: string;
   hallmarkId4Wt: string;
+  /** SL_DETL.HM_AMT, the line's HmAmt cell (TR_SALE_HM grid column 32); the header HM_AMT is their rounded sum. */
+  hallmarkCharge: string;
   /** The line as the server returned it and as the editor first showed it. Absent on a new line. */
   loaded?: { view: Record<string, unknown>; editor: HallmarkLineFields };
 }
@@ -93,7 +98,7 @@ type FieldKey = keyof HallmarkLineFields;
  * (ITM_MARGIN, TAG_LBR_PRC, TAG_LBR_RATE, TAG_LBR_AMT, TAG_OTH_AMT) — verified against
  * information_schema. Four more are declared on the contract but never read by the writer
  * (otherWt, itType, tagType, dataTransfer). Three are internal serials the server assigns
- * (tagSrNo, oldSrNo, vchSrno). `margin` is additionally server-derived on purpose: sales.ts:1866
+ * (tagSrNo, oldSrNo). chSrno is carried, not shown: an imported approval line needs it (G16). `margin` is additionally server-derived on purpose: sales.ts:1866
  * notes a client-supplied cost would let the margin be manipulated.
  *
  * Exposing any of them would give the operator a cell that silently discards what they type, which is
@@ -132,7 +137,14 @@ export const NUMERIC_EXTENDED = new Set<string>([
   'ordSrno',
   'isuSrno',
 ]);
-const NUMERIC_BASE = new Set<string>(['pcs', 'grossWt', 'netWt', 'touch', 'rate']);
+const NUMERIC_BASE = new Set<string>([
+  'pcs',
+  'grossWt',
+  'netWt',
+  'touch',
+  'rate',
+  'hallmarkCharge',
+]);
 
 export const extendedLineFields: Array<[FieldKey, string]> = [
   ['lessWt', 'Ls Wt'],
@@ -189,6 +201,7 @@ export const extendedLineFields: Array<[FieldKey, string]> = [
 export const blankHallmarkLine = (): HallmarkLine => ({
   itCode: 'GOLD',
   tagNo: '',
+  vchSrno: '',
   huid: '',
   pcs: '1',
   grossWt: '',
@@ -245,6 +258,7 @@ export const blankHallmarkLine = (): HallmarkLine => ({
   hallmarkId2Wt: '',
   hallmarkId3Wt: '',
   hallmarkId4Wt: '',
+  hallmarkCharge: '',
 });
 
 /** Display text for a loaded value: zero and absent numbers show as a blank cell, as the desktop grid does. */
@@ -296,6 +310,7 @@ function freshLineCommand(line: HallmarkLineFields): Record<string, unknown> {
   return {
     itCode: line.itCode,
     tagNo: line.tagNo || undefined,
+    ...(line.vchSrno.trim() ? { vchSrno: n(line.vchSrno) } : {}),
     pcs: n(line.pcs),
     grossWt: n(line.grossWt),
     netWt: n(line.netWt),
@@ -303,6 +318,7 @@ function freshLineCommand(line: HallmarkLineFields): Record<string, unknown> {
     rate: n(line.rate),
     huid: line.huid || undefined,
     ...(line.making ? { labourType: 'per_gram', labourRate: n(line.making) } : {}),
+    ...(line.hallmarkCharge.trim() ? { hallmarkCharge: n(line.hallmarkCharge) } : {}),
     ...Object.fromEntries(
       extendedLineFields
         .map(([key]) => [key, String(line[key] ?? '').trim()] as const)
@@ -355,43 +371,50 @@ export function hallmarkLineCommand(line: HallmarkLine): Record<string, unknown>
   return command;
 }
 
-/** Header fields this screen edits, as the editor holds them. */
+/**
+ * Header fields this screen edits, as the editor holds them: the party, the tax, and the totals grid of TR_SALE_HM
+ * (MSG2_TOTAL rows 2-16, TR_SALE_HM.cs:13095-13105). The hidden column 4 of the cheque, card and scheme rows holds the
+ * picked account (BANK_AC, CARD_AC, SCHM_AC) and column 2 of the cheque row the cheque number (:11120-11123).
+ */
 export interface HallmarkHeader {
   acCode: string;
   acName: string;
+  /** TAX_MAST.TAX_CODE of the bill tax (MSG2_TOTAL[2, 4], TR_SALE_HM.cs:10316-10328); blank = no tax. */
+  taxCode: string;
   taxRatePct: string;
   discountAmount: string;
   interState: boolean;
   hallmarkAmount: string;
+  /** HM_TAX_CODE: the hallmark charge's own tax (TR_SALE_HM.cs:13484-13525, :11082); blank = none. */
+  hmTaxCode: string;
   cashAmt: string;
   cardAmt: string;
   upiAmt: string;
   chequeAmt: string;
-}
-
-/** The single old-metal row this screen edits. */
-export interface HallmarkOldGold {
-  netWt: string;
-  touch: string;
-  rate: string;
+  bankAc: string;
+  chequeNo: string;
+  bankName: string;
+  cardAc: string;
+  schemeAc: string;
+  schemeAmount: string;
+  cashPaid: string;
+  kasarAmount: string;
 }
 
 /** Everything the server returned on load, and what the editor first showed from it. */
 export interface LoadedHallmarkSale {
   view: Record<string, unknown>;
   header: HallmarkHeader;
-  oldGold: HallmarkOldGold;
 }
 
 /**
  * Header fields of `GET /sales/:vchNo` that `PUT /sales/:vchNo` accepts under the same name
  * (routes/txn.ts `saleInput`). They are passed back unchanged, including the ones this screen does not
- * display: date, bill number, salesperson, address, settlement accounts, TCS/TDS, kasar, issue references.
+ * display: date, bill number, salesperson, address, TCS/TDS, issue references.
  *
- * `taxCode` is deliberately NOT passed back. This screen never chooses a tax code: create and edit both
- * resolve it from the tax rate, so an unchanged save stores the same code. Passing it back would send it
- * through the by-code resolver instead, which requires the desktop parent row (`TAX_MAST.SR_NO = 0`).
- * Web-provisioned companies hold their tax codes at `SR_NO = 1` (G82), so the edit would be refused.
+ * `taxCode` travels back too (B113): the bill tax is resolved by its code, never by its rate, so a second tax master
+ * at the same rate cannot make the edit ambiguous. Provisioned companies hold each code's parent row at
+ * `TAX_MAST.SR_NO = 0` (G82), which is the row the by-code resolver reads.
  */
 const VIEW_HEADER_PASSTHROUGH = [
   'acCode',
@@ -400,6 +423,8 @@ const VIEW_HEADER_PASSTHROUGH = [
   'vchDate',
   'discountAmount',
   'discountPct',
+  'taxCode',
+  'hmTaxCode',
   'taxRatePct',
   'interState',
   'rateUnfix',
@@ -424,7 +449,6 @@ const VIEW_HEADER_PASSTHROUGH = [
   'bankName',
   'cardCommissionAmount',
   'cashPaid',
-  'currentAdjustmentAmount',
   'schemeAc',
   'schemeAmount',
   'pointValue',
@@ -444,80 +468,152 @@ export function hallmarkHeaderFromView(view: Record<string, unknown>): HallmarkH
   return {
     acCode: String(view.acCode ?? ''),
     acName: String(view.acName ?? ''),
+    taxCode: String(view.taxCode ?? '').trim(),
     taxRatePct: cell(view.taxRatePct) || '0',
     discountAmount: cell(view.discountAmount),
     interState: !!view.interState,
     hallmarkAmount: cell(view.hallmarkAmount),
+    hmTaxCode: String(view.hmTaxCode ?? '').trim(),
     cashAmt: cell(view.cashAmt),
     cardAmt: cell(view.cardAmt),
     upiAmt: cell(view.upiAmt),
     chequeAmt: cell(view.chequeAmt),
+    bankAc: String(view.bankAc ?? ''),
+    chequeNo: String(view.chequeNo ?? ''),
+    bankName: String(view.bankName ?? ''),
+    cardAc: String(view.cardAc ?? ''),
+    schemeAc: String(view.schemeAc ?? ''),
+    schemeAmount: cell(view.schemeAmount),
+    cashPaid: cell(view.cashPaid),
+    kasarAmount: cell(view.kasarAmount),
   };
 }
 
-export function hallmarkOldGoldFromView(view: Record<string, unknown>): HallmarkOldGold {
-  const first = ((view.oldGold as Array<Record<string, unknown>> | undefined) ?? [])[0];
-  return { netWt: cell(first?.netWt), touch: cell(first?.touch), rate: cell(first?.rate) };
-}
-
-/**
- * The screen's old-metal amount, exactly as the writer stores it (G83): `valueOldGoldLine`, i.e. fine at three
- * decimals and `Math.Round(fine x rate, 0)` (`TR_SALE.cs` `CommPassTotal_Old`). Computing net x touch x rate to the
- * paisa showed 25,821.60 for a row the server stores at 25,822.
- */
-const oldGoldAmount = (og: HallmarkOldGold) =>
-  valueOldGoldLine({ netWt: n(og.netWt), touch: n(og.touch), rate: n(og.rate) }).amount;
-
-/** The hallmark screen's old-metal helpers: read a loaded voucher's row, and preview the stored amount. */
-export const hallmarkOldGold = Object.freeze({
-  fromView: hallmarkOldGoldFromView,
-  value: (netWt: string, touch: string, rate: string): number =>
-    oldGoldAmount({ netWt, touch, rate }),
+/** A blank editor header: the walk-in party, no tax until the book's opening tax is known. */
+export const blankHallmarkHeader = (): HallmarkHeader => ({
+  acCode: 'WALKIN',
+  acName: '',
+  taxCode: '',
+  taxRatePct: '0',
+  discountAmount: '',
+  interState: false,
+  hallmarkAmount: '',
+  hmTaxCode: '',
+  cashAmt: '',
+  cardAmt: '',
+  upiAmt: '',
+  chequeAmt: '',
+  bankAc: '',
+  chequeNo: '',
+  bankName: '',
+  cardAc: '',
+  schemeAc: '',
+  schemeAmount: '',
+  cashPaid: '',
+  kasarAmount: '',
 });
 
-/** The new-voucher header, exactly as the screen always built it. */
+const amountOrUndefined = (v: string) => (v.trim() ? n(v) : undefined);
+const textOrUndefined = (v: string) => v.trim() || undefined;
+
+/** The new-voucher header. A blank cell is omitted, so the writer applies its own default. */
 function freshHeader(header: HallmarkHeader): Record<string, unknown> {
   return {
     acCode: header.acCode,
     acName: header.acName || undefined,
+    taxCode: textOrUndefined(header.taxCode),
     taxRatePct: Number(header.taxRatePct),
     interState: header.interState,
     discountAmount: header.discountAmount ? Number(header.discountAmount) : undefined,
-    hallmarkAmount: header.hallmarkAmount ? n(header.hallmarkAmount) : undefined,
-    cashAmt: header.cashAmt ? n(header.cashAmt) : undefined,
-    cardAmt: header.cardAmt ? n(header.cardAmt) : undefined,
-    upiAmt: header.upiAmt ? n(header.upiAmt) : undefined,
-    chequeAmt: header.chequeAmt ? n(header.chequeAmt) : undefined,
+    hallmarkAmount: amountOrUndefined(header.hallmarkAmount),
+    hmTaxCode: textOrUndefined(header.hmTaxCode),
+    cashAmt: amountOrUndefined(header.cashAmt),
+    cardAmt: amountOrUndefined(header.cardAmt),
+    upiAmt: amountOrUndefined(header.upiAmt),
+    chequeAmt: amountOrUndefined(header.chequeAmt),
+    bankAc: textOrUndefined(header.bankAc),
+    chequeNo: textOrUndefined(header.chequeNo),
+    bankName: textOrUndefined(header.bankName),
+    cardAc: textOrUndefined(header.cardAc),
+    schemeAc: textOrUndefined(header.schemeAc),
+    schemeAmount: amountOrUndefined(header.schemeAmount),
+    cashPaid: amountOrUndefined(header.cashPaid),
+    kasarAmount: amountOrUndefined(header.kasarAmount),
   };
 }
 
-function freshOldGold(og: HallmarkOldGold): Array<Record<string, unknown>> | undefined {
-  const amount = oldGoldAmount(og);
-  return amount > 0
-    ? [{ itCode: 'OG', netWt: n(og.netWt), touch: n(og.touch), rate: n(og.rate), amount }]
-    : undefined;
+/**
+ * TR_SALE_HM has no credit-note grid and its save stores CRNT_ADJ_AMT = 0 (TR_SALE_HM.cs:11091), so every hallmark
+ * command clears the credit notes: a Sales Invoice bill reopened and saved here loses them, as the desktop does.
+ */
+const NO_CREDIT_NOTE = Object.freeze({ creditNotes: [] as unknown[], currentAdjustmentAmount: 0 });
+
+/** The figures of the totals grid that settle the bill (TR_SALE_HM MSG2_TOTAL rows 6-15), as numbers. */
+export interface HallmarkSettlement {
+  total: number;
+  upi: number;
+  cheque: number;
+  card: number;
+  order: number;
+  oldGold: number;
+  oldSilver: number;
+  scheme: number;
+  cash: number;
+  cashPaid: number;
+  kasar: number;
 }
 
-/** The `POST /sales` or `PUT /sales/:vchNo` body for the editor's state. */
+/**
+ * The Os Amt row (MSG2_TOTAL[16, 3], stored as SL_DATA.BILL_OS, TR_SALE_HM.cs:11117):
+ * Total − UPI − Cheque − Card − Order − Old Gold − Old Silver − Scheme − Cash + Cash Paid − Kasar,
+ * formatted "0.00" (TR_SALE_HM.cs:13966, :13971).
+ */
+export function hallmarkBillOutstanding(s: HallmarkSettlement): number {
+  const paid = [
+    s.upi,
+    s.cheque,
+    s.card,
+    s.order,
+    s.oldGold,
+    s.oldSilver,
+    s.scheme,
+    s.cash,
+    s.kasar,
+  ];
+  const owed = paid.reduce((rest, value) => rest.minus(value), new DecimalJs(s.total));
+  return round(owed.plus(s.cashPaid), 2);
+}
+
+/**
+ * The `POST /sales` or `PUT /sales/:vchNo` body for the editor's state.
+ *
+ * `oldGold` is the in-bill exchange rows (MSG_OLD → SL_PR_DETL) as the screen's grid builds them; `extra` the request
+ * fields of the screen's other grids (UPI, order advance, approval import, linked URD purchase), which override the
+ * loaded voucher's.
+ */
 export function hallmarkSaleCommand(input: {
   scope: { coBook: string; coYear: string; lcCode: string };
   header: HallmarkHeader;
-  oldGold: HallmarkOldGold;
+  oldGold?: Array<Record<string, unknown>>;
+  extra?: Record<string, unknown>;
   lines: HallmarkLine[];
   loaded?: LoadedHallmarkSale;
 }): Record<string, unknown> {
   const lines = input.lines
     .filter((line) => line.loaded || (line.itCode && (line.netWt || line.rate)))
     .map(hallmarkLineCommand);
+  const oldGold = input.oldGold?.length ? input.oldGold : undefined;
   if (!input.loaded) {
     return {
       ...input.scope,
       ...freshHeader(input.header),
-      oldGold: freshOldGold(input.oldGold),
+      oldGold,
+      ...input.extra,
+      ...NO_CREDIT_NOTE,
       lines,
     };
   }
-  const { view, header: before, oldGold: oldGoldBefore } = input.loaded;
+  const { view, header: before } = input.loaded;
   const command: Record<string, unknown> = Object.fromEntries(
     VIEW_HEADER_PASSTHROUGH.filter((key) => view[key] !== undefined && view[key] !== '').map(
       (key) => [key, view[key]],
@@ -529,30 +625,5 @@ export function hallmarkSaleCommand(input: {
     if (fresh[key] === undefined) delete command[key];
     else command[key] = fresh[key];
   }
-  const oldGoldChanged = (Object.keys(oldGoldBefore) as Array<keyof HallmarkOldGold>).some(
-    (key) => input.oldGold[key].trim() !== oldGoldBefore[key].trim(),
-  );
-  const loadedOldGold = (view.oldGold as Array<Record<string, unknown>> | undefined) ?? [];
-  let oldGold: Array<Record<string, unknown>> | undefined = loadedOldGold.length
-    ? loadedOldGold.map((row) => ({ ...row }))
-    : undefined;
-  // Since G83 the writer values every exchange row on the server and posts the detail, header, ledger and
-  // BILL_OS from that one valuation, so the posted `amount` only matters when no rate is supplied (the desktop's
-  // typed-amount flow). Sending the stored header total back keeps an unchanged save identical either way.
-  const goldRows = (oldGold ?? []).filter((row) => (row.metal ?? 'G') === 'G');
-  if (goldRows.length === 1 && typeof view.oldGoldAmount === 'number')
-    goldRows[0]!.amount = view.oldGoldAmount;
-  if (oldGoldChanged) {
-    const amount = oldGoldAmount(input.oldGold);
-    const edited = {
-      ...(loadedOldGold[0] ?? { itCode: 'OG' }),
-      netWt: n(input.oldGold.netWt),
-      touch: n(input.oldGold.touch),
-      rate: n(input.oldGold.rate),
-      amount,
-    };
-    const rest = loadedOldGold.slice(1).map((row) => ({ ...row }));
-    oldGold = amount > 0 ? [edited, ...rest] : rest.length ? rest : undefined;
-  }
-  return { ...input.scope, ...command, oldGold, lines };
+  return { ...input.scope, ...command, oldGold, ...input.extra, ...NO_CREDIT_NOTE, lines };
 }
