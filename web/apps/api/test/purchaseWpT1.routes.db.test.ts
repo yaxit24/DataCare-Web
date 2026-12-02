@@ -420,17 +420,57 @@ const LINE = { itCode: 'GT1', pcs: 1, grossWt: 10, netWt: 10, touch: 75, rate: 6
     expect(book).toMatchObject({ CO_BOOK: '043', MAIN_BOOK: 'PURCHASE' });
   });
 
-  it('B06 + B07: a TAG PURCHASE line with a blank tag gets a new tag (TR_PURC_HM.cs:8180-8200), WITH_STOCK N (:8025), BAR_DATA and tag stock', async () => {
+  it('B06 + B07: a TAG PURCHASE line with a blank tag is numbered as NewTagNo does (TR_PURC_HM.cs:5824-5900), WITH_STOCK N (:8025)', async () => {
+    // PR_CODE + TAG_TYPE from ITEM_MAST (:5287-5288); location 01 adds "1" (:5890-5892); 5 digits (:5868).
+    await exec(
+      `UPDATE "ITEM_MAST" SET "PR_CODE"='GT',"TAG_TYPE"='A' WHERE tenant_id=$1 AND "IT_CODE"='GT1'`,
+      tenantId,
+    );
+    try {
+      const first = await create('/purchases', purchase('TPR', [LINE, LINE]));
+      const tags = await rows('BAR_DETL', 'TPR', first);
+      expect(
+        tags.map((r) => [String(r.TAG_NO).trim(), Number(r.TAG_SRNO), r.PR_CODE, r.TAG_TYPE]),
+      ).toEqual([
+        ['GTA100001', 1, 'GT', 'A'],
+        ['GTA100002', 2, 'GT', 'A'],
+      ]);
+      const detail = await rows('PR_DETL', 'TPR', first);
+      expect(detail.map((r) => [r.WITH_STOCK, String(r.TAG_NO).trim()])).toEqual([
+        ['N', 'GTA100001'],
+        ['N', 'GTA100002'],
+      ]);
+      const stock = await rows('MAIN_STOCK', 'TPR', first, '"ISR_NO"');
+      expect(stock.map((r) => String(r.TAG_NO).trim())).toEqual(['GTA100001', 'GTA100002']);
+      expect(await rows('BAR_DATA', 'TPR', first, '"VCH_NO"')).toHaveLength(1);
+      // The next voucher continues from the highest stored TAG_SRNO of GT + A (:5848).
+      const second = await create('/purchases', purchase('TPR', [LINE]));
+      expect((await rows('BAR_DETL', 'TPR', second)).map((r) => String(r.TAG_NO).trim())).toEqual([
+        'GTA100003',
+      ]);
+      // CO_SET.VB_IMPORT Y: a 4-digit serial (:5853-5864).
+      await setFlag('CO_SET', 'VB_IMPORT', 'Y');
+      const third = await create('/purchases', purchase('TPR', [LINE]));
+      expect((await rows('BAR_DETL', 'TPR', third)).map((r) => String(r.TAG_NO).trim())).toEqual([
+        'GTA10004',
+      ]);
+    } finally {
+      await setFlag('CO_SET', 'VB_IMPORT', 'N');
+      await exec(
+        `UPDATE "ITEM_MAST" SET "PR_CODE"=NULL,"TAG_TYPE"=NULL WHERE tenant_id=$1 AND "IT_CODE"='GT1'`,
+        tenantId,
+      );
+    }
+  });
+
+  it('B06: an item with no PR_CODE gets no tag on a TAG PURCHASE book (TR_PURC_HM.cs:5826-5829) and still moves stock (Ac_Stock.cs:142)', async () => {
     const vchNo = await create('/purchases', purchase('TPR', [LINE]));
-    const [detail] = await rows('PR_DETL', 'TPR', vchNo);
-    expect(detail!.WITH_STOCK).toBe('N');
-    const tag = String(detail!.TAG_NO).trim();
-    expect(tag).toMatch(/^GT1\d+$/);
-    const tags = await rows('BAR_DETL', 'TPR', vchNo);
-    expect(tags.map((r) => String(r.TAG_NO).trim())).toEqual([tag]);
+    expect((await rows('PR_DETL', 'TPR', vchNo)).map((r) => String(r.TAG_NO ?? '').trim())).toEqual(
+      [''],
+    );
+    expect(await rows('BAR_DETL', 'TPR', vchNo)).toEqual([]);
     const stock = await rows('MAIN_STOCK', 'TPR', vchNo, '"ISR_NO"');
-    expect(stock.map((r) => String(r.TAG_NO).trim())).toEqual([tag]);
-    expect(await rows('BAR_DATA', 'TPR', vchNo, '"VCH_NO"')).toHaveLength(1);
+    expect(stock.map((r) => [String(r.TAG_NO).trim(), Number(r.ITM_GWT)])).toEqual([['N', 10]]);
   });
 
   it('B206: with a bill discount TAX_DATA keeps the pre-discount NET_AMT beside DISC_AMT (Ac_Tax.cs:122)', async () => {

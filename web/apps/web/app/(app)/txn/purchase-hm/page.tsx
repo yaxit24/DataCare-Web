@@ -921,7 +921,7 @@ export default function HallmarkPurchasePage() {
                       </td>
                       <td>
                         {/* B39: a purchase creates its tags; blank asks the server for a new number
-                            (TR_PURC_HM.cs:8180-8200), so no list of existing tags is offered. */}
+                            (NewTagNo, TR_PURC_HM.cs:5733-5736, :5824-5900), so no list of existing tags is offered. */}
                         <input
                           aria-label={`Tag ${i + 1}`}
                           value={r.tagNo}

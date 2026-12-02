@@ -2252,7 +2252,7 @@ export const purchaseInvoice = {
       'wp-t1.hallmark-layout-employee-tag-delete',
       'T03',
       'mutation',
-      'G01 + B39 + U13 on the TR_PURC_HM layout (PURC_WITH_HMTAX Y): EMP_CODE_MANDATORY Y refuses a blank Employee with the desktop text and saves EMP_CODE once typed (TR_PURC_HM.cs:7897); the Tag cell offers no list of existing tags (TR_PURC_HM.cs:8180-8200); Delete asks "Are You Sure To Delete This Voucher now?" and reports "Delete Success."',
+      'G01 + B39 + U13 on the TR_PURC_HM layout (PURC_WITH_HMTAX Y): EMP_CODE_MANDATORY Y refuses a blank Employee with the desktop text and saves EMP_CODE once typed (TR_PURC_HM.cs:7897); the Tag cell offers no list of existing tags (NewTagNo, TR_PURC_HM.cs:5733-5736, :5824-5900); Delete asks "Are You Sure To Delete This Voucher now?" and reports "Delete Success."',
       async (ctx) =>
         withHallmarkTax(ctx, async () => {
           const setMandatory = (v) =>

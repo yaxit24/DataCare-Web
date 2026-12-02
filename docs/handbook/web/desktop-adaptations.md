@@ -479,3 +479,10 @@ entry on a T book while the bill has a tax. The deliberate differences:
   the picked tax master and is not typed; a rate with no code would be resolved by rate on the server, which two
   masters at one rate cannot answer. With no TAX_MAST code 10 a new voucher proposes no tax, as the desktop leaves the
   row unfilled (TR_PURC.cs:12045-12058, TR_KR_ISU.cs:4563-4577).
+- **TAG PURCHASE tag numbers (B06).** TR_PURC_HM numbers a tag in the grid when the item is entered in a row with a
+  blank tag cell (TR_PURC_HM.cs:5733-5736, NewTagNo :5824-5900). The web numbers the same rows at save with NewTagNo's
+  default path (purchaseTagNumber.ts: PR_CODE + TAG_TYPE + location + the next BAR_DETL.TAG_SRNO, or SRNO_MAST for a
+  company type other than blank/'P'; 4 digits with VB_IMPORT 'Y'), so the number shows after the save, not while
+  typing. Not ported: the KJ005NEKJ registration's NewYearTagGen (:5830-5835, one licence) and the TAG_RPT gap reuse
+  RepitTagNo (:5836-5840, :5903+), which refills numbers freed in TAG_SET; with TAG_RPT 'Y' the web still takes the
+  next serial.

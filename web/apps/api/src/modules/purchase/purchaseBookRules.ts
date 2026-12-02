@@ -72,9 +72,14 @@ export function purchaseWithStock(typed: unknown, isTagBook: boolean): 'Y' | 'N'
  * Purc_Stk (Ac_Stock.cs:140) moves a loose PR_DETL line into stock only when `A.WITH_STOCK = 'Y'`; the tagged side
  * comes from BAR_DETL (:142). A tagged web line therefore always moves stock; a loose line only when 'Y'.
  */
-export function purchaseLineMovesStock(line: { tagNo?: unknown }, withStock: unknown): boolean {
-  // A TAG PURCHASE line always carries a tag by now (a blank one is numbered by the writer, B06).
-  return !!text(line.tagNo) || text(withStock) === 'Y';
+export function purchaseLineMovesStock(
+  line: { tagNo?: unknown },
+  withStock: unknown,
+  isTagBook = false,
+): boolean {
+  // A TAG PURCHASE line moves stock through its BAR_DETL row even when it got no tag number: Purc_Stk's BAR_DETL insert
+  // has no TAG_NO filter and posts the desktop's TAG_NO 'N' row (Ac_Stock.cs:142; TR_PURC_HM.cs:8221-8224).
+  return isTagBook || !!text(line.tagNo) || text(withStock) === 'Y';
 }
 
 /**

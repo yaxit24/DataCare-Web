@@ -97,7 +97,8 @@ import {
   purchaseOldSrNos,
   purchaseWithStock,
 } from './purchaseBookRules.js';
-import { allocatePurchaseTagsTx, purchaseStoneRows } from './purchaseStones.js';
+import { purchaseStoneRows } from './purchaseStones.js';
+import { allocatePurchaseTagsTx } from './purchaseTagNumber.js';
 export { PurchaseValidationError } from './purchaseValidation.js';
 
 export interface PurchaseLineInput extends HallmarkLineInput {
@@ -764,12 +765,13 @@ async function writePurchaseTx(
       ? { ac: await resolveBookAccountTx(tx, input.scope, bookPolicy, 4), amount: labourOtherTotal }
       : undefined;
 
-  // Each purchased tag's VCH_SRNO; an edit keeps a tag's serial; a blank TAG PURCHASE tag is numbered (purchaseStones.ts).
+  // Each purchased tag's VCH_SRNO; an edit keeps it; a blank TAG PURCHASE tag is numbered (purchaseTagNumber.ts).
   const tagSrnos = isPurchaseQuotation
     ? new Map<number, number>()
     : await allocatePurchaseTagsTx(tx, input.scope, computed, {
         isTagBook,
         pad: tagSerialWidth(behavior),
+        vbImport: behavior.vbImport,
         persisted: ctx.persistedTagSrnos,
       });
 
@@ -995,6 +997,9 @@ async function writePurchaseTx(
                 : 'P',
             IT_TYPE: lineItemType(idx),
             HM_ID: text(c.in.huid) || null, // a reopened blank HUID stays NULL (WP-28)
+            TAG_SRNO: num(c.in.tagSrno), // TR_PURC_HM.cs:8272-8276, NewTagNo's lookup key
+            TAG_TYPE: text(c.in.tagType).slice(0, 1) || null,
+            PR_CODE: text(c.in.prCode).slice(0, 2) || null,
             // TR_PURC_HM.cs:8237-8316: a TAG PURCHASE tag takes its net, rate, amount, cost and margin from the band.
             ...(isTagBook
               ? tagBandBarColumns(c.in, { rate: num(c.in.rate), metal: c.calc.metal })
@@ -1180,7 +1185,9 @@ async function writePurchaseTx(
 
   // Loose stock uses TAG_NO=N/VCH_SRNO=0; B07: a loose WITH_STOCK 'N' line moves none (Ac_Stock.cs:140).
   const mainStock = computed
-    .flatMap((c, idx) => (purchaseLineMovesStock(c.in, detl[idx]?.WITH_STOCK) ? [{ c, idx }] : []))
+    .flatMap((c, idx) =>
+      purchaseLineMovesStock(c.in, detl[idx]?.WITH_STOCK, isTagBook) ? [{ c, idx }] : [],
+    )
     .map(({ c, idx }) => ({
       ...key,
       /**

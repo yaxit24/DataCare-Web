@@ -488,8 +488,8 @@ databaseDescribe('database-backed purchase voucher lifecycle', () => {
         'ROJ_MEL_DATA',
       ]) {
         out[table] = (await owner.$queryRawUnsafe(
-          // WITH_STOCK differs by design: a TAG PURCHASE line stores 'N' (TR_PURC_HM.cs:8025, WP-28 D5). So do TAG_NO
-          // and VCH_SRNO: a TAG PURCHASE line with a blank tag is numbered as a new tag (TR_PURC_HM.cs:8180-8200, WP-T1).
+          // WITH_STOCK differs by design: a TAG PURCHASE line stores 'N' (TR_PURC_HM.cs:8025, WP-28 D5). The item has no
+          // PR_CODE, so NewTagNo gives it no number (TR_PURC_HM.cs:5826-5829) and it stays untagged.
           `SELECT to_jsonb(t) - ARRAY['row_id','CO_BOOK','VCH_NO','LEDR_KEY','HD_VCH_NO','VCH_TIME',
                   'ENTRY_TIME','BOOK_NAME','MAIN_BOOK','WITH_STOCK','TAG_NO','VCH_SRNO'] AS r
              FROM "${table}" t WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3
@@ -508,7 +508,7 @@ databaseDescribe('database-backed purchase voucher lifecycle', () => {
     expect(b).toEqual(a);
     await expect(getPurchase(runtime, tagScope, tagged.vchNo)).resolves.toMatchObject({
       acCode: 'SUPP',
-      lines: [{ itCode: 'LOOSE', tagNo: expect.stringMatching(/^LOO\d+$/) }],
+      lines: [{ itCode: 'LOOSE', tagNo: '' }],
     });
     await deletePurchase(runtime, {
       scope: tagScope,
