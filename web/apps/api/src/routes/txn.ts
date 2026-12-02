@@ -5137,7 +5137,10 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
   app.get('/stock/stock-adjust/lots', auth, async (req, reply) => {
     if (!guard(req, reply, 'view')) return;
     const q = (req.query ?? {}) as Record<string, string | undefined>;
-    return run(reply, 200, () => stockAdjustLots(prisma, scopeOf(req), q.kind, q.q, q.limit));
+    // B143: help=Y asks for the desktop's whole lot query (no LIMIT); the type-ahead keeps its page of 50.
+    return run(reply, 200, () =>
+      stockAdjustLots(prisma, scopeOf(req), q.kind, q.q, requestedRows(q, 50)),
+    );
   });
   app.get('/stock/stock-adjust/:vchNo', auth, stockAdjustRoute.read);
   app.post('/stock/stock-adjust', auth, stockAdjustRoute.create);
