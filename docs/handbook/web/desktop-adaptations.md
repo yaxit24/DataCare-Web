@@ -807,9 +807,11 @@ entry on a T book while the bill has a tax. The deliberate differences:
   (`MS_OPNCOMP.cs:1417-1428`).
 - _EMP ISU (not ported)._ When `APR_DETL` holds `EMP ISU` rows not yet received (`RP_STOCK.cs:4052`) the desktop's
   Print switches to ItmStkWithGrid over the on-screen grid (`:4052-4106`), and the grid's figures are adjusted for those
-  rows and for the EMP ISU / EMP REC movements (`:4907-4995`). No Lite menu writes such rows and the web writes none, but
-  data imported from an edition with employee issue can hold them. Neither the print switch nor the adjustment is
-  ported: the Stock Report shows the movement figures only, and the PDF the generic grid print (G112).
+  rows and for the EMP ISU / EMP REC movements (`:4907-4995`). No Lite menu writes such rows (the desktop writes them
+  from TR_TOUR, TR_TOUR_ORD and TR_TOUR_SALE only), no web writer does, and the Lite Soft importer reads no `APR_DETL`
+  (`web/apps/api/src/modules/utilities/dataImportSource.ts`); only a future import from an edition with employee issue
+  could bring them. Neither the print switch nor the adjustment is ported: the Stock Report shows the movement figures
+  only, and the PDF the generic grid print (G112).
 - _Print content._ The title per dimension is the desktop's (`:4029-4051`); the PDF carries the on-screen grid. The
   desktop's reports print Op / In / Out / Cl. Pcs and Net grouped by main group; their group, sort and suppress
   definitions are in `extraction_output/rpt_xml/<template>.xml` and are not built yet (G112).
