@@ -92,8 +92,12 @@ commission or hallmark-tax drift. Accounts the save takes from the request (a ta
 
 #### Order Cancel, Sales Order, Wholesale, Wh Sales Return (WP-D2, preview only)
 
-Each reads the voucher's stored rows and passes them to the builder its writer posts with (the
-writers were changed only to call the extracted builder; their DB suites are unchanged and green).
+Order Cancel, Sales Order and Wholesale read the voucher's stored rows and pass them to the builder
+the writer posts with (Order Cancel's writer was changed only to call the extracted builder; its DB
+suite is unchanged and green). Wh Sales Return is derived statement by statement from the desktop
+routines instead, because the web writer posts differently (plan B42). Every day-book statement of
+the four families, and every Order_Ledr leg, keeps only vouchers dated on or after the year's
+opening date (`VCH_DATE >= MOp_dt`, YEAR_MAST.OP_DATE); a year without one is unverified.
 All four stay preview only (D11) until `account-check.mjs` runs them over the real year with no
 `differs`; that run needs the desktop database (SETUP-WINDOWS.md §5) and has not been made yet.
 Fixture suites: `accountRefreshOrderCancel`, `accountRefreshSalesOrder`, `accountRefreshWholesale`
@@ -101,7 +105,8 @@ Fixture suites: `accountRefreshOrderCancel`, `accountRefreshSalesOrder`, `accoun
 
 - **Order Cancel** reads `SL_ORD_ADJ` (`ORDER CANCEL` books). The desktop posts kasar to the literal
   `00042` and leaves out the day-book refund row when `PAID_AC` is `00001`; the web uses slots 2 and
-  1 of the cancel book. `SL_ORD_ADJ` does not store the kasar account, so a voucher with kasar is
+  1 of the cancel book; a refund to either account is unverified when slot 1 is not `00001`.
+  `SL_ORD_ADJ` does not store the kasar account, so a voucher with kasar is
   unverified when slot 2 is unusable or its stored kasar legs name another account. Rows that
   disagree on date, time, hidden number or user, and a refund without `PAID_AC`, are unverified.
 - **Sales Order** reads `SL_ORD_DATA`, `SL_PR_DETL` and `UPI_DATA` on `SALES ORDER` and
@@ -114,14 +119,21 @@ Fixture suites: `accountRefreshOrderCancel`, `accountRefreshSalesOrder`, `accoun
   `RATE_CUT_ISU` / `RATE_CUT_REC` lines for the day book. A voucher carrying legs the web does not
   build (silver fine on gold, interest fine, bullion tax, silver amounts, TDS:
   `Ac_Ledr.cs:633-765`) is unverified, as is one whose stored legs name other accounts than the
-  book's slots today (a changed slot, or an account the request typed). The web writes no
+  book's slots today (a changed slot, an account the request typed, or a damaged row), and one
+  on a book whose direction is not `O` (every Wh_Sales_Ledr insert requires it). The web writes no
   `TAX_DATA` for these books, so none is expected; the desktop's `Bul_Sales_GST` stays unchecked.
 - **Wh Sales Return** reads `RATE_CUT_DATA` and `RATE_CUT_REC` on `WH RTN` books (kept apart from
-  Wholesale by the book filter). The desktop rebuilds no GST for it (`MS_UPDATE.cs:2626-2628`).
+  Wholesale by the book filter) and builds the rows of Wh_Sales_Rtn_Ledr (`Ac_Ledr.cs:780-839`) and
+  Wh_Sales_Rtn_Rojmel (`Ac_Rojmel.cs:312-335`) itself, slot by slot with the `WH RTN` / `I` join of
+  each BOOK_DETL row. A return the web writer saved reports `differs` until B42 is fixed (WP-T4F); a
+  return in the desktop's layout reports `match` (fixture in `accountRefreshWholesaleSuite.ts`). A
+  header with `SL_TAX_AMT` is unverified (leg 01 adds it, leg 02 does not). The desktop rebuilds no
+  GST for it (`MS_UPDATE.cs:2626-2628`).
 
 Replay oracle (G59): `replay-desktop.mjs` now rebuilds Rate Cut vouchers (`rateCutRequest`, the Wh
 Sales body on `/rate-cut`) and replays a same-year sales order before the sale that adjusts it
-(`orderDependencies`, from the sale's `SL_ORD_ADJ` rows).
+(`orderDependencies`, from the sale's `SL_ORD_ADJ` rows, by year, location, book and number). Not
+yet run over the real year (G59 stays open).
 
 Real desktop replay, 28 Nov 2026 (the owner's 2024-25 year, loaded as stored, aggregate results only):
 

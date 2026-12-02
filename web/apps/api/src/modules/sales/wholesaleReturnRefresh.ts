@@ -76,18 +76,11 @@ export async function deriveWholesaleReturnPostingsTx(
     throw error;
   }
   // `B.MAIN_BOOK IN ('WH RTN') AND B.BOOK_INOUT = 'I'` is a condition on the BOOK_DETL row of each slot.
-  const inout: Row[] = await tx.$queryRawUnsafe(
-    `SELECT "SR_NO", upper(btrim(coalesce("BOOK_INOUT"::text,''))) AS inout FROM "BOOK_DETL"
-      WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_BOOK"=$4`,
-    scope.tenantId,
-    scope.coCode,
-    scope.lcCode,
-    scope.coBook,
-  );
-  const inward = new Set(inout.filter((r) => r.inout === 'I').map((r) => num(r.SR_NO)));
   const joined = (n: number) => {
     const s = slotRows.get(n);
-    return s && inward.has(n) && s.mainBook.toUpperCase() === 'WH RTN' ? s : undefined;
+    return s && s.bookInout.toUpperCase() === 'I' && s.mainBook.toUpperCase() === 'WH RTN'
+      ? s
+      : undefined;
   };
 
   const heads: Row[] = await tx.$queryRawUnsafe(
@@ -363,7 +356,7 @@ export async function deriveWholesaleReturnPostingsTx(
     ledger: { table: 'AC_DATA', lines: ledger },
     writes: rojmel.length ? [{ table: 'ROJ_MEL_DATA', rows: rojmel }] : [],
     configurationFingerprint: createHash('sha256')
-      .update(JSON.stringify({ slots: [...slotRows.entries()], inward: [...inward], opening }))
+      .update(JSON.stringify({ slots: [...slotRows.entries()], opening }))
       .digest('hex'),
   };
 }

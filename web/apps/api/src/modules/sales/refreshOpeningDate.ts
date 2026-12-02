@@ -1,3 +1,4 @@
+import { toIsoDate } from '@datacare/core';
 import type { RefreshVoucherScope } from '../finance/contraRefresh.js';
 
 /**
@@ -21,5 +22,5 @@ export async function openingDateTx(tx: any, scope: RefreshVoucherScope): Promis
 
 /** True when the stored voucher date (VCH_DATE::text) is on or after the opening date. */
 export function onOrAfterOpening(vchDate: unknown, opening: string): boolean {
-  return String(vchDate ?? '').slice(0, 10) >= opening;
+  return toIsoDate(vchDate as string) >= opening;
 }
