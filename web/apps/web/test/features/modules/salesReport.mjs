@@ -77,8 +77,6 @@ const BUTTONS = [
   'Labour Work',
 ];
 const pending = {
-  return:
-    'G246: Sales Return writer leaves RTN_NET_AMT zero; inventory §6.9. T07/T18 return variants remain blocked.',
   print: 'MISSING: SalesRtnA4Print template; return-bill output remains blocked (inventory §5).',
 };
 /** Today in the shop, the date the screens and the API default to (fixtures/businessClock.mjs). */
@@ -109,7 +107,7 @@ async function setField(page, label, value) {
     await input.press('Tab');
   }
 }
-async function runReport(page, caption = 'Sales Report', answer = false) {
+async function runReport(page, caption = 'Sales Report', answer = false, template = undefined) {
   // RP_ALL.cs:7584 {{if ((int)Interaction.MsgBox((object)"Sales Return (Creditnote) Report", (MsgBoxStyle)260, (object)DC_Main.MsgTitle) == 6)}}
   // RP_ALL.cs:11749 {{if ((int)Interaction.MsgBox((object)"Only Item Sales With Order", (MsgBoxStyle)4, (object)DC_Main.MsgTitle) == 6)}}
   const prompt =
@@ -140,7 +138,7 @@ async function runReport(page, caption = 'Sales Report', answer = false) {
     assert.equal(response.status(), 200, 'report request succeeds');
     if (needsPrompt) assert.ok(message?.includes(prompt), `expected prompt: ${prompt}`);
     const result = await response.json();
-    assert.equal(result.template, MODES.find(([name]) => name === caption)[1]);
+    assert.equal(result.template, template ?? MODES.find(([name]) => name === caption)[1]);
     await page.locator('table').first().waitFor();
     return { result, query: new URL(response.url()).search };
   } finally {
@@ -743,11 +741,53 @@ async function lifecycle(ctx, reconcile) {
       ledger: await salesScreen.ledger(ctx, no),
     };
     assert.deepEqual(remaining, { header: [], lines: [], ledger: [] });
-    // Preserve the unresolved branch in coverage without preventing the sale lifecycle from running.
+    // B04: a Sales Return of the same customer is listed only when the operator answers Yes to the return prompt
+    // (RP_ALL.cs:7584), selected by RTN_NET_AMT <> 0 with @ItmAmt = RTN_NET_AMT and @VchAmt = RTN_TOT_AMT
+    // (SaleRtnReport). Line GLD22 net 2 x 6,000 = 12,000 + labour 100 = 12,100 (TR_SALE_RTN.cs:4955, whole rupees);
+    // tax round(12,100 x 3%) = 363 (:16402); total round(12,463) = 12,463 (:16405).
+    const posted = await page.request.post('/api/sales-returns?coBook=SRT', {
+      data: {
+        acCode: code,
+        acName: 'WP11 SNAPSHOT',
+        vchDate: today(),
+        taxRatePct: 3,
+        interState: false,
+        lines: [LINES[0]],
+      },
+    });
+    assert.equal(posted.status(), 201, await posted.text());
+    const rtnNo = String((await posted.json()).vchNo).padStart(5, '0');
+    const rtn = { no: rtnNo, book: 'SRT' };
+    try {
+      await openReport(page);
+      await scoped(page, code);
+      const saleOnly = (await runReport(page, 'Sales Report', false)).result;
+      assertIds(saleOnly, []);
+      await openReport(page);
+      await scoped(page, code);
+      const returns = (await runReport(page, 'Sales Report', true, 'SaleRtnReport')).result;
+      assertIds(returns, [rtn]);
+      near(returns.totals.itmAmt, 12100, 'return item amount (RTN_NET_AMT)');
+      near(returns.totals.taxAmt, 363, 'return tax');
+      near(returns.totals.vchAmt, 12463, 'return voucher amount (RTN_TOT_AMT)');
+      observations.push({ saleOnly: ids(saleOnly), returns: ids(returns), totals: returns.totals });
+    } finally {
+      const base = `/api/sales-returns/${rtnNo}?coBook=SRT`;
+      const read = await page.request.get(base);
+      if (read.status() === 200) {
+        const { version } = await read.json();
+        const gone = await page.request.delete(
+          `${base}&expectedVersion=${encodeURIComponent(version)}`,
+        );
+        assert.equal(gone.status(), 200, 'cleanup deletes the return');
+      }
+    }
     return {
-      status: 'blocked',
-      observation: `Sale create/edit/delete executed. ${pending.return}`,
-      expected: { sale: 'create/edit/delete reconcile', return: pending.return },
+      observation: `Sale create/edit/delete executed; return ${rtnNo} listed only under the return prompt`,
+      expected: {
+        sale: 'create/edit/delete reconcile',
+        return: { itmAmt: 12100, taxAmt: 363, vchAmt: 12463 },
+      },
       database: { observations, remaining },
       downstream: { empty },
     };
@@ -1195,7 +1235,7 @@ export const salesReport = {
       'T07',
       'read-only',
       'TR_SALE_RTN.cs:12623 (NET_AMT = sale part), 12707 (RTN_NET_AMT = return part)',
-      'A sale created on the Sales Invoice screen appears; editing it re-totals; deleting it removes it; a Sales Return appears only under the return prompt (blocked on G246 until the web return writes RTN_NET_AMT)',
+      'A sale created on the Sales Invoice screen appears; editing it re-totals; deleting it removes it; a Sales Return appears only under the return prompt (B04: the web return writes RTN_NET_AMT and RTN_TOT_AMT)',
     ),
     C(
       'actions.further-buttons',
