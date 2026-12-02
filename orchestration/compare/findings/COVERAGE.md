@@ -6,13 +6,13 @@ Rows = plan IDs filed on `main`.
 
 | Tab | Menu | Lane | Status | Rows on main |
 |---|---|---|---|---|
-| Company | Company | C6 | — | |
-| Company | Year Create | C6 | — | |
-| Company | Balance TrFr | C6 | — | |
-| Company | Books | C6 | — | |
-| Company | User Create | C6 | — | |
-| Company | Data Refresh | C6 | — | |
-| Company | Data Backup | C6 | — | |
+| Company | Company | C6 | Lite (+ spec; batch 13) | U246 |
+| Company | Year Create | C6 | Lite (+ spec; batch 13) | U245 |
+| Company | Balance TrFr | C6 | Lite (+ spec; batch 13) | G207-G209 |
+| Company | Books | C6 | Lite (batch 13) | none (rows and messages match) |
+| Company | User Create | C6 | Lite (batch 13) | none (rows and messages match) |
+| Company | Data Refresh | C6 | Lite (+ spec; batch 13) | none new (spec) |
+| Company | Data Backup | C6 | Lite (+ spec; batch 13) | none new (spec) |
 | ExtraTran | Approval Isu | C4 | Lite (+ spec) | B215, U224-U226 |
 | ExtraTran | Approval Rtn | C4 | Lite (+ spec) | U224, U226 |
 | ExtraTran | Fine Jv Entry | C3 | Lite (real saves; batches 9-10) | U214, U216 |
@@ -33,7 +33,7 @@ Rows = plan IDs filed on `main`.
 | Other | Tag Print | C4 | Lite | B216, U232 |
 | Other | Stock Adjust | C4 | Lite | U228-U231, U233 |
 | Other | Order Cancel | C1 | Lite | B212 (Ac Name), D10 note |
-| Other | Data Import | C6 | — | |
+| Other | Data Import | C6 | source + web (desktop screen hidden for admin; spec) | none new (spec) |
 | Report | Ledger Report | C7 | Lite (+ spec) | U234, G203 |
 | Report | Stock Report | C7 | Lite | U235 |
 | Report | Tag Stock | C7 | Lite (+ spec; re-tested) | G204, G206 |
@@ -56,5 +56,5 @@ Rows = plan IDs filed on `main`.
 | Transaction | Bank Payment | C3 | Lite (real saves; batches 9-10) | B204 |
 | Transaction | Contra Entry | C3 | Lite (real saves; batches 9-10) | U212, U214, U217 |
 
-Status 2 Dec 23:50 (Claude testers after the Kiro limit): C5 finish (batch 11) and C8 data parity (batch 12, one shop day reconciled on both apps) filed; running: C6 company utilities (last lane).
+Status 3 Dec 00:30: **all 49 Lite menus compared**; every lane (C1-C8) ran on the Lite desktop, the last ones with Claude testers after the Kiro limit. Batches 1-13 filed. Known limits of this laptop: desktop Crystal printing fails (print layouts compared from the source), the desktop report files are older than the Jun 2026 source (Gst prints), the Data Import desktop screen is hidden for admin.
 re-check of screens and keys → C8 data parity replays → C6 company utilities (alone, last).
