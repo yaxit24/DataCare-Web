@@ -212,10 +212,11 @@ describe('route policy registry', () => {
     // WP-R1 (G56) adds the Tag Stock data checks (GET /reports/tag-stock/checks): 870.
     // WP-C3 (B12) adds the Data Backup restore's file check, POST /backup/restore/preview; the restore route
     // itself moves from routes/txn.ts to routes/backupRestore.ts: 870 + 1 = 871.
+    // WP-M2 adds GET /stock/tag-opening/items and /:vchNo/tag-use (TR_TAG_OPBL.cs:12418, :7675): 873.
     // WP-V3 adds Approval Isu/Rtn's F1 lists, the Isu No picker, issue import and tag scan, the Excel exports and
-    // the line picture (TR_APR_ISU.cs:6906, :7572, :7599, :4741, :8194, :7135): 871 + 9 = 880.
-    expect(routes).toHaveLength(880);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(880);
+    // the line picture (TR_APR_ISU.cs:6906, :7572, :7599, :4741, :8194, :7135): 873 + 9 = 882.
+    expect(routes).toHaveLength(882);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(882);
 
     const policies = routes.map((route) => ({
       ...route,

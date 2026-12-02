@@ -56,6 +56,13 @@ export type SubDetailField =
   | 'karigarLabourRate'
   | 'karigarLabourAmount'
   | 'karigarNetAmount'
+  // Tag Opening's MSG_IDTL (TR_TAG_OPBL.cs:4075-4124): KrAWt, KrA%, KrLsWt, Disc%, DiscAmt, KrP/W.
+  | 'karigarActWt'
+  | 'karigarActPct'
+  | 'karigarLessWt'
+  | 'discPct'
+  | 'discAmt'
+  | 'karigarRateType'
   // Manufacturing return / breakage columns. Desktop headers RtnPcs, RtnWt, BrkPcs, BrkWt appear on
   // 5-6 of the 38 sub-detail grids (TR_MFG_ORD_REC.cs:3499-3598 and the other MFG_IDTL grids), where
   // a component can come back unused or broken.
@@ -110,6 +117,12 @@ export const SUB_DETAIL_COLUMNS: Record<SubDetailField, SubDetailColumnSpec> = {
   karigarLabourRate: { label: 'KrLRate', numeric: true, width: 80 },
   karigarLabourAmount: { label: 'KrLAmt', numeric: true, width: 85 },
   karigarNetAmount: { label: 'KrNetAmt', numeric: true, width: 90 },
+  karigarActWt: { label: 'KrAWt', numeric: true, width: 75 },
+  karigarActPct: { label: 'KrA%', numeric: true, width: 65 },
+  karigarLessWt: { label: 'KrLsWt', numeric: true, width: 75 },
+  discPct: { label: 'Disc%', numeric: true, width: 65 },
+  discAmt: { label: 'DiscAmt', numeric: true, width: 80 },
+  karigarRateType: { label: 'KrP/W', width: 55 },
   rtnPcs: { label: 'RtnPcs', numeric: true, width: 65 }, // 5 forms
   rtnWt: { label: 'RtnWt', numeric: true, width: 75 }, // 6
   brokPcs: { label: 'BrkPcs', numeric: true, width: 65 }, // 5
@@ -182,7 +195,12 @@ export const SUB_DETAIL_KARIGAR: readonly SubDetailField[] = [
 ];
 
 /** A row is held as strings, matching every other grid on the web so inputs stay uncontrolled-free. */
-export type SubDetailRow = Partial<Record<SubDetailField, string>> & { isrNo?: string };
+export type SubDetailRow = Partial<Record<SubDetailField, string>> & {
+  isrNo?: string;
+  /** Hidden working cells of a stone row (Tag Opening MSG_IDTL 39 OldKrWt / 40 OldGrWt); never sent. */
+  oldKrWt?: string;
+  oldGrWt?: string;
+};
 
 export const blankSubDetailRow = (): SubDetailRow => ({});
 
@@ -372,6 +390,11 @@ export interface SubDetailGridProps {
    * runs (TR_TAG_CAN `CommPassTotal_Idtl`). Forms without one keep the grid as plain entry.
    */
   onCellCommit?: (rowIndex: number, field: SubDetailField) => void;
+  /**
+   * Called instead of `onRowsChange` when the operator removes a row (the × button or Ctrl+D), with the rows left, so a
+   * form can tell a removal from an edit (TR_TAG_CAN.cs:2014 "Record is Deleted....", TR_TAG_OPBL.cs:4278).
+   */
+  onRowRemoved?: (rows: SubDetailRow[], removedIndex: number) => void;
   /** Test-id prefix for the grid's inputs. */
   testId?: string;
 }
@@ -384,8 +407,14 @@ export default function SubDetailGrid({
   desktopSource,
   disabled,
   onCellCommit,
+  onRowRemoved,
   testId,
 }: SubDetailGridProps) {
+  const remove = (index: number) => {
+    const left = rows.length === 1 ? [blankSubDetailRow()] : rows.filter((_, i) => i !== index);
+    if (onRowRemoved) onRowRemoved(left, index);
+    else onRowsChange(left);
+  };
   const setCell = (index: number, field: SubDetailField, value: string) =>
     onRowsChange(rows.map((row, i) => (i === index ? { ...row, [field]: value } : row)));
 
@@ -393,9 +422,7 @@ export default function SubDetailGrid({
     rowCount: rows.length,
     onAppendRow: () => onRowsChange([...rows, blankSubDetailRow()]),
     onRemoveRow: (row) => {
-      onRowsChange(
-        rows.length === 1 ? [blankSubDetailRow()] : rows.filter((_, index) => index !== row),
-      );
+      remove(row);
       return true;
     },
     onEscape: () => {},
@@ -464,13 +491,7 @@ export default function SubDetailGrid({
                   type="button"
                   className="ghost"
                   disabled={disabled}
-                  onClick={() =>
-                    onRowsChange(
-                      rows.length === 1
-                        ? [blankSubDetailRow()]
-                        : rows.filter((_, i) => i !== index),
-                    )
-                  }
+                  onClick={() => remove(index)}
                   aria-label={`Remove stone row ${index + 1}`}
                 >
                   ×
