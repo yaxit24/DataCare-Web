@@ -150,7 +150,7 @@ import { positionalLedgerShape } from '../src/modules/utilities/accountRefreshEv
 
 describe('positional ledger evidence (purchase-return, sales-return)', () => {
   const p = '01012024-2025PRT00001';
-  it('accepts only the web writer keys 51-99 after the voucher key', () => {
+  it('accepts only the web writer keys 51 and up after the voucher key', () => {
     expect(positionalLedgerShape([{ LEDR_KEY: p + '51' }, { LEDR_KEY: p + '64' }], p)).toBe(true);
     // posting.ts numbers an unmapped leg 50 + its position with no upper limit.
     expect(positionalLedgerShape([{ LEDR_KEY: p + '100' }, { LEDR_KEY: p + '151' }], p)).toBe(true);

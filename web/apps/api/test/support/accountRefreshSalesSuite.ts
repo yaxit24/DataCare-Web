@@ -379,7 +379,7 @@ export function salesRefreshSuite(tenant: string) {
       for (const code of ['000', '888'])
         await exec(
           `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","BOOK_SNAME","MAIN_BOOK","BOOK_INOUT","CUR_USE","BOOK_TBL_NAME","BOOK_TYPE")
-           VALUES ($1,'01','01',$2,$2,$2,'SALES','O','Y','SL_DATA','T')`,
+           VALUES ($1,'01','01',$2::text,$2::text,$2::text,'SALES','O','Y','SL_DATA','T')`,
           code,
         );
       for (const code of ['000', '888']) {
