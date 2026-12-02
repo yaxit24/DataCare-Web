@@ -1,6 +1,6 @@
 import { PrismaClient } from '@datacare/db';
 import type { FastifyInstance } from 'fastify';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { hashPassword } from '../src/modules/auth/password.js';
 import { seedCompany } from '../src/modules/ops/seedCompany.js';
@@ -15,8 +15,9 @@ const enabled = process.env.RUN_DB_INTEGRITY_TESTS === '1';
 const TENANT = 'cash-bank-routes';
 const PASSWORD = 'Cash-Bank!2026';
 const SECRET = 'cash-bank-routes-signing-secret-over-thirty-two-characters';
-const now = new Date();
-const startYear = now.getMonth() + 1 >= 4 ? now.getFullYear() : now.getFullYear() - 1;
+/** 15:30 on 1 December 2026 in India: the shop's day is 2026-12-01, inside the session year 2026-2027. */
+const FROZEN = new Date('2026-12-01T10:00:00.000Z');
+const startYear = 2026;
 const YEAR = `${startYear}-${startYear + 1}`;
 const FROM = `${startYear}-04-10`;
 const TO = `${startYear}-04-20`;
@@ -49,7 +50,7 @@ const TO = `${startYear}-04-20`;
   };
   const get = (user: string, url: string) =>
     app.inject({ method: 'GET', url, headers: { cookie: cookies[user]! } });
-  const q = `acCode=ZCASH&fromDate=${FROM}&toDate=${TO}`;
+  const q = `partyCode=ZCASH&fromDate=${FROM}&toDate=${TO}`;
   let seq = 0;
   const leg = (book: string, vch: string, date: string, cr: number, dr: number, desc?: string) =>
     exec(
@@ -67,6 +68,8 @@ const TO = `${startYear}-04-20`;
     );
 
   beforeAll(async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(FROZEN);
     assertIsolatedTestDatabase();
     owner = new PrismaClient({ datasources: { db: { url: process.env.MIGRATE_DATABASE_URL } } });
     runtime = new PrismaClient();
@@ -114,6 +117,7 @@ const TO = `${startYear}-04-20`;
   });
 
   afterAll(async () => {
+    vi.useRealTimers();
     if (app) await app.close();
     if (owner) {
       await wipe();
@@ -136,11 +140,19 @@ const TO = `${startYear}-04-20`;
       ['ZZ CASH IN', 'Z0004', 100, 0, 850, 'Cr'],
     ]);
     expect(body.totals).toEqual({ drAmt: 100, crAmt: 950, balAmt: 850, side: 'Cr' });
-    // No query: the form's start state, the company's cash account and today.
+    // No query: the form's start state, the company's cash account and the shop's day (the clock stands at 1 Dec 2026).
     const start = await get('viewer', '/reports/cash-book');
     expect(start.statusCode, start.body).toBe(200);
     expect(start.json().account).toEqual({ acCode: 'CASH', acName: 'CASH ON HAND' });
-    expect(start.json().period.fromDate).toBe(start.json().period.toDate);
+    expect(start.json().period).toEqual({ fromDate: '2026-12-01', toDate: '2026-12-01' });
+    // 00:30 on 2 December in India is still 1 December at 19:00 UTC.
+    vi.setSystemTime(new Date('2026-12-01T19:00:00.000Z'));
+    try {
+      const after = await get('viewer', '/reports/cash-book');
+      expect(after.json().period).toEqual({ fromDate: '2026-12-02', toDate: '2026-12-02' });
+    } finally {
+      vi.setSystemTime(FROZEN);
+    }
   });
 
   it('lists the Party Code and Book helps', async () => {
@@ -206,13 +218,89 @@ const TO = `${startYear}-04-20`;
     const bad = async (query: string) => get('viewer', `/reports/cash-book?${query}`);
     expect((await bad('fromDate=31-12-2024')).statusCode).toBe(400);
     expect((await bad('fromDate=2024-02-31')).json()).toMatchObject({ error: 'invalid-date' });
-    expect((await bad('acCode=123456789')).statusCode).toBe(400);
-    expect((await bad('bookCode=1234')).statusCode).toBe(400);
-    const unknown = await bad('acCode=NOPE');
+    expect((await bad('partyCode=123456789')).statusCode).toBe(400);
+    expect((await bad('coBook=1234')).statusCode).toBe(400);
+    const unknown = await bad('partyCode=NOPE');
     expect(unknown.statusCode).toBe(404);
-    expect(unknown.json()).toMatchObject({ error: 'account-not-found', acCode: 'NOPE' });
-    const noBook = await bad('bookCode=999');
+    expect(unknown.json()).toMatchObject({ error: 'account-not-found', partyCode: 'NOPE' });
+    const noBook = await bad('coBook=999');
     expect(noBook.statusCode).toBe(404);
     expect(noBook.json()).toMatchObject({ error: 'book-not-found' });
+  });
+  it('holds the request to the session year and to From before To, on every output', async () => {
+    const reversed = await get('viewer', `/reports/cash-book?partyCode=ZCASH&fromDate=${TO}&toDate=${FROM}`);
+    expect(reversed.statusCode).toBe(400);
+    expect(reversed.json()).toMatchObject({ error: 'invalid-date-range' });
+    for (const [from, to] of [
+      ['2026-03-31', FROM],
+      [FROM, '2027-04-01'],
+    ]) {
+      const outside = await get('viewer', `/reports/cash-book?partyCode=ZCASH&fromDate=${from}&toDate=${to}`);
+      expect(outside.statusCode, `${from}..${to}`).toBe(400);
+      expect(outside.json()).toMatchObject({
+        error: 'date-outside-year',
+        fiscalFrom: '2026-04-01',
+        fiscalTo: '2027-03-31',
+      });
+    }
+    // The first and the last day of the year are inside it.
+    const edges = await get('viewer', '/reports/cash-book?partyCode=ZCASH&fromDate=2026-04-01&toDate=2027-03-31');
+    expect(edges.statusCode, edges.body).toBe(200);
+    for (const path of ['print', 'export.xlsx', 'export.csv', 'export.pdf']) {
+      const response = await get('printer', `/reports/cash-book/${path}?partyCode=ZCASH&fromDate=${TO}&toDate=${FROM}`);
+      expect(response.statusCode, path).toBe(400);
+      expect(response.json(), path).toMatchObject({ error: 'invalid-date-range' });
+    }
+  });
+
+  it('refuses a query key it does not know on every endpoint, after the right is checked', async () => {
+    // Fastify's validator drops what a schema does not list, so each route reads the raw keys itself (D16).
+    for (const path of ['', '/accounts', '/books', '/print', '/export.xlsx', '/export.csv', '/export.pdf']) {
+      const response = await get('printer', `/reports/cash-book${path}?${q}&bogus=1`);
+      expect(response.statusCode, path).toBe(400);
+      expect(response.json(), path).toMatchObject({ error: 'invalid-request', fields: ['query.bogus'] });
+    }
+    // The shared report filters' names (acCode, bookCode) are not this report's: they are refused, never dropped.
+    for (const name of ['acCode', 'bookCode']) {
+      const response = await get('viewer', `/reports/cash-book?${name}=ZCASH&fromDate=${FROM}&toDate=${TO}`);
+      expect(response.statusCode, name).toBe(400);
+      expect(response.body, name).toContain(name);
+    }
+    // A repeated key is not a string either.
+    const twice = await get('viewer', `/reports/cash-book?partyCode=ZCASH&partyCode=Z100&fromDate=${FROM}&toDate=${TO}`);
+    expect(twice.statusCode).toBe(400);
+    // Authorization comes first: a user without the View right is refused, not told what is wrong with the request.
+    const blocked = await get('blocked', `/reports/cash-book?${q}&bogus=1`);
+    expect(blocked.statusCode).toBe(403);
+  });
+
+  it('prints from its own records: a Book narrows the lines and never the opening', async () => {
+    // A Dr 50 in another book before From: the account's opening is Cr 650, the book ZB1's alone Cr 700.
+    await leg('ZB2', 'Z0005', `${startYear}-04-03`, 0, 50);
+    try {
+      const html = await get('viewer', `/reports/cash-book/print?${q}&coBook=ZB1&format=html`);
+      expect(html.statusCode, html.body).toBe(200);
+      expect(html.body).toMatch(/Opening Balance :<\/td><td class="r"><\/td><td class="r">650\.00<\/td>/);
+      expect(html.body).toContain('Book : ZZ CASH IN');
+      expect(html.body).toContain('ADVANCE');
+      const grid = await get('viewer', `/reports/cash-book?${q}&coBook=ZB1`);
+      expect(grid.json().opening.net).toBe(700);
+    } finally {
+      await owner.$executeRawUnsafe(`DELETE FROM "AC_DATA" WHERE tenant_id=$1 AND "VCH_NO"='Z0005'`, TENANT);
+    }
+  });
+
+  it('answers the old export.pdf address with the AcLedger print, not the placeholder dataset (B02)', async () => {
+    const refused = await get('viewer', `/reports/cash-book/export.pdf?${q}&format=html`);
+    expect(refused.statusCode).toBe(403);
+    expect(refused.json()).toMatchObject({ error: 'forbidden', action: 'print' });
+    const alias = await get('printer', `/reports/cash-book/export.pdf?${q}&format=html`);
+    expect(alias.statusCode, alias.body).toBe(200);
+    expect(alias.headers['content-type']).toContain('text/html');
+    expect(alias.body).toContain('Cash and Bank Report From');
+    expect(alias.body).toContain('ADVANCE');
+    expect(alias.body).toMatch(/Closing Balance :<\/td>/);
+    const print = await get('printer', `/reports/cash-book/print?${q}&format=html`);
+    expect(alias.body).toBe(print.body);
   });
 });

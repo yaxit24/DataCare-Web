@@ -1,7 +1,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { cashBankQuery } from '../app/(app)/reports/cash-book/useCashBank';
+import { ApiError } from '../lib/api';
+import { cashBankMessage, cashBankQuery } from '../app/(app)/reports/cash-book/useCashBank';
 
 const dir = join(__dirname, '..', 'app/(app)/reports/cash-book');
 const read = (file: string) => readFileSync(join(dir, file), 'utf8');
@@ -25,7 +26,7 @@ describe('Cash Bank screen', () => {
     expect(cashBankQuery({ acCode: ' ', bookCode: '', fromDate: '', toDate: '' })).toBe('');
   });
 
-  it('sends the account, the dates and the book it was given', () => {
+  it("sends the Party Code, the dates and the book under the report's own names", () => {
     const query = new URLSearchParams(
       cashBankQuery({
         acCode: ' 00002 ',
@@ -36,12 +37,27 @@ describe('Cash Bank screen', () => {
         bookName: 'IGNORED',
       }),
     );
+    // partyCode and coBook, not the shared report filters' acCode and bookCode, which the API refuses here.
     expect(Object.fromEntries(query)).toEqual({
-      acCode: '00002',
+      partyCode: '00002',
       fromDate: '2024-04-01',
       toDate: '2024-04-30',
-      bookCode: '001',
+      coBook: '001',
     });
+  });
+
+  it('says what the server refused, in the words of the Gst Report and the desktop', () => {
+    const refused = (status: number, body: Record<string, unknown>) =>
+      cashBankMessage(new ApiError('failed', status, body));
+    expect(refused(400, { error: 'invalid-date-range' })).toBe('From Date must not be after To Date.');
+    expect(refused(400, { error: 'date-outside-year' })).toBe(
+      'Date must be inside the selected financial year.',
+    );
+    expect(refused(400, { error: 'invalid-date' })).toBe('Date Not Valid...');
+    expect(refused(404, { error: 'account-not-found' })).toBe('Party Code not found.');
+    expect(refused(404, { error: 'book-not-found' })).toBe('Book not found.');
+    // A server fault carries nothing the operator can use.
+    expect(refused(500, { error: 'internal-error' })).toBe('Unable to run the Cash Bank report.');
   });
 
   it('reads no browser clock', () => {

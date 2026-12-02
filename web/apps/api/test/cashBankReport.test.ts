@@ -4,9 +4,14 @@ import {
   cashBankTitle,
   hasMovements,
   parseCashBankQuery,
+  resolvePeriod,
   CashBankRequestError,
   type CashBankEntry,
 } from '../src/modules/reports/cashBankReport.js';
+import type {
+  CashBankPrintData,
+  CashBankPrintRecord,
+} from '../src/modules/reports/cashBankPrintData.js';
 import {
   assembleCashBankPrint,
   cashBankPrintHtml,
@@ -103,35 +108,37 @@ describe('RP_CASH_BANK arithmetic (DGV_DETL_FILL)', () => {
 });
 
 describe('request parsing', () => {
-  it('accepts an account, dates and a book', () => {
+  it('accepts a Party Code, dates and a book under the names the screen sends', () => {
     expect(
       parseCashBankQuery({
-        acCode: ' 00001 ',
+        partyCode: ' 00001 ',
         fromDate: '2024-04-01',
         toDate: '2024-04-30',
-        bookCode: '001',
+        coBook: '001',
       }),
-    ).toEqual({ acCode: '00001', fromDate: '2024-04-01', toDate: '2024-04-30', bookCode: '001' });
+    ).toEqual({ partyCode: '00001', fromDate: '2024-04-01', toDate: '2024-04-30', coBook: '001' });
   });
 
-  it('treats a blank account, book or date as absent', () => {
-    expect(parseCashBankQuery({ acCode: '', bookCode: '  ', fromDate: '' })).toEqual({
-      acCode: undefined,
+  it('treats a blank Party Code, book or date as absent', () => {
+    expect(parseCashBankQuery({ partyCode: '', coBook: '  ', fromDate: '' })).toEqual({
+      partyCode: undefined,
       fromDate: undefined,
       toDate: undefined,
-      bookCode: undefined,
+      coBook: undefined,
     });
   });
 
   it.each([
     [{ fromDate: '04/05/2024' }, 'invalid-date'],
     [{ toDate: '2024-02-31' }, 'invalid-date'],
-    [{ acCode: '123456789' }, 'invalid-query'],
-    [{ bookCode: '1234' }, 'invalid-query'],
-    [{ acCode: ['a', 'b'] }, 'invalid-query'],
+    [{ partyCode: '123456789' }, 'invalid-query'],
+    [{ coBook: '1234' }, 'invalid-query'],
+    [{ partyCode: ['a', 'b'] }, 'invalid-query'],
+    [null, 'invalid-query'],
+    ['partyCode=00001', 'invalid-query'],
   ])('refuses %j with %s', (query, code) => {
     try {
-      parseCashBankQuery(query as Record<string, unknown>);
+      parseCashBankQuery(query);
       throw new Error('expected a refusal');
     } catch (error) {
       expect(error).toBeInstanceOf(CashBankRequestError);
@@ -139,6 +146,100 @@ describe('request parsing', () => {
       expect((error as CashBankRequestError).statusCode).toBe(400);
     }
   });
+
+  it('refuses a key it does not know and names it, so a misspelt box is never ignored', () => {
+    // acCode and bookCode are the shared report filters' names; this report's boxes are partyCode and coBook.
+    for (const key of ['acCode', 'bookCode', 'lcCode', 'foo']) {
+      try {
+        parseCashBankQuery({ partyCode: '00001', [key]: 'x' });
+        throw new Error('expected a refusal');
+      } catch (error) {
+        expect(error).toBeInstanceOf(CashBankRequestError);
+        expect(error).toMatchObject({
+          code: 'invalid-query',
+          statusCode: 400,
+          details: { fields: [key] },
+        });
+      }
+    }
+  });
+});
+
+/**
+ * The period the report runs for. The desktop opens one database per financial year, so its rows can only be that
+ * year's; the web keeps every year together, so the request is held to the session year here (the Gst Report's rule,
+ * parseGstReportQuery: invalid-date-range, then date-outside-year). The form's start state is today in the shop
+ * (RP_CASH_BANK.cs:3103-3105), kept inside the year the session opened.
+ */
+describe('the period (resolvePeriod)', () => {
+  const year = '2024-2025';
+
+  it('takes the dates it is given', () => {
+    expect(resolvePeriod({ fromDate: '2024-04-10', toDate: '2024-04-20' }, year, '2024-09-01')).toEqual({
+      fromDate: '2024-04-10',
+      toDate: '2024-04-20',
+    });
+  });
+
+  it('starts both dates on the shop day when none is given', () => {
+    expect(resolvePeriod({}, year, '2024-04-15')).toEqual({
+      fromDate: '2024-04-15',
+      toDate: '2024-04-15',
+    });
+  });
+
+  it('keeps the start state inside the session year: the year after, the year before', () => {
+    expect(resolvePeriod({}, '2025-2026', '2024-04-15')).toEqual({
+      fromDate: '2025-04-01',
+      toDate: '2025-04-01',
+    });
+    expect(resolvePeriod({}, '2023-2024', '2024-04-15')).toEqual({
+      fromDate: '2024-03-31',
+      toDate: '2024-03-31',
+    });
+  });
+
+  it('accepts the first and the last day of the year', () => {
+    expect(resolvePeriod({ fromDate: '2024-04-01', toDate: '2025-03-31' }, year, '2024-04-15')).toEqual({
+      fromDate: '2024-04-01',
+      toDate: '2025-03-31',
+    });
+  });
+
+  it('refuses From after To, also when only one of them was given', () => {
+    for (const query of [
+      { fromDate: '2024-04-20', toDate: '2024-04-10' },
+      // To alone: From starts on the shop day, 15 April, which is after it.
+      { toDate: '2024-04-10' },
+    ]) {
+      expect(() => resolvePeriod(query, year, '2024-04-15')).toThrowError(
+        expect.objectContaining({ code: 'invalid-date-range', statusCode: 400 }),
+      );
+    }
+  });
+
+  it.each([
+    [{ fromDate: '2024-03-31', toDate: '2024-04-10' }],
+    [{ fromDate: '2024-04-10', toDate: '2025-04-01' }],
+    [{ fromDate: '2023-01-01', toDate: '2023-01-31' }],
+  ])('refuses %j, outside the year 2024-2025, and names its bounds', (query) => {
+    expect(() => resolvePeriod(query, year, '2024-04-15')).toThrowError(
+      expect.objectContaining({
+        code: 'date-outside-year',
+        statusCode: 400,
+        details: { fiscalFrom: '2024-04-01', fiscalTo: '2025-03-31' },
+      }),
+    );
+  });
+
+  it.each([[undefined], [''], ['2024'], ['2024-2026'], ['24-25']])(
+    'refuses a session year it cannot read (%s)',
+    (coYear) => {
+      expect(() => resolvePeriod({}, coYear, '2024-04-15')).toThrowError(
+        expect.objectContaining({ code: 'scope-incomplete', statusCode: 400 }),
+      );
+    },
+  );
 });
 
 describe('Excel content (RP_CASH_BANK.cs:2357-2784)', () => {
@@ -189,19 +290,32 @@ describe('Excel content (RP_CASH_BANK.cs:2357-2784)', () => {
 
 /**
  * AcLedger.RPT, hand-worked from its formulas (web/apps/api/report-specs/AcLedger.spec.json; sort order in
- * extraction_output/rpt_xml/AcLedger.xml: records by VCH_DATE then VCH_NO):
+ * extraction_output/rpt_xml/AcLedger.xml: records by VCH_DATE then VCH_NO). The layout's detail section is one printed
+ * line per AC_DATA record, with the record's own DR_AMT and CR_AMT (`@DrRs`, `@CrRs`); BtnPrint_Click hands it the
+ * records of its own query (RP_CASH_BANK.cs:3547-3559), not the grid's grouped rows.
  *   @AcBalance  AcBal := AcBal + CrRs - DrRs from @AcOpAmt; @RsCrDr 'Dr' below zero, else 'Cr'
  *   @DrTotAmt   abs(@AcOpAmt) + Σ Dr when @AcOpAmt < 0, else Σ Dr; @CrTotAmt likewise on the Cr side
  *   @BalDiff    @CrTotAmt - @DrTotAmt; Closing Balance shows it in the Debit column from 0 up, in the Credit column
  *               from 0 down (the suppress formulas of Field10 and Field18)
  */
-describe('print figures (AcLedger.RPT, RP_CASH_BANK.cs:3461-3585)', () => {
+const record = (over: Partial<CashBankPrintRecord> = {}): CashBankPrintRecord => ({
+  vchType: 'RCT',
+  vchNo: '00001',
+  date: '2024-04-02',
+  counterName: 'ALPHA A/C',
+  desc: '',
+  drAmt: 0,
+  crAmt: 0,
+  ...over,
+});
+
+describe('print figures (AcLedger.RPT, RP_CASH_BANK.cs:3461-3591)', () => {
   it('runs the balance from the opening in VCH_DATE, VCH_NO order and totals with the opening on its side', () => {
     // Opening Dr 1000.00. Given out of order on purpose.
     const lines = assembleCashBankPrint(-1000, [
-      entry(-400.25, { vchNo: '00009', date: '2024-04-05', counterName: 'NINE' }),
-      entry(250.5, { vchNo: '00002', date: '2024-04-05', counterName: 'TWO' }),
-      entry(10, { vchNo: '00001', date: '2024-04-03', counterName: 'ONE' }),
+      record({ drAmt: 400.25, vchNo: '00009', date: '2024-04-05', counterName: 'NINE' }),
+      record({ crAmt: 250.5, vchNo: '00002', date: '2024-04-05', counterName: 'TWO' }),
+      record({ crAmt: 10, vchNo: '00001', date: '2024-04-03', counterName: 'ONE' }),
     ]);
     expect(lines.lines.map((l) => [l.vchNo, l.party, l.drAmt, l.crAmt, l.balAmt, l.side])).toEqual([
       // -1000 + 10 = -990 Dr; + 250.50 = -739.50 Dr; - 400.25 = -1139.75 Dr
@@ -220,21 +334,41 @@ describe('print figures (AcLedger.RPT, RP_CASH_BANK.cs:3461-3585)', () => {
 
   it('keeps records of one date and number in the order they were read', () => {
     const out = assembleCashBankPrint(0, [
-      entry(1, { vchNo: '00005', counterName: 'FIRST' }),
-      entry(2, { vchNo: '00005', counterName: 'SECOND' }),
+      record({ crAmt: 1, vchNo: '00005', counterName: 'FIRST' }),
+      record({ crAmt: 2, vchNo: '00005', counterName: 'SECOND' }),
     ]);
     expect(out.lines.map((l) => l.party)).toEqual(['FIRST', 'SECOND']);
   });
 
+  it('prints each record on a line of its own: two records of one voucher are not merged', () => {
+    // The grid adds records of one voucher, ledger key and counter account into one row; the layout prints both,
+    // each with its own description.
+    const out = assembleCashBankPrint(0, [
+      record({ vchNo: '00005', crAmt: 100, desc: 'FIRST LEG' }),
+      record({ vchNo: '00005', crAmt: 50, desc: 'SECOND LEG' }),
+    ]);
+    expect(out.lines.map((l) => [l.desc, l.crAmt, l.balAmt])).toEqual([
+      ['FIRST LEG', 100, 100],
+      ['SECOND LEG', 50, 150],
+    ]);
+    expect(out).toMatchObject({ drTotal: 0, crTotal: 150, balDiff: 150 });
+  });
+
+  it("prints a record's own Dr and Cr columns, both when it has both", () => {
+    const out = assembleCashBankPrint(0, [record({ drAmt: 30, crAmt: 100 })]);
+    expect(out.lines[0]).toMatchObject({ drAmt: 30, crAmt: 100, balAmt: 70, side: 'Cr' });
+    expect(out).toMatchObject({ drTotal: 30, crTotal: 100, balDiff: 70 });
+  });
+
   it('puts a Cr opening on the Cr total and flips the balance when payments pass it', () => {
     // Opening Cr 100; Dr 150 -> balance -50 Dr. DrTot 150, CrTot 100, BalDiff -50.
-    const out = assembleCashBankPrint(100, [entry(-150)]);
+    const out = assembleCashBankPrint(100, [record({ drAmt: 150 })]);
     expect(out.lines[0]).toMatchObject({ drAmt: 150, balAmt: 50, side: 'Dr' });
     expect(out).toMatchObject({ drTotal: 150, crTotal: 100, balDiff: -50 });
   });
 
   it('adds paise exactly', () => {
-    const out = assembleCashBankPrint(0, [entry(0.1), entry(0.2)]);
+    const out = assembleCashBankPrint(0, [record({ crAmt: 0.1 }), record({ crAmt: 0.2 })]);
     expect(out.lines[1]?.balAmt).toBe(0.3);
     expect(out.crTotal).toBe(0.3);
   });
@@ -242,11 +376,16 @@ describe('print figures (AcLedger.RPT, RP_CASH_BANK.cs:3461-3585)', () => {
 
 describe('printed document (AcLedger.RPT layout)', () => {
   const period = { fromDate: '2024-04-01', toDate: '2024-04-30' };
-  const build = (opening: number, entries: CashBankEntry[], extra: object = {}) => ({
+  const build = (
+    openingNet: number,
+    records: CashBankPrintRecord[],
+    extra: Partial<CashBankPrintData> = {},
+  ): CashBankPrintData => ({
     account: { acCode: '00001', acName: 'CASH ON HAND' },
     book: null,
     period,
-    ...assembleCashBank(opening, entries),
+    openingNet,
+    records,
     ...extra,
   });
   const company = {
@@ -259,19 +398,14 @@ describe('printed document (AcLedger.RPT layout)', () => {
   it('prints the company, title, account, opening, lines, transaction total and closing', () => {
     const html = cashBankPrintHtml(
       build(-1000, [
-        entry(250.5, {
+        record({
+          crAmt: 250.5,
           vchNo: '00007',
           date: '2024-04-03',
-          party: 'VOUCHER PARTY',
           counterName: 'A <B> & C',
           desc: 'ADVANCE <RENT>',
         }),
-        entry(-400.25, {
-          vchNo: '00008',
-          vchType: 'PAY',
-          date: '2024-04-04',
-          counterName: 'OTHER',
-        }),
+        record({ drAmt: 400.25, vchNo: '00008', vchType: 'PAY', date: '2024-04-04', counterName: 'OTHER' }),
       ]),
       { company },
     );
@@ -286,7 +420,6 @@ describe('printed document (AcLedger.RPT layout)', () => {
     // AcLedger prints the voucher type and the counter account, not the book or the voucher's party.
     expect(html).toContain('RCT');
     expect(html).toContain('PAY');
-    expect(html).not.toContain('VOUCHER PARTY');
     expect(html).toContain('03/04/2024');
     expect(html).toContain('00007');
     expect(html).toContain('ADVANCE &lt;RENT&gt;');
@@ -308,7 +441,7 @@ describe('printed document (AcLedger.RPT layout)', () => {
   });
 
   it('stands a Cr closing balance in the Debit column', () => {
-    const html = cashBankPrintHtml(build(0, [entry(500)]), { company });
+    const html = cashBankPrintHtml(build(0, [record({ crAmt: 500 })]), { company });
     expect(html).toMatch(
       /Closing Balance :<\/td><td class="r">500\.00<\/td><td class="r"><\/td><td class="r">500\.00<\/td><td>Cr<\/td>/,
     );
@@ -322,6 +455,19 @@ describe('printed document (AcLedger.RPT layout)', () => {
     expect(html).toMatch(
       /Closing Balance :<\/td><td class="r">0\.00<\/td><td class="r">0\.00<\/td>/,
     );
+  });
+
+  it('prints two records of one voucher as two lines, each with its description', () => {
+    const html = cashBankPrintHtml(
+      build(0, [
+        record({ vchNo: '00014', crAmt: 100, desc: 'FIRST LEG' }),
+        record({ vchNo: '00014', crAmt: 50, desc: 'SECOND LEG' }),
+      ]),
+      { company },
+    );
+    expect(html).toContain('FIRST LEG');
+    expect(html).toContain('SECOND LEG');
+    expect(html.match(/<td>00014<\/td>/g)).toHaveLength(2);
   });
 
   it('names a book filter in the header', () => {

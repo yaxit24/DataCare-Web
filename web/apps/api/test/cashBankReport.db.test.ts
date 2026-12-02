@@ -1,6 +1,5 @@
 import { PrismaClient, withTenant } from '@datacare/db';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { businessToday } from '../src/modules/shared/businessClock.js';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   cashBankAccounts,
   cashBankBooks,
@@ -9,6 +8,7 @@ import {
   CashBankRequestError,
   type CashBankScope,
 } from '../src/modules/reports/cashBankReport.js';
+import { cashBankPrintData } from '../src/modules/reports/cashBankPrintData.js';
 
 /**
  * Report -> Cash Bank (desktop RP_CASH_BANK, "Cash Bank" menu) against the real tables, with every expected figure
@@ -29,6 +29,8 @@ const LC = '01';
 const YEAR = '2024-2025';
 const FROM = '2024-04-10';
 const TO = '2024-04-20';
+/** 11:30 on 15 April 2024 in India: the shop's day is 2024-04-15, inside the session year (WP-X3 business clock). */
+const FROZEN = new Date('2024-04-15T06:00:00.000Z');
 
 const owner = new PrismaClient({
   datasources: { db: { url: process.env.MIGRATE_DATABASE_URL ?? process.env.DATABASE_URL ?? '' } },
@@ -55,6 +57,9 @@ const scope = (over: Partial<CashBankScope> = {}): CashBankScope => ({
   ...over,
 });
 
+const run = (query: Record<string, string | undefined> = {}, over: Partial<CashBankScope> = {}) =>
+  cashBankReport(runtime, scope(over), { fromDate: FROM, toDate: TO, ...query });
+
 let key = 0;
 interface Leg {
   tenant?: string;
@@ -69,6 +74,10 @@ interface Leg {
   desc?: string | null;
   type?: string | null;
   lc?: string;
+  /** AC_DATA.CO_YEAR; the session year unless a case needs another year's row. */
+  year?: string;
+  /** AC_DATA.LEDR_KEY; unique per leg unless a case needs two legs of one ledger key. */
+  ledrKey?: string;
 }
 async function leg(l: Leg) {
   key += 1;
@@ -80,11 +89,11 @@ async function leg(l: Leg) {
     l.tenant ?? TENANT,
     CO,
     l.lc ?? LC,
-    YEAR,
+    l.year ?? YEAR,
     l.book,
     l.vch,
     l.date,
-    `${l.tenant ?? TENANT}-${String(key).padStart(4, '0')}`,
+    l.ledrKey ?? `${l.tenant ?? TENANT}-${String(key).padStart(4, '0')}`,
     l.bookName ?? 'CASH',
     l.account ?? '00001',
     l.counter ?? 'A100',
@@ -211,20 +220,20 @@ async function seed() {
 
 (RUN ? describe : describe.skip)('Cash Bank report on the database (RP_CASH_BANK)', () => {
   beforeAll(async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(FROZEN);
     await wipe();
     await seed();
   });
   afterAll(async () => {
+    vi.useRealTimers();
     await wipe();
     await owner.$disconnect();
     await runtime.$disconnect();
   });
 
-  const run = (query: Record<string, string | undefined> = {}, over: Partial<CashBankScope> = {}) =>
-    cashBankReport(runtime, scope(over), { fromDate: FROM, toDate: TO, ...query });
-
   it('opens at the Op Balance of the entries before From and carries the running balance', async () => {
-    const out = await run({ acCode: '00001' });
+    const out = await run({ partyCode: '00001' });
     expect(out.account).toEqual({ acCode: '00001', acName: 'CASH ON HAND' });
     expect(out.period).toEqual({ fromDate: FROM, toDate: TO });
     // Cr 1000 - Dr 300 = Cr 700; the carried opening, the other location and the other tenant do not count.
@@ -264,11 +273,11 @@ async function seed() {
   });
 
   it('reads the session Data Type only, a blank type as A, All as everything', async () => {
-    const a = await run({ acCode: '00001' }, { dataType: 'A' });
+    const a = await run({ partyCode: '00001' }, { dataType: 'A' });
     // The type-B voucher (Cr 11) is left out: Cr 700 + 250 + 500, Dr 175.50.
     expect(a.rows.map((r) => r.vchNo)).toEqual(['', '00004', '00003', '00005', '00006', '00008']);
     expect(a.totals).toEqual({ drAmt: 175.5, crAmt: 1450, balAmt: 1274.5, side: 'Cr' });
-    const b = await run({ acCode: '00001' }, { dataType: 'B' });
+    const b = await run({ partyCode: '00001' }, { dataType: 'B' });
     // Nothing of type B before From, so there is no Op Balance row; only the type-B voucher.
     expect(b.opening.net).toBe(0);
     expect(b.rows.map((r) => [r.vchNo, r.crAmt, r.balAmt, r.side])).toEqual([
@@ -277,7 +286,7 @@ async function seed() {
   });
 
   it('narrows to one book, opening included', async () => {
-    const out = await run({ acCode: '00001', bookCode: '001' });
+    const out = await run({ partyCode: '00001', coBook: '001' });
     expect(out.book).toEqual({ coBook: '001', bookName: 'CASH RECEIVED' });
     // Book 001 before From: Cr 1000 only (the Dr 300 is in book 002).
     expect(out.opening.net).toBe(1000);
@@ -288,7 +297,7 @@ async function seed() {
   it('shows the Dr side once payments pass the receipts', async () => {
     // The bank account: Cr 40 on 04-12 (seeded), then Dr 100 on 04-14: the running balance is Dr 60.
     await leg({ account: '00002', book: '002', vch: '00020', date: '2024-04-14', dr: 100 });
-    const out = await run({ acCode: '00002' });
+    const out = await run({ partyCode: '00002' });
     expect(out.opening.net).toBe(0);
     expect(out.rows.map((r) => [r.vchNo, r.drAmt, r.crAmt, r.balAmt, r.side])).toEqual([
       ['00011', 0, 40, 40, 'Cr'],
@@ -297,35 +306,92 @@ async function seed() {
     expect(out.totals).toEqual({ drAmt: 100, crAmt: 40, balAmt: 60, side: 'Dr' });
   });
 
-  it('starts from today and the CASH ON HAND account when the query names neither', async () => {
+  it('starts from the shop day and the CASH ON HAND account when the query names neither', async () => {
     const out = await cashBankReport(runtime, scope(), {});
     expect(out.account).toEqual({ acCode: '00001', acName: 'CASH ON HAND' });
-    expect(out.period).toEqual({ fromDate: businessToday(), toDate: businessToday() });
-    // Everything seeded is in April 2024, so the opening is the whole history of the account.
-    expect(out.opening.net).toBe(1000 - 300 + 250 - 100 + 11 + 500 - 75.5 + 0 + 999);
+    // The clock stands at 15 April 2024: the opening is what came before that day, and that day's own row is listed.
+    expect(out.period).toEqual({ fromDate: '2024-04-15', toDate: '2024-04-15' });
+    expect(out.opening.net).toBe(1000 - 300 + 250 - 100 + 11);
+    expect(out.rows.map((r) => [r.kind, r.vchNo, r.party])).toEqual([
+      ['opening', '', ''],
+      ['entry', '00005', 'WALK-IN CUSTOMER'],
+    ]);
+  });
+
+  it("reads the shop's day, which turns at midnight in India and not at midnight UTC", async () => {
+    // 00:30 on 16 April in India is still 15 April at 19:00 UTC.
+    vi.setSystemTime(new Date('2024-04-15T19:00:00.000Z'));
+    try {
+      const out = await cashBankReport(runtime, scope(), {});
+      expect(out.period).toEqual({ fromDate: '2024-04-16', toDate: '2024-04-16' });
+    } finally {
+      vi.setSystemTime(FROZEN);
+    }
+  });
+
+  it('keeps the start state inside the session year', async () => {
+    // The clock stands at 15 April 2024. A session in the next year opens on its first day, one in the year before
+    // on its last: the web holds every year, and a default outside the year would read another year's rows.
+    expect((await cashBankReport(runtime, scope({ coYear: '2025-2026' }), {})).period).toEqual({
+      fromDate: '2025-04-01',
+      toDate: '2025-04-01',
+    });
+    expect((await cashBankReport(runtime, scope({ coYear: '2023-2024' }), {})).period).toEqual({
+      fromDate: '2024-03-31',
+      toDate: '2024-03-31',
+    });
+  });
+
+  it('refuses From after To and dates outside the session year before it runs a query', async () => {
+    await expect(run({ fromDate: '2024-04-20', toDate: '2024-04-10' })).rejects.toMatchObject({
+      code: 'invalid-date-range',
+      statusCode: 400,
+    });
+    await expect(run({ fromDate: '2024-03-31' })).rejects.toMatchObject({
+      code: 'date-outside-year',
+      statusCode: 400,
+      details: { fiscalFrom: '2024-04-01', fiscalTo: '2025-03-31' },
+    });
+    await expect(run({ toDate: '2025-04-01' })).rejects.toMatchObject({ code: 'date-outside-year' });
+    // A session without a readable year runs nothing at all.
+    await expect(run({}, { coYear: undefined })).rejects.toMatchObject({ code: 'scope-incomplete' });
+  });
+
+  it("lists the session year's movements only, and reads the opening across years", async () => {
+    // Two rows of the year before: one dated inside the report's dates (a stray: it must not appear), one dated
+    // before From (history: it belongs to the opening, as the carried years do in every reader that spans years).
+    await leg({ book: '001', vch: '00012', date: '2024-04-13', cr: 5000, year: '2023-2024' });
+    await leg({ book: '001', vch: '00013', date: '2024-03-30', cr: 20, year: '2023-2024' });
+    try {
+      const out = await run({ partyCode: '00001' });
+      expect(out.rows.map((r) => r.vchNo)).not.toContain('00012');
+      expect(out.opening.net).toBe(720);
+    } finally {
+      await exec(TENANT, `DELETE FROM "AC_DATA" WHERE tenant_id=$1 AND "VCH_NO" IN ('00012','00013')`, TENANT);
+    }
   });
 
   it('refuses an unknown account or book without running the query', async () => {
-    await expect(run({ acCode: 'NOPE' })).rejects.toMatchObject({
+    await expect(run({ partyCode: 'NOPE' })).rejects.toMatchObject({
       code: 'account-not-found',
       statusCode: 404,
     });
-    await expect(run({ acCode: '00001', bookCode: '999' })).rejects.toMatchObject({
+    await expect(run({ partyCode: '00001', coBook: '999' })).rejects.toMatchObject({
       code: 'book-not-found',
       statusCode: 404,
     });
-    await expect(run({ acCode: 'NOPE' })).rejects.toBeInstanceOf(CashBankRequestError);
+    await expect(run({ partyCode: 'NOPE' })).rejects.toBeInstanceOf(CashBankRequestError);
   });
 
   it('never reads another company, location or tenant', async () => {
     const other = await cashBankReport(runtime, scope({ tenantId: OTHER_TENANT }), {
       fromDate: FROM,
       toDate: TO,
-      acCode: '00001',
+      partyCode: '00001',
     });
     expect(other.rows.map((r) => r.vchNo)).toEqual(['00001']);
     expect(other.totals.crAmt).toBe(123456);
-    const noLocation = await run({ acCode: '00001' }, { lcCode: '02' });
+    const noLocation = await run({ partyCode: '00001' }, { lcCode: '02' });
     // Location 02 has only its own Cr 777 before From, and no master of its own: the code is found company-wide.
     expect(noLocation.opening.net).toBe(777);
     expect(noLocation.rows.map((r) => r.vchNo)).toEqual(['']);
@@ -368,6 +434,127 @@ async function seed() {
       CO_ADD1: 'MG ROAD',
       CO_ADD2: null,
       CO_CITY: 'RAJKOT',
+    });
+  });
+});
+
+/**
+ * BtnPrint_Click does not print the grid: it reads its own records for AcLedger.RPT (RP_CASH_BANK.cs:3541-3559).
+ *   opening   `SUM(CR_AMT - DR_AMT)` of the account before From, with no Book box and no Data Type (:3541)
+ *   records   AC_DATA rows of the session year (CO_YEAR) in From..To, then the Book box when it is filled, then
+ *             DATA_TYPE only when the session type is A or B (:3547-3559); one printed line per row, no grouping
+ * so a filled Book box changes the rows of the print but never its opening, and two rows of one voucher stay two lines.
+ */
+(RUN ? describe : describe.skip)('Cash Bank print data on the database (BtnPrint_Click)', () => {
+  beforeAll(async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(FROZEN);
+    await wipe();
+    await seed();
+  });
+  afterAll(async () => {
+    vi.useRealTimers();
+    await wipe();
+    await owner.$disconnect();
+    await runtime.$disconnect();
+  });
+
+  const print = (query: Record<string, string | undefined> = {}, over: Partial<CashBankScope> = {}) =>
+    cashBankPrintData(runtime, scope(over), { partyCode: '00001', fromDate: FROM, toDate: TO, ...query });
+  const lines = (data: Awaited<ReturnType<typeof print>>) =>
+    data.records.map((r) => [r.vchNo, r.date, r.counterName, r.drAmt, r.crAmt, r.desc]);
+
+  it("lists the session year's records one by one, by date and number, with the counter account's name", async () => {
+    const data = await print();
+    expect(data.account).toEqual({ acCode: '00001', acName: 'CASH ON HAND' });
+    expect(data.openingNet).toBe(700);
+    expect(lines(data)).toEqual([
+      ['00003', '2024-04-12', 'ALPHA PARTY', 0, 250, 'ADVANCE'],
+      ['00004', '2024-04-12', 'BETA SUPPLIER', 100, 0, ''],
+      ['00010', '2024-04-13', 'ALPHA PARTY', 0, 11, ''],
+      // The print names the counter account (AC_MAST_LEDR.AC_NAME), not the voucher's party the grid shows.
+      ['00005', '2024-04-15', 'SALES A/C', 0, 500, ''],
+      ['00006', '2024-04-16', 'PURCHASE A/C', 75.5, 0, ''],
+      ['00008', '2024-04-18', 'ALPHA PARTY', 0, 0, ''],
+    ]);
+    expect(data.records[0]).toMatchObject({ vchType: 'RCT' });
+  });
+
+  it('reads its opening without the Book box, which only narrows the records (:3541, :3548-3551)', async () => {
+    // Book 002 holds the account's Dr 300 before From, so the grid's opening for that book is Dr 300; the print's
+    // opening is the whole account, Cr 700, and its records are the book's own.
+    const data = await print({ coBook: '002' });
+    expect(data.openingNet).toBe(700);
+    expect(data.book).toEqual({ coBook: '002', bookName: 'CASH PAYMENT' });
+    expect(lines(data)).toEqual([['00004', '2024-04-12', 'BETA SUPPLIER', 100, 0, '']]);
+    expect((await run({ partyCode: '00001', coBook: '002' })).opening.net).toBe(-300);
+  });
+
+  it('filters the records by Data Type only for A and B, and never the opening (:3552-3559)', async () => {
+    const b = await print({}, { dataType: 'B' });
+    expect(b.records.map((r) => r.vchNo)).toEqual(['00010']);
+    expect(b.openingNet).toBe(700);
+    // A blank DATA_TYPE reads as A (reportDataType.ts), so the SALES row written without one is an A row.
+    const a = await print({}, { dataType: 'A' });
+    expect(a.records.map((r) => r.vchNo)).toEqual(['00003', '00004', '00005', '00006', '00008']);
+    expect((await print({}, { dataType: 'C' })).records).toHaveLength(6);
+  });
+
+  it("prints the session year's records only (CO_YEAR, :3547), and counts earlier years in the opening", async () => {
+    await leg({ book: '001', vch: '00012', date: '2024-04-13', cr: 5000, year: '2023-2024' });
+    await leg({ book: '001', vch: '00013', date: '2024-03-30', cr: 20, year: '2023-2024' });
+    try {
+      const data = await print();
+      expect(data.records.map((r) => r.vchNo)).not.toContain('00012');
+      expect(data.openingNet).toBe(720);
+    } finally {
+      await exec(TENANT, `DELETE FROM "AC_DATA" WHERE tenant_id=$1 AND "VCH_NO" IN ('00012','00013')`, TENANT);
+    }
+  });
+
+  it('keeps two records of one voucher, ledger key and counter account as two lines', async () => {
+    await leg({ book: '001', vch: '00014', date: '2024-04-14', cr: 100, desc: 'FIRST', ledrKey: 'DUP-1' });
+    await leg({ book: '001', vch: '00014', date: '2024-04-14', cr: 50, desc: 'SECOND', ledrKey: 'DUP-1' });
+    try {
+      const data = await print();
+      expect(data.records.filter((r) => r.vchNo === '00014').map((r) => [r.crAmt, r.desc])).toEqual([
+        [100, 'FIRST'],
+        [50, 'SECOND'],
+      ]);
+      // The grid groups them by ledger key into one row with the sum.
+      const grid = await run({ partyCode: '00001' });
+      expect(grid.rows.filter((r) => r.vchNo === '00014').map((r) => r.crAmt)).toEqual([150]);
+    } finally {
+      await exec(TENANT, `DELETE FROM "AC_DATA" WHERE tenant_id=$1 AND "VCH_NO"='00014'`, TENANT);
+    }
+  });
+
+  it('never reads another location or tenant, nor a carried opening', async () => {
+    const data = await print();
+    expect(data.records.map((r) => r.vchNo)).not.toContain('00090');
+    expect(data.records.map((r) => r.vchNo)).not.toContain('00000');
+    const other = await cashBankPrintData(runtime, scope({ tenantId: OTHER_TENANT }), {
+      partyCode: '00001',
+      fromDate: FROM,
+      toDate: TO,
+    });
+    expect(other.records.map((r) => r.crAmt)).toEqual([123456]);
+  });
+
+  it('holds the request to the session year and refuses what the screen refuses', async () => {
+    await expect(print({ fromDate: '2024-04-20', toDate: '2024-04-10' })).rejects.toMatchObject({
+      code: 'invalid-date-range',
+    });
+    await expect(print({ fromDate: '2024-03-31' })).rejects.toMatchObject({
+      code: 'date-outside-year',
+    });
+    await expect(print({ partyCode: 'NOPE' })).rejects.toMatchObject({
+      code: 'account-not-found',
+      statusCode: 404,
+    });
+    await expect(print({ coBook: '999' })).rejects.toMatchObject({
+      code: 'book-not-found',
+      statusCode: 404,
     });
   });
 });

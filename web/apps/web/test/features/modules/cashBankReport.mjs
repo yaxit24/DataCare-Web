@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { FIXTURE_MANIFEST, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import { SECOND_TENANT } from '../harness.mjs';
+import { businessToday, dmy } from '../fixtures/businessClock.mjs';
 import { readXlsx } from './gstReport.mjs';
 
 /**
@@ -21,9 +22,10 @@ import { readXlsx } from './gstReport.mjs';
  * The first case also proves the form's start state: today's date and the company's cash account, the cursor in
  * From, and the whole screen inside 1366x768.
  */
-const as = (user, slot) => ({
+const as = (user, slot, year) => ({
   user,
   slot,
+  year,
   get password() {
     return process.env.FEATURE_E2E_PASSWORD;
   },
@@ -52,6 +54,7 @@ const notApplicable = (name, group, source, reason) => ({
 });
 
 const ROUTE = '/reports/cash-book';
+const inHistoricYear = (user) => as(user, undefined, HISTORIC_YEAR);
 const FROM = '2024-04-10';
 const TO = '2024-04-20';
 const exec = (ctx, sql, ...params) => ctx.owner.$executeRawUnsafe(sql, ctx.tenantId, ...params);
@@ -220,7 +223,7 @@ async function runCashBox(page) {
     page.waitForResponse(
       (r) =>
         new URL(r.url()).pathname === '/api/reports/cash-book' &&
-        r.url().includes('acCode=ZCASH') &&
+        r.url().includes('partyCode=ZCASH') &&
         r.status() === 200,
     ),
     party.press('Enter'),
@@ -279,8 +282,19 @@ const WORKED = [
   ['', '', '', '', 'Total :', '', '1,300.00', '950.00', '350.00', 'Dr'],
 ];
 
-const todayInShop = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
-const ddmmyyyy = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+/**
+ * The movements of the worked period are dated April 2024, so those cases open the company in the financial year they
+ * belong to, 2024-2025, through the real Open Company screen. The API holds every request to the session year (the
+ * Gst Report's rule): a date outside it is refused, and the form's start state stays inside it.
+ */
+const HISTORIC_YEAR = '2024-2025';
+const HISTORIC_FIRST = '2024-04-01';
+const HISTORIC_LAST = '2025-03-31';
+/** The start state in a historic session: the shop's day, kept inside that year. */
+const startDay = (first, last) => {
+  const day = businessToday();
+  return day < first ? first : day > last ? last : day;
+};
 
 /** The company's cash account as the form's start state finds it (RP_CASH_BANK.cs:3118-3119). */
 async function defaultAccount(ctx) {
@@ -321,7 +335,7 @@ export const cashBankReport = {
         withCase(ctx, async () => {
           const { page } = await ctx.session();
           await openScreen(page);
-          const today = ddmmyyyy(todayInShop());
+          const today = dmy(businessToday());
           assert.equal(await page.getByLabel('From Date', { exact: true }).inputValue(), today);
           assert.equal(await page.getByLabel('To Date', { exact: true }).inputValue(), today);
           const account = await defaultAccount(ctx);
@@ -372,6 +386,30 @@ export const cashBankReport = {
         }),
     ),
     C(
+      'entry.start-state-inside-the-session-year',
+      'T02',
+      'read-only',
+      'RP_CASH_BANK.cs:3103-3105 starts both dates on MsSysDate in a database that holds one year; the web holds every year, so a session in a past year starts on the last day of that year (desktop-adaptations.md, Cash Bank report)',
+      async (ctx) =>
+        withCase(ctx, async () => {
+          const { page } = await ctx.session(inHistoricYear(USERS.admin.user));
+          await openScreen(page);
+          const day = dmy(startDay(HISTORIC_FIRST, HISTORIC_LAST));
+          assert.equal(await page.getByLabel('From Date', { exact: true }).inputValue(), day);
+          assert.equal(await page.getByLabel('To Date', { exact: true }).inputValue(), day);
+          assert.equal(
+            await page.getByLabel('Financial year', { exact: true }).inputValue(),
+            HISTORIC_YEAR,
+            'the session is in the financial year the case asked for',
+          );
+          await ctx.shot(page, 'historic-start-state');
+          return {
+            observation: `a session in ${HISTORIC_YEAR} starts both dates on ${day}, inside that year`,
+            expected: { day, year: HISTORIC_YEAR },
+          };
+        }),
+    ),
+    C(
       'field.dates-account-book-route',
       'T02',
       'read-only',
@@ -379,12 +417,12 @@ export const cashBankReport = {
       async (ctx) =>
         withCase(ctx, async () => {
           await seedCashBox(ctx);
-          const { page, requests } = await ctx.session();
+          const { page, requests } = await ctx.session(inHistoricYear(USERS.admin.user));
           await runCashBox(page);
           const ours = requests.filter((r) => r.path === '/api/reports/cash-book');
           const last = new URLSearchParams(ours.at(-1).query);
           assert.deepEqual(Object.fromEntries(last), {
-            acCode: 'ZCASH',
+            partyCode: 'ZCASH',
             fromDate: FROM,
             toDate: TO,
           });
@@ -392,7 +430,7 @@ export const cashBankReport = {
           const book = page.getByLabel('Book', { exact: true });
           await book.fill('ZB1');
           await Promise.all([
-            page.waitForResponse((r) => r.url().includes('bookCode=ZB1') && r.status() === 200),
+            page.waitForResponse((r) => r.url().includes('coBook=ZB1') && r.status() === 200),
             book.press('Enter'),
           ]);
           assert.equal(
@@ -415,7 +453,7 @@ export const cashBankReport = {
           await page.waitForResponse(
             (r) =>
               new URL(r.url()).pathname === '/api/reports/cash-book' &&
-              !r.url().includes('bookCode'),
+              !r.url().includes('coBook'),
           );
           await page.getByRole('cell', { name: 'Z0004', exact: true }).waitFor();
           assert.equal(await page.getByLabel('Book Name', { exact: true }).inputValue(), '');
@@ -434,7 +472,7 @@ export const cashBankReport = {
       async (ctx) =>
         withCase(ctx, async () => {
           await seedCashBox(ctx);
-          const { page } = await ctx.session();
+          const { page } = await ctx.session(inHistoricYear(USERS.admin.user));
           await runCashBox(page);
           const rows = await readGrid(page);
           assert.deepEqual(rows, WORKED);
@@ -454,7 +492,7 @@ export const cashBankReport = {
       async (ctx) =>
         withCase(ctx, async () => {
           await seedCashBox(ctx);
-          const { page } = await ctx.session();
+          const { page } = await ctx.session(inHistoricYear(USERS.admin.user));
           await runCashBox(page);
           // From 01/05/2024: everything is before the period. Cr 700 + 250 - 100 - 1,200 + 0 = Dr 350.
           await typeDate(page, 'From Date', '01052024');
@@ -483,7 +521,7 @@ export const cashBankReport = {
       async (ctx) =>
         withCase(ctx, async () => {
           await seedCashBox(ctx);
-          const { page } = await ctx.session();
+          const { page } = await ctx.session(inHistoricYear(USERS.admin.user));
           await openScreen(page);
           const party = page.getByLabel('Party Code', { exact: true });
           // F1 lists the cash and bank accounts of the company, the seeded ones among them.
@@ -500,7 +538,7 @@ export const cashBankReport = {
           // Enter on a typed exact code of another group is accepted without the list (a party account).
           await party.fill('Z100');
           await Promise.all([
-            page.waitForResponse((r) => r.url().includes('acCode=Z100') && r.status() === 200),
+            page.waitForResponse((r) => r.url().includes('partyCode=Z100') && r.status() === 200),
             party.press('Enter'),
           ]);
           assert.equal(
@@ -561,6 +599,65 @@ export const cashBankReport = {
           };
         }),
     ),
+    C(
+      'refuse.range-and-year',
+      'T06',
+      'refusal',
+      'the desktop opens one database per year, so no other year shows (MS_OPNCOMP.cs:1366); the web holds every year and holds the request to the session year and to From before To, as the Gst Report does (parseGstReportQuery)',
+      async (ctx) =>
+        withCase(ctx, async () => {
+          await seedCashBox(ctx);
+          const { page, requests } = await ctx.session(inHistoricYear(USERS.admin.user));
+          await openScreen(page);
+          const alert = page.getByTestId('cash-bank-error');
+          const ran = (status) =>
+            page.waitForResponse(
+              (r) =>
+                new URL(r.url()).pathname === '/api/reports/cash-book' && r.status() === status,
+            );
+          // From after To.
+          await typeDate(page, 'From Date', '20042024');
+          await Promise.all([ran(400), typeDate(page, 'To Date', '10042024')]);
+          await alert.waitFor();
+          assert.equal((await alert.innerText()).trim(), 'From Date must not be after To Date.');
+          // A date after the last day of the year.
+          await Promise.all([ran(400), typeDate(page, 'To Date', '20042025')]);
+          await page.waitForFunction(
+            () =>
+              document.querySelector('[data-testid="cash-bank-error"]')?.textContent ===
+              'Date must be inside the selected financial year.',
+          );
+          // A date before the first day of the year.
+          await typeDate(page, 'From Date', '15032024');
+          await Promise.all([ran(400), typeDate(page, 'To Date', '30042024')]);
+          await page.waitForFunction(
+            () =>
+              document.querySelector('[data-testid="cash-bank-error"]')?.textContent ===
+              'Date must be inside the selected financial year.',
+          );
+          const refused = requests.filter(
+            (r) => r.path === '/api/reports/cash-book' && r.status === 400,
+          ).length;
+          assert.equal(refused, 3, 'each refused period reached the API and was answered 400');
+          // A period inside the year runs again and clears the message.
+          await typeDate(page, 'From Date', '10042024');
+          await Promise.all([ran(200), typeDate(page, 'To Date', '20042024')]);
+          await alert.waitFor({ state: 'detached' });
+          await ctx.shot(page, 'range-and-year-refused');
+          return {
+            observation:
+              'From after To, a date after the year and a date before it are each refused with a message; a period inside the year runs',
+            expected: {
+              messages: [
+                'From Date must not be after To Date.',
+                'Date must be inside the selected financial year.',
+              ],
+              refused: 3,
+            },
+            database: { unchanged: true },
+          };
+        }),
+    ),
     notApplicable(
       'create',
       'T07',
@@ -594,7 +691,7 @@ export const cashBankReport = {
              VALUES($1,'01','01',$2,'Report','Cash Bank','Y','N','N','N')`,
             USERS.printViewer.user,
           );
-          const { page } = await ctx.session(as(USERS.printViewer.user));
+          const { page } = await ctx.session(inHistoricYear(USERS.printViewer.user));
           await runCashBox(page);
           const downloads = [];
           page.on('download', (download) => downloads.push(download.suggestedFilename()));
@@ -611,7 +708,7 @@ export const cashBankReport = {
           assert.deepEqual(downloads, [], 'no file is written');
           // The same refusal straight from the API, and the Print route that the desktop leaves to the View right.
           const direct = await page.evaluate(async () => {
-            const q = 'acCode=ZCASH&fromDate=2024-04-10&toDate=2024-04-20';
+            const q = 'partyCode=ZCASH&fromDate=2024-04-10&toDate=2024-04-20';
             const excel = await fetch(`/api/reports/cash-book/export.xlsx?${q}`, {
               credentials: 'include',
             });
@@ -646,7 +743,7 @@ export const cashBankReport = {
               `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GR") VALUES($1,'01','01','ZCASH','ZZ SENTINEL CASH','21')`,
             );
             await seedLeg(other, { book: 'ZB1', vchNo: 'Z0050', date: '2024-04-12', cr: 123456 });
-            const { page } = await ctx.session();
+            const { page } = await ctx.session(inHistoricYear(USERS.admin.user));
             await runCashBox(page);
             const rows = await readGrid(page);
             assert.deepEqual(rows, WORKED, 'only this tenant, location and account');
@@ -689,7 +786,7 @@ export const cashBankReport = {
       async (ctx) =>
         withCase(ctx, async () => {
           await seedCashBox(ctx);
-          const { page } = await ctx.session();
+          const { page } = await ctx.session(inHistoricYear(USERS.admin.user));
           await runCashBox(page);
           const opening = (await readGrid(page))[0];
           // Cr 1,000 of 2023-24 less Dr 300 of 2024-25; the Cr 5,000 BAL TRFR copy would make it 5,700.
@@ -708,7 +805,7 @@ export const cashBankReport = {
       async (ctx) =>
         withCase(ctx, async () => {
           await seedCashBox(ctx);
-          const { page } = await ctx.session();
+          const { page } = await ctx.session(inHistoricYear(USERS.admin.user));
           await runCashBox(page);
           const [download] = await Promise.all([
             page.waitForEvent('download'),
@@ -788,7 +885,7 @@ export const cashBankReport = {
       async (ctx) =>
         withCase(ctx, async () => {
           await seedCashBox(ctx);
-          const { page } = await ctx.session();
+          const { page } = await ctx.session(inHistoricYear(USERS.admin.user));
           await runCashBox(page);
           const [download] = await Promise.all([
             page.waitForEvent('download'),
@@ -819,7 +916,7 @@ export const cashBankReport = {
       async (ctx) =>
         withCase(ctx, async () => {
           await seedCashBox(ctx);
-          const { page } = await ctx.session();
+          const { page } = await ctx.session(inHistoricYear(USERS.admin.user));
           await runCashBox(page);
           const printed = page.context().waitForEvent('response', {
             predicate: (r) => new URL(r.url()).pathname === '/api/reports/cash-book/print',
@@ -830,7 +927,7 @@ export const cashBankReport = {
           assert.match(response.headers()['content-type'] ?? '', /application\/pdf/);
           const query = new URL(response.url()).search;
           assert.deepEqual(Object.fromEntries(new URLSearchParams(query)), {
-            acCode: 'ZCASH',
+            partyCode: 'ZCASH',
             fromDate: FROM,
             toDate: TO,
           });
@@ -880,7 +977,7 @@ export const cashBankReport = {
       async (ctx) =>
         withCase(ctx, async () => {
           await seedCashBox(ctx);
-          const { page, requests } = await ctx.session();
+          const { page, requests } = await ctx.session(inHistoricYear(USERS.admin.user));
           await openScreen(page);
           const id = () => page.evaluate(() => document.activeElement?.id);
           assert.equal(await id(), 'cb-from');
@@ -893,8 +990,8 @@ export const cashBankReport = {
             typeDate(page, 'To Date', '20042024'),
           ]);
           assert.equal(await id(), 'cb-party', 'Enter on To refills and moves to Party Code');
-          // Alt+C is Cancel: back to today and the cash account, Book blank.
-          const today = ddmmyyyy(todayInShop());
+          // Alt+C is Cancel: back to the start state, the shop's day inside the session year (2024-2025), Book blank.
+          const today = dmy(startDay(HISTORIC_FIRST, HISTORIC_LAST));
           await page.keyboard.press('Alt+KeyC');
           await page.waitForFunction((d) => document.getElementById('cb-from')?.value === d, today);
           assert.equal(await page.getByLabel('To Date', { exact: true }).inputValue(), today);

@@ -1,6 +1,6 @@
 import { PrismaClient } from '@datacare/db';
 import type { FastifyInstance } from 'fastify';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { hashPassword } from '../src/modules/auth/password.js';
 import { seedCompany } from '../src/modules/ops/seedCompany.js';
@@ -16,8 +16,9 @@ const TENANT = 'gst-print-db';
 const OTHER_TENANT = 'gst-print-other';
 const PASSWORD = 'Gst-Print!2026';
 const SECRET = 'gst-print-test-signing-secret-over-thirty-two-characters';
-const now = new Date();
-const startYear = now.getMonth() + 1 >= 4 ? now.getFullYear() : now.getFullYear() - 1;
+/** 15:30 on 1 December 2026 in India: inside the session year 2026-2027 (WP-X3 business clock). */
+const FROZEN = new Date('2026-12-01T10:00:00.000Z');
+const startYear = 2026;
 const YEAR = `${startYear}-${startYear + 1}`;
 const FROM = `${startYear}-04-01`;
 const TO = `${startYear}-04-30`;
@@ -71,6 +72,9 @@ class CapturingRenderer implements PdfRenderer {
         .map((value) => `<td[^>]*>${value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}</td>`)
         .join(''),
     );
+  /** The printed bill numbers of a Gstr 1 document, in print order. */
+  const ids = (body: string) =>
+    [...body.matchAll(/<tr><td>((?:S|SR|OA)-\d+)<\/td>/g)].map((m) => m[1]);
   const html = async (query: string, user = 'viewer') => {
     const response = await print(user, `${query}&format=html`);
     expect(response.statusCode, response.body).toBe(200);
@@ -132,6 +136,8 @@ class CapturingRenderer implements PdfRenderer {
   };
 
   beforeAll(async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(FROZEN);
     assertIsolatedTestDatabase();
     owner = new PrismaClient({ datasources: { db: { url: process.env.MIGRATE_DATABASE_URL } } });
     runtime = new PrismaClient();
@@ -258,17 +264,8 @@ class CapturingRenderer implements PdfRenderer {
       sign: '-',
       date: `${startYear}-04-08`,
     });
-    // Sentinels, each one dimension away from a printed row: location, company, year, date, estimate book, tenant.
-    await bill({
-      book: 'GSL',
-      vch: 'LCSENT',
-      name: 'SALES',
-      ac: 'CREG',
-      net: 9999,
-      tax: 99,
-      tot: 10197,
-      lc: '02',
-    });
+    // Sentinels, each one dimension away from a printed row: company, year, date, estimate book, tenant. Another
+    // location of the same company is not one: Lite prints every location (RP_GST.cs:1698-1702, :1779-1781).
     await bill({
       book: 'GSL',
       vch: 'COSENT',
@@ -349,6 +346,7 @@ class CapturingRenderer implements PdfRenderer {
   });
 
   afterAll(async () => {
+    vi.useRealTimers();
     if (app) await app.close();
     if (owner) {
       await wipe(TENANT);
@@ -368,7 +366,6 @@ class CapturingRenderer implements PdfRenderer {
     const lines = [...body.matchAll(/<tr><td>((?:S|SR|OA)-\d+)<\/td>/g)].map((m) => m[1]);
     expect(lines).toEqual(['SR-00005', 'OA-00008', 'S-00001', 'S-00002', 'S-00003']);
     for (const sentinel of [
-      'LCSENT',
       'COSENT',
       'YRSENT',
       'DTSENT',
@@ -538,6 +535,130 @@ class CapturingRenderer implements PdfRenderer {
     // Net: taxable 251,800 - 1,300; IGST 15 - 20 is a balance; CGST and SGST -7.50 + 14.85 + 3,754.50 = 3,761.85.
     expect(body).toMatch(cells('Payable Tax :', '2,50,500.00', '', '3,761.85', '3,761.85'));
     expect(body).toMatch(cells('Balance Tax :', '', '-5.00', '', ''));
+  });
+
+  it('prints the bills of every location of the company, as the Lite desktop does', async () => {
+    // RP_GST.cs:1698-1702 shows the Location box only in edition E and clears and hides it otherwise; the three print
+    // handlers add `{TAX_DATA.LC_CODE} = ..` only when that box is not blank (:1779-1781, :2018-2020, :2175-2177).
+    // Location 02 keeps its own books, as a company with two locations does.
+    await exec(
+      `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","MAIN_BOOK","BOOK_TYPE","BOOK_SR_NAME","CUR_USE")
+       VALUES($1,'01','02','GSL','SALES','SALES','T','S','Y'),($1,'01','02','GPR','PURCHASE','PURCHASE','T','P','Y')`,
+      TENANT,
+    );
+    await bill({
+      book: 'GSL',
+      vch: '00031',
+      name: 'SALES',
+      ac: 'CREG',
+      net: 700,
+      tax: 10.5,
+      tot: 721,
+      lc: '02',
+    });
+    await bill({
+      book: 'GPR',
+      vch: '00032',
+      name: 'PURCHASE',
+      tran: 'P',
+      ac: 'SUP',
+      net: 200,
+      tax: 3,
+      tot: 206,
+      sign: '-',
+      lc: '02',
+      bill: 'INV-L2',
+      date: `${startYear}-04-09`,
+    });
+    try {
+      // Gstr 1: the second location's bill is a line of the form, in date order with the others.
+      expect(ids(await html('doc=gstr1'))).toEqual([
+        'SR-00005',
+        'OA-00008',
+        'S-00001',
+        'S-00002',
+        'S-00003',
+        'S-00031',
+      ]);
+      expect(ids(await html('doc=gstr1&section=B2B'))).toEqual(['S-00001', 'S-00031']);
+      // Gstr 2: its supplier bill is printed.
+      expect(await html('doc=gstr2')).toContain('INV-L2');
+      // Gstr 3: outward registered 1,000 + 700 with CGST and SGST 14.85 + 10.50; inward -500 - 200, -7.50 - 3.00.
+      const gstr3 = await html('doc=gstr3');
+      expect(gstr3).toMatch(
+        cells('3', 'Intra State Registered Taxpayer', '1,700.00', '0.00', '25.35', '25.35'),
+      );
+      expect(gstr3).toMatch(
+        cells('1', 'Intra State Registered Taxpayer', '-700.00', '0.00', '-10.50', '-10.50'),
+      );
+    } finally {
+      await exec(
+        `DELETE FROM "TAX_DATA" WHERE tenant_id=$1 AND "LC_CODE"='02' AND "VCH_NO" IN ('00031','00032')`,
+        TENANT,
+      );
+      await exec(`DELETE FROM "BOOK_DATA" WHERE tenant_id=$1 AND "LC_CODE"='02'`, TENANT);
+    }
+  });
+
+  it('leaves a bill whose party has no master row out of the GSTIN sections, as the desktop does', async () => {
+    // GHOST has no AC_MAST row. The layouts join the party with a LEFT OUTER JOIN (Gstr_1.xml), so AC_GSTNO is NULL and
+    // fails both `{AC_MAST.AC_GSTNO} <> ''` and `= ''` (RP_GST.cs:2043, :2056, :2069).
+    await bill({
+      book: 'GSL',
+      vch: '00033',
+      name: 'SALES',
+      ac: 'GHOST',
+      net: 400,
+      tax: 6,
+      tot: 412,
+    });
+    try {
+      // The Total Entry heading has no party predicate: the bill is a line of it.
+      expect(ids(await html('doc=gstr1'))).toContain('S-00033');
+      for (const section of ['B2B', 'B2CL', 'B2CS']) {
+        expect(ids(await html(`doc=gstr1&section=${section}`)), section).not.toContain('S-00033');
+      }
+      // Gstr 3 has none either: an unregistered consumer in the state, 250,300 + 400 with CGST and SGST 3,754.50 + 6.
+      expect(await html('doc=gstr3')).toMatch(
+        cells('4', 'Intra State Consumers', '2,50,700.00', '0.00', '3,760.50', '3,760.50'),
+      );
+    } finally {
+      await exec(`DELETE FROM "TAX_DATA" WHERE tenant_id=$1 AND "VCH_NO"='00033'`, TENANT);
+    }
+  });
+
+  it("prints a purchase from a supplier without a master row, with no party name and no GSTIN", async () => {
+    await bill({
+      book: 'GPR',
+      vch: '00034',
+      name: 'PURCHASE',
+      tran: 'P',
+      ac: 'GHOST',
+      net: 100,
+      tax: 1.5,
+      tot: 103,
+      sign: '-',
+      bill: 'INV-GH',
+      date: `${startYear}-04-09`,
+    });
+    try {
+      expect(await html('doc=gstr2')).toMatch(
+        cells('INV-GH', `09/04/${startYear}`, '', '', '103.00', '0.00', '0.00', '1.50', '1.50', '1.50', '1.50', '103.00', ''),
+      );
+    } finally {
+      await exec(`DELETE FROM "TAX_DATA" WHERE tenant_id=$1 AND "VCH_NO"='00034'`, TENANT);
+    }
+  });
+
+  it('refuses a query key it does not know, after the right is checked', async () => {
+    // Fastify's validator drops what a schema does not list, so the route reads the raw keys itself (D16).
+    const response = await print('viewer', 'doc=gstr1&format=html&bogus=1');
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toMatchObject({ error: 'invalid-request', fields: ['query.bogus'] });
+    expect((await print('blocked', 'doc=gstr1&format=html&bogus=1')).statusCode).toBe(403);
+    // A repeated key is not a valid value either.
+    const twice = await print('viewer', 'doc=gstr1&doc=gstr2&format=html');
+    expect(twice.statusCode).toBe(400);
   });
 
   it('leaves the View right as the only gate and refuses what is not valid', async () => {

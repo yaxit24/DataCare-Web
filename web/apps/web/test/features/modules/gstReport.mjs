@@ -999,40 +999,40 @@ async function cleanPurchaseTax(ctx) {
     PRINT_SEED_BOOK,
   );
 }
-/** The signed tax and the per-bill first-record figures of RP_GST's print, summed by SQL (an oracle independent of the TS). */
-async function printOracle(ctx, { doc, lc, year, from, to }) {
+/**
+ * The signed tax and the per-bill first-record figures of RP_GST's print, summed by SQL (an oracle independent of the
+ * TS). The prints are company-wide in Lite (RP_GST.cs:1698-1702 hides the Location box), so no location predicate.
+ * Every value is a bound parameter: the direction a bill counts positive in, the transaction type and the tax types.
+ */
+async function printOracle(ctx, { doc, year, from, to }) {
+  // The purchases of Gstr 2 are '-' rows; the sales of Gstr 1 and the outward set of Gstr 3 are '+' rows.
   const positive = doc === 'gstr2' ? '-' : '+';
-  const scope = `a.tenant_id=$1 AND a."CO_CODE"='01' AND a."LC_CODE"=$2 AND a."CO_YEAR"=$3
-     AND a."VCH_DATE" BETWEEN $4::date AND $5::date
+  const tran = doc === 'gstr2' ? 'P' : 'S';
+  // $1 is the tenant (ctx.rows); the rest follow in this order.
+  const scope = `a.tenant_id=$1 AND a."CO_CODE"='01' AND a."CO_YEAR"=$2
+     AND a."VCH_DATE" BETWEEN $3::date AND $4::date
      AND EXISTS (SELECT 1 FROM "BOOK_DATA" b WHERE b.tenant_id=a.tenant_id AND b."CO_CODE"=a."CO_CODE"
                    AND b."LC_CODE"=a."LC_CODE" AND b."CO_BOOK"=a."CO_BOOK" AND b."BOOK_TYPE"='T')`;
-  const signed = (column) =>
-    `CASE WHEN a."TAX_SIGN"='${positive}' THEN ${column} ELSE -(${column}) END`;
-  const taxOf = (type) =>
-    `coalesce(sum(CASE WHEN a."TAX_TYPE"='${type}' THEN ${signed('coalesce(a."TAX_AMT",0)')} ELSE 0 END),0)::float`;
-  if (doc === 'gstr3') {
-    const [row] = await ctx.rows(
-      `SELECT coalesce(sum(CASE WHEN a."TAX_TYPE" IN ('SGST','IGST') THEN CASE WHEN a."TAX_SIGN"='+' THEN coalesce(a."NET_AMT",0) ELSE -coalesce(a."NET_AMT",0) END ELSE 0 END),0)::float taxable,
-              coalesce(sum(CASE WHEN a."TAX_TYPE"='IGST' THEN CASE WHEN a."TAX_SIGN"='+' THEN coalesce(a."TAX_AMT",0) ELSE -coalesce(a."TAX_AMT",0) END ELSE 0 END),0)::float igst,
-              coalesce(sum(CASE WHEN a."TAX_TYPE"='CGST' THEN CASE WHEN a."TAX_SIGN"='+' THEN coalesce(a."TAX_AMT",0) ELSE -coalesce(a."TAX_AMT",0) END ELSE 0 END),0)::float cgst,
-              coalesce(sum(CASE WHEN a."TAX_TYPE"='SGST' THEN CASE WHEN a."TAX_SIGN"='+' THEN coalesce(a."TAX_AMT",0) ELSE -coalesce(a."TAX_AMT",0) END ELSE 0 END),0)::float sgst
-         FROM "TAX_DATA" a WHERE ${scope}`,
-      lc,
-      year,
-      from,
-      to,
-    );
-    return row;
-  }
-  const tran = doc === 'gstr2' ? 'P' : 'S';
-  const [taxes] = await ctx.rows(
-    `SELECT ${taxOf('IGST')} igst, ${taxOf('CGST')} cgst, ${taxOf('SGST')} sgst FROM "TAX_DATA" a
-      WHERE ${scope} AND a."TRAN_TYPE"='${tran}'`,
-    lc,
-    year,
-    from,
-    to,
+  const signed = (column) => `CASE WHEN a."TAX_SIGN"=$5 THEN ${column} ELSE -(${column}) END`;
+  const withTran = doc === 'gstr3' ? '' : ' AND a."TRAN_TYPE"=$6';
+  const bind = doc === 'gstr3' ? [year, from, to, positive] : [year, from, to, positive, tran];
+  const byType = await ctx.rows(
+    `SELECT a."TAX_TYPE" AS type, coalesce(sum(${signed('coalesce(a."TAX_AMT",0)')}),0)::float AS amount
+       FROM "TAX_DATA" a WHERE ${scope}${withTran} GROUP BY a."TAX_TYPE"`,
+    ...bind,
   );
+  const taxOf = (type) => Number(byType.find((row) => row.type === type)?.amount ?? 0);
+  const taxes = { igst: taxOf('IGST'), cgst: taxOf('CGST'), sgst: taxOf('SGST') };
+  if (doc === 'gstr3') {
+    // GSTR_3.RPT counts NET_AMT once per bill, on its SGST or IGST row.
+    const [row] = await ctx.rows(
+      `SELECT coalesce(sum(${signed('coalesce(a."NET_AMT",0)')}),0)::float AS taxable
+         FROM "TAX_DATA" a WHERE ${scope} AND a."TAX_TYPE" = ANY($6::text[])`,
+      ...bind,
+      ['SGST', 'IGST'],
+    );
+    return { ...taxes, taxable: row.taxable };
+  }
   const goods =
     doc === 'gstr1'
       ? signed('(coalesce(a."NET_AMT",0)-coalesce(a."DISC_AMT",0))')
@@ -1041,12 +1041,9 @@ async function printOracle(ctx, { doc, lc, year, from, to }) {
     `SELECT count(*)::int lines, coalesce(sum(goods),0)::float goods, coalesce(sum(total),0)::float total FROM (
        SELECT DISTINCT ON (a."CO_YEAR",a."CO_BOOK",a."VCH_NO",a."TAX_CODE",a."NET_AMT",a."ISR_NO")
               ${goods} goods, ${signed('coalesce(a."TOT_AMT",0)')} total
-         FROM "TAX_DATA" a WHERE ${scope} AND a."TRAN_TYPE"='${tran}'
+         FROM "TAX_DATA" a WHERE ${scope}${withTran}
         ORDER BY a."CO_YEAR",a."CO_BOOK",a."VCH_NO",a."TAX_CODE",a."NET_AMT",a."ISR_NO",a.row_id) f`,
-    lc,
-    year,
-    from,
-    to,
+    ...bind,
   );
   return { ...taxes, ...firsts };
 }
@@ -1895,7 +1892,6 @@ export const gstReport = {
             assert.ok(html.includes(title), `the print is ${title}`);
             const oracle = await printOracle(ctx, {
               doc,
-              lc: sale.lc,
               year: sale.year,
               from: query.get('fromDate'),
               to: query.get('toDate'),
