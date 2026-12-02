@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { get, post, put, del, ApiError } from '../../../../lib/api';
 import { useBusinessScope } from '../../../../components/BusinessScope';
+import { DesktopDateInput } from '../../../../components/DesktopDateInput';
 import {
   COMPANY_SECTIONS,
   companyEnterAction,
@@ -68,20 +69,12 @@ const hydrate = (row: Record<string, string>) => {
     METAL_TYPE: row.METAL_TYPE || 'G',
   };
 };
-const isoToDisplay = (iso: string) => {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
-  return m ? `${m[3]}/${m[2]}/${m[1]}` : '';
-};
-const displayToIso = (text: string) => {
-  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(text.trim());
-  return m ? `${m[3]}-${m[2]!.padStart(2, '0')}-${m[1]!.padStart(2, '0')}` : text.trim();
-};
 const errorText = (e: unknown) =>
   e instanceof ApiError
     ? String(e.body?.message || e.body?.error || e.message)
     : String((e as Error).message);
 export default function CompanyPage() {
-  const { coCode } = useBusinessScope();
+  const { coCode, coYear } = useBusinessScope();
   const [companies, setCompanies] = useState<{ CO_CODE: string; CO_NAME: string }[]>([]);
   const [form, setForm] = useState(blank);
   const [search, setSearch] = useState('');
@@ -100,7 +93,10 @@ export default function CompanyPage() {
   const [saveLocked, setSaveLocked] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
   const [lockOpen, setLockOpen] = useState(false);
-  const [lockText, setLockText] = useState('');
+  // The Lock Date box (ISO, '' until its text is a real date). `lockTyped` holds the same value for the Enter that
+  // commits the text and saves in one handler, before the next render.
+  const [lockDate, setLockDate] = useState('');
+  const lockTyped = useRef('');
   const saveRef = useRef<HTMLButtonElement>(null);
   const focusField = (key: string) => document.getElementById(companyFieldId(key))?.focus();
   const load = async () => setCompanies(await get('/context/companies'));
@@ -126,6 +122,23 @@ export default function CompanyPage() {
     } finally {
       setBusy(false);
     }
+  };
+  const setLock = (iso: string) => {
+    lockTyped.current = iso;
+    setLockDate(iso);
+  };
+  // mLockDate_KeyDown (MS_COMPANY.cs:7253-7270): after SetDate accepts the text, UPDATE CO_SET SET LOCK_DATE and say
+  // "Lock Date Is Set...". The focus stays in the box, as in the desktop (nothing in the handler moves it).
+  const saveLock = () => {
+    const iso = lockTyped.current;
+    if (!iso || busy) return;
+    void act(async () => {
+      const out = await put<{ lockDate: string; message: string }>('/company-identity/lock-date', {
+        lockDate: iso,
+      });
+      setLock(out.lockDate);
+      setMessage(out.message);
+    });
   };
   const change = (key: string, value: string) =>
     setForm((f) => ({ ...f, [key]: value.toUpperCase() }));
@@ -513,36 +526,28 @@ export default function CompanyPage() {
         style={{ minHeight: 28, alignItems: 'center' }}
         title="Double-click to set the Lock Date"
         onDoubleClick={() => {
+          // The panel's double-click only reveals the box; a second one inside it must not reload the stored date over
+          // what is being typed.
+          if (lockOpen) return;
           setLockOpen(true);
           void get<{ lockDate?: string }>(`/company-identity/${encodeURIComponent(coCode)}`)
-            .then((out) => setLockText(isoToDisplay(out.lockDate ?? '')))
+            .then((out) => setLock(out.lockDate ?? ''))
             .catch((e) => setMessage(errorText(e)));
         }}
       >
+        {/* The desktop's masked date box (DC_Main.SetDate, DC_Main.cs:1561-1683): a refused date shows its message,
+            clears the box to the empty mask and keeps the focus in it (:1640-1678); an accepted one is saved. */}
         {lockOpen && (
-          <>
-            <label htmlFor="company-lock-date">Lock Date</label>
-            <input
-              id="company-lock-date"
-              placeholder="dd/mm/yyyy"
-              maxLength={10}
-              value={lockText}
-              disabled={busy}
-              onChange={(e) => setLockText(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key !== 'Enter') return;
-                e.preventDefault();
-                void act(async () => {
-                  const out = await put<{ lockDate: string; message: string }>(
-                    '/company-identity/lock-date',
-                    { lockDate: displayToIso(lockText) },
-                  );
-                  setLockText(isoToDisplay(out.lockDate));
-                  setMessage(out.message);
-                });
-              }}
-            />
-          </>
+          <DesktopDateInput
+            id="company-lock-date"
+            label="Lock Date"
+            coYear={coYear}
+            value={lockDate}
+            // No edit while the date is being saved: the answer would overwrite it. Not `disabled`: that drops the focus.
+            readOnly={busy}
+            onChange={setLock}
+            onAdvance={saveLock}
+          />
         )}
       </div>
     </main>
