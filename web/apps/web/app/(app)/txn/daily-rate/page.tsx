@@ -5,6 +5,7 @@ import { get, post, del, ApiError } from '../../../../lib/api';
 import { RateTicker } from '../../../../components/RateTicker';
 import { DAILY_RATE_CHANGED } from '../../../../components/DailyRateLabels';
 import { LookupPicker } from '../../../../components/LookupPicker';
+import { nextRateBox, type RateBox } from '../../../../lib/dailyRateKeys';
 import { useRouter } from 'next/navigation';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import { todayLocal } from '../../../../lib/localDate';
@@ -196,13 +197,30 @@ export default function DailyRatePage() {
     setRows((rs) => recalcDailyRateGrid(rs, now, loaded, { foreignRates: foreign }));
     setLoaded(now);
   }
-  const enter =
-    (key: keyof Header, last: boolean) => (e: React.KeyboardEvent<HTMLInputElement>) => {
-      if (e.key !== 'Enter') return;
-      e.preventDefault();
-      setH(key, n(header[key]).toFixed(2));
-      if (last) recalc();
-    };
+  /** Moves the cursor once the keys' own state updates have drawn (the grid is repriced first). */
+  const focusLater = (target: () => HTMLElement | null | undefined) =>
+    setTimeout(() => {
+      const element = target();
+      element?.focus();
+      if (element instanceof HTMLInputElement) element.select();
+    }, 0);
+  /**
+   * B31, MS_RATE.cs:2303-2504: Enter formats the box and sends TAB to the next rate box (Gold Rate, Silver Rate, then the
+   * purchase and USD boxes of a UAE company); the last box prices the grid and enters it at row 1, column 5 (the Rate10gm
+   * cell, :2362-2366).
+   */
+  const enter = (key: RateBox) => (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    setH(key, n(header[key]).toFixed(2));
+    const next = nextRateBox(key, foreign);
+    if (next) {
+      focusLater(() => document.getElementById(`daily-rate-${next}`));
+      return;
+    }
+    recalc();
+    focusLater(() => gridInputs.current.get('0:rate'));
+  };
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -266,7 +284,7 @@ export default function DailyRatePage() {
     }
   }
 
-  const rateInput = (key: keyof Header, label: string, last = false) => (
+  const rateInput = (key: RateBox, label: string) => (
     <div className="field">
       <label htmlFor={`daily-rate-${key}`}>{label}</label>
       <input
@@ -274,7 +292,7 @@ export default function DailyRatePage() {
         value={header[key]}
         inputMode="decimal"
         onChange={(e) => setH(key, e.target.value)}
-        onKeyDown={enter(key, last)}
+        onKeyDown={enter(key)}
         readOnly={loading}
         style={{ width: 130, textAlign: 'right' }}
       />
@@ -312,22 +330,29 @@ export default function DailyRatePage() {
                   e.preventDefault();
                   void openList();
                 }
+                // B31, MS_RATE.cs:2286-2300: Enter reads the day and sends TAB, to the Gold Rate box; a date the box
+                // cannot read keeps the cursor.
+                if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) {
+                  e.preventDefault();
+                  if (date) focusLater(() => document.getElementById('daily-rate-goldRate'));
+                }
               }}
               required
             />
           </div>
           <div className="field">
             <label>&nbsp;</label>
-            <button type="button" onClick={() => void openList()}>
+            {/* BtnF1 is out of the desktop's tab sequence (TabIndex 1166): Tab and Enter pass over it. */}
+            <button type="button" tabIndex={-1} onClick={() => void openList()}>
               F1
             </button>
           </div>
           {rateInput('goldRate', 'Gold Rate 10gm')}
           {foreign && rateInput('prGoldRate', 'Gold Purc 10gm')}
-          {rateInput('silverRate', 'Silver Rate 1Kg', !foreign)}
+          {rateInput('silverRate', 'Silver Rate 1Kg')}
           {foreign && rateInput('prSilverRate', 'Silver Purc 1Kg')}
           {foreign && rateInput('goldOzRate', 'Gold USD Pr Oz')}
-          {foreign && rateInput('silverOzRate', 'Silver USD Pr Oz', true)}
+          {foreign && rateInput('silverOzRate', 'Silver USD Pr Oz')}
           <div className="field" style={{ flex: 2 }}>
             <label>Employee</label>
             <LookupPicker

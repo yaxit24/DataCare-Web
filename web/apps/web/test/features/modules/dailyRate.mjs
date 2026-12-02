@@ -456,6 +456,44 @@ export const dailyRate = {
       'The fixture company is not UAE; the UAE recalculation is covered by packages/core/test/dailyRate.test.ts.',
     ),
     C(
+      'keyboard.enter-flow-date-gold-silver-grid',
+      'T17',
+      'read-only',
+      'B31, MS_RATE.cs:2286-2300: Enter in Vch Date reads the day and sends TAB to Gold Rate (BtnF1, TabIndex 1166, is out of the sequence); :2303-2310 Enter in Gold Rate formats it 0.00 and sends TAB to Silver Rate; :2314-2368 Enter in Silver Rate formats it, prices the grid and enters row 1 at column 5 (Rate10gm). At 1366x768, typed with the keyboard',
+      async (ctx) => {
+        const page = await open(ctx, nextDay());
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const onId = (id) =>
+          page.waitForFunction((want) => document.activeElement?.id === want, id);
+        await label(page, 'Vch Date').focus();
+        await page.keyboard.press('Enter');
+        await onId('daily-rate-goldRate');
+        // The gold rate is typed in the box the cursor is in; Enter formats it and passes on to Silver Rate.
+        await page.keyboard.type('76500');
+        await page.keyboard.press('Enter');
+        await onId('daily-rate-silverRate');
+        assert.equal(await label(page, 'Gold Rate 10gm').inputValue(), '76500.00');
+        await page.keyboard.type('92000');
+        await page.keyboard.press('Enter');
+        // Silver Rate prices the grid and the cursor enters row 1 at its Rate10gm cell (the desktop's MSG.Col = 5).
+        await page.waitForFunction(
+          () => document.activeElement?.getAttribute('aria-label') === 'Rate10gm R18',
+        );
+        assert.equal(await label(page, 'Silver Rate 1Kg').inputValue(), '92000.00');
+        // R18: touch 75, no tax: round(75 x 76500 / 100) = 57375; purchase touch 76: round(76 x 76500 / 100) = 58140.
+        const priced = {
+          taxRate: Number(await label(page, 'TaxRate R18').inputValue()),
+          rate: Number(await label(page, 'Rate10gm R18').inputValue()),
+          prRate: Number(await label(page, 'PrRate R18').inputValue()),
+        };
+        assert.deepEqual(priced, { taxRate: 57375, rate: 57375, prRate: 58140 });
+        return {
+          observation: `Enter went Vch Date -> Gold Rate -> Silver Rate -> Rate10gm R18 (${JSON.stringify(priced)})`,
+          expected: 'the desktop Enter chain of MS_RATE',
+        };
+      },
+    ),
+    C(
       'formula.enter-on-silver-recomputes',
       'T03',
       'read-only',
