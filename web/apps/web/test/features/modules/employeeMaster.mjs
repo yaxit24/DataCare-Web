@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { fiscalYearStart } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
 import { escLeavesWithNoFocus, SECOND_TENANT } from '../harness.mjs';
+import { answerRefusal, assertRefusalBarrier } from './masterRefusalSupport.mjs';
 
 /**
  * Feature: Master → Employee (desktop MS_EMP, web /masters/employees).
@@ -24,9 +25,12 @@ import { escLeavesWithNoFocus, SECOND_TENANT } from '../harness.mjs';
  *   (:1436-1446); in the list Enter or a double click opens the row, F1 goes to the search box, Backspace shortens it
  *   (:1600-1629). The account box takes a code found in AC_MAST, else lists groups 09, 10 and 45 without 00020 by group
  *   and name (:1631-1680).
+ * - A new entry always carries the next code (CLEAR_DATA :1260-1271), so Save with the name left blank is not "Enter
+ *   Employee Detail" (code AND name blank): it writes the row with a blank name (:1487-1517; B138). "Please Insert
+ *   Employee Name ..." is the name box's Enter text only.
  * Web rules that differ on purpose (gap G224): an opened employee carries its version (a stale save or delete is
- * refused with 409); Save refuses a blank name, an unknown account and an unlisted user; Save keeps EMP_TYPE, TDS and PF;
- * Print shows the list on screen (the EmpMast report layout is not in the repository).
+ * refused with 409); Save refuses an unknown account and an unlisted user; Save keeps EMP_TYPE, TDS and PF; Print shows
+ * the list on screen (the EmpMast report layout is not in the repository).
  */
 const as = (user, slot) => ({
   user,
@@ -232,6 +236,9 @@ export const employeeMaster = {
   inputs: [
     'web/apps/web/app/(app)/masters/employees/page.tsx',
     'web/apps/web/app/(app)/masters/employees/NewAccountDialog.tsx',
+    'web/apps/web/app/(app)/masters/refusal.ts',
+    'web/apps/web/app/(app)/masters/MasterBanner.tsx',
+    'web/apps/web/test/features/modules/masterRefusalSupport.mjs',
     'web/apps/web/lib/screenEscape.ts',
     'web/apps/api/src/modules/masters/employeeMaster.ts',
     'web/apps/api/src/routes/employeeMaster.ts',
@@ -656,7 +663,7 @@ export const employeeMaster = {
       'required.refusals',
       'T06',
       'refusal',
-      'tEmpName_KeyDown (:1381), BtnSave_Click (:1487-1491), tEmpCode_Validating (:1360), tEmpName_Validating (:1401); the web also refuses an unknown account and an unlisted user (G224)',
+      'tEmpName_KeyDown (:1381), BtnSave_Click (:1487-1491, refusing only a blank code AND name), tEmpCode_Validating (:1360), tEmpName_Validating (:1401); the web also refuses an unknown account and an unlisted user (G224)',
       async (ctx) => {
         await resetEmployees(ctx, [
           { code: '001', name: 'COUNTER' },
@@ -664,6 +671,7 @@ export const employeeMaster = {
         ]);
         const before = await employees(ctx);
         const { page, requests } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
         await openScreen(page);
         await label(page, 'Employee Name').press('Enter');
         await message(page, 'Please Insert Employee Name ...');
@@ -671,6 +679,8 @@ export const employeeMaster = {
         await label(page, 'Employee Code').fill('');
         await button(page, 'Save').click();
         await message(page, 'Enter Employee Detail');
+        // The first key after a refusal is its OK (U132): it clears the banner and does nothing else.
+        await answerRefusal(page, 'Enter Employee Detail');
         await label(page, 'Employee Code').fill('002');
         await label(page, 'Employee Code').press('Tab');
         await message(
@@ -679,6 +689,10 @@ export const employeeMaster = {
         );
         // The cursor stays in the code (Validating cancels).
         await page.waitForFunction(() => document.activeElement?.id === 'employee-code');
+        await answerRefusal(
+          page,
+          "This Employee Code already Exist in  'ANIL SHAH'  Employee Name...Please Change Employee Code...",
+        );
         await label(page, 'Employee Code').fill('003');
         await label(page, 'Employee Name').fill("anil sh'ah");
         await label(page, 'Employee Name').press('Tab');
@@ -702,7 +716,6 @@ export const employeeMaster = {
             { code: '003', name: 'NEW HAND', user: 'nobody' },
             'user nobody is not in the user list',
           ],
-          [{ code: '003', name: '' }, 'Please Insert Employee Name ...'],
           [{ code: '003', name: 'N'.repeat(41) }, 'employee name must be at most 40 characters'],
         ]) {
           const response = await page.request.post(`/api${API}`, { data: payload });
@@ -716,6 +729,92 @@ export const employeeMaster = {
           observation: `four screen refusals with the desktop texts; direct posts answered ${direct.join(', ')}`,
           expected: 'the desktop texts, the cursor kept, 400 for the web refusals, no row written',
           database: { before, after },
+        };
+      },
+    ),
+    C(
+      'required.blank-name-saved',
+      'T06',
+      'mutation',
+      "CLEAR_DATA always puts the next code in the box (:1260-1271) and Save refuses only a blank code AND name (:1487-1491): with the generated code and the name left blank the row is written, with a blank name and 'ABC' for the user (:1493-1517); the name box's Enter text is separate (B138, K5-12)",
+      async (ctx) => {
+        await resetEmployees(ctx, [{ code: '001', name: 'COUNTER' }]);
+        const before = await employees(ctx);
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await openScreen(page);
+        assert.equal(await label(page, 'Employee Code').inputValue(), '002');
+        assert.equal(await label(page, 'Employee Name').inputValue(), '');
+        // Alt+S with the cursor still in the blank name, as the K5 run did.
+        const response = await save(page, () => page.keyboard.press('Alt+s'));
+        assert.equal(response.status(), 201, await response.text());
+        await saved(page);
+        assert.equal(await page.locator('.msg.err').count(), 0, 'no refusal is shown');
+        const after = await employees(ctx);
+        assert.deepEqual(
+          without(after).filter((r) => r.code === '002'),
+          [
+            {
+              code: '002',
+              name: '',
+              ac: '',
+              amt: 0,
+              hours: 0,
+              user: 'ABC',
+              main: USERS.admin.user,
+              type: null,
+              tds: 0,
+              tdsamt: 0,
+              pf: 0,
+              pfamt: 0,
+            },
+          ],
+        );
+        assert.equal(after.length, before.length + 1);
+        return {
+          observation:
+            'Alt+S with the generated code 002 and a blank name wrote the row and answered Data Are Saved.',
+          expected: { code: '002', name: '' },
+          database: { before, after },
+          downstream: { next: await label(page, 'Employee Code').inputValue() },
+        };
+      },
+    ),
+    C(
+      'keyboard.refusal-clears-when-corrected',
+      'T17',
+      'read-only',
+      "tEmpName_KeyDown's blank-name text is a modal MsgBox (:1372-1389), and the operator's first key answers it: Escape and Alt+S are consumed (the form stays, nothing is saved), and a letter typed into the name goes on into it, so Enter on the corrected name leaves no banner and the name is whole (U132, K5-08)",
+      async (ctx) => {
+        await resetEmployees(ctx, [{ code: '001', name: 'COUNTER' }]);
+        const { page, requests } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await openScreen(page);
+        await page.keyboard.press('Enter');
+        await message(page, 'Please Insert Employee Name ...');
+        assert.equal(await focusedId(page), 'employee-name');
+        await assertRefusalBarrier(page, requests, {
+          text: 'Please Insert Employee Name ...',
+          here: '/masters/employees',
+          again: () => page.keyboard.press('Enter'),
+        });
+        await page.keyboard.type('bhavin');
+        assert.equal(await label(page, 'Employee Name').inputValue(), 'BHAVIN');
+        assert.equal(await page.locator('.msg').count(), 0);
+        await page.keyboard.press('Enter');
+        await page.waitForFunction(
+          () => document.activeElement?.getAttribute('aria-label') === 'Account Code',
+        );
+        assert.equal(
+          await page.getByText('Please Insert Employee Name ...', { exact: true }).count(),
+          0,
+          'the old banner is gone once the name is corrected',
+        );
+        assert.equal(await page.locator('.msg').count(), 0);
+        return {
+          observation:
+            'Escape and Alt+S were consumed with the form still open; the name typed whole; Enter moved on to Account Code',
+          expected: 'no banner after the box is corrected',
         };
       },
     ),

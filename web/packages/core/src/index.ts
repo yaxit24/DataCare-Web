@@ -6,6 +6,7 @@ export {
   dotNetRoundDouble,
   fineWeight,
   decimalCellText,
+  decimalCellTextIN,
   roundHalfEvenDecimal,
 } from './money.js';
 export {
