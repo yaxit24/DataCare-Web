@@ -585,5 +585,79 @@ export function tagOpeningWpM2gCases(h) {
         }
       },
     ),
+    C(
+      'wpm2g.labour-code-saved-and-reopened',
+      'T08',
+      'mutation',
+      'TR_TAG_OPBL.cs:11028 (BAR_DETL.LBR_CODE is saved), :10405-10412 (the row reopens with it), :5754-5764 (the labour cells of a row with a code take no typing): an unchanged save of the reopened voucher writes the same labour values',
+      async (ctx) => {
+        const clean = () =>
+          ctx.owner.$executeRawUnsafe(
+            `DELETE FROM "LBR_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "LBR_CODE"='Z4'`,
+            TENANT,
+          );
+        await clean();
+        await ctx.owner.$executeRawUnsafe(
+          `INSERT INTO "LBR_MAST"(tenant_id,"CO_CODE","LBR_CODE","LBR_CATG","LBR_VAL") VALUES ($1,'01','Z4','01 - 1 GM WISE',450)`,
+          TENANT,
+        );
+        const { page } = await ctx.session();
+        let saved;
+        try {
+          await at1366(page);
+          await openScreen(page);
+          await showsValue(page, 'Tag opening lbrType row 1', 'G');
+          await fillTag(page, 1, { gross: '5.250', less: '0.250', touch: '91.6' });
+          await pick(page, 'Tag opening lbrCode row 1', 'Z4');
+          await settled(page);
+          assert.equal(await grid(page, 'lbrAmt', 1).inputValue(), '2362.00');
+          saved = await saveNew(page);
+          const labour = async () =>
+            (
+              await ctx.rows(
+                `SELECT coalesce("LBR_CODE",'') code, coalesce("LBR_TYPE",'') lt, coalesce("LBR_RATE",0)::float lr,
+                        coalesce("LBR_AMT",0)::float la, coalesce("LBR_PRC",0)::float lp
+                   FROM "BAR_DETL" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3`,
+                OPEN_BOOK,
+                saved.vchNo,
+              )
+            )[0];
+          const first = await labour();
+          assert.deepEqual(first, { code: 'Z4', lt: 'G', lr: 450, la: 2362, lp: 0 });
+          // The reopened row shows its code and its labour cells take no typing.
+          await reopen(page, saved.vchNo);
+          assert.equal(await grid(page, 'lbrCode', 1).inputValue(), 'Z4');
+          assert.equal(await grid(page, 'lbrRate', 1).getAttribute('aria-readonly'), 'true');
+          await grid(page, 'lbrRate', 1).focus();
+          await page.keyboard.type('9');
+          assert.equal(
+            Number(await grid(page, 'lbrRate', 1).inputValue()),
+            450,
+            'LbrRate is locked',
+          );
+          // Saving it unchanged writes the same labour values.
+          const [response] = await Promise.all([
+            page.waitForResponse(
+              (r) =>
+                r.request().method() === 'PUT' &&
+                /\/api\/stock\/tag-opening\/\d+$/.test(new URL(r.url()).pathname),
+            ),
+            saveButton(page).click(),
+          ]);
+          assert.equal(response.status(), 200, await response.text());
+          const second = await labour();
+          assert.deepEqual(second, first, 'an unchanged save keeps the labour values');
+          return {
+            observation: `saved ${JSON.stringify(first)}; reopened locked; unchanged save kept ${JSON.stringify(second)}`,
+            expected: { code: 'Z4', lt: 'G', lr: 450, la: 2362 },
+            database: { first, second },
+            downstream: { reopened: saved.vchNo },
+          };
+        } finally {
+          if (saved) await removeVoucher(page, saved.vchNo);
+          await clean();
+        }
+      },
+    ),
   ];
 }
