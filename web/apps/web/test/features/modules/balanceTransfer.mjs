@@ -38,7 +38,7 @@ import { faultCases } from './balanceTransferFaults.mjs';
  * - Each asks "Are You Sure To Data Transfer to Next Year ?" (:2729), No returns (:2729 `!= 6`), and ends with
  *   "Process Are Complete...." (:2755). Esc closes (:2692-2695).
  * - Ac Balance: parties, to the closing date, per AC_CODE and DATA_TYPE, Cr-positive, OP_DATA book 000 / 00000,
- *   DATA_TRFR 'Y' (:2786-2801). Item Stock: untagged MAIN_STOCK, fine = net × AVG_TOUCH / 100 (:2933-2994).
+ *   DATA_TRFR 'Y' (:2786-2801). Item Stock: untagged MAIN_STOCK of the year, its carried opening included (Ac_Stock.cs:11-17), fine = net × AVG_TOUCH / 100 (:2933-2994).
  * Web differences on purpose (gap G248): the Transfer Year is not typed; with no later year the buttons are disabled;
  * Cancel keeps the Transfer Year; Tag Stock, Sales Order and Approval are refused pending owner decisions Q1/Q8.
  */
