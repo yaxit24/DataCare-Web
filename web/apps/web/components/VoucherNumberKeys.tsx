@@ -7,6 +7,7 @@ import {
   voucherNumberKey,
   type NeighbourVoucher,
 } from '../lib/voucherNumberKeys';
+import { useVoucherZoom } from '../lib/voucherZoom';
 
 export interface VoucherNumberKeyOptions {
   /** The voucher header table, e.g. SL_DATA (allow-listed by the API). */
@@ -19,6 +20,14 @@ export interface VoucherNumberKeyOptions {
   open: (vchNo: string) => Promise<boolean>;
   /** Show a blank new voucher. */
   fresh: () => void;
+  /**
+   * The screen's book setter, given by a screen that opens the voucher a report zoom names in its address
+   * (`?vchNo=&coBook=`, lib/voucherZoom.ts). The desktop report passes the book and number in DC_Main.CurBook /
+   * CurBookVch and the form's _Activated writes the number into the box, shows the voucher and puts the cursor in the
+   * date (e.g. TR_CASH.cs:3384-3392, TR_CONTRA.cs:3113-3120): here the book is switched to the voucher's, `open`
+   * shows it and the date takes the cursor.
+   */
+  zoom?: (book: string) => void;
 }
 
 /**
@@ -28,11 +37,28 @@ export interface VoucherNumberKeyOptions {
  * Up and Down keep the focus in the box, as the desktop does (TR_SALE.cs:17189, :17220), so the operator can keep
  * stepping. A key pressed while a step is still loading is ignored.
  */
-export function useVoucherNumberKeys({ table, book, value, open, fresh }: VoucherNumberKeyOptions) {
+export function useVoucherNumberKeys({
+  table,
+  book,
+  value,
+  open,
+  fresh,
+  zoom,
+}: VoucherNumberKeyOptions) {
   const [note, setNote] = useState('');
   const [listKey, setListKey] = useState(0);
   const dateRef = useRef<HTMLInputElement>(null);
   const pending = useRef(false);
+  // A screen without `zoom` never opens from the address (`ready` stays false), so the screens that read the zoom
+  // address on their own (useVoucherZoom) are not opened twice.
+  useVoucherZoom({
+    ready: !!zoom && !!book,
+    book,
+    setBook: (next) => zoom?.(next),
+    load: async (vchNo) => {
+      if (await open(vchNo)) dateRef.current?.focus();
+    },
+  });
   const onKeyDown = useCallback(
     (event: KeyboardEvent<HTMLInputElement>) => {
       const key = voucherNumberKey(event);
