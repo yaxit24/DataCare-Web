@@ -121,6 +121,12 @@ export const companyLockDateCases = [
         message: 'Lock Date Is Set...',
       });
       await page.getByRole('status').filter({ hasText: 'Lock Date Is Set...' }).waitFor();
+      // The handler never moves the focus (MS_COMPANY.cs:7258-7268): the operator is still in the box.
+      assert.equal(
+        await page.evaluate(() => document.activeElement?.id),
+        'company-lock-date',
+        'the focus stays in the Lock Date box after a date is set',
+      );
       const saved = await lockDate(ctx);
       assert.match(saved, new RegExp(`^${voucherIso}`));
       // Reopened, the box shows the stored date.
@@ -166,18 +172,146 @@ export const companyLockDateCases = [
     try {
       const { page } = await ctx.session(as(USERS.admin.user, 'company-master-lock'));
       const input = await reveal(page);
-      const response = await saveLockDate(page, input, '31/02/2020');
-      // The box converts nothing itself: an impossible date reaches the server, which refuses it (DC_Main.SetDate).
-      assert.deepEqual(response.request().postDataJSON(), { lockDate: '2020-02-31' });
-      assert.equal(response.status(), 400);
-      await page.getByRole('status').filter({ hasText: 'Date Not Valid...' }).waitFor();
+      const puts = [];
+      page.on('request', (r) => {
+        if (r.method() === 'PUT' && new URL(r.url()).pathname === '/api/company-identity/lock-date')
+          puts.push(r.postData());
+      });
+      const active = () => page.evaluate(() => document.activeElement?.id);
+      const selection = () =>
+        page.evaluate(() => {
+          const el = document.getElementById('company-lock-date');
+          return [el.selectionStart, el.selectionEnd, el.value.length];
+        });
+      const refusals = [];
+      // DC_Main.SetDate (DC_Main.cs:1561-1683): an impossible day is "Date Not Valid...", a month above 12 "Month Not
+      // Valid..."; the OK-only message appears, the box is reset to the empty mask and selected, and nothing is saved
+      // (RongDate stays true, MS_COMPANY.cs:7263). The date typed is a complete one, so only the checks decide.
+      for (const [typed, message] of [
+        ['32/01/2026', 'Date Not Valid...'],
+        ['30/02/2026', 'Date Not Valid...'],
+        ['31/04/2026', 'Date Not Valid...'],
+        ['15/13/2026', 'Month Not Valid...'],
+      ]) {
+        await input.fill(typed);
+        await page.waitForFunction(
+          ([el, want]) => el?.value === want,
+          [await input.elementHandle(), typed],
+        );
+        await input.press('Enter');
+        await page.getByRole('alertdialog', { name: message, exact: true }).waitFor();
+        assert.equal(
+          await input.inputValue(),
+          '__/__/____',
+          `${typed}: the box shows the empty mask`,
+        );
+        await page.getByRole('button', { name: 'OK', exact: true }).press('Enter');
+        // The message closes with the focus back in the box and its text selected, ready to be typed over.
+        await page.getByRole('alertdialog').waitFor({ state: 'detached' });
+        assert.equal(await active(), 'company-lock-date', `${typed}: the focus is in the box`);
+        assert.deepEqual(await selection(), [0, 10, 10], `${typed}: the empty mask is selected`);
+        refusals.push([typed, message]);
+      }
+      assert.deepEqual(puts, [], 'a refused date is never sent');
       assert.equal(await lockDate(ctx), original);
+      // The operator retypes at once, with no click on the box: the keys land in it and the date is stored.
+      await page.keyboard.type('15122026');
+      assert.equal(await input.inputValue(), '15/12/2026');
+      const [response] = await Promise.all([
+        page.waitForResponse(
+          (r) =>
+            r.request().method() === 'PUT' &&
+            new URL(r.url()).pathname === '/api/company-identity/lock-date',
+        ),
+        page.keyboard.press('Enter'),
+      ]);
+      assert.equal(response.status(), 200, await response.text());
+      assert.deepEqual(response.request().postDataJSON(), { lockDate: '2026-12-15' });
+      await ctx.shot(page, 'lock-date-retyped');
       return {
-        observation: 'an impossible date showed the desktop refusal and wrote nothing',
-        expected: { message: 'Date Not Valid...' },
-        database: { unchanged: true },
+        observation: `${refusals.map(([t, m]) => `${t} → ${m}`).join('; ')}: each showed the desktop text, reset the box to the empty mask, kept the focus in it and sent nothing; the date typed next went straight in and was stored`,
+        expected: { refusals, stored: '2026-12-15', putsBeforeRetype: 0 },
+        database: { unchangedUntilRetype: original },
       };
     } finally {
+      await restore(ctx, original);
+    }
+  }),
+  // The desktop updates CO_SET before the handler returns (MS_COMPANY.cs:7258-7268), so nothing can be typed while the
+  // update runs. The web's update takes a round trip: the box must not accept an edit that the answer would then overwrite.
+  C('lock-date.typing-while-saving', 'mutation', async (ctx) => {
+    const original = await lockDate(ctx);
+    const slow = async (on) => {
+      if (on) {
+        await ctx.owner.$executeRawUnsafe(
+          `CREATE OR REPLACE FUNCTION e2e_lock_slow() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS $f$
+           BEGIN
+             IF NEW.tenant_id = '${ctx.tenantId}' THEN PERFORM pg_sleep(2); END IF;
+             RETURN NEW;
+           END $f$`,
+        );
+        await ctx.owner.$executeRawUnsafe(
+          `CREATE TRIGGER e2e_lock_slow BEFORE UPDATE ON "CO_SET" FOR EACH ROW EXECUTE FUNCTION e2e_lock_slow()`,
+        );
+      } else {
+        await ctx.owner.$executeRawUnsafe(`DROP TRIGGER IF EXISTS e2e_lock_slow ON "CO_SET"`);
+        await ctx.owner.$executeRawUnsafe(`DROP FUNCTION IF EXISTS e2e_lock_slow()`);
+      }
+    };
+    const isLockPut = (r) =>
+      r.method() === 'PUT' && new URL(r.url()).pathname === '/api/company-identity/lock-date';
+    try {
+      const { page } = await ctx.session(as(USERS.admin.user, 'company-master-lock'));
+      const input = await reveal(page);
+      const puts = [];
+      page.on('request', (r) => {
+        if (isLockPut(r)) puts.push(r.postDataJSON());
+      });
+      await slow(true);
+      // The first date is entered; its save is held by the database for two seconds.
+      await input.fill('15/12/2026');
+      let answered = false;
+      const first = page
+        .waitForResponse((r) => isLockPut(r.request()))
+        .then((r) => {
+          answered = true;
+          return r;
+        });
+      await input.press('Enter');
+      await page.waitForFunction(() => document.activeElement?.id === 'company-lock-date');
+      // The operator starts on another date at once: the box refuses the keys while the save is pending.
+      await page.keyboard.press('ControlOrMeta+a');
+      await page.keyboard.type('20012027');
+      await page.keyboard.press('Backspace');
+      assert.equal(answered, false, 'typed while the first save was still pending');
+      const duringSave = await input.inputValue();
+      assert.equal(duringSave, '15/12/2026', 'the box keeps the date being saved');
+      const response = await first;
+      assert.equal(response.status(), 200, await response.text());
+      assert.deepEqual(puts, [{ lockDate: '2026-12-15' }], 'one save, for the first date');
+      assert.equal(await input.inputValue(), '15/12/2026');
+      assert.equal(
+        await page.evaluate(() => document.activeElement?.id),
+        'company-lock-date',
+        'the focus is still in the box when the save is done',
+      );
+      assert.match(await lockDate(ctx), /^2026-12-15/);
+      await ctx.shot(page, 'lock-date-saved-while-typing');
+      // Once the answer is in, the box takes the next date as usual.
+      await slow(false);
+      const second = await saveLockDate(page, input, '20/01/2027');
+      assert.equal(second.status(), 200, await second.text());
+      assert.deepEqual(puts, [{ lockDate: '2026-12-15' }, { lockDate: '2027-01-20' }]);
+      assert.match(await lockDate(ctx), /^2027-01-20/);
+      return {
+        observation:
+          'with the first save held for two seconds, typing a second date (select all, digits, Backspace) changed nothing: the box kept 15/12/2026, one PUT went out, the focus stayed in the box; after the answer the box took 20/01/2027 and it was stored',
+        expected: { duringSave, puts },
+        database: { firstSave: '2026-12-15', afterSecond: '2027-01-20' },
+        downstream: { focus: 'company-lock-date' },
+      };
+    } finally {
+      await slow(false);
       await restore(ctx, original);
     }
   }),

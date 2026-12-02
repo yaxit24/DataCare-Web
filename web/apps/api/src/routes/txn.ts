@@ -239,6 +239,7 @@ import { registerPartyOpeningRoutes } from './partyOpening.js';
 import { registerFineJvRoutes } from './fineJv.js';
 import { registerOrderCancelRoutes } from './orderCancel.js';
 import { registerBalanceTransferRoutes } from './balanceTransfer.js';
+import { registerYearCreateRoutes } from './yearCreate.js';
 import { registerItemOpeningRoutes } from './itemOpening.js';
 import { registerEmployeeMasterRoutes } from './employeeMaster.js';
 import { registerTaxMasterRoutes } from './taxMaster.js';
@@ -1109,6 +1110,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
   registerContraRoutes(app, extraRouteHelpers);
   registerOrderCancelRoutes(app, extraRouteHelpers);
   registerBalanceTransferRoutes(app, extraRouteHelpers);
+  registerYearCreateRoutes(app, extraRouteHelpers);
   registerDailyRateRoutes(app, { ...extraRouteHelpers, formMutationCapabilities });
   registerItemOpeningRoutes(app, extraRouteHelpers, formCapabilities);
   registerEmployeeMasterRoutes(app, extraRouteHelpers, formCapabilities);
