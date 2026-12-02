@@ -75,6 +75,11 @@ const focusedId = (page) =>
       '',
   );
 const message = (page, text) => page.getByText(text, { exact: true }).waitFor();
+const waitFocusId = (page, want) =>
+  page.waitForFunction(
+    (label) => document.activeElement?.getAttribute('aria-label') === label,
+    want,
+  );
 const exec = (ctx, sql, ...params) => ctx.owner.$executeRawUnsafe(sql, ctx.tenantId, ...params);
 
 const addressRows = (ctx, code) =>
@@ -547,23 +552,49 @@ export const addressMaster = {
       'lookup.help-and-name-list',
       'T04',
       'read-only',
-      "F1 on the name (and the F1 button) opens the help of the location's addresses by name (:3740-3775, BtnF1_Click); typing a name lists up to 99 of the company's addresses whose name starts with it, other locations included (:4171-4294); the search box keeps the names that start with its text (:3641-3665)",
+      "F1 on the name (and the F1 button) opens the help of the location's addresses by name, the MS_HELP dialog with AcNameL 300, AcCodeL 100, GroupL 75, AddressL 300, PhoneL 100, MobileL 100 (:3740-3775, BtnF1_Click :4558-4580); its search keeps the names that start with the text and Right clears it, which shows every row again (MS_HELP.cs:1778, :2162-2180 with :1354, U125); a pick opens the address with the cursor in the name (:3761-3771); typing a name lists up to 99 of the company's addresses whose name starts with it, other locations included (:4171-4294); the search box keeps the names that start with its text (:3641-3665)",
       async (ctx) =>
         withCase(ctx, async () => {
           await seedAddress(ctx, '019901', 'E2E ZETA');
           await seedAddress(ctx, '019902', 'E2E ALPHA');
           await seedAddress(ctx, '029903', 'E2E ALPHA OTHER', { lc: '02' });
           const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
           await openScreen(page);
           await page.keyboard.press('F1');
+          const dialog = page.getByRole('dialog', { name: 'Address help' });
+          await dialog.waitFor();
+          assert.equal(await dialog.getAttribute('aria-modal'), 'true');
+          const frame = await dialog.boundingBox();
+          assert.ok(
+            frame.x >= 0 &&
+              frame.y >= 0 &&
+              frame.x + frame.width <= 1366 &&
+              frame.y + frame.height <= 768,
+            `dialog inside the window: ${JSON.stringify(frame)}`,
+          );
+          const headers = (await dialog.locator('th').allInnerTexts()).map((t) => t.trim());
+          assert.deepEqual(headers, ['AcName', 'AcCode', 'Group', 'Address', 'Phone', 'Mobile']);
           const help = page.getByTestId('address-help');
-          await help.waitFor();
-          const helpRows = (
-            await help.locator('tr').evaluateAll((rows) => rows.map((tr) => tr.dataset.code))
-          ).filter((c) => c.startsWith('0199'));
+          const codes = () =>
+            help.locator('tr').evaluateAll((rows) => rows.map((tr) => tr.dataset.code));
+          const helpRows = (await codes()).filter((c) => c.startsWith('0199'));
           assert.deepEqual(helpRows, ['019902', '019901'], 'by name, this location only');
+          const all = (await codes()).length;
+          await page.keyboard.type('e2e z');
+          await page.waitForFunction(() => {
+            const rows = [...document.querySelectorAll('[data-testid="address-help"] tr')];
+            return rows.length === 1 && rows[0].dataset.code === '019901';
+          });
+          await page.keyboard.press('ArrowRight');
+          assert.equal(await label(page, 'Help search').inputValue(), '', 'Right clears the text');
+          await page.waitForFunction(
+            (n) => document.querySelectorAll('[data-testid="address-help"] tr').length === n,
+            all,
+          );
           await page.keyboard.press('Escape');
           await page.waitForFunction(() => !document.querySelector('[data-testid="address-help"]'));
+          await page.waitForFunction(() => document.activeElement?.id === 'address-name');
           await label(page, 'Ac Name').focus();
           // Every key asks again; answers for shorter text are dropped, so wait for the answer to the whole text
           // (attached before typing) and for the other location's row.
@@ -584,9 +615,33 @@ export const addressMaster = {
             ['019902', '029903'],
             'the company, other locations included',
           );
+          // A pick from the help opens that address, the cursor in the name.
+          await page.keyboard.press('F1');
+          await dialog.waitFor();
+          await page.keyboard.type('e2e zeta');
+          await page.waitForFunction(
+            () => document.querySelectorAll('[data-testid="address-help"] tr').length === 1,
+          );
+          const [opened] = await Promise.all([
+            page.waitForResponse((r) => isApi(r, 'GET', `${API}/019901`)),
+            page.keyboard.press('Enter'),
+          ]);
+          assert.equal(opened.status(), 200);
+          await dialog.waitFor({ state: 'detached' });
+          await page.waitForFunction(
+            () =>
+              document.activeElement?.id === 'address-name' &&
+              document.activeElement.value === 'E2E ZETA',
+          );
+          // The F1 button opens the same help (BtnF1_Click, :4558-4580).
+          await button(page, 'F1').click();
+          await dialog.waitFor();
+          await waitFocusId(page, 'Help search');
+          await page.keyboard.press('Escape');
+          await dialog.waitFor({ state: 'detached' });
           return {
-            observation: `help ${helpRows.join(',')}; typing listed ${typedList.map((r) => r[0]).join(',')}`,
-            expected: { help: ['019902', '019901'] },
+            observation: `help ${helpRows.join(',')} in a modal (${headers.join(',')}); 'E2E Z' kept 019901 and Right showed all ${all} again; typing listed ${typedList.map((r) => r[0]).join(',')}; the help's pick opened 019901; the F1 button opened the help too`,
+            expected: { help: ['019902', '019901'], picked: '019901', button: 'Address help' },
           };
         }),
     ),

@@ -1,5 +1,6 @@
 import { vbVal } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
+import { lookupRowLimit } from './lookup.js';
 import { insertRowTx } from '../posting/posting.js';
 import { DESKTOP_MESSAGES } from '../shared/desktopMessages.js';
 import { requiredVersion, versionOf } from '../vouchers/version.js';
@@ -329,7 +330,7 @@ export async function employeeAccounts(
   prisma: any,
   scope: EmployeeScope,
   term: string,
-  limit = 20,
+  limit: number | null = 20,
 ): Promise<Array<{ code: string; name: string; group: string }>> {
   const typedTerm = text(term);
   const rows: any[] = await withTxBudget(prisma, scope.tenantId, 'read', (tx: any) =>
@@ -346,7 +347,7 @@ export async function employeeAccounts(
       typedTerm.toUpperCase(),
       `${typedTerm}%`,
       `%${typedTerm}%`,
-      Math.min(Math.max(Number(limit) || 20, 1), 50),
+      lookupRowLimit(limit),
     ),
   );
   return rows.map((row) => ({

@@ -270,7 +270,18 @@ export async function derivePurchasePostingsTx(
     !roj.some((r) => text(r.LEDR_KEY) === prefix + '04')
   )
     return refuse('TCS account evidence missing from ledger and day book');
-  const taxAc = taxPolicy.taxAc ?? 'GST-INPUT';
+  // Purc_Ledr posts the parent tax row's D.TAX_AC (Ac_Ledr.cs:426). When TAX_MAST names none the writer took the
+  // request's account (purchase.ts fallbackTaxAc), which only the stored tax leg (06) can name; without it the
+  // voucher is unverified, never rebuilt with a guessed account.
+  let taxAc = taxPolicy.taxAc ?? '';
+  if (!taxAc && num(h.TAX_AMT)) {
+    const leg = ac.find((r) => text(r.LEDR_KEY) === prefix + '06');
+    if (!leg || !text(leg.AC_CODE))
+      return refuse(
+        'the tax account was request-typed (TAX_MAST has no TAX_AC) and no tax leg names it',
+      );
+    taxAc = text(leg.AC_CODE);
+  }
   const rojmelOptions = await purchaseRojmelOptionsTx(tx, scope, book, h, {
     withLabour: behavior.purchaseWithLabour,
     partyAccount: controlAc,

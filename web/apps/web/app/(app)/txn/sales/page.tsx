@@ -12,7 +12,7 @@ import { del, get, ApiError } from '../../../../lib/api';
 import { usePrintGate } from '../../../../lib/formRights';
 import { useBusinessScope, useRoundingPolicy } from '../../../../components/BusinessScope';
 import { BookSelect } from '../../../../components/BookSelect';
-import { LookupPicker } from '../../../../components/LookupPicker';
+import { LookupPicker, PartyPicker } from '../../../../components/LookupPicker';
 import { useGridKeyboard } from '../../../../components/GridKeyboard';
 import { RateTicker } from '../../../../components/RateTicker';
 import { PartyBalance } from '../../../../components/PartyBalance';
@@ -873,8 +873,7 @@ export default function SalesEntryPage() {
             </div>
             <div className="field">
               <label>Party (AC_CODE)</label>
-              <LookupPicker
-                entity="accounts"
+              <PartyPicker
                 value={acCode}
                 onChange={setAcCode}
                 resolveTypedCode

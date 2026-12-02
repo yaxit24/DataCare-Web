@@ -523,6 +523,67 @@ export const employeeMaster = {
           };
         }),
     ),
+    C(
+      'lookup.account-help-dialog',
+      'T04',
+      'read-only',
+      'U125: Enter on an Account Code AC_MAST does not have opens MS_HELP over the whole help query (MS_EMP.cs:1641-1650): AcName 300, AcCode 100, AcGr 100, every account of groups 09, 10 and 45 but 00020 by group and name; Esc (HelpClose, :1651-1654) leaves the typed code and the cursor in the box',
+      async (ctx) =>
+        withAccounts(ctx, async () => {
+          await resetEmployees(ctx, [{ code: '001', name: 'COUNTER' }]);
+          const { page } = await ctx.session();
+          await openScreen(page);
+          const box = label(page, 'Account Code');
+          await box.fill('ZQ999');
+          await Promise.all([
+            page.waitForResponse(
+              (r) => path(r) === `/api${API}/accounts` && r.url().includes('help=Y'),
+            ),
+            box.press('Enter'),
+          ]);
+          const dialog = page.getByRole('dialog', { name: 'Account Code help' });
+          await dialog.locator('tbody tr[data-row]').first().waitFor();
+          const headers = (await dialog.locator('thead th').allInnerTexts()).map((t) => t.trim());
+          assert.deepEqual(headers, ['AcName', 'AcCode', 'AcGr']);
+          const widths = await dialog
+            .locator('col')
+            .evaluateAll((cols) => cols.map((c) => c.style.width));
+          assert.deepEqual(widths, ['300px', '100px', '100px']);
+          const shown = await dialog
+            .locator('tbody tr[data-row]')
+            .evaluateAll((rows) =>
+              rows.map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent.trim())),
+            );
+          const want = await ctx.rows(
+            `SELECT "AC_NAME" n,"AC_CODE" c,"AC_GR" g FROM "AC_MAST"
+              WHERE tenant_id=$1 AND "CO_CODE"='01' AND "AC_CODE"<>'00020' AND "AC_GR" IN ('09','10','45')
+              ORDER BY "AC_GR","AC_NAME"`,
+          );
+          const t = (v) => String(v ?? '').trim();
+          assert.deepEqual(
+            shown.map(([name, , group]) => [name, group]),
+            want.map((r) => [t(r.n), t(r.g)]),
+            'every account of the three groups, by group and name',
+          );
+          assert.deepEqual(shown.map(([, code]) => code).sort(), want.map((r) => t(r.c)).sort());
+          const codes = shown.map(([, code]) => code);
+          for (const code of ['EMQCSH', 'EMQADV', 'EMQSAL']) assert.ok(codes.includes(code), code);
+          for (const code of ['00020', 'EMQDEB']) assert.ok(!codes.includes(code), code);
+          await page.keyboard.press('Escape');
+          await page.waitForFunction(
+            () => document.activeElement?.getAttribute('aria-label') === 'Account Code',
+          );
+          assert.equal(await dialog.count(), 0);
+          assert.deepEqual(
+            [await box.inputValue(), await label(page, 'Account Name').inputValue()],
+            ['ZQ999', ''],
+          );
+          return {
+            observation: `help of ${shown.length} accounts (${headers.join(', ')}); Esc kept ZQ999 in the box`,
+            expected: { headers: ['AcName', 'AcCode', 'AcGr'], rows: want.length },
+          };
+        }),
+    ),
     notApplicable(
       'children',
       'T05',

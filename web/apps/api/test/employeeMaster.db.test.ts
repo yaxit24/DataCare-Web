@@ -496,6 +496,7 @@ type EmpRow = {
       expect(response.json().map((row: { code: string }) => row.code)).toEqual([
         '50003',
         '50002',
+        'BANKCHRG', // the seeded 00048 BANK CHARGES A/C sits in group 45 like the installer's (B117)
         'FINEKSR',
         'KASAR',
         'ROUNDOFF',

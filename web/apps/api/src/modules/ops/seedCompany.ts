@@ -3,6 +3,13 @@ import { businessToday } from '../shared/businessClock.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import { type BookWorkflow, workflowPolicy } from '../shared/bookPolicy.js';
 import { seedDesktopAccountGroups, seedDesktopCompanyMasters } from './desktopTemplateMasters.js';
+import {
+  addLateSlots,
+  BANK_BOOK_SLOTS,
+  PURCHASE_BOOK_SLOTS,
+  SALE_BOOK_SLOTS,
+  WHOLESALE_SLOTS,
+} from './seedBookSlots.js';
 
 /**
  * Company provisioning seed. A brand-new web company needs the system accounts that the posting engine
@@ -58,6 +65,9 @@ const SYSTEM_ACCOUNTS: { code: string; name: string; gr: string; gstType?: strin
   { code: 'GSTINPUT', name: 'GST INPUT CREDIT', gr: '12' },
   { code: 'ROUNDOFF', name: 'ROUND OFF', gr: '45' },
   { code: 'KASAR', name: 'KASAR / WRITE-OFF', gr: '45' },
+  // B117: slot 3 of the BANK REC / BANK PAY books, which Bank_Ledr debits with a row's bank charges (Ac_Ledr.cs:597,
+  // :609). The installer's 00048 BANK CHARGES A/C (BOOK_IDTL SR_NO 3), in group 45 with the kasar write-offs.
+  { code: 'BANKCHRG', name: 'BANK CHARGES A/C', gr: '45' },
   { code: 'TCS', name: 'TCS PAYABLE', gr: '12' },
   // The TDS a customer deducts, a current asset as the template's TDS ledger (group 18); the sale's 13/14 pair posts
   // to it when the TDS code's TAX_MAST.TAX_AC is unset (Ac_Ledr.cs:112-114).
@@ -97,40 +107,6 @@ const SYSTEM_ACCOUNTS: { code: string; name: string; gr: string; gstType?: strin
   // (`MS_LOCT.cs:3458` binds `LOCT_MAST.AC_CODE`; `stockInout.ts:344-355` reads it). A current-asset
   // stock-in-hand control holds the branch's inter-location metal (N91/G105).
   { code: 'BRANCH', name: 'BRANCH STOCK IN HAND', gr: '18' },
-];
-
-/**
- * BOOK_DETL of a purchase-family book (PURCHASE, TAG PURCHASE): 1 purchase, 2 cash, 3 round-off and 4 labour and
- * other charges. With CO_SET.PURC_WITH_LBR = 'N' the desktop posts a line's labour and other charges to slot 4
- * (Ac_Ledr.cs:419-421); without it the writer's fail-closed slot lookup refused every such purchase (G184).
- * Slot 5 is the template's discount account (MS_UPDATE.cs:25022 PURCHASE, :30221 TAG PURCHASE; N240, G252).
- */
-const PURCHASE_BOOK_SLOTS: Array<{ srNo: number; acCode: string }> = [
-  { srNo: 1, acCode: 'PURCHASE' },
-  { srNo: 2, acCode: 'CASH' },
-  { srNo: 3, acCode: 'ROUNDOFF' },
-  { srNo: 4, acCode: 'LBREXP' },
-  { srNo: 5, acCode: 'DISCOUNT' },
-];
-
-/**
- * BOOK_DETL of a TR_WH_SALE book, in the desktop's slot order (Ac_Ledr.cs:613-778 joins `B.SR_NO = n`; the real
- * books 034/064 carry all twelve): 1 sale gold, 2 purchase gold, 3 cash, 4 kasar, 5 purchase kasar, 6 labour
- * income, 7 labour expense, 8 sale silver, 9 purchase silver, 10 interest, 11 other charges, 12 fine kasar.
- */
-const WHOLESALE_SLOTS: Array<{ srNo: number; acCode: string }> = [
-  { srNo: 1, acCode: 'SALES' },
-  { srNo: 2, acCode: 'PURCHASE' },
-  { srNo: 3, acCode: 'CASH' },
-  { srNo: 4, acCode: 'KASAR' },
-  { srNo: 5, acCode: 'KASAR' },
-  { srNo: 6, acCode: 'LBRINC' },
-  { srNo: 7, acCode: 'LBREXP' },
-  { srNo: 8, acCode: 'SLVSALE' },
-  { srNo: 9, acCode: 'SLVPURC' },
-  { srNo: 10, acCode: 'INTINC' },
-  { srNo: 11, acCode: 'OTHCHRG' },
-  { srNo: 12, acCode: 'FINEKSR' },
 ];
 
 /**
@@ -174,29 +150,6 @@ function gstComponents(prc: number): Array<{ srNo: number; group: string; prc: n
   ];
 }
 
-/** Voucher books the web writes (CO_BOOK literals) → friendly names. */
-/**
- * Books a new company starts with.
- *
- * Each carries the `MAIN_BOOK`, direction and posting account that `bookPolicy` needs, because a book
- * without them cannot post: `resolveBookAccountTx` reads `BOOK_DETL` for the contra/control account and
- * fails closed rather than inventing one. Provisioning previously created only `BOOK_DATA`, so a freshly
- * provisioned company hit `book <X> account row 1 is missing` on its first voucher — found by running the
- * application, not by any test.
- */
-/**
- * N198 (G208): a sale book's BOOK_DETL slots — 1 sale, 2 cash, 3 kasar/round-off, 4 order advance (`sales.ts`). A sale
- * that adjusts an order advance resolves slot 4, so a book without it could not take an advance.
- */
-const SALE_BOOK_SLOTS: Array<{ srNo: number; acCode: string }> = [
-  { srNo: 1, acCode: 'SALES' },
-  { srNo: 2, acCode: 'CASH' },
-  { srNo: 3, acCode: 'ROUNDOFF' },
-  { srNo: 4, acCode: 'ORDADV' },
-  // Sales_Ledr posts the bill discount pair 33/34 to slot 5 (Ac_Ledr.cs:155-157 `B.SR_NO = 5`).
-  { srNo: 5, acCode: 'DISCOUNT' },
-];
-
 /**
  * N191 (G201): the desktop's BOOK_TBL_NAME / BOOK_TBL_DETL for each family, as MS_UPDATE writes them on company open
  * (`MS_UPDATE.cs:7829` CONTRA, `:7837` SALES ORDER, `:7841` SALES and SALES RETURNE, `:7849` PURCHASE, PURC RETURN and
@@ -220,6 +173,16 @@ export const DESKTOP_BOOK_TABLES: Record<string, { table: string; detail: string
   'APR RTN': { table: 'APR_DATA', detail: 'APR_DETL' },
 };
 
+/** Voucher books the web writes (CO_BOOK literals) → friendly names. */
+/**
+ * Books a new company starts with.
+ *
+ * Each carries the `MAIN_BOOK`, direction and posting account that `bookPolicy` needs, because a book
+ * without them cannot post: `resolveBookAccountTx` reads `BOOK_DETL` for the contra/control account and
+ * fails closed rather than inventing one. Provisioning previously created only `BOOK_DATA`, so a freshly
+ * provisioned company hit `book <X> account row 1 is missing` on its first voucher — found by running the
+ * application, not by any test.
+ */
 const BOOKS: {
   book: string;
   name: string;
@@ -230,6 +193,8 @@ const BOOKS: {
   acCode: string;
   /** BOOK_DETL slots when they differ from the sale-book layout (1 control, 2 cash, 3 round-off). */
   slots?: Array<{ srNo: number; acCode: string }>;
+  /** Slots of `slots` the book gained after its first release: provisioning again adds them where missing (B117). */
+  lateSlots?: number[];
   /** BOOK_SNAME (the VCH_TYPE) when it is the desktop's, not the book code. */
   shortName?: string;
   /** BOOK_TBL_NAME, for the families that route by it. */
@@ -332,8 +297,7 @@ const BOOKS: {
   },
   // B106 (WP-V1): the Bank Received and Bank Payment menus open a BANK REC / BANK PAY book (MDI_FORM.cs:8052-8099)
   // and Bank_Ledr settles every voucher to its BOOK_DETL slot 1 (Ac_Ledr.cs:585-610), slot 2 kasar, slot 3 bank
-  // charges when configured. BOOK_TBL_NAME CASH_DATA (MS_UPDATE.cs:7821). The operator re-points slot 1 to the
-  // company's own bank in Books.
+  // charges. BOOK_TBL_NAME CASH_DATA (MS_UPDATE.cs:7821). Slot 3 is B117's: the first release stopped at slot 2.
   {
     book: 'BKR',
     name: 'Bank Received',
@@ -341,10 +305,8 @@ const BOOKS: {
     inout: 'I',
     acCode: 'BANK',
     table: 'CASH_DATA',
-    slots: [
-      { srNo: 1, acCode: 'BANK' },
-      { srNo: 2, acCode: 'KASAR' },
-    ],
+    slots: BANK_BOOK_SLOTS,
+    lateSlots: [3],
   },
   {
     book: 'BKP',
@@ -353,10 +315,8 @@ const BOOKS: {
     inout: 'O',
     acCode: 'BANK',
     table: 'CASH_DATA',
-    slots: [
-      { srNo: 1, acCode: 'BANK' },
-      { srNo: 2, acCode: 'KASAR' },
-    ],
+    slots: BANK_BOOK_SLOTS,
+    lateSlots: [3],
   },
   // N198 (G207): Order_Ledr debits slot 1 with the cash advance (Ac_Ledr.cs:28-35) and Order_Rojmel names it as the
   // advance contra (Ac_Rojmel.cs:11). On the real data every cash leg 02 of book 020 is 00001 CASH ON HAND.
@@ -929,6 +889,25 @@ export async function provisionCompanyTx(
     const mainBook = wf?.mainBook ?? b.mainBook ?? b.name.toUpperCase();
     const inout = wf?.inout ?? b.inout ?? 'I';
     const desktopTables = DESKTOP_BOOK_TABLES[mainBook];
+    // N240 (G252): Data Type 'A' and the account's name, as MS_BOOK's save writes them (MS_BOOK.cs:2663, :2667).
+    const insertSlot = (leg: { srNo: number; acCode: string }) =>
+      tx.$executeRawUnsafe(
+        `INSERT INTO "BOOK_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","SR_NO","BOOK_NAME",
+           "BOOK_SNAME","MAIN_BOOK","BOOK_INOUT","AC_CODE","AC_NAME","DATA_TYPE")
+         VALUES ($1::text,$2::text,$3,$4,$5,$6,$7,$8,$9,$10::text,
+                 coalesce((SELECT "AC_NAME" FROM "AC_MAST" WHERE tenant_id=$1::text AND "CO_CODE"=$2::text
+                             AND "AC_CODE"=$10::text ORDER BY row_id LIMIT 1),''),'A')`,
+        tenantId,
+        coCode,
+        lcCode,
+        b.book,
+        leg.srNo,
+        b.name,
+        b.shortName ?? b.book,
+        mainBook,
+        inout,
+        leg.acCode,
+      );
     if (
       await absent(
         'BOOK_DATA',
@@ -964,27 +943,19 @@ export async function provisionCompanyTx(
         { srNo: 2, acCode: 'CASH' },
         { srNo: 3, acCode: 'ROUNDOFF' },
       ];
-      // N240 (G252): Data Type 'A' and the account's name, as MS_BOOK's save writes them (MS_BOOK.cs:2663, :2667).
-      for (const leg of legs) {
-        await tx.$executeRawUnsafe(
-          `INSERT INTO "BOOK_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","SR_NO","BOOK_NAME",
-             "BOOK_SNAME","MAIN_BOOK","BOOK_INOUT","AC_CODE","AC_NAME","DATA_TYPE")
-           VALUES ($1::text,$2::text,$3,$4,$5,$6,$7,$8,$9,$10::text,
-                   coalesce((SELECT "AC_NAME" FROM "AC_MAST" WHERE tenant_id=$1::text AND "CO_CODE"=$2::text
-                               AND "AC_CODE"=$10::text ORDER BY row_id LIMIT 1),''),'A')`,
-          tenantId,
-          coCode,
-          lcCode,
-          b.book,
-          leg.srNo,
-          b.name,
-          b.shortName ?? b.book,
-          mainBook,
-          inout,
-          leg.acCode,
-        );
-      }
+      for (const leg of legs) await insertSlot(leg);
       books += 1;
+    } else if (b.lateSlots) {
+      await addLateSlots({
+        absent,
+        insertSlot,
+        coCode,
+        lcCode,
+        book: b.book,
+        mainBook,
+        slots: b.slots ?? [],
+        lateSlots: b.lateSlots,
+      });
     }
   }
   if (await absent('SRNO_MAST', '"CO_CODE"=$2 AND "LC_CODE"=$3', coCode, lcCode)) {
