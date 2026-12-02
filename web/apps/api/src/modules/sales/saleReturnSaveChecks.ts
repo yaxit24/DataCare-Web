@@ -1,5 +1,6 @@
 import { roundHalfEven, toIsoDate } from '@datacare/core';
 import { assertPeriodOpen } from '../posting/posting.js';
+import { assertCounterCodes, resolveCounterStockPolicyTx } from '../shared/counterStockPolicy.js';
 import { DESKTOP_MESSAGES } from '../shared/desktopMessages.js';
 import { assertFiscalDateTx } from '../vouchers/lifecycle.js';
 import type { VoucherScope } from '../vouchers/numbering.js';
@@ -16,7 +17,8 @@ import { WHOLESALE_MESSAGES } from './wholesaleSaveChecks.js';
  *   4. company type B, new voucher only   TR_SALE_RTN.cs:12225-12232
  *   5. date outside the open year         TR_SALE_RTN.cs:12255-12262
  *   6. date on or before the lock date    TR_SALE_RTN.cs:12270-12277 (PeriodLockValidationError carries the text)
- *   7. zero voucher value                 TR_SALE_RTN.cs:12398-12405, checked by the writer once the lines are priced
+ *   7. counter code on a received line    TR_SALE_RTN.cs:12321-12347 (CO_SET_NEW.COUNTER_STK = 'Y' only, B16)
+ *   8. zero voucher value                 TR_SALE_RTN.cs:12398-12405, checked by the writer once the lines are priced
  *
  * The defaulter test (:12136) and the cash limit (:12169) read the SALE-side column of the bill-total grid, which a
  * return-only voucher leaves at 0, so neither can refuse a return (D10). Licence expiry (:12113) is not a web concept.
@@ -35,7 +37,7 @@ const amount = (value: unknown): number => {
   return Number.isFinite(n) ? n : 0;
 };
 
-/** Checks 1-6, before the lines are priced. */
+/** Checks 1-7, before the lines are priced. */
 export async function assertSaleReturnSaveTx(
   tx: any,
   scope: VoucherScope,
@@ -46,6 +48,8 @@ export async function assertSaleReturnSaveTx(
     cardAmt?: unknown;
     bankAc?: unknown;
     isNew: boolean;
+    /** The received (MSG_PR) lines: RecCode is the item code, Counter the line's TBL_CODE. */
+    lines?: Array<{ itCode?: unknown; tblCode?: unknown }>;
   },
 ): Promise<void> {
   const settings: Array<{ EMP_CODE_MANDATORY: unknown }> = await tx.$queryRawUnsafe(
@@ -85,6 +89,14 @@ export async function assertSaleReturnSaveTx(
   await assertPeriodOpen(tx, scope.tenantId, {
     ledger: { table: 'AC_DATA', lines: [{ CO_CODE: scope.coCode, VCH_DATE: input.vchDate }] },
   });
+  // Check 7 (B16). With counter-wise stock on (DC_Main.MsCntrStk, loaded from CO_SET_NEW.COUNTER_STK,
+  // MS_OPNCOMP.cs:952), every received row that has a RecCode (MSG_PR column 1) must carry its Counter (column 4):
+  // `MSG_PR[M, 4] = "" & MSG_PR[M, 1] <> ""` refuses with the Tag Entry text (TR_SALE_RTN.cs:12321-12347).
+  assertCounterCodes(
+    await resolveCounterStockPolicyTx(tx, scope),
+    input.lines ?? [],
+    DESKTOP_MESSAGES.TAG_COUNTER_MANDATORY,
+  );
 }
 
 /**
