@@ -4,6 +4,7 @@ import {
   WT,
   AccountNotFoundError,
   AccountLedgerValidationError,
+  NO_OPENING,
   REMARK_JOIN,
   SIGNED_GOLD,
   SIGNED_MONEY,
@@ -11,6 +12,7 @@ import {
   acDataScope,
   ageDebitsFifo,
   num,
+  openingRow,
   r2,
   r3,
   runningBalances,
@@ -22,10 +24,13 @@ import {
   type AccountLedgerResult,
   type AgeingRow,
   type DetailRow,
+  type LedgerLine,
   type LedgerScope,
   type MetalTriple,
   type SummaryRow,
 } from './accountLedgerShared.js';
+import { businessToday } from '../shared/businessClock.js';
+import { yearOpeningDate } from './accountLedgerDefaults.js';
 
 /**
  * The four Account Ledger datasets (desktop RP_LEDR). Each opens no transaction of its own — the
@@ -35,6 +40,13 @@ import {
  * for the sign conventions and the desktop citations.
  */
 
+/** The calendar day before an ISO day, for the window an "Opning Balance" summary reports. */
+function dayBefore(iso: string): string {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - 1);
+  return d.toISOString().slice(0, 10);
+}
+
 export async function summaryDataset(
   tx: any,
   s: LedgerScope,
@@ -42,16 +54,18 @@ export async function summaryDataset(
 ): Promise<AccountLedgerResult> {
   const params: unknown[] = [];
   const scope = acDataScope(s, q, params);
-  // openingOnly: balances strictly before the fromDate (the desktop uses the company opening date; we use
-  // the operator's fromDate when given, else no lower bound). Otherwise: through toDate inclusive.
+  // The desktop's account summary reads neither the From nor the To box: "Opning Balance" lists the balances before the
+  // year's opening date (`A.VCH_DATE < MOp_dt`, RP_LEDR.cs:6408) and every other summary runs through today
+  // (`A.VCH_DATE <= MsSysDate`, :6417, :6426). The operator's dates belong to the drill-down views.
   const dateParts: string[] = [];
+  let upTo: string;
   if (q.openingOnly) {
-    if (q.fromDate) {
-      params.push(q.fromDate);
-      dateParts.push(`d."VCH_DATE" < $${params.length}::date`);
-    }
-  } else if (q.toDate) {
-    params.push(q.toDate);
+    upTo = await yearOpeningDate(tx, s);
+    params.push(upTo);
+    dateParts.push(`d."VCH_DATE" < $${params.length}::date`);
+  } else {
+    upTo = businessToday();
+    params.push(upTo);
     dateParts.push(`d."VCH_DATE" <= $${params.length}::date`);
   }
   // Optional master-driven filters (AC_MAST join).
@@ -136,7 +150,9 @@ export async function summaryDataset(
   };
   return {
     view: 'summary',
-    period: { fromDate: q.fromDate ?? null, toDate: q.toDate ?? null },
+    // The window the summary actually read: nothing before it, up to `upTo` (the day before the year opening for
+    // "Opning Balance").
+    period: { fromDate: null, toDate: q.openingOnly ? dayBefore(upTo) : upTo },
     opening: { amount: 0, goldFine: 0, silverFine: 0 },
     rows,
     totals,
@@ -210,22 +226,8 @@ function periodPredicate(q: AccountLedgerQuery, params: unknown[]): string {
   return parts.length ? ' AND ' + parts.join(' AND ') : '';
 }
 
-interface DetailBase {
-  book: string | null;
-  bookName: string | null;
-  vchNo: string | null;
-  vchType: string | null;
-  date: string | null;
-  billNo: string | null;
-  party: string | null;
-  crAmt: number;
-  drAmt: number;
-  crGold: number;
-  drGold: number;
-  crSilver: number;
-  drSilver: number;
-  remark: string | null;
-}
+/** A grid line of the drill-down views (an Op Balance line or one voucher/ledger key). */
+type DetailBase = LedgerLine;
 
 type DetailBaseWithBalance = DetailBase & {
   balAmt: number;
@@ -260,7 +262,18 @@ function toDetailRow(r: DetailBaseWithBalance, i: number): DetailRow {
     balSilver: r.balSilver,
     silverSide: r.silverSide,
     remark: r.remark,
+    ...(r.isOpening ? { isOpening: true } : {}),
   };
+}
+
+/**
+ * The lines of a drill-down grid: the Op Balance line first when anything precedes From, then the period's
+ * lines (RP_LEDR.cs:7023-7083). Its Dr/Cr go into the running balance and the footer exactly like a voucher's,
+ * so the running balance starts from nothing and the opening is simply the first line.
+ */
+function withOpening(opening: MetalTriple, period: DetailBase[]): DetailBase[] {
+  const op = openingRow(opening);
+  return op ? [op, ...period] : period;
 }
 
 export async function detailDataset(
@@ -315,8 +328,9 @@ export async function detailDataset(
       remark: txt(r.remark),
     };
   });
-  const rows = runningBalances(opening, base).map(toDetailRow);
-  return finishDrill('detail', q, account, opening, base, rows);
+  const lines = withOpening(opening, base);
+  const rows = runningBalances(NO_OPENING, lines).map(toDetailRow);
+  return finishDrill('detail', q, account, opening, lines, rows);
 }
 
 export async function voucherSummaryDataset(
@@ -333,11 +347,14 @@ export async function voucherSummaryDataset(
   params.push(acCode);
   const acIdx = params.length;
   const period = periodPredicate(q, params);
-  // Voucher summary keeps GROSS Dr/Cr and gross +/- fine per complete voucher (RP_LEDR.cs:7716).
+  // Voucher summary keeps GROSS Dr/Cr and gross +/- fine per complete voucher (RP_LEDR.cs:7716). A voucher is the
+  // desktop's group BOOK_NAME, CO_BOOK, VCH_NO, ENTRY_TIME (the book name follows the book), and the year besides:
+  // the desktop opens one year's database, this report reads every year of one, so the same book and number in
+  // another year is another voucher, never merged into this one and never given its remark.
   const sql = `
     SELECT d."CO_BOOK" AS book, max(d."BOOK_NAME") AS book_name, d."VCH_NO" AS vch_no,
            max(d."VCH_TYPE") AS vch_type, min(d."VCH_DATE")::text AS vch_date,
-           max(d."ENTRY_TIME") AS entry_time,
+           d."ENTRY_TIME" AS entry_time,
            coalesce(sum(coalesce(d."DR_AMT",0)),0) AS dr,
            coalesce(sum(coalesce(d."CR_AMT",0)),0) AS cr,
            coalesce(sum(CASE WHEN d."IT_TYPE"='G' AND d."SIGN"='-' THEN coalesce(d."FINE_WT",0) ELSE 0 END),0) AS dr_gold,
@@ -348,8 +365,8 @@ export async function voucherSummaryDataset(
       FROM "AC_DATA" d
       ${REMARK_JOIN}
      WHERE ${scope} AND d."AC_CODE"=$${acIdx}${period}
-     GROUP BY d."CO_BOOK", d."VCH_NO"
-     ORDER BY max(d."ENTRY_TIME") NULLS FIRST, max(d."BOOK_NAME"), d."VCH_NO", d."CO_BOOK"`;
+     GROUP BY d."CO_YEAR", d."CO_BOOK", d."VCH_NO", d."ENTRY_TIME"
+     ORDER BY d."ENTRY_TIME" NULLS FIRST, max(d."BOOK_NAME"), d."VCH_NO", d."CO_BOOK", d."CO_YEAR"`;
   const raw: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(sql, ...params);
 
   const base: DetailBase[] = raw.map((r) => ({
@@ -368,22 +385,27 @@ export async function voucherSummaryDataset(
     drSilver: r3(num(r.dr_silver)),
     remark: txt(r.remark),
   }));
-  const rows = runningBalances(opening, base).map(toDetailRow);
-  return finishDrill('voucher-summary', q, account, opening, base, rows);
+  const lines = withOpening(opening, base);
+  const rows = runningBalances(NO_OPENING, lines).map(toDetailRow);
+  return finishDrill('voucher-summary', q, account, opening, lines, rows);
 }
 
-/** Shared totals/closing for the two drill-down views. */
+/**
+ * Shared totals/closing for the two drill-down views. `lines` already holds the Op Balance line, so the Dr/Cr
+ * totals of the footer include the opening (RP_LEDR.cs:7035-7037, :7197-7231: `num`/`num2` start with it) and the
+ * closing balance is simply Σ(Cr) - Σ(Dr) of the same lines: nothing is added a second time.
+ */
 function finishDrill(
   view: 'detail' | 'voucher-summary',
   q: AccountLedgerQuery,
   account: NonNullable<AccountLedgerResult['account']>,
   opening: MetalTriple,
-  base: DetailBase[],
+  lines: DetailBase[],
   rows: DetailRow[],
 ): AccountLedgerResult {
   const sum = (sel: (r: DetailBase) => number, dp: number) =>
     round(
-      base.reduce((t, r) => t + sel(r), 0),
+      lines.reduce((t, r) => t + sel(r), 0),
       dp,
     );
   const drAmt = sum((r) => r.drAmt, AMT);
@@ -392,9 +414,9 @@ function finishDrill(
   const crGold = sum((r) => r.crGold, WT);
   const drSilver = sum((r) => r.drSilver, WT);
   const crSilver = sum((r) => r.crSilver, WT);
-  const closeAmt = r2(opening.amount + crAmt - drAmt);
-  const closeGold = r3(opening.goldFine + crGold - drGold);
-  const closeSilver = r3(opening.silverFine + crSilver - drSilver);
+  const closeAmt = r2(crAmt - drAmt);
+  const closeGold = r3(crGold - drGold);
+  const closeSilver = r3(crSilver - drSilver);
   const totals = {
     drAmt,
     crAmt,
