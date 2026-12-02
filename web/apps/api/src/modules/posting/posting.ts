@@ -1,6 +1,7 @@
 import { postingDataTypeTx } from './dataType.js';
 import { formatDesktopDate, round as roundTo } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
+import { voucherTimeOf, withStockEntryTimes } from '../shared/stockEntryTime.js';
 import { DESKTOP_COLUMN_DEFAULTS } from './desktopColumnDefaults.js';
 import { tableColumnsTx, warmSchemaCatalog } from '../shared/schemaCatalog.js';
 
@@ -621,7 +622,8 @@ export async function materializeVoucherRowsListTx(
   const out: MaterializedRow[] = [];
   // One BOOK_DETL / BOOK_DATA lookup per book for the whole posting, not one per row.
   const bookTypes = new Map<string, string>();
-  for (const w of input.writes ?? []) {
+  // B131: every stock row carries its voucher's time in ENTRY_TIME, as the desktop's builders copy it.
+  for (const w of withStockEntryTimes(input.writes ?? [])) {
     const stampDt = await tableHasDataType(tx, w.table); // desktop parity: DATA_TYPE='A' on all data rows
     const tableColumns = await columnsOf(tx, w.table);
     for (const r of w.rows) {
@@ -644,15 +646,7 @@ export async function materializeVoucherRowsListTx(
       .flatMap((w) => w.rows)
       .map((r) => (r as Record<string, unknown>).VCH_DATE)
       .find((d): d is Date => d instanceof Date) ?? null;
-  const voucherTime =
-    (input.writes ?? [])
-      .flatMap((w) => w.rows)
-      .map((r) => (r as Record<string, unknown>).VCH_TIME)
-      .find((value): value is Date | string =>
-        value instanceof Date
-          ? !Number.isNaN(value.getTime())
-          : typeof value === 'string' && value.trim().length > 10,
-      ) ?? null;
+  const voucherTime = voucherTimeOf(input.writes ?? []);
   // The last two characters of LEDR_KEY are a SEMANTIC leg type, not a sequence.
   //
   // They are consistent by ROLE, and settlement legs come in pairs of party-credit plus receiving-account-debit.
