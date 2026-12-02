@@ -15,7 +15,7 @@ Rows = plan IDs filed on `main`.
 | Company | Data Backup | C6 | — | |
 | ExtraTran | Approval Isu | C4 | Lite (+ spec) | B215, U224-U226 |
 | ExtraTran | Approval Rtn | C4 | Lite (+ spec) | U224, U226 |
-| ExtraTran | Fine Jv Entry | C3 | Lite screens (saves pending; batch 9) | U214, U216 |
+| ExtraTran | Fine Jv Entry | C3 | Lite (real saves; batches 9-10) | U214, U216 |
 | Master | Party | C5 | Lite (partial; batch 8) | U208 |
 | Master | Address | C5 | Lite (partial; batch 8) | B202 |
 | Master | Product | C5 | Lite (partial; batch 8) | U201 |
@@ -36,13 +36,13 @@ Rows = plan IDs filed on `main`.
 | Other | Data Import | C6 | — | |
 | Report | Ledger Report | C7 | Lite (+ spec) | U234, G203 |
 | Report | Stock Report | C7 | Lite | U235 |
-| Report | Tag Stock | C7 | Lite (+ spec); Summ and Apr Pending re-test with dialogs answered | G204 |
+| Report | Tag Stock | C7 | Lite (+ spec; re-tested) | G204, G206 |
 | Report | Sales Report | C7 | Lite (+ spec) | none new |
 | Report | Purchase Rpt | C7 | Lite | none new |
 | Report | Approval Rpt | C7 | Lite | none new |
-| Report | Order Report | C7 | Lite (+ spec); Making Summ re-test with dialog answered | none new |
-| Report | Cash Bank | C7 | Lite (+ spec); re-run on a build with #382 | none new |
-| Report | Gst Report | C7 | Lite; Gstr prints added by #382 | none new |
+| Report | Order Report | C7 | Lite (+ spec; re-tested) | none new |
+| Report | Cash Bank | C7 | Lite (+ spec; re-tested on #382: matches) | none new |
+| Report | Gst Report | C7 | Lite (Gstr prints re-tested) | B224-B226, U244 |
 | Report | HuId Report | C7 | Lite | U236 |
 | Transaction | Purchase | C2 | Lite (+ spec) | B205–B208, B217, U219, U220, G104, G200 |
 | Transaction | Purchase Rtn | C2 | Lite | B206 (return twin), B218 |
@@ -53,8 +53,8 @@ Rows = plan IDs filed on `main`.
 | Transaction | Cash Received | C3 | Lite (batch 9) | U202–U204, U211, U213–U215, U218 |
 | Transaction | Cash Payment | C3 | Lite (batch 9) | as Cash Received |
 | Transaction | Bank Received | C3 | Lite (batch 9) | B204 |
-| Transaction | Bank Payment | C3 | Lite screens (saves pending; batch 9) | B204 |
-| Transaction | Contra Entry | C3 | Lite screens (saves pending; batch 9) | U212, U214, U217 |
+| Transaction | Bank Payment | C3 | Lite (real saves; batches 9-10) | B204 |
+| Transaction | Contra Entry | C3 | Lite (real saves; batches 9-10) | U212, U214, U217 |
 
-Status 2 Dec 20:30: Kiro usage limit reached at 20:09; the rest runs with Claude testers (same LAB.md brief): finish runs of C3 (Bank Payment, Contra, Fine Jv saves, prints) and C5 (Daily Rate, Party Opening, saved rows), then C7 re-test, C8 data parity, C6 company utilities.
+Status 2 Dec 22:30 (Claude testers after the Kiro limit): C3 finish and C7 re-test filed (batch 10); running: C5 finish (Daily Rate, Party Opening, saved master rows) and C8 data parity (one shop day on both apps, reconciled); last: C6 company utilities.
 re-check of screens and keys → C8 data parity replays → C6 company utilities (alone, last).
