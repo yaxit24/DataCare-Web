@@ -453,9 +453,18 @@
         "web/apps/web/lib/nav.ts",
         "web/apps/web/lib/api.ts",
         "web/apps/api/src/modules/ops/backup.ts",
+        "web/apps/api/src/modules/ops/backupSql.ts",
         "web/apps/api/src/modules/ops/backupManifest.ts",
         "web/apps/api/src/modules/ops/backupDownload.ts",
-        "web/apps/api/src/modules/ops/backupFilename.ts"
+        "web/apps/api/src/modules/ops/backupFilename.ts",
+        "web/apps/api/src/modules/ops/backupLimits.ts",
+        "web/apps/api/src/modules/ops/backupRestoreEngine.ts",
+        "web/apps/api/src/modules/ops/backupRestoreSecrets.ts",
+        "web/apps/api/src/modules/ops/backupRestoreOps.ts",
+        "web/apps/api/src/modules/rbac/routePolicyBackup.ts",
+        "web/apps/api/src/routes/backupDownload.ts",
+        "web/apps/api/src/routes/backupRestore.ts",
+        "web/apps/web/components/BackupRestorePanel.tsx"
       ]
     },
     "accountLedger": {

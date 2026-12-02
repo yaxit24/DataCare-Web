@@ -20,7 +20,7 @@ Capabilities: C create, R reopen a saved voucher, E edit it, D delete it, P prin
 
 | Tab | Menus | FULL | PARTIAL | REPORT | CONTAINED | MISSING | P1-core | P1-edition | defer |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Company | 16 | 0 | 14 | 1 | 1 | 0 | 14 | 1 | 1 |
+| Company | 16 | 0 | 15 | 1 | 0 | 0 | 14 | 1 | 1 |
 | Master | 23 | 0 | 23 | 0 | 0 | 0 | 14 | 9 | 0 |
 | Transaction | 24 | 0 | 24 | 0 | 0 | 0 | 13 | 11 | 0 |
 | ExtraTran | 21 | 0 | 21 | 0 | 0 | 0 | 10 | 11 | 0 |
@@ -33,7 +33,7 @@ Capabilities: C create, R reopen a saved voucher, E edit it, D delete it, P prin
 | Analysis | 8 | 0 | 0 | 8 | 0 | 0 | 8 | 0 | 0 |
 | Other | 24 | 0 | 23 | 0 | 1 | 0 | 21 | 3 | 0 |
 | Crm | 2 | 0 | 1 | 1 | 0 | 0 | 0 | 2 | 0 |
-| **All** | **198** | **0** | **130** | **65** | **2** | **1** | **131** | **66** | **1** |
+| **All** | **198** | **0** | **131** | **65** | **1** | **1** | **131** | **66** | **1** |
 
 ## Completion-register corrections
 
@@ -48,7 +48,7 @@ None. Slice N85 (gap G71) corrected the register to this catalog; `pnpm register
 | Balance TrFr | `BtmSchm` | `/company/balance-transfer` | `C - - - - -` | PARTIAL | P1-core |
 | Books | `MS_BOOK` | `/masters/books` | `C R E D - L` | PARTIAL | P1-core |
 | Company | `MS_COMPANY` | `/masters/companies`, `/admin/provision` | `C R E D - L` | PARTIAL | P1-core |
-| Data Backup | `UT_BKP` | `/backup` | `C - - - - -` | CONTAINED | P1-core |
+| Data Backup | `UT_BKP` | `/backup` | `C - - - - -` | PARTIAL | P1-core |
 | Data Refresh | `MS_UPDATE` | `/utilities/data-refresh`, `/utilities/data-repair` | `C - - - - L` | PARTIAL | P1-core |
 | Location | `MS_LOCT` | `/masters/locations` | `C R E D - L` | PARTIAL | P1-core |
 | Main Menu | — | `/dashboard` | `- - - - - -` | REPORT | defer |
@@ -118,10 +118,10 @@ None. Slice N85 (gap G71) corrected the register to this catalog; `pnpm register
 ### Data Backup
 
 - **Desktop:** `UT_BKP` — direct constructor ([MDI_FORM.cs:7471-7480](../../unified/src/csharp/DataCareNext/MDI_FORM.cs#L7471-L7480)).
-- **Does:** Creates full SQL Server backups (yearly database plus NextMain) on a chosen drive and restores them.
-- **Looks:** Backup Data header, read-only browser destination, Select, accessible progress, Backup and Cancel; no operator Restore or Dattach.
-- **Web:** `/backup`; `GET /backup`, `POST /backup/restore`. Can: create.
-- **Remaining:** Milestone 1 implements the scoped v2 download, desktop-visible Backup flow, pre-generation source-backed filename, operator recovery-boundary warning and audit. N237/G249 adds the versioned tenantConfig section (datacare.tenant-config v1) to the archive and its manifest: an explicit allowlist of nine tenant-shared configuration tables, column by column (a column not listed is never read), and an explicit excluded-secrets list (user password hashes, integration passwords and keys written as null; sessions, refresh-token hashes and idempotency receipts never read); data-backup.config.nextmain-allowlist passes and left the baseline. The Print right of the caption now gates GET /backup (UT_BKP.cs:942-965, :1203; G225), the browser artifact reads back with zero diff on the company tables after a test-only import and the full-Lite fixture fills every company table; the physical OS save/overwrite, tenantConfig import (X31), production DR and desktop-runtime comparison remain open; restore stays contained.
+- **Does:** Creates full SQL Server backups (yearly database plus NextMain) on a chosen drive; the desktop's Restore button is never shown.
+- **Looks:** Backup Data header, read-only browser destination, Select, accessible progress, Backup and Cancel. For an administrator a Restore Data panel below: Backup File, Check File, then Restore… with a typed company code, password and reason; no Dattach.
+- **Web:** `/backup`; `GET /backup`, `POST /backup/restore/preview`, `POST /backup/restore`. Can: create.
+- **Remaining:** Milestone 1 implements the scoped v2 download, desktop-visible Backup flow, pre-generation source-backed filename, operator recovery-boundary warning and audit. N237/G249 adds the versioned tenantConfig section (datacare.tenant-config v1): an explicit allowlist of nine tenant-shared configuration tables, column by column, and an explicit excluded-secrets list (user password hashes, integration passwords and keys written as null; sessions, refresh-token hashes and idempotency receipts never read). The Print right of the caption gates GET /backup (UT_BKP.cs:942-965, :1203; G225). B12 (WP-C3) releases the restore: an administrator checks the downloaded archive (POST /backup/restore/preview) and restores it (POST /backup/restore, a delete action) after typing the company code, their password and a reason; only a file this system made is restored (its checksum must be in the company_backup_run ledger), one size limit applies to the download and the restore, the replaced rows are archived with a data_repair_run row, live passwords and keys are kept, the operator must keep an administrator login, and the tenantConfig section is loaded only into empty tables (X31). The desktop's Restore is hidden (UT_BKP.cs:859) and restores the company database from a .BAK (:1253-1273); this is a recorded adaptation (desktop-adaptations.md, Data Backup restore). Open: a production-sized timed restore, physical save/overwrite and desktop-runtime comparison.
 - **Owners:** G64, N80, X31, P12-05, G225, G249, N237.
 - **Evidence:** [KB_master.md:225-253](../../project-memory/video-research/_kb/KB_master.md#L225-L253), [data-backup.md](../../docs/handbook/web/data-backup.md).
 

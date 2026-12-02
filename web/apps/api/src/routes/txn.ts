@@ -167,7 +167,6 @@ import {
   outstanding,
 } from '../modules/dhrn/dhrn.js';
 import { fineInout, deleteFineInout } from '../modules/inout/fineInout.js';
-import { restoreCompany } from '../modules/ops/backup.js';
 import type { MetricsRegistry } from '../modules/ops/metrics.js';
 import { BALANCE_SCHEMA, balanceFor } from '../modules/finance/acBalance.js';
 import { bankReconList, bankReconClear } from '../modules/finance/bankRecon.js';
@@ -255,6 +254,7 @@ import { registerAccountLedgerRoutes } from './accountLedger.js';
 import { registerHuidReportRoutes } from './huidReport.js';
 import { registerTagStockRoutes } from './tagStock.js';
 import { registerDataImportRoutes } from './dataImport.js';
+import { registerBackupRestoreRoutes } from './backupRestore.js';
 import { registerApprovalRoutes } from './approval.js';
 import { VoucherVersionConflictError, requiredVersion } from '../modules/vouchers/version.js';
 import { listYears, createYear, carryForwardOpenings } from '../modules/masters/year.js';
@@ -4564,6 +4564,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
   // shared transaction route file has a frozen size ceiling.
   registerDataRepairRoutes(app, { prisma, auth, guard, sess, run });
   registerDataImportRoutes(app, { prisma, auth, guard, sess }); // Other → Data Import (UT_IMPORT Lite Soft)
+  registerBackupRestoreRoutes(app, { prisma, auth, requireAuth, guard, sess }); // Company → Data Backup, Restore (UT_BKP, B12)
   app.post('/admin/companies/:coCode/provision', auth, async (req, reply) => {
     if (!guard(req, reply, 'delete')) return; // admin-gate
     const s = sess(req);
@@ -4573,19 +4574,6 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
         coName: b.coName,
         lcCode: b.lcCode ?? s.lcCode,
       }),
-    );
-  });
-  app.post('/backup/restore', auth, async (req, reply) => {
-    if (!guard(req, reply, 'delete')) return; // admin-gate — HIGH-RISK: replaces this tenant's company data
-    if (containMutation(reply, 'logical-restore')) return;
-    const b = body(req);
-    return run(reply, 200, () =>
-      restoreCompany(
-        prisma,
-        { tenantId: sess(req).tenantId, companyCode: sess(req).coCode },
-        b.doc ?? b,
-        { mode: 'replace' },
-      ),
     );
   });
   app.get('/utilities/vch-renumber/preview', auth, async (req) => {
