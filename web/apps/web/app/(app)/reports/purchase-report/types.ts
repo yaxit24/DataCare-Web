@@ -2,15 +2,19 @@
 export type PurchaseMode =
   'report' | 'register' | 'item' | 'bill' | 'party' | 'group' | 'party-summary';
 
-/** The seven PanelPurc buttons, with their desktop captions (RP_ALL.cs:6704-6707). */
-export const PURCHASE_MODES: ReadonlyArray<{ value: PurchaseMode; label: string }> = [
-  { value: 'report', label: 'Purc Report' },
-  { value: 'register', label: 'Purc Reg' },
-  { value: 'item', label: 'Item Wise' },
-  { value: 'bill', label: 'Purchase Bill' },
-  { value: 'party', label: 'Party Purc' },
-  { value: 'group', label: 'Group Purc' },
-  { value: 'party-summary', label: 'Party Summ' },
+/** The seven PanelPurc buttons in tab order, with their captions and access keys (RP_ALL.cs:5021-5130). */
+export const PURCHASE_MODES: ReadonlyArray<{
+  value: PurchaseMode;
+  label: string;
+  caption: string;
+}> = [
+  { value: 'report', label: 'Purc Report', caption: '&Purc Report' },
+  { value: 'register', label: 'Purc Reg', caption: '&Purc Reg' },
+  { value: 'item', label: 'Item Wise', caption: '&Item Wise' },
+  { value: 'bill', label: 'Purchase Bill', caption: '&Purchase Bill' },
+  { value: 'party', label: 'Party Purc', caption: '&Party Purc' },
+  { value: 'group', label: 'Group Purc', caption: '&Group Purc' },
+  { value: 'party-summary', label: 'Party Summ', caption: '&Party Summ' },
 ];
 
 /** cboItemTyp items (RP_ALL.cs:7165-7172); the formula takes the first letter. */
@@ -75,4 +79,6 @@ export interface PurchaseResult {
 export interface PurchaseOptions {
   cities: string[];
   areas: string[];
+  /** The year's opening date (MOp_dt), the From box's default (RP_ALL.cs:7199-7201); null without a year row. */
+  fromDate?: string | null;
 }

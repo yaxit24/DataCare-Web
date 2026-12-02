@@ -35,6 +35,8 @@ export interface ApprovalGroup {
   /** Effective placement after conditional suppression (AprPan.xml:936 hides a zero tag footer). */
   subtotal?: 'header' | 'footer' | 'none';
   totals: Record<string, number>;
+  /** Footer caption when the band prints its own fields in the footer (AprInOut / AprPan tag footer). */
+  caption?: string;
 }
 
 export interface ApprovalResult {
@@ -46,7 +48,12 @@ export interface ApprovalResult {
   title: string;
   columns: ApprovalColumn[];
   groups: ApprovalGroup[];
-  groupLevels: { key: string; subtotal: 'header' | 'footer' | 'none'; subtotalCaption?: string }[];
+  groupLevels: {
+    key: string;
+    subtotal: 'header' | 'footer' | 'none';
+    subtotalCaption?: string;
+    headerSuppressed?: boolean;
+  }[];
   rows: ApprovalRow[];
   totals: Record<string, number>;
   grandTotal: boolean;
