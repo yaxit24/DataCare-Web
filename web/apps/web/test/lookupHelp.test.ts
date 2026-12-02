@@ -130,6 +130,21 @@ describe("lookupHelp: a screen's own source by its path", () => {
       ['groupName', 'GrNameL', 250],
     ]);
   });
+  it('the Cash Bank Party Code help lists the party help columns, the Book help the book columns (RP_CASH_BANK.cs:3657-3667, :4693-4702)', () => {
+    expect(cols(lookupHelp('accounts', '/reports/cash-book/accounts', []))).toEqual([
+      ['name', 'AcNameL', 270],
+      ['code', 'AcCodeL', 80],
+      ['group', 'GroupL', 170],
+      ['area', 'AreaL', 180],
+      ['address', 'AddressL', 220],
+      ['AC_CITY', 'CityL', 160],
+      ['AC_MOBILE', 'MobileL', 110],
+    ]);
+    expect(cols(lookupHelp('books', '/reports/cash-book/books', []))).toEqual([
+      ['name', 'BookNameL', 300],
+      ['code', 'BookL', 100],
+    ]);
+  });
   it('any other source: code and name, titled by the entity', () => {
     const rows = [{ code: '2024-2025/RCR/00001/1', name: 'A' }];
     const help = lookupHelp(

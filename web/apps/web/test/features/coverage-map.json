@@ -545,7 +545,10 @@
         "web/apps/api/src/modules/reports/statementDocs.ts",
         "web/apps/api/src/routes/gstReport.ts",
         "web/apps/web/components/DesktopDateInput.tsx",
-        "web/apps/api/src/modules/sales/labourGstAllocation.ts"
+        "web/apps/api/src/modules/sales/labourGstAllocation.ts",
+        "web/apps/api/src/modules/reports/gstPrintData.ts",
+        "web/apps/api/src/modules/reports/gstPrintFigures.ts",
+        "web/apps/api/src/modules/reports/gstPrintHtml.ts"
       ]
     },
     "approvalIssue": {
@@ -616,6 +619,17 @@
         "web/apps/web/lib/partyBalanceText.ts",
         "web/apps/web/lib/dataChanged.ts",
         "web/apps/web/lib/initialFocus.ts"
+      ]
+    },
+    "cashBankReport": {
+      "covers": [
+        "web/apps/web/app/(app)/reports/cash-book/page.tsx",
+        "web/apps/web/app/(app)/reports/cash-book/useCashBank.ts",
+        "web/apps/web/app/(app)/reports/cash-book/CashBankGrid.tsx",
+        "web/apps/web/app/(app)/reports/cash-book/types.ts",
+        "web/apps/api/src/modules/reports/cashBankReport.ts",
+        "web/apps/api/src/modules/reports/cashBankOutput.ts",
+        "web/apps/api/src/routes/cashBankReport.ts"
       ]
     }
   }

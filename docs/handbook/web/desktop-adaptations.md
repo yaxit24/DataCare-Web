@@ -39,6 +39,8 @@ web version that suits a shared server; features no Lite business can reach are 
 | Tag Stock Location box                                                          | `tLcCode` shows when `MsLcBoxShow` is set: edition E, several locations, signed in at the head office (`RP_TAG.cs:3311`, `MS_OPNCOMP.cs:1417-1428`)                                                                                                                                                                                  | Never shown; the report is of the session location                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | Lite and Basic never set it; the old box leaked the code `scope-mismatch` when a code was typed (WP-R1: U128)                                                                                                                                                                                                                          |
 | Data Refresh: builder side effects                                              | Before re-posting, the builders normalise source rows company-wide: `UPDATE SL_DATA SET RATE_UNFIX='N' WHERE RATE_UNFIX IS NULL` (Sales_Ledr `Ac_Ledr.cs:63`, SaleReturn_Ledr `:1323`), the same on `PR_DATA` (Purc_Ledr `:376`, Purc_Rtn_Ledr `:483`) and `UPDATE PR_DETL SET WITH_STOCK='Y' WHERE WITH_STOCK IS NULL` (`:484`)     | Not run. The Account check writes only AC_DATA, ROJ_MEL_DATA and TAX_DATA; it reads a NULL `RATE_UNFIX` as 'N' and never reads `WITH_STOCK`, so the derived postings are the ones the desktop would post after its update (tested in the family suites)                                                                                                                                                                                                                                                                                                                                                                                                                | A check-and-repair must not rewrite voucher source rows, and these updates are unscoped (every company and year)                                                                                                                                                                                                                       |
 | Data Refresh: Sales Return GST register on books 099/199 and interstate returns | Sales_Rtn_GST skips books `099` and `199` on the IGST, hallmark and discount rows only (`Ac_Tax.cs:183`, `:185`, `:187`) and writes the CGST/SGST rows for every book (`:191-199`); its IGST row takes `TOT_AMT` from the sale-side columns (`:183`)                                                                                 | The Sales Return check lists a taxed return on book 099/199, an interstate taxed return and any discounted return as `unverified`, never repaired                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | The web return writer posts neither rule (B43), so such a voucher's register cannot be checked without guessing which one is right; the sale family follows Sales_GST's 099/199 rule (`saleRefresh.ts` `writesRegister`)                                                                                                               |
+| Cash Bank report                                                                | The form opens on account `00001`, refills its grid whenever it is activated again, writes "Total :" into the grid's last row and prints AcLedger.RPT from its own queries (`RP_CASH_BANK.cs:3117-3132,3315-3336,3541-3585`)                                                                                                         | The company's cash account when it has no `00001`, a refill on each committed box, a separate Total row, and a refusal of a From after To and of a date outside the session year (see Cash Bank report); the print runs the desktop's queries                                                                                                                                                                                                                                                                                                                                                                                                                          | A web-provisioned company names its cash account by role; there is no other window to return from; the web keeps every year in one database                                                                                                                                                                                            |
+| Gst Report prints                                                               | The Lite edition hides the grid and the bottom buttons, and its Gstr 1, Gstr 2 and Gstr 3 buttons print the Crystal forms for the whole company (`RP_GST.cs:1698-1710,2640-2653,3148-3181,3479-3485`)                                                                                                                                | The Gstr buttons keep their grids (WP-19); Print Gstr 1, Print Gstr 2 and Print Gstr 3 save the same forms as PDFs for the whole company (see Gst Report statutory prints)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | The grids were exposed on purpose for the Lite web; the extra print buttons await the owner's approval                                                                                                                                                                                                                                 |
 
 ## Wh Sales interest fine and silver cut
 
@@ -803,3 +805,123 @@ entry on a T book while the bill has a tax. The deliberate differences:
 - _Print content._ The title per dimension is the desktop's (`:4029-4051`); the PDF carries the on-screen grid. The
   desktop's reports print Op / In / Out / Cl. Pcs and Net grouped by main group; their group, sort and suppress
   definitions are in `extraction_output/rpt_xml/<template>.xml` and are not built yet (G112).
+
+## Cash Bank report (WP-R3, B02)
+
+The Cash Bank menu opens RP_CASH_BANK in its "Cash Bank" mode (`MDI_FORM.cs:8941-8950`). The same form is the Scheme
+Ledger menu's screen in its scheme mode (`MDI_FORM.cs:9452-9460`); that menu is on the Scheme tab and Lite does not have it
+(`web/apps/web/lib/liteMenus.ts`), so only the Cash Bank mode is built. The web keeps the form's boxes, grid columns,
+figures and messages: From and To with `SetDate` on Enter (`:4641-4671`), Party Code, which accepts any `AC_MAST` code and
+opens the help of the cash, bank, card and loan groups (`02, 03, 19, 21, 22, 23`) for an unknown one (`:3613-3696`), Book
+(`:4685-4735`), the Op Balance row, the running balance, the Total row, Print, Excel, Cancel and Exit. The deliberate
+differences:
+
+- **Start account.** The desktop opens on `tAcCode.Text = "00001"` (`:3117-3119`). The web opens on `00001` when the
+  company has it and otherwise on the first account of the CASH ON HAND group (`AC_GR` 21): a web-provisioned company
+  names its cash account by role (code `CASH`, `seedCompany.ts`), not by the desktop's literal code.
+- **Start dates.** Both dates start as today's date of the shop (`MsSysDate`, `:3103-3105`), which on the web is the
+  business clock's day (WP-X3), not the browser's. The web keeps it inside the session year: a session opened in a past
+  year starts on that year's last day, one in a coming year on its first, so the first screen is never a refusal.
+- **Period.** `SetDate` completes a typed date and refuses only what is not a date, "Date Not Valid..." or "Month Not
+  Valid..." (`DC_Main.cs:1561-1683`); it has no From-before-To test, and with one database per year
+  (`MS_OPNCOMP.cs:571-598`, `DC_Main.cs:1050-1054`) it needs no year test. The web keeps every year in one database, so
+  before any query it refuses a From after To (400 `invalid-date-range`, "From Date must not be after To Date.") and a
+  date outside the session year (400 `date-outside-year`, "Date must be inside the selected financial year."), as the
+  Gst Report does. The two sentences are the web's own; the desktop has none.
+- **Refill.** The desktop fills the grid on load and Cancel, on Party Code and Book Enter and whenever the form is
+  activated again (`:3125-3132`; returning from a voucher it opened). The web fills it on load and Cancel, when a
+  date is accepted with Enter in To, on Enter in Party Code or Book (an unchanged code too), when a code is chosen
+  from its help or typed and left for another box, and when the Book is blanked. The last of these is the shared
+  picker's own way of resolving a typed code; the desktop has no handler for the cursor leaving a box, so a Party
+  Code that is the account the grid already shows is not read again when the cursor only leaves it. The web has no
+  window to return from.
+- **Helps.** F1, Enter on a blank Party Code and Enter on a code that is not found open the shared MS_HELP dialog,
+  modal over the form, with the whole help query in its ORDER BY (the request `help=Y`). Party Code lists the
+  party help's seven columns, AcName, AcCode, Group, Area, Address, City and Mobile, over the cash, bank, card and
+  loan accounts (`:3657-3667`); Book lists BookName and Book over the location's books (`:4693-4702`). A pick
+  fills the code and the name and reads the grid (`:3688-3690`); Esc closes the help with no pick.
+- **Total row.** The desktop writes "Total :" into the last row of the grid: a fresh row when the last row has a party
+  name, the last data row itself when that party cell is empty (`:3315-3336`). The web always adds a separate Total
+  row, and only when the period has a movement, as the desktop does (an Op Balance row alone gets none).
+- **Zero amounts.** The Dr, Cr and Bal cells show a blank for 0 (`DGV_DETL_CellFormatting`, `:3343-3394`, which blanks
+  a value whose text is "0"). The web blanks every zero amount, including a zero movement's two cells.
+- **Years.** The desktop keeps one database per year, so its Op Balance (`:3160`) is that database's history. The web
+  keeps every year in one database: the rows are the session year's (`CO_YEAR`), and the Op Balance is the account's
+  history before From across years, with a carried opening copy (book `000`, BAL TRFR) left out so a year's history
+  is not counted twice (`carriedOpening.ts`).
+- **Data Type.** The session's Data Type (A or B) narrows the screen's opening and rows as in the desktop's queries
+  (`:3160-3162`); All reads every row, and a blank `DATA_TYPE` reads as `A` (`reportDataType.ts`).
+- **Print.** BtnPrint_Click prints AcLedger.RPT from its own queries, not from the grid (`:3541-3559`), and the web
+  does the same (`cashBankPrintData.ts`). The opening is Σ(Cr − Dr) of the account before From with no Book, Data Type
+  or year predicate (`:3541`). The records are the account's `AC_DATA` rows of the session year from From to To,
+  narrowed by the Book box and, for an A or B session, by Data Type (`:3547-3559`): one printed line per row, never
+  grouped (the screen groups by voucher, ledger key and counter account), in VCH_DATE, VCH_NO order, with the counter
+  account's name and the row's description under it. Below come "Opening Balance :", "Transaction Total :" (the
+  opening counted on its own side) and "Closing Balance :" as the layout's balancing figure (a Cr balance stands in the
+  Debit column, a Dr balance in the Credit column). The web differs in three ways: it prints amounts unsigned with the
+  Cr or Dr letter where the layout carries the signed number, it leaves a carried opening copy out of the opening (see
+  Years), and it omits the Crystal page number.
+- **Rights.** Only Excel reads `UserPrint` and refuses with "You Have No Print Rights....." (test `:2389`, message
+  `:2540`); Print tests no right (`:3461`), so it needs only the View right. The web follows both.
+- **Request keys.** The report's query keys are `partyCode`, `fromDate`, `toDate` and `bookCode`; the two help lists
+  take `q` and `limit` or `help=Y`, and Print and its alias also `format`. A key the report does not know is refused with 400
+  `invalid-request` and its name, not dropped (engineering standards section 3). The shared report filters' `acCode` and
+  `lcCode`, and the scope resolver's `coBook` and `book` (the session's book, checked against the books the operator
+  may use), are not this report's boxes: the Book box takes any book of the location, an old one too (`:4693-4702`).
+- **Web additions the owner has not approved yet.** The desktop has no CSV button. The web adds one, with
+  `GET /reports/cash-book/export.csv`, because every web report has a CSV beside its Excel; it carries the grid's rows
+  and takes the Print right like Excel. `GET /reports/cash-book/export.pdf`, the old placeholder dataset's address, is
+  kept as an alias of Print, with the Print right (the registry's `cash-book` slug stays: removing it lowers the
+  `reports.runnableSlugs` floor of `web/parity/depth-parity-baseline.json`). Neither is desktop behaviour, and this
+  package does not claim literal parity for them.
+- **Not built: the double-click into the voucher.** The desktop opens the voucher of the clicked row in the form of its
+  book family (`DGV_DETL_DoubleClick`, `:3697-4132`). Of the families that appear in a cash or bank account, only
+  Purchase, Purchase Return, Sale Return and the Approval and Tag screens open a voucher from `?vchNo=&coBook=`; the
+  Cash/Bank, Contra, Fine JV and Sales screens do not, so the zoom waits for their owners.
+
+## Gst Report statutory prints (WP-R3, G57)
+
+In the Lite edition (`MsSoftType = "L"`) the Gst Report form hides its grid and its bottom buttons, and the three middle
+buttons call the print handlers: Gstr 1 runs `BtnGstr1_Click`, Gstr 2 `BtnPrint_Click` and Gstr 3 `BtnSave_Click`
+(`RP_GST.cs:1704-1710,2640-2653,3148-3181,3479-3485`), which preview Gstr_1.RPT, Gstr_2.RPT and GSTR_3.RPT. The web's
+Gstr 1, Gstr 2 and Gstr 3 keep running the grids (the Lite web exposes them on purpose, WP-19). The prints are three
+more buttons, Print Gstr 1, Print Gstr 2 and Print Gstr 3, which save the forms as PDFs (`GET /reports/gst-report/print`).
+The three buttons are a web addition the owner has not approved yet: the Lite desktop has one set of buttons that
+print, and this package does not claim literal parity for the extra set.
+
+The content follows the layouts (`web/apps/api/report-specs/Gstr_*.spec.json`, grouping and sort order in
+`extraction_output/rpt_xml/Gstr_*.xml`): the form heading with `YEAR : <year of From> / MONTH : <month of To>`, one
+line per bill group (CO_YEAR + CO_BOOK + VCH_NO + TAX_CODE + NET_AMT + ISR_NO, in VCH_DATE order) with the first
+record's figures and the group's tax sums, the grand totals, the verification text and the signature block; Gstr 3
+groups by TAX_SIGN and party type with the Payable and Balance Tax lines. Gstr 1 follows the Section Type box
+(`RP_GST.cs:2025-2130`): B2B, B2CL, B2CS, CDNR, CDNUR, EXP and AT narrow the records and name the heading, every other
+choice prints "Gstr 1 Total Entry". The deliberate differences:
+
+- **Headings.** The desktop's new-viewer branch labels CDNR `Summary For B2CS(7)` (`:2080`), a slip its old-viewer
+  branch (`:2075`) does not make; the web prints `Summary For CDNR(9B)`.
+- **GST numbers.** Gstr_1.RPT and Gstr_2.RPT print "GST No :" with no field beside it, and Gstr_1.RPT has the "Gst No"
+  caption with no field below it. The web prints the company's `CO_GST_NO` beside the label, as GSTR_3.RPT does, and the
+  party's `AC_GSTNO` under the caption, as Gstr_2.RPT does. These values are a web addition beyond the layouts.
+- **Scope.** Lite prints are company-wide, as in the desktop: RP_GST shows the Location box only in the edition E and
+  hides it otherwise (`:1698-1702`), and each print handler adds `{TAX_DATA.LC_CODE} = ..` only when that box is not
+  blank (`:1779-1781`, `:2018-2020`, `:2175-2177`). The three prints therefore read every location of the session's
+  company and year, whatever the location of the session; the Book and Party boxes narrow them as in the desktop. The
+  grids keep reading the session's location (WP-19). GSTR_3.RPT links the book on company and book alone, which repeats
+  a row for each location that has the book; the web links it on the row's own location, else company-wide.
+- **Parties without a master row.** The layouts join the party master with a left outer join (`Gstr_1.xml`), so a
+  bill whose party has no `AC_MAST` row has a null `AC_GSTNO`, which fails both `<> ''` and `= ''` (`RP_GST.cs:2043`,
+  `:2056`, `:2069`): the web leaves it out of the GSTIN sections (B2B, B2CL, B2CS, CDNR, CDNUR), and keeps it in Gstr 1
+  Total Entry, in Gstr 2 and in Gstr 3 (an "Intra State Consumers" line). A master row whose `AC_GSTNO` is null or blank
+  is unregistered: a web master leaves a blank number null, and the column has no default.
+- **Bill discount (B128).** Gstr 1 B2B, B2CL and B2CS take `NET_AMT - DISC_AMT` once (`:2679-2683`, `:2772`) and HSN the
+  item's amount less `IT_DISC_AMT` (`:2719`); CDNR, Gstr 2 and Gstr 3B read `NET_AMT` with no discount (`:3540`,
+  `:3641`). The web's readers do the same. They rest on the Sales writer storing the desktop's rows, `SL_DATA.NET_AMT`
+  before the bill discount with `DISC_AMT` beside it (`Ac_Tax.cs:92-96`), which is WP-T3's half of B128 (pull request
+  #372). `gstDiscountedSale.db.test.ts` runs the whole chain, a saved discounted sale to the Gstr 1 print, and reports
+  itself skipped until the writer on `main` stores those rows.
+- **Rights.** RP_GST reads `FRM_PRINT` (`:1501`) and never tests it, so these prints need only the View right. The
+  exports the screen already had keep the Print right.
+- **Request keys.** The print takes `doc`, `section`, `fromDate`, `toDate`, `bookCode`, `partyCode` and `format`; a key it
+  does not know is refused with 400 `invalid-request` and its name, and the dates are held to the session year and to
+  From before To as the grids' are.
+- **Not reproduced.** The page number and the Crystal page header repeated from page 2.
