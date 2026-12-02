@@ -8,7 +8,7 @@ source of truth — if they differ, the plan wins.
 | Branch | `agent/wp-m1g-mac-follow-up-of-merged-wp-m1-k5-master` (own worktree, from `origin/main`) |
 | Port slot | 34 — `PARITY_TEST_PORT=55940`, `PARITY_API_PORT=55941`, `PARITY_WEB_PORT=55942`, `PARITY_TEST_PROJECT=wp-m1g` |
 | Depends on | WP-A2 and WP-X1 merged (adopt the shared shell and save guards) ([`ORDER.md`](ORDER.md)) |
-| Files you own | `masters/*` pages, `modules/masters/*` |
+| Files you own | `masters/*` pages, `modules/masters/*`; and, for the Win(2) rows below, the files of the packages this one follows up (WP-M1, WP-M1F): `txn/daily-rate/dailyRateCells.ts`, `txn/ac-opbl/openingList.ts`, `finance/partyOpening.ts` (the list's `billDate`), the B200 migration in `packages/db/prisma/migrations` with `schema.prisma` and `ops/migrationManifest.ts`, and `decimalCellTextIN` in `packages/core/src/money.ts` |
 | Closes | B137, B138, B139, U130, U131, U132, U133, U134, B200, B201, B202, U205, U206, U207, U208 |
 
 ## Context (read once)
@@ -41,6 +41,11 @@ source of truth — if they differ, the plan wins.
 |  [ ] U208 | **Party: the form is taller than 1366×768 and the action bar is below the fold.** Use the fixed bar U111 gave Address; keep all boxes. Verify: Save/Cancel/Exit visible at 1366×768 without scrolling. Low. | Win(2) compare 1 Dec (C5-19) | S | WP-M1 (follow-up) |
 
 Shared items: `U13`: only the messages of your screens.
+
+Cross-package handoff: B200, B201, B202, U205, U206, U207 and U208 are Win(2) rows that the owner's routing put into this
+package after PR #381 (plan PR #393, "every open row has an owner"). Their files (Daily Rate, Party Opening, the column
+defaults migration) belonged to WP-M1 and WP-M1F, which are merged, and no open package owns them; the plan row above lists
+them so a reviewer sees the owned paths, and a package that needs one of them before this merges coordinates here.
 
 Items marked `[x]` are already settled (kept for context). Ignore them.
 

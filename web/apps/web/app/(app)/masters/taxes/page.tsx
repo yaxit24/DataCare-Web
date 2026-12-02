@@ -6,6 +6,7 @@ import { del, get, post, put, ApiError } from '../../../../lib/api';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import { LookupPicker } from '../../../../components/LookupPicker';
 import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../components/FormKeys';
+import { MasterBanner } from '../MasterBanner';
 
 /**
  * Tax master (desktop MS_TAX, Master → Tax), laid out as its form spec
@@ -437,11 +438,7 @@ export default function TaxMasterPage() {
   return (
     <div ref={screenRef} onKeyDown={onScreenKeyDown}>
       <h1>Tax Master</h1>
-      {msg && (
-        <div className={`msg ${msg.kind}`} role={msg.kind === 'err' ? 'alert' : 'status'}>
-          {msg.text}
-        </div>
-      )}
+      <MasterBanner msg={msg} dismiss={() => setMsg(null)} />
       {/* The desktop's tab order is the boxes, the buttons, then the search box and the list (MS_TAX form spec); the
           grid areas draw the list on the left as the form does. */}
       <div
