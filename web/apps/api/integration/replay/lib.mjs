@@ -107,7 +107,7 @@ export function replayOrder(vouchers, dependsOn = () => []) {
   }
   for (const q of queues.values()) q.sort((a, b) => num(a.vchNo) - num(b.vchNo));
   const key = (v) => `${str(v.vchDate).slice(0, 10)}|${str(v.vchTime)}|${v.book}|${v.vchNo}`;
-  const id = (v) => `${v.book}|${v.vchNo}`;
+  const id = (v) => voucherId(v.book, v.vchNo);
   const queued = new Set(vouchers.map(id));
   const out = [];
   const done = new Set();
@@ -117,9 +117,11 @@ export function replayOrder(vouchers, dependsOn = () => []) {
   const emitHead = (q) => {
     const v = q[0];
     busy.add(id(v));
-    for (const dep of dependsOn(v)) {
+    for (const raw of dependsOn(v)) {
+      const [depBook, depNo] = raw.split('|');
+      const dep = voucherId(depBook, depNo);
       if (done.has(dep) || busy.has(dep) || !queued.has(dep)) continue;
-      const depQueue = queues.get(dep.split('|')[0]);
+      const depQueue = queues.get(depBook);
       while (depQueue.length && !done.has(dep)) {
         if (busy.has(id(depQueue[0]))) break; // a cycle: leave it to date order
         emitHead(depQueue);
@@ -147,17 +149,27 @@ export function replayOrder(vouchers, dependsOn = () => []) {
  * order by ORD_YRCD + ORD_DBCD + ORD_NO (TR_SALE.cs:15715; the sale reads SL_ORD_DATA by year and book, :7295), and the
  * web sale refuses an order it cannot find, so a same-year order must be replayed before the sale that uses it.
  */
-export function orderDependencies(v, coYear) {
+export function orderDependencies(v, scope) {
   if (v.family !== 'SALES') return [];
+  const { coYear, lcCode } = typeof scope === 'string' ? { coYear: scope } : (scope ?? {});
   const deps = new Set();
   for (const o of v.tables?.SL_ORD_ADJ ?? []) {
     const book = str(o.ORD_DBCD);
     const no = str(o.ORD_NO);
     const year = str(o.ORD_YRCD);
-    if (!book || !no || (year && coYear && year !== coYear)) continue;
-    deps.add(`${book}|${no.padStart(5, '0')}`);
+    // ORD_LC names the order's location (TR_SALE.cs:15715): an order of another location is not under replay.
+    const lc = str(o.ORD_LC);
+    if (!book || !no || (year && coYear && year !== coYear) || (lc && lcCode && lc !== lcCode))
+      continue;
+    deps.add(`${book}|${no}`);
   }
   return [...deps];
+}
+
+/** One voucher identity: the book and the number compared as a number, so '7', '00007' and '000007' agree. */
+export function voucherId(book, vchNo) {
+  const no = str(vchNo);
+  return `${str(book)}|${/^\d+$/.test(no) ? String(Number(no)) : no}`;
 }
 
 /**

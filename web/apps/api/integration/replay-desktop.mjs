@@ -188,7 +188,7 @@ async function main() {
     // G59: a sale that takes an order's advance needs the order first; date order alone placed two sales ahead of
     // their order. Re-merge now that the vouchers' rows are known.
     order = replayOrder(vouchers, (v) =>
-      orderDependencies({ ...v, tables: golden.get(`${v.book}|${v.vchNo}`) ?? {} }, scope.coYear),
+      orderDependencies({ ...v, tables: golden.get(`${v.book}|${v.vchNo}`) ?? {} }, scope),
     );
     // The tag a sale line issues, as the page's tag pick shows it (BAR_DETL is keyed by the tag's own voucher).
     const barCols = desktop.meta.get('BAR_DETL')?.columns.map((c) => c.name) ?? [];

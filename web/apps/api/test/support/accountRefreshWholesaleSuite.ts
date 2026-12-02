@@ -90,8 +90,8 @@ export function wholesaleRefreshSuite(tenant: string) {
         [6, '00077'],
       ] as const)
         await exec(
-          `INSERT INTO "BOOK_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","SR_NO","AC_CODE","MAIN_BOOK","BOOK_INOUT","DATA_TYPE")
-           VALUES ($1,'01','00','WRT',$2,$3,'WH RTN','I','A')`,
+          `INSERT INTO "BOOK_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","SR_NO","AC_CODE","MAIN_BOOK","BOOK_INOUT","DATA_TYPE","BOOK_SNAME")
+           VALUES ($1,'01','00','WRT',$2,$3,'WH RTN','I','A','WRT')`,
           srNo,
           account,
         );
@@ -285,24 +285,334 @@ export function wholesaleRefreshSuite(tenant: string) {
         ...extra,
       } as any);
 
+    /**
+     * The desktop's own rebuild, translated statement by statement into PostgreSQL from Ac_Ledr.cs:780-839 and
+     * Ac_Rojmel.cs:312-335 (columns AC_CODE, LD_CODE, CR_AMT, DR_AMT in that order; `B` is BOOK_DETL by SR_NO,
+     * `MAIN_BOOK IN ('WH RTN') AND BOOK_INOUT = 'I'`). It replaces the writer's postings with what the desktop would
+     * store for the same RATE_CUT_DATA / RATE_CUT_REC rows, independently of the check's own code. DATA_TRFR is the
+     * desktop tables' default 'N'. Only the legs the fixtures can reach are translated.
+     */
+    const desktopLayout = async () => {
+      await exec(`DELETE FROM "AC_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='WRT'`);
+      await exec(`DELETE FROM "ROJ_MEL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='WRT'`);
+      const key = `A."CO_CODE"||A."LC_CODE"||A."CO_YEAR"||A."CO_BOOK"||A."VCH_NO"`;
+      const join = (sr: number) =>
+        `FROM "RATE_CUT_DATA" A JOIN "BOOK_DETL" B ON B.tenant_id=A.tenant_id AND B."CO_CODE"=A."CO_CODE"
+           AND B."LC_CODE"=A."LC_CODE" AND B."CO_BOOK"=A."CO_BOOK" AND B."SR_NO"=${sr}
+         WHERE A.tenant_id=$1 AND A."CO_BOOK"='WRT' AND B."MAIN_BOOK"='WH RTN' AND B."BOOK_INOUT"='I'`;
+      // [tail, slot, AC_CODE, LD_CODE, CR_AMT, DR_AMT, IT_TYPE, SIGN, FINE_WT, FINE_RATE, PARTY_AC_CODE, condition]
+      const legs: string[][] = [
+        [
+          '01',
+          '1',
+          'A."AC_CODE"',
+          'B."AC_CODE"',
+          'A."DR_AMT"+A."SL_ITM_AMT"+A."SL_TAX_AMT"',
+          '0',
+          'A."IT_TYPE"',
+          `'+'`,
+          'A."CR_FINE"',
+          'A."FINE_RATE"',
+          'A."AC_CODE"',
+          `A."DR_AMT"+A."SL_ITM_AMT"<>0 AND A."IT_TYPE"='G'`,
+        ],
+        [
+          '02',
+          '1',
+          'B."AC_CODE"',
+          'A."AC_CODE"',
+          '0',
+          'A."DR_AMT"+A."SL_ITM_AMT"',
+          `'A'`,
+          `''`,
+          '0',
+          'A."FINE_RATE"',
+          `''`,
+          `A."DR_AMT"+A."SL_ITM_AMT"<>0 AND A."IT_TYPE"='G'`,
+        ],
+        [
+          '07',
+          '4',
+          'A."AC_CODE"',
+          'B."AC_CODE"',
+          'A."SL_LBR_AMT"',
+          '0',
+          `'A'`,
+          `''`,
+          '0',
+          '0',
+          'A."AC_CODE"',
+          `A."SL_LBR_AMT"<>0`,
+        ],
+        [
+          '08',
+          '4',
+          'B."AC_CODE"',
+          'A."AC_CODE"',
+          '0',
+          'A."SL_LBR_AMT"',
+          `'A'`,
+          `''`,
+          '0',
+          '0',
+          `''`,
+          `A."SL_LBR_AMT"<>0`,
+        ],
+        [
+          '09',
+          '6',
+          'A."AC_CODE"',
+          'B."AC_CODE"',
+          'A."SL_OTH_AMT"',
+          '0',
+          `'A'`,
+          `''`,
+          '0',
+          '0',
+          'A."AC_CODE"',
+          `A."SL_OTH_AMT"<>0`,
+        ],
+        [
+          '10',
+          '6',
+          'B."AC_CODE"',
+          'A."AC_CODE"',
+          '0',
+          'A."SL_OTH_AMT"',
+          `'A'`,
+          `''`,
+          '0',
+          '0',
+          `''`,
+          `A."SL_OTH_AMT"<>0`,
+        ],
+        [
+          '11',
+          '1',
+          'A."AC_CODE"',
+          'B."AC_CODE"',
+          '0',
+          '0',
+          'A."IT_TYPE"',
+          `'+'`,
+          'A."SL_FINE"',
+          '0',
+          'A."AC_CODE"',
+          `A."SL_FINE"<>0 AND A."IT_TYPE"='G'`,
+        ],
+        [
+          '12',
+          '1',
+          'B."AC_CODE"',
+          'A."AC_CODE"',
+          '0',
+          '0',
+          'A."IT_TYPE"',
+          `'-'`,
+          'A."SL_FINE"',
+          '0',
+          `''`,
+          `A."SL_FINE"<>0 AND A."IT_TYPE"='G'`,
+        ],
+        [
+          '15',
+          '1',
+          'A."AC_CODE"',
+          'A."BANK_AC"',
+          '0',
+          'A."SL_CHQ_AMT"',
+          `'A'`,
+          `''`,
+          '0',
+          '0',
+          'A."AC_CODE"',
+          `A."SL_CHQ_AMT"<>0`,
+        ],
+        [
+          '16',
+          '1',
+          'A."BANK_AC"',
+          'A."AC_CODE"',
+          'A."SL_CHQ_AMT"',
+          '0',
+          `'A'`,
+          `''`,
+          '0',
+          '0',
+          `''`,
+          `A."SL_CHQ_AMT"<>0`,
+        ],
+        [
+          '19',
+          '3',
+          'A."AC_CODE"',
+          'B."AC_CODE"',
+          '0',
+          'A."SL_CASH_AMT"',
+          `'A'`,
+          `''`,
+          '0',
+          '0',
+          'A."AC_CODE"',
+          `A."SL_CASH_AMT"<>0`,
+        ],
+        [
+          '20',
+          '3',
+          'B."AC_CODE"',
+          'A."AC_CODE"',
+          'A."SL_CASH_AMT"',
+          '0',
+          `'A'`,
+          `''`,
+          '0',
+          '0',
+          `''`,
+          `A."SL_CASH_AMT"<>0`,
+        ],
+        [
+          '21',
+          '4',
+          'A."AC_CODE"',
+          'B."AC_CODE"',
+          'A."SL_KASAR_AMT"',
+          '0',
+          `'A'`,
+          `''`,
+          '0',
+          '0',
+          'A."AC_CODE"',
+          `A."SL_KASAR_AMT">0`,
+        ],
+        [
+          '22',
+          '4',
+          'B."AC_CODE"',
+          'A."AC_CODE"',
+          '0',
+          'A."SL_KASAR_AMT"',
+          `'A'`,
+          `''`,
+          '0',
+          '0',
+          `''`,
+          `A."SL_KASAR_AMT">0`,
+        ],
+      ];
+      for (const [tail, sr, ac, ld, cr, dr, it, sign, fine, rate, partyAc, cond] of legs)
+        await exec(
+          `INSERT INTO "AC_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_TYPE","VCH_NO","VCH_DATE","LEDR_KEY","BOOK_NAME","BILL_NO","BILL_DATE","CHQ_NO","AC_CODE","LD_CODE","CR_AMT","DR_AMT","IT_TYPE","SIGN","FINE_WT","IT_DESC","ENTRY_TIME","HD_VCH_NO","CLR_DATE","DATA_TYPE","DATA_TRFR","MAIN_USER","FINE_RATE","PARTY_AC_CODE","LDR_NAME")
+           SELECT A.tenant_id,A."CO_CODE",A."LC_CODE",A."CO_YEAR",A."CO_BOOK",B."BOOK_SNAME",A."VCH_NO",A."VCH_DATE",${key}||'${tail}',B."MAIN_BOOK",A."BILL_NO",NULL,'',${ac},${ld},${cr},${dr},${it},${sign},${fine},'',A."VCH_TIME",A."HD_VCH_NO",NULL,B."DATA_TYPE",'N',A."MAIN_USER",${rate},${partyAc},''
+           ${join(Number(sr))} AND ${cond}`,
+        );
+      const opDate = `A."VCH_DATE" >= (SELECT y."OP_DATE"::date FROM "YEAR_MAST" y WHERE y.tenant_id=A.tenant_id AND y."CO_CODE"=A."CO_CODE" AND y."CO_YEAR"=A."CO_YEAR")`;
+      // [tail, slot, AC_CODE, LD_CODE, CR_AMT, DR_AMT, AC_NAME, IT_TYPE, SIGN, ITM_FINE, ITM_RATE, condition]
+      const days: string[][] = [
+        [
+          '01',
+          '1',
+          'A."AC_CODE"',
+          'B."AC_CODE"',
+          `CASE WHEN A."SL_BILL_OS">0 THEN A."SL_BILL_OS" ELSE 0 END`,
+          '0',
+          `B."BOOK_SNAME"||' - '||A."AC_NAME"`,
+          'A."IT_TYPE"',
+          `'-'`,
+          'A."DR_FINE"',
+          'A."FINE_RATE"',
+          `(A."DR_FINE"<>0 OR A."SL_BILL_OS">0) AND A."IT_TYPE"='G'`,
+        ],
+        [
+          '02',
+          '1',
+          'B."AC_CODE"',
+          'A."AC_CODE"',
+          '0',
+          'A."CR_AMT"+A."SL_ITM_AMT"',
+          `B."BOOK_SNAME"||' - '||A."AC_NAME"`,
+          `'A'`,
+          `''`,
+          '0',
+          '0',
+          `A."CR_AMT"+A."SL_ITM_AMT"<>0 AND A."IT_TYPE"='G'`,
+        ],
+        [
+          '07',
+          '1',
+          'A."BANK_AC"',
+          'A."AC_CODE"',
+          'A."SL_CHQ_AMT"',
+          '0',
+          `''`,
+          `'A'`,
+          `''`,
+          '0',
+          '0',
+          `A."SL_CHQ_AMT"<>0`,
+        ],
+        [
+          '09',
+          '5',
+          'B."AC_CODE"',
+          'A."AC_CODE"',
+          'A."SL_KASAR_AMT"',
+          '0',
+          `'KSR - '||A."AC_NAME"`,
+          `'A'`,
+          `''`,
+          '0',
+          '0',
+          `A."SL_KASAR_AMT"<>0`,
+        ],
+        [
+          '10',
+          '4',
+          'B."AC_CODE"',
+          'A."AC_CODE"',
+          '0',
+          'A."SL_LBR_AMT"+A."SL_OTH_AMT"',
+          `'LBR - '||A."AC_NAME"`,
+          `'A'`,
+          `''`,
+          '0',
+          '0',
+          `A."SL_LBR_AMT"+A."SL_OTH_AMT"<>0`,
+        ],
+      ];
+      const rojCols = `tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","LEDR_KEY","VCH_DATE","VCH_TYPE","BOOK_NAME","AC_CODE","LD_CODE","CR_AMT","DR_AMT","AC_NAME","IT_TYPE","SIGN","ITM_PCS","ITM_GWT","ITM_NWT","ITM_TOUCH","ITM_WEST","ITM_FINE","ITM_RATE","ITM_AMT","LBR_RATE","LBR_AMT","OTH_AMT","NET_AMT","IT_DESC","IT_CODE","MEMB_CODE","SCHM_CODE","REF_NO","DATA_TYPE"`;
+      for (const [tail, sr, ac, ld, cr, dr, name, it, sign, fine, rate, cond] of days)
+        await exec(
+          `INSERT INTO "ROJ_MEL_DATA"(${rojCols})
+           SELECT A.tenant_id,A."CO_CODE",A."LC_CODE",A."CO_YEAR",A."CO_BOOK",A."VCH_NO",${key}||'${tail}',A."VCH_DATE",B."BOOK_SNAME",B."MAIN_BOOK",${ac},${ld},${cr},${dr},${name},${it},${sign},0,0,0,0,0,${fine},${rate},0,0,0,0,0,A."VCH_DESC",'','','','',B."DATA_TYPE"
+           ${join(Number(sr))} AND ${cond} AND ${opDate}`,
+        );
+      // Type 03 + STR(SR_NO): a gold receive line with fine and no amount, AC_NAME from AC_MAST (Ac_Rojmel.cs:318).
+      await exec(
+        `INSERT INTO "ROJ_MEL_DATA"(${rojCols})
+         SELECT A.tenant_id,A."CO_CODE",A."LC_CODE",A."CO_YEAR",A."CO_BOOK",A."VCH_NO",${key}||'03'||lpad(A."SR_NO"::text,10,' '),A."VCH_DATE",B."BOOK_SNAME",B."MAIN_BOOK",A."AC_CODE",B."AC_CODE",0,0,E."AC_NAME",A."IT_TYPE",'+',A."ITM_PCS",A."ITM_GWT",A."ITM_NWT",A."ITM_TOUCH",A."ITM_WEST_PRC",A."ITM_FINE",0,0,0,0,0,0,A."ITM_REMARK",A."IT_CODE",'','','',B."DATA_TYPE"
+           FROM "RATE_CUT_REC" A JOIN "BOOK_DETL" B ON B.tenant_id=A.tenant_id AND B."CO_CODE"=A."CO_CODE"
+             AND B."LC_CODE"=A."LC_CODE" AND B."CO_BOOK"=A."CO_BOOK" AND B."SR_NO"=1
+           LEFT JOIN "AC_MAST" E ON E.tenant_id=A.tenant_id AND E."CO_CODE"=A."CO_CODE" AND E."AC_CODE"=A."AC_CODE"
+          WHERE A.tenant_id=$1 AND A."CO_BOOK"='WRT' AND B."MAIN_BOOK"='WH RTN' AND B."BOOK_INOUT"='I'
+            AND A."ITM_FINE"<>0 AND A."ITM_AMT"=0 AND A."IT_TYPE"='G' AND ${opDate}`,
+      );
+    };
+    const metalOnly = {
+      lines: [{ tagNo: 'N', itemCode: '999', pcs: 1, grossWt: 4, touch: 99.5, remark: 'metal' }],
+    };
+
     it.each([
       ['with item, labour and other', {}],
       [
         'with cash, cheque and kasar',
         { cashAmount: 10, chequeAmount: 20, bankAccount: 'BANK', chequeNo: 'C1', kasarAmount: 5 },
       ],
-      [
-        'metal only',
-        {
-          lines: [
-            { tagNo: 'N', itemCode: '999', pcs: 1, grossWt: 4, touch: 99.5, remark: 'metal' },
-          ],
-        },
-      ],
+      ['metal only', metalOnly],
     ])(
-      'Wh Sales Return writer %s checks clean, and the wholesale family ignores it',
+      'a Wh Sales Return in the desktop layout %s checks clean, and the wholesale family ignores it',
       async (_l, extra) => {
         await ret(extra);
+        await desktopLayout();
         expect(
           (await all('wholesale-return')).map((v) => [v.coBook, v.status, v.reason ?? '']),
         ).toEqual([['WRT', 'match', '']]);
@@ -310,8 +620,24 @@ export function wholesaleRefreshSuite(tenant: string) {
       },
     );
 
-    it('a damaged return posting differs, and apply is refused', async () => {
+    it('a return the web writer saved with the item and labour legs on the wrong side differs (B42)', async () => {
       await ret();
+      const [v] = (await check('wholesale-return')).vouchers;
+      expect(v?.status).toBe('differs');
+      const ac = v?.tables.find((t) => t.table === 'AC_DATA');
+      // Wh_Sales_Rtn_Ledr credits the party on legs 01, 07, 09 (Ac_Ledr.cs:782, :800, :804); the writer debits it.
+      expect(ac?.changed.some((c) => c.key.endsWith('01') && c.col === 'CR_AMT')).toBe(true);
+      expect(ac?.changed.some((c) => c.key.endsWith('07') && c.col === 'CR_AMT')).toBe(true);
+    });
+
+    it('a metal-only return the web writer saved differs too (day-book type 03 key and fine leg)', async () => {
+      await ret(metalOnly);
+      expect((await check('wholesale-return')).vouchers[0]?.status).toBe('differs');
+    });
+
+    it('a damaged desktop-layout return differs, and apply is refused', async () => {
+      await ret();
+      await desktopLayout();
       await exec(`UPDATE "ROJ_MEL_DATA" SET "DR_AMT"="DR_AMT"+1 WHERE tenant_id=$1 AND "DR_AMT">0`);
       expect((await check('wholesale-return')).vouchers[0]?.status).toBe('differs');
       expect(ACCOUNT_REFRESH_VERIFIED.has('wholesale-return')).toBe(false);
@@ -331,18 +657,78 @@ export function wholesaleRefreshSuite(tenant: string) {
       ).rejects.toMatchObject({ code: 'preview-only' });
     });
 
-    it('a return whose labour slot was removed is unverified', async () => {
+    it('a settled fine, money cut or fine rate on a return follows the desktop legs (01/03, 02)', async () => {
       await ret();
-      await exec(`DELETE FROM "BOOK_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='WRT' AND "SR_NO"=4`);
-      const [v] = (await check('wholesale-return')).vouchers;
-      expect(v?.status).toBe('unverified');
-      expect(v?.reason).toContain('account row 4');
+      await exec(
+        `UPDATE "RATE_CUT_DATA" SET "CR_FINE"=0.5,"DR_FINE"=0.25,"FINE_RATE"=6500,"DR_AMT"=100,"CR_AMT"=40 WHERE tenant_id=$1 AND "CO_BOOK"='WRT'`,
+      );
+      await desktopLayout();
+      // Leg 03 (CR_FINE <> 0, Ac_Ledr.cs:788) is not in the translated set above: add it as the desktop writes it.
+      await exec(
+        `INSERT INTO "AC_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_TYPE","VCH_NO","VCH_DATE","LEDR_KEY","BOOK_NAME","BILL_NO","BILL_DATE","CHQ_NO","AC_CODE","LD_CODE","CR_AMT","DR_AMT","IT_TYPE","SIGN","FINE_WT","IT_DESC","ENTRY_TIME","HD_VCH_NO","CLR_DATE","DATA_TYPE","DATA_TRFR","MAIN_USER","FINE_RATE","PARTY_AC_CODE","LDR_NAME")
+         SELECT A.tenant_id,A."CO_CODE",A."LC_CODE",A."CO_YEAR",A."CO_BOOK",B."BOOK_SNAME",A."VCH_NO",A."VCH_DATE",A."CO_CODE"||A."LC_CODE"||A."CO_YEAR"||A."CO_BOOK"||A."VCH_NO"||'03',B."MAIN_BOOK",A."BILL_NO",NULL,'',B."AC_CODE",A."AC_CODE",0,0,A."IT_TYPE",'+',A."CR_FINE",'',A."VCH_TIME",A."HD_VCH_NO",NULL,B."DATA_TYPE",'N',A."MAIN_USER",0,'',''
+           FROM "RATE_CUT_DATA" A JOIN "BOOK_DETL" B ON B.tenant_id=A.tenant_id AND B."CO_CODE"=A."CO_CODE" AND B."LC_CODE"=A."LC_CODE" AND B."CO_BOOK"=A."CO_BOOK" AND B."SR_NO"=1
+          WHERE A.tenant_id=$1 AND A."CO_BOOK"='WRT'`,
+      );
+      expect((await all('wholesale-return')).map((v) => [v.status, v.reason ?? ''])).toEqual([
+        ['match', ''],
+      ]);
     });
 
-    it('a return in a book retired afterwards still checks', async () => {
+    it('a return with SL_TAX_AMT (one-sided on the desktop) is unverified', async () => {
       await ret();
+      await exec(
+        `UPDATE "RATE_CUT_DATA" SET "SL_TAX_AMT"=3 WHERE tenant_id=$1 AND "CO_BOOK"='WRT'`,
+      );
+      const [v] = (await check('wholesale-return')).vouchers;
+      expect([v?.status, v?.reason]).toEqual(['unverified', expect.stringContaining('SL_TAX_AMT')]);
+    });
+
+    it('a return dated before the opening date keeps its ledger but gets no day book (Ac_Rojmel.cs:312-335)', async () => {
+      await ret();
+      await desktopLayout();
+      await exec(`UPDATE "YEAR_MAST" SET "OP_DATE"='2024-07-01' WHERE tenant_id=$1`);
+      // The stored day book is now what the desktop rebuild would not write.
+      const [v] = (await check('wholesale-return')).vouchers;
+      expect(v?.status).toBe('differs');
+      expect(v?.tables.map((t) => [t.table, t.onlyExpected.length])).toEqual([['ROJ_MEL_DATA', 0]]);
+      await exec(`DELETE FROM "ROJ_MEL_DATA" WHERE tenant_id=$1`);
+      expect((await all('wholesale-return')).map((v) => v.status)).toEqual(['match']);
+    });
+
+    it('a slot whose BOOK_DETL row is not WH RTN / I posts no legs, as the desktop join', async () => {
+      await ret();
+      await desktopLayout();
+      await exec(
+        `UPDATE "BOOK_DETL" SET "BOOK_INOUT"='O' WHERE tenant_id=$1 AND "CO_BOOK"='WRT' AND "SR_NO"=4`,
+      );
+      const [v] = (await check('wholesale-return')).vouchers;
+      expect(v?.status).toBe('differs');
+      expect(v?.tables.find((t) => t.table === 'AC_DATA')?.onlyStored.length).toBeGreaterThan(0);
+    });
+
+    it('a desktop-layout return in a book retired afterwards still checks', async () => {
+      await ret();
+      await desktopLayout();
       await exec(`UPDATE "BOOK_DATA" SET "CUR_USE"='N' WHERE tenant_id=$1 AND "CO_BOOK"='WRT'`);
       expect((await all('wholesale-return')).map((v) => v.status)).toEqual(['match']);
+    });
+
+    // ---- Wholesale: book direction and opening date ---------------------------------------------------
+    it('a wholesale book whose direction is not O is unverified (every Wh_Sales_Ledr insert needs O)', async () => {
+      await postWholesaleSale(runtime, { ...base('034'), lines: [loose] } as any);
+      await exec(`UPDATE "BOOK_DATA" SET "BOOK_INOUT"='I' WHERE tenant_id=$1 AND "CO_BOOK"='034'`);
+      const [v] = (await check('wholesale')).vouchers;
+      expect([v?.status, v?.reason]).toEqual(['unverified', expect.stringContaining('direction')]);
+    });
+
+    it('a wholesale voucher dated before the opening date expects its ledger and no day book', async () => {
+      await postWholesaleSale(runtime, { ...base('034'), lines: [loose] } as any);
+      await exec(`UPDATE "YEAR_MAST" SET "OP_DATE"='2024-07-01' WHERE tenant_id=$1`);
+      const [v] = (await check('wholesale')).vouchers;
+      expect(v?.tables.map((t) => [t.table, t.onlyExpected.length])).toEqual([['ROJ_MEL_DATA', 0]]);
+      await exec(`DELETE FROM "ROJ_MEL_DATA" WHERE tenant_id=$1`);
+      expect((await all('wholesale')).map((v) => v.status)).toEqual(['match']);
     });
   });
 }

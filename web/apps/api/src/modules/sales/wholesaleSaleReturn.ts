@@ -25,7 +25,6 @@ import {
   type CompleteFinanceScope,
   type VoucherIdentity,
 } from '../finance/lifecycle.js';
-import { wholesaleReturnPostings } from './wholesaleReturnPosting.js';
 export class WholesaleSaleReturnValidationError extends Error {
   constructor(message: string) {
     super(message);
@@ -669,6 +668,37 @@ async function assertReplacementSafeTx(
   }
 }
 
+function ledgerBase(
+  scope: CompleteFinanceScope,
+  policy: ReturnPolicy,
+  identity: VoucherIdentity,
+  key: string,
+) {
+  return {
+    ...voucherKey(scope, identity.voucherNo),
+    VCH_TYPE: policy.vchType,
+    VCH_DATE: identity.voucherDate,
+    LEDR_KEY: key,
+    BOOK_NAME: policy.mainBook,
+    BILL_NO: '',
+    BILL_DATE: null,
+    CHQ_NO: '',
+    IT_TYPE: 'A',
+    SIGN: '',
+    FINE_WT: 0,
+    IT_DESC: '',
+    ENTRY_TIME: identity.voucherTime,
+    HD_VCH_NO: identity.hiddenVoucherNo,
+    CLR_DATE: null,
+    DATA_TYPE: policy.dataType,
+    DATA_TRFR: 'N',
+    MAIN_USER: identity.mainUser || null,
+    FINE_RATE: 0,
+    PARTY_AC_CODE: '',
+    LDR_NAME: '',
+  };
+}
+
 async function writeTx(
   tx: any,
   input: WholesaleSaleReturnInput,
@@ -1067,36 +1097,73 @@ async function writeTx(
     });
   }
 
-  // Wh_Sales_Rtn_Ledr / Wh_Sales_Rtn_Rojmel (wholesaleReturnPosting.ts, shared with the Data Refresh check).
-  const { ledger, rojmel } = wholesaleReturnPostings({
-    scope,
-    policy,
-    identity,
-    party,
-    itemType,
-    description: text(input.description),
-    accounts: {
-      item: itemAccount,
-      labour: labourAccount,
-      other: otherAccount,
-      cash: cashAccount,
-      kasarRojmel: kasarRojmelAccount,
-      bank: bankAccount,
-      card: cardAccount,
-    },
-    amounts: {
-      item: itemTotal,
-      labour: labourTotal,
-      other: otherTotal,
-      cheque: chequeAmount,
-      card: cardAmount,
-      cash: cashAmount,
-      kasar: kasarAmount,
-      fine: totalFine,
-      billOutstanding,
-    },
-    lines,
-  });
+  const prefix = `${scope.coCode}${scope.lcCode}${scope.coYear}${scope.coBook}${identity.voucherNo}`;
+  const ledger: Record<string, unknown>[] = [];
+  const addPair = (amount: number, control: string, suffix: string) => {
+    if (!amount) return;
+    ledger.push({
+      ...ledgerBase(scope, policy, identity, `${prefix}${suffix}`),
+      AC_CODE: party.code,
+      LD_CODE: control,
+      CR_AMT: 0,
+      DR_AMT: amount,
+      PARTY_AC_CODE: party.code,
+    });
+    ledger.push({
+      ...ledgerBase(scope, policy, identity, `${prefix}${Number(suffix) + 1}`),
+      AC_CODE: control,
+      LD_CODE: party.code,
+      CR_AMT: amount,
+      DR_AMT: 0,
+    });
+  };
+  // Ac_Ledr.cs:780-825: item, labour, other, cheque, card, cash and kasar configured legs.
+  addPair(itemTotal, itemAccount, itemType === 'G' ? '01' : '04');
+  addPair(labourTotal, labourAccount, '07');
+  addPair(otherTotal, otherAccount, '09');
+  addPair(chequeAmount, bankAccount, '15');
+  addPair(cardAmount, cardAccount, '17');
+  addPair(cashAmount, cashAccount, '19');
+  if (kasarAmount) {
+    ledger.push({
+      ...ledgerBase(scope, policy, identity, `${prefix}21`),
+      AC_CODE: party.code,
+      LD_CODE: labourAccount,
+      CR_AMT: kasarAmount,
+      DR_AMT: 0,
+      PARTY_AC_CODE: party.code,
+    });
+    ledger.push({
+      ...ledgerBase(scope, policy, identity, `${prefix}22`),
+      AC_CODE: labourAccount,
+      LD_CODE: party.code,
+      CR_AMT: 0,
+      DR_AMT: kasarAmount,
+    });
+  }
+  if (totalFine) {
+    ledger.push({
+      ...ledgerBase(scope, policy, identity, `${prefix}11`),
+      AC_CODE: party.code,
+      LD_CODE: itemAccount,
+      CR_AMT: 0,
+      DR_AMT: 0,
+      IT_TYPE: itemType,
+      SIGN: '+',
+      FINE_WT: totalFine,
+      PARTY_AC_CODE: party.code,
+    });
+    ledger.push({
+      ...ledgerBase(scope, policy, identity, `${prefix}12`),
+      AC_CODE: itemAccount,
+      LD_CODE: party.code,
+      CR_AMT: 0,
+      DR_AMT: 0,
+      IT_TYPE: itemType,
+      SIGN: '-',
+      FINE_WT: totalFine,
+    });
+  }
   assertBalanced(ledger);
   const fineBalance = weight(
     ledger.reduce(
@@ -1109,7 +1176,109 @@ async function writeTx(
   if (fineBalance !== 0)
     throw new WholesaleSaleReturnValidationError('wholesale return fine ledger is unbalanced');
   for (const row of ledger) await insertRowTx(tx, 'AC_DATA', scope.tenantId, row);
-  for (const row of rojmel) await insertRowTx(tx, 'ROJ_MEL_DATA', scope.tenantId, row);
+
+  // Ac_Rojmel.cs:312-333: item/fine, bank, card, kasar and labour/other row families.
+  const rojmelBase = (key: string) => ({
+    ...voucherKey(scope, identity.voucherNo),
+    LEDR_KEY: `${prefix}${key}`,
+    VCH_DATE: identity.voucherDate,
+    VCH_TYPE: policy.vchType,
+    BOOK_NAME: policy.mainBook,
+    AC_CODE: '',
+    LD_CODE: '',
+    CR_AMT: 0,
+    DR_AMT: 0,
+    AC_NAME: '',
+    IT_TYPE: 'A',
+    SIGN: '',
+    ITM_PCS: 0,
+    ITM_GWT: 0,
+    ITM_NWT: 0,
+    ITM_TOUCH: 0,
+    ITM_WEST: 0,
+    ITM_FINE: 0,
+    ITM_RATE: 0,
+    ITM_AMT: 0,
+    LBR_RATE: 0,
+    LBR_AMT: 0,
+    OTH_AMT: 0,
+    NET_AMT: 0,
+    IT_DESC: text(input.description),
+    IT_CODE: '',
+    MEMB_CODE: '',
+    SCHM_CODE: '',
+    REF_NO: '',
+    DATA_TYPE: policy.dataType,
+  });
+  const addRojmel = async (key: string, row: Record<string, unknown>) =>
+    insertRowTx(tx, 'ROJ_MEL_DATA', scope.tenantId, { ...rojmelBase(key), ...row });
+  const itemPrefix = itemType === 'G' ? '01' : '04';
+  if (totalFine || billOutstanding) {
+    await addRojmel(itemPrefix, {
+      AC_CODE: party.code,
+      LD_CODE: itemAccount,
+      CR_AMT: itemType === 'G' ? billOutstanding : 0,
+      AC_NAME: `${policy.vchType} - ${party.name}`,
+      IT_TYPE: itemType,
+      SIGN: '-',
+      ITM_FINE: totalFine,
+    });
+  }
+  if (itemTotal) {
+    await addRojmel(itemType === 'G' ? '02' : '05', {
+      AC_CODE: itemAccount,
+      LD_CODE: party.code,
+      DR_AMT: itemTotal,
+      AC_NAME: `${policy.vchType} - ${party.name}`,
+    });
+  }
+  for (const line of lines.filter((value) => value.itemAmount === 0 && value.fineWt !== 0)) {
+    await addRojmel(`${itemType === 'G' ? '03' : '06'}${line.srNo}`, {
+      AC_CODE: party.code,
+      LD_CODE: itemAccount,
+      AC_NAME: party.name,
+      IT_TYPE: line.itemType,
+      SIGN: '+',
+      ITM_PCS: line.pcs,
+      ITM_GWT: line.grossWt,
+      ITM_NWT: line.netWt,
+      ITM_TOUCH: line.touch,
+      ITM_WEST: line.westPct,
+      ITM_FINE: line.fineWt,
+      IT_DESC: line.remark,
+      IT_CODE: line.itemCode,
+    });
+  }
+  if (chequeAmount) {
+    await addRojmel('07', {
+      AC_CODE: bankAccount,
+      LD_CODE: party.code,
+      CR_AMT: chequeAmount,
+    });
+  }
+  if (cardAmount) {
+    await addRojmel('08', {
+      AC_CODE: cardAccount,
+      LD_CODE: party.code,
+      CR_AMT: cardAmount,
+    });
+  }
+  if (kasarAmount) {
+    await addRojmel('09', {
+      AC_CODE: kasarRojmelAccount,
+      LD_CODE: party.code,
+      CR_AMT: kasarAmount,
+      AC_NAME: `KSR - ${party.name}`,
+    });
+  }
+  if (labourTotal || otherTotal) {
+    await addRojmel('10', {
+      AC_CODE: labourAccount,
+      LD_CODE: party.code,
+      DR_AMT: money(labourTotal + otherTotal),
+      AC_NAME: `LBR - ${party.name}`,
+    });
+  }
 }
 
 const writeTables = [

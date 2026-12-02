@@ -2,12 +2,15 @@ import { createHash } from 'node:crypto';
 import { round } from '@datacare/core';
 import { type RefreshCandidate, type RefreshVoucherScope } from '../finance/contraRefresh.js';
 import { PostingAccountValidationError, resolveBookSlotRowsTx } from '../shared/postingAccounts.js';
+import { onOrAfterOpening, openingDateTx } from './refreshOpeningDate.js';
 import { cashAccountTx, orderCancelPostings, type OrderCancelPostingRow } from './orderCancel.js';
 
 type Row = Record<string, any>;
 const text = (v: unknown) => String(v ?? '').trim();
 const num = (v: unknown) => Number(v ?? 0);
 const r2 = (n: number) => round(n, 2);
+/** Ac_Rojmel.cs:396 `A.PAID_AC <> '00001'`: the desktop's cash account, compared, never posted to. */
+const DESKTOP_CASH_AC = '00001';
 
 /**
  * Data Refresh > Account for Order Cancel (preview only). AcRefresh runs Order_Adj_Ledr and Order_Adj_Rojmel over the
@@ -95,6 +98,19 @@ export async function deriveOrderCancelPostingsTx(
       );
   }
 
+  // Order_Adj_Rojmel leaves out the refund row when PAID_AC = '00001' (Ac_Rojmel.cs:396), a literal; the writer leaves
+  // it out for slot 1 of the cancel book. The two agree only when slot 1 is 00001 or no row names either account.
+  if (
+    cashAc !== DESKTOP_CASH_AC &&
+    stored.some((r) => [cashAc, DESKTOP_CASH_AC].includes(text(r.PAID_AC)) && r2(num(r.PAID_AMT)) !== 0)
+  )
+    return refuse(
+      `cash account not settled: the desktop day book leaves out refunds to ${DESKTOP_CASH_AC}, the web to slot 1 (${cashAc || 'none'})`,
+    );
+  const opening = await openingDateTx(tx, scope);
+  if (!opening)
+    return refuse('the year has no opening date (YEAR_MAST.OP_DATE), which the day book filters on');
+
   const rows: OrderCancelPostingRow[] = stored.map((r) => ({
     srNo: num(r.SR_NO),
     customer: text(r.AC_CODE),
@@ -121,9 +137,13 @@ export async function deriveOrderCancelPostingsTx(
   return {
     ledger: { table: 'AC_DATA', lines: ledger },
     bookName: book.mainBook,
-    writes: rojmelRows.length ? [{ table: 'ROJ_MEL_DATA', rows: rojmelRows }] : [],
+    // Order_Adj_Rojmel filters A.VCH_DATE >= MOp_dt (Ac_Rojmel.cs:394-400); Order_Adj_Ledr does not.
+    writes:
+      rojmelRows.length && onOrAfterOpening(head.VCH_DATE, opening)
+        ? [{ table: 'ROJ_MEL_DATA', rows: rojmelRows }]
+        : [],
     configurationFingerprint: createHash('sha256')
-      .update(JSON.stringify({ book: books[0], cashAc, kasarAc }))
+      .update(JSON.stringify({ book: books[0], cashAc, kasarAc, opening }))
       .digest('hex'),
   };
 }

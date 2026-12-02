@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { round } from '@datacare/core';
 import { type RefreshCandidate, type RefreshVoucherScope } from '../finance/contraRefresh.js';
 import { orderPostingRowsTx } from './salesOrderPostingRows.js';
+import { onOrAfterOpening, openingDateTx } from './refreshOpeningDate.js';
 import type { OrderOldMetalRow } from './salesOrderOldMetal.js';
 import type { OrderTender, OrderUpiRow } from './salesOrderTender.js';
 
@@ -191,12 +192,22 @@ export async function deriveSalesOrderPostingsTx(
     // Only copied onto the old-metal day-book rows (RojmelContext.vchDate is untyped); the database casts it back.
     vchDate: h.VCH_DATE as unknown as Date,
   });
+  // Every Order_Ledr leg and Order_Rojmel insert filters A.VCH_DATE >= MOp_dt (Ac_Ledr.cs:30-57, Ac_Rojmel.cs:11-25):
+  // an order dated before the year's opening date gets no rows from the rebuild.
+  const opening = await openingDateTx(tx, scope);
+  if (!opening)
+    return refuse('the year has no opening date (YEAR_MAST.OP_DATE), which Order_Ledr filters on');
+  const inYear = onOrAfterOpening(h.VCH_DATE, opening);
   return {
-    ledger: { table: 'AC_DATA', lines: ledger },
-    writes: rojmelRows.length ? [{ table: 'ROJ_MEL_DATA', rows: rojmelRows }] : [],
+    ledger: { table: 'AC_DATA', lines: inYear ? ledger : [] },
+    writes: inYear && rojmelRows.length ? [{ table: 'ROJ_MEL_DATA', rows: rojmelRows }] : [],
     configurationFingerprint: createHash('sha256')
       .update(
-        JSON.stringify({ book: b, oldMetal: old.map((r) => [r.IT_CODE, r.purc, r.purc_name]) }),
+        JSON.stringify({
+          book: b,
+          opening,
+          oldMetal: old.map((r) => [r.IT_CODE, r.purc, r.purc_name]),
+        }),
       )
       .digest('hex'),
   };

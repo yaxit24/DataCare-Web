@@ -11,6 +11,7 @@ import {
 } from './rateCut.js';
 import { readPartyTx, readWholesaleSettingsTx } from './rateCutMasters.js';
 import { rateCutRojmelRows } from './wholesaleResiduals.js';
+import { onOrAfterOpening, openingDateTx } from './refreshOpeningDate.js';
 
 type Row = Record<string, any>;
 const text = (v: unknown) => String(v ?? '').trim();
@@ -78,7 +79,7 @@ export async function deriveWholesalePostingsTx(
   const args = [scope.tenantId, scope.coCode, scope.lcCode, scope.coYear, scope.coBook, voucherNo];
   const where = `tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4 AND "CO_BOOK"=$5 AND "VCH_NO"=$6`;
   const bookRows: Row[] = await tx.$queryRawUnsafe(
-    `SELECT "MAIN_BOOK" FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_BOOK"=$4`,
+    `SELECT "MAIN_BOOK","BOOK_INOUT" FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_BOOK"=$4`,
     scope.tenantId,
     scope.coCode,
     scope.lcCode,
@@ -87,6 +88,9 @@ export async function deriveWholesalePostingsTx(
   const mainBook = text(bookRows[0]?.MAIN_BOOK).toUpperCase();
   if (bookRows.length !== 1 || !(WHOLESALE_REFRESH_BOOKS as readonly string[]).includes(mainBook))
     return refuse('unsupported or ambiguous wholesale book coverage');
+  // Every Wh_Sales_Ledr and Wh_Sales_Rojmel insert requires BOOK_INOUT = 'O' (Ac_Ledr.cs:615-776).
+  if (text(bookRows[0]!.BOOK_INOUT).toUpperCase() !== 'O')
+    return refuse(`book direction is not O: Wh_Sales_Ledr posts nothing for it`);
   // BOOK_DATA by CO_BOOK alone, CUR_USE not read: Wh_Sales_Ledr rebuilds a retired book too.
   const cls = await resolveBookClassification(
     tx,
@@ -140,6 +144,12 @@ export async function deriveWholesalePostingsTx(
   const unbuilt = NOT_BUILT.filter((c) => num(h[c]) !== 0);
   if (unbuilt.length)
     return refuse(`the web does not build the legs of ${unbuilt.join(', ')} (Ac_Ledr.cs:633-765)`);
+
+  const opening = await openingDateTx(tx, scope);
+  if (!opening)
+    return refuse(
+      'the year has no opening date (YEAR_MAST.OP_DATE), which the day book filters on',
+    );
 
   const issued: Row[] = await tx.$queryRawUnsafe(
     `SELECT * FROM "RATE_CUT_ISU" WHERE ${where} ORDER BY "SR_NO", row_id`,
@@ -251,7 +261,11 @@ export async function deriveWholesalePostingsTx(
     ledger: { table: 'AC_DATA', lines: ledger },
     bookName: cls.bookName,
     partyAc: customer,
-    writes: rojmelRows.length ? [{ table: 'ROJ_MEL_DATA', rows: rojmelRows }] : [],
+    // Wh_Sales_Rojmel filters A.VCH_DATE >= MOp_dt (Ac_Rojmel.cs:221-311); Wh_Sales_Ledr does not.
+    writes:
+      rojmelRows.length && onOrAfterOpening(h.VCH_DATE, opening)
+        ? [{ table: 'ROJ_MEL_DATA', rows: rojmelRows }]
+        : [],
   };
   // BOOK_DETL accounts are today's; a leg the voucher posted to another account (a changed slot, or an account the
   // request typed, `accounts` in RateCutInput) cannot be settled from the stored rows.
@@ -269,14 +283,15 @@ export async function deriveWholesalePostingsTx(
   });
   if (drifted.length)
     return refuse(
-      `configuration drift: ${drifted.length} leg(s) name other accounts than the book's slots today`,
+      `configuration drift or damaged rows: ${drifted.length} leg(s) name other accounts than the book's slots today (a slot changed since the save, an account the request typed, or the stored row was altered)`,
     );
   return {
     ...posting,
     configurationFingerprint: createHash('sha256')
       .update(
-        JSON.stringify({ cls, accounts, settings, party: party?.name ?? null }, (_k, value) =>
-          typeof value === 'bigint' ? value.toString() : value,
+        JSON.stringify(
+          { cls, accounts, settings, opening, party: party?.name ?? null },
+          (_k, value) => (typeof value === 'bigint' ? value.toString() : value),
         ),
       )
       .digest('hex'),

@@ -47,7 +47,8 @@ export function orderCancelRefreshSuite(tenant: string) {
       for (const [code, name] of [
         ['CUSTA', 'ORDER CUSTOMER A'],
         ['CUSTB', 'ORDER CUSTOMER B'],
-        ['CASH', 'CASH ON HAND'],
+        ['00001', 'CASH ON HAND'],
+        ['CASH2', 'SECOND CASH'],
         ['BANK', 'HDFC BANK'],
         ['KASAR', 'KASAR JAVK A/C'],
         ['KASAR2', 'OTHER KASAR'],
@@ -64,7 +65,7 @@ export function orderCancelRefreshSuite(tenant: string) {
       );
       await exec(
         `INSERT INTO "BOOK_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","SR_NO","AC_CODE","MAIN_BOOK","BOOK_INOUT")
-         VALUES ($1,'01','00','ORC',1,'CASH','ORDER CANCEL','O'),($1,'01','00','ORC',2,'KASAR','ORDER CANCEL','O')`,
+         VALUES ($1,'01','00','ORC',1,'00001','ORDER CANCEL','O'),($1,'01','00','ORC',2,'KASAR','ORDER CANCEL','O')`,
       );
       for (const [no, ac, name, adv] of [
         ['00007', 'CUSTA', 'ORDER CUSTOMER A', 1000],
@@ -99,7 +100,7 @@ export function orderCancelRefreshSuite(tenant: string) {
       ordBook: 'SOR',
       adjAmt: 1000,
       kasarAmt: 100,
-      paidAc: 'CASH',
+      paidAc: '00001',
       itDesc: 'dropped',
     };
     const rowB = {
@@ -209,6 +210,34 @@ export function orderCancelRefreshSuite(tenant: string) {
     it('still checks a voucher of a book retired afterwards (CUR_USE N), as Order_Adj_Ledr does', async () => {
       await cancel([rowA]);
       await exec(`UPDATE "BOOK_DATA" SET "CUR_USE"='N' WHERE tenant_id=$1 AND "CO_BOOK"='ORC'`);
+      expect((await all()).map((v) => v.status)).toEqual(['match']);
+    });
+
+    // Ac_Rojmel.cs:396 leaves out the refund row for PAID_AC = '00001' (a literal); the writer leaves it out for slot 1.
+    it('a cancel book whose slot 1 is not 00001 is unverified when a refund names either account', async () => {
+      await exec(
+        `UPDATE "BOOK_DETL" SET "AC_CODE"='CASH2' WHERE tenant_id=$1 AND "CO_BOOK"='ORC' AND "SR_NO"=1`,
+      );
+      await cancel([{ ...rowA, paidAc: 'CASH2' }]);
+      const [v] = (await check()).vouchers;
+      expect([v?.status, v?.reason]).toEqual(['unverified', expect.stringContaining('00001')]);
+    });
+
+    it('a cancel book whose slot 1 is not 00001 still checks a bank refund', async () => {
+      await exec(
+        `UPDATE "BOOK_DETL" SET "AC_CODE"='CASH2' WHERE tenant_id=$1 AND "CO_BOOK"='ORC' AND "SR_NO"=1`,
+      );
+      await cancel([rowB]);
+      expect((await all()).map((v) => v.status)).toEqual(['match']);
+    });
+
+    it('a voucher dated before the opening date expects its ledger and no day book (Ac_Rojmel.cs:392-400)', async () => {
+      await cancel([rowA]);
+      await exec(`UPDATE "YEAR_MAST" SET "OP_DATE"='2024-06-01' WHERE tenant_id=$1`);
+      const [v] = (await check()).vouchers;
+      expect(v?.status).toBe('differs');
+      expect(v?.tables.map((t) => [t.table, t.onlyExpected.length])).toEqual([['ROJ_MEL_DATA', 0]]);
+      await exec(`DELETE FROM "ROJ_MEL_DATA" WHERE tenant_id=$1`);
       expect((await all()).map((v) => v.status)).toEqual(['match']);
     });
 

@@ -254,6 +254,19 @@ export function salesOrderRefreshSuite(tenant: string) {
       expect((await all()).map((v) => v.status)).toEqual(['match']);
     });
 
+    it('an order dated before the opening date expects no ledger and no day book (Ac_Ledr.cs:30-57)', async () => {
+      await order('SOR', { chequeAmount: 500, bankAc: 'BANK1', chequeNo: '1' });
+      await exec(`UPDATE "YEAR_MAST" SET "OP_DATE"='2024-08-01' WHERE tenant_id=$1`);
+      const [v] = (await check()).vouchers;
+      expect(v?.status).toBe('differs');
+      expect(v?.tables.every((t) => t.onlyExpected.length === 0 && t.onlyStored.length > 0)).toBe(
+        true,
+      );
+      await exec(`DELETE FROM "AC_DATA" WHERE tenant_id=$1`);
+      await exec(`DELETE FROM "ROJ_MEL_DATA" WHERE tenant_id=$1`);
+      expect((await all()).map((v) => v.status)).toEqual(['match']);
+    });
+
     it('keeps the stored wall clock on a non-UTC server', async () => {
       await order('SOR');
       const late = '2024-07-10 23:59:47';

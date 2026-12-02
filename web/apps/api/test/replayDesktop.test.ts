@@ -748,6 +748,23 @@ describe('replay oracle: order and numbering', () => {
     // A dependency on a voucher not under replay, or a cycle, leaves date order unchanged.
     expect(lib.replayOrder([sale], deps).map((x: any) => x.vchNo)).toEqual(['00001']);
     expect(lib.orderDependencies({ ...sale, family: 'PURCHASE' }, '2024-2025')).toEqual([]);
+    // ORD_LC: an order of another location is not a dependency; the session location's is.
+    const located = (lc: string) => ({
+      ...sale,
+      tables: { SL_ORD_ADJ: [{ ORD_DBCD: 'SOR', ORD_NO: '2', ORD_YRCD: '2024-2025', ORD_LC: lc }] },
+    });
+    const scope = { coYear: '2024-2025', lcCode: '00' };
+    expect(lib.orderDependencies(located('01'), scope)).toEqual([]);
+    expect(lib.orderDependencies(located('00'), scope)).toEqual(['SOR|2']);
+    // Voucher numbers of any width name the same voucher: ORD_NO '2' finds order 00002.
+    expect(
+      lib
+        .replayOrder([located('00'), ...vouchers.slice(1)], (v: any) =>
+          lib.orderDependencies(v, scope),
+        )
+        .map((x: any) => `${x.book}/${x.vchNo}`),
+    ).toEqual(['SOR/00001', 'SOR/00002', 'SL/00001', 'SOR/00003']);
+    expect(lib.voucherId('SOR', '000002')).toBe(lib.voucherId('SOR', '2'));
   });
 
   it('places a throwaway voucher only across a gap, or when forced after a collision', () => {
