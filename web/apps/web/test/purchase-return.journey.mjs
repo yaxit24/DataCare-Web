@@ -189,6 +189,10 @@ export async function exercisePurchaseReturn(page, { checkpoint, owner, tenantId
   // fine 5 x 80 / 100 = 4, metal 4 x 1500 = 6000, labour 5 x 40 = 200 -> 6200; 3% GST 186 -> 6386.
   await waitForText(gridCell(page, 0, 8), '4');
   await waitForText(gridCell(page, 0, 9), '6,200');
+  // The tax row is proposed only from TAX_MAST code '10' on a 'T' book (TR_KR_ISU.cs:4563-4577); this company's GST
+  // master is P3, so the row opens blank (total 6,200) and the operator picks the tax, as on the desktop.
+  await page.getByText('Total ₹6,200', { exact: true }).waitFor();
+  await page.getByLabel('Tax code', { exact: true }).selectOption(TAX_CODE);
   await page.getByText('Total ₹6,386', { exact: true }).waitFor();
 
   // Refusal: the desktop return has no UPI tender and PR_DATA no UPI column.
