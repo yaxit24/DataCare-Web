@@ -5,6 +5,15 @@ import { buildApp } from '../src/app.js';
 import { hashPassword } from '../src/modules/auth/password.js';
 import { seedCompany } from '../src/modules/ops/seedCompany.js';
 import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
+import {
+  auditRow,
+  desktopRow,
+  expectWriteSet,
+  rowsOf,
+  writtenBy,
+  type Row,
+} from './support/masterWriteSet.js';
+import { diffTenant, snapshotTenant } from './support/tenantSnapshot.js';
 
 /**
  * N218 / G231: the Item master (desktop MS_ITEM, opened by MDI_FORM.cs:7650-7659) through the real Fastify routes on a
@@ -19,8 +28,10 @@ import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
  * - BtnDelete_Click (:3302-3355) refuses an item with stock rows, a default code and a blank code.
  * - btnTagValUpdate_Click (:3969-4015) sets zero labour %, karigar touch and wastage on the item's tags at the location
  *   and recomputes KR_FINE = KR_NET_WT × (KR_TOUCH + KR_WEST_PRC) / 100 for the year.
- * Web rules on purpose (gap G231): the row is updated in place (the desktop's delete and blank insert wipes MIN_STK and
- * the averages); unknown product or group, a blank name and over-long boxes refused; version tokens.
+ * - The columns the form never sets take the desktop's defaults (B200): SQL Server fills them from its default
+ *   constraints (BULK_SALE 'Y', DATA_TRFR 'N', MIN_STK, the averages and the opening touch and fine 0, 01_Schema.sql).
+ * Web rules on purpose (gap G231): the row is updated in place (the desktop's delete and blank insert would reset MIN_STK
+ * and the averages); unknown product or group, a blank name and over-long boxes refused; version tokens.
  */
 const enabled = process.env.RUN_DB_INTEGRITY_TESTS === '1';
 const tenantId = 'item-master-db';
@@ -221,9 +232,54 @@ type Cookie = string;
       lot: 'N',
       tagcol: 'N',
       main: ADMIN,
-      minstk: null,
-      avg: null,
+      minstk: 0,
+      avg: 0,
     });
+  });
+
+  it("gives a new item the desktop's defaults for the columns the form never sets (B200)", async () => {
+    // MS_ITEM.BtnSave_Click's DataRow leaves these out (:3225-3263) and SQL Server fills them from the table's default
+    // constraints: BULK_SALE 'Y' (MS_UPDATE.cs:17092), DATA_TRFR 'N', the averages, opening touch and fine, the pieces and
+    // the other rate 0, Oth Dtl Rate Type 'W'. The web table must too, so the row differs from the desktop's in
+    // MAIN_USER and the code only.
+    try {
+      const response = await request(
+        adminCookie,
+        'POST',
+        '/masters/item-master',
+        ring({ code: 'RGDEF', name: 'DEFAULT COLUMNS', othRateType: undefined, lotStock: false }),
+      );
+      expect(response.statusCode, response.body).toBe(201);
+      const [row] = await query<Array<Record<string, unknown>>>(
+        `SELECT "BULK_SALE" bulk,"DATA_TRFR" trfr,"OTH_RATE_TYPE" othtype,"ITM_WITH_LOT_STK" lot,"IT_TOUCH"::float it_touch,
+                "IT_WEST"::float it_west,"OTHER_RATE"::float other_rate,"MIN_STK"::float min_stk,"AVG_TOUCH"::float avg_touch,
+                "AVG_FINE"::float avg_fine,"AVG_NWT"::float avg_nwt,"AVG_RATE"::float avg_rate,"OP_TOUCH"::float op_touch,
+                "OP_FINE"::float op_fine,"MRP_DISC_PRC"::float mrp_disc,"TOT_PCS"::float tot_pcs,"PCS_RATE"::float pcs_rate
+           FROM "ITEM_MAST" WHERE tenant_id=$1 AND "IT_CODE"='RGDEF'`,
+        tenantId,
+      );
+      expect(row).toEqual({
+        bulk: 'Y',
+        trfr: 'N',
+        othtype: 'W',
+        lot: 'N',
+        it_touch: 0,
+        it_west: 0,
+        other_rate: 0,
+        min_stk: 0,
+        avg_touch: 0,
+        avg_fine: 0,
+        avg_nwt: 0,
+        avg_rate: 0,
+        op_touch: 0,
+        op_fine: 0,
+        mrp_disc: 0,
+        tot_pcs: 0,
+        pcs_rate: 0,
+      });
+    } finally {
+      await exec(`DELETE FROM "ITEM_MAST" WHERE tenant_id=$1 AND "IT_CODE"='RGDEF'`, tenantId);
+    }
   });
 
   it("lists the company's items by name with the rights, combos and settings, and reads one", async () => {
@@ -490,5 +546,296 @@ type Cookie = string;
       otherTenant,
     );
     expect(other[0]!.n).toBe(1);
+  });
+
+  it('write set: create, reopen, unchanged save, edit, a copy under a new code, delete and a sentinel leave exactly the desktop rows (MS_ITEM.cs:3165-3355)', async () => {
+    const CODE = 'WSI1';
+    const COPY = 'WSI2';
+    // Sentinels with the same code: company 02 of this tenant (inside every snapshot below) and another tenant.
+    await exec(
+      `INSERT INTO "ITEM_MAST"(tenant_id,"CO_CODE","IT_CODE","IT_NAME") VALUES ($1,'02',$2,'COMPANY TWO'),($3,'01',$2,'OTHER TENANT TWO')`,
+      tenantId,
+      CODE,
+      otherTenant,
+    );
+    const otherBefore = await snapshotTenant(owner, otherTenant);
+    const baseline = await snapshotTenant(owner, tenantId);
+    const body = ring({
+      code: CODE,
+      name: 'write set item',
+      othRate: '150',
+      bagWt: '0.5',
+      othItmWtRemove: true,
+      lotStock: true,
+    });
+    // The DataRow of BtnSave_Click (:3225-3263). The company setting shows the wastage box and hides the lot-stock box, which
+    // a new item writes as N (CLEAR_DATA unchecks it). The four columns the real database does not have are the web's
+    // edition columns: the desktop names three of them from its cleared hidden boxes, and none names AC_MEMB_COM_PRC.
+    const named = {
+      CO_CODE: '01',
+      PR_CODE: 'RG',
+      GR_CODE: 'GLD',
+      IT_CODE: CODE,
+      IT_TYPE: 'G',
+      TAG_TYPE: 'G',
+      TRAD_TYPE: 'GO',
+      IT_NAME: 'WRITE SET ITEM',
+      SAFE_NAME: 'MAIN',
+      HSN_CODE: '7113',
+      UNIT_NAME: 'GM',
+      RATE_TYPE: '1',
+      STK_DISPLAY: 'N',
+      LBR_PRC: 12.5,
+      IT_LBR_RATE: 350,
+      CON_PRC: 1.2,
+      DISC_PRC: 2,
+      ITEM_RATE: 6123.45,
+      OTH_RATE: 150,
+      IT_BAG_WT: 0.5,
+      MAIN_USER: ADMIN,
+      UNICODE_NAME: '',
+      TAG_IDTL_COL: 'N',
+      AC_ITEM: '',
+      OTH_RATE_TYPE: 'P',
+      IT_GHT_PRC: 0.75,
+      OTH_DETL_POSTING: 'N',
+      OTH_ITM_WT_REMOVE: 'Y',
+      ITM_WITH_LOT_STK: 'N',
+      TAX_FREE_ITEM: 'N',
+      APP_ITEM: 'N',
+      EMP_COM_PRC: 0,
+      AC_MEMB_COM_PRC: 0,
+    };
+    const only = (rows: Row[], code: string) =>
+      rows.filter((r) => r.CO_CODE === '01' && r.IT_CODE === code);
+    try {
+      // Create: one ITEM_MAST row, complete, and nothing else.
+      const created = await writtenBy(owner, tenantId, async () => {
+        const response = await request(adminCookie, 'POST', '/masters/item-master', body);
+        expect(response.statusCode, response.body).toBe(201);
+      });
+      const post = auditRow(ADMIN, 'POST', '/masters/item-master', 201);
+      const put = auditRow(ADMIN, 'PUT', '/masters/item-master/:code', 200);
+      const del = auditRow(ADMIN, 'DELETE', '/masters/item-master/:code', 200);
+      expectWriteSet(created, tenantId, {
+        added: { ITEM_MAST: [desktopRow('ITEM_MAST', named)], audit_log: [post] },
+      });
+      const row = created.added.ITEM_MAST![0] as Row;
+
+      // Reopen: every saved box comes back.
+      const reopened = await request(adminCookie, 'GET', `/masters/item-master/${CODE}`);
+      expect(reopened.json()).toEqual({
+        code: CODE,
+        productCode: 'RG',
+        productName: 'RING',
+        groupCode: 'GLD',
+        groupName: 'GOLD 22K',
+        name: 'WRITE SET ITEM',
+        itType: 'G',
+        tagType: 'G',
+        tradeType: 'GO',
+        safe: 'MAIN',
+        hsn: '7113',
+        unit: 'GM',
+        rateType: '1',
+        stockDisplay: 'N',
+        othRateType: 'P',
+        lbrRate: 350,
+        lbrPrc: 12.5,
+        ghtPrc: 0.75,
+        conPrc: 1.2,
+        discPrc: 2,
+        itemRate: 6123.45,
+        othRate: 150,
+        bagWt: 0.5,
+        othItmWtRemove: true,
+        lotStock: false,
+        inStock: false,
+        version: expect.stringMatching(VERSION),
+      });
+
+      // Unchanged save: the row is updated in place with the values it holds, so not one row changes but the audit row.
+      const unchanged = await writtenBy(owner, tenantId, async () => {
+        const response = await request(adminCookie, 'PUT', `/masters/item-master/${CODE}`, {
+          ...body,
+          expectedVersion: reopened.json().version,
+        });
+        expect(response.statusCode, response.body).toBe(200);
+      });
+      expectWriteSet(unchanged, tenantId, { added: { audit_log: [put] } });
+
+      // Edit: only the edited boxes change.
+      const edited = await writtenBy(owner, tenantId, async () => {
+        const response = await request(adminCookie, 'PUT', `/masters/item-master/${CODE}`, {
+          ...body,
+          lbrPrc: '14',
+          hsn: '7114',
+          expectedVersion: await versionOf(CODE),
+        });
+        expect(response.statusCode, response.body).toBe(200);
+      });
+      const changes = { LBR_PRC: 14, HSN_CODE: '7114' };
+      expectWriteSet(edited, tenantId, {
+        removed: { ITEM_MAST: [row] },
+        added: { ITEM_MAST: [{ ...row, ...changes }], audit_log: [put] },
+      });
+
+      // A copy: DISPLAY_DATA reloads the opened item's MAIN_USER, Unicode name, Ac Item, the Y/N boxes and the employee
+      // commission (:2986-3040) and Save writes them under the new code (:3252-3263); the columns the DataRow leaves out
+      // (MIN_STK, the averages) are the table's defaults. The source holds a value in each.
+      await exec(
+        `UPDATE "ITEM_MAST" SET "MAIN_USER"='DESKUSER',"UNICODE_NAME"='રિંગ',"AC_ITEM"='AC1',"TAG_IDTL_COL"='Y',
+                "OTH_DETL_POSTING"='Y',"ITM_WITH_LOT_STK"='Y',"TAX_FREE_ITEM"='Y',"APP_ITEM"='Y',"EMP_COM_PRC"=2.5,
+                "MIN_STK"=5,"AVG_TOUCH"=91.6
+          WHERE tenant_id=$1 AND "CO_CODE"='01' AND "IT_CODE"=$2`,
+        tenantId,
+        CODE,
+      );
+      const source = { code: CODE, expectedVersion: await versionOf(CODE) };
+      const copyBody = {
+        ...body,
+        code: COPY,
+        name: 'write set copy',
+        lbrPrc: '14',
+        hsn: '7114',
+        copyOf: source,
+      };
+      const copied = await writtenBy(owner, tenantId, async () => {
+        const response = await request(adminCookie, 'POST', '/masters/item-master', copyBody);
+        expect(response.statusCode, response.body).toBe(201);
+      });
+      const copyNamed = {
+        ...named,
+        ...changes,
+        IT_CODE: COPY,
+        IT_NAME: 'WRITE SET COPY',
+        MAIN_USER: 'DESKUSER',
+        UNICODE_NAME: 'રિંગ',
+        AC_ITEM: 'AC1',
+        TAG_IDTL_COL: 'Y',
+        OTH_DETL_POSTING: 'Y',
+        ITM_WITH_LOT_STK: 'Y',
+        TAX_FREE_ITEM: 'Y',
+        APP_ITEM: 'Y',
+        EMP_COM_PRC: 2.5,
+      };
+      expectWriteSet(copied, tenantId, {
+        added: { ITEM_MAST: [desktopRow('ITEM_MAST', copyNamed)], audit_log: [post] },
+      });
+      const copyRow = copied.added.ITEM_MAST![0] as Row;
+
+      // A copy of an item changed since it was opened, of one that is gone, and one the clerk may not edit write nothing.
+      await exec(
+        `UPDATE "ITEM_MAST" SET "HSN_CODE"='7199' WHERE tenant_id=$1 AND "CO_CODE"='01' AND "IT_CODE"=$2`,
+        tenantId,
+        CODE,
+      );
+      const refused = await writtenBy(owner, tenantId, async () => {
+        for (const [cookie, copyOf, status] of [
+          [adminCookie, source, 409],
+          [adminCookie, { code: 'NOSUCH', expectedVersion: source.expectedVersion }, 409],
+          [clerkCookie, { code: CODE, expectedVersion: await versionOf(CODE) }, 403],
+        ] as const) {
+          const response = await request(cookie, 'POST', '/masters/item-master', {
+            ...copyBody,
+            code: 'WSI3',
+            name: 'WRITE SET THIRD',
+            copyOf,
+          });
+          expect(response.statusCode, response.body).toBe(status);
+        }
+      });
+      expectWriteSet(refused, tenantId, {
+        added: {
+          audit_log: [
+            auditRow(ADMIN, 'POST', '/masters/item-master', 409),
+            auditRow(ADMIN, 'POST', '/masters/item-master', 409),
+            auditRow(CLERK, 'POST', '/masters/item-master', 403),
+          ],
+        },
+      });
+
+      // Delete: the one row goes each time, nothing else.
+      const afterCopy = only(await rowsOf(owner, tenantId, 'ITEM_MAST'), CODE)[0]!;
+      const deletedSource = await writtenBy(owner, tenantId, async () => {
+        const response = await request(
+          adminCookie,
+          'DELETE',
+          `/masters/item-master/${CODE}?expectedVersion=${await versionOf(CODE)}`,
+        );
+        expect(response.statusCode, response.body).toBe(200);
+      });
+      expectWriteSet(deletedSource, tenantId, {
+        removed: { ITEM_MAST: [afterCopy] },
+        added: { audit_log: [del] },
+      });
+      const deletedCopy = await writtenBy(owner, tenantId, async () => {
+        const response = await request(
+          adminCookie,
+          'DELETE',
+          `/masters/item-master/${COPY}?expectedVersion=${await versionOf(COPY)}`,
+        );
+        expect(response.statusCode, response.body).toBe(200);
+      });
+      expectWriteSet(deletedCopy, tenantId, {
+        removed: { ITEM_MAST: [copyRow] },
+        added: { audit_log: [del] },
+      });
+
+      // Full reversal: only the nine audit rows of the nine requests remain; and the other tenant's item of the same
+      // code was never touched.
+      const reversal = diffTenant(baseline, await snapshotTenant(owner, tenantId));
+      expect(reversal.removed).toEqual({});
+      expect(Object.keys(reversal.added)).toEqual(['audit_log']);
+      expect(reversal.added.audit_log).toHaveLength(9);
+      expect(diffTenant(otherBefore, await snapshotTenant(owner, otherTenant))).toEqual({
+        added: {},
+        removed: {},
+      });
+
+      // The comparator fails on a writer that copies with a new item's values: the signed-in user for MAIN_USER and the
+      // default for the source's Tax Free box (the defect this scenario was written against).
+      const broken = structuredClone(copied);
+      Object.assign(broken.added.ITEM_MAST![0] as Row, { MAIN_USER: ADMIN, TAX_FREE_ITEM: 'N' });
+      expect(() =>
+        expectWriteSet(broken, tenantId, {
+          added: { ITEM_MAST: [desktopRow('ITEM_MAST', copyNamed)], audit_log: [post] },
+        }),
+      ).toThrow(/MAIN_USER is "itadmin", expected "DESKUSER"/);
+    } finally {
+      await exec(
+        `DELETE FROM "ITEM_MAST" WHERE tenant_id IN ($1,$2) AND "IT_CODE" IN ('WSI1','WSI2','WSI3')`,
+        tenantId,
+        otherTenant,
+      );
+    }
+  });
+
+  it('refuses a copy that names no opened item or no valid version, and writes nothing', async () => {
+    const before = await allItems();
+    const version = await versionOf('RGGLD');
+    const cases: Array<[unknown, string]> = [
+      ['RGGLD', 'copyOf needs the code of the opened item'],
+      [{ expectedVersion: version }, 'copyOf needs the code of the opened item'],
+      [
+        { code: 'RGGLD' },
+        'expectedVersion (the version returned when the voucher was opened) is required',
+      ],
+      [
+        { code: 'RGGLD', expectedVersion: 'not-a-version' },
+        'expectedVersion (the version returned when the voucher was opened) is required',
+      ],
+    ];
+    for (const [copyOf, message] of cases) {
+      const response = await request(
+        adminCookie,
+        'POST',
+        '/masters/item-master',
+        ring({ code: 'CHCPY', productCode: 'CH', name: 'CHAIN COPY', copyOf }),
+      );
+      expect(response.statusCode, JSON.stringify(copyOf)).toBe(400);
+      expect(response.json().message, JSON.stringify(copyOf)).toBe(message);
+    }
+    expect(await allItems()).toEqual(before);
   });
 });
