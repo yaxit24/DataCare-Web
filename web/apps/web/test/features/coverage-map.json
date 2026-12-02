@@ -147,17 +147,24 @@
     "cashBank": {
       "covers": [
         "web/apps/web/components/PaymentForm.tsx",
+        "web/apps/web/components/CashBankSaved.tsx",
+        "web/apps/web/lib/cashBankEntry.ts",
+        "web/apps/web/lib/cashBankPrint.ts",
         "web/apps/web/app/(app)/txn/receipt/page.tsx",
         "web/apps/web/app/(app)/txn/payment/page.tsx",
         "web/apps/api/src/modules/finance/finance.ts",
         "web/apps/api/src/modules/finance/cashBank.ts",
         "web/apps/api/src/modules/finance/cashBankLegs.ts",
+        "web/apps/api/src/modules/finance/cashBankLock.ts",
         "web/apps/api/src/modules/finance/financeVoucher.ts",
         "web/apps/api/src/modules/finance/legCodes.ts",
         "web/packages/core/src/cashGridTotals.ts",
         "web/apps/api/src/modules/finance/batchReceipt.ts",
         "web/apps/api/src/modules/finance/lifecycle.ts",
-        "web/apps/api/src/modules/vouchers/list.ts"
+        "web/apps/api/src/modules/vouchers/list.ts",
+        "web/apps/web/components/CashBankChequeBoxes.tsx",
+        "web/apps/web/lib/cashBankDelete.ts",
+        "web/apps/api/src/modules/ops/seedBookSlots.ts"
       ]
     },
     "contraEntry": {
@@ -338,7 +345,8 @@
         "web/apps/api/src/modules/masters/booksMaster.ts",
         "web/apps/api/src/modules/masters/bookTemplates.ts",
         "web/apps/api/src/routes/booksMaster.ts",
-        "web/apps/api/src/modules/ops/seedCompany.ts"
+        "web/apps/api/src/modules/ops/seedCompany.ts",
+        "web/apps/api/src/modules/ops/seedBookSlots.ts"
       ]
     },
     "productMaster": {
