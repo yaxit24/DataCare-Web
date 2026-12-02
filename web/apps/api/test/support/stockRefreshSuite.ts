@@ -375,7 +375,7 @@ export function stockRefreshSuite(T: string, OTHER: string): void {
       await seedSale();
       await exec(T, `UPDATE "MAIN_STOCK" SET "ENTRY_TIME"=NULL WHERE tenant_id=$1 AND "SR_NO"=3`);
       let [v] = await allVouchers('sales');
-      // The desktop copies the voucher's time (Ac_Stock.cs:115); the web writers leave it empty.
+      // The desktop copies the voucher's time (Ac_Stock.cs:115); an empty cell is what the web writers stored before B131.
       expect(v).toMatchObject({ status: 'minor' });
       // MAIN_STOCK.ENTRY_TIME is a date column in the web (a deviation from the desktop's datetime), so the date is compared.
       expect(v!.changed).toEqual([

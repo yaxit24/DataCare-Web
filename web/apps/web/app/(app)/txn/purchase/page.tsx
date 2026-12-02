@@ -17,7 +17,7 @@ import {
 } from '../../../../components/PurchaseVoucherHelps';
 import { UserRequestDialog } from '../../../../components/PurchaseUserRequest';
 import { userRequestOffered } from '../../../../lib/userRequestGate';
-import { LookupPicker } from '../../../../components/LookupPicker';
+import { LookupPicker, PartyPicker } from '../../../../components/LookupPicker';
 import { TenderPanel, type Tender } from '../../../../components/TenderPanel';
 import { VoucherChrome } from '../../../../components/VoucherChrome';
 import { VoucherList } from '../../../../components/VoucherList';
@@ -523,8 +523,7 @@ function PlainPurchasePage() {
               <div className="row">
                 <div className="field">
                   <label>Supplier (AC_CODE)</label>
-                  <LookupPicker
-                    entity="accounts"
+                  <PartyPicker
                     value={acCode}
                     onChange={setAcCode}
                     resolveTypedCode

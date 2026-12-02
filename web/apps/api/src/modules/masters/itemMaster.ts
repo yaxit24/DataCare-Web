@@ -1,5 +1,6 @@
 import { vbVal } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
+import { lookupRowLimit } from './lookup.js';
 import { insertRowTx } from '../posting/posting.js';
 import { DESKTOP_MESSAGES } from '../shared/desktopMessages.js';
 import { requiredVersion, versionOf } from '../vouchers/version.js';
@@ -258,7 +259,12 @@ export async function listItems(prisma: any, scope: ItemScope) {
 }
 
 /** tPrCode_KeyDown: a product code found in PRODUCT_MAST, else the products by name. */
-export async function itemProducts(prisma: any, scope: ItemScope, term: string, limit = 20) {
+export async function itemProducts(
+  prisma: any,
+  scope: ItemScope,
+  term: string,
+  limit: number | null = 20,
+) {
   const t = text(term);
   const rows: any[] = await withTxBudget(prisma, scope.tenantId, 'read', (tx: any) =>
     tx.$queryRawUnsafe(
@@ -270,14 +276,19 @@ export async function itemProducts(prisma: any, scope: ItemScope, term: string, 
       t.toUpperCase(),
       `${t}%`,
       `%${t}%`,
-      Math.min(Math.max(Number(limit) || 20, 1), 50),
+      lookupRowLimit(limit),
     ),
   );
   return rows.map((r) => ({ code: text(r.PR_CODE), name: text(r.PR_NAME) }));
 }
 
 /** tGrCode_KeyDown: a group code found in GROUP_MAST, else the groups by name with their type and trade type. */
-export async function itemGroups(prisma: any, scope: ItemScope, term: string, limit = 20) {
+export async function itemGroups(
+  prisma: any,
+  scope: ItemScope,
+  term: string,
+  limit: number | null = 20,
+) {
   const t = text(term);
   const rows: any[] = await withTxBudget(prisma, scope.tenantId, 'read', (tx: any) =>
     tx.$queryRawUnsafe(
@@ -289,7 +300,7 @@ export async function itemGroups(prisma: any, scope: ItemScope, term: string, li
       t.toUpperCase(),
       `${t}%`,
       `%${t}%`,
-      Math.min(Math.max(Number(limit) || 20, 1), 50),
+      lookupRowLimit(limit),
     ),
   );
   return rows.map((r) => ({

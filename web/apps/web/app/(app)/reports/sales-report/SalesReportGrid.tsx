@@ -42,8 +42,9 @@ export function buildLines(report: SalesResult): DisplayLine[] {
   };
   for (let index = 0; index < report.groups.length; index += 1) {
     const group = report.groups[index]!;
-    const level = subtotalOf.get(group.depth);
-    if (!level) continue;
+    const declared = subtotalOf.get(group.depth);
+    if (!declared) continue;
+    const level = { ...declared, subtotal: group.subtotal ?? declared.subtotal };
     const isLeaf = group.depth === report.groupLevels.length - 1;
     const label = `${'  '.repeat(group.depth)}${group.label}`;
     if (level.subtotal === 'header') lines.push(totalLine(label, group.totals));
@@ -51,7 +52,7 @@ export function buildLines(report: SalesResult): DisplayLine[] {
     if (isLeaf) {
       flush(pathKey(group.groupPath));
       if (level.subtotal === 'footer')
-        lines.push(totalLine(level.subtotalCaption ?? 'Total', group.totals));
+        lines.push(totalLine(group.caption ?? level.subtotalCaption ?? 'Total', group.totals));
     }
     const next = report.groups[index + 1];
     for (let depth = group.depth - 1; depth >= 0; depth -= 1) {
@@ -61,7 +62,10 @@ export function buildLines(report: SalesResult): DisplayLine[] {
       const outerGroup = [...report.groups.slice(0, index + 1)]
         .reverse()
         .find((g) => g.depth === depth);
-      if (outerGroup) lines.push(totalLine(outer.subtotalCaption ?? 'Total', outerGroup.totals));
+      if (outerGroup && outerGroup.subtotal !== 'none')
+        lines.push(
+          totalLine(outerGroup.caption ?? outer.subtotalCaption ?? 'Total', outerGroup.totals),
+        );
     }
   }
   flush(null);
@@ -130,51 +134,64 @@ export function openPrintPreview(report: SalesResult): void {
 export function SalesReportGrid({
   report,
   onZoom,
+  onPrintBill,
 }: {
   report: SalesResult;
   onZoom: (voucherKey: string) => void;
+  /** A bill-print row: open its voucher print (`print` is the API path the server built). */
+  onPrintBill: (print: string) => void;
 }) {
   const lines = buildLines(report);
   const { foot } = reportTable(report);
+  const printOf = new Map((report.bills ?? []).map((bill) => [bill.voucherKey, bill.print]));
+  const zoomable = (line: DisplayLine) => (report.zoom && line.voucherKey ? line.voucherKey : null);
   return (
     <div className="panel" style={{ overflow: 'auto' }}>
       <h2 style={{ marginTop: 0 }}>{report.title}</h2>
-      <table className="grid">
+      <table className="grid rp-grid">
         <thead>
           <tr>
             <th>Band</th>
             {report.columns.map((column) => (
               <th key={column.key}>{column.caption}</th>
             ))}
+            {report.bills && <th>Print</th>}
           </tr>
         </thead>
         <tbody>
-          {lines.map((line, index) => (
-            <tr
-              key={`${line.kind}-${index}`}
-              className={line.kind}
-              tabIndex={line.voucherKey ? 0 : undefined}
-              title={
-                line.voucherKey ? 'Double-click or press Enter to open the voucher' : undefined
-              }
-              onDoubleClick={() => line.voucherKey && onZoom(line.voucherKey)}
-              onKeyDown={(event) => {
-                if (
-                  event.key === 'Enter' &&
-                  line.voucherKey &&
-                  event.target === event.currentTarget
-                ) {
-                  event.preventDefault();
-                  onZoom(line.voucherKey);
-                }
-              }}
-            >
-              <td>{line.label ?? line.level ?? ''}</td>
-              {report.columns.map((column) => (
-                <td key={column.key}>{line.cells[column.key] ?? ''}</td>
-              ))}
-            </tr>
-          ))}
+          {lines.map((line, index) => {
+            const zoomKey = zoomable(line);
+            const print = line.voucherKey ? printOf.get(line.voucherKey) : undefined;
+            return (
+              <tr
+                key={`${line.kind}-${index}`}
+                className={`rp-line rp-${line.kind}`}
+                tabIndex={zoomKey ? 0 : undefined}
+                title={zoomKey ? 'Double-click or press Enter to open the voucher' : undefined}
+                onDoubleClick={() => zoomKey && onZoom(zoomKey)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' && zoomKey && event.target === event.currentTarget) {
+                    event.preventDefault();
+                    onZoom(zoomKey);
+                  }
+                }}
+              >
+                <td>{line.label ?? line.level ?? ''}</td>
+                {report.columns.map((column) => (
+                  <td key={column.key}>{line.cells[column.key] ?? ''}</td>
+                ))}
+                {report.bills && (
+                  <td>
+                    {print && (
+                      <button type="button" className="ghost" onClick={() => onPrintBill(print)}>
+                        Print
+                      </button>
+                    )}
+                  </td>
+                )}
+              </tr>
+            );
+          })}
         </tbody>
         {foot.length > 0 && (
           <tfoot>

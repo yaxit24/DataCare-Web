@@ -1,6 +1,7 @@
 export {
   PRECISION,
   round,
+  sumRounded,
   roundHalfEven,
   dotNetRoundDouble,
   fineWeight,
@@ -382,3 +383,4 @@ export type {
   SaleLineLabourMode,
   SaleGridLabourCells,
 } from './saleLine.js';
+export * from './tagStone.js';

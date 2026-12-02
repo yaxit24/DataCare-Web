@@ -3,7 +3,7 @@
 import type { Dispatch, KeyboardEvent, SetStateAction } from 'react';
 import { ExtendedBodyCells, ExtendedHeaderCells, GridModeToggle } from './ExtendedGrid';
 import { useRoundingPolicy } from './BusinessScope';
-import { LookupPicker } from './LookupPicker';
+import { ItemPicker, LookupPicker } from './LookupPicker';
 import { companyFlag, companySetting, useCompanySettingsState } from '../lib/companySettings';
 import {
   billTotals,
@@ -568,8 +568,7 @@ export function PurchaseLineGrid({
             return (
               <tr key={i}>
                 <td>
-                  <LookupPicker
-                    entity="items"
+                  <ItemPicker
                     value={l.itCode}
                     onChange={(v) => setLine(i, 'itCode', v)}
                     style={{ width: 80 }}

@@ -1,5 +1,7 @@
 import type { RpAllFilters, RpAllSessionScope } from './filters.js';
+import { bookTypePredicate } from './dataType.js';
 import type { SalesFilterKey, SalesQueryShape } from './salesLayouts.js';
+import { buildSalesMoreQuery } from './salesMoreQuery.js';
 
 /**
  * Read-only SQL for the Sales branch of RP_ALL.
@@ -148,12 +150,17 @@ const subJoin = (table: 'SL_IDTL' | 'BAR_IDTL') =>
 const select = (columns: readonly [string, string][]) =>
   columns.map(([alias, expr]) => `${expr} AS "${alias}"`).join(',\n       ');
 
+type RegisterShape = Extract<SalesQueryShape, { lines: unknown }>;
+const isMoreShape = (shape: SalesQueryShape): shape is Exclude<SalesQueryShape, RegisterShape> =>
+  shape.from !== 'header' && shape.from !== 'detail';
+
 /**
  * Build the parameterised query. `applied` decides which of the request's filters become predicates; a
  * filter the mode's handler does not append is left out exactly as the desktop leaves it out.
  */
 export function buildSalesQuery(input: SalesQueryArgs): SqlQuery {
   const { shape, scope, filters, applied } = input;
+  if (isMoreShape(shape)) return buildSalesMoreQuery({ shape, scope, filters, applied });
   const values: unknown[] = [];
   const p = (value: unknown, cast = '') => {
     values.push(value);
@@ -186,6 +193,9 @@ export function buildSalesQuery(input: SalesQueryArgs): SqlQuery {
   if (has('prCode')) where.push(`im."PR_CODE" = ${p(filters.prCode)}`);
   if (has('grCode')) where.push(`im."GR_CODE" = ${p(filters.grCode)}`);
   if (has('itemType')) where.push(`im."IT_TYPE" = ${p(filters.itemType)}`);
+  // {BOOK_DATA.DATA_TYPE} of the bill's book when the session type is A or B (RP_ALL.cs:7653-7660, B10).
+  const dataType = bookTypePredicate(scope.dataType, h);
+  if (dataType) where.push(dataType);
 
   const columns: [string, string][] = [];
   const joins: string[] = [];

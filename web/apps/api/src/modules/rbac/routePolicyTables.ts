@@ -1,0 +1,33 @@
+import { GST_CASH_BANK_FORM_ROUTES } from './routePolicyGstCashBank.js';
+import { WHOLESALE_FORM_ROUTES } from './routePolicyWholesale.js';
+
+/**
+ * Form routes kept out of routePolicy.ts, which is at its size cap, grouped by the table they were extracted into.
+ * routePolicy registers every entry with its own `route()`, so each path is still checked for a known form and for
+ * duplicates there; a form may appear in several tables.
+ */
+
+/** WP-R1: the Ledger Report's form defaults and voucher zoom, and the Tag Stock data checks (G56). */
+const REPORT_FORM_ROUTES: ReadonlyArray<readonly [string, readonly string[]]> = [
+  [
+    'Reports/Account Ledger',
+    [
+      // The form defaults (RP_LEDR.cs:4595-4596: From = the year opening, To = today) and the voucher zoom of a
+      // Detail / Voucher Summary row (RP_LEDR.cs:10624-11119).
+      'GET /reports/account-ledger/defaults',
+      'GET /reports/account-ledger/zoom',
+    ],
+  ],
+  [
+    // Zero Tag Id and Tag Less 2 Time, the two data checks of the form's difference panel (RP_TAG.cs:10169, :3154).
+    'Reports/Tag-Stock Report',
+    ['GET /reports/tag-stock/checks'],
+  ],
+];
+
+export const EXTRA_FORM_ROUTES: ReadonlyArray<readonly [string, readonly string[]]> = [
+  ...WHOLESALE_FORM_ROUTES,
+  ...REPORT_FORM_ROUTES,
+  // WP-R3: the Cash Bank report (B02) and the Gst Report with its statutory prints (G57).
+  ...GST_CASH_BANK_FORM_ROUTES,
+];

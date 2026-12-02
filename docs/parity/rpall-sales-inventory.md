@@ -156,6 +156,12 @@ objects verbatim; a caption marked *(field)* has no text object and is named aft
 
 They become further Sales adapter variants on the same engine; none needs an engine change.
 
+**WP-R2 (1 December 2026) serves all seven** (`rpAll/salesMoreLayouts.ts`, `rpAll/salesMoreQuery.ts`): the four
+staging buttons read the rows the desktop would stage, without writing `RATE_CUT_ISU_REC`; Counter Sales reads
+`MAIN_STOCK`; the bill buttons list the vouchers and print each with its voucher print. §6.4 (City/Area/State on
+templates without `AC_MAST`) and §6.5 (session data type) are now applied, not refused. The deliberate differences
+are recorded in `docs/handbook/web/desktop-adaptations.md` (RP_ALL reports).
+
 ## 6. Ambiguities and deliberate differences (reported, not guessed)
 
 1. **Running-total evaluation group is not in the extracted XML.** SaleReport, SaleRtnReport and EmpSaleReport total

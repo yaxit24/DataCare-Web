@@ -84,6 +84,13 @@ export interface TagOpeningSetup {
   hideKarigarTouch: boolean;
   autoSave: boolean;
   autoRowPrint: boolean;
+  /** CO_SET.LBR_TYPE, blank = 'G' (MS_OPNCOMP.cs:664, :733-736): a new row's labour type (TR_TAG_OPBL.cs:8174). */
+  lbrType: string;
+  /** CO_SET_NEW.LBR_WITH_GHT, blank = 'Y' (MS_OPNCOMP.cs:1006, :1224-1227): N-type labour on net + ghat (:6947). */
+  lbrWithGht: boolean;
+  /** CO_MAST.METAL_TYPE, blank = 'G' (MS_OPNCOMP.cs:481-485): the Item Type combo opens on Gold for G, else Silver
+   *  (TR_TAG_OPBL.cs:10140-10147). */
+  metalType: 'G' | 'S';
   /** COL_MAST rows of the two grids (BOOK_NAME 'TAG_DETL' and 'TAG_IDTL', DC_Main.cs:1688). */
   columns: Record<'TAG_DETL' | 'TAG_IDTL', TagOpeningColumnSetting[]>;
 }
@@ -103,16 +110,32 @@ async function tagOpeningSwitchesTx(
   hideKarigarTouch: boolean;
   autoSave: boolean;
   autoRowPrint: boolean;
+  lbrType: string;
+  lbrWithGht: boolean;
+  metalType: 'G' | 'S';
 }> {
   const behavior = await resolveSettingsBehaviorTx(tx, scope);
   const rows: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
-    `SELECT "USER_KR_TOUCH_HIDE","TAG_VCH_AUTO_SAVE","TAG_AUTO_PRINT" FROM "CO_SET_NEW"
+    `SELECT "USER_KR_TOUCH_HIDE","TAG_VCH_AUTO_SAVE","TAG_AUTO_PRINT","LBR_WITH_GHT" FROM "CO_SET_NEW"
        WHERE tenant_id=$1 AND "CO_CODE"=$2 LIMIT 1`,
     scope.tenantId,
     scope.coCode,
   );
   const row = rows[0] ?? {};
+  const coSet: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
+    `SELECT "LBR_TYPE" FROM "CO_SET" WHERE tenant_id=$1 AND "CO_CODE"=$2 ORDER BY row_id LIMIT 1`,
+    scope.tenantId,
+    scope.coCode,
+  );
+  const company: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
+    `SELECT "METAL_TYPE" FROM "CO_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 LIMIT 1`,
+    scope.tenantId,
+    scope.coCode,
+  );
   return {
+    metalType: (text(company[0]?.METAL_TYPE).toUpperCase() || 'G') === 'G' ? 'G' : 'S',
+    lbrType: text(coSet[0]?.LBR_TYPE).toUpperCase() || 'G',
+    lbrWithGht: text(row.LBR_WITH_GHT).toUpperCase() !== 'N',
     qr: behavior.qrCodeGeneration,
     hideKarigarTouch: flag(row.USER_KR_TOUCH_HIDE),
     autoSave: flag(row.TAG_VCH_AUTO_SAVE),
@@ -166,6 +189,9 @@ export async function tagOpeningSetup(
       hideKarigarTouch: switches.hideKarigarTouch && !isAdmin,
       autoSave: switches.autoSave,
       autoRowPrint: switches.autoRowPrint,
+      lbrType: switches.lbrType,
+      lbrWithGht: switches.lbrWithGht,
+      metalType: switches.metalType,
       columns: {
         TAG_DETL: await columnSettingsTx(tx, scope, 'TAG_DETL'),
         TAG_IDTL: await columnSettingsTx(tx, scope, 'TAG_IDTL'),

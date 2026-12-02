@@ -8,7 +8,7 @@ source of truth — if they differ, the plan wins.
 | Branch | `agent/wp-t4f-mac-follow-up-of-merged-wp-t4-tour-sale` (own worktree, from `origin/main`) |
 | Port slot | 33 — `PARITY_TEST_PORT=55930`, `PARITY_API_PORT=55931`, `PARITY_WEB_PORT=55932`, `PARITY_TEST_PROJECT=wp-t4f` |
 | Depends on | WP-A2 and WP-X1 merged (adopt the shared shell and save guards) ([`ORDER.md`](ORDER.md)) |
-| Files you own | `modules/sales/rateCut.ts` (links condition), `modules/sales/wholesaleLinks.ts` |
+| Files you own | `modules/sales/rateCut.ts` (links condition), `modules/sales/wholesaleLinks.ts`, `modules/sales/rateCutBookingDrawDown.ts` (the employee-issue exemption), `routes/wholesaleSaleLinks.ts` (quotation import); for U221, the Wh Sales screen files WP-T4 owned: `components/WholesaleVoucherForm.tsx`, `components/useWholesalePartyNav.ts`, `test/features/modules/wholesaleSale*.mjs`; and the walk-in flag in `modules/masters/lookup.ts` with `walkInParty.ts` (additive; no other open pull request has these files) |
 | Closes | B129, U221 |
 
 ## Context (read once)

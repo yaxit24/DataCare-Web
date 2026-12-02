@@ -7,6 +7,9 @@ import {
   type RpAllResult,
 } from '../modules/reports/rpAll/index.js';
 import { exportCsv, exportTable, exportXlsxColumns } from '../modules/reports/rpAll/exportRows.js';
+import { rpAllReportHtml } from '../modules/reports/rpAll/reportHtml.js';
+import { pdfRenderFailure, PlaywrightPdfRenderer, renderToPdf } from '../modules/reports/render.js';
+import type { PdfRenderer } from '../modules/reports/render.js';
 import { renderXlsx } from '../modules/reports/xlsx.js';
 
 /**
@@ -18,6 +21,8 @@ import { renderXlsx } from '../modules/reports/xlsx.js';
  *   GET /reports/sales-report/books        the Select Book panel's list (RP_ALL.cs:11421 BookMast)
  *   GET /reports/sales-report/export.csv   the same dataset, every row, as CSV  (Print right)
  *   GET /reports/sales-report/export.xlsx  the same dataset as Excel             (Print right)
+ *   GET /reports/sales-report/export.pdf   the same dataset as PDF               (Print right, G54)
+ *   GET /reports/order-report[/export.csv|.xlsx|.pdf]  the Order Report caption, the same way
  *
  * Company, location and year come from the session; the query may only narrow them (filters.ts). Rights are
  * the "Sales Report" caption's (routePolicy.ts → formCatalog alias), refused by the API, not only hidden.
@@ -38,7 +43,11 @@ export interface RpAllRouteHelpers {
     fromDate?: string;
     toDate?: string;
     filters?: unknown;
+    /** The session's data type (txn.ts readScope: `sess(req).dataType`). */
+    dataType?: string;
   };
+  /** Renders server-built report HTML to PDF (tests inject a fake). */
+  pdfRenderer?: PdfRenderer;
 }
 
 export function registerRpAllReportRoutes(app: FastifyInstance, h: RpAllRouteHelpers): void {
@@ -51,6 +60,8 @@ export function registerRpAllReportRoutes(app: FastifyInstance, h: RpAllRouteHel
       coCode: s.coCode,
       lcCode: s.lcCode ?? '',
       coYear: s.coYear ?? '',
+      // The server session's data type (B10); a query value never reaches here (rpAll/dataType.ts).
+      dataType: s.dataType,
     };
   };
   const build = (branch: 'sales' | 'order', req: FastifyRequest): Promise<RpAllResult> => {
@@ -132,6 +143,38 @@ export function registerRpAllReportRoutes(app: FastifyInstance, h: RpAllRouteHel
       throw error;
     }
   });
+
+  /**
+   * G54: the Sales Report and Order Report print as PDF from the same result as the screen (exportRows.ts), the
+   * web form of the desktop's Crystal preview (RP_ALL.cs:7668-7677 Cr.Action = -1 / ShowReportPreview, D8).
+   */
+  const pdf = (branch: 'sales' | 'order') => async (req: FastifyRequest, reply: FastifyReply) => {
+    if (!guard(req, reply, 'print')) return;
+    let result: RpAllResult;
+    try {
+      result = await build(branch, req);
+    } catch (error) {
+      if (fail(reply, error)) return reply;
+      throw error;
+    }
+    let out: Buffer;
+    try {
+      out = await renderToPdf(
+        rpAllReportHtml(result, exportTable(result)),
+        h.pdfRenderer ?? new PlaywrightPdfRenderer(),
+      );
+    } catch (error) {
+      const failure = pdfRenderFailure(error);
+      if (failure.retryAfter) reply.header('Retry-After', String(failure.retryAfter));
+      return reply.code(failure.status).send(failure.body);
+    }
+    return reply
+      .header('content-type', 'application/pdf')
+      .header('content-disposition', `inline; filename="${fileName(result)}.pdf"`)
+      .send(out);
+  };
+  app.get('/reports/sales-report/export.pdf', auth as any, pdf('sales'));
+  app.get('/reports/order-report/export.pdf', auth as any, pdf('order'));
 
   app.get('/reports/order-report/export.csv', auth as any, async (req, reply) => {
     if (!guard(req, reply, 'print')) return;

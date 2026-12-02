@@ -19,7 +19,7 @@ import type { RpAllRouteHelpers } from './rpAllReport.js';
  *
  *   GET /reports/purchase-report              mode=report|register|item|bill|party|group|party-summary,
  *                                             fromDate, toDate, selectors
- *   GET /reports/purchase-report/options      City and Area drop-down values
+ *   GET /reports/purchase-report/options      City and Area drop-down values, the year's opening date
  *   GET /reports/purchase-report/export.csv   the same dataset, every row, as CSV    (Print right)
  *   GET /reports/purchase-report/export.xlsx  the same dataset as Excel               (Print right)
  *   GET /reports/purchase-report/export.pdf   the same dataset as PDF                 (Print right)
@@ -38,7 +38,14 @@ export function registerPurchaseReportRoutes(
     const s = readScope(req);
     return purchaseReport(
       prisma,
-      { tenantId: s.tenantId, coCode: s.coCode, lcCode: s.lcCode ?? '', coYear: s.coYear ?? '' },
+      {
+        tenantId: s.tenantId,
+        coCode: s.coCode,
+        lcCode: s.lcCode ?? '',
+        coYear: s.coYear ?? '',
+        // The server session's data type (B10, rpAll/dataType.ts).
+        dataType: s.dataType,
+      },
       (req.query ?? {}) as Record<string, unknown>,
     );
   };
@@ -76,7 +83,7 @@ export function registerPurchaseReportRoutes(
 
   app.get('/reports/purchase-report/options', auth as any, async (req, reply) => {
     const s = readScope(req);
-    return reply.send(await purchaseReportOptions(prisma, s.tenantId, s.coCode));
+    return reply.send(await purchaseReportOptions(prisma, s.tenantId, s.coCode, s.coYear ?? ''));
   });
 
   app.get(

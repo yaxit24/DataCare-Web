@@ -40,9 +40,8 @@ import {
  */
 
 /**
- * The named system accounts a provisioned web company carries (seedCompany.ts SYSTEM_ACCOUNTS). Lite_AcMast's delete of
- * `AC_CODE >= '00101'` keeps them, as the desktop keeps its installer accounts 00001-00100. dataImport.db.test.ts checks
- * that every account a fresh company is provisioned with is in this list.
+ * The named system accounts a provisioned web company carries (seedCompany.ts SYSTEM_ACCOUNTS); Lite_AcMast's delete of
+ * `AC_CODE >= '00101'` keeps them, and dataImport.db.test.ts fails for a seeded account missing here (BANKCHRG: B117).
  */
 export const SYSTEM_ACCOUNT_CODES: readonly string[] = Object.freeze([
   'WALKIN',
@@ -79,6 +78,7 @@ export const SYSTEM_ACCOUNT_CODES: readonly string[] = Object.freeze([
   'FINEKSR',
   'DISCOUNT',
   'BRANCH',
+  'BANKCHRG',
 ]);
 
 export const DATA_IMPORT_MESSAGES = {

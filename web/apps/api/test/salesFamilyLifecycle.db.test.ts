@@ -532,8 +532,8 @@ databaseDescribe('database-backed sales-family voucher lifecycles', () => {
       const vch = String(voucherNo).padStart(5, '0');
       const [row] = (await owner.$queryRawUnsafe(
         `SELECT d."ITM_FINE"::float fine,d."ITM_AMT"::float item,d."LBR_AMT"::float labour,
-                d."NET_AMT"::float line_net,h."NET_AMT"::float net,h."TAX_AMT"::float tax,
-                h."TOT_AMT"::float total,s."ITM_AMT"::float stock_item,s."NET_AMT"::float stock_net,
+                d."NET_AMT"::float line_net,h."RTN_NET_AMT"::float net,h."TAX_AMT"::float tax,
+                h."RTN_TOT_AMT"::float total,s."ITM_AMT"::float stock_item,s."NET_AMT"::float stock_net,
                 (SELECT coalesce(sum(x."TAX_AMT"),0)::float FROM "TAX_DATA" x
                   WHERE x.tenant_id=$1 AND x."CO_BOOK"='SRT' AND x."VCH_NO"=$2) tax_rows,
                 (SELECT coalesce(sum(x."DR_AMT"),0)::float FROM "ROJ_MEL_DATA" x

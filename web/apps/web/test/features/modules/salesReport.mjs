@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { inflateRawSync } from 'node:zlib';
 import { randomUUID } from 'node:crypto';
 import { salesScreen } from './salesInvoice.mjs';
+import { assertGridAligned } from './gridAlignment.mjs';
 
 /** Frozen WP-11 browser contracts. No application report implementation is imported.
  * Template expectations: docs/parity/rpall-sales-inventory.md §4 and §6.2.
@@ -76,8 +77,6 @@ const BUTTONS = [
   'Labour Work',
 ];
 const pending = {
-  return:
-    'G246: Sales Return writer leaves RTN_NET_AMT zero; inventory §6.9. T07/T18 return variants remain blocked.',
   print: 'MISSING: SalesRtnA4Print template; return-bill output remains blocked (inventory §5).',
 };
 /** Today in the shop, the date the screens and the API default to (fixtures/businessClock.mjs). */
@@ -108,7 +107,7 @@ async function setField(page, label, value) {
     await input.press('Tab');
   }
 }
-async function runReport(page, caption = 'Sales Report', answer = false) {
+async function runReport(page, caption = 'Sales Report', answer = false, template = undefined) {
   // RP_ALL.cs:7584 {{if ((int)Interaction.MsgBox((object)"Sales Return (Creditnote) Report", (MsgBoxStyle)260, (object)DC_Main.MsgTitle) == 6)}}
   // RP_ALL.cs:11749 {{if ((int)Interaction.MsgBox((object)"Only Item Sales With Order", (MsgBoxStyle)4, (object)DC_Main.MsgTitle) == 6)}}
   const prompt =
@@ -139,7 +138,7 @@ async function runReport(page, caption = 'Sales Report', answer = false) {
     assert.equal(response.status(), 200, 'report request succeeds');
     if (needsPrompt) assert.ok(message?.includes(prompt), `expected prompt: ${prompt}`);
     const result = await response.json();
-    assert.equal(result.template, MODES.find(([name]) => name === caption)[1]);
+    assert.equal(result.template, template ?? MODES.find(([name]) => name === caption)[1]);
     await page.locator('table').first().waitFor();
     return { result, query: new URL(response.url()).search };
   } finally {
@@ -629,8 +628,9 @@ const exercises = {
     };
     await walk(['From Date', 'To Date', 'Book', 'Pr Code', 'City', 'Area', 'Item Type']);
     await walk(['Gr Code', 'Party Code', 'City']);
-    const accesskey = await button(page, 'Sales Report').getAttribute('accesskey');
-    assert.ok(accesskey, 'Sales Report access key');
+    // U127: the caption's underlined letter is its mnemonic; Alt+S from a selector clicks the first &S button.
+    const accesskey = await button(page, 'Sales Report').getAttribute('data-report-key');
+    assert.equal(accesskey, 'S', 'Sales Report access key');
     const response = page.waitForResponse((r) => new URL(r.url()).pathname === `/api${ROUTE}`);
     page.once('dialog', (d) => d.dismiss());
     await page.keyboard.press(`Alt+${accesskey}`);
@@ -741,11 +741,53 @@ async function lifecycle(ctx, reconcile) {
       ledger: await salesScreen.ledger(ctx, no),
     };
     assert.deepEqual(remaining, { header: [], lines: [], ledger: [] });
-    // Preserve the unresolved branch in coverage without preventing the sale lifecycle from running.
+    // B04: a Sales Return of the same customer is listed only when the operator answers Yes to the return prompt
+    // (RP_ALL.cs:7584), selected by RTN_NET_AMT <> 0 with @ItmAmt = RTN_NET_AMT and @VchAmt = RTN_TOT_AMT
+    // (SaleRtnReport). Line GLD22 net 2 x 6,000 = 12,000 + labour 100 = 12,100 (TR_SALE_RTN.cs:4955, whole rupees);
+    // tax round(12,100 x 3%) = 363 (:16402); total round(12,463) = 12,463 (:16405).
+    const posted = await page.request.post('/api/sales-returns?coBook=SRT', {
+      data: {
+        acCode: code,
+        acName: 'WP11 SNAPSHOT',
+        vchDate: today(),
+        taxRatePct: 3,
+        interState: false,
+        lines: [LINES[0]],
+      },
+    });
+    assert.equal(posted.status(), 201, await posted.text());
+    const rtnNo = String((await posted.json()).vchNo).padStart(5, '0');
+    const rtn = { no: rtnNo, book: 'SRT' };
+    try {
+      await openReport(page);
+      await scoped(page, code);
+      const saleOnly = (await runReport(page, 'Sales Report', false)).result;
+      assertIds(saleOnly, []);
+      await openReport(page);
+      await scoped(page, code);
+      const returns = (await runReport(page, 'Sales Report', true, 'SaleRtnReport')).result;
+      assertIds(returns, [rtn]);
+      near(returns.totals.itmAmt, 12100, 'return item amount (RTN_NET_AMT)');
+      near(returns.totals.taxAmt, 363, 'return tax');
+      near(returns.totals.vchAmt, 12463, 'return voucher amount (RTN_TOT_AMT)');
+      observations.push({ saleOnly: ids(saleOnly), returns: ids(returns), totals: returns.totals });
+    } finally {
+      const base = `/api/sales-returns/${rtnNo}?coBook=SRT`;
+      const read = await page.request.get(base);
+      if (read.status() === 200) {
+        const { version } = await read.json();
+        const gone = await page.request.delete(
+          `${base}&expectedVersion=${encodeURIComponent(version)}`,
+        );
+        assert.equal(gone.status(), 200, 'cleanup deletes the return');
+      }
+    }
     return {
-      status: 'blocked',
-      observation: `Sale create/edit/delete executed. ${pending.return}`,
-      expected: { sale: 'create/edit/delete reconcile', return: pending.return },
+      observation: `Sale create/edit/delete executed; return ${rtnNo} listed only under the return prompt`,
+      expected: {
+        sale: 'create/edit/delete reconcile',
+        return: { itmAmt: 12100, taxAmt: 363, vchAmt: 12463 },
+      },
       database: { observations, remaining },
       downstream: { empty },
     };
@@ -935,6 +977,180 @@ function readXlsx(buffer) {
   return sheets;
 }
 
+// G53 (WP-R2): the seven further PanelSale buttons, their templates and prompts (salesMoreLayouts.ts).
+const MORE_MODES = [
+  ['Sales Bill', null, 'Sales Return (Creditnote) Report'],
+  ['Wh Sales', 'WhSalesIsuRec', null],
+  ['Cash/Bank Bill', null, null],
+  ['Wh Summ', 'WhSalesSumm', 'Wh Sales Bill Print'],
+  ['Emp  WhSales', 'WhSalesEmp', null],
+  ['Counter Sales', 'CounterSale', null],
+  ['Labour Work', 'LbrWorkRpt', null],
+];
+/** Run a further button: answer its prompt if it has one, return the API result. */
+async function runMore(page, caption, answer = false) {
+  const [, template, prompt] = MORE_MODES.find(([name]) => name === caption);
+  const responsePromise = page.waitForResponse(
+    (r) => new URL(r.url()).pathname === `/api${ROUTE}` && r.request().method() === 'GET',
+  );
+  await button(page, caption).click();
+  if (prompt) {
+    const dialog = page.getByRole('dialog').filter({ hasText: prompt });
+    await dialog.waitFor();
+    await dialog.getByRole('button', { name: answer ? 'Yes' : 'No', exact: true }).click();
+  }
+  const response = await responsePromise;
+  assert.equal(response.status(), 200, `${caption} runs`);
+  const result = await response.json();
+  // A Yes to "Wh Sales Bill Print" prints the bills, whose template is the PRINT_MAST file (RP_ALL.cs:11020-11059).
+  if (template && !(answer && caption === 'Wh Summ')) assert.equal(result.template, template);
+  await page.locator('table').first().waitFor();
+  return { result, query: new URL(response.url()).searchParams };
+}
+Object.assign(exercises, {
+  async 'actions.further-buttons'(ctx) {
+    return withFixture(ctx, async (page, { code, create }) => {
+      await page.setViewportSize({ width: 1366, height: 768 });
+      const sale = await create({ lines: [LINES[0]] });
+      await scoped(page, code);
+      const seen = {};
+      // RP_ALL.cs:9053 Sales Bill asks "Sales Return (Creditnote) Report" (default Yes); No lists the bills.
+      const bill = await runMore(page, 'Sales Bill', false);
+      assert.deepEqual(
+        bill.result.bills.map((b) => b.voucherKey.split('|').slice(2, 4).join('|')),
+        [`${sale.book}|${sale.no}`],
+      );
+      const [popup] = await Promise.all([
+        page.waitForEvent('popup'),
+        page
+          .locator('table.grid tbody tr')
+          .getByRole('button', { name: 'Print', exact: true })
+          .first()
+          .click(),
+      ]);
+      await popup.waitForLoadState();
+      await popup.waitForURL(/\/api\/sales\/\d+\/print\?/);
+      const billHtml = await popup.content();
+      assert.doesNotMatch(billHtml, /"error"/, 'the bill print opens, not a refusal');
+      assert.match(billHtml, /ACCOUNT COPY/, 'the N print path copy text (RP_ALL.cs:9118)');
+      await popup.close();
+      seen['Sales Bill'] = bill.result.template;
+      // A real Sales Return of the fixture party, through the Sales Return API (book SRT, SL_DETL_RTN lines).
+      const made = await page.request.post('/api/sales-returns?coBook=SRT', {
+        data: {
+          acCode: code,
+          acName: 'WP11 SNAPSHOT',
+          vchDate: today(),
+          taxRatePct: 3,
+          interState: false,
+          lines: [LINES[0]],
+        },
+      });
+      assert.equal(made.status(), 201, await made.text());
+      const returnNo = String((await made.json()).vchNo).padStart(5, '0');
+      try {
+        // Yes: the bills that carry return lines print their credit note (RP_ALL.cs:9053-9064).
+        const ret = await runMore(page, 'Sales Bill', true);
+        assert.equal(ret.query.get('returns'), 'yes');
+        assert.deepEqual(
+          ret.result.bills.map((b) => b.print),
+          [`/sales-returns/${returnNo}/print?coBook=SRT&format=html&copy=A`],
+        );
+        const [note] = await Promise.all([
+          page.waitForEvent('popup'),
+          page
+            .locator('table.grid tbody tr')
+            .getByRole('button', { name: 'Print', exact: true })
+            .first()
+            .click(),
+        ]);
+        await note.waitForURL(/\/api\/sales-returns\/\d+\/print\?/);
+        const html = await note.content();
+        assert.doesNotMatch(html, /"error"/, 'the credit note opens, not a refusal');
+        // The N print path's copy text (RP_ALL.cs:9118 MaPirntCopy = "'ACCOUNT COPY'").
+        assert.match(html, /ACCOUNT COPY/);
+        await note.close();
+      } finally {
+        const read = await page.request.get(`/api/sales-returns/${returnNo}?coBook=SRT`);
+        if (read.status() === 200) {
+          const version = (await read.json()).version;
+          const gone = await page.request.delete(
+            `/api/sales-returns/${returnNo}?coBook=SRT&expectedVersion=${encodeURIComponent(version)}`,
+          );
+          assert.equal(gone.status(), 200, 'cleanup deletes the fixture return');
+        }
+      }
+      // RP_ALL.cs:9810 Cash/Bank Bill refuses with no book, before any request.
+      let asked = false;
+      const watch = (r) => {
+        if (new URL(r.url()).pathname === `/api${ROUTE}`) asked = true;
+      };
+      page.on('request', watch);
+      await button(page, 'Cash/Bank Bill').click();
+      await page
+        .getByRole('alertdialog', { name: 'Please Select Book Code First And Try...' })
+        .waitFor();
+      page.off('request', watch);
+      assert.equal(asked, false, 'no report request without a book');
+      await page.getByRole('button', { name: 'OK', exact: true }).click();
+      for (const caption of ['Wh Sales', 'Emp  WhSales', 'Labour Work']) {
+        const { result } = await runMore(page, caption);
+        seen[caption] = result.template;
+      }
+      const summ = await runMore(page, 'Wh Summ', false);
+      assert.equal(summ.query.get('billPrint'), null);
+      const summBills = await runMore(page, 'Wh Summ', true);
+      assert.equal(summBills.query.get('billPrint'), 'yes');
+      seen['Wh Summ'] = `${summ.result.template} / ${summBills.result.template}`;
+      // Counter Sales lists the sale's MAIN_STOCK TR_TYPE 'S' rows (RP_ALL.cs:11669).
+      const stock = await ctx.rows(
+        `SELECT count(*)::int n FROM "MAIN_STOCK" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "LC_CODE"='01' AND "AC_CODE"=$2 AND "TR_TYPE"='S'`,
+        code,
+      );
+      const counter = await runMore(page, 'Counter Sales');
+      assert.equal(counter.result.rows.length, stock[0].n);
+      seen['Counter Sales'] = counter.result.template;
+      // U126: at 1366x768 every printed row keeps its cells under their column headers.
+      const item0 = await runReport(page, 'Sales Report');
+      assert.ok(item0.result.rows.length > 0);
+      seen.aligned = await assertGridAligned(page);
+      // B102: Item Wise now applies City (RP_ALL.cs:7893 {AC_MAST.AC_CITY}).
+      await setField(page, 'City', 'WP11 CITY');
+      const item = await runReport(page, 'Item Wise');
+      assertIds(item.result, [sale]);
+      await setField(page, 'City', '');
+      // B102: Group Sales applies Area through the bill party (RP_ALL.cs:11969 {AC_MAST.AC_AREA}); it prints group
+      // bands only, so the fixture sale shows in its totals, and another area leaves none.
+      await setField(page, 'Area', 'WP11 AREA');
+      const group = await runReport(page, 'Group Sales');
+      assert.ok(group.result.totals.lineNetAmt > 0, 'the fixture sale is in its area');
+      assert.equal(group.result.ignoredFilters.includes('area'), false);
+      await setField(page, 'Area', 'WP11 NO AREA');
+      const none = await runReport(page, 'Group Sales');
+      assert.equal(none.result.totals.lineNetAmt, 0, 'another area selects nothing');
+      await setField(page, 'Area', '');
+      await ctx.shot(page, 'further-buttons');
+      return { observation: `every further button ran: ${JSON.stringify(seen)}` };
+    });
+  },
+  async 'output.pdf'(ctx) {
+    return withFixture(ctx, async (page, { code, create }) => {
+      await create({ lines: [LINES[0]] });
+      await scoped(page, code);
+      await runReport(page, 'Sales Report');
+      const [download] = await Promise.all([
+        page.waitForEvent('download', { timeout: 60_000 }),
+        button(page, 'Download PDF').click(),
+      ]);
+      assert.equal(await download.failure(), null);
+      const chunks = [];
+      for await (const chunk of await download.createReadStream()) chunks.push(chunk);
+      const pdf = Buffer.concat(chunks);
+      assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
+      return { observation: `PDF ${pdf.length} bytes`, output: { pdf: pdf.length } };
+    });
+  },
+});
 export const salesReport = {
   feature: 'sales-report',
   title: 'Reports → Sales Report (RP_ALL)',
@@ -951,7 +1167,8 @@ export const salesReport = {
   ],
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: {
-    MsDataType: 'not ported (no session data type in the web); see inventory §6',
+    MsDataType:
+      'the server session type (B10); the catalogue sessions are All (C), the A/B split is proved by rpAllSalesMore.db.test.ts',
     masters:
       'cases set distinct AC_CITY/AC_AREA, product and group codes; vouchers via real screens',
   },
@@ -1018,7 +1235,21 @@ export const salesReport = {
       'T07',
       'read-only',
       'TR_SALE_RTN.cs:12623 (NET_AMT = sale part), 12707 (RTN_NET_AMT = return part)',
-      'A sale created on the Sales Invoice screen appears; editing it re-totals; deleting it removes it; a Sales Return appears only under the return prompt (blocked on G246 until the web return writes RTN_NET_AMT)',
+      'A sale created on the Sales Invoice screen appears; editing it re-totals; deleting it removes it; a Sales Return appears only under the return prompt (B04: the web return writes RTN_NET_AMT and RTN_TOT_AMT)',
+    ),
+    C(
+      'actions.further-buttons',
+      'T05',
+      'read-only',
+      'RP_ALL.cs:9005-9133 (Sales Bill), 8913-9003 (Wh Sales), 9797-9895 (Cash/Bank Bill, :9810 refusal), 10996-11202 (Wh Summ, :11009 prompt), 11265-11353 (Emp WhSales), 11658-11733 (Counter Sales), 12020-12110 (Labour Work); B102 RP_ALL.cs:7893-7901',
+      'Each of the seven further buttons runs its template with its own prompt; Sales Bill lists the bill and its row Print opens the sale bill; Cash/Bank Bill without a book shows "Please Select Book Code First And Try..." and sends nothing; Counter Sales lists the MAIN_STOCK sale rows; Item Wise applies City',
+    ),
+    C(
+      'output.pdf',
+      'T16',
+      'output',
+      'G54: RP_ALL.cs:7665-7677 opens the Crystal preview; D8 prints the same content as a web PDF',
+      'Download PDF after a run gives a PDF of the same result',
     ),
     ...['T08', 'T09', 'T10'].map(writesNothing),
     C(

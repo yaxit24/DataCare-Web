@@ -384,7 +384,7 @@ const ACCOUNT_FAMILIES = {
     title: 'Purchase',
     coBook: 'PR',
     endpoint: '/api/purchases',
-    applies: false,
+    applies: true,
     body: (date) => ({
       coBook: 'PR',
       vchDate: date,
@@ -408,7 +408,7 @@ const ACCOUNT_FAMILIES = {
     title: 'Sales',
     coBook: 'SL',
     endpoint: '/api/sales',
-    applies: false,
+    applies: true,
     body: (date) => ({
       coBook: 'SL',
       vchDate: date,
@@ -421,6 +421,99 @@ const ACCOUNT_FAMILIES = {
       'SL_DATA',
       'SL_DETL',
       'SL_IDTL',
+      'MAIN_STOCK',
+      'AC_DATA',
+      'ROJ_MEL_DATA',
+      'TAX_DATA',
+      'BILL_OS_DATA',
+      'TEMP_BOOK_DATA',
+    ],
+  },
+  // WP-D2: a Sales Order with a cash advance in the seeded SOR book (Order_Ledr legs 01/02, Ac_Ledr.cs:30-32).
+  'sales-order': {
+    title: 'Sales Order',
+    coBook: 'SOR',
+    endpoint: '/api/sales-orders',
+    applies: false,
+    body: (date) => ({
+      coBook: 'SOR',
+      vchDate: date,
+      acCode: PARTIES.local.code,
+      acName: PARTIES.local.name,
+      taxRatePct: 0,
+      advanceAmount: 150,
+      lines: [
+        {
+          srNo: 1,
+          itCode: ITEMS.gold.code,
+          designNo: 'DRF',
+          designImageId: 'N',
+          pcs: 1,
+          grossWt: 1,
+          netWt: 1,
+          touch: 100,
+          rate: 100,
+          labourAmount: 0,
+          labourRate: 0,
+          labourPct: 0,
+          components: [],
+        },
+      ],
+    }),
+    tables: [
+      'SL_ORD_DATA',
+      'SL_ORD_DETL',
+      'SL_ORD_IDTL',
+      'SL_ORD_ADJ',
+      'SL_PR_DETL',
+      'UPI_DATA',
+      'MAIN_STOCK',
+      'AC_DATA',
+      'ROJ_MEL_DATA',
+      'TEMP_BOOK_DATA',
+    ],
+  },
+  // A return of one loose gold line in the company's PURC RETURN book (TR_KR_ISU; Purc_Rtn_Ledr Ac_Ledr.cs:481-564).
+  'purchase-return': {
+    title: 'Purchase Return',
+    coBook: 'PRT',
+    endpoint: '/api/purchase-returns',
+    applies: false,
+    body: (date) => ({
+      coBook: 'PRT',
+      vchDate: date,
+      acCode: PARTIES.local.code,
+      taxRatePct: 0,
+      interState: false,
+      lines: [{ itCode: ITEMS.gold.code, pcs: 1, netWt: 1, touch: 100, metalAmount: 100 }],
+    }),
+    tables: [
+      'PR_DATA',
+      'PR_DETL',
+      'MAIN_STOCK',
+      'AC_DATA',
+      'ROJ_MEL_DATA',
+      'TAX_DATA',
+      'TEMP_BOOK_DATA',
+    ],
+  },
+  // A return of one loose gold line in the company's SALES RETURNE book (TR_SALE_RTN; SaleReturn_Ledr :1321-1396).
+  'sales-return': {
+    title: 'Sales Return',
+    coBook: 'SRT',
+    endpoint: '/api/sales-returns',
+    applies: false,
+    body: (date) => ({
+      coBook: 'SRT',
+      vchDate: date,
+      acCode: PARTIES.local.code,
+      taxRatePct: 0,
+      interState: false,
+      lines: [{ itCode: ITEMS.gold.code, pcs: 1, grossWt: 1, netWt: 1, touch: 100, rate: 100 }],
+    }),
+    tables: [
+      'SL_DATA',
+      'SL_DETL_RTN',
       'MAIN_STOCK',
       'AC_DATA',
       'ROJ_MEL_DATA',
@@ -502,6 +595,21 @@ async function accountFamilyLifecycle(ctx, family, after) {
       `UPDATE "BOOK_DATA" SET "BOOK_INOUT"='O' WHERE tenant_id=$1 AND "CO_BOOK"='CON'`,
     );
   const { page } = await ctx.session(as(USERS.admin.user, operation));
+  // Purc_Rtn_Ledr posts group accounts only on an ITM_TYPE 'A' book (Ac_Ledr.cs:518), the only branch the web return
+  // writer posts; any other book is unverified by design. The case gives the catalogue's PRT that type for its run.
+  const priorItmType =
+    family === 'purchase-return'
+      ? ((
+          await ctx.rows(
+            `SELECT "ITM_TYPE" t FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "LC_CODE"='01' AND "CO_BOOK"='PRT'`,
+          )
+        )[0]?.t ?? null)
+      : undefined;
+  if (family === 'purchase-return')
+    await exec(
+      ctx,
+      `UPDATE "BOOK_DATA" SET "ITM_TYPE"='A' WHERE tenant_id=$1 AND "CO_CODE"='01' AND "LC_CODE"='01' AND "CO_BOOK"='PRT'`,
+    );
   await openScreen(page);
   const vchDate = businessToday();
   const created = await page.evaluate(
@@ -551,10 +659,26 @@ async function accountFamilyLifecycle(ctx, family, after) {
       ['differs', 'missing'].includes(v.status),
     );
     assert.deepEqual(
-      differing.map((v) => [v.coBook, v.vchNo, v.status]),
+      differing
+        // Other modules may alter orders in the shared company directly in the database (orderCancel.mjs
+        // refusal.rate-cut-advance-is-metal sets RCUT_FINE without re-posting), which the check rightly lists.
+        .filter((v) => family !== 'sales-order' || v.vchNo === vchNo)
+        .map((v) => [v.coBook, v.vchNo, v.status]),
       [[coBook, vchNo, 'differs']],
     );
-    assert.deepEqual(first.diffs, [{ table: 'AC_DATA', insert: 0, update: 1, delete: 0 }]);
+    if (family === 'sales-order')
+      assert.deepEqual(
+        differing
+          .find((v) => v.vchNo === vchNo)
+          ?.tables.map((t) => [
+            t.table,
+            t.onlyStored.length,
+            t.onlyExpected.length,
+            t.changed.length,
+          ]),
+        [['AC_DATA', 0, 0, 1]],
+      );
+    else assert.deepEqual(first.diffs, [{ table: 'AC_DATA', insert: 0, update: 1, delete: 0 }]);
     const row = page.locator(`tr[data-voucher="${coBook}/${vchNo}"]`);
     await row.getByText('Ledger: 0 missing, 0 extra, 1 changed (DR_AMT)').waitFor();
     if (!spec.applies) {
@@ -625,6 +749,12 @@ async function accountFamilyLifecycle(ctx, family, after) {
         ctx.tenantId,
         checksum,
       );
+      if (priorItmType !== undefined)
+        await tx.$executeRawUnsafe(
+          `UPDATE "BOOK_DATA" SET "ITM_TYPE"=$2 WHERE tenant_id=$1 AND "CO_CODE"='01' AND "LC_CODE"='01' AND "CO_BOOK"='PRT'`,
+          ctx.tenantId,
+          priorItmType,
+        );
     });
   }
 }
@@ -1352,7 +1482,7 @@ export const dataRefresh = {
       'journey.account-full-builder',
       'T18',
       'MS_UPDATE.cs:2334-2669; playbook J23',
-      'Partly built: per the owner decision of 27 Nov 2026 Account is check-and-repair per voucher family, and Contra and Fine Jv apply (case account.contra-check-and-repair) and Cash/Bank apply too after its real desktop replay check (case account.cash-bank-check-and-repair); the other families remain. The desktop Account button deletes AC_DATA, ROJ_MEL_DATA, TAX_DATA, DHRN_DATA and re-posts every voucher of the year through about 120 builder methods (Ac_Ledr 55, Ac_Rojmel 44, Ac_Tax 48; MS_UPDATE.cs:2401-2663). The web writes those rows inside each voucher save with its own posting rules, so an equal rebuild needs a per-voucher-type re-posting engine the web does not have. D-REF-3 (owner, 2 Nov 2026) says ship preview-only when the effect cannot be reproduced exactly. The proven prefix (book flags, clearing dates, bank reconciliation) is applied by the advanced operation ledger-normalise, covered by dataRepair.db.test.ts. Owner question: approve a re-posting engine, or accept preview-only for good.',
+      'Partly built: per the owner decision of 27 Nov 2026 Account is check-and-repair per voucher family, and Contra and Fine Jv apply (case account.contra-check-and-repair), Cash/Bank, Purchase and Sales apply too after their real desktop replay check (cases account.cash-bank-check-and-repair, account.purchase-check-and-repair, account.sales-check-and-repair), and Purchase Return and Sales Return check only; the other families remain. The desktop Account button deletes AC_DATA, ROJ_MEL_DATA, TAX_DATA, DHRN_DATA and re-posts every voucher of the year through about 120 builder methods (Ac_Ledr 55, Ac_Rojmel 44, Ac_Tax 48; MS_UPDATE.cs:2401-2663). The web writes those rows inside each voucher save with its own posting rules, so an equal rebuild needs a per-voucher-type re-posting engine the web does not have. D-REF-3 (owner, 2 Nov 2026) says ship preview-only when the effect cannot be reproduced exactly. The proven prefix (book flags, clearing dates, bank reconciliation) is applied by the advanced operation ledger-normalise, covered by dataRepair.db.test.ts. Owner question: approve a re-posting engine, or accept preview-only for good.',
     ),
     C(
       'stock.check-by-area',
@@ -1763,14 +1893,44 @@ export const dataRefresh = {
       },
     ),
     C(
-      'account.purchase-preview-only',
+      'account.purchase-check-and-repair',
       'T07',
       'mutation',
-      'Purc_Ledr Ac_Ledr.cs:377-476; Purc_Rojmel Ac_Rojmel.cs:115-177; Purc_GST Ac_Tax.cs:111-132; Purchase apply remains disabled',
+      'G46: Purc_Ledr Ac_Ledr.cs:377-476; Purc_Rojmel Ac_Rojmel.cs:115-177; Purc_GST Ac_Tax.cs:111-132; Purchase apply enabled after the real-year replay of 28 Nov 2026 (45 match, 6 unverified, 0 differ)',
       async (ctx) => {
         const result = await accountFamilyLifecycle(ctx, 'purchase');
         return {
-          observation: `Purchase PR/${result.vchNo}: preview detected the damaged amount; Apply was unavailable and direct apply refused`,
+          observation: `Purchase PR/${result.vchNo}: the check showed the damaged DR_AMT, Apply restored the writer's rows and the second check matched`,
+          expected: result.first.diffs,
+          database: { writer: result.writer, repaired: result.repaired },
+          downstream: { secondCheck: result.second.detail.summary },
+        };
+      },
+    ),
+    C(
+      'account.sales-check-and-repair',
+      'T07',
+      'mutation',
+      'G46, D10: Sales_Ledr Ac_Ledr.cs:61-172; Sales_Rojmel Ac_Rojmel.cs:61-113; Sales_GST Ac_Tax.cs:92-98; Sales apply enabled after the real-year replay of 28 Nov 2026 (189 sales post the same money)',
+      async (ctx) => {
+        const result = await accountFamilyLifecycle(ctx, 'sales');
+        return {
+          observation: `Sales SL/${result.vchNo}: the check showed the damaged DR_AMT, Apply restored the writer's rows and the second check matched`,
+          expected: result.first.diffs,
+          database: { writer: result.writer, repaired: result.repaired },
+          downstream: { secondCheck: result.second.detail.summary },
+        };
+      },
+    ),
+    C(
+      'account.purchase-return-preview-only',
+      'T07',
+      'mutation',
+      'G45: Purc_Rtn_Ledr Ac_Ledr.cs:481-564; Purc_Rtn_Rojmel Ac_Rojmel.cs:763-796; Purc_Rtn_GST Ac_Tax.cs:229-250; check only until a real-year replay (D11)',
+      async (ctx) => {
+        const result = await accountFamilyLifecycle(ctx, 'purchase-return');
+        return {
+          observation: `Purchase Return PRT/${result.vchNo}: the check showed the damaged DR_AMT; Apply was unavailable and a direct apply was refused`,
           expected: result.first.diffs,
           database: { writer: result.writer, unchangedDamaged: result.repaired },
           downstream: { preview: result.second.detail.summary },
@@ -1778,14 +1938,29 @@ export const dataRefresh = {
       },
     ),
     C(
-      'account.sales-preview-only',
+      'account.sales-return-preview-only',
       'T07',
       'mutation',
-      'Sales_Ledr Ac_Ledr.cs:61-172; Sales_Rojmel Ac_Rojmel.cs:61-113; Sales_GST Ac_Tax.cs:92-98; Sales apply remains disabled',
+      'G45: SaleReturn_Ledr Ac_Ledr.cs:1321-1396; SaleReturn_RojMel Ac_Rojmel.cs:584-616; Sales_Rtn_GST Ac_Tax.cs:179-204; check only until a real-year replay (D11)',
       async (ctx) => {
-        const result = await accountFamilyLifecycle(ctx, 'sales');
+        const result = await accountFamilyLifecycle(ctx, 'sales-return');
         return {
-          observation: `Sales SL/${result.vchNo}: preview detected the damaged amount; Apply was unavailable and direct apply refused`,
+          observation: `Sales Return SRT/${result.vchNo}: the check showed the damaged DR_AMT; Apply was unavailable and a direct apply was refused`,
+          expected: result.first.diffs,
+          database: { writer: result.writer, unchangedDamaged: result.repaired },
+          downstream: { preview: result.second.detail.summary },
+        };
+      },
+    ),
+    C(
+      'account.sales-order-preview-only',
+      'T07',
+      'mutation',
+      'WP-D2: Order_Ledr Ac_Ledr.cs:28-58; Order_Rojmel Ac_Rojmel.cs:9-26 (MS_UPDATE.cs:2454-2456); Sales Order apply stays disabled until a real-year replay checks it (D11)',
+      async (ctx) => {
+        const result = await accountFamilyLifecycle(ctx, 'sales-order');
+        return {
+          observation: `Sales Order SOR/${result.vchNo}: preview detected the damaged cash leg; Apply was unavailable and direct apply refused`,
           expected: result.first.diffs,
           database: { writer: result.writer, unchangedDamaged: result.repaired },
           downstream: { preview: result.second.detail.summary },

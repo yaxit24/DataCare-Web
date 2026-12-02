@@ -43,6 +43,8 @@ interface VoucherBefore {
   coBook: string;
   vchNo: string;
   rows: Record<string, Array<Record<string, unknown>>>;
+  /** Cleared legs as they were before an Account apply that carries clearing by leg (accountRefresh.ts). */
+  clearing?: Array<{ key: string; reconciled: boolean }>;
 }
 interface VoucherMark {
   coBook: string;
@@ -135,6 +137,24 @@ registerUndoAdapter({
         d.delete += removed;
         d.insert += rows.length;
         counts.set(table, d);
+      }
+      // A repair that re-keyed a reconciled leg moved its BANK_RECONCILE row to the new key (accountRefresh.ts,
+      // restoreSaleClearingTx); the restored rows carry the old key again, so the row moves back with them.
+      for (const leg of v.clearing ?? []) {
+        if (!leg.reconciled) continue;
+        const restored = (v.rows.AC_DATA ?? []).some((r) => String(r.LEDR_KEY) === leg.key);
+        if (!restored) continue;
+        await tx.$executeRawUnsafe(
+          `UPDATE "BANK_RECONCILE" r SET "LEDR_KEY"=$3
+            WHERE r.tenant_id=$1 AND r."CO_CODE"=$2 AND r."LEDR_KEY"<>$3
+              AND NOT EXISTS (SELECT 1 FROM "AC_DATA" a WHERE a.tenant_id=r.tenant_id AND a."LEDR_KEY"=r."LEDR_KEY")
+              AND NOT EXISTS (SELECT 1 FROM "BANK_RECONCILE" o WHERE o.tenant_id=r.tenant_id AND o."LEDR_KEY"=$3)
+              AND r."LEDR_KEY" LIKE $4 || '%'`,
+          scope.tenantId,
+          scope.coCode,
+          leg.key,
+          `${scope.coCode}${scope.lcCode ?? ''}${scope.coYear ?? ''}${v.coBook}${v.vchNo}`,
+        );
       }
     }
     return [...counts.values()];

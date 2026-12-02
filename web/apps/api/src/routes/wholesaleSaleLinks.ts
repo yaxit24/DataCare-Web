@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { getWholesaleQuotation } from '../modules/sales/rateCut.js';
 import {
+  assertWholesaleQuotationBook,
   quotationApprovalIssuedTag,
   saveWholesaleTouch,
   WholesaleLinkValidationError,
@@ -76,8 +77,11 @@ export function registerWholesaleLinkRoutes(
         String(q.qtNo ?? ''),
       );
       if (refused) throw new WholesaleLinkValidationError(refused);
-      // getWholesaleQuotation refuses a book that is not WH QUOT (assertRateCutBookGuard).
-      return getWholesaleQuotation(prisma, quotationScope, String(q.qtNo ?? ''));
+      // getWholesaleQuotation refuses a book that is not WH QUOT (assertRateCutBookGuard); the "Q" help lists the
+      // company's one Wh Quotation book only (TR_WH_SALE.cs:17440), so a second one's quotation is not taken either.
+      const quotation = await getWholesaleQuotation(prisma, quotationScope, String(q.qtNo ?? ''));
+      await assertWholesaleQuotationBook(prisma, scope, quotationScope.coBook);
+      return quotation;
     });
   });
   // TR_WH_SALE.cs:10345-10382: F1 on Touch / West % / Lbr Rate saves the party-item default ("Touch Update...").
