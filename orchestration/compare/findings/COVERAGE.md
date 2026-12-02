@@ -16,18 +16,18 @@ Rows = plan IDs filed on `main`.
 | ExtraTran | Approval Isu | C4 | Lite (+ spec) | B215, U224-U226 |
 | ExtraTran | Approval Rtn | C4 | Lite (+ spec) | U224, U226 |
 | ExtraTran | Fine Jv Entry | C3 | Lite (real saves; batches 9-10) | U214, U216 |
-| Master | Party | C5 | Lite (partial; batch 8) | U208 |
-| Master | Address | C5 | Lite (partial; batch 8) | B202 |
-| Master | Product | C5 | Lite (partial; batch 8) | U201 |
-| Master | Group | C5 | Lite (partial; batch 8) | B200 |
-| Master | Item | C5 | Lite (partial; batch 8) | B200, B201, U200, U205 |
-| Master | AutoItem | C5 | Lite (partial; batch 8) | B200 |
-| Master | Employee | C5 | Lite (partial; batch 8) | — (passes) |
-| Master | Tax | C5 | Lite (partial; batch 8) | — (adaptation to record: last-row Tax %) |
-| Master | Party Opening | C5 | Pro-2020 (Lite desktop pending) | U207 |
+| Master | Party | C5 | Lite (batches 8, 11) | U208 |
+| Master | Address | C5 | Lite (batches 8, 11) | B202 |
+| Master | Product | C5 | Lite (batches 8, 11) | U201 |
+| Master | Group | C5 | Lite (batches 8, 11) | B200 |
+| Master | Item | C5 | Lite (batches 8, 11) | B200, B201, U200, U205 |
+| Master | AutoItem | C5 | Lite (batches 8, 11) | B200 |
+| Master | Employee | C5 | Lite (batches 8, 11) | — (passes) |
+| Master | Tax | C5 | Lite (batches 8, 11) | — (adaptation to record: last-row Tax %) |
+| Master | Party Opening | C5 | Lite (batch 11) | U207 |
 | Master | Item Opening | C4 | Lite | U223 |
 | Master | Tag Opening | C4 | Lite (+ spec) | U227 |
-| Other | Daily Rate | C5 | Pro-2020 (Lite pending) | B200, U206, B31 note |
+| Other | Daily Rate | C5 | Lite (batch 11) | B200, U206, B31 note |
 | Other | Only Tag Entry | C4 | Lite | U227 |
 | Other | Tag Cancel | C4 | Lite | U228-U231, U233 |
 | Other | Tag Print | C4 | Lite | B216, U232 |
