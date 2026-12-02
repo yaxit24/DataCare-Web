@@ -4,6 +4,7 @@ import { dataCases } from './stockReportCases.mjs';
 import { moreCases } from './stockReportMoreCases.mjs';
 import { focusCases } from './stockReportFocusCases.mjs';
 import { notRunCases } from './stockReportNotRun.mjs';
+import { stockReportNewYearCases } from './stockReportNewYear.mjs';
 
 /**
  * Feature: Report -> Stock Report (desktop RP_STOCK, web /reports/stock-report).
@@ -64,6 +65,7 @@ export const stockReport = {
     'web/apps/api/src/modules/reports/stockReport/index.ts',
     'web/apps/api/src/modules/reports/stockReport/parse.ts',
     'web/apps/api/src/modules/reports/stockReport/sql.ts',
+    'web/apps/api/src/modules/shared/carriedStock.ts',
     'web/apps/api/src/routes/stockReport.ts',
     'web/apps/web/test/features/modules/stockReport.mjs',
     'web/apps/web/test/features/modules/stockReportData.mjs',
@@ -77,6 +79,7 @@ export const stockReport = {
     'web/apps/web/app/(app)/reports/stock-report/ItemPicker.tsx',
     'web/apps/web/app/(app)/reports/stock-report/CodeBox.tsx',
     'web/apps/web/test/features/modules/stockReportNotRun.mjs',
+    'web/apps/web/test/features/modules/stockReportNewYear.mjs',
     'web/apps/web/test/features/fixtures/catalogue.mjs',
   ],
   fixtureManifest: {
@@ -86,5 +89,6 @@ export const stockReport = {
     companySettings:
       'catalogue defaults (STK_RPT_TYPE blank = net); no setting is changed unless a case says so',
   },
-  cases: [...cases, ...notRunCases(cases.map((c) => c.id))],
+  // The new-year case builds its own Transfer Year on company 01's base location, not the data set above.
+  cases: [...cases, ...notRunCases(cases.map((c) => c.id)), ...stockReportNewYearCases],
 };
