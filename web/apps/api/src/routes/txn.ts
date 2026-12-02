@@ -107,6 +107,7 @@ import {
 import { sendVoucherDocument, resolvePrintScope } from '../modules/documents/voucherPrint.js';
 import { karigarIssueData, karigarIssueHtml } from '../modules/manufacturing/karigarVoucher.js';
 import { financeVoucherData, financeVoucherHtml } from '../modules/finance/financeVoucher.js';
+import { cashBankBillHtml } from '../modules/documents/cashBankBill.js';
 import { financeCopyRefusal, financeVoucherCopy } from '../modules/finance/cashBankCheque.js';
 import { registerCashBankGridRoutes } from './cashBankGrid.js';
 import { dhrnIssueData, dhrnIssueHtml } from '../modules/dhrn/dhrnReceipt.js';
@@ -2414,11 +2415,14 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
     if (!scope) return reply;
     const data = await financeVoucherData(prisma, 'receipt', scope);
     if (!data) return reply.code(404).send({ error: 'voucher-not-found' });
-    const html = financeVoucherHtml('receipt', data.header, data.lines, {
-      company: data.company,
-      party: data.party,
-      copy,
-    });
+    // B134: a CASH_DATA voucher prints CashBankBill, one receipt per row (TR_CASH.cs:3251-3335).
+    const html = data.cashBank
+      ? cashBankBillHtml(data.cashBank.rows, { ...data.cashBank, company: data.company, copy })
+      : financeVoucherHtml('receipt', data.header, data.lines, {
+          company: data.company,
+          party: data.party,
+          copy,
+        });
     return sendVoucherDocument(reply, html, {
       format: q.format,
       filename: `receipt-${q.vchNo ?? ''}`,
@@ -2433,11 +2437,14 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
     if (!scope) return reply;
     const data = await financeVoucherData(prisma, 'payment', scope);
     if (!data) return reply.code(404).send({ error: 'voucher-not-found' });
-    const html = financeVoucherHtml('payment', data.header, data.lines, {
-      company: data.company,
-      party: data.party,
-      copy,
-    });
+    // B134: a CASH_DATA voucher prints CashBankBill, one receipt per row (TR_CASH.cs:3251-3335).
+    const html = data.cashBank
+      ? cashBankBillHtml(data.cashBank.rows, { ...data.cashBank, company: data.company, copy })
+      : financeVoucherHtml('payment', data.header, data.lines, {
+          company: data.company,
+          party: data.party,
+          copy,
+        });
     return sendVoucherDocument(reply, html, {
       format: q.format,
       filename: `payment-${q.vchNo ?? ''}`,
@@ -7271,7 +7278,11 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
     if (await documentRefusal(reply, () => getContra(prisma, scope, scope.vchNo))) return reply;
     const data = await contraVoucherData(prisma, scope);
     if (!data) return reply.code(404).send({ error: 'contra-not-found' });
-    const html = contraVoucherHtml(data.rows, { company: data.company, copy: copyLabel });
+    const html = contraVoucherHtml(data.rows, {
+      company: data.company,
+      copy: copyLabel,
+      bookName: data.bookName,
+    });
     return sendVoucherDocument(reply, html, {
       format: q.format,
       filename: `contra-${scope.vchNo}`,

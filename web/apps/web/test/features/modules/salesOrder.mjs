@@ -1857,8 +1857,20 @@ export const salesOrder = {
         ]);
         await printed.waitForURL(/order-confirmation/);
         await printed.waitForLoadState();
-        const text = (await printed.locator('body').innerText()).replace(/\s+/g, ' ');
+        const raw = await printed.locator('body').innerText();
+        const text = raw.replace(/\s+/g, ' ');
         await printed.close();
+        // B136: OrderBill's address formulas join strings (@AcAdd1 = AC_ADD1 + ' , ' + AC_ADD2); empty fields print
+        // the separator, never a numeric 0 (report-specs/OrderBill.spec.json).
+        const lines = raw.split('\n').map((l) => l.trim());
+        const amount = (l) => /^-?[\d,]+(\.\d+)?$/.test(l ?? '');
+        // A 0 amount cell sits among other amounts; an address formula's 0 sits among text lines.
+        const zeros = lines.flatMap((l, i) =>
+          l === '0' && !amount(lines[i - 1]) && !amount(lines[i + 1])
+            ? [lines.slice(Math.max(0, i - 2), i + 2).join(' | ')]
+            : [],
+        );
+        assert.deepEqual(zeros, [], 'no address line prints a bare 0');
         const [h] = await header(ctx, vchNo);
         const shown = h.dt.split('-').reverse().join('/');
         assert.match(text, new RegExp(PARTIES.local.name, 'i'));

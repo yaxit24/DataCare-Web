@@ -77,6 +77,65 @@ describe('B116: the HSN summary prints the taxable value after the bill discount
 });
 
 /**
+ * B132: SalesBillA4Gst places, per line, `@ItemName` (TAG_NO + ' - ' + IT_NAME), HSN, Pcs, Gr Wt., Net Wt, Rate,
+ * Amount (ITM_AMT), Other Charg (LBR_AMT + OTH_AMT) and Taxable Value (NET_AMT), and its page footer
+ * "Terms & conditions :", the certification line, 'For : ' + CO_NAME, "Party signatory" and "Authorised signatory".
+ * The QA line: tag K1TG01 of K1 GOLD ITEM, 10 g at 6,500 = 65,000, labour 4,500, taxable 69,500.
+ */
+describe('B132: the sale bill prints the desktop line columns and footer', () => {
+  const line = {
+    SR_NO: 1,
+    IT_CODE: 'K1G1',
+    IT_NAME: 'K1 GOLD ITEM',
+    TAG_NO: 'K1TG01',
+    HSN_CODE: '7113',
+    ITM_PCS: 1,
+    ITM_GWT: 10.5,
+    ITM_NWT: 10,
+    ITM_RATE: 6500,
+    ITM_AMT: 65000,
+    LBR_AMT: 4500,
+    OTH_AMT: 0,
+    NET_AMT: 69500,
+  };
+  const header = {
+    VCH_NO: '00001',
+    CO_BOOK: 'SL',
+    NET_AMT: 69500,
+    CGST_TAX: 1042.5,
+    SGST_TAX: 1042.5,
+    TOT_AMT: 71585,
+  };
+  for (const [name, render] of [
+    ['invoiceHtml', () => invoiceHtml(header, [line], { company: CO })],
+    ['salesBillHtml', () => salesBillHtml(header, [line], { company: CO })],
+  ] as const)
+    it(`${name}: tag - name, Amount, Other Charg and Taxable Value; the desktop footer`, () => {
+      const html = render();
+      expect(html).toContain(
+        '<th>SNo</th><th style="width:30%">Product</th><th>HSN Code</th><th>Pcs</th><th>Gr Wt.</th><th>Net Wt</th><th>Rate</th><th>Amount</th><th>Other Charg</th><th>Taxable Value</th>',
+      );
+      expect(html).toContain('<td>K1TG01 - K1 GOLD ITEM</td>');
+      expect(html).toContain(
+        '<td class="r">6,500.00</td><td class="r">65,000.00</td><td class="r">4,500.00</td><td class="r">69,500.00</td>',
+      );
+      expect(html).toContain('Terms &amp; conditions :');
+      expect(html).toContain('Certified that the particulars given above are true and correct');
+      expect(html).toContain('For : E2E JEWELLERS');
+      expect(html).toContain('Party signatory');
+      expect(html).toContain('Authorised signatory');
+      expect(html).not.toContain('Goods once sold');
+    });
+  it('an untagged line prints the item name alone; other charges add LBR_AMT and OTH_AMT', () => {
+    const html = invoiceHtml(header, [{ ...line, TAG_NO: '', OTH_AMT: 250, NET_AMT: 69750 }], {
+      company: CO,
+    });
+    expect(html).toContain('<td>K1 GOLD ITEM</td>');
+    expect(html).toContain('<td class="r">4,750.00</td><td class="r">69,750.00</td>');
+  });
+});
+
+/**
  * G106: SalesBillHzGst.spec.json formulas Cashamt, DrownBank, TotalRecAmt, OpAmtCrDr / ClAmtCrDr; TR_SALE.cs:16503-16507
  * passes OpAmt / ClAmt as the party's Sum(CR_AMT − DR_AMT).
  */
@@ -102,29 +161,30 @@ describe('G106: the sale bill prints the settlement lines and the opening and cl
   };
 
   it('lists every non-zero tender in the desktop formulas', () => {
+    // SalesBillA4Gst footer captions and order (Section25-34).
     expect(saleSettlementRows(sale)).toEqual([
-      ['Order Advance', '5,000.00'],
-      ['Old Gold', '6,000.00'],
-      ['Cash', '10,000.00'],
-      ['Card', '20,000.00'],
-      ['UPI', '2,000.00'],
-      ['Cheque (SBI Chq No : 123456)', '3,000.00'],
+      ['Cash Amount :', '10,000.00'],
+      ['Card Amount :', '20,000.00'],
+      ['UPI Amount :', '2,000.00'],
+      ['SBI Chq No : 123456 Chq Amount :', '3,000.00'],
       // TotalRecAmt = CASH_AMT + CARD_AMT + CHQ_AMT = 10,000 + 20,000 + 3,000
-      ['Total Received', '33,000.00'],
-      ['Kasar', '500.00'],
-      ['Balance Due', '5,000.00'],
+      ['Total Received :', '33,000.00'],
+      ['Advance Amt :', '5,000.00'],
+      ['Gold Amount :', '6,000.00'],
+      ['Kasar Amount :', '500.00'],
+      ['Bill Outstanding :', '5,000.00'],
     ]);
   });
 
   it('the counter cash party 00045 shows the bill less old gold, old silver and kasar as cash (Cashamt)', () => {
     // 51,500 − 6,000 − 0 − 500 = 45,000
     const rows = saleSettlementRows({ ...sale, AC_CODE: '00045', CASH_AMT: 0 });
-    expect(rows).toContainEqual(['Cash', '45,000.00']);
+    expect(rows).toContainEqual(['Cash Amount :', '45,000.00']);
   });
 
   it('DrownBank is the bank name alone without a cheque number', () => {
     const rows = saleSettlementRows({ ...sale, CHQ_NO: '' });
-    expect(rows).toContainEqual(['Cheque (SBI)', '3,000.00']);
+    expect(rows).toContainEqual(['SBI Chq Amount :', '3,000.00']);
   });
 
   it('balances print as amount and Cr/Dr: positive (credit) Cr, otherwise Dr', () => {
@@ -145,10 +205,10 @@ describe('G106: the sale bill prints the settlement lines and the opening and cl
         balances,
       }),
     ]) {
-      expect(html).toContain('<td>Total Received</td><td class="r">33,000.00</td>');
-      expect(html).toContain('<td>Balance Due</td><td class="r">5,000.00</td>');
-      expect(html).toContain('<td>Opening Balance</td><td class="r">1,000.00 Dr</td>');
-      expect(html).toContain('<td>Closing Balance</td><td class="r">6,000.00 Dr</td>');
+      expect(html).toContain('<td>Total Received :</td><td class="r">33,000.00</td>');
+      expect(html).toContain('<td>Bill Outstanding :</td><td class="r">5,000.00</td>');
+      expect(html).toContain('<td>Ledger Opening Bal :</td><td class="r">1,000.00 Dr</td>');
+      expect(html).toContain('<td>Ledger Closing Bal :</td><td class="r">6,000.00 Dr</td>');
     }
   });
 });

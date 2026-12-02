@@ -61,6 +61,13 @@ export function salesInvoicePrintCases(h) {
         assert.ok(row, 'an HSN row');
         assert.equal(row[2], '62,609.00', 'HSN taxable = net − discount');
         assert.equal(row[3], '1,878.27', 'HSN tax = the bill tax');
+        // B132: the SalesBillA4Gst line columns and page footer.
+        for (const text of [
+          '<th>Amount</th><th>Other Charg</th><th>Taxable Value</th>',
+          'Party signatory',
+          'Authorised signatory',
+        ])
+          assert.ok(html.includes(text), text);
         return {
           observation: `voucher ${vchNo}: HSN ${row[1]} taxable ${row[2]}, tax ${row[3]}`,
           expected: { taxable: '62,609.00', tax: '1,878.27' },
@@ -115,19 +122,25 @@ export function salesInvoicePrintCases(h) {
           round2(bal.own),
           'closing includes the bill',
         );
-        assert.ok(html.includes(`<td>Cash</td><td class="r">${expected.cash}</td>`), 'cash');
         assert.ok(
-          html.includes(`<td>Total Received</td><td class="r">${expected.received}</td>`),
+          html.includes(`<td>Cash Amount :</td><td class="r">${expected.cash}</td>`),
+          'cash',
+        );
+        assert.ok(
+          html.includes(`<td>Total Received :</td><td class="r">${expected.received}</td>`),
           'total received',
         );
         if (bill.os)
-          assert.ok(html.includes(`<td>Balance Due</td><td class="r">${expected.due}</td>`), 'due');
+          assert.ok(
+            html.includes(`<td>Bill Outstanding :</td><td class="r">${expected.due}</td>`),
+            'due',
+          );
         assert.ok(
-          html.includes(`<td>Opening Balance</td><td class="r">${expected.opening}</td>`),
+          html.includes(`<td>Ledger Opening Bal :</td><td class="r">${expected.opening}</td>`),
           `opening ${expected.opening}`,
         );
         assert.ok(
-          html.includes(`<td>Closing Balance</td><td class="r">${expected.closing}</td>`),
+          html.includes(`<td>Ledger Closing Bal :</td><td class="r">${expected.closing}</td>`),
           `closing ${expected.closing}`,
         );
         return {

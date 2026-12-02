@@ -208,9 +208,21 @@ async function withGoldHsn(ctx, fn) {
       value,
     );
   await setHsn(GOLD_HSN);
+  // B133: the GST print with its HSN summary is PrRtnBillGst, the layout of a T book (TR_KR_ISU.cs:5466-5474,
+  // :5517-5533); any other book prints PrRtnBill. The HSN cases print on the return book as a T book.
+  const [book] = await ctx.rows(
+    `SELECT "BOOK_TYPE" t FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "CO_BOOK"='${BOOK}'`,
+  );
+  const setType = (value) =>
+    ctx.rows(
+      `UPDATE "BOOK_DATA" SET "BOOK_TYPE"=$2 WHERE tenant_id=$1 AND "CO_CODE"='01' AND "CO_BOOK"='${BOOK}' RETURNING 1`,
+      value,
+    );
+  await setType('T');
   try {
     return await fn(GOLD_HSN);
   } finally {
+    await setType(book?.t ?? null);
     await setHsn(prior.h ?? null);
   }
 }
@@ -763,6 +775,19 @@ export const purchaseReturn = {
         await printed.close();
         assert.match(html, /Purchase Return/);
         assert.match(html, /6,386/);
+        // B133: the seeded return book is not a T book, so it prints PrRtnBill (TR_KR_ISU.cs:5466-5474).
+        for (const text of [
+          'Item Name',
+          'Touch%',
+          'West%',
+          'Fine Wt',
+          'Receive Amt :',
+          'Oustanding Amt :',
+          'Opning Bal :',
+          'Closing Gold :',
+        ])
+          assert.ok(html.includes(text), text);
+        assert.ok(!html.includes('class="hsn"'), 'no HSN summary on PrRtnBill');
         return {
           observation: `print of ${vchNo} shows the total`,
           expected: 'Purchase Return with 6,386',

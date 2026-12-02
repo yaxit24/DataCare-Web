@@ -1,6 +1,12 @@
 import { formatDesktopDate } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
-import { docShell, num, gstBillBody, billFooter, type DocMeta } from '../documents/docChrome.js';
+import {
+  docShell,
+  saleBillFooter,
+  num,
+  gstBillBody,
+  type DocMeta,
+} from '../documents/docChrome.js';
 import { saleSettlementHtml, type SaleBalances } from '../documents/saleSettlement.js';
 import { salePartyBalancesTx } from './salePrintChoice.js';
 import {
@@ -43,7 +49,7 @@ export async function invoiceData(
     const header = h[0];
     // Lines of THIS voucher only, enriched with HSN (ITEM_MAST → GROUP_MAST fallback).
     const lines: any[] = await tx.$queryRawUnsafe(
-      `SELECT d.*, COALESCE(NULLIF(i."HSN_CODE",''), g."HSN_CODE") AS "HSN_CODE"
+      `SELECT d.*, COALESCE(NULLIF(i."HSN_CODE",''), g."HSN_CODE") AS "HSN_CODE", i."IT_NAME"
          FROM "SL_DETL" d
          LEFT JOIN "ITEM_MAST" i ON i.tenant_id=d.tenant_id AND i."CO_CODE"=d."CO_CODE" AND i."IT_CODE"=d."IT_CODE"
          LEFT JOIN "GROUP_MAST" g ON g.tenant_id=i.tenant_id AND g."CO_CODE"=i."CO_CODE" AND g."GR_CODE"=i."GR_CODE"
@@ -102,11 +108,8 @@ export function invoiceHtml(header: any, lines: any[], ctx: InvoiceCtx = {}): st
       state: p.AC_STATE,
     },
     meta,
-    body: gstBillBody(h, lines) + saleSettlementHtml(h, ctx.balances),
-    footer: billFooter(
-      ctx.company,
-      ctx.fallbackName,
-      'Certified that the particulars given above are true and correct. Goods once sold will not be taken back or exchanged. Subject to local jurisdiction. E.&O.E.',
-    ),
+    body: gstBillBody(h, lines, { sale: true }) + saleSettlementHtml(h, ctx.balances),
+    // B132: the SalesBillA4Gst page footer.
+    footer: saleBillFooter(ctx.company, ctx.fallbackName),
   });
 }

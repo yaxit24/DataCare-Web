@@ -11,6 +11,7 @@ import {
 } from '../modules/purchase/purchaseReturnLifecycle.js';
 import { purchaseBillData, purchaseBillHtml } from '../modules/purchase/purchaseBill.js';
 import { resolvePrintScope, sendVoucherDocument } from '../modules/documents/voucherPrint.js';
+import { prRtnBillData, prRtnBillHtml } from '../modules/documents/purchaseReturnBill.js';
 import { requiredVersion } from '../modules/vouchers/version.js';
 
 /**
@@ -79,6 +80,13 @@ export function registerPurchaseReturnRoutes(
     const scope = resolvePrintScope(reply, readScope(req), (req.params as any).vchNo);
     if (!scope) return reply;
     await getPurchaseReturn(prisma, scope, scope.vchNo);
+    // B133: a book whose type is not T prints PrRtnBill (TR_KR_ISU.cs:5466-5474, :5517-5533).
+    const rtn = await prRtnBillData(prisma, scope);
+    if (rtn && rtn.bookType !== 'T')
+      return sendVoucherDocument(reply, prRtnBillHtml(rtn, { copy: copyLabel ?? undefined }), {
+        format: q.format,
+        filename: `purchase-return-${scope.vchNo}`,
+      });
     const data = await purchaseBillData(prisma, scope);
     if (!data) return reply.code(404).send({ error: 'purchase-return-not-found' });
     const html = purchaseBillHtml(data.header, data.lines, {

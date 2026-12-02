@@ -35,18 +35,21 @@ export function saleSettlementRows(h: any): Array<[string, string]> {
   const chq = String(h.CHQ_NO ?? '').trim();
   const drawn = chq ? `${bank} Chq No : ${chq}` : bank;
   const received = num(h.CASH_AMT) + num(h.CARD_AMT) + num(h.CHQ_AMT);
+  // B132: the captions and order of SalesBillA4Gst's footer sections (Section25-34); UPI_AMT is a web tender column the
+  // layout has no row for, and Total Received is SalesBillHzGst's @TotalRecAmt.
   const rows: Array<[string, number]> = [
-    ['Order Advance', num(h.ADV_AMT)],
-    ['Old Gold', num(h.OLD_GL_AMT)],
-    ['Old Silver', num(h.OLD_SL_AMT)],
-    ['Scheme', num(h.SCHM_AMT)],
-    ['Cash', cash],
-    ['Card', num(h.CARD_AMT)],
-    ['UPI', num(h.UPI_AMT)],
-    [drawn ? `Cheque (${drawn})` : 'Cheque', num(h.CHQ_AMT)],
-    ['Total Received', received],
-    ['Kasar', num(h.KASAR_AMT)],
-    ['Balance Due', num(h.BILL_OS)],
+    ['Cash Amount :', cash],
+    ['Card Amount :', num(h.CARD_AMT)],
+    ['UPI Amount :', num(h.UPI_AMT)],
+    [drawn ? `${drawn} Chq Amount :` : 'Chq Amount :', num(h.CHQ_AMT)],
+    ['Total Received :', received],
+    ['Advance Amt :', num(h.ADV_AMT)],
+    ['Gold Amount :', num(h.OLD_GL_AMT)],
+    ['Silver Amount :', num(h.OLD_SL_AMT)],
+    ['Scheme Amt :', num(h.SCHM_AMT)],
+    ['Cash Paid :', num(h.CASH_PAID)],
+    ['Kasar Amount :', num(h.KASAR_AMT)],
+    ['Bill Outstanding :', num(h.BILL_OS)],
   ];
   return rows.filter(([, v]) => v !== 0).map(([k, v]) => [k, money(v)]);
 }
@@ -55,8 +58,8 @@ export function saleSettlementRows(h: any): Array<[string, string]> {
 export function saleSettlementHtml(h: any, balances?: SaleBalances): string {
   const rows = saleSettlementRows(h);
   if (balances) {
-    rows.push(['Opening Balance', balanceText(balances.opAmt)]);
-    rows.push(['Closing Balance', balanceText(balances.clAmt)]);
+    rows.push(['Ledger Opening Bal :', balanceText(balances.opAmt)]);
+    rows.push(['Ledger Closing Bal :', balanceText(balances.clAmt)]);
   }
   if (!rows.length) return '';
   return (

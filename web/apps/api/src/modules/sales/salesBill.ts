@@ -1,7 +1,13 @@
 import { salePartyBalancesTx } from './salePrintChoice.js';
 import { formatDesktopDate } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
-import { docShell, gstBillBody, billFooter, type DocMeta } from '../documents/docChrome.js';
+import {
+  docShell,
+  saleBillFooter,
+  gstBillBody,
+  billFooter,
+  type DocMeta,
+} from '../documents/docChrome.js';
 import { saleSettlementHtml } from '../documents/saleSettlement.js';
 import {
   documentCompanyTx,
@@ -41,7 +47,7 @@ export async function salesBillData(
     if (!h.length) return null;
     const header = h[0];
     const lines: any[] = await tx.$queryRawUnsafe(
-      `SELECT d.*, COALESCE(NULLIF(i."HSN_CODE",''), g."HSN_CODE") AS "HSN_CODE"
+      `SELECT d.*, COALESCE(NULLIF(i."HSN_CODE",''), g."HSN_CODE") AS "HSN_CODE", i."IT_NAME"
          FROM "SL_DETL" d
          LEFT JOIN "ITEM_MAST" i ON i.tenant_id=d.tenant_id AND i."CO_CODE"=d."CO_CODE" AND i."IT_CODE"=d."IT_CODE"
          LEFT JOIN "GROUP_MAST" g ON g.tenant_id=i.tenant_id AND g."CO_CODE"=i."CO_CODE" AND g."GR_CODE"=i."GR_CODE"
@@ -103,12 +109,10 @@ export function salesBillHtml(header: any, lines: any[], ctx: SalesBillCtx = {})
     },
     meta,
     // G106: settlement lines and the Cr/Dr opening and closing balance below the totals.
-    body: gstBillBody(h, lines) + saleSettlementHtml(h, ctx.balances),
-    footer: billFooter(
-      ctx.company,
-      ctx.fallbackName,
-      ctx.footerText ??
-        'Tax invoice — goods sold as per particulars above. Goods once sold will not be taken back. E.&O.E.',
-    ),
+    body: gstBillBody(h, lines, { sale: true }) + saleSettlementHtml(h, ctx.balances),
+    // B132: the SalesBillA4Gst page footer unless the caller names its own wording.
+    footer: ctx.footerText
+      ? billFooter(ctx.company, ctx.fallbackName, ctx.footerText)
+      : saleBillFooter(ctx.company, ctx.fallbackName),
   });
 }

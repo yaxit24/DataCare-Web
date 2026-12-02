@@ -479,3 +479,9 @@ for the same content in a web layout. What the web does and where it differs:
   received (`@TotalRecAmt`), kasar and the balance due, then the party's opening and closing balance with Cr/Dr as
   TR_SALE passes them (`OpAmt`/`ClAmt`, `TR_SALE.cs:16503-16507`, `DC_Main.MsAcBal`). The web always prints these
   lines; on the desktop a layout file decides which of them it places.
+- **Voucher prints from Mac QA K5 (B132-B136).** The sale bill, Purchase Return (non-T book), Cash/Bank and Contra
+  prints follow the field lists and formulas of SalesBillA4Gst, PrRtnBill, CashBankBill and ContraBill
+  (`web/apps/api/report-specs/`). The web differences: the sale bill also prints a UPI line, which the layout has no
+  section for; the PrRtnBill `@AcGstNo` formula names no field and prints `Gst No : ` alone, as the desktop does;
+  Cash/Bank prints every receipt of a multi-line voucher with row 1's party balances, because TR_CASH passes one
+  OpAmt / ClAmt (`TR_CASH.cs:3099-3101`).
