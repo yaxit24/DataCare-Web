@@ -382,7 +382,7 @@ async function checkRowsTx(
 }
 
 /** Slot 1 of the cancel book is the cash account; its own Rojmel row is left out (Ac_Rojmel.cs, PAID_AC <> '00001'). */
-async function cashAccountTx(tx: any, scope: VoucherScope): Promise<string> {
+export async function cashAccountTx(tx: any, scope: VoucherScope): Promise<string> {
   try {
     return await resolveBookSlotAccountTx(tx, scope, 'cash-settlement', 1);
   } catch (error) {
@@ -391,16 +391,61 @@ async function cashAccountTx(tx: any, scope: VoucherScope): Promise<string> {
   }
 }
 
+/**
+ * One SL_ORD_ADJ row as Order_Adj_Ledr and Order_Adj_Rojmel read it (Ac_Ledr.cs:928-937, Ac_Rojmel.cs:392-400):
+ * SR_NO, AC_CODE, AC_NAME, PAID_AC, PAID_AMT, KASAR_AMT and IT_DESC. The writer fills it from the grid, Data Refresh
+ * from the stored row.
+ */
+export interface OrderCancelPostingRow {
+  srNo: number;
+  customer: string;
+  customerName: string;
+  paidAmt: number;
+  kasarAmt: number;
+  paidAc: string;
+  itDesc: string;
+}
+
+/** The identity columns every leg copies from the voucher (VCH_DATE, VCH_TIME, HD_VCH_NO, MAIN_USER). */
+export interface OrderCancelPostingIdentity {
+  voucherNo: string;
+  voucherDate: Date | string;
+  voucherTime: Date | string;
+  hiddenVoucherNo: string;
+  mainUser: string;
+}
+
+/**
+ * The AC_DATA legs and ROJ_MEL_DATA rows of one Order Cancel voucher: Order_Adj_Ledr and Order_Adj_Rojmel, which
+ * BtnSave_Click and Account Refresh both run (TR_SL_ORD_ADJ.cs:3586-3590, MS_UPDATE.cs:2498-2500). `cashAc` is slot 1
+ * of the cancel book (the desktop's '00001', whose own day-book row is left out); `kasarAc` is slot 2 (the desktop's
+ * '00042'). Pure: the writer and the Data Refresh check (orderCancelRefresh.ts) both call it.
+ */
+export function orderCancelPostings(
+  scope: CompleteFinanceScope,
+  book: { shortName: string; mainBook: string },
+  identity: OrderCancelPostingIdentity,
+  rows: readonly OrderCancelPostingRow[],
+  accounts: { cashAc: string; kasarAc: string },
+): { ledger: LedgerLine[]; rojmelRows: RojmelRow[] } {
+  const key = voucherKey(scope, identity.voucherNo);
+  return {
+    ledger: rows.flatMap((row) => legs(key, row, accounts.kasarAc, identity, book.shortName)),
+    rojmelRows: rows.flatMap((row) =>
+      rojmel(scope, key, book, identity, row, accounts.cashAc, accounts.kasarAc),
+    ),
+  };
+}
+
 /** Order_Adj_Ledr (Ac_Ledr.cs:928-937): IT_DESC '', PARTY_AC_CODE the customer on all four legs. */
 function legs(
   key: Record<string, unknown>,
-  srNo: number,
-  row: CheckedRow,
+  row: OrderCancelPostingRow,
   kasarAc: string,
-  identity: VoucherIdentity,
+  identity: OrderCancelPostingIdentity,
   vchType: string,
 ): LedgerLine[] {
-  const customer = row.order.acCode;
+  const { srNo, customer } = row;
   const base = (suffix: string, ac: string, ld: string, dr: number, cr: number): LedgerLine => ({
     ...key,
     VCH_TYPE: vchType,
@@ -437,12 +482,12 @@ function rojmel(
   scope: CompleteFinanceScope,
   key: Record<string, unknown>,
   book: { shortName: string; mainBook: string },
-  identity: VoucherIdentity,
-  srNo: number,
-  row: CheckedRow,
+  identity: OrderCancelPostingIdentity,
+  row: OrderCancelPostingRow,
   cashAc: string,
   kasarAc: string,
 ): RojmelRow[] {
+  const { srNo } = row;
   const make = (
     type: string,
     ac: string,
@@ -484,8 +529,8 @@ function rojmel(
     IT_DESC: row.itDesc,
     IT_CODE: '',
   });
-  const customer = row.order.acCode;
-  const name = row.order.acName;
+  const customer = row.customer;
+  const name = row.customerName;
   const out: RojmelRow[] = [];
   if (row.paidAmt !== 0) {
     out.push(make('01', customer, row.paidAc, row.paidAmt, 0, name));
@@ -516,11 +561,22 @@ async function writeOrderCancelTx(
   const kasarAc = kasarTotal ? await kasarAccountTx(tx, scope, undefined, '', kasarTotal) : '';
   const cashAc = await cashAccountTx(tx, scope);
   const key = voucherKey(scope, identity.voucherNo);
-  const ledger = rows.flatMap((row, i) => legs(key, i + 1, row, kasarAc, identity, book.shortName));
-  if (ledger.length) assertBalanced(ledger);
-  const rojmelRows = rows.flatMap((row, i) =>
-    rojmel(scope, key, book, identity, i + 1, row, cashAc, kasarAc),
+  const { ledger, rojmelRows } = orderCancelPostings(
+    scope,
+    book,
+    identity,
+    rows.map((row, i) => ({
+      srNo: i + 1,
+      customer: row.order.acCode,
+      customerName: row.order.acName,
+      paidAmt: row.paidAmt,
+      kasarAmt: row.kasarAmt,
+      paidAc: row.paidAc,
+      itDesc: row.itDesc,
+    })),
+    { cashAc, kasarAc },
   );
+  if (ledger.length) assertBalanced(ledger);
   await insertHiddenIdentityTx(tx, scope, identity, book.name);
   await postVoucherTx(tx, scope.tenantId, {
     ledger: { table: 'AC_DATA', lines: ledger },

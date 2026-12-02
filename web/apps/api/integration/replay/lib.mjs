@@ -62,6 +62,7 @@ export const REPLAYABLE = new Set([
   'FINE JV',
   'SALES ORDER',
   'WH SALES',
+  'RATE CUT',
 ]);
 
 /**
@@ -98,7 +99,7 @@ export function selectBooks(books, wanted) {
  * books the only clock is VCH_DATE + VCH_TIME. The replay therefore merges the per-book queues, always taking the head
  * with the earliest (VCH_DATE, VCH_TIME), which is date order wherever date order is consistent with numbering.
  * ---------------------------------------------------------------------------------------------- */
-export function replayOrder(vouchers) {
+export function replayOrder(vouchers, dependsOn = () => []) {
   const queues = new Map();
   for (const v of vouchers) {
     if (!queues.has(v.book)) queues.set(v.book, []);
@@ -106,7 +107,31 @@ export function replayOrder(vouchers) {
   }
   for (const q of queues.values()) q.sort((a, b) => num(a.vchNo) - num(b.vchNo));
   const key = (v) => `${str(v.vchDate).slice(0, 10)}|${str(v.vchTime)}|${v.book}|${v.vchNo}`;
+  const id = (v) => voucherId(v.book, v.vchNo);
+  const queued = new Set(vouchers.map(id));
   const out = [];
+  const done = new Set();
+  const busy = new Set();
+  // Emit the head of `book`'s queue, after the vouchers it depends on. A dependency is reached by emitting its own
+  // book up to it, so each book stays in voucher-number order (the web numbers MAX(VCH_NO)+1 per book).
+  const emitHead = (q) => {
+    const v = q[0];
+    busy.add(id(v));
+    for (const raw of dependsOn(v)) {
+      const [depBook, depNo] = raw.split('|');
+      const dep = voucherId(depBook, depNo);
+      if (done.has(dep) || busy.has(dep) || !queued.has(dep)) continue;
+      const depQueue = queues.get(depBook);
+      while (depQueue.length && !done.has(dep)) {
+        if (busy.has(id(depQueue[0]))) break; // a cycle: leave it to date order
+        emitHead(depQueue);
+      }
+    }
+    busy.delete(id(v));
+    if (q[0] !== v) return; // emitted while its own dependencies were placed
+    out.push(q.shift());
+    done.add(id(v));
+  };
   for (;;) {
     let best = null;
     for (const q of queues.values()) {
@@ -114,9 +139,37 @@ export function replayOrder(vouchers) {
       if (!best || key(q[0]) < key(best[0])) best = q;
     }
     if (!best) break;
-    out.push(best.shift());
+    emitHead(best);
   }
   return out;
+}
+
+/**
+ * G59: the sales orders a sale adjusts. TR_SALE saves the advance it takes from an order as SL_ORD_ADJ rows naming the
+ * order by ORD_YRCD + ORD_DBCD + ORD_NO (TR_SALE.cs:15715; the sale reads SL_ORD_DATA by year and book, :7295), and the
+ * web sale refuses an order it cannot find, so a same-year order must be replayed before the sale that uses it.
+ */
+export function orderDependencies(v, scope) {
+  if (v.family !== 'SALES') return [];
+  const { coYear, lcCode } = typeof scope === 'string' ? { coYear: scope } : (scope ?? {});
+  const deps = new Set();
+  for (const o of v.tables?.SL_ORD_ADJ ?? []) {
+    const book = str(o.ORD_DBCD);
+    const no = str(o.ORD_NO);
+    const year = str(o.ORD_YRCD);
+    // ORD_LC names the order's location (TR_SALE.cs:15715): an order of another location is not under replay.
+    const lc = str(o.ORD_LC);
+    if (!book || !no || (year && coYear && year !== coYear) || (lc && lcCode && lc !== lcCode))
+      continue;
+    deps.add(`${book}|${no}`);
+  }
+  return [...deps];
+}
+
+/** One voucher identity: the book and the number compared as a number, so '7', '00007' and '000007' agree. */
+export function voucherId(book, vchNo) {
+  const no = str(vchNo);
+  return `${str(book)}|${/^\d+$/.test(no) ? String(Number(no)) : no}`;
 }
 
 /**
@@ -916,6 +969,18 @@ export function wholesaleSaleRequest(v) {
   return { method: 'POST', path: '/wholesale-sales', body: compact(body) };
 }
 
+/**
+ * G59: Rate Cut (TR_WH_SALE opened on a RATE CUT book, Ctrl+F6; page app/(app)/txn/rate-cut/page.tsx through the same
+ * components/WholesaleVoucherForm.tsx and lib/wholesaleVoucher.ts voucherPayload, endpoint `/rate-cut`). The form, its
+ * BILL_TOTAL settlement and its grid are the Wh Sales ones, so the body is built the same way; every real rate cut of
+ * the 2024-25 year is header only (no RATE_CUT_ISU / RATE_CUT_REC rows) and carries the cut in DR_FINE / CR_FINE at
+ * FINE_RATE, from which the money legs follow (Wh_Sales_Ledr legs 01/02 and 08/09, Ac_Ledr.cs:615-646).
+ */
+export function rateCutRequest(v) {
+  const r = wholesaleSaleRequest(v);
+  return { ...r, path: '/rate-cut' };
+}
+
 export class ReplayBuildError extends Error {
   constructor(message) {
     super(message);
@@ -940,6 +1005,8 @@ export function buildRequest(v, ctx) {
       return salesOrderRequest(v);
     case 'WH SALES':
       return wholesaleSaleRequest(v);
+    case 'RATE CUT':
+      return rateCutRequest(v);
     default:
       throw new ReplayBuildError(`no request builder for the ${v.family} family yet`);
   }
