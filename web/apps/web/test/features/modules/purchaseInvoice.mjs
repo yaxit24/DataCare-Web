@@ -2376,5 +2376,34 @@ export const purchaseInvoice = {
         };
       },
     ),
+    C(
+      'wp-t1.one-save-operator-captions',
+      'T16',
+      'read-only',
+      'U102 + U31: the Purchase screen has one Save, in the bottom bar (Alt+S, TR_PURC.cs BtnSave), and shows no developer wording (form names, column counts, "desktop fields")',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await openPurchase(page);
+        const saves = await page
+          .getByRole('button', { name: /^(Save|Update)( Purchase)?$/ })
+          .count();
+        assert.equal(saves, 1, 'one Save button');
+        const text = await page.locator('main').innerText();
+        for (const dev of [
+          'TR_PURC',
+          'MSG_IDTL',
+          'MSG_PR_IDTL',
+          'more columns',
+          'desktop fields',
+          'Desktop header',
+        ])
+          assert.ok(!text.includes(dev), `no "${dev}" on the screen`);
+        return {
+          observation: `save buttons ${saves}; no developer wording`,
+          expected: { saves: 1 },
+        };
+      },
+    ),
   ],
 };

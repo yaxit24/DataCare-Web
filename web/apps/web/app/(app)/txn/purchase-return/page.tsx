@@ -509,6 +509,7 @@ export default function PurchaseReturnPage() {
         <div className="panel" style={{ overflow: 'auto' }}>
           <h2>Returned Items</h2>
           <GridModeToggle
+            labels={{ full: 'All columns', compact: 'Main columns' }}
             full={fullGrid}
             setFull={setFullGrid}
             extendedCount={extendedLineFields.length}

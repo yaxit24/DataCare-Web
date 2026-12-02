@@ -38,11 +38,14 @@ export function GridModeToggle({
   setFull,
   extendedCount,
   testId,
+  labels,
 }: {
   full: boolean;
   setFull: Dispatch<SetStateAction<boolean>>;
   extendedCount: number;
   testId: string;
+  /** Operator captions for the two states (U31); the default names the column count. */
+  labels?: { full: string; compact: string };
 }) {
   return (
     <button
@@ -52,7 +55,9 @@ export function GridModeToggle({
       data-testid={testId}
       onClick={() => setFull((value) => !value)}
     >
-      {full ? 'Compact grid' : `Full grid (${extendedCount} more columns)`}
+      {full
+        ? (labels?.compact ?? 'Compact grid')
+        : (labels?.full ?? `Full grid (${extendedCount} more columns)`)}
     </button>
   );
 }

@@ -452,7 +452,9 @@ function PlainPurchasePage() {
               dateInputRef={numberKeys.dateRef}
               refNo={billNo}
               onRefNoChange={setBillNo}
+              // U102: the shell bar's Save is the screen's only Save (TR_PURC.cs BtnSave, Alt+S).
               saving={busy}
+              saveLabel={loadedVchNo ? 'Update Purchase' : 'Save Purchase'}
             />
           </PurchaseEntryFields>
           <div className="panel">
@@ -629,10 +631,9 @@ function PlainPurchasePage() {
                 rows={stones.rowsFor(stones.activeLine)}
                 onRowsChange={(rows) => stones.setRowsFor(stones.activeLine, rows)}
                 parentLabel={`item line ${stones.activeLine + 1}`}
-                desktopSource="TR_PURC / MSG_IDTL (34 cols) + MSG_PR_IDTL (25 cols)"
               />
               <details style={{ marginTop: 8 }}>
-                <summary>Desktop header fields</summary>
+                <summary>More header fields</summary>
                 <div className="row">
                   <div className="field">
                     <label>Rate Unfixed</label>
@@ -769,9 +770,6 @@ function PlainPurchasePage() {
                       : 'Loading purchase settings…'}
                   </span>
                 )}
-                <button className="primary" disabled={busy || !settingsReady}>
-                  {busy ? 'Saving…' : loadedVchNo ? 'Update Purchase' : 'Save Purchase'}
-                </button>
               </div>
             </div>
             {settingsReady && (

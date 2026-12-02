@@ -716,9 +716,7 @@ export default function HallmarkPurchasePage() {
 
   return (
     <div>
-      <h1>
-        Hallmark Purchase <span className="muted">— TR_PURC_HM (HUID + hallmark charge)</span>
-      </h1>
+      <h1>Hallmark Purchase</h1>
       {msg && <div className={`msg ${msg.kind}`}>{msg.text}</div>}
       <PurchaseSaleLink
         view={loadedView}
@@ -886,6 +884,7 @@ export default function HallmarkPurchasePage() {
             <div className="panel" style={{ overflow: 'auto' }}>
               <h2>Hallmarked Items</h2>
               <GridModeToggle
+                labels={{ full: 'All columns', compact: 'Main columns' }}
                 full={fullGrid}
                 setFull={setFullGrid}
                 extendedCount={extendedLineFields.length}
@@ -1055,7 +1054,6 @@ export default function HallmarkPurchasePage() {
                 rows={sub.rowsFor(sub.activeLine)}
                 onRowsChange={(r) => sub.setRowsFor(sub.activeLine, r)}
                 parentLabel={`line ${sub.activeLine + 1}`}
-                desktopSource="TR_PURC_HM / MSG_PR_IDTL (23 cols)"
               />
               <div className="toolbar" style={{ marginTop: 10 }}>
                 <button

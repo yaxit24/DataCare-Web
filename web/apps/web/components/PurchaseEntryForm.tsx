@@ -125,6 +125,8 @@ export const blankPurchaseLine = (metal: 'G' | 'S' = 'G'): PurchaseLine => ({
   urdRateType: '',
   lineTaxPct: '',
 });
+/** U31: operator captions for the grid toggle, not the column count. */
+export const PURCHASE_GRID_LABELS = { full: 'All columns', compact: 'Main columns' };
 export const purchaseExtendedLineFields: Array<[keyof PurchaseLine, string]> = [
   ['huid', 'HuId'], // TR_PURC.cs:8741, tag grid column 8
   ['tblCode', 'Counter'],
@@ -531,6 +533,7 @@ export function PurchaseLineGrid({
           setFull={setFullGrid}
           extendedCount={purchaseExtendedLineFields.length}
           testId={testId}
+          labels={PURCHASE_GRID_LABELS}
         />
       </div>
       <table className="grid" onKeyDown={onGridKey}>
@@ -633,7 +636,7 @@ export function PurchaseLineDetails({
           key={`purc-line-extra-${index}`}
           style={{ marginTop: 8, display: fullGrid ? 'none' : undefined }}
         >
-          <summary>Item row {index + 1} desktop fields</summary>
+          <summary>Item row {index + 1}, more fields</summary>
           <div className="row">
             {purchaseExtendedLineFields.map(([key, label]) => (
               <div className="field" key={String(key)}>
