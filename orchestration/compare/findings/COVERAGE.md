@@ -56,5 +56,5 @@ Rows = plan IDs filed on `main`.
 | Transaction | Bank Payment | C3 | Lite (real saves; batches 9-10) | B204 |
 | Transaction | Contra Entry | C3 | Lite (real saves; batches 9-10) | U212, U214, U217 |
 
-Status 2 Dec 22:30 (Claude testers after the Kiro limit): C3 finish and C7 re-test filed (batch 10); running: C5 finish (Daily Rate, Party Opening, saved master rows) and C8 data parity (one shop day on both apps, reconciled); last: C6 company utilities.
+Status 2 Dec 23:50 (Claude testers after the Kiro limit): C5 finish (batch 11) and C8 data parity (batch 12, one shop day reconciled on both apps) filed; running: C6 company utilities (last lane).
 re-check of screens and keys → C8 data parity replays → C6 company utilities (alone, last).
