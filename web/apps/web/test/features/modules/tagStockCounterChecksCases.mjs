@@ -34,11 +34,19 @@ export const counterCheckCases = [
         if (url.pathname === '/api/reports/tag-stock') calls.push(url);
       });
       await openScreen(page);
-      assert.equal(await page.locator('#ts-location').count(), 0, 'no Location box');
-      assert.equal(await page.getByLabel('Location', { exact: true }).count(), 0);
+      // The screen's own filter row is drawn before anything is counted. The shell's header carries a Location
+      // switcher of its own (Shell.tsx, shown once its lists load), so the box is looked for in the content area only.
+      await page.getByLabel('Book', { exact: true }).waitFor();
+      const content = page.locator('main.content');
+      assert.equal(await content.locator('#ts-location').count(), 0, 'no Location box');
+      assert.equal(
+        await content.getByLabel('Location', { exact: true }).count(),
+        0,
+        'no Location label on the screen',
+      );
       await setDates(page, iso(4, 1), iso(5, 31));
       await runMode(page, 'Stock Tag', 'stock');
-      assert.equal(calls.length, 1);
+      assert.equal(calls.length, 1, 'one report request');
       assert.equal(
         calls[0].searchParams.has('lcCode'),
         false,
