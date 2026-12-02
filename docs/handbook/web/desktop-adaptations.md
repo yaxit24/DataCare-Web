@@ -724,6 +724,11 @@ entry on a T book while the bill has a tax. The deliberate differences:
 - **Row label print without auto save.** TagLastRowPrint copies the row from BAR_DETL (`TR_TAG_OPBL.cs:9189-9190`),
   so on the desktop it prints only a row that is already saved. The web does the same: with TAG_AUTO_PRINT on and
   TAG_VCH_AUTO_SAVE off, Enter on the last cell prints the row of an opened voucher and nothing for a new one.
+- **Empty grid (U100).** The desktop saves a Tag Opening with no tag row without a message: it deletes the BAR_DATA,
+  BAR_DETL and BAR_IDTL rows of the number, writes none and clears the form (`TR_TAG_OPBL.cs:10735-10990`,
+  `:11236-11340`); its only refusal about the stock item is "Stock item code Insert First..." on Only Tag Entry
+  (`:10813-10819`). The web refuses a save with no tag line ("tag opening requires at least one tag line"): a save of
+  nothing would erase a saved voucher's tags without the delete audit. There is no desktop text to copy.
 
 ## Sales Return header and print (WP-T2)
 
@@ -740,6 +745,10 @@ entry on a T book while the bill has a tax. The deliberate differences:
   with a blank or impossible date is refused with SetDate's "Date Not Valid..." instead of being dated by the server.
 - **UPI.** The desktop return has no UPI column; a UPI refund is kept in `UPI_AMT` and taken off `RTN_BILL_OS`, as
   the ledger does.
+- **Blank party (U100).** TR_SALE_RTN's save has no party check and, on an empty form, says "Please Insert Item Value
+  and try" (`TR_SALE_RTN.cs:12398-12405`); its party box opens the help on a blank code, so the desktop cannot reach a
+  save without one. The server cannot rely on the box, so a bill that has a value and no party is refused with "Please
+  Insert Party and try", the text Sales and Purchase use for it (`TR_SALE.cs:15076-15081`), after the item-value check.
 
 ## Ledger Report, Stock Report and Tag Stock (WP-R1)
 

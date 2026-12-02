@@ -288,6 +288,35 @@ databaseDescribe('WP-27 Sales Return residuals (writer)', () => {
     );
   });
 
+  /**
+   * U100: TR_SALE_RTN's save has no party refusal (:12113-12405): on an empty form the first text is "Please Insert Item
+   * Value and try" (:12405), which the web answered with its own "customer account (acCode) is required" because that
+   * check ran before the lines were priced.
+   */
+  it('sales-return.refusal.empty-form: no party and no lines gets the desktop item-value text (U100)', async () => {
+    await expectRefusedWithoutWrite(
+      () => createSaleReturn(runtime, input({ acCode: '' }), []),
+      'Please Insert Item Value and try',
+    );
+    await expectRefusedWithoutWrite(
+      () =>
+        createSaleReturn(runtime, input({ acCode: '' }), [
+          { itCode: 'LOOSE', pcs: 1, grossWt: 0, netWt: 0, touch: 0, rate: 0 },
+        ]),
+      'Please Insert Item Value and try',
+    );
+  });
+
+  it('sales-return.refusal.no-party-with-value: a bill without a party is refused with the Sales text (U100)', async () => {
+    // The desktop cannot reach this: its party box opens the help on a blank code (TR_SALE_RTN tAcCode_KeyDown) and its
+    // save does not test it. The web must not post to a blank account, so it refuses with the sibling form's own text
+    // for the same condition (TR_SALE.cs:15076-15094), recorded in desktop-adaptations.md.
+    await expectRefusedWithoutWrite(
+      () => createSaleReturn(runtime, input({ acCode: '  ' }), [LINE_R]),
+      'Please Insert Party and try',
+    );
+  });
+
   it('sales-return.children.duplicate-tag: one tag twice is refused with "Duplicate Tag No"', async () => {
     await expectRefusedWithoutWrite(
       () => createSaleReturn(runtime, input({ origBook: 'SAL', origVchNo: 1 }), [TAGGED, TAGGED]),
