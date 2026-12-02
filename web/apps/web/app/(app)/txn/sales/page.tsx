@@ -979,7 +979,11 @@ export default function SalesEntryPage() {
                 onPick={(r) => {
                   // U118, TR_SALE.cs:17835-17843: from the party the cursor goes to the grid's first cell; a cash party
                   // (00045, 00040, 00100) types its name first.
-                  if (partyFieldRef.current?.contains(document.activeElement))
+                  // A pick in the party help keeps the cursor in the code box (:17746-17768); only Enter on a code moves on.
+                  if (
+                    partyFieldRef.current?.contains(document.activeElement) &&
+                    !document.activeElement?.closest('[role="dialog"]')
+                  )
                     setTimeout(() =>
                       ['00045', '00040', '00100'].includes(String(r.code ?? ''))
                         ? customerNameRef.current?.focus()

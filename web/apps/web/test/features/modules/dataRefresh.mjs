@@ -1958,7 +1958,19 @@ export const dataRefresh = {
       'mutation',
       'WP-D2: Order_Ledr Ac_Ledr.cs:28-58; Order_Rojmel Ac_Rojmel.cs:9-26 (MS_UPDATE.cs:2454-2456); Sales Order apply stays disabled until a real-year replay checks it (D11)',
       async (ctx) => {
-        const result = await accountFamilyLifecycle(ctx, 'sales-order');
+        // TR_SALE_ORD.cs:8967-8974 refuses an order once the party's cash passes CO_SET.CASH_LIMIT (blank = 200,000,
+        // settingsBehavior.ts), and the shard's earlier modules take more than that from the fixture party. The case
+        // checks the postings, not the limit, so it runs with the limit off (0, MS_OPNCOMP.cs:713) and puts it back.
+        await exec(ctx, `UPDATE "CO_SET" SET "CASH_LIMIT"=0 WHERE tenant_id=$1 AND "CO_CODE"='01'`);
+        let result;
+        try {
+          result = await accountFamilyLifecycle(ctx, 'sales-order');
+        } finally {
+          await exec(
+            ctx,
+            `UPDATE "CO_SET" SET "CASH_LIMIT"=NULL WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+          );
+        }
         return {
           observation: `Sales Order SOR/${result.vchNo}: preview detected the damaged cash leg; Apply was unavailable and direct apply refused`,
           expected: result.first.diffs,
