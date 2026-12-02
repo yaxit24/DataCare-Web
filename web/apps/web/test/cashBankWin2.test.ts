@@ -4,6 +4,7 @@ import {
   bookBalanceLabel,
   buildSingleBody,
   cashBankTyped,
+  entryHasText,
   escapeAction,
 } from '../lib/cashBankEntry';
 
@@ -82,6 +83,36 @@ describe('Esc (U203)', () => {
     expect(escapeAction({ entered: true, loaded: false })).toBe('employee');
     expect(escapeAction({ entered: false, loaded: true })).toBe('employee');
     expect(escapeAction({ entered: true, loaded: true })).toBe('employee');
+  });
+});
+
+describe('something entered (U203)', () => {
+  const line = {
+    partyAc: '',
+    partyName: '',
+    amount: '',
+    kasar: '',
+    itDesc: '',
+    chqNo: '',
+    clrDate: '',
+    charges: '',
+    chqPrintName: '',
+    bankName: '',
+  };
+  const boxes = { partyAc: '', amount: '  ', narration: '', empCode: '' };
+
+  it('is false for blank boxes and cells, spaces included', () => {
+    expect(entryHasText(boxes, [line, { ...line }])).toBe(false);
+  });
+
+  it('is true once a box of the one party holds text, a remark typed alone included', () => {
+    expect(entryHasText({ ...boxes, narration: 'RENT' }, [line])).toBe(true);
+    expect(entryHasText({ ...boxes, empCode: '7' }, [line])).toBe(true);
+  });
+
+  it('is true once any cell of any grid row holds text', () => {
+    expect(entryHasText(boxes, [line, { ...line, itDesc: 'RENT' }])).toBe(true);
+    expect(entryHasText(boxes, [{ ...line, bankName: 'HDFC' }])).toBe(true);
   });
 });
 

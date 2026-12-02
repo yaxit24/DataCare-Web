@@ -8,7 +8,6 @@ import { financeMainBooks, initialFinanceMode } from '../lib/financeBooks';
 import { BookSelect, type ScopeBook } from './BookSelect';
 import { VoucherList } from './VoucherList';
 import { useVoucherNumberKeys, VoucherNumberNote } from './VoucherNumberKeys';
-import { neighbourPath, type NeighbourVoucher } from '../lib/voucherNumberKeys';
 import { LookupPicker, PartyPicker } from './LookupPicker';
 import { PartyBalance } from './PartyBalance';
 import { RateTicker } from './RateTicker';
@@ -18,6 +17,7 @@ import { useTenantFeature } from './BusinessScope';
 import { CashBankGrid, mblank, type MLine } from './CashBankGrid';
 import { CashBankF1List, type CashBankF1Row } from './CashBankF1List';
 import { CashBankChequeBoxes } from './CashBankChequeBoxes';
+import { CashBankSettlementBoxes } from './CashBankSettlementBoxes';
 import { CashBankBookBalance } from './CashBankBookBalance';
 import { CashBankSaved, PrintButtons, PrintCopySelect } from './CashBankSaved';
 import { ContraClockBoxes } from './ContraClock';
@@ -25,13 +25,16 @@ import { ContraStepButtons } from './ContraStepButtons';
 import { useCashBankPrint } from '../lib/cashBankPrint';
 import { useCashBankDelete } from '../lib/cashBankDelete';
 import { useCashBankEntryState } from '../lib/cashBankEntryState';
+import { useNextVoucherNo } from '../lib/cashBankNextNumber';
 import { focusLabel } from '../lib/gridFocus';
+import { plainEnter } from '../lib/contraKeys';
 import {
   DELETE_QUESTION,
   DELETE_SUCCESS,
   amountEnterStays,
   buildSingleBody,
   cashBankTyped,
+  entryHasText,
   escapeAction,
   gridLinesBody,
   hasBankCells,
@@ -39,6 +42,7 @@ import {
   linesFromVoucher,
   numberAfterSave,
   payeeAfterPick,
+  type SingleEntry,
 } from '../lib/cashBankEntry';
 
 export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
@@ -96,8 +100,6 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
   const [mlines, setMlines] = useState<MLine[]>([mblank()]);
   // The grid row whose Chq Ac Name / Bank Name boxes are shown (TR_CASH MSG_RowColChange, :3718-3726).
   const [activeRow, setActiveRow] = useState(0);
-  // The number the next save takes: the desktop shows it in the Voucher No box (CLEAR_DATA, B38).
-  const [nextNo, setNextNo] = useState('');
   // CASH_DATA.IT_DESC of a single-party voucher: the row's Remark (TR_CASH.cs:3040, grid column 9).
   const [narration, setNarration] = useState('');
   // The bank book layout shows the cheque, clearing date and charges cells (TR_CASH.cs:1754-1772).
@@ -127,8 +129,9 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [loadedVch, setLoadedVch] = useState('');
-  // U202, U204: what CLEAR_DATA fills when the form opens and after every save, Delete and New (TR_CASH.cs:2605-2738): the
-  // Time box (a create stores the clock the form shows, :3048) and the book balance label.
+  // The number the next save takes: the desktop shows it in the Voucher No box (CLEAR_DATA, B38).
+  const [nextNo, setNextNo] = useNextVoucherNo(coBook, loadedVch, res?.vchNo);
+  // U202, U204: what CLEAR_DATA fills on open and after every save, Delete and New (TR_CASH.cs:2605-2738): Time and balance.
   const entry = useCashBankEntryState(ep, coBook, !!loadedVch);
   const saveRef = useRef<HTMLButtonElement>(null);
   const [voucherLookup, setVoucherLookup] = useState('');
@@ -146,26 +149,26 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
     numberWritten.current = true;
     setVoucherLookup(value);
   }
+  // The boxes of the one party as typed: Save sends them, and Esc asks whether anything is entered.
+  const single: SingleEntry = {
+    partyAc,
+    partyName,
+    amount,
+    kasar,
+    narration,
+    pan,
+    chqNo,
+    clrDate,
+    charges,
+    chqPrintName,
+    bankName,
+    cardCommissionPct,
+    upiId,
+  };
   // TR_CASH MSG_TOT_FILL (TR_CASH.cs:1832-1859): Σ Amount "0.00", Σ Kasar "0.000".
   const mTotals = cashGridTotals(
     mlines.map((l) => ({ account: l.partyAc, amount: l.amount, kasar: l.kasar })),
   );
-
-  useEffect(() => {
-    if (!coBook || loadedVch) return;
-    let live = true;
-    get<NeighbourVoucher>(neighbourPath('CASH_DATA', coBook, '', 'previous'))
-      .then((a) => {
-        if (live)
-          setNextNo(a.action === 'open' ? String(Number(a.vchNo) + 1).padStart(5, '0') : '00001');
-      })
-      .catch(() => {
-        if (live) setNextNo('');
-      });
-    return () => {
-      live = false;
-    };
-  }, [coBook, loadedVch, res?.vchNo]);
 
   // CLEAR_DATA writes the next number into Voucher No and puts the cursor there (TR_CASH.cs:2674-2683, :2738). The
   // number stays selected, as when the cursor arrives in a box, so the operator can type over it.
@@ -360,21 +363,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
       } else {
         const singleBody = buildSingleBody(
           { kind, coBook, vchDate, vchTime: loadedVch ? '' : entry.time, mode, bankAc, empCode },
-          {
-            partyAc,
-            partyName,
-            amount,
-            kasar,
-            narration,
-            pan,
-            chqNo,
-            clrDate,
-            charges,
-            chqPrintName,
-            bankName,
-            cardCommissionPct,
-            upiId,
-          },
+          single,
         );
         const r = loadedVch
           ? await put<{ vchNo: number; total?: number }>(
@@ -414,38 +403,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
   const bankCells = !multi && hasBankCells(mode);
   const chequeCells = !multi && hasChequeCells(mode);
 
-  /** Something is typed on the entry, a box of the one party or a cell of the grid (TR_CASH.cs:3229-3248). */
-  const entered =
-    [
-      partyAc,
-      partyName,
-      amount,
-      kasar,
-      narration,
-      chqNo,
-      clrDate,
-      charges,
-      chqPrintName,
-      bankName,
-      pan,
-      upiId,
-      cardCommissionPct,
-      empCode,
-    ].some((v) => v.trim() !== '') ||
-    mlines.some((l) =>
-      [
-        l.partyAc,
-        l.partyName,
-        l.amount,
-        l.kasar,
-        l.itDesc,
-        l.chqNo,
-        l.clrDate,
-        l.charges,
-        l.chqPrintName,
-        l.bankName,
-      ].some((v) => v.trim() !== ''),
-    );
+  const entered = entryHasText({ ...single, empCode }, mlines);
 
   /**
    * Esc (TR_CASH_KeyDown, TR_CASH.cs:3229-3248; U203): a form with nothing entered closes, otherwise the cursor goes to the
@@ -460,12 +418,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
     e.preventDefault();
     leaveEntry();
   }
-  /** Enter with no modifier: Ctrl/Cmd+Enter stays the app-wide save shortcut (KeyboardNav). */
-  const bareEnter = (e: React.KeyboardEvent) =>
-    e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey;
-
-  // The Employee box sits under the entry, where the desktop has it (TR_CASH.cs:1578-1599), and no Enter walk stops in it:
-  // Esc goes there (U203).
+  // Employee sits under the entry as on the desktop (TR_CASH.cs:1578-1599); no Enter walk stops in it, Esc goes there (U203).
   const employeeBox = (
     <div className="field">
       <label>Employee</label>
@@ -588,7 +541,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
                   onChange={(e) => setNarration(cashBankTyped(e.target.value))}
                 />
               </div>
-              {chequeCells && (
+              {(chequeCells || bankCells) && (
                 <CashBankChequeBoxes
                   chqNo={chqNo}
                   onChqNo={setChqNo}
@@ -596,47 +549,8 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
                   onPayee={setChqPrintName}
                   bankName={bankName}
                   onBankName={setBankName}
+                  bank={bankCells ? { clrDate, onClrDate: setClrDate } : undefined}
                 />
-              )}
-              {bankCells && (
-                <>
-                  <div className="field">
-                    <label>Bank Name</label>
-                    <input
-                      aria-label="Bank Name"
-                      value={bankName}
-                      maxLength={50}
-                      onChange={(e) => setBankName(cashBankTyped(e.target.value))}
-                    />
-                  </div>
-                  <div className="field" style={{ minWidth: 260 }}>
-                    <label>Chq Ac Name</label>
-                    <input
-                      aria-label="Chq Ac Name"
-                      value={chqPrintName}
-                      onChange={(e) => setChqPrintName(cashBankTyped(e.target.value))}
-                      placeholder="name to print on cheque"
-                    />
-                  </div>
-                  <div className="field">
-                    <label>Cheque No</label>
-                    <input
-                      aria-label="Cheque No"
-                      value={chqNo}
-                      maxLength={10}
-                      onChange={(e) => setChqNo(e.target.value)}
-                    />
-                  </div>
-                  <div className="field">
-                    <label>Clearing Date</label>
-                    <input
-                      type="date"
-                      aria-label="Clearing date"
-                      value={clrDate}
-                      onChange={(e) => setClrDate(e.target.value)}
-                    />
-                  </div>
-                </>
               )}
               <div className="field">
                 <label>Amount</label>
@@ -646,7 +560,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
                   onChange={(e) => setAmount(e.target.value)}
                   // TEXT_ENTRY_KeyDown column 5 (TR_CASH.cs:2305-2310): Enter on an Amount of zero keeps the cursor here.
                   onKeyDown={(e) => {
-                    if (bareEnter(e) && amountEnterStays(amount)) e.preventDefault();
+                    if (plainEnter(e) && amountEnterStays(amount)) e.preventDefault();
                   }}
                   required={!multi}
                 />
@@ -661,39 +575,16 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
                   />
                 </div>
               )}
-              {kind === 'receipt' && mode === 'card' && (
-                <>
-                  <div className="field">
-                    <label>Card commission %</label>
-                    <input
-                      value={cardCommissionPct}
-                      onChange={(e) => setCardCommissionPct(e.target.value)}
-                    />
-                  </div>
-                  <div className="field">
-                    <label>Acquiring bank</label>
-                    <input
-                      value={bankName}
-                      onChange={(e) => setBankName(cashBankTyped(e.target.value))}
-                    />
-                  </div>
-                </>
-              )}
-              {kind === 'receipt' && mode === 'upi' && (
-                <>
-                  <div className="field">
-                    <label>UPI txn / VPA</label>
-                    <input value={upiId} onChange={(e) => setUpiId(e.target.value)} />
-                  </div>
-                  <div className="field">
-                    <label>UPI handle</label>
-                    <input
-                      value={bankName}
-                      onChange={(e) => setBankName(cashBankTyped(e.target.value))}
-                    />
-                  </div>
-                </>
-              )}
+              <CashBankSettlementBoxes
+                kind={kind}
+                mode={mode}
+                cardCommissionPct={cardCommissionPct}
+                onCardCommissionPct={setCardCommissionPct}
+                bankName={bankName}
+                onBankName={setBankName}
+                upiId={upiId}
+                onUpiId={setUpiId}
+              />
               <div className="field">
                 <label>Kasar ₹ (write-off)</label>
                 <input
@@ -702,7 +593,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
                   onChange={(e) => setKasar(e.target.value)}
                   // The last stop of one party: the desktop adds the next row here (TR_CASH.cs:2312-2326); the web goes on to Save.
                   onKeyDown={(e) => {
-                    if (!bareEnter(e)) return;
+                    if (!plainEnter(e)) return;
                     e.preventDefault();
                     saveRef.current?.focus();
                   }}

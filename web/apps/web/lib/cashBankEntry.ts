@@ -51,6 +51,12 @@ export function escapeAction(at: { entered: boolean; loaded: boolean }): 'close'
   return at.entered || at.loaded ? 'employee' : 'close';
 }
 
+/** Something is typed on the entry: in a box of the one party (`SingleEntry` and Employee) or in a cell of the grid. */
+export function entryHasText(single: object, lines: MLine[]): boolean {
+  const typed = (cells: object) => Object.values(cells).some((v) => String(v).trim() !== '');
+  return typed(single) || lines.some(typed);
+}
+
 /**
  * The bank layout of a single-party entry: Chq No, Clearing Dt and Charges, and the Chq Ac Name and Bank Name boxes. A
  * BANK REC / BANK PAY book always lays them out (TR_CASH.cs:1754-1772), which is the web's BANK mode. The web's CHEQUE

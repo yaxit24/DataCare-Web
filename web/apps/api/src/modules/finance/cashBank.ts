@@ -30,7 +30,8 @@ import { tenderThresholdDecision } from './tender.js';
 import { FinanceValidationError, gridLinesToSave } from './gridLines.js';
 import { cashBankPostInput, type CashGridRow, type CashLayout } from './cashBankLegs.js';
 import { deleteFactsTx } from './cashBankLock.js';
-import { entryVoucherTime } from './cashBankEntryState.js';
+import { readLegacyPaymentTx } from './cashBankLegacy.js';
+import { entryVoucherTime } from './contraEntryClock.js';
 
 export { FinanceValidationError };
 
@@ -335,8 +336,7 @@ interface CashVoucherFields {
   bankAc?: string; // cash/bank ledger (defaults by mode)
   chqNo?: string;
   vchDate?: Date | string;
-  /** mTime, the clock the form opened with (`GET /receipts/entry-state`): a create stores it as VCH_TIME with the voucher date. */
-  vchTime?: string;
+  vchTime?: string; // mTime, as on ReceiptPaymentLinesInput
   /** The employee box (TR_CASH tEmpCode), stored in CASH_DATA.EMP_CODE. */
   empCode?: string;
   kasar?: number; // write-off applied against the party
@@ -1295,55 +1295,6 @@ async function readCash(
       ...(await deleteFactsTx(tx, scope, rows)),
     };
   });
-}
-
-/** A payment written to PAY_DATA by the web before payments moved to CASH_DATA. */
-async function readLegacyPaymentTx(
-  tx: any,
-  scope: VoucherScope,
-  voucherNo: string,
-): Promise<Record<string, unknown> | null> {
-  const rows: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
-    `SELECT "VCH_NO","VCH_DATE"::text,"VCH_TIME",to_char("VCH_TIME",'HH24:MI:SS') AS vch_time,"HD_VCH_NO","MAIN_USER",
-            "AC_CODE","AC_NAME","NET_AMT","TOT_AMT","KASAR_AMT","BANK_AC","CASH_AMT","CHQ_AMT","CARD_AMT","CHQ_NO",
-            "VCH_DESC","BOOK_NAME","EMP_CODE"
-       FROM "PAY_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3
-        AND "CO_YEAR"=$4 AND "CO_BOOK"=$5 AND "VCH_NO"=$6`,
-    scope.tenantId,
-    scope.coCode,
-    scope.lcCode,
-    scope.coYear,
-    scope.coBook,
-    voucherNo,
-  );
-  const h = rows[0];
-  if (!h) return null;
-  const mode = numv(h.CHQ_AMT)
-    ? 'cheque'
-    : numv(h.CARD_AMT)
-      ? 'card'
-      : numv(h.CASH_AMT) || !text(h.BANK_AC)
-        ? 'cash'
-        : 'bank';
-  return {
-    voucherNo: text(h.VCH_NO),
-    hiddenVoucherNo: text(h.HD_VCH_NO),
-    mainUser: text(h.MAIN_USER),
-    vchDate: toIsoDate(h.VCH_DATE),
-    vchTime: text(h.vch_time),
-    partyAc: text(h.AC_CODE),
-    partyName: text(h.AC_NAME),
-    amount: numv(h.NET_AMT) || numv(h.TOT_AMT),
-    kasar: numv(h.KASAR_AMT),
-    bankAc: text(h.BANK_AC),
-    chqNo: text(h.CHQ_NO),
-    empCode: text(h.EMP_CODE),
-    mode,
-    // PAY_DATA's narration column is VCH_DESC; CASH_DATA's is IT_DESC.
-    description: text(h.VCH_DESC),
-    bookName: text(h.BOOK_NAME),
-    ...(await deleteFactsTx(tx, scope, [])),
-  };
 }
 
 export async function getReceipt(

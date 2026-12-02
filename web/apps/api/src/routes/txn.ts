@@ -2707,13 +2707,12 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
   registerPurchaseReturnRoutes(app, extraRouteHelpers);
 
   // ---- Finance (receipt / payment / contra) ----
-  // The TR_CASH grid cells beyond party and amount: Remark, Charges, Clearing Dt and the Chq Ac Name box.
+  // The TR_CASH grid cells beyond party and amount: Remark, Charges, Clearing Dt, the Chq Ac Name box, and mTime (U204).
   const cashGridCells = (b: Record<string, any>) => ({
     itDesc: b.itDesc,
     bankCharges: b.bankCharges != null ? Number(b.bankCharges) : undefined,
     clrDate: b.clrDate,
     chqPrintName: b.chqPrintName,
-    // mTime, the clock the form opened with (GET /receipts/entry-state): a create stores it as VCH_TIME (U204).
     vchTime: b.vchTime,
   });
   const receiptInput = (req: FastifyRequest, b: Record<string, any>) => ({

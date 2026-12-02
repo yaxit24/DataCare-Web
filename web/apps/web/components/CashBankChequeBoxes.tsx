@@ -2,12 +2,12 @@
 import { cashBankTyped } from '../lib/cashBankEntry';
 
 /**
- * The three boxes the web's CHEQUE mode shows for one party: Bank Name, Chq Ac Name and Cheque No, in the order the desktop's
- * Enter walk takes them (tbankName_KeyDown, tChqPrintName_KeyDown, TR_CASH.cs:3699-3755; U203). They are the cheque's payee
- * and the bank box (TR_CASH.cs:3041-3044; the saved voucher's cheque print reads them) and the Chq No cell. The BANK mode of a
- * desktop bank book has the whole bank grid instead (Cheque No and Clearing Date, Charges, and these two boxes:
- * TR_CASH.cs:1754-1772). Both text boxes hold capitals without apostrophes, as every key typed on the form does
- * (TR_CASH_KeyPress, TR_CASH.cs:2862-2875; U211).
+ * The boxes a cheque or bank voucher of one party shows after the narration: Bank Name, Chq Ac Name and Cheque No, in the
+ * order the desktop's Enter walk takes them (tbankName_KeyDown, tChqPrintName_KeyDown, TR_CASH.cs:3699-3755; U203). They are
+ * the cheque's payee and the bank box (TR_CASH.cs:3041-3044; the saved voucher's cheque print reads them) and the Chq No cell.
+ * The web's CHEQUE mode shows just these three. The BANK mode of a desktop bank book lays out the whole bank grid
+ * (TR_CASH.cs:1754-1772): pass `bank` and the Cheque No keeps CHQ_NO's 10 characters and the Clearing Date follows it. Both text
+ * boxes hold capitals without apostrophes, as every key typed on the form does (TR_CASH_KeyPress, TR_CASH.cs:2862-2875; U211).
  */
 export function CashBankChequeBoxes({
   chqNo,
@@ -16,6 +16,7 @@ export function CashBankChequeBoxes({
   onPayee,
   bankName,
   onBankName,
+  bank,
 }: {
   chqNo: string;
   onChqNo: (value: string) => void;
@@ -23,6 +24,7 @@ export function CashBankChequeBoxes({
   onPayee: (value: string) => void;
   bankName: string;
   onBankName: (value: string) => void;
+  bank?: { clrDate: string; onClrDate: (value: string) => void };
 }) {
   return (
     <>
@@ -46,8 +48,24 @@ export function CashBankChequeBoxes({
       </div>
       <div className="field">
         <label>Cheque No</label>
-        <input aria-label="Cheque No" value={chqNo} onChange={(e) => onChqNo(e.target.value)} />
+        <input
+          aria-label="Cheque No"
+          value={chqNo}
+          maxLength={bank ? 10 : undefined}
+          onChange={(e) => onChqNo(e.target.value)}
+        />
       </div>
+      {bank && (
+        <div className="field">
+          <label>Clearing Date</label>
+          <input
+            type="date"
+            aria-label="Clearing date"
+            value={bank.clrDate}
+            onChange={(e) => bank.onClrDate(e.target.value)}
+          />
+        </div>
+      )}
     </>
   );
 }
