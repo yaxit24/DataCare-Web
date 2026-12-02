@@ -10,6 +10,7 @@ import {
   termsOf,
   unverifiedReason,
 } from '../src/modules/utilities/stockRefresh.js';
+import { LITE_MAIN_BOOKS } from '../src/modules/utilities/stockRefreshLite.js';
 import {
   STOCK_AREAS,
   STOCK_COLUMNS,
@@ -138,7 +139,8 @@ describe('stock specs against Ac_Stock.cs', () => {
     const books = /B\.MAIN_BOOK (?:IN \(([^)]*)\)|= '([^']*)')/.exec(where ?? '');
     if (s.books) {
       const named = [...(books![1] ?? `'${books![2]}'`).matchAll(/'([^']*)'/g)].map((m) => m[1]!);
-      expect([...new Set(named)]).toEqual([...s.books]);
+      // The desktop's books that a Lite menu opens, in its order; the others are named as not checked.
+      expect([...s.books]).toEqual([...new Set(named)].filter((book) => LITE_MAIN_BOOKS.has(book)));
     } else expect(books).toBeNull();
     const inout = /B\.BOOK_INOUT = '(\w)'/.exec(where ?? '');
     expect(inout?.[1]).toBe(s.inout);
@@ -188,7 +190,7 @@ describe('stock specs against Ac_Stock.cs', () => {
     expect(CHECK_STATEMENTS.every((s) => STOCK_AREAS.some((a) => a.id === s.area))).toBe(true);
   });
 
-  it("an area's books cover the books of its statements", () => {
+  it("an area's books are exactly the books of its statements", () => {
     for (const area of STOCK_AREAS) {
       const named = new Set(
         CHECK_STATEMENTS.filter((s) => s.area === area.id).flatMap((s) => s.books ?? []),
@@ -197,7 +199,7 @@ describe('stock specs against Ac_Stock.cs', () => {
         expect(named.size, area.id).toBe(0);
         continue;
       }
-      for (const book of named) expect(area.books, `${area.id} ${book}`).toContain(book);
+      expect([...area.books].sort(), area.id).toEqual([...named].sort());
     }
   });
 

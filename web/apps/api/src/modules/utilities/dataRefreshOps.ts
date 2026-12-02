@@ -13,6 +13,7 @@ import { accountRefreshFamilies } from './accountRefresh.js';
 import './dataRefreshUndo.js';
 // The Stock and Old Field actions, checks that never write (WP-D3, WP-D3F).
 import './oldFieldOperation.js';
+import './oldFieldClearing.js';
 import './stockRefreshOperation.js';
 
 /**
@@ -33,6 +34,7 @@ export const dataRefreshOperationIds = (): string[] => [
   'approval-reconcile',
   'data-refresh-image-data',
   'data-refresh-old-field',
+  'data-refresh-clearing-date',
   ...accountRefreshFamilies().map((family) => family.operationId),
 ];
 

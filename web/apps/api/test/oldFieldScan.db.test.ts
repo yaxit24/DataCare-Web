@@ -9,7 +9,12 @@ import {
 import { seedCompany } from '../src/modules/ops/seedCompany.js';
 import '../src/modules/utilities/dataRefreshOps.js';
 import { previewRepair } from '../src/modules/utilities/dataRepair.js';
-import { OLD_FIELD_DATA, scanOldFieldTx } from '../src/modules/utilities/oldFieldScan.js';
+import {
+  OLD_FIELD_DATA,
+  planOf,
+  scanOldFieldTx,
+  scanSqlTx,
+} from '../src/modules/utilities/oldFieldScan.js';
 import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
 import { diffTenant, snapshotTenant } from './support/tenantSnapshot.js';
 
@@ -90,6 +95,24 @@ d('Old Field checked against the data', () => {
     for (const r of results.filter((x) => x.status === 'changes'))
       expect([r.line, r.cls], `MS_UPDATE.cs:${r.line}`).toEqual([r.line, 'seed-master']);
     expect(results.find((r) => r.line === 23431)).toMatchObject({ status: 'invalid' });
+  });
+
+  it('binds every value of every statement: the compiled text holds no literal', async () => {
+    let compiled = 0;
+    await withTenant(runtime, T, async (tx: any) => {
+      for (const statement of OLD_FIELD_DATA) {
+        const plan = planOf(statement);
+        if (plan.kind === 'invalid') continue;
+        const scan = await scanSqlTx(tx, plan, { ...scope, opening: `${y}-04-01` });
+        if (!('sql' in scan)) continue;
+        compiled++;
+        expect(scan.sql, `MS_UPDATE.cs:${statement.line}`).not.toMatch(/'|--|\/\*/);
+        // Every placeholder has its value.
+        const used = [...scan.sql.matchAll(/\$(\d+)/g)].map((m) => Number(m[1]));
+        expect(Math.max(0, ...used), `MS_UPDATE.cs:${statement.line}`).toBe(scan.params.length);
+      }
+    });
+    expect(compiled).toBeGreaterThan(400);
   });
 
   it('counts the rows each statement would change, and only those (MS_UPDATE.cs, line by line)', async () => {

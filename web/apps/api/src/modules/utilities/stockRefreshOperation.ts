@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto';
+import type { Tx } from '@datacare/db';
+import { queryBound } from '../security/sql.js';
 import { diff, registerRepair, RepairError, type RepairTableDiff } from './dataRepair.js';
 import { checkStockTx, stockPageOf } from './stockRefresh.js';
 import { stockSampleOf } from './stockRefreshWords.js';
@@ -44,7 +46,8 @@ registerRepair({
   completionText: 'Stock Refresh Process Complete.',
   tables: ['BAR_DETL', 'SL_DETL_RTN', 'MAIN_STOCK', 'DM_DATA', 'LOT_DETL'],
   async preview(tx, scope) {
-    const rows: any[] = await tx.$queryRawUnsafe(
+    const rows = await queryBound<Record<string, any>>(
+      tx,
       `SELECT b.row_id::text AS id,b."TAG_NO" AS tag,b."VCH_SRNO" AS serial,
               coalesce(b."ITM_FINE",0)::text AS stored, ${FINE}::text AS expected
          FROM "BAR_DETL" b
@@ -53,11 +56,10 @@ registerRepair({
           AND ($3::text='' OR b."CO_YEAR"=$3)
           AND ${MISSING_FINE} AND coalesce(b."ITM_FINE",0)<>${FINE}
         ORDER BY b."TAG_NO",b."VCH_SRNO",b.row_id`,
-      scope.coCode,
-      scope.lcCode ?? '',
-      scope.coYear ?? '',
+      [scope.coCode, scope.lcCode ?? '', scope.coYear ?? ''],
     );
-    const returns: any[] = await tx.$queryRawUnsafe(
+    const returns = await queryBound<Record<string, any>>(
+      tx,
       `SELECT concat_ws('/',r."CO_YEAR",r."CO_BOOK",r."VCH_NO",r."SR_NO") AS id,
               r."TAG_NO" AS tag,r."VCH_SRNO" AS serial,
               coalesce(r."ITM_FINE",0)::text AS stored,x.expected::text AS expected
@@ -75,9 +77,7 @@ registerRepair({
           AND ($3::text='' OR r."CO_YEAR"=$3)
           AND coalesce(r."ITM_FINE",0)<>x.expected
         ORDER BY r."TAG_NO",r."VCH_SRNO",r."CO_YEAR",r."CO_BOOK",r."VCH_NO",r."SR_NO"`,
-      scope.coCode,
-      scope.lcCode ?? '',
-      scope.coYear ?? '',
+      [scope.coCode, scope.lcCode ?? '', scope.coYear ?? ''],
     );
     const diffs: RepairTableDiff[] = [];
     if (rows.length) diffs.push(diff('BAR_DETL', { update: rows.length }));

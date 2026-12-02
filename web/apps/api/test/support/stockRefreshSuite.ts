@@ -601,7 +601,6 @@ export function stockRefreshSuite(T: string, OTHER: string): void {
       ['sales', 'SL_DETL', 'SL', {}],
       ['sales-return', 'SL_DETL_RTN', 'SR', { TAG_LBR_CODE: '' }],
       ['wholesale', 'RATE_CUT_ISU', 'WS', {}],
-      ['wholesale-return', 'RATE_CUT_REC', 'WR', { TAG_NO: 'N' }],
       ['sales-order', 'SL_ORD_DETL', 'SO', { TAG_STK_LESS: 'Y' }],
       ['order-cancel', 'BAR_CAN_DETL', 'OC', { ITM_SIGN: '+' }],
       ['purchase', 'PR_DETL', 'PU', {}],
@@ -663,11 +662,11 @@ export function stockRefreshSuite(T: string, OTHER: string): void {
       expect((preview.detail as any).stock.areas).toHaveLength(STOCK_AREAS.length);
       // What the check does not read is part of every result.
       const coverage = (preview.detail as any).stock.coverage;
-      expect(coverage.builders).toEqual({ total: 74, checked: 27, notLite: 47 });
-      expect(coverage.notLite.length).toBe(48);
+      expect(coverage.builders).toEqual({ total: 74, checked: 24, notLite: 50 });
+      expect(coverage.notLite.length).toBe(53);
       expect(coverage.corrections.groups.length).toBe(11);
       expect(preview.samples[0]).toContain(
-        'for the vouchers the Lite edition makes (27 of its 74 steps)',
+        'for the vouchers the Lite edition makes (24 of its 74 steps)',
       );
       expect(preview.blockedReason).toBe(
         'The stock check only reports differences. It does not change any stock row.',

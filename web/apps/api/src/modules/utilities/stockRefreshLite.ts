@@ -45,3 +45,15 @@ export const LITE_MAIN_BOOKS: ReadonlySet<string> = new Set(
 
 /** The source table of the one Lite voucher type that takes no book: the Item Opening lines. */
 export const LITE_BOOKLESS_TABLES: ReadonlySet<string> = new Set(['ITM_OPBL']);
+
+/**
+ * Restricts statements to the books a Lite menu opens: each keeps only its Lite books, and one that reads only other
+ * books is left out (it is named as not checked in `stockRefreshCoverage.ts`). A statement that selects no book stays.
+ */
+export function liteOnly<T extends { books?: readonly string[] }>(statements: readonly T[]): T[] {
+  return statements.flatMap((s) => {
+    if (!s.books) return [s];
+    const books = s.books.filter((b) => LITE_MAIN_BOOKS.has(b));
+    return books.length ? [{ ...s, books }] : [];
+  });
+}

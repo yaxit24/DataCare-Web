@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import { quoteIdent } from '../security/sql.js';
+import type { Tx } from '@datacare/db';
+import { queryBound, quoteIdent } from '../security/sql.js';
 import { tableColumnsTx } from '../shared/schemaCatalog.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import { diff, RepairError, type RepairScope, type RepairTableDiff } from './dataRepair.js';
@@ -155,13 +156,14 @@ export function termsOf(settings: StockSettings): StatementTerms {
 }
 
 const columnTypes = new Map<string, Map<string, string>>();
-async function columnTypesTx(tx: any, table: StockTarget): Promise<Map<string, string>> {
+async function columnTypesTx(tx: Tx, table: StockTarget): Promise<Map<string, string>> {
   const known = columnTypes.get(table);
   if (known) return known;
-  const rows: Array<{ name: string; type: string }> = await tx.$queryRawUnsafe(
+  const rows = await queryBound<{ name: string; type: string }>(
+    tx,
     `SELECT a.attname AS name, format_type(a.atttypid, a.atttypmod) AS type
        FROM pg_attribute a WHERE a.attrelid=$1::regclass AND a.attnum>0 AND NOT a.attisdropped`,
-    quoteIdent(table),
+    [quoteIdent(table)],
   );
   const types = new Map(rows.map((row) => [row.name, row.type]));
   columnTypes.set(table, types);
@@ -170,11 +172,11 @@ async function columnTypesTx(tx: any, table: StockTarget): Promise<Map<string, s
 
 /** The company's settings the desktop builders branch on, with the desktop's own blank defaults. */
 export async function stockSettingsTx(
-  tx: any,
+  tx: Tx,
   scope: { tenantId: string; coCode: string },
 ): Promise<StockSettings> {
   const one = async (sql: string): Promise<Record<string, unknown>> =>
-    (await tx.$queryRawUnsafe(sql, scope.tenantId, scope.coCode))[0] ?? {};
+    (await queryBound<Record<string, unknown>>(tx, sql, [scope.tenantId, scope.coCode]))[0] ?? {};
   const view = await one(
     `SELECT upper(btrim(coalesce("STOCK_RPT_TYPE",''))) AS v FROM "CO_SET"
       WHERE tenant_id=$1 AND "CO_CODE"=$2 ORDER BY row_id LIMIT 1`,
@@ -183,11 +185,11 @@ export async function stockSettingsTx(
     `SELECT upper(btrim(coalesce("SL_TAG_WT_DIFF",''))) AS diff, upper(btrim(coalesce("OLD_GOLD_TYPE",''))) AS gold
        FROM "CO_SET_NEW" WHERE tenant_id=$1 AND "CO_CODE"=$2 LIMIT 1`,
   );
-  const types: Array<{ t: string }> = await tx.$queryRawUnsafe(
+  const types = await queryBound<{ t: string }>(
+    tx,
     `SELECT DISTINCT upper(btrim(coalesce("CO_TYPE"::text,''))) AS t FROM "CO_MAST"
       WHERE tenant_id=$1 AND "CO_CODE"=$2`,
-    scope.tenantId,
-    scope.coCode,
+    [scope.tenantId, scope.coCode],
   );
   return {
     // The installed default is OLD (Ac_Image.cs:7333); only NEW posts the tag's own weights.
@@ -246,7 +248,7 @@ const HEADER_TABLE: Partial<Record<StockJoin, string>> = {
   headerBar: 'BAR_DATA',
   headerBarCan: 'BAR_CAN_DATA',
 };
-async function joinSqlTx(tx: any, join: StockJoin, settings: StockSettings): Promise<string> {
+async function joinSqlTx(tx: Tx, join: StockJoin, settings: StockSettings): Promise<string> {
   const detail = DETAIL_TABLE[join];
   if (detail)
     return `JOIN ${await correctedSourceTx(tx, detail, settings)} D ON ${sameVoucher('D')} AND D."OLD_SRNO"=A."SR_NO"`;
@@ -276,7 +278,7 @@ const NOT_CARRIED = `A."CARRIED_FROM" IS NULL`;
 
 /** The read-only SELECT of one desktop statement: its rows as the target table would store them, as JSON. */
 export async function statementSqlTx(
-  tx: any,
+  tx: Tx,
   statement: StockStatement,
   settings: StockSettings,
 ): Promise<{ sql: string; params: unknown[] }> {
@@ -445,7 +447,7 @@ export function unverifiedReason(
  * correction that does not settle it (`__unsure`). Reads only. This is what an Apply would insert.
  */
 export async function buildAreaRowsTx(
-  tx: any,
+  tx: Tx,
   area: StockArea,
   scope: CompleteScope,
   settings: StockSettings,
@@ -454,7 +456,7 @@ export async function buildAreaRowsTx(
   const base = [scope.tenantId, scope.coCode, scope.lcCode, scope.coYear];
   for (const statement of statementsOf(area.id, settings)) {
     const { sql, params } = await statementSqlTx(tx, statement, settings);
-    const rows: Array<{ r: Row }> = await tx.$queryRawUnsafe(sql, ...base, ...params);
+    const rows = await queryBound<{ r: Row }>(tx, sql, [...base, ...params]);
     for (const { r } of rows) {
       const key = voucherKey(r);
       const list = built.get(key) ?? [];
@@ -473,7 +475,7 @@ const CARRIED =
 
 /** Check one area: every voucher's built rows against its stored stock, design-movement and lot rows. */
 export async function checkStockAreaTx(
-  tx: any,
+  tx: Tx,
   area: StockArea,
   scope: CompleteScope,
   settings: StockSettings,
@@ -504,14 +506,14 @@ export async function checkStockAreaTx(
     const carried = columns.has('CARRIED_FROM')
       ? `bool_and(A."CARRIED_FROM" IS NOT NULL)`
       : 'false';
-    const rows: Array<{ b: string; v: string; d: string | null; c: boolean }> =
-      await tx.$queryRawUnsafe(
+    const rows = await queryBound<{ b: string; v: string; d: string | null; c: boolean }>(
+        tx,
         `SELECT btrim(A."CO_BOOK") AS b, btrim(A."VCH_NO") AS v, ${dated ? 'min(A."VCH_DATE")::text' : 'NULL::text'} AS d,
                 ${carried} AS c
            FROM ${sourceTable(table)} A
           WHERE A.tenant_id=$1 AND A."CO_CODE"=$2 AND A."LC_CODE"=$3 AND A."CO_YEAR"=$4 AND ${bookIds('A')}
           GROUP BY 1,2`,
-        ...bookParams,
+        bookParams,
       );
     for (const row of rows) {
       const key = `${row.b}/${row.v}`;
@@ -532,10 +534,11 @@ export async function checkStockAreaTx(
     const storedWhere = area.books
       ? `${bookIds('t')}${opening ? ` AND coalesce(t."BOOK_NAME",'')<>'${opening}'` : ''}`
       : `t."BOOK_NAME"=$5::text`;
-    const rows: Array<{ r: Row }> = await tx.$queryRawUnsafe(
+    const rows = await queryBound<{ r: Row }>(
+      tx,
       `SELECT to_jsonb(t) AS r FROM ${quoteIdent(table)} t
         WHERE t.tenant_id=$1 AND t."CO_CODE"=$2 AND t."LC_CODE"=$3 AND t."CO_YEAR"=$4 AND ${storedWhere}`,
-      ...(area.books ? bookParams : [...base, ownName]),
+      area.books ? bookParams : [...base, ownName],
     );
     for (const { r } of rows) {
       const key = voucherKey(r);
@@ -649,13 +652,12 @@ function tableDiffs(vouchers: StockVoucherCheck[]): RepairTableDiff[] {
 }
 
 /** The year's opening date exists, which two builders read. */
-async function yearOpensTx(tx: any, scope: CompleteScope): Promise<boolean> {
-  const rows: Array<{ d: string | null }> = await tx.$queryRawUnsafe(
+async function yearOpensTx(tx: Tx, scope: CompleteScope): Promise<boolean> {
+  const rows = await queryBound<{ d: string | null }>(
+    tx,
     `SELECT min(left(btrim("OP_DATE"::text),10)) FILTER (WHERE left(btrim("OP_DATE"::text),10) ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$') AS d
        FROM "YEAR_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "CO_YEAR"=$3`,
-    scope.tenantId,
-    scope.coCode,
-    scope.coYear,
+    [scope.tenantId, scope.coCode, scope.coYear],
   );
   return Boolean(rows[0]?.d);
 }
@@ -669,7 +671,7 @@ export interface StockCheck {
 }
 
 /** Every area of the session's company, location and year. */
-export async function checkStockTx(tx: any, repairScope: RepairScope): Promise<StockCheck> {
+export async function checkStockTx(tx: Tx, repairScope: RepairScope): Promise<StockCheck> {
   const scope = completeStockScope(repairScope);
   const settings = await stockSettingsTx(tx, scope);
   const yearOpens = await yearOpensTx(tx, scope);
@@ -731,7 +733,7 @@ export async function stockCheck(
 ): Promise<StockAreaPage> {
   const area = STOCK_AREAS.find((a) => a.id === areaId);
   if (!area) throw new RepairError('unknown-operation', `unknown stock area: ${areaId}`);
-  return withTxBudget(prisma, repairScope.tenantId, 'heavy', async (tx: any) => {
+  return withTxBudget(prisma, repairScope.tenantId, 'heavy', async (tx: Tx) => {
     const scope = completeStockScope(repairScope);
     const settings = await stockSettingsTx(tx, scope);
     const check = await checkStockAreaTx(tx, area, scope, settings, await yearOpensTx(tx, scope));

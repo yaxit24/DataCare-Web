@@ -1,4 +1,5 @@
-import { quoteIdent } from '../security/sql.js';
+import type { Tx } from '@datacare/db';
+import { executeBound, queryBound, queryCompiled, quoteIdent } from '../security/sql.js';
 import { tableColumnTypesTx } from '../shared/schemaCatalog.js';
 import { OLD_FIELD_STATEMENTS } from './oldFieldStatements.js';
 
@@ -339,6 +340,8 @@ const NUMBER_TYPES = new Set([
   'bigint',
   'smallint',
 ]);
+/** A text SQL Server reads as a number. */
+const NUMBER_TEXT = '^-?[0-9]+([.][0-9]+)?$';
 const CAST: Readonly<Record<string, string>> = {
   'character varying': 'varchar',
   character: 'varchar',
@@ -369,6 +372,18 @@ class Binds {
     }
     return `$${n}::${cast}`;
   }
+  /** A literal of the statement: bound like every other value, never written into the text. */
+  lit(value: string, cast: string): string {
+    const key = `${cast}\u0000${value}`;
+    let n = this.litAt.get(key);
+    if (!n) {
+      this.values.push(value);
+      n = this.values.length;
+      this.litAt.set(key, n);
+    }
+    return `$${n}::${cast}`;
+  }
+  private readonly litAt = new Map<string, number>();
 }
 
 interface Context {
@@ -391,16 +406,14 @@ function column(ctx: Context, e: Extract<Expr, { k: 'col' }>): { sql: string; ty
   return { sql: `${owner.sql}.${quoteIdent(e.name)}`, type };
 }
 
-const literal = (value: string) => `'${value.replace(/'/g, "''")}'`;
-
 function value(ctx: Context, e: Expr): { sql: string; type: string | null } {
   switch (e.k) {
     case 'col':
       return column(ctx, e);
     case 'str':
-      return { sql: literal(e.v), type: 'character varying' };
+      return { sql: ctx.binds.lit(e.v, 'varchar'), type: 'character varying' };
     case 'num':
-      return { sql: e.v.startsWith('.') ? `0${e.v}` : e.v, type: 'numeric' };
+      return { sql: ctx.binds.lit(e.v.startsWith('.') ? `0${e.v}` : e.v, 'numeric'), type: 'numeric' };
     case 'null':
       return { sql: 'NULL', type: null };
     case 'ph':
@@ -441,7 +454,7 @@ function condition(ctx: Context, c: Cond): string {
       if (lText && rText) return `(rtrim(${l.sql}::text) ${c.op} rtrim(${r.sql}::text))`;
       // SQL Server compares a text with a number as numbers; a text that is not a number matches nothing here.
       const asNumber = (side: { sql: string }) =>
-        `(CASE WHEN btrim(${side.sql}::text) ~ '^-?[0-9]+([.][0-9]+)?$' THEN btrim(${side.sql}::text)::numeric END)`;
+        `(CASE WHEN btrim(${side.sql}::text) ~ ${ctx.binds.lit(NUMBER_TEXT, 'text')} THEN btrim(${side.sql}::text)::numeric END)`;
       const numeric = (type: string | null) => NUMBER_TYPES.has(type ?? '');
       if (lText && numeric(r.type)) return `(${asNumber(l)} ${c.op} ${r.sql}::numeric)`;
       if (rText && numeric(l.type)) return `(${l.sql}::numeric ${c.op} ${asNumber(r)})`;
@@ -466,7 +479,7 @@ function holds(ctx: Context, column: string, v: Expr): string {
 
 /** The counting SQL of one plan over the session's tenant and company, or why it has nothing to count. */
 export async function scanSqlTx(
-  tx: any,
+  tx: Tx,
   plan: OldFieldPlan,
   scope: {
     tenantId: string;
@@ -487,7 +500,7 @@ export async function scanSqlTx(
     OPENING: scope.opening ?? null,
   });
   const tenant = binds.ref('TENANT', 'text');
-  const company = types.has('CO_CODE') ? ` AND t."CO_CODE"=${binds.ref('CO', 'text')}` : '';
+  const ofCompany = types.has('CO_CODE') ? ` AND t."CO_CODE"=${binds.ref('CO', 'text')}` : '';
   const ctx: Context = {
     binds,
     tables: new Map(),
@@ -509,10 +522,19 @@ export async function scanSqlTx(
       .join(' AND ');
     if (ctx.absent.size) return { absent: [...ctx.absent] };
     return {
-      sql: `SELECT CASE WHEN EXISTS (SELECT 1 FROM ${quoteIdent(plan.table)} t WHERE t.tenant_id=${tenant}${company} AND ${match}) THEN 0 ELSE 1 END AS n`,
+      sql: `SELECT CASE WHEN EXISTS (SELECT 1 FROM ${quoteIdent(plan.table)} t WHERE t.tenant_id=${tenant}${ofCompany} AND ${match}) THEN 0 ELSE 1 END AS n`,
       params: binds.values,
     };
   }
+  // A change is counted in the session's company; in a table of vouchers (it has a year) only those of the session's
+  // location and year, as the repair that fills them is. A master, or a starting row (above), belongs to the company.
+  const voucher = types.has('CO_YEAR');
+  const company =
+    ofCompany +
+    (voucher && scope.lcCode && types.has('LC_CODE')
+      ? ` AND t."LC_CODE"=${binds.ref('LC', 'text')}`
+      : '') +
+    (voucher && scope.coYear ? ` AND t."CO_YEAR"=${binds.ref('YEAR', 'text')}` : '');
   ctx.tables.set(plan.table, ctx.target);
   if (plan.alias) ctx.tables.set(plan.alias, ctx.target);
   if (plan.from) {
@@ -558,15 +580,14 @@ export interface OldFieldResult {
 
 /** Every one of the 427 statements against the session's company, read-only, one savepoint each. */
 export async function scanOldFieldTx(
-  tx: any,
+  tx: Tx,
   scope: { tenantId: string; coCode: string; lcCode?: string | null; coYear?: string | null },
 ): Promise<OldFieldResult[]> {
-  const opening: Array<{ d: string | null }> = await tx.$queryRawUnsafe(
+  const opening = await queryBound<{ d: string | null }>(
+    tx,
     `SELECT min(left(btrim("OP_DATE"::text),10)) FILTER (WHERE left(btrim("OP_DATE"::text),10) ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$') AS d
        FROM "YEAR_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "CO_YEAR"=$3`,
-    scope.tenantId,
-    scope.coCode,
-    scope.coYear ?? '',
+    [scope.tenantId, scope.coCode, scope.coYear ?? ''],
   );
   const out: OldFieldResult[] = [];
   for (const statement of OLD_FIELD_DATA) {
@@ -586,14 +607,14 @@ export async function scanOldFieldTx(
       continue;
     }
     // A statement the web cannot read must not end the read of the others: each runs under its own savepoint.
-    await tx.$executeRawUnsafe('SAVEPOINT old_field_scan');
+    await executeBound(tx, 'SAVEPOINT old_field_scan');
     try {
-      const rows: Array<{ n: number }> = await tx.$queryRawUnsafe(scan.sql, ...scan.params);
-      await tx.$executeRawUnsafe('RELEASE SAVEPOINT old_field_scan');
+      const rows = await queryCompiled<{ n: number }>(tx, scan.sql, scan.params);
+      await executeBound(tx, 'RELEASE SAVEPOINT old_field_scan');
       const n = Number(rows[0]?.n ?? 0);
       out.push({ ...base, status: n > 0 ? 'changes' : 'clean', rows: n });
     } catch (error) {
-      await tx.$executeRawUnsafe('ROLLBACK TO SAVEPOINT old_field_scan');
+      await executeBound(tx, 'ROLLBACK TO SAVEPOINT old_field_scan');
       out.push({
         ...base,
         status: 'unread',

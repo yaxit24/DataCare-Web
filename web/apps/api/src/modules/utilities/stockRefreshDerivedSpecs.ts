@@ -1,3 +1,4 @@
+import { liteOnly } from './stockRefreshLite.js';
 import type { StockStatement } from './stockRefreshSpecs.js';
 
 /**
@@ -88,7 +89,7 @@ const stone = (main: number, entry: string, sign: string, tag: string, inout: st
 const BLANK_TAG = `CASE WHEN rtrim(A.TAG_NO) = '' THEN 'N' ELSE A.TAG_NO END`;
 const POSTS_STONES = `rtrim(C.OTH_DETL_POSTING) = 'Y'`;
 
-export const DERIVED_STATEMENTS: readonly StockStatement[] = [
+const DESKTOP_DERIVED: readonly StockStatement[] = [
   // ---- LOT_DETL ------------------------------------------------------------------------------------------------------
   {
     id: 'lot',
@@ -287,3 +288,6 @@ export const DERIVED_STATEMENTS: readonly StockStatement[] = [
     select: stone(2, 'S', '+', 'A.TAG_NO', 'I'),
   },
 ];
+
+/** The statements of the Lite books only. */
+export const DERIVED_STATEMENTS: readonly StockStatement[] = liteOnly(DESKTOP_DERIVED);

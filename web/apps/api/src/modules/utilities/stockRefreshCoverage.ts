@@ -97,16 +97,8 @@ const ROWS: readonly Row[] = [
     'DM_DATA',
     'wholesale',
   ],
-  ['Dm_Vp_Sale_Sale_Detl', 2937, 869, 'checked', 'Stones of VP parcels', 'DM_DATA', 'wholesale'],
-  [
-    'Dm_Wh_Rtn_Sale_Detl',
-    2939,
-    863,
-    'checked',
-    'Stones of wholesale returns',
-    'DM_DATA',
-    'wholesale-return',
-  ],
+  ['Dm_Vp_Sale_Sale_Detl', 2937, 869, 'not-lite', 'Stones of VP parcels', 'DM_DATA'],
+  ['Dm_Wh_Rtn_Sale_Detl', 2939, 863, 'not-lite', 'Stones of wholesale returns', 'DM_DATA'],
   ['Dm_Item_Sl_Detl', 2941, 875, 'not-lite', 'Stones of item sales', 'DM_DATA'],
   ['Dm_Item_Pr_Detl', 2943, 881, 'not-lite', 'Stones of item purchases', 'DM_DATA'],
   ['Dm_Counter_Trfr_Detl', 2945, 830, 'not-lite', 'Stones of counter transfers', 'DM_DATA'],
@@ -160,7 +152,7 @@ const ROWS: readonly Row[] = [
   ['Tour_Rtn_Stk', 3027, 588, 'not-lite', 'Tour return', 'MAIN_STOCK'],
   ['Item_Lot_Stk', 3029, 36, 'not-lite', 'Lot-tracked items', 'MAIN_STOCK'],
   ['Ord_Adj_Stk', 3031, 610, 'checked', 'Order Cancel', 'MAIN_STOCK', 'order-cancel'],
-  ['Wh_Sale_Rtn_Stk', 3033, 176, 'checked', 'Wholesale Return', 'MAIN_STOCK', 'wholesale-return'],
+  ['Wh_Sale_Rtn_Stk', 3033, 176, 'not-lite', 'Wholesale return', 'MAIN_STOCK'],
   [
     'Mfg_Stk_Rec_With_Ord',
     3035,
@@ -201,7 +193,27 @@ export const STOCK_BUILDERS: readonly StockBuilder[] = ROWS.map(
  * voucher type the Lite edition does not make. The test proves a checked builder has no other statement left out.
  */
 export const UNCHECKED_STATEMENTS = [
+  { builder: 'Tag_Can_Stk', lines: [57], title: 'Tag transfers (the transferred item coming in)' },
+  { builder: 'Wh_Sale_Stk', lines: [165], title: 'Tour sales' },
   { builder: 'PrKr_Lot', lines: [627], title: 'Lots of karigar receipts' },
+] as const;
+
+/**
+ * The voucher types (`MAIN_BOOK`) a checked builder also reads that no Lite menu opens. The check leaves those rows out
+ * (a company of the Lite edition has none); the test proves each list against the desktop's WHERE.
+ */
+export const OTHER_BOOKS = [
+  { builder: 'Tag_Opbl_Stk', books: ['JDTR TAG', 'MFG TAG'] },
+  { builder: 'Tag_Can_Stk', books: ['TAG TRFR'] },
+  { builder: 'Order_Stk', books: ['TOUR ORDER'] },
+  { builder: 'Sale_Stk', books: ['B2B SALES'] },
+  { builder: 'Purc_Stk', books: ['B2B PURC', 'TAG PURCHASE'] },
+  { builder: 'Wh_Sale_Stk', books: ['BUL WH SALE', 'RATE CUT', 'TOUR SALES', 'VP PARCEL'] },
+  { builder: 'PrKr_Lot', books: ['B2B PURC'] },
+  { builder: 'Dm_Tag_Detl', books: ['JDTR TAG'] },
+  { builder: 'Dm_Purc_Detl', books: ['B2B PURC', 'TAG PURCHASE'] },
+  { builder: 'Dm_Sale_Detl', books: ['B2B SALES'] },
+  { builder: 'Dm_Wh_Tour_Sale_Detl', books: ['TOUR SALES'] },
 ] as const;
 
 /**
@@ -270,6 +282,8 @@ export interface StockCoverage {
   builders: { total: number; checked: number; notLite: number };
   /** The steps the check does not read: voucher types the Lite edition does not make (desktop lines in the payload). */
   notLite: Array<{ title: string; desktop: string }>;
+  /** The other voucher types a checked builder reads, which no Lite menu opens and the check leaves out. */
+  otherBooks: Array<{ title: string; desktop: string }>;
   /** The corrections the desktop makes first, by group, and what the check does with them. */
   corrections: {
     total: number;
@@ -309,6 +323,10 @@ export function stockCoverage(): StockCoverage {
         desktop: `Ac_Stock.${u.builder} (Ac_Stock.cs:${u.lines.join(', :')})`,
       })),
     ],
+    otherBooks: OTHER_BOOKS.map((o) => ({
+      title: `${STOCK_BUILDERS.find((b) => b.name === o.builder)?.title ?? o.builder}: ${o.books.join(', ')}`,
+      desktop: `Ac_Stock.${o.builder}: ${o.books.join(', ')}`,
+    })),
     corrections: {
       total: CORRECTIONS.length,
       effects,

@@ -169,7 +169,7 @@ export function oldFieldSummaryOf(check: OldFieldCheck): string[] {
       : []),
     ...(c.unread ? [`${c.unread} could not be checked against your data.`] : []),
     cash && cash.status === 'changes'
-      ? `${cash.rows} cash and bank voucher line(s) have no clearing date. The Cash and Bank screens always fill it; an administrator can fill these in Data Repair.`
+      ? `${cash.rows} cash and bank voucher line(s) have no clearing date. Cash Received fills it when saved, but Bill Wise Rec and an empty Multi-Party Receipt cell leave it empty. Fill them from "Clearing dates" on this screen; it can be undone.`
       : 'Every cash and bank voucher line has a clearing date.',
     ...(fieldUpdate.length
       ? ['Field Update on this screen repairs the account main groups and defaulter flags listed.']

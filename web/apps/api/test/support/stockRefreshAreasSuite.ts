@@ -265,39 +265,16 @@ export function stockRefreshAreasSuite(T: string): void {
             `10.2|92.5|1.25|9.562|0|0|34000||${D}|u1|A|D1|S2|RMK|0|L1|0`,
           ),
         ]);
-        // A tour sale's untagged line goes out (:154) and comes back in (:165, no lot).
-        expect(await built('wholesale', 'TS/00001')).toEqual([
-          desktop(
-            `01|01|${YEAR}|TS|00001|1|1|${D}|${D}|TRS|TOUR SALES|CUST|G|N|0|002|S|-`,
-            issue,
-            `10.2|92.5|1.25|9.562|0|0|34000|E1|${D}|u1|B|D1|S2|RMK|0|L1|0`,
-          ),
-          desktop(
-            `01|01|${YEAR}|TS|00001|4|1|${D}|${D}|TRS|TOUR SALES|CUST|G|N|0|002|I|+`,
-            issue,
-            `10.2|92.5|1.25|9.562|0|0|34000|E1|${D}|u1|B|D1|S2|RMK|0||0`,
-          ),
-        ]);
+        // A tour sale is a voucher type no Lite menu opens (Ac_Stock.cs:165): none of its rows is in the Lite result.
+        expect(await built('wholesale', 'TS/00001')).toEqual([]);
       });
 
-      it('Wholesale Return: the untagged and the tagged line come in (Ac_Stock.cs:184, :186)', async () => {
+      it('leaves out a wholesale return, a voucher type no Lite menu opens (Ac_Stock.cs:184, :186)', async () => {
         await ins('RATE_CUT_REC', line('WR', { SR_NO: 1, TAG_NO: 'N', VCH_SRNO: 0 }));
         await ins('RATE_CUT_REC', line('WR', { SR_NO: 2 }));
-        const values = '1|4|10.5|10.25|91.6|0.75|9.466|6100|62525|12|123|7|0|62655';
-        expect(await built('wholesale-return', 'WR/00001')).toEqual([
-          // :184 untagged: the line's own net, touch, wastage and fine as karigar values.
-          desktop(
-            `01|01|${YEAR}|WR|00001|1|1|${D}|${D}|WHR|WH RTN|CUST|G|N|0|002|I|+`,
-            values,
-            `10.25|91.6|0.75|9.466|0|0|0|E1|${D}|u1|B|D1|S2|RMK|0||0`,
-          ),
-          // :186 tagged: the line's KR_NWT (not KR_NET_WT) and its karigar labour, other amount and cost.
-          desktop(
-            `01|01|${YEAR}|WR|00001|2|2|${D}|${D}|WHR|WH RTN|CUST|G|TAG001|77|002|I|+`,
-            values,
-            `10.15|92.5|1.25|9.562|31|32|33000|E1|${D}|u1|B|D1|S2|RMK|0||0`,
-          ),
-        ]);
+        // There is no Wholesale Return area, and no other area reads the line.
+        expect(STOCK_AREAS.map((a) => a.id)).not.toContain('wholesale-return');
+        expect(await built('wholesale', 'WR/00001')).toEqual([]);
       });
 
       it('Sales Order: the old-metal advance comes in and the tag kept for the order goes out (Ac_Stock.cs:93, :95)', async () => {
@@ -451,19 +428,8 @@ export function stockRefreshAreasSuite(T: string): void {
             rest,
           ),
         ]);
-        expect(await built('tag-cancel', 'TT/00001')).toEqual([
-          desktop(
-            `01|01|${YEAR}|TT|00001|3|1|${D}|${D}|TTR|TAG TRFR||G|N|77|002|O|-`,
-            values,
-            rest,
-          ),
-          // :57 ISR_NO 2: the transfer's item comes in untagged, table '001', with weights and fine but no amounts.
-          desktop(
-            `01|01|${YEAR}|TT|00001|3|2|${D}|${D}|TTR|TAG TRFR||S|N|0|001|I|+`,
-            '1|4|10.5|10.25|91.6|0.75|9.466|0|0|0|0|0|0|0',
-            `10.2|92.5|1.25|9.562|0|0|0||${D}|u1|B|D1|S2||0||0`,
-          ),
-        ]);
+        // A tag transfer is a voucher type no Lite menu opens (:57): neither of its rows is in the Lite result.
+        expect(await built('tag-cancel', 'TT/00001')).toEqual([]);
       });
 
       it('Item Opening: lines of data type A and B, dated the day before the year opens (Ac_Stock.cs:16, :18)', async () => {

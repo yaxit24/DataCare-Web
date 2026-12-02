@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { CHECK_STATEMENTS } from '../src/modules/utilities/stockRefresh.js';
 import { CORRECTIONS, FIXED_LINES } from '../src/modules/utilities/stockRefreshCorrections.js';
 import {
+  OTHER_BOOKS,
   PRE_REFRESH,
   STOCK_BUILDERS,
   UNCHECKED_STATEMENTS,
@@ -124,6 +125,15 @@ describe('the voucher types the Lite edition makes', () => {
         book,
       ).toBe(true);
   });
+
+  it('keeps every area and every statement to the books a Lite menu opens', () => {
+    for (const area of STOCK_AREAS)
+      for (const book of area.books ?? [])
+        expect(LITE_MAIN_BOOKS.has(book), `${area.id} reads ${book}`).toBe(true);
+    for (const s of CHECK_STATEMENTS)
+      for (const book of s.books ?? [])
+        expect(LITE_MAIN_BOOKS.has(book), `${s.area}/${s.id} reads ${book}`).toBe(true);
+  });
 });
 
 describe('the Stock button against the coverage statement', () => {
@@ -148,28 +158,22 @@ describe('the Stock button against the coverage statement', () => {
     }
   });
 
-  // A voucher type a stock area covers: one of its books, or the Item Opening lines, which take no book.
-  const AREA_BOOKS = new Set(STOCK_AREAS.flatMap((a) => a.books ?? []));
-  const readsArea = (s: DesktopInsert) =>
-    s.books.some((b) => AREA_BOOKS.has(b)) ||
-    (s.books.length === 0 && LITE_BOOKLESS_TABLES.has(s.table));
-
-  it('checks every INSERT of a builder that reads a voucher type of a stock area, in that area', () => {
+  it('checks every INSERT of a checked builder that reads a Lite voucher type, for its Lite books only', () => {
     const cited = new Map(CHECK_STATEMENTS.map((s) => [lineOf(s.desktop), s]));
     for (const b of STOCK_BUILDERS.filter((x) => x.coverage === 'checked')) {
-      expect(insertsOf(b.name).some(readsArea), `${b.name} reads no checked voucher type`).toBe(
-        true,
-      );
+      expect(insertsOf(b.name).some(readsLite), `${b.name} reads no Lite voucher type`).toBe(true);
       expect(STOCK_AREAS.map((a) => a.id)).toContain(b.area);
       const named: number[] = UNCHECKED_STATEMENTS.filter((u) => u.builder === b.name).flatMap(
         (u) => [...u.lines],
       );
       for (const s of insertsOf(b.name)) {
-        if (named.includes(s.line)) {
-          // A statement left out reads no voucher type of a stock area, and none the Lite edition makes.
-          expect(readsArea(s) || readsLite(s), `${b.name} :${s.line}`).toBe(false);
+        if (!readsLite(s)) {
+          // A statement that reads only books no Lite menu opens is left out, and named.
+          expect(named, `${b.name} :${s.line} reads ${s.books} and is not named`).toContain(s.line);
+          expect(cited.has(s.line), `${b.name} :${s.line} is checked`).toBe(false);
           continue;
         }
+        expect(named, `${b.name} :${s.line}`).not.toContain(s.line);
         const statement = cited.get(s.line);
         expect(
           statement,
@@ -177,22 +181,41 @@ describe('the Stock button against the coverage statement', () => {
         ).toBeDefined();
         expect(statement!.area, `${b.name} :${s.line}`).toBe(b.area);
         expect(statement!.target ?? 'MAIN_STOCK', `${b.name} :${s.line}`).toBe(s.target);
+        // Exactly the desktop's books that a Lite menu opens.
+        if (s.books.length)
+          expect([...(statement!.books ?? [])].sort(), `${b.name} :${s.line}`).toEqual(
+            s.books.filter((book) => LITE_MAIN_BOOKS.has(book)).sort(),
+          );
       }
+      // The other books its checked statements read are named as not checked, exactly.
+      const other = new Set(
+        insertsOf(b.name)
+          .filter(readsLite)
+          .flatMap((s) => s.books.filter((book) => !LITE_MAIN_BOOKS.has(book))),
+      );
+      expect(
+        [...(OTHER_BOOKS.find((o) => o.builder === b.name)?.books ?? [])].sort(),
+        b.name,
+      ).toEqual([...other].sort());
+    }
+    for (const o of OTHER_BOOKS) {
+      expect(STOCK_BUILDERS.find((b) => b.name === o.builder)?.coverage, o.builder).toBe('checked');
+      expect(new Set(o.books).size, o.builder).toBe(o.books.length);
     }
   });
 
-  it('proves a builder outside the check reads only books or lines no Lite menu and no stock area has', () => {
+  it('proves a builder outside the check reads only books or lines no Lite menu has', () => {
     // Tables no Lite menu writes, read by a statement that selects no book (manufacturing).
     const liteTables = new Set(CHECK_STATEMENTS.map((s) => s.table));
     for (const b of STOCK_BUILDERS.filter((x) => x.coverage === 'not-lite'))
       for (const s of insertsOf(b.name)) {
-        expect(readsLite(s) || readsArea(s), `${b.name} :${s.line} ${s.books}`).toBe(false);
+        expect(readsLite(s), `${b.name} :${s.line} ${s.books}`).toBe(false);
         if (!s.books.length)
           expect(liteTables.has(s.table), `${b.name} :${s.line} reads ${s.table}`).toBe(false);
       }
     for (const u of UNCHECKED_STATEMENTS)
       for (const line of u.lines)
-        expect(insertsOf(u.builder).some((x) => x.line === line)).toBe(true);
+        expect(insertsOf(u.builder).some((x) => x.line === line && !readsLite(x))).toBe(true);
   });
 
   it('puts every statement of the check inside a builder that is claimed as checked', () => {
@@ -207,16 +230,19 @@ describe('the Stock button against the coverage statement', () => {
     }
   });
 
-  it('counts 74 builders, 27 checked and 47 of voucher types the Lite edition does not make', () => {
+  it('counts 74 builders, 24 checked and 50 of voucher types the Lite edition does not make', () => {
     expect(STOCK_BUILDERS).toHaveLength(74);
     const by = (c: string) => STOCK_BUILDERS.filter((b) => b.coverage === c).length;
-    expect([by('checked'), by('not-lite')]).toEqual([27, 47]);
+    expect([by('checked'), by('not-lite')]).toEqual([24, 50]);
     const coverage = stockCoverage();
-    expect(coverage.builders).toEqual({ total: 74, checked: 27, notLite: 47 });
-    // The 47 builders and the one statement of a checked builder.
-    expect(coverage.notLite).toHaveLength(48);
+    expect(coverage.builders).toEqual({ total: 74, checked: 24, notLite: 50 });
+    // The 50 builders and the three statements of checked builders that read only other books.
+    expect(coverage.notLite).toHaveLength(53);
     for (const n of coverage.notLite)
       expect(n.desktop).toMatch(/^Ac_Stock\.\w+ \(Ac_Stock\.cs:\d+/);
+    // The other books of eleven checked builders.
+    expect(coverage.otherBooks).toHaveLength(11);
+    for (const o of coverage.otherBooks) expect(o.desktop).toMatch(/^Ac_Stock\.\w+: /);
   });
 });
 
@@ -318,6 +344,7 @@ describe('what the operator reads', () => {
     const coverage = stockCoverage();
     const shown = [
       ...coverage.notLite.map((n) => n.title),
+      ...coverage.otherBooks.map((o) => o.title),
       ...coverage.corrections.groups.map((g) => g.title),
     ];
     expect(shown.length).toBeGreaterThan(50);

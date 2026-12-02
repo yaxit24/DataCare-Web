@@ -1,3 +1,5 @@
+import { liteOnly, LITE_MAIN_BOOKS } from './stockRefreshLite.js';
+
 /**
  * The desktop's stock builders (`Ac_Stock.cs`) for the voucher families the check covers, as declarative statements.
  *
@@ -151,7 +153,8 @@ export interface StockArea {
   bookNames?: Partial<Record<StockTarget, string>>;
 }
 
-export const STOCK_AREAS: readonly StockArea[] = [
+/** The areas as the desktop's builders group them, before the Lite edition's books are kept (see STOCK_AREAS). */
+const DESKTOP_AREAS: readonly StockArea[] = [
   {
     id: 'sales',
     title: 'Sales',
@@ -228,7 +231,7 @@ export const STOCK_AREAS: readonly StockArea[] = [
   },
 ];
 
-export const STOCK_STATEMENTS: readonly StockStatement[] = [
+const DESKTOP_STATEMENTS: readonly StockStatement[] = [
   {
     id: 'data-a',
     area: 'item-opening',
@@ -572,3 +575,13 @@ export const STOCK_STATEMENTS: readonly StockStatement[] = [
     select: `A.CO_CODE,A.LC_CODE,A.CO_YEAR,A.CO_BOOK,A.VCH_NO,2,A.SR_NO,A.VCH_DATE,A.STK_DATE,B.BOOK_SNAME,B.MAIN_BOOK,A.AC_CODE,A.IT_CODE,A.TAG_NO,A.VCH_SRNO,A.TBL_CODE,'I','+',1,A.ITM_PCS,A.ITM_GWT,A.ITM_NWT,A.ITM_TOUCH,A.ITM_WEST_PRC,A.ITM_FINE,A.ITM_RATE,A.ITM_AMT,A.LBR_RATE,A.LBR_AMT,A.OTH_AMT,A.ITM_MRP,0,A.KR_NET_WT,A.KR_TOUCH,A.KR_WEST_PRC,A.KR_FINE,A.KR_LBR_AMT,A.KR_OTH_AMT,A.KR_COST,'',A.VCH_TIME,A.MAIN_USER,A.DATA_TYPE,A.DESIGN_NO,A.ITM_SIZE,'',A.ITM_GHT_PRC,'',0`,
   },
 ];
+
+/** Each area keeps only the books a Lite menu opens; one with none left (Wholesale Return) is not a Lite area. */
+export const STOCK_AREAS: readonly StockArea[] = DESKTOP_AREAS.flatMap((a) => {
+  if (!a.books) return [a];
+  const books = a.books.filter((b) => LITE_MAIN_BOOKS.has(b));
+  return books.length ? [{ ...a, books }] : [];
+});
+
+/** The statements of the Lite books only. */
+export const STOCK_STATEMENTS: readonly StockStatement[] = liteOnly(DESKTOP_STATEMENTS);

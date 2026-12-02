@@ -1,3 +1,4 @@
+import type { Tx } from '@datacare/db';
 import { quoteIdent } from '../security/sql.js';
 import { tableColumnsTx } from '../shared/schemaCatalog.js';
 import type { StockSettings } from './stockRefreshSpecs.js';
@@ -368,7 +369,7 @@ const COLUMNS_CACHE = new Map<string, string[]>();
  * whose result is not settled for the row (blank when settled). A table the desktop does not correct is read as stored.
  */
 export async function correctedSourceTx(
-  tx: any,
+  tx: Tx,
   table: string,
   settings: StockSettings,
 ): Promise<string> {

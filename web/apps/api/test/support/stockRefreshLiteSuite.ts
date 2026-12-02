@@ -338,8 +338,6 @@ export function stockRefreshLiteSuite(T: string): void {
         ['sales-return', 'SL_DETL', 'SL_IDTL', 'SR', 1, 'S', '-', 'S'],
         ['sales-return', 'BAR_DETL', 'BAR_IDTL', 'SR', 2, 'S', '+', 'I'],
         ['wholesale', 'RATE_CUT_ISU', 'SL_IDTL', 'WS', 1, 'S', '-', 'S'],
-        ['wholesale', 'RATE_CUT_ISU', 'SL_IDTL', 'VP', 1, 'S', '-', 'S'],
-        ['wholesale-return', 'RATE_CUT_REC', 'SL_IDTL', 'WR', 1, 'I', '+', 'I'],
       ];
       for (const [area, detail, stones, book, main, entry, sign, inout] of cases) {
         await wipeVouchers();

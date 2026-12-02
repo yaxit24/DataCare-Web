@@ -12,6 +12,7 @@ const ORDER = [
   'approval-reconcile',
   'data-refresh-image-data',
   'data-refresh-old-field',
+  'data-refresh-clearing-date',
 ] as const;
 const CAPTIONS: Record<(typeof ORDER)[number], string> = {
   'data-refresh-account': 'Account',
@@ -20,6 +21,7 @@ const CAPTIONS: Record<(typeof ORDER)[number], string> = {
   'approval-reconcile': 'Approval Adj',
   'data-refresh-image-data': 'Image Data',
   'data-refresh-old-field': 'Old Field',
+  'data-refresh-clearing-date': 'Clearing Dates',
 };
 
 interface Operation {
