@@ -47,11 +47,11 @@ function buildLines(report: ApprovalResult): DisplayLine[] {
     const isLeaf = group.depth === report.groupLevels.length - 1;
     const label = `${'  '.repeat(group.depth)}${group.label}`;
     if (level.subtotal === 'header') lines.push(totalLine(label, group.totals));
-    else lines.push({ kind: 'band', label, cells: {} });
+    else if (!level.headerSuppressed) lines.push({ kind: 'band', label, cells: {} });
     if (isLeaf) {
       flush(pathKey(group.groupPath));
       if (level.subtotal === 'footer')
-        lines.push(totalLine(level.subtotalCaption ?? 'Total', group.totals));
+        lines.push(totalLine(group.caption ?? level.subtotalCaption ?? 'Total', group.totals));
     }
     const next = report.groups[index + 1];
     for (let depth = group.depth - 1; depth >= 0; depth -= 1) {
@@ -77,7 +77,7 @@ export function ApprovalReportGrid({ report }: { report: ApprovalResult }) {
         Report Preview - {report.template}
       </div>
       <h2 style={{ marginTop: 0 }}>{report.title}</h2>
-      <table className="grid">
+      <table className="grid rp-grid">
         <thead>
           <tr>
             <th>Band</th>
@@ -88,7 +88,7 @@ export function ApprovalReportGrid({ report }: { report: ApprovalResult }) {
         </thead>
         <tbody>
           {lines.map((line, index) => (
-            <tr key={`${line.kind}-${index}`} className={line.kind}>
+            <tr key={`${line.kind}-${index}`} className={`rp-line rp-${line.kind}`}>
               <td>{line.label ?? line.level ?? ''}</td>
               {report.columns.map((column) => (
                 <td key={column.key}>{line.cells[column.key] ?? ''}</td>

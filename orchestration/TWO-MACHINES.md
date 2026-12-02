@@ -121,23 +121,25 @@ help. The owner of the line removes it when solved.
 
 ## Windows status board
 
-Updated by the Windows main agent whenever its work changes; last update 2 December 2026, 09:20 IST. **The Mac does
+Updated by the Windows main agent whenever its work changes; last update 2 December 2026, 13:25 IST. **The Mac does
 not start anything listed here**: each package has a running Kiro session, local work, or an open PR. Anything not
 listed, and every package marked **(Mac)** in the wave table, is free for the Mac.
 
 | Package | State on Windows | PR | Next step |
 |---|---|---|---|
 | WP-D1 Data Refresh Account (purchase, sales, returns) | **merged** 2 Dec 09:04 (d24d7d37). G45 return checks stay open (they compare against the web writer until WP-T1/WP-T2 align the return writers) | #373 | done |
-| WP-T2 Sales Return | approved; fixing the business-clock guard (`salesReturn.mjs` today-read) | #355 | merge when green |
-| WP-M2 Tag Opening, Only Tag Entry, Tag Cancel, Stock Adjust | Mac review handled and accepted; fixing the business-clock guard (`tagOpeningWpM2.mjs` current_date) and re-proving 2 tag-stock cases | #359 | merge when green |
-| WP-T1 Purchase, Purchase Rtn | Mac review round in progress; then B130, U31, U102 (Purchase half) from #393 | #362 | re-review |
+| WP-T2 Sales Return | **merged** 2 Dec (977cf017) | #355 | done |
+| WP-M2 Tag Opening, Only Tag Entry, Tag Cancel, Stock Adjust | **merged** 2 Dec (e55f7acf) | #359 | done |
+| WP-T1 Purchase, Purchase Rtn | Mac review answered (B130, U31, U102 Purchase half done); held for B06 (blank-tag numbering must follow NewTagNo, TR_PURC.cs:11177) and B42 (Purc_Rtn_Ledr layout) | #362 | re-review |
 | WP-T3 Sales, Sales Order | review fixes and Mac review in progress; also U209, U210, U102 (Sales half) | #372 | re-review |
 | WP-V3 Approval Isu, Approval Rtn | follow-ups and Mac items in progress | #371 | merge when green |
-| WP-R2 RP_ALL reports | Mac review round in progress | #374 | re-review |
+| WP-R2 RP_ALL reports | **merged** 2 Dec 13:19 (4e1394d2). G61 (HuId print) and the Purchase Print PDF stay open | #374 | done |
 | WP-T5 Hallmark Sale | Mac review round queued | #375 | re-review |
-| WP-D2 Data Refresh Account (order cancel, sales order, wholesale, ...) | review fixes in progress (Wh Sales Rtn party leg side, rojmel, OP_DATE, BOOK_INOUT, G59) | #392 | re-review |
+| WP-D2 Data Refresh Account (order cancel, sales order, wholesale, ...) | **merged** 2 Dec (ed758309). Second round in progress on a new branch: B44 (Wh Sales Rtn writer posts the party on the wrong side) and the G59 real-year replay | #392; next PR pending | open PR |
 | WP-P1 Print content parity | in progress, branch pushed; B132-B136 included | PR pending | open PR |
 | WP-P2 WhatsApp share | not started (after WP-P1) | none yet | start after WP-P1 |
+
+**Paused from 13:05 IST on 2 December:** the Windows Kiro account reached its monthly usage limit. Every session above is stopped where it was and resumes when a new account is added; nothing listed is released to the Mac.
 
 On 2 December an automatic Windows Update rebooted the Windows machine at 04:23 IST, and a second incident stopped
 six sessions at about 08:50. All work was in the worktrees and every session has been resumed; expect pushes from

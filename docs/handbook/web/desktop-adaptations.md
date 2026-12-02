@@ -529,6 +529,48 @@ double-clicked (`:4663-4666`), stays out of the web.
   passed through the rule; and text that is already saved is not rewritten by anything but a save of that voucher, which
   applies the rule to the text it sends (a voucher saved lower case by an earlier version becomes capitals the next
   time it is saved, as if it had been retyped on the desktop form).
+- **Voucher steps (`<` and `>`).** The desktop draws `BtnFirst` and `BtnLast` at the left of the bottom bar
+  (`TR_CONTRA.cs:1231-1254`), and the voucher number box calls the same two handlers for Down and Up
+  (`tVchNo_KeyDown`, `:3227-3234`). Both screens draw the same two buttons in the same place, ahead of "+ Add line"
+  (these two forms are not on the shared voucher shell, whose ◀ ▶ sit at the head of the header band, see
+  [Transaction shell](#transaction-shell-wp-a2)). A button presses its key in the Vch No box
+  (`web/apps/web/components/ContraStepButtons.tsx`), so it takes the keyboard's walk (`GET /vouchers/neighbour`, which
+  copies `BtnFirst_Click` and `BtnLast_Click`, `:3283-3342`) and leaves the cursor in the box, as `tVchNo.Focus()` does.
+  One difference, accepted: the desktop's "Last Record..." is a message box, the web's is the grey note beside the Vch No
+  box that the keys already use (N172). The Cash and Bank forms draw the same pair on their own desktop forms; they are
+  WP-V1F's (U214) and may copy or generalize the component.
+- **Enter and the save chord (U212).** The keys of these two forms that move the cursor on Enter (the date, the Cr/Dr
+  cell, the amount and fine cells, Item Type) act on a plain Enter only. Ctrl+Enter and Cmd+Enter stay the web's save
+  chord from every control (`KeyboardNav`; the desktop has none), so a handler that moves the cursor must not swallow
+  them (`plainEnter` in `web/apps/web/lib/contraKeys.ts`).
+- **Day and Time boxes (U212, U216).** `mTime` and `mDay` are read-only boxes right of Vch Date, Time first
+  (`TR_CONTRA.cs:1126-1143`). On the desktop they are the last two stops of the tab order (TabIndex 1132 and 1133) and
+  no Enter chain visits them: Enter in the date goes to grid row 1 on Contra and to Item Type on Fine Jv (`:3247-3281`,
+  `:3419-3429`). The web draws them on both screens (`web/apps/web/components/ContraClock.tsx`) with three differences,
+  each asked for in the plan and accepted here:
+  - *No cursor stop.* The boxes take `tabIndex` -1, so Tab passes over them as Enter does; the desktop's Tab would reach
+    them last. The Win(2) comparison asks for exactly this (`orchestration/compare/findings/WIN2-BATCH-1-2.md`, C3-05
+    "Needed" and C3-11 "Fix hint": Day/Time `tabIndex={-1}`).
+  - *Day follows the date box.* The desktop fills `mDay` when the form is cleared or a voucher is shown and does not
+    refresh it when the date is typed over (`:2369`, `:2448`); the web reads the weekday from the date box, so it never
+    shows the weekday of another date (plan U216: "weekday follows the date"; U204: "changing the date changes the day").
+  - *Time is the server's clock.* `mTime` is `Now` when the form is cleared (`:2367-2368`), and the save writes
+    `VCH_TIME = mVchDate + " " + mTime` on every row (`:2800-2801`, `:2868-2869`), which the ledger legs copy as
+    `ENTRY_TIME` (`Ac_Ledr.cs:64`). So the box shows the clock that is stored. The web server is the one clock
+    ([Business clock](#business-clock)): a blank form asks it (`GET /contra/clock` and `GET /fine-jv/clock`, answered to
+    a user who may view the screen), a create sends the answer back as `vchTime`, and the server stores the voucher date
+    with that clock. The clock is asked again after a save, a Cancel or a delete (CLEAR_DATA), a reopened voucher shows
+    the clock it was saved with (`:2447-2449`), and an edit keeps it: a PUT that names `vchTime` is refused. A request
+    that carries no clock, from another client, is stamped with the shop's clock at the save, as before. A clock ahead of
+    the shop's now on the shop's today (a form opened before midnight, its date then typed over to the new day, saved
+    after midnight) is stored as the shop's now, because the desktop's clock is never ahead of its save. The browser's
+    own clock is never read. The balance label of an unsaved voucher still sends its date alone and takes the shop's now
+    (see [Account balance label](#account-balance-label-on-contra-fine-jv-and-order-cancel)), which is later than the
+    form's clock by the time the operator has taken to enter the voucher.
+- **Balance chip.** The desktop compares the two totals on Save only and says nothing before (`TR_CONTRA.cs:2692-2697`).
+  The web keeps its small chip under the Contra grid ("Dr must equal Cr" / "Balanced ✓") as an early warning that the
+  desktop does not have, accepted (U217), but only while an amount exists: an empty form and the form after a save or
+  Cancel show nothing.
 
 ## Lookup and help (WP-X2, WP-X2F)
 
@@ -626,6 +668,67 @@ entry on a T book while the bill has a tax. The deliberate differences:
 - **No list yet.** A new bill holds no tax until the book's list answers (`GET /sales/taxes`); when the list cannot be
   read the page says why and the bill stays without tax. The desktop reads `TAX_MAST` directly in CLEAR_DATA, so it
   has no such state.
+
+## RP_ALL reports: Sales, Purchase, Approval, Order (WP-R2)
+
+- **Session data type (B10).** Every Sales, Purchase and Order click handler ends its formula with
+  `{BOOK_DATA.DATA_TYPE} = MsDataType` when the session type is A or B (`RP_ALL.cs:7653-7660` and the matching lines of
+  each handler); Counter Sales tests `{MAIN_STOCK.DATA_TYPE}` (`RP_ALL.cs:11706-11712`). The web adds the same
+  predicate from the server session's type (`web/apps/api/src/modules/reports/rpAll/dataType.ts`), never from the
+  request. The comparison is exact, as Crystal's is: a book or stock row whose type is blank or NULL, or a voucher
+  with no `BOOK_DATA` row, is listed only by an All session. (The web's other typed reports read a blank type as A,
+  `web/apps/api/src/modules/reports/reportDataType.ts`; RP_ALL follows its own formula. Web-written books are always A
+  or B, so a blank type comes only from imported data.)
+- **City, Area and State on templates without a party master (B102, B103).** Item Wise and Group Sales append
+  `{AC_MAST.AC_CITY}`, `AC_AREA` and `AC_STATE` (`RP_ALL.cs:7893-7901`, `:11965-11973`) and Group Purc `AC_CITY` and
+  `AC_AREA` (`RP_ALL.cs:12175` btnGroupPurc), but `SalesItem`, `SalesRtnItem`, `SalesGroupWise` and `PurcGroupWise`
+  contain no `AC_MAST` table, so what Crystal does with them is not in the source (verify: K04). The web applies
+  them through the voucher's party master, as the handler asks, instead of refusing the run.
+- **Staged reports read, not write (G53).** Wh Sales, Wh Summ, Emp WhSales and Labour Work first `DELETE` and
+  re-`INSERT` `RATE_CUT_ISU_REC` for the whole company (`RP_ALL.cs:8924-8930`, `:11000-11006`, `:11276-11280`,
+  `:12031-12037`), a table shared by every user of the company. The web reads the same rows (session location,
+  year and dates of `RATE_CUT_ISU`/`RATE_CUT_REC` or `LBR_ISU_DETL`/`LBR_REC_DETL`) in one query and writes nothing
+  (`web/apps/api/src/modules/reports/rpAll/salesMoreQuery.ts`). The filters and bands are the templates' (`WhSalesIsuRec`, `WhSalesSumm`, `WhSalesEmp`,
+  `LbrWorkRpt`).
+- **Bill-print buttons (G53).** Sales Bill, Cash/Bank Bill and Wh Summ's "Wh Sales Bill Print" Yes open one Crystal
+  bill template over every selected voucher (`RP_ALL.cs:9005-9133`, `:9797-9895`, `:11009-11122`). The web lists the
+  selected vouchers and prints each with its voucher print (Sales Invoice with the `PRINT_MAST` file the desktop
+  picks, Sales Return credit note, Wh Sales bill, Receipt/Payment voucher), D8. All four print the copy text
+  "ACCOUNT COPY": the desktop has two print paths chosen by `CO_SET.CRYSTAL_RPT` (`MS_OPNCOMP.cs:1018`, blank = `O`,
+  `:1274`). The `N` path passes `MaPirntCopy = "'ACCOUNT COPY'"` (`RP_ALL.cs:9118`, `:9881`, `:11102`); the `O` path
+  passes `InVoiceType = 'DUPLICATE FOR SUPPLIER'` (`:9124`, `:9888`, `:11108`). The web has no `CRYSTAL_RPT` setting
+  and follows the `N` path (`ShowReportPreview`, the same path every other web report print follows). That print is
+  refused without the voucher form's own Print right, as the voucher screens refuse it. `SalesRtnA4Print` (the
+  return branch of Sales Bill) is not in the repository, so the web prints the credit notes of the selected bills
+  that carry return lines. Cash/Bank Bill lists one row per voucher with its lines summed: `CashBankBill` prints one
+  band per `CASH_DATA` line (`@VchGroup` includes `SR_NO`), while the web voucher print is the whole voucher with every
+  line (`web/apps/api/src/modules/finance/financeVoucher.ts`), so one print per voucher shows each line once. The
+  `PRINT_MAST` file name picks the web template where one exists and otherwise the default tax invoice, with the
+  chosen file named in the response (`web/apps/api/src/modules/sales/salePrintChoice.ts`, WP-26); the Wh Sales bill has
+  one web layout. Same content in a web layout (D8), not a copy of each Crystal file.
+- **PDF (G54).** The desktop opens the Crystal preview (`RP_ALL.cs:7665-7677`). Sales and Order Report print a
+  server-built PDF of the same lines as the grid, CSV and Excel (`web/apps/api/src/modules/reports/rpAll/reportHtml.ts`), D8.
+- **Purchase Rpt buttons (U106).** PanelPurc's seven buttons run on click, with no prompt (`RP_ALL.cs:5021-5130`);
+  Print, Cancel (`CLEAR_DATA`, `RP_ALL.cs:7208-7225`) and Exit sit in the bottom panel (`RP_ALL.cs:4284-4343`). The
+  desktop's `BtnPrint_Click` is empty (`RP_ALL.cs:7267-7269`); the web's Print opens the PDF of the last run, kept
+  from WP-12 (before WP-R2), where the desktop's report buttons already open the Crystal preview. Owner to confirm or
+  remove. The form opens with From = `MOp_dt`, the year's opening date, and To = today, as `RP_ALL_Load` falls
+  through to `mFromDt.Text = MOp_dt` for this caption (`RP_ALL.cs:7175-7203`).
+- **Cancel (CLEAR_DATA).** `CLEAR_DATA` blanks every TextBox and sets every MaskedTextBox to `MMask`
+  (`RP_ALL.cs:7208-7225`), so From and To (`mFromDt`, `mToDt`) and lc Code (`tLcCode`) are cleared and the combo boxes
+  keep their selection. The web clears From and To too, and a run with a blank date takes today, as `SetDate`
+  completes a blank mask (`DC_Main.cs:1561-1570`). One difference: outside head office the lc box keeps the session
+  location. The desktop clears that disabled box, and its next run then appends no location predicate
+  (`RP_ALL.cs:7951`) and lists every location; the web never lets a report leave the session location (D9).
+- **Alt mnemonics (U127).** Each report button shows its caption without the `&`, the access letter underlined, and
+  Alt+letter clicks the first button with that letter after the focused control, wrapping, without moving the focus,
+  as WinForms `ProcessMnemonic` does (`RP_ALL.cs:5360` "&Order Report", `:4290` "E&xit"). A caption whose mnemonic is a
+  space (`"& Making Summ"`) has no letter.
+- **Approval tag footer (G58).** AprInOut and AprPan print the tag's voucher, date, tag, design, item code and name
+  in the tag footer beside its sums, with no caption, and suppress the tag header (`AprInOut.xml`/`AprPan.xml`
+  Section9, Section7). A NULL tag groups with a blank tag and prints a blank Tag No (verify: K04). Weights print 3
+  places, pieces 0 and money 2 (D19): the templates carry no number format the extraction can read, so the printed
+  decimals stay open as G61 until a desktop run (K04).
 
 ## Tag Opening and Only Tag Entry (WP-M2)
 

@@ -44,6 +44,7 @@ import {
   type VoucherIdentity,
 } from './lifecycle.js';
 import { reTransferredTx } from './contra.js';
+import { entryVoucherTime } from './contraEntryClock.js';
 
 /**
  * Fine Jv Entry (desktop TR_CONTRA with FormMainBook = 'FINE JV', opened by MDI_FORM.cs:8360-8365).
@@ -109,6 +110,11 @@ export interface FineJvInput {
   vchDate?: Date | string;
   /** tEmpCode; omitted on an edit keeps the saved employee. */
   empCode?: string;
+  /**
+   * mTime, the clock the form opened with (`GET /fine-jv/clock`): a create stores it with the voucher date as VCH_TIME
+   * (TR_CONTRA.cs:2800-2801). Omitted, the save stamps the shop's clock. An edit keeps the saved clock and names none.
+   */
+  vchTime?: string;
   mainUser?: string;
   expectedVersion?: string;
 }
@@ -528,12 +534,15 @@ export async function postFineJv(p: any, i: FineJvInput): Promise<FineJvResult> 
   const metal = metalOf(i.metal ?? 'G');
   const date = voucherDate(i.vchDate);
   const empCode = text(i.empCode);
+  const voucherTime = entryVoucherTime(date, i.vchTime);
   return withTxBudget(p, i.scope.tenantId, 'voucher', (tx) =>
     withDesktopLockText(async () => {
       const book = await fineJvBookTx(tx, i.scope);
       await assertSaveAllowedTx(tx, i.scope, { creating: true, empCode, date, lines });
       const resolved = await resolveGridTx(tx, i.scope, lines);
-      const identity = await createIdentityTx(tx, i.scope, date, i.mainUser);
+      const created = await createIdentityTx(tx, i.scope, date, i.mainUser);
+      // U216: VCH_TIME is the voucher date with the clock the form opened with, not the clock of the save.
+      const identity = voucherTime ? { ...created, voucherTime } : created;
       return writeTx(tx, { scope: i.scope, book, identity, metal, empCode, ...resolved });
     }),
   );
