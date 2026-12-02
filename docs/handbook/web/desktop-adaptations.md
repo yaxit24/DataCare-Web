@@ -967,3 +967,10 @@ choice prints "Gstr 1 Total Entry". The deliberate differences:
   typing. Not ported: the KJ005NEKJ registration's NewYearTagGen (:5830-5835, one licence) and the TAG_RPT gap reuse
   RepitTagNo (:5836-5840, :5903+), which refills numbers freed in TAG_SET; with TAG_RPT 'Y' the web still takes the
   next serial.
+- **Random tag numbers (B06, not ported).** TR_PURC's NewTagNo (the plain form's tag grid, TR_PURC.cs:11177-11209) gives
+  a random tag from Module_Save.RendomTagGen (Module_Save.cs:609-644: 5 or 7 random characters after an optional
+  PR_CODE + TAG_TYPE prefix, retried until unused in BAR_DETL and TAG_SET) when MsRendomTag is 'Y'. The flag is read
+  from CO_SET_NEW.RENDOM_TAG (MS_OPNCOMP.cs:1022-1023) but RendomTagSet then sets it to 'N' for every registration
+  except ten named licences (MS_OPNCOMP.cs:1332, :5540-5585), and no settings screen writes it. No Lite company can
+  turn it on, the web schema has no RENDOM_TAG column, and TR_PURC_HM (the TAG PURCHASE form) has no random branch at
+  all (:5824-5900), so the web keeps NewTagNo's default path.
