@@ -573,6 +573,7 @@
         "web/apps/web/lib/lookupEnter.ts",
         "web/apps/web/components/HelpDialog.tsx",
         "web/apps/web/lib/msHelp.ts",
+        "web/apps/web/lib/lookupHelp.ts",
         "web/apps/web/components/Shell.tsx",
         "web/apps/web/lib/navActive.ts",
         "web/apps/web/components/PartyBalance.tsx",
