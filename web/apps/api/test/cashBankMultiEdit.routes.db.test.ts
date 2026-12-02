@@ -19,6 +19,9 @@ import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
  *        REC_AMT, date VCH_DATE (extraction_output/rpt_xml/ChqPrint010.xml formulas @AcName, @ChqAmt, @DateDtMonth).
  *   U11  the print carries the copy label the MS_PRINT dialog chose: CUSTOMER COPY or ACCOUNT COPY
  *        (TR_CASH.cs:3283-3300).
+ *
+ * The remarks are in capitals: the form holds no other text (TR_CASH_KeyPress, TR_CASH.cs:2862-2875), and the writer holds
+ * any other text that way (U211, cashBankTypedText.routes.db.test.ts).
  */
 const enabled = process.env.RUN_DB_INTEGRITY_TESTS === '1';
 const tenantId = 'cash-bank-multi-edit-db';
@@ -182,7 +185,7 @@ const CHARGES_AC = 'BCHG';
       bankCharges: 5,
       chqNo: '100001',
       clrDate: CLEARING,
-      itDesc: 'first line',
+      itDesc: 'FIRST LINE',
       chqPrintName: 'FIRST CUSTOMER LTD',
       bankName: 'HDFC',
     },
@@ -194,7 +197,7 @@ const CHARGES_AC = 'BCHG';
       bankCharges: 0,
       chqNo: '100002',
       clrDate: DAY,
-      itDesc: 'second line',
+      itDesc: 'SECOND LINE',
       chqPrintName: 'SECOND CUSTOMER',
       bankName: 'ICICI',
     },
@@ -217,7 +220,7 @@ const CHARGES_AC = 'BCHG';
         partyName: 'First Customer',
         amount: 1000,
         kasar: 10,
-        itDesc: 'first line',
+        itDesc: 'FIRST LINE',
         bankCharges: 5,
         clrDate: CLEARING,
         chqNo: '100001',
@@ -229,7 +232,7 @@ const CHARGES_AC = 'BCHG';
         partyName: 'Second Customer',
         amount: 2500.5,
         kasar: 0,
-        itDesc: 'second line',
+        itDesc: 'SECOND LINE',
         chqNo: '100002',
         chqPrintName: 'SECOND CUSTOMER',
         bankName: 'ICICI',
@@ -268,7 +271,7 @@ const CHARGES_AC = 'BCHG';
 
     // Edit: change line 1 (amount, cheque, charges, remark), drop line 2, add a new third party.
     const edited = [
-      { ...bankLines[0]!, amount: 1200, bankCharges: 7.5, chqNo: '100009', itDesc: 'changed' },
+      { ...bankLines[0]!, amount: 1200, bankCharges: 7.5, chqNo: '100009', itDesc: 'CHANGED' },
       {
         partyAc: 'CUST03',
         partyName: 'Third Customer',
@@ -277,7 +280,7 @@ const CHARGES_AC = 'BCHG';
         bankCharges: 0,
         chqNo: '100010',
         clrDate: CLEARING,
-        itDesc: 'added',
+        itDesc: 'ADDED',
         chqPrintName: 'THIRD',
         bankName: 'SBI',
       },
@@ -296,8 +299,8 @@ const CHARGES_AC = 'BCHG';
     expect(
       editedSet.cash.map((r) => [r.sr, r.ac, r.rec, r.kasar, r.charges, r.chq, r.cd, r.remark]),
     ).toEqual([
-      [1, 'CUST01', 1200, 10, 7.5, '100009', CLEARING, 'changed'],
-      [2, 'CUST03', 300, 2, 0, '100010', CLEARING, 'added'],
+      [1, 'CUST01', 1200, 10, 7.5, '100009', CLEARING, 'CHANGED'],
+      [2, 'CUST03', 300, 2, 0, '100010', CLEARING, 'ADDED'],
     ]);
     expect(editedSet.ledger.length).toBeGreaterThan(0);
     // The edited voucher keeps its identity: number, hidden number and time.
@@ -356,7 +359,7 @@ const CHARGES_AC = 'BCHG';
       mode: 'cash',
       lines: [
         { partyAc: 'CUST01', amount: 400 },
-        { partyAc: 'CUST02', amount: 100, kasar: 1, itDesc: 'grown' },
+        { partyAc: 'CUST02', amount: 100, kasar: 1, itDesc: 'GROWN' },
       ],
     });
     expect(put.statusCode, put.body).toBe(200);
@@ -367,7 +370,7 @@ const CHARGES_AC = 'BCHG';
     );
     expect(rows).toEqual([
       { sr: 1, ac: 'CUST01', rec: 400, kasar: 0, remark: '' },
-      { sr: 2, ac: 'CUST02', rec: 100, kasar: 1, remark: 'grown' },
+      { sr: 2, ac: 'CUST02', rec: 100, kasar: 1, remark: 'GROWN' },
     ]);
     const legs = await query<Array<{ n: number }>>(
       `SELECT count(*)::int n FROM "AC_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='RCT'`,
@@ -470,27 +473,27 @@ const CHARGES_AC = 'BCHG';
         vchDate: DAY,
         mode: 'cash',
         lines: [
-          { partyAc: 'CUST01', partyName: 'typed name', amount: 50, itDesc: 'with remark' },
+          { partyAc: 'CUST01', partyName: 'typed name', amount: 50, itDesc: 'WITH REMARK' },
           { partyAc: 'CUST02', amount: 60 },
-          { partyAc: 'CUST03', amount: 70, itDesc: 'third' },
+          { partyAc: 'CUST03', amount: 70, itDesc: 'THIRD' },
         ],
       });
       expect(saved.statusCode, saved.body).toBe(201);
       const vch = String(saved.json().vchNo).padStart(5, '0');
       // Ac_Tax.cs:684-686: SR_NO from the row, AC_NAME from AC_MAST (not the typed name), MAIN_BOOK of the book.
       expect(await remarks()).toEqual([
-        { sr: 1, ac: 'CUST01', name: 'First Customer', mb: 'RECEIPT', r: 'with remark', vd: DAY },
-        { sr: 3, ac: 'CUST03', name: 'Third Customer', mb: 'RECEIPT', r: 'third', vd: DAY },
+        { sr: 1, ac: 'CUST01', name: 'First Customer', mb: 'RECEIPT', r: 'WITH REMARK', vd: DAY },
+        { sr: 3, ac: 'CUST03', name: 'Third Customer', mb: 'RECEIPT', r: 'THIRD', vd: DAY },
       ]);
       const put = await request('PUT', `/receipts/multi/${vch}`, {
         coBook: 'RCT',
         vchDate: DAY,
         mode: 'cash',
-        lines: [{ partyAc: 'CUST02', amount: 60, itDesc: 'only now' }],
+        lines: [{ partyAc: 'CUST02', amount: 60, itDesc: 'ONLY NOW' }],
       });
       expect(put.statusCode, put.body).toBe(200);
       expect(await remarks()).toEqual([
-        { sr: 1, ac: 'CUST02', name: 'Second Customer', mb: 'RECEIPT', r: 'only now', vd: DAY },
+        { sr: 1, ac: 'CUST02', name: 'Second Customer', mb: 'RECEIPT', r: 'ONLY NOW', vd: DAY },
       ]);
       const del = await request('DELETE', `/receipts/${vch}`, { coBook: 'RCT' });
       expect(del.statusCode, del.body).toBe(200);
@@ -591,7 +594,7 @@ const CHARGES_AC = 'BCHG';
         vchDate: DAY,
         mode: 'bank',
         lines: [
-          { partyAc: 'CUST01', amount: 1000, kasar: 5, itDesc: 'one' },
+          { partyAc: 'CUST01', amount: 1000, kasar: 5, itDesc: 'ONE' },
           { partyAc: 'CUST02', amount: 500 },
         ],
       });
@@ -605,7 +608,7 @@ const CHARGES_AC = 'BCHG';
           vchDate: `${d}/${m}/${y}`,
           partyName: 'First Customer',
           address: '',
-          vchDesc: 'one',
+          vchDesc: 'ONE',
           user: LOGIN,
           recAmt: 1000,
           kasarAmt: 5,
