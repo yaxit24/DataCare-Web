@@ -367,6 +367,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
   function reset() {
     command.renew();
     setVoucher(blankVoucher());
+    party.setOldCode('');
     setDetailLine(null);
     setVoucherNo('');
     setLoadedVoucherNo('');
@@ -379,7 +380,9 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
     const view = await get<SavedVoucher>(
       `${cfg.endpoint}/${encodeURIComponent(no)}?coBook=${encodeURIComponent(coBook)}`,
     );
-    setVoucher(voucherFromSaved(view));
+    const stored = voucherFromSaved(view);
+    party.setOldCode(stored.header.acCode); // TR_WH_SALE.cs:12200
+    setVoucher(stored);
     setVoucherNo(view.voucherNo);
     setLoadedVoucherNo(view.voucherNo);
     setDetailLine(null);

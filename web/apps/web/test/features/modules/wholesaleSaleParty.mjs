@@ -16,6 +16,9 @@ import { pick, value } from '../fixtures/pickers.mjs';
  * operator's PC, which is the browser (the harness runs it in the business zone, testing.md §4a).
  */
 
+/** The name a counter bill is saved with, which is not the party master's. */
+const STORED_NAME = 'Counter Bill Customer';
+
 /**
  * Wait for the cursor to rest on the control named `expected` (its aria-label, else its id) and return that name; a
  * cursor that rests elsewhere fails with where it is.
@@ -59,7 +62,7 @@ async function typeAndEnter(page, label, code, afterwards) {
   }
 }
 
-export const partyCases = ({ C, open: openScreen }) => {
+export const partyCases = ({ C, open: openScreen, seedTag, sell, voucherOf, load, header }) => {
   /** The screen at 1366x768, the size every Lite screen must work at (plan §1). */
   const open = async (ctx) => {
     const opened = await openScreen(ctx);
@@ -143,6 +146,43 @@ export const partyCases = ({ C, open: openScreen }) => {
         await name.press('Enter');
         const focused = await focusedControl(page, 'TagNo Issue line 1');
         return { observation: `focused ${focused}`, expected: { focus: 'TagNo Issue line 1' } };
+      },
+    ),
+    C(
+      'party.reopened-bill-keeps-its-stored-name',
+      'T08',
+      'mutation',
+      'TR_WH_SALE.cs:14618-14623 tAcCode_KeyDown refills the party name and mobile only when the code differs from OldAcCode, which loading a voucher sets (:12200): Enter on Party of a reopened bill keeps the name it was saved with (U221)',
+      async (ctx) => {
+        const t = await seedTag(ctx);
+        const { page } = await open(ctx);
+        const response = await sell(page, {
+          tag: t.tag,
+          cutFine: t.fine,
+          cash: 59540,
+          // The bill names its customer differently from the master (a counter bill's typed name).
+          before: async () => page.getByLabel('Party name', { exact: true }).fill(STORED_NAME),
+        });
+        assert.equal(response.status(), 201, await response.text());
+        const vchNo = await voucherOf(response);
+        await load(page, vchNo);
+        await value(page, 'Party name', STORED_NAME);
+        const party = page.getByLabel('Party', { exact: true });
+        await party.click();
+        await party.press('Enter');
+        await focusedControl(page, 'TagNo Issue line 1');
+        // The code is resolved on Enter: give an overwrite the time it would take, then read the name once.
+        await page.waitForTimeout(800);
+        const kept = await page.getByLabel('Party name', { exact: true }).inputValue();
+        assert.equal(kept, STORED_NAME, 'the stored name survives Enter on Party');
+        const head = await header(ctx, vchNo);
+        assert.equal(head.AC_NAME, STORED_NAME);
+        return {
+          observation: `voucher ${vchNo} reopened, Enter on Party: name ${kept}`,
+          expected: { name: STORED_NAME },
+          database: { head },
+          downstream: { name: head.AC_NAME },
+        };
       },
     ),
     C(

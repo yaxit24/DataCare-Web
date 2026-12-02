@@ -2795,6 +2795,6 @@ export const wholesaleSale = {
       },
     ),
     ...linkCases,
-    ...partyCases({ C, open }),
+    ...partyCases({ C, open, seedTag, sell, voucherOf, load, header }),
   ],
 };

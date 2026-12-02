@@ -18,6 +18,8 @@ export function useWholesalePartyNav(
 ) {
   /** The issue grid: the table the cursor is sent into. */
   const issueTable = useRef<HTMLTableElement>(null);
+  /** `OldAcCode` (TR_WH_SALE.cs:12200, :14620): the party the voucher was loaded with or last resolved. */
+  const oldAcCode = useRef('');
   const focusIssueLine = () => {
     const cell =
       issueTable.current?.querySelector<HTMLInputElement>(
@@ -27,16 +29,21 @@ export function useWholesalePartyNav(
     cell?.select();
   };
   const onPick = (row: LookupRow) => {
-    // Choosing the party fills its name and mobile (TR_WH_SALE.cs:14621-14623).
-    setVoucher((v) => ({
-      ...v,
-      header: {
-        ...v.header,
-        acCode: String(row.code ?? ''),
-        acName: String(row.name ?? ''),
-        mobile: String(row.AC_MOBILE ?? '').trim() || v.header.mobile,
-      },
-    }));
+    // Choosing another party fills its name and mobile (TR_WH_SALE.cs:14618-14623); the party the voucher already
+    // holds keeps what it stored, so a reopened bill is not renamed by passing through the box.
+    const code = String(row.code ?? '');
+    if (code !== oldAcCode.current) {
+      oldAcCode.current = code;
+      setVoucher((v) => ({
+        ...v,
+        header: {
+          ...v.header,
+          acCode: code,
+          acName: String(row.name ?? ''),
+          mobile: String(row.AC_MOBILE ?? '').trim() || v.header.mobile,
+        },
+      }));
+    }
     // Only while the cursor is still in the Party box: a pick that lands after an awaited lookup, or the resolve of a
     // typed code on leaving the box, must not pull the cursor back from where the operator went.
     if (document.activeElement?.id !== `${testId}-party`) return;
@@ -49,5 +56,8 @@ export function useWholesalePartyNav(
     event.preventDefault();
     focusIssueLine();
   };
-  return { issueTable, onPick, onNameKeyDown };
+  const setOldCode = (code: string) => {
+    oldAcCode.current = code;
+  };
+  return { issueTable, onPick, onNameKeyDown, setOldCode };
 }
