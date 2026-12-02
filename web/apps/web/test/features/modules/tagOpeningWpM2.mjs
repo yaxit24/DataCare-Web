@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { addDays, fiscalYearStart } from '../fixtures/businessClock.mjs';
 import { TENANT } from '../harness.mjs';
 
 /**
@@ -399,13 +400,8 @@ export function tagOpeningWpM2Cases(h) {
         const refused = await save(page);
         assert.equal(refused.status(), 400);
         await page.getByText('Please Change VchNo its Not Valid......', { exact: true }).waitFor();
-        const [year] = await ctx.rows(
-          `SELECT "OP_DATE"::date::text op FROM "YEAR_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01'
-            AND current_date BETWEEN "OP_DATE"::date AND "CL_DATE"::date LIMIT 1`,
-        );
-        const before = new Date(`${year.op}T00:00:00Z`);
-        before.setUTCDate(before.getUTCDate() - 1);
-        const day = before.toISOString().slice(0, 10);
+        // The day before the opening of the year the shop is in (the business clock, fixtures/businessClock.mjs).
+        const day = addDays(fiscalYearStart(), -1);
         await page.getByLabel('Voucher No', { exact: true }).fill('');
         await page.getByLabel('Date', { exact: true }).fill(day);
         const saved = await saveNew(page);
