@@ -75,14 +75,6 @@ export const WHOLESALE_WORKFLOWS: Record<WholesaleWorkflow, WholesaleWorkflowCon
   },
 };
 
-/**
- * The walk-in (counter) party, the one account whose name the operator types: the desktop's installer account 00045
- * (`tAcCode.Text == "00045"` sends Enter to the name box, TR_WH_SALE.cs:14683-14686; TR_TOUR_SALE.cs:12362 does the same)
- * or its web account WALKIN (`seedCompany.ts` SYSTEM_ACCOUNTS; a Lite import maps 00045 to it, `dataImportLite.ts`).
- */
-export const isWalkInParty = (code: string): boolean =>
-  ['00045', 'WALKIN'].includes(code.trim().toUpperCase());
-
 // ────────────────────────────────────────────────────────────────────────────
 // STATE
 // ────────────────────────────────────────────────────────────────────────────

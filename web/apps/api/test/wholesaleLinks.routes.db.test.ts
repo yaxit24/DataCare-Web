@@ -1,10 +1,12 @@
 import { PrismaClient } from '@datacare/db';
 import type { FastifyInstance } from 'fastify';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { hashPassword } from '../src/modules/auth/password.js';
 import { seedCompany } from '../src/modules/ops/seedCompany.js';
+import { postWholesaleSale } from '../src/modules/sales/rateCut.js';
 import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
+import { cloneRows } from './support/linkLifecycle.js';
 
 /**
  * WP-T4: the Wh Sales links, through HTTP on a web-provisioned company. Expected values are the desktop's own
@@ -19,10 +21,11 @@ import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
  *   desktop text (:17703); the sale consumes the quotation's rows (:13360-13365).
  * - U14: F1 on West % saves TOUCH_MAST (AC_TOUCH = the line touch, AC_WEST = typed) and says "Touch Update..."
  *   (:10364, :10382); a second F1 on Lbr Rate changes only AC_LBR_RATE (:10379).
- * - WP-T4F (B129): the approval statements name book '018' (:13343, :13573) and the "Q" help book '434' (:17440); a
- *   web company numbers its own books, so both rules are held by what the book is (APR ISU, WH QUOT). A bill with no
- *   date takes the shop's day (MsSysDate = Now, MS_OPNCOMP.cs:1366). Tour Sale keeps out of these statements:
- *   tourSaleLinks.routes.db.test.ts.
+ * - WP-T4F (B129): the approval statements name book '018' (:13343, :13573) and the "Q" help book '434' (:17440). A web
+ *   company numbers its own books, so each is the company's own: the desktop's number when it has that book, else the
+ *   first book of the class (`resolveStandardBookTx`). A second Approval Issue or Wh Quotation book is never billed,
+ *   reopened, listed or consumed. A bill with no date takes the shop's day (MsSysDate = Now, MS_OPNCOMP.cs:1366). Tour
+ *   Sale has statements of its own: tourSaleLinks.routes.db.test.ts; Rate Cut shares these: rateCutLinks.routes.db.test.ts.
  */
 const enabled = process.env.RUN_DB_INTEGRITY_TESTS === '1';
 const tenantId = 'wh-links-db';
@@ -373,140 +376,225 @@ const DAY = `${startYear}-06-15`;
     ).toEqual({ n: 1 });
   });
 
-  it('B129: an approval line is billed and given back on its own book, whichever Approval Issue book it is', async () => {
-    // TR_WH_SALE.cs:13343 and :13573 add `AND APR_DETL.CO_BOOK = '018'` to the APR_DETL update: the standard template's
-    // one Approval Issue book (MAIN_BOOK 'APR ISU'), so a line of another book is never touched. A web company numbers
-    // its own books (TUR here, desktop-adaptations.md "Wh Sales approval and quotation books"; the engineering
-    // standards forbid literal book codes), so the rule names the book by what it is: the line's own Approval Issue
-    // book, matched on year, book, number and line. A second Approval Issue book (TU2) holds the same voucher number
-    // and line: billing the TU2 line leaves the TUR line (billed 'Y' elsewhere) as it was, on save and on delete.
-    await exec(
-      `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","BOOK_SNAME","MAIN_BOOK","BOOK_INOUT",
-         "ITM_TYPE","BOOK_TBL_NAME")
-       SELECT tenant_id,"CO_CODE","LC_CODE",'TU2','Approval Issue 2',"BOOK_SNAME","MAIN_BOOK","BOOK_INOUT","ITM_TYPE",
-              "BOOK_TBL_NAME"
-         FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='TUR'`,
-      tenantId,
-    );
-    const approvalLine = (book: string, tagNo: string, srno: number, billed: string) =>
+  /** A book of another number and the same class as `like`, created after it (so after it in BOOK_DATA's own order). */
+  const addBook = (coBook: string, like: string, name: string) =>
+    cloneRows(owner, 'BOOK_DATA', `tenant_id=$1 AND "CO_BOOK"=$2`, [tenantId, like], {
+      CO_BOOK: coBook,
+      BOOK_NAME: name,
+    });
+  const dropBook = (coBook: string) =>
+    exec(`DELETE FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_BOOK"=$2`, tenantId, coBook);
+
+  it('B129: only the company’s Approval Issue book is billed and given back; a second one is left as it is', async () => {
+    // TR_WH_SALE.cs:13343 and :13573 add `AND APR_DETL.CO_BOOK = '018'` to the APR_DETL update: the template's one
+    // Approval Issue book, so a line of another book is never touched, though the IsuNo help lists every APR ISU book
+    // (:16224) and the line can be imported. A web company numbers its own books (TUR here; the engineering standards
+    // forbid literal book codes), so the one book is the desktop's number when the company has it, else its first
+    // Approval Issue book. A second one (TU2, created after TUR) is named by a bill and stays as it was.
+    await addBook('TU2', 'TUR', 'Approval Issue 2');
+    const approvalLine = (book: string, voucher: string, tagNo: string, srno: number) =>
       exec(
         `INSERT INTO "APR_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","OLD_SRNO",
            "VCH_DATE","AC_CODE","IT_CODE","TAG_NO","VCH_SRNO","ITM_PCS","ITM_GWT","ITM_NWT","ITM_TOUCH","ITM_FINE",
            "TBL_CODE","ISU_REC","IT_TYPE")
-         VALUES ($1,'01','01',$2,$3,'00009',1,1,$4::date,'WHCUST','LR916',$5,$6,1,10,10,91.6,9.16,
-                 '001',$7,'G')`,
+         VALUES ($1,'01','01',$2,$3,$4,1,1,$5::date,'WHCUST','LR916',$6,$7,1,10,10,91.6,9.16,'001','N','G')`,
         tenantId,
         YEAR,
         book,
+        voucher,
         DAY,
         tagNo,
         srno,
-        billed,
       );
-    await tag('TUR00009', 2601);
-    await tag('TU200009', 2602);
-    await approvalLine('TUR', 'TUR00009', 2601, 'Y');
-    await approvalLine('TU2', 'TU200009', 2602, 'N');
-    const billed = async () =>
+    const isuRec = async (book: string, voucher: string) =>
       (
-        (await owner.$queryRawUnsafe(
-          `SELECT "CO_BOOK","ISU_REC" FROM "APR_DETL" WHERE tenant_id=$1 AND "VCH_NO"='00009' ORDER BY "CO_BOOK"`,
-          tenantId,
-        )) as Array<{ CO_BOOK: string; ISU_REC: string }>
-      ).map((row) => `${row.CO_BOOK}:${row.ISU_REC}`);
-    expect(await billed()).toEqual(['TU2:N', 'TUR:Y']);
-    const saved = await call(
-      'POST',
-      '/wholesale-sales',
-      sale([
-        {
-          tagNo: 'TU200009',
-          vchSrno: 2602,
-          isuRef: { yrcd: YEAR, dbcd: 'TU2', no: '00009', srno: 1 },
-        },
-      ]),
+        await one(
+          `SELECT "ISU_REC" FROM "APR_DETL" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3`,
+          book,
+          voucher,
+        )
+      ).ISU_REC;
+    const sell = async (book: string, voucher: string, tagNo: string, srno: number) => {
+      const saved = await call(
+        'POST',
+        '/wholesale-sales',
+        sale([
+          {
+            tagNo,
+            vchSrno: srno,
+            isuRef: { yrcd: YEAR, dbcd: book, no: voucher, srno: 1 },
+          },
+        ]),
+      );
+      expect(saved.statusCode, saved.body).toBe(201);
+      return voucherNo(saved);
+    };
+    for (const [book, voucher, tagNo, srno] of [
+      ['TUR', '00009', 'TUR00009', 2601],
+      ['TU2', '00009', 'TU200009', 2602],
+    ] as const) {
+      await tag(tagNo, srno, { APR_ISU: 'Y' });
+      await approvalLine(book, voucher, tagNo, srno);
+    }
+
+    // A bill naming the second book's line leaves it open on save; billed elsewhere, it stays billed through the delete.
+    const second = await sell('TU2', '00009', 'TU200009', 2602);
+    expect(await isuRec('TU2', '00009')).toBe('N');
+    expect(await isuRec('TUR', '00009')).toBe('N');
+    await exec(
+      `UPDATE "APR_DETL" SET "ISU_REC"='Y' WHERE tenant_id=$1 AND "CO_BOOK"='TU2' AND "VCH_NO"='00009'`,
+      tenantId,
     );
-    expect(saved.statusCode, saved.body).toBe(201);
-    expect(await billed()).toEqual(['TU2:Y', 'TUR:Y']);
-    await remove(voucherNo(saved));
-    expect(await billed()).toEqual(['TU2:N', 'TUR:Y']);
+    await remove(second);
+    expect(await isuRec('TU2', '00009')).toBe('Y');
+
+    // The company's own book is billed and given back.
+    const own = await sell('TUR', '00009', 'TUR00009', 2601);
+    expect(await isuRec('TUR', '00009')).toBe('Y');
+    expect(await isuRec('TU2', '00009')).toBe('Y');
+    await remove(own);
+    expect(await isuRec('TUR', '00009')).toBe('N');
+    expect(await isuRec('TU2', '00009')).toBe('Y');
+
+    // The desktop's own number is the book when the company has it: book 018 (created after TUR) takes TUR's place.
+    await addBook('018', 'TUR', 'Approval Issue 018');
+    for (const [book, voucher, tagNo, srno] of [
+      ['018', '00011', 'T01800011', 2603],
+      ['TUR', '00011', 'TUR00011', 2604],
+    ] as const) {
+      await tag(tagNo, srno, { APR_ISU: 'Y' });
+      await approvalLine(book, voucher, tagNo, srno);
+    }
+    const turBill = await sell('TUR', '00011', 'TUR00011', 2604);
+    expect(await isuRec('TUR', '00011')).toBe('N');
+    await remove(turBill);
+    const desktopBill = await sell('018', '00011', 'T01800011', 2603);
+    expect(await isuRec('018', '00011')).toBe('Y');
+    expect(await isuRec('TUR', '00011')).toBe('N');
+    await remove(desktopBill);
+    expect(await isuRec('018', '00011')).toBe('N');
+    await dropBook('018');
   });
 
-  it('B129: the Q help lists Wh Quotation books only (the desktop reads book 434)', async () => {
-    // TR_WH_SALE.cs:17436-17441: `RATE_CUT_DATA ... AND A.CO_BOOK = '434'`, the one Wh Quotation book (MAIN_BOOK
-    // 'WH QUOT'; WHQ in a web company). A Wh Sales voucher of the same location and year is never listed, nor can it
-    // be imported as a quotation.
+  it('B129: the Q help lists the company’s Wh Quotation book only; a second one is neither imported nor consumed', async () => {
+    // TR_WH_SALE.cs:17436-17441: `RATE_CUT_DATA ... AND A.CO_BOOK = '434'`, the template's one Wh Quotation book. A
+    // Wh Sales voucher is never listed (a book of another class). The company's own book is the desktop's number when
+    // it has it, else its first Wh Quotation book (WHQ here); a second one (WQ2, created after it) is not listed, its
+    // quotation cannot be imported and a bill naming it is refused, leaving the quotation where it is.
+    await addBook('WQ2', 'WHQ', 'Wh Quotation 2');
     await tag('QLS00001', 3501);
     const sold = await call('POST', '/wholesale-sales', sale([{ tagNo: 'QLS00001' }]));
     expect(sold.statusCode, sold.body).toBe(201);
-    const quote = await call('POST', '/wholesale-quotations', {
-      coBook: 'WHQ',
-      vchDate: DAY,
-      acCode: 'WHCUST',
-      itType: 'G',
-      vchDesc: 'Listed',
-      lines: [{ itCode: 'LR916', grossWt: 10, touch: 91.6 }],
-      fineRate: 6500,
-      settleCrFine: 9.16,
-    });
-    expect(quote.statusCode, quote.body).toBe(201);
-    const list = await call('GET', '/wholesale-sales/help/quotations');
-    expect(list.statusCode, list.body).toBe(200);
-    expect(list.json()).toEqual([
-      expect.objectContaining({ vchNo: voucherNo(quote), book: 'WHQ', vchDesc: 'Listed' }),
+    const quoteIn = async (coBook: string, vchDesc: string) => {
+      const quote = await call('POST', '/wholesale-quotations', {
+        coBook,
+        vchDate: DAY,
+        acCode: 'WHCUST',
+        itType: 'G',
+        vchDesc,
+        lines: [{ itCode: 'LR916', grossWt: 10, touch: 91.6 }],
+        fineRate: 6500,
+        settleCrFine: 9.16,
+      });
+      expect(quote.statusCode, quote.body).toBe(201);
+      return voucherNo(quote);
+    };
+    const own = await quoteIn('WHQ', 'Listed');
+    const extra = await quoteIn('WQ2', 'Not listed');
+    const listed = async () => (await call('GET', '/wholesale-sales/help/quotations')).json();
+    expect(await listed()).toEqual([
+      expect.objectContaining({ vchNo: own, book: 'WHQ', vchDesc: 'Listed' }),
     ]);
-    const notQuotation = await call(
+    const rows = async (coBook: string) =>
+      (
+        await one(
+          `SELECT count(*)::int n FROM "RATE_CUT_DATA" WHERE tenant_id=$1 AND "CO_BOOK"=$2`,
+          coBook,
+        )
+      ).n;
+
+    const wrongClass = await call(
       'GET',
       `/wholesale-sales/quotation-import?qtBook=WHS&qtNo=${voucherNo(sold)}`,
     );
-    expect(notQuotation.statusCode, notQuotation.body).toBe(400);
-    expect(notQuotation.json().message).toMatch(/use the wholesale sale workflow/);
+    expect(wrongClass.statusCode, wrongClass.body).toBe(400);
+    expect(wrongClass.json().message).toMatch(/use the wholesale sale workflow/);
+    const second = await call('GET', `/wholesale-sales/quotation-import?qtBook=WQ2&qtNo=${extra}`);
+    expect(second.statusCode, second.body).toBe(400);
+    expect(second.json().message).toBe('book WQ2 is not the Wh Quotation book of this company');
+    const bills = await rows('WHS');
+    const refused = await call(
+      'POST',
+      '/wholesale-sales',
+      sale([{ itCode: 'LR916', grossWt: 10, touch: 91.6 }], {
+        quotation: { coBook: 'WQ2', vchNo: extra },
+      }),
+    );
+    expect(refused.statusCode, refused.body).toBe(400);
+    expect(refused.json().message).toBe('book WQ2 is not the Wh Quotation book of this company');
+    expect(await rows('WQ2')).toBe(1);
+    expect(await rows('WHS')).toBe(bills); // the refusal wrote no bill
+
+    // The desktop's own number is the book when the company has it: book 434 takes WHQ's place, WHQ's is not listed.
+    await addBook('434', 'WHQ', 'Wh Quotation 434');
+    const desktop = await quoteIn('434', 'Book 434');
+    expect(await listed()).toEqual([
+      expect.objectContaining({ vchNo: desktop, book: '434', vchDesc: 'Book 434' }),
+    ]);
+    const old = await call('GET', `/wholesale-sales/quotation-import?qtBook=WHQ&qtNo=${own}`);
+    expect(old.statusCode, old.body).toBe(400);
+    const billed = await call(
+      'POST',
+      '/wholesale-sales',
+      sale([{ itCode: 'LR916', grossWt: 10, touch: 91.6 }], {
+        quotation: { coBook: '434', vchNo: desktop },
+      }),
+    );
+    expect(billed.statusCode, billed.body).toBe(201);
+    expect(await rows('434')).toBe(0);
+    expect(await rows('WHQ')).toBe(1);
+    await remove(voucherNo(billed));
     await remove(voucherNo(sold));
+    await dropBook('434');
   });
 
-  it('B129: a bill with no date takes the shop day in the business time zone, not the server day', async () => {
-    // MsSysDate = Now (MS_OPNCOMP.cs:1366) is the voucher date of a new Wh Sales bill. The server runs in UTC, so the
-    // shop's day is read in BUSINESS_TIME_ZONE (WP-X3). Of Kiritimati (UTC+14) and Pago Pago (UTC-11) one is always
-    // on another calendar day than UTC; that zone is the shop's here, and its day (worked out below with Intl, not
-    // with the writer's clock) is what the voucher must carry.
-    const dayIn = (zone: string) =>
-      new Intl.DateTimeFormat('en-CA', {
-        timeZone: zone,
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-      }).format(new Date());
-    const utcDay = new Date().toISOString().slice(0, 10);
-    const inYear = (day: string) => day >= `${startYear}-04-01` && day <= `${startYear + 1}-03-31`;
-    const zone = ['Pacific/Kiritimati', 'Pacific/Pago_Pago'].find(
-      (z) => dayIn(z) !== utcDay && inYear(dayIn(z)),
-    );
-    // Only in the hours around 1 April does the other day fall outside the session's year: nothing to compare then.
-    if (!zone) return;
-    const wanted = dayIn(zone);
-    await tag('DAT00001', 3801);
-    const previous = process.env.BUSINESS_TIME_ZONE;
-    process.env.BUSINESS_TIME_ZONE = zone;
-    const saved = await (async () => {
+  describe('a bill with no date', () => {
+    afterEach(() => vi.useRealTimers());
+    it('B129: takes the shop’s day in the business time zone, not the server’s day', async () => {
+      // MsSysDate = Now (MS_OPNCOMP.cs:1366) is the voucher date of a new Wh Sales bill, and `rateCut.ts` has read it
+      // through the business clock (`voucherDate`) since WP-X3, not `new Date()` (B129 named the old line). The server
+      // runs in UTC; the shop is in India. 15 June 20:30 UTC is 16 June 02:00 in the shop: the bill is dated the 16th.
+      const frozen = new Date(Date.UTC(startYear, 5, 15, 20, 30, 0));
+      const shopDay = `${startYear}-06-16`;
+      expect(frozen.toISOString().slice(0, 10)).not.toBe(shopDay);
+      await tag('DAT00001', 3801);
+      const previous = process.env.BUSINESS_TIME_ZONE;
+      process.env.BUSINESS_TIME_ZONE = 'Asia/Kolkata';
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(frozen);
+      let saved: { vchNo: number | string };
       try {
-        return await call('POST', '/wholesale-sales', {
+        saved = await postWholesaleSale(runtime, {
           ...sale([{ tagNo: 'DAT00001' }]),
           vchDate: undefined,
-        });
+          scope: { tenantId, coCode: '01', lcCode: '01', coYear: YEAR, coBook: 'WHS' },
+          mainUser: 'wholesaler',
+        } as any);
       } finally {
+        vi.useRealTimers();
         if (previous === undefined) delete process.env.BUSINESS_TIME_ZONE;
         else process.env.BUSINESS_TIME_ZONE = previous;
       }
-    })();
-    expect(saved.statusCode, saved.body).toBe(201);
-    expect(
-      await one(
-        `SELECT left("VCH_DATE"::text,10) AS day FROM "RATE_CUT_DATA"
-          WHERE tenant_id=$1 AND "CO_BOOK"='WHS' AND "VCH_NO"=$2`,
-        voucherNo(saved),
-      ),
-    ).toEqual({ day: wanted });
-    await remove(voucherNo(saved));
+      const vchNo = String(saved.vchNo).padStart(5, '0');
+      expect(
+        await one(
+          `SELECT left("VCH_DATE"::text,10) AS day,left("VCH_TIME"::text,10) AS time FROM "RATE_CUT_DATA"
+            WHERE tenant_id=$1 AND "CO_BOOK"='WHS' AND "VCH_NO"=$2`,
+          vchNo,
+        ),
+      ).toEqual({ day: shopDay, time: shopDay });
+      await remove(vchNo);
+    });
   });
 
   it('U14: F1 on West % and Lbr Rate saves the party-item touch master', async () => {

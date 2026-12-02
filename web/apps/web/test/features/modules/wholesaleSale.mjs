@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { fiscalYearStart } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
+import { pick, value } from '../fixtures/pickers.mjs';
 import { partyCases } from './wholesaleSaleParty.mjs';
 
 /**
@@ -131,19 +132,6 @@ async function seedTag(ctx, { net = 10, touch = 91.6, lbrRate = 0, stones = [] }
   return { tag, srno, net, fine };
 }
 
-/** Type into a picker, wait for the code in its list, and take it with Enter (the desktop's F1 help). */
-async function pick(page, label, code) {
-  const input = page.getByLabel(label, { exact: true });
-  await input.fill(code);
-  await input.locator('xpath=..').getByText(code, { exact: true }).first().waitFor();
-  await input.press('Enter');
-}
-async function value(page, label, expected) {
-  const input = page.getByLabel(label, { exact: true });
-  for (let i = 0; i < 50 && (await input.inputValue()) !== expected; i++)
-    await page.waitForTimeout(100);
-  assert.equal(await input.inputValue(), expected, label);
-}
 async function text(page, testId, expected) {
   const node = page.getByTestId(testId);
   const matches = (actual) =>
@@ -2807,6 +2795,6 @@ export const wholesaleSale = {
       },
     ),
     ...linkCases,
-    ...partyCases({ C, open, pick, value }),
+    ...partyCases({ C, open }),
   ],
 };

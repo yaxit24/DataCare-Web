@@ -1,14 +1,19 @@
 import assert from 'node:assert/strict';
+import { businessToday } from '../fixtures/businessClock.mjs';
 import { PARTIES } from '../fixtures/catalogue.mjs';
+import { pick, value } from '../fixtures/pickers.mjs';
 
 /**
- * Feature: Transaction → Wh Sales, the keyboard from the Party box (WP-T4F, U221). The cases live apart from
- * wholesaleSale.mjs, which only hands over its helpers (case builder, open, pick, value).
+ * Feature: Transaction → Wh Sales, the Party box and the date a new bill opens with (WP-T4F, U221, B129). The cases
+ * live apart from wholesaleSale.mjs, which only hands over its case builder and its opener.
  *
  * Desktop authority: `tAcCode_KeyDown` (TR_WH_SALE.cs:14559) looks the party up and, when it is found and is not the
- * walk-in account `00045`, sends the cursor to the grid: `MSG.Row = 1`, the first cell, TagNo (:14687-14703). The
- * walk-in goes to the name box (`tAcName.Focus()`, :14683-14686), whose Enter (`tAcName_KeyDown`, :15802-15833) goes to
- * the same grid cell. The web went to Party Name after every party, a box with no Enter handler: a dead end.
+ * walk-in account, sends the cursor to the grid: `MSG.Row = 1`, the first cell, TagNo (:14687-14703). The walk-in goes
+ * to the name box (`tAcName.Focus()`, :14683-14686), whose Enter (`tAcName_KeyDown`, :15802-15833) goes to the same
+ * grid cell. The web went to Party Name after every party, a box with no Enter handler: a dead end. Which account is
+ * the walk-in comes from the lookup (`isWalkIn`), so a typed code and a code taken from the list behave alike.
+ * The new bill's date is the desktop's `MsSysDate` (CLEAR_DATA, :12004-12009; MS_OPNCOMP.cs:1366): the day on the
+ * operator's PC, which is the browser (the harness runs it in the business zone, testing.md §4a).
  */
 
 /**
@@ -32,7 +37,29 @@ async function focusedControl(page, expected) {
   return focused;
 }
 
-export const partyCases = ({ C, open: openScreen, pick, value }) => {
+/**
+ * A fast keyer: the code and Enter in one go, while the type-ahead's answer is still on its way. Every lookup of
+ * accounts is held back for a moment, so the list has not opened when Enter lands (the desktop looks the code up on
+ * Enter, not on the list), and the held answers are let through afterwards.
+ */
+async function typeAndEnter(page, label, code, afterwards) {
+  const input = page.getByLabel(label, { exact: true });
+  await page.route('**/lookup/accounts**', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    await route.continue();
+  });
+  try {
+    await input.fill(code);
+    await input.press('Enter');
+    const listOpen = await input.locator('xpath=..').getByText(code, { exact: true }).count();
+    assert.equal(listOpen, 0, 'the list had not opened when Enter was pressed');
+    return await afterwards();
+  } finally {
+    await page.unroute('**/lookup/accounts**');
+  }
+}
+
+export const partyCases = ({ C, open: openScreen }) => {
   /** The screen at 1366x768, the size every Lite screen must work at (plan §1). */
   const open = async (ctx) => {
     const opened = await openScreen(ctx);
@@ -56,6 +83,20 @@ export const partyCases = ({ C, open: openScreen, pick, value }) => {
       },
     ),
     C(
+      'keyboard.party-typed-code-enter-before-the-list-opens',
+      'T17',
+      'read-only',
+      'TR_WH_SALE.cs:14559, :14687-14703 tAcCode_KeyDown looks the typed code up on Enter and sends the cursor to the grid, TagNo of row 1; a keyer who presses Enter before the type-ahead list has opened gets the same (U221)',
+      async (ctx) => {
+        const { page } = await open(ctx);
+        const focused = await typeAndEnter(page, 'Party', PARTIES.local.code, async () => {
+          await value(page, 'Party name', PARTIES.local.name);
+          return focusedControl(page, 'TagNo Issue line 1');
+        });
+        return { observation: `focused ${focused}`, expected: { focus: 'TagNo Issue line 1' } };
+      },
+    ),
+    C(
       'keyboard.walk-in-party-enter-goes-to-name',
       'T17',
       'read-only',
@@ -75,6 +116,19 @@ export const partyCases = ({ C, open: openScreen, pick, value }) => {
       },
     ),
     C(
+      'keyboard.walk-in-typed-code-enter-goes-to-name',
+      'T17',
+      'read-only',
+      'TR_WH_SALE.cs:14683-14686 the walk-in party goes to Party Name whether its code is taken from the list or typed and entered at once (U221)',
+      async (ctx) => {
+        const { page } = await open(ctx);
+        const focused = await typeAndEnter(page, 'Party', 'WALKIN', () =>
+          focusedControl(page, 'wholesale-sale-party-name'),
+        );
+        return { observation: `focused ${focused}`, expected: { focus: 'Party name' } };
+      },
+    ),
+    C(
       'keyboard.party-name-enter-goes-to-issue-line-1',
       'T17',
       'read-only',
@@ -89,6 +143,23 @@ export const partyCases = ({ C, open: openScreen, pick, value }) => {
         await name.press('Enter');
         const focused = await focusedControl(page, 'TagNo Issue line 1');
         return { observation: `focused ${focused}`, expected: { focus: 'TagNo Issue line 1' } };
+      },
+    ),
+    C(
+      'defaults.new-bill-is-dated-the-shop-day',
+      'T01',
+      'read-only',
+      'TR_WH_SALE.cs:12004-12009 CLEAR_DATA sets the date to MsSysDate (= Now, MS_OPNCOMP.cs:1366): a new bill, and the form after New, open dated the shop day (B129)',
+      async (ctx) => {
+        const { page } = await open(ctx);
+        const date = page.getByLabel('Date', { exact: true });
+        const today = businessToday();
+        await value(page, 'Date', today);
+        // New clears the form back to the same default.
+        await date.fill(`${Number(today.slice(0, 4)) - 1}-04-02`);
+        await page.getByRole('button', { name: 'New', exact: true }).click();
+        await value(page, 'Date', today);
+        return { observation: `opened on ${today}`, expected: { date: today } };
       },
     ),
   ];
