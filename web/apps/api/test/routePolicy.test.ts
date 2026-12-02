@@ -220,8 +220,9 @@ describe('route policy registry', () => {
     // and CSV exports, the Book help and the old PDF address that now serves the print (GET /reports/cash-book/accounts,
     // /books, /print, /export.xlsx, /export.csv, /export.pdf): 877 + 6 = 883.
     // WP-R3 (G57) adds the Gst Report's statutory Gstr 1, Gstr 2 and Gstr 3 print (GET /reports/gst-report/print): 884.
-    expect(routes).toHaveLength(884);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(884);
+    // WP-T5 (B17) adds the Hallmark Sale cheque/card/scheme account help GET /sales/settlement-accounts: 885.
+    expect(routes).toHaveLength(885);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(885);
 
     const policies = routes.map((route) => ({
       ...route,

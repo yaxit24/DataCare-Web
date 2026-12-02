@@ -127,7 +127,7 @@ help. The owner of the line removes it when solved.
 
 ## Windows status board
 
-Updated by the Windows main agent whenever its work changes; last update 2 December 2026, 13:25 IST. **The Mac does
+Updated by the Windows main agent whenever its work changes; last update 2 December 2026, 17:35 IST. **The Mac does
 not start anything listed here**: each package has a running Kiro session, local work, or an open PR. Anything not
 listed, and every package marked **(Mac)** in the wave table, is free for the Mac.
 
@@ -136,20 +136,24 @@ listed, and every package marked **(Mac)** in the wave table, is free for the Ma
 | WP-D1 Data Refresh Account (purchase, sales, returns) | **merged** 2 Dec 09:04 (d24d7d37). G45 return checks stay open (they compare against the web writer until WP-T1/WP-T2 align the return writers) | #373 | done |
 | WP-T2 Sales Return | **merged** 2 Dec (977cf017) | #355 | done |
 | WP-M2 Tag Opening, Only Tag Entry, Tag Cancel, Stock Adjust | **merged** 2 Dec (e55f7acf) | #359 | done |
-| WP-T1 Purchase, Purchase Rtn | Mac review answered (B130, U31, U102 Purchase half done); held for B06 (blank-tag numbering must follow NewTagNo, TR_PURC.cs:11177) and B42 (Purc_Rtn_Ledr layout) | #362 | re-review |
+| WP-T1 Purchase, Purchase Rtn | review passed (B06 NewTagNo ported; random tags shown not reachable in Lite, MS_OPNCOMP.cs:5540; B42 deferred, row unticked); CI red only on the Purchase Return journey total (tax default change) | #362 | fix journey, merge |
 | WP-T3 Sales, Sales Order | review fixes and Mac review in progress; also U209, U210, U102 (Sales half) | #372 | re-review |
-| WP-V3 Approval Isu, Approval Rtn | follow-ups and Mac items in progress | #371 | merge when green |
+| WP-V3 Approval Isu, Approval Rtn | CI green; fixing the Mac re-review of 04:29Z (Isu No read-only, keep saved source; Return image case). B215, U224-U226 go to a follow-up PR after #371 | #371 | merge after fix |
 | WP-R2 RP_ALL reports | **merged** 2 Dec 13:19 (4e1394d2). G61 (HuId print) and the Purchase Print PDF stay open | #374 | done |
-| WP-T5 Hallmark Sale | Mac review round queued | #375 | re-review |
+| WP-T5 Hallmark Sale | Mac review answered; CI red because the hallmark cases cross the ₹2 lakh cash limit on a shared fixture party (test data, not the rule) | #375 | fix tests, merge |
 | WP-D2 Data Refresh Account (order cancel, sales order, wholesale, ...) | **merged** 2 Dec (ed758309). Second round in progress on a new branch: B44 (Wh Sales Rtn writer posts the party on the wrong side) and the G59 real-year replay | #392; next PR pending | open PR |
 | WP-P1 Print content parity | in progress, branch pushed; B132-B136 included | PR pending | open PR |
-| WP-T3B Sales Order (split from WP-T3: B210, B212, U222, G06, G07, G18) | queued; starts when a Windows session frees | none yet | start |
+| WP-T3B Sales Order (split from WP-T3: B210, B212, U222, G06, G07, G18) | in progress (started 16:35) | none yet | open PR |
 | WP-T2F Sales Return follow-up (B211, B214, G202) | queued; starts when a Windows session frees | none yet | start |
 | WP-M2F Tag Cancel / Stock Adjust follow-up (B143, U227-U231, U233) | queued after WP-T2F | none yet | start |
 | WP-R2F RP_ALL follow-up (U236, G61 HuId print) | queued after WP-M2F | none yet | start |
+| WP-T1F Purchase follow-up (B205, B207, U219, U220, G200 + T1 rows left after #362) | queued; starts after #362 merges | none yet | start |
+| WP-V3F Approval follow-up (B215, U224-U226) | queued; starts after #371 merges | none yet | start |
 | WP-P2 WhatsApp share | not started (after WP-P1) | none yet | start after WP-P1 |
 
-**Paused from 13:05 IST on 2 December:** the Windows Kiro account reached its monthly usage limit. Every session above is stopped where it was and resumes when a new account is added; nothing listed is released to the Mac.
+**Paused again from 17:20 IST on 2 December:** the second Windows Kiro account reached its monthly limit (the first ran out at 13:05). Every session above is stopped where it was and resumes when credits are added. Nothing listed is released to the Mac.
+
+**For the Mac:** main's API shard 3/3 is red on `cashBankBankBooks.routes.db.test.ts` (B117 Bank Received/Payment with Charges write sets, WP-V1F), since about 16:10 IST.
 
 On 2 December an automatic Windows Update rebooted the Windows machine at 04:23 IST, and a second incident stopped
 six sessions at about 08:50. All work was in the worktrees and every session has been resumed; expect pushes from
