@@ -238,6 +238,18 @@ const SRNO = 100312000009;
     expect(reread.lines).toEqual(view.lines);
     expect(reread.hiddenVoucherNo).toBe(view.hiddenVoucherNo);
 
+    // U13 (TR_TAG_CAN.cs:4995-5002): an edit with a tag typed in but never picked up (no tag id) is refused.
+    const noId = await request('canceller', 'PUT', '/stock/tag-cancel/00001', {
+      coBook: 'TGC',
+      vchDate: DAY,
+      lines: [{ tagNo: TAG }],
+    });
+    expect(noId.statusCode, noId.body).toBe(400);
+    expect(noId.json().message).toBe(
+      ` ${TAG}  This TagNo Has No Tag Id Please Re Enter This Tag and Try...`,
+    );
+    expect(await balance(TAG)).toBe(0);
+
     const list = await request('canceller', 'GET', '/stock/tag-cancel?coBook=TGC');
     expect(list.statusCode, list.body).toBe(200);
     expect(list.json()).toMatchObject({

@@ -1379,5 +1379,60 @@ export const stockAdjust = {
         };
       },
     ),
+    C(
+      'wpm2.no-tag-id-refusal',
+      'T06',
+      'refusal',
+      'TR_TAG_CAN.cs:4995-5002: saving an opened voucher with a tag row that has no tag id is refused with the desktop text',
+      async (ctx) => {
+        const { page, t, voucherNo } = await createMixed(ctx);
+        try {
+          const before = await adjRows(ctx, voucherNo);
+          // The screen always fills the tag id when a tag is picked; the request a stale screen would send carries the
+          // tag number alone.
+          const view = await page.evaluate(
+            async (url) => (await fetch(url, { credentials: 'include' })).json(),
+            `${API}/${voucherNo}?coBook=${BOOK}`,
+          );
+          const refused = await page.evaluate(
+            async ({ url, body }) => {
+              const response = await fetch(url, {
+                method: 'PUT',
+                credentials: 'include',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify(body),
+              });
+              return { status: response.status, json: await response.json() };
+            },
+            {
+              url: `${API}/${voucherNo}`,
+              body: {
+                coBook: BOOK,
+                vchDate: view.vchDate,
+                lines: [{ tagNo: t.tag, itmSign: '-' }],
+              },
+            },
+          );
+          assert.equal(refused.status, 400, JSON.stringify(refused.json));
+          const message = refused.json.message;
+          assert.equal(
+            message,
+            ` ${t.tag}  This TagNo Has No Tag Id Please Re Enter This Tag and Try...`,
+          );
+          const after = await adjRows(ctx, voucherNo);
+          assert.deepEqual(after, before);
+          return {
+            observation: message,
+            expected: 'the desktop refusal; the voucher unchanged',
+            database: { before, after },
+          };
+        } finally {
+          await page.evaluate(
+            (url) => fetch(url, { method: 'DELETE', credentials: 'include' }),
+            `${API}/${voucherNo}?coBook=${BOOK}`,
+          );
+        }
+      },
+    ),
   ],
 };

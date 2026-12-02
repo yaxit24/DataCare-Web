@@ -1030,6 +1030,15 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
                 stonesEdited: true,
               }))
             }
+            onRowRemoved={(stones) => {
+              // TR_TAG_CAN.cs:1996-2018: only removing a stone row answers "Record is Deleted....".
+              updateRow(activeIndex, (r) => ({
+                ...r,
+                stones: stones as StoneDraft[],
+                stonesEdited: true,
+              }));
+              setStatus('Record is Deleted....');
+            }}
             onCellCommit={(stoneIndex) => updateRow(activeIndex, (r) => commitStone(r, stoneIndex))}
             columns={STONE_COLUMNS}
             parentLabel={`line ${activeIndex + 1}${current?.tagNo ? ` — ${current.tagNo}` : ''}`}

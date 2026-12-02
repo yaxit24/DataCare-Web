@@ -383,3 +383,4 @@ export type {
   SaleLineLabourMode,
   SaleGridLabourCells,
 } from './saleLine.js';
+export * from './tagStone.js';
