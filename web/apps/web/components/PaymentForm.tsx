@@ -36,6 +36,7 @@ import {
   cashBankTyped,
   entryHasText,
   escapeAction,
+  kasarEnterTarget,
   gridLinesBody,
   hasBankCells,
   hasChequeCells,
@@ -417,7 +418,11 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
    * Employee box, the one box the Enter chain never visits.
    */
   function leaveEntry() {
-    if (escapeAction({ entered, loaded: !!loadedVch, edited: entrySig !== loadedSig.current }) === 'close') router.push('/');
+    if (
+      escapeAction({ entered, loaded: !!loadedVch, edited: entrySig !== loadedSig.current }) ===
+      'close'
+    )
+      router.push('/');
     else focusLabel('Employee');
   }
   function formKey(e: React.KeyboardEvent<HTMLFormElement>) {
@@ -598,11 +603,12 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
                   aria-label="Kasar ₹ (write-off)"
                   value={kasar}
                   onChange={(e) => setKasar(e.target.value)}
-                  // The desktop adds the next row here (TR_CASH.cs:2312-2326); the web goes on to PAN, then Save.
+                  // The desktop adds the next row here (TR_CASH.cs:2312-2326); the web goes on to Save, stopping at PAN only when it is needed.
                   onKeyDown={(e) => {
                     if (!plainEnter(e)) return;
                     e.preventDefault();
-                    focusLabel('PAN');
+                    if (kasarEnterTarget({ mode, amount, pan }) === 'pan') focusLabel('PAN');
+                    else saveRef.current?.focus();
                   }}
                 />
               </div>

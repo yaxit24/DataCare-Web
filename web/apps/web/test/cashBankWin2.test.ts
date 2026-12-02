@@ -6,6 +6,7 @@ import {
   cashBankTyped,
   entryHasText,
   escapeAction,
+  kasarEnterTarget,
 } from '../lib/cashBankEntry';
 
 /**
@@ -153,5 +154,17 @@ describe('the clock a create sends (U204)', () => {
       const body = buildSingleBody({ ...head, vchTime: none }, entry);
       expect(body.vchTime, String(none)).toBeUndefined();
     }
+  });
+});
+
+describe('Kasar Enter on one party (U203)', () => {
+  it('goes to Save, as the desktop order has no PAN box', () => {
+    expect(kasarEnterTarget({ mode: 'cash', amount: '5000', pan: '' })).toBe('save');
+    expect(kasarEnterTarget({ mode: 'cheque', amount: '900000', pan: '' })).toBe('save');
+  });
+
+  it('stops at an empty PAN when a cash amount is over the limit', () => {
+    expect(kasarEnterTarget({ mode: 'cash', amount: '200001', pan: '' })).toBe('pan');
+    expect(kasarEnterTarget({ mode: 'cash', amount: '200001', pan: 'ABCDE1234F' })).toBe('save');
   });
 });

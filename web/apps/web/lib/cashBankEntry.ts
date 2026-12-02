@@ -48,9 +48,29 @@ export function bookBalanceLabel(amount: number | null): BookBalanceLabel {
  * open: leaving a half-typed entry would lose text the desktop's totals test cannot see. A loaded voucher left unchanged
  * closes (DISPLAY_DATA sets OldValTot = NewValTot, TR_CASH.cs:2833-2835, 3235-3237).
  */
-export function escapeAction(at: { entered: boolean; loaded: boolean; edited?: boolean }): 'close' | 'employee' {
+export function escapeAction(at: {
+  entered: boolean;
+  loaded: boolean;
+  edited?: boolean;
+}): 'close' | 'employee' {
   if (at.loaded) return at.edited ? 'employee' : 'close';
   return at.entered ? 'employee' : 'close';
+}
+
+/** The company cash limit the API falls back to (DEFAULT_CASH_LIMIT in settingsBehavior.ts); the form does not read the company's own. */
+export const PAN_CASH_LIMIT = 200000;
+
+/**
+ * Kasar Enter on one party: the desktop goes on to the next row, the web to Save (TR_CASH.cs:2312-2326). The web-only PAN
+ * box is a stop only for a cash amount over the limit with PAN still empty; everything else keeps the desktop order.
+ */
+export function kasarEnterTarget(at: {
+  mode: string;
+  amount: string;
+  pan: string;
+}): 'pan' | 'save' {
+  const over = at.mode === 'cash' && Number(at.amount) > PAN_CASH_LIMIT;
+  return over && at.pan.trim() === '' ? 'pan' : 'save';
 }
 
 /** Something is typed on the entry: in a box of the one party (`SingleEntry` and Employee) or in a cell of the grid. */
