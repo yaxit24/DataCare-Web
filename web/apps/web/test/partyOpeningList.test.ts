@@ -68,9 +68,35 @@ describe('Party Opening list: the desktop MSG_AC rows', () => {
     expect(table[0]).toMatchObject({ group: '', name: '', cr: '10.00' });
   });
 
-  it('an empty list is one numbered blank row and no totals (:2340)', () => {
+  it('an empty list is the desktop row { 1, "", 0, 0 }: numbered 1 with a 0 in Account Name, the zero balances blank (:2340, :2422-2445)', () => {
     expect(openingTable([], { cr: 0, dr: 0 }, 2)).toEqual([
-      { key: 'empty', sr: 1, kind: 'blank', group: '', name: '', dr: '', cr: '' },
+      { key: 'empty', sr: 1, kind: 'blank', group: '', name: '0', dr: '', cr: '' },
     ]);
+  });
+
+  it('shows exactly the places of the balance type, rounding the exact decimal (midpoint, excess precision, negative, zero)', () => {
+    expect(balanceText(0.125, 2)).toBe('0.13');
+    expect(balanceText(2.675, 2)).toBe('2.68');
+    expect(balanceText(8.37049, 3)).toBe('8.370');
+    expect(balanceText(1234.5678, 2)).toBe('1,234.57');
+    expect(balanceText(-1234.565, 2)).toBe('-1,234.57');
+    expect(balanceText(0, 3)).toBe('');
+  });
+
+  it('the difference is the exact decimal difference of the two totals, not a float subtraction', () => {
+    // 0.3 - 0.1 is 0.19999999999999998 in binary floating point; the totals are decimals.
+    const table = openingTable(
+      [party('A1', '10', 'ALPHA', 0, 0.3), party('B1', '10', 'BETA', 0.1, 0)],
+      { cr: 0.1, dr: 0.3 },
+      2,
+    );
+    expect(table.at(-1)).toMatchObject({ name: 'Differenc :', dr: '', cr: '0.20' });
+    // Three places: 1.0002 + 0.0353 style sums that sit just under a midpoint in binary.
+    const fine = openingTable(
+      [party('A1', '10', 'ALPHA', 0, 1.0357)],
+      { cr: 0.0002, dr: 1.0357 },
+      3,
+    );
+    expect(fine.at(-1)).toMatchObject({ name: 'Differenc :', dr: '', cr: '1.036' });
   });
 });

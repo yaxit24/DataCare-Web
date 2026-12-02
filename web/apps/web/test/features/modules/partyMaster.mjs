@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { businessToday, dmy } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
 import { escLeavesWithNoFocus, SECOND_TENANT } from '../harness.mjs';
+import { answerRefusal, assertRefusalBarrier } from './masterRefusalSupport.mjs';
 
 /**
  * Feature: Master → Party (desktop MS_ACCT, web /masters/party).
@@ -349,6 +350,8 @@ export const partyMaster = {
     'web/apps/web/app/(app)/masters/party/page.tsx',
     'web/apps/web/app/(app)/masters/MasterActionBar.tsx',
     'web/apps/web/app/(app)/masters/refusal.ts',
+    'web/apps/web/app/(app)/masters/MasterBanner.tsx',
+    'web/apps/web/test/features/modules/masterRefusalSupport.mjs',
     'web/apps/web/lib/screenEscape.ts',
     'web/apps/api/src/modules/masters/partyMaster.ts',
     'web/apps/api/src/routes/partyMaster.ts',
@@ -831,19 +834,28 @@ export const partyMaster = {
             page,
             "This Ac Name already Exist in  '199901'  Ac Code... Please Change Account Name...",
           );
+          // The first key after each refusal is its OK (U132): it clears the banner and does nothing else, so the key that
+          // raises the next refusal comes after it.
+          await answerRefusal(
+            page,
+            "This Ac Name already Exist in  '199901'  Ac Code... Please Change Account Name...",
+          );
           await label(page, 'Ac Name').fill('e2ep new');
           await label(page, 'Mobile No').fill('9800000001');
           await label(page, 'Mobile No').press('Enter');
           await message(page, 'This Mobile No = E2EP TAKEN  With this Account .....');
           assert.equal(await focusedId(page), 'Mobile No');
+          await answerRefusal(page, 'This Mobile No = E2EP TAKEN  With this Account .....');
           await label(page, 'Ac Short').fill('tkn');
           await label(page, 'Ac Short').press('Enter');
           await message(page, 'This Short Name = E2EP TAKEN  With this Account .....');
+          await answerRefusal(page, 'This Short Name = E2EP TAKEN  With this Account .....');
           await page.getByRole('tab', { name: 'Other Detail', exact: true }).click();
           await label(page, 'Mobile No2').fill('9800000001');
           await label(page, 'Mobile No2').press('Enter');
           await message(page, 'This Short Name = E2EP TAKEN  With this Account .....');
           assert.equal(await focusedId(page), 'Mobile No2');
+          await answerRefusal(page, 'This Short Name = E2EP TAKEN  With this Account .....');
           await page.getByRole('tab', { name: 'Company Detail', exact: true }).click();
           await label(page, 'Mobile No').fill('');
           await label(page, 'Ac Short').fill('');
@@ -921,6 +933,7 @@ export const partyMaster = {
         withCase(ctx, async () => {
           const before = await snapshot(ctx);
           const { page, requests } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
           await openScreen(page);
           await label(page, 'Ac Name').fill('e2ep no group');
           // The K5 run: Alt+S with the cursor in Ac Group, which Alt+S does not move.
@@ -955,15 +968,21 @@ export const partyMaster = {
       'keyboard.refusal-clears-when-corrected',
       'T06',
       'read-only',
-      "The desktop's blank-name text is a modal MsgBox (MS_ACCT.cs:6800-6810): once the operator has answered and starts to correct the box, the message no longer occupies the form (U132, K5-08); the same key that corrects the box is not left with the old text beside it",
+      "The desktop's blank-name text is a modal MsgBox (MS_ACCT.cs:6800-6810), and the operator's first key answers it (U132, K5-08): Escape and Alt+S are consumed (the form stays, nothing is saved), and a letter typed into the corrected box goes on into it, so the name is whole, the old text is gone and Enter moves on",
       async (ctx) =>
         withCase(ctx, async () => {
-          const { page } = await ctx.session();
+          const { page, requests } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
           await openScreen(page);
           await page.keyboard.press('Enter');
           await message(page, 'Please Insert Party Name ...');
           assert.equal(await focusedId(page), 'Ac Name');
-          // The first key of the correction takes the old text away, before Enter is pressed.
+          await assertRefusalBarrier(page, requests, {
+            text: 'Please Insert Party Name ...',
+            here: '/masters/party',
+            again: () => page.keyboard.press('Enter'),
+          });
+          // The first key of the correction takes the old text away, before Enter is pressed, and is not lost.
           await page.keyboard.type('e2ep c');
           assert.equal(
             await page.getByText('Please Insert Party Name ...', { exact: true }).count(),
@@ -971,13 +990,14 @@ export const partyMaster = {
             'the banner is gone with the first key typed into the corrected box',
           );
           await page.keyboard.type('orrected');
+          assert.equal(await label(page, 'Ac Name').inputValue(), 'E2EP CORRECTED');
           await page.keyboard.press('Enter');
           await waitFocus(page, 'Ac Group');
           assert.equal(await page.locator('.msg').count(), 0);
           // A successful save's confirmation is not taken away by a key: it stays until the next refusal or action.
           return {
             observation:
-              'the banner went with the first key of the correction and Enter moved on to Ac Group',
+              'Escape and Alt+S were consumed with the form still open; the name typed whole; Enter moved on to Ac Group',
             expected: 'no banner after the box is corrected',
           };
         }),

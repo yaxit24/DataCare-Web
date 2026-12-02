@@ -1,5 +1,5 @@
 import { openingDataType, rowDataTypeSql } from '../auth/dataTypePolicy.js';
-import { round, toIsoDate } from '@datacare/core';
+import { round, sumRounded, toIsoDate } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
 import { businessNow } from '../shared/businessClock.js';
 import { insertRowTx } from '../posting/posting.js';
@@ -760,17 +760,13 @@ export async function listPartyOpenings(
       cr: round(Number(r.cr), places),
       dr: round(Number(r.dr), places),
     }));
+    // A footer is the exact decimal total of the rows shown, rounded once (engineering-standards section 4).
+    const side = (key: 'cr' | 'dr') => out.map((r) => r[key]);
     return {
       balanceType,
       rows: out,
-      totalCr: round(
-        out.reduce((t, r) => t + r.cr, 0),
-        places,
-      ),
-      totalDr: round(
-        out.reduce((t, r) => t + r.dr, 0),
-        places,
-      ),
+      totalCr: sumRounded(side('cr'), places),
+      totalDr: sumRounded(side('dr'), places),
       billDate: await billDateTx(tx, scope),
     };
   });

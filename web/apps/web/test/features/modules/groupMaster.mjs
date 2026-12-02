@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { FIXTURE_MANIFEST, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import { escLeavesWithNoFocus, SECOND_TENANT } from '../harness.mjs';
+import { answerRefusal, assertRefusalBarrier } from './masterRefusalSupport.mjs';
 
 /**
  * Feature: Master → Group (desktop MS_GROUP, web /masters/groups).
@@ -334,6 +335,8 @@ export const groupMaster = {
   inputs: [
     'web/apps/web/app/(app)/masters/groups/page.tsx',
     'web/apps/web/app/(app)/masters/refusal.ts',
+    'web/apps/web/app/(app)/masters/MasterBanner.tsx',
+    'web/apps/web/test/features/modules/masterRefusalSupport.mjs',
     'web/apps/web/lib/screenEscape.ts',
     'web/apps/api/src/modules/masters/groupMaster.ts',
     'web/apps/api/src/routes/groupMaster.ts',
@@ -457,6 +460,7 @@ export const groupMaster = {
       async (ctx) =>
         withMasters(ctx, async () => {
           const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
           await openScreen(page);
           await fillFields(page, { ...GOLD, type: 'P', display: true });
           const response = await save(page);
@@ -745,6 +749,7 @@ export const groupMaster = {
           await seedGroup(ctx, 'GM2', 'GM SILVER ORNAMENT', { type: 'S' });
           const before = await allGroups(ctx);
           const { page, requests } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
           await openScreen(page);
           await button(page, 'Save').click();
           await message(page, 'Please Select Sales and Purchase Account And Try');
@@ -752,6 +757,8 @@ export const groupMaster = {
           await fillFields(page, { sale: 'GMSAL', purcac: 'GMPUR' });
           await button(page, 'Save').click();
           await message(page, 'Enter Group Detail');
+          // The first key after a refusal is its OK (U132): it clears the banner and does nothing else.
+          await answerRefusal(page, 'Enter Group Detail');
           await label(page, 'Gr Name').focus();
           await page.keyboard.press('Enter');
           await message(page, 'Please Insert Group Name ...');
@@ -798,6 +805,7 @@ export const groupMaster = {
         withMasters(ctx, async () => {
           const before = await allGroups(ctx);
           const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
           await openScreen(page);
           await fillFields(page, {
             code: 'GM3',
@@ -831,10 +839,11 @@ export const groupMaster = {
       'keyboard.refusal-clears-when-corrected',
       'T17',
       'read-only',
-      "The desktop's blank-name validation is a modal MsgBox (MS_GROUP.cs:2094-2103): once the operator has answered and corrects the box, the message no longer occupies the form, so a corrected Group Name followed by Enter leaves no banner (U132, K5-08)",
+      "The desktop's blank-name validation is a modal MsgBox (MS_GROUP.cs:2094-2103), and the operator's first key answers it: Escape and Alt+S are consumed (the form stays, nothing is saved), and a letter typed into the corrected box goes on into it, so the corrected Group Name is whole and Enter on it leaves no banner (U132, K5-08)",
       async (ctx) =>
         withMasters(ctx, async () => {
-          const { page } = await ctx.session();
+          const { page, requests } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
           await openScreen(page);
           await label(page, 'Gr Code').fill('GM3');
           await page.keyboard.press('Enter');
@@ -842,7 +851,19 @@ export const groupMaster = {
           await page.keyboard.press('Enter');
           await message(page, 'Please Insert Group Name ...');
           assert.equal(await focusedId(page), 'group-name');
+          await assertRefusalBarrier(page, requests, {
+            text: 'Please Insert Group Name ...',
+            here: '/masters/groups',
+            again: () => page.keyboard.press('Enter'),
+          });
+          assert.equal(await focusedId(page), 'group-name');
           await page.keyboard.type('gm corrected');
+          assert.equal(
+            await label(page, 'Gr Name').inputValue(),
+            'GM CORRECTED',
+            'no letter of the correction is lost',
+          );
+          assert.equal(await page.locator('.msg').count(), 0);
           await page.keyboard.press('Enter');
           await page.waitForFunction(() => document.activeElement?.id === 'group-type');
           assert.equal(
@@ -852,7 +873,8 @@ export const groupMaster = {
           );
           assert.equal(await page.locator('.msg').count(), 0);
           return {
-            observation: 'the banner went with the corrected name and Enter moved on to Item Type',
+            observation:
+              'Escape and Alt+S were consumed with the form still open; the correction typed whole; Enter moved on to Item Type',
             expected: 'no banner after the box is corrected',
           };
         }),
@@ -865,6 +887,7 @@ export const groupMaster = {
       async (ctx) =>
         withMasters(ctx, async () => {
           const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
           await openScreen(page);
           await fillFields(page, GOLD);
           const response = await save(page);
@@ -1017,6 +1040,8 @@ export const groupMaster = {
           await openScreen(page);
           await button(page, 'Delete').click();
           await message(page, 'Please Select Group For Delete.');
+          // The first key after a refusal is its OK (U132): the Enter that opens the row would be consumed by it.
+          await answerRefusal(page, 'Please Select Group For Delete.');
           await openGroup(page, 'GM2');
           await button(page, 'Delete').click();
           await message(page, 'You Cant Delete Record This Group Code Use in Item Master....');
@@ -1395,6 +1420,7 @@ export const groupMaster = {
       async (ctx) =>
         withMasters(ctx, async () => {
           const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
           await openScreen(page);
           const step = async (text, expectFocus) => {
             if (text) await page.keyboard.type(text);

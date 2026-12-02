@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
 import { escLeavesWithNoFocus, SECOND_TENANT } from '../harness.mjs';
+import { assertRefusalBarrier } from './masterRefusalSupport.mjs';
 
 /**
  * Feature: Master → AutoItem (desktop MS_AUTO_ITEM with CurMast 'AutoItem', web /masters/auto-item).
@@ -228,6 +229,8 @@ export const autoItem = {
   defaultUser: as(USERS.admin.user),
   inputs: [
     'web/apps/web/app/(app)/masters/auto-item/page.tsx',
+    'web/apps/web/app/(app)/masters/MasterBanner.tsx',
+    'web/apps/web/test/features/modules/masterRefusalSupport.mjs',
     'web/apps/web/app/(app)/masters/auto-item/groupHsn.ts',
     'web/apps/web/lib/screenEscape.ts',
     'web/apps/api/src/modules/masters/autoItem.ts',
@@ -291,6 +294,7 @@ export const autoItem = {
       async (ctx) =>
         withMasters(ctx, async () => {
           const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
           await openScreen(page);
           await chooseGroup(page, 'AIG');
           await mark(page, 'A1', 'Y', 5);
@@ -338,6 +342,7 @@ export const autoItem = {
       async (ctx) =>
         withMasters(ctx, async () => {
           const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
           await openScreen(page);
           await chooseGroup(page, 'AIG');
           await mark(page, 'A1', 'Y', 4);
@@ -553,6 +558,7 @@ export const autoItem = {
       async (ctx) =>
         withMasters(ctx, async () => {
           const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
           await openScreen(page);
           const boxes = async () => ({
             code: await label(page, 'Group Code').inputValue(),
@@ -677,7 +683,7 @@ export const autoItem = {
       'required.refusals',
       'T06',
       'refusal',
-      'Enter on a Y/N that is neither Y nor N says "Please Enter Y or N and Try Again..." (:3176-3183); the web refuses an added product that is not in the product master and a code another group already has (G232); nothing written',
+      'Enter on a Y/N that is neither Y nor N says "Please Enter Y or N and Try Again..." (:3176-3183), a modal MsgBox that takes the operator\'s key (U132): Escape and Alt+S are consumed, and the first letter typed into the cell goes on into it, clears the banner and does not advance; the web refuses an added product that is not in the product master and a code another group already has (G232); nothing written',
       async (ctx) =>
         withMasters(ctx, async () => {
           await exec(
@@ -687,13 +693,31 @@ export const autoItem = {
           const before = await ctx.rows(
             `SELECT count(*)::int n FROM "ITEM_MAST" WHERE tenant_id=$1`,
           );
-          const { page } = await ctx.session();
+          const { page, requests } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
           await openScreen(page);
           await chooseGroup(page, 'AIG');
           await cell(page, 'Y/N', 1).fill('X');
           await cell(page, 'Y/N', 1).press('Enter');
           await message(page, 'Please Enter Y or N and Try Again...');
           assert.equal(await focusedId(page), 'Y/N row 1');
+          await assertRefusalBarrier(page, requests, {
+            text: 'Please Enter Y or N and Try Again...',
+            here: '/masters/auto-item',
+            again: () => cell(page, 'Y/N', 1).press('Enter'),
+          });
+          assert.equal(await focusedId(page), 'Y/N row 1');
+          // The correction is typed: the first key (the X is taken out) clears the banner without advancing to the next row.
+          await page.keyboard.press('Backspace');
+          assert.equal(
+            await page.locator('.msg').count(),
+            0,
+            'the first key typed cleared the banner',
+          );
+          assert.equal(await focusedId(page), 'Y/N row 1', 'and the cursor did not advance');
+          await page.keyboard.type('n');
+          assert.equal(await cell(page, 'Y/N', 1).inputValue(), 'N');
+          assert.equal(await page.locator('.msg').count(), 0);
           await cell(page, 'Y/N', 1).fill('N');
           const rows = await grid(page);
           const last = rows.length;

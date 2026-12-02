@@ -1,4 +1,4 @@
-import { round } from '@datacare/core';
+import { decimalCellTextIN, sumRounded } from '@datacare/core';
 
 /**
  * The opening list under the party boxes (MSG_AC, TR_AC_OPBL.cs MSG_AC_FILL :2274-2419): one row per party with a non-zero
@@ -11,8 +11,8 @@ import { round } from '@datacare/core';
  *   :2404-2407) and `Differenc :` (Rows.Count - 1, :2408-2417); MSG_AC_RowPrePaint numbers every row, these three included
  *   (:3230-3236). The difference stands in the Cr column when the Dr total is larger and in the Dr column when the Cr total is
  *   larger, so it is the amount that would make the two sides equal.
- * - An empty list shows a single numbered row (:2340); the web leaves its other cells blank, where the desktop's unbound row
- *   also puts a "0" in Account Name.
+ * - An empty list shows the single row `{ 1, "", 0, 0 }` (:2340): numbered 1 with a "0" in Account Name, and the two zero
+ *   balances blank as in any other row.
  */
 export interface OpeningListRow {
   acCode: string;
@@ -38,9 +38,12 @@ export interface OpeningTableRow {
 export const OPENING_TOTAL = 'Total :';
 export const OPENING_DIFFERENCE = 'Differenc :';
 
-/** The balance column's number: nothing for zero, grouped with two (amount) or three (fine) decimals. */
+/**
+ * The balance column's number: nothing for zero, else exactly `places` decimals (two for amount, three for fine), rounded
+ * half away from zero on the exact decimal and grouped the Indian way.
+ */
 export const balanceText = (value: number, places: number): string =>
-  value ? value.toLocaleString('en-IN', { minimumFractionDigits: places }) : '';
+  value ? decimalCellTextIN(value, places) : '';
 
 export function openingTable(
   rows: readonly OpeningListRow[],
@@ -56,7 +59,7 @@ export function openingTable(
     dr: '',
     cr: '',
   });
-  if (rows.length === 0) return [blank('empty', 1, 'blank')];
+  if (rows.length === 0) return [{ ...blank('empty', 1, 'blank'), name: '0' }];
   const table: OpeningTableRow[] = rows.map((row, i) => ({
     key: row.acCode,
     sr: i + 1,
@@ -68,7 +71,7 @@ export function openingTable(
     cr: balanceText(row.cr, places),
   }));
   const n = rows.length;
-  const gap = round(totals.dr - totals.cr, places);
+  const gap = sumRounded([totals.dr, -totals.cr], places);
   table.push(
     blank('blank', n + 1, 'blank'),
     {

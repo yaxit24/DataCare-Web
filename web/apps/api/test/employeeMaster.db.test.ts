@@ -6,6 +6,16 @@ import { hashPassword } from '../src/modules/auth/password.js';
 import { deleteEmployee } from '../src/modules/masters/employeeMaster.js';
 import { seedCompany } from '../src/modules/ops/seedCompany.js';
 import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
+import {
+  auditRow,
+  desktopRow,
+  expectWriteSet,
+  rewritten,
+  rowsOf,
+  writtenBy,
+  type Row,
+} from './support/masterWriteSet.js';
+import { diffTenant, snapshotTenant } from './support/tenantSnapshot.js';
 
 /**
  * N211 / G224: the Employee master (desktop MS_EMP, opened by MDI_FORM.cs:7660-7669) through the real Fastify routes
@@ -557,6 +567,145 @@ type EmpRow = {
         otherTenant,
       );
       expect(other[0]?.n).toBe(1);
+    });
+
+    it('write set: create, reopen, unchanged save, edit, delete and a sentinel leave exactly the desktop rows (MS_EMP.cs:1462-1584)', async () => {
+      // Sentinels with the same code: company 02 of this tenant (inside every snapshot below) and another tenant.
+      await exec(
+        `INSERT INTO "EMP_MAST"(tenant_id,"CO_CODE","EMP_CODE","EMP_NAME","USER_NAME")
+         VALUES ($1,'02','007','COMPANY TWO','ABC'),($2,'01','007','OTHER TENANT TWO','ABC')`,
+        tenantId,
+        otherTenant,
+      );
+      const otherBefore = await snapshotTenant(owner, otherTenant);
+      const baseline = await snapshotTenant(owner, tenantId);
+      const body = {
+        code: '007',
+        name: "write set e'mp",
+        account: '50002',
+        amount: '1250.5',
+        dayHours: '8',
+        user: CLERK,
+      };
+      // The DataRow of BtnSave_Click (:1493-1511); every other column is the table's default in the real database
+      // (project-memory/catalogs/realdb-schema-full.json): EMP_TYPE has none and stays NULL, TDS and PF are 0.
+      const named = {
+        CO_CODE: '01',
+        EMP_CODE: '007',
+        EMP_NAME: 'WRITE SET EMP',
+        EMP_AC: '50002',
+        EMP_AMT: 1250.5,
+        DAY_HOURS: 8,
+        USER_NAME: CLERK,
+        MAIN_USER: ADMIN,
+      };
+      try {
+        // Create: one EMP_MAST row, complete, and nothing else.
+        const created = await writtenBy(owner, tenantId, async () => {
+          const response = await request(adminCookie, 'POST', '/masters/employee-master', body);
+          expect(response.statusCode, response.body).toBe(201);
+        });
+        const post = auditRow(ADMIN, 'POST', '/masters/employee-master', 201);
+        const put = auditRow(ADMIN, 'PUT', '/masters/employee-master/:code', 200);
+        const del = auditRow(ADMIN, 'DELETE', '/masters/employee-master/:code', 200);
+        expectWriteSet(created, tenantId, {
+          added: { EMP_MAST: [desktopRow('EMP_MAST', named)], audit_log: [post] },
+        });
+        const row = created.added.EMP_MAST![0] as Row;
+
+        // Reopen: every saved field comes back, with the account's name.
+        const reopened = await request(adminCookie, 'GET', '/masters/employee-master/007');
+        expect(reopened.json()).toEqual({
+          code: '007',
+          name: 'WRITE SET EMP',
+          user: CLERK,
+          account: '50002',
+          accountName: 'STAFF ADVANCE',
+          amount: 1250.5,
+          dayHours: 8,
+          mainUser: ADMIN,
+          version: expect.stringMatching(VERSION),
+        });
+
+        // Unchanged save: Save deletes the employee's row and inserts it again, as the desktop does (:1493-1511), so the
+        // row comes back with a new surrogate row_id and not one desktop column changed.
+        const unchanged = await writtenBy(owner, tenantId, async () => {
+          const response = await request(adminCookie, 'PUT', '/masters/employee-master/007', {
+            ...body,
+            expectedVersion: reopened.json().version,
+          });
+          expect(response.statusCode, response.body).toBe(200);
+        });
+        expectWriteSet(unchanged, tenantId, {
+          removed: { EMP_MAST: [rewritten(row)] },
+          added: { EMP_MAST: [rewritten(row)], audit_log: [put] },
+        });
+
+        // Edit: name and amount change; the creator, type, TDS and PF the form never shows are kept (G224).
+        await exec(
+          `UPDATE "EMP_MAST" SET "MAIN_USER"='origuser',"EMP_TYPE"='S',"TDS_PRC"=1.5,"PF_PRC"=12
+            WHERE tenant_id=$1 AND "CO_CODE"='01' AND "EMP_CODE"='007'`,
+          tenantId,
+        );
+        const [stored] = await rowsOf(owner, tenantId, 'EMP_MAST').then((rows) =>
+          rows.filter((r) => r.CO_CODE === '01' && r.EMP_CODE === '007'),
+        );
+        const edited = await writtenBy(owner, tenantId, async () => {
+          const response = await request(adminCookie, 'PUT', '/masters/employee-master/007', {
+            ...body,
+            name: 'WRITE SET RENAMED',
+            amount: '1500',
+            expectedVersion: await versionOf('007'),
+          });
+          expect(response.statusCode, response.body).toBe(200);
+        });
+        const changes = { EMP_NAME: 'WRITE SET RENAMED', EMP_AMT: 1500 };
+        expectWriteSet(edited, tenantId, {
+          removed: { EMP_MAST: [rewritten(stored!)] },
+          added: { EMP_MAST: [rewritten(stored!, changes)], audit_log: [put] },
+        });
+
+        // Delete: the one row goes, nothing else.
+        const deleted = await writtenBy(owner, tenantId, async () => {
+          const response = await request(
+            adminCookie,
+            'DELETE',
+            `/masters/employee-master/007?expectedVersion=${await versionOf('007')}`,
+          );
+          expect(response.statusCode, response.body).toBe(200);
+          expect(response.json()).toEqual({ code: '007', deleted: 1 });
+        });
+        expectWriteSet(deleted, tenantId, {
+          removed: { EMP_MAST: [rewritten(stored!, changes)] },
+          added: { audit_log: [del] },
+        });
+
+        // Full reversal: only the four audit rows of the four writes remain; and the other tenant's employee of the same
+        // code was never touched.
+        const reversal = diffTenant(baseline, await snapshotTenant(owner, tenantId));
+        expect(reversal.removed).toEqual({});
+        expect(Object.keys(reversal.added)).toEqual(['audit_log']);
+        expect(reversal.added.audit_log).toHaveLength(4);
+        expect(diffTenant(otherBefore, await snapshotTenant(owner, otherTenant))).toEqual({
+          added: {},
+          removed: {},
+        });
+
+        // The comparator fails on a broken writer: a NULL where the desktop's default is 0 (the B200 defect).
+        const broken = structuredClone(created);
+        (broken.added.EMP_MAST![0] as Row).TDS_PRC = null;
+        expect(() =>
+          expectWriteSet(broken, tenantId, {
+            added: { EMP_MAST: [desktopRow('EMP_MAST', named)], audit_log: [post] },
+          }),
+        ).toThrow(/TDS_PRC is null, expected 0/);
+      } finally {
+        await exec(
+          `DELETE FROM "EMP_MAST" WHERE tenant_id IN ($1,$2) AND "EMP_CODE"='007'`,
+          tenantId,
+          otherTenant,
+        );
+      }
     });
   },
 );

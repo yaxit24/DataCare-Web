@@ -7,7 +7,7 @@ import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../component
 import { HelpDialog } from '../../../../components/HelpDialog';
 import type { HelpColumn } from '../../../../lib/msHelp';
 import { MasterActionBar } from '../MasterActionBar';
-import { dismissRefusalOnKey } from '../refusal';
+import { MasterBanner } from '../MasterBanner';
 
 /**
  * Party master (desktop MS_ACCT, Master → Party; MDI_FORM.cs:7600-7609), laid out as its form spec
@@ -996,17 +996,9 @@ export default function PartyMasterPage() {
     : M.RECORD_TEXT;
 
   return (
-    <div
-      ref={screenRef}
-      onKeyDown={onScreenKeyDown}
-      onKeyDownCapture={dismissRefusalOnKey(msg, () => setMsg(null))}
-    >
+    <div ref={screenRef} onKeyDown={onScreenKeyDown}>
       <h1>Party Master</h1>
-      {msg && (
-        <div className={`msg ${msg.kind}`} role={msg.kind === 'err' ? 'alert' : 'status'}>
-          {msg.text}
-        </div>
-      )}
+      <MasterBanner msg={msg} dismiss={() => setMsg(null)} />
       {(Object.keys(combos) as Combo[]).map((name) => (
         <datalist key={name} id={`party-${name}`}>
           {/* The states list keeps the desktop's UNION ALL, so a state can appear twice (:7114). */}

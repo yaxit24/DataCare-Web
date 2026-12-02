@@ -38,6 +38,10 @@ import { requiredVersion, versionOf } from '../vouchers/version.js';
  *   desktop's delete leaves one row.
  * - Save refuses a name over the box's 40 characters, and a trade type over the 2 characters ITEM_MAST.TRAD_TYPE holds
  *   (the desktop's item update fails on a longer one after the group is already written).
+ * - Save refuses a sales or purchase account over the 10 characters SALE_AC and PURC_AC hold in the web table (B137). The
+ *   desktop's source gives MaxLength to the code box alone (MS_GROUP.cs:1729; the account boxes are set up at :1332-1337
+ *   without one) and its database stops an over-long value with its own overflow error, so this is a storage boundary and
+ *   not a desktop rule: without it the same value would reach the database as an unexplained server error.
  * - An opened group carries the version read with it (N51 tokens): a save or delete after another operator's change is
  *   refused with 409 where the desktop's later save wins.
  * - The Add Touch box (ADD_TOUCH) is shown only for one registration (SSRegSrNo VK289NEPH, MS_GROUP.cs:1638-1641) and
@@ -244,7 +248,7 @@ export async function saveGroup(
   if (code.length > 3) throw new GroupMasterValidationError('group code must be 1 to 3 characters');
   if (name.length > 40)
     throw new GroupMasterValidationError('group name must be at most 40 characters');
-  // The boxes have no MaxLength on the desktop, which stops at SQL Server's own overflow error; the columns hold 10.
+  // Storage boundary (B137): the desktop's boxes have no MaxLength and stop at SQL Server's own overflow error; the web columns hold 10.
   if (saleAc.length > 10)
     throw new GroupMasterValidationError('sales account must be at most 10 characters');
   if (purcAc.length > 10)

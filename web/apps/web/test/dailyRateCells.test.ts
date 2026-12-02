@@ -29,6 +29,13 @@ describe('Daily Rate figures read 0.00', () => {
     expect(fixed2(70420)).toBe('70420.00');
     expect(fixed2(Number.NaN)).toBe('0.00');
     expect(fixed2(821.456)).toBe('821.46');
+    // Midpoints are read on the decimal digits, as Strings.Format(Val(x), "0.00") does, not on the binary double that
+    // Number#toFixed rounds (2.675 -> 2.67, 1.005 -> 1.00).
+    expect(fixed2(2.675)).toBe('2.68');
+    expect(fixed2(1.005)).toBe('1.01');
+    expect(fixed2(0.125)).toBe('0.13');
+    expect(fixed2(-1.005)).toBe('-1.01');
+    expect(fixed2(123456789.125)).toBe('123456789.13');
   });
 
   it("the boxes are filled only for a saved day (DISPLAY_DATA's `Rows.Count > 0`), a saved zero as 0.00", () => {

@@ -552,6 +552,7 @@ export const dailyRate = {
       async (ctx) => {
         const date = nextDay();
         const page = await open(ctx, date);
+        await page.setViewportSize({ width: 1366, height: 768 });
         await priceDay(page);
         const response = await save(page);
         assert.equal(response.status(), 201, await response.text());
@@ -582,6 +583,7 @@ export const dailyRate = {
       async (ctx) => {
         const date = nextDay();
         const page = await open(ctx, date);
+        await page.setViewportSize({ width: 1366, height: 768 });
         const cells = (code, names) =>
           Promise.all(names.map((name) => label(page, `${name} ${code}`).inputValue()));
         // A day with no rows: the group's figures read 0.00, the rates and the boxes under the date are blank.

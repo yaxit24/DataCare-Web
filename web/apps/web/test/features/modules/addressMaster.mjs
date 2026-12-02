@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
 import { escLeavesWithNoFocus, SECOND_TENANT } from '../harness.mjs';
+import { answerRefusal, assertRefusalBarrier } from './masterRefusalSupport.mjs';
 
 /**
  * Feature: Master → Address (desktop MS_ADD_MAST, web /masters/addresses).
@@ -270,6 +271,9 @@ export const addressMaster = {
     'web/apps/web/app/(app)/masters/addresses/AddressActionBar.tsx',
     'web/apps/web/app/(app)/masters/MasterActionBar.tsx',
     'web/apps/web/app/(app)/masters/refusal.ts',
+    'web/apps/web/app/(app)/masters/MasterBanner.tsx',
+    'web/apps/web/app/(app)/masters/addresses/addressText.ts',
+    'web/apps/web/test/features/modules/masterRefusalSupport.mjs',
     'web/apps/web/lib/screenEscape.ts',
     'web/apps/api/src/modules/masters/addressMaster.ts',
     'web/apps/api/src/routes/addressMaster.ts',
@@ -432,6 +436,7 @@ export const addressMaster = {
       async (ctx) =>
         withCase(ctx, async () => {
           const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
           await openScreen(page);
           await setCode(page, '019901');
           await fill(page, FULL);
@@ -487,6 +492,7 @@ export const addressMaster = {
       async (ctx) =>
         withCase(ctx, async () => {
           const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
           await openScreen(page);
           await setCode(page, '019902');
           await label(page, 'Ac Name').focus();
@@ -661,6 +667,7 @@ export const addressMaster = {
           await seedAddress(ctx, '019901', 'E2E TAKEN', { mobile: '9800000001' });
           const before = await allAddresses(ctx);
           const { page, requests } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
           await openScreen(page);
           await page.keyboard.press('Enter');
           await message(page, 'Please Insert Party Name ...');
@@ -669,6 +676,11 @@ export const addressMaster = {
           await label(page, 'Ac Name').fill('e2e taken');
           await label(page, 'Ac Group').focus();
           await message(
+            page,
+            "This Ac Name already Exist in  '019901'  Ac Code... Please Change Account Name...",
+          );
+          // The first key after a refusal is its OK (U132): it clears the banner and does nothing else.
+          await answerRefusal(
             page,
             "This Ac Name already Exist in  '019901'  Ac Code... Please Change Account Name...",
           );
@@ -690,32 +702,46 @@ export const addressMaster = {
       'keyboard.refusal-clears-when-corrected',
       'T06',
       'read-only',
-      "The desktop's duplicate-mobile refusal is a modal MsgBox (tmobile_KeyDown, MS_ADD_MAST.cs:3867-3886): once the operator has answered and corrects the box, Enter moves on to Phone No and the message no longer occupies the form (U132, K5-08)",
+      "The desktop's duplicate-mobile refusal is a modal MsgBox (tmobile_KeyDown, MS_ADD_MAST.cs:3867-3886), and the operator's first key answers it: Escape, Alt+S and Enter are consumed (the form stays, nothing is saved, the cursor stays in Mobile No), and a digit typed into the box goes on into it; the corrected mobile then moves on to Phone No with no old banner (U132, K5-08)",
       async (ctx) =>
         withCase(ctx, async () => {
           await seedAddress(ctx, '019901', 'E2E TAKEN', { mobile: '9800000001' });
-          const { page } = await ctx.session();
+          const { page, requests } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
           await openScreen(page);
+          const taken = 'This Mobile No = E2E TAKEN  With this Account .....';
+          const mobile = label(page, 'Mobile No');
           await label(page, 'Ac Name').fill('e2e new');
-          await label(page, 'Mobile No').fill('9800000001');
-          await label(page, 'Mobile No').press('Enter');
-          await message(page, 'This Mobile No = E2E TAKEN  With this Account .....');
+          await mobile.fill('9800000001');
+          await mobile.press('Enter');
+          await message(page, taken);
           assert.equal(await focusedId(page), 'Mobile No');
-          await label(page, 'Mobile No').fill('9800000002');
-          await label(page, 'Mobile No').press('Enter');
+          await assertRefusalBarrier(page, requests, {
+            text: taken,
+            here: '/masters/addresses',
+            again: () => mobile.press('Enter'),
+          });
+          // Enter is the OK too: it clears the banner and the cursor stays in Mobile No instead of moving on.
+          await page.keyboard.press('Enter');
+          await page.waitForTimeout(300);
+          assert.equal(await page.locator('.msg').count(), 0, 'Enter cleared the banner');
+          assert.equal(await focusedId(page), 'Mobile No', 'and did not move on');
+          await mobile.press('Enter');
+          await message(page, taken);
+          // The correction is typed: each key goes on into the box, so the mobile is whole.
+          await page.keyboard.press('Backspace');
+          assert.equal(await page.locator('.msg').count(), 0, 'the first key typed cleared it');
+          await page.keyboard.type('2');
+          assert.equal(await mobile.inputValue(), '9800000002');
+          await mobile.press('Enter');
           await page.waitForFunction(
             () => document.activeElement?.getAttribute('aria-label') === 'Phone No',
           );
-          assert.equal(
-            await page
-              .getByText('This Mobile No = E2E TAKEN  With this Account .....', { exact: true })
-              .count(),
-            0,
-            'the old banner is gone once the mobile is corrected',
-          );
+          assert.equal(await page.getByText(taken, { exact: true }).count(), 0);
           assert.equal(await page.locator('.msg.err').count(), 0);
           return {
-            observation: 'the banner went with the corrected mobile and Enter moved on to Phone No',
+            observation:
+              'Escape, Alt+S and Enter were consumed with the cursor still in Mobile No; the corrected mobile moved on to Phone No',
             expected: 'no banner after the box is corrected',
           };
         }),
@@ -728,6 +754,7 @@ export const addressMaster = {
       async (ctx) =>
         withCase(ctx, async () => {
           const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
           await openScreen(page);
           await setCode(page, '019903');
           await fill(page, { name: 'e2e mailer' });

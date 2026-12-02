@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { FIXTURE_MANIFEST, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import { escLeavesWithNoFocus, SECOND_TENANT } from '../harness.mjs';
+import { answerRefusal, assertRefusalBarrier } from './masterRefusalSupport.mjs';
 
 /**
  * Feature: Master → Item (desktop MS_ITEM, web /masters/items).
@@ -113,15 +114,18 @@ const dbList = async (ctx) =>
     )
   ).map((r) => [r.code ?? '', r.name ?? '', r.safe ?? ''].map((v) => String(v).trim()));
 
-/** CLEAR_DATA's Unit Name: the first unit of the company's items, as AddCboItem lists them (:3631-3673); blank if none. */
+/**
+ * CLEAR_DATA's Unit Name: index 0 of the list AddCboItem builds (:3631-3673, :2861), which is every UNIT_NAME of the company
+ * in order, a blank one included and first; blank if the company has no item.
+ */
 const firstUnit = async (ctx) =>
-  (
-    await ctx.rows(
-      `SELECT DISTINCT coalesce("UNIT_NAME",'') v FROM "ITEM_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' ORDER BY 1`,
-    )
-  )
-    .map((r) => String(r.v ?? '').trim())
-    .find((v) => v !== '') ?? '';
+  String(
+    (
+      await ctx.rows(
+        `SELECT DISTINCT coalesce("UNIT_NAME",'') v FROM "ITEM_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' ORDER BY 1`,
+      )
+    )[0]?.v ?? '',
+  ).trim();
 
 async function cleanCase(ctx) {
   for (const table of ['MAIN_STOCK', 'BAR_DETL', 'ITEM_MAST'])
@@ -136,7 +140,7 @@ async function seedItem(ctx, code, name, extra = {}) {
     ctx,
     `INSERT INTO "ITEM_MAST"(tenant_id,"CO_CODE","IT_CODE","IT_NAME","PR_CODE","GR_CODE","IT_TYPE","TAG_TYPE","TRAD_TYPE","SAFE_NAME",
                              "HSN_CODE","UNIT_NAME","RATE_TYPE","STK_DISPLAY","LBR_PRC","OTH_RATE_TYPE","MAIN_USER","MIN_STK","AVG_TOUCH")
-     VALUES ($1,'01',$2,$3,$4,$5,'G','G','GO',$6,$7,'GM','G','Y',$8,'W',$9,$10,$11)`,
+     VALUES ($1,'01',$2,$3,$4,$5,'G','G','GO',$6,$7,$12,'G','Y',$8,'W',$9,$10,$11)`,
     code,
     name,
     extra.pr ?? 'IM',
@@ -147,6 +151,7 @@ async function seedItem(ctx, code, name, extra = {}) {
     extra.main ?? 'DESKUSER',
     extra.minstk ?? null,
     extra.avg ?? null,
+    extra.unit ?? 'GM',
   );
 }
 async function withMasters(ctx, run) {
@@ -321,6 +326,12 @@ export const itemMaster = {
     'web/apps/web/app/(app)/masters/items/page.tsx',
     'web/apps/web/app/(app)/masters/MasterActionBar.tsx',
     'web/apps/web/app/(app)/masters/refusal.ts',
+    'web/apps/web/app/(app)/masters/MasterBanner.tsx',
+    'web/apps/web/app/(app)/masters/items/itemModel.ts',
+    'web/apps/web/app/(app)/masters/items/ItemListPanel.tsx',
+    'web/apps/web/app/(app)/masters/items/ItemTagPanel.tsx',
+    'web/apps/web/app/(app)/masters/items/ItemLateBoxes.tsx',
+    'web/apps/web/test/features/modules/masterRefusalSupport.mjs',
     'web/apps/web/lib/screenEscape.ts',
     'web/apps/api/src/modules/masters/itemMaster.ts',
     'web/apps/api/src/routes/itemMaster.ts',
@@ -337,6 +348,7 @@ export const itemMaster = {
       async (ctx) =>
         withMasters(ctx, async () => {
           const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
           await openScreen(page);
           const shown = {
             product: await label(page, 'Pr Code').inputValue(),
@@ -500,15 +512,15 @@ export const itemMaster = {
       'entry.unit-first-of-company',
       'T01',
       'mutation',
-      "CLEAR_DATA selects the first unit of the company's items in Unit Name (cboUnit.SelectedIndex = 0, MS_ITEM.cs:2861; the list is AddCboItem's, :3631-3673), on open, after Cancel and after Save, so an item saved without touching the box carries it (B201, C5-06); the web started blank and saved ''",
+      "CLEAR_DATA selects index 0 of the company's units in Unit Name (cboUnit.SelectedIndex = 0, MS_ITEM.cs:2861; the list is AddCboItem's, :3631-3673), on open, after Cancel and after Save, so an item saved without touching the box carries it (B201, C5-06); the web started blank and saved ''",
       async (ctx) =>
         withMasters(ctx, async () => {
-          // The company has at least one unit (seedItem's GM) whatever the other modules left.
+          // The company has at least one unit (seedItem's GM); index 0 is whatever sorts first, a blank one included.
           await seedItem(ctx, 'IMX', 'E2E UNIT SEED');
           const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
           await openScreen(page);
           const first = await firstUnit(ctx);
-          assert.notEqual(first, '', "the company's items have a unit");
           const unit = label(page, 'Unit Name');
           assert.equal(await unit.inputValue(), first, 'on open');
           await unit.fill('PCS');
@@ -532,12 +544,48 @@ export const itemMaster = {
           await saved(page);
           assert.equal(await unit.inputValue(), first, 'after Save');
           const row = await itemRow(ctx, 'IMIMG');
-          assert.equal(row.unit, first.toUpperCase());
+          assert.equal(String(row.unit ?? '').trim(), first.toUpperCase());
           return {
-            observation: `Unit Name showed ${first} on open, after Cancel and after Save; IMIMG was saved with UNIT_NAME ${row.unit}`,
+            observation: `Unit Name showed '${first}' on open, after Cancel and after Save; IMIMG was saved with UNIT_NAME '${row.unit}'`,
             expected: { unit: first.toUpperCase() },
             database: { row },
             downstream: { shown: first },
+          };
+        }),
+    ),
+    C(
+      'entry.unit-blank-sorts-first',
+      'T01',
+      'mutation',
+      'AddCboItem adds every UNIT_NAME of the company in order, a blank one included (MS_ITEM.cs:3631-3648), and CLEAR_DATA selects index 0 (:2861): a company with an item that has no unit starts Unit Name blank, and does not skip to the first unit that has a name; an item saved without touching the box carries the blank (B201, K5-04)',
+      async (ctx) =>
+        withMasters(ctx, async () => {
+          await seedItem(ctx, 'IMX', 'E2E NO UNIT', { unit: '' });
+          await seedItem(ctx, 'ININ1', 'E2E GMS UNIT', { unit: 'GMS', pr: 'IN' });
+          const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
+          assert.equal(await firstUnit(ctx), '', 'the blank unit is index 0 of the list');
+          await openScreen(page);
+          const unit = label(page, 'Unit Name');
+          assert.equal(await unit.inputValue(), '', 'on open: the blank, not GMS');
+          await unit.fill('PCS');
+          await cancel(page);
+          assert.equal(await unit.inputValue(), '', 'after Cancel');
+          await choose(page, 'IM', 'IMG');
+          await page.waitForFunction(() => document.querySelector('#item-code')?.value === 'IMIMG');
+          assert.equal(await unit.inputValue(), '', 'untouched on a new item');
+          const response = await save(page);
+          assert.equal(response.status(), 201, await response.text());
+          await saved(page);
+          assert.equal(await unit.inputValue(), '', 'after Save');
+          const row = await itemRow(ctx, 'IMIMG');
+          assert.equal(String(row.unit ?? '').trim(), '');
+          return {
+            observation:
+              'with a unit-less item and a GMS item in the company, Unit Name stayed blank on open, after Cancel and after Save, and IMIMG was saved with a blank UNIT_NAME',
+            expected: { unit: '' },
+            database: { row },
+            downstream: { shown: '' },
           };
         }),
     ),
@@ -549,6 +597,7 @@ export const itemMaster = {
       async (ctx) =>
         withMasters(ctx, async () => {
           const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
           await openScreen(page);
           await choose(page, 'im', 'img');
           await page.waitForFunction(() => document.querySelector('#item-code')?.value === 'IMIMG');
@@ -873,6 +922,8 @@ export const itemMaster = {
           await openScreen(page);
           await button(page, 'Save').click();
           await message(page, 'Product Code Is Null Please Create Item Again..');
+          // The first key after a refusal is its OK (U132): it clears the banner and does nothing else.
+          await answerRefusal(page, 'Product Code Is Null Please Create Item Again..');
           const product = label(page, 'Pr Code');
           await product.fill('IN');
           await product.press('Enter');
@@ -881,6 +932,7 @@ export const itemMaster = {
           );
           await button(page, 'Save').click();
           await message(page, 'Group Code Is Null Please Create Item Again..');
+          await answerRefusal(page, 'Group Code Is Null Please Create Item Again..');
           await label(page, 'Gr Code').fill('IMG');
           await label(page, 'Gr Code').press('Enter');
           await page.waitForFunction(() => document.querySelector('#item-code')?.value === 'INIMG');
@@ -928,6 +980,7 @@ export const itemMaster = {
         withMasters(ctx, async () => {
           const before = await allItems(ctx);
           const { page, requests } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
           await openScreen(page);
           await choose(page, 'IM', 'IMG');
           await page.waitForFunction(() => document.querySelector('#item-code')?.value === 'IMIMG');
@@ -954,10 +1007,11 @@ export const itemMaster = {
       'keyboard.refusal-clears-when-corrected',
       'T17',
       'read-only',
-      "The desktop's blank-name text is a modal MsgBox (MS_ITEM.cs:3603-3611): once the operator has answered and starts to correct the box, the message no longer occupies the form (U132, K5-08); Enter on the corrected name goes on to Safe Name",
+      "The desktop's blank-name text is a modal MsgBox (MS_ITEM.cs:3603-3611) that takes the operator's key: its Esc does not also close the form (:3141-3150) and its Alt+S does not save (U132, K5-08). Escape and Alt+S are consumed (the form stays, nothing is saved), and a letter typed into the corrected name goes on into it, so the name is whole and Enter on it goes on to Safe Name",
       async (ctx) =>
         withMasters(ctx, async () => {
-          const { page } = await ctx.session();
+          const { page, requests } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
           await openScreen(page);
           await choose(page, 'IM', 'IMG');
           await page.waitForFunction(() => document.querySelector('#item-code')?.value === 'IMIMG');
@@ -965,7 +1019,13 @@ export const itemMaster = {
           await page.keyboard.press('Tab');
           await message(page, 'Please Insert Item Name');
           await page.waitForFunction(() => document.activeElement?.id === 'item-name');
-          // The first key of the correction takes the old text away, before Enter is pressed.
+          await assertRefusalBarrier(page, requests, {
+            text: 'Please Insert Item Name',
+            here: '/masters/items',
+            again: () => page.keyboard.press('Tab'),
+          });
+          await page.waitForFunction(() => document.activeElement?.id === 'item-name');
+          // The first key of the correction takes the old text away, before Enter is pressed, and is not lost.
           await page.keyboard.type('e2e c');
           assert.equal(
             await page.getByText('Please Insert Item Name', { exact: true }).count(),
@@ -973,12 +1033,13 @@ export const itemMaster = {
             'the banner is gone with the first key typed into the corrected box',
           );
           await page.keyboard.type('orrected ring');
+          assert.equal(await label(page, 'Item Name').inputValue(), 'E2E CORRECTED RING');
           await page.keyboard.press('Enter');
           await page.waitForFunction(() => document.activeElement?.id === 'item-safe');
           assert.equal(await page.locator('.msg').count(), 0);
           return {
             observation:
-              'the banner went with the first key of the correction and Enter moved on to Safe Name',
+              'Escape and Alt+S were consumed with the form still open; the name typed whole; Enter moved on to Safe Name',
             expected: 'no banner after the box is corrected',
           };
         }),
@@ -991,6 +1052,7 @@ export const itemMaster = {
       async (ctx) =>
         withMasters(ctx, async () => {
           const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
           await openScreen(page);
           await choose(page, 'IM', 'IMG');
           await page.waitForFunction(() => document.querySelector('#item-code')?.value === 'IMIMG');
@@ -1119,6 +1181,7 @@ export const itemMaster = {
         withMasters(ctx, async () => {
           await seedItem(ctx, 'IMIMG', 'E2E EDIT RING', { minstk: 5 });
           const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
           await openScreen(page);
           await openItem(page, 'IMIMG');
           const readOnly = await page.evaluate(() => [
@@ -1150,11 +1213,27 @@ export const itemMaster = {
       'edit.code-stays-editable-and-saves-a-copy',
       'T09',
       'mutation',
-      "DISPLAY_DATA makes only Product Code read-only (MS_ITEM.cs:3043), so the Item Code of an opened item takes typing; BtnSave_Click deletes the row of the code in the box and inserts one (:3225-3263), so a Save under another code writes a copy and leaves the old item as it was (U134, K5-10); the copy takes the signed-in user, where the desktop copies the opened item's",
+      'DISPLAY_DATA makes only Product Code read-only (MS_ITEM.cs:3043), so the Item Code of an opened item takes typing; BtnSave_Click deletes the row of the code in the box and inserts one (:3225-3263), so a Save under another code writes a copy and leaves the old item as it was (U134, K5-10). The copy carries what DISPLAY_DATA reloaded into the boxes Lite hides and Save writes back (MAIN_USER, Unicode name, Ac Item, Tag Oth Detail, Oth Detail Posting, Tax Free, App Item, the employee commission: :2986-3040, :3252-3263); the columns the DataRow leaves out (MIN_STK) take the table defaults',
       async (ctx) =>
         withMasters(ctx, async () => {
           await seedItem(ctx, 'IMIMG', 'E2E COPY SOURCE', { minstk: 5, lbr: 9 });
+          await exec(
+            ctx,
+            `UPDATE "ITEM_MAST" SET "UNICODE_NAME"='E2E UNI',"AC_ITEM"='AC1',"TAG_IDTL_COL"='Y',"OTH_DETL_POSTING"='Y',
+                    "TAX_FREE_ITEM"='Y',"APP_ITEM"='Y',"EMP_COM_PRC"=2.5
+              WHERE tenant_id=$1 AND "CO_CODE"='01' AND "IT_CODE"='IMIMG'`,
+          );
+          const hiddenOf = async (code) =>
+            (
+              await ctx.rows(
+                `SELECT "MAIN_USER" main,"UNICODE_NAME" uni,"AC_ITEM" ac,"TAG_IDTL_COL" tagcol,"OTH_DETL_POSTING" post,
+                        "TAX_FREE_ITEM" tf,"APP_ITEM" app,"EMP_COM_PRC"::float emp
+                   FROM "ITEM_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "IT_CODE"=$2`,
+                code,
+              )
+            )[0];
           const { page, requests } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
           await openScreen(page);
           await openItem(page, 'IMIMG');
           const code = label(page, 'Item Code');
@@ -1185,18 +1264,35 @@ export const itemMaster = {
             ['E2E COPY SOURCE', 5, 9, 'DESKUSER'],
             'the old item is as it was',
           );
+          // MIN_STK is left out of the DataRow (:3225-3263) and takes the table default 0; the shown boxes are the opened item's.
           assert.deepEqual(
-            [copy.name, copy.pr, copy.gr, copy.lbr, copy.minstk, copy.main],
-            ['E2E COPY TARGET', 'IM', 'IMG', 9, 0, USERS.admin.user],
+            [copy.name, copy.pr, copy.gr, copy.lbr, copy.minstk],
+            ['E2E COPY TARGET', 'IM', 'IMG', 9, 0],
           );
+          const carried = {
+            main: 'DESKUSER',
+            uni: 'E2E UNI',
+            ac: 'AC1',
+            tagcol: 'Y',
+            post: 'Y',
+            tf: 'Y',
+            app: 'Y',
+            emp: 2.5,
+          };
+          assert.deepEqual(
+            await hiddenOf('IMX'),
+            carried,
+            "the copy carries the opened item's values",
+          );
+          assert.deepEqual(await hiddenOf('IMIMG'), carried, 'and the opened item keeps them');
           const list = await listed(page);
           assert.ok(list.some(([c, n]) => c === 'IMIMG' && n === 'E2E COPY SOURCE'));
           assert.ok(list.some(([c, n]) => c === 'IMX' && n === 'E2E COPY TARGET'));
           return {
             observation:
-              'the Item Code of the opened item took IMX; Save created IMX as a copy (POST) and left IMIMG as it was',
-            expected: { source: 'E2E COPY SOURCE', copy: 'E2E COPY TARGET' },
-            database: { source, copy },
+              "the Item Code of the opened item took IMX; Save created IMX as a copy (POST) that carries IMIMG's MAIN_USER, Unicode name, Ac Item, flags and commission, with MIN_STK 0, and left IMIMG as it was",
+            expected: { source: 'E2E COPY SOURCE', copy: 'E2E COPY TARGET', carried },
+            database: { source, copy, carried: await hiddenOf('IMX') },
             downstream: { writes },
           };
         }),
@@ -1211,6 +1307,7 @@ export const itemMaster = {
           await seedItem(ctx, 'IMIMG', 'E2E ROW ONE RING');
           await seedItem(ctx, 'INIMG', 'E2E ROW TWO CHAIN', { pr: 'IN' });
           const { page, requests } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
           await openScreen(page);
           const row = (code) => page.getByTestId('item-list').locator(`tr[data-code="${code}"]`);
           const itemReads = (from) =>
@@ -1591,6 +1688,7 @@ export const itemMaster = {
       async (ctx) =>
         withMasters(ctx, async () => {
           const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
           await openScreen(page);
           const step = async (text, expectFocus) => {
             if (text) await page.keyboard.type(text);

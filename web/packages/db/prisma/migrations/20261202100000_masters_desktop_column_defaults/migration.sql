@@ -8,15 +8,18 @@
 -- `BULK_SALE <> 'N'` filters (TR_SALE.cs:12791, TR_SALE_RTN.cs:8416, TR_SALE_LBR.cs:7662, TR_TAG_SPLIT.cs:8732) drop a
 -- NULL row.
 --
--- The defaults are the desktop's own DDL (unified/database/schema/01_Schema.sql: GROUP_MAST :1652-1677, ITEM_MAST :353
--- and :1748-1815, AC_MAST :749-750, EMP_MAST :1637-1641) and, for the columns that DDL does not show, the values the lab
--- saw on both sides (GROUP_MAST.GR_RATE; ITEM_MAST.MIN_STK, OTHER_RATE, CON_PRC, DISC_PRC, ITEM_RATE;
--- RATE_MAST.CASH_AMT). They apply to an INSERT that omits the column: a value a writer sets, an explicit NULL and every
+-- The defaults are the desktop's own: the default constraints of the real desktop database, captured in
+-- project-memory/catalogs/realdb-schema-full.json ("Next24r (authoritative real DB)"). The DDL in
+-- unified/database/schema/01_Schema.sql agrees where it names a column (GROUP_MAST :1652-1677, ITEM_MAST :353 and
+-- :1748-1815, AC_MAST :749-750, EMP_MAST :1637-1641) and does not show GROUP_MAST.GR_RATE; ITEM_MAST.MIN_STK,
+-- OTHER_RATE, CON_PRC, DISC_PRC, ITEM_RATE; RATE_MAST.CASH_AMT, for which the capture is the evidence. The test
+-- mastersDesktopDefaults.db.test.ts reads every value from that capture and checks this file, the table defaults and the
+-- backfill against it. They apply to an INSERT that omits the column: a value a writer sets, an explicit NULL and every
 -- reopened or unchanged row keep what they hold.
 --
 -- Checked and left alone: OP_DATA (insertRowTx writes the defaults measured on the desktop's rows, '' for DATA_TRFR where
 -- the DDL says 'Y'), OP_DETL (the web writes the columns the desktop's grid insert does, TR_AC_OPBL.cs:2724-2760), TAX_MAST (the desktop's
--- INPUT_TAX_AC is not a web column) and RATE_MAST.GR_NAME (the lab's desktop rows hold NULL there too).
+-- INPUT_TAX_AC is not a web column) and RATE_MAST.GR_NAME (the capture gives it no default: the desktop leaves it NULL).
 --
 -- Rows that are already there take the defaults where a listed column is NULL (a row the web wrote before this change,
 -- a seeded master): the numeric ones become 0, the flags their desktop letter. A value that is set is never changed, and

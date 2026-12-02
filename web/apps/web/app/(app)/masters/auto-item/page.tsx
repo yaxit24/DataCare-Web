@@ -6,6 +6,7 @@ import { get, post, ApiError } from '../../../../lib/api';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import { LookupPicker } from '../../../../components/LookupPicker';
 import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../components/FormKeys';
+import { MasterBanner } from '../MasterBanner';
 import { hsnAfterGroupPick } from './groupHsn';
 
 /**
@@ -269,11 +270,7 @@ export default function AutoItemPage() {
   return (
     <div ref={screenRef} onKeyDown={onScreenKeyDown}>
       <h1>Auto Item</h1>
-      {msg && (
-        <div className={`msg ${msg.kind}`} role={msg.kind === 'err' ? 'alert' : 'status'}>
-          {msg.text}
-        </div>
-      )}
+      <MasterBanner msg={msg} dismiss={() => setMsg(null)} />
       <div className="panel" style={{ maxWidth: 760 }}>
         <div className="row" style={{ alignItems: 'center', gap: 6, marginBottom: 10 }}>
           <label style={{ width: 96 }}>Group Code</label>

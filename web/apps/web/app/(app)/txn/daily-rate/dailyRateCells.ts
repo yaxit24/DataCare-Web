@@ -1,4 +1,4 @@
-import { round } from '@datacare/core';
+import { decimalCellText } from '@datacare/core';
 
 /**
  * How the Daily Rate screen shows its numbers (MS_RATE, "Rate Master"): every figure is `Strings.Format(Val(x), "0.00")`.
@@ -18,7 +18,7 @@ export type RateFigures = Record<RateColumn, number>;
 
 /** Strings.Format(Val(x), "0.00"). */
 export const fixed2 = (value: number): string =>
-  round(Number.isFinite(value) ? value : 0, 2).toFixed(2);
+  decimalCellText(Number.isFinite(value) ? value : 0, 2);
 
 /** A box under the date: formatted for a saved day, blank otherwise. */
 export const headerText = (value: number, saved: boolean): string => (saved ? fixed2(value) : '');

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
 import { escLeavesWithNoFocus, SECOND_TENANT } from '../harness.mjs';
+import { answerRefusal, assertRefusalBarrier } from './masterRefusalSupport.mjs';
 
 /**
  * Feature: Master → Product (desktop MS_PRODUCT with CurMast 'Product', web /masters/products).
@@ -209,6 +210,8 @@ export const productMaster = {
   inputs: [
     'web/apps/web/app/(app)/masters/products/page.tsx',
     'web/apps/web/app/(app)/masters/refusal.ts',
+    'web/apps/web/app/(app)/masters/MasterBanner.tsx',
+    'web/apps/web/test/features/modules/masterRefusalSupport.mjs',
     'web/apps/web/lib/screenEscape.ts',
     'web/apps/api/src/modules/masters/productMaster.ts',
     'web/apps/api/src/routes/productMaster.ts',
@@ -402,6 +405,8 @@ export const productMaster = {
           await fill(page, { code: 'PA' });
           await button(page, 'Save').click();
           await message(page, 'Enter Product Name.');
+          // The first key after a refusal is its OK (U132): it clears the banner and does nothing else.
+          await answerRefusal(page, 'Enter Product Name.');
           await label(page, 'Name').focus();
           await page.keyboard.press('Enter');
           await message(page, 'Please Insert Product Name ...');
@@ -437,15 +442,24 @@ export const productMaster = {
       'keyboard.refusal-clears-when-corrected',
       'T17',
       'read-only',
-      'BtnSave_Click\'s "Enter Product Code." is a modal MsgBox with the cursor back in the code (:2588-2603): once the operator has answered and types a code, the message no longer occupies the form, so Enter on the corrected code leaves no banner (U132, K5-08)',
+      'BtnSave_Click\'s "Enter Product Code." is a modal MsgBox with the cursor back in the code (:2588-2603), and the operator\'s first key answers it: Escape and Alt+S are consumed (the form stays, nothing is saved), and a letter typed into the code goes on into it, so Enter on the corrected code leaves no banner and the code is whole (U132, K5-08)',
       async (ctx) =>
         withCase(ctx, async () => {
-          const { page } = await ctx.session();
+          const { page, requests } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
           await openScreen(page);
           await button(page, 'Save').click();
           await message(page, 'Enter Product Code.');
           assert.equal(await focusedId(page), 'product-code');
+          await assertRefusalBarrier(page, requests, {
+            text: 'Enter Product Code.',
+            here: '/masters/products',
+            again: () => button(page, 'Save').click(),
+          });
+          assert.equal(await focusedId(page), 'product-code');
           await page.keyboard.type('pa');
+          assert.equal(await page.locator('#product-code').inputValue(), 'PA');
+          assert.equal(await page.locator('.msg').count(), 0);
           await page.keyboard.press('Enter');
           await page.waitForFunction(() => document.activeElement?.id === 'product-name');
           assert.equal(
@@ -455,7 +469,8 @@ export const productMaster = {
           );
           assert.equal(await page.locator('.msg').count(), 0);
           return {
-            observation: 'the banner went with the corrected code and Enter moved on to Name',
+            observation:
+              'Escape and Alt+S were consumed with the form still open; the code typed whole; Enter moved on to Name',
             expected: 'no banner after the box is corrected',
           };
         }),
@@ -586,6 +601,8 @@ export const productMaster = {
             await button(page, 'Delete').click();
             await message(page, 'Please Select Product For Delete.');
             assert.deepEqual(questions, []);
+            // The first key after a refusal is its OK (U132): the Enter that opens the row would be consumed by it.
+            await answerRefusal(page, 'Please Select Product For Delete.');
             await openProduct(page, 'PB');
             await button(page, 'Delete').click();
             await message(page, 'You Cant Delete Record This Product Use in Itme Master....');

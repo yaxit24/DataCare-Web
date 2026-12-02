@@ -1046,6 +1046,7 @@ export const partyOpening = {
       'MSG_AC_FILL (TR_AC_OPBL.cs:2274-2419): the opening list has Sr., AcGr, Account Name, Dr Balance and Cr Balance (:2327-2339, the code is a hidden column), then a blank row, `Total :` and `Differenc :`, the difference under the smaller side (:2392-2417); the rows are numbered by the grid, the added ones too (MSG_AC_RowPrePaint :3230-3236) (U207, C5-15)',
       async (ctx) => {
         const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
         try {
           await enter(page, { amount: '700', gold: '1.25', goldSign: 'D', silver: '3' });
           const [{ gr }] = await ctx.rows(
@@ -1127,6 +1128,7 @@ export const partyOpening = {
       "MSG_CLEAR (TR_AC_OPBL.cs:1656) and CommPassAdd (:1847) give the bill grid's first row the day before the year starts, the date a loaded opening's rows show, so VchDate of row 1 is not blank on a clean screen nor after a party with no opening is chosen (U207, C5-15)",
       async (ctx) => {
         const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
         const year = (await (await page.request.get('/api/me')).json()).coYear;
         const [{ expected }] = await ctx.rows(
           `SELECT (y."OP_DATE"::date - 1)::text expected FROM "YEAR_MAST" y WHERE y.tenant_id=$1 AND y."CO_CODE"='01' AND y."CO_YEAR"=$2`,

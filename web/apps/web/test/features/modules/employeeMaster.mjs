@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { fiscalYearStart } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
 import { escLeavesWithNoFocus, SECOND_TENANT } from '../harness.mjs';
+import { answerRefusal, assertRefusalBarrier } from './masterRefusalSupport.mjs';
 
 /**
  * Feature: Master → Employee (desktop MS_EMP, web /masters/employees).
@@ -236,6 +237,8 @@ export const employeeMaster = {
     'web/apps/web/app/(app)/masters/employees/page.tsx',
     'web/apps/web/app/(app)/masters/employees/NewAccountDialog.tsx',
     'web/apps/web/app/(app)/masters/refusal.ts',
+    'web/apps/web/app/(app)/masters/MasterBanner.tsx',
+    'web/apps/web/test/features/modules/masterRefusalSupport.mjs',
     'web/apps/web/lib/screenEscape.ts',
     'web/apps/api/src/modules/masters/employeeMaster.ts',
     'web/apps/api/src/routes/employeeMaster.ts',
@@ -668,6 +671,7 @@ export const employeeMaster = {
         ]);
         const before = await employees(ctx);
         const { page, requests } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
         await openScreen(page);
         await label(page, 'Employee Name').press('Enter');
         await message(page, 'Please Insert Employee Name ...');
@@ -675,6 +679,8 @@ export const employeeMaster = {
         await label(page, 'Employee Code').fill('');
         await button(page, 'Save').click();
         await message(page, 'Enter Employee Detail');
+        // The first key after a refusal is its OK (U132): it clears the banner and does nothing else.
+        await answerRefusal(page, 'Enter Employee Detail');
         await label(page, 'Employee Code').fill('002');
         await label(page, 'Employee Code').press('Tab');
         await message(
@@ -683,6 +689,10 @@ export const employeeMaster = {
         );
         // The cursor stays in the code (Validating cancels).
         await page.waitForFunction(() => document.activeElement?.id === 'employee-code');
+        await answerRefusal(
+          page,
+          "This Employee Code already Exist in  'ANIL SHAH'  Employee Name...Please Change Employee Code...",
+        );
         await label(page, 'Employee Code').fill('003');
         await label(page, 'Employee Name').fill("anil sh'ah");
         await label(page, 'Employee Name').press('Tab');
@@ -731,6 +741,7 @@ export const employeeMaster = {
         await resetEmployees(ctx, [{ code: '001', name: 'COUNTER' }]);
         const before = await employees(ctx);
         const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
         await openScreen(page);
         assert.equal(await label(page, 'Employee Code').inputValue(), '002');
         assert.equal(await label(page, 'Employee Name').inputValue(), '');
@@ -773,15 +784,23 @@ export const employeeMaster = {
       'keyboard.refusal-clears-when-corrected',
       'T17',
       'read-only',
-      "tEmpName_KeyDown's blank-name text is a modal MsgBox (:1372-1389): once the operator has answered and types a name, the message no longer occupies the form, so Enter on the corrected name leaves no banner (U132, K5-08)",
+      "tEmpName_KeyDown's blank-name text is a modal MsgBox (:1372-1389), and the operator's first key answers it: Escape and Alt+S are consumed (the form stays, nothing is saved), and a letter typed into the name goes on into it, so Enter on the corrected name leaves no banner and the name is whole (U132, K5-08)",
       async (ctx) => {
         await resetEmployees(ctx, [{ code: '001', name: 'COUNTER' }]);
-        const { page } = await ctx.session();
+        const { page, requests } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
         await openScreen(page);
         await page.keyboard.press('Enter');
         await message(page, 'Please Insert Employee Name ...');
         assert.equal(await focusedId(page), 'employee-name');
+        await assertRefusalBarrier(page, requests, {
+          text: 'Please Insert Employee Name ...',
+          here: '/masters/employees',
+          again: () => page.keyboard.press('Enter'),
+        });
         await page.keyboard.type('bhavin');
+        assert.equal(await label(page, 'Employee Name').inputValue(), 'BHAVIN');
+        assert.equal(await page.locator('.msg').count(), 0);
         await page.keyboard.press('Enter');
         await page.waitForFunction(
           () => document.activeElement?.getAttribute('aria-label') === 'Account Code',
@@ -793,7 +812,8 @@ export const employeeMaster = {
         );
         assert.equal(await page.locator('.msg').count(), 0);
         return {
-          observation: 'the banner went with the corrected name and Enter moved on to Account Code',
+          observation:
+            'Escape and Alt+S were consumed with the form still open; the name typed whole; Enter moved on to Account Code',
           expected: 'no banner after the box is corrected',
         };
       },

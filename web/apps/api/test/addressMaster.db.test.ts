@@ -6,6 +6,16 @@ import { hashPassword } from '../src/modules/auth/password.js';
 import { maskedDate } from '../src/modules/masters/addressMaster.js';
 import { seedCompany } from '../src/modules/ops/seedCompany.js';
 import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
+import {
+  auditRow,
+  desktopRow,
+  expectWriteSet,
+  rewritten,
+  rowsOf,
+  writtenBy,
+  type Row,
+} from './support/masterWriteSet.js';
+import { diffTenant, snapshotTenant } from './support/tenantSnapshot.js';
 
 /**
  * N217 / G230: the Address master (desktop MS_ADD_MAST, opened by MDI_FORM.cs:7610-7619) through the real Fastify
@@ -361,6 +371,216 @@ type Cookie = string;
       expect(other[0]!.n).toBe(1);
       response = await request(adminCookie, 'GET', '/masters/address-master/print');
       expect(response.json().rows.map((r: { code: string }) => r.code)).toEqual(['010001']);
+    });
+
+    it('write set: create, reopen, unchanged save, edit, delete with its opening rows and a sentinel leave exactly the desktop rows (MS_ADD_MAST.cs:4411-4544)', async () => {
+      const CODE = '010090';
+      const baseline = await snapshotTenant(owner, tenantId);
+      const body = {
+        code: CODE,
+        ...full({ name: "wr'ite set addr", mobile: '9000011111' }),
+      };
+      // The DataRow of BtnSave_Click (:4446-4476) names all 25 columns. The three date boxes: a box that is not a date is
+      // NULL (IsDate, :4459-4461), so 31/02/2020 is NULL; the web keeps BR_DATE and AN_DATE as the box text and L_BR_DATE
+      // as a date.
+      const named = {
+        CO_CODE: '01',
+        LC_CODE: '01',
+        AC_CODE: CODE,
+        AC_NAME: 'WRITE SET ADDR',
+        AC_GR: 'CUSTOMER',
+        AC_PERSON: 'SURESH',
+        AC_ADD1: '12 RING ROAD',
+        AC_ADD2: 'NEAR MARKET',
+        AC_ADD3: 'BLOCK B',
+        AC_COUNTRY: 'INDIA',
+        AC_STATE: 'GUJARAT',
+        AC_DISTRICT: 'SURAT',
+        AC_CITY: 'SURAT',
+        AC_PIN: '395002',
+        AC_AREA: 'ADAJAN',
+        AC_PHONE: '0261-2345678',
+        AC_PHONE2: '0261-1111111',
+        AC_MOBILE: '9000011111',
+        AC_MOBILE2: '9123456780',
+        AC_EMAIL: 'ramesh@example.com',
+        BR_DATE: '15/08/1990',
+        AN_DATE: null,
+        L_BR_DATE: '1960-01-01T00:00:00.000Z',
+        MAIN_USER: ADMIN,
+        DATA_TRFR: 'N',
+      };
+      const mine = (rows: Row[]) =>
+        rows.filter((r) => r.CO_CODE === '01' && r.LC_CODE === '01' && r.AC_CODE === CODE);
+      try {
+        // Create: one ADD_MAST row, complete, and nothing else.
+        const created = await writtenBy(owner, tenantId, async () => {
+          const response = await request(adminCookie, 'POST', '/masters/address-master', body);
+          expect(response.statusCode, response.body).toBe(201);
+        });
+        const post = auditRow(ADMIN, 'POST', '/masters/address-master', 201);
+        const put = auditRow(ADMIN, 'PUT', '/masters/address-master/:code', 200);
+        const del = auditRow(ADMIN, 'DELETE', '/masters/address-master/:code', 200);
+        expectWriteSet(created, tenantId, {
+          added: { ADD_MAST: [desktopRow('ADD_MAST', named)], audit_log: [post] },
+        });
+        const row = created.added.ADD_MAST![0] as Row;
+
+        // Sentinels with the same code: the other location and company 02 of this tenant (inside every snapshot from here)
+        // and another tenant. They come after the row so that Reopen, which reads the code of the company whatever its
+        // location (DISPLAY_DATA :3551), finds the row under test first; their creator is the stored one the edit keeps, since
+        // the stored user is read the same company-wide way.
+        await exec(
+          `INSERT INTO "ADD_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","MAIN_USER")
+           VALUES ($1,'01','02',$2,'LOCATION TWO','DESKUSER'),($1,'02','01',$2,'COMPANY TWO','DESKUSER'),
+                  ($3,'01','01',$2,'OTHER TENANT TWO','DESKUSER')`,
+          tenantId,
+          CODE,
+          otherTenant,
+        );
+        const otherBefore = await snapshotTenant(owner, otherTenant);
+
+        // Reopen: every saved box comes back, the typed email lower-case and the invalid date blank.
+        const reopened = await request(adminCookie, 'GET', `/masters/address-master/${CODE}`);
+        expect(reopened.json()).toEqual({
+          code: CODE,
+          name: 'WRITE SET ADDR',
+          group: 'CUSTOMER',
+          mobile: '9000011111',
+          phone: '0261-2345678',
+          person: 'SURESH',
+          address1: '12 RING ROAD',
+          address2: 'NEAR MARKET',
+          address3: 'BLOCK B',
+          city: 'SURAT',
+          pin: '395002',
+          area: 'ADAJAN',
+          country: 'INDIA',
+          state: 'GUJARAT',
+          district: 'SURAT',
+          email: 'ramesh@example.com',
+          mobile2: '9123456780',
+          phone2: '0261-1111111',
+          birthDate: '15/08/1990',
+          anniversary: '',
+          lBirthDate: '01/01/1960',
+          version: expect.stringMatching(VERSION),
+        });
+
+        // Unchanged save: Save deletes the code's row and inserts it again, as the desktop does (:4437-4478), so the row
+        // comes back with a new surrogate row_id and not one desktop column changed.
+        const unchanged = await writtenBy(owner, tenantId, async () => {
+          const response = await request(adminCookie, 'PUT', `/masters/address-master/${CODE}`, {
+            ...body,
+            expectedVersion: reopened.json().version,
+          });
+          expect(response.statusCode, response.body).toBe(200);
+        });
+        expectWriteSet(unchanged, tenantId, {
+          removed: { ADD_MAST: [rewritten(row)] },
+          added: { ADD_MAST: [rewritten(row)], audit_log: [put] },
+        });
+
+        // Edit: the city and pin change; the stored creator stays (DISPLAY_DATA :3577).
+        await exec(
+          `UPDATE "ADD_MAST" SET "MAIN_USER"='DESKUSER'
+            WHERE tenant_id=$1 AND "CO_CODE"='01' AND "LC_CODE"='01' AND "AC_CODE"=$2`,
+          tenantId,
+          CODE,
+        );
+        const [stored] = mine(await rowsOf(owner, tenantId, 'ADD_MAST'));
+        const edited = await writtenBy(owner, tenantId, async () => {
+          const response = await request(adminCookie, 'PUT', `/masters/address-master/${CODE}`, {
+            ...body,
+            city: 'navsari',
+            pin: '396001',
+            expectedVersion: await versionOf(CODE),
+          });
+          expect(response.statusCode, response.body).toBe(200);
+        });
+        const changes = { AC_CITY: 'NAVSARI', AC_PIN: '396001' };
+        expectWriteSet(edited, tenantId, {
+          removed: { ADD_MAST: [rewritten(stored!)] },
+          added: { ADD_MAST: [rewritten(stored!, changes)], audit_log: [put] },
+        });
+
+        // Delete: the code's row of the location goes with its book-000 OP_DATA and AC_DATA rows of the year (:4533-4535);
+        // the same code's opening rows of another location, another year and another book stay.
+        await exec(
+          `INSERT INTO "OP_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","AC_CODE","OP_AMT","OP_SIGN")
+           VALUES ($1,'01','01',$2,'000','00001',$3,500,'D'),($1,'01','02',$2,'000','00001',$3,700,'D'),
+                  ($1,'01','01','2001-2002','000','00001',$3,900,'C')`,
+          tenantId,
+          YEAR,
+          CODE,
+        );
+        await exec(
+          `INSERT INTO "AC_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","AC_CODE","LEDR_KEY")
+           VALUES ($1,'01','01',$2,'000','00001',$3,'WSK1'),($1,'01','01',$2,'001','00001',$3,'WSK2'),
+                  ($1,'01','02',$2,'000','00001',$3,'WSK3')`,
+          tenantId,
+          YEAR,
+          CODE,
+        );
+        const goes = (rows: Row[]) =>
+          mine(rows).filter((r) => r.CO_YEAR === YEAR && r.CO_BOOK === '000');
+        const opening = goes(await rowsOf(owner, tenantId, 'OP_DATA'));
+        const ledger = goes(await rowsOf(owner, tenantId, 'AC_DATA'));
+        expect([opening.length, ledger.length]).toEqual([1, 1]);
+        const deleted = await writtenBy(owner, tenantId, async () => {
+          const response = await request(
+            adminCookie,
+            'DELETE',
+            `/masters/address-master/${CODE}?expectedVersion=${await versionOf(CODE)}`,
+          );
+          expect(response.statusCode, response.body).toBe(200);
+          expect(response.json()).toEqual({ code: CODE, deleted: 1 });
+        });
+        expectWriteSet(deleted, tenantId, {
+          removed: {
+            ADD_MAST: [rewritten(stored!, changes)],
+            OP_DATA: opening,
+            AC_DATA: ledger,
+          },
+          added: { audit_log: [del] },
+        });
+
+        // Full reversal once the sentinel opening rows are cleared: only the four audit rows of the four writes remain; and
+        // the other tenant's address of the same code was never touched.
+        await exec(`DELETE FROM "OP_DATA" WHERE tenant_id=$1 AND "AC_CODE"=$2`, tenantId, CODE);
+        await exec(`DELETE FROM "AC_DATA" WHERE tenant_id=$1 AND "AC_CODE"=$2`, tenantId, CODE);
+        await exec(
+          `DELETE FROM "ADD_MAST" WHERE tenant_id=$1 AND "AC_CODE"=$2 AND ("LC_CODE"='02' OR "CO_CODE"='02')`,
+          tenantId,
+          CODE,
+        );
+        const reversal = diffTenant(baseline, await snapshotTenant(owner, tenantId));
+        expect(reversal.removed).toEqual({});
+        expect(Object.keys(reversal.added)).toEqual(['audit_log']);
+        expect(reversal.added.audit_log).toHaveLength(4);
+        expect(diffTenant(otherBefore, await snapshotTenant(owner, otherTenant))).toEqual({
+          added: {},
+          removed: {},
+        });
+
+        // The comparator fails on a broken writer: the email left upper-case (the B202 defect).
+        const broken = structuredClone(created);
+        (broken.added.ADD_MAST![0] as Row).AC_EMAIL = 'RAMESH@EXAMPLE.COM';
+        expect(() =>
+          expectWriteSet(broken, tenantId, {
+            added: { ADD_MAST: [desktopRow('ADD_MAST', named)], audit_log: [post] },
+          }),
+        ).toThrow(/AC_EMAIL is "RAMESH@EXAMPLE.COM", expected "ramesh@example.com"/);
+      } finally {
+        await exec(
+          `DELETE FROM "ADD_MAST" WHERE tenant_id IN ($1,$2) AND "AC_CODE"=$3`,
+          tenantId,
+          otherTenant,
+          CODE,
+        );
+        for (const table of ['OP_DATA', 'AC_DATA'])
+          await exec(`DELETE FROM "${table}" WHERE tenant_id=$1 AND "AC_CODE"=$2`, tenantId, CODE);
+      }
     });
   },
 );

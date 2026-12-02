@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { PrismaClient } from '@datacare/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { desktopColumns, desktopDefaults } from './support/desktopSchemaCapture.js';
 import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
 
 /**
@@ -10,10 +11,17 @@ import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
  * constraints (`sys.default_constraints`), so a group, item or Daily Rate row the desktop saves has 0 in the day-close
  * fields, 'Y' in BULK_SALE and 'N' in DATA_TRFR. The web table had no defaults, so the same save left NULL, and the
  * desktop's `BULK_SALE <> 'N'` filters (TR_SALE.cs:12791, TR_SALE_RTN.cs:8416, TR_SALE_LBR.cs:7662, TR_TAG_SPLIT.cs:8732)
- * drop a NULL row. The expected values below are the desktop's own DDL (unified/database/schema/01_Schema.sql, the
- * `ALTER TABLE ... ADD ... DEFAULT` lines named on each table) and the 1 Dec 2026 side-by-side SQL of a saved group,
- * item, AutoItem batch and Daily Rate (C5-04, C5-07, C5-17, C5-20). They are written down here and not read back from
- * the migration, whose backfill is replayed against them.
+ * drop a NULL row.
+ *
+ * The expected values are NOT written down here. They are read from the capture of the real desktop database
+ * (`project-memory/catalogs/realdb-schema-full.json`, source "Next24r (authoritative real DB)": every column's type,
+ * nullability and default constraint), through `support/desktopSchemaCapture.ts`. The test then checks three things
+ * against that capture: the constants in the migration, the defaults the isolated database holds, and the rows an INSERT
+ * and the backfill produce. So the migration cannot assert a value the desktop does not have, which an expectation copied
+ * from the migration could not show. The DDL in unified/database/schema/01_Schema.sql agrees where it names a column
+ * (GROUP_MAST :1652-1677, ITEM_MAST :353 and :1748-1815, AC_MAST :749-750, EMP_MAST :1637-1641) and does not show
+ * GROUP_MAST.GR_RATE, ITEM_MAST.MIN_STK, OTHER_RATE, CON_PRC, DISC_PRC, ITEM_RATE and RATE_MAST.CASH_AMT; for those the
+ * capture is the evidence.
  *
  * Not covered, on purpose: OP_DATA (insertRowTx writes the defaults measured on the desktop's data, which say '' for
  * DATA_TRFR where the DDL says 'Y'), OP_DETL (the web writes every column the desktop does) and TAX_MAST (the desktop's
@@ -33,62 +41,64 @@ const backfills = [...sql.matchAll(/^UPDATE "(\w+)"[\s\S]*?;$/gm)].map((m) => ({
   statement: m[0].replace(/;$/, ''),
 }));
 
-const DEFAULTS: Record<string, Record<string, number | string>> = {
-  // 01_Schema.sql:1652-1677 (the ALTERs of the day-close, average, opening and pieces columns); C5-04 for GR_RATE.
-  GROUP_MAST: {
-    GR_RATE: 0,
-    TAX_PRC: 0,
-    AVG_TOUCH: 0,
-    AVG_FINE: 0,
-    AVG_NWT: 0,
-    AVG_RATE: 0,
-    DAY_OP_PCS: 0,
-    DAY_OP_WT: 0,
-    DAY_CL_PCS: 0,
-    DAY_CL_WT: 0,
-    OP_TOUCH: 0,
-    OP_FINE: 0,
-    TOT_PCS: 0,
-    PCS_RATE: 0,
-    DATA_TRFR: 'N',
-  },
-  // 01_Schema.sql:353 (CREATE) and :1748-1815 (ALTERs); C5-07 and C5-17 for MIN_STK, OTHER_RATE and the number boxes.
-  ITEM_MAST: {
-    LBR_PRC: 0,
-    IT_TOUCH: 0,
-    IT_WEST: 0,
-    OTH_RATE: 0,
-    IT_LBR_RATE: 0,
-    IT_GHT_PRC: 0,
-    IT_BAG_WT: 0,
-    MRP_DISC_PRC: 0,
-    OP_TOUCH: 0,
-    OP_FINE: 0,
-    TOT_PCS: 0,
-    PCS_RATE: 0,
-    AVG_RATE: 0,
-    AVG_TOUCH: 0,
-    AVG_FINE: 0,
-    AVG_NWT: 0,
-    MIN_STK: 0,
-    OTHER_RATE: 0,
-    CON_PRC: 0,
-    DISC_PRC: 0,
-    ITEM_RATE: 0,
-    BULK_SALE: 'Y',
-    DATA_TRFR: 'N',
-    ITM_WITH_LOT_STK: 'N',
-    OTH_DETL_POSTING: 'N',
-    OTH_ITM_WT_REMOVE: 'N',
-    OTH_RATE_TYPE: 'W',
-  },
-  // C5-20: CASH_AMT is 0 on every saved row; MS_RATE.cs:1906-1926 never names it.
-  RATE_MAST: { CASH_AMT: 0 },
-  // 01_Schema.sql:750; the Party save never names APP_TRFR (MS_ACCT.cs:7650-7900).
-  AC_MAST: { APP_TRFR: 'N' },
-  // 01_Schema.sql:1638-1641.
-  EMP_MAST: { DAY_HOURS: 0, TDS_PRC: 0, TDS_AMT: 0, PF_PRC: 0, PF_AMT: 0 },
+/** The columns the migration gives a default, by table; each one's value is the real database's. */
+const COLUMNS: Record<string, string[]> = {
+  GROUP_MAST: [
+    'GR_RATE',
+    'TAX_PRC',
+    'AVG_TOUCH',
+    'AVG_FINE',
+    'AVG_NWT',
+    'AVG_RATE',
+    'DAY_OP_PCS',
+    'DAY_OP_WT',
+    'DAY_CL_PCS',
+    'DAY_CL_WT',
+    'OP_TOUCH',
+    'OP_FINE',
+    'TOT_PCS',
+    'PCS_RATE',
+    'DATA_TRFR',
+  ],
+  ITEM_MAST: [
+    'LBR_PRC',
+    'IT_TOUCH',
+    'IT_WEST',
+    'OTH_RATE',
+    'IT_LBR_RATE',
+    'IT_GHT_PRC',
+    'IT_BAG_WT',
+    'MRP_DISC_PRC',
+    'OP_TOUCH',
+    'OP_FINE',
+    'TOT_PCS',
+    'PCS_RATE',
+    'AVG_RATE',
+    'AVG_TOUCH',
+    'AVG_FINE',
+    'AVG_NWT',
+    'MIN_STK',
+    'OTHER_RATE',
+    'CON_PRC',
+    'DISC_PRC',
+    'ITEM_RATE',
+    'BULK_SALE',
+    'DATA_TRFR',
+    'ITM_WITH_LOT_STK',
+    'OTH_DETL_POSTING',
+    'OTH_ITM_WT_REMOVE',
+    'OTH_RATE_TYPE',
+  ],
+  RATE_MAST: ['CASH_AMT'],
+  AC_MAST: ['APP_TRFR'],
+  EMP_MAST: ['DAY_HOURS', 'TDS_PRC', 'TDS_AMT', 'PF_PRC', 'PF_AMT'],
 };
+const DEFAULTS: Record<string, Record<string, number | string>> = Object.fromEntries(
+  Object.entries(COLUMNS).map(([table, columns]) => [
+    table,
+    Object.fromEntries(columns.map((column) => [column, desktopDefaults(table)[column]!])),
+  ]),
+);
 
 /** How to make one row of each table whose key is `n`, and how to find it again. */
 const ROW: Record<
@@ -178,6 +188,56 @@ const plain = (row: Record<string, unknown>, table: string) =>
       // The migration role must see every tenant despite forced row-level security (the precedent of 20261126120000).
       expect(sql).toMatch(/rolsuper OR rolbypassrls/);
       expect(sql).toContain('SET LOCAL row_security=off');
+    });
+
+    it("takes every value from the real desktop database's capture, none from the migration", () => {
+      // Each column the migration defaults has a default constraint on the desktop, including the seven the DDL file does
+      // not show; the values below are the capture's, read by the helper, so a wrong constant in the migration fails here.
+      for (const [table, columns] of Object.entries(COLUMNS))
+        for (const column of columns) {
+          const captured = desktopColumns(table).find((c) => c.col === column);
+          expect(captured, `${table}.${column} is in the capture`).toBeDefined();
+          expect(captured!.default, `${table}.${column} has a desktop default`).not.toBeNull();
+        }
+      expect(DEFAULTS.GROUP_MAST!.GR_RATE).toBe(0);
+      expect(DEFAULTS.RATE_MAST).toEqual({ CASH_AMT: 0 });
+      for (const column of ['MIN_STK', 'OTHER_RATE', 'CON_PRC', 'DISC_PRC', 'ITEM_RATE'])
+        expect(DEFAULTS.ITEM_MAST![column], column).toBe(0);
+      expect(DEFAULTS.ITEM_MAST).toMatchObject({
+        BULK_SALE: 'Y',
+        DATA_TRFR: 'N',
+        OTH_RATE_TYPE: 'W',
+      });
+    });
+
+    it("the migration's constants are the desktop's", () => {
+      const constants: Record<string, Record<string, number | string>> = {};
+      let table = '';
+      for (const line of sql.split('\n')) {
+        const alter = /^ALTER TABLE "(\w+)"/.exec(line);
+        if (alter) table = alter[1]!;
+        const set = /^\s+ALTER COLUMN "(\w+)" SET DEFAULT (\d+(?:\.\d+)?|'[^']*')[,;]/.exec(line);
+        if (set && table)
+          (constants[table] ??= {})[set[1]!] = set[2]!.startsWith("'")
+            ? set[2]!.slice(1, -1)
+            : Number(set[2]);
+      }
+      expect(constants).toEqual(DEFAULTS);
+    });
+
+    it("the database holds the desktop's defaults as column defaults", async () => {
+      for (const [table, expected] of Object.entries(DEFAULTS))
+        for (const [column, value] of Object.entries(expected)) {
+          const [row] = await query<Array<{ column_default: string | null }>>(
+            `SELECT column_default FROM information_schema.columns
+              WHERE table_schema='public' AND table_name=$1 AND column_name=$2`,
+            table,
+            column,
+          );
+          const text = String(row?.column_default ?? '').replace(/::[\w\s]+$/, '');
+          const held = text.startsWith("'") ? text.slice(1, -1) : Number(text);
+          expect(held, `${table}.${column}`).toBe(value);
+        }
     });
 
     it("an INSERT that names only the key gets each column's desktop default", async () => {

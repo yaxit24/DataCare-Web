@@ -14,8 +14,9 @@ import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEsca
 import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../components/FormKeys';
 import { HelpDialog } from '../../../../components/HelpDialog';
 import type { HelpColumn } from '../../../../lib/msHelp';
-import { dismissRefusalOnKey } from '../refusal';
+import { MasterBanner } from '../MasterBanner';
 import { AddressActionBar } from './AddressActionBar';
+import { maskDate, typed, typedEmail } from './addressText';
 
 /**
  * Address master (desktop MS_ADD_MAST, Master → Address), laid out as its form spec
@@ -138,16 +139,6 @@ const HELP_COLUMNS: HelpColumn[] = [
 type Values = Record<Key, string>;
 const blank = (): Values =>
   Object.fromEntries([...COMPANY, ...OTHER].map((f) => [f.key, ''])) as Values;
-/** MS_ADD_MAST_KeyPress: every typed key upper-cased, the apostrophe refused. */
-const typed = (value: string) => value.toUpperCase().replace(/'/g, '');
-/** tEmail lower-cases what the form upper-cased (CharacterCasing Lower, MS_ADD_MAST.cs:2790); the apostrophe is still refused. */
-const typedEmail = (value: string) => value.toLowerCase().replace(/'/g, '');
-/** The masked date boxes (mask 00/00/0000): digits only, with the slashes the mask shows. */
-const maskDate = (value: string) => {
-  const d = value.replace(/\D/g, '').slice(0, 8);
-  if (d.length > 4) return `${d.slice(0, 2)}/${d.slice(2, 4)}/${d.slice(4)}`;
-  return d.length > 2 ? `${d.slice(0, 2)}/${d.slice(2)}` : d;
-};
 const messageOf = (error: unknown) =>
   error instanceof ApiError
     ? String(error.body?.message || error.body?.detail || error.body?.error || error.message)
@@ -513,17 +504,9 @@ export default function AddressMasterPage() {
       });
 
   return (
-    <div
-      ref={screenRef}
-      onKeyDown={onScreenKeyDown}
-      onKeyDownCapture={dismissRefusalOnKey(msg, () => setMsg(null))}
-    >
+    <div ref={screenRef} onKeyDown={onScreenKeyDown}>
       <h1>Address Master</h1>
-      {msg && (
-        <div className={`msg ${msg.kind}`} role={msg.kind === 'err' ? 'alert' : 'status'}>
-          {msg.text}
-        </div>
-      )}
+      <MasterBanner msg={msg} dismiss={() => setMsg(null)} />
       {(Object.keys(combos) as Combo[]).map((name) => (
         <datalist key={name} id={`address-${name}`}>
           {/* The states list keeps the desktop's UNION ALL, so a state can appear twice (:4004). */}

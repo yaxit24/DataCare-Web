@@ -1,13 +1,15 @@
 'use client';
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { round, vbVal } from '@datacare/core';
 import { del, get, post, put, ApiError } from '../../../../lib/api';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import { LookupPicker } from '../../../../components/LookupPicker';
 import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../components/FormKeys';
 import { MasterActionBar } from '../MasterActionBar';
-import { dismissRefusalOnKey } from '../refusal';
+import { MasterBanner } from '../MasterBanner';
+import { ItemLateBoxes } from './ItemLateBoxes';
+import { ItemListPanel } from './ItemListPanel';
+import { ItemTagPanel } from './ItemTagPanel';
 
 /**
  * Item master (desktop MS_ITEM, Master → Item), laid out as its form spec
@@ -28,8 +30,9 @@ import { dismissRefusalOnKey } from '../refusal';
  *   0.0000) and on Bag Weight goes to Save (:3559-3754). Esc leaves (:3141-3155). In the list F1 goes to the search box.
  * - Leaving the item code refuses a code another item has under another name, and leaving the name says "Please Insert
  *   Item Name" when it is blank (and the cursor stays) or refuses a name another code has (:3497-3629); a refusal also stops
- *   Save and Delete, as the desktop's cancelled Validating suppresses the click. A refusal banner goes with the next key,
- *   as the desktop's modal MsgBox goes with the operator's OK (U132).
+ *   Save and Delete, as the desktop's cancelled Validating suppresses the click. The first key after a refusal is the
+ *   operator's OK of the desktop's modal MsgBox: it clears the banner and does nothing else, so Escape does not leave and
+ *   Alt+S does not save, except a character typed into a text box, which goes on into it (U132, `MasterBanner`).
  * - Save, Delete and Print answer with the desktop texts and rights (:3165-3355, :3697-3705). A double click on the
  *   button bar opens the Item Wise Tag Value Update panel (PnlBotam_DoubleClick :3922-3934, :3936-4015).
  * - DISPLAY_DATA marks only Product Code read-only (:3043), so the Item Code stays editable on an opened item, and a Save
@@ -38,156 +41,44 @@ import { dismissRefusalOnKey } from '../refusal';
  * Deliberate differences: a pick from a help moves on at once; a new entry unlocks the product box again (the desktop keeps
  * it read-only after the first opened item); an opened item carries the version read with it; the buttons are the shell's
  * action bar, fixed to the bottom of the work area; Item Type, Trade Type and Stk Display are drawn on the rows of Item Code,
- * Group and Safe Name, at the right edge of the form, and come late in the Tab order as the desktop's tab index puts them; a
- * copy under a new code takes the signed-in user and the hidden Lite boxes' defaults, where the desktop copies the opened
- * item's.
+ * Group and Safe Name, at the right edge of the form, and come late in the Tab order as the desktop's tab index puts them.
+ * A copy under a new code carries the opened item's hidden values (MAIN_USER, Unicode name, Ac Item, the Y/N boxes, the
+ * employee commission), as the desktop's Save writes what DISPLAY_DATA reloaded (:2986-3040, :3252-3263).
  */
-const NO_RIGHTS = 'You Have No Rights.....';
-const NO_PRINT_RIGHTS = 'You Have No Print Rights.....';
-const SAVED = 'Data Are Saved.';
-const DELETED = 'Delete Success.';
-const DELETE_CONFIRM = 'Are You Sure To Delete This Record now?';
-const SELECT_FOR_DELETE = 'Please Select Item For Delete.';
-const IN_TRANSACTION = "You Can't Delete Record This Item Use in Transaction....";
-const DEFAULT_CODE = 'You Cant Delete Record This Item Code Is Default Code....';
-const PRODUCT_REQUIRED = 'Product Code Is Null Please Create Item Again..';
-const GROUP_REQUIRED = 'Group Code Is Null Please Create Item Again..';
-const CODE_REQUIRED = 'Item Code Is Null Please Create Item Again..';
-const NAME_REQUIRED = 'Please Insert Item Name';
-const TAG_CONFIRM = 'Are You Sure To Update This Item Tag With New Value... ?';
-const TAG_DONE = 'Item Tag Value Is Update.....';
-const SEARCH_TEXT = 'SEARCH RECORD';
-const codeTaken = (name: string) =>
-  `This Item Code already Exist in  '${name}'  Item Name...Please Change It Code...`;
-const nameTaken = (code: string) =>
-  `This Item Code already Exist in  '${code}'  Item Name...Please Change It Name...`;
-const existsQuestion = (name: string) =>
-  `This Item already Exist in  '${name}' Item Name...You Want to Creat New Item...`;
-const DEFAULT_ITEMS = new Set([
-  'SN',
-  'RD',
-  'OS',
-  'OG',
-  'OE',
-  'HM',
-  'FSL',
-  'DM',
-  '24CT',
-  '999',
-  'ORG',
-  'ORS',
-  'ORD',
-  'OO',
-]);
-
-const RATE_TYPES = [
-  ['G', 'Gram Wise'],
-  ['1', '10Gm Wise'],
-  ['K', 'Kg Wise'],
-  ['P', 'Pcs Wise'],
-] as const;
-const OTHER_RATE_TYPES = [
-  ['W', 'Weight'],
-  ['P', 'Pcs'],
-  ['F', 'Fix'],
-] as const;
-type NumberKey =
-  'lbrRate' | 'lbrPrc' | 'ghtPrc' | 'conPrc' | 'discPrc' | 'itemRate' | 'othRate' | 'bagWt';
-/** The number boxes with their caption, MaxLength, width and Strings.Format places (:3559-3754). */
-const NUMBERS: Record<NumberKey, { label: string; max: number; width: number; places: number }> = {
-  lbrRate: { label: 'Labour Rate', max: 6, width: 90, places: 2 },
-  lbrPrc: { label: 'Labour %', max: 6, width: 90, places: 2 },
-  ghtPrc: { label: 'Ght %', max: 6, width: 75, places: 2 },
-  conPrc: { label: 'Conversion %', max: 6, width: 90, places: 2 },
-  discPrc: { label: 'Discount %', max: 6, width: 90, places: 2 },
-  itemRate: { label: 'Item Rate', max: 10, width: 90, places: 2 },
-  othRate: { label: 'Oth itm Rate', max: 10, width: 90, places: 2 },
-  bagWt: { label: 'Bag Weight', max: 10, width: 90, places: 4 },
-};
-
-interface Rights {
-  canUpdate: boolean;
-  canDelete: boolean;
-  canPrint: boolean;
-}
-interface ListRow {
-  code: string;
-  name: string;
-  safe: string;
-}
-interface Fields extends Record<NumberKey, string> {
-  productCode: string;
-  productName: string;
-  groupCode: string;
-  groupName: string;
-  code: string;
-  name: string;
-  itType: string;
-  tagType: string;
-  tradeType: string;
-  safe: string;
-  hsn: string;
-  unit: string;
-  rateType: string;
-  stockDisplay: string;
-  othRateType: string;
-  othItmWtRemove: boolean;
-  lotStock: boolean;
-}
-const blankFields = (): Fields => ({
-  productCode: '',
-  productName: '',
-  groupCode: '',
-  groupName: '',
-  code: '',
-  name: '',
-  itType: '',
-  tagType: '',
-  tradeType: '',
-  safe: 'MAIN',
-  hsn: '',
-  unit: '',
-  rateType: 'G',
-  stockDisplay: 'Y',
-  othRateType: 'W',
-  othItmWtRemove: false,
-  lotStock: false,
-  lbrRate: '',
-  lbrPrc: '',
-  ghtPrc: '',
-  conPrc: '',
-  discPrc: '',
-  itemRate: '',
-  othRate: '',
-  bagWt: '',
-});
-/** MS_ITEM_KeyPress: every typed key upper-cased, the apostrophe refused. */
-const typed = (value: string) => value.toUpperCase().replace(/'/g, '');
-/** The form's rows, top to bottom: a row's id names its line of the grid, which the boxes drawn beside a row sit on. */
-const FORM_ROWS = [
-  'item-productCode',
-  'item-groupCode',
-  'item-code',
-  'item-name',
-  'item-safe',
-  'item-hsn',
-  'item-unit',
-  'item-rateType',
-  'item-lbrRate',
-  'item-lbrPrc',
-  'item-conPrc',
-  'item-discPrc',
-  'item-itemRate',
-  'item-othRate',
-  'item-bagWt',
-];
-const lineOf = (htmlFor: string) => FORM_ROWS.indexOf(htmlFor) + 1;
-const fixed = (value: string | number, places: number) =>
-  round(vbVal(value), places).toFixed(places);
-const messageOf = (error: unknown) =>
-  error instanceof ApiError
-    ? String(error.body?.message || error.body?.detail || error.body?.error || error.message)
-    : String((error as Error)?.message ?? error);
+import {
+  blankFields,
+  CODE_REQUIRED,
+  codeTaken,
+  DEFAULT_CODE,
+  DEFAULT_ITEMS,
+  DELETE_CONFIRM,
+  DELETED,
+  existsQuestion,
+  Fields,
+  fixed,
+  FORM_ROWS,
+  GROUP_REQUIRED,
+  IN_TRANSACTION,
+  lineOf,
+  ListRow,
+  messageOf,
+  NAME_REQUIRED,
+  nameTaken,
+  NO_PRINT_RIGHTS,
+  NO_RIGHTS,
+  NumberKey,
+  NUMBERS,
+  OTHER_RATE_TYPES,
+  PRODUCT_REQUIRED,
+  RATE_TYPES,
+  Rights,
+  SAVED,
+  SEARCH_TEXT,
+  SELECT_FOR_DELETE,
+  TAG_CONFIRM,
+  TAG_DONE,
+  typed,
+} from './itemModel';
 
 export default function ItemMasterPage() {
   const router = useRouter();
@@ -253,8 +144,9 @@ export default function ItemMasterPage() {
       setCombos(view.combos);
       setSettings(view.settings);
       setRights(view.rights);
-      // A company that has no unit yet (or only blank ones) starts blank.
-      unit = view.combos.units.find((v) => v.trim() !== '') ?? '';
+      // AddCboItem lists every UNIT_NAME in order, a blank one first, and CLEAR_DATA takes index 0 (:3631-3648, :2861); a
+      // company with no items starts blank.
+      unit = view.combos.units[0] ?? '';
     } catch (error) {
       setMsg({
         kind: 'err',
@@ -419,13 +311,20 @@ export default function ItemMasterPage() {
       const { productName, groupName, ...payload } = fields;
       void productName;
       void groupName;
-      // A changed Item Code of an opened item saves a copy under the new code and leaves the old item (:3226-3265).
+      // A changed Item Code of an opened item saves a copy under the new code and leaves the old item (:3226-3265); the
+      // copy carries the opened item's hidden values, so the screen names the item and the version it opened.
       if (reopened)
         await put(`/masters/item-master/${encodeURIComponent(fields.code.trim())}`, {
           ...payload,
           expectedVersion: version,
         });
-      else await post('/masters/item-master', payload);
+      else
+        await post(
+          '/masters/item-master',
+          entryMode === 'E'
+            ? { ...payload, copyOf: { code: openedCode, expectedVersion: version } }
+            : payload,
+        );
       setMsg({ kind: 'ok', text: SAVED });
       await clear();
     } catch (error) {
@@ -600,52 +499,14 @@ export default function ItemMasterPage() {
       {label}
     </label>
   );
-  /**
-   * A box the desktop draws beside another one but reaches late in its tab order (tab index 106-143, after Bag Weight). It
-   * comes late in the markup, so Tab, Shift+Tab and the Enter that moves on from a lookup follow the desktop's order, and
-   * the form's grid draws it on the row of the box it sits beside, at the right edge (U205).
-   */
-  const beside = (
-    onRowOf: string,
-    label: string,
-    htmlFor: string,
-    labelWidth: number,
-    control: React.ReactNode,
-  ) => (
-    <div
-      className="row"
-      style={{
-        position: 'absolute',
-        top: 0,
-        right: 0,
-        gridColumn: 1,
-        gridRow: lineOf(onRowOf),
-        alignItems: 'center',
-        gap: 6,
-      }}
-    >
-      <label htmlFor={htmlFor} style={{ width: labelWidth }}>
-        {label}
-      </label>
-      {control}
-    </div>
-  );
   const readOnlyName = (label: string, value: string, width: number) => (
     <input aria-label={label} value={value} readOnly tabIndex={-1} style={{ width }} />
   );
 
   return (
-    <div
-      ref={screenRef}
-      onKeyDown={onScreenKeyDown}
-      onKeyDownCapture={dismissRefusalOnKey(msg, () => setMsg(null))}
-    >
+    <div ref={screenRef} onKeyDown={onScreenKeyDown}>
       <h1>Item Master</h1>
-      {msg && (
-        <div className={`msg ${msg.kind}`} role={msg.kind === 'err' ? 'alert' : 'status'}>
-          {msg.text}
-        </div>
-      )}
+      <MasterBanner msg={msg} dismiss={() => setMsg(null)} />
       <datalist id="item-units">
         {combos.units.filter(Boolean).map((v) => (
           <option key={v} value={v} />
@@ -902,124 +763,15 @@ export default function ItemMasterPage() {
             </select>,
           )}
           {row('Bag Weight', 'item-bagWt', <span key="a">{numberBox('bagWt')}</span>)}
-          {/* Late in the tab order, as the desktop reaches them (tab index 106-143), drawn beside Item Code, Group and Safe Name. */}
-          {beside(
-            'item-code',
-            'Item Type',
-            'item-itType',
-            62,
-            <input
-              id="item-itType"
-              value={fields.itType}
-              maxLength={1}
-              style={{ width: 28 }}
-              onChange={(e) => set('itType', typed(e.target.value))}
-            />,
-          )}
-          {beside(
-            'item-groupCode',
-            'Trade Type',
-            'item-tradeType',
-            72,
-            <input
-              id="item-tradeType"
-              value={fields.tradeType}
-              maxLength={2}
-              style={{ width: 44 }}
-              onChange={(e) => set('tradeType', typed(e.target.value))}
-            />,
-          )}
-          {beside(
-            'item-safe',
-            'Stk Display',
-            'item-stockDisplay',
-            76,
-            <select
-              id="item-stockDisplay"
-              value={fields.stockDisplay}
-              style={{ width: 70 }}
-              onChange={(e) => set('stockDisplay', e.target.value)}
-            >
-              <option value="Y">Yes</option>
-              <option value="N">No</option>
-            </select>,
-          )}
-          {/* The check boxes a company setting shows, as the desktop reaches them late in its tab order (tab index 142-143). */}
-          {(settings.lotStock || settings.othItmWtRemove) && (
-            <div
-              className="row"
-              style={{ alignItems: 'center', gap: 6, marginTop: 4, flexWrap: 'wrap' }}
-            >
-              {settings.lotStock && (
-                <label className="row" style={{ gap: 4 }}>
-                  <input
-                    type="checkbox"
-                    checked={fields.lotStock}
-                    onChange={(e) => set('lotStock', e.target.checked)}
-                  />
-                  Lot Wise Stock
-                </label>
-              )}
-              {settings.othItmWtRemove && (
-                <label className="row" style={{ gap: 4, marginLeft: 12 }}>
-                  <input
-                    type="checkbox"
-                    checked={fields.othItmWtRemove}
-                    onChange={(e) => set('othItmWtRemove', e.target.checked)}
-                  />
-                  Oth Item Wt Less In Wh Sal
-                </label>
-              )}
-            </div>
-          )}
+          <ItemLateBoxes fields={fields} set={set} settings={settings} />
           {tagPanel && (
-            <section
-              className="panel"
-              aria-label="Item Wise Tag Value Update"
-              style={{ marginTop: 10 }}
-            >
-              <h2 style={{ marginTop: 0 }}>Item Wise Tag Value Update</h2>
-              {(
-                [
-                  ['lbrPrc', 'Lbr %', 'krTouch'],
-                  ['krTouch', 'Kr Touch %', 'krWestPrc'],
-                  ['krWestPrc', 'Kr West  %', 'tagButton'],
-                ] as const
-              ).map(([key, caption, next]) => (
-                <div
-                  key={key}
-                  className="row"
-                  style={{ alignItems: 'center', gap: 6, marginBottom: 5 }}
-                >
-                  <label htmlFor={`item-tag-${key}`} style={{ width: 90 }}>
-                    {caption}
-                  </label>
-                  <input
-                    id={`item-tag-${key}`}
-                    ref={ref(`tag-${key}`)}
-                    value={tagBoxes[key]}
-                    maxLength={6}
-                    inputMode="decimal"
-                    style={{ width: 90, textAlign: 'right' }}
-                    onChange={(e) => setTagBoxes((t) => ({ ...t, [key]: e.target.value }))}
-                    onKeyDown={(event) => {
-                      if (event.key !== 'Enter') return;
-                      event.preventDefault();
-                      setTagBoxes((t) => ({ ...t, [key]: fixed(t[key], 2) }));
-                      focus(next === 'tagButton' ? 'tagButton' : `tag-${next}`);
-                    }}
-                  />
-                </div>
-              ))}
-              <button
-                type="button"
-                ref={ref('tagButton')}
-                className="ghost"
-                onClick={() => void updateTags()}
-              >
-                Tag Value Update
-              </button>
-            </section>
+            <ItemTagPanel
+              boxes={tagBoxes}
+              setBoxes={setTagBoxes}
+              boxRef={ref}
+              focus={focus}
+              onUpdate={() => void updateTags()}
+            />
           )}
         </div>
         <MasterActionBar
@@ -1043,45 +795,17 @@ export default function ItemMasterPage() {
             exit: () => router.back(),
           }}
         />
-        <div className="panel" style={{ gridArea: 'list', width: 450 }}>
-          <input
-            ref={searchRef}
-            aria-label="Search record"
-            value={search}
-            onFocus={() => setSearch((s) => (s === SEARCH_TEXT ? '' : s))}
-            onChange={(e) => {
-              setSearch(typed(e.target.value));
-              setCurrent(0);
-            }}
-            style={{ width: '100%' }}
-          />
-          <table className="grid" style={{ marginTop: 6 }}>
-            <thead>
-              <tr>
-                <th style={{ width: 75 }}>Code</th>
-                <th>Name</th>
-                <th style={{ width: 110 }}>Safe</th>
-              </tr>
-            </thead>
-            <tbody ref={listRef} data-testid="item-list" onKeyDown={onListKeyDown}>
-              {shown.map((r, i) => (
-                <tr
-                  key={r.code}
-                  tabIndex={0}
-                  aria-selected={i === current}
-                  data-code={r.code}
-                  className={i === current ? 'selected' : undefined}
-                  onFocus={() => setCurrent(i)}
-                  onDoubleClick={() => void open(r.code, 'name')}
-                >
-                  <td>{r.code}</td>
-                  <td>{r.name}</td>
-                  <td>{r.safe}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <ItemListPanel
+          search={search}
+          setSearch={setSearch}
+          setCurrent={setCurrent}
+          searchRef={searchRef}
+          listRef={listRef}
+          shown={shown}
+          current={current}
+          onKeyDown={onListKeyDown}
+          onOpen={(code) => void open(code, 'name')}
+        />
       </div>
       <FormKeyHints actions={formKeys} />
     </div>

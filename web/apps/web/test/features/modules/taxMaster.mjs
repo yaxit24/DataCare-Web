@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import { escLeavesWithNoFocus, SECOND_TENANT } from '../harness.mjs';
+import { answerRefusal, assertRefusalBarrier } from './masterRefusalSupport.mjs';
 
 /**
  * Feature: Master → Tax (desktop MS_TAX, web /masters/taxes).
@@ -273,6 +274,8 @@ export const taxMaster = {
   inputs: [
     'web/apps/web/app/(app)/masters/taxes/page.tsx',
     'web/apps/web/app/(app)/masters/refusal.ts',
+    'web/apps/web/app/(app)/masters/MasterBanner.tsx',
+    'web/apps/web/test/features/modules/masterRefusalSupport.mjs',
     'web/apps/web/lib/screenEscape.ts',
     'web/apps/api/src/modules/masters/taxMaster.ts',
     'web/apps/api/src/routes/taxMaster.ts',
@@ -693,9 +696,13 @@ export const taxMaster = {
           await label(page, 'Tax Type').fill('15');
           await button(page, 'Save').click();
           await message(page, 'Enter Tax Name.');
+          // The first key after a refusal is its OK (U132): it clears the banner and does nothing else.
+          await answerRefusal(page, 'Enter Tax Name.');
           await label(page, 'Tax Desc').press('Enter');
           await message(page, 'Please Insert Tax Name ...');
           await page.waitForFunction(() => document.activeElement?.id === 'tax-name');
+          // The first key after a refusal is its OK (U132): it clears the banner and does nothing else.
+          await answerRefusal(page, 'Please Insert Tax Name ...');
           // Leaving the code box with another tax's code is refused at once (Validating cancels, :1720-1740).
           await label(page, 'Tax Type').fill('10');
           await label(page, 'Tax Type').press('Tab');
@@ -704,6 +711,10 @@ export const taxMaster = {
             "This Tax Code already Exist in  'GST 3%'  Tax Name...Please Change Tax Code...",
           );
           await page.waitForFunction(() => document.activeElement?.id === 'tax-code');
+          await answerRefusal(
+            page,
+            "This Tax Code already Exist in  'GST 3%'  Tax Name...Please Change Tax Code...",
+          );
           await label(page, 'Tax Type').fill('15');
           await label(page, 'Tax Desc').fill("gst 5'%");
           await label(page, 'Tax Desc').press('Tab');
@@ -752,10 +763,11 @@ export const taxMaster = {
       'keyboard.refusal-clears-when-corrected',
       'T17',
       'read-only',
-      "tTaxName_KeyDown's blank-name text is a modal MsgBox (:1742-1759): once the operator has answered and types a name, the message no longer occupies the form, so Enter on the corrected name leaves no banner (U132, K5-08)",
+      "tTaxName_KeyDown's blank-name text is a modal MsgBox (:1742-1759), and the operator's first key answers it: Escape and Alt+S are consumed (the form stays, nothing is saved), and a letter typed into the name goes on into it, so Enter on the corrected name leaves no banner and the name is whole (U132, K5-08)",
       async (ctx) =>
         withAccounts(ctx, async () => {
-          const { page } = await ctx.session();
+          const { page, requests } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
           await openScreen(page);
           await label(page, 'Tax Type').fill('15');
           await page.keyboard.press('Enter');
@@ -763,7 +775,14 @@ export const taxMaster = {
           await page.keyboard.press('Enter');
           await message(page, 'Please Insert Tax Name ...');
           assert.equal(await focusedId(page), 'tax-name');
+          await assertRefusalBarrier(page, requests, {
+            text: 'Please Insert Tax Name ...',
+            here: '/masters/taxes',
+            again: () => page.keyboard.press('Enter'),
+          });
           await page.keyboard.type('k5 tax');
+          assert.equal(await page.locator('#tax-name').inputValue(), 'K5 TAX');
+          assert.equal(await page.locator('.msg').count(), 0);
           await page.keyboard.press('Enter');
           await page.waitForFunction(() => document.activeElement?.id === 'tax-pct');
           assert.equal(
@@ -773,7 +792,8 @@ export const taxMaster = {
           );
           assert.equal(await page.locator('.msg').count(), 0);
           return {
-            observation: 'the banner went with the corrected name and Enter moved on to Tax %',
+            observation:
+              'Escape and Alt+S were consumed with the form still open; the name typed whole; Enter moved on to Tax %',
             expected: 'no banner after the box is corrected',
           };
         }),
@@ -922,6 +942,8 @@ export const taxMaster = {
           await openScreen(page);
           await button(page, 'Delete').click();
           await message(page, 'Please Select Tax Code For Delete.');
+          // The first key after a refusal is its OK (U132): the Enter that opens the row would be consumed by it.
+          await answerRefusal(page, 'Please Select Tax Code For Delete.');
           await openCode(page, '17');
           page.removeAllListeners('dialog');
           let asked = '';
