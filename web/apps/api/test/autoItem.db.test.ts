@@ -221,6 +221,47 @@ type Cookie = string;
       ]);
     });
 
+    it("gives a made item the desktop's defaults for the columns the grid never sets (B200)", async () => {
+      // The desktop's DataRow names 20 columns (MS_AUTO_ITEM.cs:2892-2912); SQL Server fills the other columns of ITEM_MAST
+      // from its default constraints, so the web table must too: the item then differs from the desktop's in MAIN_USER
+      // and the code only.
+      const [row] = await query<Array<Record<string, unknown>>>(
+        `SELECT "BULK_SALE" bulk,"OTH_RATE_TYPE" othtype,"ITM_WITH_LOT_STK" lot,"IT_TOUCH"::float it_touch,
+                "IT_WEST"::float it_west,"OTHER_RATE"::float other_rate,"AVG_TOUCH"::float avg_touch,
+                "AVG_FINE"::float avg_fine,"AVG_NWT"::float avg_nwt,"AVG_RATE"::float avg_rate,"OP_TOUCH"::float op_touch,
+                "OP_FINE"::float op_fine,"CON_PRC"::float con,"DISC_PRC"::float disc,"ITEM_RATE"::float item_rate,
+                "LBR_PRC"::float lbr,"IT_LBR_RATE"::float lbr_rate,"OTH_RATE"::float oth,"IT_BAG_WT"::float bag,
+                "IT_GHT_PRC"::float ght,"MRP_DISC_PRC"::float mrp_disc,"TOT_PCS"::float tot_pcs,"PCS_RATE"::float pcs_rate
+           FROM "ITEM_MAST" WHERE tenant_id=$1 AND "IT_CODE"='BGG22'`,
+        tenantId,
+      );
+      expect(row).toEqual({
+        bulk: 'Y',
+        othtype: 'W',
+        lot: 'N',
+        it_touch: 0,
+        it_west: 0,
+        other_rate: 0,
+        avg_touch: 0,
+        avg_fine: 0,
+        avg_nwt: 0,
+        avg_rate: 0,
+        op_touch: 0,
+        op_fine: 0,
+        con: 0,
+        disc: 0,
+        item_rate: 0,
+        lbr: 0,
+        lbr_rate: 0,
+        oth: 0,
+        bag: 0,
+        ght: 0,
+        mrp_disc: 0,
+        tot_pcs: 0,
+        pcs_rate: 0,
+      });
+    });
+
     it('refuses a code another group has, an added unknown product and an unknown group, writing nothing', async () => {
       const before = await items();
       const cases: Array<[unknown[], Record<string, unknown>, string]> = [
