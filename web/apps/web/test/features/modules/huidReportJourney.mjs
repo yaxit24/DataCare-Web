@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { businessToday, dmy, fiscalYearStart } from '../fixtures/businessClock.mjs';
 import { ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import {
   cancelTag,
@@ -44,11 +45,8 @@ const C = (id, group, kind, source, run) => ({
       : ['browser', 'expected'],
   run,
 });
-const now = new Date();
-const startYear = now.getMonth() + 1 >= 4 ? now.getFullYear() : now.getFullYear() - 1;
-const pad2 = (n) => String(n).padStart(2, '0');
-const ui = (d) => `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}/${d.getFullYear()}`;
-const WINDOW = { from: `01/04/${startYear}`, to: ui(now) };
+const startYear = fiscalYearStart();
+const WINDOW = { from: `01/04/${startYear}`, to: dmy(businessToday()) };
 const TAGS = [1, 2, 3, 4].map((n) => `JT${RUN}${n}`);
 
 const button = (page, name) => page.getByRole('button', { name, exact: true });

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { fiscalYearStart } from '../fixtures/businessClock.mjs';
 import { USERS } from '../fixtures/catalogue.mjs';
 import { TENANT } from '../harness.mjs';
 
@@ -17,8 +18,7 @@ import { TENANT } from '../harness.mjs';
 export const LC = '07';
 const LC_NAME = 'E2E STOCK REPORT LOCATION';
 
-const now = new Date();
-export const START_YEAR = now.getMonth() + 1 >= 4 ? now.getFullYear() : now.getFullYear() - 1;
+export const START_YEAR = fiscalYearStart();
 export const YEAR = `${START_YEAR}-${START_YEAR + 1}`;
 const Y0 = Date.UTC(START_YEAR, 3, 1);
 /** Dn = the first day of the fiscal year plus n days (cases.md section 0). */

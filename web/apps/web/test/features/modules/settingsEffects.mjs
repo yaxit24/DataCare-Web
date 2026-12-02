@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { tenantFingerprint, withWriteFault } from '../faults.mjs';
+import { businessToday } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import { salesScreen as S } from './salesInvoice.mjs';
 
@@ -309,7 +310,8 @@ export const settingsEffects = {
       'LOCK_DATE (TR_SALE.cs:15066 "You Cant Save and Delete This Voucher Becouse Lock Date is"): a sale dated on or before the lock date is refused',
       async (ctx) => {
         const { page } = await ctx.session();
-        const today = new Date().toISOString().slice(0, 10);
+        // The sale is dated today in the shop (the Sales screen's default), so the lock date is that day.
+        const today = businessToday();
         await mustSet(page, 'CO_SET.LOCK_DATE', today);
         try {
           const before = await salesCount(ctx);

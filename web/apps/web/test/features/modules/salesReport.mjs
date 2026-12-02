@@ -1,3 +1,4 @@
+import { businessToday } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
 
 import assert from 'node:assert/strict';
@@ -79,10 +80,8 @@ const pending = {
     'G246: Sales Return writer leaves RTN_NET_AMT zero; inventory §6.9. T07/T18 return variants remain blocked.',
   print: 'MISSING: SalesRtnA4Print template; return-bill output remains blocked (inventory §5).',
 };
-const today = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
+/** Today in the shop, the date the screens and the API default to (fixtures/businessClock.mjs). */
+const today = () => businessToday();
 // RP_ALL.cs:5619 {{mFromDt.Mask = "00/00/0000";}}: the date boxes are dd/MM/yyyy masks, not ISO inputs.
 const display = (iso) => iso.replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$3/$2/$1');
 async function openReport(page) {

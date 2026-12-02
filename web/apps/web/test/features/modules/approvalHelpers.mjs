@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
+import { fiscalYearStart } from '../fixtures/businessClock.mjs';
 import { ITEMS, PARTIES } from '../fixtures/catalogue.mjs';
 
 export const TENANT = 'feature-e2e';
 export const ISSUE_BOOK = 'TUR';
 export const RETURN_BOOK = 'TRR';
 export const EMPLOYEE = 'E01';
-const now = new Date();
-const startYear = now.getMonth() + 1 >= 4 ? now.getFullYear() : now.getFullYear() - 1;
+const startYear = fiscalYearStart();
 export const YEAR = `${startYear}-${startYear + 1}`;
 export const DAY = `${startYear}-07-10`;
 let serial = 992000000;
