@@ -85,6 +85,24 @@ export function exactCodeRow<T extends { code: unknown }>(
   );
 }
 
+/**
+ * B140: the row Enter takes from the list that belongs to the typed text. The desktop looks the typed code up exactly
+ * (`AC_CODE = <typed>`, TR_PURC.cs:14628-14630; TR_SALE.cs:17699-17701) and falls back to a list only when nothing
+ * matches, so while the operator has not moved in the list an exactly typed code wins over a row that merely contains the
+ * text and sorts before it (typing RNG with items BRNG and RNG). A row the operator moved to, with the arrows
+ * (`explicit`) or by pointing at it (`highlighted` past the first), is the one picked.
+ */
+export function rowForEnter<T extends { code: unknown }>(state: {
+  rows: readonly T[];
+  highlighted: number;
+  explicit: boolean;
+  typed: string;
+}): T | undefined {
+  const { rows, highlighted, explicit, typed } = state;
+  if (explicit || highlighted > 0) return rows[highlighted];
+  return exactCodeRow(rows, typed) ?? rows[highlighted];
+}
+
 /** A search answer that arrives after the operator typed more must not replace the list for the current text. */
 export function isCurrentAnswer(requestedFor: string, currentValue: string): boolean {
   return sameText(requestedFor, currentValue);

@@ -379,11 +379,13 @@ export async function lookupAvailableTags(
                               AND coalesce(b."VCH_SRNO",0)=coalesce(s."VCH_SRNO",0))
        )
        SELECT * FROM (SELECT * FROM bar UNION ALL SELECT * FROM web) t
-        ORDER BY "TAG_NO","VCH_SRNO" LIMIT ${n}`,
+        ORDER BY (upper(btrim("TAG_NO"::text)) = upper(btrim($5::text))) DESC,"TAG_NO","VCH_SRNO" LIMIT ${n}`,
       tenantId,
       coCode,
       lcCode,
       find,
+      // B140: the typed tag number leads the list (the desktop reads `TAG_NO = <typed>` first).
+      text(term),
     );
     const sourceIds = rows
       .filter((row) => text(row.source) === 'BAR_DETL')
@@ -545,9 +547,20 @@ export async function lookup(
       )[0].n > 0;
     const coClause = hasCo ? `${q('CO_CODE')}=$3 AND ` : '';
     const params: unknown[] = hasCo ? [t, t, coCode] : [t, t];
+    // B140: the row whose code is the typed text leads the type-ahead, as the desktop's `AC_CODE = <typed>` lookup comes
+    // before any list (TR_PURC.cs:14628-14630): a code that merely contains the text sorts after it, and the exact code is
+    // inside the first rows however many others match. The help keeps its own order (the desktop query's ORDER BY).
+    const typed = text(term);
+    const exact = !help && typed !== '';
+    if (exact) params.push(typed);
+    const exactFlag = exact
+      ? `, (upper(btrim(${q(s.code)}::text)) = upper(btrim($${params.length}::text))) AS "__exact"`
+      : '';
+    const query = `SELECT DISTINCT ${sel}${exactFlag} FROM ${q(s.table)} WHERE ${coClause}(${q(s.code)}::text ILIKE $1 OR ${q(s.name)}::text ILIKE $2)`;
     const rows: Record<string, unknown>[] = await tx.$queryRawUnsafe(
-      `SELECT DISTINCT ${sel} FROM ${q(s.table)} WHERE ${coClause}(${q(s.code)}::text ILIKE $1 OR ${q(s.name)}::text ILIKE $2)
-       ORDER BY ${order} LIMIT ${n}`,
+      exact
+        ? `SELECT ${sel} FROM (${query}) found ORDER BY "__exact" DESC, ${order} LIMIT ${n}`
+        : `${query} ORDER BY ${order} LIMIT ${n}`,
       ...params,
     );
     return rows.map((r) => ({

@@ -326,6 +326,84 @@ export const sharedLookup = {
         }),
     ),
     C(
+      'enter.exact-code-before-containing-code',
+      'T17',
+      'read-only',
+      'B140: Enter on a typed code takes the code that was typed. The desktop looks `AC_CODE = <typed>` up exactly (TR_PURC.cs:14628-14630; TR_SALE.cs:17699-17701) and lists other rows only when nothing matches. 199981 and 1199981 both match the typed 199981 and 1199981 sorts first by code: the exact code now leads the list and Enter takes it; a row the operator moved to with the arrows is still the one picked',
+      async (ctx) =>
+        withParty(ctx, async () => {
+          const containing = `1${PARTY.code}`;
+          const clean = () =>
+            exec(ctx, `DELETE FROM "AC_MAST" WHERE tenant_id=$1 AND "AC_CODE"=$2`, containing);
+          await clean();
+          await exec(
+            ctx,
+            `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GR","AC_MAIN_GR","AC_TYPE",
+               "AC_GST_TYPE","MAIN_USER","DATA_TRFR","VISIT_TRAN")
+             VALUES ($1,'01','01',$2,'E2EX CONTAINING CODE','E1','A','A','L','DESKUSER','N','AC')`,
+            containing,
+          );
+          try {
+            const { page } = await ctx.session();
+            await page.setViewportSize({ width: 1366, height: 768 });
+            await page.goto('/masters/opening-balance');
+            const box = page.getByPlaceholder('search accounts… (F1)');
+            const picker = box.locator('xpath=..');
+            const typeCode = async () => {
+              await box.focus();
+              await box.fill('');
+              await page.keyboard.type(PARTY.code);
+              // The list is for the typed text once every row holds it (the list opened on focus lists others).
+              await page.waitForFunction(
+                ([el, code]) => {
+                  const codes = [...el.querySelectorAll('b')].map((b) => b.textContent.trim());
+                  return codes.length >= 2 && codes.every((c) => c.includes(code));
+                },
+                [await picker.elementHandle(), PARTY.code],
+              );
+            };
+            await typeCode();
+            const listed = await picker.locator('b').allInnerTexts();
+            assert.deepEqual(
+              listed.map((code) => code.trim()).slice(0, 2),
+              [PARTY.code, containing],
+              'the typed code leads the list, the code that contains it follows',
+            );
+            const [taken] = await Promise.all([
+              page.waitForRequest(
+                (r) => path(r).startsWith('/api/accounts/') && path(r).endsWith('/opening'),
+              ),
+              box.press('Enter'),
+            ]);
+            assert.equal(path(taken), `/api/accounts/${PARTY.code}/opening`);
+            assert.equal(await box.inputValue(), PARTY.code);
+
+            // The operator moves down to the second row: that row, not the typed code, is picked.
+            await typeCode();
+            await box.press('ArrowDown');
+            const [moved] = await Promise.all([
+              page.waitForRequest(
+                (r) => path(r).startsWith('/api/accounts/') && path(r).endsWith('/opening'),
+              ),
+              box.press('Enter'),
+            ]);
+            assert.equal(path(moved), `/api/accounts/${containing}/opening`);
+            assert.equal(await box.inputValue(), containing);
+            return {
+              observation: `typing ${PARTY.code} listed ${listed.slice(0, 2).join(', ')}; Enter took ${PARTY.code}, and ArrowDown then Enter took ${containing}`,
+              expected: {
+                list: [PARTY.code, containing],
+                enter: PARTY.code,
+                afterArrowDown: containing,
+              },
+              actual: { list: listed.slice(0, 2).map((c) => c.trim()), enter: PARTY.code },
+            };
+          } finally {
+            await clean();
+          }
+        }),
+    ),
+    C(
       'help.f1-dialog',
       'T04',
       'read-only',

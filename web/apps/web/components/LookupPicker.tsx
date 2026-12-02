@@ -8,6 +8,7 @@ import {
   isCurrentAnswer,
   lookupEnterAction,
   lookupF1Opens,
+  rowForEnter,
 } from '../lib/lookupEnter';
 import { LOOKUP_HELP_QUERY, lookupHelp, type LookupHelp } from '../lib/lookupHelp';
 
@@ -321,6 +322,8 @@ export function LookupPicker({
         placeholder={placeholder || `search ${entity}… (F1)`}
         onChange={(e) => {
           picked.current = null;
+          // Typing starts a new list at its first row: an earlier arrow key no longer holds for it (B140).
+          explicit.current = false;
           setHelpError(null);
           onChange(e.target.value);
           search(e.target.value);
@@ -413,7 +416,14 @@ export function LookupPicker({
             setHi((h) => Math.max(h - 1, 0));
           } else if (e.key === 'Enter' && rows[hi]) {
             e.preventDefault();
-            pick(rows[hi]);
+            // B140: the code that was typed, when the operator has not moved off the list's first row.
+            const row = rowForEnter({
+              rows,
+              highlighted: hi,
+              explicit: explicit.current,
+              typed: String(value ?? ''),
+            });
+            pick(row ?? rows[hi]);
           } else if (e.key === 'Escape') {
             e.preventDefault();
             close();
