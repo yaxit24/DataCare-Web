@@ -4,18 +4,27 @@ import { useEffect, useRef, type KeyboardEvent } from 'react';
 import { useBusinessScope } from '../../../../components/BusinessScope';
 import { LookupPicker } from '../../../../components/LookupPicker';
 import { focusNext } from '../../../../components/focus';
+import {
+  MnemonicCaption,
+  mnemonicProps,
+  useReportMnemonics,
+} from '../../../../components/MnemonicCaption';
 import { PurchaseReportGrid } from './PurchaseReportGrid';
 import { usePurchaseReport } from './usePurchaseReport';
-import { ITEM_TYPES, PURCHASE_MODES, type PurchaseFilters, type PurchaseMode } from './types';
+import { ITEM_TYPES, PURCHASE_MODES, type PurchaseFilters } from './types';
 
 /**
  * Report → Purchase Rpt: the desktop RP_ALL form in its "Purchase Rpt" caption (MDI_FORM.cs:8911-8920,
  * RP_ALL.cs:6704-6707 shows PanelPurc). A dedicated static route so it takes precedence over the generic `[report]`
  * page, which cannot grow and cannot express the seven RP_ALL templates.
  *
- * Keyboard (RP_ALL.cs:7242-7265, 7291-7545): Enter moves From, To, lc Code, Book, Pr Code, Gr Code, Party, City,
- * Area and Item Type in tab order and runs from the last; F1 opens a lookup's help; Esc closes the form. The only
- * `button.primary` is Run; Print, Download PDF, Excel and CSV act only after a successful run.
+ * PanelPurc's seven buttons run their report on click, with no prompt (RP_ALL.cs:5021-5130, handlers :7946-8187,
+ * :9615-9683, :11204-11274, :12112-12213, :12536-12606; U106). The bottom panel is the form's &Print, &Cancel and
+ * E&xit (RP_ALL.cs:4284-4343): Cancel is CLEAR_DATA (:7208-7225, text boxes blank, combos kept), Exit closes.
+ *
+ * Keyboard (RP_ALL.cs:7242-7265, 7291-7562): Enter moves From, To, lc Code, Book, Pr Code, Gr Code, Party, City,
+ * Area and Item Type in tab order; Enter on Item Type tabs on to the first report button (:7562-7569); F1 opens a
+ * lookup's help; Esc closes the form; each button carries its caption's access key.
  */
 type LookupKey = 'lcCode' | 'coBook' | 'prCode' | 'grCode' | 'acCode';
 const LOOKUPS: ReadonlyArray<{
@@ -39,6 +48,8 @@ export default function PurchaseReportPage() {
   const r = usePurchaseReport(scope.lcCode);
   const { filters, setFilters, options, result, error, busy } = r;
   const panelRef = useRef<HTMLDivElement>(null);
+  // Alt + a caption's underlined letter clicks the next button with it after the focus, in tab order (U127).
+  useReportMnemonics(panelRef);
 
   // Esc closes the form (RP_ALL.cs:7257-7265) unless a lookup list is open: that list takes the Esc first.
   const back = useRef(router.back);
@@ -65,7 +76,7 @@ export default function PurchaseReportPage() {
     if (target instanceof HTMLButtonElement) return;
     e.preventDefault();
     if (target.id === fieldId('item-type')) {
-      void r.run();
+      panelRef.current?.querySelector<HTMLButtonElement>('[data-panel="purc"] button')?.focus();
       return;
     }
     focusNext(target, panelRef.current ?? undefined);
@@ -129,20 +140,6 @@ export default function PurchaseReportPage() {
       <div className="panel" ref={panelRef} onKeyDown={onEnter}>
         <div className="row">
           <div className="field">
-            <label htmlFor={fieldId('mode')}>Report</label>
-            <select
-              id={fieldId('mode')}
-              value={filters.mode}
-              onChange={(e) => setFilters({ mode: e.target.value as PurchaseMode })}
-            >
-              {PURCHASE_MODES.map((m) => (
-                <option key={m.value} value={m.value}>
-                  {m.label}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="field">
             <label htmlFor={fieldId('from')}>From</label>
             <input
               id={fieldId('from')}
@@ -183,33 +180,69 @@ export default function PurchaseReportPage() {
               ))}
             </select>
           </div>
-          <div className="field" style={{ alignSelf: 'end' }}>
-            <button type="button" className="primary" onClick={() => void r.run()} disabled={busy}>
-              {busy ? 'Running…' : 'Run'}
-            </button>
-          </div>
         </div>
-        {result && (
-          <div className="row" style={{ marginTop: 8 }}>
-            <button type="button" className="ghost" onClick={r.print} disabled={!r.ranQuery}>
-              Print
-            </button>
+        {/* PanelPurc (RP_ALL.cs:5021-5130): the seven buttons in tab order; a click runs that report. */}
+        <div className="row" data-panel="purc" style={{ marginTop: 10 }}>
+          {PURCHASE_MODES.map((m) => (
             <button
+              key={m.value}
               type="button"
               className="ghost"
-              onClick={() => void r.pdf()}
-              disabled={!r.ranQuery}
+              {...mnemonicProps(m.caption)}
+              aria-pressed={result?.mode === m.value}
+              disabled={busy}
+              onClick={() => void r.run(m.value)}
             >
-              Download PDF
+              <MnemonicCaption caption={m.caption} />
             </button>
-            <button type="button" className="ghost" onClick={r.excel} disabled={!r.ranQuery}>
-              Excel
-            </button>
-            <button type="button" className="ghost" onClick={r.csv} disabled={!r.ranQuery}>
-              CSV
-            </button>
-          </div>
-        )}
+          ))}
+        </div>
+        <div className="row" style={{ marginTop: 8 }}>
+          {/* The bottom panel's &Print, &Cancel and E&xit (RP_ALL.cs:4284-4343). */}
+          <button
+            type="button"
+            className="ghost"
+            {...mnemonicProps('&Print')}
+            onClick={r.print}
+            disabled={!r.ranQuery}
+          >
+            <u>P</u>rint
+          </button>
+          <button
+            type="button"
+            className="ghost"
+            {...mnemonicProps('&Cancel')}
+            onClick={() => {
+              r.clear();
+              document.getElementById(fieldId('from'))?.focus();
+            }}
+          >
+            <u>C</u>ancel
+          </button>
+          <button
+            type="button"
+            className="ghost"
+            {...mnemonicProps('E&xit')}
+            onClick={() => router.back()}
+          >
+            E<u>x</u>it
+          </button>
+          <span className="spacer" />
+          <button
+            type="button"
+            className="ghost"
+            onClick={() => void r.pdf()}
+            disabled={!r.ranQuery}
+          >
+            Download PDF
+          </button>
+          <button type="button" className="ghost" onClick={r.excel} disabled={!r.ranQuery}>
+            Excel
+          </button>
+          <button type="button" className="ghost" onClick={r.csv} disabled={!r.ranQuery}>
+            CSV
+          </button>
+        </div>
       </div>
 
       {error && (

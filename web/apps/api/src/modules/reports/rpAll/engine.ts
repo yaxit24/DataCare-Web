@@ -195,14 +195,19 @@ export function runLayout(layout: RpAllLayout, records: readonly RpAllRecord[]):
     if (firstChange !== -1 && (before === null || layout.groups.length > 0)) {
       closeFrom(firstChange);
       for (let depth = firstChange; depth < layout.groups.length; depth += 1) {
+        const level = layout.groups[depth]!;
+        const label = groupLabel(layout, depth, record);
         const group: RpAllGroup = {
           depth,
           key: path[depth]!,
-          label: groupLabel(layout, depth, record),
+          label,
           groupPath: path.slice(0, depth + 1),
           rowCount: 0,
-          subtotal: layout.groups[depth]!.subtotal,
+          subtotal: level.subtotal,
           totals: {},
+          ...(level.captionFromLabel
+            ? { caption: [label, level.subtotalCaption ?? ''].filter((s) => s !== '').join(' ') }
+            : {}),
         };
         groups.push(group);
         open.push({ group, records: [] });

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { assertGridAligned } from './gridAlignment.mjs';
 import { addDays, businessToday, dmy } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
 
@@ -882,10 +883,23 @@ export const orderReportRp = {
           'RP_ALL.cs:5792 {{((TextBoxBase)tCustName).MaxLength = 50;}}',
         );
         const captions = await page.locator('[data-panel="order"] button').allTextContents();
+        // U127: the caption shows without its & and with the access letter underlined (WinForms mnemonic).
         assert.deepEqual(
-          captions.map((caption) => caption.trimEnd()),
-          Object.values(BUTTONS).map((caption) => caption.trimEnd()),
+          captions.map((caption) => caption.trim()),
+          Object.values(BUTTONS).map((caption) => caption.replaceAll('&', '').trim()),
         );
+        assert.equal(
+          captions.some((caption) => caption.includes('&')),
+          false,
+          'no literal &',
+        );
+        assert.deepEqual(await page.locator('[data-panel="order"] button u').allTextContents(), [
+          'O',
+          'O',
+          'O',
+          'O',
+          'M',
+        ]);
       },
     ),
 
@@ -1755,6 +1769,26 @@ export const orderReportRp = {
     ),
 
     desiredCase(
+      'output.pdf',
+      'T16',
+      'output',
+      'G54: RP_ALL.cs:8413-8425 opens the Crystal preview of the order template; D8 prints the same content as a web PDF',
+      { download: 'PDF of the run result', right: 'Print' },
+      async ({ ctx, page }) => {
+        await withFixture(ctx, async () => {
+          await runMode(page, 'report');
+          const [download] = await Promise.all([
+            page.waitForEvent('download', { timeout: 60_000 }),
+            page.getByRole('button', { name: 'Download PDF', exact: true }).click(),
+          ]);
+          assert.equal(await download.failure(), null);
+          const chunks = [];
+          for await (const chunk of await download.createReadStream()) chunks.push(chunk);
+          assert.equal(Buffer.concat(chunks).subarray(0, 5).toString(), '%PDF-');
+        });
+      },
+    ),
+    desiredCase(
       'output.grid-export-print-match',
       'T16',
       'output',
@@ -1878,6 +1912,44 @@ export const orderReportRp = {
       },
     ),
 
+    desiredCase(
+      'keyboard.mnemonics',
+      'T17',
+      'read-only',
+      'U127: RP_ALL.cs:5360 {{btnOrdRpt.Text = "&Order Report";}}, :4290 {{BtnExit.Text = "E&xit";}}; WinForms ContainerControl.ProcessMnemonic clicks the first button with the letter after the active control in tab order, wrapping',
+      {
+        altO: 'Order Report from a selector, Order Advance from Order Report',
+        altM: 'Making Panding',
+        altX: 'Exit',
+      },
+      async ({ ctx, page }) => {
+        await withFixture(ctx, async () => {
+          const ran = () =>
+            page.waitForResponse(
+              (r) => new URL(r.url()).pathname === API_PATH && r.request().method() === 'GET',
+            );
+          await field(page, 'From').fill(FROM);
+          await field(page, 'To').fill(TO);
+          await field(page, 'Book').focus();
+          let response = ran();
+          await page.keyboard.press('Alt+o');
+          assert.equal(new URL((await response).url()).searchParams.get('mode'), 'report');
+          // From the Order Report button, the next "&O" button in tab order is Order Advance.
+          await panelButton(page, BUTTONS.report).focus();
+          response = ran();
+          await page.keyboard.press('Alt+o');
+          assert.equal(new URL((await response).url()).searchParams.get('mode'), 'advance');
+          response = ran();
+          await page.keyboard.press('Alt+m');
+          assert.equal(new URL((await response).url()).searchParams.get('mode'), 'pending');
+          // U126: the printed rows keep their cells under the headers at 1366x768.
+          await page.setViewportSize({ width: 1366, height: 768 });
+          await assertGridAligned(page);
+          await page.keyboard.press('Alt+x');
+          await page.waitForURL((url) => !url.pathname.startsWith('/reports/order-report'));
+        });
+      },
+    ),
     desiredCase(
       'keyboard.selector-run-flow',
       'T17',
