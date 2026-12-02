@@ -1,7 +1,8 @@
 'use client';
-import type { KeyboardEvent, KeyboardEventHandler } from 'react';
+import type { KeyboardEventHandler } from 'react';
 import { PartyPicker } from './LookupPicker';
 import { amountEnterStays, cashBankTyped } from '../lib/cashBankEntry';
+import { plainEnter } from '../lib/contraKeys';
 
 /**
  * The TR_CASH grid (MSG, TR_CASH.cs:1729-1830). A cash book shows Sr, AcCode, Ac Name, Amount, Kasar and Remark; a
@@ -39,10 +40,6 @@ export const mblank = (): MLine => ({
   chqPrintName: '',
   bankName: '',
 });
-
-/** Enter with no modifier: Ctrl/Cmd+Enter stays the app-wide save shortcut (KeyboardNav). */
-const bareEnter = (e: KeyboardEvent) =>
-  e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey;
 
 /** Move the cursor to the box with this aria-label and select its text, as a cursor arriving in a box does. */
 function goTo(label: string) {
@@ -126,7 +123,7 @@ export function CashBankGrid({
                   onChange={(e) => set(i, 'itDesc', cashBankTyped(e.target.value))}
                   // tItDesc_KeyDown (TR_CASH.cs:3757-3779): a bank book goes on to the Bank Name box under the grid.
                   onKeyDown={(e) => {
-                    if (!bank || !bareEnter(e)) return;
+                    if (!bank || !plainEnter(e)) return;
                     e.preventDefault();
                     goTo('Row bank name');
                   }}
@@ -162,7 +159,7 @@ export function CashBankGrid({
                   onChange={(e) => set(i, 'amount', e.target.value)}
                   // TEXT_ENTRY_KeyDown column 5 (TR_CASH.cs:2305-2310): Enter on an Amount of zero keeps the cursor in the cell.
                   onKeyDown={(e) => {
-                    if (bareEnter(e) && amountEnterStays(l.amount)) e.preventDefault();
+                    if (plainEnter(e) && amountEnterStays(l.amount)) e.preventDefault();
                   }}
                   style={{ width: 90, textAlign: 'right' }}
                 />
@@ -227,7 +224,7 @@ export function CashBankGrid({
               maxLength={50}
               onChange={(e) => set(activeIndex, 'bankName', cashBankTyped(e.target.value))}
               onKeyDown={(e) => {
-                if (!bareEnter(e)) return;
+                if (!plainEnter(e)) return;
                 e.preventDefault();
                 goTo('Row chq ac name');
               }}
@@ -242,7 +239,7 @@ export function CashBankGrid({
               maxLength={50}
               onChange={(e) => set(activeIndex, 'chqPrintName', cashBankTyped(e.target.value))}
               onKeyDown={(e) => {
-                if (!bareEnter(e)) return;
+                if (!plainEnter(e)) return;
                 e.preventDefault();
                 goTo(`Line ${activeIndex + 1} chq no`);
               }}
