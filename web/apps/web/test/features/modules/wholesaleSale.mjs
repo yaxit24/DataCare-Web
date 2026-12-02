@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { fiscalYearStart } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 
 /**
@@ -44,8 +45,7 @@ const C = (id, group, kind, source, run, extra = {}) => ({
   ...extra,
 });
 
-const now = new Date();
-const startYear = now.getMonth() + 1 >= 4 ? now.getFullYear() : now.getFullYear() - 1;
+const startYear = fiscalYearStart();
 const YEAR = `${startYear}-${startYear + 1}`;
 const OPEN_DAY = `${startYear}-04-05`;
 const DAY = `${startYear}-07-15`;

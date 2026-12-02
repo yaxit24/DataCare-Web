@@ -1,4 +1,5 @@
 import { round } from '@datacare/core';
+import { businessToday } from '../shared/businessClock.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import { type BookWorkflow, workflowPolicy } from '../shared/bookPolicy.js';
 import { seedDesktopAccountGroups, seedDesktopCompanyMasters } from './desktopTemplateMasters.js';
@@ -795,8 +796,11 @@ export async function provisionCompanyTx(
   const templatesOnly = opts?.templatesOnly === true;
   if (!coCode) throw new Error('coCode is required');
   const lcCode = opts?.lcCode ?? '01';
-  // The fiscal year the desktop would open: April-to-March around today.
-  const y = new Date().getFullYear();
+  // The fiscal year the desktop would open: April-to-March around today in the shop (the business clock, B37), not
+  // the server's day, which is still 31 March from 00:00 to 05:30 IST on 1 April.
+  const today = businessToday();
+  const y = Number(today.slice(0, 4));
+  const month = Number(today.slice(5, 7));
   /**
    * Does this company lack the row we are about to create?
    *
@@ -1013,7 +1017,7 @@ export async function provisionCompanyTx(
   // Likewise a fiscal year: businessScope.year() filters by company, and without a row every business
   // endpoint answers `scope-incomplete`.
   if (!templatesOnly && (await absent('YEAR_MAST', '"CO_CODE"=$2', coCode))) {
-    const startYear = new Date().getMonth() + 1 >= 4 ? y : y - 1;
+    const startYear = month >= 4 ? y : y - 1;
     await tx.$executeRawUnsafe(
       `INSERT INTO "YEAR_MAST"(tenant_id,"CO_CODE","CO_YEAR","OP_DATE","CL_DATE") VALUES ($1,$2,$3,$4,$5)`,
       tenantId,

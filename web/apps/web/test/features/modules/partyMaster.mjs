@@ -1,5 +1,6 @@
 import { masterPrintDocumentCase } from './masterPrintDocument.mjs';
 import assert from 'node:assert/strict';
+import { businessToday, dmy } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
 import { escLeavesWithNoFocus, SECOND_TENANT } from '../harness.mjs';
 
@@ -298,10 +299,8 @@ function answerQuestions(page, answer = true) {
   });
   return questions;
 }
-const today = () => {
-  const d = new Date();
-  return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
-};
+/** Today in the shop as the screen's dd/MM/yyyy Last Visit default shows it (fixtures/businessClock.mjs). */
+const today = () => dmy(businessToday());
 const FULL = {
   'Ac Name': 'e2ep ramesh shah',
   'Ac Group': GROUP.code,
