@@ -659,10 +659,26 @@ async function accountFamilyLifecycle(ctx, family, after) {
       ['differs', 'missing'].includes(v.status),
     );
     assert.deepEqual(
-      differing.map((v) => [v.coBook, v.vchNo, v.status]),
+      differing
+        // Other modules may alter orders in the shared company directly in the database (orderCancel.mjs
+        // refusal.rate-cut-advance-is-metal sets RCUT_FINE without re-posting), which the check rightly lists.
+        .filter((v) => family !== 'sales-order' || v.vchNo === vchNo)
+        .map((v) => [v.coBook, v.vchNo, v.status]),
       [[coBook, vchNo, 'differs']],
     );
-    assert.deepEqual(first.diffs, [{ table: 'AC_DATA', insert: 0, update: 1, delete: 0 }]);
+    if (family === 'sales-order')
+      assert.deepEqual(
+        differing
+          .find((v) => v.vchNo === vchNo)
+          ?.tables.map((t) => [
+            t.table,
+            t.onlyStored.length,
+            t.onlyExpected.length,
+            t.changed.length,
+          ]),
+        [['AC_DATA', 0, 0, 1]],
+      );
+    else assert.deepEqual(first.diffs, [{ table: 'AC_DATA', insert: 0, update: 1, delete: 0 }]);
     const row = page.locator(`tr[data-voucher="${coBook}/${vchNo}"]`);
     await row.getByText('Ledger: 0 missing, 0 extra, 1 changed (DR_AMT)').waitFor();
     if (!spec.applies) {
