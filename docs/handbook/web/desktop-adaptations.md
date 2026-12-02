@@ -207,6 +207,49 @@ Restore parents before children (the company backup's table order, `orderedCompa
 (`companyReset.db.test.ts`) runs this recovery for `AC_DATA` and reads image bytes back the same way. The archive itself is never edited;
 removing it needs `SET LOCAL app.allow_repair_purge = 'on'`.
 
+## Company provisioning: the Lite Estimate and Credit Note books (G201, WP-C1G)
+
+Desktop. A new company does not seed its books in code: `NewCompParmCreat` (`MS_YEAR.cs:1504`, called at `:1360`) deletes the
+company's `BOOK_DATA` and `BOOK_DETL` and copies every row of template company 01 (`:1563-1566`, or of the company the operator
+chose, `:1524-1527`). The one book the desktop adds by code is 346, in the Old Field upgrade script an operator runs from Data
+Refresh against an old database (`btnFildUpdate2_Click`, `MS_UPDATE.cs:23668`: Credit Note, `CRNOT`, in, type T, series `CR`,
+in use). The Lite template's enabled Sales-family books are 026 Gold Tax Invoice, 032 Estimate, 046 Sales Return,
+346 Credit Note, 020 Sales Order and 081 Order Cancel. Where a family has more than one in-use book the book help lists them by name
+(`CurBookHelp`, `DC_Main.cs:1489-1545`), which is the "Estimate, Gold Tax Invoice" on Sales and "Credit Note, Sales Return" on
+Sales Return the Win(2) lab saw; one book is taken without asking.
+
+Web. `seedCompany` gave a new company one book for each family (SL, SRT, SOR, ORC) and no Estimate (type M, no GST register row,
+`Ac_Tax.cs:92`) and no Credit Note (type T, the book a Sales Return carries GST in, `TR_SALE_RTN.cs:10017-10030`). It now also
+creates **032 Estimate** (`MIXSL`, `SALES`, out, type M) and **346 Credit Note** (`CRNOT`, `SALES RETURNE`, in, type T, series
+`CR`), with the installer template's other settings (item type All, in use, data type A, `RESET_BOOK`, `TRFR_BOOK`,
+`DATA_TRFR` and `WITH_MOBILE_ENTRY` `N`, `MENU_NAME` Sales / Sales Return, tables `SL_DATA` / `SL_DETL`). The Sales and Sales
+Return screens therefore ask a new company's operator which book to use, as the desktop does.
+
+- **Codes.** The two books use the desktop's codes, so a company has `032` and `346` next to the web's own `SL` and `SRT`. The web
+  books keep their codes, short names (`SL`, `SRT`, `SOR`, `SADJ`) and Order Cancel direction (`O`; the template's book 081 is `I`):
+  vouchers already carry them, and renaming them is the open "decision for the lead" of plan row G201, not made here. A voucher in
+  the new books carries the template's short name as `VCH_TYPE` (`MIXSL`, `CRNOT`).
+- **Slots.** The installer gives 032 the slots of 026 and 346 those of 046. The web gives them the layouts of its own Sales and
+  Sales Return books, which are the slots the web writers resolve: 032 slots 1 to 5 (sale, cash, round-off, order advance, discount;
+  the template's slot 3 is kasar javk, the web's `ROUNDOFF`, as in `SL`), 346 slots 1 to 3. The template's slots 6 to 8 of 032 (labour
+  income, cash purchase, scheme bonus) and 4 to 5 of 346 (kasar avak, discount) are read by no web writer of these families and are not
+  seeded. Every slot row names its book and carries the book's type, as `MS_BOOK.cs:2628-2671` writes them.
+- **Existing companies.** Provisioning only seeds an absent book, so a company provisioned before gets the books from the forward
+  migration `20261202140000_lite_estimate_credit_note_books` when the release is deployed, and from Provision Company (Admin) for a
+  company restored from an older backup. Where a company has the web's `SL` (and `SRT`) the migration adds 032 (and 346) at the same
+  location with the sibling's slots and data type, so a bill in the Estimate posts where the sales book posts and the same users see
+  it. It adds nothing where the code is already in use by any book or the name is already taken (any letter case; the Books master
+  refuses a second book of one name), so an operator's own estimate or credit note stands alone and a retired book stays retired.
+  Desktop-numbered companies have no `SL` or `SRT` and are never matched. A second run adds nothing. (The desktop adds 346 to an old
+  database only when the operator runs Data Refresh → Old Field; the web adds it for the companies it provisioned, next to their own
+  return book, because a company numbered like the desktop has it from its template. Data Refresh's Old Field is a separate item,
+  G48.)
+- **Provisioning and the migration differ in one case.** Provisioning writes the standard layout, as it does for every web book; the
+  migration copies the company's own `SL` / `SRT` slots and data type, which an operator may have changed.
+- **Not done.** The Sales form's credit-note grid opens the Sales Return on book 346 when the sale's book is type T and on 046
+  otherwise (`TR_SALE.cs:6541-6563`); the web's grid is not changed here. A new company's Credit Note book is type T, but the Sales
+  Return screen still reverses GST in every book until B211 is done (WP-T2).
+
 ## Data Backup restore
 
 Lite finish plan, bug B12 (30 November 2026, WP-C3). Desktop: `UT_BKP` keeps a Restore button that is never shown

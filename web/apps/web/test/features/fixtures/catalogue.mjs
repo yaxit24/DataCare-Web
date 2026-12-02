@@ -96,6 +96,13 @@ export async function seedCatalogue(stack, { password }) {
   await sql(
     `UPDATE "CO_SET" SET "TAX_ROF"=NULL,"LBR_ROF"=NULL,"ITM_RATE_ROF"=NULL,"CASH_LIMIT"=NULL,"LBR_TYPE"=NULL WHERE tenant_id=$1 AND "CO_CODE"='01'`,
   );
+  // G201 (WP-C1G): seedCompany provisions the Lite Estimate 032 and Credit Note 346 beside the web's SL and SRT. With them
+  // the Sales and Sales Return screens offer two books and select none, as CurBookHelp asks the desktop operator to choose
+  // (DC_Main.cs:1489-1545). The matrices were measured on the one SL and SRT book, so the fixture company keeps the two
+  // new books off; the books module switches them on around its own cases (provisioning.lite-sales-books).
+  await sql(
+    `UPDATE "BOOK_DATA" SET "CUR_USE"='N' WHERE tenant_id=$1 AND "CO_CODE"='01' AND "CO_BOOK" IN ('032','346')`,
+  );
 
   // F06: a historic year next to the current one, so year scoping is exercised.
   await sql(
