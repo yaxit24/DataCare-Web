@@ -10,6 +10,7 @@ import { createSale, deleteSale, editSale, getSale } from '../../src/modules/sal
 import { createLabourInvoice, deleteLabourInvoice } from '../../src/modules/sales/labourInvoice.js';
 import { createSaleReturn } from '../../src/modules/sales/salesReturn.js';
 import { createSalesOrder } from '../../src/modules/sales/salesOrder.js';
+import { applyLastDayLock } from '../../src/modules/shared/lastDayLock.js';
 import { createStockIn, deleteStockIn } from '../../src/modules/stock/stockInout.js';
 import { formatVoucherNo } from '../../src/modules/vouchers/numbering.js';
 import { assertIsolatedTestDatabase } from './isolatedDatabase.js';
@@ -552,5 +553,66 @@ export function businessClockSuite(tenant: string, processZone: string): void {
         expect(await family.deleteStamp(no)).toEqual({ d: SAVE_DAY, t: LATER_STAMP });
       },
     );
+
+    // 00:22 IST on Monday 2 June 2025 (18:52 UTC on Sunday 1 June). A day long past, so the database's own clock
+    // (current_date - 1, what the lock read before) can never produce the expected 1 June by chance.
+    const OPEN_AT = new Date('2025-06-01T18:52:00.000Z');
+
+    it("company open locks yesterday in the shop (MS_OPNCOMP.cs:1505), not the database's yesterday", async () => {
+      const [before] = await query(
+        `SELECT "LAST_DAY_LOCK" f,"LOCK_DATE" d FROM "CO_SET" WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+        tenant,
+      );
+      await exec(
+        `UPDATE "CO_SET" SET "LAST_DAY_LOCK"='Y',"LOCK_DATE"=NULL WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+      );
+      try {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        at(OPEN_AT);
+        expect(await applyLastDayLock(runtime, tenant, CO)).toEqual({
+          applied: true,
+          lockDate: '2025-06-01',
+        });
+        vi.useRealTimers();
+        const [row] = await query(
+          `SELECT "LOCK_DATE"::text AS d FROM "CO_SET" WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+          tenant,
+        );
+        expect(row).toEqual({ d: '2025-06-01' });
+      } finally {
+        vi.useRealTimers();
+        await exec(
+          `UPDATE "CO_SET" SET "LAST_DAY_LOCK"=$2,"LOCK_DATE"=$3 WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+          before?.f ?? null,
+          before?.d ?? null,
+        );
+      }
+    });
+
+    it('a company provisioned at 00:22 IST on 1 April opens the new fiscal year (seedCompany)', async () => {
+      // A company of its own: the suite's company already has its year.
+      const fresh = `${tenant}-fy`;
+      const clear = async () => {
+        for (const table of await tenantTables(owner))
+          await owner.$executeRawUnsafe(`DELETE FROM "${table}" WHERE tenant_id=$1`, fresh);
+      };
+      await clear();
+      try {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        at(new Date('2027-03-31T18:52:00.000Z')); // 00:22 IST on 1 April 2027; UTC is still 31 March
+        await seedCompany(runtime, fresh, CO, { coName: 'Clock Year', lcCode: LC });
+        vi.useRealTimers();
+        const years = await withTenant(owner, fresh, (tx: any) =>
+          tx.$queryRawUnsafe(
+            `SELECT "CO_YEAR" y,"OP_DATE"::date::text op,"CL_DATE"::date::text cl FROM "YEAR_MAST" WHERE tenant_id=$1`,
+            fresh,
+          ),
+        );
+        expect(years).toEqual([{ y: '2027-2028', op: '2027-04-01', cl: '2028-03-31' }]);
+      } finally {
+        vi.useRealTimers();
+        await clear();
+      }
+    });
   });
 }
