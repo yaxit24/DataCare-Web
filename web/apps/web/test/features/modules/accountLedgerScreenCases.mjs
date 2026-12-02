@@ -496,20 +496,23 @@ export const screenCases = [
       }),
   ),
   C(
-    'zoom.fine-jv-and-no-target',
+    'zoom.fine-jv-bank-rec-and-no-target',
     'T05',
     'read-only',
-    'RP_LEDR.cs:10788 FINE JV -> TR_CONTRA (the screen reads ?vch=&book=); a family whose web screen cannot open a voucher yet (Bank Rec, :10760) opens nothing (G51, G110)',
+    'RP_LEDR.cs:10788 FINE JV -> TR_CONTRA (the screen reads ?vch=&book=); :10760 BANK REC -> TR_CASH, which the web opens as Bank Received, the receipt screen with ?mode=BANK (G110); a family whose web screen cannot open a voucher yet (Sales Order, :10667) opens nothing (G51, G110)',
     async (ctx) =>
       withCase(ctx, async () => {
         await seedAccount(ctx, 'Z100', 'ZZ ALPHA');
         const books = await ctx.owner.$queryRawUnsafe(
           `SELECT "MAIN_BOOK" AS main, min("CO_BOOK") AS book FROM "BOOK_DATA"
-              WHERE tenant_id=$1 AND "MAIN_BOOK" IN ('FINE JV','BANK REC') GROUP BY "MAIN_BOOK"`,
+              WHERE tenant_id=$1 AND "MAIN_BOOK" IN ('FINE JV','BANK REC','SALES ORDER') GROUP BY "MAIN_BOOK"`,
           ctx.tenantId,
         );
         const bookOf = (main) => books.find((b) => b.main === main)?.book;
-        assert.ok(bookOf('FINE JV') && bookOf('BANK REC'), 'the seeded company has both books');
+        assert.ok(
+          bookOf('FINE JV') && bookOf('BANK REC') && bookOf('SALES ORDER'),
+          'the seeded company has the three books',
+        );
         await seedLeg(ctx, 'Z100', {
           vchNo: 'Z0021',
           date: '2024-04-02',
@@ -524,26 +527,47 @@ export const screenCases = [
           bookName: 'BANK REC',
           cr: 6,
         });
+        await seedLeg(ctx, 'Z100', {
+          vchNo: 'Z0023',
+          date: '2024-04-04',
+          book: bookOf('SALES ORDER'),
+          bookName: 'SALES ORDER',
+          cr: 7,
+        });
         const { page } = await ctx.session();
+        const row = (vch) =>
+          page.locator('[data-testid="ledger-detail-grid"] tbody tr', { hasText: vch });
         await openDrill(page, 'detail', 'Z100');
-        // Bank Rec: no target, so nothing opens and no error is shown.
-        await page
-          .locator('[data-testid="ledger-detail-grid"] tbody tr', { hasText: 'Z0022' })
-          .dblclick();
+        // Sales Order: no target, so nothing opens and no error is shown.
+        await row('Z0023').dblclick();
         await page.waitForTimeout(400);
         assert.match(page.url(), /\/reports\/account-ledger/);
         assert.equal(await page.getByTestId('ledger-error').count(), 0);
         // Fine Jv keeps its own address names.
-        await page
-          .locator('[data-testid="ledger-detail-grid"] tbody tr', { hasText: 'Z0021' })
-          .dblclick();
+        await row('Z0021').dblclick();
         await page.waitForURL(/\/txn\/fine-jv\?/);
-        const url = new URL(page.url());
-        assert.equal(url.searchParams.get('vch'), 'Z0021');
-        assert.equal(url.searchParams.get('book'), bookOf('FINE JV'));
+        const fine = new URL(page.url());
+        assert.equal(fine.searchParams.get('vch'), 'Z0021');
+        assert.equal(fine.searchParams.get('book'), bookOf('FINE JV'));
+        // Bank Rec opens Bank Received: the receipt screen in bank mode, on the row's book and number.
+        await openDrill(page, 'detail', 'Z100');
+        await row('Z0022').dblclick();
+        await page.waitForURL(/\/txn\/receipt\?/);
+        const bank = new URL(page.url());
+        assert.deepEqual(
+          [
+            bank.searchParams.get('mode'),
+            bank.searchParams.get('vchNo'),
+            bank.searchParams.get('coBook'),
+          ],
+          ['BANK', 'Z0022', bookOf('BANK REC')],
+        );
         return {
-          observation: 'Fine Jv opens on ?vch=&book=; Bank Rec opens nothing',
-          expected: { path: '/txn/fine-jv', vch: 'Z0021' },
+          observation: `Sales Order opens nothing; Fine Jv opens ${fine.pathname}${fine.search}; Bank Rec opens ${bank.pathname}${bank.search}`,
+          expected: {
+            fineJv: '/txn/fine-jv?vch=Z0021',
+            bankRec: '/txn/receipt?mode=BANK&vchNo=Z0022',
+          },
         };
       }),
   ),

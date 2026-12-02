@@ -9,11 +9,12 @@ import type { ZoomTarget } from './voucherZoom.js';
  * for in Lite.
  *
  * The answer is the web screen and the address that opens the voucher. A screen can open a voucher from the address
- * only if it reads `?vchNo=&coBook=` (lib/voucherZoom.ts `useVoucherZoom`; Sales has its own effect, txn/sales/page.tsx
- * :515-524) or, for Fine Jv, `?vch=&book=` (txn/fine-jv/page.tsx:163-171). The families below are the desktop ones whose
- * web screen does today. The other RP_LEDR families (Cash/Bank, Contra, Wh Sales, Sales Order, Karigar, Dhiran, Loan,
- * Membership, ...) answer no target and the row opens nothing, until their screens read the address: each then adds one
- * line here and its path to LEDGER_ZOOM_SCREENS (plan item G110).
+ * only if it reads `?vchNo=&coBook=` (lib/voucherZoom.ts `useVoucherZoom`, or the `zoom` option of the voucher number
+ * keys, components/VoucherNumberKeys.tsx; Sales has its own effect, txn/sales/page.tsx :515-524) or, for Fine Jv,
+ * `?vch=&book=` (txn/fine-jv/page.tsx:163-171). The families below are the desktop ones whose web screen does today.
+ * The other RP_LEDR families (Sales Order, Wh Rtn, Karigar, Dhiran, Loan, Membership, Tour Sales, ...) answer no target
+ * and the row opens nothing, until their screens read the address: each then adds one line here and its path to
+ * LEDGER_ZOOM_SCREENS (plan item G110).
  */
 export const LEDGER_ZOOM_TARGETS: Readonly<Record<string, ZoomTarget>> = {
   // :10674-10690 (TR_SALE; TR_SALE_HM is Hallmark Sale, which has no zoom address yet)
@@ -34,6 +35,24 @@ export const LEDGER_ZOOM_TARGETS: Readonly<Record<string, ZoomTarget>> = {
   },
   // :10931-10936 (TR_TAG_CAN in its transfer mode)
   'TAG TRFR': { path: '/txn/tag-transfer', query: {}, form: 'Inventory/Tag Transfer' },
+  // :10746-10773: the four TR_CASH books. Bank Received and Bank Payment are the receipt and payment screens in bank
+  // mode (lib/financeBooks.ts, MDI_FORM.cs:8052-8099); each screen's right covers both of its menus (formCatalog).
+  'CASH REC': { path: '/txn/receipt', query: {}, form: 'Cash / Bank/Receipt' },
+  'CASH PAY': { path: '/txn/payment', query: {}, form: 'Cash / Bank/Payment' },
+  'BANK REC': { path: '/txn/receipt', query: { mode: 'BANK' }, form: 'Cash / Bank/Receipt' },
+  'BANK PAY': { path: '/txn/payment', query: { mode: 'BANK' }, form: 'Cash / Bank/Payment' },
+  // The receipt and payment books a new web company gets (seedCompany RCT / PAY) are TR_CASH books under the MAIN_BOOK
+  // names RECEIPT / PAYMENT (lib/financeBooks.ts), so their rows open the same screens.
+  RECEIPT: { path: '/txn/receipt', query: {}, form: 'Cash / Bank/Receipt' },
+  PAYMENT: { path: '/txn/payment', query: {}, form: 'Cash / Bank/Payment' },
+  // :10781-10787
+  CONTRA: { path: '/txn/contra', query: {}, form: 'Cash / Bank/Contra' },
+  // :10774-10780: TR_WH_SALE opens both; the web serves the two scopes on their own pages and rights (Rate Cut is
+  // Ctrl+F6, MDI_FORM.cs:16107-16121).
+  'WH SALES': { path: '/txn/wholesale-sale', query: {}, form: 'Sales/Wholesale Sale' },
+  'RATE CUT': { path: '/txn/rate-cut', query: {}, form: 'Cash / Bank/Rate Cut (price fixing)' },
+  // :10809-10815 (TR_SL_ORD_ADJ)
+  'ORDER CANCEL': { path: '/txn/order-cancel', query: {}, form: 'Sales/Order Cancel' },
 };
 
 /** The web screens that read a zoom address; a target outside this list would open an empty form. */
@@ -45,4 +64,10 @@ export const LEDGER_ZOOM_SCREENS: readonly string[] = [
   '/txn/purchase-hm',
   '/txn/fine-jv',
   '/txn/tag-transfer',
+  '/txn/receipt',
+  '/txn/payment',
+  '/txn/contra',
+  '/txn/wholesale-sale',
+  '/txn/rate-cut',
+  '/txn/order-cancel',
 ];
