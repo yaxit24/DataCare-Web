@@ -1,0 +1,346 @@
+import assert from 'node:assert/strict';
+import {
+  BOOK,
+  C,
+  label,
+  focusedName,
+  enterTo,
+  typeAccount,
+  openContra,
+  fillRow,
+  save,
+  enter,
+  loadFromList,
+  contraRows,
+  legs,
+} from './contraEntryShared.mjs';
+import { clockAfter, clockGap, shopClock, shownClock, storedStamps } from './contraClockChecks.mjs';
+
+/**
+ * The keys and header boxes of TR_CONTRA that the Win(2) desktop side-by-side run found different on the web (U212,
+ * U214, U216, U217). Appended to the module after every earlier case, so the voucher numbers they used stay what they
+ * were.
+ */
+export const keyCases = [
+  C(
+    'keyboard.enter-only-entry',
+    'T17',
+    'mutation',
+    'TR_CONTRA.cs:3247-3281 (mVchDate_KeyDown): Enter in the date enters grid row 1, column 1 (Cr/Dr), and a date SetDate refuses keeps the cursor; :2032-2075 Enter walks Cr/Dr, AcCode, Ac Name, It Desc and the amount, and the last amount adds the next row at its AcCode; :1126-1143 Day and Time (TabIndex 1132, 1133) are never a stop; :2974-2991 Esc goes to Employee. A whole voucher is typed with Enter only. At 1366x768.',
+    async (ctx) => {
+      const { page } = await ctx.session();
+      await page.setViewportSize({ width: 1366, height: 768 });
+      await openContra(page);
+      await label(page, 'Voucher No').focus();
+      // An empty Vch No is the new-entry state: Enter moves on to the date (N172, as DISPLAY_DATA does).
+      await enterTo(page, 'Voucher date');
+      // A date the box cannot read keeps the cursor in it (DC_Main.SetDate sets RongDate, TR_CONTRA.cs:3267-3269).
+      const date = await label(page, 'Voucher date').inputValue();
+      await label(page, 'Voucher date').fill('');
+      await page.keyboard.press('Enter');
+      assert.equal(await focusedName(page), 'Voucher date', 'no date, no move');
+      await label(page, 'Voucher date').fill(date);
+      // U212: a good date enters grid row 1, column 1 (Cr/Dr); Day, Time and Employee are not on the way.
+      await enterTo(page, 'Dr/Cr row 1');
+      assert.equal(
+        await label(page, 'Dr/Cr row 1').isEnabled(),
+        true,
+        'row 1 side is the operator',
+      );
+      assert.equal(
+        await label(page, 'Dr/Cr row 2').isEditable(),
+        false,
+        'later sides are read-only',
+      );
+      for (const box of ['Day', 'Time']) {
+        assert.equal(await label(page, box).isEditable(), false, `${box} is read-only`);
+        assert.equal(
+          await label(page, box).getAttribute('tabindex'),
+          '-1',
+          `${box} takes no cursor`,
+        );
+      }
+      // The header runs Vch Date, Time, Day left to right, as mVchDate, mTime and mDay do (x 297, 378, 458).
+      const across = [];
+      for (const box of ['Voucher date', 'Time', 'Day'])
+        across.push((await label(page, box).boundingBox()).x);
+      assert.deepEqual(
+        across,
+        [...across].sort((a, b) => a - b),
+        `Vch Date, Time and Day run left to right: ${across}`,
+      );
+      await enterTo(page, 'Account row 1');
+      await typeAccount(page, 1, 'BANK');
+      await enterTo(page, 'Name row 1');
+      assert.equal(await label(page, 'Account row 1').inputValue(), 'BANK');
+      await enterTo(page, 'Narration row 1');
+      await page.keyboard.type('enter only');
+      await enterTo(page, 'Amount row 1');
+      await page.keyboard.type('2500');
+      // Row 1 is DR, so its amount is the DrAmt cell and Enter goes on to row 2's account (:2055).
+      await enterTo(page, 'Account row 2');
+      await typeAccount(page, 2, 'CASH');
+      await enterTo(page, 'Name row 2');
+      assert.equal(await label(page, 'Account row 2').inputValue(), 'CASH');
+      await enterTo(page, 'Narration row 2');
+      await enterTo(page, 'Amount row 2');
+      await page.keyboard.type('2500');
+      // The last amount adds row 3, and the cursor starts at its AcCode.
+      await enterTo(page, 'Account row 3');
+      // Esc commits the cell and goes to Employee (:2978-2991).
+      await page.keyboard.press('Escape');
+      await page.waitForFunction(
+        () => document.activeElement?.getAttribute('aria-label') === 'Employee',
+      );
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+      );
+      assert.equal(overflow, false, 'no horizontal overflow at 1366x768');
+      await ctx.shot(page, 'enter-only');
+      const response = await save(page);
+      assert.equal(response.status(), 201, await response.text());
+      const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+      const rows = await contraRows(ctx, vchNo);
+      assert.deepEqual(
+        rows.map((r) => [r.sr, r.ldr, r.crdr, r.ac, r.ld, r.dr, r.cr]),
+        [
+          [1, '0', 'CR', 'CASH', 'BANK', 0, 2500],
+          [2, '1', 'DR', 'BANK', 'CASH', 2500, 0],
+        ],
+        JSON.stringify(rows),
+      );
+      const typed = await ctx.rows(
+        `SELECT DISTINCT "IT_DESC" d FROM "CONTRA_DATA"
+          WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3 AND coalesce("IT_DESC",'')<>''`,
+        BOOK,
+        vchNo,
+      );
+      assert.deepEqual(
+        typed.map((r) => r.d),
+        ['ENTER ONLY'],
+        'the narration typed on the way is held in capitals',
+      );
+      const posted = await legs(ctx, vchNo);
+      assert.equal(posted.length, 2, JSON.stringify(posted));
+      return {
+        observation: `voucher ${vchNo}: Vch No Enter, date Enter -> Cr/Dr row 1 -> AcCode BANK -> Ac Name -> It Desc -> DrAmt 2500 -> AcCode CASH -> Ac Name -> It Desc -> CrAmt 2500 -> row 3; Esc -> Employee; saved with the mouse only for Save`,
+        expected:
+          'the desktop Enter chain of TR_CONTRA fills a balanced voucher; an unreadable date holds the cursor; Esc lands in Employee',
+        database: { rows, typed },
+        downstream: { legs: posted },
+      };
+    },
+  ),
+  C(
+    'entry.no-red-text-until-an-amount-exists',
+    'T01',
+    'read-only',
+    'TR_CONTRA.cs:2692-2697: the totals are compared on Save only ("You Cant Save This Voucher Becouse Cr Value and Dr Value is not same...."); an empty form and the form after a save show nothing. The web keeps its "Dr must equal Cr" chip for a one-sided grid (U217). At 1366x768.',
+    async (ctx) => {
+      const { page } = await ctx.session();
+      await page.setViewportSize({ width: 1366, height: 768 });
+      const chip = page.getByText('Dr must equal Cr', { exact: true });
+      const balanced = page.getByText('Balanced ✓', { exact: true });
+      // Everything red inside the form: the chip is the only thing there that can be.
+      const red = page.locator('form .msg.err');
+      const clean = async (when) => {
+        assert.equal(await chip.count(), 0, `${when}: no "Dr must equal Cr"`);
+        assert.equal(await balanced.count(), 0, `${when}: nothing to call balanced`);
+        assert.equal(await red.count(), 0, `${when}: no red text`);
+      };
+      await openContra(page);
+      await clean('a fresh Contra');
+      assert.equal((await page.locator('[aria-label="Total CrAmt"]').innerText()).trim(), '0.00');
+      assert.equal((await page.locator('[aria-label="Total DrAmt"]').innerText()).trim(), '0.00');
+      await ctx.shot(page, 'fresh');
+      // One side only: the chip is the web's early warning, and it is red.
+      await fillRow(page, 1, { crdr: 'DR', account: 'BANK', amount: 640 });
+      await chip.waitFor();
+      assert.equal(await red.count(), 1);
+      await fillRow(page, 2, { crdr: 'CR', account: 'CASH', amount: 640 });
+      await balanced.waitFor();
+      assert.equal(await chip.count(), 0);
+      assert.equal(await red.count(), 0);
+      // After the save the grid is blank again.
+      const response = await save(page);
+      assert.equal(response.status(), 201, await response.text());
+      await page.locator('button[data-save-mnemonic]:enabled').waitFor();
+      await page.getByText('Contra posted', { exact: false }).first().waitFor();
+      await clean('the screen after a save');
+      await ctx.shot(page, 'after-save');
+      // Typing an amount brings the chip back; Cancel clears the grid and the chip with it.
+      await fillRow(page, 1, { crdr: 'DR', account: 'BANK', amount: 5 });
+      await chip.waitFor();
+      await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+      await page.getByRole('button', { name: 'Save Contra', exact: true }).waitFor();
+      assert.equal(await label(page, 'Amount row 1').inputValue(), '');
+      await clean('the screen after Cancel');
+      return {
+        observation:
+          'fresh, after a save and after Cancel the form shows no chip and no red text; Dr 640 alone shows "Dr must equal Cr"; Dr 640 against Cr 640 shows "Balanced ✓"',
+        expected: 'the chip appears only while an amount exists',
+      };
+    },
+  ),
+  C(
+    'keyboard.step-buttons',
+    'T17',
+    'read-only',
+    'TR_CONTRA.cs:1231-1254 puts < and > at the left of the bottom bar; BtnFirst_Click and BtnLast_Click (:3283-3342) open the previous and the next saved voucher, > on the last voucher shows the new number and again says "Last Record..."; tVchNo_KeyDown (:3227-3234) calls the same handlers for Down and Up, and each leaves the cursor in Vch No (:3283-3342, tVchNo.Focus()) (U214). At 1366x768.',
+    async (ctx) => {
+      const { page } = await ctx.session();
+      await page.setViewportSize({ width: 1366, height: 768 });
+      const first = await enter(page, [
+        { crdr: 'DR', account: 'BANK', amount: 21 },
+        { crdr: 'CR', account: 'CASH', amount: 21 },
+      ]);
+      const second = await enter(page, [
+        { crdr: 'DR', account: 'BANK', amount: 22 },
+        { crdr: 'CR', account: 'CASH', amount: 22 },
+      ]);
+      await openContra(page);
+      const previous = page.getByRole('button', { name: 'Previous voucher', exact: true });
+      const next = page.getByRole('button', { name: 'Next voucher', exact: true });
+      assert.equal((await previous.innerText()).trim(), '<');
+      assert.equal((await next.innerText()).trim(), '>');
+      // At the left of the bar, ahead of + Add line.
+      const bar = page.locator('form .toolbar').last();
+      assert.deepEqual(
+        (await bar.getByRole('button').allInnerTexts()).slice(0, 3).map((t) => t.trim()),
+        ['<', '>', '+ Add line'],
+      );
+      const loaded = (vchNo) =>
+        page.getByRole('button', { name: `Update #${vchNo}`, exact: true }).waitFor();
+      const note = page.getByTestId('voucher-number-note');
+      // A new entry is the last record already.
+      await next.click();
+      await note.getByText('Last Record...', { exact: true }).waitFor();
+      assert.equal(await focusedName(page), 'Voucher No', 'the cursor is left in Vch No');
+      await previous.click();
+      await loaded(second);
+      assert.equal(await note.count(), 0, 'a step clears the note');
+      assert.equal(await focusedName(page), 'Voucher No');
+      await previous.click();
+      await loaded(first);
+      await next.click();
+      await loaded(second);
+      assert.equal(await label(page, 'Amount row 1').inputValue(), '22');
+      // > on the last voucher goes to the new number, and again says "Last Record...".
+      await next.click();
+      await page.getByRole('button', { name: 'Save Contra', exact: true }).waitFor();
+      assert.equal(await label(page, 'Voucher No').inputValue(), '');
+      assert.equal(await label(page, 'Amount row 1').inputValue(), '');
+      await next.click();
+      await note.getByText('Last Record...', { exact: true }).waitFor();
+      assert.equal(await focusedName(page), 'Voucher No');
+      await ctx.shot(page, 'step-buttons');
+      return {
+        observation: `< to ${second}, < to ${first}, > to ${second}, > to the new number, > again "Last Record..."`,
+        expected: 'the buttons walk the saved vouchers as Down and Up do',
+      };
+    },
+  ),
+  C(
+    'keyboard.ctrl-enter-still-submits',
+    'T17',
+    'mutation',
+    'The shell saves a form on Ctrl+Enter and Cmd+Enter from any control (KeyboardNav). The keys of TR_CONTRA that move the cursor on Enter (mVchDate_KeyDown :3247-3281; the grid :2032-2075) take only a plain Enter, so the chord still saves from the date, the Cr/Dr cell and an amount cell (U212, review of PR 391). At 1366x768.',
+    async (ctx) => {
+      const { page } = await ctx.session();
+      await page.setViewportSize({ width: 1366, height: 768 });
+      const saved = [];
+      for (const [from, chord, amount] of [
+        ['Voucher date', 'Control+Enter', 31],
+        ['Dr/Cr row 1', 'Meta+Enter', 32],
+        ['Amount row 1', 'Control+Enter', 33],
+      ]) {
+        await openContra(page);
+        await fillRow(page, 1, { crdr: 'DR', account: 'BANK', amount });
+        await fillRow(page, 2, { crdr: 'CR', account: 'CASH', amount });
+        await label(page, from).focus();
+        assert.equal(await focusedName(page), from, `the cursor starts in ${from}`);
+        const [response] = await Promise.all([
+          page.waitForResponse(
+            (r) => new URL(r.url()).pathname === '/api/contra' && r.request().method() === 'POST',
+          ),
+          page.keyboard.press(chord),
+        ]);
+        assert.equal(response.status(), 201, `${chord} in ${from}: ${await response.text()}`);
+        saved.push({
+          from,
+          chord,
+          amount,
+          vchNo: String((await response.json()).vchNo).padStart(5, '0'),
+        });
+      }
+      const rows = {};
+      for (const { vchNo, amount, from } of saved) {
+        rows[vchNo] = await contraRows(ctx, vchNo);
+        assert.deepEqual(
+          rows[vchNo].map((r) => [r.crdr, r.ac, r.dr, r.cr]),
+          [
+            ['CR', 'CASH', 0, amount],
+            ['DR', 'BANK', amount, 0],
+          ],
+          `${from}: ${JSON.stringify(rows[vchNo])}`,
+        );
+      }
+      return {
+        observation: saved
+          .map((s) => `${s.chord} in ${s.from} saved voucher ${s.vchNo}`)
+          .join('; '),
+        expected: 'Ctrl+Enter and Cmd+Enter save from the date, the Cr/Dr cell and an amount cell',
+        database: { rows },
+        downstream: { legs: await legs(ctx, saved[2].vchNo) },
+      };
+    },
+  ),
+  C(
+    'entry.time-box-is-the-stored-clock',
+    'T01',
+    'mutation',
+    'TR_CONTRA.cs:2367-2368 CLEAR_DATA gives mTime the clock of Now as HH:mm:ss; :2800-2801 and :2868-2869 write VCH_TIME = mVchDate + " " + mTime on every row, and the ledger legs copy it (Ac_Ledr.cs:64), so the clock the header shows when the form opens is the clock stored; :2447-2449 a reopened voucher shows its saved clock and an edit writes it back (U216, review of PR 391). At 1366x768.',
+    async (ctx) => {
+      const { page } = await ctx.session();
+      await page.setViewportSize({ width: 1366, height: 768 });
+      await openContra(page);
+      const time = label(page, 'Time');
+      const shown = await shownClock(page);
+      assert.ok(
+        clockGap(shown, await shopClock(ctx)) <= 60,
+        `Time shows the shop's clock now: ${shown}`,
+      );
+      const date = await label(page, 'Voucher date').inputValue();
+      await fillRow(page, 1, { crdr: 'DR', account: 'BANK', amount: 41 });
+      await fillRow(page, 2, { crdr: 'CR', account: 'CASH', amount: 41 });
+      // The save comes well after the form opened, so a clock taken at the save would differ from the one shown.
+      await page.waitForTimeout(2_200);
+      const response = await save(page);
+      assert.equal(response.status(), 201, await response.text());
+      const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+      const stamps = await storedStamps(ctx, BOOK, vchNo);
+      assert.deepEqual(stamps, { source: [`${date} ${shown}`], ledger: [`${date} ${shown}`] });
+      // The blank form that follows asks again: the next voucher has a clock of its own.
+      const next = await clockAfter(page, shown);
+      assert.ok(clockGap(next, shown) >= 2, `a new clock for the next voucher: ${shown}, ${next}`);
+      // Reopened, the voucher shows the clock it was saved with.
+      await openContra(page);
+      await loadFromList(page, vchNo);
+      assert.equal(await time.inputValue(), shown, 'the reopened voucher shows its saved clock');
+      // An edit keeps that clock: the page names none, and the stored one stays.
+      await label(page, 'Narration row 1').fill('clock kept');
+      const edited = await save(page, `Update #${vchNo}`);
+      assert.equal(edited.status(), 200, await edited.text());
+      assert.deepEqual(await storedStamps(ctx, BOOK, vchNo), stamps, 'an edit keeps the clock');
+      assert.equal(await time.inputValue(), shown);
+      await ctx.shot(page, 'saved-clock');
+      return {
+        observation: `Time ${shown} on open; voucher ${vchNo} saved 2 s or more later with VCH_TIME and ENTRY_TIME ${date} ${shown}; the next blank voucher showed ${next}; reopened it showed ${shown}; an edit kept it`,
+        expected:
+          'the clock the header shows is the clock the voucher stores, and a reopened voucher shows it',
+        database: { stamps },
+        downstream: { reopened: shown, afterEdit: await storedStamps(ctx, BOOK, vchNo) },
+      };
+    },
+  ),
+];

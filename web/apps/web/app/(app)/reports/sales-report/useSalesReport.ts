@@ -1,15 +1,17 @@
 'use client';
 import { useCallback, useRef, useState } from 'react';
-import { ApiError, get, getDownload } from '../../../../lib/api';
+import { ApiError, downloadPdf, get, getDownload } from '../../../../lib/api';
 import { todayLocal } from '../../../../lib/localDate';
 import type { SalesFilters, SalesReportMode, SalesResult } from './types';
 
-/** The answers to the two desktop Yes/No prompts (RP_ALL.cs:7584, :11749). */
+/** The answers to the desktop Yes/No prompts (RP_ALL.cs:7584, :9053, :11009, :11749). */
 export interface SalesAnswers {
   /** "Sales Return (Creditnote) Report" answered Yes. */
   returns?: boolean;
   /** "Only Item Sales With Order" answered Yes. */
   orderOnly?: boolean;
+  /** "Wh Sales Bill Print" answered Yes (Wh Summ). */
+  billPrint?: boolean;
 }
 
 /** Employ items are `EMP_CODE-EMP_NAME` (RP_ALL.cs:7148); the web sends the whole code, not Mid(text,1,3) (inventory 6.3). */
@@ -51,6 +53,7 @@ export function salesQuery(
   set('empCode', employeeCode(filters.employ, employees));
   if (answers.returns) query.set('returns', 'yes');
   if (answers.orderOnly) query.set('orderOnly', 'yes');
+  if (answers.billPrint) query.set('billPrint', 'yes');
   return query.toString();
 }
 
@@ -119,11 +122,17 @@ export function useSalesReport(lcCode: string, employees: readonly string[]) {
     [execute, filters, lcCode, employees],
   );
 
-  /** Cancel (BtnCancel): the boxes go back to blank, the grid is dropped. */
+  /**
+   * Cancel (BtnCancel → CLEAR_DATA, RP_ALL.cs:7208-7225): the text boxes go blank and the date masks back to MMask, so
+   * From and To are blank too (SetDate completes a blank date with today on the next run, DC_Main.cs:1561-1570); the
+   * grid is dropped. The lc box of a non-00 session still sends the session location (salesQuery).
+   */
   const clear = useCallback(() => {
     sequence.current += 1;
     setFiltersState((current) => ({
       ...current,
+      fromDate: '',
+      toDate: '',
       lcCode: '',
       bookCode: '',
       selectBook: false,
@@ -143,9 +152,14 @@ export function useSalesReport(lcCode: string, employees: readonly string[]) {
   }, []);
 
   const download = useCallback(
-    async (extension: 'csv' | 'xlsx') => {
+    async (extension: 'csv' | 'xlsx' | 'pdf') => {
       if (!ranQuery) return;
       try {
+        if (extension === 'pdf') {
+          // G54: the server renders the same result as the grid to PDF.
+          await downloadPdf(`/reports/sales-report/export.pdf?${ranQuery}`, 'sales-report');
+          return;
+        }
         const file = await getDownload(`/reports/sales-report/export.${extension}?${ranQuery}`);
         const url = URL.createObjectURL(file.blob);
         const anchor = document.createElement('a');

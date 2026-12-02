@@ -1,4 +1,5 @@
 import type { RpAllFilters, RpAllSessionScope } from './filters.js';
+import { bookTypePredicate } from './dataType.js';
 import type { SqlQuery } from './salesQuery.js';
 import type { PurchaseFilterKey, PurchaseQueryShape } from './purchaseLayouts.js';
 
@@ -10,8 +11,8 @@ import type { PurchaseFilterKey, PurchaseQueryShape } from './purchaseLayouts.js
  * company, year and location are explicit predicates besides forced row-level security.
  *
  * The desktop appends `{BOOK_DATA.DATA_TYPE} = 'A'|'B'` when the session data type is A or B
- * (RP_ALL.cs:7653-7660). The web has no session data type (Ctrl+A/B/C of MDI_FORM.cs:12720-12760 is not ported),
- * so that predicate is never added; see docs/parity/rpall-purchase-inventory.md.
+ * (RP_ALL.cs:7653-7660, every purchase handler, e.g. :7978 btnPurcRpt, :12175 btnGroupPurc); the web adds the same
+ * predicate from the server session's type (rpAll/dataType.ts, B10).
  */
 
 export interface PurchaseQueryArgs {
@@ -134,6 +135,8 @@ export function buildPurchaseQuery(input: PurchaseQueryArgs): SqlQuery {
   if (has('prCode')) where.push(`im."PR_CODE" = ${p(filters.prCode)}`);
   if (has('grCode')) where.push(`im."GR_CODE" = ${p(filters.grCode)}`);
   if (has('itemType')) where.push(`im."IT_TYPE" = ${p(filters.itemType)}`);
+  const dataType = bookTypePredicate(scope.dataType, 'd');
+  if (dataType) where.push(dataType);
 
   const columns: [string, string][] = [...HEADER_COLUMNS];
   const joins: string[] = [PARTY_JOIN, BOOK_JOIN];

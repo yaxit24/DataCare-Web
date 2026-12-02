@@ -12,34 +12,69 @@ import type { RpAllColumn, RpAllLayout, RpAllRecord } from './types.js';
  * Pure data and pure functions only; the SQL lives in salesQuery.ts.
  */
 
-export type SalesMode = 'report' | 'register' | 'item' | 'group' | 'employee' | 'with-order';
+/** The six Sales Report buttons that read SL_DATA / SL_DETL (this file). */
+export type SalesBaseMode = 'report' | 'register' | 'item' | 'group' | 'employee' | 'with-order';
+/** The seven further PanelSale buttons (salesMoreLayouts.ts, G53). */
+export type SalesMoreMode =
+  'bill' | 'wh-sales' | 'cash-bank-bill' | 'wh-summ' | 'emp-wh-sales' | 'counter' | 'labour';
+export type SalesMode = SalesBaseMode | SalesMoreMode;
+/** Every PanelSale button the web serves, in the desktop tab order (RP_ALL.cs:4409-4775). */
 export const SALES_MODES: readonly SalesMode[] = [
   'report',
   'register',
   'item',
-  'group',
+  'bill',
+  'wh-sales',
   'employee',
+  'cash-bank-bill',
+  'wh-summ',
+  'emp-wh-sales',
+  'counter',
   'with-order',
+  'group',
+  'labour',
 ];
 
 /** Filter keys of the shared selector panel (filters.ts). */
 export type SalesFilterKey = keyof Omit<RpAllFilters, 'fromDate' | 'toDate'>;
 
 /** Shape of the read the adapter performs for a variant. */
-export interface SalesQueryShape {
-  /** 'header' reads SL_DATA (+ lines); 'detail' reads SL_DETL alone (Sale With Order). */
-  from: 'header' | 'detail';
-  lines: 'SL_DETL' | 'SL_DETL_RTN' | null;
-  subs: 'SL_IDTL' | 'BAR_IDTL' | null;
-  /** Amount predicate of the base formula: NET_AMT <> 0, RTN_NET_AMT <> 0, or none. */
-  guard: 'NET_AMT' | 'RTN_NET_AMT' | null;
-}
+export type SalesQueryShape =
+  | {
+      /** 'header' reads SL_DATA (+ lines); 'detail' reads SL_DETL alone (Sale With Order). */
+      from: 'header' | 'detail';
+      lines: 'SL_DETL' | 'SL_DETL_RTN' | null;
+      subs: 'SL_IDTL' | 'BAR_IDTL' | null;
+      /** Amount predicate of the base formula: NET_AMT <> 0, RTN_NET_AMT <> 0, or none. */
+      guard: 'NET_AMT' | 'RTN_NET_AMT' | null;
+    }
+  | {
+      /**
+       * The rows the desktop stages in RATE_CUT_ISU_REC before it prints (RP_ALL.cs:8924-8930 Wh Sales, :11000-11006
+       * Wh Summ, :11276-11280 Emp WhSales, :12031-12037 Labour Work), read directly instead of written.
+       */
+      from: 'staging';
+      source: 'wholesale' | 'wholesale-issue' | 'labour';
+    }
+  /** MAIN_STOCK sale rows by counter (Counter Sales, RP_ALL.cs:11669). */
+  | { from: 'counter' }
+  /** The vouchers a bill-print button prints, one row each (salesMoreQuery.ts). */
+  | { from: 'bills'; kind: 'sale' | 'sale-return' | 'wholesale' | 'cash' };
 
 export interface SalesVariant {
   layout: RpAllLayout;
   query: SalesQueryShape;
   /** Formula fields computed from the record (Crystal @formulas), pure. */
   derive?: (record: RpAllRecord) => Record<string, number | string | null>;
+  /** A bill-print button: the API path that prints the voucher of a row (the screen opens it under /api). */
+  printPath?: (record: RpAllRecord) => string | null;
+  /** The template the desktop opens when it depends on the records (Cash/Bank Bill by BOOK_TYPE). */
+  templateOf?: (records: readonly RpAllRecord[]) => string;
+  /**
+   * The filters this variant's formula appends when they differ from the button's (Wh Summ's "Wh Sales Bill Print"
+   * Yes builds its own RATE_CUT_DATA formula without product, group, item type or employee, RP_ALL.cs:11063-11096).
+   */
+  filters?: readonly SalesFilterKey[];
   /** Source lines of the click handler and template, for the inventory and the PR. */
   cite: string;
 }
@@ -48,20 +83,27 @@ export interface SalesModeSpec {
   mode: SalesMode;
   /** Button caption, verbatim (ampersand access keys removed). */
   caption: string;
-  /** Filters the click handler appends to the record-selection formula. */
-  filters: readonly SalesFilterKey[];
   /**
-   * Filters the handler appends on a table the template does not contain (AC_MAST is not in SalesItem,
-   * SalesRtnItem or SalesGroupWise). Crystal cannot resolve such a field, so the desktop cannot produce
-   * that report; the web refuses the combination instead of guessing a result.
+   * Filters the click handler appends to the record-selection formula. Item Wise and Group Sales test
+   * {AC_MAST.AC_CITY}/AC_AREA/AC_STATE (RP_ALL.cs:7893-7901, :11965-11973) although SalesItem, SalesRtnItem and
+   * SalesGroupWise have no AC_MAST table; the web applies them through the bill's party master, as the handler asks
+   * (B102, desktop-adaptations.md).
    */
-  templateLacks: readonly SalesFilterKey[];
+  filters: readonly SalesFilterKey[];
   /** Yes/No prompt that switches to the return variant ("Sales Return (Creditnote) Report"). */
   returnPrompt: boolean;
   /** Yes/No prompt "Only Item Sales With Order" (Sale With Order only, RP_ALL.cs:11749). */
   orderPrompt: boolean;
+  /** Yes/No prompt "Wh Sales Bill Print" (Wh Summ only, RP_ALL.cs:11009): Yes prints the bills. */
+  billPrompt?: boolean;
+  /** The refusal the handler shows before it runs when the Book box is blank (Cash/Bank Bill, RP_ALL.cs:9810). */
+  requiresBook?: string;
+  /** Double-click on a row opens the sale voucher (the SL_DATA / SL_DETL modes only). */
+  zoom?: boolean;
   sale: SalesVariant;
   ret?: SalesVariant;
+  /** The Yes answer of `billPrompt`. */
+  bill?: SalesVariant;
 }
 
 const n = (record: RpAllRecord, key: string): number => {
@@ -313,7 +355,7 @@ const withOrderLayout: RpAllLayout = {
 
 const vchGroup = (r: RpAllRecord) => `${r.coBook ?? ''}${r.vchNo ?? ''}`;
 
-export const SALES_SPECS: Readonly<Record<SalesMode, SalesModeSpec>> = {
+export const SALES_SPECS: Readonly<Record<SalesBaseMode, SalesModeSpec>> = {
   report: {
     mode: 'report',
     caption: 'Sales Report',
@@ -328,9 +370,9 @@ export const SALES_SPECS: Readonly<Record<SalesMode, SalesModeSpec>> = {
       'books',
       'itemType',
     ],
-    templateLacks: [],
     returnPrompt: true,
     orderPrompt: false,
+    zoom: true,
     sale: {
       layout: saleReportLayout(false),
       query: { from: 'header', lines: 'SL_DETL', subs: 'SL_IDTL', guard: 'NET_AMT' },
@@ -359,9 +401,9 @@ export const SALES_SPECS: Readonly<Record<SalesMode, SalesModeSpec>> = {
     mode: 'register',
     caption: 'Sales Reg',
     filters: ['lcCode', 'coBook', 'acCode', 'city', 'area', 'state', 'empCode', 'books'],
-    templateLacks: [],
     returnPrompt: true,
     orderPrompt: false,
+    zoom: true,
     sale: {
       layout: salesSummLayout,
       query: { from: 'header', lines: 'SL_DETL', subs: null, guard: 'NET_AMT' },
@@ -389,9 +431,9 @@ export const SALES_SPECS: Readonly<Record<SalesMode, SalesModeSpec>> = {
       'empCode',
       'books',
     ],
-    templateLacks: ['city', 'area', 'state'],
     returnPrompt: true,
     orderPrompt: false,
+    zoom: true,
     sale: {
       layout: itemLayout('SalesItem', 'Item Wise Sales Report', 'prCode', true),
       query: { from: 'header', lines: 'SL_DETL', subs: null, guard: 'NET_AMT' },
@@ -423,9 +465,9 @@ export const SALES_SPECS: Readonly<Record<SalesMode, SalesModeSpec>> = {
       'empCode',
       'books',
     ],
-    templateLacks: ['city', 'area', 'state'],
     returnPrompt: false,
     orderPrompt: false,
+    zoom: true,
     sale: {
       layout: itemLayout('SalesGroupWise', 'Item Group Sales Report', 'grCode', false),
       query: { from: 'header', lines: 'SL_DETL', subs: null, guard: 'NET_AMT' },
@@ -440,9 +482,9 @@ export const SALES_SPECS: Readonly<Record<SalesMode, SalesModeSpec>> = {
     mode: 'employee',
     caption: 'Employ Sales',
     filters: ['lcCode', 'coBook', 'acCode', 'city', 'area', 'state', 'empCode', 'books'],
-    templateLacks: [],
     returnPrompt: false,
     orderPrompt: false,
+    zoom: true,
     sale: {
       layout: empLayout,
       // No amount guard: the formula is company, year and dates only (RP_ALL.cs:9146).
@@ -469,24 +511,13 @@ export const SALES_SPECS: Readonly<Record<SalesMode, SalesModeSpec>> = {
       'grCode',
       'books',
     ],
-    templateLacks: [],
     returnPrompt: false,
     orderPrompt: true,
+    zoom: true,
     sale: {
       layout: withOrderLayout,
       query: { from: 'detail', lines: 'SL_DETL', subs: null, guard: null },
       cite: 'RP_ALL.cs:11735-11816; SalesWithOrder.xml',
     },
   },
-};
-
-/** The Sales Report buttons this phase does not serve yet, with the reason (inventory §5). */
-export const SALES_NOT_YET: Readonly<Record<string, string>> = {
-  'Sales Bill': 'prints the PRINT_MAST-selected bill template per voucher (RP_ALL.cs:9005-9133)',
-  'Cash/Bank Bill': 'CASH_DATA receipts by book (RP_ALL.cs:9797-9895)',
-  'Wh Sales': 'RATE_CUT_ISU / RATE_CUT_REC staging (RP_ALL.cs:8913-9003)',
-  'Wh Summ': 'RATE_CUT_DATA bill print or RATE_CUT staging summary (RP_ALL.cs:10996-11202)',
-  'Emp  WhSales': 'RATE_CUT_ISU staging by employee (RP_ALL.cs:11265-11353)',
-  'Counter Sales': 'MAIN_STOCK TR_TYPE S by counter (RP_ALL.cs:11658-11733)',
-  'Labour Work': 'LBR_ISU_DETL / LBR_REC_DETL staging (RP_ALL.cs:12020-12110)',
 };

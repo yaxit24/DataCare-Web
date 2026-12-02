@@ -37,6 +37,7 @@ import { FinanceValidationError } from './gridLines.js';
 import type { FinanceResult } from './cashBank.js';
 import { captureClearingTx, dropClearingTx, restoreClearingTx } from './contraClearing.js';
 import { contraLedger, contraPostsLedger } from './contraLedger.js';
+import { entryVoucherTime } from './contraEntryClock.js';
 
 /**
  * Contra Entry (desktop TR_CONTRA).
@@ -71,6 +72,11 @@ export interface ContraInput {
   lines: ContraLine[];
   empCode?: string;
   vchDate?: Date | string;
+  /**
+   * mTime, the clock the form opened with (`GET /contra/clock`): a create stores it with the voucher date as VCH_TIME
+   * (TR_CONTRA.cs:2800-2801). Omitted, the save stamps the shop's clock. An edit keeps the saved clock and names none.
+   */
+  vchTime?: string;
   mainUser?: string;
   /** The version the operator's copy was read with (edit only). */
   expectedVersion?: string;
@@ -418,11 +424,14 @@ export async function postContra(prisma: any, input: ContraInput): Promise<Finan
   completeFinanceScope(input.scope);
   const scope = completeFinanceScope(input.scope);
   const vchDate = voucherDate(input.vchDate);
+  const voucherTime = entryVoucherTime(vchDate, input.vchTime);
   return withTxBudget(prisma, scope.tenantId, 'voucher', async (tx: any) => {
     const book = await configuredBookTx(tx, scope);
     requireBookFamily(book, 'CONTRA', 'contra');
     const checked = await checkedGridTx(tx, input, { creating: true, vchDate });
-    const identity = await createIdentityTx(tx, scope, vchDate, input.mainUser);
+    const created = await createIdentityTx(tx, scope, vchDate, input.mainUser);
+    // U216: VCH_TIME is the voucher date with the clock the form opened with, not the clock of the save.
+    const identity = voucherTime ? { ...created, voucherTime } : created;
     const vchNo = await writeContraTx(tx, input, { ...checked, identity, book, vchDate });
     return {
       vchNo,
