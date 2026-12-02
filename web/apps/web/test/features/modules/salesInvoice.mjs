@@ -116,6 +116,9 @@ async function openSales(page) {
 
 async function pickParty(page, code) {
   const party = page.getByPlaceholder('search accounts… (F1)').first();
+  // The box opens holding the default party (WALKIN, G124). Filling it with the code it already holds changes nothing, so
+  // no list would be asked for now that a box opens none on focus (U200): clear it first.
+  await party.fill('');
   await party.fill(code);
   await party.locator('xpath=..').getByText(code, { exact: true }).first().waitFor();
   await party.press('Enter');
