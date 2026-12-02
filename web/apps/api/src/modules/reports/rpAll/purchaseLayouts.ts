@@ -53,10 +53,12 @@ export interface PurchaseQueryShape {
 export interface PurchaseModeSpec {
   mode: PurchaseMode;
   caption: string;
-  /** Filters the click handler appends to the record-selection formula. */
+  /**
+   * Filters the click handler appends to the record-selection formula. Group Purc's City and Area test
+   * {AC_MAST.AC_CITY}/{AC_MAST.AC_AREA} (RP_ALL.cs:12175 btnGroupPurc) although PurcGroupWise has no AC_MAST table;
+   * the web applies them through the voucher's party master, as the handler asks (B103, desktop-adaptations.md).
+   */
   filters: readonly PurchaseFilterKey[];
-  /** Filters the handler appends on a table the template does not contain (PurcGroupWise has no AC_MAST). */
-  templateLacks: readonly PurchaseFilterKey[];
   layout: RpAllLayout;
   query: PurchaseQueryShape;
   /** Formula fields computed from one record (Crystal @formulas). */
@@ -390,7 +392,6 @@ export const PURCHASE_SPECS: Readonly<Record<PurchaseMode, PurchaseModeSpec>> = 
     mode: 'report',
     caption: PURCHASE_CAPTIONS.report,
     filters: ALL_BUT_STATE,
-    templateLacks: [],
     layout: reportLayout,
     query: { lines: true, subs: true, guardNetAmt: false },
     // PurcReport: @ItmAmt = NET_AMT, @VchAmt = TOT_AMT, @VchGroup = CO_BOOK + VCH_NO.
@@ -401,7 +402,6 @@ export const PURCHASE_SPECS: Readonly<Record<PurchaseMode, PurchaseModeSpec>> = 
     mode: 'register',
     caption: PURCHASE_CAPTIONS.register,
     filters: ALL_BUT_STATE,
-    templateLacks: [],
     layout: registerLayout,
     query: { lines: false, subs: false, guardNetAmt: false },
     // PurcSumm: @Crd_amt = TOT_AMT - CASH_AMT.
@@ -412,7 +412,6 @@ export const PURCHASE_SPECS: Readonly<Record<PurchaseMode, PurchaseModeSpec>> = 
     mode: 'item',
     caption: PURCHASE_CAPTIONS.item,
     filters: [...ALL_BUT_STATE, 'prCode', 'itemType', 'grCode'],
-    templateLacks: [],
     layout: itemLayout,
     query: { lines: true, subs: false, guardNetAmt: false },
     cite: 'RP_ALL.cs:8088-8187; PurcItem.xml',
@@ -421,7 +420,6 @@ export const PURCHASE_SPECS: Readonly<Record<PurchaseMode, PurchaseModeSpec>> = 
     mode: 'bill',
     caption: PURCHASE_CAPTIONS.bill,
     filters: ALL_BUT_STATE,
-    templateLacks: [],
     layout: billLayout,
     query: { lines: true, subs: false, guardNetAmt: false },
     // PurcBillA4Gst: @RefNo = BOOK_SR_NAME-VCH_NO [/ Ref No : BILL_NO]; @OtherCharg = LBR_AMT + OTH_AMT.
@@ -435,7 +433,6 @@ export const PURCHASE_SPECS: Readonly<Record<PurchaseMode, PurchaseModeSpec>> = 
     mode: 'party',
     caption: PURCHASE_CAPTIONS.party,
     filters: ALL_BUT_STATE,
-    templateLacks: [],
     layout: partyLayout('AcPurcRpt', true),
     query: { lines: true, subs: false, guardNetAmt: false },
     derive: partyDerive,
@@ -446,7 +443,6 @@ export const PURCHASE_SPECS: Readonly<Record<PurchaseMode, PurchaseModeSpec>> = 
     mode: 'group',
     caption: PURCHASE_CAPTIONS.group,
     filters: [...ALL_BUT_STATE, 'prCode', 'itemType', 'grCode'],
-    templateLacks: ['city', 'area'],
     layout: groupLayout,
     query: { lines: true, subs: false, guardNetAmt: true },
     // @ItmTotAmt = PR_DETL.NET_AMT + PR_DETL.IT_TAX_AMT; the web PR_DETL has no IT_TAX_AMT column, so it adds 0.
@@ -457,7 +453,6 @@ export const PURCHASE_SPECS: Readonly<Record<PurchaseMode, PurchaseModeSpec>> = 
     mode: 'party-summary',
     caption: PURCHASE_CAPTIONS['party-summary'],
     filters: ALL_BUT_STATE,
-    templateLacks: [],
     layout: partyLayout('AcPurcSummRpt', false),
     query: { lines: true, subs: false, guardNetAmt: false },
     derive: partyDerive,

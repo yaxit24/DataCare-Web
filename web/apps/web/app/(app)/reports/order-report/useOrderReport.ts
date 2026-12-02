@@ -133,7 +133,7 @@ export function useOrderReport(lcCode: string) {
   }, []);
 
   const exportPath = useCallback(
-    (extension: 'csv' | 'xlsx') =>
+    (extension: 'csv' | 'xlsx' | 'pdf') =>
       ranQuery ? `/reports/order-report/export.${extension}?${ranQuery}` : null,
     [ranQuery],
   );

@@ -1,4 +1,5 @@
 import type { RpAllFilters, RpAllSessionScope } from './filters.js';
+import { bookTypePredicate } from './dataType.js';
 import type { OrderFilterKey, OrderQueryShape } from './orderLayouts.js';
 
 /**
@@ -226,6 +227,10 @@ export function buildOrderQuery(input: OrderQueryArgs): SqlQuery {
   // Making Panding / Making Summ print only lines not yet issued for making
   // (RP_ALL.cs:10940 {{AND {SL_ORD_DETL.DESIGN_ISU} = 'N' }}).
   if (shape.kind === 'lines' && shape.designPending) where.push(`l."DESIGN_ISU" = 'N'`);
+  // {BOOK_DATA.DATA_TYPE} of the base table's book (RP_ALL.cs:8405 btnOrdRpt, :8471, :8537, :9763, :10965,
+  // :11875, :12633 btnbillwiseordadj), from the server session's type (B10).
+  const dataType = bookTypePredicate(scope.dataType, 'd');
+  if (dataType) where.push(dataType);
 
   const text = `SELECT ${select(columns)}
   FROM ${from}

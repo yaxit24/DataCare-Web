@@ -1,4 +1,4 @@
-# WP-C3 — **(Mac)** Data Backup restore; Lite Soft import against a real `.mdb` (K02)
+# WP-C3 — **(Mac)** Data Backup restore; Lite Soft import against a real `.mdb` (K02). Owns `modules/ops/backup*.ts`, `routes/backupDownload.ts`, `routes/backupRestore.ts`, `rbac/routePolicyBackup.ts`, the Data Backup page and `BackupRestorePanel`, `scripts/restore-drill.mjs`; also releases `logical-restore` in WP-01's `packages/core/containment.mjs` (its own exit gate, coordinated here); decisions Q16-Q19
 
 Wave 3 — prints, restore, share (3 sessions). Generated from [`../LITE-FINISH-PLAN.md`](../LITE-FINISH-PLAN.md) on 30 November 2026; the plan is the
 source of truth — if they differ, the plan wins.
@@ -24,8 +24,8 @@ source of truth — if they differ, the plan wins.
 
 | ID | Item | Evidence | Size | Lane |
 |---|---|---|---|---|
-|  [ ] B12 | No usable Data Backup **restore** (POST /backup/restore gated off; tenantConfig import not built). A backup can be taken but never brought back.                                                                                                                  | txn.ts:4576-4578                                                         | M–L  | WP-C3 |
-|  [ ] G49 | Data Import  | Real Lite Soft `.mdb` never tested (K02)                                                                                                                                                                                                        | S    | WP-C3        |
+|  [x] B12 | *(WP-C3: administrators check and restore the file Backup Data downloaded (UT_BKP.cs:1253-1273); only a file this system made, one size limit for the download and the restore, the replaced rows archived; decisions Q16-Q19 await confirmation. Browser cases in `dataBackupRestore.mjs`.)* No usable Data Backup **restore** (POST /backup/restore gated off; tenantConfig import not built). A backup can be taken but never brought back. | txn.ts:4576-4578                                                         | M–L  | WP-C3 |
+|  [ ] G49 | Data Import  | Real Lite Soft `.mdb` never tested (K02). *WP-C3 (1 Dec): no sample `.mdb` exists in the repository or on the Mac; the importer is tested only on table fixtures. Stays open until the owner supplies one.*                                                                                                                                                                                                        | S    | WP-C3        |
 
 Items marked `[x]` are already settled (kept for context). Ignore them.
 
