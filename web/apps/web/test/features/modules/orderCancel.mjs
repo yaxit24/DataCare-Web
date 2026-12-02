@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { businessToday, fiscalYearStart } from '../fixtures/businessClock.mjs';
 import {
   FIXTURE_MANIFEST,
   ITEMS,
@@ -38,10 +39,9 @@ const OTHER = PARTIES.interState;
 const WRITE_SET = ['AC_DATA', 'ROJ_MEL_DATA', 'SL_ORD_ADJ', 'TEMP_BOOK_DATA'];
 const OUT_OF_YEAR =
   'You Cant Save Entry Because Voucher Date Not In Current Year... Please Change Date...';
-const now = new Date();
-const startYear = now.getMonth() + 1 >= 4 ? now.getFullYear() : now.getFullYear() - 1;
-const pad2 = (n) => String(n).padStart(2, '0');
-const todayLocal = () => `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
+const startYear = fiscalYearStart();
+/** Today in the shop, the date the screen opens on (fixtures/businessClock.mjs). */
+const todayLocal = () => businessToday();
 const STR = (n) => String(n).padStart(10, ' ');
 const RUN = Date.now().toString(36).slice(-6).toUpperCase();
 const as = (user, slot) => ({
