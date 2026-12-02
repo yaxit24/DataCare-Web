@@ -9,9 +9,12 @@ import {
   gstWorkbook,
   parseGstReportQuery,
 } from '../modules/reports/gstReport.js';
+import { gstStatutoryPrint } from '../modules/reports/gstPrintData.js';
+import { GST_PRINT_KEYS, parseGstPrintRequest } from '../modules/reports/gstPrintRequest.js';
 import { serializeGstCsv } from '../modules/reports/gstReportCsv.js';
 import { GstReportRequestError } from '../modules/reports/gstReportTypes.js';
 import { renderXlsx } from '../modules/reports/xlsx.js';
+import { recordUnknownQuery, refuseUnknownQuery } from './strictQuery.js';
 
 interface GstRouteHelpers {
   prisma: any;
@@ -116,5 +119,65 @@ export function registerGstReportRoutes(app: FastifyInstance, helpers: GstRouteH
         .header('content-disposition', `inline; filename="${report.fileName}.pdf"`)
         .send(pdf);
     }),
+  );
+
+  /**
+   * The statutory prints (RP_GST.cs BtnGstr1_Click :1997, BtnPrint_Click :1758, BtnSave_Click :2162): Gstr 1, Gstr 2 and
+   * Gstr 3 as documents (PDF, or HTML with `format=html`). The desktop never tests UserPrint on these buttons, so the View
+   * right is enough here; Lite's own Gstr buttons are these prints (:2640-2653, :3148-3181, :3479-3485).
+   */
+  const printQuery = {
+    type: 'object',
+    additionalProperties: false,
+    required: ['doc', 'fromDate', 'toDate'],
+    properties: {
+      doc: { type: 'string', enum: ['gstr1', 'gstr2', 'gstr3'] },
+      section: { type: 'string', maxLength: 8 },
+      fromDate: { type: 'string', maxLength: 10 },
+      toDate: { type: 'string', maxLength: 10 },
+      bookCode: { type: 'string', maxLength: 3 },
+      partyCode: { type: 'string', maxLength: 8 },
+      format: { type: 'string', enum: ['html', 'pdf'] },
+    },
+  } as const;
+  app.get(
+    '/reports/gst-report/print',
+    {
+      preHandler: auth.preHandler,
+      preValidation: recordUnknownQuery(GST_PRINT_KEYS),
+      schema: { querystring: printQuery },
+    },
+    async (req, reply) =>
+      handle(reply, async () => {
+        // A key the schema does not name is refused and named (strictQuery.ts), once the right is checked.
+        if (refuseUnknownQuery(req, reply)) return reply;
+        const scope = helpers.scopeOf(req);
+        const { doc, section, format, input } = parseGstPrintRequest(
+          { ...scope, coYear: scope.coYear ?? '' },
+          req.query,
+        );
+        const html = await gstStatutoryPrint(
+          prisma,
+          input,
+          doc,
+          doc === 'gstr1' ? section : undefined,
+        );
+        if (format === 'html') return reply.type('text/html').send(html);
+        let pdf: Buffer;
+        try {
+          pdf = await renderToPdf(
+            html,
+            helpers.pdfRenderer ?? new PlaywrightPdfRenderer({ preferCSSPageSize: true }),
+          );
+        } catch (error) {
+          const failure = pdfRenderFailure(error);
+          if (failure.retryAfter) reply.header('Retry-After', String(failure.retryAfter));
+          return reply.code(failure.status).send(failure.body);
+        }
+        return reply
+          .header('content-type', 'application/pdf')
+          .header('content-disposition', `inline; filename="${doc}.pdf"`)
+          .send(pdf);
+      }),
   );
 }

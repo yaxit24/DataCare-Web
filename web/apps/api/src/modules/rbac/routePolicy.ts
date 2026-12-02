@@ -1,6 +1,7 @@
 import { reportFormForSlug } from '../reports/reportAuthorization.js';
 import { getFormEntry } from './formCatalog.js';
 import { DATA_REFRESH_PRINT_ROUTES } from './routePolicyDataRefresh.js';
+import { GST_CASH_BANK_PRINT_ROUTES } from './routePolicyGstCashBank.js';
 import { EXTRA_FORM_ROUTES } from './routePolicyTables.js';
 import { BACKUP_POLICY } from './routePolicyBackup.js';
 
@@ -463,6 +464,7 @@ route('Cash / Bank/Payment', [
 ]);
 route('Cash / Bank/Contra', [
   'POST /contra',
+  'GET /contra/clock',
   'GET /contra/list',
   'GET /contra/:vchNo',
   'GET /contra/:vchNo/print',
@@ -485,6 +487,7 @@ route('Cash / Bank/Account Opening Bal', [
 ]);
 route('Cash / Bank/Fine JV (metal transfer)', [
   'POST /fine-jv',
+  'GET /fine-jv/clock',
   'GET /fine-jv/list',
   'GET /fine-jv/:vchNo',
   'GET /fine-jv/:vchNo/print',
@@ -978,24 +981,22 @@ route('Masters/Accounts', [
 
 route('Reports/Sales Register', [
   'GET /reports/sales-register',
-  // WP-11: the RP_ALL Sales Report screen and its exports (routes/rpAllReport.ts), the "Sales Report" caption.
+  // WP-11 Sales Report (rpAllReport.ts); /books is the Select Book panel's own list (RP_ALL.cs:11421).
   'GET /reports/sales-report',
-  // The Select Book panel's own book list (RP_ALL.cs:11421 BookMast): every book of the session
-  // company+location, uncapped — the generic /lookup/books stays capped at 50 and company-wide.
   'GET /reports/sales-report/books',
   'GET /reports/sales-report/export.csv',
   'GET /reports/sales-report/export.xlsx',
+  'GET /reports/sales-report/export.pdf',
 ]);
-// WP-14: the RP_ALL Order Report screen and its exports, keyed on the "Order Report" caption's own USER_SET
-// row (MDI_FORM.cs:7034 {{DC_Main.MsUserRightForm = MsSideBtn;}}), never on Sales Order (D6).
+// WP-14: RP_ALL Order Report on its own caption's USER_SET row (MDI_FORM.cs:7034), never Sales Order (D6).
 route('Reports/Order Report', [
   'GET /reports/order-report',
   'GET /reports/order-report/export.csv',
   'GET /reports/order-report/export.xlsx',
+  'GET /reports/order-report/export.pdf',
 ]);
 route('Reports/Purchase Register', ['GET /reports/purchase-register']);
-// WP-12: the RP_ALL Purchase Rpt screen, its City/Area options and its exports (routes/purchaseReport.ts), the
-// "Purchase Rpt" caption.
+// WP-12: the RP_ALL Purchase Rpt screen, City/Area options and exports (routes/purchaseReport.ts).
 route('Reports/Purchase Rpt', [
   'GET /reports/purchase-report',
   'GET /reports/purchase-report/options',
@@ -1032,7 +1033,6 @@ route('Reports/Account Ledger', [
 route('Reports/Account Balances', ['GET /reports/account-balances']);
 route('Reports/Outstanding (Debtors/Creditors)', ['GET /reports/outstanding']);
 route('Reports/Bill-wise Outstanding', ['GET /reports/bill-outstanding']);
-route('Reports/Cash / Bank Book', ['GET /reports/cash-book']);
 route('Reports/Party Statement', ['GET /reports/party-statement']);
 route('Reports/HSN Tax Summary', ['GET /reports/hsn-summary']);
 route('Reports/Scheme / Member Adjustments', ['GET /reports/scheme-adjustments']);
@@ -1129,13 +1129,6 @@ route('Reports/Entry Check', [
 route('Reports/User Report', ['GET /reports/user-report']);
 route('Reports/Dhiran Report', ['GET /reports/dhiran-report']);
 route('Reports/Loan Report', ['GET /reports/loan-report']);
-route('Reports/GST Report', [
-  'GET /reports/gst-report',
-  'GET /reports/gst-report/export.csv',
-  'GET /reports/gst-report/export.xlsx',
-  'GET /reports/gst-report/export.pdf',
-  'GET /reports/gst-report/workbook.xlsx',
-]);
 route('Reports/Delete Data', ['GET /reports/delete-data']);
 route('Reports/Point Report', ['GET /reports/point-report', 'GET /reports/point-report/detail']);
 route('Reports/Approval Report', ['GET /reports/approval-report']);
@@ -1224,12 +1217,10 @@ const PRINT_ROUTES = new Set<string>([
   'GET /reports/tag-stock.xlsx',
   'GET /reports/tag-stock/print',
   'GET /reports/karigar-ledger.print',
-  'GET /reports/gst-report/export.csv',
-  'GET /reports/gst-report/export.xlsx',
-  'GET /reports/gst-report/export.pdf',
+  ...GST_CASH_BANK_PRINT_ROUTES,
   'GET /reports/sales-report/export.csv',
   'GET /reports/sales-report/export.xlsx',
-  'GET /reports/gst-report/workbook.xlsx',
+  'GET /reports/sales-report/export.pdf',
   'GET /reports/stock-report/export.csv',
   'GET /reports/stock-report/export.xlsx',
   'GET /reports/stock-report/export.pdf',
@@ -1238,6 +1229,7 @@ const PRINT_ROUTES = new Set<string>([
   'GET /reports/purchase-report/export.pdf',
   'GET /reports/order-report/export.csv',
   'GET /reports/order-report/export.xlsx',
+  'GET /reports/order-report/export.pdf',
   'GET /reports/gstr2-doc',
   'GET /reports/gstr1-doc',
   'GET /reports/gstr3b-doc',

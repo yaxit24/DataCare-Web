@@ -6,6 +6,8 @@ import { useIdempotencyKey } from '../../../../lib/idempotencyKey';
 import { useBusinessScope } from '../../../../components/BusinessScope';
 import { BookSelect } from '../../../../components/BookSelect';
 import { VoucherList } from '../../../../components/VoucherList';
+import { ContraStepButtons } from '../../../../components/ContraStepButtons';
+import { useContraClock, ContraClockBoxes } from '../../../../components/ContraClock';
 import { FineJvF1List } from '../../../../components/FineJvF1List';
 import { readFineJvList, type FineJvF1Row } from '../../../../lib/fineJvList';
 import { LookupPicker } from '../../../../components/LookupPicker';
@@ -13,7 +15,7 @@ import { useVoucherNumberKeys, VoucherNumberNote } from '../../../../components/
 import { AcBalanceLabel } from '../../../../components/AcBalanceLabel';
 import { todayLocal } from '../../../../lib/localDate';
 import { focusLabel, focusLater, rowOfFocus } from '../../../../lib/gridFocus';
-import { contraTyped, fineEnter, type FineColumn } from '../../../../lib/contraKeys';
+import { contraTyped, fineEnter, plainEnter, type FineColumn } from '../../../../lib/contraKeys';
 
 /** Desktop "Fine Jv Entry" opens TR_CONTRA with `CurBookHelp('FINE JV')` (MDI_FORM.cs:8360-8365). */
 const FINE_JV_MAIN_BOOKS = ['FINE JV'];
@@ -24,7 +26,6 @@ const blankRow = (crdr: Side): Row => ({ crdr, acCode: '', acName: '', itDesc: '
 const other = (side: Side): Side => (side === 'DR' ? 'CR' : 'DR');
 const r3 = (n: number) => Math.round((n + Number.EPSILON) * 1000) / 1000;
 const f3 = (n: number) => r3(n).toFixed(3);
-const clock = () => new Date().toTimeString().slice(0, 8);
 const VISUALLY_HIDDEN: React.CSSProperties = {
   position: 'absolute',
   width: 1,
@@ -59,11 +60,10 @@ export default function FineJvPage() {
   const [version, setVersion] = useState('');
   const [loadedVch, setLoadedVch] = useState('');
   const [voucherLookup, setVoucherLookup] = useState('');
+  const vchNoRef = useRef<HTMLInputElement>(null); // the < and > buttons press Down and Up in it (U214)
   const [f1, setF1] = useState<FineJvF1Row[] | null>(null);
   const command = useIdempotencyKey();
-  // The clock is set after mount so the server-rendered page and the first client render agree.
-  const [time, setTime] = useState('');
-  useEffect(() => setTime(clock()), []);
+  const { time, restart: restartClock, show: showClock } = useContraClock('/fine-jv/clock');
   // The grid row the cursor is on: its account's fine balance is the LOpAmt label (TR_CONTRA.cs:1975-2025).
   const [activeRow, setActiveRow] = useState(0);
   // G24: a reopened row 1 paired with rows on both sides shows Sum CrFine and Sum DrFine (TR_CONTRA.cs:2500-2513).
@@ -119,7 +119,7 @@ export default function FineJvPage() {
     column: FineColumn,
     shownValue?: number,
   ) {
-    if (e.key !== 'Enter') return;
+    if (!plainEnter(e)) return;
     const action = fineEnter({
       side: rows[i]!.crdr,
       column,
@@ -156,7 +156,7 @@ export default function FineJvPage() {
     setBothSides(false);
     setActiveRow(0);
     setF1(null);
-    setTime(clock());
+    restartClock();
   }
 
   async function loadFineJv(vchNo: string): Promise<boolean> {
@@ -181,8 +181,8 @@ export default function FineJvPage() {
         })),
       );
       setBothSides(Number(d.rowOneFine?.cr ?? 0) > 0 && Number(d.rowOneFine?.dr ?? 0) > 0);
-      // The label reads the balance before the saved entry time, not before now.
-      if (d.vchTime) setTime(String(d.vchTime));
+      // The box shows the clock the voucher was saved with (:2447-2449), and the label reads the balance before it.
+      showClock(String(d.vchTime ?? ''));
       setMetal(String(d.metal ?? 'G') === 'S' ? 'S' : 'G');
       setEmpCode(String(d.empCode ?? ''));
       setEmpName('');
@@ -242,7 +242,7 @@ export default function FineJvPage() {
     setBusy(true);
     try {
       const body = {
-        ...(loadedVch ? { expectedVersion: version } : {}),
+        ...(loadedVch ? { expectedVersion: version } : time ? { vchTime: time } : {}),
         coBook,
         coYear,
         lcCode,
@@ -264,6 +264,7 @@ export default function FineJvPage() {
       if (!loadedVch) {
         setRows([blankRow('DR'), blankRow('CR')]);
         command.renew();
+        restartClock(); // the blank form that follows starts on the clock of now (TR_CONTRA.cs:2368)
       }
     } catch (e) {
       setErr(
@@ -306,6 +307,7 @@ export default function FineJvPage() {
               <label htmlFor="fine-jv-vch-no">Vch No</label>
               <input
                 id="fine-jv-vch-no"
+                ref={vchNoRef}
                 value={voucherLookup}
                 onChange={(e) => setVoucherLookup(e.target.value)}
                 onKeyDown={numberKeys.onKeyDown}
@@ -341,6 +343,7 @@ export default function FineJvPage() {
                 onChange={(e) => setVchDate(e.target.value)}
               />
             </div>
+            <ContraClockBoxes time={time} date={vchDate} />
             <div className="field">
               <label htmlFor="fine-jv-metal">Item Type</label>
               <select
@@ -349,7 +352,7 @@ export default function FineJvPage() {
                 onChange={(e) => setMetal(e.target.value === 'S' ? 'S' : 'G')}
                 onKeyDown={(e) => {
                   // U108: cboItemTyp_KeyDown (TR_CONTRA.cs:3419-3429) enters the grid at row 1, column 1.
-                  if (e.key !== 'Enter') return;
+                  if (!plainEnter(e)) return;
                   e.preventDefault();
                   focusLabel('Cr/Dr row 1');
                 }}
@@ -458,7 +461,7 @@ export default function FineJvPage() {
                           onChange={(e) => chooseRowOneSide(e.target.value === 'CR' ? 'CR' : 'DR')}
                           onKeyDown={(e) => {
                             // Cr/Dr is a cell of the desktop grid: Enter goes on to AcCode (:2070-2075).
-                            if (e.key !== 'Enter') return;
+                            if (!plainEnter(e)) return;
                             e.preventDefault();
                             focusLabel('AcCode row 1');
                           }}
@@ -534,6 +537,7 @@ export default function FineJvPage() {
             </tfoot>
           </table>
           <div className="toolbar" style={{ marginTop: 10 }}>
+            <ContraStepButtons numberBox={vchNoRef} disabled={busy} />
             <button type="button" className="ghost" onClick={addRow}>
               + Add line
             </button>

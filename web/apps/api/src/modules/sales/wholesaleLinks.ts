@@ -39,6 +39,7 @@ interface LinkedLine {
 const text = (value: unknown): string => String(value ?? '').trim();
 const num = (value: unknown): number => Number(value ?? 0) || 0;
 const tagged = (value: unknown): boolean => !!text(value) && text(value).toUpperCase() !== 'N';
+const scopeOf = (key: WholesaleLinkKey) => ({ coCode: key.CO_CODE, lcCode: key.LC_CODE });
 const keyParams = (tenantId: string, key: WholesaleLinkKey) => [
   tenantId,
   key.CO_CODE,
@@ -47,44 +48,125 @@ const keyParams = (tenantId: string, key: WholesaleLinkKey) => [
   key.CO_BOOK,
   key.VCH_NO,
 ];
+/**
+ * Which statements a workflow writes into its sources (B129). TR_WH_SALE writes the Wh Sales ones on save (:13341-13346)
+ * and on delete (:13571-13577), for the Wh Sales bill and for the Rate Cut menu, which opens the same form
+ * (MDI_FORM.cs:8113-8116). TR_TOUR_SALE has statements of its own (:11242-11249, :11381-11390): the employee-issue
+ * lines (`APR_DETL` of BOOK_NAME 'EMP ISU') and `BAR_DETL.EMP_ISU` where the Wh Sales form writes the approval lines and
+ * `BAR_DETL.APR_ISU`; it never touches an Approval Issue line. A quotation document and a bullion sale move nothing.
+ * WP-T4 (#360) ran the Wh Sales statements for every book but the bullion sale, so a Tour Sale billed an approval and
+ * its delete marked its tags out on approval (B129).
+ */
+export type SaleLinkKind = 'wholesale' | 'tour';
+export const saleLinkKind = (bookGuard: string | undefined): SaleLinkKind | undefined =>
+  bookGuard === 'tour-sale'
+    ? 'tour'
+    : bookGuard === 'wholesale-sale' || bookGuard === 'rate-cut'
+      ? 'wholesale'
+      : undefined;
+
+/**
+ * The two books TR_WH_SALE names by number: the Approval Issue book its save bills and its delete reopens
+ * (`APR_DETL.CO_BOOK = '018'`, :13343, :13573; the IsuNo help itself lists every `MAIN_BOOK = 'APR ISU'` book, :16224)
+ * and the Wh Quotation book its "Q" help lists (`CO_BOOK = '434'`, :17440). A web company numbers its own books
+ * (`seedCompany.ts`: TUR, WHQ), so the book is resolved in `BOOK_DATA`, as the Gold / Silver URD book is for the
+ * desktop's 043 / 044 (purchase/urdBook.ts): the desktop's own number when the company has that book of the class, else
+ * the company's first book of the class (the oldest row). A second book of the class is not this one: its approval
+ * lines are not billed, its quotations are not listed or taken. Desktop-adaptations.md, "Wh Sales approval and
+ * quotation books". '' when the company has no book of the class.
+ */
+export type StandardBook = 'approval-issue' | 'wh-quotation';
+const STANDARD_BOOKS: Record<StandardBook, { desktopNo: string; mainBook: string }> = {
+  'approval-issue': { desktopNo: '018', mainBook: 'APR ISU' },
+  'wh-quotation': { desktopNo: '434', mainBook: 'WH QUOT' },
+};
+export async function resolveStandardBookTx(
+  tx: any,
+  tenantId: string,
+  scope: { coCode: string; lcCode: string },
+  which: StandardBook,
+): Promise<string> {
+  const { desktopNo, mainBook } = STANDARD_BOOKS[which];
+  const [row]: Row[] = await tx.$queryRawUnsafe(
+    `SELECT btrim("CO_BOOK") AS book FROM "BOOK_DATA"
+      WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND upper(btrim(coalesce("MAIN_BOOK",'')))=$4
+      ORDER BY (btrim("CO_BOOK")=$5) DESC,row_id LIMIT 1`,
+    tenantId,
+    scope.coCode,
+    scope.lcCode,
+    mainBook,
+    desktopNo,
+  );
+  return text(row?.book);
+}
+
 /** The voucher's own RATE_CUT_ISU rows, aliased `r`, for the UPDATE ... FROM statements below. */
 const OWN_LINES = `r.tenant_id=$1 AND r."CO_CODE"=$2 AND r."LC_CODE"=$3 AND r."CO_YEAR"=$4
   AND r."CO_BOOK"=$5 AND r."VCH_NO"=$6`;
-/** SL_ORD_DETL joined to an issued line's source, exactly the desktop's join (TR_WH_SALE.cs:13341). */
-const ORDER_JOIN = `o.tenant_id=r.tenant_id AND o."CO_CODE"=r."CO_CODE" AND o."VCH_NO"=r."ISU_NO"
-  AND o."CO_YEAR"=r."ISU_YRCD" AND o."CO_BOOK"=r."ISU_DBCD" AND o."OLD_SRNO"=r."ISU_SRNO"`;
 /**
- * APR_DETL joined to an issued line's source (TR_WH_SALE.cs:13343). The desktop names the approval book by its
- * number ('018'); the web takes every APR ISU book, as the IsuNo help lists them (:16224 `D.MAIN_BOOK = 'APR ISU'`).
+ * SL_ORD_DETL joined to an issued line's source: the desktop's join (TR_WH_SALE.cs:13341) plus the bill's location,
+ * which it leaves out: orders are numbered per location, so a same-number order of another location was flagged too.
+ * The order help lists the bill's own location only (:10295). Desktop-adaptations.md, "Wh Sales order link location".
  */
-const APPROVAL_JOIN = `p.tenant_id=r.tenant_id AND p."CO_CODE"=r."CO_CODE" AND p."LC_CODE"=r."LC_CODE"
+const ORDER_JOIN = `o.tenant_id=r.tenant_id AND o."CO_CODE"=r."CO_CODE" AND o."LC_CODE"=r."LC_CODE"
+  AND o."VCH_NO"=r."ISU_NO" AND o."CO_YEAR"=r."ISU_YRCD" AND o."CO_BOOK"=r."ISU_DBCD"
+  AND o."OLD_SRNO"=r."ISU_SRNO"`;
+/** An APR_DETL line aliased `p`, as an issued line's source names it: year, book, number and line. */
+const SOURCE_LINE = `p.tenant_id=r.tenant_id AND p."CO_CODE"=r."CO_CODE" AND p."LC_CODE"=r."LC_CODE"
   AND p."CO_YEAR"=r."ISU_YRCD" AND p."CO_BOOK"=r."ISU_DBCD" AND p."VCH_NO"=r."ISU_NO"
-  AND p."OLD_SRNO"=r."ISU_SRNO"
-  AND EXISTS (SELECT 1 FROM "BOOK_DATA" d WHERE d.tenant_id=p.tenant_id AND d."CO_CODE"=p."CO_CODE"
-               AND d."LC_CODE"=p."LC_CODE" AND d."CO_BOOK"=p."CO_BOOK"
-               AND upper(btrim(d."MAIN_BOOK"))='APR ISU')`;
+  AND p."OLD_SRNO"=r."ISU_SRNO"`;
+/** The Approval Issue line of TR_WH_SALE.cs:13343, in the one Approval Issue book (`$7`, resolveStandardBookTx). */
+const APPROVAL_JOIN = `${SOURCE_LINE} AND p."CO_BOOK"=$7`;
+/** The employee-issue line of TR_TOUR_SALE.cs:11244: `APR_DETL.BOOK_NAME = 'EMP ISU'`. */
+const EMPLOYEE_JOIN = `${SOURCE_LINE} AND p."BOOK_NAME"='EMP ISU'`;
 const TAG_JOIN = `b.tenant_id=r.tenant_id AND b."CO_CODE"=r."CO_CODE" AND b."LC_CODE"=r."LC_CODE"
   AND b."TAG_NO"=r."TAG_NO" AND b."VCH_SRNO"=r."VCH_SRNO"`;
+/** `ORNA_REC_DATE` is text, written as a calendar day like the Tour approval writer's (tour/approvalRows.ts). */
+const DAY = (column: string) => `to_char(${column},'YYYY-MM-DD')`;
 
 /**
- * After the lines are written (TR_WH_SALE.cs:13341-13346): the order line a tag was reserved for is delivered
- * (`SL_ORD_DETL.TAG_SALE = 'Y'`), the approval line it came from is billed (`APR_DETL.ISU_REC = 'Y'`), and every
- * sold tag is no longer out on approval (`BAR_DETL.APR_ISU = 'N'`).
+ * After the lines are written, the order line a tag was reserved for is delivered (`SL_ORD_DETL.TAG_SALE = 'Y'`, both
+ * forms). Wh Sales (TR_WH_SALE.cs:13341-13346): the approval line it came from is billed (`APR_DETL.ISU_REC = 'Y'`) and
+ * every sold tag is no longer out on approval (`BAR_DETL.APR_ISU = 'N'`). Tour Sales (TR_TOUR_SALE.cs:11242-11248): the
+ * employee-issue line is billed (`ISU_REC` and `EMP_SALE` 'Y') and takes the sale as its reference (`ISU_NO`,
+ * `ISU_YRCD`, `ISU_DBCD` of the sale, `ISU_SRNO` its line, `ISU_AC_CODE` its party, `ORNA_REC_DATE` its date), and the
+ * tag is no longer with the employee (`BAR_DETL.EMP_ISU = 'N'`).
  */
 export async function consumeWholesaleLinksTx(
   tx: any,
   tenantId: string,
   key: WholesaleLinkKey,
+  kind: SaleLinkKind | undefined,
 ): Promise<void> {
+  if (!kind) return;
   const params = keyParams(tenantId, key);
   await tx.$executeRawUnsafe(
     `UPDATE "SL_ORD_DETL" o SET "TAG_SALE"='Y' FROM "RATE_CUT_ISU" r WHERE ${OWN_LINES} AND ${ORDER_JOIN}`,
     ...params,
   );
-  await tx.$executeRawUnsafe(
-    `UPDATE "APR_DETL" p SET "ISU_REC"='Y' FROM "RATE_CUT_ISU" r WHERE ${OWN_LINES} AND ${APPROVAL_JOIN}`,
-    ...params,
-  );
+  if (kind === 'tour') {
+    await tx.$executeRawUnsafe(
+      `UPDATE "APR_DETL" p SET "ISU_REC"='Y',"EMP_SALE"='Y',"ISU_NO"=r."VCH_NO",
+              "ISU_YRCD"=r."CO_YEAR","ISU_DBCD"=r."CO_BOOK","ISU_SRNO"=r."OLD_SRNO","ISU_AC_CODE"=r."AC_CODE",
+              "ORNA_REC_DATE"=${DAY('r."VCH_DATE"')}
+         FROM "RATE_CUT_ISU" r WHERE ${OWN_LINES} AND ${EMPLOYEE_JOIN}`,
+      ...params,
+    );
+    await tx.$executeRawUnsafe(
+      `UPDATE "BAR_DETL" b SET "EMP_ISU"='N' FROM "RATE_CUT_ISU" r
+        WHERE ${OWN_LINES} AND ${TAG_JOIN}
+          AND EXISTS (SELECT 1 FROM "APR_DETL" p WHERE ${EMPLOYEE_JOIN})`,
+      ...params,
+    );
+    return;
+  }
+  const approvalBook = await resolveStandardBookTx(tx, tenantId, scopeOf(key), 'approval-issue');
+  if (approvalBook)
+    await tx.$executeRawUnsafe(
+      `UPDATE "APR_DETL" p SET "ISU_REC"='Y' FROM "RATE_CUT_ISU" r WHERE ${OWN_LINES} AND ${APPROVAL_JOIN}`,
+      ...params,
+      approvalBook,
+    );
   await tx.$executeRawUnsafe(
     `UPDATE "BAR_DETL" b SET "APR_ISU"='N' FROM "RATE_CUT_ISU" r WHERE ${OWN_LINES} AND ${TAG_JOIN}`,
     ...params,
@@ -92,28 +174,65 @@ export async function consumeWholesaleLinksTx(
 }
 
 /**
- * Before the lines go, on a delete and on the edit that rebuilds them (TR_WH_SALE.cs:13571-13577): the order line is
- * undelivered, the approval line is open again, and the voucher's tags are marked out on approval with no transfer
- * (`APR_ISU = 'Y'`, `APP_TRFR = 'N'`) — for every tag of the voucher, as the desktop writes it and as the Sales
- * Invoice delete already does (sales.ts, TR_SALE.cs:16326-16330).
+ * Before the lines go, on a delete (`mode` 'delete', TR_WH_SALE.cs:13571-13577, TR_TOUR_SALE.cs:11381-11389) and on the
+ * edit that rebuilds them: the order line is undelivered and the source line is open again. Wh Sales marks the
+ * voucher's tags out on approval (`APR_ISU = 'Y'`) and, on a delete, with no transfer (`APP_TRFR = 'N'`) — for every tag
+ * of the voucher, as the desktop writes it and as the Sales Invoice delete already does (sales.ts, TR_SALE.cs:16326-16330).
+ * Tour Sales clears the employee-issue line's reference (blank, 0, `ORNA_REC_DATE` its own `VCH_DATE`), puts the tag
+ * back with the employee (`EMP_ISU = 'Y'`) and, on a delete, sets `APP_TRFR = 'N'` on every tag. The desktop's edit runs
+ * the save statements only (:12935-13345), so an edit leaves `APP_TRFR` alone and an unchanged save changes nothing; a
+ * line the edit removes is given back as a row delete does (:8519-8527), which is why `kept`, the lines the edit keeps,
+ * is not flagged back to the employee: the tag would not be free to issue again (`EMP_ISU <> 'Y'`).
+ * `EMP_ISU` is written for the tags whose line names an employee-issue line only: the desktop form also sells tags
+ * straight from stock (:8754, :8758) and would flag them 'Y' on a delete, which hides a stock tag from every stock list
+ * (`EMP_ISU <> 'Y'`). Desktop-adaptations.md, "Tour Sales employee issue".
  */
 export async function releaseWholesaleLinksTx(
   tx: any,
   tenantId: string,
   key: WholesaleLinkKey,
+  kind: SaleLinkKind | undefined,
+  mode: 'edit' | 'delete' = 'delete',
+  kept: LinkedLine[] = [],
 ): Promise<void> {
+  if (!kind) return;
   const params = keyParams(tenantId, key);
+  const transfer = mode === 'delete' ? `,"APP_TRFR"='N'` : '';
   await tx.$executeRawUnsafe(
     `UPDATE "SL_ORD_DETL" o SET "TAG_SALE"='N' FROM "RATE_CUT_ISU" r WHERE ${OWN_LINES} AND ${ORDER_JOIN}`,
     ...params,
   );
+  if (kind === 'tour') {
+    await tx.$executeRawUnsafe(
+      `UPDATE "APR_DETL" p SET "ISU_REC"='N',"EMP_SALE"='N',"ISU_NO"='',"ISU_YRCD"='',"ISU_DBCD"='',"ISU_SRNO"=0,
+              "ISU_AC_CODE"='',"ORNA_REC_DATE"=${DAY('p."VCH_DATE"')}
+         FROM "RATE_CUT_ISU" r WHERE ${OWN_LINES} AND ${EMPLOYEE_JOIN}`,
+      ...params,
+    );
+    await tx.$executeRawUnsafe(
+      `UPDATE "BAR_DETL" b SET "EMP_ISU"='Y' FROM "RATE_CUT_ISU" r
+        WHERE ${OWN_LINES} AND ${TAG_JOIN}
+          AND EXISTS (SELECT 1 FROM "APR_DETL" p WHERE ${EMPLOYEE_JOIN})
+          AND NOT (r."TAG_NO" = ANY($7::text[]))`,
+      ...params,
+      kept.map((line) => text(line.tagNo)).filter(Boolean),
+    );
+    if (transfer)
+      await tx.$executeRawUnsafe(
+        `UPDATE "BAR_DETL" b SET "APP_TRFR"='N' FROM "RATE_CUT_ISU" r WHERE ${OWN_LINES} AND ${TAG_JOIN}`,
+        ...params,
+      );
+    return;
+  }
+  const approvalBook = await resolveStandardBookTx(tx, tenantId, scopeOf(key), 'approval-issue');
+  if (approvalBook)
+    await tx.$executeRawUnsafe(
+      `UPDATE "APR_DETL" p SET "ISU_REC"='N' FROM "RATE_CUT_ISU" r WHERE ${OWN_LINES} AND ${APPROVAL_JOIN}`,
+      ...params,
+      approvalBook,
+    );
   await tx.$executeRawUnsafe(
-    `UPDATE "APR_DETL" p SET "ISU_REC"='N' FROM "RATE_CUT_ISU" r WHERE ${OWN_LINES} AND ${APPROVAL_JOIN}`,
-    ...params,
-  );
-  await tx.$executeRawUnsafe(
-    `UPDATE "BAR_DETL" b SET "APR_ISU"='Y',"APP_TRFR"='N' FROM "RATE_CUT_ISU" r
-      WHERE ${OWN_LINES} AND ${TAG_JOIN}`,
+    `UPDATE "BAR_DETL" b SET "APR_ISU"='Y'${transfer} FROM "RATE_CUT_ISU" r WHERE ${OWN_LINES} AND ${TAG_JOIN}`,
     ...params,
   );
 }
@@ -195,7 +314,8 @@ export async function lockWholesaleApprovalTagsTx(
 /**
  * The quotation a new bill was imported from goes once the bill is saved (TR_WH_SALE.cs:13360-13365: its
  * RATE_CUT_DATA, RATE_CUT_ISU and SL_IDTL rows). The web removes its RATE_CUT_REC rows too, which the desktop
- * leaves behind with no header. Only a WH QUOT book of the session's company, location and year is touched.
+ * leaves behind with no header. Only a quotation of the company's Wh Quotation book (the one the "Q" help lists,
+ * `resolveStandardBookTx`) of the session's company, location and year is touched.
  */
 export async function consumeWholesaleQuotationTx(
   tx: any,
@@ -211,15 +331,7 @@ export async function consumeWholesaleQuotationTx(
   } catch {
     throw new ErrorType(`invalid quotation voucher number: ${text(ref.vchNo)}`);
   }
-  const [quotationBook]: Row[] = await tx.$queryRawUnsafe(
-    `SELECT 1 FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_BOOK"=$4
-        AND upper(btrim("MAIN_BOOK"))='WH QUOT' LIMIT 1`,
-    tenantId,
-    key.CO_CODE,
-    key.LC_CODE,
-    book,
-  );
-  if (!quotationBook) throw new ErrorType(`book ${book} is not a Wh Quotation book`);
+  await assertQuotationBookTx(tx, tenantId, scopeOf(key), book, ErrorType);
   for (const table of ['RATE_CUT_DATA', 'RATE_CUT_ISU', 'RATE_CUT_REC', 'SL_IDTL'])
     await tx.$executeRawUnsafe(
       `DELETE FROM "${table}" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4
@@ -231,6 +343,39 @@ export async function consumeWholesaleQuotationTx(
       book,
       voucherNo,
     );
+}
+
+/** The book of a quotation the "Q" help offers: the company's Wh Quotation book, no other book and no other class. */
+async function assertQuotationBookTx(
+  tx: any,
+  tenantId: string,
+  scope: { coCode: string; lcCode: string },
+  book: string,
+  ErrorType: ErrorType,
+): Promise<void> {
+  const [ofClass]: Row[] = await tx.$queryRawUnsafe(
+    `SELECT 1 FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_BOOK"=$4
+        AND upper(btrim("MAIN_BOOK"))='WH QUOT' LIMIT 1`,
+    tenantId,
+    scope.coCode,
+    scope.lcCode,
+    book,
+  );
+  if (!ofClass) throw new ErrorType(`book ${book} is not a Wh Quotation book`);
+  if ((await resolveStandardBookTx(tx, tenantId, scope, 'wh-quotation')) !== book)
+    throw new ErrorType(`book ${book} is not the Wh Quotation book of this company`);
+}
+
+/** The import route's early refusal of a quotation outside that book (the save would refuse it after the keying). */
+export async function assertWholesaleQuotationBook(
+  prisma: any,
+  scope: Scope,
+  book: string,
+  ErrorType: ErrorType = WholesaleLinkValidationError,
+): Promise<void> {
+  await withTxBudget(prisma, scope.tenantId, 'read', (tx: any) =>
+    assertQuotationBookTx(tx, scope.tenantId, scope, text(book), ErrorType),
+  );
 }
 
 // ---- helps ------------------------------------------------------------------------------------
@@ -466,26 +611,29 @@ export interface WholesaleQuotationHelpRow {
 
 /**
  * BtnQtion_Click (TR_WH_SALE.cs:17440): the quotations of the session's location and year, ordered by number. The
- * desktop reads book '434'; the web reads every WH QUOT book.
+ * desktop reads `CO_BOOK = '434'`, the template's one Wh Quotation book. The web reads the company's: the desktop's
+ * number when it has that book, else its first `MAIN_BOOK = 'WH QUOT'` book (`resolveStandardBookTx`). A Wh Sales or
+ * Rate Cut voucher is never listed, nor importable, and neither is a second Wh Quotation book's.
+ * desktop-adaptations.md, "Wh Sales approval and quotation books".
  */
 export async function wholesaleQuotationHelp(
   prisma: any,
   scope: Scope,
 ): Promise<WholesaleQuotationHelpRow[]> {
   return withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => {
+    const book = await resolveStandardBookTx(tx, scope.tenantId, scope, 'wh-quotation');
+    if (!book) return [];
     const rows: Row[] = await tx.$queryRawUnsafe(
       `SELECT a."VCH_NO",a."VCH_DATE",a."CO_BOOK",a."AC_NAME",a."VCH_DESC",
               coalesce(a."SL_NET_AMT",0)::float8 tot_amt,coalesce(a."TOT_FINE_DR",0)::float8 tot_fine
          FROM "RATE_CUT_DATA" a
-        WHERE a.tenant_id=$1 AND a."CO_CODE"=$2 AND a."LC_CODE"=$3 AND a."CO_YEAR"=$4
-          AND EXISTS (SELECT 1 FROM "BOOK_DATA" d WHERE d.tenant_id=a.tenant_id AND d."CO_CODE"=a."CO_CODE"
-                       AND d."LC_CODE"=a."LC_CODE" AND d."CO_BOOK"=a."CO_BOOK"
-                       AND upper(btrim(d."MAIN_BOOK"))='WH QUOT')
-        ORDER BY a."VCH_NO",a."CO_BOOK"`,
+        WHERE a.tenant_id=$1 AND a."CO_CODE"=$2 AND a."LC_CODE"=$3 AND a."CO_YEAR"=$4 AND a."CO_BOOK"=$5
+        ORDER BY a."VCH_NO"`,
       scope.tenantId,
       scope.coCode,
       scope.lcCode,
       text(scope.coYear),
+      book,
     );
     return rows.map((row) => ({
       vchNo: text(row.VCH_NO),

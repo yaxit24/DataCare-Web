@@ -682,7 +682,7 @@ import {
 import { addressPrintReport, lastVisitReport } from '../modules/reports/customerAccountReports.js';
 import { dhrnLoanReport } from '../modules/reports/dhrnLoanReports.js';
 import { gstLauncherReport } from '../modules/reports/gstLauncherReport.js';
-import { registerGstReportRoutes } from './gstReport.js';
+import { registerGstCashBankRoutes } from './gstCashBankReports.js';
 import { registerRpAllReportRoutes } from './rpAllReport.js';
 import { registerStockReportRoutes } from './stockReport.js';
 import { registerPurchaseReportRoutes } from './purchaseReport.js';
@@ -901,10 +901,13 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
       .trim()
       .toUpperCase();
     if (!code) return undefined;
+    // A: the "ACCOUNT COPY" the RP_ALL bill buttons pass on the N print path (RP_ALL.cs:9118, :9881, :11102).
+    if (code === 'A') return ORDER_REPORT_COPIES.ACCOUNT;
     if (code !== 'O' && code !== 'D' && code !== 'T') {
       void reply.code(400).send({
         error: 'DocumentCopyError',
-        message: 'copy must be O (original), D (duplicate supplier), or T (triplicate transporter)',
+        message:
+          'copy must be O (original), D (duplicate supplier), T (triplicate transporter) or A (account copy)',
       });
       return null;
     }
@@ -1125,7 +1128,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
   registerTagPrintScreenRoutes(app, extraRouteHelpers, formCapabilities);
   registerMasterScreenRoutes(app, extraRouteHelpers, formCapabilities);
   registerWholesaleSaleRoutes(app, extraRouteHelpers);
-  registerGstReportRoutes(app, { prisma, auth, scopeOf: readScope, pdfRenderer: deps.pdfRenderer });
+  registerGstCashBankRoutes(app, { prisma, auth, guard, readScope, pdfRenderer: deps.pdfRenderer });
   registerApprovalRoutes(app, extraRouteHelpers);
   const pdfRenderer = (): PdfRenderer => deps.pdfRenderer ?? new PlaywrightPdfRenderer();
   /** Render server-built HTML, mapping limits to 413/422 and a busy or slow renderer to a retryable 503. */
@@ -4431,7 +4434,8 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
   // debit ageing, voucher zoom, and its Excel/CSV/PDF outputs; one resolver feeds the screen and every export.
   registerAccountLedgerRoutes(app, { prisma, auth, guard, ...huidHelpers });
   registerHuidReportRoutes(app, { prisma, auth, guard, ...huidHelpers });
-  registerRpAllReportRoutes(app, { prisma, auth, guard, readScope }); // WP-11 Sales Report (RP_ALL)
+  // WP-11 Sales Report and WP-14 Order Report (RP_ALL); the PDF renderer serves their print (G54).
+  registerRpAllReportRoutes(app, { prisma, auth, guard, readScope, pdfRenderer: deps.pdfRenderer });
   registerPurchaseReportRoutes(app, {
     prisma,
     auth,
@@ -6427,7 +6431,6 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
   app.get('/reports/bill-outstanding', auth, async (req) =>
     billOutstanding(prisma, readScope(req)),
   );
-  app.get('/reports/cash-book', auth, async (req) => cashBook(prisma, readScope(req)));
   app.get('/reports/scheme-adjustments', auth, async (req) =>
     schemeAdjustments(prisma, readScope(req)),
   );

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, downloadPdf, get } from '../../../../lib/api';
 import { todayLocal } from '../../../../lib/localDate';
 import { openDocument } from '../../../../lib/openDocument';
-import type { PurchaseFilters, PurchaseOptions, PurchaseResult } from './types';
+import type { PurchaseFilters, PurchaseMode, PurchaseOptions, PurchaseResult } from './types';
 
 /**
  * Purchase Rpt controller (desktop RP_ALL, "Purchase Rpt"). Owns the selectors, the last successful result and the
@@ -20,7 +20,9 @@ export interface UsePurchaseReport {
   busy: boolean;
   /** The query the displayed result belongs to (pinned so exports match the screen, not pending edits). */
   ranQuery: string | null;
-  run: () => Promise<void>;
+  /** Run one PanelPurc button's report (the last one when omitted). */
+  run: (mode?: PurchaseMode) => Promise<void>;
+  clear: () => void;
   print: () => void;
   pdf: () => Promise<void>;
   excel: () => void;
@@ -55,10 +57,12 @@ export function buildQuery(f: PurchaseFilters, sessionLcCode: string): string {
 }
 
 export function usePurchaseReport(sessionLcCode: string): UsePurchaseReport {
+  // The day the screen opened: the To box's default, and the From box's until the year's opening date arrives.
+  const [opened] = useState(() => todayLocal());
   const [filters, setFiltersState] = useState<PurchaseFilters>(() => ({
     mode: 'report',
-    fromDate: todayLocal(),
-    toDate: todayLocal(),
+    fromDate: opened,
+    toDate: opened,
     lcCode: sessionLcCode,
     coBook: '',
     prCode: '',
@@ -78,44 +82,91 @@ export function usePurchaseReport(sessionLcCode: string): UsePurchaseReport {
   useEffect(() => {
     let live = true;
     get<PurchaseOptions>('/reports/purchase-report/options')
-      .then((o) => live && setOptions(o))
+      .then((o) => {
+        if (!live) return;
+        setOptions(o);
+        // RP_ALL_Load: Purchase Rpt opens From = MOp_dt, the year's opening date, To = MsSysDate (RP_ALL.cs:7199-7203).
+        // A date the operator already typed is kept.
+        const opening = o.fromDate;
+        if (opening)
+          setFiltersState((prev) =>
+            prev.fromDate === opened ? { ...prev, fromDate: opening } : prev,
+          );
+      })
       .catch(() => {
         // The drop-downs stay empty; the report itself still runs.
       });
     return () => {
       live = false;
     };
-  }, []);
+  }, [opened]);
 
   const setFilters = useCallback((patch: Partial<PurchaseFilters>) => {
     setFiltersState((prev) => ({ ...prev, ...patch }));
   }, []);
 
-  const run = useCallback(async () => {
+  const run = useCallback(
+    async (mode?: PurchaseMode) => {
+      setError('');
+      if (filters.fromDate && filters.toDate && filters.fromDate > filters.toDate) {
+        setResult(null);
+        setRanQuery(null);
+        setError(REVERSED_DATES_MESSAGE);
+        return;
+      }
+      const chosen = mode ?? filters.mode;
+      // SetDate completes a blank date mask with the workstation's today (DC_Main.cs:1561-1570): after Cancel the
+      // boxes are blank, and the run that follows fills them, as the desktop does.
+      const dates = {
+        fromDate: filters.fromDate || todayLocal(),
+        toDate: filters.toDate || todayLocal(),
+      };
+      setFiltersState((prev) => ({ ...prev, ...dates, mode: chosen }));
+      const query = buildQuery({ ...filters, ...dates, mode: chosen }, sessionLcCode);
+      const ticket = ++seq.current;
+      setBusy(true);
+      try {
+        const data = await get<PurchaseResult>(`/reports/purchase-report?${query}`);
+        if (ticket !== seq.current) return;
+        setResult(data);
+        setRanQuery(query);
+      } catch (e) {
+        if (ticket !== seq.current) return;
+        setResult(null);
+        setRanQuery(null);
+        setError(e instanceof ApiError ? e.body?.message || e.body?.error || e.message : 'failed');
+      } finally {
+        if (ticket === seq.current) setBusy(false);
+      }
+    },
+    [filters, sessionLcCode],
+  );
+
+  /**
+   * Cancel (BtnCancel → CLEAR_DATA, RP_ALL.cs:7271-7274, :7208-7225): every TextBox goes blank and every MaskedTextBox
+   * back to the empty mask MMask, so From and To (mFromDt/mToDt, :6568, :6583) and the lc Code box (tLcCode, :6585) are
+   * cleared too; the combo boxes (City, Area, Item Type) keep their selection. A run with a blank date uses today, as
+   * SetDate completes a blank mask with today's date (DC_Main.cs:1561-1570). Outside head office the lc box stays the
+   * session's: the desktop's cleared, disabled box would drop the location predicate (RP_ALL.cs:7951) and widen the
+   * report past the session's location, which the web never allows (desktop-adaptations.md).
+   */
+  const clear = useCallback(() => {
+    seq.current += 1;
+    setFiltersState((prev) => ({
+      ...prev,
+      fromDate: '',
+      toDate: '',
+      lcCode: sessionLcCode === '00' ? '' : sessionLcCode,
+      coBook: '',
+      prCode: '',
+      grCode: '',
+      acCode: '',
+    }));
+    setResult(null);
+    setRanQuery(null);
     setError('');
-    if (filters.fromDate && filters.toDate && filters.fromDate > filters.toDate) {
-      setResult(null);
-      setRanQuery(null);
-      setError(REVERSED_DATES_MESSAGE);
-      return;
-    }
-    const query = buildQuery(filters, sessionLcCode);
-    const ticket = ++seq.current;
-    setBusy(true);
-    try {
-      const data = await get<PurchaseResult>(`/reports/purchase-report?${query}`);
-      if (ticket !== seq.current) return;
-      setResult(data);
-      setRanQuery(query);
-    } catch (e) {
-      if (ticket !== seq.current) return;
-      setResult(null);
-      setRanQuery(null);
-      setError(e instanceof ApiError ? e.body?.message || e.body?.error || e.message : 'failed');
-    } finally {
-      if (ticket === seq.current) setBusy(false);
-    }
-  }, [filters, sessionLcCode]);
+    setBusy(false);
+  }, [sessionLcCode]);
 
   const exportPath = useCallback(
     (ext: 'pdf' | 'xlsx' | 'csv'): string | null =>
@@ -143,6 +194,7 @@ export function usePurchaseReport(sessionLcCode: string): UsePurchaseReport {
     busy,
     ranQuery,
     run,
+    clear,
     print: () => open('pdf'),
     pdf,
     excel: () => open('xlsx'),
