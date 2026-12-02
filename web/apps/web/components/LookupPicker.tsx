@@ -161,7 +161,8 @@ export function LookupPicker({
   );
 
   function close() {
-    clearTimeout(tmr.current);
+    // The debounced type-ahead request is left alone: tabbing away right after the last key must still send it (its reply
+    // opens nothing once the box has lost the focus, G94). Pick, Esc, Enter and the help cancel it themselves.
     explicit.current = false;
     awaitingList.current = false;
     setOpen(false);
@@ -208,6 +209,7 @@ export function LookupPicker({
   const pick = (r: LookupRow) => {
     picked.current = String(r.code);
     pickedFrom.current = String(value ?? '').trim();
+    clearTimeout(tmr.current);
     onChange(String(r.code));
     onPick?.(r);
     close();
@@ -454,6 +456,7 @@ export function LookupPicker({
               // B32: a blank code picks nothing. The list closes now (also for the screens' own Enter handlers, which
               // skip a key aimed into an open lookup) and Enter goes on to the form (B127: or the box moves on).
               boxRef.current?.removeAttribute('data-lookup-open');
+              clearTimeout(tmr.current);
               if (open) close();
               moveOnUnlessTaken(e.nativeEvent);
               return;
