@@ -682,7 +682,7 @@ import {
 import { addressPrintReport, lastVisitReport } from '../modules/reports/customerAccountReports.js';
 import { dhrnLoanReport } from '../modules/reports/dhrnLoanReports.js';
 import { gstLauncherReport } from '../modules/reports/gstLauncherReport.js';
-import { registerGstReportRoutes } from './gstReport.js';
+import { registerGstCashBankRoutes } from './gstCashBankReports.js';
 import { registerRpAllReportRoutes } from './rpAllReport.js';
 import { registerStockReportRoutes } from './stockReport.js';
 import { registerPurchaseReportRoutes } from './purchaseReport.js';
@@ -1128,7 +1128,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
   registerTagPrintScreenRoutes(app, extraRouteHelpers, formCapabilities);
   registerMasterScreenRoutes(app, extraRouteHelpers, formCapabilities);
   registerWholesaleSaleRoutes(app, extraRouteHelpers);
-  registerGstReportRoutes(app, { prisma, auth, scopeOf: readScope, pdfRenderer: deps.pdfRenderer });
+  registerGstCashBankRoutes(app, { prisma, auth, guard, readScope, pdfRenderer: deps.pdfRenderer });
   registerApprovalRoutes(app, extraRouteHelpers);
   const pdfRenderer = (): PdfRenderer => deps.pdfRenderer ?? new PlaywrightPdfRenderer();
   /** Render server-built HTML, mapping limits to 413/422 and a busy or slow renderer to a retryable 503. */
@@ -6427,7 +6427,6 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
   app.get('/reports/bill-outstanding', auth, async (req) =>
     billOutstanding(prisma, readScope(req)),
   );
-  app.get('/reports/cash-book', auth, async (req) => cashBook(prisma, readScope(req)));
   app.get('/reports/scheme-adjustments', auth, async (req) =>
     schemeAdjustments(prisma, readScope(req)),
   );

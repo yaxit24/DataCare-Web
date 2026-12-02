@@ -352,7 +352,7 @@ const fmt0 = (text) => {
 };
 
 /** Minimal XLSX reader (zip central directory + inflate): sheet name → rows of cell strings, in workbook order. */
-function readXlsx(buffer) {
+export function readXlsx(buffer) {
   const eocd = buffer.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
   assert(eocd >= 0, 'xlsx end of central directory');
   const count = buffer.readUInt16LE(eocd + 10);
@@ -946,6 +946,125 @@ const FILTER_SOURCE =
   'RP_GST.cs:1837-1985,2662-2730 (book, party, location, date and section predicates)';
 const OUTPUT_SOURCE = 'RP_GST.cs:3077-3146,3819-3943 (section CSV and all-section Excel export)';
 
+// --- G57: the statutory prints (Gstr 1, Gstr 2, Gstr 3) ---------------------------------------------------------------
+
+/** en-IN grouping at two decimals, as the print writes amounts. */
+const inr = (n) =>
+  Number(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const close = (a, b, what) =>
+  assert.ok(Math.abs(Number(a) - Number(b)) < 0.0051, `${what}: ${a} is not ${b}`);
+/** The cells of the first row whose first cell reads `label`, as numbers where they are numbers. */
+function printedRow(html, label) {
+  const row = new RegExp(
+    `<tr[^>]*>((?:<td[^>]*>[^<]*</td>)*?<td[^>]*>${label}</td>(?:<td[^>]*>[^<]*</td>)*)</tr>`,
+  ).exec(html);
+  assert(row, `the print has a "${label}" row`);
+  return [...row[1].matchAll(/<td[^>]*>([^<]*)<\/td>/g)].map((m) => m[1].trim());
+}
+const num = (text) => (text === '' ? 0 : Number(text.replace(/,/g, '')));
+
+const PRINT_SEED_BOOK = 'ZGP';
+const PRINT_SEED_VCH = 'ZP001';
+/** A purchase bill of the session year (CGST 6 + SGST 6 on 400, supplier's bill ZINV-1): the Gstr 2 and Gstr 3 input. */
+async function seedPurchaseTax(ctx, sale) {
+  await ctx.owner.$executeRawUnsafe(
+    `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","MAIN_BOOK","BOOK_TYPE","BOOK_SR_NAME","CUR_USE")
+     VALUES($1,'01',$2,$3,'PURCHASE','PURCHASE','T','ZP','Y')`,
+    ctx.tenantId,
+    sale.lc,
+    PRINT_SEED_BOOK,
+  );
+  for (const type of ['CGST', 'SGST'])
+    await ctx.owner.$executeRawUnsafe(
+      `INSERT INTO "TAX_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","BOOK_NAME","TRAN_TYPE","VCH_DATE","AC_CODE","TAX_CODE","TAX_TYPE","TAX_PRC","NET_AMT","TAX_AMT","DISC_AMT","TOT_AMT","TAX_SIGN","BILL_NO","ISR_NO")
+       VALUES($1,'01',$2,$3,$4,$5,1,'PURCHASE','P',$6::date,'E2ELOC','91',$7,1.5,400,6,0,412,'-','ZINV-1',0)`,
+      ctx.tenantId,
+      sale.lc,
+      sale.year,
+      PRINT_SEED_BOOK,
+      PRINT_SEED_VCH,
+      sale.date,
+      type,
+    );
+}
+async function cleanPurchaseTax(ctx) {
+  await ctx.owner.$executeRawUnsafe(
+    `DELETE FROM "TAX_DATA" WHERE tenant_id=$1 AND "CO_BOOK"=$2`,
+    ctx.tenantId,
+    PRINT_SEED_BOOK,
+  );
+  await ctx.owner.$executeRawUnsafe(
+    `DELETE FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_BOOK"=$2`,
+    ctx.tenantId,
+    PRINT_SEED_BOOK,
+  );
+}
+/**
+ * The signed tax and the per-bill first-record figures of RP_GST's print, summed by SQL (an oracle independent of the
+ * TS). The prints are company-wide in Lite (RP_GST.cs:1698-1702 hides the Location box), so no location predicate.
+ * Every value is a bound parameter: the direction a bill counts positive in, the transaction type and the tax types.
+ */
+async function printOracle(ctx, { doc, year, from, to }) {
+  // The purchases of Gstr 2 are '-' rows; the sales of Gstr 1 and the outward set of Gstr 3 are '+' rows.
+  const positive = doc === 'gstr2' ? '-' : '+';
+  const tran = doc === 'gstr2' ? 'P' : 'S';
+  // $1 is the tenant (ctx.rows); the rest follow in this order.
+  const scope = `a.tenant_id=$1 AND a."CO_CODE"='01' AND a."CO_YEAR"=$2
+     AND a."VCH_DATE" BETWEEN $3::date AND $4::date
+     AND EXISTS (SELECT 1 FROM "BOOK_DATA" b WHERE b.tenant_id=a.tenant_id AND b."CO_CODE"=a."CO_CODE"
+                   AND b."LC_CODE"=a."LC_CODE" AND b."CO_BOOK"=a."CO_BOOK" AND b."BOOK_TYPE"='T')`;
+  const signed = (column) => `CASE WHEN a."TAX_SIGN"=$5 THEN ${column} ELSE -(${column}) END`;
+  const withTran = doc === 'gstr3' ? '' : ' AND a."TRAN_TYPE"=$6';
+  const bind = doc === 'gstr3' ? [year, from, to, positive] : [year, from, to, positive, tran];
+  const byType = await ctx.rows(
+    `SELECT a."TAX_TYPE" AS type, coalesce(sum(${signed('coalesce(a."TAX_AMT",0)')}),0)::float AS amount
+       FROM "TAX_DATA" a WHERE ${scope}${withTran} GROUP BY a."TAX_TYPE"`,
+    ...bind,
+  );
+  const taxOf = (type) => Number(byType.find((row) => row.type === type)?.amount ?? 0);
+  const taxes = { igst: taxOf('IGST'), cgst: taxOf('CGST'), sgst: taxOf('SGST') };
+  if (doc === 'gstr3') {
+    // GSTR_3.RPT counts NET_AMT once per bill, on its SGST or IGST row.
+    const [row] = await ctx.rows(
+      `SELECT coalesce(sum(${signed('coalesce(a."NET_AMT",0)')}),0)::float AS taxable
+         FROM "TAX_DATA" a WHERE ${scope} AND a."TAX_TYPE" = ANY($6::text[])`,
+      ...bind,
+      ['SGST', 'IGST'],
+    );
+    return { ...taxes, taxable: row.taxable };
+  }
+  const goods =
+    doc === 'gstr1'
+      ? signed('(coalesce(a."NET_AMT",0)-coalesce(a."DISC_AMT",0))')
+      : signed('coalesce(a."TOT_AMT",0)');
+  const [firsts] = await ctx.rows(
+    `SELECT count(*)::int lines, coalesce(sum(goods),0)::float goods, coalesce(sum(total),0)::float total FROM (
+       SELECT DISTINCT ON (a."CO_YEAR",a."CO_BOOK",a."VCH_NO",a."TAX_CODE",a."NET_AMT",a."ISR_NO")
+              ${goods} goods, ${signed('coalesce(a."TOT_AMT",0)')} total
+         FROM "TAX_DATA" a WHERE ${scope}${withTran}
+        ORDER BY a."CO_YEAR",a."CO_BOOK",a."VCH_NO",a."TAX_CODE",a."NET_AMT",a."ISR_NO",a.row_id) f`,
+    ...bind,
+  );
+  return { ...taxes, ...firsts };
+}
+/** Press one Print Gstr button; the PDF is saved and the same document is read back as HTML. */
+async function pressPrintForm(page, label) {
+  const [request, download] = await Promise.all([
+    page.waitForRequest((r) => new URL(r.url()).pathname === '/api/reports/gst-report/print'),
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: label, exact: true }).click(),
+  ]);
+  const query = new URL(request.url()).searchParams;
+  const html = await page.evaluate(
+    async (q) =>
+      (
+        await fetch(`/api/reports/gst-report/print?${q}&format=html`, { credentials: 'include' })
+      ).text(),
+    query.toString(),
+  );
+  return { query, download, html };
+}
+
 export const gstReport = {
   feature: 'gst-report',
   title: 'Report → Gst Report (RP_GST, non-UAE)',
@@ -962,6 +1081,9 @@ export const gstReport = {
     'web/apps/api/src/modules/reports/gstReportQueries.ts',
     'web/apps/api/src/modules/reports/gstReportCsv.ts',
     'web/apps/api/src/routes/gstReport.ts',
+    'web/apps/api/src/modules/reports/gstPrintData.ts',
+    'web/apps/api/src/modules/reports/gstPrintFigures.ts',
+    'web/apps/api/src/modules/reports/gstPrintHtml.ts',
     'web/apps/api/src/modules/gst/gst.ts',
     'web/apps/api/src/modules/gst/gstr1Doc.ts',
     'web/apps/api/src/modules/reports/reports.ts',
@@ -1708,15 +1830,142 @@ export const gstReport = {
     ),
 
     ...[
-      ['output.gstr1-crystal-pdf', 'RP_GST.cs:2031-2131 and Gstr_1.rpt', 'GSTR-1'],
-      ['output.gstr2-crystal-pdf', 'RP_GST.cs:1758-1850 and Gstr_2.rpt', 'GSTR-2'],
-      ['output.gstr3-crystal-pdf', 'RP_GST.cs:2133-2207 and Gstr_3.rpt', 'GSTR-3'],
-    ].map(([id, source, title]) =>
-      desiredCase(id, 'T16', 'output', source, {
-        title,
-        rowsAndTotals: 'same complete requested result as grid',
-        layout: 'semantic Crystal field/order parity',
-      }),
+      [
+        'output.gstr1-crystal-pdf',
+        "RP_GST.cs:1997-2160 BtnGstr1_Click prints Gstr_1.RPT; Lite's Gstr 1 button is this print (:2640-2653)",
+        'gstr1',
+        'Print Gstr 1',
+        'FORM GSTR 1',
+        'Gstr_1',
+      ],
+      [
+        'output.gstr2-crystal-pdf',
+        "RP_GST.cs:1758-1819 BtnPrint_Click prints Gstr_2.RPT; Lite's Gstr 2 button is this print (:3148-3181)",
+        'gstr2',
+        'Print Gstr 2',
+        'FORM GSTR 2',
+        'Gstr_2',
+      ],
+      [
+        'output.gstr3-crystal-pdf',
+        "RP_GST.cs:2162-2207 BtnSave_Click prints GSTR_3.RPT; Lite's Gstr 3 button is this print (:3479-3485)",
+        'gstr3',
+        'Print Gstr 3',
+        'FORM GSTR 3',
+        'GSTR_3',
+      ],
+    ].map(([id, source, doc, label, title, file]) =>
+      C(
+        id,
+        'T16',
+        'output',
+        source,
+        async (ctx) => {
+          const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
+          const header = await saleThroughScreen(ctx, page, 'E2ELOC');
+          const [sale] = await ctx.rows(
+            `SELECT "CO_YEAR" AS year, "LC_CODE" AS lc, to_char("VCH_DATE",'YYYY-MM-DD') AS date, (SELECT "BOOK_SR_NAME" FROM "BOOK_DATA" b WHERE b.tenant_id=a.tenant_id AND b."CO_BOOK"=a."CO_BOOK" AND b."LC_CODE"=a."LC_CODE" LIMIT 1) AS prefix
+               FROM "TAX_DATA" a WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3 ORDER BY row_id LIMIT 1`,
+            header.CO_BOOK,
+            header.VCH_NO,
+          );
+          await cleanPurchaseTax(ctx);
+          await seedPurchaseTax(ctx, sale);
+          try {
+            await openOn(page);
+            // All three prints sit on the 1366x768 screen beside the grid buttons.
+            for (const name of ['Print Gstr 1', 'Print Gstr 2', 'Print Gstr 3']) {
+              const box = await page.getByRole('button', { name, exact: true }).boundingBox();
+              assert.ok(
+                box && box.y + box.height <= 768 && box.x + box.width <= 1366,
+                `${name} is on screen`,
+              );
+            }
+            const { query, download, html } = await pressPrintForm(page, label);
+            assert.match(
+              download.suggestedFilename(),
+              new RegExp(`^${file}-\\d{4}-\\d{2}-\\d{2}-\\d{4}-\\d{2}-\\d{2}\\.pdf$`),
+            );
+            assert.equal(query.get('doc'), doc);
+            assert.ok(!query.has('section'), 'a blank Section Type sends none');
+            assert.ok(html.includes(title), `the print is ${title}`);
+            const oracle = await printOracle(ctx, {
+              doc,
+              year: sale.year,
+              from: query.get('fromDate'),
+              to: query.get('toDate'),
+            });
+            if (doc === 'gstr3') {
+              // Payable Tax from zero up, Balance Tax from zero down, of the four net sums (GSTR_3.RPT footer).
+              const payable = printedRow(html, 'Payable Tax :').slice(1).map(num);
+              const balance = printedRow(html, 'Balance Tax :').slice(1).map(num);
+              const net = [oracle.taxable, oracle.igst, oracle.cgst, oracle.sgst];
+              net.forEach((value, i) => {
+                close(payable[i], value >= 0 ? value : 0, `payable ${i}`);
+                close(balance[i], value <= 0 ? value : 0, `balance ${i}`);
+              });
+              assert.ok(
+                html.includes('Detail Of Inward Supplies From GSTR - 2'),
+                'the purchase is an inward supply',
+              );
+              assert.ok(
+                html.includes('Detail Of Outward Supplies From GSTR - 1'),
+                'the sale is an outward supply',
+              );
+              assert.ok(
+                html.indexOf('Inward Supplies') < html.indexOf('Outward Supplies'),
+                'inward first',
+              );
+            } else {
+              const total = printedRow(html, 'Grand Total :').slice(1).map(num);
+              // goods, (igst rate), igst, (cgst rate), cgst, (sgst rate), sgst, total, state
+              close(total[0], oracle.goods, 'value of goods');
+              close(total[2], oracle.igst, 'IGST');
+              close(total[4], oracle.cgst, 'CGST');
+              close(total[6], oracle.sgst, 'SGST');
+              close(total[7], oracle.total, 'bill total');
+              const printed = html.match(/<tbody>[\s\S]*?<\/tbody>/)?.[0].match(/<tr>/g) ?? [];
+              assert.equal(printed.length, oracle.lines, 'one printed line per bill group');
+              if (doc === 'gstr1') {
+                assert.ok(html.includes('Gstr 1 Total Entry'));
+                assert.ok(
+                  html.includes(`${sale.prefix ?? ''}-${header.VCH_NO}`),
+                  'the sale is printed',
+                );
+                assert.ok(!html.includes('ZINV-1'), 'a purchase is not in Gstr 1');
+              } else {
+                const bill = printedRow(html, 'ZINV-1');
+                // ZINV-1: goods = TOT_AMT 412.00, CGST and SGST 6.00 at 1.50, bill 412.00.
+                assert.deepEqual(bill.slice(4), [
+                  '412.00',
+                  '0.00',
+                  '0.00',
+                  '1.50',
+                  '6.00',
+                  '1.50',
+                  '6.00',
+                  '412.00',
+                  bill[12],
+                ]);
+                assert.ok(
+                  !html.includes(`${sale.prefix}-${header.VCH_NO}`),
+                  'a sale is not in Gstr 2',
+                );
+              }
+            }
+            await ctx.shot(page, `print-${doc}`);
+            return {
+              observation: `${label} saves ${download.suggestedFilename()} and prints ${title}; its totals equal the SQL sums over TAX_DATA`,
+              expected: { doc, oracle },
+              output: Buffer.from(html),
+            };
+          } finally {
+            await cleanPurchaseTax(ctx);
+          }
+        },
+        { expected: { doc, title } },
+      ),
     ),
     ...[
       ['b2b', 'B2B.csv', 'B2B'],
