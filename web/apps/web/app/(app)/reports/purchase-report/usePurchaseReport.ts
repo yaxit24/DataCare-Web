@@ -57,10 +57,12 @@ export function buildQuery(f: PurchaseFilters, sessionLcCode: string): string {
 }
 
 export function usePurchaseReport(sessionLcCode: string): UsePurchaseReport {
+  // The day the screen opened: the To box's default, and the From box's until the year's opening date arrives.
+  const [opened] = useState(() => todayLocal());
   const [filters, setFiltersState] = useState<PurchaseFilters>(() => ({
     mode: 'report',
-    fromDate: todayLocal(),
-    toDate: todayLocal(),
+    fromDate: opened,
+    toDate: opened,
     lcCode: sessionLcCode,
     coBook: '',
     prCode: '',
@@ -80,14 +82,24 @@ export function usePurchaseReport(sessionLcCode: string): UsePurchaseReport {
   useEffect(() => {
     let live = true;
     get<PurchaseOptions>('/reports/purchase-report/options')
-      .then((o) => live && setOptions(o))
+      .then((o) => {
+        if (!live) return;
+        setOptions(o);
+        // RP_ALL_Load: Purchase Rpt opens From = MOp_dt, the year's opening date, To = MsSysDate (RP_ALL.cs:7199-7203).
+        // A date the operator already typed is kept.
+        const opening = o.fromDate;
+        if (opening)
+          setFiltersState((prev) =>
+            prev.fromDate === opened ? { ...prev, fromDate: opening } : prev,
+          );
+      })
       .catch(() => {
         // The drop-downs stay empty; the report itself still runs.
       });
     return () => {
       live = false;
     };
-  }, []);
+  }, [opened]);
 
   const setFilters = useCallback((patch: Partial<PurchaseFilters>) => {
     setFiltersState((prev) => ({ ...prev, ...patch }));

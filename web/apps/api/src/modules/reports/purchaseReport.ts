@@ -236,12 +236,18 @@ export async function purchaseReport(
   return shapePurchaseResult(request, records);
 }
 
-/** City and Area drop-downs: the distinct AC_MAST values of the company (RP_ALL.cs:7087-7102, 7121-7136). */
+/**
+ * City and Area drop-downs: the distinct AC_MAST values of the company (RP_ALL.cs:7087-7102, 7121-7136), and the From
+ * date the form opens with: the year's opening date MOp_dt (YEAR_MAST.OP_DATE), as RP_ALL_Load falls through to
+ * `mFromDt.Text = MOp_dt` for the Purchase Rpt caption (RP_ALL.cs:7175-7201; To is MsSysDate, :7203). Null when the
+ * session year has no YEAR_MAST row.
+ */
 export async function purchaseReportOptions(
   prisma: any,
   tenantId: string,
   coCode: string,
-): Promise<{ cities: string[]; areas: string[] }> {
+  coYear = '',
+): Promise<{ cities: string[]; areas: string[]; fromDate: string | null }> {
   return withTxBudget(prisma, tenantId, 'read', async (tx: any) => {
     const distinct = async (column: 'AC_CITY' | 'AC_AREA'): Promise<string[]> => {
       const rows: { v: string }[] = await tx.$queryRawUnsafe(
@@ -251,7 +257,18 @@ export async function purchaseReportOptions(
       );
       return rows.map((r) => String(r.v));
     };
-    return { cities: await distinct('AC_CITY'), areas: await distinct('AC_AREA') };
+    const year: { op: string | null }[] = await tx.$queryRawUnsafe(
+      `SELECT "OP_DATE"::date::text AS op FROM "YEAR_MAST"
+        WHERE "CO_CODE" = $1 AND coalesce(nullif(btrim("CO_YEAR"::text),''),left("OP_DATE"::text,4)) = $2
+        ORDER BY row_id LIMIT 1`,
+      coCode,
+      coYear,
+    );
+    return {
+      cities: await distinct('AC_CITY'),
+      areas: await distinct('AC_AREA'),
+      fromDate: year[0]?.op ?? null,
+    };
   });
 }
 

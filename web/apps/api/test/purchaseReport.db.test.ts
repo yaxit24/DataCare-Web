@@ -442,7 +442,19 @@ const lines = (vs: Voucher[]) => vs.flatMap((v) => v.lines);
     it('lists the City and Area values of the company only', async () => {
       const response = await get('printer', '/reports/purchase-report/options');
       expect(response.statusCode, response.body).toBe(200);
-      expect(response.json()).toEqual({ cities: ['MUMBAI', 'SURAT'], areas: ['ADAJAN', 'FORT'] });
+      // The From default is the session year's YEAR_MAST.OP_DATE (MOp_dt, RP_ALL.cs:7199-7201), read here from the row.
+      const [year] = await owner.$queryRawUnsafe<Array<{ op: string }>>(
+        `SELECT "OP_DATE"::date::text AS op FROM "YEAR_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01'
+           AND coalesce(nullif(btrim("CO_YEAR"::text),''),left("OP_DATE"::text,4))=$2 ORDER BY row_id LIMIT 1`,
+        TENANT,
+        YEAR,
+      );
+      expect(year?.op).toBeTruthy();
+      expect(response.json()).toEqual({
+        cities: ['MUMBAI', 'SURAT'],
+        areas: ['ADAJAN', 'FORT'],
+        fromDate: year!.op,
+      });
     });
 
     it('refuses a user without the Purchase Rpt right, and exports only with Print', async () => {

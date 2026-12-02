@@ -77,7 +77,7 @@ export function ApprovalReportGrid({ report }: { report: ApprovalResult }) {
         Report Preview - {report.template}
       </div>
       <h2 style={{ marginTop: 0 }}>{report.title}</h2>
-      <table className="grid">
+      <table className="grid rp-grid">
         <thead>
           <tr>
             <th>Band</th>

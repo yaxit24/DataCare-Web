@@ -454,7 +454,10 @@ entry on a T book while the bill has a tax. The deliberate differences:
   `{BOOK_DATA.DATA_TYPE} = MsDataType` when the session type is A or B (`RP_ALL.cs:7653-7660` and the matching lines of
   each handler); Counter Sales tests `{MAIN_STOCK.DATA_TYPE}` (`RP_ALL.cs:11706-11712`). The web adds the same
   predicate from the server session's type (`web/apps/api/src/modules/reports/rpAll/dataType.ts`), never from the
-  request. A blank book type reads as A, the rule every typed report follows (`web/apps/api/src/modules/reports/reportDataType.ts`).
+  request. The comparison is exact, as Crystal's is: a book or stock row whose type is blank or NULL, or a voucher
+  with no `BOOK_DATA` row, is listed only by an All session. (The web's other typed reports read a blank type as A,
+  `web/apps/api/src/modules/reports/reportDataType.ts`; RP_ALL follows its own formula. Web-written books are always A
+  or B, so a blank type comes only from imported data.)
 - **City, Area and State on templates without a party master (B102, B103).** Item Wise and Group Sales append
   `{AC_MAST.AC_CITY}`, `AC_AREA` and `AC_STATE` (`RP_ALL.cs:7893-7901`, `:11965-11973`) and Group Purc `AC_CITY` and
   `AC_AREA` (`RP_ALL.cs:12175` btnGroupPurc), but `SalesItem`, `SalesRtnItem`, `SalesGroupWise` and `PurcGroupWise`
@@ -476,12 +479,20 @@ entry on a T book while the bill has a tax. The deliberate differences:
   and follows the `N` path (`ShowReportPreview`, the same path every other web report print follows). That print is
   refused without the voucher form's own Print right, as the voucher screens refuse it. `SalesRtnA4Print` (the
   return branch of Sales Bill) is not in the repository, so the web prints the credit notes of the selected bills
-  that carry return lines.
+  that carry return lines. Cash/Bank Bill lists one row per voucher with its lines summed: `CashBankBill` prints one
+  band per `CASH_DATA` line (`@VchGroup` includes `SR_NO`), while the web voucher print is the whole voucher with every
+  line (`web/apps/api/src/modules/finance/financeVoucher.ts`), so one print per voucher shows each line once. The
+  `PRINT_MAST` file name picks the web template where one exists and otherwise the default tax invoice, with the
+  chosen file named in the response (`web/apps/api/src/modules/sales/salePrintChoice.ts`, WP-26); the Wh Sales bill has
+  one web layout. Same content in a web layout (D8), not a copy of each Crystal file.
 - **PDF (G54).** The desktop opens the Crystal preview (`RP_ALL.cs:7665-7677`). Sales and Order Report print a
   server-built PDF of the same lines as the grid, CSV and Excel (`web/apps/api/src/modules/reports/rpAll/reportHtml.ts`), D8.
 - **Purchase Rpt buttons (U106).** PanelPurc's seven buttons run on click, with no prompt (`RP_ALL.cs:5021-5130`);
   Print, Cancel (`CLEAR_DATA`, `RP_ALL.cs:7208-7225`) and Exit sit in the bottom panel (`RP_ALL.cs:4284-4343`). The
-  desktop's `BtnPrint_Click` is empty (`RP_ALL.cs:7267-7269`); the web's Print opens the PDF of the last run.
+  desktop's `BtnPrint_Click` is empty (`RP_ALL.cs:7267-7269`); the web's Print opens the PDF of the last run, kept
+  from WP-12 (before WP-R2), where the desktop's report buttons already open the Crystal preview. Owner to confirm or
+  remove. The form opens with From = `MOp_dt`, the year's opening date, and To = today, as `RP_ALL_Load` falls
+  through to `mFromDt.Text = MOp_dt` for this caption (`RP_ALL.cs:7175-7203`).
 - **Cancel (CLEAR_DATA).** `CLEAR_DATA` blanks every TextBox and sets every MaskedTextBox to `MMask`
   (`RP_ALL.cs:7208-7225`), so From and To (`mFromDt`, `mToDt`) and lc Code (`tLcCode`) are cleared and the combo boxes
   keep their selection. The web clears From and To too, and a run with a blank date takes today, as `SetDate`

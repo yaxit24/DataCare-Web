@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { businessToday } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import { purchaseInvoiceSetup as purchase } from './purchaseInvoice.mjs';
 import { purchaseReturnSetup as purchaseReturn } from './purchaseReturn.mjs';
@@ -207,6 +208,17 @@ export const purchaseReport = {
         );
         for (const name of ['Print', 'Cancel', 'Exit'])
           assert.equal(await button(page, name).isVisible(), true, name);
+        // RP_ALL.cs:7199-7203: Purchase Rpt opens From = MOp_dt (the year's YEAR_MAST.OP_DATE), To = MsSysDate.
+        const [year] = await ctx.rows(
+          `SELECT "OP_DATE"::date::text AS op FROM "YEAR_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01'
+             AND coalesce(nullif(btrim("CO_YEAR"::text),''),left("OP_DATE"::text,4)) = $2 ORDER BY row_id LIMIT 1`,
+          (await (await page.request.get('/api/me')).json()).coYear,
+        );
+        assert.ok(year?.op, 'the session year has an opening date');
+        await page.waitForFunction(
+          (op) => document.querySelector('#purchase-report-from')?.value === op,
+          year.op,
+        );
         for (const id of ['from', 'to', 'location', 'book', 'party', 'city', 'area'])
           assert.equal(await field(page, id).count(), 1, `${id} selector`);
         await ctx.shot(page, 'entry-defaults');
@@ -858,13 +870,8 @@ export const purchaseReport = {
         assert.equal(await field(page, 'location').inputValue(), '01');
         // A run with blank dates takes today, as SetDate completes a blank mask (DC_Main.cs:1561-1570).
         const blank = await runMode(page, 'register');
-        // The page's own today (the harness gives the browser the server's zone).
-        const iso = await page.evaluate(() => {
-          const d = new Date();
-          return [d.getFullYear(), d.getMonth() + 1, d.getDate()]
-            .map((n) => String(n).padStart(2, '0'))
-            .join('-');
-        });
+        // The shop's today (fixtures/businessClock.mjs), the day SetDate fills in.
+        const iso = businessToday();
         assert.equal((await blank.json()).filters.fromDate, iso);
         await button(page, 'Exit').click();
         await page.waitForURL((url) => !url.pathname.startsWith(ROUTE));

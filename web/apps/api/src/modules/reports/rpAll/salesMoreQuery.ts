@@ -155,7 +155,8 @@ export function buildSalesMoreQuery(input: SalesMoreQueryArgs): SqlQuery {
        ORDER BY t."row_id" LIMIT 1) tm ON true`);
   }
 
-  // Bill prints: one row per voucher (per CASH_DATA row for Cash/Bank Bill, whose @VchGroup includes SR_NO).
+  // Bill prints: one row per voucher. Cash/Bank Bill too: the web voucher print is the whole voucher with every
+  // CASH_DATA line (financeVoucher.ts), so one row per voucher sums its lines (desktop-adaptations.md).
   const table = {
     sale: 'SL_DATA',
     'sale-return': 'SL_DATA',
@@ -174,7 +175,7 @@ export function buildSalesMoreQuery(input: SalesMoreQueryArgs): SqlQuery {
     sale: `${NUM('d."TOT_AMT"')} AS "totAmt"`,
     'sale-return': `${NUM('d."RTN_TOT_AMT"')} AS "rtnTotAmt"`,
     wholesale: `${NUM('d."DR_AMT"')} AS "drAmt"`,
-    cash: `${NUM('d."REC_AMT"')} AS "recAmt", d."INOUT_TYPE"::text AS "inoutType"`,
+    cash: '',
   }[shape.kind];
   // The PRINT_MAST row with PRINT_SET_A = 'Y' among the company's 'SALES' / BOOK_TYPE 'T' files, the last one in
   // PRINT_FILE order as the desktop's loop keeps it; company '01' only when the company has no such file
@@ -194,8 +195,19 @@ export function buildSalesMoreQuery(input: SalesMoreQueryArgs): SqlQuery {
             AND pm."PRINT_TYPE" = 'WH SALES' AND pm."PRINT_SET_A" = 'Y'
           ORDER BY pm."PRINT_FILE" DESC LIMIT 1) AS "printFile"`
         : '';
+  if (shape.kind === 'cash') {
+    const { text } =
+      finish(`SELECT d."LC_CODE" AS "lcCode", d."CO_YEAR" AS "coYear", d."CO_BOOK" AS "coBook",
+       d."VCH_NO" AS "vchNo", 0::float8 AS "srNo", to_char(min(d."VCH_DATE"), 'YYYY-MM-DD') AS "vchDate",
+       string_agg(DISTINCT d."AC_NAME", ', ') AS "acName", sum(${NUM('d."REC_AMT"')}) AS "recAmt",
+       max(d."INOUT_TYPE"::text) AS "inoutType", max(bk."BOOK_TYPE"::text) AS "bookType"
+  FROM "CASH_DATA" d
+     ${bookJoin('d')}
+     ${partyJoin('d')}`);
+    return { text: `${text}\n GROUP BY d."LC_CODE", d."CO_YEAR", d."CO_BOOK", d."VCH_NO"`, values };
+  }
   return finish(`SELECT d."LC_CODE" AS "lcCode", d."CO_YEAR" AS "coYear", d."CO_BOOK" AS "coBook",
-       d."VCH_NO" AS "vchNo", ${shape.kind === 'cash' ? 'd."SR_NO"::float8' : '0::float8'} AS "srNo",
+       d."VCH_NO" AS "vchNo", 0::float8 AS "srNo",
        to_char(d."VCH_DATE", 'YYYY-MM-DD') AS "vchDate", d."AC_NAME" AS "acName", ${amount},
        bk."BOOK_TYPE"::text AS "bookType"${printFile}
   FROM "${table}" d

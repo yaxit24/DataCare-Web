@@ -320,7 +320,7 @@ describe('Counter Sales (btnCounterSale → CounterSale)', () => {
   it('reads MAIN_STOCK TR_TYPE S and its own DATA_TYPE for an A/B session', () => {
     const q = sqlOf('counter', {}, { ...SESSION, dataType: 'B' });
     expect(q.text).toMatch(/ms\."TR_TYPE" = 'S'/);
-    expect(q.text).toMatch(/nullif\(btrim\(ms\."DATA_TYPE"\),''\),'A'\)='B'/);
+    expect(q.text).toMatch(/btrim\(ms\."DATA_TYPE"\) = 'B'/);
     expect(q.text).not.toMatch(/"BOOK_DATA" bt/);
   });
 });
@@ -373,7 +373,7 @@ describe('Sales Bill (BtnSalesBill) and Cash/Bank Bill (btnCashBank)', () => {
     );
     expect(() => req({ mode: 'cash-bank-bill', bookCode: 'RCT' })).not.toThrowError();
   });
-  it('one row per CASH_DATA line; receipt or payment print; CashBankBillAc for a T book', () => {
+  it('one row per voucher; receipt or payment print; CashBankBillAc for a T book', () => {
     const rows: RpAllRecord[] = [
       {
         lcCode: '01',
@@ -401,9 +401,14 @@ describe('Sales Bill (BtnSalesBill) and Cash/Bank Bill (btnCashBank)', () => {
       },
     ];
     const r = req({ mode: 'cash-bank-bill', bookCode: 'RCT' });
-    const result = shapeSalesResult(r, rows);
+    // The SQL sums a voucher's CASH_DATA lines into one row (one print of the whole voucher).
+    const sql = sqlOf('cash-bank-bill', { bookCode: 'RCT' });
+    expect(sql.text).toMatch(/sum\(COALESCE\(d\."REC_AMT", 0\)::float8\) AS "recAmt"/);
+    expect(sql.text).toMatch(/GROUP BY d\."LC_CODE", d\."CO_YEAR", d\."CO_BOOK", d\."VCH_NO"$/);
+    const result = shapeSalesResult(r, [{ ...rows[0]!, srNo: 0, recAmt: 1200 }]);
     expect(result.template).toBe('CashBankBill');
-    expect(result.rows).toHaveLength(2);
+    expect(result.rows).toHaveLength(1);
+    expect(result.bills).toHaveLength(1);
     expect(result.bills![0]!.print).toBe(
       '/finance/receipt-voucher?vchNo=00001&coBook=RCT&format=html&copy=ACCOUNT%20COPY',
     );
@@ -416,8 +421,8 @@ describe('Sales Bill (BtnSalesBill) and Cash/Bank Bill (btnCashBank)', () => {
 describe('B10: the session data type on the book of every RP_ALL Sales and Order formula', () => {
   it('adds BOOK_DATA.DATA_TYPE for A and B sessions only, never from the request', () => {
     const typed = sqlOf('report', {}, { ...SESSION, dataType: 'A' });
-    expect(typed.text).toMatch(/"BOOK_DATA" bt[\s\S]*,'A'\)='A'/);
-    expect(sqlOf('item', {}, { ...SESSION, dataType: 'B' }).text).toMatch(/,'A'\)='B'/);
+    expect(typed.text).toMatch(/"BOOK_DATA" bt[\s\S]*LIMIT 1\) = 'A'/);
+    expect(sqlOf('item', {}, { ...SESSION, dataType: 'B' }).text).toMatch(/LIMIT 1\) = 'B'/);
     expect(sqlOf('with-order', {}, { ...SESSION, dataType: 'B' }).text).toMatch(
       /bt\.tenant_id=l\.tenant_id/,
     );
@@ -425,7 +430,7 @@ describe('B10: the session data type on the book of every RP_ALL Sales and Order
     expect(sqlOf('report', {}, { ...SESSION, dataType: 'C' }).text).not.toMatch(/"BOOK_DATA" bt/);
     for (const mode of ['bill', 'wh-sales', 'labour'] as const)
       expect(sqlOf(mode, { bookCode: 'X' }, { ...SESSION, dataType: 'B' }).text).toMatch(
-        /,'A'\)='B'/,
+        /LIMIT 1\) = 'B'/,
       );
   });
   it('Order Report: on the order (or bill) book', () => {
@@ -436,7 +441,7 @@ describe('B10: the session data type on the book of every RP_ALL Sales and Order
       filters: r.filters,
       applied: new Set(ORDER_SPECS.report.filters),
     });
-    expect(q.text).toMatch(/bt\.tenant_id=d\.tenant_id[\s\S]*,'A'\)='B'/);
+    expect(q.text).toMatch(/bt\.tenant_id=d\.tenant_id[\s\S]*LIMIT 1\) = 'B'/);
   });
 });
 

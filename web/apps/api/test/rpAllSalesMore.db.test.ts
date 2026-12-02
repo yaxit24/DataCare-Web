@@ -26,7 +26,10 @@ const DAY1 = `${startYear}-04-05`;
 const DAY2 = `${startYear}-04-06`;
 const OUTSIDE = `${startYear}-05-02`;
 
-/** June rows for the B10 runs: [book, vch, net, nwt, employee]; SB / PUR are type A (blank), SBB / PUB type B. */
+/**
+ * June rows for the B10 runs: [book, vch, net, nwt, employee]. SB / PUR are type A, SBB / PUB type B and SBX / PUX
+ * blank: the Crystal formula's exact `{BOOK_DATA.DATA_TYPE} = 'A'` lists a blank-type book only for All.
+ */
 const JUNE = `${startYear}-06-10`;
 const JUNE_FROM = `${startYear}-06-01`;
 const JUNE_TO = `${startYear}-06-30`;
@@ -34,10 +37,25 @@ const TYPED_SALES: [string, string, number, number, string][] = [
   ['SB', '00101', 60000, 10, 'E01'],
   ['SB', '00102', 30000, 5, 'E01'],
   ['SBB', '00001', 12000, 2, 'E02'],
+  ['SBX', '00001', 5000, 1, 'E01'],
+];
+/** June orders [book, vch]: ORA type A, ORX type B, ORY blank. */
+const TYPED_ORDERS: [string, string][] = [
+  ['ORA', '00001'],
+  ['ORX', '00002'],
+  ['ORY', '00001'],
+];
+/** June Counter Sales stock rows [vch, MAIN_STOCK.DATA_TYPE, net]. */
+const TYPED_STOCK: [string, string | null, number][] = [
+  ['00201', 'A', 100],
+  ['00202', 'B', 20],
+  ['00203', '', 3],
+  ['00204', null, 4],
 ];
 const TYPED_PURCHASES: [string, string, number, number][] = [
   ['PUR', '00101', 50000, 8],
   ['PUB', '00001', 7000, 1],
+  ['PUX', '00001', 3000, 1],
 ];
 /** One wholesale / labour source row: [table, lc, book, vch, sr, date, party, item, nwt, fine, net, emp]. */
 type Src = [
@@ -156,7 +174,7 @@ const SOURCES: Src[] = [
       await exec(
         `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","MAIN_BOOK","BOOK_TYPE","DATA_TYPE","CUR_USE") VALUES
        ($1,'01','01','WS','Wh Sales','WH SALES','','B','Y'),($1,'01','02','WS','Wh Sales','WH SALES','','B','Y'),
-       ($1,'01','01','LB','Labour','LABOUR','','','Y'),($1,'01','01','SB','Sales','SALES','T','','Y'),
+       ($1,'01','01','LB','Labour','LABOUR','','A','Y'),($1,'01','01','SB','Sales','SALES','T','A','Y'),
        ($1,'01','01','RCT','Cash Receipt','CASH REC','','','Y'),($1,'01','01','ORX','Order','SALES ORDER','','B','Y')`,
         TENANT,
       );
@@ -261,15 +279,18 @@ const SOURCES: Src[] = [
         YEAR,
         DAY1,
       );
-      // B10 on real rows: in June, one sale and one purchase in a book of each type (SB / PUR blank = A, SBB / PUB = B).
+      // B10 on real rows: in June, sales and purchases in A, B and blank-type books, orders in A, B and blank-type
+      // books, and Counter Sales stock rows of each type.
       await exec(
-        `DELETE FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_BOOK" IN ('SBB','PUR','PUB')`,
+        `DELETE FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_BOOK" IN ('SBB','SBX','PUR','PUB','PUX','ORA','ORY')`,
         TENANT,
       );
       await exec(
         `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","MAIN_BOOK","BOOK_INOUT","DATA_TYPE","CUR_USE") VALUES
-         ($1,'01','01','SBB','Sales B','SALES','','B','Y'),($1,'01','01','PUR','Purchase','PURCHASE','I','','Y'),
-         ($1,'01','01','PUB','Purchase B','PURCHASE','I','B','Y')`,
+         ($1,'01','01','SBB','Sales B','SALES','','B','Y'),($1,'01','01','SBX','Sales blank','SALES','',NULL,'Y'),
+         ($1,'01','01','PUR','Purchase','PURCHASE','I','A','Y'),($1,'01','01','PUB','Purchase B','PURCHASE','I','B','Y'),
+         ($1,'01','01','PUX','Purchase blank','PURCHASE','I','','Y'),($1,'01','01','ORA','Order A','SALES ORDER','','A','Y'),
+         ($1,'01','01','ORY','Order blank','SALES ORDER','','','Y')`,
         TENANT,
       );
       for (const [book, vch, net, nwt, emp] of TYPED_SALES) {
@@ -322,6 +343,28 @@ const SOURCES: Src[] = [
           net,
         );
       }
+      for (const [book, vch] of TYPED_ORDERS)
+        await exec(
+          `INSERT INTO "SL_ORD_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","VCH_DATE","AC_CODE","AC_NAME","TOT_AMT","ADV_AMT")
+           VALUES($1,'01','01',$2,$3,$4,$5::date,'P1','Party One',1000,0)`,
+          TENANT,
+          YEAR,
+          book,
+          vch,
+          JUNE,
+        );
+      for (const [vch, dataType, net] of TYPED_STOCK)
+        await exec(
+          `INSERT INTO "MAIN_STOCK"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","VCH_DATE","VCH_TYPE","AC_CODE",
+             "IT_CODE","TAG_NO","TBL_CODE","TR_TYPE","ITM_SIGN","ITM_PCS","ITM_GWT","ITM_NWT","ITM_RATE","ITM_AMT","LBR_AMT","OTH_AMT","NET_AMT","DATA_TYPE")
+           VALUES($1,'01','01',$2,'SB',$3,1,$4::date,'SL','P1','G22','T9','C1','S','-',1,1,1,1,$5,0,0,$5,$6)`,
+          TENANT,
+          YEAR,
+          vch,
+          JUNE,
+          net,
+          dataType,
+        );
       for (const [name, print] of [
         ['printer', 'Y'],
         ['viewer', 'N'],
@@ -446,11 +489,15 @@ const SOURCES: Src[] = [
       });
       const body = await report('mode=cash-bank-bill&bookCode=RCT');
       expect(body.template).toBe('CashBankBill');
-      expect(body.rows.map((r: any) => r.cells.amount)).toEqual([500, 700]);
-      expect(body.bills).toHaveLength(2);
+      // A two-line receipt is one bill: one row with the summed amount and one print of the whole voucher.
+      expect(body.rows.map((r: any) => r.cells.amount)).toEqual([1200]);
+      expect(body.bills).toHaveLength(1);
       const printed = await get('printer', body.bills[0].print);
       expect(printed.statusCode, printed.body).toBe(200);
       expect(printed.body).toContain('ACCOUNT COPY');
+      // Both CASH_DATA lines are in that one document (financeVoucher.ts reads every line of the voucher).
+      expect(printed.body).toContain('500.00');
+      expect(printed.body).toContain('700.00');
     });
 
     it('Wh Summ: No prints the summary bands only; Yes lists the RATE_CUT_DATA bills (a B session)', async () => {
@@ -466,7 +513,7 @@ const SOURCES: Src[] = [
       ]);
     });
 
-    it('B10: A/B sessions filter on BOOK_DATA.DATA_TYPE (blank = A), Counter Sales on MAIN_STOCK.DATA_TYPE', async () => {
+    it('B10: A/B sessions filter on BOOK_DATA.DATA_TYPE, Counter Sales on MAIN_STOCK.DATA_TYPE', async () => {
       expect((await report('mode=wh-sales', 'typeB')).rows).toHaveLength(4);
       expect((await report('mode=wh-sales', 'typeA')).rows).toHaveLength(0);
       expect((await report('mode=labour', 'typeA')).rows).toHaveLength(2);
@@ -495,7 +542,7 @@ const SOURCES: Src[] = [
           return r.json();
         });
       const of = (type: 'A' | 'B' | 'All') =>
-        TYPED_SALES.filter(([book]) => type === 'All' || (type === 'B') === (book === 'SBB'));
+        TYPED_SALES.filter(([book]) => type === 'All' || book === (type === 'A' ? 'SB' : 'SBB'));
       const net = (rows: typeof TYPED_SALES) => rows.reduce((s, r) => s + r[2], 0);
       const nwt = (rows: typeof TYPED_SALES) =>
         Number(rows.reduce((s, r) => s + r[3], 0).toFixed(3));
@@ -532,7 +579,7 @@ const SOURCES: Src[] = [
           return r.json();
         });
       for (const [user, books] of [
-        ['printer', ['PUR', 'PUB']],
+        ['printer', ['PUR', 'PUB', 'PUX']],
         ['typeA', ['PUR']],
         ['typeB', ['PUB']],
       ] as const) {
@@ -546,6 +593,29 @@ const SOURCES: Src[] = [
         }
       }
     });
+    it('B10 exact: a blank-type book or stock row is listed only for All (Order Report, Counter Sales)', async () => {
+      const june = `fromDate=${JUNE_FROM}&toDate=${JUNE_TO}`;
+      const orders = async (user: string) => {
+        const r = await get(user, `/reports/order-report?${june}&mode=report`);
+        expect(r.statusCode, r.body).toBe(200);
+        return r.json().voucherCount;
+      };
+      // RP_ALL.cs:8405-8411: {BOOK_DATA.DATA_TYPE} = 'A' or 'B' exactly; ORY's blank type matches neither.
+      expect(await orders('printer')).toBe(3);
+      expect(await orders('typeA')).toBe(1);
+      expect(await orders('typeB')).toBe(1);
+      const counter = async (user: string) => {
+        const r = await get(user, `/reports/sales-report?${june}&mode=counter`);
+        expect(r.statusCode, r.body).toBe(200);
+        return r.json().totals.netAmt;
+      };
+      // RP_ALL.cs:11706-11712: {MAIN_STOCK.DATA_TYPE} = 'A' or 'B' exactly; blank and NULL rows only for All.
+      const all = TYPED_STOCK.reduce((s, r) => s + r[2], 0);
+      expect(await counter('printer')).toBe(all);
+      expect(await counter('typeA')).toBe(100);
+      expect(await counter('typeB')).toBe(20);
+    });
+
     it('G54: Sales and Order Report PDF behind the Print right', async () => {
       for (const path of ['sales-report', 'order-report']) {
         const url = `/reports/${path}/export.pdf?fromDate=${FROM}&toDate=${TO}&mode=report`;

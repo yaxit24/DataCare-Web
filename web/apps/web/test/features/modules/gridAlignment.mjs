@@ -16,6 +16,7 @@ export async function assertGridAligned(page, limit = 40) {
       });
       const rows = [...table.querySelectorAll('tbody tr')].slice(0, max).map((tr) => ({
         display: getComputedStyle(tr).display,
+        wraps: [...tr.children].some((td) => getComputedStyle(td).whiteSpace !== 'nowrap'),
         cells: [...tr.children].map((td) => ({
           left: Math.round(td.getBoundingClientRect().left),
           span: Number(td.getAttribute('colspan') ?? 1),
@@ -26,6 +27,7 @@ export async function assertGridAligned(page, limit = 40) {
   assert.ok(report.rows.length > 0, 'the grid has rows');
   for (const [i, row] of report.rows.entries()) {
     assert.equal(row.display, 'table-row', `row ${i} renders as a table row`);
+    assert.equal(row.wraps, false, `row ${i} cells do not wrap`);
     let col = 0;
     for (const cell of row.cells) {
       const head = report.heads[col];

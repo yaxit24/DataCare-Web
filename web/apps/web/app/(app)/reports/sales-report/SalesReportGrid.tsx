@@ -148,7 +148,7 @@ export function SalesReportGrid({
   return (
     <div className="panel" style={{ overflow: 'auto' }}>
       <h2 style={{ marginTop: 0 }}>{report.title}</h2>
-      <table className="grid">
+      <table className="grid rp-grid">
         <thead>
           <tr>
             <th>Band</th>

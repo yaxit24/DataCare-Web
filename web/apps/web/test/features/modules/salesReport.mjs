@@ -1079,6 +1079,16 @@ Object.assign(exercises, {
       const item = await runReport(page, 'Item Wise');
       assertIds(item.result, [sale]);
       await setField(page, 'City', '');
+      // B102: Group Sales applies Area through the bill party (RP_ALL.cs:11969 {AC_MAST.AC_AREA}); it prints group
+      // bands only, so the fixture sale shows in its totals, and another area leaves none.
+      await setField(page, 'Area', 'WP11 AREA');
+      const group = await runReport(page, 'Group Sales');
+      assert.ok(group.result.totals.lineNetAmt > 0, 'the fixture sale is in its area');
+      assert.equal(group.result.ignoredFilters.includes('area'), false);
+      await setField(page, 'Area', 'WP11 NO AREA');
+      const none = await runReport(page, 'Group Sales');
+      assert.equal(none.result.totals.lineNetAmt, 0, 'another area selects nothing');
+      await setField(page, 'Area', '');
       await ctx.shot(page, 'further-buttons');
       return { observation: `every further button ran: ${JSON.stringify(seen)}` };
     });

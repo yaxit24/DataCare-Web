@@ -79,4 +79,6 @@ export interface PurchaseResult {
 export interface PurchaseOptions {
   cities: string[];
   areas: string[];
+  /** The year's opening date (MOp_dt), the From box's default (RP_ALL.cs:7199-7201); null without a year row. */
+  fromDate?: string | null;
 }

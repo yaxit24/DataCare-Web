@@ -242,8 +242,10 @@ describe('Purchase Rpt request (RP_ALL.cs:7946-8187)', () => {
         filters: r.filters,
         applied: new Set(PURCHASE_SPECS.report.filters),
       }).text;
-    expect(build('B')).toMatch(/"BOOK_DATA" bt[\s\S]*,'A'\)='B'/);
-    expect(build('A')).toMatch(/,'A'\)='A'/);
+    expect(build('B')).toMatch(/"BOOK_DATA" bt[\s\S]*LIMIT 1\) = 'B'/);
+    expect(build('A')).toMatch(/LIMIT 1\) = 'A'/);
+    // Exact, as the Crystal formula compares: a blank book type is never read as A (RP_ALL.cs:7978-7984).
+    expect(build('A')).not.toMatch(/coalesce\(\(SELECT nullif\(btrim\(bt/i);
     expect(build('C')).not.toMatch(/"BOOK_DATA" bt/);
     expect(build(undefined)).not.toMatch(/"BOOK_DATA" bt/);
   });
