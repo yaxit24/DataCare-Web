@@ -6,7 +6,6 @@ import {
   cashBankTyped,
   escapeAction,
 } from '../lib/cashBankEntry';
-import { weekdayOf } from '../lib/voucherClock';
 
 /**
  * The Cash/Bank screen's rules from the Win(2) desktop comparison (WP-V1F round 2), each read off the desktop TR_CASH
@@ -18,7 +17,8 @@ import { weekdayOf } from '../lib/voucherClock';
  *   U202  CLEAR_DATA (TR_CASH.cs:2698-2727) writes the closing balance of the book's slot 1 as "0.00 : Cr Balance" (red),
  *         "0.00 : Dr Balance" (blue) or ": Balance"
  *   U203  TR_CASH_KeyDown (TR_CASH.cs:3229-3248): Esc closes a form with nothing entered, else goes to Employee
- *   U204  mDay is `Format(date, "dddd")` (TR_CASH.cs:2625, :2762) and Save writes `VCH_TIME = mVchDate + " " + mTime` (:3048)
+ *   U204  Save writes `VCH_TIME = mVchDate + " " + mTime` (TR_CASH.cs:3048), so the create sends the clock the header
+ *         shows; the Day box is WP-V2G's `ContraClockBoxes`, whose weekday rule `contraKeys.test.ts` pins
  *
  * Synthetic text and amounts only.
  */
@@ -82,21 +82,6 @@ describe('Esc (U203)', () => {
     expect(escapeAction({ entered: true, loaded: false })).toBe('employee');
     expect(escapeAction({ entered: false, loaded: true })).toBe('employee');
     expect(escapeAction({ entered: true, loaded: true })).toBe('employee');
-  });
-});
-
-describe('the Day box (U204)', () => {
-  it('names the weekday of the voucher date in full (the Win(2) lab: 01/12/2026 read Tuesday)', () => {
-    expect(weekdayOf('2026-12-01')).toBe('Tuesday');
-    expect(weekdayOf('2026-12-02')).toBe('Wednesday');
-    expect(weekdayOf('2026-06-14')).toBe('Sunday');
-    expect(weekdayOf('2024-02-29')).toBe('Thursday');
-    expect(weekdayOf('2026-04-04')).toBe('Saturday');
-  });
-
-  it('is blank while the date box holds no date, or one that is not on the calendar', () => {
-    for (const text of ['', '01/12/2026', '2026-13-01', '2026-02-31', '2026-1-1', 'x'])
-      expect(weekdayOf(text), text).toBe('');
   });
 });
 

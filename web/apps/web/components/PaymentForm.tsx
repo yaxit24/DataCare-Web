@@ -20,8 +20,8 @@ import { CashBankF1List, type CashBankF1Row } from './CashBankF1List';
 import { CashBankChequeBoxes } from './CashBankChequeBoxes';
 import { CashBankBookBalance } from './CashBankBookBalance';
 import { CashBankSaved, PrintButtons, PrintCopySelect } from './CashBankSaved';
-import { VoucherClockBoxes } from './VoucherClockBoxes';
-import { VoucherStepButtons } from './VoucherStepButtons';
+import { ContraClockBoxes } from './ContraClock';
+import { ContraStepButtons } from './ContraStepButtons';
 import { useCashBankPrint } from '../lib/cashBankPrint';
 import { useCashBankDelete } from '../lib/cashBankDelete';
 import { useCashBankEntryState } from '../lib/cashBankEntryState';
@@ -542,7 +542,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
               required
             />
           </div>
-          <VoucherClockBoxes time={entry.time} date={vchDate} />
+          <ContraClockBoxes time={entry.time} date={vchDate} />
           {bankNeeded && (
             <div className="field">
               <label>Bank AC</label>
@@ -742,7 +742,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
           </>
         )}
         <div className="toolbar" style={{ marginTop: 10 }}>
-          <VoucherStepButtons numberBox={voucherNoRef} disabled={busy} />
+          <ContraStepButtons numberBox={voucherNoRef} disabled={busy} />
           <PrintCopySelect value={print.printCopy} onChange={print.setPrintCopy} />
           <span className="spacer" />
           {loadedVch && (

@@ -478,7 +478,8 @@ double-clicked (`:4663-4666`), stays out of the web.
   desktop's CLEAR_DATA runs then). The figure is the desktop's `0.00` text, with no thousands separator: `1000.00 : Dr
   Balance`, as the lab saw it. `MsAllBranchAcShow` is `CO_SET_NEW.BRANCH_ALL_AC_SHOW`.
 - **Time and Day (U204).** `mTime` and `mDay` sit beside Vch Date (`TR_CASH.cs:1282-1283`, `:1364-1381`), read-only, last in the
-  tab order, outside every Enter walk; the web draws them as read-only boxes with no cursor stop. `mTime` is `Now` as
+  tab order, outside every Enter walk; the web draws them as read-only boxes with no cursor stop (WP-V2G's
+  `ContraClockBoxes`, the pair Contra and Fine Jv draw). `mTime` is `Now` as
   "HH:mm:ss" when the form clears (`:2624`), and Save writes `VCH_TIME = mVchDate + " " + mTime` (`:3048`), so the voucher
   holds the clock the header showed. The web server is the one clock (Business clock, above): the same `entry-state` answer
   carries the shop's clock, the form sends it back with a create as `vchTime` (`HH:mm:ss`, refused otherwise; a clock ahead of the
@@ -505,9 +506,8 @@ double-clicked (`:4663-4666`), stays out of the web.
   the desktop does not have, keeps its inline "Deleted #n".
 - **`<` and `>` (U214).** `BtnFirst` and `BtnLast` (`TR_CASH.cs:1488-1506`, `:3516-3550`) call the same handlers as Down and Up in
   Voucher No (`:3447-3470`); the web's pair, at the left of the bottom bar, presses those keys in the box, so the walk, the
-  "Last Record..." note and the refusal to start a second step while one loads are the keys'. The component
-  (`VoucherStepButtons`, like `VoucherClockBoxes`) is shared; Contra and Fine Jv (WP-V2G) draw their own pair
-  (`ContraStepButtons`) with the same markup and can take the shared one when both are merged.
+  "Last Record..." note and the refusal to start a second step while one loads are the keys'. The pair is the one Contra
+  and Fine Jv draw (WP-V2G, `ContraStepButtons`, see "Voucher steps" below); the Cash and Bank screens take it as it is.
 - **After an update (U218).** Done with U116 in WP-V1F: an update runs `CLEAR_DATA` as a new save does (`TR_CASH.cs:3092-3103`).
 
 ## Contra and Fine Jv: book direction, F1 help, keys and typed text
@@ -561,8 +561,8 @@ double-clicked (`:4663-4666`), stays out of the web.
   (`web/apps/web/components/ContraStepButtons.tsx`), so it takes the keyboard's walk (`GET /vouchers/neighbour`, which
   copies `BtnFirst_Click` and `BtnLast_Click`, `:3283-3342`) and leaves the cursor in the box, as `tVchNo.Focus()` does.
   One difference, accepted: the desktop's "Last Record..." is a message box, the web's is the grey note beside the Vch No
-  box that the keys already use (N172). The Cash and Bank forms draw the same pair on their own desktop forms; they are
-  WP-V1F's (U214) and may copy or generalize the component.
+  box that the keys already use (N172). The Cash and Bank forms draw the same pair on their own desktop forms (U214), and
+  the Cash Received, Cash Payment, Bank Received and Bank Payment screens take this component (WP-V1F round 2).
 - **Enter and the save chord (U212).** The keys of these two forms that move the cursor on Enter (the date, the Cr/Dr
   cell, the amount and fine cells, Item Type) act on a plain Enter only. Ctrl+Enter and Cmd+Enter stay the web's save
   chord from every control (`KeyboardNav`; the desktop has none), so a handler that moves the cursor must not swallow

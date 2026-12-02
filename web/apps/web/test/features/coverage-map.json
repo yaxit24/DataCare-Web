@@ -170,10 +170,7 @@
         "web/apps/api/src/modules/ops/seedBookSlots.ts",
         "web/apps/web/components/CashBankGrid.tsx",
         "web/apps/web/components/CashBankBookBalance.tsx",
-        "web/apps/web/components/VoucherClockBoxes.tsx",
-        "web/apps/web/components/VoucherStepButtons.tsx",
         "web/apps/web/lib/cashBankEntryState.ts",
-        "web/apps/web/lib/voucherClock.ts",
         "web/apps/api/src/modules/finance/cashBankEntryState.ts",
         "web/apps/api/src/routes/cashBankGrid.ts"
       ]
