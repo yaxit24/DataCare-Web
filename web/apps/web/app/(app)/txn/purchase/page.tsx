@@ -17,7 +17,7 @@ import {
 } from '../../../../components/PurchaseVoucherHelps';
 import { UserRequestDialog } from '../../../../components/PurchaseUserRequest';
 import { userRequestOffered } from '../../../../lib/userRequestGate';
-import { LookupPicker, PartyPicker } from '../../../../components/LookupPicker';
+import { PartyPicker } from '../../../../components/LookupPicker';
 import { TenderPanel, type Tender } from '../../../../components/TenderPanel';
 import { VoucherChrome } from '../../../../components/VoucherChrome';
 import { VoucherList } from '../../../../components/VoucherList';
