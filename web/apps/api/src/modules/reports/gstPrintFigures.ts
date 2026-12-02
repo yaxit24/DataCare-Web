@@ -53,7 +53,7 @@ function first<T>(items: readonly T[]): T {
   return items[0] as T;
 }
 
-export interface GstBillLine {
+export interface GstBillRow {
   /** @VchNo: the bill's number as the layout builds it. */
   vchNo: string;
   date: string;
@@ -84,7 +84,7 @@ export interface GstBillTotals {
 }
 
 export interface GstBillPrint {
-  lines: GstBillLine[];
+  lines: GstBillRow[];
   totals: GstBillTotals;
 }
 
@@ -138,7 +138,7 @@ export function assembleBills(
     );
 
   const totals = { goods: 0, igst: 0, cgst: 0, sgst: 0, total: 0 };
-  const lines = ordered.map(({ group }): GstBillLine => {
+  const lines = ordered.map(({ group }): GstBillRow => {
     const head = first(group);
     const sum = (type: string) => group.reduce((acc, record) => acc + taxOf(record, type), 0);
     const igst = sum('IGST');
