@@ -1,11 +1,16 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { sendVoucherDocument } from '../modules/documents/voucherPrint.js';
 import {
+  CASH_BANK_HELP_KEYS,
+  CASH_BANK_PRINT_KEYS,
+  CASH_BANK_QUERY_KEYS,
   cashBankAccounts,
   cashBankBooks,
   cashBankCompany,
   cashBankReport,
   CashBankRequestError,
+  parseCashBankHelpQuery,
+  parseCashBankPrintQuery,
   parseCashBankQuery,
   type CashBankScope,
 } from '../modules/reports/cashBankReport.js';
@@ -14,7 +19,10 @@ import {
   cashBankPrintHtml,
   cashBankSheet,
 } from '../modules/reports/cashBankOutput.js';
+import { cashBankPrintData } from '../modules/reports/cashBankPrintData.js';
 import { renderXlsx } from '../modules/reports/xlsx.js';
+import type { TxBudgetPrisma } from '../modules/shared/txBudget.js';
+import { recordUnknownQuery, refuseUnknownQuery } from './strictQuery.js';
 
 /**
  * Report -> Cash Bank: the desktop RP_CASH_BANK form in its "Cash Bank" mode (MDI_FORM.cs:8941-8950), on its own route.
@@ -23,17 +31,20 @@ import { renderXlsx } from '../modules/reports/xlsx.js';
  *   GET /reports/cash-book/accounts     the Party Code help list (RP_CASH_BANK.cs:3640-3670)
  *   GET /reports/cash-book/books        the Book help list (RP_CASH_BANK.cs:4693-4702)
  *   GET /reports/cash-book/print        the AcLedger print (BtnPrint_Click :3461): the View right is enough
+ *   GET /reports/cash-book/export.pdf   the same print under the address the generic report PDF used; it needs the
+ *                                       Print right that address always needed
  *   GET /reports/cash-book/export.xlsx  the grid as Excel (BtnSave_Click :2357): the Print right ("You Have No Print
  *                                       Rights.....", :2389 and :2540)
- *   GET /reports/cash-book/export.csv   the same rows as CSV (a web addition; it also keeps the generic CSV export
- *                                       of the placeholder dataset unreachable)
+ *   GET /reports/cash-book/export.csv   the same rows as CSV (a web addition; it takes the Print right like Excel)
  *
- * Company, location, year and Data Type come from the session; the query only names the account, the dates and the
- * book. Whatever the query leaves out is the form's start state: today's date and the CASH ON HAND account.
+ * Company, location, year and Data Type come from the session; the query only names the Party Code, the dates and the
+ * book (partyCode, fromDate, toDate, bookCode; Print and its alias also take `format`). Whatever the query leaves out is
+ * the form's start state: today's date (inside the session year) and the CASH ON HAND account. A key a route does not
+ * name is refused with 400 `invalid-request` (strictQuery.ts), after the right is checked.
  */
 export interface CashBankRouteHelpers {
-  prisma: any;
-  auth: { preHandler: unknown };
+  prisma: TxBudgetPrisma;
+  auth: { preHandler: (req: FastifyRequest, reply: FastifyReply) => Promise<void> };
   guard: (
     req: FastifyRequest,
     reply: FastifyReply,
@@ -49,15 +60,26 @@ export interface CashBankRouteHelpers {
 }
 
 const text = (maxLength: number) => ({ type: 'string', maxLength }) as const;
+const queryProperties = {
+  partyCode: text(8),
+  fromDate: text(10),
+  toDate: text(10),
+  bookCode: text(3),
+} as const;
 const reportQuery = {
   type: 'object',
   additionalProperties: false,
-  properties: {
-    acCode: text(8),
-    fromDate: text(10),
-    toDate: text(10),
-    bookCode: text(3),
-  },
+  properties: queryProperties,
+} as const;
+const printQuery = {
+  type: 'object',
+  additionalProperties: false,
+  properties: { ...queryProperties, format: { type: 'string', enum: ['html', 'pdf'] } },
+} as const;
+const helpQuery = {
+  type: 'object',
+  additionalProperties: false,
+  properties: { q: text(60), limit: { type: 'string', pattern: '^[0-9]{1,3}$' } },
 } as const;
 
 export function registerCashBankReportRoutes(app: FastifyInstance, h: CashBankRouteHelpers): void {
@@ -75,8 +97,13 @@ export function registerCashBankReportRoutes(app: FastifyInstance, h: CashBankRo
       dataType: s.dataType,
     };
   };
-  const queryOf = (req: FastifyRequest) => (req.query ?? {}) as Record<string, unknown>;
-  const run = async (reply: FastifyReply, work: () => Promise<unknown>) => {
+  /** Refuse a stray query key first, then run `work`; a refusal of the report is answered with its own status. */
+  const run = async (
+    req: FastifyRequest,
+    reply: FastifyReply,
+    work: () => Promise<unknown>,
+  ): Promise<unknown> => {
+    if (refuseUnknownQuery(req, reply)) return reply;
     try {
       return await work();
     } catch (error) {
@@ -86,73 +113,62 @@ export function registerCashBankReportRoutes(app: FastifyInstance, h: CashBankRo
     }
   };
   const build = (req: FastifyRequest) =>
-    cashBankReport(prisma, scopeOf(req), parseCashBankQuery(queryOf(req)));
+    cashBankReport(prisma, scopeOf(req), parseCashBankQuery(req.query));
+  const route = (keys: readonly string[], schema: object) => ({
+    preHandler: auth.preHandler,
+    preValidation: recordUnknownQuery(keys),
+    schema: { querystring: schema },
+    // Its Party Code and Book boxes are this report's own, parsed above (the shared filter guard has no say here).
+    config: { ownsReportFilters: true },
+  });
 
-  app.get(
-    '/reports/cash-book',
-    { ...auth, schema: { querystring: reportQuery } } as any,
-    (req, reply) => run(reply, async () => reply.send(await build(req))),
+  app.get('/reports/cash-book', route(CASH_BANK_QUERY_KEYS, reportQuery), (req, reply) =>
+    run(req, reply, async () => reply.send(await build(req))),
   );
 
-  const helpQuery = {
-    type: 'object',
-    additionalProperties: false,
-    properties: { q: text(60), limit: { type: 'string', pattern: '^[0-9]{1,3}$' } },
-  } as const;
   const help =
     (
       list: (scope: CashBankScope, search: string, limit: number) => Promise<unknown>,
     ): ((req: FastifyRequest, reply: FastifyReply) => Promise<unknown>) =>
     (req, reply) =>
-      run(reply, async () => {
-        const { q, limit } = queryOf(req) as { q?: string; limit?: string };
-        return reply.send(
-          await list(scopeOf(req), String(q ?? ''), Math.min(Number(limit) || 20, 100)),
-        );
+      run(req, reply, async () => {
+        const { search, limit } = parseCashBankHelpQuery(req.query);
+        return reply.send(await list(scopeOf(req), search, limit));
       });
   app.get(
     '/reports/cash-book/accounts',
-    { ...auth, schema: { querystring: helpQuery } } as any,
+    route(CASH_BANK_HELP_KEYS, helpQuery),
     help((scope, search, limit) => cashBankAccounts(prisma, scope, search, limit)),
   );
   app.get(
     '/reports/cash-book/books',
-    { ...auth, schema: { querystring: helpQuery } } as any,
+    route(CASH_BANK_HELP_KEYS, helpQuery),
     help((scope, search, limit) => cashBankBooks(prisma, scope, search, limit)),
   );
 
-  app.get(
-    '/reports/cash-book/print',
-    {
-      ...auth,
-      schema: {
-        querystring: {
-          ...reportQuery,
-          properties: {
-            ...reportQuery.properties,
-            format: { type: 'string', enum: ['html', 'pdf'] },
-          },
-        },
-      },
-    } as any,
-    (req, reply) =>
-      run(reply, async () => {
-        const { format, ...rest } = queryOf(req);
-        const scope = scopeOf(req);
-        const result = await cashBankReport(prisma, scope, parseCashBankQuery(rest));
-        const company = await cashBankCompany(prisma, scope);
-        return sendVoucherDocument(reply, cashBankPrintHtml(result, { company }), {
-          format,
-          filename: 'cash-bank-report',
-        });
-      }),
+  /** BtnPrint_Click: the AcLedger document from the print's own records (cashBankPrintData.ts). */
+  const printDocument = (req: FastifyRequest, reply: FastifyReply) =>
+    run(req, reply, async () => {
+      const { query, format } = parseCashBankPrintQuery(req.query);
+      const scope = scopeOf(req);
+      const data = await cashBankPrintData(prisma, scope, query);
+      const company = await cashBankCompany(prisma, scope);
+      return sendVoucherDocument(reply, cashBankPrintHtml(data, { company }), {
+        format,
+        filename: 'cash-bank-report',
+      });
+    });
+  app.get('/reports/cash-book/print', route(CASH_BANK_PRINT_KEYS, printQuery), printDocument);
+  // The generic report PDF answered this address with the placeholder dataset (B02); it now serves the print.
+  app.get('/reports/cash-book/export.pdf', route(CASH_BANK_PRINT_KEYS, printQuery), (req, reply) =>
+    guard(req, reply, 'print') ? printDocument(req, reply) : reply,
   );
 
   app.get(
     '/reports/cash-book/export.xlsx',
-    { ...auth, schema: { querystring: reportQuery } } as any,
+    route(CASH_BANK_QUERY_KEYS, reportQuery),
     (req, reply) =>
-      run(reply, async () => {
+      run(req, reply, async () => {
         if (!guard(req, reply, 'print')) return reply;
         const out = await renderXlsx([cashBankSheet(await build(req))], 'cash-bank');
         return reply
@@ -162,16 +178,15 @@ export function registerCashBankReportRoutes(app: FastifyInstance, h: CashBankRo
       }),
   );
 
-  app.get(
-    '/reports/cash-book/export.csv',
-    { ...auth, schema: { querystring: reportQuery } } as any,
-    (req, reply) =>
-      run(reply, async () => {
-        if (!guard(req, reply, 'print')) return reply;
-        return reply
-          .header('content-type', 'text/csv; charset=utf-8')
-          .header('content-disposition', 'attachment; filename="cash-bank.csv"')
-          .send(cashBankCsv(await build(req)));
-      }),
+  app.get('/reports/cash-book/export.csv', route(CASH_BANK_QUERY_KEYS, reportQuery), (req, reply) =>
+    run(req, reply, async () => {
+      if (!guard(req, reply, 'print')) return reply;
+      // Built before any header is set: a refusal is answered as JSON, not as a half-made CSV.
+      const csv = cashBankCsv(await build(req));
+      return reply
+        .header('content-type', 'text/csv; charset=utf-8')
+        .header('content-disposition', 'attachment; filename="cash-bank.csv"')
+        .send(csv);
+    }),
   );
 }

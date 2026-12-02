@@ -1,4 +1,4 @@
-import { SNAPSHOT_READ, withTxBudget, type Tx } from '../shared/txBudget.js';
+import { SNAPSHOT_READ, withTxBudget, type Tx, type TxBudgetPrisma } from '../shared/txBudget.js';
 import {
   assembleBills,
   assembleReturn,
@@ -13,10 +13,14 @@ import type { GstReportInput } from './gstReportTypes.js';
  * year and dates, joined to the book (a tax book, BOOK_TYPE 'T'), the party, its state and the company, as the .RPT
  * links them (extraction_output/rpt_xml/Gstr_*.xml TableLinks).
  *
- *   :1758-1850  Gstr 2 (BtnPrint_Click): TRAN_TYPE = 'P'
- *   :2000-2160  Gstr 1 (BtnGstr1_Click): TRAN_TYPE = 'S' and the section chosen on the screen
+ *   :1758-1819  Gstr 2 (BtnPrint_Click): TRAN_TYPE = 'P'
+ *   :1997-2160  Gstr 1 (BtnGstr1_Click): TRAN_TYPE = 'S' and the section chosen on the screen
  *   :2162-2207  Gstr 3 (BtnSave_Click): both transaction types
  * All three also narrow to the screen's Book (TAX_DATA.CO_BOOK) and Party (TAX_DATA.AC_CODE) boxes.
+ *
+ * Every location of the company prints. The Location box is shown only in edition E and cleared and hidden in the others
+ * (RP_GST.cs:1698-1702), and the three handlers add `{TAX_DATA.LC_CODE} = ..` only when that box is not blank (:1779-1781,
+ * :2018-2020, :2175-2177): in Lite the selection never names a location.
  */
 const OUTWARD_BOOKS = ['SALES', 'LABOUR WORK', 'SERVICE INC', 'E INVOICE'];
 const NOTE_BOOKS = ['SALES RETURNE', 'PURC RETURN'];
@@ -28,8 +32,11 @@ export interface Gstr1Selection {
   where: (params: unknown[]) => string;
 }
 
-const registered = `coalesce(m."AC_GSTNO",'')<>''`;
-const unregistered = `coalesce(m."AC_GSTNO",'')=''`;
+// The layouts join the party with a LEFT OUTER JOIN (Gstr_1.xml), so a bill whose party has no AC_MAST row has a NULL
+// AC_GSTNO, which fails both `{AC_MAST.AC_GSTNO} <> ''` and `= ''` (RP_GST.cs:2043, :2056, :2069). A master row with a
+// blank or NULL number is an unregistered party: the web's masters leave a blank number NULL as often as ''.
+const registered = `m."AC_CODE" IS NOT NULL AND coalesce(m."AC_GSTNO",'')<>''`;
+const unregistered = `m."AC_CODE" IS NOT NULL AND coalesce(m."AC_GSTNO",'')=''`;
 
 function inBooks(books: readonly string[], params: unknown[]): string {
   return `a."BOOK_NAME" IN (${books
@@ -129,7 +136,6 @@ export async function loadGstTaxRecords(
   const params: unknown[] = [
     input.tenantId,
     input.coCode,
-    input.lcCode,
     input.coYear,
     input.fromDate,
     input.toDate,
@@ -164,7 +170,7 @@ export async function loadGstTaxRecords(
           ORDER BY CASE WHEN d."LC_CODE"=a."LC_CODE" THEN 0 ELSE 1 END, d.row_id LIMIT 1
        ) bk ON TRUE
        LEFT JOIN LATERAL (
-         SELECT x."AC_NAME", x."AC_GSTNO", x."AC_GST_TYPE", x."AC_STATE" FROM "AC_MAST" x
+         SELECT x."AC_CODE", x."AC_NAME", x."AC_GSTNO", x."AC_GST_TYPE", x."AC_STATE" FROM "AC_MAST" x
           WHERE x.tenant_id=a.tenant_id AND x."CO_CODE"=a."CO_CODE" AND x."AC_CODE"=a."AC_CODE"
           ORDER BY CASE WHEN x."LC_CODE"=a."LC_CODE" THEN 0 ELSE 1 END, x.row_id LIMIT 1
        ) m ON TRUE
@@ -172,8 +178,8 @@ export async function loadGstTaxRecords(
          SELECT s."STATE_SHORT", s."STATE_CODE" FROM "STATE_MAST" s
           WHERE s.tenant_id=a.tenant_id AND s."STATE_NAME"=m."AC_STATE" ORDER BY s.row_id LIMIT 1
        ) st ON TRUE
-      WHERE a.tenant_id=$1 AND a."CO_CODE"=$2 AND a."LC_CODE"=$3 AND a."CO_YEAR"=$4
-        AND a."VCH_DATE">=$5::date AND a."VCH_DATE"<=$6::date${where}
+      WHERE a.tenant_id=$1 AND a."CO_CODE"=$2 AND a."CO_YEAR"=$3
+        AND a."VCH_DATE">=$4::date AND a."VCH_DATE"<=$5::date${where}
       ORDER BY a.row_id`,
     ...params,
   );
@@ -218,7 +224,7 @@ async function company(tx: Tx, input: GstReportInput): Promise<GstPrintContext['
 
 /** One statutory print as an HTML document, built from one tenant-bound snapshot. */
 export async function gstStatutoryPrint(
-  prisma: any,
+  prisma: TxBudgetPrisma,
   input: GstReportInput,
   doc: GstPrintDoc,
   section?: string,

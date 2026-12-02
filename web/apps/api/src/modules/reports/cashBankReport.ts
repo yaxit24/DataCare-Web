@@ -1,7 +1,7 @@
 import { PRECISION, formatDesktopDate, round, toIsoDate } from '@datacare/core';
 import { businessToday } from '../shared/businessClock.js';
 import { notCarriedOpening } from '../shared/carriedOpening.js';
-import { SNAPSHOT_READ, withTxBudget, type Tx } from '../shared/txBudget.js';
+import { SNAPSHOT_READ, withTxBudget, type Tx, type TxBudgetPrisma } from '../shared/txBudget.js';
 import { dataTypeSql } from './reportDataType.js';
 
 /**
@@ -12,6 +12,9 @@ import { dataTypeSql } from './reportDataType.js';
  * The form is shared with the "Scheme Ledger" menu (MDI_FORM.cs:9452-9460), which is a Pro-edition menu and not one
  * of the 49 Lite menus; only the Cash Bank mode is built. Its one scheme rule that stays reachable here is the party
  * name of a MEMB ENTRY row (RP_CASH_BANK.cs:3277-3286).
+ *
+ * The AcLedger print is not this grid: BtnPrint_Click reads its own records (RP_CASH_BANK.cs:3541-3559), which
+ * cashBankPrintData.ts does. Excel, CSV and the screen share this result.
  *
  * Desktop authority (unified/src/csharp/DataCareNext/RP_CASH_BANK.cs):
  *   :3080-3125  defaults: From = To = today, Party Code 00001 "CASH ON HAND", the grid is filled at once
@@ -51,8 +54,14 @@ export interface CashBankScope {
   dataType?: string;
 }
 
+/**
+ * The request: the form's Party Code, From, To and Book boxes. The Party Code is `partyCode` (the shared report filter's
+ * `acCode` is refused here); the Book is `bookCode`, never `coBook` or `book`, which the scope resolver reads as the
+ * session's book and validates against the books the operator may use (businessScope.ts `book-unavailable`), when the
+ * desktop's Book box takes any book of the location, an old one too (RP_CASH_BANK.cs:4693-4702).
+ */
 export interface CashBankQuery {
-  acCode?: string;
+  partyCode?: string;
   fromDate?: string;
   toDate?: string;
   bookCode?: string;
@@ -193,6 +202,9 @@ export function cashBankTitle(period: {
   return `Cash and Bank Report From ${formatDesktopDate(period.fromDate)} To ${formatDesktopDate(period.toDate)}`;
 }
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
 function text(query: Record<string, unknown>, field: string, max: number): string | undefined {
   const raw = query[field];
   if (raw == null) return undefined;
@@ -215,24 +227,123 @@ function day(query: Record<string, unknown>, field: string): string | undefined 
   }
 }
 
+/** The query keys of the screen, Print and the exports, which is the whole schema of those routes. */
+export const CASH_BANK_QUERY_KEYS: readonly string[] = [
+  'partyCode',
+  'fromDate',
+  'toDate',
+  'bookCode',
+];
+
 /**
- * The request, validated before any SQL. Company, location, year and Data Type come from the session and are never
- * read here. AC_DATA.AC_CODE is 8 characters and AC_DATA.CO_BOOK 3 (schema.prisma).
+ * Keys the platform writes into the query of a report route, never the client: sessionReportQuery (dataTypePolicy.ts)
+ * adds the session's `dataType` to every /reports/* request of an A or B session, after the schema was checked. The
+ * report reads the type from the session scope and ignores the key; the Gst Report's parser does the same.
  */
-export function parseCashBankQuery(query: Record<string, unknown>): CashBankQuery {
+const PLATFORM_KEYS: readonly string[] = ['dataType'];
+
+/** One more key, the Print and its alias take: the document's format. */
+export const CASH_BANK_PRINT_KEYS: readonly string[] = [...CASH_BANK_QUERY_KEYS, 'format'];
+
+function parseKeys(query: unknown, allowed: readonly string[]): CashBankQuery {
+  if (!isRecord(query)) throw new CashBankRequestError('invalid-query', 400);
+  // A key the report does not know is refused and named, never ignored (engineering standards §3, D16).
+  const unknown = Object.keys(query)
+    .filter((key) => !allowed.includes(key) && !PLATFORM_KEYS.includes(key))
+    .sort();
+  if (unknown.length) throw new CashBankRequestError('invalid-query', 400, { fields: unknown });
   return {
-    acCode: text(query, 'acCode', 8),
+    partyCode: text(query, 'partyCode', 8),
     fromDate: day(query, 'fromDate'),
     toDate: day(query, 'toDate'),
     bookCode: text(query, 'bookCode', 3),
   };
 }
 
+/**
+ * The request, validated before any SQL. Company, location, year and Data Type come from the session and are never
+ * read here. AC_DATA.AC_CODE is 8 characters and AC_DATA.CO_BOOK 3 (schema.prisma).
+ */
+export function parseCashBankQuery(query: unknown): CashBankQuery {
+  return parseKeys(query, CASH_BANK_QUERY_KEYS);
+}
+
+export type CashBankPrintFormat = 'html' | 'pdf';
+const isFormat = (value: unknown): value is CashBankPrintFormat =>
+  value === 'html' || value === 'pdf';
+
+/** The Print request: the same boxes and the document's format, a PDF unless HTML is asked for. */
+export function parseCashBankPrintQuery(query: unknown): {
+  query: CashBankQuery;
+  format: CashBankPrintFormat;
+} {
+  const parsed = parseKeys(query, CASH_BANK_PRINT_KEYS);
+  const format = isRecord(query) ? query.format : undefined;
+  if (format !== undefined && !isFormat(format))
+    throw new CashBankRequestError('invalid-query', 400, { field: 'format' });
+  return { query: parsed, format: isFormat(format) ? format : 'pdf' };
+}
+
+/** The query keys of the two help lists (Party Code and Book). */
+export const CASH_BANK_HELP_KEYS: readonly string[] = ['q', 'limit'];
+
+/** The help lists' request: the typed search text and the number of rows (at most 100, 20 when not given). */
+export function parseCashBankHelpQuery(query: unknown): { search: string; limit: number } {
+  if (!isRecord(query)) throw new CashBankRequestError('invalid-query', 400);
+  const unknown = Object.keys(query)
+    .filter((key) => !CASH_BANK_HELP_KEYS.includes(key) && !PLATFORM_KEYS.includes(key))
+    .sort();
+  if (unknown.length) throw new CashBankRequestError('invalid-query', 400, { fields: unknown });
+  const limit = text(query, 'limit', 3);
+  if (limit !== undefined && !/^\d{1,3}$/.test(limit))
+    throw new CashBankRequestError('invalid-query', 400, { field: 'limit' });
+  return { search: text(query, 'q', 60) ?? '', limit: Math.min(Number(limit) || 20, 100) };
+}
+
+/** The April-to-March bounds of a session year `YYYY-YYYY`, as the Gst Report reads them (parseGstReportQuery). */
+export function sessionYearBounds(coYear: string | undefined): {
+  fiscalFrom: string;
+  fiscalTo: string;
+} {
+  const year = /^(\d{4})-(\d{4})$/.exec(coYear ?? '');
+  if (!year || Number(year[2]) !== Number(year[1]) + 1)
+    throw new CashBankRequestError('scope-incomplete', 400, { field: 'coYear' });
+  return { fiscalFrom: `${year[1]}-04-01`, fiscalTo: `${year[2]}-03-31` };
+}
+
+/**
+ * The dates the report runs for. The desktop opens one database per financial year (MS_OPNCOMP.cs:571-598 names it from
+ * the year, DC_Main.cs:1050-1054 connects to it), so no row of another year can show; the web keeps every year together,
+ * so the request is held to the session year, From before To, as the Gst Report's is (invalid-date-range, then
+ * date-outside-year), before any query runs.
+ *
+ * A date the form leaves blank starts on today in the shop (RP_CASH_BANK.cs:3103-3105 `MsSysDate`), kept inside the
+ * session year: a session in a past year opens on that year's last day, one in a coming year on its first.
+ */
+export function resolvePeriod(
+  query: Pick<CashBankQuery, 'fromDate' | 'toDate'>,
+  coYear: string | undefined,
+  today: string,
+): CashBankPeriod {
+  const bounds = sessionYearBounds(coYear);
+  const start =
+    today < bounds.fiscalFrom
+      ? bounds.fiscalFrom
+      : today > bounds.fiscalTo
+        ? bounds.fiscalTo
+        : today;
+  const period = { fromDate: query.fromDate ?? start, toDate: query.toDate ?? start };
+  if (period.fromDate > period.toDate) throw new CashBankRequestError('invalid-date-range', 400);
+  if (period.fromDate < bounds.fiscalFrom || period.toDate > bounds.fiscalTo)
+    throw new CashBankRequestError('date-outside-year', 400, bounds);
+  return period;
+}
+
 /** Preference for the master row of the session location over a company-wide ('00' or blank) one. */
-const lcFirst = (alias: string, lcParam: string): string =>
+export const lcFirst = (alias: string, lcParam: string): string =>
   `CASE WHEN ${alias}."LC_CODE"=${lcParam} THEN 0 ELSE 1 END, ${alias}.row_id`;
 
-async function loadAccount(
+export async function loadAccount(
   tx: Tx,
   s: CashBankScope,
   acCode: string,
@@ -254,7 +365,7 @@ async function loadAccount(
  * The account the form opens with: the desktop's 00001 when the company has it, otherwise the first CASH ON HAND
  * group account (a web-provisioned company names its cash account by role, seedCompany.ts), otherwise none.
  */
-async function defaultAccount(tx: Tx, s: CashBankScope) {
+export async function defaultAccount(tx: Tx, s: CashBankScope) {
   const desktop = await loadAccount(tx, s, DESKTOP_DEFAULT_CASH_ACCOUNT);
   if (desktop) return desktop;
   const rows = await tx.$queryRawUnsafe<Array<{ code: string; name: string | null }>>(
@@ -269,7 +380,7 @@ async function defaultAccount(tx: Tx, s: CashBankScope) {
   return row ? { acCode: String(row.code), acName: String(row.name ?? '') } : null;
 }
 
-async function loadBook(tx: Tx, s: CashBankScope, coBook: string) {
+export async function loadBook(tx: Tx, s: CashBankScope, coBook: string) {
   const rows = await tx.$queryRawUnsafe<Array<{ name: string | null }>>(
     `SELECT b."BOOK_NAME" AS name FROM "BOOK_DATA" b
       WHERE b.tenant_id=$1 AND b."CO_CODE"=$2 AND b."CO_BOOK"=$3
@@ -304,12 +415,23 @@ interface RawEntry {
  * session Data Type (not for All), and the optional book. A carried opening (Balance TrFr, Year-End Close) is a
  * copy of earlier years' history and is left out, as in every reader that spans years (carriedOpening.ts).
  */
-function legScope(s: CashBankScope, acCode: string, coBook: string | undefined, params: unknown[]) {
+function legScope(
+  s: CashBankScope,
+  acCode: string,
+  coBook: string | undefined,
+  params: unknown[],
+  year?: string,
+) {
   params.push(s.tenantId, s.coCode, acCode);
   let sql = `d.tenant_id=$1 AND d."CO_CODE"=$2 AND d."AC_CODE"=$3 AND ${notCarriedOpening('d')}`;
   if (s.lcCode) {
     params.push(s.lcCode);
     sql += ` AND d."LC_CODE"=$${params.length}`;
+  }
+  // The movements are the session year's (the desktop's database is one year); the opening is the history before From.
+  if (year) {
+    params.push(year);
+    sql += ` AND d."CO_YEAR"=$${params.length}`;
   }
   if (coBook) {
     params.push(coBook);
@@ -346,7 +468,7 @@ async function movementRows(
   period: CashBankPeriod,
 ): Promise<RawEntry[]> {
   const params: unknown[] = [];
-  let scope = legScope(s, acCode, coBook, params);
+  let scope = legScope(s, acCode, coBook, params, s.coYear);
   params.push(period.fromDate, period.toDate);
   scope += ` AND d."VCH_DATE" >= $${params.length - 1}::date AND d."VCH_DATE" <= $${params.length}::date`;
   const lc = (alias: string) =>
@@ -464,20 +586,22 @@ function memberSerial(ledrKey: string | null): number {
 }
 
 export async function cashBankReport(
-  prisma: any,
+  prisma: TxBudgetPrisma,
   s: CashBankScope,
   q: CashBankQuery,
 ): Promise<CashBankResult> {
+  // RP_CASH_BANK.cs:3103-3105: both dates start as today (MsSysDate), which on the web is the shop's day; the period is
+  // settled, and refused when it is not the session year's, before a query runs.
+  const period = resolvePeriod(q, s.coYear, businessToday());
   return withTxBudget(prisma, s.tenantId, SNAPSHOT_READ, async (tx: Tx) => {
-    const account = q.acCode ? await loadAccount(tx, s, q.acCode) : await defaultAccount(tx, s);
-    if (q.acCode && !account)
-      throw new CashBankRequestError('account-not-found', 404, { acCode: q.acCode });
+    const account = q.partyCode
+      ? await loadAccount(tx, s, q.partyCode)
+      : await defaultAccount(tx, s);
+    if (q.partyCode && !account)
+      throw new CashBankRequestError('account-not-found', 404, { partyCode: q.partyCode });
     const book = q.bookCode ? await loadBook(tx, s, q.bookCode) : null;
     if (q.bookCode && !book)
       throw new CashBankRequestError('book-not-found', 404, { bookCode: q.bookCode });
-    // RP_CASH_BANK.cs:3103-3105: both dates start as today (MsSysDate), which on the web is the shop's day.
-    const today = businessToday();
-    const period = { fromDate: q.fromDate ?? today, toDate: q.toDate ?? today };
     if (!account) {
       return { account, book, period, ...assembleCashBank(0, []) };
     }
@@ -520,7 +644,7 @@ export interface CashBankCompany {
 
 /** The company block AcLedger.RPT prints above the title: name and `CO_ADD1 CO_ADD2 CO_CITY` (:@CoAdd1). */
 export async function cashBankCompany(
-  prisma: any,
+  prisma: TxBudgetPrisma,
   s: CashBankScope,
 ): Promise<CashBankCompany | null> {
   return withTxBudget(prisma, s.tenantId, 'read', async (tx: Tx) => {
@@ -548,7 +672,7 @@ export interface CashBankAccountHelpRow {
  * the list also holds the accounts numbered below 100 (:3661).
  */
 export async function cashBankAccounts(
-  prisma: any,
+  prisma: TxBudgetPrisma,
   s: CashBankScope,
   search: string,
   limit: number,
@@ -603,7 +727,7 @@ export interface CashBankBookHelpRow {
  * Enter on a typed code resolves it before any list is shown.
  */
 export async function cashBankBooks(
-  prisma: any,
+  prisma: TxBudgetPrisma,
   s: CashBankScope,
   search: string,
   limit: number,

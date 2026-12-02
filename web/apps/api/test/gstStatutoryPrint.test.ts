@@ -12,6 +12,7 @@ import {
   type GstPrintContext,
 } from '../src/modules/reports/gstPrintHtml.js';
 import { gstr1Selection } from '../src/modules/reports/gstPrintData.js';
+import { parseGstPrintRequest } from '../src/modules/reports/gstPrintRequest.js';
 
 /**
  * The statutory GST prints (RP_GST Gstr 1, Gstr 2, Gstr 3; Gstr_1.RPT, Gstr_2.RPT, GSTR_3.RPT). Every expected figure is
@@ -528,5 +529,70 @@ describe('Gstr 1 section box (RP_GST.cs:2025-2130)', () => {
     gstr1Selection('EXP').where(exp);
     expect(exp).toEqual(['EXPORT']);
     expect(gstr1Selection('HSN').where([])).toBe('');
+  });
+});
+
+/**
+ * The request of the three print buttons, parsed once at the edge: which form, the Section Type box (Gstr 1 only), the
+ * dates, the Book and Party boxes and the format. The dates go through the Gst Report's own parser, so a print is held to
+ * the session year and to From before To exactly as the grids are.
+ */
+describe('the print request (parseGstPrintRequest)', () => {
+  const scope = { tenantId: 't1', coCode: '01', lcCode: '01', coYear: '2024-2025' };
+  const dates = { fromDate: '2024-04-01', toDate: '2024-04-30' };
+
+  it('reads the form, the section and the boxes, and prints a PDF unless HTML is asked for', () => {
+    expect(parseGstPrintRequest(scope, { doc: 'gstr1', section: ' b2b ', ...dates })).toMatchObject(
+      {
+        doc: 'gstr1',
+        section: 'B2B',
+        format: 'pdf',
+        input: { ...scope, ...dates, view: 'gstr3b' },
+      },
+    );
+    expect(
+      parseGstPrintRequest(scope, {
+        doc: 'gstr3',
+        ...dates,
+        format: 'html',
+        bookCode: 'GSL',
+        partyCode: 'CREG',
+      }),
+    ).toMatchObject({
+      doc: 'gstr3',
+      section: '',
+      format: 'html',
+      input: { bookCode: 'GSL', partyCode: 'CREG' },
+    });
+  });
+
+  it("accepts the platform's own dataType key and ignores it", () => {
+    // app.ts sessionReportQuery adds it to every /reports request of an A or B session, after the schema was checked.
+    expect(parseGstPrintRequest(scope, { doc: 'gstr2', ...dates, dataType: 'A' }).doc).toBe(
+      'gstr2',
+    );
+  });
+
+  it.each([
+    [{ doc: 'gstr9', ...dates }, 'invalid-query'],
+    [{ ...dates }, 'invalid-query'],
+    [{ doc: ['gstr1', 'gstr2'], ...dates }, 'invalid-query'],
+    [{ doc: 'gstr1', ...dates, format: 'docx' }, 'invalid-query'],
+    [{ doc: 'gstr1', ...dates, section: 'NOPE' }, 'invalid-section'],
+    [{ doc: 'gstr1', ...dates, bogus: '1' }, 'invalid-query'],
+    [{ doc: 'gstr1', fromDate: '2024-04-30', toDate: '2024-04-01' }, 'invalid-date-range'],
+    [{ doc: 'gstr1', fromDate: '2024-03-31', toDate: '2024-04-30' }, 'date-outside-year'],
+    [null, 'invalid-query'],
+    ['doc=gstr1', 'invalid-query'],
+  ])('refuses %j with %s', (query, code) => {
+    expect(() => parseGstPrintRequest(scope, query)).toThrowError(
+      expect.objectContaining({ code, statusCode: 400 }),
+    );
+  });
+
+  it('names the keys it does not know, sorted', () => {
+    expect(() =>
+      parseGstPrintRequest(scope, { doc: 'gstr1', zed: '1', acCode: 'x', ...dates }),
+    ).toThrowError(expect.objectContaining({ details: { fields: ['acCode', 'zed'] } }));
   });
 });

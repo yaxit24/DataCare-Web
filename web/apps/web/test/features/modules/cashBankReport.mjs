@@ -430,7 +430,7 @@ export const cashBankReport = {
           const book = page.getByLabel('Book', { exact: true });
           await book.fill('ZB1');
           await Promise.all([
-            page.waitForResponse((r) => r.url().includes('coBook=ZB1') && r.status() === 200),
+            page.waitForResponse((r) => r.url().includes('bookCode=ZB1') && r.status() === 200),
             book.press('Enter'),
           ]);
           assert.equal(
@@ -453,7 +453,7 @@ export const cashBankReport = {
           await page.waitForResponse(
             (r) =>
               new URL(r.url()).pathname === '/api/reports/cash-book' &&
-              !r.url().includes('coBook'),
+              !r.url().includes('bookCode'),
           );
           await page.getByRole('cell', { name: 'Z0004', exact: true }).waitFor();
           assert.equal(await page.getByLabel('Book Name', { exact: true }).inputValue(), '');

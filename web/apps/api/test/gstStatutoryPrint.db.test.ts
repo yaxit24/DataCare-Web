@@ -335,6 +335,18 @@ class CapturingRenderer implements PdfRenderer {
         view,
       );
     }
+    // A user who may use Data Type A only: every /reports query of this session carries dataType=A (app.ts).
+    await exec(
+      `INSERT INTO "LOGIN_MAST"(tenant_id,"CO_CODE","LOGIN_NAME","LOGIN_PWD","LOGIN_CATG","USER_UPDATE","USER_DELETE","USER_PRINT","PASSWORD_RESET_REQUIRED","DATA_TYPE_ALLOW","DATA_TYPE_DEFAULT")
+       VALUES($1,'01','atype',$2,'USER','N','N','N','N','A','A')`,
+      TENANT,
+      await hashPassword(PASSWORD),
+    );
+    await exec(
+      `INSERT INTO "USER_SET"(tenant_id,"CO_CODE","LC_CODE","USER_NAME","MAIN_MENU","SUB_MENU","FRM_VIEW","FRM_EDIT","FRM_DELETE","FRM_PRINT")
+       VALUES($1,'01','01','atype','Report','Gst Report','Y','N','N','N')`,
+      TENANT,
+    );
     app = await buildApp({
       prisma: runtime,
       secret: SECRET,
@@ -343,6 +355,7 @@ class CapturingRenderer implements PdfRenderer {
     });
     cookies.viewer = await login('viewer');
     cookies.blocked = await login('blocked');
+    cookies.atype = await login('atype');
   });
 
   afterAll(async () => {
@@ -365,14 +378,7 @@ class CapturingRenderer implements PdfRenderer {
     // Lines by date then bill: the return of 3 April first, then 5 April S-00001, S-00002, S-00003 and OA-00008.
     const lines = [...body.matchAll(/<tr><td>((?:S|SR|OA)-\d+)<\/td>/g)].map((m) => m[1]);
     expect(lines).toEqual(['SR-00005', 'OA-00008', 'S-00001', 'S-00002', 'S-00003']);
-    for (const sentinel of [
-      'COSENT',
-      'YRSENT',
-      'DTSENT',
-      'ESTSENT',
-      'TNSENT',
-      'P-00009',
-    ]) {
+    for (const sentinel of ['COSENT', 'YRSENT', 'DTSENT', 'ESTSENT', 'TNSENT', 'P-00009']) {
       expect(body).not.toContain(sentinel);
     }
     // S-00001: goods 990.00, CGST 14.85, SGST 14.85, bill 1,019.70, in Gujarat; S-00002 names the walk-in as typed.
@@ -627,7 +633,7 @@ class CapturingRenderer implements PdfRenderer {
     }
   });
 
-  it("prints a purchase from a supplier without a master row, with no party name and no GSTIN", async () => {
+  it('prints a purchase from a supplier without a master row, with no party name and no GSTIN', async () => {
     await bill({
       book: 'GPR',
       vch: '00034',
@@ -643,7 +649,21 @@ class CapturingRenderer implements PdfRenderer {
     });
     try {
       expect(await html('doc=gstr2')).toMatch(
-        cells('INV-GH', `09/04/${startYear}`, '', '', '103.00', '0.00', '0.00', '1.50', '1.50', '1.50', '1.50', '103.00', ''),
+        cells(
+          'INV-GH',
+          `09/04/${startYear}`,
+          '',
+          '',
+          '103.00',
+          '0.00',
+          '0.00',
+          '1.50',
+          '1.50',
+          '1.50',
+          '1.50',
+          '103.00',
+          '',
+        ),
       );
     } finally {
       await exec(`DELETE FROM "TAX_DATA" WHERE tenant_id=$1 AND "VCH_NO"='00034'`, TENANT);
@@ -659,6 +679,20 @@ class CapturingRenderer implements PdfRenderer {
     // A repeated key is not a valid value either.
     const twice = await print('viewer', 'doc=gstr1&doc=gstr2&format=html');
     expect(twice.statusCode).toBe(400);
+  });
+
+  it('prints for a session of Data Type A: the platform adds dataType to the query and the document is the same', async () => {
+    // app.ts sessionReportQuery writes the session's type into the query of every /reports request of an A or B session,
+    // after the schema was checked. RP_GST has no data type filter, so the print is the All session's, not a refusal.
+    for (const doc of ['gstr1', 'gstr2', 'gstr3']) {
+      const typed = await print('atype', `doc=${doc}&format=html`);
+      expect(typed.statusCode, `${doc}: ${typed.body.slice(0, 200)}`).toBe(200);
+      expect(typed.body, doc).toBe(await html(`doc=${doc}`));
+    }
+    // A dataType the client sends is not the platform's: it is refused like any other key the print does not know.
+    const sent = await print('viewer', 'doc=gstr1&format=html&dataType=B');
+    expect(sent.statusCode).toBe(400);
+    expect(sent.json()).toMatchObject({ error: 'invalid-request', fields: ['query.dataType'] });
   });
 
   it('leaves the View right as the only gate and refuses what is not valid', async () => {

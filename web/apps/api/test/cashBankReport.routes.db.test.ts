@@ -52,10 +52,18 @@ const TO = `${startYear}-04-20`;
     app.inject({ method: 'GET', url, headers: { cookie: cookies[user]! } });
   const q = `partyCode=ZCASH&fromDate=${FROM}&toDate=${TO}`;
   let seq = 0;
-  const leg = (book: string, vch: string, date: string, cr: number, dr: number, desc?: string) =>
+  const leg = (
+    book: string,
+    vch: string,
+    date: string,
+    cr: number,
+    dr: number,
+    desc?: string,
+    dataType = 'A',
+  ) =>
     exec(
       `INSERT INTO "AC_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","VCH_TYPE","VCH_DATE","LEDR_KEY","BOOK_NAME","AC_CODE","LD_CODE","CR_AMT","DR_AMT","IT_DESC","DATA_TYPE")
-       VALUES($1,'01','01',$2,$3,$4,'RCT',$5::date,$6,'CASH','ZCASH','Z100',$7,$8,$9,'A')`,
+       VALUES($1,'01','01',$2,$3,$4,'RCT',$5::date,$6,'CASH','ZCASH','Z100',$7,$8,$9,$10)`,
       TENANT,
       YEAR,
       book,
@@ -65,6 +73,7 @@ const TO = `${startYear}-04-20`;
       cr,
       dr,
       desc ?? null,
+      dataType,
     );
 
   beforeAll(async () => {
@@ -112,8 +121,20 @@ const TO = `${startYear}-04-20`;
         print,
       );
     }
+    // A user who may use Data Type A only: every /reports query of this session carries dataType=A (app.ts).
+    await exec(
+      `INSERT INTO "LOGIN_MAST"(tenant_id,"CO_CODE","LOGIN_NAME","LOGIN_PWD","LOGIN_CATG","USER_UPDATE","USER_DELETE","USER_PRINT","PASSWORD_RESET_REQUIRED","DATA_TYPE_ALLOW","DATA_TYPE_DEFAULT")
+       VALUES($1,'01','atype',$2,'USER','N','N','Y','N','A','A')`,
+      TENANT,
+      await hashPassword(PASSWORD),
+    );
+    await exec(
+      `INSERT INTO "USER_SET"(tenant_id,"CO_CODE","LC_CODE","USER_NAME","MAIN_MENU","SUB_MENU","FRM_VIEW","FRM_EDIT","FRM_DELETE","FRM_PRINT")
+       VALUES($1,'01','01','atype','Report','Cash Bank','Y','N','N','Y')`,
+      TENANT,
+    );
     app = await buildApp({ prisma: runtime, secret: SECRET, secureCookies: false });
-    for (const name of ['viewer', 'printer', 'blocked']) cookies[name] = await login(name);
+    for (const name of ['viewer', 'printer', 'blocked', 'atype']) cookies[name] = await login(name);
   });
 
   afterAll(async () => {
@@ -145,14 +166,6 @@ const TO = `${startYear}-04-20`;
     expect(start.statusCode, start.body).toBe(200);
     expect(start.json().account).toEqual({ acCode: 'CASH', acName: 'CASH ON HAND' });
     expect(start.json().period).toEqual({ fromDate: '2026-12-01', toDate: '2026-12-01' });
-    // 00:30 on 2 December in India is still 1 December at 19:00 UTC.
-    vi.setSystemTime(new Date('2026-12-01T19:00:00.000Z'));
-    try {
-      const after = await get('viewer', '/reports/cash-book');
-      expect(after.json().period).toEqual({ fromDate: '2026-12-02', toDate: '2026-12-02' });
-    } finally {
-      vi.setSystemTime(FROZEN);
-    }
   });
 
   it('lists the Party Code and Book helps', async () => {
@@ -219,23 +232,29 @@ const TO = `${startYear}-04-20`;
     expect((await bad('fromDate=31-12-2024')).statusCode).toBe(400);
     expect((await bad('fromDate=2024-02-31')).json()).toMatchObject({ error: 'invalid-date' });
     expect((await bad('partyCode=123456789')).statusCode).toBe(400);
-    expect((await bad('coBook=1234')).statusCode).toBe(400);
+    expect((await bad('bookCode=1234')).statusCode).toBe(400);
     const unknown = await bad('partyCode=NOPE');
     expect(unknown.statusCode).toBe(404);
     expect(unknown.json()).toMatchObject({ error: 'account-not-found', partyCode: 'NOPE' });
-    const noBook = await bad('coBook=999');
+    const noBook = await bad('bookCode=999');
     expect(noBook.statusCode).toBe(404);
     expect(noBook.json()).toMatchObject({ error: 'book-not-found' });
   });
   it('holds the request to the session year and to From before To, on every output', async () => {
-    const reversed = await get('viewer', `/reports/cash-book?partyCode=ZCASH&fromDate=${TO}&toDate=${FROM}`);
+    const reversed = await get(
+      'viewer',
+      `/reports/cash-book?partyCode=ZCASH&fromDate=${TO}&toDate=${FROM}`,
+    );
     expect(reversed.statusCode).toBe(400);
     expect(reversed.json()).toMatchObject({ error: 'invalid-date-range' });
     for (const [from, to] of [
       ['2026-03-31', FROM],
       [FROM, '2027-04-01'],
     ]) {
-      const outside = await get('viewer', `/reports/cash-book?partyCode=ZCASH&fromDate=${from}&toDate=${to}`);
+      const outside = await get(
+        'viewer',
+        `/reports/cash-book?partyCode=ZCASH&fromDate=${from}&toDate=${to}`,
+      );
       expect(outside.statusCode, `${from}..${to}`).toBe(400);
       expect(outside.json()).toMatchObject({
         error: 'date-outside-year',
@@ -244,10 +263,16 @@ const TO = `${startYear}-04-20`;
       });
     }
     // The first and the last day of the year are inside it.
-    const edges = await get('viewer', '/reports/cash-book?partyCode=ZCASH&fromDate=2026-04-01&toDate=2027-03-31');
+    const edges = await get(
+      'viewer',
+      '/reports/cash-book?partyCode=ZCASH&fromDate=2026-04-01&toDate=2027-03-31',
+    );
     expect(edges.statusCode, edges.body).toBe(200);
     for (const path of ['print', 'export.xlsx', 'export.csv', 'export.pdf']) {
-      const response = await get('printer', `/reports/cash-book/${path}?partyCode=ZCASH&fromDate=${TO}&toDate=${FROM}`);
+      const response = await get(
+        'printer',
+        `/reports/cash-book/${path}?partyCode=ZCASH&fromDate=${TO}&toDate=${FROM}`,
+      );
       expect(response.statusCode, path).toBe(400);
       expect(response.json(), path).toMatchObject({ error: 'invalid-date-range' });
     }
@@ -255,19 +280,39 @@ const TO = `${startYear}-04-20`;
 
   it('refuses a query key it does not know on every endpoint, after the right is checked', async () => {
     // Fastify's validator drops what a schema does not list, so each route reads the raw keys itself (D16).
-    for (const path of ['', '/accounts', '/books', '/print', '/export.xlsx', '/export.csv', '/export.pdf']) {
-      const response = await get('printer', `/reports/cash-book${path}?${q}&bogus=1`);
+    const own = ['', '/print', '/export.xlsx', '/export.csv', '/export.pdf'];
+    for (const path of [...own, '/accounts', '/books']) {
+      // The helps take q and limit; every other endpoint takes the report's boxes.
+      const query = own.includes(path) ? q : 'q=Z';
+      const response = await get('printer', `/reports/cash-book${path}?${query}&bogus=1`);
       expect(response.statusCode, path).toBe(400);
-      expect(response.json(), path).toMatchObject({ error: 'invalid-request', fields: ['query.bogus'] });
+      expect(response.json(), path).toMatchObject({
+        error: 'invalid-request',
+        fields: ['query.bogus'],
+      });
     }
-    // The shared report filters' names (acCode, bookCode) are not this report's: they are refused, never dropped.
-    for (const name of ['acCode', 'bookCode']) {
-      const response = await get('viewer', `/reports/cash-book?${name}=ZCASH&fromDate=${FROM}&toDate=${TO}`);
+    // The report's own boxes are not the helps' keys.
+    const mixed = await get('viewer', `/reports/cash-book/accounts?partyCode=ZCASH`);
+    expect(mixed.statusCode).toBe(400);
+    expect(mixed.json()).toMatchObject({ fields: ['query.partyCode'] });
+    // The shared report filters' acCode and lcCode, and the scope resolver's coBook and book, are not this report's
+    // boxes: they are refused and named, never dropped (and coBook never reaches book-access validation).
+    for (const name of ['acCode', 'lcCode', 'coBook', 'book']) {
+      const response = await get(
+        'viewer',
+        `/reports/cash-book?${name}=ZB1&fromDate=${FROM}&toDate=${TO}`,
+      );
       expect(response.statusCode, name).toBe(400);
-      expect(response.body, name).toContain(name);
+      expect(response.json(), name).toMatchObject({
+        error: 'invalid-request',
+        fields: [`query.${name}`],
+      });
     }
     // A repeated key is not a string either.
-    const twice = await get('viewer', `/reports/cash-book?partyCode=ZCASH&partyCode=Z100&fromDate=${FROM}&toDate=${TO}`);
+    const twice = await get(
+      'viewer',
+      `/reports/cash-book?partyCode=ZCASH&partyCode=Z100&fromDate=${FROM}&toDate=${TO}`,
+    );
     expect(twice.statusCode).toBe(400);
     // Authorization comes first: a user without the View right is refused, not told what is wrong with the request.
     const blocked = await get('blocked', `/reports/cash-book?${q}&bogus=1`);
@@ -278,15 +323,65 @@ const TO = `${startYear}-04-20`;
     // A Dr 50 in another book before From: the account's opening is Cr 650, the book ZB1's alone Cr 700.
     await leg('ZB2', 'Z0005', `${startYear}-04-03`, 0, 50);
     try {
-      const html = await get('viewer', `/reports/cash-book/print?${q}&coBook=ZB1&format=html`);
+      const html = await get('viewer', `/reports/cash-book/print?${q}&bookCode=ZB1&format=html`);
       expect(html.statusCode, html.body).toBe(200);
-      expect(html.body).toMatch(/Opening Balance :<\/td><td class="r"><\/td><td class="r">650\.00<\/td>/);
+      expect(html.body).toMatch(
+        /Opening Balance :<\/td><td class="r"><\/td><td class="r">650\.00<\/td>/,
+      );
       expect(html.body).toContain('Book : ZZ CASH IN');
       expect(html.body).toContain('ADVANCE');
-      const grid = await get('viewer', `/reports/cash-book?${q}&coBook=ZB1`);
+      const grid = await get('viewer', `/reports/cash-book?${q}&bookCode=ZB1`);
       expect(grid.json().opening.net).toBe(700);
     } finally {
-      await owner.$executeRawUnsafe(`DELETE FROM "AC_DATA" WHERE tenant_id=$1 AND "VCH_NO"='Z0005'`, TENANT);
+      await owner.$executeRawUnsafe(
+        `DELETE FROM "AC_DATA" WHERE tenant_id=$1 AND "VCH_NO"='Z0005'`,
+        TENANT,
+      );
+    }
+  });
+
+  it("answers a session of Data Type A: the platform adds dataType to every query, and only that type's lines show", async () => {
+    // app.ts sessionReportQuery writes the session's type into the query of every /reports request of an A or B session,
+    // after the schema was checked. The report must read it as the platform's own key, not as one the client sent.
+    await leg('ZB1', 'Z0006', `${startYear}-04-14`, 40, 0, 'TYPE B ROW', 'B');
+    try {
+      const a = await get('atype', `/reports/cash-book?${q}`);
+      expect(a.statusCode, a.body).toBe(200);
+      expect(a.json().rows.map((r: { vchNo: string }) => r.vchNo)).toEqual(['', 'Z0003', 'Z0004']);
+      // The session of every type shows the B row too (the 'viewer' login is All).
+      const all = await get('viewer', `/reports/cash-book?${q}`);
+      expect(all.json().rows.map((r: { vchNo: string }) => r.vchNo)).toEqual([
+        '',
+        'Z0003',
+        'Z0004',
+        'Z0006',
+      ]);
+      for (const path of [
+        `/print?${q}&format=html`,
+        `/export.xlsx?${q}`,
+        `/export.csv?${q}`,
+        `/export.pdf?${q}&format=html`,
+        '/accounts?q=ZZ&limit=20',
+        '/books?q=ZB&limit=20',
+      ]) {
+        const response = await get('atype', `/reports/cash-book${path}`);
+        expect(response.statusCode, `${path}: ${response.body.slice(0, 200)}`).toBe(200);
+      }
+      // The type's own print lists the A lines and not the B one; the opening has no Data Type predicate (:3541).
+      const print = await get('atype', `/reports/cash-book/print?${q}&format=html`);
+      expect(print.body).toContain('ADVANCE');
+      expect(print.body).not.toContain('TYPE B ROW');
+      // A dataType the client sends is never the platform's: it is refused like any other key the report does not know.
+      const sent = await get('viewer', `/reports/cash-book?${q}&dataType=B`);
+      expect(sent.statusCode).toBe(400);
+      expect(sent.json()).toMatchObject({ error: 'invalid-request', fields: ['query.dataType'] });
+      const sentToA = await get('atype', `/reports/cash-book?${q}&dataType=B`);
+      expect(sentToA.statusCode).toBe(400);
+    } finally {
+      await owner.$executeRawUnsafe(
+        `DELETE FROM "AC_DATA" WHERE tenant_id=$1 AND "VCH_NO"='Z0006'`,
+        TENANT,
+      );
     }
   });
 

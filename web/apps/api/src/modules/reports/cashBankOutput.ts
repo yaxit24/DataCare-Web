@@ -1,11 +1,7 @@
 import { PRECISION, formatDesktopDate, round } from '@datacare/core';
 import { esc, money } from '../documents/docChrome.js';
-import {
-  cashBankTitle,
-  hasMovements,
-  type CashBankEntry,
-  type CashBankResult,
-} from './cashBankReport.js';
+import { cashBankTitle, hasMovements, type CashBankResult } from './cashBankReport.js';
+import type { CashBankPrintData, CashBankPrintRecord } from './cashBankPrintData.js';
 import { toCsv } from './reportCsv.js';
 import type { XlsxColumn, XlsxSheet } from './xlsx.js';
 
@@ -15,11 +11,12 @@ import type { XlsxColumn, XlsxSheet } from './xlsx.js';
  *
  *   Excel  RP_CASH_BANK.cs:2357-2784 writes the visible grid columns under their captions. The web writes the same
  *          columns, the dates as dd/MM/yyyy and the "Total :" row last.
- *   Print  RP_CASH_BANK.cs:3461-3585 prints AcLedger.RPT (web/apps/api/report-specs/AcLedger.spec.json): the company
+ *   Print  RP_CASH_BANK.cs:3461-3591 prints AcLedger.RPT (web/apps/api/report-specs/AcLedger.spec.json): the company
  *          and its address, the title `Cash and Bank Report From .. To ..`, the account, "Opening Balance :", one line
  *          per AC_DATA record in VCH_DATE, VCH_NO order (voucher type, number, date, counter account, Debit Rs, Credit
  *          Rs, running balance, Cr/Dr) with the record's description under it, "Transaction Total :" and "Closing
- *          Balance :".
+ *          Balance :". It is built from the print's own records (cashBankPrintData.ts), not from the screen's result:
+ *          the desktop's Print reads its own queries, which a Book or a Data Type changes differently from the grid.
  */
 
 const AMT = PRECISION.amount;
@@ -107,40 +104,40 @@ export interface CashBankPrintFigures {
 const compareText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 /**
- * The figures of AcLedger.RPT from the report's entries. Pure, so they are tested against hand-worked values.
+ * The figures of AcLedger.RPT from the print's records. Pure, so they are tested against hand-worked values.
+ *   Detail line   one per AC_DATA record, with its own DR_AMT and CR_AMT (@DrRs, @CrRs)
  *   Record sort   VCH_DATE, then VCH_NO (AcLedger.xml SortFields); records that tie keep their read order.
  *   @AcBalance    `AcBal := AcBal + CrRs - DrRs`, started from @AcOpAmt; @RsCrDr is 'Dr' below zero, else 'Cr'.
  *   @DrTotAmt     abs(@AcOpAmt) + Σ Dr when the opening is a Dr balance, else Σ Dr; @CrTotAmt mirrors it.
  */
 export function assembleCashBankPrint(
   openingNet: number,
-  entries: readonly CashBankEntry[],
+  records: readonly CashBankPrintRecord[],
 ): CashBankPrintFigures {
   const opening = round(openingNet, AMT);
-  const ordered = entries
-    .map((entry, index) => ({ entry, index }))
+  const ordered = records
+    .map((record, index) => ({ record, index }))
     .sort(
       (a, b) =>
-        compareText(a.entry.date ?? '', b.entry.date ?? '') ||
-        compareText(a.entry.vchNo, b.entry.vchNo) ||
+        compareText(a.record.date ?? '', b.record.date ?? '') ||
+        compareText(a.record.vchNo, b.record.vchNo) ||
         a.index - b.index,
     );
   let balance = opening;
   let drSum = 0;
   let crSum = 0;
-  const lines = ordered.map(({ entry }): CashBankPrintLine => {
-    const net = round(entry.net, AMT);
-    const drAmt = net < 0 ? round(-net, AMT) : 0;
-    const crAmt = net > 0 ? net : 0;
+  const lines = ordered.map(({ record }): CashBankPrintLine => {
+    const drAmt = round(record.drAmt, AMT);
+    const crAmt = round(record.crAmt, AMT);
     drSum = round(drSum + drAmt, AMT);
     crSum = round(crSum + crAmt, AMT);
     balance = round(balance + crAmt - drAmt, AMT);
     return {
-      vchType: entry.vchType,
-      vchNo: entry.vchNo,
-      date: entry.date,
-      party: entry.counterName,
-      desc: entry.desc,
+      vchType: record.vchType,
+      vchNo: record.vchNo,
+      date: record.date,
+      party: record.counterName,
+      desc: record.desc,
       drAmt,
       crAmt,
       balAmt: round(Math.abs(balance), AMT),
@@ -190,7 +187,7 @@ function lineRow(line: CashBankPrintLine): string {
  * same total; the Balance column then carries the amount with its Cr/Dr letter.
  */
 export function cashBankPrintHtml(
-  result: CashBankResult,
+  data: CashBankPrintData,
   context: { company?: PrintCompany | null },
 ): string {
   const company = context.company ?? {};
@@ -198,15 +195,10 @@ export function cashBankPrintHtml(
     .map((part) => String(part ?? '').trim())
     .filter(Boolean)
     .join(' ');
-  const title = cashBankTitle(result.period);
-  const entries: CashBankEntry[] = result.rows
-    .filter((row) => row.kind === 'entry')
-    .map(({ drAmt, crAmt, ...row }) => ({ ...row, net: round(crAmt - drAmt, AMT) }));
-  const figures = assembleCashBankPrint(result.opening.net, entries);
-  const account = result.account
-    ? `${esc(result.account.acName)} (${esc(result.account.acCode)})`
-    : '';
-  const book = result.book ? ` &nbsp; Book : ${esc(result.book.bookName)}` : '';
+  const title = cashBankTitle(data.period);
+  const figures = assembleCashBankPrint(data.openingNet, data.records);
+  const account = data.account ? `${esc(data.account.acName)} (${esc(data.account.acCode)})` : '';
+  const book = data.book ? ` &nbsp; Book : ${esc(data.book.bookName)}` : '';
   const opening = figures.openingNet;
   // AcLedger section 4: the signed opening stands in the Debit column from 0 down and in the Credit column from 0 up.
   const openingRow =

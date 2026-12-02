@@ -37,19 +37,21 @@ describe('Cash Bank screen', () => {
         bookName: 'IGNORED',
       }),
     );
-    // partyCode and coBook, not the shared report filters' acCode and bookCode, which the API refuses here.
+    // partyCode, not the shared report filter's acCode, which the API refuses here.
     expect(Object.fromEntries(query)).toEqual({
       partyCode: '00002',
       fromDate: '2024-04-01',
       toDate: '2024-04-30',
-      coBook: '001',
+      bookCode: '001',
     });
   });
 
   it('says what the server refused, in the words of the Gst Report and the desktop', () => {
     const refused = (status: number, body: Record<string, unknown>) =>
       cashBankMessage(new ApiError('failed', status, body));
-    expect(refused(400, { error: 'invalid-date-range' })).toBe('From Date must not be after To Date.');
+    expect(refused(400, { error: 'invalid-date-range' })).toBe(
+      'From Date must not be after To Date.',
+    );
     expect(refused(400, { error: 'date-outside-year' })).toBe(
       'Date must be inside the selected financial year.',
     );

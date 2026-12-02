@@ -17,23 +17,29 @@ const EMPTY: CashBankFilters = {
   bookName: '',
 };
 
-/** The query one run was made with. Blank parts are left out, so the server's start state applies to them. */
+/**
+ * The query one run was made with. Blank parts are left out, so the server's start state applies to them. The Party Code
+ * goes as `partyCode`: `acCode` is the shared report filter's name, which this report refuses.
+ */
 export function cashBankQuery(f: Partial<CashBankFilters>): string {
   const q = new URLSearchParams();
-  if (f.acCode?.trim()) q.set('acCode', f.acCode.trim());
+  if (f.acCode?.trim()) q.set('partyCode', f.acCode.trim());
   if (f.fromDate) q.set('fromDate', f.fromDate);
   if (f.toDate) q.set('toDate', f.toDate);
   if (f.bookCode?.trim()) q.set('bookCode', f.bookCode.trim());
   return q.toString();
 }
 
-const messageOf = (error: unknown): string => {
+/** What the operator reads when the server refuses a run (the Gst Report's words for the period rules). */
+export const cashBankMessage = (error: unknown): string => {
   if (!(error instanceof ApiError)) return 'Unable to run the Cash Bank report.';
   if (error.status >= 500) return 'Unable to run the Cash Bank report.';
   const code = String(error.body?.error ?? '');
   if (code === 'account-not-found') return 'Party Code not found.';
   if (code === 'book-not-found') return 'Book not found.';
   if (code === 'invalid-date') return 'Date Not Valid...';
+  if (code === 'invalid-date-range') return 'From Date must not be after To Date.';
+  if (code === 'date-outside-year') return 'Date must be inside the selected financial year.';
   return String(error.body?.message || code || error.message);
 };
 
@@ -92,7 +98,7 @@ export function useCashBank() {
       setResult(answer);
     } catch (cause) {
       if (ticket !== sequence.current) return;
-      setError(messageOf(cause));
+      setError(cashBankMessage(cause));
     } finally {
       if (ticket === sequence.current) setBusy(false);
     }
@@ -120,7 +126,7 @@ export function useCashBank() {
       saveBlob(file.blob, file.filename);
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 403) setMessage(NO_PRINT_RIGHTS);
-      else setError(messageOf(cause));
+      else setError(cashBankMessage(cause));
     }
   }, []);
 

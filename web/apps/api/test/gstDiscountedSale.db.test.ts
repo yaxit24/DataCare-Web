@@ -174,7 +174,11 @@ const cents = (value: number): number => Math.round(value * 100) / 100;
     const hsn = await gstReport(runtime, request('gstr1', 'HSN'));
     expect(number(hsn.totals.taxableValue)).toBe(taxable);
     expect(
-      cents(number(hsn.totals.cgstAmount) + number(hsn.totals.sgstAmount) + number(hsn.totals.igstAmount)),
+      cents(
+        number(hsn.totals.cgstAmount) +
+          number(hsn.totals.sgstAmount) +
+          number(hsn.totals.igstAmount),
+      ),
     ).toBe(gstTax);
 
     const print = await gstStatutoryPrint(runtime, request('gstr1', 'B2CS'), 'gstr1', 'B2CS');

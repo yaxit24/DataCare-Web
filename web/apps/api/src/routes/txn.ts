@@ -680,10 +680,9 @@ import {
 import { addressPrintReport, lastVisitReport } from '../modules/reports/customerAccountReports.js';
 import { dhrnLoanReport } from '../modules/reports/dhrnLoanReports.js';
 import { gstLauncherReport } from '../modules/reports/gstLauncherReport.js';
-import { registerGstReportRoutes } from './gstReport.js';
+import { registerGstCashBankRoutes } from './gstCashBankReports.js';
 import { registerRpAllReportRoutes } from './rpAllReport.js';
 import { registerStockReportRoutes } from './stockReport.js';
-import { registerCashBankReportRoutes } from './cashBankReport.js';
 import { registerPurchaseReportRoutes } from './purchaseReport.js';
 import {
   approvalReport as rpAllApprovalReport,
@@ -1122,7 +1121,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
   registerTagPrintScreenRoutes(app, extraRouteHelpers, formCapabilities);
   registerMasterScreenRoutes(app, extraRouteHelpers, formCapabilities);
   registerWholesaleSaleRoutes(app, extraRouteHelpers);
-  registerGstReportRoutes(app, { prisma, auth, scopeOf: readScope, pdfRenderer: deps.pdfRenderer });
+  registerGstCashBankRoutes(app, { prisma, auth, guard, readScope, pdfRenderer: deps.pdfRenderer });
   registerApprovalRoutes(app, extraRouteHelpers);
   const pdfRenderer = (): PdfRenderer => deps.pdfRenderer ?? new PlaywrightPdfRenderer();
   /** Render server-built HTML, mapping limits to 413/422 and a busy or slow renderer to a retryable 503. */
@@ -4434,7 +4433,6 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
   const tagStockHelpers = { companyName: sessionCompanyName, mayRead: mayReadForm };
   registerTagStockRoutes(app, { prisma, auth, guard, scopeOf, ...tagStockHelpers });
   registerStockReportRoutes(app, { prisma, auth, guard, readScope, sendReportPdf }); // WP-16 Stock Report (RP_STOCK)
-  registerCashBankReportRoutes(app, { prisma, auth, guard, readScope }); // WP-R3 Cash Bank (RP_CASH_BANK)
 
   // Screens for four reports registered only in REPORT_BUILDERS (exports worked, screens 404'd —
   // PARITY-EVALUATION-2026-09-28 D3; the HuId Report moved to its own plugin above). Each calls the

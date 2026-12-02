@@ -3,6 +3,8 @@ import {
   assembleCashBank,
   cashBankTitle,
   hasMovements,
+  parseCashBankHelpQuery,
+  parseCashBankPrintQuery,
   parseCashBankQuery,
   resolvePeriod,
   CashBankRequestError,
@@ -114,17 +116,22 @@ describe('request parsing', () => {
         partyCode: ' 00001 ',
         fromDate: '2024-04-01',
         toDate: '2024-04-30',
-        coBook: '001',
+        bookCode: '001',
       }),
-    ).toEqual({ partyCode: '00001', fromDate: '2024-04-01', toDate: '2024-04-30', coBook: '001' });
+    ).toEqual({
+      partyCode: '00001',
+      fromDate: '2024-04-01',
+      toDate: '2024-04-30',
+      bookCode: '001',
+    });
   });
 
   it('treats a blank Party Code, book or date as absent', () => {
-    expect(parseCashBankQuery({ partyCode: '', coBook: '  ', fromDate: '' })).toEqual({
+    expect(parseCashBankQuery({ partyCode: '', bookCode: '  ', fromDate: '' })).toEqual({
       partyCode: undefined,
       fromDate: undefined,
       toDate: undefined,
-      coBook: undefined,
+      bookCode: undefined,
     });
   });
 
@@ -132,7 +139,7 @@ describe('request parsing', () => {
     [{ fromDate: '04/05/2024' }, 'invalid-date'],
     [{ toDate: '2024-02-31' }, 'invalid-date'],
     [{ partyCode: '123456789' }, 'invalid-query'],
-    [{ coBook: '1234' }, 'invalid-query'],
+    [{ bookCode: '1234' }, 'invalid-query'],
     [{ partyCode: ['a', 'b'] }, 'invalid-query'],
     [null, 'invalid-query'],
     ['partyCode=00001', 'invalid-query'],
@@ -147,9 +154,46 @@ describe('request parsing', () => {
     }
   });
 
+  it("accepts the platform's own dataType key and ignores it, on the report, the print and the helps", () => {
+    // app.ts sessionReportQuery writes the session's Data Type into the query of every /reports request of an A or B
+    // session, after the schema was checked. The session scope decides the type, never this key; the route's own
+    // preValidation hook is what refuses a dataType the client sent.
+    const boxes = { partyCode: '00001', fromDate: '2024-04-01', toDate: '2024-04-30' };
+    const parsed = { ...boxes, bookCode: undefined };
+    expect(parseCashBankQuery({ ...boxes, dataType: 'A' })).toEqual(parsed);
+    expect(parseCashBankPrintQuery({ ...boxes, dataType: 'B', format: 'html' })).toEqual({
+      query: parsed,
+      format: 'html',
+    });
+    expect(parseCashBankHelpQuery({ q: 'cash', limit: '5', dataType: 'A' })).toEqual({
+      search: 'cash',
+      limit: 5,
+    });
+  });
+
+  it('reads the print format and the help boxes, and refuses what is not one', () => {
+    expect(parseCashBankPrintQuery({}).format).toBe('pdf');
+    expect(parseCashBankPrintQuery({ format: 'html' }).format).toBe('html');
+    expect(() => parseCashBankPrintQuery({ format: 'docx' })).toThrowError(
+      expect.objectContaining({ code: 'invalid-query', details: { field: 'format' } }),
+    );
+    // The print takes the report's boxes, the helps take q and limit only.
+    expect(() => parseCashBankHelpQuery({ partyCode: '00001' })).toThrowError(
+      expect.objectContaining({ code: 'invalid-query', details: { fields: ['partyCode'] } }),
+    );
+    expect(parseCashBankHelpQuery({})).toEqual({ search: '', limit: 20 });
+    expect(parseCashBankHelpQuery({ limit: '500' }).limit).toBe(100);
+    for (const limit of ['x', '1.5', '-1']) {
+      expect(() => parseCashBankHelpQuery({ limit })).toThrowError(
+        expect.objectContaining({ code: 'invalid-query', details: { field: 'limit' } }),
+      );
+    }
+  });
+
   it('refuses a key it does not know and names it, so a misspelt box is never ignored', () => {
-    // acCode and bookCode are the shared report filters' names; this report's boxes are partyCode and coBook.
-    for (const key of ['acCode', 'bookCode', 'lcCode', 'foo']) {
+    // acCode and lcCode are the shared report filters' names, coBook and book the scope resolver's: this report's boxes are
+    // partyCode and bookCode.
+    for (const key of ['acCode', 'lcCode', 'coBook', 'book', 'foo']) {
       try {
         parseCashBankQuery({ partyCode: '00001', [key]: 'x' });
         throw new Error('expected a refusal');
@@ -175,7 +219,9 @@ describe('the period (resolvePeriod)', () => {
   const year = '2024-2025';
 
   it('takes the dates it is given', () => {
-    expect(resolvePeriod({ fromDate: '2024-04-10', toDate: '2024-04-20' }, year, '2024-09-01')).toEqual({
+    expect(
+      resolvePeriod({ fromDate: '2024-04-10', toDate: '2024-04-20' }, year, '2024-09-01'),
+    ).toEqual({
       fromDate: '2024-04-10',
       toDate: '2024-04-20',
     });
@@ -200,7 +246,9 @@ describe('the period (resolvePeriod)', () => {
   });
 
   it('accepts the first and the last day of the year', () => {
-    expect(resolvePeriod({ fromDate: '2024-04-01', toDate: '2025-03-31' }, year, '2024-04-15')).toEqual({
+    expect(
+      resolvePeriod({ fromDate: '2024-04-01', toDate: '2025-03-31' }, year, '2024-04-15'),
+    ).toEqual({
       fromDate: '2024-04-01',
       toDate: '2025-03-31',
     });
@@ -405,7 +453,13 @@ describe('printed document (AcLedger.RPT layout)', () => {
           counterName: 'A <B> & C',
           desc: 'ADVANCE <RENT>',
         }),
-        record({ drAmt: 400.25, vchNo: '00008', vchType: 'PAY', date: '2024-04-04', counterName: 'OTHER' }),
+        record({
+          drAmt: 400.25,
+          vchNo: '00008',
+          vchType: 'PAY',
+          date: '2024-04-04',
+          counterName: 'OTHER',
+        }),
       ]),
       { company },
     );

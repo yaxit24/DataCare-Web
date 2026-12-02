@@ -3,7 +3,6 @@ import type { PdfRenderer } from '../modules/reports/render.js';
 import { pdfRenderFailure, PlaywrightPdfRenderer, renderToPdf } from '../modules/reports/render.js';
 import {
   assertGstCsvSection,
-  GST_SECTIONS,
   gstReport,
   gstReportHtml,
   gstReportSheet,
@@ -11,10 +10,11 @@ import {
   parseGstReportQuery,
 } from '../modules/reports/gstReport.js';
 import { gstStatutoryPrint } from '../modules/reports/gstPrintData.js';
-import type { GstPrintDoc } from '../modules/reports/gstPrintFigures.js';
+import { GST_PRINT_KEYS, parseGstPrintRequest } from '../modules/reports/gstPrintRequest.js';
 import { serializeGstCsv } from '../modules/reports/gstReportCsv.js';
 import { GstReportRequestError } from '../modules/reports/gstReportTypes.js';
 import { renderXlsx } from '../modules/reports/xlsx.js';
+import { recordUnknownQuery, refuseUnknownQuery } from './strictQuery.js';
 
 interface GstRouteHelpers {
   prisma: any;
@@ -142,28 +142,19 @@ export function registerGstReportRoutes(app: FastifyInstance, helpers: GstRouteH
   } as const;
   app.get(
     '/reports/gst-report/print',
-    { ...auth, schema: { querystring: printQuery } } as any,
+    {
+      preHandler: auth.preHandler,
+      preValidation: recordUnknownQuery(GST_PRINT_KEYS),
+      schema: { querystring: printQuery },
+    },
     async (req, reply) =>
       handle(reply, async () => {
-        const q = (req.query ?? {}) as Record<string, unknown>;
-        const doc = q.doc as GstPrintDoc;
-        // The section box picks Gstr 1's heading and records (RP_GST.cs:2025-2130); Gstr 2 and Gstr 3 ignore it.
-        const section = typeof q.section === 'string' ? q.section.trim().toUpperCase() : '';
-        if (section && !(GST_SECTIONS as readonly string[]).includes(section)) {
-          throw new GstReportRequestError('invalid-section', 400, { section });
-        }
-        // The shared parser checks the dates against the session year and the book and party boxes; its view and
-        // section are the grid's, so the print gives it the one view that takes no section.
+        // A key the schema does not name is refused and named (strictQuery.ts), once the right is checked.
+        if (refuseUnknownQuery(req, reply)) return reply;
         const scope = helpers.scopeOf(req);
-        const input = parseGstReportQuery(
+        const { doc, section, format, input } = parseGstPrintRequest(
           { ...scope, coYear: scope.coYear ?? '' },
-          {
-            view: 'gstr3b',
-            fromDate: q.fromDate,
-            toDate: q.toDate,
-            bookCode: q.bookCode,
-            partyCode: q.partyCode,
-          },
+          req.query,
         );
         const html = await gstStatutoryPrint(
           prisma,
@@ -171,7 +162,7 @@ export function registerGstReportRoutes(app: FastifyInstance, helpers: GstRouteH
           doc,
           doc === 'gstr1' ? section : undefined,
         );
-        if (q.format === 'html') return reply.type('text/html').send(html);
+        if (format === 'html') return reply.type('text/html').send(html);
         let pdf: Buffer;
         try {
           pdf = await renderToPdf(

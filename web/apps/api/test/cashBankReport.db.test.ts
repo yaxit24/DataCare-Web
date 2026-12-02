@@ -76,8 +76,6 @@ interface Leg {
   lc?: string;
   /** AC_DATA.CO_YEAR; the session year unless a case needs another year's row. */
   year?: string;
-  /** AC_DATA.LEDR_KEY; unique per leg unless a case needs two legs of one ledger key. */
-  ledrKey?: string;
 }
 async function leg(l: Leg) {
   key += 1;
@@ -93,7 +91,8 @@ async function leg(l: Leg) {
     l.book,
     l.vch,
     l.date,
-    l.ledrKey ?? `${l.tenant ?? TENANT}-${String(key).padStart(4, '0')}`,
+    // AC_DATA_tenant_ledr_key_key: no two rows of a tenant share a ledger key, so each leg has its own.
+    `${l.tenant ?? TENANT}-${String(key).padStart(4, '0')}`,
     l.bookName ?? 'CASH',
     l.account ?? '00001',
     l.counter ?? 'A100',
@@ -286,7 +285,7 @@ async function seed() {
   });
 
   it('narrows to one book, opening included', async () => {
-    const out = await run({ partyCode: '00001', coBook: '001' });
+    const out = await run({ partyCode: '00001', bookCode: '001' });
     expect(out.book).toEqual({ coBook: '001', bookName: 'CASH RECEIVED' });
     // Book 001 before From: Cr 1000 only (the Dr 300 is in book 002).
     expect(out.opening.net).toBe(1000);
@@ -352,9 +351,13 @@ async function seed() {
       statusCode: 400,
       details: { fiscalFrom: '2024-04-01', fiscalTo: '2025-03-31' },
     });
-    await expect(run({ toDate: '2025-04-01' })).rejects.toMatchObject({ code: 'date-outside-year' });
+    await expect(run({ toDate: '2025-04-01' })).rejects.toMatchObject({
+      code: 'date-outside-year',
+    });
     // A session without a readable year runs nothing at all.
-    await expect(run({}, { coYear: undefined })).rejects.toMatchObject({ code: 'scope-incomplete' });
+    await expect(run({}, { coYear: undefined })).rejects.toMatchObject({
+      code: 'scope-incomplete',
+    });
   });
 
   it("lists the session year's movements only, and reads the opening across years", async () => {
@@ -367,7 +370,11 @@ async function seed() {
       expect(out.rows.map((r) => r.vchNo)).not.toContain('00012');
       expect(out.opening.net).toBe(720);
     } finally {
-      await exec(TENANT, `DELETE FROM "AC_DATA" WHERE tenant_id=$1 AND "VCH_NO" IN ('00012','00013')`, TENANT);
+      await exec(
+        TENANT,
+        `DELETE FROM "AC_DATA" WHERE tenant_id=$1 AND "VCH_NO" IN ('00012','00013')`,
+        TENANT,
+      );
     }
   });
 
@@ -376,7 +383,7 @@ async function seed() {
       code: 'account-not-found',
       statusCode: 404,
     });
-    await expect(run({ partyCode: '00001', coBook: '999' })).rejects.toMatchObject({
+    await expect(run({ partyCode: '00001', bookCode: '999' })).rejects.toMatchObject({
       code: 'book-not-found',
       statusCode: 404,
     });
@@ -459,8 +466,16 @@ async function seed() {
     await runtime.$disconnect();
   });
 
-  const print = (query: Record<string, string | undefined> = {}, over: Partial<CashBankScope> = {}) =>
-    cashBankPrintData(runtime, scope(over), { partyCode: '00001', fromDate: FROM, toDate: TO, ...query });
+  const print = (
+    query: Record<string, string | undefined> = {},
+    over: Partial<CashBankScope> = {},
+  ) =>
+    cashBankPrintData(runtime, scope(over), {
+      partyCode: '00001',
+      fromDate: FROM,
+      toDate: TO,
+      ...query,
+    });
   const lines = (data: Awaited<ReturnType<typeof print>>) =>
     data.records.map((r) => [r.vchNo, r.date, r.counterName, r.drAmt, r.crAmt, r.desc]);
 
@@ -483,11 +498,11 @@ async function seed() {
   it('reads its opening without the Book box, which only narrows the records (:3541, :3548-3551)', async () => {
     // Book 002 holds the account's Dr 300 before From, so the grid's opening for that book is Dr 300; the print's
     // opening is the whole account, Cr 700, and its records are the book's own.
-    const data = await print({ coBook: '002' });
+    const data = await print({ bookCode: '002' });
     expect(data.openingNet).toBe(700);
     expect(data.book).toEqual({ coBook: '002', bookName: 'CASH PAYMENT' });
     expect(lines(data)).toEqual([['00004', '2024-04-12', 'BETA SUPPLIER', 100, 0, '']]);
-    expect((await run({ partyCode: '00001', coBook: '002' })).opening.net).toBe(-300);
+    expect((await run({ partyCode: '00001', bookCode: '002' })).opening.net).toBe(-300);
   });
 
   it('filters the records by Data Type only for A and B, and never the opening (:3552-3559)', async () => {
@@ -508,22 +523,27 @@ async function seed() {
       expect(data.records.map((r) => r.vchNo)).not.toContain('00012');
       expect(data.openingNet).toBe(720);
     } finally {
-      await exec(TENANT, `DELETE FROM "AC_DATA" WHERE tenant_id=$1 AND "VCH_NO" IN ('00012','00013')`, TENANT);
+      await exec(
+        TENANT,
+        `DELETE FROM "AC_DATA" WHERE tenant_id=$1 AND "VCH_NO" IN ('00012','00013')`,
+        TENANT,
+      );
     }
   });
 
-  it('keeps two records of one voucher, ledger key and counter account as two lines', async () => {
-    await leg({ book: '001', vch: '00014', date: '2024-04-14', cr: 100, desc: 'FIRST', ledrKey: 'DUP-1' });
-    await leg({ book: '001', vch: '00014', date: '2024-04-14', cr: 50, desc: 'SECOND', ledrKey: 'DUP-1' });
+  it('prints each AC_DATA row of one voucher and counter account as a line of its own', async () => {
+    // AC_DATA keeps one key per row (the unique (tenant_id, LEDR_KEY) index), so two legs of a voucher to one counter
+    // account are two rows, and two printed lines, each with its own description and amount.
+    await leg({ book: '001', vch: '00014', date: '2024-04-14', cr: 100, desc: 'FIRST' });
+    await leg({ book: '001', vch: '00014', date: '2024-04-14', cr: 50, desc: 'SECOND' });
     try {
       const data = await print();
-      expect(data.records.filter((r) => r.vchNo === '00014').map((r) => [r.crAmt, r.desc])).toEqual([
-        [100, 'FIRST'],
-        [50, 'SECOND'],
-      ]);
-      // The grid groups them by ledger key into one row with the sum.
-      const grid = await run({ partyCode: '00001' });
-      expect(grid.rows.filter((r) => r.vchNo === '00014').map((r) => r.crAmt)).toEqual([150]);
+      expect(data.records.filter((r) => r.vchNo === '00014').map((r) => [r.crAmt, r.desc])).toEqual(
+        [
+          [100, 'FIRST'],
+          [50, 'SECOND'],
+        ],
+      );
     } finally {
       await exec(TENANT, `DELETE FROM "AC_DATA" WHERE tenant_id=$1 AND "VCH_NO"='00014'`, TENANT);
     }
@@ -552,7 +572,7 @@ async function seed() {
       code: 'account-not-found',
       statusCode: 404,
     });
-    await expect(print({ coBook: '999' })).rejects.toMatchObject({
+    await expect(print({ bookCode: '999' })).rejects.toMatchObject({
       code: 'book-not-found',
       statusCode: 404,
     });
