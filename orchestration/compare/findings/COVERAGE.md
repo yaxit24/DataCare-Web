@@ -15,19 +15,19 @@ Rows = plan IDs filed on `main`.
 | Company | Data Backup | C6 | — | |
 | ExtraTran | Approval Isu | C4 | Lite (+ spec) | B215, U224-U226 |
 | ExtraTran | Approval Rtn | C4 | Lite (+ spec) | U224, U226 |
-| ExtraTran | Fine Jv Entry | C3 | Pro-2020 | U214, U216 |
-| Master | Party | C5 | Pro-2020 | U208 |
-| Master | Address | C5 | Pro-2020 | B202 |
-| Master | Product | C5 | Pro-2020 | U201 |
-| Master | Group | C5 | Pro-2020 | B200 |
-| Master | Item | C5 | Pro-2020 | B200, B201, U200, U205 |
-| Master | AutoItem | C5 | Pro-2020 | B200 |
-| Master | Employee | C5 | Pro-2020 | — (passes) |
-| Master | Tax | C5 | Pro-2020 | — (adaptation to record: last-row Tax %) |
-| Master | Party Opening | C5 | Pro-2020 | U207 |
+| ExtraTran | Fine Jv Entry | C3 | Lite screens (saves pending; batch 9) | U214, U216 |
+| Master | Party | C5 | Lite (partial; batch 8) | U208 |
+| Master | Address | C5 | Lite (partial; batch 8) | B202 |
+| Master | Product | C5 | Lite (partial; batch 8) | U201 |
+| Master | Group | C5 | Lite (partial; batch 8) | B200 |
+| Master | Item | C5 | Lite (partial; batch 8) | B200, B201, U200, U205 |
+| Master | AutoItem | C5 | Lite (partial; batch 8) | B200 |
+| Master | Employee | C5 | Lite (partial; batch 8) | — (passes) |
+| Master | Tax | C5 | Lite (partial; batch 8) | — (adaptation to record: last-row Tax %) |
+| Master | Party Opening | C5 | Pro-2020 (Lite desktop pending) | U207 |
 | Master | Item Opening | C4 | Lite | U223 |
 | Master | Tag Opening | C4 | Lite (+ spec) | U227 |
-| Other | Daily Rate | C5 | Pro-2020 | B200, U206, B31 note |
+| Other | Daily Rate | C5 | Pro-2020 (Lite pending) | B200, U206, B31 note |
 | Other | Only Tag Entry | C4 | Lite | U227 |
 | Other | Tag Cancel | C4 | Lite | U228-U231, U233 |
 | Other | Tag Print | C4 | Lite | B216, U232 |
@@ -50,11 +50,11 @@ Rows = plan IDs filed on `main`.
 | Transaction | Sales | C1 | Lite (real saves; + Estimate spec) | B128, B203, B213, U201, U209, U210, U238, U240, G201, G205 |
 | Transaction | Sales Return | C1 | Lite (real saves, + spec) | B211, B214, B222, B223, G201, G202 |
 | Transaction | Wh Sales | C2 | Lite | U221 (fixed), B219, U237 |
-| Transaction | Cash Received | C3 | Pro-2020 | U202–U204, U211, U213–U215, U218 |
-| Transaction | Cash Payment | C3 | Pro-2020 | as Cash Received |
-| Transaction | Bank Received | C3 | Pro-2020 | B204 |
-| Transaction | Bank Payment | C3 | Pro-2020 | B204 |
-| Transaction | Contra Entry | C3 | Pro-2020 | U212, U214, U217 |
+| Transaction | Cash Received | C3 | Lite (batch 9) | U202–U204, U211, U213–U215, U218 |
+| Transaction | Cash Payment | C3 | Lite (batch 9) | as Cash Received |
+| Transaction | Bank Received | C3 | Lite (batch 9) | B204 |
+| Transaction | Bank Payment | C3 | Lite screens (saves pending; batch 9) | B204 |
+| Transaction | Contra Entry | C3 | Lite screens (saves pending; batch 9) | U212, U214, U217 |
 
-Running (2 Dec 18:10, web `main` 1b7f9b08): C5 masters and C3 cash/bank re-runs on Lite; C1 and C2 Lite re-runs filed (batches 6, 7). Queue after: C7 re-test of Tag Stock Summ / Apr Pending and Making Summ with the dialogs answered, Cash Bank on 74afeb57 → C5/C3 Lite
+Status 2 Dec 20:30: Kiro usage limit reached at 20:09; the rest runs with Claude testers (same LAB.md brief): finish runs of C3 (Bank Payment, Contra, Fine Jv saves, prints) and C5 (Daily Rate, Party Opening, saved rows), then C7 re-test, C8 data parity, C6 company utilities.
 re-check of screens and keys → C8 data parity replays → C6 company utilities (alone, last).
