@@ -288,4 +288,9 @@ export const EXPECTED_MIGRATIONS: ReadonlyArray<{
     name: '20261201130000_data_repair_undo',
     checksum: '412bc62faedd0d976f2231f66ec48e819f58d4820b194e4972c6ce608882716d',
   },
+  {
+    // WP-M1G (B200): the master tables take the desktop's column defaults (01_Schema.sql), and the rows already there their NULLs.
+    name: '20261202100000_masters_desktop_column_defaults',
+    checksum: 'ac7cf161b9a787b5be73735f676ac78c5df829d3efe068e3d74300d215e9f251',
+  },
 ];

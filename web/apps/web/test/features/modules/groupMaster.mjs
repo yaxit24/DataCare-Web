@@ -333,6 +333,7 @@ export const groupMaster = {
   defaultUser: as(USERS.admin.user),
   inputs: [
     'web/apps/web/app/(app)/masters/groups/page.tsx',
+    'web/apps/web/app/(app)/masters/refusal.ts',
     'web/apps/web/lib/screenEscape.ts',
     'web/apps/api/src/modules/masters/groupMaster.ts',
     'web/apps/api/src/routes/groupMaster.ts',
@@ -478,8 +479,9 @@ export const groupMaster = {
             hsn: '7113',
             display: 'Y',
             main: USERS.admin.user,
-            rate: null,
-            avg: null,
+            // B200: the columns the form never sets take the desktop's defaults (0), not NULL.
+            rate: 0,
+            avg: 0,
           });
           await openGroup(page, 'GM1');
           const shown = await shownFields(page);
@@ -717,7 +719,7 @@ export const groupMaster = {
       'required.refusals',
       'T06',
       'refusal',
-      'Save (:1849-1861) refuses a blank sales or purchase account first, then a blank code or name; Enter on a blank name (:2091-2108); leaving the code or the name taken by another group (:2006-2048); the web refuses an unknown account and a trade type over 2 (G227); nothing is written',
+      'Save (:1849-1861) refuses a blank sales or purchase account first, then a blank code or name; Enter on a blank name (:2091-2108); leaving the code or the name taken by another group (:2006-2048); the web refuses a trade type over 2 (G227), and no account code (B137: the desktop checks none); nothing is written',
       async (ctx) =>
         withMasters(ctx, async () => {
           await seedGroup(ctx, 'GM2', 'GM SILVER ORNAMENT', { type: 'S' });
@@ -750,12 +752,8 @@ export const groupMaster = {
           );
           assert.equal(requests.filter((r) => ['POST', 'PUT'].includes(r.method)).length, 0);
           await label(page, 'Gr Name').fill('GM NEW GROUP');
-          await fillFields(page, { sale: 'NOSUCH' });
-          let response = await save(page);
-          assert.equal(response.status(), 400);
-          await message(page, 'sales account NOSUCH is not in the account master');
           await fillFields(page, { sale: 'GMSAL', trade: 'GOLD' });
-          response = await save(page);
+          const response = await save(page);
           assert.equal(response.status(), 400);
           await message(
             page,
@@ -768,6 +766,117 @@ export const groupMaster = {
               'every refusal shown with the desktop text, in the desktop order; nothing written',
             expected: 'no GROUP_MAST row changed',
             database: { before: before.length, after: after.length },
+          };
+        }),
+    ),
+    C(
+      'required.unknown-account-saved',
+      'T06',
+      'mutation',
+      "Save checks only that both account boxes are not blank (:1849-1853) and writes what they hold to SALE_AC and PURC_AC (:1857-1889): the Enter help is the only lookup, so a code typed past it with Tab is kept, with no second check and no message (B137, K5-11)",
+      async (ctx) =>
+        withMasters(ctx, async () => {
+          const before = await allGroups(ctx);
+          const { page } = await ctx.session();
+          await openScreen(page);
+          await fillFields(page, {
+            code: 'GM3',
+            name: 'GM UNKNOWN ACCOUNT',
+            purcac: 'GMPUR',
+            hsn: '7113',
+          });
+          // The Sales Ac is typed and left with Tab, so its Enter help never opens (the K5 run's keyboard path).
+          await label(page, 'Sales Ac').fill('gmbad');
+          await page.keyboard.press('Tab');
+          const response = await save(page, () => page.keyboard.press('Alt+s'));
+          assert.equal(response.status(), 201, await response.text());
+          await saved(page);
+          assert.equal(await page.locator('.msg.err').count(), 0, 'no refusal is shown');
+          const [row] = await groupRow(ctx, 'GM3');
+          assert.equal(row.code, 'GM3');
+          assert.equal(row.sale, 'GMBAD');
+          assert.equal(row.purcac, 'GMPUR');
+          const after = await allGroups(ctx);
+          assert.equal(after.length, before.length + 1);
+          return {
+            observation: 'a sales account the master does not have was saved as typed, with no message',
+            expected: { sale: 'GMBAD', purcac: 'GMPUR' },
+            database: { row },
+            downstream: { listed: (await listed(page)).some(([c]) => c === 'GM3') },
+          };
+        }),
+    ),
+    C(
+      'keyboard.refusal-clears-when-corrected',
+      'T17',
+      'read-only',
+      "The desktop's blank-name validation is a modal MsgBox (MS_GROUP.cs:2094-2103): once the operator has answered and corrects the box, the message no longer occupies the form, so a corrected Group Name followed by Enter leaves no banner (U132, K5-08)",
+      async (ctx) =>
+        withMasters(ctx, async () => {
+          const { page } = await ctx.session();
+          await openScreen(page);
+          await label(page, 'Gr Code').fill('GM3');
+          await page.keyboard.press('Enter');
+          await page.waitForFunction(() => document.activeElement?.id === 'group-name');
+          await page.keyboard.press('Enter');
+          await message(page, 'Please Insert Group Name ...');
+          assert.equal(await focusedId(page), 'group-name');
+          await page.keyboard.type('gm corrected');
+          await page.keyboard.press('Enter');
+          await page.waitForFunction(() => document.activeElement?.id === 'group-type');
+          assert.equal(
+            await page.getByText('Please Insert Group Name ...', { exact: true }).count(),
+            0,
+            'the old banner is gone once the name is corrected',
+          );
+          assert.equal(await page.locator('.msg').count(), 0);
+          return {
+            observation: 'the banner went with the corrected name and Enter moved on to Item Type',
+            expected: 'no banner after the box is corrected',
+          };
+        }),
+    ),
+    C(
+      'create.desktop-column-defaults',
+      'T07',
+      'mutation',
+      "The DataRow names the boxes of the form (:1862-1885) and SQL Server fills the other columns of GROUP_MAST from its default constraints: GR_RATE, the averages, the day-close and opening fields 0 and DATA_TRFR 'N' (01_Schema.sql:1652-1677); a saved group differs from the desktop's row in MAIN_USER and the code only (B200, C5-04)",
+      async (ctx) =>
+        withMasters(ctx, async () => {
+          const { page } = await ctx.session();
+          await openScreen(page);
+          await fillFields(page, GOLD);
+          const response = await save(page);
+          assert.equal(response.status(), 201, await response.text());
+          await saved(page);
+          const [row] = await ctx.rows(
+            `SELECT "GR_RATE"::float rate,"AVG_TOUCH"::float avg_touch,"AVG_FINE"::float avg_fine,"AVG_NWT"::float avg_nwt,
+                    "AVG_RATE"::float avg_rate,"DAY_OP_PCS"::float op_pcs,"DAY_OP_WT"::float op_wt,"DAY_CL_PCS"::float cl_pcs,
+                    "DAY_CL_WT"::float cl_wt,"OP_TOUCH"::float op_touch,"OP_FINE"::float op_fine,"TOT_PCS"::float tot_pcs,
+                    "PCS_RATE"::float pcs_rate,"DATA_TRFR" trfr
+               FROM "GROUP_MAST" WHERE tenant_id=$1 AND "GR_CODE"='GM1'`,
+          );
+          assert.deepEqual(row, {
+            rate: 0,
+            avg_touch: 0,
+            avg_fine: 0,
+            avg_nwt: 0,
+            avg_rate: 0,
+            op_pcs: 0,
+            op_wt: 0,
+            cl_pcs: 0,
+            cl_wt: 0,
+            op_touch: 0,
+            op_fine: 0,
+            tot_pcs: 0,
+            pcs_rate: 0,
+            trfr: 'N',
+          });
+          return {
+            observation: 'the saved group has 0 in every day-close, average and opening column and DATA_TRFR N',
+            expected: row,
+            database: { row },
+            downstream: {},
           };
         }),
     ),
@@ -1358,8 +1467,8 @@ export const groupMaster = {
             hsn: '711419',
             display: 'N',
             main: USERS.admin.user,
-            rate: null,
-            avg: null,
+            rate: 0,
+            avg: 0,
           });
           return {
             observation: `the group was keyed in with Enter through every box, saved with Enter, reopened from the list and saved with Alt+S; Esc left for ${new URL(page.url()).pathname}`,

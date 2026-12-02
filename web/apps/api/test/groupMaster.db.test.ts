@@ -21,8 +21,12 @@ import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
  * - BtnDelete_Click (:1921-1954) refuses a blank code and a group an item uses. The sales help lists group 25 by name
  *   without 00099 and takes a typed group-25 code (:2204-2208); the purchase help, group 30 (:2242-2246); the trade
  *   type help, BAL_GR by name (:2280-2284). BtnPrint_Click needs the print right (:1813-1817).
+ * - B137: Save checks only that both account boxes are not blank (:1849-1853) and writes what they hold to SALE_AC and
+ *   PURC_AC (:1857-1889); the box's Enter help is the only existence check, so a code typed past it (Tab) is stored.
+ * - B200: the columns the form never sets take the desktop's defaults (SQL Server fills them from its default
+ *   constraints): GR_RATE, AVG_*, DAY_*, OP_* and TOT_PCS/PCS_RATE 0, DATA_TRFR 'N' (01_Schema.sql:1652-1677).
  * Web rules on purpose (gap G227): the row is updated in place in one transaction (the desktop's delete and blank
- * insert wipes GR_RATE and the day-close fields), version tokens, unknown accounts and a trade type over 2 refused.
+ * insert would reset GR_RATE and the day-close fields), version tokens and a trade type over 2 refused.
  */
 const enabled = process.env.RUN_DB_INTEGRITY_TESTS === '1';
 const tenantId = 'group-master-db';
@@ -235,8 +239,8 @@ type GroupRow = {
           hsn: '7113',
           display: 'Y',
           main: ADMIN,
-          rate: null,
-          avg: null,
+          rate: 0,
+          avg: 0,
         },
       ]);
       const silver = await request(adminCookie, 'POST', '/masters/group-master', {
@@ -351,8 +355,12 @@ type GroupRow = {
           "This Group Name already Exist in  'SLV'  Group Code... Please Change Group Name...",
         ],
         [
-          { code: 'NEW', name: 'NEW GROUP', saleAc: 'ZZZ' },
-          'sales account ZZZ is not in the account master',
+          { code: 'NEW', name: 'NEW GROUP', saleAc: 'ABCDEFGHIJK' },
+          'sales account must be at most 10 characters',
+        ],
+        [
+          { code: 'NEW', name: 'NEW GROUP', purcAc: 'ABCDEFGHIJK' },
+          'purchase account must be at most 10 characters',
         ],
         [
           { code: 'NEW', name: 'NEW GROUP', tradeType: 'GOLD' },
@@ -371,6 +379,82 @@ type GroupRow = {
       }
       expect(await allGroups()).toEqual(before);
       expect(await itemRows()).toEqual(items);
+    });
+
+    it('stores the sales and purchase account boxes as typed: Save has no account-existence check (B137)', async () => {
+      // MS_GROUP.BtnSave_Click only asks that both boxes are not blank (:1849-1853) and writes them to SALE_AC and
+      // PURC_AC (:1857-1889). The account helps on Enter are the only lookup, and a code typed past them with Tab is kept.
+      const before = await allGroups();
+      try {
+        let response = await request(
+          adminCookie,
+          'POST',
+          '/masters/group-master',
+          gold({ code: 'GNA', name: 'NO SUCH ACCOUNTS', saleAc: 'k5bad', purcAc: 'nopurc' }),
+        );
+        expect(response.statusCode, response.body).toBe(201);
+        expect(response.json()).toEqual({ code: 'GNA', items: 0 });
+        expect((await groupRows('GNA'))[0]).toMatchObject({ sale: 'K5BAD', purcac: 'NOPURC' });
+        // An opened group takes a changed account the same way.
+        response = await request(adminCookie, 'PUT', '/masters/group-master/GNA', {
+          ...gold({ code: 'GNA', name: 'NO SUCH ACCOUNTS', saleAc: 'zzz', purcAc: '00030' }),
+          expectedVersion: await versionOf('GNA'),
+        });
+        expect(response.statusCode, response.body).toBe(200);
+        expect((await groupRows('GNA'))[0]).toMatchObject({ sale: 'ZZZ', purcac: '00030' });
+        // A blank box is still the refusal the desktop makes, first.
+        response = await request(
+          adminCookie,
+          'POST',
+          '/masters/group-master',
+          gold({ code: 'GNB', name: 'BLANK ACCOUNT', saleAc: 'K5BAD', purcAc: '' }),
+        );
+        expect(response.statusCode).toBe(400);
+        expect(response.json().message).toBe('Please Select Sales and Purchase Account And Try');
+      } finally {
+        await exec(`DELETE FROM "GROUP_MAST" WHERE tenant_id=$1 AND "GR_CODE"='GNA'`, tenantId);
+      }
+      expect(await allGroups()).toEqual(before);
+    });
+
+    it("gives a new group the desktop's defaults for the columns the form never sets (B200)", async () => {
+      // SQL Server fills what the DataRow leaves out from the table's default constraints; the web table must too, so a
+      // saved group differs from the desktop's row in MAIN_USER and the code only.
+      try {
+        const response = await request(
+          adminCookie,
+          'POST',
+          '/masters/group-master',
+          gold({ code: 'GDF', name: 'DEFAULT COLUMNS' }),
+        );
+        expect(response.statusCode, response.body).toBe(201);
+        const [row] = await query<Array<Record<string, unknown>>>(
+          `SELECT "GR_RATE"::float rate,"AVG_TOUCH"::float avg_touch,"AVG_FINE"::float avg_fine,"AVG_NWT"::float avg_nwt,
+                  "AVG_RATE"::float avg_rate,"DAY_OP_PCS"::float op_pcs,"DAY_OP_WT"::float op_wt,"DAY_CL_PCS"::float cl_pcs,
+                  "DAY_CL_WT"::float cl_wt,"OP_TOUCH"::float op_touch,"OP_FINE"::float op_fine,"TOT_PCS"::float tot_pcs,
+                  "PCS_RATE"::float pcs_rate,"DATA_TRFR" trfr
+             FROM "GROUP_MAST" WHERE tenant_id=$1 AND "GR_CODE"='GDF'`,
+          tenantId,
+        );
+        expect(row).toEqual({
+          rate: 0,
+          avg_touch: 0,
+          avg_fine: 0,
+          avg_nwt: 0,
+          avg_rate: 0,
+          op_pcs: 0,
+          op_wt: 0,
+          cl_pcs: 0,
+          cl_wt: 0,
+          op_touch: 0,
+          op_fine: 0,
+          tot_pcs: 0,
+          pcs_rate: 0,
+          trfr: 'N',
+        });
+      } finally {
+        await exec(`DELETE FROM "GROUP_MAST" WHERE tenant_id=$1 AND "GR_CODE"='GDF'`, tenantId);
+      }
     });
 
     it('saves an opened group only with its current version, and does not bring back a deleted one', async () => {

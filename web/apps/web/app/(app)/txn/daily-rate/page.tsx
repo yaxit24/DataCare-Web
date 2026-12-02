@@ -10,12 +10,14 @@ import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEsca
 import { todayLocal } from '../../../../lib/localDate';
 import { useFormRights } from '../../../../lib/formRights';
 import { openDocument } from '../../../../lib/openDocument';
+import { cellText, headerText, type RateColumn } from './dailyRateCells';
 
 /**
  * Daily Rate (desktop MS_RATE, "Rate Master", MDI_FORM.cs:8564-8573). The grid lists the item groups that have a
  * touch; typing the Gold Rate 10gm and Silver Rate 1Kg and pressing Enter on the silver rate recomputes the gold and
  * silver rows whose metal rate changed (MS_RATE.cs:2314-2368). Every cell can then be overridden; Save stores the grid
- * as shown. Purchase and USD rates are shown only for a UAE company (MS_RATE.cs:1705-1715).
+ * as shown. Purchase and USD rates are shown only for a UAE company (MS_RATE.cs:1705-1715). Every figure reads `0.00`
+ * (`dailyRateCells.ts`, U206): a cell holds the text as typed while the cursor is in it and is formatted when it leaves.
  */
 type Row = {
   grCode: string;
@@ -46,7 +48,6 @@ const blankHeader: Header = {
   silverOzRate: '',
 };
 const n = (v: string | number) => Number(v || 0);
-const f2 = (v: number) => (v ? v.toFixed(2) : '');
 const errText = (e: unknown, fallback: string) =>
   e instanceof ApiError ? e.body?.message || e.body?.error || e.message : fallback;
 const NO_RIGHTS = 'You Have No Rights.....'; // MS_RATE.cs:1886
@@ -92,6 +93,8 @@ export default function DailyRatePage() {
   const [days, setDays] = useState<Day[] | null>(null);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  /** The grid cell the cursor is in and the text it holds as typed (MS_RATE's TEXT_ENTRY); formatted on leaving it. */
+  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
   /**
    * A day is being read. The desktop's DISPLAY_DATA (MS_RATE.cs:1752-1832) runs on the UI thread, so nothing typed can
    * land while it reads; here the read is asynchronous, so the rates, the employee and the grid are read-only until the
@@ -118,13 +121,15 @@ export default function DailyRatePage() {
       const r = await get<any>(`/daily-rate?date=${encodeURIComponent(d)}`);
       if (shown.current !== d) return;
       setLoading(false);
+      // DISPLAY_DATA fills the boxes, 0.00 each, only for a day that has rows (:1759-1780).
+      const saved = !!r.exists;
       const h = {
-        goldRate: f2(r.goldRate),
-        silverRate: f2(r.silverRate),
-        prGoldRate: f2(r.prGoldRate),
-        prSilverRate: f2(r.prSilverRate),
-        goldOzRate: f2(r.goldOzRate),
-        silverOzRate: f2(r.silverOzRate),
+        goldRate: headerText(r.goldRate, saved),
+        silverRate: headerText(r.silverRate, saved),
+        prGoldRate: headerText(r.prGoldRate, saved),
+        prSilverRate: headerText(r.prSilverRate, saved),
+        goldOzRate: headerText(r.goldOzRate, saved),
+        silverOzRate: headerText(r.silverOzRate, saved),
       };
       setHeader(h);
       setLoaded({
@@ -403,7 +408,7 @@ export default function DailyRatePage() {
           </thead>
           <tbody>
             {rows.map((r, i) => {
-              const cell = (key: keyof Row, label: string) => (
+              const cell = (key: RateColumn, label: string) => (
                 <td className="num">
                   <input
                     ref={(input) => {
@@ -453,11 +458,16 @@ export default function DailyRatePage() {
                       input?.select();
                     }}
                     aria-label={`${label} ${r.grCode}`}
-                    value={r[key] === 0 ? '' : String(r[key])}
+                    value={editing?.id === `${i}:${key}` ? editing.text : cellText(r, key)}
                     inputMode="decimal"
+                    // The cell takes the text it shows, so the keys that follow replace or extend it as typed.
+                    onFocus={() => setEditing({ id: `${i}:${key}`, text: cellText(r, key) })}
+                    onBlur={() => setEditing((current) => (current?.id === `${i}:${key}` ? null : current))}
                     onChange={(e) => {
                       // MS_RATE.cs:1513-1530: purchase touch is displayed but never committed.
-                      if (key !== 'prTouch') setCell(i, key, e.target.value);
+                      if (key === 'prTouch') return;
+                      setEditing({ id: `${i}:${key}`, text: e.target.value });
+                      setCell(i, key, e.target.value);
                     }}
                     readOnly={loading || key === 'prTouch'}
                     style={{ width: 100, textAlign: 'right' }}

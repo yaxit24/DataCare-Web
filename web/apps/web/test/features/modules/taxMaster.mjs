@@ -272,6 +272,7 @@ export const taxMaster = {
   defaultUser: as(USERS.admin.user),
   inputs: [
     'web/apps/web/app/(app)/masters/taxes/page.tsx',
+    'web/apps/web/app/(app)/masters/refusal.ts',
     'web/apps/web/lib/screenEscape.ts',
     'web/apps/api/src/modules/masters/taxMaster.ts',
     'web/apps/api/src/routes/taxMaster.ts',
@@ -742,6 +743,36 @@ export const taxMaster = {
             observation: `the screen refused with the desktop texts; direct posts answered ${direct.join(', ')}`,
             expected: 'desktop texts, the cursor kept, 400 for the web refusals, no row written',
             database: { before, after },
+          };
+        }),
+    ),
+    C(
+      'keyboard.refusal-clears-when-corrected',
+      'T17',
+      'read-only',
+      "tTaxName_KeyDown's blank-name text is a modal MsgBox (:1742-1759): once the operator has answered and types a name, the message no longer occupies the form, so Enter on the corrected name leaves no banner (U132, K5-08)",
+      async (ctx) =>
+        withAccounts(ctx, async () => {
+          const { page } = await ctx.session();
+          await openScreen(page);
+          await label(page, 'Tax Type').fill('15');
+          await page.keyboard.press('Enter');
+          await page.waitForFunction(() => document.activeElement?.id === 'tax-name');
+          await page.keyboard.press('Enter');
+          await message(page, 'Please Insert Tax Name ...');
+          assert.equal(await focusedId(page), 'tax-name');
+          await page.keyboard.type('k5 tax');
+          await page.keyboard.press('Enter');
+          await page.waitForFunction(() => document.activeElement?.id === 'tax-pct');
+          assert.equal(
+            await page.getByText('Please Insert Tax Name ...', { exact: true }).count(),
+            0,
+            'the old banner is gone once the name is corrected',
+          );
+          assert.equal(await page.locator('.msg').count(), 0);
+          return {
+            observation: 'the banner went with the corrected name and Enter moved on to Tax %',
+            expected: 'no banner after the box is corrected',
           };
         }),
     ),

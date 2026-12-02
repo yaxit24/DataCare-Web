@@ -6,6 +6,7 @@ import { get, post, ApiError } from '../../../../lib/api';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import { LookupPicker } from '../../../../components/LookupPicker';
 import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../components/FormKeys';
+import { hsnAfterGroupPick } from './groupHsn';
 
 /**
  * Auto Item (desktop MS_AUTO_ITEM with CurMast 'AutoItem', Master → AutoItem): Group Code with the group name, type,
@@ -23,8 +24,11 @@ import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../component
  * - Save makes the Y rows' items and answers "Data Are Saved." (:2876-2923); it needs the edit right once a group is
  *   shown. Print and Delete only check their rights in this mode (:2652-2659, :2927-2944).
  *
- * Deliberate differences: a typed group code fills the HSN code too (the desktop fills it from the help only); the HSN
- * box holds ten characters (its designer MaxLength is 1); a pick moves on at once.
+ * - The HSN code comes from the help only: a group code typed in full fills the name, type and trade type and leaves the
+ *   HSN box as it was, blank after Clear, and Save copies the box into every item it makes (:3434-3492, :2901; B139).
+ *
+ * Deliberate differences: the HSN box holds ten characters (its designer MaxLength is 1) and can be typed in; a pick moves
+ * on at once.
  */
 const NO_RIGHTS = 'You Have No Rights.....';
 const NO_PRINT_RIGHTS = 'You Have No Print Rights.....';
@@ -123,21 +127,26 @@ export default function AutoItemPage() {
   }, [clear]);
 
   /** A chosen group: its boxes and DISPLAY_DATA, then the cursor in row 1's Y/N. */
-  async function groupChosen(picked: {
-    code: string;
-    name: string;
-    type?: unknown;
-    trade?: unknown;
-    hsn?: unknown;
-  }) {
+  async function groupChosen(
+    picked: {
+      code: string;
+      name: string;
+      type?: unknown;
+      trade?: unknown;
+      hsn?: unknown;
+    },
+    /** The text the Group Code box held when the group was chosen: the whole code, or what the help was asked for. */
+    typedGroup: string,
+  ) {
     setMsg(null);
-    setGroup({
+    setGroup((g) => ({
       code: picked.code,
       name: picked.name,
       type: String(picked.type ?? ''),
       trade: String(picked.trade ?? ''),
-      hsn: String(picked.hsn ?? ''),
-    });
+      // A group typed in full leaves the HSN box as it was; the help brings the group's (:3452-3458 against :3474-3490).
+      hsn: hsnAfterGroupPick(typedGroup, picked.code, String(picked.hsn ?? ''), g.hsn),
+    }));
     try {
       const view = await get<{
         rows: Array<{ prCode: string; prName: string; yn: string; made: boolean }>;
@@ -278,13 +287,16 @@ export default function AutoItemPage() {
               resolveTypedCode
               onChange={(code) => setGroup((g) => ({ ...g, code: typed(code) }))}
               onPick={(picked) =>
-                void groupChosen({
-                  code: String(picked.code),
-                  name: String(picked.name ?? ''),
-                  type: picked.type,
-                  trade: picked.trade,
-                  hsn: picked.hsn,
-                })
+                void groupChosen(
+                  {
+                    code: String(picked.code),
+                    name: String(picked.name ?? ''),
+                    type: picked.type,
+                    trade: picked.trade,
+                    hsn: picked.hsn,
+                  },
+                  group.code,
+                )
               }
               style={{ width: 83 }}
             />

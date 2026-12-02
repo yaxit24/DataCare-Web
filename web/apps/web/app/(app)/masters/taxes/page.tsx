@@ -6,6 +6,7 @@ import { del, get, post, put, ApiError } from '../../../../lib/api';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import { LookupPicker } from '../../../../components/LookupPicker';
 import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../components/FormKeys';
+import { dismissRefusalOnKey } from '../refusal';
 
 /**
  * Tax master (desktop MS_TAX, Master → Tax), laid out as its form spec
@@ -435,7 +436,11 @@ export default function TaxMasterPage() {
   };
 
   return (
-    <div ref={screenRef} onKeyDown={onScreenKeyDown}>
+    <div
+      ref={screenRef}
+      onKeyDown={onScreenKeyDown}
+      onKeyDownCapture={dismissRefusalOnKey(msg, () => setMsg(null))}
+    >
       <h1>Tax Master</h1>
       {msg && (
         <div className={`msg ${msg.kind}`} role={msg.kind === 'err' ? 'alert' : 'status'}>

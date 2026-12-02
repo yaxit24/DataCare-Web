@@ -14,9 +14,11 @@ import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
  * - The list is EMP_MAST of the company ORDER BY EMP_NAME (MS_EMP.cs:1144), and ORDER BY EMP_CODE after a delete
  *   (:1579). The next code is '001' for a company without employees, else the highest code + 1 as "000" (:1260-1268).
  *   The user list is a blank entry and LOGIN_MAST's login names of company '01' (AddCboItem :1152-1177).
- * - BtnSave_Click (:1462-1550) needs the edit right only for an opened employee, refuses a blank code and name with
- *   "Enter Employee Detail", and replaces the row: code, name, account, Val(amount), Val(day hours), the user or 'ABC'
- *   when blank, and MainUser: the operator for a new entry (CLEAR_DATA :1253), the creator for an opened one (:1293).
+ * - BtnSave_Click (:1462-1550) needs the edit right only for an opened employee, refuses a blank code AND name with
+ *   "Enter Employee Detail" (:1487-1491), and replaces the row: code, name, account, Val(amount), Val(day hours), the user
+ *   or 'ABC' when blank, and MainUser: the operator for a new entry (CLEAR_DATA :1253), the creator for an opened one
+ *   (:1293). With the generated code in the box a blank name is saved (B138): "Please Insert Employee Name ..." is the
+ *   name box's Enter text (tEmpName_KeyDown :1372-1389), not a rule of Save.
  * - Leaving the code refuses a code another employee has (:1350-1370); leaving the name, a name another code has
  *   (:1391-1411). Typed text is upper-cased and the apostrophe dropped (:1319-1332).
  * - BtnDelete_Click (:1552-1584) needs the delete right, refuses a blank code and the default employee '001'.
@@ -266,7 +268,6 @@ type EmpRow = {
           "This Employee Name already Exist in  '002'  Employee Code...Please Change Employee Name...",
         ],
         [{ code: '', name: '' }, 'Enter Employee Detail'],
-        [{ code: '004', name: '  ' }, 'Please Insert Employee Name ...'],
         [
           { code: '004', name: 'NEW GUY', account: '99999' },
           'account 99999 is not in the account master',
@@ -279,6 +280,42 @@ type EmpRow = {
         const response = await request(adminCookie, 'POST', '/masters/employee-master', payload);
         expect(response.statusCode, `${JSON.stringify(payload)} ${response.body}`).toBe(400);
         expect(response.json().message).toBe(message);
+      }
+      expect(await employees()).toEqual(before);
+    });
+
+    it('saves the generated code with a blank name, as MS_EMP.BtnSave_Click does (B138)', async () => {
+      // CLEAR_DATA always puts the next code in the box (:1260-1271), so a Save with the name left blank never reaches
+      // "Enter Employee Detail" (code AND name blank): the row is written with a blank name (:1487-1517).
+      const before = await employees();
+      try {
+        let response = await request(adminCookie, 'POST', '/masters/employee-master', {
+          code: '004',
+          name: '  ',
+          account: '',
+          amount: '',
+          dayHours: '',
+          user: '',
+        });
+        expect(response.statusCode, response.body).toBe(201);
+        expect(response.json()).toEqual({ code: '004' });
+        expect((await employees()).find((row) => row.code === '004')).toMatchObject({
+          name: '',
+          ac: '',
+          user: 'ABC',
+          main: ADMIN,
+        });
+        // tEmpName_Validating still stops a second nameless employee (RowFilter EMP_NAME = '', :1391-1411).
+        response = await request(adminCookie, 'POST', '/masters/employee-master', {
+          code: '005',
+          name: '',
+        });
+        expect(response.statusCode, response.body).toBe(400);
+        expect(response.json().message).toBe(
+          "This Employee Name already Exist in  '004'  Employee Code...Please Change Employee Name...",
+        );
+      } finally {
+        await exec(`DELETE FROM "EMP_MAST" WHERE tenant_id=$1 AND "EMP_CODE"='004'`, tenantId);
       }
       expect(await employees()).toEqual(before);
     });

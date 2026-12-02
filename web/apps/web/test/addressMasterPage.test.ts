@@ -6,6 +6,8 @@ const read = (file: string) =>
   readFileSync(join(__dirname, '..', 'app/(app)/masters/addresses', file), 'utf8');
 const page = read('page.tsx');
 const bar = read('AddressActionBar.tsx');
+// The masters' shared bar (Party and Item use it too): the buttons come from the shell list there.
+const shared = readFileSync(join(__dirname, '..', 'app/(app)/masters', 'MasterActionBar.tsx'), 'utf8');
 
 /**
  * The Address master's action bar (U111; MS_ADD_MAST.cs:2960-3018, PnlBotam). The five buttons come from the shell's one
@@ -14,13 +16,14 @@ const bar = read('AddressActionBar.tsx');
  * (engineering-standards §9).
  */
 describe('Address master page: the action bar is rendered from the shell list', () => {
-  it('maps VOUCHER_ACTION_BAR into the five buttons, in its own component', () => {
+  it('maps VOUCHER_ACTION_BAR into the five buttons, in the masters\' shared component', () => {
     expect(page).toContain("from './AddressActionBar'");
-    expect(bar).toContain("from '../../../../lib/voucherMnemonics'");
-    expect(bar).toContain('VOUCHER_ACTION_BAR.map(');
+    expect(bar).toContain("from '../MasterActionBar'");
+    expect(shared).toContain("from '../../../lib/voucherMnemonics'");
+    expect(shared).toContain('VOUCHER_ACTION_BAR.map(');
   });
   it('does not repeat the shell list by hand', () => {
-    for (const file of [page, bar]) {
+    for (const file of [page, bar, shared]) {
       for (const action of ['print', 'save', 'cancel', 'delete', 'exit'])
         expect(file).not.toContain(`data-mnemonic="${action}"`);
       expect(file).not.toMatch(/<u>[PSCDX]<\/u>/);

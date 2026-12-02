@@ -7,6 +7,7 @@ import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEsca
 import { LookupPicker } from '../../../../components/LookupPicker';
 import { NewAccountDialog } from './NewAccountDialog';
 import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../components/FormKeys';
+import { dismissRefusalOnKey } from '../refusal';
 
 /**
  * Employee master (desktop MS_EMP, Master → Employee), laid out as its form spec
@@ -354,7 +355,11 @@ export default function EmployeeMasterPage() {
     };
 
   return (
-    <div ref={screenRef} onKeyDown={onScreenKeyDown}>
+    <div
+      ref={screenRef}
+      onKeyDown={onScreenKeyDown}
+      onKeyDownCapture={dismissRefusalOnKey(msg, () => setMsg(null))}
+    >
       <h1>Employee Master</h1>
       {msg && (
         <div className={`msg ${msg.kind}`} role={msg.kind === 'err' ? 'alert' : 'status'}>

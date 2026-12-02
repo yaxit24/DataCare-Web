@@ -347,6 +347,8 @@ export const partyMaster = {
   defaultUser: as(USERS.admin.user),
   inputs: [
     'web/apps/web/app/(app)/masters/party/page.tsx',
+    'web/apps/web/app/(app)/masters/MasterActionBar.tsx',
+    'web/apps/web/app/(app)/masters/refusal.ts',
     'web/apps/web/lib/screenEscape.ts',
     'web/apps/api/src/modules/masters/partyMaster.ts',
     'web/apps/api/src/routes/partyMaster.ts',
@@ -907,6 +909,156 @@ export const partyMaster = {
             observation: 'every refusal shown with the desktop text; nothing written',
             expected: 'no AC_MAST, AC_MAST_SRNO, OP_DATA or AC_DATA row changed',
             database: { before },
+          };
+        }),
+    ),
+    C(
+      'required.detail-refusal-focuses-name',
+      'T06',
+      'refusal',
+      'BtnSave_Click answers a blank name, group or code with "Enter Party Name and Account group Detail" and puts the cursor in Ac Name before it returns (MS_ACCT.cs:7710-7714); the cursor does not stay in the box Save was pressed from, nor on the Save button (U130, K5-06); nothing written',
+      async (ctx) =>
+        withCase(ctx, async () => {
+          const before = await snapshot(ctx);
+          const { page, requests } = await ctx.session();
+          await openScreen(page);
+          await label(page, 'Ac Name').fill('e2ep no group');
+          // The K5 run: Alt+S with the cursor in Ac Group, which Alt+S does not move.
+          await label(page, 'Ac Group').focus();
+          const byKey = await save(page, () => page.keyboard.press('Alt+s'));
+          assert.equal(byKey.status(), 400);
+          await message(page, 'Enter Party Name and Account group Detail');
+          await waitFocus(page, 'Ac Name');
+          // The Save button itself takes the click's focus; the refusal moves it to Ac Name again.
+          await label(page, 'Mobile No').focus();
+          const byClick = await save(page);
+          assert.equal(byClick.status(), 400);
+          await message(page, 'Enter Party Name and Account group Detail');
+          await waitFocus(page, 'Ac Name');
+          const writes = requests
+            .filter((r) => ['POST', 'PUT', 'DELETE'].includes(r.method))
+            .map((r) => [r.method, r.status]);
+          assert.deepEqual(writes, [
+            ['POST', 400],
+            ['POST', 400],
+          ]);
+          assert.deepEqual(await snapshot(ctx), before);
+          return {
+            observation:
+              'Alt+S from Ac Group and the Save button from Mobile No both left the cursor in Ac Name with the desktop text',
+            expected: { focus: 'Ac Name', text: 'Enter Party Name and Account group Detail' },
+            database: { before },
+          };
+        }),
+    ),
+    C(
+      'keyboard.refusal-clears-when-corrected',
+      'T06',
+      'read-only',
+      "The desktop's blank-name text is a modal MsgBox (MS_ACCT.cs:6800-6810): once the operator has answered and starts to correct the box, the message no longer occupies the form (U132, K5-08); the same key that corrects the box is not left with the old text beside it",
+      async (ctx) =>
+        withCase(ctx, async () => {
+          const { page } = await ctx.session();
+          await openScreen(page);
+          await page.keyboard.press('Enter');
+          await message(page, 'Please Insert Party Name ...');
+          assert.equal(await focusedId(page), 'Ac Name');
+          // The first key of the correction takes the old text away, before Enter is pressed.
+          await page.keyboard.type('e2ep c');
+          assert.equal(
+            await page.getByText('Please Insert Party Name ...', { exact: true }).count(),
+            0,
+            'the banner is gone with the first key typed into the corrected box',
+          );
+          await page.keyboard.type('orrected');
+          await page.keyboard.press('Enter');
+          await waitFocus(page, 'Ac Group');
+          assert.equal(await page.locator('.msg').count(), 0);
+          // A successful save's confirmation is not taken away by a key: it stays until the next refusal or action.
+          return {
+            observation: 'the banner went with the first key of the correction and Enter moved on to Ac Group',
+            expected: 'no banner after the box is corrected',
+          };
+        }),
+    ),
+    C(
+      'layout.action-bar-1366',
+      'T01',
+      'read-only',
+      'MS_ACCT.cs:5175-5185 and :5551 keep Print, Save, Cancel, Delete and Exit together in PnlBotam, the form\'s bottom action panel, a right-to-left flow like the other forms: Print, Save, Cancel, Delete, Exit from the left. At 1366x768 the bar stays in view however tall the fields above it are (U131, K5-07)',
+      async (ctx) =>
+        withCase(ctx, async () => {
+          const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
+          await openScreen(page);
+          await ctx.shot(page, 'party-1366');
+          const names = ['Print', 'Save', 'Cancel', 'Delete', 'Exit'];
+          const boxes = {};
+          for (const name of names) boxes[name] = await button(page, name).boundingBox();
+          for (const name of names) {
+            const b = boxes[name];
+            assert.ok(
+              b && b.x >= 0 && b.y >= 0 && b.x + b.width <= 1366 && b.y + b.height <= 768,
+              `${name} is inside 1366x768 without scrolling: ${JSON.stringify(b)}`,
+            );
+          }
+          const xs = names.map((name) => boxes[name].x);
+          assert.deepEqual(
+            xs,
+            [...xs].sort((a, b) => a - b),
+            'Print, Save, Cancel, Delete, Exit from the left',
+          );
+          const bar = page.getByRole('toolbar', { name: 'Party master actions' });
+          assert.deepEqual(
+            await bar
+              .locator('button')
+              .evaluateAll((buttons) =>
+                buttons.map((b) => [
+                  b.getAttribute('data-mnemonic'),
+                  b.querySelector('u')?.textContent,
+                ]),
+              ),
+            [
+              ['print', 'P'],
+              ['save', 'S'],
+              ['cancel', 'C'],
+              ['delete', 'D'],
+              ['exit', 'x'],
+            ],
+          );
+          const barBox = await bar.boundingBox();
+          assert.ok(
+            barBox && Math.abs(barBox.y + barBox.height - 768) <= 1,
+            `the bar ends at the bottom of the window: ${JSON.stringify(barBox)}`,
+          );
+          assert.equal(await bar.evaluate((el) => getComputedStyle(el).position), 'fixed');
+          // The fields are taller than the window: scrolled to the end, the lowest box still ends above the bar.
+          await page.locator('main.content').evaluate((el) => {
+            el.scrollTop = el.scrollHeight;
+          });
+          const lowest = await page.evaluate(() => {
+            const bar = document.querySelector('[role="toolbar"][aria-label="Party master actions"]');
+            let bottom = 0;
+            for (const el of document.querySelectorAll('main.content input, main.content select')) {
+              if (bar?.contains(el) || el.closest('[hidden]') || !el.getClientRects().length) continue;
+              if (el.closest('[data-testid="party-list"]')) continue;
+              bottom = Math.max(bottom, el.getBoundingClientRect().bottom);
+            }
+            return bottom;
+          });
+          const afterScroll = await bar.boundingBox();
+          assert.ok(
+            lowest > 0 && afterScroll && lowest <= afterScroll.y,
+            `the lowest box ends above the bar: ${JSON.stringify({ lowest, afterScroll })}`,
+          );
+          assert.equal(afterScroll.y, barBox.y, 'the bar did not move with the scroll');
+          // The bar answers the desktop's Alt mnemonics: Alt+C is Cancel, which blanks the boxes (CLEAR_DATA).
+          await label(page, 'Ac Name').fill('E2EP MNEMONIC');
+          await page.keyboard.press('Alt+c');
+          await page.waitForFunction(() => document.querySelector('#party-name')?.value === '');
+          return {
+            observation: `bar ${JSON.stringify(barBox)}; buttons ${JSON.stringify(boxes)}`,
+            expected: 'Print, Save, Cancel, Delete, Exit inside 1366x768, fixed to the bottom',
           };
         }),
     ),

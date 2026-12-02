@@ -10,7 +10,8 @@ import { escLeavesWithNoFocus, SECOND_TENANT } from '../harness.mjs';
  *   rows by AC_CODE (:3119-3396); CLEAR_DATA (:3454-3547) offers the next code read-only with the cursor in the name;
  *   the Company Detail tab holds the boxes in tab order, Other Detail the second mobile and phone.
  * - Save (:4411-4515): an opened address needs the edit right; "Please Select Customer name and try...."; the code's row
- *   of the location is replaced by every box upper-cased (:3604-3617), a date box that is not a date as NULL, MAIN_USER
+ *   of the location is replaced by every box upper-cased (:3604-3617) except the email, which the box lower-cases
+ *   (tEmail CharacterCasing Lower, :2790; B202), a date box that is not a date as NULL, MAIN_USER
  *   (the user for a new address, the stored one for an opened one) and DATA_TRFR 'N'; "Data Are Saved.".
  * - Keys: F1 on the name and the F1 button open the help (:3740-3775); typing a name lists up to 99 of the company's
  *   addresses whose name starts with it (:4171-4294); Enter on a blank name says "Please Insert Party Name ..."; Enter on
@@ -262,6 +263,8 @@ export const addressMaster = {
   inputs: [
     'web/apps/web/app/(app)/masters/addresses/page.tsx',
     'web/apps/web/app/(app)/masters/addresses/AddressActionBar.tsx',
+    'web/apps/web/app/(app)/masters/MasterActionBar.tsx',
+    'web/apps/web/app/(app)/masters/refusal.ts',
     'web/apps/web/lib/screenEscape.ts',
     'web/apps/api/src/modules/masters/addressMaster.ts',
     'web/apps/api/src/routes/addressMaster.ts',
@@ -449,7 +452,7 @@ export const addressMaster = {
             country: 'INDIA',
             state: 'GUJARAT',
             district: 'SURAT',
-            email: 'RAMESH@EXAMPLE.COM',
+            email: 'ramesh@example.com',
             mobile2: '9822222222',
             phone2: '0261-1111111',
             br: '15/08/1990',
@@ -463,7 +466,8 @@ export const addressMaster = {
           assert.equal(await label(page, 'Birth Date').inputValue(), '15/08/1990');
           assert.equal(await label(page, 'L Birth Date').inputValue(), '01/01/1960');
           return {
-            observation: 'every box stored upper-cased; 31/02/2020 is not a date and stored NULL',
+            observation:
+              'every box stored upper-cased but the email (lower-case, B202); 31/02/2020 is not a date and stored NULL',
             expected: stored,
             database: { row },
             downstream: { reopened: true },
@@ -474,7 +478,7 @@ export const addressMaster = {
       'field.typing-and-dates',
       'T03',
       'mutation',
-      'MS_ADD_MAST_KeyPress (:3604-3617) upper-cases every key (the email too) and refuses the apostrophe; Information.IsDate decides each date box (:4459-4461)',
+      'MS_ADD_MAST_KeyPress (:3604-3617) upper-cases every key and refuses the apostrophe, the email box lower-cases what the form upper-cased (CharacterCasing Lower, :2790); Information.IsDate decides each date box (:4459-4461)',
       async (ctx) =>
         withCase(ctx, async () => {
           const { page } = await ctx.session();
@@ -493,10 +497,10 @@ export const addressMaster = {
           const [row] = await addressRows(ctx, '019902');
           assert.deepEqual(
             [row.name, row.email, row.br, row.an],
-            ['E2E ONEIL', 'A.B@X.IN', '29/02/2024', null],
+            ['E2E ONEIL', 'a.b@x.in', '29/02/2024', null],
           );
           return {
-            observation: '29/02/2024 kept, 29/02/2023 stored NULL, the email upper-cased',
+            observation: '29/02/2024 kept, 29/02/2023 stored NULL, the email lower-cased',
             expected: { br: '29/02/2024', an: null },
             database: { row },
             downstream: { list: await listed(page) },
@@ -624,6 +628,74 @@ export const addressMaster = {
             observation: 'every refusal shown with the desktop text; nothing sent',
             expected: 'no ADD_MAST row changed',
             database: { rows: before.length },
+          };
+        }),
+    ),
+    C(
+      'keyboard.refusal-clears-when-corrected',
+      'T06',
+      'read-only',
+      "The desktop's duplicate-mobile refusal is a modal MsgBox (tmobile_KeyDown, MS_ADD_MAST.cs:3867-3886): once the operator has answered and corrects the box, Enter moves on to Phone No and the message no longer occupies the form (U132, K5-08)",
+      async (ctx) =>
+        withCase(ctx, async () => {
+          await seedAddress(ctx, '019901', 'E2E TAKEN', { mobile: '9800000001' });
+          const { page } = await ctx.session();
+          await openScreen(page);
+          await label(page, 'Ac Name').fill('e2e new');
+          await label(page, 'Mobile No').fill('9800000001');
+          await label(page, 'Mobile No').press('Enter');
+          await message(page, 'This Mobile No = E2E TAKEN  With this Account .....');
+          assert.equal(await focusedId(page), 'Mobile No');
+          await label(page, 'Mobile No').fill('9800000002');
+          await label(page, 'Mobile No').press('Enter');
+          await page.waitForFunction(
+            () => document.activeElement?.getAttribute('aria-label') === 'Phone No',
+          );
+          assert.equal(
+            await page
+              .getByText('This Mobile No = E2E TAKEN  With this Account .....', { exact: true })
+              .count(),
+            0,
+            'the old banner is gone once the mobile is corrected',
+          );
+          assert.equal(await page.locator('.msg.err').count(), 0);
+          return {
+            observation: 'the banner went with the corrected mobile and Enter moved on to Phone No',
+            expected: 'no banner after the box is corrected',
+          };
+        }),
+    ),
+    C(
+      'field.email-lower-case',
+      'T03',
+      'mutation',
+      "tEmail has CharacterCasing = Lower (MS_ADD_MAST.cs:2790), so the box keeps what is typed in lower case while every other box is upper-cased (:3604-3617); the apostrophe is still refused; Save writes the box text (:4441-4467) and DISPLAY_DATA shows it again (:3549-3583) (B202, C5-17)",
+      async (ctx) =>
+        withCase(ctx, async () => {
+          const { page } = await ctx.session();
+          await openScreen(page);
+          await setCode(page, '019903');
+          await fill(page, { name: 'e2e mailer' });
+          await label(page, 'Email').focus();
+          await page.keyboard.type("Abc.D'E@Mail.COM");
+          assert.equal(
+            await label(page, 'Email').inputValue(),
+            'abc.de@mail.com',
+            'the box lower-cases what is typed and drops the apostrophe',
+          );
+          assert.equal(await label(page, 'Ac Name').inputValue(), 'E2E MAILER');
+          const response = await save(page);
+          assert.equal(response.status(), 201, await response.text());
+          await saved(page);
+          const [row] = await addressRows(ctx, '019903');
+          assert.deepEqual([row.name, row.email], ['E2E MAILER', 'abc.de@mail.com']);
+          await openAddress(page, '019903');
+          assert.equal(await label(page, 'Email').inputValue(), 'abc.de@mail.com');
+          return {
+            observation: 'the email box showed, stored and reopened in lower case; the name stayed upper-case',
+            expected: { email: 'abc.de@mail.com' },
+            database: { row },
+            downstream: { reopened: true },
           };
         }),
     ),

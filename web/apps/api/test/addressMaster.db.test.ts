@@ -14,7 +14,8 @@ import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
  * - The list is the location's ADD_MAST rows ordered by AC_CODE (MS_ADD_MAST_Load, MS_ADD_MAST.cs:3119-3396); typing a
  *   name lists up to 99 of the company's addresses whose name starts with it (tAcName_KeyUp :4171-4294).
  * - BtnSave_Click (:4411-4515) refuses a blank code or name ("Please Select Customer name and try...."), replaces the
- *   code's row of the location with every box upper-cased (:3604-3617), a date box that is not a date as NULL, MAIN_USER
+ *   code's row of the location with every box upper-cased (:3604-3617) except the email, whose box lower-cases what the
+ *   form upper-cased (CharacterCasing Lower, :2790; B202), a date box that is not a date as NULL, MAIN_USER
  *   (the user for a new address, the stored one for an opened address) and DATA_TRFR 'N'. Leaving the name refuses a
  *   name another code has (:4389-4409). Enter on the mobile of a new entry refuses a mobile the company has (:3867-3887).
  * - BtnDelete_Click (:4517-4544) refuses a blank code and deletes the address with its book-000 OP_DATA and AC_DATA rows
@@ -117,7 +118,7 @@ type Cookie = string;
       country: 'india',
       state: 'gujarat',
       district: 'surat',
-      email: 'ramesh@example.com',
+      email: "Ramesh@Example.com'",
       mobile2: '9123456780',
       phone2: '0261-1111111',
       birthDate: '15/08/1990',
@@ -188,7 +189,7 @@ type Cookie = string;
       expect(body.combos.states).toContain('MAHARASHTRA');
     });
 
-    it('saves a new address with every box upper-cased, the dates as the desktop writes them, and the user', async () => {
+    it('saves a new address with every box upper-cased but the email, the dates as the desktop writes them, and the user', async () => {
       const response = await request(adminCookie, 'POST', '/masters/address-master', {
         code: '010001',
         ...full(),
@@ -214,7 +215,7 @@ type Cookie = string;
           phone2: '0261-1111111',
           mobile: '9876543210',
           mobile2: '9123456780',
-          email: 'RAMESH@EXAMPLE.COM',
+          email: 'ramesh@example.com',
           br: '15/08/1990',
           an: null,
           lbr: '1960-01-01',

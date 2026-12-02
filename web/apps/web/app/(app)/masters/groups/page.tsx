@@ -6,6 +6,7 @@ import { del, get, post, put, ApiError } from '../../../../lib/api';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import { LookupPicker } from '../../../../components/LookupPicker';
 import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../components/FormKeys';
+import { dismissRefusalOnKey } from '../refusal';
 
 /**
  * Item Group master (desktop MS_GROUP, Master → Group), laid out as its form spec
@@ -452,7 +453,11 @@ export default function GroupMasterPage() {
   const labelStyle = { width: 120, display: 'inline-block' } as const;
 
   return (
-    <div ref={screenRef} onKeyDown={onScreenKeyDown}>
+    <div
+      ref={screenRef}
+      onKeyDown={onScreenKeyDown}
+      onKeyDownCapture={dismissRefusalOnKey(msg, () => setMsg(null))}
+    >
       <h1>Item Group Master</h1>
       {msg && (
         <div className={`msg ${msg.kind}`} role={msg.kind === 'err' ? 'alert' : 'status'}>

@@ -12,6 +12,7 @@ import { useRouter } from 'next/navigation';
 import { del, get, post, put, ApiError } from '../../../../lib/api';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../components/FormKeys';
+import { dismissRefusalOnKey } from '../refusal';
 import { AddressActionBar } from './AddressActionBar';
 
 /**
@@ -23,7 +24,9 @@ import { AddressActionBar } from './AddressActionBar';
  * - A new entry offers the next code of the location, read-only, with the cursor in the name (CLEAR_DATA,
  *   MS_ADD_MAST.cs:3454-3547); Ctrl+E unlocks the code box (:3721-3738). Enter on the list or a double click opens an
  *   address with the cursor in the name (:3690-3719).
- * - Keys: typed letters are upper-cased and the apostrophe refused (:3604-3617). F1 on the name or the F1 button opens the
+ * - Keys: typed letters are upper-cased (the email lower-cased, tEmail CharacterCasing Lower :2790) and the apostrophe
+ *   refused (:3604-3617). A refusal banner goes with the next key, as the desktop's modal MsgBox goes with the operator's
+ *   OK (U132). F1 on the name or the F1 button opens the
  *   help of the location's addresses (:3740-3775); typing a name lists up to 99 of the company's addresses whose name
  *   starts with it (tAcName_KeyUp :4171-4294); Enter on a blank name says "Please Insert Party Name ..."; Enter on the
  *   mobile of a new entry refuses a mobile the company has (:3867-3887); Enter on every other box moves on, and on L Birth
@@ -126,6 +129,8 @@ const blank = (): Values =>
   Object.fromEntries([...COMPANY, ...OTHER].map((f) => [f.key, ''])) as Values;
 /** MS_ADD_MAST_KeyPress: every typed key upper-cased, the apostrophe refused. */
 const typed = (value: string) => value.toUpperCase().replace(/'/g, '');
+/** tEmail lower-cases what the form upper-cased (CharacterCasing Lower, MS_ADD_MAST.cs:2790); the apostrophe is still refused. */
+const typedEmail = (value: string) => value.toLowerCase().replace(/'/g, '');
 /** The masked date boxes (mask 00/00/0000): digits only, with the slashes the mask shows. */
 const maskDate = (value: string) => {
   const d = value.replace(/\D/g, '').slice(0, 8);
@@ -470,7 +475,11 @@ export default function AddressMasterPage() {
       list={f.combo ? `address-${f.combo}` : undefined}
       style={{ width: f.width }}
       onChange={(e) => {
-        const value = f.date ? maskDate(e.target.value) : typed(e.target.value);
+        const value = f.date
+          ? maskDate(e.target.value)
+          : f.key === 'email'
+            ? typedEmail(e.target.value)
+            : typed(e.target.value);
         set(f.key, value);
         if (f.key === 'name') void nameTyped(value);
       }}
@@ -506,7 +515,11 @@ export default function AddressMasterPage() {
       });
 
   return (
-    <div ref={screenRef} onKeyDown={onScreenKeyDown}>
+    <div
+      ref={screenRef}
+      onKeyDown={onScreenKeyDown}
+      onKeyDownCapture={dismissRefusalOnKey(msg, () => setMsg(null))}
+    >
       <h1>Address Master</h1>
       {msg && (
         <div className={`msg ${msg.kind}`} role={msg.kind === 'err' ? 'alert' : 'status'}>

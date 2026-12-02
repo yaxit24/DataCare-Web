@@ -728,6 +728,8 @@ export async function listPartyOpenings(
   rows: PartyOpeningListRow[];
   totalCr: number;
   totalDr: number;
+  /** The day before the year's opening date: row 1's VchDate on a clean screen (MSG_CLEAR :1656, CommPassAdd :1847). */
+  billDate: string | null;
 }> {
   const column = {
     amount: ['OP_AMT', 'OP_SIGN', 2],
@@ -769,6 +771,7 @@ export async function listPartyOpenings(
         out.reduce((t, r) => t + r.dr, 0),
         places,
       ),
+      billDate: await billDateTx(tx, scope),
     };
   });
 }

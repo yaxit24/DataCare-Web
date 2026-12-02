@@ -19,8 +19,10 @@ import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
  * - BtnDelete_Click (:3302-3355) refuses an item with stock rows, a default code and a blank code.
  * - btnTagValUpdate_Click (:3969-4015) sets zero labour %, karigar touch and wastage on the item's tags at the location
  *   and recomputes KR_FINE = KR_NET_WT × (KR_TOUCH + KR_WEST_PRC) / 100 for the year.
- * Web rules on purpose (gap G231): the row is updated in place (the desktop's delete and blank insert wipes MIN_STK and
- * the averages); unknown product or group, a blank name and over-long boxes refused; version tokens.
+ * - The columns the form never sets take the desktop's defaults (B200): SQL Server fills them from its default
+ *   constraints (BULK_SALE 'Y', DATA_TRFR 'N', MIN_STK, the averages and the opening touch and fine 0, 01_Schema.sql).
+ * Web rules on purpose (gap G231): the row is updated in place (the desktop's delete and blank insert would reset MIN_STK
+ * and the averages); unknown product or group, a blank name and over-long boxes refused; version tokens.
  */
 const enabled = process.env.RUN_DB_INTEGRITY_TESTS === '1';
 const tenantId = 'item-master-db';
@@ -221,9 +223,54 @@ type Cookie = string;
       lot: 'N',
       tagcol: 'N',
       main: ADMIN,
-      minstk: null,
-      avg: null,
+      minstk: 0,
+      avg: 0,
     });
+  });
+
+  it("gives a new item the desktop's defaults for the columns the form never sets (B200)", async () => {
+    // MS_ITEM.BtnSave_Click's DataRow leaves these out (:3225-3263) and SQL Server fills them from the table's default
+    // constraints: BULK_SALE 'Y' (MS_UPDATE.cs:17092), DATA_TRFR 'N', the averages, opening touch and fine, the pieces and
+    // the other rate 0, Oth Dtl Rate Type 'W'. The web table must too, so the row differs from the desktop's in
+    // MAIN_USER and the code only.
+    try {
+      const response = await request(
+        adminCookie,
+        'POST',
+        '/masters/item-master',
+        ring({ code: 'RGDEF', name: 'DEFAULT COLUMNS', othRateType: undefined, lotStock: false }),
+      );
+      expect(response.statusCode, response.body).toBe(201);
+      const [row] = await query<Array<Record<string, unknown>>>(
+        `SELECT "BULK_SALE" bulk,"DATA_TRFR" trfr,"OTH_RATE_TYPE" othtype,"ITM_WITH_LOT_STK" lot,"IT_TOUCH"::float it_touch,
+                "IT_WEST"::float it_west,"OTHER_RATE"::float other_rate,"MIN_STK"::float min_stk,"AVG_TOUCH"::float avg_touch,
+                "AVG_FINE"::float avg_fine,"AVG_NWT"::float avg_nwt,"AVG_RATE"::float avg_rate,"OP_TOUCH"::float op_touch,
+                "OP_FINE"::float op_fine,"MRP_DISC_PRC"::float mrp_disc,"TOT_PCS"::float tot_pcs,"PCS_RATE"::float pcs_rate
+           FROM "ITEM_MAST" WHERE tenant_id=$1 AND "IT_CODE"='RGDEF'`,
+        tenantId,
+      );
+      expect(row).toEqual({
+        bulk: 'Y',
+        trfr: 'N',
+        othtype: 'W',
+        lot: 'N',
+        it_touch: 0,
+        it_west: 0,
+        other_rate: 0,
+        min_stk: 0,
+        avg_touch: 0,
+        avg_fine: 0,
+        avg_nwt: 0,
+        avg_rate: 0,
+        op_touch: 0,
+        op_fine: 0,
+        mrp_disc: 0,
+        tot_pcs: 0,
+        pcs_rate: 0,
+      });
+    } finally {
+      await exec(`DELETE FROM "ITEM_MAST" WHERE tenant_id=$1 AND "IT_CODE"='RGDEF'`, tenantId);
+    }
   });
 
   it("lists the company's items by name with the rights, combos and settings, and reads one", async () => {

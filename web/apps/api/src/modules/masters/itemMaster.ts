@@ -28,10 +28,14 @@ import { requiredVersion, versionOf } from '../vouchers/version.js';
  * - btnTagValUpdate_Click (:3969-4015) sets the labour %, karigar touch and karigar wastage % of the item's tags at the
  *   location where they are zero, and recomputes KR_FINE = KR_NET_WT × (KR_TOUCH + KR_WEST_PRC) / 100 for the year.
  *
+ * - A new row takes the table's default constraints for every column the form does not name: MIN_STK, the averages, the
+ *   opening touch and fine, the other rate and pieces 0, BULK_SALE 'Y', DATA_TRFR 'N' (B200, migration 20261202100000;
+ *   the desktop's DataRow leaves them out and SQL Server fills them, 01_Schema.sql:353, :1748-1815).
+ *
  * Deliberate differences, recorded on the gap:
  * - Save updates the item's row in place in one transaction. The desktop deletes the row and inserts one from a blank
- *   DataRow (:3225-3263), which writes NULL into every column the form does not show: the minimum stock of the Item Stock
- *   Limit screen, the averages and the opening touch and fine.
+ *   DataRow (:3225-3263), which sets the columns the form does not show (the minimum stock of the Item Stock Limit
+ *   screen, the averages and the opening touch and fine) back to their column defaults.
  * - Save refuses a product or group code that is not in its master (the desktop boxes take a code only from the help), a
  *   blank name (the desktop warns on leaving the name but saves it), and a box longer than its MaxLength.
  * - An opened item carries the version read with it (N51 tokens) over the boxes the screen shows.

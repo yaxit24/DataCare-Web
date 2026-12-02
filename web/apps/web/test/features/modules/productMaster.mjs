@@ -208,6 +208,7 @@ export const productMaster = {
   defaultUser: as(USERS.admin.user),
   inputs: [
     'web/apps/web/app/(app)/masters/products/page.tsx',
+    'web/apps/web/app/(app)/masters/refusal.ts',
     'web/apps/web/lib/screenEscape.ts',
     'web/apps/api/src/modules/masters/productMaster.ts',
     'web/apps/api/src/routes/productMaster.ts',
@@ -429,6 +430,33 @@ export const productMaster = {
             observation: 'every refusal shown with the desktop text; no save was sent',
             expected: 'no PRODUCT_MAST row changed',
             database: { before: before.length, after: after.length },
+          };
+        }),
+    ),
+    C(
+      'keyboard.refusal-clears-when-corrected',
+      'T17',
+      'read-only',
+      "BtnSave_Click's \"Enter Product Code.\" is a modal MsgBox with the cursor back in the code (:2588-2603): once the operator has answered and types a code, the message no longer occupies the form, so Enter on the corrected code leaves no banner (U132, K5-08)",
+      async (ctx) =>
+        withCase(ctx, async () => {
+          const { page } = await ctx.session();
+          await openScreen(page);
+          await button(page, 'Save').click();
+          await message(page, 'Enter Product Code.');
+          assert.equal(await focusedId(page), 'product-code');
+          await page.keyboard.type('pa');
+          await page.keyboard.press('Enter');
+          await page.waitForFunction(() => document.activeElement?.id === 'product-name');
+          assert.equal(
+            await page.getByText('Enter Product Code.', { exact: true }).count(),
+            0,
+            'the old banner is gone once the code is corrected',
+          );
+          assert.equal(await page.locator('.msg').count(), 0);
+          return {
+            observation: 'the banner went with the corrected code and Enter moved on to Name',
+            expected: 'no banner after the box is corrected',
           };
         }),
     ),

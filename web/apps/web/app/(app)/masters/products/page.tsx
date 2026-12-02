@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { del, get, post, put, ApiError } from '../../../../lib/api';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../components/FormKeys';
+import { dismissRefusalOnKey } from '../refusal';
 
 /**
  * Product master (desktop MS_PRODUCT with CurMast 'Product', Master → Product), laid out as its form spec
@@ -271,7 +272,11 @@ export default function ProductMasterPage() {
   }
 
   return (
-    <div ref={screenRef} onKeyDown={onScreenKeyDown}>
+    <div
+      ref={screenRef}
+      onKeyDown={onScreenKeyDown}
+      onKeyDownCapture={dismissRefusalOnKey(msg, () => setMsg(null))}
+    >
       <h1>Product</h1>
       {msg && (
         <div className={`msg ${msg.kind}`} role={msg.kind === 'err' ? 'alert' : 'status'}>

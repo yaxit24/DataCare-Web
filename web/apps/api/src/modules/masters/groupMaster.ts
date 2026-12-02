@@ -24,14 +24,19 @@ import { requiredVersion, versionOf } from '../vouchers/version.js';
  * - BtnDelete_Click (:1921-1954) needs the delete right, refuses a blank code ("Please Select Group For Delete.") and a
  *   group an item uses ("You Cant Delete Record This Group Code Use in Item Master....", :1940-1944) before it asks.
  *
+ * - Save checks only that the two account boxes are not blank (:1849-1853) and writes what they hold: the typed account's
+ *   Enter help (tSalesAc_KeyDown :2195-2231, tPurcAc_KeyDown :2233-2269) is the only lookup, so a code typed past it with
+ *   Tab is stored as typed, with no second existence check (B137).
+ * - A new row takes the table's default constraints for every column the form does not name: GR_RATE, the averages, the
+ *   day-close and opening fields 0 and DATA_TRFR 'N' (B200, migration 20261202100000).
+ *
  * Deliberate differences from the desktop, recorded on the gap:
  * - Save updates the group's row in place and runs with the item update in one transaction. The desktop deletes the
- *   row and inserts a new one from a blank DataRow (:1862-1886), which writes NULL into every column the form does not
- *   show: the day's rate the Daily Rate screen keeps in GR_RATE and the average and day-close fields. A second row of the
- *   same code is removed, as the desktop's delete leaves one row.
- * - Save refuses an account code that is not in AC_MAST (the desktop looks a code up only on Enter), a name over the
- *   box's 40 characters, and a trade type over the 2 characters ITEM_MAST.TRAD_TYPE holds (the desktop's item update
- *   fails on a longer one after the group is already written).
+ *   row and inserts a new one from a blank DataRow (:1862-1886), which resets the day's rate the Daily Rate screen keeps
+ *   in GR_RATE and the average and day-close fields to their defaults. A second row of the same code is removed, as the
+ *   desktop's delete leaves one row.
+ * - Save refuses a name over the box's 40 characters, and a trade type over the 2 characters ITEM_MAST.TRAD_TYPE holds
+ *   (the desktop's item update fails on a longer one after the group is already written).
  * - An opened group carries the version read with it (N51 tokens): a save or delete after another operator's change is
  *   refused with 409 where the desktop's later save wins.
  * - The Add Touch box (ADD_TOUCH) is shown only for one registration (SSRegSrNo VK289NEPH, MS_GROUP.cs:1638-1641) and
@@ -238,6 +243,11 @@ export async function saveGroup(
   if (code.length > 3) throw new GroupMasterValidationError('group code must be 1 to 3 characters');
   if (name.length > 40)
     throw new GroupMasterValidationError('group name must be at most 40 characters');
+  // The boxes have no MaxLength on the desktop, which stops at SQL Server's own overflow error; the columns hold 10.
+  if (saleAc.length > 10)
+    throw new GroupMasterValidationError('sales account must be at most 10 characters');
+  if (purcAc.length > 10)
+    throw new GroupMasterValidationError('purchase account must be at most 10 characters');
   const tradeType = typed(input.tradeType);
   if (tradeType.length > 2)
     throw new GroupMasterValidationError(
@@ -287,21 +297,6 @@ export async function saveGroup(
     );
     if (namesake)
       throw new GroupMasterValidationError(groupNameTakenMessage(text(namesake.GR_CODE)));
-    for (const [what, value] of [
-      ['sales', saleAc],
-      ['purchase', purcAc],
-    ] as const) {
-      const [found] = await tx.$queryRawUnsafe(
-        `SELECT 1 FROM "AC_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "AC_CODE"=$3 LIMIT 1`,
-        tenantId,
-        coCode,
-        value,
-      );
-      if (!found)
-        throw new GroupMasterValidationError(
-          `${what} account ${value} is not in the account master`,
-        );
-    }
     if (same[0]) {
       // MainUser: the stored user for an opened group, the signed-in user for a new entry (:1725, :1802, :1883).
       const mainUser = input.entryMode === 'A' ? { MAIN_USER: input.user } : {};
