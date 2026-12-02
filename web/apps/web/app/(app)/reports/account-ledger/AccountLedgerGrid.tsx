@@ -1,6 +1,5 @@
 'use client';
 import { formatDesktopDate } from '@datacare/core';
-import { useRouter } from 'next/navigation';
 import type { AccountLedgerResult, AgeingRow, DetailRow, SummaryRow } from './types';
 
 /** en-IN money (2dp) and weight (3dp) formatting; blank for zero so the grid reads like the desktop. */
@@ -16,15 +15,21 @@ const t = (k: string, totals: Record<string, number | string>): number => Number
 
 export function AccountLedgerGrid({
   result,
+  hideGold,
   onOpenAccount,
+  onZoom,
 }: {
   result: AccountLedgerResult;
+  /** A silver company's drill-downs keep the gold columns hidden until "Gold Col Show" is ticked. */
+  hideGold: boolean;
   onOpenAccount: (acCode: string) => void;
+  /** DGV_DoubleClick on a Detail / Voucher Summary row (RP_LEDR.cs:10624-11119). */
+  onZoom: (row: DetailRow) => void;
 }) {
   if (result.view === 'summary')
     return <SummaryGrid result={result} onOpenAccount={onOpenAccount} />;
   if (result.view === 'ageing') return <AgeingGrid result={result} />;
-  return <DetailGrid result={result} />;
+  return <DetailGrid result={result} hideGold={hideGold} onZoom={onZoom} />;
 }
 
 function SummaryGrid({
@@ -98,20 +103,21 @@ function SummaryGrid({
   );
 }
 
-function DetailGrid({ result }: { result: AccountLedgerResult }) {
-  const router = useRouter();
+function DetailGrid({
+  result,
+  hideGold,
+  onZoom,
+}: {
+  result: AccountLedgerResult;
+  hideGold: boolean;
+  onZoom: (row: DetailRow) => void;
+}) {
   const rows = result.rows as DetailRow[];
-  // RP_LEDR.cs:10624-10790 (DGV_VCH_DoubleClick): a ledger row opens its voucher's own form. Only the FINE JV branch
-  // (TR_CONTRA) is wired so far; other books keep their present behaviour (no drill-down).
-  const openVoucher = (r: DetailRow) => {
-    if (r.bookName === 'FINE JV' && r.vchNo && r.book)
-      router.push(
-        `/txn/fine-jv?vch=${encodeURIComponent(r.vchNo)}&book=${encodeURIComponent(r.book)}`,
-      );
-  };
   const tot = result.totals;
+  const gold = !hideGold;
+  // The columns of DGV_DETL / DGV_VCH (RP_LEDR.cs:6934-7000, :7741-7830): after each Bal column its Cr/Dr label.
   return (
-    <table className="grid">
+    <table className="grid" data-testid="ledger-detail-grid">
       <thead>
         <tr>
           <th>Sr</th>
@@ -123,39 +129,64 @@ function DetailGrid({ result }: { result: AccountLedgerResult }) {
           <th className="num">Dr Amt</th>
           <th className="num">Bal Amt</th>
           <th>Cr/Dr</th>
-          <th className="num">Cr Gold</th>
-          <th className="num">Dr Gold</th>
-          <th className="num">Bal Gold</th>
+          {gold && (
+            <>
+              <th className="num">Cr Gold</th>
+              <th className="num">Dr Gold</th>
+              <th className="num">Bal Gold</th>
+              <th>Cr/Dr</th>
+            </>
+          )}
           <th className="num">Cr Silver</th>
           <th className="num">Dr Silver</th>
           <th className="num">Bal Silver</th>
+          <th>Cr/Dr</th>
           <th>Remark</th>
         </tr>
       </thead>
       <tbody>
         {rows.map((r) => (
-          <tr key={r.srNo} onDoubleClick={() => openVoucher(r)}>
+          <tr
+            key={r.srNo}
+            // The Op Balance row opens no voucher (it has no book or number); the other rows open theirs on a double
+            // click (RP_LEDR.cs:10624, :11120) or, as a web addition for the keyboard, Enter.
+            tabIndex={r.isOpening ? undefined : 0}
+            data-opening={r.isOpening ? 'true' : undefined}
+            onDoubleClick={() => onZoom(r)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                onZoom(r);
+              }
+            }}
+          >
             <td>{r.srNo}</td>
             <td>{r.bookName ?? r.book ?? ''}</td>
             <td>{r.vchNo ?? ''}</td>
-            <td>{formatDesktopDate(r.date)}</td>
+            <td>{r.date ? formatDesktopDate(r.date) : ''}</td>
             <td>{r.party ?? ''}</td>
             <td className="num">{money(r.crAmt)}</td>
             <td className="num">{money(r.drAmt)}</td>
             <td className="num">{money(Math.abs(r.balAmt))}</td>
             <td>{r.amtSide}</td>
-            <td className="num">{wt(r.crGold)}</td>
-            <td className="num">{wt(r.drGold)}</td>
-            <td className="num">{wt(Math.abs(r.balGold))}</td>
+            {gold && (
+              <>
+                <td className="num">{wt(r.crGold)}</td>
+                <td className="num">{wt(r.drGold)}</td>
+                <td className="num">{wt(Math.abs(r.balGold))}</td>
+                <td>{r.goldSide}</td>
+              </>
+            )}
             <td className="num">{wt(r.crSilver)}</td>
             <td className="num">{wt(r.drSilver)}</td>
             <td className="num">{wt(Math.abs(r.balSilver))}</td>
+            <td>{r.silverSide}</td>
             <td>{r.remark ?? ''}</td>
           </tr>
         ))}
         {rows.length === 0 && (
           <tr>
-            <td colSpan={16} className="muted">
+            <td colSpan={gold ? 18 : 14} className="muted">
               No ledger entries for the selected filters.
             </td>
           </tr>
@@ -169,12 +200,18 @@ function DetailGrid({ result }: { result: AccountLedgerResult }) {
             <td className="num">{money(t('drAmt', tot))}</td>
             <td className="num">{money(t('balAmt', tot))}</td>
             <td>{String(tot.amtSide ?? '')}</td>
-            <td className="num">{wt(t('crGold', tot))}</td>
-            <td className="num">{wt(t('drGold', tot))}</td>
-            <td className="num">{wt(t('balGold', tot))}</td>
+            {gold && (
+              <>
+                <td className="num">{wt(t('crGold', tot))}</td>
+                <td className="num">{wt(t('drGold', tot))}</td>
+                <td className="num">{wt(t('balGold', tot))}</td>
+                <td>{String(tot.goldSide ?? '')}</td>
+              </>
+            )}
             <td className="num">{wt(t('crSilver', tot))}</td>
             <td className="num">{wt(t('drSilver', tot))}</td>
             <td className="num">{wt(t('balSilver', tot))}</td>
+            <td>{String(tot.silverSide ?? '')}</td>
             <td />
           </tr>
         </tfoot>
