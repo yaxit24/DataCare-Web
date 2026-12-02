@@ -98,7 +98,7 @@ import {
 import { ORDER_REPORT_COPIES, type OrderReportCopy } from '../modules/reports/orderReportValues.js';
 import { purchaseBillData, purchaseBillHtml } from '../modules/purchase/purchaseBill.js';
 import { salesBillData, salesBillHtml } from '../modules/sales/salesBill.js';
-import { saleReturnBillData, saleReturnBillHtml } from '../modules/sales/saleReturnBill.js';
+import { saleReturnPrintData, saleReturnPrintHtml } from '../modules/sales/saleReturnPrint.js';
 import {
   contraVoucherData,
   contraVoucherHtml,
@@ -7322,13 +7322,10 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
     const scope = resolvePrintScope(reply, readScope(req), (req.params as any).vchNo);
     if (!scope) return reply;
     await getSaleReturn(prisma, scope, scope.vchNo);
-    const data = await saleReturnBillData(prisma, scope);
+    // G10: SalesRtnA4Gst on a T book, SalesRtnA4 on any other (TR_SALE_RTN.cs:15192-15212).
+    const data = await saleReturnPrintData(prisma, scope);
     if (!data) return reply.code(404).send({ error: 'sales-return-not-found' });
-    const html = saleReturnBillHtml(data.header, data.lines, {
-      company: data.company,
-      party: data.party,
-      copy: copyLabel,
-    });
+    const html = saleReturnPrintHtml(data, { copy: copyLabel ?? undefined });
     return sendVoucherDocument(reply, html, {
       format: q.format,
       filename: `sales-return-${scope.vchNo}`,

@@ -970,3 +970,8 @@ for the same content in a web layout. What the web does and where it differs:
   section for; the PrRtnBill `@AcGstNo` formula names no field and prints `Gst No : ` alone, as the desktop does;
   Cash/Bank prints every receipt of a multi-line voucher with row 1's party balances, because TR_CASH passes one
   OpAmt / ClAmt (`TR_CASH.cs:3099-3101`).
+- **Sales Return print (G10).** TR_SALE_RTN prints SalesRtnA4Gst on a T book and SalesRtnA4 on any other
+  (`TR_SALE_RTN.cs:15198-15205`). The desktop first stages the sold and received lines into the shared table
+  RATE_CUT_ISU_REC (`:15192-15196`); the web reads SL_DETL and SL_DETL_RTN directly and stages nothing. SalesRtnA4's
+  "Cr Gold" and "Dr Gold" captions have no field placed under them, so the web prints the Paid Amt and Received Amt
+  columns only.
