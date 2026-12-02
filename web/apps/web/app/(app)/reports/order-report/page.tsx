@@ -2,8 +2,13 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { useBusinessScope } from '../../../../components/BusinessScope';
-import { get } from '../../../../lib/api';
+import { downloadPdf, get } from '../../../../lib/api';
 import { openDocument } from '../../../../lib/openDocument';
+import {
+  MnemonicCaption,
+  mnemonicProps,
+  useReportMnemonics,
+} from '../../../../components/MnemonicCaption';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import { LookupField, focusControl, type HelpRow } from './LookupField';
 import { ListField } from './ListField';
@@ -62,6 +67,8 @@ export default function OrderReportPage() {
     [router, prompt],
   );
   const screenRef = useScreenEscape<HTMLFormElement>(onEscape);
+  // U127: Alt + a caption's underlined letter clicks that button (RP_ALL.cs:5360 "&Order Report", :4290 "E&xit").
+  useReportMnemonics(screenRef);
 
   const runMode = useCallback(
     async (mode: OrderReportMode, onlySummary = false) => {
@@ -133,6 +140,7 @@ export default function OrderReportPage() {
   const error = validationError || report.error;
   const exportPathCsv = report.exportPath('csv');
   const exportPathXlsx = report.exportPath('xlsx');
+  const exportPathPdf = report.exportPath('pdf');
 
   return (
     <div>
@@ -253,6 +261,7 @@ export default function OrderReportPage() {
                 key={button.mode}
                 type="button"
                 className="ghost"
+                {...mnemonicProps(button.caption)}
                 ref={button.mode === 'summary' ? summaryButton : undefined}
                 disabled={report.busy}
                 onClick={() => {
@@ -265,18 +274,19 @@ export default function OrderReportPage() {
                   }
                 }}
               >
-                {button.caption}
+                <MnemonicCaption caption={button.caption} />
               </button>
             ))}
           </div>
           <div className="row" style={{ marginTop: 8 }}>
             {/* Form-level buttons, outside PanelOrder: &Print, &Cancel, E&xit (RP_ALL.cs:4290, :4317). */}
-            <button type="button" className="ghost">
+            <button type="button" className="ghost" {...mnemonicProps('&Print')}>
               <u>P</u>rint
             </button>
             <button
               type="button"
               className="ghost"
+              {...mnemonicProps('&Cancel')}
               onClick={() => {
                 report.clear();
                 setValidationError('');
@@ -286,7 +296,12 @@ export default function OrderReportPage() {
             >
               <u>C</u>ancel
             </button>
-            <button type="button" className="ghost" onClick={() => router.back()}>
+            <button
+              type="button"
+              className="ghost"
+              {...mnemonicProps('E&xit')}
+              onClick={() => router.back()}
+            >
               E<u>x</u>it
             </button>
             <span className="spacer" />
@@ -307,6 +322,15 @@ export default function OrderReportPage() {
               onClick={() => exportPathXlsx && openDocument(`/api${exportPathXlsx}`)}
             >
               XLSX
+            </button>
+            {/* G54: the same result as PDF, rendered on the server (RP_ALL.cs Crystal preview, D8). */}
+            <button
+              type="button"
+              className="ghost"
+              disabled={!exportPathPdf}
+              onClick={() => exportPathPdf && void downloadPdf(exportPathPdf, 'order-report')}
+            >
+              Download PDF
             </button>
           </div>
         </div>

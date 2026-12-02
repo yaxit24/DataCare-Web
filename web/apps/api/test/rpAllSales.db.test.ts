@@ -523,12 +523,12 @@ const lines = (vs: Voucher[]) => vs.flatMap((v) => v.lines);
       // 409 scope-mismatch, as the GST report does (gstReport.db.test.ts).
       expect(locked.statusCode).toBe(409);
       expect(locked.json()).toEqual({ error: 'scope-mismatch' });
-      const lacks = await get(
-        'printer',
-        `/reports/sales-report?fromDate=${FROM}&toDate=${TO}&mode=item&city=SURAT`,
-      );
-      expect(lacks.statusCode).toBe(400);
-      expect(lacks.json().error).toBe('filter-not-in-template');
+      // B102: Item Wise applies City through the bill party master (RP_ALL.cs:7893 {AC_MAST.AC_CITY}):
+      // Party C1 lives in SURAT, so its two bills S0001 and X0001 remain.
+      const surat = await report('mode=item&city=SURAT');
+      expect(vchNos(surat)).toEqual(['S0001', 'X0001']);
+      const fort = await report('mode=group&area=FORT');
+      expect(fort.totals.lineNetAmt).toBe(sum(V2.lines, (l) => l.net));
     });
 
     it('sales-report.books.no-desktop-cap: 51 selected books run the report and both exports', async () => {

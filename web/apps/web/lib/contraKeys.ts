@@ -40,3 +40,34 @@ export function fineEnter(input: {
   if (input.side === 'DR' && empty) return 'stay';
   return input.lastRow ? 'append' : 'next-row';
 }
+
+/**
+ * An Enter that moves the cursor: Enter with no modifier (U212). KeyboardNav submits the form on Ctrl+Enter and
+ * Cmd+Enter from any control, but only for an event nothing has handled (`defaultPrevented`). A handler that moves the
+ * cursor on Enter therefore tests this first and prevents the default for the plain key only, so the shortcut still
+ * saves from the date, the Cr/Dr cell and the amount cells (review of PR 391).
+ */
+export function plainEnter(event: {
+  key: string;
+  ctrlKey?: boolean;
+  metaKey?: boolean;
+  altKey?: boolean;
+  shiftKey?: boolean;
+}): boolean {
+  return (
+    event.key === 'Enter' && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey
+  );
+}
+
+/**
+ * `mDay`, the Day box of the header: `Format(date, "dddd")`, the weekday of the voucher date in full
+ * (TR_CONTRA.cs:2369, :2448). Blank while the date box holds no date.
+ *
+ * The desktop fills mDay when the form is cleared or a voucher is shown and does not refresh it when the date is typed
+ * over; the web reads it from the date box, so it never shows the weekday of another date (desktop-adaptations.md).
+ */
+export function weekdayOf(iso: string): string {
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(iso) ? new Date(`${iso}T00:00:00`) : null;
+  if (!date || Number.isNaN(date.getTime())) return '';
+  return date.toLocaleDateString('en-US', { weekday: 'long' });
+}

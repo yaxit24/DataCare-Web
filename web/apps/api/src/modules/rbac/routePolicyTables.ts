@@ -1,3 +1,4 @@
+import { GST_CASH_BANK_FORM_ROUTES } from './routePolicyGstCashBank.js';
 import { WHOLESALE_FORM_ROUTES } from './routePolicyWholesale.js';
 
 /**
@@ -27,4 +28,6 @@ const REPORT_FORM_ROUTES: ReadonlyArray<readonly [string, readonly string[]]> = 
 export const EXTRA_FORM_ROUTES: ReadonlyArray<readonly [string, readonly string[]]> = [
   ...WHOLESALE_FORM_ROUTES,
   ...REPORT_FORM_ROUTES,
+  // WP-R3: the Cash Bank report (B02) and the Gst Report with its statutory prints (G57).
+  ...GST_CASH_BANK_FORM_ROUTES,
 ];

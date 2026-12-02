@@ -30,6 +30,7 @@ import { companyOpen } from './modules/companyOpen.mjs';
 import { yearCreate } from './modules/yearCreate.mjs';
 import { companyMaster } from './modules/companyMaster.mjs';
 import { cashBank } from './modules/cashBank.mjs';
+import { cashBankReport } from './modules/cashBankReport.mjs';
 import { contraEntry } from './modules/contraEntry.mjs';
 import { fineJv } from './modules/fineJv.mjs';
 import { orderCancel } from './modules/orderCancel.mjs';
@@ -94,6 +95,7 @@ const MODULES = [
   yearCreate,
   purchaseReturn,
   cashBank,
+  cashBankReport,
   contraEntry,
   fineJv,
   salesOrder,
