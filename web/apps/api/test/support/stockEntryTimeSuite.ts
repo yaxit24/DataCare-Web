@@ -4,36 +4,58 @@ import { createFineSalePurchase } from '../../src/modules/bullion/fineSalePurcha
 import { fineInout } from '../../src/modules/inout/fineInout.js';
 import { issueKarigar } from '../../src/modules/manufacturing/karigar.js';
 import { seedCompany } from '../../src/modules/ops/seedCompany.js';
-import { createPurchase } from '../../src/modules/purchase/purchase.js';
-import { createPurchaseReturn } from '../../src/modules/purchase/purchaseReturn.js';
-import { createSale, editSale, getSale } from '../../src/modules/sales/sales.js';
-import { createSaleReturn } from '../../src/modules/sales/salesReturn.js';
+import { counterTransfer } from '../../src/modules/stock/stock.js';
 import { createStockIn } from '../../src/modules/stock/stockInout.js';
-import { itemLot } from '../../src/modules/stock/stockVoucherLifecycle.js';
+import { itemLot, tagOpening } from '../../src/modules/stock/stockVoucherLifecycle.js';
+import { tagWeightDiff } from '../../src/modules/stock/tagOps.js';
 import { formatVoucherNo } from '../../src/modules/vouchers/numbering.js';
 import { assertIsolatedTestDatabase } from './isolatedDatabase.js';
 import { tenantTables } from './tenantSnapshot.js';
 
 /**
- * B131 (WP-X3F): every stock row a web writer posts carries the voucher's time in MAIN_STOCK.ENTRY_TIME.
+ * B131 (WP-X3F): the writers outside the 49 Lite menus whose stock rows go through the shared posting layer with no
+ * ENTRY_TIME of their own. The Lite writers are driven through their routes in stockEntryTimeRoutesSuite.ts.
  *
- * Desktop: the stock builders copy the time of the line they post, `A.VCH_TIME`: Sale_Stk for the sale line and the
- * old gold (Ac_Stock.cs:114, :116), Purc_Stk (:140), SaleReturn_Stk (:247), Purc_Rtn_Stk (:331), Kr_Isu_Stk (:195),
- * InWord_Stk (:375), Fine_CUT_Stk (:564) and Fan_InWord_Stk (:768); Item_Lot_Stk copies the line's date, `A.VCH_DATE`
- * (:42). Every voucher form writes that time as the voucher date and the time of day, `mVchDate.Text + " " +
- * mTime.Text` (SL_DETL TR_SALE.cs:15472, SL_PR_DETL :15666, PR_DETL TR_PURC.cs:13148, TR_SALE_RTN.cs:13108,
- * TR_KR_ISU.cs:5211, TR_INOUT.cs:8648, TR_FINE_SL_PR.cs:4594, TR_FN_INOUT.cs:5258). The web column holds the date only
- * (MAIN_STOCK.ENTRY_TIME is a `date`), so the stored value is the voucher's date: never NULL, never the day the
- * voucher was saved on, whatever zone the API process runs in. Synthetic data only.
+ * Desktop: the stock builders copy the time of the line they post, `A.VCH_TIME` (Kr_Isu_Stk Ac_Stock.cs:195, InWord_Stk
+ * :375, Fan_InWord_Stk :768, Fine_CUT_Stk :564, Tag_Wt_Diff_Stk :217-221, Tag_Counter_trfr_Stk :551-553), written as the
+ * voucher date and the time of day (`mVchDate.Text + " " + mTime.Text`, TR_KR_ISU.cs:5211, TR_INOUT.cs:8648,
+ * TR_FN_INOUT.cs:5258, TR_FINE_SL_PR.cs:4564, :4594, :4649); Item_Lot_Stk copies the line's date, `A.VCH_DATE` (:42),
+ * as ITM_LOT_DETL has no VCH_TIME. MAIN_STOCK.ENTRY_TIME is a `date` in the web, so every case expects the voucher date.
+ *
+ * Where the web writer stores the voucher time on its source rows (Karigar Issue, Stock In, Fine In/Out) the stock row's
+ * date is that time's date. Where it does not (Item Lot as the desktop; Fine Sale, which leaves CUT_DATA, CUT_DETL and
+ * CUT_STK_DETL without the time the desktop writes; Counter Trfr and Tag Wt Change, which post no source row at all) the
+ * stock row takes its own VCH_DATE, the date part of the desktop's VCH_TIME. Run with the API process in UTC and in
+ * Asia/Kolkata, on a frozen clock. Synthetic data only.
  */
 // 00:53:45.678 IST on Tuesday 1 December 2026, still 30 November in UTC.
 const SAVE_AT = new Date('2026-11-30T19:23:45.678Z');
-const TODAY = '2026-12-01';
 // A voucher dated three days before the night it is saved, so its date cannot be taken for the day of the save.
 const DAY = '2026-11-28';
 const CO = '01';
 const LC = '01';
 const YEAR = '2026-2027';
+
+/** The source tables whose VCH_TIME a stock row copies: a closed list, each with its own static query. */
+const SOURCE_TABLES = ['KR_DETL', 'INOUT_DETL'] as const;
+type SourceTable = (typeof SOURCE_TABLES)[number];
+const SOURCE_DAYS: Readonly<Record<SourceTable, string>> = Object.freeze(
+  Object.fromEntries(
+    SOURCE_TABLES.map((table) => [
+      table,
+      `SELECT DISTINCT coalesce("VCH_TIME"::date::text,'NULL') AS d FROM "${table}"
+        WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3 ORDER BY 1`,
+    ]),
+  ) as Record<SourceTable, string>,
+);
+
+interface Family {
+  name: string;
+  book: string;
+  /** The source rows whose VCH_TIME the stock rows copy; absent when the writer stores none. */
+  source?: SourceTable;
+  create: () => Promise<number>;
+}
 
 export function stockEntryTimeSuite(tenant: string, processZone: string): void {
   const run = process.env.RUN_DB_INTEGRITY_TESTS === '1';
@@ -64,33 +86,23 @@ export function stockEntryTimeSuite(tenant: string, processZone: string): void {
         vi.setSystemTime(SAVE_AT);
       };
 
-      /** The voucher's stock rows as `SR_NO/ISR_NO ENTRY_TIME`, in key order. */
-      const stockOf = async (coBook: string, vchNo: number | string): Promise<string[]> =>
-        (
-          await query(
-            `SELECT "SR_NO"::int || '/' || "ISR_NO"::int || ' ' || coalesce("ENTRY_TIME"::text,'NULL') AS r
-               FROM "MAIN_STOCK" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3
-              ORDER BY "SR_NO","ISR_NO"`,
-            tenant,
-            coBook,
-            formatVoucherNo(vchNo),
-          )
-        ).map((row) => row.r as string);
-      /** The days of the VCH_TIME on the voucher's lines: the time the desktop's builders copy (A.VCH_TIME). */
-      const lineDays = async (
-        table: string,
-        coBook: string,
-        vchNo: number | string,
-      ): Promise<string[]> =>
-        (
-          await query(
-            `SELECT DISTINCT coalesce("VCH_TIME"::date::text,'NULL') AS d FROM "${table}"
-              WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3`,
-            tenant,
-            coBook,
-            formatVoucherNo(vchNo),
-          )
-        ).map((row) => row.d as string);
+      /** The voucher's stock rows' ENTRY_TIME and VCH_DATE, in key order. */
+      const stockOf = async (coBook: string, vchNo: number | string) =>
+        (await query(
+          `SELECT coalesce("ENTRY_TIME"::text,'NULL') AS entry, "VCH_DATE"::text AS day
+             FROM "MAIN_STOCK" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3
+            ORDER BY "SR_NO","ISR_NO"`,
+          tenant,
+          coBook,
+          formatVoucherNo(vchNo),
+        )) as Array<{ entry: string; day: string }>;
+      const sourceDays = async (table: SourceTable, coBook: string, vchNo: number | string) => {
+        const sql = SOURCE_DAYS[table];
+        if (!sql) throw new Error(`${table} is not a stock source table`);
+        return (await query(sql, tenant, coBook, formatVoucherNo(vchNo))).map(
+          (row) => row.d as string,
+        );
+      };
 
       beforeAll(async () => {
         assertIsolatedTestDatabase();
@@ -109,29 +121,28 @@ export function stockEntryTimeSuite(tenant: string, processZone: string): void {
                                 AND "CO_YEAR"='2026-2027')`,
         );
         await exec(
-          `UPDATE "CO_SET" SET "TAX_ROF"=NULL,"LBR_ROF"=NULL,"ITM_RATE_ROF"=NULL,"CASH_LIMIT"=NULL
-            WHERE tenant_id=$1 AND "CO_CODE"='01'`,
-        );
-        await exec(
           `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GST_TYPE","AC_GR")
-           VALUES ($1,'01','01','ETCUST','Entry Customer','L','10'),($1,'01','01','ETSUPP','Entry Supplier','L','10'),
-                  ($1,'01','01','ETPARTY','Entry Party','L','10')`,
+           VALUES ($1,'01','01','ETPARTY','Entry Party','L','10')`,
         );
         await exec(
           `INSERT INTO "GROUP_MAST"(tenant_id,"CO_CODE","GR_CODE","GR_NAME","SALE_AC","PURC_AC")
-           VALUES ($1,'01','ETG','Entry Gold','SALES','PURCHASE'),($1,'01','ETO','Entry Old Gold',NULL,'PURCHASE')`,
+           VALUES ($1,'01','ETG','Entry Gold','SALES','PURCHASE')`,
         );
         await exec(
-          `INSERT INTO "PRODUCT_MAST"(tenant_id,"CO_CODE","PR_CODE","PR_NAME") VALUES ($1,'01','ET','Entry Product')`,
-        );
-        await exec(
-          `INSERT INTO "ITEM_MAST"(tenant_id,"CO_CODE","IT_CODE","IT_NAME","IT_TYPE","GR_CODE","PR_CODE")
-           VALUES ($1,'01','ETGL','Entry Gold 22','G','ETG','ET'),($1,'01','ETOG','Entry Old Gold','G','ETO','ET')`,
+          `INSERT INTO "ITEM_MAST"(tenant_id,"CO_CODE","IT_CODE","IT_NAME","IT_TYPE","GR_CODE")
+           VALUES ($1,'01','ETGL','Entry Gold 22','G','ETG')`,
         );
         // The branch a Stock In comes from.
         await exec(
           `INSERT INTO "LOCT_MAST"(tenant_id,"CO_CODE","LC_CODE","LC_NAME") VALUES ($1,'01','03','Entry Workshop')`,
         );
+        // The tag a Tag Wt Change adjusts.
+        await tagOpening(runtime, {
+          scope: scope('IOP'),
+          mainUser: 'entry',
+          vchDate: DAY,
+          lines: [{ tagNo: 'ETWD1', itCode: 'ETGL', pcs: 1, grossWt: 10, netWt: 10, touch: 90 }],
+        } as any);
         vi.useRealTimers();
       }, 120_000);
       afterEach(() => {
@@ -143,142 +154,11 @@ export function stockEntryTimeSuite(tenant: string, processZone: string): void {
         await owner.$disconnect();
       });
 
-      const LINE = {
-        itCode: 'ETGL',
-        pcs: 1,
-        grossWt: 2,
-        netWt: 2,
-        touch: 91.6,
-        rate: 6000,
-        labourType: 'per_gram',
-        labourRate: 100,
-      };
-      const sale = (overrides: Record<string, unknown> = {}) =>
-        ({
-          scope: scope('SL'),
-          mainUser: 'entry',
-          acCode: 'ETCUST',
-          acName: 'Entry Customer',
-          vchDate: DAY,
-          taxRatePct: 3,
-          taxCode: '10',
-          interState: false,
-          ...overrides,
-        }) as any;
-      const oldGold = [
-        { metal: 'G', itCode: 'ETOG', netWt: 1, touch: 100, rate: 6000, amount: 6000 },
-      ];
-
-      it('Sales: the line (Sale_Stk SR_NO 3) and the old gold (SR_NO 4) carry the voucher date, not the save day', async () => {
-        saveNight();
-        const saved = await createSale(runtime, sale({ oldGold }), [LINE] as any);
-        expect(await stockOf('SL', saved.vchNo)).toEqual([`3/1 ${DAY}`, `4/1 ${DAY}`]);
-        // The value is the line's own time, as Ac_Stock.cs:114 and :116 copy it.
-        expect(await lineDays('SL_DETL', 'SL', saved.vchNo)).toEqual([DAY]);
-        expect(await lineDays('SL_PR_DETL', 'SL', saved.vchNo)).toEqual([DAY]);
-      });
-
-      it('Sales: a sale saved with no date is dated today in India, and so are its stock rows', async () => {
-        saveNight();
-        const saved = await createSale(runtime, sale({ vchDate: undefined }), [LINE] as any);
-        expect(await stockOf('SL', saved.vchNo)).toEqual([`3/1 ${TODAY}`]);
-      });
-
-      it('Sales: a reopened sale saved again keeps the date; a new voucher date moves it', async () => {
-        saveNight();
-        const saved = await createSale(runtime, sale(), [LINE] as any);
-        const version = async () =>
-          String((await getSale(runtime, scope('SL'), saved.vchNo)).version);
-        await editSale(runtime, sale(), [LINE] as any, saved.vchNo, await version());
-        expect(await stockOf('SL', saved.vchNo)).toEqual([`3/1 ${DAY}`]);
-        // VCH_TIME is the new date with the saved time of day (TR_SALE.cs:14242, :15472).
-        await editSale(
-          runtime,
-          sale({ vchDate: '2026-11-29' }),
-          [LINE] as any,
-          saved.vchNo,
-          await version(),
-        );
-        expect(await stockOf('SL', saved.vchNo)).toEqual(['3/1 2026-11-29']);
-        expect(await lineDays('SL_DETL', 'SL', saved.vchNo)).toEqual(['2026-11-29']);
-      });
-
-      it('Purchase: the stock line (Purc_Stk SR_NO 1) carries the voucher date', async () => {
-        saveNight();
-        const saved = await createPurchase(
-          runtime,
-          {
-            scope: scope('PR'),
-            acCode: 'ETSUPP',
-            acName: 'Entry Supplier',
-            vchDate: DAY,
-            taxRatePct: 3,
-            taxCode: '10',
-            interState: false,
-          } as any,
-          [
-            {
-              itCode: 'ETGL',
-              pcs: 1,
-              grossWt: 2,
-              netWt: 2,
-              touch: 90,
-              metalAmount: 1000,
-              metal: 'G',
-              withStock: 'Y',
-            },
-          ] as any,
-        );
-        expect(await stockOf('PR', saved.vchNo)).toEqual([`1/1 ${DAY}`]);
-        expect(await lineDays('PR_DETL', 'PR', saved.vchNo)).toEqual([DAY]);
-      });
-
-      it('Sales Return: the returned line (SaleReturn_Stk) carries the voucher date', async () => {
-        saveNight();
-        const saved = await createSaleReturn(
-          runtime,
-          {
-            scope: scope('SRT'),
-            mainUser: 'entry',
-            acCode: 'ETCUST',
-            acName: 'Entry Customer',
-            vchDate: DAY,
-            taxRatePct: 3,
-            interState: false,
-          } as any,
-          [LINE] as any,
-        );
-        const stock = await stockOf('SRT', saved.vchNo);
-        expect(stock.length).toBeGreaterThan(0);
-        expect(stock.map((row) => row.split(' ')[1])).toEqual(stock.map(() => DAY));
-        expect(await lineDays('SL_DETL_RTN', 'SRT', saved.vchNo)).toEqual([DAY]);
-      });
-
-      it('Purchase Return: the returned line (Purc_Rtn_Stk) carries the voucher date', async () => {
-        saveNight();
-        const saved = await createPurchaseReturn(
-          runtime,
-          {
-            scope: scope('PRT'),
-            acCode: 'ETSUPP',
-            vchDate: DAY,
-            taxRatePct: 3,
-            interState: false,
-            mainUser: 'entry',
-          } as any,
-          [{ itCode: 'ETGL', pcs: 1, netWt: 1, touch: 100, metalAmount: 100 }] as any,
-        );
-        const stock = await stockOf('PRT', saved.vchNo);
-        expect(stock.length).toBeGreaterThan(0);
-        expect(stock.map((row) => row.split(' ')[1])).toEqual(stock.map(() => DAY));
-        expect(await lineDays('PR_DETL', 'PRT', saved.vchNo)).toEqual([DAY]);
-      });
-
-      /** The other writers whose stock rows go through the shared posting layer without an ENTRY_TIME of their own. */
-      const families: Array<{ name: string; book: string; create: () => Promise<number> }> = [
+      const families: Family[] = [
         {
           name: 'Karigar Issue (Kr_Isu_Stk, Ac_Stock.cs:195)',
           book: 'KRI',
+          source: 'KR_DETL',
           create: async () =>
             (
               await issueKarigar(runtime, {
@@ -294,6 +174,7 @@ export function stockEntryTimeSuite(tenant: string, processZone: string): void {
         {
           name: 'Stock In (InWord_Stk, Ac_Stock.cs:375)',
           book: 'SIN',
+          source: 'INOUT_DETL',
           create: async () =>
             (
               await createStockIn(runtime, {
@@ -308,6 +189,7 @@ export function stockEntryTimeSuite(tenant: string, processZone: string): void {
         {
           name: 'Fine In/Out (Fan_InWord_Stk, Ac_Stock.cs:768)',
           book: 'FIO',
+          source: 'INOUT_DETL',
           create: async () =>
             (
               await fineInout(runtime, {
@@ -320,7 +202,7 @@ export function stockEntryTimeSuite(tenant: string, processZone: string): void {
             ).vchNo,
         },
         {
-          // The item lot's rows carry no VCH_TIME: the stock row takes its date, as Item_Lot_Stk does (A.VCH_DATE).
+          // ITM_LOT_DETL has no VCH_TIME, and Item_Lot_Stk copies the line's date (A.VCH_DATE): the desktop's own rule.
           name: 'Item Lot (Item_Lot_Stk, Ac_Stock.cs:42)',
           book: 'ILT',
           create: async () =>
@@ -346,8 +228,9 @@ export function stockEntryTimeSuite(tenant: string, processZone: string): void {
             ).vchNo,
         },
         {
-          // A fine sale's rows carry no VCH_TIME either: the stock row takes its date (Fine_CUT_Stk, Ac_Stock.cs:564).
-          name: 'Fine Sale (Fine_CUT_Stk, Ac_Stock.cs:564)',
+          // Fine_CUT_Stk copies CUT_STK_DETL.VCH_TIME (Ac_Stock.cs:564), which the desktop writes (TR_FINE_SL_PR.cs:4649)
+          // and the web writer does not: the stock row takes the voucher date, that time's date.
+          name: 'Fine Sale (Fine_CUT_Stk, Ac_Stock.cs:564; no VCH_TIME stored)',
           book: 'FSL',
           create: async () =>
             (
@@ -362,6 +245,44 @@ export function stockEntryTimeSuite(tenant: string, processZone: string): void {
               } as any)
             ).vchNo,
         },
+        {
+          // Tag_Counter_trfr_Stk copies BAR_CAN_DETL.VCH_TIME (Ac_Stock.cs:551-553); the web posts no BAR_CAN_DETL row.
+          name: 'Counter Trfr (Tag_Counter_trfr_Stk, Ac_Stock.cs:551; no source row)',
+          book: 'CTR',
+          create: async () =>
+            (
+              await counterTransfer(runtime, {
+                scope: scope('CTR'),
+                vchDate: DAY,
+                lines: [
+                  {
+                    itCode: 'ETGL',
+                    fromCounter: '001',
+                    toCounter: '002',
+                    pcs: 1,
+                    grossWt: 2,
+                    netWt: 2,
+                    touch: 90,
+                  },
+                ],
+              } as any)
+            ).vchNo,
+        },
+        {
+          // Tag_Wt_Diff_Stk copies LBR_ISU_DETL / LBR_REC_DETL.VCH_TIME (Ac_Stock.cs:217-221); the web posts neither.
+          name: 'Tag Wt Change (Tag_Wt_Diff_Stk, Ac_Stock.cs:217; no source row)',
+          book: 'TWD',
+          create: async () =>
+            (
+              await tagWeightDiff(runtime, {
+                scope: scope('TWD'),
+                vchDate: DAY,
+                lines: [
+                  { tagNo: 'ETWD1', itCode: 'ETGL', oldNetWt: 10, newNetWt: 10.5, touch: 90 },
+                ],
+              } as any)
+            ).vchNo,
+        },
       ];
 
       it.each(families)('$name: every stock row carries the voucher date', async (family) => {
@@ -369,7 +290,9 @@ export function stockEntryTimeSuite(tenant: string, processZone: string): void {
         const vchNo = await family.create();
         const stock = await stockOf(family.book, vchNo);
         expect(stock.length).toBeGreaterThan(0);
-        expect(stock.map((row) => row.split(' ')[1])).toEqual(stock.map(() => DAY));
+        expect(stock).toEqual(stock.map(() => ({ entry: DAY, day: DAY })));
+        if (family.source)
+          expect(await sourceDays(family.source, family.book, vchNo)).toEqual([DAY]);
       });
     },
   );
