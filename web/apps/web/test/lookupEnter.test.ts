@@ -94,6 +94,12 @@ describe('lookupF1Opens and a read-only picker', () => {
     expect(lookupF1Opens({ readOnly: false })).toBe(true);
     expect(lookupF1Opens({ readOnly: true })).toBe(false);
   });
+  it('U125: Ctrl+F1 belongs to the shell (Daily Rate, FormKeys.tsx), Cmd+F1 to the Mac; Shift or Alt still open the help (KeyCode 112)', () => {
+    expect(lookupF1Opens({ readOnly: false, ctrlKey: true })).toBe(false);
+    expect(lookupF1Opens({ readOnly: false, metaKey: true })).toBe(false);
+    expect(lookupF1Opens({ readOnly: false, altKey: true })).toBe(true);
+    expect(lookupF1Opens({ readOnly: false, shiftKey: true })).toBe(true);
+  });
   it('Enter on a read-only box picks and opens nothing, typed or blank', () => {
     const base = { open: true, rowCount: 3, rowsFor: 'X', value: 'X', readOnly: true };
     expect(lookupEnterAction(base)).toBe('none');

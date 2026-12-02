@@ -1,5 +1,13 @@
 import { derivePurchasePostingsTx, PURCHASE_REFRESH_BOOKS } from '../purchase/purchaseRefresh.js';
+import {
+  derivePurchaseReturnPostingsTx,
+  PURCHASE_RETURN_REFRESH_BOOKS,
+} from '../purchase/purchaseReturnRefresh.js';
 import { deriveSalePostingsTx, SALE_REFRESH_BOOKS } from '../sales/saleRefresh.js';
+import {
+  deriveSaleReturnPostingsTx,
+  SALE_RETURN_REFRESH_BOOKS,
+} from '../sales/saleReturnRefresh.js';
 import { createHash } from 'node:crypto';
 import {
   assertPeriodOpen,
@@ -24,6 +32,11 @@ import {
 } from '../finance/cashBank.js';
 import { deriveCashBankPostingsTx } from '../finance/cashBankRefresh.js';
 import { withTxBudget } from '../shared/txBudget.js';
+import {
+  clearedSaleLegsTx,
+  restoreSaleClearingTx,
+  type ClearedLeg,
+} from '../sales/saleBankClearing.js';
 import {
   diff,
   registerRepair,
@@ -105,18 +118,35 @@ export interface AccountRefreshFamily {
   ) => Promise<RefreshCandidate | RefreshCandidate[]>;
   /** Serialise with the family's writer before the voucher is replaced. */
   lock: (tx: any, scope: RefreshVoucherScope, voucherNo: string) => Promise<void>;
+  /**
+   * Carry bank clearing by leg, not only by LEDR_KEY: a repair that renumbers the voucher's legs into the current
+   * source's keys (D10) moves AC_DATA.CLR_DATE and the BANK_RECONCILE row to the leg with the same account and
+   * amounts (saleBankClearing.ts), and a cleared leg with no such successor makes the voucher unverified.
+   */
+  clearingByLeg?: boolean;
 }
 
 /**
  * Families whose apply is enabled. A family is listed only after every write-set fixture of it, saved through the
  * normal writer, previews clean (accountRefresh.db.test.ts) and a replay of real desktop vouchers checks with no
- * `differs`; every other family is preview-only. Cash/Bank passed both on 28 Nov 2026 (289 real desktop vouchers,
- * loaded as stored, all match; docs/handbook/web/data-refresh.md). The set is read on every preview and apply.
+ * `differs` (owner decision D11); every other family is preview-only. The set is read on every preview and apply.
+ *
+ * - Cash/Bank, 28 Nov 2026: 289 real desktop vouchers, loaded as stored, all match (docs/handbook/web/data-refresh.md).
+ * - Purchase (G46), replay of 28 Nov 2026: 45 of 51 real desktop vouchers match exactly, 6 unverified by design
+ *   (4 older ledger numbering, 2 on a book that is not a tax-register book), none differs.
+ * - Sales (G46), replay of 28 Nov 2026: all 189 real desktop sales post the same money as the builder (account,
+ *   contra account, debit and credit on every leg) and their day book and GST register match; they differ only in
+ *   the older desktop build's leg numbering, and owner decision D10 says a repair writes the current source's keys.
+ *
+ * Purchase Return and Sales Return check only: their writers number ledger legs positionally, not as
+ * Purc_Rtn_Ledr / SaleReturn_Ledr do, and no real-year replay has checked them (plan B42, B43).
  */
 export const ACCOUNT_REFRESH_VERIFIED: ReadonlySet<string> = new Set([
   'contra',
   'fine-jv',
   'cash-bank',
+  'purchase',
+  'sales',
 ]);
 
 export type VoucherStatus = 'match' | 'differs' | 'missing' | 'orphan' | 'locked' | 'unverified';
@@ -218,6 +248,43 @@ async function normalisedTx(
 }
 
 const where = `tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4 AND "CO_BOOK"=$5 AND "VCH_NO"=$6`;
+const voucherKeyOf = (scope: RefreshVoucherScope, vchNo: string) => ({
+  CO_CODE: scope.coCode,
+  LC_CODE: scope.lcCode,
+  CO_YEAR: scope.coYear,
+  CO_BOOK: scope.coBook,
+  VCH_NO: vchNo,
+});
+
+/**
+ * The cleared legs a repair to `expected` would not carry over, matched the way the apply carries them: by the same
+ * LEDR_KEY, and for a by-leg family also by the same account, debit and credit when the key changes (the matching of
+ * restoreSaleClearingTx, saleBankClearing.ts).
+ */
+export function unmatchedClearing(
+  cleared: readonly ClearedLeg[],
+  expected: readonly Record<string, unknown>[],
+  byLeg: boolean,
+): ClearedLeg[] {
+  const fresh = expected.map((r) => ({
+    k: String(r.LEDR_KEY ?? ''),
+    ac: String(r.AC_CODE ?? '').trim(),
+    dr: Number(r.DR_AMT ?? 0),
+    cr: Number(r.CR_AMT ?? 0),
+  }));
+  const used = new Set<string>();
+  const lost: ClearedLeg[] = [];
+  for (const old of cleared) {
+    const match =
+      fresh.find((f) => !used.has(f.k) && f.k === old.key && (!byLeg || f.ac === old.ac)) ??
+      (byLeg
+        ? fresh.find((f) => !used.has(f.k) && f.ac === old.ac && f.dr === old.dr && f.cr === old.cr)
+        : undefined);
+    if (match) used.add(match.k);
+    else lost.push(old);
+  }
+  return lost;
+}
 const keyParams = (scope: RefreshVoucherScope, vchNo: string) => [
   scope.tenantId,
   scope.coCode,
@@ -383,18 +450,23 @@ async function checkVoucherTx(
   const configuration = candidates.map((c) => c.configurationFingerprint).filter(Boolean);
   const expectedRows = [...expected.entries()].map(([t, rows]) => [t, rows]);
   const expectedHash = sha(configuration.length ? { expectedRows, configuration } : expectedRows);
-  // CLR_DATE is carried over by LEDR_KEY only (MS_UPDATE.cs:2379-2396); a cleared leg with no same-key successor
-  // loses its mark, so the preview and the run record say so.
-  const expectedKeys = new Set(
-    (expected.get('AC_DATA') ?? []).map((row) => String(row.LEDR_KEY ?? '')),
+  // Bank clearing on the voucher's legs: AC_DATA.CLR_DATE and the BANK_RECONCILE row keyed by the whole LEDR_KEY.
+  // A by-key family carries both by LEDR_KEY only (MS_UPDATE.cs:2379-2396); a by-leg family also follows a leg whose
+  // key the repair renumbers (D10), as the sale edit does (saleBankClearing.ts). A cleared leg with no successor loses
+  // its mark and leaves its BANK_RECONCILE row on a dead key, so the preview and the run record say so.
+  const lost = unmatchedClearing(
+    await clearedSaleLegsTx(tx, scope.tenantId, voucherKeyOf(scope, vchNo)),
+    expected.get('AC_DATA') ?? [],
+    family.clearingByLeg === true,
   );
-  const warnings = stored
-    .get('AC_DATA')!
-    .filter((row) => row.CLR_DATE != null && !expectedKeys.has(String(row.LEDR_KEY ?? '')))
-    .map(
-      (row) =>
-        `bank clearing mark ${String(row.CLR_DATE)} on ${String(row.LEDR_KEY)} will be dropped`,
+  if (tables.length && family.clearingByLeg && lost.length)
+    return unverified(
+      `voucher ${vchNo}: cleared or reconciled bank leg ${lost.map((l) => l.key.trimEnd()).join(', ')} has no matching leg in the expected posting; a repair would drop its clearing`,
     );
+  const warnings = lost.map(
+    (leg) =>
+      `bank clearing mark ${String(leg.clr)} on ${leg.key} will be dropped${leg.reconciled ? ' and its BANK_RECONCILE row left on a key the voucher no longer posts' : ''}`,
+  );
   let status: VoucherStatus = 'match';
   if (tables.length) {
     const storedCount = [...stored.values()].reduce((n, rows) => n + rows.length, 0);
@@ -637,6 +709,8 @@ async function applyFamilyTx(tx: any, family: AccountRefreshFamily, repairScope:
     coBook: string;
     vchNo: string;
     rows: Record<string, unknown[]>;
+    /** The cleared legs as they were, so an undo can put clearing dates and BANK_RECONCILE keys back. */
+    clearing?: ClearedLeg[];
     warnings?: string[];
   }> = [];
   for (const c of check.vouchers.filter((x) => x.status === 'differs' || x.status === 'missing')) {
@@ -664,6 +738,10 @@ async function applyFamilyTx(tx: any, family: AccountRefreshFamily, repairScope:
       ledger: { table: 'AC_DATA', lines: [{ CO_CODE: scope.coCode, VCH_DATE: c.vchDate }] },
     });
     const before: Record<string, unknown[]> = {};
+    const voucherKey = voucherKeyOf(vScope, c.vchNo);
+    const cleared = family.clearingByLeg
+      ? await clearedSaleLegsTx(tx, scope.tenantId, voucherKey)
+      : [];
     for (const { table, key } of ACCOUNT_REFRESH_TABLES) {
       before[table] = await storedRowsTx(tx, table, vScope, c.vchNo);
       const carried = await carriedTx(tx, table, key, vScope, c.vchNo);
@@ -677,10 +755,13 @@ async function applyFamilyTx(tx: any, family: AccountRefreshFamily, repairScope:
         await insertMaterializedRowTx(tx, table, scope.tenantId, { ...row, ...carry });
       }
     }
+    // A renumbered cleared leg takes its clearing date and BANK_RECONCILE row to its successor (saleBankClearing.ts).
+    if (cleared.length) await restoreSaleClearingTx(tx, scope.tenantId, voucherKey, cleared);
     beforeRows.push({
       coBook: c.coBook,
       vchNo: c.vchNo,
       rows: before,
+      ...(cleared.length ? { clearing: cleared } : {}),
       ...(again.check.warnings ? { warnings: again.check.warnings } : {}),
     });
     for (const t of c.tables) {
@@ -804,6 +885,7 @@ registerAccountRefreshFamily({
   desktopSource:
     'Ac_Ledr.cs:377-476 Purc_Ledr; Ac_Rojmel.cs:115-177 Purc_Rojmel; Ac_Tax.cs:111-132 Purc_GST',
   derive: derivePurchasePostingsTx,
+  clearingByLeg: true,
   // Framework locks PR_DATA FOR UPDATE, the same lock as persistedPurchaseHeaderTx.
   lock: async () => {},
 });
@@ -827,6 +909,42 @@ registerAccountRefreshFamily({
   desktopSource:
     'Ac_Ledr.cs:61-172 Sales_Ledr; Ac_Rojmel.cs:61-113 Sales_Rojmel; Ac_Tax.cs:92-98 Sales_GST',
   derive: deriveSalePostingsTx,
+  clearingByLeg: true,
   // Framework locks SL_DATA FOR UPDATE, as the sale's edit and delete do (persistedSaleHeaderTx).
+  lock: async () => {},
+});
+
+registerAccountRefreshFamily({
+  id: 'purchase-return',
+  title: 'Purchase Return',
+  mainBook: PURCHASE_RETURN_REFRESH_BOOKS,
+  // PR_DATA also holds purchases (inward books); Purc_Rtn_Ledr takes the outward PURC RETURN books (Ac_Ledr.cs:484).
+  bookFilter: `upper(btrim(coalesce(b."BOOK_INOUT",'')))='O'`,
+  headerTable: 'PR_DATA',
+  // Only these sources derive postings. No stock, tag or DM_DATA row is read or locked.
+  versionTables: ['PR_DATA', 'PR_DETL', 'AC_DATA', 'ROJ_MEL_DATA', 'TAX_DATA'],
+  // Checks against the web return writer's own posting, not yet the desktop builders' layout (plan B42, G45).
+  desktopSource:
+    'the web return writer; not yet the layout of Purc_Rtn_Ledr Ac_Ledr.cs:481-564, Purc_Rtn_Rojmel Ac_Rojmel.cs:763-796, Purc_Rtn_GST Ac_Tax.cs:229-250 (B42)',
+  derive: derivePurchaseReturnPostingsTx,
+  clearingByLeg: true,
+  // Framework locks PR_DATA FOR UPDATE, the row the return's edit and delete lock before rewriting it.
+  lock: async () => {},
+});
+
+registerAccountRefreshFamily({
+  id: 'sales-return',
+  title: 'Sales Return',
+  mainBook: SALE_RETURN_REFRESH_BOOKS,
+  bookFilter: `upper(btrim(coalesce(b."BOOK_INOUT",'')))='I'`,
+  // SL_DATA also holds sales; only the SALES RETURNE books are taken (SaleReturn_Ledr, Ac_Ledr.cs:1324).
+  headerTable: 'SL_DATA',
+  versionTables: ['SL_DATA', 'SL_DETL_RTN', 'SL_DETL', 'AC_DATA', 'ROJ_MEL_DATA', 'TAX_DATA'],
+  // Checks against the web return writer's own posting, not yet the desktop builders' layout (plan B43, G45).
+  desktopSource:
+    'the web return writer; not yet the layout of SaleReturn_Ledr Ac_Ledr.cs:1321-1396, SaleReturn_RojMel Ac_Rojmel.cs:584-616, Sales_Rtn_GST Ac_Tax.cs:179-204 (B43)',
+  derive: deriveSaleReturnPostingsTx,
+  clearingByLeg: true,
+  // Framework locks SL_DATA FOR UPDATE, the row the return's edit and delete lock before rewriting it.
   lock: async () => {},
 });

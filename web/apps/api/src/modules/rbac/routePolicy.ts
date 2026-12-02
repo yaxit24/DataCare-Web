@@ -1,7 +1,7 @@
 import { reportFormForSlug } from '../reports/reportAuthorization.js';
 import { getFormEntry } from './formCatalog.js';
 import { DATA_REFRESH_PRINT_ROUTES } from './routePolicyDataRefresh.js';
-import { WHOLESALE_FORM_ROUTES } from './routePolicyWholesale.js';
+import { EXTRA_FORM_ROUTES } from './routePolicyTables.js';
 import { BACKUP_POLICY } from './routePolicyBackup.js';
 
 export type RouteAction = 'read' | 'create' | 'update' | 'delete' | 'print';
@@ -348,7 +348,7 @@ route('Sales/Approval Return', [
   'DELETE /tour/return/:vchNo',
   'GET /tour/return/:vchNo/print',
 ]);
-for (const [form, paths] of WHOLESALE_FORM_ROUTES) route(form, paths);
+for (const [form, paths] of EXTRA_FORM_ROUTES) route(form, paths);
 route('Sales/VP Parcel', [
   'POST /sales/vp-parcel',
   'GET /sales/vp-parcel/:vchNo',

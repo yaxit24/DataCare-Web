@@ -15,6 +15,20 @@ import {
   tagStockPrintTitle,
   type TagStockPrintKind,
 } from '../modules/reports/tagStockPrint.js';
+import {
+  COUNTER_PRINT_TITLE,
+  buildCounterPrint,
+  counterNameMap,
+  counterPrintHtml,
+  counterPrintTemplate,
+  type CounterPrintRow,
+} from '../modules/reports/tagStockCounterPrint.js';
+import {
+  checksQuerySchema,
+  parseCheckKind,
+  tagStockCheck,
+} from '../modules/reports/tagStockChecks.js';
+import { formatDesktopDate } from '@datacare/core';
 
 /**
  * Report → Tag Stock (desktop RP_TAG, MDI_FORM.cs:8891-8900). The resolver is read-only; the screen, the CSV and
@@ -25,7 +39,10 @@ import {
  *   GET /reports/tag-stock.csv    Print right (the desktop Excel button, RP_TAG.cs:3257-3263)
  *   GET /reports/tag-stock.xlsx   Print right
  *   GET /reports/tag-stock/print  Print right: the Print window (BtnPrint_Click) and, with kind=summ-product or
- *                                 summ-item, the Summ print (BtnSumm_Click), as an HTML page
+ *                                 summ-item, the Summ print (BtnSumm_Click), as an HTML page; kind=counter-summ or
+ *                                 counter is the Counter print (BtnDelete_Click, CntrTagSumRpt / CntrTagStkRpt)
+ *   GET /reports/tag-stock/checks List right: check=zero-tag-id or check=tag-less-twice, the two data checks of the
+ *                                 desktop form's difference panel (RP_TAG.cs:10169, :3154)
  */
 export interface TagStockRouteHelpers {
   prisma: any;
@@ -123,6 +140,32 @@ export function registerTagStockRoutes(app: FastifyInstance, h: TagStockRouteHel
     }
   });
 
+  // The two data checks of the difference panel (RP_TAG.cs:10169-10185 Zero Tag Id, :3154-3262 Tag Less 2 Time).
+  app.get(
+    '/reports/tag-stock/checks',
+    { ...auth, schema: checksQuerySchema } as any,
+    async (req, reply) => {
+      try {
+        const { check, ...rest } = (req.query ?? {}) as Record<string, unknown>;
+        const kind = parseCheckKind(check);
+        const s = scopeOf(req);
+        const { filters } = parseTagStockQuery(rest);
+        return reply.send(
+          await tagStockCheck(
+            prisma,
+            s.tenantId,
+            { CO_CODE: s.coCode, LC_CODE: s.lcCode, CO_YEAR: s.coYear },
+            kind,
+            filters,
+          ),
+        );
+      } catch (error) {
+        if (fail(reply, error)) return reply;
+        throw error;
+      }
+    },
+  );
+
   // DGV_DoubleClick (RP_TAG.cs:8917): the screen that opens the voucher of the row.
   app.get(
     '/reports/tag-stock/zoom',
@@ -134,6 +177,33 @@ export function registerTagStockRoutes(app: FastifyInstance, h: TagStockRouteHel
     if (!guard(req, reply, 'print')) return;
     try {
       const { kind: kindRaw, ...query } = (req.query ?? {}) as Record<string, unknown>;
+      if (kindRaw === 'counter' || kindRaw === 'counter-summ') {
+        // BtnDelete_Click (RP_TAG.cs:3254-3330): the rows of the last mode, grouped by counter, product and item.
+        const summary = kindRaw === 'counter-summ';
+        const s = scopeOf(req);
+        const { tab, filters } = parseTagStockQuery({ ...query, view: 'tag' });
+        const rep = await tagStockReport(
+          prisma,
+          s.tenantId,
+          { CO_CODE: s.coCode, LC_CODE: s.lcCode, CO_YEAR: s.coYear },
+          tab,
+          filters,
+        );
+        const model = buildCounterPrint(
+          rep.rows as unknown as CounterPrintRow[],
+          await counterNameMap(prisma, s.tenantId, s.coCode),
+        );
+        const dated = (iso?: string) => (iso ? formatDesktopDate(iso) : '');
+        return reply.type('text/html; charset=utf-8').send(
+          counterPrintHtml({
+            company: await companyName(req),
+            title: `${COUNTER_PRINT_TITLE}${dated(filters.fromDate)} To ${dated(filters.toDate)}`,
+            template: counterPrintTemplate(summary),
+            summary,
+            model,
+          }),
+        );
+      }
       const kind: TagStockPrintKind =
         kindRaw === 'summ-product' || kindRaw === 'summ-item' ? kindRaw : 'print';
       // Summ prints the stock summary of the same filters, grouped by product or by item (RP_TAG.cs:8847-8851).
