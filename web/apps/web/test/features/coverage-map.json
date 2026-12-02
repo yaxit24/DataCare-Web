@@ -132,6 +132,7 @@
         "web/apps/api/src/modules/sales/saleReturnBill.ts",
         "web/apps/web/components/SaleReturnPrintMenu.tsx",
         "web/apps/api/src/routes/saleReturnVoucher.ts",
+        "web/apps/api/src/modules/sales/saleReturnTax.ts",
         "web/packages/core/src/saleAmount.ts"
       ]
     },

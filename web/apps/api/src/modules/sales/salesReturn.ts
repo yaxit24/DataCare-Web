@@ -28,7 +28,6 @@ import {
 } from './sales.js';
 import { payoutLegs } from '../finance/tender.js';
 import { resolveTaxPolicyTx } from '../shared/taxPolicy.js';
-import { gstTaxRows } from '../shared/taxDataRows.js';
 import { resolveBookAccountTx, resolveBookPolicyTx } from '../shared/bookPolicy.js';
 import { resolveRoundingPolicyTx } from '../shared/roundingPolicyLoader.js';
 import { resolveSettingsBehaviorTx } from '../shared/settingsBehavior.js';
@@ -49,6 +48,7 @@ import {
 } from './saleReturnSaveChecks.js';
 import { savedReturnHeader, savedReturnLine } from './saleReturnReopen.js';
 import { returnSideAmounts } from './saleReturnHeaderAmounts.js';
+import { saleReturnBookTypeTx, saleReturnGstRows } from './saleReturnTax.js';
 
 export interface SaleReturnInput {
   scope: VoucherScope;
@@ -299,6 +299,7 @@ export async function createSaleReturn(
     const mainUser = lifecycle?.mainUser ?? String(input.mainUser ?? '').trim();
     const key = keyOf(input.scope, vchNo);
     const bookPolicy = await resolveBookPolicyTx(tx, input.scope, 'SALES RETURN');
+    const bookType = await saleReturnBookTypeTx(tx, input.scope);
     const roundingPolicy = await resolveRoundingPolicyTx(tx, input.scope);
     const returnRoundingPolicy = salesReturnRoundingPolicy(roundingPolicy);
     const behavior = await resolveSettingsBehaviorTx(tx, input.scope);
@@ -550,7 +551,8 @@ export async function createSaleReturn(
     ledger.push(...refund.legs);
     const roundingResidue = returnRoundingResidue(-totals.roundOff);
     assertVoucherBalanced(ledger, roundingResidue);
-    Object.assign(header, returnSideAmounts(totals, refund, input));
+    const sides = returnSideAmounts(totals, refund, input);
+    Object.assign(header, sides);
     // TR_SALE_RTN.cs:13512-13541: an edit writes one USER_DATA row per changed header column (WP-27 D5).
     if (lifecycle?.persistedHeader)
       await recordFieldChangesTx(tx, tenantId, {
@@ -570,29 +572,22 @@ export async function createSaleReturn(
         after: header,
       });
 
-    const taxBase = {
-      ...key,
-      TRAN_TYPE: 'S',
-      BOOK_NAME: bookPolicy.bookName,
-      VCH_DATE: vchDate,
-      AC_CODE: input.acCode,
-      PARTY_NAME: input.acName ?? null,
-      NET_AMT: totals.taxable,
-      DISC_AMT: totals.discount,
-      TOT_AMT: totals.total,
-      TAX_SIGN: '-',
-      TAX_CODE: taxPolicy.taxCode,
-    };
-    const taxRows: Record<string, unknown>[] =
-      totals.tax !== 0
-        ? gstTaxRows(taxBase, taxPolicy, {
-            interState: taxPolicy.interState,
-            ratePct: input.taxRatePct,
-            igst: totals.igst,
-            sgst: totals.sgst,
-            cgst: totals.cgst,
-          })
-        : [];
+    // B43: Sales_Rtn_GST writes the register only for a tax-invoice book, with the return's own amounts.
+    const taxRows = saleReturnGstRows({
+      bookType,
+      key,
+      bookName: bookPolicy.bookName,
+      vchDate,
+      acCode: input.acCode,
+      acName: input.acName,
+      taxCode: taxPolicy.taxCode,
+      policy: taxPolicy,
+      interState: taxPolicy.interState,
+      ratePct: input.taxRatePct,
+      rtnNet: num(sides.RTN_NET_AMT),
+      rtnTotal: num(sides.RTN_TOT_AMT),
+      tax: { total: totals.tax, igst: totals.igst, sgst: totals.sgst, cgst: totals.cgst },
+    });
     const mainStock = computed.map((line, index) => ({
       ...key,
       SR_NO: index + 1,
@@ -701,7 +696,6 @@ export async function saleForReturn(
 ): Promise<{
   acCode: string;
   acName: string | null;
-  taxRatePct: number;
   interState: boolean;
   billNo: string;
   lines: any[];
@@ -712,7 +706,7 @@ export async function saleForReturn(
     // A return reverses a SALE. A quotation, order or credit-note book shares SL_DATA but is not a source.
     await resolveBookPolicyTx(tx, { ...input.scope, coBook: book }, 'SALES');
     const hdr: any[] = await tx.$queryRawUnsafe(
-      `SELECT "AC_CODE","AC_NAME","TAX_PRC","IGST_TAX","BILL_NO" FROM "SL_DATA"
+      `SELECT "AC_CODE","AC_NAME","IGST_TAX","BILL_NO" FROM "SL_DATA"
         WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4
           AND "CO_BOOK"=$5 AND "VCH_NO"=$6 LIMIT 1`,
       tenantId,
@@ -774,7 +768,8 @@ export async function saleForReturn(
     return {
       acCode: hdr[0].AC_CODE,
       acName: hdr[0].AC_NAME ?? null,
-      taxRatePct: Number(hdr[0].TAX_PRC ?? 3),
+      // B211: the import leaves the voucher's tax as it is (tIsuNo_KeyDown, TR_SALE_RTN.cs:16521-16709 never touches
+      // MSG2_TOTAL row 2), so the bill's own rate is not returned.
       interState: Number(hdr[0].IGST_TAX ?? 0) > 0,
       billNo: hdr[0].BILL_NO ?? formatVoucherNo(input.origVchNo),
       lines: detail,

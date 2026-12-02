@@ -6,11 +6,11 @@ import { materializeVoucherRowsTx, type LedgerLine } from '../posting/posting.js
 import { resolveBookAccountTx, resolveBookPolicyTx } from '../shared/bookPolicy.js';
 import { resolveRoundingPolicyTx } from '../shared/roundingPolicyLoader.js';
 import { buildSaleRojmel, rojmelMetalFor } from '../shared/rojmel.js';
-import { gstTaxRows } from '../shared/taxDataRows.js';
 import { resolveTaxPolicyTx } from '../shared/taxPolicy.js';
 import { configurationDrift, positionalLedgerShape } from '../utilities/accountRefreshEvidence.js';
 import { buildIncomeLegs } from './sales.js';
 import { buildReturnLedger } from './salesReturn.js';
+import { saleReturnGstRows } from './saleReturnTax.js';
 
 type Row = Record<string, any>;
 const text = (v: unknown) => String(v ?? '').trim();
@@ -280,32 +280,22 @@ export async function deriveSaleReturnPostingsTx(
     { taxAc, taxAmount: totals.tax, partyAmount: totals.total },
     false,
   );
-  const taxRows =
-    totals.tax !== 0
-      ? gstTaxRows(
-          {
-            ...key,
-            TRAN_TYPE: 'S',
-            BOOK_NAME: book.bookName,
-            VCH_DATE: h.VCH_DATE,
-            AC_CODE: text(h.AC_CODE),
-            PARTY_NAME: h.AC_NAME ?? null,
-            NET_AMT: totals.taxable,
-            DISC_AMT: totals.discount,
-            TOT_AMT: totals.total,
-            TAX_SIGN: '-',
-            TAX_CODE: taxPolicy.taxCode,
-          },
-          taxPolicy,
-          {
-            interState,
-            ratePct: num(h.TAX_PRC),
-            igst: totals.igst,
-            sgst: totals.sgst,
-            cgst: totals.cgst,
-          },
-        )
-      : [];
+  // B43: Sales_Rtn_GST (Ac_Tax.cs:191-195), the writer's own builder.
+  const taxRows = saleReturnGstRows({
+    bookType: text(b!.BOOK_TYPE).toUpperCase(),
+    key,
+    bookName: book.bookName,
+    vchDate: h.VCH_DATE,
+    acCode: text(h.AC_CODE),
+    acName: h.AC_NAME,
+    taxCode: taxPolicy.taxCode,
+    policy: taxPolicy,
+    interState,
+    ratePct: num(h.TAX_PRC),
+    rtnNet: side.net,
+    rtnTotal: side.total,
+    tax: { total: totals.tax, igst: totals.igst, sgst: totals.sgst, cgst: totals.cgst },
+  });
   const posting: RefreshCandidate = {
     ledger: { table: 'AC_DATA', lines: ledger },
     bookName: book.bookName,

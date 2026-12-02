@@ -245,6 +245,12 @@ databaseDescribe('database-backed sales-family voucher lifecycles', () => {
       CO,
       LC,
     );
+    // The return book is a tax-invoice book, so Sales_Rtn_GST writes the GST register the cases below read
+    // (Ac_Tax.cs:191-195, B43).
+    await owner.$executeRawUnsafe(
+      `UPDATE "BOOK_DATA" SET "BOOK_TYPE"='T' WHERE tenant_id=$1 AND "CO_BOOK"='SRT'`,
+      TENANT,
+    );
     await owner.$executeRawUnsafe(
       `INSERT INTO "BOOK_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","SR_NO","AC_CODE","MAIN_BOOK","BOOK_INOUT")
        VALUES ($1,$2,$3,'SRT',1,'CTRL','SALES RETURNE','I'),

@@ -31,6 +31,7 @@ import { useVoucherZoom } from '../../../../lib/voucherZoom';
 import { DesktopDateInput } from '../../../../components/DesktopDateInput';
 import { useVoucherNumberKeys, VoucherNumberNote } from '../../../../components/VoucherNumberKeys';
 import { SaleReturnPrintMenu } from '../../../../components/SaleReturnPrintMenu';
+import { SaleTaxField, useSaleTax } from '../../../../components/SaleTaxField';
 
 /** TR_SALE_RTN.cs:9969 CLEAR_DATA: `mVchDate.Text = MsSysDate`, the PC's own date (B40). */
 const today = (): string => {
@@ -240,7 +241,7 @@ export default function SaleReturnPage() {
 }
 
 function LegacySaleReturnForm() {
-  const { coYear } = useBusinessScope();
+  const { coYear, lcCode } = useBusinessScope();
   const roundingPolicy = useRoundingPolicy();
   // G11: per-gram labour is on (net + ghat) unless the company sets LBR_WITH_GHT='N' (blank default Y).
   const companySettings = useCompanySettings();
@@ -250,7 +251,6 @@ function LegacySaleReturnForm() {
   const [acCode, setAcCode] = useState('');
   const [acName, setAcName] = useState('');
   const [billNo, setBillNo] = useState('');
-  const [taxRatePct, setTaxRatePct] = useState('3');
   const [discountAmount, setDiscountAmount] = useState('');
   const [interState, setInterState] = useState(false);
   // The original sale's book, chosen from the configured SALES books (G05). It used to be a free-text box
@@ -291,13 +291,16 @@ function LegacySaleReturnForm() {
   // U20: the Print Menu shown after a save, for the voucher just saved.
   const [printMenu, setPrintMenu] = useState<string | null>(null);
   const partyField = useRef<HTMLDivElement>(null);
+  // B211: a new return opens with GST code 10 only on a tax-invoice book, else with no tax (TR_SALE_RTN.cs:10017-10031);
+  // the operator picks a tax by name from the list (:16195-16256). The code travels with the rate (B113).
+  const tax = useSaleTax({ coBook, coYear, lcCode }, !editing, setErr, '/sales-returns/taxes');
 
   /** TR_SALE_RTN CLEAR_DATA (:9955-9990): a blank new voucher dated today; the selected books stay. */
   function resetForm() {
     setAcCode('');
     setAcName('');
     setBillNo('');
-    setTaxRatePct('3');
+    tax.reset();
     setDiscountAmount('');
     setInterState(false);
     setTender({});
@@ -337,7 +340,7 @@ function LegacySaleReturnForm() {
       );
       setAcCode(d.acCode || '');
       setAcName(d.acName || '');
-      setTaxRatePct(String(d.taxRatePct ?? 3));
+      // B211: the import keeps the voucher's tax (tIsuNo_KeyDown, TR_SALE_RTN.cs:16521-16709).
       setInterState(!!d.interState);
       const ls: Line[] = (d.lines || []).map((l: any) => ({
         itCode: l.IT_CODE || 'GOLD',
@@ -386,7 +389,7 @@ function LegacySaleReturnForm() {
       setBillNo(d.origVchNo || '');
       // A free-standing return has no original book; keep the selector's own choice (it is a required select).
       if (d.origBook) setOrigBook(d.origBook);
-      setTaxRatePct(String(d.taxRatePct ?? 3));
+      tax.load({ taxCode: d.taxCode, taxRatePct: d.taxRatePct });
       setInterState(!!d.interState);
       setDiscountAmount(d.discountAmount ? String(d.discountAmount) : '');
       setTender({
@@ -436,7 +439,7 @@ function LegacySaleReturnForm() {
     {
       lineNetTotal: lineNet,
       discountAmount: n(discountAmount),
-      taxRatePct: n(taxRatePct),
+      taxRatePct: n(tax.pct),
       interState,
     },
     roundingPolicy,
@@ -469,7 +472,8 @@ function LegacySaleReturnForm() {
         vchDate,
         origVchNo: billNo || undefined,
         origBook: billNo ? origBook || undefined : undefined,
-        taxRatePct: Number(taxRatePct),
+        taxRatePct: Number(tax.pct || 0),
+        taxCode: tax.code || undefined,
         interState,
         discountAmount: discountAmount ? Number(discountAmount) : undefined,
         cashAmt: Number(tender.cashAmt || 0),
@@ -667,10 +671,7 @@ function LegacySaleReturnForm() {
                 </button>
               </div>
             </div>
-            <div className="field">
-              <label>Tax %</label>
-              <input value={taxRatePct} onChange={(e) => setTaxRatePct(e.target.value)} />
-            </div>
+            <SaleTaxField tax={tax} />
             <div className="field">
               <label>Discount ₹</label>
               <input value={discountAmount} onChange={(e) => setDiscountAmount(e.target.value)} />

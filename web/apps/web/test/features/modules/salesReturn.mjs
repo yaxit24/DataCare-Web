@@ -18,14 +18,16 @@ import { mustSet } from './settingsEffects.mjs';
  */
 
 const BOOK = 'SRT';
-/** Measured on the first run: one saved free-standing return changes exactly these tables. */
+/**
+ * Measured on the first run: one saved free-standing return changes exactly these tables. The provisioned SRT book has
+ * no BOOK_TYPE, so it writes no GST register: Sales_Rtn_GST needs a tax-invoice book (Ac_Tax.cs:191-195, B211/B43).
+ */
 const RETURN_WRITE_SET = [
   'AC_DATA',
   'MAIN_STOCK',
   'ROJ_MEL_DATA',
   'SL_DATA',
   'SL_DETL_RTN',
-  'TAX_DATA',
   'TEMP_BOOK_DATA',
 ];
 const as = (user, slot) => ({
@@ -61,6 +63,17 @@ const LINE_SV = {
   rate: '85.5',
 };
 const EXPECT_R = { metal: 61234, labour: 2375, net: 63609, tax: 1908.27, total: 65517 };
+// Line X, the Win(2) scenario (WIN2-BATCH-3 B211, B214, G202): 1 pc, 2 g at 6,000 with 450 making per gram:
+//   metal round(2 x 6,000) = 12,000 (:4955), making round(2 x 450) = 900 (:4985), net 12,900; with GST 3% on a
+//   tax-invoice book tax round(12,900 x 3%, 2) = 387 (:16402) and total round(13,287, 0) = 13,287 (:16405).
+const LINE_X = {
+  item: ITEMS.gold.code,
+  pcs: '1',
+  gross: '2',
+  net: '2',
+  rate: '6000',
+  making: '450',
+};
 
 const field = (page, label) =>
   page
@@ -82,6 +95,10 @@ async function openReturn(page) {
   for (let i = 0; i < 50 && (await book.inputValue()) !== BOOK; i++) await page.waitForTimeout(100);
   assert.equal(await book.inputValue(), BOOK, 'the provisioned SALES RETURNE book is selected');
   return book;
+}
+/** The totals grid's tax row: a tax picked by name from the TAX_MAST list (TR_SALE_RTN.cs:16195-16256). */
+async function pickTax(page, name) {
+  await page.getByRole('combobox', { name: 'Tax', exact: true }).selectOption({ label: name });
 }
 async function pickParty(page, code) {
   const input = page.getByPlaceholder('search accounts… (F1)').first();
@@ -115,10 +132,12 @@ async function saveReturn(page) {
 async function createReturn(
   ctx,
   page,
-  { party = PARTIES.local.code, lines = [LINE_R], cash } = {},
+  // The provisioned SRT book opens with no tax (B211); these cases take the GST row from the list, as the operator does.
+  { party = PARTIES.local.code, lines = [LINE_R], cash, tax = 'GST 3%' } = {},
 ) {
   await openReturn(page);
   await pickParty(page, party);
+  if (tax) await pickTax(page, tax);
   for (const [i, line] of lines.entries()) {
     if (i) await page.getByRole('button', { name: '+ Add line', exact: true }).click();
     await fillLine(page, i, line);
@@ -229,6 +248,8 @@ export const salesReturn = {
     'web/apps/api/src/modules/sales/saleReturnSaveChecks.ts',
     'web/apps/api/src/modules/sales/saleReturnReopen.ts',
     'web/apps/api/src/routes/saleReturnVoucher.ts',
+    'web/apps/api/src/modules/sales/saleReturnTax.ts',
+    'web/apps/web/components/SaleTaxField.tsx',
     'web/apps/web/lib/saleReturnEdit.ts',
     'web/apps/web/test/features/modules/salesReturn.mjs',
     'web/apps/web/test/features/faults.mjs',
@@ -245,7 +266,7 @@ export const salesReturn = {
       'entry.defaults',
       'T01',
       'read-only',
-      'CurBookHelp("SALES RETURNE"): only Sales Return books; New and Saved modes; tax 3',
+      'CurBookHelp("SALES RETURNE"): only Sales Return books; New and Saved modes; B211: a book that is not a tax invoice opens with no tax (TR_SALE_RTN.cs:10017-10031)',
       async (ctx) => {
         const { page } = await ctx.session();
         const book = await openReturn(page);
@@ -255,12 +276,104 @@ export const salesReturn = {
         assert.deepEqual(offered, ['SRT — Sales Return']);
         await page.getByRole('button', { name: 'New return', exact: true }).waitFor();
         await page.getByRole('button', { name: 'Saved returns', exact: true }).waitFor();
-        assert.equal(await field(page, 'Tax %').inputValue(), '3');
+        await page.waitForTimeout(500);
+        assert.equal(await field(page, 'Tax').inputValue(), '');
+        assert.equal(await field(page, 'Tax %').inputValue(), '0');
         return {
-          observation: `books ${JSON.stringify(offered)}; New/Saved modes; tax 3`,
+          observation: `books ${JSON.stringify(offered)}; New/Saved modes; no tax on the plain book`,
           expected: { offered: ['SRT — Sales Return'] },
         };
       },
+    ),
+
+    C(
+      'tax.plain-book-tax-free',
+      'T02',
+      'mutation',
+      'B211: a book that is not a tax invoice opens with no tax row (CLEAR_DATA presets it only for FormBookType "T", TR_SALE_RTN.cs:10017-10031), so 2 g at 6,000 with 450 making saves 12,900 with no GST, no TAX_DATA and no tax leg',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await openReturn(page);
+        await pickParty(page, PARTIES.local.code);
+        await fillLine(page, 0, LINE_X);
+        const response = await saveReturn(page);
+        assert.equal(response.status(), 201, await response.text());
+        const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+        const [h] = await header(ctx, vchNo);
+        const [register] = await ctx.rows(
+          `SELECT count(*)::int n FROM "TAX_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        const g = await ledger(ctx, vchNo);
+        assert.deepEqual([h.net, h.tax, h.tot, register.n], [12900, 0, 12900, 0]);
+        assert.equal(credit(g, PARTIES.local.code), 12900, 'customer credited 12,900');
+        assert(!g.some((r) => r.ac === 'GST'), `no tax leg: ${JSON.stringify(g)}`);
+        return {
+          observation: `voucher ${vchNo}: net ${h.net}, tax ${h.tax}, total ${h.tot}, ${register.n} TAX_DATA rows`,
+          expected: { net: 12900, tax: 0, total: 12900, taxRows: 0 },
+          database: { header: h, ledger: g },
+          downstream: { customerCredit: credit(g, PARTIES.local.code) },
+        };
+      },
+      { expected: { net: 12900, tax: 0, total: 12900, taxRows: 0 } },
+    ),
+
+    C(
+      'tax.tax-invoice-book-gst',
+      'T02',
+      'mutation',
+      'B211: on a tax-invoice book (BOOK_TYPE T, the desktop Credit Note book) a new return opens with GST code 10 (TR_SALE_RTN.cs:10017-10031) and the same line saves tax 387, total 13,287 and two Sales_Rtn_GST rows carrying RTN_NET_AMT 12,900 and RTN_TOT_AMT 13,287 (Ac_Tax.cs:191-195)',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        const [prior] = await ctx.rows(
+          `SELECT "BOOK_TYPE" t FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}'`,
+        );
+        const bookType = (value) =>
+          ctx.owner.$executeRawUnsafe(
+            `UPDATE "BOOK_DATA" SET "BOOK_TYPE"=$2 WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}'`,
+            TENANT,
+            value,
+          );
+        await bookType('T');
+        try {
+          await openReturn(page);
+          for (let i = 0; i < 50 && (await field(page, 'Tax').inputValue()) !== '10'; i++)
+            await page.waitForTimeout(100);
+          const opened = [
+            await field(page, 'Tax').inputValue(),
+            await field(page, 'Tax %').inputValue(),
+          ];
+          assert.deepEqual(opened, ['10', '3']);
+          await pickParty(page, PARTIES.local.code);
+          await fillLine(page, 0, LINE_X);
+          const response = await saveReturn(page);
+          assert.equal(response.status(), 201, await response.text());
+          const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+          const [h] = await header(ctx, vchNo);
+          const register = await ctx.rows(
+            `SELECT "TAX_TYPE" type,"TAX_AMT"::float amt,"NET_AMT"::float net,"TOT_AMT"::float tot
+               FROM "TAX_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2 ORDER BY "SR_NO"`,
+            vchNo,
+          );
+          assert.deepEqual([h.net, h.tax, h.tot], [12900, 387, 13287]);
+          assert.deepEqual(
+            register.map((r) => [r.type.trim(), r.amt, r.net, r.tot]),
+            [
+              ['SGST', 193.5, 12900, 13287],
+              ['CGST', 193.5, 12900, 13287],
+            ],
+          );
+          return {
+            observation: `opened with tax ${opened.join(' ')}; voucher ${vchNo}: tax ${h.tax}, total ${h.tot}, ${register.length} TAX_DATA rows`,
+            expected: { opened: ['10', '3'], tax: 387, total: 13287, taxRows: 2 },
+            database: { header: h, register },
+            downstream: { gstRegister: register.length },
+          };
+        } finally {
+          await bookType(prior?.t ?? null);
+        }
+      },
+      { expected: { opened: ['10', '3'], tax: 387, total: 13287, taxRows: 2 } },
     ),
 
     C(
@@ -477,6 +590,7 @@ export const salesReturn = {
         await openReturn(page);
         await pickParty(page, PARTIES.interState.code);
         await field(page, 'Inter-state').selectOption({ index: 1 });
+        await pickTax(page, 'GST 3%');
         await fillLine(page, 0, LINE_R);
         const response = await saveReturn(page);
         assert.equal(response.status(), 201, await response.text());
@@ -1401,6 +1515,7 @@ export const salesReturn = {
         try {
           await openReturn(page);
           await pickParty(page, PARTIES.local.code);
+          await pickTax(page, 'GST 3%');
           await fillLine(page, 0, LINE_R);
           const row = grid(page).locator('tbody tr').first();
           await page.waitForTimeout(500);
