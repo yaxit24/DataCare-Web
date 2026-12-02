@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { fiscalYearStart } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
+import { partyCases } from './wholesaleSaleParty.mjs';
 
 /**
  * Feature: Transaction → Wh Sales (desktop TR_WH_SALE on a WH SALES book, web /txn/wholesale-sale).
@@ -934,6 +935,7 @@ export const wholesaleSale = {
     'web/apps/web/lib/wholesaleVoucher.ts',
     'web/apps/api/src/modules/sales/rateCut.ts',
     'web/apps/web/test/features/modules/wholesaleSale.mjs',
+    'web/apps/web/test/features/modules/wholesaleSaleParty.mjs',
   ],
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: {
@@ -2805,5 +2807,6 @@ export const wholesaleSale = {
       },
     ),
     ...linkCases,
+    ...partyCases({ C, open, pick, value }),
   ],
 };

@@ -14,6 +14,7 @@ import {
   fineRateCaption,
   formatKasar,
   isActiveLine,
+  isWalkInParty,
   lineFromTag,
   lineWithItem,
   money,
@@ -280,6 +281,19 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
   });
   // TR_WH_SALE.cs:12176: the form opens with the cursor in Voucher No.
   const voucherNoRef = useRef<HTMLInputElement>(null);
+  /**
+   * TR_WH_SALE.cs:14691-14703 (tAcCode_KeyDown) and :15823-15833 (tAcName_KeyDown): from the party, and from its name,
+   * the cursor goes to the grid, row 1, the first cell: the TagNo of issue line 1 (U221).
+   */
+  const issueTable = useRef<HTMLTableElement>(null);
+  const focusIssueLine = () => {
+    const cell =
+      issueTable.current?.querySelector<HTMLInputElement>(
+        'input[aria-label="TagNo Issue line 1"]',
+      ) ?? issueTable.current?.querySelector<HTMLInputElement>('tbody tr input:not([readonly])');
+    cell?.focus();
+    cell?.select();
+  };
   useEffect(() => {
     const active = document.activeElement;
     if (!active || active === document.body || active.closest('nav, aside'))
@@ -729,6 +743,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
       <>
         <div style={{ overflowX: 'auto', paddingBottom: 180, marginBottom: -172 }}>
           <table
+            ref={side === 'issue' ? issueTable : undefined}
             className="grid"
             aria-label={side === 'issue' ? 'Issue lines' : 'Receive lines'}
             onKeyDown={side === 'issue' ? issueKeys : receiveKeys}
@@ -972,10 +987,14 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
           <div className="field" style={{ flex: 2 }}>
             <label>Party</label>
             <LookupPicker
+              id={id('party')}
               entity="accounts"
               value={h.acCode}
               onChange={(value) => setHeader('acCode', value)}
-              onPick={(row) =>
+              // The pick moves the cursor itself (below): the next box in the page is the party name, which the
+              // desktop enters only for the walk-in party (U221).
+              advanceOnPick={false}
+              onPick={(row) => {
                 // Choosing the party fills its name and mobile (TR_WH_SALE.cs:14621-14623).
                 setVoucher((v) => ({
                   ...v,
@@ -985,8 +1004,15 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
                     acName: String(row.name ?? ''),
                     mobile: String(row.AC_MOBILE ?? '').trim() || v.header.mobile,
                   },
-                }))
-              }
+                }));
+                // TR_WH_SALE.cs:14683-14703: the walk-in party goes to its name box, any other to the grid. Only
+                // while the cursor is still in this box: a pick that lands after an awaited lookup must not pull
+                // the cursor back from where the operator went.
+                if (document.activeElement?.id !== id('party')) return;
+                if (isWalkInParty(String(row.code ?? '')))
+                  document.getElementById(id('party-name'))?.focus();
+                else focusIssueLine();
+              }}
               placeholder="search accounts… (F1)"
               ariaLabel="Party"
             />
@@ -997,6 +1023,14 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
               id={id('party-name')}
               value={h.acName}
               onChange={(event) => setHeader('acName', event.target.value)}
+              onKeyDown={(event) => {
+                // tAcName_KeyDown (TR_WH_SALE.cs:15802-15833): Enter goes to the grid, row 1, TagNo. The desktop
+                // first asks "Creat New Addres ?" and opens its address panel on Yes; the web's address lines are
+                // always on the form (desktop-adaptations.md).
+                if (event.key !== 'Enter') return;
+                event.preventDefault();
+                focusIssueLine();
+              }}
             />
           </div>
           <div className="field">

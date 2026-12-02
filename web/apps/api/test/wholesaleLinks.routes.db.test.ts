@@ -19,6 +19,10 @@ import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
  *   desktop text (:17703); the sale consumes the quotation's rows (:13360-13365).
  * - U14: F1 on West % saves TOUCH_MAST (AC_TOUCH = the line touch, AC_WEST = typed) and says "Touch Update..."
  *   (:10364, :10382); a second F1 on Lbr Rate changes only AC_LBR_RATE (:10379).
+ * - WP-T4F (B129): the approval statements name book '018' (:13343, :13573) and the "Q" help book '434' (:17440); a
+ *   web company numbers its own books, so both rules are held by what the book is (APR ISU, WH QUOT). A bill with no
+ *   date takes the shop's day (MsSysDate = Now, MS_OPNCOMP.cs:1366). Tour Sale keeps out of these statements:
+ *   tourSaleLinks.routes.db.test.ts.
  */
 const enabled = process.env.RUN_DB_INTEGRITY_TESTS === '1';
 const tenantId = 'wh-links-db';
@@ -367,6 +371,142 @@ const DAY = `${startYear}-06-15`;
         voucherNo(saved),
       ),
     ).toEqual({ n: 1 });
+  });
+
+  it('B129: an approval line is billed and given back on its own book, whichever Approval Issue book it is', async () => {
+    // TR_WH_SALE.cs:13343 and :13573 add `AND APR_DETL.CO_BOOK = '018'` to the APR_DETL update: the standard template's
+    // one Approval Issue book (MAIN_BOOK 'APR ISU'), so a line of another book is never touched. A web company numbers
+    // its own books (TUR here, desktop-adaptations.md "Wh Sales approval and quotation books"; the engineering
+    // standards forbid literal book codes), so the rule names the book by what it is: the line's own Approval Issue
+    // book, matched on year, book, number and line. A second Approval Issue book (TU2) holds the same voucher number
+    // and line: billing the TU2 line leaves the TUR line (billed 'Y' elsewhere) as it was, on save and on delete.
+    await exec(
+      `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","BOOK_SNAME","MAIN_BOOK","BOOK_INOUT",
+         "ITM_TYPE","BOOK_TBL_NAME")
+       SELECT tenant_id,"CO_CODE","LC_CODE",'TU2','Approval Issue 2',"BOOK_SNAME","MAIN_BOOK","BOOK_INOUT","ITM_TYPE",
+              "BOOK_TBL_NAME"
+         FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='TUR'`,
+      tenantId,
+    );
+    const approvalLine = (book: string, tagNo: string, srno: number, billed: string) =>
+      exec(
+        `INSERT INTO "APR_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","OLD_SRNO",
+           "VCH_DATE","AC_CODE","IT_CODE","TAG_NO","VCH_SRNO","ITM_PCS","ITM_GWT","ITM_NWT","ITM_TOUCH","ITM_FINE",
+           "TBL_CODE","ISU_REC","IT_TYPE")
+         VALUES ($1,'01','01',$2,$3,'00009',1,1,$4::date,'WHCUST','LR916',$5,$6,1,10,10,91.6,9.16,
+                 '001',$7,'G')`,
+        tenantId,
+        YEAR,
+        book,
+        DAY,
+        tagNo,
+        srno,
+        billed,
+      );
+    await tag('TUR00009', 2601);
+    await tag('TU200009', 2602);
+    await approvalLine('TUR', 'TUR00009', 2601, 'Y');
+    await approvalLine('TU2', 'TU200009', 2602, 'N');
+    const billed = async () =>
+      (
+        (await owner.$queryRawUnsafe(
+          `SELECT "CO_BOOK","ISU_REC" FROM "APR_DETL" WHERE tenant_id=$1 AND "VCH_NO"='00009' ORDER BY "CO_BOOK"`,
+          tenantId,
+        )) as Array<{ CO_BOOK: string; ISU_REC: string }>
+      ).map((row) => `${row.CO_BOOK}:${row.ISU_REC}`);
+    expect(await billed()).toEqual(['TU2:N', 'TUR:Y']);
+    const saved = await call(
+      'POST',
+      '/wholesale-sales',
+      sale([
+        {
+          tagNo: 'TU200009',
+          vchSrno: 2602,
+          isuRef: { yrcd: YEAR, dbcd: 'TU2', no: '00009', srno: 1 },
+        },
+      ]),
+    );
+    expect(saved.statusCode, saved.body).toBe(201);
+    expect(await billed()).toEqual(['TU2:Y', 'TUR:Y']);
+    await remove(voucherNo(saved));
+    expect(await billed()).toEqual(['TU2:N', 'TUR:Y']);
+  });
+
+  it('B129: the Q help lists Wh Quotation books only (the desktop reads book 434)', async () => {
+    // TR_WH_SALE.cs:17436-17441: `RATE_CUT_DATA ... AND A.CO_BOOK = '434'`, the one Wh Quotation book (MAIN_BOOK
+    // 'WH QUOT'; WHQ in a web company). A Wh Sales voucher of the same location and year is never listed, nor can it
+    // be imported as a quotation.
+    await tag('QLS00001', 3501);
+    const sold = await call('POST', '/wholesale-sales', sale([{ tagNo: 'QLS00001' }]));
+    expect(sold.statusCode, sold.body).toBe(201);
+    const quote = await call('POST', '/wholesale-quotations', {
+      coBook: 'WHQ',
+      vchDate: DAY,
+      acCode: 'WHCUST',
+      itType: 'G',
+      vchDesc: 'Listed',
+      lines: [{ itCode: 'LR916', grossWt: 10, touch: 91.6 }],
+      fineRate: 6500,
+      settleCrFine: 9.16,
+    });
+    expect(quote.statusCode, quote.body).toBe(201);
+    const list = await call('GET', '/wholesale-sales/help/quotations');
+    expect(list.statusCode, list.body).toBe(200);
+    expect(list.json()).toEqual([
+      expect.objectContaining({ vchNo: voucherNo(quote), book: 'WHQ', vchDesc: 'Listed' }),
+    ]);
+    const notQuotation = await call(
+      'GET',
+      `/wholesale-sales/quotation-import?qtBook=WHS&qtNo=${voucherNo(sold)}`,
+    );
+    expect(notQuotation.statusCode, notQuotation.body).toBe(400);
+    expect(notQuotation.json().message).toMatch(/use the wholesale sale workflow/);
+    await remove(voucherNo(sold));
+  });
+
+  it('B129: a bill with no date takes the shop day in the business time zone, not the server day', async () => {
+    // MsSysDate = Now (MS_OPNCOMP.cs:1366) is the voucher date of a new Wh Sales bill. The server runs in UTC, so the
+    // shop's day is read in BUSINESS_TIME_ZONE (WP-X3). Of Kiritimati (UTC+14) and Pago Pago (UTC-11) one is always
+    // on another calendar day than UTC; that zone is the shop's here, and its day (worked out below with Intl, not
+    // with the writer's clock) is what the voucher must carry.
+    const dayIn = (zone: string) =>
+      new Intl.DateTimeFormat('en-CA', {
+        timeZone: zone,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).format(new Date());
+    const utcDay = new Date().toISOString().slice(0, 10);
+    const inYear = (day: string) => day >= `${startYear}-04-01` && day <= `${startYear + 1}-03-31`;
+    const zone = ['Pacific/Kiritimati', 'Pacific/Pago_Pago'].find(
+      (z) => dayIn(z) !== utcDay && inYear(dayIn(z)),
+    );
+    // Only in the hours around 1 April does the other day fall outside the session's year: nothing to compare then.
+    if (!zone) return;
+    const wanted = dayIn(zone);
+    await tag('DAT00001', 3801);
+    const previous = process.env.BUSINESS_TIME_ZONE;
+    process.env.BUSINESS_TIME_ZONE = zone;
+    const saved = await (async () => {
+      try {
+        return await call('POST', '/wholesale-sales', {
+          ...sale([{ tagNo: 'DAT00001' }]),
+          vchDate: undefined,
+        });
+      } finally {
+        if (previous === undefined) delete process.env.BUSINESS_TIME_ZONE;
+        else process.env.BUSINESS_TIME_ZONE = previous;
+      }
+    })();
+    expect(saved.statusCode, saved.body).toBe(201);
+    expect(
+      await one(
+        `SELECT left("VCH_DATE"::text,10) AS day FROM "RATE_CUT_DATA"
+          WHERE tenant_id=$1 AND "CO_BOOK"='WHS' AND "VCH_NO"=$2`,
+        voucherNo(saved),
+      ),
+    ).toEqual({ day: wanted });
+    await remove(voucherNo(saved));
   });
 
   it('U14: F1 on West % and Lbr Rate saves the party-item touch master', async () => {

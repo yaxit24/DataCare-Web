@@ -47,6 +47,17 @@ const keyParams = (tenantId: string, key: WholesaleLinkKey) => [
   key.CO_BOOK,
   key.VCH_NO,
 ];
+/**
+ * Which workflows run the link statements below: the Wh Sales bill (book guard `wholesale-sale`) and no other.
+ * TR_WH_SALE writes them on save (:13341-13346) and on delete (:13571-13577). Tour Sales has statements of its own
+ * (TR_TOUR_SALE.cs:11242-11249, :11381-11390: `BAR_DETL.EMP_ISU` and the `APR_DETL` rows of BOOK_NAME 'EMP ISU') and
+ * never touches `BAR_DETL.APR_ISU` or an Approval Issue line. The Rate Cut menu opens the same TR_WH_SALE form
+ * (MDI_FORM.cs:8113-8116), but its web screen has no order or approval import, so a rate cut names no source; a
+ * quotation document moves nothing. WP-T4 (#360) ran the statements for every non-bullion book, so a Tour Sale billed
+ * an approval and its delete marked its tags out on approval (B129).
+ */
+export const runsWholesaleLinks = (bookGuard: string | undefined): boolean =>
+  bookGuard === 'wholesale-sale';
 /** The voucher's own RATE_CUT_ISU rows, aliased `r`, for the UPDATE ... FROM statements below. */
 const OWN_LINES = `r.tenant_id=$1 AND r."CO_CODE"=$2 AND r."LC_CODE"=$3 AND r."CO_YEAR"=$4
   AND r."CO_BOOK"=$5 AND r."VCH_NO"=$6`;
@@ -54,8 +65,13 @@ const OWN_LINES = `r.tenant_id=$1 AND r."CO_CODE"=$2 AND r."LC_CODE"=$3 AND r."C
 const ORDER_JOIN = `o.tenant_id=r.tenant_id AND o."CO_CODE"=r."CO_CODE" AND o."VCH_NO"=r."ISU_NO"
   AND o."CO_YEAR"=r."ISU_YRCD" AND o."CO_BOOK"=r."ISU_DBCD" AND o."OLD_SRNO"=r."ISU_SRNO"`;
 /**
- * APR_DETL joined to an issued line's source (TR_WH_SALE.cs:13343). The desktop names the approval book by its
- * number ('018'); the web takes every APR ISU book, as the IsuNo help lists them (:16224 `D.MAIN_BOOK = 'APR ISU'`).
+ * APR_DETL joined to an issued line's source (TR_WH_SALE.cs:13343). The desktop adds `APR_DETL.CO_BOOK = '018'`, the
+ * standard template's one Approval Issue book, so no other book's row is touched; the IsuNo help itself lists every
+ * `D.MAIN_BOOK = 'APR ISU'` book (:16224). A web company numbers its own books (`seedCompany.ts`: TUR) and the
+ * engineering standards forbid literal book codes, so the web names the book by what it is: the row must be of the
+ * line's own book, which must be an Approval Issue book (`MAIN_BOOK = 'APR ISU'`). The one difference — a second
+ * Approval Issue book is billed too, where the desktop leaves its lines open to be billed again — is recorded in
+ * desktop-adaptations.md ("Wh Sales approval and quotation books").
  */
 const APPROVAL_JOIN = `p.tenant_id=r.tenant_id AND p."CO_CODE"=r."CO_CODE" AND p."LC_CODE"=r."LC_CODE"
   AND p."CO_YEAR"=r."ISU_YRCD" AND p."CO_BOOK"=r."ISU_DBCD" AND p."VCH_NO"=r."ISU_NO"
@@ -466,7 +482,10 @@ export interface WholesaleQuotationHelpRow {
 
 /**
  * BtnQtion_Click (TR_WH_SALE.cs:17440): the quotations of the session's location and year, ordered by number. The
- * desktop reads book '434'; the web reads every WH QUOT book.
+ * desktop reads `CO_BOOK = '434'`, the standard template's one Wh Quotation book. A web company numbers its own books
+ * (`seedCompany.ts`: WHQ) and the engineering standards forbid literal book codes, so the web reads the books that are
+ * Wh Quotation books (`MAIN_BOOK = 'WH QUOT'`): a Wh Sales or Rate Cut voucher is never listed, nor importable.
+ * desktop-adaptations.md, "Wh Sales approval and quotation books".
  */
 export async function wholesaleQuotationHelp(
   prisma: any,

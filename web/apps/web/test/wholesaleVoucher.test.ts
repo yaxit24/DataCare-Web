@@ -12,6 +12,7 @@ import {
   fineRateCaption,
   formatKasar,
   isActiveLine,
+  isWalkInParty,
   lineFromTag,
   lineWithItem,
   linePayload,
@@ -545,5 +546,23 @@ describe('WP-30: fine kasar and the item-detail rows', () => {
       netAmt: '763',
     });
     expect(detailFromSaved({}).pcs).toBe('');
+  });
+});
+
+describe('U221: the walk-in party is the one Enter on Party sends to the name box', () => {
+  // TR_WH_SALE.cs:14683-14686: `tAcCode.Text = "00045"` goes to tAcName; any other party goes to the grid (:14687-14703).
+  it('is the desktop account 00045 or the provisioned WALKIN, whatever its case or padding', () => {
+    expect(isWalkInParty('00045')).toBe(true);
+    expect(isWalkInParty(' 00045 ')).toBe(true);
+    expect(isWalkInParty('WALKIN')).toBe(true);
+    expect(isWalkInParty('walkin')).toBe(true);
+  });
+
+  it('is no other party — not a named customer, not the cash purchase party 00050, not a blank', () => {
+    expect(isWalkInParty('100206')).toBe(false);
+    expect(isWalkInParty('00050')).toBe(false);
+    expect(isWalkInParty('WALKIN2')).toBe(false);
+    expect(isWalkInParty('')).toBe(false);
+    expect(isWalkInParty('   ')).toBe(false);
   });
 });
