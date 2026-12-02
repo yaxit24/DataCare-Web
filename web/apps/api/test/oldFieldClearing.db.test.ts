@@ -157,7 +157,7 @@ d('Old Field clearing dates, filled with undo', () => {
       [T, CO, '02', YEAR],
       [T, CO, LC, `${y - 1}-${y}`],
       [OTHER, CO, LC, YEAR],
-    ])
+    ] as [string, string, string, string][])
       await exec(
         tenant,
         `INSERT INTO "CASH_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","VCH_DATE","CLR_DATE","REC_AMT")
