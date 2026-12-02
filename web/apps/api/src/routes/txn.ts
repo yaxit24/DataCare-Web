@@ -227,6 +227,7 @@ import {
   tagOpeningSetDefaultLabelFile,
   tagOpeningSetup,
 } from '../modules/stock/tagOpeningPrint.js';
+import { registerTagOpeningRoutes } from './tagOpening.js';
 import { registerVoucherNavigationRoutes } from './voucherNavigation.js';
 import { getContra } from '../modules/finance/contra.js';
 import { registerContraRoutes } from './contra.js';
@@ -1107,6 +1108,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
   registerCrmRoutes(app, extraRouteHelpers);
   registerCashBankGridRoutes(app, { ...extraRouteHelpers, documentScope });
   registerLoanInterestRoutes(app, extraRouteHelpers);
+  registerTagOpeningRoutes(app, extraRouteHelpers);
   registerVoucherNavigationRoutes(app, extraRouteHelpers);
   registerPartyOpeningRoutes(app, extraRouteHelpers, formMutationCapabilities);
   registerFineJvRoutes(app, extraRouteHelpers);
@@ -4782,6 +4784,9 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
     mainUser: sess(req).sub,
     vchDate: b.vchDate,
     stockItCode: b.stockItCode,
+    requestedVchNo: b.vchNo == null ? undefined : String(b.vchNo),
+    empCode: b.empCode,
+    vchDesc: b.vchDesc,
     lotNo: b.lotNo,
     lotTouch: b.lotTouch,
     lotWestPrc: b.lotWestPrc,

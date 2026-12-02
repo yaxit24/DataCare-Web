@@ -649,6 +649,40 @@ entry on a T book while the bill has a tax. The deliberate differences:
   Section9, Section7). A NULL tag groups with a blank tag and prints a blank Tag No (verify: K04). Weights print 3
   places, pieces 0 and money 2 (D19): the templates carry no number format the extraction can read, so the printed
   decimals stay open as G61 until a desktop run (K04).
+
+## Tag Opening and Only Tag Entry (WP-M2)
+
+- **Removing a tag row.** The desktop's Ctrl+D removes a grid row at once: it checks the tag was not issued by another
+  voucher ("You Cant Delete This Tag Because Tag Use in Book = … And VchNo = … Transection....") and writes that row's
+  DELETE_DATA immediately, before the voucher is saved (`TR_TAG_OPBL.cs:7675-7703`). The web removes the row in the
+  grid and does both inside the save that drops it, in the same transaction, so an unsaved removal leaves no audit row.
+- **Stock item header.** tItName, nPcs, nitGwt and nItNwt sit beside the stock item code on the desktop
+  (`TR_TAG_OPBL.cs:12418-12432`); the web shows them as one line under the code.
+- **Stone grid.** MSG_IDTL is shown for the current tag row (the row whose cell last had focus), as the desktop shows
+  the stones of the current row. Its arithmetic is the desktop's CommPassTotal_Idtl (`TR_TAG_OPBL.cs:4704-4957`,
+  `@datacare/core` `tagStoneRow` / `tagStoneTotals`), run when a stone cell is left, after a stone row is removed and
+  when the tag's LsWt or KrOthWt is left; the COL_MAST TAG_IDTL rows decide its column-dependent branches as on the
+  desktop. One deliberate difference: the registration-only branches (MotiPs / MotiWt for DM119NEDG, `:4711-4721`;
+  VK289NEPH, `:4839-4842`) are not ported.
+- **Auto save / row print.** With TAG_VCH_AUTO_SAVE the desktop's TempSave keeps a temporary copy of the voucher after
+  each row (`TR_TAG_OPBL.cs:9108-9111`); the web saves the voucher itself (a saved voucher is the web's recovery copy),
+  and TAG_AUTO_PRINT prints that row's label from the saved voucher.
+- **Removing a saved tag row** asks the desktop's question and checks the tag at once, as Ctrl+D does; only its
+  DELETE_DATA row waits for the save (see above).
+- **Tag numbers.** A blank tag number gets the desktop's PR_CODE + TAG_TYPE + location + five-digit product/type
+  serial (`TR_TAG_OPBL.cs:9696-9785`), with TAG_SRNO, PR_CODE, TAG_TYPE and RATE_TYPE saved (`:11066-11070`). The
+  setting variants (MsNewTagNo, MsTagRpt, MsRendomTag, MsVbImport, MsLastYearTagSires) are not ported, and a company of
+  a type other than blank or P reads the last serial from BAR_DETL instead of the desktop's SRNO_MAST rows
+  (`:9690-9693`), because the web keeps one SRNO_MAST counter row per location. The tag id (VCH_SRNO) is that counter.
+  A number another tag already uses is skipped.
+- **Typed voucher number.** A new voucher is saved under the number typed in Vch No, refused when shorter than two
+  characters, and moved to the next number with the desktop's message when another voucher has it
+  (`TR_TAG_OPBL.cs:10748-10753`, `:10823-10835`, `:10887`). Only digits name a voucher on the web; other text takes the
+  next number.
+- **Row label print without auto save.** TagLastRowPrint copies the row from BAR_DETL (`TR_TAG_OPBL.cs:9189-9190`),
+  so on the desktop it prints only a row that is already saved. The web does the same: with TAG_AUTO_PRINT on and
+  TAG_VCH_AUTO_SAVE off, Enter on the last cell prints the row of an opened voucher and nothing for a new one.
+
 ## Sales Return header and print (WP-T2)
 
 - **Print Menu.** After a save the desktop clears the form and opens `MS_PRINT` (Original, Duplicate, Triplicate;

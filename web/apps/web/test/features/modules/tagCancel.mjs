@@ -1497,5 +1497,36 @@ export const tagCancel = {
         };
       },
     ),
+    C(
+      'wpm2.stone-row-removed-message',
+      'T05',
+      'read-only',
+      'TR_TAG_CAN.cs:2014: removing a stone row from the stone grid answers "Record is Deleted...."',
+      async (ctx) => {
+        const t = await seedTag(ctx, { component: true });
+        const page = await open(ctx);
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await pickTag(page, 1, t.tag);
+        // Clearing the row's cells is an edit, not a removal: no message (TR_TAG_CAN.cs:1996-2018).
+        for (const label of [
+          'Pcs row 1',
+          'Weight row 1',
+          'KrWt row 1',
+          'ItAmt row 1',
+          'NetAmt row 1',
+        ]) {
+          const box = page.getByLabel(label, { exact: true });
+          if (await box.count()) await box.first().fill('');
+        }
+        await page.waitForTimeout(300);
+        assert.equal(await page.getByText('Record is Deleted....', { exact: true }).count(), 0);
+        await page.getByRole('button', { name: 'Remove stone row 1', exact: true }).click();
+        await page.getByText('Record is Deleted....', { exact: true }).first().waitFor();
+        return {
+          observation: 'the stone row went and the desktop text showed',
+          expected: 'Record is Deleted....',
+        };
+      },
+    ),
   ],
 };

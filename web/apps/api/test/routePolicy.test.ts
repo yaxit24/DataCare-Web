@@ -212,9 +212,10 @@ describe('route policy registry', () => {
     // WP-R1 (G56) adds the Tag Stock data checks (GET /reports/tag-stock/checks): 870.
     // WP-C3 (B12) adds the Data Backup restore's file check, POST /backup/restore/preview; the restore route
     // itself moves from routes/txn.ts to routes/backupRestore.ts: 870 + 1 = 871.
-    // WP-R2 (G54) adds the Sales Report and Order Report PDF prints: 873.
-    expect(routes).toHaveLength(873);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(873);
+    // WP-M2 adds GET /stock/tag-opening/items and /:vchNo/tag-use (TR_TAG_OPBL.cs:12418, :7675): 873.
+    // WP-R2 (G54) adds the Sales Report and Order Report PDF prints: 875.
+    expect(routes).toHaveLength(875);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(875);
 
     const policies = routes.map((route) => ({
       ...route,

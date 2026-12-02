@@ -58,6 +58,18 @@ type FamilyCase = {
     view: any,
   ) => Promise<void>;
   expectedDeleteRows: number;
+  /**
+   * The edit the consumption check refuses. Tag Opening's save does not check a kept tag (TR_TAG_OPBL.cs:10724-10870,
+   * B18); only removing the row of a consumed tag is refused (Ctrl+D, :7675-7682), so its refused edit drops the tag.
+   * Loose families refuse the plain edit.
+   */
+  consumedEdit?: (
+    runtime: PrismaClient,
+    scope: VoucherScope,
+    voucherNo: string,
+    date: string,
+    version: string,
+  ) => Promise<unknown>;
 };
 
 const cases: FamilyCase[] = [
@@ -118,6 +130,19 @@ const cases: FamilyCase[] = [
         expectedVersion: version,
       }),
     expectedEditedItem: 'GOLD2',
+    consumedEdit: (runtime, scope, voucherNo, date, version) =>
+      editTagOpening(
+        runtime,
+        {
+          scope,
+          vchDate: date,
+          lines: [
+            { tagNo: 'OPEN-TAG-2', itCode: 'GOLD2', pcs: 1, grossWt: 5, netWt: 5, tblCode: '001' },
+          ],
+        },
+        voucherNo,
+        version,
+      ),
     seedConsumption: async (owner, scope, _voucherNo, view) => {
       const line = view.lines[0]!;
       await owner.$executeRawUnsafe(
@@ -511,7 +536,13 @@ databaseDescribe('database-backed tag/stock voucher lifecycle', () => {
       await row.seedConsumption(owner, scope, voucherNo, edited);
       const beforeConsumedEdit = await row.get(runtime, scope, voucherNo);
       await expect(
-        row.edit(runtime, scope, voucherNo, '2024-04-12', String(beforeConsumedEdit.version)),
+        (row.consumedEdit ?? row.edit)(
+          runtime,
+          scope,
+          voucherNo,
+          '2024-04-12',
+          String(beforeConsumedEdit.version),
+        ),
       ).rejects.toBeInstanceOf(StockVoucherValidationError);
       expect(await row.get(runtime, scope, voucherNo)).toEqual(beforeConsumedEdit);
       expect(await state(row, voucherNo)).toMatchObject({
