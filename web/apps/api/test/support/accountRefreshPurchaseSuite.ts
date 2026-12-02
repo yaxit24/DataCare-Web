@@ -277,6 +277,26 @@ export function purchaseRefreshSuite(tenant: string) {
       await apply(OP, p.previewHash);
       expect(await allPostings()).toEqual(before);
     });
+    it('takes a request-typed tax account from the stored tax leg, never from a guess (Ac_Ledr.cs:426)', async () => {
+      // TAX_MAST names no TAX_AC, so the writer posts the request's account.
+      await exec(`UPDATE "TAX_MAST" SET "TAX_AC"=NULL WHERE tenant_id=$1 AND "TAX_CODE"='10'`);
+      await save({ taxAc: 'CUSTAX' });
+      const [leg] = await query(
+        `SELECT btrim("AC_CODE") ac FROM "AC_DATA" WHERE tenant_id=$1 AND right("LEDR_KEY",2)='06'`,
+      );
+      expect(leg.ac).toBe('CUSTAX');
+      expect((await first()).status).toBe('match');
+      // With every posting gone nothing names the account: unverified, and Apply rebuilds nothing.
+      for (const table of ['AC_DATA', 'ROJ_MEL_DATA', 'TAX_DATA'])
+        await exec(`DELETE FROM "${table}" WHERE tenant_id=$1`);
+      const v = await first();
+      expect(v.status).toBe('unverified');
+      expect(v.reason).toContain('request-typed');
+      const p = await previewRepair(runtime, OP, scope, OPERATOR);
+      expect(p.diffs).toEqual([]);
+      await apply(OP, p.previewHash);
+      expect(await allPostings()).toEqual([]);
+    });
     it('rolls every voucher back when the apply fails on the second voucher', async () => {
       const v1 = await save();
       const v2 = await save({ cashAmt: 10 });

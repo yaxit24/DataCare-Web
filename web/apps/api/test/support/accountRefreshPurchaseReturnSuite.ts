@@ -64,13 +64,14 @@ export function purchaseReturnRefreshSuite(tenant: string) {
          VALUES ($1,'01','G','Gold','G','G01'),($1,'01','S','Silver','S','S01')`,
       );
       // PRT: a tax-invoice return book; PRN: a return book that is not (BOOK_TYPE blank, as company setup seeds it).
+      // Both post per item group (ITM_TYPE 'A'), the only branch of Purc_Rtn_Ledr the web writer posts (:518).
       for (const [code, type] of [
         ['PRT', 'T'],
         ['PRN', ''],
       ]) {
         await exec(
-          `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","BOOK_SNAME","MAIN_BOOK","BOOK_INOUT","CUR_USE","BOOK_TBL_NAME","BOOK_TYPE")
-           VALUES ($1,'01','01',$2,'Purchase Return',$2,'PURC RETURN','O','Y','PR_DATA',$3)`,
+          `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","BOOK_SNAME","MAIN_BOOK","BOOK_INOUT","CUR_USE","BOOK_TBL_NAME","BOOK_TYPE","ITM_TYPE")
+           VALUES ($1,'01','01',$2,'Purchase Return',$2,'PURC RETURN','O','Y','PR_DATA',$3,'A')`,
           code,
           type,
         );
@@ -231,6 +232,11 @@ export function purchaseReturnRefreshSuite(tenant: string) {
       ['missing item', `DELETE FROM "ITEM_MAST" WHERE tenant_id=$1`, 'item'],
       ['stored totals', `UPDATE "PR_DATA" SET "CGST_TAX"=99 WHERE tenant_id=$1`, 'stored totals'],
       ['rate unfixed', `UPDATE "PR_DATA" SET "RATE_UNFIX"='Y' WHERE tenant_id=$1`, 'RATE_UNFIX'],
+      [
+        "a book that is not ITM_TYPE 'A' (Purc_Rtn_Ledr posts slot 1)",
+        `UPDATE "BOOK_DATA" SET "ITM_TYPE"='G' WHERE tenant_id=$1`,
+        "ITM_TYPE is not 'A'",
+      ],
       ['hallmark amount', `UPDATE "PR_DATA" SET "HM_AMT"=10 WHERE tenant_id=$1`, 'hallmark'],
       [
         'desktop leg keys (Purc_Rtn_Ledr 01)',

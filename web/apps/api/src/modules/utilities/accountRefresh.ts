@@ -923,8 +923,9 @@ registerAccountRefreshFamily({
   headerTable: 'PR_DATA',
   // Only these sources derive postings. No stock, tag or DM_DATA row is read or locked.
   versionTables: ['PR_DATA', 'PR_DETL', 'AC_DATA', 'ROJ_MEL_DATA', 'TAX_DATA'],
+  // Checks against the web return writer's own posting, not yet the desktop builders' layout (plan B42, G45).
   desktopSource:
-    'Ac_Ledr.cs:481-564 Purc_Rtn_Ledr; Ac_Rojmel.cs:763-796 Purc_Rtn_Rojmel; Ac_Tax.cs:229-250 Purc_Rtn_GST',
+    'the web return writer; not yet the layout of Purc_Rtn_Ledr Ac_Ledr.cs:481-564, Purc_Rtn_Rojmel Ac_Rojmel.cs:763-796, Purc_Rtn_GST Ac_Tax.cs:229-250 (B42)',
   derive: derivePurchaseReturnPostingsTx,
   clearingByLeg: true,
   // Framework locks PR_DATA FOR UPDATE, the row the return's edit and delete lock before rewriting it.
@@ -939,8 +940,9 @@ registerAccountRefreshFamily({
   // SL_DATA also holds sales; only the SALES RETURNE books are taken (SaleReturn_Ledr, Ac_Ledr.cs:1324).
   headerTable: 'SL_DATA',
   versionTables: ['SL_DATA', 'SL_DETL_RTN', 'SL_DETL', 'AC_DATA', 'ROJ_MEL_DATA', 'TAX_DATA'],
+  // Checks against the web return writer's own posting, not yet the desktop builders' layout (plan B43, G45).
   desktopSource:
-    'Ac_Ledr.cs:1321-1396 SaleReturn_Ledr; Ac_Rojmel.cs:584-616 SaleReturn_RojMel; Ac_Tax.cs:179-204 Sales_Rtn_GST',
+    'the web return writer; not yet the layout of SaleReturn_Ledr Ac_Ledr.cs:1321-1396, SaleReturn_RojMel Ac_Rojmel.cs:584-616, Sales_Rtn_GST Ac_Tax.cs:179-204 (B43)',
   derive: deriveSaleReturnPostingsTx,
   clearingByLeg: true,
   // Framework locks SL_DATA FOR UPDATE, the row the return's edit and delete lock before rewriting it.

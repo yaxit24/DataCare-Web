@@ -65,6 +65,13 @@ export async function derivePurchaseReturnPostingsTx(
   )
     return refuse('unsupported or ambiguous purchase-return book coverage');
   // Purc_Rtn_GST posts the GST register only for a tax-invoice book (Ac_Tax.cs:229-246, BOOK_TYPE 'T').
+  // Purc_Rtn_Ledr posts the line's group PURC_AC only on an ITM_TYPE 'A' book (leg STR(SR_NO)+'10', Ac_Ledr.cs:518);
+  // any other book posts slot 1 (legs 11, or 12 and 13 with slot 4, :522-527). The web return writer always posts
+  // the group accounts (purchaseReturn.ts buildExpenseLegs; plan B42), so a non-'A' book cannot be checked.
+  if (text(b!.ITM_TYPE).toUpperCase() !== 'A')
+    return refuse(
+      "book ITM_TYPE is not 'A': Purc_Rtn_Ledr posts slot 1 there (Ac_Ledr.cs:522-527), the web writer the group accounts (B42)",
+    );
   if (num(h.TAX_AMT) && text(b!.BOOK_TYPE).toUpperCase() !== 'T')
     return refuse('unsupported tax-register book coverage: Purc_Rtn_GST requires BOOK_TYPE T');
   // Branches the web writer never takes: Purc_Rtn_Ledr's RATE_UNFIX 'Y' legs (:487-532), hallmark, TCS, TDS and a

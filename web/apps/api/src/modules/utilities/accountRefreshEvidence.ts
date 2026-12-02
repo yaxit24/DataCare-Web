@@ -16,7 +16,8 @@ const same = (a: unknown, b: unknown): boolean => {
 
 /**
  * The web return writers post their AC_DATA legs without a leg type, so `materializeVoucherRowsListTx` numbers them
- * 51, 52, ... after the voucher key (posting.ts, the reserved 50+ band). A stored key in any other shape was written
+ * 51, 52, ... after the voucher key (posting.ts, the reserved 50+ band, `50 + position` with no upper limit, so a
+ * return with many legs reaches 100 and beyond). A stored key in any other shape was written
  * by something else: the desktop's own builders (Purc_Rtn_Ledr keys 01-27, SaleReturn_Ledr keys `01`+STR(SR_NO), ...)
  * or an older web writer. Those vouchers are reported, never re-posted into the web layout.
  */
@@ -25,7 +26,7 @@ export function positionalLedgerShape(rows: Row[], prefix: string): boolean {
     const key = String(row.LEDR_KEY ?? '').trimEnd();
     if (!key.startsWith(prefix)) return false;
     const tail = key.slice(prefix.length);
-    return /^(5[1-9]|[6-9]\d)$/.test(tail);
+    return /^(5[1-9]|[6-9]\d|[1-9]\d{2,})$/.test(tail);
   });
 }
 

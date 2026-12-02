@@ -375,6 +375,34 @@ export function salesRefreshSuite(tenant: string) {
       await expect(apply(OP, p.previewHash)).rejects.toMatchObject({ code: 'stale-preview' });
       expect(await allPostings()).toEqual(before);
     });
+    it('never checks or touches the system books 000 and 888', async () => {
+      for (const code of ['000', '888'])
+        await exec(
+          `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","BOOK_SNAME","MAIN_BOOK","BOOK_INOUT","CUR_USE","BOOK_TBL_NAME","BOOK_TYPE")
+           VALUES ($1,'01','01',$2,$2,$2,'SALES','O','Y','SL_DATA','T')`,
+          code,
+        );
+      for (const code of ['000', '888']) {
+        await exec(
+          `INSERT INTO "SL_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","VCH_DATE","AC_CODE") VALUES ($1,'01','01',$2,$3,'00001',$4::date,'CUST')`,
+          scope.coYear,
+          code,
+          `${y}-06-10`,
+        );
+        await exec(
+          `INSERT INTO "AC_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","LEDR_KEY","AC_CODE","DR_AMT","CR_AMT") VALUES ($1,'01','01',$2,$3,'00002',$4,'CUST',5,0)`,
+          scope.coYear,
+          code,
+          `0101${scope.coYear}${code}0000201`,
+        );
+      }
+      await save();
+      const before = await allPostings();
+      expect((await check()).summary).toMatchObject({ match: 1, orphan: 0, total: 1 });
+      const p = await previewRepair(runtime, OP, scope, OPERATOR);
+      await apply(OP, p.previewHash);
+      expect(await allPostings()).toEqual(before);
+    });
     it('treats a NULL RATE_UNFIX as N, as Sales_Ledr sets it first (Ac_Ledr.cs:63)', async () => {
       await save();
       await exec(`UPDATE "SL_DATA" SET "RATE_UNFIX"=NULL WHERE tenant_id=$1`);

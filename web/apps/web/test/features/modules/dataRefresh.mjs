@@ -551,6 +551,21 @@ async function accountFamilyLifecycle(ctx, family, after) {
       `UPDATE "BOOK_DATA" SET "BOOK_INOUT"='O' WHERE tenant_id=$1 AND "CO_BOOK"='CON'`,
     );
   const { page } = await ctx.session(as(USERS.admin.user, operation));
+  // Purc_Rtn_Ledr posts group accounts only on an ITM_TYPE 'A' book (Ac_Ledr.cs:518), the only branch the web return
+  // writer posts; any other book is unverified by design. The case gives the catalogue's PRT that type for its run.
+  const priorItmType =
+    family === 'purchase-return'
+      ? ((
+          await ctx.rows(
+            `SELECT "ITM_TYPE" t FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "LC_CODE"='01' AND "CO_BOOK"='PRT'`,
+          )
+        )[0]?.t ?? null)
+      : undefined;
+  if (family === 'purchase-return')
+    await exec(
+      ctx,
+      `UPDATE "BOOK_DATA" SET "ITM_TYPE"='A' WHERE tenant_id=$1 AND "CO_CODE"='01' AND "LC_CODE"='01' AND "CO_BOOK"='PRT'`,
+    );
   await openScreen(page);
   const vchDate = businessToday();
   const created = await page.evaluate(
@@ -674,6 +689,12 @@ async function accountFamilyLifecycle(ctx, family, after) {
         ctx.tenantId,
         checksum,
       );
+      if (priorItmType !== undefined)
+        await tx.$executeRawUnsafe(
+          `UPDATE "BOOK_DATA" SET "ITM_TYPE"=$2 WHERE tenant_id=$1 AND "CO_CODE"='01' AND "LC_CODE"='01' AND "CO_BOOK"='PRT'`,
+          ctx.tenantId,
+          priorItmType,
+        );
     });
   }
 }

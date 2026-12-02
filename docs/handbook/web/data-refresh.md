@@ -94,7 +94,7 @@ references outside CON PUR; exact legacy leg 99 or nonzero ROF with lost typed-l
 unrecorded UPI/outstanding residuals, negative tenders, missing bank/card accounts or incomplete
 positional HM/payment legs; unrecoverable day-book labour-rate histories; and observable book,
 group, labour, tax/TCS, hallmark or TDS configuration drift. Complete HM debit/credit evidence can
-recover a custom charge account. An account mismatch is conservatively unverified because the
+recover a custom charge account; likewise a tax master without `TAX_AC` (the writer then took the request's account) is read from the stored tax leg 06, and without that leg the voucher is unverified, never rebuilt with a fallback account. An account mismatch is conservatively unverified because the
 stored rows cannot distinguish an old setting from tampering. TCS uses its saved amount.
 
 Sales checks `SALES` books from the stored `SL_DATA`, `SL_DETL`, `SL_PR_DETL`, `UPI_DATA` and
@@ -132,7 +132,7 @@ the sale columns when it was saved before B04.
 What the stored rows cannot settle is **unverified** and never repaired: the desktop's own leg keys or any other
 layout than the writer's positional keys 51-99 (so a desktop-saved return is reported, not re-posted into the web
 layout); an exchange sale on the return voucher (amounts on both sides, or `SL_DETL` lines); `RATE_UNFIX` 'Y';
-hallmark, TCS, TDS or a typed round-off; a bill discount (Purc_Rtn_GST and Sales_Rtn_GST write the GST register
+hallmark, TCS, TDS or a typed round-off; for Purchase Return a book whose `ITM_TYPE` is not 'A' (Purc_Rtn_Ledr posts slot 1 there, `Ac_Ledr.cs:522-527`, the web writer the group accounts); a bill discount (Purc_Rtn_GST and Sales_Rtn_GST write the GST register
 before discount with their own discount row, `Ac_Tax.cs:233-244` and `:187-199`, the web writers after it; B42, B43,
 B128); for Sales Return a taxed interstate return (its IGST row takes `TOT_AMT` from the sale side, `:183`) or a taxed
 return on book 099/199 (excluded from some rows only, `:183-199`); a tax amount on a book that is not a tax-invoice book (Purc_Rtn_GST and
@@ -141,7 +141,7 @@ writer then took the request's account); negative tenders, an outstanding that d
 bank account; stored totals that disagree with the lines; and a changed group account, book short name, item metal
 or name, which shows as an account or layout difference on a row both sides share.
 
-Apply stays off: the web return writers do not post the desktop's layout (plan items B42 and B43: leg keys, per-line
+These checks compare each return with what the **web return writer** posts; a `match` there is not a desktop match. Apply stays off: the web return writers do not post the desktop's layout (plan items B42 and B43: leg keys, per-line
 pairs, `HD_VCH_NO` / `MAIN_USER` on the legs, and for Sales Return the GST register on a non-tax book), and no
 real-year replay has checked these families (D11).
 

@@ -152,6 +152,9 @@ describe('positional ledger evidence (purchase-return, sales-return)', () => {
   const p = '01012024-2025PRT00001';
   it('accepts only the web writer keys 51-99 after the voucher key', () => {
     expect(positionalLedgerShape([{ LEDR_KEY: p + '51' }, { LEDR_KEY: p + '64' }], p)).toBe(true);
+    // posting.ts numbers an unmapped leg 50 + its position with no upper limit.
+    expect(positionalLedgerShape([{ LEDR_KEY: p + '100' }, { LEDR_KEY: p + '151' }], p)).toBe(true);
+    expect(positionalLedgerShape([{ LEDR_KEY: p + '050' }], p)).toBe(false);
     expect(positionalLedgerShape([], p)).toBe(true);
     // Purc_Rtn_Ledr (Ac_Ledr.cs:484) keys the party leg 01; SaleReturn_Ledr appends STR(SR_NO) after '01'.
     expect(positionalLedgerShape([{ LEDR_KEY: p + '01' }], p)).toBe(false);
