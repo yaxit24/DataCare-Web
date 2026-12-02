@@ -1,5 +1,6 @@
 import { salesScreen } from './salesInvoice.mjs';
 import assert from 'node:assert/strict';
+import { fiscalYearStart } from '../fixtures/businessClock.mjs';
 import {
   FIXTURE_MANIFEST,
   ITEMS,
@@ -2098,10 +2099,7 @@ export const purchaseInvoice = {
           const book = page.getByRole('combobox', { name: 'Configured book', exact: true });
           for (let i = 0; i < 50 && (await book.inputValue()) !== BOOK; i++)
             await page.waitForTimeout(100);
-          const year =
-            new Date().getMonth() + 1 >= 4
-              ? new Date().getFullYear()
-              : new Date().getFullYear() - 1;
+          const year = fiscalYearStart();
           const earlier = `${year}-04-15`;
           await page.getByLabel('Vch Date', { exact: true }).fill(earlier);
           await pickSupplier(page, PARTIES.local.code);

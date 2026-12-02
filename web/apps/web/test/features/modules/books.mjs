@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { businessToday } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, ITEMS, USERS } from '../fixtures/catalogue.mjs';
 import { withWriteFault } from '../faults.mjs';
 
@@ -151,7 +152,7 @@ const waitFocus = (page, id) =>
     id,
   );
 const exec = (ctx, sql, ...params) => ctx.owner.$executeRawUnsafe(sql, ctx.tenantId, ...params);
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => businessToday();
 
 const headerRows = (ctx, code, lc = '01') =>
   ctx.rows(

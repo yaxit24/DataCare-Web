@@ -6,6 +6,7 @@ import {
   type SelectionAuthenticatedIdentity,
   type SelectedSessionContext,
 } from '../src/modules/auth/sessionContextSelection.js';
+import { businessDate } from '../src/modules/shared/businessClock.js';
 
 const databaseDescribe = process.env.RUN_DB_INTEGRITY_TESTS === '1' ? describe : describe.skip;
 const tenant = 'context-select-db';
@@ -170,11 +171,14 @@ databaseDescribe('atomic session company selection on real PostgreSQL', () => {
     const after = await snapshot();
     for (const table of ['LOGIN_MAST', 'YEAR_MAST', 'LOCT_MAST', 'CO_MAST'])
       expect(after[table]).toEqual(before[table]);
-    const dates = await owner.$queryRawUnsafe<Array<{ correct: boolean }>>(
-      `SELECT "LOCK_DATE"=(current_date-1)::text AS correct FROM "CO_SET" WHERE "tenant_id"=$1 AND "CO_CODE"='02'`,
+    const dates = await owner.$queryRawUnsafe<Array<{ lock: string }>>(
+      `SELECT "LOCK_DATE"::text AS lock FROM "CO_SET" WHERE "tenant_id"=$1 AND "CO_CODE"='02'`,
       tenant,
     );
-    expect(dates).toEqual([{ correct: true }]);
+    // MS_OPNCOMP.cs:1505 locks MsSysDate - 1: yesterday in the shop, not the database's current_date - 1.
+    const yesterday = businessDate();
+    yesterday.setUTCDate(yesterday.getUTCDate() - 1);
+    expect(dates).toEqual([{ lock: yesterday.toISOString().slice(0, 10) }]);
   });
 
   it('rolls back both settings and the complete session when local signing fails after the lock update', async () => {
