@@ -172,6 +172,10 @@ const BY_PATH: Record<string, Spec> = {
     title: 'Account',
     columns: [...ACCOUNT_CODE_NAME(300), ['group', 'GroupL', 100], ['groupName', 'GrNameL', 250]],
   },
+  // RP_CASH_BANK.cs:3657-3667 (the Party Code help names the party help's seven columns over the cash, bank, card and
+  // loan accounts) and :4693-4702 (BookNameL 300, BookL 100).
+  '/reports/cash-book/accounts': BY_ENTITY.accounts!,
+  '/reports/cash-book/books': BY_ENTITY.books!,
 };
 
 export interface LookupHelp<T> {

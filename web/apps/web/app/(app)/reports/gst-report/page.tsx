@@ -8,7 +8,7 @@ import {
   type DesktopDateInputHandle,
 } from '../../../../components/DesktopDateInput';
 import { GstReportGrid } from './GstReportGrid';
-import { useGstReport } from './useGstReport';
+import { useGstReport, type GstPrintDoc } from './useGstReport';
 import type { GstSection } from './types';
 
 /**
@@ -34,6 +34,13 @@ const SECTIONS: Array<{ value: GstSection; label: string }> = [
 
 const code = (value: string): string => value.replaceAll("'", '').toUpperCase();
 
+/** The statutory forms of Gstr_1.RPT, Gstr_2.RPT and GSTR_3.RPT (RP_GST.cs:1758, :1997, :2162). */
+const PRINTS: Array<[GstPrintDoc, string]> = [
+  ['gstr1', 'Print Gstr 1'],
+  ['gstr2', 'Print Gstr 2'],
+  ['gstr3', 'Print Gstr 3'],
+];
+
 export default function GstReportPage() {
   const router = useRouter();
   const { coYear } = useBusinessScope();
@@ -51,6 +58,10 @@ export default function GstReportPage() {
   const runView = (view: 'gstr1' | 'gstr2' | 'gstr3b') => {
     const range = dates();
     if (range) void report.run(view, range);
+  };
+  const printForm = (doc: GstPrintDoc) => {
+    const range = dates();
+    if (range) void report.printDoc(doc, range);
   };
 
   useEffect(() => {
@@ -158,6 +169,17 @@ export default function GstReportPage() {
           >
             {report.busyView === 'gstr3b' ? 'Running…' : 'Gstr 3'}
           </button>
+          {PRINTS.map(([doc, label]) => (
+            <button
+              key={doc}
+              type="button"
+              className="ghost"
+              disabled={report.printing !== null}
+              onClick={() => printForm(doc)}
+            >
+              {report.printing === doc ? 'Printing…' : label}
+            </button>
+          ))}
           <span className="spacer" />
           <button type="button" className="ghost" disabled={!report.ranQuery} onClick={report.csv}>
             Csv Fil
