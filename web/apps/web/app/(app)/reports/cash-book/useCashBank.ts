@@ -1,0 +1,134 @@
+'use client';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ApiError, get, getDownload } from '../../../../lib/api';
+import { openDocument } from '../../../../lib/openDocument';
+import type { CashBankFilters, CashBankResult } from './types';
+
+/** RP_CASH_BANK.cs:2389 and :2540: Excel needs the Print right and refuses with this text. */
+export const NO_PRINT_RIGHTS = 'You Have No Print Rights.....';
+const BASE = '/reports/cash-book';
+
+const EMPTY: CashBankFilters = {
+  fromDate: '',
+  toDate: '',
+  acCode: '',
+  acName: '',
+  bookCode: '',
+  bookName: '',
+};
+
+/**
+ * The query one run was made with. Blank parts are left out, so the server's start state applies to them. The Party Code
+ * goes as `partyCode`: `acCode` is the shared report filter's name, which this report refuses.
+ */
+export function cashBankQuery(f: Partial<CashBankFilters>): string {
+  const q = new URLSearchParams();
+  if (f.acCode?.trim()) q.set('partyCode', f.acCode.trim());
+  if (f.fromDate) q.set('fromDate', f.fromDate);
+  if (f.toDate) q.set('toDate', f.toDate);
+  if (f.bookCode?.trim()) q.set('bookCode', f.bookCode.trim());
+  return q.toString();
+}
+
+/** What the operator reads when the server refuses a run (the Gst Report's words for the period rules). */
+export const cashBankMessage = (error: unknown): string => {
+  if (!(error instanceof ApiError)) return 'Unable to run the Cash Bank report.';
+  if (error.status >= 500) return 'Unable to run the Cash Bank report.';
+  const code = String(error.body?.error ?? '');
+  if (code === 'account-not-found') return 'Party Code not found.';
+  if (code === 'book-not-found') return 'Book not found.';
+  if (code === 'invalid-date') return 'Date Not Valid...';
+  if (code === 'invalid-date-range') return 'From Date must not be after To Date.';
+  if (code === 'date-outside-year') return 'Date must be inside the selected financial year.';
+  return String(error.body?.message || code || error.message);
+};
+
+function saveBlob(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/**
+ * The Cash Bank screen's state (desktop RP_CASH_BANK, "Cash Bank" mode). Every run asks the server, which owns the
+ * start state (today's date, the CASH ON HAND account) and the figures; the boxes then show what the server answered.
+ */
+export function useCashBank() {
+  const [filters, setFiltersState] = useState<CashBankFilters>(EMPTY);
+  const [result, setResult] = useState<CashBankResult | null>(null);
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+  /** The filters of the last answered run: Print and Excel repeat them, so every output agrees with the grid. */
+  const ran = useRef<CashBankFilters | null>(null);
+  const sequence = useRef(0);
+  const current = useRef(filters);
+  current.current = filters;
+
+  const setFilters = useCallback((patch: Partial<CashBankFilters>) => {
+    setFiltersState((now) => ({ ...now, ...patch }));
+  }, []);
+
+  /** RP_CASH_BANK.cs:3134 DGV_DETL_FILL: read the grid for the form's boxes, with `patch` laid over them. */
+  const run = useCallback(async (patch: Partial<CashBankFilters> = {}, fresh = false) => {
+    const wanted = { ...(fresh ? EMPTY : current.current), ...patch };
+    const ticket = ++sequence.current;
+    setBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      const answer = await get<CashBankResult>(`${BASE}?${cashBankQuery(wanted)}`);
+      if (ticket !== sequence.current) return;
+      const next: CashBankFilters = {
+        fromDate: answer.period.fromDate,
+        toDate: answer.period.toDate,
+        acCode: answer.account?.acCode ?? '',
+        acName: answer.account?.acName ?? '',
+        bookCode: answer.book?.coBook ?? '',
+        bookName: answer.book?.bookName ?? '',
+      };
+      ran.current = next;
+      current.current = next;
+      setFiltersState(next);
+      setResult(answer);
+    } catch (cause) {
+      if (ticket !== sequence.current) return;
+      setError(cashBankMessage(cause));
+    } finally {
+      if (ticket === sequence.current) setBusy(false);
+    }
+  }, []);
+
+  /** The form's first fill: the server's start state (RP_CASH_BANK.cs:3103-3123). */
+  useEffect(() => {
+    void run({}, true);
+  }, [run]);
+
+  /** Cancel (BtnCancel_Click :3592 calls CLEAR_DATA): back to the start state. */
+  const reset = useCallback(() => run({}, true), [run]);
+
+  const print = useCallback(() => {
+    if (ran.current) openDocument(`/api${BASE}/print?${cashBankQuery(ran.current)}`);
+  }, []);
+
+  /** Excel and CSV read the Print right first: a refusal shows the desktop text and no file is written. */
+  const exportFile = useCallback(async (kind: 'xlsx' | 'csv') => {
+    if (!ran.current) return;
+    setError('');
+    setMessage('');
+    try {
+      const file = await getDownload(`${BASE}/export.${kind}?${cashBankQuery(ran.current)}`);
+      saveBlob(file.blob, file.filename);
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 403) setMessage(NO_PRINT_RIGHTS);
+      else setError(cashBankMessage(cause));
+    }
+  }, []);
+
+  return { filters, setFilters, result, error, message, busy, run, reset, print, exportFile };
+}

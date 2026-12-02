@@ -391,7 +391,9 @@
       "covers": [
         "web/apps/web/app/(app)/txn/wholesale-sale/page.tsx",
         "web/apps/web/components/WholesaleVoucherForm.tsx",
+        "web/apps/web/components/useWholesalePartyNav.ts",
         "web/apps/web/lib/wholesaleVoucher.ts",
+        "web/apps/api/src/modules/masters/walkInParty.ts",
         "web/apps/api/src/modules/sales/rateCut.ts",
         "web/apps/api/src/modules/sales/rateCutTags.ts",
         "web/apps/api/src/modules/sales/wholesaleSaveChecks.ts",
@@ -545,7 +547,10 @@
         "web/apps/api/src/modules/reports/statementDocs.ts",
         "web/apps/api/src/routes/gstReport.ts",
         "web/apps/web/components/DesktopDateInput.tsx",
-        "web/apps/api/src/modules/sales/labourGstAllocation.ts"
+        "web/apps/api/src/modules/sales/labourGstAllocation.ts",
+        "web/apps/api/src/modules/reports/gstPrintData.ts",
+        "web/apps/api/src/modules/reports/gstPrintFigures.ts",
+        "web/apps/api/src/modules/reports/gstPrintHtml.ts"
       ]
     },
     "approvalIssue": {
@@ -618,6 +623,17 @@
         "web/apps/web/lib/initialFocus.ts",
         "web/apps/web/lib/selectOnFocus.ts",
         "web/apps/web/components/KeyboardNav.tsx"
+      ]
+    },
+    "cashBankReport": {
+      "covers": [
+        "web/apps/web/app/(app)/reports/cash-book/page.tsx",
+        "web/apps/web/app/(app)/reports/cash-book/useCashBank.ts",
+        "web/apps/web/app/(app)/reports/cash-book/CashBankGrid.tsx",
+        "web/apps/web/app/(app)/reports/cash-book/types.ts",
+        "web/apps/api/src/modules/reports/cashBankReport.ts",
+        "web/apps/api/src/modules/reports/cashBankOutput.ts",
+        "web/apps/api/src/routes/cashBankReport.ts"
       ]
     }
   }
