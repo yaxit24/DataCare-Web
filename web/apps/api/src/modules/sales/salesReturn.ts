@@ -49,6 +49,13 @@ import {
 import { savedReturnHeader, savedReturnLine } from './saleReturnReopen.js';
 import { returnSideAmounts } from './saleReturnHeaderAmounts.js';
 import { saleReturnBookTypeTx, saleReturnGstRows } from './saleReturnTax.js';
+import {
+  returnTagDetail,
+  returnTagHeader,
+  returnTagsTx,
+  savedReturnTagsTx,
+  type ReturnTag,
+} from './saleReturnTags.js';
 
 export interface SaleReturnInput {
   scope: VoucherScope;
@@ -268,6 +275,8 @@ type SaleReturnWriteContext = {
   persistedClock?: unknown;
   /** The stored header read before the rewrite, for the USER_DATA edit audit (TR_SALE_RTN.cs:13512-13541). */
   persistedHeader?: Record<string, unknown>;
+  /** B214: the tags the voucher made, read before the rewrite, so an edit keeps their numbers and ids. */
+  savedTags?: Map<string, ReturnTag & { itCode: string }>;
   editingUser?: string;
 };
 
@@ -361,7 +370,17 @@ export async function createSaleReturn(
       },
       returnRoundingPolicy,
     );
-    const identities = await resolveReturnedTagIdentities(tx, input, lines);
+    // B214: a typed line without a tag becomes a new tag; an edit keeps the tags the voucher made before.
+    const ownTags = await returnTagsTx(tx, input.scope, lines, lifecycle?.savedTags ?? new Map());
+    const identities = await resolveReturnedTagIdentities(
+      tx,
+      input,
+      lines.map((line, index) => (ownTags.has(index) ? { ...line, tagNo: 'N' } : line)),
+    );
+    const tagNoOf = (line: SaleLineInput, index: number): string =>
+      ownTags.get(index)?.tagNo ?? (str(line.tagNo) || 'N');
+    const vchSrnoOf = (index: number): number =>
+      ownTags.get(index)?.vchSrno ?? identities.get(index)?.VCH_SRNO ?? 0;
 
     const itCodes = [...new Set(lines.map((line) => String(line.itCode).trim()))];
     const rows: any[] = await tx.$queryRawUnsafe(
@@ -432,8 +451,8 @@ export async function createSaleReturn(
       AC_CODE: input.acCode,
       SR_NO: index + 1,
       IT_CODE: line.in.itCode,
-      TAG_NO: str(line.in.tagNo) || 'N',
-      VCH_SRNO: identities.get(index)?.VCH_SRNO ?? 0,
+      TAG_NO: tagNoOf(line.in, index),
+      VCH_SRNO: vchSrnoOf(index),
       ITM_PCS: num(line.in.pcs),
       ITM_GWT: num(line.in.grossWt),
       ITM_NWT: num(line.in.netWt),
@@ -464,15 +483,15 @@ export async function createSaleReturn(
       TAG_LBR_AMT: num(line.in.tagLabourAmount),
       TAG_OTH_AMT: num(line.in.tagOtherAmount),
       ITM_MRP: num(line.in.mrp),
-      RATE_TYPE: str(line.in.rateType).slice(0, 1) || null,
-      IT_TYPE: str(line.in.itType).slice(0, 1) || null,
+      RATE_TYPE: str(ownTags.get(index)?.rateType ?? line.in.rateType).slice(0, 1) || null,
+      IT_TYPE: str(ownTags.get(index)?.itType ?? line.in.itType).slice(0, 1) || null,
       DATA_TRFR: str(line.in.dataTransfer).slice(0, 1) || null,
       KR_NAME: str(line.in.karigarName).slice(0, 5) || null,
       TAG_COST: num(line.in.tagCost),
       ITM_MARGIN: num(line.in.margin),
-      PR_CODE: str(line.in.prCode).slice(0, 2) || null,
-      TAG_SRNO: num(line.in.tagSrNo),
-      TAG_TYPE: str(line.in.tagType).slice(0, 1) || null,
+      PR_CODE: str(ownTags.get(index)?.prCode ?? line.in.prCode).slice(0, 2) || null,
+      TAG_SRNO: ownTags.get(index)?.tagSrno ?? num(line.in.tagSrNo),
+      TAG_TYPE: str(ownTags.get(index)?.tagType ?? line.in.tagType).slice(0, 1) || null,
       TBL_CODE: line.in.tblCode ?? null,
       // Desktop TR_SALE_RTN incoming-grid columns the web form offers (HmId, Ght%, "Receive Item",
       // LDisc%, the lot/employee/image companions and the extra hallmark IDs with their weights).
@@ -596,8 +615,8 @@ export async function createSaleReturn(
       BOOK_NAME: bookPolicy.bookName,
       AC_CODE: input.acCode,
       IT_CODE: line.in.itCode,
-      TAG_NO: str(line.in.tagNo) || 'N',
-      VCH_SRNO: identities.get(index)?.VCH_SRNO ?? 0,
+      TAG_NO: tagNoOf(line.in, index),
+      VCH_SRNO: vchSrnoOf(index),
       TBL_CODE: line.in.tblCode ?? null,
       DESIGN_NO: line.in.designNo ?? null,
       ITM_SIZE: line.in.itmSize ?? null,
@@ -625,6 +644,29 @@ export async function createSaleReturn(
       KR_COST: roundTo(num(line.in.tagCost), 2),
     }));
 
+    // B214: the new tags' BAR_DETL rows (TR_SALE_RTN.cs:13901-14229).
+    const tagDetails = computed.flatMap((line, index) => {
+      const tag = ownTags.get(index);
+      return tag
+        ? [
+            returnTagDetail({
+              key,
+              vchDate,
+              hdVchNo,
+              acCode: input.acCode,
+              vchType: bookPolicy.vchType,
+              inout: bookPolicy.inout,
+              bookName: bookPolicy.bookName,
+              srNo: index + 1,
+              line: line.in,
+              fine: line.calc.fine,
+              labourType: desktopLabourTypeFor(line.in.labourType, behavior.labourType) || null,
+              tag,
+              mainUser,
+            }),
+          ]
+        : [];
+    });
     await insertRowTx(tx, 'TEMP_BOOK_DATA', tenantId, {
       CO_CODE: input.scope.coCode,
       LC_CODE: input.scope.lcCode,
@@ -653,7 +695,8 @@ export async function createSaleReturn(
           lineNo: index + 1,
           revenueAc: saleAcByItem[item] ?? salesAc,
           amount: line.calc.net,
-          metal: rojmelMetalFor(line.in.itType),
+          // The stored line's IT_TYPE: a new tag's comes from the item master (B214).
+          metal: rojmelMetalFor(ownTags.get(index)?.itType ?? line.in.itType),
           pcs: num(line.in.pcs),
           grossWt: num(line.in.grossWt),
           netWt: num(line.in.netWt),
@@ -672,6 +715,15 @@ export async function createSaleReturn(
         { table: 'SL_DATA', rows: [header] },
         { table: 'SL_DETL_RTN', rows: detl },
         { table: 'MAIN_STOCK', rows: mainStock },
+        ...(tagDetails.length
+          ? [
+              {
+                table: 'BAR_DATA',
+                rows: [returnTagHeader({ key, vchDate, empCode: input.empCode, mainUser })],
+              },
+              { table: 'BAR_DETL', rows: tagDetails },
+            ]
+          : []),
         ...(taxRows.length ? [{ table: 'TAX_DATA', rows: taxRows }] : []),
         ...(rojmelRows.length ? [{ table: 'ROJ_MEL_DATA', rows: rojmelRows }] : []),
       ],
@@ -781,6 +833,8 @@ type CompleteSaleReturnScope = VoucherScope & { coYear: string; coBook: string }
 const SALE_RETURN_WRITE_TABLES = [
   'SL_DATA',
   'SL_DETL_RTN',
+  'BAR_DATA',
+  'BAR_DETL',
   'MAIN_STOCK',
   'AC_DATA',
   'TAX_DATA',
@@ -886,22 +940,13 @@ export async function editSaleReturn(
         ledger: { table: 'AC_DATA', lines: [{ CO_CODE: scope.coCode, VCH_DATE: date }] },
       });
     // Deliberate fail-closed hardening: a tag re-admitted by this return may not be removed once sold again.
-    const consumed: any[] = await tx.$queryRawUnsafe(
-      `SELECT r."TAG_NO" FROM "SL_DETL_RTN" r JOIN "SL_DETL" s
-         ON s.tenant_id=r.tenant_id AND s."CO_CODE"=r."CO_CODE" AND s."LC_CODE"=r."LC_CODE"
-        AND s."TAG_NO"=r."TAG_NO" AND coalesce(s."VCH_SRNO",0)=coalesce(r."VCH_SRNO",0)
-       WHERE r.tenant_id=$1 AND r."CO_CODE"=$2 AND r."LC_CODE"=$3 AND r."CO_YEAR"=$4
-         AND r."CO_BOOK"=$5 AND r."VCH_NO"=$6 AND r."TAG_NO"::text<>'N'
-         AND NOT (s."CO_BOOK"::text=coalesce($7::text,'') AND s."VCH_NO"::text=coalesce($8::text,'')) LIMIT 1 FOR UPDATE OF r`,
-      ...returnParams(scope, voucherNo),
-      persisted.ISU_DBCD ?? '',
-      persisted.ISU_NO ?? '',
-    );
-    if (consumed.length)
+    const soldAgain = await returnedTagSoldAgainTx(tx, scope, voucherNo, { ...persisted });
+    if (soldAgain)
       throw new SaleValidationError(
-        `sales return cannot be edited — returned tag ${text(consumed[0].TAG_NO)} was sold again`,
+        `sales return cannot be edited — returned tag ${soldAgain} was sold again`,
       );
     const hiddenVoucherNo = formatVoucherNo(text(persisted.HD_VCH_NO));
+    const savedTags = await savedReturnTagsTx(tx, scope, voucherNo);
     await deleteVoucherWriteSetTx(tx, {
       tables: SALE_RETURN_WRITE_TABLES,
       key: { scope, voucherNo },
@@ -915,8 +960,37 @@ export async function editSaleReturn(
       persistedClock: persisted.VCH_CLOCK,
       persistedHeader: priorHeader,
       editingUser: text(input.mainUser) || undefined,
+      savedTags,
     });
   });
+}
+
+/**
+ * A tag this return brought back into stock, or made (B214), that a later sale has taken out again: the first such tag
+ * number, or null. The original sale and this voucher's own exchange lines are not "later". Rewriting or deleting the
+ * return would remove the stock row that sale relies on, so the web refuses (deliberate fail-closed hardening; the
+ * desktop deletes the rows, TR_SALE_RTN.cs:12496-13026, :15089-15102).
+ */
+async function returnedTagSoldAgainTx(
+  tx: any,
+  scope: CompleteSaleReturnScope,
+  voucherNo: string,
+  header: Record<string, unknown>,
+): Promise<string | null> {
+  const consumed: any[] = await tx.$queryRawUnsafe(
+    `SELECT r."TAG_NO" FROM "SL_DETL_RTN" r JOIN "SL_DETL" s
+       ON s.tenant_id=r.tenant_id AND s."CO_CODE"=r."CO_CODE" AND s."LC_CODE"=r."LC_CODE"
+      AND s."TAG_NO"=r."TAG_NO" AND coalesce(s."VCH_SRNO",0)=coalesce(r."VCH_SRNO",0)
+     WHERE r.tenant_id=$1 AND r."CO_CODE"=$2 AND r."LC_CODE"=$3 AND r."CO_YEAR"=$4
+       AND r."CO_BOOK"=$5 AND r."VCH_NO"=$6 AND r."TAG_NO"::text<>'N'
+       AND NOT (s."CO_BOOK"::text=coalesce($7::text,'') AND s."VCH_NO"::text=coalesce($8::text,''))
+       AND NOT (s."CO_YEAR"=r."CO_YEAR" AND s."CO_BOOK"=r."CO_BOOK" AND s."VCH_NO"=r."VCH_NO")
+     LIMIT 1 FOR UPDATE OF r`,
+    ...returnParams(scope, voucherNo),
+    header.ISU_DBCD ?? '',
+    header.ISU_NO ?? '',
+  );
+  return consumed.length ? text(consumed[0].TAG_NO) : null;
 }
 
 export interface DeleteSaleReturnInput {
@@ -940,7 +1014,7 @@ export async function deleteSaleReturn(
       table: 'SL_DATA',
       scope,
       voucherNo,
-      extraColumns: ['AC_CODE', 'AC_NAME', 'TOT_AMT', 'RTN_TOT_AMT'],
+      extraColumns: ['AC_CODE', 'AC_NAME', 'TOT_AMT', 'RTN_TOT_AMT', 'ISU_NO', 'ISU_DBCD'],
     });
     if (input.expectedVersion !== undefined)
       await assertVoucherVersionTx(
@@ -952,6 +1026,11 @@ export async function deleteSaleReturn(
     await assertPeriodOpen(tx, tenantId, {
       ledger: { table: 'AC_DATA', lines: [{ CO_CODE: scope.coCode, VCH_DATE: header.VCH_DATE }] },
     });
+    const soldAgain = await returnedTagSoldAgainTx(tx, scope, voucherNo, { ...header });
+    if (soldAgain)
+      throw new SaleValidationError(
+        `sales return cannot be deleted — returned tag ${soldAgain} was sold again`,
+      );
     const books: any[] = await tx.$queryRawUnsafe(
       `SELECT "BOOK_SNAME","BOOK_NAME" FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2
         AND "LC_CODE"=$3 AND "CO_BOOK"=$4 LIMIT 1`,

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { rollbackMatrix } from '../faults.mjs';
 import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import { TENANT } from '../harness.mjs';
-import { businessToday, dmy } from '../fixtures/businessClock.mjs';
+import { businessToday, dmy, fiscalYearStart } from '../fixtures/businessClock.mjs';
 import { salesScreen as S } from './salesInvoice.mjs';
 import { mustSet } from './settingsEffects.mjs';
 
@@ -21,9 +21,12 @@ const BOOK = 'SRT';
 /**
  * Measured on the first run: one saved free-standing return changes exactly these tables. The provisioned SRT book has
  * no BOOK_TYPE, so it writes no GST register: Sales_Rtn_GST needs a tax-invoice book (Ac_Tax.cs:191-195, B211/B43).
+ * The typed line has no tag, so it becomes a new tag: BAR_DATA and BAR_DETL, and the tag counter in SRNO_MAST (B214).
  */
 const RETURN_WRITE_SET = [
   'AC_DATA',
+  'BAR_DATA',
+  'BAR_DETL',
   'MAIN_STOCK',
   'ROJ_MEL_DATA',
   'SL_DATA',
@@ -249,6 +252,8 @@ export const salesReturn = {
     'web/apps/api/src/modules/sales/saleReturnReopen.ts',
     'web/apps/api/src/routes/saleReturnVoucher.ts',
     'web/apps/api/src/modules/sales/saleReturnTax.ts',
+    'web/apps/api/src/modules/sales/saleReturnTags.ts',
+    'web/apps/api/src/modules/stock/tagOpeningNumbers.ts',
     'web/apps/web/components/SaleTaxField.tsx',
     'web/apps/web/lib/saleReturnEdit.ts',
     'web/apps/web/test/features/modules/salesReturn.mjs',
@@ -374,6 +379,95 @@ export const salesReturn = {
         }
       },
       { expected: { opened: ['10', '3'], tax: 387, total: 13287, taxRows: 2 } },
+    ),
+
+    C(
+      'tag.typed-line-new-tag',
+      'T07',
+      'mutation',
+      'B214: a returned item typed without a tag becomes a new tag (NewTagNo, TR_SALE_RTN.cs:4596-4722): PR_CODE + IT_TYPE + the next five-digit serial of its product and tag type, saved with one BAR_DATA and one BAR_DETL row (:13057, :13140) and a tagged MAIN_STOCK row, so Tag Stock lists it at 2.000 g',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        const [item] = await ctx.rows(
+          `SELECT coalesce("PR_CODE",'') pr,coalesce("IT_TYPE",'') it,coalesce("TAG_TYPE",'') tt FROM "ITEM_MAST"
+            WHERE tenant_id=$1 AND "CO_CODE"='01' AND "IT_CODE"=$2`,
+          ITEMS.gold.code,
+        );
+        const [last] = await ctx.rows(
+          `SELECT coalesce(max("TAG_SRNO"),0)::int n FROM "BAR_DETL" WHERE tenant_id=$1 AND "CO_CODE"='01'
+             AND "LC_CODE"='01' AND coalesce("PR_CODE",'')=$2 AND coalesce("TAG_TYPE",'')=$3`,
+          item.pr.trim(),
+          item.tt.trim(),
+        );
+        const expected = `${item.pr.trim()}${item.it.trim()}${String(last.n + 1).padStart(5, '0')}`;
+        await openReturn(page);
+        await pickParty(page, PARTIES.local.code);
+        await fillLine(page, 0, LINE_X);
+        assert.equal(await cell(page, 0, 2).getAttribute('placeholder'), 'new tag');
+        const response = await saveReturn(page);
+        assert.equal(response.status(), 201, await response.text());
+        const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+        const [line] = await ctx.rows(
+          `SELECT "TAG_NO" tag,"VCH_SRNO"::float id,"TAG_SRNO"::int srno FROM "SL_DETL_RTN"
+            WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        const bar = await ctx.rows(
+          `SELECT "TAG_NO" tag,"ENTRY_TYPE" entry,"ITM_NWT"::float nwt,"VCH_SRNO"::float id FROM "BAR_DETL"
+            WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        const [header] = await ctx.rows(
+          `SELECT count(*)::int n FROM "BAR_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        const [stockRow] = await ctx.rows(
+          `SELECT "TAG_NO" tag,"VCH_SRNO"::float id,"ITM_SIGN" sign FROM "MAIN_STOCK"
+            WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        assert.equal(line.tag.trim(), expected);
+        assert.equal(line.srno, last.n + 1);
+        assert.deepEqual(
+          bar.map((b) => [b.tag.trim(), b.entry, b.nwt, b.id]),
+          [[expected, 'P', 2, line.id]],
+        );
+        assert.equal(header.n, 1);
+        assert.deepEqual(
+          [stockRow.tag.trim(), stockRow.id, stockRow.sign],
+          [expected, line.id, '+'],
+        );
+        const report = await page.request.get(
+          `/api/reports/tag-stock?${new URLSearchParams({
+            view: 'tag',
+            tab: 'stock',
+            tagNo: expected,
+            fromDate: `${fiscalYearStart()}-04-01`,
+            toDate: businessToday(),
+          })}`,
+        );
+        assert.equal(report.status(), 200, await report.text());
+        const listed = (await report.json()).rows.filter((r) => r.tagNo === expected);
+        assert.deepEqual(
+          listed.map((r) => r.netWt),
+          [2],
+          `Tag Stock lists ${expected} at 2.000 g`,
+        );
+        return {
+          observation: `voucher ${vchNo}: tag ${expected} (serial ${line.srno}), BAR_DETL ${bar.length}, BAR_DATA ${header.n}, Tag Stock net ${listed[0].netWt}`,
+          expected: { tag: expected, barDetl: 1, barData: 1, tagStockNet: 2 },
+          database: { line, bar, stockRow },
+          downstream: { tagStock: listed },
+        };
+      },
+      {
+        expected: {
+          tag: 'PR_CODE + IT_TYPE + next serial',
+          barDetl: 1,
+          barData: 1,
+          tagStockNet: 2,
+        },
+      },
     ),
 
     C(
@@ -1485,8 +1579,14 @@ export const salesReturn = {
         await openReturn(page);
         await pickParty(page, PARTIES.local.code);
         await fillLine(page, 0, LINE_R);
+        // The tag counter row exists after the earlier cases' new tags, so the save updates it in place (B214).
+        const [counter] = await ctx.rows(
+          `SELECT count(*)::int n FROM "SRNO_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "LC_CODE"='01'`,
+        );
+        assert.equal(counter.n, 1, 'one tag counter row for the location');
         const r = await rollbackMatrix(ctx, {
           tables: RETURN_WRITE_SET,
+          updatedTables: ['SRNO_MAST'],
           book: BOOK,
           headerTable: 'SL_DATA',
           submit: () => saveReturn(page),

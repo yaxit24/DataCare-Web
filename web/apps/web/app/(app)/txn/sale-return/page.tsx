@@ -344,7 +344,9 @@ function LegacySaleReturnForm() {
       setInterState(!!d.interState);
       const ls: Line[] = (d.lines || []).map((l: any) => ({
         itCode: l.IT_CODE || 'GOLD',
-        tagNo: l.TAG_NO || '',
+        // An imported line keeps the sold line's tag, 'N' for loose stock (TR_SALE_RTN.cs:3917, :10436): a blank cell
+        // would make it a new tag (B214).
+        tagNo: String(l.TAG_NO ?? '').trim() || 'N',
         pcs: String(l.pcs || 1),
         grossWt: String(l.grossWt || ''),
         netWt: String(l.netWt || ''),
@@ -728,10 +730,13 @@ function LegacySaleReturnForm() {
                       />
                     </td>
                     <td>
+                      {/* B214: a blank Tag makes a new tag at save (NewTagNo, TR_SALE_RTN.cs:4596-4722); N keeps it loose. */}
                       <LookupPicker
                         entity="tags"
                         value={l.tagNo}
                         onChange={(v) => setLine(i, 'tagNo', v)}
+                        placeholder="new tag"
+                        ariaLabel={`Tag row ${i + 1}`}
                         style={{ width: 110 }}
                         onPick={(r) =>
                           setLines((ls) =>

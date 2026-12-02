@@ -537,7 +537,8 @@ databaseDescribe('database-backed transaction integrity', () => {
       },
       [
         { itCode: 'GOLD', tagNo: 'TAGRT', pcs: 1, netWt: 3, touch: 100, metalAmount: 330 },
-        { itCode: 'LOOSE', pcs: 1, netWt: 1, touch: 100, metalAmount: 110 },
+        // The sold loose line comes back loose: 'N' (a blank tag would make a new tag, B214).
+        { itCode: 'LOOSE', tagNo: 'N', pcs: 1, netWt: 1, touch: 100, metalAmount: 110 },
       ],
     );
     await expect(

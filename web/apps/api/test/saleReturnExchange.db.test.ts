@@ -2,9 +2,13 @@ import { PrismaClient } from '@datacare/db';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   createSaleReturn,
+  deleteSaleReturn,
+  editSaleReturn,
+  getSaleReturn,
   saleForReturn,
   type SaleReturnInput,
 } from '../src/modules/sales/salesReturn.js';
+import { tagAvailable } from '../src/modules/stock/stock.js';
 import { saleReturnTaxesTx } from '../src/modules/sales/saleReturnTax.js';
 import { withTxBudget } from '../src/modules/shared/txBudget.js';
 import type { SaleLineInput } from '../src/modules/sales/sales.js';
@@ -71,10 +75,10 @@ databaseDescribe('WP-T2G Sales Return: book tax, new tags, exchange (writer)', (
     book: string,
     vchNo: string,
     columns = '*',
-    order = 'row_id',
+    order = '1',
   ) =>
     rows<T>(
-      `SELECT ${columns} FROM "${table}" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3 ORDER BY ${order}`,
+      `SELECT ${columns} FROM "${table}" x WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3 ORDER BY ${order}`,
       TENANT,
       book,
       vchNo,
@@ -305,6 +309,213 @@ databaseDescribe('WP-T2G Sales Return: book tax, new tags, exchange (writer)', (
       });
       expect(bill).not.toHaveProperty('taxRatePct');
       expect(bill).toMatchObject({ acCode: 'CUST', interState: false });
+    });
+  });
+
+  describe('B214: a returned item typed without a tag becomes a new tag (TR_SALE_RTN.cs:3788, :4596-4722)', () => {
+    /** Line X typed with a blank tag, as the desktop's Receive Item grid takes it. */
+    const TYPED_X: SaleLineInput = { ...LOOSE_X, tagNo: '' };
+    const detail = (vchNo: string) =>
+      ofVoucher(
+        'SL_DETL_RTN',
+        'SRT',
+        vchNo,
+        `"TAG_NO" tag,"TAG_SRNO"::int srno,"VCH_SRNO"::float id,"PR_CODE" pr,"TAG_TYPE" type,"RATE_TYPE" rate,"IT_TYPE" it`,
+        '"SR_NO"',
+      );
+
+    it('verify: ORG 1 pc 2 g without a tag is tag ORG00001, with BAR_DATA, BAR_DETL and a tagged MAIN_STOCK row', async () => {
+      const saved = await createSaleReturn(runtime, input(), [TYPED_X]);
+      const vchNo = voucher(saved.vchNo);
+      // NewTagNo: PR_CODE 'OR' + IT_TYPE 'G' + the first serial of OR/G, 00001 (:4683-4722).
+      const [line] = await detail(vchNo);
+      expect(line).toEqual({
+        tag: 'ORG00001',
+        srno: 1,
+        id: line!.id,
+        pr: 'OR',
+        type: 'G',
+        rate: 'G',
+        it: 'G',
+      });
+      expect(line!.id).toBeGreaterThan(0);
+      expect(
+        await ofVoucher(
+          'MAIN_STOCK',
+          'SRT',
+          vchNo,
+          `"TAG_NO" tag,"VCH_SRNO"::float id,"TR_TYPE" tr,"ITM_SIGN" sign,"ITM_NWT"::float nwt`,
+        ),
+      ).toEqual([{ tag: 'ORG00001', id: line!.id, tr: 'I', sign: '+', nwt: 2 }]);
+      expect(
+        await ofVoucher(
+          'BAR_DATA',
+          'SRT',
+          vchNo,
+          `"STK_IT_CODE" stk,"DATA_TRFR" trfr,"MAIN_USER" usr,"VCH_DATE"::text vch_date`,
+        ),
+      ).toEqual([{ stk: '', trfr: 'N', usr: 'counter', vch_date: DAY }]);
+      expect(
+        await ofVoucher(
+          'BAR_DETL',
+          'SRT',
+          vchNo,
+          `"TAG_NO" tag,"ENTRY_TYPE" entry,"INOUT_TYPE" io,"BOOK_NAME" book,"VCH_TYPE" vt,"SR_NO"::int sr,
+           "IT_CODE" item,"ITM_PCS"::float pcs,"ITM_GWT"::float gwt,"ITM_NWT"::float nwt,"ITM_FINE"::float fine,
+           "KR_FINE"::float kr_fine,"ITM_RATE"::float rate,"ITM_AMT"::float amt,"TAG_SRNO"::int srno,
+           "VCH_SRNO"::float id,"PR_CODE" pr,"TAG_TYPE" type,"RATE_TYPE" rt,"IT_TYPE" it,"APR_ISU" apr,
+           "EMP_ISU" emp,"DATA_TYPE" dt,"AC_CODE" ac`,
+        ),
+      ).toEqual([
+        {
+          tag: 'ORG00001',
+          entry: 'P',
+          io: 'I',
+          book: 'SALES RETURNE',
+          vt: 'GSRTN',
+          sr: 1,
+          item: 'ORG',
+          pcs: 1,
+          gwt: 2,
+          nwt: 2,
+          fine: 2,
+          kr_fine: 2,
+          rate: 0,
+          amt: 0,
+          srno: 1,
+          id: line!.id,
+          pr: 'OR',
+          type: 'G',
+          rt: 'G',
+          it: 'G',
+          apr: 'N',
+          emp: 'N',
+          dt: 'A',
+          ac: 'CUST',
+        },
+      ]);
+      // The returned piece is in stock again by its tag, so it can be sold or scanned (Tag Stock, the tag helps).
+      await expect(
+        tagAvailable(runtime, TENANT, {
+          CO_CODE: CO,
+          LC_CODE: LC,
+          TAG_NO: 'ORG00001',
+          VCH_SRNO: line!.id,
+          IT_CODE: 'ORG',
+        }),
+      ).resolves.toBe(true);
+    });
+
+    it('the serial follows BAR_DETL of the product and tag type, and two rows take two numbers (:4680-4719)', async () => {
+      await sql(
+        `INSERT INTO "BAR_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","IT_CODE","TAG_NO","VCH_SRNO","TAG_SRNO","PR_CODE","TAG_TYPE")
+         VALUES ($1,$2,$3,$4,'TOP','00001',1,'ORG','ORG00007',70,7,'OR','G')`,
+        TENANT,
+        CO,
+        LC,
+        YEAR,
+      );
+      const saved = await createSaleReturn(runtime, input(), [TYPED_X, TYPED_X]);
+      const lines = await detail(voucher(saved.vchNo));
+      expect(lines.map((l) => [l.tag, l.srno])).toEqual([
+        ['ORG00008', 8],
+        ['ORG00009', 9],
+      ]);
+      expect(new Set(lines.map((l) => l.id)).size).toBe(2);
+    });
+
+    it("'N' keeps a typed line loose, as clearing the desktop's cell does: no tag, no BAR rows (:13901, :14330)", async () => {
+      const saved = await createSaleReturn(runtime, input(), [LOOSE_X]);
+      const vchNo = voucher(saved.vchNo);
+      expect((await detail(vchNo)).map((l) => [l.tag, l.id])).toEqual([['N', 0]]);
+      expect(await ofVoucher('BAR_DATA', 'SRT', vchNo)).toHaveLength(0);
+      expect(await ofVoucher('BAR_DETL', 'SRT', vchNo)).toHaveLength(0);
+      // A reopened loose line comes back as 'N', so saving it unchanged keeps it loose.
+      const reopened: any = await getSaleReturn(runtime, scope('SRT'), vchNo);
+      expect(reopened.lines.map((l: any) => l.tagNo)).toEqual(['N']);
+    });
+
+    it('an edit keeps the tag the voucher made, and rewrites the same rows when nothing changed', async () => {
+      const saved = await createSaleReturn(runtime, input(), [TYPED_X]);
+      const vchNo = voucher(saved.vchNo);
+      const tables = ['SL_DETL_RTN', 'MAIN_STOCK', 'BAR_DATA', 'BAR_DETL'];
+      const state = async () =>
+        Object.fromEntries(
+          await Promise.all(
+            tables.map(
+              async (t) =>
+                [
+                  t,
+                  await ofVoucher(
+                    t,
+                    'SRT',
+                    vchNo,
+                    `to_jsonb(x) - 'row_id' r`,
+                    `(to_jsonb(x) - 'row_id')::text`,
+                  ),
+                ] as const,
+            ),
+          ),
+        );
+      const before = await state();
+      const reopened: any = await getSaleReturn(runtime, scope('SRT'), vchNo);
+      expect(reopened.lines[0]).toMatchObject({ tagNo: 'ORG00001', tagSrNo: 1 });
+      await editSaleReturn(
+        runtime,
+        { ...input(), ...reopened, scope: scope('SRT'), mainUser: 'editor' },
+        reopened.lines,
+        vchNo,
+        reopened.version,
+      );
+      expect(await state()).toEqual(before);
+    });
+
+    it('a new tag sold since refuses the edit and the delete of its return (fail-closed)', async () => {
+      const saved = await createSaleReturn(runtime, input(), [TYPED_X]);
+      const vchNo = voucher(saved.vchNo);
+      const [line] = await detail(vchNo);
+      // A later sale of ORG00001.
+      await sql(
+        `INSERT INTO "SL_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","VCH_DATE","VCH_TIME","AC_CODE")
+         VALUES ($1,$2,$3,$4,'SAL','00002',$5::date,$5::timestamp,'CUST')`,
+        TENANT,
+        CO,
+        LC,
+        YEAR,
+        DAY,
+      );
+      await sql(
+        `INSERT INTO "SL_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","VCH_DATE","AC_CODE","IT_CODE","TAG_NO","VCH_SRNO","ITM_NWT","NET_AMT")
+         VALUES ($1,$2,$3,$4,'SAL','00002',1,$5::date,'CUST','ORG','ORG00001',$6,2,12900)`,
+        TENANT,
+        CO,
+        LC,
+        YEAR,
+        DAY,
+        line!.id,
+      );
+      const reopened: any = await getSaleReturn(runtime, scope('SRT'), vchNo);
+      await expect(
+        editSaleReturn(
+          runtime,
+          { ...input(), ...reopened, scope: scope('SRT') },
+          reopened.lines,
+          vchNo,
+          reopened.version,
+        ),
+      ).rejects.toThrow('sales return cannot be edited — returned tag ORG00001 was sold again');
+      await expect(
+        deleteSaleReturn(runtime, { scope: scope('SRT'), vchNo, deleteUser: 'counter' }),
+      ).rejects.toThrow('sales return cannot be deleted — returned tag ORG00001 was sold again');
+      expect(await ofVoucher('BAR_DETL', 'SRT', vchNo)).toHaveLength(1);
+    });
+
+    it('a delete removes the new tag with its voucher (TR_SALE_RTN.cs:15089-15102)', async () => {
+      const saved = await createSaleReturn(runtime, input(), [TYPED_X]);
+      const vchNo = voucher(saved.vchNo);
+      await deleteSaleReturn(runtime, { scope: scope('SRT'), vchNo, deleteUser: 'counter' });
+      for (const table of ['SL_DETL_RTN', 'MAIN_STOCK', 'BAR_DATA', 'BAR_DETL'])
+        expect(await ofVoucher(table, 'SRT', vchNo)).toHaveLength(0);
     });
   });
 });

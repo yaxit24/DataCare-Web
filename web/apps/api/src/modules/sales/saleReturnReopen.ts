@@ -42,7 +42,8 @@ export function savedReturnLine(
     vchSrno: num(row.VCH_SRNO),
     netAmount: num(row.NET_AMT),
     itCode: text(row.IT_CODE),
-    tagNo: tagNo === 'N' ? '' : tagNo,
+    // B214: a blank tag on a save means "make a new tag", so a loose line comes back as the desktop's 'N'.
+    tagNo: tagNo || 'N',
     pcs: num(row.ITM_PCS),
     grossWt: num(row.ITM_GWT),
     netWt: num(row.ITM_NWT),

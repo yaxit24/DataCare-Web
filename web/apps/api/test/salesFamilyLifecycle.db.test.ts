@@ -87,7 +87,8 @@ const returnLines = [
     touch: 100,
     metalAmount: 300,
   },
-  { itCode: 'LOOSE', pcs: 1, grossWt: 1, netWt: 1, touch: 90, metalAmount: 100 },
+  // The bill's loose line, imported as it is: 'N' (a blank tag would make a new tag, B214).
+  { itCode: 'LOOSE', tagNo: 'N', pcs: 1, grossWt: 1, netWt: 1, touch: 90, metalAmount: 100 },
 ];
 const editedReturnLines = [
   {
@@ -173,7 +174,9 @@ databaseDescribe('database-backed sales-family voucher lifecycles', () => {
       'SL_DETL',
       'SL_DATA',
       'MAIN_STOCK',
+      'BAR_DATA',
       'BAR_DETL',
+      'SRNO_MAST',
       'TEMP_BOOK_DATA',
       'BOOK_DETL',
       'BOOK_DATA',
@@ -526,6 +529,7 @@ databaseDescribe('database-backed sales-family voucher lifecycles', () => {
   it('uses desktop Sales Return amount basis and whole-rupee stages for N and F companies', async () => {
     const line = {
       itCode: 'LOOSE',
+      tagNo: 'N', // a loose return, so the footprint is the loose one (a blank tag makes a new tag, B214)
       pcs: 1,
       grossWt: 10.25,
       netWt: 10,
