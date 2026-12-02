@@ -18,8 +18,8 @@
  * 5. Bundles, the diff and a report go to ORACLE_OUT_DIR, which must be OUTSIDE the repository: the desktop rows are
  *    real business data. Standard output carries counts and codes only.
  *
- * Options: --book <family|book>[,...]   SALES, PURCHASE, CASH/BANK, CONTRA, FINE JV, SALES ORDER, WH SALES (and the family without a
- *                                        builder: RATE CUT) or a book code such as 026.
+ * Options: --book <family|book>[,...]   SALES, PURCHASE, CASH/BANK, CONTRA, FINE JV, SALES ORDER, WH SALES, RATE CUT
+ *                                        or a book code such as 026.
  *          --limit N                     at most N vouchers per family (the first N in replay order).
  */
 import { randomBytes } from 'node:crypto';
@@ -39,6 +39,7 @@ import {
   familyTallies,
   groupDifferences,
   normaliseCase,
+  orderDependencies,
   placeholderFor,
   replayOrder,
   selectBooks,
@@ -161,7 +162,7 @@ async function main() {
       if (args.limit) list = list.slice(0, args.limit);
       vouchers.push(...list);
     }
-    const order = replayOrder(vouchers);
+    let order = replayOrder(vouchers);
     const wanted = new Set(order.map((v) => `${v.book}|${v.vchNo}`));
     console.log(
       `desktop ${desktop.meta.size} tables; books ${replayBooks.join(',')}; ${order.length} voucher(s) to replay`,
@@ -184,6 +185,11 @@ async function main() {
         golden.set(k, g);
       }
     }
+    // G59: a sale that takes an order's advance needs the order first; date order alone placed two sales ahead of
+    // their order. Re-merge now that the vouchers' rows are known.
+    order = replayOrder(vouchers, (v) =>
+      orderDependencies({ ...v, tables: golden.get(`${v.book}|${v.vchNo}`) ?? {} }, scope),
+    );
     // The tag a sale line issues, as the page's tag pick shows it (BAR_DETL is keyed by the tag's own voucher).
     const barCols = desktop.meta.get('BAR_DETL')?.columns.map((c) => c.name) ?? [];
     const tags = new Map();

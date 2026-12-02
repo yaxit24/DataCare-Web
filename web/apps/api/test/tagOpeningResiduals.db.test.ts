@@ -49,6 +49,9 @@ const line = (tagNo: string, tblCode = '001') => ({
   rate: 6000,
   hallmarkId2: 'H32A',
   hallmarkId2Wt: 1,
+  // One stone row per tag, so BAR_IDTL is part of the write set the fault cases exercise
+  // (TR_TAG_OPBL.cs:11188-11287; a blank stone grid writes none, B112).
+  stones: [{ itCode: 'GOLD', pcs: 2, grossWt: 0.1, netAmount: 500 }],
 });
 const payload = (
   book: string,
@@ -287,7 +290,7 @@ describe.runIf(RUN)('WP-32 tag opening residual HTTP contracts', () => {
         );
         expect(bar).toEqual({ net: 10, touch: 92, west: 1.5, fine: 9.35 });
         expect(kr).toEqual({ net: 10, touch: 92, west: 1.5, fine: 9.35 });
-        // Exactly one header, one tag, one child (the writer's BAR_IDTL row) and one identity.
+        // Exactly one header, one tag, one stone row (the line stone grid, TR_TAG_OPBL.cs:11206) and one identity.
         const [counts] = await query<any>(
           `SELECT (SELECT count(*) FROM "BAR_DATA" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3)::int headers,
                   (SELECT count(*) FROM "BAR_DETL" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3)::int tags,

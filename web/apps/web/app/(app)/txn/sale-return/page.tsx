@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { get, post, put, ApiError } from '../../../../lib/api';
 import { usePrintGate } from '../../../../lib/formRights';
 import {
@@ -28,6 +28,19 @@ import {
 } from '../../../../components/ExtendedGrid';
 import { openDocument } from '../../../../lib/openDocument';
 import { useVoucherZoom } from '../../../../lib/voucherZoom';
+import { DesktopDateInput } from '../../../../components/DesktopDateInput';
+import { useVoucherNumberKeys, VoucherNumberNote } from '../../../../components/VoucherNumberKeys';
+import { SaleReturnPrintMenu } from '../../../../components/SaleReturnPrintMenu';
+
+/** TR_SALE_RTN.cs:9969 CLEAR_DATA: `mVchDate.Text = MsSysDate`, the PC's own date (B40). */
+const today = (): string => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+const NO_PRINT_RIGHTS = 'You Have No Print Rights.....'; // TR_SALE_RTN.cs:15174
+/** B03: the return's own document reads SL_DETL_RTN (saleReturnBill.ts); /sales/credit-note reads sale lines. */
+const returnPrintUrl = (coBook: string, coYear: string, vchNo: string, copy?: string) =>
+  `/api/sales-returns/${encodeURIComponent(vchNo)}/print?coBook=${encodeURIComponent(coBook)}&coYear=${encodeURIComponent(coYear)}&format=html${copy ? `&copy=${copy}` : ''}`;
 
 interface Line {
   itCode: string;
@@ -269,11 +282,31 @@ function LegacySaleReturnForm() {
     version: string;
     billNo?: string;
   } | null>(null);
-  // TR_SALE_RTN.cs:2345 "Vch Date"; a reopened return keeps its stored date (:10104, :12607). Blank = today.
-  const [vchDate, setVchDate] = useState('');
+  // TR_SALE_RTN.cs:2345 "Vch Date"; CLEAR_DATA sets it to today (:9969, B40) and a reopened return keeps its stored
+  // date (:10104, :12607).
+  const [vchDate, setVchDate] = useState(today);
   const [err, setErr] = useState('');
   const printGate = usePrintGate('Sales/Sales Return', setErr); // TR_SALE_RTN.cs:15045-15052
   const [busy, setBusy] = useState(false);
+  // U20: the Print Menu shown after a save, for the voucher just saved.
+  const [printMenu, setPrintMenu] = useState<string | null>(null);
+  const partyField = useRef<HTMLDivElement>(null);
+
+  /** TR_SALE_RTN CLEAR_DATA (:9955-9990): a blank new voucher dated today; the selected books stay. */
+  function resetForm() {
+    setAcCode('');
+    setAcName('');
+    setBillNo('');
+    setTaxRatePct('3');
+    setDiscountAmount('');
+    setInterState(false);
+    setTender({});
+    setLines([blank()]);
+    setEmpCode('');
+    setOpenVch('');
+    setEditing(null);
+    setVchDate(today());
+  }
 
   // A changed weight or rate drops a reopened line's stored amount/fine so the server re-prices it (WP-27).
   const setLine = (i: number, k: keyof Line, v: string) =>
@@ -336,11 +369,12 @@ function LegacySaleReturnForm() {
     },
   });
 
-  async function openSaved(requested?: string) {
+  async function openSaved(requested?: string): Promise<boolean> {
     const vch = (requested ?? openVch).trim();
-    if (!coBook || !vch) return;
+    if (!coBook || !vch) return false;
     setErr('');
     setResult(null);
+    setPrintMenu(null);
     try {
       const d: any = await get(
         `/sales-returns/${encodeURIComponent(vch)}?coBook=${encodeURIComponent(coBook)}&coYear=${encodeURIComponent(coYear)}`,
@@ -374,13 +408,26 @@ function LegacySaleReturnForm() {
         version: String(d.version),
         billNo: d.billNo,
       });
+      setOpenVch(String(d.voucherNo));
+      return true;
     } catch (e) {
       setEditing(null);
       setErr(
         e instanceof ApiError ? e.body?.message || e.body?.error || 'open failed' : 'open failed',
       );
+      return false;
     }
   }
+
+  // U14: the voucher number box's F1 (list), Up (next), Down (previous) and Enter (open), as tVchNo_KeyDown
+  // (TR_SALE_RTN.cs:15485-15510, BtnF1_Click :15297, BtnLast_Click :15575, BtnFirst_Click :15546).
+  const numberKeys = useVoucherNumberKeys({
+    table: 'SL_DATA',
+    book: coBook,
+    value: openVch,
+    open: (vchNo) => openSaved(vchNo),
+    fresh: resetForm,
+  });
 
   const calc = (line: Line) =>
     saleReturnLinePreview(line, roundingPolicy, amountType, labourWithGhat);
@@ -402,6 +449,14 @@ function LegacySaleReturnForm() {
     e.preventDefault();
     setErr('');
     setResult(null);
+    setPrintMenu(null);
+    // B40: the desktop date box always holds a date (CLEAR_DATA :9969); a cleared or half-typed box is refused with
+    // SetDate's own text (DC_Main.cs:1561-1683) instead of saving under another day.
+    if (!vchDate) {
+      setErr('Date Not Valid...');
+      numberKeys.dateRef.current?.focus();
+      return;
+    }
     setBusy(true);
     try {
       const body = {
@@ -411,7 +466,7 @@ function LegacySaleReturnForm() {
         empCode: empCode.trim() || undefined,
         acName: acName || undefined,
         billNo: billNoForSave(editing?.billNo, billNo),
-        vchDate: vchDate || undefined,
+        vchDate,
         origVchNo: billNo || undefined,
         origBook: billNo ? origBook || undefined : undefined,
         taxRatePct: Number(taxRatePct),
@@ -454,15 +509,18 @@ function LegacySaleReturnForm() {
             ),
           ),
       };
-      setResult(
-        editing
-          ? await put(`/sales-returns/${encodeURIComponent(editing.vchNo)}`, {
-              ...body,
-              expectedVersion: editing.version,
-            })
-          : await post('/sales-returns', body),
-      );
-      setEditing(null);
+      const saved: any = editing
+        ? await put(`/sales-returns/${encodeURIComponent(editing.vchNo)}`, {
+            ...body,
+            expectedVersion: editing.version,
+          })
+        : await post('/sales-returns', body);
+      // TR_SALE_RTN.cs:13612-13616: after a save the form is cleared and BtnPrint_Click runs: the print right first
+      // (:15172-15176), then the Print Menu (U20).
+      resetForm();
+      setResult(saved);
+      if (printGate.canPrint) setPrintMenu(String(saved.vchNo));
+      else setErr(NO_PRINT_RIGHTS);
     } catch (e) {
       setErr(e instanceof ApiError ? e.body?.message || e.body?.error || e.message : 'failed');
     } finally {
@@ -472,6 +530,34 @@ function LegacySaleReturnForm() {
 
   return (
     <div>
+      {err && <div className="msg err">{err}</div>}
+      {result && (
+        <div className="panel">
+          <div className="msg ok">
+            Return saved — Voucher #{result.vchNo} · credited ₹
+            {Number(result.totals?.total ?? 0).toLocaleString('en-IN')} to customer
+          </div>
+          <div className="toolbar" style={{ marginTop: 6 }}>
+            <button
+              type="button"
+              className="ghost"
+              onClick={() => printGate.open(returnPrintUrl(coBook, coYear, String(result.vchNo)))}
+            >
+              View Credit Note
+            </button>
+          </div>
+        </div>
+      )}
+      {printMenu && (
+        <SaleReturnPrintMenu
+          duplicate={companyFlag(companySettings, 'DUP_PRINT', 'N')}
+          onPrint={(copy) => printGate.open(returnPrintUrl(coBook, coYear, printMenu, copy))}
+          onExit={() => {
+            setPrintMenu(null);
+            document.getElementById('sale-return-vch-no')?.focus();
+          }}
+        />
+      )}
       <form onSubmit={submit}>
         {editing && <div className="msg">Editing return #{Number(editing.vchNo)}</div>}
         <div className="panel">
@@ -491,17 +577,15 @@ function LegacySaleReturnForm() {
               <input value={coYear} readOnly />
             </div>
             <div className="field">
-              <label>Open Vch No</label>
+              {/* TR_SALE_RTN.cs:2354 "Vch No"; the cursor starts here (CurActCtrl = tVchNo, :9946; U104). */}
+              <label htmlFor="sale-return-vch-no">Vch No</label>
               <div style={{ display: 'flex', gap: 4, minWidth: 0 }}>
                 <input
+                  id="sale-return-vch-no"
+                  aria-label="Vch No"
                   value={openVch}
                   onChange={(e) => setOpenVch(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      void openSaved();
-                    }
-                  }}
+                  onKeyDown={numberKeys.onKeyDown}
                   style={{ flex: 1, minWidth: 0 }}
                 />
                 <button
@@ -513,16 +597,25 @@ function LegacySaleReturnForm() {
                   Open
                 </button>
               </div>
+              <VoucherNumberNote note={numberKeys.note} />
             </div>
             <div className="field">
-              <label>Vch Date</label>
-              <input type="date" value={vchDate} onChange={(e) => setVchDate(e.target.value)} />
+              <DesktopDateInput
+                id="sale-return-vch-date"
+                label="Vch Date"
+                value={vchDate}
+                coYear={coYear}
+                inputRef={numberKeys.dateRef}
+                onChange={setVchDate}
+                // mVchDate_KeyDown: Enter runs SetDate and moves to the party code (TR_SALE_RTN.cs:15530-15541).
+                onAdvance={() => partyField.current?.querySelector('input')?.focus()}
+              />
             </div>
             <div className="field">
               <label>Employee</label>
               <input value={empCode} onChange={(e) => setEmpCode(e.target.value)} />
             </div>
-            <div className="field">
+            <div className="field" ref={partyField}>
               <label>Party (AC_CODE)</label>
               <LookupPicker
                 entity="accounts"
@@ -751,35 +844,16 @@ function LegacySaleReturnForm() {
         title="refund to the customer now (blank = full credit note)"
       />
 
-      {err && <div className="msg err">{err}</div>}
-      {result && (
-        <div className="panel">
-          <div className="msg ok">
-            Return saved — Voucher #{result.vchNo} · credited ₹
-            {Number(result.totals?.total ?? 0).toLocaleString('en-IN')} to customer
-          </div>
-          <div className="toolbar" style={{ marginTop: 6 }}>
-            <button
-              type="button"
-              className="ghost"
-              onClick={() =>
-                printGate.open(
-                  `/api/sales/credit-note?coBook=${encodeURIComponent(coBook)}&vchNo=${encodeURIComponent(String(result.vchNo))}&format=html`,
-                )
-              }
-            >
-              View Credit Note
-            </button>
-          </div>
-        </div>
-      )}
       <VoucherList
         table="SL_DATA"
         book={coBook}
         deleteBase="/sales-returns"
-        printHref={(v) =>
-          `/api/sales/credit-note?coBook=${encodeURIComponent(coBook)}&vchNo=${encodeURIComponent(v)}&format=html`
-        }
+        printHref={(v) => returnPrintUrl(coBook, coYear, v)}
+        onLoad={(v) => {
+          setOpenVch(v);
+          void openSaved(v).then((ok) => ok && numberKeys.dateRef.current?.focus());
+        }}
+        openKey={numberKeys.listKey}
         reloadKey={result?.vchNo}
         canPrint={printGate.canPrint}
       />
