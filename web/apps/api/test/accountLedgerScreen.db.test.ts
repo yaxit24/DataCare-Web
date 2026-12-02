@@ -64,11 +64,11 @@ const shopDay = (instant = new Date()): string =>
       await owner.$executeRawUnsafe(`DELETE FROM "${row.table_name}" WHERE tenant_id=$1`, tid);
   };
 
-  // AC_MAST header rows. The default master differs from THETA (A700) in every filterable column.
+  // AC_MAST header rows, parties by default. The default master differs from THETA (A700) in every filterable column.
   const seedAccount = (acCode: string, name: string, extra: Record<string, string> = {}) =>
     exec(
-      `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GR","AC_CITY","AC_MOBILE","AC_REF_NAME","AC_AREA","AC_STATE","AC_KHATA_NO","AC_TYPE","AC_REF_CODE")
-       VALUES($1,'01','01',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+      `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GR","AC_CITY","AC_MOBILE","AC_REF_NAME","AC_AREA","AC_STATE","AC_KHATA_NO","AC_TYPE","AC_REF_CODE","AC_MAIN_GR")
+       VALUES($1,'01','01',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
       tenantId,
       acCode,
       name,
@@ -81,6 +81,9 @@ const shopDay = (instant = new Date()): string =>
       extra.khata ?? '10',
       extra.type ?? 'C',
       extra.refCode ?? null,
+      // A party (main group below '3', BtmSchm.cs:2768-2786) keeps its history across years; an income or expense
+      // account counts the session year only (B126, acDataScope).
+      extra.mainGr ?? '1',
     );
 
   let ledrSeq = 0;

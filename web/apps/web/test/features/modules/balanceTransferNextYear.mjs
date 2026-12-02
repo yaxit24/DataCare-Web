@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { businessToday } from '../fixtures/businessClock.mjs';
 import { USERS } from '../fixtures/catalogue.mjs';
 import { switchYear } from '../harness.mjs';
 import {
@@ -75,7 +76,11 @@ async function ledgerDetail(page, code, from, to) {
   };
 }
 
-/** Ledger Report (RP_LEDR) summary up to `to`: the accounts listed, as [name, Dr Amt, Cr Amt]. */
+/**
+ * Ledger Report (RP_LEDR) summary: the accounts listed, as [name, Dr Amt, Cr Amt]. The summary reads every leg through
+ * today whatever the From and To boxes hold (RP_LEDR.cs:6417, :6426 `A.VCH_DATE <= MsSysDate`); the helper fills them as
+ * an operator would, and a case that needs a leg in the summary dates it on or before today.
+ */
 async function ledgerSummary(page, from, to) {
   await page.goto('/reports/account-ledger');
   await page.getByRole('heading', { name: 'Ledger Report', exact: true }).waitFor();
@@ -493,6 +498,16 @@ export const nextYearCases = [
            VALUES ($1,'01','01',$2,'JV','BTI1',$3::date,$4,1000,0,'A','A','JV','E2E-BTI-1')`,
           current,
           `${current.slice(0, 4)}-06-01`,
+          INCOME.code,
+        );
+        // The summary reads every leg through today (RP_LEDR.cs:6417), and this year closes after today, so a leg dated
+        // later would be left out. Those legs move to today: the carry still counts them, they are before the closing
+        // date (BtmSchm.cs:2786), and the figures below are the same on every day the case runs.
+        await exec(
+          ctx,
+          `UPDATE "AC_DATA" SET "VCH_DATE"=$2::date WHERE tenant_id=$1 AND "AC_CODE" IN ($3,$4) AND "VCH_DATE">$2::date`,
+          businessToday(),
+          P1.code,
           INCOME.code,
         );
         try {

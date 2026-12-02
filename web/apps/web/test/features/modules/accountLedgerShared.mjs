@@ -69,8 +69,8 @@ export async function seedAccount(ctx, code, name, extra = {}) {
   await exec(
     ctx,
     `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GR","AC_CITY","AC_MOBILE",
-       "AC_TYPE","AC_KHATA_NO","AC_AREA","AC_STATE","AC_REF_CODE")
-     VALUES($1,'01','01',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+       "AC_TYPE","AC_KHATA_NO","AC_AREA","AC_STATE","AC_REF_CODE","AC_MAIN_GR")
+     VALUES($1,'01','01',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
     code,
     name,
     extra.gr ?? 'DEBTOR',
@@ -81,6 +81,9 @@ export async function seedAccount(ctx, code, name, extra = {}) {
     extra.area ?? null,
     extra.state ?? null,
     extra.ref ?? null,
+    // A party (main group below '3') keeps its history across years; income and expense accounts count the session
+    // year only (B126). The cases' accounts are parties.
+    extra.mainGr ?? '1',
   );
 }
 

@@ -3,6 +3,8 @@
 What was run, in what order, and what failed, for the tests this work package added (orchestration/roles/tests.md).
 Read this first: the record is honest about what is live and what was rebuilt afterwards.
 
+- **Round 3 (the merge with main's WP-C1F, pull request 370).** The merged tree was run before any test was changed;
+  the failing runs in section 5 are the live ones.
 - **Round 2 (the review of pull request 378).** Every new or changed test was written and run before its production
   change. The failing runs below are the live ones (their logs were kept).
 - **Round 1 (the first implementation).** The tests were written before the code too, but that session did not keep
@@ -89,7 +91,29 @@ back from HEAD afterwards.
 
 Both pass on the fixed UI in the final runs: `account-ledger` 31 of 31 and `tag-stock` 30 of 30.
 
-## 5. Blocked
+## 5. Round 3, the merge with WP-C1F (pull request 370)
+
+Main's WP-C1F added tests that read the Ledger summary with a typed To date. This pull request's summary reads every
+leg through today and ignores the From and To boxes, as the desktop does (`RP_LEDR.cs:6417`, `:6426`, finding 3 of the
+review), so those tests failed on the merged tree. They were run unchanged first, then adapted without touching a
+production file.
+
+| Test                                                                                                  | File                              | Failing line                                                                                                                                                                            |
+| ----------------------------------------------------------------------------------------------------- | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| an income account opens the new year at zero and counts the new vouchers from zero                    | `accountLedgerNewYear.db.test.ts` | `expected [ [ 'CASHAC', 400, +0 ], …(3) ] to deeply equal [ [ 'CASHAC', 400, +0 ], …(4) ]` (PARTYP 600 instead of 900, SALESA missing: the vouchers of 1 May 2027 are later than today) |
+| three years: the second carry starts the third year at zero as well, with no leak from year one       | `accountLedgerNewYear.db.test.ts` | `expected [ [ 'CASHAC', 400, +0 ], …(3) ] to deeply equal [ [ 'CASHAC', 400, +0 ], …(3) ]` (PARTYP 600 instead of 900)                                                                  |
+| a row with no year still counts (legacy rows are not dropped)                                         | `accountLedgerNewYear.db.test.ts` | `expected undefined to deeply equal [ 'SALESA', +0, 12 ]`                                                                                                                               |
+| `balance-transfer.identity.ledger-summary-income-accounts-start-at-zero`                              | `balanceTransferNextYear.mjs`     | party row `3799.5` instead of `3499.25` (the Dr 300.25 leg is dated the closing day, which is after today)                                                                              |
+| Voucher Summary keeps a voucher number used in two years apart, each with its own first remark (U115) | `accountLedgerScreen.db.test.ts`  | `expected [ [ '00099', 20, 'note of 2026' ] ] to deeply equal [ …(2) ]` (this package's seed account had no main group, so WP-C1F's year rule left out its other-year leg)              |
+| `account-ledger.drill.voucher-summary-two-years`                                                      | `accountLedgerScreenCases.mjs`    | `1 !== 2` (same cause, in the browser seed)                                                                                                                                             |
+
+The fixes, all in tests: the two seeds of this package make their accounts parties (`AC_MAIN_GR` 1, `BtmSchm.cs:2768-2786`);
+`accountLedgerNewYear.db.test.ts` runs its summary reports with only the Date clock set after the file's last voucher;
+the Balance TrFr case moves the legs dated after today to today (the carry still counts them, they are before the closing
+date). After that, `accountLedgerNewYear.db.test.ts` (7 of 7), the `balance-transfer` module (30 of 30) and the
+`account-ledger` module (31 of 31) pass.
+
+## 6. Blocked
 
 None of the new cases is blocked. The three `stock-report` cases that run as blocked are declared in
 `stockReportNotRun.mjs`, which this work package does not touch.
