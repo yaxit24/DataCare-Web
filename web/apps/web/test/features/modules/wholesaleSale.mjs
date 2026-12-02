@@ -3,6 +3,7 @@ import { fiscalYearStart } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import { pick, value } from '../fixtures/pickers.mjs';
 import { partyCases } from './wholesaleSaleParty.mjs';
+import { zoomCases } from './wholesaleSaleZoom.mjs';
 
 /**
  * Feature: Transaction → Wh Sales (desktop TR_WH_SALE on a WH SALES book, web /txn/wholesale-sale).
@@ -2915,5 +2916,6 @@ export const wholesaleSale = {
     ),
     ...linkCases,
     ...partyCases({ C, open, seedTag, sell, voucherOf, load, header }),
+    ...zoomCases({ C, open, seedTag, sell, voucherOf, BOOK }),
   ],
 };

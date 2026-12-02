@@ -29,21 +29,21 @@ Rows = plan IDs filed on `main`.
 | Master | Tag Opening | C4 | Lite (+ spec) | U227 |
 | Other | Daily Rate | C5 | Pro-2020 | B200, U206, B31 note |
 | Other | Only Tag Entry | C4 | Lite | U227 |
-| Other | Tag Cancel | C4 | running (Lite) | |
-| Other | Tag Print | C4 | running (Lite) | |
-| Other | Stock Adjust | C4 | running (Lite) | |
+| Other | Tag Cancel | C4 | Lite | U228-U231, U233 |
+| Other | Tag Print | C4 | Lite | B216, U232 |
+| Other | Stock Adjust | C4 | Lite | U228-U231, U233 |
 | Other | Order Cancel | C1 | Lite | B212 (Ac Name), D10 note |
 | Other | Data Import | C6 | — | |
-| Report | Ledger Report | C7 | running (Lite) | |
-| Report | Stock Report | C7 | running (Lite) | |
-| Report | Tag Stock | C7 | running (Lite) | |
-| Report | Sales Report | C7 | running (Lite) | |
-| Report | Purchase Rpt | C7 | running (Lite) | |
-| Report | Approval Rpt | C7 | running (Lite) | |
-| Report | Order Report | C7 | running (Lite) | |
-| Report | Cash Bank | C7 | running (Lite) | |
-| Report | Gst Report | C7 | running (Lite) | |
-| Report | HuId Report | C7 | running (Lite) | |
+| Report | Ledger Report | C7 | Lite (+ spec) | U234, G203 |
+| Report | Stock Report | C7 | Lite | U235 |
+| Report | Tag Stock | C7 | Lite (+ spec); Summ and Apr Pending re-test with dialogs answered | G204 |
+| Report | Sales Report | C7 | Lite (+ spec) | none new |
+| Report | Purchase Rpt | C7 | Lite | none new |
+| Report | Approval Rpt | C7 | Lite | none new |
+| Report | Order Report | C7 | Lite (+ spec); Making Summ re-test with dialog answered | none new |
+| Report | Cash Bank | C7 | Lite (+ spec); re-run on a build with #382 | none new |
+| Report | Gst Report | C7 | Lite; Gstr prints added by #382 | none new |
+| Report | HuId Report | C7 | Lite | U236 |
 | Transaction | Purchase | C2 | Pro-2020 | B205–B208, U219, U220, G200 |
 | Transaction | Purchase Rtn | C2 | Pro-2020 (partial) | B206 (return twin) |
 | Transaction | Sales Order | C1 | Lite (advance posting re-check pending: desktop save was blocked by UPI_DATA) | B210, B212, U222 |
@@ -56,5 +56,5 @@ Rows = plan IDs filed on `main`.
 | Transaction | Bank Payment | C3 | Pro-2020 | B204 |
 | Transaction | Contra Entry | C3 | Pro-2020 | U212, U214, U217 |
 
-Queue after C1 + C4: C7 (reports) → C2 re-run on Lite (Purchase re-test B207, Wh Sales on the desktop) → C5/C3 Lite
+Running (2 Dec 15:33, web `main` 74afeb57): C1 re-run (real Lite Sales / Sales Order saves, B210-B214) and C2 re-run. Queue after: C7 re-test of Tag Stock Summ / Apr Pending and Making Summ with the dialogs answered, Cash Bank on 74afeb57 → C5/C3 Lite
 re-check of screens and keys → C8 data parity replays → C6 company utilities (alone, last).

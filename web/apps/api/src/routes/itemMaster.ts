@@ -90,10 +90,16 @@ export function registerItemMasterRoutes(
       code,
       values: b,
       expectedVersion: b.expectedVersion,
+      // A Save under another Item Code of an opened item copies it (U134); only a new entry takes a source.
+      copyOf: entryMode === 'A' ? b.copyOf : undefined,
     });
   };
   app.post('/masters/item-master', auth as any, async (req, reply) => {
     if (!guard(req, reply, 'create')) return;
+    // A copy is a Save of an opened item, which BtnSave_Click lets only an operator with the edit right make (:3184-3190);
+    // the route's own policy is the create right, so the edit right is read here as the screen's list reads it.
+    if (body(req).copyOf != null && !(await capabilities(req, FORM)).canUpdate)
+      return reply.code(403).send({ error: 'forbidden', action: 'update' });
     return write(reply, 201, () => save(req, 'A', String(body(req).code ?? '')));
   });
   app.put('/masters/item-master/:code', auth as any, async (req, reply) => {

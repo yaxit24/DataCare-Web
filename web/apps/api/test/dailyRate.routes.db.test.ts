@@ -281,6 +281,17 @@ const seededRow = (grCode: string, grName: string, grType: string, touch: number
       row(6, 'G22', 'G', 92, { touch: 91.6, tax: 3, rate: 64031, taxrate: 65952, prrate: 66240 }),
       row(9, 'SLV', 'S', 90, { touch: 92.5, tax: 3, rate: 763, taxrate: 786, prrate: 765 }),
     ]);
+    // B200: the screen's DataRow never names CASH_AMT (MS_RATE.cs:1906-1926), so SQL Server's default constraint writes 0.
+    expect(
+      (
+        await query<Array<{ cash: number | null }>>(
+          `SELECT "CASH_AMT"::float cash FROM "RATE_MAST"
+            WHERE tenant_id=$1 AND "CO_CODE"='01' AND "LC_CODE"='01' AND "VCH_DATE"=$2::date ORDER BY "SR_NO"`,
+          tenantId,
+          DAY,
+        )
+      ).map((r) => r.cash),
+    ).toEqual([0, 0, 0, 0]);
     // The other location's day is untouched, and GROUP_MAST.GR_RATE changes only at location '00'.
     expect((await rateRows('02', DAY)).map((r) => [r.gr, r.rate, r.user])).toEqual([
       ['G22', 1234, 'otherlc'],

@@ -7,6 +7,7 @@ import { openDocument } from '../../../../lib/openDocument';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import { LookupPicker } from '../../../../components/LookupPicker';
 import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../components/FormKeys';
+import { MasterBanner } from '../MasterBanner';
 
 /**
  * Item Group master (desktop MS_GROUP, Master → Group), laid out as its form spec
@@ -455,11 +456,7 @@ export default function GroupMasterPage() {
   return (
     <div ref={screenRef} onKeyDown={onScreenKeyDown}>
       <h1>Item Group Master</h1>
-      {msg && (
-        <div className={`msg ${msg.kind}`} role={msg.kind === 'err' ? 'alert' : 'status'}>
-          {msg.text}
-        </div>
-      )}
+      <MasterBanner msg={msg} dismiss={() => setMsg(null)} />
       {/* The desktop's tab order is the boxes, the buttons, the search box, the list and then the Rate Display box
           (MS_GROUP form spec); the grid areas draw the list on the left as the form does. */}
       <div

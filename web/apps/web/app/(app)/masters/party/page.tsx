@@ -7,6 +7,8 @@ import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEsca
 import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../components/FormKeys';
 import { HelpDialog } from '../../../../components/HelpDialog';
 import type { HelpColumn } from '../../../../lib/msHelp';
+import { MasterActionBar } from '../MasterActionBar';
+import { MasterBanner } from '../MasterBanner';
 
 /**
  * Party master (desktop MS_ACCT, Master → Party; MDI_FORM.cs:7600-7609), laid out as its form spec
@@ -27,7 +29,11 @@ import type { HelpColumn } from '../../../../lib/msHelp';
  *   :9024-9058). Leaving the name refuses a name another listed code has (:7624-7648).
  * - The photo buttons pick a JPEG (saved at once), take one from the camera, or delete it after asking; a double click
  *   zooms (:8162-8466).
- * - Save, Delete and Print answer with the desktop's texts and rights (:7650-8025, :8657-8668).
+ * - Save, Delete and Print answer with the desktop's texts and rights (:7650-8025, :8657-8668). A Save without a name, group
+ *   or code says "Enter Party Name and Account group Detail" and puts the cursor in the name (:7710-7714, U130).
+ * - Print, Save, Cancel, Delete and Exit are the masters' shared action bar, fixed to the bottom of the work area as the
+ *   desktop's PnlBotam keeps them in view (:5175-5185, :5551); the fields above are taller than 768 px (U131, U208).
+ * - A refusal banner goes with the next key, as the desktop's modal MsgBox goes with the operator's OK (U132).
  *
  * Deliberate differences: the opening of an opened party is read-only (Party Opening edits it); the next code counts the
  * location's AC_MAST codes too; an opened party carries the version read with it; Print shows the listed accounts on the
@@ -591,7 +597,10 @@ export default function PartyMasterPage() {
       await clear();
       setMsg({ kind: 'ok', text: M.SAVED });
     } catch (error) {
-      setMsg({ kind: 'err', text: refusal(error, M.NO_RIGHTS) });
+      const text = refusal(error, M.NO_RIGHTS);
+      setMsg({ kind: 'err', text });
+      // BtnSave_Click puts the cursor in Ac Name with this refusal (MS_ACCT.cs:7710-7714).
+      if (text === M.DETAIL_REQUIRED) setTimeout(() => focus('name'), 0);
     } finally {
       setBusy(false);
     }
@@ -990,11 +999,7 @@ export default function PartyMasterPage() {
   return (
     <div ref={screenRef} onKeyDown={onScreenKeyDown}>
       <h1>Party Master</h1>
-      {msg && (
-        <div className={`msg ${msg.kind}`} role={msg.kind === 'err' ? 'alert' : 'status'}>
-          {msg.text}
-        </div>
-      )}
+      <MasterBanner msg={msg} dismiss={() => setMsg(null)} />
       {(Object.keys(combos) as Combo[]).map((name) => (
         <datalist key={name} id={`party-${name}`}>
           {/* The states list keeps the desktop's UNION ALL, so a state can appear twice (:7114). */}
@@ -1302,38 +1307,21 @@ export default function PartyMasterPage() {
             />
           )}
         </div>
-        <div className="row" style={{ gridArea: 'buttons', gap: 8, justifyContent: 'flex-end' }}>
-          <button type="button" className="ghost" disabled={busy} onClick={() => void print()}>
-            Print
-          </button>
-          <button
-            ref={saveRef}
-            type="button"
-            className="primary"
-            data-save-mnemonic
-            disabled={busy}
-            onClick={() => void save()}
-          >
-            Save
-          </button>
-          <button
-            type="button"
-            className="ghost"
-            disabled={busy}
-            onClick={() => {
+        <MasterActionBar
+          label="Party master actions"
+          busy={busy}
+          saveRef={saveRef}
+          run={{
+            print: () => void print(),
+            save: () => void save(),
+            cancel: () => {
               setMsg(null);
               void clear();
-            }}
-          >
-            Cancel
-          </button>
-          <button type="button" className="danger" disabled={busy} onClick={() => void remove()}>
-            Delete
-          </button>
-          <button type="button" className="ghost" onClick={() => router.back()}>
-            Exit
-          </button>
-        </div>
+            },
+            delete: () => void remove(),
+            exit: () => router.back(),
+          }}
+        />
       </div>
       {zoom && photo && (
         <div

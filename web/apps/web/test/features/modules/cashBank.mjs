@@ -20,6 +20,7 @@ import {
   recentRow,
   save,
 } from './cashBankSupport.mjs';
+import { zoomCases } from './cashBankZoom.mjs';
 import { bankEntryCases } from './cashBankBankEntry.mjs';
 import { bankDeleteCases } from './cashBankDelete.mjs';
 
@@ -1485,6 +1486,7 @@ export const cashBank = {
         }
       },
     ),
+    ...zoomCases,
     ...bankEntryCases,
     ...bankDeleteCases,
   ],

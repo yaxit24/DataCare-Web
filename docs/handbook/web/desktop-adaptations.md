@@ -39,7 +39,7 @@ web version that suits a shared server; features no Lite business can reach are 
 | Wh Sales order link location | The statements that deliver and undeliver an order line join `SL_ORD_DETL` on company, voucher, year, book and line, with no location (`TR_WH_SALE.cs:13341`, `:13571`; Tour Sales the same, `TR_TOUR_SALE.cs:11242`) | The join also names the bill's location | Orders are numbered per location (the order help lists the bill's own, `:10295`): a same-number order of another location would be flagged too (WP-T4F: B129) |
 | Wh Sales and Tour Sales edit link flags | The edit's save runs the save statements only (`TR_WH_SALE.cs:12935-13345`); a grid row deleted in the edit gives its source back at once and marks its tag `APR_ISU 'Y'`, `APP_TRFR 'R'` (`:10230-10236`; Tour Sales `EMP_ISU 'Y'`, `TR_TOUR_SALE.cs:8519-8527`) | The voucher is rewritten, so the delete statements run for the old rows (without `APP_TRFR`) and the save statements for the new: an unchanged save changes nothing, a removed row's source is open again and its tag flagged as above; `APP_TRFR 'R'` on a removed row is not written | The web posts the whole voucher, not row deletes; nothing reads `APP_TRFR` (WP-T4F: B129) |
 | Wh Sales order and approval links on bookings                                   | `TR_WH_SALE` never touches `BUL_DATA`                                                                                                                                                                                                                                                                                                | The web's booking draw-down on the same engine skips lines whose `ISU_*` names a `SALES ORDER`, `APR ISU` or (Tour Sales) `EMP ISU` book                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Those lines name an order, an approval or an employee issue, not a booking (WP-T4: B05, G11; WP-T4F: B129)                                                                                                                                                                                                                                                              |
-| Ledger Report voucher zoom                                                      | A double click on a Detail or Voucher Summary row opens the entry form of about 55 book families (`RP_LEDR.cs:10667-11100`)                                                                                                                                                                                                          | Seven families open (Sales, Sales Return, Purchase, Purchase Return, Purchase HM, Fine Jv, Tag Transfer); the others open nothing, with no message, until their screen reads the voucher address                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | A screen that cannot open a voucher by number would open an empty form (WP-R1: G51, G110)                                                                                                                                                                                                                                              |
+| Ledger Report voucher zoom                                                      | A double click on a Detail or Voucher Summary row opens the entry form of about 55 book families (`RP_LEDR.cs:10667-11100`)                                                                                                                                                                                                          | Fifteen families open (Sales, Sales Return, Purchase, Purchase Return, Purchase HM, Fine Jv, Tag Transfer; since WP-S2 Cash Rec, Cash Pay, Bank Rec, Bank Pay, Contra, Wh Sales, Rate Cut, Order Cancel), and the web company's own Receipt and Payment books open as Cash Rec and Cash Pay; the others open nothing, with no message, until their screen reads the voucher address                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | A screen that cannot open a voucher by number would open an empty form (WP-R1: G51, G110; WP-S2: G110)                                                                                                                                                                                                                                              |
 | Tag Stock Location box                                                          | `tLcCode` shows when `MsLcBoxShow` is set: edition E, several locations, signed in at the head office (`RP_TAG.cs:3311`, `MS_OPNCOMP.cs:1417-1428`)                                                                                                                                                                                  | Never shown; the report is of the session location                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | Lite and Basic never set it; the old box leaked the code `scope-mismatch` when a code was typed (WP-R1: U128)                                                                                                                                                                                                                          |
 | Data Refresh: builder side effects                                              | Before re-posting, the builders normalise source rows company-wide: `UPDATE SL_DATA SET RATE_UNFIX='N' WHERE RATE_UNFIX IS NULL` (Sales_Ledr `Ac_Ledr.cs:63`, SaleReturn_Ledr `:1323`), the same on `PR_DATA` (Purc_Ledr `:376`, Purc_Rtn_Ledr `:483`) and `UPDATE PR_DETL SET WITH_STOCK='Y' WHERE WITH_STOCK IS NULL` (`:484`)     | Not run. The Account check writes only AC_DATA, ROJ_MEL_DATA and TAX_DATA; it reads a NULL `RATE_UNFIX` as 'N' and never reads `WITH_STOCK`, so the derived postings are the ones the desktop would post after its update (tested in the family suites)                                                                                                                                                                                                                                                                                                                                                                                                                | A check-and-repair must not rewrite voucher source rows, and these updates are unscoped (every company and year)                                                                                                                                                                                                                       |
 | Data Refresh: Sales Return GST register on books 099/199 and interstate returns | Sales_Rtn_GST skips books `099` and `199` on the IGST, hallmark and discount rows only (`Ac_Tax.cs:183`, `:185`, `:187`) and writes the CGST/SGST rows for every book (`:191-199`); its IGST row takes `TOT_AMT` from the sale-side columns (`:183`)                                                                                 | The Sales Return check lists a taxed return on book 099/199, an interstate taxed return and any discounted return as `unverified`, never repaired                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | The web return writer posts neither rule (B43), so such a voucher's register cannot be checked without guessing which one is right; the sale family follows Sales_GST's 099/199 rule (`saleRefresh.ts` `writesRegister`)                                                                                                               |
@@ -377,6 +377,68 @@ for a loaded opening is the second Enter. The web's list is the lookup under the
 WP-X2): a party picked from it counts as chosen from the help unless the box already held its whole code. A failed read
 of the next party (the desktop reads a local database and has no such case) leaves the loaded party on the screen under
 its own code, so a Save cannot write one party's opening under another.
+
+## Party and Item masters: action bar, Item layout, copy under a new code (WP-M1G)
+
+- **Action bar (U131, U205, U208).** The desktop keeps Print, Save, Cancel, Delete and Exit together in `PnlBotam`, the
+  panel along the bottom of the form (Party `MS_ACCT.cs:5175-5185`, `:5551`; Item `MS_ITEM.cs:2268-2273`). The web Party
+  and Item forms are taller than a 1366x768 window, so the buttons sat below the fold. They are now the same fixed bar
+  as the Address master (`web/apps/web/app/(app)/masters/MasterActionBar.tsx`). On the Item master a double click on the
+  bar itself, not on a button, still shows the Item Wise Tag Value Update panel (`PnlBotam_DoubleClick`, `:3922-3934`).
+- **Item layout (U205).** The form spec draws Item Type beside Item Code, Trade Type beside the group name and Stk Display
+  beside Safe Name, but the desktop gives them tab indexes 106-143, after Bag Weight, so Tab and Enter skip them on the
+  way down the form. The web draws them on those rows, at the right edge of the form, which saves the extra row they
+  took under Bag Weight, and keeps them late in the markup, so Tab, Shift+Tab and Enter follow the desktop's order (Gr
+  Code to Item Code, Item Code to Tag Type, Safe Name to Hsn Code, Bag Weight to Item Type, Trade Type, Stk Display). Only
+  the picture differs: they sit at the right edge of their rows, not directly after the box. The two check boxes a
+  company setting shows (Lot Wise Stock, Oth Item Wt Less In Wh Sal) come after them and only when a setting shows them.
+- **Copy under a new code (U134).** `DISPLAY_DATA` makes only Product Code read-only (`:3043`), so the Item Code of an
+  opened item takes typing, and `BtnSave_Click` deletes the row of the code in the box and inserts one (`:3225-3263`): a
+  Save under another code writes a copy and leaves the old item. The web does the same with a `POST` and leaves the old
+  row untouched. The copy is not a new item: `DISPLAY_DATA` reloads `MAIN_USER`, the Unicode name, Ac Item, Tag Oth Detail,
+  Oth Detail Posting, the two settings boxes, Tax Free, App Item and the employee commission (`:2986-3040`) and Save writes
+  them back (`:3252-3263`), so the web names the opened item and the version it opened (`copyOf`) and the copy carries those
+  values; `MIN_STK`, the averages and the other columns the DataRow leaves out take the table defaults, as in the desktop.
+  The one difference is the version check: a copy of an item changed or deleted since it was opened is refused with 409,
+  where the desktop's later save wins.
+- **Unit Name on a new entry (B201).** `CLEAR_DATA` selects index 0 of the list `AddCboItem` builds, which holds every
+  `UNIT_NAME` of the company in order (`MS_ITEM.cs:3631-3648`, `:2861`). A unit-less item makes that first entry blank, so
+  the box starts blank then; the web takes the first entry as it is, not the first unit that has a name.
+- **Enter on an Item list row (U134).** The desktop's Enter puts the row's code in Product Code, runs `DISPLAY_DATA`
+  for the item named in the Item Code box (its `CLEAR_DATA` blanks the boxes first) and puts the cursor in Group
+  (`DGV_KeyDown`, `:3378-3383`); only a double click opens the row (`DGV_DoubleClick`, `:3390-3395`). The web does the
+  same: Enter on a row with the Item Code box blank clears the entry, and with a code in the box reads that item again.
+  This is not a difference; it replaces the earlier web rule that Enter opened the row.
+- **The first key after a refusal is its OK (U132).** A desktop refusal is a modal `MsgBox` that the operator answers, and
+  the form behind it never sees that key: the Esc that answers "Please Insert Item Name" does not also close the form
+  (`MS_ITEM.cs:3603-3611` against `:3141-3150`) and Alt+S does not save. The web shows a banner above the form and has no OK
+  to press, so the first key after it is the OK (`useRefusalBarrier`, listening on `window` in the capture phase, ahead of
+  the Alt mnemonics and the screen's own keys; `MasterBanner` on the Address, Auto Item, Employee, Group, Item, Party,
+  Product and Tax masters). The banner goes and the key does nothing else: Enter, Tab, Escape, the arrows, the function
+  keys and any Alt, Ctrl or Meta chord are consumed. A modifier held down alone is not yet a key. One key goes on: a
+  character typed into (or taken out of) a text box the operator can edit, because that is the correction, and the first
+  digit of a corrected mobile or code must not be lost. Success texts ("Data Are Saved.") stay until the next action.
+
+## Group master: account boxes (WP-M1G)
+
+The desktop's Save checks only that the Sales and Purchase account boxes are not blank (`MS_GROUP.cs:1849-1853`) and writes
+what they hold (`:1857-1889`); the Enter help is the only lookup, so an account code typed past it with Tab is stored as
+typed (B137). The web does the same and no longer refuses an account that is not in the master. The one refusal it keeps
+is a storage boundary and not a desktop rule: an account over 10 characters, the width of `SALE_AC` and `PURC_AC` in the
+web table, is refused with "sales account must be at most 10 characters" (or "purchase account ...") instead of reaching
+the database as an unexplained server error. The desktop's source gives `MaxLength` to the code box alone (`:1729`) and its
+own database stops an over-long value with an overflow error (the real database's columns hold 8 characters). Awaiting the
+owner's approval; remove the guard if the owner prefers the web table to take what the desktop attempts.
+
+## Party Opening list (WP-M1G)
+
+The opening list is the desktop's grid (`MSG_AC`, `TR_AC_OPBL.cs:2327-2339`): Sr., AcGr, Account Name, Dr Balance and
+Cr Balance, with the account code as a hidden column (a click on a row still loads the party, `MSG_AC_DoubleClick`,
+`:3250-3256`). After the parties come a blank row, `Total :` and `Differenc :` (`:2392-2417`), the difference under the
+smaller side. An empty list shows the desktop's unbound row `{ 1, "", 0, 0 }` (`:2340`): numbered 1 with a "0" in
+Account Name, the two zero balances blank as in every other row (`MSG_AC_CellFormatting`, `:2422-2445`). The balances
+show exactly two decimals (amount) or three (fine), rounded on the exact decimal, and the difference is the exact decimal
+difference of the two totals.
 
 ## Address master: action bar
 
@@ -758,7 +820,11 @@ entry on a T book while the bill has a tax. The deliberate differences:
   belong to the Ledger Detail and Voucher Summary views.
 - _Voucher zoom._ Double click on a row opens its voucher where the web screen can open a voucher by number
   (`?vchNo=&coBook=`, Fine Jv `?vch=&book=`): Sales, Sales Return, Purchase, Purchase Return, Purchase HM, Fine Jv and
-  Tag Transfer. Other families open nothing and say nothing (G110). Enter on a focused row does the same, a keyboard
+  Tag Transfer, and since WP-S2 Cash Received, Cash Payment, Bank Received, Bank Payment (the web company's Receipt and
+  Payment books too), Contra, Wh Sales, Rate Cut and Order Cancel (`:10746-10815`). Bank Received and Bank Payment are
+  the receipt and payment screens in bank mode (`?mode=BANK`), and the View right checked is that screen's, as when its
+  menu opens it. The opened screen shows the voucher and puts the cursor in the date, as the form's _Activated does
+  (`TR_CASH.cs:3384-3392`). Other families open nothing and say nothing (G110). Enter on a focused row does the same, a keyboard
   addition: the desktop's drill-down grids answer F1 only (the voucher description of an LD ADJUST row,
   `:11733-11780`), and a screen's controls must be reachable by keyboard (engineering-standards section 6). The web
   refuses when the user has no rights row at all for the target menu, where the desktop refuses only an explicit
@@ -803,9 +869,11 @@ entry on a T book while the bill has a tax. The deliberate differences:
   (`MS_OPNCOMP.cs:1417-1428`).
 - _EMP ISU (not ported)._ When `APR_DETL` holds `EMP ISU` rows not yet received (`RP_STOCK.cs:4052`) the desktop's
   Print switches to ItmStkWithGrid over the on-screen grid (`:4052-4106`), and the grid's figures are adjusted for those
-  rows and for the EMP ISU / EMP REC movements (`:4907-4995`). No Lite menu writes such rows and the web writes none, but
-  data imported from an edition with employee issue can hold them. Neither the print switch nor the adjustment is
-  ported: the Stock Report shows the movement figures only, and the PDF the generic grid print (G112).
+  rows and for the EMP ISU / EMP REC movements (`:4907-4995`). No Lite menu writes such rows (the desktop writes them
+  from TR_TOUR, TR_TOUR_ORD and TR_TOUR_SALE only), no web writer does, and the Lite Soft importer reads no `APR_DETL`
+  (`web/apps/api/src/modules/utilities/dataImportSource.ts`); only a future import from an edition with employee issue
+  could bring them. Neither the print switch nor the adjustment is ported: the Stock Report shows the movement figures
+  only, and the PDF the generic grid print (G112).
 - _Print content._ The title per dimension is the desktop's (`:4029-4051`); the PDF carries the on-screen grid. The
   desktop's reports print Op / In / Out / Cl. Pcs and Net grouped by main group; their group, sort and suppress
   definitions are in `extraction_output/rpt_xml/<template>.xml` and are not built yet (G112).
@@ -879,9 +947,10 @@ differences:
   `reports.runnableSlugs` floor of `web/parity/depth-parity-baseline.json`). Neither is desktop behaviour, and this
   package does not claim literal parity for them.
 - **Not built: the double-click into the voucher.** The desktop opens the voucher of the clicked row in the form of its
-  book family (`DGV_DETL_DoubleClick`, `:3697-4132`). Of the families that appear in a cash or bank account, only
-  Purchase, Purchase Return, Sale Return and the Approval and Tag screens open a voucher from `?vchNo=&coBook=`; the
-  Cash/Bank, Contra, Fine JV and Sales screens do not, so the zoom waits for their owners.
+  book family (`DGV_DETL_DoubleClick`, `:3697-4132`). It was left out while the Cash/Bank and Contra screens could not
+  open a voucher from an address; since WP-S2 they can (`?vchNo=&coBook=`, as Purchase, Purchase Return, Sale Return,
+  Wh Sales and Order Cancel; Sales from its own effect, Fine JV from `?vch=&book=`), so the report's double click is
+  now plan item G113.
 
 ## Gst Report statutory prints (WP-R3, G57)
 

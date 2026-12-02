@@ -15,7 +15,9 @@ import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEsca
 import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../components/FormKeys';
 import { HelpDialog } from '../../../../components/HelpDialog';
 import type { HelpColumn } from '../../../../lib/msHelp';
+import { MasterBanner } from '../MasterBanner';
 import { AddressActionBar } from './AddressActionBar';
+import { maskDate, typed, typedEmail } from './addressText';
 
 /**
  * Address master (desktop MS_ADD_MAST, Master → Address), laid out as its form spec
@@ -26,11 +28,13 @@ import { AddressActionBar } from './AddressActionBar';
  * - A new entry offers the next code of the location, read-only, with the cursor in the name (CLEAR_DATA,
  *   MS_ADD_MAST.cs:3454-3547); Ctrl+E unlocks the code box (:3721-3738). Enter on the list or a double click opens an
  *   address with the cursor in the name (:3690-3719).
- * - Keys: typed letters are upper-cased and the apostrophe refused (:3604-3617). F1 on the name or the F1 button opens the
- *   help of the location's addresses, the shared MS_HELP dialog (:3740-3775, :4558-4580); typing a name lists up to 99 of
- *   the company's addresses whose name starts with it (tAcName_KeyUp :4171-4294); Enter on a blank name says "Please
- *   Insert Party Name ..."; Enter on the mobile of a new entry refuses a mobile the company has (:3867-3887); Enter on
- *   every other box moves on, and on L Birth Date goes to Save (:4316-4325). Esc leaves the screen.
+ * - Keys: typed letters are upper-cased (the email lower-cased, tEmail CharacterCasing Lower :2790) and the apostrophe
+ *   refused (:3604-3617). A refusal banner goes with the next key, as the desktop's modal MsgBox goes with the operator's
+ *   OK (U132). F1 on the name or the F1 button opens the help of the location's addresses, the shared MS_HELP dialog
+ *   (:3740-3775, :4558-4580); typing a name lists up to 99 of the company's addresses whose name starts with it
+ *   (tAcName_KeyUp :4171-4294); Enter on a blank name says "Please Insert Party Name ..."; Enter on the mobile of a new
+ *   entry refuses a mobile the company has (:3867-3887); Enter on every other box moves on, and on L Birth Date goes to
+ *   Save (:4316-4325). Esc leaves the screen.
  * - Leaving the name refuses a name another code has (:4389-4409); a refusal also stops Save, Delete and Print, as the
  *   desktop's cancelled Validating suppresses the button's click.
  * - Save, Delete and Print answer with the desktop texts and rights (:3675-3689, :4411-4544).
@@ -136,14 +140,6 @@ const HELP_COLUMNS: HelpColumn[] = [
 type Values = Record<Key, string>;
 const blank = (): Values =>
   Object.fromEntries([...COMPANY, ...OTHER].map((f) => [f.key, ''])) as Values;
-/** MS_ADD_MAST_KeyPress: every typed key upper-cased, the apostrophe refused. */
-const typed = (value: string) => value.toUpperCase().replace(/'/g, '');
-/** The masked date boxes (mask 00/00/0000): digits only, with the slashes the mask shows. */
-const maskDate = (value: string) => {
-  const d = value.replace(/\D/g, '').slice(0, 8);
-  if (d.length > 4) return `${d.slice(0, 2)}/${d.slice(2, 4)}/${d.slice(4)}`;
-  return d.length > 2 ? `${d.slice(0, 2)}/${d.slice(2)}` : d;
-};
 const messageOf = (error: unknown) =>
   error instanceof ApiError
     ? String(error.body?.message || error.body?.detail || error.body?.error || error.message)
@@ -469,7 +465,11 @@ export default function AddressMasterPage() {
       list={f.combo ? `address-${f.combo}` : undefined}
       style={{ width: f.width }}
       onChange={(e) => {
-        const value = f.date ? maskDate(e.target.value) : typed(e.target.value);
+        const value = f.date
+          ? maskDate(e.target.value)
+          : f.key === 'email'
+            ? typedEmail(e.target.value)
+            : typed(e.target.value);
         set(f.key, value);
         if (f.key === 'name') void nameTyped(value);
       }}
@@ -507,11 +507,7 @@ export default function AddressMasterPage() {
   return (
     <div ref={screenRef} onKeyDown={onScreenKeyDown}>
       <h1>Address Master</h1>
-      {msg && (
-        <div className={`msg ${msg.kind}`} role={msg.kind === 'err' ? 'alert' : 'status'}>
-          {msg.text}
-        </div>
-      )}
+      <MasterBanner msg={msg} dismiss={() => setMsg(null)} />
       {(Object.keys(combos) as Combo[]).map((name) => (
         <datalist key={name} id={`address-${name}`}>
           {/* The states list keeps the desktop's UNION ALL, so a state can appear twice (:4004). */}
