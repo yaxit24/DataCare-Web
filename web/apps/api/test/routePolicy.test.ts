@@ -212,12 +212,13 @@ describe('route policy registry', () => {
     // WP-R1 (G56) adds the Tag Stock data checks (GET /reports/tag-stock/checks): 870.
     // WP-C3 (B12) adds the Data Backup restore's file check, POST /backup/restore/preview; the restore route
     // itself moves from routes/txn.ts to routes/backupRestore.ts: 870 + 1 = 871.
+    // WP-M2 adds GET /stock/tag-opening/items and /:vchNo/tag-use (TR_TAG_OPBL.cs:12418, :7675): 873.
     // WP-R3 (B02) moves the Cash Bank screen to its own plugin and adds the Party Code help, the AcLedger print, the Excel
     // and CSV exports, the Book help and the old PDF address that now serves the print (GET /reports/cash-book/accounts,
-    // /books, /print, /export.xlsx, /export.csv, /export.pdf): 871 + 6 = 877.
-    // WP-R3 (G57) adds the Gst Report's statutory Gstr 1, Gstr 2 and Gstr 3 print (GET /reports/gst-report/print): 878.
-    expect(routes).toHaveLength(878);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(878);
+    // /books, /print, /export.xlsx, /export.csv, /export.pdf): 873 + 6 = 879.
+    // WP-R3 (G57) adds the Gst Report's statutory Gstr 1, Gstr 2 and Gstr 3 print (GET /reports/gst-report/print): 880.
+    expect(routes).toHaveLength(880);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(880);
 
     const policies = routes.map((route) => ({
       ...route,
