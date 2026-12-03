@@ -516,6 +516,62 @@ double-clicked (`:4663-4666`), stays out of the web.
   route decides again on the request: a lock or a missing right found there shows the same desktop text, never the error
   class name. The override is read from CASH_DATA, as the route reads it, so a legacy PAY_DATA voucher never has it.
 
+## Cash/Bank follow-up from the Win(2) desktop comparison: typed text, book balance, Time and Day, keys (WP-V1F round 2)
+
+- **Typed text (U211, B204).** `TR_CASH_KeyPress` (`TR_CASH.cs:2862-2875`, the form's `KeyPreview`, `:1719`) replaces every key
+  typed on the form with its upper-case and swallows key 39, the apostrophe, so a remark, a payee and a bank name are held in
+  capitals without apostrophes. It is the rule of Contra and Fine Jv (`TR_CONTRA_KeyPress`; one function, `contraTyped` in
+  `@datacare/core`). The screen applies it as the operator types in Narration, the grid Remark, Chq Ac Name and Bank Name (the
+  card and UPI boxes share the bank-name state, so they hold capitals too), and the writer applies it to what it is sent:
+  CASH_DATA.IT_DESC, CHQ_PRINT_NAME and BANK_NAME, and with the Remark the legs, the day book and REMARK_DATA that copy it
+  (`Ac_Ledr.cs:565-610`, `Ac_Rojmel.cs:179-219`, `Ac_Tax.cs:684-686`; the kasar legs carry none). A voucher posted by another
+  client therefore holds what the form would hold. Not typed text, so not changed: the account name (AC_NAME, picked from the
+  master), the cheque number, PAN and the UPI id. One difference to know: the desktop fills the payee of a BANK PAY pick from
+  the grid cell, which no key typed, so a picked name keeps its case there; the web's writer holds it in capitals as well. The
+  desktop's account names are keyed through the same KeyPress (the masters have it too), so they are capitals already and the
+  saved payee is the same. The Bank Name and Chq Ac Name boxes of BANK mode are saved since WP-V1F (U117; B204 is that fix and
+  its casing).
+- **Book balance (U202).** `CLEAR_DATA` (`TR_CASH.cs:2605-2738`) sums `CR_AMT - DR_AMT` of the AC_DATA rows of the book's
+  `BOOK_DETL` slot 1 account, of this company and year, whose `ENTRY_TIME` is before now, of this location unless
+  `MsAllBranchAcShow` is Y, of the session's data type (`:2694-2708`), and writes `Format(x, "0.00") + " : Cr Balance"` in
+  red, `" : Dr Balance"` in blue, or `": Balance"` (`:2715-2727`); a book with no slot 1 keeps the starting `": Amt"` (`:2666`).
+  The web asks `GET /receipts|payments/entry-state?coBook=` (one route per menu family, so the form's right decides; the same
+  answer for both) and draws the label top right, on open, on a book change and after every save, update and delete (the
+  desktop's CLEAR_DATA runs then). The figure is the desktop's `0.00` text, with no thousands separator: `1000.00 : Dr
+  Balance`, as the lab saw it. `MsAllBranchAcShow` is `CO_SET_NEW.BRANCH_ALL_AC_SHOW`.
+- **Time and Day (U204).** `mTime` and `mDay` sit beside Vch Date (`TR_CASH.cs:1282-1283`, `:1364-1381`), read-only, last in the
+  tab order, outside every Enter walk; the web draws them as read-only boxes with no cursor stop (WP-V2G's
+  `ContraClockBoxes`, the pair Contra and Fine Jv draw). `mTime` is `Now` as
+  "HH:mm:ss" when the form clears (`:2624`), and Save writes `VCH_TIME = mVchDate + " " + mTime` (`:3048`), so the voucher
+  holds the clock the header showed. The web server is the one clock (Business clock, above): the same `entry-state` answer
+  carries the shop's clock, the form sends it back with a create as `vchTime` (`HH:mm:ss`, refused otherwise; a clock ahead of the
+  shop's now on the shop's today is the shop's now), and the writer stores it with the voucher date, the ledger legs copying it
+  as ENTRY_TIME. An edit keeps the saved clock, and a voucher read back is shown with it (`DISPLAY_DATA`, `:2762-2763`).
+  `mDay` is `Format(date, "dddd")`, filled when the form clears or a voucher is shown (`:2625`, `:2762`); the desktop does not
+  refresh it when the date is typed over, the web reads it from the date box, so it never shows another date's weekday.
+- **Enter walk (U203).** The desktop's walk is AcCode, It Desc (the Remark box under the grid), then in a BANK book Bank Name and
+  Chq Ac Name (the boxes under the grid), Chq No, Clearing Dt, then Amount, Charges, Kasar and the next row's AcCode
+  (`TEXT_ENTRY_KeyDown`, `TR_CASH.cs:2222-2326`; `tItDesc_KeyDown`, `tbankName_KeyDown`, `tChqPrintName_KeyDown`,
+  `:3699-3797`); Ac Name is never a stop and Employee follows only Esc (`TR_CASH_KeyDown`, `:3229-3248`). The web follows it: one
+  party's boxes and the grid's columns are drawn in that order (Remark moves from the last column of the grid to the third), Party
+  Name is read-only and out of the walk, the grid hands the cursor to the Bank Name and Chq Ac Name boxes under it and back to
+  the row's Chq No, and Employee sits under the entry, where the desktop has it. Two things the web does differently: one
+  party has no next row, so Enter on Kasar goes to Save (a grid still adds its row), and Esc closes a screen with nothing entered
+  but, with something entered or a voucher open, goes to Employee (the desktop closes whenever the totals are unchanged, which
+  would drop a typed remark). PAN (a web-only box that nothing saves) is the last box of the entry and no Enter stop; Time and
+  Day, which the desktop's tab order has last, take no cursor either.
+- **A zero Amount (U215).** `TEXT_ENTRY_KeyDown` column 5 keeps the cursor in an Amount cell whose `Val` is 0 (`TR_CASH.cs:2305-2310`).
+  The web does the same in one party's Amount and in the grid's; a row with no Amount is not walked past, and Save still refuses
+  it (`amount must be positive`).
+- **Delete (U213).** After the lock date, the right and the question (`TR_CASH.cs:3207-3215`, U122) a delete that went through shows
+  "Delete Success." (`:3224`, a `MsgBox`; the web's `alert`, as Contra's) and clears the form. The Recent vouchers' Delete, which
+  the desktop does not have, keeps its inline "Deleted #n".
+- **`<` and `>` (U214).** `BtnFirst` and `BtnLast` (`TR_CASH.cs:1488-1506`, `:3516-3550`) call the same handlers as Down and Up in
+  Voucher No (`:3447-3470`); the web's pair, at the left of the bottom bar, presses those keys in the box, so the walk, the
+  "Last Record..." note and the refusal to start a second step while one loads are the keys'. The pair is the one Contra
+  and Fine Jv draw (WP-V2G, `ContraStepButtons`, see "Voucher steps" below); the Cash and Bank screens take it as it is.
+- **After an update (U218).** Done with U116 in WP-V1F: an update runs `CLEAR_DATA` as a new save does (`TR_CASH.cs:3092-3103`).
+
 ## Contra and Fine Jv: book direction, F1 help, keys and typed text
 
 - **Ledger legs follow the book's direction.** `Contra_Ledr` inserts the AC_DATA legs of a Contra voucher only for a
@@ -567,8 +623,8 @@ double-clicked (`:4663-4666`), stays out of the web.
   (`web/apps/web/components/ContraStepButtons.tsx`), so it takes the keyboard's walk (`GET /vouchers/neighbour`, which
   copies `BtnFirst_Click` and `BtnLast_Click`, `:3283-3342`) and leaves the cursor in the box, as `tVchNo.Focus()` does.
   One difference, accepted: the desktop's "Last Record..." is a message box, the web's is the grey note beside the Vch No
-  box that the keys already use (N172). The Cash and Bank forms draw the same pair on their own desktop forms; they are
-  WP-V1F's (U214) and may copy or generalize the component.
+  box that the keys already use (N172). The Cash and Bank forms draw the same pair on their own desktop forms (U214), and
+  the Cash Received, Cash Payment, Bank Received and Bank Payment screens take this component (WP-V1F round 2).
 - **Enter and the save chord (U212).** The keys of these two forms that move the cursor on Enter (the date, the Cr/Dr
   cell, the amount and fine cells, Item Type) act on a plain Enter only. Ctrl+Enter and Cmd+Enter stay the web's save
   chord from every control (`KeyboardNav`; the desktop has none), so a handler that moves the cursor must not swallow
