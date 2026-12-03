@@ -1397,6 +1397,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
     hallmarkAmount: b.hallmarkAmount != null ? Number(b.hallmarkAmount) : undefined,
     hmChargeAc: b.hmChargeAc,
     hmTaxPct: b.hmTaxPct != null ? Number(b.hmTaxPct) : undefined,
+    hmTaxCode: b.hmTaxCode != null ? String(b.hmTaxCode) : undefined,
     tcsAmount: b.tcsAmount != null ? Number(b.tcsAmount) : undefined,
     tcsPct: b.tcsPct != null ? Number(b.tcsPct) : undefined,
     tcsAc: b.tcsAc,
@@ -2707,12 +2708,13 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
   registerPurchaseReturnRoutes(app, extraRouteHelpers);
 
   // ---- Finance (receipt / payment / contra) ----
-  // The TR_CASH grid cells beyond party and amount: Remark, Charges, Clearing Dt and the Chq Ac Name box.
+  // The TR_CASH grid cells beyond party and amount: Remark, Charges, Clearing Dt, the Chq Ac Name box, and mTime (U204).
   const cashGridCells = (b: Record<string, any>) => ({
     itDesc: b.itDesc,
     bankCharges: b.bankCharges != null ? Number(b.bankCharges) : undefined,
     clrDate: b.clrDate,
     chqPrintName: b.chqPrintName,
+    vchTime: b.vchTime,
   });
   const receiptInput = (req: FastifyRequest, b: Record<string, any>) => ({
     scope: scopeOf(req),
@@ -2778,6 +2780,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
         bankAc: b.bankAc,
         chqNo: b.chqNo,
         vchDate: b.vchDate,
+        vchTime: b.vchTime,
         kasarAc: b.kasarAc,
         empCode: b.empCode,
         mainUser: sess(req).sub,
@@ -2820,6 +2823,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
         bankAc: b.bankAc,
         chqNo: b.chqNo,
         vchDate: b.vchDate,
+        vchTime: b.vchTime,
         kasarAc: b.kasarAc,
         empCode: b.empCode,
         mainUser: sess(req).sub,

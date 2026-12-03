@@ -17,6 +17,10 @@ import { salePrintFiles, setSalePrintDefault } from '../modules/sales/salePrintC
 import { resolveUrdPurchaseBookTx, UrdBookValidationError } from '../modules/purchase/urdBook.js';
 import { saleTaxesTx } from '../modules/shared/taxPolicy.js';
 import { withTxBudget } from '../modules/shared/txBudget.js';
+import {
+  hallmarkSettlementAccounts,
+  settlementKind,
+} from '../modules/sales/hallmarkSettlementAccounts.js';
 
 /**
  * The retail sale (TR_SALE): create, read, update and delete. The read returns the voucher's `version`; an update sends
@@ -131,6 +135,38 @@ export function registerSaleVoucherRoutes(
       const scope = scopeOf(req);
       return run(reply, 200, () =>
         withTxBudget(prisma, scope.tenantId, 'read', (tx: any) => saleTaxesTx(tx, scope)),
+      );
+    },
+  );
+  // B17: the Hallmark Sale totals grid's Cheque / Card / Scheme account help (TR_SALE_HM.cs:13306-13338).
+  app.get(
+    '/sales/settlement-accounts',
+    {
+      ...(auth as any),
+      schema: {
+        querystring: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['kind'],
+          properties: {
+            kind: { type: 'string', enum: ['bank', 'card', 'scheme'] },
+            q: { type: 'string', maxLength: 50 },
+            limit: { type: 'string', pattern: '^[0-9]{1,2}$' },
+          },
+        },
+      },
+    },
+    async (req, reply) => {
+      if (!guard(req, reply, 'view')) return;
+      const q = req.query as { kind: string; q?: string; limit?: string };
+      return run(reply, 200, () =>
+        hallmarkSettlementAccounts(
+          prisma,
+          scopeOf(req),
+          settlementKind(q.kind),
+          q.q ?? '',
+          Number(q.limit ?? 20),
+        ),
       );
     },
   );

@@ -253,12 +253,10 @@ export const sharedLookup = {
           await page.setViewportSize({ width: 1366, height: 768 });
           await page.goto('/masters/opening-balance');
           const box = page.getByPlaceholder('search accounts… (F1)');
-          await box.focus();
+          await box.fill('e'); // U200: a letter opens the list, the focus alone does not (lookup-focus module)
           const picker = box.locator('xpath=..');
-          await page.waitForFunction(
-            (el) => el.dataset.lookupOpen === 'true',
-            await picker.elementHandle(),
-          );
+          await picker.locator('b').first().waitFor();
+          await box.fill(''); // the list stays under a blank box: a blank Enter picks nothing from it (B32)
           await box.press('Enter');
           await page.waitForFunction(
             (el) => el.dataset.lookupOpen !== 'true',

@@ -251,6 +251,14 @@ async function runCashBox(page) {
 }
 
 /** The grid as rows of cell texts. */
+/** A field filled by a lookup that answers after the grid read does: poll until it shows `want`, then assert it. */
+const settledValue = async (field, want, timeout = 10_000) => {
+  const end = Date.now() + timeout;
+  while ((await field.inputValue()) !== want && Date.now() < end)
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(await field.inputValue(), want);
+};
+
 const readGrid = (page) =>
   grid(page)
     .locator('tbody tr')
@@ -478,10 +486,9 @@ export const cashBankReport = {
             page.waitForResponse((r) => r.url().includes('bookCode=ZB1') && r.status() === 200),
             book.press('Enter'),
           ]);
-          assert.equal(
-            await page.getByLabel('Book Name', { exact: true }).inputValue(),
-            'ZZ CASH IN',
-          );
+          await settledValue(page.getByLabel('Book Name', { exact: true }), 'ZZ CASH IN');
+          // The grid repaints from the same response: wait for its last book row before reading it.
+          await page.getByRole('cell', { name: 'Z0006', exact: true }).waitFor();
           const rows = await readGrid(page);
           // Book ZB1 before From: Cr 1,000 (the Dr 300 is in ZB2); Z0003 Cr 250; the zero row; no Z0004 or Z0005.
           assert.deepEqual(
@@ -501,7 +508,7 @@ export const cashBankReport = {
               !r.url().includes('bookCode'),
           );
           await page.getByRole('cell', { name: 'Z0004', exact: true }).waitFor();
-          assert.equal(await page.getByLabel('Book Name', { exact: true }).inputValue(), '');
+          await settledValue(page.getByLabel('Book Name', { exact: true }), '');
           return {
             observation:
               'dates, account and book each refill the grid; the book narrows the opening too',
@@ -676,10 +683,7 @@ export const cashBankReport = {
           await Promise.all([reportResponse(page, 'bookCode=ZB1'), page.keyboard.press('Enter')]);
           await dialog.waitFor({ state: 'hidden' });
           assert.equal(await book.inputValue(), 'ZB1');
-          assert.equal(
-            await page.getByLabel('Book Name', { exact: true }).inputValue(),
-            'ZZ CASH IN',
-          );
+          await settledValue(page.getByLabel('Book Name', { exact: true }), 'ZZ CASH IN');
           // Esc closes the help with no pick and reads nothing; an unknown code opens it again.
           const reads = cashBookReads(requests).length;
           await book.press('F1');
