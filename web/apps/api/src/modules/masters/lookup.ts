@@ -9,7 +9,15 @@ import { isWalkInAccount } from './walkInParty.js';
  */
 const SOURCES: Record<
   string,
-  { table: string; code: string; name: string; extra?: string[]; help?: string[] }
+  {
+    table: string;
+    code: string;
+    name: string;
+    extra?: string[];
+    help?: string[];
+    /** The source is per location (its table has LC_CODE and the desktop help filters on it). */
+    byLocation?: boolean;
+  }
 > = {
   accounts: {
     table: 'AC_MAST',
@@ -47,6 +55,15 @@ const SOURCES: Record<
     name: 'LBR_CATG',
     extra: ['LBR_VAL'],
     help: ['LBR_CATG', 'LBR_CODE'],
+  },
+  // TR_TAG_CAN.cs:4234-4258: the Counter cell's help (TABLE_NAME As CounterL, TABLE_CODE as CodeL of the location, ORDER BY
+  // TABLE_NAME).
+  counters: {
+    table: 'TABLE_MAST',
+    code: 'TABLE_CODE',
+    name: 'TABLE_NAME',
+    help: ['TABLE_NAME'],
+    byLocation: true,
   },
   designs: { table: 'DESIGN_MAST', code: 'DESIGN_NO', name: 'DESIGN_NO' },
   /**
@@ -545,8 +562,12 @@ export async function lookup(
           s.table,
         )
       )[0].n > 0;
-    const coClause = hasCo ? `${q('CO_CODE')}=$3 AND ` : '';
+    const byLocation = !!s.byLocation && !!text(options.lcCode);
+    const coClause = hasCo
+      ? `${q('CO_CODE')}=$3 AND ${byLocation ? `${q('LC_CODE')}=$4 AND ` : ''}`
+      : '';
     const params: unknown[] = hasCo ? [t, t, coCode] : [t, t];
+    if (hasCo && byLocation) params.push(text(options.lcCode));
     const rows: Record<string, unknown>[] = await tx.$queryRawUnsafe(
       `SELECT DISTINCT ${sel} FROM ${q(s.table)} WHERE ${coClause}(${q(s.code)}::text ILIKE $1 OR ${q(s.name)}::text ILIKE $2)
        ORDER BY ${order} LIMIT ${n}`,

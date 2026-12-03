@@ -584,5 +584,102 @@ export function tagOpeningWpM2Cases(h) {
         }
       },
     ),
+    C(
+      'wpm2f.u227-enter-order-and-ltype',
+      'T03',
+      'mutation',
+      'U227, TR_TAG_OPBL.cs:5060-5230, :5395-5402, :5555: the row starts at ItCode and walks Counter, Design, Size, Pcs, GrWt, LsWt, NetWt, LCode, LType, LbrRate, LbrAmt, OthAmt, Mrp once the company hides Touch, Fine and Lbr%; LType starts as the company labour type; the button reads Save',
+      async (ctx) => {
+        const hidden = ['Touch', 'Fine', 'Lbr%'];
+        for (const name of hidden)
+          await ctx.owner.$executeRawUnsafe(
+            `INSERT INTO "COL_MAST"(tenant_id,"CO_CODE","BOOK_NAME","COL_NAME","COL_NEW_NAME","COL_RPT","YES_NO")
+             VALUES ($1,'01','TAG_DETL',$2,NULL,'','N')`,
+            TENANT,
+            name,
+          );
+        const { page } = await ctx.session();
+        try {
+          await at1366(page);
+          await openScreen(page);
+          const headers = (
+            await page.locator('table.grid').first().locator('thead th').allInnerTexts()
+          )
+            .map((text) => text.trim())
+            .filter(Boolean);
+          assert.deepEqual(headers.slice(0, 14), [
+            'Item',
+            'Tag No',
+            'Ctr',
+            'Design',
+            'Size',
+            'Pcs',
+            'Gross',
+            'Ls Wt',
+            'Net',
+            'LCode',
+            'LType',
+            'LbrRate',
+            'LbrAmt',
+            'OthAmt',
+          ]);
+          assert.ok(
+            headers.includes('MRP') && !headers.includes('Touch%') && !headers.includes('Fine'),
+          );
+          assert.equal(
+            await grid(page, 'lbrType', 1).inputValue(),
+            'G',
+            'LType starts as MsLbrType (:5555)',
+          );
+          assert.equal(await page.getByRole('button', { name: 'Save', exact: true }).count(), 1);
+          const label = (name) => page.getByLabel(name, { exact: true });
+          await label('Item code row 1').fill(GOLD);
+          await label('Item code row 1')
+            .locator('xpath=..')
+            .getByText(GOLD, { exact: true })
+            .first()
+            .waitFor();
+          await page.keyboard.press('Enter');
+          const walk = [
+            'Tag no row 1',
+            'Tag opening tblCode row 1',
+            'Tag opening designNo row 1',
+            'Tag opening itmSize row 1',
+            'Tag opening pcs row 1',
+            'Tag opening grossWt row 1',
+            'Tag opening lessWt row 1',
+            'Tag opening netWt row 1',
+            'Tag opening lbrCode row 1',
+            'Tag opening lbrType row 1',
+            'Tag opening lbrRate row 1',
+            'Tag opening lbrAmt row 1',
+            'Tag opening othAmt row 1',
+            'Tag opening mrp row 1',
+          ];
+          const visited = [];
+          for (const [i, name] of walk.entries()) {
+            await page.waitForFunction(
+              (want) => document.activeElement?.getAttribute('aria-label') === want,
+              name,
+            );
+            visited.push(name);
+            if (i < walk.length - 1) await page.keyboard.press('Enter');
+          }
+          assert.deepEqual(visited, walk);
+          return {
+            observation: `Item first, then ${walk.length - 1} cells in the desktop order; Touch, Fine and Lbr% hidden by the company setup`,
+            expected:
+              'ItCode, TagNo, Counter, Design, Size, Pcs, GrWt, LsWt, NetWt, LCode, LType, LbrRate, LbrAmt, OthAmt, Mrp',
+            database: {},
+            downstream: { headers },
+          };
+        } finally {
+          await ctx.owner.$executeRawUnsafe(
+            `DELETE FROM "COL_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "BOOK_NAME"='TAG_DETL'`,
+            TENANT,
+          );
+        }
+      },
+    ),
   ];
 }

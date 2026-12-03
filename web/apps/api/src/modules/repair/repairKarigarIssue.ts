@@ -744,12 +744,14 @@ export async function listOpenCustomerRepairLines(
   prisma: any,
   scopeInput: VoucherScope,
   queryInput = '',
-  limitInput = 50,
+  limitInput: number | null = 50,
 ): Promise<OpenCustomerRepairLine[]> {
   assertCompleteRepairScope(scopeInput);
   const scope = scopeInput;
   const query = String(queryInput ?? '').trim();
-  const limit = Math.min(200, Math.max(1, Math.trunc(Number(limitInput) || 50)));
+  // B143: null is the F1 help, the whole query (LIMIT NULL is no limit).
+  const limit =
+    limitInput === null ? null : Math.min(200, Math.max(1, Math.trunc(Number(limitInput) || 50)));
   return withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => {
     await resolveRepairWorkflowBookTx(tx, scope, KARIGAR_REPAIR_ISSUE);
     const rows: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(

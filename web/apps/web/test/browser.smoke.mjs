@@ -1026,7 +1026,7 @@ try {
   await page.keyboard.press('Escape');
   assert.equal(
     await page
-      .getByRole('button', { name: 'Load Opening Stock' })
+      .getByRole('button', { name: 'Save', exact: true })
       .evaluate((element) => element === document.activeElement),
     true,
   );

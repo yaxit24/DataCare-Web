@@ -47,6 +47,42 @@ const C = (id, group, kind, source, run, extra = {}) => ({
   run,
   ...extra,
 });
+
+/** The company column setup of the grid (COL_MAST, BOOK_NAME 'TAG_CAN_DETL', TR_TAG_CAN.cs:2710-2728). */
+async function setColumns(ctx, rows) {
+  await clearColumns(ctx);
+  for (const [name, caption, yesNo] of rows)
+    await ctx.owner.$executeRawUnsafe(
+      `INSERT INTO "COL_MAST"(tenant_id,"CO_CODE","BOOK_NAME","COL_NAME","COL_NEW_NAME","COL_RPT","YES_NO")
+       VALUES ($1,'01','TAG_CAN_DETL',$2,$3,'',$4)`,
+      TENANT,
+      name,
+      caption,
+      yesNo,
+    );
+}
+const clearColumns = (ctx) =>
+  ctx.owner.$executeRawUnsafe(
+    `DELETE FROM "COL_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "BOOK_NAME"='TAG_CAN_DETL'`,
+    TENANT,
+  );
+const inView = async (locator) => {
+  const box = await locator.boundingBox();
+  assert.ok(
+    box && box.y >= 0 && box.y + box.height <= 768,
+    `visible at 1366x768: ${JSON.stringify(box)}`,
+  );
+};
+const headersOf = async (page, id) =>
+  (await page.getByTestId(id).locator('thead th').allInnerTexts())
+    .map((t) => t.trim())
+    .filter(Boolean);
+const dropVoucher = (page, api, voucherNo, book) =>
+  page.evaluate(
+    (url) => fetch(url, { method: 'DELETE', credentials: 'include' }),
+    `${api}/${voucherNo}?coBook=${book}`,
+  );
+const DEV_WORDING = ['Desktop TR_TAG_CAN', 'MSG_IDTL', 'Enter adds a row'];
 const startYear = fiscalYearStart();
 const YEAR = `${startYear}-${startYear + 1}`;
 const DAY = `${startYear}-07-12`;
@@ -225,12 +261,21 @@ async function waitForVoucherNo(page, expected) {
   }, expected);
 }
 
+/**
+ * Open a saved voucher the way the desktop does: F1 in the read-only Vch No box opens the voucher help
+ * (BtnF1_Click, TR_TAG_CAN.cs:5475-5504); typing the number finds its row and Enter loads it.
+ */
 async function reopen(page, voucherNo) {
   const box = page.getByLabel('Vch No', { exact: true });
-  await box.fill(voucherNo);
+  await box.focus();
+  await box.press('F1');
+  await page.getByRole('dialog', { name: 'Voucher help' }).waitFor();
   await Promise.all([
     page.waitForResponse((r) => new URL(r.url()).pathname === `${API}/${voucherNo}`),
-    box.press('Enter'),
+    (async () => {
+      await page.keyboard.type(voucherNo);
+      await page.keyboard.press('Enter');
+    })(),
   ]);
   await page
     .getByTestId('stock-adjust-status')
@@ -536,10 +581,10 @@ export const stockAdjust = {
       },
     ),
     C(
-      'reopen.late-list-keeps-typed-voucher-number',
+      'reopen.vch-no-box-is-read-only',
       'T08',
       'read-only',
-      'TR_TAG_CAN.cs:4702-4880: the number typed in Vch No is the one Enter opens; the next-number read that fills the box on entry must not overwrite it when it answers late (the Stock Adjust screen shares the Tag Cancel form)',
+      'U228, TR_TAG_CAN.cs:1509, :4676: Vch No is read-only; the next-number read (CLEAR_DATA) fills it when it answers (the Stock Adjust screen shares the Tag Cancel form)',
       async (ctx) => {
         const { page } = await ctx.session();
         let release;
@@ -561,27 +606,28 @@ export const stockAdjust = {
           await page.getByRole('heading', { name: 'Stock Adjust', exact: true }).waitFor();
           await heldSeen;
           const box = page.getByLabel('Vch No', { exact: true });
-          await box.fill('98765');
+          // TR_TAG_CAN.cs:1509, :4676: the box is read-only, so no number can be typed over the next-number read.
+          assert.equal(await box.evaluate((el) => el.readOnly), true);
+          await assert.rejects(box.fill('98765', { timeout: 1000 }));
           const answered = page.waitForResponse(
             (r) => listing(new URL(r.url())) && r.request().method() === 'GET',
           );
           release();
           await answered;
-          await page.waitForTimeout(300);
-          assert.equal(
-            await box.inputValue(),
-            '98765',
-            'the late next-number answer must not replace the typed voucher number',
+          await page.waitForFunction(() =>
+            /^\d{5}$/.test(document.querySelector('[data-testid$="-vch-no"]')?.value ?? ''),
           );
+          assert.match(await box.inputValue(), /^\d{5}$/);
         } finally {
           release();
           await page.unroute((url) => listing(url));
         }
         return {
-          observation: 'a voucher number typed before the list answered is still there afterwards',
-          expected: '98765',
+          observation:
+            'the Vch No box refuses typing and fills with the next number when the list answers',
+          expected: 'read-only box showing the next number',
           database: {},
-          downstream: { typed: '98765' },
+          downstream: {},
         };
       },
     ),
@@ -1432,6 +1478,152 @@ export const stockAdjust = {
             `${API}/${voucherNo}?coBook=${BOOK}`,
           );
         }
+      },
+    ),
+
+    C(
+      'u230.company-column-setup-drives-the-grid',
+      'T17',
+      'mutation',
+      'U230, MSG_CLEAR (TR_TAG_CAN.cs:2710-2728): COL_MAST TAG_CAN_DETL YES_NO N hides BagWt, Ght% and GhtWt, so Enter walks Size, Sign, Pcs, GrWt; COL_NEW_NAME renames a caption',
+      async (ctx) => {
+        await setColumns(ctx, [
+          ['BagWt', null, 'N'],
+          ['Ght%', null, 'N'],
+          ['GhtWt', null, 'N'],
+          ['Mrp', 'Price', 'Y'],
+        ]);
+        let page;
+        let voucherNo;
+        try {
+          ({ page } = await open(ctx));
+          const headers = await headersOf(page, 'stock-adjust-grid');
+          for (const hidden of ['BagWt', 'Ght%', 'GhtWt'])
+            assert.ok(!headers.includes(hidden), hidden);
+          assert.ok(
+            headers.includes('Price') && !headers.includes('Mrp'),
+            'the caption is renamed',
+          );
+          await cell(page, 'TagNo', 1).focus();
+          await page.keyboard.press('Enter');
+          await waitFocus(page, 'ItCode line 1');
+          await page.keyboard.type(ITEMS.gold.code);
+          await cell(page, 'ItCode', 1)
+            .locator('xpath=..')
+            .getByText(ITEMS.gold.code, { exact: true })
+            .first()
+            .waitFor();
+          await page.keyboard.press('Enter');
+          for (const label of ['Counter', 'Design', 'Size']) {
+            await waitFocus(page, `${label} line 1`);
+            await page.keyboard.press('Enter');
+          }
+          await waitFocus(page, 'Sign line 1');
+          await page.keyboard.type('+');
+          await page.keyboard.press('Enter');
+          await waitFocus(page, 'Pcs line 1');
+          await page.keyboard.type('1');
+          await page.keyboard.press('Enter');
+          await waitFocus(page, 'GrWt line 1');
+          await page.keyboard.type('0.500');
+          await page.keyboard.press('Enter');
+          await waitFocus(page, 'LsWt line 1');
+          await page.keyboard.press('Enter');
+          assert.equal(await cell(page, 'Pcs', 1).inputValue(), '1');
+          assert.equal(await cell(page, 'GrWt', 1).inputValue(), '0.500');
+          assert.equal(await cell(page, 'NetWt', 1).inputValue(), '0.500');
+          const response = await save(page);
+          assert.equal(response.status(), 201, await response.text());
+          voucherNo = String((await response.json()).voucherNo);
+          const [row] = await adjRows(ctx, voucherNo);
+          assert.equal(row.gwt, 0.5);
+          assert.equal(row.nwt, 0.5);
+          return {
+            observation: 'Pcs 1, GrWt 0.500, Net 0.500 saved with the hidden columns skipped',
+            expected: 'Size, Sign, Pcs, GrWt, LsWt, NetWt',
+            database: { row },
+          };
+        } finally {
+          await clearColumns(ctx);
+          if (voucherNo) await dropVoucher(page, API, voucherNo, BOOK);
+        }
+      },
+    ),
+    C(
+      'u231.blank-itcode-opens-item-help-and-counter-help',
+      'T17',
+      'read-only',
+      'U231, TEXT_ENTRY_KeyDown cols 4 and 5 (TR_TAG_CAN.cs:4191-4258): Enter on a blank ItCode opens the item help ItemName, ItCode, Group; a typed counter not in TABLE_MAST opens the counter help; a blank counter moves on',
+      async (ctx) => {
+        const { page } = await open(ctx);
+        await cell(page, 'TagNo', 1).focus();
+        await page.keyboard.press('Enter');
+        await waitFocus(page, 'ItCode line 1');
+        await page.keyboard.press('Enter');
+        const items = page.getByRole('dialog', { name: /ItCode line 1 help/ });
+        await items.waitFor();
+        assert.deepEqual(
+          (await items.locator('thead th').allInnerTexts()).map((t) => t.trim()),
+          ['ItemName', 'ItCode', 'Group'],
+        );
+        await page.keyboard.type(ITEMS.gold.code);
+        await page.keyboard.press('Enter');
+        await items.waitFor({ state: 'detached' });
+        assert.equal(await cell(page, 'ItCode', 1).inputValue(), ITEMS.gold.code);
+        await cell(page, 'Counter', 1).focus();
+        await cell(page, 'Counter', 1).press('Enter');
+        await waitFocus(page, 'Design line 1');
+        await cell(page, 'Counter', 1).fill('ZZ9');
+        await cell(page, 'Counter', 1).press('Enter');
+        const counters = page.getByRole('dialog', { name: 'Counter help' });
+        await counters.waitFor();
+        assert.deepEqual(
+          (await counters.locator('thead th').allInnerTexts()).map((t) => t.trim()),
+          ['Counter', 'Code'],
+        );
+        await page.keyboard.press('Enter');
+        await counters.waitFor({ state: 'detached' });
+        assert.notEqual(await cell(page, 'Counter', 1).inputValue(), 'ZZ9');
+        return {
+          observation:
+            'blank ItCode opened the item help; ZZ9 opened the counter help and a pick replaced it',
+          expected: 'ItemName/ItCode/Group, Counter/Code',
+        };
+      },
+    ),
+    C(
+      'u229.save-clears-to-next-voucher-and-opens-print-menu',
+      'T12',
+      'mutation',
+      'U229, BtnSave_Click (TR_TAG_CAN.cs:5296-5306): Stock Adjust clears to the next voucher and opens the print choice',
+      async (ctx) => {
+        const { page, voucherNo } = await createMixed(ctx);
+        try {
+          await page.setViewportSize({ width: 1366, height: 768 });
+          const nextNo = String(Number(voucherNo) + 1).padStart(5, '0');
+          await waitForVoucherNo(page, nextNo);
+          assert.equal(await page.getByTestId('stock-adjust-save').innerText(), 'Save');
+          await page.getByRole('dialog', { name: 'Print Menu' }).waitFor();
+          assert.equal(await cell(page, 'TagNo', 1).inputValue(), '');
+          return {
+            observation: `saved ${voucherNo}, cleared to ${nextNo}, print menu open`,
+            expected: 'next number, empty grid, print choice',
+          };
+        } finally {
+          await dropVoucher(page, API, voucherNo, BOOK);
+        }
+      },
+    ),
+    C(
+      'u233.no-developer-wording',
+      'T01',
+      'read-only',
+      'U233: the page shows the title and the form only (C4-sa3-open-web.png)',
+      async (ctx) => {
+        const { page } = await open(ctx);
+        const text = await page.locator('main').innerText();
+        for (const phrase of DEV_WORDING) assert.ok(!text.includes(phrase), `no "${phrase}"`);
+        return { observation: 'no developer wording', expected: 'title and form only' };
       },
     ),
   ],

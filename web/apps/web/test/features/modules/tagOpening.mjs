@@ -103,9 +103,7 @@ async function save(page, trigger) {
         ['POST', 'PUT'].includes(r.request().method()) &&
         /\/api\/stock\/tag-opening(\/|$)/.test(new URL(r.url()).pathname),
     ),
-    trigger
-      ? trigger()
-      : page.getByRole('button', { name: /^(Load Opening Stock|Update Opening)$/ }).click(),
+    trigger ? trigger() : page.getByRole('button', { name: /^(Save|Update)$/ }).click(),
   ]);
   return response;
 }
@@ -903,7 +901,7 @@ export const tagOpening = {
         await openScreen(page);
         await fillTag(page, 1, { gross: '10.5', net: '10', touch: '91.6' });
         const first = await save(page, () =>
-          page.getByRole('button', { name: 'Load Opening Stock', exact: true }).dblclick(),
+          page.getByRole('button', { name: 'Save', exact: true }).dblclick(),
         );
         assert.equal(first.status(), 201, await first.text());
         const saved = await first.json();

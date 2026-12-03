@@ -54,6 +54,47 @@ const notApplicable = (name, group, source, reason) => ({
   applicable: false,
   reason,
 });
+
+/** The company column setup of the grid (COL_MAST, BOOK_NAME 'TAG_CAN_DETL', TR_TAG_CAN.cs:2710-2728). */
+async function setColumns(ctx, rows) {
+  await clearColumns(ctx);
+  for (const [name, caption, yesNo] of rows)
+    await ctx.owner.$executeRawUnsafe(
+      `INSERT INTO "COL_MAST"(tenant_id,"CO_CODE","BOOK_NAME","COL_NAME","COL_NEW_NAME","COL_RPT","YES_NO")
+       VALUES ($1,'01','TAG_CAN_DETL',$2,$3,'',$4)`,
+      TENANT,
+      name,
+      caption,
+      yesNo,
+    );
+}
+const clearColumns = (ctx) =>
+  ctx.owner.$executeRawUnsafe(
+    `DELETE FROM "COL_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "BOOK_NAME"='TAG_CAN_DETL'`,
+    TENANT,
+  );
+const inView = async (locator) => {
+  const box = await locator.boundingBox();
+  assert.ok(
+    box && box.y >= 0 && box.y + box.height <= 768,
+    `visible at 1366x768: ${JSON.stringify(box)}`,
+  );
+};
+const headersOf = async (page, id) =>
+  (await page.getByTestId(id).locator('thead th').allInnerTexts())
+    .map((t) => t.trim())
+    .filter(Boolean);
+const dropVoucher = (page, api, voucherNo, book) =>
+  page.evaluate(
+    (url) => fetch(url, { method: 'DELETE', credentials: 'include' }),
+    `${api}/${voucherNo}?coBook=${book}`,
+  );
+const DEV_WORDING = ['Desktop TR_TAG_CAN', 'MSG_IDTL', 'Enter adds a row'];
+const waitFocusLabel = (page, label) =>
+  page.waitForFunction(
+    (want) => document.activeElement?.getAttribute('aria-label') === want,
+    label,
+  );
 const startYear = fiscalYearStart();
 const YEAR = `${startYear}-${startYear + 1}`;
 const DAY = `${startYear}-07-10`;
@@ -366,12 +407,21 @@ async function waitForVoucherNo(page, expected) {
   }, expected);
 }
 
+/**
+ * Open a saved voucher the way the desktop does: F1 in the read-only Vch No box opens the voucher help
+ * (BtnF1_Click, TR_TAG_CAN.cs:5475-5504); typing the number finds its row and Enter loads it.
+ */
 async function reopen(page, voucherNo) {
   const box = page.getByLabel('Vch No', { exact: true });
-  await box.fill(voucherNo);
+  await box.focus();
+  await box.press('F1');
+  await page.getByRole('dialog', { name: 'Voucher help' }).waitFor();
   await Promise.all([
     page.waitForResponse((r) => new URL(r.url()).pathname === `/api/stock/tag-cancel/${voucherNo}`),
-    box.press('Enter'),
+    (async () => {
+      await page.keyboard.type(voucherNo);
+      await page.keyboard.press('Enter');
+    })(),
   ]);
   await page
     .getByTestId('tag-cancel-status')
@@ -467,7 +517,7 @@ export const tagCancel = {
         await second.press('Enter');
         await page
           .getByRole('alert')
-          .filter({ hasText: `Duplicate Tag No: ${t.tag}` })
+          .filter({ hasText: /^Duplicate Tag No$/ })
           .waitFor();
         assert.equal(await vouchers(ctx), before);
         assert.equal(await balance(ctx, t.tag), 1);
@@ -570,10 +620,10 @@ export const tagCancel = {
       },
     ),
     C(
-      'reopen.late-list-keeps-typed-voucher-number',
+      'reopen.vch-no-box-is-read-only',
       'T07',
       'read-only',
-      'TR_TAG_CAN.cs:4702-4880: the number the operator types in Vch No is the one Enter opens; the next-number read that fills the box on entry (CLEAR_DATA) must not overwrite it when it answers late',
+      'U228, TR_TAG_CAN.cs:1509, :4676: Vch No is read-only; the next-number read that fills the box on entry (CLEAR_DATA) shows when it answers',
       async (ctx) => {
         const { page } = await ctx.session();
         let release;
@@ -595,27 +645,28 @@ export const tagCancel = {
           await page.getByRole('heading', { name: 'Tag Cancel', exact: true }).waitFor();
           await heldSeen;
           const box = page.getByLabel('Vch No', { exact: true });
-          await box.fill('98765');
+          // TR_TAG_CAN.cs:1509, :4676: the box is read-only, so no number can be typed over the next-number read.
+          assert.equal(await box.evaluate((el) => el.readOnly), true);
+          await assert.rejects(box.fill('98765', { timeout: 1000 }));
           const answered = page.waitForResponse(
             (r) => listing(new URL(r.url())) && r.request().method() === 'GET',
           );
           release();
           await answered;
-          await page.waitForTimeout(300);
-          assert.equal(
-            await box.inputValue(),
-            '98765',
-            'the late next-number answer must not replace the typed voucher number',
+          await page.waitForFunction(() =>
+            /^\d{5}$/.test(document.querySelector('[data-testid$="-vch-no"]')?.value ?? ''),
           );
+          assert.match(await box.inputValue(), /^\d{5}$/);
         } finally {
           release();
           await page.unroute((url) => listing(url));
         }
         return {
-          observation: 'a voucher number typed before the list answered is still there afterwards',
-          expected: '98765',
+          observation:
+            'the Vch No box refuses typing and fills with the next number when the list answers',
+          expected: 'read-only box showing the next number',
           database: {},
-          downstream: { typed: '98765' },
+          downstream: {},
         };
       },
     ),
@@ -1526,6 +1577,187 @@ export const tagCancel = {
           observation: 'the stone row went and the desktop text showed',
           expected: 'Record is Deleted....',
         };
+      },
+    ),
+
+    C(
+      'u228.vch-no-enter-walk',
+      'T19',
+      'read-only',
+      'U228, TR_TAG_CAN.cs:5667-5688, :4906-4910, :5707-5719: Enter on the new number goes quietly to Vch Date (no message, no request), Enter in the date goes to TagNo of row 1',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const lookups = [];
+        page.on('response', (r) => {
+          if (/^\/api\/stock\/tag-cancel\/\d+$/.test(new URL(r.url()).pathname))
+            lookups.push(`${r.status()} ${new URL(r.url()).pathname}`);
+        });
+        await openScreen(page);
+        const box = page.getByLabel('Vch No', { exact: true });
+        assert.equal(await box.evaluate((el) => el.readOnly), true, 'Vch No is read-only (:1509)');
+        await box.focus();
+        await box.press('Enter');
+        await page.waitForFunction(() => document.activeElement?.id === 'tag-cancel-vch-date');
+        assert.equal(await page.getByRole('alert').count(), 0, 'no red text');
+        await page.getByLabel('Vch Date', { exact: true }).press('Enter');
+        await waitFocusLabel(page, 'TagNo line 1');
+        assert.deepEqual(lookups, [], 'no voucher request and no 400 for the new number');
+        return {
+          observation: 'Enter, Enter: cursor on TagNo row 1, nothing requested, no message',
+          expected: 'no red text, no request, TagNo line 1',
+        };
+      },
+    ),
+    C(
+      'u228.f1-help-down-enter',
+      'T19',
+      'mutation',
+      'U228, BtnF1_Click (TR_TAG_CAN.cs:5475-5504): F1 opens the modal voucher help VchNo, VchDate, PartyName, VchDesc, User; Down, Enter loads the next voucher and puts the cursor on Vch Date',
+      async (ctx) => {
+        const first = await create(ctx, [await seedTag(ctx)]);
+        const second = await create(ctx, [await seedTag(ctx)]);
+        const { page } = second;
+        try {
+          const box = page.getByLabel('Vch No', { exact: true });
+          await box.focus();
+          await box.press('F1');
+          const help = page.getByRole('dialog', { name: 'Voucher help' });
+          await help.waitFor();
+          assert.deepEqual(
+            (await help.locator('thead th').allInnerTexts()).map((t) => t.trim()),
+            ['VchNo', 'VchDate', 'PartyName', 'VchDesc', 'User'],
+          );
+          await page.keyboard.type(first.voucherNo);
+          await page.keyboard.press('ArrowDown');
+          await Promise.all([
+            page.waitForResponse(
+              (r) => new URL(r.url()).pathname === `/api/stock/tag-cancel/${second.voucherNo}`,
+            ),
+            page.keyboard.press('Enter'),
+          ]);
+          await page
+            .getByTestId('tag-cancel-status')
+            .filter({ hasText: `Loaded voucher ${second.voucherNo}` })
+            .waitFor();
+          await page.waitForFunction(() => document.activeElement?.id === 'tag-cancel-vch-date');
+          return {
+            observation: `F1, ${first.voucherNo}, Down, Enter loaded ${second.voucherNo} with the keyboard`,
+            expected: 'the next voucher loaded, cursor on Vch Date',
+          };
+        } finally {
+          await dropVoucher(page, '/api/stock/tag-cancel', second.voucherNo, BOOK);
+          await dropVoucher(page, '/api/stock/tag-cancel', first.voucherNo, BOOK);
+        }
+      },
+    ),
+    C(
+      'u229.save-clears-to-next-voucher-and-opens-print-menu',
+      'T12',
+      'mutation',
+      'U229, BtnSave_Click (TR_TAG_CAN.cs:5296-5306), BtnPrint_Click (:5386-5440): after a save the form clears to the next Vch No with an empty grid and the print choice opens; a second Save makes a second voucher',
+      async (ctx) => {
+        const first = await seedTag(ctx);
+        const second = await seedTag(ctx);
+        const page = await open(ctx);
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await pickTag(page, 1, first.tag);
+        const response = await save(page);
+        assert.equal(response.status(), 201, await response.text());
+        const savedNo = String((await response.json()).voucherNo);
+        const nextNo = String(Number(savedNo) + 1).padStart(5, '0');
+        await waitForVoucherNo(page, nextNo);
+        assert.equal(await page.getByLabel('TagNo line 1', { exact: true }).inputValue(), '');
+        assert.equal(await page.getByTestId('tag-cancel-save').innerText(), 'Save');
+        await page.getByRole('dialog', { name: 'Print Menu' }).waitFor();
+        const saved = page
+          .getByTestId('tag-cancel-status')
+          .filter({ hasText: `Saved voucher ${savedNo}` });
+        await saved.waitFor();
+        await inView(saved);
+        await page.getByRole('button', { name: 'Exit', exact: true }).click();
+        await pickTag(page, 1, second.tag);
+        const again = await save(page);
+        assert.equal(again.status(), 201, await again.text());
+        const secondNo = String((await again.json()).voucherNo);
+        assert.equal(secondNo, nextNo);
+        try {
+          return {
+            observation: `saved ${savedNo}, cleared to ${nextNo}, a second Save made ${secondNo}`,
+            expected: 'two vouchers',
+            database: {
+              first: await cancelRows(ctx, savedNo),
+              second: await cancelRows(ctx, secondNo),
+            },
+          };
+        } finally {
+          await dropVoucher(page, '/api/stock/tag-cancel', secondNo, BOOK);
+          await dropVoucher(page, '/api/stock/tag-cancel', savedNo, BOOK);
+        }
+      },
+    ),
+    C(
+      'u231.unknown-tag-opens-stocked-tag-help',
+      'T04',
+      'read-only',
+      'U231, TR_TAG_CAN.cs:3866-3935: a typed tag with no stock opens the modal stocked-tag help (no message); a pick fills the line',
+      async (ctx) => {
+        const t = await seedTag(ctx);
+        const page = await open(ctx);
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const input = page.getByLabel('TagNo line 1', { exact: true });
+        await input.fill('ZZZ999');
+        await input.press('Enter');
+        const help = page.getByRole('dialog', { name: /^TagNo/ });
+        await help.waitFor();
+        assert.equal(await page.getByText('not available for issue').count(), 0, 'no message');
+        await page.keyboard.type(t.tag);
+        await Promise.all([
+          page.waitForResponse((r) => new URL(r.url()).pathname === '/api/stock/tag-cancel/source'),
+          page.keyboard.press('Enter'),
+        ]);
+        await page.waitForFunction(
+          () => document.querySelector('input[aria-label="ItCode line 1"]')?.value,
+        );
+        return {
+          observation: 'ZZZ999 opened the stocked-tag help; the pick filled the line',
+          expected: 'help, no message, line filled',
+        };
+      },
+    ),
+    C(
+      'u231.duplicate-tag-box-is-seen',
+      'T04',
+      'read-only',
+      'U231, TR_TAG_CAN.cs:3933: the box "Duplicate Tag No" (no tag number) is shown where it is seen at 1366x768',
+      async (ctx) => {
+        const t = await seedTag(ctx);
+        const page = await open(ctx);
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await pickTag(page, 1, t.tag);
+        const second = page.getByLabel('TagNo line 2', { exact: true });
+        await second.fill(t.tag);
+        await second.locator('xpath=..').getByText(t.tag, { exact: true }).first().waitFor();
+        await second.press('Enter');
+        const box = page.getByRole('alert').filter({ hasText: /^Duplicate Tag No$/ });
+        await box.waitFor();
+        await inView(box);
+        return {
+          observation: 'Duplicate Tag No at the top',
+          expected: 'visible without scrolling',
+        };
+      },
+    ),
+    C(
+      'u233.no-developer-wording',
+      'T01',
+      'read-only',
+      'U233: the page shows the title and the form only (C4-tc2-open-desk.png)',
+      async (ctx) => {
+        const page = await open(ctx);
+        const text = await page.locator('main').innerText();
+        for (const phrase of DEV_WORDING) assert.ok(!text.includes(phrase), `no "${phrase}"`);
+        return { observation: 'no developer wording', expected: 'title and form only' };
       },
     ),
   ],

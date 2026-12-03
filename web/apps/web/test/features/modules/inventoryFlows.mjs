@@ -60,7 +60,7 @@ export async function openTags(page, tags) {
       (r) =>
         r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/stock/tag-opening',
     ),
-    page.getByRole('button', { name: 'Load Opening Stock', exact: true }).click(),
+    page.getByRole('button', { name: 'Save', exact: true }).click(),
   ]);
   const body = await response.json();
   assert.equal(response.status(), 201, JSON.stringify(body));
@@ -162,11 +162,17 @@ export async function cancelTag(page, tag) {
 }
 export async function deleteCancel(page, voucherNo) {
   await openCancel(page);
+  // The Vch No box is read-only (TR_TAG_CAN.cs:1509); F1 lists the vouchers and Enter loads the typed one (:5475-5504).
   const box = page.getByLabel('Vch No', { exact: true });
-  await box.fill(voucherNo);
+  await box.focus();
+  await box.press('F1');
+  await page.getByRole('dialog', { name: 'Voucher help' }).waitFor();
   await Promise.all([
     page.waitForResponse((r) => isApi(r, 'GET', (p) => p === `/api/stock/tag-cancel/${voucherNo}`)),
-    box.press('Enter'),
+    (async () => {
+      await page.keyboard.type(voucherNo);
+      await page.keyboard.press('Enter');
+    })(),
   ]);
   await page
     .getByTestId('tag-cancel-status')

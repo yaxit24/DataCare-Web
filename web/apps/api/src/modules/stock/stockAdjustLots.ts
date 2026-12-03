@@ -69,7 +69,9 @@ export async function stockAdjustLots(
     .replace(/'/g, '')
     .trim()
     .toUpperCase();
-  const limit = Math.min(Math.max(Number(limitRaw) || 50, 1), 100);
+  // B143: the F1 help lists its whole query (MS_HELP.cs:1745-1852; TR_TAG_CAN.cs:4098, :4150 have no row limit), so
+  // the route passes null for `help=Y`; the type-ahead keeps its page (50 by default, at most 100).
+  const limit = limitRaw === null ? null : Math.min(Math.max(Number(limitRaw) || 50, 1), 100);
   const signed = (column: string) =>
     `SUM(CASE WHEN A."${s.sign}" = '+' THEN coalesce(A."${column}",0) ELSE -coalesce(A."${column}",0) END)`;
   const rows: any[] = await withTxBudget(prisma, scope.tenantId, 'read', (tx: any) =>
@@ -83,7 +85,7 @@ export async function stockAdjustLots(
         GROUP BY A."${s.lot}", A."IT_CODE", B."IT_NAME"
        HAVING ${signed(s.gwt)} + ${signed(s.nwt)} <> 0
         ORDER BY A."${s.lot}", B."IT_NAME", A."IT_CODE"
-        LIMIT $5`,
+        LIMIT $5`, // LIMIT NULL is no limit
       scope.tenantId,
       scope.coCode,
       scope.lcCode,
