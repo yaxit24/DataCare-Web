@@ -11,6 +11,7 @@ import {
   parseHuidTagQuery,
   HuidTagReportValidationError,
   huidTagTotals,
+  pcsText,
   type HuidTagReport,
 } from '../modules/reports/huidTagReport.js';
 import { toCsv } from '../modules/reports/reportCsv.js';
@@ -84,20 +85,35 @@ function sheetOf(result: HuidTagReport): XlsxSheet {
   };
 }
 
+/** Product and group names for the print headers (PRODUCT_MAST.PR_NAME / GROUP_MAST.GR_NAME, code -> name). */
+export interface HuidPrintNames {
+  products: ReadonlyMap<string, string>;
+  groups: ReadonlyMap<string, string>;
+}
+
 /**
- * The desktop print selection (RP_HUID.cs:2219 `{TAG_STOCK_PRINT.VCH_DATE} <= #…#`): the printed report
+ * The desktop print selection (RP_HUID.cs:2219 `{TAG_STOCK_PRINT.VCH_DATE} <= #...#`): the printed report
  * filters the voucher date, which for the Stock view can drop a row the grid still shows (the grid filters
- * the stock date, RP_HUID.cs:1838). Applied to the resolved rows — never a second query, and never a
+ * the stock date, RP_HUID.cs:1838). Applied to the resolved rows - never a second query, and never a
  * staging table: the desktop's `TAG_STOCK_PRINT` shared-list weakness (study 2-4) is not ported.
  *
- * Layout of TagHuIdRpt (extraction_output/rpt_xml/TagHuIdRpt.xml): groups on ITEM_MAST.PR_CODE then
- * ITEM_MAST.GR_CODE, both ascending, and the records sorted by TAG_NO (SortFields :315-319). Each group footer
- * and each product footer, and the report footer, sum @TagQty (= TAG_STOCK_PRINT.ITM_PCS), @TagGwt (ITM_GWT),
- * @TagNwt (ITM_NWT) and the four BAR_DETL.HM_IDn_WT (SummaryFields :360-380). Each group is one section: its
- * rows, then its "Group total" line; each product closes with a "Product total" section; the report totals
- * close the page.
+ * Layout of TagHuIdRpt (extraction_output/rpt_xml/TagHuIdRpt.xml, report-specs/TagHuIdRpt.spec.json):
+ *   - columns TagNo, Pcs, Gr Wt, Net Wt, HuId, HuWt, HuId2, HuWt2, HuId3, HuWt3, HuId4, HuWt4 (Section3
+ *     captions, Section8 detail fields) - not the screen grid's column set;
+ *   - groups on ITEM_MAST.PR_CODE then ITEM_MAST.GR_CODE, both ascending, records sorted by TAG_NO
+ *     (SortFields :315-319); the group headers print PRODUCT_MAST.PR_NAME (Section4) and GROUP_MAST.GR_NAME
+ *     (Section5);
+ *   - Section11 group footer: the group's sums of @TagQty (= ITM_PCS), @TagGwt (ITM_GWT), @TagNwt (ITM_NWT) and the
+ *     four HM_IDn_WT, with no caption; Section13 product footer: "TOTAL :" and the product's sums; Section14 report
+ *     footer: "TOTAL :" and the report's sums (SummaryFields :360-380).
+ * Pcs prints whole (RP_HUID.cs:2068-2078 `{0}`); weights keep their stored three decimals (D19). The .rpt files
+ * are binary (Q08), so a number format the extraction cannot read is recorded in desktop-adaptations.md.
+ * A footer row carries `_footer: true` so reportPdf.ts prints it as a totals line and adds no automatic total.
  */
-export function printResultOf(result: HuidTagReport): Record<string, unknown> {
+export function printResultOf(
+  result: HuidTagReport,
+  names: HuidPrintNames = { products: new Map(), groups: new Map() },
+): Record<string, unknown> {
   const text = (v: string | null | undefined) => String(v ?? '');
   const rows = result.rows
     .filter((row) => row.vchDate != null && row.vchDate <= result.to)
@@ -107,20 +123,38 @@ export function printResultOf(result: HuidTagReport): Record<string, unknown> {
         text(a.grCode).localeCompare(text(b.grCode)) ||
         text(a.tagNo).localeCompare(text(b.tagNo)),
     );
+  const detail = (row: HuidTagReport['rows'][number]) => ({
+    TagNo: row.tagNo,
+    Pcs: pcsText(row.pcs),
+    'Gr Wt': row.grwt,
+    'Net Wt': row.netWt,
+    HuId: text(row.huId),
+    HuWt: row.huWt,
+    HuId2: text(row.huId2),
+    HuWt2: row.huWt2,
+    HuId3: text(row.huId3),
+    HuWt3: row.huWt3,
+    HuId4: text(row.huId4),
+    HuWt4: row.huWt4,
+  });
   const footer = (label: string, part: HuidTagReport['rows']) => {
     const t = huidTagTotals(part);
     return {
-      tagNo: label,
-      pcs: t.pcs,
-      grwt: t.grwt,
-      netWt: t.netWt,
-      huWt: t.huWt,
-      huWt2: t.huWt2,
-      huWt3: t.huWt3,
-      huWt4: t.huWt4,
+      _footer: true,
+      TagNo: label,
+      Pcs: pcsText(t.pcs),
+      'Gr Wt': t.grwt,
+      'Net Wt': t.netWt,
+      HuId: '',
+      HuWt: t.huWt,
+      HuId2: '',
+      HuWt2: t.huWt2,
+      HuId3: '',
+      HuWt3: t.huWt3,
+      HuId4: '',
+      HuWt4: t.huWt4,
     };
   };
-  const sections: Array<[string, unknown[]]> = [];
   const products = new Map<string, Map<string, HuidTagReport['rows']>>();
   for (const row of rows) {
     const groups = products.get(text(row.prCode)) ?? new Map<string, HuidTagReport['rows']>();
@@ -129,24 +163,26 @@ export function printResultOf(result: HuidTagReport): Record<string, unknown> {
     groups.set(text(row.grCode), bucket);
     bucket.push(row);
   }
+  const printed: Record<string, unknown> = {};
+  // Two codes may share a name; the key then carries the code so a section is never overwritten.
+  const put = (key: string, code: string, value: unknown) => {
+    printed[key in printed ? `${key} [${code}]` : key] = value;
+  };
   for (const [product, groups] of products) {
+    const prName = names.products.get(product) || product;
     const all: HuidTagReport['rows'] = [];
     for (const [group, part] of groups) {
       all.push(...part);
-      sections.push([
-        `Product ${product} / Group ${group}`,
-        [...part, footer('Group total', part)],
+      const grName = names.groups.get(group) || group;
+      put(`${prName} / ${grName}`, `${product}/${group}`, [
+        ...part.map(detail),
+        footer('', part),
       ]);
     }
-    sections.push([`Product ${product} total`, [footer('Product total', all)]]);
+    put(`${prName} TOTAL :`, product, [footer('TOTAL :', all)]);
   }
-  return {
-    view: result.view,
-    from: result.from,
-    to: result.to,
-    ...Object.fromEntries(sections),
-    totals: huidTagTotals(rows),
-  };
+  put('TOTAL :', 'report', [footer('TOTAL :', rows)]);
+  return printed;
 }
 
 export function registerHuidReportRoutes(app: FastifyInstance, h: HuidReportRouteHelpers): void {
@@ -159,6 +195,34 @@ export function registerHuidReportRoutes(app: FastifyInstance, h: HuidReportRout
       return true;
     }
     return false;
+  };
+
+  /** The product and group names of the printed rows, read live like the desktop's report joins. */
+  const printNames = async (req: FastifyRequest, result: HuidTagReport): Promise<HuidPrintNames> => {
+    const s = readScope(req);
+    const prCodes = [...new Set(result.rows.map((r) => r.prCode).filter((c): c is string => !!c))];
+    const grCodes = [...new Set(result.rows.map((r) => r.grCode).filter((c): c is string => !!c))];
+    const read = async (table: string, code: string, name: string, codes: string[]) => {
+      if (!codes.length) return new Map<string, string>();
+      const found: Array<{ code: string; name: string | null }> = await withTxBudget(
+        prisma,
+        s.tenantId,
+        'read',
+        (tx: any) =>
+          tx.$queryRawUnsafe(
+            `SELECT "${code}" AS code, "${name}" AS name FROM "${table}"
+              WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "${code}" = ANY($3::text[])`,
+            s.tenantId,
+            s.coCode,
+            codes,
+          ),
+      );
+      return new Map(found.map((r) => [String(r.code), String(r.name ?? '')]));
+    };
+    return {
+      products: await read('PRODUCT_MAST', 'PR_CODE', 'PR_NAME', prCodes),
+      groups: await read('GROUP_MAST', 'GR_CODE', 'GR_NAME', grCodes),
+    };
   };
 
   const resolve = async (req: FastifyRequest): Promise<HuidTagReport> => {
@@ -292,7 +356,7 @@ export function registerHuidReportRoutes(app: FastifyInstance, h: HuidReportRout
     try {
       const result = await resolve(req);
       // The desktop title (RP_HUID.cs:2192 `Tag Wise Huid Report As on Date ` + the To date).
-      const printed = printResultOf(result);
+      const printed = printResultOf(result, await printNames(req, result));
       const to = result.to.split('-');
       const title = `Tag Wise Huid Report As on Date ${to[2]}/${to[1]}/${to[0]}`;
       return sendReportPdf(req, reply, 'huid', `Reports/${title}`, printed);
