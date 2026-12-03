@@ -64,6 +64,7 @@ import { approvalReturn } from './modules/approvalReturn.mjs';
 import { approvalReportRp } from './modules/approvalReportRp.mjs';
 import { dataImport } from './modules/dataImport.mjs';
 import { sharedLookup } from './modules/sharedLookup.mjs';
+import { lookupFocus } from './modules/lookupFocus.mjs';
 import { hallmarkSale } from './modules/hallmarkSale.mjs';
 import { runSurface } from './surface/runner.mjs';
 
@@ -130,6 +131,7 @@ const MODULES = [
   approvalReportRp,
   dataImport,
   sharedLookup,
+  lookupFocus,
   hallmarkSale,
 ];
 

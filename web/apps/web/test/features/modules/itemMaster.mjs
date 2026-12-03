@@ -712,26 +712,14 @@ export const itemMaster = {
       'lookup.blank-enter-opens-help',
       'T04',
       'read-only',
-      'B32, U125: tPrCode_KeyDown (:3081-3110) looks the typed code up; a blank code is not found, so MS_HELP opens (the modal dialog, PrNameL 300 and PrCodeL 100 by name, :3094-3098) and the box is filled only from a pick (MS_HELP Enter takes the current row, MS_HELP.cs:2196-2222), the cursor staying in Pr Code with the code selected (:3101-3108); Enter on the code found goes on (SendKeys {tab}, :3111-3115). The list shown on focus is not that help: a blank Enter used to fill the first product (DM DIAMOND in the 1 Dec business test). At 1366x768 the list is wider than the code box (U28). Gr Code alike (tGrCode_KeyDown :3397-3420, GrNameL, GrCodeL, TypeL, TradTypeL)',
+      'B32, U125: tPrCode_KeyDown (:3081-3110) looks the typed code up; a blank code is not found, so MS_HELP opens (the modal dialog, PrNameL 300 and PrCodeL 100 by name, :3094-3098) and the box is filled only from a pick (MS_HELP Enter takes the current row, MS_HELP.cs:2196-2222), the cursor staying in Pr Code with the code selected (:3101-3108); Enter on the code found goes on (SendKeys {tab}, :3111-3115). The list a letter opens is not that help: a blank Enter used to fill the first product (DM DIAMOND in the 1 Dec business test). The form opens with no list (U200) and the list is wider than the code box at 1366x768 (U28): lookup-focus.item.nothing-opens-on-open. Gr Code alike (tGrCode_KeyDown :3397-3420, GrNameL, GrCodeL, TypeL, TradTypeL)',
       async (ctx) =>
         withMasters(ctx, async () => {
           const { page } = await ctx.session();
           await page.setViewportSize({ width: 1366, height: 768 });
           await openScreen(page);
           const product = label(page, 'Pr Code');
-          const box = product.locator('xpath=..');
-          // The list the box opens on focus: a preview, wider than its code box.
-          await box.locator('b').first().waitFor();
-          const widths = await box.evaluate((el) => ({
-            box: el.querySelector('input').getBoundingClientRect().width,
-            list: el.querySelector('input + div').getBoundingClientRect().width,
-            wrapped: [...el.querySelectorAll('input + div > div')].some(
-              (row) => row.getBoundingClientRect().height > 40,
-            ),
-          }));
-          assert.ok(widths.list >= 360, `list ${widths.list}px wide`);
-          assert.ok(widths.list > widths.box, 'the list is wider than its code box');
-          assert.equal(widths.wrapped, false, 'no row wraps');
+          // The form opens with nothing over it (U200), so a blank Enter finds no list to pick from.
           await product.press('Enter');
           // A blank code is not found: the help opens over the form and nothing is picked.
           const help = page.getByRole('dialog', { name: 'Pr Code help' });
@@ -768,7 +756,7 @@ export const itemMaster = {
             () => document.activeElement?.getAttribute('aria-label') === 'Gr Code',
           );
           return {
-            observation: `the preview list is ${widths.list}px over a ${widths.box}px box; blank Enter kept Pr Code blank and opened the help (${headers.join(',')}); its Enter picked ${first} with the cursor in Pr Code, the next Enter went to Gr Code, whose blank Enter opened its help (${groupHeaders.join(',')})`,
+            observation: `blank Enter kept Pr Code blank and opened the help (${headers.join(',')}); its Enter picked ${first} with the cursor in Pr Code, the next Enter went to Gr Code, whose blank Enter opened its help (${groupHeaders.join(',')})`,
             expected:
               'no pick on a blank Enter; the help opens; Enter in the help picks its current row and the cursor stays in the box',
           };
