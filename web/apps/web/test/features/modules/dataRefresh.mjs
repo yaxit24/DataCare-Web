@@ -1802,7 +1802,8 @@ export const dataRefresh = {
             page.getByRole('button', { name: 'Apply Clearing Dates', exact: true }).click(),
           ]);
           assert.equal(applied.status(), 200, await applied.text());
-          assert.deepEqual(await clearing(), [{ vch: date, clr: date }]);
+          const filled = await clearing();
+          assert.deepEqual(filled, [{ vch: date, clr: date }]);
           await page
             .getByRole('button', { name: /^Undo the Clearing Dates repair/ })
             .first()
@@ -1815,11 +1816,20 @@ export const dataRefresh = {
           ]);
           assert.equal(undone.status(), 200, await undone.text());
           await page.getByText(/Clearing Dates repair was undone/).waitFor();
-          assert.deepEqual(await clearing(), [{ vch: date, clr: null }]);
+          const restored = await clearing();
+          assert.deepEqual(restored, [{ vch: date, clr: null }]);
+          const [run] = await ctx.rows(
+            `SELECT state FROM "data_repair_run" WHERE tenant_id=$1 AND operation_id='data-refresh-clearing-date'
+               ORDER BY row_id DESC LIMIT 1`,
+          );
+          assert.equal(run?.state, 'undone');
           return {
             observation:
               'A cash line with no clearing date was given its voucher date by Clearing Dates, and the undo put the empty date back',
             expected: { filled: date, undone: null },
+            database: { afterApply: filled, afterUndo: restored, run: run.state },
+            downstream:
+              'CASH_DATA.CLR_DATE filled then restored to NULL; the repair run is recorded as undone',
           };
         } finally {
           await cleanup();
