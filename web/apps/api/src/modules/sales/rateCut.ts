@@ -2010,8 +2010,12 @@ export async function writeRateCut(
   const p = input.pay ?? {};
   const rp = input.receivedPay ?? {};
   // WP-30: item-detail rows and fine kasar belong to Wh Sales (and its quotation document).
+  // Rate Cut is the same TR_WH_SALE form on a RATE CUT book (MDI_FORM.cs:8112-8115), so it keeps fine kasar and detail
+  // rows too (G59: 5 real 064 vouchers carry KSR_FINE_*).
   const residual =
-    options.bookGuard === 'wholesale-sale' || options.bookGuard === 'wholesale-quotation';
+    options.bookGuard === 'wholesale-sale' ||
+    options.bookGuard === 'wholesale-quotation' ||
+    options.bookGuard === 'rate-cut';
   if (
     !residual &&
     (num(input.ksrFineDr) || num(input.ksrFineCr) || issuedInput.some((l) => l.details?.length))
@@ -2326,7 +2330,8 @@ export async function writeRateCut(
           masterName: party?.name ?? voucherInput.acName ?? '',
           vchDesc: String(voucherInput.vchDesc ?? ''),
           itType,
-          desktopShape: options.bookGuard === 'wholesale-sale',
+          // Wh_Sales_Rojmel serves WH SALES and RATE CUT alike (Ac_Rojmel.cs:221-311); real 064 rows match it (G59).
+          desktopShape: options.bookGuard === 'wholesale-sale' || options.bookGuard === 'rate-cut',
           accounts: accounts as Record<string, string | undefined>,
           figures: figures as any,
           headerTotals,

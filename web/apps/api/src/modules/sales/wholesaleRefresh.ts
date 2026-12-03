@@ -245,7 +245,8 @@ export async function deriveWholesalePostingsTx(
     masterName: party?.name ?? String(h.AC_NAME ?? ''),
     vchDesc: String(h.VCH_DESC ?? ''),
     itType,
-    desktopShape: mainBook === 'WH SALES',
+    // All 38 Wh_Sales_Rojmel inserts take MAIN_BOOK IN ('WH SALES','RATE CUT','BUL WH SALE','TOUR SALES') (Ac_Rojmel.cs:221-311).
+    desktopShape: true,
     accounts: accounts as Record<string, string | undefined>,
     figures: figures as unknown as Row,
     headerTotals: { prBillOs: num(h.PR_BILL_OS), slBillOs: num(h.SL_BILL_OS) },

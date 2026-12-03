@@ -187,6 +187,22 @@ export function wholesaleRefreshSuite(tenant: string) {
       ]);
     });
 
+    it('a rate cut with fine kasar saves and checks clean (TR_WH_SALE on RATE CUT, MDI_FORM.cs:8112-8115)', async () => {
+      await postRateCut(runtime, {
+        ...base('064'),
+        fineRate: 6500,
+        settleCrFine: 1.5,
+        ksrFineCr: 0.05,
+      } as any);
+      const legs = await query(
+        `SELECT right("LEDR_KEY",2) k FROM "AC_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='064' ORDER BY 1`,
+      );
+      expect(legs.map((r) => r.k)).toEqual(expect.arrayContaining(['27', '28']));
+      expect((await all('wholesale')).map((v) => [v.coBook, v.status, v.reason ?? ''])).toEqual([
+        ['064', 'match', ''],
+      ]);
+    });
+
     it('a trading-fine company posts the mirrored fine legs, and they check clean', async () => {
       await exec(`UPDATE "CO_SET" SET "TRAD_FINE"='Y' WHERE tenant_id=$1`);
       await postWholesaleSale(runtime, {

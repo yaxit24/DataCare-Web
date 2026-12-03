@@ -383,7 +383,10 @@ d('rate-cut settlement persistence', () => {
 
     const rows = await rojmelRows();
     const types = rows.map((r) => String(r.LEDR_KEY).slice(21, 23));
-    expect(types).toEqual(expect.arrayContaining(['01', '02', '22', '26']));
+    // Wh_Sales_Rojmel (Ac_Rojmel.cs:221-311) on a RATE CUT book too: type 26 (PR_KASAR_AMT) joins BOOK_DETL SR_NO 5,
+    // which this book does not have, so the desktop writes no 26 row.
+    expect(types).toEqual(expect.arrayContaining(['01', '02', '22']));
+    expect(types).not.toContain('26');
     expect(types).not.toContain('03');
     expect(types).not.toContain('04');
 
