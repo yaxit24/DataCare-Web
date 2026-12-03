@@ -33,6 +33,9 @@ import { SalesOrderUpiGrid } from '../../../../components/SalesOrderUpiGrid';
 import { SalesOrderOldMetalGrid } from '../../../../components/SalesOrderOldMetalGrid';
 import { oldMetalGridTotals, type OldMetalRow } from '../../../../lib/salesOrderOldMetal';
 import { OrderImagePanel } from '../../../../components/OrderImagePanel';
+import { SalesOrderTotals } from '../../../../components/SalesOrderTotals';
+import { SalesOrderDeliveryCell } from '../../../../components/SalesOrderDeliveryCell';
+import { parseOrderTaxes, pickedOrderTax, type OrderTaxes } from '../../../../lib/salesOrderEntry';
 import { useGridKeyboard } from '../../../../components/GridKeyboard';
 import { round, type SalesOrderDesignOption } from '@datacare/core';
 import {
@@ -63,6 +66,22 @@ export default function SalesOrderPage() {
     fiscalOpeningDate?: string;
     fiscalClosingDate?: string;
   } | null>(null);
+  /** B210: the book's tax heads and a new order's tax; U222: a new row's LType (MsLbrType). */
+  const [entryDefaults, setEntryDefaults] = useState<{
+    scope: string;
+    taxes: OrderTaxes | null;
+    labourType: string;
+  } | null>(null);
+  const entryDefaultsRef = useRef(entryDefaults);
+  entryDefaultsRef.current = entryDefaults;
+  const taxTouched = useRef(false);
+  const taxSelect = useRef<HTMLSelectElement>(null);
+  /** CommPassAdd (TR_SALE_ORD.cs:5537-5558): a new row's LType is MsLbrType and its RtFix 'N'. */
+  const newRow = useCallback((srNo: number): Row => {
+    const row = blank(srNo);
+    const labourType = entryDefaultsRef.current?.labourType;
+    return { ...row, rateFix: 'N', ...(labourType ? { labourType } : {}) };
+  }, []);
   const [f, setF] = useState(blankOrderHeader);
   const headerDirty = useRef(new Set<string>());
   const [selection, setSelected] = useState<{
@@ -76,6 +95,9 @@ export default function SalesOrderPage() {
   const [listError, setListError] = useState('');
   const scopeQuery = salesOrderQuery(scope, coBook);
   const selected = selection?.scope === scopeQuery ? selection : null;
+  /** The form holds a new order (no saved order loaded). */
+  const freshRef = useRef(true);
+  freshRef.current = !selection;
   const [editorScope, setEditorScope] = useState(scopeQuery);
   const editorCurrent = editorScope === scopeQuery;
   const scopeRef = useRef(scopeQuery);
@@ -85,7 +107,7 @@ export default function SalesOrderPage() {
   const [rows, setRenderedRows] = useState<Row[]>([blank(1)]);
   const parentSequence = useRef(1);
   const childSequences = useRef(new Map<string, number>());
-  const appendRow = () => setRows((current) => [...current, blank(++parentSequence.current)]);
+  const appendRow = () => setRows((current) => [...current, newRow(++parentSequence.current)]);
   const rowsRef = useRef(rows);
   // Input/change/blur events can run before React paints the next row snapshot. Apply each
   // update to the latest queued rows so a cell commit cannot replace a neighbouring edit.
@@ -105,7 +127,7 @@ export default function SalesOrderPage() {
     onRemoveRow: (row) => {
       setRows((current) =>
         current.length === 1
-          ? [blank(++parentSequence.current)]
+          ? [newRow(++parentSequence.current)]
           : current.filter((_, index) => index !== row),
       );
       return true;
@@ -199,6 +221,49 @@ export default function SalesOrderPage() {
   const setRow = (i: number, k: keyof Row, v: string) =>
     setRows((rs) => rs.map((r, j) => (j === i ? setSalesOrderCell(r, k, v) : r)));
   const priorLabourCell = useRef<Record<string, Row>>({});
+  const editor = useRef<HTMLFormElement>(null);
+  const orderTaxes = entryDefaults?.scope === scopeQuery ? entryDefaults.taxes : null;
+  /** B210: a tax picked from the list sets its rate and its code (TR_SALE_ORD.cs:11023-11026). */
+  const setTaxCode = (code: string) => {
+    taxTouched.current = true;
+    headerDirty.current.add('taxCode');
+    setHeader((current) => ({ ...current, taxCode: code }));
+    const tax = pickedOrderTax(orderTaxes, code);
+    if (Number.isFinite(tax.pct)) set('taxRatePct', String(tax.pct));
+  };
+  /** The typed rate keeps the code, as the desktop's rate cell does. */
+  const setTaxPct = (pct: string) => {
+    taxTouched.current = true;
+    set('taxRatePct', pct);
+  };
+  /** The settlement amounts of the order details that join the advance in Tot Adv Amt (:11368). */
+  const otherAdvance = (() => {
+    const metal = oldMetalRows.length ? oldMetalGridTotals(oldMetalRows) : null;
+    const amount = (key: string) => Number(header[key]) || 0;
+    return r2(
+      amount('chequeAmount') +
+        amount('cardAmount') +
+        (upiRows.length ? upiTotal(upiRows) : amount('upiAmount')) +
+        (metal
+          ? metal.goldAmount + metal.silverAmount
+          : amount('oldGoldAmount') + amount('oldSilverAmount')) +
+        amount('schemeAmount'),
+    );
+  })();
+  /**
+   * B212: Enter on the customer code fills the name from AC_MAST (tAcCode_KeyDown, TR_SALE_ORD.cs:10505-10510) and the
+   * cursor goes to the first item cell (:10519-10523). A pick from the help leaves the cursor in the code box, as the
+   * desktop's help does (:10500-10503), and the next Enter goes on.
+   */
+  const customerPicked = (row: { code?: unknown; name?: unknown }, input: Element | null) => {
+    set('acName', String(row.name ?? ''));
+    if (input && document.activeElement === input)
+      setTimeout(() => {
+        const first = editor.current?.querySelector<HTMLInputElement>('table.grid tbody input');
+        first?.focus();
+        first?.select();
+      }, 0);
+  };
   const focusLabour = (index: number) => {
     const row = rowsRef.current[index];
     if (row) priorLabourCell.current[row.clientKey] = row;
@@ -230,15 +295,19 @@ export default function SalesOrderPage() {
     headerDirty.current.clear();
     setDesignContext(null);
     setDesignPreview(null);
-    setF(blankOrderHeader());
-    setHeader({});
+    // B210: a new order opens with the book's tax (TAX FREE unless the book is a tax invoice, CLEAR_DATA :8462-8477).
+    const defaults = entryDefaultsRef.current;
+    const opening = defaults?.scope === scopeQuery ? defaults.taxes?.opening : undefined;
+    taxTouched.current = false;
+    setF({ ...blankOrderHeader(), taxRatePct: String(opening?.pct ?? 0) });
+    setHeader(opening ? { taxCode: opening.code } : {});
     setUpiRows([]);
     setOldMetalRows([]);
-    setRows([blank(1)]);
+    setRows([newRow(1)]);
     setSelected(null);
     setVoucherLookup('');
     setImageRow(0);
-  }, [setRows, scopeQuery]);
+  }, [setRows, scopeQuery, newRow]);
   const lineNet = (r: Row) => {
     try {
       return salesOrderLineNet(r, labourPolicy ?? { includesGhat: true, rateDecimals: 2 });
@@ -279,10 +348,36 @@ export default function SalesOrderPage() {
         itemAmountType?: string;
         fiscalOpeningDate?: string;
         fiscalClosingDate?: string;
+        taxes?: unknown;
+        labourType?: string;
       }>(`/sales-orders/configuration?${scopeQuery}`)
         .then((configuration) => {
-          if (!cancelled && request === policyRequest.current && scopeRef.current === scopeQuery)
-            setLabourPolicy({
+          if (cancelled || request !== policyRequest.current || scopeRef.current !== scopeQuery)
+            return;
+          const defaults = {
+            scope: scopeQuery,
+            taxes: parseOrderTaxes(configuration.taxes),
+            labourType: String(configuration.labourType ?? ''),
+          };
+          entryDefaultsRef.current = defaults;
+          setEntryDefaults(defaults);
+          // A new order still untouched takes the book's tax and the row's LType now (B210, U222).
+          if (freshRef.current) {
+            const opening = defaults.taxes?.opening;
+            if (opening && !taxTouched.current) {
+              setF((current) => ({ ...current, taxRatePct: String(opening.pct) }));
+              setHeader((current) => ({ ...current, taxCode: opening.code }));
+            }
+            if (defaults.labourType)
+              setRows((current) =>
+                current.map((row) =>
+                  row.dirtyFields.length
+                    ? row
+                    : { ...row, labourType: defaults.labourType, rateFix: 'N' },
+                ),
+              );
+          }
+          setLabourPolicy({
               scope: scopeQuery,
               includesGhat: configuration.labourIncludesGhat,
               rateDecimals: configuration.labourRateDecimals,
@@ -298,7 +393,7 @@ export default function SalesOrderPage() {
     return () => {
       cancelled = true;
     };
-  }, [coBook, scopeQuery, policyAttempt]);
+  }, [coBook, scopeQuery, policyAttempt, setRows]);
   const previewReady = labourPolicy?.scope === scopeQuery;
   const configurationError = policyError?.scope === scopeQuery ? policyError.message : null;
   useEffect(() => {
@@ -750,7 +845,7 @@ export default function SalesOrderPage() {
                           setRows((rs) =>
                             rs.length > 1
                               ? rs.filter((_, j) => j !== i)
-                              : [blank(++parentSequence.current)],
+                              : [newRow(++parentSequence.current)],
                           )
                         }
                       >

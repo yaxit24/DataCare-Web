@@ -7,6 +7,9 @@ import {
 import { resolveSettingsBehaviorTx } from '../shared/settingsBehavior.js';
 import type { VoucherScope } from '../vouchers/numbering.js';
 
+// B210 / B212: the order's opening tax and its customer name default, reached through `pricing` by the writer.
+export { salesOrderEntryDefaultsTx, orderPartyNameTx } from './salesOrderDefaults.js';
+
 /**
  * N196 (G205): a Sales Order prices its metal on the company's SL_AMT_TYPE in whole rupees and rounds its tax and
  * total to rupees (`@datacare/core` salesOrderAmount.ts, TR_SALE_ORD.cs:6571-6672 and :11340-11342). The Tour Order
