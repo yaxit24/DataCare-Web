@@ -36,6 +36,13 @@ import {
 } from '../shared/bookPolicy.js';
 import { resolveRoundingPolicyTx } from '../shared/roundingPolicyLoader.js';
 import { desktopLabourTypeFor } from '../shared/labourDesktop.js';
+import { resolveSettingsBehaviorTx } from '../shared/settingsBehavior.js';
+import { toIsoDate } from '@datacare/core';
+import {
+  assertReturnLooseStockTx,
+  bookWritesGstRegisterTx,
+  PURC_RTN_GST_MAIN_BOOKS,
+} from './purchaseBookRules.js';
 
 export interface PurchaseReturnInput {
   scope: VoucherScope;
@@ -70,6 +77,10 @@ export interface PurchaseReturnInput {
    * written whenever it is supplied.
    */
   mainUser?: string;
+  /** Employee box tEmpCode → PR_DATA.EMP_CODE (TR_KR_ISU.cs:5112); mandatory with EMP_CODE_MANDATORY (:4959). */
+  empCode?: string;
+  /** Narration tVchDesc → PR_DATA.VCH_DESC (TR_KR_ISU.cs:5113). */
+  vchDesc?: string;
 }
 
 type VoucherKey = {
@@ -243,6 +254,8 @@ export interface PurchaseReturnWriteContext {
   mainUser: string | null;
   /** Persisted VCH_TIME clock; an edit keeps the time of day (TR_KR_ISU.cs:4622, written at :5123). */
   persistedClock?: unknown;
+  /** A new voucher (EntryMode 'A'): the loose negative-stock refusal applies only then (TR_KR_ISU.cs:3917). */
+  isNew?: boolean;
 }
 
 function assertReturnRequest(input: PurchaseReturnInput, lines: PurchaseLineInput[]): void {
@@ -264,11 +277,11 @@ export async function createPurchaseReturn(
 ): Promise<PurchaseReturnResult> {
   assertReturnRequest(input, lines);
   return withTxBudget(prisma, input.scope.tenantId, 'voucher', async (tx: any) => {
-    // X01: TR_KR_ISU.cs:4965-4977, company type B on a new voucher and the voucher date inside the year.
+    // X01: TR_KR_ISU.cs:4959-4977, employee, company type B on a new voucher and the voucher date inside the year.
     await assertCommonSaveGuardsTx(tx, input.scope as VoucherScope & { coYear: string }, {
       isNew: true,
       date: voucherDate(input.vchDate),
-      noEmployeeField: true,
+      empCode: input.empCode,
     });
     const vchNo = await nextVoucherNoTx(tx, input.scope);
     const bookPolicy = await resolveBookPolicyTx(tx, input.scope, 'PURCHASE RETURN');
@@ -283,6 +296,7 @@ export async function createPurchaseReturn(
       hdVchNo,
       bookPolicy,
       mainUser: input.mainUser ?? null,
+      isNew: true,
     });
   });
 }
@@ -302,6 +316,16 @@ export async function writePurchaseReturnTx(
   const tenantId = input.scope.tenantId;
   const { vchNo, hdVchNo, bookPolicy } = ctx;
   const key = keyOf(input.scope, vchNo);
+  // B15: TR_KR_ISU.cs:3917-3920, a new voucher's loose row above its stock when NEGATIVE_STK_SALE is 'N'.
+  if (ctx.isNew && !(await resolveSettingsBehaviorTx(tx, input.scope)).negativeStockSale)
+    await assertReturnLooseStockTx(
+      tx,
+      { ...input.scope, coYear: key.CO_YEAR },
+      toIsoDate(voucherDate(input.vchDate)),
+      lines,
+    );
+  // B101: TAX_DATA only on a tax-invoice PURC RETURN book (Purc_Rtn_GST, Ac_Tax.cs:229-246).
+  const gstRegister = await bookWritesGstRegisterTx(tx, input.scope, PURC_RTN_GST_MAIN_BOOKS);
   const roundingPolicy = await resolveRoundingPolicyTx(tx, input.scope);
   const returnRoundingPolicy = purchaseReturnRoundingPolicy(roundingPolicy);
   const taxPolicy = await resolveTaxPolicyTx(tx, input.scope, {
@@ -471,7 +495,8 @@ export async function writePurchaseReturnTx(
     DESIGN_NO: text(line.in.designNo) || null,
     LOT_NO: text(line.in.lotNo) || null,
     ITM_LOT: text(line.in.itmLot) || null,
-    WITH_STOCK: text(line.in.withStock).slice(0, 1) || null,
+    // TR_KR_ISU writes the literal 'Y' on every return line (:5212).
+    WITH_STOCK: 'Y',
     BAG_WT: num(line.in.bagWt),
     ITM_OTH_WT: num(line.in.lessWt),
     ITM_LOSS_WT: num(line.in.lossWt),
@@ -522,6 +547,8 @@ export async function writePurchaseReturnTx(
     MAIN_USER: ctx.mainUser,
     HD_VCH_NO: hdVchNo,
     VCH_TIME: voucherTime,
+    EMP_CODE: text(input.empCode).slice(0, 3) || null, // tEmpCode :5112
+    VCH_DESC: text(input.vchDesc) || null, // tVchDesc :5113
   };
   const ledger = buildPurchaseReturnLedger({
     key,
@@ -567,14 +594,15 @@ export async function writePurchaseReturnTx(
     VCH_DATE: vchDate,
     AC_CODE: input.acCode,
     PARTY_NAME: input.acName ?? null,
-    NET_AMT: totals.taxable,
+    // B206: Purc_Rtn_GST copies the pre-discount PR_DATA.NET_AMT beside DISC_AMT (Ac_Tax.cs:242).
+    NET_AMT: totals.net,
     DISC_AMT: totals.discount,
     TOT_AMT: totals.total,
     TAX_SIGN: '+',
     TAX_CODE: taxPolicy.taxCode,
   };
   const taxRows: Record<string, unknown>[] =
-    totals.tax !== 0
+    totals.tax !== 0 && gstRegister
       ? gstTaxRows(taxBase, taxPolicy, {
           interState: taxPolicy.interState,
           ratePct: input.taxRatePct,
@@ -772,5 +800,7 @@ export function purchaseReturnInputFromBody(
     cashAc: textOf(b.cashAc),
     bankAc: textOf(b.bankAc),
     kasarAc: textOf(b.kasarAc),
+    empCode: textOf(b.empCode),
+    vchDesc: textOf(b.vchDesc),
   };
 }

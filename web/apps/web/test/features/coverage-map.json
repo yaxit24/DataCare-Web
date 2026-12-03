@@ -94,7 +94,9 @@
         "web/apps/api/src/routes/voucherNavigation.ts",
         "web/apps/api/src/modules/purchase/linkedPurchase.ts",
         "web/apps/api/src/modules/purchase/linkedSale.ts",
-        "web/apps/web/components/PurchaseEntryForm.tsx"
+        "web/apps/web/components/PurchaseEntryForm.tsx",
+        "web/apps/api/src/modules/purchase/purchaseBookRules.ts",
+        "web/apps/web/components/PurchaseVoucherHelps.tsx"
       ]
     },
     "usersRights": {
@@ -144,7 +146,9 @@
         "web/apps/web/lib/purchaseReturnForm.ts",
         "web/apps/api/src/modules/purchase/purchaseReturn.ts",
         "web/apps/api/src/modules/purchase/purchaseReturnLifecycle.ts",
-        "web/packages/core/src/purchaseReturnAmount.ts"
+        "web/packages/core/src/purchaseReturnAmount.ts",
+        "web/apps/api/src/modules/purchase/purchaseBookRules.ts",
+        "web/apps/web/components/PurchaseVoucherHelps.tsx"
       ]
     },
     "cashBank": {

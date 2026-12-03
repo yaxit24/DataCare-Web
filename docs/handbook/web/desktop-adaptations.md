@@ -519,6 +519,33 @@ double-clicked (`:4663-4666`), stays out of the web.
   route decides again on the request: a lock or a missing right found there shows the same desktop text, never the error
   class name. The override is read from CASH_DATA, as the route reads it, so a legacy PAY_DATA voucher never has it.
 
+## Purchase and Purchase Rtn (WP-T1)
+
+- **Narration F1 list (U14).** TR_PURC lists the distinct VCH_DESC of its own table for every company
+  (TR_PURC.cs:14859); TR_KR_ISU lists KR_DATA's even in PURC RETURN mode, where the voucher is saved into PR_DATA
+  (TR_KR_ISU.cs:6043). The web lists PR_DATA of the session company for both screens, with the same length limit
+  (CO_SET_NEW.VCH_DESC_HELP_LENT, 25 when 0). A company's help should not show another company's narrations, and the
+  return's own narrations are the ones the operator typed before.
+- **User request on F1 (U14).** F1 on the date of an opened voucher opens UT_USER_REQUEST (TR_PURC.cs:14448-14455,
+  TR_KR_ISU.cs:5750-5757). The web shows a small dialog in the page that saves through the User Request utility
+  (POST /utilities/user-requests), with book, voucher and party filled in. The desktop opens the form in every edition,
+  but only Enterprise reads and grants the requests (the "UReq" label and RP_REMINDER show only when MsSoftType = 'E',
+  MDI_FORM.cs:11249-11254, :15969, :16019-16043), and User Request is an Enterprise form. So the web offers the F1 only
+  when the running edition includes Utilities/User Request (lib/userRequestGate.ts); in Lite the F1 does nothing,
+  instead of saving a request nobody in that edition can see (D33).
+- **Entry helps in one read.** The proposed employee (MsEmpAsUser), the tax help and the narration list come from one
+  `GET /purchases/entry-helps` (or `/purchase-returns/entry-helps`) instead of three desktop queries.
+- **Tax row (B113).** The desktop's tax row is a grid cell with an F1 help over TAX_MAST parent rows
+  (TR_PURC.cs:15211, TR_KR_ISU.cs:6396). The web shows a Tax select over the same rows beside the editable Tax %; the
+  picked code is sent, so two masters at one rate are told apart.
+- **BAR_DATA.RE_TRFR (B06).** TR_PURC writes RE_TRFR on the tags' BAR_DATA header (TR_PURC.cs:13317-13324); the web
+  table has no such column, so the flag is not stored. DATA_TRFR 'N' is.
+- **Tag cell (B39).** The purchase Tag cell is a plain box: a purchase creates its tags (NewTagNo, TR_PURC.cs:9302),
+  so no list of existing tags is offered.
+- **OLD ITEM SALES with no value (G03).** TR_PURC asks "You Want Save Whout Party fine Value or item Amount Value"
+  (TR_PURC.cs:12891); the API refuses with that text unless the request carries `confirmNoPartyFine`, which a screen
+  sets after the operator answers Yes (KarigarForm asks the question and resends). TR_PURC_HM refuses outright (TR_PURC_HM.cs:7769-7771).
+
 ## Cash/Bank follow-up from the Win(2) desktop comparison: typed text, book balance, Time and Day, keys (WP-V1F round 2)
 
 - **Typed text (U211, B204).** `TR_CASH_KeyPress` (`TR_CASH.cs:2862-2875`, the form's `KeyPreview`, `:1719`) replaces every key
@@ -1092,6 +1119,25 @@ choice prints "Gstr 1 Total Entry". The deliberate differences:
   does not know is refused with 400 `invalid-request` and its name, and the dates are held to the session year and to
   From before To as the grids' are.
 - **Not reproduced.** The page number and the Crystal page header repeated from page 2.
+- **Tax % follows the tax code (B113).** On Purchase, Hallmark Purchase and Purchase Rtn the Tax % box shows the rate of
+  the picked tax master and is not typed; a rate with no code would be resolved by rate on the server, which two
+  masters at one rate cannot answer. With no TAX_MAST code 10 a new voucher proposes no tax, as the desktop leaves the
+  row unfilled (TR_PURC.cs:12045-12058, TR_KR_ISU.cs:4563-4577).
+- **TAG PURCHASE tag numbers (B06).** TR_PURC_HM numbers a tag in the grid when the item is entered in a row with a
+  blank tag cell (TR_PURC_HM.cs:5733-5736, NewTagNo :5824-5900). The web numbers the same rows at save with NewTagNo's
+  default path (purchaseTagNumber.ts: PR_CODE + TAG_TYPE + location + the next BAR_DETL.TAG_SRNO, or SRNO_MAST for a
+  company type other than blank/'P'; 4 digits with VB_IMPORT 'Y'), so the number shows after the save, not while
+  typing. Not ported: the KJ005NEKJ registration's NewYearTagGen (:5830-5835, one licence) and the TAG_RPT gap reuse
+  RepitTagNo (:5836-5840, :5903+), which refills numbers freed in TAG_SET; with TAG_RPT 'Y' the web still takes the
+  next serial.
+- **Random tag numbers (B06, not ported).** TR_PURC's NewTagNo (the plain form's tag grid, TR_PURC.cs:11177-11209) gives
+  a random tag from Module_Save.RendomTagGen (Module_Save.cs:609-644: 5 or 7 random characters after an optional
+  PR_CODE + TAG_TYPE prefix, retried until unused in BAR_DETL and TAG_SET) when MsRendomTag is 'Y'. The flag is read
+  from CO_SET_NEW.RENDOM_TAG (MS_OPNCOMP.cs:1022-1023) but RendomTagSet then sets it to 'N' for every registration
+  except ten named licences (MS_OPNCOMP.cs:1332, :5540-5585), and no settings screen writes it. No Lite company can
+  turn it on, the web schema has no RENDOM_TAG column, and TR_PURC_HM (the TAG PURCHASE form) has no random branch at
+  all (:5824-5900), so the web keeps NewTagNo's default path.
+
 
 ## Hallmark Sale (WP-T5)
 

@@ -262,36 +262,31 @@ export function stockWriterSuite(prefix: string): void {
 
       /**
        * With WITH_STOCK Y (TR_PURC.cs:13151-13167) the purchase writer's stock row is the desktop's row in every cell but
-       * three: ITM_LOT and ITM_DISC, which the writer leaves empty where the desktop writes '' and '0' (plan U25), and the
-       * blank table code of a line typed without one, which a desktop Stock Refresh gives the table '001'
-       * (MS_UPDATE.cs:3047). Each is `minor`: an empty cell the desktop would fill, never a match. ENTRY_TIME is the line's
-       * time (A.VCH_TIME, Ac_Stock.cs:140; plan B131).
+       * two: ITM_DISC, which the writer leaves empty where the desktop writes '0' (plan U25), and the blank table code of a
+       * line typed without one, which a desktop Stock Refresh gives the table '001' (MS_UPDATE.cs:3047). Each is `minor`:
+       * an empty cell the desktop would fill, never a match. ITM_LOT is '' as the desktop writes it (WP-T1); ENTRY_TIME is
+       * the line's time (A.VCH_TIME, Ac_Stock.cs:140; plan B131).
        */
-      it('differs from a purchase line the way the desktop saves it only in three empty cells: WITH_STOCK Y', async () => {
-        await save('Y');
+      const minorPurchase = async () => {
         const vouchers = await h.everyVoucher('purchase');
         expect(
           vouchers.map((v) => [v.status, v.storedRows, v.changed.map((c) => `${c.col} ${c.kind}`)]),
           JSON.stringify(vouchers),
-        ).toEqual([['minor', 1, ['TBL_CODE blank', 'ITM_LOT blank', 'ITM_DISC blank']]]);
+        ).toEqual([['minor', 1, ['TBL_CODE blank', 'ITM_DISC blank']]]);
         expect(await h.entryTimes()).toEqual([`${y}-06-10`]);
+      };
+      it('differs from a purchase line the way the desktop saves it only in two empty cells: WITH_STOCK Y', async () => {
+        await save('Y');
+        await minorPurchase();
       });
 
       /**
-       * FINDING (plan B130, WP-T1 owns purchase.ts): the desktop writes WITH_STOCK 'Y' when the grid cell is blank
-       * (TR_PURC.cs:13151-13167) and Purc_Stk builds a stock row only for 'Y' (Ac_Stock.cs:141); the web stores NULL for a
-       * blank cell and still posts the stock row. The check says so, as it should: the voucher differs from the
-       * desktop's rebuild by one row.
+       * B130 (WP-T1): a blank WITH_STOCK cell is saved 'Y' as the desktop saves it (TR_PURC.cs:13151-13155), so the voucher
+       * checks the same as one typed Y: no extra stock row against the desktop's rebuild (Purc_Stk, Ac_Stock.cs:140-141).
        */
-      it('lists the stock row the web posts for a purchase line saved with a blank WITH_STOCK', async () => {
+      it('a purchase line saved with a blank WITH_STOCK checks like WITH_STOCK Y', async () => {
         await save();
-        const [v] = await h.everyVoucher('purchase');
-        expect(v).toMatchObject({
-          status: 'differs',
-          onlyStored: ['1/1'],
-          onlyExpected: [],
-          storedRows: 1,
-        });
+        await minorPurchase();
       });
     },
   );
