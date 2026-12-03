@@ -290,6 +290,11 @@ export function HelpDialog<T extends Record<string, unknown>>({
           ref={searchRef}
           aria-label="Help search"
           data-no-advance
+          // Web adaptation, not desktop behaviour: a click on a row gives this box the focus back (the desktop's grid
+          // click only changes the search column, MSG_Click, MS_HELP.cs:2394-2400) and the box keeps what was typed in
+          // it, so the next key goes on from the text; every other box has its value selected for the key to replace
+          // (U201, lib/selectOnFocus.ts).
+          data-keep-caret
           value={text}
           onChange={(e) => search(e.target.value.toUpperCase())}
           style={{ width: '100%' }}

@@ -57,8 +57,8 @@ Cash / Bank, Inventory and so on — not the desktop's 13 ribbon tabs), filtered
 | Component | Use |
 |---|---|
 | `BookSelect` | Book chooser for a `MAIN_BOOK` family (desktop `CurBookHelp`) |
-| `LookupPicker` | Type-ahead and F1 lookup (desktop "DataCare Help") |
-| `GridKeyboard`, `KeyboardNav`, `FormKeys` | Arrow, Enter and row keys in grids; Enter navigation; desktop F-keys and Ctrl chords |
+| `LookupPicker` | Type-ahead (opens on typing, not on focus) and F1 lookup (desktop "DataCare Help") |
+| `GridKeyboard`, `KeyboardNav`, `FormKeys` | Arrow, Enter and row keys in grids; Enter navigation and the value selected when a box takes the focus (`web/apps/web/lib/selectOnFocus.ts`); desktop F-keys and Ctrl chords |
 | `SubDetailGrid`, `ExtendedGrid` | Per-line stone/component sub-detail (`*_IDTL`); extended grid columns |
 | `VoucherChrome`, `VoucherList` | Voucher header and toolbar; recent vouchers |
 | `PaymentForm` | Cash and bank receipts and payments |

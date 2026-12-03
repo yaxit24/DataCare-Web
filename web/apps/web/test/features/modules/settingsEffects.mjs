@@ -61,7 +61,7 @@ const stored = async (ctx, table, key) =>
 /** Make a sale through the screen; returns the response and the voucher number (or null when refused). */
 async function sell(page, { party = PARTIES.local.code, line = S.LINE_A, cash } = {}) {
   await S.openSales(page);
-  await S.pickParty(page, party);
+  if (party !== 'WALKIN') await S.pickParty(page, party); // the bill opens holding WALKIN: a fill with it asks for no list
   await S.fillLine(page, 0, line);
   if (cash) await S.field(page, 'Cash ₹').fill(cash);
   const response = await S.save(page);

@@ -223,8 +223,10 @@ describe('route policy registry', () => {
     // WP-T5 (B17) adds the Hallmark Sale cheque/card/scheme account help GET /sales/settlement-accounts: 885.
     // WP-V1F round 2 adds what a blank Cash/Bank form opens with, GET /receipts/entry-state and /payments/entry-state: the
     // Time box and the book balance label (CLEAR_DATA, TR_CASH.cs:2605-2738; U202, U204): 885 + 2 = 887.
-    expect(routes).toHaveLength(887);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(887);
+    // WP-T1 adds the entry helps of Purchase and Purchase Rtn (proposed employee TR_PURC.cs:12083 / TR_KR_ISU.cs:4580,
+    // tax row by code TR_PURC.cs:15211, narration F1 TR_PURC.cs:14857): GET /purchase{s,-returns}/entry-helps: 889.
+    expect(routes).toHaveLength(889);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(889);
 
     const policies = routes.map((route) => ({
       ...route,
