@@ -1,5 +1,6 @@
 'use client';
 import { cashGridTotals, toIsoDate } from '@datacare/core';
+import { useRouter } from 'next/navigation';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { postCommand, put, get, del, ApiError } from '../lib/api';
 import { useIdempotencyKey } from '../lib/idempotencyKey';
@@ -7,7 +8,6 @@ import { financeMainBooks, initialFinanceMode } from '../lib/financeBooks';
 import { BookSelect, type ScopeBook } from './BookSelect';
 import { VoucherList } from './VoucherList';
 import { useVoucherNumberKeys, VoucherNumberNote } from './VoucherNumberKeys';
-import { neighbourPath, type NeighbourVoucher } from '../lib/voucherNumberKeys';
 import { LookupPicker, PartyPicker } from './LookupPicker';
 import { PartyBalance } from './PartyBalance';
 import { RateTicker } from './RateTicker';
@@ -17,21 +17,37 @@ import { useTenantFeature } from './BusinessScope';
 import { CashBankGrid, mblank, type MLine } from './CashBankGrid';
 import { CashBankF1List, type CashBankF1Row } from './CashBankF1List';
 import { CashBankChequeBoxes } from './CashBankChequeBoxes';
+import { CashBankSettlementBoxes } from './CashBankSettlementBoxes';
+import { CashBankBookBalance } from './CashBankBookBalance';
 import { CashBankSaved, PrintButtons, PrintCopySelect } from './CashBankSaved';
+import { ContraClockBoxes } from './ContraClock';
+import { ContraStepButtons } from './ContraStepButtons';
 import { useCashBankPrint } from '../lib/cashBankPrint';
 import { useCashBankDelete } from '../lib/cashBankDelete';
+import { useCashBankEntryState } from '../lib/cashBankEntryState';
+import { useNextVoucherNo } from '../lib/cashBankNextNumber';
+import { focusLabel } from '../lib/gridFocus';
+import { plainEnter } from '../lib/contraKeys';
 import {
   DELETE_QUESTION,
+  DELETE_SUCCESS,
+  amountEnterStays,
   buildSingleBody,
+  cashBankTyped,
+  entryHasText,
+  escapeAction,
+  kasarEnterTarget,
   gridLinesBody,
   hasBankCells,
   hasChequeCells,
   linesFromVoucher,
   numberAfterSave,
   payeeAfterPick,
+  type SingleEntry,
 } from '../lib/cashBankEntry';
 
 export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
+  const router = useRouter();
   const ep = kind === 'receipt' ? '/receipts' : '/payments';
   const title = kind === 'receipt' ? 'Receipt' : 'Payment';
   // N52: one key per draft; a retried save of the same draft replays instead of posting twice.
@@ -85,8 +101,6 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
   const [mlines, setMlines] = useState<MLine[]>([mblank()]);
   // The grid row whose Chq Ac Name / Bank Name boxes are shown (TR_CASH MSG_RowColChange, :3718-3726).
   const [activeRow, setActiveRow] = useState(0);
-  // The number the next save takes: the desktop shows it in the Voucher No box (CLEAR_DATA, B38).
-  const [nextNo, setNextNo] = useState('');
   // CASH_DATA.IT_DESC of a single-party voucher: the row's Remark (TR_CASH.cs:3040, grid column 9).
   const [narration, setNarration] = useState('');
   // The bank book layout shows the cheque, clearing date and charges cells (TR_CASH.cs:1754-1772).
@@ -102,7 +116,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
       );
       return true;
     },
-    onEscape: () => {},
+    onEscape: () => leaveEntry(),
   });
   const [res, setRes] = useState<{
     vchNo: number;
@@ -116,6 +130,11 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [loadedVch, setLoadedVch] = useState('');
+  // The number the next save takes: the desktop shows it in the Voucher No box (CLEAR_DATA, B38).
+  const [nextNo, setNextNo] = useNextVoucherNo(coBook, loadedVch, res?.vchNo);
+  // U202, U204: what CLEAR_DATA fills on open and after every save, Delete and New (TR_CASH.cs:2605-2738): Time and balance.
+  const entry = useCashBankEntryState(ep, coBook, !!loadedVch);
+  const saveRef = useRef<HTMLButtonElement>(null);
   const [voucherLookup, setVoucherLookup] = useState('');
   // What the voucher read carried for Delete, which checks them before it asks (TR_CASH.cs:3207-3215, U122): the company
   // Lock Date, and the voucher's own USER_DELETE = 'Y' (DISPLAY_DATA's UsDelete, :2765) that stands in for the right.
@@ -131,26 +150,26 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
     numberWritten.current = true;
     setVoucherLookup(value);
   }
+  // The boxes of the one party as typed: Save sends them, and Esc asks whether anything is entered.
+  const single: SingleEntry = {
+    partyAc,
+    partyName,
+    amount,
+    kasar,
+    narration,
+    pan,
+    chqNo,
+    clrDate,
+    charges,
+    chqPrintName,
+    bankName,
+    cardCommissionPct,
+    upiId,
+  };
   // TR_CASH MSG_TOT_FILL (TR_CASH.cs:1832-1859): Σ Amount "0.00", Σ Kasar "0.000".
   const mTotals = cashGridTotals(
     mlines.map((l) => ({ account: l.partyAc, amount: l.amount, kasar: l.kasar })),
   );
-
-  useEffect(() => {
-    if (!coBook || loadedVch) return;
-    let live = true;
-    get<NeighbourVoucher>(neighbourPath('CASH_DATA', coBook, '', 'previous'))
-      .then((a) => {
-        if (live)
-          setNextNo(a.action === 'open' ? String(Number(a.vchNo) + 1).padStart(5, '0') : '00001');
-      })
-      .catch(() => {
-        if (live) setNextNo('');
-      });
-    return () => {
-      live = false;
-    };
-  }, [coBook, loadedVch, res?.vchNo]);
 
   // CLEAR_DATA writes the next number into Voucher No and puts the cursor there (TR_CASH.cs:2674-2683, :2738). The
   // number stays selected, as when the cursor arrives in a box, so the operator can type over it.
@@ -196,6 +215,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
     setLockDate('');
     setUserDelete(false);
     setVchDate(todayLocal());
+    entry.restart();
   }
 
   function resetForm() {
@@ -238,6 +258,8 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
       setKasar(Number(d.kasar ?? 0) ? String(d.kasar) : '');
       setEmpCode(String(d.empCode ?? ''));
       setVchDate(toIsoDate(d.vchDate ?? todayLocal()));
+      // DISPLAY_DATA shows the clock the voucher was saved with (TR_CASH.cs:2763).
+      entry.show(String(d.vchTime ?? ''));
       writeNumber(vchNo);
       return true;
     } catch (e) {
@@ -277,6 +299,8 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
     setErr('');
     try {
       await del(`${ep}/${encodeURIComponent(loadedVch)}`, { coBook });
+      // TR_CASH.cs:3224: "Delete Success." (a MsgBox) and then CLEAR_DATA (U213).
+      window.alert(DELETE_SUCCESS);
       resetForm();
     } catch (e) {
       setErr(deletion.errorText(e));
@@ -316,6 +340,8 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
         const multiBody = {
           coBook,
           vchDate,
+          // A create stores the clock the form shows (TR_CASH.cs:3048); an edit keeps the clock it was saved with.
+          vchTime: loadedVch ? undefined : entry.time || undefined,
           mode,
           bankAc: bankAc || undefined,
           empCode: empCode || undefined,
@@ -338,22 +364,8 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
         finishSave(r.vchNo);
       } else {
         const singleBody = buildSingleBody(
-          { kind, coBook, vchDate, mode, bankAc, empCode },
-          {
-            partyAc,
-            partyName,
-            amount,
-            kasar,
-            narration,
-            pan,
-            chqNo,
-            clrDate,
-            charges,
-            chqPrintName,
-            bankName,
-            cardCommissionPct,
-            upiId,
-          },
+          { kind, coBook, vchDate, vchTime: loadedVch ? '' : entry.time, mode, bankAc, empCode },
+          single,
         );
         const r = loadedVch
           ? await put<{ vchNo: number; total?: number }>(
@@ -392,18 +404,62 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
   const bankCells = !multi && hasBankCells(mode);
   const chequeCells = !multi && hasChequeCells(mode);
 
+  const entered = entryHasText({ ...single, empCode }, mlines);
+  // The form as it stood when the voucher was read (OldValTot = NewValTot, TR_CASH.cs:2833-2834): Esc closes while unchanged.
+  const entrySig = JSON.stringify([single, empCode, mlines, vchDate, bankAc, mode]);
+  const loadedSig = useRef('');
+  useEffect(() => {
+    loadedSig.current = entrySig;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loadedVch]);
+
+  /**
+   * Esc (TR_CASH_KeyDown, TR_CASH.cs:3229-3248; U203): a form with nothing entered closes, otherwise the cursor goes to the
+   * Employee box, the one box the Enter chain never visits.
+   */
+  function leaveEntry() {
+    if (
+      escapeAction({ entered, loaded: !!loadedVch, edited: entrySig !== loadedSig.current }) ===
+      'close'
+    )
+      router.push('/');
+    else focusLabel('Employee');
+  }
+  function formKey(e: React.KeyboardEvent<HTMLFormElement>) {
+    if (e.key !== 'Escape' || e.defaultPrevented) return;
+    e.preventDefault();
+    leaveEntry();
+  }
+  // Employee sits under the entry as on the desktop (TR_CASH.cs:1578-1599); no Enter walk stops in it, Esc goes there (U203).
+  const employeeBox = (
+    <div className="field">
+      <label>Employee</label>
+      <LookupPicker entity="employees" value={empCode} onChange={setEmpCode} ariaLabel="Employee" />
+    </div>
+  );
+
   return (
     <div>
-      <h1>
-        {title}{' '}
-        <label style={{ fontSize: 13, fontWeight: 400, marginLeft: 12 }}>
-          <input type="checkbox" checked={multi} onChange={(e) => setMulti(e.target.checked)} />{' '}
-          Multi-line
-        </label>
-      </h1>
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'baseline',
+          justifyContent: 'space-between',
+          gap: 12,
+        }}
+      >
+        <h1>
+          {title}{' '}
+          <label style={{ fontSize: 13, fontWeight: 400, marginLeft: 12 }}>
+            <input type="checkbox" checked={multi} onChange={(e) => setMulti(e.target.checked)} />{' '}
+            Multi-line
+          </label>
+        </h1>
+        <CashBankBookBalance book={entry.book} />
+      </div>
       <RateTicker />
       {!multi && <PartyBalance acCode={partyAc} />}
-      <form className="panel" onSubmit={submit}>
+      <form className="panel" onSubmit={submit} onKeyDown={formKey}>
         <div className="row">
           <div className="field">
             <label>Voucher No</label>
@@ -451,6 +507,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
               required
             />
           </div>
+          <ContraClockBoxes time={entry.time} date={vchDate} />
           {bankNeeded && (
             <div className="field">
               <label>Bank AC</label>
@@ -462,20 +519,6 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
               />
             </div>
           )}
-          {chequeCells && (
-            <CashBankChequeBoxes
-              chqNo={chqNo}
-              onChqNo={setChqNo}
-              payee={chqPrintName}
-              onPayee={setChqPrintName}
-              bankName={bankName}
-              onBankName={setBankName}
-            />
-          )}
-          <div className="field">
-            <label>Employee</label>
-            <LookupPicker entity="employees" value={empCode} onChange={setEmpCode} />
-          </div>
           {!multi && (
             <>
               <div className="field">
@@ -495,31 +538,31 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
                   }}
                 />
               </div>
+              {/* Ac Name is the account's name and never a stop of the Enter walk: AcCode goes straight to It Desc (TR_CASH.cs:2222-2302; U203). */}
               <div className="field">
                 <label>Party Name</label>
-                <input value={partyName} onChange={(e) => setPartyName(e.target.value)} />
+                <input value={partyName} readOnly tabIndex={-1} />
               </div>
-              {bankCells && (
-                <>
-                  <div className="field">
-                    <label>Cheque No</label>
-                    <input
-                      aria-label="Cheque No"
-                      value={chqNo}
-                      maxLength={10}
-                      onChange={(e) => setChqNo(e.target.value)}
-                    />
-                  </div>
-                  <div className="field">
-                    <label>Clearing Date</label>
-                    <input
-                      type="date"
-                      aria-label="Clearing date"
-                      value={clrDate}
-                      onChange={(e) => setClrDate(e.target.value)}
-                    />
-                  </div>
-                </>
+              {/* The Enter walk of the desktop: AcCode, It Desc, Bank Name, Chq Ac Name, Chq No, Clearing Dt, Amount, Charges,
+                  Kasar (tItDesc_KeyDown, tbankName_KeyDown, tChqPrintName_KeyDown, TR_CASH.cs:3699-3797; U203). */}
+              <div className="field" style={{ minWidth: 240 }}>
+                <label>Narration</label>
+                <input
+                  aria-label="Narration"
+                  value={narration}
+                  onChange={(e) => setNarration(cashBankTyped(e.target.value))}
+                />
+              </div>
+              {(chequeCells || bankCells) && (
+                <CashBankChequeBoxes
+                  chqNo={chqNo}
+                  onChqNo={setChqNo}
+                  payee={chqPrintName}
+                  onPayee={setChqPrintName}
+                  bankName={bankName}
+                  onBankName={setBankName}
+                  bank={bankCells ? { clrDate, onClrDate: setClrDate } : undefined}
+                />
               )}
               <div className="field">
                 <label>Amount</label>
@@ -527,6 +570,10 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
                   aria-label="Amount"
                   value={amount}
                   onChange={(e) => setAmount(e.target.value)}
+                  // TEXT_ENTRY_KeyDown column 5 (TR_CASH.cs:2305-2310): Enter on an Amount of zero keeps the cursor here.
+                  onKeyDown={(e) => {
+                    if (plainEnter(e) && amountEnterStays(amount)) e.preventDefault();
+                  }}
                   required={!multi}
                 />
               </div>
@@ -540,75 +587,45 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
                   />
                 </div>
               )}
-              {kind === 'receipt' && mode === 'card' && (
-                <>
-                  <div className="field">
-                    <label>Card commission %</label>
-                    <input
-                      value={cardCommissionPct}
-                      onChange={(e) => setCardCommissionPct(e.target.value)}
-                    />
-                  </div>
-                  <div className="field">
-                    <label>Acquiring bank</label>
-                    <input value={bankName} onChange={(e) => setBankName(e.target.value)} />
-                  </div>
-                </>
-              )}
-              {kind === 'receipt' && mode === 'upi' && (
-                <>
-                  <div className="field">
-                    <label>UPI txn / VPA</label>
-                    <input value={upiId} onChange={(e) => setUpiId(e.target.value)} />
-                  </div>
-                  <div className="field">
-                    <label>UPI handle</label>
-                    <input value={bankName} onChange={(e) => setBankName(e.target.value)} />
-                  </div>
-                </>
-              )}
-              <div className="field" style={{ minWidth: 240 }}>
-                <label>Narration</label>
-                <input
-                  aria-label="Narration"
-                  value={narration}
-                  onChange={(e) => setNarration(e.target.value)}
-                />
-              </div>
-              {bankCells && (
-                <>
-                  <div className="field" style={{ minWidth: 260 }}>
-                    <label>Chq Ac Name</label>
-                    <input
-                      aria-label="Chq Ac Name"
-                      value={chqPrintName}
-                      onChange={(e) => setChqPrintName(e.target.value)}
-                      placeholder="name to print on cheque"
-                    />
-                  </div>
-                  <div className="field">
-                    <label>Bank Name</label>
-                    <input
-                      aria-label="Bank Name"
-                      value={bankName}
-                      maxLength={50}
-                      onChange={(e) => setBankName(e.target.value)}
-                    />
-                  </div>
-                </>
-              )}
-              <div className="field">
-                <label>PAN (if &gt; cash limit)</label>
-                <input aria-label="PAN" value={pan} onChange={(e) => setPan(e.target.value)} />
-              </div>
+              <CashBankSettlementBoxes
+                kind={kind}
+                mode={mode}
+                cardCommissionPct={cardCommissionPct}
+                onCardCommissionPct={setCardCommissionPct}
+                bankName={bankName}
+                onBankName={setBankName}
+                upiId={upiId}
+                onUpiId={setUpiId}
+              />
               <div className="field">
                 <label>Kasar ₹ (write-off)</label>
                 <input
                   aria-label="Kasar ₹ (write-off)"
                   value={kasar}
                   onChange={(e) => setKasar(e.target.value)}
+                  // The desktop adds the next row here (TR_CASH.cs:2312-2326); the web goes on to Save, stopping at PAN only when it is needed.
+                  onKeyDown={(e) => {
+                    if (!plainEnter(e)) return;
+                    e.preventDefault();
+                    if (kasarEnterTarget({ mode, amount, pan }) === 'pan') focusLabel('PAN');
+                    else saveRef.current?.focus();
+                  }}
                 />
               </div>
+              <div className="field">
+                <label>PAN (if &gt; cash limit)</label>
+                <input
+                  aria-label="PAN"
+                  value={pan}
+                  onChange={(e) => setPan(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (!plainEnter(e)) return;
+                    e.preventDefault();
+                    saveRef.current?.focus();
+                  }}
+                />
+              </div>
+              {employeeBox}
             </>
           )}
         </div>
@@ -632,9 +649,13 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
             >
               + Add line
             </button>
+            <div className="row" style={{ marginTop: 8 }}>
+              {employeeBox}
+            </div>
           </>
         )}
         <div className="toolbar" style={{ marginTop: 10 }}>
+          <ContraStepButtons numberBox={voucherNoRef} disabled={busy} />
           <PrintCopySelect value={print.printCopy} onChange={print.setPrintCopy} />
           <span className="spacer" />
           {loadedVch && (
@@ -659,7 +680,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
               </button>
             </>
           )}
-          <button className="primary" data-save-mnemonic disabled={busy || !coBook}>
+          <button className="primary" data-save-mnemonic ref={saveRef} disabled={busy || !coBook}>
             {busy ? 'Saving…' : loadedVch ? `Update #${loadedVch}` : `Save ${title}`}
           </button>
         </div>

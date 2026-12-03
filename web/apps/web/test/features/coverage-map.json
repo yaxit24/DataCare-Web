@@ -167,7 +167,15 @@
         "web/apps/api/src/modules/vouchers/list.ts",
         "web/apps/web/components/CashBankChequeBoxes.tsx",
         "web/apps/web/lib/cashBankDelete.ts",
-        "web/apps/api/src/modules/ops/seedBookSlots.ts"
+        "web/apps/api/src/modules/ops/seedBookSlots.ts",
+        "web/apps/web/components/CashBankGrid.tsx",
+        "web/apps/web/components/CashBankBookBalance.tsx",
+        "web/apps/web/components/CashBankSettlementBoxes.tsx",
+        "web/apps/web/lib/cashBankEntryState.ts",
+        "web/apps/web/lib/cashBankNextNumber.ts",
+        "web/apps/api/src/modules/finance/cashBankEntryState.ts",
+        "web/apps/api/src/modules/finance/cashBankLegacy.ts",
+        "web/apps/api/src/routes/cashBankGrid.ts"
       ]
     },
     "contraEntry": {
