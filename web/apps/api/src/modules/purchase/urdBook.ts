@@ -67,12 +67,17 @@ async function activePurchaseBooksTx(
   scope: Omit<UrdBookScope, 'lcCode'> & { lcCode: string | null },
   predicate: string,
   params: unknown[],
+  /** B23: the desktop codes 043/044 are PURCHASE books even with a blank MAIN_BOOK (TR_SALE.cs:19006-19017). */
+  allowBlankMainBook = false,
 ): Promise<Array<{ coBook: string; bookName: string }>> {
+  const family = allowBlankMainBook
+    ? `upper(btrim(coalesce("MAIN_BOOK",''))) IN ('PURCHASE','')`
+    : `upper(btrim(coalesce("MAIN_BOOK",'')))='PURCHASE'`;
   const rows: BookRow[] = await tx.$queryRawUnsafe(
     `SELECT DISTINCT ON (btrim("CO_BOOK")) btrim("CO_BOOK") AS "CO_BOOK","BOOK_NAME"
        FROM "BOOK_DATA"
       WHERE tenant_id=$1 AND "CO_CODE"=$2 AND ($3::text IS NULL OR "LC_CODE"=$3)
-        AND upper(btrim(coalesce("MAIN_BOOK",'')))='PURCHASE'
+        AND ${family}
         AND coalesce(nullif(btrim("CUR_USE"::text),''),'Y') <> 'N'
         AND (${predicate})
       ORDER BY btrim("CO_BOOK"), row_id`,
@@ -112,9 +117,13 @@ export async function resolveUrdPurchaseBookTx(
     if (book) return { metal, ...book, source: 'setting' };
     settingIgnored = `book ${configured} chosen in Settings is not an active Purchase book at location ${scope.lcCode}`;
   }
-  const [desktop] = await activePurchaseBooksTx(tx, scope, `btrim("CO_BOOK")=$4`, [
-    DESKTOP_CODE[metal],
-  ]);
+  const [desktop] = await activePurchaseBooksTx(
+    tx,
+    scope,
+    `btrim("CO_BOOK")=$4`,
+    [DESKTOP_CODE[metal]],
+    true,
+  );
   if (desktop) return { metal, ...desktop, source: 'desktop-code', settingIgnored };
   const named = await activePurchaseBooksTx(
     tx,

@@ -37,10 +37,12 @@ const VOUCHER_TABLES = [
 
 export async function seedPurchaseReturn(sql) {
   await cleanupPurchaseReturn(sql);
-  // BOOK_NAME contains "Return": the purchase-return register lists PR_DATA books named so.
+  // BOOK_NAME contains "Return": the purchase-return register lists PR_DATA books named so. A GST return book is a
+  // tax-invoice book, like the desktop's Debit Note 348 (MS_UPDATE.cs:28045): only then does TR_KR_ISU propose the tax
+  // (TR_KR_ISU.cs:4563-4577) and Purc_Rtn_GST write TAX_DATA (Ac_Tax.cs:229-246).
   await sql(
-    `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","BOOK_SNAME","MAIN_BOOK","BOOK_INOUT","CUR_USE","BOOK_TBL_NAME")
-     VALUES($1,'01','01',$2,'Browser Purc Return','PRTB','PURC RETURN','O','Y','PR_DATA')`,
+    `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","BOOK_SNAME","MAIN_BOOK","BOOK_INOUT","CUR_USE","BOOK_TBL_NAME","BOOK_TYPE")
+     VALUES($1,'01','01',$2,'Browser Purc Return','PRTB','PURC RETURN','O','Y','PR_DATA','T')`,
     BOOK,
   );
   for (const [srNo, account] of [
@@ -187,6 +189,10 @@ export async function exercisePurchaseReturn(page, { checkpoint, owner, tenantId
   // fine 5 x 80 / 100 = 4, metal 4 x 1500 = 6000, labour 5 x 40 = 200 -> 6200; 3% GST 186 -> 6386.
   await waitForText(gridCell(page, 0, 8), '4');
   await waitForText(gridCell(page, 0, 9), '6,200');
+  // The tax row is proposed only from TAX_MAST code '10' on a 'T' book (TR_KR_ISU.cs:4563-4577); this company's GST
+  // master is P3, so the row opens blank (total 6,200) and the operator picks the tax, as on the desktop.
+  await page.getByText('Total ₹6,200', { exact: true }).waitFor();
+  await page.getByLabel('Tax code', { exact: true }).selectOption(TAX_CODE);
   await page.getByText('Total ₹6,386', { exact: true }).waitFor();
 
   // Refusal: the desktop return has no UPI tender and PR_DATA no UPI column.

@@ -4,8 +4,28 @@
   "prompt": "You are a DataCare-Web implementation agent. The goal is the Lite edition of the DataCareNext desktop jewellery ERP, end to end in the web, with the same business results as the desktop. Follow AGENTS.md exactly: the hard rules and the definition of done. You implement one work package from orchestration/LITE-FINISH-PLAN.md; its brief is orchestration/lite-finish/<WP>.md. Work only in your own git worktree and branch agent/<wp-id>-<slug>, never on main; use your package's port slot from orchestration/lite-finish/PORTS.md; open a pull request and leave merging to the main agent. The desktop source is the authority for business behaviour; cite file:line. If an item needs a decision the plan does not record (plan sections 3 and 4), stop and ask. On start, read the session-status output: if another session, worktree or open PR already has your package, stop and ask.",
   "mcpServers": {},
   "includeMcpJson": true,
-  "tools": ["read", "write", "shell", "grep", "glob", "introspect", "knowledge", "thinking", "todo", "delegate", "@chrome-devtools", "@browsermcp"],
-  "allowedTools": ["read", "grep", "glob", "introspect", "thinking", "todo"],
+  "tools": [
+    "@browsermcp",
+    "@chrome-devtools",
+    "delegate",
+    "glob",
+    "grep",
+    "introspect",
+    "knowledge",
+    "read",
+    "shell",
+    "thinking",
+    "todo",
+    "write"
+  ],
+  "allowedTools": [
+    "read",
+    "grep",
+    "glob",
+    "introspect",
+    "thinking",
+    "todo"
+  ],
   "resources": [
     "file://START-HERE.md",
     "file://AGENTS.md",
@@ -29,9 +49,48 @@
       ]
     }
   },
-  "hooks": {
-    "agentSpawn": [
-      { "command": "git fetch -q origin && python docs/tools/session_status.py" }
+  "hooks": [
+    {
+      "name": "agentSpawn-0",
+      "trigger": "agentSpawn",
+      "action": {
+        "type": "command",
+        "command": "git fetch -q origin && python docs/tools/session_status.py"
+      },
+      "timeout": 10
+    }
+  ],
+  "permissions": {
+    "rules": [
+      {
+        "capability": "shell",
+        "match": [
+          "git*push*main",
+          "*",
+          "git*push*-f",
+          "git*--no-verify",
+          "git*reset*--hard",
+          "git*clean*-*f",
+          "gh*pr*merge"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "fs_read",
+        "effect": "allow"
+      },
+      {
+        "capability": "skill",
+        "effect": "allow"
+      }
+    ],
+    "policies": [
+      "read-only-shell"
     ]
+  },
+  "kiroUpgrade": {
+    "revision": 3,
+    "fingerprint": "sha256:2232d5925898bd7739fc22fe4efab084c183522eb9708f6fd2d21b1f02eec63d",
+    "source": "sha256:6417b8325eab128e1fa18c9fca46fb7b7f285fc01bd5bcc008047a06f84806eb"
   }
 }
