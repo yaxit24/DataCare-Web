@@ -249,6 +249,7 @@ route('Sales/Sales Return', [
   'PUT /sales-returns/:vchNo/incoming-numeric',
   'POST /sales-returns',
   'GET /sales-returns/import',
+  'GET /sales-returns/taxes', // B211: the tax help and a new return's tax (TR_SALE_RTN.cs:10017-10032)
   'GET /sales-returns/:vchNo',
   'PUT /sales-returns/:vchNo',
   'GET /sales-returns/:vchNo/print',

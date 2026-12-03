@@ -226,7 +226,7 @@ export interface SaleTaxes {
 const trimmed = (value: unknown): string => String(value ?? '').trim();
 
 /** The company's header rows (SR_NO 0) in code order, one per code (TR_SALE.cs:18668). */
-async function taxHeadsTx(tx: any, scope: VoucherScope): Promise<SaleTaxHead[]> {
+export async function taxHeadsTx(tx: any, scope: VoucherScope): Promise<SaleTaxHead[]> {
   const heads: Array<{ code: unknown; name: unknown; pct: number }> = await tx.$queryRawUnsafe(
     `SELECT "TAX_CODE" AS code,"TAX_NAME" AS name,coalesce("TAX_PRC",0)::float8 AS pct
        FROM "TAX_MAST"

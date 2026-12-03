@@ -26,7 +26,7 @@ import {
   type SaleLineInput,
   SaleValidationError,
 } from './sales.js';
-import { payoutLegs } from '../finance/tender.js';
+import { payoutLegs, receiptLegs } from '../finance/tender.js';
 import { resolveTaxPolicyTx } from '../shared/taxPolicy.js';
 import { gstTaxRows } from '../shared/taxDataRows.js';
 import { resolveBookAccountTx, resolveBookPolicyTx } from '../shared/bookPolicy.js';
@@ -47,8 +47,25 @@ import {
   assertSaleReturnValue,
   SALE_RETURN_MESSAGES,
 } from './saleReturnSaveChecks.js';
-import { savedReturnHeader, savedReturnLine } from './saleReturnReopen.js';
+import { savedIssuedLine, savedReturnHeader, savedReturnLine } from './saleReturnReopen.js';
 import { returnSideAmounts } from './saleReturnHeaderAmounts.js';
+import {
+  generateReturnTagsTx,
+  persistedReturnTagsTx,
+  type PersistedReturnTag,
+} from './saleReturnTags.js';
+import {
+  buildExchangeLedger,
+  exchangeHeaderAmounts,
+  exchangeTotals,
+  issuedDetailRows,
+  issuedRojmelRows,
+  issuedStockRows,
+  issuedTagIdsTx,
+  type PricedLine,
+} from './saleReturnExchange.js';
+import { returnTagRows } from './saleReturnTagRows.js';
+import { isWalkInAccount } from '../masters/walkInParty.js';
 
 export interface SaleReturnInput {
   scope: VoucherScope;
@@ -76,6 +93,11 @@ export interface SaleReturnInput {
   mainUser?: string;
   /** TR_SALE_RTN.cs:12877 `EMP_CODE = tEmpCode.Text`; required when CO_SET.EMP_CODE_MANDATORY = 'Y'. */
   empCode?: string;
+  /**
+   * G202: the items handed out in the same voucher (the top grid MSG, saved to SL_DETL with ENTRY_TYPE 'C',
+   * TR_SALE_RTN.cs:14783-14860). Absent or empty is a plain return, written as before.
+   */
+  issuedLines?: SaleLineInput[];
 }
 
 type VoucherKey = {
@@ -164,17 +186,24 @@ async function resolveReturnedTagIdentities(
   tx: any,
   input: SaleReturnInput,
   lines: SaleLineInput[],
-): Promise<Map<number, { VCH_SRNO: number; IT_CODE: string }>> {
+  persistedTags: Map<string, PersistedReturnTag> = new Map(),
+): Promise<Map<number, { VCH_SRNO: number; IT_CODE: string; TAG_SRNO?: number }>> {
+  const resolved = new Map<number, { VCH_SRNO: number; IT_CODE: string; TAG_SRNO?: number }>();
   // 'N' is the desktop's loose-stock marker, not a tag: TR_SALE_RTN.cs:3917 copies a sold line's TAG_NO into
   // the return grid as it is, and every tag step skips 'N' (:4773, :8585, :13387, :13395). So an imported
-  // untagged line has no tag provenance to check (G191).
+  // untagged line has no tag provenance to check (G191). A tag this voucher generated (B214) is its own: an edit
+  // reloads it with its tag id and serial (:10420-10425) and it has no sale to check.
   const tagged = lines
     .map((line, index) => ({ line, index }))
-    .filter(({ line }) => {
+    .filter(({ line, index }) => {
       const tagNo = String(line.tagNo ?? '').trim();
+      const own = persistedTags.get(tagNo);
+      if (own && own.itCode === String(line.itCode ?? '').trim()) {
+        resolved.set(index, { VCH_SRNO: own.vchSrno, IT_CODE: own.itCode, TAG_SRNO: own.tagSrno });
+        return false;
+      }
       return tagNo !== '' && tagNo.toUpperCase() !== 'N';
     });
-  const resolved = new Map<number, { VCH_SRNO: number; IT_CODE: string }>();
   if (!tagged.length) return resolved;
   if (input.origVchNo == null) {
     throw new SaleValidationError('original sale voucher is required for a tagged return');
@@ -269,6 +298,8 @@ type SaleReturnWriteContext = {
   /** The stored header read before the rewrite, for the USER_DATA edit audit (TR_SALE_RTN.cs:13512-13541). */
   persistedHeader?: Record<string, unknown>;
   editingUser?: string;
+  /** B214: the tags the saved voucher generated, read before its rows are deleted; the edit keeps them. */
+  persistedTags?: Map<string, PersistedReturnTag>;
 };
 
 export async function createSaleReturn(
@@ -318,7 +349,7 @@ export async function createSaleReturn(
     // The GST account comes from the resolved tax policy (desktop joins TAX_MAST.TAX_AC) or an
     // explicit override; a literal 'GST' remains only as a last-resort fallback (tracked by P0-04).
     const taxAc = taxPolicy.taxAc ?? input.taxAc ?? 'GST';
-    const computed = lines.map((line) => {
+    const price = (line: SaleLineInput): PricedLine => {
       const rounded =
         line.rate == null ? line : { ...line, rate: roundingPolicy.roundItemRate(line.rate) };
       const fine = lineFine(rounded);
@@ -341,30 +372,63 @@ export async function createSaleReturn(
           amountType,
           behavior.labourIncludesGhat,
           // TR_SALE_RTN.cs:4963 derives a percentage line's rate from the item rate like the Sale, but its basis
-          // switch falls back to GROSS weight (:4975-4993), not to net + ghat.
+          // switch falls back to GROSS weight (:4975-4993), not to net + ghat. The issued grid's CommPassTotal
+          // has the same default-gross labour switch (:6920-6959), so both grids are priced alike (G202).
           {
             basis: desktopLabourTypeFor(rounded.labourType, behavior.labourType),
             rule: 'saleReturn',
           },
         ),
       };
-    });
+    };
+    const computed = lines.map(price);
+    const issuedInput = input.issuedLines ?? [];
+    const issued = issuedInput.map(price);
     const lineNetTotal = computed.reduce((sum, line) => sum + line.calc.net, 0);
-    assertSaleReturnValue(lineNetTotal); // TR_SALE_RTN.cs:12398-12405 (WP-27 D9)
-    const totals = billTotals(
-      {
-        lineNetTotal,
-        discountAmount: input.discountAmount,
-        taxRatePct: input.taxRatePct,
-        interState: taxPolicy.interState,
-      },
-      returnRoundingPolicy,
+    const issuedNetTotal = issued.reduce((sum, line) => sum + line.calc.net, 0);
+    // TR_SALE_RTN.cs:12398-12405 (WP-27 D9): both grids' nets (G202).
+    assertSaleReturnValue(lineNetTotal, issuedNetTotal);
+    // G202: an exchange nets the two grids (BILL_TOTAL, TR_SALE_RTN.cs:16381-16429); a plain return keeps its totals.
+    const exchange = issued.length
+      ? exchangeTotals(
+          lineNetTotal,
+          issuedNetTotal,
+          {
+            discountAmount: input.discountAmount,
+            taxRatePct: input.taxRatePct,
+            interState: taxPolicy.interState,
+          },
+          returnRoundingPolicy,
+        )
+      : null;
+    const totals = exchange
+      ? exchange.totals
+      : billTotals(
+          {
+            lineNetTotal,
+            discountAmount: input.discountAmount,
+            taxRatePct: input.taxRatePct,
+            interState: taxPolicy.interState,
+          },
+          returnRoundingPolicy,
+        );
+    const received = exchange?.side === 'received';
+    const identities = await resolveReturnedTagIdentities(
+      tx,
+      input,
+      lines,
+      lifecycle?.persistedTags,
     );
-    const identities = await resolveReturnedTagIdentities(tx, input, lines);
+    // B214: a typed line with a blank TagNo becomes a new tag (TR_SALE_RTN.cs:4596-4604, :4666-4725).
+    const generated = await generateReturnTagsTx(tx, input.scope, lines);
+    const issuedTagIds = await issuedTagIdsTx(tx, input.scope, issuedInput);
 
-    const itCodes = [...new Set(lines.map((line) => String(line.itCode).trim()))];
+    const itCodes = [
+      ...new Set([...lines, ...issuedInput].map((line) => String(line.itCode).trim())),
+    ];
     const rows: any[] = await tx.$queryRawUnsafe(
-      `SELECT i."IT_CODE" ic,g."SALE_AC" sac FROM "ITEM_MAST" i
+      `SELECT i."IT_CODE" ic,i."IT_NAME" iname,i."IT_TYPE" itype,i."PR_CODE" pcode,g."SALE_AC" sac
+         FROM "ITEM_MAST" i
        LEFT JOIN "GROUP_MAST" g ON g.tenant_id=i.tenant_id
         AND g."CO_CODE"=i."CO_CODE" AND g."GR_CODE"=i."GR_CODE"
        WHERE i.tenant_id=$1 AND i."CO_CODE"=$2 AND i."IT_CODE"::text=ANY($3::text[])`,
@@ -373,10 +437,16 @@ export async function createSaleReturn(
       itCodes,
     );
     const saleAcByItem: Record<string, string> = {};
+    const itemNames = new Map<string, string>();
+    const itemIdentity = new Map<string, { itType: string; prCode: string }>();
     for (const row of rows) {
       const item = String(row.ic ?? '').trim();
       const account = String(row.sac ?? '').trim();
       if (item && account) saleAcByItem[item] = account;
+      if (item) {
+        itemNames.set(item, String(row.iname ?? '').trim());
+        itemIdentity.set(item, { itType: str(row.itype), prCode: str(row.pcode) });
+      }
     }
     const missing = itCodes.filter((item) => !saleAcByItem[item]);
     if (missing.length)
@@ -388,14 +458,14 @@ export async function createSaleReturn(
     // and as the caller's explicit override — never a literal 'SALES'.
     const controlAc = await resolveBookAccountTx(tx, input.scope, bookPolicy, 1);
     const salesAc = input.salesAc ?? controlAc;
-    const incomeLegs = buildIncomeLegs(
-      computed.map((line) => ({
+    const groupNets = (priced: PricedLine[]) =>
+      priced.map((line) => ({
         net: line.calc.net,
         ac: saleAcByItem[String(line.in.itCode).trim()] ?? salesAc,
-      })),
-      totals.taxable,
-      lineNetTotal,
-    );
+      }));
+    const allocate = (priced: PricedLine[], amount: number, lineNet: number) =>
+      priced.length ? buildIncomeLegs(groupNets(priced), amount, lineNet) : [];
+    const incomeLegs = exchange ? [] : allocate(computed, totals.taxable, lineNetTotal);
 
     let cashAc = controlAc;
     if (round2(num(input.cashAmt)) !== 0) {
@@ -407,7 +477,9 @@ export async function createSaleReturn(
     let roundAc = controlAc;
     let kasarAc = controlAc;
     if (round2(num(input.kasar)) !== 0) {
-      const configured = await resolveBookAccountTx(tx, input.scope, bookPolicy, 3);
+      // The paid side's kasar is BOOK_DETL slot 3 (legs 28/29), the received side's slot 4 (legs 26/27,
+      // Ac_Ledr.cs SaleReturn_Ledr).
+      const configured = await resolveBookAccountTx(tx, input.scope, bookPolicy, received ? 4 : 3);
       if (
         (input.roundAc && input.roundAc.trim() !== configured) ||
         (input.kasarAc && input.kasarAc.trim() !== configured)
@@ -421,6 +493,10 @@ export async function createSaleReturn(
     const vchDate = voucherTimestamp(requestedDate, lifecycle?.persistedClock);
     const originalBook = input.origVchNo == null ? null : String(input.origBook ?? 'SAL').trim();
     const originalNo = input.origVchNo == null ? null : formatVoucherNo(input.origVchNo);
+    const tagOf = (index: number, line: PricedLine): string =>
+      generated.get(index)?.tagNo ?? (str(line.in.tagNo) || 'N');
+    const tagIdOf = (index: number): number =>
+      identities.get(index)?.VCH_SRNO ?? generated.get(index)?.vchSrno ?? 0;
     const detl = computed.map((line, index) => ({
       ...key,
       VCH_DATE: vchDate,
@@ -431,8 +507,8 @@ export async function createSaleReturn(
       AC_CODE: input.acCode,
       SR_NO: index + 1,
       IT_CODE: line.in.itCode,
-      TAG_NO: str(line.in.tagNo) || 'N',
-      VCH_SRNO: identities.get(index)?.VCH_SRNO ?? 0,
+      TAG_NO: tagOf(index, line),
+      VCH_SRNO: tagIdOf(index),
       ITM_PCS: num(line.in.pcs),
       ITM_GWT: num(line.in.grossWt),
       ITM_NWT: num(line.in.netWt),
@@ -496,6 +572,50 @@ export async function createSaleReturn(
       HD_VCH_NO: hdVchNo,
       MAIN_USER: mainUser,
     }));
+    // B214: a tag the return generates carries ITEM_MAST's identity and its serial (TR_SALE_RTN.cs:4174-4177,
+    // :14119-14162); one kept from the voucher's own earlier save keeps its serial.
+    const ownTags = new Set<number>();
+    for (const [index, tag] of generated) {
+      const row = detl[index] as Record<string, unknown>;
+      ownTags.add(index);
+      row.TAG_SRNO = tag.tagSrno;
+      row.PR_CODE ??= tag.item.prCode.slice(0, 2) || null;
+      row.TAG_TYPE ??= tag.item.tagType.slice(0, 1) || null;
+      row.RATE_TYPE ??= tag.item.rateType.slice(0, 1) || null;
+      row.IT_TYPE ??= tag.item.itType.slice(0, 1) || null;
+    }
+    for (const [index, identity] of identities)
+      if (identity.TAG_SRNO != null) {
+        ownTags.add(index);
+        (detl[index] as Record<string, unknown>).TAG_SRNO = identity.TAG_SRNO;
+      }
+    const empCode = str(input.empCode) || null;
+    // G202: the issued lines' identity columns default from ITEM_MAST as the item pick fills them (:14848-14850).
+    const issuedPriced = issued.map((line) => {
+      const item = itemIdentity.get(str(line.in.itCode));
+      return {
+        ...line,
+        in: {
+          ...line.in,
+          itType: line.in.itType ?? (item?.itType || undefined),
+          prCode: line.in.prCode ?? (item?.prCode || undefined),
+        },
+      };
+    });
+    const issuedDetl = issuedDetailRows({
+      key,
+      vchDate,
+      vchType: bookPolicy.vchType,
+      bookName: bookPolicy.bookName,
+      acCode: input.acCode,
+      empCode,
+      hdVchNo,
+      mainUser,
+      lines: issuedPriced,
+      tagIds: issuedTagIds,
+      itemNames,
+      labourTypeOf: (line) => desktopLabourTypeFor(line.labourType, behavior.labourType) || null,
+    });
     const header = {
       ...key,
       BILL_NO: input.billNo ?? formatVoucherNo(vchNo),
@@ -505,7 +625,7 @@ export async function createSaleReturn(
       ISU_YRCD: originalNo ? (input.scope.coYear ?? '') : null,
       AC_CODE: input.acCode,
       AC_NAME: input.acName ?? null,
-      EMP_CODE: str(input.empCode) || null,
+      EMP_CODE: empCode,
       BANK_AC: str(input.bankAc) || null,
       VCH_DATE: vchDate,
       DISC_AMT: totals.discount,
@@ -522,35 +642,68 @@ export async function createSaleReturn(
       HD_VCH_NO: hdVchNo,
       MAIN_USER: mainUser,
     };
-    const ledger = buildReturnLedger({
-      key,
-      acCode: input.acCode,
-      salesAc,
-      taxAc,
-      roundAc,
-      controlAc,
-      vchType: bookPolicy.vchType,
-      totals,
-      incomeLegs,
-    });
-    const refund = payoutLegs(
-      { ...key, VCH_TYPE: bookPolicy.vchType },
-      {
-        partyAc: input.acCode,
-        cashAmt: input.cashAmt,
-        chequeAmt: input.chequeAmt,
-        cardAmt: input.cardAmt,
-        upiAmt: input.upiAmt,
-        kasar: input.kasar,
-        cashAc,
-        bankAc: input.bankAc,
-        kasarAc,
-      },
-    );
+    const tenderBase = { ...key, VCH_TYPE: bookPolicy.vchType };
+    const tenderParams = {
+      partyAc: input.acCode,
+      cashAmt: input.cashAmt,
+      chequeAmt: input.chequeAmt,
+      cardAmt: input.cardAmt,
+      upiAmt: input.upiAmt,
+      kasar: input.kasar,
+      cashAc,
+      bankAc: input.bankAc,
+      kasarAc,
+    };
+    // The shop pays on the payment side (legs 24/25, 28/29), the customer on the received side (22/23, 26/27).
+    const refund = received
+      ? receiptLegs(tenderBase, tenderParams)
+      : payoutLegs(tenderBase, tenderParams);
+    let ledger: LedgerLine[];
+    let residue: number;
+    if (exchange) {
+      const pay = exchange.side === 'payment';
+      const built = buildExchangeLedger({
+        base: tenderBase,
+        acCode: input.acCode,
+        controlAc,
+        taxAc,
+        ex: exchange,
+        returnedLegs: allocate(
+          computed,
+          round2(exchange.returnedNet - (pay ? totals.discount : 0)),
+          lineNetTotal,
+        ),
+        issuedLegs: allocate(
+          issued,
+          round2(exchange.issuedNet - (pay ? 0 : totals.discount)),
+          issuedNetTotal,
+        ),
+      });
+      ledger = built.legs;
+      residue = built.residue;
+    } else {
+      ledger = buildReturnLedger({
+        key,
+        acCode: input.acCode,
+        salesAc,
+        taxAc,
+        roundAc,
+        controlAc,
+        vchType: bookPolicy.vchType,
+        totals,
+        incomeLegs,
+      });
+      residue = -totals.roundOff;
+    }
     ledger.push(...refund.legs);
-    const roundingResidue = returnRoundingResidue(-totals.roundOff);
+    const roundingResidue = returnRoundingResidue(residue);
     assertVoucherBalanced(ledger, roundingResidue);
-    Object.assign(header, returnSideAmounts(totals, refund, input));
+    Object.assign(
+      header,
+      exchange
+        ? exchangeHeaderAmounts(exchange, refund, input, issued)
+        : returnSideAmounts(totals, refund, input),
+    );
     // TR_SALE_RTN.cs:13512-13541: an edit writes one USER_DATA row per changed header column (WP-27 D5).
     if (lifecycle?.persistedHeader)
       await recordFieldChangesTx(tx, tenantId, {
@@ -593,16 +746,20 @@ export async function createSaleReturn(
             cgst: totals.cgst,
           })
         : [];
+    // SaleReturn_Stk (Ac_Stock.cs:239-249): the returned line comes in as SR_NO 2 with the line's SR_NO in ISR_NO, so
+    // an issued line (SR_NO 1, G202) of the same grid row number is its own row.
     const mainStock = computed.map((line, index) => ({
       ...key,
-      SR_NO: index + 1,
+      SR_NO: 2,
+      ISR_NO: index + 1,
       VCH_DATE: vchDate,
+      STK_DATE: vchDate,
       VCH_TYPE: bookPolicy.vchType,
       BOOK_NAME: bookPolicy.bookName,
       AC_CODE: input.acCode,
       IT_CODE: line.in.itCode,
-      TAG_NO: str(line.in.tagNo) || 'N',
-      VCH_SRNO: identities.get(index)?.VCH_SRNO ?? 0,
+      TAG_NO: tagOf(index, line),
+      VCH_SRNO: tagIdOf(index),
       TBL_CODE: line.in.tblCode ?? null,
       DESIGN_NO: line.in.designNo ?? null,
       ITM_SIZE: line.in.itmSize ?? null,
@@ -629,6 +786,28 @@ export async function createSaleReturn(
       KR_FINE: line.calc.fine,
       KR_COST: roundTo(num(line.in.tagCost), 2),
     }));
+    const issuedStock = issuedStockRows({
+      key,
+      vchDate,
+      vchType: bookPolicy.vchType,
+      bookName: bookPolicy.bookName,
+      acCode: input.acCode,
+      empCode,
+      mainUser,
+      detail: issuedDetl,
+    });
+    const { barData, barDetl } = returnTagRows({
+      key,
+      vchDate,
+      acCode: input.acCode,
+      vchType: bookPolicy.vchType,
+      bookName: bookPolicy.bookName,
+      hdVchNo,
+      mainUser,
+      empCode,
+      detail: detl,
+      ownTags,
+    });
 
     await insertRowTx(tx, 'TEMP_BOOK_DATA', tenantId, {
       CO_CODE: input.scope.coCode,
@@ -640,18 +819,19 @@ export async function createSaleReturn(
     // The Rojmel, inward. A sales return brings metal BACK IN, so its rows carry SIGN '+' and mirror the
     // original sale: the revenue account is debited and the party credited. IT_TYPE comes from the
     // line's own item type, which SL_DETL_RTN already records.
+    const rojmelCtx = {
+      scope: { coCode: input.scope.coCode, lcCode: input.scope.lcCode, coYear: key.CO_YEAR },
+      key,
+      coBook: key.CO_BOOK,
+      vchNo: key.VCH_NO,
+      vchDate,
+      vchType: bookPolicy.vchType,
+      bookName: bookPolicy.bookName,
+      partyName: input.acName ?? '',
+      partyCode: input.acCode,
+    };
     const rojmelRows = buildSaleRojmel(
-      {
-        scope: { coCode: input.scope.coCode, lcCode: input.scope.lcCode, coYear: key.CO_YEAR },
-        key,
-        coBook: key.CO_BOOK,
-        vchNo: key.VCH_NO,
-        vchDate,
-        vchType: bookPolicy.vchType,
-        bookName: bookPolicy.bookName,
-        partyName: input.acName ?? '',
-        partyCode: input.acCode,
-      },
+      rojmelCtx,
       computed.map((line, index) => {
         const item = String(line.in.itCode ?? '').trim();
         return {
@@ -665,9 +845,50 @@ export async function createSaleReturn(
           rate: num(line.in.rate),
         };
       }),
-      { taxAc, taxAmount: totals.tax, partyAmount: totals.total },
+      { taxAc, taxAmount: totals.tax, partyAmount: received ? 0 : totals.total },
       false, // inward: metal returns to stock, party credited
     );
+    // G202: each issued line is a day-book row of its own (SaleReturn_RojMel type 04 + SR_NO).
+    rojmelRows.push(
+      ...issuedRojmelRows(rojmelCtx, issuedDetl, (it) => saleAcByItem[it] ?? salesAc, itemNames),
+    );
+    // TR_SALE_RTN.cs:13194-13295: the outstanding row of the received side, for a named party only.
+    const osRow =
+      exchange && received && totals.total !== 0 && !isWalkInAccount(input.acCode)
+        ? {
+            ...key,
+            SR_NO: 1,
+            VCH_DATE: vchDate,
+            HD_VCH_NO: hdVchNo,
+            AC_CODE: input.acCode,
+            VCH_TYPE: bookPolicy.vchType,
+            INOUT_TYPE: bookPolicy.inout,
+            ENTRY_TYPE: 'O',
+            BOOK_NAME: bookPolicy.bookName,
+            BILL_AMT: totals.total,
+            REC_AMT: round2(totals.total - (num(header.BILL_OS) + refund.kasar)),
+            KASAR_AMT: refund.kasar,
+            BILL_GOLD: 0,
+            REC_GOLD: 0,
+            KASAR_GOLD: 0,
+            BILL_SILVER: 0,
+            REC_SILVER: 0,
+            KASAR_SILVER: 0,
+            OLD_ADJ_AMT: 0,
+            OLD_ADJ_GOLD: 0,
+            OLD_ADJ_SILVER: 0,
+            BILL_LC: input.scope.lcCode,
+            BILL_YRCD: key.CO_YEAR,
+            BILL_DBCD: key.CO_BOOK,
+            BILL_NO: key.VCH_NO,
+            BILL_HD_VCH_NO: hdVchNo,
+            BILL_SRNO: 1,
+            VCH_TIME: vchDate,
+            MAIN_USER: mainUser,
+            DATA_TRFR: 'N',
+            DATA_TYPE: 'A',
+          }
+        : null;
 
     await postVoucherTx(tx, tenantId, {
       ledger: { table: 'AC_DATA', lines: ledger },
@@ -676,8 +897,12 @@ export async function createSaleReturn(
       writes: [
         { table: 'SL_DATA', rows: [header] },
         { table: 'SL_DETL_RTN', rows: detl },
-        { table: 'MAIN_STOCK', rows: mainStock },
+        ...(issuedDetl.length ? [{ table: 'SL_DETL', rows: issuedDetl }] : []),
+        { table: 'MAIN_STOCK', rows: [...issuedStock, ...mainStock] },
+        ...(barData.length ? [{ table: 'BAR_DATA', rows: barData }] : []),
+        ...(barDetl.length ? [{ table: 'BAR_DETL', rows: barDetl }] : []),
         ...(taxRows.length ? [{ table: 'TAX_DATA', rows: taxRows }] : []),
+        ...(osRow ? [{ table: 'BILL_OS_DATA', rows: [osRow] }] : []),
         ...(rojmelRows.length ? [{ table: 'ROJ_MEL_DATA', rows: rojmelRows }] : []),
       ],
     });
@@ -786,6 +1011,10 @@ type CompleteSaleReturnScope = VoucherScope & { coYear: string; coBook: string }
 const SALE_RETURN_WRITE_TABLES = [
   'SL_DATA',
   'SL_DETL_RTN',
+  // G202 / B214: the items given out and the tags the return generates.
+  'SL_DETL',
+  'BAR_DATA',
+  'BAR_DETL',
   'MAIN_STOCK',
   'AC_DATA',
   'TAX_DATA',
@@ -840,9 +1069,17 @@ export async function getSaleReturn(
           AND "CO_BOOK"=$5 AND "VCH_NO"=$6 ORDER BY "SR_NO"`,
       ...params,
     );
+    // G202: the items given out in the same voucher.
+    const issuedRows: any[] = await tx.$queryRawUnsafe(
+      `SELECT * FROM "SL_DETL"
+        WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4
+          AND "CO_BOOK"=$5 AND "VCH_NO"=$6 ORDER BY "SR_NO"`,
+      ...params,
+    );
     return {
-      ...savedReturnHeader(headers[0]),
+      ...savedReturnHeader(headers[0], issuedRows.length > 0),
       lines: details.map(savedReturnLine),
+      issuedLines: issuedRows.map(savedIssuedLine),
       // N51/D17: PUT sends this back as expectedVersion; a stale copy is 409 voucher-version-conflict.
       version: await voucherVersionTx(tx, SALE_RETURN_WRITE_TABLES, versionKeyOf(scope, voucherNo)),
     };
@@ -907,6 +1144,8 @@ export async function editSaleReturn(
         `sales return cannot be edited — returned tag ${text(consumed[0].TAG_NO)} was sold again`,
       );
     const hiddenVoucherNo = formatVoucherNo(text(persisted.HD_VCH_NO));
+    // B214: the tags this voucher generated keep their number, tag id and serial (TR_SALE_RTN.cs:10420-10425).
+    const persistedTags = await persistedReturnTagsTx(tx, returnParams(scope, voucherNo));
     await deleteVoucherWriteSetTx(tx, {
       tables: SALE_RETURN_WRITE_TABLES,
       key: { scope, voucherNo },
@@ -920,6 +1159,7 @@ export async function editSaleReturn(
       persistedClock: persisted.VCH_CLOCK,
       persistedHeader: priorHeader,
       editingUser: text(input.mainUser) || undefined,
+      persistedTags,
     });
   });
 }
@@ -957,6 +1197,19 @@ export async function deleteSaleReturn(
     await assertPeriodOpen(tx, tenantId, {
       ledger: { table: 'AC_DATA', lines: [{ CO_CODE: scope.coCode, VCH_DATE: header.VCH_DATE }] },
     });
+    // Fail-closed, as the edit: a tag this return generated (B214) may not be removed once it was sold.
+    const soldTag: Array<{ TAG_NO: unknown }> = await tx.$queryRawUnsafe(
+      `SELECT b."TAG_NO" FROM "BAR_DETL" b JOIN "SL_DETL" s
+         ON s.tenant_id=b.tenant_id AND s."CO_CODE"=b."CO_CODE" AND s."LC_CODE"=b."LC_CODE"
+        AND s."TAG_NO"=b."TAG_NO" AND coalesce(s."VCH_SRNO",0)=coalesce(b."VCH_SRNO",0)
+       WHERE b.tenant_id=$1 AND b."CO_CODE"=$2 AND b."LC_CODE"=$3 AND b."CO_YEAR"=$4
+         AND b."CO_BOOK"=$5 AND b."VCH_NO"=$6 LIMIT 1`,
+      ...returnParams(scope, voucherNo),
+    );
+    if (soldTag.length)
+      throw new SaleValidationError(
+        `sales return cannot be deleted — its tag ${text(soldTag[0]?.TAG_NO)} was sold`,
+      );
     const books: any[] = await tx.$queryRawUnsafe(
       `SELECT "BOOK_SNAME","BOOK_NAME" FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2
         AND "LC_CODE"=$3 AND "CO_BOOK"=$4 LIMIT 1`,

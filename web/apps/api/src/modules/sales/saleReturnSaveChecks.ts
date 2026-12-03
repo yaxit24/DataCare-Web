@@ -100,10 +100,11 @@ export async function assertSaleReturnSaveTx(
 }
 
 /**
- * Check 7. `nAcCrAmt` is the return grid's net rounded to whole rupees (TR_SALE_RTN.cs:16386); the web form has no
- * sale side (`nAcDrAmt` = 0) and `num6` is one registration's hallmark term (0). An empty grid totals 0 too.
+ * Check 8. `nAcCrAmt + nAcDrAmt == 0` refuses (TR_SALE_RTN.cs:12398-12405): the return grid's net and the issued grid's
+ * net (G202), each rounded to whole rupees (:16385-16386); `num6` is one registration's hallmark term (0). A voucher
+ * with only items given out is a valid exchange.
  */
-export function assertSaleReturnValue(lineNetTotal: number): void {
-  if (roundHalfEven(lineNetTotal, 0) === 0)
+export function assertSaleReturnValue(lineNetTotal: number, issuedNetTotal = 0): void {
+  if (roundHalfEven(lineNetTotal, 0) + roundHalfEven(issuedNetTotal, 0) === 0)
     throw new SaleValidationError(SALE_RETURN_MESSAGES.itemValue);
 }
