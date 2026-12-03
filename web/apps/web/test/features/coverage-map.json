@@ -674,6 +674,9 @@
         "web/packages/core/src/hallmarkSaleForm.ts",
         "web/apps/api/src/modules/sales/hallmarkSettlementAccounts.ts"
       ]
+    },
+    "lookupFocus": {
+      "covers": ["web/apps/web/lib/selectOnFocus.ts", "web/apps/web/components/KeyboardNav.tsx"]
     }
   }
 }

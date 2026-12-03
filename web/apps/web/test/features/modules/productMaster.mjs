@@ -956,7 +956,7 @@ export const productMaster = {
           ]);
           assert.equal(opened.status(), 200);
           await page.waitForFunction(() => document.activeElement?.id === 'product-name');
-          await page.keyboard.type(' 22K');
+          await page.keyboard.type('e2e bangle 22k'); // the opened name is selected (U201): the keys replace it
           const altSaved = await save(page, () => page.keyboard.press('Alt+s'));
           assert.equal(altSaved.status(), 200, await altSaved.text());
           await saved(page);
