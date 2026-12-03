@@ -151,10 +151,12 @@ export function stockWriterSuite(prefix: string): void {
 
     /**
      * The sale writer writes the desktop's stock rows in every cell, ENTRY_TIME included: Sale_Stk copies the line's time
-     * (A.VCH_TIME, Ac_Stock.cs:114 and :116) and the web column holds its date (plan B131, WP-X3F). So a web sale is a
-     * `match`, whatever zone the server runs in.
+     * (A.VCH_TIME, Ac_Stock.cs:114 and :116) and the web column holds its date (plan B131, WP-X3F), whatever zone the
+     * server runs in. The old-gold row keeps the blank table code of Sale_Stk SR_NO 4 (Ac_Stock.cs:117), as the desktop's
+     * own save does; a desktop Stock Refresh then gives it the table '001' (MS_UPDATE.cs:3047), a blank it fills, so that
+     * cell is `minor`.
      */
-    it('matches a sale and a sale with old gold in every cell, the entry time included: Sale_Stk SR_NO 3 and 4', async () => {
+    it('matches a sale in every cell, the entry time included, and a sale with old gold but for the blank table code a Stock Refresh fills: Sale_Stk SR_NO 3 and 4', async () => {
       await save();
       await save({
         oldGold: [{ metal: 'G', itCode: 'OG', netWt: 1, touch: 100, rate: 6000, amount: 6000 }],
@@ -162,7 +164,10 @@ export function stockWriterSuite(prefix: string): void {
       const vouchers = await h.everyVoucher('sales');
       expect(vouchers.map((v) => [v.vchNo, v.status, v.storedRows, cells(v)])).toEqual([
         ['00001', 'match', 1, []],
-        ['00002', 'match', 2, []],
+        ['00002', 'minor', 2, ['4/1 TBL_CODE blank']],
+      ]);
+      expect(vouchers.flatMap((v) => v.changed.map((c) => [c.stored, c.expected]))).toEqual([
+        ['', '001'],
       ]);
       // The voucher's date (the line's VCH_TIME), not the night it was saved on (1 December in India).
       expect(await h.entryTimes()).toEqual([`${y}-06-10`]);
@@ -257,17 +262,18 @@ export function stockWriterSuite(prefix: string): void {
 
       /**
        * With WITH_STOCK Y (TR_PURC.cs:13151-13167) the purchase writer's stock row is the desktop's row in every cell but
-       * two: ITM_LOT and ITM_DISC, which the writer leaves empty where the desktop writes '' and '0' (plan U25). Each is
-       * `minor`: an empty cell the desktop would fill, never a match. ENTRY_TIME is the line's time (A.VCH_TIME,
-       * Ac_Stock.cs:140; plan B131).
+       * three: ITM_LOT and ITM_DISC, which the writer leaves empty where the desktop writes '' and '0' (plan U25), and the
+       * blank table code of a line typed without one, which a desktop Stock Refresh gives the table '001'
+       * (MS_UPDATE.cs:3047). Each is `minor`: an empty cell the desktop would fill, never a match. ENTRY_TIME is the line's
+       * time (A.VCH_TIME, Ac_Stock.cs:140; plan B131).
        */
-      it('differs from a purchase line the way the desktop saves it only in two empty cells: WITH_STOCK Y', async () => {
+      it('differs from a purchase line the way the desktop saves it only in three empty cells: WITH_STOCK Y', async () => {
         await save('Y');
         const vouchers = await h.everyVoucher('purchase');
         expect(
           vouchers.map((v) => [v.status, v.storedRows, v.changed.map((c) => `${c.col} ${c.kind}`)]),
           JSON.stringify(vouchers),
-        ).toEqual([['minor', 1, ['ITM_LOT blank', 'ITM_DISC blank']]]);
+        ).toEqual([['minor', 1, ['TBL_CODE blank', 'ITM_LOT blank', 'ITM_DISC blank']]]);
         expect(await h.entryTimes()).toEqual([`${y}-06-10`]);
       });
 

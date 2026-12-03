@@ -476,13 +476,24 @@
         "web/apps/api/src/modules/utilities/dataRefreshOldField.ts",
         "web/apps/api/src/modules/utilities/dataRefreshUndo.ts",
         "web/apps/api/src/modules/utilities/stockRefresh.ts",
+        "web/apps/api/src/modules/utilities/oldFieldOperation.ts",
+        "web/apps/api/src/modules/utilities/oldFieldScan.ts",
+        "web/apps/api/src/modules/utilities/oldFieldStatements.ts",
+        "web/apps/api/src/modules/utilities/oldFieldClearing.ts",
+        "web/apps/api/src/modules/utilities/stockRefreshCells.ts",
+        "web/apps/api/src/modules/utilities/stockRefreshCorrections.ts",
+        "web/apps/api/src/modules/utilities/stockRefreshDerivedSpecs.ts",
+        "web/apps/api/src/modules/utilities/stockRefreshLite.ts",
+        "web/apps/api/src/modules/utilities/stockRefreshOperation.ts",
+        "web/apps/api/src/modules/utilities/stockRefreshWords.ts",
         "web/apps/api/src/modules/utilities/stockRefreshCoverage.ts",
         "web/apps/api/src/modules/utilities/stockRefreshSpecs.ts",
         "web/apps/api/src/modules/shared/postingAccounts.ts",
         "web/apps/api/src/routes/dataRepair.ts",
         "web/apps/api/src/routes/dataRefreshContract.ts",
         "web/apps/web/app/(app)/utilities/data-refresh/AccountCheck.tsx",
-        "web/apps/web/app/(app)/utilities/data-refresh/StockCheck.tsx"
+        "web/apps/web/app/(app)/utilities/data-refresh/StockCheck.tsx",
+        "web/apps/web/app/(app)/utilities/data-refresh/OldFieldCheck.tsx"
       ]
     },
     "stockAdjust": {
