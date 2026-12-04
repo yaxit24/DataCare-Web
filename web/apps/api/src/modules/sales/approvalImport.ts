@@ -1,6 +1,5 @@
 import { roundHalfEven, toIsoDate, type LabourType } from '@datacare/core';
 import { businessToday } from '../shared/businessClock.js';
-import { legacyLabourModeFor } from '../shared/labourDesktop.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import { formatVoucherNo } from '../vouchers/numbering.js';
 import { STONE_COLUMNS } from './saleResiduals.js';
@@ -96,6 +95,29 @@ export function approvalImportRate(
   return undefined;
 }
 
+/**
+ * The labour cells of an imported line (B114). TR_SALE.cs:20245-20257 copies LBR_PRC, LBR_TYPE, LBR_RATE and LBR_AMT into
+ * columns 24-27, and CommPassTotal computes the amount from the rate by that LBR_TYPE (G gross, N net, K per kg, P pieces,
+ * any other code (net + ghat), :11084-11127). A zero rate leaves column 27 as copied, a fixed amount. In the request's
+ * vocabulary a rate is `per_gram` (the Making/g cell) or `per_piece` for P, and a zero rate with an amount is `fixed`;
+ * column 25 always travels as `labourBasis`, blank included (:20249 copies it as stored, and :15425 saves it back).
+ */
+export function approvalImportLabour(
+  code: string,
+  rate: number,
+  amount = 0,
+): { labourType?: LabourType; labourRate: number; labourBasis: string; labourFixed?: number } {
+  const labourBasis = code.trim().toUpperCase();
+  if (rate === 0)
+    return amount !== 0
+      ? { labourType: 'fixed', labourRate: 0, labourFixed: amount, labourBasis }
+      : { labourRate: 0, labourBasis };
+  return {
+    labourType: labourBasis === 'P' ? 'per_piece' : 'per_gram',
+    labourRate: rate,
+    labourBasis,
+  };
+}
 /**
  * tIsuNo_KeyDown (TR_SALE.cs:20008-20050, :20120-20520): the open lines (ISU_REC = 'N') of one approval voucher, with
  * the party (AC_CODE, AC_NAME) the bill adopts. Each line copies the tag (blank for 'N'), item, counter, design, size,
@@ -208,9 +230,7 @@ export async function saleApprovalImport(
         touch: num(row.ITM_TOUCH),
         westPct: num(row.ITM_WEST_PRC),
         labourPct: num(row.LBR_PRC),
-        labourType: legacyLabourModeFor(row.LBR_TYPE) as LabourType | undefined,
-        labourRate: num(row.LBR_RATE),
-        labourFixed: text(row.LBR_TYPE) === 'N' ? num(row.LBR_AMT) : undefined,
+        ...approvalImportLabour(text(row.LBR_TYPE), num(row.LBR_RATE), num(row.LBR_AMT)),
         otherAmount: num(row.OTH_AMT),
         mrp,
         rateType,

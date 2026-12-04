@@ -29,6 +29,9 @@ const HIGHER_ONLY = new Set([
   'components/RepairImagePanel.tsx', // repair screens (Standard)
   'components/TagSplitForm.tsx', // Tag Split (Advance)
   'components/UrdBookSettings.tsx', // Company Settings → Old Gold Purchase Books (Utilities/Settings, Basic)
+  // Sales Order date F1 user request (Utilities/User Request, Enterprise): the Lite screen opens it only when
+  // userRequestOffered(edition) is true (lib/userRequestGate.ts, tested in web userRequestGate.test.ts).
+  'components/UserRequestDialog.tsx',
 ]);
 
 function declaredRoutes(): Array<{ method: string; path: string; pattern: RegExp }> {

@@ -192,14 +192,17 @@ export function preserveOrderInputRow(
 }
 
 export class SalesOrderWorkflowUnavailableError extends Error {
-  readonly code = 'prior-year-confirmation-unavailable';
+  readonly code: string = 'prior-year-confirmation';
   constructor() {
-    super(
-      'This date precedes the selected financial year. The desktop prior-year confirmation and lock-bypass workflow is not yet available on the web; select an ordinary in-year date.',
-    );
+    // G07 (Q14 default): TR_SALE_ORD.cs:9017-9025 asks this Yes/No; the screen answers it with `priorYearConfirmed`.
+    super(SALES_ORDER_PRIOR_YEAR_QUESTION);
     this.name = 'SalesOrderWorkflowUnavailableError';
   }
 }
+
+/** TR_SALE_ORD.cs:9019, verbatim. */
+export const SALES_ORDER_PRIOR_YEAR_QUESTION =
+  'This Voucher Save In Last Year...So Amt or Fine Ledger effect Is Not Disply In Curent Year Ledger Report You Want Save This... ?';
 
 /** Validate before Date.toISOString/voucherTimestamp can throw or normalize an impossible date. */
 export function orderDate(value: unknown, field: string, required = false): Date | undefined {
@@ -253,7 +256,7 @@ export async function salesOrderFiscalConfigurationTx(tx: any, scope: VoucherSco
   return {
     fiscalOpeningDate: rows[0].opening,
     fiscalClosingDate: rows[0].closing,
-    priorYearConfirmationSupported: false as const,
+    priorYearConfirmationSupported: true as const,
   };
 }
 
@@ -266,6 +269,8 @@ export async function assertSalesOrderDateTx(
   scope: VoucherScope,
   date: Date,
   guards?: { isNew: boolean; input: { empCode?: unknown } },
+  /** G07: the operator's Yes to the last-year question (TR_SALE_ORD.cs:9017-9025). */
+  priorYearConfirmed = false,
 ) {
   if (guards)
     await assertSalesOrderSaveGuardsTx(tx, scope, guards.isNew, date, guards.input.empCode);
@@ -276,7 +281,8 @@ export async function assertSalesOrderDateTx(
     throw new SaleValidationError(
       'Voucher date is after the selected financial year closing date.',
     );
-  if (iso < policy.fiscalOpeningDate) throw new SalesOrderWorkflowUnavailableError();
+  if (iso < policy.fiscalOpeningDate && !priorYearConfirmed)
+    throw new SalesOrderWorkflowUnavailableError();
 }
 
 /** Retain saved columns the input DTO does not own, including imported decimal/null distinctions. */

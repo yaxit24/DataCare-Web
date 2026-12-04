@@ -349,13 +349,15 @@ describe.runIf(RUN)('a tagged line copies the karigar figures from the tag', () 
     expect(rows[0]!.f).toBeCloseTo(9.583, 3);
     expect(rows[0]!.tn).toBeCloseTo(10.36, 3);
     expect(rows[0]!.tg).toBeCloseTo(10.36, 3);
-    // The untagged line carries none of them - TAG_NWT non-zero on only 1 of 143 real untagged rows.
+    // The untagged line carries none of the tag's karigar figures. Its TAG_GWT / TAG_NWT are its own Gr Wt and Net Wt
+    // (B231, TR_SALE.cs:15413-15417, the Lite desktop's 026/00006); the 2024-25 data's 0 on 142 of 143 untagged rows
+    // came from an older build.
     expect(rows[1]!.tag).toBe('N');
     expect(rows[1]!.t).toBe(0);
     expect(rows[1]!.f).toBe(0);
-    expect(rows[1]!.tn).toBe(0);
+    expect(rows[1]!.tn).toBeCloseTo(4.6, 3);
     // BOTH weights, not just the net. Breaking only TAG_GWT left an earlier version of this test green.
-    expect(rows[1]!.tg).toBe(0);
+    expect(rows[1]!.tg).toBeCloseTo(4.6, 3);
   });
 });
 
