@@ -541,6 +541,116 @@ const LINE = { itCode: 'GT1', pcs: 1, grossWt: 10, netWt: 10, touch: 75, rate: 6
     expect(book('DISCOUNT', 'CR_AMT')).toBe(1000);
   });
 
+  it('B205: a labour rate with no L Type takes CO_SET.LBR_TYPE, blank -> G, and charges on gross (TR_PURC.cs:6506, :7449-7463)', async () => {
+    await setFlag('CO_SET', 'LBR_TYPE', '');
+    // The Win(2) C2-01 line: Gr 12.345, Oth 0.345, Net 12, touch 91.6 (fine 10.992), rate 6,012.5, LRate 123.45.
+    const line = {
+      itCode: 'GT1',
+      pcs: 1,
+      grossWt: 12.345,
+      lessWt: 0.345,
+      netWt: 12,
+      touch: 91.6,
+      rate: 6012.5,
+      labourRate: 123.45,
+    };
+    const vchNo = await create('/purchases', purchase('PR', [line]));
+    const [d] = await rows('PR_DETL', 'PR', vchNo);
+    expect([d!.LBR_TYPE, Number(d!.LBR_AMT), Number(d!.TOT_AMT), Number(d!.ITM_OTH_WT)]).toEqual([
+      'G',
+      1524,
+      67613,
+      0.345,
+    ]);
+    // An explicit desktop code is kept: N charges on net + ghat (12 x 123.45 = 1,481.4 -> 1,481).
+    const vchN = await create('/purchases', purchase('PR', [{ ...line, labourType: 'N' }]));
+    const [n] = await rows('PR_DETL', 'PR', vchN);
+    expect([n!.LBR_TYPE, Number(n!.LBR_AMT)]).toEqual(['N', 1481]);
+    // CO_SET.LBR_TYPE N is the default when set.
+    await setFlag('CO_SET', 'LBR_TYPE', 'N');
+    try {
+      const vchC = await create('/purchases', purchase('PR', [line]));
+      const [c] = await rows('PR_DETL', 'PR', vchC);
+      expect([c!.LBR_TYPE, Number(c!.LBR_AMT)]).toEqual(['N', 1481]);
+    } finally {
+      await setFlag('CO_SET', 'LBR_TYPE', '');
+    }
+  });
+
+  it('B230: an untagged return line is ENTRY_TYPE P with the item name/type/rate type; its stock row carries ISR_NO and KR_* (TR_KR_ISU.cs:5160-5212, Ac_Stock.cs:331)', async () => {
+    await exec(
+      `UPDATE "ITEM_MAST" SET "RATE_TYPE"='G' WHERE tenant_id=$1 AND "IT_CODE"='GT1'`,
+      tenantId,
+    );
+    await exec(
+      `UPDATE "AC_MAST" SET "AC_MOBILE"='9876500001' WHERE tenant_id=$1 AND "AC_CODE"='SUPT1'`,
+      tenantId,
+    );
+    try {
+      await create('/purchases', purchase('PR', [LINE]));
+      const vchNo = await create('/purchase-returns', purchase('PRT', [LINE]));
+      const [d] = await rows('PR_DETL', 'PRT', vchNo);
+      expect([d!.ENTRY_TYPE, d!.IT_DESC, d!.IT_TYPE, d!.RATE_TYPE, d!.WITH_STOCK]).toEqual([
+        'P',
+        'WPT1 GOLD ORNAMENT',
+        'G',
+        'G',
+        'Y',
+      ]);
+      const [m] = await rows('MAIN_STOCK', 'PRT', vchNo);
+      expect([
+        Number(m!.SR_NO),
+        Number(m!.ISR_NO),
+        Number(m!.KR_NWT),
+        Number(m!.KR_TOUCH),
+        Number(m!.KR_FINE),
+      ]).toEqual([1, 1, 10, 75, 7.5]);
+      const [h] = await rows('PR_DATA', 'PRT', vchNo, '"VCH_NO"');
+      expect(String(h!.MOBILE ?? '').trim()).toBe('9876500001');
+    } finally {
+      await exec(
+        `UPDATE "ITEM_MAST" SET "RATE_TYPE"=NULL WHERE tenant_id=$1 AND "IT_CODE"='GT1'`,
+        tenantId,
+      );
+    }
+  });
+
+  it('B218: a tagged return needs no original purchase; it carries the tag counter, WITH_STOCK Y and the Ref No (TR_KR_ISU.cs:3408, :5174, :5212)', async () => {
+    await create('/purchases', purchase('PR', [{ ...LINE, tagNo: 'WT2001' }]));
+    // The tag's counter, as a desktop tag carries it (BAR_DETL.TBL_CODE).
+    await exec(
+      `UPDATE "BAR_DETL" SET "TBL_CODE"='001' WHERE tenant_id=$1 AND "TAG_NO"='WT2001'`,
+      tenantId,
+    );
+    const vchNo = await create(
+      '/purchase-returns',
+      purchase('PRT', [{ ...LINE, tagNo: 'WT2001', labourRate: 100, labourType: 'N' }], {
+        billNo: 'C2RT1',
+      }),
+    );
+    const [d] = await rows('PR_DETL', 'PRT', vchNo);
+    expect([d!.TAG_NO, String(d!.TBL_CODE).trim(), d!.WITH_STOCK, Number(d!.LBR_AMT)]).toEqual([
+      'WT2001',
+      '001',
+      'Y',
+      1000,
+    ]);
+    const [h] = await rows('PR_DATA', 'PRT', vchNo, '"VCH_NO"');
+    expect(String(h!.BILL_NO).trim()).toBe('C2RT1');
+    const stock = await query(
+      `SELECT "ITM_SIGN" FROM "MAIN_STOCK" WHERE tenant_id=$1 AND "TAG_NO"='WT2001' ORDER BY row_id`,
+      tenantId,
+    );
+    expect(stock.map((r) => r.ITM_SIGN)).toEqual(['+', '-']);
+    // The tag is out of stock now: a second return of it is refused.
+    const again = await call(
+      'POST',
+      '/purchase-returns',
+      purchase('PRT', [{ ...LINE, tagNo: 'WT2001' }]),
+    );
+    expect(again.statusCode, again.body).not.toBe(201);
+  });
+
   it('B101: a non-tax return with a typed rate still writes no TAX_DATA; the tax leg follows PR_DATA (Ac_Tax.cs:229-246)', async () => {
     await create('/purchases', purchase('PR', [LINE]));
     const vchNo = await create('/purchase-returns', purchase('RF', [LINE], { taxCode: '10' }));

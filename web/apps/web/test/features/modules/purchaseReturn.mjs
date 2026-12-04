@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import { rollbackMatrix } from '../faults.mjs';
+import { purchaseInvoiceSetup } from './purchaseInvoice.mjs';
 
 /**
  * Feature: Purchase → Purchase Return (desktop TR_KR_ISU in PURC RETURN mode, MDI_FORM.cs:7893-7917).
@@ -236,7 +237,8 @@ async function purchaseOne(page, line = LINE_W) {
     .first()
     .waitFor();
   await supplier.press('Enter');
-  await fillLine(page, 0, line);
+  // The Purchase screen's own row (U220: Oth Wt, West %, L Type ... between the weights and the rate).
+  await purchaseInvoiceSetup.fillLine(page, 0, line);
   const [response] = await Promise.all([
     page.waitForResponse(
       (r) => new URL(r.url()).pathname === '/api/purchases' && r.request().method() === 'POST',
@@ -502,6 +504,55 @@ export const purchaseReturn = {
     ),
 
     C(
+      'wp-t1f.tag-without-original',
+      'T04',
+      'mutation',
+      'B218, TR_KR_ISU.cs:3318-3424, :5174, :5212: a tag from stock returns with no original purchase; the pick fills the counter and the labour rate (KR_LBR_RATE) and the save writes TBL_CODE, WITH_STOCK Y',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        const p = purchaseInvoiceSetup;
+        await p.openPurchase(page);
+        await p.pickSupplier(page, PARTIES.local.code);
+        await p.fillLine(page, 0, LINE_W);
+        await p.cell(page, 0, p.COL.tag).fill('PRT218');
+        const bought = await p.save(page);
+        assert.equal(bought.status(), 201, await bought.text());
+        await ctx.rows(
+          `UPDATE "BAR_DETL" SET "TBL_CODE"='001',"KR_LBR_RATE"=40 WHERE tenant_id=$1 AND "TAG_NO"='PRT218' RETURNING 1`,
+        );
+        await openReturn(page, { original: false });
+        await pickSupplier(page, PARTIES.local.code);
+        const tag = cell(page, 0, 2);
+        await tag.fill('PRT218');
+        await tag.locator('xpath=..').getByText('PRT218', { exact: true }).first().click();
+        await page.waitForFunction(
+          (el) => el && el.value === '40',
+          await cell(page, 0, 8).elementHandle(),
+        );
+        const response = await save(page);
+        assert.equal(response.status(), 201, await response.text());
+        const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+        const [d] = await ctx.rows(
+          `SELECT "TAG_NO"::text tag,btrim(coalesce("TBL_CODE"::text,'')) tbl,"WITH_STOCK"::text ws,"LBR_RATE"::float lr
+             FROM "PR_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        assert.deepEqual(d, { tag: 'PRT218', tbl: '001', ws: 'Y', lr: 40 });
+        const out = await stock(ctx, vchNo);
+        assert.deepEqual(
+          out.map((r) => r.sign),
+          ['-'],
+        );
+        return {
+          observation: `return ${vchNo} of tag PRT218 without an original: counter ${d.tbl}, WITH_STOCK ${d.ws}, LRate ${d.lr}`,
+          expected: { tag: 'PRT218', tbl: '001', ws: 'Y', lr: 40 },
+          database: { line: d, stock: out },
+          downstream: { stockOut: 1 },
+        };
+      },
+    ),
+
+    C(
       'create.against-purchase',
       'T04',
       'mutation',
@@ -680,6 +731,11 @@ export const purchaseReturn = {
         await page
           .getByText(`Return saved — Voucher #${Number(vchNo)}`, { exact: false })
           .waitFor();
+        await page.waitForLoadState('networkidle');
+        // B122, TR_KR_ISU.cs:5308-5309: the save clears the form (and prints); reopen the voucher to edit it.
+        assert.equal(await page.getByLabel('Voucher No', { exact: true }).inputValue(), '');
+        await page.getByTestId('purchase-return-saved-print').waitFor();
+        await loadReturn(page, vchNo);
         await page.waitForLoadState('networkidle');
         const afterSave = await field(page, 'Orig Purchase Book').inputValue();
         await cell(page, 0, 4).fill('10');
@@ -1392,6 +1448,8 @@ export const purchaseReturn = {
             vchNo,
           );
           assert.deepEqual(h, { emp: 'T1E', descr: 'RETURN SHORT WT' });
+          // B122: the save clears the form; reopen the voucher to delete it.
+          await loadReturn(page, vchNo);
           const questions = [];
           page.on('dialog', (dialog) => questions.push(dialog.message()));
           await page
