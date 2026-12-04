@@ -1,4 +1,3 @@
-import { taxHeadsTx, type SaleTaxHead } from '../shared/taxPolicy.js';
 import { companyLabourType } from './rateCutMasters.js';
 import type { VoucherScope } from '../vouchers/numbering.js';
 
@@ -7,14 +6,16 @@ export interface SalesOrderTax {
   code: string;
   name: string;
   pct: number;
+  /** TAX_MAST.SR_NO of a listed row (0 the head, 1.. its parts). */
+  srNo?: number;
 }
 
 /** The order book's tax list and the tax a new order opens with (`GET /sales-orders/configuration`). */
 export interface SalesOrderTaxes {
   /** BOOK_DATA.BOOK_TYPE 'T' (FormBookType): a tax-invoice order book. */
   taxInvoice: boolean;
-  /** The TAX_MAST header rows the tax cell's help lists (TR_SALE_ORD.cs:11013, ORDER BY TAX_CODE). */
-  rows: SaleTaxHead[];
+  /** Every TAX_MAST row of the company, as the tax cell's help lists them (TR_SALE_ORD.cs:11013, ORDER BY TAX_CODE). */
+  rows: SalesOrderTax[];
   /** The tax a new order opens with. */
   opening: SalesOrderTax;
 }
@@ -49,7 +50,22 @@ export async function salesOrderTaxesTx(tx: any, scope: VoucherScope): Promise<S
     scope.coBook,
   );
   const taxInvoice = trimmed(kind?.book_type).toUpperCase() === 'T';
-  const rows = await taxHeadsTx(tx, scope);
+  // The desktop's help has no SR_NO filter: the head and its parts (e.g. SGST / CGST) are all listed (B210, L2).
+  const listed: Array<{ code: unknown; name: unknown; pct: unknown; sr: unknown }> =
+    await tx.$queryRawUnsafe(
+      `SELECT "TAX_CODE" AS code,"TAX_NAME" AS name,coalesce("TAX_PRC",0)::float8 AS pct,
+            coalesce("SR_NO",0)::int AS sr
+       FROM "TAX_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2
+      ORDER BY "TAX_CODE","SR_NO",row_id`,
+      scope.tenantId,
+      scope.coCode,
+    );
+  const rows: SalesOrderTax[] = listed.map((row) => ({
+    code: trimmed(row.code),
+    name: trimmed(row.name),
+    pct: Number(row.pct) || 0,
+    srNo: Number(row.sr) || 0,
+  }));
   if (!taxInvoice) return { taxInvoice, rows, opening: SALES_ORDER_TAX_FREE };
   const [company]: Array<{ tax_code: unknown }> = await tx.$queryRawUnsafe(
     `SELECT "TAX_CODE" AS tax_code FROM "CO_SET" WHERE tenant_id=$1 AND "CO_CODE"=$2 LIMIT 1`,
@@ -57,8 +73,13 @@ export async function salesOrderTaxesTx(tx: any, scope: VoucherScope): Promise<S
     scope.coCode,
   );
   const companyCode = trimmed(company?.tax_code) || '10';
+  // `SELECT * FROM TAX_MAST WHERE TAX_CODE = MsTaxCode`, its first row: the head (lowest SR_NO).
   const head = rows.find((row) => row.code === companyCode);
-  return { taxInvoice, rows, opening: head ? { ...head } : NO_TAX };
+  return {
+    taxInvoice,
+    rows,
+    opening: head ? { code: head.code, name: head.name, pct: head.pct } : NO_TAX,
+  };
 }
 
 /**

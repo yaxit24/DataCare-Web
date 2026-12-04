@@ -50,16 +50,14 @@ const protectedTables = [
 ] as const;
 const allTables = [...writes, ...protectedTables];
 
-/** B220: ORD_REC_AMT is the advance spread over the lines on every save (TR_SALE_ORD.cs:9568-9593, TR_TOUR_ORD.cs:7618-7645). */
-const respread = (lines: Array<Record<string, any>>, headerNet: unknown, advance: number) =>
-  lines.map((line) => ({
-    ...line,
-    ORD_REC_AMT: String(
-      Number(line.NET_AMT) && Number(headerNet)
-        ? Math.round(((Number(line.NET_AMT) * advance) / Number(headerNet)) * 100) / 100
-        : 0,
-    ),
-  }));
+/**
+ * B220: ORD_REC_AMT is the advance spread over the lines on every save (TR_SALE_ORD.cs:9568-9593,
+ * TR_TOUR_ORD.cs:7618-7645). The fixture's advance 25 had spread 19.23 (SR 7) and 5.77 (SR 19); 40 spreads
+ * ROUND(net x 40 / order net, 2) = 30.77 and 9.23.
+ */
+const SPREAD_40: Record<string, string> = { '7': '30.77', '19': '9.23' };
+const respread40 = (lines: Array<Record<string, any>>) =>
+  lines.map((line) => ({ ...line, ORD_REC_AMT: SPREAD_40[String(line.SR_NO)] }));
 
 db('Tour exact mapped saved values retain existing writer guards', () => {
   let owner: PrismaClient, runtime: PrismaClient;
@@ -249,9 +247,7 @@ db('Tour exact mapped saved values retain existing writer guards', () => {
       before = await business();
     await edit(saved, { advanceAmount: '40' });
     const after = await business();
-    expect(after.SL_ORD_DETL).toEqual(
-      respread(before.SL_ORD_DETL!, before.SL_ORD_DATA![0]!.NET_AMT, 40),
-    );
+    expect(after.SL_ORD_DETL).toEqual(respread40(before.SL_ORD_DETL!));
     expect(after.SL_ORD_IDTL).toEqual(before.SL_ORD_IDTL);
     // The Tour Order's cash advance is also CASH_AMT (TR_TOUR_ORD.cs:7309), which the rate-cut rows read.
     expect(after.SL_ORD_DATA![0]).toEqual({

@@ -14,6 +14,8 @@ export interface OrderTax {
   code: string;
   name: string;
   pct: number;
+  /** TAX_MAST.SR_NO of a listed row: the help lists the head and its parts (TR_SALE_ORD.cs:11013). */
+  srNo?: number;
 }
 export interface OrderTaxes {
   taxInvoice: boolean;
@@ -27,7 +29,8 @@ const isTax = (row: unknown): row is OrderTax => {
     !!tax &&
     typeof tax.code === 'string' &&
     typeof tax.name === 'string' &&
-    typeof tax.pct === 'number'
+    typeof tax.pct === 'number' &&
+    (tax.srNo === undefined || typeof tax.srNo === 'number')
   );
 };
 
@@ -53,6 +56,19 @@ export const ORDER_TAX_FREE: OrderTax = { code: '00', name: 'TAX FREE', pct: 0 }
 export function orderTaxChoices(taxes: OrderTaxes | null): OrderTax[] {
   const rows = taxes?.rows ?? [];
   return rows.some((row) => row.code === ORDER_TAX_FREE.code) ? rows : [ORDER_TAX_FREE, ...rows];
+}
+
+/** A listed row's key in the Tax list (one code has several rows). */
+export const orderTaxKey = (tax: OrderTax) => `${tax.code}|${tax.srNo ?? 0}`;
+
+/** The listed row the saved code and rate stand for: the row with both, else the code's first row. */
+export function shownOrderTax(
+  taxes: OrderTaxes | null,
+  code: string,
+  pct: string | number,
+): OrderTax | undefined {
+  const rows = orderTaxChoices(taxes).filter((row) => row.code === code);
+  return rows.find((row) => row.pct === Number(pct)) ?? rows[0];
 }
 
 /** The tax picked by code from the list: its rate; the blank entry is TAX FREE's 0 (:11032-11035). */

@@ -1,7 +1,14 @@
 'use client';
 
 import { type Ref } from 'react';
-import { orderBillPreview, orderTaxChoices, type OrderTaxes } from '../lib/salesOrderEntry';
+import {
+  orderBillPreview,
+  orderTaxChoices,
+  orderTaxKey,
+  shownOrderTax,
+  type OrderTax,
+  type OrderTaxes,
+} from '../lib/salesOrderEntry';
 
 const money = (value: number) =>
   value.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -28,7 +35,7 @@ export function SalesOrderTotals({
   otherAdvance,
   ready,
   taxRef,
-  onTaxCode,
+  onTax,
   onTaxPct,
   onAdvance,
 }: {
@@ -41,12 +48,13 @@ export function SalesOrderTotals({
   otherAdvance: number;
   ready: boolean;
   taxRef?: Ref<HTMLSelectElement>;
-  onTaxCode: (code: string) => void;
+  onTax: (tax: OrderTax) => void;
   onTaxPct: (pct: string) => void;
   onAdvance: (amount: string) => void;
 }) {
   const rows = orderTaxChoices(taxes);
-  const listed = rows.some((row) => row.code === taxCode);
+  const shown = shownOrderTax(taxes, taxCode, taxPct);
+  const value = shown ? orderTaxKey(shown) : taxCode ? `${taxCode}|?` : '';
   const bill = orderBillPreview(lineNet, taxPct);
   const totalAdvance = (Number(advance) || 0) + otherAdvance;
   const next = (event: React.KeyboardEvent<HTMLElement>, id: string) => {
@@ -70,14 +78,17 @@ export function SalesOrderTotals({
           <select
             id="sales-order-tax-code"
             ref={taxRef}
-            value={taxCode}
-            onChange={(event) => onTaxCode(event.target.value)}
+            value={value}
+            onChange={(event) => {
+              const picked = rows.find((row) => orderTaxKey(row) === event.target.value);
+              if (picked) onTax(picked);
+            }}
             onKeyDown={(event) => next(event, 'sales-order-tax')}
           >
             {!taxCode && <option value="" />}
-            {taxCode && !listed && <option value={taxCode}>{taxCode}</option>}
+            {taxCode && !shown && <option value={value}>{taxCode}</option>}
             {rows.map((row) => (
-              <option key={row.code} value={row.code}>
+              <option key={orderTaxKey(row)} value={orderTaxKey(row)}>
                 {row.name || row.code}
               </option>
             ))}

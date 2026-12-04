@@ -7,6 +7,8 @@ import {
   newRowDefaults,
   orderBillPreview,
   orderTaxChoices,
+  orderTaxKey,
+  shownOrderTax,
   parseOrderTaxes,
   pickedOrderTax,
 } from '../lib/salesOrderEntry';
@@ -39,6 +41,17 @@ describe('Sales Order entry (WP-T3B)', () => {
     const heads = { ...taxes, rows: taxes.rows.slice(1) };
     expect(orderTaxChoices(heads).map((row) => row.name)).toEqual(['TAX FREE', 'GST 3%']);
     expect(pickedOrderTax(heads, '00')).toEqual({ code: '00', name: 'TAX FREE', pct: 0 });
+    // L2: a code's parts are listed too; the saved code and rate show their own row.
+    const parts = {
+      ...taxes,
+      rows: [
+        { code: '10', name: 'GST 3%', pct: 3, srNo: 0 },
+        { code: '10', name: 'SGST', pct: 1.5, srNo: 1 },
+      ],
+    };
+    expect(shownOrderTax(parts, '10', '1.5')?.name).toBe('SGST');
+    expect(shownOrderTax(parts, '10', '7')?.name).toBe('GST 3%');
+    expect(orderTaxKey(parts.rows[1]!)).toBe('10|1');
   });
 
   it('U239: 38,700 TAX FREE totals 38,700; at 3% the tax is 1,161 and the total 39,861', () => {

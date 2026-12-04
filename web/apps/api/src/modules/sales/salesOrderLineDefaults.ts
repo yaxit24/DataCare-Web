@@ -1,4 +1,5 @@
-import { round } from '@datacare/core';
+import { round, roundHalfEvenDecimal } from '@datacare/core';
+import { Prisma } from '@datacare/db';
 import type { VoucherScope } from '../vouchers/numbering.js';
 
 /** The line cells this module defaults (a subset of the writer's SalesOrderLine). */
@@ -37,23 +38,24 @@ const num = (value: unknown) => {
  *   KrGht (col 34) is not a column the order saves or the web shows, so it is 0 here.
  *
  * Only blank cells are filled, and the item-master and new-row defaults only on a line the order did not have before
- * (or whose item changed), so a saved desktop line reloads and saves unchanged. The Tour Order keeps its own rules.
+ * (or whose item changed), so a saved desktop line reloads and saves unchanged. A saved line whose GrWt changes has its
+ * KrNwt (and KrFine) recomputed, as the GrWt cell's leave does (:6332, :6500-6504), unless the request changes them
+ * itself. The Tour Order keeps its own rules.
  */
 export async function fillSalesOrderLineDefaultsTx(
   tx: any,
   scope: VoucherScope,
   lines: OrderLineCells[],
-  previousItem: (index: number) => string | undefined,
+  previousLine: (index: number) => Record<string, any> | undefined,
 ): Promise<void> {
   if (!lines.length) return;
   const items = new Map<string, { IT_TYPE: unknown; RATE_TYPE: unknown; PR_CODE: unknown }>();
   for (const [index, line] of lines.entries()) {
     const code = String(line.itCode ?? '').trim();
-    const before = previousItem(index);
+    const previous = previousLine(index);
+    const before = previous ? String(previous.IT_CODE ?? '').trim() : undefined;
     const fresh = before === undefined;
-    if (fresh) {
-      if (blank(line.rateFix)) line.rateFix = 'N';
-    }
+    if (fresh && blank(line.rateFix)) line.rateFix = 'N';
     const tagged = !blank(line.tagNo) && String(line.tagNo).trim() !== 'N';
     if (code && !tagged && (fresh || before !== code)) {
       if (!items.has(code)) {
@@ -72,12 +74,20 @@ export async function fillSalesOrderLineDefaultsTx(
         line.rateType = String(item.RATE_TYPE).trim();
       if (blank(line.prCode) && !blank(item.PR_CODE)) line.prCode = String(item.PR_CODE).trim();
     }
-    if (!fresh && before === code) continue;
-    if (blank(line.karigarNetWt)) {
+    let netAsSaved = false;
+    let fineAsSaved = false;
+    if (previous && before === code) {
+      // A saved line: only a changed GrWt recomputes, and only cells the request left as saved (or blank).
+      if (num(line.grossWt) === num(previous.ITM_GWT)) continue;
+      netAsSaved = blank(line.karigarNetWt) || num(line.karigarNetWt) === num(previous.KR_NET_WT);
+      fineAsSaved = blank(line.karigarFine) || num(line.karigarFine) === num(previous.KR_FINE);
+      if (!netAsSaved) continue;
+    }
+    if (blank(line.karigarNetWt) || netAsSaved) {
       const karigarLess = (line.components ?? []).reduce((sum, c) => sum + num(c.karigarConWt), 0);
       line.karigarNetWt = round(num(line.grossWt) - karigarLess, 3);
     }
-    if (blank(line.karigarFine)) {
+    if (blank(line.karigarFine) || fineAsSaved) {
       const krNet = num(line.karigarNetWt);
       const purity = num(line.karigarTouch) + num(line.karigarWestPct);
       line.karigarFine = purity !== 0 && krNet !== 0 ? round((krNet * purity) / 100, 3) : krNet;
@@ -88,7 +98,7 @@ export async function fillSalesOrderLineDefaultsTx(
 /**
  * B220 (TR_SALE_ORD.cs:9568-9593, TR_TOUR_ORD.cs:7618-7645): after the save the advance is spread over the lines,
  * ORD_REC_AMT = ROUND(line NET_AMT x header ADV_AMT / header NET_AMT, 2) for each line whose NET_AMT is not 0, when the
- * header's NET_AMT and ADV_AMT are both not 0; an advance on a zero net sets every line to 0; no advance leaves the
+ * header's NET_AMT and ADV_AMT are both not 0 (half-to-even, as Math.Round on the decimal columns); an advance on a zero net sets every line to 0; no advance leaves the
  * insert's literal 0 (:9306). A value equal to the saved one keeps the saved decimal.
  */
 export function spreadOrderAdvance(
@@ -100,8 +110,14 @@ export function spreadOrderAdvance(
   const advance = num(header.ADV_AMT);
   for (const [index, line] of lines.entries()) {
     let value = 0;
+    // Decimal columns and Math.Round(decimal, 2): banker's rounding on the exact quotient (0.625 -> 0.62).
     if (advance !== 0 && net !== 0 && num(line.NET_AMT) !== 0)
-      value = round((num(line.NET_AMT) * advance) / net, 2);
+      value = roundHalfEvenDecimal(
+        new Prisma.Decimal(String(line.NET_AMT))
+          .times(String(header.ADV_AMT))
+          .div(String(header.NET_AMT)),
+        2,
+      ).toNumber();
     const saved = previous(index)?.ORD_REC_AMT;
     line.ORD_REC_AMT = saved != null && num(saved) === value ? saved : value;
   }
@@ -110,16 +126,17 @@ export function spreadOrderAdvance(
 /**
  * B220: the order's Mobile. A changed party code fills tMobile from AC_MAST.AC_MOBILE (tAcCode_KeyDown,
  * TR_SALE_ORD.cs:10508-10510) and the save stores `MOBILE = tMobile.Text` (:9161). A new order whose Mobile is blank
- * takes the account's, as the screen does; a typed one is kept, and an edit keeps what it sends.
+ * takes the account's, as the screen does; so does an edit that changes the party (the screen refills the box when
+ * the code changes). A typed Mobile is kept.
  */
 export async function orderMobileTx(
   tx: any,
   scope: VoucherScope,
   acCode: string,
   typed: string | undefined | null,
-  isNew: boolean,
+  partyChanged: boolean,
 ): Promise<string | undefined | null> {
-  if (!isNew || !blank(typed)) return typed;
+  if (!partyChanged || !blank(typed)) return typed;
   const [row]: Array<{ mobile: unknown }> = await tx.$queryRawUnsafe(
     `SELECT "AC_MOBILE" AS mobile FROM "AC_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "AC_CODE"=$3 LIMIT 1`,
     scope.tenantId,

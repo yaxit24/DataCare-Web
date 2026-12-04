@@ -144,7 +144,7 @@ db('Sales Order tax row, advance spread and line defaults (B210, B220, B221)', (
       VALUES($1,'01','00',0,'TAX FREE',0,'N'),($1,'01','10',0,'GST 3%',3,'N'),($1,'01','15',0,'GST 3% B',3,'N'),
             ($1,'01','10',1,'SGST',1.5,'SGST'),($1,'01','10',2,'CGST',1.5,'CGST')`);
     await sql(
-      `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_MOBILE") VALUES($1,'01','01','PARTY','C1 RAMESH','9800000011'),($1,'01','01','CASH','Cash',NULL)`,
+      `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_MOBILE") VALUES($1,'01','01','PARTY','C1 RAMESH','9800000011'),($1,'01','01','CASH','Cash',NULL),($1,'01','01','PARTY2','C2 SURESH','9811111122')`,
     );
     await sql(
       `INSERT INTO "ITEM_MAST"(tenant_id,"CO_CODE","IT_CODE","IT_NAME","IT_TYPE","RATE_TYPE","PR_CODE") VALUES($1,'01','ORG','GOLD ORNAMENTS','G','G','OR')`,
@@ -180,7 +180,8 @@ db('Sales Order tax row, advance spread and line defaults (B210, B220, B221)', (
   });
 
   it('B210: an F book and a book with no type open with TAX FREE, code 00; a T book with the company tax', async () => {
-    const codes = ['00', '10', '15'];
+    // Every TAX_MAST row, as the help lists them (TR_SALE_ORD.cs:11013: no SR_NO filter, ORDER BY TAX_CODE).
+    const codes = ['00:0', '10:0', '10:1', '10:2', '15:0'];
     for (const book of ['SOF', 'SON']) {
       const response = await request('GET', path('/configuration', book));
       expect(response.statusCode, response.body).toBe(200);
@@ -189,7 +190,13 @@ db('Sales Order tax row, advance spread and line defaults (B210, B220, B221)', (
       expect(response.json().labourType).toBe('G');
       expect(taxes.taxInvoice).toBe(false);
       expect(taxes.opening).toEqual({ code: '00', name: 'TAX FREE', pct: 0 });
-      expect(taxes.rows.map((row: any) => row.code)).toEqual(codes);
+      expect(taxes.rows.map((row: any) => `${row.code}:${row.srNo}`)).toEqual(codes);
+      expect(taxes.rows.find((row: any) => row.srNo === 1)).toEqual({
+        code: '10',
+        name: 'SGST',
+        pct: 1.5,
+        srNo: 1,
+      });
     }
     const t = (await request('GET', path('/configuration', 'SOT'))).json().taxes;
     expect(t.taxInvoice).toBe(true);
@@ -368,5 +375,83 @@ db('Sales Order tax row, advance spread and line defaults (B210, B220, B221)', (
       lt: 'N',
       rf: 'Y',
     });
+  });
+  it('B220: the spread rounds half to even like Math.Round on the decimal columns (0.625 -> 0.62)', async () => {
+    const line = (rate: number) => ({
+      itCode: 'ORG',
+      pcs: 1,
+      grossWt: 1,
+      netWt: 1,
+      touch: 100,
+      rate,
+      labourType: 'G',
+      labourRate: 0,
+      components: [],
+    });
+    // Lines 1 and 7 (order net 8), advance 5: 5 x 1 / 8 = 0.625 -> 0.62 and 5 x 7 / 8 = 4.375 -> 4.38.
+    const created = await request(
+      'POST',
+      path('', 'SOF'),
+      draft({ advanceAmount: 5, lines: [line(1), line(7)] }),
+    );
+    expect(created.statusCode, created.body).toBe(201);
+    const spread = await rows(
+      `SELECT "NET_AMT"::float net,"ORD_REC_AMT"::text rec FROM "SL_ORD_DETL"
+        WHERE tenant_id=$1 AND "CO_BOOK"='SOF' AND "VCH_NO"=$2 ORDER BY "SR_NO"`,
+      no(created),
+    );
+    expect(spread.map((row) => [row.net, Number(row.rec)])).toEqual([
+      [1, 0.62],
+      [7, 4.38],
+    ]);
+  });
+
+  it('B220: an edit that changes the party refills a blank Mobile from the new party (:10508-10510)', async () => {
+    const created = await request('POST', path('', 'SOF'), draft());
+    expect(created.statusCode, created.body).toBe(201);
+    const vchNo = no(created);
+    const saved = (await request('GET', path(`/${vchNo}`, 'SOF'))).json();
+    const put = await request('PUT', path(`/${vchNo}`, 'SOF'), {
+      ...saved,
+      acCode: 'PARTY2',
+      acName: 'C2 SURESH',
+      mobile: '',
+      dirtyFields: ['acCode', 'acName', 'mobile'],
+      expectedVersion: saved.version,
+    });
+    expect(put.statusCode, put.body).toBe(200);
+    const [h] = await rows(
+      `SELECT btrim("MOBILE") m FROM "SL_ORD_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='SOF' AND "VCH_NO"=$2`,
+      vchNo,
+    );
+    expect(h.m).toBe('9811111122');
+  });
+
+  it('B221: an edit that changes a saved line GrWt recomputes KR_NET_WT and KR_FINE (:6332, :6500-6504)', async () => {
+    const created = await request('POST', path('', 'SOF'), draft());
+    expect(created.statusCode, created.body).toBe(201);
+    const vchNo = no(created);
+    const saved = (await request('GET', path(`/${vchNo}`, 'SOF'))).json();
+    const kr = async () =>
+      (
+        await rows(
+          `SELECT "KR_NET_WT"::float krn,"KR_FINE"::float krf FROM "SL_ORD_DETL"
+            WHERE tenant_id=$1 AND "CO_BOOK"='SOF' AND "VCH_NO"=$2`,
+          vchNo,
+        )
+      )[0];
+    expect(await kr()).toEqual({ krn: 6, krf: 6 });
+    const put = await request('PUT', path(`/${vchNo}`, 'SOF'), {
+      ...saved,
+      lines: saved.lines.map((line: any) => ({
+        ...line,
+        grossWt: 7,
+        netWt: 7,
+        dirtyFields: ['grossWt', 'netWt'],
+      })),
+      expectedVersion: saved.version,
+    });
+    expect(put.statusCode, put.body).toBe(200);
+    expect(await kr()).toEqual({ krn: 7, krf: 7 });
   });
 });

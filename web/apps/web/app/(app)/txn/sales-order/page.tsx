@@ -39,7 +39,7 @@ import { SalesOrderDeliveryCell } from '../../../../components/SalesOrderDeliver
 import {
   newRowDefaults,
   parseOrderTaxes,
-  pickedOrderTax,
+  type OrderTax,
   type OrderTaxes,
 } from '../../../../lib/salesOrderEntry';
 import { useVoucherNumberKeys, VoucherNumberNote } from '../../../../components/VoucherNumberKeys';
@@ -246,12 +246,11 @@ export default function SalesOrderPage() {
   const priorLabourCell = useRef<Record<string, Row>>({});
   const orderTaxes = entryDefaults?.scope === scopeQuery ? entryDefaults.taxes : null;
   /** B210: a tax picked from the list sets its rate and its code (TR_SALE_ORD.cs:11023-11026). */
-  const setTaxCode = (code: string) => {
+  const setTax = (tax: OrderTax) => {
     taxTouched.current = true;
     headerDirty.current.add('taxCode');
-    setHeader((current) => ({ ...current, taxCode: code }));
-    const tax = pickedOrderTax(orderTaxes, code);
-    if (Number.isFinite(tax.pct)) set('taxRatePct', String(tax.pct));
+    setHeader((current) => ({ ...current, taxCode: tax.code }));
+    set('taxRatePct', String(tax.pct));
   };
   /** The typed rate keeps the code, as the desktop's rate cell does. */
   const setTaxPct = (pct: string) => {
@@ -993,7 +992,7 @@ export default function SalesOrderPage() {
               otherAdvance={otherAdvance}
               ready={previewReady}
               taxRef={taxSelect}
-              onTaxCode={setTaxCode}
+              onTax={setTax}
               onTaxPct={setTaxPct}
               onAdvance={(amount) => set('advanceAmount', amount)}
             />

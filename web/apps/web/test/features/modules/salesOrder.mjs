@@ -2661,7 +2661,8 @@ export const salesOrder = {
         );
         assert(head, 'the fixture company has a taxed TAX_MAST head');
         await enterOrder(page, { tax: null });
-        await page.locator('#sales-order-tax-code').selectOption(head.code);
+        // Options are keyed code|SR_NO: the list carries the head and its parts (TR_SALE_ORD.cs:11013).
+        await page.locator('#sales-order-tax-code').selectOption(`${head.code}|0`);
         const pct = await page.locator('#sales-order-tax').inputValue();
         const response = await save(page);
         assert.equal(response.status(), 201, await response.text());

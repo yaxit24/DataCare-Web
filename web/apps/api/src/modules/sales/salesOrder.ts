@@ -847,7 +847,13 @@ function prepareSalesOrderCreate(input: SalesOrderInput, lifecycle?: OrderWriteC
       (await assertOrderSaveTx(tx, input, book.coBook, tender.cash, requestedDate, !lifecycle));
     const acName = await orderAcNameTx(tx, input.scope, input.acCode, input.acName); // B212
     const mobile = salesOrderForm
-      ? await orderMobileTx(tx, input.scope, input.acCode, input.mobile, !lifecycle) // B220
+      ? await orderMobileTx(
+          tx,
+          input.scope,
+          input.acCode,
+          input.mobile,
+          !lifecycle || text(lifecycle.previousHeader?.AC_CODE) !== text(input.acCode),
+        ) // B220
       : input.mobile;
     const configuration = await orderLabourConfigurationTx(tx, input.scope);
     const policy = await pricing.orderPricingPolicyTx(tx, input.scope, mode.mainBook, {
@@ -907,10 +913,9 @@ function prepareSalesOrderCreate(input: SalesOrderInput, lifecycle?: OrderWriteC
       }
     }
     if (salesOrderForm)
-      await fillSalesOrderLineDefaultsTx(tx, input.scope, orderLines, (index) => {
-        const previous = previousLines.get(parentNumbers[index]!);
-        return previous ? text(previous.IT_CODE) : undefined;
-      }); // B221
+      await fillSalesOrderLineDefaultsTx(tx, input.scope, orderLines, (index) =>
+        previousLines.get(parentNumbers[index]!),
+      ); // B221
     const computed = [];
     for (const [index, line] of orderLines.entries()) {
       if (line.orderEdits && mode.mainBook !== 'SALES ORDER')

@@ -18,16 +18,14 @@ import { selectSessionContext } from '../src/modules/auth/sessionContextSelectio
 import type { SessionCommandIdentity } from '../src/modules/auth/sessionContextCommand.js';
 import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
 
-/** B220: ORD_REC_AMT is the advance spread over the lines on every save (TR_SALE_ORD.cs:9568-9593, TR_TOUR_ORD.cs:7618-7645). */
-const respread = (lines: Array<Record<string, any>>, headerNet: unknown, advance: number) =>
-  lines.map((line) => ({
-    ...line,
-    ORD_REC_AMT: String(
-      Number(line.NET_AMT) && Number(headerNet)
-        ? Math.round(((Number(line.NET_AMT) * advance) / Number(headerNet)) * 100) / 100
-        : 0,
-    ),
-  }));
+/**
+ * B220: ORD_REC_AMT is the advance spread over the lines on every save (TR_SALE_ORD.cs:9568-9593,
+ * TR_TOUR_ORD.cs:7618-7645). The fixture's advance 25 had spread 19.23 (SR 7) and 5.77 (SR 19); 40 spreads
+ * ROUND(net x 40 / order net, 2) = 30.77 and 9.23.
+ */
+const SPREAD_40: Record<string, string> = { '7': '30.77', '19': '9.23' };
+const respread40 = (lines: Array<Record<string, any>>) =>
+  lines.map((line) => ({ ...line, ORD_REC_AMT: SPREAD_40[String(line.SR_NO)] }));
 
 const db = process.env.RUN_DB_INTEGRITY_TESTS === '1' ? describe : describe.skip;
 const tenantId = 'next-order-command',
@@ -474,9 +472,8 @@ db('remaining five order session commands on isolated PostgreSQL', () => {
     }
     await editTourOrderInSession(runtime, { identity, input: body, voucherNo: 1 });
     await assertFinance('tour', 40);
-    const [tourHeader] = await raw('SL_ORD_DATA', 'N14');
     expect((await raw('SL_ORD_DETL', 'N14')).map(({ row_id: _id, ...row }) => row)).toEqual(
-      respread(beforeParents, tourHeader!.NET_AMT, 40),
+      respread40(beforeParents),
     );
     expect((await raw('SL_ORD_IDTL', 'N14')).map(({ row_id: _id, ...row }) => row)).toEqual(
       beforeChildren,
