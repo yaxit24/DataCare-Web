@@ -59,24 +59,34 @@ export const LEDGER_ZOOM_TARGETS: Readonly<Record<string, ZoomTarget>> = {
 };
 
 /**
- * :10674-10690: a SALES row opens TR_SALE_HM, the Hallmark Sale form, when the company's MsSalesWithHmTax
- * (CO_SET_NEW.SALES_WITH_HMTAX) is 'Y', else TR_SALE.
+ * :10674-10690 and :10691-10707 (and RP_CASH_BANK.cs:3757-3773): a SALES row opens TR_SALE_HM, the Hallmark Sale form,
+ * when the company's MsSalesWithHmTax (CO_SET_NEW.SALES_WITH_HMTAX) is 'Y', else TR_SALE; a PURCHASE row opens
+ * TR_PURC_HM, Hallmark Purchase, when MsPurcWithHmTax (PURC_WITH_HMTAX) is 'Y', else TR_PURC.
  */
 export const ledgerZoomRefine: ZoomRefine = async (prisma, scope, mainBook, target) => {
-  if (mainBook !== 'SALES') return target;
+  const column =
+    mainBook === 'SALES' ? 'SALES_WITH_HMTAX' : mainBook === 'PURCHASE' ? 'PURC_WITH_HMTAX' : null;
+  if (!column) return target;
   const rows: Array<{ hm: string | null }> = await withTxBudget(
     prisma,
     scope.tenantId,
     'read',
     (tx: any) =>
       tx.$queryRawUnsafe(
-        `SELECT "SALES_WITH_HMTAX" AS hm FROM "CO_SET_NEW" WHERE tenant_id=$1 AND "CO_CODE"=$2 LIMIT 1`,
+        `SELECT "${column}" AS hm FROM "CO_SET_NEW" WHERE tenant_id=$1 AND "CO_CODE"=$2 LIMIT 1`,
         scope.tenantId,
         scope.coCode,
       ),
   );
-  if (String(rows[0]?.hm ?? '').trim().toUpperCase() !== 'Y') return target;
-  return { path: '/txn/hallmark-sale', query: {}, form: 'Sales/Hallmark Sale' };
+  if (
+    String(rows[0]?.hm ?? '')
+      .trim()
+      .toUpperCase() !== 'Y'
+  )
+    return target;
+  return mainBook === 'SALES'
+    ? { path: '/txn/hallmark-sale', query: {}, form: 'Sales/Hallmark Sale' }
+    : { path: '/txn/purchase-hm', query: {}, form: 'Purchase/Hallmark Purchase' };
 };
 
 /** The web screens that read a zoom address; a target outside this list would open an empty form. */

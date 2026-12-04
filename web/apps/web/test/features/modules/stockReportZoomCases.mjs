@@ -548,7 +548,7 @@ export const printCases = [
           ['18', '176.000', '20', '208.000'],
           'the printed group line: Op and Cl',
         );
-        assert.match(page_, /Main Group Total /);
+        assert.match(page_, /Item Group Total/, 'GroupStkRpt Section11 is the text Item Group Total');
         return {
           observation: `${title}: GOLD ORNAMENTS 18 / 176.000 -> 20 / 208.000, SILVER ARTICLES 100 / 950.000 -> 110 / 1045.000, grand 130 / 1253.000; PDF ${pdf.length} bytes`,
           expected: { title, grand: '130 / 1253.000' },

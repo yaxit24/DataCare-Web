@@ -1023,13 +1023,20 @@ const W3 = { from: D(10), to: D(14) };
           ['PA', 'RING', '13'],
           ['PS', 'BOWL', '100'],
         ]);
-        // Safe: SafeStkSumm suppresses every group and line, so only the main group's total prints.
+        // Section11 of Group and Product is the text "Item Group Total"; "Main Group Total " is the piece-rate Section18.
+        expect(cells(product, 'main-total').map((r) => r[0])).toEqual([
+          'Item Group Total',
+          'Item Group Total',
+        ]);
+        // Safe: SafeStkSumm groups and labels by ITEM_MAST.SAFE_NAME (@ItemMainGr, @MainGrName; a blank name is MAIN),
+        // suppresses every group and line, and prints one total row per safe: MAIN holds GRNG and SBWL (NULL = MAIN),
+        // VAULT holds GCHN.
         const safe = await html('safe');
         expect(safe).toContain('data-template="SafeStkSumm"');
         expect(cells(safe, 'line')).toEqual([]);
-        expect(cells(safe, 'main-total').map((r) => r.slice(0, 2))).toEqual([
-          ['Gold', '18'],
-          ['Silver', '100'],
+        expect(cells(safe, 'main-total').map((r) => r.slice(0, 10))).toEqual([
+          ['MAIN', '113', '1,076.000', '17', '155.000', '6', '48.000', '124', '1,183.000'],
+          ['VAULT', '5', '50.000', '2', '30.000', '1', '10.000', '6', '70.000'],
         ]);
         // Counter: TableStkGwtRpt, with Gross Wt columns and "Table Total  :" per counter. Counter 002 holds M07 and M13
         // (both In inside the window): pcs 0 / 2 / 0 / 2, net 0 / 13 / 0 / 13, gross In 3.15 + 10.5.
@@ -1056,6 +1063,93 @@ const W3 = { from: D(10), to: D(14) };
           (await get('viewer', `/reports/stock-report/export.pdf?${qs({ dimension: 'item' })}`))
             .statusCode,
         ).toBe(403);
+      });
+
+      it('Print record selection is the desktop formula: hidden items and the item, tag and design boxes do not narrow it (RP_STOCK.cs:4121-4165, G112)', async () => {
+        const lines = async (extra: string) => {
+          const res = await get(
+            'printer',
+            `/reports/stock-report/export.pdf?${qs({ dimension: 'item', fromDate: W1.from, toDate: W1.to })}${extra}&format=html`,
+          );
+          expect(res.statusCode, res.body).toBe(200);
+          return [
+            ...(res.body as string).matchAll(/<tr data-row="line"[^>]*><td>(.*?)<\/td>/g),
+          ].map((m) => m[1]);
+        };
+        // An item code on screen narrows the grid to one item; the print still lists every item.
+        expect(await lines(`&itCode=${ITEMS.A.code}`)).toEqual(['GCHN', 'GRNG', 'SBWL']);
+        await exec(
+          `UPDATE "ITEM_MAST" SET "STK_DISPLAY"='N' WHERE tenant_id=$1 AND "CO_CODE"='01' AND "IT_CODE"=$2`,
+          TENANT,
+          ITEMS.B.code,
+        );
+        try {
+          // The hidden item (STK_DISPLAY = N) is left out of the screen but printed by the desktop.
+          expect(await lines('')).toEqual(['GCHN', 'GRNG', 'SBWL']);
+          // The item type is in the formula (:4151): Silver leaves the gold items out.
+          expect(await lines('&itemType=Silver')).toEqual(['SBWL']);
+        } finally {
+          await exec(
+            `UPDATE "ITEM_MAST" SET "STK_DISPLAY"='Y' WHERE tenant_id=$1 AND "CO_CODE"='01' AND "IT_CODE"=$2`,
+            TENANT,
+            ITEMS.B.code,
+          );
+        }
+      });
+
+      it('Print: a piece-rate item (RATE_TYPE = P) prints Section17 amounts in the Net positions and Section18 for its main group', async () => {
+        await exec(
+          `UPDATE "ITEM_MAST" SET "RATE_TYPE"='P' WHERE tenant_id=$1 AND "CO_CODE"='01' AND "IT_CODE"=$2`,
+          TENANT,
+          ITEMS.S.code,
+        );
+        await exec(
+          `UPDATE "MAIN_STOCK" SET "ITM_AMT"="ITM_PCS"*10 WHERE tenant_id=$1 AND "IT_CODE"=$2`,
+          TENANT,
+          ITEMS.S.code,
+        );
+        try {
+          const res = await get(
+            'printer',
+            `/reports/stock-report/export.pdf?${qs({ dimension: 'item', fromDate: W1.from, toDate: W1.to })}&format=html`,
+          );
+          const body = res.body as string;
+          const row = (kind: string) =>
+            [...body.matchAll(new RegExp(`<tr data-row="${kind}"([^>]*)>(.*?)</tr>`, 'g'))].map(
+              (m) => [
+                m[1]!.includes('data-piece="Y"'),
+                [...m[2]!.matchAll(/<td[^>]*>(.*?)<\/td>/g)].map((c) => c[1]),
+              ],
+            );
+          // SBWL: Op 100 pcs, In 10, Cl 110; amounts are 10 a piece: Op 1,000.00, In 100.00, Out 0.00, Cl 1,100.00.
+          const sbwl = row('line').find((r) => (r[1] as string[])[0] === 'SBWL')!;
+          expect(sbwl[0]).toBe(true);
+          expect((sbwl[1] as string[]).slice(2)).toEqual([
+            '100',
+            '1,000.00',
+            '10',
+            '100.00',
+            '0',
+            '0.00',
+            '110',
+            '1,100.00',
+          ]);
+          // The Gold lines stay Section8, and the Silver main group (last record SBWL, RATE_TYPE P) is Section18.
+          expect(row('line').filter((r) => r[0]).length).toBe(1);
+          expect(row('main-total').map((r) => r[0])).toEqual([false, true]);
+          expect((row('main-total')[1]![1] as string[]).slice(0, 4)).toEqual([
+            'Main Group Total ',
+            '100',
+            '1,000.00',
+            '10',
+          ]);
+        } finally {
+          await exec(
+            `UPDATE "ITEM_MAST" SET "RATE_TYPE"=NULL WHERE tenant_id=$1 AND "CO_CODE"='01' AND "IT_CODE"=$2`,
+            TENANT,
+            ITEMS.S.code,
+          );
+        }
       });
 
       it('a user with no rights row for Stock Report is refused (UserPrint stays empty, RP_STOCK.cs:4022)', async () => {

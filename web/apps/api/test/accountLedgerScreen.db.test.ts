@@ -738,12 +738,30 @@ const shopDay = (instant = new Date()): string =>
         tenantId,
       );
       expect((await zoom('SL', '00020')).json()).toMatchObject({ path: '/txn/sales' });
+      // A PURCHASE row opens Hallmark Purchase when MsPurcWithHmTax = 'Y' (RP_LEDR.cs:10691-10707, RP_CASH_BANK.cs:3757-3773).
+      const purchase = await bookOf('PURCHASE');
+      expect(purchase).not.toBe('');
+      await grant('Purchase', 'Purchase Invoice', 'Y');
+      await grant('Purchase', 'Hallmark Purchase', 'Y');
+      expect((await zoom(purchase, '00001')).json()).toMatchObject({ path: '/txn/purchase' });
+      await exec(
+        `UPDATE "CO_SET_NEW" SET "PURC_WITH_HMTAX"='Y' WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+        tenantId,
+      );
+      expect((await zoom(purchase, '00001')).json()).toMatchObject({
+        path: '/txn/purchase-hm',
+        mainBook: 'PURCHASE',
+      });
+      await exec(
+        `UPDATE "CO_SET_NEW" SET "PURC_WITH_HMTAX"='N' WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+        tenantId,
+      );
       expect((await zoom('ZZZ', '00001')).statusCode).toBe(404);
       // The route validates its query.
       expect((await get('/reports/account-ledger/zoom?bookCode=SL')).statusCode).toBe(400);
     } finally {
       await exec(
-        `DELETE FROM "USER_SET" WHERE tenant_id=$1 AND "USER_NAME"=$2 AND "SUB_MENU" IN ('Sales Invoice','Fine Jv Entry','Bank Received','Sales Order','Hallmark Sale','Cash / Bank Book')`,
+        `DELETE FROM "USER_SET" WHERE tenant_id=$1 AND "USER_NAME"=$2 AND "SUB_MENU" IN ('Sales Invoice','Fine Jv Entry','Bank Received','Sales Order','Hallmark Sale','Cash / Bank Book','Purchase Invoice','Hallmark Purchase')`,
         tenantId,
         LOGIN,
       );

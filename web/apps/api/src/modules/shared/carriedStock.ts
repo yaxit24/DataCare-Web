@@ -57,6 +57,7 @@ const STOCK_COLUMNS = [
   'DESIGN_NO',
   'ITM_SIZE',
   'ITM_LOT',
+  'ITM_AMT',
 ] as const;
 
 /** The opening book of a new year (Rtl_BarData writes its tags into book '000', BtmSchm.cs:2627). */
@@ -103,7 +104,7 @@ export function yearStockRowsSql(b: YearStockBinds, opts: { tags: boolean }): st
   const items = `SELECT o.tenant_id, o.row_id, o."CO_CODE", o."LC_CODE", o."CO_YEAR", o."CO_BOOK", o."VCH_NO", o."SR_NO",
          y.op - 1, '${OPENING_PARTY}'::text, o."IT_CODE", 'N'::text, ''::text, 'P'::text, '+'::text,
          o."ITM_PCS", o."ITM_GWT", o."ITM_NWT", o."ITM_FINE", o."ITM_FINE",
-         COALESCE(NULLIF(o."DATA_TYPE", ''), 'A'), ''::text, ''::text, ''::text
+         COALESCE(NULLIF(o."DATA_TYPE", ''), 'A'), ''::text, ''::text, ''::text, o."ITM_AMT"
     FROM "ITM_OPBL" o
     JOIN (${yearsSql('yo')}) y ON y.tenant_id = o.tenant_id AND y.co_code = o."CO_CODE" AND y.op IS NOT NULL
    WHERE o.tenant_id = ${b.tenant}${forCompany('o')} AND o."LC_CODE" = ${b.location} AND o."CO_YEAR" = ${b.year}
@@ -116,7 +117,7 @@ export function yearStockRowsSql(b: YearStockBinds, opts: { tags: boolean }): st
   const tags = `SELECT l.tenant_id, l.row_id, l."CO_CODE", l."LC_CODE", t.co_year, '${OPENING_BOOK}'::text, '${OPENING_VOUCHER}'::text, 1,
          t.op - 1, ''::text, l."IT_CODE", l."TAG_NO", l."TBL_CODE", 'P'::text, '+'::text,
          l."ITM_PCS", l."ITM_GWT", l."ITM_NWT", l."ITM_FINE", l."KR_FINE",
-         l."DATA_TYPE", l."DESIGN_NO", l."ITM_SIZE", l."ITM_LOT"
+         l."DATA_TYPE", l."DESIGN_NO", l."ITM_SIZE", l."ITM_LOT", l."ITM_AMT"
     FROM (
       SELECT y.co_year, y.op,
              (array_agg(m.row_id ORDER BY m."VCH_DATE" DESC, m.row_id DESC) FILTER (WHERE m."ITM_SIGN" = '+'))[1] AS last_in
