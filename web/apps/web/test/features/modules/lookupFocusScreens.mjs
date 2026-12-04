@@ -373,15 +373,16 @@ export const screenCases = ({ C }) => [
         await page.keyboard.press('Enter');
         const answered = await proposal;
         assert.equal(answered.status(), 200);
-        // The proposal lands in the row's blank cell, and the cursor goes on from the Item code cell.
+        // The proposal lands in the row's blank cell, and the cursor goes on from the Item code cell to the Tag No cell,
+        // the desktop's next column (TR_TAG_OPBL MSG_CLEAR :5060-5230: ItCode, then TagNo, then Counter; WP-M2G, U227).
         for (let i = 0; i < 50 && (await touch.inputValue()) === ''; i++)
           await page.waitForTimeout(100);
         assert.equal(await touch.inputValue(), '91.60', "the item master's touch is proposed");
-        await focusLabel(page, 'Tag opening tblCode row 1');
+        await focusLabel(page, 'Tag no row 1');
         assert.equal(await item.inputValue(), TAG_ITEM[0]);
         return {
-          observation: `${TAG_ITEM[0]} + Enter at once: the item was read (${answered.status()}), Touch ${await touch.inputValue()} was proposed and the cursor went to the counter cell`,
-          expected: { proposal: 200, touch: '91.60', next: 'tblCode' },
+          observation: `${TAG_ITEM[0]} + Enter at once: the item was read (${answered.status()}), Touch ${await touch.inputValue()} was proposed and the cursor went to the tag number cell`,
+          expected: { proposal: 200, touch: '91.60', next: 'tagNo' },
         };
       }),
   ),

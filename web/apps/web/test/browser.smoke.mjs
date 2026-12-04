@@ -1007,9 +1007,12 @@ try {
     'Tag opening grossWt row 1',
     'Tag opening lessWt row 1',
     'Tag opening netWt row 1',
+    'Tag opening lbrCode row 1',
     'Tag opening touch row 1',
     'Tag opening lbrPct row 1',
+    'Tag opening lbrType row 1',
     'Tag opening lbrRate row 1',
+    'Tag opening lbrAmt row 1',
     'Tag opening othAmt row 1',
     'Tag opening mrp row 1',
     'Remove tag row 1',
@@ -1032,7 +1035,7 @@ try {
   await page.keyboard.press('Escape');
   assert.equal(
     await page
-      .getByRole('button', { name: 'Load Opening Stock' })
+      .getByRole('button', { name: 'Save', exact: true })
       .evaluate((element) => element === document.activeElement),
     true,
   );
