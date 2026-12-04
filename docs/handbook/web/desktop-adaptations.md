@@ -691,9 +691,24 @@ double-clicked (`:4663-4666`), stays out of the web.
 - **Bill discount ledger (B207).** Purc_Ledr credits the party TOT_AMT + DISC_AMT (key 01), debits the purchase accounts
   with NET_AMT and posts the discount as party Dr 27 / slot 5 Cr 28 (`Ac_Ledr.cs:377`, `:410-421`, `:462-464`). The web
   numbers those two legs 27/28 as the source does; its other purchase keys follow the 2024-25 build (open question D10).
+  A discount on a book with no slot-5 account is refused ("discount account is required (purchase book slot 5)"):
+  the desktop's insert filters on `B.SR_NO = 5` and silently posts no pair, which leaves the voucher unbalanced.
+- **Default L Type in the writer (B205).** An API line with a labour rate and no L Type takes CO_SET.LBR_TYPE (blank G),
+  and every line stores that LBR_TYPE (the desktop row always carries MsLbrType, TR_PURC.cs:6506), also on a line with
+  no labour. Before, such a line had labour 0 and LBR_TYPE NULL. No screen sends that shape: Purchase sends its L Type,
+  Hallmark Purchase, Purchase Quotation and Consignment send per-gram (N). An unknown company code is read as G and
+  stored upper case; the desktop keeps the raw MsLbrType and charges it on gross. Labour is Math.Round of the double
+  product, as the desktop (1.1 x 195 = 215).
+- **Tax Amt held after a discount (B217).** As TR_PURC BILL_TOTAL (`:15477-15490`), the screen computes Tax Amt again
+  only when the net amount changes, or when a tax row is picked (`:15226-15299`); typing only the discount keeps the
+  tax, and a reopened voucher keeps its stored tax (`:12151`). The screen sends that Tax Amt and the writer saves it
+  (core `billTotals` takes it as `taxAmount`; Sales never sends one). No difference.
 - **Tagged Purchase Rtn (B218).** The tag help lists tags in stock (`TR_KR_ISU.cs:3318-3330`); Purc Bill is optional, and
-  a tag returned without it is taken from stock. The counter comes from the tag (`:3408`); the L Rate from its
-  KR_LBR_RATE (`:3430`).
+  a tag returned without it is taken from stock. The pick fills the row from the tag's karigar columns, as the PURC
+  RETURN branch does (`:3398-3431`): Oth Wt, Net, Touch, West %, Fine, Oth Amt from KR_*, L Type from LBR_TYPE, L Rate
+  and L Amt from KR_LBR_RATE / KR_LBR_AMT, and the counter (`:3408`); the rate is left to the operator. L Type, L Amt and
+  Oth Amt are in the row's extra fields. The stock-out row copies the counter, stock date, labour rate, wastage,
+  design, size and ghat % of the line (Purc_Rtn_Stk, `Ac_Stock.cs:331`).
 
 ## Cash/Bank follow-up from the Win(2) desktop comparison: typed text, book balance, Time and Day, keys (WP-V1F round 2)
 
