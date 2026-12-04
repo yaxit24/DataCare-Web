@@ -160,6 +160,9 @@ const clone = <T>(value: T): T => structuredClone(value);
       TENANT,
       CO,
     );
+    // This archive's tenant configuration is exactly the two rows below: drop the installer states seedCompany
+    // provisions (B226) first, so the restore case keeps its own known STATE_MAST to empty and bring back.
+    await owner.$executeRawUnsafe(`DELETE FROM "STATE_MAST" WHERE tenant_id=$1`, TENANT);
     await owner.$executeRawUnsafe(
       `INSERT INTO "STATE_MAST"(tenant_id,"STATE_CODE","STATE_SHORT","STATE_NAME")
        VALUES ($1,'24','GJ','GUJARAT'),($1,'27','MH','MAHARASHTRA')`,
