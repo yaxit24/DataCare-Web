@@ -4,6 +4,7 @@ import { insertRowTx } from '../posting/posting.js';
 import { openingLegs } from '../finance/partyOpening.js';
 import { CARRIED_OPENING_BOOK_NAME } from '../shared/carriedOpening.js';
 import { yearStockRowsSql } from '../shared/carriedStock.js';
+import { businessToday } from '../shared/businessClock.js';
 import { isPartySql } from '../shared/partyAccounts.js';
 import {
   acOpeningHeads,
@@ -12,6 +13,7 @@ import {
   nextYearOf,
   type YearRow,
 } from './balanceTransferRules.js';
+import { itemAverageTouchTx } from './balanceTransferAverage.js';
 import { openApprovalLines, openOrders, tagsInStock } from './balanceTransferSelect.js';
 
 /**
@@ -29,7 +31,7 @@ import { openApprovalLines, openOrders, tagsInStock } from './balanceTransferSel
  * Desktop weaknesses not ported (study §Desktop weaknesses): the deletes are scoped to the target year (the desktop
  * deletes every year of the company and location); a run is one transaction under an advisory lock (the desktop
  * auto-commits each statement and can leave half a carry); the closing year is never written (the desktop updates
- * AC_MAST.AC_MAIN_GR, AC_DATA.DATA_TYPE and ITEM_MAST.AVG_* first; the web reads the same values without writing);
+ * AC_MAST.AC_MAIN_GR, AC_DATA.DATA_TYPE and ITEM_MAST.AVG_* first; the web computes the same values without writing);
  * the target year is the first later YEAR_MAST year computed by the server, never free text.
  */
 
@@ -317,8 +319,10 @@ export async function carryAcBalance(
 /**
  * Item Stock (BtnItmStk, BtmSchm.cs:2921-3002). Untagged MAIN_STOCK (TAG_NO 'N', blank or NULL) of the company,
  * location and year being closed, up to its closing date, per item, ordered GR_CODE then IT_CODE; touch is the item's
- * AVG_TOUCH as stored (the desktop first recomputes it with DC_Main.AvgTouch, a write to the closing year that is not
- * ported: cases.md item.rule.touch-is-recomputed-average is blocked on it). The Transfer Year's ITM_OPBL is replaced:
+ * average touch as DC_Main.AvgTouch leaves it in ITEM_MAST.AVG_TOUCH, which the desktop recomputes just before the carry
+ * (BtmSchm.cs:2931). The web computes it the same way without writing the closing year and never reads the stored column,
+ * which no screen writes (G42, balanceTransferAverage.ts: the purchases' weighted touch, or the company's net-weight or
+ * group branch, or none for Amount Wise). The Transfer Year's ITM_OPBL is replaced:
  * book '000', VCH_NO = the item type, SR_NO = the query row + 1 (skipped rows keep their number), rate, labour, other
  * and diamond 0, DATA_TRFR 'Y', DATA_TYPE 'A'. The web's Item Opening screen reads these rows. No cross-year stock reader
  * adds ITM_OPBL: stock is MAIN_STOCK of every year (stock.ts onHandNet), so the closing balance already continues into
@@ -339,13 +343,21 @@ export async function carryItemStock(
     await lockTx(tx, scope, target.toYear, 'item-stock');
     const lc = lcOf(scope);
     const signed = (c: string) => `CASE WHEN a."ITM_SIGN"='+' THEN ${c} ELSE -(${c}) END`;
+    // G42: AvgTouch's touch of every item, as of the day the carry runs (the desktop's MsSysDate).
+    const touches = await itemAverageTouchTx(tx, {
+      tenantId: scope.tenantId,
+      coCode: scope.coCode,
+      lcCode: lc,
+      fromYear: target.fromYear,
+      asOf: businessToday(),
+    });
     // $1 tenant, $2 company, $3 location, $4 the closing year, $5 its closing date.
     const closingRows = yearStockRowsSql(
       { tenant: '$1', company: '$2', location: '$3', year: '$4' },
       { tags: false },
     );
     const groups: any[] = await tx.$queryRawUnsafe(
-      `SELECT a."IT_CODE" it, max(b."IT_TYPE") ty, max(b."AVG_TOUCH")::text touch,
+      `SELECT a."IT_CODE" it, max(b."IT_TYPE") ty,
               coalesce(sum(${signed('coalesce(a."ITM_PCS",0)')}),0)::text pcs,
               coalesce(sum(${signed('coalesce(a."ITM_GWT",0)')}),0)::text gross,
               coalesce(sum(${signed('coalesce(a."ITM_NWT",0)')}),0)::text net,
@@ -376,7 +388,7 @@ export async function carryItemStock(
         gross: g.gross,
         net: g.net,
         amount: g.amt,
-        touch: g.touch,
+        touch: touches.get(String(g.it)) ?? 0,
       }),
     }));
     const items = figures.filter((x) => x.f !== null).map((x) => String(x.g.it));
