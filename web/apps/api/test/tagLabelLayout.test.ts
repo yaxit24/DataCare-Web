@@ -120,11 +120,30 @@ describe('G29 tag label positions follow the Crystal files', () => {
     expect(html).toContain('LP: 600');
   });
 
-  it('BarPrint13 places only its own objects: no labour, karigar, shop or sub-report line', () => {
+  /**
+   * BarPrint13.xml Text1 (Top 45, Left 1958, 6 pt bold, suppressed when ITM_NWT = 0) is a TextObject holding the shop
+   * name of the client the file was made for. The web serves every company, so that slot prints the company's own name
+   * (CO_MAST.CO_NAME, as the shop-name field of the other three files does), never one tenant's literal.
+   */
+  it('BarPrint13 places only its own objects: no labour, karigar or sub-report line', () => {
     const html = renderTagLabels([tag({ mrp: 55000 })], 0, 'BarPrint13');
-    for (const t of ['G.10.500', 'L.0.500', 'N.10.000', 'SUVARN LAXMI JEW', '*TP0001*', '>E1<'])
+    for (const t of ['G.10.500', 'L.0.500', 'N.10.000', 'E2E SHOP', '*TP0001*', '>E1<'])
       expect(html).toContain(t);
-    for (const t of ['MRP', 'KARI1', 'E2E SHOP', 'GLD1']) expect(html).not.toContain(t);
+    for (const t of ['SUVARN LAXMI JEW', 'MRP', 'KARI1', 'GLD1']) expect(html).not.toContain(t);
+  });
+
+  it("BarPrint13's shop slot prints the company's name, at the file's position, and hides with the weights", () => {
+    const html = renderTagLabels([tag({ shopName: 'ACME JEWELS' })], 0, 'BarPrint13');
+    // Text1: Top 45, Left 1958, Width 1282, Height 120 twips = 2.25 / 97.9 / 64.1 / 6 pt, Arial 6 bold.
+    expect(html).toContain(
+      '<div class="o shopName" style="top:2.25pt;left:97.9pt;width:64.1pt;height:6pt;font-size:6pt;font-weight:700;text-align:left">ACME JEWELS</div>',
+    );
+    expect(html).not.toContain('SUVARN LAXMI JEW');
+    // Suppress: {TAG_PRINT_DATA.ITM_NWT} = 0 hides it with the weights (not ITM_PCS = 0, the other files' condition).
+    const noWeight = renderTagLabels([tag({ shopName: 'ACME JEWELS', netWt: 0 })], 0, 'BarPrint13');
+    expect(noWeight).not.toContain('ACME JEWELS');
+    const noPcs = renderTagLabels([tag({ shopName: 'ACME JEWELS', pcs: 0 })], 0, 'BarPrint13');
+    expect(noPcs).toContain('ACME JEWELS');
   });
 
   it('prints the sub-report lines 150 twips apart, Arial 6', () => {

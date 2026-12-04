@@ -308,7 +308,7 @@ export interface PrintableTag {
   lbrAmt?: number;
   /** TAG_PRINT_DATA.KR_NAME: `@ACName` of the label files (`{TAG_PRINT_DATA.KR_NAME}`). */
   krName?: string;
-  /** CO_MAST.CO_NAME, placed by QrPrint10, BarPrint10 and GhatTagPrnt (not BarPrint13). */
+  /** CO_MAST.CO_NAME, placed by all four label files (BarPrint13 in the slot of its Text1 literal). */
   shopName?: string;
   /** ITEM_MAST.GR_CODE, placed by all four label files. */
   grCode?: string;
@@ -590,8 +590,6 @@ export function renderTagLabels(tags: PrintableTag[], labelSkip = 0, file?: stri
             return esc(t.shopName ?? '');
           case 'grCode':
             return esc(t.grCode ?? '');
-          case 'text':
-            return esc(o.text ?? '');
           // `*TAG_NO*` in the 3-of-9 font is the bars themselves; the text stays in the markup, not on the label.
           case 'barcode':
             return `${code39Svg(t.tagNo, { height: Math.round(o.height / 15) })}<span class="bctext">${esc(lines.barcodeText)}</span>`;

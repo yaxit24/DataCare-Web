@@ -19,12 +19,11 @@ export type TagLabelField =
   | 'less' // {@LessWt} 'L.'+totext(ITM_GWT-ITM_NWT,3)
   | 'labour' // {@Labour}
   | 'krName' // {@ACName} = {TAG_PRINT_DATA.KR_NAME}
-  | 'shopName' // {CO_MAST.CO_NAME}
+  | 'shopName' // {CO_MAST.CO_NAME}; BarPrint13's Text1 (the client's literal) takes it too
   | 'grCode' // {ITEM_MAST.GR_CODE}
   | 'barcode' // {@TagNo} '*'+TAG_NO+'*' in the "Free 3 of 9 Extended" font
   | 'qr' // the QR picture (BlobFieldObject)
-  | 'sub' // the SubTagPrint.rpt sub-report, one 150-twip line per BAR_IDTL row, Arial 6
-  | 'text'; // a TextObject's literal text
+  | 'sub'; // the SubTagPrint.rpt sub-report, one 150-twip line per BAR_IDTL row, Arial 6
 
 export interface TagLabelObject {
   field: TagLabelField;
@@ -37,8 +36,6 @@ export interface TagLabelObject {
   bold?: boolean;
   align?: 'left' | 'center';
   suppress?: 'nwt' | 'pcs' | 'tag';
-  /** The literal of a TextObject. */
-  text?: string;
 }
 
 export interface TagLabelLayout {
@@ -75,7 +72,7 @@ const BAR10: TagLabelObject[] = [
 export const TAG_LABEL_LAYOUTS: Record<string, TagLabelLayout> = {
   BarPrint10: { height: 780, margins: [475, 2304, 6768, 3168], objects: BAR10 },
   GhatTagPrnt: { height: 780, margins: [475, 2304, 6768, 3168], objects: BAR10 },
-  // BarPrint13.xml (Detail 630 twips): no sub-report, no labour, karigar or shop line; the L. line and a TextObject.
+  // BarPrint13.xml (Detail 630 twips): no sub-report, no labour or karigar line; the L. line and the shop name.
   BarPrint13: {
     height: 630,
     margins: [101, 2304, 6768, 2448],
@@ -110,8 +107,10 @@ export const TAG_LABEL_LAYOUTS: Record<string, TagLabelLayout> = {
         bold: true,
         suppress: 'nwt',
       },
+      // Text1 is a TextObject holding the shop name of the client the .rpt was made for (BarPrint13.xml:380). The web
+      // serves every company, so the slot prints the company's own name (CO_MAST.CO_NAME), suppressed with the weights.
       {
-        field: 'text',
+        field: 'shopName',
         top: 45,
         left: 1958,
         width: 1282,
@@ -119,7 +118,6 @@ export const TAG_LABEL_LAYOUTS: Record<string, TagLabelLayout> = {
         size: 6,
         bold: true,
         suppress: 'nwt',
-        text: 'SUVARN LAXMI JEW',
       },
       { field: 'barcode', top: 210, left: 1830, width: 1575, height: 187, align: 'center' },
       { field: 'tagNo', top: 405, left: 1958, width: 960, height: 149, size: 7, bold: true },

@@ -141,12 +141,14 @@ describe('tag label text rules (QrPrint10 / BarPrint10 / BarPrint13 / GhatTagPrn
     const g = renderTagLabels([full], 0, 'GhatTagPrnt');
     expect(g).toContain('GLD1 / 1235');
     expect(g).toContain('*TP0001*');
+    // The shop name (CO_MAST.CO_NAME) is on all four files: BarPrint13 places it in the slot of its Text1 literal.
     for (const html of [q, b10, b13, g])
-      for (const t of ['G.10.500', 'N.10.000', 'E1', 'TP0001']) expect(html).toContain(t);
-    // G29: BarPrint13 places no labour, karigar or shop object (BarPrint13.xml Detail section).
+      for (const t of ['G.10.500', 'N.10.000', 'E2E SHOP', 'E1', 'TP0001'])
+        expect(html).toContain(t);
+    // G29: BarPrint13 places no labour or karigar object (BarPrint13.xml Detail section).
     for (const html of [q, b10, g])
-      for (const t of ['MRP: 55000', 'KARI-1', 'E2E SHOP']) expect(html).toContain(t);
-    for (const t of ['MRP: 55000', 'KARI-1', 'E2E SHOP']) expect(b13).not.toContain(t);
+      for (const t of ['MRP: 55000', 'KARI-1']) expect(html).toContain(t);
+    for (const t of ['MRP: 55000', 'KARI-1']) expect(b13).not.toContain(t);
   });
   it('renders those lines in the label sheet', () => {
     const html = renderTagLabels([tag({ lbrRate: 600 })]);
