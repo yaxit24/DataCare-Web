@@ -7,7 +7,8 @@ const base: TotalsWalkState = {
   cardAmt: '',
   schemeAmount: '',
   order: 0,
-  oldMetal: 0,
+  oldGold: 0,
+  oldSilver: 0,
 };
 const walk = (state: Partial<TotalsWalkState>, from = 'Cheque Amt') => {
   const s = { ...base, ...state };
@@ -21,21 +22,23 @@ const walk = (state: Partial<TotalsWalkState>, from = 'Cheque Amt') => {
 };
 
 describe('Hallmark totals Enter walk', () => {
-  it('a zero walk goes Cheque, Card, Scheme, Cash, Cash Paid, Kasar, Save', () => {
+  it('a zero walk goes Cheque, Card, Scheme, Cash, Cash Paid, Kasar, Employee, Bank Name, Narration, Save', () => {
     expect(walk({})).toEqual([
       'Card Amt',
       'Scheme Amt',
       'Cash Amt',
       'Cash Paid Amt',
       'Kasar Amt',
+      'Employee',
+      'Bank Name',
+      'Narration',
       'save',
     ]);
   });
   it('a non-zero Cheque or Card amount enters the row account cell', () => {
-    expect(walk({ chequeAmt: '500', cardAmt: '100' }).slice(0, 6)).toEqual([
+    expect(walk({ chequeAmt: '500', cardAmt: '100' }).slice(0, 5)).toEqual([
       'Cheque Bank A/c',
       'Chq No',
-      'Bank Name',
       'Card Amt',
       'Card A/c',
       'Scheme Amt',
@@ -43,7 +46,8 @@ describe('Hallmark totals Enter walk', () => {
   });
   it('a non-zero Order or Old metal amount enters its grid', () => {
     expect(walk({ order: 100 }, 'Card Amt')[0]).toBe('order-grid');
-    expect(walk({ oldMetal: 100 }, 'Card Amt')[0]).toBe('old-metal-grid');
+    expect(walk({ oldGold: 100 }, 'Card Amt')[0]).toBe('old-gold-grid');
+    expect(walk({ oldSilver: 100 }, 'Card Amt')[0]).toBe('old-silver-grid');
   });
   it('a non-zero Scheme amount enters the scheme account', () => {
     expect(walk({ schemeAmount: '5' }, 'Scheme Amt')).toEqual([
@@ -51,6 +55,9 @@ describe('Hallmark totals Enter walk', () => {
       'Cash Amt',
       'Cash Paid Amt',
       'Kasar Amt',
+      'Employee',
+      'Bank Name',
+      'Narration',
       'save',
     ]);
   });

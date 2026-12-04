@@ -182,6 +182,26 @@ export default function HallmarkSalePage() {
     }
   }, [walkInCash?.cash, walkInCash?.paid]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // G108, TR_SALE_HM.cs (CLEAR_DATA) / TR_SALE.cs:14103-14114: a new bill's Employee is 001 unless the employee is
+  // mandatory (then blank); with EMP_AS_USER it is the logged-in user's employee.
+  const empAsUser = companyFlag(companySettings, 'EMP_AS_USER', 'N');
+  const [userEmp, setUserEmp] = useState<string | null>(null);
+  useEffect(() => {
+    get<{ employee: { empCode: string } | null }>('/sales/entry-helps')
+      .then((r) => setUserEmp(r.employee?.empCode ?? ''))
+      .catch(() => setUserEmp(''));
+  }, []);
+  const defaultEmpCode = empAsUser
+    ? (userEmp ?? '')
+    : companyFlag(companySettings, 'EMP_CODE_MANDATORY', 'N')
+      ? ''
+      : '001';
+  const empSettled = companySettings != null && (!empAsUser || userEmp != null);
+  useEffect(() => {
+    if (empSettled && !loadedVchNo)
+      setHeader((h) => ({ ...h, empCode: h.empCode || defaultEmpCode }));
+  }, [empSettled]); // eslint-disable-line react-hooks/exhaustive-deps
+
   function resetForm() {
     setLoadedVchNo('');
     setLoadedVersion('');
@@ -189,7 +209,7 @@ export default function HallmarkSalePage() {
     setVoucherLookup('');
     setResult(null);
     setErr('');
-    setHeader(blankHallmarkHeader());
+    setHeader({ ...blankHallmarkHeader(), empCode: defaultEmpCode });
     setVchDate(todayLocal());
     tax.reset();
     apr.reset();

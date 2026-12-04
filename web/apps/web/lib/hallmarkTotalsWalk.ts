@@ -14,12 +14,15 @@ export type TotalsStop =
   | 'Card Amt'
   | 'Card A/c'
   | 'order-grid'
-  | 'old-metal-grid'
+  | 'old-gold-grid'
+  | 'old-silver-grid'
   | 'Scheme Amt'
   | 'Scheme A/c'
   | 'Cash Amt'
   | 'Cash Paid Amt'
   | 'Kasar Amt'
+  | 'Employee'
+  | 'Narration'
   | 'save';
 
 export interface TotalsWalkState {
@@ -27,15 +30,17 @@ export interface TotalsWalkState {
   cardAmt: string;
   schemeAmount: string;
   order: number;
-  oldMetal: number;
+  oldGold: number;
+  oldSilver: number;
 }
 
 const val = (v: string) => Number.parseFloat(v) || 0;
 
 /** The stop after `from`; undefined when `from` is not a stop of the walk. */
 export function nextTotalsStop(from: string, s: TotalsWalkState): TotalsStop | undefined {
-  // Old Gold / Old Silver, Scheme and the rest follow the Order row.
-  const afterOrder = (): TotalsStop => (s.oldMetal !== 0 ? 'old-metal-grid' : 'Scheme Amt');
+  // Rows 10 and 11 are separate stops: a non-zero amount enters the old metal grid (TR_SALE_HM.cs:13644-13716).
+  const afterOrder = (): TotalsStop =>
+    s.oldGold !== 0 ? 'old-gold-grid' : s.oldSilver !== 0 ? 'old-silver-grid' : 'Scheme Amt';
   const afterCard = (): TotalsStop => (s.order !== 0 ? 'order-grid' : afterOrder());
   switch (from) {
     case 'Cheque Amt':
@@ -43,8 +48,6 @@ export function nextTotalsStop(from: string, s: TotalsWalkState): TotalsStop | u
     case 'Cheque Bank A/c':
       return 'Chq No';
     case 'Chq No':
-      return 'Bank Name';
-    case 'Bank Name':
       return 'Card Amt';
     case 'Card Amt':
       return val(s.cardAmt) !== 0 ? 'Card A/c' : afterCard();
@@ -59,11 +62,14 @@ export function nextTotalsStop(from: string, s: TotalsWalkState): TotalsStop | u
     case 'Cash Paid Amt':
       return 'Kasar Amt';
     case 'Kasar Amt':
+      return 'Employee';
+    case 'Employee':
+      return 'Bank Name';
+    case 'Bank Name':
+      return 'Narration';
+    case 'Narration':
       return 'save';
     default:
       return undefined;
   }
 }
-
-/** Where the walk goes once it has left the order / old metal grids: the stop after the Order row. */
-export const AFTER_ORDER_GRID: TotalsStop = 'Scheme Amt';

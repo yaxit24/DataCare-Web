@@ -866,7 +866,7 @@ export const hallmarkSale = {
       'keyboard.totals-enter-walk',
       'T17',
       'read-only',
-      'U32: TR_SALE_HM.cs:13560-13716 MSG2_TOTAL Enter: a non-zero Cheque / Card amount enters the row account cell, Cash F2 opens UPI, Kasar ends at Save (no employee box on the web screen)',
+      'U32: TR_SALE_HM.cs:13560-13716 MSG2_TOTAL Enter: a non-zero Cheque / Card amount enters the row account cell, Cash F2 opens UPI, Kasar goes Employee, Bank Name, Narration, Save (:13594-13600, :12913, :14018, :12950)',
       async (ctx) => {
         const { page } = await ctx.session();
         await openHallmark(page);
@@ -889,8 +889,6 @@ export const hallmarkSale = {
         await enter('Cheque Amt');
         assert.equal(await focused(), 'Cheque Bank A/c');
         await enter('Chq No');
-        assert.equal(await focused(), 'Bank Name');
-        await enter('Bank Name');
         assert.equal(await focused(), 'Card Amt');
         await label(page, 'Card Amt').fill('100');
         await enter('Card Amt');
@@ -906,6 +904,19 @@ export const hallmarkSale = {
         await enter('Cash Paid Amt');
         assert.equal(await focused(), 'Kasar Amt');
         await enter('Kasar Amt');
+        assert.equal(await focused(), 'Employee');
+        assert.equal(
+          await label(page, 'Employee').inputValue(),
+          '001',
+          'a new bill takes employee 001',
+        );
+        await page.keyboard.press('Enter');
+        await page.waitForFunction(
+          () => document.activeElement?.getAttribute('aria-label') === 'Bank Name',
+        );
+        await enter('Bank Name');
+        assert.equal(await focused(), 'Narration');
+        await enter('Narration');
         assert.match(String(await focused()), /Save Hallmark Sale/);
         await label(page, 'Cash Amt').focus();
         await page.keyboard.press('F2');
@@ -1061,18 +1072,26 @@ function lifecycleCases() {
       'field.bank-name-route',
       'T02',
       'mutation',
-      'TR_SALE_HM.cs:11124 BANK_NAME from tBankName',
+      'TR_SALE_HM.cs:11124 BANK_NAME from tBankName, :11164-11165 EMP_CODE and VCH_DESC from tEmpCode and tVchDesc',
       async (ctx) => {
         const { page } = await ctx.session();
         await openHallmark(page);
         await reopen(page);
         await label(page, 'Bank Name').fill('E2E ROUTE BRANCH');
+        await label(page, 'Narration').fill('E2E HM NARRATION');
         await update(page);
         await page.getByRole('button', { name: 'New', exact: true }).click();
         await reopen(page);
         const shown = await label(page, 'Bank Name').inputValue();
         const stored = (await header(ctx, vchNo)).bank_name;
         assert.deepEqual([stored, shown], ['E2E ROUTE BRANCH', 'E2E ROUTE BRANCH']);
+        const [row] = await ctx.rows(
+          `SELECT "EMP_CODE" emp,"VCH_DESC" descr FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        assert.equal(row.descr, 'E2E HM NARRATION');
+        assert.equal(row.emp, '001');
+        assert.equal(await label(page, 'Narration').inputValue(), 'E2E HM NARRATION');
         return {
           observation: `stored ${stored}, reopened ${shown}`,
           expected: 'E2E ROUTE BRANCH both',

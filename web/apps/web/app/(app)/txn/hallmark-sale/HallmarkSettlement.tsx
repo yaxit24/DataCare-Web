@@ -80,18 +80,22 @@ export function HallmarkSettlement({
     if (stop === 'save') target = document.querySelector<HTMLElement>('[data-save-mnemonic]');
     else if (stop === 'order-grid')
       target = document.querySelector<HTMLElement>('input[aria-label="Order No line 1"]');
-    else if (stop === 'old-metal-grid')
+    else if (stop === 'old-gold-grid' || stop === 'old-silver-grid')
       target = document.querySelector<HTMLElement>('input[aria-label^="Exchange 1 "]');
     else target = root.querySelector<HTMLElement>(`input[aria-label="${stop}"]`);
     // A grid with no rows has nothing to enter: carry on with the next stop.
-    if (!target && (stop === 'order-grid' || stop === 'old-metal-grid'))
-      return go(
-        nextTotalsStop('Card A/c', {
-          ...walk,
-          order: 0,
-          oldMetal: stop === 'order-grid' ? walk.oldMetal : 0,
-        }),
-      );
+    if (
+      !target &&
+      (stop === 'order-grid' || stop === 'old-gold-grid' || stop === 'old-silver-grid')
+    ) {
+      const skipped = {
+        ...walk,
+        order: 0,
+        oldGold: stop === 'order-grid' ? walk.oldGold : 0,
+        oldSilver: stop === 'old-silver-grid' ? 0 : walk.oldSilver,
+      };
+      return go(nextTotalsStop('Card A/c', skipped));
+    }
     target?.focus();
   };
   const walk = {
@@ -99,7 +103,8 @@ export function HallmarkSettlement({
     cardAmt: header.cardAmt,
     schemeAmount: header.schemeAmount,
     order: figures.order,
-    oldMetal: figures.oldGold + figures.oldSilver,
+    oldGold: figures.oldGold,
+    oldSilver: figures.oldSilver,
   };
   // Enter on a box of the walk moves to the next stop (MSG2_TOTAL_KeyDown); F2 on Cash opens the UPI rows.
   const onWalkKey = (event: KeyboardEvent<HTMLElement>) => {
@@ -115,7 +120,7 @@ export function HallmarkSettlement({
     }
     if (event.key !== 'Enter' || target.tagName !== 'INPUT') return;
     // An account box's own Enter picks or searches; it moves on once the account is chosen (onPick).
-    if (label.endsWith('A/c')) return;
+    if (label.endsWith('A/c') || label === 'Employee') return;
     const next = nextTotalsStop(label, walk);
     if (!next) return;
     event.preventDefault();
@@ -132,6 +137,7 @@ export function HallmarkSettlement({
           value={header[key]}
           openOnFocus={false}
           resolveTypedCode
+          advanceOnPick={false}
           onChange={(code) => {
             set({ [key]: code });
             setNames((all) => ({ ...all, [kind]: '' }));
@@ -186,15 +192,6 @@ export function HallmarkSettlement({
           />
         </div>
         {account('bank', 'Cheque Bank A/c', 'bankAc')}
-        <div className="field">
-          <label>Bank Name</label>
-          <input
-            aria-label="Bank Name"
-            value={header.bankName}
-            onChange={(e) => set({ bankName: e.target.value })}
-            style={{ width: 140 }}
-          />
-        </div>
         {amount('Card Amt', 'cardAmt')}
         {account('card', 'Card A/c', 'cardAc')}
       </div>
@@ -232,6 +229,41 @@ export function HallmarkSettlement({
           >
             {money(figures.outstanding)}
           </output>
+        </div>
+      </div>
+      {/* After Kasar the desktop goes Employee (tEmpCode), Bank Name (tBankName), Narration (tVchDesc), then Save. */}
+      <div className="row">
+        <div className="field">
+          <label>Employee</label>
+          <LookupPicker
+            entity="employees"
+            ariaLabel="Employee"
+            value={header.empCode}
+            required
+            advanceOnPick={false}
+            onChange={(empCode) => set({ empCode })}
+            onPick={() => setTimeout(() => go(nextTotalsStop('Employee', walk)), 0)}
+            style={{ width: 110 }}
+          />
+        </div>
+        <div className="field">
+          <label>Bank Name</label>
+          <input
+            aria-label="Bank Name"
+            value={header.bankName}
+            onChange={(e) => set({ bankName: e.target.value })}
+            style={{ width: 160 }}
+          />
+        </div>
+        <div className="field">
+          <label>Narration</label>
+          <input
+            aria-label="Narration"
+            value={header.description}
+            maxLength={150}
+            onChange={(e) => set({ description: e.target.value })}
+            style={{ width: 320 }}
+          />
         </div>
       </div>
     </div>
