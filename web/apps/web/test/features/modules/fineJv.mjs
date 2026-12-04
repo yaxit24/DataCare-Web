@@ -865,6 +865,10 @@ export const fineJv = {
         assert.equal(html.split('>0.000<').length - 1, 2, 'one zero side per printed row');
         for (const absent of ['Total', 'Authorised Signatory', 'Bank Details'])
           assert(!html.includes(absent), `FineJvBill has no ${absent}`);
+        // B135 moved ContraBill into the same module (contraVoucher.ts); a Fine JV keeps FineJvBill's fine columns
+        // and never prints ContraBill's money columns.
+        for (const absent of ['Cr Amount', 'Dr Amount'])
+          assert(!html.includes(absent), `FineJvBill has no ${absent}`);
         return {
           observation: `Fine JV ${vchNo} printed as Gold ${BOOK_NAME} with its description and signatures`,
           expected:

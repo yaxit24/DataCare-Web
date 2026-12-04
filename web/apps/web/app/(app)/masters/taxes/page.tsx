@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent }
 import { useRouter } from 'next/navigation';
 import { round, vbVal } from '@datacare/core';
 import { del, get, post, put, ApiError } from '../../../../lib/api';
+import { openDocument } from '../../../../lib/openDocument';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import { LookupPicker } from '../../../../components/LookupPicker';
 import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../components/FormKeys';
@@ -701,7 +702,11 @@ export default function TaxMasterPage() {
           <div className="row" style={{ justifyContent: 'space-between' }}>
             <h2 style={{ margin: 0 }}>Tax Master</h2>
             <div className="row" style={{ gap: 8 }}>
-              <button type="button" className="ghost" onClick={() => window.print()}>
+              <button
+                type="button"
+                className="ghost"
+                onClick={() => openDocument('/api/masters/tax-master/print?format=html')}
+              >
                 Print now
               </button>
               <button type="button" className="ghost" onClick={() => setPrintRows(null)}>

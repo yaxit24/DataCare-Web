@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { CrmRouteHelpers } from './crm.js';
+import { MASTER_PRINTS, answerMasterPrint } from '../modules/documents/masterPrint.js';
 import {
   AddressVersionConflictError,
   ADDRESS_FIELDS,
@@ -63,6 +64,17 @@ export function registerAddressMasterRoutes(
   });
   app.get('/masters/address-master/print', auth as any, async (req, reply) => {
     if (!guard(req, reply, 'print')) return;
+    // G30: `format=html|pdf` is the printed document, no format the rows for the on-screen list.
+    const format = (req.query as any)?.format;
+    if (format === 'html' || format === 'pdf')
+      return answerMasterPrint(
+        reply,
+        prisma,
+        scope(req),
+        format,
+        MASTER_PRINTS.address,
+        await addressPrintRows(prisma, scope(req)),
+      );
     return run(reply, 200, async () => ({ rows: await addressPrintRows(prisma, scope(req)) }));
   });
   app.get('/masters/address-master/names', auth as any, async (req, reply) => {
