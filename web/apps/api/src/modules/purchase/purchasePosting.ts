@@ -341,14 +341,16 @@ export function purchasePostInput(
   const discountAc = s.discountAc ?? s.rojmelOptions.discountAccount ?? '';
   if (discountAmt !== 0 && !discountAc)
     throw new PurchaseValidationError('discount account is required (purchase book slot 5)');
-  const expenseBase = round2(taxable + discountAmt);
+  const expenseBase = discountAmt ? round2(num(h.NET_AMT)) : taxable;
   const tcs = num(h.TCS_AMT);
   const tax = num(h.TAX_AMT);
   const rof = num(h.ROF_AMT);
   const gross = taxable + tax + tcs + rof;
   const billWithTcs = s.roundBillTotal(gross);
+  // With a discount the debits carry NET_AMT and the credits TOT + DISC, so the residue is measured on that pair.
+  const posted = discountAmt ? expenseBase - discountAmt + tax + tcs + rof : gross;
   const residue: DesktopRoundingResidue = {
-    amount: billWithTcs === 0 ? 0 : roundHalfEven(gross - billWithTcs, 3),
+    amount: billWithTcs === 0 ? 0 : roundHalfEven(posted - billWithTcs, 3),
     bound: 0.5 * 10 ** -s.billTotalDecimals,
   };
   // PR_DETL.NET_AMT includes commission; the writer's posting net does not. Use component totals,
