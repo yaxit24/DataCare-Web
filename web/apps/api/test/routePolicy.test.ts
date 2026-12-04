@@ -231,8 +231,10 @@ describe('route policy registry', () => {
     // WP-T3 adds the Sales Invoice tag scan, Lbr% minimum warning, Ord No help and a new bill's EMP_AS_USER employee
     // (GET /sales/tag-scan, /sales/min-labour, /sales/pending-orders, /sales/entry-helps; TR_SALE.cs:14110-14114); its
     // card/cheque account help is WP-T5's GET /sales/settlement-accounts with form=sale (:18626-18634): 899 + 4 = 903.
-    expect(routes).toHaveLength(903);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(903);
+    // WP-C1G adds the Balance TrFr buttons Bill Os Trfr (G207, BtmSchm.cs:4651), Bill Orna Isu (G208, :4987) and
+    // Item Lot Trfr (G209, :5415): POST /balance-transfer/bill-os, /bill-orna-isu, /item-lot: 903 + 3 = 906.
+    expect(routes).toHaveLength(906);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(906);
 
     const policies = routes.map((route) => ({
       ...route,
@@ -403,7 +405,16 @@ describe('route policy registry', () => {
       form: 'Company/Balance TrFr',
       action: 'read',
     });
-    for (const dataset of ['ac-balance', 'item-stock', 'tag-stock', 'sales-order', 'approval'])
+    for (const dataset of [
+      'ac-balance',
+      'item-stock',
+      'tag-stock',
+      'sales-order',
+      'approval',
+      'bill-os',
+      'bill-orna-isu',
+      'item-lot',
+    ])
       expect(routePolicyFor('POST', `/balance-transfer/${dataset}`)).toMatchObject({
         form: 'Company/Balance TrFr',
         action: 'create',
@@ -1288,7 +1299,16 @@ describe('desktop Print-right boundary of the Company utilities (G225)', () => {
   });
 
   it('keeps Balance TrFr a create-right menu: every write is a create on Company/Balance TrFr (BtmSchm.cs:1944-1953)', () => {
-    for (const dataset of ['ac-balance', 'item-stock', 'tag-stock', 'sales-order', 'approval'])
+    for (const dataset of [
+      'ac-balance',
+      'item-stock',
+      'tag-stock',
+      'sales-order',
+      'approval',
+      'bill-os',
+      'bill-orna-isu',
+      'item-lot',
+    ])
       expect(routePolicyFor('POST', `/balance-transfer/${dataset}`)).toMatchObject({
         form: 'Company/Balance TrFr',
         action: 'create',

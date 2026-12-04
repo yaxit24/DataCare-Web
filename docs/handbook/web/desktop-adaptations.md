@@ -212,6 +212,120 @@ Restore parents before children (the company backup's table order, `orderedCompa
 (`companyReset.db.test.ts`) runs this recovery for `AC_DATA` and reads image bytes back the same way. The archive itself is never edited;
 removing it needs `SET LOCAL app.allow_repair_purge = 'on'`.
 
+## Company provisioning: the Lite Estimate and Credit Note books (G201, WP-C1G)
+
+Desktop. A new company does not seed its books in code: `NewCompParmCreat` (`MS_YEAR.cs:1504`, called at `:1360`) deletes the
+company's `BOOK_DATA` and `BOOK_DETL` and copies every row of template company 01 (`:1563-1566`, or of the company the operator
+chose, `:1524-1527`). The one book the desktop adds by code is 346, in the Old Field upgrade script an operator runs from Data
+Refresh against an old database (`btnFildUpdate2_Click`, `MS_UPDATE.cs:23668`: Credit Note, `CRNOT`, in, type T, series `CR`,
+in use). The Lite template's enabled Sales-family books are 026 Gold Tax Invoice, 032 Estimate, 046 Sales Return,
+346 Credit Note, 020 Sales Order and 081 Order Cancel. Where a family has more than one in-use book the book help lists them by name
+(`CurBookHelp`, `DC_Main.cs:1489-1545`), which is the "Estimate, Gold Tax Invoice" on Sales and "Credit Note, Sales Return" on
+Sales Return the Win(2) lab saw; one book is taken without asking.
+
+Web. `seedCompany` gave a new company one book for each family (SL, SRT, SOR, ORC) and no Estimate (type M, no GST register row,
+`Ac_Tax.cs:92`) and no Credit Note (type T, the book a Sales Return carries GST in, `TR_SALE_RTN.cs:10017-10030`). It now also
+creates **032 Estimate** (`MIXSL`, `SALES`, out, type M) and **346 Credit Note** (`CRNOT`, `SALES RETURNE`, in, type T, series
+`CR`), with the installer template's other settings (item type All, in use, data type A, `RESET_BOOK`, `TRFR_BOOK`,
+`DATA_TRFR` and `WITH_MOBILE_ENTRY` `N`, `MENU_NAME` Sales / Sales Return, tables `SL_DATA` / `SL_DETL`). With two in-use books in
+a family the web's `BookSelect`, like the desktop's book help, no longer takes one by itself: the Sales book box starts empty (the
+page prefers `SAL`, which no seeded book has), and so does the Sales Return box for the original bill's book (the return's own box
+still prefers `SRT`).
+
+- **Codes.** The two books use the desktop's codes, so a company has `032` and `346` next to the web's own `SL` and `SRT`. The web
+  books keep their codes, short names (`SL`, `SRT`, `SOR`, `SADJ`) and Order Cancel direction (`O`; the template's book 081 is `I`):
+  vouchers already carry them, and renaming them is the open "decision for the lead" of plan row G201, not made here. A voucher in
+  the new books carries the template's short name as `VCH_TYPE` (`MIXSL`, `CRNOT`).
+- **Slots.** The installer gives 032 the slots of 026 and 346 those of 046. The web gives them the layouts of its own Sales and
+  Sales Return books, which are the slots the web writers resolve: 032 slots 1 to 5 (sale, cash, round-off, order advance, discount;
+  the template's slot 3 is kasar javk, the web's `ROUNDOFF`, as in `SL`), 346 slots 1 to 3. The template's slots 6 to 8 of 032 (labour
+  income, cash purchase, scheme bonus) and 4 to 5 of 346 (kasar avak, discount) are read by no web writer of these families and are not
+  seeded. Every slot row names its book and carries the book's type, as `MS_BOOK.cs:2628-2671` writes them.
+- **Existing companies.** Provisioning only seeds an absent book, so a company provisioned before gets the books from the forward
+  migration `20261202140000_lite_estimate_credit_note_books` when the release is deployed, and from Provision Company (Admin) for a
+  company restored from an older backup. Where a company has the web's `SL` (and `SRT`) the migration adds 032 (and 346) at the same
+  location with the sibling's usable slots (those of its own family and direction, which is what the account resolver reads) and
+  its data type, so a bill in the Estimate posts where the sales book posts and the same users see it. A location whose `SL` has
+  no usable slot 1 is not completed. It adds nothing where the code is already in use by any book or the name is already taken (any letter case; the Books master
+  refuses a second book of one name), so an operator's own estimate or credit note stands alone and a retired book stays retired.
+  Desktop-numbered companies have no `SL` or `SRT` and are never matched. A second run adds nothing. The desktop adds 346 to an old
+  database only when the operator runs Data Refresh → Old Field (a separate item, G48); the web adds it for the companies it
+  provisioned, next to their own return book.
+- **Provisioning and the migration differ in one case.** Provisioning writes the standard layout, as it does for every web book; the
+  migration copies the company's own `SL` / `SRT` slots and data type, which an operator may have changed.
+- **Not done.** The Sales form's credit-note grid opens the Sales Return on book 346 when the sale's book is type T and on 046
+  otherwise (`TR_SALE.cs:6541-6563`); the web's grid is not changed here. A new company's Credit Note book is type T, but the Sales
+  Return screen still reverses GST in every book until B211 is done (WP-T2F).
+
+## Balance TrFr: open items in one database (WP-C1G)
+
+The Lite desktop's Balance TrFr shows buttons the WP-23 study left out; the Win(2) lab (batch 13, C6-01) found three whose
+tables a Lite company writes. On the desktop each copies the closing year's open rows into the next year's database. The web
+keeps every year in one database, so the first question for each is whether the web's readers already see last year's open
+rows in the new year; where they do, the button runs the desktop's selection, writes nothing and gives the desktop's answer,
+as Tag Stock, Sales Order and Approval do (Q1/Q8).
+
+### Bill Os Trfr (G207)
+
+Desktop. `btnBillOs_Click` (`BtmSchm.cs:4651`) asks nothing. In the next year's database it deletes the rows an earlier press
+carried (`CO_YEAR <> <Transfer Year>`, `:4671`), reads the closing year's database for the bills still owed (`:4765`: grouped
+by `BILL_LC`, `BILL_YRCD`, `BILL_DBCD`, `BILL_NO`, `BILL_HD_VCH_NO`, `BILL_AMT` and the bill book's name, kept when
+`BILL_AMT - (SUM(REC_AMT) + SUM(KASAR_AMT)) > 0`) and copies every row of each such bill unchanged, its own `CO_YEAR` kept
+(`:4758`, `:4808`); then "Process Are Complete...." (`:4849`). The copies are read by the bill receipt's open-bill list, which
+has no year filter (`TR_BILL_TO.cs:5102`). The bill-wise outstanding report filters the session's year (`RP_OS.cs:5484`), so
+it does not show them in the new year. No Lite menu reads `BILL_OS_DATA`; Lite Sales and Sales Return write it
+(`TR_SALE.cs:15736-15781`, `TR_SALE_RTN.cs:13201-13372`).
+
+Web. Last year's bill rows stay in the one database with their own year, and the web's open-bill list (`listOpenBills`,
+`web/apps/api/src/modules/finance/billToBill.ts`) reads every year, so last year's open bills are there in the new year
+without a copy; the session-year outstanding (`billOutstanding`, `web/apps/api/src/modules/reports/reports.ts`) shows a bill
+in its own year only, as RP_OS does. A copy would list each open bill twice. The button follows Approval (TabIndex 1160),
+asks nothing, runs the desktop selection (`openBills`, `web/apps/api/src/modules/ops/balanceTransferSelect.ts`; the closing
+year's database is every row of the closing year and the years before it), writes nothing and answers "Process Are
+Complete...." with the number of open bills; a second press gives the same answer. Tests: `balanceTransferOpenItems.db.test.ts`
+(selection, two presses, the two readers), browser case `balance-transfer.bill-os.count-and-write-nothing`.
+
+### Bill Orna Isu (G208)
+
+Desktop. `BtnBillOrnaIsu_Click` (`BtmSchm.cs:4987-5012`) asks nothing and shows no message box. In the next year's database it
+deletes the `SL_DATA` and `SL_DETL` an earlier press carried (`CO_YEAR <> <Transfer Year>`, `:4989-4990`), reads the closing
+year's `SL_DATA` of the company and location with `ORNA_ISU = 'N'` (`:4991`), shows the caption "Orna Isu Panding" in the title
+label (`:4995`) and copies each bill with its lines, their own year kept (`:5002`, `:5004`). The button is shown for every company:
+the designer never hides it (`:1664-1672`, added to the form at `:1903`), and Load only sets it visible when `MsOsBillOrnaIsu = 'N'`
+(`:2081-2084`), which it already is (the plan row and the Win(2) spec read that line as a condition; the lab's Lite desktop showed
+the button). A bill is `'N'` when the company's `OS_BILL_ORNA_ISU` is `'N'` and the Sales box Bill Orna Isu is unticked
+(`TR_SALE.cs:15316-15329`); the Lite Sales form hides that box (`:13983`, editions A and E), the web Sales screen has it
+("Ornament Issued"). The copies are read by the bill receipt (`TR_BILL_TO`, not a Lite menu), which shows a bill's flag
+(`TR_BILL_TO.cs:4596`, `:5123`) and, in editions A and E, sets it `'Y'` when the bill is paid (`:5632-5640`); no Lite menu reads
+the flag.
+
+Web. The bills stay in the one database with their year and flag; a copy of `SL_DATA` and `SL_DETL` would count each sale twice in
+every sales reader. The button follows Bill Os Trfr (TabIndex 1163), asks nothing, counts the bills the desktop would carry
+(`pendingOrnamentBills`, the closing year and the years before it), writes nothing and shows the caption "Orna Isu Panding", the
+only text the desktop's run shows. Tests: `balanceTransferOpenItems.db.test.ts` (selection, two presses, every setting), browser
+case `balance-transfer.bill-orna-isu.count-and-write-nothing`.
+
+### Item Lot Trfr (G209)
+
+Desktop. `btnLotTrfr_Click` (`BtmSchm.cs:5415-5445`) asks nothing. In the next year's database it deletes the `LOT_DETL` an
+earlier press carried (`CO_YEAR <> <Transfer Year>`, `:5418`), reads the closing year's lots of the company and location, of the
+session's data type unless it is C, dated up to the closing date (`:5419`: grouped by `LOT_NO`, `IT_CODE`, `IT_TYPE` with pieces
+and weights signed by `IT_SIGN`, kept when the pieces are above 0), shows the caption "Lot Transfer" (`:5423`), writes one opening
+row per lot (`:5432`: `CO_YEAR` the closing year, book `000`, `VCH_TYPE` `LOTOP`, dated the day before the Transfer Year opens)
+and says "Process Are Complete...." (`:5443`). The lot helps that read them have no year filter (Stock Adjust
+`TR_TAG_CAN.cs:4094-4098`, Tag Opening `TR_TAG_OPBL.cs:13193-13237`). Lite Purchase (`PrKr_Lot`, `Ac_Stock.cs:622-627`, called at
+`TR_PURC.cs:13685-13687`) and Stock Adjust (`StkAdj_Lot`, `Ac_Stock.cs:642-646`) write `LOT_DETL`.
+
+Web. The lot rows stay in the one database with their year, and the web's Stock Adjust lot help (`stockAdjustLots`,
+`web/apps/api/src/modules/stock/stockAdjustLots.ts`) and the lot zoom read every year, so a lot opened last year shows in the new
+year with what is left of it; the desktop's opening row would add its pieces again. The button follows Bill Orna Isu (TabIndex
+1168), asks nothing, counts the lots the desktop would carry (`openLots`: the closing year and the years before it; a blank data
+type is read as A, as the web's other readers do), writes nothing and answers "Process Are Complete....". One difference stays:
+the desktop drops at the year end a lot whose pieces are used up while some weight is left (the carry keeps pieces above 0, the
+help shows a lot whose weights are not 0); the web's help keeps showing such a lot in the new year. Tests:
+`balanceTransferOpenItems.db.test.ts` (selection by type, date and year, two presses, the help), browser case
+`balance-transfer.item-lot.count-and-write-nothing`.
+
 ## Data Backup restore
 
 Lite finish plan, bug B12 (30 November 2026, WP-C3). Desktop: `UT_BKP` keeps a Restore button that is never shown

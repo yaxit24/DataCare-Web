@@ -321,7 +321,13 @@ export function LookupPicker({
     helpWanted.current = false;
     if (refocus) {
       giveCursorBack();
-      setTimeout(giveCursorBack, 0);
+      // The second hand-back (after a backdrop click's own focus move) must not select over what the operator has typed
+      // in the meantime: a key typed between the two would be replaced by the next one (found as a lost first character
+      // in the lookup-focus run, 2026-12-04). Typed text wins; the desktop never overwrites it.
+      const held = inputRef.current?.value;
+      setTimeout(() => {
+        if (inputRef.current?.value === held) giveCursorBack();
+      }, 0);
     }
     setHelp(null);
   }
