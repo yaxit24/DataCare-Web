@@ -929,7 +929,7 @@ function prepareSalesOrderCreate(input: SalesOrderInput, lifecycle?: OrderWriteC
       // G06: the linked URD purchases under the order's key, into Old Gold / Silver and the advance
       await linkedOrder.applyOrderLinkedPurchasesTx(
         tx,
-        input.linkedHook,
+        input,
         tender,
         formatVoucherNo(no),
         !!lifecycle,
@@ -1461,7 +1461,11 @@ export async function getSalesOrder(
   prisma: any,
   scope: VoucherScope,
   requestedVoucherNo: number | string,
-  options: { orderMainBook?: OrderMainBook } = {},
+  options: {
+    orderMainBook?: OrderMainBook;
+    /** More of the same read transaction (G06: the linked purchases' view). */
+    extra?: (tx: any, voucherNo: string) => Promise<Record<string, unknown>>;
+  } = {},
 ): Promise<Record<string, unknown>> {
   completeOrderScope(scope);
   const voucherNo = formatVoucherNo(requestedVoucherNo);
@@ -1629,7 +1633,7 @@ export async function getSalesOrder(
         if (saved) exactOrderValues(child, saved, ORDER_COMPONENT_FIELDS);
       }
     });
-    return dto;
+    return options.extra ? { ...dto, ...(await options.extra(tx, voucherNo)) } : dto;
   });
 }
 
@@ -1781,8 +1785,7 @@ export async function editSalesOrderInSession(
     throw new SaleValidationError('This session command edits Sales Orders only.');
   }
   // Detach the complete request (including Date objects) before any wait. Admission and work share this scope.
-  const { linkedHook, ...plain } = request.input; // a function: kept, not cloned
-  const input: SalesOrderInput = { ...structuredClone(plain), linkedHook };
+  const input = linkedOrder.detachOrderInput(request.input);
   input.scope = Object.freeze({ ...input.scope });
   const prepared = prepareSalesOrderEdit(input, request.voucherNo);
   return withSessionContextCommand(
@@ -1991,11 +1994,7 @@ function detachedOrderCommandInput<
 >(supplied: T, family: OrderMainBook) {
   if (supplied.orderMainBook !== undefined && supplied.orderMainBook !== family)
     throw new SaleValidationError('This session command belongs to the ' + family + ' form.');
-  const { linkedHook, ...plain } = supplied as T & { linkedHook?: LinkedSaleHook };
-  const input = Object.assign(
-    structuredClone(plain),
-    linkedHook ? { linkedHook } : {},
-  ) as unknown as T;
+  const input = linkedOrder.detachOrderInput(supplied);
   const scope = Object.freeze({ ...input.scope });
   completeOrderScope(scope);
   input.scope = scope;
