@@ -763,18 +763,43 @@ export const purchaseReturn = {
         const row = page
           .locator('table.grid tr')
           .filter({ has: page.getByRole('cell', { name: vchNo, exact: true }) });
-        const [printed] = await Promise.all([
-          page.waitForEvent('popup'),
-          row.getByRole('link', { name: 'Print', exact: true }).click(),
-        ]);
-        // N173: the print window refreshes the session first, then opens the document.
-        await printed.waitForURL(new RegExp(`coBook=${BOOK}`));
-        await printed.waitForLoadState();
-        const html = await printed.content();
-        await printed.close();
+        const printRow = async () => {
+          const [printed] = await Promise.all([
+            page.waitForEvent('popup'),
+            row.getByRole('link', { name: 'Print', exact: true }).click(),
+          ]);
+          // N173: the print window refreshes the session first, then opens the document.
+          await printed.waitForURL(new RegExp(`coBook=${BOOK}`));
+          await printed.waitForLoadState();
+          const text = await printed.content();
+          await printed.close();
+          return text;
+        };
+        // B133: the layout follows the book type (TR_KR_ISU.cs:5466-5474, :5517-5533). The seeded return book PRT is a
+        // T (tax invoice) book, so it prints the GST bill, PrRtnBillGst, with its HSN summary and the total.
+        const html = await printRow();
         assert.match(html, /Purchase Return/);
         assert.match(html, /6,386/);
-        // B133: the seeded return book is not a T book, so it prints PrRtnBill (TR_KR_ISU.cs:5466-5474).
+        assert.ok(html.includes('class="hsn"'), 'a T book prints the HSN summary (PrRtnBillGst)');
+        assert.ok(!html.includes('Item Name'), 'a T book does not print the PrRtnBill columns');
+        // Any other book type prints PrRtnBill.
+        const [book] = await ctx.rows(
+          `SELECT "BOOK_TYPE" t FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "CO_BOOK"='${BOOK}'`,
+        );
+        const setType = (value) =>
+          ctx.rows(
+            `UPDATE "BOOK_DATA" SET "BOOK_TYPE"=$2 WHERE tenant_id=$1 AND "CO_CODE"='01' AND "CO_BOOK"='${BOOK}' RETURNING 1`,
+            value,
+          );
+        await setType('M');
+        let plain;
+        try {
+          plain = await printRow();
+        } finally {
+          await setType(book?.t ?? null);
+        }
+        assert.match(plain, /Purchase Return/);
+        assert.match(plain, /6,386/);
         for (const text of [
           'Item Name',
           'Touch%',
@@ -785,8 +810,8 @@ export const purchaseReturn = {
           'Opning Bal :',
           'Closing Gold :',
         ])
-          assert.ok(html.includes(text), text);
-        assert.ok(!html.includes('class="hsn"'), 'no HSN summary on PrRtnBill');
+          assert.ok(plain.includes(text), text);
+        assert.ok(!plain.includes('class="hsn"'), 'no HSN summary on PrRtnBill');
         return {
           observation: `print of ${vchNo} shows the total`,
           expected: 'Purchase Return with 6,386',
