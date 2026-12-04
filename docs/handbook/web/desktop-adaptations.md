@@ -275,6 +275,13 @@ The web reads and deletes less than the desktop does, on purpose:
 - Saving or deleting a type deletes `MAIN_STOCK` and `DM_DATA` rows of book `000` whose voucher number is the type
   letter (`:1453`). Book `000` also holds Tag Opening's `TAGOP` rows, so the web deletes only the `ITOBL` rows.
 
+The grid's cells are narrower than the desktop's (WP-M2G, U223). The desktop's 17 columns, Sr to NetAmt, are 450 to
+2300 twips wide, about 1130 px in all (`MSG_CLEAR`, `TR_ITM_OPBL.cs:694-783`), which fills a 1366 px window. The web keeps
+its 232 px sidebar, so its work area is 1088 px wide at 1366x768: the cells use the shared `grid tight` table style and
+each column has a box of 22 to 146 px, wide enough for nine characters in the weight cells and ten in the amount cells,
+so all 17 columns and the Total row (ending with the NetAmt total) fit with no sideways scroll, also beside a classic
+17 px scrollbar. The columns, their order, the keys and the figures are the desktop's.
+
 ## Party Opening contra
 
 `OpStk_Val` (`TR_AC_OPBL.cs:3314-3360`) moves the opening of each `BAL_GR` closing account (`CLG_AC`) to its opening
@@ -913,6 +920,35 @@ entry on a T book while the bill has a tax. The deliberate differences:
 - **Row label print without auto save.** TagLastRowPrint copies the row from BAR_DETL (`TR_TAG_OPBL.cs:9189-9190`),
   so on the desktop it prints only a row that is already saved. The web does the same: with TAG_AUTO_PRINT on and
   TAG_VCH_AUTO_SAVE off, Enter on the last cell prints the row of an opened voucher and nothing for a new one.
+
+
+### Main row, Enter order and L Type (WP-M2G, U227)
+
+- **Column order.** The grid's main row follows the desktop's column order (`MSG_CLEAR`, `TR_TAG_OPBL.cs:5060-5230`):
+  Item, Tag No, Ctr, Design, Size, Pcs, Gross, Ls Wt, Net, LCode, Touch%, Fine, Lbr%, LType, LbrRate, LbrAmt, OthAmt,
+  MRP, and Enter walks it in that order, from the item cell, to a new row's item cell after MRP. The company's column
+  setup (`COL_MAST`, BOOK_NAME `TAG_DETL`) hides a column whose YES_NO is N and renames one by COL_NEW_NAME
+  (`:5385-5400`); the Enter order skips a hidden cell (`MSG_EnterCell`, `:5657-5675`), and the Item cell is never hidden.
+  The columns the main row has no cell for stay in the "desktop fields" panel and the Full grid. Differences: the
+  desktop's HuId column (`:5128`, BAR_DETL.HM_ID) has no field on the web, so it is not in the row; Fine is worked out
+  and takes no cursor; Tag No can be typed, where the desktop's cell is read-only (`:5712`).
+- **L Type.** A new row starts with the company's labour type, `CO_SET.LBR_TYPE`, `G` when it is blank
+  (`CommPassAdd`, `:5555`; the item pick, `:8174`), and an item pick sets `P` for a piece-rated item. A row made before
+  the company setup arrives takes it when it does. A reopened voucher keeps the type it was saved with, blank included.
+- **Stone grid hand-off.** Enter on GrWt moves the cursor to the first cell of the row's stone grid, and Esc there, or
+  Enter on an empty stone ItCode, returns it to the cell after GrWt (`:8909-8990`, `:4331-4340`, `:11440-11463`). The web
+  does this only for a gross weight other than zero. The desktop also stays on a zero gross for an item that is not
+  piece-rated, and hands over from a zero gross for one that is; the web moves on to the next cell in both cases.
+- **Labour code (LCode).** A code found in the labour master fills the cell its category names and works the row out
+  (`:8993-9062`): 01 LbrRate, 02 Lbr%, 03 LbrAmt, 04 West%, 06 type K with LbrRate, 07 Mrp. Category 05 (Ght%) fills
+  nothing, because the web has no Ght% cell. With a code on the row Lbr%, LbrRate, LbrAmt and Mrp take no typing
+  (`MSG_EnterCell`, `:5754-5764`; the desktop locks West% too, which the web keeps in the desktop fields), and, as on the
+  desktop, they remain stops of the Enter walk. A code that is being typed does not lock them until it is picked.
+- **Item help.** Enter on an item cell that holds no known code opens the item help over the Item Type's items by name,
+  ItemName, ItCode and Group (`:8101-8118`), the voucher grids' help; the type-ahead under the box stays a short list by
+  code.
+- **Save.** The button is named `Save` before and after the first save, as the desktop's (`BtnSave`); it was "Load
+  Opening Stock" and "Update Opening".
 
 ## Sales Return header and print (WP-T2)
 
