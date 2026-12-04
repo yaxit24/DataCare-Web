@@ -1634,3 +1634,9 @@ for the same content in a web layout. What the web does and where it differs:
 
 - *B226 seeding note.* The state seed runs on every provisioning pass (boot re-runs it for established companies), so a
   state an operator deleted on purpose returns, and a state renamed under another code appears twice. Harmless for Lite.
+
+- *U32 Hallmark Sale totals walk (WP-S3).* The desktop's Kasar Enter ends at the employee box (`TR_SALE_HM.cs:13264-13273`);
+  the web Hallmark Sale screen has no employee box, so the walk ends at the Save button. The Order Amt and Old Gold /
+  Silver rows are read-only totals here (their amounts come from the order and old metal grids), so a non-zero one
+  enters the first row of its grid, and with no rows the walk skips it. Tag Opening's date F1 (`TR_TAG_OPBL.cs:11926`)
+  opens UT_USER_REQUEST, which the Lite edition does not have, so it is not offered (`web/apps/web/lib/userRequestGate.ts`).

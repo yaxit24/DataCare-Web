@@ -5,6 +5,7 @@ import { useBusinessScope, useRoundingPolicy } from '../../../../components/Busi
 import { companyFlag, companySetting, useCompanySettings } from '../../../../lib/companySettings';
 import { BookSelect } from '../../../../components/BookSelect';
 import { VoucherList } from '../../../../components/VoucherList';
+import { useVoucherNumberKeys, VoucherNumberNote } from '../../../../components/VoucherNumberKeys';
 import {
   blankHallmarkHeader,
   blankHallmarkLine as blank,
@@ -201,13 +202,13 @@ export default function HallmarkSalePage() {
     setLines([blank()]);
   }
 
-  async function loadSale(vchOverride?: string) {
+  async function loadSale(vchOverride?: string): Promise<boolean> {
     if (!coBook) {
       setErr('select the hallmark sale book first');
-      return;
+      return false;
     }
     const lookup = (vchOverride ?? voucherLookup).trim();
-    if (!lookup) return;
+    if (!lookup) return false;
     setBusy(true);
     setErr('');
     try {
@@ -233,12 +234,23 @@ export default function HallmarkSalePage() {
       setLoaded({ view, header: loadedHeader });
       const loadedLines: Line[] = (view.lines ?? []).map(hallmarkLineFromView);
       setLines(loadedLines.length ? loadedLines : [blank()]);
+      return true;
     } catch (e) {
       setErr(message(e, 'load failed'));
+      return false;
     } finally {
       setBusy(false);
     }
   }
+
+  // U14: the voucher number box's F1 / Up / Down / Enter (tVchNo_KeyDown, TR_SALE_HM.cs:12330-12352).
+  const numberKeys = useVoucherNumberKeys({
+    table: 'SL_DATA',
+    book: coBook,
+    value: voucherLookup,
+    open: (vchNo) => loadSale(vchNo),
+    fresh: resetForm,
+  });
 
   async function removeLoadedSale() {
     if (!loadedVchNo || !window.confirm(`Delete hallmark sale ${loadedVchNo}?`)) return;
@@ -326,6 +338,7 @@ export default function HallmarkSalePage() {
                   aria-label="Hallmark sale voucher"
                   value={voucherLookup}
                   onChange={(e) => setVoucherLookup(e.target.value)}
+                  onKeyDown={numberKeys.onKeyDown}
                   placeholder="00001"
                   style={{ width: 90 }}
                 />
@@ -346,6 +359,7 @@ export default function HallmarkSalePage() {
                   </button>
                 )}
               </div>
+              <VoucherNumberNote note={numberKeys.note} />
               {loadedVchNo && <span className="muted">Editing #{loadedVchNo}</span>}
             </div>
             <div className="field">
@@ -498,6 +512,7 @@ export default function HallmarkSalePage() {
             setVoucherLookup(v);
             void loadSale(v);
           }}
+          openKey={numberKeys.listKey}
           reloadKey={result?.vchNo}
         />
       )}

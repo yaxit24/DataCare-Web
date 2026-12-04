@@ -1,8 +1,9 @@
 'use client';
-import { useEffect, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { get } from '../../../../lib/api';
 import type { HallmarkHeader } from '@datacare/core';
 import { LookupPicker } from '../../../../components/LookupPicker';
+import { nextTotalsStop, type TotalsStop } from '../../../../lib/hallmarkTotalsWalk';
 
 /**
  * The Hallmark Sale totals grid, rows 6-16 (TR_SALE_HM MSG2_TOTAL, captions at TR_SALE_HM.cs:13095-13105), in the
@@ -71,6 +72,55 @@ export function HallmarkSettlement({
       live = false;
     };
   }, [loadKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const panel = useRef<HTMLDivElement>(null);
+  const go = (stop: TotalsStop | undefined) => {
+    const root = panel.current;
+    if (!stop || !root) return;
+    let target: HTMLElement | null = null;
+    if (stop === 'save') target = document.querySelector<HTMLElement>('[data-save-mnemonic]');
+    else if (stop === 'order-grid')
+      target = document.querySelector<HTMLElement>('input[aria-label="Order No line 1"]');
+    else if (stop === 'old-metal-grid')
+      target = document.querySelector<HTMLElement>('input[aria-label^="Exchange 1 "]');
+    else target = root.querySelector<HTMLElement>(`input[aria-label="${stop}"]`);
+    // A grid with no rows has nothing to enter: carry on with the next stop.
+    if (!target && (stop === 'order-grid' || stop === 'old-metal-grid'))
+      return go(
+        nextTotalsStop('Card A/c', {
+          ...walk,
+          order: 0,
+          oldMetal: stop === 'order-grid' ? walk.oldMetal : 0,
+        }),
+      );
+    target?.focus();
+  };
+  const walk = {
+    chequeAmt: header.chequeAmt,
+    cardAmt: header.cardAmt,
+    schemeAmount: header.schemeAmount,
+    order: figures.order,
+    oldMetal: figures.oldGold + figures.oldSilver,
+  };
+  // Enter on a box of the walk moves to the next stop (MSG2_TOTAL_KeyDown); F2 on Cash opens the UPI rows.
+  const onWalkKey = (event: KeyboardEvent<HTMLElement>) => {
+    const target = event.target as HTMLElement;
+    const label = target.getAttribute('aria-label') ?? '';
+    if (event.key === 'F2' && label === 'Cash Amt') {
+      event.preventDefault();
+      const upi = document.querySelector<HTMLElement>('input[aria-label="UPI AcCode line 1"]');
+      (
+        upi ?? document.querySelector<HTMLElement>('[data-testid="hallmark-tender-grids"] button')
+      )?.focus();
+      return;
+    }
+    if (event.key !== 'Enter' || target.tagName !== 'INPUT') return;
+    // An account box's own Enter picks or searches; it moves on once the account is chosen (onPick).
+    if (label.endsWith('A/c')) return;
+    const next = nextTotalsStop(label, walk);
+    if (!next) return;
+    event.preventDefault();
+    go(next);
+  };
   const account = (kind: Kind, label: string, key: 'bankAc' | 'cardAc' | 'schemeAc') => (
     <div className="field">
       <label>{label}</label>
@@ -86,7 +136,10 @@ export function HallmarkSettlement({
             set({ [key]: code });
             setNames((all) => ({ ...all, [kind]: '' }));
           }}
-          onPick={(row) => setNames((all) => ({ ...all, [kind]: String(row.name ?? '') }))}
+          onPick={(row) => {
+            setNames((all) => ({ ...all, [kind]: String(row.name ?? '') }));
+            setTimeout(() => go(nextTotalsStop(label, walk)), 0);
+          }}
           style={{ width: 110 }}
         />
         <span className="muted" data-testid={`hallmark-${kind}-name`}>
@@ -117,7 +170,7 @@ export function HallmarkSettlement({
     </div>
   );
   return (
-    <div className="panel" data-testid="hallmark-settlement">
+    <div className="panel" data-testid="hallmark-settlement" ref={panel} onKeyDown={onWalkKey}>
       <h2>Settlement</h2>
       <div className="row">
         {shown('Total Amt', figures.total, 'hallmark-total')}
