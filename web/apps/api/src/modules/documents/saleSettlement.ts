@@ -38,7 +38,18 @@ export const balanceText = (amount: number): string =>
 /** The counter cash party: its balances are not printed and its cash is worked out from the bill. */
 const COUNTER_PARTY = '00045';
 
-export function saleSettlementRows(h: any): Array<[string, string]> {
+export interface SaleSettlementOptions {
+  /**
+   * The sale bill (SalesBillA4Gst footer): Bill Outstanding and "Ref By :" print even at 0.00. A document that only
+   * shares the body (a quotation, a credit note, an e-bill) lists the tenders it carries and nothing else; default true.
+   */
+  a4gst?: boolean;
+}
+
+export function saleSettlementRows(
+  h: any,
+  opts: SaleSettlementOptions = {},
+): Array<[string, string]> {
   const counter = String(h.AC_CODE ?? '').trim() === COUNTER_PARTY;
   // SalesBillA4Gst's @Cashamt (it subtracts ADV_AMT, unlike SalesBillHzGst's).
   const cash = counter
@@ -62,7 +73,8 @@ export function saleSettlementRows(h: any): Array<[string, string]> {
   const rows: Array<[string, string]> = sections
     .filter(([, , column]) => column !== 0)
     .map(([caption, value]) => [caption, money(value)]);
-  rows.push(['Bill Outstanding :', money(num(h.BILL_OS))]);
+  if (opts.a4gst !== false || num(h.BILL_OS) !== 0)
+    rows.push(['Bill Outstanding :', money(num(h.BILL_OS))]);
   return rows;
 }
 
@@ -79,10 +91,16 @@ export function saleBalanceMeta(h: any, balances?: SaleBalances): DocMeta[] {
 }
 
 /** The settlement table below the bill body: the tender rows, and "Ref By :" beside the Bill Outstanding row. */
-export function saleSettlementHtml(h: any, opts: { refBy?: string } = {}): string {
-  const rows = saleSettlementRows(h);
+export function saleSettlementHtml(
+  h: any,
+  opts: SaleSettlementOptions & { refBy?: string } = {},
+): string {
+  const rows = saleSettlementRows(h, opts);
+  if (!rows.length) return '';
   return (
-    `<div class="lower settle"><div style="flex:1;align-self:flex-end">Ref By : ${esc(opts.refBy ?? '')}</div>` +
+    `<div class="lower settle"><div style="flex:1;align-self:flex-end">${
+      opts.a4gst === false ? '' : `Ref By : ${esc(opts.refBy ?? '')}`
+    }</div>` +
     `<div class="tot"><table>` +
     rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td class="r">${esc(v)}</td></tr>`).join('') +
     `</table></div></div>`

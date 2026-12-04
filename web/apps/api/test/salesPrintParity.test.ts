@@ -210,6 +210,11 @@ describe('G106: the sale bill prints SalesBillA4Gst settlement rows and the open
   it('Bill Outstanding (Section34, no suppress condition) prints even at 0.00; the other rows do not', () => {
     const rows = saleSettlementRows({ AC_CODE: '100100', TOT_AMT: 1000 });
     expect(rows).toEqual([['Bill Outstanding :', '0.00']]);
+    // Outside the sale bill the row is listed only when it is not 0.
+    expect(saleSettlementRows({ AC_CODE: '100100' }, { a4gst: false })).toEqual([]);
+    expect(saleSettlementRows({ AC_CODE: '100100', BILL_OS: 5 }, { a4gst: false })).toEqual([
+      ['Bill Outstanding :', '5.00'],
+    ]);
   });
 
   it('the counter cash party 00045 shows the bill less advance, old gold, old silver and kasar as cash', () => {
@@ -244,10 +249,12 @@ describe('G106: the sale bill prints SalesBillA4Gst settlement rows and the open
       invoiceHtml(sale, [{ IT_CODE: 'RING', ITM_AMT: 50000, HSN_CODE: '7113' }], {
         company: CO,
         balances,
+        a4gstFooter: true,
       }),
       salesBillHtml(sale, [{ IT_CODE: 'RING', ITM_AMT: 50000, HSN_CODE: '7113' }], {
         company: CO,
         balances,
+        a4gstFooter: true,
       }),
     ]) {
       expect(html).toContain('<td>Bill Outstanding :</td><td class="r">5,000.00</td>');
@@ -258,6 +265,33 @@ describe('G106: the sale bill prints SalesBillA4Gst settlement rows and the open
       expect(header).toContain('<td class="k">Ledger Closing Bal :</td><td>6,000.00 Dr</td>');
       expect(html).not.toContain('<td>Ledger Opening Bal :</td>');
     }
+  });
+
+  it('only the sale bill carries the always-printed rows: a quotation, a credit note or an e-bill keeps its non-zero tenders', () => {
+    const header = {
+      VCH_NO: '00003',
+      CO_BOOK: 'QT',
+      AC_CODE: '100100',
+      NET_AMT: 1000,
+      TOT_AMT: 1030,
+    };
+    const lines = [{ IT_CODE: 'RING', ITM_AMT: 1000, HSN_CODE: '7113' }];
+    // The same body without the sale bill's footer: nothing under the totals when no tender is set.
+    const quotation = invoiceHtml(header, lines, { company: CO, title: 'Estimate / Quotation' });
+    expect(quotation).not.toContain('Bill Outstanding');
+    expect(quotation).not.toContain('Ref By');
+    expect(quotation).not.toContain('class="lower settle"');
+    // A tender such a document carries is still listed, and Bill Outstanding stays out at 0.
+    const credit = invoiceHtml({ ...header, CASH_AMT: 500 }, lines, {
+      company: CO,
+      title: 'Credit Note — Sales Return',
+    });
+    expect(credit).toContain('<td>Cash Amount :</td><td class="r">500.00</td>');
+    expect(credit).not.toContain('Bill Outstanding');
+    // The sale bill (SalesBillA4Gst footer) prints Bill Outstanding and Ref By at 0.00.
+    const bill = invoiceHtml(header, lines, { company: CO, a4gstFooter: true });
+    expect(bill).toContain('<td>Bill Outstanding :</td><td class="r">0.00</td>');
+    expect(bill).toContain('Ref By :');
   });
 
   it('the counter cash party 00045 prints no opening or closing balance (suppressed in the layout)', () => {

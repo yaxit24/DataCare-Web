@@ -79,6 +79,11 @@ export interface InvoiceCtx {
   title?: string;
   /** G106: the party's opening and closing balance (`OpAmt` / `ClAmt`). */
   balances?: SaleBalances;
+  /**
+   * The sale bill itself (SalesBillA4Gst footer: Bill Outstanding and "Ref By :" always). A quotation, a credit note
+   * or an e-bill built on the same body leaves it out and lists only the tenders it carries.
+   */
+  a4gstFooter?: boolean;
 }
 
 export function invoiceHtml(header: any, lines: any[], ctx: InvoiceCtx = {}): string {
@@ -114,7 +119,9 @@ export function invoiceHtml(header: any, lines: any[], ctx: InvoiceCtx = {}): st
       state: p.AC_STATE,
     },
     meta,
-    body: gstBillBody(h, lines, { sale: true }) + saleSettlementHtml(h),
+    body:
+      gstBillBody(h, lines, { sale: true }) +
+      saleSettlementHtml(h, { a4gst: ctx.a4gstFooter === true }),
     // B132: the SalesBillA4Gst page footer.
     footer: saleBillFooter(ctx.company, ctx.fallbackName),
   });

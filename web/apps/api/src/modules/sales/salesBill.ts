@@ -75,6 +75,8 @@ export interface SalesBillCtx {
   footerText?: string;
   /** WP-26: the party's opening/closing balance the desktop passes as OpAmt/ClAmt. */
   balances?: { opAmt: number; clAmt: number };
+  /** The SalesBillA4Gst footer (Bill Outstanding and "Ref By :" always); not for a quotation (book 099). */
+  a4gstFooter?: boolean;
 }
 
 export function salesBillHtml(header: any, lines: any[], ctx: SalesBillCtx = {}): string {
@@ -111,7 +113,9 @@ export function salesBillHtml(header: any, lines: any[], ctx: SalesBillCtx = {})
     },
     meta,
     // G106: the SalesBillA4Gst settlement rows below the totals.
-    body: gstBillBody(h, lines, { sale: true }) + saleSettlementHtml(h),
+    body:
+      gstBillBody(h, lines, { sale: true }) +
+      saleSettlementHtml(h, { a4gst: ctx.a4gstFooter === true }),
     // B132: the SalesBillA4Gst page footer unless the caller names its own wording.
     footer: ctx.footerText
       ? billFooter(ctx.company, ctx.fallbackName, ctx.footerText)

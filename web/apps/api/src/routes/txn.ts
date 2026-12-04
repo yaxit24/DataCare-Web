@@ -1467,6 +1467,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
       copy: copyLabel,
       title: choice.title,
       balances: data.balances,
+      a4gstFooter: choice.template !== 'quotation', // a quotation (book 099) has no tenders to settle
     });
     return sendVoucherDocument(reply, html, { format: q.format, filename: `sale-${scope.vchNo}` });
   });
@@ -2078,7 +2079,11 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
     if (!data) return reply.code(404).send({ error: 'invoice-not-found' });
     const copyLabel = standardDocumentCopy(q.copy, reply);
     if (copyLabel === null) return reply;
-    const html = invoiceHtml(data.header, data.lines, { ...data, copy: copyLabel });
+    const html = invoiceHtml(data.header, data.lines, {
+      ...data,
+      copy: copyLabel,
+      a4gstFooter: true, // the sale bill: SalesBillA4Gst's footer
+    });
     return sendVoucherDocument(reply, html, {
       format: q.format,
       filename: `invoice-${q.vchNo ?? ''}`,
