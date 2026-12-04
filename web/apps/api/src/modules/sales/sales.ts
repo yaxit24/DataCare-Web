@@ -1390,8 +1390,12 @@ async function writeSaleTx(
       BOOK_NAME: bookPolicy.bookName,
       SR_NO: li + 1,
       TAG_NO: c.in.tagNo ?? '',
+      // :15589, MSG column 52; a carried row keeps its own.
+      VCH_SRNO: num(issuedTags.get(li)?.VCH_SRNO ?? c.in.vchSrno ?? 0),
     };
-    idtl.push(...(stoneRowsFor(c.in.stones, row) as any[]));
+    // TR_SALE.cs:15561: a row with Pcs + Weight + NetAmt = 0 is not written (a blank row typed in the stone grid).
+    const kept = c.in.stones.filter((s) => num(s.IT_PCS) + num(s.IT_GWT) + num(s.IT_NET_AMT) !== 0);
+    idtl.push(...(stoneRowsFor(kept, row) as any[]));
   });
 
   // TR_SALE.cs:15636: a row is written only with a non-zero net or amount.

@@ -51,6 +51,8 @@ export interface SaleTagScanCells {
   designImageId?: string;
   /** Column 75, the Print Name box (tItDesc): the tag's ITM_REMARK, else the item name (TR_SALE.cs:12487-12500). */
   remark?: string;
+  /** U209: the tag's BAR_IDTL rows for the stone grid, in the SL_IDTL vocabulary (TR_SALE.cs:12683-12712). */
+  stones?: Record<string, unknown>[];
 }
 
 /** The Sale grid row cells a scan writes. */

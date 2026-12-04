@@ -904,4 +904,106 @@ const LINE = { itCode: 'GLD01', pcs: 1, grossWt: 10, netWt: 10, touch: 91.6, rat
       await exec(`UPDATE "CO_SET_NEW" SET "EMP_AS_USER"='N' WHERE tenant_id=$1`, tenantId);
     }
   });
+
+  it("U209: the tag scan carries the tag's stones; a stone grid the operator changed is saved as typed, its blank row dropped, ISR_NO 1..n with the tag serial (TR_SALE.cs:12683-12712, :15546-15600)", async () => {
+    await exec(
+      `INSERT INTO "ITEM_MAST"(tenant_id,"CO_CODE","IT_CODE","IT_NAME","IT_TYPE","GR_CODE") VALUES ($1,'01','DIA01','ROUND DIAMOND','D','E1')`,
+      tenantId,
+    );
+    await exec(
+      `INSERT INTO "BAR_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","VCH_DATE","TAG_NO","VCH_SRNO","IT_CODE",
+          "ITM_PCS","ITM_GWT","ITM_OTH_WT","ITM_NWT","ITM_TOUCH","APR_ISU","APP_TRFR")
+       VALUES ($1,'01','01',$2,'TOP','09401',1,$3::date,'STN000001',41,'GLD01',1,6.2,0.2,6,91.6,'N','N')`,
+      tenantId,
+      YEAR,
+      DAY,
+    );
+    await exec(
+      `INSERT INTO "MAIN_STOCK"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","ISR_NO","VCH_DATE","IT_CODE","TAG_NO",
+          "VCH_SRNO","TR_TYPE","ITM_SIGN","ITM_QTY","ITM_PCS","ITM_GWT","ITM_NWT")
+       VALUES ($1,'01','01',$2,'TOP','09401',1,1,$3::date,'GLD01','STN000001',41,'P','+',1,1,6.2,6)`,
+      tenantId,
+      YEAR,
+      DAY,
+    );
+    await exec(
+      `INSERT INTO "BAR_IDTL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","ISR_NO","VCH_DATE","TAG_NO","VCH_SRNO",
+          "IT_CODE","IT_TYPE","IT_PCS","IT_GWT","KR_WT","IT_CON_PRC","IT_CON_WT","IT_RATE_TYPE","IT_RATE","IT_AMT","IT_NET_AMT")
+       VALUES ($1,'01','01',$2,'TOP','09401',1,1,$3::date,'STN000001',41,'DIA01','D',2,1,1,0.2,0.2,'',4000,4000,4000)`,
+      tenantId,
+      YEAR,
+      DAY,
+    );
+    const answer = await call('GET', `/sales/tag-scan?tagNo=STN000001&vchSrno=41&vchDate=${DAY}`);
+    expect(answer.statusCode, answer.body).toBe(200);
+    const scan = answer.json();
+    // :12683-12712: SELECT A.*,B.IT_NAME FROM BAR_IDTL for the tag and its serial.
+    expect(scan.stones).toEqual([
+      expect.objectContaining({
+        IT_CODE: 'DIA01',
+        IT_NAME: 'ROUND DIAMOND',
+        IT_TYPE: 'D',
+        IT_PCS: 2,
+        IT_GWT: 1,
+        IT_CON_PRC: 0.2,
+        IT_CON_WT: 0.2,
+        IT_RATE: 4000,
+        IT_AMT: 4000,
+        IT_NET_AMT: 4000,
+      }),
+    ]);
+    // The screen's request after the operator changed the rate to 4500 and left a blank row (lib/saleStones.ts
+    // saleStonesForSave keeps the blank row out; the writer drops it too, :15561).
+    const vchNo = await savedSale({
+      lines: [
+        {
+          itCode: 'GLD01',
+          tagNo: 'STN000001',
+          vchSrno: 41,
+          pcs: 1,
+          grossWt: 6.2,
+          lessWt: 0.2,
+          netWt: 6,
+          touch: 91.6,
+          rate: 6000,
+          stones: [
+            {
+              IT_CODE: 'DIA01',
+              IT_TYPE: 'D',
+              IT_PCS: 2,
+              IT_GWT: 1,
+              KR_WT: 1,
+              IT_CON_PRC: 0.2,
+              IT_CON_WT: 0.2,
+              IT_RATE_TYPE: '',
+              IT_RATE: 4500,
+              IT_AMT: 4500,
+              IT_NET_AMT: 4500,
+              ISR_NO: 1,
+            },
+            { IT_CODE: 'DIA01', IT_PCS: 0, IT_GWT: 0, IT_NET_AMT: 0, ISR_NO: 2 },
+          ],
+        },
+      ],
+    });
+    const idtl = await rows(
+      `SELECT "SR_NO"::int sr,"ISR_NO"::int isr,"TAG_NO" tag,"VCH_SRNO"::int serial,"IT_CODE" it,"IT_PCS"::float pcs,
+              "IT_GWT"::float gwt,"IT_RATE"::float rate,"IT_NET_AMT"::float net
+         FROM "SL_IDTL" WHERE tenant_id=$1 AND "CO_BOOK"='SL' AND "VCH_NO"=$2 ORDER BY "ISR_NO"`,
+      vchNo,
+    );
+    expect(idtl).toEqual([
+      {
+        sr: 1,
+        isr: 1,
+        tag: 'STN000001',
+        serial: 41,
+        it: 'DIA01',
+        pcs: 2,
+        gwt: 1,
+        rate: 4500,
+        net: 4500,
+      },
+    ]);
+  });
 });

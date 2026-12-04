@@ -16,6 +16,7 @@ export function SaleSettlementAmount({
   account,
   onAccount,
   accountLabel,
+  locked = false,
 }: {
   label: string;
   kind: 'card' | 'cheque';
@@ -24,6 +25,8 @@ export function SaleSettlementAmount({
   account: string;
   onAccount: (code: string) => void;
   accountLabel: string;
+  /** G205: ESTMATE_BANK_LOCK on a book that is not a tax invoice makes the amount read-only (TR_SALE.cs:18187-18194). */
+  locked?: boolean;
 }) {
   const [name, setName] = useState('');
   const wrap = useRef<HTMLDivElement>(null);
@@ -34,6 +37,8 @@ export function SaleSettlementAmount({
         <input
           aria-label={label}
           value={amount}
+          readOnly={locked}
+          aria-readonly={locked || undefined}
           onChange={(e) => onAmount(e.target.value)}
           onKeyDown={(e) => {
             if (e.key !== 'Enter' || Number(amount || 0) === 0) return;

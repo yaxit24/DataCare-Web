@@ -56,6 +56,12 @@ export function salesInvoiceWpT3Cases(h) {
           expected,
         );
         const shown = await box.getAttribute('placeholder');
+        // B38 (Win(2) 2 Dec): the number is the box's value, not only its grey placeholder (tVchNo.Text, :14197-14208).
+        await page.waitForFunction(
+          (want) => document.querySelector('input[aria-label="Voucher No"]')?.value === want,
+          expected,
+        );
+        const value = await box.inputValue();
         const chrome = await page.locator('input[data-vch-no]').inputValue();
         await h.pickParty(page, PARTIES.local.code);
         await h.fillLine(page, 0, h.LINE_A);
@@ -63,8 +69,14 @@ export function salesInvoiceWpT3Cases(h) {
         assert.equal(saved.status(), 201, await saved.text());
         const vchNo = String((await saved.json()).vchNo).padStart(5, '0');
         assert.equal(vchNo, expected);
-        await page.getByRole('button', { name: 'New', exact: true }).click();
         const after = String(Number(expected) + 1).padStart(5, '0');
+        // B122: the save clears the form and Voucher No holds the next number at once, without New (:16263-16264).
+        await page.waitForFunction(
+          (want) => document.querySelector('input[aria-label="Voucher No"]')?.value === want,
+          after,
+        );
+        const afterSave = await box.inputValue();
+        await page.getByRole('button', { name: 'New', exact: true }).click();
         await page.waitForFunction(
           (want) =>
             document
@@ -73,7 +85,7 @@ export function salesInvoiceWpT3Cases(h) {
           after,
         );
         return {
-          observation: `placeholder ${shown}, Vch No ${chrome}; saved ${vchNo}; then ${after}`,
+          observation: `placeholder ${shown}, value ${value}, Vch No ${chrome}; saved ${vchNo}; after the save ${afterSave}; then ${after}`,
           expected: { before: expected, after },
           database: { saved: vchNo },
           downstream: { nextShown: after },
@@ -332,7 +344,12 @@ export function salesInvoiceWpT3Cases(h) {
         });
         await page.getByLabel('LType line 2', { exact: true }).selectOption('K');
         await page.getByLabel('LbrAmt line 2', { exact: true }).fill('1250');
-        const headers = await page.locator('table.grid thead th').count();
+        // The item grid's own header row (the stone grid under it is a table of its own, U209).
+        const headers = await page
+          .getByTestId('sales-items-grid')
+          .locator('xpath=..')
+          .locator('thead th')
+          .count();
         const cells = await page
           .locator('[data-testid="sales-items-grid"] tr')
           .first()
@@ -534,7 +551,7 @@ export function salesInvoiceWpT3Cases(h) {
       'wp-t3.item-row-enter-order',
       'T17',
       'read-only',
-      'U209, TR_SALE.cs:11896-13173 (TEXT_ENTRY_KeyDown): a tag-less line walks Tag, Item, Design, Size, Pcs, Gross, Ls Wt, Net Wt, Rate, L Type, Lbr Rate, Lbr Amt, Oth Amt, then the next row; leaving Gross / Ls Wt sets Net Wt = Gross - Ls Wt (:10440, :10482); the headers read in that order',
+      'U209, TR_SALE.cs:11896-13173 (TEXT_ENTRY_KeyDown): a tag-less line walks Tag, Item, the Print Name box (:12968, :19656-19665), Design, Size, HuId, Pcs, Gross, the stone grid (:13104-13112; a blank ItCode Enter returns to Net Wt, :8243-8251), Net Wt, Rate, L Type, Lbr Rate, Lbr Amt, Oth Amt, then the next row; an Ls Wt edit sets Net Wt = Gross - Ls Wt (:10440, :10482); the headers read in that order',
       async (ctx) => {
         const { page } = await ctx.session();
         await page.setViewportSize({ width: 1366, height: 768 });
@@ -562,12 +579,17 @@ export function salesInvoiceWpT3Cases(h) {
           .first()
           .waitFor();
         await step();
+        await step(); // Print Name
         await step(); // Design
         await step(); // Size
+        await step(); // HuId
         await step('1'); // Pcs
-        await step('10'); // Gross
-        await step('0.5'); // Ls Wt
+        await step('10'); // Gross -> the stone grid
+        await step(); // blank stone ItCode -> Net Wt
+        // Ls Wt is off the Enter path (Gross Enter opens the stone grid); a typed Ls Wt still derives Net Wt.
+        await page.getByLabel('Ls Wt line 1', { exact: true }).fill('0.5');
         const net = await page.getByLabel('Net Wt line 1', { exact: true }).inputValue();
+        await page.getByLabel('Net Wt line 1', { exact: true }).focus();
         await step(); // Net Wt
         await step('6000'); // Rate
         await step(); // LType
@@ -577,11 +599,13 @@ export function salesInvoiceWpT3Cases(h) {
         const want = [
           'Tag line 1',
           'Item line 1',
+          'Print Name',
           'Design line 1',
           'Size line 1',
+          'HuId line 1',
           'Pcs line 1',
           'Gross line 1',
-          'Ls Wt line 1',
+          'Stone ItCode 1',
           'Net Wt line 1',
           'Rate line 1',
           'LType line 1',
@@ -597,11 +621,12 @@ export function salesInvoiceWpT3Cases(h) {
           .locator('xpath=..')
           .locator('thead th')
           .allInnerTexts();
-        assert.deepEqual(headers.slice(0, 16), [
+        assert.deepEqual(headers.slice(0, 17), [
           'Tag',
           'Item',
           'Design',
           'Size',
+          'HuId',
           'Pcs',
           'Gross',
           'Ls Wt',
