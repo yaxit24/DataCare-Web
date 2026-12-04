@@ -110,9 +110,12 @@ export const screenCases = [
           await alert.waitFor({ state: 'detached' });
           assert.equal(asked, 2, 'the retry asked again');
           await page.waitForFunction(() => document.querySelector('#al-from')?.value);
+          // The defaults are in, so the screen fills the Account Summary itself (G203): one report request, no Run.
+          await page.getByTestId('ledger-summary-grid').waitFor();
           assert.equal(await button(page, 'Run').isDisabled(), false);
+          assert.equal(reports, 1, 'the summary runs once, after the retry, without pressing Run');
           await runSummary(page);
-          assert.equal(reports, 1, 'the report runs once, after the retry');
+          assert.equal(reports, 2, 'Run runs it again');
         } finally {
           await page.unroute('**/api/reports/account-ledger/defaults');
         }
@@ -120,6 +123,168 @@ export const screenCases = [
           observation:
             'a refused defaults load shows an alert and Retry; Run stays off until it succeeds',
           expected: { asked: 2, reportsBeforeRetry: 0 },
+        };
+      }),
+  ),
+  C(
+    'entry.summary-opens-ready-with-search',
+    'T01',
+    'read-only',
+    'RP_LEDR.cs:6381-6401 RP_LEDR_Activated runs AcSumm() whenever the form shows the summary, and :4597 CurActCtrl = tSearch puts the cursor in the search box; :5682-5778 tSearch_TextChanged narrows the grid by name while typing (the totals strip stays global); :6076-6093 Down moves into the grid; :8216 DGV_KeyDown Enter opens the account (G203)',
+    async (ctx) =>
+      withCase(ctx, async () => {
+        await seedAlpha(ctx);
+        await seedAccount(ctx, 'Z200', 'ZZ BRAVO', { mobile: '9811100002' });
+        await seedLeg(ctx, 'Z200', { vchNo: 'Z0050', date: '2024-04-02', cr: 25 });
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        // The report requests are watched from before the page loads: nothing presses Run in this case.
+        const requests = [];
+        page.on('request', (r) => {
+          const url = new URL(r.url());
+          if (url.pathname === '/api/reports/account-ledger') requests.push(url);
+        });
+        const before = businessToday();
+        await page.goto(ROUTE);
+        await page.getByRole('heading', { name: 'Ledger Report', exact: true }).waitFor();
+        const grid = page.getByTestId('ledger-summary-grid');
+        const search = page.getByLabel('Search', { exact: true });
+        // 1. The Account Summary is there without Run, and it is the only report request so far.
+        await grid.waitFor();
+        assert.equal(requests.length, 1, 'one report request, made by the screen itself');
+        assert.equal(requests[0].searchParams.get('view'), 'summary');
+        const nameCells = async () =>
+          (await grid.locator('tbody tr td:nth-child(2)').allInnerTexts()).map((t) => t.trim());
+        const all = await nameCells();
+        assert.ok(all.includes('ZZ ALPHA') && all.includes('ZZ BRAVO'), `both accounts: ${all}`);
+        // 2. The cursor starts in the Search box, the first control in tab order, and it fits 1366x768.
+        assert.equal(await page.evaluate(() => document.activeElement?.id), 'al-search');
+        const firstControl = await page.evaluate(
+          () =>
+            [...document.querySelectorAll('main input, main select, main button')].find(
+              (el) => !el.disabled && el.offsetParent !== null,
+            )?.id,
+        );
+        assert.equal(firstControl, 'al-search', 'the Search box is first in tab order');
+        const box = await search.boundingBox();
+        assert.ok(
+          box && box.x >= 0 && box.y >= 0 && box.x + box.width <= 1366 && box.y + box.height <= 768,
+        );
+        // 3. Typing narrows the rows while the totals stay those of every account (the strip does not change).
+        const footer = async () =>
+          (await grid.locator('tfoot tr').first().locator('td').allInnerTexts()).map((t) =>
+            t.trim(),
+          );
+        const totals = await footer();
+        const srOfAlpha = (
+          await grid.locator('tbody tr', { hasText: 'ZZ ALPHA' }).locator('td').first().innerText()
+        ).trim();
+        await page.keyboard.type('zz al');
+        await page.waitForFunction(
+          () =>
+            document.querySelectorAll('[data-testid="ledger-summary-grid"] tbody tr').length === 1,
+        );
+        assert.deepEqual(await nameCells(), ['ZZ ALPHA']);
+        assert.equal(
+          (await grid.locator('tbody tr td').first().innerText()).trim(),
+          srOfAlpha,
+          'the row keeps its Sr number',
+        );
+        assert.deepEqual(await footer(), totals, 'the totals stay global');
+        assert.equal(requests.length, 1, 'typing makes no request');
+        // A mobile number is searched from its first digit; a name that is not a prefix finds nothing.
+        await search.fill('98111');
+        assert.deepEqual(await nameCells(), ['ZZ BRAVO']);
+        await search.fill('BRAVO');
+        await page.waitForFunction(
+          () =>
+            !document.querySelector('[data-testid="ledger-summary-grid"] tbody tr[data-account]'),
+        );
+        await search.fill('');
+        assert.deepEqual(await nameCells(), all, 'an empty box shows every account again');
+        // 4. Down moves into the grid, Enter opens the account: Ledger Detail with From = the year opening, To = today.
+        await search.fill('ZZ AL');
+        await page.keyboard.press('ArrowDown');
+        assert.equal(
+          await page.evaluate(
+            () => document.activeElement?.closest('tr')?.getAttribute('data-account') ?? null,
+          ),
+          'Z100',
+          'Down puts the cursor on the first row',
+        );
+        const { opening } = await sessionYearOpening(ctx, page);
+        await page.keyboard.press('Enter');
+        await page.waitForFunction(() => document.querySelector('#al-view')?.value === 'detail');
+        await page.getByTestId('ledger-detail-grid').waitFor();
+        const detail = requests.at(-1);
+        assert.equal(detail.searchParams.get('view'), 'detail');
+        assert.equal(detail.searchParams.get('acCode'), 'Z100');
+        assert.equal(detail.searchParams.get('fromDate'), opening);
+        assert.ok(
+          [before, businessToday()].includes(detail.searchParams.get('toDate')),
+          `To is today: ${detail.searchParams.get('toDate')}`,
+        );
+        assert.equal(await page.locator('#al-from').inputValue(), opening);
+        assert.match(await page.locator('.panel strong').first().innerText(), /ZZ ALPHA/);
+        // 5. Esc brings the summary back with the cursor in the Search box, ready for the next name.
+        await page.getByRole('heading', { name: 'Ledger Report', exact: true }).click();
+        await page.keyboard.press('Escape');
+        await grid.waitFor();
+        await page.waitForFunction(() => document.activeElement?.id === 'al-search');
+        assert.equal(await search.inputValue(), 'ZZ AL', 'the typed text is still in the box');
+        assert.deepEqual(await nameCells(), ['ZZ ALPHA'], 'and the grid is still narrowed by it');
+        return {
+          observation: `the summary opened by itself (${all.length} accounts), the cursor in Search; "zz al" left ZZ ALPHA (Sr ${srOfAlpha}); Down, Enter opened its detail from ${opening}`,
+          expected: { requestsBeforeTyping: 1, focus: 'al-search', from: opening },
+        };
+      }),
+  ),
+  C(
+    'entry.cancel-returns-to-ready-summary',
+    'T01',
+    'read-only',
+    'RP_LEDR.cs:4601-4650 CLEAR_DATA (Cancel): the search boxes and dates are cleared, the account summary is filled again (AcSumm) and the cursor goes back to tSearch (G203)',
+    async (ctx) =>
+      withCase(ctx, async () => {
+        await seedAlpha(ctx);
+        // A second account with a balance, so that "the whole summary" is more than the one the search left.
+        await seedAccount(ctx, 'Z200', 'ZZ BRAVO', { mobile: '9811100002' });
+        await seedLeg(ctx, 'Z200', { vchNo: 'Z0050', date: '2024-04-02', cr: 25 });
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await openScreen(page);
+        const { opening } = await sessionYearOpening(ctx, page);
+        const grid = page.getByTestId('ledger-summary-grid');
+        const requests = [];
+        page.on('request', (r) => {
+          const url = new URL(r.url());
+          if (url.pathname === '/api/reports/account-ledger') requests.push(url);
+        });
+        // Narrow the summary, drill into an account and change the dates; then Cancel.
+        await page.getByLabel('Search', { exact: true }).fill('ZZ AL');
+        await page.keyboard.press('ArrowDown');
+        await page.keyboard.press('Enter');
+        await page.getByTestId('ledger-detail-grid').waitFor();
+        await setDates(page, FROM_2024, TO_2024);
+        await button(page, 'Cancel').click();
+        await grid.waitFor();
+        await page.waitForFunction((o) => document.querySelector('#al-from')?.value === o, opening);
+        assert.equal(await page.locator('#al-view').inputValue(), 'summary');
+        assert.equal(await page.getByLabel('Search', { exact: true }).inputValue(), '');
+        const names = (await grid.locator('tbody tr td:nth-child(2)').allInnerTexts()).map((t) =>
+          t.trim(),
+        );
+        assert.ok(names.includes('ZZ ALPHA') && names.length > 1, 'the whole summary is back');
+        assert.equal(await page.evaluate(() => document.activeElement?.id), 'al-search');
+        assert.equal(
+          requests.at(-1).searchParams.get('view'),
+          'summary',
+          'Cancel filled the summary again',
+        );
+        return {
+          observation:
+            'Cancel cleared the search and the dates, showed the whole summary and put the cursor in Search',
+          expected: { view: 'summary', search: '', from: opening },
         };
       }),
   ),
@@ -197,10 +362,12 @@ export const screenCases = [
         const { page } = await ctx.session();
         for (const view of ['detail', 'voucher-summary']) {
           await openDrill(page, view, 'Z700');
+          // The Voucher Summary hides the Party Name column (U234), so every cell after Date sits one place earlier.
+          const shift = view === 'voucher-summary' ? 1 : 0;
           const op = await rowCells(page, 0);
           assert.equal(op[1], 'Op Balance', `${view}: opening row`);
-          assert.equal(op[5], '1,234.00', `${view}: opening Cr`);
-          assert.equal(op[9], '8.370', `${view}: opening gold Cr`);
+          assert.equal(op[5 - shift], '1,234.00', `${view}: opening Cr`);
+          assert.equal(op[9 - shift], '8.370', `${view}: opening gold Cr`);
           const foot = await footCells(page);
           assert.equal(foot[1], '3,199.50', `${view}: footer Cr Amt`);
           assert.equal(foot[3], '3,199.50', `${view}: footer balance`);
@@ -297,18 +464,96 @@ export const screenCases = [
         assert.equal(await page.locator('[data-testid="ledger-detail-grid"] tbody tr').count(), 2);
         const first = await rowCells(page, 0);
         const second = await rowCells(page, 1);
-        // VchNo, Dr Amt and Remark of each row: two vouchers, never one merged row with the later year's remark.
+        // Vch No, Dr Amt and Remark of each row: two vouchers, never one merged row with the later year's remark. The
+        // Voucher Summary has no Party Name column (U234): Sr, Book, Vch No, Date, Cr Amt, Dr Amt, ..., Remark.
         assert.deepEqual(
-          [first[2], first[6], first[17]],
+          [first[2], first[5], first[16]],
           ['Z0099', '10.00', 'ZZ note of the previous year'],
         );
         assert.deepEqual(
-          [second[2], second[6], second[17]],
+          [second[2], second[5], second[16]],
           ['Z0099', '20.00', 'ZZ note of this year'],
         );
         return {
           observation: 'two years of SL/Z0099 are two rows, each with the remark of its own year',
           expected: { rows: 2, remarks: ['previous year', 'this year'] },
+        };
+      }),
+  ),
+  C(
+    'drill.voucher-summary-hides-party-name',
+    'T05',
+    'read-only',
+    'RP_LEDR.cs:7759-7760 {{((DataGridView)DGV_VCH).Columns.Add("", "Party Name");}} then {{Columns[5].Visible = false;}}: the Voucher Summary shows no Party Name column, while Ledger Detail keeps it, width 200 (:6932-6933) (U234)',
+    async (ctx) =>
+      withCase(ctx, async () => {
+        await seedAlpha(ctx);
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const grid = page.getByTestId('ledger-detail-grid');
+        const heads = async () =>
+          (await grid.locator('thead th').allInnerTexts()).map((t) => t.trim());
+        // Ledger Detail: Sr, Book, Vch No, Date, Party Name, Cr Amt, Dr Amt, Bal Amt, Cr/Dr, gold, silver, Remark.
+        await openDrill(page, 'detail', 'Z100');
+        const detail = await heads();
+        assert.deepEqual(detail.slice(0, 9), [
+          'Sr',
+          'Book',
+          'Vch No',
+          'Date',
+          'Party Name',
+          'Cr Amt',
+          'Dr Amt',
+          'Bal Amt',
+          'Cr/Dr',
+        ]);
+        // Voucher Summary of the same account (with an Op Balance row: Z100 is Dr 40.00 before 03/04/2024).
+        await openDrill(page, 'voucher-summary', 'Z100', '2024-04-03', TO_2024);
+        const summary = await heads();
+        assert.deepEqual(summary.slice(0, 8), [
+          'Sr',
+          'Book',
+          'Vch No',
+          'Date',
+          'Cr Amt',
+          'Dr Amt',
+          'Bal Amt',
+          'Cr/Dr',
+        ]);
+        assert.ok(!summary.includes('Party Name'), `no Party Name column: ${summary}`);
+        assert.equal(summary.at(-1), 'Remark');
+        assert.equal(summary.length, detail.length - 1, 'the Voucher Summary has one column fewer');
+        // Every body row has one cell per heading, the Op Balance row included: Sr, Book, Vch No, Date, Cr, Dr, Bal, Cr/Dr.
+        for (const n of [0, 1, 2]) assert.equal((await rowCells(page, n)).length, summary.length);
+        assert.deepEqual((await rowCells(page, 0)).slice(0, 8), [
+          '1',
+          'Op Balance',
+          '',
+          '',
+          '',
+          '40.00',
+          '40.00',
+          'Dr',
+        ]);
+        // The footer is as wide as the heading: the Cr Amt total sits under the Cr Amt heading, not a column to its right.
+        const crHead = await grid.locator('thead th', { hasText: /^Cr Amt$/ }).boundingBox();
+        const crTotal = await grid.locator('tfoot td').nth(1).boundingBox();
+        assert.ok(
+          crHead && crTotal && Math.abs(crHead.x - crTotal.x) < 2,
+          `the Cr Amt total is under its heading: ${JSON.stringify([crHead, crTotal])}`,
+        );
+        // The same view with nothing to list (and nothing before it) still spans the columns it has.
+        await setDates(page, '2000-01-01', '2000-01-31');
+        await button(page, 'Run').click();
+        const empty = grid.locator('tbody td.muted');
+        await empty.waitFor();
+        assert.equal(await empty.getAttribute('colspan'), String(summary.length));
+        // Ledger Detail still has the column afterwards.
+        await openDrill(page, 'detail', 'Z100');
+        assert.ok((await heads()).includes('Party Name'), 'Ledger Detail keeps Party Name');
+        return {
+          observation: `Voucher Summary heads: ${summary.slice(0, 8).join(' | ')} ...; Ledger Detail keeps Party Name`,
+          expected: { summaryColumns: summary.length, detailColumns: detail.length },
         };
       }),
   ),

@@ -1,11 +1,12 @@
 'use client';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, type KeyboardEvent as ReactKeyEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyEvent } from 'react';
 import { useEditionCode } from '../../../../components/BusinessScope';
 import { LookupPicker } from '../../../../components/LookupPicker';
 import { useAccountLedger, type FinePrintKind } from './useAccountLedger';
 import { AccountLedgerGrid } from './AccountLedgerGrid';
-import type { AccountLedgerView, DetailRow } from './types';
+import { filterSummaryRows } from './ledgerSearch';
+import type { AccountLedgerView, DetailRow, SummaryRow } from './types';
 
 /**
  * Account Ledger report — the desktop RP_LEDR screen (Lite "Ledger Report" menu). A dedicated static route
@@ -75,6 +76,37 @@ export default function AccountLedgerPage() {
   const silverCompany = defaults?.metalType === 'S';
   const hideGold = silverCompany && !filters.goldCol;
 
+  // The Search box (tSearch, RP_LEDR.cs:5682-5778) holds the cursor whenever the summary has just been shown: on
+  // open (:4597 CurActCtrl = tSearch), after Cancel and after Esc from a drill-down (G203).
+  const [search, setSearch] = useState('');
+  const searchRef = useRef<HTMLInputElement>(null);
+  const focusSearch = useRef(true);
+  useEffect(() => {
+    if (focusSearch.current && result?.view === 'summary') {
+      focusSearch.current = false;
+      searchRef.current?.focus();
+    }
+  }, [result]);
+  const summaryRows =
+    result?.view === 'summary' ? filterSummaryRows(result.rows as SummaryRow[], search) : [];
+  const onSearchKey = (e: ReactKeyEvent<HTMLInputElement>) => {
+    if (e.key === 'ArrowDown') {
+      // :6076-6093: Down moves from the box into the grid.
+      const row = document.querySelector<HTMLElement>(
+        '[data-testid="ledger-summary-grid"] tbody tr[data-account]',
+      );
+      if (row) {
+        e.preventDefault();
+        row.focus();
+      }
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      // Enter opens the account the cursor would land on: the first row of the narrowed grid.
+      if (summaryRows[0]) void l.openVoucherDetail(summaryRows[0].acCode);
+      else void l.run();
+    }
+  };
+
   // Esc (desktop RP_LEDR.cs:5998-6095): from a drill-down return to the account summary; from the summary
   // leave the screen. A document listener so it works regardless of which control holds focus, matching the
   // desktop form-level key handler. A ref keeps the latest result/run without re-binding the listener.
@@ -97,6 +129,7 @@ export default function AccountLedgerPage() {
       const { result: r, run, back } = escState.current;
       if (r && (r.view === 'detail' || r.view === 'voucher-summary')) {
         e.preventDefault();
+        focusSearch.current = true;
         void run({ view: 'summary', acCode: '' });
       } else {
         back();
@@ -167,6 +200,24 @@ export default function AccountLedgerPage() {
     <div>
       <h1>Ledger Report</h1>
       <div className="panel" style={{ padding: 12, marginBottom: 8 }}>
+        {filters.view === 'summary' && (
+          <div className="row" style={{ gap: 8 }}>
+            <div className="field" style={{ ...tight, flex: '0 0 auto' }}>
+              <label htmlFor="al-search">Search</label>
+              <input
+                id="al-search"
+                ref={searchRef}
+                type="text"
+                autoComplete="off"
+                placeholder="Name or mobile"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                onKeyDown={onSearchKey}
+                style={{ width: 220 }}
+              />
+            </div>
+          </div>
+        )}
         <div className="row" style={{ gap: 8 }}>
           <div className="field" style={tight}>
             <label htmlFor="al-view">Report</label>
@@ -238,7 +289,16 @@ export default function AccountLedgerPage() {
             </button>
           </div>
           <div className="field" style={{ ...tight, alignSelf: 'end', flex: '0 0 auto' }}>
-            <button type="button" className="ghost" onClick={l.cancel}>
+            <button
+              type="button"
+              className="ghost"
+              onClick={() => {
+                // CLEAR_DATA (RP_LEDR.cs:4601-4650): the search is cleared and the cursor goes back to it.
+                setSearch('');
+                focusSearch.current = true;
+                l.cancel();
+              }}
+            >
               Cancel
             </button>
           </div>
@@ -430,6 +490,7 @@ export default function AccountLedgerPage() {
         <div className="panel" style={{ overflow: 'auto', padding: 10 }}>
           <AccountLedgerGrid
             result={result}
+            search={search}
             hideGold={inDrill && hideGold}
             onOpenAccount={(ac) => void l.openVoucherDetail(ac)}
             onZoom={(row) => void zoom(row)}

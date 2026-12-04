@@ -1,5 +1,6 @@
 'use client';
 import { formatDesktopDate } from '@datacare/core';
+import { filterSummaryRows } from './ledgerSearch';
 import type { AccountLedgerResult, AgeingRow, DetailRow, SummaryRow } from './types';
 
 /** en-IN money (2dp) and weight (3dp) formatting; blank for zero so the grid reads like the desktop. */
@@ -18,8 +19,11 @@ export function AccountLedgerGrid({
   hideGold,
   onOpenAccount,
   onZoom,
+  search = '',
 }: {
   result: AccountLedgerResult;
+  /** The text of the Search box: it narrows the summary rows, not their totals (G203). */
+  search?: string;
   /** A silver company's drill-downs keep the gold columns hidden until "Gold Col Show" is ticked. */
   hideGold: boolean;
   onOpenAccount: (acCode: string) => void;
@@ -27,7 +31,7 @@ export function AccountLedgerGrid({
   onZoom: (row: DetailRow) => void;
 }) {
   if (result.view === 'summary')
-    return <SummaryGrid result={result} onOpenAccount={onOpenAccount} />;
+    return <SummaryGrid result={result} onOpenAccount={onOpenAccount} search={search} />;
   if (result.view === 'ageing') return <AgeingGrid result={result} />;
   return <DetailGrid result={result} hideGold={hideGold} onZoom={onZoom} />;
 }
@@ -35,14 +39,17 @@ export function AccountLedgerGrid({
 function SummaryGrid({
   result,
   onOpenAccount,
+  search,
 }: {
   result: AccountLedgerResult;
   onOpenAccount: (acCode: string) => void;
+  search: string;
 }) {
-  const rows = result.rows as SummaryRow[];
+  const all = result.rows as SummaryRow[];
+  const rows = filterSummaryRows(all, search);
   const tot = result.totals;
   return (
-    <table className="grid">
+    <table className="grid" data-testid="ledger-summary-grid">
       <thead>
         <tr>
           <th>Sr</th>
@@ -60,6 +67,7 @@ function SummaryGrid({
         {rows.map((r) => (
           <tr
             key={r.acCode}
+            data-account={r.acCode}
             tabIndex={0}
             style={{ cursor: 'pointer' }}
             onDoubleClick={() => onOpenAccount(r.acCode)}
@@ -86,7 +94,7 @@ function SummaryGrid({
           </tr>
         )}
       </tbody>
-      {rows.length > 0 && (
+      {all.length > 0 && (
         <tfoot>
           <tr className="totals">
             <td colSpan={3}>Total</td>
@@ -115,6 +123,8 @@ function DetailGrid({
   const rows = result.rows as DetailRow[];
   const tot = result.totals;
   const gold = !hideGold;
+  // DGV_VCH_FILL adds "Party Name" and hides it (RP_LEDR.cs:7759-7760); Ledger Detail shows it (:6932).
+  const showParty = result.view !== 'voucher-summary';
   // The columns of DGV_DETL / DGV_VCH (RP_LEDR.cs:6934-7000, :7741-7830): after each Bal column its Cr/Dr label.
   return (
     <table className="grid" data-testid="ledger-detail-grid">
@@ -124,7 +134,7 @@ function DetailGrid({
           <th>Book</th>
           <th>Vch No</th>
           <th>Date</th>
-          <th>Party Name</th>
+          {showParty && <th>Party Name</th>}
           <th className="num">Cr Amt</th>
           <th className="num">Dr Amt</th>
           <th className="num">Bal Amt</th>
@@ -164,7 +174,7 @@ function DetailGrid({
             <td>{r.bookName ?? r.book ?? ''}</td>
             <td>{r.vchNo ?? ''}</td>
             <td>{r.date ? formatDesktopDate(r.date) : ''}</td>
-            <td>{r.party ?? ''}</td>
+            {showParty && <td>{r.party ?? ''}</td>}
             <td className="num">{money(r.crAmt)}</td>
             <td className="num">{money(r.drAmt)}</td>
             <td className="num">{money(Math.abs(r.balAmt))}</td>
@@ -186,7 +196,7 @@ function DetailGrid({
         ))}
         {rows.length === 0 && (
           <tr>
-            <td colSpan={gold ? 18 : 14} className="muted">
+            <td colSpan={(gold ? 18 : 14) - (showParty ? 0 : 1)} className="muted">
               No ledger entries for the selected filters.
             </td>
           </tr>
@@ -195,7 +205,7 @@ function DetailGrid({
       {rows.length > 0 && (
         <tfoot>
           <tr className="totals">
-            <td colSpan={5}>Total</td>
+            <td colSpan={showParty ? 5 : 4}>Total</td>
             <td className="num">{money(t('crAmt', tot))}</td>
             <td className="num">{money(t('drAmt', tot))}</td>
             <td className="num">{money(t('balAmt', tot))}</td>

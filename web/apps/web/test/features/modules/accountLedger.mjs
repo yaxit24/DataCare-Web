@@ -143,8 +143,10 @@ export const accountLedger = {
           // From opens on the year opening (U07); the legs are dated April 2024, so the period is typed.
           await setDates(page, FROM_2024, TO_2024);
           await button(page, 'Run').click();
-          await page.locator('table.grid tbody tr').first().waitFor();
-          const count = await page.locator('table.grid tbody tr').count();
+          // The screen opens on the Account Summary (G203), so the detail is waited for by its own grid.
+          const grid = page.getByTestId('ledger-detail-grid');
+          await grid.locator('tbody tr').first().waitFor();
+          const count = await grid.locator('tbody tr').count();
           assert.ok(count >= 5, `detail shows the legs (got ${count})`);
           return { observation: `detail drill shows ${count} rows`, expected: { atLeast: 5 } };
         }),
