@@ -208,7 +208,7 @@ export const huidResidualCases = [
   ),
   C(
     'output.pcs-qty-whole-numbers',
-    'U236',
+    'T16',
     'RP_HUID.cs:2068-2078 Summary.Add(Qty/Pcs, "{0}"): Pcs 1 and the footer a whole number, not 1.000',
     async (ctx) => {
       const { page } = await ctx.session();
@@ -231,17 +231,25 @@ export const huidResidualCases = [
           total: text(document.querySelector('[data-testid="huid-totals"] [data-col="pcs"]')),
           totalQty: text(document.querySelector('[data-testid="huid-totals"] [data-col="qty"]')),
           grwt: text(
-            document.querySelector('[role="grid"] [role="row"]:not([data-testid="huid-totals"]) [data-col="grwt"]'),
+            document.querySelector(
+              '[role="grid"] [role="row"]:not([data-testid="huid-totals"]) [data-col="grwt"]',
+            ),
           ),
         };
       });
       const whole = /^-?\d+$/;
-      assert.ok(cells.pcs.every((v) => whole.test(v)), `Pcs cells ${cells.pcs.join(',')}`);
+      assert.ok(
+        cells.pcs.every((v) => whole.test(v)),
+        `Pcs cells ${cells.pcs.join(',')}`,
+      );
       assert.ok(cells.qty.every((v) => whole.test(v)));
       assert.match(cells.total, whole, `Pcs total ${cells.total}`);
       assert.match(cells.totalQty, whole);
       assert.match(cells.grwt, /^-?\d+\.\d{3}$/, 'weights keep their three decimals');
-      return { observation: `Pcs ${cells.pcs.join(',')} total ${cells.total}`, expected: 'whole numbers' };
+      return {
+        observation: `Pcs ${cells.pcs.join(',')} total ${cells.total}`,
+        expected: 'whole numbers',
+      };
     },
   ),
   C(
