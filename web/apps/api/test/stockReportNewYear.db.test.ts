@@ -14,8 +14,8 @@
  * from the seeded movements with the desktop rules, never read back from the report.
  */
 import { PrismaClient, withTenant } from '@datacare/db';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { carryItemStock } from '../src/modules/ops/balanceTransfer.js';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { carryItemStock as carryOn } from '../src/modules/ops/balanceTransfer.js';
 import { stockMovements, stockSummary } from '../src/modules/reports/stockReport/index.js';
 import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
 import { diffTenant, snapshotTenant } from './support/tenantSnapshot.js';
@@ -64,14 +64,28 @@ interface Move {
   lc?: string;
   vchType?: string;
 }
+/**
+ * The carry takes each item's touch from the purchases dated up to the day it runs (AvgTouch, MsSysDate: DC_Main.cs:1871-1904),
+ * so it runs with the Date clock after the last voucher seeded here (a 2027 opening row); only Date is frozen, the timers
+ * keep running (G42).
+ */
+const carryItemStock = async (...args: Parameters<typeof carryOn>) => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2029-12-28T05:00:00.000Z'));
+  try {
+    return await carryOn(...args);
+  } finally {
+    vi.useRealTimers();
+  }
+};
 let vchNo = 0;
 async function move(m: Move) {
   vchNo += 1;
   await exec(
     `INSERT INTO "MAIN_STOCK"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","VCH_DATE","VCH_TYPE",
         "AC_CODE","IT_CODE","TAG_NO","VCH_SRNO","TBL_CODE","TR_TYPE","ITM_SIGN","ITM_PCS","ITM_GWT","ITM_NWT",
-        "ITM_FINE","KR_FINE","DATA_TYPE")
-     VALUES ($1,$2,$3,$4,$5,$6,1,$7::date,$8,'',$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$18,'A')`,
+        "ITM_FINE","KR_FINE","KR_NWT","DATA_TYPE")
+     VALUES ($1,$2,$3,$4,$5,$6,1,$7::date,$8,'',$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$18,$19,'A')`,
     TENANT,
     m.co ?? CO,
     m.lc ?? LC,
@@ -90,6 +104,8 @@ async function move(m: Move) {
     m.gwt,
     m.nwt,
     m.fine ?? 0,
+    // The purchase's net weight, which AvgTouch divides the fine by (DC_Main.cs:1887-1900).
+    m.sign === '+' ? m.nwt : 0,
   );
 }
 /** A tag's stock-in row (Tag Opening, '+', TR_TYPE 'P'). */
@@ -221,6 +237,7 @@ async function seed() {
     pcs: 10,
     gwt: 105,
     nwt: 100,
+    fine: 91.6,
   });
   await move({
     year: Y1,
@@ -232,6 +249,7 @@ async function seed() {
     pcs: 4,
     gwt: 42,
     nwt: 40,
+    fine: 36.64,
   });
   await move({
     year: Y1,
@@ -255,6 +273,7 @@ async function seed() {
     pcs: 10,
     gwt: 100,
     nwt: 95,
+    fine: 76,
   });
   // OLDG: 3 pcs bought in 2026-2027 and never moved again, so 2027-2028 holds it only as the carried opening and
   // 2028-2029 can get it only through 2027-2028's carry of that opening.
@@ -268,6 +287,7 @@ async function seed() {
     pcs: 3,
     gwt: 31.5,
     nwt: 30,
+    fine: 27.48,
   });
   // ---- 2026-2027 tags (GRNG). Σ ±VCH_SRNO above 0 at the closing date = in stock (BtmSchm.cs:2362)
   await tagIn(Y1, '2026-05-05', 'GRNG', 'T1', 12.5, 12); // in stock
@@ -333,6 +353,7 @@ async function seed() {
     pcs: 5,
     gwt: 52.5,
     nwt: 50,
+    fine: 45.8,
     vchType: 'ITOBL',
   });
   await exec(

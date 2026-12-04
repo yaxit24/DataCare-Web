@@ -1,5 +1,6 @@
 import { PrismaClient } from '@datacare/db';
 import type { FastifyInstance } from 'fastify';
+import { strFromU8, unzipSync } from 'fflate';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { hashPassword } from '../src/modules/auth/password.js';
@@ -9,6 +10,7 @@ import {
   accountLedgerReport,
   parseAccountLedgerQuery,
 } from '../src/modules/reports/accountLedgerReport.js';
+import { reportPdfHtml } from '../src/modules/reports/reportPdf.js';
 import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
 
 /**
@@ -380,6 +382,73 @@ const shopDay = (instant = new Date()): string =>
     expect(v.rows[0]).toMatchObject({ bookName: 'Op Balance', isOpening: true, crAmt: 1234 });
     expect(v.rows[1]).toMatchObject({ srNo: 2, vchNo: '00042', balAmt: 3199.5 });
     expect(v.totals).toMatchObject({ crAmt: 3199.5, balAmt: 3199.5, crGold: 8.37 });
+  });
+
+  it('Voucher Summary has no Party Name in its rows, CSV, Excel or PDF; Ledger Detail keeps it (U234, RP_LEDR.cs:7759-7760, :6932)', async () => {
+    // DGV_VCH_FILL adds "Party Name" and sets Columns[5].Visible = false (:7759-7760): the summary groups one voucher
+    // per row on the account itself, so the column never shows. DGV_DETL_FILL keeps it visible, width 200 (:6932-6933),
+    // as the counter account of each line. DELTA's voucher SL/00020 posts against ALPHA, so the Detail names it.
+    const query = (view: string, account: string) =>
+      `view=${view}&acCode=${account}&fromDate=2024-04-01&toDate=2024-04-30&coYear=${YEAR}`;
+    const detail = (await get(`/reports/account-ledger?${query('detail', 'A400')}`)).json();
+    expect(detail.rows.length).toBeGreaterThan(0);
+    for (const row of detail.rows) expect(Object.keys(row), 'detail row').toContain('party');
+    expect(detail.rows.map((r: any) => r.party)).toContain('ALPHA');
+
+    // The Op Balance row of the Voucher Summary is a row too: ZETA opens with Cr 1,234.00 before 2024-04-01.
+    for (const account of ['A400', 'A600']) {
+      const summary = (
+        await get(`/reports/account-ledger?${query('voucher-summary', account)}`)
+      ).json();
+      expect(summary.rows.length, account).toBeGreaterThan(0);
+      for (const row of summary.rows)
+        expect(Object.keys(row), `${account} row`).not.toContain('party');
+    }
+
+    // CSV: the header row lists the columns of the view.
+    const header = (csv: string) =>
+      csv
+        .replace(/^\uFEFF/, '')
+        .split('\n')[0]!
+        .split(',');
+    const csvOf = async (view: string) =>
+      (await get(`/reports/account-ledger/export.csv?${query(view, 'A400')}`)).body;
+    expect(header(await csvOf('detail'))).toContain('party');
+    expect(header(await csvOf('voucher-summary'))).not.toContain('party');
+    expect(header(await csvOf('voucher-summary'))).toContain('remark');
+
+    // Excel: the captions of the sheet are in the shared strings.
+    const captions = async (view: string) => {
+      const res = await app.inject({
+        method: 'GET',
+        url: `/reports/account-ledger/export.xlsx?${query(view, 'A400')}`,
+        headers: { cookie },
+      });
+      expect(res.statusCode, res.body).toBe(200);
+      return strFromU8(unzipSync(new Uint8Array(res.rawPayload))['xl/sharedStrings.xml']!);
+    };
+    expect(await captions('detail')).toContain('>Party<');
+    const summaryCaptions = await captions('voucher-summary');
+    expect(summaryCaptions).not.toContain('>Party<');
+    expect(summaryCaptions).toContain('>Remark<');
+
+    // PDF: the generic report page takes its columns from the keys of the rows it is given.
+    const pdfColumns = (result: unknown) =>
+      [
+        ...reportPdfHtml({
+          company: 'ACME',
+          title: 'Account Ledger',
+          coYear: YEAR,
+          result,
+          printedAt: TODAY,
+        }).matchAll(/<th[^>]*>([^<]*)<\/th>/g),
+      ].map((m) => m[1]);
+    expect(pdfColumns(detail)).toContain('party');
+    const summary = (
+      await get(`/reports/account-ledger?${query('voucher-summary', 'A400')}`)
+    ).json();
+    expect(pdfColumns(summary)).not.toContain('party');
+    expect(pdfColumns(summary)).toContain('remark');
   });
 
   it('no Op Balance row when nothing precedes From (RP_LEDR.cs:7023, the six magnitudes are zero)', async () => {

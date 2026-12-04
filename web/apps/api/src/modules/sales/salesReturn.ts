@@ -277,7 +277,6 @@ export async function createSaleReturn(
   lines: SaleLineInput[],
   lifecycle?: SaleReturnWriteContext,
 ): Promise<SaleReturnResult> {
-  if (!input.acCode) throw new SaleValidationError('customer account (acCode) is required');
   assertSaleTaxRate(input.taxRatePct);
   if (input.issuedLines != null && !Array.isArray(input.issuedLines))
     throw new SaleValidationError('issuedLines must be a list of lines');
@@ -317,16 +316,6 @@ export async function createSaleReturn(
       behavior.saleAmountType === 'F' || behavior.saleAmountType === 'G'
         ? behavior.saleAmountType
         : 'N';
-    const taxPolicy = await resolveTaxPolicyTx(tx, input.scope, {
-      acCode: input.acCode,
-      taxPct: input.taxRatePct,
-      taxCode: input.taxCode,
-    });
-    if (input.interState !== taxPolicy.interState)
-      throw new SaleValidationError('interState does not match the persisted customer GST type');
-    // The GST account comes from the resolved tax policy (desktop joins TAX_MAST.TAX_AC) or an
-    // explicit override; a literal 'GST' remains only as a last-resort fallback (tracked by P0-04).
-    const taxAc = taxPolicy.taxAc ?? input.taxAc ?? 'GST';
     // One line of either grid. The received grid prices on its CommPassTotal_Pr basis (:4914-4956), the top grid on
     // (G ? gross : net) + ghat (:6799-6825); both round item and labour to whole rupees and fall back to GROSS weight
     // for labour (:4975-4993, :6922-6960). A top-grid MRP is the line's net and clears its rate, labour and other
@@ -415,6 +404,27 @@ export async function createSaleReturn(
     const given = issued.map((line, index) =>
       price(withMaster(line, issuedTags.get(index)), 'issued'),
     );
+    // TR_SALE_RTN.cs:12398-12405 (WP-27 D9): nAcCrAmt + nAcDrAmt = 0 is "Please Insert Item Value and try", on both
+    // grids' line nets (G202).
+    assertSaleReturnValue(
+      computed.reduce((sum, line) => sum + line.calc.net, 0) +
+        given.reduce((sum, line) => sum + line.calc.net, 0),
+    );
+    // U100: the desktop's save has no party refusal (TR_SALE_RTN.cs:12113-12405), its party box opens the help on a blank
+    // code, so an empty form is told the item value first. A bill that has a value must not post to a blank account: it is
+    // refused with the sibling forms' text for that (TR_SALE.cs:15076-15081), after the value check.
+    if (!String(input.acCode ?? '').trim())
+      throw new SaleValidationError(SALE_RETURN_MESSAGES.party);
+    const taxPolicy = await resolveTaxPolicyTx(tx, input.scope, {
+      acCode: input.acCode,
+      taxPct: input.taxRatePct,
+      taxCode: input.taxCode,
+    });
+    if (input.interState !== taxPolicy.interState)
+      throw new SaleValidationError('interState does not match the persisted customer GST type');
+    // The GST account comes from the resolved tax policy (desktop joins TAX_MAST.TAX_AC) or an
+    // explicit override; a literal 'GST' remains only as a last-resort fallback (tracked by P0-04).
+    const taxAc = taxPolicy.taxAc ?? input.taxAc ?? 'GST';
     // BILL_TOTAL (:16381-16429): the two grids netted into the Payment or the Received column.
     const settlement = saleReturnSettlement(
       {

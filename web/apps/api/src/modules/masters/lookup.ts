@@ -135,6 +135,13 @@ export interface LookupOptions {
   itType?: string;
   /** The F1 help (`help=Y`): the desktop help query, every row in its ORDER BY. */
   help?: boolean;
+  /**
+   * B142: the voucher form whose party help is asked. 'sale' is TR_SALE's, which adds PanNo and leaves out account group
+   * 15 outside the Standard edition; any other value is the Purchase/Cash/Sales Order help.
+   */
+  form?: string;
+  /** The running edition code (MsSoftType); an absent code is the default edition, Lite (runtimeConfig.ts). */
+  edition?: string;
 }
 
 /** CO_SET_NEW.BRANCH_ALL_AC_SHOW, the desktop's MsAllBranchAcShow (MS_OPNCOMP.cs:997); a missing row is blank, not 'Y'. */
@@ -153,24 +160,32 @@ async function allBranchAccountsTx(tx: any, coCode: string): Promise<boolean> {
  * location other than 00 the company's codes below 100 and the location's codes from 200, by name; at 00 the location's
  * accounts, by name. A code that is not a number, which the desktop's CAST cannot read, is listed at its own location, as
  * the Party master's list does (partyMaster.ts). The rows also carry the type-ahead's fields, so a pick fills the screen
- * as a typed code does.
+ * as a typed code does. The Sales screen's help (`form: 'sale'`, B142) is TR_SALE.cs:17695-17740's: the same rows plus
+ * PanNo, without the accounts of group 15 unless the edition is Standard.
  */
 async function partyHelpTx(
   tx: any,
   coCode: string,
   lcCode: string,
+  variant: { form?: string; edition?: string } = {},
 ): Promise<Record<string, unknown>[]> {
   const allBranch = await allBranchAccountsTx(tx, coCode);
   const code = `btrim(a."AC_CODE")`;
+  // B142: TR_SALE's help (17695-17740) is the party help plus PanNo, and outside the Standard edition (MsSoftType 'S') it
+  // adds `AND A.AC_GR <> '15'` (loans and advances) to the accounts of the company or the location, :17705, :17709, :17713.
+  // At another location the common accounts below 100 are the first SELECT of the UNION, which has no such condition.
+  const sale = variant.form === 'sale';
+  const noLoans = sale && variant.edition !== 'S' ? ` AND a."AC_GR" <> '15'` : '';
   const scope = allBranch
-    ? ''
+    ? noLoans
     : lcCode === '00'
-      ? `AND a."LC_CODE"=$2`
+      ? `AND a."LC_CODE"=$2${noLoans}`
       : `AND CASE WHEN ${code} ~ '^[0-9]+$'
-               THEN ${code}::numeric < 100 OR (a."LC_CODE"=$2 AND ${code}::numeric >= 200)
-               ELSE a."LC_CODE"=$2 END`;
+               THEN ${code}::numeric < 100 OR (a."LC_CODE"=$2${noLoans} AND ${code}::numeric >= 200)
+               ELSE a."LC_CODE"=$2${noLoans} END`;
   const rows: any[] = await tx.$queryRawUnsafe(
     `SELECT a."AC_CODE",a."AC_NAME",a."AC_GST_TYPE",a."AC_CITY",a."AC_MOBILE",a."AC_STATE",a."AC_AREA",a."AC_ADD1",
+            a."AC_PANNO",
             (SELECT g."AC_GR_NAME" FROM "AC_GROUP" g
               WHERE g.tenant_id=a.tenant_id AND g."CO_CODE"=a."CO_CODE" AND g."AC_GR"=a."AC_GR"
               ORDER BY g.row_id LIMIT 1) AS "AC_GR_NAME"
@@ -189,6 +204,7 @@ async function partyHelpTx(
     group: text(r.AC_GR_NAME),
     area: text(r.AC_AREA),
     address: text(r.AC_ADD1),
+    ...(sale ? { panNo: text(r.AC_PANNO) } : {}),
     isWalkIn: isWalkInAccount(r.AC_CODE),
   }));
 }
@@ -392,11 +408,13 @@ export async function lookupAvailableTags(
                               AND coalesce(b."VCH_SRNO",0)=coalesce(s."VCH_SRNO",0))
        )
        SELECT * FROM (SELECT * FROM bar UNION ALL SELECT * FROM web) t
-        ORDER BY "TAG_NO","VCH_SRNO" LIMIT ${n}`,
+        ORDER BY (upper(btrim("TAG_NO"::text)) = upper(btrim($5::text))) DESC,"TAG_NO","VCH_SRNO" LIMIT ${n}`,
       tenantId,
       coCode,
       lcCode,
       find,
+      // B140: the typed tag number leads the list (the desktop reads `TAG_NO = <typed>` first).
+      text(term),
     );
     const sourceIds = rows
       .filter((row) => text(row.source) === 'BAR_DETL')
@@ -538,7 +556,10 @@ export async function lookup(
   const help = options.help === true;
   if (help && (entity === 'accounts' || entity === 'customers'))
     return withTxBudget(prisma, tenantId, 'read', (tx: any) =>
-      partyHelpTx(tx, coCode, text(options.lcCode)),
+      partyHelpTx(tx, coCode, text(options.lcCode), {
+        form: options.form,
+        edition: options.edition,
+      }),
     );
   if (help && entity === 'items')
     return withTxBudget(prisma, tenantId, 'read', (tx: any) => itemHelpTx(tx, coCode));
@@ -558,9 +579,20 @@ export async function lookup(
       )[0].n > 0;
     const coClause = `${hasCo ? `${q('CO_CODE')}=$3 AND ` : ''}${s.where ? `${s.where} AND ` : ''}`;
     const params: unknown[] = hasCo ? [t, t, coCode] : [t, t];
+    // B140: the row whose code is the typed text leads the type-ahead, as the desktop's `AC_CODE = <typed>` lookup comes
+    // before any list (TR_PURC.cs:14628-14630): a code that merely contains the text sorts after it, and the exact code is
+    // inside the first rows however many others match. The help keeps its own order (the desktop query's ORDER BY).
+    const typed = text(term);
+    const exact = !help && typed !== '';
+    if (exact) params.push(typed);
+    const exactFlag = exact
+      ? `, (upper(btrim(${q(s.code)}::text)) = upper(btrim($${params.length}::text))) AS "__exact"`
+      : '';
+    const query = `SELECT DISTINCT ${sel}${exactFlag} FROM ${q(s.table)} WHERE ${coClause}(${q(s.code)}::text ILIKE $1 OR ${q(s.name)}::text ILIKE $2)`;
     const rows: Record<string, unknown>[] = await tx.$queryRawUnsafe(
-      `SELECT DISTINCT ${sel} FROM ${q(s.table)} WHERE ${coClause}(${q(s.code)}::text ILIKE $1 OR ${q(s.name)}::text ILIKE $2)
-       ORDER BY ${order} LIMIT ${n}`,
+      exact
+        ? `SELECT ${sel} FROM (${query}) found ORDER BY "__exact" DESC, ${order} LIMIT ${n}`
+        : `${query} ORDER BY ${order} LIMIT ${n}`,
       ...params,
     );
     return rows.map((r) => ({

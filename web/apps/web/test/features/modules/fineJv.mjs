@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { rollbackMatrix, tenantFingerprint, changedTables, withWriteFault } from '../faults.mjs';
 import { FIXTURE_MANIFEST, USERS, sentinelSnapshot } from '../fixtures/catalogue.mjs';
 import { seedLegacyVoucher } from '../fixtures/legacyVouchers.mjs';
@@ -68,6 +69,10 @@ export const fineJv = {
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: { companySettings: 'catalogue defaults; no setting is changed' },
   cases: [
+    blankEnterHelpCase(C, {
+      source: 'TR_CONTRA.cs:3366 tEmpCode_KeyDown',
+      boxes: [['/txn/fine-jv', 'Employee', 'label']],
+    }),
     C(
       'entry.fine-jv-book-and-defaults',
       'T01',
@@ -929,6 +934,9 @@ export const fineJv = {
         const reports = [];
         for (const party of [TO, FROM]) {
           await page.goto('/reports/account-ledger');
+          // The screen fills the Account Summary itself on open (G203): wait for it, so the response taken below is the
+          // detail's and not that first one.
+          await page.getByTestId('ledger-summary-grid').waitFor();
           await page.locator('#al-view').selectOption('detail');
           await page.getByLabel('Account', { exact: true }).fill(party.code);
           const [response] = await Promise.all([

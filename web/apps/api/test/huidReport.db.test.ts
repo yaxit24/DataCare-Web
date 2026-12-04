@@ -82,6 +82,8 @@ const ORIGINS: Origin[] = [
   O('TG-S1', 'GDRNG', '04-10', '04-10', 21, 'C1', 1, 1, 1, 'V1', { co: '02', slots: [['HUS001', 0.1]] }),
   O('TG-S2', 'GDRNG', '04-10', '04-10', 22, 'C1', 1, 1, 1, 'V1', { lc: '02', slots: [['HUS002', 0.2]] }),
   O('TG-S3', 'GDRNG', '04-10', '04-10', 23, 'C1', 1, 1, 1, 'V1', { tenant: TB, slots: [['HUT001', 0.3]] }),
+  // Another year (G41): dated inside the window, so only the CO_YEAR filter keeps it out (TG-009 is excluded by its dates too).
+  O('TG-S4', 'GDRNG', '04-10', '04-10', 24, 'C1', 1, 1, 1, 'V1', { year: PRIOR, slots: [['HUS004', 0.4]] }),
 ];
 
 (enabled ? describe : describe.skip)('WP-18 HuId report over HTTP', () => {
@@ -414,6 +416,8 @@ const ORIGINS: Origin[] = [
   it('huid-report.scope.prior-year-tag-never-appears', async () => {
     expect(await tags(OUT)).not.toContain('TG-009');
     expect(await tags(STOCK)).not.toContain('TG-009');
+    // G41: a tag of the previous CO_YEAR dated inside the window is outside the session year, whatever its dates say.
+    for (const view of [IN, OUT, STOCK]) expect(await tags(view)).not.toContain('TG-S4');
   });
 
   // The tenant boundary holds through row-level security and the tenant_id filter.

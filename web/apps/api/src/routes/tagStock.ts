@@ -29,6 +29,12 @@ import {
   tagStockCheck,
 } from '../modules/reports/tagStockChecks.js';
 import { formatDesktopDate } from '@datacare/core';
+import {
+  buildSummPrint,
+  itemGroupMap,
+  summPrintHtml,
+  type SummPrintRow,
+} from '../modules/reports/tagStockSummPrint.js';
 
 /**
  * Report → Tag Stock (desktop RP_TAG, MDI_FORM.cs:8891-8900). The resolver is read-only; the screen, the CSV and
@@ -206,11 +212,9 @@ export function registerTagStockRoutes(app: FastifyInstance, h: TagStockRouteHel
       }
       const kind: TagStockPrintKind =
         kindRaw === 'summ-product' || kindRaw === 'summ-item' ? kindRaw : 'print';
-      // Summ prints the stock summary of the same filters, grouped by product or by item (RP_TAG.cs:8847-8851).
-      const asked =
-        kind === 'print'
-          ? query
-          : { ...query, tab: 'stock', view: kind === 'summ-product' ? 'product' : 'item' };
+      // Summ prints the tag rows of the grid on screen (Stk_Insert, RP_TAG.cs:8523), grouped as TagStkSummRpt (Yes,
+      // product > group > item) or TagStkItemSumRpt (No, item type > item) (:8847-8851): the grid is the tag view.
+      const asked = kind === 'print' ? query : { ...query, view: 'tag' };
       const s = scopeOf(req);
       const { tab, filters } = parseTagStockQuery(asked);
       const rep = await tagStockReport(
@@ -227,6 +231,26 @@ export function registerTagStockRoutes(app: FastifyInstance, h: TagStockRouteHel
         fromDate: filters.fromDate,
         toDate: filters.toDate,
       });
+      if (kind !== 'print') {
+        const groups = await itemGroupMap(prisma, s.tenantId, s.coCode);
+        const rows = (rep.rows as unknown as SummPrintRow[]).map((r) => ({
+          ...r,
+          grCode: groups.get(r.itCode)?.grCode ?? null,
+          grName: groups.get(r.itCode)?.grName ?? null,
+        }));
+        return reply.type('text/html; charset=utf-8').send(
+          summPrintHtml({
+            company: await companyName(req),
+            title,
+            template,
+            model: buildSummPrint(
+              rows,
+              kind === 'summ-product' ? 'product' : 'item',
+              filters.toDate,
+            ),
+          }),
+        );
+      }
       return reply.type('text/html; charset=utf-8').send(
         tagStockPrintHtml({
           company: await companyName(req),

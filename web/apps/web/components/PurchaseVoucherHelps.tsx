@@ -40,7 +40,11 @@ export function useProposedEmployee(
   }, [basePath, fresh]);
 }
 
-/** tEmpCode / tEmpName: Enter or F1 opens the EMP_MAST help (TR_KR_ISU.cs:5992-6026). */
+/**
+ * tEmpCode / tEmpName: Enter or F1 opens the EMP_MAST help (TR_KR_ISU.cs:5992-6026). Enter on a blank code opens it too: the
+ * handler looks `EMP_CODE = <typed>` up and opens the help when it finds nothing, with no blank guard (TR_PURC.cs:14801-14843,
+ * TR_KR_ISU.cs:5992-6027), so the box is `required` (B141).
+ */
 export function EmployeeField({
   empCode,
   empName,
@@ -60,6 +64,7 @@ export function EmployeeField({
         onChange={(code) => onChange(code, '')}
         onPick={(row) => onChange(String(row.code ?? ''), String(row.name ?? ''))}
         resolveTypedCode
+        required
         style={{ width: 80 }}
       />
       {empName && (

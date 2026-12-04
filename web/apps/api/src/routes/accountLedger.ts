@@ -116,13 +116,14 @@ function columnsFor(view: AccountLedgerView): XlsxColumn[] {
       wt('Fine 151+', 'wt151'),
       wt('Fine Total', 'wt'),
     ];
-  // detail and voucher-summary share the ledger columns
+  // detail and voucher-summary share the ledger columns, except the Party column, which the Voucher Summary hides
+  // (DGV_VCH_FILL, RP_LEDR.cs:7759-7760; Ledger Detail keeps it, :6932).
   return [
     text('Sr', 'srNo', 6),
     text('Book', 'bookName', 16),
     text('Vch No', 'vchNo', 10),
     text('Date', 'date', 12),
-    text('Party', 'party', 28),
+    ...(view === 'detail' ? [text('Party', 'party', 28)] : []),
     money('Cr Amt', 'crAmt'),
     money('Dr Amt', 'drAmt'),
     money('Bal Amt', 'balAmt'),

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import { rollbackMatrix } from '../faults.mjs';
 
@@ -356,6 +357,13 @@ export const purchaseReturn = {
     PURCHASE_RETURN_AMOUNTS: 'whole-rupee half-even regardless of TOT_AMT_ROF/LBR_ROF',
   },
   cases: [
+    blankEnterHelpCase(C, {
+      source: 'TR_KR_ISU.cs:5992 tEmpCode_KeyDown, :5863 tAcCode_KeyDown',
+      boxes: [
+        ['/txn/purchase-return', 'Employee', 'label'],
+        ['/txn/purchase-return', 'Supplier account', 'label'],
+      ],
+    }),
     C(
       'entry.defaults',
       'T01',

@@ -19,6 +19,8 @@ import { WHOLESALE_MESSAGES } from './wholesaleSaveChecks.js';
  *   6. date on or before the lock date    TR_SALE_RTN.cs:12270-12277 (PeriodLockValidationError carries the text)
  *   7. counter code on a received line    TR_SALE_RTN.cs:12321-12347 (CO_SET_NEW.COUNTER_STK = 'Y' only, B16)
  *   8. zero voucher value                 TR_SALE_RTN.cs:12398-12405, checked by the writer once the lines are priced
+ *   9. no party (a web guard, U100)       the writer, after check 8: the desktop has no such check (its party box opens the
+ *                                         help on a blank code), so an empty form is told the item value first
  *
  * The defaulter test (:12136) and the cash limit (:12169) read the SALE-side column of the bill-total grid, which a
  * return-only voucher leaves at 0, so neither can refuse a return (D10). Licence expiry (:12113) is not a web concept.
@@ -26,6 +28,8 @@ import { WHOLESALE_MESSAGES } from './wholesaleSaveChecks.js';
  */
 export const SALE_RETURN_MESSAGES = {
   itemValue: 'Please Insert Item Value and try',
+  /** No desktop text: TR_SALE_RTN has no party refusal. The sibling forms' own text for the same condition (U100). */
+  party: 'Please Insert Party and try',
   duplicateTag: 'Duplicate Tag No',
   /** The desktop return has no bill discount (TR_SALE_RTN.cs:12627-12631 writes DISC_AMT 0); a web refusal. */
   noDiscount: 'A sales return has no bill discount: TR_SALE_RTN saves DISC_AMT 0',

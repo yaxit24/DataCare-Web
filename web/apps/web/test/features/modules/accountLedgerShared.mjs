@@ -186,6 +186,9 @@ export async function openScreen(page) {
   await page.getByRole('heading', { name: 'Ledger Report', exact: true }).waitFor();
   // Run (the screen's one primary button) is off until the form defaults are in: a key pressed before that runs nothing.
   await page.locator('button.primary:not([disabled])').waitFor();
+  // The screen fills the Account Summary itself once they are in (RP_LEDR_Activated, G203). A case starts after that
+  // answer, so a request it makes, or a response it waits for, cannot be taken for the screen's own.
+  await page.getByTestId('ledger-summary-grid').waitFor();
 }
 
 const literally = (text) => new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`);

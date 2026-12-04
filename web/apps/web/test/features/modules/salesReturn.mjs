@@ -1187,6 +1187,30 @@ export const salesReturn = {
     ),
 
     C(
+      'refusal.empty-form',
+      'T06',
+      'refusal',
+      'U100: an empty Sales Return form (no party, no item) is told "Please Insert Item Value and try" (TR_SALE_RTN.cs:12398-12405): the desktop save has no party refusal, so its item-value text is the first the operator reads; nothing is written',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const before = await counts(ctx);
+        await openReturn(page);
+        const response = await saveReturn(page);
+        assert(response.status() >= 400 && response.status() < 500, `status ${response.status()}`);
+        await page.locator('.msg.err').first().waitFor();
+        const shown = (await page.locator('.msg.err').first().innerText()).trim();
+        assert.equal(shown, 'Please Insert Item Value and try');
+        assert.deepEqual(await counts(ctx), before);
+        return {
+          observation: `refused ${response.status()}: ${shown}`,
+          expected: '4xx + "Please Insert Item Value and try" + no write',
+          database: { before, after: before },
+        };
+      },
+    ),
+
+    C(
       'refusal.import-missing-bill',
       'T04',
       'refusal',
