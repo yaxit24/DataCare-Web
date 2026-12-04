@@ -1237,7 +1237,7 @@ export const tagPrint = {
       'keyboard.desktop-keys',
       'T17',
       'mutation',
-      'Enter in Book and Vch No (:5439-5482, :5284-5403) lands on the grid, Y/N and Space on a row, the arrows between rows, Ctrl+D (:3532), Alt+S (the &Save mnemonic, outside Hm Id Update it says so, :5073-5077), Alt+P and Esc',
+      'Enter in Book and Vch No (:5439-5482, :5284-5403) lands on the grid, Y/N and Space on a row, the arrows between rows, Ctrl+D (:3532), Alt+S (the &Save mnemonic, which does nothing outside Hm Id Update, :5073-5078), Delete (empty, :5097-5099), Alt+P and Esc',
       async (ctx) =>
         withCase(ctx, async () => {
           const { page } = await ctx.session();
@@ -1264,8 +1264,15 @@ export const tagPrint = {
           await page.keyboard.press('n');
           await page.keyboard.press('ArrowUp');
           await waitFocus(page, 'Print row 1');
+          // U232: BtnSave_Click returns at once unless Hm Id Update is ticked (UT_TAG_PRINT.cs:5073-5078) and
+          // BtnDelete_Click is empty (:5097-5099): neither shows a message or changes the screen.
           await page.keyboard.press('Alt+s');
-          await message(page, 'Save writes the Hm Id data only; tick Hm Id Update to change it.');
+          await button(page, 'Delete').click();
+          await page.waitForTimeout(400);
+          assert.equal(await page.locator('.msg').count(), 0, 'Save and Delete show no message');
+          assert.equal(await label(page, 'Print row 1').innerText(), 'Y', 'the grid is unchanged');
+          assert.equal((await staged(ctx)).length, 0, 'nothing was staged');
+          await label(page, 'Print row 1').focus();
           await button(page, 'Print').focus();
           await Promise.all([
             page.waitForResponse((r) => isApi(r, 'POST', `${API}/print`)),
