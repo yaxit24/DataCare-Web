@@ -148,6 +148,8 @@ export function savedReturnLine(
     dataTransfer: optionalText(row.DATA_TRFR),
     karigarName: optionalText(row.KR_NAME),
     tagCost: num(row.TAG_COST),
+    // B222: a reopened row keeps its stored Tax% cell (TR_SALE_RTN.cs:10415).
+    taxPct: num(row.TAX_PRC),
     margin: num(row.ITM_MARGIN),
     prCode: optionalText(row.PR_CODE),
     tagSrNo: num(row.TAG_SRNO),

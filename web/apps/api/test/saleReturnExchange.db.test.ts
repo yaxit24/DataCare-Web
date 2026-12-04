@@ -293,6 +293,39 @@ databaseDescribe('WP-T2G Sales Return: book tax, new tags, exchange (writer)', (
       ]);
     });
 
+    it("B222: the line's TAX_PRC is its own Tax% cell, not the voucher's rate; RTN_IT_TAX_AMT is never written", async () => {
+      // A taxed return on the T book: the header carries 3%, an imported or typed line's Tax% cell is blank
+      // (TR_SALE_RTN.cs:16614-16623: filled from the sold line only when its TAX_PRC is 0) and the save writes the
+      // cell (:14470). The desktop has no RTN_IT_TAX_AMT write (MS_UPDATE turns NULL into 0).
+      const taxed = await createSaleReturn(
+        runtime,
+        input({ scope: scope('CRN'), taxRatePct: 3, taxCode: '10' }),
+        [LOOSE_X, { ...LOOSE_X, taxPct: 3 }],
+      );
+      const lineTax = (book: string, vchNo: number) =>
+        ofVoucher(
+          'SL_DETL_RTN',
+          book,
+          voucher(vchNo),
+          `"TAX_PRC"::float prc,"RTN_IT_TAX_AMT"::float amt`,
+          '"SR_NO"',
+        );
+      expect(await lineTax('CRN', taxed.vchNo)).toEqual([
+        { prc: 0, amt: 0 },
+        { prc: 3, amt: 0 },
+      ]);
+      const [h] = await ofVoucher(
+        'SL_DATA',
+        'CRN',
+        voucher(taxed.vchNo),
+        `"TAX_PRC"::float prc,"TAX_AMT"::float tax`,
+      );
+      expect(h).toEqual({ prc: 3, tax: 774 });
+      // A reopened row keeps its stored cell (:10415).
+      const reopened: any = await getSaleReturn(runtime, scope('CRN'), voucher(taxed.vchNo));
+      expect(reopened.lines.map((line: any) => line.taxPct)).toEqual([0, 3]);
+    });
+
     it("the import does not hand the bill's tax to the return (tIsuNo_KeyDown, TR_SALE_RTN.cs:16521-16709)", async () => {
       await sql(
         `INSERT INTO "SL_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","VCH_DATE","VCH_TIME","AC_CODE","AC_NAME","TAX_PRC","TAX_CODE")

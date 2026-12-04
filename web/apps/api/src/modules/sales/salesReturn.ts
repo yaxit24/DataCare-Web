@@ -474,8 +474,12 @@ export async function createSaleReturn(
       LBR_AMT: line.calc.labour,
       OTH_AMT: num(line.in.otherAmount),
       NET_AMT: line.calc.net,
-      TAX_PRC: input.taxRatePct,
-      RTN_IT_TAX_AMT: round2((line.calc.net * input.taxRatePct) / 100),
+      // B222: the line's own Tax% cell (column 37), not the voucher's rate: a bill import fills it from the sold line
+      // only when that line's TAX_PRC is 0, else leaves it blank (TR_SALE_RTN.cs:16614-16623); a typed tag takes the
+      // tag row's (:3954), a reopened row its stored one (:10415); the save writes the cell (:14470). The desktop
+      // never writes RTN_IT_TAX_AMT (MS_UPDATE fills NULL with 0, oldFieldStatements 28440); the tax is the header's.
+      TAX_PRC: num(line.in.taxPct ?? 0),
+      RTN_IT_TAX_AMT: 0,
       DESIGN_NO: line.in.designNo ?? null,
       ITM_SIZE: line.in.itmSize ?? null,
       // TR_SALE_RTN.cs carries the full item costing on the return line, mirroring SL_DETL: without
