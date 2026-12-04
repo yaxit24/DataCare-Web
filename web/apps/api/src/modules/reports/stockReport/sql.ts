@@ -238,3 +238,46 @@ WHERE ${where_} AND ${spec.key} = $${n - 3} AND ${IT_TYPE} = $${n - 2}
 ORDER BY a."VCH_DATE", a."VCH_NO", a."SR_NO", a.row_id`;
   return { text, values };
 }
+
+/**
+ * The rows the Stock Report prints (RP_STOCK.cs:4015-4246 BtnPrint_Click): the Crystal templates read MAIN_STOCK with
+ * ITEM_MAST, GROUP_MAST, PRODUCT_MAST and TABLE_MAST joined and add up their own formulas (`@OpPcs`, `@InQty`, `@OutQty`,
+ * `@ClQty` and the Net / Gross twins in the template XML): Op is every row dated before From, In every '+' row and Out every
+ * '-' row from From to To, whatever its TR_TYPE, and Cl every row up to To. One row per counter, item type, group, product
+ * and item, at the finest grain any template groups by; the print model adds them up per template.
+ */
+export function printQuery(scope: StockScope, f: StockFilters): SqlQuery {
+  const values: unknown[] = [];
+  const rows = stockRows(scope, values);
+  const where_ = where(f, values);
+  values.push(f.fromDate, f.toDate);
+  const from = `$${values.length - 1}::date`;
+  const to = `$${values.length}::date`;
+  const inWin = `a."VCH_DATE" >= ${from} AND a."VCH_DATE" <= ${to}`;
+  const cols = (col: string) => `
+  SUM(CASE WHEN a."VCH_DATE" < ${from} THEN ${sign(col)} ELSE 0 END)::float8 AS "op",
+  SUM(CASE WHEN ${inWin} AND a."ITM_SIGN" = '+' THEN COALESCE(${col}, 0) ELSE 0 END)::float8 AS "in",
+  SUM(CASE WHEN ${inWin} AND a."ITM_SIGN" = '-' THEN COALESCE(${col}, 0) ELSE 0 END)::float8 AS "out",
+  SUM(CASE WHEN a."VCH_DATE" <= ${to} THEN ${sign(col)} ELSE 0 END)::float8 AS "cl"`;
+  const figure = (col: string, prefix: string) =>
+    cols(col)
+      .replace(
+        /AS "(op|in|out|cl)"/g,
+        (_m, k: string) => `AS "${prefix}${k[0]!.toUpperCase()}${k.slice(1)}"`,
+      )
+      .trim();
+  const text = `SELECT ${COUNTER} AS "tblCode", COALESCE(t."TABLE_NAME", '') AS "tblName", ${IT_TYPE} AS "itType",
+  COALESCE(b."GR_CODE", '') AS "grCode", COALESCE(g."GR_NAME", '') AS "grName",
+  COALESCE(b."PR_CODE", '') AS "prCode", COALESCE(p."PR_NAME", '') AS "prName",
+  COALESCE(a."IT_CODE", '') AS "itCode", COALESCE(b."IT_NAME", '') AS "itName",
+  ${figure('a."ITM_PCS"', 'pcs')},
+  ${figure('a."ITM_NWT"', 'net')},
+  ${figure('a."ITM_GWT"', 'gwt')}
+FROM ${rows} a ${ITEM_JOIN} ${GROUP_JOIN}
+LEFT JOIN LATERAL (SELECT "PR_NAME" FROM "PRODUCT_MAST" x WHERE x."CO_CODE" = b."CO_CODE" AND x."PR_CODE" = b."PR_CODE" LIMIT 1) p ON true
+LEFT JOIN LATERAL (SELECT "TABLE_NAME" FROM "TABLE_MAST" x WHERE x."CO_CODE" = a."CO_CODE" AND x."LC_CODE" = a."LC_CODE" AND x."TABLE_CODE" = ${COUNTER} LIMIT 1) t ON true
+WHERE ${where_}
+GROUP BY ${COUNTER}, t."TABLE_NAME", ${IT_TYPE}, b."GR_CODE", g."GR_NAME", b."PR_CODE", p."PR_NAME", a."IT_CODE", b."IT_NAME"
+ORDER BY ${IT_TYPE}, b."GR_CODE", a."IT_CODE"`;
+  return { text, values };
+}

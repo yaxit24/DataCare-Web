@@ -965,6 +965,99 @@ const W3 = { from: D(10), to: D(14) };
           403,
         );
       });
+      it('Print: each dimension prints its Crystal template from MAIN_STOCK with the template formulas (RP_STOCK.cs:4015-4246, G112)', async () => {
+        const html = async (dimension: string) => {
+          const res = await get(
+            'printer',
+            `/reports/stock-report/export.pdf?${qs({ dimension, fromDate: W1.from, toDate: W1.to })}&format=html`,
+          );
+          expect(res.statusCode, res.body).toBe(200);
+          return res.body as string;
+        };
+        const cells = (body: string, row: string) =>
+          [...body.matchAll(new RegExp(`<tr data-row="${row}"[^>]*>(.*?)</tr>`, 'g'))].map((m) =>
+            [...m[1]!.matchAll(/<t[dh][^>]*>(.*?)<\/t[dh]>/g)].map((c) => c[1]),
+          );
+        // Item (and every dimension without its own template): ItemStkRpt, main group > item group > item. Op is the
+        // signed sum before From, In every '+' row and Out every '-' row inside From..To whatever its TR_TYPE, Cl the
+        // signed sum to To (@OpPcs, @InQty, @OutQty, @ClQty). GRNG pcs: Op 13 (M01, M04-M06), In 7 (M07, M09, M14, M16),
+        // Out 6 (M10, M15, M17-M19), Cl 14; net Op 126, In 60, Out 48, Cl 138.
+        const item = await html('item');
+        expect(item).toContain('data-template="ItemStkRpt"');
+        expect(cells(item, 'line')).toEqual([
+          ['GCHN', 'GOLD CHAIN 22K', '5', '50.000', '2', '30.000', '1', '10.000', '6', '70.000'],
+          ['GRNG', 'GOLD RING 22K', '13', '126.000', '7', '60.000', '6', '48.000', '14', '138.000'],
+          [
+            'SBWL',
+            'SILVER BOWL',
+            '100',
+            '950.000',
+            '10',
+            '95.000',
+            '0',
+            '0.000',
+            '110',
+            '1,045.000',
+          ],
+        ]);
+        expect(cells(item, 'main').map((r) => r[0])).toEqual(['Gold', 'Silver']);
+        expect(cells(item, 'group-total')).toEqual([
+          ['Item Group Total', '18', '176.000', '9', '90.000', '7', '58.000', '20', '208.000'],
+          ['Item Group Total', '100', '950.000', '10', '95.000', '0', '0.000', '110', '1,045.000'],
+        ]);
+        expect(cells(item, 'main-total').map((r) => r.slice(0, 2))).toEqual([
+          ['Main Group Total ', '18'],
+          ['Main Group Total ', '100'],
+        ]);
+        // Group and Product: the footer lines are the group's and the product's own.
+        const group = await html('group');
+        expect(group).toContain('data-template="GroupStkRpt"');
+        expect(cells(group, 'line').map((r) => r.slice(0, 3))).toEqual([
+          ['GA', 'GOLD ORNAMENTS', '18'],
+          ['GS', 'SILVER ARTICLES', '100'],
+        ]);
+        const product = await html('product');
+        expect(product).toContain('data-template="ProdStkRpt"');
+        expect(cells(product, 'line').map((r) => r.slice(0, 3))).toEqual([
+          ['PB', 'CHAIN', '5'],
+          ['PA', 'RING', '13'],
+          ['PS', 'BOWL', '100'],
+        ]);
+        // Safe: SafeStkSumm suppresses every group and line, so only the main group's total prints.
+        const safe = await html('safe');
+        expect(safe).toContain('data-template="SafeStkSumm"');
+        expect(cells(safe, 'line')).toEqual([]);
+        expect(cells(safe, 'main-total').map((r) => r.slice(0, 2))).toEqual([
+          ['Gold', '18'],
+          ['Silver', '100'],
+        ]);
+        // Counter: TableStkGwtRpt, with Gross Wt columns and "Table Total  :" per counter. Counter 002 holds M07 and M13
+        // (both In inside the window): pcs 0 / 2 / 0 / 2, net 0 / 13 / 0 / 13, gross In 3.15 + 10.5.
+        const counter = await html('counter');
+        expect(counter).toContain('data-template="TableStkGwtRpt"');
+        expect(cells(counter, 'counter').map((r) => r[0])).toEqual(['CNT-ONE', 'CNT-TWO']);
+        expect(cells(counter, 'counter-total')[1]).toEqual([
+          'Table Total  :',
+          '0',
+          '0.000',
+          '0.000',
+          '2',
+          '13.000',
+          '13.650',
+          '0',
+          '0.000',
+          '0.000',
+          '2',
+          '13.000',
+          '13.650',
+        ]);
+        // Print right: the viewer is refused.
+        expect(
+          (await get('viewer', `/reports/stock-report/export.pdf?${qs({ dimension: 'item' })}`))
+            .statusCode,
+        ).toBe(403);
+      });
+
       it('a user with no rights row for Stock Report is refused (UserPrint stays empty, RP_STOCK.cs:4022)', async () => {
         expect((await get('norow', csvUrl)).statusCode).toBe(403);
         expect(
