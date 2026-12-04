@@ -13,9 +13,8 @@ import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEsca
  * Trfr 1160, G207; Bill Orna Isu 1163, G208; Item Lot Trfr 1168, G209); Exit and Cancel. The first five ask "Are You Sure
  * To Data Transfer to Next Year ?" (:2729); the other three ask nothing (:4651-4671, :4987-4991, :5415-5419). Each answers
  * "Process Are Complete...." (:2755, :4849, :5443), except Bill Orna Isu, which shows only its caption "Orna Isu Panding"
- * (:4995). Esc closes
- * (:2692-2695). The desktop's Delete and Print are empty (:2699-2723) and its other buttons belong to menus outside Lite,
- * so none is shown.
+ * (:4995). Esc closes (:2692-2695). The desktop's Delete and Print are empty (:2699-2723) and its other buttons belong to
+ * menus outside Lite, so none is shown.
  *
  * Deliberate differences: with no later year the buttons are disabled (the desktop leaves them live, weakness 8);
  * Cancel clears the messages but never blanks the Transfer Year (the desktop blanks it, :2641-2652); a failed run

@@ -11,9 +11,10 @@ import {
 
 /**
  * Company → Balance TrFr (desktop BtmSchm). One route per Lite dataset button (BtmSchm.cs:2724, :2921, :2169, :3003,
- * :4116, :4651, :4987, :5415); the desktop has no rights check inside the form, and the catalog right is Create (`C-----`), so every write is
- * a create. The company, location and year being closed come from the session; the body names only the Transfer Year,
- * which must be the one the server computes. Its own file so `txn.ts` does not grow.
+ * :4116, :4651, :4987, :5415); the desktop has no rights check inside the form, and the catalog right is Create
+ * (`C-----`), so every write is a create. The company, location and year being closed come from the session (with the
+ * session's data type, which Item Lot Trfr filters by); the body names only the Transfer Year, which must be the one the
+ * server computes. Its own file so `txn.ts` does not grow.
  */
 export interface BalanceTransferRouteHelpers {
   prisma: any;
