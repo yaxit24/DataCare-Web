@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { filterSummaryRows } from '../app/(app)/reports/account-ledger/ledgerSearch';
+import {
+  filterSummaryAny,
+  filterSummaryRows,
+  narrowSummary,
+} from '../app/(app)/reports/account-ledger/ledgerSearch';
 import type { SummaryRow } from '../app/(app)/reports/account-ledger/types';
 
 /**
- * The Search box of the Ledger Report's account summary (G203). The desktop narrows the grid while typing:
- * `tSearch_TextChanged` (RP_LEDR.cs:5682-5778) keeps the rows whose AC_NAME starts with the text (`AC_NAME Like 'text%'`)
- * and shows the whole summary again when the box is empty (`DGV_FILL`). The plan row asks the same of the name or the
- * mobile, "starts with, case-insensitive", and keeps the totals global.
+ * The two search boxes of the Ledger Report's account summary (G203). `tSearch_TextChanged` (RP_LEDR.cs:5682-5715)
+ * keeps the rows whose AC_NAME starts with the text (`Like 'text%'`), the name only; `tSerchAll` "Ac Or Mobile Search"
+ * (:5788-5812) keeps the rows with the text anywhere in the name or the mobile (`Like '%t%'`). An empty box shows the
+ * whole summary again; the totals stay global.
  */
 const row = (srNo: number, acName: string | null, mobile: string | null): SummaryRow => ({
   srNo,
@@ -59,13 +63,32 @@ describe('Ledger Report summary search', () => {
     expect(filterSummaryRows(ROWS, 'RAMESH')).toEqual([]);
   });
 
-  it('keeps the rows whose mobile starts with the text', () => {
-    expect(names(filterSummaryRows(ROWS, '98000'))).toEqual(['C1 RAMESH', 'C2 MEHTA', 'C3 RAMESH']);
-    expect(names(filterSummaryRows(ROWS, '9811'))).toEqual(['C5 RAMESH']);
-    // A mobile is matched from its first digit, not from the middle.
-    expect(filterSummaryRows(ROWS, '00011')).toEqual([]);
+  it('the Search box looks at the name only: a mobile number finds nothing in it (tSearch, :5715)', () => {
+    expect(filterSummaryRows(ROWS, '98000')).toEqual([]);
+    expect(filterSummaryRows(ROWS, '98222')).toEqual([]);
+  });
+
+  it('the Ac Or Mobile box finds the text anywhere in the name or the mobile (tSerchAll, :5812)', () => {
+    expect(names(filterSummaryAny(ROWS, 'RAMESH'))).toEqual([
+      'C1 RAMESH',
+      'C3 RAMESH',
+      'C5 RAMESH',
+    ]);
+    expect(names(filterSummaryAny(ROWS, 'amesh'))).toEqual(['C1 RAMESH', 'C3 RAMESH', 'C5 RAMESH']);
+    expect(names(filterSummaryAny(ROWS, '98000'))).toEqual(['C1 RAMESH', 'C2 MEHTA', 'C3 RAMESH']);
+    // From the middle of a number, too.
+    expect(names(filterSummaryAny(ROWS, '00011'))).toEqual(['C1 RAMESH']);
     // A row without a name is found by its mobile.
-    expect(filterSummaryRows(ROWS, '98222').map((r) => r.srNo)).toEqual([6]);
+    expect(filterSummaryAny(ROWS, '98222').map((r) => r.srNo)).toEqual([6]);
+    expect(filterSummaryAny(ROWS, '')).toEqual(ROWS);
+    expect(filterSummaryAny(ROWS, '%')).toEqual([]);
+    expect(filterSummaryAny(ROWS, '.*')).toEqual([]);
+  });
+
+  it('with both boxes filled a row has to pass both', () => {
+    expect(names(narrowSummary(ROWS, 'C', '98111'))).toEqual(['C5 RAMESH']);
+    expect(narrowSummary(ROWS, 'C1', '98111')).toEqual([]);
+    expect(narrowSummary(ROWS, '', '')).toEqual(ROWS);
   });
 
   it('keeps the original Sr numbers and the row order (the filtered row of the desktop screenshot stays number 2)', () => {

@@ -5,8 +5,7 @@ import { useEditionCode } from '../../../../components/BusinessScope';
 import { LookupPicker } from '../../../../components/LookupPicker';
 import { useAccountLedger, type FinePrintKind } from './useAccountLedger';
 import { AccountLedgerGrid } from './AccountLedgerGrid';
-import { filterSummaryRows } from './ledgerSearch';
-import type { AccountLedgerView, DetailRow, SummaryRow } from './types';
+import type { AccountLedgerView, DetailRow } from './types';
 
 /**
  * Account Ledger report — the desktop RP_LEDR screen (Lite "Ledger Report" menu). A dedicated static route
@@ -79,6 +78,7 @@ export default function AccountLedgerPage() {
   // The Search box (tSearch, RP_LEDR.cs:5682-5778) holds the cursor whenever the summary has just been shown: on
   // open (:4597 CurActCtrl = tSearch), after Cancel and after Esc from a drill-down (G203).
   const [search, setSearch] = useState('');
+  const [anySearch, setAnySearch] = useState('');
   const searchRef = useRef<HTMLInputElement>(null);
   const focusSearch = useRef(true);
   useEffect(() => {
@@ -87,23 +87,15 @@ export default function AccountLedgerPage() {
       searchRef.current?.focus();
     }
   }, [result]);
-  const summaryRows =
-    result?.view === 'summary' ? filterSummaryRows(result.rows as SummaryRow[], search) : [];
+  /** :6076-6093: Up and Down move from a search box into the grid. Enter does nothing there (no KeyDown on tSearch). */
   const onSearchKey = (e: ReactKeyEvent<HTMLInputElement>) => {
-    if (e.key === 'ArrowDown') {
-      // :6076-6093: Down moves from the box into the grid.
-      const row = document.querySelector<HTMLElement>(
-        '[data-testid="ledger-summary-grid"] tbody tr[data-account]',
-      );
-      if (row) {
-        e.preventDefault();
-        row.focus();
-      }
-    } else if (e.key === 'Enter') {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    const row = document.querySelector<HTMLElement>(
+      '[data-testid="ledger-summary-grid"] tbody tr[data-account]',
+    );
+    if (row) {
       e.preventDefault();
-      // Enter opens the account the cursor would land on: the first row of the narrowed grid.
-      if (summaryRows[0]) void l.openVoucherDetail(summaryRows[0].acCode);
-      else void l.run();
+      row.focus();
     }
   };
 
@@ -122,6 +114,18 @@ export default function AccountLedgerPage() {
           void escState.current.finePrint(hit.kind);
           return;
         }
+      }
+      // F1 puts the cursor in Search (:6003-6010) when it is not in a field that owns F1 (the account lookup).
+      if (e.key === 'F1' && !e.defaultPrevented) {
+        const el = document.activeElement;
+        if (
+          !(el instanceof HTMLInputElement || el instanceof HTMLSelectElement) &&
+          searchRef.current
+        ) {
+          e.preventDefault();
+          searchRef.current.focus();
+        }
+        return;
       }
       if (e.key !== 'Escape' || e.defaultPrevented) return;
       // A lookup/dialog open marks itself; let it handle its own Esc first.
@@ -209,11 +213,24 @@ export default function AccountLedgerPage() {
                 ref={searchRef}
                 type="text"
                 autoComplete="off"
-                placeholder="Name or mobile"
+                placeholder="Search Record"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 onKeyDown={onSearchKey}
-                style={{ width: 220 }}
+                style={{ width: 200 }}
+              />
+            </div>
+            <div className="field" style={{ ...tight, flex: '0 0 auto' }}>
+              <label htmlFor="al-any">Ac Or Mobile</label>
+              <input
+                id="al-any"
+                type="text"
+                autoComplete="off"
+                placeholder="Ac Or Mobile Search"
+                value={anySearch}
+                onChange={(e) => setAnySearch(e.target.value)}
+                onKeyDown={onSearchKey}
+                style={{ width: 200 }}
               />
             </div>
           </div>
@@ -295,6 +312,7 @@ export default function AccountLedgerPage() {
               onClick={() => {
                 // CLEAR_DATA (RP_LEDR.cs:4601-4650): the search is cleared and the cursor goes back to it.
                 setSearch('');
+                setAnySearch('');
                 focusSearch.current = true;
                 l.cancel();
               }}
@@ -491,6 +509,7 @@ export default function AccountLedgerPage() {
           <AccountLedgerGrid
             result={result}
             search={search}
+            anySearch={anySearch}
             hideGold={inDrill && hideGold}
             onOpenAccount={(ac) => void l.openVoucherDetail(ac)}
             onZoom={(row) => void zoom(row)}

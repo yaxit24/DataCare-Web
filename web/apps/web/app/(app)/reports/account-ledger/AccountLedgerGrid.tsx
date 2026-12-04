@@ -1,6 +1,6 @@
 'use client';
 import { formatDesktopDate } from '@datacare/core';
-import { filterSummaryRows } from './ledgerSearch';
+import { narrowSummary } from './ledgerSearch';
 import type { AccountLedgerResult, AgeingRow, DetailRow, SummaryRow } from './types';
 
 /** en-IN money (2dp) and weight (3dp) formatting; blank for zero so the grid reads like the desktop. */
@@ -20,10 +20,12 @@ export function AccountLedgerGrid({
   onOpenAccount,
   onZoom,
   search = '',
+  anySearch = '',
 }: {
   result: AccountLedgerResult;
-  /** The text of the Search box: it narrows the summary rows, not their totals (G203). */
+  /** The Search box (name starts with) and the Ac Or Mobile box (found anywhere): they narrow the rows, not the totals (G203). */
   search?: string;
+  anySearch?: string;
   /** A silver company's drill-downs keep the gold columns hidden until "Gold Col Show" is ticked. */
   hideGold: boolean;
   onOpenAccount: (acCode: string) => void;
@@ -31,7 +33,14 @@ export function AccountLedgerGrid({
   onZoom: (row: DetailRow) => void;
 }) {
   if (result.view === 'summary')
-    return <SummaryGrid result={result} onOpenAccount={onOpenAccount} search={search} />;
+    return (
+      <SummaryGrid
+        result={result}
+        onOpenAccount={onOpenAccount}
+        search={search}
+        anySearch={anySearch}
+      />
+    );
   if (result.view === 'ageing') return <AgeingGrid result={result} />;
   return <DetailGrid result={result} hideGold={hideGold} onZoom={onZoom} />;
 }
@@ -40,13 +49,15 @@ function SummaryGrid({
   result,
   onOpenAccount,
   search,
+  anySearch,
 }: {
   result: AccountLedgerResult;
   onOpenAccount: (acCode: string) => void;
   search: string;
+  anySearch: string;
 }) {
   const all = result.rows as SummaryRow[];
-  const rows = filterSummaryRows(all, search);
+  const rows = narrowSummary(all, search, anySearch);
   const tot = result.totals;
   return (
     <table className="grid" data-testid="ledger-summary-grid">

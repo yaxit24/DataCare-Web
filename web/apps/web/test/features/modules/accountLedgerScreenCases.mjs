@@ -192,16 +192,32 @@ export const screenCases = [
         );
         assert.deepEqual(await footer(), totals, 'the totals stay global');
         assert.equal(requests.length, 1, 'typing makes no request');
-        // A mobile number is searched from its first digit; a name that is not a prefix finds nothing.
+        // The Search box takes the name only, from its first letter (:5715): a mobile number or a mid-name fragment finds
+        // nothing in it; the Ac Or Mobile box finds the text anywhere in the name or the mobile (:5812).
         await search.fill('98111');
-        assert.deepEqual(await nameCells(), ['ZZ BRAVO']);
+        await page.waitForFunction(
+          () =>
+            !document.querySelector('[data-testid="ledger-summary-grid"] tbody tr[data-account]'),
+        );
         await search.fill('BRAVO');
         await page.waitForFunction(
           () =>
             !document.querySelector('[data-testid="ledger-summary-grid"] tbody tr[data-account]'),
         );
         await search.fill('');
+        const anyBox = page.getByLabel('Ac Or Mobile', { exact: true });
+        await anyBox.fill('11100');
+        assert.deepEqual(await nameCells(), ['ZZ BRAVO']);
+        await anyBox.fill('bravo');
+        assert.deepEqual(await nameCells(), ['ZZ BRAVO']);
+        await anyBox.fill('');
+        await search.fill('');
         assert.deepEqual(await nameCells(), all, 'an empty box shows every account again');
+        // Enter in the Search box opens nothing (tSearch has no KeyDown, :5998-6095): the grid stays, no request is made.
+        await search.fill('ZZ AL');
+        await page.keyboard.press('Enter');
+        assert.equal(requests.length, 1, 'Enter in Search makes no request');
+        assert.equal(await page.locator('#al-view').inputValue(), 'summary');
         // 4. Down moves into the grid, Enter opens the account: Ledger Detail with From = the year opening, To = today.
         await search.fill('ZZ AL');
         await page.keyboard.press('ArrowDown');
