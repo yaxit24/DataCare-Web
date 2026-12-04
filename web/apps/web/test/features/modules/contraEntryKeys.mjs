@@ -343,13 +343,18 @@ export const keyCases = [
         await label(page, 'Voucher No').inputValue(),
         String(Number(vchNo) + 1).padStart(5, '0'),
       );
+      // Reopened after the edit, the voucher still shows the clock it was stored with.
+      await openContra(page);
+      await loadFromList(page, vchNo);
+      const reopened = await time.inputValue();
+      assert.equal(reopened, shown, 'the edited voucher reopens with its saved clock');
       await ctx.shot(page, 'saved-clock');
       return {
         observation: `Time ${shown} on open; voucher ${vchNo} saved 2 s or more later with VCH_TIME and ENTRY_TIME ${date} ${shown}; the next blank voucher showed ${next}; reopened it showed ${shown}; an edit kept it`,
         expected:
           'the clock the header shows is the clock the voucher stores, and a reopened voucher shows it',
         database: { stamps },
-        downstream: { reopened: shown, afterEdit: await storedStamps(ctx, BOOK, vchNo) },
+        downstream: { reopened, afterEdit: await storedStamps(ctx, BOOK, vchNo) },
       };
     },
   ),

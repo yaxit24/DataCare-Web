@@ -123,14 +123,21 @@ export const headerCases = [
         await label(page, 'Vch No').inputValue(),
         String(Number(vchNo) + 1).padStart(5, '0'),
       );
+      // Reopened after the edit, the voucher still shows the clock and weekday it was stored with.
+      await openFineJv(page);
+      await load(page, vchNo);
+      const reopenedTime = await time.inputValue();
+      const reopenedDay = await day.inputValue();
+      assert.equal(reopenedTime, shown, 'the edited voucher reopens with its saved clock');
+      assert.equal(reopenedDay, weekdayName(dated));
       return {
         observation: `Time ${shown} and ${weekdayName(todayLocal())} on open; the weekday followed ${opening} and ${dated}; voucher ${vchNo} saved 2 s or more later with VCH_TIME and ENTRY_TIME ${dated} ${shown}; the next blank voucher showed ${next}; reopened it showed ${shown}; an edit kept it`,
         expected:
           'read-only Time and Day beside Vch Date; the clock shown is the clock stored (VCH_TIME = date + clock)',
         database: { stamps },
         downstream: {
-          reopenedTime: shown,
-          reopenedDay: weekdayName(dated),
+          reopenedTime,
+          reopenedDay,
           afterEdit: await storedStamps(ctx, BOOK, vchNo),
         },
       };
