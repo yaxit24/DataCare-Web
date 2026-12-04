@@ -1,4 +1,9 @@
 import { reportFormForSlug } from '../reports/reportAuthorization.js';
+import {
+  APPROVAL_ISSUE_ROUTES,
+  APPROVAL_PRINT_ROUTES,
+  APPROVAL_RETURN_ROUTES,
+} from './approvalRoutes.js';
 import { getFormEntry } from './formCatalog.js';
 import { DATA_REFRESH_PRINT_ROUTES } from './routePolicyDataRefresh.js';
 import { GST_CASH_BANK_PRINT_ROUTES } from './routePolicyGstCashBank.js';
@@ -176,6 +181,9 @@ route('Company/Balance TrFr', [
   'POST /balance-transfer/tag-stock',
   'POST /balance-transfer/sales-order',
   'POST /balance-transfer/approval',
+  'POST /balance-transfer/bill-os',
+  'POST /balance-transfer/bill-orna-isu',
+  'POST /balance-transfer/item-lot',
 ]);
 route('Utilities/Reminders', [
   'GET /reminders/overdue',
@@ -212,17 +220,20 @@ route('Sales/Sales Invoice', [
   'GET /sales/:vchNo',
   'GET /sales/:vchNo/print',
   'PUT /sales/:vchNo',
-  // WP-26 (D6): the sale book's PRINT_MAST file list and its "Set" default.
-  'GET /sales/print-files',
+  'GET /sales/print-files', // WP-26 (D6): the sale book's PRINT_MAST file list and its "Set" default
   'POST /sales/print-files/default',
   'DELETE /sales/:vchNo',
   'GET /sales/invoice',
   // TR_SALE.cs:20562 Apr No help, :20008 its import, and both saved in one createSale transaction.
-  'GET /sales/approval-help',
-  'GET /sales/approval-import',
+  ...['GET /sales/approval-help', 'GET /sales/approval-import'],
   'POST /tour/:vchNo/bill',
   'GET /sales/urd-books', // Owner decision 2B: a T book's Old Gold / Silver URD book (TR_SALE.cs:18756-18842)
   'GET /sales/taxes', // B100: the bill tax help and a new bill's code (TR_SALE.cs:18668, :14168-14184)
+  'GET /sales/settlement-accounts', // B17 TR_SALE_HM.cs:13306; form=sale: Sales U210 (TR_SALE.cs:18626-18634)
+  // WP-T3: the tag scan (TR_SALE.cs:12487-12640), Lbr% minimum (:13113-13130), Ord No help (:7293-7356) and the
+  // EMP_AS_USER employee of a new bill (G108, :14110-14114).
+  ...['GET /sales/tag-scan', 'GET /sales/min-labour', 'GET /sales/pending-orders'],
+  'GET /sales/entry-helps',
 ]);
 route('Sales/Sales Quotation', [
   'POST /sales-quotations',
@@ -331,24 +342,13 @@ route('Sales/Bul Sales', [
   'DELETE /bullion-sales/:vchNo',
 ]);
 route('Sales/Tour / Approval Sale', [
-  'POST /tour/issue',
-  'GET /tour/:vchNo',
-  'PUT /tour/:vchNo',
-  'DELETE /tour/:vchNo',
-  'GET /tour/:vchNo/print',
+  ...APPROVAL_ISSUE_ROUTES,
   'POST /tour-sales',
   'GET /tour-sales/:vchNo',
   'PUT /tour-sales/:vchNo',
   'DELETE /tour-sales/:vchNo',
 ]);
-route('Sales/Approval Return', [
-  'GET /tour/:vchNo/lines',
-  'POST /tour/return',
-  'GET /tour/return/:vchNo',
-  'PUT /tour/return/:vchNo',
-  'DELETE /tour/return/:vchNo',
-  'GET /tour/return/:vchNo/print',
-]);
+route('Sales/Approval Return', [...APPROVAL_RETURN_ROUTES]);
 for (const [form, paths] of EXTRA_FORM_ROUTES) route(form, paths);
 route('Sales/VP Parcel', [
   'POST /sales/vp-parcel',
@@ -356,7 +356,6 @@ route('Sales/VP Parcel', [
   'PUT /sales/vp-parcel/:vchNo',
   'DELETE /sales/vp-parcel/:vchNo',
 ]);
-
 route('Purchase/Purchase Invoice', [
   'POST /purchases',
   'GET /purchases/:vchNo',
@@ -365,6 +364,7 @@ route('Purchase/Purchase Invoice', [
   'DELETE /purchases/:vchNo',
   'POST /purchases/:vchNo/delete-stray-link',
   'GET /purchases/invoice',
+  'GET /purchases/entry-helps',
 ]);
 route('Purchase/Consignment Purchase', [
   'GET /consignment-purchases/open-receipts',
@@ -406,6 +406,7 @@ route('Purchase/Purchase Return', [
   'PUT /purchase-returns/:vchNo',
   'DELETE /purchase-returns/:vchNo',
   'GET /purchase-returns/:vchNo/print',
+  'GET /purchase-returns/entry-helps',
 ]);
 route('Purchase/Fine Settlement', [
   'POST /fine-sale',
@@ -434,6 +435,7 @@ route('Transaction/Stock In', [
 route('Cash / Bank/Receipt', [
   'POST /receipts',
   'GET /receipts/list',
+  'GET /receipts/entry-state',
   'GET /receipts/:vchNo',
   'PUT /receipts/:vchNo',
   'DELETE /receipts/:vchNo',
@@ -451,6 +453,7 @@ route('Cash / Bank/Multi-Party Receipt', [
 route('Cash / Bank/Payment', [
   'POST /payments',
   'GET /payments/list',
+  'GET /payments/entry-state',
   'GET /payments/:vchNo',
   'PUT /payments/:vchNo',
   'DELETE /payments/:vchNo',
@@ -1249,13 +1252,12 @@ const PRINT_ROUTES = new Set<string>([
   'GET /stock/stock-adjust/:vchNo/print',
   // TR_TAG_OPBL.cs:11477-11479: the tag-opening label print needs the print right.
   'POST /stock/tag-opening/:vchNo/print',
-  // TR_APR_ISU.cs:6712-6717: AprBill needs the selected menu's print right.
-  'GET /tour/:vchNo/print',
-  'GET /tour/return/:vchNo/print',
+  ...APPROVAL_PRINT_ROUTES,
 ]);
 
 const UPDATE_POST_ROUTES = new Set([
   'POST /sales/print-files/default',
+  'POST /wholesale-sales/print-files/default',
   'POST /stock/tag-print-screen/hm-update',
   'POST /stock/tag-print-screen/default-file',
   // TR_TAG_OPBL.cs:12345-12364: Set rewrites PRINT_MAST, the same update right UT_TAG_PRINT's Set needs.

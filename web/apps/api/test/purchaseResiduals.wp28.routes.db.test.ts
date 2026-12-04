@@ -346,9 +346,11 @@ const SILVER_FULL = { ...SILVER, hmIdAmount: 40, itmColor: 'WHT' };
       BOOK,
       vchNo,
     );
+    // WITH_STOCK is not among them: both forms save a blank WthStk cell as 'Y' (TR_PURC.cs:13152-13155,
+    // TR_PURC_HM.cs:8008-8012), so the desktop's own unchanged save turns a stored '' into 'Y' (WP-T1 B07).
     await exec(
       `UPDATE "PR_DETL" SET "IT_DESC"='',"TBL_CODE"='',"DESIGN_NO"='',"ITM_COLOR"='',"TAG_TYPE"='',"HM_ID"='',
-              "HM_ID2"='',"HM_ID3"='',"HM_ID4"='',"LOT_NO"='',"ITM_LOT"='',"WITH_STOCK"='',"PR_CODE"='',
+              "HM_ID2"='',"HM_ID3"='',"HM_ID4"='',"LOT_NO"='',"ITM_LOT"='',"PR_CODE"='',
               "URD_RATE_TYPE"=''
         WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3`,
       tenantId,
@@ -557,7 +559,9 @@ const SILVER_FULL = { ...SILVER, hmIdAmount: 40, itmColor: 'WHT' };
       (
         (await call('GET', `/context/books?family=${family}`)).json() as Array<{ CO_BOOK: string }>
       ).map((b) => b.CO_BOOK);
-    expect(await list('purchase')).toEqual(['PR']);
+    // G104: seedCompany adds the template's 041-044 PURCHASE books; by name: Gold Purchase Tax, Gold URD Purchase,
+    // Purchase, Silver Purchase Tax, Silver URD Purchase.
+    expect(await list('purchase')).toEqual(['041', '043', 'PR', '042', '044']);
     expect(await list('tag-purchase')).toEqual(['TPR']);
     const sales = await list('sales');
     expect(sales).toContain('SL');

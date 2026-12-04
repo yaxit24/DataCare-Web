@@ -1074,6 +1074,95 @@ export const stockAdjust = {
       },
     ),
     C(
+      'settings.purchase-lot-help-lists-every-lot',
+      'T15',
+      'read-only',
+      'B143, TR_TAG_CAN.cs:4089-4135: the TagLot help lists every LOT_DETL lot with a balance, and MS_HELP lists its whole query (MS_HELP.cs:1745-1852); the web answered the first 50 lots only. The type-ahead under the box keeps its page',
+      async (ctx) => {
+        const prefix = 'E2EHL';
+        await ctx.owner.$executeRawUnsafe(
+          `INSERT INTO "LOT_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","VCH_DATE",
+             "ENTRY_TYPE","IT_CODE","LOT_NO","IT_PCS","IT_GWT","IT_NWT","IT_SIGN")
+           SELECT $1,'01','01',$2,'PR','09004',i,$3::date,'L',$4,$5||lpad(i::text,3,'0'),1,2,1.5,'+'
+             FROM generate_series(1,60) i`,
+          TENANT,
+          YEAR,
+          DAY,
+          ITEMS.gold.code,
+          prefix,
+        );
+        const [{ n: hadRow }] = await ctx.rows(
+          `SELECT count(*)::int n FROM "CO_SET_NEW" WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+        );
+        const [{ v: previous } = { v: null }] = await ctx.rows(
+          `SELECT "PURC_LOT" v FROM "CO_SET_NEW" WHERE tenant_id=$1 AND "CO_CODE"='01' LIMIT 1`,
+        );
+        if (hadRow)
+          await ctx.owner.$executeRawUnsafe(
+            `UPDATE "CO_SET_NEW" SET "PURC_LOT"='Y' WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+            TENANT,
+          );
+        else
+          await ctx.owner.$executeRawUnsafe(
+            `INSERT INTO "CO_SET_NEW"(tenant_id,"CO_CODE","PURC_LOT") VALUES ($1,'01','Y')`,
+            TENANT,
+          );
+        try {
+          // Every lot of the location that still has a balance, the desktop's query (:4089-4135).
+          const [{ n: expected }] = await ctx.rows(
+            `SELECT count(*)::int n FROM (
+               SELECT "LOT_NO","IT_CODE" FROM "LOT_DETL"
+                WHERE tenant_id=$1 AND "CO_CODE"='01' AND "LC_CODE"='01' AND coalesce("LOT_NO",'')<>''
+                GROUP BY "LOT_NO","IT_CODE"
+               HAVING SUM(CASE WHEN "IT_SIGN"='+' THEN coalesce("IT_GWT",0) ELSE -coalesce("IT_GWT",0) END)
+                    + SUM(CASE WHEN "IT_SIGN"='+' THEN coalesce("IT_NWT",0) ELSE -coalesce("IT_NWT",0) END) <> 0) t`,
+          );
+          assert.ok(expected >= 60, `the sixty seeded lots are in the query (${expected})`);
+          const { page } = await open(ctx);
+          const box = cell(page, 'TagLot', 1);
+          await box.focus();
+          await box.press('F1');
+          const help = page.getByTestId('lookup-help');
+          await help.waitFor();
+          await page.waitForFunction(
+            (want) => document.querySelector('[data-testid="lookup-help"]')?.dataset.rows === want,
+            String(expected),
+          );
+          // The type-ahead is a page, not the help.
+          await page.keyboard.press('Escape');
+          await help.waitFor({ state: 'detached' });
+          await box.fill(prefix);
+          await box
+            .locator('xpath=..')
+            .getByText(`${prefix}001`, { exact: true })
+            .first()
+            .waitFor();
+          const listed = await box.locator('xpath=..').locator('b').count();
+          assert.ok(listed > 0 && listed <= 50, `the type-ahead lists a page (${listed})`);
+          return {
+            observation: `F1 in TagLot listed all ${expected} lots with a balance; the type-ahead listed ${listed}`,
+            expected: { helpRows: expected },
+          };
+        } finally {
+          if (hadRow)
+            await ctx.owner.$executeRawUnsafe(
+              `UPDATE "CO_SET_NEW" SET "PURC_LOT"=$2 WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+              TENANT,
+              previous,
+            );
+          else
+            await ctx.owner.$executeRawUnsafe(
+              `DELETE FROM "CO_SET_NEW" WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+              TENANT,
+            );
+          await ctx.owner.$executeRawUnsafe(
+            `DELETE FROM "LOT_DETL" WHERE tenant_id=$1 AND "VCH_NO"='09004' AND "CO_BOOK"='PR'`,
+            TENANT,
+          );
+        }
+      },
+    ),
+    C(
       'migration.legacy-main-stock-number-reservation',
       'T15',
       'mutation',

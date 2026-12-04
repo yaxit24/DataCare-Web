@@ -439,7 +439,7 @@ const SEEDED_ON = new Date('2026-12-01T05:00:00.000Z');
     );
   });
 
-  it('Counter, summary: CntrTagSumRpt keeps the product lines, the item sums and the totals, not the tags (CntrTagSumRpt.xml Sections 4, 8, 10, 13)', async () => {
+  it('Counter, summary: CntrTagSumRpt keeps the product lines and the totals, not the tags or the item sums (CntrTagSumRpt.xml Sections 4, 8, 10, 13)', async () => {
     const res = await get('tcprint', `/reports/tag-stock/print?kind=counter-summ&${query}`);
     expect(res.statusCode, res.body).toBe(200);
     expect(res.body).toContain('data-template="CntrTagSumRpt"');
@@ -447,8 +447,8 @@ const SEEDED_ON = new Date('2026-12-01T05:00:00.000Z');
     expect(res.body).toMatch(
       /data-row="product"[^>]*><td colspan="4">JEWELLERY<\/td><td class="num">3<\/td><td class="num">4<\/td><td class="num">10\.000<\/td><td class="num">9\.000<\/td>/,
     );
-    // Section10 (the item footer) is not suppressed and Section13 (the product footer) is.
-    expect(res.body.match(/data-row="item-total"/g)).toHaveLength(3);
+    // Section10 (the item footer) is hidden for drill-down (Area9, G204) and Section13 (the product footer) is suppressed.
+    expect(res.body).not.toContain('data-row="item-total"');
     expect(res.body).not.toContain('data-row="product-total"');
   });
 

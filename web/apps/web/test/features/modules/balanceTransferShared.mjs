@@ -1,5 +1,12 @@
 import assert from 'node:assert/strict';
 import { purgeYear } from '../harness.mjs';
+import { addDays, businessToday } from '../fixtures/businessClock.mjs';
+
+/** The closing date, or the business day before today when that is earlier: AvgTouch reads purchases up to the day the carry runs (G42). */
+export const stockDay = (clDate) => {
+  const yesterday = addDays(businessToday(), -1);
+  return clDate < yesterday ? clDate : yesterday;
+};
 
 /**
  * Shared helpers of the Balance TrFr feature modules (balanceTransfer.mjs and the files beside it): the case builders,
@@ -39,20 +46,23 @@ export const PATH = '/company/balance-transfer';
 export const CONFIRM = 'Are You Sure To Data Transfer to Next Year ?';
 export const COMPLETE = 'Process Are Complete....';
 export const NO_YEAR = 'There Are Not Found New Year Please Creat New Year And Try....';
-export const LITE = ['Ac Balance', 'Item Stock', 'Tag Stock', 'Sales Order', 'Approval'];
+/** The Lite buttons that ask "Are You Sure To Data Transfer to Next Year ?" first (BtmSchm.cs:2729), in tab order. */
+export const CONFIRMED = ['Ac Balance', 'Item Stock', 'Tag Stock', 'Sales Order', 'Approval'];
+/**
+ * Every Lite button in the desktop tab order: the five, then Bill Os Trfr (TabIndex 1160, G207), Bill Orna Isu (1163,
+ * G208) and Item Lot Trfr (1168, G209), which ask nothing.
+ */
+export const LITE = [...CONFIRMED, 'Bill Os Trfr', 'Bill Orna Isu', 'Item Lot Trfr'];
 export const NON_LITE = [
   'Scheme',
   'Dhiran',
   'Loan',
-  'Bill Os Trfr',
   'Time Ldr Trfr',
   'Jadtar Trfr',
-  'Bill Orna Isu',
   'Vp Trfr',
   'Bullion Trfr',
   'Order Traking',
   'Reparing Trfr',
-  'Item Lot Trfr',
   'Tag Idtl Trfr',
   'Mfg Trfr',
 ];
@@ -193,7 +203,7 @@ export async function seedItemStock(ctx, current, clDate) {
   await exec(
     ctx,
     `INSERT INTO "ITEM_MAST"(tenant_id,"CO_CODE","IT_CODE","IT_NAME","IT_TYPE","GR_CODE","ITEM_RATE","AVG_TOUCH")
-     VALUES ($1,'01',$2,$3,'G','E1',50,91.6)`,
+     VALUES ($1,'01',$2,$3,'G','E1',50,0)`,
     ITEM.code,
     ITEM.name,
   );
@@ -203,16 +213,20 @@ export async function seedItemStock(ctx, current, clDate) {
   ])
     await exec(
       ctx,
-      `INSERT INTO "MAIN_STOCK"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","VCH_DATE","IT_CODE","TAG_NO","ITM_SIGN","ITM_PCS","ITM_GWT","ITM_NWT")
-       VALUES ($1,'01','01',$2,'PUR',$3,$4::date,$5,'N',$6,$7,$8,$9)`,
+      `INSERT INTO "MAIN_STOCK"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","VCH_DATE","IT_CODE","TAG_NO","ITM_SIGN","ITM_PCS","ITM_GWT","ITM_NWT","TR_TYPE","KR_NWT","KR_FINE")
+       VALUES ($1,'01','01',$2,'PUR',$3,$4::date,$5,'N',$6,$7,$8,$9,$10,$11,$12)`,
       current,
       no,
-      clDate,
+      stockDay(clDate),
       ITEM.code,
       sign,
       pcs,
       gwt,
       nwt,
+      // Dated no later than yesterday: AvgTouch reads the purchases up to the day the carry runs. A purchase carries its fine as the purchase writer posts it; the carry takes the touch from these rows (G42), the stored AVG_TOUCH is 0.
+      sign === '+' ? 'P' : 'S',
+      sign === '+' ? nwt : 0,
+      sign === '+' ? Math.round(nwt * 91.6 * 10) / 1000 : 0,
     );
 }
 export async function dropItemStock(ctx) {

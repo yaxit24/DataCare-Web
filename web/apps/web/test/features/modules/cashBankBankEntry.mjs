@@ -60,14 +60,13 @@ async function entryBoxes(page) {
   };
 }
 
-/** Every box of the single-party entry blank: what CLEAR_DATA leaves (TR_CASH.cs:2609-2619). */
+/** Every box of the single-party entry blank, except the Clearing Dt, which holds the voucher date again (U241): what CLEAR_DATA leaves (TR_CASH.cs:2609-2619, the row CommPassAdd appends :1861-1868). */
 const BLANK_BOXES = {
   party: '',
   partyName: '',
   amount: '',
   narration: '',
   cheque: '',
-  clearing: '',
   charges: '',
   payee: '',
   bank: '',
@@ -234,7 +233,7 @@ export const bankEntryCases = [
         await page.getByLabel('Cheque No', { exact: true }).fill('555111');
         await page.getByLabel('Amount', { exact: true }).fill('120');
         await page.getByLabel('Charges', { exact: true }).fill('3');
-        await page.getByLabel('Narration', { exact: true }).fill('first cheque');
+        await page.getByLabel('Narration', { exact: true }).fill('FIRST CHEQUE');
         const sideways = await page.evaluate(
           () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
         );
@@ -248,14 +247,16 @@ export const bankEntryCases = [
         const second = String(Number(first) + 1).padStart(5, '0');
         await voucherNoHolds(page, second);
         await ctx.shot(page, 'after-save-boxes-cleared');
-        // B118: no box keeps what the saved cheque had.
+        // B118: no box keeps what the saved cheque had; the Clearing Dt holds the voucher date again (CommPassAdd,
+        // TR_CASH.cs:1861-1868; U241), so the box the save would store is what the operator sees.
+        const today = businessToday(); // the browser runs in the business zone (harness.mjs)
         assert.deepEqual(await entryBoxes(page), {
           party: '',
           partyName: '',
           amount: '',
           narration: '',
           cheque: '',
-          clearing: '',
+          clearing: today,
           charges: '',
           payee: '',
           bank: '',
@@ -299,7 +300,7 @@ export const bankEntryCases = [
             cpn: 'E2E PAYEE ONE',
             bank: 'E2E BANK ONE',
             chg: 3,
-            remark: 'first cheque',
+            remark: 'FIRST CHEQUE',
           },
           { v: second, chq: '555112', cpn: PARTIES.local.name, bank: '', chg: 0, remark: '' },
         ]);
@@ -376,7 +377,9 @@ export const bankEntryCases = [
         await page.getByRole('button', { name: 'Save Payment', exact: true }).waitFor();
         await voucherNoHolds(page, await nextNumber(ctx, BANK_PAYMENT_BOOK));
         await ctx.shot(page, 'after-update-boxes-cleared');
-        assert.deepEqual(await entryBoxes(page), BLANK_BOXES);
+        // CLEAR_DATA's Clearing Dt is the voucher date again (CommPassAdd, TR_CASH.cs:1861-1868; U241).
+        const { clearing, ...blankBoxes } = BLANK_BOXES;
+        assert.deepEqual(await entryBoxes(page), { ...blankBoxes, clearing: today });
         assert.equal(await page.getByLabel('Voucher date', { exact: true }).inputValue(), today);
         assert.equal(await employee.inputValue(), '');
         assert.equal(await page.getByRole('button', { name: /^Update #/ }).count(), 0);

@@ -476,6 +476,7 @@ export const books = {
     'web/apps/api/src/modules/masters/bookTemplates.ts',
     'web/apps/api/src/routes/booksMaster.ts',
     'web/apps/api/src/modules/ops/seedCompany.ts',
+    'web/apps/api/src/modules/ops/seedLiteSalesBooks.ts',
     'web/apps/web/test/features/modules/books.mjs',
   ],
   fixtureManifest: FIXTURE_MANIFEST,
@@ -2612,11 +2613,283 @@ export const books = {
           return { observation: JSON.stringify(checked), expected: 'unchanged slots' };
         }),
     ),
+    C(
+      'provisioning.template-purchase-books',
+      'T01',
+      'read-only',
+      'G104: a new company carries the template rows 041 Gold Purchase Tax, 042 Silver Purchase Tax, 043 Gold URD Purchase and 044 Silver URD Purchase (MAIN_BOOK PURCHASE, Invoice Type T, Item Type G / S, MENU_NAME Purchase; MS_UPDATE.cs:24507-24519, :8037; desktop template BOOK_DATA); Book Master lists and reopens them, slot 1 the metal purchase account',
+      async (ctx) =>
+        withBooks(ctx, async () => {
+          const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
+          await openScreen(page);
+          const expected = {
+            '041': { name: 'Gold Purchase Tax', itemType: 'G' },
+            '042': { name: 'Silver Purchase Tax', itemType: 'S' },
+            '043': { name: 'Gold URD Purchase', itemType: 'G' },
+            '044': { name: 'Silver URD Purchase', itemType: 'S' },
+          };
+          const shown = {};
+          for (const code of Object.keys(expected)) {
+            await openBook(page, code);
+            shown[code] = {
+              name: await label(page, 'Book Name').inputValue(),
+              itemType: await label(page, 'Item Type').inputValue(),
+              bookType: await label(page, 'Invoice Type').inputValue(),
+              family: await label(page, 'Transaction Name').inputValue(),
+            };
+            assert.deepEqual(shown[code], {
+              ...expected[code],
+              bookType: 'T',
+              family: 'PURCHASE',
+            });
+          }
+          const rows = await ctx.rows(
+            `SELECT "CO_BOOK" b,"MENU_NAME" m,"BOOK_TBL_NAME" t,"BOOK_TBL_DETL" d FROM "BOOK_DATA"
+              WHERE tenant_id=$1 AND "CO_BOOK" IN ('041','042','043','044') ORDER BY 1`,
+          );
+          assert.deepEqual(
+            rows.map((r) => [r.b, r.m, r.t, r.d]),
+            ['041', '042', '043', '044'].map((b) => [b, 'Purchase', 'PR_DATA', 'PR_DETL']),
+          );
+          return {
+            observation: `041-044 reopened: ${JSON.stringify(shown)}`,
+            expected: 'four template purchase books of type T',
+            database: { rows },
+          };
+        }),
+    ),
     blocked(
       'journey.tag-split-slots',
       'T18',
       'MS_UPDATE.cs:32098-32110 TAG SPLIT slots 6 to 9',
       'blocked: the desktop posting code that reads Tag Split slots 6 to 9 is not in the study; unblocks when the Tag Split study (another work package) states which leg uses which slot.',
+    ),
+    C(
+      'provisioning.lite-sales-books',
+      'T01',
+      'mutation',
+      'G201: a new company carries the installer template rows 032 Estimate (MIXSL, SALES, out, Invoice Type M, Item Type All) and 346 Credit Note (CRNOT, SALES RETURNE, in, Invoice Type T, Vch Series CR; MS_UPDATE.cs:23668), copied as NewCompParmCreat copies the template (MS_YEAR.cs:1563-1566); Book Master lists and reopens them with the slots of the Sales and Sales Return books; Sales and Sales Return offer them beside Sales and Sales Return as CurBookHelp does (DC_Main.cs:1489-1545, ORDER BY BOOK_NAME); an estimate saves with no GST register row and a credit note saves, in their own books (Ac_Tax.cs:92 B.BOOK_TYPE = T)',
+      async (ctx) =>
+        withBooks(ctx, async () => {
+          const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
+          // The fixture company keeps the two books switched off (fixtures/catalogue.mjs, G201) so the other matrices keep
+          // their one Sales and one Sales Return book; this case switches them on and puts the fixture back.
+          const useOf = () =>
+            ctx.rows(
+              `SELECT "CO_BOOK" b,"CUR_USE" u FROM "BOOK_DATA"
+                WHERE tenant_id=$1 AND "CO_CODE"='01' AND "LC_CODE"='01' AND "CO_BOOK" IN ('032','346') ORDER BY 1`,
+            );
+          const wasUse = await useOf();
+          assert.deepEqual(
+            wasUse.map((r) => r.b),
+            ['032', '346'],
+            'seedCompany provisioned both books',
+          );
+          const setUse = (value) =>
+            exec(
+              ctx,
+              `UPDATE "BOOK_DATA" SET "CUR_USE"=$2 WHERE tenant_id=$1 AND "CO_CODE"='01' AND "CO_BOOK" IN ('032','346')`,
+              value,
+            );
+          await setUse('Y');
+          const posted = [];
+          try {
+            // 1. Book Master lists both and reopens each with the template's header and the sibling's slots.
+            await openScreen(page);
+            const list = await listed(page);
+            for (const code of ['032', '346'])
+              assert(
+                list.some((row) => row[0] === code),
+                `Book Master lists ${code}`,
+              );
+            const shown = {};
+            for (const [code, want] of [
+              [
+                '032',
+                {
+                  name: 'Estimate',
+                  short: 'MIXSL',
+                  curUse: 'Y',
+                  family: 'SALES',
+                  itemType: 'A',
+                  inout: 'O',
+                  bookType: 'M',
+                  vchSeries: '',
+                  resetBook: 'N',
+                  trfrBook: 'N',
+                  mobileEntry: 'N',
+                  slots: ['SALES', 'CASH', 'ROUNDOFF', 'ORDADV', 'DISCOUNT'],
+                },
+              ],
+              [
+                '346',
+                {
+                  name: 'Credit Note',
+                  short: 'CRNOT',
+                  curUse: 'Y',
+                  family: 'SALES RETURNE',
+                  itemType: 'A',
+                  inout: 'I',
+                  bookType: 'T',
+                  vchSeries: 'CR',
+                  resetBook: 'N',
+                  trfrBook: 'N',
+                  mobileEntry: 'N',
+                  slots: ['SALES', 'CASH', 'ROUNDOFF'],
+                },
+              ],
+            ]) {
+              await openBook(page, code);
+              const got = {};
+              for (const [key, text] of [
+                ['name', 'Book Name'],
+                ['short', 'Book Short'],
+                ['curUse', 'Cur In Use'],
+                ['family', 'Transaction Name'],
+                ['itemType', 'Item Type'],
+                ['inout', 'Tran In / Out'],
+                ['bookType', 'Invoice Type'],
+                ['vchSeries', 'Vch Serice'],
+                ['resetBook', 'ReSet Book'],
+                ['trfrBook', 'Trfr Book'],
+                ['mobileEntry', 'With Mobile Entry'],
+              ])
+                got[key] = await label(page, text).inputValue();
+              // The grid: Sr, Account Desc, AcCode, AcName; the AcCode column is the slot's account.
+              got.slots = (await gridShown(page)).map((row) => row[2]).filter(Boolean);
+              assert.deepEqual(got, want, `book ${code} as the screen shows it`);
+              const stored = (await slotRows(ctx, code)).map((s) => s.ac);
+              assert.deepEqual(stored, want.slots, `book ${code} slots in the database`);
+              shown[code] = got;
+            }
+
+            // 2. The Sales and Sales Return screens offer them, by name, with the web's own books.
+            const options = async (route, heading) => {
+              await page.goto(route);
+              await page.getByRole('heading', { name: heading, exact: true }).waitFor();
+              const box = page
+                .getByRole('combobox', { name: 'Configured book', exact: true })
+                .first();
+              await box.locator('option[value="032"], option[value="346"]').first().waitFor({
+                state: 'attached',
+              });
+              return (await box.locator('option').allInnerTexts()).map((t) => t.trim());
+            };
+            const sales = await options('/txn/sales', 'Sales Invoice');
+            assert.deepEqual(
+              sales.filter((t) => t && !t.startsWith('Select')),
+              ['032 — Estimate', 'SL — Sales'],
+            );
+            const returns = await options('/txn/sale-return', 'Sales Return');
+            assert.deepEqual(
+              returns.filter((t) => t && !t.startsWith('Select')),
+              ['346 — Credit Note', 'SRT — Sales Return'],
+            );
+
+            // 3. A bill saves in each: an estimate writes no GST register row (type M), a credit note posts as CRNOT.
+            const line = {
+              itCode: ITEMS.gold.code,
+              pcs: 1,
+              grossWt: 10,
+              netWt: 10,
+              touch: 100,
+              metalAmount: 1000,
+            };
+            const sale = await page.request.post('/api/sales', {
+              data: {
+                coBook: '032',
+                acCode: PARTY.code,
+                vchDate: today(),
+                taxRatePct: 3,
+                taxCode: '10',
+                interState: false,
+                lines: [line],
+              },
+            });
+            assert.equal(sale.status(), 201, await sale.text());
+            const saleNo = String((await sale.json()).vchNo).padStart(5, '0');
+            posted.push(['/api/sales', saleNo, '032']);
+            const ret = await page.request.post('/api/sales-returns?coBook=346', {
+              data: {
+                acCode: PARTY.code,
+                vchDate: today(),
+                taxRatePct: 3,
+                interState: false,
+                lines: [line],
+              },
+            });
+            assert.equal(ret.status(), 201, await ret.text());
+            const retNo = String((await ret.json()).vchNo).padStart(5, '0');
+            posted.push(['/api/sales-returns', retNo, '346']);
+            const taxRows = async (book, no) =>
+              Number(
+                (
+                  await ctx.rows(
+                    `SELECT count(*)::int n FROM "TAX_DATA" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3`,
+                    book,
+                    no,
+                  )
+                )[0].n,
+              );
+            assert.equal(
+              await taxRows('032', saleNo),
+              0,
+              'an estimate (type M) writes no GST register row',
+            );
+            const estimateLegs = await legsOf(ctx, '032', saleNo);
+            assert(estimateLegs.length > 0, 'the estimate posted a ledger');
+            balanced(estimateLegs);
+            const returnLegs = await legsOf(ctx, '346', retNo);
+            assert(returnLegs.length > 0, 'the credit note posted a ledger');
+            balanced(returnLegs);
+            const types = await ctx.rows(
+              `SELECT "CO_BOOK" b,"VCH_TYPE" t FROM "AC_DATA" WHERE tenant_id=$1 AND (("CO_BOOK"='032' AND "VCH_NO"=$2) OR ("CO_BOOK"='346' AND "VCH_NO"=$3))
+                GROUP BY 1,2 ORDER BY 1`,
+              saleNo,
+              retNo,
+            );
+            assert.deepEqual(
+              types.map((r) => [r.b, r.t]),
+              [
+                ['032', 'MIXSL'],
+                ['346', 'CRNOT'],
+              ],
+            );
+            return {
+              observation: JSON.stringify({ shown, sales, returns, saleNo, retNo }),
+              expected:
+                'Estimate 032 and Credit Note 346 listed, reopened and offered beside Sales and Sales Return; both save',
+              database: { was: wasUse, types, estimateLegs: estimateLegs.length },
+              downstream: {
+                salesBookList: sales,
+                salesReturnBookList: returns,
+                estimateTaxRows: await taxRows('032', saleNo),
+                creditNoteLegs: returnLegs.length,
+              },
+            };
+          } finally {
+            for (const [route, no, book] of posted.reverse()) {
+              const base = `${route}/${no}?coBook=${book}`;
+              const read = await page.request.get(base);
+              if (read.status() === 200) {
+                const { version } = await read.json();
+                const gone = await page.request.delete(
+                  `${base}&expectedVersion=${encodeURIComponent(version)}`,
+                );
+                assert.equal(gone.status(), 200, `cleanup deletes ${route} ${book} ${no}`);
+              }
+            }
+            for (const { b, u } of wasUse)
+              await exec(
+                ctx,
+                `UPDATE "BOOK_DATA" SET "CUR_USE"=$3 WHERE tenant_id=$1 AND "CO_CODE"='01' AND "CO_BOOK"=$2`,
+                b,
+                u,
+              );
+          }
+        }),
     ),
   ],
 };

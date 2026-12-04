@@ -23,9 +23,15 @@ const VERB: Record<string, string> = { get: 'GET', post: 'POST', put: 'PUT', del
 const HIGHER_ONLY = new Set([
   'components/EBillEntry.tsx', // E Invoice and E Credit Note (Basic)
   'components/KarigarForm.tsx', // karigar and job-work screens (Basic)
+  // Purchase / Purchase Rtn date F1 user request (Utilities/User Request, Enterprise): the Lite screens mount it only
+  // when userRequestOffered(edition) is true (lib/userRequestGate.ts, tested in web userRequestGate.test.ts).
+  'components/PurchaseUserRequest.tsx',
   'components/RepairImagePanel.tsx', // repair screens (Standard)
   'components/TagSplitForm.tsx', // Tag Split (Advance)
   'components/UrdBookSettings.tsx', // Company Settings → Old Gold Purchase Books (Utilities/Settings, Basic)
+  // Sales Order date F1 user request (Utilities/User Request, Enterprise): the Lite screen opens it only when
+  // userRequestOffered(edition) is true (lib/userRequestGate.ts, tested in web userRequestGate.test.ts).
+  'components/UserRequestDialog.tsx',
 ]);
 
 function declaredRoutes(): Array<{ method: string; path: string; pattern: RegExp }> {

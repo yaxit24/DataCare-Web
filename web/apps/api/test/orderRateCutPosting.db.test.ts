@@ -303,6 +303,42 @@ run('Order rate-cut ledger and day-book rows follow Ac_Ledr.cs:53 and Ac_Rojmel.
     expect([doc.advanceAmount, doc.cashAc]).toEqual([1000, 'CASH']);
   });
 
+  it('G18: a Sales Order on an I book writes the one-sided key 11 against 00008 and day book 07 (Ac_Ledr.cs:53, Ac_Rojmel.cs:23)', async () => {
+    await exec(
+      `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","BOOK_SNAME","MAIN_BOOK","BOOK_INOUT","CUR_USE","BOOK_TBL_NAME","DATA_TYPE")
+       VALUES($1,'01','01','SOI','Sales Order In','SORDI','SALES ORDER','I','Y','SL_ORD_DATA','A')`,
+      tenantId,
+    );
+    await exec(
+      `INSERT INTO "BOOK_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","SR_NO","AC_CODE","MAIN_BOOK","BOOK_INOUT")
+       VALUES($1,'01','01','SOI',1,'CASH','SALES ORDER','I')`,
+      tenantId,
+    );
+    await createSalesOrder(runtime, salesInput({ scope: scope('SOI') }) as any);
+    const desktopLedger = await query(DESKTOP_LEDGER, tenantId);
+    expect(desktopLedger).toHaveLength(1);
+    expect(await ledgerRows()).toEqual(desktopLedger);
+    expect(desktopLedger[0]).toMatchObject({
+      LEDR_KEY: '01012024-2025SOI00001' + '11',
+      VCH_TYPE: 'SORDI',
+      BOOK_NAME: 'SALES ORDER',
+      AC_CODE: 'PARTY',
+      LD_CODE: '00008',
+      CR_AMT: '0.00',
+      DR_AMT: '1800.00', // 1000 cash + 500 cheque + 300 card
+      IT_TYPE: 'G',
+      SIGN: '+',
+      FINE_WT: '0.300',
+    });
+    const desktopDayBook = await query(DESKTOP_DAYBOOK, tenantId);
+    expect(desktopDayBook).toHaveLength(1);
+    expect(await dayBookRows()).toEqual(desktopDayBook);
+    expect(desktopDayBook[0]).toMatchObject({
+      LEDR_KEY: '01012024-2025SOI00001' + '07',
+      DR_AMT: '1800.00',
+    });
+  });
+
   it('an edit replaces the rows from the new header; removing the rate cut removes them and brings back type 01', async () => {
     await createTourOrder(runtime, tourInput() as any);
     let doc = (await getTourOrder(runtime, scope('510'), '00001')) as any;

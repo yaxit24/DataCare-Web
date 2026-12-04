@@ -543,6 +543,30 @@ export const salesReturn = {
     ),
 
     C(
+      'refusal.empty-form',
+      'T06',
+      'refusal',
+      'U100: an empty Sales Return form (no party, no item) is told "Please Insert Item Value and try" (TR_SALE_RTN.cs:12398-12405): the desktop save has no party refusal, so its item-value text is the first the operator reads; nothing is written',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const before = await counts(ctx);
+        await openReturn(page);
+        const response = await saveReturn(page);
+        assert(response.status() >= 400 && response.status() < 500, `status ${response.status()}`);
+        await page.locator('.msg.err').first().waitFor();
+        const shown = (await page.locator('.msg.err').first().innerText()).trim();
+        assert.equal(shown, 'Please Insert Item Value and try');
+        assert.deepEqual(await counts(ctx), before);
+        return {
+          observation: `refused ${response.status()}: ${shown}`,
+          expected: '4xx + "Please Insert Item Value and try" + no write',
+          database: { before, after: before },
+        };
+      },
+    ),
+
+    C(
       'refusal.import-missing-bill',
       'T04',
       'refusal',
@@ -727,8 +751,9 @@ export const salesReturn = {
         const [h] = await header(ctx, vchNo);
         const shown = Number(h.tot).toLocaleString('en-IN', { minimumFractionDigits: 2 });
         assert(html.includes(shown) || html.includes(String(h.tot)), `credit note shows ${shown}`);
-        // The returned line is printed: item code and its weight (the old /sales/credit-note read SL_DETL: no lines).
-        assert(html.includes(ITEMS.gold.code), `credit note lists ${ITEMS.gold.code}`);
+        // The returned line is printed: item name and its weight (the old /sales/credit-note read SL_DETL: no lines).
+        // G10: SalesRtnA4 / SalesRtnA4Gst print `@ItemName` (TAG_NO - ITEM_MAST.IT_NAME), not the item code.
+        assert(html.includes(ITEMS.gold.name), `credit note lists ${ITEMS.gold.name}`);
         assert(/10\.000|>10</.test(html), 'credit note shows the 10 g net weight');
         return {
           observation: `voucher ${vchNo}: credit note ${bytes.length} bytes with ${ITEMS.gold.code} and total ${shown}`,
@@ -1041,7 +1066,17 @@ export const salesReturn = {
         const body = await document.body();
         await popup.close();
         assert.equal(document.status(), 200);
-        assert.ok(body.toString('utf8').includes(ITEMS.gold.code));
+        // G10: the seeded SRT book is not T, so it prints SalesRtnA4 (TR_SALE_RTN.cs:15198-15205): the received
+        // item under "Received Item" by `@ItemName` (TAG_NO - IT_NAME) and the Paid Amt / Received Amt band.
+        const text = body.toString('utf8');
+        for (const shown of [
+          'Received Item',
+          ITEMS.gold.name,
+          'Paid Amt',
+          'Received Amt',
+          'Os Bal :',
+        ])
+          assert.ok(text.includes(shown), shown);
         await menu.waitFor({ state: 'detached' });
         return {
           observation: `voucher ${vchNo}: Print Menu shown, form cleared, View opened the credit note`,

@@ -7,8 +7,8 @@ import { ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
  * TR_PURC.cs:13724-13740, :13283-13312; TR_SALE.cs:16482-16497, :19125-19150). Synthetic fixtures only.
  *
  * The seeded SL book is BOOK_TYPE 'T' (seedCompany, as the desktop's 'Sales Invoice' book). The URD book 043 "Gold URD
- * Purchase" is a copy of the seeded PR book, switched on only inside these cases (CUR_USE 'N' afterwards, so the other
- * modules' book lists are unchanged).
+ * Purchase" is provisioned by seedCompany (G104, the desktop template's book); a company without it gets a copy of the
+ * seeded PR book. These cases switch it on and leave it CUR_USE 'N' afterwards.
  *
  * Expected figures (hand calculation):
  * - Sale line GLD22 net 4.000 × 6,000 (SL_AMT_TYPE N) = 24,000; GST 3% = 720.00; bill 24,720.00.
@@ -426,7 +426,9 @@ export function salesInvoiceLinkedOldCases(h) {
           );
 
           // Delete the sale: the linked purchase goes with it (TR_SALE.cs:16159-16175).
-          // The Delete confirm is accepted by the harness's page dialog handler.
+          // The Delete confirm is accepted by the harness's page dialog handler. The save cleared the form
+          // (B122, TR_SALE.cs:16263), so the bill is reopened by its number first.
+          await h.loadVoucher(page, vchNo);
           await page.locator('form').getByRole('button', { name: 'Delete', exact: true }).click();
           await page.getByTestId('sales-loaded').waitFor({ state: 'detached' });
           const afterDelete = await linkedPurchases(ctx, vchNo);
@@ -530,6 +532,8 @@ export function salesInvoiceLinkedOldCases(h) {
             [[PARTIES.interState.code, 9270, 9270]],
           );
           assert.equal(head.old_amt, 9270);
+          // The save cleared the form (B122, TR_SALE.cs:16263); reopened, the row shows the stored amount.
+          await h.loadVoucher(page, vchNo);
           assert.equal(await rowAmount(page), 9270, 'the row shows the stored amount');
           await page.locator('form').getByRole('button', { name: 'Delete', exact: true }).click();
           await page.getByTestId('sales-loaded').waitFor({ state: 'detached' });

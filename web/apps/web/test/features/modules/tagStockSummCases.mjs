@@ -1,0 +1,223 @@
+import assert from 'node:assert/strict';
+import {
+  C,
+  filterRows,
+  inStock,
+  iso,
+  num,
+  openScreen,
+  readGrid,
+  runMode,
+  seedB,
+  setDates,
+  sumOf,
+  ui,
+} from './tagStockShared.mjs';
+
+/**
+ * Tag Stock Summ print (WP-R1 follow-up G206): RP_TAG `BtnSumm_Click` (:8755-8850) copies the tag rows of the grid on
+ * screen (`Stk_Insert`, :8523) and, after "Product Wise Group Report", prints TagStkSummRpt (Yes) or TagStkItemSumRpt
+ * (No). The layouts are read from extraction_output/rpt_xml/TagStkSummRpt.xml and TagStkItemSumRpt.xml and checked
+ * against the desktop's previews (C7-rt-tag-summ-yes-viewer-desk.png, C7-rt-tag-summ-no-viewer-desk.png). The helpers
+ * are in tagStockShared.mjs.
+ */
+export const summCases = [
+  C(
+    'output.summ-grouped',
+    'T16',
+    'output',
+    'RP_TAG.cs:8836-8850 {{MsgBox("Product Wise Group Report")}} Yes -> TagStkSummRpt, No -> TagStkItemSumRpt; TagStkSummRpt.xml groups PR_CODE > GR_CODE > IT_CODE (:194-204) with the item footer, group footer, "<product> TOTAL :" and "TOTAL :", TagStkItemSumRpt.xml groups IT_TYPE > IT_NAME (:222-230) with "<type> TOTAL :"; the tag lines are hidden for drill-down; Tag Pcs is one per tag, Item Pcs is ITM_PCS (G206)',
+    async (ctx) => {
+      const { page } = await ctx.session();
+      await page.setViewportSize({ width: 1366, height: 768 });
+      const seed = await seedB(ctx);
+      await openScreen(page);
+      await setDates(page, iso(4, 1), iso(5, 31));
+      await filterRows(page, seed.prefix);
+      await runMode(page, 'Stock Tag', 'stock');
+      const grid = await readGrid(page);
+      // Stock as on 31/05: tags 1, 2 and 5 of item TS1 (Ring, product TS Rings, group TS Group T1, type Gold) and tag 7
+      // of item TS2 (Chain, TS Chains, TS Group T2, Silver).
+      const shown = inStock(seed, iso(5, 31));
+      const ofItem = (it) => shown.filter((t) => t.it === it);
+      assert.equal(ofItem('TS1').length, 3, 'three tags of one item in stock');
+      const sums = (rows) => [
+        String(rows.length),
+        String(sumOf(rows, 'pcs')),
+        sumOf(rows, 'gwt').toFixed(3),
+        sumOf(rows, 'nwt').toFixed(3),
+      ];
+      const ring = sums(ofItem('TS1'));
+      const chain = sums(ofItem('TS2'));
+      const all = sums(shown);
+      // The product and group names are the masters' own (ensureMasters seeds them; another module may have made them first).
+      const nameOf = async (table, codeColumn, nameColumn, code) =>
+        (
+          await ctx.rows(
+            `SELECT "${nameColumn}" AS name FROM "${table}" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "${codeColumn}"=$2`,
+            code,
+          )
+        )[0].name;
+      const rings = await nameOf('PRODUCT_MAST', 'PR_CODE', 'PR_NAME', 'T1');
+      const chains = await nameOf('PRODUCT_MAST', 'PR_CODE', 'PR_NAME', 'T2');
+      const ringGroup = await nameOf('GROUP_MAST', 'GR_CODE', 'GR_NAME', 'T1');
+      const chainGroup = await nameOf('GROUP_MAST', 'GR_CODE', 'GR_NAME', 'T2');
+      // The plan's Verify: totals equal the Stock Tag footer of the same screen.
+      assert.deepEqual(all, [
+        grid.footer.qty,
+        grid.footer.pcs,
+        num(grid.footer.grossWt).toFixed(3),
+        num(grid.footer.netWt).toFixed(3),
+      ]);
+
+      const read = async (popup) => {
+        await popup.waitForURL(/\/api\/reports\/tag-stock\/print/);
+        await popup.getByTestId('print-title').waitFor();
+        return popup.evaluate(() => ({
+          template: document.body.dataset.template,
+          title: document.querySelector('[data-testid="print-title"]').textContent,
+          heads: [...document.querySelectorAll('thead th')].map((th) => th.textContent.trim()),
+          rows: [...document.querySelectorAll('tbody tr')].map((tr) => ({
+            kind: tr.dataset.row,
+            cells: [...tr.querySelectorAll('th,td')].map((c) => c.textContent.trim()),
+          })),
+        }));
+      };
+      const answer = async (yes) => {
+        const questions = [];
+        page.removeAllListeners('dialog');
+        page.on('dialog', async (dialog) => {
+          questions.push(dialog.message());
+          await (yes ? dialog.accept() : dialog.dismiss());
+        });
+        const [popup] = await Promise.all([
+          page.waitForEvent('popup'),
+          page.getByRole('button', { name: 'Summ', exact: true }).click(),
+        ]);
+        const doc = await read(popup);
+        await popup.close();
+        return { doc, questions };
+      };
+      const title = `Tag Wise Stock Summary As on Date ${ui(iso(4, 1))} To ${ui(iso(5, 31))}`;
+      const heads = [
+        'TagNo',
+        'Design',
+        'Size',
+        'Item Name',
+        'Tag Pcs',
+        'Item Pcs',
+        'Gross Wt',
+        'Net Wt',
+      ];
+
+      // Yes: TagStkSummRpt, product > group > item.
+      const yes = await answer(true);
+      assert.deepEqual(yes.questions, ['Product Wise Group Report']);
+      assert.equal(yes.doc.template, 'TagStkSummRpt');
+      assert.equal(yes.doc.title, title);
+      assert.deepEqual(yes.doc.heads, heads);
+      assert.deepEqual(
+        yes.doc.rows.map((r) => [r.kind, ...r.cells]),
+        [
+          ['product', rings],
+          ['group', ringGroup],
+          ['item', 'TS1', 'TS Ring', ...ring],
+          ['group-total', '', ...ring],
+          ['product-total', `${rings} TOTAL :`, ...ring],
+          ['product', chains],
+          ['group', chainGroup],
+          ['item', 'TS2', 'TS Chain', ...chain],
+          ['group-total', '', ...chain],
+          ['product-total', `${chains} TOTAL :`, ...chain],
+          ['grand-total', 'TOTAL :', ...all],
+        ],
+        'product, group, the item line with Tag Pcs 3 = tags, the group, product and report totals',
+      );
+      assert.ok(
+        yes.doc.rows.every((r) => r.kind !== 'tag'),
+        'the tag lines are not listed (the Detail area is hidden for drill-down)',
+      );
+
+      // No: TagStkItemSumRpt, item type > item.
+      const no = await answer(false);
+      assert.equal(no.doc.template, 'TagStkItemSumRpt');
+      assert.equal(no.doc.title, title);
+      assert.deepEqual(no.doc.heads, heads);
+      assert.deepEqual(
+        no.doc.rows.map((r) => [r.kind, ...r.cells]),
+        [
+          ['item-type', 'Gold'],
+          ['item', 'TS1', 'TS Ring', ...ring],
+          ['item-type-total', 'Gold TOTAL :', ...ring],
+          ['item-type', 'Silver'],
+          ['item', 'TS2', 'TS Chain', ...chain],
+          ['item-type-total', 'Silver TOTAL :', ...chain],
+          ['grand-total', 'TOTAL :', ...all],
+        ],
+      );
+      page.removeAllListeners('dialog');
+      page.on('dialog', (dialog) => void dialog.accept());
+      return {
+        observation: `Yes: ${yes.doc.rows.length} lines (TS1 ${ring.join(' / ')}); No: ${no.doc.rows.length} lines; totals ${all.join(' / ')} equal the Stock Tag footer`,
+        expected: { yes: 'TagStkSummRpt', no: 'TagStkItemSumRpt', totals: all, title },
+        output: Buffer.from(
+          [...yes.doc.rows, ...no.doc.rows]
+            .map((r) => `${r.kind}: ${r.cells.join(' | ')}`)
+            .join('\n'),
+        ),
+      };
+    },
+  ),
+  C(
+    'output.summ-follows-last-mode',
+    'T16',
+    'output',
+    'RP_TAG.cs:8523 Stk_Insert copies the rows of the grid on screen, so Summ prints the rows of the last mode button (In Tag here), not always the stock (G206)',
+    async (ctx) => {
+      const { page } = await ctx.session();
+      await page.setViewportSize({ width: 1366, height: 768 });
+      const seed = await seedB(ctx, { only: ['1', '2', '7'] });
+      await openScreen(page);
+      await setDates(page, iso(4, 1), iso(4, 7));
+      await filterRows(page, seed.prefix);
+      // In Tag: the creation rows dated 01/04 to 07/04. Tags 1 and 7 were made on 05/04, tag 2 on 10/04.
+      await runMode(page, 'In Tag', 'in');
+      const inGrid = await readGrid(page);
+      const made = seed.tags.filter((t) => t.stk <= iso(4, 7));
+      assert.equal(inGrid.rows.length, made.length);
+      page.removeAllListeners('dialog');
+      page.on('dialog', (dialog) => void dialog.accept());
+      const [popup] = await Promise.all([
+        page.waitForEvent('popup'),
+        page.getByRole('button', { name: 'Summ', exact: true }).click(),
+      ]);
+      await popup.waitForURL(/\/api\/reports\/tag-stock\/print/);
+      await popup.getByTestId('print-title').waitFor();
+      const grand = await popup.evaluate(() =>
+        [...document.querySelectorAll('tr[data-row="grand-total"] td')].map((c) =>
+          c.textContent.trim(),
+        ),
+      );
+      // The printed document itself is the output evidence: every line of the Summ print, with its checked figures.
+      const printed = await popup.evaluate(() =>
+        [...document.querySelectorAll('tr[data-row]')].map(
+          (r) =>
+            `${r.getAttribute('data-row')}: ${[...r.querySelectorAll('th,td')].map((c) => c.textContent.trim()).join(' | ')}`,
+        ),
+      );
+      await popup.close();
+      assert.deepEqual(grand, [
+        'TOTAL :',
+        String(made.length),
+        String(sumOf(made, 'pcs')),
+        sumOf(made, 'gwt').toFixed(3),
+        sumOf(made, 'nwt').toFixed(3),
+      ]);
+      return {
+        observation: `Summ after In Tag prints the ${made.length} tags of the grid: ${grand.join(' / ')}`,
+        expected: { tags: made.length },
+        output: Buffer.from(printed.join('\n')),
+      };
+    },
+  ),
+];

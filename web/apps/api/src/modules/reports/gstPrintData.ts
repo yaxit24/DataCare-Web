@@ -20,7 +20,9 @@ import type { GstReportInput } from './gstReportTypes.js';
  *
  * Every location of the company prints. The Location box is shown only in edition E and cleared and hidden in the others
  * (RP_GST.cs:1698-1702), and the three handlers add `{TAX_DATA.LC_CODE} = ..` only when that box is not blank (:1779-1781,
- * :2018-2020, :2175-2177): in Lite the selection never names a location.
+ * :2018-2020, :2175-2177): in Lite the selection never names a location. The state of the party joins STATE_MAST on
+ * the name, compared as SQL Server compares it: without case and with trailing blanks ignored (RP_GST.cs:2665, :3195,
+ * :3217; B226). The installer's own 'Arunachal Pradesh ' ends in a blank, and the party master saves the name trimmed.
  */
 const OUTWARD_BOOKS = ['SALES', 'LABOUR WORK', 'SERVICE INC', 'E INVOICE'];
 const NOTE_BOOKS = ['SALES RETURNE', 'PURC RETURN'];
@@ -176,7 +178,7 @@ export async function loadGstTaxRecords(
        ) m ON TRUE
        LEFT JOIN LATERAL (
          SELECT s."STATE_SHORT", s."STATE_CODE" FROM "STATE_MAST" s
-          WHERE s.tenant_id=a.tenant_id AND s."STATE_NAME"=m."AC_STATE" ORDER BY s.row_id LIMIT 1
+          WHERE s.tenant_id=a.tenant_id AND upper(rtrim(s."STATE_NAME"))=upper(rtrim(m."AC_STATE")) ORDER BY s.row_id LIMIT 1
        ) st ON TRUE
       WHERE a.tenant_id=$1 AND a."CO_CODE"=$2 AND a."CO_YEAR"=$3
         AND a."VCH_DATE">=$4::date AND a."VCH_DATE"<=$5::date${where}

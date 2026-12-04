@@ -1,4 +1,6 @@
+import { masterPrintDocumentCase } from './masterPrintDocument.mjs';
 import assert from 'node:assert/strict';
+import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { FIXTURE_MANIFEST, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import { escLeavesWithNoFocus, SECOND_TENANT } from '../harness.mjs';
 import { answerRefusal, assertRefusalBarrier } from './masterRefusalSupport.mjs';
@@ -345,6 +347,23 @@ export const groupMaster = {
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: { companySettings: 'catalogue defaults; no setting is changed' },
   cases: [
+    masterPrintDocumentCase({
+      C,
+      openScreen,
+      button,
+      sheet: 'group-print',
+      path: API,
+      report: 'GroupMast',
+      title: 'Group Master',
+    }),
+    blankEnterHelpCase(C, {
+      source: 'MS_GROUP.cs:2195, :2233, :2271',
+      boxes: [
+        ['/masters/groups', 'Trade Type', 'label'],
+        ['/masters/groups', 'Sales Ac', 'label'],
+        ['/masters/groups', 'Purchase Ac', 'label'],
+      ],
+    }),
     C(
       'entry.defaults',
       'T01',

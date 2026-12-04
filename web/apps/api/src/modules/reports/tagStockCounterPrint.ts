@@ -16,7 +16,7 @@ import { counterNameRows } from './tagStockSql.js';
  * (product, Section4), IT_CODE (item) and TAG_NO, each sorted ascending (:229-238), with TagNo, Design, Size, Item
  * Name, Tag Pcs (`@TagPcs` is 1 per tag), Item Pcs (`@TagQty` = ITM_PCS), Gross Wt and Net Wt:
  *   - Section8 prints one line per tag in CntrTagStkRpt and is suppressed in CntrTagSumRpt (:675-676);
- *   - Section10, the item footer, prints Item Pcs, Gross Wt and Net Wt with no label, in both (:796, :738);
+ *   - Section10, the item footer, is hidden in both: its Area9 is "Hide (Drill-Down OK)" (:736, :794, G204);
  *   - Section13, the product footer "<product> TOTAL :" with the four sums, prints in CntrTagStkRpt only: it is
  *     suppressed in CntrTagSumRpt (:855), whose Section4 product line carries the four sums instead (:564-637);
  *   - Section11, the counter footer, prints the four sums with no label, and Section14 the report "TOTAL :".
@@ -210,10 +210,7 @@ export function counterPrintHtml(input: {
             lines.push(
               `<tr data-row="tag">${td(t.tagNo)}${td(t.design ?? '')}${td(t.size ?? '')}${td(item.itName)}${td('1', true)}${td(String(t.pcs), true)}${td(weight(t.grossWt), true)}${td(weight(t.netWt), true)}</tr>`,
             );
-        // Section10: the item sums, unlabelled, in both prints.
-        lines.push(
-          `<tr data-row="item-total"><td colspan="4"></td>${sums(item.totals, false)}</tr>`,
-        );
+        // Section10, the item sums, is hidden in both prints: Area9 EnableHideForDrillDown (CntrTagStkRpt.xml:736, G204).
       }
       if (!input.summary)
         lines.push(

@@ -346,11 +346,14 @@ export async function saveDailyRate(prisma: any, input: DailyRateInput) {
     for (const [index, group] of groups.entries()) {
       const row = requested.get(group.code);
       if (!row || row.touch === 0 || row.rate === 0) continue;
+      // B227: the screen's DataRow never names OP_GL_RATE (MS_RATE.cs:1906-1926), a NOT NULL column whose default
+      // constraint on the desktop table is 0, so the desktop's saved rows read 0; the web writes that 0 itself.
       await tx.$executeRawUnsafe(
         `INSERT INTO "RATE_MAST"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","VCH_DATE","SR_NO","GR_CODE",
            "FINE_GL_RATE","FINE_SL_RATE","FINE_GL_PR_RATE","FINE_SL_PR_RATE","DOLLAR_GL_RATE","DOLLAR_SL_RATE",
-           "GR_TOUCH","GR_TAX_PRC","GR_RATE","GR_TAX_RATE","GR_PR_TOUCH","GR_PR_RATE","GR_TYPE","EMP_CODE","MAIN_USER")
-         VALUES ($1,$2,$3,$4,$5::date,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)`,
+           "GR_TOUCH","GR_TAX_PRC","GR_RATE","GR_TAX_RATE","GR_PR_TOUCH","GR_PR_RATE","GR_TYPE","EMP_CODE","MAIN_USER",
+           "OP_GL_RATE")
+         VALUES ($1,$2,$3,$4,$5::date,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,0)`,
         s.tenantId,
         s.coCode,
         s.lcCode,

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent }
 import { useRouter } from 'next/navigation';
 import { round, vbVal } from '@datacare/core';
 import { del, get, post, put, ApiError } from '../../../../lib/api';
+import { openDocument } from '../../../../lib/openDocument';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import { LookupPicker } from '../../../../components/LookupPicker';
 import { NewAccountDialog } from './NewAccountDialog';
@@ -426,12 +427,14 @@ export default function EmployeeMasterPage() {
                 }
               }}
             >
+              {/* tEmpAc_KeyDown (MS_EMP.cs:1631-1679): a code that is not an employee-group account, blank included, opens the help (B141). */}
               <LookupPicker
                 entity="accounts"
                 searchPath="/masters/employee-master/accounts"
                 ariaLabel="Account Code"
                 value={entry.account}
                 resolveTypedCode
+                required
                 // The box keeps the text as typed: the picker keeps a help list only for the exact text it was asked for
                 // (G185), so upper-casing here dropped every answer to a lower-case search. A pick or an exactly typed
                 // code (matched case-insensitively) puts the master's code in the box, and Save upper-cases the rest.
@@ -610,7 +613,11 @@ export default function EmployeeMasterPage() {
           <div className="row" style={{ justifyContent: 'space-between' }}>
             <h2 style={{ margin: 0 }}>Employee Master</h2>
             <div className="row" style={{ gap: 8 }}>
-              <button type="button" className="ghost" onClick={() => window.print()}>
+              <button
+                type="button"
+                className="ghost"
+                onClick={() => openDocument('/api/masters/employee-master/print?format=html')}
+              >
                 Print now
               </button>
               <button type="button" className="ghost" onClick={() => setPrintRows(null)}>

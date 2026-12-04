@@ -45,6 +45,18 @@ const errorText = (e: unknown): string =>
       ? e.message
       : 'failed';
 
+// The dates of a year that exists (DISPLAY_DATA, MS_YEAR.cs:899-915): the row of this year code and this start month.
+const storedDates = (code: string, month: string, rows: Year[]) => {
+  const stored = rows.find(
+    (y) =>
+      y.coYear === code.trim() &&
+      y.yearMonth.padStart(2, '0') === month.trim().padStart(2, '0') &&
+      y.opDate &&
+      y.clDate,
+  );
+  return stored ? { opDate: stored.opDate!, clDate: stored.clDate! } : null;
+};
+
 export default function YearCreatePage() {
   const id = useId();
   const router = useRouter();
@@ -89,17 +101,6 @@ export default function YearCreatePage() {
     }
   }, []);
 
-  // The dates of a year that exists (DISPLAY_DATA, MS_YEAR.cs:899-915): the row of this year code and this start month.
-  const storedDates = (code: string, month: string, rows: Year[]) => {
-    const stored = rows.find(
-      (y) =>
-        y.coYear === code.trim() &&
-        y.yearMonth.padStart(2, '0') === month.trim().padStart(2, '0') &&
-        y.opDate &&
-        y.clDate,
-    );
-    return stored ? { opDate: stored.opDate!, clDate: stored.clDate! } : null;
-  };
   // A typed year code shows its stored dates, else the ones the server would store for it (the same @datacare/core rule
   // as the preview below), for each date the operator has not typed.
   const followCode = (code: string, month: string) => {
@@ -112,30 +113,54 @@ export default function YearCreatePage() {
     if (!typed.current.cl) setClDate(dates.clDate);
   };
 
-  // The form opens filled (BtnCancel_Click, MS_YEAR.cs:993-1055) with the values the server works out for the shop's today
-  // and the company's own setting; the year list answers beside them (a year that exists shows its stored dates).
+  // The values the form opens with and Cancel restores (CLEAR_DATA → BtnCancel_Click, MS_YEAR.cs:917-919, :993-1055): the
+  // server works them out for the shop's today and the company's own setting; the year list answers beside them, so a year
+  // that exists shows its stored dates (DISPLAY_DATA, :1051-1053). Nothing typed is kept.
+  const openingValues = useCallback(
+    () => Promise.all([load(), get<Opening>('/years/defaults').catch((e) => e as Error)]),
+    [load],
+  );
+  const fillForm = useCallback((rows: Year[], start: Opening) => {
+    const stored = storedDates(start.coYear, start.yearMonth, rows);
+    typed.current = { op: false, cl: false, opIso: '' };
+    setAlternate(start.alternateYear);
+    setCoYear(start.coYear);
+    setYearMonth(start.yearMonth);
+    setOpDate(stored?.opDate ?? start.opDate);
+    setClDate(stored?.clDate ?? start.clDate);
+    setReady(true);
+  }, []);
+
   useEffect(() => {
     let live = true;
-    void Promise.all([load(), get<Opening>('/years/defaults').catch((e) => e as Error)]).then(
-      ([rows, start]) => {
-        if (!live) return;
-        if (start instanceof Error) {
-          setMsg({ kind: 'err', text: errorText(start) });
-          return;
-        }
-        const stored = storedDates(start.coYear, start.yearMonth, rows);
-        setAlternate(start.alternateYear);
-        setCoYear(start.coYear);
-        setYearMonth(start.yearMonth);
-        setOpDate(stored?.opDate ?? start.opDate);
-        setClDate(stored?.clDate ?? start.clDate);
-        setReady(true);
-      },
-    );
+    void openingValues().then(([rows, start]) => {
+      if (!live) return;
+      if (start instanceof Error) {
+        setMsg({ kind: 'err', text: errorText(start) });
+        return;
+      }
+      fillForm(rows, start);
+    });
     return () => {
       live = false;
     };
-  }, [load]);
+  }, [openingValues, fillForm]);
+
+  // Cancel (BtnCancel_Click, MS_YEAR.cs:993-1055, U245): the boxes go back to the opening values, worked out again, and
+  // the focus to the year code. It saves nothing; a year just created keeps its Switch button.
+  async function cancel() {
+    if (busy) return;
+    setBusy(true);
+    setMsg(null);
+    try {
+      const [rows, start] = await openingValues();
+      if (start instanceof Error) setMsg({ kind: 'err', text: errorText(start) });
+      else fillForm(rows, start);
+    } finally {
+      setBusy(false);
+    }
+    document.getElementById(`${id}-year`)?.focus();
+  }
 
   // What the server will store when a date is left blank (the same @datacare/core rule the API applies).
   const preview = useMemo(
@@ -354,6 +379,33 @@ export default function YearCreatePage() {
             )}
           </tbody>
         </table>
+      </div>
+
+      {/* PnlBotam (MS_YEAR.cs:592-657): the desktop bar is Print, Save, Cancel, Delete, Exit, tab order Save, Cancel,
+          Delete, Exit. Print stays above and Save is "Create Year" in the form, so Cancel and Exit follow it here, in the
+          shell's bottom bar with its Alt+C and Alt+X (U04, U245). Delete is not offered (desktop-adaptations.md "Year
+          Create Delete"). */}
+      <div className="voucher-chrome">
+        <div className="toolbar voucher-actions" role="toolbar" aria-label="Year Create actions">
+          <button
+            type="button"
+            className="ghost"
+            data-mnemonic="cancel"
+            disabled={busy}
+            onClick={() => void cancel()}
+          >
+            <u>C</u>ancel
+          </button>
+          {/* BtnExit_Click (:920-923) closes the form without a question, as Esc does (:951-957). */}
+          <button
+            type="button"
+            className="ghost"
+            data-mnemonic="exit"
+            onClick={() => router.back()}
+          >
+            E<u>x</u>it
+          </button>
+        </div>
       </div>
     </div>
   );

@@ -1,8 +1,8 @@
 'use client';
 import { round, toIsoDate } from '@datacare/core';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
-import { post, put, get, del, getDownload, ApiError } from '../../../../lib/api';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { post, put, get, del, ApiError } from '../../../../lib/api';
 import { BookSelect } from '../../../../components/BookSelect';
 import { LookupPicker } from '../../../../components/LookupPicker';
 import { VoucherList } from '../../../../components/VoucherList';
@@ -10,9 +10,12 @@ import { useVoucherNumberKeys, VoucherNumberNote } from '../../../../components/
 import { ContraStepButtons } from '../../../../components/ContraStepButtons';
 import { useContraClock, ContraClockBoxes } from '../../../../components/ContraClock';
 import { AcBalanceLabel } from '../../../../components/AcBalanceLabel';
+import { useVoucherPrint, VoucherPrintPanel } from '../../../../components/VoucherPrintPanel';
 import { todayLocal } from '../../../../lib/localDate';
 import { focusLabel, rowOfFocus } from '../../../../lib/gridFocus';
 import { contraTyped, plainEnter } from '../../../../lib/contraKeys';
+import { numberAfterSave } from '../../../../lib/cashBankEntry';
+import { useNextVoucherNo } from '../../../../lib/cashBankNextNumber';
 
 /** Desktop "Contra Entry" opens with `CurBookHelp("CONTRA")` (MDI_FORM.cs:8100-8111). */
 const CONTRA_MAIN_BOOKS = ['CONTRA'];
@@ -32,7 +35,6 @@ const blankRow = (): Row => ({ acCode: '', acName: '', itDesc: '', amount: '' })
 const opposite = (side: Side): Side => (side === 'DR' ? 'CR' : 'DR');
 /** Row 1 holds its own side (DR by default); every later row takes the other one (TR_CONTRA.cs:1538, :1630). */
 const sideOf = (first: Side, index: number): Side => (index === 0 ? first : opposite(first));
-const PRINT_DENIED = 'You Have No Print Rights.....';
 
 /**
  * Contra Entry (TR_CONTRA): a grid of accounts. Row 1 is the main account, DR by default; every later row takes the
@@ -43,7 +45,9 @@ const PRINT_DENIED = 'You Have No Print Rights.....';
  * Keys: Enter in the date enters grid row 1, column 1 (:3247-3281) and Enter there goes on to AcCode (:2032-2075; U212),
  * Enter in the amount of the last row adds a row (:2055), Ctrl+D blanks a row after asking (:1814), Esc closes an
  * untouched screen or goes to the employee box (:2978), F1 in the voucher number box lists the book (:3135), < and >
- * open the previous and the next voucher (:3283-3342; U214). A saved voucher is printed at once (:2902). Every key typed
+ * open the previous and the next voucher (:3283-3342; U214). A saved voucher is printed at once (:2902), and CLEAR_DATA
+ * follows every save, an edit included, every Delete and Cancel: the next number stands in Voucher No with the cursor,
+ * the date is the software date again (:2349-2418; U242). Every key typed
  * in a name or narration is upper-cased and the apostrophe refused (TR_CONTRA_KeyPress, :2621-2633; U107).
  */
 export default function ContraPage() {
@@ -55,7 +59,8 @@ export default function ContraPage() {
   const { time, restart: restartClock, show: showClock } = useContraClock('/contra/clock');
   const [empCode, setEmpCode] = useState('');
   const [empName, setEmpName] = useState('');
-  const [res, setRes] = useState<{ vchNo: number } | null>(null);
+  // `updated`: the save was an edit of a voucher, which the cleared form no longer shows (CLEAR_DATA, U242).
+  const [res, setRes] = useState<{ vchNo: number; updated?: boolean } | null>(null);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [touched, setTouched] = useState(false);
@@ -63,11 +68,37 @@ export default function ContraPage() {
   const [version, setVersion] = useState('');
   const [voucherLookup, setVoucherLookup] = useState('');
   const vchNoRef = useRef<HTMLInputElement>(null); // the < and > buttons press Down and Up in it (U214)
+  // U242: the number the next save takes, which CLEAR_DATA writes into Voucher No as its value and focuses
+  // (TR_CONTRA.cs:2396-2404, :2417). Blank until the first answer; while a voucher is open the box holds that voucher.
+  const [nextNo, setNextNo] = useNextVoucherNo('CONTRA_DATA', coBook, loadedVch, res?.vchNo);
+  // Bumped when the cursor goes to Voucher No, once the box has its new value (CLEAR_DATA ends with tVchNo.Focus(),
+  // TR_CONTRA.cs:2417; U242).
+  const [focusTick, setFocusTick] = useState(0);
+  // Whether Voucher No holds a number the screen wrote (the next number, a loaded voucher) and not one that was typed.
+  const numberWritten = useRef(false);
+  function writeNumber(value: string) {
+    numberWritten.current = true;
+    setVoucherLookup(value);
+  }
+  // CLEAR_DATA writes the next number into Voucher No whenever it is known and no voucher is open (TR_CONTRA.cs:2396-2404;
+  // U242). The number stays selected, as when the cursor arrives in a box, so the operator can type over it.
+  useEffect(() => {
+    if (!loadedVch && nextNo) writeNumber(nextNo);
+  }, [nextNo, loadedVch]);
+  useLayoutEffect(() => {
+    const box = vchNoRef.current;
+    if (numberWritten.current && box && document.activeElement === box) box.select();
+  }, [voucherLookup]);
+  useEffect(() => {
+    if (!focusTick) return;
+    vchNoRef.current?.focus();
+    vchNoRef.current?.select();
+  }, [focusTick]);
   const [f1, setF1] = useState<F1Row[] | null>(null);
   // The grid row the cursor is on: its account's balance is the LOpAmt label (TR_CONTRA.cs:1975-2025).
   const [activeRow, setActiveRow] = useState(0);
-  const [printDoc, setPrintDoc] = useState('');
-  const [printNote, setPrintNote] = useState('');
+  // TR_CONTRA.BtnPrint_Click (:2995-3004): the print needs the print right; the preview is shown in the page.
+  const voucherPrint = useVoucherPrint('/contra', coBook);
   const n = (v: string) => Number(v || 0);
   const cell = (v: string) => round(n(v), 2);
   const total = (side: Side) =>
@@ -89,10 +120,14 @@ export default function ContraPage() {
     window.alert('Please Save This Voucher Then Effect....');
   }
 
-  function resetForm() {
+  /**
+   * CLEAR_DATA (TR_CONTRA.cs:2349-2418), the one routine behind a save, Delete and Cancel: every box blank, Vch Date
+   * back to the software date (:2363-2365), Time now (:2367-2368), the grid blank, Employee blank, no voucher open.
+   * Save keeps the banner and the print; Delete and Cancel clear those too.
+   */
+  function clearEntry() {
     setLoadedVch('');
     setVersion('');
-    setVoucherLookup('');
     setFirstSide('DR');
     setRows([blankRow(), blankRow()]);
     setEmpCode('');
@@ -101,23 +136,27 @@ export default function ContraPage() {
     restartClock();
     setTouched(false);
     setActiveRow(0);
+  }
+
+  function resetForm() {
+    clearEntry();
+    if (nextNo) writeNumber(nextNo);
     setRes(null);
     setErr('');
-    setPrintDoc('');
-    setPrintNote('');
+    voucherPrint.clear();
+    setFocusTick((tick) => tick + 1);
   }
 
   async function loadContra(vchNo: string): Promise<boolean> {
     setErr('');
     setRes(null);
-    setPrintDoc('');
-    setPrintNote('');
+    voucherPrint.clear();
     try {
       const d = await get<any>(
         `/contra/${encodeURIComponent(vchNo)}?coBook=${encodeURIComponent(coBook)}`,
       );
       setLoadedVch(String(d.voucherNo ?? vchNo));
-      setVoucherLookup(String(d.voucherNo ?? vchNo));
+      writeNumber(String(d.voucherNo ?? vchNo));
       setVersion(String(d.version ?? ''));
       const lines: any[] = d.lines ?? [];
       setFirstSide(String(lines[0]?.crdr).toUpperCase() === 'CR' ? 'CR' : 'DR');
@@ -150,7 +189,9 @@ export default function ContraPage() {
     table: 'CONTRA_DATA',
     book: coBook,
     value: voucherLookup,
-    open: (vchNo) => loadContra(vchNo),
+    // The number the next save takes is no saved voucher: DISPLAY_DATA finds none and moves on to the date, so Enter
+    // on it is a new entry, not a "voucher not found" (U242).
+    open: async (vchNo) => (Number(vchNo) === Number(nextNo) ? true : loadContra(vchNo)),
     fresh: resetForm,
     zoom: setCoBook, // the Ledger Report's zoom: RP_LEDR.cs:10781, TR_CONTRA.cs:3113-3120
   });
@@ -164,20 +205,6 @@ export default function ContraPage() {
         setErr(e instanceof ApiError ? e.body?.message || e.body?.error || e.message : 'failed'),
       );
   }, [numberKeys.listKey, coBook]);
-
-  /** TR_CONTRA.BtnPrint_Click (:2995-3004): the print needs the print right; the preview is shown in the page. */
-  async function printVoucher(vchNo: string) {
-    setPrintDoc('');
-    setPrintNote('');
-    try {
-      const { blob } = await getDownload(
-        `/contra/${encodeURIComponent(vchNo)}/print?coBook=${encodeURIComponent(coBook)}&format=html`,
-      );
-      setPrintDoc(await blob.text());
-    } catch (e) {
-      setPrintNote(e instanceof ApiError && e.status === 403 ? PRINT_DENIED : 'print failed');
-    }
-  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -210,11 +237,17 @@ export default function ContraPage() {
             payload,
           )
         : await post<{ vchNo: number }>('/contra', payload);
-      setRes(saved);
+      setRes({ ...saved, updated: !!loadedVch });
       const savedNo = String(saved.vchNo).padStart(5, '0');
-      if (loadedVch) setVersion(String((saved as any).version ?? version));
-      else resetFormKeepResult();
-      await printVoucher(savedNo); // TR_CONTRA.cs:2902
+      // CLEAR_DATA runs after every save, an edit included (TR_CONTRA.cs:2902, :2349-2418; U242): the book's next
+      // number goes into Voucher No as its value and takes the cursor (:2396-2404, :2417), the date is the software
+      // date again, the grid is blank. The banner stays and the print follows.
+      const next = numberAfterSave({ vchNo: saved.vchNo, edited: !!loadedVch }, nextNo);
+      clearEntry();
+      setNextNo(next);
+      writeNumber(next);
+      setFocusTick((tick) => tick + 1);
+      await voucherPrint.print(savedNo); // TR_CONTRA.cs:2902
     } catch (e) {
       setErr(
         e instanceof ApiError
@@ -224,15 +257,6 @@ export default function ContraPage() {
     } finally {
       setBusy(false);
     }
-  }
-
-  function resetFormKeepResult() {
-    setFirstSide('DR');
-    setRows([blankRow(), blankRow()]);
-    setEmpCode('');
-    setEmpName('');
-    restartClock();
-    setTouched(false);
   }
 
   async function removeContra() {
@@ -289,9 +313,12 @@ export default function ContraPage() {
                 ref={vchNoRef}
                 aria-label="Voucher No"
                 value={voucherLookup}
-                onChange={(e) => setVoucherLookup(e.target.value)}
+                onChange={(e) => {
+                  numberWritten.current = false;
+                  setVoucherLookup(e.target.value);
+                }}
                 onKeyDown={numberKeys.onKeyDown}
-                placeholder="00001"
+                placeholder={nextNo || '00001'}
                 style={{ width: 90 }}
               />
               <VoucherNumberNote note={numberKeys.note} />
@@ -336,6 +363,7 @@ export default function ContraPage() {
                 ariaLabel="Employee"
                 placeholder="search employees…"
                 resolveTypedCode
+                required
               />
               {empName && (
                 <span className="muted" style={{ fontSize: 12 }}>
@@ -506,7 +534,11 @@ export default function ContraPage() {
             <span className="spacer" />
             {loadedVch && (
               <>
-                <button type="button" onClick={() => void printVoucher(loadedVch)} disabled={busy}>
+                <button
+                  type="button"
+                  onClick={() => void voucherPrint.print(loadedVch)}
+                  disabled={busy}
+                >
                   Print
                 </button>
                 <button
@@ -532,20 +564,11 @@ export default function ContraPage() {
       {res && (
         <div className="panel">
           <div className="msg ok">
-            Contra {loadedVch ? 'updated' : 'posted'} — Voucher #{res.vchNo}
+            Contra {res.updated ? 'updated' : 'posted'} — Voucher #{res.vchNo}
           </div>
         </div>
       )}
-      {printNote && <div className="msg err">{printNote}</div>}
-      {printDoc && (
-        <div className="panel">
-          <iframe
-            title="Contra voucher print"
-            srcDoc={printDoc}
-            style={{ width: '100%', height: 420, border: '1px solid #ccc' }}
-          />
-        </div>
-      )}
+      <VoucherPrintPanel title="Contra voucher print" print={voucherPrint} />
       {f1 && (
         <div className="panel" data-f1-list style={{ overflow: 'auto' }}>
           <table className="grid">

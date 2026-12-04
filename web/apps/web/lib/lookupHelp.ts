@@ -33,6 +33,25 @@ const PARTY: Spec = {
   ],
 };
 
+/**
+ * The Sales screen's party help (TR_SALE.cs:17695-17740, B142): the Purchase party help with Area narrowed to 150 and City
+ * to 140, and PanNoL 110 after the six hidden columns. The server leaves out account group 15 outside the Standard edition.
+ */
+export const SALE_PARTY_PATH = '/lookup/accounts?form=sale';
+const SALE_PARTY: Spec = {
+  title: 'Party',
+  columns: [
+    ['name', 'AcNameL', 270],
+    ['code', 'AcCodeL', 80],
+    ['group', 'GroupL', 170],
+    ['area', 'AreaL', 150],
+    ['address', 'AddressL', 220],
+    ['AC_CITY', 'CityL', 140],
+    ['AC_MOBILE', 'MobileL', 110],
+    ['panNo', 'PanNoL', 110],
+  ],
+};
+
 const BY_ENTITY: Record<string, Spec> = {
   accounts: PARTY,
   customers: PARTY,
@@ -135,6 +154,9 @@ const ITEM_GROUPS: readonly Column[] = [
 
 /** The screens' own help sources, by the path the box asks (each answers every row for `help=Y`). */
 const BY_PATH: Record<string, Spec> = {
+  // TR_TAG_OPBL.cs:8101-8118: the tag grid's item cell opens ItemNameL 300, ItCodeL 100, GroupL 250 (the rest hidden,
+  // ColWidth 0), narrowed by the Item Type combo; the screen's path carries its scope and type in a query.
+  '/stock/tag-opening/items': BY_ENTITY.items!,
   // MS_ITEM.cs:3094-3098 and :3410-3416.
   '/masters/item-master/products': BY_ENTITY.products!,
   '/masters/item-master/groups': { title: 'Group', columns: ITEM_GROUPS },
@@ -176,6 +198,8 @@ const BY_PATH: Record<string, Spec> = {
   // loan accounts) and :4693-4702 (BookNameL 300, BookL 100).
   '/reports/cash-book/accounts': BY_ENTITY.accounts!,
   '/reports/cash-book/books': BY_ENTITY.books!,
+  // TR_SALE.cs:17695-17740 (B142).
+  [SALE_PARTY_PATH]: SALE_PARTY,
 };
 
 export interface LookupHelp<T> {
@@ -193,7 +217,9 @@ export function lookupHelp<T>(
   searchPath: string | undefined,
   rows: readonly T[],
 ): LookupHelp<T> {
-  const spec: Spec = (searchPath ? BY_PATH[searchPath] : BY_ENTITY[entity]) ?? {
+  const spec: Spec = (searchPath
+    ? (BY_PATH[searchPath] ?? BY_PATH[searchPath.split('?')[0] ?? ''])
+    : BY_ENTITY[entity]) ?? {
     title: entity,
     columns: [
       ['code', 'CodeL', 100],

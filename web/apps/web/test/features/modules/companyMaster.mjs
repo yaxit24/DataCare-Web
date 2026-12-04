@@ -5,6 +5,7 @@ import { businessToday, dmy } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
 import { companyResetCases } from './companyMasterReset.mjs';
 import { companyLockDateCases } from './companyMasterLock.mjs'; // Lock Date, incl. no edit while it is saving (U123)
+import { companyExitCases } from './companyMasterExit.mjs'; // Exit and Alt+X (U246)
 
 /**
  * Frozen Company → Company matrix. WP-07 adds the desktop New/Edit/Save/reopen identity workflow (MS_COMPANY) and
@@ -445,6 +446,7 @@ export const companyMaster = {
     'web/apps/api/src/modules/masters/companyReset.ts',
     'web/apps/web/components/CompanyResetPanel.tsx',
     'web/apps/web/test/features/modules/companyMasterReset.mjs',
+    'web/apps/web/test/features/modules/companyMasterExit.mjs',
   ],
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: {
@@ -1721,5 +1723,6 @@ export const companyMaster = {
     ),
     ...companyResetCases,
     ...companyLockDateCases,
+    ...companyExitCases,
   ],
 };

@@ -849,16 +849,16 @@ try {
   await expectFocused(item, 'item');
 
   // G94: an open list closes when focus moves to another control, so it cannot cover later controls or keep
-  // F-keys inert (FormKeys treats an open list as an overlay). The list that opens on focus is the type-ahead; the F1
-  // help (MS_HELP) is modal and keeps the cursor until a pick or Esc (U125).
+  // F-keys inert (FormKeys treats an open list as an overlay). The list a typed key opens is the type-ahead (U200: not the
+  // focus); the F1 help (MS_HELP) is modal and keeps the cursor until a pick or Esc (U125).
   await tag.focus();
-  await item.focus();
+  await item.fill('G');
   await page.getByText('Gold Ornament').waitFor();
   await tag.focus();
   await page.getByText('Gold Ornament').waitFor({ state: 'hidden' });
   // A reply that arrives after the operator has left the field opens nothing: neither the type-ahead nor the help.
   lookupItemsDelayMs = 700;
-  await item.focus();
+  await item.fill('O');
   await tag.focus();
   await item.focus();
   await page.keyboard.press('F1');
@@ -871,15 +871,22 @@ try {
   );
   assert.equal(await page.locator('[data-lookup-open="true"]').count(), 0);
   lookupItemsDelayMs = 0;
-  await item.focus();
+  await item.fill('G');
   await page.getByText('Gold Ornament').waitFor();
   await page.keyboard.press('Escape');
   await page.getByText('Gold Ornament').waitFor({ state: 'hidden' });
   await expectFocused(item, 'item');
 
+  // U209: the desktop grid puts TagNo (column 1) left of ItCode (column 3), then Design (column 6)
+  // (TR_SALE.cs:8733-8767), so Left from the Item cell's start reaches Tag and Right from its end reaches Design.
+  // The caret is put at the start directly: Home does not move it in an input on macOS.
+  await item.evaluate((element) => element.setSelectionRange(0, 0));
+  await item.press('ArrowLeft');
+  await expectFocused(tag, 'tag');
+  await item.focus();
   await item.press('End');
   await item.press('ArrowRight');
-  await expectFocused(tag, 'tag');
+  await expectFocused(gridInput(0, 8), 'design');
   await page.keyboard.press('Escape');
 
   const pieces = gridInput(0, 2);
@@ -893,11 +900,13 @@ try {
   await page.keyboard.press('Enter');
   const secondRowItem = gridInput(1, 0);
   await secondRowItem.waitFor();
-  await expectGridFocus(1, 0);
+  // U209: the new row starts in its first desktop cell, TagNo (column 1; TR_SALE.cs:8733-8739, Enter walk
+  // :11896-13173), and Up / Down keep that column.
+  await expectGridFocus(1, 1);
   await page.keyboard.press('ArrowUp');
-  await expectGridFocus(0, 0);
+  await expectGridFocus(0, 1);
   await page.keyboard.press('ArrowDown');
-  await expectGridFocus(1, 0);
+  await expectGridFocus(1, 1);
 
   page.once('dialog', (dialog) => dialog.accept());
   await page.keyboard.press('Control+d');
@@ -981,6 +990,12 @@ try {
   await page.getByText('Saved — Voucher #1').waitFor();
   assert.equal(salesEditPath, '/sales/00001');
   assert.equal(Array.isArray(salesEditBody?.lines), true);
+  // B38 / B122: the desktop clears the form after every save, an edit included (CLEAR_DATA, TR_SALE.cs:16262-16263),
+  // so the voucher is opened again before it is deleted.
+  await page.getByTestId('sales-loaded').waitFor({ state: 'detached' });
+  await page.getByLabel('Voucher No').fill('00001');
+  await page.getByRole('button', { name: 'Load', exact: true }).click();
+  await page.getByTestId('sales-loaded').waitFor();
   page.once('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: 'Delete', exact: true }).click();
   await page.getByTestId('sales-loaded').waitFor({ state: 'detached' });
@@ -1001,9 +1016,12 @@ try {
     'Tag opening grossWt row 1',
     'Tag opening lessWt row 1',
     'Tag opening netWt row 1',
+    'Tag opening lbrCode row 1',
     'Tag opening touch row 1',
     'Tag opening lbrPct row 1',
+    'Tag opening lbrType row 1',
     'Tag opening lbrRate row 1',
+    'Tag opening lbrAmt row 1',
     'Tag opening othAmt row 1',
     'Tag opening mrp row 1',
     'Remove tag row 1',
@@ -1026,7 +1044,7 @@ try {
   await page.keyboard.press('Escape');
   assert.equal(
     await page
-      .getByRole('button', { name: 'Load Opening Stock' })
+      .getByRole('button', { name: 'Save', exact: true })
       .evaluate((element) => element === document.activeElement),
     true,
   );
@@ -1242,7 +1260,7 @@ try {
   await page.getByRole('button', { name: 'Delete image' }).click();
   await page.getByTestId('repair-issue-image-empty').waitFor();
 
-  await issueSource.focus();
+  await issueSource.press('F1');
   await page.getByText('Repair Customer · Gold Ornament').waitFor();
   await page.keyboard.press('Escape');
   await page.getByText('Repair Customer · Gold Ornament').waitFor({ state: 'hidden' });
@@ -1258,7 +1276,7 @@ try {
   await page.keyboard.press('Control+d');
   await secondIssueSource.waitFor({ state: 'detached' });
 
-  await issueSource.focus();
+  await issueSource.press('F1');
   await page.getByText('Repair Customer · Gold Ornament').waitFor();
   await page.keyboard.press('Escape');
   await page.getByText('Repair Customer · Gold Ornament').waitFor({ state: 'hidden' });

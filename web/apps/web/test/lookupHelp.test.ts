@@ -41,6 +41,17 @@ describe('lookupHelp: the generic lookup by entity', () => {
       ['group', 'GroupL', 250],
     ]);
   });
+  it("the tag grid's item cell asks its own source, which shows the same three columns whatever scope its path carries (TR_TAG_OPBL.cs:8101-8118)", () => {
+    const path = '/stock/tag-opening/items?coBook=TOP&coYear=2026-2027&lcCode=01&itType=G';
+    const help = lookupHelp('items', path, [{ code: 'GLD22', name: 'GOLD', group: 'E2E GOLD' }]);
+    expect(help.title).toBe('Item');
+    expect(cols(help)).toEqual([
+      ['name', 'ItemNameL', 300],
+      ['code', 'ItCodeL', 100],
+      ['group', 'GroupL', 250],
+    ]);
+    expect(cols(lookupHelp('items', '/stock/tag-opening/items', []))).toEqual(cols(help));
+  });
   it('the labour help: LbrCode 90, Category 250, Value 110 (MS_STK_LIMIT.cs:1330-1335)', () => {
     expect(cols(lookupHelp('labour', undefined, []))).toEqual([
       ['code', 'LbrCodeL', 90],

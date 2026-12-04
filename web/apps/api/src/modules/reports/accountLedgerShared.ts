@@ -87,7 +87,7 @@ export interface DetailRow {
   vchType: string | null;
   date: string | null;
   billNo: string | null;
-  party: string | null;
+  party?: string | null;
   crAmt: number;
   drAmt: number;
   balAmt: number;

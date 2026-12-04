@@ -169,6 +169,9 @@ type Cookie = string;
          ($1,'01','SR92','SILVER RING','S','S92','RN')`,
         tenantId,
       );
+      // A provisioned company carries the installer's nine PRINT_MAST rows (B216, MS_YEAR.cs:1586); this screen's cases
+      // list only the files they insert, so the provisioned ones are cleared first.
+      await exec(`DELETE FROM "PRINT_MAST" WHERE tenant_id=$1`, tenantId);
       await exec(
         `INSERT INTO "PRINT_MAST"(tenant_id,"CO_CODE","PRINT_TYPE","PRINT_FILE","PRINT_SET_A") VALUES
          ($1,'01','TAG','TagSmall','N'),($1,'01','TAG','TagBig','Y'),($1,'01','QR','QrOnly','Y'),($1,'01','TAG','TagAlpha','N')`,

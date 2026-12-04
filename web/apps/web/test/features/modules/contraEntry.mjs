@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { FIXTURE_MANIFEST, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import {
   BOOK,
@@ -55,6 +56,10 @@ export const contraEntry = {
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: { companySettings: 'catalogue defaults; no setting is changed' },
   cases: [
+    blankEnterHelpCase(C, {
+      source: 'TR_CONTRA.cs:3366 tEmpCode_KeyDown',
+      boxes: [['/txn/contra', 'Employee', 'label']],
+    }),
     C(
       'create.two-rows',
       'T05',
@@ -202,6 +207,8 @@ export const contraEntry = {
             ['02', 1500, 0],
           ],
         );
+        // The update cleared the screen like the desktop (CLEAR_DATA, TR_CONTRA.cs:2884-2902; U242): reopen to delete.
+        await loadFromList(page, vchNo);
         await page.locator('form').getByRole('button', { name: 'Delete', exact: true }).click();
         for (let i = 0; i < 50 && (await legs(ctx, vchNo)).length; i++)
           await page.waitForTimeout(100);
@@ -232,6 +239,10 @@ export const contraEntry = {
         const html = await response.text();
         assert.equal(response.status(), 200, html.slice(0, 200));
         assert.ok(html.includes('777'));
+        // B135: ContraBill's columns and footer (report-specs/ContraBill.spec.json).
+        for (const text of ['Party Name', 'Cr Amount', 'Dr Amount', 'Party signature.'])
+          assert.ok(html.includes(text), text);
+        assert.ok(!html.includes('Amount in words'), 'no amount in words');
         return {
           observation: `contra voucher ${html.length} bytes`,
           expected: 'a contra voucher',

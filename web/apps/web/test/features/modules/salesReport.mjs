@@ -476,8 +476,33 @@ const exercises = {
       await field(page, 'Party Code').press('Tab');
       await page.waitForLoadState('networkidle');
       assert.equal(await field(page, 'Party Code').inputValue(), code);
+      // B140: Enter takes the code that was typed (the desktop reads AC_CODE = <typed>, TR_PURC.cs:14628-14630). Sixty-five
+      // other codes contain it and sort before it, so the exact code is outside the first rows of the list unless the
+      // lookup ranks it first; without it the help opened instead of the party being taken.
+      const exact = 'Q140';
+      await ctx.rows(
+        `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GR")
+         SELECT $1,'01','01',c,n,'10'
+           FROM (SELECT $2::text c,'B140 EXACT' n
+                 UNION ALL SELECT lpad(i::text,3,'0')||$2,'B140 CONTAINS '||i FROM generate_series(1,65) i) t
+         RETURNING 1`,
+        exact,
+      );
+      try {
+        await field(page, 'Party Code').fill(exact);
+        await field(page, 'Party Code').press('Enter');
+        await page.getByText('B140 EXACT', { exact: true }).first().waitFor();
+        assert.equal(await field(page, 'Party Code').inputValue(), exact);
+        assert.equal(await page.getByRole('dialog').count(), 0, 'the help did not open');
+      } finally {
+        await ctx.rows(
+          `DELETE FROM "AC_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "AC_CODE" LIKE '%'||$2 RETURNING 1`,
+          exact,
+        );
+      }
       return {
-        observation: 'Enter/help, selection, cancellation and overlapping party lookup checked',
+        observation:
+          'Enter/help, selection, cancellation, overlapping party lookup and the exact code among 65 that contain it checked',
       };
     });
   },

@@ -98,7 +98,7 @@ import {
 import { ORDER_REPORT_COPIES, type OrderReportCopy } from '../modules/reports/orderReportValues.js';
 import { purchaseBillData, purchaseBillHtml } from '../modules/purchase/purchaseBill.js';
 import { salesBillData, salesBillHtml } from '../modules/sales/salesBill.js';
-import { saleReturnBillData, saleReturnBillHtml } from '../modules/sales/saleReturnBill.js';
+import { saleReturnPrintData, saleReturnPrintHtml } from '../modules/sales/saleReturnPrint.js';
 import {
   contraVoucherData,
   contraVoucherHtml,
@@ -107,6 +107,7 @@ import {
 import { sendVoucherDocument, resolvePrintScope } from '../modules/documents/voucherPrint.js';
 import { karigarIssueData, karigarIssueHtml } from '../modules/manufacturing/karigarVoucher.js';
 import { financeVoucherData, financeVoucherHtml } from '../modules/finance/financeVoucher.js';
+import { cashBankBillHtml } from '../modules/documents/cashBankBill.js';
 import { financeCopyRefusal, financeVoucherCopy } from '../modules/finance/cashBankCheque.js';
 import { registerCashBankGridRoutes } from './cashBankGrid.js';
 import { dhrnIssueData, dhrnIssueHtml } from '../modules/dhrn/dhrnReceipt.js';
@@ -1194,6 +1195,8 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
     city: b.city,
     mobile: b.mobile,
     empCode: b.empCode,
+    // G07 (Q14): the Yes to TR_SALE_ORD.cs:9019's last-year question.
+    priorYearConfirmed: b.priorYearConfirmed === true,
   });
   const rateCutInput = (req: FastifyRequest, b: Record<string, any>) => ({
     scope: scopeOf(req),
@@ -1397,6 +1400,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
     hallmarkAmount: b.hallmarkAmount != null ? Number(b.hallmarkAmount) : undefined,
     hmChargeAc: b.hmChargeAc,
     hmTaxPct: b.hmTaxPct != null ? Number(b.hmTaxPct) : undefined,
+    hmTaxCode: b.hmTaxCode != null ? String(b.hmTaxCode) : undefined,
     tcsAmount: b.tcsAmount != null ? Number(b.tcsAmount) : undefined,
     tcsPct: b.tcsPct != null ? Number(b.tcsPct) : undefined,
     tcsAc: b.tcsAc,
@@ -2072,14 +2076,14 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
     const q = req.query as any;
     const scope = documentScope(req, reply);
     if (!scope) return reply;
-    const data = await invoiceData(prisma, scope);
+    const data = await invoiceData(prisma, scope, { balances: true }); // G106: OpAmt / ClAmt
     if (!data) return reply.code(404).send({ error: 'invoice-not-found' });
     const copyLabel = standardDocumentCopy(q.copy, reply);
     if (copyLabel === null) return reply;
     const html = invoiceHtml(data.header, data.lines, {
-      company: data.company,
-      party: data.party,
+      ...data,
       copy: copyLabel,
+      a4gstFooter: true, // the sale bill: SalesBillA4Gst's footer
     });
     return sendVoucherDocument(reply, html, {
       format: q.format,
@@ -2425,11 +2429,14 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
     if (!scope) return reply;
     const data = await financeVoucherData(prisma, 'receipt', scope);
     if (!data) return reply.code(404).send({ error: 'voucher-not-found' });
-    const html = financeVoucherHtml('receipt', data.header, data.lines, {
-      company: data.company,
-      party: data.party,
-      copy,
-    });
+    // B134: a CASH_DATA voucher prints CashBankBill, one receipt per row (TR_CASH.cs:3251-3335).
+    const html = data.cashBank
+      ? cashBankBillHtml(data.cashBank.rows, { ...data.cashBank, company: data.company, copy })
+      : financeVoucherHtml('receipt', data.header, data.lines, {
+          company: data.company,
+          party: data.party,
+          copy,
+        });
     return sendVoucherDocument(reply, html, {
       format: q.format,
       filename: `receipt-${q.vchNo ?? ''}`,
@@ -2444,11 +2451,14 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
     if (!scope) return reply;
     const data = await financeVoucherData(prisma, 'payment', scope);
     if (!data) return reply.code(404).send({ error: 'voucher-not-found' });
-    const html = financeVoucherHtml('payment', data.header, data.lines, {
-      company: data.company,
-      party: data.party,
-      copy,
-    });
+    // B134: a CASH_DATA voucher prints CashBankBill, one receipt per row (TR_CASH.cs:3251-3335).
+    const html = data.cashBank
+      ? cashBankBillHtml(data.cashBank.rows, { ...data.cashBank, company: data.company, copy })
+      : financeVoucherHtml('payment', data.header, data.lines, {
+          company: data.company,
+          party: data.party,
+          copy,
+        });
     return sendVoucherDocument(reply, html, {
       format: q.format,
       filename: `payment-${q.vchNo ?? ''}`,
@@ -2707,12 +2717,13 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
   registerPurchaseReturnRoutes(app, extraRouteHelpers);
 
   // ---- Finance (receipt / payment / contra) ----
-  // The TR_CASH grid cells beyond party and amount: Remark, Charges, Clearing Dt and the Chq Ac Name box.
+  // The TR_CASH grid cells beyond party and amount: Remark, Charges, Clearing Dt, the Chq Ac Name box, and mTime (U204).
   const cashGridCells = (b: Record<string, any>) => ({
     itDesc: b.itDesc,
     bankCharges: b.bankCharges != null ? Number(b.bankCharges) : undefined,
     clrDate: b.clrDate,
     chqPrintName: b.chqPrintName,
+    vchTime: b.vchTime,
   });
   const receiptInput = (req: FastifyRequest, b: Record<string, any>) => ({
     scope: scopeOf(req),
@@ -2778,6 +2789,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
         bankAc: b.bankAc,
         chqNo: b.chqNo,
         vchDate: b.vchDate,
+        vchTime: b.vchTime,
         kasarAc: b.kasarAc,
         empCode: b.empCode,
         mainUser: sess(req).sub,
@@ -2820,6 +2832,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
         bankAc: b.bankAc,
         chqNo: b.chqNo,
         vchDate: b.vchDate,
+        vchTime: b.vchTime,
         kasarAc: b.kasarAc,
         empCode: b.empCode,
         mainUser: sess(req).sub,
@@ -3560,6 +3573,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
     saleBillNo: b.saleBillNo,
     saleBillBook: b.saleBillBook,
     partyFine: b.partyFine != null ? Number(b.partyFine) : undefined,
+    confirmNoPartyFine: b.confirmNoPartyFine === true,
     labourAmt: b.labourAmt != null ? Number(b.labourAmt) : undefined,
     labourGstPct: b.labourGstPct != null ? Number(b.labourGstPct) : undefined,
     gstAc: b.gstAc,
@@ -4020,6 +4034,9 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
         acCode: qy.acCode == null ? undefined : String(qy.acCode),
         itType: qy.itType == null ? undefined : String(qy.itType),
         help: qy.help === 'Y',
+        // B142: `form=sale` is TR_SALE's party help (PanNo, no loans-and-advances group outside Standard).
+        form: qy.form == null ? undefined : String(qy.form),
+        edition: (app as any).editionPolicy?.code,
       },
     );
   });
@@ -5137,7 +5154,10 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
   app.get('/stock/stock-adjust/lots', auth, async (req, reply) => {
     if (!guard(req, reply, 'view')) return;
     const q = (req.query ?? {}) as Record<string, string | undefined>;
-    return run(reply, 200, () => stockAdjustLots(prisma, scopeOf(req), q.kind, q.q, q.limit));
+    // B143: help=Y asks for the desktop's whole lot query (no LIMIT); the type-ahead keeps its page of 50.
+    return run(reply, 200, () =>
+      stockAdjustLots(prisma, scopeOf(req), q.kind, q.q, requestedRows(q, 50)),
+    );
   });
   app.get('/stock/stock-adjust/:vchNo', auth, stockAdjustRoute.read);
   app.post('/stock/stock-adjust', auth, stockAdjustRoute.create);
@@ -7274,7 +7294,11 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
     if (await documentRefusal(reply, () => getContra(prisma, scope, scope.vchNo))) return reply;
     const data = await contraVoucherData(prisma, scope);
     if (!data) return reply.code(404).send({ error: 'contra-not-found' });
-    const html = contraVoucherHtml(data.rows, { company: data.company, copy: copyLabel });
+    const html = contraVoucherHtml(data.rows, {
+      company: data.company,
+      copy: copyLabel,
+      bookName: data.bookName,
+    });
     return sendVoucherDocument(reply, html, {
       format: q.format,
       filename: `contra-${scope.vchNo}`,
@@ -7315,13 +7339,10 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
     const scope = resolvePrintScope(reply, readScope(req), (req.params as any).vchNo);
     if (!scope) return reply;
     await getSaleReturn(prisma, scope, scope.vchNo);
-    const data = await saleReturnBillData(prisma, scope);
+    // G10: SalesRtnA4Gst on a T book, SalesRtnA4 on any other (TR_SALE_RTN.cs:15192-15212).
+    const data = await saleReturnPrintData(prisma, scope);
     if (!data) return reply.code(404).send({ error: 'sales-return-not-found' });
-    const html = saleReturnBillHtml(data.header, data.lines, {
-      company: data.company,
-      party: data.party,
-      copy: copyLabel,
-    });
+    const html = saleReturnPrintHtml(data, { copy: copyLabel ?? undefined });
     return sendVoucherDocument(reply, html, {
       format: q.format,
       filename: `sales-return-${scope.vchNo}`,

@@ -178,10 +178,8 @@ type Cookie = string;
         tenantId,
       );
       // seedCompany provides the 35 desktop installer account groups (Next24 AC_GROUP); 20 = SUNDRY DEBTORS.
-      await exec(
-        `INSERT INTO "STATE_MAST"(tenant_id,"STATE_CODE","STATE_NAME") VALUES ($1,'24','GUJARAT'),($1,'27','MAHARASHTRA')`,
-        tenantId,
-      );
+      // B226: STATE_MAST needs no test rows — seedCompany provisions the installer's 37 states, whose '24' row is
+      // 'Gujarat' (the gst-state lookup answers it below); the parties below carry their own spellings.
       // A company-wide default account at location 00, a location code below 200 (hidden), another location's party,
       // an address to copy and a party of another tenant.
       await exec(
@@ -241,7 +239,9 @@ type Cookie = string;
       expect(body.allBranch).toBe(false);
       expect(body.coState).toBe('GUJARAT');
       expect(body.rights).toEqual({ canUpdate: true, canDelete: true, canPrint: true });
-      expect(body.combos.states).toEqual(expect.arrayContaining(['GUJARAT', 'MAHARASHTRA']));
+      // B226: 'Gujarat' is the party's own state (and a seeded row); 'Bihar' is only in the STATE_MAST rows
+      // seedCompany provisions, so the combos already list the installer states.
+      expect(body.combos.states).toEqual(expect.arrayContaining(['Gujarat', 'Bihar']));
     });
 
     it('saves a new party with every box as the desktop writes it, its opening and its serial row', async () => {
@@ -526,13 +526,14 @@ type Cookie = string;
         'GET',
         '/masters/party-master/gst-state?gst=24AAAAA0000A1Z5',
       );
-      expect(response.json()).toEqual({ state: 'GUJARAT', gstType: 'L' });
+      // B226: the seeded installer row answers ('Gujarat', MS_ACCT.cs:6988 selects STATE_MAST by the GSTIN's state code).
+      expect(response.json()).toEqual({ state: 'Gujarat', gstType: 'L' });
       response = await request(
         adminCookie,
         'GET',
         '/masters/party-master/gst-state?gst=27AAAAA0000A1Z5',
       );
-      expect(response.json()).toEqual({ state: 'MAHARASHTRA', gstType: 'I' });
+      expect(response.json()).toEqual({ state: 'Maharashtra', gstType: 'I' });
       response = await request(adminCookie, 'GET', '/masters/party-master/gst-state?gst=');
       expect(response.json()).toEqual({ state: 'GUJARAT', gstType: null });
       response = await request(adminCookie, 'GET', '/masters/party-master/account?code=200201');

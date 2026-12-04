@@ -95,6 +95,8 @@ export function purchaseLineView(
     mrp: num(row.ITM_MRP),
     otherRate: num(row.ITM_OTH_RATE),
     commissionPct: num(row.COMM_PRC),
+    // The line's own TaxPrc cell (TR_PURC.cs:12449, :13143), sent back unchanged by an unchanged save.
+    lineTaxPct: num(row.TAX_PRC),
     // G1: the fourteen columns the desktop reopens (TR_PURC.cs:12384-12458) and the web reader used to drop.
     lotNo: text(row.LOT_NO),
     itmLot: text(row.ITM_LOT),

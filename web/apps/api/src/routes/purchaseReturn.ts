@@ -11,7 +11,9 @@ import {
 } from '../modules/purchase/purchaseReturnLifecycle.js';
 import { purchaseBillData, purchaseBillHtml } from '../modules/purchase/purchaseBill.js';
 import { resolvePrintScope, sendVoucherDocument } from '../modules/documents/voucherPrint.js';
+import { prRtnBillData, prRtnBillHtml } from '../modules/documents/purchaseReturnBill.js';
 import { requiredVersion } from '../modules/vouchers/version.js';
+import { purchaseEntryHelps } from '../modules/purchase/purchaseBookRules.js';
 
 /**
  * Purchase Return (TR_KR_ISU, PURC RETURN mode): create, read, update, delete and print. Moved out of routes/txn.ts
@@ -65,6 +67,12 @@ export function registerPurchaseReturnRoutes(
       ),
     );
   });
+  // The entry helps of a new voucher, read once: the proposed employee (G05, MsEmpAsUser, TR_KR_ISU.cs:4580-4584), the tax
+  // row's help by code (B113, TR_KR_ISU.cs:6396) and the narration box's F1 list (U14, TR_KR_ISU.cs:6043).
+  app.get('/purchase-returns/entry-helps', auth as any, async (req, reply) => {
+    if (!guard(req, reply, 'view')) return;
+    return run(reply, 200, () => purchaseEntryHelps(prisma, scopeOf(req), mainUserOf(req)));
+  });
   app.get('/purchase-returns/:vchNo', auth as any, async (req, reply) => {
     if (!guard(req, reply, 'view')) return;
     return run(reply, 200, () =>
@@ -79,6 +87,13 @@ export function registerPurchaseReturnRoutes(
     const scope = resolvePrintScope(reply, readScope(req), (req.params as any).vchNo);
     if (!scope) return reply;
     await getPurchaseReturn(prisma, scope, scope.vchNo);
+    // B133: a book whose type is not T prints PrRtnBill (TR_KR_ISU.cs:5466-5474, :5517-5533).
+    const rtn = await prRtnBillData(prisma, scope);
+    if (rtn && rtn.bookType !== 'T')
+      return sendVoucherDocument(reply, prRtnBillHtml(rtn, { copy: copyLabel ?? undefined }), {
+        format: q.format,
+        filename: `purchase-return-${scope.vchNo}`,
+      });
     const data = await purchaseBillData(prisma, scope);
     if (!data) return reply.code(404).send({ error: 'purchase-return-not-found' });
     const html = purchaseBillHtml(data.header, data.lines, {
