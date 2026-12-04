@@ -1125,6 +1125,18 @@ entry on a T book while the bill has a tax. The deliberate differences:
   Alt+letter clicks the first button with that letter after the focused control, wrapping, without moving the focus,
   as WinForms `ProcessMnemonic` does (`RP_ALL.cs:5360` "&Order Report", `:4290` "E&xit"). A caption whose mnemonic is a
   space (`"& Making Summ"`) has no letter.
+- **Purchase Report print (WP-R2F).** The desktop does have a print for the Purchase Report: its three report buttons
+  open the Crystal preview of `PurcReport`, `PurcSumm` and `PurcItem` (`RP_ALL.cs:7991-7993`, `:8052-8054`,
+  `:8125-8127`), titled "Purchase Report From dd/MM/yyyy To dd/MM/yyyy" (`RP_ALL.cs:7985`); the bottom Print button
+  is empty (`RP_ALL.cs:7267-7269`). The web already prints the same dataset as a server PDF
+  (`/reports/purchase-report/export.pdf`, `web/apps/api/src/routes/purchaseReport.ts`), so nothing was added.
+- **HuId Report print (G61, U236).** The grid shows Pcs and its Total as whole numbers (`RP_HUID.cs:2068-2078`,
+  format `{0}`); weights keep three decimals (D19). Print opens `TagHuIdRpt` (`RP_HUID.cs:2189-2240`); the web PDF now
+  prints that layout, not the screen grid: columns TagNo, Pcs, Gr Wt, Net Wt, HuId, HuWt, HuId2-4 and their weights;
+  product then group sections headed by `PR_NAME` and `GR_NAME`; a caption-less group footer, "TOTAL :" product and
+  report footers (`TagHuIdRpt.xml` Section3-Section14, `TagHuIdRpt.spec.json`). Layout is a web page, not a copy of
+  the Crystal file; the number format the `.rpt` carries is binary (Q08), so Pcs prints whole as on the screen and
+  weights at three places (verify against a desktop print: K04).
 - **Approval tag footer (G58).** AprInOut and AprPan print the tag's voucher, date, tag, design, item code and name
   in the tag footer beside its sums, with no caption, and suppress the tag header (`AprInOut.xml`/`AprPan.xml`
   Section9, Section7). A NULL tag groups with a blank tag and prints a blank Tag No (verify: K04). Weights print 3

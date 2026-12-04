@@ -75,7 +75,7 @@ const blockedCases = [
   notRun(
     'huid-report.output.print-formula-totals',
     'T16',
-    'db layer: the formula bodies are now read (TagHuIdRpt.xml: @TagQty = ITM_PCS, @TagGwt = ITM_GWT, @TagNwt = ITM_NWT; groups PR_CODE > GR_CODE, records by TAG_NO; sums per group, product and report). The printed sections and sums are built by printResultOf (web/apps/api/src/routes/huidReport.ts) and checked in web/apps/api/test/inventoryReportResiduals.test.ts; the browser harness cannot read text out of the rendered PDF, and Print through the screen is covered by huid-report.rights.print-refused-without-print-right and the PDF export cases.',
+    'db layer: the formula bodies are now read (TagHuIdRpt.xml: @TagQty = ITM_PCS, @TagGwt = ITM_GWT, @TagNwt = ITM_NWT; groups PR_CODE > GR_CODE, records by TAG_NO; sums per group, product and report). WP-R2F (G61): the print follows the report own columns (TagNo, Pcs, Gr Wt, Net Wt, HuId, HuWt, HuId2-4 and their weights), product and group names as headers, a caption-less group footer and `TOTAL :` product and report footers; Pcs prints whole (U236). The printed sections and sums are built by printResultOf (web/apps/api/src/routes/huidReport.ts) and checked in web/apps/api/test/inventoryReportResiduals.test.ts; the browser harness cannot read text out of the rendered PDF, and Print through the screen is covered by huid-report.rights.print-refused-without-print-right and the PDF export cases.',
   ),
   notRun(
     'huid-report.labels.title-desktop-text',
