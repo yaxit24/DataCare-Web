@@ -73,9 +73,16 @@ export function kasarEnterTarget(at: {
   return over && at.pan.trim() === '' ? 'pan' : 'save';
 }
 
-/** Something is typed on the entry: in a box of the one party (`SingleEntry` and Employee) or in a cell of the grid. */
-export function entryHasText(single: object, lines: MLine[]): boolean {
-  const typed = (cells: object) => Object.values(cells).some((v) => String(v).trim() !== '');
+/**
+ * Something is typed on the entry: in a box of the one party (`SingleEntry` and Employee) or in a cell of the grid. A
+ * Clearing Dt that still holds the voucher date is the default the screen put there (U241), not typed text.
+ */
+export function entryHasText(single: object, lines: MLine[], vchDate = ''): boolean {
+  const typed = (cells: object) =>
+    Object.entries(cells).some(
+      ([key, v]) =>
+        String(v).trim() !== '' && !(key === 'clrDate' && vchDate !== '' && String(v) === vchDate),
+    );
   return typed(single) || lines.some(typed);
 }
 
@@ -92,6 +99,17 @@ export const hasChequeCells = (mode: string): boolean => mode === 'cheque';
 
 /** The modes that settle through a bank book: the generic PAYMENT book is a BANK PAY book in them. */
 const bankFamily = (mode: string): boolean => hasBankCells(mode) || hasChequeCells(mode);
+
+/**
+ * U241: a Clearing Dt cell holds the voucher date until the operator types another over it. The desktop fills the cell
+ * with the voucher date when a row is appended (`CommPassAdd`, TR_CASH.cs:1861-1868, run by MSG_CLEAR :1811 at open and
+ * after every save) and again when the date is entered on a new voucher (`mVchDate_KeyDown`, :3503-3509), so the cell a
+ * bank book opens with shows the date the save would store. This is the second step for one cell: when the voucher date
+ * changes from `before` to `now`, a cell that still holds `before` moves to `now`, and a date typed over it stays.
+ */
+export function followVoucherDate(held: string, before: string, now: string): string {
+  return held === before ? now : held;
+}
 
 /**
  * TR_CASH.cs:2297-2300: picking the account of the last row of a BANK PAY voucher sets the Chq Ac Name box to the account
