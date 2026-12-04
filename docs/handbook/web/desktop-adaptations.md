@@ -866,16 +866,29 @@ entry on a T book while the bill has a tax. The deliberate differences:
   cells. A new row takes the company LBR_TYPE (`:9135`), a scanned tag or an imported approval line brings its own
   (`:12586-12592`, `:20245-20257`), and the line is priced by it (G gross, N net, K per kg, P pieces, `:11084-11127`);
   a stored code outside G / N / K / P (approvals carry 'W') is kept and priced by CommPassTotal's default branch. A LbrAmt
-  typed with no Making/g is a fixed labour amount, as a tag's LBR_AMT with no rate stays fixed.
+  typed with no Making/g is a fixed labour amount, as a tag's LBR_AMT with no rate stays fixed. The save writes column 25
+  whatever priced the amount (`:15425`), so a fixed amount keeps the LType beside it and a stored or imported blank cell
+  stays blank (priced by the default branch, `:11099-11100`); only a new row's blank cell is the company type. LBR_RATE_GEN
+  divides LBR_AMT by the desktop's own switch (`:11145-11186`): pieces for P, net (+ ghat unless LBR_WITH_GHT is N) for N,
+  (net + ghat) / 1000 for K and the gross weight for every other code. No difference.
 - **After the save (B122).** `TR_SALE.cs:16263-16264` clears the form and runs BtnPrint_Click. The web clears the form to the
   next number and shows the saved bill's print in the page (as Cash/Bank does, G101); the MS_PRINT preview and printer
   choice are a local-printer mechanic. Purchase is WP-T1's.
-- **Employee of a new bill (G108).** `TR_SALE.cs:14103-14111`: 001 unless CO_SET.EMP_CODE_MANDATORY = 'Y' (blank). The
-  EMP_AS_USER branch, the user's own employee (`:14112-14116`), is not ported on the Sales screen yet.
+- **Employee of a new bill (G108).** `TR_SALE.cs:14103-14111`: 001 unless CO_SET.EMP_CODE_MANDATORY = 'Y' (blank). With
+  CO_SET_NEW.EMP_AS_USER = 'Y' it is the logged-in user's employee (EMP_MAST.USER_NAME, `MS_OPNCOMP.cs:1438-1446`), blank
+  when the user has none (`:14110-14114`); the web reads it from `GET /sales/entry-helps`. The desktop also puts that
+  employee in each new row's employee cell (`:9162`); the web's row employee stays blank and the save writes the bill's
+  employee to SL_DETL.EMP_CODE, the same code unless the operator changes the bill's employee.
 - **GST register with a bill discount (B128).** TAX_DATA now carries SL_DATA.NET_AMT before the discount and DISC_AMT beside
   it (`Ac_Tax.cs:92-96`), and SL_DETL.IT_TAX_AMT / IT_DISC_AMT take the header tax and discount in the ratio of NET_AMT
   (`TR_SALE.cs:16138-16187`). The web spreads them in the save transaction; the desktop updates them after its commit.
   The report readers of TAX_DATA.NET_AMT (GSTR-3B taxable among them) are WP-R3's half of B128.
+- **Tag weights and print name of a line (B231, B213).** TAG_GWT / TAG_NWT are the tag's weights and, on a line with no
+  tag, the line's Gr Wt and Net Wt (`TR_SALE.cs:15409-15417`); the 2024-25 data, with 0 on 142 of 143 untagged lines, was
+  written by an older build. A scanned tag's print name (column 75, saved as ITM_REMARK, `:15449`) is BAR_DETL.ITM_REMARK,
+  else the item name (`:12487-12500`); the three registrations that always print the item name are not ported. The
+  Hallmark Sale form writes neither tag weight (TR_SALE_HM has no TAG_GWT / TAG_NWT); the web's Hallmark Sale saves
+  through the Sales writer and stores the Sales values.
 - **Tag scan instance.** Without a picked serial the scan reads the instance still in stock, newest first
   (`TR_SALE.cs:12441-12447`). The desktop's MsCoStockMerge option (the help over every company of the location) is not
   ported; the web reads the session company.
@@ -895,7 +908,9 @@ entry on a T book while the bill has a tax. The deliberate differences:
 - **Card / cheque account (U210).** The desktop's totals grid asks for the account on the Card and Cheque rows and opens
   MS_HELP over AC_GR 02/19/22/23 (card) or 02/22/03/23 (cheque) by name (`TR_SALE.cs:18618-18650`). The web puts the
   account box beside each amount in Settlement; Enter on a non-zero amount moves to it and its list is that query
-  (`GET /sales/settlement-accounts`).
+  (`GET /sales/settlement-accounts`). The cell only ever holds an account's code (the code of the AC_NAME typed, else the
+  help's pick), so the web refuses a save whose card or cheque account is no AC_MAST code of the company with the
+  desktop's own texts for a missing account (`:15034-15045`), before anything is written (B228).
 - **One Save (U102).** The Sales form has one BtnSave (`TR_SALE.cs:4877-4936`); the web's is the shell bar's (Alt+S),
   captioned Save Invoice / Update Invoice.
 - **Sales Order tax by book type (B210).** As `TR_SALE_ORD.cs:8462-8477`, only a 'T' book opens with the company tax;
