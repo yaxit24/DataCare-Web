@@ -412,6 +412,7 @@ export default function SalesOrderPage() {
       resetForm();
       setMsg(null);
     },
+    zoom: setCoBook, // the Ledger Report's zoom: RP_LEDR.cs:10667, TR_SALE_ORD _Activated
   });
   const [userRequestOpen, setUserRequestOpen] = useState(false);
   // U14 / D33: the date F1 user request only where the edition has User Request (lib/userRequestGate.ts).

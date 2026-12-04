@@ -19,6 +19,7 @@ export const GST_CASH_BANK_FORM_ROUTES: ReadonlyArray<readonly [string, readonly
       'GET /reports/cash-book',
       'GET /reports/cash-book/accounts',
       'GET /reports/cash-book/books',
+      'GET /reports/cash-book/zoom',
       'GET /reports/cash-book/print',
       'GET /reports/cash-book/export.pdf',
       'GET /reports/cash-book/export.xlsx',

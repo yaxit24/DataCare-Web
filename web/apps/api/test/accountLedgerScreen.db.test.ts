@@ -708,16 +708,42 @@ const shopDay = (instant = new Date()): string =>
         vchNo: '00001',
         mainBook: 'BANK REC',
       });
-      // A family whose web screen cannot open a voucher yet (Sales Order) and an unknown book open nothing.
+      // Sales Order opens TR_SALE_ORD (RP_LEDR.cs:10667, G51), after the Sales Order right.
       const order = await bookOf('SALES ORDER');
       expect(order).not.toBe('');
-      expect((await zoom(order, '00001')).statusCode).toBe(404);
+      expect((await zoom(order, '00001')).statusCode).toBe(403);
+      await grant('Sales', 'Sales Order', 'Y');
+      const so = await zoom(order, '00001');
+      expect(so.statusCode, so.body).toBe(200);
+      expect(so.json()).toMatchObject({ path: '/txn/sales-order', coBook: order });
+      // The Cash Bank report's double click (RP_CASH_BANK.cs:3697-4132) answers from the same table on its own route (G113).
+      expect((await get(`/reports/cash-book/zoom?bookCode=${bank}&vchNo=00001`)).statusCode).toBe(
+        403,
+      );
+      await grant('Reports', 'Cash / Bank Book', 'Y');
+      const cb = await get(`/reports/cash-book/zoom?bookCode=${bank}&vchNo=00001`);
+      expect(cb.statusCode, cb.body).toBe(200);
+      expect(cb.json()).toMatchObject({ path: '/txn/receipt', query: { mode: 'BANK' } });
+      // A SALES row opens the Hallmark Sale form when MsSalesWithHmTax = 'Y' (RP_LEDR.cs:10674-10682).
+      await grant('Sales', 'Hallmark Sale', 'Y');
+      await exec(
+        `UPDATE "CO_SET_NEW" SET "SALES_WITH_HMTAX"='Y' WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+        tenantId,
+      );
+      const hm = await zoom('SL', '00020');
+      expect(hm.statusCode, hm.body).toBe(200);
+      expect(hm.json()).toMatchObject({ path: '/txn/hallmark-sale', mainBook: 'SALES' });
+      await exec(
+        `UPDATE "CO_SET_NEW" SET "SALES_WITH_HMTAX"='N' WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+        tenantId,
+      );
+      expect((await zoom('SL', '00020')).json()).toMatchObject({ path: '/txn/sales' });
       expect((await zoom('ZZZ', '00001')).statusCode).toBe(404);
       // The route validates its query.
       expect((await get('/reports/account-ledger/zoom?bookCode=SL')).statusCode).toBe(400);
     } finally {
       await exec(
-        `DELETE FROM "USER_SET" WHERE tenant_id=$1 AND "USER_NAME"=$2 AND "SUB_MENU" IN ('Sales Invoice','Fine Jv Entry','Bank Received')`,
+        `DELETE FROM "USER_SET" WHERE tenant_id=$1 AND "USER_NAME"=$2 AND "SUB_MENU" IN ('Sales Invoice','Fine Jv Entry','Bank Received','Sales Order','Hallmark Sale','Cash / Bank Book')`,
         tenantId,
         LOGIN,
       );

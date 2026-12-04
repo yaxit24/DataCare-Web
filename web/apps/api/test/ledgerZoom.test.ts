@@ -56,6 +56,7 @@ describe('Ledger Report zoom table', () => {
       'RATE CUT',
       'RECEIPT',
       'SALES',
+      'SALES ORDER',
       'SALES RETURNE',
       'TAG PURCHASE',
       'TAG TRFR',
@@ -118,9 +119,9 @@ describe('Ledger Report zoom table', () => {
   });
 
   it('families whose screens cannot open a voucher yet have no target', () => {
-    // The desktop opens these (RP_LEDR.cs:10667 SALES ORDER, :10795 KARIGAR ISSUE, :11084 WH RTN, :11008 TOUR SALES,
+    // The desktop opens these (RP_LEDR.cs:10795 KARIGAR ISSUE, :11084 WH RTN, :11008 TOUR SALES,
     // :10837 DHIRAN ISSUE); their web screens do not read the zoom address yet (plan item G110).
-    for (const mainBook of ['SALES ORDER', 'KARIGAR ISSUE', 'WH RTN', 'TOUR SALES', 'DHIRAN ISSUE'])
+    for (const mainBook of ['KARIGAR ISSUE', 'WH RTN', 'TOUR SALES', 'DHIRAN ISSUE'])
       expect(LEDGER_ZOOM_TARGETS[mainBook]).toBeUndefined();
   });
 });
