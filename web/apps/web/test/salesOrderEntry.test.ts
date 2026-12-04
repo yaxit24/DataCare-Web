@@ -6,6 +6,7 @@ import {
   deliveryDateText,
   newRowDefaults,
   orderBillPreview,
+  orderTaxChoices,
   parseOrderTaxes,
   pickedOrderTax,
 } from '../lib/salesOrderEntry';
@@ -34,6 +35,10 @@ describe('Sales Order entry (WP-T3B)', () => {
     expect(pickedOrderTax(taxes, '10')).toEqual({ code: '10', name: 'GST 3%', pct: 3 });
     expect(pickedOrderTax(taxes, '').pct).toBe(0);
     expect(Number.isNaN(pickedOrderTax(taxes, '99').pct)).toBe(true);
+    // No 00 head: TAX FREE is still a choice (closing the help without a pick, :11032-11035).
+    const heads = { ...taxes, rows: taxes.rows.slice(1) };
+    expect(orderTaxChoices(heads).map((row) => row.name)).toEqual(['TAX FREE', 'GST 3%']);
+    expect(pickedOrderTax(heads, '00')).toEqual({ code: '00', name: 'TAX FREE', pct: 0 });
   });
 
   it('U239: 38,700 TAX FREE totals 38,700; at 3% the tax is 1,161 and the total 39,861', () => {

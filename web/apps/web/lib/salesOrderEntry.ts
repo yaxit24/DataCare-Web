@@ -46,10 +46,23 @@ export function parseOrderTaxes(value: unknown): OrderTaxes | null {
   return { taxInvoice: taxes.taxInvoice, rows: taxes.rows, opening: taxes.opening };
 }
 
+/** The desktop's literal TAX FREE row, which closing the tax help without a pick gives (TR_SALE_ORD.cs:11032-11035). */
+export const ORDER_TAX_FREE: OrderTax = { code: '00', name: 'TAX FREE', pct: 0 };
+
+/** The Tax row's choices: the company's tax heads, and TAX FREE when no head carries its code. */
+export function orderTaxChoices(taxes: OrderTaxes | null): OrderTax[] {
+  const rows = taxes?.rows ?? [];
+  return rows.some((row) => row.code === ORDER_TAX_FREE.code) ? rows : [ORDER_TAX_FREE, ...rows];
+}
+
 /** The tax picked by code from the list: its rate; the blank entry is TAX FREE's 0 (:11032-11035). */
 export function pickedOrderTax(taxes: OrderTaxes | null, code: string): OrderTax {
   return (
-    taxes?.rows.find((row) => row.code === code) ?? { code, name: '', pct: code ? Number.NaN : 0 }
+    orderTaxChoices(taxes).find((row) => row.code === code) ?? {
+      code,
+      name: '',
+      pct: code ? Number.NaN : 0,
+    }
   );
 }
 

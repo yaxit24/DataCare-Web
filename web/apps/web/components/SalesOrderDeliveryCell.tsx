@@ -42,7 +42,12 @@ export function SalesOrderDeliveryCell({
         onChange(deliveryDateIso(next));
       }}
       onKeyDown={(event) => {
-        if (event.key !== 'Enter' || deliveryDateMayLeave(text)) return;
+        // The input's own text: a key typed just before Enter may not have re-rendered the state yet.
+        if (
+          event.key !== 'Enter' ||
+          deliveryDateMayLeave(deliveryDateText(event.currentTarget.value))
+        )
+          return;
         event.preventDefault();
         event.stopPropagation();
       }}

@@ -1,7 +1,7 @@
 'use client';
 
 import { type Ref } from 'react';
-import { orderBillPreview, type OrderTaxes } from '../lib/salesOrderEntry';
+import { orderBillPreview, orderTaxChoices, type OrderTaxes } from '../lib/salesOrderEntry';
 
 const money = (value: number) =>
   value.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -45,7 +45,7 @@ export function SalesOrderTotals({
   onTaxPct: (pct: string) => void;
   onAdvance: (amount: string) => void;
 }) {
-  const rows = taxes?.rows ?? [];
+  const rows = orderTaxChoices(taxes);
   const listed = rows.some((row) => row.code === taxCode);
   const bill = orderBillPreview(lineNet, taxPct);
   const totalAdvance = (Number(advance) || 0) + otherAdvance;
@@ -102,7 +102,7 @@ export function SalesOrderTotals({
           <output aria-label="Total Amt">{ready ? money(bill.total) : '—'}</output>
         </div>
         <div className="field">
-          <label htmlFor="sales-order-advance">Advance ₹</label>
+          <label htmlFor="sales-order-advance">Upi / Cash Amt</label>
           <input
             id="sales-order-advance"
             value={advance}

@@ -304,11 +304,19 @@ export default function SalesOrderPage() {
     }
   };
 
-  /** GrWt / LsWt leave: NetWt = GrWt - LsWt (TR_SALE_ORD.cs:6328), then the row is priced on the new net. */
-  const commitWeight = (index: number, field: keyof Row) => {
+  /**
+   * GrWt / LsWt leave: NetWt = GrWt - LsWt (TR_SALE_ORD.cs:6328), then the row is priced on the new net. Leaving
+   * straight into the NetWt cell to type it leaves the cell to the operator.
+   */
+  const commitWeight = (index: number, field: keyof Row, next?: EventTarget | null) => {
     commitLabour(index, field);
     const row = rowsRef.current[index];
     if (!row || (!row.grossWt.trim() && !row.lessWt.trim())) return;
+    if (
+      next instanceof HTMLElement &&
+      next.getAttribute('aria-label') === `Net weight item ${index + 1}`
+    )
+      return;
     const net = (round((Number(row.grossWt) || 0) - (Number(row.lessWt) || 0), 3) || 0).toFixed(3);
     if (Number(net) === Number(row.netWt) && row.netWt.trim()) return;
     priorLabourCell.current[row.clientKey] = row;
@@ -824,14 +832,18 @@ export default function SalesOrderPage() {
                     field: keyof Row,
                     label: string,
                     width: number,
-                    leave: (index: number, key: keyof Row) => void = commitLabour,
+                    leave: (
+                      index: number,
+                      key: keyof Row,
+                      next?: EventTarget | null,
+                    ) => void = commitLabour,
                   ) => (
                     <td className="num">
                       <input
                         aria-label={`${label} item ${i + 1}`}
                         inputMode="decimal"
                         onFocus={() => focusLabour(i)}
-                        onBlur={() => leave(i, field)}
+                        onBlur={(event) => leave(i, field, event.relatedTarget)}
                         value={String(r[field] ?? '')}
                         onChange={(e) => setRow(i, field, e.target.value)}
                         style={{ width, textAlign: 'right' }}
