@@ -97,6 +97,8 @@ import {
 } from '../modules/sales/orderDesignSelection.js';
 import { ORDER_REPORT_COPIES, type OrderReportCopy } from '../modules/reports/orderReportValues.js';
 import { purchaseBillData, purchaseBillHtml } from '../modules/purchase/purchaseBill.js';
+import { purchasePrintData, purchasePrintHtml } from '../modules/purchase/purchasePrint.js';
+import { joinDocumentCopies } from '../modules/documents/documentCopies.js';
 import { salesBillData, salesBillHtml } from '../modules/sales/salesBill.js';
 import { saleReturnPrintData, saleReturnPrintHtml } from '../modules/sales/saleReturnPrint.js';
 import {
@@ -2092,24 +2094,52 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
   });
 
   // ---- Purchase ----
+  // G04: TR_PURC.BtnPrint_Click picks PurcBillA4Gst / PurcBillA4 / KrRecVch(Gst) / OldItmSaleVch from the book
+  // (TR_PURC.cs:13978-14062); `copies` (e.g. "OD") prints every ticked MS_PRINT copy in one document.
+  const purchaseDocument = async (
+    req: FastifyRequest,
+    reply: FastifyReply,
+    scope: any,
+    filename: string,
+  ) => {
+    const q = req.query as any;
+    const letters = String(q.copies ?? '')
+      .trim()
+      .toUpperCase()
+      .split('')
+      .filter(Boolean);
+    const labels: Array<string | undefined> = [];
+    if (letters.length) {
+      for (const letter of letters) {
+        const label = standardDocumentCopy(letter, reply);
+        if (label === null) return reply;
+        labels.push(label);
+      }
+    } else {
+      const label = standardDocumentCopy(q.copy, reply);
+      if (label === null) return reply;
+      labels.push(label);
+    }
+    const data = await purchasePrintData(prisma, scope);
+    if (!data) return reply.code(404).send({ error: 'bill-not-found' });
+    reply.header('X-Print-Template', data.file);
+    const html = joinDocumentCopies(labels.map((copy) => purchasePrintHtml(data, { copy })));
+    return sendVoucherDocument(reply, html, { format: q.format, filename });
+  };
   app.get('/purchases/invoice', auth, async (req, reply) => {
     const q = req.query as any;
     const scope = documentScope(req, reply);
     if (!scope) return reply;
-    const copyLabel = standardDocumentCopy(q.copy, reply);
-    if (copyLabel === null) return reply;
-    const data = await purchaseBillData(prisma, scope);
-    if (!data) return reply.code(404).send({ error: 'bill-not-found' });
-    const html = purchaseBillHtml(data.header, data.lines, {
-      company: data.company,
-      party: data.party,
-      copy: copyLabel,
-    });
-    return sendVoucherDocument(reply, html, {
-      format: q.format,
-      filename: `purchase-${q.vchNo ?? ''}`,
-    });
+    return purchaseDocument(req, reply, scope, `purchase-${q.vchNo ?? ''}`);
   });
+  const krReceiptPrint = (label: string) => async (req: FastifyRequest, reply: FastifyReply) => {
+    if (!guard(req, reply, 'print')) return;
+    const scope = resolvePrintScope(reply, readScope(req), (req.params as any).vchNo);
+    if (!scope) return reply;
+    return purchaseDocument(req, reply, scope, `${label}-${scope.vchNo}`);
+  };
+  app.get('/karigar/receive/:vchNo/print', auth, krReceiptPrint('karigar-receipt'));
+  app.get('/old-item-sales/:vchNo/print', auth, krReceiptPrint('old-item-sale'));
 
   app.get('/purchase-quotations/quotation', auth, async (req, reply) => {
     const q = req.query as any;
@@ -2532,23 +2562,10 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
   // of the sales Tax Invoice. Reuses the shared print helpers and purchaseBill chrome.
   app.get('/purchases/:vchNo/print', auth, async (req, reply) => {
     if (!guard(req, reply, 'view')) return;
-    const q = req.query as any;
-    const copyLabel = standardDocumentCopy(q.copy, reply);
-    if (copyLabel === null) return reply;
     const scope = resolvePrintScope(reply, readScope(req), (req.params as any).vchNo);
     if (!scope) return reply;
     await getPurchase(prisma, scope, scope.vchNo);
-    const data = await purchaseBillData(prisma, scope);
-    if (!data) return reply.code(404).send({ error: 'purchase-not-found' });
-    const html = purchaseBillHtml(data.header, data.lines, {
-      company: data.company,
-      party: data.party,
-      copy: copyLabel,
-    });
-    return sendVoucherDocument(reply, html, {
-      format: q.format,
-      filename: `purchase-${scope.vchNo}`,
-    });
+    return purchaseDocument(req, reply, scope, `purchase-${scope.vchNo}`);
   });
 
   app.get('/consignment-purchases/open-receipts', auth, async (req, reply) => {

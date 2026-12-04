@@ -80,6 +80,15 @@ describe('WhSalesBill print', () => {
     expect(flat).toContain('|3.000|'); // received gross
   });
 
+  it('RateCutItmBill is the same bill without the gross weight of each group (RateCutItmBill.spec.json)', () => {
+    const rateCut = wholesaleSaleBillHtml(voucher, band, { file: 'RateCutItmBill' });
+    const flat = text(rateCut);
+    expect(flat).toMatch(/Issue Item\|1\|Gold Chain/);
+    expect(flat).toMatch(/Received Item\|3\|Old Gold/);
+    expect(flat).not.toContain('|15.500|');
+    expect(flat).toContain('Rate Cut Rate :');
+  });
+
   it('prints the four-column band with the report formulas', () => {
     const flat = text(html);
     expect(flat).toContain('Purchase Fine|Sales Fine|Purchase Amt|Sales Amt');

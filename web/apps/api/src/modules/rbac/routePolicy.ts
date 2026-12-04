@@ -416,6 +416,7 @@ route('Purchase/Fine Settlement', [
 ]);
 route('ExtraTran/Old Item Sales', [
   'POST /old-item-sales',
+  'GET /old-item-sales/:vchNo/print',
   'GET /old-item-sales/:vchNo',
   'PUT /old-item-sales/:vchNo',
   'DELETE /old-item-sales/:vchNo',
@@ -732,6 +733,7 @@ route('Manufacturing/Karigar Issue', [
 ]);
 route('Manufacturing/Karigar Receive', [
   'POST /karigar/receive',
+  'GET /karigar/receive/:vchNo/print',
   'GET /karigar/:ac/balance',
   'GET /karigar/receive/:vchNo',
   'PUT /karigar/receive/:vchNo',
@@ -1187,6 +1189,8 @@ const PRINT_ROUTES = new Set<string>([
   // TR_PURC.cs:13541-13548, TR_SALE_RTN.cs:15045-15052, TR_OTH_PURC.cs:3958-3966 (Other Income and Other Purchase).
   'GET /sales/:vchNo/print',
   'GET /purchases/:vchNo/print',
+  'GET /karigar/receive/:vchNo/print',
+  'GET /old-item-sales/:vchNo/print',
   'GET /sales-returns/:vchNo/print',
   'GET /other-income/:vchNo/print',
   'GET /other-purchase/:vchNo/print',

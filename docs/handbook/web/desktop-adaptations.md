@@ -1534,7 +1534,7 @@ for the same content in a web layout. What the web does and where it differs:
 - **Wh Sales print file and copies (G14).** `PrintVchSet` (`TR_WH_SALE.cs:11929-11990`) fills the print-file list from
   `PRINT_MAST` and Set makes the default (`:17401-17410`); the web does both (`GET /wholesale-sales/print-files`,
   `POST …/default`), including the desktop's last fallback (`WhSalesBill`, or `RateCutItmBill` on a RATE CUT book).
-  The only web template is WhSalesBill; another file name prints with it. The response says so
+  The web templates are WhSalesBill and RateCutItmBill (the same bill without the per-group Gr Wt subtotal, WP-P1F); another file name prints with WhSalesBill. The response says so
   (`X-Print-Template: wh-sales-bill; file=<name>; default`), as the Sales print choice does, and the print bar shows
   "No web layout for <file>: the WhSalesBill layout prints." while such a file is chosen. Print opens the Print
   Menu (Original, Duplicate ticked when `CO_SET.DUP_PRINT` is Y, Triplicate). The desktop sends one print job per
@@ -1622,3 +1622,10 @@ for the same content in a web layout. What the web does and where it differs:
 
 - *B226 seeding note.* The state seed runs on every provisioning pass (boot re-runs it for established companies), so a
   state an operator deleted on purpose returns, and a state renamed under another code appears twice. Harmless for Lite.
+
+- **Purchase, Karigar Receive and Old Item Sales prints (G04, WP-P1F).** The desktop opens one Crystal file per book
+  (`TR_PURC.cs:13978-14062`): PurcBillA4Gst / PurcBillA4, KrRecVchGst / KrRecVch, OldItmSaleVch. The web builds each as
+  HTML from its spec (`purchasePrint.ts`) and prints one document per ticked Print Menu copy (`copies=OD`); the plain
+  files always read ORIGINAL, as the desktop's `@InVoiceTipe` formula does. The registration-specific `PurcBill<book>`
+  file of one client is not built. Ledger balances on the Gst files are not printed (`@OsPrint = 'N'`), as on the
+  desktop.

@@ -8,6 +8,8 @@ import { EntityImagePanel } from './EntityImagePanel';
 import { useGridKeyboard } from './GridKeyboard';
 import SubDetailGrid, { SUB_DETAIL_COMPONENT, useSubDetail } from './SubDetailGrid';
 import { openDocument } from '../lib/openDocument';
+import { usePrintGate } from '../lib/formRights';
+import { VoucherPrintMenuButton } from './VoucherPrintMenuButton';
 
 /** Karigar (goldsmith) issue/receive. Issue = raw fine metal OUT; Receive = finished ornaments IN
  *  (wastage folded into fine), with per-line labour + optional GST + optional barcode tagging (F3). */
@@ -226,6 +228,10 @@ export default function KarigarForm({
   const [res, setRes] = useState<any>(null);
   const [bal, setBal] = useState<number | null>(null);
   const [err, setErr] = useState('');
+  const printGate = usePrintGate(
+    oldItemSales ? 'ExtraTran/Old Item Sales' : 'Manufacturing/Karigar Receive',
+    setErr,
+  ); // TR_PURC.cs:13953-13957
   const [busy, setBusy] = useState(false);
   const [loadedVch, setLoadedVch] = useState('');
   // Reopen/edit is backed for karigar issue/receive, old-item-sales, and jobwork issue/receive.
@@ -927,6 +933,18 @@ export default function KarigarForm({
               ? ` · labour ₹${res.labourAmt}` + (res.labourGst ? ` + GST ₹${res.labourGst}` : '')
               : ''}
           </div>
+          {rcv && (family === 'karigar' || oldItemSales) && (
+            <div className="toolbar" style={{ marginTop: 6 }}>
+              {/* G04: KrRecVch / KrRecVchGst / OldItmSaleVch by the book, TR_PURC.cs:13978-14062. */}
+              <VoucherPrintMenuButton
+                label={oldItemSales ? 'View Old Item Sale' : 'View Receipt Voucher'}
+                documentUrl={`/api${ep}/${encodeURIComponent(String(res.vchNo))}/print?coBook=${encodeURIComponent(coBook)}&format=html`}
+                canPrint={printGate.canPrint}
+                onDenied={setErr}
+                duplicateHelpsPath="/purchases/entry-helps"
+              />
+            </div>
+          )}
           {!rcv && family === 'karigar' && (
             <div className="toolbar" style={{ marginTop: 6 }}>
               <button

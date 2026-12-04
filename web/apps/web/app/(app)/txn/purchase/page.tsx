@@ -5,6 +5,7 @@ import { PurchaseSaleLink, PurchaseEntryFields } from '../../../../components/Pu
 import { useRouter } from 'next/navigation';
 import { del, get, post, put, ApiError } from '../../../../lib/api';
 import { usePrintGate } from '../../../../lib/formRights';
+import { VoucherPrintMenuButton } from '../../../../components/VoucherPrintMenuButton';
 import { useBusinessScope, useEditionCode } from '../../../../components/BusinessScope';
 import { BookSelect, type ScopeBook } from '../../../../components/BookSelect';
 import {
@@ -804,17 +805,13 @@ function PlainPurchasePage() {
         <div className="panel">
           <div className="msg ok">Saved — Voucher #{result.vchNo}</div>
           <div className="toolbar">
-            <button
-              type="button"
-              className="ghost"
-              onClick={() =>
-                printGate.open(
-                  `/api/purchases/invoice?coBook=${encodeURIComponent(coBook)}&coYear=${encodeURIComponent(coYear)}&vchNo=${encodeURIComponent(String(result.vchNo))}&format=html`,
-                )
-              }
-            >
-              View Purchase Bill
-            </button>
+            <VoucherPrintMenuButton
+              label="View Purchase Bill"
+              documentUrl={`/api/purchases/invoice?coBook=${encodeURIComponent(coBook)}&coYear=${encodeURIComponent(coYear)}&vchNo=${encodeURIComponent(String(result.vchNo))}&format=html`}
+              canPrint={printGate.canPrint}
+              onDenied={setErr}
+              duplicateHelpsPath="/purchases/entry-helps"
+            />
           </div>
           {result.totals && (
             <div className="tiles">

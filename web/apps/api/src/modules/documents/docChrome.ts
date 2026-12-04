@@ -260,8 +260,12 @@ function allocateHeaderTaxToHsn(
 /** Shared GST metal-bill body (line table w/ HSN + weights + making + taxable, HSN-wise tax summary,
  *  intra CGST+SGST vs inter IGST, hallmark/TCS/round-off, grand total, amount in words). Header-driven
  *  so sales (SL_DATA) and purchase (PR_DATA) render identically. Lines must carry HSN_CODE. */
-export function gstBillBody(header: any, lines: any[], opts: { sale?: boolean } = {}): string {
-  if (opts.sale) return saleBillBody(header, lines);
+export function gstBillBody(
+  header: any,
+  lines: any[],
+  opts: { sale?: boolean; hideLineOther?: boolean } = {},
+): string {
+  if (opts.sale) return saleBillBody(header, lines, opts.hideLineOther === true);
   const h = header;
   let sPcs = 0,
     sGwt = 0,
@@ -359,7 +363,7 @@ function billLowerHtml(
  * Other Charg (`@OtherCharg` = LBR_AMT + OTH_AMT) and Taxable Value (SL_DETL.NET_AMT), with the totals of Pcs, the
  * weights, Amount and Other Charg (Section7). The web prints the item code when the item has no name.
  */
-function saleBillBody(h: any, lines: any[]): string {
+function saleBillBody(h: any, lines: any[], hideLineOther = false): string {
   /**
    * SalesBillA4Gst Section5 (Detail): one row per SL_IDTL record under its line, the stone's name under Product and its
    * Pcs, Gr Wt., Rate and Amount under the same columns; the other columns stay empty. The totals row adds the lines only.
@@ -410,7 +414,7 @@ function saleBillBody(h: any, lines: any[]): string {
       return (
         `<tr><td class="c">${num(l.SR_NO) || i + 1}</td><td>${desc}</td><td class="c">${esc(key)}</td>` +
         `<td class="r">${num(l.ITM_PCS) || ''}</td><td class="r">${wt(l.ITM_GWT)}</td><td class="r">${wt(l.ITM_NWT)}</td>` +
-        `<td class="r">${money(l.ITM_RATE)}</td><td class="r">${money(l.ITM_AMT)}</td><td class="r">${money(other)}</td>` +
+        `<td class="r">${money(l.ITM_RATE)}</td><td class="r">${money(l.ITM_AMT)}</td><td class="r">${hideLineOther ? '' : money(other)}</td>` +
         `<td class="r">${money(taxable)}</td></tr>` +
         saleSubItemRows(l.SUB_ITEMS)
       );
