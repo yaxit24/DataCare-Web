@@ -527,9 +527,18 @@ export async function writePurchaseReturnTx(
     OLD_SRNO: index + 1,
     // B230: the item pick fills ItName (col 3), IT_TYPE (col 33) and RATE_TYPE (col 34) from ITEM_MAST
     // (TR_KR_ISU.cs:3539, :3625-3626); the save copies them (:5187, :5209-5210).
+    // A reopened line sends its stored cells back (even blank), which the desktop keeps (DISPLAY_DATA); only a new
+    // line without them takes the item's.
     IT_DESC:
-      (text(line.in.itDesc) || itemNameByItem[text(line.in.itCode)] || '').slice(0, 50) || null,
-    IT_TYPE: (itemTypeByItem[text(line.in.itCode)] || text(line.in.metal)).slice(0, 1) || null,
+      (line.in.itDesc != null
+        ? text(line.in.itDesc)
+        : itemNameByItem[text(line.in.itCode)] || ''
+      ).slice(0, 50) || null,
+    IT_TYPE:
+      (line.in.metal != null
+        ? text(line.in.metal)
+        : itemTypeByItem[text(line.in.itCode)] || ''
+      ).slice(0, 1) || null,
     // B218: the tag pick fills the counter from BAR_DETL.TBL_CODE (TR_KR_ISU.cs:3408); the save copies it (:5174).
     TBL_CODE:
       (text(line.in.tblCode) || text((issued.get(index) as any)?.stock?.TBL_CODE)).slice(0, 3) ||
@@ -561,7 +570,10 @@ export async function writePurchaseReturnTx(
     FINE_CUT_NWT: num(line.in.fineCutNetWt),
     FINE_CUT_FINE: num(line.in.fineCutFine),
     RATE_TYPE:
-      (text(line.in.rateType) || rateTypeByItem[text(line.in.itCode)] || '').slice(0, 1) || null,
+      (line.in.rateType != null
+        ? text(line.in.rateType)
+        : rateTypeByItem[text(line.in.itCode)] || ''
+      ).slice(0, 1) || null,
     URD_RATE_TYPE: text(line.in.urdRateType).slice(0, 1) || null,
     PR_CODE: text(line.in.prCode).slice(0, 2) || null,
     TOT_AMT: line.calc.net,
