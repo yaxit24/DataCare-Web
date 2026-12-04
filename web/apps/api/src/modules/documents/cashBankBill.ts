@@ -8,7 +8,8 @@ import { docShell, esc, money, num, rupeesInWords } from './docChrome.js';
  * `@VchGroup` = CO_YEAR + CO_BOOK + VCH_NO + SR_NO, so every CASH_DATA row prints as its own receipt:
  *
  * - the title `@RptTitle` = BOOK_DATA.BOOK_NAME; the company block; `@InVoiceType` ('ORIGINAL', or the copy the print
- *   passes: CUSTOMER COPY / ACCOUNT COPY, TR_CASH.cs:3288-3300); Vch Date, Vch No and Chq No;
+ *   passes: CUSTOMER COPY / ACCOUNT COPY, TR_CASH.cs:3288-3300); Vch Date and Vch No, and Chq No when the row has one
+ *   (the whole group header repeats per receipt, so Chq No sits with its own receipt);
  * - "Party Name :" CASH_DATA.AC_NAME with `@AcAdd1`, `@AcAdd2`, `@AcMobile` of its AC_MAST row, and "Amt Bal :"
  *   `@OpAmt` with `@OpAmtCrDr` (> 0 Cr, else Dr);
  * - "Rs :" CASH_DATA.REC_AMT and `@WordRuppes` = 'Ruppes : ' + ucase(ToWords(REC_AMT, 0)) when it is not 0;
@@ -51,7 +52,10 @@ export function cashBankBillHtml(rows: any[], ctx: CashBankBillCtx = {}): string
       return (
         `<section class="cbill" data-sr="${esc(r.SR_NO)}">` +
         `<table class="items"><tbody>` +
-        `<tr><td colspan="2"><b>Chq No :</b> ${esc(r.CHQ_NO ?? '')}</td></tr>` +
+        // Text2 "Chq No :" is suppressed by {CASH_DATA.CHQ_NO} = '' (CashBankBill.xml Section6).
+        (String(r.CHQ_NO ?? '').trim()
+          ? `<tr><td colspan="2"><b>Chq No :</b> ${esc(r.CHQ_NO)}</td></tr>`
+          : '') +
         `<tr><td style="width:62%"><b>Party Name :</b> ${esc(r.AC_NAME ?? '')}</td>` +
         `<td><b>Amt Bal :</b> ${money(Math.abs(op))} ${op > 0 ? 'Cr' : 'Dr'}</td></tr>` +
         `<tr><td colspan="2">${esc(join(p.AC_ADD1, p.AC_ADD2))}</td></tr>` +

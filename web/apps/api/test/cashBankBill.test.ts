@@ -67,6 +67,14 @@ describe('B134: a Cash/Bank voucher prints CashBankBill, one receipt per row', (
     expect(credit).toContain('<b>Net Due Amount :</b> 0.00 Cr');
   });
 
+  /** CashBankBill.xml Section6: "Chq No :" (Text2) is suppressed by `{CASH_DATA.CHQ_NO} = ''`; Field10 prints the number. */
+  it('prints "Chq No :" only for a receipt that has a cheque number', () => {
+    expect(html).not.toContain('Chq No');
+    const withChq = cashBankBillHtml([{ ...rows[0], CHQ_NO: '445566' }, rows[1]], {});
+    expect(withChq).toContain('<b>Chq No :</b> 445566');
+    expect(withChq.match(/Chq No :/g)).toHaveLength(1);
+  });
+
   it('prints the party address formulas, the copy and the signature footer', () => {
     expect(html).toContain('MAIN ROAD , NEAR TEMPLE');
     expect(html).toContain(' , SURAT');
