@@ -35,6 +35,8 @@ export function useSaleTax(
   scope: { coBook: string; coYear: string; lcCode: string },
   fresh: boolean,
   setErr: Dispatch<SetStateAction<string>>,
+  /** The list's route: the Sales Return answers the same shape at `/sales-returns/taxes` (B211). */
+  path = '/sales/taxes',
 ) {
   /** The last answer, with the query it answers. */
   const [answer, setAnswer] = useState<{ query: string; taxes: SaleTaxes | null } | null>(null);
@@ -64,7 +66,7 @@ export function useSaleTax(
         setErr((current) => (current === shown ? '' : current));
       }
     };
-    get<unknown>(`/sales/taxes?${query}`)
+    get<unknown>(`${path}?${query}`)
       .then((value) => {
         const taxes = parseSaleTaxes(value);
         settle(taxes, taxes ? undefined : 'unexpected answer');
@@ -78,7 +80,7 @@ export function useSaleTax(
     return () => {
       live = false;
     };
-  }, [query, hasBook, setErr]);
+  }, [query, hasBook, setErr, path]);
   // This book's answer only: while its list is pending, or after it failed, there is none.
   const taxes = answer?.query === query ? answer.taxes : null;
   useEffect(() => {

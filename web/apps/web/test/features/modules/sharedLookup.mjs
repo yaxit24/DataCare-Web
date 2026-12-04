@@ -789,8 +789,25 @@ export const sharedLookup = {
       async (ctx) => {
         const { page } = await ctx.session();
         await page.setViewportSize({ width: 1366, height: 768 });
+        // The employee list answers after the page is usable; its first load used to put the cursor back in the name
+        // box and take it from a field reached meanwhile, so F1 went to the search box (a CI-only flake). Hold the
+        // answer so the field is always reached first: the load must leave the cursor where the operator put it.
+        const listUrl = /\/masters\/employee-master(\?.*)?$/;
+        await page.route(listUrl, async (route) => {
+          await new Promise((resolve) => setTimeout(resolve, 1500));
+          await route.continue();
+        });
         await page.goto('/masters/employees');
-        await page.getByLabel('Account Code', { exact: true }).focus();
+        const account = page.getByLabel('Account Code', { exact: true });
+        await account.focus();
+        await page.waitForResponse((r) => listUrl.test(r.url()) && r.ok());
+        await page.unroute(listUrl);
+        await page.waitForTimeout(300);
+        assert.equal(
+          await account.evaluate((el) => el === document.activeElement),
+          true,
+          'the list load leaves the cursor in Account Code',
+        );
         await page.keyboard.press('F1');
         await page.getByRole('dialog', { name: 'New Account' }).waitFor();
         await page.waitForTimeout(500);

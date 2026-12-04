@@ -6,15 +6,27 @@ import type { VoucherScope } from '../src/modules/vouchers/numbering.js';
 import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
 
 /**
- * Review of #415, finding 3: the credit note of a discounted return, through the real writer.
+ * Review of #415, finding 3: the credit note of a taxed return, through the real writer.
  *
- * The web keeps the return's own header discount in SL_DATA.DISC_AMT and RTN_NET_AMT before it (salesReturn.ts,
- * `billTotals`), and tax on (net - discount). SalesRtnA4Gst prints `SL_DATA.DISC_AMT` in its footer (Section22) and has
- * no HSN summary; the web's HSN summary (B116) takes each HSN group's share of DISC_AMT, so its Taxable column adds up
- * to the value the tax was charged on. Worked by hand (the residuals of WP-27: Line R, 10 g at 6,123.45 with 237.50
- * per gram making: metal 61,234 + making 2,375 = 63,609, TR_SALE_RTN.cs:4955, :4985), with a 109 discount:
- *   taxable 63,609 - 109 = 63,500; tax 3% = 1,905.00 (952.50 + 952.50); total 63,500 + 1,905 = 65,405.
+ * The desktop return has no bill discount: its save writes SL_DATA.DISC_PRC and DISC_AMT 0 (TR_SALE_RTN.cs:12627-12631),
+ * and the web writer refuses one (WP-T2G, B43). Its only discount is the line's labour discount (LDisc% / LDiscAmt,
+ * columns 25/26, :3661-3664, :5022-5024, saved per line :14422-14426), which the web return line does not take yet. So
+ * the credit note is checked on a desktop-possible return: RTN_NET_AMT is the line net and the tax is charged on it.
+ * SalesRtnA4Gst prints `SL_DATA.DISC_AMT` in its footer (Section22, 0 here) and has no HSN summary; the web's HSN summary
+ * (B116) prints each HSN group's taxable value and the stored tax. Worked by hand (the residuals of WP-27: Line R, 10 g
+ * at 6,123.45 with 237.50 per gram making: metal 61,234 + making 2,375 = 63,609, TR_SALE_RTN.cs:4955, :4985):
+ *   taxable 63,609; tax 3% = 1,908.27, CGST and SGST 954.135 each; total 63,609 + 1,908 (whole rupees) = 65,517.
  */
+const EXPECTED_HEADER = {
+  disc: 0,
+  net: 63609,
+  tot: 65517,
+  tax: 1908.27,
+  cgst: 954.135,
+  sgst: 954.135,
+};
+const EXPECTED_HSN_ROW =
+  '<td>7113</td><td>63,609.00</td><td>954.14</td><td>954.14</td><td>1,908.27</td>';
 const RUN = process.env.RUN_DB_INTEGRITY_TESTS === '1';
 const databaseDescribe = RUN ? describe : describe.skip;
 const TENANT = 'p1-return-print';
@@ -40,7 +52,7 @@ const LINE_R = {
   labourRate: 237.5,
 };
 
-databaseDescribe('Sales Return credit note of a discounted return (writer to print)', () => {
+databaseDescribe('Sales Return credit note of a taxed return (writer to print)', () => {
   let owner: PrismaClient;
   let runtime: PrismaClient;
   const sql = (q: string, ...p: unknown[]) => owner.$executeRawUnsafe(q, ...p);
@@ -186,8 +198,8 @@ databaseDescribe('Sales Return credit note of a discounted return (writer to pri
     return { vchNo, data: data!, html: saleReturnPrintHtml(data!) };
   };
 
-  it('stores the return’s own discount in DISC_AMT and RTN_NET_AMT before it', async () => {
-    const { vchNo } = await save(109, 65405);
+  it('a taxed return stores DISC_AMT 0, RTN_NET_AMT the line net and the tax on it (TR_SALE_RTN.cs:12627-12631)', async () => {
+    const { vchNo } = await save(0, 65517);
     const [h] = await rows<Record<string, number>>(
       `SELECT "DISC_AMT"::float disc,"RTN_NET_AMT"::float net,"RTN_TOT_AMT"::float tot,"TAX_AMT"::float tax,
               "CGST_TAX"::float cgst,"SGST_TAX"::float sgst FROM "SL_DATA"
@@ -195,18 +207,20 @@ databaseDescribe('Sales Return credit note of a discounted return (writer to pri
       TENANT,
       vchNo,
     );
-    expect(h).toEqual({ disc: 109, net: 63609, tot: 65405, tax: 1905, cgst: 952.5, sgst: 952.5 });
+    expect(h).toEqual(EXPECTED_HEADER);
   });
 
-  it('the credit note HSN summary prints the value taxed (63,500) and the stored tax, not the full line net', async () => {
-    const { html } = await save(109, 65405);
-    expect(html).toContain(
-      '<td>7113</td><td>63,500.00</td><td>952.50</td><td>952.50</td><td>1,905.00</td>',
-    );
-    // The summary of the footer keeps the desktop's order: the net, the discount, then the tax heads and the total.
+  it('a bill discount is refused, as the desktop return has none (TR_SALE_RTN.cs:12627-12631)', async () => {
+    await expect(save(109, 65405)).rejects.toThrow(/no bill discount/);
+  });
+
+  it('the credit note HSN summary prints the value taxed and the stored tax; the footer has no discount row', async () => {
+    const { html } = await save(0, 65517);
+    expect(html).toContain(EXPECTED_HSN_ROW);
+    // The summary of the footer keeps the desktop's order: the net, then the tax heads and the total.
     expect(html).toContain('<td>Taxable Value</td><td class="r">63,609.00</td>');
-    expect(html).toContain('<td>Discount</td><td class="r">-109.00</td>');
-    expect(html).toContain('<td class="r">₹ 65,405.00</td>');
+    expect(html).not.toContain('<td>Discount</td>');
+    expect(html).toContain('<td class="r">₹ 65,517.00</td>');
     // The returned line prints at its own net.
     expect(html).toContain('<td class="r">63,609.00</td>');
   });

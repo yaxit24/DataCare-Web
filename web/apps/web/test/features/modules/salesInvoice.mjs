@@ -551,6 +551,12 @@ export const salesInvoice = {
         const message = page
           .locator('.msg.err')
           .filter({ hasText: 'Tax list could not be loaded' });
+        // The shared tax field reads another list only when a screen names one (the Sales Return's, WP-T2G B211).
+        const otherLists = [];
+        page.on('request', (r) => {
+          const path = new URL(r.url()).pathname;
+          if (path.endsWith('/taxes') && path !== '/api/sales/taxes') otherLists.push(path);
+        });
         try {
           await page.goto('/txn/sales');
           await page.getByRole('heading', { name: 'Sales Invoice', exact: true }).waitFor();
@@ -597,6 +603,7 @@ export const salesInvoice = {
               back: { code: '10', name: 'GST 3%', pct: '3' },
             },
           );
+          assert.deepEqual(otherLists, [], 'the Sales screen reads only GET /sales/taxes');
           return {
             observation: `no book: ${JSON.stringify(before)}; SL: ${JSON.stringify(onSl)}; ${BAD}: "${failed.message}", tax ${JSON.stringify({ code: failed.code, pct: failed.pct })}; SL again: ${JSON.stringify(back)}, message gone`,
             expected:

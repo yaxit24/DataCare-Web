@@ -235,10 +235,11 @@ describe('route policy registry', () => {
     // card/cheque account help is WP-T5's GET /sales/settlement-accounts with form=sale (:18626-18634): 899 + 4 = 903.
     // WP-C1G adds the Balance TrFr buttons Bill Os Trfr (G207, BtmSchm.cs:4651), Bill Orna Isu (G208, :4987) and
     // Item Lot Trfr (G209, :5415): POST /balance-transfer/bill-os, /bill-orna-isu, /item-lot: 903 + 3 = 906.
-    // This branch's WP-P1 Wh Sales print-file list and Set default (G14), counted at 891 above: 906 + 2 = 908.
-    // WP-R1I adds the Ledger Report In Out and Ac Purc prints (data, PDF, Excel each): 908 + 6 = 914.
-    expect(routes).toHaveLength(914);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(914);
+    // WP-P1 adds the Wh Sales print-file list and Set default (G14), counted at 891 above: 906 + 2 = 908.
+    // WP-T2G (B211) adds the Sales Return tax help and new-voucher default GET /sales-returns/taxes: 908 + 1 = 909.
+    // WP-R1I adds the Ledger Report In Out and Ac Purc prints (data, PDF, Excel each): 909 + 6 = 915.
+    expect(routes).toHaveLength(915);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(915);
 
     const policies = routes.map((route) => ({
       ...route,
