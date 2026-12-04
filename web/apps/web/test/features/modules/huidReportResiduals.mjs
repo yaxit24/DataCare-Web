@@ -207,6 +207,52 @@ export const huidResidualCases = [
     },
   ),
   C(
+    'output.pcs-qty-whole-numbers',
+    'T16',
+    'RP_HUID.cs:2068-2078 Summary.Add(Qty/Pcs, "{0}"): Pcs 1 and the footer a whole number, not 1.000',
+    async (ctx) => {
+      const { page } = await ctx.session();
+      await open(page);
+      const data = await view(page);
+      assert.ok(data.rows.length > 0);
+      const cells = await page.evaluate(() => {
+        const text = (el) => el.textContent.trim();
+        return {
+          pcs: [
+            ...document.querySelectorAll(
+              '[role="grid"] [role="row"]:not([data-testid="huid-totals"]) [data-col="pcs"]',
+            ),
+          ].map(text),
+          qty: [
+            ...document.querySelectorAll(
+              '[role="grid"] [role="row"]:not([data-testid="huid-totals"]) [data-col="qty"]',
+            ),
+          ].map(text),
+          total: text(document.querySelector('[data-testid="huid-totals"] [data-col="pcs"]')),
+          totalQty: text(document.querySelector('[data-testid="huid-totals"] [data-col="qty"]')),
+          grwt: text(
+            document.querySelector(
+              '[role="grid"] [role="row"]:not([data-testid="huid-totals"]) [data-col="grwt"]',
+            ),
+          ),
+        };
+      });
+      const whole = /^-?\d+$/;
+      assert.ok(
+        cells.pcs.every((v) => whole.test(v)),
+        `Pcs cells ${cells.pcs.join(',')}`,
+      );
+      assert.ok(cells.qty.every((v) => whole.test(v)));
+      assert.match(cells.total, whole, `Pcs total ${cells.total}`);
+      assert.match(cells.totalQty, whole);
+      assert.match(cells.grwt, /^-?\d+\.\d{3}$/, 'weights keep their three decimals');
+      return {
+        observation: `Pcs ${cells.pcs.join(',')} total ${cells.total}`,
+        expected: 'whole numbers',
+      };
+    },
+  ),
+  C(
     'invalid.blank-or-bad-date',
     'T06',
     'DC_Main.cs:1641-1672 SetDate; RP_HUID date handlers',
