@@ -359,4 +359,31 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
     const p95 = durations[Math.ceil(0.95 * durations.length) - 1]!;
     expect(p95).toBeLessThan(5_000);
   }, 120_000);
+
+  it('B211 GET /sales-returns/taxes: no tax on a plain book, GST code 10 on a tax-invoice book (TR_SALE_RTN.cs:10017-10031)', async () => {
+    const url = `/sales-returns/taxes?coBook=SRT&coYear=${YEAR}`;
+    // The tax help needs only the view right, as the Sales Invoice's does.
+    const plain = await call('GET', url, undefined, 'viewer');
+    expect(plain.statusCode, plain.body).toBe(200);
+    expect(plain.json()).toEqual({
+      defaultCode: '',
+      taxInvoice: false,
+      rows: [{ code: '10', name: 'GST 3%', pct: 3 }],
+    });
+    await sql(
+      `UPDATE "BOOK_DATA" SET "BOOK_TYPE"='T' WHERE tenant_id=$1 AND "CO_BOOK"='SRT'`,
+      tenantId,
+    );
+    try {
+      const taxed = await call('GET', url);
+      expect(taxed.statusCode, taxed.body).toBe(200);
+      expect(taxed.json()).toMatchObject({ defaultCode: '10', taxInvoice: true });
+    } finally {
+      await sql(
+        `UPDATE "BOOK_DATA" SET "BOOK_TYPE"=NULL WHERE tenant_id=$1 AND "CO_BOOK"='SRT'`,
+        tenantId,
+      );
+    }
+    expect((await call('GET', '/sales-returns/taxes')).statusCode).toBe(400);
+  });
 });

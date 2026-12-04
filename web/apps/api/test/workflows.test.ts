@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { billTotals, gstSplit, metalAmount, labourCharge, lineNet } from '@datacare/core';
 import { buildSaleLedger } from '../src/modules/sales/sales.js';
-import { buildReturnLedger } from '../src/modules/sales/salesReturn.js';
+import { buildSaleReturnLedger } from '../src/modules/sales/saleReturnPosting.js';
 import { buildPurchaseLedger } from '../src/modules/purchase/purchase.js';
 import { buildPurchaseReturnLedger } from '../src/modules/purchase/purchaseReturn.js';
 import {
@@ -109,8 +109,9 @@ describe('double-entry workflow — sale, purchase, and reversals', () => {
     // Owner decision 1B (2026-11-27): the bill total's rounding is posted nowhere, as on the desktop.
     expect(dr - cr).toBeCloseTo(totals.roundOff, 2);
   });
-  it('sale + sales-return net to ZERO per account (full reversal)', () => {
-    // Decision 1B: neither the sale nor its return posts the bill rounding, so a full return nets every account to 0.
+  it('a full sales return reverses the sale account and the tax exactly; the party keeps the bill rounding', () => {
+    // Decision 1B: the sale posts the bill rounding nowhere. SaleReturn_Ledr credits the party each line's NET_AMT and
+    // the TAX_AMT, never the rounded total (Ac_Ledr.cs:1324-1351, B43), so the party keeps the 0.29 the sale rounded.
     const sale = buildSaleLedger({
       key: KEY,
       acCode: 'CUST',
@@ -119,19 +120,31 @@ describe('double-entry workflow — sale, purchase, and reversals', () => {
       roundAc: 'ROF',
       totals,
     });
-    const ret = buildReturnLedger({
-      key: KEY,
-      acCode: 'CUST',
-      salesAc: 'SALES',
-      taxAc: 'GST',
-      roundAc: 'ROF',
-      totals,
+    const ret = buildSaleReturnLedger({
+      key: { ...KEY, VCH_NO: '00001' },
+      vchType: 'SRTN',
+      bookName: 'SALES RETURNE',
+      bookType: 'T',
+      header: {
+        AC_CODE: 'CUST',
+        BILL_NO: '00001',
+        TAX_AMT: totals.tax,
+        VCH_DATE: '2024-04-10',
+        VCH_TIME: '2024-04-10 10:00:00',
+      },
+      partyMasterName: '',
+      returned: [{ srNo: 1, saleAc: 'SALES', itemName: 'Gold', row: { NET_AMT: totals.taxable } }],
+      issued: [],
+      accounts: { control: 'CTRL', tax: 'GST', cash: null, slot3: null, slot4: null },
     });
+    expect(() => assertBalanced(ret)).not.toThrow();
     const net: Record<string, number> = {};
     for (const l of [...sale, ...ret])
       net[String(l.AC_CODE)] =
         (net[String(l.AC_CODE)] || 0) + (Number(l.DR_AMT) || 0) - (Number(l.CR_AMT) || 0);
-    for (const ac of Object.keys(net)) expect(Math.abs(net[ac]!)).toBeLessThan(0.005);
+    expect(Math.abs(net.SALES!)).toBeLessThan(0.005);
+    expect(Math.abs(net.GST!)).toBeLessThan(0.005);
+    expect(net.CUST).toBeCloseTo(totals.roundOff, 2);
   });
   it('purchase ledger balanced + purchase-return is its mirror', () => {
     const pur = buildPurchaseLedger({

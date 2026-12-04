@@ -1216,10 +1216,12 @@ const tagStockCases = [
         const inRows = (await Promise.all(tags.map((t) => read('in', t)))).flat();
         const outRows = (await Promise.all(tags.map((t) => read('out', t)))).flat();
         const allRows = await read('all', tags[2]);
+        // In lists every BAR_DETL row of the range (RP_TAG.cs:4009, Tag_Summ "In"), and the return writes one for the
+        // tag it takes back (TR_SALE_RTN.cs:13895-13901, B214), so tag 2 is in once for its opening, once for the return.
         assert.deepEqual(
           inRows.map((r) => r.tagNo).sort(),
-          [...tags].sort(),
-          'In: one creation row per tag',
+          [...tags, tags[2]].sort(),
+          'In: one creation row per tag, and the return row of tag 2',
         );
         assert.deepEqual(
           outRows.map((r) => r.tagNo).sort(),

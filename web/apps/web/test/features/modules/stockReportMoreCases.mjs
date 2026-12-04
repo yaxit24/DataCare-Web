@@ -189,7 +189,7 @@ export const createCases = [
   createCase(
     'create.sales-return',
     'sales-return',
-    'Ac_Stock.cs:247 the return line carries its fine into KR_FINE',
+    "Ac_Stock.cs:247 the return line carries its fine into KR_FINE; the import takes the sold line's KR_FINE (TR_SALE_RTN.cs:16595)",
     {
       net: { inPcs: 1, inWt: 12, clPcs: 1, clWt: 12 },
       gross: { inPcs: 1, inWt: 12.5, clPcs: 1, clWt: 12.5 },
@@ -197,7 +197,7 @@ export const createCases = [
         const m = await drillA(page, 'inward-pcs');
         const row = pick(m, (r) => r[M.tag] === data.TAG.T1);
         assert.equal(row[M.party], data.CUS.name);
-        assert.deepEqual(tail(row), [data.TAG.T1, '1', '12.500', '12.000', '11.040', '+']);
+        assert.deepEqual(tail(row), [data.TAG.T1, '1', '12.500', '12.000', '10.800', '+']);
       },
     },
   ),

@@ -1,8 +1,11 @@
 /** Desktop tag availability is the positive signed movement balance for the exact
- * company/location/TAG_NO/VCH_SRNO/IT_CODE instance. Callers pass only a static SQL alias. */
+ * company/location/TAG_NO/VCH_SRNO/IT_CODE instance. Callers pass only a static SQL alias.
+ * 'N' is the loose-stock marker, never a tag: a Sales Return writes a BAR_DETL 'N' row with its own id and stock for a
+ * loose line taken back (TR_SALE_RTN.cs:13895-13979), and every desktop tag query leaves it out (TR_SALE_RTN.cs:8585,
+ * TR_WH_SALE.cs:10525, BtmSchm.cs:2362). */
 export function barTagAvailableSql(alias = 'b'): string {
   if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(alias)) throw new Error('invalid SQL alias');
-  return `coalesce((
+  return `(coalesce(${alias}."TAG_NO"::text,'') <> 'N' AND coalesce((
     SELECT sum(CASE WHEN m."ITM_SIGN"::text='+'
                     THEN coalesce(m."VCH_SRNO",${alias}."VCH_SRNO",1)
                     ELSE -coalesce(m."VCH_SRNO",${alias}."VCH_SRNO",1) END)
@@ -12,5 +15,5 @@ export function barTagAvailableSql(alias = 'b'): string {
        AND m."TAG_NO"::text=${alias}."TAG_NO"::text
        AND coalesce(m."VCH_SRNO",0)=coalesce(${alias}."VCH_SRNO",0)
        AND coalesce(m."IT_CODE"::text,'')=coalesce(${alias}."IT_CODE"::text,'')
-  ),0) > 0`;
+  ),0) > 0)`;
 }

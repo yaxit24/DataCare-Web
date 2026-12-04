@@ -17,6 +17,8 @@ const SOURCES: Record<
     help?: string[];
     /** The source is per location (its table has LC_CODE and the desktop help filters on it). */
     byLocation?: boolean;
+    /** A fixed filter of the source, written here (never from the request). */
+    where?: string;
   }
 > = {
   accounts: {
@@ -87,6 +89,9 @@ const SOURCES: Record<
     code: 'TAG_NO',
     name: 'IT_CODE',
     extra: ['ITM_NWT', 'ITM_GWT', 'ITM_TOUCH', 'ITM_FINE', 'ITM_RATE', 'ITM_MRP'],
+    // 'N' is the loose-stock marker a Sales Return's loose line writes to BAR_DETL (TR_SALE_RTN.cs:13979); every desktop
+    // tag help leaves it out (TR_SALE_RTN.cs:8585, TR_WH_SALE.cs:10525).
+    where: `"TAG_NO"::text <> 'N'`,
   },
   states: { table: 'STATE_MAST', code: 'STATE_CODE', name: 'STATE_NAME', extra: ['STATE_SHORT'] },
   /**
@@ -586,8 +591,8 @@ export async function lookup(
     // A per-location source always filters its location, as the desktop does; no location answers nothing.
     const byLocation = !!s.byLocation;
     const coClause = hasCo
-      ? `${q('CO_CODE')}=$3 AND ${byLocation ? `${q('LC_CODE')}=$4 AND ` : ''}`
-      : '';
+      ? `${q('CO_CODE')}=$3 AND ${byLocation ? `${q('LC_CODE')}=$4 AND ` : ''}${s.where ? `${s.where} AND ` : ''}`
+      : `${s.where ? `${s.where} AND ` : ''}`;
     const params: unknown[] = hasCo ? [t, t, coCode] : [t, t];
     if (hasCo && byLocation) params.push(text(options.lcCode));
     // B140: the row whose code is the typed text leads the type-ahead, as the desktop's `AC_CODE = <typed>` lookup comes
