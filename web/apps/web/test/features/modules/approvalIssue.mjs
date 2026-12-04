@@ -912,6 +912,35 @@ export const approvalIssue = {
       },
     ),
     C(
+      'formula.mrp-discount',
+      'T03',
+      'read-only',
+      'TR_APR_ISU.cs:4290-4297: LDiscAmt is Mrp x LDisc% when Mrp is set, else LbrAmt x LDisc% (:3936-3941).',
+      async (ctx) => {
+        const tag = await seedApprovalTag(ctx, 'AIM');
+        const { page } = await openApproval(ctx);
+        await fillIssue(page, tag.tag, 'mrp discount');
+        await page.getByTestId('approval-issue-grid-mode').click();
+        const itemGrid = page.locator('table.grid').first();
+        await itemGrid.getByLabel('LbrAmt row 1', { exact: true }).fill('500');
+        await itemGrid.getByLabel('Mrp row 1', { exact: true }).fill('1000');
+        await itemGrid.getByLabel('LDisc% row 1', { exact: true }).fill('10');
+        assert.equal(
+          Number(await itemGrid.getByLabel('LDiscAmt row 1', { exact: true }).inputValue()),
+          100,
+        );
+        // 0 + 500 + 0 + 1000 - 100
+        assert.equal(
+          Number(await itemGrid.getByLabel('NetAmt row 1', { exact: true }).inputValue()),
+          1400,
+        );
+        return {
+          observation: 'LDiscAmt 100 on Mrp 1000, NetAmt 1400',
+          expected: 'LDiscAmt 100, NetAmt 1400',
+        };
+      },
+    ),
+    C(
       'layout.header-1366',
       'T01',
       'read-only',

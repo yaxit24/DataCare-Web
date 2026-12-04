@@ -238,9 +238,12 @@ export const approvalFine = (line: ApprovalLine) => {
   return round(purity === 0 ? weight : (weight * purity) / 100, 3);
 };
 
+/** LDiscAmt: Mrp x LDisc% when Mrp is set (TR_APR_ISU.cs:4290-4297), else LbrAmt x LDisc% (:3936-3941). */
 export const approvalDiscountAmount = (line: ApprovalLine) => {
   const pct = number(line.discountPct);
+  const mrp = number(line.mrp);
   const labour = number(line.labourAmount);
+  if (pct !== 0 && mrp !== 0) return round((mrp * pct) / 100, 2);
   return round(pct !== 0 && labour !== 0 ? (labour * pct) / 100 : number(line.discountAmount), 2);
 };
 

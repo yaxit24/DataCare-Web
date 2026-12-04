@@ -85,9 +85,14 @@ export function workApprovalRow(
 
   const net = n(line.netWt);
   const ght = n(line.ghtWt);
-  // Fine (:4008-4067).
+  // Fine (:4008-4067): worked when Net, Touch or West changed or Touch + West is 0; a typed Fine survives other edits.
   const purity = n(line.touch) + n(line.westPct);
-  line.fineWt = text(purity !== 0 && net !== 0 ? ((net + ght) * purity) / 100 : net + ght, 3);
+  const fineInputsChanged =
+    net !== n(previous.netWt) ||
+    n(line.touch) !== n(previous.touch) ||
+    n(line.westPct) !== n(previous.westPct);
+  if (purity === 0 || fineInputsChanged || isBlank(line.fineWt))
+    line.fineWt = text(purity === 0 ? net + ght : net !== 0 ? ((net + ght) * purity) / 100 : 0, 3);
   // KrFine (:4100-4159).
   if (!isBlank(line.karigarNetWt)) {
     const krPurity = n(line.karigarTouch) + n(line.karigarWestPct);
@@ -95,9 +100,9 @@ export function workApprovalRow(
     line.karigarFine = text(krPurity !== 0 ? (krNet * krPurity) / 100 : krNet, 3);
   }
 
-  // ItAmt by RATE_TYPE (:4170-4196): P pieces, 1 per 10 g, K per kg, anything else per gram; Math.Round(x, 0).
+  // ItAmt by RATE_TYPE (:4163-4196), only for a row with Rate and Fine: P pieces, 1 per 10 g, K per kg, anything else per gram; Math.Round(x, 0).
   const rate = n(line.rate);
-  if (rate !== 0) {
+  if (rate !== 0 && n(line.fineWt) !== 0) {
     const basis =
       line.rateType === 'P'
         ? n(line.pcs) * rate
@@ -106,7 +111,7 @@ export function workApprovalRow(
           : line.rateType === 'K'
             ? net * (rate / 1000)
             : net * rate;
-    line.amount = text(roundHalfEven(basis, 0), 2);
+    line.amount = roundHalfEven(basis, 0).toFixed(2);
   }
 
   // Lbr% derives the rate from the item rate (:4200-4220).
@@ -131,7 +136,7 @@ export function workApprovalRow(
           : line.labourType === 'K'
             ? ((net + ght) * lbrRate) / 1000
             : gross * lbrRate;
-    line.labourAmount = text(roundHalfEven(basis, 0), 2);
+    line.labourAmount = roundHalfEven(basis, 0).toFixed(2);
   }
   return line;
 }

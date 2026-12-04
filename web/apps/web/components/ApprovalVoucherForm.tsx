@@ -395,6 +395,7 @@ export default function ApprovalVoucherForm({
             <button
               type="button"
               className="ghost"
+              tabIndex={-1}
               onClick={() => void loadVoucher()}
               disabled={busy || !coBook}
             >
