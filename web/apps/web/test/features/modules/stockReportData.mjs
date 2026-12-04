@@ -103,6 +103,15 @@ export async function provision(ctx) {
     seeded.created.books > 0,
     'seedCompany must provision the books of the stock-report location',
   );
+  // G201 (WP-C1G): seedCompany now also provisions the Lite Estimate 032 and Credit Note 346 (the installer template's
+  // books, MS_YEAR.cs:1504 NewCompParmCreat). With two Sales books the desktop's book help asks the operator
+  // (CurBookHelp, DC_Main.cs:1489-1545) and the web's Sales screen preselects none, so the matrices, measured on the one SL
+  // book, keep the two new books off at this location (the books module covers them: provisioning.lite-sales-books).
+  await exec(
+    ctx,
+    `UPDATE "BOOK_DATA" SET "CUR_USE"='N' WHERE tenant_id=$1 AND "CO_CODE"='01' AND "LC_CODE"=$2 AND "CO_BOOK" IN ('032','346')`,
+    LC,
+  );
   await exec(
     ctx,
     `UPDATE "LOCT_MAST" SET "LC_NAME"=$3 WHERE tenant_id=$1 AND "CO_CODE"='01' AND "LC_CODE"=$2`,
