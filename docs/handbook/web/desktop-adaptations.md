@@ -1138,8 +1138,11 @@ every other choice prints "Gstr 1 Total Entry". The deliberate differences:
   The `.rpt` binaries are not available to read, so each point below is what the screens show, nothing more.
   - *Gstr 2 Value Of Goods is the taxable value (B224).* `NET_AMT`, signed as before; Total stays `TOT_AMT`. The Jun
     2026 layout's `@GrossVal` takes `TOT_AMT` (`Gstr_2.xml:262-266`), which repeats the bill total with its tax. The
-    purchase query reads `A.NET_AMT, A.TOT_AMT` and no `DISC_AMT` (`RP_GST.cs:2687`, `:3217`), so a discount on the row
-    does not change the goods value, unlike Gstr 1 (`:2665`: `NET_AMT - DISC_AMT`). The Value grand total is the sum of
+    Gstr 2 print is the Crystal report `Gstr_2.RPT` (`RP_GST.cs:1773`, selection `:1775-1777`), not a query: `:2687` and
+    `:3217` are the Credit / Debit Note section queries and do not decide it. `:1791` and `:2187` / `:2133` have a
+    `MsCrystalRptType = 'N'` branch that renders another layout than the Jun 2026 `.rpt`; that branch is the likely
+    reason the lab screen differs from the extracted layout (not confirmed: the `.rpt` binaries are not readable). A
+    discount on the row is not read by the web's Gstr 2 goods value, unlike Gstr 1 (`NET_AMT - DISC_AMT`). The Value grand total is the sum of
     the bills' `NET_AMT`, so it no longer equals the Total column's.
   - *Gstr 3 prints Outward first, Inward second, every figure positive, and Balance Tax = inward - outward (B225).* The
     Jun 2026 layout groups and sorts by `@TaxInOutGroup` = `TAX_SIGN` descending, negates every inward figure and
@@ -1149,7 +1152,7 @@ every other choice prints "Gstr 1 Total Entry". The deliberate differences:
     `-net`, so the desktop's 1,372,075.00 / 7,320.00 / 16,913.63 / 16,913.63 line comes out as the screen shows it.
     Returns follow the sign the desktop writes for them (`Ac_Tax.cs:183-201`: a sales return is `S` / `-`, `:233-246`:
     a purchase return is `P` / `+`): a sales return counts with the inward supplies and a purchase return with the
-    outward ones, as the layout's `TAX_SIGN` grouping puts them. The Win(2) company has no returns, so this placement
+    outward ones, as the layout's `TAX_SIGN` grouping puts them. The desktop Gstr 3 selection (`BtnSave_Click`, `RP_GST.cs:2171-2175`) has `BOOK_TYPE = 'T'` and no `TRAN_TYPE` filter, so returns are in the print; OPEN ASSUMPTION: their grouping by sign (and the Payable-positive case) is not lab-verified and needs one lab print with a sales return. The Win(2) company has no returns, so this placement
     is the layout's, not something a screen showed.
   - *A zero rate or amount prints `-` (U244).* In the bill rows of Gstr 1 and Gstr 2 and in the summary lines of Gstr 3
     (the desktop's Crystal number format; the extracted layouts do not record it). The Grand Total row, the set totals
@@ -1298,3 +1301,6 @@ The Hallmark Sale screen (`TR_SALE_HM`, D14) writes the same `SL_DATA` sale as t
   (`:7582-7616`). An edit keeps the saved Isu No (`DISPLAY_DATA` `:5814`, Save `:6133`); a return whose lines were
   scanned across the party's issues keeps a blank one. An issue of an APR ISU book that is no longer in use
   (`CUR_USE = 'N'`) is still offered and accepted, as the desktop list and save do not check the book's state.
+
+- *B226 seeding note.* The state seed runs on every provisioning pass (boot re-runs it for established companies), so a
+  state an operator deleted on purpose returns, and a state renamed under another code appears twice. Harmless for Lite.
