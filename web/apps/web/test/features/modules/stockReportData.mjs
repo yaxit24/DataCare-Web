@@ -325,7 +325,7 @@ export async function saveTagOpening(page, date, tags) {
         ['POST', 'PUT'].includes(r.request().method()) &&
         /\/api\/stock\/tag-opening(\/|$)/.test(new URL(r.url()).pathname),
     ),
-    page.getByRole('button', { name: /^(Load Opening Stock|Update Opening)$/ }).click(),
+    page.getByRole('button', { name: 'Save', exact: true }).click(),
   ]);
   const body = await response.json();
   assert.equal(response.status(), 201, JSON.stringify(body));
@@ -599,7 +599,8 @@ export async function saveApprovalIssue(page, { date, party = CUS.code, tag }) {
   await page.goto('/txn/tour');
   await page.getByRole('heading', { name: 'Approval Issue', exact: true }).waitFor();
   await waitBook(page, 'TUR');
-  await apLabel(page, 'Vch Date').fill(date);
+  // WP-V3: the voucher date is the desktop masked box (DesktopDateInput, dd/MM/yyyy).
+  await apLabel(page, 'Vch Date').fill(date.split('-').reverse().join('/'));
   await pickApproval(page, 'Party Code', party);
   await pickApproval(page, 'Employee Code', EMPLOYEE);
   const tagBox = apLabel(page, 'TagNo line 1');

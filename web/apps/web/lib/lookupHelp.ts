@@ -135,6 +135,9 @@ const ITEM_GROUPS: readonly Column[] = [
 
 /** The screens' own help sources, by the path the box asks (each answers every row for `help=Y`). */
 const BY_PATH: Record<string, Spec> = {
+  // TR_TAG_OPBL.cs:8101-8118: the tag grid's item cell opens ItemNameL 300, ItCodeL 100, GroupL 250 (the rest hidden,
+  // ColWidth 0), narrowed by the Item Type combo; the screen's path carries its scope and type in a query.
+  '/stock/tag-opening/items': BY_ENTITY.items!,
   // MS_ITEM.cs:3094-3098 and :3410-3416.
   '/masters/item-master/products': BY_ENTITY.products!,
   '/masters/item-master/groups': { title: 'Group', columns: ITEM_GROUPS },
@@ -193,7 +196,9 @@ export function lookupHelp<T>(
   searchPath: string | undefined,
   rows: readonly T[],
 ): LookupHelp<T> {
-  const spec: Spec = (searchPath ? BY_PATH[searchPath] : BY_ENTITY[entity]) ?? {
+  const spec: Spec = (searchPath
+    ? (BY_PATH[searchPath] ?? BY_PATH[searchPath.split('?')[0] ?? ''])
+    : BY_ENTITY[entity]) ?? {
     title: entity,
     columns: [
       ['code', 'CodeL', 100],

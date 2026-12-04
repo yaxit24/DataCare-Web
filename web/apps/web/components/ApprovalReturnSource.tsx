@@ -1,0 +1,313 @@
+'use client';
+
+import { useRef, useState, type ReactNode } from 'react';
+import { formatDesktopDate } from '@datacare/core';
+import { ApiError, get } from '../lib/api';
+import {
+  approvalLineFromApi,
+  approvalStonesFromApi,
+  blankApprovalLine,
+  type ApprovalLine,
+} from './ApprovalGrid';
+import { ApprovalHelpDialog } from './ApprovalHelpDialog';
+import type { useSubDetail } from './SubDetailGrid';
+
+/** The desktop prompt after an issue is chosen in Isu No (tIsuNo_KeyDown, TR_APR_ISU.cs:7630). */
+export const IMPORT_PROMPT = 'All Item In This Voucher Import?';
+/** The Tag No cell's duplicate refusal (TR_APR_ISU.cs:4823). */
+export const DUPLICATE_TAG = 'Duplicate Tag No';
+
+interface PendingIssue {
+  vchNo: string;
+  vchDate: string | null;
+  partyAc: string;
+  partyName: string;
+  issued: number;
+  adjusted: number;
+  balance: number;
+  year: string;
+  book: string;
+}
+type SourceLine = Record<string, unknown> & {
+  tagNo: string;
+  designNo?: string;
+  itName?: string;
+  itCode: string;
+  grossWt?: number;
+  netWt?: number;
+  mrp?: number;
+  isuNo: string;
+  isuYrcd: string;
+  isuDbcd: string;
+  isuSrNo: number;
+};
+
+const messageOf = (error: unknown) =>
+  error instanceof ApiError
+    ? String(error.body?.message ?? error.body?.error ?? error.message)
+    : 'Approval help failed';
+
+/**
+ * Approval Rtn's Isu No box (TR_APR_ISU.cs:5671-5677) and the return grid's Tag No scan (:4741-4876):
+ * - F1 (or Enter with no issue book) opens the pending-issue list (btnIsuNo_Click, :7572);
+ * - Enter on a chosen issue loads its open lines, puts the issue's party in the Party box (:7621-7628) and asks
+ *   "All Item In This Voucher Import?"; Yes fills the grid, No moves to the party (:7630, :7823-7826). An issue
+ *   with nothing left reopens the list (:7620);
+ * - a tag typed in the grid is looked up among the party's open issue lines, in the Isu No issue when one is set,
+ *   otherwise across all of them; no hit opens the help list of the party's open lines (:4756-4777).
+ */
+export function useApprovalReturnSource({
+  coBook,
+  partyAc,
+  setParty,
+  lines,
+  setLines,
+  sub,
+  setStatus,
+  focusParty,
+}: {
+  coBook: string;
+  partyAc: string;
+  setParty: (code: string, name: string) => void;
+  lines: ApprovalLine[];
+  setLines: React.Dispatch<React.SetStateAction<ApprovalLine[]>>;
+  sub: ReturnType<typeof useSubDetail>;
+  setStatus: (status: { kind: 'ok' | 'err'; text: string } | null) => void;
+  focusParty: () => void;
+}) {
+  const [isuNo, setIsuNo] = useState('');
+  const [isuYear, setIsuYear] = useState('');
+  const [isuBook, setIsuBook] = useState('');
+  const [dialog, setDialog] = useState<ReactNode>(null);
+  const isuBox = useRef<HTMLInputElement>(null);
+  const close = () => setDialog(null);
+
+  const reset = () => {
+    setIsuNo('');
+    setIsuYear('');
+    setIsuBook('');
+  };
+  const hydrate = (view: { origVchNo?: string; origYear?: string; origBook?: string }) => {
+    setIsuNo(String(view.origVchNo || ''));
+    setIsuYear(String(view.origYear || ''));
+    setIsuBook(String(view.origBook || ''));
+  };
+
+  async function importIssue(no: string, year: string, book: string) {
+    try {
+      const query = new URLSearchParams({ coBook, isuBook: book, isuNo: no });
+      if (year) query.set('isuYear', year);
+      const source = await get<{ partyAc: string; partyName: string; lines: SourceLine[] }>(
+        `/tour/return/source?${query.toString()}`,
+      );
+      if (!source.lines.length) {
+        await openIssues();
+        return;
+      }
+      setParty(source.partyAc, source.partyName);
+      if (!window.confirm(IMPORT_PROMPT)) {
+        focusParty();
+        return;
+      }
+      const loaded = source.lines.map((line) => approvalLineFromApi(line));
+      setLines([...loaded, blankApprovalLine()]);
+      sub.load([...source.lines.map((line) => approvalStonesFromApi(line)), [{}]]);
+      setStatus({ kind: 'ok', text: `Loaded ${loaded.length} open line(s) from issue ${no}` });
+      focusParty();
+    } catch (error) {
+      setStatus({ kind: 'err', text: messageOf(error) });
+    }
+  }
+
+  async function openIssues() {
+    try {
+      const rows = await get<PendingIssue[]>(
+        `/tour/return/pending-issues?coBook=${encodeURIComponent(coBook)}`,
+      );
+      setDialog(
+        <ApprovalHelpDialog
+          title="Pending Approval Issues"
+          testId="approval-return-issue-help"
+          rows={rows}
+          rowKey={(r) => [r.year, r.book, r.vchNo].join('/')}
+          onClose={close}
+          onPick={(row) => {
+            // The pick fills Isu No, Year and Book and returns to Isu No; Enter there imports (:7582-7599).
+            close();
+            setIsuNo(row.vchNo);
+            setIsuYear(row.year);
+            setIsuBook(row.book);
+            isuBox.current?.focus();
+          }}
+          columns={[
+            { key: 'vch', label: 'Vch No', value: (r) => r.vchNo },
+            { key: 'date', label: 'Vch Date', value: (r) => formatDesktopDate(r.vchDate) },
+            { key: 'party', label: 'Party Name', value: (r) => r.partyName || r.partyAc },
+            { key: 'issued', label: 'Issued', value: (r) => r.issued, numeric: true },
+            { key: 'adjusted', label: 'Adjusted', value: (r) => r.adjusted, numeric: true },
+            { key: 'balance', label: 'Balance', value: (r) => r.balance, numeric: true },
+            { key: 'year', label: 'Year', value: (r) => r.year },
+            { key: 'book', label: 'Book', value: (r) => r.book },
+          ]}
+        />,
+      );
+    } catch (error) {
+      setStatus({ kind: 'err', text: messageOf(error) });
+    }
+  }
+
+  const sameSource = (line: ApprovalLine, source: SourceLine) =>
+    line.isuNo === source.isuNo &&
+    line.isuDbcd === source.isuDbcd &&
+    line.isuYrcd === source.isuYrcd &&
+    Number(line.isuSrNo || line.origSrNo) === Number(source.isuSrNo);
+
+  function fill(row: number, source: SourceLine) {
+    const taken = lines.some(
+      (line, index) =>
+        index !== row &&
+        ((source.tagNo && line.tagNo === source.tagNo) || sameSource(line, source)),
+    );
+    if (taken) {
+      setStatus({ kind: 'err', text: DUPLICATE_TAG });
+      return;
+    }
+    const filled = approvalLineFromApi(source);
+    const last = row === lines.length - 1;
+    setLines((current) => {
+      const next = current.map((line, index) =>
+        index === row ? { ...filled, oldSrNo: line.oldSrNo } : line,
+      );
+      return last ? [...next, blankApprovalLine()] : next;
+    });
+    sub.setRowsFor(row, approvalStonesFromApi(source));
+    if (last) sub.appendLine();
+    setStatus(null);
+  }
+
+  async function scanTag(row: number, tag: string) {
+    try {
+      const query = new URLSearchParams({ coBook, partyAc });
+      const typed = tag.trim();
+      if (typed) {
+        query.set('tagNo', typed);
+        if (isuNo.trim() && isuBook) {
+          query.set('isuNo', isuNo.trim());
+          query.set('isuBook', isuBook);
+          if (isuYear) query.set('isuYear', isuYear);
+        }
+        const found = await get<SourceLine[]>(`/tour/return/pending-tags?${query.toString()}`);
+        if (found[0]) {
+          fill(row, found[0]);
+          return;
+        }
+      }
+      const help = await get<SourceLine[]>(
+        `/tour/return/pending-tags?${new URLSearchParams({ coBook, partyAc }).toString()}`,
+      );
+      setDialog(
+        <ApprovalHelpDialog
+          title="Approval Tag Help"
+          testId="approval-return-tag-help"
+          rows={help}
+          rowKey={(r) => [r.isuNo, r.isuSrNo].join('/')}
+          onClose={close}
+          onPick={(line) => {
+            close();
+            fill(row, line);
+          }}
+          columns={[
+            { key: 'tag', label: 'Tag No', value: (r) => r.tagNo },
+            { key: 'design', label: 'Design No', value: (r) => String(r.designNo ?? '') },
+            { key: 'name', label: 'It Name', value: (r) => String(r.itName ?? '') },
+            { key: 'code', label: 'It Code', value: (r) => r.itCode },
+            {
+              key: 'gr',
+              label: 'Gr Wt',
+              value: (r) => Number(r.grossWt ?? 0).toFixed(3),
+              numeric: true,
+            },
+            {
+              key: 'net',
+              label: 'Net Wt',
+              value: (r) => Number(r.netWt ?? 0).toFixed(3),
+              numeric: true,
+            },
+            {
+              key: 'mrp',
+              label: 'Mrp',
+              value: (r) => Number(r.mrp ?? 0).toFixed(2),
+              numeric: true,
+            },
+            { key: 'isu', label: 'Isu No', value: (r) => r.isuNo },
+            { key: 'year', label: 'Isu Year', value: (r) => r.isuYrcd },
+            { key: 'book', label: 'Isu Book', value: (r) => r.isuDbcd },
+            { key: 'sr', label: 'Isu Sr No', value: (r) => r.isuSrNo, numeric: true },
+          ]}
+        />,
+      );
+    } catch (error) {
+      setStatus({ kind: 'err', text: messageOf(error) });
+    }
+  }
+
+  // tIsuNo, tIsuYrCd and tIsuDbCd are read-only (TR_APR_ISU.cs:2296, :2305, :2314): only the picker fills them
+  // (:7582-7590), and Enter imports the issue they hold (:7599-7616), or opens the picker when they are empty.
+  const header = () => (
+    <>
+      <div className="field" style={{ flex: '0 0 auto' }}>
+        <label>
+          Isu No
+          <input
+            ref={isuBox}
+            aria-label="Isu No"
+            value={isuNo}
+            readOnly
+            style={{ width: 80 }}
+            onKeyDown={(event) => {
+              if (event.key === 'F1') {
+                event.preventDefault();
+                void openIssues();
+              }
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                if (isuNo.trim() && isuBook) void importIssue(isuNo.trim(), isuYear, isuBook);
+                else void openIssues();
+              }
+            }}
+          />
+        </label>
+      </div>
+      <div className="field" style={{ flex: '0 0 auto' }}>
+        <label>
+          Isu Year
+          <input aria-label="Isu Year" value={isuYear} readOnly style={{ width: 90 }} />
+        </label>
+      </div>
+      <div className="field" style={{ flex: '0 0 auto' }}>
+        <label>
+          Isu Book
+          <input aria-label="Isu Book" value={isuBook} readOnly style={{ width: 50 }} />
+        </label>
+      </div>
+      <button
+        type="button"
+        className="ghost"
+        data-testid="approval-return-issue-f1"
+        title="Pending approval issues (F1)"
+        disabled={!coBook}
+        onClick={() => void openIssues()}
+      >
+        F1
+      </button>
+    </>
+  );
+
+  /** The voucher's Isu No for the save (:6133); omitted when the lines were scanned without one. */
+  const payload = () =>
+    isuNo.trim() && isuBook
+      ? { origBook: isuBook, ...(isuYear ? { origYear: isuYear } : {}), origVchNo: isuNo.trim() }
+      : {};
+
+  return { header, dialog, scanTag, reset, hydrate, payload };
+}

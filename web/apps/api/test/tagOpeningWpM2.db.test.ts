@@ -360,6 +360,51 @@ describe.skipIf(!RUN)('WP-M2 Tag Opening / Only Tag Entry (B18, B20, G34, G35)',
     expect(await codes('')).toEqual(['GOLD', 'SILV']);
   });
 
+  it('U227: the help lists every item of the type by name with its group, past the type-ahead cap (TR_TAG_OPBL.cs:8101-8118)', async () => {
+    await exec(
+      `INSERT INTO "GROUP_MAST"(tenant_id,"CO_CODE","GR_CODE","GR_NAME") VALUES ($1,$2,'G1','GOLD ORNAMENTS'),($1,$2,'G2','FINE GOLD')`,
+      TENANT,
+      CO,
+    );
+    // Items whose codes and names sort differently, so the order shows which column it follows: by name, the help's
+    // (A.IT_NAME), against by code, the type-ahead's.
+    for (const [code, name, group] of [
+      ['AAA', 'ZULU CHAIN', 'G1'],
+      ['BBB', 'ALPHA RING', 'G2'],
+      ['CCC', 'MIKE BANGLE', null],
+    ])
+      await exec(
+        `INSERT INTO "ITEM_MAST"(tenant_id,"CO_CODE","IT_CODE","IT_NAME","IT_TYPE","GR_CODE") VALUES ($1,$2,$3,$4,'G',$5)`,
+        TENANT,
+        CO,
+        code,
+        name,
+        group,
+      );
+    // 60 more gold items: more than the type-ahead's 50-row cap.
+    await exec(
+      `INSERT INTO "ITEM_MAST"(tenant_id,"CO_CODE","IT_CODE","IT_NAME","IT_TYPE")
+       SELECT $1,$2,'X'||lpad(i::text,3,'0'),'ITEM '||lpad(i::text,3,'0'),'G' FROM generate_series(1,60) i`,
+      TENANT,
+      CO,
+    );
+    const help = await tagOpeningItems(runtime, scopeOf('000'), { itType: 'G', help: true });
+    expect(help).toHaveLength(64);
+    // By name: ALPHA RING, GOLD ORNAMENT, ITEM 001 ... ITEM 060, MIKE BANGLE, ZULU CHAIN.
+    expect(help[0]).toMatchObject({ code: 'BBB', name: 'ALPHA RING', group: 'FINE GOLD' });
+    expect(help.at(-1)).toMatchObject({ code: 'AAA', name: 'ZULU CHAIN', group: 'GOLD ORNAMENTS' });
+    expect(help.map((row) => row.name)).toEqual([...help.map((row) => row.name)].sort());
+    // An item with no group, or a group the master does not have, shows an empty group (LEFT JOIN).
+    expect(help.find((row) => row.code === 'CCC')?.group).toBe('');
+    expect(help.find((row) => row.code === 'GOLD')?.group).toBe('');
+    // The type-ahead is the same short list by code as before, with the group alongside.
+    const typeAhead = await tagOpeningItems(runtime, scopeOf('000'), { itType: 'G', q: 'I' });
+    expect(typeAhead.length).toBeLessThanOrEqual(20);
+    expect(typeAhead.map((row) => row.code)).toEqual([...typeAhead.map((row) => row.code)].sort());
+    const byCode = await tagOpeningItems(runtime, scopeOf('000'), { itType: 'G', q: 'RING' });
+    expect(byCode.map((row) => row.code)).toEqual(['BBB']);
+  });
+
   it('B112: a tag without stone rows writes no BAR_IDTL row', async () => {
     await tagOpening(runtime, {
       scope: scopeOf('000'),
