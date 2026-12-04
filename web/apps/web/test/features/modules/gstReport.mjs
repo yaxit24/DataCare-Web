@@ -502,7 +502,12 @@ async function expectedGstr3b(ctx, { fromDate, toDate }) {
     if (row.type === 'IGST') entry.igst += micro(row.tax);
     byState.set(p.state, entry);
   }
-  const stateCode = (name) => states.find((s) => s.name === name)?.code ?? '';
+  // The print joins STATE_MAST as SQL Server compares names (B226): without case, trailing blanks ignored.
+  const sqlName = (value) =>
+    String(value ?? '')
+      .replace(/ +$/, '')
+      .toUpperCase();
+  const stateCode = (name) => states.find((s) => sqlName(s.name) === sqlName(name))?.code ?? '';
   const stateRows = [...byState.entries()]
     .map(([name, v]) => [stateCode(name), name, v])
     .sort((x, y) => (x[0] + '\u0000' + x[1]).localeCompare(y[0] + '\u0000' + y[1]));
@@ -965,38 +970,44 @@ const num = (text) => (text === '' ? 0 : Number(text.replace(/,/g, '')));
 
 const PRINT_SEED_BOOK = 'ZGP';
 const PRINT_SEED_VCH = 'ZP001';
-/** A purchase bill of the session year (CGST 6 + SGST 6 on 400, supplier's bill ZINV-1): the Gstr 2 and Gstr 3 input. */
-async function seedPurchaseTax(ctx, sale) {
+/** A purchase bill of the session year (CGST 6 + SGST 6 on 400): the Gstr 2 and Gstr 3 input. */
+async function seedPurchaseTax(
+  ctx,
+  sale,
+  { book = PRINT_SEED_BOOK, vch = PRINT_SEED_VCH, bill = 'ZINV-1', ac = 'E2ELOC' } = {},
+) {
   await ctx.owner.$executeRawUnsafe(
     `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","MAIN_BOOK","BOOK_TYPE","BOOK_SR_NAME","CUR_USE")
      VALUES($1,'01',$2,$3,'PURCHASE','PURCHASE','T','ZP','Y')`,
     ctx.tenantId,
     sale.lc,
-    PRINT_SEED_BOOK,
+    book,
   );
   for (const type of ['CGST', 'SGST'])
     await ctx.owner.$executeRawUnsafe(
       `INSERT INTO "TAX_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","BOOK_NAME","TRAN_TYPE","VCH_DATE","AC_CODE","TAX_CODE","TAX_TYPE","TAX_PRC","NET_AMT","TAX_AMT","DISC_AMT","TOT_AMT","TAX_SIGN","BILL_NO","ISR_NO")
-       VALUES($1,'01',$2,$3,$4,$5,1,'PURCHASE','P',$6::date,'E2ELOC','91',$7,1.5,400,6,0,412,'-','ZINV-1',0)`,
+       VALUES($1,'01',$2,$3,$4,$5,1,'PURCHASE','P',$6::date,$7,'91',$8,1.5,400,6,0,412,'-',$9,0)`,
       ctx.tenantId,
       sale.lc,
       sale.year,
-      PRINT_SEED_BOOK,
-      PRINT_SEED_VCH,
+      book,
+      vch,
       sale.date,
+      ac,
       type,
+      bill,
     );
 }
-async function cleanPurchaseTax(ctx) {
+async function cleanPurchaseTax(ctx, book = PRINT_SEED_BOOK) {
   await ctx.owner.$executeRawUnsafe(
     `DELETE FROM "TAX_DATA" WHERE tenant_id=$1 AND "CO_BOOK"=$2`,
     ctx.tenantId,
-    PRINT_SEED_BOOK,
+    book,
   );
   await ctx.owner.$executeRawUnsafe(
     `DELETE FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_BOOK"=$2`,
     ctx.tenantId,
-    PRINT_SEED_BOOK,
+    book,
   );
 }
 /**
@@ -1036,7 +1047,7 @@ async function printOracle(ctx, { doc, year, from, to }) {
   const goods =
     doc === 'gstr1'
       ? signed('(coalesce(a."NET_AMT",0)-coalesce(a."DISC_AMT",0))')
-      : signed('coalesce(a."TOT_AMT",0)');
+      : signed('coalesce(a."NET_AMT",0)');
   const [firsts] = await ctx.rows(
     `SELECT count(*)::int lines, coalesce(sum(goods),0)::float goods, coalesce(sum(total),0)::float total FROM (
        SELECT DISTINCT ON (a."CO_YEAR",a."CO_BOOK",a."VCH_NO",a."TAX_CODE",a."NET_AMT",a."ISR_NO")
@@ -1897,13 +1908,13 @@ export const gstReport = {
               to: query.get('toDate'),
             });
             if (doc === 'gstr3') {
-              // Payable Tax from zero up, Balance Tax from zero down, of the four net sums (GSTR_3.RPT footer).
+              // B225: Payable Tax from zero up; Balance Tax is the inward-minus-outward remainder, printed positive.
               const payable = printedRow(html, 'Payable Tax :').slice(1).map(num);
               const balance = printedRow(html, 'Balance Tax :').slice(1).map(num);
               const net = [oracle.taxable, oracle.igst, oracle.cgst, oracle.sgst];
               net.forEach((value, i) => {
                 close(payable[i], value >= 0 ? value : 0, `payable ${i}`);
-                close(balance[i], value <= 0 ? value : 0, `balance ${i}`);
+                close(balance[i], value <= 0 ? -value : 0, `balance ${i}`);
               });
               assert.ok(
                 html.includes('Detail Of Inward Supplies From GSTR - 2'),
@@ -1914,8 +1925,41 @@ export const gstReport = {
                 'the sale is an outward supply',
               );
               assert.ok(
-                html.indexOf('Inward Supplies') < html.indexOf('Outward Supplies'),
-                'inward first',
+                html.indexOf('Outward Supplies') < html.indexOf('Inward Supplies'),
+                'outward first, as the Lite desktop prints it (B225)',
+              );
+              // B225: every figure positive on both sides; U244: a zero tax cell prints '-'. The E2ELOC sale and the
+              // ZINV-1 purchase are both unregistered intra-state, so each set's party line is Intra State Consumers.
+              const lineAfter = (section, name) => {
+                const hit = new RegExp(
+                  `<tr><td>\\d+</td><td>${name}</td><td class="r">([^<]*)</td><td class="r">([^<]*)</td><td class="r">([^<]*)</td><td class="r">([^<]*)</td></tr>`,
+                ).exec(section);
+                assert(hit, `the set has a ${name} line`);
+                return hit.slice(1);
+              };
+              const outwardLine = lineAfter(
+                html.slice(
+                  html.indexOf('Detail Of Outward Supplies From GSTR - 1'),
+                  html.indexOf('Detail Of Inward Supplies From GSTR - 2'),
+                ),
+                'Intra State Consumers',
+              );
+              const inwardLine = lineAfter(
+                html.slice(html.indexOf('Detail Of Inward Supplies From GSTR - 2')),
+                'Intra State Consumers',
+              );
+              assert.ok(
+                Number(outwardLine[0].replace(/,/g, '')) > 0,
+                `the outward taxable value is positive: ${outwardLine[0]}`,
+              );
+              assert.ok(
+                Number(inwardLine[0].replace(/,/g, '')) > 0,
+                `the inward taxable value prints positive, not negated (B225): ${inwardLine[0]}`,
+              );
+              assert.equal(
+                inwardLine[1],
+                '-',
+                'the inward IGST cell of a CGST + SGST purchase prints "-" (U244)',
               );
             } else {
               const total = printedRow(html, 'Grand Total :').slice(1).map(num);
@@ -1934,13 +1978,18 @@ export const gstReport = {
                   'the sale is printed',
                 );
                 assert.ok(!html.includes('ZINV-1'), 'a purchase is not in Gstr 1');
+                // U244: the CGST + SGST sale prints '-' in its zero IGST rate and amount cells.
+                const row = printedRow(html, `${sale.prefix ?? ''}-${header.VCH_NO}`);
+                assert.equal(row[5], '-', 'the zero IGST rate prints "-"');
+                assert.equal(row[6], '-', 'the zero IGST amount prints "-"');
               } else {
                 const bill = printedRow(html, 'ZINV-1');
-                // ZINV-1: goods = TOT_AMT 412.00, CGST and SGST 6.00 at 1.50, bill 412.00.
+                // B224: ZINV-1's Value Of Goods is the taxable value (NET_AMT 400.00), Total keeps TOT_AMT 412.00;
+                // U244: the zero IGST cells print '-'.
                 assert.deepEqual(bill.slice(4), [
-                  '412.00',
-                  '0.00',
-                  '0.00',
+                  '400.00',
+                  '-',
+                  '-',
                   '1.50',
                   '6.00',
                   '1.50',
@@ -1966,6 +2015,74 @@ export const gstReport = {
         },
         { expected: { doc, title } },
       ),
+    ),
+    C(
+      'output.gstr-state-codes-from-seeded-state-mast',
+      'T16',
+      'output',
+      'B226: RP_GST.cs:2665, :3195, :3217 join STATE_MAST on AC_STATE = STATE_NAME, SQL Server compares without case and the desktop table is filled at company set-up. Web: company provisioning seeds the installer states and the joins compare without case.',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        // Provisioning seeded the installer states for this tenant (no case adds STATE_MAST rows).
+        const [gj] = await ctx.rows(
+          `SELECT "STATE_SHORT" short FROM "STATE_MAST" WHERE tenant_id=$1 AND "STATE_CODE"='24'`,
+        );
+        assert.equal(gj?.short, 'GJ', 'the installer states are seeded for the tenant (B226)');
+        // The parties hold their state names in capitals, the seeded rows in title case: only a join that compares
+        // without case prints the code (GJ for the sale, 27 for the purchase), as the desktop's screens do.
+        await seedParty(ctx, {
+          code: 'WPGJ',
+          name: 'WP STATE GUJARAT',
+          gstType: 'L',
+          state: 'GUJARAT',
+        });
+        await seedParty(ctx, {
+          code: 'WPMH',
+          name: 'WP STATE MAHARASHTRA',
+          gstType: 'I',
+          gstin: '27WPST1234F1Z5',
+          state: 'MAHARASHTRA',
+        });
+        const header = await saleThroughScreen(ctx, page, 'WPGJ');
+        const [sale] = await ctx.rows(
+          `SELECT "CO_YEAR" AS year, "LC_CODE" AS lc, to_char("VCH_DATE",'YYYY-MM-DD') AS date, (SELECT "BOOK_SR_NAME" FROM "BOOK_DATA" b WHERE b.tenant_id=a.tenant_id AND b."CO_BOOK"=a."CO_BOOK" AND b."LC_CODE"=a."LC_CODE" LIMIT 1) AS prefix
+             FROM "TAX_DATA" a WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3 ORDER BY row_id LIMIT 1`,
+          header.CO_BOOK,
+          header.VCH_NO,
+        );
+        await seedPurchaseTax(ctx, sale, {
+          book: 'ZGS',
+          vch: 'ZP901',
+          bill: 'ZSTINV',
+          ac: 'WPMH',
+        });
+        try {
+          await openOn(page);
+          const gstr1 = await pressPrintForm(page, 'Print Gstr 1');
+          const row1 = printedRow(gstr1.html, `${sale.prefix ?? ''}-${header.VCH_NO}`);
+          assert.equal(
+            row1[12],
+            'GJ',
+            "the sale's State Code prints GJ from the seeded row (B226)",
+          );
+          const gstr2 = await pressPrintForm(page, 'Print Gstr 2');
+          const row2 = printedRow(gstr2.html, 'ZSTINV');
+          assert.equal(
+            row2[12],
+            '27',
+            "the purchase's State Code prints 27 from the seeded row (B226)",
+          );
+          await ctx.shot(page, 'print-state-codes');
+          return {
+            observation: `Gstr 1 State Code ${row1[12]} for ${sale.prefix}-${header.VCH_NO} (party state GUJARAT), Gstr 2 State Code ${row2[12]} for ZSTINV (party state MAHARASHTRA), from the seeded STATE_MAST joined without case`,
+            expected: { gstr1State: 'GJ', gstr2State: '27' },
+            output: Buffer.from(`${gstr1.html}\n${gstr2.html}`),
+          };
+        } finally {
+          await cleanPurchaseTax(ctx, 'ZGS');
+        }
+      },
     ),
     ...[
       ['b2b', 'B2B.csv', 'B2B'],

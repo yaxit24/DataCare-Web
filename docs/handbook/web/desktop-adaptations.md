@@ -1174,12 +1174,54 @@ The three buttons are a web addition the owner has not approved yet: the Lite de
 print, and this package does not claim literal parity for the extra set.
 
 The content follows the layouts (`web/apps/api/report-specs/Gstr_*.spec.json`, grouping and sort order in
-`extraction_output/rpt_xml/Gstr_*.xml`): the form heading with `YEAR : <year of From> / MONTH : <month of To>`, one
-line per bill group (CO_YEAR + CO_BOOK + VCH_NO + TAX_CODE + NET_AMT + ISR_NO, in VCH_DATE order) with the first
-record's figures and the group's tax sums, the grand totals, the verification text and the signature block; Gstr 3
-groups by TAX_SIGN and party type with the Payable and Balance Tax lines. Gstr 1 follows the Section Type box
-(`RP_GST.cs:2025-2130`): B2B, B2CL, B2CS, CDNR, CDNUR, EXP and AT narrow the records and name the heading, every other
-choice prints "Gstr 1 Total Entry". The deliberate differences:
+`extraction_output/rpt_xml/Gstr_*.xml`) except in four places where the Lite desktop on Win(2) prints something else
+(Win(2) 2 Dec, rows B224, B225, B226 and U244, below): the form heading with `YEAR : <year of From> / MONTH : <month of
+To>`, one line per bill group (CO_YEAR + CO_BOOK + VCH_NO + TAX_CODE + NET_AMT + ISR_NO, in VCH_DATE order) with the
+first record's figures and the group's tax sums, the grand totals, the verification text and the signature block; Gstr 3
+groups by party type, the outward supplies first, with the Payable and Balance Tax lines. Gstr 1 follows the Section
+Type box (`RP_GST.cs:2025-2130`): B2B, B2CL, B2CS, CDNR, CDNUR, EXP and AT narrow the records and name the heading,
+every other choice prints "Gstr 1 Total Entry". The deliberate differences:
+
+- **Win(2) Lite prints over the Jun 2026 layouts (B224, B225, U244).** The Lite desktop on Win(2) prints from its own
+  older report files (`Report\Gstr_1.rpt` 25 Nov 2019, `Gstr_2.rpt` 13 Apr 2024, `Gstr_3.rpt` 25 Nov 2019), which
+  differ from the Jun 2026 `Gstr_2.xml` and `Gstr_3.xml` the extraction holds. Where the two disagree the web follows
+  the screens the desktop printed (`orchestration/compare/evidence/C7/C7-gst-gstr{1,2,3}-*desk.png`), because the
+  Lite desktop is what the shop runs (D13: judged against the desktop; the formulas stay in the code as comments).
+  The `.rpt` binaries are not available to read, so each point below is what the screens show, nothing more.
+  - *Gstr 2 Value Of Goods is the taxable value (B224).* `NET_AMT`, signed as before; Total stays `TOT_AMT`. The Jun
+    2026 layout's `@GrossVal` takes `TOT_AMT` (`Gstr_2.xml:262-266`), which repeats the bill total with its tax. The
+    Gstr 2 print is the Crystal report `Gstr_2.RPT` (`RP_GST.cs:1773`, selection `:1775-1777`), not a query: `:2687` and
+    `:3217` are the Credit / Debit Note section queries and do not decide it. `:1791` and `:2187` / `:2133` have a
+    `MsCrystalRptType = 'N'` branch that renders another layout than the Jun 2026 `.rpt`; that branch is the likely
+    reason the lab screen differs from the extracted layout (not confirmed: the `.rpt` binaries are not readable). A
+    discount on the row is not read by the web's Gstr 2 goods value, unlike Gstr 1 (`NET_AMT - DISC_AMT`). The Value grand total is the sum of
+    the bills' `NET_AMT`, so it no longer equals the Total column's.
+  - *Gstr 3 prints Outward first, Inward second, every figure positive, and Balance Tax = inward - outward (B225).* The
+    Jun 2026 layout groups and sorts by `@TaxInOutGroup` = `TAX_SIGN` descending, negates every inward figure and
+    prints Balance Tax from zero down as a negative (`Gstr_3.xml:199-205, :225-254, :299-303`). The web keeps the
+    layout's direction (`TAX_SIGN` `'+'` is outward, any other sign inward) and its footer rule (Payable Tax is
+    suppressed below zero, Balance Tax above zero) on the net `outward - inward`, and prints the Balance Tax cell as
+    `-net`, so the desktop's 1,372,075.00 / 7,320.00 / 16,913.63 / 16,913.63 line comes out as the screen shows it.
+    Returns follow the sign the desktop writes for them (`Ac_Tax.cs:183-201`: a sales return is `S` / `-`, `:233-246`:
+    a purchase return is `P` / `+`): a sales return counts with the inward supplies and a purchase return with the
+    outward ones, as the layout's `TAX_SIGN` grouping puts them. The desktop Gstr 3 selection (`BtnSave_Click`, `RP_GST.cs:2171-2175`) has `BOOK_TYPE = 'T'` and no `TRAN_TYPE` filter, so returns are in the print; OPEN ASSUMPTION: their grouping by sign (and the Payable-positive case) is not lab-verified and needs one lab print with a sales return. The Win(2) company has no returns, so this placement
+    is the layout's, not something a screen showed.
+  - *A zero rate or amount prints `-` (U244).* In the bill rows of Gstr 1 and Gstr 2 and in the summary lines of Gstr 3
+    (the desktop's Crystal number format; the extracted layouts do not record it). The Grand Total row, the set totals
+    and the Payable and Balance Tax cells keep their numbers: every cell the screens show there is non-zero, so what the
+    desktop prints for a zero total is not known. Indian digit grouping (`13,72,075.00`) is the web-wide adaptation
+    and not part of this row.
+- **State Code (B226).** The joins to `STATE_MAST` compare the party's state with `STATE_NAME` as SQL Server does,
+  without case and with trailing blanks ignored (`RP_GST.cs:2665, :3195, :3217`: `LEFT JOIN STATE_MAST ... ON
+  B.AC_STATE = C.STATE_NAME`). The desktop's installer ships `STATE_MAST` filled (37 states, one of them
+  `'Arunachal Pradesh '` with a trailing blank) and only the UAE set-up rewrites it in code (`Mfg_Module.cs:1474-1502`);
+  `MS_YEAR.cs:1504-1595` never copies it because the table has no `CO_CODE`. So the web fills the tenant's `STATE_MAST`
+  from the installer's rows whenever company provisioning runs (`seedCompany` calls `seedDesktopStates`: insert-if-absent
+  per `STATE_CODE` under a tenant lock, never rewriting a row the operator changed). A company made on the Company
+  screen reads the tenant's list, which the tenant's first provisioning already filled; a tenant provisioned before this
+  change is filled the next time provisioning runs for any of its companies (the admin provision route, a company
+  reset, the boot of the demo tenant), and until then its prints keep printing a blank State Code. The same joins feed
+  the grids (the B2B, B2CL, B2CS, CDNR, CDNUR, AT and ATADJ place of supply, and 3.2(1) of GSTR-3B).
 
 - **Headings.** The desktop's new-viewer branch labels CDNR `Summary For B2CS(7)` (`:2080`), a slip its old-viewer
   branch (`:2075`) does not make; the web prints `Summary For CDNR(9B)`.
@@ -1311,3 +1353,6 @@ The Hallmark Sale screen (`TR_SALE_HM`, D14) writes the same `SL_DATA` sale as t
   (`:7582-7616`). An edit keeps the saved Isu No (`DISPLAY_DATA` `:5814`, Save `:6133`); a return whose lines were
   scanned across the party's issues keeps a blank one. An issue of an APR ISU book that is no longer in use
   (`CUR_USE = 'N'`) is still offered and accepted, as the desktop list and save do not check the book's state.
+
+- *B226 seeding note.* The state seed runs on every provisioning pass (boot re-runs it for established companies), so a
+  state an operator deleted on purpose returns, and a state renamed under another code appears twice. Harmless for Lite.
