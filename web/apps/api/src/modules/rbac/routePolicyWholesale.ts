@@ -23,6 +23,8 @@ export const WHOLESALE_FORM_ROUTES: ReadonlyArray<readonly [string, readonly str
       // WP-P1 (G14): PrintVchSet's file list (TR_WH_SALE.cs:11929-11990) and BtnTagSet_Click's Set (:17401-17410).
       'GET /wholesale-sales/print-files',
       'POST /wholesale-sales/print-files/default',
+      // WP-T4G (B219): the Employee a new voucher opens with (:12013-12020, :12146-12150).
+      'GET /wholesale-sales/entry-helps',
     ],
   ],
   [

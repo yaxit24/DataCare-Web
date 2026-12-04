@@ -56,7 +56,6 @@ const EXCEPTIONS: Partial<Record<(typeof TABLES)[number], string>> = {
     'G82 rows are retained: adding installer TDS code 25 at 0.1% conflicts with TCS code 20 in the percentage-only tax resolver.',
   WEIGHT_MAST: 'MS_YEAR.cs:1504-1595 never copies WEIGHT_MAST; it has no CO_CODE.',
   MFG_MAST: 'MS_YEAR.cs:1504-1595 never copies MFG_MAST, even though its schema has CO_CODE.',
-  STATE_MAST: 'MS_YEAR.cs:1504-1595 never copies this shared geography table; it has no CO_CODE.',
   COUNTRY_MAST: 'MS_YEAR.cs:1504-1595 never copies this shared geography table; it has no CO_CODE.',
   COL_MAST: 'Desktop grid-caption overrides are not currently copied into a web company.',
   YEAR_MAST:
@@ -309,7 +308,14 @@ const COPIED_COLUMNS: Partial<Record<(typeof TABLES)[number], string[]>> = {
   PRODUCT_MAST: ['CO_CODE', 'PR_CODE', 'PR_NAME', 'MAIN_USER'],
   TABLE_MAST: ['CO_CODE', 'LC_CODE', 'TABLE_CODE', 'TABLE_NAME'],
 };
-const NOT_COPIED = ['WEIGHT_MAST', 'MFG_MAST', 'STATE_MAST', 'COUNTRY_MAST'];
+const NOT_COPIED = ['WEIGHT_MAST', 'MFG_MAST', 'COUNTRY_MAST'];
+/**
+ * Tables that provisioning now fills from the installer fixture exactly, so they match it with no exception row
+ * (MS_YEAR.cs:1504-1595 still never copies them on year-create; the company set-up fills them instead). STATE_MAST is
+ * seeded by seedDesktopStates (B226): the desktop installer ships it filled and the GST report joins it for the State
+ * Code column (RP_GST.cs:2665, :3195, :3217).
+ */
+const PROVISIONED_EXACT = ['STATE_MAST'];
 
 /**
  * What SQL Server puts in the columns the new-company INSERT leaves out (B200): the `ALTER TABLE ... ADD ... DEFAULT` lines
@@ -491,6 +497,37 @@ databaseDescribe('new-company desktop template masters', () => {
     const before = await snapshot();
     await seedCompany(owner, TENANT, '02');
     expect(await snapshot()).toEqual(before);
+    // B226: re-running provisioning tops the tenant's STATE_MAST up without duplicating a row (37 installer states).
+    const states = await owner.$queryRawUnsafe<Row[]>(
+      `SELECT "STATE_CODE" code FROM "STATE_MAST" WHERE tenant_id=$1`,
+      TENANT,
+    );
+    expect(states).toHaveLength(37);
+  });
+
+  it('seeds the tenant-wide states once when companies of one tenant are provisioned at the same time', async () => {
+    // STATE_MAST has no CO_CODE and no unique key (B226): without the tenant lock around the seed, every concurrent
+    // provisioning transaction sees the table empty and inserts the installer's 37 states again.
+    const RACE = 'template-masters-race';
+    const wipe = async () => {
+      const tables = (await owner.$queryRawUnsafe(
+        `SELECT table_name FROM information_schema.columns WHERE table_schema='public' AND column_name='tenant_id'`,
+      )) as Array<{ table_name: string }>;
+      for (const { table_name: table } of tables)
+        await owner.$executeRawUnsafe(`DELETE FROM "${table}" WHERE tenant_id=$1`, RACE);
+    };
+    await wipe();
+    try {
+      await Promise.all(['01', '02', '03', '04'].map((code) => seedCompany(owner, RACE, code)));
+      const rows = await owner.$queryRawUnsafe<Row[]>(
+        `SELECT "STATE_CODE" code FROM "STATE_MAST" WHERE tenant_id=$1`,
+        RACE,
+      );
+      expect(rows).toHaveLength(37);
+      expect(new Set(rows.map((row) => row.code)).size).toBe(37);
+    } finally {
+      await wipe();
+    }
   });
 
   it('does not backfill an established company that has no template masters', async () => {
@@ -547,7 +584,10 @@ databaseDescribe('new-company desktop template masters', () => {
 
   it('keeps the exception register exact and documented', () => {
     expect(Object.keys(EXCEPTIONS).sort()).toEqual(
-      TABLES.filter((table) => table !== 'AC_GROUP' && !COPIED_COLUMNS[table]).sort(),
+      TABLES.filter(
+        (table) =>
+          table !== 'AC_GROUP' && !COPIED_COLUMNS[table] && !PROVISIONED_EXACT.includes(table),
+      ).sort(),
     );
     for (const reason of Object.values(EXCEPTIONS))
       expect(reason?.trim().length).toBeGreaterThan(20);

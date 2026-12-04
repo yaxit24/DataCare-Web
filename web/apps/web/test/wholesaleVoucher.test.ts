@@ -16,6 +16,7 @@ import {
   lineWithItem,
   linePayload,
   previewVoucher,
+  seededWestPct,
   todayLocal,
   voucherFromSaved,
   voucherPayload,
@@ -195,6 +196,66 @@ describe('grid cells follow the desktop cascades', () => {
   it('an item pick brings its name and rate type', () => {
     const line = lineWithItem(blankLine(), { code: 'LR916', name: 'L RING 916', RATE_TYPE: '1' });
     expect(line).toMatchObject({ itCode: 'LR916', itemName: 'L RING 916', rateType: '1' });
+  });
+});
+
+describe('WP-T4G: the new-voucher defaults and the header West % (B219, U237)', () => {
+  it('opens a new voucher with Conv % 99.50 and no header West % (TR_WH_SALE.cs:12013-12020)', () => {
+    const voucher = blankVoucher('2023-06-01');
+    expect(voucher.header.convPct).toBe('99.50');
+    expect(voucher.header.westPct).toBe('');
+    // The Conv % default posts as the desktop's Val("99.50") (TR_WH_SALE.cs:12973).
+    expect(voucherPayload(voucher, { coBook: 'WHS' }).convPct).toBe(99.5);
+  });
+
+  it('seeds a new issue row with the header West %, formatted 0.00 (TR_WH_SALE.cs:8372-8374)', () => {
+    expect(seededWestPct('1.5')).toBe('1.50');
+    expect(seededWestPct('0')).toBe('');
+    expect(seededWestPct('')).toBe('');
+    expect(seededWestPct('abc')).toBe('');
+  });
+
+  it("a picked tag's West % is overwritten by the header's and its stored fine drops (TR_WH_SALE.cs:10686-10692)", () => {
+    // CHG00002 carries its own West % 4 and a stored fine of 11.52.
+    const plain = lineFromTag(CHG00002);
+    expect(plain.westPct).toBe('4');
+    expect(linePayload(plain, 'issue').fine).toBe(11.52);
+    const overridden = lineFromTag(CHG00002, blankLine(), '1.5');
+    expect(overridden.westPct).toBe('1.50');
+    // Net 12 × (touch 92 + West 1.5) / 100 = 11.22 (:10692), not the stored 11.52.
+    expect(linePayload(overridden, 'issue').fine).toBeUndefined();
+    expect(previewVoucher(withLines([overridden]), desktop).issued.lines[0]?.fine).toBe(11.22);
+    // A blank header West % leaves the tag's own value alone.
+    expect(lineFromTag(CHG00002, blankLine(), '').westPct).toBe('4');
+  });
+
+  it('a row holding only the seeded West % is not a line: it never reaches the payload (isActiveLine)', () => {
+    // Enter on the header West % writes "0.00" or "1.50" into the grid's last row (:17341-17349); a
+    // settlement-only voucher must not send that row (TR_WH_SALE saves only rows with an item or a weight).
+    const seeded = { ...blankLine(), westPct: seededWestPct('1.5') };
+    expect(seeded.westPct).toBe('1.50');
+    expect(isActiveLine(seeded)).toBe(false);
+    const voucher = {
+      ...withLines([seeded]),
+      header: { ...blankVoucher().header, acCode: 'WHCUST' },
+    };
+    const payload = voucherPayload(voucher, { coBook: 'WHS' });
+    expect(payload.lines).toEqual([]);
+    expect(payload.receivedLines).toEqual([]);
+  });
+
+  it('reopen leaves the header West % blank: it is never saved (no nWestPrc write in TR_WH_SALE)', () => {
+    const reopened = voucherFromSaved({
+      voucherNo: '00001',
+      vchDate: '2023-06-01',
+      itType: 'G',
+      convPct: 99.5,
+      empCode: '001',
+      lines: [{ tagNo: 'MKG00001', grossWt: 10, westPct: 1.5, fine: 9.5, explicit: true }],
+    });
+    expect(reopened.header.westPct).toBe('');
+    expect(reopened.header.convPct).toBe('99.5');
+    expect(reopened.header.empCode).toBe('001');
   });
 });
 

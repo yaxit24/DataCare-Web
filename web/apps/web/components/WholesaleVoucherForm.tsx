@@ -17,6 +17,7 @@ import {
   lineWithItem,
   money,
   previewVoucher,
+  seededWestPct,
   voucherFromSaved,
   voucherPayload,
   weight,
@@ -281,12 +282,44 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
   });
   // TR_WH_SALE.cs:12176: the form opens with the cursor in Voucher No.
   const voucherNoRef = useRef<HTMLInputElement>(null);
+  // U237: the header's Enter order — Date → Item Type → West % → Bill No → Party (the designer TabIndex).
+  const itemTypeRef = useRef<HTMLSelectElement>(null);
+  const westRef = useRef<HTMLInputElement>(null);
+  const billRef = useRef<HTMLInputElement>(null);
   const party = useWholesalePartyNav(cfg.testId, setVoucher); // the cursor from Party and Party name (U221)
   useEffect(() => {
     const active = document.activeElement;
     if (!active || active === document.body || active.closest('nav, aside'))
       voucherNoRef.current?.focus();
   }, []);
+
+  // ---- B219: the Employee a new voucher opens with --------------------------------------------
+  // CLEAR_DATA fills tEmpCode with '001', blank when the company's employee is mandatory, and the logged-in
+  // user's employee when employee-as-user is on (TR_WH_SALE.cs:12013-12020, :12146-12150). Those come from the
+  // session's company settings, so the entry helps resolve them server-side, as the Purchase screen's do
+  // (G01). Wh Sales owns the rows; Rate Cut and the others keep their boxes as they were.
+  const fresh = workflow === 'wholesale-sale' && !loadedVoucherNo;
+  // CLEAR_DATA runs for every new voucher, also when the operator clears one that was never saved, so the
+  // proposal repeats on each reset (`freshKey`), not only when a voucher was opened or saved in between.
+  const [freshKey, setFreshKey] = useState(0);
+  useEffect(() => {
+    if (!fresh) return;
+    let cancelled = false;
+    void get<{ employee: { empCode: string } | null }>('/wholesale-sales/entry-helps')
+      .then((answer) => {
+        // A default, never an override: the operator may have typed a code while the answer was on its way.
+        if (cancelled || !answer?.employee) return;
+        setVoucher((v) =>
+          v.header.empCode.trim()
+            ? v
+            : { ...v, header: { ...v.header, empCode: answer.employee!.empCode } },
+        );
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [fresh, freshKey]);
   const { band, settlement } = preview;
   const h = voucher.header;
   const id = (name: string) => `${cfg.testId}-${name}`;
@@ -300,18 +333,24 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
     value: string,
   ) => setVoucher((v) => ({ ...v, [column]: { ...v[column], [row]: value } }));
   const linesKey = (side: Side) => (side === 'issue' ? 'issued' : 'received');
+  /** A spare issue row takes the header West % (CommPassAdd, TR_WH_SALE.cs:8372-8374); a receive row takes nothing (:6320-6326). */
+  const spareLine = (side: Side, header: VoucherHeader): VoucherLine =>
+    side === 'issue' ? { ...blankLine(), westPct: seededWestPct(header.westPct) } : blankLine();
   const updateLine = (side: Side, index: number, change: (line: VoucherLine) => VoucherLine) =>
     setVoucher((v) => {
       const key = linesKey(side);
       const lines = v[key].map((line, i) => (i === index ? change(line) : line));
       // The desktop grid always keeps a spare row under the last one typed.
-      if (isActiveLine(lines[lines.length - 1]!)) lines.push(blankLine());
+      if (isActiveLine(lines[lines.length - 1]!)) lines.push(spareLine(side, v.header));
       return { ...v, [key]: lines };
     });
   const setLine = (side: Side, index: number, field: LineField, value: string) =>
     updateLine(side, index, (line) => editLine(line, field, value));
   const appendLine = (side: Side) =>
-    setVoucher((v) => ({ ...v, [linesKey(side)]: [...v[linesKey(side)], blankLine()] }));
+    setVoucher((v) => ({
+      ...v,
+      [linesKey(side)]: [...v[linesKey(side)], spareLine(side, v.header)],
+    }));
   const mayDeleteRow = () => {
     // TR_WH_SALE.cs:6389,7326,10224: the delete right applies in edit mode.
     if (workflow === 'wholesale-sale' && loadedVoucherNo && !rights.canDelete) {
@@ -330,7 +369,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
     return true;
   };
   const pickTag = (index: number, row: LookupRow) =>
-    updateLine('issue', index, (line) => lineFromTag(row, line));
+    updateLine('issue', index, (line) => lineFromTag(row, line, latest.current.header.westPct));
   const pickItem = (side: Side, index: number, row: LookupRow) =>
     updateLine(side, index, (line) => lineWithItem(line, row));
 
@@ -356,7 +395,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
       updateLine('issue', index, (current) =>
         current.explicit || current.tagNo.trim() !== typed
           ? current
-          : lineFromTag(exact[0]!, current),
+          : lineFromTag(exact[0]!, current, latest.current.header.westPct),
       );
     } catch {
       // The save resolves the tag server-side and reports a tag that is not in stock.
@@ -366,6 +405,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
   // ---- voucher lifecycle -----------------------------------------------------------------------
   function reset() {
     command.renew();
+    setFreshKey((key) => key + 1);
     setVoucher(blankVoucher());
     party.setOldCode('');
     setDetailLine(null);
@@ -948,26 +988,74 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
               type="date"
               value={h.vchDate}
               onChange={(event) => setHeader('vchDate', event.target.value)}
-            />
-          </div>
-          <div className="field">
-            <label htmlFor={id('bill-no')}>Bill No</label>
-            <input
-              id={id('bill-no')}
-              value={h.billNo}
-              onChange={(event) => setHeader('billNo', event.target.value)}
+              onKeyDown={(event) => {
+                // Enter on the date moves on to Item Type (SetDate then SendKeys {TAB},
+                // TR_WH_SALE.cs:14440-14449; U237).
+                if (event.key !== 'Enter') return;
+                event.preventDefault();
+                itemTypeRef.current?.focus();
+              }}
             />
           </div>
           <div className="field">
             <label htmlFor={id('item-type')}>Item Type</label>
             <select
               id={id('item-type')}
+              ref={itemTypeRef}
               value={h.itType}
               onChange={(event) => setHeader('itType', event.target.value)}
+              onKeyDown={(event) => {
+                // Enter on Item Type goes to the header West % (cboItemTyp_KeyDown, TR_WH_SALE.cs:16145-16157).
+                if (event.key !== 'Enter') return;
+                event.preventDefault();
+                westRef.current?.focus();
+              }}
             >
               <option value="G">Gold</option>
               <option value="S">Silver</option>
             </select>
+          </div>
+          <div className="field">
+            <label htmlFor={id('header-west')}>West %</label>
+            <input
+              id={id('header-west')}
+              ref={westRef}
+              inputMode="decimal"
+              maxLength={6}
+              value={h.westPct}
+              onChange={(event) => setHeader('westPct', event.target.value)}
+              onKeyDown={(event) => {
+                // nWestPrc_KeyDown (TR_WH_SALE.cs:17335-17355): Enter formats the box "0.00", copies it into
+                // the issue grid's last row and moves to Ref No — in add mode only; an opened voucher just moves.
+                if (event.key !== 'Enter') return;
+                event.preventDefault();
+                const formatted = money(Number(event.currentTarget.value) || 0);
+                setHeader('westPct', formatted);
+                if (!loadedVoucherNo)
+                  setVoucher((v) => {
+                    const lines = v.issued.slice();
+                    lines[lines.length - 1] = { ...lines[lines.length - 1]!, westPct: formatted };
+                    return { ...v, issued: lines };
+                  });
+                billRef.current?.focus();
+              }}
+              style={{ width: 64, textAlign: 'right' }}
+            />
+          </div>
+          <div className="field">
+            <label htmlFor={id('bill-no')}>Bill No</label>
+            <input
+              id={id('bill-no')}
+              ref={billRef}
+              value={h.billNo}
+              onChange={(event) => setHeader('billNo', event.target.value)}
+              onKeyDown={(event) => {
+                // Enter on Ref No sends {TAB} to Ac Code (tBillNo_KeyDown, TR_WH_SALE.cs:15764-15772).
+                if (event.key !== 'Enter') return;
+                event.preventDefault();
+                document.getElementById(id('party'))?.focus();
+              }}
+            />
           </div>
           <WholesaleLinkFields
             links={links}
