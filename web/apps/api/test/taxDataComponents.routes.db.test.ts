@@ -258,6 +258,12 @@ interface TaxRow {
   });
 
   it('sales return (Sales_Rtn_GST): component rows with TRAN_TYPE S and TAX_SIGN -', async () => {
+    // Sales_Rtn_GST writes the register only for a tax-invoice book (Ac_Tax.cs:191-195, B43); the provisioned SRT
+    // book has no BOOK_TYPE, so it is made a T book here, as the desktop "Credit Note" book is (MS_UPDATE.cs:23668).
+    await exec(
+      `UPDATE "BOOK_DATA" SET "BOOK_TYPE"='T' WHERE tenant_id=$1 AND "CO_BOOK"='SRT'`,
+      tenantId,
+    );
     const local = created(
       await send('POST', '/sales-returns', {
         coBook: 'SRT',

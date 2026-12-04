@@ -73,6 +73,14 @@ export interface SavedSaleReturnListRow {
   raw: SavedSaleReturnRaw;
   display: { customer: string; date: string; billNo: string };
 }
+/**
+ * A return whose tags (BAR_DATA / BAR_DETL) or items given (SL_DETL) the voucher writes is edited in the Sales Return
+ * form, as on the desktop: TR_SALE_RTN reopens a saved voucher into its one form (DISPLAY_DATA) and its save deletes and
+ * rewrites every row, the tags and the items given included (TR_SALE_RTN.cs:12500, :13014-13022). This metadata
+ * workflow never rewrites those companions, so it leaves such a voucher to the form (PUT /sales-returns/:vchNo).
+ */
+export const SAVED_RETURN_FORM_EDIT_REASON =
+  'Open this return in the Sales Return form to edit it: its tags and items given are re-saved with the voucher, as on the desktop.';
 export class SavedSaleReturnError extends Error {
   constructor(
     public readonly statusCode: 400 | 404 | 409 | 422,
@@ -296,17 +304,16 @@ async function snapshot(
       return 'The saved incoming row identity is unsupported.';
     if (!['P', 'R'].includes(trimmed(row.ENTRY_TYPE)))
       return 'The saved incoming entry kind is not supported for metadata editing.';
+    if (tables.BAR_DETL.length) return SAVED_RETURN_FORM_EDIT_REASON;
     if (tagged(row))
       return 'Tagged Return metadata requires verified ownership and consumption of its admitted tag instance.';
     if (activeFlag(row.APR_ISU) || activeFlag(row.EMP_ISU))
       return 'Issued or approval-linked Return metadata cannot be edited in this workflow.';
-    if (tables.BAR_DETL.length)
-      return 'The return-owned tag companion requires a verified metadata mapping.';
     return null;
   };
   let employeeReason = globalReason;
   if (!employeeReason && (tables.SL_DETL.length || tables.SL_IDTL.length))
-    employeeReason = 'Employee changes for an outgoing exchange leg are not implemented.';
+    employeeReason = SAVED_RETURN_FORM_EDIT_REASON;
   if (!employeeReason && incoming.some((row) => lineReason(row)))
     employeeReason = 'Employee changes require every incoming row to be eligible.';
   if (
@@ -416,7 +423,10 @@ async function snapshot(
         canUpdate,
         reason: canUpdate
           ? null
-          : (globalReason ?? lines[0]?.capabilities.huid.reason ?? employeeReason),
+          : (globalReason ??
+            (tables.BAR_DETL.length || tables.SL_DETL.length
+              ? SAVED_RETURN_FORM_EDIT_REASON
+              : (lines[0]?.capabilities.huid.reason ?? employeeReason))),
       },
     },
   };

@@ -6,6 +6,7 @@ import {
   roundHalfEven,
   saleReturnAmountBasis,
   saleItemAmountWhole,
+  saleReturnLabourAmount,
   salesReturnRoundingPolicy,
   type BillTotals,
   type RoundingPolicy,
@@ -24,6 +25,8 @@ export interface SaleReturnPreviewLine {
   metalAmount?: unknown;
   otherAmount?: unknown;
   rateType?: unknown;
+  /** B222: an imported or reopened line's LType (G/N/K/P); blank = Making/g on net weight, the grid's own entry. */
+  labourCode?: unknown;
 }
 
 const number = (value: unknown): number => Number(value || 0);
@@ -69,17 +72,26 @@ export function saleReturnLinePreview(
     : basis.quantity > 0 && rate
       ? saleItemAmountWhole(basis, rate)
       : 0;
+  const code = String(line.labourCode ?? '').trim();
   const mk = line.making
-    ? labourCharge(
-        'per_gram',
-        {
-          netWt: number(line.netWt),
-          ghatWt: number(line.ghtWt),
-          withGhat: labourWithGhat,
-          rate: number(line.making),
-        },
-        returnPolicy,
-      )
+    ? code
+      ? // The LType switch of CommPassTotal_Pr (TR_SALE_RTN.cs:4975-4993): G gross, N net, K per kg, P pieces.
+        saleReturnLabourAmount(
+          code,
+          { pcs: line.pcs, grossWt: line.grossWt, netWt: line.netWt, ghtWt: line.ghtWt },
+          number(line.making),
+          labourWithGhat,
+        )
+      : labourCharge(
+          'per_gram',
+          {
+            netWt: number(line.netWt),
+            ghatWt: number(line.ghtWt),
+            withGhat: labourWithGhat,
+            rate: number(line.making),
+          },
+          returnPolicy,
+        )
     : 0;
   return {
     fine,
