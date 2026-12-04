@@ -1006,4 +1006,106 @@ const LINE = { itCode: 'GLD01', pcs: 1, grossWt: 10, netWt: 10, touch: 91.6, rat
       },
     ]);
   });
+
+  it("U209: an emptied stone grid on a tagged line writes no SL_IDTL row instead of the tag's own; typed rows carry the user; the stones change nothing else", async () => {
+    await exec(
+      `INSERT INTO "BAR_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","VCH_DATE","TAG_NO","VCH_SRNO","IT_CODE",
+          "ITM_PCS","ITM_GWT","ITM_OTH_WT","ITM_NWT","ITM_TOUCH","APR_ISU","APP_TRFR")
+       VALUES ($1,'01','01',$2,'TOP','09402',1,$3::date,'STN000002',42,'GLD01',1,6.2,0.2,6,91.6,'N','N')`,
+      tenantId,
+      YEAR,
+      DAY,
+    );
+    await exec(
+      `INSERT INTO "MAIN_STOCK"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","ISR_NO","VCH_DATE","IT_CODE","TAG_NO",
+          "VCH_SRNO","TR_TYPE","ITM_SIGN","ITM_QTY","ITM_PCS","ITM_GWT","ITM_NWT")
+       VALUES ($1,'01','01',$2,'TOP','09402',1,1,$3::date,'GLD01','STN000002',42,'P','+',1,1,6.2,6)`,
+      tenantId,
+      YEAR,
+      DAY,
+    );
+    await exec(
+      `INSERT INTO "BAR_IDTL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","ISR_NO","VCH_DATE","TAG_NO","VCH_SRNO",
+          "IT_CODE","IT_TYPE","IT_PCS","IT_GWT","IT_RATE","IT_AMT","IT_NET_AMT")
+       VALUES ($1,'01','01',$2,'TOP','09402',1,1,$3::date,'STN000002',42,'DIA01','D',2,1,4000,4000,4000)`,
+      tenantId,
+      YEAR,
+      DAY,
+    );
+    const tagged = {
+      itCode: 'GLD01',
+      tagNo: 'STN000002',
+      vchSrno: 42,
+      pcs: 1,
+      grossWt: 6.2,
+      lessWt: 0.2,
+      netWt: 6,
+      touch: 91.6,
+      rate: 6000,
+    };
+    // The operator blanked the tag's stone row: the screen sends an empty grid it typed (lib/saleStones.ts).
+    const emptied = await savedSale({ lines: [{ ...tagged, stones: [], stonesTyped: true }] });
+    const none = await rows(
+      `SELECT count(*)::int n FROM "SL_IDTL" WHERE tenant_id=$1 AND "CO_BOOK"='SL' AND "VCH_NO"=$2`,
+      emptied,
+    );
+    expect(none[0]!.n).toBe(0);
+
+    // The same untagged bill saved twice, once with a typed stone row (Oth Amt already carries its 500 on both): the
+    // stone row is the only difference, and it carries the user (:15598).
+    const line = { ...LINE, otherAmount: 500 };
+    const stone = {
+      IT_CODE: 'DIA01',
+      IT_TYPE: 'D',
+      IT_PCS: 1,
+      IT_GWT: 0.5,
+      KR_WT: 0.5,
+      IT_CON_PRC: 0.2,
+      IT_CON_WT: 0.1,
+      IT_RATE_TYPE: '',
+      IT_RATE: 1000,
+      IT_AMT: 500,
+      IT_NET_AMT: 500,
+      ISR_NO: 1,
+    };
+    const plain = await savedSale({ lines: [line] });
+    const withStone = await savedSale({ lines: [{ ...line, stones: [stone], stonesTyped: true }] });
+    const typed = await rows(
+      `SELECT "SR_NO"::int sr,"ISR_NO"::int isr,"TAG_NO" tag,"IT_CODE" it,"MAIN_USER" usr FROM "SL_IDTL"
+        WHERE tenant_id=$1 AND "CO_BOOK"='SL' AND "VCH_NO"=$2`,
+      withStone,
+    );
+    // TAG_NO is the grid cell, blank on an untagged line (:15585; only SL_DETL writes 'N', :15390).
+    expect(typed).toEqual([{ sr: 1, isr: 1, tag: '', it: 'DIA01', usr: LOGIN }]);
+    const KEYS = new Set([
+      'row_id',
+      'VCH_NO',
+      'HD_VCH_NO',
+      'VCH_TIME',
+      'LEDR_KEY',
+      'ENTRY_TIME',
+      'created_at',
+      'updated_at',
+      'version',
+    ]);
+    const shape = async (table: string, vchNo: string) =>
+      (
+        await rows<Record<string, unknown>>(
+          `SELECT * FROM "${table}" WHERE tenant_id=$1 AND "CO_BOOK"='SL' AND "VCH_NO"=$2`,
+          vchNo,
+        )
+      )
+        .map((r) =>
+          JSON.stringify(
+            Object.fromEntries(
+              Object.entries(r)
+                .filter(([k]) => !KEYS.has(k))
+                .sort(),
+            ),
+          ),
+        )
+        .sort();
+    for (const table of ['SL_DATA', 'SL_DETL', 'AC_DATA', 'MAIN_STOCK', 'TAX_DATA', 'ROJ_MEL_DATA'])
+      expect(await shape(table, withStone), table).toEqual(await shape(table, plain));
+  });
 });

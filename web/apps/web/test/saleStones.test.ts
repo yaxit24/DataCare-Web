@@ -85,8 +85,9 @@ describe('saleStonesForSave (:15561-15600)', () => {
       { IT_CODE: 'RUB', IT_NET_AMT: 50, ISR_NO: 2, VCH_SRNO: 7 },
     ]);
   });
-  it('sends nothing when no row is kept', () => {
-    expect(saleStonesForSave([{ IT_CODE: 'X' }], 0)).toBeUndefined();
+  it("sends an emptied grid as an empty list, so the tag's own rows are not written instead", () => {
+    expect(saleStonesForSave([{ IT_CODE: 'X' }], 0)).toEqual([]);
+    expect(saleStonesForSave(undefined, 0)).toEqual([]);
   });
 });
 
@@ -121,7 +122,9 @@ describe('Sales entry rules', () => {
   });
   it('Duplicate Tag No compares the other rows only (:12431-12440)', () => {
     const lines = [{ tagNo: 'ORG00001' }, { tagNo: '' }];
-    expect(saleDuplicateTag(lines, 1, 'org00001')).toBe(true);
+    expect(saleDuplicateTag(lines, 1, 'ORG00001')).toBe(true);
+    // Ordinal, as CompareString(..., false): another case is another text.
+    expect(saleDuplicateTag(lines, 1, 'org00001')).toBe(false);
     expect(saleDuplicateTag(lines, 0, 'ORG00001')).toBe(false);
     expect(saleDuplicateTag(lines, 1, '')).toBe(false);
   });

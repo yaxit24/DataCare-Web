@@ -24,6 +24,7 @@ export function focusSaleGridCell(row: number, column: number): boolean {
 
 interface RowLine {
   remark: string;
+  rateType: string;
   grossWt: string;
   karigarNetWt: string;
   stones?: SaleStone[];
@@ -47,7 +48,11 @@ export function useSaleItemRow<L extends RowLine>(
      */
     itemPicked(i: number, picked: Record<string, unknown>) {
       const name = String(picked.name ?? '');
-      setLines((ls) => ls.map((l, j) => (j === i && !l.remark ? { ...l, remark: name } : l)));
+      // Column 58 takes the item's RATE_TYPE (:12833); a blank Print Name its name (:12959-12961).
+      const rateType = String(picked.RATE_TYPE ?? '').trim();
+      setLines((ls) =>
+        ls.map((l, j) => (j === i ? { ...l, rateType, remark: l.remark || name } : l)),
+      );
       const active = document.activeElement;
       if (!active?.closest(`[data-grid-row="${i}"][data-grid-column="${SALE_GRID_COLUMN.itCode}"]`))
         return;

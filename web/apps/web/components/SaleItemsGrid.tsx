@@ -112,6 +112,8 @@ export interface SaleGridLine {
   designNo: string;
   itmSize: string;
   huid: string;
+  /** MSG column 58, the item's RATE_TYPE (TR_SALE.cs:12833). */
+  rateType?: string;
   pcs: string;
   grossWt: string;
   lessWt: string;
@@ -243,7 +245,9 @@ export function SaleItemsGrid<T extends SaleGridLine>({
     const fromRow = Number(at.dataset.gridRow);
     if (key === 'Enter' && Number(at.dataset.gridColumn) === SALE_GRID_COLUMN.grossWt) {
       event.preventDefault();
-      if (Number((target as HTMLInputElement).value || 0) !== 0) onGrossEnter(fromRow);
+      // Gross 0 stays unless the item is priced per piece (MSG column 58 = RATE_TYPE 'P', TR_SALE.cs:13089-13093).
+      const perPiece = String(lines[fromRow]?.rateType ?? '').trim() === 'P';
+      if (Number((target as HTMLInputElement).value || 0) !== 0 || perPiece) onGrossEnter(fromRow);
       return;
     }
     if (!plan) return;

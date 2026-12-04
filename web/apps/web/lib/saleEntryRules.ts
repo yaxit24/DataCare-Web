@@ -15,15 +15,17 @@ export const saleFreeNameAccount = (code: unknown): boolean =>
       .toUpperCase(),
   );
 
-/** U238, TR_SALE.cs:12431-12440: the tag is already on another row of the bill ("Duplicate Tag No"). */
+/**
+ * U238, TR_SALE.cs:12431-12440: the tag is already on another row of the bill ("Duplicate Tag No"). The desktop compares
+ * the cells as they are (`Operators.CompareString(..., false)`, ordinal).
+ */
 export function saleDuplicateTag(
   lines: ReadonlyArray<{ tagNo: string }>,
   row: number,
   tagNo: string,
 ): boolean {
-  const wanted = tagNo.trim().toUpperCase();
-  if (!wanted) return false;
-  return lines.some((l, j) => j !== row && l.tagNo.trim().toUpperCase() === wanted);
+  if (!tagNo) return false;
+  return lines.some((l, j) => j !== row && l.tagNo === tagNo);
 }
 
 /**

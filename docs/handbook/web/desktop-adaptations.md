@@ -1078,14 +1078,16 @@ entry on a T book while the bill has a tax. The deliberate differences:
   the Win(2) lab; a company that switches LbrRate / LbrAmt on keeps them computed but not shown. The grid has no Ctrl+D
   row delete yet: a row typed blank is not written (`:15561`).
 - **A scanned tag's stones (U209).** The grid shows the tag's BAR_IDTL rows as the desktop does (`:12683-12712`); the
-  save sends them only when the operator changed the grid, otherwise the writer reads the same rows from BAR_IDTL, which
-  writes the same SL_IDTL rows.
+  save sends them only when the operator changed the grid (`stonesTyped`, an emptied grid then writes no row, as the
+  desktop writes what its grid holds), otherwise the writer reads the same rows from BAR_IDTL, which writes the same
+  SL_IDTL rows.
 - **Stone item defaults (U209).** The desktop sets Rate = OTH_RATE and Con% = CON_PRC on the Enter that finds a typed
   item (`:8270-8281`), not on a pick from its help; the web sets them on either, as the help pick is followed by that
   Enter on the desktop.
 - **Walk-in party (U240, U118).** The free-name accounts are 00045, 00040 and 00100 (`:19474-19480`); a web-provisioned
   company's WALKIN holds 00045's role (Wh Sales Party Enter, above), so it also asks `Creat New Addres ?`. The address
-  panel is shown inline under the header instead of the floating PanelAdd.
+  panel is shown inline under the header instead of the floating PanelAdd. Not ported yet: the name box's F1 help over
+  ADD_MAST and its mobile-number search, which fill Add1, City and Mobile (`:19481-19560`).
 - **Estimate bank lock (G205).** ESTMATE_BANK_LOCK makes the Card and Cheque amount boxes read-only outside a T book, as
   the desktop's cells are (`:18187-18194`); the API does not refuse an amount, as the desktop's save does not either.
 

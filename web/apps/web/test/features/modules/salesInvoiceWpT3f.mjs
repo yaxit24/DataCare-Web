@@ -76,9 +76,10 @@ export function salesInvoiceWpT3fCases(h) {
         const message = await alert;
         const said = message.message();
         assert.equal(said, 'Duplicate Tag No');
-        await page.waitForFunction(
-          () => document.querySelector('input[aria-label="Tag line 2"]')?.value === '',
-        );
+        // The typed tag stays in the cell; the row is not filled (TR_SALE.cs:12437-12438 returns).
+        await page.waitForTimeout(300);
+        const row2Tag = await tag2.inputValue();
+        assert.equal(row2Tag, inStock.tag);
         const row2Item = await page.getByLabel('Item line 2', { exact: true }).inputValue();
         assert.equal(row2Item, '');
         await ctx.shot(page, 'sales-tag-not-in-stock');
@@ -222,6 +223,47 @@ export function salesInvoiceWpT3fCases(h) {
           expected: { path: want, cells },
           database: { line, stones },
           downstream: { saved: vchNo },
+        };
+      },
+    ),
+
+    C(
+      'wp-t3f.gross-zero-per-piece',
+      'T17',
+      'read-only',
+      "U209, TR_SALE.cs:13088-13093: Gross Enter on 0 stays in Gross unless the row's item is priced per piece (MSG column 58 = ITEM_MAST.RATE_TYPE 'P', set when the item is entered, :12833); then it opens the stone grid",
+      async (ctx) => {
+        await exec(
+          ctx,
+          `INSERT INTO "ITEM_MAST"(tenant_id,"CO_CODE","IT_CODE","IT_NAME","IT_TYPE","GR_CODE","RATE_TYPE")
+           SELECT $1::text,'01','T3PCS','WP-T3F PER PIECE','G',$2::text,'P'
+            WHERE NOT EXISTS (SELECT 1 FROM "ITEM_MAST" WHERE tenant_id=$1::text AND "IT_CODE"='T3PCS')`,
+          ITEMS.gold.group,
+        );
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await h.openSales(page);
+        await h.pickParty(page, PARTIES.local.code);
+        const grossEnter = async (row, code) => {
+          const item = page.getByLabel(`Item line ${row}`, { exact: true });
+          await item.fill(code);
+          await item.locator('xpath=..').getByText(code, { exact: true }).first().waitFor();
+          await item.press('Enter');
+          await waitFocus(page, 'Print Name');
+          const gross = page.getByLabel(`Gross line ${row}`, { exact: true });
+          await gross.focus();
+          await gross.press('Enter');
+          await page.waitForTimeout(300);
+          return focused(page);
+        };
+        const weighed = await grossEnter(1, ITEMS.gold.code);
+        await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+        const perPiece = await grossEnter(2, 'T3PCS');
+        assert.equal(weighed, 'Gross line 1', 'a weighed item stays on Gross 0');
+        assert.equal(perPiece, 'Stone ItCode 1', 'a per-piece item goes on to the stone grid');
+        return {
+          observation: `${ITEMS.gold.code} Gross 0 Enter -> ${weighed}; T3PCS (RATE_TYPE P) Gross 0 Enter -> ${perPiece}`,
+          expected: { weighed: 'Gross line 1', perPiece: 'Stone ItCode 1' },
         };
       },
     ),

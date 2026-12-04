@@ -111,10 +111,9 @@ export const saleStoneKept = (s: SaleStone): boolean =>
 export function saleStonesForSave(
   stones: readonly SaleStone[] | undefined,
   vchSrno: number | undefined,
-): SaleStone[] | undefined {
-  if (!stones?.length) return undefined;
-  const kept = stones.filter(saleStoneKept);
-  if (!kept.length) return undefined;
+): SaleStone[] {
+  // A grid the operator emptied is sent empty: the save writes what the grid holds (no fallback to the tag's rows).
+  const kept = (stones ?? []).filter(saleStoneKept);
   const numeric = (v: unknown) => (typeof v === 'string' ? val(v) : v);
   return kept.map((s, i) => {
     const { IT_NAME: _name, KR_CON_WT: _krConWt, ...rest } = s;

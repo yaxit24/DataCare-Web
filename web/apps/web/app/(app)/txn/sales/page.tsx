@@ -464,10 +464,10 @@ export default function SalesEntryPage() {
   // B35/B36: a picked tag fills its row from GET /sales/tag-scan (TR_SALE.cs:12487-12640), priced from the day's rate.
   async function scanTag(i: number, picked: Record<string, unknown>) {
     const tagNo = String(picked.code ?? picked.TAG_NO ?? '');
-    // U238, TR_SALE.cs:12431-12440: a tag already on another row of the bill is refused at once.
+    // U238, TR_SALE.cs:12431-12440: a tag already on another row of the bill is refused at once; the typed tag stays in
+    // the cell and the row is not filled.
     if (saleDuplicateTag(lines, i, tagNo)) {
       window.alert('Duplicate Tag No');
-      setLines((ls) => ls.map((x, j) => (j === i ? { ...x, tagNo: '' } : x)));
       return;
     }
     const serial =
@@ -880,6 +880,8 @@ export default function SalesEntryPage() {
               : l.stonesFromTag
                 ? undefined
                 : l.stones,
+            // An emptied grid writes no stones, not the tag's own (TR_SALE.cs:15546-15600).
+            stonesTyped: l.stonesEdited || undefined,
             itCode: l.itCode,
             tagNo: l.tagNo || undefined,
             vchSrno: l.vchSrno,
