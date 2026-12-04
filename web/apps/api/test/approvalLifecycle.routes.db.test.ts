@@ -637,7 +637,7 @@ type Cookie = string;
   });
 
   it('derives line discount and persists NET_AMT at the desktop one-decimal stage', async () => {
-    // TR_APR_ISU.cs:3936-3942 derives DISC_AMT from LBR_AMT × LDisc%, then formats NET_AMT
+    // TR_APR_ISU.cs:3936-3942 derives DISC_AMT from LBR_AMT × LDisc% (Mrp is 0 here), then formats NET_AMT
     // as 0.0; :6218-6225 persists those displayed values.
     const response = await admin(
       'POST',
@@ -821,10 +821,11 @@ type Cookie = string;
       ITM_AMT: 61234,
       ITM_MRP: 63734,
       DISC_PRC: 2.5,
-      // TR_APR_ISU.cs:3936-3942: 2375 × 2.5% = 59.38, then
-      // (61234 + 2375 + 125 + 63734 - 59.38) formatted to one decimal = 127408.6.
-      DISC_AMT: 59.38,
-      NET_AMT: 127408.6,
+      // TR_APR_ISU.cs:4290-4297: Mrp is set, so LDiscAmt = Mrp × LDisc% = 63734 × 2.5% = 1593.35 (the
+      // LbrAmt basis, 2375 × 2.5% = 59.38, applies only when Mrp is 0, :3936-3941); NetAmt (:3942) =
+      // 61234 + 2375 + 125 + 63734 - 1593.35 = 125874.65, formatted to one decimal = 125874.7.
+      DISC_AMT: 1593.35,
+      NET_AMT: 125874.7,
       IT_TYPE: 'G',
       KR_NET_WT: 10,
       KR_TOUCH: 91,
@@ -954,8 +955,8 @@ type Cookie = string;
           netWt: 10,
           touch: 91.6,
           discountPct: 2.5,
-          discountAmount: 59.38,
-          netAmount: 127408.6,
+          discountAmount: 1593.35,
+          netAmount: 125874.7,
           itType: 'G',
           stones: [
             {

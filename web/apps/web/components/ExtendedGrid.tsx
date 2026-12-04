@@ -39,6 +39,7 @@ export function GridModeToggle({
   extendedCount,
   testId,
   labels,
+  skipTab,
 }: {
   full: boolean;
   setFull: Dispatch<SetStateAction<boolean>>;
@@ -46,12 +47,15 @@ export function GridModeToggle({
   testId: string;
   /** Operator captions for the two states (U31); the default names the column count. */
   labels?: { full: string; compact: string };
+  /** Keep the button out of the Enter / Tab walk (the desktop has no such button). */
+  skipTab?: boolean;
 }) {
   return (
     <button
       type="button"
       className="ghost"
       aria-pressed={full}
+      tabIndex={skipTab ? -1 : undefined}
       data-testid={testId}
       onClick={() => setFull((value) => !value)}
     >
