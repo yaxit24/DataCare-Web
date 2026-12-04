@@ -523,7 +523,7 @@ export const purchaseReturn = {
       'wp-t1f.tag-without-original',
       'T04',
       'mutation',
-      'B218, TR_KR_ISU.cs:3318-3424, :5174, :5212: a tag from stock returns with no original purchase; the pick fills the counter and the labour rate (KR_LBR_RATE) and the save writes TBL_CODE, WITH_STOCK Y',
+      "B218, TR_KR_ISU.cs:3318-3431, :5174, :5212; Ac_Stock.cs:331: a tag from stock returns with no original purchase; the pick fills the row from the tag's karigar columns (KR_NET_WT, KR_TOUCH, KR_FINE, KR_OTH_WT, KR_OTH_AMT, LBR_TYPE, KR_LBR_RATE, KR_LBR_AMT) and the counter; the stock-out row keeps the counter",
       async (ctx) => {
         const { page } = await ctx.session();
         const p = purchaseInvoiceSetup;
@@ -533,8 +533,11 @@ export const purchaseReturn = {
         await p.cell(page, 0, p.COL.tag).fill('PRT218');
         const bought = await p.save(page);
         assert.equal(bought.status(), 201, await bought.text());
+        // The tag's karigar columns differ from its item columns, as on an opening or karigar tag.
         await ctx.rows(
-          `UPDATE "BAR_DETL" SET "TBL_CODE"='001',"KR_LBR_RATE"=40 WHERE tenant_id=$1 AND "TAG_NO"='PRT218' RETURNING 1`,
+          `UPDATE "BAR_DETL" SET "TBL_CODE"='002',"KR_NET_WT"=4.5,"KR_TOUCH"=90,"KR_FINE"=4.05,"KR_WEST_PRC"=0,
+                  "KR_OTH_WT"=0.5,"KR_OTH_AMT"=25,"LBR_TYPE"='N',"KR_LBR_RATE"=40,"KR_LBR_AMT"=180
+            WHERE tenant_id=$1 AND "TAG_NO"='PRT218' RETURNING 1`,
         );
         await openReturn(page, { original: false });
         await pickSupplier(page, PARTIES.local.code);
@@ -545,23 +548,51 @@ export const purchaseReturn = {
           (el) => el && el.value === '40',
           await cell(page, 0, 8).elementHandle(),
         );
+        assert.deepEqual(
+          [await cell(page, 0, 5).inputValue(), await cell(page, 0, 6).inputValue()],
+          ['4.5', '90'],
+          'Net and Touch are the tag KR_NET_WT and KR_TOUCH',
+        );
+        await cell(page, 0, 7).fill('1500');
         const response = await save(page);
         assert.equal(response.status(), 201, await response.text());
         const vchNo = String((await response.json()).vchNo).padStart(5, '0');
         const [d] = await ctx.rows(
-          `SELECT "TAG_NO"::text tag,btrim(coalesce("TBL_CODE"::text,'')) tbl,"WITH_STOCK"::text ws,"LBR_RATE"::float lr
+          `SELECT "TAG_NO"::text tag,btrim(coalesce("TBL_CODE"::text,'')) tbl,"WITH_STOCK"::text ws,
+                  "ITM_NWT"::float nwt,"ITM_TOUCH"::float touch,"ITM_FINE"::float fine,"ITM_OTH_WT"::float oth,
+                  "OTH_AMT"::float othamt,btrim(coalesce("LBR_TYPE"::text,'')) lt,"LBR_RATE"::float lr,
+                  "LBR_AMT"::float lbr,"ITM_AMT"::float amt
              FROM "PR_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
           vchNo,
         );
-        assert.deepEqual(d, { tag: 'PRT218', tbl: '001', ws: 'Y', lr: 40 });
-        const out = await stock(ctx, vchNo);
+        const expected = {
+          tag: 'PRT218',
+          tbl: '002',
+          ws: 'Y',
+          nwt: 4.5,
+          touch: 90,
+          fine: 4.05,
+          oth: 0.5,
+          othamt: 25,
+          lt: 'N',
+          lr: 40,
+          lbr: 180,
+          amt: 6075,
+        };
+        assert.deepEqual(d, expected);
+        const [out] = await ctx.rows(
+          `SELECT "ITM_SIGN" sign,btrim(coalesce("TBL_CODE"::text,'')) tbl FROM "MAIN_STOCK"
+            WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
         assert.deepEqual(
-          out.map((r) => r.sign),
-          ['-'],
+          out,
+          { sign: '-', tbl: '002' },
+          'the tag leaves counter 002 (Purc_Rtn_Stk TBL_CODE)',
         );
         return {
-          observation: `return ${vchNo} of tag PRT218 without an original: counter ${d.tbl}, WITH_STOCK ${d.ws}, LRate ${d.lr}`,
-          expected: { tag: 'PRT218', tbl: '001', ws: 'Y', lr: 40 },
+          observation: `return ${vchNo} of tag PRT218 without an original: net ${d.nwt}, fine ${d.fine}, L Type ${d.lt}, LAmt ${d.lbr}, counter ${d.tbl}; stock-out counter ${out.tbl}`,
+          expected: { ...expected, stockCounter: '002' },
           database: { line: d, stock: out },
           downstream: { stockOut: 1 },
         };

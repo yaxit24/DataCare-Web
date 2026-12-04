@@ -585,16 +585,25 @@ export default function PurchaseReturnPage() {
                                     tagNo: String(r.code),
                                     vchSrno: Number(r.VCH_SRNO ?? 0) || undefined,
                                     itCode: String(r.IT_CODE || x.itCode),
-                                    netWt: String(r.ITM_NWT ?? x.netWt),
+                                    // B218 (review M1): a PURC RETURN tag pick fills the row from the tag's
+                                    // karigar columns (TR_KR_ISU.cs:3398-3431): Pcs, Gr Wt, Design, Counter, Bag Wt,
+                                    // Oth Wt KR_OTH_WT, Net KR_NET_WT, Touch KR_TOUCH, West KR_WEST_PRC, Fine KR_FINE,
+                                    // Oth Amt KR_OTH_AMT, L Type LBR_TYPE, L Rate KR_LBR_RATE, L Amt KR_LBR_AMT. The rate
+                                    // is not filled (column 24 is left to the operator).
+                                    pcs: String(r.ITM_PCS ?? x.pcs),
                                     grossWt: String(r.ITM_GWT ?? x.grossWt),
-                                    touch: String(r.ITM_TOUCH ?? x.touch),
-                                    rate: String(r.ITM_RATE ?? x.rate),
-                                    // B218: the PURC RETURN tag pick takes the counter and the labour rate
-                                    // (TR_KR_ISU.cs:3408, :3430 KR_LBR_RATE).
-                                    tblCode: String(r.TBL_CODE ?? x.tblCode ?? ''),
-                                    making: Number(r.KR_LBR_RATE ?? 0)
-                                      ? String(r.KR_LBR_RATE)
-                                      : x.making,
+                                    designNo: String(r.DESIGN_NO ?? ''),
+                                    tblCode: String(r.TBL_CODE ?? ''),
+                                    bagWt: cell(r.BAG_WT),
+                                    lessWt: cell(r.KR_OTH_WT),
+                                    netWt: String(r.KR_NET_WT ?? ''),
+                                    touch: String(r.KR_TOUCH ?? ''),
+                                    westPct: cell(r.KR_WEST_PRC),
+                                    fineWt: String(r.KR_FINE ?? ''),
+                                    otherAmount: cell(r.KR_OTH_AMT),
+                                    lType: String(r.LBR_TYPE ?? '').trim(),
+                                    making: cell(r.KR_LBR_RATE),
+                                    labourAmount: cell(r.KR_LBR_AMT),
                                   })
                                 : x,
                             ),

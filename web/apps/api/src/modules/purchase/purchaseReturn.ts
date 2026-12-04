@@ -686,7 +686,7 @@ export async function writePurchaseReturnTx(
     TR_TYPE: 'O',
     ITM_SIGN: '-',
     ITM_QTY: 1,
-    ITM_PCS: num(line.in.pcs) || 1,
+    ITM_PCS: num(line.in.pcs),
     ITM_GWT: num(line.in.grossWt),
     ITM_NWT: num(line.in.netWt),
     ITM_TOUCH: num(line.in.touch),
@@ -697,6 +697,23 @@ export async function writePurchaseReturnTx(
     LBR_AMT: line.calc.labour,
     OTH_AMT: num(line.in.otherAmount),
     NET_AMT: line.calc.net,
+    // The rest of Purc_Rtn_Stk's row, copied from the PR_DETL line (Ac_Stock.cs:331): the counter, the stock date,
+    // labour rate, wastage, design, size and ghat %, with the desktop's literal blanks and zeros.
+    STK_DATE: vchDate.toISOString().slice(0, 10),
+    TBL_CODE: detl[index]?.TBL_CODE ?? null,
+    LBR_RATE: num(detl[index]?.LBR_RATE),
+    KR_WEST: num(line.in.westPct),
+    ITM_MRP: 0,
+    KR_LBR_AMT: 0,
+    KR_OTH_AMT: 0,
+    KR_COST: 0,
+    EMP_CODE: '',
+    DESIGN_NO: detl[index]?.DESIGN_NO ?? null,
+    ITM_SIZE: text((line.in as any).itmSize).slice(0, 20),
+    ITM_DESC: '',
+    GHT_PRC: num(line.in.ghtPct),
+    ITM_LOT: '',
+    ITM_DISC: '0',
   }));
 
   const dmRows = computed.flatMap((line, index) => {
