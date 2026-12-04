@@ -282,6 +282,13 @@ export interface VoucherHeader {
   fineRate: string;
   convRate: string;
   convPct: string;
+  /**
+   * `nWestPrc`, the header West % (U237). Transient like the desktop's: TR_WH_SALE never writes it on save and
+   * DISPLAY_DATA never refills it, so a new voucher starts blank and a reopened one shows nothing. Enter on it
+   * seeds the issue grid's last row, every new issue row takes it and a picked tag's West % is overwritten by it
+   * (`:8372-8374`, `:10686-10692`, `:17335-17355`).
+   */
+  westPct: string;
   /** "Ac Amt Dr / Cr" and "Ac Fine Dr / Cr" (nAcDrAmt, nAcCrAmt, nAcDrFine, nAcCrFine). */
   settleDrAmt: string;
   settleCrAmt: string;
@@ -335,12 +342,16 @@ export const blankVoucher = (vchDate = todayLocal()): VoucherState => ({
     add2: '',
     add3: '',
     city: '',
+    // The Employee a new voucher proposes comes from the entry helps (B219), as the desktop's CLEAR_DATA fills
+    // tEmpCode from the company settings (TR_WH_SALE.cs:12013-12020, :12146-12150).
     empCode: '',
     vchDesc: '',
     itType: 'G',
     fineRate: '',
     convRate: '',
-    convPct: '',
+    // Conv % "99.50" is the desktop's own default for every new voucher (TR_WH_SALE.cs:12013).
+    convPct: '99.50',
+    westPct: '',
     settleDrAmt: '',
     settleCrAmt: '',
     settleDrFine: '',
@@ -476,12 +487,28 @@ const codeOf = (value: unknown): string =>
     .toUpperCase();
 
 /**
+ * The West % a new issue row takes from the header box `nWestPrc` (U237): `Strings.Format(Val(nWestPrc), "0.00")`
+ * while it is not zero, and nothing at all when the box is blank or zero — the desktop leaves the cell untouched
+ * then (TR_WH_SALE.cs:8372-8374, TR_TOUR_SALE.cs:7237).
+ */
+export const seededWestPct = (text: string): string => {
+  const x = n(text);
+  return x !== 0 ? money(x) : '';
+};
+
+/**
  * A tag chosen from `/lookup/available-tags` fills the row as TR_WH_SALE does (:10641-10736): weights, ghat %,
  * touch, wastage and the stored fine; counter, design, size, hallmark, karigar and product; labour basis, rate
  * and amount; other charges; item rate, rate type, MRP and cost (`KR_COST` → TagCost, col 58). The tag's labour
- * basis replaces the company default, blank included (Next23 034/4 saves '').
+ * basis replaces the company default, blank included (Next23 034/4 saves ''). A non-zero header West %
+ * (`nWestPrc`) overwrites the tag's own West % and the row's fine is the recomputed one — the desktop drops the
+ * tag's stored fine there (:10686-10692, TR_TOUR_SALE.cs:8916-8926).
  */
-export function lineFromTag(row: Row, previous: VoucherLine = blankLine()): VoucherLine {
+export function lineFromTag(
+  row: Row,
+  previous: VoucherLine = blankLine(),
+  headerWestPct = '',
+): VoucherLine {
   const labourType = codeOf(row.LBR_TYPE);
   const rateType = codeOf(row.RATE_TYPE);
   const line: VoucherLine = {
@@ -522,6 +549,14 @@ export function lineFromTag(row: Row, previous: VoucherLine = blankLine()): Vouc
   if (String(row.source ?? '') !== 'TAG_STOCK' && row.ITM_FINE != null) {
     line.storedFine = String(row.ITM_FINE);
     line.storedFineKey = fineKey(line, 'issue');
+  }
+  // A header West % that is not zero overwrites the tag's own and the stored fine no longer applies: the row's
+  // fine is the recomputed net × (touch + West %) / 100 (TR_WH_SALE.cs:10686-10692).
+  const headerWest = seededWestPct(headerWestPct);
+  if (headerWest) {
+    line.westPct = headerWest;
+    line.storedFine = '';
+    line.storedFineKey = '';
   }
   return line;
 }
@@ -1061,6 +1096,8 @@ export function voucherFromSaved(view: SavedVoucher): VoucherState {
       fineRate: cell(view.fineRate),
       convRate: cell(view.convRate),
       convPct: cell(view.convPct),
+      // The header West % is never saved, so a reopened voucher shows none (no nWestPrc fill in DISPLAY_DATA).
+      westPct: '',
       settleDrAmt: cell(view.settleDrAmt),
       settleCrAmt: cell(view.settleCrAmt),
       settleDrFine: cell(view.settleDrFine),

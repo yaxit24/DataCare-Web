@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { getWholesaleQuotation } from '../modules/sales/rateCut.js';
+import { wholesaleEntryHelps } from '../modules/sales/wholesaleEntryHelps.js';
 import {
   assertWholesaleQuotationBook,
   quotationApprovalIssuedTag,
@@ -27,14 +28,22 @@ export interface WholesaleLinkRouteHelpers {
   scopeOf: (req: FastifyRequest) => VoucherScope;
   run: (reply: FastifyReply, okCode: number, fn: () => Promise<unknown>) => Promise<unknown>;
   body: (req: FastifyRequest) => Record<string, any>;
+  /** The logged-in user, whose employee the entry helps propose (B219). */
+  mainUserOf: (req: FastifyRequest) => string;
 }
 
 export function registerWholesaleLinkRoutes(
   app: FastifyInstance,
   helpers: WholesaleLinkRouteHelpers,
 ): void {
-  const { prisma, auth, guard, scopeOf, run, body } = helpers;
+  const { prisma, auth, guard, scopeOf, run, body, mainUserOf } = helpers;
   const query = (req: FastifyRequest) => req.query as Record<string, string | undefined>;
+
+  // B219: the Employee a new voucher proposes (TR_WH_SALE.cs:12013-12020, :12146-12150), read once on open.
+  app.get('/wholesale-sales/entry-helps', auth, async (req, reply) => {
+    if (!guard(req, reply, 'view')) return;
+    return run(reply, 200, () => wholesaleEntryHelps(prisma, scopeOf(req), mainUserOf(req)));
+  });
 
   // TR_WH_SALE.cs:10287-10343: F1 on the tag column with no IsuNo lists the party's order-reserved tags.
   app.get('/wholesale-sales/help/order-tags', auth, async (req, reply) => {

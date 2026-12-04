@@ -227,8 +227,9 @@ describe('route policy registry', () => {
     // tax row by code TR_PURC.cs:15211, narration F1 TR_PURC.cs:14857): GET /purchase{s,-returns}/entry-helps: 889.
     // WP-V3 adds Approval Isu/Rtn's F1 lists, the Isu No picker, issue import and tag scan, the Excel exports and
     // the line picture (TR_APR_ISU.cs:6906, :7572, :7599, :4741, :8194, :7135): 889 + 9 = 898.
-    expect(routes).toHaveLength(898);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(898);
+    // WP-T4G (B219) adds the Wh Sales new-voucher employee GET /wholesale-sales/entry-helps: 898 + 1 = 899.
+    expect(routes).toHaveLength(899);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(899);
 
     const policies = routes.map((route) => ({
       ...route,
