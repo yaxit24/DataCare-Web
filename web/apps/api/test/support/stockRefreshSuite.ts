@@ -6,8 +6,9 @@ import {
   buildAreaRowsTx,
   stockCheck,
   stockSettingsTx,
+  TARGET_COLUMNS,
 } from '../../src/modules/utilities/stockRefresh.js';
-import { STOCK_AREAS, STOCK_COLUMNS } from '../../src/modules/utilities/stockRefreshSpecs.js';
+import { STOCK_AREAS } from '../../src/modules/utilities/stockRefreshSpecs.js';
 import { assertIsolatedTestDatabase } from './isolatedDatabase.js';
 import { diffTenant, snapshotTenant } from './tenantSnapshot.js';
 
@@ -292,6 +293,8 @@ export function stockRefreshSuite(T: string, OTHER: string): void {
         VCH_TYPE: 'SL',
         BOOK_NAME: 'SALES',
         IT_CODE: 'OG',
+        // Ac_Stock.cs:117 writes '' and MS_UPDATE.cs:3047 then gives a row with no table code the table '001'.
+        TBL_CODE: '001',
         TR_TYPE: 'P',
         ITM_SIGN: '+',
         ITM_PCS: 1,
@@ -345,7 +348,14 @@ export function stockRefreshSuite(T: string, OTHER: string): void {
       let [v] = await allVouchers('sales');
       expect(v!.status).toBe('differs');
       expect(v!.changed).toEqual([
-        { key: '3/1', col: 'ITM_NWT', stored: 2.5, expected: 1.9, kind: 'value' },
+        {
+          key: '3/1',
+          table: 'MAIN_STOCK',
+          col: 'ITM_NWT',
+          stored: 2.5,
+          expected: 1.9,
+          kind: 'value',
+        },
       ]);
 
       await exec(T, `DELETE FROM "MAIN_STOCK" WHERE tenant_id=$1 AND "SR_NO"=4`);
@@ -375,11 +385,18 @@ export function stockRefreshSuite(T: string, OTHER: string): void {
       await seedSale();
       await exec(T, `UPDATE "MAIN_STOCK" SET "ENTRY_TIME"=NULL WHERE tenant_id=$1 AND "SR_NO"=3`);
       let [v] = await allVouchers('sales');
-      // The desktop copies the voucher's time (Ac_Stock.cs:115); the web writers leave it empty.
+      // The desktop copies the voucher's time (Ac_Stock.cs:115); an empty cell is what the web writers stored before B131.
       expect(v).toMatchObject({ status: 'minor' });
       // MAIN_STOCK.ENTRY_TIME is a date column in the web (a deviation from the desktop's datetime), so the date is compared.
       expect(v!.changed).toEqual([
-        { key: '3/1', col: 'ENTRY_TIME', stored: null, expected: D, kind: 'entry-time' },
+        {
+          key: '3/1',
+          table: 'MAIN_STOCK',
+          col: 'ENTRY_TIME',
+          stored: null,
+          expected: D,
+          kind: 'entry-time',
+        },
       ]);
       await exec(
         T,
@@ -399,7 +416,14 @@ export function stockRefreshSuite(T: string, OTHER: string): void {
       let [v] = await allVouchers('sales');
       expect(v).toMatchObject({ status: 'minor' });
       expect(v!.changed).toEqual([
-        { key: '3/1', col: 'KR_LBR_AMT', stored: null, expected: 0, kind: 'blank' },
+        {
+          key: '3/1',
+          table: 'MAIN_STOCK',
+          col: 'KR_LBR_AMT',
+          stored: null,
+          expected: 0,
+          kind: 'blank',
+        },
       ]);
       // ... and 0 or blank where the line has no value, for a number and for a text.
       await exec(
@@ -409,11 +433,9 @@ export function stockRefreshSuite(T: string, OTHER: string): void {
       await exec(T, `UPDATE "SL_DETL" SET "OTH_AMT"=NULL, "DESIGN_NO"=NULL WHERE tenant_id=$1`);
       [v] = await allVouchers('sales');
       expect(v).toMatchObject({ status: 'minor' });
-      // KR_LBR_AMT is back to the desktop's 0, so only the two cells whose line has no value remain.
-      expect(v!.changed.map((c) => [c.col, c.kind]).sort()).toEqual([
-        ['DESIGN_NO', 'blank'],
-        ['OTH_AMT', 'blank'],
-      ]);
+      // KR_LBR_AMT is back to the desktop's 0, so only the cell whose line has no value remains: a NULL design number
+      // is blank after the desktop's rebuild (MS_UPDATE.cs:2830), as the stored row holds it.
+      expect(v!.changed.map((c) => [c.col, c.kind]).sort()).toEqual([['OTH_AMT', 'blank']]);
     });
 
     it('keeps a real difference a difference whatever else is empty', async () => {
@@ -464,13 +486,33 @@ export function stockRefreshSuite(T: string, OTHER: string): void {
       expect(v!.changed).toEqual([]);
     });
 
-    it('does not check the stock of a company of type P (Ac_Stock.cs:104): unverified, never a difference', async () => {
+    it('builds the sale of a company of type P its own way (Ac_Stock.cs:104-110)', async () => {
       await seedSale();
       await ins('CO_MAST', { CO_CODE: '01', CO_TYPE: 'P' });
-      await exec(T, `UPDATE "MAIN_STOCK" SET "ITM_NWT"=9 WHERE tenant_id=$1`);
+      await ins('ITEM_MAST', { CO_CODE: '01', IT_CODE: 'G', AC_ITEM: 'GA' });
+      // Sale_Stk of a type-P company: SR_NO 1, the line out as the item's account item with no tag (:107), and
+      // SR_NO 2, the old metal in, with no cost (:109). The rows stored are those of the general branch (SR_NO 3, 4).
       const [v] = await allVouchers('sales');
-      expect(v).toMatchObject({ status: 'unverified' });
-      expect(v!.reason).toContain('type P');
+      expect(v).toMatchObject({ status: 'differs', storedRows: 2, expectedRows: 2 });
+      expect(v!.onlyExpected.sort()).toEqual(['1/1', '2/1']);
+      expect(v!.onlyStored.sort()).toEqual(['3/1', '4/1']);
+      await exec(T, `DELETE FROM "MAIN_STOCK" WHERE tenant_id=$1`);
+      await ins(
+        'MAIN_STOCK',
+        stock('SL', '00001', {
+          ...saleRows()[0]!,
+          SR_NO: 1,
+          IT_CODE: 'GA',
+          TAG_NO: '',
+          VCH_SRNO: 0,
+          ITM_MRP: 0,
+          KR_COST: 0,
+          EMP_CODE: '',
+          ITM_LOT: '',
+        }),
+      );
+      await ins('MAIN_STOCK', stock('SL', '00001', { ...saleRows()[1]!, SR_NO: 2, KR_COST: 0 }));
+      expect((await allVouchers('sales'))[0]).toMatchObject({ status: 'match' });
       expect((await allVouchers('purchase')).length).toBe(0);
     });
 
@@ -559,7 +601,6 @@ export function stockRefreshSuite(T: string, OTHER: string): void {
       ['sales', 'SL_DETL', 'SL', {}],
       ['sales-return', 'SL_DETL_RTN', 'SR', { TAG_LBR_CODE: '' }],
       ['wholesale', 'RATE_CUT_ISU', 'WS', {}],
-      ['wholesale-return', 'RATE_CUT_REC', 'WR', { TAG_NO: 'N' }],
       ['sales-order', 'SL_ORD_DETL', 'SO', { TAG_STK_LESS: 'Y' }],
       ['order-cancel', 'BAR_CAN_DETL', 'OC', { ITM_SIGN: '+' }],
       ['purchase', 'PR_DETL', 'PU', {}],
@@ -592,8 +633,10 @@ export function stockRefreshSuite(T: string, OTHER: string): void {
           return (await buildAreaRowsTx(tx, a, scope, settings)).get(`${book}/00001`) ?? [];
         });
         expect(expected.length).toBe(rows.length);
-        for (const row of expected)
-          await ins('MAIN_STOCK', Object.fromEntries(STOCK_COLUMNS.map((c) => [c, row[c]])));
+        for (const row of expected) {
+          const table = row.__table as keyof typeof TARGET_COLUMNS;
+          await ins(table, Object.fromEntries(TARGET_COLUMNS[table].map((c) => [c, row[c]])));
+        }
         expect((await allVouchers(id))[0]!.status, id).toBe('match');
         await exec(
           T,
@@ -614,15 +657,17 @@ export function stockRefreshSuite(T: string, OTHER: string): void {
       expect(preview.applyAvailable).toBe(false);
       expect(preview.diffs).toEqual([{ table: 'MAIN_STOCK', insert: 0, update: 1, delete: 0 }]);
       expect(preview.samples.join('\n')).toContain(
-        'Sales SL/00001 does not match (1 row(s) changed (net weight))',
+        'Sales SL/00001 does not match (1 stock row(s) changed (net weight))',
       );
       expect((preview.detail as any).stock.areas).toHaveLength(STOCK_AREAS.length);
       // What the check does not read is part of every result.
       const coverage = (preview.detail as any).stock.coverage;
-      expect(coverage.builders).toEqual({ total: 74, checked: 13, notChecked: 61 });
-      expect(coverage.notChecked.length).toBeGreaterThan(50);
-      expect(coverage.preRefresh.length).toBeGreaterThan(5);
-      expect(preview.samples.join('\n')).toContain('not complete');
+      expect(coverage.builders).toEqual({ total: 74, checked: 24, notLite: 50 });
+      expect(coverage.notLite.length).toBe(53);
+      expect(coverage.corrections.groups.length).toBe(11);
+      expect(preview.samples[0]).toContain(
+        'for the vouchers the Lite edition makes (24 of its 74 steps)',
+      );
       expect(preview.blockedReason).toBe(
         'The stock check only reports differences. It does not change any stock row.',
       );

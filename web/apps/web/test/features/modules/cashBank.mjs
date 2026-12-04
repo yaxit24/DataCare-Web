@@ -20,8 +20,11 @@ import {
   recentRow,
   save,
 } from './cashBankSupport.mjs';
+import { zoomCases } from './cashBankZoom.mjs';
 import { bankEntryCases } from './cashBankBankEntry.mjs';
 import { bankDeleteCases } from './cashBankDelete.mjs';
+import { win2Cases } from './cashBankWin2.mjs';
+import { win2KeyCases } from './cashBankWin2Keys.mjs';
 
 /**
  * Feature: Transaction → Cash Received, Cash Payment, Bank Received and Bank Payment (desktop TR_CASH; web
@@ -83,6 +86,8 @@ export const cashBank = {
     'web/apps/web/lib/cashBankEntry.ts',
     'web/apps/api/src/modules/finance/finance.ts',
     'web/apps/web/test/features/modules/cashBank.mjs',
+    'web/apps/web/test/features/modules/cashBankWin2.mjs',
+    'web/apps/web/test/features/modules/cashBankWin2Keys.mjs',
   ],
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: {
@@ -437,12 +442,12 @@ export const cashBank = {
       async (ctx) => {
         const { page } = await ctx.session();
         const grid = [
-          { party: PARTIES.local.code, amount: '1250.50', kasar: '10.50', remark: 'E2E line one' },
+          { party: PARTIES.local.code, amount: '1250.50', kasar: '10.50', remark: 'E2E LINE ONE' },
           {
             party: PARTIES.interState.code,
             amount: '749.25',
             kasar: '0.25',
-            remark: 'E2E line two',
+            remark: 'E2E LINE TWO',
           },
         ];
         // Desktop formula, worked here and not read back from the screen: Format(Val(cell), "0.00") per cell
@@ -1184,8 +1189,8 @@ export const cashBank = {
             await page.getByLabel(`Line ${n} amount`, { exact: true }).fill(amount);
             await page.getByLabel(`Line ${n} remark`, { exact: true }).fill(remark);
           };
-          await fillLine(1, PARTIES.local.code, '600', 'first');
-          await fillLine(2, PARTIES.interState.code, '400', 'second');
+          await fillLine(1, PARTIES.local.code, '600', 'FIRST');
+          await fillLine(2, PARTIES.interState.code, '400', 'SECOND');
           const created = await save(page, 'Save Receipt');
           assert.equal(created.status(), 201, await created.text());
           const vchNo = String((await created.json()).vchNo).padStart(5, '0');
@@ -1214,13 +1219,13 @@ export const cashBank = {
           assert.equal(await page.getByLabel('Line 1 amount', { exact: true }).inputValue(), '600');
           assert.equal(
             await page.getByLabel('Line 2 remark', { exact: true }).inputValue(),
-            'second',
+            'SECOND',
           );
           // Edit: line 1 600 -> 650, drop line 2, add line 2 for the local party 125.
           await page.getByLabel('Line 1 amount', { exact: true }).fill('650');
           await page.getByRole('button', { name: '×' }).nth(1).click();
           await page.getByRole('button', { name: '+ Add line', exact: true }).click();
-          await fillLine(2, PARTIES.local.code, '125', 'third');
+          await fillLine(2, PARTIES.local.code, '125', 'THIRD');
           assert.equal(
             (await page.getByLabel('Total amount', { exact: true }).innerText()).trim(),
             '775.00',
@@ -1233,8 +1238,8 @@ export const cashBank = {
             vchNo,
           );
           assert.deepEqual(rows, [
-            { sr: 1, ac: PARTIES.local.code, amt: 650, remark: 'first' },
-            { sr: 2, ac: PARTIES.local.code, amt: 125, remark: 'third' },
+            { sr: 1, ac: PARTIES.local.code, amt: 650, remark: 'FIRST' },
+            { sr: 2, ac: PARTIES.local.code, amt: 125, remark: 'THIRD' },
           ]);
           const ledger = await legs(ctx, RECEIPT_BOOK, vchNo);
           assert.deepEqual(
@@ -1263,8 +1268,8 @@ export const cashBank = {
             vchNo,
           );
           assert.deepEqual(remarks, [
-            { sr: 1, ac: PARTIES.local.code, r: 'first' },
-            { sr: 2, ac: PARTIES.local.code, r: 'third' },
+            { sr: 1, ac: PARTIES.local.code, r: 'FIRST' },
+            { sr: 2, ac: PARTIES.local.code, r: 'THIRD' },
           ]);
           // B104: New clears the loaded grid (CLEAR_DATA, TR_CASH.cs:2605-2673); a save then refuses an empty grid.
           await loadReceipt(page, vchNo); // the edit above cleared the screen already
@@ -1303,17 +1308,17 @@ export const cashBank = {
         await page.getByRole('button', { name: `Update #${vchNo}`, exact: true }).waitFor();
         assert.equal(await page.getByText(/edit is not available/i).count(), 0, 'no false banner');
         await page.getByLabel('Amount', { exact: true }).fill('950');
-        await page.getByLabel('Narration', { exact: true }).fill('E2E narration');
+        await page.getByLabel('Narration', { exact: true }).fill('E2E NARRATION');
         const response = await save(page, `Update #${vchNo}`);
         assert.equal(response.status(), 200, await response.text());
         const [r] = await ctx.rows(
           `SELECT "REC_AMT"::float amt,"IT_DESC" remark FROM "CASH_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${PAYMENT_BOOK}' AND "VCH_NO"=$2`,
           vchNo,
         );
-        assert.deepEqual(r, { amt: 950, remark: 'E2E narration' });
+        assert.deepEqual(r, { amt: 950, remark: 'E2E NARRATION' });
         return {
           observation: `payment ${vchNo} updated to 950 with its narration`,
-          expected: { amt: 950, remark: 'E2E narration' },
+          expected: { amt: 950, remark: 'E2E NARRATION' },
           database: { row: r },
           downstream: { amount: r.amt },
         };
@@ -1351,14 +1356,14 @@ export const cashBank = {
             'clearing date': clr,
             amount: '1500',
             charges: '12.5',
-            remark: 'bank line 1',
+            remark: 'BANK LINE 1',
           });
           await page.getByLabel('Row chq ac name', { exact: true }).fill('E2E PAYEE ONE');
           await page.getByLabel('Row bank name', { exact: true }).fill('E2E BANK ONE');
           await fillLine(2, PARTIES.interState.code, {
             'chq no': '100202',
             amount: '2250.25',
-            remark: 'bank line 2',
+            remark: 'BANK LINE 2',
           });
           assert.equal(
             await page.getByLabel('Row chq ac name', { exact: true }).inputValue(),
@@ -1387,7 +1392,7 @@ export const cashBank = {
               kasar: 0,
               chq: '100201',
               clr,
-              remark: 'bank line 1',
+              remark: 'BANK LINE 1',
               cpn: 'E2E PAYEE ONE',
               bank: 'E2E BANK ONE',
             },
@@ -1399,7 +1404,7 @@ export const cashBank = {
               kasar: 0,
               chq: '100202',
               clr: voucherDate,
-              remark: 'bank line 2',
+              remark: 'BANK LINE 2',
               cpn: PARTIES.interState.name,
               bank: '',
             },
@@ -1476,7 +1481,10 @@ export const cashBank = {
         }
       },
     ),
+    ...zoomCases,
     ...bankEntryCases,
     ...bankDeleteCases,
+    ...win2Cases,
+    ...win2KeyCases,
   ],
 };

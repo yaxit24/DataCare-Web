@@ -13,6 +13,11 @@
       "source": "unified/src/csharp/DataCareNext/MS_RATE.cs:1867-1920 \u2014 BtnSave_Click has no refusal: it deletes the day's RATE_MAST rows and inserts only groups with a touch and a rate, so an all-zero grid saves nothing and is accepted. A new company now carries the installer's touch groups (MS_YEAR.cs:1555-1592), so the grid is no longer empty"
     },
     {
+      "key": "/masters/employees | empty-form-accepted | submit-empty-form | Save | ",
+      "mode": "probe",
+      "source": "unified/src/csharp/DataCareNext/MS_EMP.cs:1260-1271, 1487-1517 \u2014 CLEAR_DATA always puts the next code in the box and BtnSave_Click refuses only a blank code AND a blank name, so Save on the untouched form writes the employee with a blank name (the name box's own Enter text is separate, :1372-1389); the web does the same (B138)"
+    },
+    {
       "key": "/txn/reminders | no-feedback | submit-empty-form | Receivables (n) | ",
       "mode": "probe",
       "source": "The highlighted button is the Receivables tab with a count of 0 (web/apps/web/app/(app)/txn/reminders/page.tsx); there is nothing to list"

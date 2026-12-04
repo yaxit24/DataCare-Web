@@ -6,10 +6,10 @@ Order (D31, D32): every Lite menu works end to end like the desktop first, then 
 
 | Tier | Menus | With a feature module | Module with no open defect | Done |
 |---|---:|---:|---:|---:|
-| Lite (first, D32) | 49 | 43 | 42 | 0 |
+| Lite (first, D32) | 49 | 44 | 43 | 0 |
 | Basic (added by Basic) | 29 | 2 | 2 | 0 |
 | Standard (added by Standard) | 36 | 2 | 2 | 0 |
-| **Standard total** | **114** | **47** | **46** | **0** |
+| **Standard total** | **114** | **48** | **47** | **0** |
 
 ## Lite — 49 menus (first, D32)
 
@@ -20,8 +20,8 @@ Order (D31, D32): every Lite menu works end to end like the desktop first, then 
 | Company | Balance TrFr | `/company/balance-transfer` | PARTIAL | balance-transfer | module green | — |
 | Company | Books | `/masters/books` | PARTIAL | books | module green | — |
 | Company | User Create | `/admin/users` | PARTIAL | users-rights | module green | — |
-| Company | Data Refresh | `/utilities/data-refresh`, `/utilities/data-repair` | PARTIAL | data-refresh | module, 3 open | X27/P11-01 |
-| Company | Data Backup | `/backup` | CONTAINED | data-backup | module green | — |
+| Company | Data Refresh | `/utilities/data-refresh`, `/utilities/data-repair` | PARTIAL | data-refresh | module, 1 open | X27/P11-01 |
+| Company | Data Backup | `/backup` | PARTIAL | data-backup | module green | — |
 | ExtraTran | Approval Isu | `/txn/tour` | PARTIAL | approval-issue | module green | — |
 | ExtraTran | Approval Rtn | `/txn/tour-return` | PARTIAL | approval-return | module green | — |
 | ExtraTran | Fine Jv Entry | `/txn/fine-jv` | PARTIAL | fine-jv | module green | — |
@@ -50,7 +50,7 @@ Order (D31, D32): every Lite menu works end to end like the desktop first, then 
 | Report | Purchase Rpt | `/reports/purchase-report`, `/reports/purchase-register` | REPORT | purchase-report | module green | — |
 | Report | Approval Rpt | `/reports/approval-report` | REPORT | — | no module | — |
 | Report | Order Report | `/reports/order-report` | REPORT | — | no module | — |
-| Report | Cash Bank | `/reports/cash-book` | REPORT | — | no module | — |
+| Report | Cash Bank | `/reports/cash-book` | REPORT | cash-bank-report | module green | — |
 | Report | Gst Report | `/reports/gst-report` | REPORT | gst-report | module green | — |
 | Report | HuId Report | `/reports/huid` | REPORT | huid-report | module green | — |
 | Transaction | Purchase | `/txn/purchase` | PARTIAL | purchase-invoice | module green | — |

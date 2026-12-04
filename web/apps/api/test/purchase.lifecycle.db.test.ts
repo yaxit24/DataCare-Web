@@ -34,6 +34,8 @@ const BOOK = 'PUR';
  */
 const FOOTPRINT_PURCHASE: string[] = [
   'AC_DATA',
+  // The tags' header, rewritten with the voucher when its tag lines hold weight (TR_PURC.cs:13297-13329, WP-T1 B06).
+  'BAR_DATA',
   'BAR_DETL',
   'BAR_IDTL',
   'MAIN_STOCK',
@@ -212,12 +214,13 @@ databaseDescribe('database-backed purchase voucher lifecycle', () => {
       TENANT,
       CO,
     );
+    // A GST tax-invoice purchase book: Purc_GST writes TAX_DATA only for BOOK_TYPE 'T' (Ac_Tax.cs:111-132, WP-T1).
     await owner.$executeRawUnsafe(
       `INSERT INTO "BOOK_DATA"(
          tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","BOOK_SNAME","MAIN_BOOK",
-         "BOOK_INOUT","CUR_USE","BOOK_TBL_NAME","ITM_TYPE")
-       VALUES ($1,$2,$3,'PUR','Configured Purchase Book','CPB','PURCHASE','I','Y','PR_DATA','A'),
-              ($1,$2,$3,'SAL','Configured Sales Book','CSB','SALES','O','Y','SL_DATA','A')`,
+         "BOOK_INOUT","CUR_USE","BOOK_TBL_NAME","ITM_TYPE","BOOK_TYPE")
+       VALUES ($1,$2,$3,'PUR','Configured Purchase Book','CPB','PURCHASE','I','Y','PR_DATA','A','T'),
+              ($1,$2,$3,'SAL','Configured Sales Book','CSB','SALES','O','Y','SL_DATA','A',NULL)`,
       TENANT,
       CO,
       LC,
@@ -456,8 +459,8 @@ databaseDescribe('database-backed purchase voucher lifecycle', () => {
   it('posts a TAG PURCHASE book exactly like a PURCHASE book, and supports reopen and delete', async () => {
     await owner.$executeRawUnsafe(
       `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","BOOK_SNAME","MAIN_BOOK",
-         "BOOK_INOUT","CUR_USE","BOOK_TBL_NAME","ITM_TYPE")
-       VALUES ($1,$2,$3,'TPR','Tag Wise Purchase','CPB','TAG PURCHASE','I','Y','PR_DATA','A')`,
+         "BOOK_INOUT","CUR_USE","BOOK_TBL_NAME","ITM_TYPE","BOOK_TYPE")
+       VALUES ($1,$2,$3,'TPR','Tag Wise Purchase','CPB','TAG PURCHASE','I','Y','PR_DATA','A','T')`,
       TENANT,
       CO,
       LC,
@@ -485,12 +488,13 @@ databaseDescribe('database-backed purchase voucher lifecycle', () => {
         'ROJ_MEL_DATA',
       ]) {
         out[table] = (await owner.$queryRawUnsafe(
-          // WITH_STOCK differs by design: a TAG PURCHASE line stores 'N' (TR_PURC_HM.cs:8025, WP-28 D5).
+          // WITH_STOCK differs by design: a TAG PURCHASE line stores 'N' (TR_PURC_HM.cs:8025, WP-28 D5). The item has no
+          // PR_CODE, so NewTagNo gives it no number (TR_PURC_HM.cs:5826-5829) and it stays untagged.
           `SELECT to_jsonb(t) - ARRAY['row_id','CO_BOOK','VCH_NO','LEDR_KEY','HD_VCH_NO','VCH_TIME',
-                  'ENTRY_TIME','BOOK_NAME','MAIN_BOOK','WITH_STOCK'] AS r
+                  'ENTRY_TIME','BOOK_NAME','MAIN_BOOK','WITH_STOCK','TAG_NO','VCH_SRNO'] AS r
              FROM "${table}" t WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3
             ORDER BY to_jsonb(t) - ARRAY['row_id','CO_BOOK','VCH_NO','LEDR_KEY','HD_VCH_NO','VCH_TIME',
-                  'ENTRY_TIME','BOOK_NAME','MAIN_BOOK','WITH_STOCK']`,
+                  'ENTRY_TIME','BOOK_NAME','MAIN_BOOK','WITH_STOCK','TAG_NO','VCH_SRNO']`,
           TENANT,
           book,
           String(vchNo).padStart(5, '0'),
@@ -504,7 +508,7 @@ databaseDescribe('database-backed purchase voucher lifecycle', () => {
     expect(b).toEqual(a);
     await expect(getPurchase(runtime, tagScope, tagged.vchNo)).resolves.toMatchObject({
       acCode: 'SUPP',
-      lines: [{ itCode: 'LOOSE' }],
+      lines: [{ itCode: 'LOOSE', tagNo: '' }],
     });
     await deletePurchase(runtime, {
       scope: tagScope,

@@ -624,16 +624,31 @@ const shopDay = (instant = new Date()): string =>
       const fj = await zoom(fine, '00001');
       expect(fj.statusCode, fj.body).toBe(200);
       expect(fj.json()).toMatchObject({ path: '/txn/fine-jv', mainBook: 'FINE JV' });
-      // A family whose web screen cannot open a voucher yet (Bank Rec) and an unknown book open nothing.
+      // A Bank Rec row opens Bank Received: the receipt screen in bank mode (RP_LEDR.cs:10760 BANK REC -> TR_CASH, G110),
+      // after the Bank Received right (BOOK_DATA.MENU_NAME, :10636-10651).
       const bank = await bookOf('BANK REC');
       expect(bank).not.toBe('');
-      expect((await zoom(bank, '00001')).statusCode).toBe(404);
+      expect((await zoom(bank, '00001')).statusCode).toBe(403);
+      await grant('Transaction', 'Bank Received', 'Y');
+      const br = await zoom(bank, '00001');
+      expect(br.statusCode, br.body).toBe(200);
+      expect(br.json()).toMatchObject({
+        path: '/txn/receipt',
+        query: { mode: 'BANK' },
+        coBook: bank,
+        vchNo: '00001',
+        mainBook: 'BANK REC',
+      });
+      // A family whose web screen cannot open a voucher yet (Sales Order) and an unknown book open nothing.
+      const order = await bookOf('SALES ORDER');
+      expect(order).not.toBe('');
+      expect((await zoom(order, '00001')).statusCode).toBe(404);
       expect((await zoom('ZZZ', '00001')).statusCode).toBe(404);
       // The route validates its query.
       expect((await get('/reports/account-ledger/zoom?bookCode=SL')).statusCode).toBe(400);
     } finally {
       await exec(
-        `DELETE FROM "USER_SET" WHERE tenant_id=$1 AND "USER_NAME"=$2 AND "SUB_MENU" IN ('Sales Invoice','Fine Jv Entry')`,
+        `DELETE FROM "USER_SET" WHERE tenant_id=$1 AND "USER_NAME"=$2 AND "SUB_MENU" IN ('Sales Invoice','Fine Jv Entry','Bank Received')`,
         tenantId,
         LOGIN,
       );

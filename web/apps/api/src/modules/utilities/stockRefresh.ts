@@ -1,39 +1,46 @@
 import { createHash } from 'node:crypto';
-import { quoteIdent } from '../security/sql.js';
+import type { Tx } from '@datacare/db';
+import { queryBound, quoteIdent } from '../security/sql.js';
 import { tableColumnsTx } from '../shared/schemaCatalog.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import { diff, RepairError, type RepairScope, type RepairTableDiff } from './dataRepair.js';
+import { cellKind, type StockCellKind } from './stockRefreshCells.js';
+import { CORRECTED_TABLES, correctedSourceTx } from './stockRefreshCorrections.js';
 import { stockCoverage, type StockCoverage } from './stockRefreshCoverage.js';
+import { DERIVED_STATEMENTS, DM_COLUMNS, LOT_COLUMNS } from './stockRefreshDerivedSpecs.js';
 import {
   STOCK_AREAS,
   STOCK_COLUMNS,
   STOCK_STATEMENTS,
   type StatementTerms,
   type StockArea,
+  type StockJoin,
   type StockSettings,
   type StockStatement,
+  type StockTarget,
 } from './stockRefreshSpecs.js';
 
 /**
- * Data Refresh > Stock as a CHECK (WP-D3, G47). The desktop's Stock button (`MS_UPDATE.cs:2671-3047`) deletes MAIN_STOCK,
- * LOT_DETL, DM_DATA and DM_KR_DATA and rebuilds them through about 75 `Ac_Stock` builders. The web does not copy the
- * wipe. For each voucher family this reads the voucher's own stored source rows, runs the desktop's builder over them
- * (`stockRefreshSpecs.ts`, one read-only SELECT per `INSERT ... SELECT` of `Ac_Stock.cs`), and compares the rows the
- * builder would write with the MAIN_STOCK rows that are stored. Nothing is written and nothing can be applied yet
- * (decision D11: Apply per family only after the fixtures check clean and a replay of the real year shows no `differs`).
+ * Data Refresh > Stock as a CHECK (WP-D3, G47; finished for the Lite voucher types by WP-D3F, G109). The desktop's
+ * Stock button (`MS_UPDATE.cs:2671-3047`) corrects fields of the voucher lines, deletes MAIN_STOCK, LOT_DETL, DM_DATA
+ * and DM_KR_DATA, and rebuilds them through 74 `Ac_Stock` builders. The web does not copy the wipe. For each voucher
+ * family this reads the voucher's own lines as the desktop would read them after its corrections
+ * (`stockRefreshCorrections.ts`), runs the desktop's builders over them (`stockRefreshSpecs.ts`,
+ * `stockRefreshDerivedSpecs.ts`: one read-only SELECT per `INSERT ... SELECT` of `Ac_Stock.cs`), and compares the rows
+ * the builders would write with the stock, design-movement and lot rows that are stored. Nothing is written and nothing
+ * can be applied yet (decision D11: Apply per family only after the fixtures check clean and a replay of the real year
+ * shows no `differs`).
  *
- * "Never guess": a voucher the builders cannot settle is reported `unverified`, never as a difference. That is the case
- * for a company of type P (the web has no such sale, `Ac_Stock.cs:104`) and for a year with no opening date, which two
- * builders read (`MOp_dt`).
- *
- * PARTIAL, and it says so: the check reads 13 of the desktop's 74 builders and applies none of the corrections the button
- * makes to the source rows first (`stockRefreshCoverage.ts`). Every result carries that coverage, so a result with no
- * difference is never reported as a clean refresh. Nothing is compared away silently either: a cell that differs only
- * because one side is empty and the other is 0 or '' is `minor`, and a different entry time is `minor`, never a match.
+ * Every builder of a voucher type the Lite edition makes is read; the builders of the other voucher types are named on
+ * every result as not checked (`stockRefreshCoverage.ts`), so a result with no difference is a clean check of the
+ * Lite vouchers only. "Never guess": a voucher the builders cannot settle is `unverified`, never a difference: a year
+ * with no opening date (two builders read it), a line the desktop corrects in a way its own values do not settle, and
+ * an opening carried from the previous year, for which the web keeps no stock rows (a recorded adaptation). Nothing is compared away silently either: a cell that differs only because one
+ * side is empty and the other is 0 or '' is `minor`, and a different entry time is `minor`, never a match.
  */
 
 /**
- * `minor`: the stock rows hold the same figures and differ only in cells the desktop would fill (an empty cell where it
+ * `minor`: the rows hold the same figures and differ only in cells the desktop would fill (an empty cell where it
  * writes 0 or blank) or in the entry time. Never reported as a match: a desktop Stock Refresh would rewrite those rows.
  */
 export const STOCK_STATUSES = [
@@ -46,14 +53,12 @@ export const STOCK_STATUSES = [
 ] as const;
 export type StockVoucherStatus = (typeof STOCK_STATUSES)[number];
 
-/**
- * `value`: the figure or text is different. `blank`: one side is empty, the other 0 or ''. `entry-time`: the entry time
- * (the desktop copies the voucher's time, `Ac_Stock.cs:115`; the web writers leave it empty, plan B131).
- */
-export type StockCellKind = 'value' | 'blank' | 'entry-time';
+export type { StockCellKind } from './stockRefreshCells.js';
 
 export interface StockRowChange {
   key: string;
+  /** The table of the row; MAIN_STOCK keys are `SR_NO/ISR_NO`, the others start with the table name. */
+  table: StockTarget;
   col: string;
   stored: unknown;
   expected: unknown;
@@ -65,8 +70,11 @@ export interface StockVoucherCheck {
   vchNo: string;
   vchDate: string | null;
   status: StockVoucherStatus;
+  /** Why, in the operator's words. */
   reason?: string;
-  /** Row keys (`SR_NO/ISR_NO`) stored but not built, built but not stored, and the columns that differ. */
+  /** The desktop lines behind the reason, for the maintainer (not shown on the screen). */
+  desktop?: string[];
+  /** Row keys stored but not built, built but not stored, and the columns that differ. */
   onlyStored: string[];
   onlyExpected: string[];
   changed: StockRowChange[];
@@ -83,18 +91,32 @@ export interface StockAreaCheck {
   title: string;
   summary: StockSummary;
   vouchers: StockVoucherCheck[];
-  /** MAIN_STOCK rows a rebuild would add, change and remove, in the vouchers that differ or are missing. */
+  /** Rows a rebuild would add, change and remove, by table, in the vouchers that differ or are missing. */
   diffs: RepairTableDiff[];
   fingerprint: string;
 }
+
+/** The tables the check compares, and the INSERT column list of each. */
+export const STOCK_TARGETS: readonly StockTarget[] = ['MAIN_STOCK', 'DM_DATA', 'LOT_DETL'];
+export const TARGET_COLUMNS: Readonly<Record<StockTarget, readonly string[]>> = {
+  MAIN_STOCK: STOCK_COLUMNS,
+  DM_DATA: DM_COLUMNS,
+  LOT_DETL: LOT_COLUMNS,
+};
+/** Every statement the check runs: MAIN_STOCK, then the lot and design-movement builders. */
+export const CHECK_STATEMENTS: readonly StockStatement[] = [
+  ...STOCK_STATEMENTS,
+  ...DERIVED_STATEMENTS,
+];
+const targetOf = (s: StockStatement): StockTarget => s.target ?? 'MAIN_STOCK';
 
 const sha = (value: unknown): string =>
   createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const text = (value: unknown): string => (value == null ? '' : String(value));
 
-/** `A.COL` becomes `A."COL"` for the statement aliases (A source, B book, C second book or BAR_DATA, Y year). */
+/** `A.COL` becomes `A."COL"` for the statement aliases (A source, B book, C and D joined, Y year). */
 const quoteColumns = (sql: string): string =>
-  sql.replace(/\b([ABCY])\.([A-Z][A-Z0-9_]*)\b/g, '$1."$2"');
+  sql.replace(/\b([ABCDY])\.([A-Z][A-Z0-9_]*)\b/g, '$1."$2"');
 
 /** Split a SELECT list at its top-level commas (quotes and brackets respected). */
 export function splitSelectList(list: string): string[] {
@@ -121,7 +143,7 @@ export function splitSelectList(list: string): string[] {
 
 /** The area's statements that apply under the company's settings. */
 export function statementsOf(area: string, settings: StockSettings): StockStatement[] {
-  return STOCK_STATEMENTS.filter((s) => s.area === area && (!s.when || s.when(settings)));
+  return CHECK_STATEMENTS.filter((s) => s.area === area && (!s.when || s.when(settings)));
 }
 
 export function termsOf(settings: StockSettings): StatementTerms {
@@ -133,24 +155,28 @@ export function termsOf(settings: StockSettings): StatementTerms {
   };
 }
 
-const columnTypes: { types?: Map<string, string> } = {};
-async function stockColumnTypesTx(tx: any): Promise<Map<string, string>> {
-  if (columnTypes.types) return columnTypes.types;
-  const rows: Array<{ name: string; type: string }> = await tx.$queryRawUnsafe(
+const columnTypes = new Map<string, Map<string, string>>();
+async function columnTypesTx(tx: Tx, table: StockTarget): Promise<Map<string, string>> {
+  const known = columnTypes.get(table);
+  if (known) return known;
+  const rows = await queryBound<{ name: string; type: string }>(
+    tx,
     `SELECT a.attname AS name, format_type(a.atttypid, a.atttypmod) AS type
-       FROM pg_attribute a WHERE a.attrelid='"MAIN_STOCK"'::regclass AND a.attnum>0 AND NOT a.attisdropped`,
+       FROM pg_attribute a WHERE a.attrelid=$1::regclass AND a.attnum>0 AND NOT a.attisdropped`,
+    [quoteIdent(table)],
   );
-  columnTypes.types = new Map(rows.map((row) => [row.name, row.type]));
-  return columnTypes.types;
+  const types = new Map(rows.map((row) => [row.name, row.type]));
+  columnTypes.set(table, types);
+  return types;
 }
 
 /** The company's settings the desktop builders branch on, with the desktop's own blank defaults. */
 export async function stockSettingsTx(
-  tx: any,
+  tx: Tx,
   scope: { tenantId: string; coCode: string },
 ): Promise<StockSettings> {
   const one = async (sql: string): Promise<Record<string, unknown>> =>
-    (await tx.$queryRawUnsafe(sql, scope.tenantId, scope.coCode))[0] ?? {};
+    (await queryBound<Record<string, unknown>>(tx, sql, [scope.tenantId, scope.coCode]))[0] ?? {};
   const view = await one(
     `SELECT upper(btrim(coalesce("STOCK_RPT_TYPE",''))) AS v FROM "CO_SET"
       WHERE tenant_id=$1 AND "CO_CODE"=$2 ORDER BY row_id LIMIT 1`,
@@ -159,11 +185,11 @@ export async function stockSettingsTx(
     `SELECT upper(btrim(coalesce("SL_TAG_WT_DIFF",''))) AS diff, upper(btrim(coalesce("OLD_GOLD_TYPE",''))) AS gold
        FROM "CO_SET_NEW" WHERE tenant_id=$1 AND "CO_CODE"=$2 LIMIT 1`,
   );
-  const types: Array<{ t: string }> = await tx.$queryRawUnsafe(
+  const types = await queryBound<{ t: string }>(
+    tx,
     `SELECT DISTINCT upper(btrim(coalesce("CO_TYPE"::text,''))) AS t FROM "CO_MAST"
       WHERE tenant_id=$1 AND "CO_CODE"=$2`,
-    scope.tenantId,
-    scope.coCode,
+    [scope.tenantId, scope.coCode],
   );
   return {
     // The installed default is OLD (Ac_Image.cs:7333); only NEW posts the tag's own weights.
@@ -196,7 +222,7 @@ export function completeStockScope(scope: RepairScope): CompleteScope {
 }
 
 /** The only tables a statement may read: the source tables of the specs, quoted by the shared identifier helper. */
-const SOURCE_TABLES: ReadonlySet<string> = new Set(STOCK_STATEMENTS.map((s) => s.table));
+const SOURCE_TABLES: ReadonlySet<string> = new Set(CHECK_STATEMENTS.map((s) => s.table));
 function sourceTable(table: string): string {
   if (!SOURCE_TABLES.has(table)) throw new Error(`${table} is not a stock source table`);
   return quoteIdent(table);
@@ -204,40 +230,98 @@ function sourceTable(table: string): string {
 
 const BOOK_JOIN = `LEFT JOIN "BOOK_DATA" B ON B.tenant_id=A.tenant_id AND B."CO_CODE"=A."CO_CODE"
   AND B."LC_CODE"=A."LC_CODE" AND B."CO_BOOK"=A."CO_BOOK"`;
-const JOINS = {
-  orderBook: `LEFT JOIN "BOOK_DATA" C ON C.tenant_id=A.tenant_id AND C."CO_CODE"=A."CO_CODE"
-  AND C."LC_CODE"=A."LC_CODE" AND C."CO_BOOK"=A."ORD_DBCD"`,
-  barData: `JOIN "BAR_DATA" C ON C.tenant_id=A.tenant_id AND C."CO_CODE"=A."CO_CODE" AND C."LC_CODE"=A."LC_CODE"
-  AND C."CO_YEAR"=A."CO_YEAR" AND C."CO_BOOK"=A."CO_BOOK" AND C."VCH_NO"=A."VCH_NO"`,
-} as const;
+/** The desktop joins a voucher's header and lines on the whole voucher key. */
+const sameVoucher = (alias: string) =>
+  `${alias}.tenant_id=A.tenant_id AND ${alias}."CO_CODE"=A."CO_CODE" AND ${alias}."LC_CODE"=A."LC_CODE"
+  AND ${alias}."CO_YEAR"=A."CO_YEAR" AND ${alias}."CO_BOOK"=A."CO_BOOK" AND ${alias}."VCH_NO"=A."VCH_NO"`;
+/** The detail line D of a stone line A: the same voucher and D.OLD_SRNO = A.SR_NO (Ac_Stock.cs:743, :801, ...). */
+const DETAIL_TABLE: Partial<Record<StockJoin, string>> = {
+  detailBar: 'BAR_DETL',
+  detailSl: 'SL_DETL',
+  detailRateCutIsu: 'RATE_CUT_ISU',
+  detailRateCutRec: 'RATE_CUT_REC',
+  detailBarCan: 'BAR_CAN_DETL',
+  detailApr: 'APR_DETL',
+};
+const HEADER_TABLE: Partial<Record<StockJoin, string>> = {
+  headerPr: 'PR_DATA',
+  headerBar: 'BAR_DATA',
+  headerBarCan: 'BAR_CAN_DATA',
+};
+async function joinSqlTx(tx: Tx, join: StockJoin, settings: StockSettings): Promise<string> {
+  const detail = DETAIL_TABLE[join];
+  if (detail)
+    return `JOIN ${await correctedSourceTx(tx, detail, settings)} D ON ${sameVoucher('D')} AND D."OLD_SRNO"=A."SR_NO"`;
+  const header = HEADER_TABLE[join];
+  if (header) return `LEFT JOIN ${quoteIdent(header)} C ON ${sameVoucher('C')}`;
+  switch (join) {
+    case 'orderBook':
+      return `LEFT JOIN "BOOK_DATA" C ON C.tenant_id=A.tenant_id AND C."CO_CODE"=A."CO_CODE"
+  AND C."LC_CODE"=A."LC_CODE" AND C."CO_BOOK"=A."ORD_DBCD"`;
+    case 'barData':
+      return `JOIN "BAR_DATA" C ON ${sameVoucher('C')}`;
+    case 'item':
+      return `LEFT JOIN "ITEM_MAST" C ON C.tenant_id=A.tenant_id AND C."CO_CODE"=A."CO_CODE" AND C."IT_CODE"=A."IT_CODE"`;
+    case 'party':
+      return `LEFT JOIN "AC_MAST" D ON D.tenant_id=C.tenant_id AND D."CO_CODE"=C."CO_CODE" AND D."AC_CODE"=C."AC_CODE"`;
+    default:
+      throw new Error(`unknown stock join ${join}`);
+  }
+}
 /** The year's opening date (the desktop's MOp_dt); YEAR_MAST keeps it as text, read as the other writers do. */
 const YEAR_JOIN = `LEFT JOIN (SELECT tenant_id,"CO_CODE","CO_YEAR",
     min(CASE WHEN left(btrim("OP_DATE"::text),10) ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' THEN left(btrim("OP_DATE"::text),10)::date END) AS "OP_DATE"
     FROM "YEAR_MAST" GROUP BY tenant_id,"CO_CODE","CO_YEAR") Y ON Y.tenant_id=A.tenant_id
   AND Y."CO_CODE"=A."CO_CODE" AND Y."CO_YEAR"=A."CO_YEAR"`;
+/** An opening Balance TrFr carried from the closed year: the web posts no stock for it (desktop-adaptations.md). */
+const NOT_CARRIED = `A."CARRIED_FROM" IS NULL`;
 
-/** The read-only SELECT of one desktop statement: its rows as MAIN_STOCK would store them, as JSON. */
+/** The read-only SELECT of one desktop statement: its rows as the target table would store them, as JSON. */
 export async function statementSqlTx(
-  tx: any,
+  tx: Tx,
   statement: StockStatement,
   settings: StockSettings,
 ): Promise<{ sql: string; params: unknown[] }> {
-  const types = await stockColumnTypesTx(tx);
+  const target = targetOf(statement);
+  const columns = statement.columns ?? TARGET_COLUMNS[target];
+  const types = await columnTypesTx(tx, target);
   const list =
     typeof statement.select === 'function' ? statement.select(termsOf(settings)) : statement.select;
   const expressions = splitSelectList(list);
-  if (expressions.length !== STOCK_COLUMNS.length)
+  if (expressions.length !== columns.length)
     throw new Error(
-      `${statement.area}/${statement.id}: ${expressions.length} expressions, expected 49`,
+      `${statement.area}/${statement.id}: ${expressions.length} expressions, expected ${columns.length}`,
     );
+  const valueOf = (col: string, expression: string): string => {
+    let sql = quoteColumns(expression);
+    // MS_UPDATE.cs:2829-2830: after the rebuild the desktop blanks a NULL size and design number of every stock row,
+    // and :3047 gives a stock row with no table code the table '001'.
+    if (target === 'MAIN_STOCK' && (col === 'ITM_SIZE' || col === 'DESIGN_NO'))
+      sql = `coalesce((${sql})::text,'')`;
+    if (target === 'MAIN_STOCK' && col === 'TBL_CODE')
+      sql = `CASE WHEN rtrim((${sql})::text) <> '' THEN (${sql})::text ELSE '001' END`;
+    return `CAST((${sql}) AS ${types.get(col) ?? 'text'})`;
+  };
   const chunks: string[] = [];
-  for (let i = 0; i < STOCK_COLUMNS.length; i += 25) {
-    const pairs = STOCK_COLUMNS.slice(i, i + 25).map(
-      (col, j) =>
-        `'${col}', CAST((${quoteColumns(expressions[i + j]!)}) AS ${types.get(col) ?? 'text'})`,
-    );
+  for (let i = 0; i < columns.length; i += 25) {
+    const pairs = columns
+      .slice(i, i + 25)
+      .map((col, j) => `'${col}', ${valueOf(col, expressions[i + j]!)}`);
     chunks.push(`jsonb_build_object(${pairs.join(', ')})`);
   }
+  // Why the desktop's correction of a line this row is built from is not settled (stockRefreshCorrections.ts).
+  const detail = (statement.joins ?? []).map((j) => DETAIL_TABLE[j]).find(Boolean);
+  const doubts = [
+    CORRECTED_TABLES.includes(statement.table) ? `A."__unsure"` : '',
+    detail && CORRECTED_TABLES.includes(detail) ? `D."__unsure"` : '',
+    statement.unsure
+      ? `CASE WHEN ${quoteColumns(statement.unsure.when)} THEN '${statement.unsure.lines.replace(/'/g, '')}' END`
+      : '',
+  ].filter(Boolean);
+  const doubt = doubts.length ? `concat_ws(' ',${doubts.join(',')})` : `''`;
+  chunks.push(
+    `jsonb_build_object('__table','${target}','__unsure',${statement.groupBy ? `string_agg(DISTINCT nullif(${doubt},''),' ')` : doubt})`,
+  );
   // $1..$4 are tenant, company, location and year; each statement value after them is bound, never spliced in.
   const params: unknown[] = [];
   const bind = (value: unknown, cast: string): string => {
@@ -252,14 +336,14 @@ export async function statementSqlTx(
     if (statement.inout)
       where.push(`upper(btrim(coalesce(B."BOOK_INOUT",'')))=${bind(statement.inout, 'text')}`);
   }
+  if (statement.table === 'ITM_OPBL') where.push(NOT_CARRIED);
   for (const condition of statement.where ?? []) where.push(`(${quoteColumns(condition)})`);
-  const joins = [
-    statement.books ? BOOK_JOIN : '',
-    ...(statement.joins ?? []).map((name) => JOINS[name]),
-    statement.year ? YEAR_JOIN : '',
-  ].filter(Boolean);
+  sourceTable(statement.table);
+  const joins = [statement.books ? BOOK_JOIN : ''];
+  for (const join of statement.joins ?? []) joins.push(await joinSqlTx(tx, join, settings));
+  if (statement.year) joins.push(YEAR_JOIN);
   return {
-    sql: `SELECT ${chunks.join(' || ')} AS r FROM ${sourceTable(statement.table)} A ${joins.join(' ')}
+    sql: `SELECT ${chunks.join(' || ')} AS r FROM ${await correctedSourceTx(tx, statement.table, settings)} A ${joins.filter(Boolean).join(' ')}
       WHERE ${where.join(' AND ')}${statement.groupBy ? ` GROUP BY ${quoteColumns(statement.groupBy)}` : ''}`,
     params,
   };
@@ -267,44 +351,21 @@ export async function statementSqlTx(
 
 type Row = Record<string, unknown>;
 const voucherKey = (row: Row): string => `${text(row.CO_BOOK).trim()}/${text(row.VCH_NO).trim()}`;
-const rowKey = (row: Row): string => `${Number(row.SR_NO ?? 0)}/${Number(row.ISR_NO ?? 0)}`;
-
-/** A text column that holds a number (the desktop converts the sum to text): compared as a number. */
-const NUMERIC_TEXT = new Set(['ITM_DISC']);
-
-/** Empty as the desktop's defaults are: no value, a blank text, a zero (or a number-text that is zero). */
-function emptyLike(col: string, value: unknown): boolean {
-  if (value == null || value === 0) return true;
-  if (typeof value !== 'string') return false;
-  return value.trim() === '' || (NUMERIC_TEXT.has(col) && Number(value) === 0);
-}
-
-/** The same figure or text, comparing the way the desktop's own columns compare (trailing blanks of a text are not a value). */
-function sameFigure(col: string, have: unknown, want: unknown): boolean {
-  if (have == null && want == null) return true;
-  if (have == null || want == null) return false;
-  if (NUMERIC_TEXT.has(col)) {
-    const a = Number(have);
-    const b = Number(want);
-    if (Number.isFinite(a) && Number.isFinite(b)) return a === b;
+const tableOf = (row: Row): StockTarget => (row.__table as StockTarget) ?? 'MAIN_STOCK';
+/** MAIN_STOCK rows keep the key they always had (`SR_NO/ISR_NO`); the other tables' keys name the table. */
+function rowKey(row: Row): string {
+  const n = (col: string) => Number(row[col] ?? 0);
+  switch (tableOf(row)) {
+    case 'DM_DATA':
+      return `DM_DATA ${n('MAIN_SRNO')}/${n('SR_NO')}/${n('ISR_NO')}`;
+    case 'LOT_DETL':
+      return `LOT_DETL ${n('SR_NO')}`;
+    default:
+      return `${n('SR_NO')}/${n('ISR_NO')}`;
   }
-  if (typeof have === 'string' && typeof want === 'string') return have.trim() === want.trim();
-  if (typeof have === 'number' || typeof want === 'number') return Number(have) === Number(want);
-  return JSON.stringify(have) === JSON.stringify(want);
 }
 
-/**
- * How one cell of a stored stock row compares with the cell the desktop would write. Nothing is equal that is not the
- * same: an empty cell against 0 or '' is `blank` (the desktop would fill it), and ENTRY_TIME is compared like any other
- * column (it differs by `entry-time`, never ignored). A stored 5 against an expected 6 is `value`.
- */
-export function cellKind(col: string, have: unknown, want: unknown): 'same' | StockCellKind {
-  if (sameFigure(col, have, want)) return 'same';
-  if (emptyLike(col, have) && emptyLike(col, want)) return 'blank';
-  return col === 'ENTRY_TIME' ? 'entry-time' : 'value';
-}
-
-/** Rows keyed by `SR_NO/ISR_NO`; a repeated key gets `#2`, `#3` so no row hides behind another. */
+/** Rows keyed by table and key; a repeated key gets `#2`, `#3` so no row hides behind another. */
 function keyed(rows: Row[]): Map<string, Row> {
   const sorted = [...rows].sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
   const out = new Map<string, Row>();
@@ -317,6 +378,9 @@ function keyed(rows: Row[]): Map<string, Row> {
   return out;
 }
 
+/** The columns a built row carries (those of its statement's INSERT), in the table's desktop column order. */
+const columnsOf = (row: Row): string[] => TARGET_COLUMNS[tableOf(row)].filter((c) => c in row);
+
 function compareRows(stored: Row[], expected: Row[]) {
   const s = keyed(stored);
   const e = keyed(expected);
@@ -326,18 +390,31 @@ function compareRows(stored: Row[], expected: Row[]) {
   for (const [key, want] of e) {
     const have = s.get(key);
     if (!have) continue;
-    for (const col of STOCK_COLUMNS) {
+    // Only the columns the desktop's INSERT writes: a column it leaves out keeps the table's default.
+    for (const col of columnsOf(want)) {
       const kind = cellKind(col, have[col] ?? null, want[col] ?? null);
       if (kind !== 'same')
-        changed.push({ key, col, stored: have[col] ?? null, expected: want[col] ?? null, kind });
+        changed.push({
+          key,
+          table: tableOf(want),
+          col,
+          stored: have[col] ?? null,
+          expected: want[col] ?? null,
+          kind,
+        });
     }
   }
   return { onlyStored, onlyExpected, changed };
 }
 
-/** What the stock check stores on a row: every desktop column, as the database holds it. */
-const comparable = (row: Row): Row =>
-  Object.fromEntries(STOCK_COLUMNS.map((c) => [c, row[c] ?? null]));
+/** What the check keeps of a stored row: every desktop column of its table, as the database holds it. */
+const comparable = (table: StockTarget, row: Row): Row => ({
+  __table: table,
+  ...Object.fromEntries(TARGET_COLUMNS[table].map((c) => [c, row[c] ?? null])),
+});
+/** A built row, as the statement wrote it, without the reasons it carries. */
+const builtRow = (row: Row): Row =>
+  Object.fromEntries(Object.entries(row).filter(([k]) => k !== '__unsure'));
 
 const emptySummary = (): StockSummary => ({
   match: 0,
@@ -349,25 +426,28 @@ const emptySummary = (): StockSummary => ({
   total: 0,
 });
 
-/** Why the area cannot be settled from the stored rows, or null. */
+/** Why the area cannot be settled from the stored rows (plain words, then the desktop lines), or null. */
 export function unverifiedReason(
   area: StockArea,
-  settings: StockSettings,
+  _settings: StockSettings,
   yearOpens: boolean,
-): string | null {
-  if (area.id === 'sales' && settings.companyTypes.includes('P'))
-    return 'This company is of type P. The desktop posts the stock of its sales differently (Ac_Stock.cs:104), and the web has no such sale, so these vouchers are not checked.';
-  if (STOCK_STATEMENTS.some((s) => s.area === area.id && s.year) && !yearOpens)
-    return 'The year has no opening date, which the stock builders of this area read (MOp_dt), so these vouchers are not checked.';
+): { reason: string; desktop: string[] } | null {
+  if (CHECK_STATEMENTS.some((s) => s.area === area.id && s.year) && !yearOpens)
+    return {
+      reason:
+        'The year has no opening date, which the stock of this area is built from, so these vouchers are not checked.',
+      desktop: ['MOp_dt: Ac_Stock.cs:16, :69, :93, :737'],
+    };
   return null;
 }
 
 /**
- * The MAIN_STOCK rows the desktop's builders would write for the area's vouchers, from the stored source rows, by
- * voucher (`CO_BOOK/VCH_NO`). Reads only. This is what an Apply would insert; the check compares it with what is stored.
+ * The rows the desktop's builders would write for the area's vouchers, from the lines as the desktop reads them after
+ * its corrections, by voucher (`CO_BOOK/VCH_NO`). Each row names its table (`__table`) and the desktop lines of any
+ * correction that does not settle it (`__unsure`). Reads only. This is what an Apply would insert.
  */
 export async function buildAreaRowsTx(
-  tx: any,
+  tx: Tx,
   area: StockArea,
   scope: CompleteScope,
   settings: StockSettings,
@@ -376,27 +456,33 @@ export async function buildAreaRowsTx(
   const base = [scope.tenantId, scope.coCode, scope.lcCode, scope.coYear];
   for (const statement of statementsOf(area.id, settings)) {
     const { sql, params } = await statementSqlTx(tx, statement, settings);
-    const rows: Array<{ r: Row }> = await tx.$queryRawUnsafe(sql, ...base, ...params);
+    const rows = await queryBound<{ r: Row }>(tx, sql, [...base, ...params]);
     for (const { r } of rows) {
       const key = voucherKey(r);
       const list = built.get(key) ?? [];
-      list.push(comparable(r));
+      list.push(r);
       built.set(key, list);
     }
   }
   return built;
 }
 
-/** Check one area: every voucher's built rows against its stored MAIN_STOCK rows. */
+/** The plain-words reason of a voucher whose lines the desktop corrects in a way their values do not settle. */
+const UNSETTLED =
+  'The desktop first corrects lines of this voucher from other lines of the same tag, or renumbers a tag serial, so its stock is not checked.';
+const CARRIED =
+  'This opening was carried from the previous year. The web keeps no stock rows for it (its stock continues from the closed year), so it is not compared.';
+
+/** Check one area: every voucher's built rows against its stored stock, design-movement and lot rows. */
 export async function checkStockAreaTx(
-  tx: any,
+  tx: Tx,
   area: StockArea,
   scope: CompleteScope,
   settings: StockSettings,
   yearOpens: boolean,
 ): Promise<StockAreaCheck> {
   const expected = new Map<string, Row[]>();
-  const sourceVouchers = new Map<string, string | null>();
+  const sourceVouchers = new Map<string, { date: string | null; carried: boolean }>();
   const base = [scope.tenantId, scope.coCode, scope.lcCode, scope.coYear];
   const bookIds = (alias: string) =>
     area.books
@@ -405,40 +491,61 @@ export async function checkStockAreaTx(
             AND upper(btrim(coalesce(b."MAIN_BOOK",''))) = ANY($5::text[]))`
       : `true`;
   const bookParams = area.books ? [...base, [...area.books]] : base;
-  // The stock rows of an area are those of its books, or (the item opening) those with its fixed book name.
-  const storedParams = area.books ? bookParams : [...base, area.bookName ?? ''];
 
-  const reason = unverifiedReason(area, settings, yearOpens);
-  if (!reason)
+  const unsettled = unverifiedReason(area, settings, yearOpens);
+  if (!unsettled)
     for (const [key, rows] of await buildAreaRowsTx(tx, area, scope, settings))
       expected.set(key, rows);
   // Every voucher that has rows in a source table of the area.
   for (const table of new Set(
-    STOCK_STATEMENTS.filter((s) => s.area === area.id).map((s) => s.table),
+    CHECK_STATEMENTS.filter((s) => s.area === area.id).map((s) => s.table),
   )) {
     // A table without VCH_DATE (the item opening) has no voucher date to show.
-    const dated = (await tableColumnsTx(tx, table)).has('VCH_DATE');
-    const rows: Array<{ b: string; v: string; d: string | null }> = await tx.$queryRawUnsafe(
-      `SELECT btrim(A."CO_BOOK") AS b, btrim(A."VCH_NO") AS v, ${dated ? 'min(A."VCH_DATE")::text' : 'NULL::text'} AS d FROM ${sourceTable(table)} A
-        WHERE A.tenant_id=$1 AND A."CO_CODE"=$2 AND A."LC_CODE"=$3 AND A."CO_YEAR"=$4 AND ${bookIds('A')}
-        GROUP BY 1,2`,
-      ...bookParams,
+    const columns = await tableColumnsTx(tx, table);
+    const dated = columns.has('VCH_DATE');
+    const carried = columns.has('CARRIED_FROM')
+      ? `bool_and(A."CARRIED_FROM" IS NOT NULL)`
+      : 'false';
+    const rows = await queryBound<{ b: string; v: string; d: string | null; c: boolean }>(
+      tx,
+      `SELECT btrim(A."CO_BOOK") AS b, btrim(A."VCH_NO") AS v, ${dated ? 'min(A."VCH_DATE")::text' : 'NULL::text'} AS d,
+                ${carried} AS c
+           FROM ${sourceTable(table)} A
+          WHERE A.tenant_id=$1 AND A."CO_CODE"=$2 AND A."LC_CODE"=$3 AND A."CO_YEAR"=$4 AND ${bookIds('A')}
+          GROUP BY 1,2`,
+      bookParams,
     );
-    for (const row of rows) sourceVouchers.set(`${row.b}/${row.v}`, row.d);
+    for (const row of rows) {
+      const key = `${row.b}/${row.v}`;
+      const known = sourceVouchers.get(key);
+      sourceVouchers.set(key, {
+        date: known?.date ?? row.d,
+        carried: (known ? known.carried : true) && row.c,
+      });
+    }
   }
-  const storedWhere = area.books ? bookIds('t') : `t."BOOK_NAME"=$5::text`;
-  const storedRows: Array<{ r: Row }> = await tx.$queryRawUnsafe(
-    `SELECT to_jsonb(t) AS r FROM "MAIN_STOCK" t
-      WHERE t.tenant_id=$1 AND t."CO_CODE"=$2 AND t."LC_CODE"=$3 AND t."CO_YEAR"=$4 AND ${storedWhere}
-      ORDER BY t."CO_BOOK", t."VCH_NO", t."SR_NO", t."ISR_NO", t.row_id`,
-    ...storedParams,
-  );
+  // The stored rows of the area in every table the desktop rebuilds: its books, or (the item opening) its book name.
   const stored = new Map<string, Row[]>();
-  for (const { r } of storedRows) {
-    const key = voucherKey(r);
-    const list = stored.get(key) ?? [];
-    list.push(comparable(r));
-    stored.set(key, list);
+  for (const table of STOCK_TARGETS) {
+    const ownName = area.bookNames?.[table];
+    if (!area.books && !ownName) continue;
+    // Book '000' holds Item Opening's rows next to the tags of Tag Opening: an opening row is the item opening's alone.
+    const opening = OPENING_NAMES[table];
+    const storedWhere = area.books
+      ? `${bookIds('t')}${opening ? ` AND coalesce(t."BOOK_NAME",'')<>'${opening}'` : ''}`
+      : `t."BOOK_NAME"=$5::text`;
+    const rows = await queryBound<{ r: Row }>(
+      tx,
+      `SELECT to_jsonb(t) AS r FROM ${quoteIdent(table)} t
+        WHERE t.tenant_id=$1 AND t."CO_CODE"=$2 AND t."LC_CODE"=$3 AND t."CO_YEAR"=$4 AND ${storedWhere}`,
+      area.books ? bookParams : [...base, ownName],
+    );
+    for (const { r } of rows) {
+      const key = voucherKey(r);
+      const list = stored.get(key) ?? [];
+      list.push(comparable(table, r));
+      stored.set(key, list);
+    }
   }
 
   const keys = [
@@ -448,9 +555,10 @@ export async function checkStockAreaTx(
   for (const key of keys) {
     const [coBook = '', vchNo = ''] = key.split('/');
     const have = stored.get(key) ?? [];
-    const want = expected.get(key) ?? [];
-    const vchDate =
-      sourceVouchers.get(key) ?? (text(have[0]?.VCH_DATE ?? want[0]?.VCH_DATE) || null);
+    const built = expected.get(key) ?? [];
+    const want = built.map(builtRow);
+    const source = sourceVouchers.get(key);
+    const vchDate = source?.date ?? (text(have[0]?.VCH_DATE ?? want[0]?.VCH_DATE) || null);
     const common = {
       coBook,
       vchNo,
@@ -460,11 +568,22 @@ export async function checkStockAreaTx(
       storedHash: sha(have),
       expectedHash: sha(want),
     };
-    if (reason) {
+    const doubts = [
+      ...new Set(built.flatMap((r) => text(r.__unsure).split(/\s+/).filter(Boolean))),
+    ];
+    const notChecked = unsettled
+      ? unsettled
+      : source?.carried && !built.length
+        ? { reason: CARRIED, desktop: ['desktop-adaptations.md: New-year opening stock'] }
+        : doubts.length
+          ? { reason: UNSETTLED, desktop: doubts }
+          : null;
+    if (notChecked) {
       vouchers.push({
         ...common,
         status: 'unverified',
-        reason,
+        reason: notChecked.reason,
+        desktop: notChecked.desktop,
         onlyStored: [],
         onlyExpected: [],
         changed: [],
@@ -472,7 +591,7 @@ export async function checkStockAreaTx(
       continue;
     }
     const found = compareRows(have, want);
-    const orphan = have.length > 0 && !sourceVouchers.has(key);
+    const orphan = have.length > 0 && !source;
     // A different row set or a different value is a difference; empty cells and the entry time alone are `minor`.
     const real =
       found.onlyStored.length +
@@ -496,32 +615,49 @@ export async function checkStockAreaTx(
     summary[v.status]++;
     summary.total++;
   }
-  const counts = diff('MAIN_STOCK', {});
-  for (const v of vouchers.filter((x) => ['differs', 'missing', 'minor'].includes(x.status))) {
-    counts.insert += v.onlyExpected.length;
-    counts.delete += v.onlyStored.length;
-    counts.update += new Set(v.changed.map((c) => c.key)).size;
-  }
   return {
     area: area.id,
     title: area.title,
     summary,
     vouchers,
-    diffs: counts.insert + counts.update + counts.delete ? [counts] : [],
+    diffs: tableDiffs(vouchers),
     fingerprint: sha(
       vouchers.map((v) => [v.coBook, v.vchNo, v.status, v.storedHash, v.expectedHash]),
     ),
   };
 }
 
+/** The item opening's own book name in each table, which no other area's rows carry (Ac_Stock.cs:16, :737). */
+const OPENING_NAMES: Partial<Record<StockTarget, string>> = {
+  MAIN_STOCK: 'ITM OPBL',
+  DM_DATA: 'ITOBL',
+};
+
+export const keyTable = (key: string): StockTarget =>
+  key.startsWith('DM_DATA ') ? 'DM_DATA' : key.startsWith('LOT_DETL ') ? 'LOT_DETL' : 'MAIN_STOCK';
+
+/** The rows a rebuild of the vouchers that differ (or miss rows, or differ in empty cells) would add, change and remove. */
+function tableDiffs(vouchers: StockVoucherCheck[]): RepairTableDiff[] {
+  const out: RepairTableDiff[] = [];
+  for (const table of STOCK_TARGETS) {
+    const counts = diff(table, {});
+    for (const v of vouchers.filter((x) => ['differs', 'missing', 'minor'].includes(x.status))) {
+      counts.insert += v.onlyExpected.filter((k) => keyTable(k) === table).length;
+      counts.delete += v.onlyStored.filter((k) => keyTable(k) === table).length;
+      counts.update += new Set(v.changed.filter((c) => c.table === table).map((c) => c.key)).size;
+    }
+    if (counts.insert + counts.update + counts.delete) out.push(counts);
+  }
+  return out;
+}
+
 /** The year's opening date exists, which two builders read. */
-async function yearOpensTx(tx: any, scope: CompleteScope): Promise<boolean> {
-  const rows: Array<{ d: string | null }> = await tx.$queryRawUnsafe(
+async function yearOpensTx(tx: Tx, scope: CompleteScope): Promise<boolean> {
+  const rows = await queryBound<{ d: string | null }>(
+    tx,
     `SELECT min(left(btrim("OP_DATE"::text),10)) FILTER (WHERE left(btrim("OP_DATE"::text),10) ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$') AS d
        FROM "YEAR_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "CO_YEAR"=$3`,
-    scope.tenantId,
-    scope.coCode,
-    scope.coYear,
+    [scope.tenantId, scope.coCode, scope.coYear],
   );
   return Boolean(rows[0]?.d);
 }
@@ -530,28 +666,30 @@ export interface StockCheck {
   areas: StockAreaCheck[];
   diffs: RepairTableDiff[];
   fingerprint: string;
-  /** What the check does not read: every result says so, so a result with no difference is not a clean refresh. */
+  /** What the check covers and what it leaves out, on every result. */
   coverage: StockCoverage;
 }
 
 /** Every area of the session's company, location and year. */
-export async function checkStockTx(tx: any, repairScope: RepairScope): Promise<StockCheck> {
+export async function checkStockTx(tx: Tx, repairScope: RepairScope): Promise<StockCheck> {
   const scope = completeStockScope(repairScope);
   const settings = await stockSettingsTx(tx, scope);
   const yearOpens = await yearOpensTx(tx, scope);
   const areas: StockAreaCheck[] = [];
   for (const area of STOCK_AREAS)
     areas.push(await checkStockAreaTx(tx, area, scope, settings, yearOpens));
-  const total = diff('MAIN_STOCK', {});
+  const totals = new Map<string, RepairTableDiff>();
   for (const a of areas)
     for (const d of a.diffs) {
+      const total = totals.get(d.table) ?? diff(d.table, {});
       total.insert += d.insert;
       total.update += d.update;
       total.delete += d.delete;
+      totals.set(d.table, total);
     }
   return {
     areas,
-    diffs: total.insert + total.update + total.delete ? [total] : [],
+    diffs: STOCK_TARGETS.flatMap((t) => (totals.has(t) ? [totals.get(t)!] : [])),
     fingerprint: sha(areas.map((a) => [a.area, a.fingerprint])),
     coverage: stockCoverage(),
   };
@@ -586,61 +724,6 @@ export function stockPageOf(
   };
 }
 
-/** What the operator calls the columns a stock row can differ in. */
-const COLUMN_LABEL: Readonly<Record<string, string>> = {
-  ITM_PCS: 'pieces',
-  ITM_GWT: 'gross weight',
-  ITM_NWT: 'net weight',
-  ITM_TOUCH: 'touch',
-  ITM_WEST: 'wastage',
-  ITM_FINE: 'fine',
-  ITM_RATE: 'rate',
-  ITM_AMT: 'amount',
-  NET_AMT: 'net amount',
-  LBR_AMT: 'labour',
-  OTH_AMT: 'other amount',
-  TAG_NO: 'tag',
-  VCH_SRNO: 'tag serial',
-  IT_CODE: 'item',
-  AC_CODE: 'party',
-  ITM_SIGN: 'in or out',
-  TR_TYPE: 'movement type',
-  VCH_DATE: 'date',
-  ENTRY_TIME: 'entry time',
-  KR_NWT: 'karigar net weight',
-  KR_FINE: 'karigar fine',
-  KR_COST: 'cost',
-  DATA_TYPE: 'data type',
-};
-const columnLabel = (col: string): string =>
-  COLUMN_LABEL[col] ?? col.toLowerCase().replace(/_/g, ' ');
-
-const VERDICT: Readonly<Record<StockVoucherStatus, string>> = {
-  match: 'matches',
-  minor: 'differs only in empty cells or the entry time',
-  differs: 'does not match',
-  missing: 'has no stock rows',
-  orphan: 'has stock rows but no voucher',
-  unverified: 'was not checked',
-};
-
-/** A line of the preview for one voucher, in the operator's words. */
-export function stockSampleOf(area: StockAreaCheck, v: StockVoucherCheck): string {
-  const distinct = (changes: StockRowChange[]) =>
-    [...new Set(changes.map((c) => c.col))].map(columnLabel);
-  const values = v.changed.filter((c) => c.kind === 'value');
-  const soft = v.changed.filter((c) => c.kind !== 'value');
-  const parts = [
-    v.onlyExpected.length ? `${v.onlyExpected.length} stock row(s) missing` : '',
-    v.onlyStored.length ? `${v.onlyStored.length} extra stock row(s)` : '',
-    values.length
-      ? `${new Set(values.map((c) => c.key)).size} row(s) changed (${distinct(values).join(', ')})`
-      : '',
-    soft.length ? `empty or entry time: ${distinct(soft).join(', ')}` : '',
-  ].filter(Boolean);
-  return `${area.title} ${v.coBook}/${v.vchNo} ${VERDICT[v.status]}${parts.length ? ` (${parts.join('; ')})` : ''}${v.reason ? ` - ${v.reason}` : ''}`;
-}
-
 /** Read-only check of one area for the screen's paged list (not audited: the preview showed the same data). */
 export async function stockCheck(
   prisma: any,
@@ -650,7 +733,7 @@ export async function stockCheck(
 ): Promise<StockAreaPage> {
   const area = STOCK_AREAS.find((a) => a.id === areaId);
   if (!area) throw new RepairError('unknown-operation', `unknown stock area: ${areaId}`);
-  return withTxBudget(prisma, repairScope.tenantId, 'heavy', async (tx: any) => {
+  return withTxBudget(prisma, repairScope.tenantId, 'heavy', async (tx: Tx) => {
     const scope = completeStockScope(repairScope);
     const settings = await stockSettingsTx(tx, scope);
     const check = await checkStockAreaTx(tx, area, scope, settings, await yearOpensTx(tx, scope));

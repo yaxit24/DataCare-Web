@@ -150,6 +150,7 @@ export default function ContraPage() {
     value: voucherLookup,
     open: (vchNo) => loadContra(vchNo),
     fresh: resetForm,
+    zoom: setCoBook, // the Ledger Report's zoom: RP_LEDR.cs:10781, TR_CONTRA.cs:3113-3120
   });
 
   // F1 (TR_CONTRA.BtnF1_Click, TR_CONTRA.cs:3135): the book's vouchers, one line per voucher, account and description.

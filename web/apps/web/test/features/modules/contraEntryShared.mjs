@@ -258,9 +258,11 @@ export async function enterTo(page, expected) {
 /** Type an account code into the Account box that holds the focus and wait for its list entry; the caller presses Enter. */
 export async function typeAccount(page, row, code) {
   await page.keyboard.type(code);
-  await label(page, `Account row ${row}`)
-    .locator('xpath=..')
-    .getByText(code, { exact: true })
-    .first()
-    .waitFor();
+  const picker = label(page, `Account row ${row}`).locator('xpath=..');
+  await picker.getByText(code, { exact: true }).first().waitFor();
+  // The list holds every account that contains the text and the exact code is not always its first row (B140: 'CASH'
+  // lists 00045 first). The list no longer opens before the typing (U200), so Enter would take its first row: the
+  // cursor goes down to the exact row first, as the operator who reads the list does.
+  const codes = (await picker.locator('b').allInnerTexts()).map((t) => t.trim());
+  for (let i = 0; i < codes.indexOf(code); i++) await page.keyboard.press('ArrowDown');
 }

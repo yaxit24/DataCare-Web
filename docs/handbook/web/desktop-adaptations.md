@@ -12,7 +12,7 @@ web version that suits a shared server; features no Lite business can reach are 
 | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Wh Sales interest fine                                                          | `PnlAcInt` (Month Int%, IntDay, IntFine) shows only when `CO_SET_NEW.OS_FINE_INT='Y'` (`TR_WH_SALE.cs:11871-11875`, `MS_OPNCOMP.cs:985,1119-1121`)                                                                                                                                                                                   | Not built. The setting stays `SCHEMA_ONLY`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | No desktop screen writes `OS_FINE_INT`; only the vendor can turn it on in the database                                                                                                                                                                                                                                                 |
 | Wh Sales silver cut                                                             | `chkSilverCut` and `PnlSilverCut` show only when `MsMfgType='B'` (`TR_WH_SALE.cs:11842-11845`), set for one registration serial (`MS_OPNCOMP.cs:48527-48533`)                                                                                                                                                                        | Not built                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | A single-customer build option, not part of Lite                                                                                                                                                                                                                                                                                       |
-| Data Refresh                                                                    | About 190 wipe-and-rebuild routines (`MS_UPDATE.cs`); Stock first corrects 56 fields of the source rows, then deletes MAIN_STOCK, LOT_DETL, DM_DATA and DM_KR_DATA and rebuilds them through 74 builders (`:2671-3047`); Old Field is an upgrade script of 1,768 statements that ends the program (`:9412-32332`, `:16362`); no undo | Check and repair: Account per voucher family; **Stock is a partial check of MAIN_STOCK by area (13 of the 74 builders, none of the corrections), writes nothing, and names on every result what it does not check**; **Old Field sorts its statements and reports that 424 of them are not checked against the data; it changes and records nothing**; an applied Account, Approval Adj or Field Update run can be **undone**, within the session's own location and year; every screen text is plain wording                                                                                                                                                          | A shared server must not wipe live postings; Stock Apply follows only after every builder and correction is covered and a replay of the real year is clean (D11, plan G109); Old Field makes no claim that the web needs none of its statements until they are checked against the data (G109); see [data-refresh.md](data-refresh.md) |
+| Data Refresh                                                                    | About 190 wipe-and-rebuild routines (`MS_UPDATE.cs`); Stock first corrects the voucher lines with 51 `UPDATE`s (`:2695-2898`), then deletes MAIN_STOCK, LOT_DETL, DM_DATA and DM_KR_DATA, rebuilds them through 74 builders and corrects the rebuilt rows with six more (`:2671-3047`); Old Field is an upgrade script of 1,768 statements that ends the program (`:9412-32332`, `:16362`); no undo | Check and repair: Account per voucher family; **Stock is a check, area by area, of every voucher type the Lite edition makes (MAIN_STOCK, DM_DATA and LOT_DETL; 27 of the 74 builders, after the desktop's corrections), writes nothing, and names the 47 builders of other voucher types as not checked**; **Old Field checks its 427 data statements against the session company's data and lists those that would change records; it changes and records nothing**; an applied Account, Approval Adj or Field Update run can be **undone**, within the session's own location and year; every screen text is plain wording | A shared server must not wipe live postings; Stock Apply follows only after a replay of the real year is clean (D11, plan G109); the rows below explain the corrections, the carried openings and Old Field; see [data-refresh.md](data-refresh.md) |
 | Company credential panels                                                       | F1 or a double-click on the Company name opens `GroupBox1` (e-invoice GST portal and ASP logins) or, for UAE, `pnlUae` (client id and secret) (`MS_COMPANY.cs:6502-6521,7411-7421`)                                                                                                                                                  | Not shown; F1 on the name does nothing                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | The panels hold integration credentials, not company identity, and the web keeps them off the screen (`web/apps/web/app/(app)/masters/companies/page.tsx` header)                                                                                                                                                                      |
 | Company reset                                                                   | Ctrl+R shows "Reset Compnay" for six licences only (`MS_COMPANY.cs:6477-6480`); ticked and saved it sets `CO_MAST.RTGS_TYPE='Y'` (`:6116,6162`) and the next login clears the company (`Module_Schm.cs:60-230`, `MS_LOGIN.cs:581-593`)                                                                                               | Immediate clear of the company's data in one transaction, keeping the company; every web administrator; second confirmation; deleted rows archived                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | A shared server cannot leave a wipe pending until someone signs in, and the web has no operator backup step; see [Company reset](#company-reset)                                                                                                                                                                                       |
 | Data Backup                                                                     | Local file backup, and a Restore button that is never shown (`UT_BKP.cs:859`, `:1216-1248`, `:1253-1273`)                                                                                                                                                                                                                            | JSON snapshot download with the desktop's file name; an administrator restores that file after a check and a typed confirmation, one company at a time; the server also backs up continuously                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | A hosted service has no local disk to back up, and a restore replaces a shared server's company data; see [Data Backup restore](#data-backup-restore) and [data-backup.md](data-backup.md)                                                                                                                                             |
@@ -33,12 +33,21 @@ web version that suits a shared server; features no Lite business can reach are 
 | Year Create session                                                             | After a year is created the desktop says "Now ReOpen Sofware..." and the program must be restarted (`MS_YEAR.cs:1361-1397`)                                                                                                                                                                                                          | The message stays and a "Switch to <year>" button moves the session into the new year, with the same call as the shell's year box                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | Restarting is an offline-program mechanic (Q11 default, U19)                                                                                                                                                                                                                                                                           |
 | Year Create dates                                                               | The form opens with the financial year that contains today and its dates (`MS_YEAR.cs:993-1055`), keeps them when another year code is typed and saves the two boxes as they are (`MS_YEAR.cs:1195-1198`)                                                                                                                            | The server works the opening values out (`GET /years/defaults`): today is the shop's day in the business time zone, not the browser's, and the Start Month box follows the company's own `ALTER_YEAR` setting, known before it has a year row. The dates follow a typed year code until a date is typed, and a year of that code and start month shows its stored dates (`DISPLAY_DATA`, `MS_YEAR.cs:899-915`, also when the form opens, `:1051-1053`)                                                                                                                                                                                                                 | The desktop reads its own PC's clock; a browser or server in another zone near 1 April would open the wrong financial year, and a company with no year row cannot show its alternate-year setting through its years. Typing only the next year code would otherwise save it with this year's dates (U124)                              |
 | New-year opening stock                                                          | The new year's database holds its opening stock as MAIN_STOCK rows dated the day before it opens: `ITOBL` rows from the Item Stock carry (`Ac_Stock.cs:11-17`) and `TAGOP` rows from the Tag Stock carry (`Ac_Stock.cs:22-29`, `BtmSchm.cs:2349-2362`)                                                                               | The carry posts no MAIN_STOCK row. The Stock Report builds the same rows for its year from the year's carried ITM_OPBL rows and the tags still in stock at the closing date (`web/apps/api/src/modules/shared/carriedStock.ts`); the next year's Item Stock carry reads the same rows                                                                                                                                                                                                                                                                                                                                                                                  | The web keeps every year in one database and its other stock readers (on-hand, Tag Stock) sum every year, so posted opening rows would count twice (Q9). Tags are implicit in the web (Q1, Q8), so a new year lists its open tags in the Stock Report whether or not Tag Stock was pressed (B125)                                      |
-| Wh Sales approval and quotation books                                           | The save bills approval lines only on book `'018'` (`TR_WH_SALE.cs:13343`); the "Q" help reads book `'434'` (`:17440`); the quotation's `RATE_CUT_DATA`, `RATE_CUT_ISU` and `SL_IDTL` rows are deleted after the sale's transaction commits (`:13359-13365`)                                                                         | Approval lines of any `APR ISU` book and quotations of any `WH QUOT` book; the quotation is deleted inside the sale's transaction, `RATE_CUT_REC` included; an approval-imported tag must still be open and belong to the bill's party                                                                                                                                                                                                                                                                                                                                                                                                                                 | Web companies number their books themselves (`seedCompany.ts`: `TUR`, `WHQ`); one transaction leaves no orphan rows and no half-consumed quotation (WP-T4: G11, G13)                                                                                                                                                                   |
-| Wh Sales order and approval links on bookings                                   | `TR_WH_SALE` never touches `BUL_DATA`                                                                                                                                                                                                                                                                                                | The web's booking draw-down on the same engine skips lines whose `ISU_*` names a `SALES ORDER` or `APR ISU` book                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Those lines name an order or an approval, not a booking (WP-T4: B05, G11)                                                                                                                                                                                                                                                              |
-| Ledger Report voucher zoom                                                      | A double click on a Detail or Voucher Summary row opens the entry form of about 55 book families (`RP_LEDR.cs:10667-11100`)                                                                                                                                                                                                          | Seven families open (Sales, Sales Return, Purchase, Purchase Return, Purchase HM, Fine Jv, Tag Transfer); the others open nothing, with no message, until their screen reads the voucher address                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | A screen that cannot open a voucher by number would open an empty form (WP-R1: G51, G110)                                                                                                                                                                                                                                              |
+| Wh Sales approval and quotation books | The save bills approval lines (`APR_DETL.ISU_REC = 'Y'`) and the delete gives them back only for `APR_DETL.CO_BOOK = '018'` (`TR_WH_SALE.cs:13343`, `:13573`), the template's one Approval Issue book, though the IsuNo help lists every `MAIN_BOOK = 'APR ISU'` book (`:16224`); the "Q" help reads `CO_BOOK = '434'`, its one Wh Quotation book (`:17436-17441`); the quotation's `RATE_CUT_DATA`, `RATE_CUT_ISU` and `SL_IDTL` rows are deleted after the sale's transaction commits (`:13359-13365`). The Rate Cut menu opens the same form (`MDI_FORM.cs:8113-8116`); Tour Sales runs statements of its own (`TR_TOUR_SALE.cs:11242-11249`, `:11381-11390`) | The one book of each is the company's, resolved in `BOOK_DATA` as the Gold / Silver URD purchase book resolves the desktop's 043 / 044 (`web/apps/api/src/modules/purchase/urdBook.ts`): the desktop's own number when the company has that book of the class (`APR ISU`, `WH QUOT`), else the company's first book of the class (`resolveStandardBookTx`). Only that Approval Issue book's lines are billed on save and given back on delete; a second Approval Issue book's are not (as the desktop: its approval can still be imported, and its lines stay open to be billed again). The "Q" help lists that one Wh Quotation book's vouchers, the import takes and the sale deletes only those; a second Wh Quotation book's quotation, and a Wh Sales or Rate Cut voucher, is neither listed, imported nor consumed. The quotation is deleted inside the sale's transaction, `RATE_CUT_REC` included; an approval-imported tag must still be open and belong to the bill's party. Wh Sales and Rate Cut run the order and approval statements, Tour Sales its own ("Tour Sales employee issue"); the quotation document and the bullion sale run none | Web companies number their books themselves (`seedCompany.ts`: `TUR`, `WHQ`) and the engineering standards forbid literal book codes ([standards §4](engineering-standards.md)): a literal `'018'` would stop billing approvals, and `'434'` listing quotations, in every web-provisioned company. One transaction leaves no orphan rows and no half-consumed quotation (WP-T4: G11, G13). A bill billed an approval in the Tour Sale and its delete marked the tags out on approval (WP-T4F: B129) |
+| Wh Sales Party and Party Name Enter | `tAcCode_KeyDown` sends the cursor to the party name for the walk-in account `00045` only, otherwise to the grid, row 1, TagNo (`TR_WH_SALE.cs:14683-14703`; `TR_TOUR_SALE.cs:12362`). Enter in Party Name asks "Creat New Addres ?": Yes opens the address panel (`PanelAdd`), No goes to the grid (`:15802-15833`) | Which account is the walk-in comes from the account lookup (`isWalkIn`, `web/apps/api/src/modules/masters/walkInParty.ts`): `00045`, or `WALKIN`, the account a provisioned company holds the role under (`seedCompany.ts`, `dataImportLite.ts`), so a typed code and a code taken from the list behave alike and the screen holds no account code. Enter in Party Name goes straight to TagNo of issue line 1; the question is not asked: Address 1-3, City and Mobile are always on the form | The web has no hidden address panel to open, and a web company's counter party is not numbered 00045 (U221) |
+| Tour Sales employee issue | Save sets `BAR_DETL.EMP_ISU = 'N'` on every tag of the voucher; the delete sets `EMP_ISU = 'Y'` and `APP_TRFR = 'N'` on every tag (`TR_TOUR_SALE.cs:11248`, `:11387-11389`), though the form also sells tags straight from stock (`:8754`, `:8758`) | `EMP_ISU` is written for the tags whose line names an employee-issue line only; an edit gives back only the lines it removes (the tags it keeps are not flagged); `APP_TRFR` is written by a delete only | A stock tag flagged `EMP_ISU = 'Y'` leaves every stock list (`EMP_ISU <> 'Y'`) and the Tour Sale's employee lines could not be re-issued after an edit (WP-T4F: B129) |
+| Wh Sales order link location | The statements that deliver and undeliver an order line join `SL_ORD_DETL` on company, voucher, year, book and line, with no location (`TR_WH_SALE.cs:13341`, `:13571`; Tour Sales the same, `TR_TOUR_SALE.cs:11242`) | The join also names the bill's location | Orders are numbered per location (the order help lists the bill's own, `:10295`): a same-number order of another location would be flagged too (WP-T4F: B129) |
+| Wh Sales and Tour Sales edit link flags | The edit's save runs the save statements only (`TR_WH_SALE.cs:12935-13345`); a grid row deleted in the edit gives its source back at once and marks its tag `APR_ISU 'Y'`, `APP_TRFR 'R'` (`:10230-10236`; Tour Sales `EMP_ISU 'Y'`, `TR_TOUR_SALE.cs:8519-8527`) | The voucher is rewritten, so the delete statements run for the old rows (without `APP_TRFR`) and the save statements for the new: an unchanged save changes nothing, a removed row's source is open again and its tag flagged as above; `APP_TRFR 'R'` on a removed row is not written | The web posts the whole voucher, not row deletes; nothing reads `APP_TRFR` (WP-T4F: B129) |
+| Wh Sales order and approval links on bookings                                   | `TR_WH_SALE` never touches `BUL_DATA`                                                                                                                                                                                                                                                                                                | The web's booking draw-down on the same engine skips lines whose `ISU_*` names a `SALES ORDER`, `APR ISU` or (Tour Sales) `EMP ISU` book                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Those lines name an order, an approval or an employee issue, not a booking (WP-T4: B05, G11; WP-T4F: B129)                                                                                                                                                                                                                                                              |
+| Ledger Report voucher zoom                                                      | A double click on a Detail or Voucher Summary row opens the entry form of about 55 book families (`RP_LEDR.cs:10667-11100`)                                                                                                                                                                                                          | Fifteen families open (Sales, Sales Return, Purchase, Purchase Return, Purchase HM, Fine Jv, Tag Transfer; since WP-S2 Cash Rec, Cash Pay, Bank Rec, Bank Pay, Contra, Wh Sales, Rate Cut, Order Cancel), and the web company's own Receipt and Payment books open as Cash Rec and Cash Pay; the others open nothing, with no message, until their screen reads the voucher address                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | A screen that cannot open a voucher by number would open an empty form (WP-R1: G51, G110; WP-S2: G110)                                                                                                                                                                                                                                              |
 | Tag Stock Location box                                                          | `tLcCode` shows when `MsLcBoxShow` is set: edition E, several locations, signed in at the head office (`RP_TAG.cs:3311`, `MS_OPNCOMP.cs:1417-1428`)                                                                                                                                                                                  | Never shown; the report is of the session location                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | Lite and Basic never set it; the old box leaked the code `scope-mismatch` when a code was typed (WP-R1: U128)                                                                                                                                                                                                                          |
 | Data Refresh: builder side effects                                              | Before re-posting, the builders normalise source rows company-wide: `UPDATE SL_DATA SET RATE_UNFIX='N' WHERE RATE_UNFIX IS NULL` (Sales_Ledr `Ac_Ledr.cs:63`, SaleReturn_Ledr `:1323`), the same on `PR_DATA` (Purc_Ledr `:376`, Purc_Rtn_Ledr `:483`) and `UPDATE PR_DETL SET WITH_STOCK='Y' WHERE WITH_STOCK IS NULL` (`:484`)     | Not run. The Account check writes only AC_DATA, ROJ_MEL_DATA and TAX_DATA; it reads a NULL `RATE_UNFIX` as 'N' and never reads `WITH_STOCK`, so the derived postings are the ones the desktop would post after its update (tested in the family suites)                                                                                                                                                                                                                                                                                                                                                                                                                | A check-and-repair must not rewrite voucher source rows, and these updates are unscoped (every company and year)                                                                                                                                                                                                                       |
 | Data Refresh: Sales Return GST register on books 099/199 and interstate returns | Sales_Rtn_GST skips books `099` and `199` on the IGST, hallmark and discount rows only (`Ac_Tax.cs:183`, `:185`, `:187`) and writes the CGST/SGST rows for every book (`:191-199`); its IGST row takes `TOT_AMT` from the sale-side columns (`:183`)                                                                                 | The Sales Return check lists a taxed return on book 099/199, an interstate taxed return and any discounted return as `unverified`, never repaired                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | The web return writer posts neither rule (B43), so such a voucher's register cannot be checked without guessing which one is right; the sale family follows Sales_GST's 099/199 rule (`saleRefresh.ts` `writesRegister`)                                                                                                               |
+| Data Refresh: Stock corrections                                                 | The Stock button writes its corrections to the voucher lines (`UPDATE`s, `MS_UPDATE.cs:2695-2898`) and to the rebuilt stock rows (`:2826-3047`) before and after it rebuilds | The check makes the 21 that set a stock value to the lines as it reads them and to the rows it builds, in memory, never in the database, and only within the session's tenant and company. A correction whose result the line alone does not settle (a tag sharing its tag and serial with another, a serial of 0 the desktop renumbers, a lot whose product it refills, approvals while tagged tour returns exist) makes the voucher `unverified` with its desktop lines. The edition-only (`:2732-2742`, `:2826`) and registration-only (`:2817`, `:2840`, `:2841`, `:2883`) corrections are not made | A check writes nothing; on a shared server a correction must not reach another company or tenant; guessing an unsettled result could hide a difference (WP-D3F, G109; [data-refresh.md](data-refresh.md)) |
+| Data Refresh: carried openings in the Stock check                               | `Itm_Opbl_Stk` builds stock rows for every ITM_OPBL line of the year (`Ac_Stock.cs:11-18`), those carried from the previous year included | The check leaves out Item Opening lines carried by Balance TrFr (`ITM_OPBL.CARRIED_FROM`); a voucher of carried lines only is `unverified` | The web posts no stock rows for carried openings (row "New-year opening stock"), so they would show as rows missing on purpose (WP-D3F, G109) |
+| Data Refresh: Old Field                                                         | `btnFildUpdate2_Click` runs 1,768 upgrade statements on the database with no preview, transaction or row count, then ends the program (`MS_UPDATE.cs:9412-32332`, `:16362`) | Never run. The 427 statements that change or add business records are read against the session company's data as counting queries (values bound, names quoted, each under its own savepoint), and the preview lists by table how many records each kind of statement would change; the statement at `:23431` is not valid T-SQL (a missing comma) and is reported as such; there is no Apply | The web's migrations and seeds own its structure, and a script that ends the program cannot run on a shared server; the owner default of G109 is that web rows may not hold the empty values the script fills, so any that do are shown for review (WP-D3F) |
+| Cash Bank report                                                                | The form opens on account `00001`, refills its grid whenever it is activated again, writes "Total :" into the grid's last row and prints AcLedger.RPT from its own queries (`RP_CASH_BANK.cs:3117-3132,3315-3336,3541-3585`)                                                                                                         | The company's cash account when it has no `00001`, a refill on each committed box, a separate Total row, and a refusal of a From after To and of a date outside the session year (see Cash Bank report); the print runs the desktop's queries                                                                                                                                                                                                                                                                                                                                                                                                                          | A web-provisioned company names its cash account by role; there is no other window to return from; the web keeps every year in one database                                                                                                                                                                                            |
+| Gst Report prints                                                               | The Lite edition hides the grid and the bottom buttons, and its Gstr 1, Gstr 2 and Gstr 3 buttons print the Crystal forms for the whole company (`RP_GST.cs:1698-1710,2640-2653,3148-3181,3479-3485`)                                                                                                                                | The Gstr buttons keep their grids (WP-19); Print Gstr 1, Print Gstr 2 and Print Gstr 3 save the same forms as PDFs for the whole company (see Gst Report statutory prints)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | The grids were exposed on purpose for the Lite web; the extra print buttons await the owner's approval                                                                                                                                                                                                                                 |
 
 ## Wh Sales interest fine and silver cut
 
@@ -372,6 +381,68 @@ WP-X2): a party picked from it counts as chosen from the help unless the box alr
 of the next party (the desktop reads a local database and has no such case) leaves the loaded party on the screen under
 its own code, so a Save cannot write one party's opening under another.
 
+## Party and Item masters: action bar, Item layout, copy under a new code (WP-M1G)
+
+- **Action bar (U131, U205, U208).** The desktop keeps Print, Save, Cancel, Delete and Exit together in `PnlBotam`, the
+  panel along the bottom of the form (Party `MS_ACCT.cs:5175-5185`, `:5551`; Item `MS_ITEM.cs:2268-2273`). The web Party
+  and Item forms are taller than a 1366x768 window, so the buttons sat below the fold. They are now the same fixed bar
+  as the Address master (`web/apps/web/app/(app)/masters/MasterActionBar.tsx`). On the Item master a double click on the
+  bar itself, not on a button, still shows the Item Wise Tag Value Update panel (`PnlBotam_DoubleClick`, `:3922-3934`).
+- **Item layout (U205).** The form spec draws Item Type beside Item Code, Trade Type beside the group name and Stk Display
+  beside Safe Name, but the desktop gives them tab indexes 106-143, after Bag Weight, so Tab and Enter skip them on the
+  way down the form. The web draws them on those rows, at the right edge of the form, which saves the extra row they
+  took under Bag Weight, and keeps them late in the markup, so Tab, Shift+Tab and Enter follow the desktop's order (Gr
+  Code to Item Code, Item Code to Tag Type, Safe Name to Hsn Code, Bag Weight to Item Type, Trade Type, Stk Display). Only
+  the picture differs: they sit at the right edge of their rows, not directly after the box. The two check boxes a
+  company setting shows (Lot Wise Stock, Oth Item Wt Less In Wh Sal) come after them and only when a setting shows them.
+- **Copy under a new code (U134).** `DISPLAY_DATA` makes only Product Code read-only (`:3043`), so the Item Code of an
+  opened item takes typing, and `BtnSave_Click` deletes the row of the code in the box and inserts one (`:3225-3263`): a
+  Save under another code writes a copy and leaves the old item. The web does the same with a `POST` and leaves the old
+  row untouched. The copy is not a new item: `DISPLAY_DATA` reloads `MAIN_USER`, the Unicode name, Ac Item, Tag Oth Detail,
+  Oth Detail Posting, the two settings boxes, Tax Free, App Item and the employee commission (`:2986-3040`) and Save writes
+  them back (`:3252-3263`), so the web names the opened item and the version it opened (`copyOf`) and the copy carries those
+  values; `MIN_STK`, the averages and the other columns the DataRow leaves out take the table defaults, as in the desktop.
+  The one difference is the version check: a copy of an item changed or deleted since it was opened is refused with 409,
+  where the desktop's later save wins.
+- **Unit Name on a new entry (B201).** `CLEAR_DATA` selects index 0 of the list `AddCboItem` builds, which holds every
+  `UNIT_NAME` of the company in order (`MS_ITEM.cs:3631-3648`, `:2861`). A unit-less item makes that first entry blank, so
+  the box starts blank then; the web takes the first entry as it is, not the first unit that has a name.
+- **Enter on an Item list row (U134).** The desktop's Enter puts the row's code in Product Code, runs `DISPLAY_DATA`
+  for the item named in the Item Code box (its `CLEAR_DATA` blanks the boxes first) and puts the cursor in Group
+  (`DGV_KeyDown`, `:3378-3383`); only a double click opens the row (`DGV_DoubleClick`, `:3390-3395`). The web does the
+  same: Enter on a row with the Item Code box blank clears the entry, and with a code in the box reads that item again.
+  This is not a difference; it replaces the earlier web rule that Enter opened the row.
+- **The first key after a refusal is its OK (U132).** A desktop refusal is a modal `MsgBox` that the operator answers, and
+  the form behind it never sees that key: the Esc that answers "Please Insert Item Name" does not also close the form
+  (`MS_ITEM.cs:3603-3611` against `:3141-3150`) and Alt+S does not save. The web shows a banner above the form and has no OK
+  to press, so the first key after it is the OK (`useRefusalBarrier`, listening on `window` in the capture phase, ahead of
+  the Alt mnemonics and the screen's own keys; `MasterBanner` on the Address, Auto Item, Employee, Group, Item, Party,
+  Product and Tax masters). The banner goes and the key does nothing else: Enter, Tab, Escape, the arrows, the function
+  keys and any Alt, Ctrl or Meta chord are consumed. A modifier held down alone is not yet a key. One key goes on: a
+  character typed into (or taken out of) a text box the operator can edit, because that is the correction, and the first
+  digit of a corrected mobile or code must not be lost. Success texts ("Data Are Saved.") stay until the next action.
+
+## Group master: account boxes (WP-M1G)
+
+The desktop's Save checks only that the Sales and Purchase account boxes are not blank (`MS_GROUP.cs:1849-1853`) and writes
+what they hold (`:1857-1889`); the Enter help is the only lookup, so an account code typed past it with Tab is stored as
+typed (B137). The web does the same and no longer refuses an account that is not in the master. The one refusal it keeps
+is a storage boundary and not a desktop rule: an account over 10 characters, the width of `SALE_AC` and `PURC_AC` in the
+web table, is refused with "sales account must be at most 10 characters" (or "purchase account ...") instead of reaching
+the database as an unexplained server error. The desktop's source gives `MaxLength` to the code box alone (`:1729`) and its
+own database stops an over-long value with an overflow error (the real database's columns hold 8 characters). Awaiting the
+owner's approval; remove the guard if the owner prefers the web table to take what the desktop attempts.
+
+## Party Opening list (WP-M1G)
+
+The opening list is the desktop's grid (`MSG_AC`, `TR_AC_OPBL.cs:2327-2339`): Sr., AcGr, Account Name, Dr Balance and
+Cr Balance, with the account code as a hidden column (a click on a row still loads the party, `MSG_AC_DoubleClick`,
+`:3250-3256`). After the parties come a blank row, `Total :` and `Differenc :` (`:2392-2417`), the difference under the
+smaller side. An empty list shows the desktop's unbound row `{ 1, "", 0, 0 }` (`:2340`): numbered 1 with a "0" in
+Account Name, the two zero balances blank as in every other row (`MSG_AC_CellFormatting`, `:2422-2445`). The balances
+show exactly two decimals (amount) or three (fine), rounded on the exact decimal, and the difference is the exact decimal
+difference of the two totals.
+
 ## Address master: action bar
 
 The desktop keeps Save, Cancel, Delete, Exit and Print in `PnlBotam`, the panel along the bottom of the form
@@ -448,6 +519,89 @@ double-clicked (`:4663-4666`), stays out of the web.
   route decides again on the request: a lock or a missing right found there shows the same desktop text, never the error
   class name. The override is read from CASH_DATA, as the route reads it, so a legacy PAY_DATA voucher never has it.
 
+## Purchase and Purchase Rtn (WP-T1)
+
+- **Narration F1 list (U14).** TR_PURC lists the distinct VCH_DESC of its own table for every company
+  (TR_PURC.cs:14859); TR_KR_ISU lists KR_DATA's even in PURC RETURN mode, where the voucher is saved into PR_DATA
+  (TR_KR_ISU.cs:6043). The web lists PR_DATA of the session company for both screens, with the same length limit
+  (CO_SET_NEW.VCH_DESC_HELP_LENT, 25 when 0). A company's help should not show another company's narrations, and the
+  return's own narrations are the ones the operator typed before.
+- **User request on F1 (U14).** F1 on the date of an opened voucher opens UT_USER_REQUEST (TR_PURC.cs:14448-14455,
+  TR_KR_ISU.cs:5750-5757). The web shows a small dialog in the page that saves through the User Request utility
+  (POST /utilities/user-requests), with book, voucher and party filled in. The desktop opens the form in every edition,
+  but only Enterprise reads and grants the requests (the "UReq" label and RP_REMINDER show only when MsSoftType = 'E',
+  MDI_FORM.cs:11249-11254, :15969, :16019-16043), and User Request is an Enterprise form. So the web offers the F1 only
+  when the running edition includes Utilities/User Request (lib/userRequestGate.ts); in Lite the F1 does nothing,
+  instead of saving a request nobody in that edition can see (D33).
+- **Entry helps in one read.** The proposed employee (MsEmpAsUser), the tax help and the narration list come from one
+  `GET /purchases/entry-helps` (or `/purchase-returns/entry-helps`) instead of three desktop queries.
+- **Tax row (B113).** The desktop's tax row is a grid cell with an F1 help over TAX_MAST parent rows
+  (TR_PURC.cs:15211, TR_KR_ISU.cs:6396). The web shows a Tax select over the same rows beside the editable Tax %; the
+  picked code is sent, so two masters at one rate are told apart.
+- **BAR_DATA.RE_TRFR (B06).** TR_PURC writes RE_TRFR on the tags' BAR_DATA header (TR_PURC.cs:13317-13324); the web
+  table has no such column, so the flag is not stored. DATA_TRFR 'N' is.
+- **Tag cell (B39).** The purchase Tag cell is a plain box: a purchase creates its tags (NewTagNo, TR_PURC.cs:9302),
+  so no list of existing tags is offered.
+- **OLD ITEM SALES with no value (G03).** TR_PURC asks "You Want Save Whout Party fine Value or item Amount Value"
+  (TR_PURC.cs:12891); the API refuses with that text unless the request carries `confirmNoPartyFine`, which a screen
+  sets after the operator answers Yes (KarigarForm asks the question and resends). TR_PURC_HM refuses outright (TR_PURC_HM.cs:7769-7771).
+
+## Cash/Bank follow-up from the Win(2) desktop comparison: typed text, book balance, Time and Day, keys (WP-V1F round 2)
+
+- **Typed text (U211, B204).** `TR_CASH_KeyPress` (`TR_CASH.cs:2862-2875`, the form's `KeyPreview`, `:1719`) replaces every key
+  typed on the form with its upper-case and swallows key 39, the apostrophe, so a remark, a payee and a bank name are held in
+  capitals without apostrophes. It is the rule of Contra and Fine Jv (`TR_CONTRA_KeyPress`; one function, `contraTyped` in
+  `@datacare/core`). The screen applies it as the operator types in Narration, the grid Remark, Chq Ac Name and Bank Name (the
+  card and UPI boxes share the bank-name state, so they hold capitals too), and the writer applies it to what it is sent:
+  CASH_DATA.IT_DESC, CHQ_PRINT_NAME and BANK_NAME, and with the Remark the legs, the day book and REMARK_DATA that copy it
+  (`Ac_Ledr.cs:565-610`, `Ac_Rojmel.cs:179-219`, `Ac_Tax.cs:684-686`; the kasar legs carry none). A voucher posted by another
+  client therefore holds what the form would hold. Not typed text, so not changed: the account name (AC_NAME, picked from the
+  master), the cheque number, PAN and the UPI id. One difference to know: the desktop fills the payee of a BANK PAY pick from
+  the grid cell, which no key typed, so a picked name keeps its case there; the web's writer holds it in capitals as well. The
+  desktop's account names are keyed through the same KeyPress (the masters have it too), so they are capitals already and the
+  saved payee is the same. The Bank Name and Chq Ac Name boxes of BANK mode are saved since WP-V1F (U117; B204 is that fix and
+  its casing).
+- **Book balance (U202).** `CLEAR_DATA` (`TR_CASH.cs:2605-2738`) sums `CR_AMT - DR_AMT` of the AC_DATA rows of the book's
+  `BOOK_DETL` slot 1 account, of this company and year, whose `ENTRY_TIME` is before now, of this location unless
+  `MsAllBranchAcShow` is Y, of the session's data type (`:2694-2708`), and writes `Format(x, "0.00") + " : Cr Balance"` in
+  red, `" : Dr Balance"` in blue, or `": Balance"` (`:2715-2727`); a book with no slot 1 keeps the starting `": Amt"` (`:2666`).
+  The web asks `GET /receipts|payments/entry-state?coBook=` (one route per menu family, so the form's right decides; the same
+  answer for both) and draws the label top right, on open, on a book change and after every save, update and delete (the
+  desktop's CLEAR_DATA runs then). The figure is the desktop's `0.00` text, with no thousands separator: `1000.00 : Dr
+  Balance`, as the lab saw it. `MsAllBranchAcShow` is `CO_SET_NEW.BRANCH_ALL_AC_SHOW`.
+- **Time and Day (U204).** `mTime` and `mDay` sit beside Vch Date (`TR_CASH.cs:1282-1283`, `:1364-1381`), read-only, last in the
+  tab order, outside every Enter walk; the web draws them as read-only boxes with no cursor stop (WP-V2G's
+  `ContraClockBoxes`, the pair Contra and Fine Jv draw). `mTime` is `Now` as
+  "HH:mm:ss" when the form clears (`:2624`), and Save writes `VCH_TIME = mVchDate + " " + mTime` (`:3048`), so the voucher
+  holds the clock the header showed. The web server is the one clock (Business clock, above): the same `entry-state` answer
+  carries the shop's clock, the form sends it back with a create as `vchTime` (`HH:mm:ss`, refused otherwise; a clock ahead of the
+  shop's now on the shop's today is the shop's now), and the writer stores it with the voucher date, the ledger legs copying it
+  as ENTRY_TIME. An edit keeps the saved clock, and a voucher read back is shown with it (`DISPLAY_DATA`, `:2762-2763`).
+  `mDay` is `Format(date, "dddd")`, filled when the form clears or a voucher is shown (`:2625`, `:2762`); the desktop does not
+  refresh it when the date is typed over, the web reads it from the date box, so it never shows another date's weekday.
+- **Enter walk (U203).** The desktop's walk is AcCode, It Desc (the Remark box under the grid), then in a BANK book Bank Name and
+  Chq Ac Name (the boxes under the grid), Chq No, Clearing Dt, then Amount, Charges, Kasar and the next row's AcCode
+  (`TEXT_ENTRY_KeyDown`, `TR_CASH.cs:2222-2326`; `tItDesc_KeyDown`, `tbankName_KeyDown`, `tChqPrintName_KeyDown`,
+  `:3699-3797`); Ac Name is never a stop and Employee follows only Esc (`TR_CASH_KeyDown`, `:3229-3248`). The web follows it: one
+  party's boxes and the grid's columns are drawn in that order (Remark moves from the last column of the grid to the third), Party
+  Name is read-only and out of the walk, the grid hands the cursor to the Bank Name and Chq Ac Name boxes under it and back to
+  the row's Chq No, and Employee sits under the entry, where the desktop has it. Two things the web does differently: one
+  party has no next row, so Enter on Kasar goes to Save (a grid still adds its row), and Esc closes a screen with nothing entered
+  but, with something entered or a voucher open, goes to Employee (the desktop closes whenever the totals are unchanged, which
+  would drop a typed remark). PAN (a web-only box that nothing saves) is the last box of the entry and no Enter stop; Time and
+  Day, which the desktop's tab order has last, take no cursor either.
+- **A zero Amount (U215).** `TEXT_ENTRY_KeyDown` column 5 keeps the cursor in an Amount cell whose `Val` is 0 (`TR_CASH.cs:2305-2310`).
+  The web does the same in one party's Amount and in the grid's; a row with no Amount is not walked past, and Save still refuses
+  it (`amount must be positive`).
+- **Delete (U213).** After the lock date, the right and the question (`TR_CASH.cs:3207-3215`, U122) a delete that went through shows
+  "Delete Success." (`:3224`, a `MsgBox`; the web's `alert`, as Contra's) and clears the form. The Recent vouchers' Delete, which
+  the desktop does not have, keeps its inline "Deleted #n".
+- **`<` and `>` (U214).** `BtnFirst` and `BtnLast` (`TR_CASH.cs:1488-1506`, `:3516-3550`) call the same handlers as Down and Up in
+  Voucher No (`:3447-3470`); the web's pair, at the left of the bottom bar, presses those keys in the box, so the walk, the
+  "Last Record..." note and the refusal to start a second step while one loads are the keys'. The pair is the one Contra
+  and Fine Jv draw (WP-V2G, `ContraStepButtons`, see "Voucher steps" below); the Cash and Bank screens take it as it is.
+- **After an update (U218).** Done with U116 in WP-V1F: an update runs `CLEAR_DATA` as a new save does (`TR_CASH.cs:3092-3103`).
+
 ## Contra and Fine Jv: book direction, F1 help, keys and typed text
 
 - **Ledger legs follow the book's direction.** `Contra_Ledr` inserts the AC_DATA legs of a Contra voucher only for a
@@ -499,8 +653,8 @@ double-clicked (`:4663-4666`), stays out of the web.
   (`web/apps/web/components/ContraStepButtons.tsx`), so it takes the keyboard's walk (`GET /vouchers/neighbour`, which
   copies `BtnFirst_Click` and `BtnLast_Click`, `:3283-3342`) and leaves the cursor in the box, as `tVchNo.Focus()` does.
   One difference, accepted: the desktop's "Last Record..." is a message box, the web's is the grey note beside the Vch No
-  box that the keys already use (N172). The Cash and Bank forms draw the same pair on their own desktop forms; they are
-  WP-V1F's (U214) and may copy or generalize the component.
+  box that the keys already use (N172). The Cash and Bank forms draw the same pair on their own desktop forms (U214), and
+  the Cash Received, Cash Payment, Bank Received and Bank Payment screens take this component (WP-V1F round 2).
 - **Enter and the save chord (U212).** The keys of these two forms that move the cursor on Enter (the date, the Cr/Dr
   cell, the amount and fine cells, Item Type) act on a plain Enter only. Ctrl+Enter and Cmd+Enter stay the web's save
   chord from every control (`KeyboardNav`; the desktop has none), so a handler that moves the cursor must not swallow
@@ -596,6 +750,41 @@ only when the code is not found, blank included, then fills the box from the ope
   typed code before its list has arrived looks the code up exactly and opens the help dialog when it is not found. The
   list is at least 360 px wide and does not wrap, in place of the dialog's `ColWidth` sum.
   A read-only picker only shows its code: F1, focus and Enter open nothing (U113).
+  The list opens when a key is typed and **not when the box takes the focus** (U200): the desktop's code box shows
+  nothing until F1 or an Enter on a code that is not found (`tPrCode_KeyDown`, `MS_ITEM.cs:3081-3116`; `tAcCode_KeyDown`,
+  `TR_SALE.cs:17695-17732`), and the Item master opens with the cursor in Pr Code (`CLEAR_DATA`, `MS_ITEM.cs:2845-2877`)
+  and nothing over the boxes below. So a form that opens with the cursor in a code box, Enter-advance, Tab, a click and
+  Cancel open no list; `openOnFocus` is off by default and a screen has to ask for the old behaviour. A code typed and
+  followed by Enter before its list arrived (a scanner, a quick typist) is looked up exactly all the same
+  (`resolvesTypedCode`, `web/apps/web/lib/lookupEnter.ts`), as it was when the list had opened on focus (G185).
+  **Esc drops a lookup that is on its way.** The desktop's lookups are synchronous reads (`DC_Main.OpenRecordSetDc`,
+  `DC_Main.cs:1232-1240`; the exact code lookup on Enter, `TR_TAG_OPBL.cs:8095-8157`, `TR_SALE.cs:17699-17732`) and Esc
+  closes MS_HELP (`MS_HELP.cs:2230-2239`), so no desktop Esc meets an unanswered lookup. The web asks the server: Esc, or
+  leaving the box, makes the answer of a type-ahead or of an Enter's exact lookup that has not come back dismissed, so it
+  opens no list, picks no row, opens no help and does not reach the screen's own pick effects, even though the box is still
+  focused and its text unchanged (a request generation in `LookupPicker`, which Esc, closing, blur and unmounting advance).
+  Esc before the list has arrived keeps it from opening, and Enter then leaves the box to the form. **A lookup that cannot
+  be answered** when Enter looks a typed code up (the desktop's read raises where the key is pressed) shows an alert under
+  the box, "The code could not be looked up: " and the reason, like the help's alert above; nothing is picked, the typed
+  code stays, and the next Enter asks again. Esc, a key typed in the box, or leaving it dismisses the alert, and the box
+  then takes Enter as it does for a closed list.
+- **Select on focus (U201).** A box that takes the focus has its whole value selected, so the next key replaces it, as
+  the desktop's TextBox does when the cursor comes by Enter (`SendKeys {tab}`), Tab or `Focus()`: the Product master
+  opens a name with `tPrName.Focus()` and nothing else (`MS_PRODUCT.cs:2944-2948`), and in the Win(2) lab the operator's
+  first key replaced the name (desktop `X`, web `C5 TESTS PRODX`); the Sales party box says `SelectAll()` itself whenever
+  the cursor comes back to it (`TR_SALE.cs:17337`, `:17415`, `:17767-17768`), so a code typed over the default party
+  replaces it. One document listener (`web/apps/web/lib/selectOnFocus.ts`, mounted by `KeyboardNav` on every screen
+  after sign-in) gives every screen this, since the browser selects only a box reached by Tab and the web moves the
+  cursor with `focus()` (Enter-advance, an opened record, a cleared form). It leaves single-line text and number boxes
+  only: a read-only or disabled box, a check box, a date, a select and a text area keep what the browser does. A click
+  puts the caret where the mouse is, as a Windows TextBox does: the Win(2) row lists a click among the ways of getting the
+  focus, but a click into the middle of a name to mend one letter would then replace the name with that letter. A window
+  that gets the focus back (Alt+Tab, another tab) leaves the text as it was. To go on from a value instead of replacing
+  it the operator presses End, as on the desktop. **The help dialog's search box** (`data-keep-caret`) is a web
+  adaptation of its own: the web gives the search box the focus back when a grid row is clicked
+  (`web/apps/web/components/HelpDialog.tsx`), where the desktop's grid click only changes the search column
+  (`MSG_Click`, `MS_HELP.cs:2394-2400`), and the box keeps what was typed in it, so the next key goes on from the text
+  instead of replacing it. It is not desktop behaviour and is not cited as such.
 - **Sidebar.** The desktop MDI marks the open form, and the opened form takes the cursor (`CurActCtrl = tVchNo`,
   `TR_SALE.cs:13989`): a sidebar link left focused by the click counts as free focus, so the shared initial focus
   still places the cursor (U112, `web/apps/web/lib/initialFocus.ts`). Menus that share a web path (Cash Received `/txn/receipt` and
@@ -761,7 +950,11 @@ entry on a T book while the bill has a tax. The deliberate differences:
   belong to the Ledger Detail and Voucher Summary views.
 - _Voucher zoom._ Double click on a row opens its voucher where the web screen can open a voucher by number
   (`?vchNo=&coBook=`, Fine Jv `?vch=&book=`): Sales, Sales Return, Purchase, Purchase Return, Purchase HM, Fine Jv and
-  Tag Transfer. Other families open nothing and say nothing (G110). Enter on a focused row does the same, a keyboard
+  Tag Transfer, and since WP-S2 Cash Received, Cash Payment, Bank Received, Bank Payment (the web company's Receipt and
+  Payment books too), Contra, Wh Sales, Rate Cut and Order Cancel (`:10746-10815`). Bank Received and Bank Payment are
+  the receipt and payment screens in bank mode (`?mode=BANK`), and the View right checked is that screen's, as when its
+  menu opens it. The opened screen shows the voucher and puts the cursor in the date, as the form's _Activated does
+  (`TR_CASH.cs:3384-3392`). Other families open nothing and say nothing (G110). Enter on a focused row does the same, a keyboard
   addition: the desktop's drill-down grids answer F1 only (the voucher description of an LD ADJUST row,
   `:11733-11780`), and a screen's controls must be reachable by keyboard (engineering-standards section 6). The web
   refuses when the user has no rights row at all for the target menu, where the desktop refuses only an explicit
@@ -806,9 +999,197 @@ entry on a T book while the bill has a tax. The deliberate differences:
   (`MS_OPNCOMP.cs:1417-1428`).
 - _EMP ISU (not ported)._ When `APR_DETL` holds `EMP ISU` rows not yet received (`RP_STOCK.cs:4052`) the desktop's
   Print switches to ItmStkWithGrid over the on-screen grid (`:4052-4106`), and the grid's figures are adjusted for those
-  rows and for the EMP ISU / EMP REC movements (`:4907-4995`). No Lite menu writes such rows and the web writes none, but
-  data imported from an edition with employee issue can hold them. Neither the print switch nor the adjustment is
-  ported: the Stock Report shows the movement figures only, and the PDF the generic grid print (G112).
+  rows and for the EMP ISU / EMP REC movements (`:4907-4995`). No Lite menu writes such rows (the desktop writes them
+  from TR_TOUR, TR_TOUR_ORD and TR_TOUR_SALE only), no web writer does, and the Lite Soft importer reads no `APR_DETL`
+  (`web/apps/api/src/modules/utilities/dataImportSource.ts`); only a future import from an edition with employee issue
+  could bring them. Neither the print switch nor the adjustment is ported: the Stock Report shows the movement figures
+  only, and the PDF the generic grid print (G112).
 - _Print content._ The title per dimension is the desktop's (`:4029-4051`); the PDF carries the on-screen grid. The
   desktop's reports print Op / In / Out / Cl. Pcs and Net grouped by main group; their group, sort and suppress
   definitions are in `extraction_output/rpt_xml/<template>.xml` and are not built yet (G112).
+
+## Cash Bank report (WP-R3, B02)
+
+The Cash Bank menu opens RP_CASH_BANK in its "Cash Bank" mode (`MDI_FORM.cs:8941-8950`). The same form is the Scheme
+Ledger menu's screen in its scheme mode (`MDI_FORM.cs:9452-9460`); that menu is on the Scheme tab and Lite does not have it
+(`web/apps/web/lib/liteMenus.ts`), so only the Cash Bank mode is built. The web keeps the form's boxes, grid columns,
+figures and messages: From and To with `SetDate` on Enter (`:4641-4671`), Party Code, which accepts any `AC_MAST` code and
+opens the help of the cash, bank, card and loan groups (`02, 03, 19, 21, 22, 23`) for an unknown one (`:3613-3696`), Book
+(`:4685-4735`), the Op Balance row, the running balance, the Total row, Print, Excel, Cancel and Exit. The deliberate
+differences:
+
+- **Start account.** The desktop opens on `tAcCode.Text = "00001"` (`:3117-3119`). The web opens on `00001` when the
+  company has it and otherwise on the first account of the CASH ON HAND group (`AC_GR` 21): a web-provisioned company
+  names its cash account by role (code `CASH`, `seedCompany.ts`), not by the desktop's literal code.
+- **Start dates.** Both dates start as today's date of the shop (`MsSysDate`, `:3103-3105`), which on the web is the
+  business clock's day (WP-X3), not the browser's. The web keeps it inside the session year: a session opened in a past
+  year starts on that year's last day, one in a coming year on its first, so the first screen is never a refusal.
+- **Period.** `SetDate` completes a typed date and refuses only what is not a date, "Date Not Valid..." or "Month Not
+  Valid..." (`DC_Main.cs:1561-1683`); it has no From-before-To test, and with one database per year
+  (`MS_OPNCOMP.cs:571-598`, `DC_Main.cs:1050-1054`) it needs no year test. The web keeps every year in one database, so
+  before any query it refuses a From after To (400 `invalid-date-range`, "From Date must not be after To Date.") and a
+  date outside the session year (400 `date-outside-year`, "Date must be inside the selected financial year."), as the
+  Gst Report does. The two sentences are the web's own; the desktop has none.
+- **Refill.** The desktop fills the grid on load and Cancel, on Party Code and Book Enter and whenever the form is
+  activated again (`:3125-3132`; returning from a voucher it opened). The web fills it on load and Cancel, when a
+  date is accepted with Enter in To, on Enter in Party Code or Book (an unchanged code too), when a code is chosen
+  from its help or typed and left for another box, and when the Book is blanked. The last of these is the shared
+  picker's own way of resolving a typed code; the desktop has no handler for the cursor leaving a box, so a Party
+  Code that is the account the grid already shows is not read again when the cursor only leaves it. The web has no
+  window to return from.
+- **Helps.** F1, Enter on a blank Party Code and Enter on a code that is not found open the shared MS_HELP dialog,
+  modal over the form, with the whole help query in its ORDER BY (the request `help=Y`). Party Code lists the
+  party help's seven columns, AcName, AcCode, Group, Area, Address, City and Mobile, over the cash, bank, card and
+  loan accounts (`:3657-3667`); Book lists BookName and Book over the location's books (`:4693-4702`). A pick
+  fills the code and the name and reads the grid (`:3688-3690`); Esc closes the help with no pick.
+- **Total row.** The desktop writes "Total :" into the last row of the grid: a fresh row when the last row has a party
+  name, the last data row itself when that party cell is empty (`:3315-3336`). The web always adds a separate Total
+  row, and only when the period has a movement, as the desktop does (an Op Balance row alone gets none).
+- **Zero amounts.** The Dr, Cr and Bal cells show a blank for 0 (`DGV_DETL_CellFormatting`, `:3343-3394`, which blanks
+  a value whose text is "0"). The web blanks every zero amount, including a zero movement's two cells.
+- **Years.** The desktop keeps one database per year, so its Op Balance (`:3160`) is that database's history. The web
+  keeps every year in one database: the rows are the session year's (`CO_YEAR`), and the Op Balance is the account's
+  history before From across years, with a carried opening copy (book `000`, BAL TRFR) left out so a year's history
+  is not counted twice (`carriedOpening.ts`).
+- **Data Type.** The session's Data Type (A or B) narrows the screen's opening and rows as in the desktop's queries
+  (`:3160-3162`); All reads every row, and a blank `DATA_TYPE` reads as `A` (`reportDataType.ts`).
+- **Print.** BtnPrint_Click prints AcLedger.RPT from its own queries, not from the grid (`:3541-3559`), and the web
+  does the same (`cashBankPrintData.ts`). The opening is Σ(Cr − Dr) of the account before From with no Book, Data Type
+  or year predicate (`:3541`). The records are the account's `AC_DATA` rows of the session year from From to To,
+  narrowed by the Book box and, for an A or B session, by Data Type (`:3547-3559`): one printed line per row, never
+  grouped (the screen groups by voucher, ledger key and counter account), in VCH_DATE, VCH_NO order, with the counter
+  account's name and the row's description under it. Below come "Opening Balance :", "Transaction Total :" (the
+  opening counted on its own side) and "Closing Balance :" as the layout's balancing figure (a Cr balance stands in the
+  Debit column, a Dr balance in the Credit column). The web differs in three ways: it prints amounts unsigned with the
+  Cr or Dr letter where the layout carries the signed number, it leaves a carried opening copy out of the opening (see
+  Years), and it omits the Crystal page number.
+- **Rights.** Only Excel reads `UserPrint` and refuses with "You Have No Print Rights....." (test `:2389`, message
+  `:2540`); Print tests no right (`:3461`), so it needs only the View right. The web follows both.
+- **Request keys.** The report's query keys are `partyCode`, `fromDate`, `toDate` and `bookCode`; the two help lists
+  take `q` and `limit` or `help=Y`, and Print and its alias also `format`. A key the report does not know is refused with 400
+  `invalid-request` and its name, not dropped (engineering standards section 3). The shared report filters' `acCode` and
+  `lcCode`, and the scope resolver's `coBook` and `book` (the session's book, checked against the books the operator
+  may use), are not this report's boxes: the Book box takes any book of the location, an old one too (`:4693-4702`).
+- **Web additions the owner has not approved yet.** The desktop has no CSV button. The web adds one, with
+  `GET /reports/cash-book/export.csv`, because every web report has a CSV beside its Excel; it carries the grid's rows
+  and takes the Print right like Excel. `GET /reports/cash-book/export.pdf`, the old placeholder dataset's address, is
+  kept as an alias of Print, with the Print right (the registry's `cash-book` slug stays: removing it lowers the
+  `reports.runnableSlugs` floor of `web/parity/depth-parity-baseline.json`). Neither is desktop behaviour, and this
+  package does not claim literal parity for them.
+- **Not built: the double-click into the voucher.** The desktop opens the voucher of the clicked row in the form of its
+  book family (`DGV_DETL_DoubleClick`, `:3697-4132`). It was left out while the Cash/Bank and Contra screens could not
+  open a voucher from an address; since WP-S2 they can (`?vchNo=&coBook=`, as Purchase, Purchase Return, Sale Return,
+  Wh Sales and Order Cancel; Sales from its own effect, Fine JV from `?vch=&book=`), so the report's double click is
+  now plan item G113.
+
+## Gst Report statutory prints (WP-R3, G57)
+
+In the Lite edition (`MsSoftType = "L"`) the Gst Report form hides its grid and its bottom buttons, and the three middle
+buttons call the print handlers: Gstr 1 runs `BtnGstr1_Click`, Gstr 2 `BtnPrint_Click` and Gstr 3 `BtnSave_Click`
+(`RP_GST.cs:1704-1710,2640-2653,3148-3181,3479-3485`), which preview Gstr_1.RPT, Gstr_2.RPT and GSTR_3.RPT. The web's
+Gstr 1, Gstr 2 and Gstr 3 keep running the grids (the Lite web exposes them on purpose, WP-19). The prints are three
+more buttons, Print Gstr 1, Print Gstr 2 and Print Gstr 3, which save the forms as PDFs (`GET /reports/gst-report/print`).
+The three buttons are a web addition the owner has not approved yet: the Lite desktop has one set of buttons that
+print, and this package does not claim literal parity for the extra set.
+
+The content follows the layouts (`web/apps/api/report-specs/Gstr_*.spec.json`, grouping and sort order in
+`extraction_output/rpt_xml/Gstr_*.xml`): the form heading with `YEAR : <year of From> / MONTH : <month of To>`, one
+line per bill group (CO_YEAR + CO_BOOK + VCH_NO + TAX_CODE + NET_AMT + ISR_NO, in VCH_DATE order) with the first
+record's figures and the group's tax sums, the grand totals, the verification text and the signature block; Gstr 3
+groups by TAX_SIGN and party type with the Payable and Balance Tax lines. Gstr 1 follows the Section Type box
+(`RP_GST.cs:2025-2130`): B2B, B2CL, B2CS, CDNR, CDNUR, EXP and AT narrow the records and name the heading, every other
+choice prints "Gstr 1 Total Entry". The deliberate differences:
+
+- **Headings.** The desktop's new-viewer branch labels CDNR `Summary For B2CS(7)` (`:2080`), a slip its old-viewer
+  branch (`:2075`) does not make; the web prints `Summary For CDNR(9B)`.
+- **GST numbers.** Gstr_1.RPT and Gstr_2.RPT print "GST No :" with no field beside it, and Gstr_1.RPT has the "Gst No"
+  caption with no field below it. The web prints the company's `CO_GST_NO` beside the label, as GSTR_3.RPT does, and the
+  party's `AC_GSTNO` under the caption, as Gstr_2.RPT does. These values are a web addition beyond the layouts.
+- **Scope.** Lite prints are company-wide, as in the desktop: RP_GST shows the Location box only in the edition E and
+  hides it otherwise (`:1698-1702`), and each print handler adds `{TAX_DATA.LC_CODE} = ..` only when that box is not
+  blank (`:1779-1781`, `:2018-2020`, `:2175-2177`). The three prints therefore read every location of the session's
+  company and year, whatever the location of the session; the Book and Party boxes narrow them as in the desktop. The
+  grids keep reading the session's location (WP-19). GSTR_3.RPT links the book on company and book alone, which repeats
+  a row for each location that has the book; the web links it on the row's own location, else company-wide.
+- **Parties without a master row.** The layouts join the party master with a left outer join (`Gstr_1.xml`), so a
+  bill whose party has no `AC_MAST` row has a null `AC_GSTNO`, which fails both `<> ''` and `= ''` (`RP_GST.cs:2043`,
+  `:2056`, `:2069`): the web leaves it out of the GSTIN sections (B2B, B2CL, B2CS, CDNR, CDNUR), and keeps it in Gstr 1
+  Total Entry, in Gstr 2 and in Gstr 3 (an "Intra State Consumers" line). A master row whose `AC_GSTNO` is null or blank
+  is unregistered: a web master leaves a blank number null, and the column has no default.
+- **Bill discount (B128).** Gstr 1 B2B, B2CL and B2CS take `NET_AMT - DISC_AMT` once (`:2679-2683`, `:2772`) and HSN the
+  item's amount less `IT_DISC_AMT` (`:2719`); CDNR, Gstr 2 and Gstr 3B read `NET_AMT` with no discount (`:3540`,
+  `:3641`). The web's readers do the same. They rest on the Sales writer storing the desktop's rows, `SL_DATA.NET_AMT`
+  before the bill discount with `DISC_AMT` beside it (`Ac_Tax.cs:92-96`), which is WP-T3's half of B128 (pull request
+  #372). `gstDiscountedSale.db.test.ts` runs the whole chain, a saved discounted sale to the Gstr 1 print, and reports
+  itself skipped until the writer on `main` stores those rows.
+- **Rights.** RP_GST reads `FRM_PRINT` (`:1501`) and never tests it, so these prints need only the View right. The
+  exports the screen already had keep the Print right.
+- **Request keys.** The print takes `doc`, `section`, `fromDate`, `toDate`, `bookCode`, `partyCode` and `format`; a key it
+  does not know is refused with 400 `invalid-request` and its name, and the dates are held to the session year and to
+  From before To as the grids' are.
+- **Not reproduced.** The page number and the Crystal page header repeated from page 2.
+- **Tax % follows the tax code (B113).** On Purchase, Hallmark Purchase and Purchase Rtn the Tax % box shows the rate of
+  the picked tax master and is not typed; a rate with no code would be resolved by rate on the server, which two
+  masters at one rate cannot answer. With no TAX_MAST code 10 a new voucher proposes no tax, as the desktop leaves the
+  row unfilled (TR_PURC.cs:12045-12058, TR_KR_ISU.cs:4563-4577).
+- **TAG PURCHASE tag numbers (B06).** TR_PURC_HM numbers a tag in the grid when the item is entered in a row with a
+  blank tag cell (TR_PURC_HM.cs:5733-5736, NewTagNo :5824-5900). The web numbers the same rows at save with NewTagNo's
+  default path (purchaseTagNumber.ts: PR_CODE + TAG_TYPE + location + the next BAR_DETL.TAG_SRNO, or SRNO_MAST for a
+  company type other than blank/'P'; 4 digits with VB_IMPORT 'Y'), so the number shows after the save, not while
+  typing. Not ported: the KJ005NEKJ registration's NewYearTagGen (:5830-5835, one licence) and the TAG_RPT gap reuse
+  RepitTagNo (:5836-5840, :5903+), which refills numbers freed in TAG_SET; with TAG_RPT 'Y' the web still takes the
+  next serial.
+- **Random tag numbers (B06, not ported).** TR_PURC's NewTagNo (the plain form's tag grid, TR_PURC.cs:11177-11209) gives
+  a random tag from Module_Save.RendomTagGen (Module_Save.cs:609-644: 5 or 7 random characters after an optional
+  PR_CODE + TAG_TYPE prefix, retried until unused in BAR_DETL and TAG_SET) when MsRendomTag is 'Y'. The flag is read
+  from CO_SET_NEW.RENDOM_TAG (MS_OPNCOMP.cs:1022-1023) but RendomTagSet then sets it to 'N' for every registration
+  except ten named licences (MS_OPNCOMP.cs:1332, :5540-5585), and no settings screen writes it. No Lite company can
+  turn it on, the web schema has no RENDOM_TAG column, and TR_PURC_HM (the TAG PURCHASE form) has no random branch at
+  all (:5824-5900), so the web keeps NewTagNo's default path.
+
+
+## Hallmark Sale (WP-T5)
+
+The Hallmark Sale screen (`TR_SALE_HM`, D14) writes the same `SL_DATA` sale as the Sales Invoice through the shared
+`/sales` routes, so it reuses the Sales Invoice pieces for what both forms have in common.
+
+- **Totals grid as boxes.** TR_SALE_HM keeps the settlement in the totals grid `MSG2_TOTAL`, rows 6-16 (Total, Cheque,
+  Card, Order, Old Gold, Old Silver, Scheme, Cash, Cash Paid, Kasar, Os; `TR_SALE_HM.cs:13095-13105`). The web shows the
+  same rows in the same order as labelled boxes, with the Cheque No, bank name and the Cheque, Card and Scheme
+  accounts beside their rows. The Os figure is the desktop's row-16 sum (`TR_SALE_HM.cs:13966`). The grid's Enter walk
+  (`:13560-13716`) is not built yet (plan U32).
+- **Account cells.** The desktop types an account name in the row's account cell and opens MS_HELP over the row's
+  groups when the name is unknown (bank 02/22/03/23, card 19/22/23, scheme 04; `TR_SALE_HM.cs:13306-13338`). The web
+  takes the account code with the same help, filtered by the same groups (`GET /sales/settlement-accounts`), and shows
+  the picked name beside it. The stored columns (`BANK_AC`, `CARD_AC`, `SCHM_AC`, `CHQ_NO`, `BANK_NAME`) are the same.
+- **No credit-note grid.** TR_SALE_HM has none and stores `CRNT_ADJ_AMT = 0` (`TR_SALE_HM.cs:11091`); the web offers
+  none either. A Sales Invoice bill reopened here keeps its stored credit notes.
+- **UPI grid.** The desktop opens the UPI panel with F2 on the Cash row (`TR_SALE_HM.cs:13264-13273`); the web shows the
+  UPI grid below the settlement with a "+ UPI row" button. Its total is the UPI amount, as `MSG2_TOTAL[13, 1]` is.
+- **Opening tax.** A new bill opens with the book's tax code like the Sales Invoice (`GET /sales/taxes`). TR_SALE_HM
+  opens it only on a T book (`TR_SALE_HM.cs:10313-10329`) and does not read `CO_SET_NEW.ESTMATE_TAX`, so on an estimate
+  book with ESTMATE_TAX 'Y' the web opens with the code where the desktop leaves the tax blank. The operator can
+  change it; the posting follows the code on the bill either way.
+- **Old metal, approval import and print** are the Sales Invoice's: the linked Gold / Silver URD purchase on a T book
+  and the in-bill exchange grid elsewhere (`TR_SALE_HM.cs:13619-13703`), the Apr No import (`:14563-14660`), and the
+  print-file choice with the HuId Print box and the print right (`:11837-11959`).
+- **Hm Amt and Hm Tax.** Hm Amt is derived as the desktop derives it, `Math.Round` of the lines' HmAmt cells
+  (`TR_SALE_HM.cs:13833`; a line cell is SL_DETL.HM_AMT, `:11264`); a reopened bill whose lines carry none keeps its
+  stored header figure. The Hm Tax row is a list of the TAX_MAST header rows, blank by default, shown only when
+  `SALES_WITH_HMTAX` is 'Y' (`TR_SALE_HM.cs:13484-13525`; MDI_FORM.cs:7922); the desktop types a name with F1 help.
+  The stored HM_TAX_CODE / HM_TAX_PRC, the leg-12 account and the GST rows 10/20/30 follow the desktop
+  (`:11082-11084`; Ac_Ledr.cs:101; Ac_Tax.cs:98-102).
+- **Print file without a web template.** The desktop opens the chosen `cboPrintfile` Crystal report
+  (`TR_SALE_HM.cs:11945-11953`). The web has no Crystal runtime (D8: same content, web layout), so each PRINT_MAST file
+  name maps to a web template (`web/apps/api/src/modules/sales/salePrintChoice.ts`), and a name with no template prints the standard
+  tax invoice; the response says which (`X-Print-Template: …; default`). HuId Print is unchecked on New and on every
+  load, as CLEAR_DATA does (`:10228`), and the Recent-voucher Print link checks the print right first (`:11837-11841`).
+- **Old Gold / Silver on a T book.** The desktop has one row per metal (`TR_SALE_HM.cs:13099-13100`); on a T book the
+  web shows one combined figure beside the two linked-purchase buttons, which carry the per-metal amounts. The figure
+  adds any in-bill exchange rows stored on the bill, as the writer does, so the Os shown is the BILL_OS saved.
+- **Linked purchase in one transaction.** The desktop saves the URD purchase from its own form before the sale
+  (`TR_SALE_HM.cs:13619-13695`); the web writes both in the sale's transaction (owner decision 2B), so an abandoned
+  sale leaves no purchase behind.
+- **Credit notes and emptied grids.** A hallmark save always stores no credit note (`CRNT_ADJ_AMT = 0`,
+  `TR_SALE_HM.cs:11091`), also for a Sales Invoice bill reopened here; an emptied UPI or order grid clears UPI_DATA,
+  UPI_AMT, SL_ORD_ADJ and ADV_AMT, as the desktop's delete-and-rewrite does (`:11439-11493`, `:11544-11575`).

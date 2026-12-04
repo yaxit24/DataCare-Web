@@ -8,12 +8,22 @@ import {
   isCurrentAnswer,
   lookupEnterAction,
   lookupF1Opens,
+  resolvesTypedCode,
   rowForEnter,
 } from '../lib/lookupEnter';
 import { LOOKUP_HELP_QUERY, lookupHelp, type LookupHelp } from '../lib/lookupHelp';
 
 /** U28: the narrowest the list gets, whatever the width of its box. */
 const LIST_MIN_WIDTH = 360;
+
+/** The alert under the box: what could not be done and the reason the server (or the network) gave. */
+function failureText(what: string, error: unknown): string {
+  const reason =
+    error instanceof ApiError
+      ? String(error.body?.message || error.body?.error || error.message)
+      : String((error as Error)?.message ?? error);
+  return `${what}: ${reason}`;
+}
 
 export interface LookupRow {
   code: string;
@@ -43,8 +53,9 @@ export interface LookupPickerProps {
   /** DOM id of the text box, for screens whose labels and tests address it. */
   id?: string;
   /**
-   * Open the list when the box takes the focus (the default). The Report selectors turn it off: the desktop opens F1
-   * help only on F1 or on an unknown code, so tabbing across blank selectors must not pop a list over the next one.
+   * Open the type-ahead list when the box takes the focus. Off by default (U200): the desktop's code box shows nothing
+   * until F1 or an Enter on a code that is not found (`tPrCode_KeyDown`, MS_ITEM.cs:3081-3116); the list opens when a key
+   * is typed and F1 opens the help.
    */
   openOnFocus?: boolean;
   /** The box shows its value but takes no typing (a screen still reading the record it belongs to). */
@@ -61,6 +72,9 @@ export interface LookupPickerProps {
  * Type-ahead picker over a master (accounts/items/tags/...). Searches /api/lookup/:entity,
  * shows a dropdown, and on select fills the code + calls onPick(row) so the form can autofill
  * related fields (party name/GST-type, tag weight/rate, etc.) — mirrors the desktop F-key lookups.
+ *
+ * U200: nothing opens when the box takes the focus; the list opens on typing, the help on F1 or an unknown code. U201: the
+ * box that takes the focus has its code selected (lib/selectOnFocus.ts, `tAcCode.SelectAll()`, TR_SALE.cs:17337, :17415).
  *
  * U125: F1, Enter on a blank code in a `required` box and Enter on a code that is not found open the desktop help
  * MS_HELP (HelpDialog, modal) over every row of the box's help query, with the desktop help's columns
@@ -80,7 +94,7 @@ export function LookupPicker({
   advanceOnPick = true,
   resolveTypedCode = false,
   id,
-  openOnFocus = true,
+  openOnFocus = false,
   readOnly = false,
   required = false,
 }: LookupPickerProps) {
@@ -91,8 +105,8 @@ export function LookupPicker({
   const [alignRight, setAlignRight] = useState(false);
   /** U125: the open help (MS_HELP) and its rows. */
   const [help, setHelp] = useState<LookupHelp<LookupRow> | null>(null);
-  /** U125: the help's rows could not be read; shown until a help opens or the box takes other text. */
-  const [helpError, setHelpError] = useState<string | null>(null);
+  /** U125, T1: the help or an Enter's lookup could not be read; shown until a help opens, typing, Esc or leaving. */
+  const [lookupError, setLookupError] = useState<string | null>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const tmr = useRef<any>(null);
@@ -114,9 +128,22 @@ export function LookupPicker({
   latest.current = value ?? '';
   /**
    * B32: the operator has the list in hand (moved in it with the arrows). Only then does Enter on a blank code pick
-   * from it; the list opened on focus is a preview.
+   * from it; the list left under a box the operator typed in and emptied is a preview.
    */
   const explicit = useRef(false);
+  /**
+   * U200: the operator typed and the list for that text has not arrived. The list no longer opens on focus, so Enter right
+   * after the last key (a scanner, a quick typist) finds nothing open and must still look the typed code up exactly.
+   */
+  const awaitingList = useRef(false);
+  /**
+   * S1: the generation of the lookups asked of the server. Esc, the next exact lookup, the help and the box going away
+   * advance it; an answer for an older generation is dropped (no list, no pick, no help). The desktop reads synchronously
+   * (TR_TAG_OPBL.cs:8095-8157) and Esc closes MS_HELP (MS_HELP.cs:2230-2239), so no Esc meets a lookup on its way there.
+   */
+  const lookupNo = useRef(0);
+  /** T1: the lookup Enter started could not be answered; the next Enter asks again. */
+  const lookupFailed = useRef(false);
 
   useEffect(() => {
     const onDoc = (e: MouseEvent) => {
@@ -125,14 +152,26 @@ export function LookupPicker({
     document.addEventListener('mousedown', onDoc);
     return () => document.removeEventListener('mousedown', onDoc);
   }, []);
+  // A box that goes away (its row removed, its screen left) takes its lookups with it: no pick lands in a row it left.
+  useEffect(
+    () => () => {
+      lookupNo.current += 1;
+      clearTimeout(tmr.current);
+    },
+    [],
+  );
 
   function close() {
+    // The debounced type-ahead request is left alone: tabbing away right after the last key must still send it (its reply
+    // opens nothing once the box has lost the focus, G94). Pick, Esc, Enter and the help cancel it themselves.
     explicit.current = false;
+    awaitingList.current = false;
     setOpen(false);
   }
 
   function search(q: string) {
     clearTimeout(tmr.current);
+    const mine = lookupNo.current;
     tmr.current = setTimeout(async () => {
       if (helpWanted.current) return;
       try {
@@ -141,17 +180,22 @@ export function LookupPicker({
         const r = (await get(
           `${base}${separator}q=${encodeURIComponent(q)}&limit=20`,
         )) as LookupRow[];
+        // S1: Esc (or the next exact lookup) came while the reply was on its way.
+        if (mine !== lookupNo.current) return;
         // G94: the search still runs, but a reply that arrives after the operator has left the field opens
         // nothing — otherwise its list floats under another field, covering the controls below it.
         if (document.activeElement !== inputRef.current || helpWanted.current) return;
         // G185: a reply for older text (the operator kept typing) must not replace the current list.
         if (!isCurrentAnswer(q, latest.current)) return;
         rowsFor.current = q;
+        awaitingList.current = false;
         setRows(r || []);
         setHi(0);
         placeList();
         setOpen(true);
       } catch {
+        if (mine !== lookupNo.current) return;
+        awaitingList.current = false;
         setRows([]);
       }
     }, 180);
@@ -166,6 +210,7 @@ export function LookupPicker({
   const pick = (r: LookupRow) => {
     picked.current = String(r.code);
     pickedFrom.current = String(value ?? '').trim();
+    clearTimeout(tmr.current);
     onChange(String(r.code));
     onPick?.(r);
     close();
@@ -208,17 +253,22 @@ export function LookupPicker({
 
   /**
    * G185: Enter while the list is for other text, or before it arrived, looks the typed code up exactly, as the desktop
-   * does (TR_PURC.cs:14619-14628): an exact code is picked, otherwise the help opens (U125).
+   * does (TR_PURC.cs:14619-14628): an exact code is picked, otherwise the help opens (U125). Esc while the answer is on
+   * its way dismisses it (S1); a lookup the server cannot answer is reported under the box and asked again by the next
+   * Enter (T1).
    */
   async function resolveEnter(): Promise<void> {
     const typed = String(value ?? '');
     clearTimeout(tmr.current);
+    const mine = ++lookupNo.current;
+    lookupFailed.current = false;
+    setLookupError(null);
     try {
       const base = searchPath || `/lookup/${entity}`;
       const separator = base.includes('?') ? '&' : '?';
       const r = ((await get(`${base}${separator}q=${encodeURIComponent(typed.trim())}&limit=20`)) ||
         []) as LookupRow[];
-      if (!isCurrentAnswer(typed, latest.current)) return;
+      if (mine !== lookupNo.current || !isCurrentAnswer(typed, latest.current)) return;
       const exact = exactCodeRow(r, typed);
       if (exact) {
         pick(exact);
@@ -227,8 +277,11 @@ export function LookupPicker({
       // A code that is not found opens the help, as every desktop code box does (TR_PURC.cs:14628-14657,
       // MS_STK_LIMIT.cs:1326-1337, MS_ITEM.cs:3090-3100), U125.
       void openHelp();
-    } catch {
-      // An unreachable lookup leaves the typed value as it is; the save validates it.
+    } catch (error) {
+      if (mine !== lookupNo.current) return;
+      awaitingList.current = false;
+      lookupFailed.current = true;
+      setLookupError(failureText('The code could not be looked up', error));
     }
   }
 
@@ -239,13 +292,14 @@ export function LookupPicker({
    */
   async function openHelp(): Promise<void> {
     clearTimeout(tmr.current);
+    lookupNo.current += 1;
     close();
     helpWanted.current = true;
     try {
       const base = searchPath || `/lookup/${entity}`;
       const separator = base.includes('?') ? '&' : '?';
       const r = ((await get(`${base}${separator}${LOOKUP_HELP_QUERY}`)) || []) as LookupRow[];
-      setHelpError(null);
+      setLookupError(null);
       // G94: rows that arrive after the operator has left the box (or typed on) open nothing.
       if (!helpWanted.current || document.activeElement !== inputRef.current) {
         helpWanted.current = false;
@@ -254,11 +308,7 @@ export function LookupPicker({
       setHelp(lookupHelp(entity, searchPath, r));
     } catch (error) {
       helpWanted.current = false;
-      setHelpError(
-        error instanceof ApiError
-          ? String(error.body?.message || error.body?.error || error.message)
-          : String((error as Error)?.message ?? error),
-      );
+      setLookupError(failureText('The help could not be read', error));
     }
   }
   /**
@@ -324,17 +374,23 @@ export function LookupPicker({
           picked.current = null;
           // Typing starts a new list at its first row: an earlier arrow key no longer holds for it (B140).
           explicit.current = false;
-          setHelpError(null);
+          awaitingList.current = true;
+          lookupFailed.current = false;
+          setLookupError(null);
           onChange(e.target.value);
           search(e.target.value);
         }}
         onFocus={() => {
+          // The box is taken up afresh: an alert about an earlier lookup is gone.
+          lookupFailed.current = false;
+          setLookupError(null);
           // The help handing the cursor back, or a help still open: no type-ahead over the box.
           if (quietFocus.current) {
             quietFocus.current = false;
             return;
           }
           if (helpWanted.current) return;
+          awaitingList.current = false;
           // U113: a read-only box shows its code; it opens no list.
           if (openOnFocus && !readOnly && value !== undefined) search(value);
         }}
@@ -346,6 +402,8 @@ export function LookupPicker({
           const next = e.relatedTarget;
           if (next instanceof Node && !boxRef.current?.contains(next)) {
             close();
+            lookupFailed.current = false;
+            setLookupError(null);
             void resolveTyped();
           }
         }}
@@ -359,6 +417,20 @@ export function LookupPicker({
               return;
             }
             endHelp(false);
+          }
+          if (e.key === 'Escape') {
+            // S1: Esc closes the list and also dismisses what is on its way: the list that has not arrived, the exact
+            // lookup Enter started, the alert about one that failed. Esc is left to the screen when nothing was open.
+            lookupNo.current += 1;
+            clearTimeout(tmr.current);
+            awaitingList.current = false;
+            lookupFailed.current = false;
+            setLookupError(null);
+            if (open) {
+              e.preventDefault();
+              close();
+            }
+            return;
           }
           if (e.key === 'F1') {
             // Ctrl+F1 (Daily Rate) and Cmd+F1 are the shell's; plain F1 never opens the browser's own help.
@@ -387,6 +459,7 @@ export function LookupPicker({
               // B32: a blank code picks nothing. The list closes now (also for the screens' own Enter handlers, which
               // skip a key aimed into an open lookup) and Enter goes on to the form (B127: or the box moves on).
               boxRef.current?.removeAttribute('data-lookup-open');
+              clearTimeout(tmr.current);
               if (open) close();
               moveOnUnlessTaken(e.nativeEvent);
               return;
@@ -396,7 +469,15 @@ export function LookupPicker({
               void openHelp();
               return;
             }
-            if (action === 'resolve-typed' && (open || resolveTypedCode)) {
+            if (
+              action === 'resolve-typed' &&
+              resolvesTypedCode({
+                open,
+                resolveTypedCode,
+                // A lookup that failed is asked again (T1), so the box does not walk on with a code nobody looked up.
+                awaitingList: awaitingList.current || lookupFailed.current,
+              })
+            ) {
               e.preventDefault();
               void resolveEnter();
               return;
@@ -424,9 +505,6 @@ export function LookupPicker({
               typed: String(value ?? ''),
             });
             pick(row ?? rows[hi]);
-          } else if (e.key === 'Escape') {
-            e.preventDefault();
-            close();
           }
         }}
         style={{ width: '100%' }}
@@ -478,7 +556,7 @@ export function LookupPicker({
           ))}
         </div>
       )}
-      {helpError && (
+      {lookupError && (
         <div
           role="alert"
           className="msg err"
@@ -493,7 +571,7 @@ export function LookupPicker({
             padding: '4px 8px',
           }}
         >
-          The help could not be read: {helpError}
+          {lookupError}
         </div>
       )}
       {help && (

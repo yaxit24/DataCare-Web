@@ -274,7 +274,12 @@ export async function listScopeBooks(
 > {
   return withTxBudget(prisma, input.tenantId, 'read', (tx: any) =>
     tx.$queryRawUnsafe(
-      `SELECT "CO_BOOK","BOOK_NAME","BOOK_SNAME","MAIN_BOOK","BOOK_TYPE" FROM "BOOK_DATA"
+      // B23 (WP-T1): the desktop URD purchase books 043/044 are PURCHASE books by number with a blank MAIN_BOOK
+      // (TR_SALE.cs:19006-19017, :19043-19054), so they list under the purchase family as PURCHASE.
+      `WITH b AS (SELECT "CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","BOOK_SNAME","CUR_USE","DATA_TYPE","BOOK_TYPE",
+                CASE WHEN btrim(COALESCE("MAIN_BOOK",''))='' AND btrim("CO_BOOK") IN ('043','044')
+                     THEN 'PURCHASE' ELSE "MAIN_BOOK" END AS "MAIN_BOOK" FROM "BOOK_DATA")
+       SELECT "CO_BOOK","BOOK_NAME","BOOK_SNAME","MAIN_BOOK","BOOK_TYPE" FROM b
         WHERE "CO_CODE"=$1 AND ("LC_CODE"=$2 OR "LC_CODE"='00' OR "LC_CODE" IS NULL)
           AND "CO_BOOK" IS NOT NULL AND UPPER(btrim(COALESCE("CUR_USE"::text,'')))='Y'
           AND ($4::text IS NULL OR $4='C' OR COALESCE(NULLIF(btrim("DATA_TYPE"),''),'A')=$4)

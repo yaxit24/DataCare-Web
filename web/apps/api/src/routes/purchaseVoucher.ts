@@ -3,6 +3,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { CrmRouteHelpers } from './crm.js';
 import { deletePurchase, editPurchase, getPurchase } from '../modules/purchase/purchase.js';
 import { requiredVersion } from '../modules/vouchers/version.js';
+import { purchaseEntryHelps } from '../modules/purchase/purchaseBookRules.js';
 
 /**
  * A saved purchase, and a saved consignment purchase (TR_PURC): read, update and delete. The read returns the voucher's
@@ -100,6 +101,12 @@ export function registerPurchaseVoucherRoutes(
     },
   );
   // Literal paths: the route registry, its tests and docs_check read them from this file.
+  // The entry helps of a new voucher, read once: the proposed employee (G01, MsEmpAsUser, TR_PURC.cs:12083-12087), the tax
+  // row's help by code (B113, TR_PURC.cs:15211) and the narration box's F1 list (U14, TR_PURC.cs:14857-14869).
+  app.get('/purchases/entry-helps', auth as any, async (req, reply) => {
+    if (!guard(req, reply, 'view')) return;
+    return run(reply, 200, () => purchaseEntryHelps(prisma, scopeOf(req), mainUserOf(req)));
+  });
   app.get('/purchases/:vchNo', auth as any, read);
   app.put('/purchases/:vchNo', auth as any, update);
   app.delete('/purchases/:vchNo', auth as any, remove);

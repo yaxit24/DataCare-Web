@@ -1,5 +1,4 @@
 'use client';
-
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { WholesaleLineResult } from '@datacare/core';
 import { ApiError, del, get, post, postCommand, put } from '../lib/api';
@@ -43,6 +42,7 @@ import { openDocument } from '../lib/openDocument';
 import { VoucherList } from './VoucherList';
 import { useVoucherNumberKeys, VoucherNumberNote } from './VoucherNumberKeys';
 import { useWholesaleLinks, WholesaleLinkFields } from './WholesaleLinks';
+import { useWholesalePartyNav } from './useWholesalePartyNav';
 
 /**
  * TR_WH_SALE on the web: one form for "Wh Sales" and "Rate Cut" (lib/wholesaleVoucher.ts explains the split).
@@ -280,6 +280,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
   });
   // TR_WH_SALE.cs:12176: the form opens with the cursor in Voucher No.
   const voucherNoRef = useRef<HTMLInputElement>(null);
+  const party = useWholesalePartyNav(cfg.testId, setVoucher); // the cursor from Party and Party name (U221)
   useEffect(() => {
     const active = document.activeElement;
     if (!active || active === document.body || active.closest('nav, aside'))
@@ -365,6 +366,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
   function reset() {
     command.renew();
     setVoucher(blankVoucher());
+    party.setOldCode('');
     setDetailLine(null);
     setVoucherNo('');
     setLoadedVoucherNo('');
@@ -377,7 +379,9 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
     const view = await get<SavedVoucher>(
       `${cfg.endpoint}/${encodeURIComponent(no)}?coBook=${encodeURIComponent(coBook)}`,
     );
-    setVoucher(voucherFromSaved(view));
+    const stored = voucherFromSaved(view);
+    party.setOldCode(stored.header.acCode); // TR_WH_SALE.cs:12200
+    setVoucher(stored);
     setVoucherNo(view.voucherNo);
     setLoadedVoucherNo(view.voucherNo);
     setDetailLine(null);
@@ -421,6 +425,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
     value: voucherNo,
     open: openFromKeys,
     fresh: reset,
+    zoom: setCoBook, // the Ledger Report's zoom: RP_LEDR.cs:10774, TR_WH_SALE.cs:13894-13903
   });
 
   async function save() {
@@ -729,6 +734,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
       <>
         <div style={{ overflowX: 'auto', paddingBottom: 180, marginBottom: -172 }}>
           <table
+            ref={side === 'issue' ? party.issueTable : undefined}
             className="grid"
             aria-label={side === 'issue' ? 'Issue lines' : 'Receive lines'}
             onKeyDown={side === 'issue' ? issueKeys : receiveKeys}
@@ -972,21 +978,13 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
           <div className="field" style={{ flex: 2 }}>
             <label>Party</label>
             <LookupPicker
+              id={id('party')}
               entity="accounts"
               value={h.acCode}
               onChange={(value) => setHeader('acCode', value)}
-              onPick={(row) =>
-                // Choosing the party fills its name and mobile (TR_WH_SALE.cs:14621-14623).
-                setVoucher((v) => ({
-                  ...v,
-                  header: {
-                    ...v.header,
-                    acCode: String(row.code ?? ''),
-                    acName: String(row.name ?? ''),
-                    mobile: String(row.AC_MOBILE ?? '').trim() || v.header.mobile,
-                  },
-                }))
-              }
+              onPick={party.onPick}
+              advanceOnPick={false}
+              resolveTypedCode
               placeholder="search accounts… (F1)"
               ariaLabel="Party"
             />
@@ -997,6 +995,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
               id={id('party-name')}
               value={h.acName}
               onChange={(event) => setHeader('acName', event.target.value)}
+              onKeyDown={party.onNameKeyDown}
             />
           </div>
           <div className="field">

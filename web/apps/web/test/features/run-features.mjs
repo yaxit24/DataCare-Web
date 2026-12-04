@@ -30,6 +30,7 @@ import { companyOpen } from './modules/companyOpen.mjs';
 import { yearCreate } from './modules/yearCreate.mjs';
 import { companyMaster } from './modules/companyMaster.mjs';
 import { cashBank } from './modules/cashBank.mjs';
+import { cashBankReport } from './modules/cashBankReport.mjs';
 import { contraEntry } from './modules/contraEntry.mjs';
 import { fineJv } from './modules/fineJv.mjs';
 import { orderCancel } from './modules/orderCancel.mjs';
@@ -63,6 +64,8 @@ import { approvalReturn } from './modules/approvalReturn.mjs';
 import { approvalReportRp } from './modules/approvalReportRp.mjs';
 import { dataImport } from './modules/dataImport.mjs';
 import { sharedLookup } from './modules/sharedLookup.mjs';
+import { lookupFocus } from './modules/lookupFocus.mjs';
+import { hallmarkSale } from './modules/hallmarkSale.mjs';
 import { runSurface } from './surface/runner.mjs';
 
 /**
@@ -93,6 +96,7 @@ const MODULES = [
   yearCreate,
   purchaseReturn,
   cashBank,
+  cashBankReport,
   contraEntry,
   fineJv,
   salesOrder,
@@ -127,6 +131,8 @@ const MODULES = [
   approvalReportRp,
   dataImport,
   sharedLookup,
+  lookupFocus,
+  hallmarkSale,
 ];
 
 const artifacts = resolve(webRoot, 'test-results/feature-e2e');

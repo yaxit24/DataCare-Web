@@ -682,7 +682,7 @@ import {
 import { addressPrintReport, lastVisitReport } from '../modules/reports/customerAccountReports.js';
 import { dhrnLoanReport } from '../modules/reports/dhrnLoanReports.js';
 import { gstLauncherReport } from '../modules/reports/gstLauncherReport.js';
-import { registerGstReportRoutes } from './gstReport.js';
+import { registerGstCashBankRoutes } from './gstCashBankReports.js';
 import { registerRpAllReportRoutes } from './rpAllReport.js';
 import { registerStockReportRoutes } from './stockReport.js';
 import { registerPurchaseReportRoutes } from './purchaseReport.js';
@@ -1128,7 +1128,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
   registerTagPrintScreenRoutes(app, extraRouteHelpers, formCapabilities);
   registerMasterScreenRoutes(app, extraRouteHelpers, formCapabilities);
   registerWholesaleSaleRoutes(app, extraRouteHelpers);
-  registerGstReportRoutes(app, { prisma, auth, scopeOf: readScope, pdfRenderer: deps.pdfRenderer });
+  registerGstCashBankRoutes(app, { prisma, auth, guard, readScope, pdfRenderer: deps.pdfRenderer });
   registerApprovalRoutes(app, extraRouteHelpers);
   const pdfRenderer = (): PdfRenderer => deps.pdfRenderer ?? new PlaywrightPdfRenderer();
   /** Render server-built HTML, mapping limits to 413/422 and a busy or slow renderer to a retryable 503. */
@@ -1397,6 +1397,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
     hallmarkAmount: b.hallmarkAmount != null ? Number(b.hallmarkAmount) : undefined,
     hmChargeAc: b.hmChargeAc,
     hmTaxPct: b.hmTaxPct != null ? Number(b.hmTaxPct) : undefined,
+    hmTaxCode: b.hmTaxCode != null ? String(b.hmTaxCode) : undefined,
     tcsAmount: b.tcsAmount != null ? Number(b.tcsAmount) : undefined,
     tcsPct: b.tcsPct != null ? Number(b.tcsPct) : undefined,
     tcsAc: b.tcsAc,
@@ -2707,12 +2708,13 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
   registerPurchaseReturnRoutes(app, extraRouteHelpers);
 
   // ---- Finance (receipt / payment / contra) ----
-  // The TR_CASH grid cells beyond party and amount: Remark, Charges, Clearing Dt and the Chq Ac Name box.
+  // The TR_CASH grid cells beyond party and amount: Remark, Charges, Clearing Dt, the Chq Ac Name box, and mTime (U204).
   const cashGridCells = (b: Record<string, any>) => ({
     itDesc: b.itDesc,
     bankCharges: b.bankCharges != null ? Number(b.bankCharges) : undefined,
     clrDate: b.clrDate,
     chqPrintName: b.chqPrintName,
+    vchTime: b.vchTime,
   });
   const receiptInput = (req: FastifyRequest, b: Record<string, any>) => ({
     scope: scopeOf(req),
@@ -2778,6 +2780,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
         bankAc: b.bankAc,
         chqNo: b.chqNo,
         vchDate: b.vchDate,
+        vchTime: b.vchTime,
         kasarAc: b.kasarAc,
         empCode: b.empCode,
         mainUser: sess(req).sub,
@@ -2820,6 +2823,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
         bankAc: b.bankAc,
         chqNo: b.chqNo,
         vchDate: b.vchDate,
+        vchTime: b.vchTime,
         kasarAc: b.kasarAc,
         empCode: b.empCode,
         mainUser: sess(req).sub,
@@ -3560,6 +3564,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
     saleBillNo: b.saleBillNo,
     saleBillBook: b.saleBillBook,
     partyFine: b.partyFine != null ? Number(b.partyFine) : undefined,
+    confirmNoPartyFine: b.confirmNoPartyFine === true,
     labourAmt: b.labourAmt != null ? Number(b.labourAmt) : undefined,
     labourGstPct: b.labourGstPct != null ? Number(b.labourGstPct) : undefined,
     gstAc: b.gstAc,
@@ -6430,7 +6435,6 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
   app.get('/reports/bill-outstanding', auth, async (req) =>
     billOutstanding(prisma, readScope(req)),
   );
-  app.get('/reports/cash-book', auth, async (req) => cashBook(prisma, readScope(req)));
   app.get('/reports/scheme-adjustments', auth, async (req) =>
     schemeAdjustments(prisma, readScope(req)),
   );

@@ -27,6 +27,7 @@ import {
 } from './contraEntryShared.mjs';
 import { directionCases } from './contraEntryDirection.mjs';
 import { keyCases } from './contraEntryKeys.mjs';
+import { zoomCases } from './contraEntryZoom.mjs';
 import { CONTRA_ENTRY_INPUTS } from './contraEntryInputs.mjs';
 
 /**
@@ -1314,5 +1315,6 @@ export const contraEntry = {
     ),
     ...directionCases,
     ...keyCases,
+    ...zoomCases,
   ].map(withDirection),
 };

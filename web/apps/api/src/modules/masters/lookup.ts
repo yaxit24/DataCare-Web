@@ -1,6 +1,7 @@
 import { toIsoDate } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
 import { barTagAvailableSql } from '../shared/stockSql.js';
+import { isWalkInAccount } from './walkInParty.js';
 
 /**
  * Lookup sources: master table + code/name columns for type-ahead pickers (LookupPicker UI). `help` is the ORDER BY of
@@ -177,6 +178,7 @@ async function partyHelpTx(
     group: text(r.AC_GR_NAME),
     area: text(r.AC_AREA),
     address: text(r.AC_ADD1),
+    isWalkIn: isWalkInAccount(r.AC_CODE),
   }));
 }
 
@@ -567,6 +569,10 @@ export async function lookup(
       code: r[s.code],
       name: r[s.name],
       ...Object.fromEntries((s.extra ?? []).map((e) => [e, r[e]])),
+      // The walk-in party sends the voucher's cursor to its name box (U221); the party help carries the same flag.
+      ...(entity === 'accounts' || entity === 'customers'
+        ? { isWalkIn: isWalkInAccount(r[s.code]) }
+        : {}),
     }));
   });
 }

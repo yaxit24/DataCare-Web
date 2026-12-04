@@ -1,3 +1,4 @@
+import { outsideCommand } from './modules/shared/idempotencyContext.js';
 import { utilityRefusalText } from './modules/rbac/utilityRefusal.js';
 import { registerDataTypeRoute } from './routes/dataType.js';
 import {
@@ -257,6 +258,42 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
     return reply.send(error);
   });
 
+  // The audit row is written before the reply leaves, not after it: onResponse runs once the client already has the
+  // reply, so a caller that reads the trail right after its response (a test, a follow-up request) could miss the row.
+  app.addHook('onSend', async (req: FastifyRequest, reply: FastifyReply, payload: unknown) => {
+    const state = req as RequestState;
+    const method = req.method;
+    const route = req.routeOptions.url || (req.url || '').split('?')[0] || 'unknown';
+    const mutation = ['POST', 'DELETE', 'PUT', 'PATCH'].includes(method);
+    const s = state.session;
+    if (mutation && s && !route.startsWith('/audit')) {
+      // Outside the request's idempotent command: the audit row must not claim (or complete) its receipt.
+      const result = await outsideCommand(() =>
+        logAudit(prisma, s.tenantId, {
+          loginName: s.sub,
+          coCode: s.coCode,
+          action: method,
+          path: route,
+          status: reply.statusCode,
+        }),
+      );
+      if (!result.logged) {
+        metrics.recordAuditWriteFailure();
+        req.log.error(
+          {
+            event: result.error,
+            correlationId: req.id,
+            tenantId: s.tenantId,
+            action: method,
+            path: route,
+          },
+          'audit persistence failed',
+        );
+      }
+    }
+    return payload;
+  });
+
   app.addHook('onResponse', async (req: FastifyRequest, reply: FastifyReply) => {
     const state = req as RequestState;
     const method = req.method;
@@ -280,28 +317,6 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
     }
 
     const s = state.session;
-    if (mutation && s && !route.startsWith('/audit')) {
-      const result = await logAudit(prisma, s.tenantId, {
-        loginName: s.sub,
-        coCode: s.coCode,
-        action: method,
-        path: route,
-        status: reply.statusCode,
-      });
-      if (!result.logged) {
-        metrics.recordAuditWriteFailure();
-        req.log.error(
-          {
-            event: result.error,
-            correlationId: req.id,
-            tenantId: s.tenantId,
-            action: method,
-            path: route,
-          },
-          'audit persistence failed',
-        );
-      }
-    }
 
     const elapsed = state.requestStartedAt
       ? Number(process.hrtime.bigint() - state.requestStartedAt) / 1_000_000
@@ -457,7 +472,7 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
    */
   const enforceReportFilters = async (req: FastifyRequest, reply: FastifyReply): Promise<void> => {
     const url = req.routeOptions.url ?? '';
-    if (!url.startsWith('/reports/')) return;
+    if (!url.startsWith('/reports/') || req.routeOptions.config?.ownsReportFilters) return;
     // The Account Ledger (RP_LEDR) owns a typed query parser (accountLedgerReport.ts) in which acCode, city,
     // area and state are first-class selectors, not the shared RP_ALL dimensions this guard polices. Its own
     // parser validates and fails closed, so exempt its routes rather than refusing their selectors here.
