@@ -55,6 +55,9 @@ import { FINE_JV_INPUTS } from './fineJvInputs.mjs';
  * - Ac_Tax.cs:686-694 (Vch_Remark mode 3, TR_CONTRA.cs:2890) rebuilds REMARK_DATA from rows with a description.
  * - TR_CONTRA.cs:2680-2697 refuses a date outside the current year and unequal Cr/Dr totals with its own messages.
  * - TR_CONTRA.cs:2961-2968 audits every source row, then removes remarks, identity, ledger, day book and source rows.
+ * - TR_CONTRA.cs:2032-2075 — DrFine of a row goes to the next row's AcCode (the read-only Cr/Dr is passed); :2974-2994 Esc
+ *   focuses Employee on a touched entry and closes an untouched one (U243).
+ * - TR_CONTRA.cs:2349-2418 CLEAR_DATA, behind a save, an update and Delete: date, clock, Vch No = next number, focused (U242).
  * - TR_CONTRA.cs:3000-3004 needs UserPrint; :3021/:3061-3069 print FineJvBill.RPT.
  */
 export const fineJv = {

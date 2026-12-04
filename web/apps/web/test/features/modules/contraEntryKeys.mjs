@@ -228,7 +228,11 @@ export const keyCases = [
       // > on the last voucher goes to the new number, and again says "Last Record...".
       await next.click();
       await page.getByRole('button', { name: 'Save Contra', exact: true }).waitFor();
-      assert.equal(await label(page, 'Voucher No').inputValue(), '');
+      // The new number shows as the Voucher No value (BtnLast_Click, TR_CONTRA.cs:3283-3342; CLEAR_DATA :2396-2404; U242).
+      assert.equal(
+        await label(page, 'Voucher No').inputValue(),
+        String(Number(second) + 1).padStart(5, '0'),
+      );
       assert.equal(await label(page, 'Amount row 1').inputValue(), '');
       await next.click();
       await note.getByText('Last Record...', { exact: true }).waitFor();
@@ -332,14 +336,25 @@ export const keyCases = [
       const edited = await save(page, `Update #${vchNo}`);
       assert.equal(edited.status(), 200, await edited.text());
       assert.deepEqual(await storedStamps(ctx, BOOK, vchNo), stamps, 'an edit keeps the clock');
-      assert.equal(await time.inputValue(), shown);
+      // The update clears like the desktop (CLEAR_DATA, TR_CONTRA.cs:2884-2902; U242): the screen is blank with the next
+      // number, and the stored voucher keeps the clock it was saved with.
+      await page.getByRole('button', { name: 'Save Contra', exact: true }).waitFor();
+      assert.equal(
+        await label(page, 'Voucher No').inputValue(),
+        String(Number(vchNo) + 1).padStart(5, '0'),
+      );
+      // Reopened after the edit, the voucher still shows the clock it was stored with.
+      await openContra(page);
+      await loadFromList(page, vchNo);
+      const reopened = await time.inputValue();
+      assert.equal(reopened, shown, 'the edited voucher reopens with its saved clock');
       await ctx.shot(page, 'saved-clock');
       return {
         observation: `Time ${shown} on open; voucher ${vchNo} saved 2 s or more later with VCH_TIME and ENTRY_TIME ${date} ${shown}; the next blank voucher showed ${next}; reopened it showed ${shown}; an edit kept it`,
         expected:
           'the clock the header shows is the clock the voucher stores, and a reopened voucher shows it',
         database: { stamps },
-        downstream: { reopened: shown, afterEdit: await storedStamps(ctx, BOOK, vchNo) },
+        downstream: { reopened, afterEdit: await storedStamps(ctx, BOOK, vchNo) },
       };
     },
   ),

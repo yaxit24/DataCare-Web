@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { blankLine, mblank } from '../components/CashBankGrid';
 import {
   amountEnterStays,
   bookBalanceLabel,
@@ -6,6 +7,7 @@ import {
   cashBankTyped,
   entryHasText,
   escapeAction,
+  followVoucherDate,
   kasarEnterTarget,
 } from '../lib/cashBankEntry';
 
@@ -21,6 +23,8 @@ import {
  *   U203  TR_CASH_KeyDown (TR_CASH.cs:3229-3248): Esc closes a form with nothing entered, else goes to Employee
  *   U204  Save writes `VCH_TIME = mVchDate + " " + mTime` (TR_CASH.cs:3048), so the create sends the clock the header
  *         shows; the Day box is WP-V2G's `ContraClockBoxes`, whose weekday rule `contraKeys.test.ts` pins
+ *   U241  CommPassAdd (TR_CASH.cs:1861-1868) and mVchDate_KeyDown (:3503-3509) fill the Clearing Dt cell with the voucher
+ *         date, so a bank book shows the date the save stores until another is typed over it
  *
  * Synthetic text and amounts only.
  */
@@ -166,5 +170,39 @@ describe('Kasar Enter on one party (U203)', () => {
   it('stops at an empty PAN when a cash amount is over the limit', () => {
     expect(kasarEnterTarget({ mode: 'cash', amount: '200001', pan: '' })).toBe('pan');
     expect(kasarEnterTarget({ mode: 'cash', amount: '200001', pan: 'ABCDE1234F' })).toBe('save');
+  });
+});
+
+/**
+ * U241: the bank grid's Clearing Dt cell holds the voucher date, as CommPassAdd writes it when a row is appended
+ * (TR_CASH.cs:1861-1868, run by MSG_CLEAR :1811 at open, after every save, Delete and New) and mVchDate_KeyDown writes it
+ * again when the date of a new voucher is entered (:3503-3509). So the box a bank book opens with shows the date the save
+ * would store, and a cell follows a change of the voucher date until the operator types another date over it.
+ */
+describe('the Clearing Dt default (U241)', () => {
+  it('moves a cell that still holds the old voucher date to the new one', () => {
+    expect(followVoucherDate('2026-12-08', '2026-12-08', '2026-12-09')).toBe('2026-12-09');
+    // An empty cell is the voucher date too (the save stores it, TR_CASH.cs:3022-3029), so it follows as well.
+    expect(followVoucherDate('', '', '2026-12-09')).toBe('2026-12-09');
+  });
+
+  it('keeps a date the operator typed over it', () => {
+    expect(followVoucherDate('2026-12-20', '2026-12-08', '2026-12-09')).toBe('2026-12-20');
+    // An emptied cell is no longer the date it replaced: it stays as the operator left it.
+    expect(followVoucherDate('', '2026-12-08', '2026-12-09')).toBe('');
+  });
+
+  it('follows each step of a date that is changed more than once', () => {
+    const steps = ['2026-12-08', '2026-12-10', '2026-12-12'];
+    let cell = steps[0]!;
+    for (let i = 1; i < steps.length; i++) cell = followVoucherDate(cell, steps[i - 1]!, steps[i]!);
+    expect(cell).toBe('2026-12-12');
+  });
+
+  it('gives a blank grid row the voucher date in its Clearing Dt cell (CommPassAdd, TR_CASH.cs:1861-1868)', () => {
+    const row = blankLine('2026-12-08');
+    expect(row.clrDate).toBe('2026-12-08');
+    // Every other cell stays what mblank makes, so the row is a row the operator fills.
+    expect({ ...row, clrDate: '' }).toEqual(mblank());
   });
 });
