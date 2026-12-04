@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
 import {
   APPROVAL_IMPORT_PROMPT,
@@ -70,6 +71,13 @@ export const approvalIssue = {
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: { companySettings: 'catalogue defaults; cases seed live BAR_DETL tags' },
   cases: [
+    blankEnterHelpCase(C, {
+      source: 'TR_APR_ISU.cs:7355, :7467',
+      boxes: [
+        ['/txn/tour', 'Party Code', 'label'],
+        ['/txn/tour', 'Employee Code', 'label'],
+      ],
+    }),
     C(
       'entry.desktop-book',
       'T01',

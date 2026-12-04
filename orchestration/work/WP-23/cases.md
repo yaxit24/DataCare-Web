@@ -183,7 +183,7 @@ Status: executable (gap 9). Pinning ITM_TOUCH itself is the next case.
 Layer: database
 Seed: I1 with all lines at touch 91.600.
 Expected: ITM_TOUCH 91.600, the item's recomputed `AVG_TOUCH` (BtmSchm.cs:2931 {{DC_Main.AvgTouch(DC_Main.MsSysDate, DC_Main.MLc_code);}}).
-Status: blocked: `DC_Main.AvgTouch` (DC_Main.cs:1698 {{UPDATE ITEM_MAST SET AVG_TOUCH = 0,AVG_FINE = 0,AVG_NWT = 0,AVG_RATE = 0}} onwards, several branches by `MsBalanceSheetType`) was not read in full; another work package or the owner must say which branch applies to Lite and whether it is dated `MsSysDate` or the closing date.
+Status: executable (G42, WP-S1: `balanceTransfer.db.test.ts` G42 block; `DC_Main.AvgTouch` read in full, DC_Main.cs:1694-2045)
 
 ### balance-transfer.item.rule.fine-half-up   (T03 Formula sequence)
 Layer: unit

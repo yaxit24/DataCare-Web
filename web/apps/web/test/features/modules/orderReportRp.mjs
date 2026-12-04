@@ -1389,6 +1389,31 @@ export const orderReportRp = {
             assert.equal(await input.inputValue(), 'ZZ', 'cancel keeps the typed text');
             assert.equal(await page.getByRole('dialog').count(), 0, 'the help closed');
           }
+          // B140: Enter takes the code that was typed (the desktop reads AC_CODE = <typed>, TR_PURC.cs:14628-14630). Sixty-five
+          // other codes contain it and sort before it, so the exact code is outside the first rows of the list unless the
+          // lookup ranks it first; without it the help opened instead of the party being taken.
+          const exact = 'Q140';
+          await ctx.rows(
+            `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GR")
+             SELECT $1,'01','01',c,n,'10'
+               FROM (SELECT $2::text c,'B140 EXACT' n
+                     UNION ALL SELECT lpad(i::text,3,'0')||$2,'B140 CONTAINS '||i FROM generate_series(1,65) i) t
+             RETURNING 1`,
+            exact,
+          );
+          try {
+            const party = field(page, 'Party Code');
+            await party.fill(exact);
+            await party.press('Enter');
+            await page.getByText('B140 EXACT', { exact: true }).first().waitFor();
+            assert.equal(await party.inputValue(), exact);
+            assert.equal(await page.getByRole('dialog').count(), 0, 'the help did not open');
+          } finally {
+            await ctx.rows(
+              `DELETE FROM "AC_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "AC_CODE" LIKE '%'||$2 RETURNING 1`,
+              exact,
+            );
+          }
           const user = 'e2eorderloc00b';
           await ensureUser(ctx, { user, subMenu: 'Order Report', lcCode: '00' });
           const page00 = await openReport(ctx, as(user), { lcCode: '00' });

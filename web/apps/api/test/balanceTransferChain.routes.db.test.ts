@@ -137,6 +137,8 @@ const carried = (
       payload: { toYear },
     });
 
+  /** The touch every item here is bought at; the stored ITEM_MAST.AVG_TOUCH is 0, as no web screen writes it. */
+  const TOUCH = 91.6;
   let n = 0;
   const move = (
     year: string,
@@ -149,10 +151,13 @@ const carried = (
     o: { tag?: string; lc?: string; tenant?: string } = {},
   ) => {
     n += 1;
+    // A purchase ('+') row carries its fine as the purchase writer posts it (TR_TYPE 'P', KR_NWT = the net weight,
+    // KR_FINE = net x 91.6 / 100): the Item Stock carry takes each item's touch from these rows, as AvgTouch does (G42).
+    const fine = Math.round(net * TOUCH * 10) / 1000;
     return exec(
       `INSERT INTO "MAIN_STOCK"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","VCH_DATE","IT_CODE","TAG_NO",
-          "ITM_SIGN","ITM_PCS","ITM_GWT","ITM_NWT","VCH_SRNO")
-       VALUES ($1,'01',$2,$3,'PUR',$4,$5::date,$6,$7,$8,$9,$10,$11,1)`,
+          "ITM_SIGN","ITM_PCS","ITM_GWT","ITM_NWT","VCH_SRNO","TR_TYPE","KR_NWT","KR_FINE","ITM_FINE","ITM_MRP")
+       VALUES ($1,'01',$2,$3,'PUR',$4,$5::date,$6,$7,$8,$9,$10,$11,1,$12,$13,$14,$15,0)`,
       o.tenant ?? TENANT,
       o.lc ?? '01',
       year,
@@ -164,6 +169,10 @@ const carried = (
       pcs,
       gross,
       net,
+      sign === '+' ? 'P' : 'S',
+      sign === '+' ? net : 0,
+      sign === '+' ? fine : 0,
+      fine,
     );
   };
   const opening = (
@@ -255,7 +264,7 @@ const carried = (
     ])
       await exec(
         `INSERT INTO "ITEM_MAST"(tenant_id,"CO_CODE","IT_CODE","IT_NAME","IT_TYPE","GR_CODE","ITEM_RATE","AVG_TOUCH")
-         VALUES ($1,'01',$2,$3,'G','GA',50,91.6)`,
+         VALUES ($1,'01',$2,$3,'G','GA',50,0)`,
         TENANT,
         code,
         name,

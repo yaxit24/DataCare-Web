@@ -9,7 +9,9 @@
  *     when |amount| + |gold| + |silver| = 0; magnitude written with sign 'C' when above 0, else 'D'; OP_DATA book '000',
  *     voucher '00000', DATA_TRFR 'Y', ADD_USER '', ADD_DATE NULL (:2801).
  *   - Item Stock, BtnItmStk (BtmSchm.cs:2921-3002): untagged MAIN_STOCK of the year to the closing date, per item;
- *     fine = Format(net × AVG_TOUCH / 100, "0.000"); ITM_OPBL book '000', VCH_NO = item type, SR_NO = row + 1.
+ *     fine = Format(net × AVG_TOUCH / 100, "0.000"), where AVG_TOUCH is what DC_Main.AvgTouch has just recomputed from the
+ *     purchases (:2931; G42: the stored column is ignored, `balanceTransfer.db.test.ts` and `balanceTransferAverage.test.ts`); ITM_OPBL book '000',
+ *     VCH_NO = item type, SR_NO = row + 1.
  * The web differs on purpose (cases.md D4, D5): a run replaces the target year only, in one transaction.
  *
  * Column scale: AC_DATA.CR_AMT/DR_AMT keep 2 places and FINE_WT 3, so the x.xx5 half-cases of a single voucher are
@@ -133,11 +135,15 @@ async function leg(ac: string, cr: number, dr: number, o: LegOpts = {}) {
 const metal = (ac: string, itType: string, sign: '+' | '-', fine: number, o: LegOpts = {}) =>
   leg(ac, 0, 0, { ...o, itType, sign, fine });
 
+/** The touch each item is bought at: its '+' rows carry that fine, and AvgTouch averages it (G42). */
+const touchOf = new Map<string, number>();
 async function item(code: string, itType: string, rate: number, touch: number, grCode = 'GR1') {
+  touchOf.set(code, touch);
+  // The web never writes ITEM_MAST.AVG_TOUCH, so it is 0 here: the carry must take the touch from the purchases.
   await exec(
     TENANT,
     `INSERT INTO "ITEM_MAST"(tenant_id,"CO_CODE","IT_CODE","IT_NAME","IT_TYPE","GR_CODE","ITEM_RATE","AVG_TOUCH")
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+     VALUES ($1,$2,$3,$4,$5,$6,$7,0)`,
     TENANT,
     CO,
     code,
@@ -145,7 +151,6 @@ async function item(code: string, itType: string, rate: number, touch: number, g
     itType,
     grCode,
     rate,
-    touch,
   );
 }
 let stockNo = 0;
@@ -155,17 +160,28 @@ async function stock(
   pcs: number,
   gross: number,
   net: number,
-  o: { date?: string; year?: string; tag?: string; srno?: number } = {},
+  o: {
+    date?: string;
+    year?: string;
+    tag?: string;
+    srno?: number;
+    touch?: number;
+    lc?: string;
+    mrp?: number;
+  } = {},
 ) {
   stockNo += 1;
+  // A purchase ('+') row carries its fine and net weight as the purchase writer posts them (TR_TYPE 'P', KR_NWT = the net
+  // weight, KR_FINE = net x touch / 100, ITM_MRP 0); a '-' row has no purchase fine.
+  const fine = Math.round(net * (o.touch ?? touchOf.get(it) ?? 0) * 10) / 1000;
   await exec(
     TENANT,
     `INSERT INTO "MAIN_STOCK"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","VCH_DATE","IT_CODE","TAG_NO",
-        "ITM_SIGN","ITM_PCS","ITM_GWT","ITM_NWT","VCH_SRNO")
-     VALUES ($1,$2,$3,$4,'PUR',$5,$6::date,$7,$8,$9,$10,$11,$12,$13)`,
+        "ITM_SIGN","ITM_PCS","ITM_GWT","ITM_NWT","VCH_SRNO","TR_TYPE","KR_NWT","KR_FINE","ITM_FINE","ITM_MRP")
+     VALUES ($1,$2,$3,$4,'PUR',$5,$6::date,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
     TENANT,
     CO,
-    LC,
+    o.lc ?? LC,
     o.year ?? FROM,
     String(stockNo).padStart(5, '0'),
     o.date ?? '2025-10-01',
@@ -176,6 +192,11 @@ async function stock(
     gross,
     net,
     o.srno ?? 1,
+    sign === '+' ? 'P' : 'S',
+    sign === '+' ? net : 0,
+    sign === '+' ? fine : 0,
+    fine,
+    o.mrp ?? 0,
   );
 }
 
@@ -936,5 +957,152 @@ databaseDescribe('Balance TrFr: Item Stock (BtnItmStk)', () => {
       added: {},
       removed: {},
     });
+  });
+});
+
+/**
+ * G42: the touch the Item Stock carry writes is the item's average touch as DC_Main.AvgTouch recomputes it on the day the
+ * carry runs (BtmSchm.cs:2931), never the stored ITEM_MAST.AVG_TOUCH, which no web screen writes. Every expected figure is
+ * worked out by hand from the seeded rows with the desktop statements (DC_Main.cs:1694-2045), formatted with
+ * `Strings.Format(x, "0.00")` half away from zero:
+ *
+ * - purchases (the default, FINE_STK_TYPE F or A): over the '+' rows of TR_TYPE P or I, gold or silver items, KR_FINE <> 0,
+ *   ITM_MRP = 0, of the carry's location and year, up to the day it runs: KR_FINE x 100 / KR_NWT (:1871-1904);
+ * - net weight (N): the closing ITM_FINE x 100 / ITM_NWT, 100 when either is 0 (:1849-1869);
+ * - group (G): the item group's MELTING_PRC for an item with stock (GroupStockTouch, :2011-2045);
+ * - Amount Wise (PROFIT_RPT_TYPE A): no touch at all (:1703-1839).
+ */
+databaseDescribe('Balance TrFr: Item Stock touch is the recomputed average (G42)', () => {
+  afterAll(async () => {
+    await wipe(TENANT);
+  });
+  beforeEach(async () => {
+    await wipe(TENANT);
+    await seedCompany(TENANT);
+  });
+  const touches = async (year = TO) =>
+    (await itmOpbl(year)).map((r) => [r.IT_CODE, r.ITM_TOUCH, r.ITM_FINE]);
+
+  it('two purchases at 91.6 and 75 average 87.82, and the carried fine follows it; the stored AVG_TOUCH is ignored', async () => {
+    await item('A1', 'G', 50, 91.6);
+    await exec(
+      TENANT,
+      `UPDATE "ITEM_MAST" SET "AVG_TOUCH"=12.34 WHERE tenant_id=$1 AND "IT_CODE"='A1'`,
+      TENANT,
+    );
+    await stock('A1', '+', 10, 100.5, 98.25);
+    await stock('A1', '+', 3, 30, 29, { touch: 75 });
+    await stock('A1', '-', 4, 40.2, 39.3, { date: '2026-03-31' });
+    await carry.item(TO);
+    // TotNetWt 98.250 + 29.000 = 127.250; TotFine 89.997 + 21.750 = 111.747; 111.747 x 100 / 127.250 = 87.8169 -> 87.82.
+    // Closing net 98.250 + 29.000 - 39.300 = 87.950; fine 87.950 x 87.82 / 100 = 77.2377 -> 77.238.
+    expect(await itmOpbl()).toMatchObject([
+      {
+        IT_CODE: 'A1',
+        ITM_PCS: 9,
+        ITM_GWT: 90.3,
+        ITM_NWT: 87.95,
+        ITM_TOUCH: 87.82,
+        ITM_FINE: 77.238,
+      },
+    ]);
+  });
+
+  it('counts only the purchases AvgTouch counts: this year and location, fine and no MRP, a gold or silver item, up to the day', async () => {
+    await item('B1', 'G', 0, 91.6);
+    await item('B2', 'S', 0, 99.9);
+    await item('B3', 'A', 0, 91.6);
+    await stock('B1', '+', 5, 50, 50); // counted: fine 45.800
+    await stock('B1', '+', 5, 50, 50, { touch: 50, mrp: 500 }); // a priced piece (ITM_MRP <> 0): not a purchase of fine
+    await stock('B1', '+', 5, 50, 50, { touch: 50, lc: '02' }); // another location
+    await stock('B1', '+', 5, 50, 50, { touch: 50, year: '2024-2025' }); // another year
+    await stock('B1', '+', 5, 50, 50, { touch: 50, date: '2099-01-01' }); // after the day the carry runs
+    await stock('B1', '-', 1, 10, 10, { touch: 50 }); // an issue is not a purchase
+    await stock('B2', '+', 5, 50, 50);
+    await stock('B3', '+', 5, 50, 50); // item type A is neither gold nor silver
+    await carry.item(TO);
+    // B1 closes 50 + 50 - 10 = 90.000 at touch 91.60 (45.8 x 100 / 50 of the one counted purchase and the priced piece's
+    // weight left out): fine 90 x 91.60 / 100 = 82.440. B2: touch 99.90, fine 50 x 99.9 / 100 = 49.950. B3: no touch.
+    expect(await touches()).toEqual([
+      ['B1', 91.6, 82.44],
+      ['B2', 99.9, 49.95],
+      ['B3', 0, 0],
+    ]);
+  });
+
+  it('a purchase with no fine has no touch to average: the item carries touch 0 and fine 0', async () => {
+    await item('C1', 'G', 0, 0);
+    // KR_FINE 0 is not in AvgTouch's result (KR_FINE <> 0), so the item has no touch.
+    await stock('C1', '+', 5, 50, 50);
+    await carry.item(TO);
+    expect(await touches()).toEqual([['C1', 0, 0]]);
+  });
+
+  it('Amount Wise (PROFIT_RPT_TYPE A) sets no touch: every item carries touch 0 and fine 0', async () => {
+    await item('D1', 'G', 0, 91.6);
+    await stock('D1', '+', 5, 50, 50);
+    await exec(
+      TENANT,
+      `INSERT INTO "CO_SET_NEW"(tenant_id,"CO_CODE","PROFIT_RPT_TYPE") VALUES ($1,$2,'A')`,
+      TENANT,
+      CO,
+    );
+    await carry.item(TO);
+    expect(await itmOpbl()).toMatchObject([
+      { IT_CODE: 'D1', ITM_NWT: 50, ITM_TOUCH: 0, ITM_FINE: 0 },
+    ]);
+  });
+
+  it('Net Wt Wise (FINE_STK_TYPE N): the closing fine over the closing net weight, 100 when either is 0', async () => {
+    await item('E1', 'G', 0, 91.6);
+    await item('E6', 'S', 0, 0);
+    await exec(TENANT, `UPDATE "CO_SET" SET "FINE_STK_TYPE"='N' WHERE tenant_id=$1`, TENANT);
+    await stock('E1', '+', 10, 100.5, 98.25);
+    await stock('E1', '-', 4, 40.2, 39.3, { date: '2026-03-31' });
+    await stock('E6', '+', 20, 200, 190);
+    await stock('E6', '-', 5, 50, 47.5);
+    await carry.item(TO);
+    // E1: ClNwt 58.950, ClFine 89.997 - 35.999 = 53.998 -> 53.998 x 100 / 58.950 = 91.5997 -> 91.60; fine 53.998.
+    // E6 has no fine at all: touch 100, so the fine is the whole closing net weight 142.500.
+    expect(await touches()).toEqual([
+      ['E1', 91.6, 53.998],
+      ['E6', 100, 142.5],
+    ]);
+  });
+
+  it("Gr Touch Wise (FINE_STK_TYPE G): the item group's MELTING_PRC for an item with stock, none for a group with no percentage", async () => {
+    await item('F1', 'G', 0, 91.6, 'GR1');
+    await item('F6', 'S', 0, 0, 'GR2');
+    await exec(TENANT, `UPDATE "CO_SET" SET "FINE_STK_TYPE"='G' WHERE tenant_id=$1`, TENANT);
+    await exec(
+      TENANT,
+      `INSERT INTO "GROUP_MAST"(tenant_id,"CO_CODE","GR_CODE","GR_NAME","MELTING_PRC") VALUES ($1,$2,'GR1','GOLD',90),($1,$2,'GR2','SILVER',0)`,
+      TENANT,
+      CO,
+    );
+    await stock('F1', '+', 10, 100.5, 98.25);
+    await stock('F1', '-', 4, 40.2, 39.3, { date: '2026-03-31' });
+    await stock('F6', '+', 20, 200, 190);
+    await carry.item(TO);
+    // F1: closing net 58.950 x 90 / 100 = 53.055. F6: MELTING_PRC 0, so no touch.
+    expect(await touches()).toEqual([
+      ['F1', 90, 53.055],
+      ['F6', 0, 0],
+    ]);
+  });
+
+  it("a year that opened with a carry keeps the carried opening in the average: the next year's touch is the weighted one", async () => {
+    await item('H1', 'G', 0, 91.6);
+    await stock('H1', '+', 10, 100.5, 98.25);
+    await stock('H1', '-', 4, 40.2, 39.3, { date: '2026-03-31' });
+    await carry.item(TO);
+    expect(await touches()).toEqual([['H1', 91.6, 53.998]]);
+    // The Transfer Year buys 10.000 g at 75 (fine 7.500). Its opening is the carried row (net 58.950, fine 53.998).
+    await stock('H1', '+', 1, 10, 10, { year: TO, date: '2026-06-01', touch: 75 });
+    await carry.item(LATER, { ...scope, coYear: TO });
+    // (53.998 + 7.500) x 100 / (58.950 + 10.000) = 89.1936 -> 89.19; closing net 68.950 x 89.19 / 100 = 61.4965 -> 61.497.
+    expect(await itmOpbl(LATER)).toMatchObject([
+      { IT_CODE: 'H1', ITM_NWT: 68.95, ITM_TOUCH: 89.19, ITM_FINE: 61.497 },
+    ]);
   });
 });

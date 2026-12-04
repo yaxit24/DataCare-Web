@@ -47,10 +47,12 @@ export function PartyCodeBox({
       />
     );
   return (
+    // tAcCode_KeyDown (TR_AC_OPBL.cs:2959-3032): a code AC_MAST does not have, blank included, opens the party help (B141).
     <LookupPicker
       entity="accounts"
       ariaLabel="Party Code"
       resolveTypedCode
+      required
       advanceOnPick={false}
       openOnFocus={false}
       value={value}

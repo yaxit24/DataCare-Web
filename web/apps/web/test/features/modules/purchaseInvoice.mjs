@@ -1,5 +1,6 @@
 import { salesScreen } from './salesInvoice.mjs';
 import assert from 'node:assert/strict';
+import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { fiscalYearStart } from '../fixtures/businessClock.mjs';
 import {
   FIXTURE_MANIFEST,
@@ -479,6 +480,10 @@ export const purchaseInvoice = {
     TAX_ROF: 'blank → 2dp',
   },
   cases: [
+    blankEnterHelpCase(C, {
+      source: 'TR_PURC.cs:14801 tEmpCode_KeyDown',
+      boxes: [['/txn/purchase', 'Employee', 'label']],
+    }),
     C(
       'rights.voucher-list-follows-book-rights',
       'T11',

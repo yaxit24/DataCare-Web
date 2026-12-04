@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { USERS } from '../fixtures/catalogue.mjs';
 import { SECOND_TENANT } from '../harness.mjs';
 import {
@@ -68,6 +69,10 @@ export const accountLedger = {
   fixtureManifest: { base: 'seedCompany; cases seed AC_DATA/AC_MAST/REMARK_DATA directly' },
   settingsManifest: { companySettings: 'catalogue defaults; no setting is changed' },
   cases: [
+    blankEnterHelpCase(C, {
+      source: 'RP_LEDR.cs:8069',
+      boxes: [['/reports/account-ledger', 'Account', 'label']],
+    }),
     C(
       'entry.defaults',
       'T01',

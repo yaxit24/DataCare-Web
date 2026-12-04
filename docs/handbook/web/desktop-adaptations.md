@@ -850,13 +850,19 @@ only when the code is not found, blank included, then fills the box from the ope
   160 and Mobile 110 over the desktop's accounts (`TR_PURC.cs:14632-14657`): with `CO_SET_NEW.BRANCH_ALL_AC_SHOW` 'Y'
   every account by location and name, at location 00 the location's accounts, at any other location the company's
   codes below 100 and the location's codes from 200, by name. A code that is not a number, which the desktop's
-  `CAST(AC_CODE AS INT)` cannot read, is listed at its own location, as the Party master's list does. The Sales party
-  help is the same one, while the desktop's Sales help also shows PanNo, narrows Area and City to 150 and 140 and leaves
-  out group 15 when `MsSoftType` is not 'S' (`TR_SALE.cs:17705-17730`, B142). The item help shows ItemName 300, ItCode
+  `CAST(AC_CODE AS INT)` cannot read, is listed at its own location, as the Party master's list does. The Sales screen's
+  party help is the desktop Sales help (`TR_SALE.cs:17695-17740`, B142): it asks `/lookup/accounts?form=sale` and shows
+  Area 150, City 140 and PanNo 110 after Mobile, and leaves out the accounts of group 15 (loans and advances) unless the
+  running edition is Standard (`MsSoftType` 'S', `AND A.AC_GR <> '15'`, `:17705`, `:17709`, `:17713`): the company's
+  accounts with every branch shown, the accounts of location 00, and the location's own accounts from code 200, while
+  the common codes below 100 keep every group (the first SELECT of the desktop's UNION). A missing edition is Lite, the
+  default (`web/apps/api/src/modules/ops/runtimeConfig.ts`). The type-ahead of the same box is not the help: a typed code is looked up exactly with no
+  group condition, so a group-15 account is still found by its code. The item help shows ItemName 300, ItCode
   100 and Group 250 (`TR_PURC.cs:10463-10471`); Item Stock Limits' labour code LbrCode 90, Category 250 and LbrValue 110
   from `LBR_MAST` by category and code (`MS_STK_LIMIT.cs:1324-1347`); the tag help of `/lookup/tags` TagNo, ItCode,
-  GrWt, NetWt and Mrp (no ItName, DesignNo). The lot helps of Stock Adjust and Tag Cancel and the repair screens' open
-  lines still answer one page (B143). A pick fills the code and leaves the cursor in the box with the code selected, and
+  GrWt, NetWt and Mrp (no ItName, DesignNo). F1 in the TagLot and ItmLot boxes of Stock Adjust lists every lot of the
+  desktop query (`TR_TAG_CAN.cs:4089-4188`, B143); the repair screens' open lines, which are no Lite menu, still answer
+  one page. A pick fills the code and leaves the cursor in the box with the code selected, and
   the next Enter goes on with the code found, as on the desktop (`tAcCode.Focus()`, `TR_PURC.cs:14686-14702`;
   `MS_ITEM.cs:3101-3115`). Web differences: Ctrl+F1 stays the shell's Daily Rate; a screen that takes F1 itself keeps
   it (the Employee master's F1 creates an account, `MS_HELP.cs:2240-2253`, `MS_EMP.cs:1659-1665`); when the help's rows
@@ -868,8 +874,21 @@ only when the code is not found, blank included, then fills the box from the ope
   `UT_TAG_PRINT.cs:5477-5480`), and in a box marked `required` it opens the help dialog, as a blank code opens MS_HELP on
   the desktop: the Item master's Pr Code and Gr Code, the Purchase supplier (`TR_PURC.cs:14619-14657`) and grid ItCode
   (`:10457-10473`), the Sales party (`TR_SALE.cs:17695-17732`), the Cash/Bank party and grid AcCode (`TR_CASH.cs:2216-2249`)
-  and the Sales Order customer (`TR_SALE_ORD.cs:10447-10482`). The arrows make the list the operator's help, and Enter
-  then takes its current row. Enter while the list for the typed text is shown takes its first row (B140); Enter on a
+  and the Sales Order customer (`TR_SALE_ORD.cs:10447-10482`). B141 swept the other code boxes of the Lite screens against
+  their `_KeyDown` handlers: every one that looks `<KEY> = <typed>` up and opens its help when it finds nothing, with no
+  blank guard, is `required`. That is the Employee box of every voucher form (`tEmpCode_KeyDown`: `TR_CASH.cs:3599`,
+  `TR_CONTRA.cs:3366`, `TR_SL_ORD_ADJ.cs:4098`, `TR_SALE.cs:17877`, `TR_SALE_RTN.cs:15750`, `TR_KR_ISU.cs:5992`,
+  `TR_PURC.cs:14801`, `TR_WH_SALE.cs:14753`, `TR_APR_ISU.cs:7467`, `TR_TAG_OPBL.cs:12437`, `TR_TAG_CAN.cs:5879`), the
+  Sales Return party, Purchase Rtn supplier, Wh Sales party and Approval party (`tAcCode_KeyDown`: `TR_SALE_RTN.cs:15651`,
+  `TR_KR_ISU.cs:5863`, `TR_WH_SALE.cs:14559`, `TR_APR_ISU.cs:7355`), the Party Opening party (`TR_AC_OPBL.cs:2959`), the Tag
+  Opening stock item (`TR_TAG_OPBL.cs:12375`), the Group, Employee, Tax and Auto Item masters' account, trade-type and
+  group boxes (`MS_GROUP.cs:2195`, `:2233`, `:2271`; `MS_EMP.cs:1631`; `MS_TAX.cs:2026`; `MS_AUTO_ITEM.cs:3241`), the Ledger
+  Report Account (`RP_LEDR.cs:8069`) and the Tag Stock Product and Group (`RP_TAG.cs:9582`, `:9544`). The boxes whose
+  handler has a blank guard (`RP_TAG` Item and Book, the Ledger's Ac Group and Ref by, every `tLcCode`, and the RP_ALL, RP_GST
+  and RP_CASH_BANK selectors) keep moving on from a blank Enter. The arrows make the list the operator's help, and Enter
+  then takes its current row. Enter on a typed code takes the row whose code is that text, ranked first by the server
+  (`web/apps/api/src/modules/masters/lookup.ts`), as the desktop looks the typed code up exactly before it lists anything (B140,
+  `TR_PURC.cs:14628-14630`); a row the operator moved to with the arrows or the pointer is the one taken. Enter on a
   typed code before its list has arrived looks the code up exactly and opens the help dialog when it is not found. The
   list is at least 360 px wide and does not wrap, in place of the dialog's `ColWidth` sum.
   A read-only picker only shows its code: F1, focus and Enter open nothing (U113).
@@ -1144,6 +1163,11 @@ entry on a T book while the bill has a tax. The deliberate differences:
 - **Row label print without auto save.** TagLastRowPrint copies the row from BAR_DETL (`TR_TAG_OPBL.cs:9189-9190`),
   so on the desktop it prints only a row that is already saved. The web does the same: with TAG_AUTO_PRINT on and
   TAG_VCH_AUTO_SAVE off, Enter on the last cell prints the row of an opened voucher and nothing for a new one.
+- **Empty grid (U100).** The desktop saves a Tag Opening with no tag row without a message: it deletes the BAR_DATA,
+  BAR_DETL and BAR_IDTL rows of the number, writes none and clears the form (`TR_TAG_OPBL.cs:10735-10990`,
+  `:11236-11340`); its only refusal about the stock item is "Stock item code Insert First..." on Only Tag Entry
+  (`:10813-10819`). The web refuses a save with no tag line ("tag opening requires at least one tag line"): a save of
+  nothing would erase a saved voucher's tags without the delete audit. There is no desktop text to copy.
 
 
 ### Main row, Enter order and L Type (WP-M2G, U227)
@@ -1189,6 +1213,10 @@ entry on a T book while the bill has a tax. The deliberate differences:
   with a blank or impossible date is refused with SetDate's "Date Not Valid..." instead of being dated by the server.
 - **UPI.** The desktop return has no UPI column; a UPI refund is kept in `UPI_AMT` and taken off `RTN_BILL_OS`, as
   the ledger does.
+- **Blank party (U100).** TR_SALE_RTN's save has no party check and, on an empty form, says "Please Insert Item Value
+  and try" (`TR_SALE_RTN.cs:12398-12405`); its party box opens the help on a blank code, so the desktop cannot reach a
+  save without one. The server cannot rely on the box, so a bill that has a value and no party is refused with "Please
+  Insert Party and try", the text Sales and Purchase use for it (`TR_SALE.cs:15076-15081`), after the item-value check.
 
 ## Ledger Report, Stock Report and Tag Stock (WP-R1)
 

@@ -4027,6 +4027,9 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
         acCode: qy.acCode == null ? undefined : String(qy.acCode),
         itType: qy.itType == null ? undefined : String(qy.itType),
         help: qy.help === 'Y',
+        // B142: `form=sale` is TR_SALE's party help (PanNo, no loans-and-advances group outside Standard).
+        form: qy.form == null ? undefined : String(qy.form),
+        edition: (app as any).editionPolicy?.code,
       },
     );
   });
@@ -5144,7 +5147,10 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
   app.get('/stock/stock-adjust/lots', auth, async (req, reply) => {
     if (!guard(req, reply, 'view')) return;
     const q = (req.query ?? {}) as Record<string, string | undefined>;
-    return run(reply, 200, () => stockAdjustLots(prisma, scopeOf(req), q.kind, q.q, q.limit));
+    // B143: help=Y asks for the desktop's whole lot query (no LIMIT); the type-ahead keeps its page of 50.
+    return run(reply, 200, () =>
+      stockAdjustLots(prisma, scopeOf(req), q.kind, q.q, requestedRows(q, 50)),
+    );
   });
   app.get('/stock/stock-adjust/:vchNo', auth, stockAdjustRoute.read);
   app.post('/stock/stock-adjust', auth, stockAdjustRoute.create);

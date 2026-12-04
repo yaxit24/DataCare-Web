@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { fiscalYearStart } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, ITEMS, USERS } from '../fixtures/catalogue.mjs';
 import { SECOND_TENANT } from '../harness.mjs';
@@ -394,6 +395,10 @@ export const tagCancel = {
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: { companySettings: 'catalogue defaults; cases seed their own live tags' },
   cases: [
+    blankEnterHelpCase(C, {
+      source: 'TR_TAG_CAN.cs:5879 tEmpCode_KeyDown',
+      boxes: [['/txn/tag-cancel', 'Employee', 'label']],
+    }),
     C(
       'entry.tag-cancel-book',
       'T01',

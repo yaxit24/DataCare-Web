@@ -613,15 +613,24 @@ function LegacySaleReturnForm() {
             </div>
             <div className="field">
               <label>Employee</label>
-              <input value={empCode} onChange={(e) => setEmpCode(e.target.value)} />
+              {/* tEmpCode_KeyDown (TR_SALE_RTN.cs:15750): the employee help opens on a blank or unknown code (B141). */}
+              <LookupPicker
+                entity="employees"
+                ariaLabel="Employee"
+                value={empCode}
+                onChange={setEmpCode}
+                required
+              />
             </div>
             <div className="field" ref={partyField}>
               <label>Party (AC_CODE)</label>
+              {/* tAcCode_KeyDown (TR_SALE_RTN.cs:15651-15748): a code AC_MAST does not have, blank included, opens the party help (B141). */}
               <LookupPicker
                 entity="accounts"
                 value={acCode}
                 onChange={setAcCode}
                 resolveTypedCode
+                required
                 onPick={(r) => {
                   setAcName(String(r.name || ''));
                   if (r.AC_GST_TYPE) setInterState(String(r.AC_GST_TYPE) !== 'L');

@@ -5,6 +5,7 @@ import { buildApp } from '../src/app.js';
 import { hashPassword } from '../src/modules/auth/password.js';
 import { saveDailyRate } from '../src/modules/masters/dailyRate.js';
 import { seedCompany } from '../src/modules/ops/seedCompany.js';
+import { desktopColumns, desktopDefaults } from './support/desktopSchemaCapture.js';
 import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
 
 /**
@@ -291,6 +292,21 @@ const seededRow = (grCode: string, grName: string, grType: string, touch: number
           DAY,
         )
       ).map((r) => r.cash),
+    ).toEqual([0, 0, 0, 0]);
+    // B227: nor does it name OP_GL_RATE, which the desktop table holds NOT NULL with a default constraint (the capture of the
+    // real database), so every row of a saved day reads that default and never NULL.
+    const opGlRate = desktopColumns('RATE_MAST').find((c) => c.col === 'OP_GL_RATE');
+    expect(opGlRate, 'OP_GL_RATE is in the desktop capture').toMatchObject({ nullable: false });
+    expect(desktopDefaults('RATE_MAST').OP_GL_RATE).toBe(0);
+    expect(
+      (
+        await query<Array<{ opGl: number | null }>>(
+          `SELECT "OP_GL_RATE"::float "opGl" FROM "RATE_MAST"
+            WHERE tenant_id=$1 AND "CO_CODE"='01' AND "LC_CODE"='01' AND "VCH_DATE"=$2::date ORDER BY "SR_NO"`,
+          tenantId,
+          DAY,
+        )
+      ).map((r) => r.opGl),
     ).toEqual([0, 0, 0, 0]);
     // The other location's day is untouched, and GROUP_MAST.GR_RATE changes only at location '00'.
     expect((await rateRows('02', DAY)).map((r) => [r.gr, r.rate, r.user])).toEqual([

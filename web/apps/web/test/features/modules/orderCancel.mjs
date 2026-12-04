@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { businessToday, fiscalYearStart } from '../fixtures/businessClock.mjs';
 import {
   FIXTURE_MANIFEST,
@@ -327,6 +328,10 @@ export const orderCancel = {
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: { companySettings: 'catalogue defaults; no setting is changed' },
   cases: [
+    blankEnterHelpCase(C, {
+      source: 'TR_SL_ORD_ADJ.cs:4098 tEmpCode_KeyDown',
+      boxes: [['/txn/order-cancel', 'Employee', 'label']],
+    }),
     C(
       'entry.book-grid-and-defaults',
       'T01',

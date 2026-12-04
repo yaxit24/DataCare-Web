@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
 import { escLeavesWithNoFocus, SECOND_TENANT } from '../harness.mjs';
 import { assertRefusalBarrier } from './masterRefusalSupport.mjs';
@@ -240,6 +241,10 @@ export const autoItem = {
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: { companySettings: 'catalogue defaults; no setting is changed' },
   cases: [
+    blankEnterHelpCase(C, {
+      source: 'MS_AUTO_ITEM.cs:3241',
+      boxes: [['/masters/auto-item', 'Group Code', 'label']],
+    }),
     C(
       'entry.defaults',
       'T01',

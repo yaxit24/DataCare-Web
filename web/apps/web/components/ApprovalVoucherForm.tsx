@@ -417,6 +417,7 @@ export default function ApprovalVoucherForm({
             <div className="field" style={fixed} ref={partyBox}>
               <label>
                 Party Code
+                {/* tAcCode_KeyDown (TR_APR_ISU.cs:7355-7451): a code AC_MAST does not have, blank included, opens the party help (B141). */}
                 <LookupPicker
                   entity="accounts"
                   value={partyAc}
@@ -424,6 +425,7 @@ export default function ApprovalVoucherForm({
                   onPick={(row) => setPartyName(String(row.name || ''))}
                   ariaLabel="Party Code"
                   resolveTypedCode
+                  required
                 />
               </label>
             </div>
@@ -436,6 +438,7 @@ export default function ApprovalVoucherForm({
             <div className="field" style={fixed}>
               <label>
                 Employee Code
+                {/* tEmpCode_KeyDown (TR_APR_ISU.cs:7467-7502): a code EMP_MAST does not have, blank included, opens the employee help (B141). */}
                 <LookupPicker
                   entity="employees"
                   value={empCode}
@@ -443,6 +446,7 @@ export default function ApprovalVoucherForm({
                   onPick={(row) => setEmpName(String(row.name || ''))}
                   ariaLabel="Employee Code"
                   resolveTypedCode
+                  required
                 />
               </label>
             </div>

@@ -184,11 +184,14 @@ export default function AccountLedgerPage() {
           </div>
           <div className="field" style={{ ...tight, flex: 2 }}>
             <label>Account{needsAccount ? ' *' : ''}</label>
+            {/* B141: tAcCode_KeyDown looks `AC_CODE = <typed>` up and opens the party help when it finds none, blank
+                included (RP_LEDR.cs:8069-8104). */}
             <LookupPicker
               entity="accounts"
               value={filters.acCode}
               ariaLabel="Account"
               resolveTypedCode
+              required
               onChange={(v) => setFilters({ acCode: v })}
               onPick={(r) => setFilters({ acCode: String(r.code) })}
             />
