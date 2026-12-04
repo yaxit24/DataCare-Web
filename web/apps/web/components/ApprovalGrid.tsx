@@ -8,6 +8,9 @@ import SubDetailGrid, {
   type SubDetailRow,
   type useSubDetail,
 } from './SubDetailGrid';
+import { useEffect, useMemo } from 'react';
+import { useCompanySettings } from '../lib/companySettings';
+import { APPROVAL_WORK_FIELDS, approvalRowSettings, workApprovalRow } from '../lib/approvalRow';
 import { ExtendedBodyCells, ExtendedHeaderCells, GridModeToggle } from './ExtendedGrid';
 
 export interface ApprovalLine {
@@ -270,10 +273,16 @@ export function ApprovalGrid({
   sub,
   disabled,
   onScanTag,
+  onNotice,
+  onEscape,
 }: {
   kind: 'issue' | 'return';
   /** Approval Rtn: Enter in Tag No looks the tag up among the party's open issue lines (TR_APR_ISU.cs:4741). */
   onScanTag?: (row: number, tag: string) => void;
+  /** A desktop MsgBox (`Duplicate Tag No`, TR_APR_ISU.cs:4823, :5005). */
+  onNotice?: (message: string) => void;
+  /** Esc in a row cell moves to Employee (TR_APR_ISU.cs:7467). */
+  onEscape?: () => void;
   lines: ApprovalLine[];
   setLines: React.Dispatch<React.SetStateAction<ApprovalLine[]>>;
   full: boolean;
@@ -282,17 +291,34 @@ export function ApprovalGrid({
   sub: ReturnType<typeof useSubDetail>;
   disabled?: boolean;
 }) {
+  const companyValues = useCompanySettings();
+  const rowSettings = useMemo(() => approvalRowSettings(companyValues), [companyValues]);
+  // A new row's L Type is the company setting `MsLbrType` (TR_APR_ISU.cs:3413).
+  useEffect(() => {
+    if (kind !== 'issue') return;
+    setLines((current) =>
+      current.some((line) => !line.labourType && !line.itCode && !line.oldSrNo)
+        ? current.map((line) =>
+            !line.labourType && !line.itCode && !line.oldSrNo
+              ? { ...line, labourType: rowSettings.companyLabourType }
+              : line,
+          )
+        : current,
+    );
+  }, [kind, lines.length, rowSettings.companyLabourType, setLines]);
+  const withNetAmount = (next: ApprovalLine) => {
+    const withDiscount = { ...next, discountAmount: String(approvalDiscountAmount(next)) };
+    return { ...withDiscount, netAmount: String(approvalNetAmount(withDiscount)) };
+  };
   const set = (row: number, field: keyof ApprovalLine, value: string) =>
     setLines((current) =>
       current.map((line, index) => {
         if (index !== row) return line;
-        const next = { ...line, [field]: value };
-        if (!NET_AMOUNT_FIELDS.has(field)) return next;
-        const withDiscount = {
-          ...next,
-          discountAmount: String(approvalDiscountAmount(next)),
-        };
-        return { ...withDiscount, netAmount: String(approvalNetAmount(withDiscount)) };
+        let next = { ...line, [field]: value };
+        // CommPassTotal runs on every cell left (TR_APR_ISU.cs:3724-4314); only an issue row is worked.
+        const worked = kind === 'issue' && APPROVAL_WORK_FIELDS.has(field);
+        if (worked) next = workApprovalRow(next, line, rowSettings);
+        return worked || NET_AMOUNT_FIELDS.has(field) ? withNetAmount(next) : next;
       }),
     );
   const add = () => {
@@ -312,73 +338,86 @@ export function ApprovalGrid({
       remove(row);
       return true;
     },
-    onEscape: () => {},
+    onEscape: () => onEscape?.(),
   });
   const fillTag = (row: number, value: Record<string, unknown>) => {
+    const picked = String(value.code ?? '');
+    if (
+      picked &&
+      picked !== 'N' &&
+      lines.some((line, index) => index !== row && line.tagNo === picked)
+    ) {
+      onNotice?.('Duplicate Tag No');
+      setLines((current) =>
+        current.map((line, index) => (index === row ? { ...line, tagNo: '' } : line)),
+      );
+      return;
+    }
     setLines((current) =>
-      current.map((line, index) =>
-        index === row
-          ? {
+      current.map((line, index) => {
+        if (index !== row) return line;
+        const filled: ApprovalLine = {
+          ...line,
+          tagNo: String(value.code ?? ''),
+          vchSrno: String(value.VCH_SRNO ?? ''),
+          itCode: String(value.IT_CODE ?? line.itCode),
+          pcs: String(value.ITM_PCS ?? line.pcs),
+          grossWt: String(value.ITM_GWT ?? line.grossWt),
+          netWt: String(value.ITM_NWT ?? line.netWt),
+          touch: String(value.ITM_TOUCH ?? line.touch),
+          fineWt: String(value.ITM_FINE ?? line.fineWt),
+          lotNo: String(value.LOT_NO ?? line.lotNo),
+          itmColor: String(value.ITM_COLOR ?? line.itmColor),
+          tagCost: String(value.TAG_COST ?? line.tagCost),
+          hallmarkId2: String(value.HM_ID2 ?? line.hallmarkId2),
+          hallmarkId3: String(value.HM_ID3 ?? line.hallmarkId3),
+          hallmarkId4: String(value.HM_ID4 ?? line.hallmarkId4),
+          hallmarkIdWt: String(value.HM_ID_WT ?? line.hallmarkIdWt),
+          hallmarkId2Wt: String(value.HM_ID2_WT ?? line.hallmarkId2Wt),
+          hallmarkId3Wt: String(value.HM_ID3_WT ?? line.hallmarkId3Wt),
+          hallmarkId4Wt: String(value.HM_ID4_WT ?? line.hallmarkId4Wt),
+          tblCode: String(value.TBL_CODE ?? line.tblCode),
+          designNo: String(value.DESIGN_NO ?? line.designNo),
+          itmSize: String(value.ITM_SIZE ?? line.itmSize),
+          huid: String(value.HM_ID ?? line.huid),
+          bagWt: String(value.BAG_WT ?? line.bagWt),
+          lessWt: String(value.ITM_OTH_WT ?? line.lessWt),
+          ghtWt: String(value.ITM_GHT_WT ?? line.ghtWt),
+          westPct: String(value.ITM_WEST_PRC ?? line.westPct),
+          labourPct: String(value.LBR_PRC ?? line.labourPct),
+          labourType: String(value.LBR_TYPE ?? line.labourType),
+          labourRate: String(value.LBR_RATE ?? line.labourRate),
+          labourAmount: String(value.LBR_AMT ?? line.labourAmount),
+          otherAmount: String(value.OTH_AMT ?? line.otherAmount),
+          rate: String(value.ITM_RATE ?? line.rate),
+          amount: String(value.ITM_AMT ?? line.amount),
+          mrp: String(value.ITM_MRP ?? line.mrp),
+          discountPct: String(value.DISC_PRC ?? line.discountPct),
+          discountAmount: String(value.DISC_AMT ?? line.discountAmount),
+          netAmount: String(
+            approvalNetAmount({
               ...line,
-              tagNo: String(value.code ?? ''),
-              vchSrno: String(value.VCH_SRNO ?? ''),
-              itCode: String(value.IT_CODE ?? line.itCode),
-              pcs: String(value.ITM_PCS ?? line.pcs),
-              grossWt: String(value.ITM_GWT ?? line.grossWt),
-              netWt: String(value.ITM_NWT ?? line.netWt),
-              touch: String(value.ITM_TOUCH ?? line.touch),
-              fineWt: String(value.ITM_FINE ?? line.fineWt),
-              lotNo: String(value.LOT_NO ?? line.lotNo),
-              itmColor: String(value.ITM_COLOR ?? line.itmColor),
-              tagCost: String(value.TAG_COST ?? line.tagCost),
-              hallmarkId2: String(value.HM_ID2 ?? line.hallmarkId2),
-              hallmarkId3: String(value.HM_ID3 ?? line.hallmarkId3),
-              hallmarkId4: String(value.HM_ID4 ?? line.hallmarkId4),
-              hallmarkIdWt: String(value.HM_ID_WT ?? line.hallmarkIdWt),
-              hallmarkId2Wt: String(value.HM_ID2_WT ?? line.hallmarkId2Wt),
-              hallmarkId3Wt: String(value.HM_ID3_WT ?? line.hallmarkId3Wt),
-              hallmarkId4Wt: String(value.HM_ID4_WT ?? line.hallmarkId4Wt),
-              tblCode: String(value.TBL_CODE ?? line.tblCode),
-              designNo: String(value.DESIGN_NO ?? line.designNo),
-              itmSize: String(value.ITM_SIZE ?? line.itmSize),
-              huid: String(value.HM_ID ?? line.huid),
-              bagWt: String(value.BAG_WT ?? line.bagWt),
-              lessWt: String(value.ITM_OTH_WT ?? line.lessWt),
-              ghtWt: String(value.ITM_GHT_WT ?? line.ghtWt),
-              westPct: String(value.ITM_WEST_PRC ?? line.westPct),
-              labourPct: String(value.LBR_PRC ?? line.labourPct),
-              labourType: String(value.LBR_TYPE ?? line.labourType),
-              labourRate: String(value.LBR_RATE ?? line.labourRate),
+              amount: String(value.ITM_AMT ?? line.amount),
               labourAmount: String(value.LBR_AMT ?? line.labourAmount),
               otherAmount: String(value.OTH_AMT ?? line.otherAmount),
-              rate: String(value.ITM_RATE ?? line.rate),
-              amount: String(value.ITM_AMT ?? line.amount),
               mrp: String(value.ITM_MRP ?? line.mrp),
               discountPct: String(value.DISC_PRC ?? line.discountPct),
               discountAmount: String(value.DISC_AMT ?? line.discountAmount),
-              netAmount: String(
-                approvalNetAmount({
-                  ...line,
-                  amount: String(value.ITM_AMT ?? line.amount),
-                  labourAmount: String(value.LBR_AMT ?? line.labourAmount),
-                  otherAmount: String(value.OTH_AMT ?? line.otherAmount),
-                  mrp: String(value.ITM_MRP ?? line.mrp),
-                  discountPct: String(value.DISC_PRC ?? line.discountPct),
-                  discountAmount: String(value.DISC_AMT ?? line.discountAmount),
-                }),
-              ),
-              karigarNetWt: String(value.KR_NET_WT ?? line.karigarNetWt),
-              karigarTouch: String(value.KR_TOUCH ?? line.karigarTouch),
-              karigarWestPct: String(value.KR_WEST_PRC ?? line.karigarWestPct),
-              karigarFine: String(value.KR_FINE ?? line.karigarFine),
-              karigarName: String(value.KR_NAME ?? line.karigarName),
-              rateType: String(value.RATE_TYPE ?? line.rateType),
-              itType: String(value.IT_TYPE ?? line.itType),
-              prCode: String(value.PR_CODE ?? line.prCode),
-              designImageId: String(value.DESIGN_IMG_ID ?? line.designImageId),
-            }
-          : line,
-      ),
+            }),
+          ),
+          karigarNetWt: String(value.KR_NET_WT ?? line.karigarNetWt),
+          karigarTouch: String(value.KR_TOUCH ?? line.karigarTouch),
+          karigarWestPct: String(value.KR_WEST_PRC ?? line.karigarWestPct),
+          karigarFine: String(value.KR_FINE ?? line.karigarFine),
+          karigarName: String(value.KR_NAME ?? line.karigarName),
+          rateType: String(value.RATE_TYPE ?? line.rateType),
+          itType: String(value.IT_TYPE ?? line.itType),
+          prCode: String(value.PR_CODE ?? line.prCode),
+          designImageId: String(value.DESIGN_IMG_ID ?? line.designImageId),
+        };
+        // The pick fills the row, then CommPassTotal works it (TR_APR_ISU.cs:4795-5005).
+        return withNetAmount(workApprovalRow(filled, filled, rowSettings));
+      }),
     );
     const stones = Array.isArray(value.stones)
       ? value.stones.map((stone) => stoneRowFromApi(stone as Record<string, unknown>))
@@ -394,6 +433,7 @@ export function ApprovalGrid({
           full={full}
           setFull={setFull}
           extendedCount={extended.length}
+          skipTab
           testId={`approval-${kind}-grid-mode`}
         />
       </div>
@@ -401,8 +441,8 @@ export function ApprovalGrid({
         <thead>
           <tr>
             {kind === 'return' && <th>Orig Sr</th>}
-            <th>Item</th>
             <th>Tag</th>
+            <th>Item</th>
             <th>Pcs</th>
             <th>Gross</th>
             <th>Net Wt</th>
@@ -423,23 +463,12 @@ export function ApprovalGrid({
               <td>
                 {kind === 'issue' ? (
                   <LookupPicker
-                    entity="items"
-                    value={line.itCode}
-                    onChange={(v) => set(row, 'itCode', v)}
-                    ariaLabel={`ItCode line ${row + 1}`}
-                  />
-                ) : (
-                  <input aria-label={`ItCode line ${row + 1}`} value={line.itCode} readOnly />
-                )}
-              </td>
-              <td>
-                {kind === 'issue' ? (
-                  <LookupPicker
                     entity="available-tags"
                     value={line.tagNo}
                     onChange={(v) => set(row, 'tagNo', v)}
                     onPick={(value) => fillTag(row, value)}
                     ariaLabel={`TagNo line ${row + 1}`}
+                    required
                   />
                 ) : (
                   <input
@@ -454,6 +483,18 @@ export function ApprovalGrid({
                       onScanTag(row, event.currentTarget.value);
                     }}
                   />
+                )}
+              </td>
+              <td>
+                {kind === 'issue' ? (
+                  <LookupPicker
+                    entity="items"
+                    value={line.itCode}
+                    onChange={(v) => set(row, 'itCode', v)}
+                    ariaLabel={`ItCode line ${row + 1}`}
+                  />
+                ) : (
+                  <input aria-label={`ItCode line ${row + 1}`} value={line.itCode} readOnly />
                 )}
               </td>
               {(['pcs', 'grossWt', 'netWt', 'touch'] as const).map((field) => (

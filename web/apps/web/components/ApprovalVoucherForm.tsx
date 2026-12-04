@@ -26,6 +26,9 @@ import { ApprovalImagePanel } from './ApprovalImagePanel';
 import { useApprovalReturnSource } from './ApprovalReturnSource';
 import { useVoucherNumberKeys, VoucherNumberNote } from './VoucherNumberKeys';
 import { useVoucherZoom } from '../lib/voucherZoom';
+import { SaleReturnPrintMenu } from './SaleReturnPrintMenu';
+import { companyFlag, useCompanySettings } from '../lib/companySettings';
+import { usePrintGate } from '../lib/formRights';
 
 interface ApprovalView {
   voucherNo: string;
@@ -99,10 +102,18 @@ export default function ApprovalVoucherForm({
   const [fullGrid, setFullGrid] = useState(false);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  // BtnSave_Click ends with CLEAR_DATA and BtnPrint_Click (TR_APR_ISU.cs:6430-6445): the copies dialog for the saved voucher.
+  const [printMenu, setPrintMenu] = useState<string | null>(null);
+  const companyValues = useCompanySettings();
+  const printGate = usePrintGate(
+    returning ? 'Sales/Approval Return' : 'Sales/Tour / Approval Sale',
+    (text) => setStatus({ kind: 'err', text }),
+  );
   const [listDialog, setListDialog] = useState<ListRow[] | null>(null);
   const sub = useSubDetail(lines.length);
   const partyBox = useRef<HTMLDivElement>(null);
   const numberBox = useRef<HTMLInputElement>(null);
+  const employeeBox = useRef<HTMLDivElement>(null);
 
   const focusParty = () => partyBox.current?.querySelector<HTMLInputElement>('input')?.focus();
   const source = useApprovalReturnSource({
@@ -238,10 +249,10 @@ export default function ApprovalVoucherForm({
             command.key,
           );
       if (!loadedNo) command.renew();
-      setVoucherNo(result.voucherNo);
-      setLoadedNo(result.voucherNo);
-      setVersion(result.version);
+      reset();
       setStatus({ kind: 'ok', text: `Saved — ${title} #${result.vchNo}` });
+      if (printGate.canPrint) setPrintMenu(result.voucherNo);
+      else setStatus({ kind: 'err', text: PRINT_DENIED });
     } catch (error) {
       setStatus({ kind: 'err', text: messageOf(error) });
     } finally {
@@ -399,12 +410,19 @@ export default function ApprovalVoucherForm({
                 bare
                 inputRef={numberKeys.dateRef}
                 onChange={(iso) => iso && setVchDate(iso)}
+                onAdvance={focusParty}
               />
             </div>
             <div className="field" style={fixed}>
               <label>
                 Time
-                <input aria-label="Vch Time" value={vchTime} readOnly style={{ width: 80 }} />
+                <input
+                  aria-label="Vch Time"
+                  value={vchTime}
+                  readOnly
+                  tabIndex={-1}
+                  style={{ width: 80 }}
+                />
               </label>
             </div>
             <span className="muted" style={{ paddingBottom: 6 }} aria-label="Vch Day">
@@ -432,10 +450,44 @@ export default function ApprovalVoucherForm({
             <div className="field">
               <label>
                 Party Name
-                <input value={partyName} readOnly />
+                <input value={partyName} readOnly tabIndex={-1} />
               </label>
             </div>
-            <div className="field" style={fixed}>
+          </div>
+        </div>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <ApprovalGrid
+              kind={kind}
+              lines={lines}
+              setLines={setLines}
+              full={fullGrid}
+              setFull={setFullGrid}
+              extended={extendedFields}
+              sub={sub}
+              disabled={busy}
+              onEscape={() =>
+                employeeBox.current?.querySelector<HTMLInputElement>('input')?.focus()
+              }
+              onNotice={(text) => setStatus({ kind: 'err', text })}
+              onScanTag={
+                returning && !loadedNo ? (row, tag) => void source.scanTag(row, tag) : undefined
+              }
+            />
+          </div>
+          <ApprovalImagePanel
+            route={route}
+            coBook={coBook}
+            tagNo={active.tagNo}
+            vchSrno={active.vchSrno}
+            designNo={active.designNo}
+            designImageId={active.designImageId}
+          />
+        </div>
+        {/* Esc from the grid goes to Employee, then Vch Desc, then Save (TR_APR_ISU.cs:7467-7512). */}
+        <div className="panel">
+          <div className="row" style={{ alignItems: 'flex-end' }}>
+            <div className="field" style={fixed} ref={employeeBox}>
               <label>
                 Employee Code
                 {/* tEmpCode_KeyDown (TR_APR_ISU.cs:7467-7502): a code EMP_MAST does not have, blank included, opens the employee help (B141). */}
@@ -453,7 +505,7 @@ export default function ApprovalVoucherForm({
             <div className="field">
               <label>
                 Employee Name
-                <input value={empName} readOnly />
+                <input value={empName} readOnly tabIndex={-1} />
               </label>
             </div>
             <div className="field" style={{ flex: 2 }}>
@@ -468,35 +520,16 @@ export default function ApprovalVoucherForm({
             </div>
           </div>
         </div>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <ApprovalGrid
-              kind={kind}
-              lines={lines}
-              setLines={setLines}
-              full={fullGrid}
-              setFull={setFullGrid}
-              extended={extendedFields}
-              sub={sub}
-              disabled={busy}
-              onScanTag={
-                returning && !loadedNo ? (row, tag) => void source.scanTag(row, tag) : undefined
-              }
-            />
-          </div>
-          <ApprovalImagePanel
-            route={route}
-            coBook={coBook}
-            tagNo={active.tagNo}
-            vchSrno={active.vchSrno}
-            designNo={active.designNo}
-            designImageId={active.designImageId}
-          />
-        </div>
         <div className="toolbar voucher-actions" role="toolbar" aria-label="Voucher actions">
           <label>
             Total Pcs
-            <input aria-label="Total Pcs" value={totalPcs} readOnly style={{ width: 70 }} />
+            <input
+              aria-label="Total Pcs"
+              value={totalPcs}
+              readOnly
+              tabIndex={-1}
+              style={{ width: 70 }}
+            />
           </label>
           <span>
             Net {totalNet.toLocaleString('en-IN')} g ·{' '}
@@ -605,6 +638,20 @@ export default function ApprovalVoucherForm({
             { key: 'desc', label: 'Vch Desc', value: (r) => r.vchDesc },
             { key: 'user', label: 'User', value: (r) => r.user },
           ]}
+        />
+      )}
+      {printMenu && (
+        <SaleReturnPrintMenu
+          duplicate={companyFlag(companyValues, 'DUP_PRINT', 'N')}
+          onPrint={(copy) =>
+            printGate.open(
+              `/api${route}/${encodeURIComponent(printMenu)}/print?coBook=${encodeURIComponent(coBook)}&format=html${copy ? `&copy=${copy}` : ''}`,
+            )
+          }
+          onExit={() => {
+            setPrintMenu(null);
+            numberBox.current?.focus();
+          }}
         />
       )}
       {source.dialog}

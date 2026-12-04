@@ -1554,3 +1554,12 @@ The Hallmark Sale screen (`TR_SALE_HM`, D14) writes the same `SL_DATA` sale as t
 
 - *B226 seeding note.* The state seed runs on every provisioning pass (boot re-runs it for established companies), so a
   state an operator deleted on purpose returns, and a state renamed under another code appears twice. Harmless for Lite.
+
+- **Approval Isu / Rtn row arithmetic and save (WP-V3F: B215, U224).** The row calculation (`CommPassTotal`,
+  `TR_APR_ISU.cs:3724-4314`) runs in the grid as each cell changes (`web/apps/web/lib/approvalRow.ts`) instead of when the cell is
+  left, so a typed value shows its worked columns at once; the result is the same. A row with no Rate or no Labour rate
+  keeps an Item Amt / Lbr Amt typed in the cell (the web grid has no separate lump-sum cell). The L Type of a new row is
+  the company setting `MsLbrType`, read once `/settings` answers. After Save the form clears to a new voucher and the
+  Print Menu opens as on the desktop (`:6430-6445`); the web also keeps the line `Saved - Approval Issue #n` above the
+  form because the browser has no tab title to confirm the save.
+
