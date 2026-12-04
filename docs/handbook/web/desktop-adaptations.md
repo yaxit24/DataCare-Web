@@ -1009,7 +1009,16 @@ entry on a T book while the bill has a tax. The deliberate differences:
   BAR_DETL 'N' row as an imported or reopened loose row is; the desktop's third state, a TagNo cell cleared by hand
   (SL_DETL_RTN 'N' without a BAR_DETL row, `:14323-14330`), has no web equivalent. A sold tag that another return of the
   same bill already took back is refused at save ("tag is not currently sold or was already returned"); the desktop's
-  bill pickers leave it out (`:3882`, `:16534-16540`).
+  bill pickers leave it out (`:3882`, `:16534-16540`). The new tag number is always PR_CODE + IT_TYPE + the next
+  five-digit serial of the product and tag type (`:4680-4722`); the desktop's other branches of NewTagNo are not
+  built: a repeated tag number when the company setting MsTagRpt is 'Y' (RepitTagNo, `:4668-4670`), the SRNO_MAST
+  serial of SRNO_MAST when the company has a CO_TYPE (`:4672-4678`) and the four-digit serial of an imported data set
+  (MsVbImport, `:4690`). The Lite run on Win(2) (046/00003) gave ORG00001, as the web does.
+- **A saved return is edited in its form.** The desktop edits a saved return by reopening it into the one form and
+  saving it again, which deletes and rewrites every row, the tags and the items given included (`TR_SALE_RTN.cs:12500`,
+  `:13014-13022`); the web form's Open and save does the same (`PUT /sales-returns/:vchNo`). The web's Saved
+  metadata panel and its numeric profile, which change single fields without rewriting the voucher, leave a return with
+  tag rows (every web return since B214) or items given (G202) to the form and say so.
 
 ## Ledger Report, Stock Report and Tag Stock (WP-R1)
 
