@@ -31,26 +31,29 @@ interface Column {
   /** Decimal places of a number cell (its grid format); absent for a text cell. */
   places?: number;
   maxLength: number;
+  /** The cell's box in px (none for Sr): the desktop's twips (450-2300, about 1130 px in all) fitted to the 1088 px work
+   *  area beside the sidebar at 1366x768 (U223), wide enough for ten characters in the amount cells. */
+  width?: number;
 }
 /** The grid's columns in desktop order and editor lengths (MSG_CLEAR :694-783, MSG_EnterCell :805-886). */
 const COLUMNS: Column[] = [
   { header: 'Sr.', maxLength: 5 },
-  { header: 'ItCode', maxLength: 5 },
-  { header: 'Item Name', maxLength: 100 },
-  { header: 'Rtype', maxLength: 1 },
-  { header: 'Pcs', places: 0, maxLength: 8 },
-  { header: 'GrWt', places: 3, maxLength: 10 },
-  { header: 'NetWt', places: 3, maxLength: 10 },
-  { header: 'Touch', places: 2, maxLength: 10 },
-  { header: 'West%', places: 2, maxLength: 10 },
-  { header: 'Fine', places: 3, maxLength: 10 },
-  { header: 'Rate', places: 2, maxLength: 10 },
-  { header: 'ItmAmt', places: 2, maxLength: 10 },
-  { header: 'LType', maxLength: 1 },
-  { header: 'LRate', places: 2, maxLength: 10 },
-  { header: 'LbrAmt', places: 2, maxLength: 10 },
-  { header: 'OthAmt', places: 2, maxLength: 10 },
-  { header: 'NetAmt', places: 2, maxLength: 10 },
+  { header: 'ItCode', maxLength: 5, width: 46 },
+  { header: 'Item Name', maxLength: 100, width: 146 },
+  { header: 'Rtype', maxLength: 1, width: 22 },
+  { header: 'Pcs', places: 0, maxLength: 8, width: 38 },
+  { header: 'GrWt', places: 3, maxLength: 10, width: 66 },
+  { header: 'NetWt', places: 3, maxLength: 10, width: 66 },
+  { header: 'Touch', places: 2, maxLength: 10, width: 46 },
+  { header: 'West%', places: 2, maxLength: 10, width: 46 },
+  { header: 'Fine', places: 3, maxLength: 10, width: 66 },
+  { header: 'Rate', places: 2, maxLength: 10, width: 58 },
+  { header: 'ItmAmt', places: 2, maxLength: 10, width: 74 },
+  { header: 'LType', maxLength: 1, width: 22 },
+  { header: 'LRate', places: 2, maxLength: 10, width: 52 },
+  { header: 'LbrAmt', places: 2, maxLength: 10, width: 66 },
+  { header: 'OthAmt', places: 2, maxLength: 10, width: 60 },
+  { header: 'NetAmt', places: 2, maxLength: 10, width: 74 },
 ];
 const IT_CODE = 1;
 const RATE_TYPE = 3;
@@ -480,7 +483,7 @@ export default function ItemOpeningPage() {
         </div>
       </div>
       <div className="panel" style={{ overflowX: 'auto' }}>
-        <table aria-label="Item opening grid">
+        <table aria-label="Item opening grid" className="grid tight">
           <thead>
             <tr>
               {COLUMNS.map((column) => (
@@ -518,7 +521,7 @@ export default function ItemOpeningPage() {
                         onChange={(e) => setCell(i, c, typed(e.target.value))}
                         onBlur={() => leave(i, c)}
                         style={{
-                          width: c === 2 ? 160 : isNumber(c) ? 72 : c === IT_CODE ? 64 : 36,
+                          width: column.width,
                           textAlign: isNumber(c) ? 'right' : undefined,
                         }}
                       />

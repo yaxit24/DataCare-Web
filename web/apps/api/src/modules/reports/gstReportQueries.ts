@@ -47,6 +47,8 @@ export async function gstCompanyNameTx(tx: Tx, input: GstReportInput): Promise<s
 
 /**
  * TAX_DATA source used by B2B/B2CL/B2CS/CDNR/CDNUR/AT/ATADJ. Every joined identity includes tenant_id;
+ * STATE_MAST joins compare the state names as SQL Server does, without case and with trailing blanks ignored
+ * (RP_GST.cs:2665 LEFT JOIN STATE_MAST ... ON B.AC_STATE = C.STATE_NAME; B226).
  * location/year/date and optional book/party predicates are applied before any presentation or totals.
  */
 export async function gstTaxRowsTx(tx: Tx, input: GstReportInput): Promise<RawTaxReportRow[]> {
@@ -118,7 +120,7 @@ export async function gstTaxRowsTx(tx: Tx, input: GstReportInput): Promise<RawTa
        LEFT JOIN LATERAL (
          SELECT s."STATE_CODE",s."STATE_NAME"
            FROM "STATE_MAST" s
-          WHERE s.tenant_id=a.tenant_id AND s."STATE_NAME"=b."AC_STATE"
+          WHERE s.tenant_id=a.tenant_id AND upper(rtrim(s."STATE_NAME"))=upper(rtrim(b."AC_STATE"))
           ORDER BY s.row_id LIMIT 1
        ) st ON TRUE
        LEFT JOIN LATERAL (
@@ -292,7 +294,7 @@ export async function gstGstr3bTx(tx: Tx, input: GstReportInput): Promise<RawGst
        LEFT JOIN LATERAL (
          SELECT s."STATE_CODE"
            FROM "STATE_MAST" s
-          WHERE s.tenant_id=a.tenant_id AND s."STATE_NAME"=b."AC_STATE"
+          WHERE s.tenant_id=a.tenant_id AND upper(rtrim(s."STATE_NAME"))=upper(rtrim(b."AC_STATE"))
           ORDER BY s.row_id LIMIT 1
        ) st ON TRUE
       WHERE ${scopeSql} AND ${outward}
