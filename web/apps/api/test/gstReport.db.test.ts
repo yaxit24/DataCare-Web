@@ -108,16 +108,13 @@ class CapturingRenderer implements PdfRenderer {
       `INSERT INTO "LOCT_MAST"(tenant_id,"CO_CODE","LC_CODE","LC_NAME") VALUES($1,'01','02','Other Location')`,
       TENANT,
     );
-    await exec(
-      `INSERT INTO "STATE_MAST"(tenant_id,"STATE_CODE","STATE_NAME") VALUES
-       ($1,'24','Gujarat'),($1,'27','Maharashtra')`,
-      TENANT,
-    );
+    // B226: no manual STATE_MAST rows — seedCompany provisions the installer's states, and UINT holds its state in
+    // capitals so the grids must join STATE_MAST without case, as the desktop's SQL Server does.
     await exec(
       `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GSTNO","AC_GST_TYPE","AC_STATE") VALUES
        ($1,'01','01','CREG','Buyer, Registered','24ABCDE1234F1Z5','L','Gujarat'),
        ($1,'01','01','UREG','Walk In','','L','Gujarat'),
-       ($1,'01','01','UINT','Interstate Walk In','','I','Maharashtra'),
+       ($1,'01','01','UINT','Interstate Walk In','','I','MAHARASHTRA'),
        ($1,'01','02','LOC2','Other Location Party','24LOC1234F1Z5','L','Gujarat'),
        ($1,'02','01','C2REG','Other Company Party','24COMP1234F1Z5','L','Gujarat')`,
       TENANT,
@@ -731,9 +728,11 @@ class CapturingRenderer implements PdfRenderer {
     });
     expect(at('Centrel Tax').nature).toBe('15.00');
     expect(at('State/Ut Tax').nature).toBe('103.00');
-    // 3.2(1): the reverse-charge '+' row of the unregistered Maharashtra party UINT.
+    // 3.2(1): the reverse-charge '+' row of the unregistered inter-state party UINT. B226: the name is the party's
+    // own AC_STATE text ('MAHARASHTRA', RP_GST.cs:3641 prints B.AC_STATE) and the code 27 comes from the seeded
+    // STATE_MAST row 'Maharashtra', joined without case.
     expect(rows.find((row) => row.table === '3.2' && row.code === '(1)')).toMatchObject({
-      placeOfSupply: '27 - Maharashtra',
+      placeOfSupply: '27 - MAHARASHTRA',
       taxableValue: '500.00',
       igstAmount: '15.00',
     });
@@ -761,13 +760,14 @@ class CapturingRenderer implements PdfRenderer {
     expect(at('3.1', '(a)')).toEqual(['3.1', '(a)', '', '350.00', '7.50', '1.50', '1.50']);
     expect(at('3.1', '(d)')).toEqual(['3.1', '(d)', '', '', '', '', '']);
     expect(line(rows[5]!)).toEqual(['3.1', '', '', '350.00', '7.50', '1.50', '1.50']);
-    // Only the unregistered party outside Gujarat (the company state) is an inter-state supply to it.
+    // Only the unregistered party outside Gujarat (the company state) is an inter-state supply to it; B226: the
+    // seeded 'Maharashtra' row joins the party's capitals text without case, so the code 27 prints.
     expect(
       rows.filter((row) => row.table === '3.2' && (row.placeOfSupply ?? '').includes(' - ')),
     ).toEqual([
       expect.objectContaining({
         code: '(1)',
-        placeOfSupply: '27 - Maharashtra',
+        placeOfSupply: '27 - MAHARASHTRA',
         taxableValue: '250.00',
         igstAmount: '7.50',
       }),

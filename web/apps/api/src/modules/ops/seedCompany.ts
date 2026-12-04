@@ -3,6 +3,7 @@ import { businessToday } from '../shared/businessClock.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import { type BookWorkflow, workflowPolicy } from '../shared/bookPolicy.js';
 import { seedDesktopAccountGroups, seedDesktopCompanyMasters } from './desktopTemplateMasters.js';
+import { seedDesktopStates } from './desktopStates.js';
 import {
   addLateSlots,
   BANK_BOOK_SLOTS,
@@ -833,6 +834,11 @@ export async function provisionCompanyTx(
     );
     coMast = true;
   }
+  // The desktop fills STATE_MAST at company set-up (the installer ships it filled; MS_YEAR.cs:1504-1595 never copies
+  // it because it has no CO_CODE), so every provisioning pass tops the tenant's state list up from the installer rows
+  // (B226): insert-if-absent per STATE_CODE, never rewriting an operator's own rows. Tenant-shared, so the first
+  // company of a tenant seeds it and later ones find it complete.
+  await seedDesktopStates(tx, absent, tenantId);
   // Only a chart being created now: a company created by this call, or one whose CO_MAST came first (Company
   // master, companyIdentity.ts) and has neither groups nor system accounts yet. Boot (server.ts) and
   // /admin/companies/:coCode/provision re-run this for established companies, whose charts must not gain groups.

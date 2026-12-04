@@ -17,11 +17,16 @@ import { parseGstPrintRequest } from '../src/modules/reports/gstPrintRequest.js'
 /**
  * The statutory GST prints (RP_GST Gstr 1, Gstr 2, Gstr 3; Gstr_1.RPT, Gstr_2.RPT, GSTR_3.RPT). Every expected figure is
  * worked out by hand from the layouts' formulas (web/apps/api/report-specs/Gstr_*.spec.json) and their grouping and
- * sort order (extraction_output/rpt_xml/Gstr_*.xml):
+ * sort order (extraction_output/rpt_xml/Gstr_*.xml), with the Win(2) Lite print as the authority where it differs
+ * (plan rows B224, B225, U244; the divergences are recorded in orchestration/LITE-FINISH-PLAN.md):
  *
  *   groups      Gstr 1 and Gstr 2: VCH_DATE, then @VchGroup = CO_YEAR+CO_BOOK+VCH_NO+TAX_CODE+NET_AMT+ISR_NO; a line is
  *               printed per group, from its first record, with the group's sums of @IGST, @CGST and @SGST
- *   @GrossVal   Gstr 1: NET_AMT - DISC_AMT, negated unless TAX_SIGN = '+'.  Gstr 2: TOT_AMT, negated unless TAX_SIGN = '-'
+ *   @GrossVal   Gstr 1: NET_AMT - DISC_AMT, negated unless TAX_SIGN = '+'.  Gstr 2: NET_AMT (B224: the taxable value the
+ *               Lite desktop prints, not the Jun 2026 Gstr_2.xml's TOT_AMT), negated unless TAX_SIGN = '-'
+ *   Gstr 3      B225: the Lite desktop prints the outward group first, every figure positive on both sides, and
+ *               Balance Tax = inward - outward; the Jun 2026 Gstr_3.xml signs and orders are not followed
+ *   zero cells   U244: a zero rate or amount prints '-' in the bill rows and the Gstr 3 summary lines
  *   grand total {#RTotal1} and {#RTotal0} add the first record of each group; Sum({@IGST}) adds every record
  */
 const rec = (over: Partial<GstTaxRecord> = {}): GstTaxRecord => ({
@@ -224,7 +229,8 @@ describe('Gstr 1 (Gstr_1.RPT): one line per bill group', () => {
 });
 
 describe('Gstr 2 (Gstr_2.RPT): purchases with the input-side sign', () => {
-  it("prints the supplier's bill number, GST number, state code and TOT_AMT as the goods value", () => {
+  it("prints the supplier's bill number, GST number, state code and NET_AMT as the goods value", () => {
+    // B224: the Lite desktop prints the taxable value 400.00, not the bill total 412.00; the Total column keeps TOT_AMT.
     const out = assembleBills('gstr2', [
       rec({
         coBook: 'GPR',
@@ -260,7 +266,7 @@ describe('Gstr 2 (Gstr_2.RPT): purchases with the input-side sign', () => {
         date: '2024-04-07',
         party: 'SUPPLIER ONE',
         gstNo: '24ABCDE1234F1Z5',
-        goods: 412,
+        goods: 400,
         igstRate: 0,
         igst: 0,
         cgstRate: 1.5,
@@ -271,6 +277,8 @@ describe('Gstr 2 (Gstr_2.RPT): purchases with the input-side sign', () => {
         state: '24',
       },
     ]);
+    // B224: the Value grand total is the sum of NET_AMT per bill, no longer equal to the Total column.
+    expect(out.totals).toEqual({ goods: 400, igst: 0, cgst: 6, sgst: 6, total: 412 });
   });
 
   it('falls back to the book prefix and number when there is no bill number or the book is 220', () => {
@@ -283,8 +291,10 @@ describe('Gstr 2 (Gstr_2.RPT): purchases with the input-side sign', () => {
   });
 
   it('negates a purchase return (TAX_SIGN +), the other way round from Gstr 1', () => {
-    const out = assembleBills('gstr2', [rec({ taxSign: '+', totAmt: '103.00', taxAmt: '1.50' })]);
-    expect(out.lines[0]).toMatchObject({ goods: -103, cgst: -1.5, total: -103 });
+    const out = assembleBills('gstr2', [
+      rec({ taxSign: '+', netAmt: '100.00', discAmt: '0.00', totAmt: '103.00', taxAmt: '1.50' }),
+    ]);
+    expect(out.lines[0]).toMatchObject({ goods: -100, cgst: -1.5, total: -103 });
   });
 });
 
@@ -335,11 +345,14 @@ describe('Gstr 3 (GSTR_3.RPT): outward and inward supplies by party type', () =>
     expect(partyType({ acGstType: '', acGstNo: '' })).toBe('Intra State Consumers');
   });
 
-  it('prints the inward set first, then the outward set, party types in descending order, numbered through', () => {
+  it('prints the outward set first, then the inward set, every figure positive, numbered through', () => {
+    // B225: the Lite desktop prints Outward first and all figures positive (WIN2-BATCH-10 #c7-13); the sales return
+    // (TAX_SIGN -) joins the purchases in the inward set and a purchase return (TAX_SIGN +) the outward set, as the
+    // layouts' TAX_SIGN grouping puts them.
     const out = assembleReturn(records);
     expect(out.sets.map((set) => set.caption)).toEqual([
-      'Detail Of Inward Supplies From GSTR - 2',
       'Detail Of Outward Supplies From GSTR - 1',
+      'Detail Of Inward Supplies From GSTR - 2',
     ]);
     expect(
       out.sets.flatMap((set) =>
@@ -353,16 +366,16 @@ describe('Gstr 3 (GSTR_3.RPT): outward and inward supplies by party type', () =>
         ]),
       ),
     ).toEqual([
-      [1, 'Inter State Registered Taxpayer', -800, -20, 0, 0],
-      [2, 'Intra State Registered Taxpayer', 1000, 0, 15, 15],
-      [3, 'Inter State Consumers', 500, 15, 0, 0],
+      [1, 'Intra State Registered Taxpayer', 1000, 0, 15, 15],
+      [2, 'Inter State Consumers', 500, 15, 0, 0],
+      [3, 'Inter State Registered Taxpayer', 800, 20, 0, 0],
     ]);
-    // The set totals: inward -800 / -20; outward 1500 / 15 / 15 / 15.
+    // The set totals, both sides positive: outward 1500 / 15 / 15 / 15; inward 800 / 20.
     expect(out.sets.map((set) => [set.taxable, set.igst, set.cgst, set.sgst])).toEqual([
-      [-800, -20, 0, 0],
       [1500, 15, 15, 15],
+      [800, 20, 0, 0],
     ]);
-    // Net: taxable 700, IGST 15 - 20 = -5, CGST 15, SGST 15.
+    // The net the footer works from: outward minus inward (taxable 700, IGST 15 - 20 = -5, CGST 15, SGST 15).
     expect(out.net).toEqual({ taxable: 700, igst: -5, cgst: 15, sgst: 15 });
   });
 });
@@ -400,11 +413,39 @@ describe('the printed documents', () => {
     expect(html.match(/<tr><th>Invoice<\/th>[\s\S]*?<\/tr>/)?.[0].match(/<th/g)).toHaveLength(13);
     expect(html).toContain('S-00001');
     expect(html).toContain('05/04/2024');
+    // U244: the bill row prints '-' for a zero rate or amount (the desktop's C1 PUNE row shows the same in the
+    // CGST / SGST cells); the Grand Total row keeps its numbers.
+    expect(html).toMatch(
+      /<tr><td>S-00001<\/td><td>05\/04\/2024<\/td><td>BUYER ONE<\/td><td><\/td><td class="r">990\.00<\/td><td class="r">-<\/td><td class="r">-<\/td><td class="r">1\.50<\/td><td class="r">14\.85<\/td><td class="r">1\.50<\/td><td class="r">14\.85<\/td><td class="r">1,019\.70<\/td><td>GJ<\/td><\/tr>/,
+    );
     expect(html).toMatch(
       /Grand Total :<\/td><td class="r">990\.00<\/td><td><\/td><td class="r">0\.00<\/td><td><\/td><td class="r">14\.85<\/td><td><\/td><td class="r">14\.85<\/td><td class="r">1,019\.70<\/td>/,
     );
     expect(html).toContain('Full Singature of the authorised signatory');
     expect(html).toContain('be passed on to the recipient of supply');
+  });
+
+  it("prints '-' in the CGST / SGST cells of an inter-state bill (U244, the desktop's C1 PUNE row)", () => {
+    const html = gstBillsHtml(
+      'gstr1',
+      assembleBills('gstr1', [
+        rec({
+          vchNo: '00002',
+          taxType: 'IGST',
+          taxPrc: '3.0000',
+          netAmt: '500.00',
+          discAmt: '0.00',
+          taxAmt: '15.00',
+          totAmt: '515.00',
+          partyName: 'WALK-IN',
+          stateShort: 'MH',
+        }),
+      ]),
+      context,
+    );
+    expect(html).toMatch(
+      /<tr><td>S-00002<\/td><td>05\/04\/2024<\/td><td>WALK-IN<\/td><td><\/td><td class="r">500\.00<\/td><td class="r">3\.00<\/td><td class="r">15\.00<\/td><td class="r">-<\/td><td class="r">-<\/td><td class="r">-<\/td><td class="r">-<\/td><td class="r">515\.00<\/td><td>MH<\/td><\/tr>/,
+    );
   });
 
   it('prints Gstr 1 with the total-entry heading when no section is chosen', () => {
@@ -426,18 +467,29 @@ describe('the printed documents', () => {
     expect(html).toContain('Verification (by authorized signatory)');
   });
 
-  it('prints Gstr 3 with Payable Tax from zero up and Balance Tax from zero down', () => {
+  it('prints Gstr 3 outward first with positive figures, Payable from zero up and Balance as inward - outward', () => {
     const html = gstr3Html(assembleReturn(records()), context);
     expect(html).toContain('FORM GSTR 3');
     expect(html).toContain('Monthly Return');
-    expect(html).toContain('Detail Of Inward Supplies From GSTR - 2');
-    expect(html).toContain('Detail Of Outward Supplies From GSTR - 1');
-    // Net taxable 700, IGST -5, CGST 15, SGST 15: IGST is a balance, the rest are payable.
+    // B225: the outward caption comes first (the Lite desktop's order), the inward second.
+    expect(html.indexOf('Detail Of Outward Supplies From GSTR - 1')).toBeGreaterThan(-1);
+    expect(html.indexOf('Detail Of Outward Supplies From GSTR - 1')).toBeLessThan(
+      html.indexOf('Detail Of Inward Supplies From GSTR - 2'),
+    );
+    // U244: the summary lines print '-' in a zero cell; every figure is positive (B225).
+    expect(html).toMatch(
+      /<tr><td>1<\/td><td>Intra State Registered Taxpayer<\/td><td class="r">1,000\.00<\/td><td class="r">-<\/td><td class="r">15\.00<\/td><td class="r">15\.00<\/td><\/tr>/,
+    );
+    expect(html).toMatch(
+      /<tr><td>3<\/td><td>Inter State Registered Taxpayer<\/td><td class="r">800\.00<\/td><td class="r">20\.00<\/td><td class="r">-<\/td><td class="r">-<\/td><\/tr>/,
+    );
+    // Net (outward - inward): taxable 700, IGST 15 - 20 = -5, CGST 15, SGST 15: IGST is a balance, the rest payable.
     expect(html).toMatch(
       /Payable Tax :<\/td><td class="r">700\.00<\/td><td class="r"><\/td><td class="r">15\.00<\/td><td class="r">15\.00<\/td>/,
     );
+    // B225: Balance Tax = inward - outward, printed positive (the desktop's 1,372,075.00-style line), not -5.00.
     expect(html).toMatch(
-      /Balance Tax :<\/td><td class="r"><\/td><td class="r">-5\.00<\/td><td class="r"><\/td><td class="r"><\/td>/,
+      /Balance Tax :<\/td><td class="r"><\/td><td class="r">5\.00<\/td><td class="r"><\/td><td class="r"><\/td>/,
     );
   });
 
@@ -478,6 +530,343 @@ describe('the printed documents', () => {
       }),
     ];
   }
+});
+
+/**
+ * What the Lite desktop printed on the Win(2) laptop (2 Dec 2026, Lite NextDm, From 01/04/2023 To 02/12/2026, Section
+ * Type blank; WIN2-BATCH-10 #c7-12 to #c7-15, orchestration/compare/evidence/C7/C7-gst-gstr{1,2,3}-*desk.png). These
+ * are the expected values of B224, B225 and U244, read off the desktop's screens, not the web's output. The inputs are
+ * the TAX_DATA rows the finding quotes (NET_AMT 562000 / TOT_AMT 578860 / TAX_AMT 8430 for bill 00001, and so on);
+ * the one with a discount is Gstr 1's T1-00001, whose taxable value reads 64,000.00 on Gstr 1 (NET_AMT less DISC_AMT)
+ * and 64,500.00 on Gstr 3 (NET_AMT alone, GSTR_3.RPT's @GrossVal).
+ */
+describe('the Win(2) Lite desktop prints (C7-12 to C7-15)', () => {
+  const day = { coYear: '2023-2024', vchDate: '2023-12-01' };
+  /** A bill of CGST + SGST rows (the SGST row is SR_NO 1, as the desktop stores it), or one IGST row. */
+  const bill = (head: Partial<GstTaxRecord>, rows: Array<'CGST' | 'SGST' | 'IGST'>) =>
+    rows.map((taxType, index) =>
+      rec({ ...day, ...head, taxType, order: Number(head.vchNo) * 10 + index }),
+    );
+  const sale = (
+    vchNo: string,
+    head: Partial<GstTaxRecord>,
+    rows: Array<'CGST' | 'SGST' | 'IGST'>,
+  ) => bill({ coBook: 'T1S', bookSrName: 'T1', vchNo, taxSign: '+', ...head }, rows);
+  const purchase = (
+    vchNo: string,
+    head: Partial<GstTaxRecord>,
+    rows: Array<'CGST' | 'SGST' | 'IGST'>,
+  ) =>
+    bill(
+      { coBook: 'T1P', bookSrName: '', vchNo, taxSign: '-', billNo: '', discAmt: '0.00', ...head },
+      rows,
+    );
+
+  const sales = [
+    // T1-00001 C1 RAMESH: taxable 64,500 less a discount of 500, CGST and SGST 960.00 at 1.50, bill 65,920.00, GJ.
+    ...sale(
+      '00001',
+      {
+        acName: 'C1 RAMESH',
+        acGstType: 'L',
+        netAmt: '64500.00',
+        discAmt: '500.00',
+        taxAmt: '960.00',
+        taxPrc: '1.5000',
+        totAmt: '65920.00',
+        stateShort: 'GJ',
+        stateCode: '24',
+      },
+      ['SGST', 'CGST'],
+    ),
+    // T1-00002 C1 PUNE: 32,000 with IGST 960.00 at 3.00, bill 32,960.00, MH.
+    ...sale(
+      '00002',
+      {
+        acName: 'C1 PUNE',
+        acGstType: 'I',
+        netAmt: '32000.00',
+        discAmt: '0.00',
+        taxAmt: '960.00',
+        taxPrc: '3.0000',
+        totAmt: '32960.00',
+        stateShort: 'MH',
+        stateCode: '27',
+      },
+      ['IGST'],
+    ),
+  ];
+  const purchases = [
+    ...purchase(
+      '00001',
+      {
+        acName: 'C2 MEHTA',
+        acGstType: 'L',
+        netAmt: '562000.00',
+        taxAmt: '8430.00',
+        taxPrc: '1.5000',
+        totAmt: '578860.00',
+        stateCode: '24',
+      },
+      ['SGST', 'CGST'],
+    ),
+    ...purchase(
+      '00002',
+      {
+        acName: 'C2 MEHTA',
+        acGstType: 'L',
+        netAmt: '562000.00',
+        taxAmt: '8415.00',
+        taxPrc: '1.5000',
+        totAmt: '577830.00',
+        stateCode: '24',
+      },
+      ['SGST', 'CGST'],
+    ),
+    ...purchase(
+      '00003',
+      {
+        acName: 'C2 PUNE',
+        acGstType: 'I',
+        netAmt: '276000.00',
+        taxAmt: '8280.00',
+        taxPrc: '3.0000',
+        totAmt: '284280.00',
+        stateCode: '27',
+      },
+      ['IGST'],
+    ),
+    ...purchase(
+      '00004',
+      {
+        acName: 'C2 MEHTA',
+        acGstType: 'L',
+        netAmt: '68575.00',
+        taxAmt: '1028.63',
+        taxPrc: '1.5000',
+        totAmt: '70632.00',
+        stateCode: '24',
+      },
+      ['SGST', 'CGST'],
+    ),
+  ];
+  const context: GstPrintContext = {
+    company: { CO_NAME: 'DATACARE SOFTECH', CO_GST_NO: '24ALOPV4774H2ZF' },
+    fromDate: '2023-04-01',
+    toDate: '2023-12-31',
+  };
+  /**
+   * The cells of the first row that starts with the given text, as the print wrote them. The bill and summary rows
+   * start with a bare `<td>`; the form header above them has rows that start with `1` and `2` too (`<td class="n">`),
+   * so a bare cell is asked for unless the caption carries attributes (Grand Total, Payable Tax, Balance Tax).
+   */
+  const row = (html: string, first: string, plain = true): string[] => {
+    const start = plain ? '<td>' : '<td[^>]*>';
+    const hit = new RegExp(
+      `<tr[^>]*>${start}${first.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}</td>.*?</tr>`,
+    ).exec(html);
+    expect(hit, `a row starting ${first}`).not.toBeNull();
+    return [...hit![0].matchAll(/<td[^>]*>(.*?)<\/td>/g)].map((cell) => cell[1] ?? '');
+  };
+
+  it('Gstr 2 prints the taxable value in Value Of Goods and the bill total in Total (B224, C7-12)', () => {
+    const print = assembleBills('gstr2', purchases);
+    // -00001 562000.00 | CGST 1.50 8430.00 | SGST 1.50 8430.00 | 578860.00 | 24, and the other three rows of the screen.
+    expect(
+      print.lines.map((line) => [
+        line.vchNo,
+        line.goods,
+        line.igstRate,
+        line.igst,
+        line.cgstRate,
+        line.cgst,
+        line.sgstRate,
+        line.sgst,
+        line.total,
+        line.state,
+      ]),
+    ).toEqual([
+      ['-00001', 562000, 0, 0, 1.5, 8430, 1.5, 8430, 578860, '24'],
+      ['-00002', 562000, 0, 0, 1.5, 8415, 1.5, 8415, 577830, '24'],
+      ['-00003', 276000, 3, 8280, 0, 0, 0, 0, 284280, '27'],
+      ['-00004', 68575, 0, 0, 1.5, 1028.63, 1.5, 1028.63, 70632, '24'],
+    ]);
+    // Grand Total 1468575.00 | 8280.00 | 17873.63 | 17873.63 | 1511602.00: the Value column is the sum of NET_AMT.
+    expect(print.totals).toEqual({
+      goods: 1468575,
+      igst: 8280,
+      cgst: 17873.63,
+      sgst: 17873.63,
+      total: 1511602,
+    });
+  });
+
+  it('Gstr 2 takes NET_AMT as the goods value also when the row carries a discount, unlike Gstr 1 (B224)', () => {
+    // The finding: Value Of Goods = NET_AMT "also when DISC_AMT is 1,000". The purchase side never takes the discount
+    // off (RP_GST.cs:3217 reads A.NET_AMT and A.TOT_AMT, no DISC_AMT), where the sale side does (:2665 NET_AMT - DISC_AMT).
+    const rows = (doc: 'gstr1' | 'gstr2') =>
+      assembleBills(doc, [
+        rec({
+          ...day,
+          taxSign: doc === 'gstr1' ? '+' : '-',
+          netAmt: '562000.00',
+          discAmt: '1000.00',
+          taxAmt: '8430.00',
+          totAmt: '578860.00',
+        }),
+      ]).lines[0]!;
+    expect(rows('gstr2')).toMatchObject({ goods: 562000, total: 578860 });
+    expect(rows('gstr1')).toMatchObject({ goods: 561000, total: 578860 });
+  });
+
+  it('Gstr 2 shows the zero rate and amount cells as - and keeps the Grand Total numbers (U244, C7-15)', () => {
+    const html = gstBillsHtml('gstr2', assembleBills('gstr2', purchases), context);
+    // -00001: IGST rate and amount '-', CGST and SGST 1.50 / 8,430.00 (en-IN grouping is the web-wide adaptation).
+    expect(row(html, '-00001')).toEqual([
+      '-00001',
+      '01/12/2023',
+      'C2 MEHTA',
+      '',
+      '5,62,000.00',
+      '-',
+      '-',
+      '1.50',
+      '8,430.00',
+      '1.50',
+      '8,430.00',
+      '5,78,860.00',
+      '24',
+    ]);
+    // -00003 (C2 PUNE): IGST 3.00 / 8,280.00, and '-' in all four CGST and SGST cells.
+    expect(row(html, '-00003').slice(4)).toEqual([
+      '2,76,000.00',
+      '3.00',
+      '8,280.00',
+      '-',
+      '-',
+      '-',
+      '-',
+      '2,84,280.00',
+      '27',
+    ]);
+    expect(row(html, 'Grand Total :', false).filter(Boolean)).toEqual([
+      'Grand Total :',
+      '14,68,575.00',
+      '8,280.00',
+      '17,873.63',
+      '17,873.63',
+      '15,11,602.00',
+    ]);
+  });
+
+  it('Gstr 1 shows C1 PUNE with - in the CGST and SGST cells and the state short name (U244, B226, C7-14)', () => {
+    const print = assembleBills('gstr1', sales);
+    expect(print.totals).toEqual({ goods: 96000, igst: 960, cgst: 960, sgst: 960, total: 98880 });
+    const html = gstBillsHtml('gstr1', print, context);
+    // T1-00002 C1 PUNE 32000.00 | 3.00 960.00 | - - | - - | 32960.00 | MH
+    expect(row(html, 'T1-00002')).toEqual([
+      'T1-00002',
+      '01/12/2023',
+      'C1 PUNE',
+      '',
+      '32,000.00',
+      '3.00',
+      '960.00',
+      '-',
+      '-',
+      '-',
+      '-',
+      '32,960.00',
+      'MH',
+    ]);
+    // T1-00001 C1 RAMESH 64000.00 | - - | 1.50 960.00 | 1.50 960.00 | 65920.00 | GJ
+    expect(row(html, 'T1-00001')).toEqual([
+      'T1-00001',
+      '01/12/2023',
+      'C1 RAMESH',
+      '',
+      '64,000.00',
+      '-',
+      '-',
+      '1.50',
+      '960.00',
+      '1.50',
+      '960.00',
+      '65,920.00',
+      'GJ',
+    ]);
+  });
+
+  it('Gstr 3 prints Outward first, Inward second, all positive, Balance Tax = inward - outward (B225, C7-13)', () => {
+    const print = assembleReturn([...sales, ...purchases]);
+    expect(print.sets.map((set) => set.caption)).toEqual([
+      'Detail Of Outward Supplies From GSTR - 1',
+      'Detail Of Inward Supplies From GSTR - 2',
+    ]);
+    // Sr 1 Intra State Consumers 64,500.00 | - | 960.00 | 960.00; Sr 2 Inter State Consumers 32,000.00 | 960.00 | - | -
+    // Sr 3 Intra State Consumers 1,192,575.00 | - | 17873.63 | 17873.63; Sr 4 Inter State Consumers 276,000.00 | 8280.00
+    expect(
+      print.sets.flatMap((set) =>
+        set.lines.map((line) => [
+          line.srNo,
+          line.name,
+          line.taxable,
+          line.igst,
+          line.cgst,
+          line.sgst,
+        ]),
+      ),
+    ).toEqual([
+      [1, 'Intra State Consumers', 64500, 0, 960, 960],
+      [2, 'Inter State Consumers', 32000, 960, 0, 0],
+      [3, 'Intra State Consumers', 1192575, 0, 17873.63, 17873.63],
+      [4, 'Inter State Consumers', 276000, 8280, 0, 0],
+    ]);
+    // The two totals: 96,500.00 / 960.00 / 960.00 / 960.00 and 1,468,575.00 / 8,280.00 / 17,873.63 / 17,873.63.
+    expect(print.sets.map((set) => [set.taxable, set.igst, set.cgst, set.sgst])).toEqual([
+      [96500, 960, 960, 960],
+      [1468575, 8280, 17873.63, 17873.63],
+    ]);
+  });
+
+  it('Gstr 3 leaves Payable Tax blank and prints Balance Tax 1,372,075.00 / 7,320.00 / 16,913.63 (B225, U244)', () => {
+    const html = gstr3Html(assembleReturn([...sales, ...purchases]), context);
+    // The summary lines show '-' in a zero cell, as the screen does (Sr 1: '-' under Total IGST).
+    expect(row(html, '1')).toEqual([
+      '1',
+      'Intra State Consumers',
+      '64,500.00',
+      '-',
+      '960.00',
+      '960.00',
+    ]);
+    expect(row(html, '2')).toEqual(['2', 'Inter State Consumers', '32,000.00', '960.00', '-', '-']);
+    expect(row(html, '3')).toEqual([
+      '3',
+      'Intra State Consumers',
+      '11,92,575.00',
+      '-',
+      '17,873.63',
+      '17,873.63',
+    ]);
+    expect(row(html, '4')).toEqual([
+      '4',
+      'Inter State Consumers',
+      '2,76,000.00',
+      '8,280.00',
+      '-',
+      '-',
+    ]);
+    // Payable Tax has no figure (every net sum is below zero); Balance Tax is inward minus outward, positive.
+    expect(row(html, 'Payable Tax :', false)).toEqual(['Payable Tax :', '', '', '', '']);
+    expect(row(html, 'Balance Tax :', false)).toEqual([
+      'Balance Tax :',
+      '13,72,075.00',
+      '7,320.00',
+      '16,913.63',
+      '16,913.63',
+    ]);
+  });
 });
 
 describe('Gstr 1 section box (RP_GST.cs:2025-2130)', () => {

@@ -9,7 +9,10 @@ import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
 
 /**
  * Gst Report -> the Gstr 1, Gstr 2 and Gstr 3 prints over HTTP and forced RLS (RP_GST.cs:1758-2207). The figures are
- * worked out by hand from the layouts' formulas; the scope sentinels each differ from a printed row in one dimension.
+ * worked out by hand from the layouts' formulas as the Win(2) Lite desktop prints them (B224: Gstr 2 Value Of Goods is
+ * NET_AMT; B225: Gstr 3 outward first, all positive, Balance Tax = inward - outward; U244: a zero rate or amount prints
+ * '-'); the scope sentinels each differ from a printed row in one dimension, and the parties hold their state names in
+ * capitals so the STATE_MAST join must compare without case against the rows seedCompany provisions (B226).
  */
 const enabled = process.env.RUN_DB_INTEGRITY_TESTS === '1';
 const TENANT = 'gst-print-db';
@@ -149,18 +152,21 @@ class CapturingRenderer implements PdfRenderer {
       `UPDATE "CO_MAST" SET "CO_GST_NO"='24AAAAA0000A1Z5' WHERE tenant_id=$1 AND "CO_CODE"='01'`,
       TENANT,
     );
-    await exec(
-      `INSERT INTO "STATE_MAST"(tenant_id,"STATE_CODE","STATE_SHORT","STATE_NAME") VALUES
-       ($1,'24','GJ','Gujarat'),($1,'27','MH','Maharashtra')`,
+    // B226: no manual STATE_MAST rows — seedCompany provisions the installer's states, and the parties below hold
+    // their state names in capitals, so the prints must join STATE_MAST without case as the desktop's SQL Server does.
+    const seeded = await owner.$queryRawUnsafe<Array<{ code: string; short: string }>>(
+      `SELECT "STATE_CODE" code,"STATE_SHORT" short FROM "STATE_MAST" WHERE tenant_id=$1 ORDER BY "STATE_CODE"`,
       TENANT,
     );
+    expect(seeded.filter((row) => row.code === '24')).toEqual([{ code: '24', short: 'GJ' }]);
+    expect(seeded.filter((row) => row.code === '27')).toEqual([{ code: '27', short: 'MH' }]);
     await exec(
       `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GSTNO","AC_GST_TYPE","AC_STATE") VALUES
-       ($1,'01','01','CREG','Buyer One','24ABCDE1234F1Z5','L','Gujarat'),
-       ($1,'01','01','UREG','Walk In','','L','Gujarat'),
-       ($1,'01','01','UINT','Out Of State','','I','Maharashtra'),
-       ($1,'01','01','SUP','Supplier One','24SUPPL1234F1Z5','L','Gujarat'),
-       ($1,'01','01','SUPI','Inter Supplier','27SUPPL1234F1Z5','I','Maharashtra')`,
+       ($1,'01','01','CREG','Buyer One','24ABCDE1234F1Z5','L','GUJARAT'),
+       ($1,'01','01','UREG','Walk In','','L','GUJARAT'),
+       ($1,'01','01','UINT','Out Of State','','I','MAHARASHTRA'),
+       ($1,'01','01','SUP','Supplier One','24SUPPL1234F1Z5','L','GUJARAT'),
+       ($1,'01','01','SUPI','Inter Supplier','27SUPPL1234F1Z5','I','MAHARASHTRA')`,
       TENANT,
     );
     for (const [code, main, prefix, type] of [
@@ -381,7 +387,8 @@ class CapturingRenderer implements PdfRenderer {
     for (const sentinel of ['COSENT', 'YRSENT', 'DTSENT', 'ESTSENT', 'TNSENT', 'P-00009']) {
       expect(body).not.toContain(sentinel);
     }
-    // S-00001: goods 990.00, CGST 14.85, SGST 14.85, bill 1,019.70, in Gujarat; S-00002 names the walk-in as typed.
+    // S-00001: goods 990.00, CGST 14.85, SGST 14.85, bill 1,019.70, in Gujarat; the zero IGST cells print '-' (U244);
+    // S-00002 names the walk-in as typed and its zero CGST / SGST cells print '-'.
     expect(body).toMatch(
       cells(
         'S-00001',
@@ -389,8 +396,8 @@ class CapturingRenderer implements PdfRenderer {
         'Buyer One',
         '24ABCDE1234F1Z5',
         '990.00',
-        '0.00',
-        '0.00',
+        '-',
+        '-',
         '1.50',
         '14.85',
         '1.50',
@@ -408,10 +415,10 @@ class CapturingRenderer implements PdfRenderer {
         '500.00',
         '3.00',
         '15.00',
-        '0.00',
-        '0.00',
-        '0.00',
-        '0.00',
+        '-',
+        '-',
+        '-',
+        '-',
         '515.00',
         'MH',
       ),
@@ -471,19 +478,19 @@ class CapturingRenderer implements PdfRenderer {
     ]);
   });
 
-  it("prints the purchases in Gstr 2 under the supplier's bill number with the input-side sign", async () => {
+  it("prints the purchases in Gstr 2 under the supplier's bill number, goods the taxable value", async () => {
     const body = await html('doc=gstr2');
     expect(body).toContain('FORM GSTR 2');
-    // INV-77: goods = TOT_AMT 412.00, CGST and SGST 6.00 at 1.50; P-00010: IGST 20 at 3.00, goods 824.00.
+    // B224: Value Of Goods is NET_AMT (INV-77 400.00, P-00010 800.00), Total keeps TOT_AMT; U244: zero cells '-'.
     expect(body).toMatch(
       cells(
         'INV-77',
         `07/04/${startYear}`,
         'Supplier One',
         '24SUPPL1234F1Z5',
-        '412.00',
-        '0.00',
-        '0.00',
+        '400.00',
+        '-',
+        '-',
         '1.50',
         '6.00',
         '1.50',
@@ -498,49 +505,55 @@ class CapturingRenderer implements PdfRenderer {
         `08/04/${startYear}`,
         'Inter Supplier',
         '27SUPPL1234F1Z5',
-        '824.00',
+        '800.00',
         '3.00',
         '20.00',
-        '0.00',
-        '0.00',
-        '0.00',
-        '0.00',
+        '-',
+        '-',
+        '-',
+        '-',
         '824.00',
         '27',
       ),
     );
     expect(body).not.toContain('S-00001');
+    // B224: the Value grand total is the sum of NET_AMT (1,200.00), no longer equal to the Total column (1,236.00).
     expect(body).toMatch(
-      cells('Grand Total :', '1,236.00', '', '20.00', '', '6.00', '', '6.00', '1,236.00', ''),
+      cells('Grand Total :', '1,200.00', '', '20.00', '', '6.00', '', '6.00', '1,236.00', ''),
     );
   });
 
-  it('prints Gstr 3 from both transaction types, inward first, with the net as Payable or Balance', async () => {
+  it('prints Gstr 3 outward first with positive figures and Balance Tax as inward minus outward', async () => {
     const body = await html('doc=gstr3');
     expect(body).toContain('FORM GSTR 3');
-    expect(body.indexOf('Detail Of Inward Supplies From GSTR - 2')).toBeGreaterThan(-1);
-    expect(body.indexOf('Detail Of Inward Supplies From GSTR - 2')).toBeLessThan(
-      body.indexOf('Detail Of Outward Supplies From GSTR - 1'),
+    // B225: the outward caption comes first, the inward second, both groups positive.
+    expect(body.indexOf('Detail Of Outward Supplies From GSTR - 1')).toBeGreaterThan(-1);
+    expect(body.indexOf('Detail Of Outward Supplies From GSTR - 1')).toBeLessThan(
+      body.indexOf('Detail Of Inward Supplies From GSTR - 2'),
     );
-    // TAX_SIGN is the direction: the purchases and the sales return (all '-') are the inward set. Intra-state registered:
-    // taxable -(100 + 400), CGST and SGST -(1.50 + 6); inter-state registered: -800 with IGST -20.
+    // Outward: registered 1,000 (the zero IGST cell prints '-', U244); consumers within the state 250,000 + 300;
+    // out of state 500, IGST 15.
     expect(body).toMatch(
-      cells('1', 'Intra State Registered Taxpayer', '-500.00', '0.00', '-7.50', '-7.50'),
-    );
-    expect(body).toMatch(
-      cells('2', 'Inter State Registered Taxpayer', '-800.00', '-20.00', '0.00', '0.00'),
-    );
-    // Outward: registered 1,000; consumers within the state 250,000 + 300 with CGST and SGST 3,750 + 4.50; out of state 500, IGST 15.
-    expect(body).toMatch(
-      cells('3', 'Intra State Registered Taxpayer', '1,000.00', '0.00', '14.85', '14.85'),
+      cells('1', 'Intra State Registered Taxpayer', '1,000.00', '-', '14.85', '14.85'),
     );
     expect(body).toMatch(
-      cells('4', 'Intra State Consumers', '2,50,300.00', '0.00', '3,754.50', '3,754.50'),
+      cells('2', 'Intra State Consumers', '2,50,300.00', '-', '3,754.50', '3,754.50'),
     );
-    expect(body).toMatch(cells('5', 'Inter State Consumers', '500.00', '15.00', '0.00', '0.00'));
-    // Net: taxable 251,800 - 1,300; IGST 15 - 20 is a balance; CGST and SGST -7.50 + 14.85 + 3,754.50 = 3,761.85.
+    expect(body).toMatch(cells('3', 'Inter State Consumers', '500.00', '15.00', '-', '-'));
+    // Inward: purchases and the sales return (all TAX_SIGN '-') positive: -(100 + 400) now 500, CGST / SGST 7.50;
+    // inter-state purchase 800 with IGST 20.
+    expect(body).toMatch(
+      cells('4', 'Intra State Registered Taxpayer', '500.00', '-', '7.50', '7.50'),
+    );
+    expect(body).toMatch(
+      cells('5', 'Inter State Registered Taxpayer', '800.00', '20.00', '-', '-'),
+    );
+    // The set totals print positive on both sides: outward 2,51,800 / 15 / 3,769.35; inward 1,300 / 20 / 7.50.
+    expect(body).toMatch(cells('1,300.00', '20.00', '7.50', '7.50'));
+    // Net (outward - inward): taxable 2,50,500, IGST 15 - 20, CGST / SGST 3,761.85: the rest are payable and the
+    // IGST balance prints positive (B225: inward - outward), as the desktop's 1,372,075.00-style line does.
     expect(body).toMatch(cells('Payable Tax :', '2,50,500.00', '', '3,761.85', '3,761.85'));
-    expect(body).toMatch(cells('Balance Tax :', '', '-5.00', '', ''));
+    expect(body).toMatch(cells('Balance Tax :', '', '5.00', '', ''));
   });
 
   it('prints the bills of every location of the company, as the Lite desktop does', async () => {
@@ -589,13 +602,14 @@ class CapturingRenderer implements PdfRenderer {
       expect(ids(await html('doc=gstr1&section=B2B'))).toEqual(['S-00001', 'S-00031']);
       // Gstr 2: its supplier bill is printed.
       expect(await html('doc=gstr2')).toContain('INV-L2');
-      // Gstr 3: outward registered 1,000 + 700 with CGST and SGST 14.85 + 10.50; inward -500 - 200, -7.50 - 3.00.
+      // Gstr 3: outward first and positive (registered 1,000 + 700 with CGST and SGST 14.85 + 10.50), then the inward
+      // set positive as well (purchases and the sales return: 400 + 100 + 200, CGST and SGST 7.50 + 3.00).
       const gstr3 = await html('doc=gstr3');
       expect(gstr3).toMatch(
-        cells('3', 'Intra State Registered Taxpayer', '1,700.00', '0.00', '25.35', '25.35'),
+        cells('1', 'Intra State Registered Taxpayer', '1,700.00', '-', '25.35', '25.35'),
       );
       expect(gstr3).toMatch(
-        cells('1', 'Intra State Registered Taxpayer', '-700.00', '0.00', '-10.50', '-10.50'),
+        cells('4', 'Intra State Registered Taxpayer', '700.00', '-', '10.50', '10.50'),
       );
     } finally {
       await exec(
@@ -626,7 +640,7 @@ class CapturingRenderer implements PdfRenderer {
       }
       // Gstr 3 has none either: an unregistered consumer in the state, 250,300 + 400 with CGST and SGST 3,754.50 + 6.
       expect(await html('doc=gstr3')).toMatch(
-        cells('4', 'Intra State Consumers', '2,50,700.00', '0.00', '3,760.50', '3,760.50'),
+        cells('2', 'Intra State Consumers', '2,50,700.00', '-', '3,760.50', '3,760.50'),
       );
     } finally {
       await exec(`DELETE FROM "TAX_DATA" WHERE tenant_id=$1 AND "VCH_NO"='00033'`, TENANT);
@@ -648,15 +662,16 @@ class CapturingRenderer implements PdfRenderer {
       date: `${startYear}-04-09`,
     });
     try {
+      // B224: goods is the taxable value 100.00 (NET_AMT), Total keeps 103.00; the party has no state, so no code.
       expect(await html('doc=gstr2')).toMatch(
         cells(
           'INV-GH',
           `09/04/${startYear}`,
           '',
           '',
-          '103.00',
-          '0.00',
-          '0.00',
+          '100.00',
+          '-',
+          '-',
           '1.50',
           '1.50',
           '1.50',
