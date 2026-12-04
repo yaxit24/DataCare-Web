@@ -203,6 +203,8 @@ const BOOKS: {
   /** BOOK_DATA.BOOK_TYPE ('T' tax invoice, 'M' estimate) and ITM_TYPE ('A' item side per line), when the book has them. */
   bookType?: string;
   itmType?: string;
+  /** BOOK_DATA.MENU_NAME, as the template row and MS_UPDATE's Field Update set it (MS_UPDATE.cs:8037). */
+  menuName?: string;
 }[] = [
   // A GST tax-invoice book over every item type, the desktop's 'Sales Invoice' book (MS_UPDATE.cs:7320 inserts it
   // with BOOK_TYPE 'T', ITM_TYPE 'A'): Sales_GST writes TAX_DATA only for type 'T' (Ac_Tax.cs:92-98), and 'A' posts
@@ -273,6 +275,30 @@ const BOOKS: {
     ],
   },
   { book: 'SRT', name: 'Sales Return', workflow: 'SALES RETURN', acCode: 'SALES' },
+  // G104: the desktop template's tax purchase books 041 / 042 and URD purchase books 043 / 044 (BOOK_DATA template rows,
+  // web/apps/api/test/fixtures/desktop-template/BOOK_DATA.json: MAIN_BOOK PURCHASE, BOOK_TYPE 'T', ITM_TYPE G / S, short
+  // names TGLPR / TSLPR / GLURD / SLURD). MS_UPDATE.cs:24507-24519 keeps 043 / 044 named and in use (CUR_USE 'Y') on
+  // every company, and a tax-invoice sale opens them for old gold and silver (TR_SALE.cs:18993-19060, owner decision 2).
+  // Slot 1 is the purchase account of the metal; old metal posts to the template's 00010 PURCHASE OLD GOLD A/C role.
+  ...(
+    [
+      ['041', 'Gold Purchase Tax', 'TGLPR', 'G', 'PURCHASE'],
+      ['042', 'Silver Purchase Tax', 'TSLPR', 'S', 'SLVPURC'],
+      ['043', 'Gold URD Purchase', 'GLURD', 'G', 'OLDGOLD'],
+      ['044', 'Silver URD Purchase', 'SLURD', 'S', 'OLDSLVPR'],
+    ] as const
+  ).map(([book, name, shortName, itmType, acCode]) => ({
+    book,
+    name,
+    mainBook: 'PURCHASE',
+    inout: 'I',
+    acCode,
+    shortName,
+    bookType: 'T',
+    itmType,
+    menuName: 'Purchase',
+    slots: PURCHASE_BOOK_SLOTS.map((s) => (s.srNo === 1 ? { srNo: 1, acCode } : s)),
+  })),
   {
     book: 'PRT',
     name: 'Purchase Return',
@@ -934,8 +960,9 @@ export async function provisionCompanyTx(
     ) {
       await tx.$executeRawUnsafe(
         `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","BOOK_SNAME",
-           "MAIN_BOOK","BOOK_INOUT","CUR_USE","BOOK_TBL_NAME","BOOK_TBL_DETL","DATA_TYPE","BOOK_TYPE","ITM_TYPE")
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'Y',$9,$10,'A',$11,$12)`,
+           "MAIN_BOOK","BOOK_INOUT","CUR_USE","BOOK_TBL_NAME","BOOK_TBL_DETL","DATA_TYPE","BOOK_TYPE","ITM_TYPE",
+           "MENU_NAME")
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'Y',$9,$10,'A',$11,$12,$13)`,
         tenantId,
         coCode,
         lcCode,
@@ -948,6 +975,7 @@ export async function provisionCompanyTx(
         b.table ? null : (desktopTables?.detail ?? null),
         b.bookType ?? null,
         b.itmType ?? null,
+        b.menuName ?? null,
       );
       // BOOK_DETL carries ONE ROW PER POSTING LEG, and `bookPolicy.resolveBookAccountTx` asks for a
       // specific SR_NO. The sale path alone resolves three: 1 = the control/sales account, 2 = the

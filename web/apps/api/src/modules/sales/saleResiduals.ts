@@ -1,4 +1,4 @@
-import { oldMetalRateTypeError, round } from '@datacare/core';
+import { oldMetalRateTypeError, round, type EditionCode } from '@datacare/core';
 import { SessionCommandError } from '../auth/sessionContextCommand.js';
 import { formatVoucherNo, type VoucherScope } from '../vouchers/numbering.js';
 import { openAdvanceOfOrderTx } from './orderCancel.js';
@@ -49,6 +49,8 @@ export interface SaleOrderRow {
 }
 
 export interface SaleResidualInput {
+  /** The deployment's desktop edition (APP_EDITION, MsSoftType); absent runs every edition's rules (saleSaveChecks.ts). */
+  edition?: EditionCode;
   memberCommissionAc?: string;
   withoutCommissionBill?: boolean;
   upiRows?: SaleUpiRow[];

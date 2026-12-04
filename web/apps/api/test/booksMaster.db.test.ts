@@ -1144,7 +1144,12 @@ interface DetlRow {
       expect((await request(clerkCookie, 'GET', `${API}/print`)).statusCode).toBe(403);
       const print = await admin('GET', `${API}/print`);
       expect(print.statusCode, print.body).toBe(200);
-      expect(print.json().rows[0]).toEqual({ code: 'AB1', name: 'Code AB1', trfr: 'T1' });
+      // G104: the seeded 041-044 sort before AB1, so the row is found by its code.
+      expect(print.json().rows.find((r: { code: string }) => r.code === 'AB1')).toEqual({
+        code: 'AB1',
+        name: 'Code AB1',
+        trfr: 'T1',
+      });
     });
 
     it('the generic master routes no longer write books', async () => {

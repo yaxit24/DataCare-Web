@@ -363,6 +363,10 @@ export async function pickAccount(page, code, input = page.getByPlaceholder(ACCO
 }
 export async function waitBook(page, book) {
   const select = page.getByRole('combobox', { name: 'Configured book', exact: true }).first();
+  // With one book of the family the screen selects it; with several (a provisioned company has PR and the template's
+  // 041-044 PURCHASE books, G104) the operator chooses, as CurBookHelp asks on the desktop (DC_Main.cs:1495-1508).
+  await select.locator(`option[value="${book}"]`).waitFor({ state: 'attached' });
+  if ((await select.inputValue()) !== book) await select.selectOption(book);
   for (let i = 0; i < 60 && (await select.inputValue()) !== book; i += 1)
     await page.waitForTimeout(100);
   assert.equal(await select.inputValue(), book, `the provisioned ${book} book is selected`);

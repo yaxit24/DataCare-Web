@@ -10,6 +10,10 @@ import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.m
  * - A help fills a box only from a pick: a typed code that is not found, blank included, opens MS_HELP
  *   (MS_ITEM.cs:3081-3110, TR_PURC.cs:14619-14628). An optional box moves on from a blank Enter (B32), as SendKeys {tab}
  *   does (UT_TAG_PRINT.cs:5477-5480), also outside a form (B127).
+ * - Typed text wins over the cursor's hand-back after Esc closes a help: LookupPicker's deferred second hand-back
+ *   re-selects only an unchanged box, so a key typed in between is never overwritten. Covered by
+ *   lookup-focus.sales.party-typed-over-the-default (lookupFocusScreens.mjs), which types in the same task as the
+ *   hand-back and fails deterministically on the old picker.
  * - F1 opens MS_HELP over the whole help query (TR_PURC.cs:14632-14657: the party help's columns and location rule),
  *   headed by the aliases without their type letter (MS_HELP.cs:1269-1281); Left and Right clear the search text, which
  *   shows every row again with the first current (MSG_KeyDown :2162-2180, tSearchText_TextChanged :1354, :1844-1851); a

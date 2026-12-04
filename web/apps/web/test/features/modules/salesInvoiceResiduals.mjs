@@ -22,6 +22,10 @@ import {
  * createOneLine, C, BOOK, LINE_A).
  */
 export function salesInvoiceResidualCases(h) {
+  // WP-T3 (B14): a saved UPI id is refused on every later voucher (TR_SALE.cs:7069-7078), so each row gets its own.
+  let upiSeq = 0;
+  const upiRun = Date.now().toString(36).slice(-6).toUpperCase();
+  const upiId = (tag) => `${tag}-${upiRun}-${++upiSeq}`;
   const { C, BOOK, LINE_A } = h;
   const one = async (ctx, sql, ...params) =>
     ctx.owner.$executeRawUnsafe(sql, ctx.tenantId, ...params);
@@ -300,8 +304,8 @@ export function salesInvoiceResidualCases(h) {
       'TR_SALE.cs:6862-6867: UPI total = rows with an account and an amount (1,000.00 + 2,500.50 = 3,500.50; a blank account row is ignored)',
       async (ctx) => {
         const page = await newBill(ctx);
-        await addUpi(page, 1, { ac: 'U1', type: 'PHONEPE', id: 'a@b', amount: '1000' });
-        await addUpi(page, 2, { ac: 'U2', type: 'GPAY', id: 'c@d', amount: '2500.50' });
+        await addUpi(page, 1, { ac: 'U1', type: 'PHONEPE', id: upiId('a'), amount: '1000' });
+        await addUpi(page, 2, { ac: 'U2', type: 'GPAY', id: upiId('c'), amount: '2500.50' });
         await addUpi(page, 3, { ac: '', type: '', id: '', amount: '99' });
         const upi = await h.field(page, 'UPI ₹').inputValue();
         assert.equal(Number(upi), 3500.5);
@@ -319,13 +323,13 @@ export function salesInvoiceResidualCases(h) {
         await addUpi(page, 1, {
           ac: PARTIES.bank.code,
           type: 'PHONEPE',
-          id: 'a@b',
+          id: upiId('a'),
           amount: '1000',
         });
         await addUpi(page, 2, {
           ac: PARTIES.bank.code,
           type: 'GPAY',
-          id: 'c@d',
+          id: upiId('c'),
           amount: '2500.50',
         });
         await setBank(page);
@@ -364,13 +368,13 @@ export function salesInvoiceResidualCases(h) {
         await addUpi(page, 1, {
           ac: PARTIES.bank.code,
           type: 'PHONEPE',
-          id: 'a@b',
+          id: upiId('a'),
           amount: '1000',
         });
         await addUpi(page, 2, {
           ac: PARTIES.bank.code,
           type: 'GPAY',
-          id: 'c@d',
+          id: upiId('c'),
           amount: '2500.50',
         });
         await setBank(page);
