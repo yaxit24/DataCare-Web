@@ -62,11 +62,14 @@ import { withReturnLabour } from './saleReturnLabour.js';
 import type { TagItem } from '../stock/tagOpeningNumbers.js';
 import { saleReturnBookTypeTx, saleReturnGstRows } from './saleReturnTax.js';
 import {
+  noSavedReturnTags,
+  returnHasTagHeader,
+  returnLineTagsTx,
+  returnRowHasTag,
   returnTagDetail,
   returnTagHeader,
-  returnTagsTx,
   savedReturnTagsTx,
-  type ReturnTag,
+  type SavedReturnTags,
 } from './saleReturnTags.js';
 
 export interface SaleReturnInput {
@@ -129,11 +132,18 @@ export interface SaleReturnResult {
   totals: BillTotals & Pick<SaleReturnSettlement, 'side' | 'issuedNet' | 'returnedNet'>;
 }
 
-async function resolveReturnedTagIdentities(
+/**
+ * A sold tag coming back must be one unambiguous line of the original sale, with its tag row, sold now (its instance's
+ * stock is 0) and not on another return of that bill: the desktop's bill pickers leave a returned tag out
+ * (TR_SALE_RTN.cs:3882, :16534-16540) and the web refuses one at save too. The line itself becomes a new instance
+ * (returnLineTagsTx, :16644), so the sold instance stays sold. Answers the sold line's ITM_MRP by line index: the import
+ * copies it into TagMrp (column 35, :16613), the MRP of the returned tag's BAR_DETL row (:14099).
+ */
+async function assertReturnedTagsTx(
   tx: any,
   input: SaleReturnInput,
   lines: SaleLineInput[],
-): Promise<Map<number, { VCH_SRNO: number; IT_CODE: string }>> {
+): Promise<Map<number, number>> {
   // 'N' is the desktop's loose-stock marker, not a tag: TR_SALE_RTN.cs:3917 copies a sold line's TAG_NO into
   // the return grid as it is, and every tag step skips 'N' (:4773, :8585, :13387, :13395). So an imported
   // untagged line has no tag provenance to check (G191).
@@ -143,8 +153,8 @@ async function resolveReturnedTagIdentities(
       const tagNo = String(line.tagNo ?? '').trim();
       return tagNo !== '' && tagNo.toUpperCase() !== 'N';
     });
-  const resolved = new Map<number, { VCH_SRNO: number; IT_CODE: string }>();
-  if (!tagged.length) return resolved;
+  const soldMrp = new Map<number, number>();
+  if (!tagged.length) return soldMrp;
   if (input.origVchNo == null) {
     throw new SaleValidationError('original sale voucher is required for a tagged return');
   }
@@ -168,7 +178,7 @@ async function resolveReturnedTagIdentities(
   for (const { line, index } of tagged) {
     const tagNo = String(line.tagNo);
     const identityRows: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
-      `SELECT "VCH_SRNO","IT_CODE" FROM "SL_DETL"
+      `SELECT "VCH_SRNO","IT_CODE",coalesce("ITM_MRP",0)::float "ITM_MRP" FROM "SL_DETL"
         WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4
           AND "CO_BOOK"=$5 AND "VCH_NO"=$6 AND "TAG_NO"::text=$7
           AND "IT_CODE"::text=$8 ORDER BY row_id LIMIT 2`,
@@ -224,9 +234,28 @@ async function resolveReturnedTagIdentities(
     if (Number(balance[0]?.bal ?? 0) !== 0) {
       throw new SaleValidationError(`tag is not currently sold or was already returned: ${tagNo}`);
     }
-    resolved.set(index, { VCH_SRNO: vchSrno, IT_CODE: line.itCode });
+    // B214: the sold instance stays sold once its piece is back under the return's own id, so an earlier return of the
+    // tag from this bill is what "already returned" means (the desktop's picker filter, :3882).
+    const earlier: unknown[] = await tx.$queryRawUnsafe(
+      `SELECT 1 FROM "SL_DATA" a JOIN "SL_DETL_RTN" r
+          ON r.tenant_id=a.tenant_id AND r."CO_CODE"=a."CO_CODE" AND r."LC_CODE"=a."LC_CODE"
+         AND r."CO_YEAR"=a."CO_YEAR" AND r."CO_BOOK"=a."CO_BOOK" AND r."VCH_NO"=a."VCH_NO"
+        WHERE a.tenant_id=$1 AND a."CO_CODE"=$2 AND a."LC_CODE"=$3 AND a."ISU_YRCD"=$4
+          AND a."ISU_DBCD"=$5 AND a."ISU_NO"=$6 AND r."TAG_NO"::text=$7 LIMIT 1`,
+      input.scope.tenantId,
+      input.scope.coCode,
+      input.scope.lcCode,
+      input.scope.coYear ?? '',
+      originalBook,
+      originalNo,
+      tagNo,
+    );
+    if (earlier.length) {
+      throw new SaleValidationError(`tag is not currently sold or was already returned: ${tagNo}`);
+    }
+    soldMrp.set(index, Number(identityRows[0]?.ITM_MRP ?? 0) || 0);
   }
-  return resolved;
+  return soldMrp;
 }
 
 type SaleReturnWriteContext = {
@@ -237,8 +266,8 @@ type SaleReturnWriteContext = {
   persistedClock?: unknown;
   /** The stored header read before the rewrite, for the USER_DATA edit audit (TR_SALE_RTN.cs:13512-13541). */
   persistedHeader?: Record<string, unknown>;
-  /** B214: the tags the voucher made, read before the rewrite, so an edit keeps their numbers and ids. */
-  savedTags?: Map<string, ReturnTag & { itCode: string }>;
+  /** B214: the voucher's tag rows, read before the rewrite, so an edit keeps their numbers and ids. */
+  savedTags?: SavedReturnTags;
   editingUser?: string;
 };
 
@@ -389,17 +418,21 @@ export async function createSaleReturn(
     );
     // TR_SALE_RTN.cs:12398-12405 (WP-27 D9): nAcCrAmt + nAcDrAmt = 0 is "Please Insert Item Value and try".
     assertSaleReturnValue(settlement.returnedNet + settlement.issuedNet);
-    // B214: a typed line without a tag becomes a new tag; an edit keeps the tags the voucher made before.
-    const ownTags = await returnTagsTx(tx, input.scope, lines, lifecycle?.savedTags ?? new Map());
-    const identities = await resolveReturnedTagIdentities(
+    // B214: every line taken back is a tag row of its own with a new id (TR_SALE_RTN.cs:3801, :16644); a blank tag is
+    // made by NewTagNo (:4596-4722); an edit keeps the voucher's tags and ids (:10419).
+    const lineTags = await returnLineTagsTx(
+      tx,
+      input.scope,
+      lines,
+      lifecycle?.savedTags ?? noSavedReturnTags(),
+    );
+    const soldMrp = await assertReturnedTagsTx(
       tx,
       input,
-      lines.map((line, index) => (ownTags.has(index) ? { ...line, tagNo: 'N' } : line)),
+      lines.map((line, index) =>
+        lineTags[index]?.kind === 'returned' ? line : { ...line, tagNo: 'N' },
+      ),
     );
-    const tagNoOf = (line: SaleLineInput, index: number): string =>
-      ownTags.get(index)?.tagNo ?? (str(line.tagNo) || 'N');
-    const vchSrnoOf = (index: number): number =>
-      ownTags.get(index)?.vchSrno ?? identities.get(index)?.VCH_SRNO ?? 0;
     // P0-04: slot 1 is the book's control account, the day book's contra for the party rows (Ac_Rojmel.cs:586-592).
     const controlAc = await resolveBookAccountTx(tx, input.scope, bookPolicy, 1);
     const tender = {
@@ -428,8 +461,8 @@ export async function createSaleReturn(
       AC_CODE: input.acCode,
       SR_NO: index + 1,
       IT_CODE: line.in.itCode,
-      TAG_NO: tagNoOf(line.in, index),
-      VCH_SRNO: vchSrnoOf(index),
+      TAG_NO: lineTags[index]!.tagNo,
+      VCH_SRNO: lineTags[index]!.vchSrno,
       ITM_PCS: num(line.in.pcs),
       ITM_GWT: num(line.in.grossWt),
       ITM_NWT: num(line.in.netWt),
@@ -460,15 +493,15 @@ export async function createSaleReturn(
       TAG_LBR_AMT: num(line.in.tagLabourAmount),
       TAG_OTH_AMT: num(line.in.tagOtherAmount),
       ITM_MRP: num(line.in.mrp),
-      RATE_TYPE: str(ownTags.get(index)?.rateType ?? line.in.rateType).slice(0, 1) || null,
-      IT_TYPE: str(ownTags.get(index)?.itType ?? line.in.itType).slice(0, 1) || null,
+      RATE_TYPE: str(lineTags[index]!.item?.rateType ?? line.in.rateType).slice(0, 1) || null,
+      IT_TYPE: str(lineTags[index]!.item?.itType ?? line.in.itType).slice(0, 1) || null,
       DATA_TRFR: str(line.in.dataTransfer).slice(0, 1) || null,
       KR_NAME: str(line.in.karigarName).slice(0, 5) || null,
       TAG_COST: num(line.in.tagCost),
       ITM_MARGIN: num(line.in.margin),
-      PR_CODE: str(ownTags.get(index)?.prCode ?? line.in.prCode).slice(0, 2) || null,
-      TAG_SRNO: ownTags.get(index)?.tagSrno ?? num(line.in.tagSrNo),
-      TAG_TYPE: str(ownTags.get(index)?.tagType ?? line.in.tagType).slice(0, 1) || null,
+      PR_CODE: str(lineTags[index]!.item?.prCode ?? line.in.prCode).slice(0, 2) || null,
+      TAG_SRNO: lineTags[index]!.tagSrno,
+      TAG_TYPE: str(lineTags[index]!.item?.tagType ?? line.in.tagType).slice(0, 1) || null,
       TBL_CODE: line.in.tblCode ?? null,
       // Desktop TR_SALE_RTN incoming-grid columns the web form offers (HmId, Ght%, "Receive Item",
       // LDisc%, the lot/employee/image companions and the extra hallmark IDs with their weights).
@@ -611,10 +644,21 @@ export async function createSaleReturn(
       tax: settlement,
     });
 
-    // B214: the new tags' BAR_DETL rows (TR_SALE_RTN.cs:13901-14229).
+    // B214: BAR_DATA once when the grid has a value (TR_SALE_RTN.cs:13073), and a BAR_DETL row for every line with
+    // pieces, weight or amount, the sold tag and 'N' included (:13895-14229). Its MRP is TagMrp (column 35, :14099):
+    // the sold line's MRP for a tag from the bill (:16613) and the imported or reopened MRP of a loose line (:10413);
+    // a typed line's is blank, so a tag the return makes has none.
+    const tagMrpOf = (index: number, line: SaleLineInput): number => {
+      const kind = lineTags[index]!.kind;
+      if (kind === 'made') return 0;
+      return kind === 'returned' ? (soldMrp.get(index) ?? 0) : round2(num(line.mrp));
+    };
+    const tagHeader = returnHasTagHeader(detl)
+      ? [returnTagHeader({ key, vchDate, empCode: input.empCode, mainUser })]
+      : [];
     const tagDetails = computed.flatMap((line, index) => {
-      const tag = ownTags.get(index);
-      return tag
+      const row = detl[index]!;
+      return returnRowHasTag(row)
         ? [
             returnTagDetail({
               key,
@@ -628,7 +672,8 @@ export async function createSaleReturn(
               line: line.in,
               fine: line.calc.fine,
               labourType: labourTypeOf(line.in),
-              tag,
+              row,
+              tagMrp: tagMrpOf(index, line.in),
               mainUser,
             }),
           ]
@@ -651,15 +696,8 @@ export async function createSaleReturn(
         { table: 'SL_DATA', rows: [header] },
         ...(issuedRows.length ? [{ table: 'SL_DETL', rows: issuedRows }] : []),
         ...(detl.length ? [{ table: 'SL_DETL_RTN', rows: detl }] : []),
-        ...(tagDetails.length
-          ? [
-              {
-                table: 'BAR_DATA',
-                rows: [returnTagHeader({ key, vchDate, empCode: input.empCode, mainUser })],
-              },
-              { table: 'BAR_DETL', rows: tagDetails },
-            ]
-          : []),
+        ...(tagHeader.length ? [{ table: 'BAR_DATA', rows: tagHeader }] : []),
+        ...(tagDetails.length ? [{ table: 'BAR_DETL', rows: tagDetails }] : []),
         ...(mainStock.length ? [{ table: 'MAIN_STOCK', rows: mainStock }] : []),
         ...(taxRows.length ? [{ table: 'TAX_DATA', rows: taxRows }] : []),
         ...(outstanding.length ? [{ table: 'BILL_OS_DATA', rows: outstanding }] : []),

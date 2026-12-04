@@ -425,12 +425,21 @@ databaseDescribe('WP-T2G Sales Return: book tax, new tags, exchange (writer)', (
       expect(new Set(lines.map((l) => l.id)).size).toBe(2);
     });
 
-    it("'N' keeps a typed line loose, as clearing the desktop's cell does: no tag, no BAR rows (:13901, :14330)", async () => {
+    it("'N' keeps a typed line loose, with its own BAR_DETL 'N' row and id, as a TagNo cell 'N' does (:13895-13979)", async () => {
       const saved = await createSaleReturn(runtime, input(), [LOOSE_X]);
       const vchNo = voucher(saved.vchNo);
-      expect((await detail(vchNo)).map((l) => [l.tag, l.id])).toEqual([['N', 0]]);
-      expect(await ofVoucher('BAR_DATA', 'SRT', vchNo)).toHaveLength(0);
-      expect(await ofVoucher('BAR_DETL', 'SRT', vchNo)).toHaveLength(0);
+      const [line] = await detail(vchNo);
+      expect(line).toMatchObject({ tag: 'N', srno: 0 });
+      expect(line!.id).toBeGreaterThan(0);
+      expect(await ofVoucher('BAR_DATA', 'SRT', vchNo)).toHaveLength(1);
+      expect(
+        await ofVoucher(
+          'BAR_DETL',
+          'SRT',
+          vchNo,
+          `"TAG_NO" tag,"ENTRY_TYPE" entry,"VCH_SRNO"::float id`,
+        ),
+      ).toEqual([{ tag: 'N', entry: 'P', id: line!.id }]);
       // A reopened loose line comes back as 'N', so saving it unchanged keeps it loose.
       const reopened: any = await getSaleReturn(runtime, scope('SRT'), vchNo);
       expect(reopened.lines.map((l: any) => l.tagNo)).toEqual(['N']);

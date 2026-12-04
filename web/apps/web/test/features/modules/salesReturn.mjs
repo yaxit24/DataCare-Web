@@ -4,6 +4,7 @@ import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.m
 import { TENANT } from '../harness.mjs';
 import { businessToday, dmy, fiscalYearStart } from '../fixtures/businessClock.mjs';
 import { salesScreen as S } from './salesInvoice.mjs';
+import { seedApprovalTag } from './approvalHelpers.mjs';
 import { mustSet } from './settingsEffects.mjs';
 
 /**
@@ -496,6 +497,149 @@ export const salesReturn = {
           barDetl: 1,
           barData: 1,
           tagStockNet: 2,
+        },
+      },
+    ),
+
+    C(
+      'tag.every-line-bar-row',
+      'T07',
+      'mutation',
+      'B214 (WIN2-BATCH-7 C1-20): every line taken back is a BAR_DETL row of its own, the sold tag and the loose N included (TR_SALE_RTN.cs:13895-14229, ENTRY_TYPE P), with a new id per row (:16644) that SL_DETL_RTN and MAIN_STOCK carry too, and BAR_DATA once (:13073); the sold tag is back in Tag Stock under that id',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        const seeded = await seedApprovalTag(ctx, 'SRB');
+        await openReturn(page);
+        // The bill: the tag and a loose line of the same item (the Win(2) R3 shape).
+        const sold = await page.request.post('/api/sales', {
+          data: {
+            coBook: 'SL',
+            acCode: PARTIES.local.code,
+            vchDate: businessToday(),
+            taxRatePct: 0,
+            interState: false,
+            lines: [
+              {
+                itCode: ITEMS.gold.code,
+                tagNo: seeded.tag,
+                vchSrno: seeded.serial,
+                pcs: 1,
+                grossWt: 10.5,
+                netWt: 10,
+                touch: 91.6,
+                rate: 6000,
+              },
+              { itCode: ITEMS.gold.code, pcs: 1, grossWt: 2, netWt: 2, touch: 91.6, rate: 6000 },
+            ],
+          },
+        });
+        assert.equal(sold.status(), 201, await sold.text());
+        const sale = String((await sold.json()).vchNo).padStart(5, '0');
+        await page
+          .getByRole('combobox', { name: 'Configured book', exact: true })
+          .nth(1)
+          .selectOption('SL');
+        await field(page, 'Orig Bill No').fill(sale);
+        await Promise.all([
+          page.waitForResponse((r) => new URL(r.url()).pathname === '/api/sales-returns/import'),
+          page.getByRole('button', { name: 'Import', exact: true }).click(),
+        ]);
+        for (
+          let i = 0;
+          i < 50 &&
+          (await cell(page, 1, 2)
+            .inputValue()
+            .catch(() => '')) !== 'N';
+          i++
+        )
+          await page.waitForTimeout(100);
+        assert.deepEqual(
+          [await cell(page, 0, 2).inputValue(), await cell(page, 1, 2).inputValue()],
+          [seeded.tag, 'N'],
+          'the import keeps the sold tag and the loose N',
+        );
+        const response = await saveReturn(page);
+        assert.equal(response.status(), 201, await response.text());
+        const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+        const ofReturn = (table, columns, order = '"SR_NO"') =>
+          ctx.rows(
+            `SELECT ${columns} FROM "${table}" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2 ORDER BY ${order}`,
+            vchNo,
+          );
+        const ids = (rows) => rows.map((r) => [r.tag.trim(), r.id]);
+        const bar = await ofReturn(
+          'BAR_DETL',
+          `"TAG_NO" tag,"ENTRY_TYPE" entry,"INOUT_TYPE" io,"VCH_SRNO"::float id,"ITM_RATE"::float rate`,
+        );
+        const [header] = await ofReturn('BAR_DATA', 'count(*)::int n', '1');
+        const detail = await ofReturn('SL_DETL_RTN', `"TAG_NO" tag,"VCH_SRNO"::float id`);
+        const stockRows = await ofReturn(
+          'MAIN_STOCK',
+          `"TAG_NO" tag,"VCH_SRNO"::float id,"ITM_SIGN" sign`,
+          '"ISR_NO"',
+        );
+        assert.equal(header.n, 1, 'BAR_DATA once');
+        assert.deepEqual(
+          bar.map((b) => [b.tag.trim(), b.entry, b.io, b.rate]),
+          [
+            [seeded.tag, 'P', 'I', 0],
+            ['N', 'P', 'I', 0],
+          ],
+        );
+        const [tagId, looseId] = bar.map((b) => b.id);
+        assert(tagId > 0 && looseId > 0 && tagId !== looseId, `two new ids: ${tagId}, ${looseId}`);
+        assert.notEqual(tagId, seeded.serial, 'the sold instance is not reused');
+        assert.deepEqual(ids(detail), ids(bar), 'SL_DETL_RTN carries the BAR_DETL ids');
+        assert.deepEqual(ids(stockRows), ids(bar), 'MAIN_STOCK carries the BAR_DETL ids');
+        assert(stockRows.every((r) => r.sign === '+'));
+        const report = await page.request.get(
+          `/api/reports/tag-stock?${new URLSearchParams({
+            view: 'tag',
+            tab: 'stock',
+            tagNo: seeded.tag,
+            fromDate: `${fiscalYearStart()}-04-01`,
+            toDate: businessToday(),
+          })}`,
+        );
+        assert.equal(report.status(), 200, await report.text());
+        const listed = (await report.json()).rows.filter((r) => r.tagNo === seeded.tag);
+        assert.deepEqual(
+          listed.map((r) => r.netWt),
+          [10],
+          `Tag Stock lists ${seeded.tag} once at 10.000 g`,
+        );
+        // The tag helps offer the piece once, under the return's id, and never the loose N (TR_WH_SALE.cs:10525).
+        const help = async (entity) => {
+          const answer = await page.request.get(
+            `/api/lookup/${entity}?${new URLSearchParams({ q: ITEMS.gold.code, limit: '200' })}`,
+          );
+          assert.equal(answer.status(), 200, await answer.text());
+          return answer.json();
+        };
+        const available = await help('available-tags');
+        assert.deepEqual(
+          available.filter((r) => r.code === seeded.tag).map((r) => Number(r.VCH_SRNO)),
+          [tagId],
+          'available-tags lists the returned instance only',
+        );
+        for (const [entity, rows] of [
+          ['available-tags', available],
+          ['tags', await help('tags')],
+        ])
+          assert(!rows.some((r) => String(r.code).trim() === 'N'), `${entity} never offers N`);
+        return {
+          observation: `bill ${sale} imported into return ${vchNo}: BAR_DATA ${header.n}, BAR_DETL ${JSON.stringify(ids(bar))} (sold id ${seeded.serial}), SL_DETL_RTN and MAIN_STOCK the same ids, Tag Stock ${listed.length} row at ${listed[0]?.netWt} g`,
+          expected: { barData: 1, barDetl: [seeded.tag, 'N'], sameIds: true, tagStockNet: 10 },
+          database: { bar, detail, stockRows },
+          downstream: { tagStock: listed },
+        };
+      },
+      {
+        expected: {
+          barData: 1,
+          barDetl: ['the sold tag', 'N'],
+          sameIds: 'SL_DETL_RTN, MAIN_STOCK and BAR_DETL',
+          tagStockNet: 10,
         },
       },
     ),

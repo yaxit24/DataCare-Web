@@ -544,21 +544,19 @@ databaseDescribe('database-backed transaction integrity', () => {
         { itCode: 'LOOSE', tagNo: 'N', pcs: 1, netWt: 1, touch: 100, metalAmount: 110 },
       ],
     );
-    await expect(
-      tagAvailable(runtime, TENANT, {
-        CO_CODE: CO,
-        LC_CODE: LC,
-        TAG_NO: 'TAGRT',
-        VCH_SRNO: 1,
-        IT_CODE: 'GOLD',
-      }),
-    ).resolves.toBe(true);
+    // B214: the piece is back in stock as a new instance of TAGRT, the return's own id (TR_SALE_RTN.cs:16644,
+    // :14482-14497); the sold instance (VCH_SRNO 1) stays sold.
+    const returnedTag = { CO_CODE: CO, LC_CODE: LC, TAG_NO: 'TAGRT', IT_CODE: 'GOLD' };
+    await expect(tagAvailable(runtime, TENANT, { ...returnedTag, VCH_SRNO: 1 })).resolves.toBe(
+      false,
+    );
+    await expect(tagAvailable(runtime, TENANT, returnedTag)).resolves.toBe(true);
     const returnRows = (await owner.$queryRawUnsafe(
       `SELECT
          (SELECT count(*) FROM "MAIN_STOCK" WHERE tenant_id=$1 AND "CO_BOOK"='SRT'
-            AND "TAG_NO"='TAGRT' AND "VCH_SRNO"=1 AND "ITM_SIGN"='+') tagged,
+            AND "TAG_NO"='TAGRT' AND "VCH_SRNO"<>1 AND "VCH_SRNO">0 AND "ITM_SIGN"='+') tagged,
          (SELECT count(*) FROM "MAIN_STOCK" WHERE tenant_id=$1 AND "CO_BOOK"='SRT'
-            AND "TAG_NO"='N' AND "VCH_SRNO"=0 AND "ITM_SIGN"='+') loose,
+            AND "TAG_NO"='N' AND "VCH_SRNO">0 AND "ITM_SIGN"='+') loose,
          (SELECT count(*) FROM "TAX_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='SRT'
             AND "BOOK_NAME"='SALES RETURNE' AND "TRAN_TYPE"='S' AND "TAX_CODE"='10') tax,
          (SELECT count(*) FROM "AC_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='SRT' AND "VCH_TYPE"='SRX') ledger`,
@@ -570,15 +568,7 @@ databaseDescribe('database-backed transaction integrity', () => {
     expect(Number(returnRows[0]?.ledger)).toBeGreaterThan(0);
 
     await deleteSaleReturn(runtime, { scope: scope('SRT'), vchNo: saleReturn.vchNo });
-    await expect(
-      tagAvailable(runtime, TENANT, {
-        CO_CODE: CO,
-        LC_CODE: LC,
-        TAG_NO: 'TAGRT',
-        VCH_SRNO: 1,
-        IT_CODE: 'GOLD',
-      }),
-    ).resolves.toBe(false);
+    await expect(tagAvailable(runtime, TENANT, returnedTag)).resolves.toBe(false);
     await deleteSale(runtime, {
       scope: scope('SAL'),
       vchNo: sale.vchNo,

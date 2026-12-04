@@ -961,6 +961,17 @@ entry on a T book while the bill has a tax. The deliberate differences:
   stock's fine.
 - **Untaxed interstate returns reopen.** A reopened return takes its inter-state flag from the stored `AC_GST_TYPE`, so
   an exchange the customer paid (no IGST) can be edited.
+- **Tags taken back (B214).** As on the desktop, every line taken back gets an id of its own when it is added or
+  imported (`TR_SALE_RTN.cs:3801`, `:16644`), kept by a reopened line (`:10419`), and a BAR_DETL row ENTRY_TYPE 'P'
+  with that id (`:13895-14229`), which SL_DETL_RTN and MAIN_STOCK carry too; BAR_DATA is written once (`:13073`). A sold
+  tag that comes back is a new instance of its number, so the sold instance stays sold. Differences: the id is the web's
+  location tag counter (SRNO_MAST, as for Tag Opening), not the desktop's number made of the company, location, year
+  digit, month, day, hour, minute and row serial; the web numbers a new tag at save, so a blank TagNo cell means "make a
+  new tag" (the desktop fills the cell when the item is chosen, `:4596-4604`) and 'N' is the loose marker, saved with its
+  BAR_DETL 'N' row as an imported or reopened loose row is; the desktop's third state, a TagNo cell cleared by hand
+  (SL_DETL_RTN 'N' without a BAR_DETL row, `:14323-14330`), has no web equivalent. A sold tag that another return of the
+  same bill already took back is refused at save ("tag is not currently sold or was already returned"); the desktop's
+  bill pickers leave it out (`:3882`, `:16534-16540`).
 
 ## Ledger Report, Stock Report and Tag Stock (WP-R1)
 

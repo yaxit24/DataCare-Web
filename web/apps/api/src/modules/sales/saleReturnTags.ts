@@ -5,47 +5,78 @@ import {
   type TagItem,
   type TakenSerials,
 } from '../stock/tagOpeningNumbers.js';
-import type { SaleLineInput } from './sales.js';
+import { SaleValidationError, type SaleLineInput } from './sales.js';
+import { SALE_RETURN_MESSAGES } from './saleReturnSaveChecks.js';
 
 /**
- * B214: a returned item typed without a tag becomes a new tag, as on the desktop.
+ * B214: every line taken back on a Sales Return is a tag row of its own, as on the desktop.
  *
- * - A typed row of the "Receive Item" grid is marked `mSG_PR[row, 57] = "A"` (CommPassAdd_Pr, TR_SALE_RTN.cs:3788);
- *   imported rows are 'E' (:10436) and keep the sold line's TAG_NO, 'N' for loose stock.
- * - Choosing the item copies ITEM_MAST.IT_TYPE, TAG_TYPE, RATE_TYPE and PR_CODE into columns 43, 54, 44 and 52
- *   (:4172-4177). Leaving the item cell of a typed last row with a blank tag runs NewTagNo (:4596-4604): the next
- *   serial of that product and tag type (`SELECT TAG_SRNO FROM BAR_DETL ... PR_CODE ... TAG_TYPE ... ORDER BY TAG_SRNO
- *   DESC` + 1, five digits, :4680-4700, or a higher one a row above already took, :4704-4719), and the number
- *   PR_CODE + IT_TYPE + serial (:4721-4722), e.g. ORG00001.
- * - The save writes the tag: BAR_DATA once (:13057-13136), a BAR_DETL row ENTRY_TYPE 'P' per tagged row (:13901-14229)
- *   and the returned line with the same TAG_NO, VCH_SRNO and TAG_SRNO into SL_DETL_RTN and MAIN_STOCK.
+ * - Every row of the "Receive Item" grid gets a new id in column 40 when it is added (CommPassAdd_Pr, TR_SALE_RTN.cs:3801)
+ *   or imported from the bill (tIsuNo_KeyDown, :16644); a reopened row keeps its stored id (DISPLAY_DATA, :10419). The
+ *   save writes that id to SL_DETL_RTN (:14482-14497) and BAR_DETL (:14143-14158), and SaleReturn_Stk copies it to
+ *   MAIN_STOCK (Ac_Stock.cs:247). So a sold tag that comes back is a new instance of its number: the sold one stays sold.
+ * - A typed row is marked `mSG_PR[row, 57] = "A"` (:3788); choosing the item copies ITEM_MAST.IT_TYPE, TAG_TYPE,
+ *   RATE_TYPE and PR_CODE into columns 43, 54, 44 and 52 (:4172-4177). Leaving the item cell of a typed last row with a
+ *   blank tag runs NewTagNo (:4596-4604): the next serial of that product and tag type (`SELECT TAG_SRNO FROM BAR_DETL
+ *   ... PR_CODE ... TAG_TYPE ... ORDER BY TAG_SRNO DESC` + 1, five digits, :4680-4700, or a higher one a row above already
+ *   took, :4704-4719), and the number PR_CODE + IT_TYPE + serial (:4721-4722), e.g. ORG00001.
+ * - The save writes BAR_DATA once when the grid has a value (:13073-13132) and a BAR_DETL row ENTRY_TYPE 'P' for every
+ *   row with pieces + net + amount and a TagNo cell (:13895-13901), the sold tag and the loose 'N' included (:13952,
+ *   :13979).
  *
- * The web numbers the tag at save, inside the save's transaction, so two counters cannot take one number: a blank Tag
- * cell means "new tag", and 'N' keeps a typed line loose as clearing the desktop's cell does (TAG_NO 'N' and no
- * BAR_DETL row, :13901, :14330). The tag's id (VCH_SRNO) is the web's location counter (numbering.ts nextTagNoTx), as
- * for Tag Opening, not the desktop's time-stamped number (:14150). Reuses the Tag Opening generator (B124).
+ * The web numbers a new tag at save, inside the save's transaction, so two counters cannot take one number: a blank Tag
+ * cell means "new tag", and 'N' is the desktop's loose marker (an imported or reopened loose row). The id is the web's
+ * location counter (numbering.ts nextTagNoTx), as for Tag Opening, not the desktop's time-stamped number. Reuses the Tag
+ * Opening generator (B124).
  */
 
-/** A returned line's own tag: made by this voucher now, or before and kept by an edit. */
-export interface ReturnTag extends TagItem {
+/** A returned line's tag on this voucher. */
+export interface ReturnLineTag {
+  /** 'made': NewTagNo numbered it, now or on an earlier save; 'returned': a sold tag coming back; 'loose': 'N'. */
+  kind: 'made' | 'returned' | 'loose';
   tagNo: string;
+  /** The line's own id: its BAR_DETL, SL_DETL_RTN and MAIN_STOCK rows carry it. */
   vchSrno: number;
   tagSrno: number;
+  /** A made tag's item-master columns, as choosing the item fills them (:4172-4177). */
+  item?: TagItem;
 }
+
+type SavedTag = TagItem & { vchSrno: number; tagSrno: number; itCode: string; made: boolean };
+
+/** A saved return's BAR_DETL rows, read before an edit rewrites the voucher. */
+export interface SavedReturnTags {
+  /** Its tagged rows by number; `made` when the tag is not a line of the voucher's bill, so the return made it. */
+  tags: Map<string, SavedTag>;
+  /** The ids of its loose ('N') rows. */
+  loose: Set<number>;
+}
+
+export const noSavedReturnTags = (): SavedReturnTags => ({ tags: new Map(), loose: new Set() });
 
 const text = (value: unknown): string => String(value ?? '').trim();
 const n = (value: unknown): number => (value == null || value === '' ? 0 : Number(value) || 0);
+const isLoose = (tagNo: string): boolean => tagNo.toUpperCase() === 'N';
 
-/** The tags a saved return made: its own BAR_DETL rows, read before an edit rewrites the voucher. */
+/** The tag rows a saved return wrote (its own BAR_DETL rows), read before an edit rewrites the voucher. */
 export async function savedReturnTagsTx(
   tx: any,
   scope: VoucherScope,
   voucherNo: string,
-): Promise<Map<string, ReturnTag & { itCode: string }>> {
+): Promise<SavedReturnTags> {
   const rows: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
-    `SELECT "TAG_NO","VCH_SRNO","TAG_SRNO","IT_CODE","IT_TYPE","PR_CODE","TAG_TYPE","RATE_TYPE" FROM "BAR_DETL"
-      WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4 AND "CO_BOOK"=$5 AND "VCH_NO"=$6
-        AND coalesce(nullif(btrim("TAG_NO"::text),''),'N') <> 'N'`,
+    `SELECT b."TAG_NO",b."VCH_SRNO",b."TAG_SRNO",b."IT_CODE",b."IT_TYPE",b."PR_CODE",b."TAG_TYPE",b."RATE_TYPE",
+            NOT EXISTS (
+              SELECT 1 FROM "SL_DATA" h JOIN "SL_DETL" d
+                ON d.tenant_id=h.tenant_id AND d."CO_CODE"=h."CO_CODE" AND d."LC_CODE"=h."LC_CODE"
+               AND d."CO_YEAR"=h."ISU_YRCD" AND d."CO_BOOK"=h."ISU_DBCD" AND d."VCH_NO"=h."ISU_NO"
+             WHERE h.tenant_id=b.tenant_id AND h."CO_CODE"=b."CO_CODE" AND h."LC_CODE"=b."LC_CODE"
+               AND h."CO_YEAR"=b."CO_YEAR" AND h."CO_BOOK"=b."CO_BOOK" AND h."VCH_NO"=b."VCH_NO"
+               AND d."TAG_NO"::text=b."TAG_NO"::text) AS made
+       FROM "BAR_DETL" b
+      WHERE b.tenant_id=$1 AND b."CO_CODE"=$2 AND b."LC_CODE"=$3 AND b."CO_YEAR"=$4 AND b."CO_BOOK"=$5
+        AND b."VCH_NO"=$6
+      ORDER BY b."SR_NO",b.row_id`,
     scope.tenantId,
     scope.coCode,
     scope.lcCode,
@@ -53,72 +84,116 @@ export async function savedReturnTagsTx(
     scope.coBook ?? '',
     voucherNo,
   );
-  return new Map(
-    rows.map((row) => [
-      text(row.TAG_NO),
-      {
-        tagNo: text(row.TAG_NO),
-        vchSrno: n(row.VCH_SRNO),
-        tagSrno: n(row.TAG_SRNO),
-        itCode: text(row.IT_CODE),
-        itType: text(row.IT_TYPE),
-        prCode: text(row.PR_CODE),
-        tagType: text(row.TAG_TYPE),
-        rateType: text(row.RATE_TYPE),
-      },
-    ]),
-  );
+  const saved = noSavedReturnTags();
+  for (const row of rows) {
+    const tagNo = text(row.TAG_NO) || 'N';
+    if (isLoose(tagNo)) {
+      saved.loose.add(n(row.VCH_SRNO));
+      continue;
+    }
+    saved.tags.set(tagNo, {
+      vchSrno: n(row.VCH_SRNO),
+      tagSrno: n(row.TAG_SRNO),
+      itCode: text(row.IT_CODE),
+      itType: text(row.IT_TYPE),
+      prCode: text(row.PR_CODE),
+      tagType: text(row.TAG_TYPE),
+      rateType: text(row.RATE_TYPE),
+      made: row.made === true,
+    });
+  }
+  return saved;
 }
 
 /**
- * The own tag of each line, by its index: a blank tag takes a new number; a tag this voucher made before keeps its
- * number, id and serial, and takes the item master's columns again when the item changed (:4172-4177). Every other
- * line (a sold tag, or 'N') is not the voucher's own and is left out.
+ * The tag of each returned line, in line order: a blank tag is made (a new number, serial and id); a tag this voucher
+ * made before keeps its number, serial and id, and takes the item master's columns again when the item changed; a sold
+ * tag and a loose line take a new id, or on an edit the one their row had (a loose row by the id it was reopened with).
+ * A tag number on two lines is the desktop's "Duplicate Tag No" (:9313).
  */
-export async function returnTagsTx(
+export async function returnLineTagsTx(
   tx: any,
   scope: VoucherScope,
   lines: SaleLineInput[],
-  saved: Map<string, ReturnTag & { itCode: string }>,
-): Promise<Map<number, ReturnTag>> {
-  const own = lines
-    .map((line, index) => ({ line, index, tagNo: text(line.tagNo) }))
-    .filter(({ tagNo }) => tagNo === '' || saved.has(tagNo));
-  const tags = new Map<number, ReturnTag>();
-  if (!own.length) return tags;
+  saved: SavedReturnTags,
+): Promise<ReturnLineTag[]> {
+  const seen = new Set<string>();
+  for (const line of lines) {
+    const tagNo = text(line.tagNo);
+    if (tagNo === '' || isLoose(tagNo)) continue;
+    if (seen.has(tagNo)) throw new SaleValidationError(SALE_RETURN_MESSAGES.duplicateTag);
+    seen.add(tagNo);
+  }
+  const makes = (line: SaleLineInput) => {
+    const tagNo = text(line.tagNo);
+    return tagNo === '' || saved.tags.get(tagNo)?.made === true;
+  };
   const items = await tagItemsTx(
     tx,
     scope,
-    own.map(({ line }) => text(line.itCode)),
+    lines.filter(makes).map((line) => text(line.itCode)),
   );
   const taken: TakenSerials = new Map();
-  for (const { line, index, tagNo } of own) {
-    const item = items.get(text(line.itCode)) ?? {
-      itType: '',
-      prCode: '',
-      tagType: '',
-      rateType: '',
-    };
-    const kept = saved.get(tagNo);
-    if (kept) {
-      const { itCode, ...identity } = kept;
-      tags.set(index, itCode === text(line.itCode) ? identity : { ...identity, ...item });
+  const looseIds = new Set(saved.loose);
+  const newId = async () => (await nextTagNoTx(tx, scope)).srno;
+  const tags: ReturnLineTag[] = [];
+  for (const line of lines) {
+    const tagNo = text(line.tagNo);
+    const kept = saved.tags.get(tagNo);
+    if (makes(line)) {
+      const item = items.get(text(line.itCode)) ?? {
+        itType: '',
+        prCode: '',
+        tagType: '',
+        rateType: '',
+      };
+      if (kept) {
+        const master: TagItem = {
+          itType: kept.itType,
+          prCode: kept.prCode,
+          tagType: kept.tagType,
+          rateType: kept.rateType,
+        };
+        tags.push({
+          kind: 'made',
+          tagNo,
+          vchSrno: kept.vchSrno,
+          tagSrno: kept.tagSrno,
+          item: kept.itCode === text(line.itCode) ? master : item,
+        });
+        continue;
+      }
+      const made = await nextOpeningTagNoTx(tx, scope, item, taken, `${item.prCode}${item.itType}`);
+      tags.push({
+        kind: 'made',
+        tagNo: made.tagNo,
+        vchSrno: await newId(),
+        tagSrno: made.tagSrno,
+        item,
+      });
       continue;
     }
-    const { tagNo: made, tagSrno } = await nextOpeningTagNoTx(
-      tx,
-      scope,
-      item,
-      taken,
-      `${item.prCode}${item.itType}`,
-    );
-    const { srno } = await nextTagNoTx(tx, scope);
-    tags.set(index, { ...item, tagNo: made, vchSrno: srno, tagSrno });
+    if (isLoose(tagNo)) {
+      const id = n(line.vchSrno);
+      tags.push({
+        kind: 'loose',
+        tagNo: 'N',
+        vchSrno: id && looseIds.delete(id) ? id : await newId(),
+        tagSrno: n(line.tagSrNo),
+      });
+      continue;
+    }
+    tags.push({
+      kind: 'returned',
+      tagNo,
+      vchSrno: kept ? kept.vchSrno : await newId(),
+      tagSrno: n(line.tagSrNo),
+    });
   }
   return tags;
 }
 
-/** BAR_DATA, once for a voucher that writes tags (TR_SALE_RTN.cs:13080-13124). */
+/** BAR_DATA, once for a return whose grid has a value (TR_SALE_RTN.cs:13073-13132). */
 export function returnTagHeader(p: {
   key: Record<string, unknown>;
   vchDate: unknown;
@@ -137,10 +212,22 @@ export function returnTagHeader(p: {
   };
 }
 
+/** The desktop's BAR_DATA condition: the grid's MRP, or its pieces + net + other amount, is not 0 (:13073). */
+export function returnHasTagHeader(rows: Array<Record<string, unknown>>): boolean {
+  const sum = (column: string) => rows.reduce((total, row) => total + n(row[column]), 0);
+  return sum('ITM_MRP') !== 0 || sum('ITM_PCS') + sum('ITM_NWT') + sum('OTH_AMT') !== 0;
+}
+
+/** The desktop's BAR_DETL condition for one row: pieces + net + amount is not 0 (:13895-13901). */
+export function returnRowHasTag(row: Record<string, unknown>): boolean {
+  return n(row.ITM_PCS) + n(row.ITM_NWT) + n(row.NET_AMT) !== 0;
+}
+
 /**
- * The BAR_DETL row of a returned line's own tag (TR_SALE_RTN.cs:13908-14225): the tag's weights, purity and fine, the
- * tag-labour columns of the grid (TgLCode, Tag%, TagLRate, TagLAmt, TagOtAmt, TagCost, columns 29-34) as the tag's own
- * labour, ITM_RATE and ITM_AMT 0, and ENTRY_TYPE 'P'.
+ * The BAR_DETL row of a returned line (TR_SALE_RTN.cs:13908-14225): the line's SL_DETL_RTN row gives its tag number,
+ * id, serial and types, so the three tables name the same instance; the tag's weights, purity and fine; the tag-labour
+ * columns of the grid (TgLCode, Tag%, TagLRate, TagLAmt, TagOtAmt, TagCost, columns 29-34) as the tag's own labour;
+ * TagMrp (column 35) as its MRP; ITM_RATE and ITM_AMT 0, and ENTRY_TYPE 'P'.
  */
 export function returnTagDetail(p: {
   key: Record<string, unknown>;
@@ -154,10 +241,14 @@ export function returnTagDetail(p: {
   line: SaleLineInput;
   fine: number;
   labourType: string | null;
-  tag: ReturnTag;
+  /** The SL_DETL_RTN row of the line. */
+  row: Record<string, unknown>;
+  /** TagMrp, column 35 (:14099): the sold line's ITM_MRP for a line from the bill (:16613), blank for a typed one. */
+  tagMrp: number;
   mainUser: string;
 }): Record<string, unknown> {
   const l = p.line;
+  const r = p.row;
   return {
     ...p.key,
     VCH_DATE: p.vchDate,
@@ -171,10 +262,11 @@ export function returnTagDetail(p: {
     SR_NO: p.srNo,
     OLD_SRNO: n(l.oldSrNo) || p.srNo,
     IT_CODE: text(l.itCode),
-    TAG_NO: p.tag.tagNo,
+    TAG_NO: text(r.TAG_NO) || 'N',
     TBL_CODE: text(l.tblCode).slice(0, 3) || null,
     DESIGN_NO: text(l.designNo) || null,
-    ITM_STYLE: null,
+    // Column 6 (:13995), the sold line's style for a line from the bill (:16570).
+    ITM_STYLE: text(l.style) || null,
     ITM_SIZE: text(l.itmSize).slice(0, 20) || null,
     HM_ID: text(l.huid).slice(0, 10) || null,
     ITM_PCS: n(l.pcs),
@@ -200,18 +292,18 @@ export function returnTagDetail(p: {
     OTH_AMT: n(l.tagOtherAmount),
     KR_COST: n(l.tagCost),
     TAG_COST: n(l.tagCost),
-    ITM_MRP: 0,
+    ITM_MRP: p.tagMrp,
     KR_NAME: text(l.karigarName).slice(0, 5) || null,
-    RATE_TYPE: p.tag.rateType.slice(0, 1) || null,
-    IT_TYPE: p.tag.itType.slice(0, 1) || null,
+    RATE_TYPE: r.RATE_TYPE ?? null,
+    IT_TYPE: r.IT_TYPE ?? null,
     VCH_TIME: p.vchDate,
-    PR_CODE: p.tag.prCode.slice(0, 2) || null,
-    TAG_TYPE: p.tag.tagType.slice(0, 1) || null,
+    PR_CODE: r.PR_CODE ?? null,
+    TAG_TYPE: r.TAG_TYPE ?? null,
     KR_LBR_RATE: 0,
     KR_LBR_AMT: 0,
     KR_OTH_AMT: 0,
-    TAG_SRNO: p.tag.tagSrno,
-    VCH_SRNO: p.tag.vchSrno,
+    TAG_SRNO: n(r.TAG_SRNO),
+    VCH_SRNO: n(r.VCH_SRNO),
     APR_ISU: 'N',
     EMP_ISU: 'N',
     DESIGN_IMG_ID: text(l.designImageId).slice(0, 50) || null,

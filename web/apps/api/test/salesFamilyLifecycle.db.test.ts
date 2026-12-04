@@ -47,6 +47,10 @@ const YEAR = '2024-2025';
 /** Exact write set of a sale return, pinned so an extra or dropped write fails by name. */
 const FOOTPRINT_SALE_RETURN: string[] = [
   'AC_DATA',
+  // B214: BAR_DATA once and a BAR_DETL row for every line taken back, a loose 'N' line included
+  // (TR_SALE_RTN.cs:13073-13132, :13895-14229).
+  'BAR_DATA',
+  'BAR_DETL',
   'MAIN_STOCK',
   // The day book. A return brings metal BACK IN, so its rows carry SIGN '+' where a sale's carry '-'.
   'ROJ_MEL_DATA',
@@ -2155,8 +2159,9 @@ databaseDescribe('database-backed sales-family voucher lifecycles', () => {
       TENANT,
       String(loose.vchNo).padStart(5, '0'),
     )) as Array<{ tag: string; srno: number }>;
-    expect(stored.map((row) => ({ tag: row.tag.trim(), srno: row.srno }))).toEqual([
-      { tag: 'N', srno: 0 },
+    // B214: the loose line has an id of its own, like every returned line (TR_SALE_RTN.cs:16644).
+    expect(stored.map((row) => ({ tag: row.tag.trim(), hasId: row.srno > 0 }))).toEqual([
+      { tag: 'N', hasId: true },
     ]);
 
     await expect(
