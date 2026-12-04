@@ -280,7 +280,16 @@ d('Sales Order linked URD purchase on a T order book (G06)', () => {
       deleteUser: 'g06clerk',
     } as any);
     for (const book of ['043', '044'])
-      for (const table of ['PR_DATA', 'PR_DETL', 'AC_DATA', 'MAIN_STOCK'])
+      for (const table of [
+        // TR_SALE_ORD.cs:9708-9716 deletes these seven for each linked purchase.
+        'PR_DATA',
+        'PR_DETL',
+        'PR_IDTL',
+        'MAIN_STOCK',
+        'AC_DATA',
+        'ROJ_MEL_DATA',
+        'TEMP_BOOK_DATA',
+      ])
         expect(await count(table, book), `${table} ${book}`).toBe(0);
     expect(await count('SL_ORD_DATA', 'OBK')).toBe(0);
   });

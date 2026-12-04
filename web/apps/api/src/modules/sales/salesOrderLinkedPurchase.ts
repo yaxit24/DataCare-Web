@@ -13,7 +13,7 @@ import {
 } from './linkedOldPurchaseSale.js';
 import type { LinkedSaleHook } from './linkedOldMetal.js';
 import type { OrderTender } from './salesOrderTender.js';
-import type { SaleInput } from './sales.js';
+import { SaleValidationError, type SaleInput } from './sales.js';
 
 /**
  * G06: the Sales Order's linked old-gold / old-silver (URD) purchase on a tax-invoice ('T') order book.
@@ -74,18 +74,34 @@ export function orderLinkedHook(
   return linkedOldPurchaseHook(saleView, request, authorize);
 }
 
+/** A T order book takes old metal only through the linked purchase: the refusal when it would be typed instead. */
+export const T_BOOK_OLD_METAL =
+  'Old gold / silver on a tax-invoice (T) order book is taken through the linked URD purchase (Old Gold / Old Silver purchase): remove the old metal rows and amounts';
+
 /**
  * Runs the hook under the order's number (create) or after the order's lock (edit), and puts the purchases' amounts
  * and weights in the order's Old Gold / Old Silver (OLD_GL_AMT, OLD_GL, OLD_SL_AMT, OLD_SL) and its advance.
+ *
+ * A T book never opens the in-bill grid MSG_OLD (TR_SALE_ORD.cs:11226-11232 reach it only on another book) and its
+ * Old Gold / Old Silver amounts come only from the purchase (:10010-10030), so with no linked purchase a T order
+ * refuses grid rows and a typed old gold / silver amount or weight (the request of an API client; the screen hides
+ * the grid on a T book). Beside a linked purchase the hook itself refuses the rows.
  */
 export async function applyOrderLinkedPurchasesTx(
   tx: any,
-  hook: LinkedSaleHook | undefined,
+  input: {
+    scope: VoucherScope;
+    linkedHook?: LinkedSaleHook;
+    oldGoldAmount?: unknown;
+    oldGoldFine?: unknown;
+    oldSilverAmount?: unknown;
+    oldSilverFine?: unknown;
+  },
   tender: OrderTender,
   voucherNo: string,
   isEdit: boolean,
 ): Promise<void> {
-  const linked = hook ? await hook(tx, voucherNo, isEdit) : undefined;
+  const linked = input.linkedHook ? await input.linkedHook(tx, voucherNo, isEdit) : undefined;
   tender.linkedOld = linked
     ? {
         goldAmt: linked.goldAmt,
@@ -94,6 +110,34 @@ export async function applyOrderLinkedPurchasesTx(
         silverWt: linked.silverWt,
       }
     : undefined;
+  if (linked) return;
+  const typed = [
+    input.oldGoldAmount,
+    input.oldGoldFine,
+    input.oldSilverAmount,
+    input.oldSilverFine,
+  ].some((value) => Number(value ?? 0) !== 0);
+  if (!tender.oldMetal.length && (tender.oldMetalSent || !typed)) return;
+  const [book]: Array<{ t: unknown }> = await tx.$queryRawUnsafe(
+    `SELECT "BOOK_TYPE" t FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_BOOK"=$4
+        AND coalesce(nullif(btrim("CUR_USE"::text),''),'Y') <> 'N' ORDER BY row_id LIMIT 1`,
+    input.scope.tenantId,
+    input.scope.coCode,
+    input.scope.lcCode,
+    input.scope.coBook,
+  );
+  if (
+    String(book?.t ?? '')
+      .trim()
+      .toUpperCase() === 'T'
+  )
+    throw new SaleValidationError(T_BOOK_OLD_METAL);
+}
+
+/** The order input detached for a session command: cloned, with its linked-purchase hook (a function) kept. */
+export function detachOrderInput<T extends object>(input: T): T {
+  const { linkedHook, ...plain } = input as T & { linkedHook?: LinkedSaleHook };
+  return Object.assign(structuredClone(plain), linkedHook ? { linkedHook } : {}) as T;
 }
 
 /** TR_SALE_ORD.cs:9708-9716: the order's delete removes every purchase linked to it, by the exact SL_BILL_* key. */

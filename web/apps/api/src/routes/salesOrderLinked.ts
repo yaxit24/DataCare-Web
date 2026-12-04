@@ -6,8 +6,7 @@ import {
 } from '../modules/sales/linkedOldPurchaseSale.js';
 import { getSalesOrder } from '../modules/sales/salesOrder.js';
 import { salesOrderLinkedHook } from '../modules/sales/salesOrderLinkedPurchase.js';
-import { withTxBudget } from '../modules/shared/txBudget.js';
-import { formatVoucherNo, type VoucherScope } from '../modules/vouchers/numbering.js';
+import type { VoucherScope } from '../modules/vouchers/numbering.js';
 
 type Run = (reply: FastifyReply, okCode: number, fn: () => Promise<unknown>) => Promise<unknown>;
 
@@ -55,16 +54,17 @@ export function salesOrderLinkRoutes(h: {
     },
     /** GET /sales-orders/:vchNo with the purchases linked to the order (the reopen view with the Purchase view right). */
     async get(req: FastifyRequest, scope: VoucherScope, vchNo: string) {
-      const order = await getSalesOrder(h.prisma, scope, vchNo);
-      const linkedOldPurchases = await withTxBudget(h.prisma, scope.tenantId, 'read', (tx: any) =>
-        linkedPurchaseViewsTx(
-          tx,
-          scope,
-          formatVoucherNo(vchNo),
-          purchaseViewCheck(sessionOf(req, scope.lcCode)),
-        ),
-      );
-      return { ...order, linkedOldPurchases };
+      // One read transaction: the order and the purchases linked to it.
+      return getSalesOrder(h.prisma, scope, vchNo, {
+        extra: async (tx, voucherNo) => ({
+          linkedOldPurchases: await linkedPurchaseViewsTx(
+            tx,
+            scope,
+            voucherNo,
+            purchaseViewCheck(sessionOf(req, scope.lcCode)),
+          ),
+        }),
+      });
     },
   };
 }
