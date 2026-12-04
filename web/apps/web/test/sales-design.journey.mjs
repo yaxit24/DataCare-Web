@@ -343,6 +343,7 @@ export async function exerciseSalesOrderDesign(page, { checkpoint, coBook = 'S41
     await page.getByLabel('Item code 1', { exact: true }).fill('SDF1');
     await page.getByLabel('Gross weight item 1', { exact: true }).fill('4');
     await page.getByLabel('Net weight item 1', { exact: true }).fill('3');
+    await openDetails(); // U222: Touch is in the line's specifications
     await page.getByLabel('Touch item 1', { exact: true }).fill('80');
     await page.getByLabel('Rate item 1', { exact: true }).fill('100');
     await page.getByLabel('Labour rate item 1', { exact: true }).fill('10');

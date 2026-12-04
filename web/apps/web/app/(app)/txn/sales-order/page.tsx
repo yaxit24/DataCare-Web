@@ -334,6 +334,8 @@ export default function SalesOrderPage() {
     commitLabour(index, field);
     const row = rowsRef.current[index];
     if (!row || (!row.grossWt.trim() && !row.lessWt.trim())) return;
+    // A cell that is not a number stays a draft (refused on save); it never rewrites NetWt.
+    if (![row.grossWt, row.lessWt].every((cell) => Number.isFinite(Number(cell || 0)))) return;
     if (
       next instanceof HTMLElement &&
       next.getAttribute('aria-label') === `Net weight item ${index + 1}`
