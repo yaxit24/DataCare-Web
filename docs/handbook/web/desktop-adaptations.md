@@ -669,6 +669,32 @@ double-clicked (`:4663-4666`), stays out of the web.
   (TR_PURC.cs:12891); the API refuses with that text unless the request carries `confirmNoPartyFine`, which a screen
   sets after the operator answers Yes (KarigarForm asks the question and resends). TR_PURC_HM refuses outright (TR_PURC_HM.cs:7769-7771).
 
+### Purchase follow-up (WP-T1F)
+
+- **Item row and L Type (U220, B205).** The row follows TR_PURC's mSG_PR in its Enter order (`TR_PURC.cs:6540-6970`):
+  Item, Tag, Pcs, Gross, Oth Wt, Net Wt, Touch%, West %, Rate, L Type, L Rate, L Amt, Oth Amt; Fine and Amount are
+  computed and are not stops. Typing Gross, Oth Wt, Bag Wt or Loss Wt sets Net Wt = Gross - (Oth + Bag + Loss)
+  (`:7245-7303`); the desktop also subtracts the stone weight (column 15), which the web row does not (the stone sub-grid
+  is a separate panel). A new row's L Type is CO_SET.LBR_TYPE, blank -> G (`:6506`; `MS_OPNCOMP.cs:733-735`), and L Amt
+  is Math.Round(basis x L Rate, 0) on G gross, N net + ghat, K (net + ghat) / 1000, P pieces (`:7449-7463`). The
+  Hallmark Purchase, Purchase Quotation and Consignment Purchase screens still send the web's per-gram mode (N).
+- **Totals (U220).** The desktop's totals panel sits beside the grid; the web shows the same rows (Net Amt, Disc Amt, the
+  tax row with its rate, Tax Amt, Tcs Amt, Rof Amt, Total Amt) as one band under the item grid, so they stay on screen at
+  1366x768 while the row is typed. Inter-state and URD moved to "More header fields": Inter-state follows the supplier's
+  GST type (Ac_Tax derives it from the party).
+- **Supplier Enter (U219).** Enter on the supplier goes to the first ItCode (`TR_PURC.cs:14790-14798`), or to the name for
+  the cash purchase party 00050. The second Bill No box is gone: Ref No in the voucher header is the bill number
+  (`tBillNo`, `:15664`).
+- **After the save (B122).** `TR_PURC.cs:13777-13778` and `TR_KR_ISU.cs:5308-5309` clear the form and run BtnPrint_Click.
+  The web clears the form and shows the saved bill's print in the page, as Sales does; the MS_PRINT preview and printer
+  choice are a local-printer mechanic.
+- **Bill discount ledger (B207).** Purc_Ledr credits the party TOT_AMT + DISC_AMT (key 01), debits the purchase accounts
+  with NET_AMT and posts the discount as party Dr 27 / slot 5 Cr 28 (`Ac_Ledr.cs:377`, `:410-421`, `:462-464`). The web
+  numbers those two legs 27/28 as the source does; its other purchase keys follow the 2024-25 build (open question D10).
+- **Tagged Purchase Rtn (B218).** The tag help lists tags in stock (`TR_KR_ISU.cs:3318-3330`); Purc Bill is optional, and
+  a tag returned without it is taken from stock. The counter comes from the tag (`:3408`); the L Rate from its
+  KR_LBR_RATE (`:3430`).
+
 ## Cash/Bank follow-up from the Win(2) desktop comparison: typed text, book balance, Time and Day, keys (WP-V1F round 2)
 
 - **Typed text (U211, B204).** `TR_CASH_KeyPress` (`TR_CASH.cs:2862-2875`, the form's `KeyPreview`, `:1719`) replaces every key
