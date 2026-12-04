@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
+import { FIXTURE_MANIFEST, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import {
   DAY,
   ISSUE_BOOK,
@@ -12,10 +12,13 @@ import {
   as,
   createIssue,
   createReturn,
+  dmy,
+  fillDate,
   fillIssue,
   isApi,
   label,
   openApproval,
+  pickIssue,
   prepareReturn,
   reopenApproval,
   saveApproval,
@@ -87,7 +90,7 @@ export const approvalReturn = {
           .locator('option')
           .evaluateAll((o) => o.map((x) => x.getAttribute('value')).filter(Boolean));
         assert.deepEqual(values, [RETURN_BOOK]);
-        assert.ok(await label(page, 'Original Issue Vch No').isVisible());
+        assert.ok(await label(page, 'Isu No').isVisible());
         await ctx.shot(page, 'entry');
         return { observation: `book ${values.join(',')}, Isu No visible`, expected: RETURN_BOOK };
       },
@@ -121,21 +124,58 @@ export const approvalReturn = {
       'refusal.missing-source',
       'T04',
       'read-only',
-      "TR_APR_ISU inward lookup only admits an APR ISU row whose ISU_REC='N'; a missing number yields no selectable rows.",
+      "TR_APR_ISU.cs:7599-7620: Isu No is read-only (:2296), so it holds only what the picker or a saved return put there; Enter on it with no open APR ISU line (ISU_REC='N') for that issue, or with nothing chosen, reopens the pending-issue list instead of loading anything.",
       async (ctx) => {
+        // Nothing chosen: Enter on the empty box opens the list.
         const { page } = await openApproval(ctx, 'return');
-        await label(page, 'Original Issue Vch No').fill('99999');
+        const box = label(page, 'Isu No');
+        assert.equal(await box.getAttribute('readonly'), '');
+        await box.focus();
         const [response] = await Promise.all([
-          page.waitForResponse((r) => new URL(r.url()).pathname === '/api/tour/99999/lines'),
-          page.getByTestId('approval-return-load-lines').click(),
+          page.waitForResponse((r) => isApi(r, 'GET', '/tour/return/pending-issues')),
+          box.press('Enter'),
         ]);
         assert.equal(response.status(), 200, await response.text());
-        assert.deepEqual(await response.json(), []);
-        await page.getByRole('status').filter({ hasText: 'Loaded 0 open line(s)' }).waitFor();
+        const help = page.getByRole('dialog', { name: 'Pending Approval Issues', exact: true });
+        await help.waitFor();
+        await help.getByRole('button', { name: 'Close', exact: true }).click();
+        assert.equal(await box.inputValue(), '');
+        assert.equal(await label(page, 'TagNo line 1').inputValue(), '');
+        // An issue with nothing left open: a saved return that took its only line still holds the issue's number;
+        // Enter there loads no line and offers the list, which no longer names that issue.
+        const issue = await issueFor(ctx, 'ARM');
+        const returned = await createReturn(ctx, issue, 'missing source');
+        await reopenApproval(returned.page, 'return', returned.voucherNo);
+        const saved = label(returned.page, 'Isu No');
+        assert.equal(await saved.inputValue(), issue.voucherNo);
+        await saved.focus();
+        const [source, pending] = await Promise.all([
+          returned.page.waitForResponse((r) => isApi(r, 'GET', '/tour/return/source')),
+          returned.page.waitForResponse((r) => isApi(r, 'GET', '/tour/return/pending-issues')),
+          saved.press('Enter'),
+        ]);
+        assert.equal(source.status(), 200, await source.text());
+        assert.deepEqual((await source.json()).lines, []);
+        assert.equal(pending.status(), 200, await pending.text());
+        const closed = returned.page.getByRole('dialog', {
+          name: 'Pending Approval Issues',
+          exact: true,
+        });
+        await closed.waitFor();
+        assert.equal(
+          await closed
+            .locator(`tr[data-row-key="${YEAR}/${ISSUE_BOOK}/${issue.voucherNo}"]`)
+            .count(),
+          0,
+        );
+        await closed.getByRole('button', { name: 'Close', exact: true }).click();
+        assert.equal(await saved.inputValue(), issue.voucherNo);
+        assert.equal(await label(returned.page, 'TagNo line 1').inputValue(), issue.tag);
         return {
-          observation: 'missing issue returned an empty open-line set',
-          expected: '200 and zero selectable rows',
-          database: {},
+          observation:
+            'no open lines (nothing chosen, or the issue already returned): the pending-issue list opened and nothing was loaded',
+          expected: 'the picker, zero loaded rows',
+          database: { rows: await approvalRows(ctx, RETURN_BOOK, returned.voucherNo) },
         };
       },
     ),
@@ -249,10 +289,7 @@ export const approvalReturn = {
         assert.equal(await label(returned.page, 'Party Name').inputValue(), 'E2E LOCAL CUSTOMER');
         assert.equal(await label(returned.page, 'Employee Name').inputValue(), 'APPROVAL EMPLOYEE');
         assert.equal(await label(returned.page, 'Vch Time').inputValue(), header.clock);
-        assert.equal(
-          await label(returned.page, 'Original Issue Vch No').inputValue(),
-          issue.voucherNo,
-        );
+        assert.equal(await label(returned.page, 'Isu No').inputValue(), issue.voucherNo);
         assert.equal(await label(returned.page, 'TagNo line 1').inputValue(), issue.tag);
         assert.equal(await label(returned.page, 'Vch Desc').inputValue(), 'RETURN REOPEN');
         return {
@@ -616,6 +653,395 @@ export const approvalReturn = {
             returned: await tagState(ctx, one.tag),
             pending: await tagState(ctx, two.tag),
           },
+        };
+      },
+    ),
+    C(
+      'source.pending-issue-picker',
+      'T02',
+      'read-only',
+      "G27: btnIsuNo_Click (TR_APR_ISU.cs:7572-7589) lists the APR ISU vouchers that still have ISU_REC='N' lines with their count (TagQty), year and book; the web adds the issued and adjusted counts beside it.",
+      async (ctx) => {
+        const one = await seedApprovalTag(ctx, 'ARQ');
+        const two = await seedApprovalTag(ctx, 'ARQ');
+        const { page } = await openApproval(ctx);
+        await fillIssue(page, one.tag, 'picker source');
+        await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+        const second = label(page, 'TagNo line 2');
+        await second.fill(two.tag);
+        await second.locator('xpath=..').getByText(two.tag, { exact: false }).first().waitFor();
+        await second.press('Enter');
+        const saved = await saveApproval(page);
+        assert.equal(saved.status(), 201, await saved.text());
+        const issue = { voucherNo: String((await saved.json()).voucherNo), tag: one.tag };
+        const returnPage = await prepareReturn(ctx, issue);
+        await returnPage.getByRole('button', { name: 'Remove line 2', exact: true }).click();
+        assert.equal((await saveApproval(returnPage, 'return')).status(), 201);
+        await returnPage.getByTestId('approval-return-new').click();
+        await Promise.all([
+          returnPage.waitForResponse((r) => isApi(r, 'GET', '/tour/return/pending-issues')),
+          returnPage.getByTestId('approval-return-issue-f1').click(),
+        ]);
+        const help = returnPage.getByRole('dialog', {
+          name: 'Pending Approval Issues',
+          exact: true,
+        });
+        const cells = await help
+          .locator(`tr[data-row-key="${YEAR}/${ISSUE_BOOK}/${issue.voucherNo}"] td`)
+          .allInnerTexts();
+        assert.deepEqual(cells.slice(1), [
+          issue.voucherNo,
+          dmy(DAY),
+          'E2E LOCAL CUSTOMER',
+          '2',
+          '1',
+          '1',
+          YEAR,
+          ISSUE_BOOK,
+        ]);
+        return {
+          observation: cells.slice(1).join(' | '),
+          expected: 'issued 2, adjusted 1, balance 1',
+        };
+      },
+    ),
+    C(
+      'source.import-answer-no',
+      'T17',
+      'read-only',
+      'B115 and G28: tIsuNo_KeyDown (TR_APR_ISU.cs:7621-7630) puts the issue party in the Party box, then "All Item In This Voucher Import?"; No leaves the grid for scanning and moves to the party (:7823-7826).',
+      async (ctx) => {
+        const issue = await issueFor(ctx, 'ARN');
+        const { page } = await openApproval(ctx, 'return');
+        const prompt = await pickIssue(page, issue, { answer: false });
+        await page.waitForFunction(
+          (code) => document.querySelector('input[aria-label="Party Code"]')?.value === code,
+          PARTIES.local.code,
+        );
+        assert.equal(prompt(), 'All Item In This Voucher Import?');
+        assert.equal(await label(page, 'TagNo line 1').inputValue(), '');
+        assert.equal(await label(page, 'Isu No').inputValue(), issue.voucherNo);
+        return {
+          observation: `party ${PARTIES.local.code} from issue ${issue.voucherNo}, nothing imported`,
+          expected: 'party set, grid empty',
+        };
+      },
+    ),
+    C(
+      'scan.tag-across-issues',
+      'T05',
+      'mutation',
+      'G28: the Tag No cell (TR_APR_ISU.cs:4741-4876) finds the party\'s open APR ISU line by tag across all issues when Isu No is blank, refuses a repeat with "Duplicate Tag No", and Save writes each row\'s ISU_NO/ISU_YRCD/ISU_DBCD/ISU_SRNO (:6174-6237) with the header Isu No blank (:6133).',
+      async (ctx) => {
+        const first = await issueFor(ctx, 'ART');
+        const second = await issueFor(ctx, 'ART');
+        const { page } = await openApproval(ctx, 'return');
+        await page.setViewportSize({ width: 1366, height: 768 });
+        try {
+          await fillDate(page, DAY);
+          const party = label(page, 'Party Code');
+          await party.fill(PARTIES.local.code);
+          await party
+            .locator('xpath=..')
+            .getByText(PARTIES.local.code, { exact: false })
+            .first()
+            .waitFor();
+          await party.press('Enter');
+          const scan = async (line, tag) => {
+            const cell = label(page, `TagNo line ${line}`);
+            await cell.fill(tag);
+            await Promise.all([
+              page.waitForResponse((r) => isApi(r, 'GET', '/tour/return/pending-tags')),
+              cell.press('Enter'),
+            ]);
+          };
+          await scan(1, second.tag);
+          await page.waitForFunction(
+            () => document.querySelector('input[aria-label="ItCode line 1"]')?.value,
+          );
+          await scan(2, first.tag);
+          await page.waitForFunction(
+            () => document.querySelector('input[aria-label="ItCode line 2"]')?.value,
+          );
+          await scan(3, first.tag);
+          await page.getByRole('alert').filter({ hasText: 'Duplicate Tag No' }).waitFor();
+          assert.equal(await label(page, 'ItCode line 3').inputValue(), '');
+          await ctx.shot(page, 'scan-1366');
+          const response = await saveApproval(page, 'return');
+          assert.equal(response.status(), 201, await response.text());
+          const voucherNo = String((await response.json()).voucherNo);
+          const rows = await ctx.rows(
+            `SELECT d."TAG_NO" tag,d."ISU_NO" no,d."ISU_DBCD" book,d."ISU_YRCD" yr,d."ISU_SRNO"::int sr,
+                    h."ISU_NO" header
+               FROM "APR_DETL" d JOIN "APR_DATA" h ON h.tenant_id=d.tenant_id AND h."CO_CODE"=d."CO_CODE"
+                AND h."LC_CODE"=d."LC_CODE" AND h."CO_YEAR"=d."CO_YEAR" AND h."CO_BOOK"=d."CO_BOOK"
+                AND h."VCH_NO"=d."VCH_NO"
+              WHERE d.tenant_id=$1 AND d."CO_BOOK"='TRR' AND d."VCH_NO"=$2 ORDER BY d."SR_NO"`,
+            voucherNo,
+          );
+          assert.deepEqual(rows, [
+            {
+              tag: second.tag,
+              no: second.voucherNo,
+              book: ISSUE_BOOK,
+              yr: YEAR,
+              sr: 1,
+              header: null,
+            },
+            {
+              tag: first.tag,
+              no: first.voucherNo,
+              book: ISSUE_BOOK,
+              yr: YEAR,
+              sr: 1,
+              header: null,
+            },
+          ]);
+          const sources = [
+            (await approvalRows(ctx, ISSUE_BOOK, first.voucherNo))[0].received,
+            (await approvalRows(ctx, ISSUE_BOOK, second.voucherNo))[0].received,
+          ];
+          assert.deepEqual(sources, ['Y', 'Y']);
+          return {
+            observation: `return ${voucherNo} closed ${first.voucherNo} and ${second.voucherNo}`,
+            expected: 'one return across two issues',
+            database: { rows },
+            downstream: {
+              first: await tagState(ctx, first.tag),
+              second: await tagState(ctx, second.tag),
+            },
+          };
+        } finally {
+          await page.setViewportSize({ width: 1600, height: 1000 });
+        }
+      },
+    ),
+    C(
+      'scan.help-list',
+      'T02',
+      'read-only',
+      "G28: a tag with no open line opens the help of the party's open lines (TR_APR_ISU.cs:4756-4777: TagNo, Design, ItName, ItCode, GrWt, NetWt, Mrp, IsuNo, IsuYear, IsuBook, IsuSrNo); a pick fills the row.",
+      async (ctx) => {
+        const issue = await issueFor(ctx, 'ARH');
+        const { page } = await openApproval(ctx, 'return');
+        // No Isu No chosen: the scan searches all the party's issues (:4749).
+        const party = label(page, 'Party Code');
+        await party.fill(PARTIES.local.code);
+        await party
+          .locator('xpath=..')
+          .getByText(PARTIES.local.code, { exact: false })
+          .first()
+          .waitFor();
+        await party.press('Enter');
+        const cell = label(page, 'TagNo line 1');
+        await cell.fill('NOSUCHTAG');
+        await cell.press('Enter');
+        const help = page.getByRole('dialog', { name: 'Approval Tag Help', exact: true });
+        const row = help.locator(`tr[data-row-key="${issue.voucherNo}/1"]`);
+        await row.waitFor();
+        const cells = await row.locator('td').allInnerTexts();
+        assert.equal(cells[1], issue.tag);
+        assert.equal(cells[8], issue.voucherNo);
+        await row.getByRole('button').click();
+        await page.waitForFunction(
+          (tag) => document.querySelector('input[aria-label="TagNo line 1"]')?.value === tag,
+          issue.tag,
+        );
+        assert.equal(Number(await label(page, 'NetWt line 1').inputValue()), 10);
+        return { observation: `picked ${issue.tag} from the help`, expected: 'row filled' };
+      },
+    ),
+    C(
+      'layout.header-1366',
+      'T01',
+      'read-only',
+      'U06: TR_APR_ISU.cs:1877-1918 keeps Vch No / Vch Date on one row with the book as the banner; on an inward book the Isu No box, its year, book and F1 join that row (:2272-2318, :5671-5677); Location and HD_VCH_NO are hidden (:2206, :2352-2358).',
+      async (ctx) => {
+        const { page } = await openApproval(ctx, 'return');
+        await page.setViewportSize({ width: 1366, height: 768 });
+        try {
+          const box = async (locator) => {
+            const b = await locator.boundingBox();
+            assert.ok(b, 'control is rendered');
+            return b;
+          };
+          const boxes = {
+            vchNo: await box(label(page, 'Vch No')),
+            date: await box(label(page, 'Vch Date')),
+            isuNo: await box(label(page, 'Isu No')),
+            isuYear: await box(label(page, 'Isu Year')),
+            isuBook: await box(label(page, 'Isu Book')),
+            isuF1: await box(page.getByTestId('approval-return-issue-f1')),
+            book: await box(page.getByRole('combobox', { name: 'Configured book', exact: true })),
+            party: await box(label(page, 'Party Code')),
+          };
+          const overlap = (a, b) =>
+            a.x < b.x + b.width &&
+            b.x < a.x + a.width &&
+            a.y < b.y + b.height &&
+            b.y < a.y + a.height;
+          const names = Object.keys(boxes);
+          for (const [i, a] of names.entries())
+            for (const b of names.slice(i + 1))
+              assert.ok(!overlap(boxes[a], boxes[b]), `${a} overlaps ${b}`);
+          for (const name of ['date', 'isuNo', 'isuYear', 'isuBook'])
+            assert.ok(Math.abs(boxes.vchNo.y - boxes[name].y) < 4, `${name} is on the voucher row`);
+          assert.equal(await page.getByText('Location', { exact: true }).count(), 0);
+          assert.equal(await page.getByLabel('Hidden Vch No', { exact: true }).count(), 0);
+          const clipped = await page.evaluate(() =>
+            Array.from(
+              document.querySelectorAll(
+                '[data-testid="approval-return-header"] :is(input, select, button), [role="toolbar"][aria-label="Voucher actions"] :is(input, select, button)',
+              ),
+            )
+              .filter((el) => {
+                const r = el.getBoundingClientRect();
+                return r.width > 0 && r.right > window.innerWidth + 1;
+              })
+              .map((el) => el.getAttribute('aria-label') || el.textContent || el.tagName),
+          );
+          assert.deepEqual(clipped, []);
+          await ctx.shot(page, 'header-1366');
+          return {
+            observation: `Vch No y ${Math.round(boxes.vchNo.y)}, Isu No x ${Math.round(boxes.isuNo.x)}; no overlap, nothing clipped`,
+            expected: 'one voucher row with the Isu No fields, no overlap, no clipped control',
+          };
+        } finally {
+          await page.setViewportSize({ width: 1600, height: 1000 });
+        }
+      },
+    ),
+    C(
+      'navigation.f1-list-and-arrows',
+      'T17',
+      'read-only',
+      'U15: on APR RTN too, BtnF1_Click (TR_APR_ISU.cs:6906-6933) lists the book vouchers, Up opens the next voucher (:7202, BtnLast :7282-7310) and the > button does the same.',
+      async (ctx) => {
+        const first = await createReturn(ctx, await issueFor(ctx, 'ARV'), 'nav return one');
+        const second = await createReturn(ctx, await issueFor(ctx, 'ARV'), 'nav return two', {
+          page: first.page,
+        });
+        const { page } = second;
+        await page.getByTestId('approval-return-new').click();
+        const box = label(page, 'Vch No');
+        await box.focus();
+        await Promise.all([
+          page.waitForResponse((r) => isApi(r, 'GET', '/tour/return/list')),
+          box.press('F1'),
+        ]);
+        const help = page.getByRole('dialog', { name: 'Approval Return Vouchers', exact: true });
+        const row = help.locator(`tr[data-row-key="${first.voucherNo}"]`);
+        const cells = await row.locator('td').allInnerTexts();
+        assert.deepEqual(cells.slice(1, 5), [
+          first.voucherNo,
+          dmy(DAY),
+          'E2E LOCAL CUSTOMER',
+          'NAV RETURN ONE',
+        ]);
+        await Promise.all([
+          page.waitForResponse((r) => isApi(r, 'GET', `/tour/return/${first.voucherNo}`)),
+          row.getByRole('button').click(),
+        ]);
+        await page.getByText(`Loaded voucher ${first.voucherNo}`, { exact: true }).waitFor();
+        await box.focus();
+        await Promise.all([
+          page.waitForResponse((r) => isApi(r, 'GET', `/tour/return/${second.voucherNo}`)),
+          box.press('ArrowUp'),
+        ]);
+        await page.getByText(`Loaded voucher ${second.voucherNo}`, { exact: true }).waitFor();
+        await Promise.all([
+          page.waitForResponse((r) => isApi(r, 'GET', `/tour/return/${first.voucherNo}`)),
+          page.getByTestId('approval-return-previous').click(),
+        ]);
+        await page.getByText(`Loaded voucher ${first.voucherNo}`, { exact: true }).waitFor();
+        await Promise.all([
+          page.waitForResponse((r) => isApi(r, 'GET', `/tour/return/${second.voucherNo}`)),
+          page.getByTestId('approval-return-next').click(),
+        ]);
+        await page.getByText(`Loaded voucher ${second.voucherNo}`, { exact: true }).waitFor();
+        return {
+          observation: `F1 listed ${first.voucherNo}; Up and > opened ${second.voucherNo}; < back`,
+          expected: 'desktop voucher list and neighbour walk on Approval Rtn',
+        };
+      },
+    ),
+    C(
+      'edit.isu-no-read-only',
+      'T09',
+      'mutation',
+      'tIsuNo, tIsuYrCd and tIsuDbCd are read-only (TR_APR_ISU.cs:2296, :2305, :2314) and only the picker fills them (:7582-7590); DISPLAY_DATA reloads the saved Isu No (:5814) and Save writes it back (:6133), so an edit keeps APR_DATA.ISU_NO, ISU_YRCD and ISU_DBCD.',
+      async (ctx) => {
+        const issue = await issueFor(ctx, 'ARZ');
+        const returned = await createReturn(ctx, issue, 'keep isu no');
+        const header = () =>
+          ctx.rows(
+            `SELECT "ISU_NO" no,"ISU_YRCD" yr,"ISU_DBCD" book FROM "APR_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='TRR' AND "VCH_NO"=$2`,
+            returned.voucherNo,
+          );
+        const saved = [{ no: issue.voucherNo, yr: YEAR, book: ISSUE_BOOK }];
+        assert.deepEqual(await header(), saved);
+        await reopenApproval(returned.page, 'return', returned.voucherNo);
+        const box = label(returned.page, 'Isu No');
+        assert.equal(await box.inputValue(), issue.voucherNo);
+        for (const name of ['Isu No', 'Isu Year', 'Isu Book'])
+          assert.equal(
+            await label(returned.page, name).getAttribute('readonly'),
+            '',
+            `${name} is read-only`,
+          );
+        // Typing does nothing.
+        await box.focus();
+        await returned.page.keyboard.type('99');
+        assert.equal(await box.inputValue(), issue.voucherNo);
+        await label(returned.page, 'Vch Desc').fill('keep isu no edited');
+        const response = await saveApproval(returned.page, 'return', 'PUT');
+        assert.equal(response.status(), 200, await response.text());
+        const after = await header();
+        assert.deepEqual(after, saved);
+        return {
+          observation: `Isu No ${issue.voucherNo} read-only and kept by the edit`,
+          expected: 'read-only boxes, header source preserved',
+          database: { header: after },
+          downstream: await tagState(ctx, issue.tag),
+        };
+      },
+    ),
+    C(
+      'image.tag-picture',
+      'T16',
+      'read-only',
+      "G25: the shared form shows the selected return line's tag picture read only (MSG_RowColChange, TR_APR_ISU.cs:7081-7167) on the APR RTN book too; capture, select and delete are karigar-order only (:5649-5653).",
+      async (ctx) => {
+        const issue = await issueFor(ctx, 'ARG');
+        const png = Buffer.from(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+          'base64',
+        );
+        await ctx.owner.$executeRawUnsafe(
+          `INSERT INTO "ENTITY_IMAGE"(tenant_id,"CO_CODE","LC_CODE","ENTITY_TYPE","ENTITY_KEY","INSTANCE",
+             "IMAGE_TYPE","MIME_TYPE","IMAGE_SIZE","IMAGE_BYTES","MAIN_USER")
+           VALUES ($1,'01','01','TAG',$2,$3,'T','image/png',$4,$5,'e2e')`,
+          TENANT,
+          issue.tag,
+          issue.serial,
+          png.length,
+          png,
+        );
+        const page = await prepareReturn(ctx, issue);
+        const [answer] = await Promise.all([
+          page.waitForResponse((r) => isApi(r, 'GET', '/tour/return/image')),
+          label(page, 'Pcs line 1').focus(),
+        ]);
+        assert.equal(answer.status(), 200);
+        assert.equal(new URL(answer.url()).searchParams.get('coBook'), RETURN_BOOK);
+        const preview = page.getByTestId('approval-image-preview');
+        await preview.waitFor();
+        assert.equal(await preview.getAttribute('alt'), `Tag ${issue.tag}`);
+        assert.ok(await preview.evaluate((img) => img.complete && img.naturalWidth === 1));
+        assert.equal(await page.getByTestId('entity-image-select').count(), 0);
+        return {
+          observation: `return line picture of ${issue.tag} shown before save`,
+          expected: 'read-only tag picture on Approval Rtn',
         };
       },
     ),

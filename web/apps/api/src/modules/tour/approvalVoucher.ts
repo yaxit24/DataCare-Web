@@ -32,6 +32,7 @@ import {
   lineFromRow,
   resolveIssueTagsTx,
   resolveStoneItemsTx,
+  returnHeaderSource,
   setBarFlagsTx,
   setSourceReceivedTx,
   sourceLinesTx,
@@ -72,7 +73,7 @@ const VERSION_TABLES = [
 ] as const;
 const DELETE_TABLES = [...VERSION_TABLES] as const;
 
-async function approvalBookTx(
+export async function approvalBookTx(
   tx: any,
   scope: VoucherScope,
   kind: ApprovalKind,
@@ -336,7 +337,9 @@ function viewOf(
         ...row,
         stones: state.stones.filter((stone) => num(stone.SR_NO) === num(row.OLD_SRNO ?? row.SR_NO)),
       });
-      return kind === 'return' ? { ...line, origSrNo: num(row.ISU_SRNO) } : line;
+      return kind === 'return'
+        ? { ...line, origSrNo: num(row.ISU_SRNO), isuNo: text(row.ISU_NO) }
+        : line;
     }),
   };
 }
@@ -460,7 +463,10 @@ function comparable(input: TourIssueInput, fallback: ApprovalView): string {
     partyAc: text(input.partyAc ?? input.salesmanAc) || fallback.partyAc,
     empCode: input.empCode === undefined ? fallback.empCode : text(input.empCode),
     vchDesc: input.vchDesc === undefined ? fallback.vchDesc : text(input.vchDesc).toUpperCase(),
-    origVchNo: returning && rtn.origVchNo != null ? formatVoucherNo(rtn.origVchNo) : '',
+    origVchNo:
+      returning && rtn.origVchNo != null && String(rtn.origVchNo).trim()
+        ? formatVoucherNo(rtn.origVchNo)
+        : '',
     origBook: returning ? text(rtn.origBook) : '',
     origYear: returning ? text(rtn.origYear) : '',
     lines: normalizeApprovalLines(sparseLinesWithFallback(input.lines, fallback.lines)),
@@ -581,11 +587,7 @@ async function create(
       } else {
         const rtn = input as TourReturnInput;
         lines = await sourceLinesTx(tx, scope, rtn, true);
-        source = {
-          year: text(rtn.origYear) || scope.coYear,
-          book: text(rtn.origBook),
-          no: formatVoucherNo(rtn.origVchNo),
-        };
+        source = returnHeaderSource(rtn, scope.coYear);
       }
       lines = await resolveStoneItemsTx(tx, scope, lines);
       const identity = await createIdentityTx(tx, scope, requested.date, input.mainUser);
@@ -661,14 +663,19 @@ async function edit(
       let source: { year: string; book: string; no: string } | undefined;
       if (kind === 'issue') lines = await resolveIssueTagsTx(tx, scope, lines);
       else {
-        const rtn = mergedInput as TourReturnInput;
-        lines = await sourceLinesTx(tx, scope, rtn, true);
-        lines = await resolveStoneItemsTx(tx, scope, lines);
-        source = {
-          year: text(rtn.origYear) || current.view.origYear,
-          book: text(rtn.origBook) || current.view.origBook,
-          no: formatVoucherNo(rtn.origVchNo || current.view.origVchNo),
+        const sent = mergedInput as TourReturnInput;
+        // tIsuNo is read-only (TR_APR_ISU.cs:2296) and DISPLAY_DATA fills it from the saved header (:5814), so Save
+        // writes the saved Isu No back (:6133). An edit keeps the header source; a return saved without one (lines
+        // scanned across the party's issues) stays blank.
+        const rtn: TourReturnInput = {
+          ...sent,
+          origBook: current.view.origBook,
+          origYear: current.view.origYear,
+          origVchNo: current.view.origVchNo,
         };
+        lines = await sourceLinesTx(tx, scope, { ...rtn, lines }, true);
+        lines = await resolveStoneItemsTx(tx, scope, lines);
+        source = returnHeaderSource(rtn, scope.coYear);
       }
       return writeTx(tx, kind, mergedInput, current.book, identity, lines, source);
     }),
