@@ -49,6 +49,7 @@ const APPROVAL_RETURN_FIELDS: ApprovalExtendedField[] = [
   ['isuAcCode', 'IsuAc'],
   ['isuAcName', 'IsuAcName'],
   ['rateType', 'RateType'],
+  ['isuNo', 'IsuNo'],
   ['isuYrcd', 'IsuYr'],
   ['isuDbcd', 'IsuBk'],
   ['isuLcCode', 'IsuLc'],
