@@ -7,7 +7,11 @@ import {
   gstBillBody,
   type DocMeta,
 } from '../documents/docChrome.js';
-import { saleSettlementHtml, type SaleBalances } from '../documents/saleSettlement.js';
+import {
+  saleBalanceMeta,
+  saleSettlementHtml,
+  type SaleBalances,
+} from '../documents/saleSettlement.js';
 import { salePartyBalancesTx } from './salePrintChoice.js';
 import {
   documentCompanyTx,
@@ -88,6 +92,8 @@ export function invoiceHtml(header: any, lines: any[], ctx: InvoiceCtx = {}): st
   ];
   if (num(h.CR_DAYS) > 0) meta.push({ k: 'Credit Days', v: String(num(h.CR_DAYS)) });
   if (h.EMP_CODE) meta.push({ k: 'Salesman', v: String(h.EMP_CODE) });
+  // G106: SalesBillA4Gst's page header holds the party's opening and closing balance (not for 00045).
+  meta.push(...saleBalanceMeta(h, ctx.balances));
 
   return docShell({
     title: ctx.title ?? 'Tax Invoice',
@@ -108,7 +114,7 @@ export function invoiceHtml(header: any, lines: any[], ctx: InvoiceCtx = {}): st
       state: p.AC_STATE,
     },
     meta,
-    body: gstBillBody(h, lines, { sale: true }) + saleSettlementHtml(h, ctx.balances),
+    body: gstBillBody(h, lines, { sale: true }) + saleSettlementHtml(h),
     // B132: the SalesBillA4Gst page footer.
     footer: saleBillFooter(ctx.company, ctx.fallbackName),
   });

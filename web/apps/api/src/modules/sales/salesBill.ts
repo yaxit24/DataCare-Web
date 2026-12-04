@@ -8,7 +8,7 @@ import {
   billFooter,
   type DocMeta,
 } from '../documents/docChrome.js';
-import { saleSettlementHtml } from '../documents/saleSettlement.js';
+import { saleBalanceMeta, saleSettlementHtml } from '../documents/saleSettlement.js';
 import {
   documentCompanyTx,
   documentPartyTx,
@@ -86,6 +86,8 @@ export function salesBillHtml(header: any, lines: any[], ctx: SalesBillCtx = {})
     { k: 'Bill No', v: String(h.BILL_NO || h.VCH_NO || '') },
     { k: 'Date', v: vchDate },
     { k: 'Book / Vch', v: `${h.CO_BOOK ?? ''} / ${h.VCH_NO ?? ''}` },
+    // G106: SalesBillA4Gst's page header holds the party's opening and closing balance (not for 00045).
+    ...saleBalanceMeta(h, ctx.balances),
   ];
 
   const mob = h.MOBILE ?? p.AC_MOBILE;
@@ -108,8 +110,8 @@ export function salesBillHtml(header: any, lines: any[], ctx: SalesBillCtx = {})
       state: p.AC_STATE,
     },
     meta,
-    // G106: settlement lines and the Cr/Dr opening and closing balance below the totals.
-    body: gstBillBody(h, lines, { sale: true }) + saleSettlementHtml(h, ctx.balances),
+    // G106: the SalesBillA4Gst settlement rows below the totals.
+    body: gstBillBody(h, lines, { sale: true }) + saleSettlementHtml(h),
     // B132: the SalesBillA4Gst page footer unless the caller names its own wording.
     footer: ctx.footerText
       ? billFooter(ctx.company, ctx.fallbackName, ctx.footerText)

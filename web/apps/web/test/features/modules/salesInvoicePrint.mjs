@@ -3,7 +3,7 @@ import { PARTIES } from '../fixtures/catalogue.mjs';
 
 /**
  * WP-P1 (D8): the retail sale bill's content. Expected values are worked by hand from TR_SALE.cs and the
- * SalesBillHzGst formulas (web/apps/api/report-specs/SalesBillHzGst.spec.json), not read from the web output.
+ * SalesBillA4Gst layout (web/apps/api/report-specs/SalesBillA4Gst.spec.json), not read from the web output.
  *
  * Line A (salesInvoice.mjs): metal 61,234 + labour 2,375 = 63,609. With a 1,000 bill discount the desktop taxes
  * 62,609 (TR_SALE.cs:19202): 3% = 1,878.27, the figure create.discount checks in SL_DATA.
@@ -79,7 +79,7 @@ export function salesInvoicePrintCases(h) {
       'print.settlement-and-balances',
       'T16',
       'output',
-      "G106: the bill prints the tenders (SalesBillHzGst Cashamt, TotalRecAmt = CASH_AMT + CARD_AMT + CHQ_AMT), the balance due (BILL_OS) and the party's OpAmt / ClAmt with Cr/Dr (TR_SALE.cs:16503-16507: Sum(CR_AMT − DR_AMT) before and after the voucher; OpAmtCrDr: > 0 Cr else Dr)",
+      "G106: the bill prints the SalesBillA4Gst rows (Cash `@Cashamt` while CASH_AMT is not 0, Bill Outstanding BILL_OS always, no Total Received and no UPI row) and, in the header, the party's OpAmt / ClAmt with Cr/Dr (TR_SALE.cs:16503-16507: Sum(CR_AMT − DR_AMT) before and after the voucher; OpAmtCrDr: > 0 Cr else Dr)",
       async (ctx) => {
         const { page } = await ctx.session();
         await h.openSales(page);
@@ -88,8 +88,8 @@ export function salesInvoicePrintCases(h) {
         await h.field(page, 'Cash ₹').fill('10000');
         const vchNo = await saveNew(page);
         const [bill] = await ctx.rows(
-          `SELECT "AC_CODE" ac,"CASH_AMT"::float cash,"CARD_AMT"::float card,"CHQ_AMT"::float chq,
-                  "BILL_OS"::float os FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          `SELECT "AC_CODE" ac,"CASH_AMT"::float cash,"BILL_OS"::float os
+             FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
           vchNo,
         );
         // The party's ledger in the voucher's company, location and year before (<) and up to (<=) the voucher time
@@ -111,7 +111,6 @@ export function salesInvoicePrintCases(h) {
         const round2 = (v) => Math.round(v * 100) / 100;
         const expected = {
           cash: money(bill.cash),
-          received: money(bill.cash + bill.card + bill.chq),
           due: money(bill.os),
           opening: crDr(round2(bal.opening)),
           closing: crDr(round2(bal.closing)),
@@ -126,25 +125,28 @@ export function salesInvoicePrintCases(h) {
           html.includes(`<td>Cash Amount :</td><td class="r">${expected.cash}</td>`),
           'cash',
         );
+        // SalesBillA4Gst has no Total Received row and no UPI row (the file's @TotalRecAmt is placed by no object).
+        assert.ok(!html.includes('Total Received'), 'no Total Received row');
+        assert.ok(!html.includes('UPI Amount'), 'no UPI row');
+        // Section34: Bill Outstanding has no suppress condition, so it prints even at 0.00, with "Ref By :".
         assert.ok(
-          html.includes(`<td>Total Received :</td><td class="r">${expected.received}</td>`),
-          'total received',
+          html.includes(`<td>Bill Outstanding :</td><td class="r">${expected.due}</td>`),
+          `due ${expected.due}`,
         );
-        if (bill.os)
-          assert.ok(
-            html.includes(`<td>Bill Outstanding :</td><td class="r">${expected.due}</td>`),
-            'due',
-          );
+        assert.ok(html.includes('Ref By :'), 'Ref By');
+        // Section1 (page header): the balances sit beside the invoice number and date, not under the totals.
+        const header = html.slice(0, html.indexOf('<table class="items">'));
         assert.ok(
-          html.includes(`<td>Ledger Opening Bal :</td><td class="r">${expected.opening}</td>`),
+          header.includes(`<td class="k">Ledger Opening Bal :</td><td>${expected.opening}</td>`),
           `opening ${expected.opening}`,
         );
         assert.ok(
-          html.includes(`<td>Ledger Closing Bal :</td><td class="r">${expected.closing}</td>`),
+          header.includes(`<td class="k">Ledger Closing Bal :</td><td>${expected.closing}</td>`),
           `closing ${expected.closing}`,
         );
+        assert.ok(!html.includes('<td>Ledger Opening Bal :</td>'), 'not under the totals');
         return {
-          observation: `voucher ${vchNo}: cash ${expected.cash}, received ${expected.received}, due ${expected.due}, opening ${expected.opening}, closing ${expected.closing}`,
+          observation: `voucher ${vchNo}: cash ${expected.cash}, due ${expected.due}, opening ${expected.opening}, closing ${expected.closing}`,
           expected,
           output: Buffer.from(html),
         };

@@ -136,10 +136,17 @@ describe('B132: the sale bill prints the desktop line columns and footer', () =>
 });
 
 /**
- * G106: SalesBillHzGst.spec.json formulas Cashamt, DrownBank, TotalRecAmt, OpAmtCrDr / ClAmtCrDr; TR_SALE.cs:16503-16507
- * passes OpAmt / ClAmt as the party's Sum(CR_AMT − DR_AMT).
+ * G106 / review findings 1, 2, 7 (WP-P1): the sale bill is SalesBillA4Gst (report-specs/SalesBillA4Gst.spec.json,
+ * extraction_output/rpt_xml/SalesBillA4Gst.xml), so its settlement block is that file's footer, section by section
+ * (Section25-34). Each tender section is suppressed by `{SL_DATA.<column>} = 0` of its OWN column (Cash CASH_AMT, Card
+ * CARD_AMT, Chq CHQ_AMT, Advance ADV_AMT, Gold OLD_GL_AMT, Silver OLD_SL_AMT, Scheme SCHM_AMT, Cash Paid CASH_PAID,
+ * Kasar KASAR_AMT); Section34 ("Ref By :", "Bill Outstanding :" BILL_OS) has no suppress condition. The file has no
+ * Total Received row (`@TotalRecAmt` exists in the file but no object uses it) and no UPI row. `@Cashamt` is
+ * `if AC_CODE = '00045' then TOT_AMT - ADV_AMT - OLD_GL_AMT - OLD_SL_AMT - KASAR_AMT else CASH_AMT`. The Ledger
+ * Opening / Closing Bal objects sit in the page header (Section1) and are suppressed when AC_CODE = '00045'.
+ * TR_SALE.cs:16503-16507 passes OpAmt / ClAmt as the party's Sum(CR_AMT − DR_AMT).
  */
-describe('G106: the sale bill prints the settlement lines and the opening and closing balance', () => {
+describe('G106: the sale bill prints SalesBillA4Gst settlement rows and the opening and closing balance', () => {
   const sale = {
     VCH_NO: '00002',
     CO_BOOK: 'SL',
@@ -160,15 +167,11 @@ describe('G106: the sale bill prints the settlement lines and the opening and cl
     BILL_OS: 5000,
   };
 
-  it('lists every non-zero tender in the desktop formulas', () => {
-    // SalesBillA4Gst footer captions and order (Section25-34).
+  it('lists the rows SalesBillA4Gst has, in its order, each hidden when its own column is 0', () => {
     expect(saleSettlementRows(sale)).toEqual([
       ['Cash Amount :', '10,000.00'],
       ['Card Amount :', '20,000.00'],
-      ['UPI Amount :', '2,000.00'],
       ['SBI Chq No : 123456 Chq Amount :', '3,000.00'],
-      // TotalRecAmt = CASH_AMT + CARD_AMT + CHQ_AMT = 10,000 + 20,000 + 3,000
-      ['Total Received :', '33,000.00'],
       ['Advance Amt :', '5,000.00'],
       ['Gold Amount :', '6,000.00'],
       ['Kasar Amount :', '500.00'],
@@ -176,10 +179,52 @@ describe('G106: the sale bill prints the settlement lines and the opening and cl
     ]);
   });
 
-  it('the counter cash party 00045 shows the bill less old gold, old silver and kasar as cash (Cashamt)', () => {
-    // 51,500 − 6,000 − 0 − 500 = 45,000
-    const rows = saleSettlementRows({ ...sale, AC_CODE: '00045', CASH_AMT: 0 });
-    expect(rows).toContainEqual(['Cash Amount :', '45,000.00']);
+  it('has no Total Received and no UPI row: SalesBillA4Gst has neither', () => {
+    const captions = saleSettlementRows(sale).map(([caption]) => caption);
+    expect(captions.some((c) => /Total Received/i.test(c))).toBe(false);
+    expect(captions.some((c) => /UPI/i.test(c))).toBe(false);
+    // The two rows of the other sale files stay out of both web sale documents.
+    const html = invoiceHtml(sale, [{ IT_CODE: 'RING', ITM_AMT: 50000, HSN_CODE: '7113' }], {
+      company: CO,
+    });
+    expect(html).not.toContain('Total Received');
+    expect(html).not.toContain('UPI Amount');
+  });
+
+  it('prints every remaining row the layout has: Silver, Scheme and Cash Paid when not 0', () => {
+    const rows = saleSettlementRows({ ...sale, OLD_SL_AMT: 700, SCHM_AMT: 800, CASH_PAID: 900 });
+    expect(rows).toEqual([
+      ['Cash Amount :', '10,000.00'],
+      ['Card Amount :', '20,000.00'],
+      ['SBI Chq No : 123456 Chq Amount :', '3,000.00'],
+      ['Advance Amt :', '5,000.00'],
+      ['Gold Amount :', '6,000.00'],
+      ['Silver Amount :', '700.00'],
+      ['Scheme Amt :', '800.00'],
+      ['Cash Paid :', '900.00'],
+      ['Kasar Amount :', '500.00'],
+      ['Bill Outstanding :', '5,000.00'],
+    ]);
+  });
+
+  it('Bill Outstanding (Section34, no suppress condition) prints even at 0.00; the other rows do not', () => {
+    const rows = saleSettlementRows({ AC_CODE: '100100', TOT_AMT: 1000 });
+    expect(rows).toEqual([['Bill Outstanding :', '0.00']]);
+  });
+
+  it('the counter cash party 00045 shows the bill less advance, old gold, old silver and kasar as cash', () => {
+    // @Cashamt (SalesBillA4Gst): 51,500 − ADV_AMT 5,000 − 6,000 − 0 − 500 = 40,000. HzGst's formula, without ADV_AMT,
+    // would print 45,000 beside the Advance row and the tender lines would add up wrong.
+    const rows = saleSettlementRows({ ...sale, AC_CODE: '00045', CASH_AMT: 1 });
+    expect(rows).toContainEqual(['Cash Amount :', '40,000.00']);
+    expect(rows).not.toContainEqual(['Cash Amount :', '45,000.00']);
+  });
+
+  it('a Cash section with CASH_AMT = 0 is suppressed, even for 00045 (the condition reads the column)', () => {
+    const captions = saleSettlementRows({ ...sale, AC_CODE: '00045', CASH_AMT: 0 }).map(
+      ([caption]) => caption,
+    );
+    expect(captions).not.toContain('Cash Amount :');
   });
 
   it('DrownBank is the bank name alone without a cheque number', () => {
@@ -193,7 +238,7 @@ describe('G106: the sale bill prints the settlement lines and the opening and cl
     expect(balanceText(0)).toBe('0.00 Dr');
   });
 
-  it('both sale documents print the lines and the balances', () => {
+  it('both sale documents print the rows, "Ref By :", and the balances in the header, not under the totals', () => {
     const balances = { opAmt: -1000, clAmt: -6000 };
     for (const html of [
       invoiceHtml(sale, [{ IT_CODE: 'RING', ITM_AMT: 50000, HSN_CODE: '7113' }], {
@@ -205,10 +250,23 @@ describe('G106: the sale bill prints the settlement lines and the opening and cl
         balances,
       }),
     ]) {
-      expect(html).toContain('<td>Total Received :</td><td class="r">33,000.00</td>');
       expect(html).toContain('<td>Bill Outstanding :</td><td class="r">5,000.00</td>');
-      expect(html).toContain('<td>Ledger Opening Bal :</td><td class="r">1,000.00 Dr</td>');
-      expect(html).toContain('<td>Ledger Closing Bal :</td><td class="r">6,000.00 Dr</td>');
+      expect(html).toContain('Ref By :');
+      // Page header (Section1): beside the invoice number and date, before the line table.
+      const header = html.slice(0, html.indexOf('<table class="items">'));
+      expect(header).toContain('<td class="k">Ledger Opening Bal :</td><td>1,000.00 Dr</td>');
+      expect(header).toContain('<td class="k">Ledger Closing Bal :</td><td>6,000.00 Dr</td>');
+      expect(html).not.toContain('<td>Ledger Opening Bal :</td>');
     }
+  });
+
+  it('the counter cash party 00045 prints no opening or closing balance (suppressed in the layout)', () => {
+    const html = invoiceHtml(
+      { ...sale, AC_CODE: '00045' },
+      [{ IT_CODE: 'RING', ITM_AMT: 50000, HSN_CODE: '7113' }],
+      { company: CO, balances: { opAmt: -1000, clAmt: -6000 } },
+    );
+    expect(html).not.toContain('Ledger Opening Bal');
+    expect(html).not.toContain('Ledger Closing Bal');
   });
 });

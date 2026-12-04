@@ -29,9 +29,13 @@ import { storedReturnAmounts } from './saleReturnHeaderAmounts.js';
  * SalesRtnA4 reads that table, SalesRtnA4Gst reads SL_DETL_RTN.
  *
  * SalesRtnA4Gst (web/apps/api/report-specs/SalesRtnA4Gst.spec.json): the SalesBillA4Gst columns over SL_DETL_RTN,
- * "Against Invoice No :" SL_DATA.BILL_NO, Ledger Opening / Closing Bal, Net Amount RTN_NET_AMT, the tax heads, Total
- * Amount RTN_TOT_AMT, Cash (`@Cashamt` = RTN_CASH_AMT), Card RTN_CARD_AMT, Chq RTN_CHQ_AMT with `@DrownBank`, Kasar
- * RTN_KASAR_AMT and Bill Outstanding RTN_BILL_OS, and the SalesBillA4Gst footer.
+ * "Against Invoice No :" SL_DATA.BILL_NO and the caption "Date Of Invoice :" (no field beside it), Net Amount
+ * RTN_NET_AMT, the tax heads, Total Amount RTN_TOT_AMT, Cash (`@Cashamt` = RTN_CASH_AMT), Card RTN_CARD_AMT, Chq
+ * RTN_CHQ_AMT with `@DrownBank`, Kasar RTN_KASAR_AMT, "Ref By :" AC_MAST.AC_REF_CODE with Bill Outstanding RTN_BILL_OS
+ * (Section34, no suppress condition), and the SalesBillA4Gst footer. Its "Ledger Opening Bal :" and "Ledger Closing
+ * Bal :" objects are suppressed by `{SL_DATA.AC_CODE} = '00045' OR {@OsPrint} = 'N'` and `@OsPrint` is the constant 'N'
+ * that no desktop form sets, so the credit note never shows them although TR_SALE_RTN passes OpAmt / ClAmt
+ * (TR_SALE_RTN.cs:13613-13621): they are not printed here either.
  *
  * SalesRtnA4 (report-specs/SalesRtnA4.spec.json): "Issue Item" and "Received Item" groups (`@Issue_Rec_Type`), SNO,
  * Item Name (`@ItemName` TAG_NO - IT_NAME), Pcs., Gr Wt., Net Wt, Lbr Rate, Lbr Amt, Oth Amt, Net Amount; a Paid Amt /
@@ -129,14 +133,14 @@ export function salesRtnA4GstHtml(d: SaleReturnPrintData, ctx: { copy?: string }
     ['Kasar Amount :', num(h.RTN_KASAR_AMT)],
     ['Bill Outstanding :', num(h.RTN_BILL_OS)],
   ];
+  // The tender sections are hidden at 0; Bill Outstanding (Section34) prints even then, with "Ref By :".
   const settle =
-    `<div class="lower settle"><div style="flex:1"></div><div class="tot"><table>` +
+    `<div class="lower settle"><div style="flex:1;align-self:flex-end">Ref By : ${esc(d.party?.AC_REF_CODE ?? '')}</div>` +
+    `<div class="tot"><table>` +
     rows
-      .filter(([, v]) => v !== 0)
+      .filter(([caption, v]) => v !== 0 || caption === 'Bill Outstanding :')
       .map(([k, v]) => `<tr><td>${esc(k)}</td><td class="r">${money(v)}</td></tr>`)
       .join('') +
-    `<tr><td>Ledger Opening Bal :</td><td class="r">${esc(balanceText(d.balances.opAmt))}</td></tr>` +
-    `<tr><td>Ledger Closing Bal :</td><td class="r">${esc(balanceText(d.balances.clAmt))}</td></tr>` +
     `</table></div></div>`;
   const p = d.party ?? {};
   return docShell({
@@ -159,6 +163,8 @@ export function salesRtnA4GstHtml(d: SaleReturnPrintData, ctx: { copy?: string }
       { k: 'Invoice No :', v: `${d.bookSrName}-${h.VCH_NO ?? ''}` },
       { k: 'Against Invoice No :', v: String(h.BILL_NO ?? '') },
       { k: 'Invoice Date :', v: formatDesktopDate(h.VCH_DATE) },
+      // Text24: the layout has the caption and no field beside it.
+      { k: 'Date Of Invoice :', v: '' },
     ],
     body: gstBillBody(h, d.returned, { sale: true }) + settle,
     footer: saleBillFooter(d.company),

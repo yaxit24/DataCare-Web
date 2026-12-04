@@ -1,21 +1,30 @@
-import { esc, money, num } from './docChrome.js';
+import { esc, money, num, type DocMeta } from './docChrome.js';
 
 /**
- * G106 (WP-P1, D8): the settlement and balance lines of a retail sale bill. The Crystal layouts are not in the
- * repository; their fields are, in the extracted formulas of the sale bill (web/apps/api/report-specs/
- * SalesBillHzGst.spec.json, the sale bill layout named in G106; TR_SALE prints it for book 026, TR_SALE.cs:16496-16500):
+ * G106 / B132 (WP-P1, D8): the settlement and balance lines of a retail sale bill, as the SalesBillA4Gst layout has
+ * them (web/apps/api/report-specs/SalesBillA4Gst.spec.json and extraction_output/rpt_xml/SalesBillA4Gst.xml; the
+ * layout `TR_SALE` prints for a T book, TR_SALE.cs:16496-16500, and the one the web bill follows column by column).
  *
- * - `Cashamt` = `if {SL_DATA.AC_CODE} = '00045' then TOT_AMT - OLD_GL_AMT - OLD_SL_AMT - KASAR_AMT else CASH_AMT`
- *   (the counter cash party is shown as having paid the bill in cash);
- * - `DrownBank` = `BANK_NAME + ' Chq No : ' + CHQ_NO` when a cheque number is typed, else BANK_NAME;
- * - `TotalRecAmt` = `CASH_AMT + CARD_AMT + CHQ_AMT`;
- * - `OpAmt` / `ClAmt` with `OpAmtCrDr` / `ClAmtCrDr` = `if {@OpAmt} > 0 then 'Cr' else 'Dr'`: TR_SALE passes
- *   `OpAmt = ` and `ClAmt = ` with the party's Sum(CR_AMT - DR_AMT) before and after the voucher (TR_SALE.cs:16503-16507,
- *   DC_Main.MsAcBal), for every print but the HUID one.
+ * The footer is one GroupFooter section per row (Section25-34). Every tender section carries the suppress condition
+ * `{SL_DATA.<column>} = 0` of its own column:
  *
- * Every SL_DATA tender column that is not zero prints one line: order advance (ADV_AMT), old gold (OLD_GL_AMT), old
- * silver (OLD_SL_AMT), scheme (SCHM_AMT), cash, card (CARD_AMT), UPI (UPI_AMT), cheque (CHQ_AMT with DrownBank), the
- * total received, kasar (KASAR_AMT) and the balance due (BILL_OS).
+ * - Section25 "Cash Amount :" `@Cashamt`, suppressed when CASH_AMT = 0. `@Cashamt` is
+ *   `if {SL_DATA.AC_CODE} = '00045' then TOT_AMT - ADV_AMT - OLD_GL_AMT - OLD_SL_AMT - KASAR_AMT else CASH_AMT` (the
+ *   counter cash party is shown as having paid the rest of the bill in cash). SalesBillHzGst's formula leaves out
+ *   ADV_AMT; A4Gst, A4 and the other A4 files subtract it;
+ * - Section26 "Card Amount :" CARD_AMT; Section27 `@DrownBank` and "Chq Amount :" CHQ_AMT; Section28 "Advance Amt :"
+ *   ADV_AMT; Section29 "Gold Amount :" OLD_GL_AMT; Section30 "Silver Amount :" OLD_SL_AMT; Section31 "Scheme Amt :"
+ *   SCHM_AMT; Section32 "Cash Paid :" CASH_PAID; Section33 "Kasar Amount :" KASAR_AMT, each hidden at 0;
+ * - Section34 "Ref By :" and "Bill Outstanding :" BILL_OS has no suppress condition, so it prints even at 0.00.
+ *
+ * The layout has no "Total Received" row (`@TotalRecAmt` is a formula of the file that no object uses; SalesBillHzGst
+ * places it) and no UPI row, so neither prints. `@DrownBank` is `BANK_NAME + ' Chq No : ' + CHQ_NO` when a cheque
+ * number is typed, else BANK_NAME.
+ *
+ * The page header (Section1) holds "Ledger Opening Bal :" `@OpAmt` and "Ledger Closing Bal :" `@ClAmt` with their
+ * Cr/Dr (`if {@OpAmt} > 0 then 'Cr' else 'Dr'`), suppressed when AC_CODE = '00045'. TR_SALE passes
+ * `OpAmt = ` and `ClAmt = ` with the party's Sum(CR_AMT - DR_AMT) before and after the voucher (TR_SALE.cs:16503-16507,
+ * DC_Main.MsAcBal), for every print but the HUID one.
  */
 export interface SaleBalances {
   opAmt: number;
@@ -26,44 +35,55 @@ export interface SaleBalances {
 export const balanceText = (amount: number): string =>
   `${money(Math.abs(num(amount)))} ${num(amount) > 0 ? 'Cr' : 'Dr'}`;
 
+/** The counter cash party: its balances are not printed and its cash is worked out from the bill. */
+const COUNTER_PARTY = '00045';
+
 export function saleSettlementRows(h: any): Array<[string, string]> {
-  const cash =
-    String(h.AC_CODE ?? '').trim() === '00045'
-      ? num(h.TOT_AMT) - num(h.OLD_GL_AMT) - num(h.OLD_SL_AMT) - num(h.KASAR_AMT)
-      : num(h.CASH_AMT);
+  const counter = String(h.AC_CODE ?? '').trim() === COUNTER_PARTY;
+  // SalesBillA4Gst's @Cashamt (it subtracts ADV_AMT, unlike SalesBillHzGst's).
+  const cash = counter
+    ? num(h.TOT_AMT) - num(h.ADV_AMT) - num(h.OLD_GL_AMT) - num(h.OLD_SL_AMT) - num(h.KASAR_AMT)
+    : num(h.CASH_AMT);
   const bank = String(h.BANK_NAME ?? '').trim();
   const chq = String(h.CHQ_NO ?? '').trim();
   const drawn = chq ? `${bank} Chq No : ${chq}` : bank;
-  const received = num(h.CASH_AMT) + num(h.CARD_AMT) + num(h.CHQ_AMT);
-  // B132: the captions and order of SalesBillA4Gst's footer sections (Section25-34); UPI_AMT is a web tender column the
-  // layout has no row for, and Total Received is SalesBillHzGst's @TotalRecAmt.
-  const rows: Array<[string, number]> = [
-    ['Cash Amount :', cash],
-    ['Card Amount :', num(h.CARD_AMT)],
-    ['UPI Amount :', num(h.UPI_AMT)],
-    [drawn ? `${drawn} Chq Amount :` : 'Chq Amount :', num(h.CHQ_AMT)],
-    ['Total Received :', received],
-    ['Advance Amt :', num(h.ADV_AMT)],
-    ['Gold Amount :', num(h.OLD_GL_AMT)],
-    ['Silver Amount :', num(h.OLD_SL_AMT)],
-    ['Scheme Amt :', num(h.SCHM_AMT)],
-    ['Cash Paid :', num(h.CASH_PAID)],
-    ['Kasar Amount :', num(h.KASAR_AMT)],
-    ['Bill Outstanding :', num(h.BILL_OS)],
+  // [caption, the printed value, the column whose 0 suppresses the section]
+  const sections: Array<[string, number, number]> = [
+    ['Cash Amount :', cash, num(h.CASH_AMT)],
+    ['Card Amount :', num(h.CARD_AMT), num(h.CARD_AMT)],
+    [drawn ? `${drawn} Chq Amount :` : 'Chq Amount :', num(h.CHQ_AMT), num(h.CHQ_AMT)],
+    ['Advance Amt :', num(h.ADV_AMT), num(h.ADV_AMT)],
+    ['Gold Amount :', num(h.OLD_GL_AMT), num(h.OLD_GL_AMT)],
+    ['Silver Amount :', num(h.OLD_SL_AMT), num(h.OLD_SL_AMT)],
+    ['Scheme Amt :', num(h.SCHM_AMT), num(h.SCHM_AMT)],
+    ['Cash Paid :', num(h.CASH_PAID), num(h.CASH_PAID)],
+    ['Kasar Amount :', num(h.KASAR_AMT), num(h.KASAR_AMT)],
   ];
-  return rows.filter(([, v]) => v !== 0).map(([k, v]) => [k, money(v)]);
+  const rows: Array<[string, string]> = sections
+    .filter(([, , column]) => column !== 0)
+    .map(([caption, value]) => [caption, money(value)]);
+  rows.push(['Bill Outstanding :', money(num(h.BILL_OS))]);
+  return rows;
 }
 
-/** The settlement table and, when passed, the Opening / Closing balance lines, below the bill body. */
-export function saleSettlementHtml(h: any, balances?: SaleBalances): string {
+/**
+ * The opening and closing balance of the party, as the two header rows of SalesBillA4Gst's Section1. Nothing for the
+ * counter cash party, or when the print passes no balances (the HUID print).
+ */
+export function saleBalanceMeta(h: any, balances?: SaleBalances): DocMeta[] {
+  if (!balances || String(h.AC_CODE ?? '').trim() === COUNTER_PARTY) return [];
+  return [
+    { k: 'Ledger Opening Bal :', v: balanceText(balances.opAmt) },
+    { k: 'Ledger Closing Bal :', v: balanceText(balances.clAmt) },
+  ];
+}
+
+/** The settlement table below the bill body: the tender rows, and "Ref By :" beside the Bill Outstanding row. */
+export function saleSettlementHtml(h: any, opts: { refBy?: string } = {}): string {
   const rows = saleSettlementRows(h);
-  if (balances) {
-    rows.push(['Ledger Opening Bal :', balanceText(balances.opAmt)]);
-    rows.push(['Ledger Closing Bal :', balanceText(balances.clAmt)]);
-  }
-  if (!rows.length) return '';
   return (
-    `<div class="lower settle"><div style="flex:1"></div><div class="tot"><table>` +
+    `<div class="lower settle"><div style="flex:1;align-self:flex-end">Ref By : ${esc(opts.refBy ?? '')}</div>` +
+    `<div class="tot"><table>` +
     rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td class="r">${esc(v)}</td></tr>`).join('') +
     `</table></div></div>`
   );
