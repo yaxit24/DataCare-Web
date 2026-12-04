@@ -768,6 +768,50 @@ const BILLS: Bill[] = [
       ).toEqual(['O6']);
     });
 
+    it("order-report.scope.date-window-only (G41): the desktop formula has no CO_YEAR, so an earlier year's order is listed when the typed window spans it and not otherwise", async () => {
+      // RP_ALL.cs:8380, :8446, :8512, :9738, :10940 select SL_ORD_DATA by CO_CODE and the VCH_DATE window alone. The desktop opens
+      // a database per year, where an earlier year's order is present only as a carried open row that keeps its original
+      // CO_YEAR (BtmSchm.cs Sales Order carry, WP-23 Q1), so a CO_YEAR predicate would hide what the desktop shows. The web
+      // keeps every year in one database and follows the formula: only the window decides. The screen's default window is the
+      // desktop's 01/01/2010 to today (RP_ALL.cs:7177, :7203), so by default it lists every year's orders, closed ones too,
+      // where a desktop year database lists only the year's orders and the open ones carried in. That difference is the open
+      // question of WP-23 Q1; this test pins the formula and does not settle it.
+      const prior: Order = {
+        year: '2024-2025',
+        book: 'B1',
+        vch: 'OY1',
+        date: '2026-01-14',
+        acCode: 'P1',
+        acName: 'ALPHA JEWELS',
+        totAmt: 7000,
+        advAmt: 0,
+        cashAmt: 0,
+        lines: [
+          { sr: 1, itCode: 'I1', designNo: 'DY1', tagNo: 'TY1', pcs: 1, nwt: 1.5, designIsu: 'N' },
+        ],
+      };
+      await insertOrder(TENANT, prior);
+      try {
+        const vouchersIn = async (from: string, to: string) => {
+          const r = await get(
+            'admin01',
+            `/reports/order-report?fromDate=${from}&toDate=${to}&mode=report`,
+          );
+          expect(r.statusCode, r.body).toBe(200);
+          return r
+            .json()
+            .rows.filter((x: any) => x.level === 'voucher')
+            .map((x: any) => x.cells.vchNo);
+        };
+        expect(await vouchersIn(FROM, TO)).toContain('OY1');
+        expect(await vouchersIn('2026-01-15', TO)).not.toContain('OY1');
+        expect(await vouchersIn(FROM, '2026-01-13')).not.toContain('OY1');
+      } finally {
+        for (const table of ['SL_ORD_DATA', 'SL_ORD_DETL'])
+          await exec(`DELETE FROM "${table}" WHERE tenant_id=$1 AND "VCH_NO"='OY1'`, TENANT);
+      }
+    });
+
     it('order-report.report-location: a 00 session picks a branch; invalid and locked sessions are refused', async () => {
       const at = (q: string, user = 'admin00') =>
         get(user, `/reports/order-report?fromDate=${FROM}&toDate=${TO}&mode=report&${q}`);
