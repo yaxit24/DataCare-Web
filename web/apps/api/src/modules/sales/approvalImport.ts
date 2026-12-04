@@ -98,24 +98,24 @@ export function approvalImportRate(
 /**
  * The labour cells of an imported line (B114). TR_SALE.cs:20245-20257 copies LBR_PRC, LBR_TYPE, LBR_RATE and LBR_AMT into
  * columns 24-27, and CommPassTotal computes the amount from the rate by that LBR_TYPE (G gross, N net, K per kg, P pieces,
- * :11084-11127). A zero rate leaves column 27 as copied, a fixed amount. In the request's vocabulary a rate is
- * `per_gram` (the Making/g cell) or `per_piece` for P, with the code as `labourBasis`; a zero rate with an amount is
- * `fixed`.
+ * any other code (net + ghat), :11084-11127). A zero rate leaves column 27 as copied, a fixed amount. In the request's
+ * vocabulary a rate is `per_gram` (the Making/g cell) or `per_piece` for P, and a zero rate with an amount is `fixed`;
+ * column 25 always travels as `labourBasis`, blank included (:20249 copies it as stored, and :15425 saves it back).
  */
 export function approvalImportLabour(
   code: string,
   rate: number,
   amount = 0,
-): { labourType?: LabourType; labourRate: number; labourBasis?: string; labourFixed?: number } {
-  const basis = code.trim().toUpperCase();
+): { labourType?: LabourType; labourRate: number; labourBasis: string; labourFixed?: number } {
+  const labourBasis = code.trim().toUpperCase();
   if (rate === 0)
     return amount !== 0
-      ? { labourType: 'fixed', labourRate: 0, labourFixed: amount }
-      : { labourRate: 0 };
+      ? { labourType: 'fixed', labourRate: 0, labourFixed: amount, labourBasis }
+      : { labourRate: 0, labourBasis };
   return {
-    labourType: basis === 'P' ? 'per_piece' : 'per_gram',
+    labourType: labourBasis === 'P' ? 'per_piece' : 'per_gram',
     labourRate: rate,
-    ...(basis ? { labourBasis: basis } : {}),
+    labourBasis,
   };
 }
 /**

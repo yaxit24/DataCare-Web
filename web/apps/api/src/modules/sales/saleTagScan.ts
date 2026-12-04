@@ -91,6 +91,11 @@ export interface SaleTagScan {
   hallmarkId3Wt: number;
   hallmarkId4Wt: number;
   designImageId: string;
+  /**
+   * Column 75, the Print Name box (tItDesc) the save writes as ITM_REMARK (TR_SALE.cs:15449): the tag's ITM_REMARK when
+   * it has one, else the item name (:12487-12500; the three registration-only branches there are not ported).
+   */
+  remark: string;
 }
 
 /**
@@ -126,7 +131,7 @@ export async function saleTagScan(
               coalesce(a."KR_FINE",0)::float8 kr_fine,a."KR_NAME",coalesce(a."TAG_COST",0)::float8 tag_cost,
               a."PR_CODE",a."HM_ID2",a."HM_ID3",a."HM_ID4",coalesce(a."HM_ID_WT",0)::float8 hm_wt,
               coalesce(a."HM_ID2_WT",0)::float8 hm2_wt,coalesce(a."HM_ID3_WT",0)::float8 hm3_wt,
-              coalesce(a."HM_ID4_WT",0)::float8 hm4_wt,a."DESIGN_IMG_ID"
+              coalesce(a."HM_ID4_WT",0)::float8 hm4_wt,a."DESIGN_IMG_ID",a."ITM_REMARK"
          FROM "BAR_DETL" a
          LEFT JOIN LATERAL (SELECT m."IT_NAME",m."GR_CODE",m."RATE_TYPE" FROM "ITEM_MAST" m
                              WHERE m.tenant_id=a.tenant_id AND m."CO_CODE"=a."CO_CODE" AND m."IT_CODE"=a."IT_CODE"
@@ -213,6 +218,7 @@ export async function saleTagScan(
       hallmarkId3Wt: num(tag.hm3_wt),
       hallmarkId4Wt: num(tag.hm4_wt),
       designImageId: text(tag.DESIGN_IMG_ID),
+      remark: text(tag.ITM_REMARK) || text(tag.IT_NAME),
     };
   });
 }

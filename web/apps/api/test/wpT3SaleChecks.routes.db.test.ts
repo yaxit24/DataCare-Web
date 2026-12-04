@@ -597,12 +597,14 @@ const LINE = { itCode: 'GLD01', pcs: 1, grossWt: 10, netWt: 10, touch: 91.6, rat
     }
   });
 
-  it('B114: an approval line imports its LBR_TYPE, and the bill posts by it (TR_SALE.cs:20245-20257)', async () => {
+  it('B114/G107: an approval line imports its LBR_TYPE as stored, blank included, and the bill posts and reopens by it (TR_SALE.cs:20245-20257)', async () => {
     await exec(
       `INSERT INTO "APR_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","OLD_SRNO","VCH_DATE","AC_CODE","IT_CODE","TAG_NO",
           "ITM_PCS","ITM_GWT","ITM_NWT","ITM_TOUCH","LBR_PRC","LBR_TYPE","LBR_RATE","LBR_AMT","ISU_REC")
        VALUES ($1,'01','01',$2,'TUR','00071',1,1,$3::date,'CUST01','GLD01','N',1,10.25,10,91.6,0,'G',500,5125,'N'),
-              ($1,'01','01',$2,'TUR','00071',2,2,$3::date,'CUST01','GLD01','N',1,5,5,91.6,0,'G',0,750,'N')`,
+              ($1,'01','01',$2,'TUR','00071',2,2,$3::date,'CUST01','GLD01','N',1,5,5,91.6,0,'G',0,750,'N'),
+              ($1,'01','01',$2,'TUR','00071',3,3,$3::date,'CUST01','GLD01','N',1,5.25,5,91.6,0,'',450,2250,'N'),
+              ($1,'01','01',$2,'TUR','00071',4,4,$3::date,'CUST01','GLD01','N',1,4,4,91.6,0,'K',0,900,'N')`,
       tenantId,
       YEAR,
       DAY,
@@ -613,9 +615,12 @@ const LINE = { itCode: 'GLD01', pcs: 1, grossWt: 10, netWt: 10, touch: 91.6, rat
     );
     expect(imported.statusCode, imported.body).toBe(200);
     const lines = imported.json().lines as Array<Record<string, unknown>>;
+    // :20249 copies column 25 as stored, a blank one too; a zero LBR_RATE leaves the copied LBR_AMT (:20253-20257).
     expect(lines.map((l) => [l.labourType, l.labourRate, l.labourBasis, l.labourFixed])).toEqual([
       ['per_gram', 500, 'G', undefined],
-      ['fixed', 0, undefined, 750],
+      ['fixed', 0, 'G', 750],
+      ['per_gram', 450, '', undefined],
+      ['fixed', 0, 'K', 900],
     ]);
     const vchNo = await savedSale({
       lines: lines.map(
@@ -625,15 +630,53 @@ const LINE = { itCode: 'GLD01', pcs: 1, grossWt: 10, netWt: 10, touch: 91.6, rat
         }),
       ),
     });
-    const saved = await rows<{ t: string; amt: number }>(
-      `SELECT "LBR_TYPE" t,"LBR_AMT"::float amt FROM "SL_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='SL' AND "VCH_NO"=$2 ORDER BY "SR_NO"`,
-      vchNo,
-    );
-    // G: Math.Round(10.25 x 500, 0) = 5,125 on gross; the rate-less line keeps its 750.
-    expect(saved.map((r) => [r.t, r.amt])).toEqual([
-      ['G', 5125],
-      [saved[1]!.t, 750],
+    const detail = () =>
+      rows<{ t: string; rate: number; amt: number }>(
+        `SELECT "LBR_TYPE" t,"LBR_RATE"::float rate,"LBR_AMT"::float amt FROM "SL_DETL"
+          WHERE tenant_id=$1 AND "CO_BOOK"='SL' AND "VCH_NO"=$2 ORDER BY "SR_NO"`,
+        vchNo,
+      );
+    // G: Math.Round(10.25 x 500, 0) = 5,125 on gross; the rate-less lines keep 750 and 900 with their LType beside them
+    // (:15425 saves column 25 whatever priced the amount); the blank code is saved blank and priced by CommPassTotal's
+    // default branch, (5 + 0 ghat) x 450 = 2,250 (:11099-11100), not by the company's G (5.25 x 450 = 2,362).
+    const saved = await detail();
+    expect(saved.map((r) => [r.t, r.rate, r.amt])).toEqual([
+      ['G', 500, 5125],
+      ['G', 0, 750],
+      ['', 450, 2250],
+      ['K', 0, 900],
     ]);
+    // Reopen (TR_SALE.cs:21091-21096): column 25 comes back as stored, with the rate or the fixed amount.
+    const read = await call('GET', `/sales/${vchNo}?coBook=SL`);
+    expect(read.statusCode, read.body).toBe(200);
+    const view = read.json();
+    expect(view.lines.map((l: any) => [l.labourBasis, l.labourRate, l.labourAmount])).toEqual([
+      ['G', 500, 5125],
+      ['G', 0, 750],
+      ['', 450, 2250],
+      ['K', 0, 900],
+    ]);
+    // An unchanged save, as the screen sends a reopened row (lib/saleResidual.ts saleLineFromView, then
+    // lib/lineRecalc.ts saleGridRowLabour): Making/g = LBR_RATE when not 0, else LbrAmt = LBR_AMT, and column 25 as
+    // stored. Every SL_DETL labour cell is written back as it was.
+    const put = await call('PUT', `/sales/${vchNo}`, {
+      ...sale(),
+      expectedVersion: view.version,
+      lines: view.lines.map((l: any) => ({
+        itCode: l.itCode,
+        pcs: l.pcs,
+        grossWt: l.grossWt,
+        netWt: l.netWt,
+        touch: l.touch,
+        rate: l.rate,
+        labourBasis: l.labourBasis,
+        ...(l.labourRate
+          ? { labourType: 'per_gram', labourRate: l.labourRate }
+          : { labourType: 'fixed', labourFixed: l.labourAmount }),
+      })),
+    });
+    expect(put.statusCode, put.body).toBe(200);
+    expect(await detail()).toEqual(saved);
   });
 
   it('B120/B114/B36: a line posts its labour by its LBR_TYPE (G gross, K per kg) and writes that type', async () => {
@@ -661,5 +704,204 @@ const LINE = { itCode: 'GLD01', pcs: 1, grossWt: 10, netWt: 10, touch: 91.6, rat
       sale({ lines: [{ ...LINE, labourType: 'per_gram', labourRate: 1, labourBasis: 'XY' }] }),
     );
     expect(bad.statusCode, bad.body).toBe(400);
+  });
+
+  it('B36/B229/B213/B231: a scanned tag saves its counter, design, size, print name and rate-less labour with its LType; an untagged line copies its weights to TAG_GWT / TAG_NWT', async () => {
+    await exec(
+      `INSERT INTO "BAR_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","VCH_DATE","TAG_NO","VCH_SRNO","IT_CODE",
+          "ITM_PCS","ITM_GWT","ITM_OTH_WT","ITM_NWT","ITM_TOUCH","LBR_PRC","LBR_TYPE","LBR_RATE","LBR_AMT","ITM_MRP","ITM_RATE",
+          "DESIGN_NO","ITM_SIZE","TBL_CODE","ITM_REMARK","APR_ISU","APP_TRFR")
+       VALUES ($1,'01','01',$2,'TOP','09301',1,$3::date,'DSN000001',31,'GLD01',1,6.2,0.2,6,91.6,0,'K',0,750,0,0,'D8','8','001','','N','N'),
+              ($1,'01','01',$2,'TOP','09301',2,$3::date,'DSN000002',32,'GLD01',1,4,0,4,91.6,0,'',0,0,0,0,'','','002','RING PRINT','N','N')`,
+      tenantId,
+      YEAR,
+      DAY,
+    );
+    await exec(
+      `INSERT INTO "MAIN_STOCK"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","ISR_NO","VCH_DATE","IT_CODE","TAG_NO",
+          "VCH_SRNO","TR_TYPE","ITM_SIGN","ITM_QTY","ITM_PCS","ITM_GWT","ITM_NWT")
+       VALUES ($1,'01','01',$2,'TOP','09301',1,1,$3::date,'GLD01','DSN000001',31,'P','+',1,1,6.2,6),
+              ($1,'01','01',$2,'TOP','09301',2,2,$3::date,'GLD01','DSN000002',32,'P','+',1,1,4,4)`,
+      tenantId,
+      YEAR,
+      DAY,
+    );
+    const scan = async (tag: string, serial: number) => {
+      const answer = await call(
+        'GET',
+        `/sales/tag-scan?tagNo=${tag}&vchSrno=${serial}&vchDate=${DAY}`,
+      );
+      expect(answer.statusCode, answer.body).toBe(200);
+      return answer.json();
+    };
+    const first = await scan('DSN000001', 31);
+    // :12513-12516 the tag's counter, design and size; :12487-12500 a blank ITM_REMARK prints the item name;
+    // :12586-12592 LBR_TYPE K with no rate keeps its LBR_AMT.
+    expect(first).toMatchObject({
+      tblCode: '001',
+      designNo: 'D8',
+      itmSize: '8',
+      remark: 'GOLD 22K ORNAMENT',
+      labourCode: 'K',
+      labourRate: 0,
+      labourAmount: 750,
+    });
+    const second = await scan('DSN000002', 32);
+    expect(second).toMatchObject({
+      tblCode: '002',
+      designNo: '',
+      remark: 'RING PRINT',
+      labourCode: '',
+    });
+    // The rows as the screen sends a scanned row (lib/saleTagScan.ts applySaleTagScan, lib/lineRecalc.ts
+    // saleGridRowLabour): the tag's cells, the rate-less amount as fixed labour with the tag's LType; the second tag
+    // has no LType, so its row keeps the company's G (TR_SALE.cs:9135).
+    const tagged = (t: any) => ({
+      itCode: t.itCode,
+      tagNo: t.tagNo,
+      vchSrno: t.vchSrno,
+      pcs: t.pcs,
+      grossWt: t.grossWt,
+      lessWt: t.lessWt,
+      netWt: t.netWt,
+      touch: t.touch,
+      rate: 6000,
+      tblCode: t.tblCode || undefined,
+      designNo: t.designNo || undefined,
+      itmSize: t.itmSize || undefined,
+      remark: t.remark || undefined,
+      tagGrossWt: t.grossWt,
+      tagNetWt: t.netWt,
+    });
+    const vchNo = await savedSale({
+      lines: [
+        { ...tagged(first), labourType: 'fixed', labourFixed: 750, labourBasis: 'K' },
+        { ...tagged(second), labourType: 'per_gram', labourRate: 450, labourBasis: 'G' },
+        { ...LINE, grossWt: 5.2, lessWt: 0.2, netWt: 5 },
+      ],
+    });
+    const detail = await rows(
+      `SELECT "TAG_NO" tag,"TBL_CODE" tbl,"DESIGN_NO" design,"ITM_SIZE" size,"ITM_REMARK" remark,"LBR_TYPE" lt,
+              "LBR_RATE"::float rate,"LBR_AMT"::float amt,"TAG_GWT"::float tgw,"TAG_NWT"::float tnw
+         FROM "SL_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='SL' AND "VCH_NO"=$2 ORDER BY "SR_NO"`,
+      vchNo,
+    );
+    // :15388-15399 TBL_CODE the tag's (a blank untagged cell '001'); :15402-15404 DESIGN_NO, ITM_SIZE; :15449 ITM_REMARK
+    // the Print Name box; :15425-15427 LBR_TYPE / LBR_RATE / LBR_AMT as the cells hold them (G: Math.Round(4 x 450) =
+    // 1,800); :15409-15417 TAG_GWT / TAG_NWT the tag's, or on the untagged line its Gr Wt 5.2 and Net Wt 5.
+    expect(detail).toEqual([
+      {
+        tag: 'DSN000001',
+        tbl: '001',
+        design: 'D8',
+        size: '8',
+        remark: 'GOLD 22K ORNAMENT',
+        lt: 'K',
+        rate: 0,
+        amt: 750,
+        tgw: 6.2,
+        tnw: 6,
+      },
+      {
+        tag: 'DSN000002',
+        tbl: '002',
+        design: '',
+        size: '',
+        remark: 'RING PRINT',
+        lt: 'G',
+        rate: 450,
+        amt: 1800,
+        tgw: 4,
+        tnw: 4,
+      },
+      {
+        tag: 'N',
+        tbl: '001',
+        design: '',
+        size: '',
+        remark: 'GOLD 22K ORNAMENT',
+        // A new row's column 25 is the company LBR_TYPE (the template's G, TR_SALE.cs:9135), saved with no labour.
+        lt: 'G',
+        rate: 0,
+        amt: 0,
+        tgw: 5.2,
+        tnw: 5,
+      },
+    ]);
+    // Sale_Stk copies DESIGN_NO and ITM_SIZE to the stock row (Ac_Stock.cs:114).
+    const stock = await rows(
+      `SELECT "ISR_NO"::int line,"TAG_NO" tag,"DESIGN_NO" design,"ITM_SIZE" size FROM "MAIN_STOCK"
+        WHERE tenant_id=$1 AND "CO_BOOK"='SL' AND "VCH_NO"=$2 AND "SR_NO"=3 ORDER BY "ISR_NO"`,
+      vchNo,
+    );
+    expect(stock).toEqual([
+      { line: 1, tag: 'DSN000001', design: 'D8', size: '8' },
+      { line: 2, tag: 'DSN000002', design: '', size: '' },
+      { line: 3, tag: 'N', design: '', size: '' },
+    ]);
+  });
+
+  it('B228: a card or cheque account that is no AC_MAST code is refused with the desktop text and nothing is written', async () => {
+    await exec(
+      `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GR")
+       VALUES ($1,'01','01','CARD40','CARD A/C','19'),($1,'01','01','BANK40','HDFC BANK','02')`,
+      tenantId,
+    );
+    const before = await saleCount();
+    // 10 g x 6,000 = 60,000 + 3% GST 1,800 = 61,800. The typed text 'CARD A/C' is the account's name, not its code.
+    const card = await call('POST', '/sales', sale({ cardAmt: 61800, cardAc: 'CARD A/C' }));
+    expect(card.statusCode, card.body).toBe(400);
+    // TR_SALE.cs:15040-15045, :15034-15039.
+    expect(card.json().message).toBe(
+      'Please Select Card Bank Account And Try Because Card Amt <> 0......',
+    );
+    const cheque = await call('POST', '/sales', sale({ chequeAmt: 61800, bankAc: 'xyz' }));
+    expect(cheque.statusCode, cheque.body).toBe(400);
+    expect(cheque.json().message).toBe(
+      'Please Select Bank Account And Try Because Chq Rec Amt <> 0......',
+    );
+    expect(await saleCount()).toBe(before);
+    // The codes the help picks: SL_DATA and the ledger carry them (Ac_Ledr.cs:116-122).
+    const vchNo = await savedSale({
+      cardAmt: 30000,
+      cardAc: 'CARD40',
+      chequeAmt: 31800,
+      bankAc: 'BANK40',
+    });
+    const [head] = await rows(
+      `SELECT "CARD_AC" card,"BANK_AC" bank FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='SL' AND "VCH_NO"=$2`,
+      vchNo,
+    );
+    expect(head).toEqual({ card: 'CARD40', bank: 'BANK40' });
+    const legs = await rows(
+      `SELECT "AC_CODE" ac,sum("DR_AMT")::float dr FROM "AC_DATA"
+        WHERE tenant_id=$1 AND "CO_BOOK"='SL' AND "VCH_NO"=$2 AND "AC_CODE" IN ('CARD40','BANK40') GROUP BY 1 ORDER BY 1`,
+      vchNo,
+    );
+    expect(legs).toEqual([
+      { ac: 'BANK40', dr: 31800 },
+      { ac: 'CARD40', dr: 30000 },
+    ]);
+  });
+
+  it("G108: with EMP_AS_USER a new bill proposes the user's own employee (TR_SALE.cs:14110-14114, MS_OPNCOMP.cs:1438-1446)", async () => {
+    const helps = async () => {
+      const answer = await call('GET', '/sales/entry-helps');
+      expect(answer.statusCode, answer.body).toBe(200);
+      return answer.json();
+    };
+    await exec(
+      `INSERT INTO "EMP_MAST"(tenant_id,"CO_CODE","EMP_CODE","EMP_NAME","USER_NAME") VALUES ($1,'01','007','COUNTER STAFF',$2)`,
+      tenantId,
+      LOGIN,
+    );
+    // The template's EMP_AS_USER is 'N': nothing is proposed, the screen keeps 001 (:14103-14108).
+    expect(await helps()).toEqual({ employee: null });
+    await exec(`UPDATE "CO_SET_NEW" SET "EMP_AS_USER"='Y' WHERE tenant_id=$1`, tenantId);
+    try {
+      expect(await helps()).toEqual({ employee: { empCode: '007', empName: 'COUNTER STAFF' } });
+    } finally {
+      await exec(`UPDATE "CO_SET_NEW" SET "EMP_AS_USER"='N' WHERE tenant_id=$1`, tenantId);
+    }
   });
 });

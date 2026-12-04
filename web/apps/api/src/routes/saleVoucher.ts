@@ -21,6 +21,7 @@ import { salePrintFiles, setSalePrintDefault } from '../modules/sales/salePrintC
 import { resolveUrdPurchaseBookTx, UrdBookValidationError } from '../modules/purchase/urdBook.js';
 import { saleTaxesTx } from '../modules/shared/taxPolicy.js';
 import { withTxBudget } from '../modules/shared/txBudget.js';
+import { employeeForUserTx } from '../modules/purchase/purchaseBookRules.js';
 import {
   hallmarkSettlementAccounts,
   settlementKind,
@@ -212,6 +213,17 @@ export function registerSaleVoucherRoutes(
         grossWt: String(q.grossWt ?? ''),
         labourPct: String(q.labourPct ?? ''),
       }),
+    );
+  });
+  // G108, TR_SALE.cs:14110-14114: with CO_SET_NEW.EMP_AS_USER = 'Y' a new bill's Employee is the logged-in user's
+  // (EMP_MAST.USER_NAME, MS_OPNCOMP.cs:1438-1446); null otherwise. Read under the Sales right.
+  app.get('/sales/entry-helps', auth as any, async (req, reply) => {
+    if (!guard(req, reply, 'view')) return;
+    const scope = scopeOf(req);
+    return run(reply, 200, () =>
+      withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => ({
+        employee: await employeeForUserTx(tx, scope, mainUserOf(req)),
+      })),
     );
   });
   // TR_SALE.cs:20008-20050, :20120-20520: the open lines of one approval, as Sales Invoice lines.

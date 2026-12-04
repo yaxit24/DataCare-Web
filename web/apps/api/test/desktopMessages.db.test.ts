@@ -80,7 +80,9 @@ databaseDescribe('desktop validation wording', () => {
     );
     await owner.$executeRawUnsafe(
       `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GST_TYPE","DEFAULTER_AC")
-       VALUES ($1,$2,$3,'CUST','Counter Customer','L',$4)`,
+       VALUES ($1,$2,$3,'CUST','Counter Customer','L',$4),
+              -- The cheque's bank account: the totals grid takes only an AC_MAST code (B228, TR_SALE.cs:18618-18650).
+              ($1,$2,$3,'BANK','Counter Bank','L',NULL)`,
       TENANT,
       CO,
       LC,

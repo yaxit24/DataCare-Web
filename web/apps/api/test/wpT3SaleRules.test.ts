@@ -8,7 +8,11 @@ import {
   upiIdUsedMessage,
 } from '../src/modules/sales/saleSaveChecks.js';
 import { approvalImportLabour } from '../src/modules/sales/approvalImport.js';
-import { postedSaleLine, saleLineBasis } from '../src/modules/sales/saleLinePosting.js';
+import {
+  postedSaleLine,
+  saleLineBasis,
+  saleLineBasisQuantity,
+} from '../src/modules/sales/saleLinePosting.js';
 import { resolveRoundingPolicy } from '@datacare/core';
 import { orderCashLimitMessage } from '../src/modules/sales/salesOrderSaveChecks.js';
 import { saleStockSet } from '../src/modules/sales/saleStockRows.js';
@@ -147,18 +151,34 @@ describe('approvalImportLabour (B114, TR_SALE.cs:20245-20257)', () => {
       labourRate: 45000,
       labourBasis: 'K',
     });
-    expect(approvalImportLabour('', 500)).toEqual({ labourType: 'per_gram', labourRate: 500 });
     expect(approvalImportLabour('P', 75)).toEqual({
       labourType: 'per_piece',
       labourRate: 75,
       labourBasis: 'P',
     });
+  });
+  it('copies column 25 as the approval stored it, blank included, with a fixed amount or no labour (:20249)', () => {
+    // :20249 val[i, 25] = APR LBR_TYPE as stored; a blank code stays blank (CommPassTotal's default branch prices it).
+    expect(approvalImportLabour('', 500)).toEqual({
+      labourType: 'per_gram',
+      labourRate: 500,
+      labourBasis: '',
+    });
+    // :20253-20257: a zero LBR_RATE leaves the copied LBR_AMT as a fixed amount; its LType is kept beside it.
     expect(approvalImportLabour('G', 0, 1250)).toEqual({
       labourType: 'fixed',
       labourRate: 0,
       labourFixed: 1250,
+      labourBasis: 'G',
     });
-    expect(approvalImportLabour('G', 0)).toEqual({ labourRate: 0 });
+    expect(approvalImportLabour('k', 0, 900)).toEqual({
+      labourType: 'fixed',
+      labourRate: 0,
+      labourFixed: 900,
+      labourBasis: 'K',
+    });
+    expect(approvalImportLabour('G', 0)).toEqual({ labourRate: 0, labourBasis: 'G' });
+    expect(approvalImportLabour('', 0)).toEqual({ labourRate: 0, labourBasis: '' });
   });
 });
 
@@ -191,5 +211,53 @@ describe('saleLineBasis and the posted labour (B114, B36, B120; TR_SALE.cs:11084
     expect(labour({ labourType: 'per_gram', labourRate: 45000, labourBasis: 'K' })).toBe(297);
     expect(labour({ labourType: 'per_gram', labourRate: 450 })).toBe(2970);
     expect(labour({ labourType: 'fixed', labourFixed: 1250 })).toBe(1250);
+  });
+  it('G107/B36: a fixed LbrAmt keeps the LType beside it; without one the row has the company type (:9135)', () => {
+    // TR_SALE.cs:15425 saves column 25 whatever priced the amount; a typed LbrAmt with LBR_RATE 0 is not recomputed
+    // (CommPassTotal :11072-11077 prices only a non-zero, changed rate).
+    expect(saleLineBasis({ labourType: 'fixed', labourBasis: 'P' }, 'G')).toBe('P');
+    expect(saleLineBasis({ labourType: 'fixed', labourBasis: 'k' }, 'G')).toBe('K');
+    expect(saleLineBasis({ labourType: 'fixed' }, 'G')).toBe('G');
+    expect(saleLineBasis({}, 'N')).toBe('N');
+  });
+  it('B114: a blank column 25 is kept blank and priced by the default branch, (net + ghat) x rate (:11099-11100)', () => {
+    expect(saleLineBasis({ labourType: 'per_gram', labourBasis: '' }, 'G')).toBe('');
+    expect(saleLineBasis({ labourType: 'percentage', labourBasis: ' ' }, 'G')).toBe('');
+    expect(saleLineBasis({ labourType: 'fixed', labourBasis: '' }, 'G')).toBe('');
+    // A per-piece rate is P whatever the cell says.
+    expect(saleLineBasis({ labourType: 'per_piece', labourBasis: '' }, 'G')).toBe('P');
+    // 6.6 g net + 0.5 g ghat with LBR_WITH_GHT 'N': the blank code's default branch (:11099-11100) is
+    // Math.Round((6.6 + 0.5) x 450, 0) = 3,195; the N basis would be 6.6 x 450 = 2,970.
+    const ghat = { ...line, ghtWt: 0.5, labourType: 'per_gram', labourRate: 450 } as const;
+    const posted = (basis: string) =>
+      postedSaleLine(
+        { ...ghat, labourBasis: basis } as any,
+        6.5,
+        7000,
+        'N',
+        saleLineBasis({ ...ghat, labourBasis: basis } as any, 'G'),
+        policy,
+        false,
+      ).labour;
+    expect(posted('')).toBe(3195);
+    expect(posted('N')).toBe(2970);
+  });
+});
+
+describe('saleLineBasisQuantity: what LBR_RATE_GEN divides LBR_AMT by (TR_SALE.cs:11138-11186)', () => {
+  // 2 pieces, 6.75 g gross, 6.6 g net, 0.5 g ghat.
+  const line = { pcs: 2, grossWt: 6.75, netWt: 6.6, ghtWt: 0.5 };
+  it('P pieces (:11182), K (net + ghat) / 1000 (:11163)', () => {
+    expect(saleLineBasisQuantity(line, 'P')).toBe(2);
+    expect(saleLineBasisQuantity(line, 'K')).toBeCloseTo(0.0071, 12);
+  });
+  it('N net + ghat, or net alone when LBR_WITH_GHT is N (:11167-11179)', () => {
+    expect(saleLineBasisQuantity(line, 'N', true)).toBeCloseTo(7.1, 12);
+    expect(saleLineBasisQuantity(line, 'N', false)).toBe(6.6);
+  });
+  it('G, blank and any other code: the gross weight, the switch default branch (:11159-11160)', () => {
+    expect(saleLineBasisQuantity(line, 'G')).toBe(6.75);
+    expect(saleLineBasisQuantity(line, '')).toBe(6.75);
+    expect(saleLineBasisQuantity(line, 'W')).toBe(6.75);
   });
 });

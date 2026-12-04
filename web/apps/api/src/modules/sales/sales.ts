@@ -48,7 +48,7 @@ import {
   type LabourBasisRule,
 } from '@datacare/core';
 import { resolveTaxPolicyTx } from '../shared/taxPolicy.js';
-import { assertSaleSaveChecksTx } from './saleSaveChecks.js';
+import { assertSaleSaveChecksTx, assertSettlementAccountsTx } from './saleSaveChecks.js';
 import {
   postedSaleLine,
   saleLineBasis,
@@ -718,14 +718,15 @@ async function writeSaleTx(
     const rounded =
       ghat.rate == null ? ghat : { ...ghat, rate: roundingPolicy.roundItemRate(ghat.rate) };
     const effective = input.rateUnfix ? { ...rounded, metalAmount: 0, rate: undefined } : rounded;
+    const lbrType = saleLineBasis(rounded, behavior.labourType); // the LBR_TYPE written
     const calc = computeLine(
       effective,
       roundingPolicy,
       behavior.saleAmountType,
       behavior.labourIncludesGhat,
-      { basis: saleLineBasis(rounded, behavior.labourType), rule: 'sale' }, // the LBR_TYPE written
+      { basis: lbrType, rule: 'sale' },
     );
-    const basis = saleLineBasisQuantity(rounded, saleLineBasis(rounded, behavior.labourType));
+    const basis = saleLineBasisQuantity(rounded, lbrType, behavior.labourIncludesGhat);
     // LBR_RATE_GEN = Y: LBR_RATE = LBR_AMT / basis (TR_SALE.cs:11139-11186). Not yet for a percentage line (G247).
     const generated =
       rounded.labourType === 'percentage'
@@ -1003,6 +1004,15 @@ async function writeSaleTx(
   ) {
     throw new SaleValidationError(DESKTOP_MESSAGES.CARD_WITHOUT_BANK);
   }
+  if (!isSalesQuotation)
+    await assertSettlementAccountsTx(tx, input.scope, [
+      {
+        amount: input.chequeAmt,
+        acCode: input.bankAc,
+        message: DESKTOP_MESSAGES.CHEQUE_WITHOUT_BANK,
+      },
+      { amount: input.cardAmt, acCode: input.cardAc, message: DESKTOP_MESSAGES.CARD_WITHOUT_BANK },
+    ]);
   // X01 / G09: TR_SALE.cs:15046-15063, company type B on a new bill and the date inside the year.
   if (!isSalesQuotation)
     await assertCompanyTypeAndYearTx(tx, input.scope as VoucherScope & { coYear: string }, {
@@ -1141,27 +1151,16 @@ async function writeSaleTx(
     // GST return and e-invoice read them; the desktop leaves them 0 and splits at the header instead).
     const roundedLineTax = roundingPolicy.roundTaxAmount(lineTax);
     const tagStock = issuedTags.get(idx)?.stock;
-    // TAG_GWT / TAG_NWT carry the TAG INSTANCE's weights, and are ZERO on an untagged line.
-    //
-    // Measured on the real customer database: both are non-zero on 102 of 102 tagged lines and on just 1 of 143
-    // untagged ones. On 92 of the 102 they equal the sold weight, and on the other 10 they do not - which is
-    // what shows they are the tag's own figures rather than a copy of the line.
-    //
-    // The untagged branch fell back to the line weight, so an untagged sale wrote 4.600 where the desktop
-    // writes 0.000. That is not cosmetic: a tag report filtering on TAG_NWT <> 0 would pick up every untagged
-    // line ever sold.
-    const tagGross =
-      c.in.tagGrossWt != null
-        ? num(c.in.tagGrossWt)
-        : c.in.tagNo
-          ? num(tagStock?.ITM_GWT ?? c.in.grossWt)
-          : 0;
-    const tagNet =
-      c.in.tagNetWt != null
-        ? num(c.in.tagNetWt)
-        : c.in.tagNo
-          ? num(tagStock?.ITM_NWT ?? c.in.netWt)
-          : 0;
+    // B231, TR_SALE.cs:15409-15417: TAG_GWT / TAG_NWT are the tag instance's weights (columns 97 / 98, the request's
+    // tag weights or the tag's own), and on a line without a tag the line's Gr Wt and Net Wt (columns 12 / 14). The
+    // 2024-25 data has 0 on 142 of 143 untagged lines, an older build; the source and the Lite desktop (026/00006)
+    // copy the line weights.
+    const tagGross = !c.in.tagNo
+      ? num(c.in.grossWt)
+      : num(c.in.tagGrossWt ?? tagStock?.ITM_GWT ?? c.in.grossWt);
+    const tagNet = !c.in.tagNo
+      ? num(c.in.netWt)
+      : num(c.in.tagNetWt ?? tagStock?.ITM_NWT ?? c.in.netWt);
     return {
       ...key,
       VCH_DATE: voucherDate,
@@ -1295,7 +1294,7 @@ async function writeSaleTx(
       // of NET_AMT, Math.Round(.., 2); a bill without a discount keeps IT_DISC_AMT as inserted.
       IT_TAX_AMT: lineShare(c.calc.net, totals.tax, totals.net) ?? roundedLineTax,
       IT_DISC_AMT: lineShare(c.calc.net, totals.discount, totals.net) ?? null,
-      TBL_CODE: c.in.tblCode ?? (c.in.tagNo ? '' : '001'),
+      TBL_CODE: c.in.tblCode || (c.in.tagNo ? '' : '001'), // TR_SALE.cs:15388-15399: '001' for a blank untagged cell
       ADD_USER: null,
       DATA_TRFR: null,
       FINE_RATE: null,

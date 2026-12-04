@@ -91,6 +91,30 @@ export function partyAmountLimitRefusal(
   return r2(exposure) > limit ? partyAmountLimitMessage(limit) : null;
 }
 
+/**
+ * B228: the totals grid's cheque and card account (MSG2_TOTAL[6,4], [7,4]) is only ever an AC_MAST code of the company:
+ * the cell takes the code of the AC_NAME typed, else of the help's pick (TR_SALE.cs:18618-18650), and the save stores
+ * it (:15259). A code that is no account is a row with no account picked, which the save refuses with the desktop's own
+ * texts (:15034-15045), before anything is written.
+ */
+export async function assertSettlementAccountsTx(
+  tx: any,
+  scope: Pick<Scope, 'tenantId' | 'coCode'>,
+  rows: ReadonlyArray<{ amount: unknown; acCode: unknown; message: string }>,
+): Promise<void> {
+  for (const row of rows) {
+    const acCode = text(row.acCode);
+    if (r2(num(row.amount)) === 0 || !acCode) continue;
+    const found: Row[] = await tx.$queryRawUnsafe(
+      `SELECT 1 AS hit FROM "AC_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND btrim("AC_CODE"::text)=$3 LIMIT 1`,
+      scope.tenantId,
+      scope.coCode,
+      acCode,
+    );
+    if (!found.length) throw new SaleValidationError(row.message);
+  }
+}
+
 /** The desktop editions that run the defaulter and limit checks (TR_SALE.cs:14920 `MsSoftType` A or E). */
 export const amountLimitEdition = (edition: EditionCode | undefined): boolean =>
   edition === 'A' || edition === 'E';
