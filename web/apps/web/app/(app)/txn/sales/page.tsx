@@ -777,7 +777,9 @@ export default function SalesEntryPage() {
 
   // N172 (G179): the voucher number box's F1, Up, Down and Enter (tVchNo_KeyDown, TR_SALE.cs:17068-17096).
   // B38: the book's next number in the Voucher No box of a new entry (TR_SALE.cs:14197-14208).
-  const nextNo = useNextVoucherNo('SL_DATA', coBook, !!loadedVchNo, result?.vchNo);
+  const readNext = useNextVoucherNo('SL_DATA', coBook, !!loadedVchNo, result?.vchNo);
+  // Right after a save the hook still holds the number that save took until it reads the book again.
+  const nextNo = readNext && !(result && Number(readNext) === Number(result.vchNo)) ? readNext : '';
   // B38: CLEAR_DATA writes that number INTO Voucher No (tVchNo.Text, TR_SALE.cs:14197-14208), on open and after every save,
   // New and Delete; a number the operator typed stays.
   const writtenNo = useRef('');
@@ -998,6 +1000,9 @@ export default function SalesEntryPage() {
       // B122, TR_SALE.cs:16263-16264: after the save CLEAR_DATA, then BtnPrint_Click. The form starts the next bill
       // (Voucher No shows the next number) and the saved bill's print shows in the page.
       newSale();
+      // The next number arrives when the book is read again (the effect above writes it into the empty box).
+      setVoucherLookup('');
+      writtenNo.current = '';
       setResult(saved);
       void printSaved(String(saved.vchNo).padStart(5, '0'));
     } catch (e) {
