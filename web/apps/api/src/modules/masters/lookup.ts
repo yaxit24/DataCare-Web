@@ -583,7 +583,8 @@ export async function lookup(
           s.table,
         )
       )[0].n > 0;
-    const byLocation = !!s.byLocation && !!text(options.lcCode);
+    // A per-location source always filters its location, as the desktop does; no location answers nothing.
+    const byLocation = !!s.byLocation;
     const coClause = hasCo
       ? `${q('CO_CODE')}=$3 AND ${byLocation ? `${q('LC_CODE')}=$4 AND ` : ''}`
       : '';

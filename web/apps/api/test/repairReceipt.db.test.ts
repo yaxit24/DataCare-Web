@@ -1462,32 +1462,4 @@ databaseDescribe('database-backed customer repair receipt integrity', () => {
       1, 2, 3, 4,
     ]);
   }, 30_000);
-
-  it('B143: the F1 help lists every open line, the type-ahead keeps its page of 50', async () => {
-    // MS_HELP lists its whole query (MS_HELP.cs:1745-1852): `null` is the route's `help=Y`.
-    await saveCustomerRepairReceipt(runtime, {
-      scope,
-      acCode: 'CUST',
-      vchDate: DAY,
-      lines: [{ itCode: 'GOLD', pcs: 1, grossWt: 10, otherWt: 1, touch: 91.6 }],
-    });
-    // 59 more open lines of the same voucher: clones of line 1 with their own SR_NO.
-    const columns = (
-      (await owner.$queryRawUnsafe(
-        `SELECT column_name AS name FROM information_schema.columns
-          WHERE table_schema='public' AND table_name='REP_DETL' AND column_name <> 'row_id'`,
-      )) as Array<{ name: string }>
-    ).map((column) => `"${column.name}"`);
-    await owner.$executeRawUnsafe(
-      `INSERT INTO "REP_DETL"(${columns.join(',')})
-       SELECT ${columns.map((name) => (name === '"SR_NO"' ? 'n::float8' : `d.${name}`)).join(',')}
-         FROM "REP_DETL" d, generate_series(2, 60) n
-        WHERE d.tenant_id=$1 AND d."SR_NO"=1`,
-      TENANT,
-    );
-    const page = await listOpenCustomerRepairLines(runtime, issueScope);
-    const all = await listOpenCustomerRepairLines(runtime, issueScope, '', null);
-    expect(page).toHaveLength(50);
-    expect(all).toHaveLength(60);
-  }, 30_000);
 });

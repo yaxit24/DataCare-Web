@@ -76,7 +76,7 @@ type ColumnKind =
 interface GridColumn {
   /** The desktop's original caption: the `COL_NAME` of the company column setup (TR_TAG_CAN.cs:2717) and the cell names. */
   label: string;
-  /** The header text: the company's own caption (`COL_NEW_NAME`, :2726) when it names one, else `label`. */
+  /** The header text: the company's own caption (`COL_NEW_NAME`, :2726) when the setup row exists, else `label`. */
   caption?: string;
   kind: ColumnKind;
   field?: keyof GridRow;
@@ -228,7 +228,7 @@ interface ColumnSetting {
 /**
  * U230: the grid the desktop draws. MSG_CLEAR builds every column and then, for each one, reads the company column setup
  * (`BOOK_NAME = 'TAG_CAN_DETL' AND COL_NAME = <caption>`): `YES_NO = 'N'` makes the width 0, so Enter never stops there,
- * and `COL_NEW_NAME` replaces the caption (TR_TAG_CAN.cs:2710-2728). A company with no row for a column shows it.
+ * and `COL_NEW_NAME` replaces the caption, an empty one blanking it as on the desktop (TR_TAG_CAN.cs:2710-2728). A company with no row for a column shows it.
  */
 export function applyColumnSettings(
   base: readonly GridColumn[],
@@ -238,8 +238,9 @@ export function applyColumnSettings(
   return base
     .filter((column) => byName.get(column.label)?.visible !== false)
     .map((column) => {
-      const caption = byName.get(column.label)?.newName.trim();
-      return caption ? { ...column, caption } : column;
+      // The desktop assigns COL_NEW_NAME whenever the setup row exists, an empty one included (:2726).
+      const setting = byName.get(column.label);
+      return setting ? { ...column, caption: setting.newName } : column;
     });
 }
 

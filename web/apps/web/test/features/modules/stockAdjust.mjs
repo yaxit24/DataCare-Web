@@ -1589,6 +1589,7 @@ export const stockAdjust = {
           ['Ght%', null, 'N'],
           ['GhtWt', null, 'N'],
           ['Mrp', 'Price', 'Y'],
+          ['West%', '', 'Y'],
         ]);
         let page;
         let voucherNo;
@@ -1601,6 +1602,8 @@ export const stockAdjust = {
             headers.includes('Price') && !headers.includes('Mrp'),
             'the caption is renamed',
           );
+          // An empty COL_NEW_NAME blanks the header, as the desktop assigns it whatever it holds (:2726).
+          assert.ok(!headers.includes('West%'), 'an empty new name blanks the caption');
           await cell(page, 'TagNo', 1).focus();
           await page.keyboard.press('Enter');
           await waitFocus(page, 'ItCode line 1');
