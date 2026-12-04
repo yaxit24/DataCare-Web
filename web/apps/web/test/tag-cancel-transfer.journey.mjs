@@ -180,6 +180,9 @@ async function openByHelp(page, voucherNo) {
   await box.focus();
   await box.press('F1');
   await page.getByRole('dialog', { name: 'Voucher help' }).waitFor();
+  await page
+    .locator(`[data-testid="tag-cancel-voucher-list"] tr[data-code="${voucherNo}"]`)
+    .waitFor();
   await page.keyboard.type(voucherNo);
   await page.keyboard.press('Enter');
   await text(page, 'tag-cancel-status', `Loaded voucher ${voucherNo}`);

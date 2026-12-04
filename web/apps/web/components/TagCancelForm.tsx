@@ -263,6 +263,15 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
   const settings = useMemo(() => tagCancelSettings(companyValues), [companyValues]);
   const [coBook, setCoBook] = useState('');
   const [listing, setListing] = useState<VoucherListing | null>(null);
+  // One array per listing: the help resets its search whenever its rows prop changes.
+  const voucherHelpRows = useMemo(
+    () =>
+      (listing?.vouchers ?? []).map((voucher) => ({
+        ...voucher,
+        vchDateText: formatDesktopDate(voucher.vchDate),
+      })),
+    [listing],
+  );
   const columns = useMemo(
     () =>
       applyColumnSettings(
@@ -621,6 +630,15 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
       const view = await refreshListing(coBook);
       clearScreen(view);
       setStatus(notice ?? `${verb} voucher ${saved}`);
+      // The Save button is at the foot of the page; the saved line and the print choice are at the top, so bring them
+      // into view once they are drawn (U229: seen at 1366x768).
+      setTimeout(
+        () =>
+          document
+            .querySelector(`[data-testid="${id('status')}"]`)
+            ?.scrollIntoView?.({ block: 'start' }),
+        0,
+      );
       // Tag Transfer has no bill (its menu prints nothing); the other two menus print TagCanBill.
       if (mode !== 'transfer') {
         if (printGate.canPrint) setPrintMenu(saved);
@@ -1095,10 +1113,7 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
             label="Voucher help"
             testId={id('voucher-list')}
             columns={VOUCHER_HELP_COLUMNS}
-            rows={listing.vouchers.map((voucher) => ({
-              ...voucher,
-              vchDateText: formatDesktopDate(voucher.vchDate),
-            }))}
+            rows={voucherHelpRows}
             rowKey={(row) => row.vchNo}
             onPick={(row) => {
               setShowList(false);

@@ -192,6 +192,10 @@ async function open(ctx, user) {
   const book = page.getByRole('combobox', { name: 'Configured book', exact: true });
   for (let i = 0; i < 50 && (await book.inputValue()) !== BOOK; i++) await page.waitForTimeout(100);
   assert.equal(await book.inputValue(), BOOK, 'the provisioned STOCK ADJUST book is selected');
+  // The book's voucher list (with the company column setup) answers once; the grid is final after it.
+  const vchNo = page.getByLabel('Vch No', { exact: true });
+  for (let i = 0; i < 100 && !(await vchNo.inputValue()); i++) await page.waitForTimeout(100);
+  assert.ok(await vchNo.inputValue(), 'the next voucher number is shown');
   return { page, requests: session.requests };
 }
 
@@ -270,6 +274,10 @@ async function reopen(page, voucherNo) {
   await box.focus();
   await box.press('F1');
   await page.getByRole('dialog', { name: 'Voucher help' }).waitFor();
+  // The list is read again after a save; the help shows the voucher once that answer is in.
+  await page
+    .locator(`[data-testid="stock-adjust-voucher-list"] tr[data-code="${voucherNo}"]`)
+    .waitFor();
   await Promise.all([
     page.waitForResponse((r) => new URL(r.url()).pathname === `${API}/${voucherNo}`),
     (async () => {
@@ -1631,6 +1639,7 @@ export const stockAdjust = {
             observation: 'Pcs 1, GrWt 0.500, Net 0.500 saved with the hidden columns skipped',
             expected: 'Size, Sign, Pcs, GrWt, LsWt, NetWt',
             database: { row },
+            downstream: { stock: await adjStock(ctx, voucherNo) },
           };
         } finally {
           await clearColumns(ctx);
@@ -1694,9 +1703,17 @@ export const stockAdjust = {
           assert.equal(await page.getByTestId('stock-adjust-save').innerText(), 'Save');
           await page.getByRole('dialog', { name: 'Print Menu' }).waitFor();
           assert.equal(await cell(page, 'TagNo', 1).inputValue(), '');
+          const rows = await adjRows(ctx, voucherNo);
+          const stock = await adjStock(ctx, voucherNo);
+          assert.ok(
+            rows.length > 0 && stock.length > 0,
+            'the saved voucher has its lines and stock rows',
+          );
           return {
             observation: `saved ${voucherNo}, cleared to ${nextNo}, print menu open`,
             expected: 'next number, empty grid, print choice',
+            database: { rows },
+            downstream: { stock },
           };
         } finally {
           await dropVoucher(page, API, voucherNo, BOOK);

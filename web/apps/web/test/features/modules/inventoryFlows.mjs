@@ -167,6 +167,9 @@ export async function deleteCancel(page, voucherNo) {
   await box.focus();
   await box.press('F1');
   await page.getByRole('dialog', { name: 'Voucher help' }).waitFor();
+  await page
+    .locator(`[data-testid="tag-cancel-voucher-list"] tr[data-code="${voucherNo}"]`)
+    .waitFor();
   await Promise.all([
     page.waitForResponse((r) => isApi(r, 'GET', (p) => p === `/api/stock/tag-cancel/${voucherNo}`)),
     (async () => {

@@ -417,6 +417,10 @@ async function reopen(page, voucherNo) {
   await box.focus();
   await box.press('F1');
   await page.getByRole('dialog', { name: 'Voucher help' }).waitFor();
+  // The list is read again after a save; the help shows the voucher once that answer is in.
+  await page
+    .locator(`[data-testid="tag-cancel-voucher-list"] tr[data-code="${voucherNo}"]`)
+    .waitFor();
   await Promise.all([
     page.waitForResponse((r) => new URL(r.url()).pathname === `/api/stock/tag-cancel/${voucherNo}`),
     (async () => {
@@ -1587,7 +1591,7 @@ export const tagCancel = {
 
     C(
       'u228.vch-no-enter-walk',
-      'T19',
+      'T01',
       'read-only',
       'U228, TR_TAG_CAN.cs:5667-5688, :4906-4910, :5707-5719: Enter on the new number goes quietly to Vch Date (no message, no request), Enter in the date goes to TagNo of row 1',
       async (ctx) => {
@@ -1604,7 +1608,11 @@ export const tagCancel = {
         await box.focus();
         await box.press('Enter');
         await page.waitForFunction(() => document.activeElement?.id === 'tag-cancel-vch-date');
-        assert.equal(await page.getByRole('alert').count(), 0, 'no red text');
+        assert.equal(
+          await page.getByRole('alert').filter({ hasText: /\S/ }).count(),
+          0,
+          'no red text',
+        );
         await page.getByLabel('Vch Date', { exact: true }).press('Enter');
         await waitFocusLabel(page, 'TagNo line 1');
         assert.deepEqual(lookups, [], 'no voucher request and no 400 for the new number');
@@ -1616,7 +1624,7 @@ export const tagCancel = {
     ),
     C(
       'u228.f1-help-down-enter',
-      'T19',
+      'T01',
       'mutation',
       'U228, BtnF1_Click (TR_TAG_CAN.cs:5475-5504): F1 opens the modal voucher help VchNo, VchDate, PartyName, VchDesc, User; Down, Enter loads the next voucher and puts the cursor on Vch Date',
       async (ctx) => {
@@ -1629,12 +1637,21 @@ export const tagCancel = {
           await box.press('F1');
           const help = page.getByRole('dialog', { name: 'Voucher help' });
           await help.waitFor();
+          // The list is read again after each save; wait until both vouchers are in the help.
+          await help.locator(`tr[data-code="${first.voucherNo}"]`).waitFor();
+          await help.locator(`tr[data-code="${second.voucherNo}"]`).waitFor();
           assert.deepEqual(
             (await help.locator('thead th').allInnerTexts()).map((t) => t.trim()),
             ['VchNo', 'VchDate', 'PartyName', 'VchDesc', 'User'],
           );
-          await page.keyboard.type(first.voucherNo);
-          await page.keyboard.press('ArrowDown');
+          // The help opens on its first row; Down walks to the saved vouchers (typing would filter the list under
+          // the company's HELP_SERCH 'S' mode, leaving no next row).
+          const codes = await help
+            .locator('tr[data-code]')
+            .evaluateAll((trs) => trs.map((tr) => tr.getAttribute('data-code')));
+          const at = codes.indexOf(first.voucherNo);
+          assert.ok(at >= 0 && codes[at + 1] === second.voucherNo, `help order ${codes.join(',')}`);
+          for (let n = 0; n <= at; n++) await page.keyboard.press('ArrowDown');
           await Promise.all([
             page.waitForResponse(
               (r) => new URL(r.url()).pathname === `/api/stock/tag-cancel/${second.voucherNo}`,
@@ -1647,8 +1664,10 @@ export const tagCancel = {
             .waitFor();
           await page.waitForFunction(() => document.activeElement?.id === 'tag-cancel-vch-date');
           return {
-            observation: `F1, ${first.voucherNo}, Down, Enter loaded ${second.voucherNo} with the keyboard`,
+            observation: `F1, Down to ${first.voucherNo} and once more, Enter loaded ${second.voucherNo} with the keyboard`,
             expected: 'the next voucher loaded, cursor on Vch Date',
+            database: { second: await cancelRows(ctx, second.voucherNo) },
+            downstream: { stock: await stockOut(ctx, second.voucherNo) },
           };
         } finally {
           await dropVoucher(page, '/api/stock/tag-cancel', second.voucherNo, BOOK);
@@ -1681,6 +1700,8 @@ export const tagCancel = {
         await saved.waitFor();
         await inView(saved);
         await page.getByRole('button', { name: 'Exit', exact: true }).click();
+        // Exit puts the cursor on Vch No; typing before it lands there would be cut short by that focus move.
+        await page.waitForFunction(() => document.activeElement?.id === 'tag-cancel-vch-no');
         await pickTag(page, 1, second.tag);
         const again = await save(page);
         assert.equal(again.status(), 201, await again.text());
@@ -1693,6 +1714,10 @@ export const tagCancel = {
             database: {
               first: await cancelRows(ctx, savedNo),
               second: await cancelRows(ctx, secondNo),
+            },
+            downstream: {
+              first: await stockOut(ctx, savedNo),
+              second: await stockOut(ctx, secondNo),
             },
           };
         } finally {
@@ -1713,7 +1738,7 @@ export const tagCancel = {
         const input = page.getByLabel('TagNo line 1', { exact: true });
         await input.fill('ZZZ999');
         await input.press('Enter');
-        const help = page.getByRole('dialog', { name: /^TagNo/ });
+        const help = page.getByRole('dialog', { name: 'TagNo help', exact: true });
         await help.waitFor();
         assert.equal(await page.getByText('not available for issue').count(), 0, 'no message');
         await page.keyboard.type(t.tag);
