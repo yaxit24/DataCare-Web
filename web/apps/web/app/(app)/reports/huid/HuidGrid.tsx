@@ -24,7 +24,15 @@ export function cellText(row: HuidRow, key: string): string {
       return String(value);
     }
   }
+  if (key === 'pcs') return pcsText(value);
   return String(value);
+}
+
+/** Pcs as the desktop grid shows it: the stored value with `{0}`, so `1.000` reads `1` and the three-tag
+ *  footer reads `3` (RP_HUID.cs:2068-2078 `Summary.Add(..., "Pcs", "{0}")`). Weights keep their scale (D19). */
+export function pcsText(value: unknown): string {
+  const t = String(value ?? '').trim();
+  return t.includes('.') ? t.replace(/\.?0+$/, '') || '0' : t;
 }
 
 export const HuidGrid = forwardRef<
@@ -117,9 +125,7 @@ export const HuidGrid = forwardRef<
                   }}
                 >
                   {HUID_TOTAL_KEYS.includes(column.key as (typeof HUID_TOTAL_KEYS)[number])
-                    ? String(
-                        (result.totals as unknown as Record<string, unknown>)[column.key] ?? '',
-                      )
+                    ? cellText(result.totals as unknown as HuidRow, column.key)
                     : ''}
                 </td>
               ))}

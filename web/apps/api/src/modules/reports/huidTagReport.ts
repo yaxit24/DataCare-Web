@@ -167,6 +167,18 @@ export function thousandthsText(value: number): string {
   return `${sign}${Math.floor(abs / 1000)}.${String(abs % 1000).padStart(3, '0')}`;
 }
 
+/**
+ * A piece count as the desktop grid shows it: the stored value with `{0}` and no weight scale, so `1.000`
+ * reads `1` and a footer of three tags reads `3` (RP_HUID.cs:2068-2078 `Summary.Add(..., "Pcs", "{0}")`;
+ * the printed TagHuIdRpt Pcs column is the same stored ITM_PCS, TagHuIdRpt.xml `@TagQty`). Trailing zeros of
+ * the database scale are dropped; a fractional piece count (not expected) keeps its digits.
+ */
+export function pcsText(value: unknown): string {
+  const t = String(value ?? '').trim();
+  if (!t) return '';
+  return t.includes('.') ? t.replace(/\.?0+$/, '') || '0' : t;
+}
+
 const text = (value: unknown): string | null => (value == null ? null : String(value));
 const weight = (value: unknown): string => (value == null ? '' : String(value));
 
