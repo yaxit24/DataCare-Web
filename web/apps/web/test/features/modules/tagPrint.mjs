@@ -1976,7 +1976,7 @@ export const tagPrint = {
       'output.layout-per-file',
       'T16',
       'output',
-      'The four files place different fields: QrPrint10 a QR picture and no barcode, BarPrint13 the L. line and no sub-report, labour, karigar or shop, BarPrint10 and GhatTagPrnt the sub-report and the *tag* barcode; all place G., N., group and tag, none the item code (G29, extraction_output/rpt_xml Detail sections)',
+      "The four files place different fields: QrPrint10 a QR picture and no barcode, BarPrint13 the L. line and no sub-report, labour or karigar, BarPrint10 and GhatTagPrnt the sub-report and the *tag* barcode; all place G., N., group, tag and the company's name (BarPrint13 in the slot of its Text1 literal, the client's own name, replaced by CO_NAME), none the item code (G29, extraction_output/rpt_xml Detail sections)",
       async (ctx) =>
         withCase(ctx, async () => {
           await putFiles(ctx, fourFiles('BarPrint10'));
@@ -1987,15 +1987,16 @@ export const tagPrint = {
           for (const file of LABEL_FILES) {
             htmls[file] = await sheetFor(page, file);
             const one = labelFor(labelParts(htmls[file]), 'TP0001');
-            // G29: BarPrint13's Detail section places no labour, karigar or shop object, and no file prints the
-            // item code (its object is 0 twips wide in all four files).
+            // G29: BarPrint13's Detail section places no labour or karigar object, and no file prints the item code
+            // (its object is 0 twips wide in all four files). Its Text1 slot holds one client's shop name in the
+            // .rpt; the web prints the company's own name there, so the shop name is on all four files.
             const placed =
               file === 'BarPrint13'
-                ? ['G.10.500', 'N.10.000', '>E1<', 'TP0001']
+                ? ['G.10.500', 'N.10.000', 'E2E SHOP', '>E1<', 'TP0001']
                 : ['G.10.500', 'N.10.000', 'MRP: 55000', 'KARI1', 'E2E SHOP', '>E1<', 'TP0001'];
             for (const t of placed) assert.ok(one.includes(t), `${file} ${t}`);
             if (file === 'BarPrint13')
-              for (const t of ['MRP: 55000', 'KARI1', 'E2E SHOP'])
+              for (const t of ['MRP: 55000', 'KARI1', 'SUVARN LAXMI JEW'])
                 assert.ok(!one.includes(t), `${file} places no ${t}`);
             assert.ok(!one.includes('TPG1'), `${file} prints no item code`);
           }
