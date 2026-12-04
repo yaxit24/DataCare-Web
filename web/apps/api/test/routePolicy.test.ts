@@ -225,9 +225,11 @@ describe('route policy registry', () => {
     // Time box and the book balance label (CLEAR_DATA, TR_CASH.cs:2605-2738; U202, U204): 885 + 2 = 887.
     // WP-T1 adds the entry helps of Purchase and Purchase Rtn (proposed employee TR_PURC.cs:12083 / TR_KR_ISU.cs:4580,
     // tax row by code TR_PURC.cs:15211, narration F1 TR_PURC.cs:14857): GET /purchase{s,-returns}/entry-helps: 889.
-    // WP-T2G (B211) adds the Sales Return tax help and new-voucher default GET /sales-returns/taxes: 890.
-    expect(routes).toHaveLength(890);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(890);
+    // WP-V3 adds Approval Isu/Rtn's F1 lists, the Isu No picker, issue import and tag scan, the Excel exports and
+    // the line picture (TR_APR_ISU.cs:6906, :7572, :7599, :4741, :8194, :7135): 889 + 9 = 898.
+    // WP-T2G (B211) adds the Sales Return tax help and new-voucher default GET /sales-returns/taxes: 899.
+    expect(routes).toHaveLength(899);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(899);
 
     const policies = routes.map((route) => ({
       ...route,
