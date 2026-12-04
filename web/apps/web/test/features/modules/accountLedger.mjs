@@ -40,6 +40,14 @@ import { screenCases } from './accountLedgerScreenCases.mjs';
  * sign split; :6989-7160 for running balances; :9877-10282 for FIFO ageing), seeded into AC_DATA/AC_MAST
  * directly because the report has no web writer.
  */
+/** The printed page of an In Out / Ac Purc print (the same query as its PDF, format=html). */
+async function printedHtml(page, pdfUrl) {
+  const url = new URL(pdfUrl);
+  url.searchParams.set('format', 'html');
+  const path = url.pathname + url.search;
+  return page.evaluate(async (p) => (await fetch(p, { credentials: 'include' })).text(), path);
+}
+
 export const accountLedger = {
   feature: 'account-ledger',
   title: 'Reports → Ledger Report (RP_LEDR)',
@@ -484,6 +492,25 @@ export const accountLedger = {
           assert.equal(data.body.title, 'Party Wise Sales Purchase Report As On 30/06/2024');
           assert.ok(data.body.parameters.includes('OpAmtBal = 100.00'));
           assert.ok(data.body.parameters.includes('ClAmtBal = 120.00'));
+          // the printed page: the Crystal sections, read back from the same print
+          const html = await printedHtml(page, res.url);
+          assert.match(html, /size:A4 landscape/);
+          for (const part of [
+            'data-half="Jma"',
+            'data-half="Udr"',
+            'data-row="opening"',
+            'data-section="closing"',
+          ])
+            assert.ok(html.includes(part), `printed page has ${part}`);
+          const text = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+          for (const caption of [
+            'Opening Balance',
+            'Closing Balance 120.00 Jama',
+            'Net Fine Balance',
+            'Jma Amt',
+            'Udr Amt',
+          ])
+            assert.ok(text.includes(caption), `printed page says ${caption}`);
           return {
             observation: 'In Out prints LedrInOut with OpAmtBal 100.00 / ClAmtBal 120.00',
             expected: { opAmtBal: 'OpAmtBal = 100.00' },
@@ -507,6 +534,11 @@ export const accountLedger = {
           const data = await printData(page, res.url);
           assert.equal(data.body.report, 'AcPurcRpt');
           assert.equal(data.body.title, 'Party Purchase Report From 01/04/2024 To 30/06/2024');
+          const html = await printedHtml(page, res.url);
+          assert.ok(html.includes('data-template="AcPurcRpt"'));
+          const text = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+          for (const caption of ['Vch No', 'Party_Name', 'BillAmt', 'Total :'])
+            assert.ok(text.includes(caption), `printed page says ${caption}`);
           return {
             observation: 'Ac Purc prints AcPurcRpt for the account and dates',
             expected: { title: data.body.title },

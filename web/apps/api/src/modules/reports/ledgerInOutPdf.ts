@@ -1,28 +1,7 @@
 import type { XlsxColumn, XlsxSheet } from './xlsx.js';
 import type { InOutResult } from './ledgerInOut.js';
 
-/**
- * PDF and Excel layout of the In Out / Ac Sale / Ac Purc prints. The PDF goes through the same server-built report
- * document as the other ledger prints (scalars as cards, every array as a table).
- */
-export function inOutPdfResult(r: InOutResult): Record<string, unknown> {
-  return {
-    report: r.report,
-    title: r.title,
-    account: r.account.acCode,
-    name: r.account.acName,
-    fromDate: r.period.fromDate,
-    toDate: r.period.toDate,
-    ...(r.opening ? { openingAmount: r.opening.amount, openingFine: r.opening.fine } : {}),
-    ...(r.closing ? { closingAmount: r.closing.amount, closingFine: r.closing.fine } : {}),
-    parameters: r.parameters.map((text) => ({ parameter: text })),
-    rows: r.rows,
-    ...(r.partyTotals.length ? { partyTotals: r.partyTotals } : {}),
-    ...(r.halves ? { inTotals: [r.halves.in], outTotals: [r.halves.out] } : {}),
-    totals: r.totals,
-  };
-}
-
+/** Excel layout of the In Out / Ac Sale / Ac Purc prints (the PDF is ledgerInOutPrint.ts). */
 const text = (header: string, key: string, width = 14): XlsxColumn => ({
   header,
   key,

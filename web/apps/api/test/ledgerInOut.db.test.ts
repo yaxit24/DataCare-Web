@@ -4,6 +4,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { hashPassword } from '../src/modules/auth/password.js';
+import { ledgerInOut } from '../src/modules/reports/ledgerInOut.js';
 import { seedCompany } from '../src/modules/ops/seedCompany.js';
 import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
 
@@ -15,8 +16,9 @@ import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
  *   opening 100.00; closing 100 - 40 + 60 + 25 = 145.00
  *   MAIN_STOCK '+' 05-20 gwt 10 nwt 9.5 net 500 | '-' 06-01 gwt 4 nwt 4 net 300 | '-' 2024-03-01 (outside the dates)
  *   plus '-' 06-02 book 018 gwt 7 net 777 and '+' 06-03 book 019 gwt 8 net 888 (skipped by the wholesale prints only)
- *   In Out rows: dr 40, cr 25, stock + 500 and 888, stock - 300 and 777
- *   In half 25+500+888=1413 (gwt 18, nwt 17.5), Out half 40+300+777=1117 (gwt 11)
+ *   arm 3: group 12 account Z703 debit 15 with LD Z700 -> printed as a credit; arm 6: its credit 11 -> printed as a debit
+ *   In Out rows: dr 40, cr 25, arm 3 cr 15, arm 6 dr 11, stock + 500 and 888, stock - 300 and 777
+ *   In half 25+15+500+888=1428 (gwt 18, nwt 17.5), Out half 40+11+300+777=1128 (gwt 11)
  */
 const tenantId = 'ledger-in-out-db';
 const PASSWORD = 'Ledger-In-Out!2026';
@@ -52,14 +54,21 @@ const TO = '2024-06-30';
       group,
     );
   let seq = 0;
-  const leg = (ac: string, ld: string, date: string, cr: number, dr: number, book = 'SL') => {
+  const leg = (
+    ac: string,
+    ld: string,
+    date: string,
+    cr: number,
+    dr: number,
+    o: { book?: string; lc?: string; dataType?: string } = {},
+  ) => {
     seq += 1;
     return exec(
       `INSERT INTO "AC_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","VCH_TYPE","VCH_DATE","LEDR_KEY","BOOK_NAME","AC_CODE","LD_CODE","CR_AMT","DR_AMT","ENTRY_TIME","DATA_TYPE")
-       VALUES($1,'01','01',$2,$3,$4,'SAL',$5::date,$6,'SALES',$7,$8,$9,$10,$5::timestamp,'A')`,
+       VALUES($1,'01',$11,$2,$3,$4,'SAL',$5::date,$6,'SALES',$7,$8,$9,$10,$5::timestamp,$12)`,
       tenantId,
       YEAR,
-      book,
+      o.book ?? 'SL',
       `0000${seq}`,
       date,
       `${tenantId}-K${seq}`,
@@ -67,6 +76,8 @@ const TO = '2024-06-30';
       ld,
       cr,
       dr,
+      o.lc ?? '01',
+      o.dataType ?? 'A',
     );
   };
   const stock = (
@@ -109,6 +120,15 @@ const TO = '2024-06-30';
     await leg('Z700', 'Z701', '2024-05-10', 0, 40);
     await leg('Z700', 'Z702', '2024-05-12', 60, 0);
     await leg('Z700', 'Z701', '2024-06-15', 25, 0);
+    // Arms 3 and 6: the party is the LD_CODE side of a group 12 account's legs (:9130, :9136)
+    await account('Z703', 'ZZ GROUP TWELVE', '12');
+    await leg('Z703', 'Z700', '2024-06-10', 0, 15);
+    await leg('Z703', 'Z700', '2024-06-11', 11, 0);
+    // Filters: Z710 has an A leg, a B leg and a leg of another location
+    await account('Z710', 'ZZ FILTER', '04');
+    await leg('Z710', 'Z701', '2024-06-10', 10, 0);
+    await leg('Z710', 'Z701', '2024-06-11', 20, 0, { dataType: 'B' });
+    await leg('Z710', 'Z701', '2024-06-12', 5, 0, { lc: '02' });
     await stock('+', '2024-05-20', 'PU', '00101', 10, 9.5, 500);
     await stock('-', '2024-06-01', 'SL', '00102', 4, 4, 300);
     await stock('-', '2024-03-01', 'SL', '00103', 99, 99, 9999);
@@ -135,15 +155,17 @@ const TO = '2024-06-30';
       net: number,
       lbr: number,
       oth: number,
+      party = 'Z700',
     ) => {
       await exec(
-        `INSERT INTO "PR_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","VCH_DATE","AC_CODE","NET_AMT","TOT_AMT") VALUES($1,'01','01',$2,$3,$4,$5::date,'Z700',$6,$6)`,
+        `INSERT INTO "PR_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","VCH_DATE","AC_CODE","NET_AMT","TOT_AMT") VALUES($1,'01','01',$2,$3,$4,$5::date,$7,$6,$6)`,
         tenantId,
         YEAR,
         book,
         vch,
         date,
         net,
+        party,
       );
       await exec(
         `INSERT INTO "PR_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","VCH_DATE","VCH_TYPE","IT_CODE","ITM_PCS","ITM_GWT","ITM_NWT","ITM_FINE","LBR_AMT","OTH_AMT","NET_AMT") VALUES($1,'01','01',$2,$3,$4,1,$5::date,'PUR','GRNG',2,10,9,8,$6,$7,$8)`,
@@ -157,8 +179,17 @@ const TO = '2024-06-30';
         net,
       );
     };
+    await exec(
+      `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","MAIN_BOOK","BOOK_INOUT","DATA_TYPE") VALUES($1,'01','01','993','ZZ BLANK FLAG','ZZ BLANK FLAG','','A')`,
+      tenantId,
+    );
     await purchase('991', '00201', '2024-05-05', 200, 5, 3);
     await purchase('992', '00202', '2024-05-06', 50, 1, 1);
+    // a book whose In/Out flag is blank counts as 0 in every signed sum (rpt_xml/AcPurcRpt.xml @NetAmt)
+    await purchase('993', '00203', '2024-05-07', 30, 2, 2);
+    // another party, printed only when the account box is blank
+    await account('Z711', 'ZZ OTHER PARTY', '04');
+    await purchase('991', '00204', '2024-05-08', 40, 0, 0, 'Z711');
     await exec(
       `INSERT INTO "LOGIN_MAST"(tenant_id,"CO_CODE","LOGIN_NAME","LOGIN_PWD","LOGIN_CATG","USER_UPDATE","USER_DELETE","USER_PRINT","PASSWORD_RESET_REQUIRED")
        VALUES($1,'01',$2,$3,'USER','N','N','Y','N')`,
@@ -210,11 +241,11 @@ const TO = '2024-06-30';
     expect(b.parameters).toContain('OpAmtBal = 100.00');
     expect(b.parameters).toContain('ClAmtBal = 145.00');
     // the 018 and 019 books are only skipped by the wholesale prints: retail In Out keeps all six
-    expect(b.rows).toHaveLength(6);
+    expect(b.rows).toHaveLength(8);
     expect(b.rows.map((r: any) => r.vchNo)).not.toContain('00103');
     expect(b.rows.every((r: any) => r.ldCode !== 'Z702')).toBe(true);
-    expect(b.halves.in).toMatchObject({ grossWt: 18, netWt: 17.5, amount: 1413 });
-    expect(b.halves.out).toMatchObject({ grossWt: 11, netWt: 11, amount: 1117 });
+    expect(b.halves.in).toMatchObject({ grossWt: 18, netWt: 17.5, amount: 1428 });
+    expect(b.halves.out).toMatchObject({ grossWt: 11, netWt: 11, amount: 1128 });
   });
 
   it("In Out (wholesale, AcSaleWhRpt): the account's sale stock outside book 018", async () => {
@@ -240,7 +271,8 @@ const TO = '2024-06-30';
     await setWork('R');
     const b = (await get(`/reports/account-ledger/ac-purc?${q}`)).json();
     expect(b.report).toBe('AcPurcRpt');
-    expect(b.rows).toHaveLength(2);
+    // the blank-flag voucher (00203, net 30) is listed but counts 0 in every signed sum
+    expect(b.rows).toHaveLength(3);
     // pcs 2-2, gr 10-10, net 9-9, fine 8-8, lbr/oth (5+3)-(1+1)=6, amount 200-50=150
     expect(b.totals).toMatchObject({
       pcs: 0,
@@ -262,13 +294,111 @@ const TO = '2024-06-30';
     }
   });
 
-  it('refuses an unknown account and a missing account code', async () => {
+  it('refuses an unknown account and a missing account code for In Out', async () => {
     expect(
       (await get(`/reports/account-ledger/in-out?acCode=NOPE&fromDate=${FROM}&toDate=${TO}`))
         .statusCode,
     ).toBe(404);
     expect(
-      (await get(`/reports/account-ledger/ac-purc?fromDate=${FROM}&toDate=${TO}`)).statusCode,
+      (await get(`/reports/account-ledger/in-out?fromDate=${FROM}&toDate=${TO}`)).statusCode,
     ).toBe(400);
+  });
+
+  it('Ac Purc with a blank account prints every party (RP_LEDR.cs:10527)', async () => {
+    await setWork('R');
+    const b = (await get(`/reports/account-ledger/ac-purc?fromDate=${FROM}&toDate=${TO}`)).json();
+    expect(b.rows.map((r: any) => r.acCode).sort()).toEqual(['Z700', 'Z700', 'Z700', 'Z711']);
+    expect(b.partyTotals.map((p: any) => [p.acCode, p.amount])).toEqual([
+      ['Z700', 150],
+      ['Z711', 40],
+    ]);
+    expect(b.totals.amount).toBe(190);
+  });
+
+  it('filters: data type A / B and the session location (RP_LEDR.cs:9187-9201)', async () => {
+    await setWork('R');
+    // The HTTP route takes the data type from the session (MsDataType), so the filter is read at the function.
+    const scope = { tenantId, coCode: '01', lcCode: '01', coYear: YEAR };
+    const run = (dataType: string) =>
+      ledgerInOut(runtime, scope, 'in-out', {
+        acCode: 'Z710',
+        fromDate: FROM,
+        toDate: TO,
+        dataType,
+        hz: false,
+      });
+    const credits = (r: Awaited<ReturnType<typeof run>>) => r.rows.map((x) => x.crAmt);
+    // Z710: A 10 + B 20 in the session location; the leg of location 02 is never printed
+    const all = await run('C');
+    expect(credits(all).sort((x, y) => x - y)).toEqual([10, 20]);
+    expect(all.closing?.amount).toBe(30);
+    const a = await run('A');
+    expect(credits(a)).toEqual([10]);
+    expect(a.closing?.amount).toBe(10);
+    const b = await run('B');
+    expect(credits(b)).toEqual([20]);
+    expect(b.closing?.amount).toBe(20);
+    expect(b.parameters).toContain("DataType = 'B'");
+  });
+
+  const printHtml = async (path: string, extra = ''): Promise<string> => {
+    const res = await get(`/reports/account-ledger/${path}/export.pdf?${q}&format=html${extra}`);
+    expect(res.statusCode, res.body.slice(0, 300)).toBe(200);
+    return res.body;
+  };
+  const text = (html: string): string => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+
+  it('LedrInOut page: landscape, Jma and Udr halves, opening and closing balances, Net Fine Balance', async () => {
+    await setWork('R');
+    const html = await printHtml('in-out');
+    expect(html).toContain('size:A4 landscape');
+    expect(html).toContain('data-template="LedrInOut"');
+    expect(html).toContain('data-half="Jma"');
+    expect(html).toContain('data-half="Udr"');
+    expect(html).toContain('Jma Amt');
+    expect(html).toContain('Udr Amt');
+    expect(text(html)).toContain('Opening Balance');
+    // opening 100.00 is a credit balance: it prints in the Jma half
+    expect(html).toMatch(/data-row="opening"[^>]*>(?:(?!<\/tr>).)*100\.00/s);
+    // closing 145.00 Jama, Net Fine Balance 0.000 Udhar
+    expect(text(html)).toContain('Closing Balance 145.00 Jama');
+    expect(text(html)).toContain('Net Fine Balance 0.000 Udhar');
+    // half totals: Jma 25+15+500+888 = 1428.00 plus the opening 100.00; Udr 40+11+300+777 = 1128.00
+    expect(html).toMatch(/data-row="half-total"(?:(?!<\/tr>).)*1528\.00/s);
+    expect(html).toMatch(/data-row="half-total"(?:(?!<\/tr>).)*1128\.00/s);
+    // the item group header prints for the stock rows, the ledger line for the cash-less legs
+    expect(html).toContain('data-row="item"');
+    expect(html).toContain('data-row="ledger"');
+    expect(html).toContain('ZZ COUNTER');
+  });
+
+  it('AcSaleWhRpt page: party group, voucher group, Party Total and Total', async () => {
+    await setWork('W');
+    const html = await printHtml('in-out');
+    expect(html).toContain('data-template="AcSaleWhRpt"');
+    const t = text(html);
+    expect(t).toContain('Party_Name');
+    expect(t).toContain('ZZ PARTY');
+    expect(t).toContain('Party Total :');
+    expect(t).toContain('Total :');
+    expect(html).toMatch(/data-row="party-total"(?:(?!<\/tr>).)*300\.00/s);
+  });
+
+  it('AcPurcRpt page: In / Out captions, voucher bill total, signed Total lines', async () => {
+    await setWork('R');
+    const html = await printHtml('ac-purc');
+    expect(html).toContain('data-template="AcPurcRpt"');
+    const t = text(html);
+    expect(t).toContain('Purchase / Recept');
+    expect(t).toContain('Purchase Return / Issue');
+    // the voucher footer carries PR_DATA.TOT_AMT: 200.00 for the In voucher, -50.00 for the Out voucher
+    expect(html).toMatch(/data-row="voucher-total"(?:(?!<\/tr>).)*200\.00/s);
+    expect(html).toMatch(/data-row="voucher-total"(?:(?!<\/tr>).)*-50\.00/s);
+    expect(html).toMatch(
+      /data-row="in-out-total"(?:(?!<\/tr>).)*Purchase Return \/ Issue Total :(?:(?!<\/tr>).)*-50\.00/s,
+    );
+    expect(html).toMatch(
+      /data-row="party-total"(?:(?!<\/tr>).)*Party Total :(?:(?!<\/tr>).)*150\.00/s,
+    );
   });
 });

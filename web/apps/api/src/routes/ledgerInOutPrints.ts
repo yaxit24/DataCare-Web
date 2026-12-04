@@ -5,7 +5,9 @@ import {
 } from '../modules/reports/accountLedgerShared.js';
 import { parseFinePrintQuery } from '../modules/reports/ledgerFinePrints.js';
 import { ledgerInOut, type InOutKind } from '../modules/reports/ledgerInOut.js';
-import { inOutPdfResult, inOutSheet } from '../modules/reports/ledgerInOutPdf.js';
+import { inOutSheet } from '../modules/reports/ledgerInOutPdf.js';
+import { inOutPrintHtml } from '../modules/reports/ledgerInOutPrint.js';
+import { PlaywrightPdfRenderer, pdfRenderFailure, renderToPdf } from '../modules/reports/render.js';
 import { renderXlsx } from '../modules/reports/xlsx.js';
 import type { AccountLedgerRouteHelpers } from './accountLedger.js';
 
@@ -20,13 +22,19 @@ export function registerLedgerInOutRoutes(
   app: FastifyInstance,
   h: AccountLedgerRouteHelpers,
 ): void {
-  const { prisma, auth, readScope, sendReportPdf } = h;
+  const { prisma, auth, readScope, pdfRenderer } = h;
+  // Ac Purc adds PR_DATA.AC_CODE only when the account box is not empty (RP_LEDR.cs:10527): a blank one prints every party.
+  const parseQuery = (kind: InOutKind, q: Record<string, unknown>) => {
+    const blank = kind === 'ac-purc' && String(q.acCode ?? '').trim() === '';
+    const parsed = parseFinePrintQuery('jama-udhar', blank ? { ...q, acCode: '*' } : q);
+    return blank ? { ...parsed, acCode: '' } : parsed;
+  };
   const resolve = (kind: InOutKind, req: FastifyRequest) =>
     ledgerInOut(
       prisma,
       readScope(req),
       kind,
-      parseFinePrintQuery('jama-udhar', (req.query ?? {}) as Record<string, unknown>),
+      parseQuery(kind, (req.query ?? {}) as Record<string, unknown>),
     );
   const fail = (reply: FastifyReply, error: unknown): boolean => {
     if (error instanceof AccountLedgerValidationError) {
@@ -58,15 +66,27 @@ export function registerLedgerInOutRoutes(
     };
   const data = (kind: InOutKind) => wrap(kind, (_req, reply, r) => reply.send(r));
   const pdf = (kind: InOutKind) =>
-    wrap(kind, (req, reply, r) =>
-      sendReportPdf(
-        req,
-        reply,
-        `account-ledger-${kind}`,
-        'Reports/Account Ledger',
-        inOutPdfResult(r),
-      ),
-    );
+    wrap(kind, async (req, reply, r) => {
+      // The page is the Crystal layout (ledgerInOutPrint.ts); format=html returns it unrendered.
+      const html = inOutPrintHtml(r);
+      if ((req.query as Record<string, unknown> | undefined)?.format === 'html')
+        return reply.type('text/html; charset=utf-8').send(html);
+      let pdf: Buffer;
+      try {
+        pdf = await renderToPdf(
+          html,
+          pdfRenderer ?? new PlaywrightPdfRenderer({ preferCSSPageSize: true }),
+        );
+      } catch (error) {
+        const failure = pdfRenderFailure(error);
+        if (failure.retryAfter) reply.header('Retry-After', String(failure.retryAfter));
+        return reply.code(failure.status).send(failure.body);
+      }
+      return reply
+        .header('content-type', 'application/pdf')
+        .header('content-disposition', `inline; filename="account-ledger-${kind}.pdf"`)
+        .send(pdf);
+    });
   const xlsx = (kind: InOutKind) =>
     wrap(kind, async (_req, reply, r) => {
       const out = await renderXlsx([inOutSheet(r)], `account-ledger-${kind}`);

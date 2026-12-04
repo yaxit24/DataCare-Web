@@ -1647,4 +1647,11 @@ for the same content in a web layout. What the web does and where it differs:
   (as for Tag Stock), so it is left off. Ac Purc has no print-right test on the desktop (`:10481`), so its exports
   need the view right only; In Out refuses with "You Have No Print Rights....." (`:9073`). `LedrInOutWh` and
   `AcPurcSummRpt` are not named by any RP_LEDR button, so no print reaches them.
+  The selections of these prints do not filter `CO_YEAR` (the desktop formulas do, `:9187`, `:10494`, `:10520`, one
+  database per year): the web keeps every year in one database and every ledger print reads across years, bounded by the
+  dates (WP-23), with the same carried-opening and party rules as the Ledger. An Ac Purc request with a blank account
+  prints every party, as the desktop does when the box is empty (`:10527`); the drill-down always sends an account. The
+  printed page follows the Crystal layouts (`ledgerInOutPrint.ts`: LedrInOut landscape with the Jma and Udr halves,
+  AcSaleWhRpt / AcPurcWhRpt party and voucher groups, AcPurcRpt party / In-Out / voucher groups) and is rendered with the
+  CSS page size so LedrInOut prints landscape; `format=html` on the export returns the page for the tests.
 

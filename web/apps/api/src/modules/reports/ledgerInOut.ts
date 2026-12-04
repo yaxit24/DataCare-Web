@@ -53,6 +53,8 @@ export interface InOutRow {
   entryType: string | null;
   /** Ac Purc retail: the book's In/Out flag, 'I' or 'O'. */
   inOut: string | null;
+  /** Ac Purc retail: PR_DATA.TOT_AMT of the voucher (the bill total of the layout's voucher footer). */
+  totAmt: number;
 }
 
 export interface InOutTotals {
@@ -67,6 +69,8 @@ export interface InOutTotals {
 
 export interface InOutResult {
   report: string;
+  /** The page header of every layout: CO_MAST name and the {@Co_Add1} line. */
+  company: { name: string; address: string };
   workType: 'R' | 'W';
   title: string;
   parameters: string[];
@@ -117,6 +121,7 @@ function mapRow(r: Record<string, unknown>): InOutRow {
     sign: txt(r.sign),
     entryType: txt(r.entry_type),
     inOut: txt(r.inout),
+    totAmt: dp(r.tot_amt, 2),
   };
 }
 
@@ -250,6 +255,7 @@ async function stockRows(
 
 /** Retail Ac Purc: PR_DATA with its PR_DETL lines and the book's In/Out flag (AcPurcRpt). */
 async function purchaseRows(tx: any, s: LedgerScope, q: FinePrintQuery): Promise<InOutRow[]> {
+  // The account box is optional here: a blank one prints every party (RP_LEDR.cs:10527).
   const params: unknown[] = [s.coCode, q.acCode];
   const where = outer(s, q, params, {
     date: 'h."VCH_DATE"',
@@ -259,7 +265,7 @@ async function purchaseRows(tx: any, s: LedgerScope, q: FinePrintQuery): Promise
   const raw: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
     `SELECT 0::int AS sec, coalesce(d."SR_NO",0) AS isr, h."CO_BOOK" AS co_book, h."VCH_NO" AS vch_no, d."VCH_TYPE" AS vch_type,
             c."BOOK_NAME" AS book_name, h."VCH_DATE" AS vch_date, h."AC_CODE" AS ac_code, d."IT_CODE" AS it_code,
-            b."IT_NAME" AS it_desc, d."ITM_PCS" AS pcs, d."ITM_GWT" AS gwt, d."ITM_NWT" AS nwt, d."ITM_TOUCH" AS touch,
+            b."IT_NAME" AS it_desc, h."TOT_AMT" AS tot_amt, d."ITM_PCS" AS pcs, d."ITM_GWT" AS gwt, d."ITM_NWT" AS nwt, d."ITM_TOUCH" AS touch,
             d."ITM_WEST_PRC" AS west, d."ITM_FINE" AS fine, d."ITM_RATE" AS rate, d."LBR_AMT" AS lbr_amt,
             d."OTH_AMT" AS oth_amt, d."NET_AMT" AS net_amt, c."BOOK_INOUT" AS inout, h."CO_YEAR" AS co_year
        FROM "PR_DATA" h
@@ -267,7 +273,7 @@ async function purchaseRows(tx: any, s: LedgerScope, q: FinePrintQuery): Promise
                        AND d."CO_BOOK"=h."CO_BOOK" AND d."VCH_NO"=h."VCH_NO"
        LEFT JOIN "ITEM_MAST" b ON b."CO_CODE"=d."CO_CODE" AND b."IT_CODE"=d."IT_CODE"
        LEFT JOIN "BOOK_DATA" c ON c."CO_CODE"=h."CO_CODE" AND c."LC_CODE"=h."LC_CODE" AND c."CO_BOOK"=h."CO_BOOK"
-      WHERE h."CO_CODE"=$1 AND h."AC_CODE"=$2 AND ${where}`,
+      WHERE h."CO_CODE"=$1 AND ($2::text='' OR h."AC_CODE"=$2) AND ${where}`,
     ...params,
   );
   return raw
@@ -304,6 +310,20 @@ async function ledgerRows(tx: any, s: LedgerScope, q: FinePrintQuery): Promise<I
     );
 }
 
+/** CO_MAST name and the {@Co_Add1} line: ADD1 + ' ' + ADD2 + ' ' + ADD3 + city + ' ' + pin (rpt_xml/LedrInOut.xml). */
+async function companyHeader(tx: any, s: LedgerScope): Promise<InOutResult['company']> {
+  const raw: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
+    `SELECT "CO_NAME" AS n, "CO_ADD1" AS a1, "CO_ADD2" AS a2, "CO_ADD3" AS a3, "CO_CITY" AS city, "CO_PIN" AS pin
+       FROM "CO_MAST" WHERE tenant_id=$1 AND "CO_CODE"::text=$2 LIMIT 1`,
+    s.tenantId,
+    String(s.coCode),
+  );
+  const r = raw[0] ?? {};
+  const t = (v: unknown): string => String(v ?? '').trim();
+  const address = [t(r.a1), t(r.a2), t(r.a3), t(r.city), t(r.pin)].filter(Boolean).join(' ');
+  return { name: t(r.n), address };
+}
+
 async function nameMap(tx: any, s: LedgerScope, codes: string[]): Promise<Map<string, string>> {
   const out = new Map<string, string>();
   if (codes.length === 0) return out;
@@ -326,7 +346,9 @@ export async function ledgerInOut(
 ): Promise<InOutResult> {
   const scope: LedgerScope = { ...s, lcCode: s.lcCode || q.location || undefined };
   return withTxBudget(prisma, s.tenantId, 'read', async (tx: any) => {
-    const acName = await loadAccountName(tx, scope, q.acCode);
+    // A blank account is allowed for Ac Purc only (RP_LEDR.cs:10527 adds PR_DATA.AC_CODE when the box is not empty).
+    const acName = q.acCode === '' ? null : await loadAccountName(tx, scope, q.acCode);
+    const company = await companyHeader(tx, scope);
     const wt = await workType(tx, scope);
     const range = `${dmy(q.fromDate)} To ${dmy(q.toDate)}`;
     let rows: InOutRow[];
@@ -378,9 +400,11 @@ export async function ledgerInOut(
       if (report === 'LedrInOut' && r.netWt === 0) r.itDesc = r.ldName ?? r.itDesc;
     }
     // AcPurcRpt signs: an Out book subtracts (@Pcs, @Grwt, @NetWt, @Finewt, @OtherTot, @NetAmt)
-    const k = (r: InOutRow): number => (report === 'AcPurcRpt' && r.inOut === 'O' ? -1 : 1);
+    const k = (r: InOutRow): number =>
+      report !== 'AcPurcRpt' ? 1 : r.inOut === 'I' ? 1 : r.inOut === 'O' ? -1 : 0;
     return {
       report,
+      company,
       workType: wt,
       title,
       parameters,
