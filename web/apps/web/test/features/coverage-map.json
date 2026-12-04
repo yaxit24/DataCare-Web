@@ -447,6 +447,7 @@
         "web/apps/api/src/routes/wholesaleSale.ts",
         "web/apps/api/src/routes/wholesaleSaleLinks.ts",
         "web/apps/api/src/modules/sales/wholesaleLinks.ts",
+        "web/apps/api/src/modules/sales/wholesaleEntryHelps.ts",
         "web/apps/api/src/modules/sales/wholesaleLineDefaults.ts",
         "web/apps/web/components/WholesaleLinks.tsx",
         "web/apps/web/components/WholesaleLinkHelp.tsx",

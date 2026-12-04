@@ -3,6 +3,7 @@ import { fiscalYearStart } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import { pick, value } from '../fixtures/pickers.mjs';
 import { partyCases } from './wholesaleSaleParty.mjs';
+import { headerCases } from './wholesaleSaleHeader.mjs';
 import { zoomCases } from './wholesaleSaleZoom.mjs';
 
 /**
@@ -925,6 +926,7 @@ export const wholesaleSale = {
     'web/apps/api/src/modules/sales/rateCut.ts',
     'web/apps/web/test/features/modules/wholesaleSale.mjs',
     'web/apps/web/test/features/modules/wholesaleSaleParty.mjs',
+    'web/apps/web/test/features/modules/wholesaleSaleHeader.mjs',
   ],
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: {
@@ -2797,6 +2799,7 @@ export const wholesaleSale = {
     ),
     ...linkCases,
     ...partyCases({ C, open, seedTag, sell, voucherOf, load, header }),
+    ...headerCases({ C, open, seedTag, sell, voucherOf }),
     ...zoomCases({ C, open, seedTag, sell, voucherOf, BOOK }),
   ],
 };
