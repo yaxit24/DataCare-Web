@@ -239,6 +239,10 @@ export const contraEntry = {
         const html = await response.text();
         assert.equal(response.status(), 200, html.slice(0, 200));
         assert.ok(html.includes('777'));
+        // B135: ContraBill's columns and footer (report-specs/ContraBill.spec.json).
+        for (const text of ['Party Name', 'Cr Amount', 'Dr Amount', 'Party signature.'])
+          assert.ok(html.includes(text), text);
+        assert.ok(!html.includes('Amount in words'), 'no amount in words');
         return {
           observation: `contra voucher ${html.length} bytes`,
           expected: 'a contra voucher',

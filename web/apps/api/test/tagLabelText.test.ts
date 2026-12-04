@@ -86,7 +86,8 @@ describe('tag label text rules (QrPrint10 / BarPrint10 / BarPrint13 / GhatTagPrn
     expect(tagLabelLines(tag({ tagNo: 'TP0001' })).barcodeText).toBe('*TP0001*');
     const html = renderTagLabels([tag({ tagNo: 'CHG00004' })], 0, 'BarPrint10');
     expect(html).toContain('<svg');
-    expect(html).toContain('<div class="bcnum">*CHG00004*</div>');
+    // G29: in the "Free 3 of 9 Extended" font the text is the bars; it stays in the markup, hidden on the label.
+    expect(html).toContain('<span class="bctext">*CHG00004*</span>');
   });
 
   it('less weight is gross minus net at three decimals (BarPrint13.xml:217)', () => {
@@ -140,9 +141,14 @@ describe('tag label text rules (QrPrint10 / BarPrint10 / BarPrint13 / GhatTagPrn
     const g = renderTagLabels([full], 0, 'GhatTagPrnt');
     expect(g).toContain('GLD1 / 1235');
     expect(g).toContain('*TP0001*');
+    // The shop name (CO_MAST.CO_NAME) is on all four files: BarPrint13 places it in the slot of its Text1 literal.
     for (const html of [q, b10, b13, g])
-      for (const t of ['G.10.500', 'N.10.000', 'MRP: 55000', 'KARI-1', 'E2E SHOP', 'E1', 'TP0001'])
+      for (const t of ['G.10.500', 'N.10.000', 'E2E SHOP', 'E1', 'TP0001'])
         expect(html).toContain(t);
+    // G29: BarPrint13 places no labour or karigar object (BarPrint13.xml Detail section).
+    for (const html of [q, b10, g])
+      for (const t of ['MRP: 55000', 'KARI-1']) expect(html).toContain(t);
+    for (const t of ['MRP: 55000', 'KARI-1']) expect(b13).not.toContain(t);
   });
   it('renders those lines in the label sheet', () => {
     const html = renderTagLabels([tag({ lbrRate: 600 })]);

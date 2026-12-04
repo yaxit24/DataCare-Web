@@ -114,7 +114,8 @@ const grid = (lines: any[], receivedLines: any[]): string => {
  * TOT_FINE_DR - (KSR_FINE_DR + DR_FINE), `@PurcAmt` is PR_NET_AMT - CR_AMT, `@SlAmt` is SL_NET_AMT - DR_AMT, `@CrTot`
  * is CR_AMT + PR_LBR_AMT, `@DrTot` is DR_AMT + SL_LBR_AMT and `@TotIsuFine` is TOT_FINE_DR - TOT_FINE_CR.
  *
- * Deliberate differences: `@InVoiceType` is the constant 'ESTIMATE' in this report and is printed as it is; the fine
+ * Deliberate differences: `@InVoiceType` is the report's constant 'ESTIMATE' unless the print passes the MS_PRINT copy's
+ * ORIGINAL, DUPLICATE or TRIPLICATE (TR_WH_SALE.cs:13824-13841, G14); the fine
  * kasar row prints the stored KSR_FINE_CR and KSR_FINE_DR; the report's `@AcMobile`
  * prints the empty mobile in its phone branch (a formula slip), the web prints the phone there. The item-detail rows
  * (SL_IDTL, WP-30) print under their line from the voucher's `details`.
@@ -126,6 +127,8 @@ export function wholesaleSaleBillHtml(
     company?: any;
     party?: any;
     copy?: string;
+    /** G14: the MS_PRINT copy's `InVoiceType` (ORIGINAL, DUPLICATE, TRIPLICATE; TR_WH_SALE.cs:13824-13841). */
+    invoiceType?: string;
     balances?: WholesaleBalances;
     bookName?: string;
   } = {},
@@ -221,7 +224,7 @@ export function wholesaleSaleBillHtml(
       { k: 'Vch Date', v: formatDesktopDate(voucher.vchDate) },
       { k: 'Vch No', v: String(voucher.voucherNo ?? '') },
       { k: 'Ref No', v: String(voucher.billNo ?? '') },
-      { k: 'Bill Type', v: 'ESTIMATE' },
+      { k: 'Bill Type', v: context.invoiceType || 'ESTIMATE' },
     ],
     body,
     footer: billFooter(context.company, 'Company'),

@@ -10,6 +10,13 @@ import {
   type WholesaleBillBand,
 } from '../modules/sales/wholesaleSaleBill.js';
 import { withTxBudget } from '../modules/shared/txBudget.js';
+import { setSalePrintDefault } from '../modules/sales/salePrintChoice.js';
+import { joinDocumentCopies } from '../modules/documents/documentCopies.js';
+import {
+  WH_INVOICE_TYPES,
+  chooseWholesaleTemplate,
+  wholesalePrintFiles,
+} from '../modules/sales/wholesalePrintChoice.js';
 import {
   registerWholesaleLinkRoutes,
   type WholesaleLinkRouteHelpers,
@@ -60,13 +67,31 @@ export function registerWholesaleSaleRoutes(
   app: FastifyInstance,
   helpers: WholesaleSaleRouteHelpers,
 ): void {
-  const { prisma, auth, guard, readScope, standardDocumentCopy } = helpers;
+  const { prisma, auth, guard, readScope, standardDocumentCopy, scopeOf, run, body } = helpers;
   registerWholesaleLinkRoutes(app, helpers);
+  // G14: the book's PRINT_MAST files with the default selected and DUP_PRINT (PrintVchSet, TR_WH_SALE.cs:11929-11990),
+  // and "Set" (BtnTagSet_Click, :17401-17410).
+  app.get('/wholesale-sales/print-files', auth, async (req, reply) => {
+    if (!guard(req, reply, 'view')) return;
+    return run(reply, 200, () => wholesalePrintFiles(prisma, scopeOf(req)));
+  });
+  app.post('/wholesale-sales/print-files/default', auth, async (req, reply) => {
+    if (!guard(req, reply, 'update')) return;
+    return run(reply, 200, () =>
+      setSalePrintDefault(prisma, scopeOf(req), String(body(req).file ?? '')),
+    );
+  });
   app.get('/wholesale-sales/:vchNo/print', auth, async (req, reply) => {
     if (!guard(req, reply, 'print')) return;
     const q = req.query as any;
-    const copy = standardDocumentCopy(q.copy, reply);
-    if (copy === null) return reply;
+    // The copy is checked as every voucher print does; the bill prints the Wh InVoiceType (TR_WH_SALE.cs:13824-13841).
+    // G14: `copies` (e.g. "OD") prints every ticked MS_PRINT copy in one document.
+    const copies = String(q.copies ?? q.copy ?? '')
+      .trim()
+      .toUpperCase()
+      .split('');
+    for (const copy of copies) if (standardDocumentCopy(copy, reply) === null) return reply;
+    const choice = chooseWholesaleTemplate(q.file);
     let voucherNo: string;
     try {
       voucherNo = formatVoucherNo((req.params as any).vchNo);
@@ -155,15 +180,24 @@ export function registerWholesaleSaleRoutes(
       return reply
         .code(404)
         .send({ error: 'wholesale-sale-not-found', message: `voucher not found: ${voucherNo}` });
-    return sendVoucherDocument(
-      reply,
-      wholesaleSaleBillHtml(voucher, context.band, {
+    reply.header(
+      'X-Print-Template',
+      `${choice.template}; file=${choice.file}${choice.isDefault ? '; default' : ''}`,
+    );
+    const band = context.band;
+    const bill = (invoiceType?: string) =>
+      wholesaleSaleBillHtml(voucher, band, {
         company: context.company,
         party: context.party,
-        copy: copy ?? undefined,
+        invoiceType,
         balances: context.balances,
         bookName: context.bookName,
-      }),
+      });
+    return sendVoucherDocument(
+      reply,
+      copies.length
+        ? joinDocumentCopies(copies.map((copy) => bill(WH_INVOICE_TYPES[copy])))
+        : bill(),
       { format: q.format, filename: `wholesale-sale-${voucherNo}` },
     );
   });

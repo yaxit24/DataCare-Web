@@ -18,6 +18,8 @@ import {
   voucherKeyWhere,
   type VoucherDocumentScope,
 } from '../documents/voucherDocument.js';
+import type { CashBankBillCtx } from '../documents/cashBankBill.js';
+import { salePartyBalancesTx } from '../sales/salePrintChoice.js';
 
 /** Receipt / Payment voucher documents. Both live in CASH_DATA, one row per grid line (TR_CASH.cs:3005-3069); a
  *  payment the web saved in PAY_DATA before that, and an Other Expenses voucher, keep their per-party
@@ -31,7 +33,14 @@ export async function financeVoucherData(
   prisma: any,
   kind: VoucherKind,
   scope: FinanceVoucherScope,
-): Promise<{ header: any; lines: any[]; company: any; party: any } | null> {
+): Promise<{
+  header: any;
+  lines: any[];
+  company: any;
+  party: any;
+  /** B134: the CASH_DATA rows, the book name, every row's AC_MAST and row 1's party balances (CashBankBill). */
+  cashBank?: CashBankBillCtx & { rows: any[] };
+} | null> {
   const s = requireVoucherDocumentScope(scope);
   return withTxBudget(prisma, s.tenantId, 'read', async (tx: any) => {
     const params = voucherKeyParams(s);
@@ -112,7 +121,31 @@ export async function financeVoucherData(
           }));
     const company = await documentCompanyTx(tx, s);
     const party = await documentPartyTx(tx, s, header.AC_CODE);
-    return { header, lines, company, party };
+    if (!fromCashData) return { header, lines, company, party };
+    const [book]: any[] = await tx.$queryRawUnsafe(
+      `SELECT coalesce("BOOK_NAME",'') AS name FROM "BOOK_DATA"
+        WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_BOOK"=$4 ORDER BY row_id LIMIT 1`,
+      s.tenantId,
+      s.coCode,
+      s.lcCode,
+      s.coBook,
+    );
+    const parties = new Map<string, any>();
+    for (const r of h) {
+      const code = String(r.AC_CODE ?? '').trim();
+      if (code && !parties.has(code)) parties.set(code, (await documentPartyTx(tx, s, code)) ?? {});
+    }
+    // OpAmt / ClAmt: row 1's party before and up to the voucher time (TR_CASH.cs:3099-3101, DC_Main.MsAcBal).
+    const first = h[0];
+    const at = first.VCH_TIME instanceof Date ? first.VCH_TIME : new Date(first.VCH_DATE);
+    const balances = await salePartyBalancesTx(tx, s as any, String(first.AC_CODE ?? ''), at);
+    return {
+      header,
+      lines,
+      company,
+      party,
+      cashBank: { rows: h, bookName: String(book?.name ?? '').trim(), parties, balances },
+    };
   });
 }
 
