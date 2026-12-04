@@ -1186,3 +1186,40 @@ The Hallmark Sale screen (`TR_SALE_HM`, D14) writes the same `SL_DATA` sale as t
 - **Credit notes and emptied grids.** A hallmark save always stores no credit note (`CRNT_ADJ_AMT = 0`,
   `TR_SALE_HM.cs:11091`), also for a Sales Invoice bill reopened here; an emptied UPI or order grid clears UPI_DATA,
   UPI_AMT, SL_ORD_ADJ and ADV_AMT, as the desktop's delete-and-rewrite does (`:11439-11493`, `:11544-11575`).
+
+## Approval Isu and Approval Rtn helps (WP-V3)
+
+- **Header (U06).** The desktop puts the book name in the form banner and keeps Vch No, Vch Date and time on one row,
+  with the location box and the hidden voucher number not shown (`TR_APR_ISU.cs:1877-1918`, `:2206`, `:2352-2358`).
+  The web shows the book chooser and the year in the title row, and Vch No, F1, Vch Date, time and day (and on Approval
+  Rtn the Isu No, Isu Year, Isu Book and F1) on one row. The Employee and Vch Desc boxes, which the desktop draws
+  beside the totals (`:2209-2248`), sit in the second header row next to the party.
+- **Lists (U15).** The voucher F1 (`BtnF1_Click`, `:6906-6933`), the Isu No F1 (`btnIsuNo_Click`, `:7572-7589`) and
+  the Tag No help (`:4756-4777`) open as a dialog over the form with the desktop's columns. Until the shared MS_HELP
+  dialog (X06, WP-X2) lands, these dialogs move with Up/Down and pick with Enter or a click; they do not filter by
+  typing.
+- **Pending-issue picker (G27), a deliberate web addition.** The desktop lists the issue, its party and `COUNT(*)` of
+  its lines still out (`TagQtyM`), with year and book. The web shows that count as **Balance** and, as plan row G27
+  asks, adds **Issued** (all lines of the issue) and **Adjusted** (lines returned or billed) beside it; the desktop shows
+  neither column. The words "Issued / Adjusted / Balance" are the desktop's
+  weight columns of the Consi Isu variant of the same form (`ItmNwtW`, `AdjWtW`, `BalWtW`, `:7543`); Approval Rtn
+  counts lines, not weights.
+- **Line source.** A return line keeps its own issue (IsuNo, Year, Book, SrNo) as the desktop grid does
+  (`:6174-6237`), so one return may close lines of several issues of the party (the Tag No scan, `:4749`). The header
+  Isu No is saved only when the operator chose one (`:6133`).
+- **Excel (G26).** `btnExel_Click` drives Excel on the PC with the on-screen grid (`:8194-8290`). The web sends the
+  grid on the screen, saved or not, and downloads an .xlsx with the same columns (0-34) under the same print right.
+  Lines without an item code are left out. Grid captions follow the form's defaults, not a company's COL_MAST changes.
+- **Picture (G25).** The approval books show the selected line's picture read only, saved or not: the design image when
+  the line has a design and a design image id other than 'N' (`:7033-7065`), otherwise the tag picture (`:7081-7167`).
+  Capture, select and delete (`BtnImgS`, `BtnImgC`, `BtnImgD`, `:7887-8030`) are shown only on the karigar-order books
+  (`:5649-5653`), which are not Lite menus, so the web approval screens do not offer them either. Pictures come from
+  the web's images (`ENTITY_IMAGE`: tag images, and Design Book images by `DESIGN_IMG_ID`), not from a local image
+  folder or `MsHttpPath`. The web's `DESIGN_IMG_ID` is nullable where the desktop column is `NOT NULL DEFAULT 'N'`
+  (`MS_UPDATE.cs`, `ALTER TABLE APR_DETL/BAR_DETL ADD DESIGN_IMG_ID`), so a blank id is read as 'N' and the tag picture
+  is shown.
+- **Isu No.** As on the desktop, Isu No, Isu Year and Isu Book are read-only (`:2296`, `:2305`, `:2314`): F1, or Enter
+  while they are empty, opens the Isu No list; a pick fills them and returns to Isu No, and Enter there loads the issue
+  (`:7582-7616`). An edit keeps the saved Isu No (`DISPLAY_DATA` `:5814`, Save `:6133`); a return whose lines were
+  scanned across the party's issues keeps a blank one. An issue of an APR ISU book that is no longer in use
+  (`CUR_USE = 'N'`) is still offered and accepted, as the desktop list and save do not check the book's state.

@@ -66,6 +66,7 @@ export interface ApprovalLine {
   karigarName: string;
   rateType: string;
   prCode: string;
+  isuNo: string;
   isuYrcd: string;
   isuDbcd: string;
   isuLcCode: string;
@@ -129,6 +130,7 @@ export const blankApprovalLine = (): ApprovalLine => ({
   karigarName: '',
   rateType: '',
   prCode: '',
+  isuNo: '',
   isuYrcd: '',
   isuDbcd: '',
   isuLcCode: '',
@@ -267,8 +269,11 @@ export function ApprovalGrid({
   extended,
   sub,
   disabled,
+  onScanTag,
 }: {
   kind: 'issue' | 'return';
+  /** Approval Rtn: Enter in Tag No looks the tag up among the party's open issue lines (TR_APR_ISU.cs:4741). */
+  onScanTag?: (row: number, tag: string) => void;
   lines: ApprovalLine[];
   setLines: React.Dispatch<React.SetStateAction<ApprovalLine[]>>;
   full: boolean;
@@ -437,7 +442,18 @@ export function ApprovalGrid({
                     ariaLabel={`TagNo line ${row + 1}`}
                   />
                 ) : (
-                  <input aria-label={`TagNo line ${row + 1}`} value={line.tagNo} readOnly />
+                  <input
+                    aria-label={`TagNo line ${row + 1}`}
+                    value={line.tagNo}
+                    readOnly={disabled || !onScanTag}
+                    onChange={(event) => set(row, 'tagNo', event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key !== 'Enter' || !onScanTag) return;
+                      event.preventDefault();
+                      event.stopPropagation();
+                      onScanTag(row, event.currentTarget.value);
+                    }}
+                  />
                 )}
               </td>
               {(['pcs', 'grossWt', 'netWt', 'touch'] as const).map((field) => (
