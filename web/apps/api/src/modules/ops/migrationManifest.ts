@@ -303,4 +303,9 @@ export const EXPECTED_MIGRATIONS: ReadonlyArray<{
     name: '20261202100000_masters_desktop_column_defaults',
     checksum: 'a0525b62755385bef843150277a17c6079876b9ddfb1811ee2799451e95d04df',
   },
+  {
+    // WP-T1 (B24, B101): the web purchase books PR, TPR and PRT take BOOK_TYPE 'T' (Ac_Tax.cs:111-132, :229-246).
+    name: '20261201140000_web_purchase_book_type',
+    checksum: '18cfa735b66412b4bb9addd438ac9c36640995d630f63ee74a5167e117fbd838',
+  },
 ];

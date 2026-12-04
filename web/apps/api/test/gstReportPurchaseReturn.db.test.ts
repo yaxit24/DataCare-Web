@@ -68,9 +68,11 @@ const DAY = `${startYear}-06-15`;
        VALUES ($1,'01','GOLD','Gold Ornament','G','G01','Y')`,
         tenantId,
       );
+      // The desktop's Debit Note book 348 is a tax-invoice book (MS_UPDATE.cs:28045 inserts it with BOOK_TYPE 'T'):
+      // Purc_Rtn_GST writes TAX_DATA only for 'T' (Ac_Tax.cs:229-246).
       await exec(
-        `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","BOOK_SNAME","MAIN_BOOK","BOOK_INOUT","CUR_USE","BOOK_TBL_NAME")
-       VALUES ($1,'01','01','348','Purchase Return 348','P348','PURC RETURN','O','Y','PR_DATA')`,
+        `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","BOOK_SNAME","MAIN_BOOK","BOOK_INOUT","CUR_USE","BOOK_TBL_NAME","BOOK_TYPE")
+       VALUES ($1,'01','01','348','Purchase Return 348','P348','PURC RETURN','O','Y','PR_DATA','T')`,
         tenantId,
       );
       await exec(

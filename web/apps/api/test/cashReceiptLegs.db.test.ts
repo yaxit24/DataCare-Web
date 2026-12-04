@@ -508,10 +508,11 @@ describe.runIf(RUN)('multi-line cash paths write a Rojmel row per line', () => {
     // non-zero amount + kasar: SR_NO = the grid's Sr column (:3027), AC_CODE/AC_NAME (:3032-3033), REC_AMT
     // (:3034), KASAR_AMT (:3036), IT_DESC from the Remark column (:3037). Cash_Ledr then keys each line's legs
     // STR(SR_NO)+code (Ac_Ledr.cs:567). TR_CASH writes no PAY_DETL. The web wrote one aggregate row carrying the
-    // first party and the summed amount, plus a PAY_DETL row per line.
+    // first party and the summed amount, plus a PAY_DETL row per line. The remarks are the capitals the form holds
+    // (TR_CASH_KeyPress, TR_CASH.cs:2862-2875; U211).
     const lines = [
-      { partyAc: PARTY, partyName: 'CASH PARTY', amount: 1250.5, kasar: 10.5, itDesc: 'first' },
-      { partyAc: PARTY, partyName: 'CASH PARTY', amount: 749.25, kasar: 0.25, itDesc: 'second' },
+      { partyAc: PARTY, partyName: 'CASH PARTY', amount: 1250.5, kasar: 10.5, itDesc: 'FIRST' },
+      { partyAc: PARTY, partyName: 'CASH PARTY', amount: 749.25, kasar: 0.25, itDesc: 'SECOND' },
     ];
     await exec(
       `INSERT INTO "BOOK_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","SR_NO","AC_CODE","BOOK_NAME","MAIN_BOOK","BOOK_INOUT")
@@ -603,9 +604,10 @@ describe.runIf(RUN)('multi-line cash paths write a Rojmel row per line', () => {
 });
 
 describe.runIf(RUN)('a multi-line receipt is read back as one voucher of N rows', () => {
+  // Remarks in the capitals the form holds (TR_CASH_KeyPress, TR_CASH.cs:2862-2875; U211).
   const lines = [
-    { partyAc: PARTY, partyName: 'CASH PARTY', amount: 1250.5, kasar: 10.5, itDesc: 'first' },
-    { partyAc: '000927', partyName: 'SECOND PARTY', amount: 749.25, kasar: 0.25, itDesc: 'second' },
+    { partyAc: PARTY, partyName: 'CASH PARTY', amount: 1250.5, kasar: 10.5, itDesc: 'FIRST' },
+    { partyAc: '000927', partyName: 'SECOND PARTY', amount: 749.25, kasar: 0.25, itDesc: 'SECOND' },
   ];
   beforeEach(async () => {
     await wipe();
@@ -658,8 +660,8 @@ describe.runIf(RUN)('a multi-line receipt is read back as one voucher of N rows'
     expect(doc!.header.REC_AMT).toBe(1999.75);
     expect(doc!.header.KASAR_AMT).toBe(10.75);
     expect(doc!.lines.map((l) => [l.AC_CODE, l.IT_REMARK, l.NET_AMT])).toEqual([
-      [PARTY, 'first', 1250.5],
-      ['000927', 'second', 749.25],
+      [PARTY, 'FIRST', 1250.5],
+      ['000927', 'SECOND', 749.25],
     ]);
     const html = financeVoucherHtml('receipt', doc!.header, doc!.lines, { party: doc!.party });
     expect(html).toContain('CASH PARTY, SECOND PARTY');

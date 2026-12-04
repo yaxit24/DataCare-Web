@@ -212,8 +212,7 @@ route('Sales/Sales Invoice', [
   'GET /sales/:vchNo',
   'GET /sales/:vchNo/print',
   'PUT /sales/:vchNo',
-  // WP-26 (D6): the sale book's PRINT_MAST file list and its "Set" default.
-  'GET /sales/print-files',
+  'GET /sales/print-files', // WP-26 (D6): the sale book's PRINT_MAST file list and its "Set" default
   'POST /sales/print-files/default',
   'DELETE /sales/:vchNo',
   'GET /sales/invoice',
@@ -223,6 +222,7 @@ route('Sales/Sales Invoice', [
   'POST /tour/:vchNo/bill',
   'GET /sales/urd-books', // Owner decision 2B: a T book's Old Gold / Silver URD book (TR_SALE.cs:18756-18842)
   'GET /sales/taxes', // B100: the bill tax help and a new bill's code (TR_SALE.cs:18668, :14168-14184)
+  'GET /sales/settlement-accounts', // B17: Hallmark Sale cheque/card/scheme account help (TR_SALE_HM.cs:13306)
 ]);
 route('Sales/Sales Quotation', [
   'POST /sales-quotations',
@@ -356,7 +356,6 @@ route('Sales/VP Parcel', [
   'PUT /sales/vp-parcel/:vchNo',
   'DELETE /sales/vp-parcel/:vchNo',
 ]);
-
 route('Purchase/Purchase Invoice', [
   'POST /purchases',
   'GET /purchases/:vchNo',
@@ -365,6 +364,7 @@ route('Purchase/Purchase Invoice', [
   'DELETE /purchases/:vchNo',
   'POST /purchases/:vchNo/delete-stray-link',
   'GET /purchases/invoice',
+  'GET /purchases/entry-helps',
 ]);
 route('Purchase/Consignment Purchase', [
   'GET /consignment-purchases/open-receipts',
@@ -406,6 +406,7 @@ route('Purchase/Purchase Return', [
   'PUT /purchase-returns/:vchNo',
   'DELETE /purchase-returns/:vchNo',
   'GET /purchase-returns/:vchNo/print',
+  'GET /purchase-returns/entry-helps',
 ]);
 route('Purchase/Fine Settlement', [
   'POST /fine-sale',
@@ -434,6 +435,7 @@ route('Transaction/Stock In', [
 route('Cash / Bank/Receipt', [
   'POST /receipts',
   'GET /receipts/list',
+  'GET /receipts/entry-state',
   'GET /receipts/:vchNo',
   'PUT /receipts/:vchNo',
   'DELETE /receipts/:vchNo',
@@ -451,6 +453,7 @@ route('Cash / Bank/Multi-Party Receipt', [
 route('Cash / Bank/Payment', [
   'POST /payments',
   'GET /payments/list',
+  'GET /payments/entry-state',
   'GET /payments/:vchNo',
   'PUT /payments/:vchNo',
   'DELETE /payments/:vchNo',

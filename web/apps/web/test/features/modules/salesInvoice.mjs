@@ -662,6 +662,57 @@ export const salesInvoice = {
     ),
 
     C(
+      'settlement.scheme-legs-and-outstanding',
+      'T03',
+      'mutation',
+      "TR_SALE.cs:19390 subtracts the Scheme row from Os; Sales_Ledr posts legs 19 (party Cr) / 20 (scheme account Dr) when SCHM_AMT <> 0 AND SCHM_AC <> '' (Ac_Ledr.cs:124-128)",
+      async (ctx) => {
+        const SCHEME = 'E2ESCH';
+        await ctx.owner.$executeRawUnsafe(
+          `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GR")
+           SELECT $1::text,'01','01',$2::text,'E2E GOLD SCHEME','04'
+            WHERE NOT EXISTS (SELECT 1 FROM "AC_MAST" WHERE tenant_id=$1::text AND "AC_CODE"=$2::text)`,
+          ctx.tenantId,
+          SCHEME,
+        );
+        const { page } = await ctx.session();
+        await openSales(page);
+        await pickParty(page, PARTIES.local.code);
+        await fillLine(page, 0, LINE_A);
+        await page.getByText('Desktop settlement and invoice fields', { exact: true }).click();
+        await field(page, 'Scheme A/c').fill(SCHEME);
+        await field(page, 'Scheme Amount').fill('5000');
+        const response = await save(page);
+        assert.equal(response.status(), 201, await response.text());
+        const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+        const [row] = await ctx.rows(
+          `SELECT "TOT_AMT"::float tot,"SCHM_AMT"::float schm,"BILL_OS"::float os FROM "SL_DATA"
+            WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        const legs = await ctx.rows(
+          `SELECT right("LEDR_KEY",2) k,"AC_CODE" ac,"LD_CODE" ld,"CR_AMT"::float cr,"DR_AMT"::float dr
+             FROM "AC_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2
+              AND (("AC_CODE"=$3 AND "LD_CODE"=$4) OR "AC_CODE"=$4) ORDER BY "LEDR_KEY"`,
+          vchNo,
+          PARTIES.local.code,
+          SCHEME,
+        );
+        // 65,517.27 − scheme 5,000 = 60,517.27 (no cash, so the party's cash limit is untouched)
+        assert.deepEqual(row, { tot: ONE_LINE.total, schm: 5000, os: 60517.27 });
+        assert.deepEqual(legs, [
+          { k: '19', ac: PARTIES.local.code, ld: SCHEME, cr: 5000, dr: 0 },
+          { k: '20', ac: SCHEME, ld: PARTIES.local.code, cr: 0, dr: 5000 },
+        ]);
+        return {
+          observation: `SL_DATA ${JSON.stringify(row)}; legs ${JSON.stringify(legs)}`,
+          expected: 'Os 60,517.27; legs 19 Cr / 20 Dr of 5,000',
+          database: { header: row, legs },
+          downstream: { outstanding: row.os },
+        };
+      },
+    ),
+    C(
       'lookup.code-enter-at-once',
       'T17',
       'read-only',

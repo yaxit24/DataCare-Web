@@ -501,10 +501,9 @@ export const tagOpening = {
         const { page } = await ctx.session();
         await openScreen(page);
         const item = page.getByLabel('Item code row 1', { exact: true });
-        // The list the box opens on focus is for the empty text, so Enter on the typed code resolves it with one more
-        // lookup (LookupPicker resolveEnter). That answer is held until the operator is typing in the gross cell.
+        // No list is open when the code is typed (U200), so Enter on it resolves the code with one lookup (LookupPicker
+        // resolveEnter). That answer is held until the operator is typing in the gross cell.
         await item.click();
-        await page.locator('[data-lookup-open="true"]').first().waitFor();
         let release;
         const gate = new Promise((resolve) => (release = resolve));
         const forCode = (url) =>

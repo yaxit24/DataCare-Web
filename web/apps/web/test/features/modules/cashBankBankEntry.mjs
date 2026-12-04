@@ -234,7 +234,7 @@ export const bankEntryCases = [
         await page.getByLabel('Cheque No', { exact: true }).fill('555111');
         await page.getByLabel('Amount', { exact: true }).fill('120');
         await page.getByLabel('Charges', { exact: true }).fill('3');
-        await page.getByLabel('Narration', { exact: true }).fill('first cheque');
+        await page.getByLabel('Narration', { exact: true }).fill('FIRST CHEQUE');
         const sideways = await page.evaluate(
           () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
         );
@@ -299,7 +299,7 @@ export const bankEntryCases = [
             cpn: 'E2E PAYEE ONE',
             bank: 'E2E BANK ONE',
             chg: 3,
-            remark: 'first cheque',
+            remark: 'FIRST CHEQUE',
           },
           { v: second, chq: '555112', cpn: PARTIES.local.name, bank: '', chg: 0, remark: '' },
         ]);

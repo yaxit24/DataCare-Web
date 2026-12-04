@@ -516,10 +516,9 @@ export const purchaseReturn = {
         await openReturn(page);
         await field(page, 'Orig Purchase Book').selectOption(PURCHASE_BOOK);
         await page.getByLabel('Original purchase voucher', { exact: true }).fill(purchase);
-        await page
-          .locator('.field', { has: page.getByLabel('Original purchase voucher', { exact: true }) })
-          .getByRole('button', { name: 'Import', exact: true })
-          .click();
+        // U105: Import is its own control beside the field (WP-T1); the import asks first (G100), and the
+        // harness answers the question Yes.
+        await page.getByRole('button', { name: 'Import', exact: true }).click();
         await page.waitForTimeout(1500);
         const supplier = await page.getByLabel('Supplier account', { exact: true }).inputValue();
         const item = await cell(page, 0, 1).inputValue();
@@ -1235,6 +1234,210 @@ export const purchaseReturn = {
           };
         } finally {
           await set(saved?.tax ?? null, saved?.lbr ?? null);
+        }
+      },
+    ),
+    // ── WP-T1 ───────────────────────────────────────────────────────────────────────────────────────────────────
+    C(
+      'wp-t1.import-confirm-1366',
+      'T16',
+      'output',
+      'U105 + G100: at 1366x768 the Import button takes the click (TR_KR_ISU.cs:4479-4484 keeps tConsiNo and btnConsiNo apart); the import takes the supplier and asks "All Item In This Voucher Import?" before it fills the grid (:6903-6910); the tax row stays the book\'s own',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        const purchase = await purchaseOne(page);
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await openReturn(page, { original: true });
+        await page.getByLabel('Original purchase voucher', { exact: true }).fill(purchase);
+        const button = page.getByRole('button', { name: 'Import', exact: true });
+        await button.scrollIntoViewIfNeeded();
+        const box = await button.boundingBox();
+        assert(box, 'the Import button is laid out');
+        const hit = await page.evaluate(
+          ({ x, y }) => document.elementFromPoint(x, y)?.textContent?.trim() ?? '',
+          { x: box.x + box.width / 2, y: box.y + box.height / 2 },
+        );
+        assert.equal(hit, 'Import', 'nothing is painted over the Import button');
+        const questions = [];
+        page.on('dialog', (dialog) => questions.push(dialog.message()));
+        await button.click();
+        await page.waitForFunction(
+          () => document.querySelector('table.grid tbody tr td:nth-child(5) input')?.value === '5',
+          null,
+          { timeout: 5000 },
+        );
+        const supplier = await page.getByLabel('Supplier account', { exact: true }).inputValue();
+        const tax = await field(page, 'Tax %').inputValue();
+        assert.deepEqual(questions, ['All Item In This Voucher Import?']);
+        assert.deepEqual([supplier, tax], [PARTIES.local.code, '3']);
+        await ctx.shot(page, 'import-1366');
+        return {
+          observation: `Import hit-test "${hit}", question ${JSON.stringify(questions)}, supplier ${supplier}, tax ${tax}`,
+          expected: { hit: 'Import', question: 'All Item In This Voucher Import?', tax: '3' },
+          output: { hit, questions, supplier, tax },
+        };
+      },
+    ),
+
+    C(
+      'wp-t1.non-tax-book',
+      'T05',
+      'mutation',
+      'B101: on a PURC RETURN book that is not a tax invoice the screen proposes no tax (TR_KR_ISU.cs:4563-4577) and the save writes no GST-register row (Purc_Rtn_GST, Ac_Tax.cs:229-246): line W 6,200, tax 0, total 6,200',
+      async (ctx) => {
+        const NT = 'PRN';
+        await ctx.owner.$executeRawUnsafe(
+          `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","BOOK_SNAME","MAIN_BOOK",
+             "BOOK_INOUT","CUR_USE","BOOK_TBL_NAME","BOOK_TYPE")
+           SELECT tenant_id,"CO_CODE","LC_CODE",'${NT}','Estimate Return','PRN',"MAIN_BOOK","BOOK_INOUT",'Y',
+                  "BOOK_TBL_NAME",NULL
+             FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "CO_BOOK"='${BOOK}'
+              AND NOT EXISTS (SELECT 1 FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${NT}')`,
+          ctx.tenantId,
+        );
+        await ctx.owner.$executeRawUnsafe(
+          `INSERT INTO "BOOK_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","SR_NO","AC_CODE","MAIN_BOOK","BOOK_INOUT")
+           SELECT tenant_id,"CO_CODE","LC_CODE",'${NT}',"SR_NO","AC_CODE","MAIN_BOOK","BOOK_INOUT"
+             FROM "BOOK_DETL" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "CO_BOOK"='${BOOK}'
+              AND NOT EXISTS (SELECT 1 FROM "BOOK_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='${NT}')`,
+          ctx.tenantId,
+        );
+        try {
+          const { page } = await ctx.session();
+          const book = await openReturn(page);
+          await book.selectOption(NT);
+          for (let i = 0; i < 20 && (await field(page, 'Tax %').inputValue()) !== '0'; i++)
+            await page.waitForTimeout(100);
+          const proposed = await field(page, 'Tax %').inputValue();
+          assert.equal(proposed, '0', 'no tax is proposed on a non-tax book');
+          await pickSupplier(page, PARTIES.local.code);
+          await fillLine(page, 0, LINE_W);
+          const response = await save(page);
+          assert.equal(response.status(), 201, await response.text());
+          const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+          const [h] = await ctx.rows(
+            `SELECT "TAX_AMT"::float tax,"TOT_AMT"::float tot FROM "PR_DATA"
+              WHERE tenant_id=$1 AND "CO_BOOK"='${NT}' AND "VCH_NO"=$2`,
+            vchNo,
+          );
+          const tax = await ctx.rows(
+            `SELECT count(*)::int n FROM "TAX_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${NT}' AND "VCH_NO"=$2`,
+            vchNo,
+          );
+          assert.deepEqual([h, tax[0].n], [{ tax: 0, tot: EXPECT_W.net }, 0]);
+          return {
+            observation: `book ${NT}: proposed tax ${proposed}, voucher ${vchNo} total ${h.tot}, TAX_DATA rows ${tax[0].n}`,
+            expected: { proposedTax: '0', tax: 0, total: EXPECT_W.net, taxRows: 0 },
+            database: { header: h, taxRows: tax[0].n },
+            downstream: { gstRegister: 0 },
+          };
+        } finally {
+          for (const table of [
+            'AC_DATA',
+            'ROJ_MEL_DATA',
+            'MAIN_STOCK',
+            'PR_DETL',
+            'PR_DATA',
+            'TEMP_BOOK_DATA',
+          ])
+            await ctx.owner.$executeRawUnsafe(
+              `DELETE FROM "${table}" WHERE tenant_id=$1 AND "CO_BOOK"='${NT}'`,
+              ctx.tenantId,
+            );
+          await ctx.owner.$executeRawUnsafe(
+            `DELETE FROM "BOOK_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='${NT}'`,
+            ctx.tenantId,
+          );
+          await ctx.owner.$executeRawUnsafe(
+            `DELETE FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${NT}'`,
+            ctx.tenantId,
+          );
+        }
+      },
+    ),
+
+    C(
+      'wp-t1.employee-narration-delete-text',
+      'T03',
+      'mutation',
+      'G05 + U14 + U13: with EMP_AS_USER Y the Employee box proposes the user\'s employee (TR_KR_ISU.cs:4580-4584); F1 on Narration lists earlier narrations (:6029-6060); the save stores EMP_CODE / VCH_DESC (:5112-5113); Delete asks "Are You Sure To Delete This Voucher now?" and reports "Delete Success." (:5371, :5388)',
+      async (ctx) => {
+        const set = (value) =>
+          ctx.owner.$executeRawUnsafe(
+            `UPDATE "CO_SET_NEW" SET "EMP_AS_USER"=$2 WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+            ctx.tenantId,
+            value,
+          );
+        const [prior] = await ctx.rows(
+          `SELECT "EMP_AS_USER" v FROM "CO_SET_NEW" WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+        );
+        await ctx.owner.$executeRawUnsafe(
+          `INSERT INTO "EMP_MAST"(tenant_id,"CO_CODE","EMP_CODE","EMP_NAME","USER_NAME")
+           SELECT $1::text,'01','T1E','WPT1 RETURN CLERK',$2::text
+            WHERE NOT EXISTS (SELECT 1 FROM "EMP_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "EMP_CODE"='T1E')`,
+          ctx.tenantId,
+          USERS.admin.user,
+        );
+        await set('Y');
+        try {
+          const first = await createReturn(ctx, (await ctx.session()).page);
+          await ctx.owner.$executeRawUnsafe(
+            `UPDATE "PR_DATA" SET "VCH_DESC"='RETURN SHORT WT' WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+            ctx.tenantId,
+            first,
+          );
+          const { page } = await ctx.session();
+          await openReturn(page);
+          const employee = page.getByLabel('Employee', { exact: true });
+          for (let i = 0; i < 30 && (await employee.inputValue()) !== 'T1E'; i++)
+            await page.waitForTimeout(100);
+          assert.equal(await employee.inputValue(), 'T1E', 'the user employee is proposed');
+          const narration = page.getByLabel('Narration', { exact: true });
+          await narration.focus();
+          await narration.press('F1');
+          const help = page.getByRole('dialog', { name: 'Narration help', exact: true });
+          await help.getByRole('button', { name: 'RETURN SHORT WT', exact: true }).click();
+          assert.equal(await narration.inputValue(), 'RETURN SHORT WT');
+          await pickSupplier(page, PARTIES.local.code);
+          await fillLine(page, 0, LINE_W);
+          const response = await save(page);
+          assert.equal(response.status(), 201, await response.text());
+          const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+          const [h] = await ctx.rows(
+            `SELECT btrim("EMP_CODE"::text) emp,"VCH_DESC"::text descr FROM "PR_DATA"
+              WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+            vchNo,
+          );
+          assert.deepEqual(h, { emp: 'T1E', descr: 'RETURN SHORT WT' });
+          const questions = [];
+          page.on('dialog', (dialog) => questions.push(dialog.message()));
+          await page
+            .locator('.panel', { has: page.getByLabel('Voucher No', { exact: true }) })
+            .getByRole('button', { name: 'Delete', exact: true })
+            .click();
+          await page
+            .getByTestId('purchase-return-delete-done')
+            .getByText('Delete Success.')
+            .waitFor();
+          assert.deepEqual(questions, ['Are You Sure To Delete This Voucher now?']);
+          assert.deepEqual(await header(ctx, vchNo), []);
+          return {
+            observation: `employee proposed T1E, narration picked by F1, saved ${JSON.stringify(h)}; delete asked ${JSON.stringify(questions)}`,
+            expected: {
+              employee: 'T1E',
+              narration: 'RETURN SHORT WT',
+              question: 'Are You Sure To Delete This Voucher now?',
+              done: 'Delete Success.',
+            },
+            database: { header: h },
+            downstream: { deleted: true },
+          };
+        } finally {
+          await set(prior?.v ?? null);
+          await ctx.owner.$executeRawUnsafe(
+            `DELETE FROM "EMP_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "EMP_CODE"='T1E'`,
+            ctx.tenantId,
+          );
         }
       },
     ),

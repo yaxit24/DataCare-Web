@@ -4,6 +4,7 @@ import {
   isCurrentAnswer,
   lookupEnterAction,
   lookupF1Opens,
+  resolvesTypedCode,
 } from '../lib/lookupEnter';
 
 /** G185: Enter in a lookup never picks from a list fetched for different text (TR_PURC.cs:14619-14628). */
@@ -132,5 +133,27 @@ describe('lookupEnterAction with an upper-casing box', () => {
     expect(lookupEnterAction({ open: true, rowCount: 2, rowsFor: 'gm', value: 'GM' })).toBe(
       'pick-highlighted',
     );
+  });
+});
+
+/**
+ * U200: the list no longer opens when a box takes the focus (the desktop shows nothing until F1 or an unknown code,
+ * MS_ITEM.cs:3081-3116), so a code typed and followed by Enter at once (a scanner, a quick typist) reaches Enter with no
+ * list open. Before, the list opened on focus was open by then and Enter looked the typed code up exactly (G185); the
+ * look-up must not depend on the list having arrived.
+ */
+describe('resolvesTypedCode', () => {
+  const closed = { open: false, resolveTypedCode: false, awaitingList: false };
+  it('a box that resolves typed codes (the voucher party boxes) always looks the typed code up', () => {
+    expect(resolvesTypedCode({ ...closed, resolveTypedCode: true })).toBe(true);
+  });
+  it('a box with its list open looks the typed code up when the list is not for that text', () => {
+    expect(resolvesTypedCode({ ...closed, open: true })).toBe(true);
+  });
+  it('a code typed before its list arrived is looked up too, in every box', () => {
+    expect(resolvesTypedCode({ ...closed, awaitingList: true })).toBe(true);
+  });
+  it('a closed box that was not typed in leaves Enter to the form', () => {
+    expect(resolvesTypedCode(closed)).toBe(false);
   });
 });

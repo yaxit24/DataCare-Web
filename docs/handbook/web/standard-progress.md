@@ -21,7 +21,7 @@ Order (D31, D32): every Lite menu works end to end like the desktop first, then 
 | Company | Books | `/masters/books` | PARTIAL | books | module green | — |
 | Company | User Create | `/admin/users` | PARTIAL | users-rights | module green | — |
 | Company | Data Refresh | `/utilities/data-refresh`, `/utilities/data-repair` | PARTIAL | data-refresh | module, 1 open | X27/P11-01 |
-| Company | Data Backup | `/backup` | CONTAINED | data-backup | module green | — |
+| Company | Data Backup | `/backup` | PARTIAL | data-backup | module green | — |
 | ExtraTran | Approval Isu | `/txn/tour` | PARTIAL | approval-issue | module green | — |
 | ExtraTran | Approval Rtn | `/txn/tour-return` | PARTIAL | approval-return | module green | — |
 | ExtraTran | Fine Jv Entry | `/txn/fine-jv` | PARTIAL | fine-jv | module green | — |
