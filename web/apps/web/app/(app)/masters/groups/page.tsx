@@ -532,6 +532,7 @@ export default function GroupMasterPage() {
               ))}
             </select>
             <div ref={tradeBox} style={{ marginLeft: 6 }}>
+              {/* tGTradTyp_KeyDown (MS_GROUP.cs:2271-2304): a trade type BAL_GR does not have, blank included, opens its help (B141). */}
               <LookupPicker
                 entity="trade-types"
                 searchPath="/masters/group-master/trade-types"
@@ -539,6 +540,7 @@ export default function GroupMasterPage() {
                 value={fields.tradeType}
                 placeholder=""
                 resolveTypedCode
+                required
                 onChange={(code) => set('tradeType', typed(code))}
                 onPick={(row) => set('tradeType', String(row.code))}
                 style={{ width: 60 }}
@@ -570,6 +572,7 @@ export default function GroupMasterPage() {
           <div className="row" style={{ alignItems: 'center', gap: 6, marginBottom: 6 }}>
             <label style={labelStyle}>Sales Ac</label>
             <div ref={saleBox} className="row" style={{ gap: 6, alignItems: 'center' }}>
+              {/* tSalesAc_KeyDown (MS_GROUP.cs:2195-2231): a code that is not a group-25 account, blank included, opens the help (B141). */}
               <LookupPicker
                 entity="accounts"
                 searchPath="/masters/group-master/accounts?kind=sale"
@@ -577,6 +580,7 @@ export default function GroupMasterPage() {
                 value={fields.saleAc}
                 placeholder=""
                 resolveTypedCode
+                required
                 onChange={(code) =>
                   setFields((f) => ({
                     ...f,
@@ -605,6 +609,7 @@ export default function GroupMasterPage() {
           <div className="row" style={{ alignItems: 'center', gap: 6, marginBottom: 6 }}>
             <label style={labelStyle}>Purchase Ac</label>
             <div ref={purcBox} className="row" style={{ gap: 6, alignItems: 'center' }}>
+              {/* tPurcAc_KeyDown (MS_GROUP.cs:2233-2269): a code that is not a group-30 account, blank included, opens the help (B141). */}
               <LookupPicker
                 entity="accounts"
                 searchPath="/masters/group-master/accounts?kind=purchase"
@@ -612,6 +617,7 @@ export default function GroupMasterPage() {
                 value={fields.purcAc}
                 placeholder=""
                 resolveTypedCode
+                required
                 onChange={(code) =>
                   setFields((f) => ({
                     ...f,

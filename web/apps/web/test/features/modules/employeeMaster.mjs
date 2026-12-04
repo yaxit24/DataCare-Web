@@ -1,5 +1,6 @@
 import { masterPrintDocumentCase } from './masterPrintDocument.mjs';
 import assert from 'node:assert/strict';
+import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { fiscalYearStart } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
 import { escLeavesWithNoFocus, SECOND_TENANT } from '../harness.mjs';
@@ -257,6 +258,10 @@ export const employeeMaster = {
       path: API,
       report: 'EmpMast',
       title: 'Employee Master',
+    }),
+    blankEnterHelpCase(C, {
+      source: 'MS_EMP.cs:1631',
+      boxes: [['/masters/employees', 'Account Code', 'label']],
     }),
     C(
       'entry.defaults',

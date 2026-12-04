@@ -275,6 +275,104 @@ const picker = (page) => page.getByTestId('stock-item-picker');
 
 export const inOutCases = [
   C(
+    'entry.item-picker-all-button',
+    'T01',
+    'read-only',
+    'RP_STOCK.cs:2182 {{btnAll.Text = "All";}} (x 53, left of Ok x 184 and Cancel x 317, :2177, :2229, :2203) and BtnAll_Click :6061-6071 {{...Rows[M].Cells["Ok"].Value = true;}}: All ticks every row, a second press leaves them ticked, and Ok then prints the ledger of every item (U235)',
+    async (ctx) =>
+      onData(ctx, async () => {
+        const { page, context } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await openScreen(page, { itemType: 'G' });
+        await button(page, 'InOut').click();
+        await picker(page).waitFor();
+        const codes = await picker(page)
+          .locator('tbody tr[data-it]')
+          .evaluateAll((rows) => rows.map((r) => r.getAttribute('data-it')));
+        assert.ok(codes.length >= 2, `the gold items are listed: ${codes}`);
+        const boxes = picker(page).locator('tbody input[type="checkbox"]');
+        assert.equal(await boxes.count(), codes.length);
+        assert.equal(await boxes.evaluateAll((all) => all.filter((b) => b.checked).length), 0);
+        // The buttons stand in the desktop's order, All, Ok, Cancel (:2177, :2229, :2203), inside 1366x768.
+        const names = ['All', 'Ok', 'Cancel'];
+        const xs = [];
+        for (const name of names) {
+          const box = await picker(page).getByRole('button', { name, exact: true }).boundingBox();
+          assert.ok(
+            box &&
+              box.x >= 0 &&
+              box.y >= 0 &&
+              box.x + box.width <= 1366 &&
+              box.y + box.height <= 768,
+            `${name} is inside 1366x768: ${JSON.stringify(box)}`,
+          );
+          xs.push(box.x);
+        }
+        assert.deepEqual(
+          xs,
+          [...xs].sort((a, b) => a - b),
+          `All, Ok, Cancel run left to right: ${xs}`,
+        );
+        // One tick by hand, then All: every box is ticked, and a second All changes nothing.
+        await boxes.first().check();
+        const allTicked = async () => boxes.evaluateAll((all) => all.every((b) => b.checked));
+        await picker(page).getByRole('button', { name: 'All', exact: true }).click();
+        assert.equal(await allTicked(), true, 'All ticks every row');
+        await picker(page).getByRole('button', { name: 'All', exact: true }).click();
+        assert.equal(
+          await allTicked(),
+          true,
+          'a second All leaves them ticked, as the desktop does',
+        );
+        // Ok prints the stock ledger of every ticked item.
+        const documentRequest = context.waitForEvent(
+          'request',
+          (r) => /item-ledger\.pdf/.test(r.url()),
+          { timeout: 15_000 },
+        );
+        const [popup] = await Promise.all([
+          page.waitForEvent('popup'),
+          picker(page).getByRole('button', { name: 'Ok', exact: true }).click(),
+        ]);
+        const url = new URL((await documentRequest).url());
+        assert.deepEqual(url.searchParams.get('items').split(','), codes, 'every item is sent');
+        const json = await (
+          await page.request.get(url.toString().replace('item-ledger.pdf', 'item-ledger'))
+        ).json();
+        // Items with no movement have no lines in the ledger, so the worked data set's two gold items stand for the rest.
+        const ledgerCodes = json.items.map((i) => i.code);
+        assert.ok(
+          ledgerCodes.includes(A.code) && ledgerCodes.includes(data.ITEMS.B.code),
+          `the ledger covers both worked gold items: ${ledgerCodes}`,
+        );
+        assert.ok(
+          ledgerCodes.every((c) => codes.includes(c)),
+          'and nothing outside the list',
+        );
+        await popup.close();
+        // Cancel forgets the ticks (btnItCancel_Click :5986-5995): the next InOut opens with nothing ticked.
+        await button(page, 'InOut').click();
+        await picker(page).waitFor();
+        await picker(page).getByRole('button', { name: 'All', exact: true }).click();
+        await picker(page).getByRole('button', { name: 'Cancel', exact: true }).click();
+        await picker(page).waitFor({ state: 'detached' });
+        await button(page, 'InOut').click();
+        await picker(page).waitFor();
+        assert.equal(
+          await picker(page)
+            .locator('tbody input[type="checkbox"]')
+            .evaluateAll((all) => all.filter((b) => b.checked).length),
+          0,
+          'Cancel cleared the ticks',
+        );
+        return {
+          observation: `All ticked ${codes.length} items (${codes.join(', ')}); Ok sent them all; Cancel cleared the ticks`,
+          expected: { items: codes.length, order: names },
+          database: { unchanged: true },
+        };
+      }),
+  ),
+  C(
     'invalid.item-picker-nothing-ticked',
     'T06',
     'refusal',

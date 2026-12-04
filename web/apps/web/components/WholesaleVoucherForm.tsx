@@ -1066,6 +1066,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
         <div className="row">
           <div className="field" style={{ flex: 2 }}>
             <label>Party</label>
+            {/* tAcCode_KeyDown (TR_WH_SALE.cs:14559-14719): a code AC_MAST does not have, blank included, opens the party help (B141). */}
             <LookupPicker
               id={id('party')}
               entity="accounts"
@@ -1074,6 +1075,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
               onPick={party.onPick}
               advanceOnPick={false}
               resolveTypedCode
+              required
               placeholder="search accounts… (F1)"
               ariaLabel="Party"
             />
@@ -1117,12 +1119,14 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
           ))}
           <div className="field">
             <label>Employee</label>
+            {/* tEmpCode_KeyDown (TR_WH_SALE.cs:14753-14788): a code EMP_MAST does not have, blank included, opens the employee help (B141). */}
             <LookupPicker
               entity="employees"
               value={h.empCode}
               onChange={(value) => setHeader('empCode', value)}
               placeholder="employee… (F1)"
               ariaLabel="Employee"
+              required
             />
           </div>
           <div className="field" style={{ flex: 2 }}>

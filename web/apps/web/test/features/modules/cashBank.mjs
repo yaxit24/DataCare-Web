@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { randomUUID } from 'node:crypto';
 import { FIXTURE_MANIFEST, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import {
@@ -95,6 +96,13 @@ export const cashBank = {
       'catalogue defaults; the cash-limit case restores CASH_LIMIT, the lock-date case restores LOCK_DATE',
   },
   cases: [
+    blankEnterHelpCase(C, {
+      source: 'TR_CASH.cs:3599 tEmpCode_KeyDown',
+      boxes: [
+        ['/txn/receipt', 'search employees… (F1)', 'placeholder'],
+        ['/txn/payment', 'search employees… (F1)', 'placeholder'],
+      ],
+    }),
     C(
       'entry.menu-modes',
       'T01',

@@ -304,6 +304,38 @@ export const screenCases = ({ C }) => [
       assert.equal(await page.getByLabel('Help search', { exact: true }).inputValue(), '');
       const rows = Number(await page.getByTestId('lookup-help').getAttribute('data-rows'));
       assert.ok(rows > 1, `the whole help query: ${rows} rows`);
+      // The first key of the next code arrives in the very task after the cursor comes back (the first thing a fast
+      // typist can do): it must replace ZZZ and stay. The box once re-selected its text in a deferred second hand-back,
+      // so the next key replaced that first one and the code lost its first character (flaky on main, 2026-12-04).
+      const [first, ...rest] = PARTIES.local.code;
+      await party.evaluate((el, key) => {
+        el.addEventListener(
+          'focusin',
+          () => setTimeout(() => document.execCommand('insertText', false, key), 0),
+          {
+            once: true,
+          },
+        );
+      }, first);
+      await page.keyboard.press('Escape');
+      await help.waitFor({ state: 'detached' });
+      await page.waitForFunction(
+        (el) => document.activeElement === el,
+        await party.elementHandle(),
+      );
+      await page.waitForTimeout(100);
+      assert.equal(await party.inputValue(), first, 'the first key replaced ZZZ');
+      await page.keyboard.type(rest.join(''));
+      assert.equal(
+        await party.inputValue(),
+        PARTIES.local.code,
+        'no key was lost to a late select',
+      );
+      await party.evaluate((el) => el.select());
+      await page.keyboard.type('ZZZ');
+      assert.equal(await party.inputValue(), 'ZZZ');
+      await page.keyboard.press('Enter');
+      await help.waitFor();
       await page.keyboard.press('Escape');
       await help.waitFor({ state: 'detached' });
       await page.waitForFunction(

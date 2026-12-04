@@ -9,6 +9,7 @@ import {
   lookupEnterAction,
   lookupF1Opens,
   resolvesTypedCode,
+  rowForEnter,
 } from '../lib/lookupEnter';
 import { LOOKUP_HELP_QUERY, lookupHelp, type LookupHelp } from '../lib/lookupHelp';
 
@@ -320,7 +321,13 @@ export function LookupPicker({
     helpWanted.current = false;
     if (refocus) {
       giveCursorBack();
-      setTimeout(giveCursorBack, 0);
+      // The second hand-back (after a backdrop click's own focus move) must not select over what the operator has typed
+      // in the meantime: a key typed between the two would be replaced by the next one (found as a lost first character
+      // in the lookup-focus run, 2026-12-04). Typed text wins; the desktop never overwrites it.
+      const held = inputRef.current?.value;
+      setTimeout(() => {
+        if (inputRef.current?.value === held) giveCursorBack();
+      }, 0);
     }
     setHelp(null);
   }
@@ -371,6 +378,8 @@ export function LookupPicker({
         placeholder={placeholder || `search ${entity}… (F1)`}
         onChange={(e) => {
           picked.current = null;
+          // Typing starts a new list at its first row: an earlier arrow key no longer holds for it (B140).
+          explicit.current = false;
           awaitingList.current = true;
           lookupFailed.current = false;
           setLookupError(null);
@@ -494,7 +503,14 @@ export function LookupPicker({
             setHi((h) => Math.max(h - 1, 0));
           } else if (e.key === 'Enter' && rows[hi]) {
             e.preventDefault();
-            pick(rows[hi]);
+            // B140: the code that was typed, when the operator has not moved off the list's first row.
+            const row = rowForEnter({
+              rows,
+              highlighted: hi,
+              explicit: explicit.current,
+              typed: String(value ?? ''),
+            });
+            pick(row ?? rows[hi]);
           }
         }}
         style={{ width: '100%' }}

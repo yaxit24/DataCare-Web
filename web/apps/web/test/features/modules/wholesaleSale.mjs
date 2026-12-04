@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { fiscalYearStart } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import { pick, value } from '../fixtures/pickers.mjs';
@@ -948,6 +949,13 @@ export const wholesaleSale = {
       'catalogue defaults; refusal cases set and restore their own CO_SET / CO_MAST flag',
   },
   cases: [
+    blankEnterHelpCase(C, {
+      source: 'TR_WH_SALE.cs:14559, :14753',
+      boxes: [
+        ['/txn/wholesale-sale', 'Party', 'label'],
+        ['/txn/wholesale-sale', 'Employee', 'label'],
+      ],
+    }),
     C(
       'entry.book-family',
       'T01',

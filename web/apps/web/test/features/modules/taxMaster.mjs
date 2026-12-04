@@ -1,5 +1,6 @@
 import { masterPrintDocumentCase } from './masterPrintDocument.mjs';
 import assert from 'node:assert/strict';
+import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import { escLeavesWithNoFocus, SECOND_TENANT } from '../harness.mjs';
 import { answerRefusal, assertRefusalBarrier } from './masterRefusalSupport.mjs';
@@ -294,6 +295,10 @@ export const taxMaster = {
       path: API,
       report: 'TaxMast',
       title: 'Tax Master',
+    }),
+    blankEnterHelpCase(C, {
+      source: 'MS_TAX.cs:2026',
+      boxes: [['/masters/taxes', 'Ac Code', 'label']],
     }),
     C(
       'entry.defaults',

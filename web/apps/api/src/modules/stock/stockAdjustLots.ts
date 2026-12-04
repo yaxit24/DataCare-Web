@@ -53,6 +53,10 @@ const SOURCES: Record<
   },
 };
 
+/**
+ * `limitRaw` is the type-ahead's row count (50 by default, at most 100). `null` is the F1 help (`help=Y`, U125, B143): the
+ * desktop lists the whole query (TR_TAG_CAN.cs:4089-4188, MS_HELP.cs:1745-1852), so no LIMIT.
+ */
 export async function stockAdjustLots(
   prisma: any,
   scope: Pick<VoucherScope, 'tenantId' | 'coCode' | 'lcCode'>,
@@ -69,7 +73,7 @@ export async function stockAdjustLots(
     .replace(/'/g, '')
     .trim()
     .toUpperCase();
-  const limit = Math.min(Math.max(Number(limitRaw) || 50, 1), 100);
+  const limit = limitRaw === null ? null : Math.min(Math.max(Number(limitRaw) || 50, 1), 100);
   const signed = (column: string) =>
     `SUM(CASE WHEN A."${s.sign}" = '+' THEN coalesce(A."${column}",0) ELSE -coalesce(A."${column}",0) END)`;
   const rows: any[] = await withTxBudget(prisma, scope.tenantId, 'read', (tx: any) =>
@@ -82,13 +86,12 @@ export async function stockAdjustLots(
           AND coalesce(A."${s.lot}", '') <> '' AND upper(A."${s.lot}") LIKE $4${s.extra}
         GROUP BY A."${s.lot}", A."IT_CODE", B."IT_NAME"
        HAVING ${signed(s.gwt)} + ${signed(s.nwt)} <> 0
-        ORDER BY A."${s.lot}", B."IT_NAME", A."IT_CODE"
-        LIMIT $5`,
+        ORDER BY A."${s.lot}", B."IT_NAME", A."IT_CODE"${limit === null ? '' : ' LIMIT $5'}`,
       scope.tenantId,
       scope.coCode,
       scope.lcCode,
       `${term.replace(/[\\%_]/g, (c) => `\\${c}`)}%`,
-      limit,
+      ...(limit === null ? [] : [limit]),
     ),
   );
   return rows.map((r) => ({

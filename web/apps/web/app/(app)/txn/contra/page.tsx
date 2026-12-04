@@ -2,7 +2,7 @@
 import { round, toIsoDate } from '@datacare/core';
 import { useRouter } from 'next/navigation';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { post, put, get, del, getDownload, ApiError } from '../../../../lib/api';
+import { post, put, get, del, ApiError } from '../../../../lib/api';
 import { BookSelect } from '../../../../components/BookSelect';
 import { LookupPicker } from '../../../../components/LookupPicker';
 import { VoucherList } from '../../../../components/VoucherList';
@@ -10,6 +10,7 @@ import { useVoucherNumberKeys, VoucherNumberNote } from '../../../../components/
 import { ContraStepButtons } from '../../../../components/ContraStepButtons';
 import { useContraClock, ContraClockBoxes } from '../../../../components/ContraClock';
 import { AcBalanceLabel } from '../../../../components/AcBalanceLabel';
+import { useVoucherPrint, VoucherPrintPanel } from '../../../../components/VoucherPrintPanel';
 import { todayLocal } from '../../../../lib/localDate';
 import { focusLabel, rowOfFocus } from '../../../../lib/gridFocus';
 import { contraTyped, plainEnter } from '../../../../lib/contraKeys';
@@ -34,7 +35,6 @@ const blankRow = (): Row => ({ acCode: '', acName: '', itDesc: '', amount: '' })
 const opposite = (side: Side): Side => (side === 'DR' ? 'CR' : 'DR');
 /** Row 1 holds its own side (DR by default); every later row takes the other one (TR_CONTRA.cs:1538, :1630). */
 const sideOf = (first: Side, index: number): Side => (index === 0 ? first : opposite(first));
-const PRINT_DENIED = 'You Have No Print Rights.....';
 
 /**
  * Contra Entry (TR_CONTRA): a grid of accounts. Row 1 is the main account, DR by default; every later row takes the
@@ -97,8 +97,8 @@ export default function ContraPage() {
   const [f1, setF1] = useState<F1Row[] | null>(null);
   // The grid row the cursor is on: its account's balance is the LOpAmt label (TR_CONTRA.cs:1975-2025).
   const [activeRow, setActiveRow] = useState(0);
-  const [printDoc, setPrintDoc] = useState('');
-  const [printNote, setPrintNote] = useState('');
+  // TR_CONTRA.BtnPrint_Click (:2995-3004): the print needs the print right; the preview is shown in the page.
+  const voucherPrint = useVoucherPrint('/contra', coBook);
   const n = (v: string) => Number(v || 0);
   const cell = (v: string) => round(n(v), 2);
   const total = (side: Side) =>
@@ -143,16 +143,14 @@ export default function ContraPage() {
     if (nextNo) writeNumber(nextNo);
     setRes(null);
     setErr('');
-    setPrintDoc('');
-    setPrintNote('');
+    voucherPrint.clear();
     setFocusTick((tick) => tick + 1);
   }
 
   async function loadContra(vchNo: string): Promise<boolean> {
     setErr('');
     setRes(null);
-    setPrintDoc('');
-    setPrintNote('');
+    voucherPrint.clear();
     try {
       const d = await get<any>(
         `/contra/${encodeURIComponent(vchNo)}?coBook=${encodeURIComponent(coBook)}`,
@@ -208,20 +206,6 @@ export default function ContraPage() {
       );
   }, [numberKeys.listKey, coBook]);
 
-  /** TR_CONTRA.BtnPrint_Click (:2995-3004): the print needs the print right; the preview is shown in the page. */
-  async function printVoucher(vchNo: string) {
-    setPrintDoc('');
-    setPrintNote('');
-    try {
-      const { blob } = await getDownload(
-        `/contra/${encodeURIComponent(vchNo)}/print?coBook=${encodeURIComponent(coBook)}&format=html`,
-      );
-      setPrintDoc(await blob.text());
-    } catch (e) {
-      setPrintNote(e instanceof ApiError && e.status === 403 ? PRINT_DENIED : 'print failed');
-    }
-  }
-
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setErr('');
@@ -263,7 +247,7 @@ export default function ContraPage() {
       setNextNo(next);
       writeNumber(next);
       setFocusTick((tick) => tick + 1);
-      await printVoucher(savedNo); // TR_CONTRA.cs:2902
+      await voucherPrint.print(savedNo); // TR_CONTRA.cs:2902
     } catch (e) {
       setErr(
         e instanceof ApiError
@@ -379,6 +363,7 @@ export default function ContraPage() {
                 ariaLabel="Employee"
                 placeholder="search employees…"
                 resolveTypedCode
+                required
               />
               {empName && (
                 <span className="muted" style={{ fontSize: 12 }}>
@@ -549,7 +534,11 @@ export default function ContraPage() {
             <span className="spacer" />
             {loadedVch && (
               <>
-                <button type="button" onClick={() => void printVoucher(loadedVch)} disabled={busy}>
+                <button
+                  type="button"
+                  onClick={() => void voucherPrint.print(loadedVch)}
+                  disabled={busy}
+                >
                   Print
                 </button>
                 <button
@@ -579,16 +568,7 @@ export default function ContraPage() {
           </div>
         </div>
       )}
-      {printNote && <div className="msg err">{printNote}</div>}
-      {printDoc && (
-        <div className="panel">
-          <iframe
-            title="Contra voucher print"
-            srcDoc={printDoc}
-            style={{ width: '100%', height: 420, border: '1px solid #ccc' }}
-          />
-        </div>
-      )}
+      <VoucherPrintPanel title="Contra voucher print" print={voucherPrint} />
       {f1 && (
         <div className="panel" data-f1-list style={{ overflow: 'auto' }}>
           <table className="grid">

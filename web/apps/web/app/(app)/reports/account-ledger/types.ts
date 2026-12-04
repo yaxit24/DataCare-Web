@@ -32,7 +32,8 @@ export interface DetailRow {
   vchType: string | null;
   date: string | null;
   billNo: string | null;
-  party: string | null;
+  /** Absent in a Voucher Summary row (the desktop hides the column). */
+  party?: string | null;
   crAmt: number;
   drAmt: number;
   balAmt: number;

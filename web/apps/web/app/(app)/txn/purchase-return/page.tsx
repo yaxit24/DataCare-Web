@@ -415,12 +415,14 @@ export default function PurchaseReturnPage() {
             </div>
             <div className="field">
               <label>Supplier (AC_CODE)</label>
+              {/* tAcCode_KeyDown (TR_KR_ISU.cs:5863-5990): a code AC_MAST does not have, blank included, opens the party help (B141). */}
               <LookupPicker
                 entity="accounts"
                 ariaLabel="Supplier account"
                 value={acCode}
                 onChange={setAcCode}
                 resolveTypedCode
+                required
                 onPick={(r) => {
                   setAcName(String(r.name || ''));
                   if (r.AC_GST_TYPE) setInterState(String(r.AC_GST_TYPE) !== 'L');

@@ -175,14 +175,25 @@ describe('account ledger — query parsing (fail closed)', () => {
     expect(parseAccountLedgerQuery({ view: 'detail', acCode: 'A100' }).acCode).toBe('A100');
   });
 
+  it('accepts an Account Summary with From after To: AcSumm reads up to today whatever the boxes hold (RP_LEDR.cs:6403-6436)', () => {
+    expect(() =>
+      parseAccountLedgerQuery({ view: 'summary', fromDate: '2024-05-01', toDate: '2024-04-01' }),
+    ).not.toThrow();
+  });
+
   it('rejects an unknown view, a bad date, an inverted range, and a bad dataType/fineType', () => {
     expect(() => parseAccountLedgerQuery({ view: 'nope' })).toThrow(AccountLedgerValidationError);
     expect(() => parseAccountLedgerQuery({ fromDate: '2024-13-01' })).toThrow(
       AccountLedgerValidationError,
     );
-    expect(() => parseAccountLedgerQuery({ fromDate: '2024-05-01', toDate: '2024-04-01' })).toThrow(
-      AccountLedgerValidationError,
-    );
+    expect(() =>
+      parseAccountLedgerQuery({
+        view: 'detail',
+        acCode: 'A100',
+        fromDate: '2024-05-01',
+        toDate: '2024-04-01',
+      }),
+    ).toThrow(AccountLedgerValidationError);
     expect(() => parseAccountLedgerQuery({ dataType: 'Z' })).toThrow(AccountLedgerValidationError);
     expect(() => parseAccountLedgerQuery({ view: 'ageing', fineType: 'X' })).toThrow(
       AccountLedgerValidationError,

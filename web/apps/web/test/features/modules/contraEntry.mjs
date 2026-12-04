@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { FIXTURE_MANIFEST, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import {
   BOOK,
@@ -55,6 +56,10 @@ export const contraEntry = {
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: { companySettings: 'catalogue defaults; no setting is changed' },
   cases: [
+    blankEnterHelpCase(C, {
+      source: 'TR_CONTRA.cs:3366 tEmpCode_KeyDown',
+      boxes: [['/txn/contra', 'Employee', 'label']],
+    }),
     C(
       'create.two-rows',
       'T05',

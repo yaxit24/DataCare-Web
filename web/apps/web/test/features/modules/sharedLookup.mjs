@@ -10,6 +10,10 @@ import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.m
  * - A help fills a box only from a pick: a typed code that is not found, blank included, opens MS_HELP
  *   (MS_ITEM.cs:3081-3110, TR_PURC.cs:14619-14628). An optional box moves on from a blank Enter (B32), as SendKeys {tab}
  *   does (UT_TAG_PRINT.cs:5477-5480), also outside a form (B127).
+ * - Typed text wins over the cursor's hand-back after Esc closes a help: LookupPicker's deferred second hand-back
+ *   re-selects only an unchanged box, so a key typed in between is never overwritten. Covered by
+ *   lookup-focus.sales.party-typed-over-the-default (lookupFocusScreens.mjs), which types in the same task as the
+ *   hand-back and fails deterministically on the old picker.
  * - F1 opens MS_HELP over the whole help query (TR_PURC.cs:14632-14657: the party help's columns and location rule),
  *   headed by the aliases without their type letter (MS_HELP.cs:1269-1281); Left and Right clear the search text, which
  *   shows every row again with the first current (MSG_KeyDown :2162-2180, tSearchText_TextChanged :1354, :1844-1851); a
@@ -324,6 +328,185 @@ export const sharedLookup = {
         }),
     ),
     C(
+      'enter.exact-code-before-containing-code',
+      'T17',
+      'read-only',
+      'B140: Enter on a typed code takes the code that was typed. The desktop looks `AC_CODE = <typed>` up exactly (TR_PURC.cs:14628-14630; TR_SALE.cs:17699-17701) and lists other rows only when nothing matches. 199981 and 1199981 both match the typed 199981 and 1199981 sorts first by code: the exact code now leads the list and Enter takes it; a row the operator moved to with the arrows is still the one picked',
+      async (ctx) =>
+        withParty(ctx, async () => {
+          const containing = `1${PARTY.code}`;
+          const clean = () =>
+            exec(ctx, `DELETE FROM "AC_MAST" WHERE tenant_id=$1 AND "AC_CODE"=$2`, containing);
+          await clean();
+          await exec(
+            ctx,
+            `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GR","AC_MAIN_GR","AC_TYPE",
+               "AC_GST_TYPE","MAIN_USER","DATA_TRFR","VISIT_TRAN")
+             VALUES ($1,'01','01',$2,'E2EX CONTAINING CODE','E1','A','A','L','DESKUSER','N','AC')`,
+            containing,
+          );
+          try {
+            const { page } = await ctx.session();
+            await page.setViewportSize({ width: 1366, height: 768 });
+            await page.goto('/masters/opening-balance');
+            const box = page.getByPlaceholder('search accounts… (F1)');
+            const picker = box.locator('xpath=..');
+            const typeCode = async () => {
+              await box.focus();
+              await box.fill('');
+              await page.keyboard.type(PARTY.code);
+              // The list is for the typed text once every row holds it (the list opened on focus lists others).
+              await page.waitForFunction(
+                ([el, code]) => {
+                  const codes = [...el.querySelectorAll('b')].map((b) => b.textContent.trim());
+                  return codes.length >= 2 && codes.every((c) => c.includes(code));
+                },
+                [await picker.elementHandle(), PARTY.code],
+              );
+            };
+            await typeCode();
+            const listed = await picker.locator('b').allInnerTexts();
+            assert.deepEqual(
+              listed.map((code) => code.trim()).slice(0, 2),
+              [PARTY.code, containing],
+              'the typed code leads the list, the code that contains it follows',
+            );
+            const [taken] = await Promise.all([
+              page.waitForRequest(
+                (r) => path(r).startsWith('/api/accounts/') && path(r).endsWith('/opening'),
+              ),
+              box.press('Enter'),
+            ]);
+            assert.equal(path(taken), `/api/accounts/${PARTY.code}/opening`);
+            assert.equal(await box.inputValue(), PARTY.code);
+
+            // The operator moves down to the second row: that row, not the typed code, is picked.
+            await typeCode();
+            await box.press('ArrowDown');
+            const [moved] = await Promise.all([
+              page.waitForRequest(
+                (r) => path(r).startsWith('/api/accounts/') && path(r).endsWith('/opening'),
+              ),
+              box.press('Enter'),
+            ]);
+            assert.equal(path(moved), `/api/accounts/${containing}/opening`);
+            assert.equal(await box.inputValue(), containing);
+            return {
+              observation: `typing ${PARTY.code} listed ${listed.slice(0, 2).join(', ')}; Enter took ${PARTY.code}, and ArrowDown then Enter took ${containing}`,
+              expected: {
+                list: [PARTY.code, containing],
+                enter: PARTY.code,
+                afterArrowDown: containing,
+              },
+              actual: { list: listed.slice(0, 2).map((c) => c.trim()), enter: PARTY.code },
+            };
+          } finally {
+            await clean();
+          }
+        }),
+    ),
+    C(
+      'enter.blank-employee-opens-help',
+      'T17',
+      'read-only',
+      "B141: a code box whose desktop KeyDown handler looks `<KEY> = <typed>` up and opens the help when it finds none, with no blank guard, opens that help on a blank Enter: the Employee box of every Lite voucher form (tEmpCode_KeyDown: TR_CASH.cs:3599, TR_CONTRA.cs:3366, TR_SL_ORD_ADJ.cs:4098, TR_SALE_RTN.cs:15750, TR_KR_ISU.cs:5992, TR_PURC.cs:14801, TR_TAG_OPBL.cs:12437, TR_TAG_CAN.cs:5879, TR_SALE.cs:17877, TR_WH_SALE.cs:14753, TR_APR_ISU.cs:7467), the Sales Return party, Purchase Rtn supplier, Wh Sales party and Approval Isu/Rtn party (tAcCode_KeyDown: TR_SALE_RTN.cs:15651, TR_KR_ISU.cs:5863, TR_WH_SALE.cs:14559, TR_APR_ISU.cs:7355), the Party Opening party (TR_AC_OPBL.cs:2959), the Tag Opening stock item (TR_TAG_OPBL.cs:12375), the Group, Employee, Tax and Auto Item masters' account, trade-type and group boxes (MS_GROUP.cs:2195, :2233, :2271; MS_EMP.cs:1631; MS_TAX.cs:2026; MS_AUTO_ITEM.cs:3241), the Ledger Report Account (RP_LEDR.cs:8069) and the Tag Stock Product and Group (RP_TAG.cs:9582, :9544). Esc closes the help and leaves the cursor in the box",
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const employees = (p) => p.getByPlaceholder('search employees… (F1)', { exact: true });
+        const accounts = (p) => p.getByPlaceholder('search accounts… (F1)', { exact: true });
+        const label = (name) => (p) => p.getByLabel(name, { exact: true });
+        // [route, name of the box, how to find it]
+        const screens = [
+          ['/txn/receipt', 'Employee', employees],
+          ['/txn/payment', 'Employee', employees],
+          ['/txn/contra', 'Employee', label('Employee')],
+          ['/txn/fine-jv', 'Employee', label('Employee')],
+          ['/txn/order-cancel', 'Employee', label('Employee')],
+          ['/txn/tag-opening', 'Employee Code', label('Employee Code')],
+          ['/txn/tag-opening?mode=TAG%20GEN', 'Stock Item Code', label('Stock Item Code')],
+          ['/txn/tag-cancel', 'Employee', label('Employee')],
+          ['/txn/stock-adjust', 'Employee', label('Employee')],
+          ['/txn/sale-return', 'Employee', label('Employee')],
+          ['/txn/sale-return', 'Party', accounts],
+          ['/txn/purchase', 'Employee', label('Employee')],
+          ['/txn/purchase-return', 'Employee', label('Employee')],
+          ['/txn/purchase-return', 'Supplier', label('Supplier account')],
+          ['/txn/sales', 'Employee', label('Employee')],
+          ['/txn/wholesale-sale', 'Party', label('Party')],
+          ['/txn/wholesale-sale', 'Employee', label('Employee')],
+          ['/txn/tour', 'Party Code', label('Party Code')],
+          ['/txn/tour', 'Employee Code', label('Employee Code')],
+          ['/txn/tour-return', 'Party Code', label('Party Code')],
+          ['/txn/tour-return', 'Employee Code', label('Employee Code')],
+          ['/txn/ac-opbl', 'Party Code', label('Party Code')],
+          ['/masters/groups', 'Trade Type', label('Trade Type')],
+          ['/masters/groups', 'Sales Ac', label('Sales Ac')],
+          ['/masters/groups', 'Purchase Ac', label('Purchase Ac')],
+          ['/masters/employees', 'Account Code', label('Account Code')],
+          ['/masters/taxes', 'Ac Code', label('Ac Code')],
+          ['/masters/auto-item', 'Group Code', label('Group Code')],
+          ['/reports/account-ledger', 'Account', label('Account')],
+          ['/reports/tag-stock', 'Product', label('Product')],
+          ['/reports/tag-stock', 'Group', label('Group')],
+        ];
+        const opened = [];
+        const failures = [];
+        for (const [route, name, find] of screens) {
+          // One failing box must not hide the others: each is tried, and the ones that fail are named together.
+          try {
+            // Settled first: a master page focuses its code box when its list has loaded, which would take the cursor
+            // from a box focused too early.
+            await page.goto(route, { waitUntil: 'networkidle' });
+            const box = find(page);
+            await box.waitFor({ timeout: 15000 });
+            // A new voucher may open with a default code (Wh Sales Employee 001, WP-T4G): the operator clears it first.
+            const cleared = (await box.inputValue()) !== '';
+            await box.fill('');
+            await box.focus();
+            assert.equal(await box.inputValue(), '', 'the box is blank');
+            // The desktop opens the help on Enter in the box, never on the box taking the cursor (Contra: after Esc the cursor
+            // lands in Employee, TR_CONTRA.cs:2978-2991, and the help comes only with Enter, :3366).
+            await page.waitForTimeout(400);
+            assert.equal(
+              await page
+                .locator(
+                  cleared
+                    ? '[data-testid="lookup-help"]'
+                    : '[data-lookup-open="true"], [data-testid="lookup-help"]',
+                )
+                .count(),
+              0,
+              'taking the focus opens no help (and no list, unless the operator just cleared a default code)',
+            );
+            await box.press('Enter');
+            const help = page.getByTestId('lookup-help');
+            await help.waitFor({ timeout: 8000 });
+            await page.keyboard.press('Escape');
+            await help.waitFor({ state: 'detached', timeout: 8000 });
+            await page.waitForFunction(
+              (el) => document.activeElement === el,
+              await box.elementHandle(),
+              { timeout: 8000 },
+            );
+            assert.equal(await box.inputValue(), '', 'Esc fills nothing');
+            opened.push(`${route} ${name}`);
+          } catch (error) {
+            failures.push(`${route} ${name}: ${String(error.message).split('\n')[0]}`);
+          }
+        }
+        assert.equal(
+          failures.length,
+          0,
+          `Enter on a blank code must open the help on every listed box; failing: ${failures.join(' | ')}`,
+        );
+        return {
+          observation: `Enter on a blank code opened the help on ${opened.join(', ')}; Esc kept the cursor in the box`,
+          expected: { helpOnBlankEnter: screens.map(([route, name]) => `${route} ${name}`) },
+        };
+      },
+    ),
+    C(
       'help.f1-dialog',
       'T04',
       'read-only',
@@ -433,6 +616,169 @@ export const sharedLookup = {
               picked: HELP_Z.code,
             },
           };
+        }),
+    ),
+    C(
+      'help.sales-party-help',
+      'T04',
+      'read-only',
+      "B142: F1 in the Sales Party (AC_CODE) box opens TR_SALE's own party help (TR_SALE.cs:17695-17740, :17717-17730): AcName 270, AcCode 80, Group 170, Area 150, Address 220, City 140, Mobile 110 and PanNo 110 (the six columns between Mobile and PanNo have width 0), and outside the Standard edition (MsSoftType S) `AND A.AC_GR <> '15'` leaves out the loans-and-advances accounts of the location (:17705, :17709, :17713); the Purchase help keeps Area 180, City 160 and has no PanNo (TR_PURC.cs:14632-14657)",
+      async (ctx) =>
+        withHelpParties(ctx, async () => {
+          const LOAN = { code: '199985', name: 'E2EX HELP LOAN' };
+          const clean = () =>
+            exec(ctx, `DELETE FROM "AC_MAST" WHERE tenant_id=$1 AND "AC_CODE"=$2`, LOAN.code);
+          await clean();
+          // A group-15 account at location 01 with a code from 200 (the help of that location lists it for Purchase), and a PAN on the
+          // alpha party.
+          await exec(
+            ctx,
+            `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GR","AC_MAIN_GR","AC_TYPE",
+               "AC_GST_TYPE","AC_AREA","AC_ADD1","AC_CITY","AC_MOBILE","MAIN_USER","DATA_TRFR","VISIT_TRAN")
+             VALUES ($1,'01','01',$2,$3,'15','A','A','L','RING ROAD','12 MAIN ST','SURAT','9800000000','DESKUSER','N','AC')`,
+            LOAN.code,
+            LOAN.name,
+          );
+          await exec(
+            ctx,
+            `UPDATE "AC_MAST" SET "AC_PANNO"='ABCDE1234F' WHERE tenant_id=$1 AND "AC_CODE"=$2`,
+            HELP_A.code,
+          );
+          try {
+            assert.equal(await allBranch(ctx), 'N', 'the fixture company shows the location rule');
+            // The help query of location 01 without the loans: the company's codes below 100 keep every group (the first SELECT
+            // of the UNION), the location's accounts from 200 and its text codes drop group 15.
+            const expectedSale = (
+              await ctx.rows(
+                `SELECT count(*)::int n FROM "AC_MAST" a WHERE a.tenant_id=$1 AND a."CO_CODE"='01'
+                   AND CASE WHEN btrim(a."AC_CODE") ~ '^[0-9]+$'
+                            THEN btrim(a."AC_CODE")::numeric < 100
+                                 OR (a."LC_CODE"='01' AND a."AC_GR" <> '15' AND btrim(a."AC_CODE")::numeric >= 200)
+                            ELSE a."LC_CODE"='01' AND a."AC_GR" <> '15' END`,
+              )
+            )[0].n;
+            const expectedPurchase = await partyHelpCount(ctx);
+            assert.ok(
+              expectedPurchase - expectedSale >= 1,
+              `the test loan account is in the Purchase help only (${expectedPurchase} against ${expectedSale})`,
+            );
+            const { page } = await ctx.session();
+            await page.setViewportSize({ width: 1366, height: 768 });
+            const widthsOf = (dialog) =>
+              dialog
+                .locator('th')
+                .evaluateAll((ths) =>
+                  ths.map((th) => Math.round(th.getBoundingClientRect().width)),
+                );
+            const headersOf = async (dialog) =>
+              (await dialog.locator('th').allInnerTexts()).map((t) => t.trim());
+            const partyBox = () =>
+              page
+                .locator('.field', { hasText: 'Party (AC_CODE)' })
+                .first()
+                .getByPlaceholder('search accounts… (F1)');
+            const open = async (route) => {
+              await page.goto(route);
+              const box =
+                route === '/txn/sales'
+                  ? partyBox()
+                  : page.getByPlaceholder('search accounts… (F1)');
+              await box.waitFor();
+              await box.focus();
+              await box.press('F1');
+              const dialog = page.getByRole('dialog', { name: 'Party help' });
+              await dialog.waitFor();
+              return dialog;
+            };
+
+            const purchase = await open('/masters/opening-balance');
+            const purchaseHeaders = await headersOf(purchase);
+            const purchaseWidths = await widthsOf(purchase);
+            const purchaseRows = Number(
+              await page.getByTestId('lookup-help').getAttribute('data-rows'),
+            );
+            assert.equal(
+              purchaseRows,
+              expectedPurchase,
+              'the Purchase-shaped help lists every group',
+            );
+            await page.keyboard.press('Escape');
+
+            const dialog = await open('/txn/sales');
+            const headers = await headersOf(dialog);
+            assert.deepEqual(headers, [
+              'AcName',
+              'AcCode',
+              'Group',
+              'Area',
+              'Address',
+              'City',
+              'Mobile',
+              'PanNo',
+            ]);
+            assert.deepEqual(
+              purchaseHeaders,
+              ['AcName', 'AcCode', 'Group', 'Area', 'Address', 'City', 'Mobile'],
+              'the Purchase help has no PanNo',
+            );
+            const widths = await widthsOf(dialog);
+            assert.equal(widths[3], purchaseWidths[3] - 30, `Area 150 against 180: ${widths}`);
+            assert.equal(widths[5], purchaseWidths[5] - 20, `City 140 against 160: ${widths}`);
+            assert.equal(widths[7], widths[6], 'PanNo 110 is as wide as Mobile 110');
+            const all = Number(await page.getByTestId('lookup-help').getAttribute('data-rows'));
+            assert.equal(
+              all,
+              expectedSale,
+              'every account of the Sales help query, without group 15 at the location',
+            );
+            await page.keyboard.type('e2ex help');
+            await helpCount(page, 2);
+            const codes = await helpRows(page).evaluateAll((trs) =>
+              trs.map((tr) => tr.dataset.code),
+            );
+            assert.deepEqual(
+              codes,
+              [HELP_A.code, HELP_Z.code],
+              'the loan account of group 15 is not in the Sales help, nor is the other location',
+            );
+            const alpha = (await helpRows(page).first().locator('td').allInnerTexts()).map((t) =>
+              t.trim(),
+            );
+            assert.equal(alpha[0], HELP_A.name);
+            assert.equal(alpha[7], 'ABCDE1234F', 'PanNo is the last column');
+            // A typed code is not the help: the exact code of the group-15 account is still found (TR_SALE.cs:17699-17701).
+            await page.keyboard.press('Escape');
+            const typedLookup = page.waitForResponse(
+              (r) => path(r) === '/api/lookup/accounts' && r.url().includes(`q=${LOAN.code}`),
+            );
+            await partyBox().fill(LOAN.code);
+            const answer = await (await typedLookup).json();
+            assert.ok(
+              answer.some((row) => row.code === LOAN.code),
+              'the type-ahead still finds the group-15 account by its code',
+            );
+            return {
+              observation: `F1 on the Sales Party box listed ${all} accounts with ${headers.join(',')}, Area ${widths[3]}px and City ${widths[5]}px against the Purchase help's ${purchaseWidths[3]} and ${purchaseWidths[5]}; the loans account of group 15 (${LOAN.code}) was left out (${purchaseRows} rows in the Purchase help), PanNo showed ABCDE1234F, and the typed code still found it`,
+              expected: {
+                rows: expectedSale,
+                purchaseRows: expectedPurchase,
+                headers: [
+                  'AcName',
+                  'AcCode',
+                  'Group',
+                  'Area',
+                  'Address',
+                  'City',
+                  'Mobile',
+                  'PanNo',
+                ],
+                leftOut: LOAN.code,
+                panNo: 'ABCDE1234F',
+              },
+            };
+          } finally {
+            await clean();
+          }
         }),
     ),
     C(

@@ -13,6 +13,7 @@ import { usePrintGate } from '../../../../lib/formRights';
 import { useBusinessScope, useRoundingPolicy } from '../../../../components/BusinessScope';
 import { BookSelect } from '../../../../components/BookSelect';
 import { LookupPicker, PartyPicker } from '../../../../components/LookupPicker';
+import { SALE_PARTY_PATH } from '../../../../lib/lookupHelp';
 import { useGridKeyboard } from '../../../../components/GridKeyboard';
 import { RateTicker } from '../../../../components/RateTicker';
 import { PartyBalance } from '../../../../components/PartyBalance';
@@ -990,6 +991,8 @@ export default function SalesEntryPage() {
             <div className="field" ref={partyFieldRef}>
               <label>Party (AC_CODE)</label>
               <PartyPicker
+                // B142: TR_SALE's own party help (PanNo, no loans-and-advances group outside Standard).
+                searchPath={SALE_PARTY_PATH}
                 value={acCode}
                 onChange={setAcCode}
                 resolveTypedCode
@@ -1117,7 +1120,14 @@ export default function SalesEntryPage() {
             </div>
             <div className="field">
               <label>Employee</label>
-              <LookupPicker entity="employees" value={empCode} onChange={setEmpCode} />
+              {/* tEmpCode_KeyDown (TR_SALE.cs:17877-17920): a code EMP_MAST does not have, blank included, opens the employee help (B141). */}
+              <LookupPicker
+                entity="employees"
+                value={empCode}
+                onChange={setEmpCode}
+                ariaLabel="Employee"
+                required
+              />
             </div>
           </div>
         </div>

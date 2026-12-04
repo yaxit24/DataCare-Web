@@ -277,7 +277,6 @@ export async function createSaleReturn(
   lines: SaleLineInput[],
   lifecycle?: SaleReturnWriteContext,
 ): Promise<SaleReturnResult> {
-  if (!input.acCode) throw new SaleValidationError('customer account (acCode) is required');
   assertSaleTaxRate(input.taxRatePct);
   const tenantId = input.scope.tenantId;
 
@@ -308,16 +307,6 @@ export async function createSaleReturn(
       behavior.saleAmountType === 'F' || behavior.saleAmountType === 'G'
         ? behavior.saleAmountType
         : 'N';
-    const taxPolicy = await resolveTaxPolicyTx(tx, input.scope, {
-      acCode: input.acCode,
-      taxPct: input.taxRatePct,
-      taxCode: input.taxCode,
-    });
-    if (input.interState !== taxPolicy.interState)
-      throw new SaleValidationError('interState does not match the persisted customer GST type');
-    // The GST account comes from the resolved tax policy (desktop joins TAX_MAST.TAX_AC) or an
-    // explicit override; a literal 'GST' remains only as a last-resort fallback (tracked by P0-04).
-    const taxAc = taxPolicy.taxAc ?? input.taxAc ?? 'GST';
     const computed = lines.map((line) => {
       const rounded =
         line.rate == null ? line : { ...line, rate: roundingPolicy.roundItemRate(line.rate) };
@@ -351,6 +340,21 @@ export async function createSaleReturn(
     });
     const lineNetTotal = computed.reduce((sum, line) => sum + line.calc.net, 0);
     assertSaleReturnValue(lineNetTotal); // TR_SALE_RTN.cs:12398-12405 (WP-27 D9)
+    // U100: the desktop's save has no party refusal (TR_SALE_RTN.cs:12113-12405), its party box opens the help on a blank
+    // code, so an empty form is told the item value first. A bill that has a value must not post to a blank account: it is
+    // refused with the sibling forms' text for that (TR_SALE.cs:15076-15081), after the value check.
+    if (!String(input.acCode ?? '').trim())
+      throw new SaleValidationError(SALE_RETURN_MESSAGES.party);
+    const taxPolicy = await resolveTaxPolicyTx(tx, input.scope, {
+      acCode: input.acCode,
+      taxPct: input.taxRatePct,
+      taxCode: input.taxCode,
+    });
+    if (input.interState !== taxPolicy.interState)
+      throw new SaleValidationError('interState does not match the persisted customer GST type');
+    // The GST account comes from the resolved tax policy (desktop joins TAX_MAST.TAX_AC) or an
+    // explicit override; a literal 'GST' remains only as a last-resort fallback (tracked by P0-04).
+    const taxAc = taxPolicy.taxAc ?? input.taxAc ?? 'GST';
     const totals = billTotals(
       {
         lineNetTotal,
