@@ -9,6 +9,7 @@ import {
   type DocMeta,
 } from '../documents/docChrome.js';
 import { saleBalanceMeta, saleSettlementHtml } from '../documents/saleSettlement.js';
+import { attachSaleSubItemsTx } from '../documents/saleSubItems.js';
 import {
   documentCompanyTx,
   documentPartyTx,
@@ -54,6 +55,8 @@ export async function salesBillData(
         WHERE ${voucherKeyWhere('d')} ORDER BY d."SR_NO"`,
       ...params,
     );
+    // SalesBillA4Gst Section5: the line's SL_IDTL rows print under it.
+    await attachSaleSubItemsTx(tx, params, lines);
     const company = await documentCompanyTx(tx, s);
     const party = await documentPartyTx(tx, s, header.AC_CODE);
     // WP-26: OpAmt/ClAmt of the party at the voucher time (TR_SALE.cs:16259-16261, :16505-16506).
@@ -75,7 +78,10 @@ export interface SalesBillCtx {
   footerText?: string;
   /** WP-26: the party's opening/closing balance the desktop passes as OpAmt/ClAmt. */
   balances?: { opAmt: number; clAmt: number };
-  /** The SalesBillA4Gst footer (Bill Outstanding and "Ref By :" always); not for a quotation (book 099). */
+  /**
+   * Section34 of the layouts this document stands for, SalesBillA4Gst, SalesBillA4 and SalesQuotation (book 099): Bill
+   * Outstanding and "Ref By :" print even at 0.00. On unless a caller turns it off.
+   */
   a4gstFooter?: boolean;
 }
 
@@ -115,7 +121,7 @@ export function salesBillHtml(header: any, lines: any[], ctx: SalesBillCtx = {})
     // G106: the SalesBillA4Gst settlement rows below the totals.
     body:
       gstBillBody(h, lines, { sale: true }) +
-      saleSettlementHtml(h, { a4gst: ctx.a4gstFooter === true }),
+      saleSettlementHtml(h, { a4gst: ctx.a4gstFooter !== false }),
     // B132: the SalesBillA4Gst page footer unless the caller names its own wording.
     footer: ctx.footerText
       ? billFooter(ctx.company, ctx.fallbackName, ctx.footerText)

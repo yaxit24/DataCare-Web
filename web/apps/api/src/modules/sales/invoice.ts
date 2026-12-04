@@ -12,6 +12,7 @@ import {
   saleSettlementHtml,
   type SaleBalances,
 } from '../documents/saleSettlement.js';
+import { attachSaleSubItemsTx } from '../documents/saleSubItems.js';
 import { salePartyBalancesTx } from './salePrintChoice.js';
 import {
   documentCompanyTx,
@@ -60,6 +61,8 @@ export async function invoiceData(
         WHERE ${voucherKeyWhere('d')} ORDER BY d."SR_NO"`,
       ...params,
     );
+    // SalesBillA4Gst Section5: the line's SL_IDTL rows print under it.
+    await attachSaleSubItemsTx(tx, params, lines);
     const company = await documentCompanyTx(tx, s);
     const party = await documentPartyTx(tx, s, header.AC_CODE);
     // G106: OpAmt / ClAmt of the party at the voucher time (TR_SALE.cs:16259-16261, :16503-16507; TR_SALE_HM.cs:11888-11891).

@@ -1467,7 +1467,6 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
       copy: copyLabel,
       title: choice.title,
       balances: data.balances,
-      a4gstFooter: choice.template !== 'quotation', // a quotation (book 099) has no tenders to settle
     });
     return sendVoucherDocument(reply, html, { format: q.format, filename: `sale-${scope.vchNo}` });
   });

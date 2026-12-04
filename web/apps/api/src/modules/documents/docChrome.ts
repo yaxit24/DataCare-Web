@@ -360,6 +360,19 @@ function billLowerHtml(
  * weights, Amount and Other Charg (Section7). The web prints the item code when the item has no name.
  */
 function saleBillBody(h: any, lines: any[]): string {
+  /**
+   * SalesBillA4Gst Section5 (Detail): one row per SL_IDTL record under its line, the stone's name under Product and its
+   * Pcs, Gr Wt., Rate and Amount under the same columns; the other columns stay empty. The totals row adds the lines only.
+   */
+  const saleSubItemRows = (items: any): string =>
+    (Array.isArray(items) ? items : [])
+      .map(
+        (d: any) =>
+          `<tr class="idtl"><td></td><td style="padding-left:16px">${esc(d.name)}</td><td></td>` +
+          `<td class="r">${num(d.pcs) || ''}</td><td class="r">${wt(d.grossWt)}</td><td></td>` +
+          `<td class="r">${money(d.rate)}</td><td class="r">${money(d.amount)}</td><td></td><td></td></tr>`,
+      )
+      .join('');
   let sPcs = 0,
     sGwt = 0,
     sNwt = 0,
@@ -398,7 +411,8 @@ function saleBillBody(h: any, lines: any[]): string {
         `<tr><td class="c">${num(l.SR_NO) || i + 1}</td><td>${desc}</td><td class="c">${esc(key)}</td>` +
         `<td class="r">${num(l.ITM_PCS) || ''}</td><td class="r">${wt(l.ITM_GWT)}</td><td class="r">${wt(l.ITM_NWT)}</td>` +
         `<td class="r">${money(l.ITM_RATE)}</td><td class="r">${money(l.ITM_AMT)}</td><td class="r">${money(other)}</td>` +
-        `<td class="r">${money(taxable)}</td></tr>`
+        `<td class="r">${money(taxable)}</td></tr>` +
+        saleSubItemRows(l.SUB_ITEMS)
       );
     })
     .join('');

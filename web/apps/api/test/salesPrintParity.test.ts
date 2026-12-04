@@ -133,6 +133,52 @@ describe('B132: the sale bill prints the desktop line columns and footer', () =>
     expect(html).toContain('<td>K1 GOLD ITEM</td>');
     expect(html).toContain('<td class="r">4,750.00</td><td class="r">69,750.00</td>');
   });
+
+  /**
+   * Review finding 7: SalesBillA4Gst's Detail section (Section5) prints one row per SL_IDTL record under its line:
+   * `ITEM_MAST_IDTL.IT_NAME` under Product (left 840), `SL_IDTL.IT_PCS` under Pcs (4477), `IT_GWT` under Gr Wt. (5050),
+   * `IT_RATE` under Rate (7020) and `IT_AMT` under Amount (7993); nothing sits under HSN, Net Wt, Other Charg or Taxable
+   * Value. Worked by hand: a ring with a 0.250 carat diamond (2 pcs) at 40,000 = 10,000.00 and a 1 pc stone at
+   * 1,500.00 on line 1; line 2 has none.
+   */
+  for (const [name, render] of [
+    [
+      'invoiceHtml',
+      (lines: any[]) => invoiceHtml({ ...header, TOT_AMT: 71585 }, lines, { company: CO }),
+    ],
+    [
+      'salesBillHtml',
+      (lines: any[]) => salesBillHtml({ ...header, TOT_AMT: 71585 }, lines, { company: CO }),
+    ],
+  ] as const)
+    it(`${name}: each SL_IDTL row prints under its own line, in the columns of Section5`, () => {
+      const second = { ...line, SR_NO: 2, TAG_NO: 'K1TG02', IT_NAME: 'PLAIN BAND', NET_AMT: 100 };
+      const html = render([
+        {
+          ...line,
+          SUB_ITEMS: [
+            { name: 'DIAMOND', pcs: 2, grossWt: 0.25, rate: 40000, amount: 10000 },
+            { name: 'RUBY', pcs: 1, grossWt: 0.5, rate: 3000, amount: 1500 },
+          ],
+        },
+        second,
+      ]);
+      const diamond =
+        '<tr class="idtl"><td></td><td style="padding-left:16px">DIAMOND</td><td></td><td class="r">2</td><td class="r">0.250</td><td></td><td class="r">40,000.00</td><td class="r">10,000.00</td><td></td><td></td></tr>';
+      const ruby =
+        '<tr class="idtl"><td></td><td style="padding-left:16px">RUBY</td><td></td><td class="r">1</td><td class="r">0.500</td><td></td><td class="r">3,000.00</td><td class="r">1,500.00</td><td></td><td></td></tr>';
+      expect(html).toContain(diamond + ruby);
+      // Between its own line and the next one.
+      expect(html.indexOf('K1TG01 - K1 GOLD ITEM')).toBeLessThan(html.indexOf(diamond));
+      expect(html.indexOf(ruby)).toBeLessThan(html.indexOf('K1TG02 - PLAIN BAND'));
+      // The totals row adds the lines only: the sub-items are part of their line, not extra pieces or weight.
+      expect(html).toContain(
+        '<td class="c" colspan="3">Total</td><td class="r">2</td><td class="r">21.000</td>',
+      );
+    });
+  it('a line without SL_IDTL rows prints no sub-item row', () => {
+    expect(invoiceHtml(header, [line], { company: CO })).not.toContain('class="idtl"');
+  });
 });
 
 /**
@@ -292,6 +338,28 @@ describe('G106: the sale bill prints SalesBillA4Gst settlement rows and the open
     const bill = invoiceHtml(header, lines, { company: CO, a4gstFooter: true });
     expect(bill).toContain('<td>Bill Outstanding :</td><td class="r">0.00</td>');
     expect(bill).toContain('Ref By :');
+  });
+
+  /**
+   * `/sales/:vchNo/print` is TR_SALE's BtnPrint (TR_SALE.cs:16482-16495): book 099 prints SalesQuotation, whose Section34
+   * ("Ref By :", "Bill Outstanding :" BILL_OS) has no suppress condition either (extraction_output/rpt_xml/
+   * SalesQuotation.xml), and whose tender sections are suppressed by the same columns as SalesBillA4Gst. The sale bill
+   * print therefore carries the footer for every template of that route, the quotation included.
+   */
+  it('the sale print of book 099 (SalesQuotation) ends with the same Section34 as the sale bill', () => {
+    const quotation = {
+      VCH_NO: '00003',
+      CO_BOOK: '099',
+      AC_CODE: '100100',
+      NET_AMT: 1000,
+      TOT_AMT: 1030,
+    };
+    const lines = [{ IT_CODE: 'RING', ITM_AMT: 1000, HSN_CODE: '7113' }];
+    const html = salesBillHtml(quotation, lines, { company: CO, title: 'Quotation' });
+    expect(html).toContain('<td>Bill Outstanding :</td><td class="r">0.00</td>');
+    expect(html).toContain('Ref By :');
+    // The tender sections stay hidden at 0, as in SalesQuotation.
+    expect(html).not.toContain('Cash Amount');
   });
 
   it('the counter cash party 00045 prints no opening or closing balance (suppressed in the layout)', () => {
