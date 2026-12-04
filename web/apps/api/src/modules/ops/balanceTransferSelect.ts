@@ -1,3 +1,4 @@
+import { round } from '@datacare/core';
 import { dataTypeSql } from '../reports/reportDataType.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import type { BalanceTransferScope } from './balanceTransfer.js';
@@ -171,7 +172,8 @@ export interface OpenBill {
   balance: number;
 }
 
-const money = (value: unknown) => Math.round((Number(value ?? 0) + Number.EPSILON) * 100) / 100;
+/** A numeric column read as text, to the cent (half-up, the kernel's rounding). */
+const money = (value: unknown) => round(String(value ?? 0), 2);
 
 /**
  * Bills still owed at the year end (Bill Os Trfr, `btnBillOs_Click`, BtmSchm.cs:4765): BILL_OS_DATA of the company and
@@ -274,7 +276,8 @@ export interface OpenLot {
   netWt: number;
 }
 
-const weight = (value: unknown) => Math.round((Number(value ?? 0) + Number.EPSILON) * 1000) / 1000;
+/** A weight as the carry writes it, `Strings.Format(x, "0.000")` (BtmSchm.cs:5432): half-up to three places. */
+const weight = (value: unknown) => round(String(value ?? 0), 3);
 
 /**
  * Lots with pieces left at the year end (Item Lot Trfr, `btnLotTrfr_Click`, BtmSchm.cs:5419): LOT_DETL of the company and
