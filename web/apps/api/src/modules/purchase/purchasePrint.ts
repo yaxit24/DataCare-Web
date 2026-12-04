@@ -21,23 +21,20 @@ import {
 } from '../documents/voucherDocument.js';
 
 /**
- * G04 (WP-P1, D8): the voucher print of TR_PURC.BtnPrint_Click (TR_PURC.cs:13950-14110). One form serves three
- * main books and picks the Crystal file from the book (TR_PURC.cs:14035-14062):
- *
- * - KARIGAR RECEIPT: `KrRecVchGst` on a T book, `KrRecVch` on any other (KR_DATA / KR_DETL);
- * - OLD ITEM SALES: `OldItmSaleVch` (KR_DATA / KR_DETL; the same layout as KrRecVch);
- * - every other book (PURCHASE, the consignment and tax purchase books): `PurcBillA4Gst` on a T book, `PurcBillA4`
- *   on any other (PR_DATA / PR_DETL). The registration-specific `PurcBill<book>` file of the desktop's one client
- *   (`SSRegSrNo = "HM249NEHP"`, :14056-14062) is not a Lite file and is not built.
+ * G04 (WP-P1, D8): the voucher print of TR_PURC.BtnPrint_Click (TR_PURC.cs:13950-14110) for the Lite edition's
+ * Purchase Invoice: `PurcBillA4Gst` on a T book, `PurcBillA4` on any other (PR_DATA / PR_DETL; :14035-14062). The same
+ * form prints KrRecVch / KrRecVchGst (Karigar Receive, edition B) and OldItmSaleVch (Old Item Sales, edition S) for
+ * those books; they are not Lite menus and are not built. The registration-specific `PurcBill<book>` file of the
+ * desktop's one client (`SSRegSrNo = "HM249NEHP"`, :14056-14062) is not built either.
  *
  * The desktop passes `OpAmt` / `ClAmt` (the party's Sum(CR_AMT - DR_AMT) before and after the voucher, DC_Main.MsAcBal,
  * DC_Main.cs:1463-1489) and, on a book that is not a T book, `OpGold` / `ClGold` / `OpSilver` / `ClSilver` (the signed
- * FINE_WT of the party's gold and silver rows, :14018-14031).
+ * FINE_WT of the party's gold and silver rows, :14018-14031). MsAcBal also filters AC_DATA.DATA_TYPE unless the
+ * session's data type is 'C'; the web sum has no such filter (a Lite company is always 'C').
  *
- * The three layouts, from web/apps/api/report-specs/{PurcBillA4Gst,PurcBillA4,KrRecVch,KrRecVchGst,OldItmSaleVch}.spec.json
- * (extraction_output/rpt_xml/*.xml):
+ * The layouts, from web/apps/api/report-specs/{PurcBillA4Gst,PurcBillA4}.spec.json (extraction_output/rpt_xml/*.xml):
  *
- * - Gst (`PurcBillA4Gst`, `KrRecVchGst`): the SalesBillA4Gst columns (SNo, Product, HSN Code, Pcs, Gr Wt., Net Wt, Rate,
+ * - Gst (`PurcBillA4Gst`): the SalesBillA4Gst columns (SNo, Product, HSN Code, Pcs, Gr Wt., Net Wt, Rate,
  *   Amount, Other Charg, Taxable Value) over PR_DETL; `@ItemName` is ITEM_MAST.IT_NAME alone (no tag number); the value
  *   of Other Charg of a line is suppressed by `@LbrPrint = 'N'` (a constant no desktop form sets) while its total
  *   prints; the stone rows (Section5, PR_IDTL) are suppressed outright; "Ledger Opening / Closing Bal" are suppressed
@@ -45,22 +42,20 @@ import {
  *   CGST, SGST (each hidden at 0), Total Amount, Cash `@Cashamt` (`TOT_AMT - KASAR_AMT` for the party 00050, else
  *   CASH_AMT), Card, `@DrownBank` Chq, Kasar (each hidden at 0), and "Ref By :" (caption only) with Bill Outstanding
  *   BILL_OS, which prints even at 0.00. There is no ADV / gold / silver / scheme row.
- * - Plain (`PurcBillA4`, `KrRecVch`, `OldItmSaleVch`): SNO, Item Name, Pcs., Gr Wt., Net Wt, Touch%, West%, Fine Wt, Rate
+ * - Plain (`PurcBillA4`): SNO, Item Name, Pcs., Gr Wt., Net Wt, Touch%, West%, Fine Wt, Rate
  *   and Amount (NET_AMT); the Total row; "Tax : TAX_PRC%" TAX_AMT (hidden at 0); and the page footer with Rupees
  *   (`ToWords(TOT_AMT, 0)`), Total Amount, Receive Amt (`@TotalRecAmt` = CASH + CARD + CHQ), Vch Desc, Kasar Amt,
  *   Oustanding Amt, and the Opning / Closing Bal, Gold and Silver Bal lines with Cr / Dr.
  *   The copy name is the formula `@InVoiceTipe` (a typo of the `InVoiceType` the form passes, :14086-14100), so the
  *   caption always reads "ORIGINAL", whatever copy is printed.
+ *
+ * Web additions (desktop-adaptations.md): the item name falls back to the item code and the HSN to the group's HSN;
+ * balances print as an absolute value with Cr / Dr; silver prints with 3 decimals.
  */
-export type PurchasePrintFile =
-  'PurcBillA4Gst' | 'PurcBillA4' | 'KrRecVchGst' | 'KrRecVch' | 'OldItmSaleVch';
+export type PurchasePrintFile = 'PurcBillA4Gst' | 'PurcBillA4';
 
-export function purchasePrintFile(mainBook: string, bookType: string): PurchasePrintFile {
-  const t = String(bookType ?? '').trim() === 'T';
-  const main = String(mainBook ?? '').trim();
-  if (main === 'KARIGAR RECEIPT') return t ? 'KrRecVchGst' : 'KrRecVch';
-  if (main === 'OLD ITEM SALES') return 'OldItmSaleVch';
-  return t ? 'PurcBillA4Gst' : 'PurcBillA4';
+export function purchasePrintFile(bookType: string): PurchasePrintFile {
+  return String(bookType ?? '').trim() === 'T' ? 'PurcBillA4Gst' : 'PurcBillA4';
 }
 
 export interface PurchasePrintBalances {
@@ -151,17 +146,15 @@ export async function purchasePrintData(
     );
     const mainBook = String(book?.main ?? '').trim();
     const bookType = String(book?.type ?? '').trim();
-    const file = purchasePrintFile(mainBook, bookType);
-    const kr = file === 'KrRecVch' || file === 'KrRecVchGst' || file === 'OldItmSaleVch';
-    const [dataTable, lineTable] = kr ? ['KR_DATA', 'KR_DETL'] : ['PR_DATA', 'PR_DETL'];
+    const file = purchasePrintFile(bookType);
     const [header]: any[] = await tx.$queryRawUnsafe(
-      `SELECT * FROM "${dataTable}" WHERE ${voucherKeyWhere()} LIMIT 1`,
+      `SELECT * FROM "PR_DATA" WHERE ${voucherKeyWhere()} LIMIT 1`,
       ...params,
     );
     if (!header) return null;
     const lines: any[] = await tx.$queryRawUnsafe(
       `SELECT d.*, i."IT_NAME", COALESCE(NULLIF(i."HSN_CODE",''), g."HSN_CODE") AS "HSN_CODE"
-         FROM "${lineTable}" d
+         FROM "PR_DETL" d
          LEFT JOIN "ITEM_MAST" i ON i.tenant_id=d.tenant_id AND i."CO_CODE"=d."CO_CODE" AND i."IT_CODE"=d."IT_CODE"
          LEFT JOIN "GROUP_MAST" g ON g.tenant_id=i.tenant_id AND g."CO_CODE"=i."CO_CODE" AND g."GR_CODE"=i."GR_CODE"
         WHERE ${voucherKeyWhere('d')} ORDER BY d."SR_NO"`,
@@ -196,7 +189,7 @@ const gstMobile = (h: any, p: any): string =>
         ? String(p.AC_MOBILE ?? '')
         : String(p.AC_MOBILE2 ?? '');
 
-/** PurcBillA4Gst / KrRecVchGst: the GST bill of a T book. */
+/** PurcBillA4Gst: the GST bill of a T book. */
 export function purchaseGstBillHtml(d: PurchasePrintData, ctx: { copy?: string } = {}): string {
   const h = d.header;
   const p = d.party ?? {};
@@ -257,7 +250,7 @@ export function purchaseGstBillHtml(d: PurchasePrintData, ctx: { copy?: string }
 
 const goldText = (v: number): string => `${wt(Math.abs(num(v)))} ${num(v) > 0 ? 'Cr' : 'Dr'}`;
 
-/** PurcBillA4 / KrRecVch / OldItmSaleVch: the plain bill with Touch%, West% and Fine Wt. */
+/** PurcBillA4: the plain bill with Touch%, West% and Fine Wt. */
 export function purchasePlainBillHtml(d: PurchasePrintData): string {
   const h = d.header;
   const p = d.party ?? {};
@@ -335,7 +328,5 @@ export function purchasePlainBillHtml(d: PurchasePrintData): string {
 
 /** One printed copy of the voucher with the layout the book selects. */
 export function purchasePrintHtml(d: PurchasePrintData, ctx: { copy?: string } = {}): string {
-  return d.file === 'PurcBillA4Gst' || d.file === 'KrRecVchGst'
-    ? purchaseGstBillHtml(d, ctx)
-    : purchasePlainBillHtml(d);
+  return d.file === 'PurcBillA4Gst' ? purchaseGstBillHtml(d, ctx) : purchasePlainBillHtml(d);
 }

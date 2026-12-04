@@ -1623,9 +1623,18 @@ for the same content in a web layout. What the web does and where it differs:
 - *B226 seeding note.* The state seed runs on every provisioning pass (boot re-runs it for established companies), so a
   state an operator deleted on purpose returns, and a state renamed under another code appears twice. Harmless for Lite.
 
-- **Purchase, Karigar Receive and Old Item Sales prints (G04, WP-P1F).** The desktop opens one Crystal file per book
-  (`TR_PURC.cs:13978-14062`): PurcBillA4Gst / PurcBillA4, KrRecVchGst / KrRecVch, OldItmSaleVch. The web builds each as
-  HTML from its spec (`purchasePrint.ts`) and prints one document per ticked Print Menu copy (`copies=OD`); the plain
-  files always read ORIGINAL, as the desktop's `@InVoiceTipe` formula does. The registration-specific `PurcBill<book>`
-  file of one client is not built. Ledger balances on the Gst files are not printed (`@OsPrint = 'N'`), as on the
-  desktop.
+- **Purchase Invoice print (G04, WP-P1F).** The desktop opens one Crystal file per book (`TR_PURC.cs:13978-14062`):
+  PurcBillA4Gst on a T book, PurcBillA4 otherwise. The web builds each as HTML from its spec (`purchasePrint.ts`) and
+  prints one document per ticked Print Menu copy (`copies=OD`). Differences, all recorded:
+  - The plain file always reads ORIGINAL, as the desktop's `@InVoiceTipe` formula does; the Gst file ledger balances
+    are not printed (`@OsPrint = 'N'`), as on the desktop.
+  - Closing balance: in PRINT mode `BtnPrint_Click` overwrites the `Cr[1]` slot that held `ClAmt = ...` with
+    `InVoiceType = ...` (`TR_PURC.cs:14084-14104`), which on the Crystal control would leave `@ClAmt` at its default
+    0. This is a likely desktop defect, unverified without Crystal; the web prints the real closing balance.
+  - Balances print as an absolute value with Cr/Dr; the desktop passes signed numbers and the Crystal number format is
+    not in the extraction, so "-500.00 Dr" on the desktop is unproven. Silver prints with 3 decimals (the desktop
+    formats 0.00 unless `MsSilverWt3Digit = Y`). `MsAcBal`'s DATA_TYPE filter is not applied (a Lite company is 'C').
+  - The item name falls back to the item code and the HSN to the group's HSN; the file prints ITEM_MAST.IT_NAME and
+    ITEM_MAST.HSN_CODE only.
+  - Not built: KrRecVch / KrRecVchGst (Karigar Receive, edition B), OldItmSaleVch (Old Item Sales, edition S), and the
+    registration-specific `PurcBill<book>` file of one client (`SSRegSrNo = HM249NEHP`, `TR_PURC.cs:14056`).

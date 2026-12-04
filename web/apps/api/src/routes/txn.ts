@@ -2132,15 +2132,6 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
     if (!scope) return reply;
     return purchaseDocument(req, reply, scope, `purchase-${q.vchNo ?? ''}`);
   });
-  const krReceiptPrint = (label: string) => async (req: FastifyRequest, reply: FastifyReply) => {
-    if (!guard(req, reply, 'print')) return;
-    const scope = resolvePrintScope(reply, readScope(req), (req.params as any).vchNo);
-    if (!scope) return reply;
-    return purchaseDocument(req, reply, scope, `${label}-${scope.vchNo}`);
-  };
-  app.get('/karigar/receive/:vchNo/print', auth, krReceiptPrint('karigar-receipt'));
-  app.get('/old-item-sales/:vchNo/print', auth, krReceiptPrint('old-item-sale'));
-
   app.get('/purchase-quotations/quotation', auth, async (req, reply) => {
     const q = req.query as any;
     const scope = documentScope(req, reply);

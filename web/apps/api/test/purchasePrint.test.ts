@@ -69,14 +69,11 @@ const data = (file: PurchasePrintData['file']): PurchasePrintData => ({
 
 describe('purchasePrintFile', () => {
   it.each([
-    ['PURCHASE', 'T', 'PurcBillA4Gst'],
-    ['PURCHASE', '', 'PurcBillA4'],
-    ['KARIGAR RECEIPT', 'T', 'KrRecVchGst'],
-    ['KARIGAR RECEIPT', '', 'KrRecVch'],
-    ['OLD ITEM SALES', 'T', 'OldItmSaleVch'],
-    ['OLD ITEM SALES', '', 'OldItmSaleVch'],
-  ])('%s on a %j book prints %s', (main, type, file) => {
-    expect(purchasePrintFile(main, type)).toBe(file);
+    ['T', 'PurcBillA4Gst'],
+    ['', 'PurcBillA4'],
+    ['M', 'PurcBillA4'],
+  ])('a %j book prints %s', (type, file) => {
+    expect(purchasePrintFile(type)).toBe(file);
   });
 });
 
@@ -110,8 +107,8 @@ describe('PurcBillA4Gst', () => {
   });
 });
 
-describe('PurcBillA4, KrRecVch and OldItmSaleVch', () => {
-  for (const file of ['PurcBillA4', 'KrRecVch', 'OldItmSaleVch'] as const) {
+describe('PurcBillA4', () => {
+  for (const file of ['PurcBillA4'] as const) {
     it(`${file}: Touch/West/Fine columns, tax, receive and balances; the copy is always ORIGINAL`, () => {
       const html = purchasePrintHtml(data(file), { copy: PURCHASE_INVOICE_TYPES.T });
       expect(html).toContain('Touch%');

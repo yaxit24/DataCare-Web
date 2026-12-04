@@ -7,7 +7,7 @@ import { seedCompany } from '../src/modules/ops/seedCompany.js';
 import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
 
 /**
- * G04 (WP-P1F): TR_PURC.BtnPrint_Click chooses PurcBillA4Gst / PurcBillA4 / KrRecVch(Gst) / OldItmSaleVch from the book
+ * G04 (WP-P1F): TR_PURC.BtnPrint_Click chooses PurcBillA4Gst / PurcBillA4 from the book
  * (TR_PURC.cs:13978-14062) and passes OpAmt / ClAmt (DC_Main.MsAcBal, DC_Main.cs:1463-1489) and, off a T book, the gold
  * and silver balances; MS_PRINT prints one document per ticked copy (:14084-14104).
  */
@@ -83,14 +83,8 @@ const DAY = `${startYear}-06-15`;
     );
     await book('PGT', 'TAX PURCHASE', 'T', 'PURCHASE');
     await book('PNT', 'PLAIN PURCHASE', '', 'PURCHASE');
-    await book('KRC', 'KARIGAR RECEIPT BK', '', 'KARIGAR RECEIPT');
-    await book('KRG', 'KARIGAR RECEIPT GST', 'T', 'KARIGAR RECEIPT');
-    await book('OIS', 'OLD ITEM SALES BK', '', 'OLD ITEM SALES');
     await voucher('PR_DATA', 'PR_DETL', 'PGT');
     await voucher('PR_DATA', 'PR_DETL', 'PNT');
-    await voucher('KR_DATA', 'KR_DETL', 'KRC');
-    await voucher('KR_DATA', 'KR_DETL', 'KRG');
-    await voucher('KR_DATA', 'KR_DETL', 'OIS');
     // The party's ledger: a 500 Dr and 1.250 gold Cr before the voucher, a 6,300 Cr leg of the voucher itself.
     const leg = (time: string, cr: number, dr: number, sign: string, fine: number, book: string) =>
       exec(
@@ -168,20 +162,5 @@ const DAY = `${startYear}-06-15`;
     expect(both.body).toContain('DUPLICATE FOR SUPPLIER');
     const bad = await get('/purchases/invoice?coBook=PGT&vchNo=1&format=html&copies=OX');
     expect(bad.statusCode).toBe(400);
-  });
-
-  it('Karigar Receipt, its Gst variant and Old Item Sales print their own files from KR_DATA', async () => {
-    const files: Array<[string, string, string]> = [
-      ['/karigar/receive/1/print?coBook=KRC&format=html', 'KrRecVch', 'Fine Wt'],
-      ['/karigar/receive/1/print?coBook=KRG&format=html', 'KrRecVchGst', 'Taxable Value'],
-      ['/old-item-sales/1/print?coBook=OIS&format=html', 'OldItmSaleVch', 'Fine Wt'],
-    ];
-    for (const [url, file, text] of files) {
-      const r = await get(url);
-      expect(r.statusCode, `${url}: ${r.body}`).toBe(200);
-      expect(r.headers['x-print-template'], url).toBe(file);
-      expect(r.body, url).toContain(text);
-      expect(r.body, url).toContain('L RING 916');
-    }
   });
 });
