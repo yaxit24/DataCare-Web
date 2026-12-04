@@ -59,6 +59,24 @@ const rowsOf = (diff: TenantDiff) =>
  * Splits off the web's request log. `audit_log` gains one row per mutating request (refused ones included);
  * it is not part of the voucher's write set, so it is asserted on its own rather than ignored.
  */
+/**
+ * The request log row is written by the API's onResponse hook (app.ts), which can still be running when `inject()`
+ * resolves; under CI load the snapshot was taken first and saw no audit row. Wait (up to 2 s) until the expected
+ * number of audit rows is there, then compare.
+ */
+const settledDiff = async (
+  owner: PrismaClient,
+  tenantId: string,
+  before: Awaited<ReturnType<typeof stableSnapshot>>,
+  audits: number,
+) => {
+  let diff = diffTenant(before, await stableSnapshot(owner, tenantId));
+  for (let i = 0; i < 40 && (diff.added.audit_log ?? []).length < audits; i++) {
+    await new Promise((done) => setTimeout(done, 50));
+    diff = diffTenant(before, await stableSnapshot(owner, tenantId));
+  }
+  return diff;
+};
 const splitAudit = (diff: TenantDiff) => {
   const { audit_log: audits = [], ...added } = diff.added;
   return { business: { added, removed: diff.removed }, audits };
@@ -432,9 +450,7 @@ const splitAudit = (diff: TenantDiff) => {
     const saved = await request(EDITOR, 'PUT', `/purchase-returns/${vchNo}`, payloadOf(view));
     expect(saved.statusCode, saved.body).toBe(200);
     expect(saved.json()).toMatchObject({ vchNo: Number(vchNo), totals: { total: 10300 } });
-    const { business, audits } = splitAudit(
-      diffTenant(before, await stableSnapshot(owner, tenantId)),
-    );
+    const { business, audits } = splitAudit(await settledDiff(owner, tenantId, before, 1));
     expect(business).toEqual({ added: {}, removed: {} });
     expect(audits).toMatchObject([
       { action: 'PUT', path: '/purchase-returns/:vchNo', status: 200, login_name: EDITOR },
@@ -455,9 +471,7 @@ const splitAudit = (diff: TenantDiff) => {
       lines,
     });
     expect(saved.statusCode, saved.body).toBe(200);
-    const { business: diff, audits } = splitAudit(
-      diffTenant(before, await stableSnapshot(owner, tenantId)),
-    );
+    const { business: diff, audits } = splitAudit(await settledDiff(owner, tenantId, before, 1));
     expect(audits).toHaveLength(1);
     expectConfinedToVoucher(diff);
     // Line 1 and the hidden-number row are untouched; no audit row of any kind is written by an edit.

@@ -6,6 +6,7 @@ import {
   type RojmelRow,
 } from '../shared/rojmel.js';
 import { withTxBudget } from '../shared/txBudget.js';
+import { assertOldItemSaleHasValue } from './oldItemSaleGuard.js';
 import { businessNow, voucherDate } from '../shared/businessClock.js';
 import { resolveLiveTagIdentityTx } from '../stock/stock.js';
 import {
@@ -217,6 +218,8 @@ export interface IssueInput {
   saleBillBook?: string; // tSlBill_DbCd.Text   :13050
   /** OLD ITEM SALES only: desktop writes operator-visible `nPartyFine` to KR_DATA.PARTY_FINE. */
   partyFine?: number;
+  /** OLD ITEM SALES only: Yes to TR_PURC.cs:12891 "You Want Save Whout Party fine ...". */
+  confirmNoPartyFine?: boolean;
 }
 
 export interface ReceiveInput extends IssueInput {
@@ -386,6 +389,13 @@ const OLD_ITEM_SALE_WORKFLOW: KarigarReceiveWorkflow = {
   partyFineOf: (input, lineFineTotal) =>
     input.partyFine != null ? round3(num(input.partyFine)) : lineFineTotal,
 };
+
+/** G03: TR_PURC.cs:12891 / TR_PURC_HM.cs:7769-7771 (oldItemSaleGuard.ts). */
+async function assertOldItemSaleValue(prisma: any, input: ReceiveInput): Promise<void> {
+  const fine = round3(input.lines?.reduce((sum, line) => sum + oldItemSaleFine(line), 0) ?? 0);
+  const value = oldItemSaleValue(input, input.partyFine != null ? num(input.partyFine) : fine);
+  await assertOldItemSaleHasValue(prisma, input, value, KarigarValidationError);
+}
 
 function oldItemSaleValue(input: ReceiveInput, fineTotal: number): number {
   return (
@@ -994,14 +1004,8 @@ export async function createOldItemSale(
   labourGst: number;
   tagNos: string[];
 }> {
-  const lineFineTotal = round3(
-    input.lines?.reduce((sum, line) => sum + oldItemSaleFine(line), 0) ?? 0,
-  );
-  if (
-    oldItemSaleValue(input, input.partyFine != null ? num(input.partyFine) : lineFineTotal) <= 0
-  ) {
-    throw new KarigarValidationError('old item sales requires party fine or item amount');
-  }
+  await assertOldItemSaleValue(prisma, input);
+
   return receiveKarigar(prisma, input, OLD_ITEM_SALE_WORKFLOW);
 }
 
@@ -1834,14 +1838,8 @@ export async function editOldItemSale(
   prisma: any,
   input: Omit<KarigarLifecycleInput, 'mode'> & { mode?: 'receive' },
 ) {
-  const lineFineTotal = round3(
-    input.lines?.reduce((sum, line) => sum + oldItemSaleFine(line), 0) ?? 0,
-  );
-  if (
-    oldItemSaleValue(input, input.partyFine != null ? num(input.partyFine) : lineFineTotal) <= 0
-  ) {
-    throw new KarigarValidationError('old item sales requires party fine or item amount');
-  }
+  await assertOldItemSaleValue(prisma, input);
+
   return editKarigar(
     prisma,
     { ...input, mode: 'receive' } as KarigarLifecycleInput,

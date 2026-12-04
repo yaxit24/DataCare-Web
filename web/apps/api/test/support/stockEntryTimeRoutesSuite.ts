@@ -1,12 +1,7 @@
 import { PrismaClient, withTenant } from '@datacare/db';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import {
-  hallmarkHeaderFromView,
-  hallmarkLineFromView,
-  hallmarkOldGoldFromView,
-  hallmarkSaleCommand,
-} from '@datacare/core';
+import { hallmarkHeaderFromView, hallmarkLineFromView, hallmarkSaleCommand } from '@datacare/core';
 import { buildApp } from '../../src/app.js';
 import { hashPassword } from '../../src/modules/auth/password.js';
 import { seedCompany } from '../../src/modules/ops/seedCompany.js';
@@ -397,13 +392,13 @@ export function stockEntryTimeRoutesSuite(
       /** The Sales screen's own reopen mapping (`@datacare/core` hallmarkSaleForm), as hallmarkSaleRoundTrip uses it. */
       const saleCommand = (view: Json) => {
         const header = hallmarkHeaderFromView(view);
-        const oldGold = hallmarkOldGoldFromView(view);
+        const oldGold = (view.oldGold as Json[] | undefined) ?? [];
         return hallmarkSaleCommand({
           scope: { coBook: 'SL', coYear: YEAR, lcCode: LC },
           header,
           oldGold,
           lines: ((view.lines as Json[]) ?? []).map(hallmarkLineFromView),
-          loaded: { view, header, oldGold },
+          loaded: { view, header },
         });
       };
       const sale = (name: string, extra: Json): Family => ({

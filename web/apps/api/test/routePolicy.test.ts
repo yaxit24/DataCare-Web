@@ -220,10 +220,15 @@ describe('route policy registry', () => {
     // and CSV exports, the Book help and the old PDF address that now serves the print (GET /reports/cash-book/accounts,
     // /books, /print, /export.xlsx, /export.csv, /export.pdf): 877 + 6 = 883.
     // WP-R3 (G57) adds the Gst Report's statutory Gstr 1, Gstr 2 and Gstr 3 print (GET /reports/gst-report/print): 884.
+    // WP-T5 (B17) adds the Hallmark Sale cheque/card/scheme account help GET /sales/settlement-accounts: 885.
+    // WP-V1F round 2 adds what a blank Cash/Bank form opens with, GET /receipts/entry-state and /payments/entry-state: the
+    // Time box and the book balance label (CLEAR_DATA, TR_CASH.cs:2605-2738; U202, U204): 885 + 2 = 887.
+    // WP-T1 adds the entry helps of Purchase and Purchase Rtn (proposed employee TR_PURC.cs:12083 / TR_KR_ISU.cs:4580,
+    // tax row by code TR_PURC.cs:15211, narration F1 TR_PURC.cs:14857): GET /purchase{s,-returns}/entry-helps: 889.
     // WP-V3 adds Approval Isu/Rtn's F1 lists, the Isu No picker, issue import and tag scan, the Excel exports and
-    // the line picture (TR_APR_ISU.cs:6906, :7572, :7599, :4741, :8194, :7135): 884 + 9 = 893.
-    expect(routes).toHaveLength(893);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(893);
+    // the line picture (TR_APR_ISU.cs:6906, :7572, :7599, :4741, :8194, :7135): 889 + 9 = 898.
+    expect(routes).toHaveLength(898);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(898);
 
     const policies = routes.map((route) => ({
       ...route,
