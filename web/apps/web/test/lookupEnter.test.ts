@@ -4,6 +4,8 @@ import {
   isCurrentAnswer,
   lookupEnterAction,
   lookupF1Opens,
+  resolvesTypedCode,
+  rowForEnter,
 } from '../lib/lookupEnter';
 
 /** G185: Enter in a lookup never picks from a list fetched for different text (TR_PURC.cs:14619-14628). */
@@ -132,5 +134,74 @@ describe('lookupEnterAction with an upper-casing box', () => {
     expect(lookupEnterAction({ open: true, rowCount: 2, rowsFor: 'gm', value: 'GM' })).toBe(
       'pick-highlighted',
     );
+  });
+});
+
+/**
+ * B140: Enter on a list that belongs to the typed text takes the code that was typed. The desktop looks the typed code up
+ * exactly first (`AC_CODE = <typed>`, TR_PURC.cs:14628-14630; TR_SALE.cs:17699-17701); the web's list matches `%text%`,
+ * so a code that merely contains the text can lead it (typing RNG with items BRNG and RNG).
+ */
+describe('rowForEnter', () => {
+  const rows = [{ code: 'ARNG' }, { code: 'BRNG' }, { code: 'RNG' }, { code: 'RNGX' }];
+  it('takes the exactly typed code although a code that contains it sorts first', () => {
+    expect(rowForEnter({ rows, highlighted: 0, explicit: false, typed: 'RNG' })).toEqual({
+      code: 'RNG',
+    });
+    expect(rowForEnter({ rows, highlighted: 0, explicit: false, typed: ' rng ' })).toEqual({
+      code: 'RNG',
+    });
+  });
+  it('takes the highlighted first row when no row has the typed code', () => {
+    expect(rowForEnter({ rows, highlighted: 0, explicit: false, typed: 'RN' })).toEqual({
+      code: 'ARNG',
+    });
+  });
+  it('takes the row the operator moved to: with the arrows, or with the pointer', () => {
+    expect(rowForEnter({ rows, highlighted: 1, explicit: true, typed: 'RNG' })).toEqual({
+      code: 'BRNG',
+    });
+    expect(rowForEnter({ rows, highlighted: 3, explicit: false, typed: 'RNG' })).toEqual({
+      code: 'RNGX',
+    });
+    // Down and back up to the first row is still the operator's choice.
+    expect(rowForEnter({ rows, highlighted: 0, explicit: true, typed: 'RNG' })).toEqual({
+      code: 'ARNG',
+    });
+  });
+  it('a blank code has no exact row: the highlighted row of a list the operator holds', () => {
+    expect(rowForEnter({ rows, highlighted: 2, explicit: true, typed: '' })).toEqual({
+      code: 'RNG',
+    });
+    expect(rowForEnter({ rows, highlighted: 0, explicit: true, typed: '' })).toEqual({
+      code: 'ARNG',
+    });
+  });
+  it('an empty list picks nothing', () => {
+    expect(
+      rowForEnter({ rows: [], highlighted: 0, explicit: false, typed: 'RNG' }),
+    ).toBeUndefined();
+  });
+});
+
+/**
+ * U200: the list no longer opens when a box takes the focus (the desktop shows nothing until F1 or an unknown code,
+ * MS_ITEM.cs:3081-3116), so a code typed and followed by Enter at once (a scanner, a quick typist) reaches Enter with no
+ * list open. Before, the list opened on focus was open by then and Enter looked the typed code up exactly (G185); the
+ * look-up must not depend on the list having arrived.
+ */
+describe('resolvesTypedCode', () => {
+  const closed = { open: false, resolveTypedCode: false, awaitingList: false };
+  it('a box that resolves typed codes (the voucher party boxes) always looks the typed code up', () => {
+    expect(resolvesTypedCode({ ...closed, resolveTypedCode: true })).toBe(true);
+  });
+  it('a box with its list open looks the typed code up when the list is not for that text', () => {
+    expect(resolvesTypedCode({ ...closed, open: true })).toBe(true);
+  });
+  it('a code typed before its list arrived is looked up too, in every box', () => {
+    expect(resolvesTypedCode({ ...closed, awaitingList: true })).toBe(true);
+  });
+  it('a closed box that was not typed in leaves Enter to the form', () => {
+    expect(resolvesTypedCode(closed)).toBe(false);
   });
 });

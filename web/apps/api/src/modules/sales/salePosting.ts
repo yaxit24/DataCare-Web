@@ -10,6 +10,7 @@ import type { ResolvedTaxPolicy } from '../shared/taxPolicy.js';
 import { gstTaxRows } from '../shared/taxDataRows.js';
 import { buildSaleRojmel, rojmelMetalFor } from '../shared/rojmel.js';
 import { SALE_LEG, buildSaleLedger } from './saleLedger.js';
+import type { SaleHallmark } from './saleHallmark.js';
 
 type Row = Record<string, unknown>;
 type VoucherKey = {
@@ -110,13 +111,24 @@ export interface SalePostingFacts {
   };
   tdsAmt: number;
   tcs: number;
-  hm: { amount: number; tax: number; taxPct: number; cgst: number; sgst: number; igst: number };
+  hm: {
+    amount: number;
+    tax: number;
+    taxPct: number;
+    cgst: number;
+    sgst: number;
+    igst: number;
+    /** The hallmark tax chosen by its code (saleHallmark.ts): its account and component rows. */
+    byCode?: Pick<SaleHallmark, 'code' | 'taxAc' | 'components'>;
+  };
   roundOffAmt: number;
   postedCash: number;
   chequeAmt: number;
   /** The card leg's amount (0 when the commission is adjusted on a tax book) and the day book's card-net amount. */
   cardLegs: number;
   cardAdjusted: number;
+  /** SL_DATA.SCHM_AMT and SCHM_AC (Ac_Ledr.cs:124-128); absent or blank account: no leg. */
+  scheme?: { ac: string; amount: number };
   upiLegs: Array<{ srNo: number; ac: string; amount: number }>;
   orders: Array<{ ordAcCode: string; amount: number }>;
   orderAdjust: number;
@@ -158,7 +170,8 @@ export function salePostingRows(f: SalePostingFacts): {
     charges: [
       { legType: SALE_LEG.tcs, ac: a.tcsAc, amount: f.tcs },
       { legType: SALE_LEG.hallmark, ac: a.hmChargeAc, amount: f.hm.amount },
-      { legType: SALE_LEG.hallmarkTax, ac: a.taxAc, amount: f.hm.tax },
+      // Leg 12 posts to the HM tax code's TAX_AC (Ac_Ledr.cs:101 A.HM_TAX_CODE = D.TAX_CODE).
+      { legType: SALE_LEG.hallmarkTax, ac: f.hm.byCode?.taxAc ?? a.taxAc, amount: f.hm.tax },
     ],
     discountAc: a.discountAc,
     roundOff: { ac: a.discountAc, amount: f.roundOffAmt },
@@ -166,6 +179,7 @@ export function salePostingRows(f: SalePostingFacts): {
       cash: { ac: a.cashAc, amount: f.postedCash },
       cheque: { ac: a.bankAc, amount: f.chequeAmt },
       card: { ac: a.cardAc, amount: f.cardLegs },
+      scheme: f.scheme,
       upi: f.upiLegs,
       // SL_ORD_ADJ rows whose order account is the advance account 00020 (Ac_Ledr.cs:131-133).
       orders: f.orders.map((row) => ({
@@ -212,7 +226,9 @@ export function salePostingRows(f: SalePostingFacts): {
     VCH_DATE: f.taxDate,
     AC_CODE: f.acCode,
     PARTY_NAME: f.taxPartyName,
-    NET_AMT: f.totals.taxable,
+    // B128, Ac_Tax.cs:92-96: SL_DATA.NET_AMT before the bill discount and the discount beside it; the GSTR-1 B2CS reads
+    // NET_AMT - DISC_AMT once (RP_GST.cs:2679-2683).
+    NET_AMT: f.totals.net,
     DISC_AMT: f.totals.discount,
     TOT_AMT: f.totals.total,
     TAX_SIGN: '+',
@@ -230,7 +246,31 @@ export function salePostingRows(f: SalePostingFacts): {
     cgst: f.totals.cgst,
   });
   const hm = f.hm;
-  if (hm.amount > 0 && hm.tax > 0) {
+  const hmComponents = hm.byCode?.code ? hm.byCode.components : null;
+  if (hm.amount > 0 && hm.tax > 0 && hmComponents) {
+    // Sales_GST rows 10/20/30 (Ac_Tax.cs:98-102): the HM tax code's components, TAX_CODE the bill's (A.TAX_CODE),
+    // NET_AMT HM_AMT, TAX_AMT HM_TAX_AMT/2 or whole, DISC_AMT 0, TOT_AMT HM_AMT + HM_TAX_AMT.
+    const parts: Array<[number, number, number]> = f.tax.interState
+      ? [[3, 30, hm.tax]]
+      : [
+          [1, 10, hm.tax / 2],
+          [2, 20, hm.tax / 2],
+        ];
+    for (const [component, srNo, amount] of parts) {
+      const c = hmComponents.get(component);
+      if (!c) continue;
+      taxRows.push({
+        ...taxBase,
+        SR_NO: srNo,
+        TAX_TYPE: c.group,
+        TAX_PRC: c.pct,
+        NET_AMT: hm.amount,
+        TAX_AMT: amount,
+        DISC_AMT: 0,
+        TOT_AMT: round(hm.amount + hm.tax, 2),
+      });
+    }
+  } else if (hm.amount > 0 && hm.tax > 0) {
     const hmBase = { ...taxBase, NET_AMT: hm.amount };
     if (f.tax.interState)
       taxRows.push({

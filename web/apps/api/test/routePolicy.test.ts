@@ -220,8 +220,21 @@ describe('route policy registry', () => {
     // and CSV exports, the Book help and the old PDF address that now serves the print (GET /reports/cash-book/accounts,
     // /books, /print, /export.xlsx, /export.csv, /export.pdf): 877 + 6 = 883.
     // WP-R3 (G57) adds the Gst Report's statutory Gstr 1, Gstr 2 and Gstr 3 print (GET /reports/gst-report/print): 884.
-    expect(routes).toHaveLength(884);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(884);
+    // WP-T5 (B17) adds the Hallmark Sale cheque/card/scheme account help GET /sales/settlement-accounts: 885.
+    // WP-V1F round 2 adds what a blank Cash/Bank form opens with, GET /receipts/entry-state and /payments/entry-state: the
+    // Time box and the book balance label (CLEAR_DATA, TR_CASH.cs:2605-2738; U202, U204): 885 + 2 = 887.
+    // WP-T1 adds the entry helps of Purchase and Purchase Rtn (proposed employee TR_PURC.cs:12083 / TR_KR_ISU.cs:4580,
+    // tax row by code TR_PURC.cs:15211, narration F1 TR_PURC.cs:14857): GET /purchase{s,-returns}/entry-helps: 889.
+    // WP-V3 adds Approval Isu/Rtn's F1 lists, the Isu No picker, issue import and tag scan, the Excel exports and
+    // the line picture (TR_APR_ISU.cs:6906, :7572, :7599, :4741, :8194, :7135): 889 + 9 = 898.
+    // WP-T4G (B219) adds the Wh Sales new-voucher employee GET /wholesale-sales/entry-helps: 898 + 1 = 899.
+    // WP-T3 adds the Sales Invoice tag scan, Lbr% minimum warning, Ord No help and a new bill's EMP_AS_USER employee
+    // (GET /sales/tag-scan, /sales/min-labour, /sales/pending-orders, /sales/entry-helps; TR_SALE.cs:14110-14114); its
+    // card/cheque account help is WP-T5's GET /sales/settlement-accounts with form=sale (:18626-18634): 899 + 4 = 903.
+    // WP-C1G adds the Balance TrFr buttons Bill Os Trfr (G207, BtmSchm.cs:4651), Bill Orna Isu (G208, :4987) and
+    // Item Lot Trfr (G209, :5415): POST /balance-transfer/bill-os, /bill-orna-isu, /item-lot: 903 + 3 = 906.
+    expect(routes).toHaveLength(906);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(906);
 
     const policies = routes.map((route) => ({
       ...route,
@@ -392,7 +405,16 @@ describe('route policy registry', () => {
       form: 'Company/Balance TrFr',
       action: 'read',
     });
-    for (const dataset of ['ac-balance', 'item-stock', 'tag-stock', 'sales-order', 'approval'])
+    for (const dataset of [
+      'ac-balance',
+      'item-stock',
+      'tag-stock',
+      'sales-order',
+      'approval',
+      'bill-os',
+      'bill-orna-isu',
+      'item-lot',
+    ])
       expect(routePolicyFor('POST', `/balance-transfer/${dataset}`)).toMatchObject({
         form: 'Company/Balance TrFr',
         action: 'create',
@@ -1277,7 +1299,16 @@ describe('desktop Print-right boundary of the Company utilities (G225)', () => {
   });
 
   it('keeps Balance TrFr a create-right menu: every write is a create on Company/Balance TrFr (BtmSchm.cs:1944-1953)', () => {
-    for (const dataset of ['ac-balance', 'item-stock', 'tag-stock', 'sales-order', 'approval'])
+    for (const dataset of [
+      'ac-balance',
+      'item-stock',
+      'tag-stock',
+      'sales-order',
+      'approval',
+      'bill-os',
+      'bill-orna-isu',
+      'item-lot',
+    ])
       expect(routePolicyFor('POST', `/balance-transfer/${dataset}`)).toMatchObject({
         form: 'Company/Balance TrFr',
         action: 'create',

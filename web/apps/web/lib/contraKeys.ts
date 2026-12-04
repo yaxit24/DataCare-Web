@@ -17,7 +17,8 @@ export type FineColumn = 'cr' | 'dr';
  * - `stay`: the cell is the row's own and holds zero, so the focus stays (TR_CONTRA.cs:2033-2037, :2040-2043);
  * - `advance`: go on to the next cell, the other fine column (:2038, :2070-2075);
  * - `append`: DrFine of the last row, so add the next account row and start at its AcCode (:2044-2060);
- * - `next-row`: DrFine of another row, so go to the first cell of the next row (:2061-2067).
+ * - `next-row`: DrFine of another row, so go to that row's AcCode — the cursor passes the read-only Cr/Dr cell, as
+ *   the desktop's own grid does (:2061-2067; U243).
  */
 export type FineEnter = 'stay' | 'advance' | 'append' | 'next-row';
 

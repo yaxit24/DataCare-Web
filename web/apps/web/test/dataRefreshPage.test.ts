@@ -5,7 +5,14 @@ import { describe, expect, it } from 'vitest';
 const source = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8');
 const page = source('app/(app)/utilities/data-refresh/page.tsx');
 const compatibilityPage = source('app/(app)/utilities/data-repair/page.tsx');
-const operations = source('../api/src/modules/utilities/dataRefreshOps.ts');
+// The six actions are registered in dataRefreshOps.ts, the two checks in their own modules (WP-D3F).
+const operations = [
+  '../api/src/modules/utilities/dataRefreshOps.ts',
+  '../api/src/modules/utilities/stockRefreshOperation.ts',
+  '../api/src/modules/utilities/oldFieldOperation.ts',
+]
+  .map(source)
+  .join('\n');
 
 describe('Data Refresh operator surface', () => {
   it('pins the six desktop captions in operator order', () => {
@@ -57,6 +64,8 @@ describe('Data Refresh operator surface', () => {
     expect(operations.slice(image, image + 900)).toContain('applyAvailable: true');
     // Field Update runs its two class-a repairs (N247) from dataRefreshFieldUpdate.ts.
     expect(operations).toContain("import './dataRefreshFieldUpdate.js'");
+    expect(operations).toContain("import './stockRefreshOperation.js'");
+    expect(operations).toContain("import './oldFieldOperation.js'");
     expect(page).toContain('Preview only: {preview.blockedReason}');
   });
 
@@ -65,6 +74,7 @@ describe('Data Refresh operator surface', () => {
       page,
       source('app/(app)/utilities/data-refresh/AccountCheck.tsx'),
       source('app/(app)/utilities/data-refresh/StockCheck.tsx'),
+      source('app/(app)/utilities/data-refresh/OldFieldCheck.tsx'),
       source('app/(app)/backup/page.tsx'),
     ];
     for (const withComments of screens) {

@@ -48,6 +48,8 @@ async function admin(ctx, slot) {
 async function ledgerDetail(page, code, from, to) {
   await page.goto('/reports/account-ledger');
   await page.getByRole('heading', { name: 'Ledger Report', exact: true }).waitFor();
+  // The screen fills the Account Summary itself on open (G203); the Run below is then the detail's.
+  await page.getByTestId('ledger-summary-grid').waitFor();
   await page.locator('#al-view').selectOption('detail');
   await page.getByLabel('Account', { exact: true }).fill(code);
   await page.locator('#al-from').fill(from);
@@ -84,6 +86,8 @@ async function ledgerDetail(page, code, from, to) {
 async function ledgerSummary(page, from, to) {
   await page.goto('/reports/account-ledger');
   await page.getByRole('heading', { name: 'Ledger Report', exact: true }).waitFor();
+  // The screen fills the Account Summary itself on open (G203); the Run below reads it again with the boxes as typed.
+  await page.getByTestId('ledger-summary-grid').waitFor();
   await page.locator('#al-view').selectOption('summary');
   await page.locator('#al-from').fill(from);
   await page.locator('#al-to').fill(to);

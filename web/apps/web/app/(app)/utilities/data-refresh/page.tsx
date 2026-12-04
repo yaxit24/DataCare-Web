@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, get, post } from '../../../../lib/api';
 import { AccountCheck, type AccountFamily } from './AccountCheck';
+import { OldFieldCheck, type OldFieldDetail } from './OldFieldCheck';
 import { StockCheck, type StockAreaPage, type StockCoverage } from './StockCheck';
 
 const ORDER = [
@@ -12,13 +13,17 @@ const ORDER = [
   'data-refresh-image-data',
   'data-refresh-old-field',
 ] as const;
-const CAPTIONS: Record<(typeof ORDER)[number], string> = {
+/** The follow-up of Old Field's clearing-date statement (MS_UPDATE.cs:21551): the desktop has no button of its own for it. */
+const FOLLOW_UPS = ['data-refresh-clearing-date'] as const;
+type OperationId = (typeof ORDER)[number] | (typeof FOLLOW_UPS)[number];
+const CAPTIONS: Record<OperationId, string> = {
   'data-refresh-account': 'Account',
   'data-refresh-stock': 'Stock',
   'data-refresh-field-update': 'Field Update',
   'approval-reconcile': 'Approval Adj',
   'data-refresh-image-data': 'Image Data',
   'data-refresh-old-field': 'Old Field',
+  'data-refresh-clearing-date': 'Clearing Dates',
 };
 
 interface Operation {
@@ -49,7 +54,10 @@ interface Preview {
   diffs: TableDiff[];
   samples: string[];
   clean: boolean;
-  detail?: { stock?: { areas: StockAreaPage[]; coverage?: StockCoverage } };
+  detail?: {
+    stock?: { areas: StockAreaPage[]; coverage?: StockCoverage };
+    oldField?: OldFieldDetail;
+  };
   authority: {
     confirmation: string | null;
     reason: boolean;
@@ -82,6 +90,8 @@ const TABLE_LABELS: Record<string, string> = {
   ROJ_MEL_DATA: 'Day book',
   TAX_DATA: 'GST register',
   MAIN_STOCK: 'Stock rows',
+  DM_DATA: 'Stone rows',
+  LOT_DETL: 'Lot rows',
   BAR_DETL: 'Tags',
   SL_DETL_RTN: 'Sales return lines',
   APR_DETL: 'Approval lines',
@@ -95,7 +105,7 @@ const TABLE_LABELS: Record<string, string> = {
 const tableLabel = (table: string) => TABLE_LABELS[table] ?? table;
 /** The caption of an action, or `Account: <family>` for one voucher family. */
 const operationName = (id: string) =>
-  CAPTIONS[id as (typeof ORDER)[number]] ??
+  CAPTIONS[id as OperationId] ??
   (id.startsWith('data-refresh-account-')
     ? `Account: ${id.slice('data-refresh-account-'.length).replace(/-/g, ' ')}`
     : id);
@@ -126,11 +136,9 @@ export default function DataRefreshPage() {
     operatorPassword: '',
     backupReference: '',
   });
-  const operationRefs = useRef<Partial<Record<(typeof ORDER)[number], HTMLButtonElement | null>>>(
-    {},
-  );
+  const operationRefs = useRef<Partial<Record<OperationId, HTMLButtonElement | null>>>({});
   const previewHeadingRef = useRef<HTMLHeadingElement>(null);
-  const restoreFocusRef = useRef<(typeof ORDER)[number] | null>(null);
+  const restoreFocusRef = useRef<OperationId | null>(null);
 
   const loadRuns = useCallback(async () => {
     try {
@@ -179,6 +187,11 @@ export default function DataRefreshPage() {
     }));
   }, [operations]);
 
+  const followUps = useMemo(() => {
+    const byId = new Map(operations.map((operation) => [operation.id, operation]));
+    return FOLLOW_UPS.map((id) => ({ id, operation: byId.get(id) ?? null, caption: CAPTIONS[id] }));
+  }, [operations]);
+
   async function runPreview(operation: Operation) {
     setBusy('preview');
     setActive(operation);
@@ -216,7 +229,7 @@ export default function DataRefreshPage() {
           ? 'This repair had already been applied; nothing was repeated.'
           : preview.completionText || `Repaired ${total(result.applied)} record(s).`,
       });
-      restoreFocusRef.current = active.id as (typeof ORDER)[number];
+      restoreFocusRef.current = active.id as OperationId;
       setPreview(null);
       setActive(null);
       await loadRuns();
@@ -303,8 +316,29 @@ export default function DataRefreshPage() {
             </button>
           ))}
         </div>
+        <div
+          className="row"
+          role="group"
+          aria-label="Old Field follow-up"
+          style={{ marginTop: 12 }}
+        >
+          {followUps.map(({ id, caption, operation }) => (
+            <button
+              key={id}
+              type="button"
+              disabled={busy !== null || !operation}
+              aria-describedby={`${id}-description`}
+              ref={(element) => {
+                operationRefs.current[id] = element;
+              }}
+              onClick={() => operation && runPreview(operation)}
+            >
+              {caption}
+            </button>
+          ))}
+        </div>
         <div className="grid" style={{ marginTop: 16 }}>
-          {visible.map(({ id, caption, operation }) => (
+          {[...visible, ...followUps].map(({ id, caption, operation }) => (
             <div key={id} id={`${id}-description`}>
               <b>{caption}</b>: {operation?.description ?? 'Operation metadata unavailable.'}
             </div>
@@ -315,7 +349,7 @@ export default function DataRefreshPage() {
       {active && preview && (
         <section className="panel" aria-labelledby="preview-heading">
           <h2 id="preview-heading" ref={previewHeadingRef} tabIndex={-1} aria-live="polite">
-            {CAPTIONS[active.id as (typeof ORDER)[number]]} preview
+            {CAPTIONS[active.id as OperationId]} preview
           </h2>
           {preview.diffs.length > 0 ? (
             <table className="grid">
@@ -341,8 +375,14 @@ export default function DataRefreshPage() {
             </table>
           ) : active.id === 'data-refresh-stock' ? (
             <p>
-              No differences found in the areas checked below. The check is not complete: see what
-              is not checked.
+              No differences found in the areas checked below. Steps for voucher types the Lite
+              edition does not make are not checked: see what this check covers.
+            </p>
+          ) : active.id === 'data-refresh-old-field' && preview.detail?.oldField ? (
+            <p>
+              {(preview.detail.oldField.counts.changes ?? 0) > 0
+                ? 'Records of your data would change. They are listed below for you to review; nothing was changed.'
+                : 'No record of your data would change.'}
             </p>
           ) : (
             <p>Nothing needs to change.</p>
@@ -364,7 +404,7 @@ export default function DataRefreshPage() {
           )}
           {preview.applyAvailable && !preview.clean && (
             <button type="button" className="primary" disabled={busy !== null} onClick={runApply}>
-              Apply {CAPTIONS[active.id as (typeof ORDER)[number]]}
+              Apply {CAPTIONS[active.id as OperationId]}
             </button>
           )}
           {active.id === 'data-refresh-stock' && preview.detail?.stock && (
@@ -372,6 +412,9 @@ export default function DataRefreshPage() {
               areas={preview.detail.stock.areas}
               coverage={preview.detail.stock.coverage}
             />
+          )}
+          {active.id === 'data-refresh-old-field' && preview.detail?.oldField && (
+            <OldFieldCheck detail={preview.detail.oldField} />
           )}
           {active.id === 'data-refresh-account' && accountFamilies.length > 0 && (
             <AccountCheck families={accountFamilies} disabled={busy !== null} onRun={loadRuns} />

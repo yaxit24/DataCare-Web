@@ -528,6 +528,7 @@ export default function TaxMasterPage() {
           <div className="field">
             <label>Ac Code</label>
             <div ref={accountBox} className="row" style={{ gap: 6, alignItems: 'center' }}>
+              {/* tTaxAcCode_KeyDown (MS_TAX.cs:2026-2063): a code AC_MAST does not have, blank included, opens the help (B141). */}
               <LookupPicker
                 entity="accounts"
                 searchPath="/masters/tax-master/accounts?kind=header"
@@ -535,6 +536,7 @@ export default function TaxMasterPage() {
                 value={header.account}
                 placeholder=""
                 resolveTypedCode
+                required
                 onChange={(code) =>
                   setHeader((h) => ({
                     ...h,

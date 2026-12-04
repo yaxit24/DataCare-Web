@@ -179,10 +179,13 @@ async function trySave(page, label = 'Save Sales Order') {
 }
 async function enterOrder(
   page,
-  { customer = PARTIES.local.code, lines = [LINE_W], advance, date } = {},
+  { customer = PARTIES.local.code, lines = [LINE_W], advance, date, tax = '3' } = {},
 ) {
   await openOrder(page);
   if (date) await page.getByLabel('Order date', { exact: true }).fill(date);
+  // The provisioned SOR book is not a 'T' book, so an order opens tax-free (B210); these cases type 3%, as the
+  // operator may (TR_SALE_ORD.cs:11054-11059 offers the tax list).
+  if (tax != null) await page.locator('#sales-order-tax').fill(tax);
   if (customer) await pickCustomer(page, customer);
   for (const [i, line] of lines.entries()) {
     if (i) await page.getByRole('button', { name: '+ Add line', exact: true }).click();
@@ -1624,6 +1627,190 @@ export const salesOrder = {
     ),
 
     C(
+      'wp-t3.prior-year-confirm',
+      'T06',
+      'mutation',
+      'G07 / Q14, TR_SALE_ORD.cs:9017-9025: an order dated before the year opening asks "This Voucher Save In Last Year...So Amt or Fine Ledger effect Is Not Disply In Curent Year Ledger Report You Want Save This... ?"; No writes nothing, Yes saves it with that date',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const { op } = await yearOf(ctx);
+        const d = new Date(`${op}T00:00:00Z`);
+        d.setUTCDate(d.getUTCDate() - 1);
+        const date = d.toISOString().slice(0, 10);
+        const question =
+          'This Voucher Save In Last Year...So Amt or Fine Ledger effect Is Not Disply In Curent Year Ledger Report You Want Save This... ?';
+        const before = await counts(ctx);
+        await enterOrder(page, { date });
+        const seen = [];
+        let answer = false;
+        page.removeAllListeners('dialog');
+        page.on('dialog', (dialog) => {
+          seen.push(dialog.message());
+          void (answer ? dialog.accept() : dialog.dismiss());
+        });
+        const first = await save(page);
+        assert.equal(first.status(), 422, await first.text());
+        for (let i = 0; i < 50 && !seen.length; i++) await page.waitForTimeout(100);
+        assert.deepEqual(seen, [question]);
+        assert.deepEqual(await counts(ctx), before);
+        answer = true;
+        // Yes: the screen sends the same order again with the answer (the 422 first, then the 201).
+        const created = page.waitForResponse(
+          (r) =>
+            new URL(r.url()).pathname === '/api/sales-orders' &&
+            r.request().method() === 'POST' &&
+            r.status() === 201,
+        );
+        await page.getByRole('button', { name: 'Save Sales Order', exact: true }).click();
+        const confirmed = await created;
+        assert.deepEqual(seen, [question, question]);
+        const vchNo = String((await confirmed.json()).vchNo).padStart(5, '0');
+        const [h] = await header(ctx, vchNo);
+        assert.equal(h.dt, date);
+        return {
+          observation: `asked "${seen[0]}"; No wrote nothing; Yes saved ${vchNo} dated ${h.dt}`,
+          expected: { date },
+          database: { before, header: h },
+          downstream: { saved: vchNo },
+        };
+      },
+    ),
+
+    C(
+      'wp-t3.tax-free-book',
+      'T05',
+      'mutation',
+      'B210, TR_SALE_ORD.cs:8462-8477, :11054-11059, :9120: an order on a book whose BOOK_TYPE is not T opens with no tax and saves TAX FREE, 0, code 00',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await enterOrder(page, { tax: null });
+        const shown = await page.locator('#sales-order-tax').inputValue();
+        const response = await save(page);
+        assert.equal(response.status(), 201, await response.text());
+        const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+        const [h] = await ctx.rows(
+          `SELECT "TAX_PRC"::float pct,"TAX_AMT"::float tax,"TAX_CODE" code,"NET_AMT"::float net,"TOT_AMT"::float tot
+             FROM "SL_ORD_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        assert.equal(shown, '0');
+        assert.deepEqual(h, { pct: 0, tax: 0, code: '00', net: EXPECT_W.line, tot: EXPECT_W.line });
+        return {
+          observation: `Tax % ${shown}; saved ${vchNo} ${JSON.stringify(h)}`,
+          expected: { pct: 0, tax: 0, code: '00', total: EXPECT_W.line },
+          database: { header: h },
+          downstream: { orderTotal: h.tot },
+        };
+      },
+    ),
+
+    C(
+      'wp-t3.customer-name-from-code',
+      'T04',
+      'read-only',
+      'B212, TR_SALE_ORD.cs:10505-10509: a customer code typed and entered fills Customer Name from AC_MAST, and another code replaces it',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await openOrder(page);
+        const customer = page.getByLabel('Customer account', { exact: true });
+        const name = page.locator('#sales-order-customer-name');
+        const nameIs = async (want) => {
+          for (let i = 0; i < 50 && (await name.inputValue()) !== want; i++)
+            await page.waitForTimeout(100);
+          return name.inputValue();
+        };
+        // Typed in full and entered at once, before any list opens: the code is resolved exactly.
+        await customer.fill(PARTIES.local.code);
+        await customer.press('Enter');
+        const first = await nameIs(PARTIES.local.name);
+        await customer.fill(PARTIES.bank.code);
+        await customer.press('Enter');
+        const second = await nameIs(PARTIES.bank.name);
+        assert.deepEqual([first, second], [PARTIES.local.name, PARTIES.bank.name]);
+        return {
+          observation: `names ${first} then ${second}`,
+          expected: [PARTIES.local.name, PARTIES.bank.name],
+        };
+      },
+    ),
+
+    C(
+      'wp-t3.number-box-focus-and-keys',
+      'T17',
+      'mutation',
+      'U104 / B38 / U14: the form opens with the cursor in the number box holding the next number (TR_SALE_ORD.cs:8361, :8496-8521); Down / Up / F1 there step and list the book (:10295-10310); F1 on the date of a saved order opens the user request (:10326-10332), whose Save refuses a blank remark with "Please Insert Reseon For Edit Or Delete in Remarks..." and with a remark writes USER_REQUEST and says "Request Sent Successfully..." (UT_USER_REQUEST.cs:386-416)',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        // An advance gives the order its party ledger row, which the request reads (UT_USER_REQUEST.cs:393).
+        const vchNo = await createOrder(ctx, page, { advance: ADVANCE });
+        await page.reload();
+        await openOrder(page);
+        const number = page.getByLabel('Order number', { exact: true });
+        const expected = String(Number(vchNo) + 1).padStart(5, '0');
+        await page.waitForFunction(
+          (want) =>
+            document.getElementById('sales-order-number')?.getAttribute('placeholder') === want,
+          expected,
+        );
+        const focused = await page.evaluate(() => document.activeElement?.id);
+        assert.equal(focused, 'sales-order-number');
+        // Down from the new-entry state opens the last saved order, then Up from it is the new entry again
+        // (TR_SALE_ORD.cs:10295-10310, BtnFirst_Click / BtnLast_Click).
+        await number.press('ArrowDown');
+        await page.getByText(`Editing order #${vchNo}`, { exact: true }).waitFor();
+        await number.press('ArrowUp');
+        await page
+          .getByText(`Editing order #${vchNo}`, { exact: true })
+          .waitFor({ state: 'detached' });
+        await number.press('F1');
+        const list = page.locator('button[data-voucher-load]').first();
+        await list.waitFor();
+        await loadOrder(page, vchNo);
+        await page.getByLabel('Order date', { exact: true }).press('F1');
+        const dialog = page.getByRole('dialog', { name: 'User Request' });
+        await dialog.waitFor();
+        await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+        await dialog
+          .getByText('Please Insert Reseon For Edit Or Delete in Remarks...', { exact: true })
+          .waitFor();
+        // With a remark the request is sent (UT_USER_REQUEST.cs:391-416) and the dialog closes.
+        const alerts = [];
+        page.removeAllListeners('dialog');
+        page.on('dialog', (d) => {
+          alerts.push(d.message());
+          void d.accept();
+        });
+        await dialog.getByLabel('Edit Remark', { exact: true }).fill('E2E CHANGE RATE');
+        const [sent] = await Promise.all([
+          page.waitForResponse(
+            (r) =>
+              new URL(r.url()).pathname === '/api/utilities/user-requests' &&
+              r.request().method() === 'POST',
+          ),
+          dialog.getByRole('button', { name: 'Save', exact: true }).click(),
+        ]);
+        assert.ok(sent.status() < 300, await sent.text());
+        await dialog.waitFor({ state: 'detached' });
+        assert.deepEqual(alerts, ['Request Sent Successfully...']);
+        const [request] = await ctx.rows(
+          `SELECT "EDIT_RMARK" r,"REQ_TYPE" t FROM "USER_REQUEST" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        assert.deepEqual(request, { r: 'E2E CHANGE RATE', t: 'E' });
+        return {
+          observation: `focus ${focused}, placeholder ${expected}; F1 list opened; date F1 user request refused a blank remark`,
+          expected: { focus: 'sales-order-number', next: expected },
+          database: { request },
+          downstream: { alerts },
+        };
+      },
+    ),
+
+    C(
       'reopen.load',
       'T08',
       'read-only',
@@ -1990,7 +2177,8 @@ export const salesOrder = {
           .locator('table', { has: page.locator('th', { hasText: 'Making/g' }) })
           .first();
         const cell = (n) =>
-          grid.locator('tbody tr').nth(0).locator(`td:nth-child(${n}) input`).first();
+          // sales/page.tsx data-grid-column (SaleItemsGrid SALE_GRID_COLUMN), as td:nth-child was before U209.
+          grid.locator(`[data-grid-row="0"][data-grid-column="${n - 1}"] input`).first();
         await cell(1).fill(LINE_W.item);
         await cell(1).press('Escape');
         for (const [n, v] of [
@@ -2107,7 +2295,8 @@ export const salesOrder = {
           .locator('table', { has: page.locator('th', { hasText: 'Making/g' }) })
           .first();
         const cell = (n) =>
-          grid.locator('tbody tr').nth(0).locator(`td:nth-child(${n}) input`).first();
+          // sales/page.tsx data-grid-column (SaleItemsGrid SALE_GRID_COLUMN), as td:nth-child was before U209.
+          grid.locator(`[data-grid-row="0"][data-grid-column="${n - 1}"] input`).first();
         await cell(1).fill(LINE_W.item);
         await cell(1).press('Escape');
         for (const [n, v] of [

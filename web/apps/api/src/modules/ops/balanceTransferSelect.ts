@@ -1,12 +1,18 @@
+import { round } from '@datacare/core';
+import { dataTypeSql } from '../reports/reportDataType.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import type { BalanceTransferScope } from './balanceTransfer.js';
 
 /**
- * Balance TrFr: which tags, orders and approval lines the desktop carries (read-only). In the one-database web these
- * stay open in the next year without a copy (Q1/Q8, decided 2026-11-22 by the architect, owner may override), so the
- * Tag Stock, Sales Order and Approval buttons run these selections and report the counts (confirmImplicitCarry). Each
- * reads the closed year only and writes nothing (the desktop's approval selection first rewrites APR_DETL.ISU_REC and
- * BAR_DETL.APR_ISU in the closed year, BtmSchm.cs:4123-4128; here that is computed).
+ * Balance TrFr: which tags, orders, approval lines and bills the desktop carries (read-only). In the one-database web these
+ * stay open in the next year without a copy: tags, orders and approval lines by Q1/Q8 (decided 2026-11-22 by the
+ * architect, owner may override), bills still owed because the reader the desktop's copy feeds reads every year (G207),
+ * bills whose ornament is not yet issued because they keep their year and flag and a copy of SL_DATA would count each sale
+ * twice (G208), lots because the lot helps read every year (G209) (desktop-adaptations.md "Balance TrFr: open items in one
+ * database"). So the Tag Stock, Sales Order, Approval, Bill Os Trfr, Bill Orna Isu and Item Lot Trfr buttons run these
+ * selections and report the counts (confirmImplicitCarry). Each reads the closed year (with, where the desktop's
+ * closed-year database holds them, the rows carried into it) and writes nothing (the desktop's approval selection first
+ * rewrites APR_DETL.ISU_REC and BAR_DETL.APR_ISU in the closed year, BtmSchm.cs:4123-4128; here that is computed).
  */
 
 export interface SelectionScope extends BalanceTransferScope {
@@ -146,6 +152,166 @@ export function openApprovalLines(prisma: any, scope: SelectionScope): Promise<O
       vchNo: String(r.no),
       srNo: Number(r.sr),
       tagNo: String(r.tag),
+    }));
+  });
+}
+
+export interface OpenBill {
+  billLc: string;
+  billYrcd: string;
+  billDbcd: string;
+  billNo: string;
+  billHdVchNo: string;
+  /** The bill book's name (BOOK_DATA of BILL_DBCD), as the desktop groups by it. */
+  bookName: string | null;
+  billAmt: number;
+  /** Σ REC_AMT of the bill's rows: what was paid at the sale and received against it since. */
+  received: number;
+  kasar: number;
+  /** BILL_AMT − (Σ REC_AMT + Σ KASAR_AMT), above 0. */
+  balance: number;
+}
+
+/** A numeric column read as text, to the cent (half-up, the kernel's rounding). */
+const money = (value: unknown) => round(String(value ?? 0), 2);
+
+/**
+ * Bills still owed at the year end (Bill Os Trfr, `btnBillOs_Click`, BtmSchm.cs:4765): BILL_OS_DATA of the company and
+ * location grouped by the bill (BILL_LC, BILL_YRCD, BILL_DBCD, BILL_NO, BILL_HD_VCH_NO, BILL_AMT and the bill book's
+ * name), kept when BILL_AMT − (Σ REC_AMT + Σ KASAR_AMT) > 0, ordered by BILL_LC, BILL_YRCD, BILL_DBCD, BILL_NO. The sums
+ * are not coalesced: a bill whose rows hold no kasar at all (NULL) is not kept, as in SQL Server. The desktop reads the
+ * closing year's database, which holds its own rows and those carried into it by last year's press; the one-database
+ * equivalent is every row of the closing year and the years before it (CO_YEAR <= the closing year), so a receipt of the
+ * next year is not counted. The book name is read per bill, so a duplicated BOOK_DATA row cannot double a sum.
+ */
+export function openBills(prisma: any, scope: SelectionScope): Promise<OpenBill[]> {
+  return withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => {
+    const rows: any[] = await tx.$queryRawUnsafe(
+      `WITH bills AS (
+         SELECT a."BILL_LC" lc, a."BILL_YRCD" yr, a."BILL_DBCD" book, a."BILL_NO" no, a."BILL_HD_VCH_NO" hd,
+                a."BILL_AMT" amt, sum(a."REC_AMT") rec, sum(a."KASAR_AMT") kasar
+           FROM "BILL_OS_DATA" a
+          WHERE a."CO_CODE"=$1 AND a."LC_CODE"=$2 AND a."CO_YEAR" <= $3
+          GROUP BY a."BILL_LC", a."BILL_YRCD", a."BILL_DBCD", a."BILL_NO", a."BILL_HD_VCH_NO", a."BILL_AMT"
+         HAVING a."BILL_AMT" - (sum(a."REC_AMT") + sum(a."KASAR_AMT")) > 0)
+       SELECT bills.lc, bills.yr, bills.book, bills.no, bills.hd, bills.amt::text amt, bills.rec::text rec,
+              bills.kasar::text kasar,
+              (SELECT k."BOOK_NAME" FROM "BOOK_DATA" k
+                WHERE k."CO_CODE"=$1 AND k."LC_CODE"=$2 AND k."CO_BOOK"=bills.book ORDER BY k.row_id LIMIT 1) book_name
+         FROM bills
+        ORDER BY bills.lc, bills.yr, bills.book, bills.no`,
+      scope.coCode,
+      lcOf(scope),
+      scope.coYear,
+    );
+    return rows.map((r) => {
+      const billAmt = money(r.amt);
+      const received = money(r.rec);
+      const kasar = money(r.kasar);
+      return {
+        billLc: String(r.lc ?? ''),
+        billYrcd: String(r.yr ?? ''),
+        billDbcd: String(r.book ?? ''),
+        billNo: String(r.no ?? ''),
+        billHdVchNo: String(r.hd ?? ''),
+        bookName: r.book_name == null ? null : String(r.book_name),
+        billAmt,
+        received,
+        kasar,
+        balance: money(billAmt - (received + kasar)),
+      };
+    });
+  });
+}
+
+export interface PendingOrnamentBill {
+  coYear: string;
+  coBook: string;
+  vchNo: string;
+  acCode: string;
+  /** The SL_DETL lines the desktop copies with the bill. */
+  lines: number;
+}
+
+/**
+ * Sales bills whose ornament is not yet issued (Bill Orna Isu, `BtnBillOrnaIsu_Click`, BtmSchm.cs:4991): SL_DATA of the
+ * company and location with ORNA_ISU = 'N', each with its SL_DETL lines (the copies at :5002 and :5004 select the bill's
+ * year, book and number). The desktop reads the closing year's database; the one-database equivalent is the closing year
+ * and the years before it. The desktop's query has no order; these come by year, book and number.
+ */
+export function pendingOrnamentBills(
+  prisma: any,
+  scope: SelectionScope,
+): Promise<PendingOrnamentBill[]> {
+  return withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => {
+    const rows: any[] = await tx.$queryRawUnsafe(
+      `SELECT a."CO_YEAR" yr, a."CO_BOOK" book, a."VCH_NO" no, a."AC_CODE" ac,
+              (SELECT count(*) FROM "SL_DETL" d
+                WHERE d."CO_CODE"=a."CO_CODE" AND d."LC_CODE"=a."LC_CODE" AND d."CO_YEAR"=a."CO_YEAR"
+                  AND d."CO_BOOK"=a."CO_BOOK" AND d."VCH_NO"=a."VCH_NO")::int lines
+         FROM "SL_DATA" a
+        WHERE a."CO_CODE"=$1 AND a."LC_CODE"=$2 AND a."ORNA_ISU"='N' AND a."CO_YEAR" <= $3
+        ORDER BY a."CO_YEAR", a."CO_BOOK", a."VCH_NO"`,
+      scope.coCode,
+      lcOf(scope),
+      scope.coYear,
+    );
+    return rows.map((r) => ({
+      coYear: String(r.yr ?? ''),
+      coBook: String(r.book ?? ''),
+      vchNo: String(r.no ?? ''),
+      acCode: String(r.ac ?? ''),
+      lines: Number(r.lines),
+    }));
+  });
+}
+
+export interface OpenLot {
+  lotNo: string;
+  itCode: string;
+  itType: string;
+  /** Σ ±IT_PCS, above 0. */
+  pcs: number;
+  grossWt: number;
+  netWt: number;
+}
+
+/** A weight as the carry writes it, `Strings.Format(x, "0.000")` (BtmSchm.cs:5432): half-up to three places. */
+const weight = (value: unknown) => round(String(value ?? 0), 3);
+
+/**
+ * Lots with pieces left at the year end (Item Lot Trfr, `btnLotTrfr_Click`, BtmSchm.cs:5419): LOT_DETL of the company and
+ * location, of the session's data type unless it is C (All), dated up to the closing date, grouped by LOT_NO, IT_CODE and
+ * IT_TYPE with the pieces and weights signed by IT_SIGN, kept when the pieces are above 0; the weights as the carry writes
+ * them (0.000). The desktop reads the closing year's database, its own rows and the LOTOP openings carried into it; the
+ * one-database equivalent is the closing year and the years before it. A blank data type is read as A, as the web's
+ * other readers do (reports/reportDataType.ts). The desktop's query has no order; these come by lot, item and type.
+ */
+export function openLots(prisma: any, scope: SelectionScope): Promise<OpenLot[]> {
+  const signed = (column: string) =>
+    `sum(CASE WHEN a."IT_SIGN"='+' THEN a."${column}" ELSE -a."${column}" END)`;
+  return withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => {
+    const rows: any[] = await tx.$queryRawUnsafe(
+      `SELECT a."LOT_NO" lot, a."IT_CODE" it, a."IT_TYPE" ty, ${signed('IT_PCS')}::text pcs,
+              ${signed('IT_GWT')}::text gwt, ${signed('IT_NWT')}::text nwt
+         FROM "LOT_DETL" a
+        WHERE a."CO_CODE"=$1 AND a."LC_CODE"=$2${dataTypeSql(scope.dataType, 'a."DATA_TYPE"')}
+          AND a."VCH_DATE" <= $3::date AND a."CO_YEAR" <= $4
+        GROUP BY a."LOT_NO", a."IT_CODE", a."IT_TYPE"
+       HAVING ${signed('IT_PCS')} > 0
+        ORDER BY a."LOT_NO", a."IT_CODE", a."IT_TYPE"`,
+      scope.coCode,
+      lcOf(scope),
+      scope.clDate,
+      scope.coYear,
+    );
+    return rows.map((r) => ({
+      lotNo: String(r.lot ?? ''),
+      itCode: String(r.it ?? ''),
+      itType: String(r.ty ?? ''),
+      pcs: Number(r.pcs),
+      grossWt: weight(r.gwt),
+      netWt: weight(r.nwt),
     }));
   });
 }

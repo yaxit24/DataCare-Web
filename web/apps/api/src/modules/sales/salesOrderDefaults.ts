@@ -62,38 +62,6 @@ export async function salesOrderTaxesTx(tx: any, scope: VoucherScope): Promise<S
 }
 
 /**
- * B212: the customer name a new order saves. The desktop fills tAcName from AC_MAST when the code is entered
- * (tAcCode_KeyDown, TR_SALE_ORD.cs:10505-10510) and saves `AC_NAME = tAcName.Text` (:9118). A request whose name is
- * blank (the name box cleared, or a client that never filled it) takes the master's name, so the order list and the
- * Order Cancel grid, which copies it (TR_SL_ORD_ADJ.cs:3545), are never nameless. A typed name is kept as typed.
- *
- * `fill` is true for a new Sales Order only: an edit keeps what the order stores, so an unchanged save changes
- * nothing, and the Tour Order (TR_TOUR_ORD) keeps its own rule.
- */
-export async function orderPartyNameTx(
-  tx: any,
-  input: { scope: VoucherScope; acCode?: unknown; acName?: string | null },
-  fill: boolean,
-): Promise<string | null> {
-  const typed = input.acName ?? null;
-  if (!fill || trimmed(typed)) return typed;
-  const code = trimmed(input.acCode);
-  if (!code) return typed;
-  const { scope } = input;
-  const rows: Array<{ name: unknown }> = await tx.$queryRawUnsafe(
-    `SELECT "AC_NAME" AS name FROM "AC_MAST"
-      WHERE tenant_id=$1 AND "CO_CODE"=$2 AND btrim("AC_CODE")=$3
-        AND ("LC_CODE" IS NULL OR btrim("LC_CODE"::text)='' OR "LC_CODE"::text=$4)
-      ORDER BY CASE WHEN "LC_CODE"::text=$4 THEN 0 ELSE 1 END,row_id LIMIT 1`,
-    scope.tenantId,
-    scope.coCode,
-    code,
-    scope.lcCode,
-  );
-  return trimmed(rows[0]?.name) || typed;
-}
-
-/**
  * What a new Sales Order row and the totals grid open with (`GET /sales-orders/configuration`): the tax row (B210) and
  * the company labour type `MsLbrType` (CO_SET.LBR_TYPE, blank read as 'G', MS_OPNCOMP.cs:664, :733-735), which
  * CommPassAdd puts in a new row's LType cell (TR_SALE_ORD.cs:5542; U222).

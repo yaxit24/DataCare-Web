@@ -61,7 +61,7 @@ const stored = async (ctx, table, key) =>
 /** Make a sale through the screen; returns the response and the voucher number (or null when refused). */
 async function sell(page, { party = PARTIES.local.code, line = S.LINE_A, cash } = {}) {
   await S.openSales(page);
-  await S.pickParty(page, party);
+  if (party !== 'WALKIN') await S.pickParty(page, party); // the bill opens holding WALKIN: a fill with it asks for no list
   await S.fillLine(page, 0, line);
   if (cash) await S.field(page, 'Cash ₹').fill(cash);
   const response = await S.save(page);
@@ -636,6 +636,14 @@ export const settingsEffects = {
           return response;
         };
         const before = await storedBooks();
+        // G104: a new company is provisioned with 043 / 044; this case is about a company without them.
+        const urdInUse = await ctx.rows(
+          `SELECT "CO_BOOK" b,"CUR_USE" u FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_BOOK" IN ('043','044')`,
+        );
+        const setUrdInUse = (sql) => ctx.owner.$executeRawUnsafe(sql, ctx.tenantId);
+        await setUrdInUse(
+          `UPDATE "BOOK_DATA" SET "CUR_USE"='N' WHERE tenant_id=$1 AND "CO_BOOK" IN ('043','044')`,
+        );
         await page.goto('/settings');
         await page.getByRole('heading', { name: 'Old Gold Purchase Books', exact: true }).waitFor();
         const goldNote = page.getByTestId('urd-gold-resolved');
@@ -681,6 +689,13 @@ export const settingsEffects = {
             .locator('#urd-silver-book')
             .selectOption(before.s ? String(before.s).trim() : '');
           assert.equal((await saveBooks()).status(), 200);
+          for (const row of urdInUse)
+            await ctx.owner.$executeRawUnsafe(
+              `UPDATE "BOOK_DATA" SET "CUR_USE"=$2 WHERE tenant_id=$1 AND "CO_BOOK"=$3`,
+              ctx.tenantId,
+              row.u,
+              row.b,
+            );
         }
       },
     ),

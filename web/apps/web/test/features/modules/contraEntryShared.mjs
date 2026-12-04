@@ -152,6 +152,23 @@ export const shift = (iso, days) => {
 
 export const dmy = (iso) => iso.split('-').reverse().join('/');
 
+/** The number the next save of the book takes: CLEAR_DATA writes it into Voucher No (TR_CONTRA.cs:2396-2404; U242). */
+export const nextNumber = async (ctx, book = BOOK) =>
+  String(
+    (
+      await ctx.rows(
+        `SELECT coalesce(max("VCH_NO"::int),0)::int top FROM "CONTRA_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${book}'`,
+      )
+    )[0].top + 1,
+  ).padStart(5, '0');
+
+/** Voucher No holds `value` and has the cursor: CLEAR_DATA writes the number and focuses the box (TR_CONTRA.cs:2417; U242). */
+export const voucherNoHolds = (page, value) =>
+  page.waitForFunction((n) => {
+    const box = document.querySelector('[aria-label="Voucher No"]');
+    return box?.value === n && document.activeElement === box;
+  }, value);
+
 export const recentRow = async (page, vchNo) => {
   // A save returns before the screen is done with it: it still prints the voucher (TR_CONTRA.cs:2902) and reloads
   // the list. Wait until the Save button is enabled again, then open the list and confirm it is open.
@@ -258,9 +275,11 @@ export async function enterTo(page, expected) {
 /** Type an account code into the Account box that holds the focus and wait for its list entry; the caller presses Enter. */
 export async function typeAccount(page, row, code) {
   await page.keyboard.type(code);
-  await label(page, `Account row ${row}`)
-    .locator('xpath=..')
-    .getByText(code, { exact: true })
-    .first()
-    .waitFor();
+  const picker = label(page, `Account row ${row}`).locator('xpath=..');
+  await picker.getByText(code, { exact: true }).first().waitFor();
+  // The list holds every account that contains the text and the exact code is not always its first row (B140: 'CASH'
+  // lists 00045 first). The list no longer opens before the typing (U200), so Enter would take its first row: the
+  // cursor goes down to the exact row first, as the operator who reads the list does.
+  const codes = (await picker.locator('b').allInnerTexts()).map((t) => t.trim());
+  for (let i = 0; i < codes.indexOf(code); i++) await page.keyboard.press('ArrowDown');
 }

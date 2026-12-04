@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { fiscalYearStart } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
 import { escLeavesWithNoFocus, SECOND_TENANT } from '../harness.mjs';
@@ -248,6 +249,10 @@ export const employeeMaster = {
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: { companySettings: 'catalogue defaults; no setting is changed' },
   cases: [
+    blankEnterHelpCase(C, {
+      source: 'MS_EMP.cs:1631',
+      boxes: [['/masters/employees', 'Account Code', 'label']],
+    }),
     C(
       'entry.defaults',
       'T01',

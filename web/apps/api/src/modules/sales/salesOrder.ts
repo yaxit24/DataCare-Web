@@ -33,7 +33,13 @@ import { SaleValidationError } from './sales.js';
 import * as pricing from './salesOrderPricing.js';
 import * as tenders from './salesOrderTender.js';
 import * as oldMetal from './salesOrderOldMetal.js';
+import { orderEditDatesTx, assertOrderSaveTx, orderAcNameTx } from './salesOrderSaveChecks.js';
 import * as rateCut from './salesOrderRateCutPosting.js';
+import {
+  fillSalesOrderLineDefaultsTx,
+  orderMobileTx,
+  spreadOrderAdvance,
+} from './salesOrderLineDefaults.js';
 import { orderStockWrites } from './salesOrderStock.js';
 import * as orderTags from './salesOrderTags.js';
 import { orderPostingRowsTx } from './salesOrderPostingRows.js';
@@ -47,7 +53,6 @@ import {
   orderDate,
   orderClock,
   salesOrderFiscalConfigurationTx,
-  assertSalesOrderDateTx,
   preserveOrderRow,
   unsupportedOrderEdit,
   preserveOrderInputRow,
@@ -837,8 +842,13 @@ function prepareSalesOrderCreate(input: SalesOrderInput, lifecycle?: OrderWriteC
     // orderPostingRowsTx. Neither desktop order form has a Cash A/c control, so the request carries none.
     await tenders.resolveOrderTenderTx(tx, input.scope, tender, !lifecycle);
     await oldMetal.resolveOrderOldMetalTx(tx, input.scope, tender.oldMetal);
-    if (mode.mainBook === 'SALES ORDER')
-      await assertSalesOrderDateTx(tx, input.scope, requestedDate, { isNew: !lifecycle, input });
+    const lockWaived = // G07: the desktop's flag (salesOrderSaveChecks.ts)
+      mode.mainBook === 'SALES ORDER' &&
+      (await assertOrderSaveTx(tx, input, book.coBook, tender.cash, requestedDate, !lifecycle));
+    const acName = await orderAcNameTx(tx, input.scope, input.acCode, input.acName); // B212
+    const mobile = salesOrderForm
+      ? await orderMobileTx(tx, input.scope, input.acCode, input.mobile, !lifecycle) // B220
+      : input.mobile;
     const configuration = await orderLabourConfigurationTx(tx, input.scope);
     const policy = await pricing.orderPricingPolicyTx(tx, input.scope, mode.mainBook, {
       includesGhat: configuration.labourIncludesGhat,
@@ -896,6 +906,11 @@ function prepareSalesOrderCreate(input: SalesOrderInput, lifecycle?: OrderWriteC
         }
       }
     }
+    if (salesOrderForm)
+      await fillSalesOrderLineDefaultsTx(tx, input.scope, orderLines, (index) => {
+        const previous = previousLines.get(parentNumbers[index]!);
+        return previous ? text(previous.IT_CODE) : undefined;
+      }); // B221
     const computed = [];
     for (const [index, line] of orderLines.entries()) {
       if (line.orderEdits && mode.mainBook !== 'SALES ORDER')
@@ -1018,7 +1033,7 @@ function prepareSalesOrderCreate(input: SalesOrderInput, lifecycle?: OrderWriteC
         // The typed box (TR_SALE_ORD.cs:9115, TR_TOUR_ORD.cs:7286): blank when new, reloaded on edit (:8543).
         BILL_NO: input.billNo ?? lifecycle?.previousHeader?.BILL_NO ?? '',
         AC_CODE: input.acCode,
-        AC_NAME: await pricing.orderPartyNameTx(tx, input, salesOrderForm && !lifecycle), // B212
+        AC_NAME: acName,
         NET_AMT: totals.taxable,
         TAX_PRC: input.taxRatePct,
         TAX_AMT: totals.tax,
@@ -1074,7 +1089,7 @@ function prepareSalesOrderCreate(input: SalesOrderInput, lifecycle?: OrderWriteC
         ADD2: txt(input.address2, 50), // tAdd2.Text  :9158
         ADD3: txt(input.address3, 50), // tAdd3.Text  :9159
         CITY: txt(input.city, 20), // tCity.Text  :9160
-        MOBILE: txt(input.mobile, 21), // tMobile.Text:9161
+        MOBILE: txt(mobile, 21), // tMobile.Text:9161
       },
       // RCUT_AMT is derived from the tenders, so a typed rate-cut amount is not an exact value to preserve.
       { ...input, rateCutAmount: undefined, oldGoldFine: undefined },
@@ -1183,6 +1198,8 @@ function prepareSalesOrderCreate(input: SalesOrderInput, lifecycle?: OrderWriteC
         parentDirty[i]!,
       ),
     );
+    // B220: the advance spread over the lines after the save (TR_SALE_ORD.cs:9568-9593, TR_TOUR_ORD.cs:7618-7645).
+    spreadOrderAdvance(header, detl, (index) => previousLines.get(parentNumbers[index]!));
     const previousComponents = new Map(
       (lifecycle?.previousComponents ?? []).map((row) => [`${row.SR_NO}:${row.ISR_NO}`, row]),
     );
@@ -1298,6 +1315,7 @@ function prepareSalesOrderCreate(input: SalesOrderInput, lifecycle?: OrderWriteC
       mainUser,
     });
     await postVoucherTx(tx, tenantId, {
+      skipPeriodLock: lockWaived,
       ledger: { table: 'AC_DATA', lines: ledger },
       writes: [
         { table: 'SL_ORD_DATA', rows: [header] },
@@ -1736,11 +1754,7 @@ async function runSalesOrderEditTx(
       'This order has multiple components. Reload it and submit complete component lists before editing.',
     );
   const writeDate = requestedDate ?? orderDate(persisted.VCH_DATE, 'saved vchDate', true)!;
-  if (input.orderMainBook !== 'TOUR ORDER') await assertSalesOrderDateTx(tx, scope, writeDate);
-  for (const date of [persisted.VCH_DATE, writeDate])
-    await assertPeriodOpen(tx, scope.tenantId, {
-      ledger: { table: 'AC_DATA', lines: [{ CO_CODE: scope.coCode, VCH_DATE: date }] },
-    });
+  await orderEditDatesTx(tx, input, scope, persisted.VCH_DATE, writeDate);
   await assertOrderUnconsumedTx(tx, scope, voucherNo);
   const hd = formatVoucherNo(text(persisted.HD_VCH_NO));
   await deleteVoucherWriteSetTx(tx, {

@@ -386,7 +386,11 @@ export async function voucherSummaryDataset(
     remark: txt(r.remark),
   }));
   const lines = withOpening(opening, base);
-  const rows = runningBalances(NO_OPENING, lines).map(toDetailRow);
+  // DGV_VCH_FILL adds "Party Name" and hides it (RP_LEDR.cs:7759-7760): a Voucher Summary row has no party, so neither
+  // the grid nor the CSV, Excel and PDF built from the row keys list the column (U234). Ledger Detail keeps it (:6932).
+  const rows = runningBalances(NO_OPENING, lines)
+    .map(toDetailRow)
+    .map(({ party: _party, ...row }) => row);
   return finishDrill('voucher-summary', q, account, opening, lines, rows);
 }
 

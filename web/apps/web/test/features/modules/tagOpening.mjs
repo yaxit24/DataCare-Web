@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { changedTables, rollbackMatrix, tenantFingerprint, withWriteFault } from '../faults.mjs';
 import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import { TENANT } from '../harness.mjs';
 import { tagOpeningWpM2Cases } from './tagOpeningWpM2.mjs';
+import { tagOpeningWpM2gCases } from './tagOpeningWpM2g.mjs';
 
 /**
  * Feature: Master → Tag Opening and Other → Only Tag Entry (desktop TR_TAG_OPBL, web /txn/tag-opening and
@@ -103,9 +105,7 @@ async function save(page, trigger) {
         ['POST', 'PUT'].includes(r.request().method()) &&
         /\/api\/stock\/tag-opening(\/|$)/.test(new URL(r.url()).pathname),
     ),
-    trigger
-      ? trigger()
-      : page.getByRole('button', { name: /^(Load Opening Stock|Update Opening)$/ }).click(),
+    trigger ? trigger() : page.getByRole('button', { name: 'Save', exact: true }).click(),
   ]);
   return response;
 }
@@ -178,6 +178,20 @@ const wpM2Cases = tagOpeningWpM2Cases({
   GOLD,
 });
 
+// WP-M2G (U227): the desktop Enter order, columns, L Type default and the Save button.
+const wpM2gCases = tagOpeningWpM2gCases({
+  C,
+  openScreen,
+  pick,
+  grid,
+  fillTag,
+  reopen,
+  removeVoucher,
+  pad,
+  OPEN_BOOK,
+  GOLD,
+});
+
 export const tagOpening = {
   feature: 'tag-opening',
   title: 'Master → Tag Opening and Other → Only Tag Entry (TR_TAG_OPBL)',
@@ -186,10 +200,19 @@ export const tagOpening = {
     'web/apps/web/app/(app)/txn/tag-opening/page.tsx',
     'web/apps/api/src/modules/stock/stockVoucherLifecycle.ts',
     'web/apps/web/test/features/modules/tagOpening.mjs',
+    'web/apps/web/test/features/modules/tagOpeningWpM2.mjs',
+    'web/apps/web/test/features/modules/tagOpeningWpM2g.mjs',
   ],
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: { companySettings: 'catalogue defaults; no setting is changed' },
   cases: [
+    blankEnterHelpCase(C, {
+      source: 'TR_TAG_OPBL.cs:12437, :12375',
+      boxes: [
+        ['/txn/tag-opening', 'Employee Code', 'label'],
+        ['/txn/tag-opening?mode=TAG%20GEN', 'Stock Item Code', 'label'],
+      ],
+    }),
     C(
       'entry.menu-books',
       'T01',
@@ -501,10 +524,9 @@ export const tagOpening = {
         const { page } = await ctx.session();
         await openScreen(page);
         const item = page.getByLabel('Item code row 1', { exact: true });
-        // The list the box opens on focus is for the empty text, so Enter on the typed code resolves it with one more
-        // lookup (LookupPicker resolveEnter). That answer is held until the operator is typing in the gross cell.
+        // No list is open when the code is typed (U200), so Enter on it resolves the code with one lookup (LookupPicker
+        // resolveEnter). That answer is held until the operator is typing in the gross cell.
         await item.click();
-        await page.locator('[data-lookup-open="true"]').first().waitFor();
         let release;
         const gate = new Promise((resolve) => (release = resolve));
         const forCode = (url) =>
@@ -903,7 +925,7 @@ export const tagOpening = {
         await openScreen(page);
         await fillTag(page, 1, { gross: '10.5', net: '10', touch: '91.6' });
         const first = await save(page, () =>
-          page.getByRole('button', { name: 'Load Opening Stock', exact: true }).dblclick(),
+          page.getByRole('button', { name: 'Save', exact: true }).dblclick(),
         );
         assert.equal(first.status(), 201, await first.text());
         const saved = await first.json();
@@ -1226,5 +1248,6 @@ export const tagOpening = {
       },
     ),
     ...wpM2Cases,
+    ...wpM2gCases,
   ],
 };

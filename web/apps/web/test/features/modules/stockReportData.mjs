@@ -103,6 +103,15 @@ export async function provision(ctx) {
     seeded.created.books > 0,
     'seedCompany must provision the books of the stock-report location',
   );
+  // G201 (WP-C1G): seedCompany now also provisions the Lite Estimate 032 and Credit Note 346 (the installer template's
+  // books, MS_YEAR.cs:1504 NewCompParmCreat). With two Sales books the desktop's book help asks the operator
+  // (CurBookHelp, DC_Main.cs:1489-1545) and the web's Sales screen preselects none, so the matrices, measured on the one SL
+  // book, keep the two new books off at this location (the books module covers them: provisioning.lite-sales-books).
+  await exec(
+    ctx,
+    `UPDATE "BOOK_DATA" SET "CUR_USE"='N' WHERE tenant_id=$1 AND "CO_CODE"='01' AND "LC_CODE"=$2 AND "CO_BOOK" IN ('032','346')`,
+    LC,
+  );
   await exec(
     ctx,
     `UPDATE "LOCT_MAST" SET "LC_NAME"=$3 WHERE tenant_id=$1 AND "CO_CODE"='01' AND "LC_CODE"=$2`,
@@ -325,7 +334,7 @@ export async function saveTagOpening(page, date, tags) {
         ['POST', 'PUT'].includes(r.request().method()) &&
         /\/api\/stock\/tag-opening(\/|$)/.test(new URL(r.url()).pathname),
     ),
-    page.getByRole('button', { name: /^(Load Opening Stock|Update Opening)$/ }).click(),
+    page.getByRole('button', { name: 'Save', exact: true }).click(),
   ]);
   const body = await response.json();
   assert.equal(response.status(), 201, JSON.stringify(body));
@@ -363,6 +372,10 @@ export async function pickAccount(page, code, input = page.getByPlaceholder(ACCO
 }
 export async function waitBook(page, book) {
   const select = page.getByRole('combobox', { name: 'Configured book', exact: true }).first();
+  // With one book of the family the screen selects it; with several (a provisioned company has PR and the template's
+  // 041-044 PURCHASE books, G104) the operator chooses, as CurBookHelp asks on the desktop (DC_Main.cs:1495-1508).
+  await select.locator(`option[value="${book}"]`).waitFor({ state: 'attached' });
+  if ((await select.inputValue()) !== book) await select.selectOption(book);
   for (let i = 0; i < 60 && (await select.inputValue()) !== book; i += 1)
     await page.waitForTimeout(100);
   assert.equal(await select.inputValue(), book, `the provisioned ${book} book is selected`);
@@ -599,7 +612,8 @@ export async function saveApprovalIssue(page, { date, party = CUS.code, tag }) {
   await page.goto('/txn/tour');
   await page.getByRole('heading', { name: 'Approval Issue', exact: true }).waitFor();
   await waitBook(page, 'TUR');
-  await apLabel(page, 'Vch Date').fill(date);
+  // WP-V3: the voucher date is the desktop masked box (DesktopDateInput, dd/MM/yyyy).
+  await apLabel(page, 'Vch Date').fill(date.split('-').reverse().join('/'));
   await pickApproval(page, 'Party Code', party);
   await pickApproval(page, 'Employee Code', EMPLOYEE);
   const tagBox = apLabel(page, 'TagNo line 1');

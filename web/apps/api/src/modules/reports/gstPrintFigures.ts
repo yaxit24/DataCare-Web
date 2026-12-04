@@ -3,7 +3,10 @@ import { PRECISION, round } from '@datacare/core';
 /**
  * The figures of the statutory GST prints, from TAX_DATA rows (RP_GST.cs:1758-2207): Gstr 1 (Gstr_1.RPT), Gstr 2
  * (Gstr_2.RPT) and Gstr 3 (GSTR_3.RPT). The layouts and their formulas are in web/apps/api/report-specs/Gstr_*.spec.json;
- * grouping and sort order are in extraction_output/rpt_xml/Gstr_*.xml (the spec JSON drops them). Pure, so they are
+ * grouping and sort order are in extraction_output/rpt_xml/Gstr_*.xml (the spec JSON drops them). Where the Win(2) Lite
+ * print differs from the Jun 2026 layouts, the desktop print wins and the difference is recorded on the plan rows
+ * (B224: Gstr 2 Value Of Goods is NET_AMT, not the layout's TOT_AMT; B225: Gstr 3 prints the outward group first with
+ * every figure positive and Balance Tax = inward - outward, not the layout's sign and order). Pure, so they are
  * tested with hand-worked desktop figures.
  *
  * Amounts are summed as integer thousandths: TAX_DATA.TAX_AMT has three decimals, and the sums are shown at two.
@@ -99,7 +102,9 @@ interface Signs {
  * records inside a group by VCH_NO.
  *
  *   @CGST/@SGST/@IGST  the row's TAX_AMT when TAX_TYPE matches, negated unless TAX_SIGN is the positive sign
- *   @GrossVal          Gstr 1: NET_AMT - DISC_AMT on '+' rows, negated otherwise. Gstr 2: TOT_AMT on '-' rows, negated otherwise
+ *   @GrossVal          Gstr 1: NET_AMT - DISC_AMT on '+' rows, negated otherwise. Gstr 2: NET_AMT (B224: the taxable
+ *                      value the Lite desktop prints; the Jun 2026 Gstr_2.xml's TOT_AMT repeats the bill total and is
+ *                      not followed), negated on '+' rows
  *   @TotAmt            TOT_AMT with the same sign rule as @GrossVal's
  *   @IgstRate          TAX_PRC when TAX_TYPE is IGST;  @CgstRate and @SgstRate: TAX_PRC when @CGST + @SGST <> 0
  *   Group line         the first record's rates, goods value, total, party and state; Sum({@IGST},{@VchGroup}) etc.
@@ -117,7 +122,7 @@ export function assembleBills(
   const goodsOf = (record: GstTaxRecord): number =>
     doc === 'gstr1'
       ? signed(record, milli(record.netAmt) - milli(record.discAmt))
-      : signed(record, milli(record.totAmt));
+      : signed(record, milli(record.netAmt));
   const totalOf = (record: GstTaxRecord): number => signed(record, milli(record.totAmt));
 
   const groups = new Map<string, GstTaxRecord[]>();
@@ -209,7 +214,7 @@ export interface GstSupplySet {
 
 export interface GstReturnPrint {
   sets: GstSupplySet[];
-  /** Sum({@GrossVal}) and friends over every row: shown as "Payable Tax" from zero up, "Balance Tax" from zero down. */
+  /** Outward minus inward, per column: the footer prints Payable Tax from zero up and Balance Tax from zero down. */
   net: { taxable: number; igst: number; cgst: number; sgst: number };
 }
 
@@ -222,18 +227,18 @@ export function partyType(record: Pick<GstTaxRecord, 'acGstType' | 'acGstNo'>): 
 }
 
 /**
- * GSTR_3.RPT: the rows grouped by @TaxInOutGroup (TAX_SIGN) and then @PartyType, both in descending order, with the
- * taxable value, IGST, CGST and SGST of each group. @GrossVal counts NET_AMT once per bill, on its SGST or IGST row.
+ * GSTR_3.RPT as the Lite desktop prints it (B225, WIN2-BATCH-10 #c7-13): the outward supplies of GSTR - 1 first, then
+ * the inward supplies of GSTR - 2, every figure positive on both sides — the Jun 2026 Gstr_3.xml negates the inward
+ * rows and sorts them first, and is deliberately not followed. TAX_SIGN is the direction: '+' rows are outward, every
+ * other sign inward, so a sales return (S, '-') counts with the inward supplies and a purchase return (P, '+') with
+ * the outward ones, as the layouts' TAX_SIGN grouping puts them. @GrossVal counts NET_AMT once per bill, on its SGST
+ * or IGST row. `net` is outward minus inward per column; Balance Tax on the print is its negation (inward - outward).
  */
 export function assembleReturn(records: readonly GstTaxRecord[]): GstReturnPrint {
-  const signed = (record: GstTaxRecord, value: number): number =>
-    record.taxSign === '+' ? value : -value;
   const taxOf = (record: GstTaxRecord, type: string): number =>
-    record.taxType === type ? signed(record, milli(record.taxAmt)) : 0;
+    record.taxType === type ? milli(record.taxAmt) : 0;
   const taxableOf = (record: GstTaxRecord): number =>
-    record.taxType === 'SGST' || record.taxType === 'IGST'
-      ? signed(record, milli(record.netAmt))
-      : 0;
+    record.taxType === 'SGST' || record.taxType === 'IGST' ? milli(record.netAmt) : 0;
   const figures = (rows: readonly GstTaxRecord[]) => ({
     taxable: rows.reduce((acc, record) => acc + taxableOf(record), 0),
     igst: rows.reduce((acc, record) => acc + taxOf(record, 'IGST'), 0),
@@ -247,37 +252,37 @@ export function assembleReturn(records: readonly GstTaxRecord[]): GstReturnPrint
     sgst: fromMilli(value.sgst),
   });
 
-  const bySign = new Map<string, GstTaxRecord[]>();
-  for (const record of records) {
-    const set = bySign.get(record.taxSign);
-    if (set) set.push(record);
-    else bySign.set(record.taxSign, [record]);
-  }
+  const outward = records.filter((record) => record.taxSign === '+');
+  const inward = records.filter((record) => record.taxSign !== '+');
   let srNo = 0;
-  const sets = [...bySign.entries()]
-    .sort(([a], [b]) => compareText(b, a))
-    .map(([sign, rows]): GstSupplySet => {
-      const byParty = new Map<string, GstTaxRecord[]>();
-      for (const record of rows) {
-        const type = partyType(record);
-        const group = byParty.get(type);
-        if (group) group.push(record);
-        else byParty.set(type, [record]);
-      }
-      const lines = [...byParty.entries()]
-        .sort(([a], [b]) => compareText(b, a))
-        .map(([name, group]): GstSummaryLine => {
-          srNo += 1;
-          return { srNo, name, ...shown(figures(group)) };
-        });
-      return {
-        caption:
-          sign === '+'
-            ? 'Detail Of Outward Supplies From GSTR - 1'
-            : 'Detail Of Inward Supplies From GSTR - 2',
-        lines,
-        ...shown(figures(rows)),
-      };
-    });
-  return { sets, net: shown(figures(records)) };
+  const setOf = (rows: readonly GstTaxRecord[], caption: string): GstSupplySet => {
+    const byParty = new Map<string, GstTaxRecord[]>();
+    for (const record of rows) {
+      const type = partyType(record);
+      const group = byParty.get(type);
+      if (group) group.push(record);
+      else byParty.set(type, [record]);
+    }
+    const lines = [...byParty.entries()]
+      .sort(([a], [b]) => compareText(b, a))
+      .map(([name, group]): GstSummaryLine => {
+        srNo += 1;
+        return { srNo, name, ...shown(figures(group)) };
+      });
+    return { caption, lines, ...shown(figures(rows)) };
+  };
+  const sets: GstSupplySet[] = [];
+  if (outward.length) sets.push(setOf(outward, 'Detail Of Outward Supplies From GSTR - 1'));
+  if (inward.length) sets.push(setOf(inward, 'Detail Of Inward Supplies From GSTR - 2'));
+  const out = figures(outward);
+  const inFigures = figures(inward);
+  return {
+    sets,
+    net: shown({
+      taxable: out.taxable - inFigures.taxable,
+      igst: out.igst - inFigures.igst,
+      cgst: out.cgst - inFigures.cgst,
+      sgst: out.sgst - inFigures.sgst,
+    }),
+  };
 }

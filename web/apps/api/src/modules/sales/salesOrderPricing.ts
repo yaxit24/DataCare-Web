@@ -7,8 +7,8 @@ import {
 import { resolveSettingsBehaviorTx } from '../shared/settingsBehavior.js';
 import type { VoucherScope } from '../vouchers/numbering.js';
 
-// B210 / B212: the order's opening tax and its customer name default, reached through `pricing` by the writer.
-export { salesOrderEntryDefaultsTx, orderPartyNameTx } from './salesOrderDefaults.js';
+// B210 / U222: the order's opening tax and a new row's LType, reached through `pricing` by the configuration.
+export { salesOrderEntryDefaultsTx } from './salesOrderDefaults.js';
 
 /**
  * N196 (G205): a Sales Order prices its metal on the company's SL_AMT_TYPE in whole rupees and rounds its tax and

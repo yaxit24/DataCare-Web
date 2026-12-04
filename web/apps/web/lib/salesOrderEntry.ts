@@ -1,4 +1,5 @@
 import { salesOrderBill } from '@datacare/core';
+import type { Row } from './salesOrderForm';
 
 /**
  * WP-T3B: the Sales Order entry rules that are not React (tested in test/salesOrderEntry.test.ts).
@@ -92,4 +93,23 @@ export function deliveryDateShown(iso: string): string {
  */
 export function deliveryDateMayLeave(text: string): boolean {
   return deliveryDateIso(text) !== '';
+}
+
+/**
+ * CommPassAdd (TR_SALE_ORD.cs:5537-5558): a new row's RtFix is 'N' and its LType MsLbrType (the configuration's
+ * `labourType`; B221, U222). The LType is also the row journal's opening value, which the server replays to price the
+ * labour, so the two never disagree.
+ */
+export function newRowDefaults(row: Row, labourType: string | undefined): Row {
+  if (!labourType) return { ...row, rateFix: 'N' };
+  return {
+    ...row,
+    rateFix: 'N',
+    labourType,
+    orderEdits: row.orderEdits.map((event) =>
+      event.kind === 'field' && event.field === 'labourType'
+        ? { ...event, value: labourType }
+        : event,
+    ),
+  };
 }
