@@ -431,10 +431,17 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
     leaveEntry();
   }
   // Employee sits under the entry as on the desktop (TR_CASH.cs:1578-1599); no Enter walk stops in it, Esc goes there (U203).
+  // B141: Enter on a blank or unknown code opens the employee help (tEmpCode_KeyDown, TR_CASH.cs:3599-3618), hence `required`.
   const employeeBox = (
     <div className="field">
       <label>Employee</label>
-      <LookupPicker entity="employees" value={empCode} onChange={setEmpCode} ariaLabel="Employee" />
+      <LookupPicker
+        entity="employees"
+        value={empCode}
+        onChange={setEmpCode}
+        ariaLabel="Employee"
+        required
+      />
     </div>
   );
 

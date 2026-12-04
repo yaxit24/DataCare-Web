@@ -382,6 +382,7 @@ export default function FineJvPage() {
                 ariaLabel="Employee"
                 placeholder="search employees…"
                 resolveTypedCode
+                required
               />
               {empName && (
                 <span className="muted" style={{ fontSize: 12 }}>

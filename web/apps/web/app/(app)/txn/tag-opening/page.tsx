@@ -932,6 +932,7 @@ export default function TagOpeningPage() {
               <>
                 <div className="field">
                   <label>Stock Item Code</label>
+                  {/* tItCode_KeyDown (TR_TAG_OPBL.cs:12375-12435): a code ITEM_MAST does not have, blank included, opens the item help (B141). */}
                   <LookupPicker
                     entity="items"
                     searchPath={`/stock/tag-opening/items?${scopeQuery}&itType=${itemType}`}
@@ -939,6 +940,7 @@ export default function TagOpeningPage() {
                     value={stockItCode}
                     onChange={setStockItCode}
                     style={{ width: 120 }}
+                    required
                   />
                 </div>
                 {stockItem && (
@@ -1041,6 +1043,7 @@ export default function TagOpeningPage() {
                 value={empCode}
                 onChange={setEmpCode}
                 style={{ width: 80 }}
+                required
               />
             </div>
             <div className="field" style={{ flex: 1 }}>

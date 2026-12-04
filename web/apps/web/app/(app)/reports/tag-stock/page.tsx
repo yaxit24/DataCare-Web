@@ -291,6 +291,7 @@ export default function TagStockPage() {
           </div>
           <div className="field">
             <label>Product</label>
+            {/* tPrCode_KeyDown (RP_TAG.cs:9582-9616) has no blank guard: a code PRODUCT_MAST does not have, blank included, opens the help (B141). */}
             <LookupPicker
               entity="products"
               ariaLabel="Product"
@@ -298,6 +299,7 @@ export default function TagStockPage() {
               onChange={(v) => setFilters({ prCode: v })}
               onPick={(r) => setFilters({ prCode: String(r.code) })}
               advanceOnPick={false}
+              required
             />
           </div>
           {field(
@@ -402,6 +404,7 @@ export default function TagStockPage() {
         <div className="row" style={{ marginTop: 8, flexWrap: 'wrap' }}>
           <div className="field">
             <label>Group</label>
+            {/* tGrCode_KeyDown (RP_TAG.cs:9544-9580) has no blank guard: a code GROUP_MAST does not have, blank included, opens the help (B141). */}
             <LookupPicker
               entity="groups"
               ariaLabel="Group"
@@ -409,6 +412,7 @@ export default function TagStockPage() {
               onChange={(v) => setFilters({ grCode: v })}
               onPick={(r) => setFilters({ grCode: String(r.code) })}
               advanceOnPick={false}
+              required
             />
           </div>
           {field(

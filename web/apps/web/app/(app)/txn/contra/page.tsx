@@ -320,6 +320,7 @@ export default function ContraPage() {
                 ariaLabel="Employee"
                 placeholder="search employees…"
                 resolveTypedCode
+                required
               />
               {empName && (
                 <span className="muted" style={{ fontSize: 12 }}>

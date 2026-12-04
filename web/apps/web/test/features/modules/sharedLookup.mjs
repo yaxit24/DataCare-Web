@@ -402,6 +402,98 @@ export const sharedLookup = {
         }),
     ),
     C(
+      'enter.blank-employee-opens-help',
+      'T17',
+      'read-only',
+      "B141: a code box whose desktop KeyDown handler looks `<KEY> = <typed>` up and opens the help when it finds none, with no blank guard, opens that help on a blank Enter: the Employee box of every Lite voucher form (tEmpCode_KeyDown: TR_CASH.cs:3599, TR_CONTRA.cs:3366, TR_SL_ORD_ADJ.cs:4098, TR_SALE_RTN.cs:15750, TR_KR_ISU.cs:5992, TR_PURC.cs:14801, TR_TAG_OPBL.cs:12437, TR_TAG_CAN.cs:5879, TR_SALE.cs:17877, TR_WH_SALE.cs:14753, TR_APR_ISU.cs:7467), the Sales Return party, Purchase Rtn supplier, Wh Sales party and Approval Isu/Rtn party (tAcCode_KeyDown: TR_SALE_RTN.cs:15651, TR_KR_ISU.cs:5863, TR_WH_SALE.cs:14559, TR_APR_ISU.cs:7355), the Party Opening party (TR_AC_OPBL.cs:2959), the Tag Opening stock item (TR_TAG_OPBL.cs:12375), the Group, Employee, Tax and Auto Item masters' account, trade-type and group boxes (MS_GROUP.cs:2195, :2233, :2271; MS_EMP.cs:1631; MS_TAX.cs:2026; MS_AUTO_ITEM.cs:3241), the Ledger Report Account (RP_LEDR.cs:8069) and the Tag Stock Product and Group (RP_TAG.cs:9582, :9544). Esc closes the help and leaves the cursor in the box",
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const employees = (p) => p.getByPlaceholder('search employees… (F1)', { exact: true });
+        const accounts = (p) => p.getByPlaceholder('search accounts… (F1)', { exact: true });
+        const label = (name) => (p) => p.getByLabel(name, { exact: true });
+        // [route, name of the box, how to find it]
+        const screens = [
+          ['/txn/receipt', 'Employee', employees],
+          ['/txn/payment', 'Employee', employees],
+          ['/txn/contra', 'Employee', label('Employee')],
+          ['/txn/fine-jv', 'Employee', label('Employee')],
+          ['/txn/order-cancel', 'Employee', label('Employee')],
+          ['/txn/tag-opening', 'Employee Code', label('Employee Code')],
+          ['/txn/tag-opening?mode=TAG%20GEN', 'Stock Item Code', label('Stock Item Code')],
+          ['/txn/tag-cancel', 'Employee', label('Employee')],
+          ['/txn/stock-adjust', 'Employee', label('Employee')],
+          ['/txn/sale-return', 'Employee', label('Employee')],
+          ['/txn/sale-return', 'Party', accounts],
+          ['/txn/purchase', 'Employee', label('Employee')],
+          ['/txn/purchase-return', 'Employee', label('Employee')],
+          ['/txn/purchase-return', 'Supplier', label('Supplier account')],
+          ['/txn/sales', 'Employee', label('Employee')],
+          ['/txn/wholesale-sale', 'Party', label('Party')],
+          ['/txn/wholesale-sale', 'Employee', label('Employee')],
+          ['/txn/tour', 'Party Code', label('Party Code')],
+          ['/txn/tour', 'Employee Code', label('Employee Code')],
+          ['/txn/tour-return', 'Party Code', label('Party Code')],
+          ['/txn/tour-return', 'Employee Code', label('Employee Code')],
+          ['/txn/ac-opbl', 'Party Code', label('Party Code')],
+          ['/masters/groups', 'Trade Type', label('Trade Type')],
+          ['/masters/groups', 'Sales Ac', label('Sales Ac')],
+          ['/masters/groups', 'Purchase Ac', label('Purchase Ac')],
+          ['/masters/employees', 'Account Code', label('Account Code')],
+          ['/masters/taxes', 'Ac Code', label('Ac Code')],
+          ['/masters/auto-item', 'Group Code', label('Group Code')],
+          ['/reports/account-ledger', 'Account', label('Account')],
+          ['/reports/tag-stock', 'Product', label('Product')],
+          ['/reports/tag-stock', 'Group', label('Group')],
+        ];
+        const opened = [];
+        const failures = [];
+        for (const [route, name, find] of screens) {
+          // One failing box must not hide the others: each is tried, and the ones that fail are named together.
+          try {
+            // Settled first: a master page focuses its code box when its list has loaded, which would take the cursor
+            // from a box focused too early.
+            await page.goto(route, { waitUntil: 'networkidle' });
+            const box = find(page);
+            await box.waitFor({ timeout: 15000 });
+            await box.focus();
+            assert.equal(await box.inputValue(), '', 'the box starts blank');
+            // The desktop opens the help on Enter in the box, never on the box taking the cursor (Contra: after Esc the cursor
+            // lands in Employee, TR_CONTRA.cs:2978-2991, and the help comes only with Enter, :3366).
+            await page.waitForTimeout(400);
+            assert.equal(
+              await page.locator('[data-lookup-open="true"], [data-testid="lookup-help"]').count(),
+              0,
+              'taking the focus opens no list and no help',
+            );
+            await box.press('Enter');
+            const help = page.getByTestId('lookup-help');
+            await help.waitFor({ timeout: 8000 });
+            await page.keyboard.press('Escape');
+            await help.waitFor({ state: 'detached', timeout: 8000 });
+            await page.waitForFunction(
+              (el) => document.activeElement === el,
+              await box.elementHandle(),
+              { timeout: 8000 },
+            );
+            assert.equal(await box.inputValue(), '', 'Esc fills nothing');
+            opened.push(`${route} ${name}`);
+          } catch (error) {
+            failures.push(`${route} ${name}: ${String(error.message).split('\n')[0]}`);
+          }
+        }
+        assert.equal(
+          failures.length,
+          0,
+          `Enter on a blank code must open the help on every listed box; failing: ${failures.join(' | ')}`,
+        );
+        return {
+          observation: `Enter on a blank code opened the help on ${opened.join(', ')}; Esc kept the cursor in the box`,
+          expected: { helpOnBlankEnter: screens.map(([route, name]) => `${route} ${name}`) },
+        };
+      },
+    ),
+    C(
       'help.f1-dialog',
       'T04',
       'read-only',

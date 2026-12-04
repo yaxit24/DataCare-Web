@@ -978,7 +978,14 @@ export default function SalesEntryPage() {
             </div>
             <div className="field">
               <label>Employee</label>
-              <LookupPicker entity="employees" value={empCode} onChange={setEmpCode} />
+              {/* tEmpCode_KeyDown (TR_SALE.cs:17877-17920): a code EMP_MAST does not have, blank included, opens the employee help (B141). */}
+              <LookupPicker
+                entity="employees"
+                value={empCode}
+                onChange={setEmpCode}
+                ariaLabel="Employee"
+                required
+              />
             </div>
           </div>
         </div>

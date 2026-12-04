@@ -426,12 +426,14 @@ export default function EmployeeMasterPage() {
                 }
               }}
             >
+              {/* tEmpAc_KeyDown (MS_EMP.cs:1631-1679): a code that is not an employee-group account, blank included, opens the help (B141). */}
               <LookupPicker
                 entity="accounts"
                 searchPath="/masters/employee-master/accounts"
                 ariaLabel="Account Code"
                 value={entry.account}
                 resolveTypedCode
+                required
                 // The box keeps the text as typed: the picker keeps a help list only for the exact text it was asked for
                 // (G185), so upper-casing here dropped every answer to a lower-case search. A pick or an exactly typed
                 // code (matched case-insensitively) puts the master's code in the box, and Save upper-cases the rest.
