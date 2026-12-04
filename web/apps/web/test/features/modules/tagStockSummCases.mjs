@@ -198,6 +198,13 @@ export const summCases = [
           c.textContent.trim(),
         ),
       );
+      // The printed document itself is the output evidence: every line of the Summ print, with its checked figures.
+      const printed = await popup.evaluate(() =>
+        [...document.querySelectorAll('tr[data-row]')].map(
+          (r) =>
+            `${r.getAttribute('data-row')}: ${[...r.querySelectorAll('th,td')].map((c) => c.textContent.trim()).join(' | ')}`,
+        ),
+      );
       await popup.close();
       assert.deepEqual(grand, [
         'TOTAL :',
@@ -209,6 +216,7 @@ export const summCases = [
       return {
         observation: `Summ after In Tag prints the ${made.length} tags of the grid: ${grand.join(' / ')}`,
         expected: { tags: made.length },
+        output: Buffer.from(printed.join('\n')),
       };
     },
   ),
