@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 /**
  * U240: the walk-in party's address on the Sales Invoice (TR_SALE.cs tAcName_KeyDown :19573-19596, PanelAdd
@@ -116,4 +116,42 @@ export function SaleAddressPanel({
       </div>
     </div>
   );
+}
+
+/** The question and the panel together; `ask()` is the Party Name box's Enter on a free-name party. */
+export function useSaleWalkInAddress(
+  value: SaleAddressLines,
+  set: Record<keyof SaleAddressLines, (value: string) => void>,
+  toGrid: () => void,
+) {
+  const [asking, setAsking] = useState(false);
+  const [open, setOpen] = useState(false);
+  return {
+    ask: () => setAsking(true),
+    reset: () => {
+      setAsking(false);
+      setOpen(false);
+    },
+    question: (
+      <SaleNewAddressQuestion
+        open={asking}
+        onAnswer={(yes) => {
+          setAsking(false);
+          if (yes) setOpen(true);
+          else toGrid();
+        }}
+      />
+    ),
+    panel: (
+      <SaleAddressPanel
+        open={open}
+        value={value}
+        onChange={(key, v) => set[key](v)}
+        onDone={() => {
+          setOpen(false);
+          toGrid();
+        }}
+      />
+    ),
+  };
 }

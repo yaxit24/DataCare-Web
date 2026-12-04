@@ -29,7 +29,7 @@ import {
   saleRowBasis,
 } from '../../../../lib/lineRecalc';
 import { applySaleTagScan, type SaleTagScanCells } from '../../../../lib/saleTagScan';
-import { useNextVoucherNo } from '../../../../lib/useNextVoucherNo';
+import { useSaleNextNumber } from '../../../../lib/useSaleNextNumber';
 import { SaleSettlementAmount } from '../../../../components/SaleSettlementAmount';
 import { SaleOrderAdvanceField } from '../../../../components/SaleOrderAdvanceField';
 import {
@@ -60,9 +60,13 @@ import {
 import * as wp26 from '../../../../lib/saleResidual';
 import { useOrderAdvanceConfirm } from '../../../../components/OrderAdvanceConfirm';
 import { SaleTaxField, useSaleTax } from '../../../../components/SaleTaxField';
-import { focusSaleStoneCell, SaleStoneGrid } from '../../../../components/SaleStoneGrid';
-import { SaleAddressPanel, SaleNewAddressQuestion } from '../../../../components/SaleNewAddress';
-import { saleStonesForSave, saleStoneTotals, type SaleStone } from '../../../../lib/saleStones';
+import {
+  focusSaleGridCell,
+  SaleItemRowExtras,
+  useSaleItemRow,
+} from '../../../../components/SaleItemRowExtras';
+import { useSaleWalkInAddress } from '../../../../components/SaleNewAddress';
+import { saleStonesForSave, type SaleStone } from '../../../../lib/saleStones';
 import {
   estimateBankLocked,
   saleFreeNameAccount,
@@ -366,11 +370,7 @@ export default function SalesEntryPage() {
     companyFlag(companySettings, 'ESTMATE_BANK_LOCK', 'N'),
     bookTypes[coBook],
   );
-  // U240: the "Creat New Addres ?" question and the address panel (PanelAdd, TR_SALE.cs:5263-5279).
-  const [addressAsk, setAddressAsk] = useState(false);
-  const [addressOpen, setAddressOpen] = useState(false);
-  const focusFirstTag = () =>
-    window.requestAnimationFrame(() => focusGridCell(0, SALE_GRID_COLUMN.tagNo));
+
   // G108, TR_SALE.cs:14103-14114: a new bill's Employee is 001 unless the employee is mandatory (then blank); with
   // EMP_AS_USER it is the logged-in user's employee (EMP_MAST.USER_NAME, MS_OPNCOMP.cs:1438-1446), blank without one.
   const empAsUser = companyFlag(companySettings, 'EMP_AS_USER', 'N');
@@ -446,46 +446,20 @@ export default function SalesEntryPage() {
   const setLine = (i: number, k: keyof Line, v: string) =>
     setLines((ls) => ls.map((l, j) => (j === i ? editLine(l, k, v) : l)));
 
-  // U209: the row the cursor is on; the Print Name box and the stone grid show that row.
-  const [activeRow, setActiveRow] = useState(0);
-  const printNameRef = useRef<HTMLInputElement>(null);
-  const focusGridCell = (row: number, column: number): boolean => {
-    const el = document.querySelector<HTMLInputElement>(
-      `[data-grid-row="${row}"][data-grid-column="${column}"] input:not([readonly]), [data-grid-row="${row}"][data-grid-column="${column}"] select`,
-    );
-    if (!el) return false;
-    el.focus();
-    if (el instanceof HTMLInputElement) el.select();
-    return true;
-  };
-  // U209, TR_SALE.cs:12959-12968: an item found in the Item cell fills a blank Print Name with its name and the cursor
-  // goes to the Print Name box. A pick that lands after the operator left the cell moves nothing.
-  const itemPicked = (i: number, picked: Record<string, unknown>) => {
-    const name = String(picked.name ?? '');
-    setLines((ls) => ls.map((l, j) => (j === i && !l.remark ? { ...l, remark: name } : l)));
-    const active = document.activeElement;
-    if (active?.closest(`[data-grid-row="${i}"][data-grid-column="${SALE_GRID_COLUMN.itCode}"]`)) {
-      setActiveRow(i);
-      window.requestAnimationFrame(() => {
-        printNameRef.current?.focus();
-        printNameRef.current?.select();
-      });
-    }
-  };
-  // U209, CommPassTotal_Idtl (TR_SALE.cs:8610-8640): the stone rows' totals write Ls Wt / Net Wt, KrNwt and Oth Amt.
-  const applyStones = (i: number, stones: SaleStone[]) =>
-    setLines((ls) =>
-      ls.map((l, j) => {
-        if (j !== i) return l;
-        let next: Line = { ...l, stones, stonesEdited: true };
-        const totals = saleStoneTotals(stones, l.grossWt);
-        if (totals.lessWt !== undefined) next = editLine(next, 'lessWt', totals.lessWt);
-        if (totals.karigarNetWt !== undefined)
-          next = { ...next, karigarNetWt: totals.karigarNetWt };
-        if (totals.othAmt !== undefined) next = editLine(next, 'othAmt', totals.othAmt);
-        return next;
-      }),
-    );
+  // U209: the Print Name box and the stone grid of the row the cursor is on (components/SaleItemRowExtras).
+  const row = useSaleItemRow(lines, setLines, editLine);
+  // U240: the "Creat New Addres ?" question and the address panel (PanelAdd, TR_SALE.cs:5263-5279).
+  const walkIn = useSaleWalkInAddress(
+    { address1, address2, address3, city, mobile },
+    {
+      address1: setAddress1,
+      address2: setAddress2,
+      address3: setAddress3,
+      city: setCity,
+      mobile: setMobile,
+    },
+    () => window.requestAnimationFrame(() => focusSaleGridCell(0, SALE_GRID_COLUMN.tagNo)),
+  );
 
   // B35/B36: a picked tag fills its row from GET /sales/tag-scan (TR_SALE.cs:12487-12640), priced from the day's rate.
   async function scanTag(i: number, picked: Record<string, unknown>) {
@@ -619,9 +593,8 @@ export default function SalesEntryPage() {
 
   function newSale() {
     setPrintDoc('');
-    setActiveRow(0);
-    setAddressAsk(false);
-    setAddressOpen(false);
+    row.setActiveRow(0);
+    walkIn.reset();
     setLoadedVchNo('');
     setLoadedVersion('');
     // B38: back to the book's next number (written again by the effect when it is read anew).
@@ -776,23 +749,10 @@ export default function SalesEntryPage() {
   }
 
   // N172 (G179): the voucher number box's F1, Up, Down and Enter (tVchNo_KeyDown, TR_SALE.cs:17068-17096).
-  // B38: the book's next number in the Voucher No box of a new entry (TR_SALE.cs:14197-14208).
-  const readNext = useNextVoucherNo('SL_DATA', coBook, !!loadedVchNo, result?.vchNo);
-  // Right after a save the hook still holds the number that save took until it reads the book again.
-  const nextNo = readNext && !(result && Number(readNext) === Number(result.vchNo)) ? readNext : '';
-  // B38: CLEAR_DATA writes that number INTO Voucher No (tVchNo.Text, TR_SALE.cs:14197-14208), on open and after every save,
-  // New and Delete; a number the operator typed stays.
-  const writtenNo = useRef('');
-  useEffect(() => {
-    if (loadedVchNo || !nextNo) return;
-    setVoucherLookup((current) =>
-      current.trim() === '' || current === writtenNo.current ? nextNo : current,
-    );
-    writtenNo.current = nextNo;
-  }, [nextNo, loadedVchNo]);
-  // The next number is no saved bill: Enter on it is the new entry (DISPLAY_DATA finds none and moves on).
-  const isNextNumber = (vchNo: string) =>
-    !loadedVchNo && !!nextNo && Number(vchNo) === Number(nextNo);
+  // B38: the book's next number as Voucher No's value (lib/useSaleNextNumber).
+  const next = useSaleNextNumber(coBook, loadedVchNo, result?.vchNo, setVoucherLookup);
+  const nextNo = next.nextNo;
+  const isNextNumber = next.isNext;
   const numberKeys = useVoucherNumberKeys({
     table: 'SL_DATA',
     book: coBook,
@@ -1001,8 +961,7 @@ export default function SalesEntryPage() {
       // (Voucher No shows the next number) and the saved bill's print shows in the page.
       newSale();
       // The next number arrives when the book is read again (the effect above writes it into the empty box).
-      setVoucherLookup('');
-      writtenNo.current = '';
+      next.clear(saved.vchNo);
       setResult(saved);
       void printSaved(String(saved.vchNo).padStart(5, '0'));
     } catch (e) {
@@ -1147,18 +1106,11 @@ export default function SalesEntryPage() {
                   if (e.key !== 'Enter' || !saleFreeNameAccount(acCode)) return;
                   e.preventDefault();
                   e.stopPropagation();
-                  setAddressAsk(true);
+                  walkIn.ask();
                 }}
               />
             </div>
-            <SaleNewAddressQuestion
-              open={addressAsk}
-              onAnswer={(yes) => {
-                setAddressAsk(false);
-                if (yes) setAddressOpen(true);
-                else focusFirstTag();
-              }}
-            />
+            {walkIn.question}
             <SaleTaxField tax={tax} />
             <div className="field">
               <label>Discount ₹</label>
@@ -1177,23 +1129,7 @@ export default function SalesEntryPage() {
           </div>
         </div>
 
-        <SaleAddressPanel
-          open={addressOpen}
-          value={{ address1, address2, address3, city, mobile }}
-          onChange={(key, value) =>
-            ({
-              address1: setAddress1,
-              address2: setAddress2,
-              address3: setAddress3,
-              city: setCity,
-              mobile: setMobile,
-            })[key](value)
-          }
-          onDone={() => {
-            setAddressOpen(false);
-            focusFirstTag();
-          }}
-        />
+        {walkIn.panel}
         <div className="panel">
           <h2>Settlement</h2>
           <div className="row">
@@ -1394,13 +1330,9 @@ export default function SalesEntryPage() {
             setLine={(i, key, value) => setLine(i, key, value)}
             onRemove={(i) => setLines((ls) => ls.filter((_, j) => j !== i))}
             onTagPick={(i, r) => void scanTag(i, r)}
-            onItemPick={itemPicked}
-            onGrossEnter={(i) => {
-              setActiveRow(i);
-              const at = lines[i]?.stones?.length ?? 0;
-              window.requestAnimationFrame(() => focusSaleStoneCell(at));
-            }}
-            onRowFocus={setActiveRow}
+            onItemPick={row.itemPicked}
+            onGrossEnter={row.grossEntered}
+            onRowFocus={row.setActiveRow}
             onLbrPctBlur={(l) => void warnMinLabour(l)}
             netWeightLocked={netWeightLocked}
             companyLabourType={companyLabourType}
@@ -1424,36 +1356,11 @@ export default function SalesEntryPage() {
             onAppendRow={() => setLines((current) => [...current, blank()])}
             onKeyDown={handleItemGridKey}
           />
-          {/* U209: the Print Name box under the grid (tItDesc, column 75 = ITM_REMARK, TR_SALE.cs:19656-19665). */}
-          <div className="row" style={{ marginTop: 6 }}>
-            <div className="field">
-              <label htmlFor="sales-print-name">Print Name</label>
-              <input
-                id="sales-print-name"
-                ref={printNameRef}
-                aria-label="Print Name"
-                style={{ width: 260 }}
-                value={lines[activeRow]?.remark ?? ''}
-                onChange={(e) => setLine(activeRow, 'remark', e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key !== 'Enter') return;
-                  e.preventDefault();
-                  focusGridCell(activeRow, SALE_GRID_COLUMN.designNo);
-                }}
-              />
-            </div>
-          </div>
-          {lines[activeRow] ? (
-            <SaleStoneGrid
-              line={activeRow + 1}
-              stones={lines[activeRow]?.stones ?? []}
-              onChange={(stones) => applyStones(activeRow, stones)}
-              onExit={() =>
-                focusGridCell(activeRow, SALE_GRID_COLUMN.netWt) ||
-                focusGridCell(activeRow, SALE_GRID_COLUMN.rate)
-              }
-            />
-          ) : null}
+          <SaleItemRowExtras
+            lines={lines}
+            row={row}
+            onRemark={(i, value) => setLine(i, 'remark', value)}
+          />
           <details style={{ marginTop: 8 }}>
             <summary>Desktop posting accounts and flags</summary>
             <div className="row">
