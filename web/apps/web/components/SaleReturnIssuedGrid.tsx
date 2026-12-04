@@ -17,7 +17,7 @@ import {
  * MSG_TOT sums (:6051-6113). Arrows move between cells; Enter in the last cell adds a row (the shared grid keyboard).
  */
 // Narrow cells so most of the desktop's columns fit at 1366 x 768; the panel scrolls sideways like the desktop grid.
-const WIDTHS: Record<string, number> = { sm: 44, md: 58, lg: 72 };
+const WIDTHS: Record<string, number> = { sm: 40, md: 54, lg: 64 };
 const num = (value: string) => Number(value || 0) || 0;
 const money = (value: number) =>
   value.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -70,7 +70,12 @@ export function SaleReturnIssuedGrid({
         Items Given{' '}
         <span className="muted">— new items handed out on this voucher (Ac Dr Amt)</span>
       </h2>
-      <table className="grid" onKeyDown={handleKey} aria-label="Items given">
+      <table
+        className="grid"
+        onKeyDown={handleKey}
+        aria-label="Items given"
+        style={{ fontSize: 13 }}
+      >
         <thead>
           <tr>
             <th>Sr</th>
@@ -118,7 +123,7 @@ export function SaleReturnIssuedGrid({
                     }
                     ariaLabel={`TagNo given row ${row + 1}`}
                     placeholder="loose"
-                    style={{ width: 84 }}
+                    style={{ width: 76 }}
                   />
                 </td>
                 <td>
@@ -134,7 +139,7 @@ export function SaleReturnIssuedGrid({
                       })
                     }
                     ariaLabel={`ItCode given row ${row + 1}`}
-                    style={{ width: 64 }}
+                    style={{ width: 58 }}
                   />
                 </td>
                 <td>{input(row, 'itName', 'ItName', 'lg', false)}</td>
