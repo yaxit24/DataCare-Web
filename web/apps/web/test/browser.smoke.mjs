@@ -877,9 +877,15 @@ try {
   await page.getByText('Gold Ornament').waitFor({ state: 'hidden' });
   await expectFocused(item, 'item');
 
+  // U209: the desktop grid puts TagNo (column 1) left of ItCode (column 3), then Design (column 6)
+  // (TR_SALE.cs:8733-8767), so Left from the Item cell's start reaches Tag and Right from its end reaches Design.
+  await item.press('Home');
+  await item.press('ArrowLeft');
+  await expectFocused(tag, 'tag');
+  await item.focus();
   await item.press('End');
   await item.press('ArrowRight');
-  await expectFocused(tag, 'tag');
+  await expectFocused(gridInput(0, 8), 'design');
   await page.keyboard.press('Escape');
 
   const pieces = gridInput(0, 2);
