@@ -160,21 +160,43 @@ export const counterCheckCases = [
           'every tag of the grid prints once',
         );
         // The fourth group of the template is TAG_NO, ascending (CntrTagStkRpt.xml:232, :238): inside an item the tags
-        // print in TagNo order, and an item's sums line (Section10) closes it.
-        const itemGroups = [];
-        let current = [];
+        // print in TagNo order. The item's unlabelled sums line (Section10) is hidden (G204), so an item is told apart by
+        // the Item Name column of its tag lines.
+        const itemRuns = [];
         for (const r of detail.doc.rows) {
-          if (r.kind === 'tag') current.push(r.cells[0]);
-          else if (r.kind === 'item-total') {
-            itemGroups.push(current);
-            current = [];
-          }
+          if (r.kind !== 'tag') continue;
+          const last = itemRuns.at(-1);
+          if (last && last.item === r.cells[3]) last.tags.push(r.cells[0]);
+          else itemRuns.push({ item: r.cells[3], tags: [r.cells[0]] });
         }
-        assert.ok(itemGroups.length >= 2);
-        for (const group of itemGroups)
-          assert.deepEqual(group, [...group].sort(), 'the tags of an item print in TagNo order');
+        assert.ok(itemRuns.length >= 2);
+        for (const run of itemRuns)
+          assert.deepEqual(
+            run.tags,
+            [...run.tags].sort(),
+            'the tags of an item print in TagNo order',
+          );
         const kinds = detail.doc.rows.map((r) => r.kind);
         assert.equal(kinds.filter((k) => k === 'counter').length, 2);
+        // G204 (C7-11): no unlabelled item line follows the tags. Counter C1 holds three tags of one item, C2 one tag:
+        // counter, product, the tags, the product total, the counter total, as the desktop's No print reads
+        // (CntrTagStkRpt Area9 is EnableHideForDrillDown, C7-tag3-counter-no-viewer-desk.png).
+        assert.equal(kinds.includes('item-total'), false, 'no item sums line in the detail print');
+        assert.deepEqual(kinds, [
+          'counter',
+          'product',
+          'tag',
+          'tag',
+          'tag',
+          'product-total',
+          'counter-total',
+          'counter',
+          'product',
+          'tag',
+          'product-total',
+          'counter-total',
+          'grand-total',
+        ]);
         // Section11: the counter sums carry no label; the counters run in code order, so C1 is the first.
         const counterTotals = detail.doc.rows.filter((r) => r.kind === 'counter-total');
         assert.equal(counterTotals.length, 2);
@@ -200,17 +222,25 @@ export const counterCheckCases = [
             (r) => r.kind === 'product-total' && /TS Rings TOTAL :/.test(r.cells[0]),
           ),
         );
-        // Yes: the summary print has the product lines (with their sums) and the item sums, no tags and no product
-        // total (CntrTagSumRpt.xml Section8 and Section13 are suppressed, Section10 is not).
+        // Yes: the summary print has the product lines (with their sums), no tags, no item line and no product total
+        // (CntrTagSumRpt.xml Section8 and Section13 are suppressed, Section10 is hidden like the detail print's).
         const summary = await answer(true);
         assert.equal(summary.doc.template, 'CntrTagSumRpt');
         assert.equal(summary.doc.title, title);
         assert.equal(summary.doc.rows.filter((r) => r.kind === 'tag').length, 0);
         assert.equal(summary.doc.rows.filter((r) => r.kind === 'product-total').length, 0);
         assert.deepEqual(
-          summary.doc.rows.filter((r) => r.kind === 'item-total').map((r) => r.cells),
-          detail.doc.rows.filter((r) => r.kind === 'item-total').map((r) => r.cells),
-          'the item sums print in both templates',
+          summary.doc.rows.map((r) => r.kind),
+          [
+            'counter',
+            'product',
+            'counter-total',
+            'counter',
+            'product',
+            'counter-total',
+            'grand-total',
+          ],
+          'counter, product line with its sums, counter sums, report total (C7-tag3-counter-yes-viewer-desk.png)',
         );
         const rings = summary.doc.rows.find(
           (r) => r.kind === 'product' && /TS Rings/.test(r.cells[0]),
