@@ -14,33 +14,41 @@ const NO_PRINT_RIGHTS = 'You Have No Print Rights.....'; // TR_WH_SALE.cs:13660
  *   (MS_PRINT.cs:314), Duplicate ticked when CO_SET.DUP_PRINT = 'Y' (:389-396), Triplicate; &Print prints one copy per
  *   ticked box with its ORIGINAL / DUPLICATE / TRIPLICATE caption (TR_WH_SALE.cs:13822-13838), &View shows it once as
  *   ORIGINAL (:13841), E&xit prints nothing. The web prints the ticked copies as one document in a new window.
+ * - WhSalesBill is the one file with a web layout. For any other file the bar says which layout prints instead, so the
+ *   operator is not left with a different bill than the file name promised.
+ * - Set and Print wait while the voucher form is busy (a save or a delete is running), as Print did before G14.
  */
 export function WholesalePrintBar({
   coBook,
   vchNo,
   canPrint,
+  busy = false,
   onMessage,
 }: {
   coBook: string;
   vchNo: string;
   canPrint: boolean;
+  /** True while the form is saving or deleting. */
+  busy?: boolean;
   /** A status line, or an error when `error` is set. */
   onMessage: (text: string, error?: boolean) => void;
 }) {
   const [files, setFiles] = useState<string[]>(['']);
   const [file, setFile] = useState('');
   const [duplicate, setDuplicate] = useState(false);
+  const [noWebLayout, setNoWebLayout] = useState<string[]>([]);
   const [menu, setMenu] = useState(false);
   const scope = `coBook=${encodeURIComponent(coBook)}`;
   useEffect(() => {
     if (!coBook) return;
-    get<{ files: string[]; selected: string; duplicate: boolean }>(
+    get<{ files: string[]; selected: string; duplicate: boolean; noWebLayout?: string[] }>(
       `/wholesale-sales/print-files?${scope}`,
     )
       .then((r) => {
         setFiles(r.files?.length ? r.files : ['']);
         setFile(r.selected ?? '');
         setDuplicate(Boolean(r.duplicate));
+        setNoWebLayout(r.noWebLayout ?? []);
       })
       .catch(() => setFiles(['']));
   }, [scope, coBook]);
@@ -65,6 +73,7 @@ export function WholesalePrintBar({
       <button
         type="button"
         className="ghost"
+        disabled={busy}
         onClick={() =>
           post<{ message: string }>(`/wholesale-sales/print-files/default?${scope}`, { file })
             .then((r) => onMessage(r.message))
@@ -78,11 +87,16 @@ export function WholesalePrintBar({
       <button
         type="button"
         className="ghost"
-        disabled={!vchNo}
+        disabled={!vchNo || busy}
         onClick={() => (canPrint ? setMenu(true) : onMessage(NO_PRINT_RIGHTS, true))}
       >
         Print
       </button>
+      {file && noWebLayout.includes(file) && (
+        <span role="status" data-testid="wh-print-layout-note" style={{ fontSize: 12 }}>
+          No web layout for {file}: the WhSalesBill layout prints.
+        </span>
+      )}
       {menu && (
         <PrintMenu
           duplicate={duplicate}

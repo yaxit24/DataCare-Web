@@ -268,6 +268,7 @@ describe('assertWholesaleItemCodes', () => {
       files: ['', 'WhSalesBill'],
       selected: 'WhSalesBill',
       duplicate: false,
+      noWebLayout: [],
     });
     const [book]: any[] = await owner.$queryRawUnsafe(
       `SELECT "MAIN_BOOK" m, coalesce("BOOK_TYPE",'') t FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='WHS' LIMIT 1`,
@@ -282,10 +283,12 @@ describe('assertWholesaleItemCodes', () => {
     );
     await exec(`UPDATE "CO_SET" SET "DUP_PRINT"='Y' WHERE tenant_id=$1`, tenantId);
     list = await files();
+    // WhSalesBill is the one file with a web layout; the screen says so for the others before they are printed.
     expect(list.json()).toMatchObject({
       files: ['', 'WhSalesBill', 'WhSalesBillSumm'],
       selected: 'WhSalesBill',
       duplicate: true,
+      noWebLayout: ['WhSalesBillSumm'],
     });
     const set = await app.inject({
       method: 'POST',

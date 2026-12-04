@@ -1192,6 +1192,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
             coBook={coBook}
             vchNo={loadedVoucherNo}
             canPrint={rights.canPrint}
+            busy={busy}
             onMessage={(text, failed) => (failed ? setError(text) : setStatus(text))}
           />
         ) : null}

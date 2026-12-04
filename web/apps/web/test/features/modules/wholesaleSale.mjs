@@ -1682,6 +1682,17 @@ export const wholesaleSale = {
             .evaluateAll((all) => all.map((o) => o.value));
           assert.deepEqual(options, ['', 'WhSalesBill', 'WhSalesBillSumm']);
           assert.equal(await select.inputValue(), 'WhSalesBill', 'the default file is selected');
+          // A file with a web layout prints as itself; for any other the screen says which layout prints instead.
+          const note = page.getByTestId('wh-print-layout-note');
+          assert.equal(await note.count(), 0, 'WhSalesBill has a web layout: no note');
+          await select.selectOption('WhSalesBillSumm');
+          await note.waitFor();
+          assert.equal(
+            (await note.innerText()).trim(),
+            'No web layout for WhSalesBillSumm: the WhSalesBill layout prints.',
+          );
+          await select.selectOption('WhSalesBill');
+          await note.waitFor({ state: 'detached' });
           await select.selectOption('WhSalesBillSumm');
           await page.getByRole('button', { name: 'Set', exact: true }).click();
           await page.getByText('Print Report Default Set', { exact: true }).waitFor();

@@ -17,8 +17,9 @@ import { salePrintFiles } from './salePrintChoice.js';
  *   `InVoiceType = 'ORIGINAL' / 'DUPLICATE' / 'TRIPLICATE'` (:13822-13841).
  *
  * The web prints HTML/PDF, so each file name maps to a web template. WhSalesBill is the one web template of a WH SALES
- * book; any other name prints with it and the response says so (`X-Print-Template: …; default`), as the Sales print
- * choice does (salePrintChoice.ts). The HUID box (WhHuidPrint) and the item-image box (WhSalesImage, hidden unless a
+ * book; any other name prints with it. The response says so (`X-Print-Template: …; default`), as the Sales print
+ * choice does (salePrintChoice.ts), and the file list names those files (`noWebLayout`) so the screen shows a note when
+ * one is chosen, before anything is printed. The HUID box (WhHuidPrint) and the item-image box (WhSalesImage, hidden unless a
  * registration shows it, :4872, :11856) have no web template.
  */
 export const WH_DEFAULT_FILE = (mainBook: string): string =>
@@ -46,10 +47,21 @@ export const WH_INVOICE_TYPES: Record<string, string> = {
 export async function wholesalePrintFiles(
   prisma: any,
   scope: VoucherScope,
-): Promise<{ files: string[]; selected: string; fromCompany: string; duplicate: boolean }> {
+): Promise<{
+  files: string[];
+  selected: string;
+  fromCompany: string;
+  duplicate: boolean;
+  /** The listed files with no web layout: Print uses the WhSalesBill layout for them and the screen says so. */
+  noWebLayout: string[];
+}> {
   const list = await salePrintFiles(prisma, scope, WH_DEFAULT_FILE);
   const settings = await withTxBudget(prisma, scope.tenantId, 'read', (tx: any) =>
     resolveSettingsBehaviorTx(tx, scope),
   );
-  return { ...list, duplicate: settings.duplicatePrint };
+  return {
+    ...list,
+    duplicate: settings.duplicatePrint,
+    noWebLayout: list.files.filter((file) => file && chooseWholesaleTemplate(file).isDefault),
+  };
 }
