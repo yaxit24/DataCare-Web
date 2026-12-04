@@ -1,55 +1,69 @@
-import { round, type BillTotals } from '@datacare/core';
-import type { TenderResult } from '../finance/tender.js';
+import { round, type SaleReturnSettlement } from '@datacare/core';
+
+export interface SaleReturnTender {
+  cash: number;
+  cheque: number;
+  card: number;
+  upi: number;
+  kasar: number;
+}
 
 /**
- * The money columns of a Sales Return header (B04).
+ * The money columns of a Sales Return header (B04, G202), from BILL_TOTAL (core saleReturnSettlement,
+ * TR_SALE_RTN.cs:16381-16429). The desktop bill-total grid has two columns, 3 "Payment" (the shop pays) and 4
+ * "Received" (the customer pays) (:15917-15918); the active one holds the tenders and the other is 0. The save writes
+ * column 3 to the RTN_* columns and column 4 to the sale columns (:12623-12809):
  *
- * The desktop bill-total grid has two columns: 3 "Payment" (the return side) and 4 "Received" (the sale side of an
- * exchange) (TR_SALE_RTN.cs:15917-15918). `BILL_TOTAL` fills column 3 when the returned value exceeds the sold value
- * and column 4 otherwise, and clears the other (TR_SALE_RTN.cs:16385-16429). The save writes column 4 into the sale
- * columns and column 3 into the `RTN_*` columns (TR_SALE_RTN.cs:12623-12809):
+ *   NET_AMT  = nAcDrAmt              RTN_NET_AMT  = nAcCrAmt
+ *   TOT_AMT  = MSG2_TOTAL[3,4]       RTN_TOT_AMT  = MSG2_TOTAL[3,3]
+ *   CHQ/CARD/CASH/KASAR_AMT = [4..7,4]   RTN_CHQ/CARD/CASH/KASAR_AMT = [4..7,3]
+ *   BILL_OS  = [8,4]                 RTN_BILL_OS  = [8,3] = total - cash - cheque - card - kasar (:16406-16407)
  *
- *   NET_AMT = nAcDrAmt (:12623)        RTN_NET_AMT  = nAcCrAmt = the return net in whole rupees (:12707, :16386)
- *   TOT_AMT = MSG2_TOTAL[3,4] (:12668)  RTN_TOT_AMT  = MSG2_TOTAL[3,3] = round(net + tax, 0) (:12789, :16405)
- *   CHQ_AMT = MSG2_TOTAL[4,4]          RTN_CHQ_AMT  = MSG2_TOTAL[4,3] (:12793)
- *   CARD_AMT = MSG2_TOTAL[5,4]         RTN_CARD_AMT = MSG2_TOTAL[5,3] (:12797)
- *   CASH_AMT = MSG2_TOTAL[6,4]         RTN_CASH_AMT = MSG2_TOTAL[6,3] (:12801)
- *   KASAR_AMT = MSG2_TOTAL[7,4]        RTN_KASAR_AMT = MSG2_TOTAL[7,3] (:12805)
- *   BILL_OS = MSG2_TOTAL[8,4]          RTN_BILL_OS  = total - cash - cheque - card - kasar (:12809, :16407)
- *
- * The web form has no sale grid, so `nAcDrAmt` and column 4 are 0 and every sale column is 0, as on a desktop
- * return-only voucher. The return's tax stays in TAX_AMT and its split (:12712-12744). UPI has no desktop column on
- * the return; the web keeps the refund paid by UPI in UPI_AMT and takes it off RTN_BILL_OS like the ledger does.
+ * TAX_AMT and its CGST/SGST or IGST split are column 3's tax (:12719-12769). UPI has no desktop column on the return;
+ * the web keeps it in UPI_AMT on the active side and takes it off the outstanding, as its ledger does.
  */
-export function returnSideAmounts(
-  totals: Pick<BillTotals, 'net' | 'total'>,
-  refund: Pick<TenderResult, 'cashAmt' | 'kasar' | 'paidNow'>,
-  input: { chequeAmt?: number; cardAmt?: number; upiAmt?: number },
+export function saleReturnHeaderAmounts(
+  t: SaleReturnSettlement,
+  tender: SaleReturnTender,
 ): Record<string, number> {
-  const cheque = round2dp(Number(input.chequeAmt ?? 0));
-  const card = round2dp(Number(input.cardAmt ?? 0));
+  const payment = t.side === 'payment';
+  const side = (value: number): [number, number] => (payment ? [0, value] : [value, 0]);
+  const outstanding = r2(
+    t.total - tender.cash - tender.cheque - tender.card - tender.upi - tender.kasar,
+  );
+  const [cash, rtnCash] = side(r2(tender.cash));
+  const [cheque, rtnCheque] = side(r2(tender.cheque));
+  const [card, rtnCard] = side(r2(tender.card));
+  const [kasar, rtnKasar] = side(r2(tender.kasar));
+  const [billOs, rtnBillOs] = side(outstanding);
+  const [total, rtnTotal] = side(t.total);
   return {
-    NET_AMT: 0,
-    TOT_AMT: 0,
-    CASH_AMT: 0,
-    CHQ_AMT: 0,
-    CARD_AMT: 0,
-    KASAR_AMT: 0,
-    BILL_OS: 0,
-    UPI_AMT: round2dp(Number(input.upiAmt ?? 0)),
-    RTN_NET_AMT: totals.net,
-    RTN_TOT_AMT: totals.total,
-    RTN_CASH_AMT: refund.cashAmt,
-    RTN_CHQ_AMT: cheque,
-    RTN_CARD_AMT: card,
-    RTN_KASAR_AMT: refund.kasar,
-    RTN_BILL_OS: round2dp(totals.total - refund.paidNow - refund.kasar),
+    NET_AMT: t.issuedNet,
+    RTN_NET_AMT: t.returnedNet,
+    TOT_AMT: total,
+    RTN_TOT_AMT: rtnTotal,
+    CASH_AMT: cash,
+    RTN_CASH_AMT: rtnCash,
+    CHQ_AMT: cheque,
+    RTN_CHQ_AMT: rtnCheque,
+    CARD_AMT: card,
+    RTN_CARD_AMT: rtnCard,
+    KASAR_AMT: kasar,
+    RTN_KASAR_AMT: rtnKasar,
+    BILL_OS: billOs,
+    RTN_BILL_OS: rtnBillOs,
+    UPI_AMT: r2(tender.upi),
+    TAX_AMT: t.tax,
+    CGST_TAX: t.cgst,
+    SGST_TAX: t.sgst,
+    IGST_TAX: t.igst,
   };
 }
 
 /**
- * A stored return header's return-side amounts, for the screen and the print. A voucher saved by the web before B04
- * kept them in the sale columns and left `RTN_*` at 0; the sale column is read when the `RTN_*` one is 0.
+ * A stored return header's settlement amounts, for the screen and the print. A voucher saved by the web before B04
+ * kept them in the sale columns and left `RTN_*` at 0, and an exchange whose difference the customer paid keeps its
+ * tenders in the sale columns (column 4, G202); the sale column is read when the `RTN_*` one is 0.
  */
 export function storedReturnAmounts(h: Record<string, unknown>): {
   net: number;
@@ -79,4 +93,4 @@ const num = (value: unknown): number => {
   const n = Number(value ?? 0);
   return Number.isFinite(n) ? n : 0;
 };
-const round2dp = (n: number): number => round(n, 2);
+const r2 = (n: number): number => round(n, 2);
