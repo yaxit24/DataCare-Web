@@ -1340,6 +1340,12 @@ export const cashBank = {
           for (const h of ['Chq No', 'Clearing Dt', 'Charges'])
             await page.getByRole('columnheader', { name: h, exact: true }).waitFor();
           const voucherDate = await page.getByLabel('Voucher date', { exact: true }).inputValue();
+          // Both grid rows open with the voucher date in Clearing Dt (CommPassAdd, TR_CASH.cs:1861-1868; U241).
+          for (const n of [1, 2])
+            assert.equal(
+              await page.getByLabel(`Line ${n} clearing date`, { exact: true }).inputValue(),
+              voucherDate,
+            );
           const clearing = new Date(`${voucherDate}T00:00:00Z`);
           clearing.setUTCDate(clearing.getUTCDate() + 5);
           const clr = clearing.toISOString().slice(0, 10);
