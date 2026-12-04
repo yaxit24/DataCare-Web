@@ -23,7 +23,7 @@ import {
  */
 
 /** The shop's today (year, month): the cases' business clock, which is the API's (fixtures/businessClock.mjs). */
-function shopToday() {
+export function shopToday() {
   const [year, month] = businessToday().split('-').map(Number);
   return { year, month };
 }
@@ -32,7 +32,7 @@ function shopToday() {
  * What the form shows for that day (MS_YEAR.cs:1010-1048), as the boxes read: dd/MM/yyyy. BtnCancel_Click then runs
  * DISPLAY_DATA (:1051-1053, :899-915): a year row of that code and start month replaces the dates with its stored ones.
  */
-function desktopOpening({ year, month }, alternate, rows = []) {
+export function desktopOpening({ year, month }, alternate, rows = []) {
   const first = month >= 4 ? year : year - 1;
   const code = `${first}-${first + 1}`;
   const mm = alternate ? String(month).padStart(2, '0') : '04';
@@ -54,7 +54,7 @@ function desktopOpening({ year, month }, alternate, rows = []) {
 const otherYear = (today) => new Date(Date.UTC(today.year - 2, 1, 10, 10));
 
 /** The form, once the server's values have filled it. */
-async function opened(page) {
+export async function opened(page) {
   const code = page.getByLabel('Year (CO_YEAR)', { exact: true });
   await code.waitFor();
   await page.waitForFunction(

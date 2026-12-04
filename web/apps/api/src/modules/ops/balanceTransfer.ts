@@ -12,7 +12,14 @@ import {
   nextYearOf,
   type YearRow,
 } from './balanceTransferRules.js';
-import { openApprovalLines, openOrders, tagsInStock } from './balanceTransferSelect.js';
+import {
+  openApprovalLines,
+  openBills,
+  openOrders,
+  openLots,
+  pendingOrnamentBills,
+  tagsInStock,
+} from './balanceTransferSelect.js';
 
 /**
  * Company → Balance TrFr (desktop BtmSchm, MDI_FORM.cs:7431-7433): carries the closing balances of the current year
@@ -22,7 +29,12 @@ import { openApprovalLines, openOrders, tagsInStock } from './balanceTransferSel
  * stock, open orders and open approvals already read every year (stockSql.ts barTagAvailableSql, the order and approval
  * open queries), so what is open at the closing date is open in the next year without a copy. Those three buttons run
  * the desktop selection for the closing year, write nothing and report how many remain open (confirmImplicitCarry).
- * A copy, as the desktop writes it, would count each tag, order and approval twice.
+ * A copy, as the desktop writes it, would count each tag, order and approval twice. Bill Os Trfr (G207) is implicit for
+ * the same reason: the open bills' rows keep their own year in the one database, and the reader the desktop's copy feeds
+ * (the bill-to-bill open-bill list, TR_BILL_TO.cs:5102, no year filter) is listOpenBills, which reads every year. Bill
+ * Orna Isu (G208) too: its bills keep their year and ORNA_ISU flag, and a copy of SL_DATA would count each sale twice.
+ * And Item Lot Trfr (G209): the lot helps read LOT_DETL of every year (stockAdjustLots, as TR_TAG_CAN.cs:4094-4098), so a
+ * copied opening would add a lot's pieces again.
  *
  * Desktop rules kept: the source rows, grouping, metal, skip and rounding rules of each dataset; a run deletes and
  * rewrites its dataset, so a second run replaces and never doubles (BtmSchm.cs:2764, :2932).
@@ -37,10 +49,22 @@ export const BT_MESSAGES = {
   CONFIRM: 'Are You Sure To Data Transfer to Next Year ?',
   COMPLETE: 'Process Are Complete....',
   NO_YEAR: 'There Are Not Found New Year Please Creat New Year And Try....',
+  /**
+   * Bill Orna Isu shows no message box (BtnBillOrnaIsu_Click, BtmSchm.cs:4987-5012); the only text its run shows is the
+   * step caption in the title label (:4995), so the web answers with that caption.
+   */
+  ORNA_ISU_CAPTION: 'Orna Isu Panding',
 } as const;
 
 export type BalanceTransferDataset =
-  'ac-balance' | 'item-stock' | 'tag-stock' | 'sales-order' | 'approval';
+  | 'ac-balance'
+  | 'item-stock'
+  | 'tag-stock'
+  | 'sales-order'
+  | 'approval'
+  | 'bill-os'
+  | 'bill-orna-isu'
+  | 'item-lot';
 
 export interface BalanceTransferScope {
   tenantId: string;
@@ -48,6 +72,8 @@ export interface BalanceTransferScope {
   lcCode?: string;
   /** The session year: the year being closed. */
   coYear?: string;
+  /** The session's data type (A, B or C = All), for the selections the desktop filters by it (Item Lot, BtmSchm.cs:5419). */
+  dataType?: string;
 }
 
 export class BalanceTransferValidationError extends Error {
@@ -435,18 +461,23 @@ export async function carryItemStock(
   });
 }
 
-export type ImplicitDataset = 'tag-stock' | 'sales-order' | 'approval';
+export type ImplicitDataset =
+  'tag-stock' | 'sales-order' | 'approval' | 'bill-os' | 'bill-orna-isu' | 'item-lot';
 
 export interface ImplicitCarryResult extends BalanceTransferResult {
-  /** Tags in stock / open orders / open approval lines at the closing date, which stay open in the next year. */
+  /**
+   * Tags in stock / open orders / open approval lines / bills still owed / bills whose ornament is not yet issued / lots
+   * with pieces left at the closing date, which stay open in the next year.
+   */
   open: number;
 }
 
 /**
- * Tag Stock, Sales Order and Approval (BtmSchm.cs:2169, :3003, :4116): the Transfer Year is checked as for the other
- * buttons, the desktop selection runs for the closing year (balanceTransferSelect.ts), nothing is written, and the
- * answer is the count that remains open in the next year with the desktop completion text. Pressing it twice changes
- * nothing.
+ * Tag Stock, Sales Order, Approval, Bill Os Trfr, Bill Orna Isu and Item Lot Trfr (BtmSchm.cs:2169, :3003, :4116, :4651,
+ * :4987, :5415): the Transfer Year is checked as for the other buttons, the desktop selection runs for the closing year
+ * (balanceTransferSelect.ts), nothing is written, and the answer is the count that remains open in the next year with the
+ * desktop completion text (Bill Os: :4849; Item Lot: :5443; Bill Orna Isu has none, so its caption, :4995). Pressing it
+ * twice changes nothing.
  */
 export async function confirmImplicitCarry(
   prisma: any,
@@ -458,18 +489,21 @@ export async function confirmImplicitCarry(
     checkTargetTx(tx, scope, input.toYear),
   );
   const selection = { ...scope, coYear: target.fromYear, clDate: target.clDate };
-  const open =
-    dataset === 'tag-stock'
-      ? (await tagsInStock(prisma, selection)).length
-      : dataset === 'sales-order'
-        ? (await openOrders(prisma, selection)).length
-        : (await openApprovalLines(prisma, selection)).length;
+  const select: Record<ImplicitDataset, (p: any, s: typeof selection) => Promise<unknown[]>> = {
+    'tag-stock': tagsInStock,
+    'sales-order': openOrders,
+    approval: openApprovalLines,
+    'bill-os': openBills,
+    'bill-orna-isu': pendingOrnamentBills,
+    'item-lot': openLots,
+  };
+  const open = (await select[dataset](prisma, selection)).length;
   return {
     dataset,
     fromYear: target.fromYear,
     toYear: target.toYear,
     rows: 0,
     open,
-    message: BT_MESSAGES.COMPLETE,
+    message: dataset === 'bill-orna-isu' ? BT_MESSAGES.ORNA_ISU_CAPTION : BT_MESSAGES.COMPLETE,
   };
 }

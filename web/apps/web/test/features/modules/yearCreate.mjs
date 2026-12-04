@@ -14,6 +14,7 @@ import {
   yearRows,
 } from './yearCreateShared.mjs';
 import { yearCreateDefaultCases } from './yearCreateDefaults.mjs';
+import { yearCreateBarCases } from './yearCreateBar.mjs'; // Cancel and Exit (U245)
 const as = (user, slot) => ({
   user,
   slot,
@@ -289,6 +290,7 @@ export const yearCreate = {
     'web/apps/web/test/features/modules/yearCreate.mjs',
     'web/apps/web/test/features/modules/yearCreateShared.mjs',
     'web/apps/web/test/features/modules/yearCreateDefaults.mjs',
+    'web/apps/web/test/features/modules/yearCreateBar.mjs',
   ],
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: {
@@ -609,5 +611,6 @@ export const yearCreate = {
       },
     ),
     ...firstYearCases,
+    ...yearCreateBarCases,
   ],
 };

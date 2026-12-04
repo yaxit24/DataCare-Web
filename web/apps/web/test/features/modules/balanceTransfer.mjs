@@ -9,6 +9,7 @@ import {
   CONFIRM,
   COMPLETE,
   NO_YEAR,
+  CONFIRMED,
   LITE,
   NON_LITE,
   PARTY,
@@ -24,6 +25,7 @@ import {
 } from './balanceTransferShared.mjs';
 import { nextYearCases } from './balanceTransferNextYear.mjs';
 import { faultCases } from './balanceTransferFaults.mjs';
+import { openItemCases } from './balanceTransferOpenItems.mjs'; // Bill Os Trfr, Bill Orna Isu, Item Lot Trfr (G207-G209)
 
 /**
  * Feature: Company → Balance TrFr (desktop BtmSchm, web /company/balance-transfer). Case ids follow the frozen list
@@ -33,10 +35,12 @@ import { faultCases } from './balanceTransferFaults.mjs';
  * - MDI_FORM.cs:7431-7433 opens the form directly; title = the menu caption (:1947); "Transfer Year" (:1391) holds the
  *   first YEAR_MAST year after the current one (:2085-2105); with none: "There Are Not Found New Year Please Creat New
  *   Year And Try...." (:2142).
- * - Lite buttons Ac Balance (TabIndex 1), Item Stock (2), Tag Stock (3), Sales Order (1155), Approval (1159); the other
- *   fourteen are hidden or belong to menus outside Lite (study, button table).
- * - Each asks "Are You Sure To Data Transfer to Next Year ?" (:2729), No returns (:2729 `!= 6`), and ends with
- *   "Process Are Complete...." (:2755). Esc closes (:2692-2695).
+ * - Lite buttons Ac Balance (TabIndex 1), Item Stock (2), Tag Stock (3), Sales Order (1155), Approval (1159), Bill Os
+ *   Trfr (1160), Bill Orna Isu (1163) and Item Lot Trfr (1168) (Win(2) batch 13, G207-G209); the others are hidden or
+ *   belong to menus outside Lite (study, button table).
+ * - The first five ask "Are You Sure To Data Transfer to Next Year ?" (:2729), No returns (:2729 `!= 6`); the other three
+ *   ask nothing (:4651-4671, :4987-4991, :5415-5419). They end with "Process Are Complete...." (:2755, :4849, :5443); Bill
+ *   Orna Isu shows only its caption "Orna Isu Panding" (:4995). Esc closes (:2692-2695).
  * - Ac Balance: parties, to the closing date, per AC_CODE and DATA_TYPE, Cr-positive, OP_DATA book 000 / 00000,
  *   DATA_TRFR 'Y' (:2786-2801). Item Stock: untagged MAIN_STOCK of the year, its carried opening included (Ac_Stock.cs:11-17), fine = net × AVG_TOUCH / 100 (:2933-2994).
  * Web differences on purpose (gap G248): the Transfer Year is not typed; with no later year the buttons are disabled;
@@ -56,6 +60,8 @@ export const balanceTransfer = {
     'web/apps/web/test/features/modules/balanceTransferShared.mjs',
     'web/apps/web/test/features/modules/balanceTransferNextYear.mjs',
     'web/apps/web/test/features/modules/balanceTransferFaults.mjs',
+    'web/apps/web/test/features/modules/balanceTransferOpenItems.mjs',
+    'web/apps/api/src/modules/ops/balanceTransferSelect.ts',
   ],
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: {
@@ -66,7 +72,7 @@ export const balanceTransfer = {
       'entry.five-lite-buttons',
       'T01',
       'read-only',
-      'BtmSchm.cs:1373, :1310, :1341 TabIndex 1-3; study button table (five Lite datasets); gap 20',
+      'BtmSchm.cs:1373, :1310, :1341 TabIndex 1-3; study button table (five Lite datasets); gap 20; Bill Os Trfr 1160, Bill Orna Isu 1163 and Item Lot Trfr 1168 (G207-G209, Win(2) batch 13)',
       async (ctx) => {
         const { page } = await ctx.session();
         return withNextYears(ctx, page, 1, async () => {
@@ -237,10 +243,11 @@ export const balanceTransfer = {
             ).length;
           const before = sent();
           const texts = [];
-          for (const label of LITE) texts.push(...(await runDataset(page, label, false)).dialogs);
+          for (const label of CONFIRMED)
+            texts.push(...(await runDataset(page, label, false)).dialogs);
           assert.deepEqual(
             texts,
-            LITE.map(() => CONFIRM),
+            CONFIRMED.map(() => CONFIRM),
           );
           assert.equal(sent(), before, 'no request is sent');
           const rows = await ctx.rows(
@@ -564,7 +571,7 @@ export const balanceTransfer = {
           await openScreen(page);
           await page.waitForFunction(() => document.activeElement?.textContent === 'Ac Balance');
           const order = ['Ac Balance'];
-          for (let i = 0; i < 6; i += 1) {
+          for (let i = 0; i < LITE.length + 1; i += 1) {
             await page.keyboard.press('Tab');
             order.push(await page.evaluate(() => document.activeElement?.textContent ?? ''));
           }
@@ -633,5 +640,6 @@ export const balanceTransfer = {
     ),
     ...nextYearCases,
     ...faultCases,
+    ...openItemCases,
   ],
 };

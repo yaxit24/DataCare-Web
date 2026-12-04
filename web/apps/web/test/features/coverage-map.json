@@ -389,7 +389,8 @@
         "web/apps/api/src/modules/masters/bookTemplates.ts",
         "web/apps/api/src/routes/booksMaster.ts",
         "web/apps/api/src/modules/ops/seedCompany.ts",
-        "web/apps/api/src/modules/ops/seedBookSlots.ts"
+        "web/apps/api/src/modules/ops/seedBookSlots.ts",
+        "web/apps/api/src/modules/ops/seedLiteSalesBooks.ts"
       ]
     },
     "productMaster": {
