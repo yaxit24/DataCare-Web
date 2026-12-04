@@ -1,5 +1,12 @@
 import assert from 'node:assert/strict';
 import { purgeYear } from '../harness.mjs';
+import { addDays, businessToday } from '../fixtures/businessClock.mjs';
+
+/** The closing date, or the business day before today when that is earlier: AvgTouch reads purchases up to the day the carry runs (G42). */
+export const stockDay = (clDate) => {
+  const yesterday = addDays(businessToday(), -1);
+  return clDate < yesterday ? clDate : yesterday;
+};
 
 /**
  * Shared helpers of the Balance TrFr feature modules (balanceTransfer.mjs and the files beside it): the case builders,
@@ -204,10 +211,10 @@ export async function seedItemStock(ctx, current, clDate) {
     await exec(
       ctx,
       `INSERT INTO "MAIN_STOCK"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","VCH_DATE","IT_CODE","TAG_NO","ITM_SIGN","ITM_PCS","ITM_GWT","ITM_NWT","TR_TYPE","KR_NWT","KR_FINE")
-       VALUES ($1,'01','01',$2,'PUR',$3,LEAST($4::date, CURRENT_DATE - 1),$5,'N',$6,$7,$8,$9,$10,$11,$12)`,
+       VALUES ($1,'01','01',$2,'PUR',$3,$4::date,$5,'N',$6,$7,$8,$9,$10,$11,$12)`,
       current,
       no,
-      clDate,
+      stockDay(clDate),
       ITEM.code,
       sign,
       pcs,
