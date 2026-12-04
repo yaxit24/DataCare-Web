@@ -22,7 +22,7 @@ export function registerLedgerInOutRoutes(
   app: FastifyInstance,
   h: AccountLedgerRouteHelpers,
 ): void {
-  const { prisma, auth, readScope, pdfRenderer } = h;
+  const { prisma, auth, readScope } = h;
   // Ac Purc adds PR_DATA.AC_CODE only when the account box is not empty (RP_LEDR.cs:10527): a blank one prints every party.
   const parseQuery = (kind: InOutKind, q: Record<string, unknown>) => {
     const blank = kind === 'ac-purc' && String(q.acCode ?? '').trim() === '';
@@ -73,10 +73,7 @@ export function registerLedgerInOutRoutes(
         return reply.type('text/html; charset=utf-8').send(html);
       let pdf: Buffer;
       try {
-        pdf = await renderToPdf(
-          html,
-          pdfRenderer ?? new PlaywrightPdfRenderer({ preferCSSPageSize: true }),
-        );
+        pdf = await renderToPdf(html, new PlaywrightPdfRenderer({ preferCSSPageSize: true }));
       } catch (error) {
         const failure = pdfRenderFailure(error);
         if (failure.retryAfter) reply.header('Retry-After', String(failure.retryAfter));

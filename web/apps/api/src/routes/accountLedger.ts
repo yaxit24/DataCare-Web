@@ -52,8 +52,6 @@ export interface AccountLedgerRouteHelpers {
   };
   /** Whether the user may open a form: the voucher zoom checks the target menu's View right (RP_LEDR.cs:10636-10651). */
   mayRead: (req: FastifyRequest, form: string) => Promise<boolean>;
-  /** The shared PDF renderer (the tests inject one); the In Out prints fall back to a CSS-page-size one. */
-  pdfRenderer?: import('../modules/reports/render.js').PdfRenderer;
   sendReportPdf: (
     req: FastifyRequest,
     reply: FastifyReply,
