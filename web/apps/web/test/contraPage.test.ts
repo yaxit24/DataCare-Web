@@ -51,9 +51,10 @@ describe('Contra Entry page (TR_CONTRA)', () => {
     expect(page).toContain(
       '...(loadedVch ? { expectedVersion: version } : time ? { vchTime: time } : {})',
     );
-    // A saved voucher shows its own clock, and a blank form asks again (CLEAR_DATA, :2368).
+    // A saved voucher shows its own clock, and the one CLEAR_DATA behind a save, Delete and Cancel asks again
+    // (TR_CONTRA.cs:2367-2368, :2349-2418; U242).
     expect(page).toContain("showClock(String(d.vchTime ?? ''))");
-    expect(page.match(/restartClock\(\)/g)?.length).toBe(2);
+    expect(page.match(/restartClock\(\)/g)?.length).toBe(1);
   });
 
   it('draws the boxes right of the date and left of Employee, as mTime and mDay sit right of mVchDate (TR_CONTRA.cs:1092-1143, U216)', () => {
@@ -77,5 +78,20 @@ describe('Contra Entry page (TR_CONTRA)', () => {
     expect(element('aria-label="Voucher No"')).toContain('ref={vchNoRef}');
     // At the left of the action bar, ahead of + Add line, as the desktop draws them at the left of PnlBotam.
     expect(page.indexOf('<ContraStepButtons')).toBeLessThan(page.indexOf('+ Add line'));
+  });
+
+  it('clears to the next number after every save, an edit included, Delete and Cancel (CLEAR_DATA, TR_CONTRA.cs:2349-2418, :2396-2404, :2417; U242)', () => {
+    // The number the next save takes is the same walk Cash/Bank uses, over CONTRA_DATA, written as the box's value.
+    expect(page).toContain("useNextVoucherNo('CONTRA_DATA', coBook, loadedVch, res?.vchNo)");
+    expect(page).toContain('numberAfterSave({ vchNo: saved.vchNo, edited: !!loadedVch }, nextNo)');
+    // The one CLEAR_DATA body runs after a save and behind Delete and Cancel: date today, grid blank, no voucher open.
+    expect(page).toContain('clearEntry();');
+    expect(page).toContain('setVchDate(todayLocal())');
+    expect(page).toContain('if (!loadedVch && nextNo) writeNumber(nextNo)');
+    // The box takes the cursor, and a number the screen wrote stays selected so the next key types over it.
+    expect(page).toContain('setFocusTick((tick) => tick + 1)');
+    expect(page).toContain('numberWritten.current = true;');
+    // Enter on the number the next save takes is a new entry, not a "voucher not found".
+    expect(page).toContain('Number(vchNo) === Number(nextNo) ? true : loadContra(vchNo)');
   });
 });

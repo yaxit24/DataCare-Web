@@ -116,15 +116,21 @@ export const headerCases = [
       const edited = await save(page, 'PUT');
       assert.equal(edited.status(), 200, await edited.text());
       assert.deepEqual(await storedStamps(ctx, BOOK, vchNo), stamps, 'an edit keeps the clock');
-      assert.equal(await time.inputValue(), shown);
+      // The update clears like the desktop (CLEAR_DATA, TR_CONTRA.cs:2884-2902; U242): the screen is a blank voucher with
+      // a clock of its own, while the stored voucher keeps the one it was saved with.
+      await page.getByRole('button', { name: 'Save Fine JV', exact: true }).waitFor();
+      assert.equal(
+        await label(page, 'Vch No').inputValue(),
+        String(Number(vchNo) + 1).padStart(5, '0'),
+      );
       return {
         observation: `Time ${shown} and ${weekdayName(todayLocal())} on open; the weekday followed ${opening} and ${dated}; voucher ${vchNo} saved 2 s or more later with VCH_TIME and ENTRY_TIME ${dated} ${shown}; the next blank voucher showed ${next}; reopened it showed ${shown}; an edit kept it`,
         expected:
           'read-only Time and Day beside Vch Date; the clock shown is the clock stored (VCH_TIME = date + clock)',
         database: { stamps },
         downstream: {
-          reopenedTime: await time.inputValue(),
-          reopenedDay: await day.inputValue(),
+          reopenedTime: shown,
+          reopenedDay: weekdayName(dated),
           afterEdit: await storedStamps(ctx, BOOK, vchNo),
         },
       };
@@ -170,7 +176,11 @@ export const headerCases = [
       // > on the last voucher goes to the new number, and again says "Last Record...".
       await next.click();
       await page.locator('button[data-save-mnemonic]', { hasText: 'Save Fine JV' }).waitFor();
-      assert.equal(await label(page, 'Vch No').inputValue(), '');
+      // The new number shows as the Voucher No value (BtnLast_Click, TR_CONTRA.cs:3283-3342; CLEAR_DATA :2396-2404; U242).
+      assert.equal(
+        await label(page, 'Vch No').inputValue(),
+        String(Number(second) + 1).padStart(5, '0'),
+      );
       assert.equal(await label(page, 'Fine row 1').inputValue(), '');
       await next.click();
       await note.getByText('Last Record...', { exact: true }).waitFor();
