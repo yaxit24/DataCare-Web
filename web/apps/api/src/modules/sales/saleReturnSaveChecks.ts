@@ -27,6 +27,8 @@ import { WHOLESALE_MESSAGES } from './wholesaleSaveChecks.js';
 export const SALE_RETURN_MESSAGES = {
   itemValue: 'Please Insert Item Value and try',
   duplicateTag: 'Duplicate Tag No',
+  /** The desktop return has no bill discount (TR_SALE_RTN.cs:12627-12631 writes DISC_AMT 0); a web refusal. */
+  noDiscount: 'A sales return has no bill discount: TR_SALE_RTN saves DISC_AMT 0',
   alreadyImported: (voucherNo: string) =>
     `This Sales Bill Is All ready Import...In...${voucherNo} You Cant Re Ipmport...Please Select Single Item In Receive Item...`,
 } as const;
@@ -100,8 +102,9 @@ export async function assertSaleReturnSaveTx(
 }
 
 /**
- * Check 7. `nAcCrAmt` is the return grid's net rounded to whole rupees (TR_SALE_RTN.cs:16386); the web form has no
- * sale side (`nAcDrAmt` = 0) and `num6` is one registration's hallmark term (0). An empty grid totals 0 too.
+ * Check 8. `nAcCrAmt + nAcDrAmt + num6 = 0` refuses (TR_SALE_RTN.cs:12398-12405): the received grid's and the items-given
+ * grid's nets, each rounded to whole rupees (:16385-16386, G202); `num6` is one registration's hallmark term (0). Empty
+ * grids total 0 too.
  */
 export function assertSaleReturnValue(lineNetTotal: number): void {
   if (roundHalfEven(lineNetTotal, 0) === 0)

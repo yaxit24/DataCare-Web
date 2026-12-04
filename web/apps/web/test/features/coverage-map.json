@@ -134,7 +134,14 @@
         "web/apps/api/src/routes/saleReturnVoucher.ts",
         "web/apps/api/src/modules/sales/saleReturnTax.ts",
         "web/apps/api/src/modules/sales/saleReturnTags.ts",
-        "web/packages/core/src/saleAmount.ts"
+        "web/packages/core/src/saleAmount.ts",
+        "web/apps/api/src/modules/sales/saleReturnPosting.ts",
+        "web/apps/api/src/modules/sales/saleReturnIssued.ts",
+        "web/apps/api/src/modules/sales/saleReturnLabour.ts",
+        "web/apps/web/lib/saleReturnIssued.ts",
+        "web/apps/web/components/SaleReturnIssuedGrid.tsx",
+        "web/apps/web/components/SaleReturnSettlementGrid.tsx",
+        "web/packages/core/src/saleReturnTotals.ts"
       ]
     },
     "companyOpen": {

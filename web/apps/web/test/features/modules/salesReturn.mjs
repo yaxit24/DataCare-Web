@@ -78,6 +78,29 @@ const LINE_X = {
   making: '450',
 };
 
+// G202, the Win(2) exchange 046/00002: 1 pc 4 g handed out at 1,500 (ItAmt round(4 x 1,500) = 6,000, :6813) with
+// LbrAmt 450 typed (its rate given back, :7104-7144): NetAmt 6,450 (Ac Dr Amt); line X taken back 12,900 (Ac Cr Amt);
+// BILL_TOTAL: Payment 12,900 - 6,450 = 6,450 with no tax on a plain book (:16381-16405).
+const GIVEN_W = { item: ITEMS.gold.code, pcs: '1', gross: '4', rate: '1500', labourAmount: '450' };
+// The customer pays: 4 g at 5,000 = 20,000 given, 12,900 back, Received 7,100 (column 4, no tax, :16387-16391).
+const GIVEN_DEAR = { item: ITEMS.gold.code, pcs: '1', gross: '4', rate: '5000' };
+/** A cell of the items-given grid (components/SaleReturnIssuedGrid.tsx), by its desktop column name. */
+const given = (page, label, row = 0) =>
+  page.getByLabel(`${label} given row ${row + 1}`, { exact: true });
+async function fillGiven(page, row, line) {
+  await given(page, 'ItCode', row).fill(line.item);
+  await given(page, 'ItCode', row).press('Escape');
+  for (const [label, value] of [
+    ['Pcs', line.pcs],
+    ['GrWt', line.gross],
+    ['ItRate', line.rate],
+    ['LbrAmt', line.labourAmount],
+  ])
+    if (value !== undefined) await given(page, label, row).fill(value);
+}
+/** The part of LEDR_KEY after the voucher's own key: the leg's role and, for a line leg, STR(SR_NO). */
+const legKey = `substr("LEDR_KEY",length(coalesce("CO_CODE",'')||coalesce("LC_CODE",'')||coalesce("CO_YEAR",'')||coalesce("CO_BOOK",'')||coalesce("VCH_NO",''))+1)`;
+
 const field = (page, label) =>
   page
     .locator('.field')
@@ -209,13 +232,13 @@ const counts = async (ctx) =>
     )
   )[0];
 /**
- * Balanced but for the return bill's whole-rupee rounding, which is posted nowhere: the desktop return stores ROF_AMT 0
- * (TR_SALE_RTN.cs:12538) and posts no round-off leg (Ac_Ledr.cs:1321; owner decision 1B, 2026-11-27).
+ * Every SaleReturn_Ledr leg is a pair (Ac_Ledr.cs:1321-1396, B43), so a return balances exactly; the bill total's
+ * whole-rupee rounding stays in the party's account (ROF_AMT 0, TR_SALE_RTN.cs:12538; owner decision 1B).
  */
 const balanced = (rows) => {
   const dr = rows.reduce((s, r) => s + r.dr, 0);
   const cr = rows.reduce((s, r) => s + r.cr, 0);
-  return dr > 0 && Math.abs(dr - cr) <= 0.5 + 1e-9;
+  return dr > 0 && Math.abs(dr - cr) <= 0.005;
 };
 const credit = (rows, ac) =>
   Math.round(rows.filter((r) => r.ac === ac).reduce((s, r) => s + r.cr - r.dr, 0) * 100) / 100;
@@ -256,6 +279,13 @@ export const salesReturn = {
     'web/apps/api/src/modules/stock/tagOpeningNumbers.ts',
     'web/apps/web/components/SaleTaxField.tsx',
     'web/apps/web/lib/saleReturnEdit.ts',
+    'web/apps/api/src/modules/sales/saleReturnPosting.ts',
+    'web/apps/api/src/modules/sales/saleReturnIssued.ts',
+    'web/apps/api/src/modules/sales/saleReturnLabour.ts',
+    'web/apps/web/lib/saleReturnIssued.ts',
+    'web/apps/web/components/SaleReturnIssuedGrid.tsx',
+    'web/apps/web/components/SaleReturnSettlementGrid.tsx',
+    'web/packages/core/src/saleReturnTotals.ts',
     'web/apps/web/test/features/modules/salesReturn.mjs',
     'web/apps/web/test/features/faults.mjs',
     'web/apps/web/test/features/fixtures/catalogue.mjs',
@@ -471,6 +501,266 @@ export const salesReturn = {
     ),
 
     C(
+      'exchange.payment',
+      'T07',
+      'mutation',
+      "G202, B43: an exchange is one voucher. Items given (SL_DETL ENTRY_TYPE C, stock out) are netted against the items taken back in the Payment / Received grid (BILL_TOTAL, TR_SALE_RTN.cs:16381-16429); the Win(2) 046/00002 scenario is Payment 6,450 and the desktop rows: SL_DETL 1, SL_DETL_RTN 1, MAIN_STOCK 2, AC_DATA 6 in SaleReturn_Ledr's keys (Ac_Ledr.cs:1324-1376), ROJ_MEL_DATA 2",
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await openReturn(page);
+        await pickParty(page, PARTIES.local.code);
+        await fillGiven(page, 0, GIVEN_W);
+        // NetWt follows GrWt - OthWt (CommPassTotal :6683) and the row's NetAmt is 6,450.
+        assert.equal(await given(page, 'NetWt').inputValue(), '4');
+        await page.getByTestId('issued-net-1').getByText('6,450.00').waitFor();
+        await fillLine(page, 0, LINE_X);
+        const settlement = page.getByTestId('sale-return-settlement');
+        await settlement.getByTestId('payment-Net Amt').getByText('6,450.00').waitFor();
+        assert.equal(await settlement.getByTestId('payment-Total Amt').innerText(), '6,450.00');
+        assert.equal(await settlement.getByTestId('received-Net Amt').innerText(), '');
+        assert.equal(await page.locator('#sale-return-ac-cr').inputValue(), '12,900.00');
+        assert.equal(await page.locator('#sale-return-ac-dr').inputValue(), '6,450.00');
+        assert.equal(
+          await settlement.getByTestId('sale-return-side').innerText(),
+          '6,450.00 : Cr Amt',
+        );
+        // The screen at the desktop's 1366 x 768: both grids and the Payment / Received grid.
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await ctx.shot(page, 'exchange-1366');
+        await field(page, 'Cash Amt').fill('6450');
+        const response = await saveReturn(page);
+        assert.equal(response.status(), 201, await response.text());
+        const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+        const [h] = await header(ctx, vchNo);
+        assert.deepEqual(
+          [h.sale_net, h.net, h.tot, h.sale_tot, h.rtn_cash, h.rtn_os],
+          [6450, 12900, 6450, 0, 6450, 0],
+        );
+        const out = await ctx.rows(
+          `SELECT "ENTRY_TYPE" entry,"IT_CODE" it,"ITM_GWT"::float gwt,"ITM_AMT"::float amt,"LBR_AMT"::float lbr,
+                  "NET_AMT"::float net,"TAG_NO" tag FROM "SL_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        assert.deepEqual(out, [
+          { entry: 'C', it: ITEMS.gold.code, gwt: 4, amt: 6000, lbr: 450, net: 6450, tag: 'N' },
+        ]);
+        const stk = await ctx.rows(
+          `SELECT "SR_NO"::int sr,"TR_TYPE" tr,"ITM_SIGN" sign,"ITM_GWT"::float gwt FROM "MAIN_STOCK"
+            WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2 ORDER BY "SR_NO"`,
+          vchNo,
+        );
+        // SaleReturn_Stk: the item given goes out as SR_NO 1, the one taken back comes in as SR_NO 2 (Ac_Stock.cs:245-247).
+        assert.deepEqual(stk, [
+          { sr: 1, tr: 'O', sign: '-', gwt: 4 },
+          { sr: 2, tr: 'I', sign: '+', gwt: 2 },
+        ]);
+        const legs = await ctx.rows(
+          `SELECT ${legKey} k,"DR_AMT"::float dr,"CR_AMT"::float cr,"AC_CODE" ac FROM "AC_DATA"
+            WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2 ORDER BY "LEDR_KEY"`,
+          vchNo,
+        );
+        assert.deepEqual(
+          legs.map((l) => [l.k, l.dr, l.cr]),
+          [
+            ['01         1', 0, 12900],
+            ['02         1', 12900, 0],
+            ['10         1', 6450, 0],
+            ['11         1', 0, 6450],
+            ['24', 6450, 0],
+            ['25', 0, 6450],
+          ],
+        );
+        const day = await ctx.rows(
+          `SELECT ${legKey} k,"DR_AMT"::float dr,"CR_AMT"::float cr,"SIGN" sign FROM "ROJ_MEL_DATA"
+            WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2 ORDER BY "LEDR_KEY"`,
+          vchNo,
+        );
+        assert.deepEqual(
+          day.map((r) => [r.k, r.dr, r.cr, r.sign]),
+          [
+            ['02         1', 12900, 0, '-'],
+            ['04         1', 0, 6450, '-'],
+          ],
+        );
+        return {
+          observation: `voucher ${vchNo}: Payment 6,450 (12,900 back, 6,450 given), SL_DETL ${out.length}, MAIN_STOCK ${stk.length}, AC_DATA ${legs.length}, ROJ_MEL_DATA ${day.length}`,
+          expected: { payment: 6450, slDetl: 1, mainStock: 2, acData: 6, rojMel: 2 },
+          database: { header: h, given: out, stock: stk, ledger: legs, dayBook: day },
+          downstream: { customerOwed: 0 },
+        };
+      },
+      { expected: { payment: 6450, slDetl: 1, mainStock: 2, acData: 6, rojMel: 2 } },
+    ),
+
+    C(
+      'exchange.received',
+      'T07',
+      'mutation',
+      "G202: when the items given are worth more the customer pays the difference in the Received column, with no tax (TR_SALE_RTN.cs:16387-16391, :16408-16419): 20,000 given, 12,900 back is Received 7,100; cash 5,000 leaves BILL_OS 2,100 and the voucher's own BILL_OS_DATA row (:13193-13372)",
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await openReturn(page);
+        await pickParty(page, PARTIES.local.code);
+        await fillGiven(page, 0, GIVEN_DEAR);
+        await fillLine(page, 0, LINE_X);
+        const settlement = page.getByTestId('sale-return-settlement');
+        await settlement.getByTestId('received-Net Amt').getByText('7,100.00').waitFor();
+        assert.equal(await settlement.getByTestId('payment-Total Amt').innerText(), '');
+        assert.equal(
+          await settlement.getByTestId('sale-return-side').innerText(),
+          '7,100.00 : Dr Amt',
+        );
+        await field(page, 'Cash Amt').fill('5000');
+        await settlement.getByTestId('received-Os Amt').getByText('2,100.00').waitFor();
+        const response = await saveReturn(page);
+        assert.equal(response.status(), 201, await response.text());
+        const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+        const [h] = await ctx.rows(
+          `SELECT "NET_AMT"::float net,"RTN_NET_AMT"::float rtn_net,"TOT_AMT"::float tot,"RTN_TOT_AMT"::float rtn_tot,
+                  "CASH_AMT"::float cash,"BILL_OS"::float os,"TAX_AMT"::float tax FROM "SL_DATA"
+            WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        assert.deepEqual(h, {
+          net: 20000,
+          rtn_net: 12900,
+          tot: 7100,
+          rtn_tot: 0,
+          cash: 5000,
+          os: 2100,
+          tax: 0,
+        });
+        const os = await ctx.rows(
+          `SELECT "BILL_AMT"::float bill,"REC_AMT"::float rec,"BILL_NO" no FROM "BILL_OS_DATA"
+            WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        assert.deepEqual(os, [{ bill: 7100, rec: 5000, no: vchNo }]);
+        const legs = await ctx.rows(
+          `SELECT ${legKey} k,"DR_AMT"::float dr,"CR_AMT"::float cr FROM "AC_DATA"
+            WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2 ORDER BY "LEDR_KEY"`,
+          vchNo,
+        );
+        // Cash received: legs 22/23, party Cr (Ac_Ledr.cs:1369-1372).
+        assert.deepEqual(
+          legs.filter((l) => ['22', '23'].includes(l.k)).map((l) => [l.k, l.dr, l.cr]),
+          [
+            ['22', 0, 5000],
+            ['23', 5000, 0],
+          ],
+        );
+        return {
+          observation: `voucher ${vchNo}: Received 7,100, cash 5,000, BILL_OS 2,100, BILL_OS_DATA ${JSON.stringify(os)}`,
+          expected: { received: 7100, outstanding: 2100, billOsData: 1 },
+          database: { header: h, outstanding: os, ledger: legs },
+          downstream: { customerOwes: h.os },
+        };
+      },
+      { expected: { received: 7100, outstanding: 2100, billOsData: 1 } },
+    ),
+
+    C(
+      'import.bill-columns',
+      'T04',
+      'mutation',
+      'B222: an imported bill line is saved as tIsuNo_KeyDown copies it (TR_SALE_RTN.cs:16562-16641): SL_DETL_RTN ENTRY_TYPE P, the item name as ITM_REMARK, the sold counter, design, size, rate type, item type (also the tag type), product, labour type and rate, the tag labour columns and TOT_AMT = NET_AMT (:14299-14509)',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        const sale = await sellOne(page);
+        await openReturn(page);
+        await page
+          .getByRole('combobox', { name: 'Configured book', exact: true })
+          .nth(1)
+          .selectOption('SL');
+        await field(page, 'Orig Bill No').fill(sale);
+        await page.getByRole('button', { name: 'Import', exact: true }).click();
+        await page.waitForTimeout(1500);
+        const response = await saveReturn(page);
+        assert.equal(response.status(), 201, await response.text());
+        const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+        const [sold] = await ctx.rows(
+          `SELECT d."TBL_CODE" tbl,d."DESIGN_NO" design,d."ITM_SIZE" size,d."RATE_TYPE" rt,d."IT_TYPE" it,d."PR_CODE" pr,
+                  d."LBR_TYPE" lt,d."LBR_RATE"::float lrate,d."LBR_AMT"::float lbr,i."IT_NAME" name
+             FROM "SL_DETL" d JOIN "ITEM_MAST" i ON i.tenant_id=d.tenant_id AND i."CO_CODE"=d."CO_CODE" AND i."IT_CODE"=d."IT_CODE"
+            WHERE d.tenant_id=$1 AND d."CO_BOOK"='SL' AND d."VCH_NO"=$2 ORDER BY d."SR_NO" LIMIT 1`,
+          sale,
+        );
+        const [back] = await ctx.rows(
+          `SELECT "ENTRY_TYPE" entry,"TBL_CODE" tbl,"DESIGN_NO" design,"ITM_SIZE" size,"RATE_TYPE" rt,"IT_TYPE" it,
+                  "TAG_TYPE" tt,"PR_CODE" pr,"LBR_TYPE" lt,"LBR_RATE"::float lrate,"LBR_AMT"::float lbr,
+                  "TAG_LBR_RATE"::float tlrate,"TAG_LBR_AMT"::float tlbr,"TOT_AMT"::float tot,"NET_AMT"::float net,
+                  "ITM_REMARK" remark
+             FROM "SL_DETL_RTN" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        assert.equal(back.entry, 'P');
+        assert.equal(back.remark, sold.name, 'ITM_REMARK is the item name (column 3)');
+        for (const key of ['tbl', 'design', 'size', 'rt', 'it', 'pr', 'lt', 'lrate', 'lbr'])
+          assert.equal(back[key], sold[key], `${key} is the sold line's`);
+        assert.equal(back.tt, sold.it, 'the tag type is the item type (column 54)');
+        assert.deepEqual([back.tlrate, back.tlbr], [sold.lrate, sold.lbr]);
+        assert.equal(back.tot, back.net);
+        return {
+          observation: `sale ${sale} imported into return ${vchNo}: ${JSON.stringify(back)}`,
+          expected: {
+            entry: 'P',
+            remark: sold.name,
+            totEqualsNet: true,
+            copied: "the sold line's columns",
+          },
+          database: { sold, returned: back },
+          downstream: {
+            reportColumns: { remark: back.remark, prCode: back.pr, rateType: back.rt },
+          },
+        };
+      },
+      {
+        expected: {
+          entry: 'P',
+          remark: 'the item name',
+          totEqualsNet: true,
+          copied: 'counter, design, size, rate type, item type, product, labour type and rate',
+        },
+      },
+    ),
+
+    C(
+      'daybook.desktop-rows',
+      'T07',
+      'mutation',
+      'B223: on a book that is not a tax invoice SaleReturn_RojMel writes one day-book row per line taken back, Dr NET_AMT, the item\'s IT_TYPE and SIGN "-", with its labour (Ac_Rojmel.cs:590); a cash refund writes no row and a settled return no party row (:586)',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        const vchNo = await createReturn(ctx, page, { lines: [LINE_X], cash: '12900', tax: '' });
+        const day = await ctx.rows(
+          `SELECT "IT_TYPE" it,"SIGN" sign,"DR_AMT"::float dr,"CR_AMT"::float cr,"ITM_GWT"::float gwt,
+                  "LBR_RATE"::float lrate,"LBR_AMT"::float lbr,"IT_CODE" item FROM "ROJ_MEL_DATA"
+            WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2 ORDER BY "LEDR_KEY"`,
+          vchNo,
+        );
+        assert.deepEqual(day, [
+          {
+            it: ITEMS.gold.type,
+            sign: '-',
+            dr: 12900,
+            cr: 0,
+            gwt: 2,
+            lrate: 450,
+            lbr: 900,
+            item: ITEMS.gold.code,
+          },
+        ]);
+        return {
+          observation: `voucher ${vchNo}: day book ${JSON.stringify(day)}`,
+          expected: { rows: 1, itType: ITEMS.gold.type, sign: '-' },
+          database: { dayBook: day },
+          downstream: { rojmelRows: day.length },
+        };
+      },
+      { expected: { rows: 1, itType: 'the item type', sign: '-' } },
+    ),
+
+    C(
       'formula.net-basis',
       'T03',
       'read-only',
@@ -546,10 +836,12 @@ export const salesReturn = {
         const g = await ledger(ctx, vchNo);
         const s = await stock(ctx, vchNo);
         assert(balanced(g), `ledger must balance: ${JSON.stringify(g)}`);
+        // B43: SaleReturn_Ledr credits the party each line's NET_AMT (legs 01) and the TAX_AMT (leg 12), not the
+        // whole-rupee total (Ac_Ledr.cs:1324, :1349), so the 0.27 rounding of the total stays in the party's account.
         assert.equal(
           credit(g, PARTIES.local.code),
-          h.tot,
-          'customer credited with the return total',
+          Math.round((EXPECT_R.net + EXPECT_R.tax) * 100) / 100,
+          'customer credited with the line net and the tax',
         );
         assert.deepEqual(s, [{ it: ITEMS.gold.code, sign: '+', nwt: 10 }]);
         // B04: the return side is in RTN_* and the sale side is 0 (TR_SALE_RTN.cs:12623-12809); no refund, so the
@@ -566,7 +858,7 @@ export const salesReturn = {
         assert.equal(os.n, 0, 'no BILL_OS_DATA row');
         return {
           observation: `voucher ${vchNo}: stock +10, customer credited ${h.tot}, ${g.length} balanced legs`,
-          expected: { stock: '+10', customerCredit: 'bill total' },
+          expected: { stock: '+10', customerCredit: 'line net + tax' },
           database: { header: h, ledger: g, stock: s },
           downstream: { customerCredit: credit(g, PARTIES.local.code) },
         };
@@ -1309,8 +1601,12 @@ export const salesReturn = {
         await openReturn(page);
         await field(page, 'Vch No').fill(vchNo);
         await field(page, 'Vch No').press('Enter');
+        // The Returned Items grid (the one with Making/g); the Items Given grid comes first on the page (G202).
         await page.waitForFunction(
-          () => document.querySelector('table.grid tbody tr td:nth-child(5) input')?.value === '10',
+          () =>
+            [...document.querySelectorAll('table.grid')]
+              .find((table) => table.textContent.includes('Making/g'))
+              ?.querySelector('tbody tr td:nth-child(5) input')?.value === '10',
           null,
           { timeout: 10_000 },
         );
@@ -1508,7 +1804,7 @@ export const salesReturn = {
       'journey.sale-then-return',
       'T18',
       'mutation',
-      'J07: a sale and its full return put the stock back, move the customer by the sale total less the return total, and the return reaches the sales-return register',
+      "J07: a sale and its full return put the stock back, move the customer by the sale total less the return's line net and tax (SaleReturn_Ledr, B43), and the return reaches the sales-return register",
       async (ctx) => {
         const { page } = await ctx.session();
         const goldStock = async () =>
@@ -1529,19 +1825,21 @@ export const salesReturn = {
         const sale = await sellOne(page);
         const ret = await createReturn(ctx, page);
         const [stock1, bal1] = [await goldStock(), await balance()];
-        // The customer is debited the sale total and credited the return total. The two can differ by paise on
-        // the desktop too (TR_SALE rounds its total with TOT_AMT_ROF, TR_SALE_RTN.cs:16405 always to whole rupees),
-        // so the journey checks the ledger against the two stored documents; the amounts are checked in T03/T07.
-        const total = async (book, vch) =>
+        // The customer is debited the sale total and credited what SaleReturn_Ledr posts: each returned line's NET_AMT
+        // (legs 01) and the TAX_AMT (leg 12), not the return's whole-rupee total (Ac_Ledr.cs:1324, :1349; B43), so a
+        // full return of a whole-rupee line puts the customer back exactly; the amounts are checked in T03/T07.
+        const total = async (book, vch, columns) =>
           (
             await ctx.rows(
-              // A sale's value is TOT_AMT, a return's RTN_TOT_AMT (TR_SALE_RTN.cs:12668, :12789).
-              `SELECT (coalesce("TOT_AMT",0)+coalesce("RTN_TOT_AMT",0))::float n FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3`,
+              `SELECT (${columns})::float n FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3`,
               book,
               vch,
             )
           )[0]?.n;
-        const [saleTot, retTot] = [await total('SL', sale), await total(BOOK, ret)];
+        const [saleTot, retTot] = [
+          await total('SL', sale, 'coalesce("TOT_AMT",0)'),
+          await total(BOOK, ret, 'coalesce("RTN_NET_AMT",0)+coalesce("TAX_AMT",0)'),
+        ];
         assert.equal(Math.round((stock1 - stock0) * 1000) / 1000, 0, 'stock back where it was');
         assert.equal(
           Math.round((bal1 - bal0) * 100) / 100,
@@ -1553,13 +1851,13 @@ export const salesReturn = {
         await page.locator('table.grid tbody tr').filter({ hasText: ret }).first().waitFor();
         return {
           observation: `sale ${sale} + return ${ret}: stock Δ ${stock1 - stock0}, customer Δ ${bal1 - bal0}; return in the register`,
-          expected: { stockDelta: 0, customerDelta: 'sale total − return total' },
+          expected: { stockDelta: 0, customerDelta: 'sale total − (return net + tax)' },
           database: { stock0, stock1, bal0, bal1, saleTot, retTot },
           downstream: { register: true },
         };
       },
       {
-        expected: { stockDelta: 0, customerDelta: 'sale total − return total' },
+        expected: { stockDelta: 0, customerDelta: 'sale total − (return net + tax)' },
         observe: async (ctx) => ({
           customer: await ctx.rows(
             `SELECT "CO_BOOK","VCH_NO","DR_AMT"::float dr,"CR_AMT"::float cr FROM "AC_DATA" WHERE tenant_id=$1 AND "AC_CODE"=$2 ORDER BY row_id DESC LIMIT 8`,

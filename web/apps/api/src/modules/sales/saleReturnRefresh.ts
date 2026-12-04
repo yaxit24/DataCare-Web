@@ -1,15 +1,21 @@
 import { createHash } from 'node:crypto';
-import { billTotals, round, salesReturnRoundingPolicy } from '@datacare/core';
+import { round, saleReturnSettlement, salesReturnRoundingPolicy } from '@datacare/core';
 import { type RefreshCandidate, type RefreshVoucherScope } from '../finance/contraRefresh.js';
-import { payoutLegs } from '../finance/tender.js';
-import { materializeVoucherRowsTx, type LedgerLine } from '../posting/posting.js';
-import { resolveBookAccountTx, resolveBookPolicyTx } from '../shared/bookPolicy.js';
+import { materializeVoucherRowsTx } from '../posting/posting.js';
+import {
+  BookPolicyValidationError,
+  resolveBookAccountTx,
+  resolveBookPolicyTx,
+} from '../shared/bookPolicy.js';
 import { resolveRoundingPolicyTx } from '../shared/roundingPolicyLoader.js';
-import { buildSaleRojmel, rojmelMetalFor } from '../shared/rojmel.js';
 import { resolveTaxPolicyTx } from '../shared/taxPolicy.js';
-import { configurationDrift, positionalLedgerShape } from '../utilities/accountRefreshEvidence.js';
-import { buildIncomeLegs } from './sales.js';
-import { buildReturnLedger } from './salesReturn.js';
+import { configurationDrift } from '../utilities/accountRefreshEvidence.js';
+import { saleReturnHeaderAmounts } from './saleReturnHeaderAmounts.js';
+import {
+  buildSaleReturnLedger,
+  buildSaleReturnRojmel,
+  type SaleReturnPostingFacts,
+} from './saleReturnPosting.js';
 import { saleReturnGstRows } from './saleReturnTax.js';
 
 type Row = Record<string, any>;
@@ -20,41 +26,34 @@ const r2 = (n: number) => round(n, 2);
 /** TR_SALE_RTN's book: BOOK_DATA.MAIN_BOOK 'SALES RETURNE' (sic), inward (Ac_Ledr.cs:1324, bookPolicy.ts). */
 export const SALE_RETURN_REFRESH_BOOKS = ['SALES RETURNE'] as const;
 
-/** The header's return-side amounts, sale column -> return column (TR_SALE_RTN.cs:12623-12809). */
-const RETURN_SIDE = {
-  net: ['NET_AMT', 'RTN_NET_AMT'],
-  total: ['TOT_AMT', 'RTN_TOT_AMT'],
-  cash: ['CASH_AMT', 'RTN_CASH_AMT'],
-  cheque: ['CHQ_AMT', 'RTN_CHQ_AMT'],
-  card: ['CARD_AMT', 'RTN_CARD_AMT'],
-  kasar: ['KASAR_AMT', 'RTN_KASAR_AMT'],
-  outstanding: ['BILL_OS', 'RTN_BILL_OS'],
-} as const;
-
-/**
- * Where the stored header keeps the return's own amounts. The desktop writes them to the RTN_* columns and keeps the
- * sale columns for the exchange side of the voucher (TR_SALE_RTN.cs:12623-12809); a web return saved before plan
- * item B04 kept them in the sale columns. A header with amounts on both sides carries an exchange sale, which the web
- * return writer does not post.
- */
-function returnSideOf(h: Row): Record<keyof typeof RETURN_SIDE, number> | null {
-  const sale = Object.values(RETURN_SIDE).some(([s]) => num(h[s]) !== 0);
-  const rtn = Object.values(RETURN_SIDE).some(([, r]) => num(h[r]) !== 0);
-  if (sale && rtn) return null;
-  const col = rtn ? 1 : 0;
-  return Object.fromEntries(
-    Object.entries(RETURN_SIDE).map(([k, cols]) => [k, num(h[cols[col]])]),
-  ) as Record<keyof typeof RETURN_SIDE, number>;
-}
+/** The header columns BILL_TOTAL fills (TR_SALE_RTN.cs:12623-12809), compared with what the stored lines give. */
+const SETTLEMENT_COLUMNS = [
+  'NET_AMT',
+  'RTN_NET_AMT',
+  'TOT_AMT',
+  'RTN_TOT_AMT',
+  'TAX_AMT',
+  'CGST_TAX',
+  'SGST_TAX',
+  'IGST_TAX',
+  'CASH_AMT',
+  'RTN_CASH_AMT',
+  'CHQ_AMT',
+  'RTN_CHQ_AMT',
+  'CARD_AMT',
+  'RTN_CARD_AMT',
+  'KASAR_AMT',
+  'RTN_KASAR_AMT',
+] as const;
 
 /**
  * Preview only. The desktop rebuilds a sales return with SaleReturn_Ledr / SaleReturn_RojMel / Sales_Rtn_GST from
- * SL_DATA, SL_DETL_RTN and the exchange lines in SL_DETL (unified/src/csharp/DataCareNext/Ac_Ledr.cs:1321-1396,
- * Ac_Rojmel.cs:584-616, Ac_Tax.cs:179-204; MS_UPDATE.cs:2532-2536). The web check re-derives what
- * `createSaleReturn` posts from the same stored rows, with the writer's own builders (buildReturnLedger,
- * buildIncomeLegs, payoutLegs, buildSaleRojmel, gstTaxRows), and writes nothing. Exchange sales, rate-unfixed
- * returns, request-typed accounts, settings changed since the save and postings in a layout the web writer does not
- * produce (the desktop's own SaleReturn_Ledr keys among them) leave the voucher unverified.
+ * SL_DATA, SL_DETL_RTN (the items taken back) and SL_DETL (the items given, G202)
+ * (unified/src/csharp/DataCareNext/Ac_Ledr.cs:1321-1396, Ac_Rojmel.cs:584-613, Ac_Tax.cs:179-202; MS_UPDATE.cs:2532-2536).
+ * The web check re-derives the same three from the stored rows with the writer's own builders (buildSaleReturnLedger,
+ * buildSaleReturnRojmel, saleReturnGstRows, B43) and writes nothing. Rate-unfixed returns, hallmark/TCS/TDS amounts,
+ * a discount (older web returns: the desktop return has none), request-typed accounts, header amounts the stored lines
+ * do not give, and settings changed since the save leave the voucher unverified.
  */
 export async function deriveSaleReturnPostingsTx(
   tx: any,
@@ -69,7 +68,7 @@ export async function deriveSaleReturnPostingsTx(
   const where = `tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4 AND "CO_BOOK"=$5 AND "VCH_NO"=$6`;
   const load = (table: string, order = 'row_id'): Promise<Row[]> =>
     tx.$queryRawUnsafe(
-      `SELECT t.*, "VCH_DATE"::text AS "VCH_DATE"${table === 'SL_DATA' ? ', "VCH_TIME"::text AS "VCH_TIME"' : ''} FROM "${table}" t WHERE ${where} ORDER BY ${order}`,
+      `SELECT t.*, "VCH_DATE"::text AS "VCH_DATE"${['SL_DATA', 'SL_DETL', 'SL_DETL_RTN'].includes(table) ? ', "VCH_TIME"::text AS "VCH_TIME"' : ''} FROM "${table}" t WHERE ${where} ORDER BY ${order}`,
       ...args,
     );
   const heads = await load('SL_DATA');
@@ -91,69 +90,41 @@ export async function deriveSaleReturnPostingsTx(
     text(b?.BOOK_INOUT).toUpperCase() !== 'I'
   )
     return refuse('unsupported or ambiguous sales-return book coverage');
-  // Sales_Rtn_GST posts the GST register only for a tax-invoice book (Ac_Tax.cs:179-204, BOOK_TYPE 'T').
-  if (num(h.TAX_AMT) && text(b!.BOOK_TYPE).toUpperCase() !== 'T')
-    return refuse('unsupported tax-register book coverage: Sales_Rtn_GST requires BOOK_TYPE T');
+  const bookType = text(b!.BOOK_TYPE).toUpperCase();
   // SaleReturn_Ledr's RATE_UNFIX 'Y' legs (:1328-1349) and hallmark legs: the web return writer posts neither.
   if (text(h.RATE_UNFIX).toUpperCase() === 'Y')
     return refuse('rate-unfixed return (RATE_UNFIX Y) is not re-derived');
   if (['HM_AMT', 'HM_TAX_AMT', 'TCS_AMT', 'TDS_AMT', 'ROF_AMT'].some((c) => num(h[c])))
     return refuse('hallmark, TCS, TDS or round-off amounts the web return writer does not post');
-  // Sales_Rtn_GST writes NET_AMT = RTN_NET_AMT before discount, DISC_AMT 0 and TOT_AMT = RTN_TOT_AMT on the
-  // CGST/SGST rows (Ac_Tax.cs:191-199) and a separate '00' discount row (:187); the web writer writes the taxable
-  // value after discount with DISC_AMT (plan B43, B128).
+  // The desktop return writes DISC_AMT 0 (TR_SALE_RTN.cs:12631); only an older web return carries a discount.
   if (num(h.DISC_AMT))
     return refuse(
-      'discounted return: the web GST register rows are not Sales_Rtn_GST (Ac_Tax.cs:187-199; B43)',
+      'discounted return: an older web return; the desktop return has no bill discount (TR_SALE_RTN.cs:12627-12631)',
     );
-  // The interstate (IGST) row takes TOT_AMT from the sale-side columns (Ac_Tax.cs:183) and is not written for books
-  // 099 and 199 (:183, :185, :187); the CGST/SGST rows are written for every book (:191-199). The web writer posts
-  // neither rule (B43), so such a voucher's register cannot be checked.
-  if (num(h.TAX_AMT) && text(h.AC_GST_TYPE).toUpperCase() === 'I')
-    return refuse(
-      'interstate return: Sales_Rtn_GST IGST row (Ac_Tax.cs:183) is not re-derived (B43)',
-    );
-  if (num(h.TAX_AMT) && ['099', '199'].includes(text(scope.coBook)))
-    return refuse(
-      'book 099/199: Sales_Rtn_GST excludes it from some rows only (Ac_Tax.cs:183-199)',
-    );
-  const side = returnSideOf(h);
-  if (!side)
-    return refuse(
-      'exchange sale on the return voucher (sale and return amounts) is not re-derived',
-    );
-  // Legs 10/11 of SaleReturn_Ledr post the exchange lines kept in SL_DETL (Ac_Ledr.cs:1351-1354).
-  if ((await load('SL_DETL')).length)
-    return refuse('exchange sale lines (SL_DETL) on the return voucher are not re-derived');
 
-  const details = (await load('SL_DETL_RTN', '"SR_NO"')).sort(
+  const returned = (await load('SL_DETL_RTN', '"SR_NO"')).sort(
+    (x, y) => num(x.SR_NO) - num(y.SR_NO),
+  );
+  const issued = (await load('SL_DETL', '"SR_NO",row_id')).sort(
     (x, y) => num(x.SR_NO) - num(y.SR_NO),
   );
   const identity = ['CO_CODE', 'LC_CODE', 'CO_YEAR', 'CO_BOOK', 'VCH_NO', 'AC_CODE'];
+  const shaped = (rows: Row[]) =>
+    rows.every(
+      (d, i) => num(d.SR_NO) === i + 1 && identity.every((c) => text(d[c]) === text(h[c])),
+    );
+  if (!returned.length && !issued.length)
+    return refuse('older shape: missing details, conflicting identity or non-contiguous serials');
+  if (!shaped(returned) || !shaped(issued))
+    return refuse('older shape: missing details, conflicting identity or non-contiguous serials');
+  const finite = (r: Row, cols: readonly string[]) => cols.every((c) => Number.isFinite(num(r[c])));
   if (
-    !details.length ||
-    details.some(
-      (d, i) => num(d.SR_NO) !== i + 1 || identity.some((c) => text(d[c]) !== text(h[c])),
+    !finite(h, [...SETTLEMENT_COLUMNS, 'TAX_PRC', 'UPI_AMT', 'BILL_OS', 'RTN_BILL_OS']) ||
+    [...returned, ...issued].some(
+      (d) => !finite(d, ['NET_AMT', 'ITM_PCS', 'ITM_GWT', 'ITM_NWT', 'ITM_RATE']),
     )
   )
-    return refuse('older shape: missing details, conflicting identity or non-contiguous serials');
-  const finite = (r: Row, cols: string[]) => cols.every((c) => Number.isFinite(num(r[c])));
-  if (
-    !finite(h, ['DISC_AMT', 'TAX_AMT', 'TAX_PRC', 'CGST_TAX', 'SGST_TAX', 'IGST_TAX', 'UPI_AMT']) ||
-    !Object.values(side).every(Number.isFinite) ||
-    details.some((d) => !finite(d, ['NET_AMT', 'ITM_PCS', 'ITM_GWT', 'ITM_NWT', 'ITM_RATE']))
-  )
     return refuse('older shape: nonfinite posting facts');
-  const upi = num(h.UPI_AMT);
-  // payoutLegs posts positive amounts only; a negative tender has no stored leg to explain it.
-  if ([side.cash, side.cheque, side.card, side.kasar, upi].some((v) => v < 0))
-    return refuse('payment ambiguity: negative tender');
-  if ((side.cheque || side.card || upi) && !text(h.BANK_AC))
-    return refuse('payment ambiguity: missing bank account');
-  if (
-    r2(side.total - side.cash - side.cheque - side.card - upi - side.kasar) !== r2(side.outstanding)
-  )
-    return refuse('payment ambiguity: stored outstanding disagrees with the refund');
 
   const taxPolicy = await resolveTaxPolicyTx(tx, scope, {
     acCode: text(h.AC_CODE),
@@ -164,51 +135,93 @@ export async function deriveSaleReturnPostingsTx(
     return refuse('configuration drift: tax identity');
   if (text(taxPolicy.accountGstType ?? '') !== text(h.AC_GST_TYPE))
     return refuse('configuration drift: customer GST type');
-  const interState = taxPolicy.interState;
   // The writer falls back to a request-typed account (input.taxAc ?? 'GST') when TAX_MAST names none.
   if (num(h.TAX_AMT) && !taxPolicy.taxAc)
     return refuse('the tax account was request-typed (TAX_MAST has no TAX_AC)');
   const taxAc = taxPolicy.taxAc ?? '';
 
+  // BILL_TOTAL from the stored lines (TR_SALE_RTN.cs:16381-16429): the side, the tax and the totals the header must hold.
   const rounding = await resolveRoundingPolicyTx(tx, scope);
-  const lineNetTotal = details.reduce((sum, d) => sum + num(d.NET_AMT), 0);
-  const totals = billTotals(
-    { lineNetTotal, discountAmount: num(h.DISC_AMT), taxRatePct: num(h.TAX_PRC), interState },
+  const settlement = saleReturnSettlement(
+    {
+      issuedLineNet: issued.reduce((sum, d) => sum + num(d.NET_AMT), 0),
+      returnedLineNet: returned.reduce((sum, d) => sum + num(d.NET_AMT), 0),
+      taxRatePct: num(h.TAX_PRC),
+      interState: taxPolicy.interState,
+    },
     salesReturnRoundingPolicy(rounding),
   );
-  const stored = {
-    net: side.net,
-    discount: num(h.DISC_AMT),
-    tax: num(h.TAX_AMT),
-    cgst: num(h.CGST_TAX),
-    sgst: num(h.SGST_TAX),
-    igst: num(h.IGST_TAX),
-    total: side.total,
+  const onSide = (sale: string, rtn: string) =>
+    settlement.side === 'payment' ? num(h[rtn]) : num(h[sale]);
+  const tender = {
+    cash: onSide('CASH_AMT', 'RTN_CASH_AMT'),
+    cheque: onSide('CHQ_AMT', 'RTN_CHQ_AMT'),
+    card: onSide('CARD_AMT', 'RTN_CARD_AMT'),
+    upi: num(h.UPI_AMT),
+    kasar: onSide('KASAR_AMT', 'RTN_KASAR_AMT'),
   };
-  if (Object.entries(stored).some(([k, v]) => r2(totals[k as keyof typeof stored]) !== r2(v)))
+  // A SaleReturn_Ledr leg posts a positive amount only; a negative tender has no stored leg to explain it.
+  if (Object.values(tender).some((v) => v < 0)) return refuse('payment ambiguity: negative tender');
+  if ((tender.cheque || tender.upi) && !text(h.BANK_AC))
+    return refuse('payment ambiguity: missing bank account');
+  if (tender.card && !text(h.CARD_AC)) return refuse('payment ambiguity: missing card account');
+  const expected = saleReturnHeaderAmounts(settlement, tender);
+  if (
+    r2(expected.BILL_OS ?? 0) !== r2(num(h.BILL_OS)) ||
+    r2(expected.RTN_BILL_OS ?? 0) !== r2(num(h.RTN_BILL_OS))
+  )
+    return refuse('payment ambiguity: stored outstanding disagrees with the refund');
+  if (SETTLEMENT_COLUMNS.some((c) => r2(expected[c] ?? 0) !== r2(num(h[c]))))
     return refuse(
       'configuration drift or older shape: stored totals disagree with the stored lines under the rounding policy',
     );
 
   const book = await resolveBookPolicyTx(tx, scope, 'SALES RETURN', { includeRetired: true });
   const slot = (n: number) => resolveBookAccountTx(tx, scope, book, n);
+  const optionalSlot = async (n: number): Promise<string | null> => {
+    try {
+      return await slot(n);
+    } catch (error) {
+      if (error instanceof BookPolicyValidationError && /is missing$/.test(error.message))
+        return null;
+      throw error;
+    }
+  };
   const controlAc = await slot(1);
-  const cashAc = r2(side.cash) !== 0 ? await slot(2) : controlAc;
-  const kasarAc = r2(side.kasar) !== 0 ? await slot(3) : controlAc;
+  const cashAc = r2(tender.cash) !== 0 ? await slot(2) : null;
+  // Legs 28/29 take the refund kasar to slot 3 and legs 26/27 the received kasar to slot 4 (Ac_Ledr.cs:1377-1384).
+  const kasarSlot = settlement.side === 'payment' ? 3 : 4;
+  const slot3 =
+    r2(tender.kasar) === 0 ? null : kasarSlot === 3 ? await slot(3) : await optionalSlot(3);
+  const slot4 =
+    r2(tender.kasar) === 0 ? null : kasarSlot === 4 ? await slot(4) : await optionalSlot(4);
+  const codes = [...new Set([...returned, ...issued].map((d) => text(d.IT_CODE)))];
   const items: Row[] = await tx.$queryRawUnsafe(
-    `SELECT i."IT_CODE",g."SALE_AC" FROM "ITEM_MAST" i
+    `SELECT i."IT_CODE",i."IT_NAME",g."SALE_AC" FROM "ITEM_MAST" i
        LEFT JOIN "GROUP_MAST" g ON g.tenant_id=i.tenant_id AND g."CO_CODE"=i."CO_CODE" AND g."GR_CODE"=i."GR_CODE"
       WHERE i.tenant_id=$1 AND i."CO_CODE"=$2 AND i."IT_CODE"::text=ANY($3::text[])`,
     scope.tenantId,
     scope.coCode,
-    details.map((d) => text(d.IT_CODE)),
+    codes,
   );
-  const saleAc = (d: Row): string => {
-    const m = items.filter((i) => text(i.IT_CODE) === text(d.IT_CODE));
-    return m.length === 1 ? text(m[0]!.SALE_AC) : '';
+  const item = (code: unknown): Row | undefined => {
+    const m = items.filter((i) => text(i.IT_CODE) === text(code));
+    return m.length === 1 && text(m[0]!.SALE_AC) ? m[0] : undefined;
   };
-  if (details.some((d) => !saleAc(d)))
+  if (codes.some((code) => !item(code)))
     return refuse('missing/ambiguous item or group sale account');
+  const parties: Row[] =
+    num(h.TAX_AMT) || r2(tender.kasar)
+      ? await tx.$queryRawUnsafe(
+          `SELECT "AC_NAME" FROM "AC_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "AC_CODE"=$3
+              AND ("LC_CODE" IS NULL OR btrim("LC_CODE"::text)='' OR "LC_CODE"::text=$4)
+            ORDER BY CASE WHEN "LC_CODE"::text=$4 THEN 0 ELSE 1 END,row_id LIMIT 1`,
+          scope.tenantId,
+          scope.coCode,
+          text(h.AC_CODE),
+          scope.lcCode,
+        )
+      : [];
 
   const key = {
     CO_CODE: scope.coCode,
@@ -217,72 +230,27 @@ export async function deriveSaleReturnPostingsTx(
     CO_BOOK: scope.coBook,
     VCH_NO: voucherNo,
   };
-  const ledger: LedgerLine[] = buildReturnLedger({
-    key,
-    acCode: text(h.AC_CODE),
-    salesAc: controlAc,
-    taxAc,
-    roundAc: kasarAc,
-    controlAc,
-    vchType: book.vchType,
-    totals,
-    incomeLegs: buildIncomeLegs(
-      details.map((d) => ({ net: num(d.NET_AMT), ac: saleAc(d) })),
-      totals.taxable,
-      lineNetTotal,
-    ),
+  const line = (d: Row) => ({
+    srNo: num(d.SR_NO),
+    saleAc: text(item(d.IT_CODE)!.SALE_AC),
+    itemName: text(item(d.IT_CODE)!.IT_NAME),
+    row: d,
   });
-  const refund = payoutLegs(
-    { ...key, VCH_TYPE: book.vchType },
-    {
-      partyAc: text(h.AC_CODE),
-      cashAmt: side.cash,
-      chequeAmt: side.cheque,
-      cardAmt: side.card,
-      upiAmt: upi,
-      kasar: side.kasar,
-      cashAc,
-      bankAc: text(h.BANK_AC) || undefined,
-      kasarAc,
-    },
-  );
-  ledger.push(...refund.legs);
-  // The writer's legs take the voucher date and the header's clock from its write set (enrichLedgerLine); the check
-  // has no header row to post, so both come from the stored header as text and keep their wall clock.
-  for (const line of ledger)
-    Object.assign(line, { VCH_DATE: h.VCH_DATE, ENTRY_TIME: h.VCH_TIME } as Record<
-      string,
-      unknown
-    >);
-
-  const rojmel = buildSaleRojmel(
-    {
-      scope: { coCode: scope.coCode, lcCode: scope.lcCode, coYear: scope.coYear },
-      key,
-      coBook: scope.coBook,
-      vchNo: voucherNo,
-      vchDate: h.VCH_DATE,
-      vchType: book.vchType,
-      bookName: book.bookName,
-      partyName: h.AC_NAME ?? '',
-      partyCode: text(h.AC_CODE),
-    },
-    details.map((d, index) => ({
-      lineNo: index + 1,
-      revenueAc: saleAc(d),
-      amount: num(d.NET_AMT),
-      metal: rojmelMetalFor(d.IT_TYPE),
-      pcs: num(d.ITM_PCS),
-      grossWt: num(d.ITM_GWT),
-      netWt: num(d.ITM_NWT),
-      rate: num(d.ITM_RATE),
-    })),
-    { taxAc, taxAmount: totals.tax, partyAmount: totals.total },
-    false,
-  );
-  // B43: Sales_Rtn_GST (Ac_Tax.cs:191-195), the writer's own builder.
+  const facts: SaleReturnPostingFacts = {
+    key,
+    vchType: book.vchType,
+    bookName: book.bookName,
+    bookType,
+    header: h,
+    partyMasterName: text(parties[0]?.AC_NAME),
+    returned: returned.map(line),
+    issued: issued.map(line),
+    accounts: { control: controlAc, tax: taxAc, cash: cashAc, slot3, slot4 },
+  };
+  const ledger = buildSaleReturnLedger(facts);
+  const rojmel = buildSaleReturnRojmel(facts);
   const taxRows = saleReturnGstRows({
-    bookType: text(b!.BOOK_TYPE).toUpperCase(),
+    bookType,
     key,
     bookName: book.bookName,
     vchDate: h.VCH_DATE,
@@ -290,11 +258,11 @@ export async function deriveSaleReturnPostingsTx(
     acName: h.AC_NAME,
     taxCode: taxPolicy.taxCode,
     policy: taxPolicy,
-    interState,
+    interState: taxPolicy.interState,
     ratePct: num(h.TAX_PRC),
-    rtnNet: side.net,
-    rtnTotal: side.total,
-    tax: { total: totals.tax, igst: totals.igst, sgst: totals.sgst, cgst: totals.cgst },
+    rtnNet: num(h.RTN_NET_AMT),
+    rtnTotal: num(h.RTN_TOT_AMT),
+    tax: settlement,
   });
   const posting: RefreshCandidate = {
     ledger: { table: 'AC_DATA', lines: ledger },
@@ -310,10 +278,11 @@ export async function deriveSaleReturnPostingsTx(
     ['ROJ_MEL_DATA', await load('ROJ_MEL_DATA', '"LEDR_KEY"')],
     ['TAX_DATA', await load('TAX_DATA')],
   ]);
-  const prefix = args.slice(1).map(text).join('');
-  if (!positionalLedgerShape(storedRows.get('AC_DATA')!, prefix))
+  // Sales_Rtn_GST writes the register only for a tax-invoice book (Ac_Tax.cs:191-195): a register on a book that is
+  // not one now means the book changed since the save, not a voucher to repair.
+  if (bookType !== 'T' && storedRows.get('TAX_DATA')!.length)
     return refuse(
-      'ledger keys are not the web writer layout (desktop SaleReturn_Ledr or an older writer); not re-derived',
+      'configuration drift: the book is not a tax-invoice book (BOOK_TYPE T) but the voucher has a GST register',
     );
   if (
     [...storedRows.values()]
@@ -336,7 +305,7 @@ export async function deriveSaleReturnPostingsTx(
             rounding,
             items: items.sort((x, y) => text(x.IT_CODE).localeCompare(text(y.IT_CODE))),
             taxPolicy: { ...taxPolicy, components: [...taxPolicy.components.entries()] },
-            accounts: { controlAc, cashAc, kasarAc, taxAc },
+            accounts: { controlAc, cashAc, slot3, slot4, taxAc },
           },
           (_key, value) => (typeof value === 'bigint' ? value.toString() : value),
         ),

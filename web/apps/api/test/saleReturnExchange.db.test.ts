@@ -28,6 +28,7 @@ import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
  */
 const RUN = process.env.RUN_DB_INTEGRITY_TESTS === '1';
 const databaseDescribe = RUN ? describe : describe.skip;
+const round2 = (n: number) => Math.round(n * 100) / 100;
 const TENANT = 'wp-t2g-srt-exchange';
 const CO = '01';
 const LC = '01';
@@ -516,6 +517,774 @@ databaseDescribe('WP-T2G Sales Return: book tax, new tags, exchange (writer)', (
       await deleteSaleReturn(runtime, { scope: scope('SRT'), vchNo, deleteUser: 'counter' });
       for (const table of ['SL_DETL_RTN', 'MAIN_STOCK', 'BAR_DATA', 'BAR_DETL'])
         expect(await ofVoucher(table, 'SRT', vchNo)).toHaveLength(0);
+    });
+  });
+
+  describe('G202: an exchange is one voucher (TR_SALE_RTN.cs:12960, :13030, :16381-16429)', () => {
+    /** The Win(2) item given on 046/00002: 1 pc 4 g at 1,500 = 6,000, labour 4 x 112.5 = 450, net 6,450. */
+    const GIVEN: SaleLineInput = {
+      itCode: 'ORG',
+      pcs: 1,
+      grossWt: 4,
+      netWt: 4,
+      rate: 1500,
+      labourType: 'per_gram',
+      labourRate: 112.5,
+    };
+    /** The item taken back: line X typed without a tag, so it is the new tag ORG00001 (B214). */
+    const BACK: SaleLineInput = { ...LOOSE_X, tagNo: '' };
+    const PREFIX = `${CO}${LC}${YEAR}SRT`;
+    const header = (book: string, vchNo: string) =>
+      ofVoucher(
+        'SL_DATA',
+        book,
+        vchNo,
+        `"NET_AMT"::float net,"RTN_NET_AMT"::float rtn_net,"TOT_AMT"::float tot,"RTN_TOT_AMT"::float rtn_tot,
+         "CASH_AMT"::float cash,"RTN_CASH_AMT"::float rtn_cash,"BILL_OS"::float os,"RTN_BILL_OS"::float rtn_os,
+         "TAX_AMT"::float tax,"CGST_TAX"::float cgst,"SGST_TAX"::float sgst,"DISC_AMT"::float disc,
+         "LBR_AMT"::float lbr,"OTH_AMT"::float oth`,
+      );
+    const ledger = (book: string, vchNo: string) =>
+      ofVoucher(
+        'AC_DATA',
+        book,
+        vchNo,
+        `"LEDR_KEY" k,"AC_CODE" ac,"LD_CODE" ld,"DR_AMT"::float dr,"CR_AMT"::float cr,"PARTY_AC_CODE" party,
+         "BILL_NO" bill,"HD_VCH_NO" hd,"MAIN_USER" usr,"IT_TYPE" it,"SIGN" sign`,
+        '"LEDR_KEY"',
+      );
+    const counts = async (book: string, vchNo: string) =>
+      Object.fromEntries(
+        await Promise.all(
+          [
+            'SL_DATA',
+            'SL_DETL',
+            'SL_DETL_RTN',
+            'MAIN_STOCK',
+            'AC_DATA',
+            'ROJ_MEL_DATA',
+            'TAX_DATA',
+            'BILL_OS_DATA',
+            'BAR_DATA',
+            'BAR_DETL',
+          ].map(async (table) => [table, (await ofVoucher(table, book, vchNo)).length] as const),
+        ),
+      );
+
+    it('verify: 046/00002, 1 pc 4 g out and 1 pc 2 g back with cash 6,450, is Payment 6,450 and the desktop rows', async () => {
+      const saved = await createSaleReturn(
+        runtime,
+        input({ issuedLines: [GIVEN], cashAmt: 6450 }),
+        [BACK],
+      );
+      expect(saved.totals).toMatchObject({
+        side: 'payment',
+        issuedNet: 6450,
+        returnedNet: 12900,
+        net: 6450,
+        tax: 0,
+        total: 6450,
+      });
+      const vchNo = voucher(saved.vchNo);
+      // The table counts of the desktop voucher (WIN2-BATCH-3 G202): SL_DETL 1, SL_DETL_RTN 1, MAIN_STOCK 2, AC_DATA 6,
+      // ROJ_MEL_DATA 2; with the new tag of the item taken back, BAR_DATA 1 and BAR_DETL 1 (B214).
+      expect(await counts('SRT', vchNo)).toEqual({
+        SL_DATA: 1,
+        SL_DETL: 1,
+        SL_DETL_RTN: 1,
+        MAIN_STOCK: 2,
+        AC_DATA: 6,
+        ROJ_MEL_DATA: 2,
+        TAX_DATA: 0,
+        BILL_OS_DATA: 0,
+        BAR_DATA: 1,
+        BAR_DETL: 1,
+      });
+      // SL_DATA NET_AMT 6450, RTN_NET_AMT 12900, RTN_TOT_AMT 6450, RTN_CASH_AMT 6450 (:12623, :12707, :12789, :12801);
+      // LBR_AMT is the top grid's labour total (:12671).
+      expect((await header('SRT', vchNo))[0]).toEqual({
+        net: 6450,
+        rtn_net: 12900,
+        tot: 0,
+        rtn_tot: 6450,
+        cash: 0,
+        rtn_cash: 6450,
+        os: 0,
+        rtn_os: 0,
+        tax: 0,
+        cgst: 0,
+        sgst: 0,
+        disc: 0,
+        lbr: 450,
+        oth: 0,
+      });
+      expect(
+        await ofVoucher(
+          'SL_DETL',
+          'SRT',
+          vchNo,
+          `"ENTRY_TYPE" entry,"INOUT_TYPE" io,"SR_NO"::int sr,"IT_CODE" item,"ITM_REMARK" remark,"TAG_NO" tag,
+           "ITM_PCS"::float pcs,"ITM_GWT"::float gwt,"ITM_NWT"::float nwt,"ITM_RATE"::float rate,
+           "ITM_AMT"::float amt,"LBR_RATE"::float lrate,"LBR_AMT"::float lbr,"NET_AMT"::float net,
+           "IT_TYPE" it,"PR_CODE" pr,"RATE_TYPE" rt,"KR_NET_WT"::float kr_nwt,"BAG_WT"::float bag,
+           "ORD_TAG_STK_ADD" ord,"VCH_SRNO"::float id,"KR_FINE"::float kr_fine,"LBR_TYPE" lt`,
+        ),
+      ).toEqual([
+        {
+          entry: 'C',
+          io: 'I',
+          sr: 1,
+          item: 'ORG',
+          remark: 'GOLD ORNAMETNS',
+          tag: 'N',
+          pcs: 1,
+          gwt: 4,
+          nwt: 4,
+          rate: 1500,
+          amt: 6000,
+          lrate: 112.5,
+          lbr: 450,
+          net: 6450,
+          it: 'G',
+          pr: 'OR',
+          rt: 'G',
+          kr_nwt: 4,
+          bag: 0,
+          ord: 'N',
+          id: 0,
+          // KrNwt = GrWt - KrOthWt and, with no karigar touch, KrFine = KrNwt (CommPassTotal :6687, :6784).
+          kr_fine: 4,
+          lt: 'N',
+        },
+      ]);
+      const [back] = await ofVoucher(
+        'SL_DETL_RTN',
+        'SRT',
+        vchNo,
+        `"ENTRY_TYPE" entry,"INOUT_TYPE" io,"TAG_NO" tag,"ITM_GWT"::float gwt,"NET_AMT"::float net`,
+      );
+      expect(back).toEqual({ entry: 'P', io: 'I', tag: 'ORG00001', gwt: 2, net: 12900 });
+      // SaleReturn_Stk: SR_NO 1 'O' '-' for the item given, SR_NO 2 'I' '+' for the one taken back (Ac_Stock.cs:245, :247).
+      expect(
+        await ofVoucher(
+          'MAIN_STOCK',
+          'SRT',
+          vchNo,
+          `"SR_NO"::int sr,"ISR_NO"::int isr,"TR_TYPE" tr,"ITM_SIGN" sign,"IT_CODE" item,"TAG_NO" tag,
+           "ITM_NWT"::float nwt,"NET_AMT"::float net,"ITM_QTY"::float qty,"ITM_WEST"::float west,"KR_NWT"::float kr_nwt`,
+          '"SR_NO"',
+        ),
+      ).toEqual([
+        {
+          sr: 1,
+          isr: 1,
+          tr: 'O',
+          sign: '-',
+          item: 'ORG',
+          tag: 'N',
+          nwt: 4,
+          net: 6450,
+          qty: 1,
+          west: 0,
+          kr_nwt: 4,
+        },
+        {
+          sr: 2,
+          isr: 1,
+          tr: 'I',
+          sign: '+',
+          item: 'ORG',
+          tag: 'ORG00001',
+          nwt: 2,
+          net: 12900,
+          qty: 1,
+          west: 0,
+          kr_nwt: 2,
+        },
+      ]);
+      // SaleReturn_Ledr: party Cr 12,900 / SALE_AC Dr (01/02 + line), party Dr 6,450 / SALE_AC Cr (10/11 + line), party Dr
+      // 6,450 / cash Cr (24/25) (Ac_Ledr.cs:1324-1327, :1345-1348, :1373-1376), with the desktop keys `...01         1`.
+      const line1 = '         1';
+      const common = { bill: '00001', hd: '00001', usr: 'counter', it: 'A', sign: '' };
+      expect(await ledger('SRT', vchNo)).toEqual([
+        {
+          ...common,
+          k: `${PREFIX}0000101${line1}`,
+          ac: 'CUST',
+          ld: 'SALEAC',
+          dr: 0,
+          cr: 12900,
+          party: 'CUST',
+          bill: '',
+        },
+        {
+          ...common,
+          k: `${PREFIX}0000102${line1}`,
+          ac: 'SALEAC',
+          ld: 'CUST',
+          dr: 12900,
+          cr: 0,
+          party: '',
+          bill: '',
+        },
+        {
+          ...common,
+          k: `${PREFIX}0000110${line1}`,
+          ac: 'CUST',
+          ld: 'SALEAC',
+          dr: 6450,
+          cr: 0,
+          party: 'CUST',
+          bill: '',
+        },
+        {
+          ...common,
+          k: `${PREFIX}0000111${line1}`,
+          ac: 'SALEAC',
+          ld: 'CUST',
+          dr: 0,
+          cr: 6450,
+          party: '',
+          bill: '',
+        },
+        {
+          ...common,
+          k: `${PREFIX}0000124`,
+          ac: 'CUST',
+          ld: 'CASH',
+          dr: 6450,
+          cr: 0,
+          party: 'CUST',
+        },
+        { ...common, k: `${PREFIX}0000125`, ac: 'CASH', ld: 'CUST', dr: 0, cr: 6450, party: '' },
+      ]);
+      // SaleReturn_RojMel on a book that is not a tax invoice: the line taken back Dr 12,900 and the line given Cr 6,450,
+      // both SIGN '-' (Ac_Rojmel.cs:590, :594); RTN_BILL_OS 0 writes no party row (:586), cash none.
+      expect(
+        await ofVoucher(
+          'ROJ_MEL_DATA',
+          'SRT',
+          vchNo,
+          `"LEDR_KEY" k,"AC_CODE" ac,"LD_CODE" ld,"DR_AMT"::float dr,"CR_AMT"::float cr,"IT_TYPE" it,"SIGN" sign,
+           "ITM_GWT"::float gwt,"IT_DESC" descr,"AC_NAME" name,"ITM_FINE"::float fine`,
+          '"LEDR_KEY"',
+        ),
+      ).toEqual([
+        {
+          k: `${PREFIX}0000102${line1}`,
+          ac: 'SALEAC',
+          ld: 'CUST',
+          dr: 12900,
+          cr: 0,
+          it: 'G',
+          sign: '-',
+          gwt: 2,
+          descr: 'GOLD ORNAMETNS',
+          name: 'C1 RAMESH',
+          fine: 0,
+        },
+        {
+          k: `${PREFIX}0000104${line1}`,
+          ac: 'CUST',
+          ld: 'SALEAC',
+          dr: 0,
+          cr: 6450,
+          it: 'G',
+          sign: '-',
+          gwt: 4,
+          descr: 'GOLD ORNAMETNS',
+          name: 'C1 RAMESH',
+          fine: 0,
+        },
+      ]);
+    });
+
+    it('the customer pays the difference on the Received side: no tax, sale columns, BILL_OS_DATA and the 22/23 legs', async () => {
+      const DEAR: SaleLineInput = { ...GIVEN, rate: 4888.5 }; // 4 x 4,888.5 = 19,554 + 450 = 20,004
+      const saved = await createSaleReturn(
+        runtime,
+        input({
+          scope: scope('CRN'),
+          taxRatePct: 3,
+          taxCode: '10',
+          issuedLines: [DEAR],
+          cashAmt: 5000,
+        }),
+        [LOOSE_X],
+      );
+      // 20,004 given, 12,900 back: Received 7,104, with no tax even on the tax-invoice book (:16408-16419).
+      expect(saved.totals).toMatchObject({ side: 'received', net: 7104, tax: 0, total: 7104 });
+      const vchNo = voucher(saved.vchNo);
+      expect((await header('CRN', vchNo))[0]).toMatchObject({
+        net: 20004,
+        rtn_net: 12900,
+        tot: 7104,
+        rtn_tot: 0,
+        cash: 5000,
+        rtn_cash: 0,
+        os: 2104,
+        rtn_os: 0,
+        tax: 0,
+      });
+      // BILL_OS_DATA when the Received column has a total (TR_SALE_RTN.cs:13194-13372): BILL_AMT 7,104,
+      // REC_AMT = 7,104 - (2,104 + 0) = 5,000.
+      expect(
+        await ofVoucher(
+          'BILL_OS_DATA',
+          'CRN',
+          vchNo,
+          `"BILL_AMT"::float bill,"REC_AMT"::float rec,"KASAR_AMT"::float ksr,"ENTRY_TYPE" entry,"BILL_DBCD" book,
+           "BILL_NO" no,"BILL_SRNO"::int sr,"AC_CODE" ac`,
+        ),
+      ).toEqual([
+        { bill: 7104, rec: 5000, ksr: 0, entry: 'O', book: 'CRN', no: vchNo, sr: 1, ac: 'CUST' },
+      ]);
+      const prefix = `${CO}${LC}${YEAR}CRN${vchNo}`;
+      expect(
+        (await ledger('CRN', vchNo)).map((l) => [l.k.slice(prefix.length), l.ac, l.dr, l.cr]),
+      ).toEqual([
+        ['01         1', 'CUST', 0, 12900],
+        ['02         1', 'SALEAC', 12900, 0],
+        ['10         1', 'CUST', 20004, 0],
+        ['11         1', 'SALEAC', 0, 20004],
+        ['22', 'CUST', 0, 5000],
+        ['23', 'CASH', 5000, 0],
+      ]);
+      // A tax-invoice book: Sales_Rtn_GST writes the code's rows with no tax (it has no TAX_AMT condition, Ac_Tax.cs:191-193),
+      // with RTN_NET_AMT 12,900 and RTN_TOT_AMT 0.
+      expect(
+        await ofVoucher(
+          'TAX_DATA',
+          'CRN',
+          vchNo,
+          `"SR_NO"::int sr,"TAX_AMT"::float amt,"NET_AMT"::float net,"TOT_AMT"::float tot`,
+          '"SR_NO"',
+        ),
+      ).toEqual([
+        { sr: 1, amt: 0, net: 12900, tot: 0 },
+        { sr: 2, amt: 0, net: 12900, tot: 0 },
+      ]);
+      // The day book of a tax-invoice book: party Dr RTN_NET_AMT 'RTN - ' (:588), the open BILL_OS Dr (:592) and the
+      // line given Cr (:594); no GST row without tax.
+      expect(
+        (
+          await ofVoucher(
+            'ROJ_MEL_DATA',
+            'CRN',
+            vchNo,
+            `"LEDR_KEY" k,"AC_CODE" ac,"LD_CODE" ld,"DR_AMT"::float dr,"CR_AMT"::float cr,"AC_NAME" name`,
+            '"LEDR_KEY"',
+          )
+        ).map((r) => [r.k.slice(prefix.length), r.ac, r.ld, r.dr, r.cr, r.name]),
+      ).toEqual([
+        ['02', 'CUST', 'CTRL', 12900, 0, 'RTN - C1 RAMESH'],
+        ['03', 'CUST', 'CTRL', 2104, 0, ''],
+        ['04         1', 'CUST', 'SALEAC', 0, 20004, 'C1 RAMESH'],
+      ]);
+    });
+
+    it('a taxed exchange on the tax-invoice book taxes the Payment net and reverses it in the register and legs 12/13', async () => {
+      const saved = await createSaleReturn(
+        runtime,
+        input({ scope: scope('CRN'), taxRatePct: 3, taxCode: '10', issuedLines: [GIVEN] }),
+        [LOOSE_X],
+      );
+      // Payment 6,450 at 3%: tax 193.50, total round(6,643.50, 0) = 6,644 (half to even).
+      expect(saved.totals).toMatchObject({ side: 'payment', net: 6450, tax: 193.5, total: 6644 });
+      const vchNo = voucher(saved.vchNo);
+      expect((await header('CRN', vchNo))[0]).toMatchObject({
+        rtn_net: 12900,
+        rtn_tot: 6644,
+        rtn_os: 6644,
+        tax: 193.5,
+        cgst: 96.75,
+        sgst: 96.75,
+      });
+      const legs = await ledger('CRN', vchNo);
+      const prefix = `${CO}${LC}${YEAR}CRN${vchNo}`;
+      // Leg 12 names no party (Ac_Ledr.cs:1349 selects '' for PARTY_AC_CODE).
+      expect(
+        legs
+          .filter((l) => ['12', '13'].includes(l.k.slice(prefix.length)))
+          .map((l) => [l.ac, l.ld, l.dr, l.cr, l.party]),
+      ).toEqual([
+        ['CUST', 'GSTLED', 0, 193.5, ''],
+        ['GSTLED', 'CUST', 193.5, 0, ''],
+      ]);
+      expect(
+        await ofVoucher(
+          'TAX_DATA',
+          'CRN',
+          vchNo,
+          `"SR_NO"::int sr,"TAX_AMT"::float amt,"NET_AMT"::float net,"TOT_AMT"::float tot`,
+          '"SR_NO"',
+        ),
+      ).toEqual([
+        { sr: 1, amt: 96.75, net: 12900, tot: 6644 },
+        { sr: 2, amt: 96.75, net: 12900, tot: 6644 },
+      ]);
+      const sums = legs.reduce((t, l) => ({ dr: t.dr + l.dr, cr: t.cr + l.cr }), { dr: 0, cr: 0 });
+      expect(round2(sums.dr)).toBe(round2(sums.cr));
+    });
+
+    it('a tag handed out must be in stock, goes out with the voucher and comes back when the voucher is deleted', async () => {
+      await sql(
+        `INSERT INTO "BAR_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","VCH_DATE","IT_CODE","TAG_NO","VCH_SRNO","ITM_PCS","ITM_GWT","ITM_NWT","ITM_FINE","PR_CODE","RATE_TYPE","KR_TOUCH","KR_FINE","EMP_ISU")
+         VALUES ($1,$2,$3,$4,'TOP','00009',1,$5::date,'ORG','ORG00007',77,1,4,4,4,'OR','G',91.6,3.664,'N')`,
+        TENANT,
+        CO,
+        LC,
+        YEAR,
+        DAY,
+      );
+      await sql(
+        `INSERT INTO "MAIN_STOCK"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","VCH_DATE","IT_CODE","TAG_NO","VCH_SRNO","ITM_SIGN","ITM_PCS","ITM_GWT","ITM_NWT")
+         VALUES ($1,$2,$3,$4,'TOP','00009',1,$5::date,'ORG','ORG00007',77,'+',1,4,4)`,
+        TENANT,
+        CO,
+        LC,
+        YEAR,
+        DAY,
+      );
+      const tag = { CO_CODE: CO, LC_CODE: LC, TAG_NO: 'ORG00007', VCH_SRNO: 77, IT_CODE: 'ORG' };
+      const saved = await createSaleReturn(
+        runtime,
+        input({ issuedLines: [{ ...GIVEN, tagNo: 'ORG00007' }], cashAmt: 6450 }),
+        [LOOSE_X],
+      );
+      const vchNo = voucher(saved.vchNo);
+      const [row] = await ofVoucher(
+        'SL_DETL',
+        'SRT',
+        vchNo,
+        `"TAG_NO" tag,"VCH_SRNO"::float id,"KR_TOUCH"::float kr_touch,"KR_FINE"::float kr_fine`,
+      );
+      expect(row).toEqual({ tag: 'ORG00007', id: 77, kr_touch: 91.6, kr_fine: 3.664 });
+      await expect(tagAvailable(runtime, TENANT, tag)).resolves.toBe(false);
+      // The same tag again while it is out: the shared tag check refuses it.
+      await expect(
+        createSaleReturn(runtime, input({ issuedLines: [{ ...GIVEN, tagNo: 'ORG00007' }] }), [
+          LOOSE_X,
+        ]),
+      ).rejects.toThrow('tag not available for issue: ORG00007');
+      await deleteSaleReturn(runtime, { scope: scope('SRT'), vchNo, deleteUser: 'counter' });
+      await expect(tagAvailable(runtime, TENANT, tag)).resolves.toBe(true);
+      expect(await ofVoucher('SL_DETL', 'SRT', vchNo)).toHaveLength(0);
+    });
+
+    it('a reopened exchange saved unchanged rewrites the same rows', async () => {
+      const saved = await createSaleReturn(
+        runtime,
+        input({
+          issuedLines: [GIVEN, { ...GIVEN, netWt: 1, grossWt: 1, otherAmount: 25 }],
+          cashAmt: 1000,
+        }),
+        [BACK],
+      );
+      const vchNo = voucher(saved.vchNo);
+      const tables = [
+        'SL_DATA',
+        'SL_DETL',
+        'SL_DETL_RTN',
+        'MAIN_STOCK',
+        'AC_DATA',
+        'ROJ_MEL_DATA',
+        'BAR_DETL',
+      ];
+      const state = async () =>
+        Object.fromEntries(
+          await Promise.all(
+            tables.map(
+              async (t) =>
+                [
+                  t,
+                  await ofVoucher(
+                    t,
+                    'SRT',
+                    vchNo,
+                    `to_jsonb(x) - 'row_id' r`,
+                    `(to_jsonb(x) - 'row_id')::text`,
+                  ),
+                ] as const,
+            ),
+          ),
+        );
+      const before = await state();
+      const reopened: any = await getSaleReturn(runtime, scope('SRT'), vchNo);
+      expect(reopened.issuedLines).toHaveLength(2);
+      expect(reopened.issuedLines[0]).toMatchObject({
+        itCode: 'ORG',
+        tagNo: '',
+        netWt: 4,
+        metalAmount: 6000,
+      });
+      await editSaleReturn(
+        runtime,
+        { ...input(), ...reopened, scope: scope('SRT'), mainUser: 'editor' },
+        reopened.lines,
+        vchNo,
+        reopened.version,
+      );
+      expect(await state()).toEqual(before);
+    });
+
+    it('the desktop return has no bill discount: a discount is refused and nothing is written', async () => {
+      await expect(
+        createSaleReturn(runtime, input({ discountAmount: 100 }), [LOOSE_X]),
+      ).rejects.toThrow('A sales return has no bill discount: TR_SALE_RTN saves DISC_AMT 0');
+      expect(
+        await rows(`SELECT 1 FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='SRT'`, TENANT),
+      ).toHaveLength(0);
+    });
+
+    it('empty grids are "Please Insert Item Value and try"; items given only are paid on the Received side', async () => {
+      await expect(createSaleReturn(runtime, input({ issuedLines: [] }), [])).rejects.toThrow(
+        'Please Insert Item Value and try',
+      );
+      const given = await createSaleReturn(runtime, input({ issuedLines: [GIVEN] }), []);
+      expect(given.totals).toMatchObject({ side: 'received', net: 6450, total: 6450 });
+    });
+  });
+
+  describe('B222, B223: the returned line and its day book as the desktop writes them (Win(2) R3)', () => {
+    /** Bill 026/00004 line 2 of R3 as the sale stored it: ORG loose, 2 g at 6,000, labour G 450 = 900, counter 001. */
+    const sellR3 = async () => {
+      await sql(
+        `INSERT INTO "SL_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","VCH_DATE","AC_CODE","AC_NAME")
+         VALUES ($1,$2,$3,$4,'SAL','00004',$5::date,'CUST','C1 RAMESH')`,
+        TENANT,
+        CO,
+        LC,
+        YEAR,
+        DAY,
+      );
+      await sql(
+        `INSERT INTO "SL_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","OLD_SRNO","VCH_DATE",
+           "AC_CODE","IT_CODE","TAG_NO","TBL_CODE","DESIGN_NO","ITM_SIZE","ITM_PCS","ITM_GWT","ITM_NWT","ITM_TOUCH",
+           "KR_TOUCH","KR_FINE","ITM_RATE","ITM_AMT","LBR_TYPE","LBR_RATE","LBR_AMT","OTH_AMT","NET_AMT","TOT_AMT",
+           "RATE_TYPE","IT_TYPE","PR_CODE")
+         VALUES ($1,$2,$3,$4,'SAL','00004',1,1,$5::date,'CUST','ORG','N','001','D8','8',1,2,2,0,0,2,6000,12000,'G',
+           450,900,0,12900,12900,'G','G','OR')`,
+        TENANT,
+        CO,
+        LC,
+        YEAR,
+        DAY,
+      );
+    };
+    /** The line the screen sends for that bill line (sale-return/page.tsx importedLine, tIsuNo_KeyDown :16562-16641). */
+    const IMPORTED: SaleLineInput = {
+      itCode: 'ORG',
+      tagNo: 'N',
+      pcs: 1,
+      grossWt: 2,
+      netWt: 2,
+      fineWt: 2,
+      rate: 6000,
+      metalAmount: 12000,
+      labourType: 'G' as SaleLineInput['labourType'],
+      labourRate: 450,
+      tagLabourRate: 450,
+      tagLabourAmount: 900,
+      remark: 'GOLD ORNAMETNS',
+      tblCode: '001',
+      designNo: 'D8',
+      itmSize: '8',
+      rateType: 'G',
+      prCode: 'OR',
+      itType: 'G',
+      tagType: 'G',
+      oldSrNo: 1,
+    };
+    const returnedRow = (vchNo: string) =>
+      ofVoucher(
+        'SL_DETL_RTN',
+        'SRT',
+        vchNo,
+        `"ENTRY_TYPE" entry,"INOUT_TYPE" io,"VCH_TYPE" vt,"TBL_CODE" tbl,"LBR_TYPE" lt,"LBR_RATE"::float lrate,
+         "LBR_AMT"::float lbr,"TAG_LBR_RATE"::float tlrate,"TAG_LBR_AMT"::float tlbr,"TOT_AMT"::float tot,
+         "NET_AMT"::float net,"RATE_TYPE" rt,"IT_TYPE" it,"TAG_TYPE" tt,"PR_CODE" pr,"ITM_REMARK" remark,
+         "ITM_FINE"::float fine,"DESIGN_NO" design,"ITM_SIZE" size`,
+      );
+
+    it("the import brings the bill line's item name, counter, design, size, karigar fine, labour type and rate", async () => {
+      await sellR3();
+      const bill = await saleForReturn(runtime, {
+        scope: scope('SRT'),
+        origVchNo: 4,
+        origBook: 'SAL',
+      });
+      expect(bill.lines[0]).toMatchObject({
+        IT_CODE: 'ORG',
+        TAG_NO: 'N',
+        itemName: 'GOLD ORNAMETNS',
+        tblCode: '001',
+        designNo: 'D8',
+        itmSize: '8',
+        karigarTouch: 0,
+        karigarFine: 2,
+        labourCode: 'G',
+        labourRate: 450,
+        labourAmount: 900,
+        metalAmount: 12000,
+        totalAmount: 12900,
+        rateType: 'G',
+        itType: 'G',
+        prCode: 'OR',
+      });
+    });
+
+    it('verify R3: SL_DETL_RTN is ENTRY_TYPE P with the desktop columns; the day book is one line row, G, SIGN "-"', async () => {
+      await sellR3();
+      const saved = await createSaleReturn(
+        runtime,
+        input({ origVchNo: 4, origBook: 'SAL', cashAmt: 12900 }),
+        [IMPORTED],
+      );
+      const vchNo = voucher(saved.vchNo);
+      // Lite 046/00003 (WIN2-BATCH-7 C1-21; TR_SALE_RTN.cs:14299-14509).
+      expect(await returnedRow(vchNo)).toEqual([
+        {
+          entry: 'P',
+          io: 'I',
+          vt: 'GSRTN',
+          tbl: '001',
+          lt: 'G',
+          lrate: 450,
+          lbr: 900,
+          tlrate: 450,
+          tlbr: 900,
+          tot: 12900,
+          net: 12900,
+          rt: 'G',
+          it: 'G',
+          tt: 'G',
+          pr: 'OR',
+          remark: 'GOLD ORNAMETNS',
+          fine: 2,
+          design: 'D8',
+          size: '8',
+        },
+      ]);
+      // SaleReturn_Stk copies the design and size (Ac_Stock.cs:247; WIN2-BATCH-12 C8-03).
+      expect(
+        await ofVoucher(
+          'MAIN_STOCK',
+          'SRT',
+          vchNo,
+          `"DESIGN_NO" design,"ITM_SIZE" size,"TBL_CODE" tbl`,
+        ),
+      ).toEqual([{ design: 'D8', size: '8', tbl: '001' }]);
+      // SaleReturn_RojMel on a book that is not type T (WIN2-BATCH-7 C1-22, Ac_Rojmel.cs:590): one row per line, Dr
+      // NET_AMT, the item's IT_TYPE, SIGN '-', with pieces, weights, rate and labour; a cash refund writes no row and
+      // RTN_BILL_OS 0 no party row (:586); no tax, no GST row (:608).
+      expect(
+        await ofVoucher(
+          'ROJ_MEL_DATA',
+          'SRT',
+          vchNo,
+          `"AC_CODE" ac,"LD_CODE" ld,"DR_AMT"::float dr,"CR_AMT"::float cr,"IT_TYPE" it,"SIGN" sign,
+           "ITM_PCS"::float pcs,"ITM_GWT"::float gwt,"ITM_NWT"::float nwt,"ITM_RATE"::float rate,"ITM_AMT"::float amt,
+           "LBR_RATE"::float lrate,"LBR_AMT"::float lbr,"NET_AMT"::float net,"IT_DESC" descr,"IT_CODE" item`,
+          '"LEDR_KEY"',
+        ),
+      ).toEqual([
+        {
+          ac: 'SALEAC',
+          ld: 'CUST',
+          dr: 12900,
+          cr: 0,
+          it: 'G',
+          sign: '-',
+          pcs: 1,
+          gwt: 2,
+          nwt: 2,
+          rate: 6000,
+          amt: 12000,
+          lrate: 450,
+          lbr: 900,
+          net: 12900,
+          descr: 'GOLD ORNAMETNS',
+          item: 'ORG',
+        },
+      ]);
+    });
+
+    it('a typed line takes its name, product, rate type, item type and tag type from the item master', async () => {
+      const saved = await createSaleReturn(runtime, input(), [LOOSE_X]);
+      expect(await returnedRow(voucher(saved.vchNo))).toEqual([
+        expect.objectContaining({
+          entry: 'P',
+          remark: 'GOLD ORNAMETNS',
+          pr: 'OR',
+          rt: 'G',
+          it: 'G',
+          tt: 'G',
+          lt: 'N',
+          tot: 12900,
+          net: 12900,
+          tlrate: 0,
+          tlbr: 0,
+        }),
+      ]);
+    });
+
+    it('the LType of a line prices its labour: G on gross, a typed amount kept with its rate, both kept by an unchanged edit', async () => {
+      // A returned line LType G at 450 on 2.5 g gross: round(2.5 x 450) = 1,125 (:4975-4993). An item given LType G
+      // whose amount 450 was typed on 4 g: the rate given back is 112.5, kept as typed (:7104-7144).
+      const saved = await createSaleReturn(
+        runtime,
+        input({
+          issuedLines: [
+            {
+              itCode: 'ORG',
+              pcs: 1,
+              grossWt: 4,
+              netWt: 4,
+              rate: 1500,
+              labourType: 'G' as SaleLineInput['labourType'],
+              labourRate: 112,
+              labourFixed: 450,
+            },
+          ],
+        }),
+        [{ ...LOOSE_X, grossWt: 2.5, labourType: 'G' as SaleLineInput['labourType'] }],
+      );
+      const vchNo = voucher(saved.vchNo);
+      const labour = async () => ({
+        back: await ofVoucher(
+          'SL_DETL_RTN',
+          'SRT',
+          vchNo,
+          `"LBR_TYPE" lt,"LBR_RATE"::float rate,"LBR_AMT"::float amt,"NET_AMT"::float net`,
+        ),
+        given: await ofVoucher(
+          'SL_DETL',
+          'SRT',
+          vchNo,
+          `"LBR_TYPE" lt,"LBR_RATE"::float rate,"LBR_AMT"::float amt,"NET_AMT"::float net`,
+        ),
+      });
+      const before = await labour();
+      expect(before).toEqual({
+        back: [{ lt: 'G', rate: 450, amt: 1125, net: 13125 }],
+        given: [{ lt: 'G', rate: 112, amt: 450, net: 6450 }],
+      });
+      const reopened: any = await getSaleReturn(runtime, scope('SRT'), vchNo);
+      expect(reopened.lines[0]).toMatchObject({ labourType: 'G', labourRate: 450 });
+      expect(reopened.issuedLines[0]).toMatchObject({
+        labourType: 'G',
+        labourRate: 112,
+        labourFixed: 450,
+      });
+      await editSaleReturn(
+        runtime,
+        { ...input(), ...reopened, scope: scope('SRT'), mainUser: 'editor' },
+        reopened.lines,
+        vchNo,
+        reopened.version,
+      );
+      expect(await labour()).toEqual(before);
     });
   });
 });

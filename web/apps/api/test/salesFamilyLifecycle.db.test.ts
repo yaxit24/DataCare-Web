@@ -556,7 +556,9 @@ databaseDescribe('database-backed sales-family voucher lifecycles', () => {
             AND d."CO_BOOK"=h."CO_BOOK" AND d."VCH_NO"=h."VCH_NO"
            JOIN "MAIN_STOCK" s ON s.tenant_id=d.tenant_id AND s."CO_CODE"=d."CO_CODE"
             AND s."LC_CODE"=d."LC_CODE" AND s."CO_YEAR"=d."CO_YEAR"
-            AND s."CO_BOOK"=d."CO_BOOK" AND s."VCH_NO"=d."VCH_NO" AND s."SR_NO"=d."SR_NO"
+            AND s."CO_BOOK"=d."CO_BOOK" AND s."VCH_NO"=d."VCH_NO"
+            -- SaleReturn_Stk: a line taken back is SR_NO 2 with ISR_NO = its line (Ac_Stock.cs:247).
+            AND s."SR_NO"=2 AND s."ISR_NO"=d."SR_NO"
           WHERE h.tenant_id=$1 AND h."CO_BOOK"='SRT' AND h."VCH_NO"=$2`,
         TENANT,
         vch,
@@ -588,8 +590,9 @@ databaseDescribe('database-backed sales-family voucher lifecycles', () => {
     expect(await footprintOf(owner, await voucherTables(owner), TENANT, net.vch)).toEqual(
       FOOTPRINT_SALE_RETURN,
     );
-    // Dr taxable + tax 65,517.27, Cr the whole-rupee total 65,517: the 0.27 is posted nowhere (decision 1B).
-    expect(await ledgerBalance('SRT', net.vch)).toEqual([65517.27, 65517]);
+    // SaleReturn_Ledr posts pairs: the line 63,609 (01/02) and the tax 1,908.27 (12/13), so the voucher balances and the
+    // party is credited 65,517.27 against the whole-rupee total 65,517 (Ac_Ledr.cs:1324-1351, B43; decision 1B).
+    expect(await ledgerBalance('SRT', net.vch)).toEqual([65517.27, 65517.27]);
 
     await owner.$executeRawUnsafe(
       `UPDATE "CO_SET" SET "SL_AMT_TYPE"='F' WHERE tenant_id=$1 AND "CO_CODE"=$2`,
@@ -612,7 +615,8 @@ databaseDescribe('database-backed sales-family voucher lifecycles', () => {
       stock_net: 58466,
       tax_rows: 1753.98,
     });
-    expect(await ledgerBalance('SRT', fine.vch)).toEqual([60219.98, 60220]); // 0.02 unposted (decision 1B)
+    // The pairs 58,466 and 1,753.98: balanced, the party credited 60,219.98 against the total 60,220 (B43).
+    expect(await ledgerBalance('SRT', fine.vch)).toEqual([60219.98, 60219.98]);
   });
 
   it('persists every return-grid column the form offers instead of discarding it', async () => {
@@ -1827,21 +1831,42 @@ databaseDescribe('database-backed sales-family voucher lifecycles', () => {
     expect(legs.dr, 'and it must balance').toBeCloseTo(legs.cr, 2);
   });
 
-  it('a return’s Rojmel reverses direction: metal comes back IN', async () => {
-    const created = await createSaleReturn(runtime, returnInput(), returnLines);
-    const vch = String(created.vchNo).padStart(5, '0');
-    const rows = (await owner.$queryRawUnsafe(
-      `SELECT "IT_TYPE","SIGN","DR_AMT"::float dr,"CR_AMT"::float cr,"ITM_GWT"::float gwt
-         FROM "ROJ_MEL_DATA" WHERE tenant_id=$1 AND "VCH_NO"=$2`,
+  it('a return’s Rojmel is SaleReturn_RojMel’s: a party row on a tax-invoice book, line rows SIGN "-" on any other (B223)', async () => {
+    const rowsOf = async (vchNo: number, book: string) =>
+      (await owner.$queryRawUnsafe(
+        `SELECT "IT_TYPE","SIGN","DR_AMT"::float dr,"CR_AMT"::float cr,"ITM_GWT"::float gwt,"AC_NAME" name
+           FROM "ROJ_MEL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3 ORDER BY "LEDR_KEY"`,
+        TENANT,
+        book,
+        String(vchNo).padStart(5, '0'),
+      )) as Array<Record<string, unknown>>;
+    // SRT is a tax-invoice book: one party row Dr RTN_NET_AMT named 'RTN - ' (Ac_Rojmel.cs:588), no metal rows.
+    const taxInvoice = await rowsOf(
+      (await createSaleReturn(runtime, returnInput(), returnLines)).vchNo,
+      'SRT',
+    );
+    expect(taxInvoice.filter((r) => r.IT_TYPE !== 'A')).toEqual([]);
+    expect(taxInvoice.some((r) => String(r.name).startsWith('RTN - '))).toBe(true);
+    // Any other book: one row per line taken back, Dr NET_AMT, the item's IT_TYPE and SIGN '-' (:590).
+    await owner.$executeRawUnsafe(
+      `UPDATE "BOOK_DATA" SET "BOOK_TYPE"='F' WHERE tenant_id=$1 AND "CO_BOOK"='SRT'`,
       TENANT,
-      vch,
-    )) as Array<Record<string, unknown>>;
-    const metal = rows.filter((r) => r.IT_TYPE !== 'A');
-    expect(metal.length).toBeGreaterThan(0);
-    // '+' not '-': the shop's metal position goes UP on a return. Inverting this would make a return
-    // look like another sale in the day book and double the metal sold.
-    expect(metal.every((r) => r.SIGN === '+')).toBe(true);
-    expect(metal.every((r) => Number(r.gwt ?? 0) > 0)).toBe(true);
+    );
+    try {
+      // The tag went back in with the first voucher, so this one returns the bill's loose line only.
+      const loose = [returnLines[1]!];
+      const saved = await createSaleReturn(runtime, returnInput({ origVchNo: undefined }), loose);
+      const metal = (await rowsOf(saved.vchNo, 'SRT')).filter((r) => r.IT_TYPE !== 'A');
+      expect(metal).toHaveLength(1);
+      expect(metal.every((r) => r.SIGN === '-' && Number(r.dr) > 0 && Number(r.gwt) > 0)).toBe(
+        true,
+      );
+    } finally {
+      await owner.$executeRawUnsafe(
+        `UPDATE "BOOK_DATA" SET "BOOK_TYPE"='T' WHERE tenant_id=$1 AND "CO_BOOK"='SRT'`,
+        TENANT,
+      );
+    }
   });
 
   it('an order with an advance writes a type-01 Rojmel CREDIT; one without writes none', async () => {
