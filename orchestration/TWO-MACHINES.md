@@ -109,7 +109,7 @@ dates, B209), #391 WP-V2G, #397 WP-T4F, #400 WP-X3F.
 | WP-M2G Item Opening grid, Tag Opening Enter order | U223, U227 | building | soon |
 | WP-S1 merged-package leftovers (shared/UI) | U02, U04, U08, U100, G05, B140-B143, B31, G101, G41-G43 (**not G07**: Windows WP-T3B) | building (B140, B143, B31, G101, U100 committed) | soon |
 | WP-S2 merged-package leftovers (reports/data) | U07, G51, G52, G55, G110-G112, G45, G49 (**not B44, G59**: Windows D2 round 2) | building | soon |
-| WP-R1G report follow-ups (Win(2) batch 5) | U234, U235, G203, G204 | queued; waiting for Windows' OK on #395 | — |
+| WP-R1G report follow-ups (Win(2) batch 5, 10) | U234, U235, G203, G204, G206 | built; pull request open for review | soon |
 
 **Split with Windows (Windows' fbb4a210 and docs/windows-split-t3b-t2f crossed with Mac work; see #395):** WP-T2F
 duplicates the Mac's WP-T2G, so please drop it. B143 and U227 are the Mac's (done / in progress). U228-U231, U233 and
