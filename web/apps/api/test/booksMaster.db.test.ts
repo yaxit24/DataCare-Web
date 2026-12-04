@@ -1145,9 +1145,12 @@ interface DetlRow {
       const print = await admin('GET', `${API}/print`);
       expect(print.statusCode, print.body).toBe(200);
       // The list is the location's books by code (MS_BOOK.cs:2461). The company is provisioned, so the list holds its own
-      // books too, the Lite Estimate 032 and Credit Note 346 (G201) among them, and this test's AB1 is no longer the first row.
+      // books too: the tax and URD purchase books 041-044 (G104) and the Lite Estimate 032 and Credit Note 346 (G201) sort
+      // before this test's AB1, so the row is found by its code.
       const printed: Array<{ code: string; name: string; trfr: string }> = print.json().rows;
-      expect(printed.map((r) => r.code)).toEqual(expect.arrayContaining(['032', '346', 'AB1']));
+      expect(printed.map((r) => r.code)).toEqual(
+        expect.arrayContaining(['032', '041', '346', 'AB1']),
+      );
       expect(printed.find((r) => r.code === 'AB1')).toEqual({
         code: 'AB1',
         name: 'Code AB1',

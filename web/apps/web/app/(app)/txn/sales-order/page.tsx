@@ -4,8 +4,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { get, postCommand, put, del, ApiError } from '../../../../lib/api';
 import { useIdempotencyKey } from '../../../../lib/idempotencyKey';
 import { LookupPicker, PartyPicker } from '../../../../components/LookupPicker';
-import { BookSelect } from '../../../../components/BookSelect';
-import { useBusinessScope } from '../../../../components/BusinessScope';
+import { BookSelect, type ScopeBook } from '../../../../components/BookSelect';
+import { useBusinessScope, useEditionCode } from '../../../../components/BusinessScope';
+import { userRequestOffered } from '../../../../lib/userRequestGate';
 import SubDetailGrid, {
   SUB_DETAIL_COLUMNS,
   type SubDetailField,
@@ -33,6 +34,10 @@ import { SalesOrderUpiGrid } from '../../../../components/SalesOrderUpiGrid';
 import { SalesOrderOldMetalGrid } from '../../../../components/SalesOrderOldMetalGrid';
 import { oldMetalGridTotals, type OldMetalRow } from '../../../../lib/salesOrderOldMetal';
 import { OrderImagePanel } from '../../../../components/OrderImagePanel';
+import { useVoucherNumberKeys, VoucherNumberNote } from '../../../../components/VoucherNumberKeys';
+import { VoucherList } from '../../../../components/VoucherList';
+import { UserRequestDialog } from '../../../../components/UserRequestDialog';
+import { useNextVoucherNo } from '../../../../lib/useNextVoucherNo';
 import { useGridKeyboard } from '../../../../components/GridKeyboard';
 import { round, type SalesOrderDesignOption } from '@datacare/core';
 import {
@@ -196,6 +201,19 @@ export default function SalesOrderPage() {
     headerDirty.current.add(k);
     setF((x) => ({ ...x, [k]: v }));
   };
+  // B210, TR_SALE_ORD.cs:8462-8477, :11054-11059: only a 'T' book opens with the company tax; any other book's
+  // order is TAX FREE, 0.00, code 00, unless the operator types a tax.
+  const [orderBooks, setOrderBooks] = useState<ScopeBook[]>([]);
+  const [formEpoch, setFormEpoch] = useState(0);
+  const bookType = String(orderBooks.find((b) => b.CO_BOOK === coBook)?.BOOK_TYPE ?? '')
+    .trim()
+    .toUpperCase();
+  useEffect(() => {
+    if (selected || !coBook || !orderBooks.length || headerDirty.current.has('taxRatePct')) return;
+    const taxed = bookType === 'T';
+    setF((x) => ({ ...x, taxRatePct: taxed ? blankOrderHeader().taxRatePct : '0' }));
+    setHeader((h) => ({ ...h, taxCode: taxed ? (h.taxCode ?? '') : '00' }));
+  }, [selected, coBook, orderBooks, bookType, formEpoch]);
   const setRow = (i: number, k: keyof Row, v: string) =>
     setRows((rs) => rs.map((r, j) => (j === i ? setSalesOrderCell(r, k, v) : r)));
   const priorLabourCell = useRef<Record<string, Row>>({});
@@ -232,6 +250,7 @@ export default function SalesOrderPage() {
     setDesignPreview(null);
     setF(blankOrderHeader());
     setHeader({});
+    setFormEpoch((n) => n + 1);
     setUpiRows([]);
     setOldMetalRows([]);
     setRows([blank(1)]);
@@ -378,6 +397,26 @@ export default function SalesOrderPage() {
     }
   }
 
+  // B38: the book's next number in the Order number box of a new order (TR_SALE_ORD.cs:8496-8507).
+  const nextNo = useNextVoucherNo('SL_ORD_DATA', coBook, !!selected, orders.length);
+  // U14: the number box's F1 list, Up / Down and Enter (TR_SALE_ORD.cs:10295-10298, BtnF1_Click :10089-10117).
+  const numberKeys = useVoucherNumberKeys({
+    table: 'SL_ORD_DATA',
+    book: coBook,
+    value: voucherLookup,
+    open: async (vchNo) => {
+      await openOrder(vchNo);
+      return true;
+    },
+    fresh: () => {
+      resetForm();
+      setMsg(null);
+    },
+  });
+  const [userRequestOpen, setUserRequestOpen] = useState(false);
+  // U14 / D33: the date F1 user request only where the edition has User Request (lib/userRequestGate.ts).
+  const requestOffered = userRequestOffered(useEditionCode());
+
   function errorText(error: unknown) {
     return error instanceof ApiError
       ? error.body?.message || error.body?.error || error.message
@@ -410,7 +449,7 @@ export default function SalesOrderPage() {
     }
     setBusy(true);
     try {
-      const payload = salesOrderPayload(
+      let payload = salesOrderPayload(
         f,
         header,
         rowsRef.current,
@@ -420,12 +459,29 @@ export default function SalesOrderPage() {
         upiRows,
         oldMetalRows,
       );
-      const result = selected
-        ? await put(
-            `/sales-orders/${encodeURIComponent(selected.voucherNo)}?${scopeQuery}`,
-            payload,
+      let result: any;
+      for (;;) {
+        try {
+          result = selected
+            ? await put(
+                `/sales-orders/${encodeURIComponent(selected.voucherNo)}?${scopeQuery}`,
+                payload,
+              )
+            : await postCommand<any>(`/sales-orders?${scopeQuery}`, payload, command.key);
+          break;
+        } catch (error) {
+          // G07 (Q14): TR_SALE_ORD.cs:9017-9025 asks before saving an earlier-year order; Yes saves it. The same
+          // Idempotency-Key is reused: a receipt is stored only for a successful command.
+          if (
+            !(error instanceof ApiError) ||
+            error.body?.code !== 'prior-year-confirmation' ||
+            (payload as { priorYearConfirmed?: boolean }).priorYearConfirmed
           )
-        : await postCommand<any>(`/sales-orders?${scopeQuery}`, payload, command.key);
+            throw error;
+          if (!window.confirm(String(error.body?.message ?? ''))) return;
+          payload = { ...payload, priorYearConfirmed: true } as typeof payload;
+        }
+      }
       if (!selected) command.renew();
       if (scopeRef.current !== scopeQuery) return;
       resetForm();
@@ -492,6 +548,7 @@ export default function SalesOrderPage() {
               value={coBook}
               onChange={setCoBook}
               mainBooks={['SALES ORDER']}
+              onBooks={setOrderBooks}
               disabled={busy}
             />
           </div>
@@ -500,11 +557,15 @@ export default function SalesOrderPage() {
             <input
               id="sales-order-number"
               data-testid="sales-order-image-lookup"
+              data-initial-focus
               value={voucherLookup}
               onChange={(event) => setVoucherLookup(event.target.value)}
+              onKeyDown={numberKeys.onKeyDown}
+              placeholder={nextNo}
               disabled={busy}
             />
           </div>
+          <VoucherNumberNote note={numberKeys.note} />
           <button
             type="button"
             onClick={() => void openOrder(voucherLookup)}
@@ -563,16 +624,18 @@ export default function SalesOrderPage() {
             <input
               id="sales-order-date"
               type="date"
-              min={previewReady ? labourPolicy?.fiscalOpeningDate : undefined}
+              ref={numberKeys.dateRef}
               max={previewReady ? labourPolicy?.fiscalClosingDate : undefined}
               value={editorCurrent ? f.vchDate : ''}
               onChange={(event) => set('vchDate', event.target.value)}
+              onKeyDown={(event) => {
+                // U14: F1 on the date of a saved order opens the user request (TR_SALE_ORD.cs:10326-10332).
+                if (event.key !== 'F1' || !selected || !requestOffered) return;
+                event.preventDefault();
+                setUserRequestOpen(true);
+              }}
               required
             />
-            <small>
-              Choose a date in the selected financial year. The desktop’s prior-year confirmation
-              exception is not available here.
-            </small>
           </div>
           <div className="panel">
             <div className="row">
@@ -582,9 +645,10 @@ export default function SalesOrderPage() {
                   ariaLabel="Customer account"
                   value={f.acCode}
                   onChange={(v) => set('acCode', v)}
-                  onPick={(r) => {
-                    if (!f.acName) set('acName', String(r.name || ''));
-                  }}
+                  // B212, TR_SALE_ORD.cs:10505-10509: a code typed and entered is looked up, and a changed code
+                  // replaces the name with the account's.
+                  resolveTypedCode
+                  onPick={(r) => set('acName', String(r.name || ''))}
                 />
               </div>
               <div className="field">
@@ -950,6 +1014,21 @@ export default function SalesOrderPage() {
         </fieldset>
       </form>
 
+      <VoucherList
+        table="SL_ORD_DATA"
+        book={coBook}
+        onLoad={(vchNo) => void openOrder(vchNo)}
+        openKey={numberKeys.listKey}
+        printHref={printHref}
+        reloadKey={orders.length}
+      />
+      <UserRequestDialog
+        open={requestOffered && userRequestOpen && !!selected}
+        coBook={coBook}
+        vchNo={selected?.voucherNo ?? ''}
+        acCode={f.acCode}
+        onClose={() => setUserRequestOpen(false)}
+      />
       <div className="panel" style={{ overflow: 'auto' }}>
         <h2>Recent Sales Orders</h2>
         {listError && <p className="msg err">{listError}</p>}

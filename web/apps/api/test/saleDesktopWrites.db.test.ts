@@ -112,7 +112,9 @@ databaseDescribe('sale writes what the desktop writes', () => {
     );
     await exec(
       `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GST_TYPE")
-       VALUES ($1,$2,$3,'CUST','Synthetic Customer','L'),($1,$2,$3,'00045','Counter Cash','L')`,
+       VALUES ($1,$2,$3,'CUST','Synthetic Customer','L'),($1,$2,$3,'00045','Counter Cash','L'),
+              -- The cheque and card accounts: the totals grid takes only AC_MAST codes (B228, TR_SALE.cs:18618-18650).
+              ($1,$2,$3,'BANKAC','Synthetic Bank','L'),($1,$2,$3,'CARDAC','Synthetic Card','L')`,
       CO,
       LC,
     );

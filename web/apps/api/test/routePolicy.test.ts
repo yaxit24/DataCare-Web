@@ -228,10 +228,13 @@ describe('route policy registry', () => {
     // WP-V3 adds Approval Isu/Rtn's F1 lists, the Isu No picker, issue import and tag scan, the Excel exports and
     // the line picture (TR_APR_ISU.cs:6906, :7572, :7599, :4741, :8194, :7135): 889 + 9 = 898.
     // WP-T4G (B219) adds the Wh Sales new-voucher employee GET /wholesale-sales/entry-helps: 898 + 1 = 899.
+    // WP-T3 adds the Sales Invoice tag scan, Lbr% minimum warning, Ord No help and a new bill's EMP_AS_USER employee
+    // (GET /sales/tag-scan, /sales/min-labour, /sales/pending-orders, /sales/entry-helps; TR_SALE.cs:14110-14114); its
+    // card/cheque account help is WP-T5's GET /sales/settlement-accounts with form=sale (:18626-18634): 899 + 4 = 903.
     // WP-C1G adds the Balance TrFr buttons Bill Os Trfr (G207, BtmSchm.cs:4651), Bill Orna Isu (G208, :4987) and
-    // Item Lot Trfr (G209, :5415): POST /balance-transfer/bill-os, /bill-orna-isu, /item-lot: 899 + 3 = 902.
-    expect(routes).toHaveLength(902);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(902);
+    // Item Lot Trfr (G209, :5415): POST /balance-transfer/bill-os, /bill-orna-isu, /item-lot: 903 + 3 = 906.
+    expect(routes).toHaveLength(906);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(906);
 
     const policies = routes.map((route) => ({
       ...route,

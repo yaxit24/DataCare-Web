@@ -226,7 +226,9 @@ export function salePostingRows(f: SalePostingFacts): {
     VCH_DATE: f.taxDate,
     AC_CODE: f.acCode,
     PARTY_NAME: f.taxPartyName,
-    NET_AMT: f.totals.taxable,
+    // B128, Ac_Tax.cs:92-96: SL_DATA.NET_AMT before the bill discount and the discount beside it; the GSTR-1 B2CS reads
+    // NET_AMT - DISC_AMT once (RP_GST.cs:2679-2683).
+    NET_AMT: f.totals.net,
     DISC_AMT: f.totals.discount,
     TOT_AMT: f.totals.total,
     TAX_SIGN: '+',
