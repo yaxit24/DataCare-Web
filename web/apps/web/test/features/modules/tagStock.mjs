@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { businessToday } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
 import { deleteCancel, deleteReturn, deleteSale, today } from './inventoryFlows.mjs';
@@ -57,6 +58,13 @@ import { counterCheckCases } from './tagStockCounterChecksCases.mjs';
  * contains the case prefix). Journeys below operate the real voucher screens.
  */
 const tagStockCases = [
+  blankEnterHelpCase(C, {
+    source: 'RP_TAG.cs:9582, :9544',
+    boxes: [
+      ['/reports/tag-stock', 'Product', 'label'],
+      ['/reports/tag-stock', 'Group', 'label'],
+    ],
+  }),
   C(
     'entry.opens-empty',
     'T01',

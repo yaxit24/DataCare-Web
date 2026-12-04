@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { rollbackMatrix, tenantFingerprint, changedTables, withWriteFault } from '../faults.mjs';
 import { FIXTURE_MANIFEST, USERS, sentinelSnapshot } from '../fixtures/catalogue.mjs';
 import { seedLegacyVoucher } from '../fixtures/legacyVouchers.mjs';
@@ -65,6 +66,10 @@ export const fineJv = {
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: { companySettings: 'catalogue defaults; no setting is changed' },
   cases: [
+    blankEnterHelpCase(C, {
+      source: 'TR_CONTRA.cs:3366 tEmpCode_KeyDown',
+      boxes: [['/txn/fine-jv', 'Employee', 'label']],
+    }),
     C(
       'entry.fine-jv-book-and-defaults',
       'T01',

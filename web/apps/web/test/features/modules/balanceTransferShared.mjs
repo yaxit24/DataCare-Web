@@ -193,7 +193,7 @@ export async function seedItemStock(ctx, current, clDate) {
   await exec(
     ctx,
     `INSERT INTO "ITEM_MAST"(tenant_id,"CO_CODE","IT_CODE","IT_NAME","IT_TYPE","GR_CODE","ITEM_RATE","AVG_TOUCH")
-     VALUES ($1,'01',$2,$3,'G','E1',50,91.6)`,
+     VALUES ($1,'01',$2,$3,'G','E1',50,0)`,
     ITEM.code,
     ITEM.name,
   );
@@ -203,8 +203,8 @@ export async function seedItemStock(ctx, current, clDate) {
   ])
     await exec(
       ctx,
-      `INSERT INTO "MAIN_STOCK"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","VCH_DATE","IT_CODE","TAG_NO","ITM_SIGN","ITM_PCS","ITM_GWT","ITM_NWT")
-       VALUES ($1,'01','01',$2,'PUR',$3,$4::date,$5,'N',$6,$7,$8,$9)`,
+      `INSERT INTO "MAIN_STOCK"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","VCH_DATE","IT_CODE","TAG_NO","ITM_SIGN","ITM_PCS","ITM_GWT","ITM_NWT","TR_TYPE","KR_NWT","KR_FINE")
+       VALUES ($1,'01','01',$2,'PUR',$3,LEAST($4::date, CURRENT_DATE - 1),$5,'N',$6,$7,$8,$9,$10,$11,$12)`,
       current,
       no,
       clDate,
@@ -213,6 +213,10 @@ export async function seedItemStock(ctx, current, clDate) {
       pcs,
       gwt,
       nwt,
+      // Dated no later than yesterday: AvgTouch reads the purchases up to the day the carry runs. A purchase carries its fine as the purchase writer posts it; the carry takes the touch from these rows (G42), the stored AVG_TOUCH is 0.
+      sign === '+' ? 'P' : 'S',
+      sign === '+' ? nwt : 0,
+      sign === '+' ? Math.round(nwt * 91.6 * 10) / 1000 : 0,
     );
 }
 export async function dropItemStock(ctx) {

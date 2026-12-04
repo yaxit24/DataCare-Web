@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import {
   FIXTURE_MANIFEST,
   ITEMS,
@@ -303,6 +304,10 @@ export const salesInvoice = {
     TOT_AMT_ROF: 'blank → default',
   },
   cases: [
+    blankEnterHelpCase(C, {
+      source: 'TR_SALE.cs:17877 tEmpCode_KeyDown',
+      boxes: [['/txn/sales', 'Employee', 'label']],
+    }),
     C(
       'rights.voucher-list-follows-book-rights',
       'T11',

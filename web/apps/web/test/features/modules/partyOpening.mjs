@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { rollbackMatrix, withReadFault } from '../faults.mjs';
 import { FIXTURE_MANIFEST, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 
@@ -195,6 +196,10 @@ export const partyOpening = {
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: { companySettings: 'catalogue defaults; no setting is changed' },
   cases: [
+    blankEnterHelpCase(C, {
+      source: 'TR_AC_OPBL.cs:2959',
+      boxes: [['/txn/ac-opbl', 'Party Code', 'label']],
+    }),
     C(
       'entry.defaults',
       'T01',

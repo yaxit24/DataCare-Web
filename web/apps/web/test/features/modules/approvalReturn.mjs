@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { FIXTURE_MANIFEST, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import {
   DAY,
@@ -79,6 +80,13 @@ export const approvalReturn = {
     companySettings: 'catalogue defaults; every return starts from a real screen-created issue',
   },
   cases: [
+    blankEnterHelpCase(C, {
+      source: 'TR_APR_ISU.cs:7355, :7467 (the return form)',
+      boxes: [
+        ['/txn/tour-return', 'Party Code', 'label'],
+        ['/txn/tour-return', 'Employee Code', 'label'],
+      ],
+    }),
     C(
       'entry.desktop-book',
       'T01',

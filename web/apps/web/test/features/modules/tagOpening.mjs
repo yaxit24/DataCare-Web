@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { changedTables, rollbackMatrix, tenantFingerprint, withWriteFault } from '../faults.mjs';
 import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import { TENANT } from '../harness.mjs';
@@ -205,6 +206,13 @@ export const tagOpening = {
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: { companySettings: 'catalogue defaults; no setting is changed' },
   cases: [
+    blankEnterHelpCase(C, {
+      source: 'TR_TAG_OPBL.cs:12437, :12375',
+      boxes: [
+        ['/txn/tag-opening', 'Employee Code', 'label'],
+        ['/txn/tag-opening?mode=TAG%20GEN', 'Stock Item Code', 'label'],
+      ],
+    }),
     C(
       'entry.menu-books',
       'T01',
