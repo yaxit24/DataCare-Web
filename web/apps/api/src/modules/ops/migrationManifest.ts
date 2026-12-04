@@ -308,4 +308,9 @@ export const EXPECTED_MIGRATIONS: ReadonlyArray<{
     name: '20261201140000_web_purchase_book_type',
     checksum: '18cfa735b66412b4bb9addd438ac9c36640995d630f63ee74a5167e117fbd838',
   },
+  {
+    // WP-C1G (G201): the Lite Estimate (032) and Credit Note (346) books for companies provisioned before (MS_YEAR.cs:1563-1566, MS_UPDATE.cs:23668).
+    name: '20261202140000_lite_estimate_credit_note_books',
+    checksum: 'ea17054364c2e4631f46e01025e3b66f81593ed57dc970daa6b0972d4f67c2a5',
+  },
 ];
