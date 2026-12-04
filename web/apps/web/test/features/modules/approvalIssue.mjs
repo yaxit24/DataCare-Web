@@ -884,6 +884,8 @@ export const approvalIssue = {
         ]);
         const help = page.getByRole('dialog', { name: 'Approval Issue Vouchers', exact: true });
         const row = help.locator(`tr[data-row-key="${first.voucherNo}"]`);
+        // The list renders after its response arrives; allInnerTexts does not wait for the row.
+        await row.waitFor();
         const cells = await row.locator('td').allInnerTexts();
         assert.deepEqual(cells.slice(1, 5), [
           first.voucherNo,

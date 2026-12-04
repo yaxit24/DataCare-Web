@@ -1,0 +1,67 @@
+'use client';
+import { useRef, useState } from 'react';
+import { LookupPicker } from './LookupPicker';
+
+/**
+ * U210: a Sales settlement amount (Card, Cheque) with its account beside it, as the desktop totals grid rows 6 and 7
+ * (TR_SALE.cs:18618-18650). Enter on a non-zero amount moves to the account, whose help lists the row's account groups
+ * (`GET /sales/settlement-accounts?form=sale`); a pick fills the code and shows the name. The save refuses a non-zero amount
+ * with no account (:15034-15042).
+ */
+export function SaleSettlementAmount({
+  label,
+  kind,
+  amount,
+  onAmount,
+  account,
+  onAccount,
+  accountLabel,
+}: {
+  label: string;
+  kind: 'card' | 'cheque';
+  amount: string;
+  onAmount: (value: string) => void;
+  account: string;
+  onAccount: (code: string) => void;
+  accountLabel: string;
+}) {
+  const [name, setName] = useState('');
+  const wrap = useRef<HTMLDivElement>(null);
+  return (
+    <>
+      <div className="field">
+        <label>{label}</label>
+        <input
+          aria-label={label}
+          value={amount}
+          onChange={(e) => onAmount(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter' || Number(amount || 0) === 0) return;
+            e.preventDefault();
+            e.stopPropagation();
+            wrap.current?.querySelector('input')?.focus();
+          }}
+        />
+      </div>
+      <div className="field" ref={wrap}>
+        <label>{accountLabel}</label>
+        <LookupPicker
+          entity="accounts"
+          searchPath={`/sales/settlement-accounts?form=sale&kind=${kind === 'cheque' ? 'bank' : 'card'}`}
+          ariaLabel={accountLabel}
+          value={account}
+          onChange={(code) => {
+            onAccount(code);
+            if (!code) setName('');
+          }}
+          onPick={(row) => setName(row.name)}
+          // B228: a typed code is taken only when it is an account (TR_SALE.cs:18618-18650); Enter on any other text
+          // opens the help, and the save refuses a code that is no account (:15034-15045).
+          resolveTypedCode
+          style={{ width: 90 }}
+        />
+        {name ? <small data-testid={`sales-${kind}-account-name`}>{name}</small> : null}
+      </div>
+    </>
+  );
+}

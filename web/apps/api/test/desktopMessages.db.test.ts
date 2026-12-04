@@ -80,7 +80,9 @@ databaseDescribe('desktop validation wording', () => {
     );
     await owner.$executeRawUnsafe(
       `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GST_TYPE","DEFAULTER_AC")
-       VALUES ($1,$2,$3,'CUST','Counter Customer','L',$4)`,
+       VALUES ($1,$2,$3,'CUST','Counter Customer','L',$4),
+              -- The cheque's bank account: the totals grid takes only an AC_MAST code (B228, TR_SALE.cs:18618-18650).
+              ($1,$2,$3,'BANK','Counter Bank','L',NULL)`,
       TENANT,
       CO,
       LC,
@@ -232,24 +234,27 @@ databaseDescribe('desktop validation wording', () => {
     expect(created.vchNo).toBeGreaterThan(0);
   }, 30_000);
 
-  it('blocks credit to a party flagged in the defaulter list, in desktop wording', async () => {
+  it('blocks credit to a party flagged in the defaulter list, in desktop wording, in the A and E editions', async () => {
     await seed('Y');
-    // No tender supplied ⇒ the whole bill is outstanding ⇒ the desktop guard fires.
-    await expect(
+    // No tender supplied: the whole bill is outstanding and the desktop guard fires. It sits in the A / E MsSoftType
+    // block (TR_SALE.cs:14920-14927), so a Lite deployment saves the bill.
+    const credit = (edition: 'A' | 'L') =>
       createSale(
         runtime,
         {
           scope,
+          edition,
           acCode: 'CUST',
           vchDate: DAY,
           taxRatePct: 3,
           interState: false,
         } as never,
         [line],
-      ),
-    ).rejects.toThrow(
+      );
+    await expect(credit('A')).rejects.toThrow(
       'You Cant Save Entry Because This Party Is in Defaulter List...Please Change It First In AcMast...',
     );
+    expect((await credit('L')).vchNo).toBeGreaterThan(0);
   }, 30_000);
 
   it('permits a flagged party when nothing is left outstanding', async () => {

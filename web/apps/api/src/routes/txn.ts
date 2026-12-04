@@ -1194,6 +1194,8 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
     city: b.city,
     mobile: b.mobile,
     empCode: b.empCode,
+    // G07 (Q14): the Yes to TR_SALE_ORD.cs:9019's last-year question.
+    priorYearConfirmed: b.priorYearConfirmed === true,
   });
   const rateCutInput = (req: FastifyRequest, b: Record<string, any>) => ({
     scope: scopeOf(req),

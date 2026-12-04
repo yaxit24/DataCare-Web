@@ -694,6 +694,8 @@ export const approvalReturn = {
           name: 'Pending Approval Issues',
           exact: true,
         });
+        // The list renders after its response arrives; allInnerTexts does not wait for the row.
+        await help.locator(`tr[data-row-key="${YEAR}/${ISSUE_BOOK}/${issue.voucherNo}"]`).waitFor();
         const cells = await help
           .locator(`tr[data-row-key="${YEAR}/${ISSUE_BOOK}/${issue.voucherNo}"] td`)
           .allInnerTexts();
@@ -939,6 +941,8 @@ export const approvalReturn = {
         ]);
         const help = page.getByRole('dialog', { name: 'Approval Return Vouchers', exact: true });
         const row = help.locator(`tr[data-row-key="${first.voucherNo}"]`);
+        // The list renders after its response arrives; allInnerTexts does not wait for the row.
+        await row.waitFor();
         const cells = await row.locator('td').allInnerTexts();
         assert.deepEqual(cells.slice(1, 5), [
           first.voucherNo,

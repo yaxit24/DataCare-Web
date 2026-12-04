@@ -392,7 +392,9 @@ databaseDescribe('database-backed sales voucher lifecycle', () => {
     );
     await owner.$executeRawUnsafe(
       `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GST_TYPE")
-       VALUES ($1,$2,$3,'CUST','Lifecycle Customer','L')`,
+       VALUES ($1,$2,$3,'CUST','Lifecycle Customer','L'),
+              -- The cheque and card accounts: the totals grid takes only AC_MAST codes (B228, TR_SALE.cs:18618-18650).
+              ($1,$2,$3,'BANK','Lifecycle Bank','L'),($1,$2,$3,'CARD','Lifecycle Card','L')`,
       TENANT,
       CO,
       LC,
@@ -721,8 +723,9 @@ databaseDescribe('database-backed sales voucher lifecycle', () => {
     });
     expect(detail).toMatchObject({
       BAG_WT: 0.3,
-      TAG_GWT: 5.1,
-      TAG_NWT: 4.9,
+      // B231, TR_SALE.cs:15413-15417: a line without a tag saves its own Gr Wt and Net Wt, whatever tag weights it sends.
+      TAG_GWT: 5,
+      TAG_NWT: 4.8,
       ITM_GHT_PRC: 2,
       ITM_STYLE: 'Classic',
       ITM_LOT: 'LOT-8',

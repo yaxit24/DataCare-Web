@@ -14,7 +14,7 @@ import { RateTicker } from './RateTicker';
 import { useGridKeyboard } from './GridKeyboard';
 import { todayLocal } from '../lib/localDate';
 import { useTenantFeature } from './BusinessScope';
-import { CashBankGrid, mblank, type MLine } from './CashBankGrid';
+import { CashBankGrid, blankLine, type MLine } from './CashBankGrid';
 import { CashBankF1List, type CashBankF1Row } from './CashBankF1List';
 import { CashBankChequeBoxes } from './CashBankChequeBoxes';
 import { CashBankSettlementBoxes } from './CashBankSettlementBoxes';
@@ -36,6 +36,7 @@ import {
   cashBankTyped,
   entryHasText,
   escapeAction,
+  followVoucherDate,
   kasarEnterTarget,
   gridLinesBody,
   hasBankCells,
@@ -87,8 +88,10 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
   }, []);
   const [bankAc, setBankAc] = useState('');
   const [chqNo, setChqNo] = useState('');
-  // The bank layout's Clearing Dt and Charges cells of one party (TR_CASH.cs:1756-1771).
-  const [clrDate, setClrDate] = useState('');
+  // The bank layout's Clearing Dt and Charges cells of one party (TR_CASH.cs:1756-1771). The Clearing Dt holds the
+  // voucher date until it is typed over: the desktop fills the cell when the row is appended (CommPassAdd,
+  // TR_CASH.cs:1861-1868; U241), which for the one party the web's boxes stand for is the moment the screen opens.
+  const [clrDate, setClrDate] = useState(() => vchDate);
   const [charges, setCharges] = useState('');
   const [chqPrintName, setChqPrintName] = useState('');
   const [pan, setPan] = useState('');
@@ -98,21 +101,23 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
   const [bankName, setBankName] = useState('');
   const [upiId, setUpiId] = useState('');
   const [multi, setMulti] = useState(false);
-  const [mlines, setMlines] = useState<MLine[]>([mblank()]);
+  const [mlines, setMlines] = useState<MLine[]>(() => [blankLine(vchDate)]);
   // The grid row whose Chq Ac Name / Bank Name boxes are shown (TR_CASH MSG_RowColChange, :3718-3726).
   const [activeRow, setActiveRow] = useState(0);
   // CASH_DATA.IT_DESC of a single-party voucher: the row's Remark (TR_CASH.cs:3040, grid column 9).
   const [narration, setNarration] = useState('');
   // The bank book layout shows the cheque, clearing date and charges cells (TR_CASH.cs:1754-1772).
   const bankLayout = mode !== 'cash';
+  // A new grid row: CommPassAdd fills its Clearing Dt with the voucher date (TR_CASH.cs:1861-1868; U241).
+  const newLine = () => blankLine(vchDate);
   // P1-5: mounted once here so both /txn/payment and /txn/receipt honour the keyboard contract.
   // Only the multi-line mode renders a grid; the single-party mode has no rows to navigate.
   const handleGridKey = useGridKeyboard({
     rowCount: mlines.length,
-    onAppendRow: () => setMlines((rows) => [...rows, mblank()]),
+    onAppendRow: () => setMlines((rows) => [...rows, newLine()]),
     onRemoveRow: (row) => {
       setMlines((rows) =>
-        rows.length === 1 ? [mblank()] : rows.filter((_, index) => index !== row),
+        rows.length === 1 ? [newLine()] : rows.filter((_, index) => index !== row),
       );
       return true;
     },
@@ -130,8 +135,22 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [loadedVch, setLoadedVch] = useState('');
+  /**
+   * The voucher date box (mVchDate). A new voucher's Clearing Dt cells, the one party's and every grid row's, follow a
+   * change of it until the operator types another date over them (CommPassAdd, TR_CASH.cs:1861-1868; mVchDate_KeyDown,
+   * :3503-3509; U241). A loaded voucher keeps the dates it was saved with, as DISPLAY_DATA leaves the cells it refilled.
+   */
+  function changeVoucherDate(next: string) {
+    if (!loadedVch) {
+      setClrDate((held) => followVoucherDate(held, vchDate, next));
+      setMlines((rows) =>
+        rows.map((l) => ({ ...l, clrDate: followVoucherDate(l.clrDate, vchDate, next) })),
+      );
+    }
+    setVchDate(next);
+  }
   // The number the next save takes: the desktop shows it in the Voucher No box (CLEAR_DATA, B38).
-  const [nextNo, setNextNo] = useNextVoucherNo(coBook, loadedVch, res?.vchNo);
+  const [nextNo, setNextNo] = useNextVoucherNo('CASH_DATA', coBook, loadedVch, res?.vchNo);
   // U202, U204: what CLEAR_DATA fills on open and after every save, Delete and New (TR_CASH.cs:2605-2738): Time and balance.
   const entry = useCashBankEntryState(ep, coBook, !!loadedVch);
   const saveRef = useRef<HTMLButtonElement>(null);
@@ -189,7 +208,8 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
   /**
    * CLEAR_DATA (TR_CASH.cs:2605-2738), the one routine behind a save, Delete and New: every box of the entry blank
    * (:2609-2619), the voucher date back to today (:2623), Employee blank (:2669-2673), no voucher open. Mode and Book are
-   * the menu's, so they stay.
+   * the menu's, so they stay. The blank row the grid reopens with carries today in its Clearing Dt cell, and the one
+   * party's Clearing Dt follows the voucher date again (CommPassAdd, TR_CASH.cs:1861-1868; U241).
    */
   function clearScreen() {
     for (const clear of [
@@ -199,7 +219,6 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
       setKasar,
       setNarration,
       setChqNo,
-      setClrDate,
       setCharges,
       setChqPrintName,
       setBankName,
@@ -209,7 +228,8 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
       setEmpCode,
     ])
       clear('');
-    setMlines([mblank()]);
+    setClrDate(todayLocal());
+    setMlines([blankLine(todayLocal())]);
     setActiveRow(0);
     setLoadedVch('');
     setLockDate('');
@@ -248,6 +268,8 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
       setMode(String(d.mode ?? 'cash'));
       setBankAc(String(d.bankAc ?? ''));
       setChqNo(String(d.chqNo ?? ''));
+      // DISPLAY_DATA refills the cell the voucher was saved with (TR_CASH.cs:2782-2826): its own value, which a change
+      // of the voucher date of a loaded voucher does not rewrite (U241).
       setClrDate(grid[0]?.clrDate ?? '');
       setCharges(grid[0]?.charges ?? '');
       setChqPrintName(String(d.chqPrintName ?? ''));
@@ -404,7 +426,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
   const bankCells = !multi && hasBankCells(mode);
   const chequeCells = !multi && hasChequeCells(mode);
 
-  const entered = entryHasText({ ...single, empCode }, mlines);
+  const entered = entryHasText({ ...single, empCode }, mlines, vchDate);
   // The form as it stood when the voucher was read (OldValTot = NewValTot, TR_CASH.cs:2833-2834): Esc closes while unchanged.
   const entrySig = JSON.stringify([single, empCode, mlines, vchDate, bankAc, mode]);
   const loadedSig = useRef('');
@@ -510,7 +532,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
               aria-label="Voucher date"
               ref={numberKeys.dateRef}
               value={vchDate}
-              onChange={(e) => setVchDate(e.target.value)}
+              onChange={(e) => changeVoucherDate(e.target.value)}
               required
             />
           </div>
@@ -624,6 +646,9 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
                 <input
                   aria-label="PAN"
                   value={pan}
+                  // U241: the desktop has no PAN box (it refuses the save over the cash limit), so it is not a tab
+                  // stop; Kasar's Enter still reaches it when the limit asks for it (kasarEnterTarget).
+                  tabIndex={-1}
                   onChange={(e) => setPan(e.target.value)}
                   onKeyDown={(e) => {
                     if (!plainEnter(e)) return;
@@ -642,6 +667,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
             <CashBankGrid
               lines={mlines}
               setLines={setMlines}
+              newLine={newLine}
               bank={bankLayout}
               totals={mTotals}
               activeRow={activeRow}
@@ -652,7 +678,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
               type="button"
               className="ghost"
               style={{ marginTop: 8 }}
-              onClick={() => setMlines((ls) => [...ls, mblank()])}
+              onClick={() => setMlines((ls) => [...ls, newLine()])}
             >
               + Add line
             </button>

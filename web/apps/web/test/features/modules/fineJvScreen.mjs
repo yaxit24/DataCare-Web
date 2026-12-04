@@ -57,8 +57,7 @@ export const screenCases = [
       await page.keyboard.press('Enter');
       assert.equal(await focusedName(page), 'Fine row 1', 'a zero fine keeps the cursor');
       await page.keyboard.type('5.125');
-      // DrFine of a row that is not the last goes on to the next row's first cell.
-      await enterTo(page, 'Cr/Dr row 2');
+      // DrFine of a row that is not the last goes on to the next row's AcCode, past the read-only Cr/Dr (TR_CONTRA.cs:2061-2067; U243).
       await enterTo(page, 'AcCode row 2');
       await pickByKeyboard(page, 2, TO.code);
       await enterTo(page, 'It Desc row 2');
@@ -369,7 +368,7 @@ export const screenCases = [
       await enterTo(page, 'It Desc row 1');
       await enterTo(page, 'CrFine row 1');
       await enterTo(page, 'DrFine row 1');
-      await enterTo(page, 'Cr/Dr row 2');
+      await enterTo(page, 'AcCode row 2');
       // Row 1 shows both sums (:2500-2517). They are derived from the other rows, so they are read-only boxes the
       // cursor stops in.
       assert.deepEqual(await sums(), ['40.000', '100.000'], 'row 1 shows both sums');

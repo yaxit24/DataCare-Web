@@ -8,7 +8,7 @@ import {
 } from '../../../../components/ExtendedGrid';
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { del, get, ApiError } from '../../../../lib/api';
+import { del, get, getDownload, ApiError } from '../../../../lib/api';
 import { usePrintGate } from '../../../../lib/formRights';
 import { useBusinessScope, useRoundingPolicy } from '../../../../components/BusinessScope';
 import { BookSelect } from '../../../../components/BookSelect';
@@ -23,11 +23,21 @@ import { useVoucherNumberKeys, VoucherNumberNote } from '../../../../components/
 import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../components/FormKeys';
 import { companyFlag, useCompanySettings, companySetting } from '../../../../lib/companySettings';
 import {
-  applySaleTagPick,
   editSaleGridRow,
   recalcSaleGridRow,
   saleGridRowLabour,
+  saleRowBasis,
 } from '../../../../lib/lineRecalc';
+import { applySaleTagScan, type SaleTagScanCells } from '../../../../lib/saleTagScan';
+import { useNextVoucherNo } from '../../../../lib/useNextVoucherNo';
+import { SaleSettlementAmount } from '../../../../components/SaleSettlementAmount';
+import { SaleOrderAdvanceField } from '../../../../components/SaleOrderAdvanceField';
+import {
+  derivedNetWt,
+  SALE_GRID_BASE_COLUMNS,
+  SALE_GRID_COLUMN,
+  SaleItemsGrid,
+} from '../../../../components/SaleItemsGrid';
 import { billTotals, lineNet as lineNetAmount } from '@datacare/core';
 import {
   oldGoldBody,
@@ -81,6 +91,9 @@ interface Line {
   lessWt: string;
   lbrPct: string;
   lbrPctApplied?: string; // column 83 (TR_SALE.cs:10999-11021)
+  lbrType: string; // column 25 LType, G / N / K / P (G107, B120)
+  lbrTypeFromCompany?: boolean; // false: a stored, imported or chosen cell, blank included (lineRecalc.ts)
+  lbrAmt: string; // column 27 LbrAmt, a fixed labour amount when Making/g is blank (G107)
   othAmt: string;
   bagWt: string;
   tagGrossWt: string;
@@ -153,6 +166,8 @@ const blank = (): Line => ({
   itmSize: '',
   lessWt: '',
   lbrPct: '',
+  lbrType: '',
+  lbrAmt: '',
   othAmt: '',
   bagWt: '',
   westPct: '',
@@ -298,6 +313,7 @@ export default function SalesEntryPage() {
   const [kasar, setKasar] = useState('');
   const [ordNo, setOrdNo] = useState('');
   const [ordAmt, setOrdAmt] = useState('');
+  const [ordBook, setOrdBook] = useState(''); // G105: the picked order's book (TR_SALE.cs:7339-7343)
   const [crDays, setCrDays] = useState('');
   const [empCode, setEmpCode] = useState('');
   const [discountPct, setDiscountPct] = useState('');
@@ -336,6 +352,26 @@ export default function SalesEntryPage() {
    */
   const companySettings = useCompanySettings();
   const netWeightLocked = companyFlag(companySettings, 'SL_NWT_LOCK', 'N');
+  // G108, TR_SALE.cs:14103-14114: a new bill's Employee is 001 unless the employee is mandatory (then blank); with
+  // EMP_AS_USER it is the logged-in user's employee (EMP_MAST.USER_NAME, MS_OPNCOMP.cs:1438-1446), blank without one.
+  const empAsUser = companyFlag(companySettings, 'EMP_AS_USER', 'N');
+  const [userEmp, setUserEmp] = useState<string | null>(null);
+  useEffect(() => {
+    get<{ employee: { empCode: string } | null }>('/sales/entry-helps')
+      .then((r) => setUserEmp(r.employee?.empCode ?? ''))
+      .catch(() => setUserEmp(''));
+  }, []);
+  const defaultEmpCode = empAsUser
+    ? (userEmp ?? '')
+    : companyFlag(companySettings, 'EMP_CODE_MANDATORY', 'N')
+      ? ''
+      : '001';
+  const settingsLoaded = companySettings != null && (!empAsUser || userEmp != null);
+  useEffect(() => {
+    if (settingsLoaded && !loadedVchNo) setEmpCode((code) => code || defaultEmpCode);
+    // Once, when the settings arrive; later bills take it in newSale.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settingsLoaded]);
   // `billProfit` is present only when CO_SET_NEW.BILL_PROFIT is on, so its absence means "the shop does not
   // show margins" rather than "the margin is zero".
   const [result, setResult] = useState<{
@@ -354,12 +390,16 @@ export default function SalesEntryPage() {
   const orderAdvance = useOrderAdvanceConfirm(); // owner decision 3B
   const printGate = usePrintGate('Sales/Sales Invoice', setErr); // TR_SALE.cs:16248-16254
   const [busy, setBusy] = useState(false);
+  const [printDoc, setPrintDoc] = useState(''); // B122: the saved bill's print (BtnPrint_Click)
   const cashRef = useRef<HTMLInputElement>(null);
+  const partyFieldRef = useRef<HTMLDivElement>(null);
+  const voucherNoRef = useRef<HTMLInputElement>(null);
+  const customerNameRef = useRef<HTMLInputElement>(null);
   // Desktop parity: TR_SALE's main item grid (MSG) exposes every operator-typed field as a grid
   // COLUMN, so an operator tabs across ~30 cells per line. Full grid mode promotes the same fields
   // from the per-row panel into real cells; compact stays the default for narrow screens.
   const [fullGrid, setFullGrid] = useState(false);
-  const baseItemColumns = 13;
+  const baseItemColumns = SALE_GRID_BASE_COLUMNS;
   const handleItemGridKey = useGridKeyboard({
     rowCount: lines.length,
     columnCount: extendedGridColumnCount(fullGrid, baseItemColumns, extendedLineFields.length),
@@ -377,16 +417,54 @@ export default function SalesEntryPage() {
   const setLine = (i: number, k: keyof Line, v: string) =>
     // Lbr% re-derives Making/g only when it changes (TR_SALE.cs:10999-11021).
     setLines((ls) =>
-      ls.map((l, j) => (j === i ? wp26.keepFine(editSaleGridRow(l, k, v, roundingPolicy), k) : l)),
+      ls.map((l, j) => {
+        if (j !== i) return l;
+        let next = wp26.keepFine(editSaleGridRow(l, k, v, roundingPolicy), k);
+        if (k === 'lbrType') next = { ...next, lbrTypeFromCompany: false }; // the operator's own column 25
+        // U209, TR_SALE.cs:10440, :10482: a Gross or Ls Wt edit sets Net Wt = Gross - Ls Wt.
+        const net = derivedNetWt(next, String(k));
+        if (net !== undefined && net !== next.netWt)
+          next = wp26.keepFine(editSaleGridRow(next, 'netWt', net, roundingPolicy), 'netWt');
+        return next;
+      }),
     );
+
+  // B35/B36: a picked tag fills its row from GET /sales/tag-scan (TR_SALE.cs:12487-12640), priced from the day's rate.
+  async function scanTag(i: number, picked: Record<string, unknown>) {
+    const tagNo = String(picked.code ?? picked.TAG_NO ?? '');
+    const serial =
+      picked.VCH_SRNO == null ? '' : `&vchSrno=${encodeURIComponent(String(picked.VCH_SRNO))}`;
+    try {
+      const scan = await get<SaleTagScanCells>(
+        `/sales/tag-scan?tagNo=${encodeURIComponent(tagNo)}${serial}&vchDate=${encodeURIComponent(vchDate)}`,
+      );
+      setLines((ls) => ls.map((x, j) => (j === i ? applySaleTagScan(x, scan, roundingPolicy) : x)));
+    } catch (e) {
+      setErr(e instanceof ApiError ? e.body?.message || e.body?.error || e.message : 'failed');
+    }
+  }
+
+  // B14 (TR_SALE.cs:13113-13130): leaving Lbr% below the item's weight band minimum shows the desktop's warning.
+  async function warnMinLabour(l: Line) {
+    if (!l.itCode) return;
+    const q = `itCode=${encodeURIComponent(l.itCode)}&grossWt=${n(l.grossWt)}&labourPct=${n(l.lbrPct)}`;
+    const answer = await get<{ message: string | null }>(`/sales/min-labour?${q}`).catch(
+      () => null,
+    );
+    if (answer?.message) window.alert(answer.message);
+  }
 
   // P5: the live line preview delegates to the shared recalculation kernel (lib/lineRecalc.ts), so the figures on
   // screen are the ones the server posts (fine 3dp with wastage, ghat in the labour base, the money kernel).
+  const companyLabourType = String(companySetting(companySettings, 'LBR_TYPE') ?? '');
   const calc = (l: Line) => {
     // Lbr% rows follow TR_SALE.cs:11021/:11084-11127 and amounts the Sale line precision (:10343-10362).
-    const r = recalcSaleGridRow(l, {
+    // B119: the Oth Amt cell is the OTH_AMT the save sends (TR_SALE.cs:11548 adds column 29 into the line amount).
+    // B120: the row's LType, a new row's being the company LBR_TYPE (:9135).
+    const row = { ...l, otherAmount: l.othAmt, lbrType: saleRowBasis(l, companyLabourType) };
+    const r = recalcSaleGridRow(row, {
       roundingPolicy,
-      labourBasis: String(companySetting(companySettings, 'LBR_TYPE') ?? ''),
+      labourBasis: companyLabourType,
       labourIncludesGhat: companyFlag(companySettings, 'LBR_WITH_GHT', 'Y'),
       // CO_SET.SL_AMT_TYPE: the basis a line without its own RtWith is priced on (blank = N).
       saleAmountType: String(companySetting(companySettings, 'SL_AMT_TYPE') ?? ''),
@@ -400,7 +478,13 @@ export default function SalesEntryPage() {
       labour: r.labourAmount,
       other: r.otherAmount,
     });
-    return { fine: r.fineWt, metal: r.metalAmount, mk: r.netLabourAmount, net };
+    return {
+      fine: r.fineWt,
+      metal: r.metalAmount,
+      mk: r.netLabourAmount,
+      labour: r.labourAmount,
+      net,
+    };
   };
   const lineNet = lines.reduce((s, l) => s + calc(l).net, 0);
   // G102: the item portion previews with the same arithmetic and company rounding policy the server posts.
@@ -458,6 +542,7 @@ export default function SalesEntryPage() {
   }, [walkInCash?.cash, walkInCash?.paid, loadedVersion]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function newSale() {
+    setPrintDoc('');
     setLoadedVchNo('');
     setLoadedVersion('');
     setVoucherLookup('');
@@ -480,9 +565,10 @@ export default function SalesEntryPage() {
     setKasar('');
     setOrdNo('');
     setOrdAmt('');
+    setOrdBook('');
     orderAdvance.load(null);
     setCrDays('');
-    setEmpCode('');
+    setEmpCode(defaultEmpCode);
     setDiscountPct('');
     setTcsCode('');
     setTdsCode('');
@@ -564,6 +650,7 @@ export default function SalesEntryPage() {
       setKasar(str(view.kasarAmount));
       setOrdNo(String(view.orderRef?.ordNo ?? ''));
       setOrdAmt(str(view.orderRef?.adjustAmt));
+      setOrdBook(String(view.orderRef?.ordBook ?? ''));
       orderAdvance.load(view);
       setCrDays(str(view.crDays));
       setEmpCode(String(view.empCode ?? ''));
@@ -608,6 +695,8 @@ export default function SalesEntryPage() {
   }
 
   // N172 (G179): the voucher number box's F1, Up, Down and Enter (tVchNo_KeyDown, TR_SALE.cs:17068-17096).
+  // B38: the book's next number in the Voucher No box of a new entry (TR_SALE.cs:14197-14208).
+  const nextNo = useNextVoucherNo('SL_DATA', coBook, !!loadedVchNo, result?.vchNo);
   const numberKeys = useVoucherNumberKeys({
     table: 'SL_DATA',
     book: coBook,
@@ -616,8 +705,26 @@ export default function SalesEntryPage() {
     fresh: newSale,
   });
 
+  /** BtnPrint_Click after a save: needs the print right ("You Have No Print Rights....."). */
+  async function printSaved(vchNo: string) {
+    setPrintDoc('');
+    if (!printGate.canPrint) {
+      setErr('You Have No Print Rights.....');
+      return;
+    }
+    try {
+      const { blob } = await getDownload(
+        `/sales/invoice?coBook=${encodeURIComponent(coBook)}&coYear=${encodeURIComponent(coYear)}&vchNo=${encodeURIComponent(vchNo)}&format=html&copy=O`,
+      );
+      setPrintDoc(await blob.text());
+    } catch {
+      setPrintDoc('');
+    }
+  }
+
   async function removeLoadedSale() {
-    if (!loadedVchNo || !window.confirm(`Delete voucher ${loadedVchNo}?`)) return;
+    // U119, TR_SALE.cs:16299-16392: the desktop's Yes/No, then "Delete Success." and CLEAR_DATA, Voucher No focused.
+    if (!loadedVchNo || !window.confirm('Are You Sure To Delete This Voucher now?')) return;
     setBusy(true);
     setErr('');
     try {
@@ -625,6 +732,8 @@ export default function SalesEntryPage() {
         `/sales/${encodeURIComponent(loadedVchNo)}?coBook=${encodeURIComponent(coBook)}&coYear=${encodeURIComponent(coYear)}&lcCode=${encodeURIComponent(lcCode)}&expectedVersion=${encodeURIComponent(loadedVersion)}`,
       );
       newSale();
+      window.alert('Delete Success.');
+      voucherNoRef.current?.focus();
     } catch (e) {
       setErr(e instanceof ApiError ? e.body?.message || e.body?.error || e.message : 'failed');
     } finally {
@@ -660,7 +769,11 @@ export default function SalesEntryPage() {
         tcsPct: n(tcsPct) > 0 ? n(tcsPct) : undefined,
         kasarAmount: kasarAmt > 0 ? kasarAmt : undefined,
         orderRef: ordNo.trim()
-          ? { ordNo: ordNo.trim(), adjustAmt: n(ordAmt) > 0 ? n(ordAmt) : undefined }
+          ? {
+              ordNo: ordNo.trim(),
+              adjustAmt: n(ordAmt) > 0 ? n(ordAmt) : undefined,
+              ordBook: ordBook || undefined,
+            }
           : undefined,
         crDays: crDays ? Number(crDays) : undefined,
         empCode: empCode || undefined,
@@ -770,7 +883,7 @@ export default function SalesEntryPage() {
             mrp: n(l.mrp) || undefined,
             metalAmount: wp26.cell(l.metalAmount),
             metal: l.metal === 'S' ? ('S' as const) : l.metal === 'G' ? ('G' as const) : undefined,
-            ...saleGridRowLabour(l),
+            ...saleGridRowLabour(l, companyLabourType),
           })),
       };
       type Saved = {
@@ -781,12 +894,12 @@ export default function SalesEntryPage() {
       };
       const saved = await orderAdvance.saveSale<Saved>(loadedVchNo, loadedVersion, body);
       if (!saved) return; // No: nothing saved, back at the order amount
-      setResult(saved);
       linked.saved(saved, !!linkedBody);
-      const savedNo = String(saved.vchNo).padStart(5, '0');
-      setLoadedVersion((saved as { version?: string }).version ?? ''); // N51: create and update return it
-      setLoadedVchNo(savedNo);
-      setVoucherLookup(savedNo);
+      // B122, TR_SALE.cs:16263-16264: after the save CLEAR_DATA, then BtnPrint_Click. The form starts the next bill
+      // (Voucher No shows the next number) and the saved bill's print shows in the page.
+      newSale();
+      setResult(saved);
+      void printSaved(String(saved.vchNo).padStart(5, '0'));
     } catch (e) {
       setErr(e instanceof ApiError ? e.body?.message || e.body?.error || e.message : 'failed');
     } finally {
@@ -802,13 +915,15 @@ export default function SalesEntryPage() {
       <form onSubmit={submit}>
         <VoucherChrome
           title="Sales Invoice"
-          vchNo={loadedVchNo ? Number(loadedVchNo) : (result?.vchNo ?? null)}
+          vchNo={loadedVchNo ? Number(loadedVchNo) : nextNo || (result?.vchNo ?? null)}
           date={vchDate}
           onDateChange={setVchDate}
           dateInputRef={numberKeys.dateRef}
           refNo={refNo}
           onRefNoChange={setRefNo}
           saving={busy}
+          // U102: the bar's Save is the screen's only one (TR_SALE.cs:4877-4936, one BtnSave).
+          saveLabel={loadedVchNo ? 'Update Invoice' : 'Save Invoice'}
           onExit={() => router.back()}
           onPrint={
             loadedVchNo
@@ -824,11 +939,12 @@ export default function SalesEntryPage() {
             <div className="field">
               <label>Voucher No</label>
               <input
+                ref={voucherNoRef}
                 aria-label="Voucher No"
                 value={voucherLookup}
                 onChange={(e) => setVoucherLookup(e.target.value)}
                 onKeyDown={numberKeys.onKeyDown}
-                placeholder="00001"
+                placeholder={nextNo || '00001'}
               />
             </div>
             <button type="button" className="ghost" disabled={busy} onClick={loadSale}>
@@ -872,7 +988,7 @@ export default function SalesEntryPage() {
               <label>Location</label>
               <input value={lcCode} readOnly />
             </div>
-            <div className="field">
+            <div className="field" ref={partyFieldRef}>
               <label>Party (AC_CODE)</label>
               <PartyPicker
                 // B142: TR_SALE's own party help (PanNo, no loans-and-advances group outside Standard).
@@ -880,7 +996,24 @@ export default function SalesEntryPage() {
                 value={acCode}
                 onChange={setAcCode}
                 resolveTypedCode
+                advanceOnPick={false}
                 onPick={(r) => {
+                  // U118, TR_SALE.cs:17835-17843: from the party the cursor goes to the grid's first cell; a cash party
+                  // (00045, 00040, 00100) types its name first.
+                  // A pick in the party help keeps the cursor in the code box (:17746-17768); only Enter on a code moves on.
+                  if (
+                    partyFieldRef.current?.contains(document.activeElement) &&
+                    !document.activeElement?.closest('[role="dialog"]')
+                  )
+                    setTimeout(() =>
+                      ['00045', '00040', '00100'].includes(String(r.code ?? ''))
+                        ? customerNameRef.current?.focus()
+                        : document
+                            .querySelector<HTMLInputElement>(
+                              `[data-grid-row="0"][data-grid-column="${SALE_GRID_COLUMN.tagNo}"] input`,
+                            )
+                            ?.focus(),
+                    );
                   setAcName(String(r.name || ''));
                   setAddress1(String(r.AC_ADD1 ?? ''));
                   setAddress2(String(r.AC_ADD2 ?? ''));
@@ -899,7 +1032,11 @@ export default function SalesEntryPage() {
             />
             <div className="field">
               <label>Customer Name</label>
-              <input value={acName} onChange={(e) => setAcName(e.target.value)} />
+              <input
+                ref={customerNameRef}
+                value={acName}
+                onChange={(e) => setAcName(e.target.value)}
+              />
             </div>
             <SaleTaxField tax={tax} />
             <div className="field">
@@ -931,18 +1068,28 @@ export default function SalesEntryPage() {
                 onChange={(e) => setCashAmt(e.target.value)}
               />
             </div>
-            <div className="field">
-              <label>Card ₹</label>
-              <input value={cardAmt} onChange={(e) => setCardAmt(e.target.value)} />
-            </div>
+            <SaleSettlementAmount
+              label="Card ₹"
+              kind="card"
+              amount={cardAmt}
+              onAmount={setCardAmt}
+              account={cardAc}
+              onAccount={setCardAc}
+              accountLabel="Card A/c"
+            />
             <div className="field">
               <label>UPI ₹</label>
               <input value={upiAmt} onChange={(e) => setUpiAmt(e.target.value)} />
             </div>
-            <div className="field">
-              <label>Cheque ₹</label>
-              <input value={chequeAmt} onChange={(e) => setChequeAmt(e.target.value)} />
-            </div>
+            <SaleSettlementAmount
+              label="Cheque ₹"
+              kind="cheque"
+              amount={chequeAmt}
+              onAmount={setChequeAmt}
+              account={bankAc}
+              onAccount={setBankAc}
+              accountLabel="Cheque Bank A/c"
+            />
             <div className="field">
               <label>Hallmark chg ₹</label>
               <input value={hmCharge} onChange={(e) => setHmCharge(e.target.value)} />
@@ -955,22 +1102,14 @@ export default function SalesEntryPage() {
               <label>Kasar ₹</label>
               <input value={kasar} onChange={(e) => setKasar(e.target.value)} />
             </div>
-            <div className="field">
-              <label>Ord No (advance)</label>
-              <input
-                value={ordNo}
-                onChange={(e) => setOrdNo(e.target.value)}
-                placeholder="sales order #"
-              />
-            </div>
-            <div className="field">
-              <label>Order Amt</label>
-              <input
-                value={ordAmt}
-                onChange={(e) => setOrdAmt(e.target.value)}
-                placeholder="advance to apply"
-              />
-            </div>
+            <SaleOrderAdvanceField
+              ordNo={ordNo}
+              ordAmt={ordAmt}
+              onOrdNo={setOrdNo}
+              onOrdAmt={setOrdAmt}
+              onOrdBook={setOrdBook}
+              onError={setErr}
+            />
             <div className="field">
               <label>CR Days</label>
               <input
@@ -1003,8 +1142,6 @@ export default function SalesEntryPage() {
                 ['TDS Code', tdsCode, setTdsCode],
                 ['TDS %', tdsPct, setTdsPct],
                 ...(rofOn ? [['Round Off', roundOff, setRoundOff]] : []),
-                ['Cheque Bank A/c', bankAc, setBankAc],
-                ['Card A/c', cardAc, setCardAc],
                 ['Cheque No', chequeNo, setChequeNo],
                 ['Bank Name', bankName, setBankName],
                 ['Card Commission', cardCommissionAmount, setCardCommissionAmount],
@@ -1110,170 +1247,36 @@ export default function SalesEntryPage() {
               testId="sales-grid-mode"
             />
           </div>
-          <table className="grid">
-            <thead>
-              <tr>
-                <th>Item</th>
-                <th>Tag</th>
-                <th className="num">Pcs</th>
-                <th className="num">Gross</th>
-                <th className="num">Net Wt</th>
-                <th className="num">Touch%</th>
-                <th className="num">Rate</th>
-                <th className="num">Making/g</th>
-                <th>Design</th>
-                <th>Size</th>
-                <th className="num">Ls Wt</th>
-                <th className="num">Lbr%</th>
-                <th className="num">Oth Amt</th>
-                <ExtendedHeaderCells full={fullGrid} fields={extendedLineFields} />
-                {/* P5: derived roll-ups the desktop recomputes on every cell exit
-                    (TR_SALE.cs:9400-9522). Read-only by nature: they are results, not entry cells. */}
-                <th className="num">Fine</th>
-                <th className="num">Total</th>
-                <th className="num">Fine</th>
-                <th className="num">Amount</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody data-testid="sales-items-grid" onKeyDown={handleItemGridKey}>
-              {lines.map((l, i) => {
-                const c = calc(l);
-                return (
-                  <tr key={i}>
-                    <td {...gridCell(i, 0)}>
-                      <LookupPicker
-                        entity="items"
-                        value={l.itCode}
-                        onChange={(v) => setLine(i, 'itCode', v)}
-                        style={{ width: 80 }}
-                      />
-                    </td>
-                    <td {...gridCell(i, 1)}>
-                      <LookupPicker
-                        entity="tags"
-                        value={l.tagNo}
-                        onChange={(v) => setLine(i, 'tagNo', v)}
-                        style={{ width: 110 }}
-                        onPick={(r) =>
-                          // Through the grid's edit rules: a new rate or weight re-prices (TR_SALE.cs:10822-10880).
-                          setLines((ls) =>
-                            ls.map((x, j) =>
-                              j === i ? applySaleTagPick(x, r, roundingPolicy) : x,
-                            ),
-                          )
-                        }
-                      />
-                    </td>
-                    <td className="num" {...gridCell(i, 2)}>
-                      <input
-                        style={{ width: 44, textAlign: 'right' }}
-                        value={l.pcs}
-                        onChange={(e) => setLine(i, 'pcs', e.target.value)}
-                      />
-                    </td>
-                    <td className="num" {...gridCell(i, 3)}>
-                      <input
-                        style={{ width: 64, textAlign: 'right' }}
-                        value={l.grossWt}
-                        onChange={(e) => setLine(i, 'grossWt', e.target.value)}
-                      />
-                    </td>
-                    <td className="num" {...gridCell(i, 4)}>
-                      <input
-                        style={{ width: 64, textAlign: 'right' }}
-                        value={l.netWt}
-                        onChange={(e) => setLine(i, 'netWt', e.target.value)}
-                        readOnly={netWeightLocked}
-                        aria-readonly={netWeightLocked}
-                        title={
-                          netWeightLocked
-                            ? 'Net weight is locked by company setting SL_NWT_LOCK'
-                            : undefined
-                        }
-                      />
-                    </td>
-                    <td className="num" {...gridCell(i, 5)}>
-                      <input
-                        style={{ width: 56, textAlign: 'right' }}
-                        value={l.touch}
-                        onChange={(e) => setLine(i, 'touch', e.target.value)}
-                      />
-                    </td>
-                    <td className="num" {...gridCell(i, 6)}>
-                      <input
-                        style={{ width: 72, textAlign: 'right' }}
-                        value={l.rate}
-                        onChange={(e) => setLine(i, 'rate', e.target.value)}
-                      />
-                    </td>
-                    <td className="num" {...gridCell(i, 7)}>
-                      <input
-                        style={{ width: 64, textAlign: 'right' }}
-                        value={l.making}
-                        onChange={(e) => setLine(i, 'making', e.target.value)}
-                      />
-                    </td>
-                    <td {...gridCell(i, 8)}>
-                      <input
-                        value={l.designNo}
-                        onChange={(e) => setLine(i, 'designNo', e.target.value)}
-                        style={{ width: 60 }}
-                      />
-                    </td>
-                    <td {...gridCell(i, 9)}>
-                      <input
-                        value={l.itmSize}
-                        onChange={(e) => setLine(i, 'itmSize', e.target.value)}
-                        style={{ width: 44 }}
-                      />
-                    </td>
-                    <td className="num" {...gridCell(i, 10)}>
-                      <input
-                        style={{ width: 50, textAlign: 'right' }}
-                        value={l.lessWt}
-                        onChange={(e) => setLine(i, 'lessWt', e.target.value)}
-                      />
-                    </td>
-                    <td className="num" {...gridCell(i, 11)}>
-                      <input
-                        style={{ width: 44, textAlign: 'right' }}
-                        value={l.lbrPct}
-                        onChange={(e) => setLine(i, 'lbrPct', e.target.value)}
-                      />
-                    </td>
-                    <td className="num" {...gridCell(i, 12)}>
-                      <input
-                        style={{ width: 56, textAlign: 'right' }}
-                        value={l.othAmt}
-                        onChange={(e) => setLine(i, 'othAmt', e.target.value)}
-                      />
-                    </td>
-                    <ExtendedBodyCells
-                      full={fullGrid}
-                      fields={extendedLineFields}
-                      line={l}
-                      row={i}
-                      baseColumns={baseItemColumns}
-                      setValue={(row, key, value) => setLine(row, key, value)}
-                      cellProps={gridCell}
-                    />
-                    <td className="num">{c.fine.toLocaleString('en-IN')}</td>
-                    <td className="num">{c.net.toLocaleString('en-IN')}</td>
-                    <td>
-                      <button
-                        type="button"
-                        className="danger"
-                        onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}
-                      >
-                        ×
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          {/* U209: the desktop grid's column and Enter order (components/SaleItemsGrid). */}
+          <SaleItemsGrid
+            lines={lines}
+            calc={calc}
+            setLine={(i, key, value) => setLine(i, key, value)}
+            onRemove={(i) => setLines((ls) => ls.filter((_, j) => j !== i))}
+            onTagPick={(i, r) => void scanTag(i, r)}
+            onLbrPctBlur={(l) => void warnMinLabour(l)}
+            netWeightLocked={netWeightLocked}
+            companyLabourType={companyLabourType}
+            extendedHeader={<ExtendedHeaderCells full={fullGrid} fields={extendedLineFields} />}
+            extendedBody={(l, i) => (
+              <ExtendedBodyCells
+                full={fullGrid}
+                fields={extendedLineFields}
+                line={l}
+                row={i}
+                baseColumns={baseItemColumns}
+                setValue={(row, key, value) => setLine(row, key, value)}
+                cellProps={gridCell}
+              />
+            )}
+            columnCount={extendedGridColumnCount(
+              fullGrid,
+              baseItemColumns,
+              extendedLineFields.length,
+            )}
+            onAppendRow={() => setLines((current) => [...current, blank()])}
+            onKeyDown={handleItemGridKey}
+          />
           <details style={{ marginTop: 8 }}>
             <summary>Desktop posting accounts and flags</summary>
             <div className="row">
@@ -1318,9 +1321,6 @@ export default function SalesEntryPage() {
               Taxable ₹{taxable.toLocaleString('en-IN')} · Tax ₹{taxPrev.toLocaleString('en-IN')} ·{' '}
               <b>Total ₹{totalPrev.toLocaleString('en-IN')}</b>
             </span>
-            <button className="primary" disabled={busy}>
-              {busy ? 'Saving…' : loadedVchNo ? 'Update Invoice' : 'Save Invoice'}
-            </button>
           </div>
         </div>
       </form>
@@ -1381,6 +1381,16 @@ export default function SalesEntryPage() {
               </div>
             </div>
           )}
+        </div>
+      )}
+      {printDoc && (
+        <div className="panel">
+          <iframe
+            title="Sales Invoice print"
+            data-testid="sales-saved-print"
+            srcDoc={printDoc}
+            style={{ width: '100%', height: 360, border: '1px solid #ccc' }}
+          />
         </div>
       )}
       <VoucherList

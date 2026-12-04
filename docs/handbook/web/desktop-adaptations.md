@@ -848,6 +848,114 @@ entry on a T book while the bill has a tax. The deliberate differences:
   read the page says why and the bill stays without tax. The desktop reads `TAX_MAST` directly in CLEAR_DATA, so it
   has no such state.
 
+## Sales and Sales Order (WP-T3)
+
+- **Tag scan rate (B35).** The desktop prices a no-MRP tag from the day's RATE_MAST row of the item's group, falling back
+  to the rate view loaded at login (`TR_SALE.cs:12545-12579`, `MS_OPNCOMP.cs:1366-1386`). The web reads both from
+  RATE_MAST in `GET /sales/tag-scan`: the voucher date's row, else today's row (the rate view is today's rows). Only
+  VK142NEVK copies BAR_DETL.ITM_RATE (`:12541-12544`), a single-customer branch the web does not port.
+- **Party amount limit (B13).** `TR_SALE.cs:14920-14966` runs only in the A and E editions (`MsSoftType`,
+  `MDI_FORM.cs:11157-11193`); a Lite company (`MS_OPNCOMP.cs:612-652`) never sees it. No difference: the web runs it only when
+  the deployment's `APP_EDITION` is A or E, and the ledger balance sums AC_DATA of every year up to the voucher date, as
+  the desktop's query has no CO_YEAR filter (`:14937`).
+- **Lbr% minimum (B14).** `TR_SALE.cs:13113-13130` shows the message and then keeps the typed percentage (only VS055NEVS
+  and VS182NEBU keep the cell open). The web shows the same text when the Lbr% cell is left and keeps the value.
+- **Sale line TOT_AMT (B25).** The current source writes grid column 35 (`TR_SALE.cs:15436`), which CommPassTotal sets to
+  item + labour + other − discount (`:11548`, `:11559`) whenever the line's own Tax% (column 36) is 0. Only a line with
+  its own Tax% treats column 35 as the tax-inclusive figure (`:11614`). The 2024-25 rows, where TOT_AMT is 1.03 × the
+  web's on 3% bills, were written by an older build (D10); the web keeps the current source.
+- **Sale OLD_GL / OLD_GL_AMT (B26).** The current writer fills them from the linked URD purchase (`TR_SALE.cs:16718-16725`)
+  or the old-metal grid (`:19333-19352`), saved at `:15231` / `:15257`; the 15 real sales with 0 there and agreeing
+  SL_PR_DETL rows are not reproduced by the current writer on fixtures (`saleLinkedOldPurchase.db.test.ts`); they are to
+  be re-checked in the next real-year replay (plan §12).
+- **Sale stock rows (B27).** MAIN_STOCK.SR_NO is 3 for a sale line and 4 for old metal in the current Sale_Stk
+  (`Ac_Stock.cs:112-116`); the 2024-25 rows carry 1 / 2 (older build, D10). A company of type P (CO_MAST.CO_TYPE)
+  takes the desktop's other branch (`:104-110`): row 1 against ITEM_MAST.AC_ITEM with no tag, serial, MRP, cost,
+  employee or lot, old metal as row 2, and no approval row; `saleStockRows.ts` `saleStockSet`. VCH_SRNO and KR_NET_WT now come from the
+  scanned tag instance (`TR_SALE.cs:12594`, `:12643`), as the desktop grid carries them to the save (`:15440`, `:15450`).
+- **Columns the 2024-25 data leaves empty (U25).** The current source writes RATE_WITH from SL_AMT_TYPE (`:9161`,
+  `:15432`), SL_DATA LBR_AMT / OTH_AMT as the line sums (`:15223-15224`), SL_DETL TBL_CODE '001' or the counter
+  (`:15388-15399`), SL_ORD_DETL TAG_NO 'N' or the tag (`TR_SALE_ORD.cs:9208-9215`) and MAIN_STOCK ITM_LOT from the line
+  (`Ac_Stock.cs:114`); the web follows the source. Two web additions: SL_DETL ITM_CGST_AMT / ITM_SGST_AMT (TR_SALE never
+  writes them; the web's GST register and e-invoice read them) and the line TAX_PRC, which the web fills with the bill
+  rate where the desktop leaves 0 unless typed (`:9151-9157`, `:15437`), because the web's e-invoice and HSN summary
+  read the line rate.
+- **Sales Order last-year order (G07, Q14).** The desktop's Yes to "This Voucher Save In Last Year..." sets its flag and
+  skips the lock-date refusal (`TR_SALE_ORD.cs:9017-9028`, `&& !flag`). The web does the same for a new order and for
+  the new date of an edit; on an edit it still refuses moving a voucher whose saved date is in a locked period, which the
+  desktop does not check.
+- **Sales Order cash limit (G07).** As `TR_SALE_ORD.cs:8967-8974`, the check runs whatever the order's own cash, so a party
+  already over CO_SET.CASH_LIMIT is refused even on an order without cash. The desktop counts AC_DATA against the literal
+  cash account 00001 (`DC_Main.cs:2149-2165`); the web counts against the order book's BOOK_DETL slot 1, the account its
+  cash leg posts to.
+- **Defaulter list (B13).** Like the amount limit, the defaulter refusal sits inside the A / E `MsSoftType` block
+  (`TR_SALE.cs:14920-14927`), so the web runs it only in those editions.
+- **Labour basis (B114, B36, B120, G107).** The Sales grid shows the desktop's LType (column 25) and LbrAmt (column 27)
+  cells. A new row takes the company LBR_TYPE (`:9135`), a scanned tag or an imported approval line brings its own
+  (`:12586-12592`, `:20245-20257`), and the line is priced by it (G gross, N net, K per kg, P pieces, `:11084-11127`);
+  a stored code outside G / N / K / P (approvals carry 'W') is kept and priced by CommPassTotal's default branch. A LbrAmt
+  typed with no Making/g is a fixed labour amount, as a tag's LBR_AMT with no rate stays fixed. The save writes column 25
+  whatever priced the amount (`:15425`), so a fixed amount keeps the LType beside it and a stored or imported blank cell
+  stays blank (priced by the default branch, `:11099-11100`); only a new row's blank cell is the company type. LBR_RATE_GEN
+  divides LBR_AMT by the desktop's own switch (`:11145-11186`): pieces for P, net (+ ghat unless LBR_WITH_GHT is N) for N,
+  (net + ghat) / 1000 for K and the gross weight for every other code. No difference.
+- **After the save (B122).** `TR_SALE.cs:16263-16264` clears the form and runs BtnPrint_Click. The web clears the form to the
+  next number and shows the saved bill's print in the page (as Cash/Bank does, G101); the MS_PRINT preview and printer
+  choice are a local-printer mechanic. Purchase is WP-T1's.
+- **Employee of a new bill (G108).** `TR_SALE.cs:14103-14111`: 001 unless CO_SET.EMP_CODE_MANDATORY = 'Y' (blank). With
+  CO_SET_NEW.EMP_AS_USER = 'Y' it is the logged-in user's employee (EMP_MAST.USER_NAME, `MS_OPNCOMP.cs:1438-1446`), blank
+  when the user has none (`:14110-14114`); the web reads it from `GET /sales/entry-helps`. The desktop also puts that
+  employee in each new row's employee cell (`:9162`); the web's row employee stays blank and the save writes the bill's
+  employee to SL_DETL.EMP_CODE, the same code unless the operator changes the bill's employee.
+- **GST register with a bill discount (B128).** TAX_DATA now carries SL_DATA.NET_AMT before the discount and DISC_AMT beside
+  it (`Ac_Tax.cs:92-96`), and SL_DETL.IT_TAX_AMT / IT_DISC_AMT take the header tax and discount in the ratio of NET_AMT
+  (`TR_SALE.cs:16138-16187`). The web spreads them in the save transaction; the desktop updates them after its commit.
+  The report readers of TAX_DATA.NET_AMT (GSTR-3B taxable among them) are WP-R3's half of B128.
+- **Tag weights and print name of a line (B231, B213).** TAG_GWT / TAG_NWT are the tag's weights and, on a line with no
+  tag, the line's Gr Wt and Net Wt (`TR_SALE.cs:15409-15417`); the 2024-25 data, with 0 on 142 of 143 untagged lines, was
+  written by an older build. A scanned tag's print name (column 75, saved as ITM_REMARK, `:15449`) is BAR_DETL.ITM_REMARK,
+  else the item name (`:12487-12500`); the three registrations that always print the item name are not ported. The
+  Hallmark Sale form writes neither tag weight (TR_SALE_HM has no TAG_GWT / TAG_NWT); the web's Hallmark Sale saves
+  through the Sales writer and stores the Sales values.
+- **Tag scan instance.** Without a picked serial the scan reads the instance still in stock, newest first
+  (`TR_SALE.cs:12441-12447`). The desktop's MsCoStockMerge option (the help over every company of the location) is not
+  ported; the web reads the session company.
+- **Sales Order narration help (U14).** F1 on the description box lists earlier narrations only in the A and E editions
+  (`TR_SALE_ORD.cs:10594`); Lite has no such help, so the web adds none.
+- **User request from the order date (U14).** F1 on the date of a saved order opens UT_USER_REQUEST
+  (`TR_SALE_ORD.cs:10326-10332`) in every edition; the desktop has no edition gate there. But only Enterprise reads and
+  grants the requests (the "UReq" label, `MDI_FORM.cs:11249-11254`, `:16019-16043`), and the web's User Request route
+  belongs to that edition, so a Lite save would be refused. The web offers the F1 only when the running edition includes
+  Utilities/User Request (`web/apps/web/lib/userRequestGate.ts`, the same rule as Purchase / Purchase Rtn); in Lite the F1 on the
+  order date does nothing. Where it is offered, it opens a dialog that writes through the User Request utility.
+- **Sales item grid (U209).** The cells and the Enter walk follow TEXT_ENTRY_KeyDown (`TR_SALE.cs:11896-13173`): Tag, Item,
+  Design, Size, Pcs, Gross, Ls Wt, Net Wt, Rate, Amount (computed, no stop), LType, Making/g, LbrAmt, Oth Amt, then the next
+  row; leaving Gross or Ls Wt sets Net Wt = Gross - Ls Wt (`:10440`, `:10482`). Touch% and Lbr%, which the Lite grid
+  does not stop at, stay as cells after Oth Amt (click or Tab). The Print Name box, HuId and the stone sub-grid
+  (`:8003-8556`) are not on the web row; Print Name and HuId are in the full grid.
+- **Card / cheque account (U210).** The desktop's totals grid asks for the account on the Card and Cheque rows and opens
+  MS_HELP over AC_GR 02/19/22/23 (card) or 02/22/03/23 (cheque) by name (`TR_SALE.cs:18618-18650`). The web puts the
+  account box beside each amount in Settlement; Enter on a non-zero amount moves to it and its list is that query
+  (`GET /sales/settlement-accounts`). The cell only ever holds an account's code (the code of the AC_NAME typed, else the
+  help's pick), so the web refuses a save whose card or cheque account is no AC_MAST code of the company with the
+  desktop's own texts for a missing account (`:15034-15045`), before anything is written (B228).
+- **One Save (U102).** The Sales form has one BtnSave (`TR_SALE.cs:4877-4936`); the web's is the shell bar's (Alt+S),
+  captioned Save Invoice / Update Invoice.
+- **Sales Order tax by book type (B210).** As `TR_SALE_ORD.cs:8462-8477`, only a 'T' book opens with the company tax;
+  any other book's order opens TAX FREE, 0.00, code 00 (`:11054-11059`). The web's Tax % box stays a typed percentage
+  (no tax-name list on the order yet); the code saved is 00 unless the operator types a rate.
+- **Sales Order customer name (B212).** A typed code is looked up on Enter and a changed code replaces the name
+  (`TR_SALE_ORD.cs:10505-10509`); an order saved with a blank name stores the account's AC_NAME, the text the box
+  would show.
+- **Sale line item columns (B213).** A line without its own PR_CODE, RATE_TYPE or Print Name saves the item's PR_CODE
+  and RATE_TYPE (`TR_SALE.cs:12830-12833`) and its name as ITM_REMARK (`:13052`, `:19663`). KR_FINE of a tag-less
+  line stays as sent (the plan marks its formula to confirm on the Lite desktop).
+- **Template purchase books (G104).** A new web company gets the desktop template's 041 Gold Purchase Tax, 042 Silver
+  Purchase Tax, 043 Gold URD Purchase and 044 Silver URD Purchase (MAIN_BOOK PURCHASE, BOOK_TYPE 'T', in use, as
+  `MS_UPDATE.cs:24507-24519` keeps 043 / 044). Slot 1 is the metal's purchase account (043 OLDGOLD, 044 OLDSLVPR, the
+  template's 00010 / 00011 roles). The Purchase screen then offers several PURCHASE books and the operator chooses, as
+  CurBookHelp does on the desktop.
+
 ## RP_ALL reports: Sales, Purchase, Approval, Order (WP-R2)
 
 - **Session data type (B10).** Every Sales, Purchase and Order click handler ends its formula with
