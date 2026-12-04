@@ -495,6 +495,52 @@ const LINE = { itCode: 'GT1', pcs: 1, grossWt: 10, netWt: 10, touch: 75, rate: 6
     expect(ledger.map((r) => String(r.BILL_NO ?? '').trim())).toEqual(ledger.map(() => 'X1'));
   });
 
+  it('B207: with a bill discount the party is credited TOT + DISC, Purchase debited NET_AMT, and the discount pair posts (Ac_Ledr.cs:377, :414, :462-464)', async () => {
+    const vchNo = await create(
+      '/purchases',
+      purchase('PR', [LINE], { discountAmount: 1000, billNo: 'D1' }),
+    );
+    const [head] = await rows('PR_DATA', 'PR', vchNo, '"VCH_NO"');
+    const tot = Number(head!.TOT_AMT);
+    const tax = Number(head!.TAX_AMT);
+    expect([Number(head!.NET_AMT), Number(head!.DISC_AMT)]).toEqual([45000, 1000]);
+    const ledger = await rows('AC_DATA', 'PR', vchNo, '"LEDR_KEY"');
+    const leg = (suffix: string) => {
+      const row = ledger.find((r) =>
+        String(r.LEDR_KEY)
+          .trim()
+          .endsWith(vchNo + suffix),
+      );
+      expect(row, `leg ${suffix}`).toBeTruthy();
+      return [
+        String(row!.AC_CODE).trim(),
+        String(row!.LD_CODE).trim(),
+        Number(row!.DR_AMT),
+        Number(row!.CR_AMT),
+      ];
+    };
+    // Ac_Ledr.cs:377 key 01: party Cr TOT_AMT + DISC_AMT, LD_CODE the book slot 1.
+    expect(leg('01')).toEqual(['SUPT1', 'PURCHASE', 0, tot + 1000]);
+    // Ac_Ledr.cs:462 key 27: party Dr DISC_AMT against slot 5; :464 key 28: slot 5 Cr DISC_AMT.
+    expect(leg('27')).toEqual(['SUPT1', 'DISCOUNT', 1000, 0]);
+    expect(leg('28')).toEqual(['DISCOUNT', 'SUPT1', 0, 1000]);
+    const purchaseDr = ledger
+      .filter((r) => String(r.AC_CODE).trim() === 'PURCHASE')
+      .reduce((n, r) => n + Number(r.DR_AMT), 0);
+    expect(purchaseDr).toBe(45000);
+    const dr = ledger.reduce((n, r) => n + Number(r.DR_AMT), 0);
+    const cr = ledger.reduce((n, r) => n + Number(r.CR_AMT), 0);
+    expect(Math.round(dr * 100)).toBe(Math.round(cr * 100));
+    expect(Math.round(dr * 100)).toBe(Math.round((45000 + tax + 1000) * 100));
+    // The day book of the same voucher (Purc_Rojmel) shows the same purchase and discount amounts.
+    const rojmel = await rows('ROJ_MEL_DATA', 'PR', vchNo, '"LEDR_KEY"');
+    const book = (ac: string, side: 'DR_AMT' | 'CR_AMT') =>
+      rojmel
+        .filter((r) => String(r.AC_CODE).trim() === ac)
+        .reduce((n, r) => n + Number(r[side]), 0);
+    expect(book('DISCOUNT', 'CR_AMT')).toBe(1000);
+  });
+
   it('B101: a non-tax return with a typed rate still writes no TAX_DATA; the tax leg follows PR_DATA (Ac_Tax.cs:229-246)', async () => {
     await create('/purchases', purchase('PR', [LINE]));
     const vchNo = await create('/purchase-returns', purchase('RF', [LINE], { taxCode: '10' }));
