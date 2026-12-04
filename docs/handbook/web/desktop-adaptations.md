@@ -1255,6 +1255,58 @@ entry on a T book while the bill has a tax. The deliberate differences:
   save without one. The server cannot rely on the box, so a bill that has a value and no party is refused with "Please
   Insert Party and try", the text Sales and Purchase use for it (`TR_SALE.cs:15076-15081`), after the item-value check.
 
+## Sales Return exchange, tags and postings (WP-T2G)
+
+- **Items given and the Payment / Received grid (G202).** The web form has the desktop's top grid ("Items Given":
+  TagNo, ItCode, ItName, Design, Size, HmId, Pcs, GrWt, OthWt, NetWt, ItRate, ItAmt, LType, LbrRate, LbrAmt, OthAmt)
+  above the "Returned Items" grid, and the totals grid with its Payment and Received columns, Ac Cr Amt and Ac Dr Amt
+  (`TR_SALE_RTN.cs:5867-6050`, `:15820-15933`). The figures are BILL_TOTAL's (`:16381-16429`, core
+  `saleReturnSettlement`, the function the writer posts). The web keeps its tender boxes below the grid; they go to the
+  active column. Columns the Lite screen hides (Touch, West%, Ght%, Fine, Lbr%, Mrp, the karigar block) are not shown;
+  a picked tag still carries them. The row's NetAmt is shown read-only.
+- **Tag of an item given.** The TagNo cell lists the location's tags in stock (`available-tags`, the desktop tag help of
+  `:8842`). A tag that exists only in the web's TAG_STOCK has no desktop stock and is refused at save. A tag given twice
+  on one voucher is "Duplicate Tag No" (`:9313`). The karigar block of a tagged item given is the tag's (KR_NET_WT,
+  KR_TOUCH, KR_FINE, as a sale line copies it); a typed item given has CommPassTotal's: KrNwt = GrWt and, with no karigar
+  touch, KrFine = KrNwt (`:6687`, `:6758-6784`).
+- **LType with a blank company labour type.** A new row of the items-given grid takes `CO_SET.LBR_TYPE`. When it is
+  blank the desktop's switch falls to its default branch, gross weight (`:6936`); the web saves that row's LBR_TYPE as
+  'G', which prices the same.
+- **No bill discount.** The desktop return has no discount row and saves `DISC_PRC` and `DISC_AMT` 0
+  (`:12627-12631`). The web form has no Discount box and the API refuses a discount ("A sales return has no bill
+  discount: TR_SALE_RTN saves DISC_AMT 0"), so an exchange's tax is always on the Payment net.
+- **UPI on either side.** The desktop has no UPI column on the return. A UPI amount is kept in `UPI_AMT` on the active
+  side and posted as a web-only pair in the reserved key band (60/61 refunded, 62/63 received), taken off the outstanding
+  like the other tenders.
+- **The day book's GST row.** SaleReturn_RojMel names the literal account `00085` (`Ac_Rojmel.cs:608`); the web names
+  the tax code's `TAX_MAST.TAX_AC`, as its sale day book does (no account literals in the posting code).
+- **An imported loose line without a karigar fine.** The bill import takes the sold line's karigar touch, wastage and
+  fine as the returned line's (`:16584-16594`). A loose sold line often has KR_FINE 0 (plan B213); the web then prices
+  the returned fine from the line's weight and touch instead of saving 0, so the metal taken back is not lost from the
+  stock's fine.
+- **Untaxed interstate returns reopen.** A reopened return takes its inter-state flag from the stored `AC_GST_TYPE`, so
+  an exchange the customer paid (no IGST) can be edited.
+- **Tags taken back (B214).** As on the desktop, every line taken back gets an id of its own when it is added or
+  imported (`TR_SALE_RTN.cs:3801`, `:16644`), kept by a reopened line (`:10419`), and a BAR_DETL row ENTRY_TYPE 'P'
+  with that id (`:13895-14229`), which SL_DETL_RTN and MAIN_STOCK carry too; BAR_DATA is written once (`:13073`). A sold
+  tag that comes back is a new instance of its number, so the sold instance stays sold. Differences: the id is the web's
+  location tag counter (SRNO_MAST, as for Tag Opening), not the desktop's number made of the company, location, year
+  digit, month, day, hour, minute and row serial; the web numbers a new tag at save, so a blank TagNo cell means "make a
+  new tag" (the desktop fills the cell when the item is chosen, `:4596-4604`) and 'N' is the loose marker, saved with its
+  BAR_DETL 'N' row as an imported or reopened loose row is; the desktop's third state, a TagNo cell cleared by hand
+  (SL_DETL_RTN 'N' without a BAR_DETL row, `:14323-14330`), has no web equivalent. A sold tag that another return of the
+  same bill already took back is refused at save ("tag is not currently sold or was already returned"); the desktop's
+  bill pickers leave it out (`:3882`, `:16534-16540`). The new tag number is always PR_CODE + IT_TYPE + the next
+  five-digit serial of the product and tag type (`:4680-4722`); the desktop's other branches of NewTagNo are not
+  built: a repeated tag number when the company setting MsTagRpt is 'Y' (RepitTagNo, `:4668-4670`), the SRNO_MAST
+  serial of SRNO_MAST when the company has a CO_TYPE (`:4672-4678`) and the four-digit serial of an imported data set
+  (MsVbImport, `:4690`). The Lite run on Win(2) (046/00003) gave ORG00001, as the web does.
+- **A saved return is edited in its form.** The desktop edits a saved return by reopening it into the one form and
+  saving it again, which deletes and rewrites every row, the tags and the items given included (`TR_SALE_RTN.cs:12500`,
+  `:13014-13022`); the web form's Open and save does the same (`PUT /sales-returns/:vchNo`). The web's Saved
+  metadata panel and its numeric profile, which change single fields without rewriting the voucher, leave a return with
+  tag rows (every web return since B214) or items given (G202) to the form and say so.
+
 ## Ledger Report, Stock Report and Tag Stock (WP-R1)
 
 **Ledger Report (`RP_LEDR`).**

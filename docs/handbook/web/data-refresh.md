@@ -61,7 +61,7 @@ Families and their state (`ACCOUNT_REFRESH_VERIFIED` in `web/apps/api/src/module
 | Purchase  | `data-refresh-account-purchase`  | `purchasePostInput` (Purc_Ledr `Ac_Ledr.cs:377-476`, Purc_Rojmel `Ac_Rojmel.cs:115-177`, Purc_GST `Ac_Tax.cs:111-132`) | yes   | yes (G46)             |
 | Sales     | `data-refresh-account-sales`     | `salePostInput` (Sales_Ledr `Ac_Ledr.cs:61-172`, Sales_Rojmel `Ac_Rojmel.cs:61-113`, Sales_GST `Ac_Tax.cs:92-98`)      | yes   | yes (G46, D10)        |
 | Purchase Return | `data-refresh-account-purchase-return` | the return writer's `buildPurchaseReturnLedger`, `buildExpenseLegs`, `receiptLegs`, `buildPurchaseReturnRojmel`, `gstTaxRows` (desktop: Purc_Rtn_Ledr `Ac_Ledr.cs:481-564`, Purc_Rtn_Rojmel `Ac_Rojmel.cs:763-796`, Purc_Rtn_GST `Ac_Tax.cs:229-250`) | yes | **no — preview only** |
-| Sales Return | `data-refresh-account-sales-return` | the return writer's `buildReturnLedger`, `buildIncomeLegs`, `payoutLegs`, `buildSaleRojmel`, `gstTaxRows` (desktop: SaleReturn_Ledr `Ac_Ledr.cs:1321-1396`, SaleReturn_RojMel `Ac_Rojmel.cs:584-616`, Sales_Rtn_GST `Ac_Tax.cs:179-204`) | yes | **no — preview only** |
+| Sales Return | `data-refresh-account-sales-return` | the return writer's `buildSaleReturnLedger`, `buildSaleReturnRojmel`, `saleReturnGstRows` (`saleReturnPosting.ts`, `saleReturnTax.ts`), which post the desktop's SaleReturn_Ledr `Ac_Ledr.cs:1321-1396`, SaleReturn_RojMel `Ac_Rojmel.cs:584-613` and Sales_Rtn_GST `Ac_Tax.cs:191-195` (WP-T2G: B43, B223, G202) | yes | **no — preview only** |
 | Order Cancel | `data-refresh-account-order-cancel` | `orderCancelPostings` (Order_Adj_Ledr `Ac_Ledr.cs:928-937`, Order_Adj_Rojmel `Ac_Rojmel.cs:392-400`) | yes | **no — preview only** |
 | Sales Order | `data-refresh-account-sales-order` | `orderPostingRowsTx` (Order_Ledr `Ac_Ledr.cs:28-58`, Order_Rojmel `Ac_Rojmel.cs:9-26`) | yes | **no — preview only** |
 | Wholesale | `data-refresh-account-wholesale` | `buildRateCutLedger`, `rateCutRojmelRows` (Wh_Sales_Ledr `Ac_Ledr.cs:613-779`, Wh_Sales_Rojmel `Ac_Rojmel.cs:221-311`) | yes | **no — preview only** |
@@ -177,6 +177,15 @@ the writer's own builders, and compare. The totals are recomputed with `billTota
 from the stored line nets, discount and tax rate, and must equal the stored header; the Sales Return reads the
 return-side amounts from the `RTN_*` columns when the header has them (the desktop's columns, plan item B04) and from
 the sale columns when it was saved before B04.
+
+**Sales Return since WP-T2G.** The writer posts SaleReturn_Ledr's pairs (`01`/`02` + `STR(SR_NO)` per line taken back,
+`10`/`11` per item given, `12`/`13` tax, `14`-`29` tenders), SaleReturn_RojMel's rows per book type and Sales_Rtn_GST
+only on a `BOOK_TYPE` 'T' book (B43, B223), and an exchange (items given in `SL_DETL`, G202) is one voucher. The check
+re-derives the settlement with `saleReturnSettlement` (BILL_TOTAL, `TR_SALE_RTN.cs:16381-16429`) from both grids'
+stored line nets, so an exchange, a taxed interstate return and a taxed return on book 099 or 199 are checked (the
+099/199 and IGST exclusions of `Ac_Tax.cs:183-187` belong to the UAE branch). A discount is now only an older web
+return (the desktop return has none) and stays unverified, as does a GST register on a book that is not a tax-invoice
+book. The paragraph below describes the Purchase Return family and the Sales Return check before WP-T2G.
 
 What the stored rows cannot settle is **unverified** and never repaired: the desktop's own leg keys or any other
 layout than the writer's positional keys 51-99 (so a desktop-saved return is reported, not re-posted into the web
