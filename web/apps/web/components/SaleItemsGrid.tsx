@@ -2,6 +2,7 @@
 import type { KeyboardEvent, ReactNode } from 'react';
 import { round } from '@datacare/core';
 import { LookupPicker, type LookupRow } from './LookupPicker';
+import { saleRowBasis } from '../lib/lineRecalc';
 
 /**
  * The Sales item grid in the desktop's column and Enter order (U209; TR_SALE.cs MSG columns :8810-8866, Enter walk
@@ -111,6 +112,7 @@ export interface SaleGridLine {
   rate: string;
   lbrPct: string;
   lbrType: string;
+  lbrTypeFromCompany?: boolean;
   making: string;
   lbrAmt: string;
   othAmt: string;
@@ -323,15 +325,18 @@ export function SaleItemsGrid<T extends SaleGridLine>({
               <td {...cell(i, 'lbrType')}>
                 <select
                   aria-label={`LType line ${i + 1}`}
-                  value={l.lbrType || companyLabourType}
+                  value={saleRowBasis(l, companyLabourType)}
                   onChange={(e) => setLine(i, 'lbrType', e.target.value)}
                 >
                   <option value="">-</option>
-                  {['G', 'N', 'K', 'P'].map((code) => (
-                    <option key={code} value={code}>
-                      {code}
-                    </option>
-                  ))}
+                  {/* A stored code outside G / N / K / P (an approval's 'W') stays as it came (TR_SALE.cs:20249). */}
+                  {[...new Set(['G', 'N', 'K', 'P', saleRowBasis(l, companyLabourType)])]
+                    .filter(Boolean)
+                    .map((code) => (
+                      <option key={code} value={code}>
+                        {code}
+                      </option>
+                    ))}
                 </select>
               </td>
               {input(l, i, 'making')}

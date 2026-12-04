@@ -181,6 +181,8 @@ export function saleLineFromView(line: any): Record<string, unknown> {
     // Column 26 whatever the basis (B114, B36): LBR_TYPE goes back as column 25, a rate-less amount as column 27.
     making: line.labourType !== 'fixed' && Number(line.labourRate) ? str(line.labourRate) : '',
     lbrType: String(line.labourBasis ?? ''),
+    // The stored (or approval's) column 25 is the row's own, blank included (TR_SALE.cs:15425, :20249).
+    lbrTypeFromCompany: false,
     lbrAmt:
       line.labourType === 'fixed' || (!Number(line.labourRate) && Number(line.labourAmount))
         ? str(line.labourFixed ?? line.labourAmount)

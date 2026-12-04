@@ -49,6 +49,8 @@ export interface SaleTagScanCells {
   hallmarkId3Wt?: number;
   hallmarkId4Wt?: number;
   designImageId?: string;
+  /** Column 75, the Print Name box (tItDesc): the tag's ITM_REMARK, else the item name (TR_SALE.cs:12487-12500). */
+  remark?: string;
 }
 
 /** The Sale grid row cells a scan writes. */
@@ -110,6 +112,8 @@ export function applySaleTagScan<T extends SaleScanRow>(
     hallmarkId3Wt: cell(scan.hallmarkId3Wt),
     hallmarkId4Wt: cell(scan.hallmarkId4Wt),
     designImageId: textCell(scan.designImageId),
+    // B213: the save writes column 75 as ITM_REMARK (TR_SALE.cs:15449).
+    ...(scan.remark === undefined ? {} : { remark: textCell(scan.remark) }),
     // The tag's labour replaces whatever the row held (columns 24-27, :12584-12593).
     labourType: undefined,
     labourRate: undefined,

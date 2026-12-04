@@ -55,6 +55,9 @@ export function SaleSettlementAmount({
             if (!code) setName('');
           }}
           onPick={(row) => setName(row.name)}
+          // B228: a typed code is taken only when it is an account (TR_SALE.cs:18618-18650); Enter on any other text
+          // opens the help, and the save refuses a code that is no account (:15034-15045).
+          resolveTypedCode
           style={{ width: 90 }}
         />
         {name ? <small data-testid={`sales-${kind}-account-name`}>{name}</small> : null}

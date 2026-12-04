@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applySaleTagScan, type SaleScanRow } from '../lib/saleTagScan';
+import { saleGridRowLabour } from '../lib/lineRecalc';
 
 /**
  * B35/B36: a scanned tag fills the Sale row as TR_SALE.cs:12487-12640 does. Expected values are the tag's cells; the
@@ -86,6 +87,44 @@ describe('applySaleTagScan', () => {
   it('a tag with no labour rate brings its LBR_AMT as a fixed amount (column 27)', () => {
     const fixed = applySaleTagScan(row(), { ...scan, labourRate: 0, labourAmount: 750 });
     expect(fixed).toMatchObject({ making: '', lbrAmt: '750' });
+  });
+  it('B36: the rate-less tag posts its amount with its own LBR_TYPE, else the row type (:12586-12592)', () => {
+    for (const code of ['G', 'N', 'K', 'P']) {
+      const fixed = applySaleTagScan(row(), {
+        ...scan,
+        labourCode: code,
+        labourRate: 0,
+        labourAmount: 750,
+      });
+      expect(saleGridRowLabour(fixed as any, 'G')).toEqual({
+        labourType: 'fixed',
+        labourFixed: 750,
+        labourBasis: code,
+      });
+    }
+    // A tag without a code leaves column 25 as the row had it: the company type of a new row (:9135).
+    const blank = applySaleTagScan(row(), {
+      ...scan,
+      labourCode: '',
+      labourRate: 0,
+      labourAmount: 750,
+    });
+    expect(saleGridRowLabour(blank as any, 'N')).toMatchObject({ labourBasis: 'N' });
+  });
+  it('B229/B213: the tag brings its Design, Size, counter and print name (:12513-12516, :12484-12500)', () => {
+    const next = applySaleTagScan(row(), {
+      ...scan,
+      designNo: 'D8',
+      itmSize: '8',
+      tblCode: '001',
+      remark: 'GOLD ORNAMENTS',
+    });
+    expect(next).toMatchObject({
+      designNo: 'D8',
+      itmSize: '8',
+      tblCode: '001',
+      remark: 'GOLD ORNAMENTS',
+    });
   });
   it('changes nothing for a tag that was not found', () => {
     const before = row();

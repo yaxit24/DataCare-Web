@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import { ITEMS, PARTIES } from '../fixtures/catalogue.mjs';
+import { ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import { seedApprovalTag } from './approvalHelpers.mjs';
+import { businessToday } from '../fixtures/businessClock.mjs';
 
 /**
  * WP-T3: the Sales Invoice items of the Lite finish plan, at 1366x768. Expected values are worked from the desktop source
@@ -84,14 +85,15 @@ export function salesInvoiceWpT3Cases(h) {
       'wp-t3.tag-scan-rate-and-labour',
       'T02',
       'mutation',
-      'B35/B36/B27, TR_SALE.cs:12487-12640: a tag without MRP takes RATE_MAST.GR_RATE / 10 of its group on the voucher date (RateType G, :12545-12566), its LBR_RATE as Making/g (:12590), its KR_NET_WT + KR_GHT_WT (:12594) and VCH_SRNO (:12643); the save writes them (:15440, :15450)',
+      'B35/B36/B27/B229/B213, TR_SALE.cs:12487-12640: a tag without MRP takes RATE_MAST.GR_RATE / 10 of its group on the voucher date (RateType G, :12545-12566), its LBR_RATE as Making/g (:12590), its KR_NET_WT + KR_GHT_WT (:12594), VCH_SRNO (:12643), counter, design and size (:12513-12516) and print name (:12487-12500); the save writes them (:15388-15449) and Sale_Stk copies design and size (Ac_Stock.cs:114)',
       async (ctx) => {
         await seedRateItem(ctx);
         const { tag, serial } = await seedApprovalTag(ctx, 'T3R');
         await exec(
           ctx,
           `UPDATE "BAR_DETL" SET "IT_CODE"=$2,"ITM_RATE"=0,"ITM_MRP"=0,"LBR_RATE"=450,"LBR_TYPE"='N',
-                  "KR_NET_WT"=9.8,"KR_GHT_WT"=0.15 WHERE tenant_id=$1 AND "TAG_NO"=$3`,
+                  "KR_NET_WT"=9.8,"KR_GHT_WT"=0.15,"DESIGN_NO"='D8',"ITM_SIZE"='8',"ITM_REMARK"=''
+            WHERE tenant_id=$1 AND "TAG_NO"=$3`,
           ITEM,
           tag,
         );
@@ -104,9 +106,7 @@ export function salesInvoiceWpT3Cases(h) {
         const { page } = await ctx.session();
         await page.setViewportSize({ width: 1366, height: 768 });
         // The rate view is the shop's today (MS_OPNCOMP.cs:1366-1386, MsSysDate), the API's business day.
-        const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(
-          new Date(),
-        );
+        const day = businessToday();
         await exec(
           ctx,
           `INSERT INTO "RATE_MAST"(tenant_id,"CO_CODE","LC_CODE","VCH_DATE","SR_NO","GR_CODE","GR_RATE")
@@ -141,6 +141,12 @@ export function salesInvoiceWpT3Cases(h) {
             making: await h.cell(page, 0, 7).inputValue(),
           };
           assert.deepEqual(cells, { item: ITEM, net: '10', rate: '7234.5', making: '450' });
+          // B229: the tag's Design and Size cells (grid columns 8 and 9).
+          const shape = {
+            design: await h.cell(page, 0, 8).inputValue(),
+            size: await h.cell(page, 0, 9).inputValue(),
+          };
+          assert.deepEqual(shape, { design: 'D8', size: '8' });
           const saved = await h.save(page);
           assert.equal(saved.status(), 201, await saved.text());
           const vchNo = String((await saved.json()).vchNo).padStart(5, '0');
@@ -151,11 +157,42 @@ export function salesInvoiceWpT3Cases(h) {
           );
           // LBR_AMT = Math.Round(10 x 450, 0) = 4,500; KR_NET_WT 9.800 + KR_GHT_WT 0.150 = 9.950 (the line net is 10.000).
           assert.deepEqual(line, { rate: 7234.5, lbr: 450, amt: 4500, srno: serial, kr: 9.95 });
+          // B229/B213/B231: the tag's counter 001, design D8, size 8; ITM_REMARK the Print Name box, the item name for a
+          // tag without one (:12495-12500); TAG_GWT / TAG_NWT the tag's 10.5 / 10 (:15409-15412).
+          const [cellsSaved] = await ctx.rows(
+            `SELECT "TBL_CODE" tbl,"DESIGN_NO" design,"ITM_SIZE" size,"ITM_REMARK" remark,"LBR_TYPE" lt,
+                    "TAG_GWT"::float tgw,"TAG_NWT"::float tnw
+               FROM "SL_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+            vchNo,
+          );
+          assert.deepEqual(cellsSaved, {
+            tbl: '001',
+            design: 'D8',
+            size: '8',
+            remark: 'WP-T3 GOLD ITEM',
+            lt: 'N',
+            tgw: 10.5,
+            tnw: 10,
+          });
+          const [stock] = await ctx.rows(
+            `SELECT "DESIGN_NO" design,"ITM_SIZE" size FROM "MAIN_STOCK"
+              WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2 AND "TAG_NO"=$3 AND "SR_NO"=3`,
+            vchNo,
+            tag,
+          );
+          assert.deepEqual(stock, { design: 'D8', size: '8' });
           await ctx.shot(page, 'sales-tag-scan');
           return {
-            observation: `tag ${tag}: ${JSON.stringify(cells)}; saved ${vchNo} ${JSON.stringify(line)}`,
-            expected: { rate: 7234.5, making: 450, lbrAmt: 4500, vchSrno: serial, krNetWt: 9.95 },
-            database: { line },
+            observation: `tag ${tag}: ${JSON.stringify(cells)} ${JSON.stringify(shape)}; saved ${vchNo} ${JSON.stringify(line)} ${JSON.stringify(cellsSaved)}`,
+            expected: {
+              rate: 7234.5,
+              making: 450,
+              lbrAmt: 4500,
+              vchSrno: serial,
+              krNetWt: 9.95,
+              design: 'D8',
+            },
+            database: { line, cellsSaved, stock },
             downstream: { saved: vchNo },
           };
         } finally {
@@ -283,7 +320,8 @@ export function salesInvoiceWpT3Cases(h) {
         await page.getByLabel('LType line 1', { exact: true }).selectOption('G');
         await h.cell(page, 0, 12).fill('25');
         await page.getByRole('button', { name: '+ Add line', exact: true }).click();
-        // Line 2: 5 g x 6,000 = 30,000; fixed labour 1,250.
+        // Line 2: 5 g x 6,000 = 30,000; fixed labour 1,250 with LType K beside it (G107: TR_SALE.cs:15425 saves column
+        // 25 whatever priced the amount; a LbrAmt with no LbrRate is not recomputed, :11072-11077).
         await h.fillLine(page, 1, {
           item: ITEMS.gold.code,
           pcs: '1',
@@ -292,6 +330,7 @@ export function salesInvoiceWpT3Cases(h) {
           touch: '91.6',
           rate: '6000',
         });
+        await page.getByLabel('LType line 2', { exact: true }).selectOption('K');
         await page.getByLabel('LbrAmt line 2', { exact: true }).fill('1250');
         const headers = await page.locator('table.grid thead th').count();
         const cells = await page
@@ -319,7 +358,7 @@ export function salesInvoiceWpT3Cases(h) {
           rows.map((r) => [r.t, r.lbr, r.oth]),
           [
             ['G', 4612, 25],
-            [rows[1].t, 1250, 0],
+            ['K', 1250, 0],
           ],
         );
         const [head] = await ctx.rows(
@@ -327,8 +366,23 @@ export function salesInvoiceWpT3Cases(h) {
           vchNo,
         );
         assert.equal(head.tot, 98763.61);
+        // Reopen: the fixed line shows its LType and LbrAmt (TR_SALE.cs:21091-21096); an unchanged save keeps them.
+        await h.loadVoucher(page, vchNo);
+        const reopened = {
+          lType: await page.getByLabel('LType line 2', { exact: true }).inputValue(),
+          lbrAmt: await page.getByLabel('LbrAmt line 2', { exact: true }).inputValue(),
+        };
+        assert.deepEqual(reopened, { lType: 'K', lbrAmt: '1250' });
+        const updated = await h.save(page, 'Update Invoice');
+        assert.equal(updated.status(), 200, await updated.text());
+        const again = await ctx.rows(
+          `SELECT "LBR_TYPE" t,"LBR_AMT"::float lbr,"OTH_AMT"::float oth FROM "SL_DETL"
+            WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2 ORDER BY "SR_NO"`,
+          vchNo,
+        );
+        assert.deepEqual(again, rows);
         return {
-          observation: `preview net 95,887 / total 98,763.61; saved ${vchNo}: ${JSON.stringify(rows)}`,
+          observation: `preview net 95,887 / total 98,763.61; saved ${vchNo}: ${JSON.stringify(rows)}; reopened ${JSON.stringify(reopened)}`,
           expected: {
             lines: [
               [4612, 25],
@@ -573,7 +627,7 @@ export function salesInvoiceWpT3Cases(h) {
       'wp-t3.card-account-help',
       'T05',
       'mutation',
-      'U210, TR_SALE.cs:18618-18650: Enter after a non-zero Card amount goes to the card account, whose help lists AC_GR 02/19/22/23 (:18630); the pick fills the code and name, and the save writes SL_DATA.CARD_AC (:15042 refuses a card amount without it)',
+      'U210/B228, TR_SALE.cs:18618-18650: Enter after a non-zero Card amount goes to the card account, whose help lists AC_GR 02/19/22/23 (:18630); text that is no account code is refused on save as no account (:15040-15045); the pick fills the code and name, and the save writes SL_DATA.CARD_AC',
       async (ctx) => {
         const { page } = await ctx.session();
         await page.setViewportSize({ width: 1366, height: 768 });
@@ -587,6 +641,22 @@ export function salesInvoiceWpT3Cases(h) {
         await page.waitForFunction(
           () => document.activeElement?.getAttribute('aria-label') === 'Card A/c',
         );
+        // B228: text that is no account code (the Win(2) lab's 'xyz') is refused on save and nothing is written.
+        const before = await ctx.rows(
+          `SELECT count(*)::int n FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}'`,
+        );
+        await account.fill('xyz');
+        await account.press('Tab');
+        const refused = await h.save(page);
+        assert.equal(refused.status(), 400, await refused.text());
+        assert.equal(
+          (await refused.json()).message,
+          'Please Select Card Bank Account And Try Because Card Amt <> 0......',
+        );
+        const after = await ctx.rows(
+          `SELECT count(*)::int n FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}'`,
+        );
+        assert.equal(after[0].n, before[0].n);
         await account.fill('E2E');
         await account
           .locator('xpath=..')
@@ -614,6 +684,51 @@ export function salesInvoiceWpT3Cases(h) {
           database: { row },
           downstream: { saved: vchNo },
         };
+      },
+    ),
+
+    C(
+      'wp-t3.employee-as-user',
+      'T01',
+      'mutation',
+      "G108, TR_SALE.cs:14103-14114: a new bill's Employee is 001, and with CO_SET_NEW.EMP_AS_USER = 'Y' the logged-in user's own employee (EMP_MAST.USER_NAME, MS_OPNCOMP.cs:1438-1446); the save writes it to SL_DATA.EMP_CODE",
+      async (ctx) => {
+        await exec(
+          ctx,
+          `INSERT INTO "EMP_MAST"(tenant_id,"CO_CODE","EMP_CODE","EMP_NAME","USER_NAME")
+           SELECT $1::text,'01','T3U','WP-T3 COUNTER',$2::text
+            WHERE NOT EXISTS (SELECT 1 FROM "EMP_MAST" WHERE tenant_id=$1::text AND "EMP_CODE"='T3U')`,
+          USERS.admin.user,
+        );
+        await exec(ctx, `UPDATE "CO_SET_NEW" SET "EMP_AS_USER"='Y' WHERE tenant_id=$1`);
+        try {
+          const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
+          await h.openSales(page);
+          const employee = page.getByPlaceholder('search employees… (F1)').first();
+          for (let i = 0; i < 50 && (await employee.inputValue()) !== 'T3U'; i++)
+            await page.waitForTimeout(100);
+          const shown = await employee.inputValue();
+          assert.equal(shown, 'T3U');
+          await h.pickParty(page, PARTIES.local.code);
+          await h.fillLine(page, 0, h.LINE_A);
+          const saved = await h.save(page);
+          assert.equal(saved.status(), 201, await saved.text());
+          const vchNo = String((await saved.json()).vchNo).padStart(5, '0');
+          const [row] = await ctx.rows(
+            `SELECT "EMP_CODE" emp FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+            vchNo,
+          );
+          assert.deepEqual(row, { emp: 'T3U' });
+          return {
+            observation: `Employee ${shown}; saved ${vchNo} ${JSON.stringify(row)}`,
+            expected: { empCode: 'T3U' },
+            database: { row },
+            downstream: { saved: vchNo },
+          };
+        } finally {
+          await exec(ctx, `UPDATE "CO_SET_NEW" SET "EMP_AS_USER"='N' WHERE tenant_id=$1`);
+        }
       },
     ),
   ];

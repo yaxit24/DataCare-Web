@@ -21,7 +21,12 @@ import { VoucherList, type VoucherIdentity } from '../../../../components/Vouche
 import { useVoucherNumberKeys, VoucherNumberNote } from '../../../../components/VoucherNumberKeys';
 import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../components/FormKeys';
 import { companyFlag, useCompanySettings, companySetting } from '../../../../lib/companySettings';
-import { editSaleGridRow, recalcSaleGridRow, saleGridRowLabour } from '../../../../lib/lineRecalc';
+import {
+  editSaleGridRow,
+  recalcSaleGridRow,
+  saleGridRowLabour,
+  saleRowBasis,
+} from '../../../../lib/lineRecalc';
 import { applySaleTagScan, type SaleTagScanCells } from '../../../../lib/saleTagScan';
 import { useNextVoucherNo } from '../../../../lib/useNextVoucherNo';
 import { SaleSettlementAmount } from '../../../../components/SaleSettlementAmount';
@@ -86,6 +91,7 @@ interface Line {
   lbrPct: string;
   lbrPctApplied?: string; // column 83 (TR_SALE.cs:10999-11021)
   lbrType: string; // column 25 LType, G / N / K / P (G107, B120)
+  lbrTypeFromCompany?: boolean; // false: a stored, imported or chosen cell, blank included (lineRecalc.ts)
   lbrAmt: string; // column 27 LbrAmt, a fixed labour amount when Making/g is blank (G107)
   othAmt: string;
   bagWt: string;
@@ -345,10 +351,21 @@ export default function SalesEntryPage() {
    */
   const companySettings = useCompanySettings();
   const netWeightLocked = companyFlag(companySettings, 'SL_NWT_LOCK', 'N');
-  // G108, TR_SALE.cs:14103-14111: a new bill's Employee is 001 unless the employee is mandatory (then blank). The
-  // EMP_AS_USER branch (the user's own employee, :14112-14116) is not ported here.
-  const defaultEmpCode = companyFlag(companySettings, 'EMP_CODE_MANDATORY', 'N') ? '' : '001';
-  const settingsLoaded = companySettings != null;
+  // G108, TR_SALE.cs:14103-14114: a new bill's Employee is 001 unless the employee is mandatory (then blank); with
+  // EMP_AS_USER it is the logged-in user's employee (EMP_MAST.USER_NAME, MS_OPNCOMP.cs:1438-1446), blank without one.
+  const empAsUser = companyFlag(companySettings, 'EMP_AS_USER', 'N');
+  const [userEmp, setUserEmp] = useState<string | null>(null);
+  useEffect(() => {
+    get<{ employee: { empCode: string } | null }>('/sales/entry-helps')
+      .then((r) => setUserEmp(r.employee?.empCode ?? ''))
+      .catch(() => setUserEmp(''));
+  }, []);
+  const defaultEmpCode = empAsUser
+    ? (userEmp ?? '')
+    : companyFlag(companySettings, 'EMP_CODE_MANDATORY', 'N')
+      ? ''
+      : '001';
+  const settingsLoaded = companySettings != null && (!empAsUser || userEmp != null);
   useEffect(() => {
     if (settingsLoaded && !loadedVchNo) setEmpCode((code) => code || defaultEmpCode);
     // Once, when the settings arrive; later bills take it in newSale.
@@ -402,6 +419,7 @@ export default function SalesEntryPage() {
       ls.map((l, j) => {
         if (j !== i) return l;
         let next = wp26.keepFine(editSaleGridRow(l, k, v, roundingPolicy), k);
+        if (k === 'lbrType') next = { ...next, lbrTypeFromCompany: false }; // the operator's own column 25
         // U209, TR_SALE.cs:10440, :10482: a Gross or Ls Wt edit sets Net Wt = Gross - Ls Wt.
         const net = derivedNetWt(next, String(k));
         if (net !== undefined && net !== next.netWt)
@@ -442,7 +460,7 @@ export default function SalesEntryPage() {
     // Lbr% rows follow TR_SALE.cs:11021/:11084-11127 and amounts the Sale line precision (:10343-10362).
     // B119: the Oth Amt cell is the OTH_AMT the save sends (TR_SALE.cs:11548 adds column 29 into the line amount).
     // B120: the row's LType, a new row's being the company LBR_TYPE (:9135).
-    const row = { ...l, otherAmount: l.othAmt, lbrType: l.lbrType || companyLabourType };
+    const row = { ...l, otherAmount: l.othAmt, lbrType: saleRowBasis(l, companyLabourType) };
     const r = recalcSaleGridRow(row, {
       roundingPolicy,
       labourBasis: companyLabourType,

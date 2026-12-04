@@ -273,6 +273,12 @@ export interface SaleGridRow extends Omit<RecalcLine, 'labourType' | 'labourRate
   metalAmount?: string;
   /** Column 25, LBR_TYPE (G / N / K / P). */
   lbrType?: string;
+  /**
+   * false: column 25 is the row's own cell, blank included (a reopened or imported row, or one the operator set:
+   * TR_SALE.cs:15425 saves it back, :20249 copies an approval's as stored). Otherwise a blank cell is a new row's,
+   * which holds the company LBR_TYPE (:9135).
+   */
+  lbrTypeFromCompany?: boolean;
   /** Column 27 typed with no rate: a fixed labour amount. */
   lbrAmt?: string;
 }
@@ -311,8 +317,12 @@ export function recalcSaleGridRow(
           : fixedAmount != null
             ? 'fixed'
             : 'none',
-      // The row's column 25 (B120): a Lbr% row falls back to the company type, a Making/g row to N.
-      labourBasis: saleRowBasis(row) || (percentage ? (options.labourBasis ?? '') : 'N'),
+      // The row's column 25 (B120): a Lbr% row falls back to the company type, a Making/g row to N; a stored cell is
+      // kept, a blank one priced by CommPassTotal's default branch, (net + ghat) x rate (TR_SALE.cs:11099-11100).
+      labourBasis:
+        row.lbrTypeFromCompany === false
+          ? saleRowBasis(row)
+          : saleRowBasis(row) || (percentage ? (options.labourBasis ?? '') : 'N'),
       labourFixed: fixedAmount ?? 0,
       labourPct: n(row.lbrPct),
       labourRate: percentage ? typedMaking : (typedMaking ?? 0),
@@ -346,7 +356,8 @@ export function recalcSaleGridRow(
  * The labour fields a Sale / Sales Quotation row posts. A Lbr% row posts `percentage` with its Making/g cell, which is
  * LBR_RATE as the grid holds it (derived when Lbr% was applied, or typed after it, or restored on reopen); the server
  * derives the rate only when the cell is blank (TR_SALE.cs:10999-11021). Otherwise Making/g is a per-gram rate, and a
- * row loaded with another labour type keeps it.
+ * row loaded with another labour type keeps it. Column 25 travels with every kind, a fixed LbrAmt included, because the
+ * save writes it whatever priced the amount (:15425); a stored blank cell travels blank.
  */
 export function saleGridRowLabour(
   row: {
@@ -355,6 +366,7 @@ export function saleGridRowLabour(
     rate?: string;
     /** Column 25, LBR_TYPE (G / N / K / P); blank takes `companyBasis`, the company LBR_TYPE (TR_SALE.cs:9135). */
     lbrType?: string;
+    lbrTypeFromCompany?: boolean;
     /** Column 27 typed with no rate: a fixed labour amount (G107, TR_SALE.cs:8850-8866). */
     lbrAmt?: string;
     labourType?: 'per_gram' | 'per_piece' | 'percentage' | 'fixed';
@@ -369,7 +381,7 @@ export function saleGridRowLabour(
   labourBasis?: string;
 } {
   const basis = saleRowBasis(row, companyBasis);
-  const withBasis = basis ? { labourBasis: basis } : {};
+  const withBasis = basis || row.lbrTypeFromCompany === false ? { labourBasis: basis } : {};
   if (saleLineLabourMode(row) === 'percentage') {
     return supplied(row.making)
       ? { labourType: 'percentage', labourRate: n(row.making), ...withBasis }
@@ -380,16 +392,29 @@ export function saleGridRowLabour(
       ? { labourType: 'per_piece', labourRate: n(row.making), labourBasis: 'P' }
       : { labourType: 'per_gram', labourRate: n(row.making), ...withBasis };
   if (supplied(row.lbrAmt) && n(row.lbrAmt) !== 0)
-    return { labourType: 'fixed', labourFixed: n(row.lbrAmt) };
+    return { labourType: 'fixed', labourFixed: n(row.lbrAmt), ...withBasis };
   if (row.labourType) {
-    return { labourType: row.labourType, labourRate: row.labourRate, labourFixed: row.labourFixed };
+    return {
+      labourType: row.labourType,
+      labourRate: row.labourRate,
+      labourFixed: row.labourFixed,
+      ...withBasis,
+    };
   }
-  return {};
+  // A row with no labour still saves its own column 25 (a reopened one unchanged, :15425).
+  return row.lbrTypeFromCompany === false ? withBasis : {};
 }
 
-/** A Sale row's LBR_TYPE: its own column 25, else the company type, upper-cased ('' when neither is set). */
-export function saleRowBasis(row: { lbrType?: string }, companyBasis = ''): string {
-  return String(row.lbrType || companyBasis || '')
+/**
+ * A Sale row's LBR_TYPE: its own column 25, else (a new row) the company type, upper-cased ('' when neither is set). A
+ * row whose cell is its own (`lbrTypeFromCompany: false`) keeps it blank.
+ */
+export function saleRowBasis(
+  row: { lbrType?: string; lbrTypeFromCompany?: boolean },
+  companyBasis = '',
+): string {
+  const cell = row.lbrTypeFromCompany === false ? row.lbrType : row.lbrType || companyBasis;
+  return String(cell ?? '')
     .trim()
     .toUpperCase()
     .slice(0, 1);
