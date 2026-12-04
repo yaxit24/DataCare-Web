@@ -89,7 +89,8 @@ d('company provisioning produces a postable company', () => {
       ),
     );
     // + BRC/BPY, the BANK REC / BANK PAY books (B106): 40.
-    expect(rows.length).toBe(40);
+    // + 041/042/043/044, the template's tax and URD purchase books (G104): 44.
+    expect(rows.length).toBe(44);
     // Three legs per book (1 = control/sales, 2 = cash/bank, 3 = round-off), except the cash books.
     // RCT, PAY and ORC (order cancel, N233) carry the cash-book layout, 1 = cash and 2 = kasar: Ac_Ledr.cs:567-581 joins
     // BOOK_DETL SR_NO 1 and SR_NO 2 for legs 01-08. Their slot 2 used to be CASH, which would have posted
@@ -109,7 +110,7 @@ d('company provisioning produces a postable company', () => {
                 // and slot 5, the template's discount account (MS_UPDATE.cs:25022, :30221, N240);
                 // SALES adds slot 4, the order advance a sale adjusts (Ac_Rojmel.cs:96, N198), and slot 5, the
                 // discount pair's account (Ac_Ledr.cs:155-157).
-                book === 'PR' || book === 'TPR' || book === 'SL'
+                ['PR', 'TPR', 'SL', '041', '042', '043', '044'].includes(book)
                 ? 5
                 : // LBR (labour) carries SR_NO 1 (metal), SR_NO 6 (labour income, G115) and the template's
                   // 8 to 11 (MS_UPDATE.cs:23749-23761, N240).
@@ -388,7 +389,8 @@ d('company provisioning produces a postable company', () => {
     // 146: the template slots N240 adds (OIN/OEX +2 each, TSP +4, PR/TPR +1 each, LBR +4).
     // 147: the sale book's discount slot 5 (Ac_Ledr.cs:155-157).
     // 153: the BANK REC / BANK PAY books, slots 1 bank, 2 kasar and 3 bank charges each (B106, B117; Ac_Ledr.cs:585-610).
-    expect(await count('BOOK_DETL')).toBe(153);
+    // 173: the tax and URD purchase books 041-044, five purchase slots each (G104).
+    expect(await count('BOOK_DETL')).toBe(173);
   });
 
   /**

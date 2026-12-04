@@ -21,6 +21,7 @@ import { voucherShellCases } from './voucherShell.mjs';
 import { salesInvoiceOrderAdvanceCases } from './salesInvoiceOrderAdvance.mjs';
 import { salesInvoiceLinkedOldCases } from './salesInvoiceLinkedOld.mjs';
 import { salesInvoicePrintCases } from './salesInvoicePrint.mjs';
+import { salesInvoiceWpT3Cases } from './salesInvoiceWpT3.mjs';
 
 /**
  * Feature: Sales → Sales Invoice (desktop TR_SALE, opened by MDI_FORM.cs:7918-7919 CurBookHelp("SALES")).
@@ -2016,6 +2017,19 @@ export const salesInvoice = {
       fillLine,
       field,
       save,
+      loadVoucher,
+    }),
+    // WP-T3: tag scan price and labour, next voucher number, Ord No help, Lbr% minimum (B35, B36, B38, G105, B14).
+    ...salesInvoiceWpT3Cases({
+      C,
+      BOOK,
+      LINE_A,
+      openSales,
+      pickParty,
+      fillLine,
+      save,
+      cell,
+      field,
       loadVoucher,
     }),
   ],

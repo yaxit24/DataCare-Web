@@ -202,6 +202,8 @@ export const contraEntry = {
             ['02', 1500, 0],
           ],
         );
+        // The update cleared the screen like the desktop (CLEAR_DATA, TR_CONTRA.cs:2884-2902; U242): reopen to delete.
+        await loadFromList(page, vchNo);
         await page.locator('form').getByRole('button', { name: 'Delete', exact: true }).click();
         for (let i = 0; i < 50 && (await legs(ctx, vchNo)).length; i++)
           await page.waitForTimeout(100);

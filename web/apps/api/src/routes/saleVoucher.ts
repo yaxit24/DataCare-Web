@@ -12,11 +12,16 @@ import {
   saleApprovalHelp,
   saleApprovalImport,
 } from '../modules/sales/approvalImport.js';
+import { saleTagScan } from '../modules/sales/saleTagScan.js';
+import { saleMinLabourWarning } from '../modules/sales/saleSaveChecks.js';
+import { listPendingOrders } from '../modules/sales/orderCancel.js';
+import { saleSettlementAccounts } from '../modules/sales/saleSettlementAccounts.js';
 import { requiredVersion } from '../modules/vouchers/version.js';
 import { salePrintFiles, setSalePrintDefault } from '../modules/sales/salePrintChoice.js';
 import { resolveUrdPurchaseBookTx, UrdBookValidationError } from '../modules/purchase/urdBook.js';
 import { saleTaxesTx } from '../modules/shared/taxPolicy.js';
 import { withTxBudget } from '../modules/shared/txBudget.js';
+import { employeeForUserTx } from '../modules/purchase/purchaseBookRules.js';
 import {
   hallmarkSettlementAccounts,
   settlementKind,
@@ -46,7 +51,12 @@ export function registerSaleVoucherRoutes(
     };
   },
 ): void {
-  const { prisma, auth, guard, scopeOf, body, mainUserOf, saleInput, purchaseInputOf, sess } = h;
+  const { prisma, auth, guard, scopeOf, body, mainUserOf, purchaseInputOf, sess } = h;
+  // B13: the deployment's edition decides the desktop's MsSoftType-gated refusals (saleSaveChecks.ts).
+  const saleInput = (req: FastifyRequest, b: Record<string, any>) => ({
+    ...h.saleInput(req, b),
+    edition: (app as any).editionPolicy?.code ?? undefined,
+  });
   // `run` answers the domain errors and rethrows the rest; the linked purchase's missing right is a 403.
   const run = async (reply: FastifyReply, okCode: number, fn: () => Promise<unknown>) => {
     try {
@@ -138,7 +148,8 @@ export function registerSaleVoucherRoutes(
       );
     },
   );
-  // B17: the Hallmark Sale totals grid's Cheque / Card / Scheme account help (TR_SALE_HM.cs:13306-13338).
+  // B17: the Hallmark Sale totals grid's Cheque / Card / Scheme account help (TR_SALE_HM.cs:13306-13338); with
+  // form=sale, the Sales totals grid's (U210, TR_SALE.cs:18618-18650), whose card row adds group 02.
   app.get(
     '/sales/settlement-accounts',
     {
@@ -150,6 +161,7 @@ export function registerSaleVoucherRoutes(
           required: ['kind'],
           properties: {
             kind: { type: 'string', enum: ['bank', 'card', 'scheme'] },
+            form: { type: 'string', enum: ['hallmark', 'sale'] },
             q: { type: 'string', maxLength: 50 },
             limit: { type: 'string', pattern: '^[0-9]{1,2}$' },
           },
@@ -158,22 +170,61 @@ export function registerSaleVoucherRoutes(
     },
     async (req, reply) => {
       if (!guard(req, reply, 'view')) return;
-      const q = req.query as { kind: string; q?: string; limit?: string };
-      return run(reply, 200, () =>
-        hallmarkSettlementAccounts(
-          prisma,
-          scopeOf(req),
-          settlementKind(q.kind),
-          q.q ?? '',
-          Number(q.limit ?? 20),
-        ),
-      );
+      const q = req.query as { kind: string; form?: string; q?: string; limit?: string };
+      const term = q.q ?? '';
+      const limit = Number(q.limit ?? 20);
+      return run(reply, 200, () => {
+        const kind = settlementKind(q.kind);
+        return q.form === 'sale'
+          ? saleSettlementAccounts(prisma, scopeOf(req), { kind, q: term, limit })
+          : hallmarkSettlementAccounts(prisma, scopeOf(req), kind, term, limit);
+      });
     },
   );
   // TR_SALE.cs:20562-20590 "A" (Approval Help): the open APR ISU vouchers of the session location.
   app.get('/sales/approval-help', auth as any, async (req, reply) => {
     if (!guard(req, reply, 'view')) return;
     return run(reply, 200, () => saleApprovalHelp(prisma, scopeOf(req)));
+  });
+  // TR_SALE.cs:12487-12640 (B35/B36): the grid cells a scanned tag fills, priced from the day's rate.
+  app.get('/sales/tag-scan', auth as any, async (req, reply) => {
+    if (!guard(req, reply, 'view')) return;
+    const q = req.query as Record<string, string | undefined>;
+    return run(reply, 200, () =>
+      saleTagScan(prisma, scopeOf(req), {
+        tagNo: String(q.tagNo ?? ''),
+        vchSrno: q.vchSrno == null ? undefined : String(q.vchSrno),
+        vchDate: String(q.vchDate ?? ''),
+      }),
+    );
+  });
+  // TR_SALE.cs:7293-7356 (G105): the pending orders an Ord No help lists, with their open advance.
+  app.get('/sales/pending-orders', auth as any, async (req, reply) => {
+    if (!guard(req, reply, 'view')) return;
+    return run(reply, 200, () => listPendingOrders(prisma, scopeOf(req)));
+  });
+  // TR_SALE.cs:13113-13130 (B14): the Lbr% cell's minimum-percentage warning.
+  app.get('/sales/min-labour', auth as any, async (req, reply) => {
+    if (!guard(req, reply, 'view')) return;
+    const q = req.query as Record<string, string | undefined>;
+    return run(reply, 200, () =>
+      saleMinLabourWarning(prisma, scopeOf(req), {
+        itCode: String(q.itCode ?? ''),
+        grossWt: String(q.grossWt ?? ''),
+        labourPct: String(q.labourPct ?? ''),
+      }),
+    );
+  });
+  // G108, TR_SALE.cs:14110-14114: with CO_SET_NEW.EMP_AS_USER = 'Y' a new bill's Employee is the logged-in user's
+  // (EMP_MAST.USER_NAME, MS_OPNCOMP.cs:1438-1446); null otherwise. Read under the Sales right.
+  app.get('/sales/entry-helps', auth as any, async (req, reply) => {
+    if (!guard(req, reply, 'view')) return;
+    const scope = scopeOf(req);
+    return run(reply, 200, () =>
+      withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => ({
+        employee: await employeeForUserTx(tx, scope, mainUserOf(req)),
+      })),
+    );
   });
   // TR_SALE.cs:20008-20050, :20120-20520: the open lines of one approval, as Sales Invoice lines.
   app.get('/sales/approval-import', auth as any, async (req, reply) => {

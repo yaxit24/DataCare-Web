@@ -41,6 +41,13 @@ export const mblank = (): MLine => ({
   bankName: '',
 });
 
+/**
+ * U241: a blank grid row as `CommPassAdd` makes one (TR_CASH.cs:1861-1868, run by MSG_CLEAR :1811): every cell empty and
+ * the Clearing Dt cell holding the voucher date, so a bank book's new row shows the date the save would store. A cash
+ * book never sends the cell (`gridLinesBody`), so the date is harmless there, as it is on the desktop.
+ */
+export const blankLine = (vchDate: string): MLine => ({ ...mblank(), clrDate: vchDate });
+
 /** Move the cursor to the box with this aria-label and select its text, as a cursor arriving in a box does. */
 function goTo(label: string) {
   const box = document.querySelector<HTMLInputElement>(`[aria-label="${label}"]`);
@@ -51,6 +58,7 @@ function goTo(label: string) {
 export function CashBankGrid({
   lines,
   setLines,
+  newLine,
   bank,
   totals,
   activeRow,
@@ -59,6 +67,8 @@ export function CashBankGrid({
 }: {
   lines: MLine[];
   setLines: (update: (rows: MLine[]) => MLine[]) => void;
+  /** A blank row as CommPassAdd makes one: the Clearing Dt cell already holds the voucher date (U241). */
+  newLine: () => MLine;
   /** The bank book layout: Chq No, Clearing Dt and Charges columns, and the Chq Ac Name / Bank Name boxes. */
   bank: boolean;
   totals: { amount: string; kasar: string };
@@ -187,7 +197,7 @@ export function CashBankGrid({
                   type="button"
                   className="danger"
                   onClick={() =>
-                    setLines((ls) => (ls.length > 1 ? ls.filter((_, j) => j !== i) : [mblank()]))
+                    setLines((ls) => (ls.length > 1 ? ls.filter((_, j) => j !== i) : [newLine()]))
                   }
                 >
                   ×

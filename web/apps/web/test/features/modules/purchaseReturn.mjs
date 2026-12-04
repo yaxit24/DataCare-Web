@@ -376,6 +376,10 @@ export const purchaseReturn = {
       async (ctx) => {
         const { page } = await ctx.session();
         await openReturn(page);
+        // The tax default arrives with the screen's entry helps (GET /purchase-returns/entry-helps), a moment after the
+        // form shows; the first module case on a cold CI stack read it before it landed. Wait for the default to settle.
+        for (let i = 0; i < 50 && (await field(page, 'Tax %').inputValue()) !== '3'; i++)
+          await page.waitForTimeout(100);
         const tax = await field(page, 'Tax %').inputValue();
         const item = await cell(page, 0, 1).inputValue();
         assert.deepEqual([tax, item], ['3', '']);

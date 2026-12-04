@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { oldMetalTodayRates } from '@datacare/core';
 import { get, post, ApiError } from '../lib/api';
 import { openDocument } from '../lib/openDocument';
@@ -38,6 +38,23 @@ export function SaleResidualPanel({
     });
   const setUpi = (i: number, patch: Partial<UpiRow>) =>
     emit({ ...value, upiRows: value.upiRows.map((r, j) => (j === i ? { ...r, ...patch } : r)) });
+  // U121, TR_SALE.cs:7029-7034: leaving the AcCode cell fills the account name from AC_MAST.
+  const latest = useRef(value);
+  latest.current = value;
+  const fillUpiName = async (i: number) => {
+    const code = latest.current.upiRows[i]?.acCode.trim() ?? '';
+    if (!code) return;
+    const rows = await get<Array<{ code: unknown; name: unknown }>>(
+      `/lookup/accounts?q=${encodeURIComponent(code)}&limit=20`,
+    ).catch(() => []);
+    const hit = rows.find((r) => String(r.code ?? '').toUpperCase() === code);
+    const now = latest.current;
+    if (!hit || now.upiRows[i]?.acCode.trim() !== code) return;
+    emit({
+      ...now,
+      upiRows: now.upiRows.map((r, j) => (j === i ? { ...r, acName: String(hit.name ?? '') } : r)),
+    });
+  };
   const setCredit = (i: number, patch: Partial<CreditNoteRow>) =>
     emit({
       ...value,
@@ -69,6 +86,7 @@ export function SaleResidualPanel({
     v: string,
     set: (x: string) => void,
     onKeyDown?: (e: React.KeyboardEvent) => void,
+    onBlur?: () => void,
   ) => (
     <td>
       <input
@@ -76,6 +94,7 @@ export function SaleResidualPanel({
         value={v}
         onChange={(e) => set(e.target.value)}
         onKeyDown={onKeyDown}
+        onBlur={onBlur}
       />
     </td>
   );
@@ -117,6 +136,7 @@ export function SaleResidualPanel({
                 r.acCode,
                 (x) => setUpi(i, { acCode: x.toUpperCase() }),
                 upiKey(i, 1),
+                () => void fillUpiName(i),
               )}
               {cell(
                 `UPI Name line ${i + 1}`,

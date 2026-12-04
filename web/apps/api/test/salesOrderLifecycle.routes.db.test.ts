@@ -201,7 +201,7 @@ db('ordinary Sales Order configured HTTP lifecycle', () => {
       expect(response.json()).toMatchObject({
         fiscalOpeningDate: '2024-04-01',
         fiscalClosingDate: '2025-03-31',
-        priorYearConfirmationSupported: false,
+        priorYearConfirmationSupported: true,
         labourIncludesGhat: false,
         labourRateDecimals: 2,
       });
@@ -293,11 +293,15 @@ db('ordinary Sales Order configured HTTP lifecycle', () => {
     }
     expect(await snapshot()).toEqual(original);
   });
-  it('separates the unavailable desktop prior-year exception from invalid after-close dates', async () => {
+  it('asks the desktop last-year question before an earlier date, saves after the Yes, refuses after-close dates', async () => {
     const original = await snapshot();
     const before = await request('POST', path(), { ...draft(), vchDate: '2024-03-31' });
     expect(before.statusCode, before.body).toBe(422);
-    expect(before.json().code).toBe('prior-year-confirmation-unavailable');
+    // G07 / Q14: TR_SALE_ORD.cs:9017-9025 asks this Yes/No; nothing is written until the Yes.
+    expect(before.json().code).toBe('prior-year-confirmation');
+    expect(before.json().message).toBe(
+      'This Voucher Save In Last Year...So Amt or Fine Ledger effect Is Not Disply In Curent Year Ledger Report You Want Save This... ?',
+    );
     const after = await request('POST', path(), { ...draft(), vchDate: '2025-04-01' });
     expect(after.statusCode, after.body).toBe(400);
     // X01: TR_SALE_ORD.cs:9011-9013 refuses a date after the closing date with this text.
@@ -387,5 +391,29 @@ db('ordinary Sales Order configured HTTP lifecycle', () => {
         .statusCode,
     ).toBe(403);
     expect(await snapshot()).toEqual(before);
+  });
+  it('G07: saves an earlier-year order after the Yes to the last-year question (Q14), past the lock date', async () => {
+    // TR_SALE_ORD.cs:9017-9028: the Yes sets the flag and the lock-date refusal is skipped (`&& !flag`); an in-year
+    // date on or before the lock is still refused.
+    await sql(`UPDATE "CO_SET" SET "LOCK_DATE"='2024-06-30' WHERE tenant_id=$1`);
+    const locked = await request('POST', path(), {
+      ...draft('Locked order'),
+      vchDate: '2024-06-15',
+    });
+    expect(locked.statusCode, locked.body).toBe(400);
+    expect(locked.json().error).toBe('PeriodLockValidationError');
+    const confirmed = await request('POST', path(), {
+      ...draft('Last-year order'),
+      vchDate: '2024-03-31',
+      priorYearConfirmed: true,
+    });
+    expect(confirmed.statusCode, confirmed.body).toBe(201);
+    const [saved] = await owner.$queryRawUnsafe<Array<{ d: string }>>(
+      `SELECT "VCH_DATE"::date::text d FROM "SL_ORD_DATA" WHERE tenant_id=$1 AND "VCH_NO"=$2`,
+      tenantId,
+      String(confirmed.json().vchNo).padStart(5, '0'),
+    );
+    expect(saved?.d).toBe('2024-03-31');
+    await sql(`UPDATE "CO_SET" SET "LOCK_DATE"=NULL WHERE tenant_id=$1`);
   });
 });
