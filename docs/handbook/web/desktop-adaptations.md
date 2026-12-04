@@ -1194,15 +1194,19 @@ for the same content in a web layout. What the web does and where it differs:
 - **Master prints (G30).** Party, Address, Employee, Tax and Group open UT_REPORT with `AcMast`, `PartyMast`,
   `EmpMast`, `TaxMast` and `GroupMast` and their record selection (`MS_ACCT.cs:6688-6702`, `MS_ADD_MAST.cs:3675-3689`,
   `MS_EMP.cs:1585-1599`, `MS_TAX.cs:1958-1972`, `MS_GROUP.cs:1810-1824`; `UT_REPORT.cs:254-255`). The five `.rpt`
-  layouts are not in the repository (K01). The web lists the selected rows on the screen as before; **Print now**
-  opens a server-built document (`GET /masters/<master>/print?format=html`, or `format=pdf`) with the company name,
-  the report's name, the rows in the master's code order with the fields the form shows, and the row count. A closer
-  copy of the Crystal layout needs the `.rpt` files (K01).
+  layouts are not in the repository (K01). `UT_REPORT` applies the record selection the form leaves behind
+  (`DC_Main.RptFormula`); the web prints every row of the session company (the Address master also by location), the
+  rows the Print list shows. **Print now** opens a server-built document (`GET /masters/<master>/print?format=html`,
+  or `format=pdf`) with the company name, the report's name, the rows in the master's code order and the row count.
+  **The columns and their captions are the web's own**, taken from the fields each master form shows; they are not
+  the Crystal text, and no desktop print was compared with them. G30 therefore stays open in the plan until K01
+  supplies the `.rpt` files.
 - **Wh Sales print file and copies (G14).** `PrintVchSet` (`TR_WH_SALE.cs:11929-11990`) fills the print-file list from
   `PRINT_MAST` and Set makes the default (`:17401-17410`); the web does both (`GET /wholesale-sales/print-files`,
   `POST …/default`), including the desktop's last fallback (`WhSalesBill`, or `RateCutItmBill` on a RATE CUT book).
-  The only web template is WhSalesBill; another file name prints with it and the response says so
-  (`X-Print-Template: wh-sales-bill; file=<name>; default`), as the Sales print choice does. Print opens the Print
+  The only web template is WhSalesBill; another file name prints with it. The response says so
+  (`X-Print-Template: wh-sales-bill; file=<name>; default`), as the Sales print choice does, and the print bar shows
+  "No web layout for <file>: the WhSalesBill layout prints." while such a file is chosen. Print opens the Print
   Menu (Original, Duplicate ticked when `CO_SET.DUP_PRINT` is Y, Triplicate). The desktop sends one print job per
   ticked copy (`:13822-13838`); a browser window can open only once per click, so the web prints the ticked copies
   as one document, each copy on its own sheet with its ORIGINAL / DUPLICATE / TRIPLICATE caption. The HUID and item
@@ -1211,24 +1215,43 @@ for the same content in a web layout. What the web does and where it differs:
   positions, sizes and font sizes of its Detail section, one label per section on the file's A4 margins
   (`extraction_output/rpt_xml/<file>.xml`; `tagLabelLayouts.ts`), with each object's suppress condition. Crystal's
   twips print as points (20 twips = 1 pt). The barcode is drawn as a Code 39 SVG filling the `{@TagNo}` box instead
-  of the "Free 3 of 9 Extended" font. Acceptance on a physical label printer waits for K03.
-- **Sale bill settlement and balances (G106).** The SalesBillHzGST layout is not in the repository; its formulas are
-  (`web/apps/api/report-specs/SalesBillHzGst.spec.json`). The web bill prints, below the totals, each non-zero tender of `SL_DATA`
-  (order advance, old gold, old silver, scheme, cash per `@Cashamt`, card, UPI, cheque with `@DrownBank`), the total
-  received (`@TotalRecAmt`), kasar and the balance due, then the party's opening and closing balance with Cr/Dr as
-  TR_SALE passes them (`OpAmt`/`ClAmt`, `TR_SALE.cs:16503-16507`, `DC_Main.MsAcBal`). The web always prints these
-  lines; on the desktop a layout file decides which of them it places.
+  of the "Free 3 of 9 Extended" font. BarPrint13's `Text1` is a literal holding the shop name of the client the file was
+  made for (`BarPrint13.xml:380`, "SUVARN LAXMI JEW"); the web serves every company, so that slot prints the company's own
+  name (`CO_MAST.CO_NAME`), like the shop-name field of the other three files. Acceptance on a physical label printer
+  waits for K03.
+- **Sale bill settlement and balances (G106).** The web sale bill is SalesBillA4Gst, the file TR_SALE prints for a T book
+  (`web/apps/api/report-specs/SalesBillA4Gst.spec.json`, `extraction_output/rpt_xml/SalesBillA4Gst.xml`). Below the totals
+  it has the footer sections Section25-34, each hidden when its own `SL_DATA` column is 0: Cash `@Cashamt`
+  (`if AC_CODE = '00045' then TOT_AMT - ADV_AMT - OLD_GL_AMT - OLD_SL_AMT - KASAR_AMT else CASH_AMT`), Card, Chq with
+  `@DrownBank`, Advance, Gold, Silver, Scheme, Cash Paid and Kasar; "Ref By :" with "Bill Outstanding :" has no condition
+  and prints at 0.00. The file has no Total Received row and no UPI row (`@TotalRecAmt` is a formula no object uses), so
+  neither prints and a UPI tender is not shown on the bill, as on the desktop. "Ledger Opening Bal :" and "Ledger Closing
+  Bal :" (`OpAmt` / `ClAmt`, the party's Sum(CR_AMT - DR_AMT) before and after the voucher, `TR_SALE.cs:16503-16507`,
+  `DC_Main.MsAcBal`, Cr when above 0, else Dr) are in the page header beside the invoice number and date, and are not
+  printed for the counter party 00045. The web places them in the header table; the desktop places them at the top
+  right. The sale print of book 099 (`SalesQuotation`, `TR_SALE.cs:16489-16490`) has the same tender sections and the
+  same Section34 (`SalesQuotation.xml`), so it prints the same footer. The HUID print (`RtlHuidPrint`) is a plain list
+  of HUIDs on the desktop; the web prints the bill with its HUID lines under the same footer and no balances
+  (`TR_SALE.cs:16503-16507` passes none for it).
 - **Voucher prints from Mac QA K5 (B132-B136).** The sale bill, Purchase Return (non-T book), Cash/Bank and Contra
   prints follow the field lists and formulas of SalesBillA4Gst, PrRtnBill, CashBankBill and ContraBill
-  (`web/apps/api/report-specs/`). The web differences: the sale bill also prints a UPI line, which the layout has no
-  section for; the PrRtnBill `@AcGstNo` formula names no field and prints `Gst No : ` alone, as the desktop does;
-  Cash/Bank prints every receipt of a multi-line voucher with row 1's party balances, because TR_CASH passes one
-  OpAmt / ClAmt (`TR_CASH.cs:3099-3101`).
+  (`web/apps/api/report-specs/`). The sale bill prints each line's `SL_IDTL` rows under it (`ITEM_MAST_IDTL.IT_NAME`,
+  Pcs, Gr Wt., Rate and Amount under their columns, as Section5 does); its totals add the lines only. Notes: the
+  PrRtnBill `@AcGstNo` formula names no field and prints `Gst No : ` alone, as the desktop does; Cash/Bank prints every
+  receipt of a multi-line voucher with row 1's party balances, because TR_CASH passes one OpAmt / ClAmt
+  (`TR_CASH.cs:3099-3101`), and "Chq No :" only for a receipt with a cheque number (`{CASH_DATA.CHQ_NO} = ''`
+  suppresses it); the group header, with Vch Date and Vch No, repeats per receipt on the desktop, the web prints the
+  company block once.
 - **Sales Return print (G10).** TR_SALE_RTN prints SalesRtnA4Gst on a T book and SalesRtnA4 on any other
   (`TR_SALE_RTN.cs:15198-15205`). The desktop first stages the sold and received lines into the shared table
   RATE_CUT_ISU_REC (`:15192-15196`); the web reads SL_DETL and SL_DETL_RTN directly and stages nothing. SalesRtnA4's
   "Cr Gold" and "Dr Gold" captions have no field placed under them, so the web prints the Paid Amt and Received Amt
-  columns only.
+  columns only. SalesRtnA4Gst's "Ledger Opening Bal :" and "Ledger Closing Bal :" are suppressed by
+  `{SL_DATA.AC_CODE} = '00045' OR {@OsPrint} = 'N'` and `@OsPrint` is the constant `'N'` that no desktop form sets, so a
+  credit note never shows them (TR_SALE_RTN passes OpAmt / ClAmt, `:13613-13621`, and the web does not print them
+  either); it has the caption "Date Of Invoice :" with no field beside it, which the web prints empty. Its HSN summary
+  is a web addition (the layout has none): each group takes its share of `SL_DATA.DISC_AMT`, the return's own discount
+  (`TR_SALE_RTN.cs:12631` stores 0 for a desktop return), so the column adds up to the value taxed.
 
 ## Approval Isu and Approval Rtn helps (WP-V3)
 
