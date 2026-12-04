@@ -1314,7 +1314,13 @@ export const cashBankReport = {
           await ctx.shot(page, 'cash-bank-zoom-1366x768');
           return {
             observation: `receipt ${vchNo} of 5,000 for ${PARTIES.local.code} is a row of the cash account; the closing balance equals the ledger sum; a double click opens ${zoomed.pathname}${zoomed.search}: ${JSON.stringify(opened)}`,
-            expected: { vchNo, party: PARTIES.local.name, drAmt: '5,000.00', closing: net, ...opened },
+            expected: {
+              vchNo,
+              party: PARTIES.local.name,
+              drAmt: '5,000.00',
+              closing: net,
+              ...opened,
+            },
           };
         }),
     ),

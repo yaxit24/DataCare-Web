@@ -2429,5 +2429,35 @@ export const salesOrder = {
         }
       },
     ),
+
+    C(
+      'zoom.ledger-opens-sales-order',
+      'T07',
+      'mutation',
+      "RP_LEDR.cs:10667 SALES ORDER -> TR_SALE_ORD: the address a Ledger / Cash Bank row zooms to (?vchNo=&coBook=) opens the saved order in its book and puts the cursor in the order number's own form",
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const vchNo = await createOrder(ctx, page, { lines: [LINE_W] });
+        await page.goto(`/txn/sales-order?vchNo=${vchNo}&coBook=${BOOK}`);
+        await page.getByText(`Editing order #${vchNo}`, { exact: true }).waitFor();
+        const [h] = await header(ctx, vchNo);
+        assert.equal(Number(h.tot), EXPECT_W.total);
+        assert.equal(
+          await page.getByLabel('Item code 1', { exact: true }).inputValue(),
+          LINE_W.item,
+        );
+        return {
+          observation: `/txn/sales-order?vchNo=${vchNo}&coBook=${BOOK} loaded order ${vchNo} (total ${h.tot})`,
+          expected: EXPECT_W,
+          database: { header: h },
+          downstream: { total: h.tot },
+        };
+      },
+      {
+        expected: EXPECT_W,
+        observe: async (ctx) => ({ orders: await latest(ctx) }),
+      },
+    ),
   ],
 };

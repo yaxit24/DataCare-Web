@@ -983,6 +983,25 @@ function lifecycleCases() {
       },
     ),
     C(
+      'zoom.address-opens-sale',
+      'T05',
+      'read-only',
+      'RP_LEDR.cs:10674-10682 (and RP_CASH_BANK.cs:3697-4132) SALES -> TR_SALE_HM when MsSalesWithHmTax = Y: the zoom address ?vchNo=&coBook= opens the saved bill in its book',
+      async (ctx) => {
+        assert.ok(vchNo, 'create.footprint ran');
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await page.goto(`/txn/hallmark-sale?vchNo=${vchNo}&coBook=${BOOK}`);
+        await page.getByText(`Editing #${vchNo}`).waitFor({ timeout: 15_000 });
+        const [row] = [await header(ctx, vchNo)];
+        assert.equal(await money(page, 'hallmark-total'), row.tot);
+        return {
+          observation: `/txn/hallmark-sale?vchNo=${vchNo}&coBook=${BOOK} opened bill ${vchNo}, total ${row.tot}`,
+          expected: `bill ${vchNo} loaded, total ${row.tot}`,
+        };
+      },
+    ),
+    C(
       'field.bank-name-route',
       'T02',
       'mutation',
