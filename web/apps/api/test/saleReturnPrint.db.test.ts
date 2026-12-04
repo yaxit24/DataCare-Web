@@ -52,7 +52,7 @@ const LINE_R = {
   labourRate: 237.5,
 };
 
-databaseDescribe('Sales Return credit note of a discounted return (writer to print)', () => {
+databaseDescribe('Sales Return credit note of a taxed return (writer to print)', () => {
   let owner: PrismaClient;
   let runtime: PrismaClient;
   const sql = (q: string, ...p: unknown[]) => owner.$executeRawUnsafe(q, ...p);
