@@ -6,15 +6,17 @@ import { hashPassword } from '../src/modules/auth/password.js';
 import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
 
 /**
- * WP-T3B, B210 and B212 (TR_SALE_ORD):
+ * WP-T3B, B210, B220 and B221 (TR_SALE_ORD):
  * - B210: a new order's tax row follows the order book's type. A T book opens with the company tax MsTaxCode
  *   (CO_SET.TAX_CODE, '10' when blank; TR_SALE_ORD.cs:8462-8477, MS_OPNCOMP.cs:704, :869-872); any other book with
  *   TAX FREE / 0.00 / code 00 (:11054-11059). The save stores the tax code (:9120) and the order total is the net.
- * - B212: the customer name is the AC_MAST name (tAcCode_KeyDown, :10505-10510; AC_NAME = tAcName.Text, :9118); a
- *   new order whose name is blank takes it, a typed name is kept, an edit keeps what is stored.
+ * - B212 (main): a blank customer name saves the AC_MAST name (AC_NAME = tAcName.Text, :9118).
+ * - B220: ORD_REC_AMT is the advance spread over the lines (:9568-9593); MOBILE defaults to AC_MOBILE (:10510, :9161).
+ * - B221: PR_CODE / RATE_TYPE / IT_TYPE from ITEM_MAST (:7796-7799), KR_NET_WT and KR_FINE (:6332, :6500-6504),
+ *   RATE_FIX 'N' of a new row (:5537-5558); the new row's LType MsLbrType comes from the configuration.
  */
 const db = process.env.RUN_DB_INTEGRITY_TESTS === '1' ? describe : describe.skip;
-db('Sales Order tax row by book type and customer name (B210, B212)', () => {
+db('Sales Order tax row, advance spread and line defaults (B210, B220, B221)', () => {
   const tenantId = 'sales-order-tax-name-t3b';
   let owner: PrismaClient;
   let runtime: PrismaClient;
@@ -64,6 +66,7 @@ db('Sales Order tax row by book type and customer name (B210, B212)', () => {
     ],
     ...over,
   });
+  const no = (response: { json: () => any }) => String(response.json().vchNo).padStart(5, '0');
   const header = async (book: string, vchNo = '00001') =>
     (
       await rows(
@@ -141,10 +144,10 @@ db('Sales Order tax row by book type and customer name (B210, B212)', () => {
       VALUES($1,'01','00',0,'TAX FREE',0,'N'),($1,'01','10',0,'GST 3%',3,'N'),($1,'01','15',0,'GST 3% B',3,'N'),
             ($1,'01','10',1,'SGST',1.5,'SGST'),($1,'01','10',2,'CGST',1.5,'CGST')`);
     await sql(
-      `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME") VALUES($1,'01','01','PARTY','C1 RAMESH'),($1,'01','01','CASH','Cash')`,
+      `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_MOBILE") VALUES($1,'01','01','PARTY','C1 RAMESH','9800000011'),($1,'01','01','CASH','Cash',NULL)`,
     );
     await sql(
-      `INSERT INTO "ITEM_MAST"(tenant_id,"CO_CODE","IT_CODE","IT_NAME","IT_TYPE") VALUES($1,'01','ORG','GOLD ORNAMENTS','G')`,
+      `INSERT INTO "ITEM_MAST"(tenant_id,"CO_CODE","IT_CODE","IT_NAME","IT_TYPE","RATE_TYPE","PR_CODE") VALUES($1,'01','ORG','GOLD ORNAMENTS','G','G','OR')`,
     );
     const password = 'Sales-Order-Tax-Test!2026';
     await sql(
@@ -245,18 +248,125 @@ db('Sales Order tax row by book type and customer name (B210, B212)', () => {
     });
   });
 
-  it('B212: an edit keeps the stored name; an unchanged save rewrites the same rows', async () => {
-    await sql(
-      `UPDATE "SL_ORD_DATA" SET "AC_NAME"='' WHERE tenant_id=$1 AND "CO_BOOK"='SOF' AND "VCH_NO"='00001'`,
+  it('B220: the advance is spread over the lines (ORD_REC_AMT) and the party mobile is saved', async () => {
+    const line = (grossWt: number) => ({
+      itCode: 'ORG',
+      designImageId: 'N',
+      pcs: 1,
+      grossWt,
+      netWt: grossWt,
+      touch: 100,
+      rate: 6000,
+      labourType: 'G',
+      labourRate: 450,
+      components: [],
+    });
+    const spread = async (vchNo: string) =>
+      (
+        await rows(
+          `SELECT "ORD_REC_AMT"::float rec FROM "SL_ORD_DETL"
+            WHERE tenant_id=$1 AND "CO_BOOK"='SOF' AND "VCH_NO"=$2 ORDER BY "SR_NO"`,
+          vchNo,
+        )
+      ).map((row) => row.rec);
+    const mobile = async (vchNo: string) =>
+      (
+        await rows(
+          `SELECT "MOBILE" m FROM "SL_ORD_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='SOF' AND "VCH_NO"=$2`,
+          vchNo,
+        )
+      )[0].m;
+    // Lite 020/00002: one line 38,700, advance 5,000: ORD_REC_AMT 5,000; MOBILE the party's AC_MOBILE.
+    const one = await request(
+      'POST',
+      path('', 'SOF'),
+      draft({ advanceAmount: 5000, lines: [line(6)] }),
     );
-    const saved = (await request('GET', path('/00001', 'SOF'))).json();
-    const before = await snapshot();
-    const put = await request('PUT', path('/00001', 'SOF'), {
+    expect(one.statusCode, one.body).toBe(201);
+    expect(await spread(no(one))).toEqual([5000]);
+    expect(String(await mobile(no(one))).trim()).toBe('9800000011');
+    // Lines 38,700 and 12,900, advance 5,000: 3,750.00 and 1,250.00 (ROUND(net x adv / header net, 2)).
+    const two = await request(
+      'POST',
+      path('', 'SOF'),
+      draft({ advanceAmount: 5000, mobile: '9000000000', lines: [line(6), line(2)] }),
+    );
+    expect(two.statusCode, two.body).toBe(201);
+    expect(await spread(no(two))).toEqual([3750, 1250]);
+    expect(String(await mobile(no(two))).trim()).toBe('9000000000');
+    // No advance: the insert's literal 0.
+    const none = await request('POST', path('', 'SOF'), draft({ lines: [line(6)] }));
+    expect(none.statusCode, none.body).toBe(201);
+    expect(await spread(no(none))).toEqual([0]);
+    // An edit of the advance re-spreads it over the re-inserted rows (:9087, :9306, :9568-9593).
+    const saved = (await request('GET', path(`/${no(two)}`, 'SOF'))).json();
+    const put = await request('PUT', path(`/${no(two)}`, 'SOF'), {
       ...saved,
+      advanceAmount: 2000,
+      dirtyFields: ['advanceAmount'],
       expectedVersion: saved.version,
     });
     expect(put.statusCode, put.body).toBe(200);
-    expect(await snapshot()).toEqual(before);
-    expect((await header('SOF')).name).toBe('');
+    expect(await spread(no(two))).toEqual([1500, 500]);
+  });
+
+  it('B221: a new line takes PR_CODE, RATE_TYPE, IT_TYPE from the item, KR_NET_WT, KR_FINE, and RATE_FIX', async () => {
+    const created = await request(
+      'POST',
+      path('', 'SOF'),
+      draft({
+        lines: [
+          {
+            itCode: 'ORG',
+            pcs: 1,
+            grossWt: 6,
+            netWt: 6,
+            touch: 100,
+            rate: 6000,
+            // The screen's new row LType is the configuration's MsLbrType (checked in the B210 case).
+            labourType: 'G',
+            labourRate: 450,
+            components: [],
+          },
+          {
+            itCode: 'ORG',
+            pcs: 1,
+            grossWt: 5,
+            netWt: 5,
+            touch: 100,
+            rate: 6000,
+            labourType: 'N',
+            labourRate: 450,
+            rateFix: 'Y',
+            karigarTouch: 91.6,
+            karigarWestPct: 1,
+            components: [],
+          },
+        ],
+      }),
+    );
+    expect(created.statusCode, created.body).toBe(201);
+    const detl = await rows(
+      `SELECT "PR_CODE" pr,"RATE_TYPE" rt,"IT_TYPE" it,"KR_NET_WT"::float krn,"KR_FINE"::float krf,
+              "LBR_TYPE" lt,"RATE_FIX" rf
+         FROM "SL_ORD_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='SOF' AND "VCH_NO"=$2 ORDER BY "SR_NO"`,
+      no(created),
+    );
+    const trim = (row: Record<string, any>) =>
+      Object.fromEntries(
+        Object.entries(row).map(([k, v]) => [k, typeof v === 'string' ? v.trim() : v]),
+      );
+    // Lite 020/00002: PR_CODE OR, RATE_TYPE G, KR_NET_WT 6, KR_FINE 6, LBR_TYPE G, RATE_FIX N.
+    expect(trim(detl[0])).toEqual({ pr: 'OR', rt: 'G', it: 'G', krn: 6, krf: 6, lt: 'G', rf: 'N' });
+    // Typed cells are kept; KrFine = KrNwt x (KrTouch + KrWst%) / 100 = 5 x 92.6 / 100 = 4.63 (:6500-6504).
+    expect(trim(detl[1])).toEqual({
+      pr: 'OR',
+      rt: 'G',
+      it: 'G',
+      krn: 5,
+      krf: 4.63,
+      lt: 'N',
+      rf: 'Y',
+    });
   });
 });

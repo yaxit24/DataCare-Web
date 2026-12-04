@@ -18,6 +18,17 @@ import { selectSessionContext } from '../src/modules/auth/sessionContextSelectio
 import type { SessionCommandIdentity } from '../src/modules/auth/sessionContextCommand.js';
 import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
 
+/** B220: ORD_REC_AMT is the advance spread over the lines on every save (TR_SALE_ORD.cs:9568-9593, TR_TOUR_ORD.cs:7618-7645). */
+const respread = (lines: Array<Record<string, any>>, headerNet: unknown, advance: number) =>
+  lines.map((line) => ({
+    ...line,
+    ORD_REC_AMT: String(
+      Number(line.NET_AMT) && Number(headerNet)
+        ? Math.round(((Number(line.NET_AMT) * advance) / Number(headerNet)) * 100) / 100
+        : 0,
+    ),
+  }));
+
 const db = process.env.RUN_DB_INTEGRITY_TESTS === '1' ? describe : describe.skip;
 const tenantId = 'next-order-command',
   foreignTenant = 'next-order-foreign';
@@ -463,8 +474,9 @@ db('remaining five order session commands on isolated PostgreSQL', () => {
     }
     await editTourOrderInSession(runtime, { identity, input: body, voucherNo: 1 });
     await assertFinance('tour', 40);
+    const [tourHeader] = await raw('SL_ORD_DATA', 'N14');
     expect((await raw('SL_ORD_DETL', 'N14')).map(({ row_id: _id, ...row }) => row)).toEqual(
-      beforeParents,
+      respread(beforeParents, tourHeader!.NET_AMT, 40),
     );
     expect((await raw('SL_ORD_IDTL', 'N14')).map(({ row_id: _id, ...row }) => row)).toEqual(
       beforeChildren,
