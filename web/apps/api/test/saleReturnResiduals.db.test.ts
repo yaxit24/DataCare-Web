@@ -63,7 +63,8 @@ const TAGGED = {
   touch: 100,
   rate: 100,
 };
-const LOOSE = { itCode: 'LOOSE', pcs: 1, grossWt: 1, netWt: 1, touch: 90, rate: 100 };
+/** The bill's loose line, returned as it is: 'N' (a blank tag would make a new tag, B214). */
+const LOOSE = { itCode: 'LOOSE', tagNo: 'N', pcs: 1, grossWt: 1, netWt: 1, touch: 90, rate: 100 };
 const WRITE_TABLES = [
   'SL_DATA',
   'SL_DETL_RTN',

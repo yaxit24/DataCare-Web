@@ -21,28 +21,104 @@ const num = (value: unknown): number => (value == null ? 0 : Number(value));
 const optionalNum = (value: unknown): number | undefined =>
   value == null ? undefined : Number(value);
 
+/**
+ * A stored line's labour as the input that saved it: LBR_PRC, else the LBR_TYPE basis with LBR_RATE, else LBR_AMT. N
+ * and P read back as per_gram and per_piece, the received grid's Making/g; G and K, which the legacy vocabulary cannot
+ * say, read back as the desktop code with the rate (saleReturnLabour.ts), so an unchanged save keeps LBR_TYPE and
+ * LBR_RATE instead of turning them into a fixed amount with no rate.
+ */
+function savedLabour(row: Record<string, unknown>): Partial<SaleLineInput> {
+  const labourPct = num(row.LBR_PRC);
+  const labourRate = num(row.LBR_RATE);
+  const mode = legacyLabourModeFor(row.LBR_TYPE);
+  const code = text(row.LBR_TYPE).toUpperCase();
+  return labourPct !== 0
+    ? { labourType: 'percentage' as const, labourPct }
+    : mode && labourRate !== 0
+      ? { labourType: mode, labourRate }
+      : (code === 'G' || code === 'K') && labourRate !== 0
+        ? { labourType: code as SaleLineInput['labourType'], labourRate }
+        : num(row.LBR_AMT) !== 0
+          ? { labourType: 'fixed' as const, labourFixed: num(row.LBR_AMT) }
+          : {};
+}
+
+/**
+ * An item given's labour as the top grid holds it (LType, LbrRate, LbrAmt, columns 19-21): the stored code, rate and
+ * amount, so a reopened line saved unchanged keeps a typed amount whose rate was derived from it (TR_SALE_RTN.cs:
+ * 7104-7144, 450 on 4 g is 112). A percentage line keeps its LBR_PRC.
+ */
+function savedIssuedLabour(row: Record<string, unknown>): Partial<SaleLineInput> {
+  const code = text(row.LBR_TYPE).toUpperCase();
+  if (num(row.LBR_PRC) !== 0 || !['G', 'N', 'K', 'P'].includes(code)) return savedLabour(row);
+  if (num(row.LBR_RATE) === 0 && num(row.LBR_AMT) === 0) return {};
+  return {
+    labourType: code as SaleLineInput['labourType'],
+    labourRate: num(row.LBR_RATE),
+    labourFixed: num(row.LBR_AMT),
+  };
+}
+
+/**
+ * G202: an item given on the voucher (SL_DETL, ENTRY_TYPE 'C') read back as the input that saved it, so a reopened
+ * exchange saved unchanged rewrites the same rows. A loose item ('N') comes back with a blank tag; the stored amount,
+ * fine and karigar columns come back as given values (the desktop reloads the grid, DISPLAY_DATA).
+ */
+export function savedIssuedLine(
+  row: Record<string, unknown>,
+): SaleLineInput & Record<string, unknown> {
+  const tagNo = text(row.TAG_NO);
+  return {
+    srNo: num(row.SR_NO),
+    oldSrNo: num(row.OLD_SRNO),
+    vchSrno: num(row.VCH_SRNO),
+    itCode: text(row.IT_CODE),
+    tagNo: tagNo === 'N' ? '' : tagNo,
+    remark: optionalText(row.ITM_REMARK),
+    pcs: num(row.ITM_PCS),
+    grossWt: num(row.ITM_GWT),
+    otherWt: num(row.ITM_OTH_WT),
+    netWt: num(row.ITM_NWT),
+    ghtWt: num(row.ITM_GHT_WT),
+    ghtPct: optionalNum(row.ITM_GHT_PRC),
+    touch: num(row.ITM_TOUCH),
+    westPct: num(row.ITM_WEST_PRC),
+    fineWt: num(row.ITM_FINE),
+    rate: num(row.ITM_RATE),
+    metalAmount: num(row.ITM_AMT),
+    ...savedIssuedLabour(row),
+    otherAmount: num(row.OTH_AMT),
+    mrp: num(row.ITM_MRP),
+    designNo: optionalText(row.DESIGN_NO),
+    itmSize: optionalText(row.ITM_SIZE),
+    tblCode: optionalText(row.TBL_CODE),
+    huid: optionalText(row.HM_ID),
+    rateType: optionalText(row.RATE_TYPE),
+    itType: optionalText(row.IT_TYPE),
+    prCode: optionalText(row.PR_CODE),
+    tagCost: num(row.TAG_COST),
+    karigarNetWt: num(row.KR_NET_WT),
+    karigarTouch: num(row.KR_TOUCH),
+    karigarWestPct: num(row.KR_WEST_PRC),
+    karigarFine: num(row.KR_FINE),
+    karigarName: optionalText(row.KR_NAME),
+    designImageId: optionalText(row.DESIGN_IMG_ID),
+  };
+}
+
 export function savedReturnLine(
   row: Record<string, unknown>,
 ): SaleLineInput & Record<string, unknown> {
   const rate = num(row.ITM_RATE);
-  const labourPct = num(row.LBR_PRC);
-  const labourRate = num(row.LBR_RATE);
-  const mode = legacyLabourModeFor(row.LBR_TYPE);
-  const labour =
-    labourPct !== 0
-      ? { labourType: 'percentage' as const, labourPct }
-      : mode && labourRate !== 0
-        ? { labourType: mode, labourRate }
-        : num(row.LBR_AMT) !== 0
-          ? { labourType: 'fixed' as const, labourFixed: num(row.LBR_AMT) }
-          : {};
+  const labour = savedLabour(row);
   const tagNo = text(row.TAG_NO);
   return {
     srNo: num(row.SR_NO),
     vchSrno: num(row.VCH_SRNO),
     netAmount: num(row.NET_AMT),
     itCode: text(row.IT_CODE),
-    tagNo: tagNo === 'N' ? '' : tagNo,
+    // B214: a blank tag on a save means "make a new tag", so a loose line comes back as the desktop's 'N'.
+    tagNo: tagNo || 'N',
     pcs: num(row.ITM_PCS),
     grossWt: num(row.ITM_GWT),
     netWt: num(row.ITM_NWT),
@@ -59,6 +135,7 @@ export function savedReturnLine(
     otherAmount: num(row.OTH_AMT),
     designNo: optionalText(row.DESIGN_NO),
     itmSize: optionalText(row.ITM_SIZE),
+    style: optionalText(row.ITM_STYLE),
     tblCode: optionalText(row.TBL_CODE),
     oldSrNo: num(row.OLD_SRNO),
     tagLabourPct: num(row.TAG_LBR_PRC),
@@ -71,6 +148,8 @@ export function savedReturnLine(
     dataTransfer: optionalText(row.DATA_TRFR),
     karigarName: optionalText(row.KR_NAME),
     tagCost: num(row.TAG_COST),
+    // B222: a reopened row keeps its stored Tax% cell (TR_SALE_RTN.cs:10415).
+    taxPct: num(row.TAX_PRC),
     margin: num(row.ITM_MARGIN),
     prCode: optionalText(row.PR_CODE),
     tagSrNo: num(row.TAG_SRNO),
@@ -110,7 +189,8 @@ export function savedReturnHeader(h: Record<string, unknown>): Record<string, un
     discountAmount: num(h.DISC_AMT),
     taxCode: optionalText(h.TAX_CODE),
     taxRatePct: num(h.TAX_PRC),
-    interState: num(h.IGST_TAX) !== 0,
+    // The party's GST type, which the save checks: an untaxed interstate return (a Received exchange) has no IGST.
+    interState: text(h.AC_GST_TYPE).toUpperCase() === 'I' || num(h.IGST_TAX) !== 0,
     cashAmt: amounts.cash,
     chequeAmt: amounts.cheque,
     cardAmt: amounts.card,

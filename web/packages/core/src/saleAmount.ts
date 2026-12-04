@@ -138,6 +138,28 @@ export function saleReturnAmountBasis(
   };
 }
 
+/**
+ * The quantity of an item handed out on a Sales Return, the voucher's top grid (CommPassTotal, TR_SALE_RTN.cs:6799-6825):
+ * `(MsSlAmtType = 'G' ? GrWt : NetWt) + GhtWt` for every company type, so an F company prices it on net + ghat, not on
+ * fine, and G adds the ghat to the gross. RATE_TYPE 'P' prices by pieces, '1' per 10 g and 'K' per kg, as on the
+ * received grid. G202.
+ */
+export function saleReturnIssuedAmountBasis(
+  line: SaleAmountLine,
+  companyType: unknown,
+  rateType?: unknown,
+): SaleAmountBasis {
+  const itemRateType = String(rateType ?? '')
+    .trim()
+    .toUpperCase();
+  if (itemRateType === 'P') return { quantity: D(line.pcs).toNumber(), rateDivisor: 1 };
+  const weight = saleRateWithCode(companyType) === 'G' ? D(line.grossWt) : D(line.netWt);
+  return {
+    quantity: weight.plus(line.ghtWt ?? 0).toNumber(),
+    rateDivisor: itemRateType === '1' ? 10 : itemRateType === 'K' ? 1000 : 1,
+  };
+}
+
 /** Item amount = quantity x (rate / divisor), at the web's metal-amount precision. */
 export function saleItemAmount(
   basis: SaleAmountBasis,

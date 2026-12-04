@@ -225,6 +225,7 @@ export * from './saleReturnEffectContext.js';
 export * from './saleReturnOtherAmountReplay.js';
 export * from './saleReturnSaveGuards.js';
 export * from './saleReturnFinancialEffects.js';
+export * from './saleReturnTotals.js';
 export {
   calculateEBillLine,
   calculateEBillTotals,
@@ -249,6 +250,7 @@ export {
   effectiveSaleRateWith,
   saleAmountBasis,
   saleReturnAmountBasis,
+  saleReturnIssuedAmountBasis,
   saleItemAmount,
   saleItemAmountWhole,
   saleItemAmountRounded,
