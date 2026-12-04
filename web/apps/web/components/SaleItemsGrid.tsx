@@ -232,6 +232,9 @@ export function SaleItemsGrid<T extends SaleGridLine>({
     const first = walk[0] as number;
     let tries = 0;
     const retry = () => {
+      // The operator moved on before the new row mounted: a deliberate move wins over the pending append focus.
+      const active = document.activeElement;
+      if (active && active !== target && active !== document.body) return;
       const el = control(root, plan.row, first);
       if (el) focusControl(el);
       else if (tries++ < 10) window.requestAnimationFrame(retry);
