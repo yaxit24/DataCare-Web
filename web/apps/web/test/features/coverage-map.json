@@ -305,7 +305,12 @@
     "tagOpening": {
       "covers": [
         "web/apps/web/app/(app)/txn/tag-opening/page.tsx",
+        "web/apps/web/app/(app)/txn/tag-opening/TagRowCells.tsx",
+        "web/apps/web/app/(app)/txn/tag-opening/tagOpeningColumns.ts",
+        "web/apps/web/app/(app)/txn/tag-opening/tagOpeningGrid.ts",
+        "web/apps/web/app/(app)/txn/tag-opening/useStoneHandOff.ts",
         "web/apps/api/src/modules/stock/stockVoucherLifecycle.ts",
+        "web/apps/api/src/modules/stock/tagOpeningLinks.ts",
         "web/packages/core/src/tagKarigar.ts"
       ]
     },
