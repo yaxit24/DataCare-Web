@@ -948,6 +948,17 @@ export async function exerciseTagCancelTransfer(page, { checkpoint, owner, tenan
   assert.equal(await live('JTAG003', 910000003), false);
   assert.equal(await live('JTAG001', 910000001), false);
   await sourceUnchanged('by the transfer');
+  // U229: a save clears the form (TR_TAG_CAN.cs:5296-5306); reopen the voucher through the F1 help to read it back.
+  {
+    const box = page.getByLabel('Vch No', { exact: true });
+    await box.focus();
+    await box.press('F1');
+    await page.getByRole('dialog', { name: 'Voucher help' }).waitFor();
+    await page.locator('[data-testid="tag-transfer-voucher-list"] tr[data-code="00001"]').waitFor();
+    await page.keyboard.type('00001');
+    await page.keyboard.press('Enter');
+    await text(page, 'tag-transfer-status', 'Loaded voucher 00001');
+  }
   await page.getByRole('button', { name: 'Update', exact: true }).waitFor();
   await value(page, 'Fine line 1', '7.511');
   await value(page, 'TrfrItm line 2', 'JOG');
