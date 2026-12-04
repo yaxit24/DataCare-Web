@@ -389,7 +389,14 @@ export async function createSaleReturn(
     ]);
     // G202: a tag handed out must be in stock now, and goes out with this voucher.
     const issuedTags = await issuedTagsTx(tx, input.scope, issued);
-    const withMaster = (line: SaleLineInput, tag?: Record<string, unknown>): SaleLineInput => {
+    const withMaster = (
+      line: SaleLineInput,
+      tag?: Record<string, unknown>,
+      grid: 'received' | 'issued' = 'issued',
+    ): SaleLineInput => {
+      // A line taken from the bill keeps the sold line's types and product as they are, blank included: the import
+      // copies them (tIsuNo_KeyDown, TR_SALE_RTN.cs:16626-16632) and only choosing an item reads the master (:4172-4177).
+      if (grid === 'received' && num(line.oldSrNo) > 0) return line;
       const item = items.get(str(line.itCode));
       const pick = (given: unknown, ...others: unknown[]) =>
         [given, ...others].map(str).find((value) => value !== '') || undefined;
@@ -402,7 +409,9 @@ export async function createSaleReturn(
       };
     };
     const itemNameOf = (itCode: unknown) => items.get(str(itCode))?.name ?? '';
-    const computed = lines.map((line) => price(withMaster(line), 'received'));
+    const computed = lines.map((line) =>
+      price(withMaster(line, undefined, 'received'), 'received'),
+    );
     const given = issued.map((line, index) =>
       price(withMaster(line, issuedTags.get(index)), 'issued'),
     );

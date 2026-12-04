@@ -1271,6 +1271,16 @@ databaseDescribe('WP-T2G Sales Return: book tax, new tags, exchange (writer)', (
       ]);
     });
 
+    it("a line from the bill keeps the sold line's blank product and types; only a typed item reads the master (:16626-16632, :4172-4177)", async () => {
+      // The sold line had no PR_CODE, RATE_TYPE or IT_TYPE; the item master has OR / G / G. The import copies the sold
+      // columns as they are, so the returned row stays blank where the bill was.
+      const fromBill: SaleLineInput = { ...LOOSE_X, oldSrNo: 1, prCode: '', rateType: '' };
+      const saved = await createSaleReturn(runtime, input(), [fromBill]);
+      expect(await returnedRow(voucher(saved.vchNo))).toEqual([
+        expect.objectContaining({ pr: '', rt: '', it: '', tt: '' }),
+      ]);
+    });
+
     it('the LType of a line prices its labour: G on gross, a typed amount kept with its rate, both kept by an unchanged edit', async () => {
       // A returned line LType G at 450 on 2.5 g gross: round(2.5 x 450) = 1,125 (:4975-4993). An item given LType G
       // whose amount 450 was typed on 4 g: the rate given back is 112.5, kept as typed (:7104-7144).
