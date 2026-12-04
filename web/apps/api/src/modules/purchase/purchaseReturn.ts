@@ -81,6 +81,8 @@ export interface PurchaseReturnInput {
   empCode?: string;
   /** Narration tVchDesc → PR_DATA.VCH_DESC (TR_KR_ISU.cs:5113). */
   vchDesc?: string;
+  /** tMobile → PR_DATA.MOBILE (TR_KR_ISU.cs:5089); blank takes the supplier's AC_MAST.AC_MOBILE (B230). */
+  mobile?: string;
 }
 
 type VoucherKey = {
@@ -158,6 +160,19 @@ export function buildPurchaseReturnLedger(p: {
   return lines;
 }
 
+/** The supplier's AC_MAST.AC_MOBILE, as the party pick fills tMobile (TR_KR_ISU.cs:5089). */
+async function supplierMobileTx(tx: any, scope: VoucherScope, acCode: string): Promise<string> {
+  const rows: Array<{ m: unknown }> = await tx.$queryRawUnsafe(
+    `SELECT "AC_MOBILE" m FROM "AC_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "AC_CODE"=$3
+      ORDER BY ("LC_CODE"::text=$4) DESC, row_id LIMIT 1`,
+    scope.tenantId,
+    scope.coCode,
+    acCode,
+    scope.lcCode,
+  );
+  return text(rows[0]?.m).slice(0, 21);
+}
+
 export interface PurchaseReturnResult {
   vchNo: number;
   totals: BillTotals;
@@ -173,8 +188,26 @@ async function resolvePurchaseReturnTags(
   const tagged = lines.map((line, index) => ({ line, index })).filter(({ line }) => line.tagNo);
   const resolved = new Map<number, Awaited<ReturnType<typeof issueTagTx>>>();
   if (!tagged.length) return resolved;
-  if (input.origVchNo == null)
-    throw new PurchaseValidationError('original purchase voucher is required for a tagged return');
+  if (input.origVchNo == null) {
+    // B218: TR_KR_ISU takes a tag from stock with no original purchase (Purc Bill is an optional help); the tag pick
+    // reads the live BAR_DETL row (TR_KR_ISU.cs:3318-3400) and the save moves it out (Purc_Rtn_Stk).
+    const seenLive = new Set<string>();
+    for (const { line, index } of tagged) {
+      const tagNo = String(line.tagNo);
+      const identity = await issueTagTx(tx, {
+        CO_CODE: input.scope.coCode,
+        LC_CODE: input.scope.lcCode,
+        TAG_NO: tagNo,
+        VCH_SRNO: line.vchSrno != null && Number(line.vchSrno) ? Number(line.vchSrno) : undefined,
+        IT_CODE: line.itCode,
+      });
+      const key = `${tagNo}|${identity.VCH_SRNO}`;
+      if (seenLive.has(key)) throw new PurchaseValidationError(`duplicate returned tag: ${tagNo}`);
+      seenLive.add(key);
+      resolved.set(index, identity);
+    }
+    return resolved;
+  }
   const originalBook = String(input.origBook ?? 'PUR').trim();
   const originalYear = String(input.origYear ?? input.scope.coYear ?? '').trim();
   const originalNo = formatVoucherNo(input.origVchNo);
@@ -373,7 +406,7 @@ export async function writePurchaseReturnTx(
 
   const itCodes = [...new Set(lines.map((line) => String(line.itCode).trim()))];
   const rows: any[] = await tx.$queryRawUnsafe(
-    `SELECT i."IT_CODE" ic,i."IT_NAME" iname,i."IT_TYPE" itype,
+    `SELECT i."IT_CODE" ic,i."IT_NAME" iname,i."IT_TYPE" itype,i."RATE_TYPE" rtype,
               i."OTH_DETL_POSTING" oth,g."PURC_AC" pac FROM "ITEM_MAST" i
        LEFT JOIN "GROUP_MAST" g ON g.tenant_id=i.tenant_id
         AND g."CO_CODE"=i."CO_CODE" AND g."GR_CODE"=i."GR_CODE"
@@ -385,6 +418,7 @@ export async function writePurchaseReturnTx(
   const purcAcByItem: Record<string, string> = {};
   const itemNameByItem: Record<string, string> = {};
   const itemTypeByItem: Record<string, string> = {};
+  const rateTypeByItem: Record<string, string> = {};
   const otherDetailItems = new Set<string>();
   for (const row of rows) {
     const item = String(row.ic ?? '').trim();
@@ -393,6 +427,7 @@ export async function writePurchaseReturnTx(
     if (item) {
       itemNameByItem[item] = String(row.iname ?? '').trim();
       itemTypeByItem[item] = String(row.itype ?? '').trim();
+      rateTypeByItem[item] = String(row.rtype ?? '').trim();
       if (
         String(row.oth ?? '')
           .trim()
@@ -455,7 +490,8 @@ export async function writePurchaseReturnTx(
     VCH_DATE: vchDate,
     VCH_TYPE: bookPolicy.vchType,
     INOUT_TYPE: 'O',
-    ENTRY_TYPE: 'R',
+    // B230: TR_KR_ISU writes ENTRY_TYPE 'P' on every return line (:5160).
+    ENTRY_TYPE: 'P',
     BOOK_NAME: bookPolicy.bookName,
     AC_CODE: input.acCode,
     SR_NO: index + 1,
@@ -489,9 +525,24 @@ export async function writePurchaseReturnTx(
     // and already on the screen — it simply had nowhere to go, which made those grid cells silently
     // discard what the operator typed.
     OLD_SRNO: index + 1,
-    IT_DESC: text(line.in.itDesc).slice(0, 50) || null,
-    IT_TYPE: text(line.in.metal).slice(0, 1) || null,
-    TBL_CODE: text(line.in.tblCode).slice(0, 3) || null,
+    // B230: the item pick fills ItName (col 3), IT_TYPE (col 33) and RATE_TYPE (col 34) from ITEM_MAST
+    // (TR_KR_ISU.cs:3539, :3625-3626); the save copies them (:5187, :5209-5210).
+    // A reopened line sends its stored cells back (even blank), which the desktop keeps (DISPLAY_DATA); only a new
+    // line without them takes the item's.
+    IT_DESC:
+      (line.in.itDesc != null
+        ? text(line.in.itDesc)
+        : itemNameByItem[text(line.in.itCode)] || ''
+      ).slice(0, 50) || null,
+    IT_TYPE:
+      (line.in.metal != null
+        ? text(line.in.metal)
+        : itemTypeByItem[text(line.in.itCode)] || ''
+      ).slice(0, 1) || null,
+    // B218: the tag pick fills the counter from BAR_DETL.TBL_CODE (TR_KR_ISU.cs:3408); the save copies it (:5174).
+    TBL_CODE:
+      (text(line.in.tblCode) || text((issued.get(index) as any)?.stock?.TBL_CODE)).slice(0, 3) ||
+      null,
     DESIGN_NO: text(line.in.designNo) || null,
     LOT_NO: text(line.in.lotNo) || null,
     ITM_LOT: text(line.in.itmLot) || null,
@@ -518,7 +569,11 @@ export async function writePurchaseReturnTx(
     FINE_CUT_GWT: num(line.in.fineCutGrossWt),
     FINE_CUT_NWT: num(line.in.fineCutNetWt),
     FINE_CUT_FINE: num(line.in.fineCutFine),
-    RATE_TYPE: text(line.in.rateType).slice(0, 1) || null,
+    RATE_TYPE:
+      (line.in.rateType != null
+        ? text(line.in.rateType)
+        : rateTypeByItem[text(line.in.itCode)] || ''
+      ).slice(0, 1) || null,
     URD_RATE_TYPE: text(line.in.urdRateType).slice(0, 1) || null,
     PR_CODE: text(line.in.prCode).slice(0, 2) || null,
     TOT_AMT: line.calc.net,
@@ -548,6 +603,8 @@ export async function writePurchaseReturnTx(
     HD_VCH_NO: hdVchNo,
     VCH_TIME: voucherTime,
     EMP_CODE: text(input.empCode).slice(0, 3) || null, // tEmpCode :5112
+    // B230: tMobile (TR_KR_ISU.cs:5089), filled from the supplier when it is picked.
+    MOBILE: text(input.mobile) || (await supplierMobileTx(tx, input.scope, input.acCode)) || null,
     VCH_DESC: text(input.vchDesc) || null, // tVchDesc :5113
   };
   const ledger = buildPurchaseReturnLedger({
@@ -613,7 +670,12 @@ export async function writePurchaseReturnTx(
       : [];
   const mainStock = computed.map((line, index) => ({
     ...key,
-    SR_NO: index + 1,
+    // B230, Purc_Rtn_Stk (Ac_Stock.cs:331): SR_NO 1, ISR_NO the line's SR_NO, KR_NWT/KR_TOUCH/KR_FINE = the line's.
+    SR_NO: 1,
+    ISR_NO: index + 1,
+    KR_NWT: num(line.in.netWt),
+    KR_TOUCH: num(line.in.touch),
+    KR_FINE: line.calc.fine,
     VCH_DATE: vchDate,
     VCH_TYPE: bookPolicy.vchType,
     BOOK_NAME: bookPolicy.bookName,
@@ -624,7 +686,7 @@ export async function writePurchaseReturnTx(
     TR_TYPE: 'O',
     ITM_SIGN: '-',
     ITM_QTY: 1,
-    ITM_PCS: num(line.in.pcs) || 1,
+    ITM_PCS: num(line.in.pcs),
     ITM_GWT: num(line.in.grossWt),
     ITM_NWT: num(line.in.netWt),
     ITM_TOUCH: num(line.in.touch),
@@ -635,6 +697,23 @@ export async function writePurchaseReturnTx(
     LBR_AMT: line.calc.labour,
     OTH_AMT: num(line.in.otherAmount),
     NET_AMT: line.calc.net,
+    // The rest of Purc_Rtn_Stk's row, copied from the PR_DETL line (Ac_Stock.cs:331): the counter, the stock date,
+    // labour rate, wastage, design, size and ghat %, with the desktop's literal blanks and zeros.
+    STK_DATE: vchDate.toISOString().slice(0, 10),
+    TBL_CODE: detl[index]?.TBL_CODE ?? null,
+    LBR_RATE: num(detl[index]?.LBR_RATE),
+    KR_WEST: num(line.in.westPct),
+    ITM_MRP: 0,
+    KR_LBR_AMT: 0,
+    KR_OTH_AMT: 0,
+    KR_COST: 0,
+    EMP_CODE: '',
+    DESIGN_NO: detl[index]?.DESIGN_NO ?? null,
+    ITM_SIZE: text((line.in as any).itmSize).slice(0, 20),
+    ITM_DESC: '',
+    GHT_PRC: num(line.in.ghtPct),
+    ITM_LOT: '',
+    ITM_DISC: '0',
   }));
 
   const dmRows = computed.flatMap((line, index) => {
@@ -802,5 +881,6 @@ export function purchaseReturnInputFromBody(
     kasarAc: textOf(b.kasarAc),
     empCode: textOf(b.empCode),
     vchDesc: textOf(b.vchDesc),
+    mobile: textOf(b.mobile),
   };
 }

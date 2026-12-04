@@ -38,9 +38,17 @@ export function buildPurchaseLedger(p: {
   tcsAc?: string;
   /** Non-A books with PURC_WITH_LBR='N': labour/other to slot 4 (Ac_Ledr.cs:419-421). */
   labourLeg?: { ac: string; amount: number };
+  /**
+   * B207: the bill discount (PR_DATA.DISC_AMT) against the book's slot-5 account. Purc_Ledr credits the party
+   * TOT_AMT + DISC_AMT (key 01, Ac_Ledr.cs:377) and posts the discount as its own pair: party Dr (27) and slot 5 Cr
+   * (28) (Ac_Ledr.cs:462-464). Callers then pass `totals.taxable` before the discount (the expense legs debit
+   * NET_AMT, :410-421).
+   */
+  discount?: { ac: string; amount: number };
 }): LedgerLine[] {
   const base = { ...p.key, VCH_TYPE: p.vchType ?? 'PURC' };
   const lines: LedgerLine[] = [];
+  const discount = p.discount && round2(p.discount.amount) !== 0 ? p.discount : undefined;
   if (p.totals.total + (p.tcs ?? 0) !== 0)
     lines.push({
       ...base,
@@ -48,7 +56,7 @@ export function buildPurchaseLedger(p: {
       legType: PURC_LEG.party,
       LD_CODE: p.controlAc ?? p.purchaseAc,
       DR_AMT: 0,
-      CR_AMT: round2(p.totals.total + (p.tcs ?? 0)),
+      CR_AMT: round2(p.totals.total + (p.tcs ?? 0) + (discount?.amount ?? 0)),
       SIGN: 'C',
     });
   const expense =
@@ -117,6 +125,26 @@ export function buildPurchaseLedger(p: {
       CR_AMT: Math.abs(p.totals.roundOff),
       SIGN: 'C',
     });
+  if (discount) {
+    lines.push({
+      ...base,
+      legType: PURC_LEG.discountParty,
+      AC_CODE: p.acCode,
+      LD_CODE: discount.ac,
+      DR_AMT: round2(discount.amount),
+      CR_AMT: 0,
+      SIGN: 'D',
+    });
+    lines.push({
+      ...base,
+      legType: PURC_LEG.discount,
+      AC_CODE: discount.ac,
+      LD_CODE: p.acCode,
+      DR_AMT: 0,
+      CR_AMT: round2(discount.amount),
+      SIGN: 'C',
+    });
+  }
   return lines;
 }
 
@@ -247,6 +275,9 @@ export const PURC_LEG = {
   kasar: 19,
   /** The typed round-off PR_DATA.ROF_AMT on slot 3 (Ac_Ledr.cs:460); nothing posts the bill total's own rounding. */
   roundOff: 26,
+  /** B207: bill discount, party Dr (Ac_Ledr.cs:462) and slot 5 Cr (:464). The 2024-25 data has no such legs. */
+  discountParty: 27,
+  discount: 28,
 } as const;
 
 export interface PurchasePostingSettings {
@@ -272,6 +303,8 @@ export interface PurchasePostingSettings {
   roundBillTotal: (n: number) => number;
   roundTaxAmount: (n: number) => number;
   billTotalDecimals: number;
+  /** B207: the book's slot-5 discount account; defaults to the one the day book resolved. */
+  discountAc?: string;
   /** UPI is not persisted. Refresh only admits a zero unexplained settlement residual. */
   upiAmt?: number;
   /**
@@ -302,13 +335,22 @@ export function purchasePostInput(
   const acCode = text(h.AC_CODE);
   const supplierName = text(h.AC_NAME);
   const taxable = s.roundBillTotal(num(h.NET_AMT) - num(h.DISC_AMT));
+  // B207: Purc_Ledr debits the purchase accounts with NET_AMT before the bill discount (Ac_Ledr.cs:410-421) and posts
+  // the discount as its own pair against the book's slot 5 (:462-464).
+  const discountAmt = round2(num(h.DISC_AMT));
+  const discountAc = s.discountAc ?? s.rojmelOptions.discountAccount ?? '';
+  if (discountAmt !== 0 && !discountAc)
+    throw new PurchaseValidationError('discount account is required (purchase book slot 5)');
+  const expenseBase = discountAmt ? round2(num(h.NET_AMT)) : taxable;
   const tcs = num(h.TCS_AMT);
   const tax = num(h.TAX_AMT);
   const rof = num(h.ROF_AMT);
   const gross = taxable + tax + tcs + rof;
   const billWithTcs = s.roundBillTotal(gross);
+  // With a discount the debits carry NET_AMT and the credits TOT + DISC, so the residue is measured on that pair.
+  const posted = discountAmt ? expenseBase - discountAmt + tax + tcs + rof : gross;
   const residue: DesktopRoundingResidue = {
-    amount: billWithTcs === 0 ? 0 : roundHalfEven(gross - billWithTcs, 3),
+    amount: billWithTcs === 0 ? 0 : roundHalfEven(posted - billWithTcs, 3),
     bound: 0.5 * 10 ** -s.billTotalDecimals,
   };
   // PR_DETL.NET_AMT includes commission; the writer's posting net does not. Use component totals,
@@ -325,10 +367,10 @@ export function purchasePostInput(
           net: splits[i]!.primary,
           ac: s.purcAcByItem[text(d.IT_CODE)] ?? s.purchaseAc,
         })),
-        round2(taxable - labourOther),
+        round2(expenseBase - labourOther),
         splits.reduce((n, d) => n + d.primary, 0),
       )
-    : [{ ac: s.controlAc, amount: round2(taxable - labourOther) }];
+    : [{ ac: s.controlAc, amount: round2(expenseBase - labourOther) }];
   const ledger = buildPurchaseLedger({
     key,
     acCode,
@@ -337,11 +379,12 @@ export function purchasePostInput(
     taxAc: s.taxAc,
     roundAc: s.roundAc,
     vchType: s.vchType,
-    totals: { total: billWithTcs - tcs, taxable, tax, roundOff: rof },
+    totals: { total: billWithTcs - tcs, taxable: expenseBase, tax, roundOff: rof },
     expenseLegs,
     tcs,
     tcsAc: s.tcsAc,
     labourLeg: labourOther ? { ac: s.labourAc!, amount: labourOther } : undefined,
+    discount: discountAmt ? { ac: discountAc, amount: discountAmt } : undefined,
   });
   const hmAmt = num(h.HM_AMT),
     hmTax = num(h.HM_TAX_AMT),
