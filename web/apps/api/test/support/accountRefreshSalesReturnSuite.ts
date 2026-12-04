@@ -10,7 +10,7 @@ import { assertIsolatedTestDatabase } from './isolatedDatabase.js';
 
 /**
  * Data Refresh > Account, Sales Return family (G45; SaleReturn_Ledr Ac_Ledr.cs:1321-1396, SaleReturn_RojMel
- * Ac_Rojmel.cs:584-616, Sales_Rtn_GST Ac_Tax.cs:179-204). Every voucher is saved through the normal writer
+ * Ac_Rojmel.cs:584-613, Sales_Rtn_GST Ac_Tax.cs:179-202; the items given of an exchange, G202). Every voucher is saved through the normal writer
  * (createSaleReturn); the check must find it clean, find damage, refuse to guess, and never apply: the family is
  * check-only until a real-year replay passes (D11).
  */
@@ -163,6 +163,29 @@ export function saleReturnRefreshSuite(tenant: string) {
         { scope: { ...scope, coBook: 'SRN' }, taxRatePct: 0, taxCode: undefined },
         undefined,
       ],
+      // B43: legs 12/13 and the day book's GST row, no register (Sales_Rtn_GST needs BOOK_TYPE T, Ac_Tax.cs:191-195).
+      ['taxed on a non-tax book', { scope: { ...scope, coBook: 'SRN' } }, undefined],
+      // B43: the IGST row of Sales_Rtn_GST (C.SR_NO 3, Ac_Tax.cs:195).
+      [
+        'taxed interstate',
+        { acCode: 'ICUST', acName: 'Interstate Customer', interState: true },
+        undefined,
+      ],
+      // G202: an exchange, legs 10/11 and the day book's '04' rows for the item given (Ac_Ledr.cs:1345-1348,
+      // Ac_Rojmel.cs:594); the Payment side when the return is worth more, else the Received side.
+      [
+        'exchange paid by the shop',
+        {
+          issuedLines: [{ itCode: 'S', pcs: 1, grossWt: 10, netWt: 10, rate: 80 }],
+          cashAmt: 1000,
+        },
+        undefined,
+      ],
+      [
+        'exchange paid by the customer',
+        { issuedLines: [{ itCode: 'G', pcs: 1, grossWt: 4, netWt: 4, rate: 6000 }], cashAmt: 5000 },
+        undefined,
+      ],
     ])('writer %s checks clean', async (_label, overrides, lines) => {
       await save(overrides as any, lines as any);
       const before = await snapshot();
@@ -215,9 +238,9 @@ export function saleReturnRefreshSuite(tenant: string) {
         'configuration drift',
       ],
       [
-        'tax on a book that is not a tax-invoice book',
+        'a GST register on a book that is not a tax-invoice book',
         `UPDATE "BOOK_DATA" SET "BOOK_TYPE"='' WHERE tenant_id=$1`,
-        'Sales_Rtn_GST requires BOOK_TYPE T',
+        'not a tax-invoice book',
       ],
       [
         'outstanding residual',
@@ -231,14 +254,15 @@ export function saleReturnRefreshSuite(tenant: string) {
       ['stored totals', `UPDATE "SL_DATA" SET "CGST_TAX"=99 WHERE tenant_id=$1`, 'stored totals'],
       ['rate unfixed', `UPDATE "SL_DATA" SET "RATE_UNFIX"='Y' WHERE tenant_id=$1`, 'RATE_UNFIX'],
       [
-        'exchange amounts on both sides',
+        'header amounts on both sides that the lines do not give',
         `UPDATE "SL_DATA" SET "NET_AMT"=coalesce(nullif("NET_AMT",0),1), "RTN_NET_AMT"=coalesce(nullif("RTN_NET_AMT",0),1) WHERE tenant_id=$1`,
-        'exchange sale',
+        'stored totals',
       ],
+      // The desktop return writes DISC_AMT 0 (TR_SALE_RTN.cs:12631); a discount is an older web return.
       [
-        'desktop leg keys (SaleReturn_Ledr 01+SR_NO)',
-        `UPDATE "AC_DATA" SET "LEDR_KEY"='0101'||"CO_YEAR"||"CO_BOOK"||"VCH_NO"||'01         1' WHERE tenant_id=$1 AND "CR_AMT">0 AND "AC_CODE"='CUST'`,
-        'not the web writer layout',
+        'an older web discount',
+        `UPDATE "SL_DATA" SET "DISC_AMT"=100 WHERE tenant_id=$1`,
+        'discounted return',
       ],
     ];
     it.each(mutations)('%s is unverified and not a repair target', async (_name, sql, reason) => {
@@ -251,23 +275,12 @@ export function saleReturnRefreshSuite(tenant: string) {
       expect((await previewRepair(runtime, OP, scope, 'test')).diffs).toEqual([]);
       expect(await snapshot()).toEqual(before);
     });
-    it.each([
-      ['discounted', { discountAmount: 100 }, 'discounted return'],
-      [
-        'taxed interstate',
-        { acCode: 'ICUST', acName: 'Interstate Customer', interState: true },
-        'interstate return',
-      ],
-    ])(
-      'a %s return is unverified: Sales_Rtn_GST is not what the writer posts (B43)',
-      async (_label, overrides, reason) => {
-        await save(overrides as any);
-        const v = await first();
-        expect(v.status).toBe('unverified');
-        expect(v.reason).toContain(reason);
-      },
-    );
-    it('a taxed return in book 099 is unverified (Ac_Tax.cs:183 excludes 099/199)', async () => {
+    it('the writer refuses a bill discount: the desktop return has none (TR_SALE_RTN.cs:12627-12631)', async () => {
+      await expect(save({ discountAmount: 100 })).rejects.toThrow(
+        'A sales return has no bill discount',
+      );
+    });
+    it('a taxed return in book 099 checks clean: the 099/199 exclusions are the UAE branch (Ac_Tax.cs:181-189)', async () => {
       await exec(
         `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","BOOK_SNAME","MAIN_BOOK","BOOK_INOUT","CUR_USE","BOOK_TBL_NAME","BOOK_TYPE")
          VALUES ($1,'01','01','099','Sales Return 099','099','SALES RETURNE','I','Y','SL_DATA','T')`,
@@ -279,14 +292,16 @@ export function saleReturnRefreshSuite(tenant: string) {
           ac,
         );
       await save({ scope: { ...scope, coBook: '099' } });
-      expect((await first()).reason).toContain('book 099/199');
+      const v = await first();
+      expect(v.reason ?? '').toBe('');
+      expect(v.status).toBe('match');
     });
     it('treats a NULL RATE_UNFIX as N, as SaleReturn_Ledr sets it first (Ac_Ledr.cs:1323)', async () => {
       await save();
       await exec(`UPDATE "SL_DATA" SET "RATE_UNFIX"=NULL WHERE tenant_id=$1`);
       expect((await first()).status).toBe('match');
     });
-    it('an exchange sale line (SL_DETL) on the return voucher is unverified', async () => {
+    it('an item-given line (SL_DETL) the stored header does not count is unverified', async () => {
       const vchNo = await save();
       await exec(
         `INSERT INTO "SL_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","VCH_DATE","AC_CODE","IT_CODE","NET_AMT")
@@ -295,7 +310,9 @@ export function saleReturnRefreshSuite(tenant: string) {
         vchNo,
         `${y}-06-10`,
       );
-      expect((await first()).reason).toContain('exchange sale lines');
+      const v = await first();
+      expect(v.status).toBe('unverified');
+      expect(v.reason).toContain('disagrees');
     });
     it('leaves sales in SALES books to the sales family', async () => {
       await exec(

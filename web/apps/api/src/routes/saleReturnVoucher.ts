@@ -9,6 +9,8 @@ import {
   type SaleReturnInput,
 } from '../modules/sales/salesReturn.js';
 import { requiredVersion } from '../modules/vouchers/version.js';
+import { saleReturnTaxesTx } from '../modules/sales/saleReturnTax.js';
+import { withTxBudget } from '../modules/shared/txBudget.js';
 
 /**
  * Sales Return, "New return" form (TR_SALE_RTN): create, Import from a sale, read, edit and delete one voucher.
@@ -46,6 +48,8 @@ export function registerSaleReturnVoucherRoutes(
     bankAc: b.bankAc,
     kasarAc: b.kasarAc,
     empCode: b.empCode,
+    // G202: the items handed out on the same voucher (the top grid, SL_DETL).
+    issuedLines: b.issuedLines,
     // N183 (G194): TR_SALE_RTN.cs:9966 stores MCo_User on a new voucher; on an edit this is the editor, and the
     // writer keeps the stored creator (TR_SALE_RTN.cs:10181).
     mainUser: mainUserOf(req),
@@ -77,6 +81,33 @@ export function registerSaleReturnVoucherRoutes(
       }),
     );
   });
+  // B211: the return's tax list and the code a new voucher opens with: GST code '10' on a tax-invoice book, none on
+  // any other (TR_SALE_RTN.cs:10017-10031). The Sales Invoice's `GET /sales/taxes` shape, so the screen shares its field.
+  app.get(
+    '/sales-returns/taxes',
+    {
+      ...(auth as any),
+      schema: {
+        querystring: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['coBook'],
+          properties: {
+            coBook: { type: 'string', minLength: 1, maxLength: 3 },
+            coYear: { type: 'string', pattern: '^[0-9]{4}-[0-9]{4}$' },
+            lcCode: { type: 'string', minLength: 1, maxLength: 2 },
+          },
+        },
+      },
+    },
+    async (req, reply) => {
+      if (!guard(req, reply, 'view')) return;
+      const scope = scopeOf(req);
+      return run(reply, 200, () =>
+        withTxBudget(prisma, scope.tenantId, 'read', (tx: any) => saleReturnTaxesTx(tx, scope)),
+      );
+    },
+  );
   app.get('/sales-returns/:vchNo', auth as any, async (req, reply) => {
     if (!guard(req, reply, 'view')) return;
     return run(reply, 200, () => getSaleReturn(prisma, scopeOf(req), (req.params as any).vchNo));

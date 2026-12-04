@@ -848,11 +848,13 @@ export const dataCases = [
         assert.deepEqual(
           inward.rows.map((r) => [r[M.party], r[M.tag], r[M.pcs], r[M.gwt], r[M.nwt], r[M.fine]]),
           [
-            [data.CUS.name, data.TAG.T1, '1', '12.500', '12.000', '11.040'],
+            // The return line takes the sold line's KR_FINE (TR_SALE_RTN.cs:16595; the tag's KrTouch 90), which
+            // SaleReturn_Stk copies to MAIN_STOCK (Ac_Stock.cs:247): 12 x 0.90 = 10.800.
+            [data.CUS.name, data.TAG.T1, '1', '12.500', '12.000', '10.800'],
             ['', 'N', '1', '5.250', '5.000', '4.580'],
           ],
         );
-        assert.deepEqual(inward.total.slice(2, 6), ['2', '17.750', '17.000', '15.620']);
+        assert.deepEqual(inward.total.slice(2, 6), ['2', '17.750', '17.000', '15.380']);
         await button(page, 'Back').click();
         const outward = await drill(page, A, 'outward-pcs');
         assert.deepEqual(
@@ -867,8 +869,8 @@ export const dataCases = [
         assert.deepEqual(outward.total.slice(2, 6), ['5', '37.800', '36.000', '33.056']);
         return {
           observation:
-            'inward M14, M16 total 2/17.750/17.000/15.620; outward M15, M17, M18, M19 total 5/37.800/36.000/33.056',
-          expected: { inwardFine: '15.620', outwardFine: '33.056' },
+            'inward M14, M16 total 2/17.750/17.000/15.380; outward M15, M17, M18, M19 total 5/37.800/36.000/33.056',
+          expected: { inwardFine: '15.380', outwardFine: '33.056' },
         };
       }),
   ),
@@ -884,14 +886,15 @@ export const dataCases = [
         await run(page);
         const m = await drill(page, A, 'closing-pcs');
         assert.equal(m.rows.length, 13);
-        assert.deepEqual(m.total.slice(2, 6), ['14', '144.800', '138.000', '126.024']);
+        // M14 (the return) carries the sold line's KR_FINE 10.800 (TR_SALE_RTN.cs:16595, Ac_Stock.cs:247).
+        assert.deepEqual(m.total.slice(2, 6), ['14', '144.800', '138.000', '125.784']);
         // The Total row equals the summary's Closing cell.
         await button(page, 'Back').click();
         assert.deepEqual(figs(await rowOf(page, A)).slice(10), ['14', '138.000']);
         return {
           observation:
-            '13 movements; signed total 14 / 144.800 / 138.000 / fine 126.024 = the Closing cell 14 / 138.000',
-          expected: { total: '14 / 144.800 / 138.000 / 126.024' },
+            '13 movements; signed total 14 / 144.800 / 138.000 / fine 125.784 = the Closing cell 14 / 138.000',
+          expected: { total: '14 / 144.800 / 138.000 / 125.784' },
         };
       }),
   ),
@@ -911,14 +914,15 @@ export const dataCases = [
           [
             ['+', '10.800'],
             ['-', '11.040'],
-            ['+', '11.040'],
+            // The return line takes the sold line's KR_FINE (TR_SALE_RTN.cs:16595; Ac_Stock.cs:247).
+            ['+', '10.800'],
           ],
         );
-        assert.deepEqual(m.total.slice(2, 6), ['1', '12.500', '12.000', '10.800']);
+        assert.deepEqual(m.total.slice(2, 6), ['1', '12.500', '12.000', '10.560']);
         return {
           observation:
-            'tag T1 closing movements M4 +10.800, M10 -11.040, M14 +11.040: fine total 10.800, 1 pcs, net 12.000',
-          expected: { fine: '10.800' },
+            'tag T1 closing movements M4 +10.800, M10 -11.040, M14 +10.800: fine total 10.560, 1 pcs, net 12.000',
+          expected: { fine: '10.560' },
         };
       }),
   ),

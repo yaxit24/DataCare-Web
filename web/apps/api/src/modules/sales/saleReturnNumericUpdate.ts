@@ -11,6 +11,7 @@ import {
 } from '@datacare/core';
 import {
   readSavedSaleReturnIncomingTx,
+  SAVED_RETURN_FORM_EDIT_REASON,
   SavedSaleReturnError,
   type SavedSaleReturnScope,
   type SavedSaleReturnRaw,
@@ -299,11 +300,7 @@ async function runNumericUpdate(
       'This numeric profile requires exactly one saved incoming row.',
     );
   if (observed.tables.SL_DETL.length || observed.tables.SL_IDTL.length)
-    throw new SavedSaleReturnError(
-      422,
-      'unsupported-state',
-      'An outgoing exchange leg is outside this numeric profile.',
-    );
+    throw new SavedSaleReturnError(422, 'unsupported-state', SAVED_RETURN_FORM_EDIT_REASON);
   if (observed.tables.DM_DATA.length)
     throw new SavedSaleReturnError(
       422,

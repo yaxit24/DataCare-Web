@@ -106,7 +106,13 @@ export async function sellTag(page, tag, { rate = '6000', party = PARTIES.local.
   const tagCell = page.locator('[data-grid-row="0"][data-grid-column="1"] input').first();
   await tagCell.fill(tag);
   await tagCell.locator('xpath=..').getByText(tag, { exact: true }).first().waitFor();
-  await tagCell.press('Enter');
+  // A picked tag fills its row from GET /sales/tag-scan (B35/B36, TR_SALE.cs:12487-12640); typing before the answer
+  // lands lets the scan overwrite the typed rate, so wait for it (and the render after it).
+  await Promise.all([
+    page.waitForResponse((r) => isApi(r, 'GET', (p) => p === '/api/sales/tag-scan')),
+    tagCell.press('Enter'),
+  ]);
+  await page.waitForTimeout(200);
   await page.locator('[data-grid-row="0"][data-grid-column="2"] input').first().fill('1');
   await page.locator('[data-grid-row="0"][data-grid-column="6"] input').first().fill(rate);
   const [sale] = await Promise.all([
