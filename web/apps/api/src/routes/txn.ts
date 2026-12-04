@@ -13,6 +13,7 @@ import {
 import { SessionCommandError } from '../modules/auth/sessionContextCommand.js';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { loadPrincipal, authorizeForm, FormForbiddenError } from '../modules/rbac/authorization.js';
+import { salesOrderLinkRoutes } from './salesOrderLinked.js';
 import { requireImageVersion, ImageVersionConflictError } from '../modules/images/imageState.js';
 import {
   getOrderImage,
@@ -1441,6 +1442,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
   // the Apr No import and POST /tour/:vchNo/bill (TR_SALE.cs:20008-20050).
   const purchaseInputOf = (req: FastifyRequest, b: Record<string, any>) => purchaseInput(req, b);
   registerSaleVoucherRoutes(app, { ...extraRouteHelpers, saleInput, purchaseInputOf, sess });
+  const orderLink = salesOrderLinkRoutes({ prisma, body, purchaseInputOf, sess }); // G06
   // G125 (Stage E): the retail Tax Invoice print (desktop SaleBillA4Gst.rpt). Every sale needs a
   // printable bill; builds the shared GST-bill HTML and renders it to PDF (or returns raw HTML).
   app.get('/sales/:vchNo/print', auth, async (req, reply) => {
@@ -1941,10 +1943,10 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
   );
   app.post('/sales-orders', auth, async (req, reply) => {
     if (!guard(req, reply, 'create')) return;
-    return run(reply, 201, () =>
+    return orderLink.run(run, reply, 201, () =>
       createSalesOrderInSession(prisma, {
         identity: orderCommandIdentity(req),
-        input: completeSalesOrderInput(req),
+        input: orderLink.input(req, completeSalesOrderInput(req)), // G06
       }),
     );
   });
@@ -1953,7 +1955,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
   );
   app.put('/sales-orders/:vchNo', auth, async (req, reply) => {
     if (!guard(req, reply, 'update')) return;
-    return run(reply, 200, () =>
+    return orderLink.run(run, reply, 200, () =>
       editSalesOrderInSession(prisma, {
         identity: {
           tenantId: sess(req).tenantId,
@@ -1966,7 +1968,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
           contextEpoch: sess(req).contextEpoch,
         },
         input: {
-          ...completeSalesOrderInput(req),
+          ...orderLink.input(req, completeSalesOrderInput(req)),
           expectedVersion: requireOrderVersion(body(req).expectedVersion),
         },
         voucherNo: (req.params as any).vchNo,
@@ -7350,7 +7352,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
   });
   app.get('/sales-orders/:vchNo', auth, async (req, reply) => {
     if (!guard(req, reply, 'view')) return;
-    return run(reply, 200, () => getSalesOrder(prisma, scopeOf(req), (req.params as any).vchNo));
+    return run(reply, 200, () => orderLink.get(req, scopeOf(req), (req.params as any).vchNo));
   });
   /**
    * The order-cancel / order-adjustment voucher is a SEPARATE family from the order itself (desktop

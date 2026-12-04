@@ -1077,6 +1077,15 @@ entry on a T book while the bill has a tax. The deliberate differences:
   KR_NET_WT = GrWt - the stone grid's KrConWt (`:6332`) and KR_FINE as `:6500-6504`. KrGht (column 34) is not a field
   the order saves or the web shows, so it counts as 0. A request's LType is never changed by the server (it prices
   the labour), so an API client that sends none keeps the net-weight basis.
+- **Sales Order linked URD purchase (G06).** On a T order book the Old Gold / Old Silver rows open the URD purchase
+  (043 / 044) as the Sales screen does, with the order as the purchase's SL_BILL_* key (`TR_SALE_ORD.cs:11158-11240`).
+  As for the sale, the web writes the purchase and the order in one transaction (the desktop saves the purchase
+  first), and the operator needs the Purchase right (403 naming it). The order stores the purchases' amount and net
+  weight as OLD_GL_AMT / OLD_GL, OLD_SL_AMT / OLD_SL and counts them in ADV_AMT; the in-bill old metal grid is not
+  offered on a T book. An edit that does not resend the purchase keeps it while its party and date still match the
+  order; deleting the order deletes its linked purchases (`:9708-9716`). An order with linked purchases is editable
+  (their amounts are rebuilt from the purchases), where old metal without grid rows otherwise blocks an edit. The
+  linked purchases are read in a second read transaction after the order (the sale reads both in one).
 - **Sales Order advance spread and mobile (B220).** Every save sets ORD_REC_AMT = ROUND(line NET_AMT x ADV_AMT /
   NET_AMT, 2) (`TR_SALE_ORD.cs:9568-9593`, Tour Order `TR_TOUR_ORD.cs:7618-7645`), so an edit of the advance re-spreads
   it, rounding half to even as `Math.Round` on the decimal columns does (0.625 -> 0.62). The party pick fills Mobile

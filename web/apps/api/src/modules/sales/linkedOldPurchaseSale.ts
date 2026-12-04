@@ -389,36 +389,52 @@ export async function getSaleWithLinkedPurchases(
   const voucherNo = formatVoucherNo(requestedVoucherNo);
   return withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => {
     const sale = await getSaleTx(tx, scope, voucherNo);
-    const found = await findLinkedPurchasesTx(
-      tx,
-      {
-        tenantId: scope.tenantId,
-        coCode: scope.coCode,
-        saleBillNo: voucherNo,
-        saleBillLc: scope.lcCode,
-        saleBillYear: String(scope.coYear ?? ''),
-        saleBillBook: String(scope.coBook ?? ''),
-      },
-      { lock: false },
-    );
-    const view = found.length ? await mayViewPurchase(tx) : false;
-    const linkedOldPurchases = [];
-    for (const ref of found) {
-      const metal = await metalOfBookTx(tx, scope, ref.coBook);
-      const scoped = { ...ref, tenantId: scope.tenantId, coCode: scope.coCode };
-      const { amount, netWt } = await summarizeTx(tx, scoped, metal, false, '');
-      const pscope = { ...scope, lcCode: ref.lcCode, coYear: ref.coYear, coBook: ref.coBook };
-      linkedOldPurchases.push({
-        metal,
-        coBook: ref.coBook,
-        vchNo: ref.vchNo,
-        amount,
-        netWt,
-        ...(view ? { purchase: await getPurchaseTx(tx, pscope, ref.vchNo) } : {}),
-      });
-    }
-    return { ...sale, linkedOldPurchases };
+    return {
+      ...sale,
+      linkedOldPurchases: await linkedPurchaseViewsTx(tx, scope, voucherNo, mayViewPurchase),
+    };
   });
+}
+
+/**
+ * The purchases linked to a voucher (a sale, or a Sales Order, G06) by its SL_BILL_* key: with the Purchase view right
+ * each comes in the purchase reopen view; without it, only the link key and the amounts the voucher uses.
+ */
+export async function linkedPurchaseViewsTx(
+  tx: any,
+  scope: VoucherScope,
+  voucherNo: string,
+  mayViewPurchase: (tx: any) => Promise<boolean>,
+): Promise<Array<Record<string, unknown>>> {
+  const found = await findLinkedPurchasesTx(
+    tx,
+    {
+      tenantId: scope.tenantId,
+      coCode: scope.coCode,
+      saleBillNo: voucherNo,
+      saleBillLc: scope.lcCode,
+      saleBillYear: String(scope.coYear ?? ''),
+      saleBillBook: String(scope.coBook ?? ''),
+    },
+    { lock: false },
+  );
+  const view = found.length ? await mayViewPurchase(tx) : false;
+  const linkedOldPurchases = [];
+  for (const ref of found) {
+    const metal = await metalOfBookTx(tx, scope, ref.coBook);
+    const scoped = { ...ref, tenantId: scope.tenantId, coCode: scope.coCode };
+    const { amount, netWt } = await summarizeTx(tx, scoped, metal, false, '');
+    const pscope = { ...scope, lcCode: ref.lcCode, coYear: ref.coYear, coBook: ref.coBook };
+    linkedOldPurchases.push({
+      metal,
+      coBook: ref.coBook,
+      vchNo: ref.vchNo,
+      amount,
+      netWt,
+      ...(view ? { purchase: await getPurchaseTx(tx, pscope, ref.vchNo) } : {}),
+    });
+  }
+  return linkedOldPurchases;
 }
 
 /** Whether the operator may view the Purchase form (USER_SET FRM_VIEW), for the GET above. */

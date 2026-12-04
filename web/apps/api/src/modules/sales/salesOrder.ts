@@ -37,6 +37,8 @@ import { orderEditDatesTx, assertOrderSaveTx, orderAcNameTx } from './salesOrder
 import * as rateCut from './salesOrderRateCutPosting.js';
 import { REPLAY_COLUMNS, REPLAY_NUMBERS, REPLAY_TEXT } from './salesOrderReplayColumns.js';
 import * as lineDefaults from './salesOrderLineDefaults.js';
+import * as linkedOrder from './salesOrderLinkedPurchase.js';
+import type { LinkedSaleHook } from './linkedOldMetal.js';
 import { orderStockWrites } from './salesOrderStock.js';
 import * as orderTags from './salesOrderTags.js';
 import { orderPostingRowsTx } from './salesOrderPostingRows.js';
@@ -102,6 +104,7 @@ export interface SalesOrderInput {
   upiAmount?: number; // MSG2_TOTAL[3,1] :9141, the total of upiRows on a Sales Order
   upiRows?: unknown; // G206: the MSG_UPI grid, [{ upiAc, upiType, upiId, amount }]
   oldMetalRows?: unknown; // G206: the MSG_OLD grid (salesOrderOldMetal.ts)
+  linkedHook?: LinkedSaleHook; // G06: the T book's linked URD purchases (salesOrderLinkedPurchase.ts)
   bankAc?: string; // MSG2_TOTAL[4,4] :9149
   chequeNo?: string; // MSG2_TOTAL[4,2] :9150
   bankName?: string; // tBankName.Text  :9151
@@ -789,7 +792,6 @@ function prepareSalesOrderCreate(input: SalesOrderInput, lifecycle?: OrderWriteC
   const tenantId = input.scope.tenantId;
   const salesOrderForm = (input.orderMainBook ?? 'SALES ORDER') === 'SALES ORDER';
   const tender = tenders.orderTenderOf(input, salesOrderForm);
-  const adv = tenders.orderAdvanceTotal(tender);
 
   const run = async (tx: any) => {
     const mode = requestedMode(input.orderMainBook);
@@ -923,6 +925,15 @@ function prepareSalesOrderCreate(input: SalesOrderInput, lifecycle?: OrderWriteC
     const hdVchNo = lifecycle?.hdVchNo ?? (await nextHiddenVoucherNoTx(tx, scoped));
     const mainUser = lifecycle?.mainUser ?? String(input.mainUser ?? '').trim();
     const key = keyOf(scoped, no, mode.defaultCoBook);
+    if (salesOrderForm)
+      // G06: the linked URD purchases under the order's key, into Old Gold / Silver and the advance
+      await linkedOrder.applyOrderLinkedPurchasesTx(
+        tx,
+        input.linkedHook,
+        tender,
+        formatVoucherNo(no),
+        !!lifecycle,
+      );
     const vchDate = voucherTimestamp(
       requestedDate,
       input.vchTime == null ? lifecycle?.persistedClock : orderClock(input.vchTime),
@@ -1348,7 +1359,7 @@ function prepareSalesOrderCreate(input: SalesOrderInput, lifecycle?: OrderWriteC
           timestamp,
         );
     }
-    return { vchNo: no, total: totals.total, advance: adv };
+    return { vchNo: no, total: totals.total, advance: tenders.orderAdvanceTotal(tender) };
   };
   return { tenantId, run };
 }
@@ -1397,7 +1408,10 @@ async function lockOrderMutationTx(tx: any, scope: CompleteOrderScope, voucherNo
 
 /** All rows that an edit/delete replaces, including evidence needed for stale-write detection. */
 async function orderStateTx(tx: any, scope: CompleteOrderScope, voucherNo: string) {
-  const state = {} as Record<(typeof ORDER_WRITE_TABLES)[number] | 'COMPANY_POLICY', any[]>;
+  const state = {} as Record<
+    (typeof ORDER_WRITE_TABLES)[number] | 'COMPANY_POLICY' | 'LINKED_PURCHASE',
+    any[]
+  >;
   for (const table of ORDER_WRITE_TABLES) {
     state[table] = await tx.$queryRawUnsafe(
       `SELECT r.*${table === 'SL_ORD_DATA' ? ',to_char("VCH_TIME",\'HH24:MI:SS.US\') AS "VCH_CLOCK"' : ''} FROM "${table}" r WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4 AND "CO_BOOK"=$5 AND "VCH_NO"=$6 ORDER BY to_jsonb(r)::text${table === 'SL_ORD_DATA' ? ' FOR SHARE' : ''}`,
@@ -1405,6 +1419,7 @@ async function orderStateTx(tx: any, scope: CompleteOrderScope, voucherNo: strin
     );
   }
   state.COMPANY_POLICY = [await orderLabourConfigurationTx(tx, scope)];
+  state.LINKED_PURCHASE = await linkedOrder.orderLinkedPurchaseRefsTx(tx, scope, voucherNo); // G06
   return state;
 }
 
@@ -1766,7 +1781,8 @@ export async function editSalesOrderInSession(
     throw new SaleValidationError('This session command edits Sales Orders only.');
   }
   // Detach the complete request (including Date objects) before any wait. Admission and work share this scope.
-  const input = structuredClone(request.input);
+  const { linkedHook, ...plain } = request.input; // a function: kept, not cloned
+  const input: SalesOrderInput = { ...structuredClone(plain), linkedHook };
   input.scope = Object.freeze({ ...input.scope });
   const prepared = prepareSalesOrderEdit(input, request.voucherNo);
   return withSessionContextCommand(
@@ -1927,6 +1943,8 @@ async function runSalesOrderCancelTx(
     scope.coBook,
   );
   if (books.length !== 1) throw new SaleValidationError('sales order book configuration not found');
+  if (salesOrderForm)
+    await linkedOrder.deleteOrderLinkedPurchasesTx(tx, scope, voucherNo, input.deleteUser); // G06
   if (salesOrderForm) await orderTags.releaseOrderTagsTx(tx, scope, voucherNo);
   await reverseVoucherTx(tx, tenantId, { tables: [...ORDER_WRITE_TABLES], key });
   await tx.$executeRawUnsafe(
@@ -1973,7 +1991,11 @@ function detachedOrderCommandInput<
 >(supplied: T, family: OrderMainBook) {
   if (supplied.orderMainBook !== undefined && supplied.orderMainBook !== family)
     throw new SaleValidationError('This session command belongs to the ' + family + ' form.');
-  const input = structuredClone(supplied);
+  const { linkedHook, ...plain } = supplied as T & { linkedHook?: LinkedSaleHook };
+  const input = Object.assign(
+    structuredClone(plain),
+    linkedHook ? { linkedHook } : {},
+  ) as unknown as T;
   const scope = Object.freeze({ ...input.scope });
   completeOrderScope(scope);
   input.scope = scope;

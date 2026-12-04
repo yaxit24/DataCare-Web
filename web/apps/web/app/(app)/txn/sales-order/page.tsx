@@ -34,6 +34,7 @@ import { SalesOrderUpiGrid } from '../../../../components/SalesOrderUpiGrid';
 import { SalesOrderOldMetalGrid } from '../../../../components/SalesOrderOldMetalGrid';
 import { oldMetalGridTotals, type OldMetalRow } from '../../../../lib/salesOrderOldMetal';
 import { OrderImagePanel } from '../../../../components/OrderImagePanel';
+import { useLinkedOldPurchase } from '../../../../components/LinkedOldPurchaseModal';
 import { SalesOrderTotals } from '../../../../components/SalesOrderTotals';
 import { SalesOrderDeliveryCell } from '../../../../components/SalesOrderDeliveryCell';
 import {
@@ -257,6 +258,26 @@ export default function SalesOrderPage() {
     taxTouched.current = true;
     set('taxRatePct', pct);
   };
+  /**
+   * G06: on a T order book the Old Gold / Old Silver rows open the linked URD purchase 043 / 044 (TR_SALE_ORD.cs
+   * :11158-11240), whose amount comes back into the order and its advance; the in-bill old metal grid is not used.
+   */
+  const taxInvoiceBook = !!orderTaxes?.taxInvoice;
+  const advanceRef = useRef<HTMLInputElement>(null);
+  const linked = useLinkedOldPurchase(
+    {
+      enabled: taxInvoiceBook,
+      acCode: f.acCode,
+      acName: f.acName,
+      vchDate: f.vchDate,
+      coBook,
+      vchNo: selected?.voucherNo ?? '',
+      interState: false,
+    },
+    advanceRef,
+  );
+  const linkedRef = useRef(linked);
+  linkedRef.current = linked;
   /** The settlement amounts of the order details that join the advance in Tot Adv Amt (:11368). */
   const otherAdvance = (() => {
     const metal = oldMetalRows.length ? oldMetalGridTotals(oldMetalRows) : null;
@@ -265,9 +286,11 @@ export default function SalesOrderPage() {
       amount('chequeAmount') +
         amount('cardAmount') +
         (upiRows.length ? upiTotal(upiRows) : amount('upiAmount')) +
-        (metal
-          ? metal.goldAmount + metal.silverAmount
-          : amount('oldGoldAmount') + amount('oldSilverAmount')) +
+        (taxInvoiceBook
+          ? linked.amount
+          : metal
+            ? metal.goldAmount + metal.silverAmount
+            : amount('oldGoldAmount') + amount('oldSilverAmount')) +
         amount('schemeAmount'),
     );
   })();
@@ -336,6 +359,7 @@ export default function SalesOrderPage() {
 
   const resetForm = useCallback(() => {
     documentRequest.current += 1;
+    linkedRef.current.reset();
     setEditorScope(scopeQuery);
     parentSequence.current = 1;
     childSequences.current.clear();
@@ -527,6 +551,8 @@ export default function SalesOrderPage() {
             : undefined),
       });
       setVoucherLookup(document.voucherNo);
+      // G06: the linked purchases come back with the order (GET linkedOldPurchases, the reopen view).
+      linkedRef.current.load({ ...document, vchDate: hydrated.f.vchDate });
     } catch (error) {
       if (generation === documentRequest.current && scopeRef.current === scopeQuery)
         setMsg({ kind: 'err', text: errorText(error) });
@@ -597,6 +623,9 @@ export default function SalesOrderPage() {
         upiRows,
         oldMetalRows,
       );
+      // G06: sent only when the linked purchase was entered or changed (absent keeps the stored one).
+      const linkedBody = taxInvoiceBook ? linkedRef.current.body() : undefined;
+      if (linkedBody) payload = { ...payload, linkedOldPurchase: linkedBody } as typeof payload;
       let result: any;
       for (;;) {
         try {
@@ -995,7 +1024,9 @@ export default function SalesOrderPage() {
               onTax={setTax}
               onTaxPct={setTaxPct}
               onAdvance={(amount) => set('advanceAmount', amount)}
+              advanceRef={advanceRef}
             />
+            {linked.node}
             <details style={{ marginTop: 8 }}>
               <summary>Order details</summary>
               <p className="muted">
@@ -1063,11 +1094,13 @@ export default function SalesOrderPage() {
                   ))}
               </div>
               <SalesOrderUpiGrid rows={upiRows} onChange={setUpiRows} disabled={busy} />
-              <SalesOrderOldMetalGrid
-                rows={oldMetalRows}
-                onChange={setOldMetalRows}
-                disabled={busy}
-              />
+              {!taxInvoiceBook && (
+                <SalesOrderOldMetalGrid
+                  rows={oldMetalRows}
+                  onChange={setOldMetalRows}
+                  disabled={busy}
+                />
+              )}
             </details>
             {(editorCurrent ? rows : []).map((row, index) => (
               <details
