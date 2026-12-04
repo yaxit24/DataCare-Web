@@ -1,10 +1,20 @@
 import assert from 'node:assert/strict';
+import { businessToday } from '../fixtures/businessClock.mjs';
 import { PARTIES } from '../fixtures/catalogue.mjs';
-import { C, RECEIPT_BOOK, nextNumber, openForm, voucherNoHolds } from './cashBankSupport.mjs';
+import {
+  C,
+  BANK_RECEIPT_BOOK,
+  RECEIPT_BOOK,
+  nextNumber,
+  openForm,
+  save,
+  voucherNoHolds,
+} from './cashBankSupport.mjs';
 
 /**
- * Cash/Bank keyboard, WP-V1F round 2 (U203, U215; web /txn/receipt and /txn/payment, `?mode=BANK` for the bank menus;
- * desktop TR_CASH). Part of the `cash-bank` feature, run with cashBank.mjs; the other round 2 cases are in cashBankWin2.mjs.
+ * Cash/Bank keyboard, WP-V1F round 2 (U203, U215) and WP-V2H (U241; web /txn/receipt and /txn/payment, `?mode=BANK` for the
+ * bank menus; desktop TR_CASH). Part of the `cash-bank` feature, run with cashBank.mjs; the other round 2 cases are in
+ * cashBankWin2.mjs.
  *
  * The desktop walks one row like this (TEXT_ENTRY_KeyDown, TR_CASH.cs:2222-2326; tItDesc_KeyDown, tbankName_KeyDown,
  * tChqPrintName_KeyDown, :3699-3797):
@@ -62,6 +72,25 @@ const notAStop = (page, label) =>
     const el = document.querySelector(`[aria-label="${name}"]`);
     return el ? { readOnly: el.readOnly, tabIndex: el.tabIndex } : null;
   }, label);
+/** The first day of the company's newest year: a day inside the year that is not today. */
+const yearOpening = async (ctx) =>
+  (
+    await ctx.rows(
+      `SELECT left("OP_DATE"::text,10) op FROM "YEAR_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' ORDER BY "OP_DATE" DESC LIMIT 1`,
+    )
+  )[0].op;
+/** A day inside the working year, `days` on from `iso`. */
+const shifted = (iso, days) => {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+};
+/** Wait until the box with this aria-label holds a value. */
+const boxHolds = (page, label, value) =>
+  page.waitForFunction(
+    ([name, wanted]) => document.querySelector(`[aria-label="${name}"]`)?.value === wanted,
+    [label, value],
+  );
 
 export const win2KeyCases = [
   C(
@@ -340,6 +369,201 @@ export const win2KeyCases = [
           observation:
             'Enter on 0, 0.00, blank and " 0 " kept the cursor in Amount (one party and grid); 5 and 7 went on',
           expected: { stays: ['0', '0.00', '', ' 0 '] },
+        };
+      } finally {
+        await page.setViewportSize({ width: 1600, height: 1000 });
+      }
+    },
+  ),
+  C(
+    'win2.bank-clearing-date-default-and-follow',
+    'T05',
+    'mutation',
+    "U241: CommPassAdd fills a new row's Clearing Dt with the voucher date (TR_CASH.cs:1861-1868, run by MSG_CLEAR :1811 at open and after every save) and mVchDate_KeyDown fills it again when the date of a new voucher is entered (:3503-3509), so the box a bank book opens with shows the date the save would store and follows a change of the voucher date until another is typed over it; PAN is no tab stop; the desktop walk (tItDesc_KeyDown, tbankName_KeyDown, tChqPrintName_KeyDown :3699-3797) stores the cheque details it shows",
+    async (ctx) => {
+      const { page } = await ctx.session();
+      await page.setViewportSize({ width: 1366, height: 768 });
+      try {
+        const today = businessToday(); // the browser runs in the business zone (harness.mjs)
+        const opening = await yearOpening(ctx);
+        assert.notEqual(opening, today, 'the test dates differ');
+        await openForm(page, '/txn/receipt?mode=BANK');
+        // The box a bank book opens with shows the voucher date, not an empty box the save fills invisibly.
+        await boxHolds(page, 'Clearing date', today);
+        // An untouched box follows a change of the voucher date, once and again.
+        await page.getByLabel('Voucher date', { exact: true }).fill(opening);
+        await boxHolds(page, 'Clearing date', opening);
+        const later = shifted(opening, 40);
+        await page.getByLabel('Voucher date', { exact: true }).fill(later);
+        await boxHolds(page, 'Clearing date', later);
+        // A typed date is the operator's: another change of the voucher date leaves it.
+        await page.getByLabel('Clearing date', { exact: true }).fill(opening);
+        await page.getByLabel('Voucher date', { exact: true }).fill(shifted(opening, 41));
+        await page.waitForTimeout(250);
+        assert.equal(
+          await page.getByLabel('Clearing date', { exact: true }).inputValue(),
+          opening,
+          'a typed Clearing date keeps the operator’s date',
+        );
+        // PAN has no counterpart on the desktop (the desktop refuses the save over the cash limit): no tab stop.
+        assert.deepEqual(await notAStop(page, 'PAN'), { readOnly: false, tabIndex: -1 });
+
+        // The desktop walk: a fresh form, the voucher date typed first, then AcCode, It Desc, Bank Name, Chq Ac Name,
+        // Chq No, Clearing Dt, Amount, Charges, Kasar — Enter only, as `08122026`, party, remark, HDFC, payee, 123456,
+        // Enter, 2000, 15, 5 do on the desktop.
+        await openForm(page, '/txn/receipt?mode=BANK');
+        const path = [];
+        await page.getByLabel('Voucher No', { exact: true }).focus();
+        await enterTo(page, 'Voucher date', path);
+        await page.getByLabel('Voucher date', { exact: true }).fill(opening);
+        await enterTo(page, 'Party account', path);
+        await typeParty(page, 'Party account', PARTIES.local.code);
+        await enterTo(page, 'Narration', path);
+        await page.keyboard.type('e2e remark');
+        await enterTo(page, 'Bank Name', path);
+        await page.keyboard.type('HDFC');
+        await enterTo(page, 'Chq Ac Name', path);
+        await page.keyboard.type('e2e payee');
+        await enterTo(page, 'Cheque No', path);
+        await page.keyboard.type('123456');
+        // Enter leaves the cursor in Clearing Date, which shows the voucher date the walk typed.
+        await enterTo(page, 'Clearing date', path);
+        assert.equal(await page.getByLabel('Clearing date', { exact: true }).inputValue(), opening);
+        await enterTo(page, 'Amount', path);
+        await page.keyboard.type('2000');
+        await enterTo(page, 'Charges', path);
+        await page.keyboard.type('15');
+        await enterTo(page, 'Kasar ₹ (write-off)', path);
+        await page.keyboard.type('5');
+        await enterTo(page, '#save', path);
+        assert.deepEqual(path, [
+          'Voucher date',
+          'Party account',
+          'Narration',
+          'Bank Name',
+          'Chq Ac Name',
+          'Cheque No',
+          'Clearing date',
+          'Amount',
+          'Charges',
+          'Kasar ₹ (write-off)',
+          '#save',
+        ]);
+        await ctx.shot(page, 'bank-walk-clearing-1366x768');
+        const response = await save(page, 'Save Receipt');
+        assert.equal(response.status(), 201, await response.text());
+        const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+        const [row] = await ctx.rows(
+          `SELECT "AC_CODE" ac,"REC_AMT"::float amt,"BANK_CHARGES"::float chg,"KASAR_AMT"::float kasar,
+                  "CHQ_NO" chq,"CHQ_PRINT_NAME" cpn,"BANK_NAME" bank,"IT_DESC" remark,left("CLR_DATE"::text,10) clr
+             FROM "CASH_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BANK_RECEIPT_BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        assert.deepEqual(row, {
+          ac: PARTIES.local.code,
+          amt: 2000,
+          chg: 15,
+          kasar: 5,
+          chq: '123456',
+          cpn: 'E2E PAYEE',
+          bank: 'HDFC',
+          remark: 'E2E REMARK',
+          clr: opening,
+        });
+        // The save cleared the screen (CLEAR_DATA): the date is today and so is the Clearing Dt a new row carries.
+        await voucherNoHolds(page, await nextNumber(ctx, BANK_RECEIPT_BOOK));
+        assert.equal(await page.getByLabel('Voucher date', { exact: true }).inputValue(), today);
+        await boxHolds(page, 'Clearing date', today);
+        const overflow = await page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        );
+        assert.ok(overflow <= 0, `the page scrolls sideways by ${overflow}px at 1366x768`);
+        return {
+          observation: `walk saved ${vchNo}: bank HDFC, payee E2E PAYEE, cheque 123456, charges 15, kasar 5, clearing ${opening}; the box followed ${today} -> ${opening} -> ${later} until typed, then kept ${opening}; after the save it showed ${today} again`,
+          expected:
+            'Clearing Date holds the voucher date until typed over; the walk stores the cheque details it shows',
+          database: { row },
+          downstream: { path },
+        };
+      } finally {
+        await page.setViewportSize({ width: 1600, height: 1000 });
+      }
+    },
+  ),
+  C(
+    'win2.bank-grid-clearing-date-follows-the-voucher-date',
+    'T05',
+    'mutation',
+    "U241: in the bank grid every row's Clearing Dt holds the voucher date (CommPassAdd, TR_CASH.cs:1861-1868; mVchDate_KeyDown :3503-3509) until another date is typed over it, and the save stores each cell as it stands, an untouched one as the voucher date (:3022-3029): a back-dated grid voucher keeps the voucher date as CLR_DATE, not the day the screen was opened",
+    async (ctx) => {
+      const { page } = await ctx.session();
+      await page.setViewportSize({ width: 1366, height: 768 });
+      try {
+        const today = businessToday();
+        const opening = await yearOpening(ctx);
+        assert.notEqual(opening, today, 'the test dates differ');
+        await openForm(page, '/txn/receipt?mode=BANK');
+        await page.getByRole('checkbox', { name: 'Multi-line' }).check();
+        // The blank row a bank book opens with already holds the voucher date.
+        await boxHolds(page, 'Line 1 clearing date', today);
+        // The date typed first moves it, as the desktop's date Enter does for the row.
+        const dated = shifted(opening, 3);
+        await page.getByLabel('Voucher date', { exact: true }).fill(dated);
+        await boxHolds(page, 'Line 1 clearing date', dated);
+        const fillLine = async (n, party, amount) => {
+          const box = page.getByLabel(`Line ${n} party`, { exact: true });
+          await box.fill(party);
+          await box.locator('xpath=..').getByText(party, { exact: true }).first().waitFor();
+          await box.press('Enter');
+          await page.getByLabel(`Line ${n} amount`, { exact: true }).fill(amount);
+        };
+        await fillLine(1, PARTIES.local.code, '300');
+        // An appended row takes the voucher date of its moment.
+        await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+        await boxHolds(page, 'Line 2 clearing date', dated);
+        await fillLine(2, PARTIES.interState.code, '400');
+        // A date typed over row 2 stays when the voucher date changes again; the untouched row 1 follows.
+        const typed = shifted(opening, 9);
+        await page.getByLabel('Line 2 clearing date', { exact: true }).fill(typed);
+        const voucherDate = shifted(opening, 20);
+        await page.getByLabel('Voucher date', { exact: true }).fill(voucherDate);
+        await boxHolds(page, 'Line 1 clearing date', voucherDate);
+        await page.waitForTimeout(250);
+        assert.equal(
+          await page.getByLabel('Line 2 clearing date', { exact: true }).inputValue(),
+          typed,
+          'the typed date of row 2 stays',
+        );
+        await ctx.shot(page, 'bank-grid-clearing-1366x768');
+        const response = await save(page, 'Save Receipt');
+        assert.equal(response.status(), 201, await response.text());
+        const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+        const rows = await ctx.rows(
+          `SELECT "SR_NO"::int sr,"AC_CODE" ac,"REC_AMT"::float amt,left("VCH_DATE"::text,10) vd,left("CLR_DATE"::text,10) clr
+             FROM "CASH_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BANK_RECEIPT_BOOK}' AND "VCH_NO"=$2 ORDER BY "SR_NO"`,
+          vchNo,
+        );
+        assert.deepEqual(rows, [
+          { sr: 1, ac: PARTIES.local.code, amt: 300, vd: voucherDate, clr: voucherDate },
+          { sr: 2, ac: PARTIES.interState.code, amt: 400, vd: voucherDate, clr: typed },
+        ]);
+        // The cleared grid is one blank row that holds today again, and so does the row that × leaves behind.
+        await voucherNoHolds(page, await nextNumber(ctx, BANK_RECEIPT_BOOK));
+        await boxHolds(page, 'Line 1 clearing date', today);
+        await page.getByLabel('Voucher date', { exact: true }).fill(dated);
+        await boxHolds(page, 'Line 1 clearing date', dated);
+        await page
+          .locator('table.grid tbody tr')
+          .first()
+          .getByRole('button', { name: '×' })
+          .click();
+        await boxHolds(page, 'Line 1 clearing date', dated);
+        return {
+          observation: `grid voucher ${vchNo} saved on ${voucherDate}: row 1 untouched stored ${voucherDate}, row 2 typed stored ${typed}; the blank row held ${today} after the save, followed ${dated}, and × left a blank row holding ${dated}`,
+          expected:
+            'an untouched Clearing Dt is the voucher date, on screen and as stored; a typed one stays',
+          database: { rows },
+          downstream: { today },
         };
       } finally {
         await page.setViewportSize({ width: 1600, height: 1000 });
