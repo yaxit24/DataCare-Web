@@ -286,7 +286,7 @@ export interface VoucherHeader {
    * `nWestPrc`, the header West % (U237). Transient like the desktop's: TR_WH_SALE never writes it on save and
    * DISPLAY_DATA never refills it, so a new voucher starts blank and a reopened one shows nothing. Enter on it
    * seeds the issue grid's last row, every new issue row takes it and a picked tag's West % is overwritten by it
-   * (`:8372-8374`, `:10686-10692`, `:17335-17349`).
+   * (`:8372-8374`, `:10686-10692`, `:17335-17355`).
    */
   westPct: string;
   /** "Ac Amt Dr / Cr" and "Ac Fine Dr / Cr" (nAcDrAmt, nAcCrAmt, nAcDrFine, nAcCrFine). */
@@ -349,7 +349,7 @@ export const blankVoucher = (vchDate = todayLocal()): VoucherState => ({
     itType: 'G',
     fineRate: '',
     convRate: '',
-    // Conv % "99.50" is the desktop's own default for every new voucher (TR_WH_SALE.cs:12016).
+    // Conv % "99.50" is the desktop's own default for every new voucher (TR_WH_SALE.cs:12013).
     convPct: '99.50',
     westPct: '',
     settleDrAmt: '',

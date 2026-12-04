@@ -10,7 +10,7 @@ import type { VoucherScope } from '../vouchers/numbering.js';
  * Nothing is proposed for a mandatory employee or a user without one: the box opens blank and the save refuses
  * it (wholesaleSaveChecks.ts, TR_WH_SALE.cs:12790-12795).
  *
- * The Conv % half of the defaults is screen state (blankVoucher's "99.50", TR_WH_SALE.cs:12016) and is tested in
+ * The Conv % half of the defaults is screen state (blankVoucher's "99.50", TR_WH_SALE.cs:12013) and is tested in
  * apps/web; this read is the employee only, resolved server-side because the user's employee is.
  */
 export interface WholesaleEntryHelps {

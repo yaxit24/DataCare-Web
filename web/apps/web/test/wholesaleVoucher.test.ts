@@ -229,6 +229,21 @@ describe('WP-T4G: the new-voucher defaults and the header West % (B219, U237)', 
     expect(lineFromTag(CHG00002, blankLine(), '').westPct).toBe('4');
   });
 
+  it('a row holding only the seeded West % is not a line: it never reaches the payload (isActiveLine)', () => {
+    // Enter on the header West % writes "0.00" or "1.50" into the grid's last row (:17341-17349); a
+    // settlement-only voucher must not send that row (TR_WH_SALE saves only rows with an item or a weight).
+    const seeded = { ...blankLine(), westPct: seededWestPct('1.5') };
+    expect(seeded.westPct).toBe('1.50');
+    expect(isActiveLine(seeded)).toBe(false);
+    const voucher = {
+      ...withLines([seeded]),
+      header: { ...blankVoucher().header, acCode: 'WHCUST' },
+    };
+    const payload = voucherPayload(voucher, { coBook: 'WHS' });
+    expect(payload.lines).toEqual([]);
+    expect(payload.receivedLines).toEqual([]);
+  });
+
   it('reopen leaves the header West % blank: it is never saved (no nWestPrc write in TR_WH_SALE)', () => {
     const reopened = voucherFromSaved({
       voucherNo: '00001',

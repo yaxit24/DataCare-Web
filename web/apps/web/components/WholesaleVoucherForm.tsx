@@ -394,7 +394,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
       updateLine('issue', index, (current) =>
         current.explicit || current.tagNo.trim() !== typed
           ? current
-          : lineFromTag(exact[0]!, current),
+          : lineFromTag(exact[0]!, current, latest.current.header.westPct),
       );
     } catch {
       // The save resolves the tag server-side and reports a tag that is not in stock.
@@ -1024,7 +1024,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
               value={h.westPct}
               onChange={(event) => setHeader('westPct', event.target.value)}
               onKeyDown={(event) => {
-                // nWestPrc_KeyDown (TR_WH_SALE.cs:17335-17349): Enter formats the box "0.00", copies it into
+                // nWestPrc_KeyDown (TR_WH_SALE.cs:17335-17355): Enter formats the box "0.00", copies it into
                 // the issue grid's last row and moves to Ref No — in add mode only; an opened voucher just moves.
                 if (event.key !== 'Enter') return;
                 event.preventDefault();
@@ -1049,7 +1049,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
               value={h.billNo}
               onChange={(event) => setHeader('billNo', event.target.value)}
               onKeyDown={(event) => {
-                // Enter on Ref No sends {TAB} to Ac Code (tBillNo_KeyDown, TR_WH_SALE.cs:15764-15769).
+                // Enter on Ref No sends {TAB} to Ac Code (tBillNo_KeyDown, TR_WH_SALE.cs:15764-15772).
                 if (event.key !== 'Enter') return;
                 event.preventDefault();
                 document.getElementById(id('party'))?.focus();

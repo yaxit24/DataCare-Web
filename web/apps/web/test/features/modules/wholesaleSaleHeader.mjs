@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { PARTIES } from '../fixtures/catalogue.mjs';
+import { ITEMS, PARTIES } from '../fixtures/catalogue.mjs';
 import { pick, value } from '../fixtures/pickers.mjs';
 
 /**
@@ -11,10 +11,10 @@ import { pick, value } from '../fixtures/pickers.mjs';
  * - Enter on the date runs SetDate and sends {TAB} (mVchDate_KeyDown, TR_WH_SALE.cs:14440-14449), so the
  *   cursor walks the designer TabIndex: Vch No 0, Date 1 (:4696, :4669), Item Type (cboItemTyp, :5426; its Enter
  *   focuses the West % box, :16145-16157), the header West % (nWestPrc, :5885), Ref No (tBillNo, :4976; its
- *   Enter sends {TAB}, :15764-15769), Ac Code (tAcCode, :5091) and then the grid's first cell, TagNo of issue
+ *   Enter sends {TAB}, :15764-15772), Ac Code (tAcCode, :5091) and then the grid's first cell, TagNo of issue
  *   line 1 (:14687-14703, U221).
  * - The header West %: Enter formats it "0.00", copies it into the grid's last row and moves to Ref No
- *   (:17335-17349); every new issue row takes it (CommPassAdd, :8372-8374) and a picked tag's West % is
+ *   (:17335-17355); every new issue row takes it (CommPassAdd, :8372-8374) and a picked tag's West % is
  *   overwritten by it, the row's fine recomputed from net × (touch + West %) / 100 (:10686-10692).
  * - A new voucher opens with Employee 001 and Conv % 99.50 (CLEAR_DATA, :12013-12020); the save stores
  *   RATE_CUT_DATA.EMP_CODE / CONV_PRC (:12973, :13027), every RATE_CUT_ISU line's EMP_CODE (:13154) and
@@ -57,7 +57,7 @@ export const headerCases = ({ C, open: openScreen, seedTag, sell, voucherOf }) =
       'keyboard.header-enter-order',
       'T17',
       'read-only',
-      'TR_WH_SALE.cs:14440-14449, :16145-16157, :15764-15769, :14687-14703: Enter walks the header in the desktop order Vch No, Date, Item Type, West %, Ref No, Ac Code and then TagNo of issue line 1 (U237)',
+      'TR_WH_SALE.cs:14440-14449, :16145-16157, :15764-15772, :14687-14703: Enter walks the header in the desktop order Vch No, Date, Item Type, West %, Ref No, Ac Code and then TagNo of issue line 1 (U237)',
       async (ctx) => {
         const { page } = await open(ctx);
         await focusedControl(page, 'wholesale-sale-voucher-no');
@@ -75,7 +75,7 @@ export const headerCases = ({ C, open: openScreen, seedTag, sell, voucherOf }) =
         await focusedControl(page, 'wholesale-sale-bill-no');
         // Enter on Ref No goes to Ac Code (Party); a picked party goes on to the grid (U221).
         await page.keyboard.press('Enter');
-        await focusedControl(page, 'wholesale-sale-party');
+        await focusedControl(page, 'Party');
         await pick(page, 'Party', PARTIES.local.code);
         await value(page, 'Party name', PARTIES.local.name);
         const atTag = await focusedControl(page, 'TagNo Issue line 1');
@@ -91,7 +91,7 @@ export const headerCases = ({ C, open: openScreen, seedTag, sell, voucherOf }) =
       'keyboard.header-west-pct-seeds-lines',
       'T17',
       'read-only',
-      'TR_WH_SALE.cs:17335-17349 (Enter on the header West % formats 0.00, fills the grid\u2019s last row, moves to Ref No), :8372-8374 (a new issue row takes it) and :10686-10692 (a picked tag\u2019s West % is overwritten by it, the fine recomputed) (U237)',
+      'TR_WH_SALE.cs:17335-17355 (Enter on the header West % formats 0.00, fills the grid\u2019s last row, moves to Ref No), :8372-8374 (a new issue row takes it) and :10686-10692 (a picked tag\u2019s West % is overwritten by it, the fine recomputed) (U237)',
       async (ctx) => {
         const t = await seedTag(ctx);
         const { page } = await open(ctx);
@@ -112,6 +112,34 @@ export const headerCases = ({ C, open: openScreen, seedTag, sell, voucherOf }) =
         return {
           observation: 'header West % 1.50: line 1 and the new spare line both carry West% 1.50',
           expected: { header: '1.50', line1: '1.50', line2: '1.50', fine1: '9.310' },
+        };
+      },
+    ),
+    C(
+      'keyboard.header-west-pct-overrides-typed-tag',
+      'T17',
+      'read-only',
+      'TR_WH_SALE.cs:10636-10736 (TEXT_ENTRY_KeyDown fills the row from the tag, typed or picked alike) with :10686-10692: a header West % that is not zero overwrites the tag\u2019s own and the fine is recomputed (U237)',
+      async (ctx) => {
+        const t = await seedTag(ctx);
+        const { page } = await open(ctx);
+        const { westPct } = boxes(page);
+        await westPct.fill('1.5');
+        await westPct.press('Enter');
+        await value(page, 'West %', '1.50');
+        // The tag number is typed, never chosen from the list, and the cursor leaves the cell: the web resolves
+        // it as the desktop does on Enter.
+        const tag = page.getByLabel('TagNo Issue line 1', { exact: true });
+        await tag.fill(t.tag);
+        await tag.press('Tab');
+        await value(page, 'ItCode Issue line 1', ITEMS.gold.code);
+        await value(page, 'West% Issue line 1', '1.50');
+        // 10 × (91.6 + 1.5) / 100 = 9.31, not the tag's stored 9.16.
+        await value(page, 'Fine Issue line 1', '9.310');
+        return {
+          observation:
+            'typed tag with header West % 1.50: West% 1.50 and the fine recomputed to 9.310',
+          expected: { westPct: '1.50', fine: '9.310' },
         };
       },
     ),
