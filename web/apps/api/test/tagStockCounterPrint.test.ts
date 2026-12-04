@@ -16,7 +16,11 @@ import {
  *   Section5  counter header, the counter name                          shown in both
  *   Section4  product header: the name; in the summary also its four sums   shown in both
  *   Section8  detail, one line per tag                                      CntrTagSumRpt :675 EnableSuppress=True
- *   Section10 item footer: Item Pcs, Gross Wt, Net Wt, no label            shown in both (:796)
+ *   Section10 item footer: Item Pcs, Gross Wt, Net Wt, no label            hidden in both: Area9 has
+ *             EnableHideForDrillDown=True (CntrTagStkRpt.xml:736, CntrTagSumRpt.xml:794), the "Hide (Drill-Down OK)" of
+ *             Crystal, so the viewer and the print show no item line (G204; C7-tag3-counter-no-viewer-desk.png and
+ *             C7-tag3-counter-yes-viewer-desk.png). Its `{@NewBal} = 0` suppress formula is not the cause: @NewBal has
+ *             no body, and TagStkSummRpt.xml has the same formula on a Section10 that does print.
  *   Section13 product footer "<product> TOTAL :" with the four sums        CntrTagSumRpt :855 EnableSuppress=True
  *   Section11 counter footer: the four sums, no label                      shown in both (:867 / :893)
  *   Section14 report footer "TOTAL :" with the four sums                    shown in both
@@ -133,7 +137,7 @@ describe('Counter print document', () => {
   const cellsOf = (row: string): string[] =>
     [...row.matchAll(/<t[dh][^>]*>(.*?)<\/t[dh]>/gs)].map((m) => m[1]!);
 
-  it('the detail print lists every tag in TagNo order, the item sums, the product, counter and report totals', () => {
+  it('the detail print lists every tag in TagNo order, then the product, counter and report totals, with no item line (CntrTagStkRpt Section10 is hidden)', () => {
     const html = counterPrintHtml({ ...input, summary: false, template: 'CntrTagStkRpt' });
     expect(html).toContain('data-template="CntrTagStkRpt"');
     for (const head of [
@@ -153,12 +157,10 @@ describe('Counter print document', () => {
       'COUNTER ONE',
       'COUNTER TWO',
     ]);
-    // Section10: one unlabelled sums line per item (Item Pcs, Gross, Net; no Tag Pcs).
-    expect(rowsOf(html, 'item-total').map((r) => cellsOf(r).slice(1))).toEqual([
-      ['', '1', '5.000', '4.500'],
-      ['', '3', '5.000', '4.500'],
-      ['', '1', '10.000', '9.000'],
-    ]);
+    // Section10, the unlabelled item sums, is hidden (Area9 EnableHideForDrillDown): no line follows an item's tags
+    // (G204; the desktop's No print of two tags of one item reads tag, tag, "ORNAMENTS TOTAL :", counter sums, "TOTAL :").
+    expect(rowsOf(html, 'item-total')).toEqual([]);
+    expect(html).not.toContain('data-row="item-total"');
     // Section13: "<product> TOTAL :" with Tag Pcs, Item Pcs, Gross, Net.
     expect(rowsOf(html, 'product-total').map(cellsOf)).toEqual([
       ['JEWELLERY TOTAL :', '3', '4', '10.000', '9.000'],
@@ -175,7 +177,28 @@ describe('Counter print document', () => {
     ]);
   });
 
-  it('the summary print drops the tag lines, carries the product sums in the product line, keeps the item sums and has no product total (CntrTagSumRpt Sections 4, 8, 10, 13)', () => {
+  it('in the detail print the line after the last tag of an item is the next item, the product total or the counter total, never an unlabelled item sum', () => {
+    const html = counterPrintHtml({ ...input, summary: false, template: 'CntrTagStkRpt' });
+    const kinds = [...html.matchAll(/<tr data-row="([a-z-]+)"/g)].map((m) => m[1]);
+    // COUNTER ONE: product JEWELLERY with GC (T3) and GR (T1, T2); COUNTER TWO: product UTENSIL with SB (T4).
+    expect(kinds).toEqual([
+      'counter',
+      'product',
+      'tag',
+      'tag',
+      'tag',
+      'product-total',
+      'counter-total',
+      'counter',
+      'product',
+      'tag',
+      'product-total',
+      'counter-total',
+      'grand-total',
+    ]);
+  });
+
+  it('the summary print drops the tag lines, carries the product sums in the product line, has no item line and no product total (CntrTagSumRpt Sections 4, 8, 10, 13)', () => {
     const html = counterPrintHtml({ ...input, summary: true, template: 'CntrTagSumRpt' });
     expect(html).toContain('data-template="CntrTagSumRpt"');
     expect(rowsOf(html, 'tag')).toEqual([]);
@@ -185,12 +208,9 @@ describe('Counter print document', () => {
       ['JEWELLERY', '3', '4', '10.000', '9.000'],
       ['UTENSIL', '1', '1', '10.000', '9.000'],
     ]);
-    // Section10 is not suppressed in the summary: the item sums stay, in the same order.
-    expect(rowsOf(html, 'item-total').map((r) => cellsOf(r).slice(1))).toEqual([
-      ['', '1', '5.000', '4.500'],
-      ['', '3', '5.000', '4.500'],
-      ['', '1', '10.000', '9.000'],
-    ]);
+    // Section10 is hidden here too (the same Area9 flag, CntrTagSumRpt.xml:794): the desktop's Yes print has no line
+    // between the product line and the counter sums (C7-tag3-counter-yes-viewer-desk.png).
+    expect(rowsOf(html, 'item-total')).toEqual([]);
     // Section13 is suppressed: its sums moved to the product line.
     expect(rowsOf(html, 'product-total')).toEqual([]);
     expect(rowsOf(html, 'counter-total').map(cellsOf)).toEqual([

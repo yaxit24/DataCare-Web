@@ -38,6 +38,7 @@ import {
   resetMasters,
 } from './tagStockShared.mjs';
 import { counterCheckCases } from './tagStockCounterChecksCases.mjs';
+import { summCases } from './tagStockSummCases.mjs';
 
 /**
  * Feature: Report → Tag Stock (desktop RP_TAG, MDI_FORM.cs:8891-8900; web /reports/tag-stock). WP-15.
@@ -877,7 +878,18 @@ const tagStockCases = [
       const product = await read(yes);
       assert.equal(product.template, 'TagStkSummRpt');
       assert.match(product.title, /^Tag Wise Stock Summary As on Date /);
-      assert.equal(product.heads[0], 'Product');
+      // The desktop columns of both Summ templates (G206; the layouts are asserted in tag-stock.output.summ-grouped).
+      const summHeads = [
+        'TagNo',
+        'Design',
+        'Size',
+        'Item Name',
+        'Tag Pcs',
+        'Item Pcs',
+        'Gross Wt',
+        'Net Wt',
+      ];
+      assert.deepEqual(product.heads, summHeads);
       await yes.close();
       page.removeAllListeners('dialog');
       page.on('dialog', async (dialog) => {
@@ -890,7 +902,7 @@ const tagStockCases = [
       ]);
       const item = await read(no);
       assert.equal(item.template, 'TagStkItemSumRpt');
-      assert.equal(item.heads[0], 'Item');
+      assert.deepEqual(item.heads, summHeads);
       assert.deepEqual(answers, ['Product Wise Group Report', 'Product Wise Group Report']);
       await no.close();
       return {
@@ -905,6 +917,7 @@ const tagStockCases = [
     },
   ),
   ...counterCheckCases,
+  ...summCases,
   C(
     'rights.print-user',
     'T11',
@@ -1384,6 +1397,7 @@ export const tagStock = {
     'web/apps/web/test/features/modules/tagStock.mjs',
     'web/apps/web/test/features/modules/tagStockShared.mjs',
     'web/apps/web/test/features/modules/tagStockCounterChecksCases.mjs',
+    'web/apps/web/test/features/modules/tagStockSummCases.mjs',
   ],
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: {

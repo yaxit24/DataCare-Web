@@ -142,8 +142,39 @@ export function useAccountLedger(): UseAccountLedger {
   const [ranQuery, setRanQuery] = useState<string | null>(null);
   const seq = useRef(0);
 
+  const filtersRef = useRef(filters);
+  filtersRef.current = filters;
   const setFilters = useCallback((patch: Partial<LedgerFilters>) => {
     setFiltersState((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  /** Runs the report for these exact filters; the screen, Run, Cancel and the first fill all come through here. */
+  const execute = useCallback(async (f: LedgerFilters) => {
+    setError('');
+    setMessage('');
+    if (needsAccount(f.view) && !f.acCode.trim()) {
+      setResult(null);
+      setRanQuery(null);
+      setError('Select an account for this view.');
+      return;
+    }
+    const query = buildQuery(f);
+    const ticket = ++seq.current;
+    setBusy(true);
+    try {
+      const data = await get<AccountLedgerResult>(`/reports/account-ledger?${query}`);
+      if (ticket !== seq.current) return; // a newer request superseded this one
+      setResult(data);
+      setRanQuery(query);
+      if (data.rows.length === 0) setMessage('No ledger entries for the selected filters.');
+    } catch (e) {
+      if (ticket !== seq.current) return;
+      setResult(null);
+      setRanQuery(null);
+      setError(e instanceof ApiError ? e.body?.message || e.body?.error || e.message : 'failed');
+    } finally {
+      if (ticket === seq.current) setBusy(false);
+    }
   }, []);
 
   // RP_LEDR_Load: From = the year's opening date, To = today, "Vch Summ" ticked when the company setting says so. An
@@ -158,18 +189,23 @@ export function useAccountLedger(): UseAccountLedger {
       .then((d) => {
         if (ticket !== defaultsTicket.current) return;
         setDefaults(d);
-        setFiltersState((prev) => ({
-          ...prev,
-          fromDate: prev.fromDate || d.fromDate,
-          toDate: prev.toDate || d.toDate,
+        const f: LedgerFilters = {
+          ...filtersRef.current,
+          fromDate: filtersRef.current.fromDate || d.fromDate,
+          toDate: filtersRef.current.toDate || d.toDate,
           vchSummary: d.voucherSummary,
-        }));
+        };
+        filtersRef.current = f;
+        setFiltersState(f);
         setDefaultsState('ready');
+        // RP_LEDR_Activated runs AcSumm() whenever the form shows the summary (RP_LEDR.cs:6381-6401): the screen opens
+        // on the Account Summary without Run (G203).
+        if (f.view === 'summary') void execute(f);
       })
       .catch(() => {
         if (ticket === defaultsTicket.current) setDefaultsState('failed');
       });
-  }, []);
+  }, [execute]);
   useEffect(() => {
     loadDefaults();
     return () => {
@@ -183,33 +219,9 @@ export function useAccountLedger(): UseAccountLedger {
       if (defaultsState !== 'ready') return;
       const f = { ...filters, ...overrides };
       if (overrides) setFiltersState(f);
-      setError('');
-      setMessage('');
-      if (needsAccount(f.view) && !f.acCode.trim()) {
-        setResult(null);
-        setRanQuery(null);
-        setError('Select an account for this view.');
-        return;
-      }
-      const query = buildQuery(f);
-      const ticket = ++seq.current;
-      setBusy(true);
-      try {
-        const data = await get<AccountLedgerResult>(`/reports/account-ledger?${query}`);
-        if (ticket !== seq.current) return; // a newer request superseded this one
-        setResult(data);
-        setRanQuery(query);
-        if (data.rows.length === 0) setMessage('No ledger entries for the selected filters.');
-      } catch (e) {
-        if (ticket !== seq.current) return;
-        setResult(null);
-        setRanQuery(null);
-        setError(e instanceof ApiError ? e.body?.message || e.body?.error || e.message : 'failed');
-      } finally {
-        if (ticket === seq.current) setBusy(false);
-      }
+      await execute(f);
     },
-    [filters, defaultsState],
+    [filters, defaultsState, execute],
   );
 
   // Double-click / Enter on a summary row drills into that account: the Voucher Summary when "Vch Summ" is ticked,
@@ -240,20 +252,23 @@ export function useAccountLedger(): UseAccountLedger {
     }
   }, []);
 
+  // CLEAR_DATA (RP_LEDR.cs:4601-4650) clears the selectors and the grids and the summary is filled again (AcSumm).
   const cancel = useCallback(() => {
     seq.current++;
-    setFiltersState({
+    const f: LedgerFilters = {
       ...DEFAULTS,
       fromDate: defaults?.fromDate ?? '',
       toDate: defaults?.toDate ?? '',
       vchSummary: defaults?.voucherSummary ?? false,
-    });
+    };
+    setFiltersState(f);
     setResult(null);
     setRanQuery(null);
     setError('');
     setMessage('');
     setBusy(false);
-  }, [defaults]);
+    if (defaultsState === 'ready') void execute(f);
+  }, [defaults, defaultsState, execute]);
 
   const exportPath = useCallback(
     (ext: 'xlsx' | 'csv' | 'pdf'): string | null => {
