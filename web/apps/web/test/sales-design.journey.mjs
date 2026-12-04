@@ -136,12 +136,16 @@ export async function exerciseSalesOrderDesign(page, { checkpoint, coBook = 'S41
     await page.getByLabel('Design item 1', { exact: true }).fill('MANUAL');
     await page.getByLabel('Gross weight item 1', { exact: true }).fill('10');
     await page.getByLabel('Net weight item 1', { exact: true }).fill('9');
+    // U222: LType is a grid cell opening with MsLbrType (G); this journey's labour is on the net weight. Touch is in
+    // the line's specifications.
+    await page.getByLabel('Labour type item 1', { exact: true }).fill('N');
+    await openDetails();
     await page.getByLabel('Touch item 1', { exact: true }).fill('80');
     await page.getByLabel('Rate item 1', { exact: true }).fill('100');
     await page.getByLabel('Labour rate item 1', { exact: true }).fill('10');
     await page.getByLabel('Remark item 1', { exact: true }).click();
     await openDetails();
-    await details().getByLabel('Size', { exact: true }).fill('MANUAL SIZE');
+    await page.getByLabel('Size item 1', { exact: true }).fill('MANUAL SIZE');
     await details().getByLabel('Karigar', { exact: true }).fill('K00');
     await details().getByLabel('Wastage %', { exact: true }).fill('1');
     await details().locator('table tbody tr').first().locator('input').first().fill('STF1');
@@ -209,7 +213,7 @@ export async function exerciseSalesOrderDesign(page, { checkpoint, coBook = 'S41
     await openDetails();
     await value('Wastage %', '2.35');
     await value('Labour %', '5.56');
-    await value('Size', '12');
+    await value('Size item 1', '12');
     await value('Karigar', 'K01');
     await value('PcsWt row 1', '0.125');
     await value('ItAmt row 1', '3.25');
@@ -235,6 +239,7 @@ export async function exerciseSalesOrderDesign(page, { checkpoint, coBook = 'S41
     );
     await open();
     await use('A', 17).click();
+    await openDetails();
     await page.getByLabel('Touch item 1', { exact: true }).fill('88.88');
     await page.getByLabel('Order date', { exact: true }).fill('2024-07-10');
     await page.getByLabel('Customer account', { exact: true }).fill('SDF1CUS');
@@ -273,7 +278,7 @@ export async function exerciseSalesOrderDesign(page, { checkpoint, coBook = 'S41
       ),
       priorValues,
     );
-    await value('Size', '14');
+    await value('Size item 1', '14');
     await value('Karigar', 'K02');
     await value('PcsWt row 1', '0.125');
     await value('Design Image', '');
@@ -320,7 +325,7 @@ export async function exerciseSalesOrderDesign(page, { checkpoint, coBook = 'S41
     await openDetails();
     await page.getByLabel('Design item 1', { exact: true }).fill('');
     await value('Design Image', 'N');
-    await value('Size', '14');
+    await value('Size item 1', '14');
     await value('Karigar', 'K02');
     assert.deepEqual(
       await Promise.all(
@@ -338,6 +343,7 @@ export async function exerciseSalesOrderDesign(page, { checkpoint, coBook = 'S41
     await page.getByLabel('Item code 1', { exact: true }).fill('SDF1');
     await page.getByLabel('Gross weight item 1', { exact: true }).fill('4');
     await page.getByLabel('Net weight item 1', { exact: true }).fill('3');
+    await openDetails(); // U222: Touch is in the line's specifications
     await page.getByLabel('Touch item 1', { exact: true }).fill('80');
     await page.getByLabel('Rate item 1', { exact: true }).fill('100');
     await page.getByLabel('Labour rate item 1', { exact: true }).fill('10');

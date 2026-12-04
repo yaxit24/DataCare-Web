@@ -35,6 +35,8 @@ import * as tenders from './salesOrderTender.js';
 import * as oldMetal from './salesOrderOldMetal.js';
 import { orderEditDatesTx, assertOrderSaveTx, orderAcNameTx } from './salesOrderSaveChecks.js';
 import * as rateCut from './salesOrderRateCutPosting.js';
+import { REPLAY_COLUMNS, REPLAY_NUMBERS, REPLAY_TEXT } from './salesOrderReplayColumns.js';
+import * as lineDefaults from './salesOrderLineDefaults.js';
 import { orderStockWrites } from './salesOrderStock.js';
 import * as orderTags from './salesOrderTags.js';
 import { orderPostingRowsTx } from './salesOrderPostingRows.js';
@@ -394,6 +396,7 @@ export async function getSalesOrderConfiguration(prisma: any, scope: VoucherScop
       ...(await orderLabourConfigurationTx(tx, scope)),
       ...(await salesOrderFiscalConfigurationTx(tx, scope)),
       itemAmountType: await pricing.salesOrderAmountTypeTx(tx, scope), // N196: the preview's basis
+      ...(await pricing.salesOrderEntryDefaultsTx(tx, scope)), // B210 tax row, U222 LType
     };
   });
 }
@@ -533,47 +536,6 @@ function calculateOrderLine(
       : {},
   };
 }
-
-const REPLAY_NUMBERS = [
-  'pcs',
-  'grossWt',
-  'netWt',
-  'ghtWt',
-  'rate',
-  'touch',
-  'westPct',
-  'labourPct',
-  'labourRate',
-  'labourAmount',
-  'otherAmount',
-] as const;
-const REPLAY_TEXT = [
-  'itCode',
-  'designNo',
-  'itmSize',
-  'karigarName',
-  'designImageId',
-  'labourType',
-] as const;
-const REPLAY_COLUMNS = {
-  pcs: 'ITM_PCS',
-  grossWt: 'ITM_GWT',
-  netWt: 'ITM_NWT',
-  ghtWt: 'ITM_GHT_WT',
-  rate: 'ITM_RATE',
-  touch: 'ITM_TOUCH',
-  westPct: 'ITM_WEST_PRC',
-  labourPct: 'LBR_PRC',
-  labourRate: 'LBR_RATE',
-  labourAmount: 'LBR_AMT',
-  otherAmount: 'OTH_AMT',
-  itCode: 'IT_CODE',
-  designNo: 'DESIGN_NO',
-  itmSize: 'ITM_SIZE',
-  karigarName: 'KR_NAME',
-  designImageId: 'DESIGN_IMG_ID',
-  labourType: 'LBR_TYPE',
-} as const;
 
 async function replaySalesOrderLineTx(
   tx: any,
@@ -840,6 +802,15 @@ function prepareSalesOrderCreate(input: SalesOrderInput, lifecycle?: OrderWriteC
       mode.mainBook === 'SALES ORDER' &&
       (await assertOrderSaveTx(tx, input, book.coBook, tender.cash, requestedDate, !lifecycle));
     const acName = await orderAcNameTx(tx, input.scope, input.acCode, input.acName); // B212
+    const mobile = salesOrderForm
+      ? await lineDefaults.orderMobileTx(
+          tx,
+          input.scope,
+          input.acCode,
+          input.mobile,
+          !lifecycle || text(lifecycle.previousHeader?.AC_CODE) !== text(input.acCode),
+        ) // B220
+      : input.mobile;
     const configuration = await orderLabourConfigurationTx(tx, input.scope);
     const policy = await pricing.orderPricingPolicyTx(tx, input.scope, mode.mainBook, {
       includesGhat: configuration.labourIncludesGhat,
@@ -897,6 +868,10 @@ function prepareSalesOrderCreate(input: SalesOrderInput, lifecycle?: OrderWriteC
         }
       }
     }
+    if (salesOrderForm)
+      await lineDefaults.fillSalesOrderLineDefaultsTx(tx, input.scope, orderLines, (index) =>
+        previousLines.get(parentNumbers[index]!),
+      ); // B221
     const computed = [];
     for (const [index, line] of orderLines.entries()) {
       if (line.orderEdits && mode.mainBook !== 'SALES ORDER')
@@ -1075,7 +1050,7 @@ function prepareSalesOrderCreate(input: SalesOrderInput, lifecycle?: OrderWriteC
         ADD2: txt(input.address2, 50), // tAdd2.Text  :9158
         ADD3: txt(input.address3, 50), // tAdd3.Text  :9159
         CITY: txt(input.city, 20), // tCity.Text  :9160
-        MOBILE: txt(input.mobile, 21), // tMobile.Text:9161
+        MOBILE: txt(mobile, 21), // tMobile.Text:9161
       },
       // RCUT_AMT is derived from the tenders, so a typed rate-cut amount is not an exact value to preserve.
       { ...input, rateCutAmount: undefined, oldGoldFine: undefined },
@@ -1183,6 +1158,10 @@ function prepareSalesOrderCreate(input: SalesOrderInput, lifecycle?: OrderWriteC
         ORDER_PARENT_FIELDS,
         parentDirty[i]!,
       ),
+    );
+    // B220: the advance spread over the lines after the save (TR_SALE_ORD.cs:9568-9593, TR_TOUR_ORD.cs:7618-7645).
+    lineDefaults.spreadOrderAdvance(header, detl, (index) =>
+      previousLines.get(parentNumbers[index]!),
     );
     const previousComponents = new Map(
       (lifecycle?.previousComponents ?? []).map((row) => [`${row.SR_NO}:${row.ISR_NO}`, row]),

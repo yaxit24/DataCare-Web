@@ -1055,9 +1055,34 @@ entry on a T book while the bill has a tax. The deliberate differences:
   desktop's own texts for a missing account (`:15034-15045`), before anything is written (B228).
 - **One Save (U102).** The Sales form has one BtnSave (`TR_SALE.cs:4877-4936`); the web's is the shell bar's (Alt+S),
   captioned Save Invoice / Update Invoice.
-- **Sales Order tax by book type (B210).** As `TR_SALE_ORD.cs:8462-8477`, only a 'T' book opens with the company tax;
-  any other book's order opens TAX FREE, 0.00, code 00 (`:11054-11059`). The web's Tax % box stays a typed percentage
-  (no tax-name list on the order yet); the code saved is 00 unless the operator types a rate.
+- **Sales Order tax by book type (B210).** As `TR_SALE_ORD.cs:8462-8477`, only a 'T' book opens with the company tax
+  (CO_SET.TAX_CODE, '10' when blank); any other book's order opens TAX FREE, 0.00, code 00 (`:11054-11059`). The
+  desktop leaves that row blank until the operator's Enter fills TAX FREE; the web opens with it filled (the same
+  saved row). The Tax row lists every TAX_MAST row of the company, heads and their parts, as the cell's help does
+  (`:11013`, no SR_NO filter), plus TAX FREE; a pick sets the rate and the code (`:11023-11026`), and the rate stays
+  editable and keeps the code. On a T book the desktop's Enter on a blanked tax name writes nothing (`:11054-11062`
+  only fill TAX FREE on other books), so the saved code and rate stay; the web's list cannot be blanked, which saves
+  the same code and rate.
+- **Sales Order grid and totals (U222, U239).** The row's cells follow the Lite grid's Enter order (ItCode, Design,
+  Size, Remark, Pcs, GrWt, LsWt, NetWt, RtFix, ItRate, ItAmt, LType, LbrRate, LbrAmt, OthAmt, DelDate, TotAmt;
+  `TR_SALE_ORD.cs:7894-7900`). The desktop's Remark is a box under the grid visited after Size; the web keeps it as the
+  row's cell in that place. DelDate takes dd/MM/yyyy and Enter stays in it until it holds a whole calendar date (the
+  desktop's ten characters, `:7900-7905`; the web also refuses a non-date it could not save). Touch and the other
+  hidden desktop columns sit in the line's specifications. Leaving GrWt straight into NetWt leaves NetWt to the
+  operator; otherwise GrWt / LsWt fill NetWt = GrWt - LsWt (`:6328`). Esc goes to the totals panel (Net Amt, Tax,
+  Total Amt, Upi / Cash Amt, Tot Adv Amt, Panding Amt; `:10716-10728`, `:11371`); cheque, card, UPI rows, old metal
+  and scheme stay in "Order details" and count in Tot Adv Amt.
+- **Sales Order line defaults (B221).** A new row opens with RtFix 'N' and LType MsLbrType (`:5537-5558`); the server
+  fills a new line's blank PR_CODE, RATE_TYPE and IT_TYPE from ITEM_MAST (`:7796-7799`; a tagged line keeps the tag's),
+  KR_NET_WT = GrWt - the stone grid's KrConWt (`:6332`) and KR_FINE as `:6500-6504`. KrGht (column 34) is not a field
+  the order saves or the web shows, so it counts as 0. A request's LType is never changed by the server (it prices
+  the labour), so an API client that sends none keeps the net-weight basis.
+- **Sales Order advance spread and mobile (B220).** Every save sets ORD_REC_AMT = ROUND(line NET_AMT x ADV_AMT /
+  NET_AMT, 2) (`TR_SALE_ORD.cs:9568-9593`, Tour Order `TR_TOUR_ORD.cs:7618-7645`), so an edit of the advance re-spreads
+  it, rounding half to even as `Math.Round` on the decimal columns does (0.625 -> 0.62). The party pick fills Mobile
+  from AC_MOBILE (`:10508-10510`), on an edit too; a save whose party is new (a new order, or an edit that changes the
+  party) with a blank Mobile stores the party's. A saved line whose GrWt changes has KR_NET_WT / KR_FINE recomputed
+  (`:6332`, `:6500-6504`) unless the request changes them itself.
 - **Sales Order customer name (B212).** A typed code is looked up on Enter and a changed code replaces the name
   (`TR_SALE_ORD.cs:10505-10509`); an order saved with a blank name stores the account's AC_NAME, the text the box
   would show.
