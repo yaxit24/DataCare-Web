@@ -41,15 +41,17 @@ export const COMPLETE = 'Process Are Complete....';
 export const NO_YEAR = 'There Are Not Found New Year Please Creat New Year And Try....';
 /** The Lite buttons that ask "Are You Sure To Data Transfer to Next Year ?" first (BtmSchm.cs:2729), in tab order. */
 export const CONFIRMED = ['Ac Balance', 'Item Stock', 'Tag Stock', 'Sales Order', 'Approval'];
-/** Every Lite button in the desktop tab order: the five, then Bill Os Trfr (TabIndex 1160, G207), which asks nothing. */
-export const LITE = [...CONFIRMED, 'Bill Os Trfr'];
+/**
+ * Every Lite button in the desktop tab order: the five, then Bill Os Trfr (TabIndex 1160, G207) and Bill Orna Isu (1163,
+ * G208), which ask nothing.
+ */
+export const LITE = [...CONFIRMED, 'Bill Os Trfr', 'Bill Orna Isu'];
 export const NON_LITE = [
   'Scheme',
   'Dhiran',
   'Loan',
   'Time Ldr Trfr',
   'Jadtar Trfr',
-  'Bill Orna Isu',
   'Vp Trfr',
   'Bullion Trfr',
   'Order Traking',

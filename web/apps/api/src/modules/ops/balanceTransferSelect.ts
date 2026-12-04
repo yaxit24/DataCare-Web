@@ -4,9 +4,10 @@ import type { BalanceTransferScope } from './balanceTransfer.js';
 /**
  * Balance TrFr: which tags, orders, approval lines and bills the desktop carries (read-only). In the one-database web these
  * stay open in the next year without a copy: tags, orders and approval lines by Q1/Q8 (decided 2026-11-22 by the
- * architect, owner may override), bills because the reader the desktop's copy feeds reads every year (G207,
- * desktop-adaptations.md "Balance TrFr: Bill Os"). So the Tag Stock, Sales Order, Approval and Bill Os Trfr buttons run
- * these selections and report the counts (confirmImplicitCarry). Each reads the closed year (with, where the desktop's
+ * architect, owner may override), bills still owed because the reader the desktop's copy feeds reads every year (G207),
+ * bills whose ornament is not yet issued because they keep their year and flag and a copy of SL_DATA would count each sale
+ * twice (G208) (desktop-adaptations.md "Balance TrFr: open items in one database"). So the Tag Stock, Sales Order,
+ * Approval, Bill Os Trfr and Bill Orna Isu buttons run these selections and report the counts (confirmImplicitCarry). Each reads the closed year (with, where the desktop's
  * closed-year database holds them, the rows carried into it) and writes nothing (the desktop's approval selection first
  * rewrites APR_DETL.ISU_REC and BAR_DETL.APR_ISU in the closed year, BtmSchm.cs:4123-4128; here that is computed).
  */
@@ -216,5 +217,47 @@ export function openBills(prisma: any, scope: SelectionScope): Promise<OpenBill[
         balance: money(billAmt - (received + kasar)),
       };
     });
+  });
+}
+
+export interface PendingOrnamentBill {
+  coYear: string;
+  coBook: string;
+  vchNo: string;
+  acCode: string;
+  /** The SL_DETL lines the desktop copies with the bill. */
+  lines: number;
+}
+
+/**
+ * Sales bills whose ornament is not yet issued (Bill Orna Isu, `BtnBillOrnaIsu_Click`, BtmSchm.cs:4991): SL_DATA of the
+ * company and location with ORNA_ISU = 'N', each with its SL_DETL lines (the copies at :5002 and :5004 select the bill's
+ * year, book and number). The desktop reads the closing year's database; the one-database equivalent is the closing year
+ * and the years before it. The desktop's query has no order; these come by year, book and number.
+ */
+export function pendingOrnamentBills(
+  prisma: any,
+  scope: SelectionScope,
+): Promise<PendingOrnamentBill[]> {
+  return withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => {
+    const rows: any[] = await tx.$queryRawUnsafe(
+      `SELECT a."CO_YEAR" yr, a."CO_BOOK" book, a."VCH_NO" no, a."AC_CODE" ac,
+              (SELECT count(*) FROM "SL_DETL" d
+                WHERE d."CO_CODE"=a."CO_CODE" AND d."LC_CODE"=a."LC_CODE" AND d."CO_YEAR"=a."CO_YEAR"
+                  AND d."CO_BOOK"=a."CO_BOOK" AND d."VCH_NO"=a."VCH_NO")::int lines
+         FROM "SL_DATA" a
+        WHERE a."CO_CODE"=$1 AND a."LC_CODE"=$2 AND a."ORNA_ISU"='N' AND a."CO_YEAR" <= $3
+        ORDER BY a."CO_YEAR", a."CO_BOOK", a."VCH_NO"`,
+      scope.coCode,
+      lcOf(scope),
+      scope.coYear,
+    );
+    return rows.map((r) => ({
+      coYear: String(r.yr ?? ''),
+      coBook: String(r.book ?? ''),
+      vchNo: String(r.no ?? ''),
+      acCode: String(r.ac ?? ''),
+      lines: Number(r.lines),
+    }));
   });
 }

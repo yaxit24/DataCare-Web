@@ -1,6 +1,7 @@
 /**
- * Balance TrFr: Bill Os Trfr (G207, WP-C1G), database layer.
+ * Balance TrFr: Bill Os Trfr (G207) and Bill Orna Isu (G208), WP-C1G, database layer.
  *
+ * Bill Os Trfr.
  * Desktop (BtmSchm.cs): the button asks nothing and runs at once (`btnBillOs_Click`, :4651-4671). In the next year's
  * database it deletes the rows carried before (`DELETE FROM BILL_OS_DATA WHERE ... CO_YEAR <> <Transfer Year>`, :4671),
  * then reads the closing year's database (its own rows and those carried into it, so no year filter) for the bills still
@@ -14,12 +15,20 @@
  * `{BILL_OS_DATA.CO_YEAR} = MCo_year`) does not show carried rows on either side. So the button runs the desktop selection
  * for the closing year, writes nothing and reports the open count; a copy would list each open bill twice.
  *
- * Expected values are worked by hand from the desktop query, not read from the web.
+ * Bill Orna Isu. `BtnBillOrnaIsu_Click` (BtmSchm.cs:4987-5012) asks nothing and shows no message box: it deletes the next
+ * year's carried SL_DATA and SL_DETL (`CO_YEAR <> <Transfer Year>`, :4989-4990), reads the closing year's SL_DATA of the
+ * company and location with `ORNA_ISU = 'N'` (:4991), shows the caption "Orna Isu Panding" (:4995) and copies each bill
+ * with its lines, their own year kept (:5002, :5004). The designer never hides the button (BtmSchm.cs:1664-1672, :1903;
+ * Load only sets it visible for `MsOsBillOrnaIsu = 'N'`, :2081-2084), so every company sees it. In the one database the
+ * bills stay with their year and flag; a copy of SL_DATA would count each sale twice in every sales reader. So the button
+ * counts the pending bills and writes nothing.
+ *
+ * Expected values are worked by hand from the desktop queries, not read from the web.
  */
 import { PrismaClient } from '@datacare/db';
 import { withTenant } from '@datacare/db';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { openBills } from '../src/modules/ops/balanceTransferSelect.js';
+import { openBills, pendingOrnamentBills } from '../src/modules/ops/balanceTransferSelect.js';
 import { confirmImplicitCarry, type ImplicitDataset } from '../src/modules/ops/balanceTransfer.js';
 import { listOpenBills } from '../src/modules/finance/billToBill.js';
 import { billOutstanding } from '../src/modules/reports/reports.js';
@@ -263,5 +272,101 @@ databaseDescribe('Balance TrFr: Bill Os Trfr (G207)', () => {
     await expect(
       confirmImplicitCarry(runtime, scope, 'bill-os', { toYear: TO, mainUser: 'TESTER' }),
     ).rejects.toThrow('There Are Not Found New Year Please Creat New Year And Try....');
+  });
+});
+
+interface SaleBill {
+  year: string;
+  no: string;
+  ornaIsu: string | null;
+  lc?: string;
+  lines?: number;
+}
+/** One SL_DATA bill with its SL_DETL lines. */
+async function saleBill(b: SaleBill) {
+  await exec(
+    `INSERT INTO "SL_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","VCH_DATE","AC_CODE","ORNA_ISU","TOT_AMT")
+     VALUES ($1,$2,$3,$4,'SL',$5,$6::date,'P1',$7,1000)`,
+    TENANT,
+    CO,
+    b.lc ?? LC,
+    b.year,
+    b.no,
+    `${b.year.slice(0, 4)}-11-01`,
+    b.ornaIsu,
+  );
+  for (let sr = 1; sr <= (b.lines ?? 1); sr += 1)
+    await exec(
+      `INSERT INTO "SL_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","IT_CODE","BOOK_NAME","VCH_DATE")
+       VALUES ($1,$2,$3,$4,'SL',$5,$6,'I1','SALES',$7::date)`,
+      TENANT,
+      CO,
+      b.lc ?? LC,
+      b.year,
+      b.no,
+      sr,
+      `${b.year.slice(0, 4)}-11-01`,
+    );
+}
+
+databaseDescribe('Balance TrFr: Bill Orna Isu (G208)', () => {
+  beforeEach(async () => {
+    await wipe();
+    for (const [year, op, cl] of [
+      [EARLIER, '2024-04-01', '2025-03-31'],
+      [FROM, '2025-04-01', '2026-03-31'],
+      [TO, '2026-04-01', '2027-03-31'],
+    ] as const)
+      await exec(
+        `INSERT INTO "YEAR_MAST"(tenant_id,"CO_CODE","CO_YEAR","OP_DATE","CL_DATE") VALUES ($1,$2,$3,$4,$5::timestamp)`,
+        TENANT,
+        CO,
+        year,
+        op,
+        cl,
+      );
+    // N: ornament not issued (OS_BILL_ORNA_ISU = 'N' and the box unticked, TR_SALE.cs:15316-15324); Y: issued; W: the
+    // company does not track it (:15329); NULL: written by another form.
+    await saleBill({ year: FROM, no: '00001', ornaIsu: 'N', lines: 2 });
+    await saleBill({ year: FROM, no: '00002', ornaIsu: 'Y' });
+    await saleBill({ year: FROM, no: '00003', ornaIsu: 'W' });
+    await saleBill({ year: FROM, no: '00004', ornaIsu: null });
+    await saleBill({ year: EARLIER, no: '00009', ornaIsu: 'N' });
+    await saleBill({ year: TO, no: '00001', ornaIsu: 'N' });
+    await saleBill({ year: FROM, no: '00005', ornaIsu: 'N', lc: '02' });
+  });
+
+  it("balance-transfer.bill-orna-isu.rule.pending-selection: the closing year's bills with ORNA_ISU 'N', with their lines", async () => {
+    const before = await snapshotTenant(owner, TENANT);
+    expect(await pendingOrnamentBills(runtime, scope)).toEqual([
+      { coYear: EARLIER, coBook: 'SL', vchNo: '00009', acCode: 'P1', lines: 1 },
+      { coYear: FROM, coBook: 'SL', vchNo: '00001', acCode: 'P1', lines: 2 },
+    ]);
+    expect(diffTenant(before, await snapshotTenant(owner, TENANT))).toEqual({
+      added: {},
+      removed: {},
+    });
+  });
+
+  it('balance-transfer.bill-orna-isu.implicit: counts the two pending bills, writes nothing, shows only the caption', async () => {
+    const result = await pressTwice('bill-orna-isu');
+    // No message box on the desktop: the only text the run shows is the caption lblBook (BtmSchm.cs:4995).
+    expect(result).toMatchObject({ open: 2, message: 'Orna Isu Panding' });
+  });
+
+  it('balance-transfer.bill-orna-isu.whatever-the-setting: the button counts for a company with OS_BILL_ORNA_ISU blank, Y or N', async () => {
+    for (const setting of [null, 'Y', 'N']) {
+      await exec(`DELETE FROM "CO_SET_NEW" WHERE tenant_id=$1`, TENANT);
+      await exec(
+        `INSERT INTO "CO_SET_NEW"(tenant_id,"CO_CODE","OS_BILL_ORNA_ISU") VALUES ($1,$2,$3)`,
+        TENANT,
+        CO,
+        setting,
+      );
+      expect(
+        (await confirmImplicitCarry(runtime, scope, 'bill-orna-isu', { toYear: TO, mainUser: 'T' }))
+          .open,
+      ).toBe(2);
+    }
   });
 });

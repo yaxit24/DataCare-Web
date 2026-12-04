@@ -283,6 +283,26 @@ year's database is every row of the closing year and the years before it), write
 Complete...." with the number of open bills; a second press gives the same answer. Tests: `balanceTransferOpenItems.db.test.ts`
 (selection, two presses, the two readers), browser case `balance-transfer.bill-os.count-and-write-nothing`.
 
+### Bill Orna Isu (G208)
+
+Desktop. `BtnBillOrnaIsu_Click` (`BtmSchm.cs:4987-5012`) asks nothing and shows no message box. In the next year's database it
+deletes the `SL_DATA` and `SL_DETL` an earlier press carried (`CO_YEAR <> <Transfer Year>`, `:4989-4990`), reads the closing
+year's `SL_DATA` of the company and location with `ORNA_ISU = 'N'` (`:4991`), shows the caption "Orna Isu Panding" in the title
+label (`:4995`) and copies each bill with its lines, their own year kept (`:5002`, `:5004`). The button is shown for every company:
+the designer never hides it (`:1664-1672`, added to the form at `:1903`), and Load only sets it visible when `MsOsBillOrnaIsu = 'N'`
+(`:2081-2084`), which it already is (the plan row and the Win(2) spec read that line as a condition; the lab's Lite desktop showed
+the button). A bill is `'N'` when the company's `OS_BILL_ORNA_ISU` is `'N'` and the Sales box Bill Orna Isu is unticked
+(`TR_SALE.cs:15316-15329`); the Lite Sales form hides that box (`:13983`, editions A and E), the web Sales screen has it
+("Ornament Issued"). The copies are read by the bill receipt (`TR_BILL_TO`, not a Lite menu), which shows a bill's flag
+(`TR_BILL_TO.cs:4596`, `:5123`) and, in editions A and E, sets it `'Y'` when the bill is paid (`:5632-5640`); no Lite menu reads
+the flag.
+
+Web. The bills stay in the one database with their year and flag; a copy of `SL_DATA` and `SL_DETL` would count each sale twice in
+every sales reader. The button follows Bill Os Trfr (TabIndex 1163), asks nothing, counts the bills the desktop would carry
+(`pendingOrnamentBills`, the closing year and the years before it), writes nothing and shows the caption "Orna Isu Panding", the
+only text the desktop's run shows. Tests: `balanceTransferOpenItems.db.test.ts` (selection, two presses, every setting), browser
+case `balance-transfer.bill-orna-isu.count-and-write-nothing`.
+
 ## Data Backup restore
 
 Lite finish plan, bug B12 (30 November 2026, WP-C3). Desktop: `UT_BKP` keeps a Restore button that is never shown
