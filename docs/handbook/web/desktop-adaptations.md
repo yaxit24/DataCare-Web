@@ -255,6 +255,34 @@ still prefers `SRT`).
   otherwise (`TR_SALE.cs:6541-6563`); the web's grid is not changed here. A new company's Credit Note book is type T, but the Sales
   Return screen still reverses GST in every book until B211 is done (WP-T2F).
 
+## Balance TrFr: open items in one database (WP-C1G)
+
+The Lite desktop's Balance TrFr shows buttons the WP-23 study left out; the Win(2) lab (batch 13, C6-01) found three whose
+tables a Lite company writes. On the desktop each copies the closing year's open rows into the next year's database. The web
+keeps every year in one database, so the first question for each is whether the web's readers already see last year's open
+rows in the new year; where they do, the button runs the desktop's selection, writes nothing and gives the desktop's answer,
+as Tag Stock, Sales Order and Approval do (Q1/Q8).
+
+### Bill Os Trfr (G207)
+
+Desktop. `btnBillOs_Click` (`BtmSchm.cs:4651`) asks nothing. In the next year's database it deletes the rows an earlier press
+carried (`CO_YEAR <> <Transfer Year>`, `:4671`), reads the closing year's database for the bills still owed (`:4765`: grouped
+by `BILL_LC`, `BILL_YRCD`, `BILL_DBCD`, `BILL_NO`, `BILL_HD_VCH_NO`, `BILL_AMT` and the bill book's name, kept when
+`BILL_AMT - (SUM(REC_AMT) + SUM(KASAR_AMT)) > 0`) and copies every row of each such bill unchanged, its own `CO_YEAR` kept
+(`:4758`, `:4808`); then "Process Are Complete...." (`:4849`). The copies are read by the bill receipt's open-bill list, which
+has no year filter (`TR_BILL_TO.cs:5102`). The bill-wise outstanding report filters the session's year (`RP_OS.cs:5484`), so
+it does not show them in the new year. No Lite menu reads `BILL_OS_DATA`; Lite Sales and Sales Return write it
+(`TR_SALE.cs:15736-15781`, `TR_SALE_RTN.cs:13201-13372`).
+
+Web. Last year's bill rows stay in the one database with their own year, and the web's open-bill list (`listOpenBills`,
+`web/apps/api/src/modules/finance/billToBill.ts`) reads every year, so last year's open bills are there in the new year
+without a copy; the session-year outstanding (`billOutstanding`, `web/apps/api/src/modules/reports/reports.ts`) shows a bill
+in its own year only, as RP_OS does. A copy would list each open bill twice. The button follows Approval (TabIndex 1160),
+asks nothing, runs the desktop selection (`openBills`, `web/apps/api/src/modules/ops/balanceTransferSelect.ts`; the closing
+year's database is every row of the closing year and the years before it), writes nothing and answers "Process Are
+Complete...." with the number of open bills; a second press gives the same answer. Tests: `balanceTransferOpenItems.db.test.ts`
+(selection, two presses, the two readers), browser case `balance-transfer.bill-os.count-and-write-nothing`.
+
 ## Data Backup restore
 
 Lite finish plan, bug B12 (30 November 2026, WP-C3). Desktop: `UT_BKP` keeps a Restore button that is never shown

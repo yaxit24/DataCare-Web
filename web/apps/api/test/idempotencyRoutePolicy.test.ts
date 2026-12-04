@@ -188,6 +188,8 @@ const REPLAY_SAFE = new Set([
   'POST /balance-transfer/tag-stock',
   'POST /balance-transfer/sales-order',
   'POST /balance-transfer/approval',
+  // Bill Os Trfr (G207) counts and writes nothing, like Tag Stock, Sales Order and Approval.
+  'POST /balance-transfer/bill-os',
   // Wh Sales F1 touch master (TR_WH_SALE.cs:10345-10382): an upsert of one TOUCH_MAST cell; a replay writes the same row.
   'POST /wholesale-sales/touch',
 ]);

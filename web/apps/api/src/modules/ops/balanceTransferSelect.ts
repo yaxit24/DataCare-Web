@@ -2,11 +2,13 @@ import { withTxBudget } from '../shared/txBudget.js';
 import type { BalanceTransferScope } from './balanceTransfer.js';
 
 /**
- * Balance TrFr: which tags, orders and approval lines the desktop carries (read-only). In the one-database web these
- * stay open in the next year without a copy (Q1/Q8, decided 2026-11-22 by the architect, owner may override), so the
- * Tag Stock, Sales Order and Approval buttons run these selections and report the counts (confirmImplicitCarry). Each
- * reads the closed year only and writes nothing (the desktop's approval selection first rewrites APR_DETL.ISU_REC and
- * BAR_DETL.APR_ISU in the closed year, BtmSchm.cs:4123-4128; here that is computed).
+ * Balance TrFr: which tags, orders, approval lines and bills the desktop carries (read-only). In the one-database web these
+ * stay open in the next year without a copy: tags, orders and approval lines by Q1/Q8 (decided 2026-11-22 by the
+ * architect, owner may override), bills because the reader the desktop's copy feeds reads every year (G207,
+ * desktop-adaptations.md "Balance TrFr: Bill Os"). So the Tag Stock, Sales Order, Approval and Bill Os Trfr buttons run
+ * these selections and report the counts (confirmImplicitCarry). Each reads the closed year (with, where the desktop's
+ * closed-year database holds them, the rows carried into it) and writes nothing (the desktop's approval selection first
+ * rewrites APR_DETL.ISU_REC and BAR_DETL.APR_ISU in the closed year, BtmSchm.cs:4123-4128; here that is computed).
  */
 
 export interface SelectionScope extends BalanceTransferScope {
@@ -147,5 +149,72 @@ export function openApprovalLines(prisma: any, scope: SelectionScope): Promise<O
       srNo: Number(r.sr),
       tagNo: String(r.tag),
     }));
+  });
+}
+
+export interface OpenBill {
+  billLc: string;
+  billYrcd: string;
+  billDbcd: string;
+  billNo: string;
+  billHdVchNo: string;
+  /** The bill book's name (BOOK_DATA of BILL_DBCD), as the desktop groups by it. */
+  bookName: string | null;
+  billAmt: number;
+  /** Σ REC_AMT of the bill's rows: what was paid at the sale and received against it since. */
+  received: number;
+  kasar: number;
+  /** BILL_AMT − (Σ REC_AMT + Σ KASAR_AMT), above 0. */
+  balance: number;
+}
+
+const money = (value: unknown) => Math.round((Number(value ?? 0) + Number.EPSILON) * 100) / 100;
+
+/**
+ * Bills still owed at the year end (Bill Os Trfr, `btnBillOs_Click`, BtmSchm.cs:4765): BILL_OS_DATA of the company and
+ * location grouped by the bill (BILL_LC, BILL_YRCD, BILL_DBCD, BILL_NO, BILL_HD_VCH_NO, BILL_AMT and the bill book's
+ * name), kept when BILL_AMT − (Σ REC_AMT + Σ KASAR_AMT) > 0, ordered by BILL_LC, BILL_YRCD, BILL_DBCD, BILL_NO. The sums
+ * are not coalesced: a bill whose rows hold no kasar at all (NULL) is not kept, as in SQL Server. The desktop reads the
+ * closing year's database, which holds its own rows and those carried into it by last year's press; the one-database
+ * equivalent is every row of the closing year and the years before it (CO_YEAR <= the closing year), so a receipt of the
+ * next year is not counted. The book name is read per bill, so a duplicated BOOK_DATA row cannot double a sum.
+ */
+export function openBills(prisma: any, scope: SelectionScope): Promise<OpenBill[]> {
+  return withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => {
+    const rows: any[] = await tx.$queryRawUnsafe(
+      `WITH bills AS (
+         SELECT a."BILL_LC" lc, a."BILL_YRCD" yr, a."BILL_DBCD" book, a."BILL_NO" no, a."BILL_HD_VCH_NO" hd,
+                a."BILL_AMT" amt, sum(a."REC_AMT") rec, sum(a."KASAR_AMT") kasar
+           FROM "BILL_OS_DATA" a
+          WHERE a."CO_CODE"=$1 AND a."LC_CODE"=$2 AND a."CO_YEAR" <= $3
+          GROUP BY a."BILL_LC", a."BILL_YRCD", a."BILL_DBCD", a."BILL_NO", a."BILL_HD_VCH_NO", a."BILL_AMT"
+         HAVING a."BILL_AMT" - (sum(a."REC_AMT") + sum(a."KASAR_AMT")) > 0)
+       SELECT bills.lc, bills.yr, bills.book, bills.no, bills.hd, bills.amt::text amt, bills.rec::text rec,
+              bills.kasar::text kasar,
+              (SELECT k."BOOK_NAME" FROM "BOOK_DATA" k
+                WHERE k."CO_CODE"=$1 AND k."LC_CODE"=$2 AND k."CO_BOOK"=bills.book ORDER BY k.row_id LIMIT 1) book_name
+         FROM bills
+        ORDER BY bills.lc, bills.yr, bills.book, bills.no`,
+      scope.coCode,
+      lcOf(scope),
+      scope.coYear,
+    );
+    return rows.map((r) => {
+      const billAmt = money(r.amt);
+      const received = money(r.rec);
+      const kasar = money(r.kasar);
+      return {
+        billLc: String(r.lc ?? ''),
+        billYrcd: String(r.yr ?? ''),
+        billDbcd: String(r.book ?? ''),
+        billNo: String(r.no ?? ''),
+        billHdVchNo: String(r.hd ?? ''),
+        bookName: r.book_name == null ? null : String(r.book_name),
+        billAmt,
+        received,
+        kasar,
+        balance: money(billAmt - (received + kasar)),
+      };
+    });
   });
 }

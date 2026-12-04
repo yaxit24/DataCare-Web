@@ -225,8 +225,10 @@ describe('route policy registry', () => {
     // Time box and the book balance label (CLEAR_DATA, TR_CASH.cs:2605-2738; U202, U204): 885 + 2 = 887.
     // WP-T1 adds the entry helps of Purchase and Purchase Rtn (proposed employee TR_PURC.cs:12083 / TR_KR_ISU.cs:4580,
     // tax row by code TR_PURC.cs:15211, narration F1 TR_PURC.cs:14857): GET /purchase{s,-returns}/entry-helps: 889.
-    expect(routes).toHaveLength(889);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(889);
+    // WP-C1G (G207) adds the Balance TrFr Bill Os Trfr button (btnBillOs_Click, BtmSchm.cs:4651), POST
+    // /balance-transfer/bill-os: 890.
+    expect(routes).toHaveLength(890);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(890);
 
     const policies = routes.map((route) => ({
       ...route,
@@ -397,7 +399,14 @@ describe('route policy registry', () => {
       form: 'Company/Balance TrFr',
       action: 'read',
     });
-    for (const dataset of ['ac-balance', 'item-stock', 'tag-stock', 'sales-order', 'approval'])
+    for (const dataset of [
+      'ac-balance',
+      'item-stock',
+      'tag-stock',
+      'sales-order',
+      'approval',
+      'bill-os',
+    ])
       expect(routePolicyFor('POST', `/balance-transfer/${dataset}`)).toMatchObject({
         form: 'Company/Balance TrFr',
         action: 'create',
@@ -1282,7 +1291,14 @@ describe('desktop Print-right boundary of the Company utilities (G225)', () => {
   });
 
   it('keeps Balance TrFr a create-right menu: every write is a create on Company/Balance TrFr (BtmSchm.cs:1944-1953)', () => {
-    for (const dataset of ['ac-balance', 'item-stock', 'tag-stock', 'sales-order', 'approval'])
+    for (const dataset of [
+      'ac-balance',
+      'item-stock',
+      'tag-stock',
+      'sales-order',
+      'approval',
+      'bill-os',
+    ])
       expect(routePolicyFor('POST', `/balance-transfer/${dataset}`)).toMatchObject({
         form: 'Company/Balance TrFr',
         action: 'create',

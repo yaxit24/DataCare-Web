@@ -8,11 +8,11 @@ import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEsca
 
 /**
  * Company → Balance TrFr: the desktop BtmSchm form. Title is the menu caption (BtmSchm.cs:1947); "Transfer Year" shows
- * the first later YEAR_MAST year (:2085-2105), computed by the server and not typed; the five Lite dataset buttons in
- * the desktop tab order (Ac Balance 1, Item Stock 2, Tag Stock 3, Sales Order 1155, Approval 1159; study §Screen);
- * Exit and Cancel. Every button asks "Are You Sure To Data Transfer to Next Year ?" (:2729) and answers "Process Are
- * Complete...." (:2755). Esc closes (:2692-2695). The desktop's Delete and Print are empty (:2699-2723) and the other
- * fourteen buttons belong to menus outside Lite, so none is shown.
+ * the first later YEAR_MAST year (:2085-2105), computed by the server and not typed; the Lite dataset buttons in the
+ * desktop tab order (Ac Balance 1, Item Stock 2, Tag Stock 3, Sales Order 1155, Approval 1159; study §Screen; Bill Os
+ * Trfr 1160, G207); Exit and Cancel. The first five ask "Are You Sure To Data Transfer to Next Year ?" (:2729); Bill Os
+ * Trfr asks nothing (:4651-4671). Each answers "Process Are Complete...." (:2755, :4849). Esc closes (:2692-2695). The
+ * desktop's Delete and Print are empty (:2699-2723) and its other buttons belong to menus outside Lite, so none is shown.
  *
  * Deliberate differences: with no later year the buttons are disabled (the desktop leaves them live, weakness 8);
  * Cancel clears the messages but never blanks the Transfer Year (the desktop blanks it, :2641-2652); a failed run
@@ -34,13 +34,16 @@ interface RunResult {
   message: string;
 }
 
-const DATASETS = [
-  { key: 'ac-balance', label: 'Ac Balance' },
-  { key: 'item-stock', label: 'Item Stock' },
-  { key: 'tag-stock', label: 'Tag Stock' },
-  { key: 'sales-order', label: 'Sales Order' },
-  { key: 'approval', label: 'Approval' },
-] as const;
+/** The Lite buttons in the desktop tab order; `confirm` where the desktop asks its YesNo question first. */
+const DATASETS: ReadonlyArray<{ key: string; label: string; confirm: boolean }> = [
+  { key: 'ac-balance', label: 'Ac Balance', confirm: true },
+  { key: 'item-stock', label: 'Item Stock', confirm: true },
+  { key: 'tag-stock', label: 'Tag Stock', confirm: true },
+  { key: 'sales-order', label: 'Sales Order', confirm: true },
+  { key: 'approval', label: 'Approval', confirm: true },
+  // btnBillOs_Click (BtmSchm.cs:4651-4671) runs at once; the web counts the bills still owed and writes nothing (G207).
+  { key: 'bill-os', label: 'Bill Os Trfr', confirm: false },
+];
 
 const errText = (e: unknown): string =>
   e instanceof ApiError
@@ -77,9 +80,9 @@ export default function BalanceTransferPage() {
     if (ctx?.toYear) firstButton.current?.focus();
   }, [ctx]);
 
-  async function runDataset(key: string) {
+  async function runDataset(key: string, confirm: boolean) {
     if (!ctx?.toYear || busy) return;
-    if (!window.confirm(CONFIRM)) return;
+    if (confirm && !window.confirm(CONFIRM)) return;
     setBusy(key);
     setMsg(null);
     try {
@@ -128,7 +131,7 @@ export default function BalanceTransferPage() {
               className="primary"
               ref={i === 0 ? firstButton : undefined}
               disabled={disabled}
-              onClick={() => void runDataset(d.key)}
+              onClick={() => void runDataset(d.key, d.confirm)}
             >
               {busy === d.key ? `${d.label}…` : d.label}
             </button>

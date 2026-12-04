@@ -39,12 +39,14 @@ export const PATH = '/company/balance-transfer';
 export const CONFIRM = 'Are You Sure To Data Transfer to Next Year ?';
 export const COMPLETE = 'Process Are Complete....';
 export const NO_YEAR = 'There Are Not Found New Year Please Creat New Year And Try....';
-export const LITE = ['Ac Balance', 'Item Stock', 'Tag Stock', 'Sales Order', 'Approval'];
+/** The Lite buttons that ask "Are You Sure To Data Transfer to Next Year ?" first (BtmSchm.cs:2729), in tab order. */
+export const CONFIRMED = ['Ac Balance', 'Item Stock', 'Tag Stock', 'Sales Order', 'Approval'];
+/** Every Lite button in the desktop tab order: the five, then Bill Os Trfr (TabIndex 1160, G207), which asks nothing. */
+export const LITE = [...CONFIRMED, 'Bill Os Trfr'];
 export const NON_LITE = [
   'Scheme',
   'Dhiran',
   'Loan',
-  'Bill Os Trfr',
   'Time Ldr Trfr',
   'Jadtar Trfr',
   'Bill Orna Isu',

@@ -6,11 +6,12 @@ import {
   carryAcBalance,
   carryItemStock,
   type BalanceTransferScope,
+  type ImplicitDataset,
 } from '../modules/ops/balanceTransfer.js';
 
 /**
  * Company → Balance TrFr (desktop BtmSchm). One route per Lite dataset button (BtmSchm.cs:2724, :2921, :2169, :3003,
- * :4116); the desktop has no rights check inside the form, and the catalog right is Create (`C-----`), so every write is
+ * :4116, :4651); the desktop has no rights check inside the form, and the catalog right is Create (`C-----`), so every write is
  * a create. The company, location and year being closed come from the session; the body names only the Transfer Year,
  * which must be the one the server computes. Its own file so `txn.ts` does not grow.
  */
@@ -64,10 +65,10 @@ export function registerBalanceTransferRoutes(
       carryItemStock(prisma, scope(req), { toYear: b.toYear, mainUser: mainUserOf(req) }),
     );
   });
-  // Tag Stock, Sales Order, Approval: implicit in the one-database web; the run checks and counts, never writes.
+  // Tag Stock, Sales Order, Approval, Bill Os Trfr: implicit in the one-database web; the run checks and counts, never
+  // writes.
   const implicit =
-    (dataset: 'tag-stock' | 'sales-order' | 'approval') =>
-    async (req: FastifyRequest, reply: FastifyReply) => {
+    (dataset: ImplicitDataset) => async (req: FastifyRequest, reply: FastifyReply) => {
       if (!guard(req, reply, 'create')) return;
       const b = body(req);
       return run(reply, 200, () =>
@@ -80,4 +81,5 @@ export function registerBalanceTransferRoutes(
   app.post('/balance-transfer/tag-stock', bodyRoute, implicit('tag-stock'));
   app.post('/balance-transfer/sales-order', bodyRoute, implicit('sales-order'));
   app.post('/balance-transfer/approval', bodyRoute, implicit('approval'));
+  app.post('/balance-transfer/bill-os', bodyRoute, implicit('bill-os'));
 }
