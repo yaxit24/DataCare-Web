@@ -232,6 +232,12 @@ export interface PurchaseInput {
   tcsCode?: string;
   tcsPct?: number;
   tcsAmount?: number;
+  /**
+   * B217: the totals grid's Tax Amt. TR_PURC recomputes it only when the net amount changes (BILL_TOTAL,
+   * TR_PURC.cs:15477-15490), so a discount typed afterwards keeps the earlier tax, and the save writes the grid value.
+   * Absent, the tax is net - discount at the bill rate.
+   */
+  taxAmount?: number;
   tdsCode?: string;
   tdsPct?: number;
   tdsAmount?: number;
@@ -333,6 +339,14 @@ export function computeLine(
     labourWithGhat,
   );
   return { fine, metal: amounts.item, labour: amounts.labour, net: amounts.net };
+}
+
+/** B217: a typed Tax Amt counts only on a bill that carries tax; it must be a finite, non-negative amount. */
+function typedPurchaseTax(value: number | undefined, taxPct: number): number | undefined {
+  if (value == null || !taxPct) return undefined;
+  if (!Number.isFinite(value) || value < 0)
+    throw new PurchaseValidationError('taxAmount must be a non-negative amount');
+  return value;
 }
 
 function keyOf(s: VoucherScope, vchNo: number | string): VoucherKey {
@@ -633,6 +647,7 @@ async function writePurchaseTx(
       discountAmount: input.discountAmount,
       taxRatePct: taxPct,
       interState: interState,
+      taxAmount: typedPurchaseTax(input.taxAmount, taxPct),
     },
     roundingPolicy,
   );

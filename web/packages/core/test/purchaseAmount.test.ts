@@ -151,6 +151,12 @@ describe('B205: purchase labour by the desktop line L Type (TR_PURC.cs:7449-7463
       ),
     ).toEqual({ item: 66089, labour: 1524, net: 67613 });
   });
+  it('rounds the double product as Math.Round does (TR_PURC.cs:7452-7461)', () => {
+    // 1.1 x 195 is 214.50000000000003 in doubles -> 215 (an exact half-even 214.5 would give 214).
+    expect(purchaseLabourAmount('G', { grossWt: 1.1, labourRate: 195 }, 0)).toBe(215);
+    // 4.6 x 102.5 is 471.49999999999994 in doubles -> 471.
+    expect(purchaseLabourAmount('N', { netWt: 4.6, labourRate: 102.5 }, 0)).toBe(471);
+  });
   it('a new line takes CO_SET.LBR_TYPE, blank -> G (MS_OPNCOMP.cs:733-735)', () => {
     expect(purchaseDefaultLabourType('')).toBe('G');
     expect(purchaseDefaultLabourType(null)).toBe('G');

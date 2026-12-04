@@ -509,6 +509,8 @@ export function usePurchasePricing() {
     interState: boolean;
     tcsPct?: string;
     roundOff?: string;
+    /** B217: the Tax Amt held since the net last changed (TR_PURC BILL_TOTAL :15477-15490); absent, derived. */
+    taxAmount?: number;
   }) => {
     const lineNet = p.lines.reduce((s, l) => s + calc(l).net, 0);
     const previewTotals = billTotals(
@@ -517,6 +519,7 @@ export function usePurchasePricing() {
         discountAmount: n(p.discountAmount),
         taxRatePct: n(p.taxRatePct),
         interState: p.interState,
+        taxAmount: p.taxAmount,
       },
       roundingPolicy,
     );

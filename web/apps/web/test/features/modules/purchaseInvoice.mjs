@@ -1147,23 +1147,44 @@ export const purchaseInvoice = {
       'create.discount',
       'T02',
       'mutation',
-      'GST on (net − discount): 113,836 − 836 = 113,000; tax 3,390',
+      'B217, TR_PURC BILL_TOTAL (:15477-15490): a discount typed after the items keeps Tax Amt from the last net change (3% of 113,836 = 3,415.08; total 113,000 + 3,415.08); picking the tax row again computes it on net - discount (3,390, :15226-15299)',
       async (ctx) => {
         const { page } = await ctx.session();
         await openPurchase(page);
         await pickSupplier(page, PARTIES.local.code);
         await fillLine(page, 0, LINE_G);
+        await page.getByTestId('purchase-total-tax').filter({ hasText: '3,415.08' }).waitFor();
         await page.getByLabel('Disc Amt', { exact: true }).fill('836');
+        await page.getByTestId('purchase-total-amt').filter({ hasText: '1,16,415.08' }).waitFor();
+        assert.match(await page.getByTestId('purchase-total-tax').innerText(), /3,415\.08/);
         const response = await save(page);
         assert.equal(response.status(), 201, await response.text());
         const vchNo = String((await response.json()).vchNo).padStart(5, '0');
         const [h] = await header(ctx, vchNo);
-        assert.deepEqual([h.disc, h.tax, h.tot], [836, 3390, 116390]);
+        assert.deepEqual([h.disc, h.tax, h.tot], [836, 3415.08, 116415.08]);
+
+        // The same bill with the tax row picked after the discount: the tax follows net - discount.
+        await pickSupplier(page, PARTIES.local.code);
+        await fillLine(page, 0, LINE_G);
+        await page.getByLabel('Disc Amt', { exact: true }).fill('836');
+        const taxRow = page.getByLabel('Tax code', { exact: true });
+        const code = await taxRow.inputValue();
+        await taxRow.selectOption('');
+        await taxRow.selectOption(code);
+        await page.getByTestId('purchase-total-tax').filter({ hasText: '3,390.00' }).waitFor();
+        const second = await save(page);
+        assert.equal(second.status(), 201, await second.text());
+        const vchNo2 = String((await second.json()).vchNo).padStart(5, '0');
+        const [h2] = await header(ctx, vchNo2);
+        assert.deepEqual([h2.disc, h2.tax, h2.tot], [836, 3390, 116390]);
         return {
-          observation: `voucher ${vchNo}: discount ${h.disc}, tax ${h.tax}, total ${h.tot}`,
-          expected: { disc: 836, tax: 3390, total: 116390 },
-          database: { header: h },
-          downstream: { total: h.tot },
+          observation: `voucher ${vchNo}: discount after items keeps tax ${h.tax}, total ${h.tot}; voucher ${vchNo2}: tax row picked again, tax ${h2.tax}, total ${h2.tot}`,
+          expected: {
+            kept: { tax: 3415.08, total: 116415.08 },
+            repicked: { tax: 3390, total: 116390 },
+          },
+          database: { kept: h, repicked: h2 },
+          downstream: { totals: [h.tot, h2.tot] },
         };
       },
     ),

@@ -159,14 +159,28 @@ function PlainPurchasePage() {
   const setLine = pricing.lineSetter(setLines);
   const supplierRef = useRef<HTMLDivElement>(null);
   const supplierNameRef = useRef<HTMLInputElement>(null);
-  const billPreview = pricing.bill({
-    lines,
-    discountAmount,
-    taxRatePct,
-    interState,
-    tcsPct,
-    roundOff,
-  });
+  const billInput = { lines, discountAmount, taxRatePct, interState, tcsPct, roundOff };
+  /**
+   * B217, TR_PURC BILL_TOTAL (:15477-15490): Tax Amt is computed again only when the net amount changed
+   * (`OldNetAmt != Net`). Typing only the discount keeps the tax; picking a tax row clears OldNetAmt (:15226-15299) and
+   * a reopened voucher starts from its stored net and tax (:12151). `taxHold` is that OldNetAmt with its tax.
+   */
+  const [taxHold, setTaxHold] = useState<{ net: number; tax: number; rate?: string } | null>(null);
+  const liveBill = pricing.bill(billInput);
+  // A different tax rate (a tax row picked, a new book's proposal) is a new tax row: computed again.
+  const heldTax =
+    taxHold &&
+    taxHold.net === liveBill.lineNet &&
+    (taxHold.rate == null || taxHold.rate === taxRatePct)
+      ? taxHold.tax
+      : undefined;
+  const billPreview =
+    heldTax == null ? liveBill : pricing.bill({ ...billInput, taxAmount: heldTax });
+  useEffect(() => {
+    if (!settingsReady) return;
+    if (heldTax == null)
+      setTaxHold({ net: liveBill.lineNet, tax: liveBill.taxPrev, rate: taxRatePct });
+  }, [settingsReady, heldTax, liveBill.lineNet, liveBill.taxPrev, taxRatePct]);
   const { tcsAmount, rofAmt, totalPrev } = billPreview;
 
   function newPurchase() {
@@ -185,6 +199,7 @@ function PlainPurchasePage() {
     setDiscountAmount('');
     setInterState(false);
     setUrd(false);
+    setTaxHold(null);
     setRoundOff('');
     setLines([blank()]);
     stones.load([[]]);
@@ -285,6 +300,12 @@ function PlainPurchasePage() {
       setTaxRatePct(str(view.taxRatePct) || '0');
       setDiscountAmount(str(view.discountAmount));
       setInterState(!!view.interState);
+      // B217: OldNetAmt = the stored NET_AMT, so the saved Tax Amt stands until the net changes (TR_PURC.cs:12151).
+      setTaxHold({
+        net: Number(view.netAmount ?? 0),
+        tax: Number(view.taxAmount ?? 0),
+        rate: str(view.taxRatePct) || '0',
+      });
       setUrd(!!view.urd);
       setTender({
         cashAmt: str(view.cashAmt),
@@ -428,6 +449,8 @@ function PlainPurchasePage() {
         taxRatePct: Number(taxRatePct),
         interState,
         discountAmount: discountAmount ? Number(discountAmount) : undefined,
+        // B217: the Tax Amt the totals band shows.
+        taxAmount: billPreview.taxPrev,
         lines: purchaseLinesBody(lines, stones.inputsFor),
         cashAmt: Number(tender.cashAmt || 0),
         chequeAmt: Number(tender.chequeAmt || 0),
@@ -622,6 +645,8 @@ function PlainPurchasePage() {
                     onChange={(code, pct) => {
                       setTaxCode(code);
                       if (pct != null) setTaxRatePct(pct);
+                      // Picking a tax row computes the tax again (OldNetAmt = 0, TR_PURC.cs:15226-15299).
+                      setTaxHold(null);
                     }}
                   />
                 }
@@ -664,7 +689,10 @@ function PlainPurchasePage() {
                     <label>Inter-state</label>
                     <select
                       value={interState ? 'y' : 'n'}
-                      onChange={(e) => setInterState(e.target.value === 'y')}
+                      onChange={(e) => {
+                        setInterState(e.target.value === 'y');
+                        setTaxHold(null);
+                      }}
                     >
                       <option value="n">No (CGST+SGST)</option>
                       <option value="y">Yes (IGST)</option>

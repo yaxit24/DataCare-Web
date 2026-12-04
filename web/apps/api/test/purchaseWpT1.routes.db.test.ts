@@ -488,6 +488,28 @@ const LINE = { itCode: 'GT1', pcs: 1, grossWt: 10, netWt: 10, touch: 75, rate: 6
     ]);
   });
 
+  it('B217: the totals grid Tax Amt is saved as typed: a discount typed after the items keeps the tax on the full net (TR_PURC.cs:15477-15490)', async () => {
+    // Net 45,000; tax 3% of 45,000 = 1,350 held when the discount 1,000 is typed; total 44,000 + 1,350 = 45,350.
+    const vchNo = await create(
+      '/purchases',
+      purchase('PR', [LINE], { discountAmount: 1000, taxAmount: 1350 }),
+    );
+    const [head] = await rows('PR_DATA', 'PR', vchNo, '"VCH_NO"');
+    expect([head!.TAX_AMT, head!.CGST_TAX, head!.SGST_TAX, head!.TOT_AMT].map(Number)).toEqual([
+      1350, 675, 675, 45350,
+    ]);
+    const tax = await rows('TAX_DATA', 'PR', vchNo);
+    expect(tax.map((r) => Number(r.TAX_AMT))).toEqual([675, 675]);
+    const ledger = await rows('AC_DATA', 'PR', vchNo, '"LEDR_KEY"');
+    const dr = ledger.reduce((n, r) => n + Number(r.DR_AMT), 0);
+    const cr = ledger.reduce((n, r) => n + Number(r.CR_AMT), 0);
+    expect(Math.round(dr * 100)).toBe(Math.round(cr * 100));
+    // Without a typed amount the tax is derived from net - discount, as before.
+    const derived = await create('/purchases', purchase('PR', [LINE], { discountAmount: 1000 }));
+    const [d] = await rows('PR_DATA', 'PR', derived, '"VCH_NO"');
+    expect(Number(d!.TAX_AMT)).toBe(1320);
+  });
+
   it('B208: the voucher-level AC_DATA rows carry the bill number (Ac_Ledr.cs:377, :414, :426)', async () => {
     const vchNo = await create('/purchases', purchase('PR', [LINE], { billNo: 'X1' }));
     const ledger = await rows('AC_DATA', 'PR', vchNo, '"LEDR_KEY"');
@@ -605,6 +627,20 @@ const LINE = { itCode: 'GT1', pcs: 1, grossWt: 10, netWt: 10, touch: 75, rate: 6
         Number(m!.KR_TOUCH),
         Number(m!.KR_FINE),
       ]).toEqual([1, 1, 10, 75, 7.5]);
+      // The rest of the Purc_Rtn_Stk row (Ac_Stock.cs:331): stock date = VCH_DATE, wastage, pieces as typed, blanks.
+      const [d2] = await query(
+        `SELECT "VCH_DATE"::text d FROM "PR_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='PRT' AND "VCH_NO"=$2`,
+        tenantId,
+        vchNo,
+      );
+      expect([
+        m!.STK_DATE,
+        Number(m!.KR_WEST),
+        Number(m!.ITM_PCS),
+        m!.EMP_CODE,
+        m!.ITM_LOT,
+        String(m!.ITM_DISC),
+      ]).toEqual([String(d2!.d).slice(0, 10), 0, 1, '', '', '0']);
       const [h] = await rows('PR_DATA', 'PRT', vchNo, '"VCH_NO"');
       expect(String(h!.MOBILE ?? '').trim()).toBe('9876500001');
     } finally {
@@ -619,7 +655,7 @@ const LINE = { itCode: 'GT1', pcs: 1, grossWt: 10, netWt: 10, touch: 75, rate: 6
     await create('/purchases', purchase('PR', [{ ...LINE, tagNo: 'WT2001' }]));
     // The tag's counter, as a desktop tag carries it (BAR_DETL.TBL_CODE).
     await exec(
-      `UPDATE "BAR_DETL" SET "TBL_CODE"='001' WHERE tenant_id=$1 AND "TAG_NO"='WT2001'`,
+      `UPDATE "BAR_DETL" SET "TBL_CODE"='002' WHERE tenant_id=$1 AND "TAG_NO"='WT2001'`,
       tenantId,
     );
     const vchNo = await create(
@@ -631,10 +667,13 @@ const LINE = { itCode: 'GT1', pcs: 1, grossWt: 10, netWt: 10, touch: 75, rate: 6
     const [d] = await rows('PR_DETL', 'PRT', vchNo);
     expect([d!.TAG_NO, String(d!.TBL_CODE).trim(), d!.WITH_STOCK, Number(d!.LBR_AMT)]).toEqual([
       'WT2001',
-      '001',
+      '002',
       'Y',
       1000,
     ]);
+    // Purc_Rtn_Stk copies the counter onto the stock-out row (Ac_Stock.cs:331): the tag leaves counter 002.
+    const [out] = await rows('MAIN_STOCK', 'PRT', vchNo);
+    expect(String(out!.TBL_CODE).trim()).toBe('002');
     const [h] = await rows('PR_DATA', 'PRT', vchNo, '"VCH_NO"');
     expect(String(h!.BILL_NO).trim()).toBe('C2RT1');
     const stock = await query(

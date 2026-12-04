@@ -1,6 +1,6 @@
 import { Decimal } from 'decimal.js';
 import type { LabourType, MoneyRoundingPolicy } from './calc.js';
-import { round, roundHalfEven, PRECISION } from './money.js';
+import { dotNetRoundDouble, round, roundHalfEven, PRECISION } from './money.js';
 import type { SaleAmountBasis } from './saleAmount.js';
 
 const D = (value: Decimal.Value | null | undefined): Decimal => new Decimal(value ?? 0);
@@ -117,19 +117,23 @@ export function purchaseLabourAmount(
 ): number {
   let raw: Decimal;
   switch (type) {
-    // B205: the desktop L Type codes, Math.Round(.., 0) of TR_PURC.cs:7449-7463.
+    // B205: the desktop L Type codes. TR_PURC.cs:7449-7463 rounds the DOUBLE product with Math.Round(.., 0), so the
+    // product is taken in doubles here too (1.1 x 195 = 214.50000000000003 -> 215, where an exact 214.5 gives 214).
     case 'P':
-      raw = D(line.pieces).times(D(line.labourRate));
-      break;
+      return dotNetRoundDouble(Number(line.pieces ?? 0) * Number(line.labourRate ?? 0), 0);
     case 'N':
-      raw = D(line.netWt).plus(D(line.ghatWt)).times(D(line.labourRate));
-      break;
+      return dotNetRoundDouble(
+        (Number(line.netWt ?? 0) + Number(line.ghatWt ?? 0)) * Number(line.labourRate ?? 0),
+        0,
+      );
     case 'K':
-      raw = D(line.netWt).plus(D(line.ghatWt)).times(D(line.labourRate).div(1000));
-      break;
+      return dotNetRoundDouble(
+        (Number(line.netWt ?? 0) + Number(line.ghatWt ?? 0)) *
+          (Number(line.labourRate ?? 0) / 1000),
+        0,
+      );
     case 'G':
-      raw = D(line.grossWt).times(D(line.labourRate));
-      break;
+      return dotNetRoundDouble(Number(line.grossWt ?? 0) * Number(line.labourRate ?? 0), 0);
     case 'per_gram':
       raw = D(line.netWt)
         .plus(labourWithGhat ? D(line.ghatWt) : 0)
