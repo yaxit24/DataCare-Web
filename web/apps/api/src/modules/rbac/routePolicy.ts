@@ -1030,6 +1030,13 @@ route('Reports/Account Ledger', [
   'GET /reports/account-ledger/silver-fine',
   'GET /reports/account-ledger/silver-fine/export.pdf',
   'GET /reports/account-ledger/silver-fine/export.xlsx',
+  // WP-R1I: In Out / Ac Sale and Ac Purc (RP_LEDR BtnJmaUdhar_Click, btnPurcRpt_Click).
+  'GET /reports/account-ledger/in-out',
+  'GET /reports/account-ledger/in-out/export.pdf',
+  'GET /reports/account-ledger/in-out/export.xlsx',
+  'GET /reports/account-ledger/ac-purc',
+  'GET /reports/account-ledger/ac-purc/export.pdf',
+  'GET /reports/account-ledger/ac-purc/export.xlsx',
 ]);
 route('Reports/Account Balances', ['GET /reports/account-balances']);
 route('Reports/Outstanding (Debtors/Creditors)', ['GET /reports/outstanding']);
@@ -1174,6 +1181,8 @@ const PRINT_ROUTES = new Set<string>([
   'GET /reports/account-ledger/gold-fine/export.xlsx',
   'GET /reports/account-ledger/silver-fine/export.pdf',
   'GET /reports/account-ledger/silver-fine/export.xlsx',
+  'GET /reports/account-ledger/in-out/export.pdf',
+  'GET /reports/account-ledger/in-out/export.xlsx',
   'GET /tour-orders/confirmation',
   'GET /sales/invoice',
   'GET /sales-quotations/quotation',

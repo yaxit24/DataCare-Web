@@ -343,11 +343,11 @@ export const accountLedger = {
           await page.locator('#al-to').fill(PRINT_TO);
           await button(page, 'Run').click();
           await page.locator('table.grid tbody tr', { hasText: 'ZZ PRINT' }).first().waitFor();
-          for (const name of ['Gold', 'Silver', 'JmaUdr'])
+          for (const name of ['Gold', 'Silver', 'JmaUdr', 'In Out', 'Ac Purc'])
             assert.equal(await button(page, name).count(), 0, `${name} hidden on the summary`);
           await page.locator('table.grid tbody tr', { hasText: 'ZZ PRINT' }).first().dblclick();
           await page.waitForFunction(() => document.querySelector('#al-view')?.value === 'detail');
-          for (const name of ['Gold', 'Silver', 'JmaUdr']) {
+          for (const name of ['Gold', 'Silver', 'JmaUdr', 'In Out', 'Ac Purc']) {
             await button(page, name).waitFor();
             assert.equal(
               await button(page, name).evaluate((b) => b.classList.contains('primary')),
@@ -360,11 +360,11 @@ export const accountLedger = {
           await page.waitForFunction(() => document.querySelector('#al-view')?.value === 'summary');
           // The buttons leave with the drill-down result once the summary has loaded.
           await button(page, 'Gold').waitFor({ state: 'detached' });
-          for (const name of ['Gold', 'Silver', 'JmaUdr'])
+          for (const name of ['Gold', 'Silver', 'JmaUdr', 'In Out', 'Ac Purc'])
             assert.equal(await button(page, name).count(), 0, `${name} hidden after Esc`);
           return {
             observation: 'Gold/Silver/JmaUdr only inside the drill-down; Esc hides them',
-            expected: { drillOnly: ['Gold', 'Silver', 'JmaUdr'] },
+            expected: { drillOnly: ['Gold', 'Silver', 'JmaUdr', 'In Out', 'Ac Purc'] },
           };
         }),
     ),
@@ -466,6 +466,55 @@ export const accountLedger = {
         }),
     ),
     C(
+      'output.in-out-print',
+      'T16',
+      'output',
+      'RP_LEDR.cs:9068 BtnJmaUdhar_Click: {{DC_Main.RptName = "LedrInOut";}}; balances :9205-9217; title {{Party Wise Sales Purchase Report As On }}',
+      async (ctx) =>
+        withCase(ctx, async () => {
+          await seedPrintAccount(ctx);
+          const { page } = await ctx.session();
+          await drillIntoPrintAccount(page);
+          const res = await pressPrint(page, 'In Out', false);
+          assert.equal(res.question, null, 'In Out asks no layout question');
+          assert.equal(res.status, 200);
+          assert.match(res.type, /application\/pdf/);
+          const data = await printData(page, res.url);
+          assert.equal(data.body.report, 'LedrInOut');
+          assert.equal(data.body.title, 'Party Wise Sales Purchase Report As On 30/06/2024');
+          assert.ok(data.body.parameters.includes('OpAmtBal = 100.00'));
+          assert.ok(data.body.parameters.includes('ClAmtBal = 120.00'));
+          return {
+            observation: 'In Out prints LedrInOut with OpAmtBal 100.00 / ClAmtBal 120.00',
+            expected: { opAmtBal: 'OpAmtBal = 100.00' },
+            output: { pdfStatus: res.status },
+          };
+        }),
+    ),
+    C(
+      'output.ac-purc-print',
+      'T16',
+      'output',
+      'RP_LEDR.cs:10481 btnPurcRpt_Click: {{DC_Main.RptName = "AcPurcRpt";}}, title {{Party Purchase Report From }}',
+      async (ctx) =>
+        withCase(ctx, async () => {
+          await seedPrintAccount(ctx);
+          const { page } = await ctx.session();
+          await drillIntoPrintAccount(page);
+          const res = await pressPrint(page, 'Ac Purc', false);
+          assert.equal(res.status, 200);
+          assert.match(res.type, /application\/pdf/);
+          const data = await printData(page, res.url);
+          assert.equal(data.body.report, 'AcPurcRpt');
+          assert.equal(data.body.title, 'Party Purchase Report From 01/04/2024 To 30/06/2024');
+          return {
+            observation: 'Ac Purc prints AcPurcRpt for the account and dates',
+            expected: { title: data.body.title },
+            output: { pdfStatus: res.status },
+          };
+        }),
+    ),
+    C(
       'refuse.print-rights-gold',
       'T06',
       'refusal',
@@ -481,16 +530,19 @@ export const accountLedger = {
           );
           const { page } = await ctx.session(as(USERS.printViewer.user));
           await drillIntoPrintAccount(page);
-          for (const name of ['Gold', 'Silver', 'JmaUdr']) {
+          for (const name of ['Gold', 'Silver', 'JmaUdr', 'In Out']) {
             const res = await pressPrint(page, name, false);
             assert.equal(res.status, 403, `${name} refuses`);
             const alertBox = page.getByTestId('ledger-error');
             await alertBox.waitFor();
             assert.equal((await alertBox.innerText()).trim(), 'You Have No Print Rights.....');
           }
+          // Ac Purc has no print-right test on the desktop (RP_LEDR.cs:10481-10487), so it prints.
+          const purc = await pressPrint(page, 'Ac Purc', false);
+          assert.equal(purc.status, 200, 'Ac Purc is not refused');
           return {
             observation:
-              'a user without the print right gets the desktop text on every print button',
+              'a user without the print right gets the desktop text on every print button except Ac Purc',
             expected: { message: 'You Have No Print Rights.....' },
             database: { unchanged: true },
           };
@@ -500,7 +552,7 @@ export const accountLedger = {
       'keyboard.print-hotkeys',
       'T17',
       'read-only',
-      'the caption hot keys: RP_LEDR.cs:2439 {{BtnGold.Text = "&Gold";}} = Alt+G, :2453 &Silver = Alt+S, :2425 &JmaUdr = Alt+J',
+      'the caption hot keys: RP_LEDR.cs:2439 {{BtnGold.Text = "&Gold";}} = Alt+G, :2453 &Silver = Alt+S, :2425 &JmaUdr = Alt+J, :2467 &In Out = Alt+I, :2481 &Ac Purc = Alt+A',
       async (ctx) =>
         withCase(ctx, async () => {
           await seedPrintAccount(ctx);
@@ -512,6 +564,8 @@ export const accountLedger = {
             ['Alt+KeyJ', 'jama-udhar'],
             ['Alt+KeyG', 'gold-fine'],
             ['Alt+KeyS', 'silver-fine'],
+            ['Alt+KeyI', 'in-out'],
+            ['Alt+KeyA', 'ac-purc'],
           ]) {
             const [response] = await Promise.all([
               page.waitForResponse((r) =>

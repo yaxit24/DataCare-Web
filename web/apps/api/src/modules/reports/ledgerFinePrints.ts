@@ -34,6 +34,8 @@ export const FINE_PRINT_PATHS: readonly string[] = [
   '/reports/account-ledger/jama-udhar',
   '/reports/account-ledger/gold-fine',
   '/reports/account-ledger/silver-fine',
+  // RP_LEDR.cs:9073 {{You Have No Print Rights.....}} (BtnJmaUdhar_Click); Ac Purc has no such check (:10481).
+  '/reports/account-ledger/in-out',
 ];
 
 /** The refusal text for a print-right failure on one of these routes, else undefined. */
@@ -136,13 +138,14 @@ export function parseFinePrintQuery(
 
 const sumOf = (rows: FinePrintRow[], f: (r: FinePrintRow) => number): number =>
   rows.reduce((sum, r) => sum + f(r), 0);
-const fmt = (value: number, dp: number): string => round(value, dp).toFixed(dp);
+export const fmt = (value: number, dp: number): string => round(value, dp).toFixed(dp);
 // The Crystal date arguments are built as Date(year,month,dd). RP_LEDR.cs:8409 {{Cr[(short)1] = "FromDate = Date("}}
-const dmy = (iso: string): string => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
-const crystalDate = (iso: string): string =>
+export const dmy = (iso: string): string =>
+  `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+export const crystalDate = (iso: string): string =>
   `Date(${Number(iso.slice(0, 4))},${Number(iso.slice(5, 7))},${iso.slice(8, 10)})`;
 
-interface Balance {
+export interface Balance {
   amount: number;
   gold: number;
   silver: number;
@@ -153,7 +156,7 @@ interface Balance {
  * Gold (RP_LEDR.cs:8327 and :8335), Silver and Jama/Udhar balances all drop the data-type condition only for type C
  * (RP_LEDR.cs:8942 {{Interaction.IIf(Operators.CompareString(DC_Main.MsDataType, "C", false) == 0, (object)"", (object)("AND DATA_TYPE = '"}}).
  */
-async function balanceAt(
+export async function balanceAt(
   tx: any,
   s: LedgerScope,
   q: FinePrintQuery,
@@ -244,7 +247,11 @@ async function silverThreeDigit(tx: any, s: LedgerScope): Promise<boolean> {
   );
 }
 
-async function loadAccountName(tx: any, s: LedgerScope, acCode: string): Promise<string | null> {
+export async function loadAccountName(
+  tx: any,
+  s: LedgerScope,
+  acCode: string,
+): Promise<string | null> {
   const params: unknown[] = [s.coCode, acCode];
   let where = `m."CO_CODE"=$1 AND m."AC_CODE"=$2`;
   if (s.lcCode) {
