@@ -392,6 +392,15 @@ export const cashBank = {
         await popup.close();
         assert.equal(response.status(), 200, html.slice(0, 200));
         assert.ok(html.includes('777'), 'the voucher shows its amount');
+        // B134: CashBankBill's captions (report-specs/CashBankBill.spec.json).
+        for (const text of [
+          'Party Name :',
+          'Amt Bal :',
+          'Net Due Amount :',
+          'Vch Desc :',
+          'Party signature.',
+        ])
+          assert.ok(html.includes(text), text);
         return {
           observation: `receipt voucher ${html.length} bytes`,
           expected: 'a receipt voucher',

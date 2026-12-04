@@ -35,6 +35,7 @@ import {
 import { BookSelect } from './BookSelect';
 import { focusNext } from './focus';
 import { WholesaleDetailPanel } from './WholesaleDetailPanel';
+import { WholesalePrintBar } from './WholesalePrintBar';
 import { useBusinessScope } from './BusinessScope';
 import { GridModeToggle } from './ExtendedGrid';
 import { useGridKeyboard } from './GridKeyboard';
@@ -1278,23 +1279,14 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
           Delete
         </button>
         {workflow === 'wholesale-sale' && loadedVoucherNo ? (
-          <button
-            type="button"
-            className="ghost"
-            onClick={() => {
-              // TR_WH_SALE.cs:13658-13660. Server independently enforces the print right.
-              if (!rights.canPrint) {
-                setError('You Have No Print Rights.....');
-                return;
-              }
-              void openDocument(
-                `/api/wholesale-sales/${encodeURIComponent(loadedVoucherNo)}/print?coBook=${encodeURIComponent(coBook)}&format=html`,
-              );
-            }}
-            disabled={busy}
-          >
-            Print
-          </button>
+          // G14: print file choice, Set and the Print Menu (TR_WH_SALE.cs:11929-11990, :13654-13845).
+          <WholesalePrintBar
+            coBook={coBook}
+            vchNo={loadedVoucherNo}
+            canPrint={rights.canPrint}
+            busy={busy}
+            onMessage={(text, failed) => (failed ? setError(text) : setStatus(text))}
+          />
         ) : null}
         {workflow === 'wholesale-quotation' && loadedVoucherNo ? (
           <button

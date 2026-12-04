@@ -190,6 +190,35 @@ export function docShell(opts: {
 }
 
 /**
+ * B116: the HSN summary prints the value the tax was charged on, which is after the bill discount. The desktop
+ * taxes net minus discount (TR_SALE.cs:19202 `(MSG2_TOTAL[0,3] - MSG2_TOTAL[1,3]) * tax% / 100`; TR_PURC.cs the same)
+ * and spreads the header discount over the lines as `Round(line NET_AMT * DISC_AMT / NET_AMT, 2)` after save
+ * (SL_DETL.IT_DISC_AMT, TR_SALE.cs:16168-16187). Each HSN group takes its taxable share of SL_DATA.DISC_AMT (or
+ * PR_DATA.DISC_AMT), rounded to the paisa, and the last group takes the remainder, so the Taxable column adds up to
+ * NET_AMT − DISC_AMT exactly.
+ */
+function allocateHeaderDiscountToHsn(
+  hsn: Record<string, { taxable: number; cgst: number; sgst: number; igst: number }>,
+  header: any,
+): void {
+  const discount = num(header.DISC_AMT);
+  const groups = Object.values(hsn);
+  if (!discount || groups.length === 0) return;
+  const totalTaxable = groups.reduce((sum, g) => sum + g.taxable, 0);
+  let allocated = 0;
+  groups.forEach((group, index) => {
+    const share =
+      index === groups.length - 1
+        ? round(discount - allocated, 2)
+        : totalTaxable === 0
+          ? 0
+          : round((discount * group.taxable) / totalTaxable, 2);
+    group.taxable = round(group.taxable - share, 2);
+    allocated = round(allocated + share, 2);
+  });
+}
+
+/**
  * The HSN summary prints the voucher's header tax heads, split across the HSN groups (G95, G181).
  *
  * Every desktop GST bill prints the header heads and never the line halves: the sales bills `SalesBillA4Gst`,
@@ -231,9 +260,9 @@ function allocateHeaderTaxToHsn(
 /** Shared GST metal-bill body (line table w/ HSN + weights + making + taxable, HSN-wise tax summary,
  *  intra CGST+SGST vs inter IGST, hallmark/TCS/round-off, grand total, amount in words). Header-driven
  *  so sales (SL_DATA) and purchase (PR_DATA) render identically. Lines must carry HSN_CODE. */
-export function gstBillBody(header: any, lines: any[]): string {
+export function gstBillBody(header: any, lines: any[], opts: { sale?: boolean } = {}): string {
+  if (opts.sale) return saleBillBody(header, lines);
   const h = header;
-  const inter = num(h.IGST_TAX) > 0;
   let sPcs = 0,
     sGwt = 0,
     sNwt = 0,
@@ -276,6 +305,16 @@ export function gstBillBody(header: any, lines: any[]): string {
       <th>#</th><th style="width:34%">Description</th><th>HSN</th><th>Pcs</th><th>Gross Wt</th><th>Net Wt</th><th>Rate</th><th>Making</th><th>Taxable</th>
     </tr></thead><tbody>${rows || '<tr><td colspan="9" class="c">No line items</td></tr>'}</tbody>
     <tfoot><tr><td class="c" colspan="3">Total</td><td class="r">${sPcs || ''}</td><td class="r">${wt(sGwt)}</td><td class="r">${wt(sNwt)}</td><td></td><td class="r">${money(sMaking)}</td><td class="r">${money(sTaxable)}</td></tr></tfoot></table>`;
+  return itemsTable + billLowerHtml(h, hsn);
+}
+
+/** The HSN summary, the totals and the amount in words, shared by the purchase and sale bodies. */
+function billLowerHtml(
+  h: any,
+  hsn: Record<string, { taxable: number; cgst: number; sgst: number; igst: number }>,
+): string {
+  const inter = num(h.IGST_TAX) > 0;
+  allocateHeaderDiscountToHsn(hsn, h);
   allocateHeaderTaxToHsn(hsn, h);
   const hsnRows = Object.entries(hsn)
     .map(
@@ -308,8 +347,93 @@ export function gstBillBody(header: any, lines: any[]): string {
   if (num(h.ROF_AMT)) t.push(`<tr><td>Round Off</td><td class="r">${money(h.ROF_AMT)}</td></tr>`);
   t.push(`<tr class="grand"><td>Grand Total</td><td class="r">₹ ${money(h.TOT_AMT)}</td></tr>`);
   return (
-    `${itemsTable}<div class="lower">${hsnTable}<div class="tot"><table>${t.join('')}</table></div></div>` +
+    `<div class="lower">${hsnTable}<div class="tot"><table>${t.join('')}</table></div></div>` +
     `<div class="words"><b>Amount in words:</b> ${esc(rupeesInWords(num(h.TOT_AMT)))} only.</div>`
+  );
+}
+
+/**
+ * B132 (WP-P1): the sale bill's line table as SalesBillA4Gst places it (web/apps/api/report-specs/
+ * SalesBillA4Gst.spec.json, PageHeader Section1 and GroupHeader Section9): SNo, Product (`@ItemName` = TAG_NO + ' - ' +
+ * ITEM_MAST.IT_NAME, or IT_NAME alone without a tag), HSN Code, Pcs, Gr Wt., Net Wt, Rate, Amount (SL_DETL.ITM_AMT),
+ * Other Charg (`@OtherCharg` = LBR_AMT + OTH_AMT) and Taxable Value (SL_DETL.NET_AMT), with the totals of Pcs, the
+ * weights, Amount and Other Charg (Section7). The web prints the item code when the item has no name.
+ */
+function saleBillBody(h: any, lines: any[]): string {
+  /**
+   * SalesBillA4Gst Section5 (Detail): one row per SL_IDTL record under its line, the stone's name under Product and its
+   * Pcs, Gr Wt., Rate and Amount under the same columns; the other columns stay empty. The totals row adds the lines only.
+   */
+  const saleSubItemRows = (items: any): string =>
+    (Array.isArray(items) ? items : [])
+      .map(
+        (d: any) =>
+          `<tr class="idtl"><td></td><td style="padding-left:16px">${esc(d.name)}</td><td></td>` +
+          `<td class="r">${num(d.pcs) || ''}</td><td class="r">${wt(d.grossWt)}</td><td></td>` +
+          `<td class="r">${money(d.rate)}</td><td class="r">${money(d.amount)}</td><td></td><td></td></tr>`,
+      )
+      .join('');
+  let sPcs = 0,
+    sGwt = 0,
+    sNwt = 0,
+    sAmt = 0,
+    sOther = 0,
+    sTaxable = 0;
+  const hsn: Record<string, { taxable: number; cgst: number; sgst: number; igst: number }> = {};
+  const rows = lines
+    .map((l, i) => {
+      const other = num(l.LBR_AMT) + num(l.OTH_AMT);
+      const taxable =
+        l.PRINT_TAXABLE != null
+          ? num(l.PRINT_TAXABLE)
+          : l.NET_AMT != null
+            ? num(l.NET_AMT)
+            : num(l.ITM_AMT) + num(l.LBR_AMT) + num(l.GHT_AMT) + num(l.HM_AMT);
+      sPcs += num(l.ITM_PCS);
+      sGwt += num(l.ITM_GWT);
+      sNwt += num(l.ITM_NWT);
+      sAmt += num(l.ITM_AMT);
+      sOther += other;
+      sTaxable += taxable;
+      const key = String(l.HSN_CODE ?? '').trim() || '—';
+      const e = (hsn[key] ??= { taxable: 0, cgst: 0, sgst: 0, igst: 0 });
+      e.taxable += taxable;
+      const name = String(l.IT_NAME ?? '').trim() || String(l.IT_CODE ?? '').trim();
+      const tag = String(l.TAG_NO ?? '').trim();
+      const desc =
+        esc(tag ? `${tag} - ${name}` : name) +
+        (l.DESIGN_NO
+          ? `<span class="hu">Design: ${esc(l.DESIGN_NO)}${l.ITM_SIZE ? ' · Size ' + esc(l.ITM_SIZE) : ''}</span>`
+          : '') +
+        (l.HM_ID ? `<span class="hu">HUID: ${esc(l.HM_ID)}</span>` : '') +
+        (l.ITM_REMARK ? `<span class="hu">${esc(l.ITM_REMARK)}</span>` : '');
+      return (
+        `<tr><td class="c">${num(l.SR_NO) || i + 1}</td><td>${desc}</td><td class="c">${esc(key)}</td>` +
+        `<td class="r">${num(l.ITM_PCS) || ''}</td><td class="r">${wt(l.ITM_GWT)}</td><td class="r">${wt(l.ITM_NWT)}</td>` +
+        `<td class="r">${money(l.ITM_RATE)}</td><td class="r">${money(l.ITM_AMT)}</td><td class="r">${money(other)}</td>` +
+        `<td class="r">${money(taxable)}</td></tr>` +
+        saleSubItemRows(l.SUB_ITEMS)
+      );
+    })
+    .join('');
+  const itemsTable = `<table class="items"><thead><tr>
+      <th>SNo</th><th style="width:30%">Product</th><th>HSN Code</th><th>Pcs</th><th>Gr Wt.</th><th>Net Wt</th><th>Rate</th><th>Amount</th><th>Other Charg</th><th>Taxable Value</th>
+    </tr></thead><tbody>${rows || '<tr><td colspan="10" class="c">No line items</td></tr>'}</tbody>
+    <tfoot><tr><td class="c" colspan="3">Total</td><td class="r">${sPcs || ''}</td><td class="r">${wt(sGwt)}</td><td class="r">${wt(sNwt)}</td><td></td><td class="r">${money(sAmt)}</td><td class="r">${money(sOther)}</td><td class="r">${money(sTaxable)}</td></tr></tfoot></table>`;
+  return itemsTable + billLowerHtml(h, hsn);
+}
+
+/**
+ * B132: the sale bill's page footer (SalesBillA4Gst PageFooter Section2): "Terms & conditions :", "Certified that
+ * the particulars given above are true and correct", `@for` = 'For : ' + CO_NAME, "Party signatory" and
+ * "Authorised signatory".
+ */
+export function saleBillFooter(company: any, fallbackName = 'Company'): string {
+  const c = company ?? {};
+  return (
+    `<div class="foot"><div class="bank"><b>Terms &amp; conditions :</b><br/>Certified that the particulars given above are true and correct</div>` +
+    `<div class="sign"><div class="for">For : ${esc(c.CO_NAME ?? fallbackName)}</div></div></div>` +
+    `<div class="foot"><div>Party signatory</div><div class="sign">Authorised signatory</div></div>`
   );
 }
 

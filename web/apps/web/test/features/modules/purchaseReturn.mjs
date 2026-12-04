@@ -209,9 +209,21 @@ async function withGoldHsn(ctx, fn) {
       value,
     );
   await setHsn(GOLD_HSN);
+  // B133: the GST print with its HSN summary is PrRtnBillGst, the layout of a T book (TR_KR_ISU.cs:5466-5474,
+  // :5517-5533); any other book prints PrRtnBill. The HSN cases print on the return book as a T book.
+  const [book] = await ctx.rows(
+    `SELECT "BOOK_TYPE" t FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "CO_BOOK"='${BOOK}'`,
+  );
+  const setType = (value) =>
+    ctx.rows(
+      `UPDATE "BOOK_DATA" SET "BOOK_TYPE"=$2 WHERE tenant_id=$1 AND "CO_CODE"='01' AND "CO_BOOK"='${BOOK}' RETURNING 1`,
+      value,
+    );
+  await setType('T');
   try {
     return await fn(GOLD_HSN);
   } finally {
+    await setType(book?.t ?? null);
     await setHsn(prior.h ?? null);
   }
 }
@@ -372,6 +384,10 @@ export const purchaseReturn = {
       async (ctx) => {
         const { page } = await ctx.session();
         await openReturn(page);
+        // The tax default arrives with the screen's entry helps (GET /purchase-returns/entry-helps), a moment after the
+        // form shows; the first module case on a cold CI stack read it before it landed. Wait for the default to settle.
+        for (let i = 0; i < 50 && (await field(page, 'Tax %').inputValue()) !== '3'; i++)
+          await page.waitForTimeout(100);
         const tax = await field(page, 'Tax %').inputValue();
         const item = await cell(page, 0, 1).inputValue();
         assert.deepEqual([tax, item], ['3', '']);
@@ -759,17 +775,55 @@ export const purchaseReturn = {
         const row = page
           .locator('table.grid tr')
           .filter({ has: page.getByRole('cell', { name: vchNo, exact: true }) });
-        const [printed] = await Promise.all([
-          page.waitForEvent('popup'),
-          row.getByRole('link', { name: 'Print', exact: true }).click(),
-        ]);
-        // N173: the print window refreshes the session first, then opens the document.
-        await printed.waitForURL(new RegExp(`coBook=${BOOK}`));
-        await printed.waitForLoadState();
-        const html = await printed.content();
-        await printed.close();
+        const printRow = async () => {
+          const [printed] = await Promise.all([
+            page.waitForEvent('popup'),
+            row.getByRole('link', { name: 'Print', exact: true }).click(),
+          ]);
+          // N173: the print window refreshes the session first, then opens the document.
+          await printed.waitForURL(new RegExp(`coBook=${BOOK}`));
+          await printed.waitForLoadState();
+          const text = await printed.content();
+          await printed.close();
+          return text;
+        };
+        // B133: the layout follows the book type (TR_KR_ISU.cs:5466-5474, :5517-5533). The seeded return book PRT is a
+        // T (tax invoice) book, so it prints the GST bill, PrRtnBillGst, with its HSN summary and the total.
+        const html = await printRow();
         assert.match(html, /Purchase Return/);
         assert.match(html, /6,386/);
+        assert.ok(html.includes('class="hsn"'), 'a T book prints the HSN summary (PrRtnBillGst)');
+        assert.ok(!html.includes('Item Name'), 'a T book does not print the PrRtnBill columns');
+        // Any other book type prints PrRtnBill.
+        const [book] = await ctx.rows(
+          `SELECT "BOOK_TYPE" t FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "CO_BOOK"='${BOOK}'`,
+        );
+        const setType = (value) =>
+          ctx.rows(
+            `UPDATE "BOOK_DATA" SET "BOOK_TYPE"=$2 WHERE tenant_id=$1 AND "CO_CODE"='01' AND "CO_BOOK"='${BOOK}' RETURNING 1`,
+            value,
+          );
+        await setType('M');
+        let plain;
+        try {
+          plain = await printRow();
+        } finally {
+          await setType(book?.t ?? null);
+        }
+        assert.match(plain, /Purchase Return/);
+        assert.match(plain, /6,386/);
+        for (const text of [
+          'Item Name',
+          'Touch%',
+          'West%',
+          'Fine Wt',
+          'Receive Amt :',
+          'Oustanding Amt :',
+          'Opning Bal :',
+          'Closing Gold :',
+        ])
+          assert.ok(plain.includes(text), text);
+        assert.ok(!plain.includes('class="hsn"'), 'no HSN summary on PrRtnBill');
         return {
           observation: `print of ${vchNo} shows the total`,
           expected: 'Purchase Return with 6,386',

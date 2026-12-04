@@ -78,6 +78,11 @@ const FILES_SQL = `SELECT "PRINT_FILE"::text AS f, coalesce("PRINT_SET_A"::text,
 export async function salePrintFiles(
   prisma: any,
   scope: VoucherScope,
+  /**
+   * G14: TR_WH_SALE's PrintVchSet (TR_WH_SALE.cs:11929-11990) has a last step TR_SALE lacks: with no row in either
+   * company the list is the one built-in file for the main book, selected.
+   */
+  fallbackFile?: (mainBook: string) => string,
 ): Promise<{ files: string[]; selected: string; fromCompany: string }> {
   return withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => {
     const book = await bookTypeTx(tx, scope);
@@ -98,6 +103,10 @@ export async function salePrintFiles(
         book.mainBook,
         book.bookType,
       );
+    }
+    if (!rows.length && fallbackFile) {
+      const file = fallbackFile(book.mainBook);
+      return { files: ['', file], selected: file, fromCompany: '' };
     }
     const files = rows.map((r) => String(r.f ?? '').trim());
     const selected = String(rows.find((r) => String(r.s).trim() === 'Y')?.f ?? '').trim();
