@@ -786,6 +786,36 @@ export const purchaseInvoice = {
       },
     ),
     C(
+      'wp-t1f.clear-and-print-after-save',
+      'T16',
+      'output',
+      'B122, TR_PURC.cs:13777-13778: after the save CLEAR_DATA, then BtnPrint_Click: the form is a new voucher and the saved bill prints',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        const vchNo = await createOne(ctx, page);
+        const print = page.getByTestId('purchase-saved-print');
+        await print.waitFor();
+        const doc = await print.getAttribute('srcdoc');
+        assert.match(
+          doc ?? '',
+          new RegExp(String(Number(vchNo))),
+          'the print is the saved voucher',
+        );
+        assert.equal(await page.getByLabel('Voucher No', { exact: true }).inputValue(), '');
+        assert.equal(await cell(page, 0, COL.item).inputValue(), '', 'the grid is cleared');
+        assert.equal(
+          await page.getByRole('button', { name: 'Save Purchase', exact: true }).count(),
+          1,
+          'the next save is a new voucher',
+        );
+        return {
+          observation: `voucher ${vchNo} saved: form cleared, print shown (${(doc ?? '').length} chars)`,
+          expected: { cleared: true, printed: true },
+          output: { printLength: (doc ?? '').length },
+        };
+      },
+    ),
+    C(
       'formula.whole-rupees',
       'T03',
       'mutation',
