@@ -231,7 +231,7 @@ export const huidJourneyCases = [
     'huid-report.journey.stage-3-return-views-agree',
     'T18',
     'mutation',
-    'WP-18 cases.md T18 stage 3: JT-1 returned through the Sales Return screen: In 4, Out still 1 (a return is a "+" movement), Stock 4, and In = Stock',
+    'WP-18 cases.md T18 stage 3: JT-1 returned through the Sales Return screen: In 5 (RP_HUID.cs:1761 lists every BAR_DETL row and the return writes one for JT-1, TR_SALE_RTN.cs:13895-13901), Out still 1 (a return is a "+" movement), Stock 4',
     async (ctx) => {
       const { page } = await ctx.session(as(USERS.admin.user, 'huid-journey'));
       const life = {};
@@ -243,12 +243,13 @@ export const huidJourneyCases = [
         const inView = await readView(page, 'In Tag');
         const out = await readView(page, 'Out Tag');
         const stock = await readView(page, 'Stock Tag');
-        sameTags(inView.tags, TAGS, 'In: 4');
+        // The return's BAR_DETL row of JT-1 is an In row of its own (RP_HUID.cs:1761; TR_SALE_RTN.cs:13895-13901, B214).
+        sameTags(inView.tags, [...TAGS, TAGS[0]], 'In: 4 openings and the return of JT-1');
         sameTags(out.tags, [TAGS[0]], 'Out: still the sale');
         sameTags(stock.tags, TAGS, 'Stock: JT-1 back');
         return {
           observation: `In ${inView.tags.length}, Out ${out.tags.length}, Stock ${stock.tags.length}`,
-          expected: 'In 4, Out 1, Stock 4',
+          expected: 'In 5, Out 1, Stock 4',
           database: { sale: life.sale, returned: life.returned },
           downstream: { in: inView.tags.length, out: out.tags.length, stock: stock.tags.length },
         };

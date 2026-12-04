@@ -62,6 +62,12 @@ export async function nextOpeningTagNoTx(
   scope: VoucherScope,
   item: TagItem,
   taken: TakenSerials,
+  /**
+   * The number before the serial when a form composes it otherwise. The Sales Return's NewTagNo takes the same serial
+   * (BAR_DETL TAG_SRNO by PR_CODE and TAG_TYPE) but writes PR_CODE + IT_TYPE + serial, with no location
+   * (TR_SALE_RTN.cs:4680, :4722).
+   */
+  prefix?: string,
 ): Promise<{ tagNo: string; tagSrno: number }> {
   const key = `${item.prCode}|${item.tagType}`;
   await tx.$executeRawUnsafe(
@@ -80,8 +86,8 @@ export async function nextOpeningTagNoTx(
   );
   let serial = Math.max(n(rows[0]?.max), taken.get(key) ?? 0) + 1;
   const location = text(scope.lcCode) !== '00' ? String(Number(scope.lcCode) || '') : '';
-  const compose = (value: number) =>
-    `${item.prCode}${item.tagType}${location}${String(value).padStart(5, '0')}`.slice(0, 15);
+  const head = prefix ?? `${item.prCode}${item.tagType}${location}`;
+  const compose = (value: number) => `${head}${String(value).padStart(5, '0')}`.slice(0, 15);
   // A number another scheme (a purchase tag, an import) already used would make a second tag with the same
   // number; the next free serial is taken instead.
   for (;;) {

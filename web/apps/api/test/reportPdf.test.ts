@@ -12,6 +12,25 @@ import {
 const at = new Date('2026-10-01T15:45:00.000Z');
 
 describe('server report PDF builder', () => {
+  it('a section with _footer rows prints them as totals lines and adds no automatic total', () => {
+    const html = reportPdfHtml({
+      company: 'Asha Jewellers',
+      title: 'Tag Wise Huid Report As on Date 31/05/2026',
+      coYear: '2026-2027',
+      result: {
+        'Gold / Plain': [
+          { TagNo: 'T1', Pcs: '1', 'Gr Wt': '1.000' },
+          { TagNo: 'T2', Pcs: '1', 'Gr Wt': '2.000' },
+          { _footer: true, TagNo: '', Pcs: '2', 'Gr Wt': '3.000' },
+        ],
+      },
+      printedAt: at,
+    });
+    expect(html).not.toContain('Total (');
+    expect(html).not.toContain('_footer');
+    expect(html.match(/<tr class="totals">/g)).toHaveLength(1);
+    expect(html).toContain('<td class="num">3.000</td>');
+  });
   it('shows scalar fields as summary cards and every array field as a totalled table', () => {
     const html = reportPdfHtml({
       company: 'Asha Jewellers',
