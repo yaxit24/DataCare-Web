@@ -110,10 +110,22 @@ const LINE = {
       ...overrides,
     });
     const hsnTable = async (vchNo: string, user = FULL) => {
+      // B133: the HSN summary is PrRtnBillGst's, the layout of a T book (TR_KR_ISU.cs:5466-5474); book 348 prints
+      // as a T book for these cases.
+      await exec(
+        `UPDATE "BOOK_DATA" SET "BOOK_TYPE"='T' WHERE tenant_id=$1 AND "CO_BOOK"=$2`,
+        tenantId,
+        BOOK,
+      );
       const printed = await request(
         user,
         'GET',
         `/purchase-returns/${vchNo}/print?${Q}&format=html`,
+      );
+      await exec(
+        `UPDATE "BOOK_DATA" SET "BOOK_TYPE"=NULL WHERE tenant_id=$1 AND "CO_BOOK"=$2`,
+        tenantId,
+        BOOK,
       );
       expect(printed.statusCode, printed.body).toBe(200);
       return printed.body.slice(
@@ -246,6 +258,34 @@ const LINE = {
       );
       expect(head).toEqual({ i: 0, c: 0, s: 0, t: 0 });
       expect(await hsnTable(vchNo)).toContain('<td>7113</td><td>6,200.00</td>');
+    });
+
+    it('B133: a return on a book that is not T prints PrRtnBill with the fine columns and balances', async () => {
+      const vchNo = await create();
+      const printed = await request(
+        FULL,
+        'GET',
+        `/purchase-returns/${vchNo}/print?${Q}&format=html`,
+      );
+      expect(printed.statusCode, printed.body).toBe(200);
+      const html = printed.body;
+      expect(html).toContain('<title>Purchase Return 348</title>');
+      expect(html).toContain(
+        '<th>SNO</th><th style="width:26%">Item Name</th><th>Pcs.</th><th>Gr Wt.</th><th>Net Wt</th><th>Touch%</th><th>West%</th><th>Fine Wt</th><th>Rate</th><th>Amount</th>',
+      );
+      for (const text of [
+        'Receive Amt :',
+        'Kasar Amt :',
+        'Oustanding Amt :',
+        'Vch Desc :',
+        'Opning Bal :',
+        'Closing Bal :',
+        'Opning Gold :',
+        'Closing Gold :',
+        'Silver Bal :',
+      ])
+        expect(html, text).toContain(text);
+      expect(html).not.toContain('class="hsn"');
     });
 
     it('print.rights-denied: FRM_VIEW without FRM_PRINT is refused; FRM_PRINT prints', async () => {

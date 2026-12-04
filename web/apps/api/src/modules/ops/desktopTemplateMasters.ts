@@ -1050,6 +1050,26 @@ const DESKTOP_COMPANY_MASTERS: ReadonlyArray<{
       ],
     ],
   },
+  // unified/src/csharp/DataCareNext/MS_YEAR.cs:1586 (B216): every PRINT_MAST row of company 01, the nine label and bill
+  // files the print screens list: Tag Print (TAG BarPrint10 selected, BarSatoPrint; QR QrPrint10), the Sales books by book
+  // type (T SalesBillA4Gst, M SalesBillA4 / SalesBillHz / SalesBillVr), WH SALES WhSalesBill and RATE CUT RateCutItmBill.
+  // Without them the Tag Print file list is empty and Print answers "Unknown print file:".
+  {
+    table: 'PRINT_MAST',
+    columns: ['CO_CODE', 'PRINT_TYPE', 'PRINT_FILE', 'BOOK_TYPE', 'PRINT_SET_A'],
+    keys: ['CO_CODE', 'PRINT_TYPE', 'PRINT_FILE', 'BOOK_TYPE'],
+    rows: [
+      ['01', 'QR', 'QrPrint10', 'T', 'Y'],
+      ['01', 'RATE CUT', 'RateCutItmBill', 'F', 'Y'],
+      ['01', 'SALES', 'SalesBillA4', 'M', 'Y'],
+      ['01', 'SALES', 'SalesBillA4Gst', 'T', 'Y'],
+      ['01', 'SALES', 'SalesBillHz', 'M', 'N'],
+      ['01', 'SALES', 'SalesBillVr', 'M', 'N'],
+      ['01', 'TAG', 'BarPrint10', 'F', 'Y'],
+      ['01', 'TAG', 'BarSatoPrint', 'F', 'N'],
+      ['01', 'WH SALES', 'WhSalesBill', 'F', 'Y'],
+    ],
+  },
   // unified/src/csharp/DataCareNext/MS_YEAR.cs:1588
   {
     table: 'PRODUCT_MAST',

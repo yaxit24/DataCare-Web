@@ -24,7 +24,7 @@ row set; the counts therefore describe the current seed shape rather than claimi
 | TAX_MAST | 25 | 22 | comparison | comparison | Deliberate G82 exception: installer TDS 0.1% conflicts with existing TCS rate lookup. |
 | WEIGHT_MAST | 36 | 0 | 36 | 0 | Deliberate: not copied by MS_YEAR.cs:1504-1595; no CO_CODE. |
 | MFG_MAST | 20 | 0 | 20 | 0 | Deliberate: not copied by MS_YEAR.cs:1504-1595, despite having CO_CODE. |
-| PRINT_MAST   |             9 |        0 |          9 |          0 | Crystal Reports file mappings are desktop-only; web reports use web renderers.                   |
+| PRINT_MAST   |             9 |        9 |          0 |          0 | New-company projection: all nine of company 01's rows, five copied columns (MS_YEAR.cs:1586, B216); Tag Print opens with BarPrint10 selected. |
 | BAL_GR | 5 | 5 | 0 | 0 | All five company 01 rows; only the 10 copied columns (MS_YEAR.cs:1562); account columns mapped to web role accounts (below). |
 | CO_SET | 2 | 1 | 1 | 0 | Company 01's whole row, all 58 copied columns (MS_YEAR.cs:1568); an established company keeps the minimal `SL_AMT_TYPE=N`, `PR_AMT_TYPE=F` row. |
 | CONV_MAST | 1 | 1 | 0 | 0 | Company 01 row INR, 15 copied columns (MS_YEAR.cs:1574); `CURRENCY_RATE` is numeric(18,2) in the web schema, so 82.772 is stored as 82.77. |
@@ -108,8 +108,10 @@ these defaults would change existing tax behavior. Installer TAX_AC values also 
 from the web role chart. All 22 G82 rows remain unchanged; no partial installer tax merge is performed.
 
 The earlier deliberate adaptations remain AC_MAST/BOOK_DATA/BOOK_DETL (named posting roles), BOOK_IDTL
-(password-bearing), PRINT_MAST (Crystal Reports), COL_MAST (desktop grid captions), YEAR_MAST and LOCT_MAST
-(created dynamically). This task does not change them.
+(password-bearing), COL_MAST (desktop grid captions), YEAR_MAST and LOCT_MAST (created dynamically). This task does
+not change them. PRINT_MAST was on this list until B216: the file names are what Tag Print, the Sales and Wh Sales
+print choice and Tag Opening list, so a new company needs the nine rows (the web maps each name to a web template; a
+name without one prints with the default template).
 
 ## Provisioning safety
 

@@ -1,3 +1,4 @@
+import { masterPrintDocumentCase } from './masterPrintDocument.mjs';
 import assert from 'node:assert/strict';
 import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { FIXTURE_MANIFEST, PARTIES, USERS } from '../fixtures/catalogue.mjs';
@@ -346,6 +347,15 @@ export const groupMaster = {
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: { companySettings: 'catalogue defaults; no setting is changed' },
   cases: [
+    masterPrintDocumentCase({
+      C,
+      openScreen,
+      button,
+      sheet: 'group-print',
+      path: API,
+      report: 'GroupMast',
+      title: 'Group Master',
+    }),
     blankEnterHelpCase(C, {
       source: 'MS_GROUP.cs:2195, :2233, :2271',
       boxes: [

@@ -33,8 +33,9 @@ import type { HelpColumn } from '../../../../lib/msHelp';
  * from BAR_DETL's BAR_IDTL) and the QR picture is generated into it; a
  * blank Gr Code or Pr Code goes on / loads the stock (the desktop opens the help); F1 keeps the Book (the desktop's
  * CLEAR_DATA clears it); the typed cells of ItCode, Counter and GrWt are not editable because a label is copied from
- * BAR_DETL; Delete does nothing, as the desktop's empty BtnDelete_Click; Save outside Hm Id Update says so (the desktop
- * does nothing); the RFID button and the Print Type box (named registrations only) are left out; a name PRINT_MAST lacks is refused.
+ * BAR_DETL; the RFID button and the Print Type box (named registrations only) are left out; a name PRINT_MAST lacks is
+ * refused. Delete and Save outside Hm Id Update do nothing, as the desktop's empty BtnDelete_Click (:5097-5099) and its
+ * BtnSave_Click, which returns at once (:5073-5078) (U232).
  */
 const M = {
   NO_PRINT_RIGHTS: 'You Have No Print Rights.....',
@@ -42,9 +43,7 @@ const M = {
   HM_FIRST: 'Please First Update Hmid Data and Then print',
   DUPLICATE: 'Duplicate Tag No',
   REMOVE: 'This Row Record will Removed permantley ?',
-  SAVE_HM_ONLY: 'Save writes the Hm Id data only; tick Hm Id Update to change it.',
   NOTHING: 'Please select the tags to print (Y) and try.',
-  DELETE_NONE: 'Delete does nothing on this screen.',
   DEFAULT_SET: 'Tag Print Report Default Set',
 } as const;
 
@@ -615,10 +614,10 @@ export default function TagPrintPage() {
       focus('print');
     }
   }
-  /** BtnSave_Click (:5073-5096): only with Hm Id Update ticked. */
+  /** BtnSave_Click (:5073-5096): only with Hm Id Update ticked; without it the click returns at once (:5075-5078). */
   async function save() {
+    if (!hm) return;
     setMsg(null);
-    if (!hm) return setMsg({ kind: 'err', text: M.SAVE_HM_ONLY });
     if (rights && !rights.canUpdate) return setMsg({ kind: 'err', text: M.NO_RIGHTS });
     setBusy(true);
     try {
@@ -1019,7 +1018,9 @@ export default function TagPrintPage() {
           type="button"
           className="danger"
           disabled={busy}
-          onClick={() => setMsg({ kind: 'err', text: M.DELETE_NONE })}
+          onClick={() => {
+            // BtnDelete_Click is empty (UT_TAG_PRINT.cs:5097-5099).
+          }}
         >
           Delete
         </button>

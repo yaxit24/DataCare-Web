@@ -11,7 +11,8 @@ const num = (s: string): number => {
   const n = parseFloat(String(s).replace(/[^0-9.\-]/g, ''));
   return isNaN(n) ? 0 : n;
 };
-const isNumeric = (s: string): boolean => /^\s*-?[0-9.,]+\s*$/.test(s);
+// B136: a number has a digit; a separator literal such as ' , ' is text, so `+` concatenates it (OrderBill @AcAdd1).
+const isNumeric = (s: string): boolean => /^\s*-?[0-9.,]*[0-9][0-9.,]*\s*$/.test(s);
 
 function stripFn(t: string): { fn: string; inner: string } | null {
   const m = t.match(/^\s*(ToText|totext|Trim|trim|CStr|cstr|TrimLeft|TrimRight)\s*\((.*)\)\s*$/s);

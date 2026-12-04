@@ -1258,6 +1258,7 @@ const PRINT_ROUTES = new Set<string>([
 
 const UPDATE_POST_ROUTES = new Set([
   'POST /sales/print-files/default',
+  'POST /wholesale-sales/print-files/default',
   'POST /stock/tag-print-screen/hm-update',
   'POST /stock/tag-print-screen/default-file',
   // TR_TAG_OPBL.cs:12345-12364: Set rewrites PRINT_MAST, the same update right UT_TAG_PRINT's Set needs.

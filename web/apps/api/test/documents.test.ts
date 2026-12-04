@@ -129,8 +129,10 @@ describe('faithful A4 documents', () => {
     );
     const hsn = html.slice(html.indexOf('class="hsn"'), html.indexOf('class="tot"'));
     // 5580 × 124878 / 186198 = 3742.36 to 7113, the remainder 1837.64 to 7114 — together exactly the header 5,580.
-    expect(hsn).toContain('<td>7113</td><td>1,24,878.00</td><td>3,742.36</td><td>3,742.36</td>');
-    expect(hsn).toContain('<td>7114</td><td>61,320.00</td><td>1,837.64</td><td>1,837.64</td>');
+    // B116: the taxable column is after the 198 discount (the tax is 3% of 186,000): 198 × 124878 / 186198 = 132.79
+    // off 7113 (1,24,745.21), the remainder 65.21 off 7114 (61,254.79).
+    expect(hsn).toContain('<td>7113</td><td>1,24,745.21</td><td>3,742.36</td><td>3,742.36</td>');
+    expect(hsn).toContain('<td>7114</td><td>61,254.79</td><td>1,837.64</td><td>1,837.64</td>');
     expect(hsn).not.toContain('<td>0.00</td>');
   });
 

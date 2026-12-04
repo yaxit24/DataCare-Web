@@ -21,6 +21,7 @@ import { salesInvoiceResidualCases } from './salesInvoiceResiduals.mjs';
 import { voucherShellCases } from './voucherShell.mjs';
 import { salesInvoiceOrderAdvanceCases } from './salesInvoiceOrderAdvance.mjs';
 import { salesInvoiceLinkedOldCases } from './salesInvoiceLinkedOld.mjs';
+import { salesInvoicePrintCases } from './salesInvoicePrint.mjs';
 import { salesInvoiceWpT3Cases } from './salesInvoiceWpT3.mjs';
 
 /**
@@ -282,6 +283,10 @@ export const salesInvoice = {
     'web/apps/web/test/features/modules/salesInvoiceResiduals.mjs',
     'web/apps/web/test/features/modules/voucherShell.mjs',
     'web/apps/web/test/features/modules/salesInvoiceLinkedOld.mjs',
+    'web/apps/web/test/features/modules/salesInvoicePrint.mjs',
+    'web/apps/api/src/modules/sales/invoice.ts',
+    'web/apps/api/src/modules/documents/docChrome.ts',
+    'web/apps/api/src/modules/documents/saleSettlement.ts',
     'web/apps/web/components/LinkedOldPurchaseModal.tsx',
     'web/apps/web/components/SaleOldGoldGrid.tsx',
     'web/apps/web/components/PurchaseEntryForm.tsx',
@@ -2011,6 +2016,18 @@ export const salesInvoice = {
       openSales,
       pickParty,
       fillLine,
+      save,
+      loadVoucher,
+    }),
+    // WP-P1 (D8): the bill's HSN summary after the discount (B116) and its settlement and balance lines (G106).
+    ...salesInvoicePrintCases({
+      C,
+      BOOK,
+      LINE_A,
+      openSales,
+      pickParty,
+      fillLine,
+      field,
       save,
       loadVoucher,
     }),
