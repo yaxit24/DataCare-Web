@@ -346,9 +346,11 @@ const SILVER_FULL = { ...SILVER, hmIdAmount: 40, itmColor: 'WHT' };
       BOOK,
       vchNo,
     );
+    // WITH_STOCK is not among them: both forms save a blank WthStk cell as 'Y' (TR_PURC.cs:13152-13155,
+    // TR_PURC_HM.cs:8008-8012), so the desktop's own unchanged save turns a stored '' into 'Y' (WP-T1 B07).
     await exec(
       `UPDATE "PR_DETL" SET "IT_DESC"='',"TBL_CODE"='',"DESIGN_NO"='',"ITM_COLOR"='',"TAG_TYPE"='',"HM_ID"='',
-              "HM_ID2"='',"HM_ID3"='',"HM_ID4"='',"LOT_NO"='',"ITM_LOT"='',"WITH_STOCK"='',"PR_CODE"='',
+              "HM_ID2"='',"HM_ID3"='',"HM_ID4"='',"LOT_NO"='',"ITM_LOT"='',"PR_CODE"='',
               "URD_RATE_TYPE"=''
         WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3`,
       tenantId,

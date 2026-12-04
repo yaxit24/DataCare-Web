@@ -225,6 +225,8 @@ const BOOKS: {
     // A book over every metal, like the desktop 'Other Purchase' book: each line posts to its group's PURC_AC
     // (Ac_Ledr.cs:410-421); a G or S book posts to BOOK_DETL slot 1.
     itmType: 'A',
+    // A GST tax-invoice book: Purc_GST writes TAX_DATA only for BOOK_TYPE 'T' (Ac_Tax.cs:111-132).
+    bookType: 'T',
   },
   // Desktop TR_PURC_HM 'Tag Wise Purc' book (MDI_FORM.cs:8540) — a TAG PURCHASE book posts through the
   // same Purc_* routines as PURCHASE, so a fresh company can use the hallmark-purchase screen (G02).
@@ -238,6 +240,7 @@ const BOOKS: {
     // A book over every metal, like the desktop 'Other Purchase' book: each line posts to its group's PURC_AC
     // (Ac_Ledr.cs:410-421); a G or S book posts to BOOK_DETL slot 1.
     itmType: 'A',
+    bookType: 'T', // Purc_GST, Ac_Tax.cs:111-132
   },
   // Desktop TR_OTH_PURC books: 375 OTINC 'OTH INC' (I) and 355 OTEXP 'OTH EXP' (O). Without them a fresh
   // company opened Other Income / Other Expenses to "No active books" (G03/G17, provisioning gap).
@@ -270,7 +273,13 @@ const BOOKS: {
     ],
   },
   { book: 'SRT', name: 'Sales Return', workflow: 'SALES RETURN', acCode: 'SALES' },
-  { book: 'PRT', name: 'Purchase Return', workflow: 'PURCHASE RETURN', acCode: 'PURCHASE' },
+  {
+    book: 'PRT',
+    name: 'Purchase Return',
+    workflow: 'PURCHASE RETURN',
+    acCode: 'PURCHASE',
+    bookType: 'T',
+  },
   // Cash books: slot 1 is the cash account and slot 2 the kasar write-off account
   // (Ac_Ledr.cs:567-581, legs 01-08 join BOOK_DETL SR_NO 1 and SR_NO 2). The sale-book layout put CASH
   // in slot 2 as well, which would post a write-off to cash.

@@ -24,7 +24,8 @@ type VoucherKey = {
  *     STR(SR_NO)+07 line item Cr (ITM_TYPE 'A' books)   :90       08 book item Cr (other books)   :92
  *     09 tax Cr :94     10 TCS Cr :96     11 hallmark Cr :107     12 hallmark tax Cr :109
  *     13/14 TDS: party Cr / TDS tax account Dr :112-114 (leg 01 adds TDS_AMT back)
- *     15/16 cheque :116-118     17/18 card :120-122     21/22+STR order advance (ORD_AC_CODE 00020) :131-133
+ *     15/16 cheque :116-118     17/18 card :120-122     19/20 scheme (SCHM_AMT <> 0, SCHM_AC <> '') :126-128
+ *     21/22+STR order advance (ORD_AC_CODE 00020) :131-133
  *     STR(SR_NO)+23/24 old metal :135-137     25/26 cash :139-141     27/28 cash paid, 'M' books :143-145
  *     29/30 cash paid, 'T' books :147-149     31/32 kasar :151-153     33/34 discount :155-157
  *     36/37+STR UPI :161-163
@@ -47,6 +48,8 @@ export const SALE_LEG = {
   cheque: 16,
   partyCard: 17,
   card: 18,
+  partyScheme: 19,
+  scheme: 20,
   partyOrder: 21,
   order: 22,
   partyOldMetal: 23,
@@ -140,6 +143,11 @@ export function buildSaleLedger(p: {
     cash?: SaleSettlement;
     cheque?: SaleSettlement;
     card?: SaleSettlement;
+    /**
+     * SL_DATA.SCHM_AMT on SCHM_AC: 19 credits the party, 20 debits the scheme account, only when the account is set
+     * (Ac_Ledr.cs:124-128, the Lite branch MsSoftType = 'L').
+     */
+    scheme?: SaleSettlement;
     /** UPI_DATA rows in SR_NO order. */
     /** UPI_DATA rows, each with its own SR_NO (the key's line). */
     upi?: Array<SaleSettlement & { srNo: number }>;
@@ -284,6 +292,8 @@ export function buildSaleLedger(p: {
   } as Partial<LedgerLine>);
   pair(pay.cheque, { party: leg(SALE_LEG.partyCheque), account: leg(SALE_LEG.cheque) });
   pair(pay.card, { party: leg(SALE_LEG.partyCard), account: leg(SALE_LEG.card) });
+  if (pay.scheme?.ac.trim())
+    pair(pay.scheme, { party: leg(SALE_LEG.partyScheme), account: leg(SALE_LEG.scheme) });
   (pay.orders ?? []).forEach((order, i) =>
     pair(order, {
       party: codeThenLine(SALE_LEG.partyOrder, i + 1),

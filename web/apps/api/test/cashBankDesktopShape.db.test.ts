@@ -303,19 +303,20 @@ describe.runIf(RUN)('cash and bank vouchers are written as TR_CASH writes them',
       scope: scopeOf('001'),
       mode: 'cash',
       vchDate: '2024-05-01',
-      lines: [{ partyAc: PARTY, partyName: 'SAMPLE PARTY', amount: 600, kasar: 4, itDesc: 'dues' }],
+      // The narration is in the capitals the form holds (TR_CASH_KeyPress, TR_CASH.cs:2862-2875; U211).
+      lines: [{ partyAc: PARTY, partyName: 'SAMPLE PARTY', amount: 600, kasar: 4, itDesc: 'DUES' }],
     } as never);
     const legs = await ledger('001', '00001');
     expect(legs.map((l) => [l.k, l.ac, l.party, l.descr])).toEqual([
-      ['101', PARTY, PARTY, 'dues'], // Ac_Ledr.cs:567
-      ['102', CASH, '', 'dues'], // :569
+      ['101', PARTY, PARTY, 'DUES'], // Ac_Ledr.cs:567
+      ['102', CASH, '', 'DUES'], // :569
       ['103', PARTY, PARTY, ''], // :571
       ['104', KASAR, '', ''], // :573
     ]);
     expect((await dayBook('001', '00001')).map((r) => [r.k, r.name, r.descr])).toEqual([
-      ['011', 'SAMPLE PARTY', 'dues'],
-      ['021', 'KSR - SAMPLE PARTY', 'dues'], // Ac_Rojmel.cs:183
-      ['031', 'KSR - SAMPLE PARTY', 'dues'],
+      ['011', 'SAMPLE PARTY', 'DUES'],
+      ['021', 'KSR - SAMPLE PARTY', 'DUES'], // Ac_Rojmel.cs:183
+      ['031', 'KSR - SAMPLE PARTY', 'DUES'],
     ]);
   });
 

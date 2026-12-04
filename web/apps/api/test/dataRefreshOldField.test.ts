@@ -3,8 +3,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   OLD_FIELD_CLASSIFICATION,
-  OLD_FIELD_NOT_CHECKED,
-  oldFieldSummary,
+  OLD_FIELD_DATA_STATEMENTS,
 } from '../src/modules/utilities/dataRefreshOldField.js';
 import { dataRefreshOperationIds } from '../src/modules/utilities/dataRefreshOps.js';
 import { getRepair, undoAdapterFor } from '../src/modules/utilities/dataRepair.js';
@@ -15,8 +14,9 @@ import '../src/modules/utilities/dataRepairOps.js';
  * orchestration/work/WP-D3/old-field-statements.jsonl, written by classify-old-field.py. The sorting is by each
  * statement's own verb and table, so this test proves what a class says from the statement itself, and it proves that
  * the three statements said to be repaired by the web ARE those statements, by reading the desktop source and the
- * registry. Nothing here claims the web needs none of the repairs: the 424 statements that touch data are "not
- * checked", and the operator is told so.
+ * registry. Nothing here claims the web needs none of the repairs: the 424 statements that touch data, and the three
+ * repairs, are checked against the data by `oldFieldScan.ts` (WP-D3F, `oldFieldScan.test.ts`, `oldFieldScan.db.test.ts`),
+ * and the operator is told which would change rows.
  */
 const ROOT = resolve(__dirname, '../../../..');
 interface Row {
@@ -119,9 +119,7 @@ describe('Old Field sorting', () => {
         c.repairedHere +
         c.repairedByAdministrator,
     ).toBe(c.statements);
-    expect(OLD_FIELD_NOT_CHECKED).toBe(
-      count('seed-master') + count('b-book') + count('b-null') + count('b-fix'),
-    );
+    expect(OLD_FIELD_DATA_STATEMENTS).toBe(427);
   });
 
   it('finds each statement at its line in the desktop source, with the SQL the list quotes', () => {
@@ -195,16 +193,5 @@ describe('Old Field sorting', () => {
     expect(dataRefreshOperationIds(), 'it is not on the Data Refresh screen').not.toContain(
       'ledger-normalise',
     );
-  });
-
-  it('does not tell the operator that nothing is needed, and says what has not been checked', () => {
-    const text = oldFieldSummary().join('\n');
-    expect(text).toContain('1,768 statements');
-    expect(text).toContain(
-      `${OLD_FIELD_NOT_CHECKED} statements have not been checked against your data`,
-    );
-    expect(text).toContain('has not checked your data');
-    expect(text).not.toMatch(/none of (them|it)|needs? no|no repair|cannot occur|not needed/i);
-    expect(text).not.toMatch(/MS_UPDATE|btnFildUpdate|classif|D-REF/i);
   });
 });
