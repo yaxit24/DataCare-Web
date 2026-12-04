@@ -174,10 +174,7 @@ export function printResultOf(
     for (const [group, part] of groups) {
       all.push(...part);
       const grName = names.groups.get(group) || group;
-      put(`${prName} / ${grName}`, `${product}/${group}`, [
-        ...part.map(detail),
-        footer('', part),
-      ]);
+      put(`${prName} / ${grName}`, `${product}/${group}`, [...part.map(detail), footer('', part)]);
     }
     put(`${prName} TOTAL :`, product, [footer('TOTAL :', all)]);
   }
@@ -198,7 +195,10 @@ export function registerHuidReportRoutes(app: FastifyInstance, h: HuidReportRout
   };
 
   /** The product and group names of the printed rows, read live like the desktop's report joins. */
-  const printNames = async (req: FastifyRequest, result: HuidTagReport): Promise<HuidPrintNames> => {
+  const printNames = async (
+    req: FastifyRequest,
+    result: HuidTagReport,
+  ): Promise<HuidPrintNames> => {
     const s = readScope(req);
     const prCodes = [...new Set(result.rows.map((r) => r.prCode).filter((c): c is string => !!c))];
     const grCodes = [...new Set(result.rows.map((r) => r.grCode).filter((c): c is string => !!c))];
