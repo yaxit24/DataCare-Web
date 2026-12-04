@@ -178,7 +178,15 @@ export function saleLineFromView(line: any): Record<string, unknown> {
     rate: str(line.rate),
     // Reopen restores LBR_RATE, column 83 and ITM_AMT (PR #241), and ITM_FINE, so an unchanged save is identical
     // (TR_SALE.cs:21091-21096, :14365-14412).
-    making: line.labourType === 'per_gram' || Number(line.labourPct) ? str(line.labourRate) : '',
+    // Column 26 whatever the basis (B114, B36): LBR_TYPE goes back as column 25, a rate-less amount as column 27.
+    making: line.labourType !== 'fixed' && Number(line.labourRate) ? str(line.labourRate) : '',
+    lbrType: String(line.labourBasis ?? ''),
+    // The stored (or approval's) column 25 is the row's own, blank included (TR_SALE.cs:15425, :20249).
+    lbrTypeFromCompany: false,
+    lbrAmt:
+      line.labourType === 'fixed' || (!Number(line.labourRate) && Number(line.labourAmount))
+        ? str(line.labourFixed ?? line.labourAmount)
+        : '',
     lbrPctApplied: str(line.labourPct),
     metalAmount: raw(line.metalAmount),
     fineWt: raw(line.fineWt),

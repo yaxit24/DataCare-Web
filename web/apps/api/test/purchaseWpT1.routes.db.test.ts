@@ -101,7 +101,11 @@ const LINE = { itCode: 'GT1', pcs: 1, grossWt: 10, netWt: 10, touch: 75, rate: 6
       tenantId,
       LOGIN,
     );
-    // Separate statements: the copy is two INSERTs.
+    // Separate statements: the copy is two INSERTs. Book 043 is provisioned as the URD purchase book (G104, WP-T3);
+    // the B23 case is a company whose 043 has a blank MAIN_BOOK and no BOOK_TYPE, so its copy replaces that row (one
+    // BOOK_DATA row per book code, as on the desktop).
+    for (const table of ['BOOK_DATA', 'BOOK_DETL'])
+      await exec(`DELETE FROM "${table}" WHERE tenant_id=$1 AND "CO_BOOK"='043'`, tenantId);
     for (const [from, to, main, type] of [
       ['PR', 'PF', 'PURCHASE', 'F'],
       ['PR', '043', '', null],

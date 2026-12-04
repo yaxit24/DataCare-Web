@@ -65,6 +65,8 @@ const UPI = [
   { acCode: 'WU1', acName: 'PhonePe', type: 'PHONEPE', upiId: 'a@b', amount: 1000 },
   { acCode: 'WU2', acName: 'Gpay', type: 'GPAY', upiId: 'c@d', amount: 2500.5 },
 ];
+const withUpiIds = (rows: typeof UPI, tag: string) =>
+  rows.map((row) => ({ ...row, upiId: `${row.upiId}${tag}` }));
 
 /** What the screen sends back on an unchanged save: every field the reopened view carries. */
 function inputFromView(view: any, over: Record<string, unknown> = {}) {
@@ -756,10 +758,16 @@ d('WP-26 Sales Invoice residuals (database)', () => {
   });
 
   it('sales-invoice.delete.removes-tender-and-source-rows: every child of the deleted voucher goes, the other stays', async () => {
+    // WP-T3 (B14): a UPI id is used once per company and location (TR_SALE.cs:7069-7078), so each bill has its own.
+    let bill = 0;
     const make = () =>
       createSale(
         prisma,
-        sale({ upiRows: UPI, creditNotes: [{ crntNo: 'CN1', amount: 4000 }], cashAmt: 58016.77 }),
+        sale({
+          upiRows: withUpiIds(UPI, `-${++bill}`),
+          creditNotes: [{ crntNo: 'CN1', amount: 4000 }],
+          cashAmt: 58016.77,
+        }),
         [LINE_A],
       );
     const gone = await make();
@@ -792,7 +800,9 @@ d('WP-26 Sales Invoice residuals (database)', () => {
     const theirs = await createSale(prisma, sale({ upiRows: UPI, cashAmt: 62016.77 }, OTHER), [
       LINE_A,
     ]);
-    await createSale(prisma, sale({ upiRows: UPI, cashAmt: 62016.77 }, OTHER), [LINE_A]);
+    await createSale(prisma, sale({ upiRows: withUpiIds(UPI, '-2'), cashAmt: 62016.77 }, OTHER), [
+      LINE_A,
+    ]);
     const count = () =>
       withTenant(prisma, OTHER, (tx: any) =>
         tx.$queryRawUnsafe(`SELECT count(*)::int n FROM "UPI_DATA"`),

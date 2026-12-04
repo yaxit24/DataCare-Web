@@ -222,12 +222,15 @@ route('Sales/Sales Invoice', [
   'DELETE /sales/:vchNo',
   'GET /sales/invoice',
   // TR_SALE.cs:20562 Apr No help, :20008 its import, and both saved in one createSale transaction.
-  'GET /sales/approval-help',
-  'GET /sales/approval-import',
+  ...['GET /sales/approval-help', 'GET /sales/approval-import'],
   'POST /tour/:vchNo/bill',
   'GET /sales/urd-books', // Owner decision 2B: a T book's Old Gold / Silver URD book (TR_SALE.cs:18756-18842)
   'GET /sales/taxes', // B100: the bill tax help and a new bill's code (TR_SALE.cs:18668, :14168-14184)
-  'GET /sales/settlement-accounts', // B17: Hallmark Sale cheque/card/scheme account help (TR_SALE_HM.cs:13306)
+  'GET /sales/settlement-accounts', // B17 TR_SALE_HM.cs:13306; form=sale: Sales U210 (TR_SALE.cs:18626-18634)
+  // WP-T3: the tag scan (TR_SALE.cs:12487-12640), Lbr% minimum (:13113-13130), Ord No help (:7293-7356) and the
+  // EMP_AS_USER employee of a new bill (G108, :14110-14114).
+  ...['GET /sales/tag-scan', 'GET /sales/min-labour', 'GET /sales/pending-orders'],
+  'GET /sales/entry-helps',
 ]);
 route('Sales/Sales Quotation', [
   'POST /sales-quotations',
