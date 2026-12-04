@@ -117,6 +117,8 @@ export interface TourIssueLine {
   karigarName?: string;
   rateType?: string;
   prCode?: string;
+  /** The source Approval Isu voucher of a return line (APR_DETL.ISU_NO). */
+  isuNo?: string;
   isuYrcd?: string;
   isuDbcd?: string;
   isuLcCode?: string;
@@ -139,7 +141,8 @@ export interface TourIssueInput {
 }
 
 export interface TourReturnInput extends TourIssueInput {
-  origVchNo: number | string;
+  /** The voucher's Isu No (blank when the return was scanned across the party's issues). */
+  origVchNo?: number | string;
   origBook?: string;
   origYear?: string;
 }

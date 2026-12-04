@@ -1,4 +1,9 @@
 import { reportFormForSlug } from '../reports/reportAuthorization.js';
+import {
+  APPROVAL_ISSUE_ROUTES,
+  APPROVAL_PRINT_ROUTES,
+  APPROVAL_RETURN_ROUTES,
+} from './approvalRoutes.js';
 import { getFormEntry } from './formCatalog.js';
 import { DATA_REFRESH_PRINT_ROUTES } from './routePolicyDataRefresh.js';
 import { GST_CASH_BANK_PRINT_ROUTES } from './routePolicyGstCashBank.js';
@@ -332,24 +337,13 @@ route('Sales/Bul Sales', [
   'DELETE /bullion-sales/:vchNo',
 ]);
 route('Sales/Tour / Approval Sale', [
-  'POST /tour/issue',
-  'GET /tour/:vchNo',
-  'PUT /tour/:vchNo',
-  'DELETE /tour/:vchNo',
-  'GET /tour/:vchNo/print',
+  ...APPROVAL_ISSUE_ROUTES,
   'POST /tour-sales',
   'GET /tour-sales/:vchNo',
   'PUT /tour-sales/:vchNo',
   'DELETE /tour-sales/:vchNo',
 ]);
-route('Sales/Approval Return', [
-  'GET /tour/:vchNo/lines',
-  'POST /tour/return',
-  'GET /tour/return/:vchNo',
-  'PUT /tour/return/:vchNo',
-  'DELETE /tour/return/:vchNo',
-  'GET /tour/return/:vchNo/print',
-]);
+route('Sales/Approval Return', [...APPROVAL_RETURN_ROUTES]);
 for (const [form, paths] of EXTRA_FORM_ROUTES) route(form, paths);
 route('Sales/VP Parcel', [
   'POST /sales/vp-parcel',
@@ -1253,9 +1247,7 @@ const PRINT_ROUTES = new Set<string>([
   'GET /stock/stock-adjust/:vchNo/print',
   // TR_TAG_OPBL.cs:11477-11479: the tag-opening label print needs the print right.
   'POST /stock/tag-opening/:vchNo/print',
-  // TR_APR_ISU.cs:6712-6717: AprBill needs the selected menu's print right.
-  'GET /tour/:vchNo/print',
-  'GET /tour/return/:vchNo/print',
+  ...APPROVAL_PRINT_ROUTES,
 ]);
 
 const UPDATE_POST_ROUTES = new Set([

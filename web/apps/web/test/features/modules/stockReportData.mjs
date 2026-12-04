@@ -603,7 +603,8 @@ export async function saveApprovalIssue(page, { date, party = CUS.code, tag }) {
   await page.goto('/txn/tour');
   await page.getByRole('heading', { name: 'Approval Issue', exact: true }).waitFor();
   await waitBook(page, 'TUR');
-  await apLabel(page, 'Vch Date').fill(date);
+  // WP-V3: the voucher date is the desktop masked box (DesktopDateInput, dd/MM/yyyy).
+  await apLabel(page, 'Vch Date').fill(date.split('-').reverse().join('/'));
   await pickApproval(page, 'Party Code', party);
   await pickApproval(page, 'Employee Code', EMPLOYEE);
   const tagBox = apLabel(page, 'TagNo line 1');
