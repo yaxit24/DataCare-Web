@@ -11,6 +11,7 @@ import {
   SALE_BOOK_SLOTS,
   WHOLESALE_SLOTS,
 } from './seedBookSlots.js';
+import { seedLiteSalesBooks } from './seedLiteSalesBooks.js';
 
 /**
  * Company provisioning seed. A brand-new web company needs the system accounts that the posting engine
@@ -1001,6 +1002,8 @@ export async function provisionCompanyTx(
       });
     }
   }
+  // G201: the Lite Estimate (032) and Credit Note (346), with the slot layouts of the web's SL and SRT.
+  if (!templatesOnly) books += await seedLiteSalesBooks(tx, absent, tenantId, coCode, lcCode);
   if (await absent('SRNO_MAST', '"CO_CODE"=$2 AND "LC_CODE"=$3', coCode, lcCode)) {
     await tx.$executeRawUnsafe(
       `INSERT INTO "SRNO_MAST"(tenant_id,"CO_CODE","LC_CODE","VCH_SRNO","TAG_SRNO") VALUES ($1,$2,$3,0,0)`,
