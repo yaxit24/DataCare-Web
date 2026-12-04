@@ -10,9 +10,10 @@ import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEsca
  * Company → Balance TrFr: the desktop BtmSchm form. Title is the menu caption (BtmSchm.cs:1947); "Transfer Year" shows
  * the first later YEAR_MAST year (:2085-2105), computed by the server and not typed; the Lite dataset buttons in the
  * desktop tab order (Ac Balance 1, Item Stock 2, Tag Stock 3, Sales Order 1155, Approval 1159; study §Screen; Bill Os
- * Trfr 1160, G207; Bill Orna Isu 1163, G208); Exit and Cancel. The first five ask "Are You Sure To Data Transfer to Next
- * Year ?" (:2729); Bill Os Trfr and Bill Orna Isu ask nothing (:4651-4671, :4987-4991). Each answers "Process Are
- * Complete...." (:2755, :4849), except Bill Orna Isu, which shows only its caption "Orna Isu Panding" (:4995). Esc closes
+ * Trfr 1160, G207; Bill Orna Isu 1163, G208; Item Lot Trfr 1168, G209); Exit and Cancel. The first five ask "Are You Sure
+ * To Data Transfer to Next Year ?" (:2729); the other three ask nothing (:4651-4671, :4987-4991, :5415-5419). Each answers
+ * "Process Are Complete...." (:2755, :4849, :5443), except Bill Orna Isu, which shows only its caption "Orna Isu Panding"
+ * (:4995). Esc closes
  * (:2692-2695). The desktop's Delete and Print are empty (:2699-2723) and its other buttons belong to menus outside Lite,
  * so none is shown.
  *
@@ -49,6 +50,8 @@ const DATASETS: ReadonlyArray<{ key: string; label: string; confirm: boolean }> 
   // for OS_BILL_ORNA_ISU 'N', :2081-2084), no question, no message box; it counts the bills whose ornament is not yet
   // issued and writes nothing (G208).
   { key: 'bill-orna-isu', label: 'Bill Orna Isu', confirm: false },
+  // btnLotTrfr_Click (:5415-5419) runs at once; the web counts the lots with pieces left and writes nothing (G209).
+  { key: 'item-lot', label: 'Item Lot Trfr', confirm: false },
 ];
 
 const errText = (e: unknown): string =>

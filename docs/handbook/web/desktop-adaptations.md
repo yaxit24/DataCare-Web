@@ -303,6 +303,27 @@ every sales reader. The button follows Bill Os Trfr (TabIndex 1163), asks nothin
 only text the desktop's run shows. Tests: `balanceTransferOpenItems.db.test.ts` (selection, two presses, every setting), browser
 case `balance-transfer.bill-orna-isu.count-and-write-nothing`.
 
+### Item Lot Trfr (G209)
+
+Desktop. `btnLotTrfr_Click` (`BtmSchm.cs:5415-5445`) asks nothing. In the next year's database it deletes the `LOT_DETL` an
+earlier press carried (`CO_YEAR <> <Transfer Year>`, `:5418`), reads the closing year's lots of the company and location, of the
+session's data type unless it is C, dated up to the closing date (`:5419`: grouped by `LOT_NO`, `IT_CODE`, `IT_TYPE` with pieces
+and weights signed by `IT_SIGN`, kept when the pieces are above 0), shows the caption "Lot Transfer" (`:5423`), writes one opening
+row per lot (`:5432`: `CO_YEAR` the closing year, book `000`, `VCH_TYPE` `LOTOP`, dated the day before the Transfer Year opens)
+and says "Process Are Complete...." (`:5443`). The lot helps that read them have no year filter (Stock Adjust
+`TR_TAG_CAN.cs:4094-4098`, Tag Opening `TR_TAG_OPBL.cs:13193-13237`). Lite Purchase (`PrKr_Lot`, `Ac_Stock.cs:622-627`, called at
+`TR_PURC.cs:13685-13687`) and Stock Adjust (`StkAdj_Lot`, `Ac_Stock.cs:642-646`) write `LOT_DETL`.
+
+Web. The lot rows stay in the one database with their year, and the web's Stock Adjust lot help (`stockAdjustLots`,
+`web/apps/api/src/modules/stock/stockAdjustLots.ts`) and the lot zoom read every year, so a lot opened last year shows in the new
+year with what is left of it; the desktop's opening row would add its pieces again. The button follows Bill Orna Isu (TabIndex
+1168), asks nothing, counts the lots the desktop would carry (`openLots`: the closing year and the years before it; a blank data
+type is read as A, as the web's other readers do), writes nothing and answers "Process Are Complete....". One difference stays:
+the desktop drops at the year end a lot whose pieces are used up while some weight is left (the carry keeps pieces above 0, the
+help shows a lot whose weights are not 0); the web's help keeps showing such a lot in the new year. Tests:
+`balanceTransferOpenItems.db.test.ts` (selection by type, date and year, two presses, the help), browser case
+`balance-transfer.item-lot.count-and-write-nothing`.
+
 ## Data Backup restore
 
 Lite finish plan, bug B12 (30 November 2026, WP-C3). Desktop: `UT_BKP` keeps a Restore button that is never shown

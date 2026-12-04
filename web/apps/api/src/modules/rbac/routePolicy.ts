@@ -178,6 +178,7 @@ route('Company/Balance TrFr', [
   'POST /balance-transfer/approval',
   'POST /balance-transfer/bill-os',
   'POST /balance-transfer/bill-orna-isu',
+  'POST /balance-transfer/item-lot',
 ]);
 route('Utilities/Reminders', [
   'GET /reminders/overdue',

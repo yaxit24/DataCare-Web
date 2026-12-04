@@ -16,6 +16,7 @@ import {
   openApprovalLines,
   openBills,
   openOrders,
+  openLots,
   pendingOrnamentBills,
   tagsInStock,
 } from './balanceTransferSelect.js';
@@ -32,6 +33,8 @@ import {
  * the same reason: the open bills' rows keep their own year in the one database, and the reader the desktop's copy feeds
  * (the bill-to-bill open-bill list, TR_BILL_TO.cs:5102, no year filter) is listOpenBills, which reads every year. Bill
  * Orna Isu (G208) too: its bills keep their year and ORNA_ISU flag, and a copy of SL_DATA would count each sale twice.
+ * And Item Lot Trfr (G209): the lot helps read LOT_DETL of every year (stockAdjustLots, as TR_TAG_CAN.cs:4094-4098), so a
+ * copied opening would add a lot's pieces again.
  *
  * Desktop rules kept: the source rows, grouping, metal, skip and rounding rules of each dataset; a run deletes and
  * rewrites its dataset, so a second run replaces and never doubles (BtmSchm.cs:2764, :2932).
@@ -60,7 +63,8 @@ export type BalanceTransferDataset =
   | 'sales-order'
   | 'approval'
   | 'bill-os'
-  | 'bill-orna-isu';
+  | 'bill-orna-isu'
+  | 'item-lot';
 
 export interface BalanceTransferScope {
   tenantId: string;
@@ -68,6 +72,8 @@ export interface BalanceTransferScope {
   lcCode?: string;
   /** The session year: the year being closed. */
   coYear?: string;
+  /** The session's data type (A, B or C = All), for the selections the desktop filters by it (Item Lot, BtmSchm.cs:5419). */
+  dataType?: string;
 }
 
 export class BalanceTransferValidationError extends Error {
@@ -456,22 +462,22 @@ export async function carryItemStock(
 }
 
 export type ImplicitDataset =
-  'tag-stock' | 'sales-order' | 'approval' | 'bill-os' | 'bill-orna-isu';
+  'tag-stock' | 'sales-order' | 'approval' | 'bill-os' | 'bill-orna-isu' | 'item-lot';
 
 export interface ImplicitCarryResult extends BalanceTransferResult {
   /**
-   * Tags in stock / open orders / open approval lines / bills still owed / bills whose ornament is not yet issued at the
-   * closing date, which stay open in the next year.
+   * Tags in stock / open orders / open approval lines / bills still owed / bills whose ornament is not yet issued / lots
+   * with pieces left at the closing date, which stay open in the next year.
    */
   open: number;
 }
 
 /**
- * Tag Stock, Sales Order, Approval, Bill Os Trfr and Bill Orna Isu (BtmSchm.cs:2169, :3003, :4116, :4651, :4987): the
- * Transfer Year is checked as for the other buttons, the desktop selection runs for the closing year
+ * Tag Stock, Sales Order, Approval, Bill Os Trfr, Bill Orna Isu and Item Lot Trfr (BtmSchm.cs:2169, :3003, :4116, :4651,
+ * :4987, :5415): the Transfer Year is checked as for the other buttons, the desktop selection runs for the closing year
  * (balanceTransferSelect.ts), nothing is written, and the answer is the count that remains open in the next year with the
- * desktop completion text (Bill Os: :4849; Bill Orna Isu has none, so its caption, :4995). Pressing it twice changes
- * nothing.
+ * desktop completion text (Bill Os: :4849; Item Lot: :5443; Bill Orna Isu has none, so its caption, :4995). Pressing it
+ * twice changes nothing.
  */
 export async function confirmImplicitCarry(
   prisma: any,
@@ -489,6 +495,7 @@ export async function confirmImplicitCarry(
     approval: openApprovalLines,
     'bill-os': openBills,
     'bill-orna-isu': pendingOrnamentBills,
+    'item-lot': openLots,
   };
   const open = (await select[dataset](prisma, selection)).length;
   return {

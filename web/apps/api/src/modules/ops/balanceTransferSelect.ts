@@ -1,3 +1,4 @@
+import { dataTypeSql } from '../reports/reportDataType.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import type { BalanceTransferScope } from './balanceTransfer.js';
 
@@ -6,8 +7,9 @@ import type { BalanceTransferScope } from './balanceTransfer.js';
  * stay open in the next year without a copy: tags, orders and approval lines by Q1/Q8 (decided 2026-11-22 by the
  * architect, owner may override), bills still owed because the reader the desktop's copy feeds reads every year (G207),
  * bills whose ornament is not yet issued because they keep their year and flag and a copy of SL_DATA would count each sale
- * twice (G208) (desktop-adaptations.md "Balance TrFr: open items in one database"). So the Tag Stock, Sales Order,
- * Approval, Bill Os Trfr and Bill Orna Isu buttons run these selections and report the counts (confirmImplicitCarry). Each reads the closed year (with, where the desktop's
+ * twice (G208), lots because the lot helps read every year (G209) (desktop-adaptations.md "Balance TrFr: open items in one
+ * database"). So the Tag Stock, Sales Order, Approval, Bill Os Trfr, Bill Orna Isu and Item Lot Trfr buttons run these
+ * selections and report the counts (confirmImplicitCarry). Each reads the closed year (with, where the desktop's
  * closed-year database holds them, the rows carried into it) and writes nothing (the desktop's approval selection first
  * rewrites APR_DETL.ISU_REC and BAR_DETL.APR_ISU in the closed year, BtmSchm.cs:4123-4128; here that is computed).
  */
@@ -258,6 +260,55 @@ export function pendingOrnamentBills(
       vchNo: String(r.no ?? ''),
       acCode: String(r.ac ?? ''),
       lines: Number(r.lines),
+    }));
+  });
+}
+
+export interface OpenLot {
+  lotNo: string;
+  itCode: string;
+  itType: string;
+  /** Σ ±IT_PCS, above 0. */
+  pcs: number;
+  grossWt: number;
+  netWt: number;
+}
+
+const weight = (value: unknown) => Math.round((Number(value ?? 0) + Number.EPSILON) * 1000) / 1000;
+
+/**
+ * Lots with pieces left at the year end (Item Lot Trfr, `btnLotTrfr_Click`, BtmSchm.cs:5419): LOT_DETL of the company and
+ * location, of the session's data type unless it is C (All), dated up to the closing date, grouped by LOT_NO, IT_CODE and
+ * IT_TYPE with the pieces and weights signed by IT_SIGN, kept when the pieces are above 0; the weights as the carry writes
+ * them (0.000). The desktop reads the closing year's database, its own rows and the LOTOP openings carried into it; the
+ * one-database equivalent is the closing year and the years before it. A blank data type is read as A, as the web's
+ * other readers do (reports/reportDataType.ts). The desktop's query has no order; these come by lot, item and type.
+ */
+export function openLots(prisma: any, scope: SelectionScope): Promise<OpenLot[]> {
+  const signed = (column: string) =>
+    `sum(CASE WHEN a."IT_SIGN"='+' THEN a."${column}" ELSE -a."${column}" END)`;
+  return withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => {
+    const rows: any[] = await tx.$queryRawUnsafe(
+      `SELECT a."LOT_NO" lot, a."IT_CODE" it, a."IT_TYPE" ty, ${signed('IT_PCS')}::text pcs,
+              ${signed('IT_GWT')}::text gwt, ${signed('IT_NWT')}::text nwt
+         FROM "LOT_DETL" a
+        WHERE a."CO_CODE"=$1 AND a."LC_CODE"=$2${dataTypeSql(scope.dataType, 'a."DATA_TYPE"')}
+          AND a."VCH_DATE" <= $3::date AND a."CO_YEAR" <= $4
+        GROUP BY a."LOT_NO", a."IT_CODE", a."IT_TYPE"
+       HAVING ${signed('IT_PCS')} > 0
+        ORDER BY a."LOT_NO", a."IT_CODE", a."IT_TYPE"`,
+      scope.coCode,
+      lcOf(scope),
+      scope.clDate,
+      scope.coYear,
+    );
+    return rows.map((r) => ({
+      lotNo: String(r.lot ?? ''),
+      itCode: String(r.it ?? ''),
+      itType: String(r.ty ?? ''),
+      pcs: Number(r.pcs),
+      grossWt: weight(r.gwt),
+      netWt: weight(r.nwt),
     }));
   });
 }

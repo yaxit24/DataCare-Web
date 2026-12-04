@@ -11,7 +11,7 @@ import {
 
 /**
  * Company → Balance TrFr (desktop BtmSchm). One route per Lite dataset button (BtmSchm.cs:2724, :2921, :2169, :3003,
- * :4116, :4651, :4987); the desktop has no rights check inside the form, and the catalog right is Create (`C-----`), so every write is
+ * :4116, :4651, :4987, :5415); the desktop has no rights check inside the form, and the catalog right is Create (`C-----`), so every write is
  * a create. The company, location and year being closed come from the session; the body names only the Transfer Year,
  * which must be the one the server computes. Its own file so `txn.ts` does not grow.
  */
@@ -43,7 +43,13 @@ export function registerBalanceTransferRoutes(
   const { prisma, auth, guard, scopeOf, run, body, mainUserOf } = h;
   const scope = (req: FastifyRequest): BalanceTransferScope => {
     const s = scopeOf(req);
-    return { tenantId: s.tenantId, coCode: s.coCode, lcCode: s.lcCode, coYear: s.coYear };
+    return {
+      tenantId: s.tenantId,
+      coCode: s.coCode,
+      lcCode: s.lcCode,
+      coYear: s.coYear,
+      dataType: s.dataType,
+    };
   };
   const bodyRoute = { ...auth, schema: { body: BODY_SCHEMA } };
 
@@ -65,8 +71,8 @@ export function registerBalanceTransferRoutes(
       carryItemStock(prisma, scope(req), { toYear: b.toYear, mainUser: mainUserOf(req) }),
     );
   });
-  // Tag Stock, Sales Order, Approval, Bill Os Trfr, Bill Orna Isu: implicit in the one-database web; the run checks and
-  // counts, never writes.
+  // Tag Stock, Sales Order, Approval, Bill Os Trfr, Bill Orna Isu, Item Lot Trfr: implicit in the one-database web; the
+  // run checks and counts, never writes.
   const implicit =
     (dataset: ImplicitDataset) => async (req: FastifyRequest, reply: FastifyReply) => {
       if (!guard(req, reply, 'create')) return;
@@ -83,4 +89,5 @@ export function registerBalanceTransferRoutes(
   app.post('/balance-transfer/approval', bodyRoute, implicit('approval'));
   app.post('/balance-transfer/bill-os', bodyRoute, implicit('bill-os'));
   app.post('/balance-transfer/bill-orna-isu', bodyRoute, implicit('bill-orna-isu'));
+  app.post('/balance-transfer/item-lot', bodyRoute, implicit('item-lot'));
 }

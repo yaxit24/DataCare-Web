@@ -227,9 +227,10 @@ describe('route policy registry', () => {
     // tax row by code TR_PURC.cs:15211, narration F1 TR_PURC.cs:14857): GET /purchase{s,-returns}/entry-helps: 889.
     // WP-C1G (G207) adds the Balance TrFr Bill Os Trfr button (btnBillOs_Click, BtmSchm.cs:4651), POST
     // /balance-transfer/bill-os: 890. G208 adds Bill Orna Isu (BtnBillOrnaIsu_Click, :4987), POST
-    // /balance-transfer/bill-orna-isu: 891.
-    expect(routes).toHaveLength(891);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(891);
+    // /balance-transfer/bill-orna-isu: 891. G209 adds Item Lot Trfr (btnLotTrfr_Click, :5415), POST
+    // /balance-transfer/item-lot: 892.
+    expect(routes).toHaveLength(892);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(892);
 
     const policies = routes.map((route) => ({
       ...route,
@@ -408,6 +409,7 @@ describe('route policy registry', () => {
       'approval',
       'bill-os',
       'bill-orna-isu',
+      'item-lot',
     ])
       expect(routePolicyFor('POST', `/balance-transfer/${dataset}`)).toMatchObject({
         form: 'Company/Balance TrFr',
@@ -1301,6 +1303,7 @@ describe('desktop Print-right boundary of the Company utilities (G225)', () => {
       'approval',
       'bill-os',
       'bill-orna-isu',
+      'item-lot',
     ])
       expect(routePolicyFor('POST', `/balance-transfer/${dataset}`)).toMatchObject({
         form: 'Company/Balance TrFr',

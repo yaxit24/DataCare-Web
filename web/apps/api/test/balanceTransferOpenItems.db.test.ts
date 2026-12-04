@@ -1,5 +1,5 @@
 /**
- * Balance TrFr: Bill Os Trfr (G207) and Bill Orna Isu (G208), WP-C1G, database layer.
+ * Balance TrFr: Bill Os Trfr (G207), Bill Orna Isu (G208) and Item Lot Trfr (G209), WP-C1G, database layer.
  *
  * Bill Os Trfr.
  * Desktop (BtmSchm.cs): the button asks nothing and runs at once (`btnBillOs_Click`, :4651-4671). In the next year's
@@ -23,15 +23,28 @@
  * bills stay with their year and flag; a copy of SL_DATA would count each sale twice in every sales reader. So the button
  * counts the pending bills and writes nothing.
  *
+ * Item Lot Trfr. `btnLotTrfr_Click` (BtmSchm.cs:5415-5445) asks nothing: it deletes the next year's carried LOT_DETL
+ * (`CO_YEAR <> <Transfer Year>`, :5418), reads the closing year's lots of the company and location, of the session's data
+ * type unless it is C, up to the closing date (:5419: `GROUP BY LOT_NO, IT_CODE, IT_TYPE HAVING SUM(CASE WHEN IT_SIGN = '+'
+ * THEN IT_PCS ELSE -IT_PCS END) > 0`), writes one LOTOP opening row per lot (:5432) and says "Process Are Complete...."
+ * (:5443). The lot helps that read them have no year filter (Stock Adjust TR_TAG_CAN.cs:4094-4098, Tag Opening
+ * TR_TAG_OPBL.cs:13193-13237); the web's Stock Adjust help (`stockAdjustLots`) reads every year too, so last year's open lot
+ * is there in the new year and a copy would add its pieces again.
+ *
  * Expected values are worked by hand from the desktop queries, not read from the web.
  */
 import { PrismaClient } from '@datacare/db';
 import { withTenant } from '@datacare/db';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { openBills, pendingOrnamentBills } from '../src/modules/ops/balanceTransferSelect.js';
+import {
+  openBills,
+  openLots,
+  pendingOrnamentBills,
+} from '../src/modules/ops/balanceTransferSelect.js';
 import { confirmImplicitCarry, type ImplicitDataset } from '../src/modules/ops/balanceTransfer.js';
 import { listOpenBills } from '../src/modules/finance/billToBill.js';
 import { billOutstanding } from '../src/modules/reports/reports.js';
+import { stockAdjustLots } from '../src/modules/stock/stockAdjustLots.js';
 import { diffTenant, snapshotTenant } from './support/tenantSnapshot.js';
 
 const RUN = process.env.RUN_DB_INTEGRITY_TESTS === '1';
@@ -368,5 +381,255 @@ databaseDescribe('Balance TrFr: Bill Orna Isu (G208)', () => {
           .open,
       ).toBe(2);
     }
+  });
+});
+
+interface LotRow {
+  year: string;
+  book: string;
+  no: string;
+  lot: string;
+  sign: '+' | '-';
+  pcs: number;
+  gwt: number;
+  nwt: number;
+  date: string;
+  it?: string;
+  lc?: string;
+  dataType?: string;
+}
+/** One LOT_DETL row: '+' a purchase or opening of the lot, '-' tags made from it (Ac_Stock PrKr_Lot / StkAdj_Lot). */
+async function lotRow(r: LotRow) {
+  await exec(
+    `INSERT INTO "LOT_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","VCH_DATE","VCH_TYPE",
+        "INOUT_TYPE","ENTRY_TYPE","BOOK_NAME","LOT_NO","IT_CODE","IT_TYPE","IT_PCS","IT_GWT","IT_NWT","IT_SIGN","DATA_TYPE")
+     VALUES ($1,$2,$3,$4,$5,$6,1,$7::date,'PUR','I','L','PURCHASE',$8,$9,'G',$10,$11,$12,$13,$14)`,
+    TENANT,
+    CO,
+    r.lc ?? LC,
+    r.year,
+    r.book,
+    r.no,
+    r.date,
+    r.lot,
+    r.it ?? 'I1',
+    r.pcs,
+    r.gwt,
+    r.nwt,
+    r.sign,
+    r.dataType ?? 'A',
+  );
+}
+
+databaseDescribe('Balance TrFr: Item Lot Trfr (G209)', () => {
+  beforeEach(async () => {
+    await wipe();
+    for (const [year, op, cl] of [
+      [EARLIER, '2024-04-01', '2025-03-31'],
+      [FROM, '2025-04-01', '2026-03-31'],
+      [TO, '2026-04-01', '2027-03-31'],
+    ] as const)
+      await exec(
+        `INSERT INTO "YEAR_MAST"(tenant_id,"CO_CODE","CO_YEAR","OP_DATE","CL_DATE") VALUES ($1,$2,$3,$4,$5::timestamp)`,
+        TENANT,
+        CO,
+        year,
+        op,
+        cl,
+      );
+    await exec(
+      `INSERT INTO "ITEM_MAST"(tenant_id,"CO_CODE","IT_CODE","IT_NAME","IT_TYPE") VALUES ($1,$2,'I1','RING','G')`,
+      TENANT,
+      CO,
+    );
+    // L1: 10 pcs in, 4 made into tags: 6 pcs, 30.000 / 28.800 open.
+    await lotRow({
+      year: FROM,
+      book: 'PUR',
+      no: '00001',
+      lot: 'L1',
+      sign: '+',
+      pcs: 10,
+      gwt: 50,
+      nwt: 48,
+      date: '2025-06-01',
+    });
+    await lotRow({
+      year: FROM,
+      book: 'TGO',
+      no: '00001',
+      lot: 'L1',
+      sign: '-',
+      pcs: 4,
+      gwt: 20,
+      nwt: 19.2,
+      date: '2025-09-01',
+    });
+    // L2: all made into tags.
+    await lotRow({
+      year: FROM,
+      book: 'PUR',
+      no: '00002',
+      lot: 'L2',
+      sign: '+',
+      pcs: 5,
+      gwt: 25,
+      nwt: 24,
+      date: '2025-06-02',
+    });
+    await lotRow({
+      year: FROM,
+      book: 'TGO',
+      no: '00002',
+      lot: 'L2',
+      sign: '-',
+      pcs: 5,
+      gwt: 25,
+      nwt: 24,
+      date: '2025-09-02',
+    });
+    // L3: a lot of the next year; L4: a row after the closing date; L5: another location.
+    await lotRow({
+      year: TO,
+      book: 'PUR',
+      no: '00001',
+      lot: 'L3',
+      sign: '+',
+      pcs: 2,
+      gwt: 8,
+      nwt: 7.5,
+      date: '2026-05-01',
+    });
+    // L9: a next-year row dated before the close (an imported or misdated voucher): not in the closing year's database.
+    await lotRow({
+      year: TO,
+      book: 'PUR',
+      no: '00009',
+      lot: 'L9',
+      sign: '+',
+      pcs: 1,
+      gwt: 3,
+      nwt: 3,
+      date: '2026-03-15',
+    });
+    await lotRow({
+      year: FROM,
+      book: 'PUR',
+      no: '00004',
+      lot: 'L4',
+      sign: '+',
+      pcs: 3,
+      gwt: 9,
+      nwt: 9,
+      date: '2026-04-02',
+    });
+    await lotRow({
+      year: FROM,
+      book: 'PUR',
+      no: '00005',
+      lot: 'L5',
+      sign: '+',
+      pcs: 1,
+      gwt: 4,
+      nwt: 4,
+      date: '2025-06-05',
+      lc: '02',
+    });
+    // L6: opened two years back, 2 pcs made into tags in the closing year: 5 pcs open.
+    await lotRow({
+      year: EARLIER,
+      book: 'PUR',
+      no: '00006',
+      lot: 'L6',
+      sign: '+',
+      pcs: 7,
+      gwt: 14,
+      nwt: 14,
+      date: '2024-07-01',
+    });
+    await lotRow({
+      year: FROM,
+      book: 'TGO',
+      no: '00006',
+      lot: 'L6',
+      sign: '-',
+      pcs: 2,
+      gwt: 4,
+      nwt: 4,
+      date: '2025-07-01',
+    });
+    // L7: a B-type lot. L8: no piece left but 4.000 g of weight: not carried (the HAVING is on pieces).
+    await lotRow({
+      year: FROM,
+      book: 'PUR',
+      no: '00007',
+      lot: 'L7',
+      sign: '+',
+      pcs: 4,
+      gwt: 12,
+      nwt: 12,
+      date: '2025-08-01',
+      dataType: 'B',
+    });
+    await lotRow({
+      year: FROM,
+      book: 'PUR',
+      no: '00008',
+      lot: 'L8',
+      sign: '+',
+      pcs: 2,
+      gwt: 10,
+      nwt: 10,
+      date: '2025-08-02',
+    });
+    await lotRow({
+      year: FROM,
+      book: 'TGO',
+      no: '00008',
+      lot: 'L8',
+      sign: '-',
+      pcs: 2,
+      gwt: 6,
+      nwt: 6,
+      date: '2025-09-08',
+    });
+  });
+
+  const L1 = { lotNo: 'L1', itCode: 'I1', itType: 'G', pcs: 6, grossWt: 30, netWt: 28.8 };
+  const L6 = { lotNo: 'L6', itCode: 'I1', itType: 'G', pcs: 5, grossWt: 10, netWt: 10 };
+  const L7 = { lotNo: 'L7', itCode: 'I1', itType: 'G', pcs: 4, grossWt: 12, netWt: 12 };
+
+  it('balance-transfer.item-lot.rule.open-selection: lots with pieces left at the closing date, of the session data type', async () => {
+    const before = await snapshotTenant(owner, TENANT);
+    // Data type C (all) or none: every type.
+    expect(await openLots(runtime, scope)).toEqual([L1, L6, L7]);
+    expect(await openLots(runtime, { ...scope, dataType: 'C' })).toEqual([L1, L6, L7]);
+    // An A session leaves the B lot out (:5419 `AND A.DATA_TYPE = MsDataType`).
+    expect(await openLots(runtime, { ...scope, dataType: 'A' })).toEqual([L1, L6]);
+    expect(diffTenant(before, await snapshotTenant(owner, TENANT))).toEqual({
+      added: {},
+      removed: {},
+    });
+  });
+
+  it('balance-transfer.item-lot.implicit: counts the open lots, writes nothing, a second press answers the same', async () => {
+    const result = await pressTwice('item-lot');
+    expect(result).toMatchObject({ open: 3, message: 'Process Are Complete....' });
+  });
+
+  it("balance-transfer.item-lot.reader-spans-years: in the next year Stock Adjust's lot help lists last year's open lot once", async () => {
+    const help = await stockAdjustLots(
+      runtime,
+      { tenantId: TENANT, coCode: CO, lcCode: LC },
+      'tag',
+      'L1',
+    );
+    expect(help).toEqual([
+      { code: 'L1', name: 'RING', itCode: 'I1', pcs: 6, grossWt: 30, netWt: 28.8 },
+    ]);
+    await pressTwice('item-lot');
+    expect(
+      await stockAdjustLots(runtime, { tenantId: TENANT, coCode: CO, lcCode: LC }, 'tag', 'L1'),
+    ).toEqual(help);
   });
 });

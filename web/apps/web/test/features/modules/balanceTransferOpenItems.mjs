@@ -10,15 +10,16 @@ import {
 } from './balanceTransferShared.mjs';
 
 /**
- * Balance TrFr buttons of the open items a Lite company writes (Win(2) batch 13 C6-01): Bill Os Trfr (G207) and Bill
- * Orna Isu (G208). In the one-database web the rows stay with their own year (a bill keeps its ORNA_ISU flag) and a copy
- * would count them twice, so each button runs the desktop selection for the closing year, writes nothing and answers with
- * the desktop's text (desktop-adaptations.md "Balance TrFr: open items in one database"). Expected counts come from the
- * desktop queries written out here (BtmSchm.cs:4765, :4991), not from the web. The database layer is
- * api/test/balanceTransferOpenItems.db.test.ts.
+ * Balance TrFr buttons of the open items a Lite company writes (Win(2) batch 13 C6-01): Bill Os Trfr (G207), Bill Orna
+ * Isu (G208) and Item Lot Trfr (G209). In the one-database web the rows stay with their own year (a bill keeps its
+ * ORNA_ISU flag) and a copy would count them twice, so each button runs the desktop selection for the closing year, writes
+ * nothing and answers with the desktop's text (desktop-adaptations.md "Balance TrFr: open items in one database").
+ * Expected counts come from the desktop queries written out here (BtmSchm.cs:4765, :4991, :5419), not from the web. The
+ * database layer is api/test/balanceTransferOpenItems.db.test.ts.
  */
 const BILL = { book: 'E2B', party: 'E2EBT1' };
 const SALE = { book: 'E2O', no: 'BT0001' };
+const LOT = { book: 'E2L', lot: 'E2ELOT1', item: 'E2EBI' };
 
 /** BtmSchm.cs:4765 for the closing year's database: bills of the company and location with BILL_AMT − (ΣREC + ΣKASAR) > 0. */
 const desktopOpenBills = async (ctx, current) =>
@@ -106,6 +107,53 @@ async function dropPendingSale(ctx) {
   for (const table of ['SL_DETL', 'SL_DATA'])
     await exec(ctx, `DELETE FROM "${table}" WHERE tenant_id=$1 AND "CO_BOOK"=$2`, SALE.book);
 }
+/**
+ * BtmSchm.cs:5419 for the closing year's database: lots of the company and location with Σ ±IT_PCS > 0 up to the closing
+ * date, of the session's data type unless it is C (a blank type read as A, the web's recorded reading).
+ */
+const desktopOpenLots = async (ctx, current, clDate, dataType) =>
+  (
+    await ctx.rows(
+      `SELECT count(*)::int n FROM (
+         SELECT 1 FROM "LOT_DETL" a
+          WHERE a.tenant_id=$1 AND a."CO_CODE"='01' AND a."LC_CODE"='01' AND a."CO_YEAR" <= $2 AND a."VCH_DATE" <= $3::date
+            ${dataType === 'A' || dataType === 'B' ? `AND coalesce(nullif(btrim(a."DATA_TYPE"),''),'A')='${dataType}'` : ''}
+          GROUP BY a."LOT_NO", a."IT_CODE", a."IT_TYPE"
+         HAVING sum(CASE WHEN a."IT_SIGN"='+' THEN a."IT_PCS" ELSE -a."IT_PCS" END) > 0) t`,
+      current,
+      clDate,
+    )
+  )[0].n;
+const lotRows = async (ctx) =>
+  (
+    await ctx.rows(
+      `SELECT md5(coalesce(string_agg(t::text, E'\n' ORDER BY t::text), '')) h FROM "LOT_DETL" t WHERE t.tenant_id=$1`,
+    )
+  )[0].h;
+/** A lot of the session year: 5 pieces in, 2 made into tags, 3 left (Ac_Stock PrKr_Lot / StkAdj_Lot rows). */
+async function seedLot(ctx, current, clDate) {
+  for (const [no, sign, pcs, gwt] of [
+    ['BTL01', '+', 5, 25],
+    ['BTL02', '-', 2, 10],
+  ])
+    await exec(
+      ctx,
+      `INSERT INTO "LOT_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","VCH_DATE","VCH_TYPE",
+          "INOUT_TYPE","ENTRY_TYPE","BOOK_NAME","LOT_NO","IT_CODE","IT_TYPE","IT_PCS","IT_GWT","IT_NWT","IT_SIGN","DATA_TYPE")
+       VALUES ($1,'01','01',$2,$3,$4,1,$5::date,'PUR','I','L','PURCHASE',$6,$7,'G',$8,$9,$9,$10,'A')`,
+      current,
+      LOT.book,
+      no,
+      clDate,
+      LOT.lot,
+      LOT.item,
+      pcs,
+      gwt,
+      sign,
+    );
+}
+const dropLot = (ctx) =>
+  exec(ctx, `DELETE FROM "LOT_DETL" WHERE tenant_id=$1 AND "CO_BOOK"=$2`, LOT.book);
 const ornaSetting = async (ctx) =>
   (
     await ctx.rows(
@@ -204,6 +252,46 @@ export const openItemCases = [
         } finally {
           await setOrnaSetting(ctx, setting);
           await dropPendingSale(ctx);
+        }
+      });
+    },
+  ),
+  C(
+    'item-lot.count-and-write-nothing',
+    'T07',
+    'mutation',
+    'BtmSchm.cs:5415-5419 btnLotTrfr_Click runs without a question and reads the lots with pieces left; :5443 "Process Are Complete...."; G209: the lot helps read LOT_DETL of every year (stockAdjustLots), so no LOTOP opening is copied',
+    async (ctx) => {
+      const { page } = await ctx.session();
+      await page.setViewportSize({ width: 1366, height: 768 });
+      return withNextYears(ctx, page, 1, async ({ current, clDate, next }) => {
+        await seedLot(ctx, current, clDate);
+        try {
+          const { dataType } = await (await page.request.get('/api/me')).json();
+          const expected = await desktopOpenLots(ctx, current, clDate, dataType);
+          assert.ok(expected >= 1, 'the seeded lot has pieces left');
+          const before = await lotRows(ctx);
+          await openScreen(page);
+          const box = await button(page, 'Item Lot Trfr').boundingBox();
+          assert.ok(box && box.x + box.width <= 1366, `within 1366 px: ${JSON.stringify(box)}`);
+          const { dialogs, response } = await runDataset(page, 'Item Lot Trfr');
+          assert.deepEqual(dialogs, [], 'Item Lot Trfr asks nothing');
+          assert.equal(response.status(), 200, await response.text());
+          const body = await response.json();
+          assert.equal(body.rows, 0);
+          assert.equal(body.open, expected);
+          assert.equal(body.toYear, next[0].year);
+          await page.getByText(COMPLETE, { exact: true }).waitFor();
+          assert.equal(await lotRows(ctx), before, 'no LOT_DETL row is written or removed');
+          await ctx.shot(page, 'balance-transfer-item-lot');
+          return {
+            observation: `no question; ${body.open} open lot(s) counted (session data type ${dataType}); "${COMPLETE}"; LOT_DETL unchanged`,
+            expected: { open: expected, rowsWritten: 0 },
+            database: { openLots: expected },
+            downstream: { open: body.open },
+          };
+        } finally {
+          await dropLot(ctx);
         }
       });
     },
