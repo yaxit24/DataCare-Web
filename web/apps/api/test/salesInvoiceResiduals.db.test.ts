@@ -811,16 +811,19 @@ d('WP-26 Sales Invoice residuals (database)', () => {
         CO,
       )
     )[0];
-    await withTenant(prisma, TENANT, (tx: any) =>
-      tx.$executeRawUnsafe(
+    await withTenant(prisma, TENANT, async (tx: any) => {
+      // A provisioned company carries the installer's nine PRINT_MAST rows (B216, MS_YEAR.cs:1586); these cases list
+      // only the rows they insert, so the provisioned ones are cleared first.
+      await tx.$executeRawUnsafe(`DELETE FROM "PRINT_MAST" WHERE tenant_id=$1`, TENANT);
+      await tx.$executeRawUnsafe(
         `INSERT INTO "PRINT_MAST"(tenant_id,"CO_CODE","PRINT_TYPE","BOOK_TYPE","PRINT_FILE","PRINT_SET_A")
          VALUES ($1,'01',$2,$3,'SalesBillGst','Y'),($1,'01',$2,$3,'SalesBillA4','N'),
                 ($1,'02',$2,$3,'OtherCompany','Y'),($1,'01',$2,'ZZ','OtherBookType','N')`,
         TENANT,
         book.MAIN_BOOK,
         book.t,
-      ),
-    );
+      );
+    });
     return book;
   };
 
