@@ -96,7 +96,9 @@ export function parseAccountLedgerQuery(q: Record<string, unknown>): AccountLedg
 
   const fromDate = requireIso('fromDate', str(q.fromDate));
   const toDate = requireIso('toDate', str(q.toDate));
-  if (fromDate && toDate && fromDate > toDate)
+  // The Account Summary reads every leg up to today whatever the boxes hold (RP_LEDR.cs:6417, :6426), so the screen's
+  // own first fill may carry a From after To (a year that has not begun) and still has to run (G203).
+  if (view !== 'summary' && fromDate && toDate && fromDate > toDate)
     throw new AccountLedgerValidationError('fromDate must not be after toDate');
 
   const dataType = str(q.dataType);

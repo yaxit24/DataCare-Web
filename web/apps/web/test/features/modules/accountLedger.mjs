@@ -255,7 +255,8 @@ export const accountLedger = {
           await page.getByLabel('Account', { exact: true }).fill('Z100');
           await button(page, 'Run').click();
           await page.waitForFunction(() => document.querySelector('#al-view')?.value === 'detail');
-          await page.locator('table.grid').waitFor();
+          // The summary grid is already on screen (G203): wait for the detail's own grid.
+          await page.getByTestId('ledger-detail-grid').waitFor();
           // Close any open lookup dropdown so the page-level Esc handler (not the lookup's) runs, then Esc.
           await page.getByRole('heading', { name: 'Ledger Report', exact: true }).click();
           await page.waitForFunction(() => !document.querySelector('[data-lookup-open]'));
