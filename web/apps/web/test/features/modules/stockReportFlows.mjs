@@ -30,7 +30,7 @@ export async function editPurchase(page, vchNo, { date, pcs, gross, net }) {
   for (const [n, value] of [
     [3, pcs],
     [4, gross],
-    [5, net],
+    [6, net],
   ])
     if (value !== undefined) await lineCell(page, 0, n).fill(value);
   const [response] = await Promise.all([

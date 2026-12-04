@@ -80,6 +80,8 @@ export function purchaseLineView(
     urdRateType: text(row.URD_RATE_TYPE),
     metalAmount: num(row.ITM_AMT),
     labourType: legacyLabourModeFor(row.LBR_TYPE) as LabourType | undefined,
+    // B205: the line's own L Type code (PR_DETL.LBR_TYPE, mSG_PR column 33) for the Purchase grid's L Type cell.
+    lType: text(row.LBR_TYPE),
     labourPct: num(row.LBR_PRC),
     labourRate: num(row.LBR_RATE),
     labourFixed: text(row.LBR_TYPE) === 'N' ? num(row.LBR_AMT) : undefined,
@@ -151,6 +153,9 @@ export function purchaseHeaderView(
     acName: text(h.AC_NAME),
     taxCode: text(h.TAX_CODE),
     taxRatePct: num(h.TAX_PRC),
+    // B217: the stored Tax Amt and Net Amt; a reopened voucher keeps its tax until the net changes (TR_PURC.cs:12151).
+    taxAmount: num(h.TAX_AMT),
+    netAmount: num(h.NET_AMT),
     interState: num(h.IGST_TAX) !== 0 || text(h.AC_GST_TYPE).toUpperCase() !== 'L',
     urd: num(h.TAX_PRC) === 0 && num(h.TAX_AMT) === 0,
     discountAmount: num(h.DISC_AMT),

@@ -2485,6 +2485,8 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
     tcsCode: b.tcsCode,
     tcsPct: b.tcsPct != null ? Number(b.tcsPct) : undefined,
     tcsAmount: b.tcsAmount != null ? Number(b.tcsAmount) : undefined,
+    // B217: the Tax Amt of the totals grid as the screen holds it (TR_PURC BILL_TOTAL, :15477-15490).
+    taxAmount: b.taxAmount != null ? Number(b.taxAmount) : undefined,
     tdsCode: b.tdsCode,
     tdsPct: b.tdsPct != null ? Number(b.tdsPct) : undefined,
     tdsAmount: b.tdsAmount != null ? Number(b.tdsAmount) : undefined,

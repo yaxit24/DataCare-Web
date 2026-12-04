@@ -435,6 +435,8 @@ export async function lookupAvailableTags(
                   coalesce(b."LBR_PRC",0)::float8 "LBR_PRC",coalesce(b."ITM_AMT",0)::float8 "ITM_AMT",
                   coalesce(b."KR_NET_WT",0)::float8 "KR_NET_WT",coalesce(b."KR_TOUCH",0)::float8 "KR_TOUCH",
                   coalesce(b."KR_WEST_PRC",0)::float8 "KR_WEST_PRC",coalesce(b."KR_FINE",0)::float8 "KR_FINE",
+                  coalesce(b."KR_LBR_RATE",0)::float8 "KR_LBR_RATE",coalesce(b."KR_LBR_AMT",0)::float8 "KR_LBR_AMT",
+                  coalesce(b."KR_OTH_WT",0)::float8 "KR_OTH_WT",coalesce(b."KR_OTH_AMT",0)::float8 "KR_OTH_AMT",
                   b."RATE_TYPE",b."IT_TYPE",b."DESIGN_IMG_ID"
              FROM "BAR_DETL" b WHERE b.tenant_id=$1 AND b.row_id::text=ANY($2::text[])`,
           tenantId,
