@@ -2456,14 +2456,22 @@ export const salesOrder = {
       async (ctx) => {
         const { page } = await ctx.session();
         await page.setViewportSize({ width: 1366, height: 768 });
-        const where = `tenant_id=$1 AND "CO_CODE"='01' AND "AC_CODE"='${PARTIES.local.code}'`;
+        // The interstate party: the local one carries the other cases' cash, near the 200,000 cash limit (G07) in a
+        // combined run.
+        const party = PARTIES.interState.code;
+        const where = `tenant_id=$1 AND "CO_CODE"='01' AND "AC_CODE"='${party}'`;
         const [saved] = await ctx.rows(`SELECT "AC_MOBILE" m FROM "AC_MAST" WHERE ${where}`);
         await ctx.owner.$executeRawUnsafe(
           `UPDATE "AC_MAST" SET "AC_MOBILE"='9800000011' WHERE ${where}`,
           ctx.tenantId,
         );
         try {
-          await enterOrder(page, { lines: [LINE_W, LINE_O], advance: ADVANCE, tax: null });
+          await enterOrder(page, {
+            customer: party,
+            lines: [LINE_W, LINE_O],
+            advance: ADVANCE,
+            tax: null,
+          });
           await openDetails(page);
           const shownMobile = await page.getByLabel('Mobile', { exact: true }).inputValue();
           const response = await save(page);
