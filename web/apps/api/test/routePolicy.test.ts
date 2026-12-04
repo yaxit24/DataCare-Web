@@ -227,8 +227,11 @@ describe('route policy registry', () => {
     // tax row by code TR_PURC.cs:15211, narration F1 TR_PURC.cs:14857): GET /purchase{s,-returns}/entry-helps: 889.
     // WP-P1 (G14) adds the Wh Sales print-file list and its Set default (PrintVchSet TR_WH_SALE.cs:11929-11990, Set
     // :17401-17410): GET /wholesale-sales/print-files and POST /wholesale-sales/print-files/default: 889 + 2 = 891.
-    expect(routes).toHaveLength(891);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(891);
+    // WP-V3 adds Approval Isu/Rtn's F1 lists, the Isu No picker, issue import and tag scan, the Excel exports and
+    // the line picture (TR_APR_ISU.cs:6906, :7572, :7599, :4741, :8194, :7135): 889 + 9 = 898.
+    // Both together: 889 + 2 + 9 = 900.
+    expect(routes).toHaveLength(900);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(900);
 
     const policies = routes.map((route) => ({
       ...route,
