@@ -358,6 +358,23 @@ export const employeeMaster = {
         await openScreen(page);
         assert.equal(await label(page, 'Employee Code').inputValue(), '001');
         assert.deepEqual(await listed(page), []);
+        // The first list load puts the cursor in the name only when nothing else holds it: a field reached before the
+        // list answers (here Account Code, held back 1.5 s) keeps the cursor, so its own F1 still creates an account.
+        const listUrl = /\/masters\/employee-master(\?.*)?$/;
+        await page.route(listUrl, async (route) => {
+          await new Promise((resolve) => setTimeout(resolve, 1500));
+          await route.continue();
+        });
+        await page.goto('/masters/employees');
+        await label(page, 'Account Code').focus();
+        await page.waitForResponse((r) => listUrl.test(r.url()) && r.ok());
+        await page.unroute(listUrl);
+        await page.waitForTimeout(300);
+        assert.equal(
+          await label(page, 'Account Code').evaluate((el) => el === document.activeElement),
+          true,
+          'the first list load leaves the cursor in the field the operator reached',
+        );
         return {
           observation: `next code ${first.code}, cursor in the name, list by name, ${users.length} user choices, tab order ${order.join(' > ')}`,
           expected: {

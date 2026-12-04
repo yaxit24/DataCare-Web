@@ -127,7 +127,7 @@ export default function EmployeeMasterPage() {
   const listRef = useRef<HTMLTableSectionElement>(null);
 
   /** CLEAR_DATA: blank boxes, the next code, the list read again (by name, or by code after a delete). */
-  const clear = useCallback(async (order: 'name' | 'code' = 'name') => {
+  const clear = useCallback(async (order: 'name' | 'code' = 'name', initial = false) => {
     setBusy(true);
     try {
       const view = await get<{
@@ -151,11 +151,17 @@ export default function EmployeeMasterPage() {
       });
     } finally {
       setBusy(false);
-      setTimeout(() => nameRef.current?.focus(), 0);
+      setTimeout(() => {
+        // The first load only puts the cursor in the name box when nothing else holds it: the list answers after the
+        // page is already usable, and a field the operator reached meanwhile (Account Code, then F1) keeps the focus.
+        const active = document.activeElement;
+        if (initial && active && active !== document.body && active !== nameRef.current) return;
+        nameRef.current?.focus();
+      }, 0);
     }
   }, []);
   useEffect(() => {
-    void clear('name');
+    void clear('name', true);
   }, [clear]);
 
   /** Text1_TextChanged: EMP_NAME LIKE 'text%'; the SEARCH RECORD text lists everyone. */

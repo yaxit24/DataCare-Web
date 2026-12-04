@@ -847,7 +847,21 @@ async function exerciseTourOrderExactValues(page, { owner, tenantId, fixture, ch
   exactDto(advanced, 40);
   assert.notEqual(advanced.version, unchanged.version);
   const afterAdvance = await snapshot(voucherNo);
-  assert.deepEqual(afterAdvance.SL_ORD_DETL, before.SL_ORD_DETL);
+  // B220: every save re-spreads the advance, ORD_REC_AMT = ROUND(line NET_AMT x ADV_AMT / NET_AMT, 2), half to even
+  // (TR_TOUR_ORD.cs:7618-7645). Lines SR 7: 10 g x 20 = 200 and SR 19: 2 g x 30 = 60, order NET_AMT 260.
+  // Advance 25 (as created): 200 x 25 / 260 = 19.2307... -> 19.23; 60 x 25 / 260 = 5.7692... -> 5.77.
+  // Advance 40: 200 x 40 / 260 = 30.7692... -> 30.77; 60 x 40 / 260 = 9.2307... -> 9.23. Nothing else changes.
+  const spread = { 25: { 7: '19.23', 19: '5.77' }, 40: { 7: '30.77', 19: '9.23' } };
+  for (const row of before.SL_ORD_DETL)
+    assert.equal(Number(row.ORD_REC_AMT), Number(spread[25][row.SR_NO]), `SR ${row.SR_NO} at 25`);
+  assert.deepEqual(
+    afterAdvance.SL_ORD_DETL,
+    before.SL_ORD_DETL.map((row) => ({
+      ...row,
+      ORD_REC_AMT:
+        typeof row.ORD_REC_AMT === 'number' ? Number(spread[40][row.SR_NO]) : spread[40][row.SR_NO],
+    })),
+  );
   assert.deepEqual(afterAdvance.SL_ORD_IDTL, before.SL_ORD_IDTL);
   // The order's only tender is cash, so the advance edit is the cash cell: ADV_AMT is MSG2_TOTAL[9,3] (the tender
   // total, TR_TOUR_ORD.cs:9375) and CASH_AMT is MSG2_TOTAL[3,3] (:7309); both move 25 -> 40, nothing else does.
