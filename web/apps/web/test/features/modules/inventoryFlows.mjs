@@ -60,7 +60,7 @@ export async function openTags(page, tags) {
       (r) =>
         r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/stock/tag-opening',
     ),
-    page.getByRole('button', { name: 'Load Opening Stock', exact: true }).click(),
+    page.getByRole('button', { name: 'Save', exact: true }).click(),
   ]);
   const body = await response.json();
   assert.equal(response.status(), 201, JSON.stringify(body));
