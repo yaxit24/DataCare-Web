@@ -498,7 +498,8 @@ const ACCOUNT_FAMILIES = {
       'TEMP_BOOK_DATA',
     ],
   },
-  // A return of one loose gold line in the company's SALES RETURNE book (TR_SALE_RTN; SaleReturn_Ledr :1321-1396).
+  // A return of one typed gold line in the company's SALES RETURNE book (TR_SALE_RTN; SaleReturn_Ledr :1321-1396). A
+  // typed line without a tag becomes a new tag (B214: BAR_DATA and its BAR_DETL row, TR_SALE_RTN.cs:13073, :13895).
   'sales-return': {
     title: 'Sales Return',
     coBook: 'SRT',
@@ -515,6 +516,8 @@ const ACCOUNT_FAMILIES = {
     tables: [
       'SL_DATA',
       'SL_DETL_RTN',
+      'BAR_DATA',
+      'BAR_DETL',
       'MAIN_STOCK',
       'AC_DATA',
       'ROJ_MEL_DATA',
