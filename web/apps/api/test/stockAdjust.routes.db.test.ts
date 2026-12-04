@@ -559,27 +559,62 @@ const SRNO = 100312000011;
     }
   });
 
-  it('B143: help=Y lists every lot, the type-ahead keeps its page of 50 (MS_HELP.cs:1745-1852)', async () => {
-    const lot = (n: number) =>
-      exec(
-        `INSERT INTO "LOT_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","VCH_DATE",
-           "ENTRY_TYPE","IT_CODE","LOT_NO","IT_PCS","IT_GWT","IT_NWT","IT_SIGN")
-         VALUES ($1,'01','01',$2,'PR','00096',$3,$4::date,'L','SAL22',$5,1,2,2,'+')`,
-        tenantId,
-        YEAR,
-        n,
-        DAY,
-        `HL${String(n).padStart(3, '0')}`,
-      );
-    for (let n = 1; n <= 60; n++) await lot(n);
+  it('B143: the lot helps (help=Y) list every lot of the desktop query, the type-ahead stays a page', async () => {
+    // TR_TAG_CAN.cs:4089-4188 reads every lot of the location and MS_HELP lists its whole query (MS_HELP.cs:1745-1852):
+    // the web's F1 on the TagLot and ItmLot boxes answered the first 50 rows only (U125).
+    await exec(
+      `INSERT INTO "LOT_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","VCH_DATE",
+         "ENTRY_TYPE","IT_CODE","LOT_NO","IT_PCS","IT_GWT","IT_NWT","IT_SIGN")
+       SELECT $1,'01','01',$2,'PR','00096',i,$3::date,'L','SAL22','HL'||lpad(i::text,3,'0'),1,2,1.5,'+'
+         FROM generate_series(1,130) i`,
+      tenantId,
+      YEAR,
+      DAY,
+    );
+    await exec(
+      `INSERT INTO "MAIN_STOCK"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","ISR_NO",
+         "VCH_DATE","IT_CODE","TAG_NO","TR_TYPE","ITM_SIGN","ITM_QTY","ITM_PCS","ITM_GWT","ITM_NWT","ITM_LOT")
+       SELECT $1,'01','01',$2,'PR','00097',i,1,$3::date,'SAL22','N','P','+',1,1,2,1.5,'HI'||lpad(i::text,3,'0')
+         FROM generate_series(1,60) i`,
+      tenantId,
+      YEAR,
+      DAY,
+    );
+    const codes = async (url: string, prefix: string) => {
+      const response = await request('adjuster', 'GET', url);
+      expect(response.statusCode, response.body).toBe(200);
+      return (response.json() as Array<{ code: string }>)
+        .map((row) => row.code)
+        .filter((code) => code.startsWith(prefix));
+    };
     try {
-      const page = await request('adjuster', 'GET', '/stock/stock-adjust/lots?kind=tag&q=HL');
-      expect(page.json()).toHaveLength(50);
-      const help = await request('adjuster', 'GET', '/stock/stock-adjust/lots?kind=tag&q=&help=Y');
-      expect(help.statusCode, help.body).toBe(200);
-      expect(help.json()).toHaveLength(60);
+      // The type-ahead keeps its page: 50 by default, at most 100 whatever is asked.
+      expect(await codes('/stock/stock-adjust/lots?kind=tag&q=HL', 'HL')).toHaveLength(50);
+      expect(await codes('/stock/stock-adjust/lots?kind=tag&q=HL&limit=100', 'HL')).toHaveLength(
+        100,
+      );
+      expect(await codes('/stock/stock-adjust/lots?kind=tag&q=HL&limit=500', 'HL')).toHaveLength(
+        100,
+      );
+      expect(await codes('/stock/stock-adjust/lots?kind=item&q=HI', 'HI')).toHaveLength(50);
+      // The help lists every lot, in lot order.
+      const tagHelp = await codes('/stock/stock-adjust/lots?kind=tag&q=&help=Y', 'HL');
+      expect(tagHelp).toHaveLength(130);
+      expect(tagHelp[0]).toBe('HL001');
+      expect(tagHelp.at(-1)).toBe('HL130');
+      const itemHelp = await codes('/stock/stock-adjust/lots?kind=item&q=&help=Y', 'HI');
+      expect(itemHelp).toHaveLength(60);
+      expect(itemHelp.at(-1)).toBe('HI060');
+      // The help is not a way round the view right.
+      const asCanceller = await request(
+        'canceller',
+        'GET',
+        '/stock/stock-adjust/lots?kind=tag&q=&help=Y',
+      );
+      expect(asCanceller.statusCode).toBe(403);
     } finally {
       await exec(`DELETE FROM "LOT_DETL" WHERE tenant_id=$1 AND "VCH_NO"='00096'`, tenantId);
+      await exec(`DELETE FROM "MAIN_STOCK" WHERE tenant_id=$1 AND "VCH_NO"='00097'`, tenantId);
     }
   });
 

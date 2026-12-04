@@ -1,12 +1,22 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { PurchaseSaleLink, PurchaseEntryFields } from '../../../../components/PurchaseSaleLink';
 import { useRouter } from 'next/navigation';
 import { del, get, post, put, ApiError } from '../../../../lib/api';
 import { usePrintGate } from '../../../../lib/formRights';
-import { useBusinessScope } from '../../../../components/BusinessScope';
-import { BookSelect } from '../../../../components/BookSelect';
+import { useBusinessScope, useEditionCode } from '../../../../components/BusinessScope';
+import { BookSelect, type ScopeBook } from '../../../../components/BookSelect';
+import {
+  EmployeeField,
+  NarrationField,
+  proposedTaxRow,
+  TaxCodeField,
+  useProposedEmployee,
+  useTaxCodes,
+} from '../../../../components/PurchaseVoucherHelps';
+import { UserRequestDialog } from '../../../../components/PurchaseUserRequest';
+import { userRequestOffered } from '../../../../lib/userRequestGate';
 import { PartyPicker } from '../../../../components/LookupPicker';
 import { TenderPanel, type Tender } from '../../../../components/TenderPanel';
 import { VoucherChrome } from '../../../../components/VoucherChrome';
@@ -35,6 +45,9 @@ import { useVoucherZoom } from '../../../../lib/voucherZoom';
 const n = (v: string) => Number(v || 0);
 const str = (v: unknown) => (v == null || Number(v) === 0 ? '' : String(v));
 const editableString = (v: unknown) => (v == null ? '' : String(v));
+/** TR_PURC.cs:13859, :13897. */
+const DELETE_QUESTION = 'Are You Sure To Delete This Voucher now?';
+const DELETE_DONE = 'Delete Success.';
 
 /**
  * WP-28 (D1, D2): the one `Purchase` entry opens the layout the company setting chooses, as the desktop does:
@@ -61,6 +74,15 @@ function PlainPurchasePage() {
   const [acName, setAcName] = useState('');
   const [billNo, setBillNo] = useState('');
   const [taxRatePct, setTaxRatePct] = useState('3');
+  // G01: tEmpCode (TR_PURC.cs:12083-12087, PR_DATA.EMP_CODE) and U14: tVchDesc with its F1 list (:14845-14870).
+  const [empCode, setEmpCode] = useState('');
+  const [empName, setEmpName] = useState('');
+  const [vchDesc, setVchDesc] = useState('');
+  const [freshKey, setFreshKey] = useState(0);
+  const [requestOpen, setRequestOpen] = useState(false);
+  // U14 / D33: the date F1 user request only where the edition has User Request (lib/userRequestGate.ts).
+  const requestOffered = userRequestOffered(useEditionCode());
+  const [deleteNote, setDeleteNote] = useState('');
   const [discountAmount, setDiscountAmount] = useState('');
   const [interState, setInterState] = useState(false);
   const [urd, setUrd] = useState(false);
@@ -153,14 +175,47 @@ function PlainPurchasePage() {
     setAcCode('');
     setAcName('');
     setBillNo('');
-    setTaxRatePct('3');
+    proposeTax(coBook);
     setDiscountAmount('');
     setInterState(false);
     setUrd(false);
     setRoundOff('');
     setLines([blank()]);
     setTender({});
+    setEmpCode('');
+    setEmpName('');
+    setVchDesc('');
+    setFreshKey((k) => k + 1);
   }
+
+  // B24: a new voucher on a book that is not a tax invoice proposes no tax (TR_PURC.cs:12017). BookSelect reports
+  // its books before it picks one, so the ref holds them when the pick arrives.
+  const booksRef = useRef<ScopeBook[]>([]);
+  // B113: the tax row by code (TR_PURC.cs:15211); a new voucher proposes code 10 on a 'T' book (:12017-12058).
+  const taxCodes = useTaxCodes('/purchases');
+  const taxCodesRef = useRef(taxCodes);
+  taxCodesRef.current = taxCodes;
+  function proposeTax(book: string) {
+    const row = booksRef.current.find((b) => b.CO_BOOK === book);
+    const proposed = proposedTaxRow(row?.BOOK_TYPE, book, taxCodesRef.current);
+    setTaxCode(proposed.code);
+    setTaxRatePct(proposed.pct);
+  }
+  useEffect(() => {
+    // The tax list may arrive after the book: propose again once it is there, on a fresh voucher only.
+    if (!loadedVchNo && taxCodes.length && coBook) proposeTax(coBook);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [taxCodes]);
+  function chooseBook(code: string) {
+    setCoBook(code);
+    if (!loadedVchNo) proposeTax(code);
+  }
+
+  useProposedEmployee('/purchases', freshKey, (code, name) => {
+    if (loadedVchNo) return;
+    setEmpCode(code);
+    setEmpName(name);
+  });
 
   useVoucherZoom({
     ready: !!coBook,
@@ -213,6 +268,10 @@ function PlainPurchasePage() {
       setHmAmount(str(view.hmAmount));
       setHmTaxPct(str(view.hmTaxPct));
       setRateUnfix(!!view.rateUnfix);
+      setEmpCode(editableString(view.empCode));
+      setEmpName('');
+      setVchDesc(editableString(view.vchDesc));
+      setDeleteNote('');
       setAcCode(String(view.acCode ?? ''));
       setAcName(String(view.acName ?? ''));
       setBillNo(String(view.billNo ?? ''));
@@ -256,8 +315,23 @@ function PlainPurchasePage() {
     fresh: newPurchase,
   });
 
+  // U14: F1 on the date of an opened voucher sends a user request (TR_PURC.cs:14448-14455).
+  const dateRef = numberKeys.dateRef;
+  useEffect(() => {
+    const input = dateRef.current;
+    if (!input || !loadedVchNo || !requestOffered) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'F1') return;
+      event.preventDefault();
+      event.stopPropagation();
+      setRequestOpen(true);
+    };
+    input.addEventListener('keydown', onKey);
+    return () => input.removeEventListener('keydown', onKey);
+  }, [dateRef, loadedVchNo, requestOffered]);
+
   async function removeLoadedPurchase() {
-    if (!loadedVchNo || !window.confirm(`Delete voucher ${loadedVchNo}?`)) return;
+    if (!loadedVchNo || !window.confirm(DELETE_QUESTION)) return;
     setBusy(true);
     setErr('');
     try {
@@ -265,6 +339,7 @@ function PlainPurchasePage() {
         `/purchases/${encodeURIComponent(loadedVchNo)}?coBook=${encodeURIComponent(coBook)}&coYear=${encodeURIComponent(coYear)}&lcCode=${encodeURIComponent(lcCode)}&expectedVersion=${encodeURIComponent(loadedVersion)}`,
       );
       newPurchase();
+      setDeleteNote(DELETE_DONE);
     } catch (e) {
       setErr(e instanceof ApiError ? e.body?.message || e.body?.error || e.message : 'failed');
     } finally {
@@ -321,6 +396,8 @@ function PlainPurchasePage() {
         tdsAmount: tdsAmount ? n(tdsAmount) : undefined,
         hmAmount: hmAmount ? n(hmAmount) : undefined,
         hmTaxPct: hmTaxPct ? n(hmTaxPct) : undefined,
+        empCode: empCode.trim() || undefined,
+        vchDesc: vchDesc.trim() || undefined,
 
         vchDate,
         urd,
@@ -375,7 +452,9 @@ function PlainPurchasePage() {
               dateInputRef={numberKeys.dateRef}
               refNo={billNo}
               onRefNoChange={setBillNo}
+              // U102: the shell bar's Save is the screen's only Save (TR_PURC.cs BtnSave, Alt+S).
               saving={busy}
+              saveLabel={loadedVchNo ? 'Update Purchase' : 'Save Purchase'}
             />
           </PurchaseEntryFields>
           <div className="panel">
@@ -416,7 +495,15 @@ function PlainPurchasePage() {
                 <label>Book</label>
                 {/* TR_PURC opens on CurBookHelp("PURCHASE") (MDI_FORM.cs:7868); the writer refuses any other
                   MAIN_BOOK, so only purchase books are offered. */}
-                <BookSelect value={coBook} onChange={setCoBook} preferred="PUR" family="purchase" />
+                <BookSelect
+                  value={coBook}
+                  onChange={chooseBook}
+                  onBooks={(rows) => {
+                    booksRef.current = rows;
+                  }}
+                  preferred="PUR"
+                  family="purchase"
+                />
               </div>
               <div className="field">
                 <label>Year</label>
@@ -454,9 +541,17 @@ function PlainPurchasePage() {
                   <label>Bill No</label>
                   <input value={billNo} onChange={(e) => setBillNo(e.target.value)} />
                 </div>
+                <TaxCodeField
+                  rows={taxCodes}
+                  code={taxCode}
+                  onChange={(code, pct) => {
+                    setTaxCode(code);
+                    if (pct != null) setTaxRatePct(pct);
+                  }}
+                />
                 <div className="field">
                   <label>Tax %</label>
-                  <input value={taxRatePct} onChange={(e) => setTaxRatePct(e.target.value)} />
+                  <input aria-label="Tax %" value={taxRatePct} readOnly />
                 </div>
                 <div className="field">
                   <label>Discount ₹</label>
@@ -482,6 +577,15 @@ function PlainPurchasePage() {
                     <option value="y">Yes — unregistered dealer</option>
                   </select>
                 </div>
+                <EmployeeField
+                  empCode={empCode}
+                  empName={empName}
+                  onChange={(code, name) => {
+                    setEmpCode(code);
+                    setEmpName(name);
+                  }}
+                />
+                <NarrationField basePath="/purchases" value={vchDesc} onChange={setVchDesc} />
               </div>
             </div>
             <div className="panel" style={{ overflow: 'auto' }}>
@@ -526,10 +630,9 @@ function PlainPurchasePage() {
                 rows={stones.rowsFor(stones.activeLine)}
                 onRowsChange={(rows) => stones.setRowsFor(stones.activeLine, rows)}
                 parentLabel={`item line ${stones.activeLine + 1}`}
-                desktopSource="TR_PURC / MSG_IDTL (34 cols) + MSG_PR_IDTL (25 cols)"
               />
               <details style={{ marginTop: 8 }}>
-                <summary>Desktop header fields</summary>
+                <summary>More header fields</summary>
                 <div className="row">
                   <div className="field">
                     <label>Rate Unfixed</label>
@@ -570,10 +673,6 @@ function PlainPurchasePage() {
                   <div className="field">
                     <label>Card A/c</label>
                     <input value={cardAc} onChange={(e) => setCardAc(e.target.value)} />
-                  </div>
-                  <div className="field">
-                    <label>Tax Code</label>
-                    <input value={taxCode} onChange={(e) => setTaxCode(e.target.value)} />
                   </div>
                   <div className="field">
                     <label>TCS Code</label>
@@ -670,9 +769,6 @@ function PlainPurchasePage() {
                       : 'Loading purchase settings…'}
                   </span>
                 )}
-                <button className="primary" disabled={busy || !settingsReady}>
-                  {busy ? 'Saving…' : loadedVchNo ? 'Update Purchase' : 'Save Purchase'}
-                </button>
               </div>
             </div>
             {settingsReady && (
@@ -692,6 +788,18 @@ function PlainPurchasePage() {
         </form>
       </PurchaseSaleLink>
       {err && <div className="msg err">{err}</div>}
+      {deleteNote && (
+        <div className="msg ok" data-testid="purchase-delete-done">
+          {deleteNote}
+        </div>
+      )}
+      <UserRequestDialog
+        open={requestOpen && requestOffered}
+        onClose={() => setRequestOpen(false)}
+        coBook={coBook}
+        vchNo={loadedVchNo}
+        acCode={acCode}
+      />
       {result && (
         <div className="panel">
           <div className="msg ok">Saved — Voucher #{result.vchNo}</div>

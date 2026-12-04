@@ -92,6 +92,12 @@ async function seedLinked(owner: PrismaClient, runtime: PrismaClient, tenant: st
           c === 'CO_BOOK' ? '$3' : table === 'BOOK_DATA' && c in set ? `'${set[c]}'` : `"${c}"`,
         )
         .join(',');
+      // G104: seedCompany provisions 043 / 044 itself; these cases keep their PR copy, so the seeded row goes first.
+      await owner.$executeRawUnsafe(
+        `DELETE FROM "${table}" WHERE tenant_id=$1 AND "CO_BOOK"=$2`,
+        tenant,
+        to,
+      );
       await owner.$executeRawUnsafe(
         `INSERT INTO "${table}"(${cols.map((c) => `"${c}"`).join(',')})
          SELECT ${select} FROM "${table}" WHERE tenant_id=$1 AND "CO_BOOK"=$2`,

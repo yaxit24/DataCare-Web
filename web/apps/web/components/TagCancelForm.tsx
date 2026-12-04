@@ -1062,6 +1062,7 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
               placeholder="employee… (F1)"
               ariaLabel="Employee"
               style={{ width: 150 }}
+              required
             />
             {header.empName ? <span className="muted">{header.empName}</span> : null}
           </div>

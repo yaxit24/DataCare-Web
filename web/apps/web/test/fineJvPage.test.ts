@@ -40,9 +40,10 @@ describe('Fine Jv Entry page (TR_CONTRA in FINE JV mode)', () => {
     expect(page).toContain(
       '...(loadedVch ? { expectedVersion: version } : time ? { vchTime: time } : {})',
     );
-    // A saved voucher shows its own clock, and a blank form asks again after a save and a Cancel (CLEAR_DATA, :2368).
+    // A saved voucher shows its own clock, and the one CLEAR_DATA behind a save, an edit included, Delete and New
+    // asks again (TR_CONTRA.cs:2367-2368, :2349-2418; U242).
     expect(page).toContain("showClock(String(d.vchTime ?? ''))");
-    expect(page.match(/restartClock\(\)/g)?.length).toBe(2);
+    expect(page.match(/restartClock\(\)/g)?.length).toBe(1);
   });
 
   it('leaves Ctrl+Enter and Cmd+Enter to the shell in every Enter handler of the screen (review of PR 391)', () => {
@@ -132,5 +133,28 @@ describe('Fine Jv Entry page (TR_CONTRA in FINE JV mode)', () => {
   it('uses WCAG-AA-safe colors for screen success feedback and sidebar group labels', () => {
     expect(css).toContain('--ok: #187344;');
     expect(css).toContain('color: #8297ad;');
+  });
+
+  it('clears to the next number after every save, an edit included, Delete and New (CLEAR_DATA, TR_CONTRA.cs:2349-2418, :2396-2404, :2417; U242)', () => {
+    expect(page).toContain("useNextVoucherNo('CONTRA_DATA', coBook, loadedVch, result?.vchNo)");
+    expect(page).toContain('numberAfterSave({ vchNo: saved.vchNo, edited: !!loadedVch }, nextNo)');
+    expect(page).toContain('clearEntry();');
+    expect(page).toContain('setVchDate(todayLocal())');
+    expect(page).toContain('if (!loadedVch && nextNo) writeNumber(nextNo)');
+    expect(page).toContain('setFocusTick((tick) => tick + 1)');
+    expect(page).toContain('numberWritten.current = true;');
+    expect(page).toContain('Number(vchNo) === Number(nextNo) ? true : loadFineJv(vchNo)');
+  });
+
+  it("sends Enter after DrFine to the next row's AcCode, past the read-only Cr/Dr, and Esc to Employee (:2061-2067, :2974-2994; U243)", () => {
+    expect(page).toContain('focusLater(`AcCode row ${i + 2}`)');
+    expect(page).not.toContain('focusLater(`Cr/Dr row ${i + 2}`)');
+    // Esc leaves the cell and focuses Employee on a touched entry, and closes an untouched screen.
+    expect(page).toContain('<form onSubmit={submit} onKeyDown={formKey}>');
+    expect(page).toContain("if (e.key !== 'Escape' || e.defaultPrevented) return;");
+    expect(page).toContain("if (!touched) router.push('/')");
+    expect(page).toContain("else focusLabel('Employee')");
+    // What counts as touched: a row edit, a removed row, row 1's side, the date, the metal and Employee.
+    expect(page.match(/setTouched\(true\)/g)?.length).toBe(6);
   });
 });

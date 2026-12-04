@@ -4,8 +4,11 @@ import type { GstBillPrint, GstPrintDoc, GstReturnPrint, GstSupplySet } from './
 
 /**
  * The statutory GST prints as documents: Gstr 1, Gstr 2 and Gstr 3 (RP_GST.cs:1758-2207), with the text, the columns and
- * the order of Gstr_1.RPT, Gstr_2.RPT and GSTR_3.RPT (web/apps/api/report-specs/Gstr_*.spec.json). The layout is the
- * web's: a table instead of the Crystal page, A4 landscape for the two bill lists as the .RPT is.
+ * the order of Gstr_1.RPT, Gstr_2.RPT and GSTR_3.RPT (web/apps/api/report-specs/Gstr_*.spec.json), as the Win(2) Lite
+ * desktop prints them (B224, B225; the Jun 2026 layout differences are recorded on the plan rows). A zero rate or
+ * amount prints '-' in the bill rows and the Gstr 3 summary lines (U244: the desktop's Crystal number format; the
+ * grand totals keep their numbers). The layout is the web's: a table instead of the Crystal page, A4 landscape for the
+ * two bill lists as the .RPT is.
  */
 export interface GstPrintContext {
   company: { CO_NAME?: string | null; CO_GST_NO?: string | null } | null;
@@ -95,8 +98,11 @@ const header = (doc: GstPrintDoc, ctx: GstPrintContext, extra: string): string =
   );
 };
 
+/** U244: the desktop's Crystal number format prints '-' for a zero rate or amount in a bill or summary cell. */
+const moneyOrDash = (value: number): string => (value === 0 ? '-' : money(value));
+
 const tax = (rate: number, amount: number): string =>
-  `<td class="r">${money(rate)}</td><td class="r">${money(amount)}</td>`;
+  `<td class="r">${moneyOrDash(rate)}</td><td class="r">${moneyOrDash(amount)}</td>`;
 
 /** Gstr_1.RPT and Gstr_2.RPT: one line per bill, the grand total and the verification block. */
 export function gstBillsHtml(
@@ -114,9 +120,9 @@ export function gstBillsHtml(
     .map(
       (line) =>
         `<tr><td>${esc(line.vchNo)}</td><td>${esc(formatDesktopDate(line.date))}</td><td>${esc(line.party)}</td>` +
-        `<td>${esc(line.gstNo)}</td><td class="r">${money(line.goods)}</td>` +
+        `<td>${esc(line.gstNo)}</td><td class="r">${moneyOrDash(line.goods)}</td>` +
         `${tax(line.igstRate, line.igst)}${tax(line.cgstRate, line.cgst)}${tax(line.sgstRate, line.sgst)}` +
-        `<td class="r">${money(line.total)}</td><td>${esc(line.state)}</td></tr>`,
+        `<td class="r">${moneyOrDash(line.total)}</td><td>${esc(line.state)}</td></tr>`,
     )
     .join('');
   const totals = print.totals;
@@ -145,8 +151,8 @@ const setTable = (set: GstSupplySet): string =>
   `<th class="r">Total SGST</th></tr></thead><tbody>${set.lines
     .map(
       (line) =>
-        `<tr><td>${line.srNo}</td><td>${esc(line.name)}</td><td class="r">${money(line.taxable)}</td>` +
-        `<td class="r">${money(line.igst)}</td><td class="r">${money(line.cgst)}</td><td class="r">${money(line.sgst)}</td></tr>`,
+        `<tr><td>${line.srNo}</td><td>${esc(line.name)}</td><td class="r">${moneyOrDash(line.taxable)}</td>` +
+        `<td class="r">${moneyOrDash(line.igst)}</td><td class="r">${moneyOrDash(line.cgst)}</td><td class="r">${moneyOrDash(line.sgst)}</td></tr>`,
     )
     .join(
       '',
@@ -154,8 +160,9 @@ const setTable = (set: GstSupplySet): string =>
   `<td class="r">${money(set.igst)}</td><td class="r">${money(set.cgst)}</td><td class="r">${money(set.sgst)}</td></tr></tfoot></table>`;
 
 /**
- * GSTR_3.RPT. "Payable Tax :" shows each of the four sums from zero up and "Balance Tax :" each from zero down
- * (the layout suppresses a payable figure below zero and a balance figure above it).
+ * GSTR_3.RPT as the Lite desktop prints it (B225): every supply figure positive, "Payable Tax :" each net sum from
+ * zero up and "Balance Tax :" the inward-minus-outward remainder from zero down, printed positive (the layout
+ * suppresses a payable figure below zero and a balance figure above it).
  */
 export function gstr3Html(print: GstReturnPrint, ctx: GstPrintContext): string {
   const net = print.net;
@@ -163,12 +170,15 @@ export function gstr3Html(print: GstReturnPrint, ctx: GstPrintContext): string {
     [net.taxable, net.igst, net.cgst, net.sgst]
       .map((value) => `<td class="r">${keep(value) ? money(value) : ''}</td>`)
       .join('');
+  const balance = [net.taxable, net.igst, net.cgst, net.sgst]
+    .map((value) => `<td class="r">${value <= 0 ? money(-value) : ''}</td>`)
+    .join('');
   const body =
     header('gstr3', ctx, '') +
     print.sets.map(setTable).join('') +
     `<table style="margin-top:10px"><tbody>` +
     `<tr class="total"><td colspan="2" class="r">Payable Tax :</td>${cells((value) => value >= 0)}</tr>` +
-    `<tr class="total"><td colspan="2" class="r">Balance Tax :</td>${cells((value) => value <= 0)}</tr>` +
+    `<tr class="total"><td colspan="2" class="r">Balance Tax :</td>${balance}</tr>` +
     `</tbody></table>` +
     verification('gstr3');
   return shell('gstr3', `GSTR 3 ${gstPrintTitle(ctx.fromDate, ctx.toDate)}`, body);

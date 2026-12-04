@@ -135,9 +135,11 @@ databaseDescribe('database-backed transaction integrity', () => {
       ['348', 'Purchase Return 348', 'P348', 'PURC RETURN', 'O', 'PR_DATA'],
     ]) {
       await owner.$executeRawUnsafe(
-        // A sale book is a tax-invoice book ('T'), so Sales_GST writes its TAX_DATA (Ac_Tax.cs:92-98).
+        // A sale book is a tax-invoice book ('T'), so Sales_GST writes its TAX_DATA (Ac_Tax.cs:92-98); so are the
+        // purchase and purchase-return books, for Purc_GST / Purc_Rtn_GST (Ac_Tax.cs:111-132, :229-246; WP-T1).
         `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","BOOK_SNAME","MAIN_BOOK","BOOK_INOUT","CUR_USE","BOOK_TBL_NAME","BOOK_TYPE")
-         VALUES ($1,$2,$3,$4,$5,$6,$7::text,$8,'Y',$9,CASE WHEN $7::text='SALES' THEN 'T' END)`,
+         VALUES ($1,$2,$3,$4,$5,$6,$7::text,$8,'Y',$9,
+                 CASE WHEN $7::text IN ('SALES','PURCHASE','PURC RETURN') THEN 'T' END)`,
         TENANT,
         CO,
         LC,
@@ -405,7 +407,8 @@ databaseDescribe('database-backed transaction integrity', () => {
         vchNo: purchase.vchNo,
         expectedVersion: await versionOfPurchase(runtime, scope('PUR'), purchase.vchNo),
       }),
-    ).rejects.toThrow('tag already issued');
+      // TR_PURC.cs:13849 (WP-T1 U13).
+    ).rejects.toThrow('You Cant Delete This Voucher Because  Tag Use in Sales Transection....');
     await deleteSale(runtime, {
       scope: scope('SAL'),
       vchNo: sale.vchNo,

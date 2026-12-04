@@ -596,8 +596,8 @@ export async function exerciseTagCancelTransfer(page, { checkpoint, owner, tenan
     'Tag JTAG004 has 2 live instances; pick one from the list (F1)',
   );
   await page.keyboard.press('Escape');
-  // … and the list names each instance by its serial.
-  await third.click();
+  // … and the list names each instance by its serial (a box opens no list on focus, U200: a typed key asks for it).
+  await third.fill('JTAG00');
   await third
     .locator('xpath=..')
     .getByText(/#910000005/)

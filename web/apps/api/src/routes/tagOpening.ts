@@ -27,6 +27,8 @@ export function registerTagOpeningRoutes(app: FastifyInstance, h: CrmRouteHelper
             q: q.q == null ? '' : String(q.q),
             itType: q.itType == null ? '' : String(q.itType),
             limit: Number(q.limit) || 20,
+            // The help dialog asks for every row (LookupPicker, `help=Y`).
+            help: q.help === 'Y',
           }),
     );
   });

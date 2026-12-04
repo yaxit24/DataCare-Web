@@ -14,7 +14,9 @@ import { useRouter } from 'next/navigation';
 import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../components/FormKeys';
 import { del, get, post, postCommand, put, ApiError } from '../../../../lib/api';
 import { useIdempotencyKey } from '../../../../lib/idempotencyKey';
-import { LookupPicker } from '../../../../components/LookupPicker';
+import { LookupPicker, type LookupRow } from '../../../../components/LookupPicker';
+import { TagRowCells } from './TagRowCells';
+import { useStoneHandOff } from './useStoneHandOff';
 import { VoucherList } from '../../../../components/VoucherList';
 import { useVoucherNumberKeys, VoucherNumberNote } from '../../../../components/VoucherNumberKeys';
 import { BookSelect } from '../../../../components/BookSelect';
@@ -36,11 +38,13 @@ import {
   itemProposals,
   LABOUR_INPUTS,
   labourAmount,
+  labourPickCells,
   netAfterEdit,
   weight3,
   applyStones,
   withStoneHistory,
 } from './tagOpeningGrid';
+import { cellCount, visibleTagColumns, type ColumnSetting } from './tagOpeningColumns';
 import { tagStoneColumns } from '@datacare/core';
 
 /** The stone grid's shown columns in the desktop's order (MSG_IDTL, TR_TAG_OPBL.cs:3995-4145; outside MsSoftType 'E'
@@ -97,11 +101,6 @@ const KARIGAR_HIDDEN_FIELDS = new Set<keyof Line>([
   'karigarWestPct',
   'karigarFine',
 ]);
-interface ColumnSetting {
-  name: string;
-  newName: string;
-  visible: boolean;
-}
 interface Setup {
   labelFiles: string[];
   defaultLabelFile: string;
@@ -180,6 +179,8 @@ interface Line {
   karigarWaxWt: string;
   lbrAmt: string;
   lbrCode: string;
+  /** The labour code the row's labour cells were last filled from (not saved): see labourCodeCells. */
+  lbrCodeApplied: string;
   lbrType: string;
   mainMarginPct: string;
   mainMrp: string;
@@ -256,6 +257,8 @@ const extendedLineFields: Array<[keyof Line, string]> = [
   ['tagCost', 'Tag Cost'],
   ['westPct', 'West Pct'],
 ];
+/** A new row: L Type is the company's labour type (CommPassAdd, TR_TAG_OPBL.cs:5555); a row made before the setup is read
+ *  has none yet and takes it once it arrives. */
 const blank = (lbrType = ''): Line => ({
   tagNo: '',
   itCode: '',
@@ -311,6 +314,7 @@ const blank = (lbrType = ''): Line => ({
   karigarWaxWt: '',
   lbrAmt: '',
   lbrCode: '',
+  lbrCodeApplied: '',
   lbrType,
   mainMarginPct: '',
   mainMrp: '',
@@ -340,6 +344,7 @@ function fromSaved(saved: Record<string, unknown>): Line {
       typeof value === 'number' ? (value === 0 ? '' : String(value)) : String(value);
   }
   line.vchSrno = Number(saved.vchSrno ?? 0) || undefined;
+  line.lbrCodeApplied = line.lbrCode;
   line.stones = Array.isArray(saved.stones)
     ? (saved.stones as Array<Record<string, unknown>>).map((row) =>
         withStoneHistory(stoneRowFromApi(row)),
@@ -370,34 +375,6 @@ const KARIGAR_FINE_INPUTS = new Set<keyof Line>([
 const karigarNet = (line: Line) => tagKarigarBlock(line).karigarNetWt;
 const r3 = (x: number) => Math.round((x + 1e-9) * 1000) / 1000;
 const currentDate = () => todayLocal();
-/** The visible row's columns in the desktop's order; `name` is the COL_NAME of the company column setup. */
-interface CoreColumn {
-  key: keyof Line | 'fine';
-  name: string;
-  header: string;
-  kind: 'tag' | 'item' | 'text' | 'num' | 'fine';
-  width: number;
-}
-const CORE_COLUMNS: readonly CoreColumn[] = [
-  { key: 'itCode', name: 'ItCode', header: 'Item', kind: 'item', width: 80 },
-  { key: 'tagNo', name: 'TagNo', header: 'Tag No', kind: 'tag', width: 90 },
-  { key: 'tblCode', name: 'Counter', header: 'Ctr', kind: 'text', width: 40 },
-  { key: 'designNo', name: 'Design', header: 'Design', kind: 'text', width: 64 },
-  { key: 'itmSize', name: 'Size', header: 'Size', kind: 'text', width: 48 },
-  { key: 'pcs', name: 'Pcs', header: 'Pcs', kind: 'num', width: 40 },
-  { key: 'grossWt', name: 'GrWt', header: 'Gross', kind: 'num', width: 60 },
-  { key: 'lessWt', name: 'LsWt', header: 'Ls Wt', kind: 'num', width: 50 },
-  { key: 'netWt', name: 'NetWt', header: 'Net', kind: 'num', width: 60 },
-  { key: 'lbrCode', name: 'LCode', header: 'LCode', kind: 'text', width: 48 },
-  { key: 'touch', name: 'Touch', header: 'Touch%', kind: 'num', width: 52 },
-  { key: 'fine', name: 'Fine', header: 'Fine', kind: 'fine', width: 60 },
-  { key: 'lbrPct', name: 'Lbr%', header: 'Lbr%', kind: 'num', width: 44 },
-  { key: 'lbrType', name: 'LType', header: 'LType', kind: 'text', width: 36 },
-  { key: 'lbrRate', name: 'LbrRate', header: 'LbrRate', kind: 'num', width: 56 },
-  { key: 'lbrAmt', name: 'LbrAmt', header: 'LbrAmt', kind: 'num', width: 64 },
-  { key: 'othAmt', name: 'OthAmt', header: 'OthAmt', kind: 'num', width: 56 },
-  { key: 'mrp', name: 'Mrp', header: 'MRP', kind: 'num', width: 64 },
-];
 const gridCell = (row: number, column: number) => ({
   'data-grid-row': row,
   'data-grid-column': column,
@@ -471,34 +448,24 @@ export default function TagOpeningPage() {
       })
       .map(([key, label]) => [key, settings.get(label)?.newName || label, label] as const);
   }, [setup]);
-  // U227: the visible row, in the desktop's Enter order (MSG_CLEAR, TR_TAG_OPBL.cs:5060-5230: ItCode 3, TagNo 5, Counter 6,
-  // Design 7, Size 10, Pcs 13, GrWt 14, LsWt 15, NetWt 16, LCode 24, Touch 27, Fine 29, Lbr% 30, LType 31, LbrRate 32,
-  // LbrAmt 33, OthAmt 34, Mrp 50). The company column setup then hides a column with YES_NO 'N' and renames it with
-  // COL_NEW_NAME (:5395-5402), so a company that hides Touch, Fine and Lbr% walks NetWt -> LCode -> LType -> LbrRate.
-  const coreColumns = useMemo(() => {
-    const settings = new Map(
-      (setup?.columns?.TAG_DETL ?? []).map((column) => [column.name, column] as const),
-    );
-    return CORE_COLUMNS.filter((column) => settings.get(column.name)?.visible !== false).map(
-      (column) => ({ ...column, caption: settings.get(column.name)?.newName || column.header }),
-    );
-  }, [setup]);
-  // A new row's LType is the company's labour type (MsLbrType, CommPassAdd :5555); rows made before /setup answered take it.
-  useEffect(() => {
-    const lbrType = setup?.lbrType;
-    if (!lbrType) return;
-    setLines((ls) =>
-      ls.map((l) => (!l.vchSrno && !l.itCode && !l.tagNo && !l.lbrType ? { ...l, lbrType } : l)),
-    );
-  }, [setup?.lbrType]);
+  // U227: the main row's columns as the company shows them, in the desktop's order (TR_TAG_OPBL.cs:5060-5230, :5385-5400).
+  const columns = useMemo(() => visibleTagColumns(setup?.columns?.TAG_DETL ?? []), [setup]);
+  const baseColumns = cellCount(columns);
+  const cellOf = (key: string) => columns.find((column) => column.key === key)?.cell ?? -1;
+  // A new row takes the company's labour type (CommPassAdd, TR_TAG_OPBL.cs:5555), G when its setting is blank.
+  const fresh = () => blank(setup?.lbrType || 'G');
+  // U227: Enter on GrWt hands the cursor to the stone grid and Esc gives it back (TR_TAG_OPBL.cs:8909-8990, :11440-11463).
+  const { stoneRef, enterStoneGrid, onStoneKeyDown } = useStoneHandOff({
+    imageRow,
+    setImageRow,
+    grossCell: cellOf('grossWt'),
+    cellCount: baseColumns,
+    fallback: () => submitRef.current?.focus(),
+  });
   const handleGridKey = useGridKeyboard({
     rowCount: lines.length,
-    columnCount: extendedGridColumnCount(
-      fullGrid,
-      coreColumns.length,
-      configuredExtendedFields.length,
-    ),
-    onAppendRow: () => setLines((current) => [...current, blank(setup?.lbrType)]),
+    columnCount: extendedGridColumnCount(fullGrid, baseColumns, configuredExtendedFields.length),
+    onAppendRow: () => setLines((current) => [...current, fresh()]),
     onRemoveRow: (row) => {
       void removeTagRow(row);
       return false;
@@ -508,8 +475,22 @@ export default function TagOpeningPage() {
   // U18: Enter on the last cell of the last row saves the voucher when the settings say so (MsTagVchAutoSave,
   // TempSave) and prints that row's label (MsTagRowAutoPrint, TagLastRowPrint): TR_TAG_OPBL.cs:9105-9114.
   const lastColumn =
-    extendedGridColumnCount(fullGrid, coreColumns.length, configuredExtendedFields.length) - 1;
+    extendedGridColumnCount(fullGrid, baseColumns, configuredExtendedFields.length) - 1;
   const onGridKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
+    // Enter on a weight in GrWt hands the cursor to the stone grid of the row (TR_TAG_OPBL.cs:8909-8990).
+    if (event.key === 'Enter' && !event.shiftKey && !event.ctrlKey && !event.altKey) {
+      const cell = (event.target as HTMLElement).closest('[data-grid-row]');
+      const row = Number(cell?.getAttribute('data-grid-row'));
+      if (
+        cell &&
+        Number(cell.getAttribute('data-grid-column')) === cellOf('grossWt') &&
+        n(lines[row]?.grossWt ?? '') !== 0 &&
+        enterStoneGrid(row)
+      ) {
+        event.preventDefault();
+        return;
+      }
+    }
     if (event.key === 'Enter' && setup && (setup.autoSave || setup.autoRowPrint)) {
       const cell = (event.target as HTMLElement).closest('[data-grid-row]');
       const row = Number(cell?.getAttribute('data-grid-row'));
@@ -578,6 +559,13 @@ export default function TagOpeningPage() {
       // The proposal is a convenience; a failed read leaves the row as typed.
     }
   }
+  // U227: a labour code picked in LCode fills the cell its category names and works the row out (TR_TAG_OPBL.cs:8993-9062).
+  const pickLabourCode = (i: number, picked: LookupRow) =>
+    setLines((ls) =>
+      ls.map((l, j) =>
+        j === i ? { ...l, ...labourPickCells(l, picked, setup?.lbrWithGht ?? true) } : l,
+      ),
+    );
   // G103: the stone grid's columns and the branches they decide (CommPassTotal_Idtl, TR_TAG_OPBL.cs:4704-4957).
   const stoneSettings = useMemo(() => setup?.columns?.TAG_IDTL ?? [], [setup]);
   const stoneBranches = useMemo(() => tagStoneColumns(stoneSettings), [stoneSettings]);
@@ -655,7 +643,7 @@ export default function TagOpeningPage() {
       }
     }
     setLines((current) =>
-      current.length > 1 ? current.filter((_, index) => index !== row) : [blank(setup?.lbrType)],
+      current.length > 1 ? current.filter((_, index) => index !== row) : [fresh()],
     );
     setNotice(ROW_REMOVED);
   }
@@ -666,6 +654,12 @@ export default function TagOpeningPage() {
       .then((value) => {
         if (!live) return;
         setSetup(value);
+        // The rows nobody has touched yet take the company's labour type, as a new row does (:5555).
+        setLines((ls) =>
+          ls.map((l) =>
+            !l.lbrType && !l.vchSrno && !l.itCode ? { ...l, lbrType: value.lbrType || 'G' } : l,
+          ),
+        );
         // The company's metal opens the combo (TR_TAG_OPBL.cs:10140-10147) unless the operator already chose.
         if (!itemTypeChosen.current) setItemType(value.metalType === 'S' ? 'S' : 'G');
         setLabelFile(value.defaultLabelFile || value.labelFiles?.[0] || '');
@@ -702,7 +696,7 @@ export default function TagOpeningPage() {
     setVersion('');
     setVoucherLookup('');
     setVchDate(currentDate());
-    setLines([blank(setup?.lbrType)]);
+    setLines([fresh()]);
     setStockItCode('');
     setEmpCode('');
     setVchDesc('');
@@ -733,7 +727,7 @@ export default function TagOpeningPage() {
       // Every field the API returns goes back into the row (G214): copying only the 15 visible columns made an
       // unchanged save blank the other 50 (hallmark ids, karigar costing, JDT weights, order and mfg links).
       const loaded = (view.lines ?? []).map((line: any): Line => fromSaved(line));
-      setLines(loaded.length ? loaded : [blank(setup?.lbrType)]);
+      setLines(loaded.length ? loaded : [fresh()]);
       setRes(null);
       return true;
     } catch (error) {
@@ -982,6 +976,7 @@ export default function TagOpeningPage() {
               <>
                 <div className="field">
                   <label>Stock Item Code</label>
+                  {/* tItCode_KeyDown (TR_TAG_OPBL.cs:12375-12435): a code ITEM_MAST does not have, blank included, opens the item help (B141). */}
                   <LookupPicker
                     entity="items"
                     searchPath={`/stock/tag-opening/items?${scopeQuery}&itType=${itemType}`}
@@ -989,6 +984,7 @@ export default function TagOpeningPage() {
                     value={stockItCode}
                     onChange={setStockItCode}
                     style={{ width: 120 }}
+                    required
                   />
                 </div>
                 {stockItem && (
@@ -1091,6 +1087,7 @@ export default function TagOpeningPage() {
                 value={empCode}
                 onChange={setEmpCode}
                 style={{ width: 80 }}
+                required
               />
             </div>
             <div className="field" style={{ flex: 1 }}>
@@ -1176,14 +1173,11 @@ export default function TagOpeningPage() {
               </button>
             )}
           </div>
-          <table className="grid">
+          <table className="grid tight">
             <thead>
               <tr>
-                {coreColumns.map((column) => (
-                  <th
-                    key={column.name}
-                    className={column.kind === 'num' || column.kind === 'fine' ? 'num' : undefined}
-                  >
+                {columns.map((column) => (
+                  <th key={column.key} className={column.numeric ? 'num' : undefined}>
                     {column.caption}
                   </th>
                 ))}
@@ -1194,87 +1188,36 @@ export default function TagOpeningPage() {
             <tbody data-testid="tag-opening-grid" onKeyDown={onGridKeyDown}>
               {lines.map((line, i) => (
                 <tr key={`${line.vchSrno ?? 'new'}-${i}`}>
-                  {coreColumns.map((column, position) => {
-                    const field = column.key;
-                    if (field === 'fine')
-                      return (
-                        <td
-                          key={column.name}
-                          className="num"
-                          data-testid={`tag-opening-fine-row-${i + 1}`}
-                        >
-                          {weight3(fine(line))}
-                        </td>
-                      );
-                    if (column.kind === 'tag')
-                      return (
-                        <td key={column.name} {...gridCell(i, position)}>
-                          <input
-                            aria-label={`Tag no row ${i + 1}`}
-                            value={line.tagNo}
-                            placeholder="auto"
-                            // Focusing the tag cell selects the row the image panel acts on.
-                            onFocus={() => setImageRow(i)}
-                            onChange={(e) => setLine(i, 'tagNo', e.target.value)}
-                            style={{ width: column.width }}
-                          />
-                        </td>
-                      );
-                    if (column.kind === 'item')
-                      return (
-                        <td key={column.name} {...gridCell(i, position)}>
-                          <LookupPicker
-                            entity="items"
-                            searchPath={`/stock/tag-opening/items?${scopeQuery}&itType=${itemType}`}
-                            ariaLabel={`Item code row ${i + 1}`}
-                            value={line.itCode}
-                            onChange={(value) => setLine(i, 'itCode', value)}
-                            onPick={(row) => void proposeFromItem(i, String(row.code ?? ''), row)}
-                            style={{ width: column.width }}
-                          />
-                        </td>
-                      );
-                    const textual = column.kind === 'text';
-                    return (
-                      <td
-                        key={column.name}
-                        {...gridCell(i, position)}
-                        className={textual ? undefined : 'num'}
-                      >
-                        <input
-                          onFocus={() => {
-                            // TR_TAG_OPBL reads the scale only while the net-weight cell is current.
-                            if (field === 'netWt') setScaleRow(i);
-                            setImageRow(i);
-                          }}
-                          onBlur={() => {
-                            if (field === 'netWt')
-                              setScaleRow((current) => (current === i ? null : current));
-                            leaveKarigar(i, field);
-                          }}
-                          aria-label={`Tag opening ${field} row ${i + 1}`}
-                          // The counter cell is a 3-character box (TR_TAG_OPBL.cs:5712-5714), as BAR_DETL.TBL_CODE is;
-                          // LType is one letter (:5555, :6918-6962).
-                          maxLength={field === 'tblCode' ? 3 : field === 'lbrType' ? 1 : undefined}
-                          value={line[field] as string}
-                          onChange={(e) =>
-                            setLine(
-                              i,
-                              field,
-                              field === 'lbrType' ? e.target.value.toUpperCase() : e.target.value,
-                            )
-                          }
-                          style={{ width: column.width, textAlign: textual ? undefined : 'right' }}
-                        />
-                      </td>
-                    );
-                  })}
+                  <TagRowCells
+                    columns={columns}
+                    line={line}
+                    row={i}
+                    fine={weight3(fine(line))}
+                    itemSearchPath={`/stock/tag-opening/items?${scopeQuery}&itType=${itemType}`}
+                    gridCell={gridCell}
+                    onChange={(key, value) => setLine(i, key, value)}
+                    onItemPick={(picked) =>
+                      void proposeFromItem(i, String(picked.code ?? ''), picked)
+                    }
+                    onLabourPick={(picked) => pickLabourCode(i, picked)}
+                    onFocusCell={(key) => {
+                      // TR_TAG_OPBL reads the scale only while the net-weight cell is current; the image and stone
+                      // panels follow the row the cursor is on.
+                      if (key === 'netWt') setScaleRow(i);
+                      setImageRow(i);
+                    }}
+                    onBlurCell={(key) => {
+                      if (key === 'netWt')
+                        setScaleRow((current) => (current === i ? null : current));
+                      leaveKarigar(i, key);
+                    }}
+                  />
                   <ExtendedBodyCells
                     full={fullGrid}
                     fields={configuredExtendedFields}
                     line={line}
                     row={i}
-                    baseColumns={coreColumns.length}
+                    baseColumns={baseColumns}
                     setValue={(row, key, value) => setLine(row, key, value)}
                     onLeave={(row, key) => leaveKarigar(row, key)}
                     cellProps={gridCell}
@@ -1296,20 +1239,22 @@ export default function TagOpeningPage() {
 
           {/* G103: the stone/component grid of the current tag row (MSG_IDTL, TR_TAG_OPBL.cs:3303-3308), saved to
               BAR_IDTL; rows with no Pcs, Weight, KrWt or NetAmt are not written (:11206). */}
-          <SubDetailGrid
-            rows={
-              lines[imageRow]?.stones?.length ? lines[imageRow]!.stones! : [blankSubDetailRow()]
-            }
-            onRowsChange={(stones) =>
-              setLines((ls) => ls.map((l, j) => (j === imageRow ? { ...l, stones } : l)))
-            }
-            // A removed stone row works the grid out again (:4278).
-            onRowRemoved={(stones) => updateStones(imageRow, 0, stones)}
-            onCellCommit={(stoneIndex) => updateStones(imageRow, stoneIndex)}
-            columns={stoneFields}
-            parentLabel={`tag row ${imageRow + 1}${lines[imageRow]?.tagNo ? ` — ${lines[imageRow]!.tagNo}` : ''}`}
-            testId="tag-opening-stone"
-          />
+          <div ref={stoneRef} data-testid="tag-opening-stones" onKeyDownCapture={onStoneKeyDown}>
+            <SubDetailGrid
+              rows={
+                lines[imageRow]?.stones?.length ? lines[imageRow]!.stones! : [blankSubDetailRow()]
+              }
+              onRowsChange={(stones) =>
+                setLines((ls) => ls.map((l, j) => (j === imageRow ? { ...l, stones } : l)))
+              }
+              // A removed stone row works the grid out again (:4278).
+              onRowRemoved={(stones) => updateStones(imageRow, 0, stones)}
+              onCellCommit={(stoneIndex) => updateStones(imageRow, stoneIndex)}
+              columns={stoneFields}
+              parentLabel={`tag row ${imageRow + 1}${lines[imageRow]?.tagNo ? ` — ${lines[imageRow]!.tagNo}` : ''}`}
+              testId="tag-opening-stone"
+            />
+          </div>
           {/* Desktop BtnImgS / BtnImgC / BtnImgD act on the current grid row, so the panel follows focus. */}
           <EntityImagePanel
             entityType="TAG"
@@ -1343,13 +1288,13 @@ export default function TagOpeningPage() {
             <button
               type="button"
               className="ghost"
-              onClick={() => setLines((current) => [...current, blank(setup?.lbrType)])}
+              onClick={() => setLines((current) => [...current, fresh()])}
             >
               + Add tag
             </button>
             <span className="spacer" />
             <button ref={submitRef} className="primary" data-save-mnemonic disabled={busy}>
-              {busy ? 'Saving…' : loadedVchNo ? 'Update' : 'Save'}
+              {busy ? 'Saving…' : 'Save'}
             </button>
           </div>
         </fieldset>

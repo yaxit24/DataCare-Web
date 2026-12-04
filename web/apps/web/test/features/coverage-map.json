@@ -94,7 +94,9 @@
         "web/apps/api/src/routes/voucherNavigation.ts",
         "web/apps/api/src/modules/purchase/linkedPurchase.ts",
         "web/apps/api/src/modules/purchase/linkedSale.ts",
-        "web/apps/web/components/PurchaseEntryForm.tsx"
+        "web/apps/web/components/PurchaseEntryForm.tsx",
+        "web/apps/api/src/modules/purchase/purchaseBookRules.ts",
+        "web/apps/web/components/PurchaseVoucherHelps.tsx"
       ]
     },
     "usersRights": {
@@ -144,7 +146,9 @@
         "web/apps/web/lib/purchaseReturnForm.ts",
         "web/apps/api/src/modules/purchase/purchaseReturn.ts",
         "web/apps/api/src/modules/purchase/purchaseReturnLifecycle.ts",
-        "web/packages/core/src/purchaseReturnAmount.ts"
+        "web/packages/core/src/purchaseReturnAmount.ts",
+        "web/apps/api/src/modules/purchase/purchaseBookRules.ts",
+        "web/apps/web/components/PurchaseVoucherHelps.tsx"
       ]
     },
     "cashBank": {
@@ -167,7 +171,15 @@
         "web/apps/api/src/modules/vouchers/list.ts",
         "web/apps/web/components/CashBankChequeBoxes.tsx",
         "web/apps/web/lib/cashBankDelete.ts",
-        "web/apps/api/src/modules/ops/seedBookSlots.ts"
+        "web/apps/api/src/modules/ops/seedBookSlots.ts",
+        "web/apps/web/components/CashBankGrid.tsx",
+        "web/apps/web/components/CashBankBookBalance.tsx",
+        "web/apps/web/components/CashBankSettlementBoxes.tsx",
+        "web/apps/web/lib/cashBankEntryState.ts",
+        "web/apps/web/lib/cashBankNextNumber.ts",
+        "web/apps/api/src/modules/finance/cashBankEntryState.ts",
+        "web/apps/api/src/modules/finance/cashBankLegacy.ts",
+        "web/apps/api/src/routes/cashBankGrid.ts"
       ]
     },
     "contraEntry": {
@@ -293,7 +305,12 @@
     "tagOpening": {
       "covers": [
         "web/apps/web/app/(app)/txn/tag-opening/page.tsx",
+        "web/apps/web/app/(app)/txn/tag-opening/TagRowCells.tsx",
+        "web/apps/web/app/(app)/txn/tag-opening/tagOpeningColumns.ts",
+        "web/apps/web/app/(app)/txn/tag-opening/tagOpeningGrid.ts",
+        "web/apps/web/app/(app)/txn/tag-opening/useStoneHandOff.ts",
         "web/apps/api/src/modules/stock/stockVoucherLifecycle.ts",
+        "web/apps/api/src/modules/stock/tagOpeningLinks.ts",
         "web/packages/core/src/tagKarigar.ts"
       ]
     },
@@ -363,7 +380,8 @@
         "web/apps/api/src/modules/masters/bookTemplates.ts",
         "web/apps/api/src/routes/booksMaster.ts",
         "web/apps/api/src/modules/ops/seedCompany.ts",
-        "web/apps/api/src/modules/ops/seedBookSlots.ts"
+        "web/apps/api/src/modules/ops/seedBookSlots.ts",
+        "web/apps/api/src/modules/ops/seedLiteSalesBooks.ts"
       ]
     },
     "productMaster": {
@@ -435,6 +453,7 @@
         "web/apps/api/src/routes/wholesaleSale.ts",
         "web/apps/api/src/routes/wholesaleSaleLinks.ts",
         "web/apps/api/src/modules/sales/wholesaleLinks.ts",
+        "web/apps/api/src/modules/sales/wholesaleEntryHelps.ts",
         "web/apps/api/src/modules/sales/wholesaleLineDefaults.ts",
         "web/apps/web/components/WholesaleLinks.tsx",
         "web/apps/web/components/WholesaleLinkHelp.tsx",
@@ -468,13 +487,24 @@
         "web/apps/api/src/modules/utilities/dataRefreshOldField.ts",
         "web/apps/api/src/modules/utilities/dataRefreshUndo.ts",
         "web/apps/api/src/modules/utilities/stockRefresh.ts",
+        "web/apps/api/src/modules/utilities/oldFieldOperation.ts",
+        "web/apps/api/src/modules/utilities/oldFieldScan.ts",
+        "web/apps/api/src/modules/utilities/oldFieldStatements.ts",
+        "web/apps/api/src/modules/utilities/oldFieldClearing.ts",
+        "web/apps/api/src/modules/utilities/stockRefreshCells.ts",
+        "web/apps/api/src/modules/utilities/stockRefreshCorrections.ts",
+        "web/apps/api/src/modules/utilities/stockRefreshDerivedSpecs.ts",
+        "web/apps/api/src/modules/utilities/stockRefreshLite.ts",
+        "web/apps/api/src/modules/utilities/stockRefreshOperation.ts",
+        "web/apps/api/src/modules/utilities/stockRefreshWords.ts",
         "web/apps/api/src/modules/utilities/stockRefreshCoverage.ts",
         "web/apps/api/src/modules/utilities/stockRefreshSpecs.ts",
         "web/apps/api/src/modules/shared/postingAccounts.ts",
         "web/apps/api/src/routes/dataRepair.ts",
         "web/apps/api/src/routes/dataRefreshContract.ts",
         "web/apps/web/app/(app)/utilities/data-refresh/AccountCheck.tsx",
-        "web/apps/web/app/(app)/utilities/data-refresh/StockCheck.tsx"
+        "web/apps/web/app/(app)/utilities/data-refresh/StockCheck.tsx",
+        "web/apps/web/app/(app)/utilities/data-refresh/OldFieldCheck.tsx"
       ]
     },
     "stockAdjust": {
@@ -584,6 +614,11 @@
         "web/apps/web/app/(app)/txn/tour/page.tsx",
         "web/apps/web/components/ApprovalVoucherForm.tsx",
         "web/apps/web/components/ApprovalGrid.tsx",
+        "web/apps/web/components/ApprovalHelpDialog.tsx",
+        "web/apps/web/components/ApprovalImagePanel.tsx",
+        "web/apps/web/components/ApprovalReturnSource.tsx",
+        "web/apps/api/src/modules/tour/approvalHelp.ts",
+        "web/apps/api/src/modules/rbac/approvalRoutes.ts",
         "web/apps/api/src/modules/tour/approvalVoucher.ts",
         "web/apps/api/src/modules/tour/approvalRows.ts",
         "web/apps/api/src/modules/tour/approvalTypes.ts",
@@ -608,6 +643,11 @@
         "web/apps/web/app/(app)/txn/tour-return/page.tsx",
         "web/apps/web/components/ApprovalVoucherForm.tsx",
         "web/apps/web/components/ApprovalGrid.tsx",
+        "web/apps/web/components/ApprovalHelpDialog.tsx",
+        "web/apps/web/components/ApprovalImagePanel.tsx",
+        "web/apps/web/components/ApprovalReturnSource.tsx",
+        "web/apps/api/src/modules/tour/approvalHelp.ts",
+        "web/apps/api/src/modules/rbac/approvalRoutes.ts",
         "web/apps/api/src/modules/tour/approvalVoucher.ts",
         "web/apps/api/src/modules/tour/approvalRows.ts",
         "web/apps/api/src/modules/tour/approvalTypes.ts",
@@ -659,6 +699,16 @@
         "web/apps/api/src/modules/reports/cashBankOutput.ts",
         "web/apps/api/src/routes/cashBankReport.ts"
       ]
+    },
+    "hallmarkSale": {
+      "covers": [
+        "web/apps/web/app/(app)/txn/hallmark-sale/",
+        "web/packages/core/src/hallmarkSaleForm.ts",
+        "web/apps/api/src/modules/sales/hallmarkSettlementAccounts.ts"
+      ]
+    },
+    "lookupFocus": {
+      "covers": ["web/apps/web/lib/selectOnFocus.ts", "web/apps/web/components/KeyboardNav.tsx"]
     }
   }
 }

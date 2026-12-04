@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { flushSync } from 'react-dom';
+import { useRouter } from 'next/navigation';
 import { get, post, put, del, ApiError } from '../../../../lib/api';
 import { useBusinessScope } from '../../../../components/BusinessScope';
 import { DesktopDateInput } from '../../../../components/DesktopDateInput';
@@ -74,6 +75,7 @@ const errorText = (e: unknown) =>
     ? String(e.body?.message || e.body?.error || e.message)
     : String((e as Error).message);
 export default function CompanyPage() {
+  const router = useRouter();
   const { coCode, coYear } = useBusinessScope();
   const [companies, setCompanies] = useState<{ CO_CODE: string; CO_NAME: string }[]>([]);
   const [form, setForm] = useState(blank);
@@ -361,6 +363,11 @@ export default function CompanyPage() {
           }
         >
           Print
+        </button>
+        {/* E&xit, the last button of the desktop bar (U246): BtnExit_Click closes the form (MS_COMPANY.cs:5991-5994) and
+            nothing asks on close (:6972-6982); the shell's Alt+X presses it (data-mnemonic, U04). */}
+        <button type="button" data-mnemonic="exit" onClick={() => router.back()}>
+          E<u>x</u>it
         </button>
       </div>
       {printRows && (

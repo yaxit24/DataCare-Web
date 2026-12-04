@@ -1194,6 +1194,8 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
     city: b.city,
     mobile: b.mobile,
     empCode: b.empCode,
+    // G07 (Q14): the Yes to TR_SALE_ORD.cs:9019's last-year question.
+    priorYearConfirmed: b.priorYearConfirmed === true,
   });
   const rateCutInput = (req: FastifyRequest, b: Record<string, any>) => ({
     scope: scopeOf(req),
@@ -1397,6 +1399,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
     hallmarkAmount: b.hallmarkAmount != null ? Number(b.hallmarkAmount) : undefined,
     hmChargeAc: b.hmChargeAc,
     hmTaxPct: b.hmTaxPct != null ? Number(b.hmTaxPct) : undefined,
+    hmTaxCode: b.hmTaxCode != null ? String(b.hmTaxCode) : undefined,
     tcsAmount: b.tcsAmount != null ? Number(b.tcsAmount) : undefined,
     tcsPct: b.tcsPct != null ? Number(b.tcsPct) : undefined,
     tcsAc: b.tcsAc,
@@ -2707,12 +2710,13 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
   registerPurchaseReturnRoutes(app, extraRouteHelpers);
 
   // ---- Finance (receipt / payment / contra) ----
-  // The TR_CASH grid cells beyond party and amount: Remark, Charges, Clearing Dt and the Chq Ac Name box.
+  // The TR_CASH grid cells beyond party and amount: Remark, Charges, Clearing Dt, the Chq Ac Name box, and mTime (U204).
   const cashGridCells = (b: Record<string, any>) => ({
     itDesc: b.itDesc,
     bankCharges: b.bankCharges != null ? Number(b.bankCharges) : undefined,
     clrDate: b.clrDate,
     chqPrintName: b.chqPrintName,
+    vchTime: b.vchTime,
   });
   const receiptInput = (req: FastifyRequest, b: Record<string, any>) => ({
     scope: scopeOf(req),
@@ -2778,6 +2782,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
         bankAc: b.bankAc,
         chqNo: b.chqNo,
         vchDate: b.vchDate,
+        vchTime: b.vchTime,
         kasarAc: b.kasarAc,
         empCode: b.empCode,
         mainUser: sess(req).sub,
@@ -2820,6 +2825,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
         bankAc: b.bankAc,
         chqNo: b.chqNo,
         vchDate: b.vchDate,
+        vchTime: b.vchTime,
         kasarAc: b.kasarAc,
         empCode: b.empCode,
         mainUser: sess(req).sub,
@@ -3153,13 +3159,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
   app.get('/repair-karigar-issues/open-lines', auth, async (req, reply) => {
     const q = (req.query ?? {}) as Record<string, unknown>;
     return run(reply, 200, () =>
-      listOpenCustomerRepairLines(
-        prisma,
-        readScope(req),
-        String(q.q ?? ''),
-        // B143: the F1 help lists the whole query (MS_HELP.cs:1745-1852).
-        q.help === 'Y' ? null : Number(q.limit ?? 50),
-      ),
+      listOpenCustomerRepairLines(prisma, readScope(req), String(q.q ?? ''), Number(q.limit ?? 50)),
     );
   });
   app.get('/repair-karigar-issues/:vchNo/print', auth, async (req, reply) => {
@@ -3264,8 +3264,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
         readScope(req),
         String(q.acCode ?? ''),
         String(q.q ?? ''),
-        // B143: the F1 help lists the whole query (MS_HELP.cs:1745-1852).
-        q.help === 'Y' ? null : Number(q.limit ?? 50),
+        Number(q.limit ?? 50),
       ),
     );
   });
@@ -3374,8 +3373,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
         readScope(req),
         String(q.acCode ?? ''),
         String(q.q ?? ''),
-        // B143: the F1 help lists the whole query (MS_HELP.cs:1745-1852).
-        q.help === 'Y' ? null : Number(q.limit ?? 50),
+        Number(q.limit ?? 50),
       ),
     );
   });
@@ -3568,6 +3566,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
     saleBillNo: b.saleBillNo,
     saleBillBook: b.saleBillBook,
     partyFine: b.partyFine != null ? Number(b.partyFine) : undefined,
+    confirmNoPartyFine: b.confirmNoPartyFine === true,
     labourAmt: b.labourAmt != null ? Number(b.labourAmt) : undefined,
     labourGstPct: b.labourGstPct != null ? Number(b.labourGstPct) : undefined,
     gstAc: b.gstAc,
@@ -4028,6 +4027,9 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
         acCode: qy.acCode == null ? undefined : String(qy.acCode),
         itType: qy.itType == null ? undefined : String(qy.itType),
         help: qy.help === 'Y',
+        // B142: `form=sale` is TR_SALE's party help (PanNo, no loans-and-advances group outside Standard).
+        form: qy.form == null ? undefined : String(qy.form),
+        edition: (app as any).editionPolicy?.code,
       },
     );
   });
@@ -5145,8 +5147,9 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
   app.get('/stock/stock-adjust/lots', auth, async (req, reply) => {
     if (!guard(req, reply, 'view')) return;
     const q = (req.query ?? {}) as Record<string, string | undefined>;
+    // B143: help=Y asks for the desktop's whole lot query (no LIMIT); the type-ahead keeps its page of 50.
     return run(reply, 200, () =>
-      stockAdjustLots(prisma, scopeOf(req), q.kind, q.q, q.help === 'Y' ? null : q.limit),
+      stockAdjustLots(prisma, scopeOf(req), q.kind, q.q, requestedRows(q, 50)),
     );
   });
   app.get('/stock/stock-adjust/:vchNo', auth, stockAdjustRoute.read);

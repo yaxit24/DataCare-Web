@@ -275,6 +275,7 @@ export default function AutoItemPage() {
         <div className="row" style={{ alignItems: 'center', gap: 6, marginBottom: 10 }}>
           <label style={{ width: 96 }}>Group Code</label>
           <div ref={groupBox}>
+            {/* tGrCode_KeyDown (MS_AUTO_ITEM.cs:3241-3492): outside the Labour and Item Touch masters the handler looks `GR_CODE = <typed>` up and opens the group help when it finds none, blank included (B141). */}
             <LookupPicker
               entity="groups"
               searchPath="/masters/auto-item/groups"
@@ -282,6 +283,7 @@ export default function AutoItemPage() {
               value={group.code}
               placeholder=""
               resolveTypedCode
+              required
               onChange={(code) => setGroup((g) => ({ ...g, code: typed(code) }))}
               onPick={(picked) =>
                 void groupChosen(

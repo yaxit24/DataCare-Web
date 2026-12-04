@@ -1,12 +1,90 @@
-import { formatDesktopDate, toIsoDate } from '@datacare/core';
+import { contraTyped, formatDesktopDate, round, toIsoDate, vbVal } from '@datacare/core';
 import type { MLine } from '../components/CashBankGrid';
 
 /**
  * What the Cash/Bank screen (TR_CASH, `PaymentForm.tsx`) sends and keeps, as pure functions so each rule is tested on its
- * own (`test/cashBankEntry.test.ts`).
+ * own (`test/cashBankEntry.test.ts`, `test/cashBankWin2.test.ts`).
  */
 
 const nn = (v: string) => Number(v || 0);
+
+/**
+ * U211: `TR_CASH_KeyPress` (TR_CASH.cs:2862-2875; the form has KeyPreview, :1719) sees every key typed on the form. It
+ * replaces the key with its upper-case and swallows key 39, the apostrophe, so a remark, a payee or a bank name is held in
+ * capitals without apostrophes. The rule is the Contra form's (`TR_CONTRA_KeyPress`, one function in `@datacare/core`):
+ * the screen applies it as the operator types and the writer to what it is sent.
+ */
+export const cashBankTyped = contraTyped;
+
+/**
+ * U215: Enter in the Amount cell (TEXT_ENTRY_KeyDown column 5, TR_CASH.cs:2305-2310): `Val(text) == 0` keeps the cursor in
+ * the cell, so a row without an Amount is not walked past. `Val` reads the leading number, as `vbVal` does.
+ */
+export const amountEnterStays = (text: string): boolean => vbVal(text) === 0;
+
+/** The book balance label (`LBookAmt`): its text and the colour it is drawn in. */
+export interface BookBalanceLabel {
+  text: string;
+  tone: 'cr' | 'dr' | 'nil';
+}
+
+/**
+ * U202: CLEAR_DATA sums `CR_AMT - DR_AMT` of the book's slot 1 account and writes it as the desktop writes a figure,
+ * `Format(x, "0.00")`, so no thousands separator (TR_CASH.cs:2715-2727): a positive sum is "<n> : Cr Balance" in red, a
+ * negative one "<n> : Dr Balance" in blue, and none ": Balance". A book with no slot 1 account keeps the text CLEAR_DATA
+ * starts with, ": Amt" (:2666). `amount` is the sum as the server answers it: Cr positive.
+ */
+export function bookBalanceLabel(amount: number | null): BookBalanceLabel {
+  if (amount === null) return { text: ': Amt', tone: 'nil' };
+  const figure = round(amount, 2);
+  if (figure > 0) return { text: `${figure.toFixed(2)} : Cr Balance`, tone: 'cr' };
+  if (figure < 0) return { text: `${Math.abs(figure).toFixed(2)} : Dr Balance`, tone: 'dr' };
+  return { text: ': Balance', tone: 'nil' };
+}
+
+/**
+ * U203: Esc on the form (TR_CASH_KeyDown, TR_CASH.cs:3229-3248). The desktop closes the form when the totals still equal
+ * the loaded ones and otherwise goes to the Employee box. The web closes only a screen with nothing entered and no voucher
+ * open: leaving a half-typed entry would lose text the desktop's totals test cannot see. A loaded voucher left unchanged
+ * closes (DISPLAY_DATA sets OldValTot = NewValTot, TR_CASH.cs:2833-2835, 3235-3237).
+ */
+export function escapeAction(at: {
+  entered: boolean;
+  loaded: boolean;
+  edited?: boolean;
+}): 'close' | 'employee' {
+  if (at.loaded) return at.edited ? 'employee' : 'close';
+  return at.entered ? 'employee' : 'close';
+}
+
+/** The company cash limit the API falls back to (DEFAULT_CASH_LIMIT in settingsBehavior.ts); the form does not read the company's own. */
+export const PAN_CASH_LIMIT = 200000;
+
+/**
+ * Kasar Enter on one party: the desktop goes on to the next row, the web to Save (TR_CASH.cs:2312-2326). The web-only PAN
+ * box is a stop only for a cash amount over the limit with PAN still empty; everything else keeps the desktop order.
+ */
+export function kasarEnterTarget(at: {
+  mode: string;
+  amount: string;
+  pan: string;
+}): 'pan' | 'save' {
+  const over = at.mode === 'cash' && Number(at.amount) > PAN_CASH_LIMIT;
+  return over && at.pan.trim() === '' ? 'pan' : 'save';
+}
+
+/**
+ * Something is typed on the entry: in a box of the one party (`SingleEntry` and Employee) or in a cell of the grid. A
+ * Clearing Dt that still holds the voucher date is the default the screen put there (U241), not typed text.
+ */
+export function entryHasText(single: object, lines: MLine[], vchDate = ''): boolean {
+  const typed = (cells: object) =>
+    Object.entries(cells).some(
+      ([key, v]) =>
+        String(v).trim() !== '' && !(key === 'clrDate' && vchDate !== '' && String(v) === vchDate),
+    );
+  return typed(single) || lines.some(typed);
+}
 
 /**
  * The bank layout of a single-party entry: Chq No, Clearing Dt and Charges, and the Chq Ac Name and Bank Name boxes. A
@@ -21,6 +99,17 @@ export const hasChequeCells = (mode: string): boolean => mode === 'cheque';
 
 /** The modes that settle through a bank book: the generic PAYMENT book is a BANK PAY book in them. */
 const bankFamily = (mode: string): boolean => hasBankCells(mode) || hasChequeCells(mode);
+
+/**
+ * U241: a Clearing Dt cell holds the voucher date until the operator types another over it. The desktop fills the cell
+ * with the voucher date when a row is appended (`CommPassAdd`, TR_CASH.cs:1861-1868, run by MSG_CLEAR :1811 at open and
+ * after every save) and again when the date is entered on a new voucher (`mVchDate_KeyDown`, :3503-3509), so the cell a
+ * bank book opens with shows the date the save would store. This is the second step for one cell: when the voucher date
+ * changes from `before` to `now`, a cell that still holds `before` moves to `now`, and a date typed over it stays.
+ */
+export function followVoucherDate(held: string, before: string, now: string): string {
+  return held === before ? now : held;
+}
 
 /**
  * TR_CASH.cs:2297-2300: picking the account of the last row of a BANK PAY voucher sets the Chq Ac Name box to the account
@@ -43,6 +132,8 @@ export function payeeAfterPick(
 export const DELETE_RIGHTS_MESSAGE = 'You Have No Rights.....';
 /** TR_CASH.cs:3215, the question a delete that passed both checks asks. */
 export const DELETE_QUESTION = 'Are You Sure To Delete This Voucher now?';
+/** TR_CASH.cs:3224, what a delete that went through says before the screen clears (U213). */
+export const DELETE_SUCCESS = 'Delete Success.';
 
 /** The delete's first check: the Lock Date is on or after the voucher's (TR_CASH.cs:3207-3209). */
 export function lockedMessage(lockDate: string, vchDate: string): string | null {
@@ -125,6 +216,8 @@ export function buildSingleBody(
     kind: 'receipt' | 'payment';
     coBook: string;
     vchDate: string;
+    /** mTime, the clock the form shows: a create stores it with the voucher date (TR_CASH.cs:3048). Blank sends none. */
+    vchTime?: string;
     mode: string;
     bankAc: string;
     empCode: string;
@@ -135,6 +228,7 @@ export function buildSingleBody(
   return {
     coBook: head.coBook,
     vchDate: head.vchDate,
+    vchTime: head.vchTime || undefined,
     partyAc: e.partyAc,
     partyName: e.partyName || undefined,
     amount: Number(e.amount),

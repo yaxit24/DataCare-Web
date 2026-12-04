@@ -1,9 +1,5 @@
 import { valueOldGoldLine } from './oldGoldValuation.js';
-import {
-  desktopLabourTypeFor,
-  effectiveLabourRate,
-  legacyLabourModeFor,
-} from '../shared/labourDesktop.js';
+import { effectiveLabourRate, legacyLabourModeFor } from '../shared/labourDesktop.js';
 import {
   averageTouchByItemTx,
   billProfit,
@@ -52,7 +48,13 @@ import {
   type LabourBasisRule,
 } from '@datacare/core';
 import { resolveTaxPolicyTx } from '../shared/taxPolicy.js';
-import { postedSaleLine, withSaleGhat } from './saleLinePosting.js';
+import { assertSaleSaveChecksTx, assertSettlementAccountsTx } from './saleSaveChecks.js';
+import {
+  postedSaleLine,
+  saleLineBasis,
+  saleLineBasisQuantity,
+  withSaleGhat,
+} from './saleLinePosting.js';
 import { oldMetalHeaderTotals } from '@datacare/core';
 import {
   checkSaleOrdersTx,
@@ -63,7 +65,7 @@ import {
   type SaleResidualInput,
 } from './saleResiduals.js';
 import { getSale } from './saleRead.js';
-import { saleApprovalStockRow, saleOldMetalStockRow, saleStockRow } from './saleStockRows.js';
+import { saleStockFactsTx, saleStockSet } from './saleStockRows.js';
 export { getSale };
 import { fineWt } from '../shared/fine.js';
 import { resolveBookAccountTx, resolveBookPolicyTx } from '../shared/bookPolicy.js';
@@ -86,6 +88,7 @@ import { tenderThresholdDecision } from '../finance/tender.js';
 import type { LineLeg } from '../posting/lineLegs.js';
 import { clearedSaleLegsTx, restoreSaleClearingTx } from './saleBankClearing.js';
 import { SALE_LEG, buildSaleLedger, saleRoundingBound, saleRoundingResidue } from './saleLedger.js';
+import { saleHallmarkTx } from './saleHallmark.js';
 import { buildSaleFineLedger, salePostingRows } from './salePosting.js';
 
 export { SALE_LEG, buildSaleLedger, buildSaleFineLedger, saleRoundingResidue };
@@ -172,6 +175,7 @@ export interface SaleLineInput {
   rate?: number; // metal rate (per fine unit)
   metalAmount?: number; // precomputed metal amount (overrides fineWt*rate)
   labourType?: LabourType;
+  labourBasis?: string; // LBR_TYPE, grid column 25: G / N / K / P (saleLinePosting.ts saleLineBasis)
   labourRate?: number;
   labourPct?: number;
   labourFixed?: number;
@@ -213,6 +217,7 @@ export interface SaleLineInput {
   hallmarkId2Wt?: number;
   hallmarkId3Wt?: number;
   hallmarkId4Wt?: number;
+  hallmarkCharge?: number; // SL_DETL.HM_AMT, the line's HmAmt cell (TR_SALE_HM.cs:11264)
 }
 
 export interface SaleInput extends SaleResidualInput {
@@ -239,6 +244,7 @@ export interface SaleInput extends SaleResidualInput {
   hallmarkAmount?: number; // HM_AMT — total hallmark charge (0/absent for a normal sale)
   hmChargeAc?: string; // hallmark-income ledger (default 'HMCHRG')
   hmTaxPct?: number; // GST% on the hallmark charge (defaults to the bill taxRatePct)
+  hmTaxCode?: string; // HM_TAX_CODE: the hallmark tax by its code (saleHallmark.ts)
   // Settlement adjustments (desktop totals panel): TCS collected on the bill + Kasar round-off/write-off.
   tcsAmount?: number;
   tcsPct?: number;
@@ -312,6 +318,9 @@ type VoucherKey = {
 };
 
 const num = (v: unknown): number => (v == null ? 0 : Number(v));
+/** A line's share of a header amount by NET_AMT (TR_SALE.cs:16151, :16181), or undefined when either is 0. */
+const lineShare = (lineNet: number, amount: number, net: number): number | undefined =>
+  amount && net ? dotNetRoundDouble((lineNet * amount) / net, 2) : undefined;
 const round3s = (n: number): number => Math.round((n + 1e-9) * 1000) / 1000;
 const round2s = (n: number): number => Math.round((n + 1e-9) * 100) / 100;
 
@@ -693,7 +702,9 @@ async function writeSaleTx(
   if (input.interState !== taxPolicy.interState) {
     throw new SaleValidationError('interState does not match the persisted customer GST type');
   }
-  if (input.hmTaxPct != null && Number(input.hmTaxPct) !== input.taxRatePct) {
+  // A rate typed without a code is the bill's; 0 is a blank Hm Tax row (TR_SALE_HM.cs:13510-13514).
+  const hmPct = input.hmTaxPct == null ? null : Number(input.hmTaxPct);
+  if (!input.hmTaxCode && hmPct != null && hmPct !== 0 && hmPct !== input.taxRatePct) {
     throw new SaleValidationError(
       'hallmark tax rate does not match the configured sale tax policy',
     );
@@ -707,14 +718,15 @@ async function writeSaleTx(
     const rounded =
       ghat.rate == null ? ghat : { ...ghat, rate: roundingPolicy.roundItemRate(ghat.rate) };
     const effective = input.rateUnfix ? { ...rounded, metalAmount: 0, rate: undefined } : rounded;
+    const lbrType = saleLineBasis(rounded, behavior.labourType); // the LBR_TYPE written
     const calc = computeLine(
       effective,
       roundingPolicy,
       behavior.saleAmountType,
       behavior.labourIncludesGhat,
-      { basis: desktopLabourTypeFor(rounded.labourType, behavior.labourType), rule: 'sale' }, // the LBR_TYPE written
+      { basis: lbrType, rule: 'sale' },
     );
-    const basis = rounded.labourType === 'per_piece' ? num(rounded.pcs) : num(rounded.netWt);
+    const basis = saleLineBasisQuantity(rounded, lbrType, behavior.labourIncludesGhat);
     // LBR_RATE_GEN = Y: LBR_RATE = LBR_AMT / basis (TR_SALE.cs:11139-11186). Not yet for a percentage line (G247).
     const generated =
       rounded.labourType === 'percentage'
@@ -746,9 +758,13 @@ async function writeSaleTx(
   // The Rojmel's IT_DESC carries the item NAME (Ac_Rojmel.Sales_Rojmel selects C.IT_NAME); all 245 real
   // sale metal rows have it populated.
   const nameByItem: Record<string, string> = {};
+  // B213: the item pick fills grid cells 61 PR_CODE and 58 RATE_TYPE from ITEM_MAST (TR_SALE.cs:12830-12833).
+  const masterByItem: Record<string, { pr: string; rt: string }> = {};
+  const itemKey = (l: { itCode?: unknown }) => String(l.itCode ?? '').trim();
   if (itCodes.length) {
     const rows: any[] = await tx.$queryRawUnsafe(
-      `SELECT i."IT_CODE" ic, i."IT_TYPE" metal, i."IT_NAME" iname, g."SALE_AC" sac FROM "ITEM_MAST" i
+      `SELECT i."IT_CODE" ic, i."IT_TYPE" metal, i."IT_NAME" iname, i."PR_CODE" pr, i."RATE_TYPE" rt,
+              g."SALE_AC" sac FROM "ITEM_MAST" i
          LEFT JOIN "GROUP_MAST" g ON g.tenant_id=i.tenant_id
           AND g."CO_CODE"=i."CO_CODE" AND g."GR_CODE"=i."GR_CODE"
          WHERE i.tenant_id=$1 AND i."CO_CODE"=$2 AND i."IT_CODE"::text = ANY($3::text[])`,
@@ -773,6 +789,7 @@ async function writeSaleTx(
       if (account) saleAcByItem[item] = account;
       metalByItem[item] = metal;
       nameByItem[item] = r.iname != null ? String(r.iname) : '';
+      masterByItem[item] = { pr: String(r.pr ?? '').trim(), rt: String(r.rt ?? '').trim() };
     }
     const missingItems = itCodes.filter((item) => !metalByItem[item]);
     if (missingItems.length) {
@@ -807,25 +824,13 @@ async function writeSaleTx(
     ? lineAccounts.map((l, i) => ({ ac: l.ac, amount: l.net, srNo: i + 1 }))
     : undefined;
 
-  // Hallmark charge (TR_SALE_HM): an extra hallmarking fee + its own GST, billed to the customer.
-  // 0/absent ⇒ a normal sale, identical to before (no HM legs, TOT_AMT = item total).
-  const hmAmt = round2s(num(input.hallmarkAmount));
-  /**
-   * `SALES_WITH_HMTAX` — whether GST applies to the hallmark charge (P4).
-   *
-   * The desktop makes this a company switch and gives HM tax its own total row
-   * (TR_SALE_HM.cs / TR_PURC_HM.cs:9394). The web computed it whenever an `hmAmount` was supplied, so a shop
-   * configured not to charge GST on hallmarking was charging it anyway — a wrong tax figure on every
-   * hallmark bill, invisible because the setting appeared to exist.
-   *
-   * The CHARGE itself still posts; only its tax is gated, which is what the desktop does.
-   */
-  const hmTaxApplies = behavior.salesWithHallmarkTax;
-  const hmTaxPct = hmTaxApplies ? (input.hmTaxPct ?? input.taxRatePct) : 0;
-  const hmTax = roundingPolicy.roundTaxAmount((hmAmt * hmTaxPct) / 100);
-  const hmCgst = interState ? 0 : roundingPolicy.roundTaxAmount(hmTax / 2);
-  const hmSgst = interState ? 0 : roundingPolicy.roundTaxAmount(hmTax - hmCgst);
-  const hmIgst = interState ? hmTax : 0;
+  const hm = await saleHallmarkTx(tx, input.scope, {
+    ...{ acCode: input.acCode, hallmarkAmount: input.hallmarkAmount, hmTaxCode: input.hmTaxCode },
+    ...{ hmTaxPct: input.hmTaxPct, taxRatePct: input.taxRatePct, lines },
+    ...{ taxApplies: behavior.salesWithHallmarkTax, roundAmount: round2s },
+    ...{ interState, roundTax: (v: number) => roundingPolicy.roundTaxAmount(v) },
+  });
+  const { amount: hmAmt, taxPct: hmTaxPct, tax: hmTax } = hm;
   // TCS (collected on the bill, billed to the customer) + Kasar (round-off/write-off, reduces receivable).
   const tcsPct = num(input.tcsPct);
   const tcs =
@@ -999,6 +1004,15 @@ async function writeSaleTx(
   ) {
     throw new SaleValidationError(DESKTOP_MESSAGES.CARD_WITHOUT_BANK);
   }
+  if (!isSalesQuotation)
+    await assertSettlementAccountsTx(tx, input.scope, [
+      {
+        amount: input.chequeAmt,
+        acCode: input.bankAc,
+        message: DESKTOP_MESSAGES.CHEQUE_WITHOUT_BANK,
+      },
+      { amount: input.cardAmt, acCode: input.cardAc, message: DESKTOP_MESSAGES.CARD_WITHOUT_BANK },
+    ]);
   // X01 / G09: TR_SALE.cs:15046-15063, company type B on a new bill and the date inside the year.
   if (!isSalesQuotation)
     await assertCompanyTypeAndYearTx(tx, input.scope as VoucherScope & { coYear: string }, {
@@ -1137,27 +1151,16 @@ async function writeSaleTx(
     // GST return and e-invoice read them; the desktop leaves them 0 and splits at the header instead).
     const roundedLineTax = roundingPolicy.roundTaxAmount(lineTax);
     const tagStock = issuedTags.get(idx)?.stock;
-    // TAG_GWT / TAG_NWT carry the TAG INSTANCE's weights, and are ZERO on an untagged line.
-    //
-    // Measured on the real customer database: both are non-zero on 102 of 102 tagged lines and on just 1 of 143
-    // untagged ones. On 92 of the 102 they equal the sold weight, and on the other 10 they do not - which is
-    // what shows they are the tag's own figures rather than a copy of the line.
-    //
-    // The untagged branch fell back to the line weight, so an untagged sale wrote 4.600 where the desktop
-    // writes 0.000. That is not cosmetic: a tag report filtering on TAG_NWT <> 0 would pick up every untagged
-    // line ever sold.
-    const tagGross =
-      c.in.tagGrossWt != null
-        ? num(c.in.tagGrossWt)
-        : c.in.tagNo
-          ? num(tagStock?.ITM_GWT ?? c.in.grossWt)
-          : 0;
-    const tagNet =
-      c.in.tagNetWt != null
-        ? num(c.in.tagNetWt)
-        : c.in.tagNo
-          ? num(tagStock?.ITM_NWT ?? c.in.netWt)
-          : 0;
+    // B231, TR_SALE.cs:15409-15417: TAG_GWT / TAG_NWT are the tag instance's weights (columns 97 / 98, the request's
+    // tag weights or the tag's own), and on a line without a tag the line's Gr Wt and Net Wt (columns 12 / 14). The
+    // 2024-25 data has 0 on 142 of 143 untagged lines, an older build; the source and the Lite desktop (026/00006)
+    // copy the line weights.
+    const tagGross = !c.in.tagNo
+      ? num(c.in.grossWt)
+      : num(c.in.tagGrossWt ?? tagStock?.ITM_GWT ?? c.in.grossWt);
+    const tagNet = !c.in.tagNo
+      ? num(c.in.netWt)
+      : num(c.in.tagNetWt ?? tagStock?.ITM_NWT ?? c.in.netWt);
     return {
       ...key,
       VCH_DATE: voucherDate,
@@ -1203,7 +1206,7 @@ async function writeSaleTx(
         ),
       // LBR_TYPE is the weight BASIS (G/N/K/P, TR_SALE.cs:11104, :11119; shared/labourDesktop.ts), the company's on
       // a percentage line, which its amount multiplied (computeLine's labourBasis).
-      LBR_TYPE: desktopLabourTypeFor(c.in.labourType, behavior.labourType),
+      LBR_TYPE: saleLineBasis(c.in, behavior.labourType),
       LBR_AMT: c.calc.labour,
       DISC_PRC: num(c.in.discountPct),
       DISC_AMT: num(c.in.discountAmount),
@@ -1237,7 +1240,7 @@ async function writeSaleTx(
       // `c.calc.net` is the same 2 dp sum of the components computeLine already rounded with the company's
       // line precision, so a customer configured to 2 keeps 428.21 and one configured to 0 keeps whole rupees.
       NET_AMT: c.calc.net,
-      HM_AMT: 0,
+      HM_AMT: round2s(num(c.in.hallmarkCharge)), // TR_SALE_HM.cs:11264 grid column 32
       // KR_NET_WT defaults to the LINE's net weight, it is not only a karigar-supplied figure.
       //
       // Measured: non-zero on all 245 real SL_DETL rows - 143 untagged and 102 tagged - and equal to ITM_NWT on
@@ -1257,9 +1260,11 @@ async function writeSaleTx(
       KR_FINE: c.in.karigarFine != null ? num(c.in.karigarFine) : num(tagStock?.KR_FINE),
       TAG_COST: num(c.in.tagCost),
       KR_NAME: c.in.karigarName ?? '',
-      RATE_TYPE: c.in.rateType ?? '',
-      PR_CODE: c.in.prCode ?? '',
-      ITM_REMARK: c.in.remark ?? '',
+      // B213: a line without its own values saves the item's (:15443-15449); the Print Name box (cell 75,
+      // tItDesc) holds the item name unless typed (:13052, :19663).
+      RATE_TYPE: c.in.rateType || masterByItem[itemKey(c.in)]?.rt || '',
+      PR_CODE: c.in.prCode || masterByItem[itemKey(c.in)]?.pr || '',
+      ITM_REMARK: c.in.remark || nameByItem[itemKey(c.in)] || '',
       ISU_NO: c.in.isuNo ?? '',
       ISU_LC_CODE: input.scope.lcCode,
       ISU_YRCD: c.in.isuYrcd ?? '',
@@ -1285,14 +1290,16 @@ async function writeSaleTx(
       ITM_CGST_AMT: half,
       ITM_SGST_AMT: half,
       ITM_IGST_AMT: igst,
-      IT_TAX_AMT: roundedLineTax,
-      TBL_CODE: c.in.tblCode ?? (c.in.tagNo ? '' : '001'),
+      // B128, TR_SALE.cs:16138-16187: after the save the header tax and discount are spread over the lines in the ratio
+      // of NET_AMT, Math.Round(.., 2); a bill without a discount keeps IT_DISC_AMT as inserted.
+      IT_TAX_AMT: lineShare(c.calc.net, totals.tax, totals.net) ?? roundedLineTax,
+      IT_DISC_AMT: lineShare(c.calc.net, totals.discount, totals.net) ?? null,
+      TBL_CODE: c.in.tblCode || (c.in.tagNo ? '' : '001'), // TR_SALE.cs:15388-15399: '001' for a blank untagged cell
       ADD_USER: null,
       DATA_TRFR: null,
       FINE_RATE: null,
       GRAND_TOTAL: null,
       ITM_COLOR: null,
-      IT_DISC_AMT: null,
       LOT_NO: null,
       MCX_RATE: null,
       NEW_VCH_NO: null,
@@ -1471,8 +1478,8 @@ async function writeSaleTx(
     CITY: input.city ?? '',
     MOBILE: input.mobile ?? '',
     HM_AMT: hmAmt,
-    HM_TAX_CODE: '',
-    HM_TAX_PRC: 0,
+    HM_TAX_CODE: hm.code,
+    HM_TAX_PRC: hm.code ? hmTaxPct : 0,
     HM_TAX_AMT: hmTax,
     RTN_TOT_AMT: 0,
     RTN_CHQ_AMT: 0,
@@ -1523,7 +1530,9 @@ async function writeSaleTx(
   const upiAmt = round2s(num(input.upiAmt));
   const chequeAmt = round2s(num(input.chequeAmt));
   const oldGoldAmt = round2s(oldGoldAmount + oldSilverAmount);
-  const paidNow = round2s(cashAmt + cardAmt + upiAmt + chequeAmt + oldGoldAmt);
+  // Scheme settles like a tender (TR_SALE.cs:19390, TR_SALE_HM.cs:13966); legs 19/20 when it has an account.
+  const schemeAmt = isSalesQuotation ? 0 : round2s(num(input.schemeAmount));
+  const paidNow = round2s(cashAmt + cardAmt + upiAmt + chequeAmt + oldGoldAmt + schemeAmt);
   const cashPaidAmt = isSalesQuotation ? 0 : round2s(num(input.cashPaid));
   // Order advances (MSG_ORD) and credit notes (MSG_CRNT) settle the bill without a ledger leg here: the advance
   // and the note already credited the customer. TR_SALE.cs:19390 subtracts both from the bill outstanding.
@@ -1581,24 +1590,14 @@ async function writeSaleTx(
     : cashAmt;
   if (!isSalesQuotation && postedCash !== 0 && cashAmt === 0)
     cashAc = await resolveBookAccountTx(tx, input.scope, bookPolicy, 2);
-  // TR_SALE.cs: MsDefaulterAc = 'Y' AND outstanding > 0 -> credit to a flagged party is blocked.
-  // The flag is read from the persisted account (AC_MAST.DEFAULTER_AC), never from the request.
-  if (!isSalesQuotation && round2s(billOS) > 0) {
-    const flagged: Array<{ d: string | null }> = await tx.$queryRawUnsafe(
-      `SELECT "DEFAULTER_AC" AS d FROM "AC_MAST"
-        WHERE "CO_CODE"=$1 AND "LC_CODE"=$2 AND "AC_CODE"::text=$3::text LIMIT 1`,
-      input.scope.coCode,
-      input.scope.lcCode,
-      input.acCode,
-    );
-    if (
-      String(flagged[0]?.d ?? '')
-        .trim()
-        .toUpperCase() === 'Y'
-    ) {
-      throw new SaleValidationError(DESKTOP_MESSAGES.PARTY_IN_DEFAULTER_LIST);
-    }
-  }
+  // TR_SALE.cs:14920-14966, :6602-6664, :7069-7078: defaulter, amount limit, credit notes, UPI id (saleSaveChecks.ts).
+  if (!isSalesQuotation)
+    await assertSaleSaveChecksTx(tx, input, {
+      isEdit: ctx.isEdit,
+      key,
+      billOS,
+      vchDate: header.VCH_DATE,
+    });
 
   // The sale's ledger, keyed as Sales_Ledr keys it (SALE_LEG, Ac_Ledr.cs:61-172).
   //
@@ -1730,16 +1729,6 @@ async function writeSaleTx(
     };
   });
 
-  const oldGoldStock = oldGoldDetl.map((g) =>
-    saleOldMetalStockRow(g, {
-      key,
-      vchDate: voucherDate,
-      bookPolicy,
-      acCode: input.acCode,
-      mainUser: ctx.mainUser,
-    }),
-  );
-
   // Satellite tables the desktop TR_SALE also writes: tax register + bill outstanding.
   const vchDate = header.VCH_DATE;
   /**
@@ -1801,28 +1790,23 @@ async function writeSaleTx(
   // them twice is how they drift.
   const detailRows = computed.map((c, idx) => buildSaleDetailRow(c, idx));
 
-  const mainStock = detailRows.map((d, idx) =>
-    saleStockRow(
-      d,
+  // B27, Ac_Stock.cs:104-121: Sale_Stk's company-type P branch or the 3 / 4 / 5 rows (saleStockRows.ts).
+  const mainStock = saleStockSet({
+    ...(await saleStockFactsTx(
+      tx,
+      input.scope,
+      detailRows.map((d) => d.IT_CODE),
+    )),
+    details: detailRows,
+    oldMetal: oldGoldDetl,
+    weightOf: (idx) =>
       stockMovementWeights(
         computed[idx]!.in,
         issuedTags.get(idx)?.stock,
         behavior.stockWeightSource,
       ),
-      { key, vchDate: voucherDate, bookPolicy, acCode: input.acCode, mainUser: ctx.mainUser },
-    ),
-  );
-  // Ac_Stock.cs:118-121: a line billed from an Approval Isu first comes back in from the approval.
-  for (const d of detailRows.filter((row) => text(row.ISU_NO) !== ''))
-    mainStock.push(
-      saleApprovalStockRow(d, {
-        key,
-        vchDate: voucherDate,
-        bookPolicy,
-        acCode: input.acCode,
-        mainUser: ctx.mainUser,
-      }),
-    );
+    ctx: { key, vchDate: voucherDate, bookPolicy, acCode: input.acCode, mainUser: ctx.mainUser },
+  });
 
   // TR_SALE.cs:14209,15151: hidden book numbering is a separate TEMP_BOOK_DATA sequence.
   await insertRowTx(tx, 'TEMP_BOOK_DATA', tenantId, {
@@ -1944,11 +1928,12 @@ async function writeSaleTx(
     },
     tdsAmt,
     tcs,
-    hm: { amount: hmAmt, tax: hmTax, taxPct: hmTaxPct, cgst: hmCgst, sgst: hmSgst, igst: hmIgst },
+    hm: { ...hm, byCode: hm },
     roundOffAmt,
     postedCash,
     chequeAmt,
     cardLegs,
+    scheme: { ac: text(input.schemeAc), amount: schemeAmt },
     cardAdjusted:
       behavior.cardCommissionAdjustment && cardAmt !== 0
         ? round2s(cardAmt - num(header.CARD_COM_AMT))
@@ -1988,7 +1973,6 @@ async function writeSaleTx(
       ...(idtl.length ? [{ table: 'SL_IDTL', rows: idtl }] : []),
       ...(mainStock.length ? [{ table: 'MAIN_STOCK', rows: mainStock }] : []),
       ...(oldGoldDetl.length ? [{ table: 'SL_PR_DETL', rows: oldGoldDetl }] : []),
-      ...(oldGoldStock.length ? [{ table: 'MAIN_STOCK', rows: oldGoldStock }] : []),
       ...(writesTaxRegister && taxRows.length ? [{ table: 'TAX_DATA', rows: taxRows }] : []),
       // The receivable row is written for a named customer only: not for the counter-cash party 00045 and not for
       // a zero bill (TR_SALE.cs:15736 `tAcCode <> '00045'`, :15744 `MSG2_TOTAL[5,3] <> 0`).
@@ -2036,7 +2020,7 @@ async function writeSaleTx(
         num(c.in.touch),
         num(c.in.westPct),
         num(c.in.labourRate),
-        desktopLabourTypeFor(c.in.labourType, behavior.labourType) || null,
+        saleLineBasis(c.in, behavior.labourType) || null,
         ctx.mainUser || null,
       );
     }

@@ -1,5 +1,6 @@
 import { salesScreen } from './salesInvoice.mjs';
 import assert from 'node:assert/strict';
+import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { fiscalYearStart } from '../fixtures/businessClock.mjs';
 import {
   FIXTURE_MANIFEST,
@@ -479,6 +480,10 @@ export const purchaseInvoice = {
     TAX_ROF: 'blank → 2dp',
   },
   cases: [
+    blankEnterHelpCase(C, {
+      source: 'TR_PURC.cs:14801 tEmpCode_KeyDown',
+      boxes: [['/txn/purchase', 'Employee', 'label']],
+    }),
     C(
       'rights.voucher-list-follows-book-rights',
       'T11',
@@ -2178,6 +2183,279 @@ export const purchaseInvoice = {
             downstream: { ledgerRows: before.AC_DATA.length, stockRows: before.MAIN_STOCK.length },
           };
         }),
+    ),
+    // ── WP-T1 ───────────────────────────────────────────────────────────────────────────────────────────────────
+    C(
+      'wp-t1.tag-cell-and-bar-data',
+      'T04',
+      'mutation',
+      'B39 + B06: the Tag cell takes a typed number and offers no list of existing tags (TR_PURC.cs:9302-9304, the tag is created by the purchase); the save writes the tag and its BAR_DATA header (:13297-13329)',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await openPurchase(page);
+        await pickSupplier(page, PARTIES.local.code);
+        const tag = cell(page, 0, 2);
+        await tag.click();
+        await tag.fill('RNG');
+        await page.waitForTimeout(600);
+        const offered = await grid(page)
+          .locator('tbody tr')
+          .first()
+          .locator('td:nth-child(2) li')
+          .count();
+        assert.equal(offered, 0, 'the tag cell lists no existing tags');
+        const tagNo = `WT1${String(Date.now()).slice(-5)}`;
+        await tag.fill(tagNo);
+        await fillLine(page, 0, LINE_G);
+        assert.equal(await cell(page, 0, 1).inputValue(), LINE_G.item, 'the line item is kept');
+        const response = await save(page);
+        assert.equal(response.status(), 201, await response.text());
+        const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+        const bar = await ctx.rows(
+          `SELECT "STK_IT_CODE"::text stk,"DATA_TRFR"::text trfr,btrim("MAIN_USER"::text) mu FROM "BAR_DATA"
+            WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        const tags = await ctx.rows(
+          `SELECT btrim("TAG_NO"::text) tag FROM "BAR_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        assert.deepEqual(bar, [{ stk: '', trfr: 'N', mu: USERS.admin.user }]);
+        assert.deepEqual(tags, [{ tag: tagNo }]);
+        return {
+          observation: `tag cell offered ${offered} rows; voucher ${vchNo} tag ${tagNo}, BAR_DATA ${JSON.stringify(bar)}`,
+          expected: { offered: 0, barData: 1, tag: tagNo },
+          database: { bar, tags },
+          downstream: { tagCreated: tagNo },
+        };
+      },
+    ),
+
+    C(
+      'wp-t1.employee-narration-request-delete',
+      'T03',
+      'mutation',
+      'G01 + U14 + U13: the Employee and Narration boxes save to PR_DATA (TR_PURC.cs:12083-12087, :14845-14870); F1 on the date of an opened voucher opens the User Request (:14448-14455); Delete asks "Are You Sure To Delete This Voucher now?" and reports "Delete Success." (:13859, :13897)',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await openPurchase(page);
+        await pickSupplier(page, PARTIES.local.code);
+        await fillLine(page, 0, LINE_G);
+        await page.getByLabel('Narration', { exact: true }).fill('WPT1 PURCHASE NOTE');
+        const response = await save(page);
+        assert.equal(response.status(), 201, await response.text());
+        const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+        const [h] = await ctx.rows(
+          `SELECT "VCH_DESC"::text descr FROM "PR_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        assert.deepEqual(h, { descr: 'WPT1 PURCHASE NOTE' });
+        await page.getByRole('button', { name: 'New', exact: true }).first().click();
+        await loadVoucher(page, vchNo);
+        assert.equal(
+          await page.getByLabel('Narration', { exact: true }).inputValue(),
+          'WPT1 PURCHASE NOTE',
+        );
+        const date = page.getByLabel('Date', { exact: true }).first();
+        await date.focus();
+        await date.press('F1');
+        const request = page.getByRole('dialog', { name: 'User Request', exact: true });
+        // D33: User Request is an Enterprise form (MDI_FORM.cs:11249-11254), so a Lite tenant gets no dialog.
+        const lite = process.env.FEATURE_E2E_EDITION?.trim().toUpperCase() === 'L';
+        let shown = [];
+        if (lite) {
+          await page.waitForTimeout(500);
+          assert.equal(await request.count(), 0, 'no user request in the Lite edition');
+        } else {
+          await request.waitFor();
+          shown = await request
+            .locator('input[readonly]')
+            .evaluateAll((els) => els.map((e) => e.value));
+          assert.deepEqual(shown, [BOOK, vchNo, PARTIES.local.code]);
+          await request.getByRole('button', { name: 'Close', exact: true }).click();
+        }
+        const questions = [];
+        page.on('dialog', (dialog) => questions.push(dialog.message()));
+        const [removed] = await Promise.all([
+          page.waitForResponse(
+            (r) => r.request().method() === 'DELETE' && /\/api\/purchases\//.test(r.url()),
+          ),
+          page.getByRole('button', { name: 'Delete', exact: true }).first().click(),
+        ]);
+        assert.equal(removed.status(), 200, await removed.text());
+        await page.getByTestId('purchase-delete-done').getByText('Delete Success.').waitFor();
+        assert.deepEqual(questions, ['Are You Sure To Delete This Voucher now?']);
+        return {
+          observation: `voucher ${vchNo} narration stored; user request showed ${JSON.stringify(shown)}; delete asked ${JSON.stringify(questions)}`,
+          expected: {
+            narration: 'WPT1 PURCHASE NOTE',
+            request:
+              process.env.FEATURE_E2E_EDITION?.trim().toUpperCase() === 'L'
+                ? []
+                : [BOOK, vchNo, PARTIES.local.code],
+            question: 'Are You Sure To Delete This Voucher now?',
+          },
+          database: { header: h },
+          downstream: { deleted: true },
+        };
+      },
+    ),
+    C(
+      'wp-t1.hallmark-layout-employee-tag-delete',
+      'T03',
+      'mutation',
+      'G01 + B39 + U13 on the TR_PURC_HM layout (PURC_WITH_HMTAX Y): EMP_CODE_MANDATORY Y refuses a blank Employee with the desktop text and saves EMP_CODE once typed (TR_PURC_HM.cs:7897); the Tag cell offers no list of existing tags (NewTagNo, TR_PURC_HM.cs:5733-5736, :5824-5900); Delete asks "Are You Sure To Delete This Voucher now?" and reports "Delete Success."',
+      async (ctx) =>
+        withHallmarkTax(ctx, async () => {
+          const setMandatory = (v) =>
+            ctx.owner.$executeRawUnsafe(
+              `UPDATE "CO_SET" SET "EMP_CODE_MANDATORY"=$2 WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+              ctx.tenantId,
+              v,
+            );
+          const [prior] = await ctx.rows(
+            `SELECT "EMP_CODE_MANDATORY" v FROM "CO_SET" WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+          );
+          const [emp] = await ctx.rows(
+            `SELECT btrim("EMP_CODE"::text) c FROM "EMP_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' ORDER BY "EMP_CODE" LIMIT 1`,
+          );
+          assert(emp, 'the company has an employee');
+          await setMandatory('Y');
+          try {
+            const { page } = await ctx.session();
+            await page.goto('/txn/purchase');
+            await page.getByRole('heading', { name: /^Hallmark Purchase/ }).waitFor();
+            const book = page.getByRole('combobox', { name: 'Configured book', exact: true });
+            for (let i = 0; i < 50 && (await book.inputValue()) !== BOOK; i++)
+              await page.waitForTimeout(100);
+            await pickSupplier(page, PARTIES.local.code);
+            const hmCell = (row, n) =>
+              page
+                .locator('table.grid tbody tr')
+                .nth(row)
+                .locator(`td:nth-child(${n}) input`)
+                .first();
+            await hmCell(0, 1).fill(LINE_G.item);
+            await hmCell(0, 1).press('Escape');
+            const tag = page.getByLabel('Tag 1', { exact: true });
+            await tag.fill('R');
+            await page.waitForTimeout(500);
+            const offered = await tag.locator('xpath=..').locator('li').count();
+            assert.equal(offered, 0, 'the tag cell lists no existing tags');
+            await tag.fill('');
+            for (const [n, v] of [
+              [4, LINE_G.pcs],
+              [5, LINE_G.gross],
+              [6, LINE_G.net],
+              [7, LINE_G.touch],
+              [8, LINE_G.rate],
+            ])
+              await hmCell(0, n).fill(v);
+            const refused = await save(page, 'Save Hallmark Purchase');
+            assert.equal(refused.status(), 400);
+            assert.match(await refused.text(), /Please Select Employee Code and Try\.\.\.\.\.\./);
+            const employee = page.getByLabel('Employee', { exact: true });
+            await employee.fill(emp.c);
+            await employee.press('Escape');
+            const created = await save(page, 'Save Hallmark Purchase');
+            assert.equal(created.status(), 201, await created.text());
+            const vchNo = String((await created.json()).vchNo).padStart(5, '0');
+            const [h] = await ctx.rows(
+              `SELECT btrim("EMP_CODE"::text) e FROM "PR_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+              vchNo,
+            );
+            assert.equal(h.e, emp.c);
+            const questions = [];
+            page.on('dialog', (dialog) => questions.push(dialog.message()));
+            await page.getByTestId('purchase-hm-loaded').waitFor();
+            const [removed] = await Promise.all([
+              page.waitForResponse(
+                (r) => r.request().method() === 'DELETE' && /\/api\/purchases\//.test(r.url()),
+              ),
+              page.getByRole('button', { name: 'Delete', exact: true }).first().click(),
+            ]);
+            assert.equal(removed.status(), 200, await removed.text());
+            await page.getByText('Delete Success.', { exact: true }).waitFor();
+            assert.deepEqual(questions, ['Are You Sure To Delete This Voucher now?']);
+            return {
+              observation: `tag list ${offered}; blank employee refused; voucher ${vchNo} saved with ${h.e}; delete asked ${JSON.stringify(questions)}`,
+              expected: {
+                offered: 0,
+                empCode: emp.c,
+                question: 'Are You Sure To Delete This Voucher now?',
+              },
+              database: { header: h },
+              downstream: { deleted: true },
+            };
+          } finally {
+            await setMandatory(prior?.v ?? null);
+          }
+        }),
+    ),
+    C(
+      'wp-t1.line-tax-cell',
+      'T04',
+      'mutation',
+      'U25: the line TaxPrc cell (TR_PURC.cs:6415 "TaxPrc", saved at :13143) is blank (0) unless typed; a typed 5 is stored and survives Load + Update',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await openPurchase(page);
+        await pickSupplier(page, PARTIES.local.code);
+        await fillLine(page, 0, LINE_G);
+        await page.getByTestId('purchase-grid-mode').click();
+        await grid(page).getByLabel('Line Tax % row 1', { exact: true }).fill('5');
+        const response = await save(page);
+        assert.equal(response.status(), 201, await response.text());
+        const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+        const stored = async () =>
+          (
+            await ctx.rows(
+              `SELECT "TAX_PRC"::float p FROM "PR_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+              vchNo,
+            )
+          ).map((r) => r.p);
+        assert.deepEqual(await stored(), [5]);
+        await page.getByRole('button', { name: 'New', exact: true }).first().click();
+        await loadVoucher(page, vchNo);
+        const updated = await save(page, 'Update Purchase');
+        assert.equal(updated.status(), 200, await updated.text());
+        assert.deepEqual(await stored(), [5]);
+        return {
+          observation: `voucher ${vchNo}: line TAX_PRC 5 after save and unchanged update`,
+          expected: { lineTaxPct: 5 },
+          database: { lineTaxPct: await stored() },
+          downstream: { reopened: true },
+        };
+      },
+    ),
+    C(
+      'wp-t1.one-save-operator-captions',
+      'T16',
+      'read-only',
+      'U102 + U31: the Purchase screen has one Save, in the bottom bar (Alt+S, TR_PURC.cs BtnSave), and shows no developer wording (form names, column counts, "desktop fields")',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await openPurchase(page);
+        const saves = await page
+          .getByRole('button', { name: /^(Save|Update)( Purchase)?$/ })
+          .count();
+        assert.equal(saves, 1, 'one Save button');
+        const text = await page.locator('main').innerText();
+        for (const dev of [
+          'TR_PURC',
+          'MSG_IDTL',
+          'MSG_PR_IDTL',
+          'more columns',
+          'desktop fields',
+          'Desktop header',
+        ])
+          assert.ok(!text.includes(dev), `no "${dev}" on the screen`);
+        return {
+          observation: `save buttons ${saves}; no developer wording`,
+          expected: { saves: 1 },
+        };
+      },
     ),
   ],
 };

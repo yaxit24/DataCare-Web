@@ -1,6 +1,7 @@
 'use client';
 import { toIsoDate } from '@datacare/core';
-import { useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { postCommand, put, get, del, ApiError } from '../../../../lib/api';
 import { useIdempotencyKey } from '../../../../lib/idempotencyKey';
 import { useBusinessScope } from '../../../../components/BusinessScope';
@@ -13,9 +14,12 @@ import { readFineJvList, type FineJvF1Row } from '../../../../lib/fineJvList';
 import { LookupPicker } from '../../../../components/LookupPicker';
 import { useVoucherNumberKeys, VoucherNumberNote } from '../../../../components/VoucherNumberKeys';
 import { AcBalanceLabel } from '../../../../components/AcBalanceLabel';
+import { useVoucherPrint, VoucherPrintPanel } from '../../../../components/VoucherPrintPanel';
 import { todayLocal } from '../../../../lib/localDate';
 import { focusLabel, focusLater, rowOfFocus } from '../../../../lib/gridFocus';
 import { contraTyped, fineEnter, plainEnter, type FineColumn } from '../../../../lib/contraKeys';
+import { numberAfterSave } from '../../../../lib/cashBankEntry';
+import { useNextVoucherNo } from '../../../../lib/cashBankNextNumber';
 
 /** Desktop "Fine Jv Entry" opens TR_CONTRA with `CurBookHelp('FINE JV')` (MDI_FORM.cs:8360-8365). */
 const FINE_JV_MAIN_BOOKS = ['FINE JV'];
@@ -41,11 +45,16 @@ const VISUALLY_HIDDEN: React.CSSProperties = {
  * columns show 0.000 (:1439-1446, :1509-1512) and their totals must agree before the server saves
  * (:2692-2697). Item Type (Gold/Silver) and Employee are the FINE JV header fields (:2329-2343, :1345).
  * Keys: Enter on Item Type enters grid row 1 (:3419-3429); only row 1's Cr/Dr is editable (:1625-1631); Enter walks CrFine
- * then DrFine through the read-only counterpart cell and, after the last row's DrFine, adds the next account row
- * (:2032-2068); F1 in the voucher number box lists the book's vouchers with their summed CrFine and DrFine (:3135-3156);
- * every key typed in a description is upper-cased and the apostrophe refused (TR_CONTRA_KeyPress, :2621-2633).
+ * then DrFine through the read-only counterpart cell and, after the last row's DrFine, adds the next account row, and
+ * DrFine of any other row goes straight to the next row's AcCode, past its read-only Cr/Dr (:2032-2068, :2061-2067; U243);
+ * Esc leaves the cell and focuses Employee on a touched entry, and closes an untouched screen (:2974-2994; U243);
+ * F1 in the voucher number box lists the book's vouchers with their summed CrFine and DrFine (:3135-3156); after every
+ * save, an edit included, CLEAR_DATA runs — the next number in Vch No with the cursor, the software date again
+ * (:2349-2418; U242). Every key typed in a description is upper-cased and the apostrophe refused (TR_CONTRA_KeyPress,
+ * :2621-2633). A saved voucher is printed at once (:2897-2903, G101).
  */
 export default function FineJvPage() {
+  const router = useRouter();
   const { lcCode, coYear } = useBusinessScope();
   const [coBook, setCoBook] = useState('');
   const [vchDate, setVchDate] = useState(todayLocal());
@@ -53,7 +62,8 @@ export default function FineJvPage() {
   const [empCode, setEmpCode] = useState('');
   const [empName, setEmpName] = useState('');
   const [rows, setRows] = useState<Row[]>([blankRow('DR'), blankRow('CR')]);
-  const [result, setResult] = useState<{ vchNo: number } | null>(null);
+  // `updated`: the save was an edit of a voucher, which the cleared form no longer shows (CLEAR_DATA, U242).
+  const [result, setResult] = useState<{ vchNo: number; updated?: boolean } | null>(null);
   const [notice, setNotice] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -61,8 +71,24 @@ export default function FineJvPage() {
   const [loadedVch, setLoadedVch] = useState('');
   const [voucherLookup, setVoucherLookup] = useState('');
   const vchNoRef = useRef<HTMLInputElement>(null); // the < and > buttons press Down and Up in it (U214)
+  // U242: the number the next save takes, which CLEAR_DATA writes into Vch No as its value and focuses
+  // (TR_CONTRA.cs:2396-2404, :2417). Blank until the first answer; while a voucher is open the box holds that voucher.
+  const [nextNo, setNextNo] = useNextVoucherNo('CONTRA_DATA', coBook, loadedVch, result?.vchNo);
+  // Bumped when the cursor goes to Vch No, once the box has its new value (CLEAR_DATA ends with tVchNo.Focus(),
+  // TR_CONTRA.cs:2417; U242).
+  const [focusTick, setFocusTick] = useState(0);
+  // Whether Vch No holds a number the screen wrote (the next number, a loaded voucher) and not one that was typed.
+  const numberWritten = useRef(false);
+  function writeNumber(value: string) {
+    numberWritten.current = true;
+    setVoucherLookup(value);
+  }
+  // Esc leaves the grid and goes to Employee on a touched entry (TR_CONTRA_KeyDown, TR_CONTRA.cs:2974-2994; U243).
+  const [touched, setTouched] = useState(false);
   const [f1, setF1] = useState<FineJvF1Row[] | null>(null);
   const command = useIdempotencyKey();
+  // TR_CONTRA.BtnPrint_Click (:2995-3069): the print (FineJvBill) needs the print right; the preview is shown in the page.
+  const voucherPrint = useVoucherPrint('/fine-jv', coBook);
   const { time, restart: restartClock, show: showClock } = useContraClock('/fine-jv/clock');
   // The grid row the cursor is on: its account's fine balance is the LOpAmt label (TR_CONTRA.cs:1975-2025).
   const [activeRow, setActiveRow] = useState(0);
@@ -70,6 +96,20 @@ export default function FineJvPage() {
   const [bothSides, setBothSides] = useState(false);
 
   const n = (v: string) => Number(v || 0);
+  // CLEAR_DATA writes the next number into Vch No whenever it is known and no voucher is open (TR_CONTRA.cs:2396-2404;
+  // U242). The number stays selected, as when the cursor arrives in a box, so the operator can type over it.
+  useEffect(() => {
+    if (!loadedVch && nextNo) writeNumber(nextNo);
+  }, [nextNo, loadedVch]);
+  useLayoutEffect(() => {
+    const box = vchNoRef.current;
+    if (numberWritten.current && box && document.activeElement === box) box.select();
+  }, [voucherLookup]);
+  useEffect(() => {
+    if (!focusTick) return;
+    vchNoRef.current?.focus();
+    vchNoRef.current?.select();
+  }, [focusTick]);
   const sumOthers = (side: Side) =>
     r3(
       rows
@@ -97,13 +137,17 @@ export default function FineJvPage() {
     r3(shown.filter((r) => r.crdr === side).reduce((sum, r) => sum + n(r.fine), 0));
   const balanced = total('DR') > 0 && total('DR') === total('CR');
   const canSave = !!coBook && filled.length >= 2;
-  const setRow = (i: number, patch: Partial<Row>) =>
+  const setRow = (i: number, patch: Partial<Row>) => {
+    setTouched(true);
     setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  };
   const addRow = () => setRows((rs) => [...rs, blankRow(other(rs[0]?.crdr ?? 'DR'))]);
   // U108: only row 1 chooses its side; every later row takes the other one and its Cr/Dr cell is read-only
   // (TR_CONTRA.cs:1538, :1625-1631).
-  const setFirstSide = (side: Side) =>
+  const setFirstSide = (side: Side) => {
+    setTouched(true);
     setRows((rs) => rs.map((r, j) => ({ ...r, crdr: j === 0 ? side : other(side) })));
+  };
   // A reopened voucher paired with rows on both sides keeps the sides it was saved with: the desktop's Save writes from
   // grid row 2 (TR_CONTRA.cs:2761), row 1 is only read back from the mirrors, so editing its side changes the cell and
   // nothing a save writes. Re-deriving the later rows, as for a new voucher, would turn that voucher inside out.
@@ -111,7 +155,9 @@ export default function FineJvPage() {
     bothSides ? setRow(0, { crdr: side }) : setFirstSide(side);
   /**
    * U108: Enter in a fine cell (TR_CONTRA.cs:2032-2068). It walks CrFine then DrFine, so the counterpart cell is
-   * traversed, and leaving DrFine adds the next account row and starts at its AcCode, or goes to the next row.
+   * traversed, and leaving DrFine adds the next account row and starts at its AcCode, or goes straight to the next
+   * row's AcCode (U243: the desktop puts the cursor past the read-only Cr/Dr, :2061-2067, so a code typed without
+   * looking lands in AcCode).
    */
   function fineKey(
     e: React.KeyboardEvent<HTMLInputElement>,
@@ -131,38 +177,51 @@ export default function FineJvPage() {
     if (action === 'advance') return;
     e.preventDefault();
     if (action === 'stay') return;
-    if (action === 'append') {
-      addRow();
-      focusLater(`AcCode row ${i + 2}`);
-    } else focusLater(`Cr/Dr row ${i + 2}`);
+    if (action === 'append') addRow();
+    focusLater(`AcCode row ${i + 2}`);
   }
   function removeRow(i: number) {
     // TR_CONTRA.cs:1816
     if (rows.length <= 2 || !window.confirm('This Row Record will Removed permantley ?')) return;
+    setTouched(true);
     setRows((rs) => rs.filter((_, j) => j !== i));
   }
 
-  function resetForm() {
+  /**
+   * CLEAR_DATA (TR_CONTRA.cs:2349-2418), the one routine behind a save, Delete and New: every box blank, Vch Date back
+   * to the software date (:2363-2365), Time now (:2367-2368), the grid blank, Employee blank, no voucher open. Save
+   * keeps the banner and the notice; Delete and New clear those too. Item Type stays as CLEAR_DATA leaves the desktop's
+   * combo boxes (:2355-2361).
+   */
+  function clearEntry() {
     setLoadedVch('');
     setVersion('');
-    setVoucherLookup('');
     setRows([blankRow('DR'), blankRow('CR')]);
     setVchDate(todayLocal());
-    setMetal('G');
     setEmpCode('');
     setEmpName('');
-    setResult(null);
-    setErr('');
     setBothSides(false);
     setActiveRow(0);
-    setF1(null);
+    setTouched(false);
     restartClock();
+  }
+
+  function resetForm() {
+    clearEntry();
+    if (nextNo) writeNumber(nextNo);
+    setMetal('G');
+    setResult(null);
+    setErr('');
+    voucherPrint.clear();
+    setF1(null);
+    setFocusTick((tick) => tick + 1);
   }
 
   async function loadFineJv(vchNo: string): Promise<boolean> {
     setErr('');
     setResult(null);
     setNotice('');
+    voucherPrint.clear();
     try {
       const d = await get<any>(
         `/fine-jv/${encodeURIComponent(vchNo)}?coBook=${encodeURIComponent(coBook)}`,
@@ -170,7 +229,7 @@ export default function FineJvPage() {
       const no = String(d.voucherNo ?? vchNo);
       setLoadedVch(no);
       setVersion(d.version);
-      setVoucherLookup(no);
+      writeNumber(no);
       setRows(
         (d.lines ?? []).map((l: any) => ({
           crdr: String(l.crdr).toUpperCase() === 'CR' ? 'CR' : 'DR',
@@ -188,6 +247,8 @@ export default function FineJvPage() {
       setEmpName('');
       setVchDate(toIsoDate(d.vchDate ?? todayLocal()));
       setF1(null);
+      // DISPLAY_DATA sets OldValTot = NewValTot, so an unchanged voucher Esc-closes (TR_CONTRA.cs:2833-2835, :2978).
+      setTouched(false);
       return true;
     } catch (e) {
       setErr(
@@ -220,7 +281,9 @@ export default function FineJvPage() {
     table: 'CONTRA_DATA',
     book: coBook,
     value: voucherLookup,
-    open: (vchNo) => loadFineJv(vchNo),
+    // The number the next save takes is no saved voucher: DISPLAY_DATA finds none and moves on to the date, so Enter
+    // on it is a new entry, not a "voucher not found" (U242).
+    open: async (vchNo) => (Number(vchNo) === Number(nextNo) ? true : loadFineJv(vchNo)),
     fresh: resetForm,
   });
 
@@ -259,13 +322,18 @@ export default function FineJvPage() {
       const saved = loadedVch
         ? await put<{ vchNo: number }>(`/fine-jv/${encodeURIComponent(loadedVch)}`, body)
         : await postCommand<{ vchNo: number }>('/fine-jv', body, command.key);
-      if (loadedVch) await loadFineJv(loadedVch);
-      setResult(saved);
-      if (!loadedVch) {
-        setRows([blankRow('DR'), blankRow('CR')]);
-        command.renew();
-        restartClock(); // the blank form that follows starts on the clock of now (TR_CONTRA.cs:2368)
-      }
+      setResult({ ...saved, updated: !!loadedVch });
+      if (!loadedVch) command.renew();
+      // CLEAR_DATA runs after every save, an edit included (TR_CONTRA.cs:2902, :2349-2418; U242): the book's next
+      // number goes into Vch No as its value and takes the cursor (:2396-2404, :2417), the date is the software date
+      // again, the grid blank. The banner stays; the print is G101.
+      const next = numberAfterSave({ vchNo: saved.vchNo, edited: !!loadedVch }, nextNo);
+      clearEntry();
+      setNextNo(next);
+      writeNumber(next);
+      setFocusTick((tick) => tick + 1);
+      // G101: the save clears the form and calls BtnPrint_Click (TR_CONTRA.cs:2897-2903), a new voucher and an edit alike.
+      await voucherPrint.print(String(saved.vchNo).padStart(5, '0'));
     } catch (e) {
       setErr(
         e instanceof ApiError
@@ -297,10 +365,22 @@ export default function FineJvPage() {
     }
   }
 
+  /**
+   * Esc (TR_CONTRA_KeyDown, TR_CONTRA.cs:2974-2994; U243): an untouched screen closes; otherwise the cell is left and
+   * the cursor goes to the Employee box, the one box the Enter chain never visits. As on Contra, "untouched" is wider
+   * than the desktop's totals test, so a half-typed entry is never lost (lib/cashBankEntry escapeAction's rule).
+   */
+  function formKey(e: React.KeyboardEvent<HTMLFormElement>) {
+    if (e.key !== 'Escape' || e.defaultPrevented) return;
+    e.preventDefault();
+    if (!touched) router.push('/');
+    else focusLabel('Employee');
+  }
+
   return (
     <div>
       <h1>Fine Jv Entry</h1>
-      <form onSubmit={submit}>
+      <form onSubmit={submit} onKeyDown={formKey}>
         <div className="panel">
           <div className="row">
             <div className="field">
@@ -309,9 +389,12 @@ export default function FineJvPage() {
                 id="fine-jv-vch-no"
                 ref={vchNoRef}
                 value={voucherLookup}
-                onChange={(e) => setVoucherLookup(e.target.value)}
+                onChange={(e) => {
+                  numberWritten.current = false;
+                  setVoucherLookup(e.target.value);
+                }}
                 onKeyDown={numberKeys.onKeyDown}
-                placeholder="00001"
+                placeholder={nextNo || '00001'}
                 style={{ width: 90 }}
               />
               <VoucherNumberNote note={numberKeys.note} />
@@ -340,7 +423,10 @@ export default function FineJvPage() {
                 type="date"
                 ref={numberKeys.dateRef}
                 value={vchDate}
-                onChange={(e) => setVchDate(e.target.value)}
+                onChange={(e) => {
+                  setTouched(true);
+                  setVchDate(e.target.value);
+                }}
               />
             </div>
             <ContraClockBoxes time={time} date={vchDate} />
@@ -349,7 +435,10 @@ export default function FineJvPage() {
               <select
                 id="fine-jv-metal"
                 value={metal}
-                onChange={(e) => setMetal(e.target.value === 'S' ? 'S' : 'G')}
+                onChange={(e) => {
+                  setTouched(true);
+                  setMetal(e.target.value === 'S' ? 'S' : 'G');
+                }}
                 onKeyDown={(e) => {
                   // U108: cboItemTyp_KeyDown (TR_CONTRA.cs:3419-3429) enters the grid at row 1, column 1.
                   if (!plainEnter(e)) return;
@@ -367,6 +456,7 @@ export default function FineJvPage() {
                 entity="employees"
                 value={empCode}
                 onChange={(code) => {
+                  setTouched(true);
                   setEmpCode(code);
                   setEmpName('');
                 }}
@@ -374,6 +464,7 @@ export default function FineJvPage() {
                 ariaLabel="Employee"
                 placeholder="search employees…"
                 resolveTypedCode
+                required
               />
               {empName && (
                 <span className="muted" style={{ fontSize: 12 }}>
@@ -578,10 +669,11 @@ export default function FineJvPage() {
       {result && (
         <div className="panel">
           <div className="msg ok">
-            {loadedVch ? 'Updated' : 'Posted'} — Fine JV #{result.vchNo}
+            {result.updated ? 'Updated' : 'Posted'} — Fine JV #{result.vchNo}
           </div>
         </div>
       )}
+      <VoucherPrintPanel title="Fine Jv voucher print" print={voucherPrint} />
       {f1 && <FineJvF1List rows={f1} onLoad={(vchNo) => void loadFineJv(vchNo)} />}
       {coBook && (
         <VoucherList
