@@ -54,6 +54,11 @@ export function runWithCommand<T>(command: IdempotentCommand, fn: () => T): T {
   return commands.run(command, fn);
 }
 
+/** Run `fn` outside any command, so a transaction it opens (the audit row) never claims the request's receipt. */
+export function outsideCommand<T>(fn: () => T): T {
+  return commands.exit(fn);
+}
+
 /**
  * The command a new transaction must claim for, or undefined. Only a non-read transaction of the same tenant,
  * while the handler is still running and no other transaction holds the claim. Marks the claim synchronously,

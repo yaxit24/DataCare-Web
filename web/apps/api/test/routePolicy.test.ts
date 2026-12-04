@@ -220,9 +220,14 @@ describe('route policy registry', () => {
     // and CSV exports, the Book help and the old PDF address that now serves the print (GET /reports/cash-book/accounts,
     // /books, /print, /export.xlsx, /export.csv, /export.pdf): 877 + 6 = 883.
     // WP-R3 (G57) adds the Gst Report's statutory Gstr 1, Gstr 2 and Gstr 3 print (GET /reports/gst-report/print): 884.
-    // WP-T2G (B211) adds the Sales Return tax help and new-voucher default GET /sales-returns/taxes: 885.
-    expect(routes).toHaveLength(885);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(885);
+    // WP-T5 (B17) adds the Hallmark Sale cheque/card/scheme account help GET /sales/settlement-accounts: 885.
+    // WP-V1F round 2 adds what a blank Cash/Bank form opens with, GET /receipts/entry-state and /payments/entry-state: the
+    // Time box and the book balance label (CLEAR_DATA, TR_CASH.cs:2605-2738; U202, U204): 885 + 2 = 887.
+    // WP-T1 adds the entry helps of Purchase and Purchase Rtn (proposed employee TR_PURC.cs:12083 / TR_KR_ISU.cs:4580,
+    // tax row by code TR_PURC.cs:15211, narration F1 TR_PURC.cs:14857): GET /purchase{s,-returns}/entry-helps: 889.
+    // WP-T2G (B211) adds the Sales Return tax help and new-voucher default GET /sales-returns/taxes: 890.
+    expect(routes).toHaveLength(890);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(890);
 
     const policies = routes.map((route) => ({
       ...route,

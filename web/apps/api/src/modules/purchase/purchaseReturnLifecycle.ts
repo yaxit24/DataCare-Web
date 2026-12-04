@@ -226,7 +226,7 @@ export async function editPurchaseReturn(
     await assertCommonSaveGuardsTx(tx, scope, {
       isNew: false,
       date: vchDate,
-      noEmployeeField: true,
+      empCode: input.empCode, // TR_KR_ISU.cs:4959
     });
     for (const date of [persisted.VCH_DATE, vchDate])
       await assertPeriodOpen(tx, scope.tenantId, {

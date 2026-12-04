@@ -23,4 +23,7 @@ export const CONTRA_ENTRY_INPUTS = [
   'web/apps/api/src/modules/finance/contraEntryClock.ts',
   'web/apps/web/components/ContraClock.tsx',
   'web/apps/web/components/ContraStepButtons.tsx',
+  'web/apps/web/test/features/modules/contraEntryZoom.mjs',
+  'web/apps/web/components/VoucherNumberKeys.tsx',
+  'web/apps/web/lib/voucherZoom.ts',
 ];

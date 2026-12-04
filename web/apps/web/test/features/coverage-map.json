@@ -94,7 +94,9 @@
         "web/apps/api/src/routes/voucherNavigation.ts",
         "web/apps/api/src/modules/purchase/linkedPurchase.ts",
         "web/apps/api/src/modules/purchase/linkedSale.ts",
-        "web/apps/web/components/PurchaseEntryForm.tsx"
+        "web/apps/web/components/PurchaseEntryForm.tsx",
+        "web/apps/api/src/modules/purchase/purchaseBookRules.ts",
+        "web/apps/web/components/PurchaseVoucherHelps.tsx"
       ]
     },
     "usersRights": {
@@ -153,7 +155,9 @@
         "web/apps/web/lib/purchaseReturnForm.ts",
         "web/apps/api/src/modules/purchase/purchaseReturn.ts",
         "web/apps/api/src/modules/purchase/purchaseReturnLifecycle.ts",
-        "web/packages/core/src/purchaseReturnAmount.ts"
+        "web/packages/core/src/purchaseReturnAmount.ts",
+        "web/apps/api/src/modules/purchase/purchaseBookRules.ts",
+        "web/apps/web/components/PurchaseVoucherHelps.tsx"
       ]
     },
     "cashBank": {
@@ -176,7 +180,15 @@
         "web/apps/api/src/modules/vouchers/list.ts",
         "web/apps/web/components/CashBankChequeBoxes.tsx",
         "web/apps/web/lib/cashBankDelete.ts",
-        "web/apps/api/src/modules/ops/seedBookSlots.ts"
+        "web/apps/api/src/modules/ops/seedBookSlots.ts",
+        "web/apps/web/components/CashBankGrid.tsx",
+        "web/apps/web/components/CashBankBookBalance.tsx",
+        "web/apps/web/components/CashBankSettlementBoxes.tsx",
+        "web/apps/web/lib/cashBankEntryState.ts",
+        "web/apps/web/lib/cashBankNextNumber.ts",
+        "web/apps/api/src/modules/finance/cashBankEntryState.ts",
+        "web/apps/api/src/modules/finance/cashBankLegacy.ts",
+        "web/apps/api/src/routes/cashBankGrid.ts"
       ]
     },
     "contraEntry": {
@@ -477,13 +489,24 @@
         "web/apps/api/src/modules/utilities/dataRefreshOldField.ts",
         "web/apps/api/src/modules/utilities/dataRefreshUndo.ts",
         "web/apps/api/src/modules/utilities/stockRefresh.ts",
+        "web/apps/api/src/modules/utilities/oldFieldOperation.ts",
+        "web/apps/api/src/modules/utilities/oldFieldScan.ts",
+        "web/apps/api/src/modules/utilities/oldFieldStatements.ts",
+        "web/apps/api/src/modules/utilities/oldFieldClearing.ts",
+        "web/apps/api/src/modules/utilities/stockRefreshCells.ts",
+        "web/apps/api/src/modules/utilities/stockRefreshCorrections.ts",
+        "web/apps/api/src/modules/utilities/stockRefreshDerivedSpecs.ts",
+        "web/apps/api/src/modules/utilities/stockRefreshLite.ts",
+        "web/apps/api/src/modules/utilities/stockRefreshOperation.ts",
+        "web/apps/api/src/modules/utilities/stockRefreshWords.ts",
         "web/apps/api/src/modules/utilities/stockRefreshCoverage.ts",
         "web/apps/api/src/modules/utilities/stockRefreshSpecs.ts",
         "web/apps/api/src/modules/shared/postingAccounts.ts",
         "web/apps/api/src/routes/dataRepair.ts",
         "web/apps/api/src/routes/dataRefreshContract.ts",
         "web/apps/web/app/(app)/utilities/data-refresh/AccountCheck.tsx",
-        "web/apps/web/app/(app)/utilities/data-refresh/StockCheck.tsx"
+        "web/apps/web/app/(app)/utilities/data-refresh/StockCheck.tsx",
+        "web/apps/web/app/(app)/utilities/data-refresh/OldFieldCheck.tsx"
       ]
     },
     "stockAdjust": {
@@ -668,6 +691,16 @@
         "web/apps/api/src/modules/reports/cashBankOutput.ts",
         "web/apps/api/src/routes/cashBankReport.ts"
       ]
+    },
+    "hallmarkSale": {
+      "covers": [
+        "web/apps/web/app/(app)/txn/hallmark-sale/",
+        "web/packages/core/src/hallmarkSaleForm.ts",
+        "web/apps/api/src/modules/sales/hallmarkSettlementAccounts.ts"
+      ]
+    },
+    "lookupFocus": {
+      "covers": ["web/apps/web/lib/selectOnFocus.ts", "web/apps/web/components/KeyboardNav.tsx"]
     }
   }
 }

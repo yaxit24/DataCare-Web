@@ -17,8 +17,9 @@ import {
 /**
  * Cash/Bank, WP-V1F, U122: the order of a Delete's checks (desktop TR_CASH.cs:3207-3215): the Lock Date, then the delete
  * right (the voucher's own USER_DELETE = Y or the form's FRM_DELETE, :2384), and only then "Are You Sure To Delete This
- * Voucher now?", from the form's Delete and from the Recent vouchers alike. Part of the `cash-bank` feature, run with
- * cashBank.mjs; apart from it so that module, over the size limit, does not grow.
+ * Voucher now?", from the form's Delete and from the Recent vouchers alike; a delete that goes through says "Delete Success."
+ * before the form clears (TR_CASH.cs:3224, U213). Part of the `cash-bank` feature, run with cashBank.mjs; apart from it so
+ * that module, over the size limit, does not grow.
  */
 
 export const bankDeleteCases = [
@@ -101,9 +102,10 @@ export const bankDeleteCases = [
         said.length = 0;
         const removed = await deleteLoaded(page, vchNo);
         assert.equal(removed.response.status(), 200, await removed.response.text());
-        assert.deepEqual(said, ['Are You Sure To Delete This Voucher now?']);
-        assert.deepEqual(await voucherRows(), [{ cash: 0, ledger: 0 }]);
+        // The form clears after "Delete Success." (TR_CASH.cs:3224, U213): the cursor is back in Voucher No by then.
         await voucherNoHolds(page, await nextNumber(ctx, RECEIPT_BOOK));
+        assert.deepEqual(said, ['Are You Sure To Delete This Voucher now?', 'Delete Success.']);
+        assert.deepEqual(await voucherRows(), [{ cash: 0, ledger: 0 }]);
         return {
           observation: `lock ${vd}: voucher ${vchNo} kept with the desktop text and no question; a late lock shows the text; unlocked, the delete asks once and removes it`,
           expected: { text: lockText, questions: 1 },
@@ -181,7 +183,8 @@ export const bankDeleteCases = [
         said.length = 0;
         const removed = await deleteLoaded(clerk.page, vchNo);
         assert.equal(removed.response.status(), 200, await removed.response.text());
-        assert.deepEqual(said, ['Are You Sure To Delete This Voucher now?']);
+        await voucherNoHolds(clerk.page, await nextNumber(ctx, RECEIPT_BOOK));
+        assert.deepEqual(said, ['Are You Sure To Delete This Voucher now?', 'Delete Success.']);
         assert.equal(await voucherRows(), 0);
         return {
           observation: `clerk without FRM_DELETE: voucher ${vchNo} kept with "${refusal}" from the form and the list, no question; deleted once its own USER_DELETE was Y`,

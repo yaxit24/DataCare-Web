@@ -72,6 +72,7 @@ export interface PurchaseLine {
   prCode: string;
   rateType: string;
   urdRateType: string;
+  lineTaxPct: string;
   /** Loaded persisted calculations remain authoritative until a derivation input is edited. */
   loadedFineWt?: boolean;
   loadedMetalAmount?: boolean;
@@ -122,7 +123,10 @@ export const blankPurchaseLine = (metal: 'G' | 'S' = 'G'): PurchaseLine => ({
   prCode: '',
   rateType: '',
   urdRateType: '',
+  lineTaxPct: '',
 });
+/** U31: operator captions for the grid toggle, not the column count. */
+export const PURCHASE_GRID_LABELS = { full: 'All columns', compact: 'Main columns' };
 export const purchaseExtendedLineFields: Array<[keyof PurchaseLine, string]> = [
   ['huid', 'HuId'], // TR_PURC.cs:8741, tag grid column 8
   ['tblCode', 'Counter'],
@@ -158,6 +162,8 @@ export const purchaseExtendedLineFields: Array<[keyof PurchaseLine, string]> = [
   ['prCode', 'PR Code'],
   ['rateType', 'Rate Type'],
   ['urdRateType', 'URD Rate Type'],
+  // U25: the line's own TaxPrc cell (TR_PURC.cs:6415 "TaxPrc", saved at :13143), blank unless typed.
+  ['lineTaxPct', 'Line Tax %'],
 ];
 const n = (v: string) => Number(v || 0);
 const str = (v: unknown) => (v == null || Number(v) === 0 ? '' : String(v));
@@ -304,6 +310,7 @@ export function purchaseLineFromView(line: any): PurchaseLine {
     fineCutNetWt: str(line.fineCutNetWt),
     fineCutFine: str(line.fineCutFine),
     prCode: editableString(line.prCode),
+    lineTaxPct: str(line.lineTaxPct),
     source: line,
   };
 }
@@ -362,6 +369,7 @@ export function purchaseLinesBody(lines: PurchaseLine[], stonesFor: (index: numb
         fineCutNetWt: n(l.fineCutNetWt) || undefined,
         fineCutFine: n(l.fineCutFine) || undefined,
         prCode: l.prCode || undefined,
+        lineTaxPct: n(l.lineTaxPct) || undefined,
         rateType: l.rateType || undefined,
         urdRateType: l.urdRateType || undefined,
 
@@ -525,6 +533,7 @@ export function PurchaseLineGrid({
           setFull={setFullGrid}
           extendedCount={purchaseExtendedLineFields.length}
           testId={testId}
+          labels={PURCHASE_GRID_LABELS}
         />
       </div>
       <table className="grid" onKeyDown={onGridKey}>
@@ -566,38 +575,16 @@ export function PurchaseLineGrid({
                   />
                 </td>
                 <td>
-                  <LookupPicker
-                    entity="tags"
-                    value={l.tagNo}
-                    onChange={(v) => setLine(i, 'tagNo', v)}
+                  {/*
+                    B39: TR_PURC's TagNo cell takes a typed number, or a new one when left blank on a tag row
+                    (NewTagNo, TR_PURC.cs:9302-9304); it has no help over existing tags, since a purchase creates the
+                    tag. A sold or another item's tag is therefore never offered, and nothing overwrites the line.
+                  */}
+                  <input
+                    aria-label={`Tag ${i + 1}`}
                     style={{ width: 110 }}
-                    onPick={(r) =>
-                      setLines((ls) =>
-                        ls.map((x, j) => {
-                          if (j !== i) return x;
-                          const invalidateLabour =
-                            !!x.loadedLabourAmount &&
-                            (
-                              ['grossWt', 'netWt', 'touch', 'rate'] as Array<keyof PurchaseLine>
-                            ).some((field) => loadedLabourDependsOn(x, field, labourWithGhat));
-                          return {
-                            ...x,
-                            tagNo: String(r.code),
-                            itCode: String(r.name || x.itCode),
-                            netWt: String(r.ITM_NWT ?? x.netWt),
-                            grossWt: String(r.ITM_GWT ?? x.grossWt),
-                            touch: String(r.ITM_TOUCH ?? x.touch),
-                            rate: String(r.ITM_RATE ?? x.rate),
-                            fineWt: x.loadedFineWt ? '' : x.fineWt,
-                            metalAmount: x.loadedMetalAmount ? '' : x.metalAmount,
-                            labourAmount: invalidateLabour ? '' : x.labourAmount,
-                            loadedFineWt: false,
-                            loadedMetalAmount: false,
-                            loadedLabourAmount: invalidateLabour ? false : x.loadedLabourAmount,
-                          };
-                        }),
-                      )
-                    }
+                    value={l.tagNo}
+                    onChange={(e) => setLine(i, 'tagNo', e.target.value)}
                   />
                 </td>
                 {numCell('pcs', 44)}
@@ -648,7 +635,7 @@ export function PurchaseLineDetails({
           key={`purc-line-extra-${index}`}
           style={{ marginTop: 8, display: fullGrid ? 'none' : undefined }}
         >
-          <summary>Item row {index + 1} desktop fields</summary>
+          <summary>Item row {index + 1}, more fields</summary>
           <div className="row">
             {purchaseExtendedLineFields.map(([key, label]) => (
               <div className="field" key={String(key)}>

@@ -849,16 +849,16 @@ try {
   await expectFocused(item, 'item');
 
   // G94: an open list closes when focus moves to another control, so it cannot cover later controls or keep
-  // F-keys inert (FormKeys treats an open list as an overlay). The list that opens on focus is the type-ahead; the F1
-  // help (MS_HELP) is modal and keeps the cursor until a pick or Esc (U125).
+  // F-keys inert (FormKeys treats an open list as an overlay). The list a typed key opens is the type-ahead (U200: not the
+  // focus); the F1 help (MS_HELP) is modal and keeps the cursor until a pick or Esc (U125).
   await tag.focus();
-  await item.focus();
+  await item.fill('G');
   await page.getByText('Gold Ornament').waitFor();
   await tag.focus();
   await page.getByText('Gold Ornament').waitFor({ state: 'hidden' });
   // A reply that arrives after the operator has left the field opens nothing: neither the type-ahead nor the help.
   lookupItemsDelayMs = 700;
-  await item.focus();
+  await item.fill('O');
   await tag.focus();
   await item.focus();
   await page.keyboard.press('F1');
@@ -871,7 +871,7 @@ try {
   );
   assert.equal(await page.locator('[data-lookup-open="true"]').count(), 0);
   lookupItemsDelayMs = 0;
-  await item.focus();
+  await item.fill('G');
   await page.getByText('Gold Ornament').waitFor();
   await page.keyboard.press('Escape');
   await page.getByText('Gold Ornament').waitFor({ state: 'hidden' });
@@ -1242,7 +1242,7 @@ try {
   await page.getByRole('button', { name: 'Delete image' }).click();
   await page.getByTestId('repair-issue-image-empty').waitFor();
 
-  await issueSource.focus();
+  await issueSource.press('F1');
   await page.getByText('Repair Customer · Gold Ornament').waitFor();
   await page.keyboard.press('Escape');
   await page.getByText('Repair Customer · Gold Ornament').waitFor({ state: 'hidden' });
@@ -1258,7 +1258,7 @@ try {
   await page.keyboard.press('Control+d');
   await secondIssueSource.waitFor({ state: 'detached' });
 
-  await issueSource.focus();
+  await issueSource.press('F1');
   await page.getByText('Repair Customer · Gold Ornament').waitFor();
   await page.keyboard.press('Escape');
   await page.getByText('Repair Customer · Gold Ornament').waitFor({ state: 'hidden' });
