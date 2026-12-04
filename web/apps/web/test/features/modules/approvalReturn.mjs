@@ -124,11 +124,13 @@ export const approvalReturn = {
       'refusal.missing-source',
       'T04',
       'read-only',
-      "TR_APR_ISU.cs:7599-7620: Enter on an Isu No with no open APR ISU line (ISU_REC='N') reopens the pending-issue list instead of loading anything.",
+      "TR_APR_ISU.cs:7599-7620: Isu No is read-only (:2296), so it holds only what the picker or a saved return put there; Enter on it with no open APR ISU line (ISU_REC='N') for that issue, or with nothing chosen, reopens the pending-issue list instead of loading anything.",
       async (ctx) => {
+        // Nothing chosen: Enter on the empty box opens the list.
         const { page } = await openApproval(ctx, 'return');
         const box = label(page, 'Isu No');
-        await box.fill('99999');
+        assert.equal(await box.getAttribute('readonly'), '');
+        await box.focus();
         const [response] = await Promise.all([
           page.waitForResponse((r) => isApi(r, 'GET', '/tour/return/pending-issues')),
           box.press('Enter'),
@@ -136,13 +138,44 @@ export const approvalReturn = {
         assert.equal(response.status(), 200, await response.text());
         const help = page.getByRole('dialog', { name: 'Pending Approval Issues', exact: true });
         await help.waitFor();
-        assert.equal(await help.locator('tr[data-row-key$="/99999"]').count(), 0);
         await help.getByRole('button', { name: 'Close', exact: true }).click();
+        assert.equal(await box.inputValue(), '');
         assert.equal(await label(page, 'TagNo line 1').inputValue(), '');
+        // An issue with nothing left open: a saved return that took its only line still holds the issue's number;
+        // Enter there loads no line and offers the list, which no longer names that issue.
+        const issue = await issueFor(ctx, 'ARM');
+        const returned = await createReturn(ctx, issue, 'missing source');
+        await reopenApproval(returned.page, 'return', returned.voucherNo);
+        const saved = label(returned.page, 'Isu No');
+        assert.equal(await saved.inputValue(), issue.voucherNo);
+        await saved.focus();
+        const [source, pending] = await Promise.all([
+          returned.page.waitForResponse((r) => isApi(r, 'GET', '/tour/return/source')),
+          returned.page.waitForResponse((r) => isApi(r, 'GET', '/tour/return/pending-issues')),
+          saved.press('Enter'),
+        ]);
+        assert.equal(source.status(), 200, await source.text());
+        assert.deepEqual((await source.json()).lines, []);
+        assert.equal(pending.status(), 200, await pending.text());
+        const closed = returned.page.getByRole('dialog', {
+          name: 'Pending Approval Issues',
+          exact: true,
+        });
+        await closed.waitFor();
+        assert.equal(
+          await closed
+            .locator(`tr[data-row-key="${YEAR}/${ISSUE_BOOK}/${issue.voucherNo}"]`)
+            .count(),
+          0,
+        );
+        await closed.getByRole('button', { name: 'Close', exact: true }).click();
+        assert.equal(await saved.inputValue(), issue.voucherNo);
+        assert.equal(await label(returned.page, 'TagNo line 1').inputValue(), issue.tag);
         return {
-          observation: 'no open lines: the pending-issue list opened and nothing was loaded',
+          observation:
+            'no open lines (nothing chosen, or the issue already returned): the pending-issue list opened and nothing was loaded',
           expected: 'the picker, zero loaded rows',
-          database: {},
+          database: { rows: await approvalRows(ctx, RETURN_BOOK, returned.voucherNo) },
         };
       },
     ),
