@@ -929,11 +929,11 @@ const threeRows = (): Line[] => [
     const vch = await create(threeRows());
     const r = await asAdmin('GET', `/contra/${vch}/print?coBook=${BOOK}&format=html`);
     expect(r.statusCode, r.body).toBe(200);
+    // B135: ContraBill prints a record per CONTRA_DATA row and no total row (report-specs/ContraBill.spec.json).
     for (const text of [
       'BANK A/C',
       'CASH ON HAND',
       'BANK B/C',
-      '3,000.50',
       '1,000.25',
       '2,000.25',
       'DEPOSIT',

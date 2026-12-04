@@ -56,8 +56,6 @@ const EXCEPTIONS: Partial<Record<(typeof TABLES)[number], string>> = {
     'G82 rows are retained: adding installer TDS code 25 at 0.1% conflicts with TCS code 20 in the percentage-only tax resolver.',
   WEIGHT_MAST: 'MS_YEAR.cs:1504-1595 never copies WEIGHT_MAST; it has no CO_CODE.',
   MFG_MAST: 'MS_YEAR.cs:1504-1595 never copies MFG_MAST, even though its schema has CO_CODE.',
-  PRINT_MAST:
-    'Crystal Reports print-file defaults are desktop-only; web reports use web renderers.',
   COUNTRY_MAST: 'MS_YEAR.cs:1504-1595 never copies this shared geography table; it has no CO_CODE.',
   COL_MAST: 'Desktop grid-caption overrides are not currently copied into a web company.',
   YEAR_MAST:
@@ -305,6 +303,8 @@ const COPIED_COLUMNS: Partial<Record<(typeof TABLES)[number], string[]>> = {
     'UNICODE_NAME',
     'TAG_IDTL_COL',
   ],
+  // MS_YEAR.cs:1586 (B216): all five columns of company 01's nine rows.
+  PRINT_MAST: ['CO_CODE', 'PRINT_TYPE', 'PRINT_FILE', 'BOOK_TYPE', 'PRINT_SET_A'],
   PRODUCT_MAST: ['CO_CODE', 'PR_CODE', 'PR_NAME', 'MAIN_USER'],
   TABLE_MAST: ['CO_CODE', 'LC_CODE', 'TABLE_CODE', 'TABLE_NAME'],
 };

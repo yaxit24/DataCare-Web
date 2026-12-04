@@ -1,6 +1,19 @@
 import { formatDesktopDate } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
-import { docShell, num, gstBillBody, billFooter, type DocMeta } from '../documents/docChrome.js';
+import {
+  docShell,
+  saleBillFooter,
+  num,
+  gstBillBody,
+  type DocMeta,
+} from '../documents/docChrome.js';
+import {
+  saleBalanceMeta,
+  saleSettlementHtml,
+  type SaleBalances,
+} from '../documents/saleSettlement.js';
+import { attachSaleSubItemsTx } from '../documents/saleSubItems.js';
+import { salePartyBalancesTx } from './salePrintChoice.js';
 import {
   documentCompanyTx,
   documentPartyTx,
@@ -22,7 +35,14 @@ export type InvoiceScope = VoucherDocumentScope;
 export async function invoiceData(
   prisma: any,
   scope: InvoiceScope,
-): Promise<{ header: any; lines: any[]; company: any; party: any } | null> {
+  opts: { balances?: boolean } = {},
+): Promise<{
+  header: any;
+  lines: any[];
+  company: any;
+  party: any;
+  balances?: SaleBalances;
+} | null> {
   const s = requireVoucherDocumentScope(scope);
   return withTxBudget(prisma, s.tenantId, 'read', async (tx: any) => {
     const params = voucherKeyParams(s);
@@ -34,16 +54,23 @@ export async function invoiceData(
     const header = h[0];
     // Lines of THIS voucher only, enriched with HSN (ITEM_MAST → GROUP_MAST fallback).
     const lines: any[] = await tx.$queryRawUnsafe(
-      `SELECT d.*, COALESCE(NULLIF(i."HSN_CODE",''), g."HSN_CODE") AS "HSN_CODE"
+      `SELECT d.*, COALESCE(NULLIF(i."HSN_CODE",''), g."HSN_CODE") AS "HSN_CODE", i."IT_NAME"
          FROM "SL_DETL" d
          LEFT JOIN "ITEM_MAST" i ON i.tenant_id=d.tenant_id AND i."CO_CODE"=d."CO_CODE" AND i."IT_CODE"=d."IT_CODE"
          LEFT JOIN "GROUP_MAST" g ON g.tenant_id=i.tenant_id AND g."CO_CODE"=i."CO_CODE" AND g."GR_CODE"=i."GR_CODE"
         WHERE ${voucherKeyWhere('d')} ORDER BY d."SR_NO"`,
       ...params,
     );
+    // SalesBillA4Gst Section5: the line's SL_IDTL rows print under it.
+    await attachSaleSubItemsTx(tx, params, lines);
     const company = await documentCompanyTx(tx, s);
     const party = await documentPartyTx(tx, s, header.AC_CODE);
-    return { header, lines, company, party };
+    // G106: OpAmt / ClAmt of the party at the voucher time (TR_SALE.cs:16259-16261, :16503-16507; TR_SALE_HM.cs:11888-11891).
+    const at = header.VCH_TIME instanceof Date ? header.VCH_TIME : new Date(header.VCH_DATE);
+    const balances = opts.balances
+      ? await salePartyBalancesTx(tx, s as any, String(header.AC_CODE), at)
+      : undefined;
+    return { header, lines, company, party, balances };
   });
 }
 
@@ -53,6 +80,13 @@ export interface InvoiceCtx {
   copy?: string;
   fallbackName?: string;
   title?: string;
+  /** G106: the party's opening and closing balance (`OpAmt` / `ClAmt`). */
+  balances?: SaleBalances;
+  /**
+   * The sale bill itself (SalesBillA4Gst footer: Bill Outstanding and "Ref By :" always). A quotation, a credit note
+   * or an e-bill built on the same body leaves it out and lists only the tenders it carries.
+   */
+  a4gstFooter?: boolean;
 }
 
 export function invoiceHtml(header: any, lines: any[], ctx: InvoiceCtx = {}): string {
@@ -66,6 +100,8 @@ export function invoiceHtml(header: any, lines: any[], ctx: InvoiceCtx = {}): st
   ];
   if (num(h.CR_DAYS) > 0) meta.push({ k: 'Credit Days', v: String(num(h.CR_DAYS)) });
   if (h.EMP_CODE) meta.push({ k: 'Salesman', v: String(h.EMP_CODE) });
+  // G106: SalesBillA4Gst's page header holds the party's opening and closing balance (not for 00045).
+  meta.push(...saleBalanceMeta(h, ctx.balances));
 
   return docShell({
     title: ctx.title ?? 'Tax Invoice',
@@ -86,11 +122,10 @@ export function invoiceHtml(header: any, lines: any[], ctx: InvoiceCtx = {}): st
       state: p.AC_STATE,
     },
     meta,
-    body: gstBillBody(h, lines),
-    footer: billFooter(
-      ctx.company,
-      ctx.fallbackName,
-      'Certified that the particulars given above are true and correct. Goods once sold will not be taken back or exchanged. Subject to local jurisdiction. E.&O.E.',
-    ),
+    body:
+      gstBillBody(h, lines, { sale: true }) +
+      saleSettlementHtml(h, { a4gst: ctx.a4gstFooter === true }),
+    // B132: the SalesBillA4Gst page footer.
+    footer: saleBillFooter(ctx.company, ctx.fallbackName),
   });
 }

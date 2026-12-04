@@ -444,21 +444,19 @@ type Cookie = string;
   describe('Label sheet per file', () => {
     beforeEach(() => files(FILES.map((f) => ['TAG', f, f === 'BarPrint10' ? 'Y' : 'N'])));
 
-    it('every file shows the karigar, shop, purity group, item, tag and the desktop weight lines, and no HUID line', async () => {
+    it('every file places its own fields and the desktop weight lines, no item code and no HUID line', async () => {
       for (const file of FILES) {
         const { html, labels } = await sheet(file);
         expect(labels, file).toHaveLength(2);
-        for (const text of [
-          'G.10.500',
-          'N.10.000',
-          'MRP: 55000',
-          'KARI1',
-          'E2E SHOP',
-          '>E1<',
-          'TPG1',
-          'TP0001',
-        ])
-          expect(labelOf(labels, 'TP0001') || labels[0], `${file} ${text}`).toContain(text);
+        const label = labelOf(labels, 'TP0001') || labels[0];
+        // G29: BarPrint13's Detail section places no labour, karigar or shop object; the item code object
+        // (Field3) is 0 twips wide in all four files (extraction_output/rpt_xml/<file>.xml).
+        const placed =
+          file === 'BarPrint13'
+            ? ['G.10.500', 'N.10.000', '>E1<', 'TP0001']
+            : ['G.10.500', 'N.10.000', 'MRP: 55000', 'KARI1', 'E2E SHOP', '>E1<', 'TP0001'];
+        for (const text of placed) expect(label, `${file} ${text}`).toContain(text);
+        expect(label, `${file} item code`).not.toContain('TPG1');
         expect(html, file).not.toContain('HUID');
         expect(html, file).not.toContain('HJOURNEY');
       }

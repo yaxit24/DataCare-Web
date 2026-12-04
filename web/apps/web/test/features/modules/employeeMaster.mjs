@@ -1,3 +1,4 @@
+import { masterPrintDocumentCase } from './masterPrintDocument.mjs';
 import assert from 'node:assert/strict';
 import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { fiscalYearStart } from '../fixtures/businessClock.mjs';
@@ -249,6 +250,15 @@ export const employeeMaster = {
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: { companySettings: 'catalogue defaults; no setting is changed' },
   cases: [
+    masterPrintDocumentCase({
+      C,
+      openScreen,
+      button,
+      sheet: 'employee-print',
+      path: API,
+      report: 'EmpMast',
+      title: 'Employee Master',
+    }),
     blankEnterHelpCase(C, {
       source: 'MS_EMP.cs:1631',
       boxes: [['/masters/employees', 'Account Code', 'label']],

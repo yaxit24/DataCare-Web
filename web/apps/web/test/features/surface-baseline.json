@@ -31,6 +31,11 @@
       "key": "/settings | empty-form-accepted | submit-empty-form | Save Old Gold Books | ",
       "mode": "probe",
       "source": "Owner decision 2B option A (docs/handbook/web/desktop-adaptations.md): a blank Gold / Silver URD Purchase book means automatic (setting, then 043/044, then the book named Gold/Silver URD), so saving both blank clears the override and is accepted; the desktop has no such setting (TR_SALE.cs:18756-18842 hardcodes 043/044)"
+    },
+    {
+      "key": "/txn/tag-print | no-feedback | submit-empty-form | Save | ",
+      "mode": "probe",
+      "source": "unified/src/csharp/DataCareNext/UT_TAG_PRINT.cs:5073-5078 \u2014 BtnSave_Click returns at once when Hm Id Update is not ticked, so Save on the untouched form shows nothing and makes no request; the web does the same (U232)"
     }
   ]
 }

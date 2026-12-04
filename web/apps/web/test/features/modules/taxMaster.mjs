@@ -1,3 +1,4 @@
+import { masterPrintDocumentCase } from './masterPrintDocument.mjs';
 import assert from 'node:assert/strict';
 import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
@@ -286,6 +287,15 @@ export const taxMaster = {
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: { companySettings: 'catalogue defaults; no setting is changed' },
   cases: [
+    masterPrintDocumentCase({
+      C,
+      openScreen,
+      button,
+      sheet: 'tax-print',
+      path: API,
+      report: 'TaxMast',
+      title: 'Tax Master',
+    }),
     blankEnterHelpCase(C, {
       source: 'MS_TAX.cs:2026',
       boxes: [['/masters/taxes', 'Ac Code', 'label']],

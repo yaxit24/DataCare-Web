@@ -30,7 +30,7 @@ export type ContraVoucherScope = VoucherDocumentScope;
 export async function contraVoucherData(
   prisma: any,
   scope: ContraVoucherScope,
-): Promise<{ rows: any[]; company: any } | null> {
+): Promise<{ rows: any[]; company: any; bookName: string } | null> {
   const s = requireVoucherDocumentScope(scope);
   return withTxBudget(prisma, s.tenantId, 'read', async (tx: any) => {
     const params = voucherKeyParams(s);
@@ -51,7 +51,16 @@ export async function contraVoucherData(
     );
     if (!rows.length) return null;
     const company = await documentCompanyTx(tx, s);
-    return { rows, company };
+    // `{@RptTitle}` = BOOK_DATA.BOOK_NAME (ContraBill.spec.json).
+    const [book]: any[] = await tx.$queryRawUnsafe(
+      `SELECT coalesce("BOOK_NAME",'') AS name FROM "BOOK_DATA"
+        WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_BOOK"=$4 ORDER BY row_id LIMIT 1`,
+      s.tenantId,
+      s.coCode,
+      s.lcCode,
+      s.coBook,
+    );
+    return { rows, company, bookName: String(book?.name ?? '').trim() };
   });
 }
 
@@ -59,53 +68,60 @@ export interface ContraVoucherCtx {
   company?: any;
   copy?: string;
   fallbackName?: string;
+  /** BOOK_DATA.BOOK_NAME, the report title. */
+  bookName?: string;
 }
 
+/**
+ * B135 (WP-P1): ContraBill (TR_CONTRA.cs:2996-3026, :3061-3069; web/apps/api/report-specs/ContraBill.spec.json). The
+ * title is `{@RptTitle}` = BOOK_DATA.BOOK_NAME, the copy `{@InVoiceTipe}` 'ORIGINAL', Vch Date and Vch No in the
+ * header; the column heads Party Name, Cr Amount, Dr Amount; one detail record per CONTRA_DATA row (AC_MAST.AC_NAME,
+ * CR_AMT, DR_AMT) with its IT_DESC as a second band under it; no serial, total, amount in words or declaration; the
+ * page footer `{@for}`, 'Party signature.' and 'signature.'. A contra saved by the earlier one-row web writer (Dr
+ * AC_CODE, Cr LD_CODE) prints its two accounts, from `gridOfRows`.
+ */
 export function contraVoucherHtml(rows: any[], ctx: ContraVoucherCtx = {}): string {
   const h = rows[0] ?? {};
-  const names = new Map<string, string>();
-  for (const r of rows) {
-    const code = String(r.AC_CODE ?? '').trim();
-    if (code && !names.has(code)) names.set(code, String(r.RESOLVED_NAME ?? r.AC_NAME ?? code));
-  }
-  const acName = (code: string) => esc(names.get(code) ?? code);
-  // The desktop prints the whole voucher (TR_CONTRA.cs:3026): the main account (row 1) and every grid row with its own
-  // Dr or Cr, then the totals. A voucher saved before the grid existed is a single two-account row (gridOfRows).
-  const legs = gridOfRows(rows);
-  const total = (side: 'DR' | 'CR') =>
-    legs.filter((l) => l.crdr === side).reduce((sum, l) => sum + l.amount, 0);
-  const amount = total('DR');
-  const vchDate = formatDesktopDate(h.VCH_DATE); // N56 (D19): dd/MM/yyyy, always with the year
-  const lineRows = legs
+  const legacy = rows.length === 1 && String(h.LD_CODE ?? '').trim() !== '';
+  const records = legacy
+    ? gridOfRows(rows).map((l) => ({
+        name: l.acName ?? l.acCode,
+        cr: l.crdr === 'CR' ? l.amount : 0,
+        dr: l.crdr === 'DR' ? l.amount : 0,
+        desc: l.itDesc ?? '',
+      }))
+    : rows.map((r) => ({
+        name: String(r.RESOLVED_NAME ?? r.AC_NAME ?? r.AC_CODE ?? ''),
+        cr: num(r.CR_AMT),
+        dr: num(r.DR_AMT),
+        desc: String(r.IT_DESC ?? '').trim(),
+      }));
+  const lineRows = records
     .map(
-      (l, i) =>
-        `<tr><td class="c">${i + 1}</td><td>${acName(l.acCode)}</td><td>${esc(l.itDesc ?? '')}</td>` +
-        `<td class="r">${l.crdr === 'DR' ? money(l.amount) : ''}</td><td class="r">${l.crdr === 'CR' ? money(l.amount) : ''}</td></tr>`,
+      (r) =>
+        `<tr><td>${esc(r.name)}</td><td class="r">${money(r.cr)}</td><td class="r">${money(r.dr)}</td></tr>` +
+        (r.desc
+          ? `<tr><td colspan="3" style="padding-left:28px;color:#595959;font-size:9.5px">${esc(r.desc)}</td></tr>`
+          : ''),
     )
     .join('');
-  const body =
-    `<table class="items"><thead><tr><th>Sr</th><th style="width:36%">Account</th><th>Description</th><th class="r">Dr</th><th class="r">Cr</th></tr></thead>` +
-    `<tbody>${lineRows}</tbody>` +
-    `<tfoot><tr><td class="c" colspan="3">Total</td><td class="r">${money(total('DR'))}</td><td class="r">${money(total('CR'))}</td></tr></tfoot></table>` +
-    `<div class="words"><b>Amount in words:</b> ${esc(rupeesInWords(amount))} only.</div>`;
-
   const meta: DocMeta[] = [
-    { k: 'Voucher No', v: String(h.BILL_NO ?? h.VCH_NO ?? '') },
-    { k: 'Date', v: vchDate },
-    { k: 'Book / Vch', v: `${h.CO_BOOK ?? ''} / ${h.VCH_NO ?? ''}` },
+    { k: 'Vch Date', v: formatDesktopDate(h.VCH_DATE) },
+    { k: 'Vch No', v: String(h.VCH_NO ?? '') },
   ];
+  const body =
+    `<style>@page{@top-right{content:counter(page);font-size:9px}}</style>` +
+    `<table class="items"><thead><tr><th style="width:56%">Party Name</th>` +
+    `<th class="r">Cr Amount</th><th class="r">Dr Amount</th></tr></thead>` +
+    `<tbody>${lineRows}</tbody></table>`;
   return docShell({
-    title: 'Contra Voucher',
-    copy: ctx.copy,
+    title: ctx.bookName || 'Contra',
+    copy: ctx.copy ?? 'ORIGINAL',
     company: ctx.company,
     fallbackName: ctx.fallbackName,
     meta,
     body,
-    footer: billFooter(
-      ctx.company,
-      ctx.fallbackName,
-      'Contra entry — funds transferred between the accounts above. E.&O.E.',
-    ),
+    footer: fineJvFooter(ctx.company, ctx.fallbackName),
   });
 }
 

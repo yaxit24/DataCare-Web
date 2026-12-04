@@ -25,6 +25,7 @@ const authority: Record<string, number> = {
   EMP_MAST: 1576,
   GROUP_MAST: 1578,
   ITEM_MAST: 1580,
+  PRINT_MAST: 1586,
   PRODUCT_MAST: 1588,
   TABLE_MAST: 1590,
 };
@@ -102,7 +103,8 @@ describe('installer provisioning data against desktop new-company SQL', () => {
       'isolated-unit-tenant',
       '73',
     );
-    expect(checks).toHaveLength(45);
+    // One check per template row: 45 before B216 added the nine PRINT_MAST rows (MS_YEAR.cs:1586).
+    expect(checks).toHaveLength(54);
   });
 });
 
