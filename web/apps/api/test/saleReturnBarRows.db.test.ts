@@ -8,6 +8,10 @@ import {
   type SaleReturnInput,
 } from '../src/modules/sales/salesReturn.js';
 import { tagAvailable } from '../src/modules/stock/stock.js';
+import {
+  getSavedSaleReturnIncoming,
+  SAVED_RETURN_FORM_EDIT_REASON,
+} from '../src/modules/sales/savedSaleReturn.js';
 import { lookup, lookupAvailableTags } from '../src/modules/masters/lookup.js';
 import type { SaleLineInput } from '../src/modules/sales/sales.js';
 import type { VoucherScope } from '../src/modules/vouchers/numbering.js';
@@ -401,6 +405,57 @@ databaseDescribe(
         reopened.version,
       );
       expect(await state()).toEqual(before);
+    });
+
+    it('a saved return is edited in its form, tags included, as the desktop re-saves it (TR_SALE_RTN.cs:13014-13022)', async () => {
+      const saved = await createSaleReturn(runtime, input({ cashAmt: 25800 }), [TAG, LOOSE]);
+      const vchNo = voucher(saved.vchNo);
+      // The metadata-only Saved workflow never rewrites the voucher's tags, so it hands the voucher to the form.
+      const observed = await getSavedSaleReturnIncoming(
+        runtime,
+        { tenantId: TENANT, coCode: CO, lcCode: LC, coYear: YEAR, coBook: 'SRT' },
+        vchNo,
+      );
+      expect(observed.capabilities).toEqual({
+        canUpdate: false,
+        reason: SAVED_RETURN_FORM_EDIT_REASON,
+      });
+      expect(observed.provenance).toMatchObject({ tagHeaderCount: 1, tagParentCount: 2 });
+      for (const line of observed.lines)
+        expect(line.capabilities.huid).toEqual({
+          allowed: false,
+          reason: SAVED_RETURN_FORM_EDIT_REASON,
+        });
+      // The form edit: a new HUID and remark on the sold tag's line; every row is rewritten with the same ids.
+      const before = await ids('BAR_DETL', vchNo);
+      const reopened: any = await getSaleReturn(runtime, scope('SRT'), vchNo);
+      const lines = reopened.lines.map((line: any, index: number) =>
+        index === 0 ? { ...line, huid: 'HU1234', remark: 'RING RETURNED' } : line,
+      );
+      await editSaleReturn(
+        runtime,
+        { ...input(), ...reopened, scope: scope('SRT'), mainUser: 'editor' },
+        lines,
+        vchNo,
+        reopened.version,
+      );
+      expect(await ids('BAR_DETL', vchNo)).toEqual(before);
+      expect(await ids('SL_DETL_RTN', vchNo)).toEqual(before);
+      expect(await ids('MAIN_STOCK', vchNo)).toEqual(before);
+      expect(
+        await ofVoucher(
+          'SL_DETL_RTN',
+          vchNo,
+          `"TAG_NO" tag,coalesce("HM_ID",'') huid,"ITM_REMARK" remark`,
+        ),
+      ).toEqual([
+        { tag: 'ORG00001', huid: 'HU1234', remark: 'RING RETURNED' },
+        { tag: 'N', huid: '', remark: 'GOLD ORNAMETNS' },
+      ]);
+      expect(await ofVoucher('BAR_DETL', vchNo, `"TAG_NO" tag,coalesce("HM_ID",'') huid`)).toEqual([
+        { tag: 'ORG00001', huid: 'HU1234' },
+        { tag: 'N', huid: '' },
+      ]);
     });
 
     it('the returned piece sold again under its new id refuses the edit and the delete of the return', async () => {

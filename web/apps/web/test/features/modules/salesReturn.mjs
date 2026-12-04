@@ -1446,9 +1446,14 @@ export const salesReturn = {
           .waitFor();
         const panel = await page.locator('main.content').innerText();
         assert.match(panel, new RegExp(ITEMS.gold.code));
+        // Every web return has its tag rows (B214), which this metadata panel never rewrites: it sends the edit to the
+        // form, which re-saves the whole voucher as the desktop does (TR_SALE_RTN.cs:13014-13022).
+        const reason =
+          'Open this return in the Sales Return form to edit it: its tags and items given are re-saved with the voucher, as on the desktop.';
+        assert.ok(panel.includes(reason), `the panel names the form edit: ${panel.slice(0, 400)}`);
         return {
-          observation: `saved return ${vchNo} reopened with ${ITEMS.gold.code}`,
-          expected: 'reopens with its lines',
+          observation: `saved return ${vchNo} reopened with ${ITEMS.gold.code}; the panel says "${reason}"`,
+          expected: 'reopens with its lines and sends the edit to the form',
         };
       },
     ),
