@@ -5,7 +5,7 @@ import { LookupPicker } from './LookupPicker';
 /**
  * U210: a Sales settlement amount (Card, Cheque) with its account beside it, as the desktop totals grid rows 6 and 7
  * (TR_SALE.cs:18618-18650). Enter on a non-zero amount moves to the account, whose help lists the row's account groups
- * (`GET /sales/settlement-accounts`); a pick fills the code and shows the name. The save refuses a non-zero amount
+ * (`GET /sales/settlement-accounts?form=sale`); a pick fills the code and shows the name. The save refuses a non-zero amount
  * with no account (:15034-15042).
  */
 export function SaleSettlementAmount({
@@ -47,7 +47,7 @@ export function SaleSettlementAmount({
         <label>{accountLabel}</label>
         <LookupPicker
           entity="accounts"
-          searchPath={`/sales/settlement-accounts?kind=${kind}`}
+          searchPath={`/sales/settlement-accounts?form=sale&kind=${kind === 'cheque' ? 'bank' : 'card'}`}
           ariaLabel={accountLabel}
           value={account}
           onChange={(code) => {

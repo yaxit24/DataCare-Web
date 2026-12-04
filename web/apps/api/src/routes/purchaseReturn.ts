@@ -12,6 +12,7 @@ import {
 import { purchaseBillData, purchaseBillHtml } from '../modules/purchase/purchaseBill.js';
 import { resolvePrintScope, sendVoucherDocument } from '../modules/documents/voucherPrint.js';
 import { requiredVersion } from '../modules/vouchers/version.js';
+import { purchaseEntryHelps } from '../modules/purchase/purchaseBookRules.js';
 
 /**
  * Purchase Return (TR_KR_ISU, PURC RETURN mode): create, read, update, delete and print. Moved out of routes/txn.ts
@@ -64,6 +65,12 @@ export function registerPurchaseReturnRoutes(
         requiredVersion(b.expectedVersion),
       ),
     );
+  });
+  // The entry helps of a new voucher, read once: the proposed employee (G05, MsEmpAsUser, TR_KR_ISU.cs:4580-4584), the tax
+  // row's help by code (B113, TR_KR_ISU.cs:6396) and the narration box's F1 list (U14, TR_KR_ISU.cs:6043).
+  app.get('/purchase-returns/entry-helps', auth as any, async (req, reply) => {
+    if (!guard(req, reply, 'view')) return;
+    return run(reply, 200, () => purchaseEntryHelps(prisma, scopeOf(req), mainUserOf(req)));
   });
   app.get('/purchase-returns/:vchNo', auth as any, async (req, reply) => {
     if (!guard(req, reply, 'view')) return;

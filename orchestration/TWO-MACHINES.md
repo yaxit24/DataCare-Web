@@ -91,23 +91,29 @@ on port 4001. Testers prefix their masters with their lane id (`K1 …`) so they
 
 ## Mac status board
 
-Updated by the Mac QA lead whenever its work changes; last update 2 December 2026, 00:45 IST. **Windows does not start
-anything listed here.** The Mac runs at most 4 Kiro sessions at a time (scheduler), reviews every Windows PR (spec
-review posted as a PR comment) and re-tests merged work as an operator.
+Updated by the Mac QA lead whenever its work changes; last update 2 December 2026, 16:40 IST. **Windows does not start
+anything listed here.** The Mac runs up to 6 Kiro sessions. Each Mac PR gets a spec review and a standards review,
+then a fix round, and merges when it's green. New rows are claimed on issue #395 before they are queued.
 
-| Package / task | State on the Mac | PR | Next step |
+**Merged today (Mac):** #370 WP-C1F, #376 WP-X2F, #377 WP-V1F, #378 WP-R1, #379 WP-C3, #382 WP-R3, #390 (after-midnight
+dates, B209), #391 WP-V2G, #397 WP-T4F, #400 WP-X3F.
+
+| Package | Rows | State | PR |
 |---|---|---|---|
-| **CI red 00:00-05:30 IST** (tag-stock lifecycle/reverse, purchase-report register net fail after midnight IST; suspected UTC vs business-clock date) | Kiro (Opus) reproducing and fixing the root cause | coming | merge first; see *Blockers* |
-| voucher-shell Fine Jv case (main red after #365 + #369) | fixed in the test | #385 | merge when the midnight fix is in |
-| WP-C1F new-year stock and P&L, Lock Date box, Year Create defaults | review fixes running | #370 | merge when green |
-| WP-X2F help on every lookup, blank Enter in mandatory pickers | review fixes running; Win(2) B203, U200, U201 next round | #376 | merge when green |
-| WP-V1F Cash/Bank follow-ups | review fixes running; Win(2) B204, U202-U204, U211, U213-U215, U218 next round | #377 | merge when green |
-| WP-R1 Ledger, Stock, Tag Stock reports | reviewed, fix queued | #378 | fix round |
-| WP-C3 Data Backup restore | reviewed, fix queued | #379 | fix round |
-| WP-R3 Cash Bank report, GST prints | reviews queued | #382 | review, fix |
-| WP-T4F (B129, Win(2) U221), WP-M1G (K5 B137-B139, U130-U134; Win(2) B200-B202, U205-U208) | claimed | #381 | start after #381 merges |
-| WP-V2G Contra/Fine Jv Win(2) follow-ups (U212, U214, U216, U217) | queued | — | start |
-| Operator QA, re-tests of merged packages | between the above | — | after each merge |
+| WP-M1G masters K5 + Win(2) | B137-B139, U130-U134, B200-B202, U205-U208 | review fixes done, merging when green | #401 |
+| WP-X2F round 2 (lookups) | B203, U200, U201 | review fixes | #404 |
+| WP-D3F Data Refresh Stock check, Old Field | G109 | review fixes | #405 |
+| WP-T2G Sales Return follow-ups | B211, B43, B214 (committed), G202 (in progress) | building | soon |
+| WP-V1F round 2 (Cash/Bank, Win(2)) | B204, U202-U204, U211, U213, U214 (Cash/Bank part), U215, U218 | building | soon |
+| WP-C1G Lite Estimate and Credit Note books | G201 | building | soon |
+| WP-M2G Item Opening grid, Tag Opening Enter order | U223, U227 | building | soon |
+| WP-S1 merged-package leftovers (shared/UI) | U02, U04, U08, U100, G05, B140-B143, B31, G101, G41-G43 (**not G07**: Windows WP-T3B) | building (B140, B143, B31, G101, U100 committed) | soon |
+| WP-S2 merged-package leftovers (reports/data) | U07, G51, G52, G55, G110-G112, G45, G49 (**not B44, G59**: Windows D2 round 2) | building | soon |
+| WP-R1G report follow-ups (Win(2) batch 5) | U234, U235, G203, G204 | queued; waiting for Windows' OK on #395 | — |
+
+**Split with Windows (Windows' fbb4a210 and docs/windows-split-t3b-t2f crossed with Mac work; see #395):** WP-T2F
+duplicates the Mac's WP-T2G, so please drop it. B143 and U227 are the Mac's (done / in progress). U228-U231, U233 and
+U236 are Windows' (WP-M2F / WP-R2F); the Mac dropped its WP-M2H. G07 belongs to Windows WP-T3B.
 
 ## Blockers and help wanted
 
@@ -121,7 +127,7 @@ help. The owner of the line removes it when solved.
 
 ## Windows status board
 
-Updated by the Windows main agent whenever its work changes; last update 2 December 2026, 13:25 IST. **The Mac does
+Updated by the Windows main agent whenever its work changes; last update 3 December 2026, 11:55 IST. **The Mac does
 not start anything listed here**: each package has a running Kiro session, local work, or an open PR. Anything not
 listed, and every package marked **(Mac)** in the wave table, is free for the Mac.
 
@@ -130,16 +136,24 @@ listed, and every package marked **(Mac)** in the wave table, is free for the Ma
 | WP-D1 Data Refresh Account (purchase, sales, returns) | **merged** 2 Dec 09:04 (d24d7d37). G45 return checks stay open (they compare against the web writer until WP-T1/WP-T2 align the return writers) | #373 | done |
 | WP-T2 Sales Return | **merged** 2 Dec (977cf017) | #355 | done |
 | WP-M2 Tag Opening, Only Tag Entry, Tag Cancel, Stock Adjust | **merged** 2 Dec (e55f7acf) | #359 | done |
-| WP-T1 Purchase, Purchase Rtn | Mac review answered (B130, U31, U102 Purchase half done); held for B06 (blank-tag numbering must follow NewTagNo, TR_PURC.cs:11177) and B42 (Purc_Rtn_Ledr layout) | #362 | re-review |
-| WP-T3 Sales, Sales Order | review fixes and Mac review in progress; also U209, U210, U102 (Sales half) | #372 | re-review |
-| WP-V3 Approval Isu, Approval Rtn | follow-ups and Mac items in progress | #371 | merge when green |
+| WP-T1 Purchase, Purchase Rtn | review passed, CI green; main merged in on 3 Dec (route count 889, stock-refresh expectation TBL_CODE + ITM_DISC); merging when CI is green. B42 deferred (row unticked) | #362 | merge |
+| WP-T3 Sales, Sales Order | **paused.** 40 more commits pushed on 3 Dec; review fixes, Mac review and U209/U210/U102 partly done; conflicts with main | #372 | resume: merge main, finish, re-review |
+| WP-V3 Approval Isu, Approval Rtn | **paused** mid-fix of the Mac re-review of 2 Dec 04:29Z (Isu No read-only, saved source kept, Return image case). Uncommitted edit saved on `wip/wp-v3-20261203`; CI had 2 failures | #371 | resume and finish |
 | WP-R2 RP_ALL reports | **merged** 2 Dec 13:19 (4e1394d2). G61 (HuId print) and the Purchase Print PDF stay open | #374 | done |
-| WP-T5 Hallmark Sale | Mac review round queued | #375 | re-review |
-| WP-D2 Data Refresh Account (order cancel, sales order, wholesale, ...) | **merged** 2 Dec (ed758309). Second round in progress on a new branch: B44 (Wh Sales Rtn writer posts the party on the wrong side) and the G59 real-year replay | #392; next PR pending | open PR |
-| WP-P1 Print content parity | in progress, branch pushed; B132-B136 included | PR pending | open PR |
+| WP-T5 Hallmark Sale | **merged** 2 Dec 18:28 (df51f5a9) | #375 | done |
+| WP-D2 Data Refresh Account (order cancel, sales order, wholesale, ...) | first round **merged** (#392). Second round (B44 Wh Sales Rtn writer, G59 replay) **paused**: commits on `agent/wp-d2b-wh-sales-rtn-writer-and-replay`, uncommitted work on `wip/wp-d2-20261203` | none yet | resume, open PR |
+| WP-P1 Print content parity | PR opened; not yet reviewed; B216 and U232 (Tag Print, from #406) still to add; conflicts with main | #415 | review, add B216/U232 |
+| WP-T3B Sales Order (B210, B212, U222, G06, G07, G18) | **paused** early; uncommitted work on `wip/wp-t3b-20261203` | none yet | resume |
+| WP-T2F Sales Return follow-up (B211, B214, G202) | **paused** early; uncommitted work on `wip/wp-t2f-20261203` | none yet | resume |
+| WP-M2F Tag Cancel / Stock Adjust follow-up (B143, U227-U231, U233) | **paused** early (Claude agent); uncommitted work on `wip/wp-m2f-20261203` | none yet | resume |
+| WP-R2F RP_ALL follow-up (U236, G61 HuId print) | **paused** early (Claude agent); uncommitted work on `wip/wp-r2f-20261203` | none yet | resume |
+| WP-T1F Purchase follow-up (B205, B207, U219, U220, G200 + T1 rows left after #362) | not started; brief ready; starts after #362 merges | none yet | start |
+| WP-V3F Approval follow-up (B215, U224-U226) | not started; brief ready; starts after #371 merges | none yet | start |
 | WP-P2 WhatsApp share | not started (after WP-P1) | none yet | start after WP-P1 |
 
-**Paused from 13:05 IST on 2 December:** the Windows Kiro account reached its monthly usage limit. Every session above is stopped where it was and resumes when a new account is added; nothing listed is released to the Mac.
+**Windows paused on 3 December 2026, 11:55 IST** (owner ended the session). Every Windows package above stays claimed by Windows: its work is on its branch or on a `wip/<package>-20261203` snapshot branch (uncommitted edits, not reviewed, never merge those directly). Resume each from its worktree, or check the snapshot out, before continuing. Nothing is released to the Mac unless the owner says so.
+
+**For the Mac:** main's API shard 3/3 is red on `cashBankBankBooks.routes.db.test.ts` (B117 Bank Received/Payment with Charges write sets, WP-V1F), since about 16:10 IST.
 
 On 2 December an automatic Windows Update rebooted the Windows machine at 04:23 IST, and a second incident stopped
 six sessions at about 08:50. All work was in the worktrees and every session has been resumed; expect pushes from

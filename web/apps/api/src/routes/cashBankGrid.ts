@@ -4,22 +4,24 @@ import { editPaymentLines, editReceiptLines } from '../modules/finance/finance.j
 import { renderCheque } from '../modules/finance/chequePrint.js';
 import { chequeVoucherHtml, chequeVoucherSlips } from '../modules/finance/cashBankCheque.js';
 import { cashBankF1List } from '../modules/finance/cashBankList.js';
+import { cashBankEntryState } from '../modules/finance/cashBankEntryState.js';
 import type { VoucherDocumentScope } from '../modules/documents/voucherDocument.js';
 
 /**
  * TR_CASH grid routes (WP-V1): the edit of a whole grid voucher (Save in edit mode rewrites the grid,
- * TR_CASH.cs:2995-3069) and the cheque print (btnChqPrint, :3641-3697).
+ * TR_CASH.cs:2995-3069), the cheque print (btnChqPrint, :3641-3697), and what a blank form opens with: the clock and the
+ * book balance (CLEAR_DATA, :2605-2738; WP-V1F round 2).
  */
 export function registerCashBankGridRoutes(
   app: FastifyInstance,
   h: Pick<
     CrmRouteHelpers,
-    'prisma' | 'auth' | 'guard' | 'scopeOf' | 'run' | 'body' | 'mainUserOf'
+    'prisma' | 'auth' | 'guard' | 'scopeOf' | 'run' | 'body' | 'mainUserOf' | 'dataTypeOf'
   > & {
     documentScope: (req: FastifyRequest, reply: FastifyReply) => VoucherDocumentScope | null;
   },
 ): void {
-  const { prisma, guard, scopeOf, run, body, mainUserOf, documentScope } = h;
+  const { prisma, guard, scopeOf, run, body, mainUserOf, dataTypeOf, documentScope } = h;
   const auth = h.auth as any;
   // The grid of an edit: the same header boxes and lines the create takes (POST .../multi).
   const gridInput = (req: FastifyRequest) => {
@@ -45,6 +47,16 @@ export function registerCashBankGridRoutes(
   };
   app.get('/receipts/list', auth, f1List);
   app.get('/payments/list', auth, f1List);
+  // U202, U204: the Time box and the book balance label CLEAR_DATA fills when the form opens and after every save, Delete
+  // and New (TR_CASH.cs:2605-2738), for the book named by `?coBook=`. A create sends the clock back as `vchTime`.
+  const entryState = async (req: FastifyRequest, reply: FastifyReply) => {
+    if (!guard(req, reply, 'view')) return;
+    return run(reply, 200, () =>
+      cashBankEntryState(prisma, { ...scopeOf(req), dataType: dataTypeOf(req) }),
+    );
+  };
+  app.get('/receipts/entry-state', auth, entryState);
+  app.get('/payments/entry-state', auth, entryState);
   app.put('/receipts/multi/:vchNo', auth, async (req, reply) => {
     if (!guard(req, reply, 'update')) return;
     return run(reply, 200, () =>

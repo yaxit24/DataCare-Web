@@ -5,6 +5,15 @@ import { buildApp } from '../src/app.js';
 import { hashPassword } from '../src/modules/auth/password.js';
 import { seedCompany } from '../src/modules/ops/seedCompany.js';
 import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
+import {
+  auditRow,
+  desktopRow,
+  expectWriteSet,
+  rowsOf,
+  writtenBy,
+  type Row,
+} from './support/masterWriteSet.js';
+import { diffTenant, snapshotTenant } from './support/tenantSnapshot.js';
 
 /**
  * N214 / G227: the Item Group master (desktop MS_GROUP, opened by MDI_FORM.cs:7630-7636) through the real Fastify
@@ -21,8 +30,12 @@ import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
  * - BtnDelete_Click (:1921-1954) refuses a blank code and a group an item uses. The sales help lists group 25 by name
  *   without 00099 and takes a typed group-25 code (:2204-2208); the purchase help, group 30 (:2242-2246); the trade
  *   type help, BAL_GR by name (:2280-2284). BtnPrint_Click needs the print right (:1813-1817).
+ * - B137: Save checks only that both account boxes are not blank (:1849-1853) and writes what they hold to SALE_AC and
+ *   PURC_AC (:1857-1889); the box's Enter help is the only existence check, so a code typed past it (Tab) is stored.
+ * - B200: the columns the form never sets take the desktop's defaults (SQL Server fills them from its default
+ *   constraints): GR_RATE, AVG_*, DAY_*, OP_* and TOT_PCS/PCS_RATE 0, DATA_TRFR 'N' (01_Schema.sql:1652-1677).
  * Web rules on purpose (gap G227): the row is updated in place in one transaction (the desktop's delete and blank
- * insert wipes GR_RATE and the day-close fields), version tokens, unknown accounts and a trade type over 2 refused.
+ * insert would reset GR_RATE and the day-close fields), version tokens and a trade type over 2 refused.
  */
 const enabled = process.env.RUN_DB_INTEGRITY_TESTS === '1';
 const tenantId = 'group-master-db';
@@ -235,8 +248,8 @@ type GroupRow = {
           hsn: '7113',
           display: 'Y',
           main: ADMIN,
-          rate: null,
-          avg: null,
+          rate: 0,
+          avg: 0,
         },
       ]);
       const silver = await request(adminCookie, 'POST', '/masters/group-master', {
@@ -351,8 +364,12 @@ type GroupRow = {
           "This Group Name already Exist in  'SLV'  Group Code... Please Change Group Name...",
         ],
         [
-          { code: 'NEW', name: 'NEW GROUP', saleAc: 'ZZZ' },
-          'sales account ZZZ is not in the account master',
+          { code: 'NEW', name: 'NEW GROUP', saleAc: 'ABCDEFGHIJK' },
+          'sales account must be at most 10 characters',
+        ],
+        [
+          { code: 'NEW', name: 'NEW GROUP', purcAc: 'ABCDEFGHIJK' },
+          'purchase account must be at most 10 characters',
         ],
         [
           { code: 'NEW', name: 'NEW GROUP', tradeType: 'GOLD' },
@@ -371,6 +388,82 @@ type GroupRow = {
       }
       expect(await allGroups()).toEqual(before);
       expect(await itemRows()).toEqual(items);
+    });
+
+    it('stores the sales and purchase account boxes as typed: Save has no account-existence check (B137)', async () => {
+      // MS_GROUP.BtnSave_Click only asks that both boxes are not blank (:1849-1853) and writes them to SALE_AC and
+      // PURC_AC (:1857-1889). The account helps on Enter are the only lookup, and a code typed past them with Tab is kept.
+      const before = await allGroups();
+      try {
+        let response = await request(
+          adminCookie,
+          'POST',
+          '/masters/group-master',
+          gold({ code: 'GNA', name: 'NO SUCH ACCOUNTS', saleAc: 'k5bad', purcAc: 'nopurc' }),
+        );
+        expect(response.statusCode, response.body).toBe(201);
+        expect(response.json()).toEqual({ code: 'GNA', items: 0 });
+        expect((await groupRows('GNA'))[0]).toMatchObject({ sale: 'K5BAD', purcac: 'NOPURC' });
+        // An opened group takes a changed account the same way.
+        response = await request(adminCookie, 'PUT', '/masters/group-master/GNA', {
+          ...gold({ code: 'GNA', name: 'NO SUCH ACCOUNTS', saleAc: 'zzz', purcAc: '00030' }),
+          expectedVersion: await versionOf('GNA'),
+        });
+        expect(response.statusCode, response.body).toBe(200);
+        expect((await groupRows('GNA'))[0]).toMatchObject({ sale: 'ZZZ', purcac: '00030' });
+        // A blank box is still the refusal the desktop makes, first.
+        response = await request(
+          adminCookie,
+          'POST',
+          '/masters/group-master',
+          gold({ code: 'GNB', name: 'BLANK ACCOUNT', saleAc: 'K5BAD', purcAc: '' }),
+        );
+        expect(response.statusCode).toBe(400);
+        expect(response.json().message).toBe('Please Select Sales and Purchase Account And Try');
+      } finally {
+        await exec(`DELETE FROM "GROUP_MAST" WHERE tenant_id=$1 AND "GR_CODE"='GNA'`, tenantId);
+      }
+      expect(await allGroups()).toEqual(before);
+    });
+
+    it("gives a new group the desktop's defaults for the columns the form never sets (B200)", async () => {
+      // SQL Server fills what the DataRow leaves out from the table's default constraints; the web table must too, so a
+      // saved group differs from the desktop's row in MAIN_USER and the code only.
+      try {
+        const response = await request(
+          adminCookie,
+          'POST',
+          '/masters/group-master',
+          gold({ code: 'GDF', name: 'DEFAULT COLUMNS' }),
+        );
+        expect(response.statusCode, response.body).toBe(201);
+        const [row] = await query<Array<Record<string, unknown>>>(
+          `SELECT "GR_RATE"::float rate,"AVG_TOUCH"::float avg_touch,"AVG_FINE"::float avg_fine,"AVG_NWT"::float avg_nwt,
+                  "AVG_RATE"::float avg_rate,"DAY_OP_PCS"::float op_pcs,"DAY_OP_WT"::float op_wt,"DAY_CL_PCS"::float cl_pcs,
+                  "DAY_CL_WT"::float cl_wt,"OP_TOUCH"::float op_touch,"OP_FINE"::float op_fine,"TOT_PCS"::float tot_pcs,
+                  "PCS_RATE"::float pcs_rate,"DATA_TRFR" trfr
+             FROM "GROUP_MAST" WHERE tenant_id=$1 AND "GR_CODE"='GDF'`,
+          tenantId,
+        );
+        expect(row).toEqual({
+          rate: 0,
+          avg_touch: 0,
+          avg_fine: 0,
+          avg_nwt: 0,
+          avg_rate: 0,
+          op_pcs: 0,
+          op_wt: 0,
+          cl_pcs: 0,
+          cl_wt: 0,
+          op_touch: 0,
+          op_fine: 0,
+          tot_pcs: 0,
+          pcs_rate: 0,
+          trfr: 'N',
+        });
+      } finally {
+        await exec(`DELETE FROM "GROUP_MAST" WHERE tenant_id=$1 AND "GR_CODE"='GDF'`, tenantId);
+      }
     });
 
     it('saves an opened group only with its current version, and does not bring back a deleted one', async () => {
@@ -594,6 +687,200 @@ type GroupRow = {
         otherTenant,
       );
       expect(other[0]!.n).toBe(1);
+    });
+
+    it('write set: create, reopen, unchanged save, edit with its items, refused delete and delete leave exactly the desktop rows, and a sentinel stays (MS_GROUP.cs:1825-1954)', async () => {
+      // Sentinels with the same code: company 02 of this tenant (inside every snapshot below) and another tenant.
+      await exec(
+        `INSERT INTO "GROUP_MAST"(tenant_id,"CO_CODE","GR_CODE","GR_NAME","SALE_AC","PURC_AC")
+         VALUES ($1,'02','WSG','COMPANY TWO','X','Y'),($2,'01','WSG','OTHER TENANT TWO','X','Y')`,
+        tenantId,
+        otherTenant,
+      );
+      const otherBefore = await snapshotTenant(owner, otherTenant);
+      const baseline = await snapshotTenant(owner, tenantId);
+      const body = gold({
+        code: 'WSG',
+        name: 'WRITE SET GROUP',
+        itemType: 'S',
+        tradeType: 'SL',
+        rateTouch: '92.5',
+        purcTouch: '93',
+        melting: '1.25',
+        west: '0.5',
+        taxPct: '3',
+        saleAc: '00026',
+        purcAc: '00031',
+        hsn: '7114',
+        rateDisplay: false,
+      });
+      // The DataRow of BtnSave_Click (:1862-1885); the real database has no ADD_TOUCH column. Every other column is the
+      // table's default in the real database (project-memory/catalogs/realdb-schema-full.json).
+      const named = {
+        CO_CODE: '01',
+        GR_CODE: 'WSG',
+        GR_NAME: 'WRITE SET GROUP',
+        TRAD_TYPE: 'SL',
+        GR_TYPE: 'S',
+        GR_TOUCH: 92.5,
+        GR_PURC_TOUCH: 93,
+        MELTING_PRC: 1.25,
+        WEST_PRC: 0.5,
+        TAX_PRC: 3,
+        SALE_AC: '00026',
+        PURC_AC: '00031',
+        HSN_CODE: '7114',
+        RATE_DISPLAY: 'N',
+        MAIN_USER: ADMIN,
+      };
+      try {
+        // Create: one GROUP_MAST row, complete, and nothing else (no item of the group exists to update).
+        const created = await writtenBy(owner, tenantId, async () => {
+          const response = await request(adminCookie, 'POST', '/masters/group-master', body);
+          expect(response.statusCode, response.body).toBe(201);
+        });
+        const post = auditRow(ADMIN, 'POST', '/masters/group-master', 201);
+        const put = auditRow(ADMIN, 'PUT', '/masters/group-master/:code', 200);
+        const refusedDelete = auditRow(ADMIN, 'DELETE', '/masters/group-master/:code', 400);
+        const okDelete = auditRow(ADMIN, 'DELETE', '/masters/group-master/:code', 200);
+        expectWriteSet(created, tenantId, {
+          added: { GROUP_MAST: [desktopRow('GROUP_MAST', named)], audit_log: [post] },
+        });
+        const row = created.added.GROUP_MAST![0] as Row;
+
+        // Reopen: every saved field comes back.
+        const reopened = await request(adminCookie, 'GET', '/masters/group-master/WSG');
+        expect(reopened.json()).toEqual({
+          code: 'WSG',
+          name: 'WRITE SET GROUP',
+          itemType: 'S',
+          tradeType: 'SL',
+          rateTouch: 92.5,
+          purcTouch: 93,
+          melting: 1.25,
+          west: 0.5,
+          taxPct: 3,
+          saleAc: '00026',
+          saleAcName: 'SALES SILVER',
+          purcAc: '00031',
+          purcAcName: 'PURCHASE SILVER',
+          hsn: '7114',
+          rateDisplay: false,
+          items: 0,
+          version: expect.stringMatching(VERSION),
+        });
+
+        // Unchanged save: not one row changes but the request's audit row.
+        const unchanged = await writtenBy(owner, tenantId, async () => {
+          const response = await request(adminCookie, 'PUT', '/masters/group-master/WSG', {
+            ...body,
+            expectedVersion: reopened.json().version,
+          });
+          expect(response.statusCode, response.body).toBe(200);
+        });
+        expectWriteSet(unchanged, tenantId, { added: { audit_log: [put] } });
+
+        // Edit: the group's row changes in the four edited columns, and every item of THIS group in this company takes
+        // the trade type, item type and HSN code (:1887); an item of another group or company is not touched.
+        await exec(
+          `INSERT INTO "ITEM_MAST"(tenant_id,"CO_CODE","IT_CODE","IT_NAME","GR_CODE","IT_TYPE","TRAD_TYPE","HSN_CODE")
+           VALUES ($1,'01','WI1','WS ONE','WSG','S','SL','7114'),($1,'01','WI2','WS TWO','WSG','S','SL','7114'),
+                  ($1,'01','WI3','WS OTHER GROUP','SLV','S','SL','7114'),($1,'02','WI4','WS OTHER COMPANY','WSG','S','SL','7114')`,
+          tenantId,
+        );
+        const groupItems = (await rowsOf(owner, tenantId, 'ITEM_MAST')).filter(
+          (item) => item.CO_CODE === '01' && item.GR_CODE === 'WSG',
+        );
+        expect(groupItems.map((item) => item.IT_CODE).sort()).toEqual(['WI1', 'WI2']);
+        const edited = await writtenBy(owner, tenantId, async () => {
+          const response = await request(adminCookie, 'PUT', '/masters/group-master/WSG', {
+            ...body,
+            name: 'WRITE SET RENAMED',
+            itemType: 'G',
+            tradeType: 'GO',
+            hsn: '7113',
+            expectedVersion: await versionOf('WSG'),
+          });
+          expect(response.statusCode, response.body).toBe(200);
+          expect(response.json()).toEqual({ code: 'WSG', items: 2 });
+        });
+        const changes = {
+          GR_NAME: 'WRITE SET RENAMED',
+          GR_TYPE: 'G',
+          TRAD_TYPE: 'GO',
+          HSN_CODE: '7113',
+        };
+        expectWriteSet(edited, tenantId, {
+          removed: { GROUP_MAST: [row], ITEM_MAST: groupItems },
+          added: {
+            audit_log: [put],
+            GROUP_MAST: [{ ...row, ...changes }],
+            ITEM_MAST: groupItems.map((item) => ({
+              ...item,
+              IT_TYPE: 'G',
+              TRAD_TYPE: 'GO',
+              HSN_CODE: '7113',
+            })),
+          },
+        });
+
+        // Delete of a group an item uses is refused and writes nothing; once the items are gone it removes the one row.
+        const refused = await writtenBy(owner, tenantId, async () => {
+          const response = await request(adminCookie, 'DELETE', '/masters/group-master/WSG');
+          expect(response.statusCode).toBe(400);
+          expect(response.json().message).toBe(
+            'You Cant Delete Record This Group Code Use in Item Master....',
+          );
+        });
+        expectWriteSet(refused, tenantId, { added: { audit_log: [refusedDelete] } });
+        await exec(
+          `DELETE FROM "ITEM_MAST" WHERE tenant_id=$1 AND "IT_CODE" IN ('WI1','WI2','WI3','WI4')`,
+          tenantId,
+        );
+        const deleted = await writtenBy(owner, tenantId, async () => {
+          const response = await request(
+            adminCookie,
+            'DELETE',
+            `/masters/group-master/WSG?expectedVersion=${await versionOf('WSG')}`,
+          );
+          expect(response.statusCode, response.body).toBe(200);
+          expect(response.json()).toEqual({ code: 'WSG', deleted: 1 });
+        });
+        expectWriteSet(deleted, tenantId, {
+          removed: { GROUP_MAST: [{ ...row, ...changes }] },
+          added: { audit_log: [okDelete] },
+        });
+
+        // Full reversal: only the five audit rows of the five writes remain; and the other tenant's group of the same
+        // code was never touched.
+        const reversal = diffTenant(baseline, await snapshotTenant(owner, tenantId));
+        expect(reversal.removed).toEqual({});
+        expect(Object.keys(reversal.added)).toEqual(['audit_log']);
+        expect(reversal.added.audit_log).toHaveLength(5);
+        expect(diffTenant(otherBefore, await snapshotTenant(owner, otherTenant))).toEqual({
+          added: {},
+          removed: {},
+        });
+
+        // The comparator fails on a broken writer: the B200 defect (a NULL where the desktop's default is 0).
+        const broken = structuredClone(created);
+        (broken.added.GROUP_MAST![0] as Row).GR_RATE = null;
+        expect(() =>
+          expectWriteSet(broken, tenantId, {
+            added: { GROUP_MAST: [desktopRow('GROUP_MAST', named)], audit_log: [post] },
+          }),
+        ).toThrow(/GR_RATE is null, expected 0/);
+      } finally {
+        await exec(
+          `DELETE FROM "GROUP_MAST" WHERE tenant_id IN ($1,$2) AND "GR_CODE"='WSG'`,
+          tenantId,
+          otherTenant,
+        );
+        await exec(
+          `DELETE FROM "ITEM_MAST" WHERE tenant_id=$1 AND "IT_CODE" IN ('WI1','WI2','WI3','WI4')`,
+          tenantId,
+        );
+      }
     });
   },
 );

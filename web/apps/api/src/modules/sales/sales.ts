@@ -88,6 +88,7 @@ import { tenderThresholdDecision } from '../finance/tender.js';
 import type { LineLeg } from '../posting/lineLegs.js';
 import { clearedSaleLegsTx, restoreSaleClearingTx } from './saleBankClearing.js';
 import { SALE_LEG, buildSaleLedger, saleRoundingBound, saleRoundingResidue } from './saleLedger.js';
+import { saleHallmarkTx } from './saleHallmark.js';
 import { buildSaleFineLedger, salePostingRows } from './salePosting.js';
 
 export { SALE_LEG, buildSaleLedger, buildSaleFineLedger, saleRoundingResidue };
@@ -216,6 +217,7 @@ export interface SaleLineInput {
   hallmarkId2Wt?: number;
   hallmarkId3Wt?: number;
   hallmarkId4Wt?: number;
+  hallmarkCharge?: number; // SL_DETL.HM_AMT, the line's HmAmt cell (TR_SALE_HM.cs:11264)
 }
 
 export interface SaleInput extends SaleResidualInput {
@@ -242,6 +244,7 @@ export interface SaleInput extends SaleResidualInput {
   hallmarkAmount?: number; // HM_AMT — total hallmark charge (0/absent for a normal sale)
   hmChargeAc?: string; // hallmark-income ledger (default 'HMCHRG')
   hmTaxPct?: number; // GST% on the hallmark charge (defaults to the bill taxRatePct)
+  hmTaxCode?: string; // HM_TAX_CODE: the hallmark tax by its code (saleHallmark.ts)
   // Settlement adjustments (desktop totals panel): TCS collected on the bill + Kasar round-off/write-off.
   tcsAmount?: number;
   tcsPct?: number;
@@ -699,7 +702,9 @@ async function writeSaleTx(
   if (input.interState !== taxPolicy.interState) {
     throw new SaleValidationError('interState does not match the persisted customer GST type');
   }
-  if (input.hmTaxPct != null && Number(input.hmTaxPct) !== input.taxRatePct) {
+  // A rate typed without a code is the bill's; 0 is a blank Hm Tax row (TR_SALE_HM.cs:13510-13514).
+  const hmPct = input.hmTaxPct == null ? null : Number(input.hmTaxPct);
+  if (!input.hmTaxCode && hmPct != null && hmPct !== 0 && hmPct !== input.taxRatePct) {
     throw new SaleValidationError(
       'hallmark tax rate does not match the configured sale tax policy',
     );
@@ -818,25 +823,13 @@ async function writeSaleTx(
     ? lineAccounts.map((l, i) => ({ ac: l.ac, amount: l.net, srNo: i + 1 }))
     : undefined;
 
-  // Hallmark charge (TR_SALE_HM): an extra hallmarking fee + its own GST, billed to the customer.
-  // 0/absent ⇒ a normal sale, identical to before (no HM legs, TOT_AMT = item total).
-  const hmAmt = round2s(num(input.hallmarkAmount));
-  /**
-   * `SALES_WITH_HMTAX` — whether GST applies to the hallmark charge (P4).
-   *
-   * The desktop makes this a company switch and gives HM tax its own total row
-   * (TR_SALE_HM.cs / TR_PURC_HM.cs:9394). The web computed it whenever an `hmAmount` was supplied, so a shop
-   * configured not to charge GST on hallmarking was charging it anyway — a wrong tax figure on every
-   * hallmark bill, invisible because the setting appeared to exist.
-   *
-   * The CHARGE itself still posts; only its tax is gated, which is what the desktop does.
-   */
-  const hmTaxApplies = behavior.salesWithHallmarkTax;
-  const hmTaxPct = hmTaxApplies ? (input.hmTaxPct ?? input.taxRatePct) : 0;
-  const hmTax = roundingPolicy.roundTaxAmount((hmAmt * hmTaxPct) / 100);
-  const hmCgst = interState ? 0 : roundingPolicy.roundTaxAmount(hmTax / 2);
-  const hmSgst = interState ? 0 : roundingPolicy.roundTaxAmount(hmTax - hmCgst);
-  const hmIgst = interState ? hmTax : 0;
+  const hm = await saleHallmarkTx(tx, input.scope, {
+    ...{ acCode: input.acCode, hallmarkAmount: input.hallmarkAmount, hmTaxCode: input.hmTaxCode },
+    ...{ hmTaxPct: input.hmTaxPct, taxRatePct: input.taxRatePct, lines },
+    ...{ taxApplies: behavior.salesWithHallmarkTax, roundAmount: round2s },
+    ...{ interState, roundTax: (v: number) => roundingPolicy.roundTaxAmount(v) },
+  });
+  const { amount: hmAmt, taxPct: hmTaxPct, tax: hmTax } = hm;
   // TCS (collected on the bill, billed to the customer) + Kasar (round-off/write-off, reduces receivable).
   const tcsPct = num(input.tcsPct);
   const tcs =
@@ -1248,7 +1241,7 @@ async function writeSaleTx(
       // `c.calc.net` is the same 2 dp sum of the components computeLine already rounded with the company's
       // line precision, so a customer configured to 2 keeps 428.21 and one configured to 0 keeps whole rupees.
       NET_AMT: c.calc.net,
-      HM_AMT: 0,
+      HM_AMT: round2s(num(c.in.hallmarkCharge)), // TR_SALE_HM.cs:11264 grid column 32
       // KR_NET_WT defaults to the LINE's net weight, it is not only a karigar-supplied figure.
       //
       // Measured: non-zero on all 245 real SL_DETL rows - 143 untagged and 102 tagged - and equal to ITM_NWT on
@@ -1486,8 +1479,8 @@ async function writeSaleTx(
     CITY: input.city ?? '',
     MOBILE: input.mobile ?? '',
     HM_AMT: hmAmt,
-    HM_TAX_CODE: '',
-    HM_TAX_PRC: 0,
+    HM_TAX_CODE: hm.code,
+    HM_TAX_PRC: hm.code ? hmTaxPct : 0,
     HM_TAX_AMT: hmTax,
     RTN_TOT_AMT: 0,
     RTN_CHQ_AMT: 0,
@@ -1538,7 +1531,9 @@ async function writeSaleTx(
   const upiAmt = round2s(num(input.upiAmt));
   const chequeAmt = round2s(num(input.chequeAmt));
   const oldGoldAmt = round2s(oldGoldAmount + oldSilverAmount);
-  const paidNow = round2s(cashAmt + cardAmt + upiAmt + chequeAmt + oldGoldAmt);
+  // Scheme settles like a tender (TR_SALE.cs:19390, TR_SALE_HM.cs:13966); legs 19/20 when it has an account.
+  const schemeAmt = isSalesQuotation ? 0 : round2s(num(input.schemeAmount));
+  const paidNow = round2s(cashAmt + cardAmt + upiAmt + chequeAmt + oldGoldAmt + schemeAmt);
   const cashPaidAmt = isSalesQuotation ? 0 : round2s(num(input.cashPaid));
   // Order advances (MSG_ORD) and credit notes (MSG_CRNT) settle the bill without a ledger leg here: the advance
   // and the note already credited the customer. TR_SALE.cs:19390 subtracts both from the bill outstanding.
@@ -1934,11 +1929,12 @@ async function writeSaleTx(
     },
     tdsAmt,
     tcs,
-    hm: { amount: hmAmt, tax: hmTax, taxPct: hmTaxPct, cgst: hmCgst, sgst: hmSgst, igst: hmIgst },
+    hm: { ...hm, byCode: hm },
     roundOffAmt,
     postedCash,
     chequeAmt,
     cardLegs,
+    scheme: { ac: text(input.schemeAc), amount: schemeAmt },
     cardAdjusted:
       behavior.cardCommissionAdjustment && cardAmt !== 0
         ? round2s(cardAmt - num(header.CARD_COM_AMT))

@@ -367,14 +367,21 @@ const LINE = { itCode: 'GLD01', pcs: 1, grossWt: 10, netWt: 10, touch: 91.6, rat
     );
     try {
       const codes = async (kind: string) => {
-        const res = await call('GET', `/sales/settlement-accounts?kind=${kind}&q=U210`);
+        const res = await call('GET', `/sales/settlement-accounts?form=sale&kind=${kind}&q=U210`);
         expect(res.statusCode, res.body).toBe(200);
         return (res.json() as Array<{ code: string }>).map((r) => r.code);
       };
       // Cheque: AC_GR 02, 22, 03, 23; card: 02, 19, 22, 23; ordered by AC_NAME; a party (10) is in neither.
-      expect(await codes('cheque')).toEqual(['U210A', 'U210C']);
+      expect(await codes('bank')).toEqual(['U210A', 'U210C']);
       expect(await codes('card')).toEqual(['U210A', 'U210B']);
-      expect((await call('GET', '/sales/settlement-accounts?kind=upi')).statusCode).toBe(400);
+      // Hallmark Sale's card row has no group 02 (TR_SALE_HM.cs:13317): the default form keeps it out.
+      const hallmarkCard = await call('GET', '/sales/settlement-accounts?kind=card&q=U210');
+      expect((hallmarkCard.json() as Array<{ code: string }>).map((r) => r.code)).toEqual([
+        'U210B',
+      ]);
+      expect((await call('GET', '/sales/settlement-accounts?form=sale&kind=upi')).statusCode).toBe(
+        400,
+      );
     } finally {
       await exec(`DELETE FROM "AC_MAST" WHERE tenant_id=$1 AND "AC_CODE" LIKE 'U210%'`, tenantId);
     }

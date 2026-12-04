@@ -1,5 +1,4 @@
 'use client';
-
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { WholesaleLineResult } from '@datacare/core';
 import { ApiError, del, get, post, postCommand, put } from '../lib/api';
@@ -426,6 +425,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
     value: voucherNo,
     open: openFromKeys,
     fresh: reset,
+    zoom: setCoBook, // the Ledger Report's zoom: RP_LEDR.cs:10774, TR_WH_SALE.cs:13894-13903
   });
 
   async function save() {

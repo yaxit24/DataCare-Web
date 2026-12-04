@@ -1,0 +1,232 @@
+'use client';
+
+/**
+ * WP-T1: the Employee box, the narration box with its F1 list and the tax row of the Purchase and Purchase Rtn screens (TR_PURC, TR_PURC_HM, TR_KR_ISU). Shared by those screens only.
+ */
+import { useEffect, useRef, useState } from 'react';
+import { ApiError, get } from '../lib/api';
+import { LookupPicker } from './LookupPicker';
+
+const errorText = (error: unknown): string =>
+  error instanceof ApiError
+    ? error.body?.message || error.body?.error || error.message
+    : 'Request failed';
+
+/**
+ * G01 / G05: the employee a NEW voucher proposes. With CO_SET_NEW.EMP_AS_USER = 'Y' the desktop fills the Employee box
+ * with the user's employee when the form opens (TR_PURC.cs:12083-12087, TR_KR_ISU.cs:4580-4584); `basePath` is the
+ * screen's API (`/purchases` or `/purchase-returns`). `fresh` changes each time the screen starts a new voucher.
+ */
+export function useProposedEmployee(
+  basePath: '/purchases' | '/purchase-returns',
+  fresh: unknown,
+  apply: (empCode: string, empName: string) => void,
+): void {
+  const applyRef = useRef(apply);
+  useEffect(() => {
+    applyRef.current = apply;
+  }, [apply]);
+  useEffect(() => {
+    let cancelled = false;
+    get<{ employee: { empCode: string; empName: string } | null }>(`${basePath}/entry-helps`)
+      .then((answer) => {
+        if (!cancelled && answer?.employee)
+          applyRef.current(answer.employee.empCode, answer.employee.empName);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [basePath, fresh]);
+}
+
+/** tEmpCode / tEmpName: Enter or F1 opens the EMP_MAST help (TR_KR_ISU.cs:5992-6026). */
+export function EmployeeField({
+  empCode,
+  empName,
+  onChange,
+}: {
+  empCode: string;
+  empName: string;
+  onChange: (empCode: string, empName: string) => void;
+}) {
+  return (
+    <div className="field">
+      <label>Employee</label>
+      <LookupPicker
+        entity="employees"
+        ariaLabel="Employee"
+        value={empCode}
+        onChange={(code) => onChange(code, '')}
+        onPick={(row) => onChange(String(row.code ?? ''), String(row.name ?? ''))}
+        resolveTypedCode
+        style={{ width: 80 }}
+      />
+      {empName && (
+        <span className="muted" style={{ fontSize: 12 }} data-testid="employee-name">
+          {empName}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** tVchDesc: Enter moves to Save; F1 lists earlier narrations (TR_PURC.cs:14845-14870, TR_KR_ISU.cs:6029-6060). */
+export function NarrationField({
+  basePath,
+  value,
+  onChange,
+}: {
+  basePath: '/purchases' | '/purchase-returns';
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const [list, setList] = useState<string[] | null>(null);
+  const [error, setError] = useState('');
+  const inputRef = useRef<HTMLInputElement>(null);
+  async function openHelp() {
+    setError('');
+    try {
+      const answer = await get<{ narrations: string[] }>(`${basePath}/entry-helps`);
+      setList(answer.narrations ?? []);
+    } catch (e) {
+      setError(errorText(e));
+    }
+  }
+  function pick(text: string) {
+    onChange(text);
+    setList(null);
+    inputRef.current?.focus();
+  }
+  return (
+    <div className="field" style={{ flex: 2, position: 'relative' }}>
+      <label>Narration</label>
+      <input
+        ref={inputRef}
+        aria-label="Narration"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'F1') {
+            e.preventDefault();
+            void openHelp();
+          } else if (e.key === 'Enter') {
+            // The desktop enables Save and puts the focus on it (TR_PURC.cs:14852-14856).
+            e.preventDefault();
+            const form = (e.target as HTMLElement).closest('form');
+            form?.querySelector<HTMLButtonElement>('button.primary')?.focus();
+          }
+        }}
+      />
+      {error && <span className="msg err">{error}</span>}
+      {list && (
+        <div role="dialog" aria-label="Narration help" className="panel" style={helpStyle}>
+          <ul
+            style={{ listStyle: 'none', margin: 0, padding: 0, maxHeight: 220, overflow: 'auto' }}
+          >
+            {list.map((text) => (
+              <li key={text}>
+                <button type="button" className="ghost" onClick={() => pick(text)}>
+                  {text}
+                </button>
+              </li>
+            ))}
+            {!list.length && <li className="muted">No earlier narrations</li>}
+          </ul>
+          <button type="button" className="ghost" onClick={() => setList(null)}>
+            Close
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const helpStyle: React.CSSProperties = {
+  position: 'absolute',
+  zIndex: 20,
+  top: '100%',
+  left: 0,
+  minWidth: 360,
+  boxShadow: '0 4px 16px rgba(0,0,0,0.2)',
+};
+
+export interface TaxCodeRow {
+  code: string;
+  name: string;
+  pct: number;
+}
+
+/** B113: the TAX_MAST parent rows the tax row's help lists (TR_PURC.cs:15211, TR_KR_ISU.cs:6396). */
+export function useTaxCodes(basePath: '/purchases' | '/purchase-returns'): TaxCodeRow[] {
+  const [rows, setRows] = useState<TaxCodeRow[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    get<{ taxes: TaxCodeRow[] }>(`${basePath}/entry-helps`)
+      .then((answer) => {
+        if (!cancelled) setRows(answer?.taxes ?? []);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [basePath]);
+  return rows;
+}
+
+/**
+ * The tax a new voucher proposes: TAX_MAST code 10 on a tax-invoice book (TR_PURC.cs:12017-12058,
+ * TR_KR_ISU.cs:4563-4577), none on any other book or on the URD books 043/044 (TR_PURC.cs:12043).
+ */
+export function proposedTaxRow(
+  bookType: unknown,
+  coBook: unknown,
+  rows: readonly TaxCodeRow[],
+): { code: string; pct: string } {
+  const isTax =
+    String(bookType ?? '')
+      .trim()
+      .toUpperCase() === 'T';
+  const urd = ['043', '044'].includes(String(coBook ?? '').trim());
+  if (!isTax || urd) return { code: '', pct: '0' };
+  const row = rows.find((r) => r.code === '10');
+  // No code 10: the desktop leaves the tax row unfilled (TR_PURC.cs:12045-12058, TR_KR_ISU.cs:4563-4577).
+  return row ? { code: row.code, pct: String(row.pct) } : { code: '', pct: '0' };
+}
+
+/**
+ * The tax row (MSG2_TOTAL row 2): the operator picks a tax master BY CODE, which fills the rate. Sending the code lets
+ * the server tell two masters at one rate apart (B113); the rate box stays editable as on the desktop grid.
+ */
+export function TaxCodeField({
+  rows,
+  code,
+  onChange,
+}: {
+  rows: readonly TaxCodeRow[];
+  code: string;
+  onChange: (code: string, pct: string | null) => void;
+}) {
+  const known = rows.some((r) => r.code === code);
+  return (
+    <div className="field">
+      <label>Tax</label>
+      <select
+        aria-label="Tax code"
+        value={code}
+        onChange={(e) => {
+          const row = rows.find((r) => r.code === e.target.value);
+          onChange(e.target.value, row ? String(row.pct) : e.target.value ? null : '0');
+        }}
+      >
+        <option value="">(none)</option>
+        {!known && code && <option value={code}>{code}</option>}
+        {rows.map((r) => (
+          <option key={r.code} value={r.code}>
+            {r.code} — {r.name || r.code} ({r.pct}%)
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}

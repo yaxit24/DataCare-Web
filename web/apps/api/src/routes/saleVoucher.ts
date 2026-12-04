@@ -15,15 +15,16 @@ import {
 import { saleTagScan } from '../modules/sales/saleTagScan.js';
 import { saleMinLabourWarning } from '../modules/sales/saleSaveChecks.js';
 import { listPendingOrders } from '../modules/sales/orderCancel.js';
-import {
-  isSettlementAccountKind,
-  saleSettlementAccounts,
-} from '../modules/sales/saleSettlementAccounts.js';
+import { saleSettlementAccounts } from '../modules/sales/saleSettlementAccounts.js';
 import { requiredVersion } from '../modules/vouchers/version.js';
 import { salePrintFiles, setSalePrintDefault } from '../modules/sales/salePrintChoice.js';
 import { resolveUrdPurchaseBookTx, UrdBookValidationError } from '../modules/purchase/urdBook.js';
 import { saleTaxesTx } from '../modules/shared/taxPolicy.js';
 import { withTxBudget } from '../modules/shared/txBudget.js';
+import {
+  hallmarkSettlementAccounts,
+  settlementKind,
+} from '../modules/sales/hallmarkSettlementAccounts.js';
 
 /**
  * The retail sale (TR_SALE): create, read, update and delete. The read returns the voucher's `version`; an update sends
@@ -146,6 +147,39 @@ export function registerSaleVoucherRoutes(
       );
     },
   );
+  // B17: the Hallmark Sale totals grid's Cheque / Card / Scheme account help (TR_SALE_HM.cs:13306-13338); with
+  // form=sale, the Sales totals grid's (U210, TR_SALE.cs:18618-18650), whose card row adds group 02.
+  app.get(
+    '/sales/settlement-accounts',
+    {
+      ...(auth as any),
+      schema: {
+        querystring: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['kind'],
+          properties: {
+            kind: { type: 'string', enum: ['bank', 'card', 'scheme'] },
+            form: { type: 'string', enum: ['hallmark', 'sale'] },
+            q: { type: 'string', maxLength: 50 },
+            limit: { type: 'string', pattern: '^[0-9]{1,2}$' },
+          },
+        },
+      },
+    },
+    async (req, reply) => {
+      if (!guard(req, reply, 'view')) return;
+      const q = req.query as { kind: string; form?: string; q?: string; limit?: string };
+      const term = q.q ?? '';
+      const limit = Number(q.limit ?? 20);
+      return run(reply, 200, () => {
+        const kind = settlementKind(q.kind);
+        return q.form === 'sale'
+          ? saleSettlementAccounts(prisma, scopeOf(req), { kind, q: term, limit })
+          : hallmarkSettlementAccounts(prisma, scopeOf(req), kind, term, limit);
+      });
+    },
+  );
   // TR_SALE.cs:20562-20590 "A" (Approval Help): the open APR ISU vouchers of the session location.
   app.get('/sales/approval-help', auth as any, async (req, reply) => {
     if (!guard(req, reply, 'view')) return;
@@ -167,24 +201,6 @@ export function registerSaleVoucherRoutes(
   app.get('/sales/pending-orders', auth as any, async (req, reply) => {
     if (!guard(req, reply, 'view')) return;
     return run(reply, 200, () => listPendingOrders(prisma, scopeOf(req)));
-  });
-  // TR_SALE.cs:18618-18650 (U210): the cheque / card account help of the totals grid.
-  app.get('/sales/settlement-accounts', auth as any, async (req, reply) => {
-    if (!guard(req, reply, 'view')) return;
-    const q = req.query as Record<string, string | undefined>;
-    if (!isSettlementAccountKind(q.kind)) {
-      return reply
-        .code(400)
-        .send({ error: 'invalid-request', message: 'kind must be cheque or card' });
-    }
-    const kind = q.kind;
-    return run(reply, 200, () =>
-      saleSettlementAccounts(prisma, scopeOf(req), {
-        kind,
-        q: String(q.q ?? ''),
-        limit: Number(q.limit ?? 20),
-      }),
-    );
   });
   // TR_SALE.cs:13113-13130 (B14): the Lbr% cell's minimum-percentage warning.
   app.get('/sales/min-labour', auth as any, async (req, reply) => {

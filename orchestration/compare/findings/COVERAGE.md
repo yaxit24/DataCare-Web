@@ -6,55 +6,55 @@ Rows = plan IDs filed on `main`.
 
 | Tab | Menu | Lane | Status | Rows on main |
 |---|---|---|---|---|
-| Company | Company | C6 | — | |
-| Company | Year Create | C6 | — | |
-| Company | Balance TrFr | C6 | — | |
-| Company | Books | C6 | — | |
-| Company | User Create | C6 | — | |
-| Company | Data Refresh | C6 | — | |
-| Company | Data Backup | C6 | — | |
+| Company | Company | C6 | Lite (+ spec; batch 13) | U246 |
+| Company | Year Create | C6 | Lite (+ spec; batch 13) | U245 |
+| Company | Balance TrFr | C6 | Lite (+ spec; batch 13) | G207-G209 |
+| Company | Books | C6 | Lite (batch 13) | none (rows and messages match) |
+| Company | User Create | C6 | Lite (batch 13) | none (rows and messages match) |
+| Company | Data Refresh | C6 | Lite (+ spec; batch 13) | none new (spec) |
+| Company | Data Backup | C6 | Lite (+ spec; batch 13) | none new (spec) |
 | ExtraTran | Approval Isu | C4 | Lite (+ spec) | B215, U224-U226 |
 | ExtraTran | Approval Rtn | C4 | Lite (+ spec) | U224, U226 |
-| ExtraTran | Fine Jv Entry | C3 | Pro-2020 | U214, U216 |
-| Master | Party | C5 | Pro-2020 | U208 |
-| Master | Address | C5 | Pro-2020 | B202 |
-| Master | Product | C5 | Pro-2020 | U201 |
-| Master | Group | C5 | Pro-2020 | B200 |
-| Master | Item | C5 | Pro-2020 | B200, B201, U200, U205 |
-| Master | AutoItem | C5 | Pro-2020 | B200 |
-| Master | Employee | C5 | Pro-2020 | — (passes) |
-| Master | Tax | C5 | Pro-2020 | — (adaptation to record: last-row Tax %) |
-| Master | Party Opening | C5 | Pro-2020 | U207 |
+| ExtraTran | Fine Jv Entry | C3 | Lite (real saves; batches 9-10) | U214, U216 |
+| Master | Party | C5 | Lite (batches 8, 11) | U208 |
+| Master | Address | C5 | Lite (batches 8, 11) | B202 |
+| Master | Product | C5 | Lite (batches 8, 11) | U201 |
+| Master | Group | C5 | Lite (batches 8, 11) | B200 |
+| Master | Item | C5 | Lite (batches 8, 11) | B200, B201, U200, U205 |
+| Master | AutoItem | C5 | Lite (batches 8, 11) | B200 |
+| Master | Employee | C5 | Lite (batches 8, 11) | — (passes) |
+| Master | Tax | C5 | Lite (batches 8, 11) | — (adaptation to record: last-row Tax %) |
+| Master | Party Opening | C5 | Lite (batch 11) | U207 |
 | Master | Item Opening | C4 | Lite | U223 |
 | Master | Tag Opening | C4 | Lite (+ spec) | U227 |
-| Other | Daily Rate | C5 | Pro-2020 | B200, U206, B31 note |
+| Other | Daily Rate | C5 | Lite (batch 11) | B200, U206, B31 note |
 | Other | Only Tag Entry | C4 | Lite | U227 |
-| Other | Tag Cancel | C4 | running (Lite) | |
-| Other | Tag Print | C4 | running (Lite) | |
-| Other | Stock Adjust | C4 | running (Lite) | |
+| Other | Tag Cancel | C4 | Lite | U228-U231, U233 |
+| Other | Tag Print | C4 | Lite | B216, U232 |
+| Other | Stock Adjust | C4 | Lite | U228-U231, U233 |
 | Other | Order Cancel | C1 | Lite | B212 (Ac Name), D10 note |
-| Other | Data Import | C6 | — | |
-| Report | Ledger Report | C7 | running (Lite) | |
-| Report | Stock Report | C7 | running (Lite) | |
-| Report | Tag Stock | C7 | running (Lite) | |
-| Report | Sales Report | C7 | running (Lite) | |
-| Report | Purchase Rpt | C7 | running (Lite) | |
-| Report | Approval Rpt | C7 | running (Lite) | |
-| Report | Order Report | C7 | running (Lite) | |
-| Report | Cash Bank | C7 | running (Lite) | |
-| Report | Gst Report | C7 | running (Lite) | |
-| Report | HuId Report | C7 | running (Lite) | |
-| Transaction | Purchase | C2 | Pro-2020 | B205–B208, U219, U220, G200 |
-| Transaction | Purchase Rtn | C2 | Pro-2020 (partial) | B206 (return twin) |
-| Transaction | Sales Order | C1 | Lite (advance posting re-check pending: desktop save was blocked by UPI_DATA) | B210, B212, U222 |
-| Transaction | Sales | C1 | Lite screens; saved rows from Pro-2020 (Lite re-save pending) | B203, U201, U209, U210, B213, G201, B128 note |
-| Transaction | Sales Return | C1 | Lite | B211, B214, G201, G202 |
-| Transaction | Wh Sales | C2 | src | U221 |
-| Transaction | Cash Received | C3 | Pro-2020 | U202–U204, U211, U213–U215, U218 |
-| Transaction | Cash Payment | C3 | Pro-2020 | as Cash Received |
-| Transaction | Bank Received | C3 | Pro-2020 | B204 |
-| Transaction | Bank Payment | C3 | Pro-2020 | B204 |
-| Transaction | Contra Entry | C3 | Pro-2020 | U212, U214, U217 |
+| Other | Data Import | C6 | source + web (desktop screen hidden for admin; spec) | none new (spec) |
+| Report | Ledger Report | C7 | Lite (+ spec) | U234, G203 |
+| Report | Stock Report | C7 | Lite | U235 |
+| Report | Tag Stock | C7 | Lite (+ spec; re-tested) | G204, G206 |
+| Report | Sales Report | C7 | Lite (+ spec) | none new |
+| Report | Purchase Rpt | C7 | Lite | none new |
+| Report | Approval Rpt | C7 | Lite | none new |
+| Report | Order Report | C7 | Lite (+ spec; re-tested) | none new |
+| Report | Cash Bank | C7 | Lite (+ spec; re-tested on #382: matches) | none new |
+| Report | Gst Report | C7 | Lite (Gstr prints re-tested) | B224-B226, U244 |
+| Report | HuId Report | C7 | Lite | U236 |
+| Transaction | Purchase | C2 | Lite (+ spec) | B205–B208, B217, U219, U220, G104, G200 |
+| Transaction | Purchase Rtn | C2 | Lite | B206 (return twin), B218 |
+| Transaction | Sales Order | C1 | Lite (real saves) | B210, B212, B220, B221, U222, U239 |
+| Transaction | Sales | C1 | Lite (real saves; + Estimate spec) | B128, B203, B213, U201, U209, U210, U238, U240, G201, G205 |
+| Transaction | Sales Return | C1 | Lite (real saves, + spec) | B211, B214, B222, B223, G201, G202 |
+| Transaction | Wh Sales | C2 | Lite | U221 (fixed), B219, U237 |
+| Transaction | Cash Received | C3 | Lite (batch 9) | U202–U204, U211, U213–U215, U218 |
+| Transaction | Cash Payment | C3 | Lite (batch 9) | as Cash Received |
+| Transaction | Bank Received | C3 | Lite (batch 9) | B204 |
+| Transaction | Bank Payment | C3 | Lite (real saves; batches 9-10) | B204 |
+| Transaction | Contra Entry | C3 | Lite (real saves; batches 9-10) | U212, U214, U217 |
 
-Queue after C1 + C4: C7 (reports) → C2 re-run on Lite (Purchase re-test B207, Wh Sales on the desktop) → C5/C3 Lite
+Status 3 Dec 00:30: **all 49 Lite menus compared**; every lane (C1-C8) ran on the Lite desktop, the last ones with Claude testers after the Kiro limit. Batches 1-13 filed. Known limits of this laptop: desktop Crystal printing fails (print layouts compared from the source), the desktop report files are older than the Jun 2026 source (Gst prints), the Data Import desktop screen is hidden for admin.
 re-check of screens and keys → C8 data parity replays → C6 company utilities (alone, last).

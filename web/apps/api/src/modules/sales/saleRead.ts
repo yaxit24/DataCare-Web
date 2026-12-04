@@ -54,7 +54,7 @@ export async function getSaleTx(
               "AC_CODE","AC_NAME","NET_AMT","DISC_AMT","TAX_CODE","TAX_PRC","TAX_AMT",
               "AC_GST_TYPE","CGST_TAX","SGST_TAX","IGST_TAX","ROF_AMT","TOT_AMT",
               "RATE_UNFIX","CASH_AMT","CARD_AMT","UPI_AMT","CHQ_AMT","OLD_GL_AMT",
-              "BILL_OS","HM_AMT","HM_TAX_AMT","TCS_PRC","TCS_AMT","KASAR_AMT",
+              "BILL_OS","HM_AMT","HM_TAX_AMT","HM_TAX_CODE","TCS_PRC","TCS_AMT","KASAR_AMT",
               "CR_DAYS","EMP_CODE","VCH_DESC","DISC_PRC","TCS_CODE","TDS_CODE","TDS_PRC","TDS_AMT",
               "ADD1","ADD2","ADD3","CITY","MOBILE","BANK_AC","CARD_AC","CHQ_NO","BANK_NAME",
               "CARD_COM_AMT","CASH_PAID","CRNT_ADJ_AMT","SCHM_AC","SCHM_AMT","POINT_VAL",
@@ -81,7 +81,7 @@ export async function getSaleTx(
               "BAG_WT","TAG_GWT","TAG_NWT","ITM_GHT_PRC","ITM_STYLE","ITM_LOT","ITM_REMARK",
               "DISC_PRC","DISC_AMT","GHT_AMT","RATE_WITH","RATE_TYPE","TAG_COST","KR_NET_WT",
               "KR_TOUCH","KR_WEST_PRC","KR_FINE","KR_NAME","EMP_CODE","PR_CODE","ORD_TAG_STK_ADD",
-              "DESIGN_IMG_ID","HM_ID2","HM_ID3","HM_ID4","HM_ID_WT","HM_ID2_WT","HM_ID3_WT","HM_ID4_WT"
+              "DESIGN_IMG_ID","HM_ID2","HM_ID3","HM_ID4","HM_ID_WT","HM_ID2_WT","HM_ID3_WT","HM_ID4_WT","HM_AMT"
          FROM "SL_DETL"
         WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4
           AND "CO_BOOK"=$5 AND "VCH_NO"=$6 ORDER BY "SR_NO"`,
@@ -127,6 +127,7 @@ export async function getSaleTx(
     chequeAmt: num(h.CHQ_AMT),
     hallmarkAmount: num(h.HM_AMT),
     hallmarkTaxAmount: num(h.HM_TAX_AMT),
+    hmTaxCode: text(h.HM_TAX_CODE),
     tcsPct: num(h.TCS_PRC),
     tcsAmount: num(h.TCS_AMT),
     tcsCode: text(h.TCS_CODE),
@@ -257,6 +258,8 @@ export async function getSaleTx(
       hallmarkId2Wt: num(row.HM_ID2_WT),
       hallmarkId3Wt: num(row.HM_ID3_WT),
       hallmarkId4Wt: num(row.HM_ID4_WT),
+      // The line's HmAmt cell; absent when 0, so a header-only charge is kept (saleHallmark.ts).
+      hallmarkCharge: num(row.HM_AMT) || undefined,
       stones: stones.get(num(row.SR_NO)) ?? [],
     })),
     oldGold: oldGold.map((row) => ({

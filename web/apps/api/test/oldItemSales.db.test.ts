@@ -405,4 +405,39 @@ d('old item sales workflow over KR_DATA/KR_DETL', () => {
       } as any),
     ).rejects.toThrow(/expected OLD ITEM SALES/i);
   });
+
+  it('G03: no party fine and no item amount asks TR_PURC.cs:12891 (Yes saves); TR_PURC_HM refuses (:7769-7771)', async () => {
+    const empty = { ...line(), amount: 0, totalAmount: 0, othAmt: 0, lbrAmt: 0 };
+    const input = {
+      scope,
+      karigarAc: PARTY,
+      karigarName: 'OLD ITEM CUSTOMER',
+      vchDate: '2024-06-11',
+      partyFine: 0,
+      lines: [empty],
+    } as any;
+    await expect(createOldItemSale(runtime, input)).rejects.toThrow(
+      'You Want Save Whout Party fine Value or item Amount Value',
+    );
+    await exec(
+      `UPDATE "CO_SET_NEW" SET "PURC_WITH_HMTAX"='Y' WHERE tenant_id=$1 AND "CO_CODE"=$2`,
+      tenantId,
+      CO,
+    );
+    await expect(
+      createOldItemSale(runtime, { ...input, confirmNoPartyFine: true }),
+    ).rejects.toThrow('Please Insert Party fine Value or item Amount Valeu and try....');
+    await exec(
+      `UPDATE "CO_SET_NEW" SET "PURC_WITH_HMTAX"='N' WHERE tenant_id=$1 AND "CO_CODE"=$2`,
+      tenantId,
+      CO,
+    );
+    const saved = await createOldItemSale(runtime, { ...input, confirmNoPartyFine: true });
+    expect(saved.fineReceived).toBe(0);
+    await deleteOldItemSale(runtime, {
+      scope,
+      vchNo: String(saved.vchNo).padStart(5, '0'),
+      deleteUser: 'old-user',
+    } as any);
+  });
 });

@@ -220,10 +220,16 @@ describe('route policy registry', () => {
     // and CSV exports, the Book help and the old PDF address that now serves the print (GET /reports/cash-book/accounts,
     // /books, /print, /export.xlsx, /export.csv, /export.pdf): 877 + 6 = 883.
     // WP-R3 (G57) adds the Gst Report's statutory Gstr 1, Gstr 2 and Gstr 3 print (GET /reports/gst-report/print): 884.
-    // WP-T3 adds the Sales Invoice tag scan, Lbr% minimum warning, Ord No help and card/cheque account help (GET /sales/tag-scan,
-    // /sales/min-labour, /sales/pending-orders, /sales/settlement-accounts): 884 + 4 = 888.
-    expect(routes).toHaveLength(888);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(888);
+    // WP-T5 (B17) adds the Hallmark Sale cheque/card/scheme account help GET /sales/settlement-accounts: 885.
+    // WP-V1F round 2 adds what a blank Cash/Bank form opens with, GET /receipts/entry-state and /payments/entry-state: the
+    // Time box and the book balance label (CLEAR_DATA, TR_CASH.cs:2605-2738; U202, U204): 885 + 2 = 887.
+    // WP-T1 adds the entry helps of Purchase and Purchase Rtn (proposed employee TR_PURC.cs:12083 / TR_KR_ISU.cs:4580,
+    // tax row by code TR_PURC.cs:15211, narration F1 TR_PURC.cs:14857): GET /purchase{s,-returns}/entry-helps: 889.
+    // WP-T3 adds the Sales Invoice tag scan, Lbr% minimum warning and Ord No help (GET /sales/tag-scan,
+    // /sales/min-labour, /sales/pending-orders); its card/cheque account help is WP-T5's GET /sales/settlement-accounts
+    // with form=sale (TR_SALE.cs:18626-18634): 889 + 3 = 892.
+    expect(routes).toHaveLength(892);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(892);
 
     const policies = routes.map((route) => ({
       ...route,
