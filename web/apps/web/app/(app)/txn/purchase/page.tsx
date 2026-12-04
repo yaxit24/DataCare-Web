@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { PurchaseSaleLink, PurchaseEntryFields } from '../../../../components/PurchaseSaleLink';
 import { useRouter } from 'next/navigation';
-import { del, get, post, put, ApiError } from '../../../../lib/api';
+import { del, get, getDownload, post, put, ApiError } from '../../../../lib/api';
 import { usePrintGate } from '../../../../lib/formRights';
 import { useBusinessScope, useEditionCode } from '../../../../components/BusinessScope';
 import { BookSelect, type ScopeBook } from '../../../../components/BookSelect';
@@ -31,6 +31,7 @@ import {
   blankPurchaseLine as blank,
   PurchaseLineDetails,
   PurchaseLineGrid,
+  PurchaseTotalsPanel,
   purchaseLineFromView,
   purchaseLinesBody,
   usePurchasePricing,
@@ -151,11 +152,14 @@ function PlainPurchasePage() {
   const [hmTaxPct, setHmTaxPct] = useState('');
   const [rateUnfix, setRateUnfix] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [printDoc, setPrintDoc] = useState(''); // B122: the saved bill's print (BtnPrint_Click)
 
   // Desktop parity: TR_PURC's item grid exposes the operator-typed fields as columns.
   const [fullGrid, setFullGrid] = useState(false);
   const setLine = pricing.lineSetter(setLines);
-  const { taxable, taxPrev, tcsAmount, rofAmt, totalPrev } = pricing.bill({
+  const supplierRef = useRef<HTMLDivElement>(null);
+  const supplierNameRef = useRef<HTMLInputElement>(null);
+  const billPreview = pricing.bill({
     lines,
     discountAmount,
     taxRatePct,
@@ -163,6 +167,7 @@ function PlainPurchasePage() {
     tcsPct,
     roundOff,
   });
+  const { tcsAmount, rofAmt, totalPrev } = billPreview;
 
   function newPurchase() {
     setLoadedVchNo('');
@@ -170,6 +175,7 @@ function PlainPurchasePage() {
     setLoadedView(null);
     setVoucherLookup('');
     setResult(null);
+    setPrintDoc('');
     setErr('');
     setVchDate(todayLocal());
     setAcCode('');
@@ -181,6 +187,7 @@ function PlainPurchasePage() {
     setUrd(false);
     setRoundOff('');
     setLines([blank()]);
+    stones.load([[]]);
     setTender({});
     setEmpCode('');
     setEmpName('');
@@ -347,6 +354,23 @@ function PlainPurchasePage() {
     }
   }
 
+  async function printSaved(vchNo: string) {
+    setPrintDoc('');
+    // BtnPrint_Click: "You Have No Print Rights....." without FRM_PRINT (TR_PURC.cs:13954-13957).
+    if (!printGate.canPrint) {
+      setErr('You Have No Print Rights.....');
+      return;
+    }
+    try {
+      const { blob } = await getDownload(
+        `/purchases/invoice?coBook=${encodeURIComponent(coBook)}&coYear=${encodeURIComponent(coYear)}&vchNo=${encodeURIComponent(vchNo)}&format=html`,
+      );
+      setPrintDoc(await blob.text());
+    } catch {
+      setPrintDoc('');
+    }
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (loadedView?.linkedSale) return;
@@ -420,11 +444,11 @@ function PlainPurchasePage() {
             expectedVersion: loadedVersion,
           })
         : await post<any>('/purchases', body);
+      // B122, TR_PURC.cs:13777-13778: after the save CLEAR_DATA, then BtnPrint_Click. The form starts the next
+      // voucher and the saved bill's print shows in the page.
+      newPurchase();
       setResult(saved);
-      setLoadedVersion(String(saved.version ?? '')); // N51: create and update return it
-      const savedNo = String(saved.vchNo).padStart(5, '0');
-      setLoadedVchNo(savedNo);
-      setVoucherLookup(savedNo);
+      void printSaved(String(saved.vchNo).padStart(5, '0'));
     } catch (e) {
       setErr(e instanceof ApiError ? e.body?.message || e.body?.error || e.message : 'failed');
     } finally {
@@ -446,7 +470,8 @@ function PlainPurchasePage() {
           <PurchaseEntryFields view={loadedView}>
             <VoucherChrome
               title="Purchase Invoice"
-              vchNo={loadedVchNo ? Number(loadedVchNo) : (result?.vchNo ?? null)}
+              // B122: after a save the form is a new voucher again (CLEAR_DATA), so its number is the next one.
+              vchNo={loadedVchNo ? Number(loadedVchNo) : null}
               date={vchDate}
               onDateChange={setVchDate}
               dateInputRef={numberKeys.dateRef}
@@ -521,13 +546,29 @@ function PlainPurchasePage() {
           <PurchaseEntryFields view={loadedView}>
             <div className="panel">
               <div className="row">
-                <div className="field">
+                <div className="field" ref={supplierRef}>
                   <label>Supplier (AC_CODE)</label>
                   <PartyPicker
                     value={acCode}
                     onChange={setAcCode}
                     resolveTypedCode
+                    advanceOnPick={false}
                     onPick={(r) => {
+                      // U219, tAcCode_KeyDown (TR_PURC.cs:14790-14798): Enter on the supplier goes to ItCode of line 1;
+                      // the cash purchase party 00050 types its name first. A pick in the help keeps the code box.
+                      if (
+                        supplierRef.current?.contains(document.activeElement) &&
+                        !document.activeElement?.closest('[role="dialog"]')
+                      )
+                        setTimeout(() =>
+                          String(r.code ?? '') === '00050'
+                            ? supplierNameRef.current?.focus()
+                            : document
+                                .querySelector<HTMLInputElement>(
+                                  '[data-testid="purchase-line-grid"] tbody tr:first-child td:first-child input',
+                                )
+                                ?.focus(),
+                        );
                       setAcName(String(r.name || ''));
                       if (r.AC_GST_TYPE) setInterState(String(r.AC_GST_TYPE) !== 'L');
                     }}
@@ -535,47 +576,12 @@ function PlainPurchasePage() {
                 </div>
                 <div className="field">
                   <label>Supplier Name</label>
-                  <input value={acName} onChange={(e) => setAcName(e.target.value)} />
-                </div>
-                <div className="field">
-                  <label>Bill No</label>
-                  <input value={billNo} onChange={(e) => setBillNo(e.target.value)} />
-                </div>
-                <TaxCodeField
-                  rows={taxCodes}
-                  code={taxCode}
-                  onChange={(code, pct) => {
-                    setTaxCode(code);
-                    if (pct != null) setTaxRatePct(pct);
-                  }}
-                />
-                <div className="field">
-                  <label>Tax %</label>
-                  <input aria-label="Tax %" value={taxRatePct} readOnly />
-                </div>
-                <div className="field">
-                  <label>Discount ₹</label>
                   <input
-                    value={discountAmount}
-                    onChange={(e) => setDiscountAmount(e.target.value)}
+                    ref={supplierNameRef}
+                    aria-label="Supplier Name"
+                    value={acName}
+                    onChange={(e) => setAcName(e.target.value)}
                   />
-                </div>
-                <div className="field">
-                  <label>Inter-state</label>
-                  <select
-                    value={interState ? 'y' : 'n'}
-                    onChange={(e) => setInterState(e.target.value === 'y')}
-                  >
-                    <option value="n">No (CGST+SGST)</option>
-                    <option value="y">Yes (IGST)</option>
-                  </select>
-                </div>
-                <div className="field">
-                  <label>URD (no GST)</label>
-                  <select value={urd ? 'y' : 'n'} onChange={(e) => setUrd(e.target.value === 'y')}>
-                    <option value="n">No</option>
-                    <option value="y">Yes — unregistered dealer</option>
-                  </select>
                 </div>
                 <EmployeeField
                   empCode={empCode}
@@ -602,6 +608,26 @@ function PlainPurchasePage() {
                   setLines((ls) => ls.filter((_, j) => j !== i));
                   stones.removeLine(i);
                 }}
+              />
+              <PurchaseTotalsPanel
+                bill={billPreview}
+                ready={settingsReady}
+                discountAmount={discountAmount}
+                onDiscountChange={setDiscountAmount}
+                taxRatePct={taxRatePct}
+                taxField={
+                  <TaxCodeField
+                    rows={taxCodes}
+                    code={taxCode}
+                    onChange={(code, pct) => {
+                      setTaxCode(code);
+                      if (pct != null) setTaxRatePct(pct);
+                    }}
+                  />
+                }
+                roundOff={roundOff}
+                onRoundOffChange={setRoundOff}
+                roundOffTyped={!tdsOn}
               />
               {/* Sub-detail for the line the operator last touched, mirroring the desktop's
               RowColChange filtering (TR_SALE.cs:16791-16876). A line selector is offered because
@@ -634,6 +660,26 @@ function PlainPurchasePage() {
               <details style={{ marginTop: 8 }}>
                 <summary>More header fields</summary>
                 <div className="row">
+                  <div className="field">
+                    <label>Inter-state</label>
+                    <select
+                      value={interState ? 'y' : 'n'}
+                      onChange={(e) => setInterState(e.target.value === 'y')}
+                    >
+                      <option value="n">No (CGST+SGST)</option>
+                      <option value="y">Yes (IGST)</option>
+                    </select>
+                  </div>
+                  <div className="field">
+                    <label>URD (no GST)</label>
+                    <select
+                      value={urd ? 'y' : 'n'}
+                      onChange={(e) => setUrd(e.target.value === 'y')}
+                    >
+                      <option value="n">No</option>
+                      <option value="y">Yes — unregistered dealer</option>
+                    </select>
+                  </div>
                   <div className="field">
                     <label>Rate Unfixed</label>
                     <input
@@ -730,12 +776,6 @@ function PlainPurchasePage() {
                     <label>TDS Amt</label>
                     <input value={tdsAmount} onChange={(e) => setTdsAmount(e.target.value)} />
                   </div>
-                  {!tdsOn && (
-                    <div className="field">
-                      <label>Round Off</label>
-                      <input value={roundOff} onChange={(e) => setRoundOff(e.target.value)} />
-                    </div>
-                  )}
                   <div className="field">
                     <label>Hallmark Amt</label>
                     <input value={hmAmount} onChange={(e) => setHmAmount(e.target.value)} />
@@ -756,13 +796,7 @@ function PlainPurchasePage() {
                   + Add line
                 </button>
                 <span className="spacer" />
-                {settingsReady ? (
-                  <span className="muted" style={{ marginRight: 16 }}>
-                    Taxable ₹{taxable.toLocaleString('en-IN')} · Tax ₹
-                    {taxPrev.toLocaleString('en-IN')} ·{' '}
-                    <b>Total ₹{totalPrev.toLocaleString('en-IN')}</b>
-                  </span>
-                ) : (
+                {!settingsReady && (
                   <span className="muted" style={{ marginRight: 16 }}>
                     {settingsState.status === 'error'
                       ? 'Purchase totals unavailable because settings failed to load.'
@@ -826,6 +860,16 @@ function PlainPurchasePage() {
               ))}
             </div>
           )}
+        </div>
+      )}
+      {printDoc && (
+        <div className="panel">
+          <iframe
+            title="Purchase Invoice print"
+            data-testid="purchase-saved-print"
+            srcDoc={printDoc}
+            style={{ width: '100%', height: 360, border: '1px solid #ccc' }}
+          />
         </div>
       )}
       <VoucherList

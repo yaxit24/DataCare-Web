@@ -80,6 +80,8 @@ export function purchaseLineView(
     urdRateType: text(row.URD_RATE_TYPE),
     metalAmount: num(row.ITM_AMT),
     labourType: legacyLabourModeFor(row.LBR_TYPE) as LabourType | undefined,
+    // B205: the line's own L Type code (PR_DETL.LBR_TYPE, mSG_PR column 33) for the Purchase grid's L Type cell.
+    lType: text(row.LBR_TYPE),
     labourPct: num(row.LBR_PRC),
     labourRate: num(row.LBR_RATE),
     labourFixed: text(row.LBR_TYPE) === 'N' ? num(row.LBR_AMT) : undefined,

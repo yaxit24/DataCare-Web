@@ -83,7 +83,9 @@ import {
   billTotals,
   toIsoDate,
   dotNetRoundDouble,
+  purchaseDefaultLabourType,
   type LabourType,
+  type PurchaseDesktopLabourType,
   type BillTotals,
 } from '@datacare/core';
 import { PurchaseValidationError } from './purchaseValidation.js';
@@ -118,7 +120,8 @@ export interface PurchaseLineInput extends HallmarkLineInput {
   fineWt?: number;
   rate?: number; // metal rate (per fine unit)
   metalAmount?: number;
-  labourType?: LabourType;
+  /** A legacy web mode, or the desktop line L Type code G/N/K/P (B205, TR_PURC.cs:7449-7463). */
+  labourType?: LabourType | PurchaseDesktopLabourType;
   labourRate?: number;
   labourPct?: number;
   labourFixed?: number;
@@ -594,15 +597,29 @@ async function writePurchaseTx(
   const taxAc = taxPolicy.taxAc ?? fallbackTaxAc;
 
   const computed = lines.map((line) => {
-    const rounded =
+    const priced =
       line.rate == null ? line : { ...line, rate: roundingPolicy.roundPurchaseRate(line.rate) };
+    // B205: a line with a labour rate and no L Type takes MsLbrType = CO_SET.LBR_TYPE, blank -> G
+    // (TR_PURC.cs:6506; MS_OPNCOMP.cs:664, :733-735).
+    const rounded =
+      priced.labourType == null && num(priced.labourRate) !== 0
+        ? { ...priced, labourType: purchaseDefaultLabourType(behavior.labourType) }
+        : priced;
     const calc = computeLine(
       rounded,
       roundingPolicy,
       behavior.purchaseAmountType,
       behavior.labourIncludesGhat,
     );
-    const basis = rounded.labourType === 'per_piece' ? num(rounded.pcs) : num(rounded.netWt);
+    // MsLbrGen derives LRate back from LAmt on the line's own basis (TR_PURC.cs:7470-7482).
+    const basis =
+      rounded.labourType === 'per_piece' || rounded.labourType === 'P'
+        ? num(rounded.pcs)
+        : rounded.labourType === 'G'
+          ? num(rounded.grossWt)
+          : rounded.labourType === 'K'
+            ? num(rounded.netWt) / 1000
+            : num(rounded.netWt);
     const generated = generatedLabourRate(calc.labour, basis, behavior.labourRateGeneration);
     return {
       in: generated == null ? rounded : { ...rounded, labourRate: generated },
@@ -827,7 +844,9 @@ async function writePurchaseTx(
       // LBR_TYPE selects the weight BASIS: G gross wise, N net wise, K kg wise, P pcs wise
       // (CO_SET.LBR_TYPE options; TR_SALE.cs:11104/11119/11108/11127). The previous map sent per_gram to 'G',
       // which is GROSS weight, and emitted '%', which the varchar(1) column never holds.
-      LBR_TYPE: desktopLabourTypeFor(c.in.labourType, behavior.labourType) || null,
+      LBR_TYPE:
+        desktopLabourTypeFor(c.in.labourType, purchaseDefaultLabourType(behavior.labourType)) ||
+        null,
       LBR_PRC: num(c.in.labourPct),
       // Derived when the operator supplied a percentage rather than a rate (TR_SALE.cs:11021):
       // LBR_RATE = Math.Round(ITM_RATE x LBR_PRC / 100, MsLbrRof).
@@ -1401,7 +1420,8 @@ async function writePurchaseTx(
         num(c.in.touch),
         num(c.in.westPct),
         num(c.in.labourRate),
-        desktopLabourTypeFor(c.in.labourType, behavior.labourType) || null,
+        desktopLabourTypeFor(c.in.labourType, purchaseDefaultLabourType(behavior.labourType)) ||
+          null,
         ctx.mainUser || null,
       );
     }

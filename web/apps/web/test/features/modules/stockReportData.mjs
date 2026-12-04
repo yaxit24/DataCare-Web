@@ -387,14 +387,14 @@ async function typeItem(cell, code) {
 }
 export const lineCell = (page, row, n) =>
   page
-    .locator('table', { has: page.locator('th', { hasText: 'Making/g' }) })
+    .getByTestId('purchase-line-grid')
     .first()
     .locator('tbody tr')
     .nth(row)
     .locator(`td:nth-child(${n}) input`)
     .first();
 export const fillLine = async (page, row, l) => {
-  // Columns: 1 item, 2 tag, 3 pcs, 4 gross, 5 net, 6 touch, 7 rate, 8 making/g.
+  // Columns (U220, TR_PURC.cs:6540-6970): 1 item, 2 tag, 3 pcs, 4 gross, 5 oth wt, 6 net, 7 touch, 8 west %, 9 rate.
   await typeItem(lineCell(page, row, 1), l.item);
   if (l.tag) {
     await lineCell(page, row, 2).fill(l.tag);
@@ -403,9 +403,9 @@ export const fillLine = async (page, row, l) => {
   for (const [n, value] of [
     [3, l.pcs],
     [4, l.gross],
-    [5, l.net],
-    [6, l.touch],
-    [7, l.rate],
+    [6, l.net],
+    [7, l.touch],
+    [9, l.rate],
   ])
     if (value !== undefined) await lineCell(page, row, n).fill(value);
 };

@@ -5,6 +5,7 @@ import {
   purchaseItemAmount,
   purchaseLabourAmount,
   purchaseLineAmounts,
+  purchaseDefaultLabourType,
   resolveRoundingPolicy,
 } from '../src/index.js';
 
@@ -116,5 +117,44 @@ describe('TR_PURC ordinary Purchase amount stages (G198/N188)', () => {
     expect(
       purchaseLineAmounts({ ...primary, itemAmount: 56090.8, labourAmount: 2375.25 }, 'F', policy),
     ).toEqual({ item: 56090.8, labour: 2375.25, net: 58466.05 });
+  });
+});
+
+describe('B205: purchase labour by the desktop line L Type (TR_PURC.cs:7449-7463)', () => {
+  const line = {
+    pieces: 1,
+    grossWt: 12.345,
+    netWt: 12,
+    ghatWt: 0.5,
+    fineWt: 10.992,
+    labourRate: 123.45,
+  };
+  it('G charges on gross, N and K on net + ghat, P on pieces, each Math.Round(.., 0)', () => {
+    expect(purchaseLabourAmount('G', line, 0)).toBe(1524); // 12.345 x 123.45 = 1523.99
+    expect(purchaseLabourAmount('N', line, 0)).toBe(1543); // 12.5 x 123.45 = 1543.125
+    expect(purchaseLabourAmount('K', { ...line, labourRate: 123450 }, 0)).toBe(1543);
+    expect(purchaseLabourAmount('P', { ...line, pieces: 3 }, 0)).toBe(370); // 370.35
+  });
+  it('the Win(2) C2-01 line: Gr 12.345, Net 12, fine 10.992 x 6,012.5, labour 123.45 on G = 67,613', () => {
+    expect(
+      purchaseLineAmounts(
+        {
+          pieces: 1,
+          grossWt: 12.345,
+          netWt: 12,
+          fineWt: 10.992,
+          rate: 6012.5,
+          labourType: 'G',
+          labourRate: 123.45,
+        },
+        'F',
+      ),
+    ).toEqual({ item: 66089, labour: 1524, net: 67613 });
+  });
+  it('a new line takes CO_SET.LBR_TYPE, blank -> G (MS_OPNCOMP.cs:733-735)', () => {
+    expect(purchaseDefaultLabourType('')).toBe('G');
+    expect(purchaseDefaultLabourType(null)).toBe('G');
+    expect(purchaseDefaultLabourType('n')).toBe('N');
+    expect(purchaseDefaultLabourType('X')).toBe('G');
   });
 });
