@@ -606,6 +606,169 @@ export const sharedLookup = {
         }),
     ),
     C(
+      'help.sales-party-help',
+      'T04',
+      'read-only',
+      "B142: F1 in the Sales Party (AC_CODE) box opens TR_SALE's own party help (TR_SALE.cs:17695-17740, :17717-17730): AcName 270, AcCode 80, Group 170, Area 150, Address 220, City 140, Mobile 110 and PanNo 110 (the six columns between Mobile and PanNo have width 0), and outside the Standard edition (MsSoftType S) `AND A.AC_GR <> '15'` leaves out the loans-and-advances accounts of the location (:17705, :17709, :17713); the Purchase help keeps Area 180, City 160 and has no PanNo (TR_PURC.cs:14632-14657)",
+      async (ctx) =>
+        withHelpParties(ctx, async () => {
+          const LOAN = { code: '199985', name: 'E2EX HELP LOAN' };
+          const clean = () =>
+            exec(ctx, `DELETE FROM "AC_MAST" WHERE tenant_id=$1 AND "AC_CODE"=$2`, LOAN.code);
+          await clean();
+          // A group-15 account at location 01 with a code from 200 (the help of that location lists it for Purchase), and a PAN on the
+          // alpha party.
+          await exec(
+            ctx,
+            `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GR","AC_MAIN_GR","AC_TYPE",
+               "AC_GST_TYPE","AC_AREA","AC_ADD1","AC_CITY","AC_MOBILE","MAIN_USER","DATA_TRFR","VISIT_TRAN")
+             VALUES ($1,'01','01',$2,$3,'15','A','A','L','RING ROAD','12 MAIN ST','SURAT','9800000000','DESKUSER','N','AC')`,
+            LOAN.code,
+            LOAN.name,
+          );
+          await exec(
+            ctx,
+            `UPDATE "AC_MAST" SET "AC_PANNO"='ABCDE1234F' WHERE tenant_id=$1 AND "AC_CODE"=$2`,
+            HELP_A.code,
+          );
+          try {
+            assert.equal(await allBranch(ctx), 'N', 'the fixture company shows the location rule');
+            // The help query of location 01 without the loans: the company's codes below 100 keep every group (the first SELECT
+            // of the UNION), the location's accounts from 200 and its text codes drop group 15.
+            const expectedSale = (
+              await ctx.rows(
+                `SELECT count(*)::int n FROM "AC_MAST" a WHERE a.tenant_id=$1 AND a."CO_CODE"='01'
+                   AND CASE WHEN btrim(a."AC_CODE") ~ '^[0-9]+$'
+                            THEN btrim(a."AC_CODE")::numeric < 100
+                                 OR (a."LC_CODE"='01' AND a."AC_GR" <> '15' AND btrim(a."AC_CODE")::numeric >= 200)
+                            ELSE a."LC_CODE"='01' AND a."AC_GR" <> '15' END`,
+              )
+            )[0].n;
+            const expectedPurchase = await partyHelpCount(ctx);
+            assert.ok(
+              expectedPurchase - expectedSale >= 1,
+              `the test loan account is in the Purchase help only (${expectedPurchase} against ${expectedSale})`,
+            );
+            const { page } = await ctx.session();
+            await page.setViewportSize({ width: 1366, height: 768 });
+            const widthsOf = (dialog) =>
+              dialog
+                .locator('th')
+                .evaluateAll((ths) =>
+                  ths.map((th) => Math.round(th.getBoundingClientRect().width)),
+                );
+            const headersOf = async (dialog) =>
+              (await dialog.locator('th').allInnerTexts()).map((t) => t.trim());
+            const partyBox = () =>
+              page
+                .locator('.field', { hasText: 'Party (AC_CODE)' })
+                .first()
+                .getByPlaceholder('search accounts… (F1)');
+            const open = async (route) => {
+              await page.goto(route);
+              const box =
+                route === '/txn/sales'
+                  ? partyBox()
+                  : page.getByPlaceholder('search accounts… (F1)');
+              await box.waitFor();
+              await box.focus();
+              await box.press('F1');
+              const dialog = page.getByRole('dialog', { name: 'Party help' });
+              await dialog.waitFor();
+              return dialog;
+            };
+
+            const purchase = await open('/masters/opening-balance');
+            const purchaseHeaders = await headersOf(purchase);
+            const purchaseWidths = await widthsOf(purchase);
+            const purchaseRows = Number(
+              await page.getByTestId('lookup-help').getAttribute('data-rows'),
+            );
+            assert.equal(
+              purchaseRows,
+              expectedPurchase,
+              'the Purchase-shaped help lists every group',
+            );
+            await page.keyboard.press('Escape');
+
+            const dialog = await open('/txn/sales');
+            const headers = await headersOf(dialog);
+            assert.deepEqual(headers, [
+              'AcName',
+              'AcCode',
+              'Group',
+              'Area',
+              'Address',
+              'City',
+              'Mobile',
+              'PanNo',
+            ]);
+            assert.deepEqual(
+              purchaseHeaders,
+              ['AcName', 'AcCode', 'Group', 'Area', 'Address', 'City', 'Mobile'],
+              'the Purchase help has no PanNo',
+            );
+            const widths = await widthsOf(dialog);
+            assert.equal(widths[3], purchaseWidths[3] - 30, `Area 150 against 180: ${widths}`);
+            assert.equal(widths[5], purchaseWidths[5] - 20, `City 140 against 160: ${widths}`);
+            assert.equal(widths[7], widths[6], 'PanNo 110 is as wide as Mobile 110');
+            const all = Number(await page.getByTestId('lookup-help').getAttribute('data-rows'));
+            assert.equal(
+              all,
+              expectedSale,
+              'every account of the Sales help query, without group 15 at the location',
+            );
+            await page.keyboard.type('e2ex help');
+            await helpCount(page, 2);
+            const codes = await helpRows(page).evaluateAll((trs) =>
+              trs.map((tr) => tr.dataset.code),
+            );
+            assert.deepEqual(
+              codes,
+              [HELP_A.code, HELP_Z.code],
+              'the loan account of group 15 is not in the Sales help, nor is the other location',
+            );
+            const alpha = (await helpRows(page).first().locator('td').allInnerTexts()).map((t) =>
+              t.trim(),
+            );
+            assert.equal(alpha[0], HELP_A.name);
+            assert.equal(alpha[7], 'ABCDE1234F', 'PanNo is the last column');
+            // A typed code is not the help: the exact code of the group-15 account is still found (TR_SALE.cs:17699-17701).
+            await page.keyboard.press('Escape');
+            const typedLookup = page.waitForResponse(
+              (r) => path(r) === '/api/lookup/accounts' && r.url().includes(`q=${LOAN.code}`),
+            );
+            await partyBox().fill(LOAN.code);
+            const answer = await (await typedLookup).json();
+            assert.ok(
+              answer.some((row) => row.code === LOAN.code),
+              'the type-ahead still finds the group-15 account by its code',
+            );
+            return {
+              observation: `F1 on the Sales Party box listed ${all} accounts with ${headers.join(',')}, Area ${widths[3]}px and City ${widths[5]}px against the Purchase help's ${purchaseWidths[3]} and ${purchaseWidths[5]}; the loans account of group 15 (${LOAN.code}) was left out (${purchaseRows} rows in the Purchase help), PanNo showed ABCDE1234F, and the typed code still found it`,
+              expected: {
+                rows: expectedSale,
+                purchaseRows: expectedPurchase,
+                headers: [
+                  'AcName',
+                  'AcCode',
+                  'Group',
+                  'Area',
+                  'Address',
+                  'City',
+                  'Mobile',
+                  'PanNo',
+                ],
+                leftOut: LOAN.code,
+                panNo: 'ABCDE1234F',
+              },
+            };
+          } finally {
+            await clean();
+          }
+        }),
+    ),
+    C(
       'help.screen-f1-kept',
       'T04',
       'read-only',

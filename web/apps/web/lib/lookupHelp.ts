@@ -33,6 +33,25 @@ const PARTY: Spec = {
   ],
 };
 
+/**
+ * The Sales screen's party help (TR_SALE.cs:17695-17740, B142): the Purchase party help with Area narrowed to 150 and City
+ * to 140, and PanNoL 110 after the six hidden columns. The server leaves out account group 15 outside the Standard edition.
+ */
+export const SALE_PARTY_PATH = '/lookup/accounts?form=sale';
+const SALE_PARTY: Spec = {
+  title: 'Party',
+  columns: [
+    ['name', 'AcNameL', 270],
+    ['code', 'AcCodeL', 80],
+    ['group', 'GroupL', 170],
+    ['area', 'AreaL', 150],
+    ['address', 'AddressL', 220],
+    ['AC_CITY', 'CityL', 140],
+    ['AC_MOBILE', 'MobileL', 110],
+    ['panNo', 'PanNoL', 110],
+  ],
+};
+
 const BY_ENTITY: Record<string, Spec> = {
   accounts: PARTY,
   customers: PARTY,
@@ -176,6 +195,8 @@ const BY_PATH: Record<string, Spec> = {
   // loan accounts) and :4693-4702 (BookNameL 300, BookL 100).
   '/reports/cash-book/accounts': BY_ENTITY.accounts!,
   '/reports/cash-book/books': BY_ENTITY.books!,
+  // TR_SALE.cs:17695-17740 (B142).
+  [SALE_PARTY_PATH]: SALE_PARTY,
 };
 
 export interface LookupHelp<T> {

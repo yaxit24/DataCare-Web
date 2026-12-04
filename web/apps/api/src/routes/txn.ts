@@ -4025,6 +4025,9 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
         acCode: qy.acCode == null ? undefined : String(qy.acCode),
         itType: qy.itType == null ? undefined : String(qy.itType),
         help: qy.help === 'Y',
+        // B142: `form=sale` is TR_SALE's party help (PanNo, no loans-and-advances group outside Standard).
+        form: qy.form == null ? undefined : String(qy.form),
+        edition: (app as any).editionPolicy?.code,
       },
     );
   });
