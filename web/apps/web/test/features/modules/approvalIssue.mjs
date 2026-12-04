@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { blankEnterHelpCase } from './blankEnterHelp.mjs';
-import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
+import { FIXTURE_MANIFEST, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import {
   APPROVAL_IMPORT_PROMPT,
   DAY,
@@ -20,6 +20,7 @@ import {
   isApi,
   label,
   openApproval,
+  pick,
   reopenApproval,
   saveApproval,
   seedApprovalStone,
@@ -800,6 +801,142 @@ export const approvalIssue = {
           expected: 'ISU_REC Y then N; tag sold then back on approval',
           database: { billed, reversed },
           downstream: { issueDeleteWhileBilled: 400 },
+        };
+      },
+    ),
+    C(
+      'row.arithmetic',
+      'T03',
+      'read-only',
+      'B215: TR_APR_ISU.cs CommPassTotal :3955-3992 (Net = Gr - Ls), :4008-4067 (Fine), :4228-4270 (LbrAmt); a typed Gross works Net and Fine on the row.',
+      async (ctx) => {
+        const tag = await seedApprovalTag(ctx, 'AIA');
+        const { page } = await openApproval(ctx);
+        await fillIssue(page, tag.tag);
+        // Tag: Gr 10.5, Net 10, Touch 91.6. A typed Gross of 12 works Net 12.000 (Ls 0) and Fine 12 x 91.6 / 100.
+        const gross = label(page, 'GrWt line 1');
+        await gross.fill('12');
+        await gross.press('Tab');
+        assert.equal(Number(await label(page, 'NetWt line 1').inputValue()), 12);
+        await page.getByText(/Fine 10\.992 g/).waitFor();
+        await ctx.shot(page, 'row-arithmetic');
+        return {
+          observation: 'Gross 12 gave Net 12 and Fine 10.992',
+          expected: 'Net 12, Fine 10.992',
+        };
+      },
+    ),
+    C(
+      'save.clears-and-print-menu',
+      'T08',
+      'read-only',
+      'U224: TR_APR_ISU.cs:6430-6445 BtnSave_Click ends with CLEAR_DATA and BtnPrint_Click (the copies dialog); the voucher is not kept.',
+      async (ctx) => {
+        const tag = await seedApprovalTag(ctx, 'AIC');
+        const created = await createIssue(ctx, tag.tag);
+        const { page } = created;
+        await page.getByRole('dialog', { name: 'Print Menu' }).waitFor();
+        const box = label(page, 'Vch No');
+        assert.equal(await box.inputValue(), '', 'a new voucher number');
+        assert.equal(await box.isEditable(), true);
+        assert.equal(await label(page, 'ItCode line 1').inputValue(), '', 'empty lines');
+        assert.equal(await page.getByTestId('approval-issue-save').textContent(), 'Save');
+        await ctx.shot(page, 'save-print-menu');
+        await page.getByRole('button', { name: 'Exit', exact: true }).first().click();
+        return {
+          observation: 'Save cleared the form and opened the Print Menu',
+          expected: 'cleared form, Print Menu',
+        };
+      },
+    ),
+    C(
+      'enter.order',
+      'T17',
+      'read-only',
+      'U226: TR_APR_ISU.cs:7188-7240, :7355, :7467, :7504-7512: Vch No, Date, Party, first line, then Employee and Vch Desc after the lines.',
+      async (ctx) => {
+        const { page } = await openApproval(ctx);
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const active = () =>
+          page.evaluate(() => {
+            const e = document.activeElement;
+            return (
+              e?.getAttribute('aria-label') ??
+              `${e?.tagName}:${e?.textContent?.slice(0, 20)}:${e?.getAttribute('placeholder')}`
+            );
+          });
+        await label(page, 'Vch No').focus();
+        await label(page, 'Vch No').press('Enter');
+        assert.equal(await active(), 'Vch Date');
+        await label(page, 'Vch Date').press('Enter');
+        assert.equal(await active(), 'Party Code', 'the read-only Time box is skipped');
+        await pick(label(page, 'Party Code'), PARTIES.local.code);
+        // The pick's Enter fills the party and moves on, past the read-only name box.
+        await page.waitForFunction(
+          () => document.activeElement?.getAttribute('aria-label') !== 'Party Code',
+        );
+        const landed = await active();
+        assert.equal(landed, 'TagNo line 1', `Party goes to the first TagNo, landed on ${landed}`);
+        await ctx.shot(page, 'enter-order');
+        return {
+          observation: 'Vch No, Date, Party, TagNo',
+          expected: 'Vch No, Date, Party, TagNo',
+        };
+      },
+    ),
+    C(
+      'tag.help-and-duplicate',
+      'T07',
+      'read-only',
+      'U225: TR_APR_ISU.cs:4795-4823, :5005: Enter on a blank TagNo opens the help; a tag chosen twice says Duplicate Tag No.',
+      async (ctx) => {
+        const tag = await seedApprovalTag(ctx, 'AID');
+        const { page } = await openApproval(ctx);
+        await fillIssue(page, tag.tag);
+        await page.getByRole('button', { name: /Add line/ }).click();
+        const second = label(page, 'TagNo line 2');
+        await second.focus();
+        await second.press('Enter');
+        await page.getByTestId('lookup-help').waitFor({ timeout: 8000 });
+        await page.keyboard.press('Escape');
+        await second.fill(tag.tag);
+        await second.locator('xpath=..').getByText(tag.tag, { exact: false }).first().waitFor();
+        await second.press('Enter');
+        await page.getByText('Duplicate Tag No', { exact: true }).waitFor();
+        assert.equal(await second.inputValue(), '');
+        await ctx.shot(page, 'duplicate-tag');
+        return {
+          observation: 'blank Enter opened the help; repeated tag refused',
+          expected: 'help and Duplicate Tag No',
+        };
+      },
+    ),
+    C(
+      'formula.mrp-discount',
+      'T03',
+      'read-only',
+      'TR_APR_ISU.cs:4290-4297: LDiscAmt is Mrp x LDisc% when Mrp is set, else LbrAmt x LDisc% (:3936-3941).',
+      async (ctx) => {
+        const tag = await seedApprovalTag(ctx, 'AIM');
+        const { page } = await openApproval(ctx);
+        await fillIssue(page, tag.tag, 'mrp discount');
+        await page.getByTestId('approval-issue-grid-mode').click();
+        const itemGrid = page.locator('table.grid').first();
+        await itemGrid.getByLabel('LbrAmt row 1', { exact: true }).fill('500');
+        await itemGrid.getByLabel('Mrp row 1', { exact: true }).fill('1000');
+        await itemGrid.getByLabel('LDisc% row 1', { exact: true }).fill('10');
+        assert.equal(
+          Number(await itemGrid.getByLabel('LDiscAmt row 1', { exact: true }).inputValue()),
+          100,
+        );
+        // 0 + 500 + 0 + 1000 - 100
+        assert.equal(
+          Number(await itemGrid.getByLabel('NetAmt row 1', { exact: true }).inputValue()),
+          1400,
+        );
+        return {
+          observation: 'LDiscAmt 100 on Mrp 1000, NetAmt 1400',
+          expected: 'LDiscAmt 100, NetAmt 1400',
         };
       },
     ),
