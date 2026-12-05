@@ -34,7 +34,13 @@ const SOURCES: Record<
     extra: ['AC_GST_TYPE', 'AC_CITY', 'AC_MOBILE', 'AC_STATE'],
   },
   // The item help is itemHelpTx.
-  items: { table: 'ITEM_MAST', code: 'IT_CODE', name: 'IT_NAME', extra: ['IT_TYPE', 'RATE_TYPE'] },
+  // OTH_RATE and CON_PRC: the Sales stone grid's ItCode defaults (TR_SALE.cs:8270-8281).
+  items: {
+    table: 'ITEM_MAST',
+    code: 'IT_CODE',
+    name: 'IT_NAME',
+    extra: ['IT_TYPE', 'RATE_TYPE', 'OTH_RATE', 'CON_PRC'],
+  },
   // MS_ITEM.cs:3410 (GrNameL, GrCodeL, TypeL, TradTypeL; ORDER BY GR_NAME).
   groups: {
     table: 'GROUP_MAST',

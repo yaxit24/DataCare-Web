@@ -904,4 +904,208 @@ const LINE = { itCode: 'GLD01', pcs: 1, grossWt: 10, netWt: 10, touch: 91.6, rat
       await exec(`UPDATE "CO_SET_NEW" SET "EMP_AS_USER"='N' WHERE tenant_id=$1`, tenantId);
     }
   });
+
+  it("U209: the tag scan carries the tag's stones; a stone grid the operator changed is saved as typed, its blank row dropped, ISR_NO 1..n with the tag serial (TR_SALE.cs:12683-12712, :15546-15600)", async () => {
+    await exec(
+      `INSERT INTO "ITEM_MAST"(tenant_id,"CO_CODE","IT_CODE","IT_NAME","IT_TYPE","GR_CODE") VALUES ($1,'01','DIA01','ROUND DIAMOND','D','E1')`,
+      tenantId,
+    );
+    await exec(
+      `INSERT INTO "BAR_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","VCH_DATE","TAG_NO","VCH_SRNO","IT_CODE",
+          "ITM_PCS","ITM_GWT","ITM_OTH_WT","ITM_NWT","ITM_TOUCH","APR_ISU","APP_TRFR")
+       VALUES ($1,'01','01',$2,'TOP','09401',1,$3::date,'STN000001',41,'GLD01',1,6.2,0.2,6,91.6,'N','N')`,
+      tenantId,
+      YEAR,
+      DAY,
+    );
+    await exec(
+      `INSERT INTO "MAIN_STOCK"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","ISR_NO","VCH_DATE","IT_CODE","TAG_NO",
+          "VCH_SRNO","TR_TYPE","ITM_SIGN","ITM_QTY","ITM_PCS","ITM_GWT","ITM_NWT")
+       VALUES ($1,'01','01',$2,'TOP','09401',1,1,$3::date,'GLD01','STN000001',41,'P','+',1,1,6.2,6)`,
+      tenantId,
+      YEAR,
+      DAY,
+    );
+    await exec(
+      `INSERT INTO "BAR_IDTL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","ISR_NO","VCH_DATE","TAG_NO","VCH_SRNO",
+          "IT_CODE","IT_TYPE","IT_PCS","IT_GWT","KR_WT","IT_CON_PRC","IT_CON_WT","IT_RATE_TYPE","IT_RATE","IT_AMT","IT_NET_AMT")
+       VALUES ($1,'01','01',$2,'TOP','09401',1,1,$3::date,'STN000001',41,'DIA01','D',2,1,1,0.2,0.2,'',4000,4000,4000)`,
+      tenantId,
+      YEAR,
+      DAY,
+    );
+    const answer = await call('GET', `/sales/tag-scan?tagNo=STN000001&vchSrno=41&vchDate=${DAY}`);
+    expect(answer.statusCode, answer.body).toBe(200);
+    const scan = answer.json();
+    // :12683-12712: SELECT A.*,B.IT_NAME FROM BAR_IDTL for the tag and its serial.
+    expect(scan.stones).toEqual([
+      expect.objectContaining({
+        IT_CODE: 'DIA01',
+        IT_NAME: 'ROUND DIAMOND',
+        IT_TYPE: 'D',
+        IT_PCS: 2,
+        IT_GWT: 1,
+        IT_CON_PRC: 0.2,
+        IT_CON_WT: 0.2,
+        IT_RATE: 4000,
+        IT_AMT: 4000,
+        IT_NET_AMT: 4000,
+      }),
+    ]);
+    // The screen's request after the operator changed the rate to 4500 and left a blank row (lib/saleStones.ts
+    // saleStonesForSave keeps the blank row out; the writer drops it too, :15561).
+    const vchNo = await savedSale({
+      lines: [
+        {
+          itCode: 'GLD01',
+          tagNo: 'STN000001',
+          vchSrno: 41,
+          pcs: 1,
+          grossWt: 6.2,
+          lessWt: 0.2,
+          netWt: 6,
+          touch: 91.6,
+          rate: 6000,
+          stones: [
+            {
+              IT_CODE: 'DIA01',
+              IT_TYPE: 'D',
+              IT_PCS: 2,
+              IT_GWT: 1,
+              KR_WT: 1,
+              IT_CON_PRC: 0.2,
+              IT_CON_WT: 0.2,
+              IT_RATE_TYPE: '',
+              IT_RATE: 4500,
+              IT_AMT: 4500,
+              IT_NET_AMT: 4500,
+              ISR_NO: 1,
+            },
+            { IT_CODE: 'DIA01', IT_PCS: 0, IT_GWT: 0, IT_NET_AMT: 0, ISR_NO: 2 },
+          ],
+        },
+      ],
+    });
+    const idtl = await rows(
+      `SELECT "SR_NO"::int sr,"ISR_NO"::int isr,"TAG_NO" tag,"VCH_SRNO"::int serial,"IT_CODE" it,"IT_PCS"::float pcs,
+              "IT_GWT"::float gwt,"IT_RATE"::float rate,"IT_NET_AMT"::float net
+         FROM "SL_IDTL" WHERE tenant_id=$1 AND "CO_BOOK"='SL' AND "VCH_NO"=$2 ORDER BY "ISR_NO"`,
+      vchNo,
+    );
+    expect(idtl).toEqual([
+      {
+        sr: 1,
+        isr: 1,
+        tag: 'STN000001',
+        serial: 41,
+        it: 'DIA01',
+        pcs: 2,
+        gwt: 1,
+        rate: 4500,
+        net: 4500,
+      },
+    ]);
+  });
+
+  it("U209: an emptied stone grid on a tagged line writes no SL_IDTL row instead of the tag's own; typed rows carry the user; the stones change nothing else", async () => {
+    await exec(
+      `INSERT INTO "BAR_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","VCH_DATE","TAG_NO","VCH_SRNO","IT_CODE",
+          "ITM_PCS","ITM_GWT","ITM_OTH_WT","ITM_NWT","ITM_TOUCH","APR_ISU","APP_TRFR")
+       VALUES ($1,'01','01',$2,'TOP','09402',1,$3::date,'STN000002',42,'GLD01',1,6.2,0.2,6,91.6,'N','N')`,
+      tenantId,
+      YEAR,
+      DAY,
+    );
+    await exec(
+      `INSERT INTO "MAIN_STOCK"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","ISR_NO","VCH_DATE","IT_CODE","TAG_NO",
+          "VCH_SRNO","TR_TYPE","ITM_SIGN","ITM_QTY","ITM_PCS","ITM_GWT","ITM_NWT")
+       VALUES ($1,'01','01',$2,'TOP','09402',1,1,$3::date,'GLD01','STN000002',42,'P','+',1,1,6.2,6)`,
+      tenantId,
+      YEAR,
+      DAY,
+    );
+    await exec(
+      `INSERT INTO "BAR_IDTL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","ISR_NO","VCH_DATE","TAG_NO","VCH_SRNO",
+          "IT_CODE","IT_TYPE","IT_PCS","IT_GWT","IT_RATE","IT_AMT","IT_NET_AMT")
+       VALUES ($1,'01','01',$2,'TOP','09402',1,1,$3::date,'STN000002',42,'DIA01','D',2,1,4000,4000,4000)`,
+      tenantId,
+      YEAR,
+      DAY,
+    );
+    const tagged = {
+      itCode: 'GLD01',
+      tagNo: 'STN000002',
+      vchSrno: 42,
+      pcs: 1,
+      grossWt: 6.2,
+      lessWt: 0.2,
+      netWt: 6,
+      touch: 91.6,
+      rate: 6000,
+    };
+    // The operator blanked the tag's stone row: the screen sends an empty grid it typed (lib/saleStones.ts).
+    const emptied = await savedSale({ lines: [{ ...tagged, stones: [], stonesTyped: true }] });
+    const none = await rows(
+      `SELECT count(*)::int n FROM "SL_IDTL" WHERE tenant_id=$1 AND "CO_BOOK"='SL' AND "VCH_NO"=$2`,
+      emptied,
+    );
+    expect(none[0]!.n).toBe(0);
+
+    // The same untagged bill saved twice, once with a typed stone row (Oth Amt already carries its 500 on both): the
+    // stone row is the only difference, and it carries the user (:15598).
+    const line = { ...LINE, otherAmount: 500 };
+    const stone = {
+      IT_CODE: 'DIA01',
+      IT_TYPE: 'D',
+      IT_PCS: 1,
+      IT_GWT: 0.5,
+      KR_WT: 0.5,
+      IT_CON_PRC: 0.2,
+      IT_CON_WT: 0.1,
+      IT_RATE_TYPE: '',
+      IT_RATE: 1000,
+      IT_AMT: 500,
+      IT_NET_AMT: 500,
+      ISR_NO: 1,
+    };
+    const plain = await savedSale({ lines: [line] });
+    const withStone = await savedSale({ lines: [{ ...line, stones: [stone], stonesTyped: true }] });
+    const typed = await rows(
+      `SELECT "SR_NO"::int sr,"ISR_NO"::int isr,"TAG_NO" tag,"IT_CODE" it,"MAIN_USER" usr FROM "SL_IDTL"
+        WHERE tenant_id=$1 AND "CO_BOOK"='SL' AND "VCH_NO"=$2`,
+      withStone,
+    );
+    // TAG_NO is the grid cell, blank on an untagged line (:15585; only SL_DETL writes 'N', :15390).
+    expect(typed).toEqual([{ sr: 1, isr: 1, tag: '', it: 'DIA01', usr: LOGIN }]);
+    const KEYS = new Set([
+      'row_id',
+      'VCH_NO',
+      'HD_VCH_NO',
+      'VCH_TIME',
+      'LEDR_KEY',
+      'ENTRY_TIME',
+      'created_at',
+      'updated_at',
+      'version',
+    ]);
+    const shape = async (table: string, vchNo: string) =>
+      (
+        await rows<Record<string, unknown>>(
+          `SELECT * FROM "${table}" WHERE tenant_id=$1 AND "CO_BOOK"='SL' AND "VCH_NO"=$2`,
+          vchNo,
+        )
+      )
+        .map((r) =>
+          JSON.stringify(
+            Object.fromEntries(
+              Object.entries(r)
+                .filter(([k]) => !KEYS.has(k))
+                .sort(),
+            ),
+          ),
+        )
+        .sort();
+    for (const table of ['SL_DATA', 'SL_DETL', 'AC_DATA', 'MAIN_STOCK', 'TAX_DATA', 'ROJ_MEL_DATA'])
+      expect(await shape(table, withStone), table).toEqual(await shape(table, plain));
+  });
 });

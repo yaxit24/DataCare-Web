@@ -967,7 +967,9 @@ d('WP-26 Sales Invoice residuals (database)', () => {
       for (const t of tables)
         out[t] = strip(
           await rows(
-            `SELECT * FROM "${t}" WHERE "CO_BOOK"='SL' AND "VCH_NO"=$1 ORDER BY 2,3,4`,
+            // ROJ_MEL_DATA has no row_id: columns 2-4 are its constant voucher scope, not a row order. Its LEDR_KEY
+            // keeps the before/after comparison on the same desktop legs when an edit deletes and reinserts them.
+            `SELECT * FROM "${t}" WHERE "CO_BOOK"='SL' AND "VCH_NO"=$1 ORDER BY ${t === 'ROJ_MEL_DATA' ? '"LEDR_KEY"' : '2,3,4'}`,
             no,
           ),
           ['VCH_TIME', 'ENTRY_TIME'],

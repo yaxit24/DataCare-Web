@@ -5,9 +5,14 @@ import { LookupPicker, type LookupRow } from './LookupPicker';
 import { saleRowBasis } from '../lib/lineRecalc';
 
 /**
- * The Sales item grid in the desktop's column and Enter order (U209; TR_SALE.cs MSG columns :8810-8866, Enter walk
- * TEXT_ENTRY_KeyDown :11896-13173): Tag, Item, Design, Size, Pcs, Gross, Ls Wt, Net Wt, Touch, Rate, Amount (column
- * 23, computed, no stop), Lbr%, LType, Making/g, LbrAmt, Oth Amt, then the full-grid cells, Fine and Total.
+ * The Sales item grid in the desktop's column and Enter order (U209; TR_SALE.cs MSG columns :8733-8970, Enter walk
+ * TEXT_ENTRY_KeyDown :11896-13173): Tag, Item, Design, Size, HuId, Pcs, Gross, Ls Wt, Net Wt, Rate, Amount (column 23,
+ * computed, no stop), LType, Making/g, LbrAmt, Oth Amt, then Touch, Lbr%, the full-grid cells, Fine and Total.
+ *
+ * Two Enters leave the row, as the desktop's do: Item Enter goes to the Print Name box under the grid (`tItDesc.Focus()`,
+ * :12968; the page's `onItemPick`), and Gross Enter to the stone sub-grid (:13104-13112; the page's `onGrossEnter`), whose
+ * blank ItCode Enter comes back to Net Wt (:8243-8251). Gross Enter on 0 stays (:13090-13094). Ls Wt is reached by
+ * Left / Right or a click; the stone grid's weights fill it.
  *
  * Each cell keeps the `data-grid-column` number it had before (callers and tests address cells by it); the visual
  * order and the Enter / Left / Right walk follow `SALE_GRID_ENTER_ORDER` instead of the numbers.
@@ -28,13 +33,15 @@ export const SALE_GRID_COLUMN = {
   othAmt: 12,
   lbrType: 13,
   lbrAmt: 14,
+  huid: 15,
 } as const;
-export const SALE_GRID_BASE_COLUMNS = 15;
+export const SALE_GRID_BASE_COLUMNS = 16;
 export const SALE_GRID_ENTER_ORDER = [
   'tagNo',
   'itCode',
   'designNo',
   'itmSize',
+  'huid',
   'pcs',
   'grossWt',
   'lessWt',
@@ -104,6 +111,9 @@ export interface SaleGridLine {
   itCode: string;
   designNo: string;
   itmSize: string;
+  huid: string;
+  /** MSG column 58, the item's RATE_TYPE (TR_SALE.cs:12833). */
+  rateType?: string;
   pcs: string;
   grossWt: string;
   lessWt: string;
@@ -133,12 +143,14 @@ const WIDTH: Partial<Record<Key, number>> = {
   othAmt: 56,
   designNo: 60,
   itmSize: 44,
+  huid: 70,
 };
 const LABEL: Record<Key, string> = {
   tagNo: 'Tag',
   itCode: 'Item',
   designNo: 'Design',
   itmSize: 'Size',
+  huid: 'HuId',
   pcs: 'Pcs',
   grossWt: 'Gross',
   lessWt: 'Ls Wt',
@@ -170,6 +182,9 @@ export function SaleItemsGrid<T extends SaleGridLine>({
   setLine,
   onRemove,
   onTagPick,
+  onItemPick,
+  onGrossEnter,
+  onRowFocus,
   onLbrPctBlur,
   netWeightLocked,
   companyLabourType,
@@ -184,6 +199,12 @@ export function SaleItemsGrid<T extends SaleGridLine>({
   setLine: (row: number, key: Key, value: string) => void;
   onRemove: (row: number) => void;
   onTagPick: (row: number, picked: LookupRow) => void;
+  /** U209: an item looked up in the Item cell (Enter or a pick); the page fills Print Name and moves to it. */
+  onItemPick: (row: number, picked: LookupRow) => void;
+  /** U209: Gross Enter with a weight, the stone sub-grid of that row. */
+  onGrossEnter: (row: number) => void;
+  /** The row the cursor is in (the Print Name box and the stone grid follow it). */
+  onRowFocus: (row: number) => void;
   onLbrPctBlur: (line: T) => void;
   netWeightLocked: boolean;
   companyLabourType: string;
@@ -221,6 +242,14 @@ export function SaleItemsGrid<T extends SaleGridLine>({
       (row, column) => control(root, row, column) != null,
       key === 'Enter',
     );
+    const fromRow = Number(at.dataset.gridRow);
+    if (key === 'Enter' && Number(at.dataset.gridColumn) === SALE_GRID_COLUMN.grossWt) {
+      event.preventDefault();
+      // Gross 0 stays unless the item is priced per piece (MSG column 58 = RATE_TYPE 'P', TR_SALE.cs:13089-13093).
+      const perPiece = String(lines[fromRow]?.rateType ?? '').trim() === 'P';
+      if (Number((target as HTMLInputElement).value || 0) !== 0 || perPiece) onGrossEnter(fromRow);
+      return;
+    }
     if (!plan) return;
     event.preventDefault();
     if (plan.type === 'move') {
@@ -265,6 +294,7 @@ export function SaleItemsGrid<T extends SaleGridLine>({
           <th>Item</th>
           <th>Design</th>
           <th>Size</th>
+          <th>HuId</th>
           <th className="num">Pcs</th>
           <th className="num">Gross</th>
           <th className="num">Ls Wt</th>
@@ -284,7 +314,14 @@ export function SaleItemsGrid<T extends SaleGridLine>({
           <th></th>
         </tr>
       </thead>
-      <tbody data-testid="sales-items-grid" onKeyDown={handleKey}>
+      <tbody
+        data-testid="sales-items-grid"
+        onKeyDown={handleKey}
+        onFocus={(e) => {
+          const row = (e.target as HTMLElement).closest<HTMLElement>('[data-grid-row]');
+          if (row) onRowFocus(Number(row.dataset.gridRow));
+        }}
+      >
         {lines.map((l, i) => {
           const c = calc(l);
           return (
@@ -297,6 +334,9 @@ export function SaleItemsGrid<T extends SaleGridLine>({
                   onChange={(v) => setLine(i, 'tagNo', v)}
                   style={{ width: 110 }}
                   onPick={(r) => onTagPick(i, r)}
+                  // U238, TR_SALE.cs:12369-12399: Enter looks the tag up in stock; one that is not opens the list of
+                  // tags in stock and the cursor stays in the cell.
+                  resolveTypedCode
                 />
               </td>
               <td {...cell(i, 'itCode')}>
@@ -306,10 +346,16 @@ export function SaleItemsGrid<T extends SaleGridLine>({
                   value={l.itCode}
                   onChange={(v) => setLine(i, 'itCode', v)}
                   style={{ width: 80 }}
+                  // TR_SALE.cs:12890-12930: Enter looks the code up, a blank or unknown code opens the item help.
+                  required
+                  resolveTypedCode
+                  advanceOnPick={false}
+                  onPick={(r) => onItemPick(i, r)}
                 />
               </td>
               {input(l, i, 'designNo')}
               {input(l, i, 'itmSize')}
+              {input(l, i, 'huid', { maxLength: 10 })}
               {input(l, i, 'pcs')}
               {input(l, i, 'grossWt')}
               {input(l, i, 'lessWt')}
