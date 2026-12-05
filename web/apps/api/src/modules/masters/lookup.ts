@@ -9,7 +9,15 @@ import { isWalkInAccount } from './walkInParty.js';
  */
 const SOURCES: Record<
   string,
-  { table: string; code: string; name: string; extra?: string[]; help?: string[] }
+  {
+    table: string;
+    code: string;
+    name: string;
+    extra?: string[];
+    help?: string[];
+    /** A fixed filter of the source, written here (never from the request). */
+    where?: string;
+  }
 > = {
   accounts: {
     table: 'AC_MAST',
@@ -70,6 +78,9 @@ const SOURCES: Record<
     code: 'TAG_NO',
     name: 'IT_CODE',
     extra: ['ITM_NWT', 'ITM_GWT', 'ITM_TOUCH', 'ITM_FINE', 'ITM_RATE', 'ITM_MRP'],
+    // 'N' is the loose-stock marker a Sales Return's loose line writes to BAR_DETL (TR_SALE_RTN.cs:13979); every desktop
+    // tag help leaves it out (TR_SALE_RTN.cs:8585, TR_WH_SALE.cs:10525).
+    where: `"TAG_NO"::text <> 'N'`,
   },
   states: { table: 'STATE_MAST', code: 'STATE_CODE', name: 'STATE_NAME', extra: ['STATE_SHORT'] },
   /**
@@ -418,6 +429,8 @@ export async function lookupAvailableTags(
                   coalesce(b."LBR_PRC",0)::float8 "LBR_PRC",coalesce(b."ITM_AMT",0)::float8 "ITM_AMT",
                   coalesce(b."KR_NET_WT",0)::float8 "KR_NET_WT",coalesce(b."KR_TOUCH",0)::float8 "KR_TOUCH",
                   coalesce(b."KR_WEST_PRC",0)::float8 "KR_WEST_PRC",coalesce(b."KR_FINE",0)::float8 "KR_FINE",
+                  coalesce(b."KR_LBR_RATE",0)::float8 "KR_LBR_RATE",coalesce(b."KR_LBR_AMT",0)::float8 "KR_LBR_AMT",
+                  coalesce(b."KR_OTH_WT",0)::float8 "KR_OTH_WT",coalesce(b."KR_OTH_AMT",0)::float8 "KR_OTH_AMT",
                   b."RATE_TYPE",b."IT_TYPE",b."DESIGN_IMG_ID"
              FROM "BAR_DETL" b WHERE b.tenant_id=$1 AND b.row_id::text=ANY($2::text[])`,
           tenantId,
@@ -566,7 +579,7 @@ export async function lookup(
           s.table,
         )
       )[0].n > 0;
-    const coClause = hasCo ? `${q('CO_CODE')}=$3 AND ` : '';
+    const coClause = `${hasCo ? `${q('CO_CODE')}=$3 AND ` : ''}${s.where ? `${s.where} AND ` : ''}`;
     const params: unknown[] = hasCo ? [t, t, coCode] : [t, t];
     // B140: the row whose code is the typed text leads the type-ahead, as the desktop's `AC_CODE = <typed>` lookup comes
     // before any list (TR_PURC.cs:14628-14630): a code that merely contains the text sorts after it, and the exact code is

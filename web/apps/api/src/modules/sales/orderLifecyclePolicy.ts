@@ -329,6 +329,8 @@ export function preserveOrderRow(
       }
     } else if (old == null && value === 0) merged[key] = old;
   }
+  // ORD_REC_AMT keeps the saved value here; the order writer then re-spreads the advance over the lines
+  // (salesOrderLineDefaults.ts spreadOrderAdvance, TR_SALE_ORD.cs:9568-9593), which replaces it.
   for (const field of ['TAG_NO', 'TAG_SALE', 'TAG_GEN', 'DESIGN_ISU', 'ORD_REC_AMT'])
     if (field in saved) merged[field] = saved[field];
   return merged;

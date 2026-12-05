@@ -862,6 +862,27 @@ export const approvalReturn = {
       },
     ),
     C(
+      'save.clears-and-print-menu',
+      'T08',
+      'read-only',
+      'U224: TR_APR_ISU.cs:6430-6445 BtnSave_Click ends with CLEAR_DATA and BtnPrint_Click; the return is not kept on screen.',
+      async (ctx) => {
+        const issue = await issueFor(ctx, 'ARC');
+        const returned = await createReturn(ctx, issue);
+        const { page } = returned;
+        await page.getByRole('dialog', { name: 'Print Menu' }).waitFor();
+        assert.equal(await label(page, 'Vch No').inputValue(), '', 'a new voucher number');
+        assert.equal(await label(page, 'TagNo line 1').inputValue(), '', 'empty lines');
+        assert.equal(await page.getByTestId('approval-return-save').textContent(), 'Save');
+        await ctx.shot(page, 'return-save-print-menu');
+        await page.getByRole('button', { name: 'Exit', exact: true }).first().click();
+        return {
+          observation: 'Save cleared the form and opened the Print Menu',
+          expected: 'cleared form, Print Menu',
+        };
+      },
+    ),
+    C(
       'layout.header-1366',
       'T01',
       'read-only',

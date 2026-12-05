@@ -653,6 +653,19 @@ async function fillSalesOrderLine(page, n, line) {
   const item = page.getByLabel(`Item code ${n}`, { exact: true });
   await item.fill(line.item);
   await item.press('Escape');
+  // U222: Touch is not a cell of the Lite Sales Order grid; it sits in the line's specifications.
+  {
+    const specs = page
+      .getByRole('form', { name: 'Sales Order editor' })
+      .locator('details')
+      .filter({
+        has: page.locator('summary', { hasText: `Item ${n} specifications and components` }),
+      });
+    if (!(await specs.evaluate((el) => el.open))) await specs.locator('summary').click();
+  }
+  // The new row's LType is MsLbrType (CO_SET.LBR_TYPE blank = 'G', TR_SALE_ORD.cs:5542); these figures were measured
+  // on net-weight labour, so the operator types N in the LType cell (U222/B221).
+  await page.getByLabel(`Labour type item ${n}`, { exact: true }).fill('N');
   for (const [label, key] of [
     ['Pieces', 'pcs'],
     ['Gross weight', 'gross'],
@@ -686,7 +699,7 @@ async function createSalesOrder(ctx, page, { lines, advance }) {
     if (i) await page.getByRole('button', { name: '+ Add line', exact: true }).click();
     await fillSalesOrderLine(page, i + 1, line);
   }
-  await page.getByLabel('Advance ₹', { exact: true }).fill(String(advance));
+  await page.getByLabel('Upi / Cash Amt', { exact: true }).fill(String(advance));
   const response = await saveSalesOrder(page, 'Save Sales Order');
   assert.equal(response.status(), 201, await response.text());
   const { vchNo } = await response.json();

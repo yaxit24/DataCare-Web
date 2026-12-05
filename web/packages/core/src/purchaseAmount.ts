@@ -1,11 +1,30 @@
 import { Decimal } from 'decimal.js';
 import type { LabourType, MoneyRoundingPolicy } from './calc.js';
-import { round, roundHalfEven, PRECISION } from './money.js';
+import { dotNetRoundDouble, round, roundHalfEven, PRECISION } from './money.js';
 import type { SaleAmountBasis } from './saleAmount.js';
 
 const D = (value: Decimal.Value | null | undefined): Decimal => new Decimal(value ?? 0);
 
 export type PurchaseAmountType = 'N' | 'G' | 'F' | 'P';
+
+/**
+ * The desktop's own line L Type codes (mSG_PR column 33, `PR_DETL.LBR_TYPE`): G gross, N net + ghat, K net + ghat per
+ * kilogram, P pieces (TR_PURC.cs:7449-7463). A line takes `MsLbrType` = CO_SET.LBR_TYPE, blank -> G
+ * (TR_PURC.cs:6506; MS_OPNCOMP.cs:664, :733-735).
+ */
+export type PurchaseDesktopLabourType = 'G' | 'N' | 'K' | 'P';
+const DESKTOP_LBR_TYPES: readonly string[] = ['G', 'N', 'K', 'P'];
+export function isPurchaseDesktopLabourType(value: unknown): value is PurchaseDesktopLabourType {
+  return DESKTOP_LBR_TYPES.includes(String(value ?? ''));
+}
+/** The line L Type a new purchase row takes: CO_SET.LBR_TYPE, blank (or unknown) -> 'G' (MS_OPNCOMP.cs:733-735). */
+export function purchaseDefaultLabourType(companyLbrType: unknown): PurchaseDesktopLabourType {
+  const code = String(companyLbrType ?? '')
+    .trim()
+    .toUpperCase()
+    .slice(0, 1);
+  return isPurchaseDesktopLabourType(code) ? code : 'G';
+}
 
 export interface PurchaseAmountLine {
   pieces?: Decimal.Value | null;
@@ -17,7 +36,7 @@ export interface PurchaseAmountLine {
   rateType?: unknown;
   urdRateType?: unknown;
   itemAmount?: number | null;
-  labourType?: LabourType;
+  labourType?: LabourType | PurchaseDesktopLabourType;
   labourRate?: Decimal.Value | null;
   labourPct?: Decimal.Value | null;
   labourFixed?: Decimal.Value | null;
@@ -91,13 +110,30 @@ export function purchaseItemAmount(
 
 /** Derived web labour modes at the ordinary-Purchase whole-rupee stage. */
 export function purchaseLabourAmount(
-  type: LabourType,
+  type: LabourType | PurchaseDesktopLabourType,
   line: PurchaseAmountLine,
   itemAmount: Decimal.Value,
   labourWithGhat: boolean = true,
 ): number {
   let raw: Decimal;
   switch (type) {
+    // B205: the desktop L Type codes. TR_PURC.cs:7449-7463 rounds the DOUBLE product with Math.Round(.., 0), so the
+    // product is taken in doubles here too (1.1 x 195 = 214.50000000000003 -> 215, where an exact 214.5 gives 214).
+    case 'P':
+      return dotNetRoundDouble(Number(line.pieces ?? 0) * Number(line.labourRate ?? 0), 0);
+    case 'N':
+      return dotNetRoundDouble(
+        (Number(line.netWt ?? 0) + Number(line.ghatWt ?? 0)) * Number(line.labourRate ?? 0),
+        0,
+      );
+    case 'K':
+      return dotNetRoundDouble(
+        (Number(line.netWt ?? 0) + Number(line.ghatWt ?? 0)) *
+          (Number(line.labourRate ?? 0) / 1000),
+        0,
+      );
+    case 'G':
+      return dotNetRoundDouble(Number(line.grossWt ?? 0) * Number(line.labourRate ?? 0), 0);
     case 'per_gram':
       raw = D(line.netWt)
         .plus(labourWithGhat ? D(line.ghatWt) : 0)
