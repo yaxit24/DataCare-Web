@@ -31,7 +31,7 @@ const as = (user, slot) => ({
   },
 });
 
-// Line G: GLD22 gross 20.5, net 20.000, touch 91.6, rate 6050, making 150 /g
+// Line G: GLD22 gross 20.5, net 20.000, touch 91.6, rate 6050, L Type N (net + ghat), LRate 150 /g
 //   fine   = 20 × 91.6 / 100 = 18.320;  metal = 18.32 × 6050 = 110,836.00;  labour = 20 × 150 = 3,000.00
 //   net    = 113,836.00
 // Line S: SLV92 gross 100.4, net 100.000, touch 92.5, rate 80, no making
@@ -43,6 +43,7 @@ const LINE_G = {
   net: '20',
   touch: '91.6',
   rate: '6050',
+  lType: 'N',
   making: '150',
 };
 const LINE_S = {
@@ -116,10 +117,28 @@ const field = (page, label) =>
     })
     .locator('input,select')
     .first();
-const grid = (page) =>
-  page.locator('table', { has: page.locator('th', { hasText: 'Making/g' }) }).first();
+const grid = (page) => page.getByTestId('purchase-line-grid').first();
 const cell = (page, row, n) =>
   grid(page).locator('tbody tr').nth(row).locator(`td:nth-child(${n}) input`).first();
+/**
+ * U220: the purchase row's cells in the desktop's Enter order (TR_PURC.cs:6540-6970). Fine and Amount follow the
+ * extended columns and are not inputs.
+ */
+const COL = Object.freeze({
+  item: 1,
+  tag: 2,
+  pcs: 3,
+  gross: 4,
+  othWt: 5,
+  net: 6,
+  touch: 7,
+  west: 8,
+  rate: 9,
+  lType: 10,
+  lRate: 11,
+  lAmt: 12,
+  othAmt: 13,
+});
 
 async function openPurchase(page) {
   await page.goto('/txn/purchase');
@@ -139,16 +158,19 @@ async function pickSupplier(page, code) {
   await input.press('Enter');
 }
 async function fillLine(page, row, line) {
-  // Columns: 1 item, 2 tag, 3 pcs, 4 gross, 5 net, 6 touch, 7 rate, 8 making/g.
-  await cell(page, row, 1).fill(line.item);
-  await cell(page, row, 1).press('Escape');
+  await cell(page, row, COL.item).fill(line.item);
+  await cell(page, row, COL.item).press('Escape');
+  // Gross first: Oth Wt and Gross derive Net (TR_PURC.cs:7245), a typed Net then stands.
   for (const [n, value] of [
-    [3, line.pcs],
-    [4, line.gross],
-    [5, line.net],
-    [6, line.touch],
-    [7, line.rate],
-    [8, line.making],
+    [COL.pcs, line.pcs],
+    [COL.gross, line.gross],
+    [COL.othWt, line.othWt],
+    [COL.net, line.net],
+    [COL.touch, line.touch],
+    [COL.west, line.west],
+    [COL.rate, line.rate],
+    [COL.lType, line.lType],
+    [COL.lRate, line.making],
   ])
     if (value !== undefined) await cell(page, row, n).fill(value);
 }
@@ -427,6 +449,8 @@ export const purchaseInvoiceSetup = Object.freeze({
   openPurchase,
   pickSupplier,
   fillLine,
+  cell,
+  COL,
   save,
   loadVoucher,
   createOne,
@@ -520,7 +544,8 @@ export const purchaseInvoice = {
           t.includes('—'),
         );
         assert.deepEqual(offered, ['PR — Purchase']);
-        assert.equal(await field(page, 'Tax %').inputValue(), '3');
+        // U220: the rate shows on the Tax Amt row of the totals panel.
+        await page.getByTestId('purchase-total-tax-pct').filter({ hasText: '3%' }).waitFor();
         await ctx.shot(page, 'defaults');
         return {
           observation: `books ${JSON.stringify(offered)}, tax 3`,
@@ -628,6 +653,169 @@ export const purchaseInvoice = {
     ),
 
     C(
+      'entry.supplier-enter-to-item',
+      'T01',
+      'read-only',
+      'U219, tAcCode_KeyDown (TR_PURC.cs:14790-14798): Enter on the supplier goes straight to ItCode of line 1; the header has one bill box (Ref No, tBillNo :15664) and no Name/Bill No/Tax/Discount/Inter-state stops',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await openPurchase(page);
+        await pickSupplier(page, PARTIES.local.code);
+        const item = cell(page, 0, COL.item);
+        await page.waitForFunction(
+          (el) => document.activeElement === el,
+          await item.elementHandle(),
+        );
+        // The supplier's header panel: Supplier, its name, Employee and Narration; no second bill box.
+        const headerLabels = await page
+          .locator('.panel', { has: page.getByPlaceholder('search accounts… (F1)') })
+          .first()
+          .locator('.field > label')
+          .allInnerTexts();
+        const billBoxes = headerLabels.filter((t) =>
+          /^(bill no|discount ₹|tax %|inter-state|urd \(no gst\))$/i.test(t.trim()),
+        ).length;
+        assert.equal(billBoxes, 0, `extra header boxes: ${headerLabels.join(' | ')}`);
+        return {
+          observation: `supplier ${PARTIES.local.code} Enter: focus on Item, line 1; ${billBoxes} extra header boxes`,
+          expected: { focus: 'Item, line 1', extraHeaderBoxes: 0 },
+        };
+      },
+    ),
+    C(
+      'formula.ltype-gross-default',
+      'T03',
+      'mutation',
+      'B205 + U220: the line L Type is CO_SET.LBR_TYPE, blank -> G (TR_PURC.cs:6506; MS_OPNCOMP.cs:733-735), G charges on gross (TR_PURC.cs:7449-7463); Oth Wt derives Net (:7245); the totals panel shows Net/Tax/Total live (BILL_TOTAL :15060-15090)',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await openPurchase(page);
+        await pickSupplier(page, PARTIES.local.code);
+        // The Win(2) C2-01 line: Gr 12.345, Oth 0.345 -> Net 12, touch 91.6 (fine 10.992), rate 6,012.5, LRate 123.45.
+        await fillLine(page, 0, {
+          item: ITEMS.gold.code,
+          pcs: '1',
+          gross: '12.345',
+          othWt: '0.345',
+          touch: '91.6',
+          rate: '6012.5',
+          making: '123.45',
+        });
+        assert.equal(await cell(page, 0, COL.net).inputValue(), '12', 'Net = Gross - Oth Wt');
+        assert.equal(
+          await cell(page, 0, COL.lType).inputValue(),
+          'G',
+          'the blank company LBR_TYPE is G',
+        );
+        assert.equal(
+          await cell(page, 0, COL.lAmt).inputValue(),
+          '1524',
+          '12.345 x 123.45 = 1,523.99 -> 1,524',
+        );
+        const tax = page.getByTestId('purchase-total-tax');
+        const total = page.getByTestId('purchase-total-amt');
+        await page.getByTestId('purchase-total-net').filter({ hasText: '67,613.00' }).waitFor();
+        await tax.filter({ hasText: '2,028.39' }).waitFor();
+        await total.filter({ hasText: '69,641.39' }).waitFor();
+        const box = await total.boundingBox();
+        assert(
+          box && box.y + box.height <= 768,
+          `Total Amt is on screen without scrolling (y ${box?.y})`,
+        );
+        await ctx.shot(page, 'ltype-totals');
+        const response = await save(page);
+        assert.equal(response.status(), 201, await response.text());
+        const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+        const [d] = await ctx.rows(
+          `SELECT btrim("LBR_TYPE"::text) lt,"LBR_AMT"::float lbr,"TOT_AMT"::float tot,"ITM_OTH_WT"::float oth,"ITM_NWT"::float nwt
+             FROM "PR_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        assert.deepEqual(d, { lt: 'G', lbr: 1524, tot: 67613, oth: 0.345, nwt: 12 });
+        const [h] = await header(ctx, vchNo);
+        assert.deepEqual([h.net, h.tax, h.tot], [67613, 2028.39, 69641.39]);
+        const g = await ledger(ctx, vchNo);
+        assert(balanced(g));
+        return {
+          observation: `voucher ${vchNo}: L Type ${d.lt}, LAmt ${d.lbr}, line ${d.tot}, Oth Wt ${d.oth}; bill tax ${h.tax}, total ${h.tot}`,
+          expected: {
+            lType: 'G',
+            labour: 1524,
+            line: 67613,
+            othWt: 0.345,
+            tax: 2028.39,
+            total: 69641.39,
+          },
+          database: { detail: d, header: h },
+          downstream: { balanced: true },
+        };
+      },
+    ),
+
+    C(
+      'wp-t1f.tax-by-code',
+      'T02',
+      'mutation',
+      'B113: the purchase sends its tax row by code (TR_PURC.cs:15211), so a second tax master at the same 3% does not refuse the save',
+      async (ctx) => {
+        await ctx.rows(
+          `INSERT INTO "TAX_MAST"(tenant_id,"CO_CODE","TAX_CODE","SR_NO","TAX_NAME","TAX_PRC","TAX_AC")
+           VALUES ($1,'01','T3',0,'SECOND 3 PCT',3,'GSTINPUT') RETURNING 1`,
+        );
+        try {
+          const { page } = await ctx.session();
+          const vchNo = await createOne(ctx, page);
+          const [h] = await ctx.rows(
+            `SELECT btrim("TAX_CODE"::text) code,"TAX_AMT"::float tax FROM "PR_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+            vchNo,
+          );
+          assert.deepEqual(h, { code: '10', tax: ONE.tax });
+          return {
+            observation: `voucher ${vchNo} saved with two 3% tax masters: TAX_CODE ${h.code}, tax ${h.tax}`,
+            expected: { code: '10', tax: ONE.tax },
+            database: { header: h },
+            downstream: { saved: true },
+          };
+        } finally {
+          await ctx.rows(
+            `DELETE FROM "TAX_MAST" WHERE tenant_id=$1 AND "TAX_CODE"='T3' RETURNING 1`,
+          );
+        }
+      },
+    ),
+    C(
+      'wp-t1f.clear-and-print-after-save',
+      'T16',
+      'output',
+      'B122, TR_PURC.cs:13777-13778: after the save CLEAR_DATA, then BtnPrint_Click: the form is a new voucher and the saved bill prints',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        const vchNo = await createOne(ctx, page);
+        const print = page.getByTestId('purchase-saved-print');
+        await print.waitFor();
+        const doc = await print.getAttribute('srcdoc');
+        assert.match(
+          doc ?? '',
+          new RegExp(String(Number(vchNo))),
+          'the print is the saved voucher',
+        );
+        assert.equal(await page.getByLabel('Voucher No', { exact: true }).inputValue(), '');
+        assert.equal(await cell(page, 0, COL.item).inputValue(), '', 'the grid is cleared');
+        assert.equal(
+          await page.getByRole('button', { name: 'Save Purchase', exact: true }).count(),
+          1,
+          'the next save is a new voucher',
+        );
+        return {
+          observation: `voucher ${vchNo} saved: form cleared, print shown (${(doc ?? '').length} chars)`,
+          expected: { cleared: true, printed: true },
+          output: { printLength: (doc ?? '').length },
+        };
+      },
+    ),
+    C(
       'formula.whole-rupees',
       'T03',
       'mutation',
@@ -641,9 +829,9 @@ export const purchaseInvoice = {
           const row = grid(page).locator('tbody tr').first();
           await row.filter({ hasText: '9.16' }).waitFor();
           await row.filter({ hasText: /58,466/ }).waitFor();
-          const summary = page.locator('.toolbar .muted').filter({ hasText: 'Taxable ₹' }).first();
-          await summary.filter({ hasText: /Tax ₹1,753\.98/ }).waitFor();
-          await summary.filter({ hasText: /Total ₹60,220/ }).waitFor();
+          // U220: the live totals panel beside the grid (TR_PURC BILL_TOTAL).
+          await page.getByTestId('purchase-total-tax').filter({ hasText: '1,753.98' }).waitFor();
+          await page.getByTestId('purchase-total-amt').filter({ hasText: '60,220.00' }).waitFor();
           await ctx.shot(page, 'whole-rupee-preview');
 
           const response = await save(page);
@@ -757,10 +945,9 @@ export const purchaseInvoice = {
           await rows.nth(0).filter({ hasText: /3,000/ }).waitFor();
           await rows.nth(1).filter({ hasText: /1,200/ }).waitFor();
           await rows.nth(2).filter({ hasText: /12/ }).waitFor();
-          const summary = page.locator('.toolbar .muted').filter({ hasText: 'Taxable ₹' }).first();
-          await summary.filter({ hasText: /Taxable ₹4,212/ }).waitFor();
-          await summary.filter({ hasText: /Tax ₹126\.36/ }).waitFor();
-          await summary.filter({ hasText: /Total ₹4,338\.36/ }).waitFor();
+          await page.getByTestId('purchase-total-net').filter({ hasText: '4,212.00' }).waitFor();
+          await page.getByTestId('purchase-total-tax').filter({ hasText: '126.36' }).waitFor();
+          await page.getByTestId('purchase-total-amt').filter({ hasText: '4,338.36' }).waitFor();
 
           const createResponse = await save(page);
           assert.equal(createResponse.status(), 201, await createResponse.text());
@@ -936,6 +1123,7 @@ export const purchaseInvoice = {
         const { page } = await ctx.session();
         await openPurchase(page);
         await pickSupplier(page, PARTIES.local.code);
+        await page.getByText('More header fields', { exact: true }).click();
         await field(page, 'URD (no GST)').selectOption({ index: 1 });
         await fillLine(page, 0, LINE_G);
         const response = await save(page);
@@ -959,23 +1147,44 @@ export const purchaseInvoice = {
       'create.discount',
       'T02',
       'mutation',
-      'GST on (net − discount): 113,836 − 836 = 113,000; tax 3,390',
+      'B217, TR_PURC BILL_TOTAL (:15477-15490): a discount typed after the items keeps Tax Amt from the last net change (3% of 113,836 = 3,415.08; total 113,000 + 3,415.08); picking the tax row again computes it on net - discount (3,390, :15226-15299)',
       async (ctx) => {
         const { page } = await ctx.session();
         await openPurchase(page);
         await pickSupplier(page, PARTIES.local.code);
         await fillLine(page, 0, LINE_G);
-        await field(page, 'Discount ₹').fill('836');
+        await page.getByTestId('purchase-total-tax').filter({ hasText: '3,415.08' }).waitFor();
+        await page.getByLabel('Disc Amt', { exact: true }).fill('836');
+        await page.getByTestId('purchase-total-amt').filter({ hasText: '1,16,415.08' }).waitFor();
+        assert.match(await page.getByTestId('purchase-total-tax').innerText(), /3,415\.08/);
         const response = await save(page);
         assert.equal(response.status(), 201, await response.text());
         const vchNo = String((await response.json()).vchNo).padStart(5, '0');
         const [h] = await header(ctx, vchNo);
-        assert.deepEqual([h.disc, h.tax, h.tot], [836, 3390, 116390]);
+        assert.deepEqual([h.disc, h.tax, h.tot], [836, 3415.08, 116415.08]);
+
+        // The same bill with the tax row picked after the discount: the tax follows net - discount.
+        await pickSupplier(page, PARTIES.local.code);
+        await fillLine(page, 0, LINE_G);
+        await page.getByLabel('Disc Amt', { exact: true }).fill('836');
+        const taxRow = page.getByLabel('Tax code', { exact: true });
+        const code = await taxRow.inputValue();
+        await taxRow.selectOption('');
+        await taxRow.selectOption(code);
+        await page.getByTestId('purchase-total-tax').filter({ hasText: '3,390.00' }).waitFor();
+        const second = await save(page);
+        assert.equal(second.status(), 201, await second.text());
+        const vchNo2 = String((await second.json()).vchNo).padStart(5, '0');
+        const [h2] = await header(ctx, vchNo2);
+        assert.deepEqual([h2.disc, h2.tax, h2.tot], [836, 3390, 116390]);
         return {
-          observation: `voucher ${vchNo}: discount ${h.disc}, tax ${h.tax}, total ${h.tot}`,
-          expected: { disc: 836, tax: 3390, total: 116390 },
-          database: { header: h },
-          downstream: { total: h.tot },
+          observation: `voucher ${vchNo}: discount after items keeps tax ${h.tax}, total ${h.tot}; voucher ${vchNo2}: tax row picked again, tax ${h2.tax}, total ${h2.tot}`,
+          expected: {
+            kept: { tax: 3415.08, total: 116415.08 },
+            repicked: { tax: 3390, total: 116390 },
+          },
+          database: { kept: h, repicked: h2 },
+          downstream: { totals: [h.tot, h2.tot] },
         };
       },
     ),
@@ -991,9 +1200,11 @@ export const purchaseInvoice = {
         await page.getByRole('button', { name: 'New', exact: true }).click();
         await loadVoucher(page, vchNo);
         const values = await Promise.all(
-          [1, 4, 5, 6, 7, 8].map((n) => cell(page, 0, n).inputValue()),
+          [COL.item, COL.gross, COL.net, COL.touch, COL.rate, COL.lType, COL.lRate].map((n) =>
+            cell(page, 0, n).inputValue(),
+          ),
         );
-        assert.deepEqual(values, [ITEMS.gold.code, '20.5', '20', '91.6', '6050', '150']);
+        assert.deepEqual(values, [ITEMS.gold.code, '20.5', '20', '91.6', '6050', 'N', '150']);
         return {
           observation: `voucher ${vchNo} reopened: ${values.join(' / ')}`,
           expected: LINE_G,
@@ -1015,11 +1226,11 @@ export const purchaseInvoice = {
         await fillLine(page, 1, LINE_FINE_BOUNDARY);
         await page.getByTestId('purchase-grid-mode').click();
         await page.getByLabel('Ghat Wt row 1', { exact: true }).fill('0.5');
-        await page.getByLabel('Wastage % row 1', { exact: true }).fill('0.4');
+        await page.getByLabel('West % row 1', { exact: true }).fill('0.4');
         await page.getByLabel('Labour % row 1', { exact: true }).fill('2.5');
         await page.getByLabel('Metal Amt row 1', { exact: true }).fill('56090.8');
-        await page.getByLabel('Labour Amt row 1', { exact: true }).fill('2375.25');
-        await page.getByLabel('Other Amt row 1', { exact: true }).fill('0.4');
+        await page.getByLabel('L Amt row 1', { exact: true }).fill('2375.25');
+        await page.getByLabel('Oth Amt row 1', { exact: true }).fill('0.4');
         await page.getByLabel('Fine Wt row 2', { exact: true }).fill('9.1605');
         await grid(page)
           .locator('tbody tr')
@@ -1059,31 +1270,29 @@ export const purchaseInvoice = {
             before.detail[0].labour_type,
             before.detail[0].labour_rate,
           ],
-          [0.5, 0.4, 2.5, 'N', 237.5],
+          // B205: the blank L Type cell is the company LBR_TYPE, blank -> G (TR_PURC.cs:6506).
+          [0.5, 0.4, 2.5, 'G', 237.5],
           'calculation sources are persisted alongside their derived/overridden components',
         );
 
         await page.getByRole('button', { name: 'New', exact: true }).click();
         await loadVoucher(page, vchNo);
         assert.equal(await page.getByLabel('Ghat Wt row 1', { exact: true }).inputValue(), '0.5');
-        assert.equal(await page.getByLabel('Wastage % row 1', { exact: true }).inputValue(), '0.4');
+        assert.equal(await page.getByLabel('West % row 1', { exact: true }).inputValue(), '0.4');
         assert.equal(await page.getByLabel('Labour % row 1', { exact: true }).inputValue(), '2.5');
-        assert.equal(await cell(page, 0, 8).inputValue(), '237.5');
+        assert.equal(await cell(page, 0, COL.lRate).inputValue(), '237.5');
         assert.equal(
           await page.getByLabel('Metal Amt row 1', { exact: true }).inputValue(),
           '56090.8',
         );
-        assert.equal(
-          await page.getByLabel('Labour Amt row 1', { exact: true }).inputValue(),
-          '2375.25',
-        );
+        assert.equal(await page.getByLabel('L Amt row 1', { exact: true }).inputValue(), '2375.25');
         assert.equal(await page.getByLabel('Fine Wt row 2', { exact: true }).inputValue(), '9.161');
         assert.equal(
           await page.getByLabel('Metal Amt row 2', { exact: true }).inputValue(),
           '9161',
         );
         assert.equal(
-          await page.getByLabel('Labour Amt row 2', { exact: true }).inputValue(),
+          await page.getByLabel('L Amt row 2', { exact: true }).inputValue(),
           '0',
           'persisted explicit zero is hydrated as a value, not blank',
         );
@@ -1113,7 +1322,7 @@ export const purchaseInvoice = {
         await loadVoucher(page, vchNo);
 
         // Item rate is not an input to per-gram labour: the loaded 3,000 amount must stay authoritative.
-        await cell(page, 0, 7).fill('6200');
+        await cell(page, 0, COL.rate).fill('6200');
         const rateResponse = await save(page, 'Update Purchase');
         assert.equal(rateResponse.status(), 200, await rateResponse.text());
         const [rateHeader] = await header(ctx, vchNo);
@@ -1126,11 +1335,11 @@ export const purchaseInvoice = {
         await page.getByRole('button', { name: 'New', exact: true }).click();
         await loadVoucher(page, vchNo);
         await page.getByTestId('purchase-grid-mode').click();
-        await cell(page, 0, 5).fill('21');
+        await cell(page, 0, COL.net).fill('21');
         assert.equal(
-          await page.getByLabel('Labour Amt row 1', { exact: true }).inputValue(),
-          '',
-          'editing net weight invalidates the loaded per-gram labour amount',
+          await page.getByLabel('L Amt row 1', { exact: true }).inputValue(),
+          '3150',
+          'editing net weight recomputes the loaded L Amt on the line L Type N: 21 x 150 (TR_PURC.cs:7449-7463)',
         );
         const netResponse = await save(page, 'Update Purchase');
         assert.equal(netResponse.status(), 200, await netResponse.text());
@@ -1236,7 +1445,7 @@ export const purchaseInvoice = {
           true,
         );
         assert.equal(await field(page, 'Supplier Name').isDisabled(), true);
-        assert.equal(await cell(page, 0, 4).isDisabled(), true);
+        assert.equal(await cell(page, 0, COL.gross).isDisabled(), true);
         assert.equal(
           await page.getByRole('button', { name: 'Delete', exact: true }).first().isDisabled(),
           true,
@@ -1875,7 +2084,7 @@ export const purchaseInvoice = {
         await openPurchase(page);
         await pickSupplier(page, PARTIES.local.code);
         await fillLine(page, 0, LINE_G);
-        await cell(page, 0, 7).press('Alt+s');
+        await cell(page, 0, COL.rate).press('Alt+s');
         await page.getByText('Saved — Voucher #', { exact: false }).waitFor({ timeout: 5000 });
         const after = await counts(ctx);
         assert.equal(after.pr - before.pr, 1);

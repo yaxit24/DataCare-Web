@@ -669,6 +669,47 @@ double-clicked (`:4663-4666`), stays out of the web.
   (TR_PURC.cs:12891); the API refuses with that text unless the request carries `confirmNoPartyFine`, which a screen
   sets after the operator answers Yes (KarigarForm asks the question and resends). TR_PURC_HM refuses outright (TR_PURC_HM.cs:7769-7771).
 
+### Purchase follow-up (WP-T1F)
+
+- **Item row and L Type (U220, B205).** The row follows TR_PURC's mSG_PR in its Enter order (`TR_PURC.cs:6540-6970`):
+  Item, Tag, Pcs, Gross, Oth Wt, Net Wt, Touch%, West %, Rate, L Type, L Rate, L Amt, Oth Amt; Fine and Amount are
+  computed and are not stops. Typing Gross, Oth Wt, Bag Wt or Loss Wt sets Net Wt = Gross - (Oth + Bag + Loss)
+  (`:7245-7303`); the desktop also subtracts the stone weight (column 15), which the web row does not (the stone sub-grid
+  is a separate panel). A new row's L Type is CO_SET.LBR_TYPE, blank -> G (`:6506`; `MS_OPNCOMP.cs:733-735`), and L Amt
+  is Math.Round(basis x L Rate, 0) on G gross, N net + ghat, K (net + ghat) / 1000, P pieces (`:7449-7463`). The
+  Hallmark Purchase, Purchase Quotation and Consignment Purchase screens still send the web's per-gram mode (N).
+- **Totals (U220).** The desktop's totals panel sits beside the grid; the web shows the same rows (Net Amt, Disc Amt, the
+  tax row with its rate, Tax Amt, Tcs Amt, Rof Amt, Total Amt) as one band under the item grid, so they stay on screen at
+  1366x768 while the row is typed. Inter-state and URD moved to "More header fields": Inter-state follows the supplier's
+  GST type (Ac_Tax derives it from the party).
+- **Supplier Enter (U219).** Enter on the supplier goes to the first ItCode (`TR_PURC.cs:14790-14798`), or to the name for
+  the cash purchase party 00050. The second Bill No box is gone: Ref No in the voucher header is the bill number
+  (`tBillNo`, `:15664`).
+- **After the save (B122).** `TR_PURC.cs:13777-13778` and `TR_KR_ISU.cs:5308-5309` clear the form and run BtnPrint_Click.
+  The web clears the form and shows the saved bill's print in the page, as Sales does; the MS_PRINT preview and printer
+  choice are a local-printer mechanic.
+- **Bill discount ledger (B207).** Purc_Ledr credits the party TOT_AMT + DISC_AMT (key 01), debits the purchase accounts
+  with NET_AMT and posts the discount as party Dr 27 / slot 5 Cr 28 (`Ac_Ledr.cs:377`, `:410-421`, `:462-464`). The web
+  numbers those two legs 27/28 as the source does; its other purchase keys follow the 2024-25 build (open question D10).
+  A discount on a book with no slot-5 account is refused ("discount account is required (purchase book slot 5)"):
+  the desktop's insert filters on `B.SR_NO = 5` and silently posts no pair, which leaves the voucher unbalanced.
+- **Default L Type in the writer (B205).** An API line with a labour rate and no L Type takes CO_SET.LBR_TYPE (blank G),
+  and every line stores that LBR_TYPE (the desktop row always carries MsLbrType, TR_PURC.cs:6506), also on a line with
+  no labour. Before, such a line had labour 0 and LBR_TYPE NULL. No screen sends that shape: Purchase sends its L Type,
+  Hallmark Purchase, Purchase Quotation and Consignment send per-gram (N). An unknown company code is read as G and
+  stored upper case; the desktop keeps the raw MsLbrType and charges it on gross. Labour is Math.Round of the double
+  product, as the desktop (1.1 x 195 = 215).
+- **Tax Amt held after a discount (B217).** As TR_PURC BILL_TOTAL (`:15477-15490`), the screen computes Tax Amt again
+  only when the net amount changes, or when a tax row is picked (`:15226-15299`); typing only the discount keeps the
+  tax, and a reopened voucher keeps its stored tax (`:12151`). The screen sends that Tax Amt and the writer saves it
+  (core `billTotals` takes it as `taxAmount`; Sales never sends one). No difference.
+- **Tagged Purchase Rtn (B218).** The tag help lists tags in stock (`TR_KR_ISU.cs:3318-3330`); Purc Bill is optional, and
+  a tag returned without it is taken from stock. The pick fills the row from the tag's karigar columns, as the PURC
+  RETURN branch does (`:3398-3431`): Oth Wt, Net, Touch, West %, Fine, Oth Amt from KR_*, L Type from LBR_TYPE, L Rate
+  and L Amt from KR_LBR_RATE / KR_LBR_AMT, and the counter (`:3408`); the rate is left to the operator. L Type, L Amt and
+  Oth Amt are in the row's extra fields. The stock-out row copies the counter, stock date, labour rate, wastage,
+  design, size and ghat % of the line (Purc_Rtn_Stk, `Ac_Stock.cs:331`).
+
 ## Cash/Bank follow-up from the Win(2) desktop comparison: typed text, book balance, Time and Day, keys (WP-V1F round 2)
 
 - **Typed text (U211, B204).** `TR_CASH_KeyPress` (`TR_CASH.cs:2862-2875`, the form's `KeyPreview`, `:1719`) replaces every key
@@ -1055,9 +1096,34 @@ entry on a T book while the bill has a tax. The deliberate differences:
   desktop's own texts for a missing account (`:15034-15045`), before anything is written (B228).
 - **One Save (U102).** The Sales form has one BtnSave (`TR_SALE.cs:4877-4936`); the web's is the shell bar's (Alt+S),
   captioned Save Invoice / Update Invoice.
-- **Sales Order tax by book type (B210).** As `TR_SALE_ORD.cs:8462-8477`, only a 'T' book opens with the company tax;
-  any other book's order opens TAX FREE, 0.00, code 00 (`:11054-11059`). The web's Tax % box stays a typed percentage
-  (no tax-name list on the order yet); the code saved is 00 unless the operator types a rate.
+- **Sales Order tax by book type (B210).** As `TR_SALE_ORD.cs:8462-8477`, only a 'T' book opens with the company tax
+  (CO_SET.TAX_CODE, '10' when blank); any other book's order opens TAX FREE, 0.00, code 00 (`:11054-11059`). The
+  desktop leaves that row blank until the operator's Enter fills TAX FREE; the web opens with it filled (the same
+  saved row). The Tax row lists every TAX_MAST row of the company, heads and their parts, as the cell's help does
+  (`:11013`, no SR_NO filter), plus TAX FREE; a pick sets the rate and the code (`:11023-11026`), and the rate stays
+  editable and keeps the code. On a T book the desktop's Enter on a blanked tax name writes nothing (`:11054-11062`
+  only fill TAX FREE on other books), so the saved code and rate stay; the web's list cannot be blanked, which saves
+  the same code and rate.
+- **Sales Order grid and totals (U222, U239).** The row's cells follow the Lite grid's Enter order (ItCode, Design,
+  Size, Remark, Pcs, GrWt, LsWt, NetWt, RtFix, ItRate, ItAmt, LType, LbrRate, LbrAmt, OthAmt, DelDate, TotAmt;
+  `TR_SALE_ORD.cs:7894-7900`). The desktop's Remark is a box under the grid visited after Size; the web keeps it as the
+  row's cell in that place. DelDate takes dd/MM/yyyy and Enter stays in it until it holds a whole calendar date (the
+  desktop's ten characters, `:7900-7905`; the web also refuses a non-date it could not save). Touch and the other
+  hidden desktop columns sit in the line's specifications. Leaving GrWt straight into NetWt leaves NetWt to the
+  operator; otherwise GrWt / LsWt fill NetWt = GrWt - LsWt (`:6328`). Esc goes to the totals panel (Net Amt, Tax,
+  Total Amt, Upi / Cash Amt, Tot Adv Amt, Panding Amt; `:10716-10728`, `:11371`); cheque, card, UPI rows, old metal
+  and scheme stay in "Order details" and count in Tot Adv Amt.
+- **Sales Order line defaults (B221).** A new row opens with RtFix 'N' and LType MsLbrType (`:5537-5558`); the server
+  fills a new line's blank PR_CODE, RATE_TYPE and IT_TYPE from ITEM_MAST (`:7796-7799`; a tagged line keeps the tag's),
+  KR_NET_WT = GrWt - the stone grid's KrConWt (`:6332`) and KR_FINE as `:6500-6504`. KrGht (column 34) is not a field
+  the order saves or the web shows, so it counts as 0. A request's LType is never changed by the server (it prices
+  the labour), so an API client that sends none keeps the net-weight basis.
+- **Sales Order advance spread and mobile (B220).** Every save sets ORD_REC_AMT = ROUND(line NET_AMT x ADV_AMT /
+  NET_AMT, 2) (`TR_SALE_ORD.cs:9568-9593`, Tour Order `TR_TOUR_ORD.cs:7618-7645`), so an edit of the advance re-spreads
+  it, rounding half to even as `Math.Round` on the decimal columns does (0.625 -> 0.62). The party pick fills Mobile
+  from AC_MOBILE (`:10508-10510`), on an edit too; a save whose party is new (a new order, or an edit that changes the
+  party) with a blank Mobile stores the party's. A saved line whose GrWt changes has KR_NET_WT / KR_FINE recomputed
+  (`:6332`, `:6500-6504`) unless the request changes them itself.
 - **Sales Order customer name (B212).** A typed code is looked up on Enter and a changed code replaces the name
   (`TR_SALE_ORD.cs:10505-10509`); an order saved with a blank name stores the account's AC_NAME, the text the box
   would show.
@@ -1706,4 +1772,11 @@ for the same content in a web layout. What the web does and where it differs:
   printed page follows the Crystal layouts (`ledgerInOutPrint.ts`: LedrInOut landscape with the Jma and Udr halves,
   AcSaleWhRpt / AcPurcWhRpt party and voucher groups, AcPurcRpt party / In-Out / voucher groups) and is rendered with the
   CSS page size so LedrInOut prints landscape; `format=html` on the export returns the page for the tests.
+- **Approval Isu / Rtn row arithmetic and save (WP-V3F: B215, U224).** The row calculation (`CommPassTotal`,
+  `TR_APR_ISU.cs:3724-4314`) runs in the grid as each cell changes (`web/apps/web/lib/approvalRow.ts`) instead of when the cell is
+  left, so a typed value shows its worked columns at once; the result is the same. A row with no Rate or no Labour rate
+  keeps an Item Amt / Lbr Amt typed in the cell (the web grid has no separate lump-sum cell). The L Type of a new row is
+  the company setting `MsLbrType`, read once `/settings` answers. After Save the form clears to a new voucher and the
+  Print Menu opens as on the desktop (`:6430-6445`); the web also keeps the line `Saved - Approval Issue #n` above the
+  form because the browser has no tab title to confirm the save.
 

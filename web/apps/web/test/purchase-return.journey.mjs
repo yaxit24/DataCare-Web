@@ -208,7 +208,9 @@ export async function exercisePurchaseReturn(page, { checkpoint, owner, tenantId
   const created = await saveAndWait(page, 'Save Return', 'POST');
   assert.equal(created.status(), 201, await created.text());
   await page.getByText('Return saved — Voucher #1', { exact: false }).waitFor();
-  await page.getByTestId('purchase-return-loaded').getByText('Loaded #00001').waitFor();
+  // B122, TR_KR_ISU.cs:5308-5309: the save clears the form (CLEAR_DATA) and prints the saved return (BtnPrint_Click).
+  await page.getByTestId('purchase-return-saved-print').waitFor();
+  assert.equal(await page.getByLabel('Voucher No', { exact: true }).inputValue(), '');
   const saved = await header();
   assert.deepEqual(
     { ...saved, HD_VCH_NO: undefined },
@@ -271,6 +273,10 @@ export async function exercisePurchaseReturn(page, { checkpoint, owner, tenantId
     beforeUnchanged,
     'an unchanged save changes no voucher row',
   );
+  // B122: the save cleared the form; open the voucher again to edit it.
+  await page.getByLabel('Voucher No', { exact: true }).fill('1');
+  await page.getByRole('button', { name: 'Load', exact: true }).first().click();
+  await page.getByTestId('purchase-return-loaded').getByText('Loaded #00001').waitFor();
 
   // Edit: a new weight re-derives fine, metal and labour; identity and creator stay.
   await gridInput(page, 0, 3).fill('10');
