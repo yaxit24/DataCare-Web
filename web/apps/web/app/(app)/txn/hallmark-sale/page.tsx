@@ -5,6 +5,7 @@ import { useBusinessScope, useRoundingPolicy } from '../../../../components/Busi
 import { companyFlag, companySetting, useCompanySettings } from '../../../../lib/companySettings';
 import { BookSelect } from '../../../../components/BookSelect';
 import { VoucherList } from '../../../../components/VoucherList';
+import { useVoucherNumberKeys, VoucherNumberNote } from '../../../../components/VoucherNumberKeys';
 import {
   blankHallmarkHeader,
   blankHallmarkLine as blank,
@@ -181,6 +182,26 @@ export default function HallmarkSalePage() {
     }
   }, [walkInCash?.cash, walkInCash?.paid]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // G108, TR_SALE_HM.cs (CLEAR_DATA) / TR_SALE.cs:14103-14114: a new bill's Employee is 001 unless the employee is
+  // mandatory (then blank); with EMP_AS_USER it is the logged-in user's employee.
+  const empAsUser = companyFlag(companySettings, 'EMP_AS_USER', 'N');
+  const [userEmp, setUserEmp] = useState<string | null>(null);
+  useEffect(() => {
+    get<{ employee: { empCode: string } | null }>('/sales/entry-helps')
+      .then((r) => setUserEmp(r.employee?.empCode ?? ''))
+      .catch(() => setUserEmp(''));
+  }, []);
+  const defaultEmpCode = empAsUser
+    ? (userEmp ?? '')
+    : companyFlag(companySettings, 'EMP_CODE_MANDATORY', 'N')
+      ? ''
+      : '001';
+  const empSettled = companySettings != null && (!empAsUser || userEmp != null);
+  useEffect(() => {
+    if (empSettled && !loadedVchNo)
+      setHeader((h) => ({ ...h, empCode: h.empCode || defaultEmpCode }));
+  }, [empSettled]); // eslint-disable-line react-hooks/exhaustive-deps
+
   function resetForm() {
     setLoadedVchNo('');
     setLoadedVersion('');
@@ -188,7 +209,7 @@ export default function HallmarkSalePage() {
     setVoucherLookup('');
     setResult(null);
     setErr('');
-    setHeader(blankHallmarkHeader());
+    setHeader({ ...blankHallmarkHeader(), empCode: defaultEmpCode });
     setVchDate(todayLocal());
     tax.reset();
     apr.reset();
@@ -201,13 +222,13 @@ export default function HallmarkSalePage() {
     setLines([blank()]);
   }
 
-  async function loadSale(vchOverride?: string) {
+  async function loadSale(vchOverride?: string): Promise<boolean> {
     if (!coBook) {
       setErr('select the hallmark sale book first');
-      return;
+      return false;
     }
     const lookup = (vchOverride ?? voucherLookup).trim();
-    if (!lookup) return;
+    if (!lookup) return false;
     setBusy(true);
     setErr('');
     try {
@@ -233,12 +254,23 @@ export default function HallmarkSalePage() {
       setLoaded({ view, header: loadedHeader });
       const loadedLines: Line[] = (view.lines ?? []).map(hallmarkLineFromView);
       setLines(loadedLines.length ? loadedLines : [blank()]);
+      return true;
     } catch (e) {
       setErr(message(e, 'load failed'));
+      return false;
     } finally {
       setBusy(false);
     }
   }
+
+  // U14: the voucher number box's F1 / Up / Down / Enter (tVchNo_KeyDown, TR_SALE_HM.cs:12330-12352).
+  const numberKeys = useVoucherNumberKeys({
+    table: 'SL_DATA',
+    book: coBook,
+    value: voucherLookup,
+    open: (vchNo) => loadSale(vchNo),
+    fresh: resetForm,
+  });
 
   async function removeLoadedSale() {
     if (!loadedVchNo || !window.confirm(`Delete hallmark sale ${loadedVchNo}?`)) return;
@@ -326,6 +358,7 @@ export default function HallmarkSalePage() {
                   aria-label="Hallmark sale voucher"
                   value={voucherLookup}
                   onChange={(e) => setVoucherLookup(e.target.value)}
+                  onKeyDown={numberKeys.onKeyDown}
                   placeholder="00001"
                   style={{ width: 90 }}
                 />
@@ -346,6 +379,7 @@ export default function HallmarkSalePage() {
                   </button>
                 )}
               </div>
+              <VoucherNumberNote note={numberKeys.note} />
               {loadedVchNo && <span className="muted">Editing #{loadedVchNo}</span>}
             </div>
             <div className="field">
@@ -498,6 +532,7 @@ export default function HallmarkSalePage() {
             setVoucherLookup(v);
             void loadSale(v);
           }}
+          openKey={numberKeys.listKey}
           reloadKey={result?.vchNo}
         />
       )}

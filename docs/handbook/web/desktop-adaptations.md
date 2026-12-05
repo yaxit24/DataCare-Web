@@ -1753,6 +1753,16 @@ for the same content in a web layout. What the web does and where it differs:
 - *B226 seeding note.* The state seed runs on every provisioning pass (boot re-runs it for established companies), so a
   state an operator deleted on purpose returns, and a state renamed under another code appears twice. Harmless for Lite.
 
+- *U32 Hallmark Sale totals walk (WP-S3).* Kasar goes on to Employee, Bank Name and Narration, then Save, as the desktop
+  does (`TR_SALE_HM.cs:13594-13600`, tEmpCode :12913, tBankName :14018, tVchDesc :12950); Bank Name is its own box, not part of the
+  Cheque row. The Order Amt and Old Gold / Silver rows are read-only totals here (their amounts come from the order and
+  old metal grids), so a non-zero one enters the first row of its grid and the walk ends there (the desktop returns to the
+  totals grid after the grid; the web grid is left with Tab), and with no rows the walk skips it. On a T book the desktop
+  opens the Gold / Silver URD Purchase form from the Old Gold / Silver row (:13644-13716); the web keeps its linked-purchase
+  panel (WP-T1/T3 design) and the walk does not open it. F2 opens the UPI rows from the Cash Amt box here; on the desktop
+  it is on the Cash row's first cell (:13720-13727). The Narration F1 list is for the A / E editions only (:12950) and is
+  not built in Lite. Tag Opening's date F1 (`TR_TAG_OPBL.cs:11926`)
+  opens UT_USER_REQUEST, which the Lite edition does not have, so it is not offered (`web/apps/web/lib/userRequestGate.ts`).
 - **Approval Isu / Rtn row arithmetic and save (WP-V3F: B215, U224).** The row calculation (`CommPassTotal`,
   `TR_APR_ISU.cs:3724-4314`) runs in the grid as each cell changes (`web/apps/web/lib/approvalRow.ts`) instead of when the cell is
   left, so a typed value shows its worked columns at once; the result is the same. A row with no Rate or no Labour rate

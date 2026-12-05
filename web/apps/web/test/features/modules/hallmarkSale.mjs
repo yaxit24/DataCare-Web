@@ -863,6 +863,72 @@ export const hallmarkSale = {
         };
       },
     ),
+    C(
+      'keyboard.totals-enter-walk',
+      'T17',
+      'read-only',
+      'U32: TR_SALE_HM.cs:13560-13716 MSG2_TOTAL Enter: a non-zero Cheque / Card amount enters the row account cell, Cash F2 opens UPI, Kasar goes Employee, Bank Name, Narration, Save (:13594-13600, :12913, :14018, :12950)',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await openHallmark(page);
+        const focused = () =>
+          page.evaluate(
+            () =>
+              document.activeElement?.getAttribute('aria-label') ??
+              document.activeElement?.textContent?.trim(),
+          );
+        const seen = [];
+        const enter = async (name) => {
+          await label(page, name).focus();
+          await page.keyboard.press('Enter');
+          seen.push(`${name} -> ${await focused()}`);
+        };
+        await label(page, 'Cheque Amt').fill('0');
+        await enter('Cheque Amt');
+        assert.equal(await focused(), 'Card Amt');
+        await label(page, 'Cheque Amt').fill('500');
+        await enter('Cheque Amt');
+        assert.equal(await focused(), 'Cheque Bank A/c');
+        await enter('Chq No');
+        assert.equal(await focused(), 'Card Amt');
+        await label(page, 'Card Amt').fill('100');
+        await enter('Card Amt');
+        assert.equal(await focused(), 'Card A/c');
+        await label(page, 'Cheque Amt').fill('');
+        await label(page, 'Card Amt').fill('');
+        await enter('Card Amt');
+        assert.equal(await focused(), 'Scheme Amt');
+        await enter('Scheme Amt');
+        assert.equal(await focused(), 'Cash Amt');
+        await enter('Cash Amt');
+        assert.equal(await focused(), 'Cash Paid Amt');
+        await enter('Cash Paid Amt');
+        assert.equal(await focused(), 'Kasar Amt');
+        await enter('Kasar Amt');
+        assert.equal(await focused(), 'Employee');
+        assert.equal(
+          await label(page, 'Employee').inputValue(),
+          '001',
+          'a new bill takes employee 001',
+        );
+        await page.keyboard.press('Enter');
+        await page.waitForFunction(
+          () => document.activeElement?.getAttribute('aria-label') === 'Bank Name',
+        );
+        await enter('Bank Name');
+        assert.equal(await focused(), 'Narration');
+        await enter('Narration');
+        assert.match(String(await focused()), /Save Hallmark Sale/);
+        await label(page, 'Cash Amt').focus();
+        await page.keyboard.press('F2');
+        seen.push(`Cash F2 -> ${await focused()}`);
+        assert.equal(await focused(), '+ UPI row');
+        return {
+          observation: seen.join('; '),
+          expected: 'Enter order of the desktop totals grid; F2 on Cash reaches the UPI panel',
+        };
+      },
+    ),
     ...lifecycleCases(),
     ...reviewCases(),
     ...[
@@ -875,11 +941,6 @@ export const hallmarkSale = {
         'rollback',
         'T14',
         'blocked: no fault point is wired for the hallmark screen; the /sales writer rollback runs in the sales-invoice module (faults.mjs). Unblocks when faults.mjs gains a hallmark entry.',
-      ],
-      [
-        'keyboard',
-        'T17',
-        'blocked: the TR_SALE_HM totals-grid Enter walk (TR_SALE_HM.cs:13560-13716: amount, then the account cell on a non-zero Cheque/Card, F2 on Cash for the UPI panel, Kasar ends at the employee) is not built; the web has separate boxes (plan U32).',
       ],
     ].map(([name, group, reason]) => ({
       ...C(`${name}.pending`, group, 'read-only', `Playbook ${group}`, async () => ({})),
@@ -984,21 +1045,54 @@ function lifecycleCases() {
       },
     ),
     C(
+      'keyboard.voucher-number-keys',
+      'T17',
+      'read-only',
+      'U14: tVchNo_KeyDown, TR_SALE_HM.cs:12330-12352: Enter opens the typed voucher, Up and Down step, F1 opens the list',
+      async (ctx) => {
+        assert.ok(vchNo, 'create.footprint ran');
+        const { page } = await ctx.session();
+        await openHallmark(page);
+        const box = label(page, 'Hallmark sale voucher');
+        await box.fill(vchNo);
+        await box.press('Enter');
+        await page.getByText(`Editing #${vchNo}`).waitFor();
+        await box.press('F1');
+        await page.locator('button[data-voucher-load]').first().waitFor();
+        assert.equal(
+          await page.evaluate(() => document.activeElement?.hasAttribute('data-voucher-load')),
+          true,
+        );
+        return {
+          observation: `Enter loaded #${vchNo}; F1 opened the voucher list`,
+          expected: 'Enter opens the typed voucher and F1 the list',
+        };
+      },
+    ),
+    C(
       'field.bank-name-route',
       'T02',
       'mutation',
-      'TR_SALE_HM.cs:11124 BANK_NAME from tBankName',
+      'TR_SALE_HM.cs:11124 BANK_NAME from tBankName, :11164-11165 EMP_CODE and VCH_DESC from tEmpCode and tVchDesc',
       async (ctx) => {
         const { page } = await ctx.session();
         await openHallmark(page);
         await reopen(page);
         await label(page, 'Bank Name').fill('E2E ROUTE BRANCH');
+        await label(page, 'Narration').fill('E2E HM NARRATION');
         await update(page);
         await page.getByRole('button', { name: 'New', exact: true }).click();
         await reopen(page);
         const shown = await label(page, 'Bank Name').inputValue();
         const stored = (await header(ctx, vchNo)).bank_name;
         assert.deepEqual([stored, shown], ['E2E ROUTE BRANCH', 'E2E ROUTE BRANCH']);
+        const [row] = await ctx.rows(
+          `SELECT "EMP_CODE" emp,"VCH_DESC" descr FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        assert.equal(row.descr, 'E2E HM NARRATION');
+        assert.equal(row.emp, '001');
+        assert.equal(await label(page, 'Narration').inputValue(), 'E2E HM NARRATION');
         return {
           observation: `stored ${stored}, reopened ${shown}`,
           expected: 'E2E ROUTE BRANCH both',
