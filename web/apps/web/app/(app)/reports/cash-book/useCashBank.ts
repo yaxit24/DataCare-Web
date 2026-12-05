@@ -147,7 +147,8 @@ export function useCashBank() {
       return zoomAddressOf(target);
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 403) setError(NO_RIGHTS_ZOOM);
-      else if (!(cause instanceof ApiError && cause.status === 404)) setError(cashBankMessage(cause));
+      else if (!(cause instanceof ApiError && cause.status === 404))
+        setError(cashBankMessage(cause));
       return null;
     }
   }, []);
