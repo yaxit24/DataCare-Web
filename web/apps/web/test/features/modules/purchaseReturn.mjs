@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import { rollbackMatrix } from '../faults.mjs';
+import { purchaseInvoiceSetup } from './purchaseInvoice.mjs';
 
 /**
  * Feature: Purchase → Purchase Return (desktop TR_KR_ISU in PURC RETURN mode, MDI_FORM.cs:7893-7917).
@@ -248,7 +249,8 @@ async function purchaseOne(page, line = LINE_W) {
     .first()
     .waitFor();
   await supplier.press('Enter');
-  await fillLine(page, 0, line);
+  // The Purchase screen's own row (U220: Oth Wt, West %, L Type ... between the weights and the rate).
+  await purchaseInvoiceSetup.fillLine(page, 0, line);
   const [response] = await Promise.all([
     page.waitForResponse(
       (r) => new URL(r.url()).pathname === '/api/purchases' && r.request().method() === 'POST',
@@ -518,6 +520,86 @@ export const purchaseReturn = {
     ),
 
     C(
+      'wp-t1f.tag-without-original',
+      'T04',
+      'mutation',
+      "B218, TR_KR_ISU.cs:3318-3431, :5174, :5212; Ac_Stock.cs:331: a tag from stock returns with no original purchase; the pick fills the row from the tag's karigar columns (KR_NET_WT, KR_TOUCH, KR_FINE, KR_OTH_WT, KR_OTH_AMT, LBR_TYPE, KR_LBR_RATE, KR_LBR_AMT) and the counter; the stock-out row keeps the counter",
+      async (ctx) => {
+        const { page } = await ctx.session();
+        const p = purchaseInvoiceSetup;
+        await p.openPurchase(page);
+        await p.pickSupplier(page, PARTIES.local.code);
+        await p.fillLine(page, 0, LINE_W);
+        await p.cell(page, 0, p.COL.tag).fill('PRT218');
+        const bought = await p.save(page);
+        assert.equal(bought.status(), 201, await bought.text());
+        // The tag's karigar columns differ from its item columns, as on an opening or karigar tag.
+        await ctx.rows(
+          `UPDATE "BAR_DETL" SET "TBL_CODE"='002',"KR_NET_WT"=4.5,"KR_TOUCH"=90,"KR_FINE"=4.05,"KR_WEST_PRC"=0,
+                  "KR_OTH_WT"=0.5,"KR_OTH_AMT"=25,"LBR_TYPE"='N',"KR_LBR_RATE"=40,"KR_LBR_AMT"=180
+            WHERE tenant_id=$1 AND "TAG_NO"='PRT218' RETURNING 1`,
+        );
+        await openReturn(page, { original: false });
+        await pickSupplier(page, PARTIES.local.code);
+        const tag = cell(page, 0, 2);
+        await tag.fill('PRT218');
+        await tag.locator('xpath=..').getByText('PRT218', { exact: true }).first().click();
+        await page.waitForFunction(
+          (el) => el && el.value === '40',
+          await cell(page, 0, 8).elementHandle(),
+        );
+        assert.deepEqual(
+          [await cell(page, 0, 5).inputValue(), await cell(page, 0, 6).inputValue()],
+          ['4.5', '90'],
+          'Net and Touch are the tag KR_NET_WT and KR_TOUCH',
+        );
+        await cell(page, 0, 7).fill('1500');
+        const response = await save(page);
+        assert.equal(response.status(), 201, await response.text());
+        const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+        const [d] = await ctx.rows(
+          `SELECT "TAG_NO"::text tag,btrim(coalesce("TBL_CODE"::text,'')) tbl,"WITH_STOCK"::text ws,
+                  "ITM_NWT"::float nwt,"ITM_TOUCH"::float touch,"ITM_FINE"::float fine,"ITM_OTH_WT"::float oth,
+                  "OTH_AMT"::float othamt,btrim(coalesce("LBR_TYPE"::text,'')) lt,"LBR_RATE"::float lr,
+                  "LBR_AMT"::float lbr,"ITM_AMT"::float amt
+             FROM "PR_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        const expected = {
+          tag: 'PRT218',
+          tbl: '002',
+          ws: 'Y',
+          nwt: 4.5,
+          touch: 90,
+          fine: 4.05,
+          oth: 0.5,
+          othamt: 25,
+          lt: 'N',
+          lr: 40,
+          lbr: 180,
+          amt: 6075,
+        };
+        assert.deepEqual(d, expected);
+        const [out] = await ctx.rows(
+          `SELECT "ITM_SIGN" sign,btrim(coalesce("TBL_CODE"::text,'')) tbl FROM "MAIN_STOCK"
+            WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        assert.deepEqual(
+          out,
+          { sign: '-', tbl: '002' },
+          'the tag leaves counter 002 (Purc_Rtn_Stk TBL_CODE)',
+        );
+        return {
+          observation: `return ${vchNo} of tag PRT218 without an original: net ${d.nwt}, fine ${d.fine}, L Type ${d.lt}, LAmt ${d.lbr}, counter ${d.tbl}; stock-out counter ${out.tbl}`,
+          expected: { ...expected, stockCounter: '002' },
+          database: { line: d, stock: out },
+          downstream: { stockOut: 1 },
+        };
+      },
+    ),
+
+    C(
       'create.against-purchase',
       'T04',
       'mutation',
@@ -696,6 +778,11 @@ export const purchaseReturn = {
         await page
           .getByText(`Return saved — Voucher #${Number(vchNo)}`, { exact: false })
           .waitFor();
+        await page.waitForLoadState('networkidle');
+        // B122, TR_KR_ISU.cs:5308-5309: the save clears the form (and prints); reopen the voucher to edit it.
+        assert.equal(await page.getByLabel('Voucher No', { exact: true }).inputValue(), '');
+        await page.getByTestId('purchase-return-saved-print').waitFor();
+        await loadReturn(page, vchNo);
         await page.waitForLoadState('networkidle');
         const afterSave = await field(page, 'Orig Purchase Book').inputValue();
         await cell(page, 0, 4).fill('10');
@@ -1446,6 +1533,8 @@ export const purchaseReturn = {
             vchNo,
           );
           assert.deepEqual(h, { emp: 'T1E', descr: 'RETURN SHORT WT' });
+          // B122: the save clears the form; reopen the voucher to delete it.
+          await loadReturn(page, vchNo);
           const questions = [];
           page.on('dialog', (dialog) => questions.push(dialog.message()));
           await page

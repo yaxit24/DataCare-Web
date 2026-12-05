@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { del, get, post, put, ApiError } from '../../../../lib/api';
+import { del, get, getDownload, post, put, ApiError } from '../../../../lib/api';
+import { usePrintGate } from '../../../../lib/formRights';
 import {
   useBusinessScope,
   useRoundingPolicy,
@@ -74,8 +75,8 @@ export default function PurchaseReturnPage() {
   const [vchDate, setVchDate] = useState(today);
   // Header fields the screen does not show but must send back unchanged on an edit.
   const [taxCode, setTaxCode] = useState('');
-  // The original purchase this return reverses. A tagged return must name it: the writer resolves each
-  // returned tag against that voucher's own lines (purchaseReturn.ts resolvePurchaseReturnTags).
+  // The original purchase this return reverses (Purc Bill, an optional help). B218: a tagged return may name none;
+  // the writer then takes the tag from stock, otherwise from that voucher's own lines (resolvePurchaseReturnTags).
   const [origBook, setOrigBook] = useState('');
   const [origYear, setOrigYear] = useState(coYear);
   const [origVchNo, setOrigVchNo] = useState('');
@@ -106,6 +107,8 @@ export default function PurchaseReturnPage() {
   const [tender, setTender] = useState<Tender>({});
   const [result, setResult] = useState<any>(null);
   const [err, setErr] = useState('');
+  const [printDoc, setPrintDoc] = useState(''); // B122: the saved return's print (BtnPrint_Click)
+  const printGate = usePrintGate('Purchase/Purchase Return', setErr); // TR_KR_ISU BtnPrint_Click
   const [busy, setBusy] = useState(false);
   // G05: tEmpCode (TR_KR_ISU.cs:4580-4584, :5112) and U14: tVchDesc with its F1 list (:5113, :6029-6060).
   const [empCode, setEmpCode] = useState('');
@@ -197,6 +200,7 @@ export default function PurchaseReturnPage() {
     setImageRow(0);
     setTender({});
     setResult(null);
+    setPrintDoc('');
     setErr('');
     setNote('');
     setEmpCode('');
@@ -309,6 +313,22 @@ export default function PurchaseReturnPage() {
     }
   }
 
+  async function printSaved(vchNo: string) {
+    setPrintDoc('');
+    if (!printGate.canPrint) {
+      setErr('You Have No Print Rights.....');
+      return;
+    }
+    try {
+      const { blob } = await getDownload(
+        `/purchase-returns/${encodeURIComponent(vchNo)}/print?${scopeQuery()}&format=html`,
+      );
+      setPrintDoc(await blob.text());
+    } catch {
+      setPrintDoc('');
+    }
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setErr('');
@@ -346,9 +366,11 @@ export default function PurchaseReturnPage() {
       const saved = loadedVchNo
         ? await put<any>(`/purchase-returns/${encodeURIComponent(loadedVchNo)}`, body)
         : await post<any>('/purchase-returns', body);
-      // Reload what was saved, so the screen holds the persisted voucher and a further save is an edit.
-      await loadReturn(String(saved.vchNo).padStart(5, '0'));
+      // B122, TR_KR_ISU.cs:5308-5309: after the save CLEAR_DATA, then BtnPrint_Click: the form starts the next
+      // voucher and the saved return's print shows in the page.
+      newReturn();
       setResult(saved);
+      void printSaved(String(saved.vchNo).padStart(5, '0'));
     } catch (e) {
       setErr(failure(e, 'failed'));
     } finally {
@@ -549,7 +571,8 @@ export default function PurchaseReturnPage() {
                     </td>
                     <td>
                       <LookupPicker
-                        entity="tags"
+                        // B218: the tag help lists tags in stock (TR_KR_ISU.cs:3318-3330); no original purchase needed.
+                        entity="available-tags"
                         value={l.tagNo}
                         // A typed tag is a different instance: updateLine drops the old serial.
                         onChange={(v) => setLine(i, 'tagNo', v)}
@@ -560,11 +583,27 @@ export default function PurchaseReturnPage() {
                               j === i
                                 ? updateLine(x, {
                                     tagNo: String(r.code),
-                                    itCode: String(r.name || x.itCode),
-                                    netWt: String(r.ITM_NWT ?? x.netWt),
+                                    vchSrno: Number(r.VCH_SRNO ?? 0) || undefined,
+                                    itCode: String(r.IT_CODE || x.itCode),
+                                    // B218 (review M1): a PURC RETURN tag pick fills the row from the tag's
+                                    // karigar columns (TR_KR_ISU.cs:3398-3431): Pcs, Gr Wt, Design, Counter, Bag Wt,
+                                    // Oth Wt KR_OTH_WT, Net KR_NET_WT, Touch KR_TOUCH, West KR_WEST_PRC, Fine KR_FINE,
+                                    // Oth Amt KR_OTH_AMT, L Type LBR_TYPE, L Rate KR_LBR_RATE, L Amt KR_LBR_AMT. The rate
+                                    // is not filled (column 24 is left to the operator).
+                                    pcs: String(r.ITM_PCS ?? x.pcs),
                                     grossWt: String(r.ITM_GWT ?? x.grossWt),
-                                    touch: String(r.ITM_TOUCH ?? x.touch),
-                                    rate: String(r.ITM_RATE ?? x.rate),
+                                    designNo: String(r.DESIGN_NO ?? ''),
+                                    tblCode: String(r.TBL_CODE ?? ''),
+                                    bagWt: cell(r.BAG_WT),
+                                    lessWt: cell(r.KR_OTH_WT),
+                                    netWt: String(r.KR_NET_WT ?? ''),
+                                    touch: String(r.KR_TOUCH ?? ''),
+                                    westPct: cell(r.KR_WEST_PRC),
+                                    fineWt: String(r.KR_FINE ?? ''),
+                                    otherAmount: cell(r.KR_OTH_AMT),
+                                    lType: String(r.LBR_TYPE ?? '').trim(),
+                                    making: cell(r.KR_LBR_RATE),
+                                    labourAmount: cell(r.KR_LBR_AMT),
                                   })
                                 : x,
                             ),
@@ -683,6 +722,16 @@ export default function PurchaseReturnPage() {
             Return saved — Voucher #{result.vchNo} · debited supplier ₹
             {Number(result.totals?.total ?? 0).toLocaleString('en-IN')}
           </div>
+        </div>
+      )}
+      {printDoc && (
+        <div className="panel">
+          <iframe
+            title="Purchase Return print"
+            data-testid="purchase-return-saved-print"
+            srcDoc={printDoc}
+            style={{ width: '100%', height: 360, border: '1px solid #ccc' }}
+          />
         </div>
       )}
       <VoucherList

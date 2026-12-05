@@ -556,11 +556,12 @@ export const hallmarkSale = {
           await cell(0).fill(ITEMS.gold.code);
           await cell(0).press('Escape');
           for (const [column, value] of [
+            // The purchase row (U220): 2 pcs, 3 gross, 4 oth wt, 5 net, 6 touch, 7 west %, 8 rate.
             [2, '1'],
             [3, '2.1'],
-            [4, '2'],
-            [5, '90'],
-            [6, '5000'],
+            [5, '2'],
+            [6, '90'],
+            [8, '5000'],
           ])
             await cell(column).fill(value);
           await dialog.getByRole('button', { name: 'Done', exact: true }).click();
@@ -617,9 +618,9 @@ export const hallmarkSale = {
             for (const [column, value] of [
               [2, '1'],
               [3, '10.2'],
-              [4, '10'],
-              [5, '92.5'],
-              [6, '80'],
+              [5, '10'],
+              [6, '92.5'],
+              [8, '80'],
             ])
               await cell(column).fill(value);
             await dialog.getByRole('button', { name: 'Done', exact: true }).click();
@@ -660,7 +661,7 @@ export const hallmarkSale = {
             await page.getByText(`Editing #${vchNo}`).waitFor();
             await page.getByRole('button', { name: 'Old Silver purchase…', exact: true }).click();
             await dialog.waitFor();
-            await cell(6).fill('100');
+            await cell(8).fill('100');
             await dialog.getByRole('button', { name: 'Done', exact: true }).click();
             await dialog.waitFor({ state: 'detached' });
             const edited = await save(page, 'Update Hallmark Sale');

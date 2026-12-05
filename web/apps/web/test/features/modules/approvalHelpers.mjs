@@ -105,7 +105,7 @@ export async function seedApprovalStone(ctx, source) {
   );
 }
 
-async function pick(input, code) {
+export async function pick(input, code) {
   await input.fill(code);
   await input.locator('xpath=..').getByText(code, { exact: false }).first().waitFor();
   await input.press('Enter');

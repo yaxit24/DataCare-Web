@@ -107,6 +107,19 @@ async function createOrder(page, { customer = CUSTOMER.code, advance = 0, upi, c
   const item = label(page, 'Item code 1');
   await item.fill(LINE.item);
   await item.press('Escape');
+  // U222: Touch is not a cell of the Lite Sales Order grid; it sits in the line's specifications.
+  {
+    const specs = page
+      .getByRole('form', { name: 'Sales Order editor' })
+      .locator('details')
+      .filter({
+        has: page.locator('summary', { hasText: `Item 1 specifications and components` }),
+      });
+    if (!(await specs.evaluate((el) => el.open))) await specs.locator('summary').click();
+  }
+  // The new row's LType is MsLbrType (CO_SET.LBR_TYPE blank = 'G', TR_SALE_ORD.cs:5542); these figures were measured
+  // on net-weight labour, so the operator types N in the LType cell (U222/B221).
+  await label(page, 'Labour type item 1').fill('N');
   for (const [name, key] of [
     ['Pieces', 'pcs'],
     ['Gross weight', 'gross'],
@@ -117,7 +130,7 @@ async function createOrder(page, { customer = CUSTOMER.code, advance = 0, upi, c
   ])
     await label(page, `${name} item 1`).fill(LINE[key]);
   await label(page, 'Labour rate item 1').press('Tab');
-  if (advance) await label(page, 'Advance ₹').fill(String(advance));
+  if (advance) await label(page, 'Upi / Cash Amt').fill(String(advance));
   if (upi || cheque) {
     const summary = page.getByText('Order details', { exact: true });
     if (!(await summary.locator('..').evaluate((element) => element.open))) await summary.click();

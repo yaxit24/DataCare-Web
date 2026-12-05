@@ -264,11 +264,14 @@ export {
   purchaseItemAmount,
   purchaseLabourAmount,
   purchaseLineAmounts,
+  isPurchaseDesktopLabourType,
+  purchaseDefaultLabourType,
 } from './purchaseAmount.js';
 export type {
   PurchaseAmountType,
   PurchaseAmountLine,
   PurchaseLineAmounts,
+  PurchaseDesktopLabourType,
 } from './purchaseAmount.js';
 export { purchaseReturnAmountBasis, purchaseReturnRoundingPolicy } from './purchaseReturnAmount.js';
 export { salesOrderItemWeight, salesOrderItemAmount, salesOrderBill } from './salesOrderAmount.js';
