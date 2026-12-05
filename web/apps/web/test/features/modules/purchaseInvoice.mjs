@@ -439,6 +439,15 @@ async function withHallmarkTax(ctx, run) {
   }
 }
 
+/** G04: View Purchase Bill opens the Print Menu (MS_PRINT, TR_PURC.cs:13962); View opens the original copy. */
+async function openPurchaseBill(page) {
+  await page.getByRole('button', { name: 'View Purchase Bill', exact: true }).click();
+  await page
+    .getByRole('dialog', { name: 'Print Menu' })
+    .getByRole('button', { name: 'View', exact: true })
+    .click();
+}
+
 export const purchaseInvoiceSetup = Object.freeze({
   BOOK,
   LINE_G,
@@ -1587,7 +1596,7 @@ export const purchaseInvoice = {
         .waitForEvent('request', (r) => /\/api\/purchases\/invoice\?/.test(r.url()), {
           timeout: 15_000,
         });
-      await page.getByRole('button', { name: 'View Purchase Bill', exact: true }).click();
+      await openPurchaseBill(page);
       const url = (await documentRequest).url();
       const response = await page.request.get(url);
       assert.equal(response.status(), 200, await response.text());
@@ -1604,6 +1613,39 @@ export const purchaseInvoice = {
         output: bytes,
       };
     }),
+
+    C(
+      'print.copies',
+      'T16',
+      'output',
+      'TR_PURC print: the Print Menu prints one document per ticked copy (MS_PRINT, TR_PURC.cs:13962-14104)',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        const vchNo = await createOne(ctx, page);
+        await page.getByRole('button', { name: 'View Purchase Bill', exact: true }).click();
+        const menu = page.getByRole('dialog', { name: 'Print Menu' });
+        await menu.getByLabel('Duplicate').check();
+        const documentRequest = page
+          .context()
+          .waitForEvent('request', (r) => /\/api\/purchases\/invoice\?/.test(r.url()), {
+            timeout: 15_000,
+          });
+        await menu.getByRole('button', { name: 'Print', exact: true }).click();
+        const url = new URL((await documentRequest).url());
+        assert.equal(url.searchParams.get('copies'), 'OD');
+        url.searchParams.set('format', 'html');
+        const response = await page.request.get(url.toString());
+        assert.equal(response.status(), 200, await response.text());
+        const bytes = await response.body();
+        const text = bytes.toString('utf8');
+        assert.equal((text.match(/class="page"/g) ?? []).length, 2, 'one page per ticked copy');
+        return {
+          observation: `voucher ${vchNo}: copies=${url.searchParams.get('copies')}, ${bytes.length} bytes`,
+          expected: 'Original and Duplicate in one document',
+          output: bytes,
+        };
+      },
+    ),
 
     C(
       'refusal.no-lines',
@@ -1947,10 +1989,7 @@ export const purchaseInvoice = {
           (r) => r.url().endsWith('/api/auth/refresh') && r.method() === 'POST',
           { timeout: 15_000 },
         );
-        const [popup] = await Promise.all([
-          page.waitForEvent('popup'),
-          page.getByRole('button', { name: 'View Purchase Bill', exact: true }).click(),
-        ]);
+        const [popup] = await Promise.all([page.waitForEvent('popup'), openPurchaseBill(page)]);
         await refreshed;
         const document = await popup.waitForResponse(
           (r) => /\/api\/purchases\/invoice\?/.test(r.url()),
@@ -2051,10 +2090,7 @@ export const purchaseInvoice = {
           .waitForEvent('request', (r) => /\/api\/purchases\/invoice\?/.test(r.url()), {
             timeout: 15_000,
           });
-        const [popup] = await Promise.all([
-          page.waitForEvent('popup'),
-          page.getByRole('button', { name: 'View Purchase Bill', exact: true }).click(),
-        ]);
+        const [popup] = await Promise.all([page.waitForEvent('popup'), openPurchaseBill(page)]);
         const url = new URL((await documentRequest).url());
         url.searchParams.set('format', 'html');
         const html = await (await page.request.get(url.toString())).text();

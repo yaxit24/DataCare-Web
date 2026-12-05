@@ -234,6 +234,11 @@ const families: Array<{
         tenantId,
         YEAR,
       );
+      // G04: the copy name is printed by PurcBillA4Gst (a T book); PurcBillA4 always reads ORIGINAL (TR_PURC.cs:14035-14062).
+      await owner.$executeRawUnsafe(
+        `UPDATE "BOOK_DATA" SET "BOOK_TYPE"='T' WHERE tenant_id=$1 AND "CO_BOOK"='PR'`,
+        tenantId,
+      );
       await owner.$executeRawUnsafe(
         `INSERT INTO "KR_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","AC_CODE","AC_NAME","NET_AMT")
          VALUES ($1,'01','01',$2,'KRI','00001','KAR','Karigar party',25)`,

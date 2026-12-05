@@ -1664,7 +1664,7 @@ for the same content in a web layout. What the web does and where it differs:
 - **Wh Sales print file and copies (G14).** `PrintVchSet` (`TR_WH_SALE.cs:11929-11990`) fills the print-file list from
   `PRINT_MAST` and Set makes the default (`:17401-17410`); the web does both (`GET /wholesale-sales/print-files`,
   `POST …/default`), including the desktop's last fallback (`WhSalesBill`, or `RateCutItmBill` on a RATE CUT book).
-  The only web template is WhSalesBill; another file name prints with it. The response says so
+  The web templates are WhSalesBill and RateCutItmBill (the same bill without the per-group Gr Wt subtotal, WP-P1F); another file name prints with WhSalesBill. The response says so
   (`X-Print-Template: wh-sales-bill; file=<name>; default`), as the Sales print choice does, and the print bar shows
   "No web layout for <file>: the WhSalesBill layout prints." while such a file is chosen. Print opens the Print
   Menu (Original, Duplicate ticked when `CO_SET.DUP_PRINT` is Y, Triplicate). The desktop sends one print job per
@@ -1753,6 +1753,21 @@ for the same content in a web layout. What the web does and where it differs:
 - *B226 seeding note.* The state seed runs on every provisioning pass (boot re-runs it for established companies), so a
   state an operator deleted on purpose returns, and a state renamed under another code appears twice. Harmless for Lite.
 
+- **Purchase Invoice print (G04, WP-P1F).** The desktop opens one Crystal file per book (`TR_PURC.cs:13978-14062`):
+  PurcBillA4Gst on a T book, PurcBillA4 otherwise. The web builds each as HTML from its spec (`purchasePrint.ts`) and
+  prints one document per ticked Print Menu copy (`copies=OD`). Differences, all recorded:
+  - The plain file always reads ORIGINAL, as the desktop's `@InVoiceTipe` formula does; the Gst file ledger balances
+    are not printed (`@OsPrint = 'N'`), as on the desktop.
+  - Closing balance: in PRINT mode `BtnPrint_Click` overwrites the `Cr[1]` slot that held `ClAmt = ...` with
+    `InVoiceType = ...` (`TR_PURC.cs:14084-14104`), which on the Crystal control would leave `@ClAmt` at its default
+    0. This is a likely desktop defect, unverified without Crystal; the web prints the real closing balance.
+  - Balances print as an absolute value with Cr/Dr; the desktop passes signed numbers and the Crystal number format is
+    not in the extraction, so "-500.00 Dr" on the desktop is unproven. Silver prints with 3 decimals (the desktop
+    formats 0.00 unless `MsSilverWt3Digit = Y`). `MsAcBal`'s DATA_TYPE filter is not applied (a Lite company is 'C').
+  - The item name falls back to the item code and the HSN to the group's HSN; the file prints ITEM_MAST.IT_NAME and
+    ITEM_MAST.HSN_CODE only.
+  - Not built: KrRecVch / KrRecVchGst (Karigar Receive, edition B), OldItmSaleVch (Old Item Sales, edition S), and the
+    registration-specific `PurcBill<book>` file of one client (`SSRegSrNo = HM249NEHP`, `TR_PURC.cs:14056`).
 - **Approval Isu / Rtn row arithmetic and save (WP-V3F: B215, U224).** The row calculation (`CommPassTotal`,
   `TR_APR_ISU.cs:3724-4314`) runs in the grid as each cell changes (`web/apps/web/lib/approvalRow.ts`) instead of when the cell is
   left, so a typed value shows its worked columns at once; the result is the same. A row with no Rate or no Labour rate
