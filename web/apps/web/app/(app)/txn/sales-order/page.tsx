@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { get, postCommand, put, del, ApiError } from '../../../../lib/api';
 import { useIdempotencyKey } from '../../../../lib/idempotencyKey';
 import { LookupPicker, PartyPicker } from '../../../../components/LookupPicker';
-import { BookSelect, type ScopeBook } from '../../../../components/BookSelect';
+import { BookSelect } from '../../../../components/BookSelect';
 import { useBusinessScope, useEditionCode } from '../../../../components/BusinessScope';
 import { userRequestOffered } from '../../../../lib/userRequestGate';
 import SubDetailGrid, {
@@ -34,6 +34,14 @@ import { SalesOrderUpiGrid } from '../../../../components/SalesOrderUpiGrid';
 import { SalesOrderOldMetalGrid } from '../../../../components/SalesOrderOldMetalGrid';
 import { oldMetalGridTotals, type OldMetalRow } from '../../../../lib/salesOrderOldMetal';
 import { OrderImagePanel } from '../../../../components/OrderImagePanel';
+import { SalesOrderTotals } from '../../../../components/SalesOrderTotals';
+import { SalesOrderDeliveryCell } from '../../../../components/SalesOrderDeliveryCell';
+import {
+  newRowDefaults,
+  parseOrderTaxes,
+  type OrderTax,
+  type OrderTaxes,
+} from '../../../../lib/salesOrderEntry';
 import { useVoucherNumberKeys, VoucherNumberNote } from '../../../../components/VoucherNumberKeys';
 import { VoucherList } from '../../../../components/VoucherList';
 import { UserRequestDialog } from '../../../../components/UserRequestDialog';
@@ -46,6 +54,18 @@ import {
 } from '../../../../components/SalesOrderDesignPicker';
 
 const r2 = (x: number) => round(x, 2);
+/** The row cells the grid shows (U222); the specifications section shows the others. */
+const gridRowFields = new Set<string>([
+  'itmSize',
+  'lessWt',
+  'rateFix',
+  'labourType',
+  'labourAmount',
+  'otherAmount',
+  'orderDeliveryDate',
+]);
+const money = (value: number) =>
+  value.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /** The header totals the old metal grid fills (BILL_TOTAL, `TR_SALE_ORD.cs:11345-11365`). */
 const oldMetalTotalFields = {
@@ -68,6 +88,22 @@ export default function SalesOrderPage() {
     fiscalOpeningDate?: string;
     fiscalClosingDate?: string;
   } | null>(null);
+  /** B210: the book's tax heads and a new order's tax; U222: a new row's LType (MsLbrType). */
+  const [entryDefaults, setEntryDefaults] = useState<{
+    scope: string;
+    taxes: OrderTaxes | null;
+    labourType: string;
+  } | null>(null);
+  const entryDefaultsRef = useRef(entryDefaults);
+  entryDefaultsRef.current = entryDefaults;
+  const taxTouched = useRef(false);
+  const taxSelect = useRef<HTMLSelectElement>(null);
+  /** CommPassAdd (TR_SALE_ORD.cs:5537-5558): a new row's LType is MsLbrType and its RtFix 'N'. */
+  const newRow = useCallback((srNo: number): Row => {
+    const row = blank(srNo);
+    const labourType = entryDefaultsRef.current?.labourType;
+    return newRowDefaults(row, labourType);
+  }, []);
   const [f, setF] = useState(blankOrderHeader);
   const headerDirty = useRef(new Set<string>());
   const [selection, setSelected] = useState<{
@@ -81,6 +117,9 @@ export default function SalesOrderPage() {
   const [listError, setListError] = useState('');
   const scopeQuery = salesOrderQuery(scope, coBook);
   const selected = selection?.scope === scopeQuery ? selection : null;
+  /** The form holds a new order (no saved order loaded). */
+  const freshRef = useRef(true);
+  freshRef.current = !selection;
   const [editorScope, setEditorScope] = useState(scopeQuery);
   const editorCurrent = editorScope === scopeQuery;
   const scopeRef = useRef(scopeQuery);
@@ -90,7 +129,7 @@ export default function SalesOrderPage() {
   const [rows, setRenderedRows] = useState<Row[]>([blank(1)]);
   const parentSequence = useRef(1);
   const childSequences = useRef(new Map<string, number>());
-  const appendRow = () => setRows((current) => [...current, blank(++parentSequence.current)]);
+  const appendRow = () => setRows((current) => [...current, newRow(++parentSequence.current)]);
   const rowsRef = useRef(rows);
   // Input/change/blur events can run before React paints the next row snapshot. Apply each
   // update to the latest queued rows so a cell commit cannot replace a neighbouring edit.
@@ -110,12 +149,13 @@ export default function SalesOrderPage() {
     onRemoveRow: (row) => {
       setRows((current) =>
         current.length === 1
-          ? [blank(++parentSequence.current)]
+          ? [newRow(++parentSequence.current)]
           : current.filter((_, index) => index !== row),
       );
       return true;
     },
-    onEscape: () => {},
+    // U222: Esc leaves the grid for the totals panel, first stop the Tax row (C1-08).
+    onEscape: () => taxSelect.current?.focus(),
   });
   // The desktop's image buttons act on the current grid row.
   const [imageRow, setImageRow] = useState(0);
@@ -201,22 +241,45 @@ export default function SalesOrderPage() {
     headerDirty.current.add(k);
     setF((x) => ({ ...x, [k]: v }));
   };
-  // B210, TR_SALE_ORD.cs:8462-8477, :11054-11059: only a 'T' book opens with the company tax; any other book's
-  // order is TAX FREE, 0.00, code 00, unless the operator types a tax.
-  const [orderBooks, setOrderBooks] = useState<ScopeBook[]>([]);
-  const [formEpoch, setFormEpoch] = useState(0);
-  const bookType = String(orderBooks.find((b) => b.CO_BOOK === coBook)?.BOOK_TYPE ?? '')
-    .trim()
-    .toUpperCase();
-  useEffect(() => {
-    if (selected || !coBook || !orderBooks.length || headerDirty.current.has('taxRatePct')) return;
-    const taxed = bookType === 'T';
-    setF((x) => ({ ...x, taxRatePct: taxed ? blankOrderHeader().taxRatePct : '0' }));
-    setHeader((h) => ({ ...h, taxCode: taxed ? (h.taxCode ?? '') : '00' }));
-  }, [selected, coBook, orderBooks, bookType, formEpoch]);
   const setRow = (i: number, k: keyof Row, v: string) =>
     setRows((rs) => rs.map((r, j) => (j === i ? setSalesOrderCell(r, k, v) : r)));
   const priorLabourCell = useRef<Record<string, Row>>({});
+  const orderTaxes = entryDefaults?.scope === scopeQuery ? entryDefaults.taxes : null;
+  /** B210: a tax picked from the list sets its rate and its code (TR_SALE_ORD.cs:11023-11026). */
+  const setTax = (tax: OrderTax) => {
+    taxTouched.current = true;
+    headerDirty.current.add('taxCode');
+    setHeader((current) => ({ ...current, taxCode: tax.code }));
+    set('taxRatePct', String(tax.pct));
+  };
+  /** The typed rate keeps the code, as the desktop's rate cell does. */
+  const setTaxPct = (pct: string) => {
+    taxTouched.current = true;
+    set('taxRatePct', pct);
+  };
+  /** The settlement amounts of the order details that join the advance in Tot Adv Amt (:11368). */
+  const otherAdvance = (() => {
+    const metal = oldMetalRows.length ? oldMetalGridTotals(oldMetalRows) : null;
+    const amount = (key: string) => Number(header[key]) || 0;
+    return r2(
+      amount('chequeAmount') +
+        amount('cardAmount') +
+        (upiRows.length ? upiTotal(upiRows) : amount('upiAmount')) +
+        (metal
+          ? metal.goldAmount + metal.silverAmount
+          : amount('oldGoldAmount') + amount('oldSilverAmount')) +
+        amount('schemeAmount'),
+    );
+  })();
+  /**
+   * B212 / B220: a picked or entered party code fills the name and the mobile from AC_MAST (tAcCode_KeyDown,
+   * TR_SALE_ORD.cs:10505-10510); the save stores MOBILE = tMobile.Text (:9161).
+   */
+  const customerPicked = (row: { name?: unknown; AC_MOBILE?: unknown }) => {
+    set('acName', String(row.name ?? ''));
+    headerDirty.current.add('mobile');
+    setHeader((current) => ({ ...current, mobile: String(row.AC_MOBILE ?? '').trim() }));
+  };
   const focusLabour = (index: number) => {
     const row = rowsRef.current[index];
     if (row) priorLabourCell.current[row.clientKey] = row;
@@ -240,6 +303,39 @@ export default function SalesOrderPage() {
     }
   };
 
+  /**
+   * GrWt / LsWt leave: NetWt = GrWt - LsWt (TR_SALE_ORD.cs:6328), then the row is priced on the new net. Leaving
+   * straight into the NetWt cell to type it leaves the cell to the operator.
+   */
+  const commitWeight = (index: number, field: keyof Row, next?: EventTarget | null) => {
+    commitLabour(index, field);
+    const row = rowsRef.current[index];
+    if (!row || (!row.grossWt.trim() && !row.lessWt.trim())) return;
+    // A cell that is not a number stays a draft (refused on save); it never rewrites NetWt.
+    if (![row.grossWt, row.lessWt].every((cell) => Number.isFinite(Number(cell || 0)))) return;
+    if (
+      next instanceof HTMLElement &&
+      next.getAttribute('aria-label') === `Net weight item ${index + 1}`
+    )
+      return;
+    const net = (round((Number(row.grossWt) || 0) - (Number(row.lessWt) || 0), 3) || 0).toFixed(3);
+    if (Number(net) === Number(row.netWt) && row.netWt.trim()) return;
+    priorLabourCell.current[row.clientKey] = row;
+    setRows((current) =>
+      current.map((line, i) => (i === index ? setSalesOrderCell(line, 'netWt', net) : line)),
+    );
+    commitLabour(index, 'netWt');
+  };
+  /** B221: the ItCode cell copies IT_TYPE and RATE_TYPE from ITEM_MAST (TR_SALE_ORD.cs:7796-7799). */
+  const itemPicked = (index: number, item: Record<string, unknown>) => {
+    const copy = (key: 'itType' | 'rateType', value: unknown) => {
+      const text = String(value ?? '').trim();
+      if (text) setRow(index, key, text);
+    };
+    copy('itType', item.IT_TYPE);
+    copy('rateType', item.RATE_TYPE);
+  };
+
   const resetForm = useCallback(() => {
     documentRequest.current += 1;
     setEditorScope(scopeQuery);
@@ -248,16 +344,19 @@ export default function SalesOrderPage() {
     headerDirty.current.clear();
     setDesignContext(null);
     setDesignPreview(null);
-    setF(blankOrderHeader());
-    setHeader({});
-    setFormEpoch((n) => n + 1);
+    // B210: a new order opens with the book's tax (TAX FREE unless the book is a tax invoice, CLEAR_DATA :8462-8477).
+    const defaults = entryDefaultsRef.current;
+    const opening = defaults?.scope === scopeQuery ? defaults.taxes?.opening : undefined;
+    taxTouched.current = false;
+    setF({ ...blankOrderHeader(), taxRatePct: String(opening?.pct ?? 0) });
+    setHeader(opening ? { taxCode: opening.code } : {});
     setUpiRows([]);
     setOldMetalRows([]);
-    setRows([blank(1)]);
+    setRows([newRow(1)]);
     setSelected(null);
     setVoucherLookup('');
     setImageRow(0);
-  }, [setRows, scopeQuery]);
+  }, [setRows, scopeQuery, newRow]);
   const lineNet = (r: Row) => {
     try {
       return salesOrderLineNet(r, labourPolicy ?? { includesGhat: true, rateDecimals: 2 });
@@ -266,6 +365,23 @@ export default function SalesOrderPage() {
     } // Invalid transient input is rejected when the form is submitted.
   };
   const total = r2(rows.reduce((sum, row) => sum + (row.itCode.trim() ? lineNet(row) : 0), 0));
+  /** The grid's Total row (TR_SALE_ORD.cs footer: Pcs, GrWt, LsWt, NetWt, ItAmt, LbrAmt, OthAmt, TotAmt). */
+  const gridTotals = rows.reduce(
+    (sum, row) => {
+      const value = (text: string) => Number(text) || 0;
+      if (!row.itCode.trim()) return sum;
+      return {
+        pcs: sum.pcs + value(row.pcs),
+        gross: sum.gross + value(row.grossWt),
+        less: sum.less + value(row.lessWt),
+        net: sum.net + value(row.netWt),
+        metal: sum.metal + value(row.itemAmount),
+        labour: sum.labour + value(row.labourAmount),
+        other: sum.other + value(row.otherAmount),
+      };
+    },
+    { pcs: 0, gross: 0, less: 0, net: 0, metal: 0, labour: 0, other: 0 },
+  );
 
   const load = useCallback(async () => {
     const request = ++listRequest.current;
@@ -298,17 +414,41 @@ export default function SalesOrderPage() {
         itemAmountType?: string;
         fiscalOpeningDate?: string;
         fiscalClosingDate?: string;
+        taxes?: unknown;
+        labourType?: string;
       }>(`/sales-orders/configuration?${scopeQuery}`)
         .then((configuration) => {
-          if (!cancelled && request === policyRequest.current && scopeRef.current === scopeQuery)
-            setLabourPolicy({
-              scope: scopeQuery,
-              includesGhat: configuration.labourIncludesGhat,
-              rateDecimals: configuration.labourRateDecimals,
-              itemAmountType: configuration.itemAmountType,
-              fiscalOpeningDate: configuration.fiscalOpeningDate,
-              fiscalClosingDate: configuration.fiscalClosingDate,
-            });
+          if (cancelled || request !== policyRequest.current || scopeRef.current !== scopeQuery)
+            return;
+          const defaults = {
+            scope: scopeQuery,
+            taxes: parseOrderTaxes(configuration.taxes),
+            labourType: String(configuration.labourType ?? ''),
+          };
+          entryDefaultsRef.current = defaults;
+          setEntryDefaults(defaults);
+          // A new order still untouched takes the book's tax and the row's LType now (B210, U222).
+          if (freshRef.current) {
+            const opening = defaults.taxes?.opening;
+            if (opening && !taxTouched.current) {
+              setF((current) => ({ ...current, taxRatePct: String(opening.pct) }));
+              setHeader((current) => ({ ...current, taxCode: opening.code }));
+            }
+            if (defaults.labourType)
+              setRows((current) =>
+                current.map((row) =>
+                  row.dirtyFields.length ? row : newRowDefaults(row, defaults.labourType),
+                ),
+              );
+          }
+          setLabourPolicy({
+            scope: scopeQuery,
+            includesGhat: configuration.labourIncludesGhat,
+            rateDecimals: configuration.labourRateDecimals,
+            itemAmountType: configuration.itemAmountType,
+            fiscalOpeningDate: configuration.fiscalOpeningDate,
+            fiscalClosingDate: configuration.fiscalClosingDate,
+          });
         })
         .catch((error) => {
           if (!cancelled && request === policyRequest.current && scopeRef.current === scopeQuery)
@@ -317,7 +457,7 @@ export default function SalesOrderPage() {
     return () => {
       cancelled = true;
     };
-  }, [coBook, scopeQuery, policyAttempt]);
+  }, [coBook, scopeQuery, policyAttempt, setRows]);
   const previewReady = labourPolicy?.scope === scopeQuery;
   const configurationError = policyError?.scope === scopeQuery ? policyError.message : null;
   useEffect(() => {
@@ -549,7 +689,6 @@ export default function SalesOrderPage() {
               value={coBook}
               onChange={setCoBook}
               mainBooks={['SALES ORDER']}
-              onBooks={setOrderBooks}
               disabled={busy}
             />
           </div>
@@ -649,7 +788,7 @@ export default function SalesOrderPage() {
                   // B212, TR_SALE_ORD.cs:10505-10509: a code typed and entered is looked up, and a changed code
                   // replaces the name with the account's.
                   resolveTypedCode
-                  onPick={(r) => set('acName', String(r.name || ''))}
+                  onPick={customerPicked}
                 />
               </div>
               <div className="field">
@@ -660,183 +799,206 @@ export default function SalesOrderPage() {
                   onChange={(e) => set('acName', e.target.value)}
                 />
               </div>
-              <div className="field">
-                <label htmlFor="sales-order-tax">Tax %</label>
-                <input
-                  id="sales-order-tax"
-                  value={f.taxRatePct}
-                  onChange={(e) => set('taxRatePct', e.target.value)}
-                />
-              </div>
-              <div className="field">
-                <label htmlFor="sales-order-advance">Advance ₹</label>
-                <input
-                  id="sales-order-advance"
-                  value={f.advanceAmount}
-                  onChange={(e) => set('advanceAmount', e.target.value)}
-                />
-              </div>
             </div>
           </div>
 
           <div className="panel" style={{ overflow: 'auto' }}>
             <h2>Sales Order Items</h2>
+            {/* U222: the desktop grid's columns in its Enter order (TR_SALE_ORD.cs:7894-7900, l-so-grid-desk.png). */}
             <table className="grid" onKeyDown={handleGridKey}>
               <thead>
                 <tr>
-                  <th>Item</th>
+                  <th>ItCode</th>
                   <th>Design</th>
-                  <th className="num">Pcs</th>
-                  <th className="num">Gross</th>
-                  <th className="num">Net</th>
-                  <th className="num">Touch</th>
-                  <th className="num">Rate</th>
-                  <th className="num">Labour rate</th>
-                  <th className="num">Net Amt</th>
+                  <th>Size</th>
                   <th>Remark</th>
+                  <th className="num">Pcs</th>
+                  <th className="num">GrWt</th>
+                  <th className="num">LsWt</th>
+                  <th className="num">NetWt</th>
+                  <th>RtFix</th>
+                  <th className="num">ItRate</th>
+                  <th className="num">ItAmt</th>
+                  <th>LType</th>
+                  <th className="num">LbrRate</th>
+                  <th className="num">LbrAmt</th>
+                  <th className="num">OthAmt</th>
+                  <th>DelDate</th>
+                  <th className="num">TotAmt</th>
                   <th></th>
                 </tr>
               </thead>
               <tbody>
-                {(editorCurrent ? rows : []).map((r, i) => (
-                  <tr key={r.clientKey} onFocus={() => setImageRow(i)}>
-                    <td>
-                      <LookupPicker
-                        entity="items"
-                        ariaLabel={`Item code ${i + 1}`}
-                        value={r.itCode}
-                        onChange={(v) => setRow(i, 'itCode', v)}
-                        style={{ width: 110 }}
+                {(editorCurrent ? rows : []).map((r, i) => {
+                  const numberCell = (
+                    field: keyof Row,
+                    label: string,
+                    width: number,
+                    leave: (
+                      index: number,
+                      key: keyof Row,
+                      next?: EventTarget | null,
+                    ) => void = commitLabour,
+                  ) => (
+                    <td className="num">
+                      <input
+                        aria-label={`${label} item ${i + 1}`}
+                        inputMode="decimal"
+                        onFocus={() => focusLabour(i)}
+                        onBlur={(event) => leave(i, field, event.relatedTarget)}
+                        value={String(r[field] ?? '')}
+                        onChange={(e) => setRow(i, field, e.target.value)}
+                        style={{ width, textAlign: 'right' }}
                       />
                     </td>
+                  );
+                  const flagCell = (field: 'rateFix' | 'labourType', label: string) => (
                     <td>
                       <input
-                        aria-label={`Design item ${i + 1}`}
-                        ref={(element) => {
-                          if (element) designInputRefs.current.set(r.clientKey, element);
-                          else designInputRefs.current.delete(r.clientKey);
-                        }}
-                        onKeyDown={(event) => {
-                          if (event.key === 'F1') {
-                            event.preventDefault();
-                            event.stopPropagation();
-                            openDesign(i);
+                        aria-label={`${label} item ${i + 1}`}
+                        maxLength={1}
+                        value={r[field]}
+                        onChange={(e) => setRow(i, field, e.target.value.toUpperCase())}
+                        style={{ width: 34, textAlign: 'center' }}
+                      />
+                    </td>
+                  );
+                  return (
+                    <tr key={r.clientKey} onFocus={() => setImageRow(i)}>
+                      <td>
+                        <LookupPicker
+                          entity="items"
+                          ariaLabel={`Item code ${i + 1}`}
+                          value={r.itCode}
+                          onChange={(v) => setRow(i, 'itCode', v)}
+                          onPick={(item) => itemPicked(i, item)}
+                          style={{ width: 90 }}
+                        />
+                      </td>
+                      <td>
+                        <input
+                          aria-label={`Design item ${i + 1}`}
+                          ref={(element) => {
+                            if (element) designInputRefs.current.set(r.clientKey, element);
+                            else designInputRefs.current.delete(r.clientKey);
+                          }}
+                          onKeyDown={(event) => {
+                            if (event.key === 'F1') {
+                              event.preventDefault();
+                              event.stopPropagation();
+                              openDesign(i);
+                            }
+                          }}
+                          value={r.designNo}
+                          onChange={(e) => setRow(i, 'designNo', e.target.value)}
+                          style={{ width: 70 }}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => openDesign(i)}
+                          disabled={!r.itCode}
+                          aria-label={`Choose design item ${i + 1}`}
+                          title="Choose design (F1)"
+                        >
+                          …
+                        </button>
+                      </td>
+                      <td>
+                        <input
+                          aria-label={`Size item ${i + 1}`}
+                          value={r.itmSize}
+                          onChange={(e) => setRow(i, 'itmSize', e.target.value)}
+                          style={{ width: 50 }}
+                        />
+                      </td>
+                      <td>
+                        <input
+                          aria-label={`Remark item ${i + 1}`}
+                          value={r.remark}
+                          onChange={(e) => setRow(i, 'remark', e.target.value)}
+                          style={{ width: 100 }}
+                        />
+                      </td>
+                      {numberCell('pcs', 'Pieces', 44)}
+                      {numberCell('grossWt', 'Gross weight', 64, commitWeight)}
+                      {numberCell('lessWt', 'Less weight', 56, commitWeight)}
+                      {numberCell('netWt', 'Net weight', 64)}
+                      {flagCell('rateFix', 'Rate fix')}
+                      {numberCell('rate', 'Rate', 70)}
+                      <td className="num" aria-label={`Item amount item ${i + 1}`}>
+                        {r.itCode.trim() && previewReady ? money(Number(r.itemAmount) || 0) : '—'}
+                      </td>
+                      {flagCell('labourType', 'Labour type')}
+                      {numberCell('labourRate', 'Labour rate', 60)}
+                      {numberCell('labourAmount', 'Labour amount', 70)}
+                      {numberCell('otherAmount', 'Other amount', 60)}
+                      <td>
+                        <SalesOrderDeliveryCell
+                          label={`Delivery date item ${i + 1}`}
+                          value={r.orderDeliveryDate}
+                          onChange={(iso) => setRow(i, 'orderDeliveryDate', iso)}
+                        />
+                      </td>
+                      <td className="num" aria-label={`Total amount item ${i + 1}`}>
+                        {r.itCode.trim() && previewReady ? money(lineNet(r)) : '—'}
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          className="danger"
+                          aria-label={`Remove item ${i + 1}`}
+                          onClick={() =>
+                            setRows((rs) =>
+                              rs.length > 1
+                                ? rs.filter((_, j) => j !== i)
+                                : [newRow(++parentSequence.current)],
+                            )
                           }
-                        }}
-                        value={r.designNo}
-                        onChange={(e) => setRow(i, 'designNo', e.target.value)}
-                        style={{ width: 80 }}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => openDesign(i)}
-                        disabled={!r.itCode}
-                        aria-label={`Choose design item ${i + 1}`}
-                      >
-                        Choose…
-                      </button>
-                    </td>
-                    <td className="num">
-                      <input
-                        aria-label={`Pieces item ${i + 1}`}
-                        onFocus={() => focusLabour(i)}
-                        onBlur={() => commitLabour(i, 'pcs')}
-                        value={r.pcs}
-                        onChange={(e) => setRow(i, 'pcs', e.target.value)}
-                        style={{ width: 56, textAlign: 'right' }}
-                      />
-                    </td>
-                    <td className="num">
-                      <input
-                        aria-label={`Gross weight item ${i + 1}`}
-                        onFocus={() => focusLabour(i)}
-                        onBlur={() => commitLabour(i, 'grossWt')}
-                        value={r.grossWt}
-                        onChange={(e) => setRow(i, 'grossWt', e.target.value)}
-                        style={{ width: 76, textAlign: 'right' }}
-                      />
-                    </td>
-                    <td className="num">
-                      <input
-                        aria-label={`Net weight item ${i + 1}`}
-                        onFocus={() => focusLabour(i)}
-                        onBlur={() => commitLabour(i, 'netWt')}
-                        value={r.netWt}
-                        onChange={(e) => setRow(i, 'netWt', e.target.value)}
-                        style={{ width: 76, textAlign: 'right' }}
-                      />
-                    </td>
-                    <td className="num">
-                      <input
-                        aria-label={`Touch item ${i + 1}`}
-                        onFocus={() => focusLabour(i)}
-                        onBlur={() => commitLabour(i, 'touch')}
-                        value={r.touch}
-                        onChange={(e) => setRow(i, 'touch', e.target.value)}
-                        style={{ width: 60, textAlign: 'right' }}
-                      />
-                    </td>
-                    <td className="num">
-                      <input
-                        aria-label={`Rate item ${i + 1}`}
-                        onFocus={() => focusLabour(i)}
-                        onBlur={() => commitLabour(i, 'rate')}
-                        value={r.rate}
-                        onChange={(e) => setRow(i, 'rate', e.target.value)}
-                        style={{ width: 80, textAlign: 'right' }}
-                      />
-                    </td>
-                    <td className="num">
-                      <input
-                        aria-label={`Labour rate item ${i + 1}`}
-                        value={r.labourRate}
-                        onFocus={() => focusLabour(i)}
-                        onBlur={() => commitLabour(i, 'labourRate')}
-                        onChange={(e) => setRow(i, 'labourRate', e.target.value)}
-                        style={{ width: 70, textAlign: 'right' }}
-                      />
-                    </td>
-                    <td className="num">
-                      {r.itCode.trim() && previewReady ? lineNet(r).toLocaleString('en-IN') : '—'}
-                    </td>
-                    <td>
-                      <input
-                        aria-label={`Remark item ${i + 1}`}
-                        value={r.remark}
-                        onChange={(e) => setRow(i, 'remark', e.target.value)}
-                        style={{ width: 120 }}
-                      />
-                    </td>
-                    <td>
-                      <button
-                        type="button"
-                        className="danger"
-                        onClick={() =>
-                          setRows((rs) =>
-                            rs.length > 1
-                              ? rs.filter((_, j) => j !== i)
-                              : [blank(++parentSequence.current)],
-                          )
-                        }
-                      >
-                        ×
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                        >
+                          ×
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
               <tfoot>
                 <tr>
-                  <td colSpan={8} style={{ textAlign: 'right', fontWeight: 600 }}>
-                    Order total (pre-tax)
+                  <td colSpan={4} style={{ textAlign: 'right', fontWeight: 600 }}>
+                    Total :
                   </td>
+                  <td className="num">{gridTotals.pcs}</td>
+                  <td className="num">{gridTotals.gross.toFixed(3)}</td>
+                  <td className="num">{gridTotals.less.toFixed(3)}</td>
+                  <td className="num">{gridTotals.net.toFixed(3)}</td>
+                  <td></td>
+                  <td></td>
+                  <td className="num">{money(gridTotals.metal)}</td>
+                  <td></td>
+                  <td></td>
+                  <td className="num">{money(gridTotals.labour)}</td>
+                  <td className="num">{money(gridTotals.other)}</td>
+                  <td></td>
                   <td className="num">
-                    <b>{previewReady ? total.toLocaleString('en-IN') : 'Calculated on save'}</b>
+                    <b>{previewReady ? money(total) : 'Calculated on save'}</b>
                   </td>
-                  <td colSpan={2}></td>
+                  <td></td>
                 </tr>
               </tfoot>
             </table>
+            <SalesOrderTotals
+              taxes={orderTaxes}
+              taxCode={header.taxCode ?? ''}
+              taxPct={f.taxRatePct}
+              lineNet={total}
+              advance={f.advanceAmount}
+              otherAdvance={otherAdvance}
+              ready={previewReady}
+              taxRef={taxSelect}
+              onTax={setTax}
+              onTaxPct={setTaxPct}
+              onAdvance={(amount) => set('advanceAmount', amount)}
+            />
             <details style={{ marginTop: 8 }}>
               <summary>Order details</summary>
               <p className="muted">
@@ -846,59 +1008,62 @@ export default function SalesOrderPage() {
                 old metal rows.
               </p>
               <div className="row">
-                {[...extendedHeaderFields, ...salesOrderTenderFields].map(([key, label]) => (
-                  <div className="field" key={key}>
-                    <label htmlFor={`sales-header-${key}`}>
-                      {key === 'netAmount' ? 'Saved Net Amount' : label}
-                      {readonlyHeaderFields.has(key) && (
-                        <span aria-hidden="true" className="muted">
-                          {' '}
-                          · Read only
-                        </span>
-                      )}
-                    </label>
-                    <input
-                      id={`sales-header-${key}`}
-                      value={
-                        key === 'upiAmount' && upiRows.length
-                          ? String(upiTotal(upiRows) || '')
-                          : oldMetalRows.length && key in oldMetalTotalFields
-                            ? String(
-                                oldMetalGridTotals(oldMetalRows)[
-                                  oldMetalTotalFields[key as keyof typeof oldMetalTotalFields]
-                                ] || '',
-                              )
-                            : (header[key] ?? '')
-                      }
-                      readOnly={readonlyHeaderFields.has(key)}
-                      style={
-                        readonlyHeaderFields.has(key)
-                          ? {
-                              backgroundColor: '#eef2f6',
-                              color: '#374151',
-                              borderStyle: 'dashed',
-                              cursor: 'default',
-                            }
-                          : undefined
-                      }
-                      aria-description={
-                        key === 'netAmount'
-                          ? 'Saved calculated amount; update the item values to change the order.'
-                          : key === 'upiAmount'
-                            ? 'Total of the UPI rows below'
-                            : key in oldMetalTotalFields
-                              ? 'Total of the old metal rows below'
-                              : readonlyHeaderFields.has(key)
-                                ? 'Saved value; settlement workflow is not available here'
-                                : undefined
-                      }
-                      onChange={(e) => {
-                        headerDirty.current.add(key);
-                        setHeader((h) => ({ ...h, [key]: e.target.value }));
-                      }}
-                    />
-                  </div>
-                ))}
+                {[...extendedHeaderFields, ...salesOrderTenderFields]
+                  // B210: the tax code is the Tax row of the totals panel.
+                  .filter(([key]) => key !== 'taxCode')
+                  .map(([key, label]) => (
+                    <div className="field" key={key}>
+                      <label htmlFor={`sales-header-${key}`}>
+                        {key === 'netAmount' ? 'Saved Net Amount' : label}
+                        {readonlyHeaderFields.has(key) && (
+                          <span aria-hidden="true" className="muted">
+                            {' '}
+                            · Read only
+                          </span>
+                        )}
+                      </label>
+                      <input
+                        id={`sales-header-${key}`}
+                        value={
+                          key === 'upiAmount' && upiRows.length
+                            ? String(upiTotal(upiRows) || '')
+                            : oldMetalRows.length && key in oldMetalTotalFields
+                              ? String(
+                                  oldMetalGridTotals(oldMetalRows)[
+                                    oldMetalTotalFields[key as keyof typeof oldMetalTotalFields]
+                                  ] || '',
+                                )
+                              : (header[key] ?? '')
+                        }
+                        readOnly={readonlyHeaderFields.has(key)}
+                        style={
+                          readonlyHeaderFields.has(key)
+                            ? {
+                                backgroundColor: '#eef2f6',
+                                color: '#374151',
+                                borderStyle: 'dashed',
+                                cursor: 'default',
+                              }
+                            : undefined
+                        }
+                        aria-description={
+                          key === 'netAmount'
+                            ? 'Saved calculated amount; update the item values to change the order.'
+                            : key === 'upiAmount'
+                              ? 'Total of the UPI rows below'
+                              : key in oldMetalTotalFields
+                                ? 'Total of the old metal rows below'
+                                : readonlyHeaderFields.has(key)
+                                  ? 'Saved value; settlement workflow is not available here'
+                                  : undefined
+                        }
+                        onChange={(e) => {
+                          headerDirty.current.add(key);
+                          setHeader((h) => ({ ...h, [key]: e.target.value }));
+                        }}
+                      />
+                    </div>
+                  ))}
               </div>
               <SalesOrderUpiGrid rows={upiRows} onChange={setUpiRows} disabled={busy} />
               <SalesOrderOldMetalGrid
@@ -915,41 +1080,57 @@ export default function SalesOrderPage() {
               >
                 <summary>Item {index + 1} specifications and components</summary>
                 <div className="row">
-                  {extendedRowFields.map(([key, label]) => (
-                    <div className="field" key={String(key)}>
-                      <label htmlFor={`sales-line-${index}-${String(key)}`}>{label}</label>
-                      {key === 'labourType' ? (
-                        <select
-                          id={`sales-line-${index}-${String(key)}`}
-                          value={row.labourType}
-                          onChange={(event) => setRow(index, key, event.target.value)}
-                        >
-                          <option value="">Net weight (default)</option>
-                          <option value="N">Net weight</option>
-                          <option value="G">Gross weight</option>
-                          <option value="P">Pieces</option>
-                          <option value="K">Kilograms</option>
-                          {row.labourType && !['N', 'G', 'P', 'K'].includes(row.labourType) && (
-                            <option value={row.labourType}>
-                              {row.labourType} — saved default basis
-                            </option>
-                          )}
-                        </select>
-                      ) : (
-                        <input
-                          id={`sales-line-${index}-${String(key)}`}
-                          value={String(row[key] ?? '')}
-                          readOnly={readonlyRowFields.has(String(key))}
-                          aria-description={
-                            readonlyRowFields.has(String(key)) ? 'Saved source identity' : undefined
-                          }
-                          onFocus={() => focusLabour(index)}
-                          onBlur={() => commitLabour(index, key)}
-                          onChange={(e) => setRow(index, key, e.target.value)}
-                        />
-                      )}
-                    </div>
-                  ))}
+                  <div className="field">
+                    <label htmlFor={`sales-line-${index}-touch`}>Touch</label>
+                    <input
+                      id={`sales-line-${index}-touch`}
+                      aria-label={`Touch item ${index + 1}`}
+                      value={row.touch}
+                      onFocus={() => focusLabour(index)}
+                      onBlur={() => commitLabour(index, 'touch')}
+                      onChange={(e) => setRow(index, 'touch', e.target.value)}
+                    />
+                  </div>
+                  {extendedRowFields
+                    // U222: these are cells of the grid row now.
+                    .filter(([key]) => !gridRowFields.has(key))
+                    .map(([key, label]) => (
+                      <div className="field" key={String(key)}>
+                        <label htmlFor={`sales-line-${index}-${String(key)}`}>{label}</label>
+                        {key === 'labourType' ? (
+                          <select
+                            id={`sales-line-${index}-${String(key)}`}
+                            value={row.labourType}
+                            onChange={(event) => setRow(index, key, event.target.value)}
+                          >
+                            <option value="">Net weight (default)</option>
+                            <option value="N">Net weight</option>
+                            <option value="G">Gross weight</option>
+                            <option value="P">Pieces</option>
+                            <option value="K">Kilograms</option>
+                            {row.labourType && !['N', 'G', 'P', 'K'].includes(row.labourType) && (
+                              <option value={row.labourType}>
+                                {row.labourType} — saved default basis
+                              </option>
+                            )}
+                          </select>
+                        ) : (
+                          <input
+                            id={`sales-line-${index}-${String(key)}`}
+                            value={String(row[key] ?? '')}
+                            readOnly={readonlyRowFields.has(String(key))}
+                            aria-description={
+                              readonlyRowFields.has(String(key))
+                                ? 'Saved source identity'
+                                : undefined
+                            }
+                            onFocus={() => focusLabour(index)}
+                            onBlur={() => commitLabour(index, key)}
+                            onChange={(e) => setRow(index, key, e.target.value)}
+                          />
+                        )}
+                      </div>
+                    ))}
                 </div>
                 <SubDetailGrid
                   rows={row.components}

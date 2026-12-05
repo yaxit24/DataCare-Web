@@ -429,7 +429,8 @@ const splitAudit = (diff: TenantDiff) => {
     expect(view.lines[0]).toMatchObject({ tagNo: 'TGR1', vchSrno: 1, labourType: 'per_gram' });
     expect(view.lines[1]).toMatchObject({
       tagNo: '',
-      metal: '',
+      // B230: the item pick fills IT_TYPE from ITEM_MAST (TR_KR_ISU.cs:3625), so a line sent without one stores G.
+      metal: 'G',
       designNo: 'D-7',
       lotNo: 'LT1',
       itmLot: 'IL1',
@@ -476,7 +477,8 @@ const splitAudit = (diff: TenantDiff) => {
     expectConfinedToVoucher(diff);
     // Line 1 and the hidden-number row are untouched; no audit row of any kind is written by an edit.
     expect(diff.added.PR_DETL?.map((row) => row.SR_NO)).toEqual([2]);
-    expect(diff.added.MAIN_STOCK?.map((row) => row.SR_NO)).toEqual([2]);
+    // Purc_Rtn_Stk: MAIN_STOCK.SR_NO is 1, ISR_NO the line (Ac_Stock.cs:331, B230).
+    expect(diff.added.MAIN_STOCK?.map((row) => row.ISR_NO)).toEqual([2]);
     expect(diff.added.TEMP_BOOK_DATA).toBeUndefined();
     expect(diff.added.DELETE_DATA).toBeUndefined();
     expect(diff.added.USER_DATA).toBeUndefined();

@@ -385,27 +385,31 @@ async function typeItem(cell, code) {
   await cell.fill(code);
   await cell.press('Escape');
 }
+/**
+ * A purchase-style grid cell. The Purchase screen's row follows TR_PURC (U220): 1 item, 2 tag, 3 pcs, 4 gross,
+ * 5 oth wt, 6 net, 7 touch, 8 west %, 9 rate; the Purchase Return grid (TR_KR_ISU): 1 item, 2 tag, 3 pcs, 4 gross,
+ * 5 net, 6 touch, 7 rate, 8 making/g.
+ */
+const PURCHASE_COLS = { pcs: 3, gross: 4, net: 6, touch: 7, rate: 9 };
+const RETURN_COLS = { pcs: 3, gross: 4, net: 5, touch: 6, rate: 7 };
+const lineGrid = (page) =>
+  page.locator('[data-testid="purchase-line-grid"], table:has(th:text-is("Making/g"))').first();
 export const lineCell = (page, row, n) =>
-  page
-    .locator('table', { has: page.locator('th', { hasText: 'Making/g' }) })
-    .first()
-    .locator('tbody tr')
-    .nth(row)
-    .locator(`td:nth-child(${n}) input`)
-    .first();
+  lineGrid(page).locator('tbody tr').nth(row).locator(`td:nth-child(${n}) input`).first();
 export const fillLine = async (page, row, l) => {
-  // Columns: 1 item, 2 tag, 3 pcs, 4 gross, 5 net, 6 touch, 7 rate, 8 making/g.
+  const purchase = (await page.getByTestId('purchase-line-grid').count()) > 0;
+  const cols = purchase ? PURCHASE_COLS : RETURN_COLS;
   await typeItem(lineCell(page, row, 1), l.item);
   if (l.tag) {
     await lineCell(page, row, 2).fill(l.tag);
     await lineCell(page, row, 2).press('Escape');
   }
   for (const [n, value] of [
-    [3, l.pcs],
-    [4, l.gross],
-    [5, l.net],
-    [6, l.touch],
-    [7, l.rate],
+    [cols.pcs, l.pcs],
+    [cols.gross, l.gross],
+    [cols.net, l.net],
+    [cols.touch, l.touch],
+    [cols.rate, l.rate],
   ])
     if (value !== undefined) await lineCell(page, row, n).fill(value);
 };

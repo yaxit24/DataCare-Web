@@ -130,6 +130,18 @@ async function fillLine(page, n, line) {
   const item = page.getByLabel(`Item code ${n}`, { exact: true });
   await item.fill(line.item);
   await item.press('Escape');
+  // U222: Touch is not a cell of the Lite grid; it sits in the line's specifications.
+  if (line.touch !== undefined) {
+    const specs = editor(page)
+      .locator('details')
+      .filter({
+        has: page.locator('summary', { hasText: `Item ${n} specifications and components` }),
+      });
+    if (!(await specs.evaluate((el) => el.open))) await specs.locator('summary').click();
+  }
+  // The new row's LType is MsLbrType (CO_SET.LBR_TYPE blank = 'G', TR_SALE_ORD.cs:5542); these figures were measured
+  // on net-weight labour, so the operator types N in the LType cell (U222/B221).
+  await page.getByLabel(`Labour type item ${n}`, { exact: true }).fill(line.labourType ?? 'N');
   for (const [label, key] of [
     ['Pieces', 'pcs'],
     ['Gross weight', 'gross'],
@@ -192,7 +204,7 @@ async function enterOrder(
     await fillLine(page, i + 1, line);
   }
   if (advance !== undefined)
-    await page.getByLabel('Advance ₹', { exact: true }).fill(String(advance));
+    await page.getByLabel('Upi / Cash Amt', { exact: true }).fill(String(advance));
 }
 async function createOrder(ctx, page, options = {}) {
   await enterOrder(page, options);
@@ -461,7 +473,7 @@ export const salesOrder = {
         const date = await page.getByLabel('Order date', { exact: true }).inputValue();
         const today = businessToday();
         const item = await page.getByLabel('Item code 1', { exact: true }).inputValue();
-        const advance = await page.getByLabel('Advance ₹', { exact: true }).inputValue();
+        const advance = await page.getByLabel('Upi / Cash Amt', { exact: true }).inputValue();
         assert.deepEqual([date, item, advance.replace(/^0$/, '')], [today, '', '']);
         return {
           observation: `book ${BOOK}, date ${date}, first line empty, advance '${advance}'`,
@@ -510,13 +522,20 @@ export const salesOrder = {
         await pickCustomer(page, PARTIES.local.code);
         await fillLine(page, 1, LINE_O);
         await page.waitForTimeout(400);
-        const line = (await lineRow(page, 1).locator('td').nth(8).innerText()).trim();
-        const total = (await editor(page).locator('tfoot td.num').first().innerText()).trim();
-        assert.deepEqual([line, total], ['63,609', '63,609'], `line ${line}, order total ${total}`);
+        // U222: TotAmt is the row's 17th cell and the Total row's TotAmt its bold cell, in 0.00 (l-so-grid-desk.png).
+        const line = (
+          await lineRow(page, 1).getByLabel('Total amount item 1', { exact: true }).innerText()
+        ).trim();
+        const total = (await editor(page).locator('tfoot td.num b').first().innerText()).trim();
+        assert.deepEqual(
+          [line, total],
+          ['63,609.00', '63,609.00'],
+          `line ${line}, order total ${total}`,
+        );
         return { observation: `line ${line}; order total ${total}`, expected: EXPECT_O };
       },
       {
-        expected: { line: '63,609', total: '63,609' },
+        expected: { line: '63,609.00', total: '63,609.00' },
         observe: async (ctx) => ({ latest: await latest(ctx) }),
       },
     ),
@@ -781,7 +800,7 @@ export const salesOrder = {
         await loadOrder(page, vchNo);
         await openDetails(page);
         const reopened = {
-          cash: await page.getByLabel('Advance ₹', { exact: true }).inputValue(),
+          cash: await page.getByLabel('Upi / Cash Amt', { exact: true }).inputValue(),
           upi: await page.locator('#sales-header-upiAmount').inputValue(),
           row: await upiInputs(page, 1),
         };
@@ -1393,7 +1412,7 @@ export const salesOrder = {
           await loadOrder(page, vchNo);
           await openDetails(page);
           const reopened = {
-            advance: await page.getByLabel('Advance ₹', { exact: true }).inputValue(),
+            advance: await page.getByLabel('Upi / Cash Amt', { exact: true }).inputValue(),
             scheme: await scheme.inputValue(),
           };
           assert.deepEqual(reopened, { advance: '3000', scheme: '1000' });
@@ -1517,7 +1536,7 @@ export const salesOrder = {
         await loadOrder(page, vchNo);
         await openDetails(page);
         const reopened = [
-          await page.getByLabel('Advance ₹', { exact: true }).inputValue(),
+          await page.getByLabel('Upi / Cash Amt', { exact: true }).inputValue(),
           await page.getByLabel('Cheque Amt', { exact: true }).inputValue(),
           await page.getByLabel('Card Amt', { exact: true }).inputValue(),
         ].map(Number);
@@ -1823,7 +1842,7 @@ export const salesOrder = {
           customer: await page.getByLabel('Customer account', { exact: true }).inputValue(),
           net: await page.getByLabel('Net weight item 1', { exact: true }).inputValue(),
           rate: await page.getByLabel('Rate item 1', { exact: true }).inputValue(),
-          advance: await page.getByLabel('Advance ₹', { exact: true }).inputValue(),
+          advance: await page.getByLabel('Upi / Cash Amt', { exact: true }).inputValue(),
         };
         assert.deepEqual(
           [got.customer, Number(got.net), Number(got.rate), Number(got.advance)],
@@ -2146,7 +2165,7 @@ export const salesOrder = {
         const vchNo = await createOrder(ctx, page, { advance: ADVANCE });
         const party1 = await balance(ctx, PARTIES.local.code);
         await loadOrder(page, vchNo);
-        await page.getByLabel('Advance ₹', { exact: true }).fill('7000');
+        await page.getByLabel('Upi / Cash Amt', { exact: true }).fill('7000');
         const edited = await save(page, 'Update Sales Order');
         assert.equal(edited.status(), 200, await edited.text());
         const party2 = await balance(ctx, PARTIES.local.code);
@@ -2457,6 +2476,248 @@ export const salesOrder = {
       {
         expected: EXPECT_W,
         observe: async (ctx) => ({ orders: await latest(ctx) }),
+      },
+    ),
+    C(
+      'wp-t3b.advance-spread-and-mobile',
+      'T05',
+      'mutation',
+      'B220, TR_SALE_ORD.cs:9568-9593, :10508-10510, :9161: the party pick fills Mobile from AC_MOBILE and the save spreads the advance over the lines, ORD_REC_AMT = ROUND(line net x advance / order net, 2)',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        // The interstate party: the local one carries the other cases' cash, near the 200,000 cash limit (G07) in a
+        // combined run.
+        const party = PARTIES.interState.code;
+        const where = `tenant_id=$1 AND "CO_CODE"='01' AND "AC_CODE"='${party}'`;
+        const [saved] = await ctx.rows(`SELECT "AC_MOBILE" m FROM "AC_MAST" WHERE ${where}`);
+        await ctx.owner.$executeRawUnsafe(
+          `UPDATE "AC_MAST" SET "AC_MOBILE"='9800000011' WHERE ${where}`,
+          ctx.tenantId,
+        );
+        try {
+          await enterOrder(page, {
+            customer: party,
+            lines: [LINE_W, LINE_O],
+            advance: ADVANCE,
+            tax: null,
+          });
+          await openDetails(page);
+          const shownMobile = await page.getByLabel('Mobile', { exact: true }).inputValue();
+          const response = await save(page);
+          assert.equal(response.status(), 201, await response.text());
+          const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+          const [h] = await header(ctx, vchNo);
+          const detl = await ctx.rows(
+            `SELECT "NET_AMT"::float net,"ORD_REC_AMT"::float rec FROM "SL_ORD_DETL"
+              WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2 ORDER BY "SR_NO"`,
+            vchNo,
+          );
+          const expected = detl.map((l) => round2((l.net * ADVANCE) / h.net));
+          assert.equal(shownMobile, '9800000011');
+          assert.equal(h.mobile, '9800000011');
+          assert.deepEqual(
+            detl.map((l) => l.rec),
+            expected,
+          );
+          assert.equal(round2(expected.reduce((a, b) => a + b, 0)), ADVANCE);
+          return {
+            observation: `order ${vchNo}: MOBILE ${h.mobile}; ORD_REC_AMT ${detl.map((l) => l.rec).join(', ')}`,
+            expected: { mobile: '9800000011', ordRecAmt: expected },
+            database: { header: h, lines: detl },
+            downstream: { orderTracking: detl.map((l) => l.rec) },
+          };
+        } finally {
+          await ctx.owner.$executeRawUnsafe(
+            `UPDATE "AC_MAST" SET "AC_MOBILE"=$2 WHERE ${where}`,
+            ctx.tenantId,
+            saved?.m ?? null,
+          );
+        }
+      },
+    ),
+
+    C(
+      'wp-t3b.row-defaults',
+      'T05',
+      'mutation',
+      'B221, TR_SALE_ORD.cs:5537-5558, :7796-7799, :6332, :6500-6504, :9231-9261: a new row opens with LType MsLbrType (G) and RtFix N; the saved line takes PR_CODE, RATE_TYPE and IT_TYPE from the item, KR_NET_WT = GrWt and KR_FINE = KR_NET_WT',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await openOrder(page);
+        const opened = {
+          labourType: await page.getByLabel('Labour type item 1', { exact: true }).inputValue(),
+          rateFix: await page.getByLabel('Rate fix item 1', { exact: true }).inputValue(),
+        };
+        assert.deepEqual(opened, { labourType: 'G', rateFix: 'N' });
+        await pickCustomer(page, PARTIES.local.code);
+        await fillLine(page, 1, { ...LINE_W, labourType: 'G' });
+        const response = await save(page);
+        assert.equal(response.status(), 201, await response.text());
+        const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+        const [item] = await ctx.rows(
+          `SELECT coalesce(btrim("PR_CODE"),'') pr,coalesce(btrim("RATE_TYPE"),'') rt,coalesce(btrim("IT_TYPE"),'') it
+             FROM "ITEM_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "IT_CODE"=$2`,
+          LINE_W.item,
+        );
+        const [l] = await ctx.rows(
+          `SELECT coalesce(btrim("PR_CODE"),'') pr,coalesce(btrim("RATE_TYPE"),'') rt,coalesce(btrim("IT_TYPE"),'') it,
+                  "KR_NET_WT"::float krn,"KR_FINE"::float krf,btrim("LBR_TYPE") lt,btrim("RATE_FIX") rf
+             FROM "SL_ORD_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        const expected = {
+          ...item,
+          krn: Number(LINE_W.gross),
+          krf: Number(LINE_W.gross),
+          lt: 'G',
+          rf: 'N',
+        };
+        assert.deepEqual(l, expected);
+        return {
+          observation: `new row LType ${opened.labourType}, RtFix ${opened.rateFix}; saved ${JSON.stringify(l)}`,
+          expected,
+          database: { line: l, item },
+          downstream: { karigarFine: l.krf, rateType: l.rt },
+        };
+      },
+    ),
+
+    C(
+      'wp-t3b.grid-enter-order',
+      'T17',
+      'read-only',
+      'U222, TR_SALE_ORD.cs:7894-7905, :12001-12013: Enter walks Design, Size, Remark, Pcs, GrWt, LsWt, NetWt, RtFix, ItRate, LType, LbrRate, LbrAmt, OthAmt, DelDate; DelDate keeps the cursor until it holds a whole date, then the next row; Esc goes to the Tax row',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await openOrder(page);
+        const focused = () =>
+          page.evaluate(
+            () => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.id,
+          );
+        await page.getByLabel('Design item 1', { exact: true }).focus();
+        const walk = [];
+        for (let i = 0; i < 13; i++) {
+          await page.keyboard.press('Enter');
+          walk.push(await focused());
+        }
+        const expectedWalk = [
+          'Size item 1',
+          'Remark item 1',
+          'Pieces item 1',
+          'Gross weight item 1',
+          'Less weight item 1',
+          'Net weight item 1',
+          'Rate fix item 1',
+          'Rate item 1',
+          'Labour type item 1',
+          'Labour rate item 1',
+          'Labour amount item 1',
+          'Other amount item 1',
+          'Delivery date item 1',
+        ];
+        assert.deepEqual(walk, expectedWalk);
+        await page.keyboard.press('Enter');
+        const stayedBlank = await focused();
+        await page.keyboard.type('101220');
+        await page.keyboard.press('Enter');
+        const stayedShort = await focused();
+        await page.keyboard.type('23');
+        const typed = await page.getByLabel('Delivery date item 1', { exact: true }).inputValue();
+        await page.keyboard.press('Enter');
+        // The new row mounts after the render; the walk focuses it within a few frames.
+        for (let i = 0; i < 20 && (await focused()) !== 'Item code 2'; i++)
+          await page.waitForTimeout(50);
+        const next = await focused();
+        await page.getByLabel('Remark item 2', { exact: true }).focus();
+        await page.keyboard.press('Escape');
+        const escaped = await focused();
+        assert.deepEqual(
+          { stayedBlank, stayedShort, typed, next, escaped },
+          {
+            stayedBlank: 'Delivery date item 1',
+            stayedShort: 'Delivery date item 1',
+            typed: '10/12/2023',
+            next: 'Item code 2',
+            escaped: 'sales-order-tax-code',
+          },
+        );
+        return {
+          observation: `Enter walk ${walk.join(' > ')}; DelDate ${typed}; then ${next}; Esc ${escaped}`,
+          expected: expectedWalk,
+        };
+      },
+    ),
+
+    C(
+      'wp-t3b.totals-panel',
+      'T05',
+      'read-only',
+      'U239, TR_SALE_ORD.cs:10716-10728, :11340-11371: the totals panel shows Net Amt, Tax, Total Amt, Tot Adv Amt and Panding Amt = Total - advance while typing',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await enterOrder(page, { tax: null, advance: ADVANCE });
+        const out = async (name) =>
+          (await page.getByLabel(name, { exact: true }).textContent()).trim();
+        const shown = {
+          net: await out('Net Amt'),
+          tax: await out('Tax Amt'),
+          total: await out('Total Amt'),
+          advance: await out('Tot Adv Amt'),
+          pending: await out('Panding Amt'),
+          taxName: await page.locator('#sales-order-tax-code option:checked').textContent(),
+        };
+        const money = (n) => n.toLocaleString('en-IN', { minimumFractionDigits: 2 });
+        const expected = {
+          net: money(EXPECT_W.line),
+          tax: '0.00',
+          total: money(EXPECT_W.line),
+          advance: money(ADVANCE),
+          pending: money(EXPECT_W.line - ADVANCE),
+          taxName: 'TAX FREE',
+        };
+        assert.deepEqual(shown, expected);
+        return { observation: JSON.stringify(shown), expected };
+      },
+    ),
+
+    C(
+      'wp-t3b.tax-list',
+      'T05',
+      'mutation',
+      "B210, TR_SALE_ORD.cs:11013-11026, :9120: the Tax row lists the company's TAX_MAST heads; picking one sets its rate, and the save stores its code",
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const [head] = await ctx.rows(
+          `SELECT btrim("TAX_CODE") code,"TAX_PRC"::float pct FROM "TAX_MAST"
+            WHERE tenant_id=$1 AND "CO_CODE"='01' AND "SR_NO"=0 AND coalesce("TAX_PRC",0)<>0
+            ORDER BY "TAX_CODE" LIMIT 1`,
+        );
+        assert(head, 'the fixture company has a taxed TAX_MAST head');
+        await enterOrder(page, { tax: null });
+        // Options are keyed code|SR_NO: the list carries the head and its parts (TR_SALE_ORD.cs:11013).
+        await page.locator('#sales-order-tax-code').selectOption(`${head.code}|0`);
+        const pct = await page.locator('#sales-order-tax').inputValue();
+        const response = await save(page);
+        assert.equal(response.status(), 201, await response.text());
+        const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+        const [h] = await ctx.rows(
+          `SELECT btrim("TAX_CODE") code,"TAX_PRC"::float pct FROM "SL_ORD_DATA"
+            WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        assert.equal(Number(pct), head.pct);
+        assert.deepEqual(h, { code: head.code, pct: head.pct });
+        return {
+          observation: `picked ${head.code}: Tax % ${pct}; saved ${JSON.stringify(h)}`,
+          expected: head,
+          database: { header: h },
+          downstream: { taxCode: h.code },
+        };
       },
     ),
   ],
