@@ -2690,5 +2690,128 @@ export const salesOrder = {
         };
       },
     ),
+    C(
+      'wp-t3b2.linked-old-gold',
+      'T06',
+      'mutation',
+      "G06, TR_SALE_ORD.cs:11158-11240, :10010-10030, :9136-9144, :9708-9716: on a T order book (the template's 320 Order Booking, switched on) the Old Gold row opens the URD purchase 043 on the order's party; Done brings its amount into Tot Adv; the save writes both (OLD_GL_AMT / OLD_GL, ADV_AMT, PR_DATA linked by SL_BILL_* = the order); deleting the order deletes the purchase",
+      async (ctx) => {
+        const exec = (sql, ...params) => ctx.owner.$executeRawUnsafe(sql, ctx.tenantId, ...params);
+        const copyBook = async (from, to, set) => {
+          for (const table of ['BOOK_DATA', 'BOOK_DETL']) {
+            const cols = (
+              await ctx.owner.$queryRawUnsafe(
+                `SELECT column_name c FROM information_schema.columns
+                  WHERE table_schema='public' AND table_name=$1 AND column_name<>'row_id' ORDER BY ordinal_position`,
+                table,
+              )
+            ).map((r) => r.c);
+            const select = cols
+              .map((c) =>
+                c === 'CO_BOOK'
+                  ? '$3::text'
+                  : table === 'BOOK_DATA' && c in set
+                    ? `'${set[c]}'`
+                    : `"${c}"`,
+              )
+              .join(',');
+            await exec(
+              `INSERT INTO "${table}"(${cols.map((c) => `"${c}"`).join(',')})
+               SELECT ${select} FROM "${table}" WHERE tenant_id=$1 AND "CO_BOOK"=$2::text
+                  AND NOT EXISTS (SELECT 1 FROM "${table}" WHERE tenant_id=$1 AND "CO_BOOK"=$3::text)`,
+              from,
+              to,
+            );
+          }
+        };
+        // The template's T order book 320 "Order Booking" (CUR_USE 'N'), switched on as the Books master would.
+        await copyBook(BOOK, '320', { BOOK_NAME: 'Order Booking', BOOK_TYPE: 'T', CUR_USE: 'Y' });
+        await copyBook('PR', '043', {
+          BOOK_NAME: 'Gold URD Purchase',
+          BOOK_SNAME: 'GLURD',
+          BOOK_TYPE: 'T',
+          CUR_USE: 'Y',
+        });
+        await exec(
+          `UPDATE "BOOK_DATA" SET "CUR_USE"='Y' WHERE tenant_id=$1 AND "CO_BOOK" IN ('320','043')`,
+        );
+        try {
+          const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
+          await page.goto('/txn/sales-order');
+          await page.getByRole('heading', { name: 'Sales Order', exact: true }).waitFor();
+          await page
+            .getByRole('combobox', { name: 'Configured book', exact: true })
+            .first()
+            .selectOption('320');
+          await page.waitForFunction(() => {
+            const input = document.querySelector('[aria-label="Labour rate item 1"]');
+            return input && !input.matches(':disabled');
+          });
+          await pickCustomer(page, PARTIES.local.code);
+          await fillLine(page, 1, LINE_W);
+          // The in-bill old metal grid is not offered on a T book; the row opens the URD purchase.
+          await page.getByRole('button', { name: 'Old Gold purchase…', exact: true }).click();
+          const dialog = page.getByRole('dialog', { name: 'Old Gold purchase' });
+          await dialog.waitFor();
+          const cell = (column) =>
+            dialog.locator('table.grid tbody tr').first().locator('input').nth(column);
+          await cell(0).fill(ITEMS.gold.code);
+          await cell(0).press('Escape');
+          for (const [column, value] of [
+            [2, '1'],
+            [3, '2.1'],
+            [4, '2'],
+            [5, '90'],
+            [6, '5000'],
+          ])
+            await cell(column).fill(value);
+          await dialog.getByRole('button', { name: 'Done', exact: true }).click();
+          await dialog.waitFor({ state: 'detached' });
+          // PR_AMT_TYPE F: fine 2 x 90% = 1.8 x 5,000 = 9,000.00, which joins Tot Adv Amt (:11368).
+          const totAdv = (
+            await page.getByLabel('Tot Adv Amt', { exact: true }).textContent()
+          ).trim();
+          const response = await save(page);
+          assert.equal(response.status(), 201, await response.text());
+          assert.equal(response.request().postDataJSON().linkedOldPurchase.gold.lines.length, 1);
+          const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+          const [h] = await ctx.rows(
+            `SELECT "OLD_GL_AMT"::float amt,"OLD_GL"::float wt,"ADV_AMT"::float adv FROM "SL_ORD_DATA"
+              WHERE tenant_id=$1 AND "CO_BOOK"='320' AND "VCH_NO"=$2`,
+            vchNo,
+          );
+          const linked = await ctx.rows(
+            `SELECT "CO_BOOK" book,btrim("AC_CODE") ac,"BILL_OS"::float os FROM "PR_DATA"
+              WHERE tenant_id=$1 AND "SL_BILL_DBCD"='320' AND "SL_BILL_NO"=$2`,
+            vchNo,
+          );
+          assert.equal(totAdv, '9,000.00');
+          assert.deepEqual(h, { amt: 9000, wt: 2, adv: 9000 });
+          assert.deepEqual(linked, [{ book: '043', ac: PARTIES.local.code, os: 9000 }]);
+          // Reopen shows the stored purchase on the row; Delete removes the order and its purchase (:9708-9716).
+          await loadOrder(page, vchNo);
+          const reopened = (await page.getByTestId('sales-old-gold-amount').innerText()).trim();
+          const deleted = await deleteLoaded(page, vchNo);
+          assert.equal(deleted.status(), 200, await deleted.text());
+          const left = await ctx.rows(
+            `SELECT count(*)::int n FROM "PR_DATA" WHERE tenant_id=$1 AND "SL_BILL_DBCD"='320' AND "SL_BILL_NO"=$2`,
+            vchNo,
+          );
+          assert.equal(reopened, '9,000.00');
+          assert.equal(left[0].n, 0);
+          return {
+            observation: `order 320/${vchNo}: OLD_GL_AMT ${h.amt}, OLD_GL ${h.wt}, ADV_AMT ${h.adv}; purchase ${linked[0].book} on ${linked[0].ac} ${linked[0].os}; reopened ${reopened}; deleted with its purchase`,
+            expected: { oldGoldAmount: 9000, oldGoldWt: 2, advance: 9000, purchaseBook: '043' },
+            database: { header: h, purchases: linked },
+            downstream: { purchaseLeftAfterDelete: left[0].n },
+          };
+        } finally {
+          await exec(
+            `UPDATE "BOOK_DATA" SET "CUR_USE"='N' WHERE tenant_id=$1 AND "CO_BOOK" IN ('320','043')`,
+          );
+        }
+      },
+    ),
   ],
 };

@@ -370,6 +370,8 @@ export function unsupportedOrderEdit(
   const metal =
     Math.round((Number(header.OLD_GL ?? 0) - Number(header.RCUT_FINE ?? 0)) * 1000) !== 0 ||
     ['OLD_GL_AMT', 'OLD_SL', 'OLD_SL_AMT'].some((c) => Number(header[c] ?? 0));
-  if (salesOrder && metal && !state.SL_PR_DETL?.length) return blocked;
+  // G06: on a T book the amounts are the linked URD purchases', which the save rebuilds (salesOrderLinkedPurchase.ts).
+  if (salesOrder && metal && !state.SL_PR_DETL?.length && !state.LINKED_PURCHASE?.length)
+    return blocked;
   return undefined;
 }

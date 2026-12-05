@@ -65,6 +65,11 @@ export interface OrderTender {
   scheme: number;
   /** The MEMB ADJUST book's slot-1 account that day-book type 05 debits, filled in the writer's transaction. */
   schemeAc: string;
+  /**
+   * G06: on a T order book the Old Gold / Old Silver rows are the linked URD purchases' amounts and net weights
+   * (TR_SALE_ORD.cs:11158-11240, :10010-10030), set by the writer once the purchases are written.
+   */
+  linkedOld?: { goldAmt: number; goldWt: number; silverAmt: number; silverWt: number };
 }
 
 export const CHEQUE_NEEDS_BANK =
@@ -267,6 +272,7 @@ export function orderAdvanceTotal(tender: OrderTender): number {
       tender.card +
       tender.upi +
       oldMetalAdvance(tender.oldMetal) +
+      (tender.linkedOld ? tender.linkedOld.goldAmt + tender.linkedOld.silverAmt : 0) +
       tender.scheme,
     2,
   );
@@ -274,6 +280,15 @@ export function orderAdvanceTotal(tender: OrderTender): number {
 
 /** OLD_GL, OLD_GL_AMT, OLD_SL and OLD_SL_AMT from the grid (`:9136-9144`); a Tour Order writes the request's. */
 export function orderOldMetalColumns(tender: OrderTender, salesOrder = true) {
+  const linked = salesOrder ? tender.linkedOld : undefined;
+  if (linked)
+    // G06: MSG2_TOTAL[6|7, 2|3] from the purchases (:10020-10030), saved :9136-9144
+    return {
+      OLD_GL_AMT: linked.goldAmt,
+      OLD_SL_AMT: linked.silverAmt,
+      OLD_GL: linked.goldWt,
+      OLD_SL: linked.silverWt,
+    };
   return salesOrder && tender.oldMetalSent ? oldMetalHeader(tender.oldMetal) : {};
 }
 
