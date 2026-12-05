@@ -168,11 +168,20 @@ export async function cancelTag(page, tag) {
 }
 export async function deleteCancel(page, voucherNo) {
   await openCancel(page);
+  // The Vch No box is read-only (TR_TAG_CAN.cs:1509); F1 lists the vouchers and Enter loads the typed one (:5475-5504).
   const box = page.getByLabel('Vch No', { exact: true });
-  await box.fill(voucherNo);
+  await box.focus();
+  await box.press('F1');
+  await page.getByRole('dialog', { name: 'Voucher help' }).waitFor();
+  await page
+    .locator(`[data-testid="tag-cancel-voucher-list"] tr[data-code="${voucherNo}"]`)
+    .waitFor();
   await Promise.all([
     page.waitForResponse((r) => isApi(r, 'GET', (p) => p === `/api/stock/tag-cancel/${voucherNo}`)),
-    box.press('Enter'),
+    (async () => {
+      await page.keyboard.type(voucherNo);
+      await page.keyboard.press('Enter');
+    })(),
   ]);
   await page
     .getByTestId('tag-cancel-status')

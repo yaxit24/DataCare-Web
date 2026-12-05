@@ -15,6 +15,8 @@ const SOURCES: Record<
     name: string;
     extra?: string[];
     help?: string[];
+    /** The source is per location (its table has LC_CODE and the desktop help filters on it). */
+    byLocation?: boolean;
     /** A fixed filter of the source, written here (never from the request). */
     where?: string;
   }
@@ -55,6 +57,15 @@ const SOURCES: Record<
     name: 'LBR_CATG',
     extra: ['LBR_VAL'],
     help: ['LBR_CATG', 'LBR_CODE'],
+  },
+  // TR_TAG_CAN.cs:4234-4258: the Counter cell's help (TABLE_NAME As CounterL, TABLE_CODE as CodeL of the location, ORDER BY
+  // TABLE_NAME).
+  counters: {
+    table: 'TABLE_MAST',
+    code: 'TABLE_CODE',
+    name: 'TABLE_NAME',
+    help: ['TABLE_NAME'],
+    byLocation: true,
   },
   designs: { table: 'DESIGN_MAST', code: 'DESIGN_NO', name: 'DESIGN_NO' },
   /**
@@ -579,8 +590,13 @@ export async function lookup(
           s.table,
         )
       )[0].n > 0;
-    const coClause = `${hasCo ? `${q('CO_CODE')}=$3 AND ` : ''}${s.where ? `${s.where} AND ` : ''}`;
+    // A per-location source always filters its location, as the desktop does; no location answers nothing.
+    const byLocation = !!s.byLocation;
+    const coClause = hasCo
+      ? `${q('CO_CODE')}=$3 AND ${byLocation ? `${q('LC_CODE')}=$4 AND ` : ''}${s.where ? `${s.where} AND ` : ''}`
+      : `${s.where ? `${s.where} AND ` : ''}`;
     const params: unknown[] = hasCo ? [t, t, coCode] : [t, t];
+    if (hasCo && byLocation) params.push(text(options.lcCode));
     // B140: the row whose code is the typed text leads the type-ahead, as the desktop's `AC_CODE = <typed>` lookup comes
     // before any list (TR_PURC.cs:14628-14630): a code that merely contains the text sorts after it, and the exact code is
     // inside the first rows however many others match. The help keeps its own order (the desktop query's ORDER BY).

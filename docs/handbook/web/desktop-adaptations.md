@@ -1276,6 +1276,28 @@ entry on a T book while the bill has a tax. The deliberate differences:
 - **Save.** The button is named `Save` before and after the first save, as the desktop's (`BtnSave`); it was "Load
   Opening Stock" and "Update Opening".
 
+## Tag Cancel, Stock Adjust and Tag Opening follow-up (WP-M2F)
+
+- **Vch No (U228).** The box is read-only as on the desktop (`TR_TAG_CAN.cs:1509`, `:4676`). Enter on a number runs
+  DISPLAY_DATA (`:5667-5688`); the web knows the book's vouchers from the list it already read, so a number with no
+  voucher goes to Vch Date with no request (`:4906-4910`), and Enter in the date goes to TagNo of row 1
+  (`:5707-5719`). F1 opens the shared modal help with VchNo, VchDate, PartyName, VchDesc and User (`:5475-5504`).
+  The `<`, `>` and Load buttons stay as the web's mouse paths.
+- **After Save or Update (U229).** The form clears to the next voucher and opens the print choice
+  (`TR_TAG_CAN.cs:5296-5306`, `:5386-5440`); the web also writes `Saved voucher NNNNN` (or the renumber notice) under
+  the title, where it is seen at 1366x768, because the desktop's own confirmation is the cleared form. Tag Transfer
+  clears too but has no print choice (it has no bill on the web). The Print button of an opened voucher stays.
+- **Column setup (U230).** Both grids (and Tag Transfer) read COL_MAST `TAG_CAN_DETL` through the voucher list
+  answer (`columns`): `YES_NO = 'N'` hides a column and `COL_NEW_NAME` renames its header (`:2710-2728`). Cells keep
+  the desktop caption in their accessible names. A company with no rows shows every column; the demo company carries no
+  rows, so the walk Size, Sign, Pcs, GrWt needs the lab company's three rows (BagWt, Ght%, GhtWt = N) added through
+  Column Settings.
+- **Cell helps (U231).** A blank or unknown ItCode opens the item help (`:4191-4228`); a typed Counter not in
+  `TABLE_MAST` opens the location's counter help CounterL / CodeL (`:4229-4258`); a typed tag with no stock opens the
+  stocked-tag help (`:3866-3935`); the box `Duplicate Tag No` (`:3933`). The web draws the refusal as a box under the
+  title instead of a modal MsgBox.
+- **Page wording (U233).** The Tag Cancel / Stock Adjust page shows the title and the form only.
+
 ## Sales Return header and print (WP-T2)
 
 - **Print Menu.** After a save the desktop clears the form and opens `MS_PRINT` (Original, Duplicate, Triplicate;

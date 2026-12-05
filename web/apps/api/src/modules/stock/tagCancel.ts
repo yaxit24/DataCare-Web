@@ -1127,6 +1127,13 @@ export async function getTagCancel(
   });
 }
 
+/** One COL_MAST row of the grid: the original caption, the company's own caption and `YES_NO <> 'N'`. */
+export interface TagCancelColumnSetting {
+  name: string;
+  newName: string;
+  visible: boolean;
+}
+
 /** The voucher help (`BtnF1_Click`, TR_TAG_CAN.cs:5571) and the next number `CLEAR_DATA` shows. */
 export async function listTagCancel(
   prisma: any,
@@ -1143,6 +1150,7 @@ export async function listTagCancel(
     mainUser: string;
     lines: number;
   }>;
+  columns: TagCancelColumnSetting[];
 }> {
   const scope = completeScope(scopeInput);
   return withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => {
@@ -1166,8 +1174,21 @@ export async function listTagCancel(
       scope.coYear,
       scope.coBook,
     );
+    // U230: the company column setup of the grid (MSG_CLEAR, TR_TAG_CAN.cs:2710-2728; BOOK_NAME 'TAG_CAN_DETL').
+    const columnRows: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
+      `SELECT "COL_NAME","COL_NEW_NAME","YES_NO" FROM "COL_MAST"
+        WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "BOOK_NAME"='TAG_CAN_DETL'
+        ORDER BY row_id`,
+      scope.tenantId,
+      scope.coCode,
+    );
     return {
       book: { code: scope.coBook, name: book.name, mainBook: book.mainBook },
+      columns: columnRows.map((row) => ({
+        name: dbText(row.COL_NAME),
+        newName: dbText(row.COL_NEW_NAME),
+        visible: dbText(row.YES_NO).toUpperCase() !== 'N',
+      })),
       // CLEAR_DATA and Save must reserve the same legacy/current key space. For Stock Adjust this includes
       // pre-register MAIN_STOCK-only vouchers as well as BAR_CAN_DATA headers.
       nextVoucherNo: formatVoucherNo(await nextVoucherNoTx(tx, scope)),

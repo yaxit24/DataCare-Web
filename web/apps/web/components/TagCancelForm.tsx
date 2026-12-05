@@ -14,7 +14,8 @@ import {
 import { ApiError, del, get, postCommand, put } from '../lib/api';
 import { renumberNotice } from '../lib/voucherRenumber';
 import { useIdempotencyKey } from '../lib/idempotencyKey';
-import { useCompanySettings } from '../lib/companySettings';
+import { companyFlag, useCompanySettings } from '../lib/companySettings';
+import { usePrintGate } from '../lib/formRights';
 import {
   TAG_CANCEL_MODES,
   blankHeader,
@@ -44,10 +45,14 @@ import {
   type VoucherHeaderDraft,
 } from '../lib/tagCancelVoucher';
 import { BookSelect } from './BookSelect';
+import { focusNext } from './focus';
 import { useBusinessScope } from './BusinessScope';
 import { EntityImagePanel } from './EntityImagePanel';
 import { useGridKeyboard } from './GridKeyboard';
+import { HelpDialog } from './HelpDialog';
+import { lookupHelp } from '../lib/lookupHelp';
 import { LookupPicker, type LookupRow } from './LookupPicker';
+import { SaleReturnPrintMenu } from './SaleReturnPrintMenu';
 import SubDetailGrid, { type SubDetailField, type SubDetailRow } from './SubDetailGrid';
 import { useVoucherZoom } from '../lib/voucherZoom';
 
@@ -69,7 +74,10 @@ type ColumnKind =
   | 'lot';
 
 interface GridColumn {
+  /** The desktop's original caption: the `COL_NAME` of the company column setup (TR_TAG_CAN.cs:2717) and the cell names. */
   label: string;
+  /** The header text: the company's own caption (`COL_NEW_NAME`, :2726) when the setup row exists, else `label`. */
+  caption?: string;
   kind: ColumnKind;
   field?: keyof GridRow;
   width?: number;
@@ -172,6 +180,21 @@ const STONE_COLUMNS: readonly SubDetailField[] = [
   'netAmount',
 ];
 
+/** The voucher help's columns (BtnF1_Click, TR_TAG_CAN.cs:5475-5490): VchNoL 100, VchDateL 120, PartyNameL 300, VchDescL 250, UserL 125. */
+const VOUCHER_HELP_COLUMNS = [
+  { key: 'vchNo', name: 'VchNoL', width: 100 },
+  { key: 'vchDateText', name: 'VchDateL', width: 120 },
+  { key: 'partyName', name: 'PartyNameL', width: 300 },
+  { key: 'vchDesc', name: 'VchDescL', width: 250 },
+  { key: 'mainUser', name: 'UserL', width: 125 },
+];
+
+/** The counter help (TR_TAG_CAN.cs:4240-4247): CounterL 400, CodeL 100. */
+const COUNTER_HELP_COLUMNS = [
+  { key: 'name', name: 'CounterL', width: 400 },
+  { key: 'code', name: 'CodeL', width: 100 },
+];
+
 const computedStyle: CSSProperties = {
   textAlign: 'right',
   background: '#f4f6f9',
@@ -195,7 +218,34 @@ interface SavedVoucherView {
   lines: Array<Record<string, unknown>>;
 }
 
+/** One COL_MAST row of `TAG_CAN_DETL` (modules/stock/tagCancel.ts). */
+interface ColumnSetting {
+  name: string;
+  newName: string;
+  visible: boolean;
+}
+
+/**
+ * U230: the grid the desktop draws. MSG_CLEAR builds every column and then, for each one, reads the company column setup
+ * (`BOOK_NAME = 'TAG_CAN_DETL' AND COL_NAME = <caption>`): `YES_NO = 'N'` makes the width 0, so Enter never stops there,
+ * and `COL_NEW_NAME` replaces the caption, an empty one blanking it as on the desktop (TR_TAG_CAN.cs:2710-2728). A company with no row for a column shows it.
+ */
+export function applyColumnSettings(
+  base: readonly GridColumn[],
+  settings: readonly ColumnSetting[],
+): GridColumn[] {
+  const byName = new Map(settings.map((setting) => [setting.name, setting] as const));
+  return base
+    .filter((column) => byName.get(column.label)?.visible !== false)
+    .map((column) => {
+      // The desktop assigns COL_NEW_NAME whenever the setup row exists, an empty one included (:2726).
+      const setting = byName.get(column.label);
+      return setting ? { ...column, caption: setting.newName } : column;
+    });
+}
+
 interface VoucherListing {
+  columns?: ColumnSetting[];
   nextVoucherNo: string;
   vouchers: Array<{
     vchNo: string;
@@ -212,16 +262,29 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
   const { lcCode, coYear } = useBusinessScope();
   const companyValues = useCompanySettings();
   const settings = useMemo(() => tagCancelSettings(companyValues), [companyValues]);
+  const [coBook, setCoBook] = useState('');
+  const [listing, setListing] = useState<VoucherListing | null>(null);
+  // One array per listing: the help resets its search whenever its rows prop changes.
+  const voucherHelpRows = useMemo(
+    () =>
+      (listing?.vouchers ?? []).map((voucher) => ({
+        ...voucher,
+        vchDateText: formatDesktopDate(voucher.vchDate),
+      })),
+    [listing],
+  );
   const columns = useMemo(
     () =>
-      mode === 'cancel'
-        ? CANCEL_COLUMNS
-        : mode === 'transfer'
-          ? TRANSFER_COLUMNS
-          : adjustColumns({ tagLot: settings.tagLot, itemLot: settings.itemLot }),
-    [mode, settings.tagLot, settings.itemLot],
+      applyColumnSettings(
+        mode === 'cancel'
+          ? CANCEL_COLUMNS
+          : mode === 'transfer'
+            ? TRANSFER_COLUMNS
+            : adjustColumns({ tagLot: settings.tagLot, itemLot: settings.itemLot }),
+        listing?.columns ?? [],
+      ),
+    [mode, settings.tagLot, settings.itemLot, listing?.columns],
   );
-  const [coBook, setCoBook] = useState('');
   // N52: one key per draft; a retried save of the same draft replays instead of posting twice.
   const command = useIdempotencyKey();
   const [header, setHeader] = useState<VoucherHeaderDraft>(() => blankHeader());
@@ -230,8 +293,20 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
   /** Counts the times the voucher number was set by the operator or by opening a voucher. */
   const numberTouched = useRef(0);
   const [loaded, setLoaded] = useState<SavedVoucherView | null>(null);
-  const [listing, setListing] = useState<VoucherListing | null>(null);
   const [showList, setShowList] = useState(false);
+  /** U231: the modal helps the cells open: stocked tags (:3866-3935) and the location's counters (:4234-4258). */
+  const [tagHelp, setTagHelp] = useState<{ index: number; rows: LookupRow[] } | null>(null);
+  const [counterHelp, setCounterHelp] = useState<{ index: number; rows: LookupRow[] } | null>(null);
+  /** U229: the saved voucher's number while the print choice (MS_PRINT) is up (BtnPrint_Click, :5386-5440). */
+  const [printMenu, setPrintMenu] = useState<string | null>(null);
+  const printGate = usePrintGate(
+    mode === 'adjust'
+      ? 'Inventory/Stock Adjust'
+      : mode === 'transfer'
+        ? 'Inventory/Tag Transfer'
+        : 'Inventory/Tag Cancel',
+    (text) => setError(text),
+  );
   const [active, setActive] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -242,6 +317,8 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
     latest.current = rows;
   }, [rows]);
   const id = (name: string) => `${cfg.testId}-${name}`;
+  const printUrl = (vchNo: string, copy?: 'O' | 'D' | 'T') =>
+    `/api${cfg.endpoint}/${encodeURIComponent(vchNo)}/print?coBook=${encodeURIComponent(coBook)}&format=html${copy ? `&copy=${copy}` : ''}`;
   const current = rows[Math.min(active, rows.length - 1)];
   const totals = useMemo(() => gridTotals(rows), [rows]);
   // CommPassAdd runs after the company is open, so a new loose row always carries the company labour basis. Rows
@@ -286,7 +363,8 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
     const wanted = typedText(tagNo).trim();
     if (!wanted) return;
     if (duplicateTag(latest.current, index, wanted)) {
-      setError(`Duplicate Tag No: ${wanted}`);
+      // TR_TAG_CAN.cs:3933: the box "Duplicate Tag No"; the cursor stays in the cell.
+      setError('Duplicate Tag No');
       return;
     }
     filling.current.add(index);
@@ -329,11 +407,59 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
       } else if (exact.length > 1) {
         setError(`Tag ${typed} has ${exact.length} live instances; pick one from the list (F1)`);
       } else {
-        setError(`tag not available for issue: ${typed}`);
+        // U231, TR_TAG_CAN.cs:3866-3935: a typed tag with no stock opens the modal stocked-tag help, no message.
+        await openTagHelp(index);
       }
     } catch (caught) {
       setError(message(caught, 'tag lookup failed'));
     }
+  }
+
+  const focusCell = (label: string) =>
+    setTimeout(() => {
+      const input = document.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`);
+      input?.focus();
+      input?.select();
+    }, 0);
+
+  /** The stocked-tag help (MS_HELP over every tag in stock, :3877-3905), opened by an unknown typed tag. */
+  async function openTagHelp(index: number) {
+    try {
+      const rows = (await get<LookupRow[]>('/lookup/available-tags?q=&help=Y')) ?? [];
+      setTagHelp({ index, rows });
+    } catch (caught) {
+      setError(message(caught, 'tag lookup failed'));
+    }
+  }
+
+  /** TEXT_ENTRY_KeyDown col 5 (:4229-4258): a counter not in TABLE_MAST opens the location's counter help. */
+  async function resolveCounter(index: number, typed: string) {
+    try {
+      const found =
+        (await get<LookupRow[]>(`/lookup/counters?q=${encodeURIComponent(typed)}&limit=20`)) ?? [];
+      const exact = found.find(
+        (row) =>
+          String(row.code ?? '')
+            .trim()
+            .toUpperCase() === typed.toUpperCase(),
+      );
+      if (exact) {
+        updateRow(index, (r) => setCell(r, 'tblCode', String(exact.code)));
+        focusNextCell(`Counter line ${index + 1}`);
+        return;
+      }
+      const rows = (await get<LookupRow[]>('/lookup/counters?q=&help=Y')) ?? [];
+      setCounterHelp({ index, rows });
+    } catch (caught) {
+      setError(message(caught, 'counter lookup failed'));
+    }
+  }
+
+  /** Move to the cell after `label`'s, as Enter does (the grid's own move was stopped while the lookup ran). */
+  function focusNextCell(label: string) {
+    const input = document.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`);
+    if (!input) return;
+    focusNext(input);
   }
 
   async function resolveTransferItem(index: number) {
@@ -460,6 +586,21 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
     await load(target);
   }
 
+  const focusById = (name: string) =>
+    setTimeout(() => document.getElementById(id(name))?.focus(), 0);
+
+  /**
+   * Enter in the Vch No box runs DISPLAY_DATA (TR_TAG_CAN.cs:5667-5688): a number with a voucher shows it; a number with
+   * none goes quietly to Vch Date (:4906-4910). The vouchers of the book are already listed, so no request goes out
+   * for a number the book does not have.
+   */
+  async function enterVoucherNo() {
+    const typed = voucherNo.trim();
+    const known = !!typed && (listing?.vouchers ?? []).some((voucher) => voucher.vchNo === typed);
+    if (known) await load(typed);
+    focusById('vch-date');
+  }
+
   async function save() {
     const pending = rows.findIndex(unresolvedTag);
     if (pending >= 0) {
@@ -484,15 +625,26 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
       if (!loaded) command.renew();
       const saved = result.voucherNo ?? String(result.vchNo).padStart(5, '0');
       const notice = renumberNotice(shown, saved, 'tag-cancel');
-      try {
-        // Reload what was stored, so every figure on screen is the saved one.
-        const view = await open(saved);
-        setStatus(notice ?? `${verb} voucher ${view.voucherNo}`);
-      } catch (caught) {
-        setStatus(notice ?? `${verb} voucher ${saved}`);
-        setError(`Saved, but reloading it failed: ${message(caught, 'reload failed')}`);
+      // U229, BtnSave_Click (TR_TAG_CAN.cs:5296-5306): after a save or an update the desktop clears the form to the next
+      // voucher (CLEAR_DATA: next Vch No, date back to today, empty grid) and opens the print choice (BtnPrint_Click,
+      // :5386-5440). It shows no message; the web names the saved voucher at the top of the form, where it is seen.
+      const view = await refreshListing(coBook);
+      clearScreen(view);
+      setStatus(notice ?? `${verb} voucher ${saved}`);
+      // The Save button is at the foot of the page; the saved line and the print choice are at the top, so bring them
+      // into view once they are drawn (U229: seen at 1366x768).
+      setTimeout(
+        () =>
+          document
+            .querySelector(`[data-testid="${id('status')}"]`)
+            ?.scrollIntoView?.({ block: 'start' }),
+        0,
+      );
+      // Tag Transfer has no bill (its menu prints nothing); the other two menus print TagCanBill.
+      if (mode !== 'transfer') {
+        if (printGate.canPrint) setPrintMenu(saved);
+        else setError('You Have No Print Rights.....'); // TR_TAG_CAN.cs:5390-5393
       }
-      void refreshListing(coBook);
     } catch (caught) {
       setError(message(caught, `${cfg.title} save failed`));
     } finally {
@@ -608,6 +760,8 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
               placeholder="item… (F1)"
               ariaLabel={`ItCode ${where}`}
               style={{ minWidth: column.width }}
+              // U231, TEXT_ENTRY_KeyDown col 4 (TR_TAG_CAN.cs:4191-4228): a blank or unknown ItCode opens the item help.
+              required
             />
           </td>
         );
@@ -622,6 +776,15 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
               onChange={(event) =>
                 updateRow(index, (r) => setCell(r, field as never, event.target.value))
               }
+              onKeyDown={(event) => {
+                // U231, TEXT_ENTRY_KeyDown col 5 (TR_TAG_CAN.cs:4229-4258): a blank counter moves on; a typed one that is
+                // not in TABLE_MAST opens the counter help of the location, and the cursor stays.
+                if (column.label !== 'Counter' || locked || event.key !== 'Enter') return;
+                const typed = event.currentTarget.value.trim();
+                if (!typed) return;
+                event.preventDefault();
+                void resolveCounter(index, typed);
+              }}
               style={{
                 width: column.width,
                 textTransform: 'uppercase',
@@ -780,25 +943,39 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
     }
   };
 
+  // The "Total :" label sits over Design, the desktop's column 7 (MSG_TOT); another column when Design is hidden.
+  const totalLabelAt = Math.max(
+    0,
+    columns.findIndex((column) => column.label === 'Design'),
+  );
   const stoneRows = (current?.stones ?? []) as SubDetailRow[];
   const activeIndex = Math.min(active, rows.length - 1);
 
   return (
     <div data-testid={id('form')}>
       <h1>{cfg.title}</h1>
-      <p className="muted">
-        Desktop TR_TAG_CAN on a {cfg.mainBook} book.{' '}
-        {
-          {
-            cancel:
-              'Each tag leaves stock (MAIN_STOCK, ITM_SIGN −) and is recorded in the cancel register with its stones.',
-            transfer:
-              'Each tag leaves stock and its metal moves to the transfer item as loose stock (MAIN_STOCK − and +).',
-            adjust:
-              'Each line adds to stock (Sign +) or takes it out (Sign −); a line needs no tag (MAIN_STOCK I or O).',
-          }[mode]
-        }
-      </p>
+      {/* U231, U229: the refusal and the saved line sit under the title, where they are seen at 1366x768 (the desktop
+          shows a refusal as a MsgBox in front of the form). */}
+      {error && (
+        <div className="msg err" role="alert" data-testid={id('error')}>
+          {error}
+        </div>
+      )}
+      {status && (
+        <div className="msg ok" data-testid={id('status')}>
+          {status}
+        </div>
+      )}
+      {printMenu && (
+        <SaleReturnPrintMenu
+          duplicate={companyFlag(companyValues, 'DUP_PRINT', 'N')}
+          onPrint={(copy) => printGate.open(printUrl(printMenu, copy))}
+          onExit={() => {
+            setPrintMenu(null);
+            focusById('vch-no');
+          }}
+        />
+      )}
       <div className="panel">
         <div className="row" style={{ flexWrap: 'wrap', alignItems: 'flex-end' }}>
           <div className="field">
@@ -822,18 +999,16 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
                 id={id('vch-no')}
                 data-testid={id('vch-no')}
                 value={voucherNo}
+                // TR_TAG_CAN.cs:1509, :4676: the box is read-only; F1, Up/Down and Enter are the ways to a voucher.
+                readOnly
                 style={{ width: 80 }}
-                onChange={(event) => {
-                  numberTouched.current += 1;
-                  setVoucherNo(event.target.value.replace(/\D/g, '').slice(0, 5));
-                }}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter') {
                     event.preventDefault();
-                    void load();
+                    void enterVoucherNo();
                   } else if (event.key === 'F1') {
                     event.preventDefault();
-                    setShowList((open) => !open);
+                    setShowList(true);
                   } else if (event.key === 'ArrowUp') {
                     event.preventDefault();
                     void step('next');
@@ -867,7 +1042,7 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
                 className="ghost"
                 data-testid={id('list-toggle')}
                 disabled={!coBook}
-                onClick={() => setShowList((open) => !open)}
+                onClick={() => setShowList(true)}
               >
                 F1 List
               </button>
@@ -880,6 +1055,12 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
               type="date"
               value={header.vchDate}
               onChange={(event) => setHeader((h) => ({ ...h, vchDate: event.target.value }))}
+              onKeyDown={(event) => {
+                // mVchDate_KeyDown (TR_TAG_CAN.cs:5707-5719): a good date sends the cursor to TagNo of row 1.
+                if (event.key !== 'Enter' || !header.vchDate) return;
+                event.preventDefault();
+                focusCell('TagNo line 1');
+              }}
             />
           </div>
           <div className="field">
@@ -927,39 +1108,23 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
           ) : null}
         </div>
         {showList && listing ? (
-          <div className="panel" data-testid={id('voucher-list')} style={{ marginTop: 8 }}>
-            <table className="grid">
-              <thead>
-                <tr>
-                  <th>VchNo</th>
-                  <th>VchDate</th>
-                  <th>PartyName</th>
-                  <th>VchDesc</th>
-                  <th>User</th>
-                  <th className="num">Lines</th>
-                </tr>
-              </thead>
-              <tbody>
-                {listing.vouchers.map((voucher) => (
-                  <tr
-                    key={voucher.vchNo}
-                    style={{ cursor: 'pointer' }}
-                    onClick={() => {
-                      setShowList(false);
-                      void load(voucher.vchNo);
-                    }}
-                  >
-                    <td>{voucher.vchNo}</td>
-                    <td>{formatDesktopDate(voucher.vchDate)}</td>
-                    <td>{voucher.partyName}</td>
-                    <td>{voucher.vchDesc}</td>
-                    <td>{voucher.mainUser}</td>
-                    <td className="num">{voucher.lines}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          // BtnF1_Click (TR_TAG_CAN.cs:5475-5504): MS_HELP over VchNo, VchDate, PartyName, VchDesc and User (widths 100, 120,
+          // 300, 250, 125); a choice loads the voucher and puts the cursor on Vch Date.
+          <HelpDialog
+            label="Voucher help"
+            testId={id('voucher-list')}
+            columns={VOUCHER_HELP_COLUMNS}
+            rows={voucherHelpRows}
+            rowKey={(row) => row.vchNo}
+            onPick={(row) => {
+              setShowList(false);
+              void load(row.vchNo).then(() => focusById('vch-date'));
+            }}
+            onClose={() => {
+              setShowList(false);
+              focusById('vch-no');
+            }}
+          />
         ) : null}
       </div>
 
@@ -974,7 +1139,7 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
                     column.kind === 'number' || column.kind === 'display' ? 'num' : undefined
                   }
                 >
-                  {column.label}
+                  {column.caption ?? column.label}
                 </th>
               ))}
             </tr>
@@ -995,7 +1160,7 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
             <tr data-testid={id('totals')}>
               {columns.map((column, position) => (
                 <td key={position} className="num">
-                  {position === 4 ? (
+                  {position === totalLabelAt ? (
                     <b>Total :</b>
                   ) : (
                     <span data-testid={id(`total-${column.field ?? position}`)}>
@@ -1010,10 +1175,6 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
         <div className="toolbar" style={{ marginTop: 6 }}>
           <span className="muted" data-testid={id('item-name')}>
             {current?.itName ? `${current.itName} : It Name` : 'Item Name'}
-          </span>
-          <span className="spacer" />
-          <span className="muted">
-            Enter adds a row · Ctrl+D removes one · a tag fills its row from stock
           </span>
         </div>
       </div>
@@ -1043,7 +1204,6 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
             onCellCommit={(stoneIndex) => updateRow(activeIndex, (r) => commitStone(r, stoneIndex))}
             columns={STONE_COLUMNS}
             parentLabel={`line ${activeIndex + 1}${current?.tagNo ? ` — ${current.tagNo}` : ''}`}
-            desktopSource="TR_TAG_CAN / MSG_IDTL"
             disabled={!current?.fromTag}
             testId={id('stone')}
           />
@@ -1064,6 +1224,47 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
         </div>
       </div>
 
+      {tagHelp && (
+        // TR_TAG_CAN.cs:3866-3935: the stocked-tag help (TagNoL 120, DesignNoL 120, ItNameL 300, ItCodeL 100, GrWtW, NetWtW, MrpR).
+        <HelpDialog
+          label="TagNo help"
+          testId={id('tag-help')}
+          columns={lookupHelp('available-tags', undefined, tagHelp.rows).columns}
+          rows={tagHelp.rows}
+          rowKey={(row) => `${String(row.code)}/${String(row.VCH_SRNO ?? '')}`}
+          onPick={(row) => {
+            const at = tagHelp.index;
+            setTagHelp(null);
+            void fillTag(at, String(row.code ?? ''), Number(row.VCH_SRNO) || undefined);
+            focusCell(`TagNo line ${at + 1}`);
+          }}
+          onClose={() => {
+            const at = tagHelp.index;
+            setTagHelp(null);
+            focusCell(`TagNo line ${at + 1}`);
+          }}
+        />
+      )}
+      {counterHelp && (
+        <HelpDialog
+          label="Counter help"
+          testId={id('counter-help')}
+          columns={COUNTER_HELP_COLUMNS}
+          rows={counterHelp.rows}
+          rowKey={(row) => String(row.code)}
+          onPick={(row) => {
+            const at = counterHelp.index;
+            setCounterHelp(null);
+            updateRow(at, (r) => setCell(r, 'tblCode', String(row.code ?? '')));
+            focusCell(`Counter line ${at + 1}`);
+          }}
+          onClose={() => {
+            const at = counterHelp.index;
+            setCounterHelp(null);
+            focusCell(`Counter line ${at + 1}`);
+          }}
+        />
+      )}
       <div className="toolbar" style={{ marginTop: 10 }}>
         <button
           type="button"
@@ -1110,16 +1311,6 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
           Cancel
         </button>
       </div>
-      {error && (
-        <div className="msg err" role="alert" data-testid={id('error')}>
-          {error}
-        </div>
-      )}
-      {status && (
-        <div className="msg ok" data-testid={id('status')}>
-          {status}
-        </div>
-      )}
     </div>
   );
 }
