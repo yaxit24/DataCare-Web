@@ -49,6 +49,10 @@ const FINE_PRINTS: Array<{ kind: FinePrintKind; label: string; key: string }> = 
   { kind: 'silver-fine', label: 'Silver', key: 'KeyS' },
   // RP_LEDR.cs:2425 {{BtnDelete.Text = "&JmaUdr";}}
   { kind: 'jama-udhar', label: 'JmaUdr', key: 'KeyJ' },
+  // RP_LEDR.cs:2467 {{BtnJmaUdhar.Text = "&In Out";}}, relabelled "Ac Sale" for a Wh Sales company (:4593)
+  { kind: 'in-out', label: 'In Out', key: 'KeyI' },
+  // RP_LEDR.cs:2481 {{btnPurcRpt.Text = "&Ac Purc";}}
+  { kind: 'ac-purc', label: 'Ac Purc', key: 'KeyA' },
 ];
 
 const money = (n: number): string =>
@@ -456,7 +460,7 @@ export default function AccountLedgerPage() {
                   data-testid={`ledger-print-${f.kind}`}
                   onClick={() => void l.finePrint(f.kind)}
                 >
-                  {f.label}
+                  {f.kind === 'in-out' && defaults?.workType === 'W' ? 'Ac Sale' : f.label}
                 </button>
               ))}
           </div>
