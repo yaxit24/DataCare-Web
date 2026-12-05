@@ -1,4 +1,5 @@
-import type { ZoomTarget } from './voucherZoom.js';
+import { withTxBudget } from '../shared/txBudget.js';
+import type { ZoomRefine, ZoomTarget } from './voucherZoom.js';
 
 /**
  * The voucher zoom of the Ledger Report (desktop RP_LEDR). A double click on a Ledger Detail or Voucher Summary row
@@ -51,8 +52,41 @@ export const LEDGER_ZOOM_TARGETS: Readonly<Record<string, ZoomTarget>> = {
   // Ctrl+F6, MDI_FORM.cs:16107-16121).
   'WH SALES': { path: '/txn/wholesale-sale', query: {}, form: 'Sales/Wholesale Sale' },
   'RATE CUT': { path: '/txn/rate-cut', query: {}, form: 'Cash / Bank/Rate Cut (price fixing)' },
+  // :10667-10672 (TR_SALE_ORD)
+  'SALES ORDER': { path: '/txn/sales-order', query: {}, form: 'Sales/Sales Order' },
   // :10809-10815 (TR_SL_ORD_ADJ)
   'ORDER CANCEL': { path: '/txn/order-cancel', query: {}, form: 'Sales/Order Cancel' },
+};
+
+/**
+ * :10674-10690 and :10691-10707 (and RP_CASH_BANK.cs:3757-3773): a SALES row opens TR_SALE_HM, the Hallmark Sale form,
+ * when the company's MsSalesWithHmTax (CO_SET_NEW.SALES_WITH_HMTAX) is 'Y', else TR_SALE; a PURCHASE row opens
+ * TR_PURC_HM, Hallmark Purchase, when MsPurcWithHmTax (PURC_WITH_HMTAX) is 'Y', else TR_PURC.
+ */
+export const ledgerZoomRefine: ZoomRefine = async (prisma, scope, mainBook, target) => {
+  const column =
+    mainBook === 'SALES' ? 'SALES_WITH_HMTAX' : mainBook === 'PURCHASE' ? 'PURC_WITH_HMTAX' : null;
+  if (!column) return target;
+  const rows: Array<{ hm: string | null }> = await withTxBudget(
+    prisma,
+    scope.tenantId,
+    'read',
+    (tx: any) =>
+      tx.$queryRawUnsafe(
+        `SELECT "${column}" AS hm FROM "CO_SET_NEW" WHERE tenant_id=$1 AND "CO_CODE"=$2 LIMIT 1`,
+        scope.tenantId,
+        scope.coCode,
+      ),
+  );
+  if (
+    String(rows[0]?.hm ?? '')
+      .trim()
+      .toUpperCase() !== 'Y'
+  )
+    return target;
+  return mainBook === 'SALES'
+    ? { path: '/txn/hallmark-sale', query: {}, form: 'Sales/Hallmark Sale' }
+    : { path: '/txn/purchase-hm', query: {}, form: 'Purchase/Hallmark Purchase' };
 };
 
 /** The web screens that read a zoom address; a target outside this list would open an empty form. */
@@ -70,4 +104,6 @@ export const LEDGER_ZOOM_SCREENS: readonly string[] = [
   '/txn/wholesale-sale',
   '/txn/rate-cut',
   '/txn/order-cancel',
+  '/txn/sales-order',
+  '/txn/hallmark-sale',
 ];

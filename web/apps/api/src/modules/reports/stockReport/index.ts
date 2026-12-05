@@ -96,7 +96,7 @@ export interface MovementResult {
 }
 
 /** Print titles by dimension (RP_STOCK.cs:4029-4051): Item, Size, Design, Trading and the rest use "Item Wise". */
-const TITLE_PREFIX: Record<Dimension, string> = {
+export const TITLE_PREFIX: Record<Dimension, string> = {
   group: 'Group Wise Stock From Date  ',
   product: 'Product Wise Stock From Date  ',
   counter: 'Counter Wise Stock From Date  ',
@@ -106,12 +106,13 @@ const TITLE_PREFIX: Record<Dimension, string> = {
   design: 'Item Wise Stock From Date  ',
   trading: 'Item Wise Stock From Date  ',
 };
-const ddmmyyyy = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+export const ddmmyyyy = (iso: string) =>
+  `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 
 const num = (v: unknown): number => (v === null || v === undefined ? 0 : Number(v) || 0);
 const r3 = (v: unknown): number => round(num(v), 3);
 
-async function scopeOf(
+export async function scopeOf(
   tx: any,
   session: StockSession,
 ): Promise<StockScope & { grossDefault: boolean }> {

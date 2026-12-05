@@ -2,7 +2,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, get, getDownload } from '../../../../lib/api';
 import { openDocument } from '../../../../lib/openDocument';
-import type { CashBankFilters, CashBankResult } from './types';
+import type { LedgerZoomTarget } from '../account-ledger/types';
+import { NO_RIGHTS_ZOOM, zoomAddressOf } from '../account-ledger/useAccountLedger';
+import type { CashBankFilters, CashBankResult, CashBankRow } from './types';
 
 /** RP_CASH_BANK.cs:2389 and :2540: Excel needs the Print right and refuses with this text. */
 export const NO_PRINT_RIGHTS = 'You Have No Print Rights.....';
@@ -130,5 +132,38 @@ export function useCashBank() {
     }
   }, []);
 
-  return { filters, setFilters, result, error, message, busy, run, reset, print, exportFile };
+  /**
+   * DGV_DETL_DoubleClick (RP_CASH_BANK.cs:3697-4132): the row's book and voucher number name the form that opens, the
+   * same MAIN_BOOK dispatch as the Ledger Report's. The Op Balance row has no voucher; a refused View right answers
+   * the desktop text (:3703 ff.).
+   */
+  const zoomAddress = useCallback(async (row: CashBankRow): Promise<string | null> => {
+    if (row.kind === 'opening' || !row.coBook || !row.vchNo) return null;
+    setError('');
+    try {
+      const target = await get<LedgerZoomTarget>(
+        `${BASE}/zoom?bookCode=${encodeURIComponent(row.coBook)}&vchNo=${encodeURIComponent(row.vchNo)}`,
+      );
+      return zoomAddressOf(target);
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 403) setError(NO_RIGHTS_ZOOM);
+      else if (!(cause instanceof ApiError && cause.status === 404))
+        setError(cashBankMessage(cause));
+      return null;
+    }
+  }, []);
+
+  return {
+    filters,
+    setFilters,
+    result,
+    error,
+    message,
+    busy,
+    run,
+    reset,
+    print,
+    exportFile,
+    zoomAddress,
+  };
 }

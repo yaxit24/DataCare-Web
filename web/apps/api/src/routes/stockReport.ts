@@ -12,6 +12,8 @@ import {
   StockReportError,
   type StockSession,
 } from '../modules/reports/stockReport/index.js';
+import { sendVoucherDocument } from '../modules/documents/voucherPrint.js';
+import { stockPrint, stockPrintHtml } from '../modules/reports/stockReport/print.js';
 import { renderXlsx } from '../modules/reports/xlsx.js';
 import { authorizeForm, FormForbiddenError } from '../modules/rbac/authorization.js';
 
@@ -124,17 +126,20 @@ export function registerStockReportRoutes(app: FastifyInstance, h: StockReportRo
     return reply.send(await stockZoom(prisma, s, coBook, vchNo, canView));
   });
 
-  /** Print (RP_STOCK.cs:4020-4240): the summary on screen, printed through the shared PDF writer (Print right). */
+  /**
+   * Print (RP_STOCK.cs:4015-4246 BtnPrint_Click): the dimension's own template (GroupStkRpt / ProdStkRpt / ItemStkRpt /
+   * TableStkGwtRpt / SafeStkSumm) read from MAIN_STOCK (stockReport/print.ts), as a PDF; `format=html` answers the page.
+   */
   app.get('/reports/stock-report/export.pdf', auth as any, async (req, reply) => {
     if (!guard(req, reply, 'print')) return;
     try {
-      const result = await stockSummary(prisma, session(req), query(req));
-      const table = exportTable(result);
-      const rows = table.lines.map((line) =>
-        Object.fromEntries(table.header.map((head, i) => [head, line[i] ?? ''])),
-      );
-      if (!sendReportPdf) return reply.code(501).send({ error: 'pdf-unavailable' });
-      return sendReportPdf(req, reply, 'stock-report', `Reports/${result.title.trim()}`, { rows });
+      const { format, ...rest } = query(req);
+      const doc = await stockPrint(prisma, session(req), rest);
+      return sendVoucherDocument(reply, stockPrintHtml(doc), {
+        format,
+        filename: 'stock-report',
+        preferCSSPageSize: true,
+      });
     } catch (error) {
       if (fail(reply, error)) return reply;
       throw error;

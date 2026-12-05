@@ -1291,9 +1291,36 @@ export const cashBankReport = {
             `the report ends on the account's balance ${net}, shows ${shown}`,
           );
           await ctx.shot(page, 'receipt-in-cash-bank');
+          // G113: a double click on the row opens the voucher in its own screen (DGV_DETL_DoubleClick,
+          // RP_CASH_BANK.cs:3697-4132: CASH REC -> TR_CASH), the cursor in the date (TR_CASH.cs:3384-3392).
+          await Promise.all([
+            page.waitForURL((url) => url.pathname === '/txn/receipt', { timeout: 15_000 }),
+            row.dblclick(),
+          ]);
+          const zoomed = new URL(page.url());
+          assert.equal(zoomed.searchParams.get('vchNo'), vchNo);
+          await button(page, `Update #${vchNo}`).waitFor({ timeout: 15_000 });
+          await page.waitForFunction(
+            () => document.activeElement === document.querySelector('[aria-label="Voucher date"]'),
+            undefined,
+            { timeout: 10_000 },
+          );
+          const opened = {
+            voucherNo: await page.getByLabel('Voucher No', { exact: true }).inputValue(),
+            party: await page.getByLabel('Party account', { exact: true }).inputValue(),
+            amount: Number(await page.getByLabel('Amount', { exact: true }).inputValue()),
+          };
+          assert.deepEqual(opened, { voucherNo: vchNo, party: PARTIES.local.code, amount: 5000 });
+          await ctx.shot(page, 'cash-bank-zoom-1366x768');
           return {
-            observation: `receipt ${vchNo} of 5,000 for ${PARTIES.local.code} is a row of the cash account; the closing balance equals the ledger sum`,
-            expected: { vchNo, party: PARTIES.local.name, drAmt: '5,000.00', closing: net },
+            observation: `receipt ${vchNo} of 5,000 for ${PARTIES.local.code} is a row of the cash account; the closing balance equals the ledger sum; a double click opens ${zoomed.pathname}${zoomed.search}: ${JSON.stringify(opened)}`,
+            expected: {
+              vchNo,
+              party: PARTIES.local.name,
+              drAmt: '5,000.00',
+              closing: net,
+              ...opened,
+            },
           };
         }),
     ),

@@ -760,7 +760,7 @@ export const screenCases = [
     'zoom.fine-jv-bank-rec-and-no-target',
     'T05',
     'read-only',
-    'RP_LEDR.cs:10788 FINE JV -> TR_CONTRA (the screen reads ?vch=&book=); :10760 BANK REC -> TR_CASH, which the web opens as Bank Received, the receipt screen with ?mode=BANK (G110); a family whose web screen cannot open a voucher yet (Sales Order, :10667) opens nothing (G51, G110)',
+    'RP_LEDR.cs:10788 FINE JV -> TR_CONTRA (the screen reads ?vch=&book=); :10760 BANK REC -> TR_CASH, which the web opens as Bank Received, the receipt screen with ?mode=BANK (G110); Sales Order, :10667, opens the order screen on ?vchNo=&coBook= (G51)',
     async (ctx) =>
       withCase(ctx, async () => {
         await seedAccount(ctx, 'Z100', 'ZZ ALPHA');
@@ -799,11 +799,6 @@ export const screenCases = [
         const row = (vch) =>
           page.locator('[data-testid="ledger-detail-grid"] tbody tr', { hasText: vch });
         await openDrill(page, 'detail', 'Z100');
-        // Sales Order: no target, so nothing opens and no error is shown.
-        await row('Z0023').dblclick();
-        await page.waitForTimeout(400);
-        assert.match(page.url(), /\/reports\/account-ledger/);
-        assert.equal(await page.getByTestId('ledger-error').count(), 0);
         // Fine Jv keeps its own address names.
         await row('Z0021').dblclick();
         await page.waitForURL(/\/txn\/fine-jv\?/);
@@ -823,11 +818,21 @@ export const screenCases = [
           ],
           ['BANK', 'Z0022', bookOf('BANK REC')],
         );
+        // Sales Order opens TR_SALE_ORD on the row's book and number (RP_LEDR.cs:10667, G51).
+        await openDrill(page, 'detail', 'Z100');
+        await row('Z0023').dblclick();
+        await page.waitForURL(/\/txn\/sales-order\?/);
+        const order = new URL(page.url());
+        assert.deepEqual(
+          [order.searchParams.get('vchNo'), order.searchParams.get('coBook')],
+          ['Z0023', bookOf('SALES ORDER')],
+        );
         return {
-          observation: `Sales Order opens nothing; Fine Jv opens ${fine.pathname}${fine.search}; Bank Rec opens ${bank.pathname}${bank.search}`,
+          observation: `Sales Order opens ${order.pathname}${order.search}; Fine Jv opens ${fine.pathname}${fine.search}; Bank Rec opens ${bank.pathname}${bank.search}`,
           expected: {
             fineJv: '/txn/fine-jv?vch=Z0021',
             bankRec: '/txn/receipt?mode=BANK&vchNo=Z0022',
+            salesOrder: '/txn/sales-order?vchNo=Z0023',
           },
         };
       }),
