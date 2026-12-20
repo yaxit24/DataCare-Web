@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { fillVoucherNo } from './voucherBox.mjs';
 import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import {
   FIXTURE_MANIFEST,
@@ -167,7 +168,7 @@ async function save(page, label = 'Save Invoice') {
 }
 
 async function loadVoucher(page, vchNo) {
-  await page.getByLabel('Voucher No', { exact: true }).fill(vchNo);
+  await fillVoucherNo(page, vchNo);
   await page.getByRole('button', { name: 'Load', exact: true }).click();
   await page
     .getByTestId('sales-loaded')
