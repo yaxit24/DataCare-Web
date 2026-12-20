@@ -1814,7 +1814,7 @@ export const salesInvoice = {
         await note.filter({ hasText: 'Last Record...' }).waitFor();
         seen.push('Up: Last Record...');
         // Enter opens the typed number and moves to the voucher date.
-        await box.fill(first);
+        await fillVoucherNo(page, first);
         await page.keyboard.press('Enter');
         await expectLoaded(first, 'Enter');
         await page.waitForFunction(

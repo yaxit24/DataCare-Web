@@ -41,6 +41,7 @@ import {
 import { screenCases } from './fineJvScreen.mjs';
 import { headerCases } from './fineJvHeader.mjs';
 import { FINE_JV_INPUTS } from './fineJvInputs.mjs';
+import { fillVoucherNo } from './voucherBox.mjs';
 
 /**
  * Feature: ExtraTran → Fine Jv Entry (desktop TR_CONTRA in FINE JV mode, web /txn/fine-jv).
@@ -912,7 +913,7 @@ export const fineJv = {
         const vchNo = await create(page, twoRows({ fine: '1.125' }));
         await openFineJv(page);
         const box = label(page, 'Vch No');
-        await box.fill(vchNo);
+        await fillVoucherNo(page, vchNo, 'Vch No');
         await box.press('Enter');
         await page.getByRole('button', { name: `Update #${vchNo}`, exact: true }).waitFor();
         const grid = await gridValues(page);

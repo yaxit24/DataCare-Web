@@ -74,7 +74,7 @@ export async function openTags(page, tags) {
 export async function deleteOpening(page, vchNo) {
   await openOpeningScreen(page);
   const box = page.getByLabel('Voucher No', { exact: true });
-  await box.fill(vchNo);
+  await fillVoucherNo(page, vchNo);
   await Promise.all([
     page.waitForResponse((r) => isApi(r, 'GET', (p) => p === `/api/stock/tag-opening/${vchNo}`)),
     box.press('Enter'),
@@ -340,7 +340,7 @@ export async function hallmarkPurchase(ctx, page, lines, { party = PARTIES.local
 export async function deletePurchase(ctx, page, vchNo) {
   return withHallmarkLayout(ctx, async () => {
     await openHallmarkPurchase(page);
-    await page.getByLabel('Voucher No', { exact: true }).fill(vchNo);
+    await fillVoucherNo(page, vchNo);
     await page.getByRole('button', { name: 'Load', exact: true }).click();
     await page
       .getByTestId('purchase-hm-loaded')

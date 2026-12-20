@@ -127,7 +127,7 @@ async function enter(page, tags, { tagGen = false, stockItem } = {}) {
 async function reopen(page, vchNo, { tagGen = false } = {}) {
   await openScreen(page, { tagGen });
   const box = page.getByLabel('Voucher No', { exact: true });
-  await box.fill(vchNo);
+  await fillVoucherNo(page, vchNo);
   const [response] = await Promise.all([
     page.waitForResponse((r) => isApi(r, 'GET', `/stock/tag-opening/${vchNo}`)),
     box.press('Enter'),
@@ -1143,7 +1143,7 @@ export const tagOpening = {
         try {
           await openScreen(page);
           const box = page.getByLabel('Voucher No', { exact: true });
-          await box.fill(vchNo);
+          await fillVoucherNo(page, vchNo);
           await Promise.all([
             page.waitForResponse((r) => isApi(r, 'GET', `/stock/tag-opening/${vchNo}`)),
             box.press('Enter'),
