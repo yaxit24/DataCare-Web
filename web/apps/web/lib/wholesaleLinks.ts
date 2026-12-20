@@ -1,4 +1,11 @@
-import { blankLine, lineFromTag, type LineField, type VoucherLine } from './wholesaleVoucher';
+import {
+  blankLine,
+  detailFromSaved,
+  fineKey,
+  lineFromTag,
+  type LineField,
+  type VoucherLine,
+} from './wholesaleVoucher';
 
 /**
  * The Wh Sales helps and imports (TR_WH_SALE; API modules/sales/wholesaleLinks.ts): order-reserved tags on F1 in the
@@ -92,7 +99,11 @@ export function withIssueRef(line: VoucherLine, ref: IssueRef): VoucherLine {
   };
 }
 
-/** One open approval line (the import's BAR_DETL-named row) as an issue-grid line carrying its source. */
+/**
+ * One open approval line (the import's BAR_DETL-named row) as an issue-grid line carrying its source: F1 on the tag
+ * column while Apr No is set (AprTag, TR_WH_SALE.cs:10042-10097), which copies no ghat and reads the tag's own BAR_IDTL
+ * stones (:10113-10148) under the row's own col 62.
+ */
 export function lineFromApproval(row: Row): VoucherLine {
   return withIssueRef(lineFromTag(row), {
     year: String(row.isuYear ?? ''),
@@ -102,9 +113,33 @@ export function lineFromApproval(row: Row): VoucherLine {
   });
 }
 
+/**
+ * One line of the "All Approval Tag In This Voucher Import?" import (tIsuNo_KeyDown): the approval line as above, plus
+ * its ghat weight (ITM_GHT_WT into cols 19 and 73, :16785-16789; the ghat % col 18 stays blank), col 62 = the approval
+ * line's OLD_SRNO (:16702) and its APR_IDTL rows as the line's own detail rows (:16904, :16943-17055), which the save
+ * writes as they came (B144).
+ */
+export function lineFromApprovalImport(row: Row): VoucherLine {
+  const line = lineFromApproval(row);
+  const details = Array.isArray(row.details) ? (row.details as Row[]) : [];
+  const imported: VoucherLine = {
+    ...line,
+    ghtPct: '',
+    ghtWt: row.ITM_GHT_WT == null ? '' : String(row.ITM_GHT_WT),
+    oldSrNo: Number(row.oldSrNo ?? 0) > 0 ? String(row.oldSrNo) : '',
+    // Col 47 KrNwt = APR_DETL.KR_NET_WT (:16864).
+    krNetWt: row.KR_NET_WT == null ? '' : String(row.KR_NET_WT),
+    details: details.map(detailFromSaved),
+    detailsCopied: true,
+  };
+  // The approval's ITM_FINE (col 26) was taken with this ghat: it stays until weight or purity is edited.
+  if (imported.storedFine) imported.storedFineKey = fineKey(imported, 'issue');
+  return imported;
+}
+
 /** tIsuNo_KeyDown answered Yes: the grid is cleared and refilled from the approval (:16633-16900), plus a spare row. */
 export function approvalImportLines(rows: Row[]): VoucherLine[] {
-  return [...rows.map(lineFromApproval), blankLine()];
+  return [...rows.map(lineFromApprovalImport), blankLine()];
 }
 
 /** An order-reserved tag picked from F1: the tag's own figures (when the lookup found it) and the order as source. */

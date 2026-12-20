@@ -1,7 +1,7 @@
 'use client';
 import { round, toIsoDate } from '@datacare/core';
 import { useRouter } from 'next/navigation';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { post, put, get, del, ApiError } from '../../../../lib/api';
 import { BookSelect } from '../../../../components/BookSelect';
 import { LookupPicker } from '../../../../components/LookupPicker';
@@ -16,6 +16,7 @@ import { focusLabel, rowOfFocus } from '../../../../lib/gridFocus';
 import { contraTyped, plainEnter } from '../../../../lib/contraKeys';
 import { numberAfterSave } from '../../../../lib/cashBankEntry';
 import { useNextVoucherNo } from '../../../../lib/cashBankNextNumber';
+import { useVoucherNoBox } from '../../../../lib/voucherNoBox';
 
 /** Desktop "Contra Entry" opens with `CurBookHelp("CONTRA")` (MDI_FORM.cs:8100-8111). */
 const CONTRA_MAIN_BOOKS = ['CONTRA'];
@@ -66,29 +67,29 @@ export default function ContraPage() {
   const [touched, setTouched] = useState(false);
   const [loadedVch, setLoadedVch] = useState('');
   const [version, setVersion] = useState('');
-  const [voucherLookup, setVoucherLookup] = useState('');
   const vchNoRef = useRef<HTMLInputElement>(null); // the < and > buttons press Down and Up in it (U214)
+  // Voucher No: the screen's numbers (the next one, an opened voucher) and the operator's; a late next-number answer never
+  // replaces a typed number or an open voucher's (lib/voucherNoBox).
+  const numberBox = useVoucherNoBox(vchNoRef);
+  const voucherLookup = numberBox.value;
   // U242: the number the next save takes, which CLEAR_DATA writes into Voucher No as its value and focuses
   // (TR_CONTRA.cs:2396-2404, :2417). Blank until the first answer; while a voucher is open the box holds that voucher.
-  const [nextNo, setNextNo] = useNextVoucherNo('CONTRA_DATA', coBook, loadedVch, res?.vchNo);
+  const [nextNo, setNextNo, rereadNextNo] = useNextVoucherNo(
+    'CONTRA_DATA',
+    coBook,
+    loadedVch,
+    res?.vchNo,
+  );
   // Bumped when the cursor goes to Voucher No, once the box has its new value (CLEAR_DATA ends with tVchNo.Focus(),
   // TR_CONTRA.cs:2417; U242).
   const [focusTick, setFocusTick] = useState(0);
-  // Whether Voucher No holds a number the screen wrote (the next number, a loaded voucher) and not one that was typed.
-  const numberWritten = useRef(false);
-  function writeNumber(value: string) {
-    numberWritten.current = true;
-    setVoucherLookup(value);
-  }
   // CLEAR_DATA writes the next number into Voucher No whenever it is known and no voucher is open (TR_CONTRA.cs:2396-2404;
   // U242). The number stays selected, as when the cursor arrives in a box, so the operator can type over it.
+  // The answer is offered: a number typed or a voucher opened while it was on its way stays.
+  const { offer } = numberBox;
   useEffect(() => {
-    if (!loadedVch && nextNo) writeNumber(nextNo);
-  }, [nextNo, loadedVch]);
-  useLayoutEffect(() => {
-    const box = vchNoRef.current;
-    if (numberWritten.current && box && document.activeElement === box) box.select();
-  }, [voucherLookup]);
+    if (!loadedVch && nextNo) offer(nextNo);
+  }, [nextNo, loadedVch, offer]);
   useEffect(() => {
     if (!focusTick) return;
     vchNoRef.current?.focus();
@@ -140,7 +141,8 @@ export default function ContraPage() {
 
   function resetForm() {
     clearEntry();
-    if (nextNo) writeNumber(nextNo);
+    numberBox.write(nextNo);
+    rereadNextNo(); // CLEAR_DATA takes MAX(VCH_NO) + 1 afresh
     setRes(null);
     setErr('');
     voucherPrint.clear();
@@ -156,7 +158,7 @@ export default function ContraPage() {
         `/contra/${encodeURIComponent(vchNo)}?coBook=${encodeURIComponent(coBook)}`,
       );
       setLoadedVch(String(d.voucherNo ?? vchNo));
-      writeNumber(String(d.voucherNo ?? vchNo));
+      numberBox.show(String(d.voucherNo ?? vchNo));
       setVersion(String(d.version ?? ''));
       const lines: any[] = d.lines ?? [];
       setFirstSide(String(lines[0]?.crdr).toUpperCase() === 'CR' ? 'CR' : 'DR');
@@ -245,7 +247,7 @@ export default function ContraPage() {
       const next = numberAfterSave({ vchNo: saved.vchNo, edited: !!loadedVch }, nextNo);
       clearEntry();
       setNextNo(next);
-      writeNumber(next);
+      numberBox.write(next);
       setFocusTick((tick) => tick + 1);
       await voucherPrint.print(savedNo); // TR_CONTRA.cs:2902
     } catch (e) {
@@ -313,10 +315,7 @@ export default function ContraPage() {
                 ref={vchNoRef}
                 aria-label="Voucher No"
                 value={voucherLookup}
-                onChange={(e) => {
-                  numberWritten.current = false;
-                  setVoucherLookup(e.target.value);
-                }}
+                onChange={(e) => numberBox.type(e.target.value)}
                 onKeyDown={numberKeys.onKeyDown}
                 placeholder={nextNo || '00001'}
                 style={{ width: 90 }}

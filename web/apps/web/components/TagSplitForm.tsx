@@ -170,6 +170,8 @@ export function TagSplitForm() {
   const [parents, setParents] = useState<ParentRow[]>(() => [blankParent()]);
   const [children, setChildren] = useState<ChildRow[]>(() => [blankChild(settings)]);
   const [voucherNo, setVoucherNo] = useState('');
+  /** Counts the times the voucher number was set by the operator or by opening a voucher (as TagCancelForm). */
+  const numberTouched = useRef(0);
   const [loaded, setLoaded] = useState<SavedView | null>(null);
   const [listing, setListing] = useState<Listing | null>(null);
   const [showList, setShowList] = useState(false);
@@ -307,7 +309,12 @@ export function TagSplitForm() {
     setHeader(blankHeader());
     setError('');
     setStatus('');
-    void refreshListing(coBook).then((view) => setVoucherNo(view?.nextVoucherNo ?? ''));
+    // A number the operator typed (or a voucher opened) while the list was still on its way is theirs: the late
+    // next-number answer must not replace it.
+    const touched = numberTouched.current;
+    void refreshListing(coBook).then((view) => {
+      if (numberTouched.current === touched) setVoucherNo(view?.nextVoucherNo ?? '');
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [coBook]);
 
@@ -316,6 +323,7 @@ export function TagSplitForm() {
       `/stock/tag-split/${encodeURIComponent(no)}?coBook=${encodeURIComponent(coBook)}`,
     );
     setLoaded(view);
+    numberTouched.current += 1;
     setVoucherNo(view.voucherNo);
     setHeader({
       vchDate: view.vchDate,
@@ -578,9 +586,10 @@ export function TagSplitForm() {
                 data-testid={id('vch-no')}
                 value={voucherNo}
                 style={{ width: 80 }}
-                onChange={(event) =>
-                  setVoucherNo(event.target.value.replace(/\D/g, '').slice(0, 5))
-                }
+                onChange={(event) => {
+                  numberTouched.current += 1;
+                  setVoucherNo(event.target.value.replace(/\D/g, '').slice(0, 5));
+                }}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter') {
                     event.preventDefault();
