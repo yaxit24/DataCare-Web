@@ -496,23 +496,16 @@ registerRepair({
 });
 
 // ---------------------------------------------------------------------------------------------------
-// serial-master — MS_UPDATE.cs:32465-32495 (BtnCounter) — NOT IMPLEMENTED, blocked on a real divergence.
+// serial-master — MS_UPDATE.cs:32465-32495 (BtnCounter) — NOT IMPLEMENTED.
 //
 // The desktop treats `SRNO_MAST` as a PER-TAG registry: it reads every BAR_DETL tag, filters the existing
 // rows by `TAG_NO`, and inserts one row per tag that has none (`MS_UPDATE.cs:32480-32485`).
 //
-// The web schema treats the same table as a NUMBERING COUNTER: `uq_srno_mast_tenant_company_location` is
-// unique on (tenant_id, CO_CODE, LC_CODE), and `seedCompany` provisions exactly one row per company and
-// location with `VCH_SRNO = 0`, `TAG_SRNO = 0`.
-//
-// Those two meanings are incompatible: inserting a row per tag violates the constraint, and relaxing the
-// constraint would let a second counter row exist and hand out duplicate voucher numbers. Which semantics
-// the web should keep is a product decision, not something to infer here, so the operation is deliberately
-// absent rather than implemented against a guess.
-//
-// To resolve: decide whether `SRNO_MAST` is the numbering counter (in which case this desktop operation has
-// no web equivalent and should be formally waived) or a tag registry (in which case the counter needs its
-// own table and a migration). Recorded in FEATURE-GAP-REGISTER.md.
+// Since B235 the web stores both meanings in the table: the tag-serial counter is the row with a blank
+// `TAG_NO` (partial unique index `uq_srno_mast_counter`, numbering.ts nextTagNoTx), and Purchase and Tag
+// Opening write the desktop's per-tag rows beside it (srnoMastTags.ts). The schema no longer blocks this
+// backfill; it is simply not built yet (FEATURE-GAP-REGISTER.md). A port must skip blank tag numbers so it
+// never writes a second counter-shaped row.
 // ---------------------------------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------------------------------

@@ -20,6 +20,7 @@ import {
 } from './tagOpeningLifecycle.js';
 import { DESKTOP_MESSAGES } from '../shared/desktopMessages.js';
 import { readTagStonesTx, tagStoneItemCodes, tagStoneRows } from './tagOpeningStones.js';
+import { tagSerialOfVchSrno, writeSrnoMastTagRowsTx } from './srnoMastTags.js';
 import {
   persistedTagIdentitiesTx,
   tagIdentitiesTx,
@@ -760,6 +761,19 @@ async function writeTagOpeningTx(
       { table: 'MAIN_STOCK', rows: [...tagStock, ...relief] },
     ],
   });
+  // B235: every saved tag gets its SRNO_MAST row, the row of the same TAG_SRNO + TAG_NO deleted first (NextDm
+  // TR_TAG_OPBL.cs:10941-10953): TAG_SRNO is the row's serial (BAR_DETL.TAG_SRNO, [61]) when it carries an SF_NO ([97]),
+  // else Mid(VCH_SRNO, 7, 6); VCH_SRNO [67], TAG_NO [5], IT_CODE [3]. An edit rewrites them the same way.
+  await writeSrnoMastTagRowsTx(
+    tx,
+    scope,
+    details.map((row) => ({
+      tagSrno: text(row.SF_NO) ? String(n(row.TAG_SRNO)) : tagSerialOfVchSrno(row.VCH_SRNO),
+      vchSrno: row.VCH_SRNO,
+      tagNo: text(row.TAG_NO),
+      itCode: text(row.IT_CODE),
+    })),
+  );
   // TR_TAG_OPBL.cs:11312: the order lines the tags answer are marked generated (SL_ORD_DETL.TAG_GEN = 'Y').
   await setOrderTagGenTx(tx, scope, ctx.voucherNo, 'Y');
   return {
