@@ -19,6 +19,7 @@ import {
   fillDate,
   fillIssue,
   isApi,
+  issueLoosePiece,
   label,
   openApproval,
   pick,
@@ -131,6 +132,44 @@ export const approvalReturn = {
         } finally {
           await rated.cleanup();
         }
+      },
+    ),
+    C(
+      'loose-n.return-keeps-id',
+      'T07',
+      'mutation',
+      'U225: a loose piece issued from the TagNo help is saved as TAG_NO N with its id (TR_APR_ISU.cs:6192-6201); the return imports that line with its id (:7599-7774) and writes MAIN_STOCK N + under the same VCH_SRNO (Ac_Stock.cs:60-72), so the piece is in stock again and back in the Approval Isu TagNo help.',
+      async (ctx) => {
+        const gross = 4.321;
+        const issue = await issueLoosePiece(ctx, gross);
+        const { page, voucherNo } = await createReturn(ctx, issue, 'loose return');
+        const stock = await approvalStock(ctx, RETURN_BOOK, voucherNo);
+        const lines = await approvalRows(ctx, RETURN_BOOK, voucherNo);
+        assert.deepEqual(
+          stock.map((row) => [row.tag, row.serial, row.sign]),
+          [['N', issue.id, '+']],
+        );
+        assert.deepEqual(
+          lines.map((row) => [row.tag, row.serial]),
+          [['N', issue.id]],
+        );
+        await openApproval(ctx, 'issue', { page });
+        await label(page, 'TagNo line 1').focus();
+        await label(page, 'TagNo line 1').press('Enter');
+        const help = page.getByTestId('lookup-help');
+        await help.waitFor({ timeout: 8000 });
+        const back = await help
+          .locator('tr[data-row]')
+          .filter({ hasText: String(gross) })
+          .count();
+        await page.keyboard.press('Escape');
+        assert.equal(back, 1, 'the returned piece is in the TagNo help again');
+        return {
+          observation: `issue ${issue.voucherNo} id ${issue.id}; return ${voucherNo} MAIN_STOCK ${JSON.stringify(stock)}; help rows for it ${back}`,
+          expected: { stock: [['N', issue.id, '+']], back: 1 },
+          database: { stock, lines },
+          downstream: { inHelp: back },
+        };
       },
     ),
     C(

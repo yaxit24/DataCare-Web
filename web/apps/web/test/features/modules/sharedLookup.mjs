@@ -265,6 +265,46 @@ export const sharedLookup = {
       },
     ),
     C(
+      'help.opening-text-and-approval-tag-path',
+      'T17',
+      'read-only',
+      'U135 / U225: MS_HELP opens with DC_Main.MsMobileLen in its search box (MS_HELP.cs:972-979; the Sales Party Name mobile search, TR_SALE.cs:19484-19532) and F1 in it is MsCreat (:2240-2253); the Approval Isu TagNo help (TR_APR_ISU.cs:4953-4966) keeps the tag help columns TagNo, DesignNo, ItName, ItCode, GrWt, NetWt, Mrp',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await page.goto('/txn/sales');
+        await page.getByRole('heading', { name: 'Sales Invoice', exact: true }).waitFor();
+        const name = page
+          .locator('.field')
+          .filter({ has: page.locator('label', { hasText: /^Customer Name$/ }) })
+          .locator('input')
+          .first();
+        await name.waitFor();
+        await name.fill('');
+        await name.focus();
+        await page.keyboard.type('98');
+        const dialog = page.getByRole('dialog', { name: 'Address help' });
+        await dialog.waitFor();
+        const opening = await dialog.getByLabel('Help search', { exact: true }).inputValue();
+        await page.keyboard.press('Escape');
+        await dialog.waitFor({ state: 'detached' });
+        await page.goto('/txn/tour');
+        const tag = page.getByLabel('TagNo line 1', { exact: true });
+        await tag.waitFor();
+        await tag.focus();
+        await tag.press('Enter');
+        await page.getByTestId('lookup-help').waitFor({ timeout: 8000 });
+        const heads = await page.locator('[role="dialog"] thead th').allTextContents();
+        await page.keyboard.press('Escape');
+        assert.equal(opening, '98');
+        assert.deepEqual(heads, ['TagNo', 'DesignNo', 'ItName', 'ItCode', 'GrWt', 'NetWt', 'Mrp']);
+        return {
+          observation: `Sales walk-in '98' -> help search ${opening}; Approval TagNo help ${heads.join(', ')}`,
+          expected: { opening: '98', heads: 'TagNo..Mrp' },
+        };
+      },
+    ),
+    C(
       'focus.after-sidebar-click',
       'T17',
       'read-only',
