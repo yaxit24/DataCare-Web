@@ -1,6 +1,6 @@
 'use client';
 import { createContext, useContext, useEffect, useState } from 'react';
-import { post } from '../lib/api';
+import { holdRefreshForReload, post } from '../lib/api';
 export const DataTypesFeature = createContext(true);
 export const useDataTypes = () => useContext(DataTypesFeature);
 export function DataTypeBadge({ type, allowed = [] }: { type?: string; allowed?: string[] }) {
@@ -18,10 +18,13 @@ export function DataTypeBadge({ type, allowed = [] }: { type?: string; allowed?:
     )
       return;
     setBusy(true);
+    // Before the request leaves: the switch invalidates this page's other in-flight requests at once.
+    holdRefreshForReload(true);
     try {
       await post('/auth/data-type', { type: next });
       window.location.reload();
     } catch (e) {
+      holdRefreshForReload(false);
       setError(e instanceof Error ? e.message : 'Unable to switch data type');
       setBusy(false);
     }
