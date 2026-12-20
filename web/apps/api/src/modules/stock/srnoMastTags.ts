@@ -90,3 +90,48 @@ export async function deleteSrnoMastTagRowsTx(
     );
   }
 }
+
+/**
+ * The SRNO_MAST rows of a save's BAR_DETL rows. TAG_SRNO is the row's serial (BAR_DETL.TAG_SRNO, grid column 61) when
+ * the row carries an SF_NO (column 97, Tag Opening only, NextDm TR_TAG_OPBL.cs:10941-10946), else Mid(VCH_SRNO, 7, 6)
+ * (TR_TAG_OPBL.cs:10950-10953, TR_PURC.cs:13052-13055); IT_CODE is the row's item.
+ */
+export async function writeBarTagSerialsTx(
+  tx: any,
+  scope: VoucherScope,
+  rows: Array<Record<string, unknown>>,
+): Promise<void> {
+  await writeSrnoMastTagRowsTx(
+    tx,
+    scope,
+    rows.map((row) => ({
+      tagSrno: text(row.SF_NO) ? vchSrnoText(row.TAG_SRNO) : tagSerialOfVchSrno(row.VCH_SRNO),
+      vchSrno: row.VCH_SRNO,
+      tagNo: text(row.TAG_NO),
+      itCode: text(row.IT_CODE),
+    })),
+  );
+}
+
+/** The voucher delete of a purchase: every BAR_DETL tag of the voucher by VCH_SRNO + TAG_NO (TR_PURC.cs:13462). */
+export async function deleteVoucherTagSerialsTx(
+  tx: any,
+  scope: VoucherScope & { coYear: string; coBook: string },
+  voucherNo: string,
+): Promise<void> {
+  const rows: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
+    `SELECT "TAG_NO","VCH_SRNO" FROM "BAR_DETL" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3
+        AND "CO_YEAR"=$4 AND "CO_BOOK"=$5 AND "VCH_NO"=$6 ORDER BY "SR_NO"`,
+    scope.tenantId,
+    scope.coCode,
+    scope.lcCode,
+    scope.coYear,
+    scope.coBook,
+    voucherNo,
+  );
+  await deleteSrnoMastTagRowsTx(
+    tx,
+    scope,
+    rows.map((row) => ({ vchSrno: row.VCH_SRNO, tagNo: row.TAG_NO })),
+  );
+}

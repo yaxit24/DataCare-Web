@@ -110,11 +110,7 @@ import {
   withTagGrid,
 } from './purchaseTagGrid.js';
 import type { PurchaseTagRowInput } from './purchaseTagGrid.js';
-import {
-  deleteSrnoMastTagRowsTx,
-  tagSerialOfVchSrno,
-  writeSrnoMastTagRowsTx,
-} from '../stock/srnoMastTags.js';
+import { deleteVoucherTagSerialsTx, writeBarTagSerialsTx } from '../stock/srnoMastTags.js';
 export { PurchaseValidationError } from './purchaseValidation.js';
 
 export interface PurchaseLineInput extends HallmarkLineInput {
@@ -1380,20 +1376,7 @@ async function writePurchaseTx(
     ],
   });
 
-  // B235: each saved tag-grid row gets its SRNO_MAST row, the row of the same TAG_SRNO + TAG_NO deleted first
-  // (NextDm TR_PURC.cs:13052-13055: TAG_SRNO = Mid(VCH_SRNO, 7, 6), VCH_SRNO, TAG_NO = [3], IT_CODE = [2]). An edit
-  // rewrites them the same way; a tag removed from the grid keeps its row, as on the desktop.
-  await writeSrnoMastTagRowsTx(
-    tx,
-    input.scope,
-    tagGrid.barDetl.map((row) => ({
-      tagSrno: tagSerialOfVchSrno(row.VCH_SRNO),
-      vchSrno: row.VCH_SRNO,
-      tagNo: text(row.TAG_NO),
-      itCode: text(row.IT_CODE),
-    })),
-  );
-
+  await writeBarTagSerialsTx(tx, input.scope, tagGrid.barDetl); // B235: NextDm TR_PURC.cs:13052-13055
   // Lot register (LOT_DETL): the save ends with PrKr_Lot for this voucher (TR_PURC.cs:13685-13687), which copies
   // only the lines that name a lot (Ac_Stock.cs:624, `AND A.LOT_NO <> ''`). LOT_DETL is in PURCHASE_WRITE_TABLES, so
   // edit and delete reverse it.
@@ -2396,18 +2379,7 @@ export async function deletePurchaseTx(
     ...purchaseParams(scope, voucherNo),
   );
   await assertPurchaseTagsUnconsumedTx(tx, scope, voucherNo, 'deleted');
-  // B235: each tag's SRNO_MAST row goes by VCH_SRNO + TAG_NO (NextDm TR_PURC.cs:13462).
-  const tagRows: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
-    `SELECT "TAG_NO","VCH_SRNO" FROM "BAR_DETL"
-      WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4
-        AND "CO_BOOK"=$5 AND "VCH_NO"=$6 ORDER BY "SR_NO"`,
-    ...purchaseParams(scope, voucherNo),
-  );
-  await deleteSrnoMastTagRowsTx(
-    tx,
-    scope,
-    tagRows.map((row) => ({ vchSrno: row.VCH_SRNO, tagNo: row.TAG_NO })),
-  );
+  await deleteVoucherTagSerialsTx(tx, scope, voucherNo); // B235: NextDm TR_PURC.cs:13462
   await releasePurchaseReferencesTx(tx, scope, voucherNo);
   if (isConsignmentPurchase) {
     await applyConsignmentPurchaseAdjustmentsTx(tx, scope, voucherNo, -1);

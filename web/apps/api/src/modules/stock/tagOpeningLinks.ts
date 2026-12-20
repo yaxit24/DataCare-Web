@@ -3,6 +3,7 @@ import { insertRowTx } from '../posting/posting.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import { businessNow } from '../shared/businessClock.js';
 import type { VoucherScope } from '../vouchers/numbering.js';
+import { writeBarTagSerialsTx } from './srnoMastTags.js';
 
 /**
  * Tag Opening / Only Tag Entry: the pieces of TR_TAG_OPBL around the tag rows that are not the stock write itself
@@ -48,6 +49,21 @@ export async function setOrderTagGenTx(
     scope.coBook,
     voucherNo,
   );
+}
+
+/**
+ * What the save does once the tag rows are written: each saved tag's SRNO_MAST row, deleted by TAG_SRNO + TAG_NO and
+ * inserted (B235, NextDm TR_TAG_OPBL.cs:10941-10953), then the order lines the tags answer marked generated
+ * (SL_ORD_DETL.TAG_GEN = 'Y', TR_TAG_OPBL.cs:11312).
+ */
+export async function afterTagOpeningSaveTx(
+  tx: any,
+  scope: CompleteScope,
+  voucherNo: string,
+  details: Array<Record<string, unknown>>,
+): Promise<void> {
+  await writeBarTagSerialsTx(tx, scope, details);
+  await setOrderTagGenTx(tx, scope, voucherNo, 'Y');
 }
 
 /**
