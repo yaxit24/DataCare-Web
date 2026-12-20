@@ -325,11 +325,11 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
       `${cfg.endpoint}/entry-helps`,
     )
       .then((answer) => {
-        if (cancelled) return;
+        // The column setup is the company's, whatever voucher is open by now.
         if (Array.isArray(answer?.issueHiddenColumns))
           setIssueHidden(new Set(answer.issueHiddenColumns.map((name) => name.toUpperCase())));
         // A default, never an override: the operator may have typed a code while the answer was on its way.
-        if (!answer?.employee) return;
+        if (cancelled || !answer?.employee) return;
         setVoucher((v) =>
           v.header.empCode.trim()
             ? v

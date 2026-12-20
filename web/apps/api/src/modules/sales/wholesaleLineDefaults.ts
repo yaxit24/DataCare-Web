@@ -1,5 +1,6 @@
 import type { ItemInfo } from './rateCutMasters.js';
-import type { RateCutLine } from './rateCut.js';
+import type { RateCutBookGuard, RateCutLine } from './rateCut.js';
+import { readWhIsuHiddenColumnsTx, withoutHiddenLabour } from './wholesaleHiddenCells.js';
 
 const num = (v: unknown): number => (v == null || v === '' ? 0 : Number(v));
 const hasValue = (v: unknown): boolean => v != null && String(v).trim() !== '';
@@ -80,4 +81,31 @@ export function withDesktopDefaults(
     }
   }
   return out;
+}
+
+/**
+ * The issue grid's defaults for one save: `withDesktopDefaults`, then (B248) the labour cells the TR_WH_SALE form's
+ * COL_MAST hides are blank, as the walked desktop row leaves them (wholesaleHiddenCells.ts). Wh Sales, Rate Cut and Wh
+ * Quotation are that form (MDI_FORM.cs:8112, :8242); the other books of the engine read no column setup.
+ */
+export async function issueLineDefaultsTx(
+  tx: any,
+  tenantId: string,
+  coCode: string,
+  bookGuard: RateCutBookGuard | undefined,
+): Promise<
+  (
+    line: RateCutLine,
+    tag: Record<string, unknown> | undefined,
+    item: ItemInfo | undefined,
+  ) => RateCutLine
+> {
+  const hidden =
+    bookGuard === 'wholesale-sale' ||
+    bookGuard === 'rate-cut' ||
+    bookGuard === 'wholesale-quotation'
+      ? await readWhIsuHiddenColumnsTx(tx, tenantId, coCode)
+      : new Set<string>();
+  return (line, tag, item) =>
+    withoutHiddenLabour(withDesktopDefaults(line, 'issue', tag, item), hidden);
 }

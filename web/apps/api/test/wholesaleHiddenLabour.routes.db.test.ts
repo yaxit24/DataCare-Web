@@ -207,7 +207,7 @@ const DAY = `${startYear}-06-15`;
         { fine: 5.06, rate: 6000, amt: 30360, ltype: 'G', lrate: 100, lamt: 550, net: 30910 },
       ]);
       // The labour posts as legs 15/16 (Wh_Sales_Ledr), 550 each side.
-      expect(view.labourLegs.map((leg) => leg.dr + leg.cr)).toEqual([550, 550]);
+      expect(view.labourLegs.map((leg) => Number(leg.dr) + Number(leg.cr))).toEqual([550, 550]);
     } finally {
       await exec(
         `UPDATE "COL_MAST" SET "YES_NO"='N' WHERE tenant_id=$1 AND "CO_CODE"='01' AND "BOOK_NAME"='WH_ISU'
