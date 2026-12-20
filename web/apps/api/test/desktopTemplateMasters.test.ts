@@ -57,7 +57,11 @@ describe('installer provisioning data against desktop new-company SQL', () => {
       },
     };
     await seedDesktopCompanyMasters(tx, async () => true, 'isolated-unit-tenant', '73');
-    expect(Object.keys(inserted).sort()).toEqual(Object.keys(authority).sort());
+    // B234: COL_MAST (MS_YEAR.cs:1572) is one bound statement of arrays, checked in desktopColumnSetup.test.ts.
+    expect(Object.keys(inserted).sort()).toEqual([...Object.keys(authority), 'COL_MAST'].sort());
+    expect(inserted.COL_MAST).toHaveLength(1);
+    expect(inserted.COL_MAST![0]!.CO_CODE).toBe('73');
+    expect(inserted.COL_MAST![0]!.BOOK_NAME).toHaveLength(371);
     for (const [table, line] of Object.entries(authority)) {
       const source = desktop[line - 1]!;
       const columns = /INSERT INTO \w+ \(([^)]*)\)/
@@ -103,8 +107,10 @@ describe('installer provisioning data against desktop new-company SQL', () => {
       'isolated-unit-tenant',
       '73',
     );
-    // One check per template row: 45 before B216 added the nine PRINT_MAST rows (MS_YEAR.cs:1586).
-    expect(checks).toHaveLength(54);
+    // One check per template row: 45 before B216 added the nine PRINT_MAST rows (MS_YEAR.cs:1586), and one for the
+    // company's whole COL_MAST setup (B234, MS_YEAR.cs:1572).
+    expect(checks).toHaveLength(55);
+    expect(checks.at(-1)).toBe('COL_MAST');
   });
 });
 

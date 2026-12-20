@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
+import { runTemplateBackfill } from '../fixtures/templateBackfill.mjs';
 
 /**
  * Feature: Other → Tag Print (desktop UT_TAG_PRINT, web /txn/tag-print).
@@ -371,6 +372,8 @@ export const tagPrint = {
     'web/apps/web/lib/screenEscape.ts',
     'web/apps/api/src/modules/stock/tagPrintScreen.ts',
     'web/apps/api/src/routes/tagPrintScreen.ts',
+    'web/packages/db/prisma/migrations/20261220110000_print_mast_backfill/migration.sql',
+    'web/apps/web/test/features/fixtures/templateBackfill.mjs',
     'web/apps/web/test/features/modules/tagPrint.mjs',
   ],
   fixtureManifest: FIXTURE_MANIFEST,
@@ -2351,6 +2354,82 @@ export const tagPrint = {
             database: { marks: await marks(ctx) },
             downstream: { first: 'BarPrint13', second: 'GhatTagPrnt' },
           };
+        }),
+    ),
+    C(
+      'b233.existing-company-backfill-prints-barprint10',
+      'T01',
+      'output',
+      "B233: a company provisioned before B216 has no PRINT_MAST row, so Tag Print offered no file and answered `Unknown print file:`. Migration 20261220110000_print_mast_backfill gives it company 01's nine rows, as the desktop's new company has them (MS_YEAR.cs:1586); Load then lists the TAG files with the PRINT_SET_A 'Y' one, BarPrint10, selected (UT_TAG_PRINT.cs:4925-4957), and Print stages the voucher's tags and opens BarPrint10's label sheet (:5200-5215); a second run inserts nothing",
+      async (ctx) =>
+        withCase(ctx, async () => {
+          const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
+          const own = await ctx.rows(
+            `SELECT "PRINT_TYPE" t,"PRINT_FILE" f,"BOOK_TYPE" b,"PRINT_SET_A" a FROM "PRINT_MAST"
+              WHERE tenant_id=$1 AND "CO_CODE"='01' AND "PRINT_TYPE"<>'TAG' ORDER BY row_id`,
+          );
+          await exec(ctx, `DELETE FROM "PRINT_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01'`);
+          try {
+            await openScreen(page);
+            const before = await options(page);
+            assert.deepEqual(before.filter(Boolean), [], 'no file before the backfill');
+            assert.equal(await label(page, 'Print file Name').inputValue(), '');
+            const inserted = await runTemplateBackfill(ctx, '20261220110000_print_mast_backfill');
+            assert.equal(inserted, 9);
+            const rows = await ctx.rows(
+              `SELECT "PRINT_TYPE" t,"PRINT_FILE" f,"BOOK_TYPE" b,"PRINT_SET_A" a FROM "PRINT_MAST"
+                WHERE tenant_id=$1 AND "CO_CODE"='01' ORDER BY "PRINT_TYPE","PRINT_FILE"`,
+            );
+            assert.deepEqual(
+              rows.map((r) => `${r.t}/${r.f}/${r.b}/${r.a}`),
+              [
+                'QR/QrPrint10/T/Y',
+                'RATE CUT/RateCutItmBill/F/Y',
+                'SALES/SalesBillA4/M/Y',
+                'SALES/SalesBillA4Gst/T/Y',
+                'SALES/SalesBillHz/M/N',
+                'SALES/SalesBillVr/M/N',
+                'TAG/BarPrint10/F/Y',
+                'TAG/BarSatoPrint/F/N',
+                'WH SALES/WhSalesBill/F/Y',
+              ],
+            );
+            assert.equal(
+              await runTemplateBackfill(ctx, '20261220110000_print_mast_backfill'),
+              0,
+              'a second run inserts nothing',
+            );
+            await openScreen(page);
+            assert.deepEqual(await options(page), ['', 'BarPrint10', 'BarSatoPrint']);
+            assert.equal(await label(page, 'Print file Name').inputValue(), 'BarPrint10');
+            await loadVoucher(page);
+            const printed = await printNow(page);
+            assert.equal(printed.status(), 200, await printed.text());
+            const tags = (await staged(ctx)).map((r) => r.TAG_NO);
+            assert.deepEqual(tags, ['TP0001', 'TP0002', 'TP0003']);
+            const response = await page.request.get(`/api${API}/labels?file=BarPrint10`);
+            assert.equal(response.status(), 200);
+            const html = await response.text();
+            for (const tagNo of tags) assert.ok(labelFor(labelParts(html), tagNo), tagNo);
+            return sheetResult(
+              `before: no file; backfill inserted ${inserted} rows, then 0; Tag Print selects BarPrint10 and prints ${tags.join(', ')}`,
+              { file: 'BarPrint10', labels: tags },
+              html,
+              { database: { rows } },
+            );
+          } finally {
+            await exec(ctx, `DELETE FROM "PRINT_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01'`);
+            for (const r of own)
+              await exec(
+                ctx,
+                `INSERT INTO "PRINT_MAST"(tenant_id,"CO_CODE","PRINT_TYPE","PRINT_FILE","BOOK_TYPE","PRINT_SET_A") VALUES ($1,'01',$2,$3,$4,$5)`,
+                r.t,
+                r.f,
+                r.b,
+                r.a,
+              );
+          }
         }),
     ),
   ],
