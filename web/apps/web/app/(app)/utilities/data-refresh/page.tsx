@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, get, post } from '../../../../lib/api';
 import { AccountCheck, type AccountFamily } from './AccountCheck';
 import { OldFieldCheck, type OldFieldDetail } from './OldFieldCheck';
-import { StockCheck, type StockAreaPage, type StockCoverage } from './StockCheck';
+import { StockCheck, STOCK_VARIANT, type StockAreaPage, type StockCoverage } from './StockCheck';
 
 const ORDER = [
   'data-refresh-account',
@@ -108,7 +108,9 @@ const operationName = (id: string) =>
   CAPTIONS[id as OperationId] ??
   (id.startsWith('data-refresh-account-')
     ? `Account: ${id.slice('data-refresh-account-'.length).replace(/-/g, ' ')}`
-    : id);
+    : id.startsWith('data-refresh-stock-')
+      ? `Stock: ${id.slice('data-refresh-stock-'.length).replace(/-/g, ' ')}`
+      : id);
 const STATE_LABELS: Record<string, string> = {
   previewed: 'Checked',
   applied: 'Applied',
@@ -124,6 +126,7 @@ const errorText = (error: unknown, fallback: string) =>
 export default function DataRefreshPage() {
   const [operations, setOperations] = useState<Operation[]>([]);
   const [accountFamilies, setAccountFamilies] = useState<AccountFamily[]>([]);
+  const [stockRepairAreas, setStockRepairAreas] = useState<AccountFamily[]>([]);
   const [runs, setRuns] = useState<RunRow[]>([]);
   const [active, setActive] = useState<Operation | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -151,14 +154,17 @@ export default function DataRefreshPage() {
 
   useEffect(() => {
     Promise.all([
-      get<{ operations: Operation[]; accountFamilies?: AccountFamily[] }>(
-        '/utilities/data-refresh/operations',
-      ),
+      get<{
+        operations: Operation[];
+        accountFamilies?: AccountFamily[];
+        stockRepairAreas?: AccountFamily[];
+      }>('/utilities/data-refresh/operations'),
       get<{ runs: RunRow[] }>('/utilities/data-refresh/runs').catch(() => ({ runs: [] })),
     ])
       .then(([catalog, history]) => {
         setOperations(catalog.operations);
         setAccountFamilies(catalog.accountFamilies ?? []);
+        setStockRepairAreas(catalog.stockRepairAreas ?? []);
         setRuns(history.runs);
       })
       .catch((error) =>
@@ -411,6 +417,14 @@ export default function DataRefreshPage() {
             <StockCheck
               areas={preview.detail.stock.areas}
               coverage={preview.detail.stock.coverage}
+            />
+          )}
+          {active.id === 'data-refresh-stock' && stockRepairAreas.length > 0 && (
+            <AccountCheck
+              families={stockRepairAreas}
+              disabled={busy !== null}
+              onRun={loadRuns}
+              variant={STOCK_VARIANT}
             />
           )}
           {active.id === 'data-refresh-old-field' && preview.detail?.oldField && (

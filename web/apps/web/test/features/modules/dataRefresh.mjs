@@ -1599,6 +1599,88 @@ export const dataRefresh = {
       },
     ),
     C(
+      'stock.repair-by-area',
+      'T18',
+      'read-only',
+      'MS_UPDATE.cs:2671-3047 StockRefresh, Sale_Stk Ac_Stock.cs:114: the Stock action offers a repair one area at a time that previews the vouchers whose stock differs from the rows the desktop builds; Apply of an area stays off until a real-year replay of it shows no difference (owner decision D11), and the preview changes no stock row',
+      async (ctx) => {
+        const date = `${startYear}-06-10`;
+        const cleanup = async () => {
+          for (const table of ['MAIN_STOCK', 'SL_DETL'])
+            await exec(ctx, `DELETE FROM "${table}" WHERE tenant_id=$1 AND "CO_BOOK"='ZS2'`);
+          await exec(ctx, `DELETE FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='ZS2'`);
+        };
+        await cleanup();
+        try {
+          await exec(
+            ctx,
+            `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","BOOK_SNAME","MAIN_BOOK","BOOK_INOUT","CUR_USE","DATA_TYPE")
+             VALUES ($1,'01','01','ZS2','Stock repair book','ZSL','SALES','O','Y','A')`,
+          );
+          await exec(
+            ctx,
+            `INSERT INTO "SL_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","VCH_DATE","IT_CODE","TAG_NO","TBL_CODE","ITM_PCS","ITM_GWT","ITM_NWT")
+             VALUES ($1,'01','01',$2,'ZS2','ZS201',1,$3::date,'G','N','001',1,2,1.9)`,
+            YEAR,
+            date,
+          );
+          // The stock row a sale of net 1.9 should have, stored with a net weight of 9.
+          await exec(
+            ctx,
+            `INSERT INTO "MAIN_STOCK"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","ISR_NO","VCH_DATE","IT_CODE","TAG_NO","TR_TYPE","ITM_SIGN","ITM_NWT")
+             VALUES ($1,'01','01',$2,'ZS2','ZS201',3,1,$3::date,'G','N','S','-',9)`,
+            YEAR,
+            date,
+          );
+          const { page } = await ctx.session(as(USERS.admin.user, 'data-refresh-stock-repair'));
+          const fits = await atDesktopSize(page);
+          await openScreen(page);
+          await page.getByRole('button', { name: 'Stock', exact: true }).click();
+          await page.getByRole('heading', { name: 'Stock repair by area', exact: true }).waitFor();
+          const stockBefore = await ctx.owner.$queryRawUnsafe(
+            `SELECT to_jsonb(t)::text r FROM "MAIN_STOCK" t WHERE tenant_id=$1 AND "CO_BOOK"='ZS2' ORDER BY row_id`,
+            ctx.tenantId,
+          );
+          await page.getByLabel('Area', { exact: true }).selectOption({ label: 'Sales' });
+          const [response] = await Promise.all([
+            page.waitForResponse((value) =>
+              isApi(value, '/utilities/data-refresh/data-refresh-stock-sales/preview'),
+            ),
+            page.getByRole('button', { name: 'Check vouchers', exact: true }).click(),
+          ]);
+          assert.equal(response.status(), 200, await response.text());
+          const preview = await response.json();
+          assert.equal(preview.applyAvailable, false);
+          assert.match(preview.blockedReason, /real year/);
+          const found = preview.detail.vouchers.find((v) => v.coBook === 'ZS2');
+          assert.ok(found, 'the sale with the wrong stock row is listed');
+          assert.equal(found.status, 'differs');
+          await page.getByRole('heading', { name: 'Sales check', exact: true }).waitFor();
+          const voucher = page.locator('tr[data-voucher="ZS2/ZS201"]');
+          await voucher.waitFor();
+          assert.match(await voucher.innerText(), /net weight/);
+          await page.getByText(/Apply not available until verified: Sales stock repair/).waitFor();
+          assert.equal(
+            await page.getByRole('button', { name: 'Apply Sales repair', exact: true }).count(),
+            0,
+          );
+          await fits();
+          const stockAfter = await ctx.owner.$queryRawUnsafe(
+            `SELECT to_jsonb(t)::text r FROM "MAIN_STOCK" t WHERE tenant_id=$1 AND "CO_BOOK"='ZS2' ORDER BY row_id`,
+            ctx.tenantId,
+          );
+          assert.deepEqual(stockAfter, stockBefore, 'the preview changed no stock row');
+          return {
+            observation:
+              'Stock repair by area listed sale ZS2/ZS201 as differing in net weight, said the Sales repair is off until a real year checks clean, offered no Apply, fitted 1366x768 and changed no stock row',
+            expected: { area: 'sales', status: 'differs', applyAvailable: false },
+          };
+        } finally {
+          await cleanup();
+        }
+      },
+    ),
+    C(
       'old-field.checked-against-data',
       'T18',
       'read-only',

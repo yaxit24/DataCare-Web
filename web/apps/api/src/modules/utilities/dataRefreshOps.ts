@@ -15,11 +15,12 @@ import './dataRefreshUndo.js';
 import './oldFieldOperation.js';
 import './oldFieldClearing.js';
 import './stockRefreshOperation.js';
+import { stockRepairAreas } from './stockRefreshApply.js';
 
 /**
  * The six operator-visible MS_UPDATE actions. Approval Adj, Field Update and Image Data apply. Account applies one
- * voucher family at a time (accountRefresh.ts). Stock is a check only (stockRefreshOperation.ts): it lists the vouchers
- * whose stock rows differ from what the desktop's stock builders would write, and changes nothing (D11). Old Field
+ * voucher family at a time (accountRefresh.ts). Stock checks every area at once (stockRefreshOperation.ts) and repairs one
+ * area at a time (stockRefreshApply.ts), each area's apply on only after a real-year replay shows no difference (D11). Old Field
  * (oldFieldOperation.ts) checks the data against the statements of the desktop's upgrade and changes nothing either.
  *
  * Every string that reaches the operator here is plain wording; the desktop evidence stays in `desktopSource`, which
@@ -36,6 +37,7 @@ export const dataRefreshOperationIds = (): string[] => [
   'data-refresh-old-field',
   'data-refresh-clearing-date',
   ...accountRefreshFamilies().map((family) => family.operationId),
+  ...stockRepairAreas().map((area) => area.operationId),
 ];
 
 const fingerprint = (value: unknown): string =>
