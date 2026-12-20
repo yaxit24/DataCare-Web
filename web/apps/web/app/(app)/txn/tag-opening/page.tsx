@@ -47,6 +47,8 @@ import {
 } from './tagOpeningGrid';
 import { cellCount, visibleTagColumns, type ColumnSetting } from './tagOpeningColumns';
 import { tagStoneColumns } from '@datacare/core';
+import { DesktopDateInput } from '../../../../components/DesktopDateInput';
+import { ActionBar } from '../../../../components/ActionBar';
 
 /** The stone grid's shown columns in the desktop's order (MSG_IDTL, TR_TAG_OPBL.cs:3995-4145; outside MsSoftType 'E'
  *  Lite hides ItName, DmCode to DmSfNo, MotiPs / MotiWt and ConWt / KrConWt, :4000, :4026-4058, :4146-4149). COL_MAST TAG_IDTL rows with YES_NO 'N' hide
@@ -1023,22 +1025,16 @@ export default function TagOpeningPage() {
                 Loaded #{loadedVchNo}
               </span>
             )}
-            {loadedVchNo && (
-              <button type="button" className="danger" disabled={busy} onClick={removeVoucher}>
-                Delete
-              </button>
-            )}
-            <button type="button" className="ghost" disabled={busy} onClick={newVoucher}>
-              New
-            </button>
             <div className="field">
-              <label>Date</label>
-              <input
-                aria-label="Date"
-                ref={numberKeys.dateRef}
-                type="date"
+              <label htmlFor="tag-opening-vch-date">Date</label>
+              <DesktopDateInput
+                bare
+                id="tag-opening-vch-date"
+                label="Date"
                 value={vchDate}
-                onChange={(e) => setVchDate(e.target.value)}
+                coYear={coYear}
+                inputRef={numberKeys.dateRef}
+                onChange={setVchDate}
               />
             </div>
             <div className="field">
@@ -1288,19 +1284,23 @@ export default function TagOpeningPage() {
               </div>
             </details>
           ))}
-          <div className="toolbar" style={{ marginTop: 10 }}>
-            <button
-              type="button"
-              className="ghost"
-              onClick={() => setLines((current) => [...current, fresh()])}
-            >
-              + Add tag
-            </button>
-            <span className="spacer" />
-            <button ref={submitRef} className="primary" data-save-mnemonic disabled={busy}>
-              {busy ? 'Saving…' : 'Save'}
-            </button>
-          </div>
+          <ActionBar
+            lead={
+              <button
+                type="button"
+                className="ghost"
+                onClick={() => setLines((current) => [...current, fresh()])}
+              >
+                + Add tag
+              </button>
+            }
+            busy={busy}
+            saving={busy}
+            saveRef={submitRef}
+            onCancel={newVoucher}
+            onDelete={loadedVchNo ? removeVoucher : undefined}
+            onExit={() => router.back()}
+          />
         </fieldset>
       </form>
       {err && (

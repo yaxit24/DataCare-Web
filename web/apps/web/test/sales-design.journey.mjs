@@ -131,7 +131,7 @@ export async function exerciseSalesOrderDesign(page, { checkpoint, coBook = 'S41
   try {
     await page.goto('/txn/sales-order');
     await page.getByLabel('Configured book', { exact: true }).selectOption(coBook);
-    await page.getByRole('button', { name: 'New order', exact: true }).click();
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
     await page.getByLabel('Item code 1', { exact: true }).fill('SDF1');
     await page.getByLabel('Design item 1', { exact: true }).fill('MANUAL');
     await page.getByLabel('Gross weight item 1', { exact: true }).fill('10');
@@ -244,7 +244,7 @@ export async function exerciseSalesOrderDesign(page, { checkpoint, coBook = 'S41
     await page.getByLabel('Order date', { exact: true }).fill('2024-07-10');
     await page.getByLabel('Customer account', { exact: true }).fill('SDF1CUS');
     const post = writeResponse('POST');
-    await page.getByRole('button', { name: 'Save Sales Order', exact: true }).click();
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
     const created = await post;
     assert.equal(created.status(), 201, await created.text());
     const posted = created.request().postDataJSON();
@@ -284,7 +284,7 @@ export async function exerciseSalesOrderDesign(page, { checkpoint, coBook = 'S41
     await value('Design Image', '');
     await noSelectedPhoto();
     const put = writeResponse('PUT');
-    await page.getByRole('button', { name: 'Update Sales Order', exact: true }).click();
+    await page.getByRole('button', { name: 'Update', exact: true }).click();
     const updated = await put;
     assert.equal(updated.status(), 200, await updated.text());
     assertBlankSourceEvent(updated.request().postDataJSON().lines[0]);
@@ -337,7 +337,7 @@ export async function exerciseSalesOrderDesign(page, { checkpoint, coBook = 'S41
       'Explicit clear resets only Design and image N while retaining size, karigar and numerics',
     );
     if (checkpoint) await checkpoint('sales-design-loaded-round4', page);
-    await page.getByRole('button', { name: 'New order', exact: true }).click();
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
     await page.getByLabel('Order date', { exact: true }).fill('2024-07-10');
     await page.getByLabel('Customer account', { exact: true }).fill('SDF1CUS');
     await page.getByLabel('Item code 1', { exact: true }).fill('SDF1');
@@ -362,7 +362,7 @@ export async function exerciseSalesOrderDesign(page, { checkpoint, coBook = 'S41
     await value('Design Image', '');
     await noSelectedPhoto();
     const blankPost = writeResponse('POST');
-    await page.getByRole('button', { name: 'Save Sales Order', exact: true }).click();
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
     const blankCreated = await blankPost;
     assert.equal(blankCreated.status(), 201, await blankCreated.text());
     const blankRequest = blankCreated.request().postDataJSON().lines[0];
@@ -391,7 +391,7 @@ export async function exerciseSalesOrderDesign(page, { checkpoint, coBook = 'S41
     checks.push(
       'Actual new-row POST replaces selected photo with explicit source blank, reopens as empty string without fallback, and preserves parent/component identities and entered weights',
     );
-    await page.getByRole('button', { name: 'New order', exact: true }).click();
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
     assert.equal(errors.length, 0, errors.join('\n'));
     checks.push('Complete picker/create/edit/clear workflow has no unhandled browser errors');
     return { voucherNo, blankVoucherNo, checks };

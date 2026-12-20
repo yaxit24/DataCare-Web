@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { businessToday } from '../fixtures/businessClock.mjs';
 import { PARTIES } from '../fixtures/catalogue.mjs';
+import { isoOfBox } from './dateBox.mjs';
 import {
   BANK_CHARGES_AC,
   BANK_PAYMENT_BOOK,
@@ -95,7 +96,9 @@ export const bankEntryCases = [
         assert.equal(await page.getByLabel('Mode', { exact: true }).inputValue(), 'bank');
         for (const label of ['Cheque No', 'Clearing date', 'Charges', 'Chq Ac Name', 'Bank Name'])
           await page.getByLabel(label, { exact: true }).waitFor();
-        const voucherDate = await page.getByLabel('Voucher date', { exact: true }).inputValue();
+        const voucherDate = isoOfBox(
+          await page.getByLabel('Voucher date', { exact: true }).inputValue(),
+        );
         const clearing = new Date(`${voucherDate}T00:00:00Z`);
         clearing.setUTCDate(clearing.getUTCDate() + 5);
         const clr = clearing.toISOString().slice(0, 10);
@@ -111,7 +114,7 @@ export const bankEntryCases = [
         );
         assert.ok(overflow <= 0, `the page scrolls sideways by ${overflow}px at 1366x768`);
         await ctx.shot(page, 'bank-receipt-one-party-1366x768');
-        const response = await save(page, 'Save Receipt');
+        const response = await save(page, 'Save');
         assert.equal(response.status(), 201, await response.text());
         const vchNo = String((await response.json()).vchNo).padStart(5, '0');
         const cashRows = () =>
@@ -239,7 +242,7 @@ export const bankEntryCases = [
         );
         assert.ok(sideways <= 0, `the page scrolls sideways by ${sideways}px at 1366x768`);
         await ctx.shot(page, 'bank-payment-cheque-1366x768');
-        const one = await save(page, 'Save Payment');
+        const one = await save(page, 'Save');
         assert.equal(one.status(), 201, await one.text());
         assert.equal(String((await one.json()).vchNo).padStart(5, '0'), first);
 
@@ -285,7 +288,7 @@ export const bankEntryCases = [
         assert.equal(await page.getByLabel('Bank Name', { exact: true }).inputValue(), '');
         await page.getByLabel('Cheque No', { exact: true }).fill('555112');
         await page.getByLabel('Amount', { exact: true }).fill('130');
-        const two = await save(page, 'Save Payment');
+        const two = await save(page, 'Save');
         assert.equal(two.status(), 201, await two.text());
         const rows = await ctx.rows(
           `SELECT "VCH_NO" v,"CHQ_NO" chq,"CHQ_PRINT_NAME" cpn,"BANK_NAME" bank,"BANK_CHARGES"::float chg,"IT_DESC" remark
@@ -347,7 +350,7 @@ export const bankEntryCases = [
         await employee.fill(EMP);
         await employee.locator('xpath=..').getByText(EMP, { exact: true }).first().waitFor();
         await employee.press('Enter');
-        const created = await save(page, 'Save Payment');
+        const created = await save(page, 'Save');
         assert.equal(created.status(), 201, await created.text());
         const vchNo = String((await created.json()).vchNo).padStart(5, '0');
 
@@ -374,13 +377,16 @@ export const bankEntryCases = [
         assert.equal(updated.status(), 200, await updated.text());
 
         // CLEAR_DATA ran: no voucher open, every box blank, the date and Employee reset, the next number with the cursor.
-        await page.getByRole('button', { name: 'Save Payment', exact: true }).waitFor();
+        await page.getByRole('button', { name: 'Save', exact: true }).waitFor();
         await voucherNoHolds(page, await nextNumber(ctx, BANK_PAYMENT_BOOK));
         await ctx.shot(page, 'after-update-boxes-cleared');
         // CLEAR_DATA's Clearing Dt is the voucher date again (CommPassAdd, TR_CASH.cs:1861-1868; U241).
         const { clearing, ...blankBoxes } = BLANK_BOXES;
         assert.deepEqual(await entryBoxes(page), { ...blankBoxes, clearing: today });
-        assert.equal(await page.getByLabel('Voucher date', { exact: true }).inputValue(), today);
+        assert.equal(
+          isoOfBox(await page.getByLabel('Voucher date', { exact: true }).inputValue()),
+          today,
+        );
         assert.equal(await employee.inputValue(), '');
         assert.equal(await page.getByRole('button', { name: /^Update #/ }).count(), 0);
 
@@ -436,7 +442,7 @@ export const bankEntryCases = [
       };
       await fillLine(1, PARTIES.local.code, '210');
       await fillLine(2, PARTIES.interState.code, '120');
-      const created = await save(page, 'Save Receipt');
+      const created = await save(page, 'Save');
       assert.equal(created.status(), 201, await created.text());
       const vchNo = String((await created.json()).vchNo).padStart(5, '0');
 
@@ -446,7 +452,7 @@ export const bankEntryCases = [
       const updated = await save(page, `Update #${vchNo}`);
       assert.equal(updated.status(), 200, await updated.text());
 
-      await page.getByRole('button', { name: 'Save Receipt', exact: true }).waitFor();
+      await page.getByRole('button', { name: 'Save', exact: true }).waitFor();
       await voucherNoHolds(page, await nextNumber(ctx, RECEIPT_BOOK));
       assert.equal(await page.getByLabel('Line 1 amount', { exact: true }).inputValue(), '');
       assert.equal(await page.getByLabel('Line 2 amount', { exact: true }).count(), 0);

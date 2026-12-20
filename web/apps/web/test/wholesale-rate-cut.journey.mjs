@@ -353,7 +353,7 @@ export async function exerciseWholesaleRateCut(page, { checkpoint, owner, tenant
   });
 
   // ---- reopen by number ----------------------------------------------------------------------
-  await page.getByRole('button', { name: 'New', exact: true }).click();
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   await value(page, 'Party name', '');
   await page.getByLabel('Voucher No', { exact: true }).fill('1');
   await page.getByRole('button', { name: 'Load', exact: true }).click();

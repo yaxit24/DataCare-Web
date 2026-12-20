@@ -30,6 +30,7 @@
     "voucherShell": {
       "covers": [
         "web/apps/web/components/VoucherChrome.tsx",
+        "web/apps/web/components/ActionBar.tsx",
         "web/apps/web/components/FormKeys.tsx",
         "web/apps/web/components/GlobalFormKeys.tsx",
         "web/apps/web/components/ShellMessage.tsx",

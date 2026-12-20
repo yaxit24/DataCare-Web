@@ -23,6 +23,7 @@ import { openingTable } from './openingList';
 import { PartyCodeBox } from './PartyCodeBox';
 import { useOpeningContra } from './useOpeningContra';
 import { useOpeningCursor } from './useOpeningCursor';
+import { ActionBar } from '../../../../components/ActionBar';
 
 /**
  * Party Opening (desktop TR_AC_OPBL). One opening per party: the amount, gold fine and silver fine, each Cr or Dr
@@ -388,32 +389,19 @@ export default function PartyOpeningPage() {
               />
             </div>
           </div>
-          <div className="toolbar" style={{ marginTop: 10 }}>
-            <button ref={saveRef} className="primary" data-save-mnemonic disabled={busy}>
-              {busy ? 'Saving…' : 'Save'}
-            </button>
-            {/* BtnPrint_Click (TR_AC_OPBL.cs:2629-2635) only checks the Print right: it prints nothing. */}
-            <button
-              type="button"
-              className="ghost"
-              onClick={() => {
-                if (!canPrint) setMsg({ kind: 'err', text: NO_PRINT_RIGHTS });
-              }}
-            >
-              Print
-            </button>
-            <button
-              type="button"
-              className="danger"
-              onClick={() => void remove()}
-              disabled={busy || !loaded?.exists}
-            >
-              Delete
-            </button>
-            <button type="button" className="ghost" onClick={() => clear()} disabled={busy}>
-              Cancel
-            </button>
-          </div>
+          {/* BtnPrint_Click (TR_AC_OPBL.cs:2629-2635) only checks the Print right: it prints nothing. */}
+          <ActionBar
+            busy={busy}
+            saving={busy}
+            saveRef={saveRef}
+            onPrint={() => {
+              if (!canPrint) setMsg({ kind: 'err', text: NO_PRINT_RIGHTS });
+            }}
+            onCancel={() => clear()}
+            onDelete={() => void remove()}
+            deleteDisabled={!loaded?.exists}
+            onExit={() => router.back()}
+          />
         </form>
 
         <section className="panel" style={{ flex: 1 }} aria-label="Opening list">

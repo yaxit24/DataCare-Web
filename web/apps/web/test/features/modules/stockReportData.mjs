@@ -494,7 +494,7 @@ export async function saveSalesReturn(page, { date, sale }) {
     page.waitForResponse(
       (r) => new URL(r.url()).pathname === '/api/sales-returns' && r.request().method() === 'POST',
     ),
-    page.getByRole('button', { name: 'Save Return', exact: true }).click(),
+    page.getByRole('button', { name: 'Save', exact: true }).click(),
   ]);
   assert.equal(response.status(), 201, await response.text());
   return { book: 'SRT', vchNo: pad5((await response.json()).vchNo) };
@@ -514,7 +514,7 @@ export async function savePurchaseReturn(page, { date, supplier = SUP.code, line
         /^\/api\/purchase-returns(\/\d+)?$/.test(new URL(r.url()).pathname) &&
         ['POST', 'PUT'].includes(r.request().method()),
     ),
-    page.getByRole('button', { name: 'Save Return', exact: true }).click(),
+    page.getByRole('button', { name: 'Save', exact: true }).click(),
   ]);
   assert.equal(response.status(), 201, await response.text());
   return { book: 'PRT', vchNo: pad5((await response.json()).vchNo) };

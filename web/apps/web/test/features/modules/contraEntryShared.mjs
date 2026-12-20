@@ -84,7 +84,7 @@ export async function fillRow(page, row, { crdr, account, amount }) {
   await page.getByLabel(`Amount row ${row}`, { exact: true }).fill(String(amount));
 }
 
-export async function save(page, label = 'Save Contra') {
+export async function save(page, label = 'Save') {
   const [response] = await Promise.all([
     page.waitForResponse(
       (r) =>
@@ -236,7 +236,7 @@ export const trySave = async (page) => {
       { timeout: 4000 },
     )
     .catch(() => null);
-  const button = page.getByRole('button', { name: 'Save Contra', exact: true });
+  const button = page.getByRole('button', { name: 'Save', exact: true });
   if (await button.isEnabled()) await button.click();
   return response;
 };
