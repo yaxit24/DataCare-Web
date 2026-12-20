@@ -44,6 +44,23 @@ export function registerWholesaleLinkRoutes(
     if (!guard(req, reply, 'view')) return;
     return run(reply, 200, () => wholesaleEntryHelps(prisma, scopeOf(req), mainUserOf(req)));
   });
+  // WP-W1: Rate Cut and Wh Quotation are TR_WH_SALE on their own books (MDI_FORM.cs:8112, :8242), so the same
+  // CLEAR_DATA; Tour Sales (TR_TOUR_SALE.cs:9926-9934) has "001" / mandatory blank and no employee-as-user.
+  // Each is under its own form's right (routePolicyWholesale.ts).
+  app.get('/rate-cut/entry-helps', auth, async (req, reply) => {
+    if (!guard(req, reply, 'view')) return;
+    return run(reply, 200, () => wholesaleEntryHelps(prisma, scopeOf(req), mainUserOf(req)));
+  });
+  app.get('/wholesale-quotations/entry-helps', auth, async (req, reply) => {
+    if (!guard(req, reply, 'view')) return;
+    return run(reply, 200, () => wholesaleEntryHelps(prisma, scopeOf(req), mainUserOf(req)));
+  });
+  app.get('/tour-sales/entry-helps', auth, async (req, reply) => {
+    if (!guard(req, reply, 'view')) return;
+    return run(reply, 200, () =>
+      wholesaleEntryHelps(prisma, scopeOf(req), mainUserOf(req), { employeeAsUser: false }),
+    );
+  });
 
   // TR_WH_SALE.cs:10287-10343: F1 on the tag column with no IsuNo lists the party's order-reserved tags.
   app.get('/wholesale-sales/help/order-tags', auth, async (req, reply) => {
