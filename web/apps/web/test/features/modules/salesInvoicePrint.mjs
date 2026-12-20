@@ -152,5 +152,74 @@ export function salesInvoicePrintCases(h) {
         };
       },
     ),
+    C(
+      'print.whatsapp-share',
+      'T16',
+      'output',
+      'X03 (D6): TR_SALE_HM.cs:11612 builds "Dear : party Bill No = n Total :amt" and WappReport (:12006-12033) sends it to MsCountryId + party mobile when the mobile is longer than 5 characters; the web opens https://wa.me/<91 + 10 digits>?text=<message> in a new tab and is disabled, with a tooltip, for a party without a mobile',
+      async (ctx) => {
+        const setMobile = (mobile) =>
+          ctx.owner.$executeRawUnsafe(
+            `UPDATE "AC_MAST" SET "AC_MOBILE"=$2 WHERE tenant_id=$1 AND "CO_CODE"='01' AND "AC_CODE"=$3`,
+            ctx.tenantId,
+            mobile,
+            PARTIES.local.code,
+          );
+        const company = (
+          await ctx.owner.$queryRawUnsafe(
+            `SELECT btrim("CO_NAME") n FROM "CO_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' LIMIT 1`,
+            ctx.tenantId,
+          )
+        )[0]?.n;
+        await setMobile('98250 12345');
+        try {
+          const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
+          await h.openSales(page);
+          await h.pickParty(page, PARTIES.local.code);
+          await h.fillLine(page, 0, LINE_A);
+          const vchNo = await saveNew(page);
+          await page.getByRole('button', { name: '▸ Recent vouchers', exact: true }).click();
+          const row = page.locator('table.grid tr', { hasText: vchNo }).first();
+          await row.waitFor();
+          const share = row.getByTestId('whatsapp-share');
+          const href = await share.getAttribute('href');
+          assert.equal(await share.getAttribute('target'), '_blank', 'opens a new tab');
+          const url = new URL(href);
+          assert.equal(url.origin + url.pathname, 'https://wa.me/919825012345', '10 digits get 91');
+          assert.deepEqual(
+            [...url.searchParams.keys()],
+            ['text'],
+            'only the message is in the link',
+          );
+          const text = url.searchParams.get('text');
+          const total = (await row.locator('td').nth(3).innerText()).trim();
+          assert.ok(text.includes(`Dear : ${PARTIES.local.name}`), text);
+          assert.ok(text.includes(`No = ${vchNo}`), text);
+          assert.ok(text.includes(`Total :${total}`), text);
+          assert.ok(text.includes((await row.locator('td').nth(1).innerText()).trim()), 'date');
+          assert.ok(company && text.includes(company), `company ${company}: ${text}`);
+          await setMobile('');
+          await Promise.all([
+            page.waitForResponse((r) => r.url().includes('/vouchers/recent')),
+            page.getByRole('button', { name: 'Refresh', exact: true }).click(),
+          ]);
+          const none = page
+            .locator('table.grid tr', { hasText: vchNo })
+            .first()
+            .locator('button[data-testid="whatsapp-share"]');
+          await none.waitFor();
+          assert.equal(await none.isDisabled(), true, 'disabled without a mobile');
+          assert.equal(await none.getAttribute('title'), 'The party has no mobile number');
+          return {
+            observation: `voucher ${vchNo}: ${href}`,
+            expected: 'https://wa.me/919825012345?text=<message>',
+            output: Buffer.from(`${href}\n${text}\n`),
+          };
+        } finally {
+          await setMobile('');
+        }
+      },
+    ),
   ];
 }
