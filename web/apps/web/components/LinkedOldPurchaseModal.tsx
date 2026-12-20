@@ -13,6 +13,7 @@ import { dotNetRoundDouble } from '@datacare/core';
 import { get } from '../lib/api';
 import { carryPurchaseHeader } from '../lib/purchaseCarry';
 import { useGridKeyboard } from './GridKeyboard';
+import { TaxCodeField, useTaxCodes } from './PurchaseVoucherHelps';
 import { stoneRowFromApi, subDetailInputs } from './SubDetailGrid';
 import {
   blankPurchaseLine,
@@ -40,6 +41,8 @@ const WORD: Record<Metal, string> = { G: 'Gold', S: 'Silver' };
 
 interface Draft {
   lines: PurchaseLine[];
+  /** B113: the tax row by its TAX_MAST code (TR_PURC.cs:15211), which fills the rate; '' = no tax row. */
+  taxCode: string;
   taxRatePct: string;
   discountAmount: string;
   roundOff: string;
@@ -48,6 +51,8 @@ interface Draft {
   amount: number;
   netWt: number;
   stored?: string; // "043/00001"
+  /** The stored purchase's VCH_NO: a sale with several linked purchases sends each with it. */
+  vchNo?: string;
   /** Entered or changed since it was loaded or saved: only then does the sale save send it (absent = keep). */
   dirty: boolean;
 }
@@ -77,10 +82,13 @@ const stonesOf = (line: PurchaseLine | undefined) => {
  * kasar, TCS, TDS and hallmark are the modal's keys too and left empty, so the bill the modal previews is what the
  * server stores (BILL_OS = TOT_AMT; a 00050 purchase is paid in cash by the server itself, TR_PURC.cs:15087-15090).
  */
-function purchaseBody(d: Draft, interState: boolean) {
+function purchaseBody(d: Draft, interState: boolean, withNumber = false) {
   const rof = n(d.roundOff);
   return carryPurchaseHeader(d.view, {
+    ...(withNumber && d.vchNo ? { vchNo: d.vchNo } : {}),
     taxRatePct: n(d.taxRatePct),
+    // B113: the code, so two tax masters at one rate are told apart (taxPolicy.ts resolves a blank code by rate).
+    taxCode: d.taxCode || undefined,
     interState,
     discountAmount: d.discountAmount ? n(d.discountAmount) : undefined,
     discountPct: undefined,
@@ -94,9 +102,12 @@ function purchaseBody(d: Draft, interState: boolean) {
   });
 }
 /** What Done compares to decide whether the operator changed the purchase. */
-const signature = (d: Pick<Draft, 'lines' | 'taxRatePct' | 'discountAmount' | 'roundOff'>) =>
+const signature = (
+  d: Pick<Draft, 'lines' | 'taxCode' | 'taxRatePct' | 'discountAmount' | 'roundOff'>,
+) =>
   JSON.stringify([
     purchaseLinesBody(d.lines, (i) => stonesOf(d.lines[i])),
+    d.taxCode,
     n(d.taxRatePct),
     n(d.discountAmount),
     n(d.roundOff),
@@ -106,6 +117,7 @@ function draftFromView(p: Record<string, any>, amount: number, netWt: number): D
   const lines = (p.lines ?? []).map(purchaseLineFromView) as PurchaseLine[];
   return {
     lines: lines.length ? lines : [blankPurchaseLine()],
+    taxCode: String(p.taxCode ?? '').trim(),
     taxRatePct: str(p.taxRatePct) || '0',
     discountAmount: str(p.discountAmount),
     roundOff: str(p.roundOffAmount),
@@ -148,11 +160,13 @@ export function useLinkedOldPurchase(
   sale: SaleContext,
   afterDone: RefObject<HTMLInputElement | null>,
 ) {
-  const [drafts, setDrafts] = useState<Partial<Record<Metal, Draft>>>({});
+  // Several purchases per metal: the desktop opens a new TR_PURC on 043 / 044 each time the Old Gold / Silver amount
+  // changes (TR_SALE.cs:18995-19032), in the order taken; the row's amount is the last one's (TR_PURC.cs:13283-13312).
+  const [drafts, setDrafts] = useState<Partial<Record<Metal, Draft[]>>>({});
   const [locked, setLocked] = useState<Summary[] | null>(null);
   // The stored state the request is compared with: which metals are linked, on which party and date.
   const [base, setBase] = useState<{ metals: Metal[]; party: string; date: string } | null>(null);
-  const [open, setOpen] = useState<Metal | null>(null);
+  const [open, setOpen] = useState<{ metal: Metal; index: number } | null>(null);
   const rowsRef = useRef<HTMLDivElement>(null);
   const silverRef = useRef<HTMLButtonElement>(null);
   const goldRef = useRef<HTMLButtonElement>(null);
@@ -161,12 +175,13 @@ export function useLinkedOldPurchase(
     ['G', 'S'] as const
   ).map((metal) => {
     const lockedRows = (locked ?? []).filter((s) => s.metal === metal);
-    const d = drafts[metal];
-    const amount = locked ? lockedRows.reduce((s, x) => s + x.amount, 0) : (d?.amount ?? 0);
-    const netWt = locked ? lockedRows.reduce((s, x) => s + x.netWt, 0) : (d?.netWt ?? 0);
+    const list = drafts[metal] ?? [];
+    const last = locked ? lockedRows[lockedRows.length - 1] : list[list.length - 1];
+    const amount = last?.amount ?? 0;
+    const netWt = last?.netWt ?? 0;
     const label = locked
       ? lockedRows.map((x) => `${x.coBook}/${x.vchNo}`).join(', ')
-      : (d?.stored ?? (d ? 'not saved yet' : ''));
+      : list.map((d) => d.stored ?? 'not saved yet').join(', ');
     return { metal, amount: r2(amount), netWt: r3(netWt), label };
   });
   const amount = sale.enabled ? r2(rows.reduce((s, r) => s + r.amount, 0)) : 0;
@@ -200,13 +215,17 @@ export function useLinkedOldPurchase(
       );
       return;
     }
-    const next: Partial<Record<Metal, Draft>> = {};
+    const next: Partial<Record<Metal, Draft[]>> = {};
     for (const x of found) {
       const metal: Metal = x.metal === 'S' ? 'S' : 'G';
-      next[metal] = {
-        ...draftFromView(x.purchase, Number(x.amount ?? 0), Number(x.netWt ?? 0)),
-        stored: `${x.coBook}/${x.vchNo}`,
-      };
+      next[metal] = [
+        ...(next[metal] ?? []),
+        {
+          ...draftFromView(x.purchase, Number(x.amount ?? 0), Number(x.netWt ?? 0)),
+          stored: `${x.coBook}/${x.vchNo}`,
+          vchNo: String(x.vchNo ?? ''),
+        },
+      ];
     }
     setDrafts(next);
   };
@@ -220,17 +239,30 @@ export function useLinkedOldPurchase(
   const body = () => {
     if (!sale.enabled || locked) return undefined;
     const stored = base?.metals ?? [];
+    const storedCount = (m: Metal) => stored.filter((x) => x === m).length;
+    const has = (m: Metal) => (drafts[m]?.length ?? 0) > 0;
     const changed =
-      stored.some((m) => !drafts[m]) ||
-      (['G', 'S'] as const).some((m) => drafts[m]?.dirty) ||
+      (['G', 'S'] as const).some(
+        (m) =>
+          storedCount(m) !== (drafts[m] ?? []).filter((d) => d.vchNo).length ||
+          (drafts[m] ?? []).some((d) => d.dirty),
+      ) ||
       (!!base &&
-        !!(drafts.G || drafts.S) &&
+        (has('G') || has('S')) &&
         (base.party !== sale.acCode || base.date !== sale.vchDate));
     if (!changed) return undefined;
     const { interState } = purchaseParty(sale);
+    // One purchase goes as one object (it edits the book's single stored purchase); several as a list, each stored one
+    // with its number (linkedOldPurchaseSale.ts).
+    const of = (m: Metal) => {
+      const list = drafts[m] ?? [];
+      return list.length === 1 && storedCount(m) <= 1
+        ? purchaseBody(list[0]!, interState)
+        : list.map((d) => purchaseBody(d, interState, true));
+    };
     return {
-      ...(drafts.G ? { gold: purchaseBody(drafts.G, interState) } : {}),
-      ...(drafts.S ? { silver: purchaseBody(drafts.S, interState) } : {}),
+      ...(has('G') ? { gold: of('G') } : {}),
+      ...(has('S') ? { silver: of('S') } : {}),
     };
   };
 
@@ -240,17 +272,23 @@ export function useLinkedOldPurchase(
     const found = Array.isArray(response.linkedOldPurchases) ? response.linkedOldPurchases : [];
     setBase({ metals: found.map(metalOf), party: sale.acCode, date: sale.vchDate });
     setDrafts((all) => {
-      const next: Partial<Record<Metal, Draft>> = {};
+      const next: Partial<Record<Metal, Draft[]>> = {};
       for (const x of found) {
-        const d = all[metalOf(x)];
+        const metal = metalOf(x);
+        const list = next[metal] ?? [];
+        const d = all[metal]?.[list.length];
         if (!d) continue;
-        next[metalOf(x)] = {
-          ...d,
-          amount: Number(x.amount ?? 0),
-          netWt: Number(x.netWt ?? 0),
-          stored: `${String(x.coBook ?? '')}/${String(x.vchNo ?? '')}`,
-          dirty: false,
-        };
+        next[metal] = [
+          ...list,
+          {
+            ...d,
+            amount: Number(x.amount ?? 0),
+            netWt: Number(x.netWt ?? 0),
+            stored: `${String(x.coBook ?? '')}/${String(x.vchNo ?? '')}`,
+            vchNo: String(x.vchNo ?? ''),
+            dirty: false,
+          },
+        ];
       }
       return next;
     });
@@ -295,6 +333,14 @@ export function useLinkedOldPurchase(
     focusAfter.current = () => (metal === 'G' ? goldRef : silverRef).current;
     setOpen(null);
   };
+  const removeAt = (metal: Metal, index: number) =>
+    setDrafts((all) => {
+      const list = (all[metal] ?? []).filter((_, i) => i !== index);
+      const { [metal]: _gone, ...rest } = all;
+      return list.length ? { ...rest, [metal]: list } : rest;
+    });
+  const openLatest = (metal: Metal) =>
+    setOpen({ metal, index: Math.max(0, (drafts[metal]?.length ?? 0) - 1) });
 
   const node = sale.enabled ? (
     <div className="row" style={{ marginTop: 10 }} data-testid="sales-linked-old" ref={rowsRef}>
@@ -312,7 +358,7 @@ export function useLinkedOldPurchase(
                   ? 'You may not view Purchase: the linked purchase is shown and kept as stored'
                   : undefined
               }
-              onClick={() => setOpen(row.metal)}
+              onClick={() => openLatest(row.metal)}
             >
               Old {WORD[row.metal]} purchase…
             </button>
@@ -320,14 +366,36 @@ export function useLinkedOldPurchase(
             <span className="muted" data-testid={`sales-old-${KEY[row.metal]}-wt`}>
               {row.netWt.toFixed(3)} g{row.label ? ` · ${row.label}` : ''}
             </span>
-            {!locked && drafts[row.metal] && (
+            {!locked &&
+              (drafts[row.metal] ?? []).map((d, index, list) => (
+                <span key={index} className="toolbar">
+                  {list.length > 1 && (
+                    <button
+                      type="button"
+                      className="ghost"
+                      onClick={() => setOpen({ metal: row.metal, index })}
+                    >
+                      {d.stored ?? 'new'} {money(d.amount)}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="danger"
+                    aria-label={`Remove Old ${WORD[row.metal]} purchase${list.length > 1 ? ` ${index + 1}` : ''}`}
+                    onClick={() => removeAt(row.metal, index)}
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+            {/* TR_SALE.cs:18995-19032: a changed Old Gold amount opens a NEW purchase on 043 beside the stored one. */}
+            {!locked && (drafts[row.metal]?.length ?? 0) > 0 && (
               <button
                 type="button"
-                className="danger"
-                aria-label={`Remove Old ${WORD[row.metal]} purchase`}
-                onClick={() => setDrafts(({ [row.metal]: _gone, ...rest }) => rest)}
+                className="ghost"
+                onClick={() => setOpen({ metal: row.metal, index: drafts[row.metal]?.length ?? 0 })}
               >
-                ×
+                + Another Old {WORD[row.metal]} purchase
               </button>
             )}
           </div>
@@ -335,19 +403,24 @@ export function useLinkedOldPurchase(
       ))}
       {open && (
         <LinkedOldPurchaseModal
-          metal={open}
-          draft={drafts[open]}
+          key={`${open.metal}-${open.index}`}
+          metal={open.metal}
+          draft={drafts[open.metal]?.[open.index]}
           sale={sale}
-          onCancel={() => close(open)}
+          onCancel={() => close(open.metal)}
           onRemove={() => {
-            setDrafts(({ [open]: _gone, ...rest }) => rest);
-            close(open);
+            removeAt(open.metal, open.index);
+            close(open.metal);
           }}
           onDone={(d) => {
-            const before = drafts[open];
+            const before = drafts[open.metal]?.[open.index];
             const dirty = !before || before.dirty || signature(before) !== signature(d);
-            setDrafts((all) => ({ ...all, [open]: { ...d, dirty } }));
-            focusAfter.current = () => (open === 'G' ? silverRef.current : afterDone.current);
+            setDrafts((all) => {
+              const list = [...(all[open.metal] ?? [])];
+              list[open.index] = { ...d, vchNo: before?.vchNo, dirty };
+              return { ...all, [open.metal]: list };
+            });
+            focusAfter.current = () => (open.metal === 'G' ? silverRef.current : afterDone.current);
             setOpen(null);
           }}
         />
@@ -381,6 +454,9 @@ function LinkedOldPurchaseModal({
     () => draft?.lines ?? [blankPurchaseLine(metal)],
   );
   const [taxRatePct, setTaxRatePct] = useState(draft?.taxRatePct ?? '0');
+  // B113: the tax row is picked by code as on the Purchase screen; the URD book proposes none (TR_PURC.cs:12043).
+  const [taxCode, setTaxCode] = useState(draft?.taxCode ?? '');
+  const taxCodes = useTaxCodes('/purchases');
   const { acCode: party, interState } = purchaseParty(sale);
   const [discountAmount, setDiscountAmount] = useState(draft?.discountAmount ?? '');
   const [roundOff, setRoundOff] = useState(draft?.roundOff ?? '');
@@ -484,6 +560,7 @@ function LinkedOldPurchaseModal({
     }
     onDone({
       lines,
+      taxCode,
       taxRatePct,
       discountAmount,
       roundOff,
@@ -538,10 +615,15 @@ function LinkedOldPurchaseModal({
             )}
             {ro('Date', sale.vchDate)}
             {ro('Sale Bill', `${sale.coBook}/${sale.vchNo || 'new'}`)}
-            <div className="field">
-              <label>Tax %</label>
-              <input value={taxRatePct} onChange={(e) => setTaxRatePct(e.target.value)} />
-            </div>
+            <TaxCodeField
+              rows={taxCodes}
+              code={taxCode}
+              onChange={(code, pct) => {
+                setTaxCode(code);
+                if (pct != null) setTaxRatePct(pct);
+              }}
+            />
+            {ro('Tax %', taxRatePct)}
             <div className="field">
               <label>Discount ₹</label>
               <input value={discountAmount} onChange={(e) => setDiscountAmount(e.target.value)} />
