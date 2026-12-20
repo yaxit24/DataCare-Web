@@ -131,9 +131,10 @@ const migrationInsert = (() => {
     const y = new Date().getMonth() >= 3 ? new Date().getFullYear() : new Date().getFullYear() - 1;
     const scope = { tenantId: PURC, coCode: '01', lcCode: '01', coYear: `${y}-${y + 1}` };
     const voucherScope = { ...scope, coBook: 'PUR' };
-    const input = (hmAmount: number) =>
+    const input = (hmAmount: number, rateUnfix = false) =>
       ({
         scope: voucherScope,
+        rateUnfix,
         acCode: 'SUP',
         vchDate: `${y}-06-10`,
         taxRatePct: 3,
@@ -260,6 +261,105 @@ const migrationInsert = (() => {
       const after = await check();
       expect(after.status).not.toBe('match');
       expect(String(after.reason)).toContain('hallmark');
+    });
+
+    /**
+     * G116: Purc_Ledr posts the hallmark charge only on a rate-fixed purchase: leg 16 `'00096',A.AC_CODE,0,HM_AMT` and
+     * leg 17 `D.TAX_AC,A.AC_CODE,0,HM_TAX_AMT` both carry `AND A.RATE_UNFIX <> 'Y'` (Ac_Ledr.cs:440, :442; a NULL is
+     * first set to 'N', :376). On RATE_UNFIX 'Y' the GST on the charge is still debited to the same tax account by leg
+     * 07 (`A.HM_TAX_AMT <> 0 AND A.RATE_UNFIX = 'Y'`, :406) and the supplier is credited only that tax (:391); the
+     * charge itself is not posted to 00096 or to the supplier. Hand-worked: one line of 1,000 at 3% GST (30), HM_AMT
+     * 100, HM_TAX_AMT 100 x 3% = 3.
+     */
+    const unfixedLegs = [
+      { ac: 'GST', ld: 'SUP', dr: 3, cr: 0 },
+      { ac: 'SUP', ld: 'GST', dr: 0, cr: 3 },
+    ];
+    const noHallmarkCharge = (rows: any[]) =>
+      rows.every((r) => !['HMEXP', 'HMCHRG'].includes(r.ac) && !['HMEXP', 'HMCHRG'].includes(r.ld));
+
+    it('RATE_UNFIX Y create: no HMEXP leg; Dr GST 3 and Cr supplier 3 for the hallmark tax only', async () => {
+      const saved = await createPurchase(runtime, input(100, true), lines);
+      const vchNo = String(saved.vchNo).padStart(5, '0');
+      const header = await query(
+        PURC,
+        `SELECT "RATE_UNFIX","HM_AMT"::float hm,"HM_TAX_AMT"::float hmtax FROM "PR_DATA" WHERE tenant_id=$1 AND "VCH_NO"=$2`,
+        vchNo,
+      );
+      expect(header).toEqual([{ RATE_UNFIX: 'Y', hm: 100, hmtax: 3 }]);
+      const rows = await ledger(vchNo);
+      expect(noHallmarkCharge(rows)).toBe(true);
+      expect(
+        rows.filter((r) => (r.ac === 'GST' && r.dr === 3) || (r.ac === 'SUP' && r.ld === 'GST')),
+      ).toEqual(unfixedLegs);
+      // The bill's own legs are unchanged by the hallmark: supplier Cr 1,030, purchase Dr 1,000, GST Dr 30.
+      expect(rows).toContainEqual({ ac: 'GST', ld: 'SUP', dr: 30, cr: 0 });
+      expect(balanced(rows)).toBe(true);
+    });
+
+    it('RATE_UNFIX Y reopen + edit keeps the flag and no HMEXP leg; N -> Y drops it, Y -> N restores it; delete clears', async () => {
+      const saved = await createPurchase(runtime, input(100), lines);
+      const vchNo = String(saved.vchNo).padStart(5, '0');
+      const version = async () => String((await getPurchase(runtime, voucherScope, vchNo)).version);
+      expect(hallmarkLegs(await ledger(vchNo))).toEqual([
+        { ac: 'HMEXP', ld: 'SUP', dr: 100, cr: 0 },
+        { ac: 'SUP', ld: 'HMEXP', dr: 0, cr: 103 },
+      ]);
+
+      // N -> Y: HM_AMT 200, HM_TAX_AMT 6; the charge leaves the ledger, the tax stays.
+      await editPurchase(runtime, input(200, true), lines, vchNo, await version());
+      let rows = await ledger(vchNo);
+      expect(noHallmarkCharge(rows)).toBe(true);
+      expect(rows).toContainEqual({ ac: 'GST', ld: 'SUP', dr: 6, cr: 0 });
+      expect(rows).toContainEqual({ ac: 'SUP', ld: 'GST', dr: 0, cr: 6 });
+      expect(balanced(rows)).toBe(true);
+
+      // The reopened voucher carries the flag (TR_PURC_HM.cs:7352-7359), so saving it again posts the same.
+      const view = (await getPurchase(runtime, voucherScope, vchNo)) as any;
+      expect(view.rateUnfix ?? view.header?.rateUnfix).toBe(true);
+      await editPurchase(runtime, input(200, true), lines, vchNo, await version());
+      expect(await ledger(vchNo)).toEqual(rows);
+
+      // Y -> N: HM_AMT 200 back on HMEXP, supplier Cr 206.
+      await editPurchase(runtime, input(200), lines, vchNo, await version());
+      rows = await ledger(vchNo);
+      expect(hallmarkLegs(rows)).toEqual([
+        { ac: 'HMEXP', ld: 'SUP', dr: 200, cr: 0 },
+        { ac: 'SUP', ld: 'HMEXP', dr: 0, cr: 206 },
+      ]);
+      expect(rows).not.toContainEqual({ ac: 'SUP', ld: 'GST', dr: 0, cr: 6 });
+
+      await editPurchase(runtime, input(200, true), lines, vchNo, await version());
+      await deletePurchase(runtime, {
+        scope: voucherScope,
+        vchNo,
+        expectedVersion: await version(),
+      });
+      expect(await ledger(vchNo)).toEqual([]);
+    });
+
+    it('RATE_UNFIX Y account check: matches without an HMEXP leg; a stray HMEXP charge leg is not accepted', async () => {
+      const saved = await createPurchase(runtime, input(100, true), lines);
+      const vchNo = String(saved.vchNo).padStart(5, '0');
+      const check = async () =>
+        (await accountCheck(runtime, 'purchase', scope, { limit: 100 })).vouchers[0] ??
+        (await accountCheck(runtime, 'purchase', scope, { status: 'match' })).vouchers[0]!;
+      expect((await check()).status).toBe('match');
+      // The legs the web wrote before this fix: Dr HMEXP 100 against the supplier and the supplier's Cr of 100 more.
+      await exec(
+        PURC,
+        `INSERT INTO "AC_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","VCH_DATE","LEDR_KEY","AC_CODE","LD_CODE","DR_AMT","CR_AMT")
+         SELECT tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","VCH_DATE","LEDR_KEY"||'X','HMEXP','SUP',100,0 FROM "AC_DATA"
+          WHERE tenant_id=$1 AND "VCH_NO"=$2 AND "AC_CODE"='SUP' AND "LD_CODE"='GST'`,
+        vchNo,
+      );
+      expect((await check()).status).not.toBe('match');
+    });
+
+    it('RATE_UNFIX N account check still rebuilds the HMEXP legs (Ac_Ledr.cs:440)', async () => {
+      await createPurchase(runtime, input(100, false), lines);
+      const res = await accountCheck(runtime, 'purchase', scope, { status: 'match' });
+      expect(res.vouchers).toHaveLength(1);
     });
   });
 });

@@ -8,7 +8,11 @@ import { resolveTaxPolicyTx } from '../shared/taxPolicy.js';
 import { purchaseRojmelOptionsTx } from '../shared/purchaseRojmel.js';
 import { hasWebRoundOffLegTx } from '../shared/legacyRoundOff.js';
 import { materializeVoucherRowsTx } from '../posting/posting.js';
-import { PURCHASE_HALLMARK_EXPENSE_AC, purchasePostInput } from './purchasePosting.js';
+import {
+  PURCHASE_HALLMARK_EXPENSE_AC,
+  purchaseHallmarkChargePosts,
+  purchasePostInput,
+} from './purchasePosting.js';
 
 type Row = Record<string, any>;
 const text = (v: unknown) => String(v ?? '').trim();
@@ -353,7 +357,8 @@ export async function derivePurchasePostingsTx(
   };
   let posting = purchasePostInput(h, details, settings);
   let expected = await materializeVoucherRowsTx(tx, scope.tenantId, posting);
-  if (num(h.HM_AMT) > 0) {
+  // A rate-unfixed purchase has no hallmark-charge leg to take the account from (Ac_Ledr.cs:440).
+  if (purchaseHallmarkChargePosts(h)) {
     const hmDebit = expected
       .get('AC_DATA')
       ?.find((r) => text(r.AC_CODE) === PURCHASE_HALLMARK_EXPENSE_AC);
