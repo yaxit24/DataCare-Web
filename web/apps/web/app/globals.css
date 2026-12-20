@@ -811,3 +811,13 @@ button.danger {
   padding: 0 6px 3px;
   margin: 0;
 }
+/* A caption that wraps its own box (<label>Party Code <input/></label>) lays the box beside the caption. */
+.desk-form .field > label:has(input, select) {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.desk-form .desk-items.tall {
+  height: max(235px, calc(100vh - 533px));
+  max-height: max(235px, calc(100vh - 533px));
+}
