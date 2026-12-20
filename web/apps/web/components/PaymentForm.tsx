@@ -1,7 +1,7 @@
 'use client';
 import { cashGridTotals, toIsoDate } from '@datacare/core';
 import { useRouter } from 'next/navigation';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { postCommand, put, get, del, ApiError } from '../lib/api';
 import { useIdempotencyKey } from '../lib/idempotencyKey';
 import { financeMainBooks, initialFinanceMode } from '../lib/financeBooks';
@@ -26,6 +26,7 @@ import { useCashBankPrint } from '../lib/cashBankPrint';
 import { useCashBankDelete } from '../lib/cashBankDelete';
 import { useCashBankEntryState } from '../lib/cashBankEntryState';
 import { useNextVoucherNo } from '../lib/cashBankNextNumber';
+import { useVoucherNoBox } from '../lib/voucherNoBox';
 import { focusLabel } from '../lib/gridFocus';
 import { plainEnter } from '../lib/contraKeys';
 import {
@@ -150,25 +151,27 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
     setVchDate(next);
   }
   // The number the next save takes: the desktop shows it in the Voucher No box (CLEAR_DATA, B38).
-  const [nextNo, setNextNo] = useNextVoucherNo('CASH_DATA', coBook, loadedVch, res?.vchNo);
+  const [nextNo, setNextNo, rereadNextNo] = useNextVoucherNo(
+    'CASH_DATA',
+    coBook,
+    loadedVch,
+    res?.vchNo,
+  );
   // U202, U204: what CLEAR_DATA fills on open and after every save, Delete and New (TR_CASH.cs:2605-2738): Time and balance.
   const entry = useCashBankEntryState(ep, coBook, !!loadedVch);
   const saveRef = useRef<HTMLButtonElement>(null);
-  const [voucherLookup, setVoucherLookup] = useState('');
   // What the voucher read carried for Delete, which checks them before it asks (TR_CASH.cs:3207-3215, U122): the company
   // Lock Date, and the voucher's own USER_DELETE = 'Y' (DISPLAY_DATA's UsDelete, :2765) that stands in for the right.
   const [lockDate, setLockDate] = useState('');
   const [userDelete, setUserDelete] = useState(false);
   const deletion = useCashBankDelete(kind, ep, coBook);
   const voucherNoRef = useRef<HTMLInputElement>(null);
+  // Voucher No: the screen's numbers (the next one, a loaded voucher) and the operator's; a late next-number answer never
+  // replaces a typed number or an open voucher's (lib/voucherNoBox).
+  const numberBox = useVoucherNoBox(voucherNoRef);
+  const voucherLookup = numberBox.value;
   // Bumped when the cursor goes back to Voucher No, once the box has its new value (TR_CASH.cs:2738, U116).
   const [focusTick, setFocusTick] = useState(0);
-  // Whether Voucher No holds a number the screen wrote (the next number, a loaded voucher) and not one that was typed.
-  const numberWritten = useRef(false);
-  function writeNumber(value: string) {
-    numberWritten.current = true;
-    setVoucherLookup(value);
-  }
   // The boxes of the one party as typed: Save sends them, and Esc asks whether anything is entered.
   const single: SingleEntry = {
     partyAc,
@@ -191,14 +194,12 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
   );
 
   // CLEAR_DATA writes the next number into Voucher No and puts the cursor there (TR_CASH.cs:2674-2683, :2738). The
-  // number stays selected, as when the cursor arrives in a box, so the operator can type over it.
+  // number stays selected, as when the cursor arrives in a box, so the operator can type over it. The answer is offered:
+  // a number typed or a voucher opened while it was on its way stays.
+  const { offer } = numberBox;
   useEffect(() => {
-    if (!loadedVch && nextNo) writeNumber(nextNo);
-  }, [nextNo, loadedVch]);
-  useLayoutEffect(() => {
-    const box = voucherNoRef.current;
-    if (numberWritten.current && box && document.activeElement === box) box.select();
-  }, [voucherLookup]);
+    if (!loadedVch && nextNo) offer(nextNo);
+  }, [nextNo, loadedVch, offer]);
   useEffect(() => {
     if (!focusTick) return;
     voucherNoRef.current?.focus();
@@ -240,7 +241,8 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
 
   function resetForm() {
     clearScreen();
-    writeNumber(nextNo);
+    numberBox.write(nextNo);
+    rereadNextNo(); // CLEAR_DATA takes MAX(VCH_NO) + 1 afresh
     setRes(null);
     setErr('');
     print.clearPrint();
@@ -282,7 +284,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
       setVchDate(toIsoDate(d.vchDate ?? todayLocal()));
       // DISPLAY_DATA shows the clock the voucher was saved with (TR_CASH.cs:2763).
       entry.show(String(d.vchTime ?? ''));
-      writeNumber(vchNo);
+      numberBox.show(vchNo);
       return true;
     } catch (e) {
       setErr(e instanceof ApiError ? e.body?.error || e.message : 'failed to load');
@@ -339,7 +341,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
     const next = numberAfterSave({ vchNo, edited: !!loadedVch }, nextNo);
     clearScreen();
     setNextNo(next);
-    writeNumber(next);
+    numberBox.write(next);
     setFocusTick((tick) => tick + 1);
   }
 
@@ -496,10 +498,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
               aria-label="Voucher No"
               ref={voucherNoRef}
               value={voucherLookup}
-              onChange={(e) => {
-                numberWritten.current = false;
-                setVoucherLookup(e.target.value);
-              }}
+              onChange={(e) => numberBox.type(e.target.value)}
               onKeyDown={numberKeys.onKeyDown}
               placeholder={nextNo || '00001'}
               style={{ width: 90 }}

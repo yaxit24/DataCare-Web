@@ -136,13 +136,18 @@ describe('Fine Jv Entry page (TR_CONTRA in FINE JV mode)', () => {
   });
 
   it('clears to the next number after every save, an edit included, Delete and New (CLEAR_DATA, TR_CONTRA.cs:2349-2418, :2396-2404, :2417; U242)', () => {
-    expect(page).toContain("useNextVoucherNo('CONTRA_DATA', coBook, loadedVch, result?.vchNo)");
+    expect(page).toContain(
+      "useNextVoucherNo(\n    'CONTRA_DATA',\n    coBook,\n    loadedVch,\n    result?.vchNo,\n  )",
+    );
     expect(page).toContain('numberAfterSave({ vchNo: saved.vchNo, edited: !!loadedVch }, nextNo)');
     expect(page).toContain('clearEntry();');
     expect(page).toContain('setVchDate(todayLocal())');
-    expect(page).toContain('if (!loadedVch && nextNo) writeNumber(nextNo)');
+    expect(page).toContain('if (!loadedVch && nextNo) offer(nextNo)');
+    // A late answer never replaces a typed number or an opened voucher's (lib/voucherNoBox, voucherNoBox.test.ts).
+    expect(page).toContain('onChange={(e) => numberBox.type(e.target.value)}');
     expect(page).toContain('setFocusTick((tick) => tick + 1)');
-    expect(page).toContain('numberWritten.current = true;');
+    expect(page).toContain('useVoucherNoBox(vchNoRef)');
+    expect(page).toContain('numberBox.write(next);');
     expect(page).toContain('Number(vchNo) === Number(nextNo) ? true : loadFineJv(vchNo)');
   });
 

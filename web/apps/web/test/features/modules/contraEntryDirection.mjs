@@ -13,6 +13,7 @@ import {
   balance,
   loadFromList,
 } from './contraEntryShared.mjs';
+import { fillVoucherNo } from './voucherBox.mjs';
 
 export const directionCases = [
   C(
@@ -53,7 +54,7 @@ export const directionCases = [
       await frame.waitFor();
       assert.ok((await frame.getAttribute('srcdoc')).includes('410.25'));
       await openContra(page);
-      await page.getByLabel('Voucher No', { exact: true }).fill(vchNo);
+      await fillVoucherNo(page, vchNo);
       await page.getByLabel('Voucher No', { exact: true }).press('Enter');
       await page.getByRole('button', { name: `Update #${vchNo}`, exact: true }).waitFor();
       assert.equal(await page.getByLabel('Amount row 1', { exact: true }).inputValue(), '410.25');
