@@ -131,6 +131,7 @@ export function rateCutRojmelRows(a: RojmelRowsArgs): any[] {
     kasarFineCr: a.ksrFineCr,
     purchaseChequeAmount: n(f.prChqAmt),
     purchaseKasarAmount: n(f.prKasarAmt),
+    masterName: a.masterName,
   });
 }
 

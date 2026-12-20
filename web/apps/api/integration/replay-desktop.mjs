@@ -219,14 +219,17 @@ async function main() {
     const tags = new Map();
     for (const r of barCols.length ? await desktop.allRows('BAR_DETL', barCols) : [])
       tags.set(`${String(r.TAG_NO).trim()}|${Number(r.VCH_SRNO ?? 0)}`, r);
-    const purchaseSettings = await desktop.allRows('CO_SET', ['CO_CODE', 'PR_AMT_TYPE']);
+    const purchaseSettings = await desktop.allRows('CO_SET', [
+      'CO_CODE',
+      'PR_AMT_TYPE',
+      'RATE_PAR',
+    ]);
+    const companySet = purchaseSettings.find((r) => String(r.CO_CODE).trim() === scope.coCode);
     const ctx = {
       linkedPurchases: (sale) => linkedOf(sale),
-      purchaseAmountType:
-        String(
-          purchaseSettings.find((r) => String(r.CO_CODE).trim() === scope.coCode)?.PR_AMT_TYPE ??
-            'F',
-        ).trim() || 'F',
+      purchaseAmountType: String(companySet?.PR_AMT_TYPE ?? 'F').trim() || 'F',
+      // B241: MsRatePar (MS_OPNCOMP.cs:672) for the BILL_TOTAL money-from-fine formula (lib.mjs typedSettlementOf).
+      ratePar: String(companySet?.RATE_PAR ?? 'G').trim() || 'G',
       tag: (tagNo, vchSrno) =>
         tags.get(`${tagNo}|${Number(vchSrno ?? 0)}`) ??
         [...tags.values()].find((r) => String(r.TAG_NO).trim() === tagNo),

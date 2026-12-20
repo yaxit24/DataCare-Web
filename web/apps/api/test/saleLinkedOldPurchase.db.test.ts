@@ -291,6 +291,41 @@ d('Sale with a linked old-gold purchase (owner decision 2B, PR2)', () => {
     expect(await partyNet('OGCUST')).toBeCloseTo(h.os, 2);
   });
 
+  it('B240: on a 043 with no posting configuration the linked purchase saves its voucher rows and posts nothing (Ac_Ledr.cs:377-477)', async () => {
+    // The shape MS_BOOK.cs:2627-2688 saves for a book with no transaction name and an empty account grid: a blank
+    // BOOK_DATA.MAIN_BOOK and one BOOK_DETL row SR_NO 0 with a blank AC_CODE and MAIN_BOOK.
+    await rows(`UPDATE "BOOK_DATA" SET "MAIN_BOOK"='' WHERE tenant_id=$T AND "CO_BOOK"='043'`);
+    await rows(`DELETE FROM "BOOK_DETL" WHERE tenant_id=$T AND "CO_BOOK"='043' AND "SR_NO"<>1`);
+    await rows(
+      `UPDATE "BOOK_DETL" SET "SR_NO"=0,"AC_CODE"='',"AC_NAME"='',"MAIN_BOOK"='' WHERE tenant_id=$T AND "CO_BOOK"='043'`,
+    );
+    const saved = await create(sale({ cashAmt: 10000 }), { gold: goldPurchase() as any });
+    const [pr] = await purchases('043');
+    // TR_PURC saves the voucher itself: 5 g net at the typed 20,000, no tax, nothing paid (TR_PURC.cs:13283-13312).
+    expect(pr).toMatchObject({
+      SL_BILL_NO: fmt(saved.vchNo),
+      SL_BILL_DBCD: 'SL',
+      tot: 20000,
+      os: 20000,
+    });
+    expect(await count('PR_DETL', '043')).toBe(1);
+    // Every Purc_Ledr / Purc_Rojmel / Purc_GST / Purc_Stk / PrKr_Lot select needs the stored family: none fires.
+    for (const table of [
+      'AC_DATA',
+      'ROJ_MEL_DATA',
+      'TAX_DATA',
+      'MAIN_STOCK',
+      'LOT_DETL',
+      'DM_DATA',
+    ])
+      expect(await count(table, '043'), table).toBe(0);
+    // The sale still takes the purchase as its old gold (TR_SALE.cs:15064-15065).
+    const h = await header(saved.vchNo);
+    expect(h.gl_amt).toBe(20000);
+    expect(h.gl).toBe(5);
+    expect(h.os).toBeCloseTo(h.tot - 10000 - 20000, 2);
+  });
+
   it('writes gold and silver purchases in their own URD books', async () => {
     const saved = await create(sale({ cashAmt: 5000 }), {
       gold: goldPurchase() as any,
