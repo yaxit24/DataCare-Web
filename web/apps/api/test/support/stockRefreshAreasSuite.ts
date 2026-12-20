@@ -433,7 +433,7 @@ export function stockRefreshAreasSuite(T: string): void {
       });
 
       it('Item Opening: lines of data type A and B, dated the day before the year opens (NextDm Ac_Stock.cs:15, :17)', async () => {
-        // WP-A1 (B147): SR_NO is the line's own SR_NO and ISR_NO is 1 for data type A, 2 for B (the unified copy swaps
+        // WP-A1 (B155): SR_NO is the line's own SR_NO and ISR_NO is 1 for data type A, 2 for B (the unified copy swaps
         // them); the lines are numbered 2 and 3 so a swapped key cannot pass.
         await ins('ITM_OPBL', line('000', { SR_NO: 2 }));
         await ins('ITM_OPBL', line('000', { SR_NO: 3, IT_CODE: 'S', DATA_TYPE: 'B' }));

@@ -650,7 +650,7 @@ d('Tag Stock report (RP_TAG) selections, stock state and totals', () => {
     expect(
       tagsOf(await run('all', { fromDate: '2026-04-01', toDate: '2026-05-31' })),
     ).not.toContain('AY1');
-    // WP-A1 (B146): Out, All and Apr read the carried tag's own BAR_DETL row (NextDm RP_TAG.cs:4020, :4228, :4166 join
+    // WP-A1 (B155): Out, All and Apr read the carried tag's own BAR_DETL row (NextDm RP_TAG.cs:4020, :4228, :4166 join
     // on tag and VCH_SRNO only, the desktop year database holding the carried copy, BtmSchm.cs:2301). The sale of AY5
     // this year is an Out and All movement of this year, read once although an imported 2024-25 copy exists too.
     const out = await run('out', { fromDate: '2026-04-01', toDate: '2026-05-31' });

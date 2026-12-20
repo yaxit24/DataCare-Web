@@ -320,7 +320,7 @@ describe.skipIf(!RUN)('Data Import (Lite Soft) write set', () => {
       { IT_CODE: 'CHN', VCH_NO: 'G', SR_NO: 1, f: 14.198 },
       { IT_CODE: 'SLB', VCH_NO: 'S', SR_NO: 2, f: 740 },
     ]);
-    // WP-A1 (B147): each opening line's ITOBL stock row is keyed SR_NO = the line, ISR_NO 1 for data type A (NextDm
+    // WP-A1 (B155): each opening line's ITOBL stock row is keyed SR_NO = the line, ISR_NO 1 for data type A (NextDm
     // Ac_Stock.cs:15 Itm_Opbl_Stk).
     expect(
       await rows(

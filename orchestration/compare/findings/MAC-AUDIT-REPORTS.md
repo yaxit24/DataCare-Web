@@ -20,8 +20,8 @@ missing function; **low** = cosmetic. Status: **fixed** (in this PR, with the co
 
 | Row | Menu | Desktop (expected) | Web before | Severity | Tests |
 |---|---|---|---|---|---|
-| B147 | Tag Stock | Out, All and Apr join BAR_DETL on CO/LC/TAG_NO/VCH_SRNO (+IT_CODE for All/Apr), no year (`RP_TAG.cs:4020`, `:4228`, `:4166`, `:4177`), in a year database holding the carried copy (`BtmSchm.cs:2301`) | the join added `a.CO_YEAR = c.CO_YEAR` (`modules/reports/tagStock.ts:455-460`, `:525-530`): a carried tag sold or issued on approval this year was missing | high | `tagStock.db.test.ts` (year rollover: Out/All AY5 once, Apr AY1) |
-| B148 | Data Import, Data Refresh > Stock, Item Opening | `Itm_Opbl_Stk` writes SR_NO = line, ISR_NO 1 (type A) / 2 (type B) (`Ac_Stock.cs:15`, `:17`; the unified copy swaps them) | Data Import wrote SR_NO 1 / ISR_NO = line (`dataImportWrite.ts:132-133`); the Stock check spec expected the same (`stockRefreshSpecs.ts:242`, `:251`); Item Opening always ISR_NO 1 (`itemOpening.ts:412-417`) | high | `itemOpening.db.test.ts`, `dataImport.db.test.ts`, `stockRefreshLite(Tz).db.test.ts` (lines 2 / 3) |
+| B155 | Tag Stock | Out, All and Apr join BAR_DETL on CO/LC/TAG_NO/VCH_SRNO (+IT_CODE for All/Apr), no year (`RP_TAG.cs:4020`, `:4228`, `:4166`, `:4177`), in a year database holding the carried copy (`BtmSchm.cs:2301`) | the join added `a.CO_YEAR = c.CO_YEAR` (`modules/reports/tagStock.ts:455-460`, `:525-530`): a carried tag sold or issued on approval this year was missing | high | `tagStock.db.test.ts` (year rollover: Out/All AY5 once, Apr AY1) |
+| B156 | Data Import, Data Refresh > Stock, Item Opening | `Itm_Opbl_Stk` writes SR_NO = line, ISR_NO 1 (type A) / 2 (type B) (`Ac_Stock.cs:15`, `:17`; the unified copy swaps them) | Data Import wrote SR_NO 1 / ISR_NO = line (`dataImportWrite.ts:132-133`); the Stock check spec expected the same (`stockRefreshSpecs.ts:242`, `:251`); Item Opening always ISR_NO 1 (`itemOpening.ts:412-417`) | high | `itemOpening.db.test.ts`, `dataImport.db.test.ts`, `stockRefreshLite(Tz).db.test.ts` (lines 2 / 3) |
 | U136 | Tag Stock | It Type opens on Gold for a gold company, else Silver (`RP_TAG.cs:3584-3591`); Cancel = CLEAR_DATA blanks only the form's TextBoxes (`:3668-3692`, controls `:3027-3066`) | It Type blank (`useTagStock.ts:29`; evidence `C7-r2-tag-summ-web.png` vs `C7-tag-summ-desk.png`), Cancel reset every selector | high (default totals) | `tagStock.routes.db.test.ts` (defaults by metal), `tag-stock.entry.defaults-and-captions`, `tag-stock.keyboard.escape-arrows-enter-alt-cancel` |
 | U137 | Company | Esc closes the form (`MS_COMPANY_KeyDown` `:6313-6316`, KeyPreview `:5251`); captions Co Code, Co Name, Address1..3, Phone No(2), Mobile No(2), Report Hader, Co Type, Gst No, Cst No, Pan No, Bank Name, Branch Name, Bank AcNo, **IFSC CODE** over BANK_RTGS_NO (`:4182-4921`, `:4687`) | no Esc path (`masters/companies/page.tsx`), "RTGS No", "Bank Area", "Name" ... | medium | `company-master.keys.escape-leaves-and-captions`, label updates in `companyMaster*.mjs` |
 | U138 | Purchase Rpt | masked dd/MM/yyyy + SetDate on Enter (`RP_ALL.cs:7442-7470`; U08); blank Pr Code Enter goes to City (`:7436-7439`); no From > To check | native `type="date"` (`purchase-report/page.tsx:143-160`), Enter to Gr Code, web-made "From date is after To date..." (`usePurchaseReport.ts:32-33`) | medium | `purchase-report.invalid.reversed-date-and-empty-result`, `keyboard.complete-selector-run-flow`, `actions.cancel-and-exit` |
@@ -113,6 +113,16 @@ The Company open / Cancel state (desktop add mode, `MS_COMPANY.cs:5700-5704`, `:
 | U162 | lows: Data Refresh Esc closes and has Exit (`MS_UPDATE.cs:2279-2305`); layout Approval Adj alone on top, Account + Stock, separator, three stacked (`C6-refresh-open-desk.png`); Backup checks the Print right before the path (`UT_BKP.cs:1203-1212`) | `utilities/data-refresh/page.tsx`, `backup/page.tsx` | low | contained; spec correction: `C6-data-refresh.md` tab order is Account 1153, Stock 1154, Field Update 1155, Approval Adj 1161, Image Data 1162, Old Field 1169 (`MS_UPDATE.cs:1377-1612`) |
 
 Data Import hidden until Ctrl+O is **Win2 U276** (NextDm `MDI_FORM.cs:11707-11710`, Ctrl+O `:12432-12437`).
+
+## Coordinator decisions (21 Dec, desktop-parity rule; recorded in the rows, not implemented here)
+
+- U154: follow the Lite NextDm source and the Lite screenshot (6 Order Report buttons).
+- B151: copy the desktop Tag Summ quirk.
+- U160: copy the desktop (Year Create on an existing year rewrites its dates, with the desktop's own texts).
+- U278: Lite has no data-type controls in User Create: hide them for edition L.
+
+Renumbered: the two fixed bug rows are B155 (Tag Stock carried tags) and B156 (Item Opening key); B147 / B148 belong
+to PR #495.
 
 ## Win(2) part 3 rows (PR #502) and this PR
 

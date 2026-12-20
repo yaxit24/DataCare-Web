@@ -346,7 +346,7 @@ describe.skipIf(!RUN)('Item Opening = desktop TR_ITM_OPBL (N209, G222)', () => {
       { it: 'BANG', isr: 1, dt: 'A', pcs: 2 },
       { it: 'BANG', isr: 2, dt: 'B', pcs: 4 },
     ]);
-    // WP-A1 (B147): the ITOBL stock row is keyed SR_NO = the line, ISR_NO 1 for data type A and 2 for B (NextDm
+    // WP-A1 (B155): the ITOBL stock row is keyed SR_NO = the line, ISR_NO 1 for data type A and 2 for B (NextDm
     // Ac_Stock.cs:15, :17).
     expect(
       await rows(
