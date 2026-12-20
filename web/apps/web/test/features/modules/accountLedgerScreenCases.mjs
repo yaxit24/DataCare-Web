@@ -326,7 +326,9 @@ export const screenCases = [
           '',
           '',
           '40.00',
-          '40.00',
+          // WP-A1 (U142): a row's Bal is the signed Cr - Dr (RP_LEDR.cs:7036 {{[8, R].Value = num2 - num}}, :7131);
+          // only the Total row prints its size (:7210 Math.Abs).
+          '-40.00',
           'Dr',
         ]);
         const first = await rowCells(page, 1);
