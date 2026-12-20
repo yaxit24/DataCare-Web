@@ -24,6 +24,7 @@ import { salesInvoiceOrderAdvanceCases } from './salesInvoiceOrderAdvance.mjs';
 import { salesInvoiceLinkedOldCases } from './salesInvoiceLinkedOld.mjs';
 import { salesInvoicePrintCases } from './salesInvoicePrint.mjs';
 import { salesInvoiceWpT3Cases } from './salesInvoiceWpT3.mjs';
+// WP-T3F and U135 (the Party Name box's F1 address help and mobile search, TR_SALE.cs:19484-19580).
 import { salesInvoiceWpT3fCases } from './salesInvoiceWpT3f.mjs';
 import { salesInvoiceWpT3gCases } from './salesInvoiceWpT3g.mjs';
 

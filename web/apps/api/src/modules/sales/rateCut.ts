@@ -51,6 +51,7 @@ import { nextHiddenVoucherNoTx, voucherTimestamp } from '../vouchers/lifecycle.j
 import { businessNow, voucherDate } from '../shared/businessClock.js';
 import { assertSavedRateCutTx, persistedHeaderTx } from './rateCutHeader.js';
 import { asStored, krNet } from './wholesaleLineCells.js';
+import * as wc from './wholesaleCarriedCells.js';
 import { buildStockRows } from './rateCutStock.js';
 import {
   insertRowTx,
@@ -1331,12 +1332,10 @@ function buildLineRows(
       INOUT_TYPE: cls.inoutType,
       /** 'W' on 20 of 20 captured rows — the wholesale entry type. */
       ENTRY_TYPE: 'W',
-      /**
-       * The karigar valuation columns, which on these rows track NET WEIGHT rather than fine — measured
-       * `KR_NET_WT == ITM_NWT` and `KR_FINE == ITM_NWT` on 19 of 20 rows, the exception being a weightless line.
-       */
+      // The karigar columns track NET WEIGHT, not fine: measured `KR_NET_WT == ITM_NWT` and `KR_FINE == ITM_NWT`
+      // on 19 of 20 rows (the exception a weightless line).
       KR_NET_WT: krNet(l, c.netWt),
-      KR_FINE: krNet(l, c.netWt),
+      ...wc.cellColumns(l, krNet(l, c.netWt)), // B146: KR_FINE, KR_TOUCH, KR_WEST_PRC, BAG_WT, LBR_PRC
       BOOK_NAME: cls.bookName,
       AC_CODE: input.acCode,
       TAG_NO: isTagged(l.tagNo) ? String(l.tagNo).trim() : 'N',
@@ -1638,11 +1637,10 @@ export async function readRateCut(
      */
     const lines: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
       `SELECT "SR_NO","VCH_SRNO","IT_CODE","ITM_REMARK","TAG_NO","DESIGN_NO","LOT_NO",
-              "ITM_LOT","ITM_PCS","ITM_GWT",
+              "ITM_LOT","ITM_PCS","ITM_GWT","BAG_WT","LBR_PRC","KR_TOUCH","KR_WEST_PRC","KR_FINE",
               "ITM_OTH_WT","ITM_NWT","ITM_GHT_WT","ITM_TOUCH","ITM_WEST_PRC",
-              "LESS_TOUCH","LESS_WT",
+              "LESS_TOUCH","LESS_WT","ITM_OTH_RATE","ITM_OTH_FINE",
               "LBR_TYPE","LBR_RATE","LBR_AMT","OTH_AMT","ITM_RATE","ITM_FINE",
-              "ITM_OTH_RATE","ITM_OTH_FINE",
               "ITM_AMT","ITM_MRP","TOT_AMT","TAX_PRC","NET_AMT","RATE_TYPE",
               "CONV_RATE","CONV_PRC","TAG_COST","TAG_GWT","TAG_NWT",
               "PR_CODE","ADJ_WT","MCX_RATE","HM_FINE","SILVER_FINE","ISU_YRCD",
@@ -1750,6 +1748,7 @@ export async function readRateCut(
       },
       lines: lines.map((l) => ({
         ...(extra ? storedLineDetails(extra.details, l) : {}),
+        ...wc.storedCells(l, options.bookGuard),
         srNo: n(l.SR_NO),
         vchSrno: n(l.VCH_SRNO),
         itCode: t(l.IT_CODE),
@@ -2170,7 +2169,7 @@ export async function writeRateCut(
       mainUser,
       workflow,
       companyLabourType: companyLabourType(behavior.labourType),
-      oldSrNos: lineOldSrNos(issuedInput, options.vchNo != null, residual),
+      oldSrNos: lineOldSrNos(issuedInput, options.vchNo != null, wc.whSaleForm(options.bookGuard)),
     };
 
     const bankAc = String(p.bankAc ?? '').trim();

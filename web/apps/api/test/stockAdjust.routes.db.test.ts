@@ -850,4 +850,57 @@ const SRNO = 100312000011;
     }
     expect(await legacySnapshot()).toEqual(beforeLegacy);
   });
+  it('B251: the counter picked on a tag-less line is saved in BAR_CAN_DETL and MAIN_STOCK (TR_TAG_CAN.cs:5133, Ac_Stock.cs:48-58)', async () => {
+    // Final QA Q4-05: line 2 of the desktop voucher, ItCode from the help, Counter 001 (MAIN STOCK) from the counter
+    // help, Sign +, Pcs 1, GrWt 0.500 -> MAIN_STOCK TAG_NO 'N', '+', NWT 0.5, FINE 0.5, TBL_CODE '001'.
+    await exec(
+      `INSERT INTO "TABLE_MAST"(tenant_id,"CO_CODE","LC_CODE","TABLE_CODE","TABLE_NAME") VALUES ($1,'01','01','001','MAIN STOCK')`,
+      tenantId,
+    );
+    const help = await request('adjuster', 'GET', '/lookup/counters?q=&help=Y');
+    expect((help.json() as Array<{ code: string }>).map((row) => row.code)).toContain('001');
+    const created = await request('adjuster', 'POST', '/stock/stock-adjust', {
+      coBook: 'SAJ',
+      vchDate: DAY,
+      lines: [
+        {
+          itCode: 'SAL22',
+          tblCode: '001',
+          itmSign: '+',
+          pcs: 1,
+          grossWt: 0.5,
+          netWt: 0.5,
+          touch: 100,
+        },
+      ],
+    });
+    expect(created.statusCode, created.body).toBe(201);
+    const voucherNo = String(created.json().voucherNo);
+    try {
+      expect(
+        await query<Array<Record<string, unknown>>>(
+          `SELECT "TAG_NO","TBL_CODE","ITM_SIGN" FROM "BAR_CAN_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='SAJ' AND "VCH_NO"=$2`,
+          tenantId,
+          voucherNo,
+        ),
+      ).toEqual([{ TAG_NO: 'N', TBL_CODE: '001', ITM_SIGN: '+' }]);
+      expect(
+        await query<Array<Record<string, unknown>>>(
+          `SELECT "TAG_NO","TBL_CODE","ITM_SIGN","TR_TYPE","ITM_PCS"::float pcs,"ITM_NWT"::float nwt,"ITM_FINE"::float fine
+             FROM "MAIN_STOCK" WHERE tenant_id=$1 AND "CO_BOOK"='SAJ' AND "VCH_NO"=$2`,
+          tenantId,
+          voucherNo,
+        ),
+      ).toEqual([
+        { TAG_NO: 'N', TBL_CODE: '001', ITM_SIGN: '+', TR_TYPE: 'I', pcs: 1, nwt: 0.5, fine: 0.5 },
+      ]);
+    } finally {
+      const removed = await request(
+        'adjuster',
+        'DELETE',
+        `/stock/stock-adjust/${voucherNo}?coBook=SAJ`,
+      );
+      expect(removed.statusCode, removed.body).toBe(200);
+    }
+  });
 });

@@ -24,9 +24,10 @@ export const WH_ISU_BOOK = 'WH_ISU';
 
 /**
  * The hidden cells the walk passes that the web line carries, by COL_MAST name (the grid captions, :8060-8120), in
- * column order. The other cells it blanks have no field on the web line and are never written: Color (8, ITM_COLOR),
- * BagWt (11), BagTot (13), Lbr% (33, LBR_PRC) and NetFine (27, shown only); Counter, Design and Size (5, 6, 9) keep
- * their value (:8426). Cells past NetAmt (PrCost, col 56) are never reached.
+ * column order. Of the other cells it blanks, Color (8, ITM_COLOR), BagTot (13) and NetFine (27, shown only) have no
+ * field on the web line; BagWt (11) and Lbr% (33) are filled only by the bulk approval import and the reopen
+ * (wholesaleCarriedCells.ts, B146), which are not walked, so a row entered in the grid never has them. Counter, Design
+ * and Size (5, 6, 9) keep their value (:8426). Cells past NetAmt (PrCost, col 56) are never reached.
  */
 const CELL_FIELDS: ReadonlyArray<readonly [string, keyof RateCutLine]> = [
   ['GHT%', 'ghtPct'], // col 18
