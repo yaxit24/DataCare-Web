@@ -2784,6 +2784,7 @@ export const salesOrder = {
           await page.getByRole('button', { name: 'Old Gold purchase…', exact: true }).click();
           const dialog = page.getByRole('dialog', { name: 'Old Gold purchase' });
           await dialog.waitFor();
+          // Inputs of the purchase grid: Item 0, Tag 1, Pcs 2, Gross 3, Oth Wt 4, Net Wt 5, Touch % 6, West % 7, Rate 8.
           const cell = (column) =>
             dialog.locator('table.grid tbody tr').first().locator('input').nth(column);
           await cell(0).fill(ITEMS.gold.code);
@@ -2791,9 +2792,9 @@ export const salesOrder = {
           for (const [column, value] of [
             [2, '1'],
             [3, '2.1'],
-            [4, '2'],
-            [5, '90'],
-            [6, '5000'],
+            [4, '0.1'],
+            [6, '90'],
+            [8, '5000'],
           ])
             await cell(column).fill(value);
           await dialog.getByRole('button', { name: 'Done', exact: true }).click();
