@@ -38,6 +38,7 @@ export function SalesOrderTotals({
   onTax,
   onTaxPct,
   onAdvance,
+  advanceRef,
 }: {
   taxes: OrderTaxes | null;
   taxCode: string;
@@ -51,6 +52,7 @@ export function SalesOrderTotals({
   onTax: (tax: OrderTax) => void;
   onTaxPct: (pct: string) => void;
   onAdvance: (amount: string) => void;
+  advanceRef?: Ref<HTMLInputElement>;
 }) {
   const rows = orderTaxChoices(taxes);
   const shown = shownOrderTax(taxes, taxCode, taxPct);
@@ -116,6 +118,7 @@ export function SalesOrderTotals({
           <label htmlFor="sales-order-advance">Upi / Cash Amt</label>
           <input
             id="sales-order-advance"
+            ref={advanceRef}
             value={advance}
             style={{ width: 90, textAlign: 'right' }}
             onChange={(event) => onAdvance(event.target.value)}

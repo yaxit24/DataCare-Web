@@ -4,7 +4,7 @@
   "defaultCap": 1500,
   "ceilings": {
     "apps/api/src/routes/txn.ts": 7974,
-    "apps/api/src/modules/sales/rateCut.ts": 2691,
+    "apps/api/src/modules/sales/rateCut.ts": 2591,
     "apps/api/src/modules/sales/sales.ts": 2667,
     "apps/api/src/modules/purchase/purchase.ts": 2524,
     "apps/api/src/modules/sales/salesOrder.ts": 2352,
@@ -18,7 +18,6 @@
     "apps/api/src/modules/shared/rojmel.ts": 1634,
     "apps/api/src/modules/repair/repairKarigarReceipt.ts": 1583,
     "apps/api/src/modules/settings/settingsCatalog.ts": 1574,
-    "apps/api/src/modules/manufacturing/mfg.ts": 1517,
-    "apps/api/src/modules/sales/wholesaleSaleReturn.ts": 1511
+    "apps/api/src/modules/manufacturing/mfg.ts": 1517
   }
 }

@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { ApiError, get } from '../../../../lib/api';
+import type { RepairVariant } from './AccountCheck';
 
 /**
  * Data Refresh > Stock: the check of every voucher's stock, stone and lot rows against the rows the desktop would
@@ -105,7 +106,7 @@ const label = (col: string) => COLUMN_LABEL[col] ?? col.toLowerCase().replace(/_
 const errorText = (error: unknown, fallback: string) =>
   error instanceof ApiError ? error.body?.message || error.body?.error || fallback : fallback;
 
-function differenceText(v: StockVoucher): string {
+export function differenceText(v: StockVoucher): string {
   const values = v.changed.filter((c) => (c.kind ?? 'value') === 'value');
   const soft = v.changed.filter((c) => c.kind === 'blank' || c.kind === 'entry-time');
   const names = (list: StockVoucher['changed']) => [...new Set(list.map((c) => c.col))].map(label);
@@ -298,3 +299,22 @@ export function StockCheck({
     </section>
   );
 }
+
+/**
+ * Stock repair, one area at a time (stockRefreshApply.ts): the same check for one area, then a recorded rebuild of only
+ * the vouchers that differ, which can be undone from the history. An area's apply is on only after a check of a real
+ * year shows no difference (owner decision D11); until then it checks only.
+ */
+export const STOCK_VARIANT: RepairVariant = {
+  id: 'stock',
+  heading: 'Stock repair by area',
+  intro:
+    "For one area, compares each voucher's stock, stone and lot rows with the rows the desktop's Stock Refresh builds from the voucher's lines, then rebuilds only the vouchers that differ, in one recorded step that keeps the replaced rows. The desktop's corrections of those vouchers' lines are written first, as the desktop does. Vouchers not checked, stock rows without a voucher and vouchers in a locked period are never changed.",
+  pickLabel: 'Area',
+  statuses: STATUSES,
+  pageSize: PAGE,
+  pageUrl: (id, offset) =>
+    `/utilities/data-refresh/stock/${id}/vouchers?offset=${offset}&limit=${PAGE}`,
+  describe: (v: StockVoucher) => differenceText(v),
+  rowsWord: 'stock row(s)',
+};

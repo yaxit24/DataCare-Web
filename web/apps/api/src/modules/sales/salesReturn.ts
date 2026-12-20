@@ -10,6 +10,8 @@ import {
 import {
   round,
   saleReturnAmountBasis,
+  saleReturnDiscountedNet,
+  saleReturnLabourDiscount,
   saleReturnIssuedAmountBasis,
   saleReturnSettlement,
   saleItemAmountWhole,
@@ -398,9 +400,28 @@ export async function createSaleReturn(
       };
     };
     const itemNameOf = (itCode: unknown) => items.get(str(itCode))?.name ?? '';
-    const computed = lines.map((line) =>
-      price(withMaster(line, undefined, 'received'), 'received'),
-    );
+    // G115: a line taken back carries the labour discount LDisc% / LDiscAmt (columns 25/26), taken off its total
+    // (CommPassTotal_Pr, TR_SALE_RTN.cs:5022-5025, :5051-5071). The items-given grid has no such column.
+    const computed = lines.map((line) => {
+      const priced = price(withMaster(line, undefined, 'received'), 'received');
+      const discount = saleReturnLabourDiscount(
+        {
+          labour: priced.calc.labour,
+          discountPct: priced.in.discountPct,
+          discountAmount: priced.in.discountAmount,
+          mrp: priced.in.mrp,
+        },
+        roundingPolicy,
+      );
+      return {
+        ...priced,
+        discount,
+        calc: {
+          ...priced.calc,
+          net: saleReturnDiscountedNet(priced.calc.net, discount, priced.in.mrp),
+        },
+      };
+    });
     const given = issued.map((line, index) =>
       price(withMaster(line, issuedTags.get(index)), 'issued'),
     );
@@ -545,10 +566,11 @@ export async function createSaleReturn(
       // :16568); a typed remark replaces it.
       ITM_REMARK: (str(line.in.remark) || itemNameOf(line.in.itCode)).slice(0, 50) || null,
       ITM_STYLE: str(line.in.style).slice(0, 20) || null,
-      // B222: column 36, ItAmt + LbrAmt + OthAmt - line discount, which is the line's NET_AMT without a line tax
-      // (CommPassTotal_Pr; TR_SALE_RTN.cs:14466, :14474). The web line has no line discount.
+      // B222, G115: column 36, ItAmt + LbrAmt + OthAmt - LDiscAmt, which is the line's NET_AMT without a line tax
+      // (CommPassTotal_Pr; TR_SALE_RTN.cs:14466, :14474); DISC_PRC / DISC_AMT are columns 25/26 (:14422-14423).
       TOT_AMT: line.calc.net,
       DISC_PRC: line.in.discountPct == null ? null : num(line.in.discountPct),
+      DISC_AMT: line.discount,
       EMP_CODE: str(line.in.employeeCode).slice(0, 5) || null,
       DESIGN_IMG_ID: str(line.in.designImageId).slice(0, 50) || null,
       VCH_TIME: vchDate,
@@ -914,7 +936,7 @@ export async function saleForReturn(
     // name (column 3, saved as ITM_REMARK), counter, design, style, size, hallmark ids, weights, the karigar touch,
     // wastage and fine (the grid's touch and fine for every registration but VS014NSBU), labour type, rate and amount
     // (also the tag labour columns 31-33), item amount, MRP, tag cost, totals, rate type, item type (also the tag
-    // type, column 54), product and karigar.
+    // type, column 54), product and karigar; G115: the labour discount LDisc% / LDiscAmt (columns 25/26, :16603-16604).
     const n = (column: string, alias: string) =>
       `coalesce(NULLIF(d."${column}"::text,'')::numeric,0)::float "${alias}"`;
     const detail: any[] = await tx.$queryRawUnsafe(
@@ -926,6 +948,7 @@ export async function saleForReturn(
               ${n('KR_TOUCH', 'karigarTouch')},${n('KR_WEST_PRC', 'karigarWestPct')},${n('KR_FINE', 'karigarFine')},
               ${n('LBR_PRC', 'labourPct')},${n('LBR_RATE', 'labourRate')},${n('OTH_AMT', 'otherAmount')},
               ${n('TAG_COST', 'tagCost')},${n('ITM_MRP', 'mrp')},${n('TOT_AMT', 'totalAmount')},
+              ${n('DISC_PRC', 'discountPct')},${n('DISC_AMT', 'discountAmount')},
               ${n('TAX_PRC', 'lineTaxPct')},
               d."LBR_TYPE" "labourCode",d."TBL_CODE" "tblCode",d."DESIGN_NO" "designNo",d."ITM_STYLE" "style",
               d."ITM_SIZE" "itmSize",d."HM_ID" "huid",d."RATE_TYPE" "rateType",d."IT_TYPE" "itType",
