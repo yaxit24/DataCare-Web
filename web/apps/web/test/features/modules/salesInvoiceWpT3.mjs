@@ -660,7 +660,7 @@ export function salesInvoiceWpT3Cases(h) {
       'wp-t3.card-account-help',
       'T05',
       'mutation',
-      'U210/B228, TR_SALE.cs:18618-18650: Enter after a non-zero Card amount goes to the card account, whose help lists AC_GR 02/19/22/23 (:18630); text that is no account code is refused on save as no account (:15040-15045); the pick fills the code and name, and the save writes SL_DATA.CARD_AC',
+      'U210/B228/U247, TR_SALE.cs:18618-18650: Enter after a non-zero Card (or Cheque) amount goes to the account and opens its help, which lists AC_GR 02/19/22/23 (:18630); text that is no account code is refused on save as no account (:15040-15045); the pick fills the code and name, and the save writes SL_DATA.CARD_AC',
       async (ctx) => {
         const { page } = await ctx.session();
         await page.setViewportSize({ width: 1366, height: 768 });
@@ -674,6 +674,24 @@ export function salesInvoiceWpT3Cases(h) {
         await page.waitForFunction(
           () => document.activeElement?.getAttribute('aria-label') === 'Card A/c',
         );
+        // U247: the account help opens at once after the non-zero amount (TR_SALE.cs:18618-18650), as F1 does.
+        const dialog = page.getByRole('dialog');
+        await dialog.waitFor({ timeout: 10000 });
+        await ctx.shot(page, 'sales-card-help-after-amount');
+        await page.keyboard.press('Escape');
+        await dialog.waitFor({ state: 'hidden' });
+        // U247: a blank Cheque amount skips its box and opens no help; a non-zero one opens the bank help.
+        const cheque = page.getByLabel('Cheque ₹', { exact: true });
+        await cheque.focus();
+        await cheque.press('Enter');
+        await page.waitForTimeout(400);
+        assert.equal(await dialog.count(), 0, 'blank cheque amount opens no help');
+        await cheque.fill('500');
+        await cheque.press('Enter');
+        await dialog.waitFor({ timeout: 10000 });
+        await page.keyboard.press('Escape');
+        await dialog.waitFor({ state: 'hidden' });
+        await cheque.fill('');
         // B228: text that is no account code (the Win(2) lab's 'xyz') is refused on save and nothing is written.
         const before = await ctx.rows(
           `SELECT count(*)::int n FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}'`,

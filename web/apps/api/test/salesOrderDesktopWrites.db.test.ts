@@ -279,6 +279,57 @@ run('Sales Order desktop writes', () => {
     ).rejects.toThrow('Duplicate Tag No');
   });
 
+  it('U248: a row filled from a stock tag saves the tag and the cells its Tag cell copied (TR_SALE_ORD.cs:7560-7660, :9208-9262)', async () => {
+    await seedTag('T-FILL', 7010, { tbl: 'C02' });
+    await createSalesOrder(
+      runtime,
+      input({
+        lines: [
+          line({
+            tagNo: 'T-FILL',
+            vchSrno: 7010,
+            designNo: 'D-77',
+            itmSize: '18',
+            pcs: 2,
+            grossWt: 12.5,
+            lessWt: 0.5,
+            netWt: 12,
+            touch: 91.6,
+            rate: 6100,
+            mrp: 80000,
+            tagCost: 70000,
+            karigarName: 'K1',
+            prCode: '01',
+          }),
+        ],
+      }) as any,
+    );
+    const [d] = await query(
+      `SELECT "TAG_NO" tag,"VCH_SRNO"::float srno,"TBL_CODE" tbl,"DESIGN_NO" design,"ITM_SIZE" size,
+              "ITM_PCS"::float pcs,"ITM_GWT"::float gwt,"ITM_OTH_WT"::float oth,"ITM_NWT"::float nwt,
+              "ITM_TOUCH"::float touch,"ITM_RATE"::float rate,"ITM_MRP"::float mrp,"TAG_COST"::float cost,
+              "KR_NAME" kr,"PR_CODE" pr FROM "SL_ORD_DETL" WHERE tenant_id=$1`,
+      tenantId,
+    );
+    expect(d).toEqual({
+      tag: 'T-FILL',
+      srno: 7010,
+      tbl: 'C02',
+      design: 'D-77',
+      size: '18',
+      pcs: 2,
+      gwt: 12.5,
+      oth: 0.5,
+      nwt: 12,
+      touch: 91.6,
+      rate: 6100,
+      mrp: 80000,
+      cost: 70000,
+      kr: 'K1',
+      pr: '01',
+    });
+  });
+
   it("holds the tag when the company's ORD_TAG_STK_LESS is 'Y', and keeps the tag's counter when the line has none", async () => {
     await sql(`UPDATE "CO_SET_NEW" SET "ORD_TAG_STK_LESS"='Y' WHERE tenant_id=$1`, tenantId);
     await seedTag('T-HOLD', 7010, { tbl: '' });
