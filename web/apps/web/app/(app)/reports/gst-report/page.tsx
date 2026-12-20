@@ -138,7 +138,22 @@ export default function GstReportPage() {
               onPick={(row) => setFilters({ bookCode: String(row.code) })}
             />
           </div>
-          <div className="field" style={{ minWidth: 190 }}>
+          <div
+            className="field"
+            style={{ minWidth: 190 }}
+            onKeyDown={(event) => {
+              // tAcCode_KeyDown tabs on (RP_GST.cs:1813-1818); tLcCode (TabIndex 5) is hidden in Lite, so the next stop
+              // is Gstr 1 (TabIndex 6). The box resolves its code and runs its own move first; when the focus is
+              // still in the box after that, it moves on to Gstr 1 (a help opened by an unknown code stays).
+              if (event.key !== 'Enter' || event.ctrlKey || event.altKey) return;
+              const input = event.target as HTMLElement;
+              setTimeout(() => {
+                if (document.activeElement !== input || document.querySelector('[role="dialog"]'))
+                  return;
+                document.getElementById('gst-run-gstr1')?.focus();
+              }, 50);
+            }}
+          >
             <label>Party Code</label>
             <LookupPicker
               entity="accounts"
@@ -153,6 +168,7 @@ export default function GstReportPage() {
         <div className="row" style={{ marginTop: 10 }}>
           <button
             type="button"
+            id="gst-run-gstr1"
             className="primary"
             disabled={report.busyView !== null}
             onClick={() => runView('gstr1')}

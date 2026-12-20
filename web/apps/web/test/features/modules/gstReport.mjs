@@ -2300,20 +2300,25 @@ export const gstReport = {
             const el = document.activeElement;
             return el?.getAttribute('aria-label') || el?.textContent?.trim() || '';
           });
+        const order = ['From Date', 'To Date', 'Section Type', 'Book', 'Party Code', 'Gstr 1'];
         await page.getByLabel('From Date', { exact: true }).focus();
         const seen = [await active()];
-        for (let i = 0; i < 5; i++) {
+        for (const next of order.slice(1)) {
           await page.keyboard.press('Enter');
+          // A code box resolves its text before it moves on: wait for the focus to settle.
+          await page
+            .waitForFunction(
+              (want) => {
+                const el = document.activeElement;
+                return (el?.getAttribute('aria-label') || el?.textContent?.trim() || '') === want;
+              },
+              next,
+              { timeout: 3000 },
+            )
+            .catch(() => undefined);
           seen.push(await active());
         }
-        assert.deepEqual(seen, [
-          'From Date',
-          'To Date',
-          'Section Type',
-          'Book',
-          'Party Code',
-          'Gstr 1',
-        ]);
+        assert.deepEqual(seen, order);
         return {
           observation: `Enter order ${seen.join(' -> ')}`,
           expected: 'From Date, To Date, Section Type, Book, Party Code, Gstr 1',
