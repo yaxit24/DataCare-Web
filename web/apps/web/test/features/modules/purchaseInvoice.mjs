@@ -816,7 +816,12 @@ export const purchaseInvoice = {
           new RegExp(String(Number(vchNo))),
           'the print is the saved voucher',
         );
-        assert.equal(await page.getByLabel('Voucher No', { exact: true }).inputValue(), '');
+        // CLEAR_DATA then writes MAX(VCH_NO)+1 into tVchNo as its value (TR_PURC.cs:12089-12099).
+        assert.equal(
+          await page.getByLabel('Voucher No', { exact: true }).inputValue(),
+          String(Number(vchNo) + 1).padStart(5, '0'),
+          'Voucher No holds the book next number after the save',
+        );
         assert.equal(await cell(page, 0, COL.item).inputValue(), '', 'the grid is cleared');
         assert.equal(
           await page.getByRole('button', { name: 'Save Purchase', exact: true }).count(),

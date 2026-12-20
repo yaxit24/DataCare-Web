@@ -113,6 +113,12 @@ export async function seedCatalogue(stack, { password }) {
     `UPDATE "BOOK_DATA" SET "CUR_USE"='N' WHERE tenant_id=$1 AND "CO_CODE"='01' AND "CO_BOOK" IN ('032','346')`,
   );
 
+  // B234: seedCompany now copies the installer's column setup (COL_MAST, 371 rows, MS_YEAR.cs:1571-1572), which hides
+  // Touch%, Fine, Lbr%, LCode ... on Tag Opening and BagWt, Ght%, GhtWt on Tag Cancel / Stock Adjust. The grid cases
+  // were measured with every column showing (no setup), and each column-setup case writes the rows it tests, so the
+  // fixture company starts with none; stock-adjust.b234.template-column-setup-backfill-hides-columns puts the installer's rows back for its case.
+  await sql(`DELETE FROM "COL_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01'`);
+
   // F06: a historic year next to the current one, so year scoping is exercised.
   await sql(
     `INSERT INTO "YEAR_MAST"(tenant_id,"CO_CODE","CO_YEAR","OP_DATE","CL_DATE")
@@ -125,9 +131,11 @@ export async function seedCatalogue(stack, { password }) {
     `INSERT INTO "GROUP_MAST"(tenant_id,"CO_CODE","GR_CODE","GR_NAME","SALE_AC","PURC_AC")
      VALUES ($1,'01','E1','E2E GOLD','SALES','PURCHASE'),($1,'01','E2','E2E SILVER','SLVSALE','SLVPURC')`,
   );
+  // B236: with a unit, as every item of the desktop's template company has one (ITEM_MAST.json), so Item master opens
+  // on GMS (MS_ITEM.cs:2861, :3631-3649).
   for (const item of Object.values(ITEMS))
     await sql(
-      `INSERT INTO "ITEM_MAST"(tenant_id,"CO_CODE","IT_CODE","IT_NAME","IT_TYPE","GR_CODE") VALUES ($1,'01',$2,$3,$4,$5)`,
+      `INSERT INTO "ITEM_MAST"(tenant_id,"CO_CODE","IT_CODE","IT_NAME","IT_TYPE","GR_CODE","UNIT_NAME") VALUES ($1,'01',$2,$3,$4,$5,'GMS')`,
       item.code,
       item.name,
       item.type,

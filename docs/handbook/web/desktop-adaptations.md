@@ -215,6 +215,21 @@ Restore parents before children (the company backup's table order, `orderedCompa
 (`companyReset.db.test.ts`) runs this recovery for `AC_DATA` and reads image bytes back the same way. The archive itself is never edited;
 removing it needs `SET LOCAL app.allow_repair_purge = 'on'`.
 
+## Company provisioning: print files and column setup for companies created before (B233, B234)
+
+Desktop. A new company gets every `PRINT_MAST` and `COL_MAST` row of template company 01 (`NewCompParmCreat`,
+`MS_YEAR.cs:1571-1572`, `:1585-1586`). Tag Print lists the company's TAG files and selects BarPrint10
+(`UT_TAG_PRINT.cs:4925-4957`); Tag Cancel / Stock Adjust hide the `TAG_CAN_DETL` columns marked N, BagWt, Color, Ght%,
+GhtWt, Lbr%, LCode, LotNo (`TR_TAG_CAN.cs:2710-2728`), and Tag Opening hides Touch, Fine, Lbr% ... (`TAG_DETL`).
+
+Web. Provisioning copies both (the nine print files since B216, the 371 column rows since B234, `desktopColumnSetup.ts`).
+The desktop has no upgrade step for companies that already exist; a web site has companies provisioned before those
+changes, with neither. Two forward migrations, run once on deploy, give each such company the same rows:
+`20261220110000_print_mast_backfill` and `20261220120000_col_mast_backfill`. Each inserts only for a company (CO_MAST,
+not deleted) that has no row of that table at all, so a company with its own print files or column setup (an operator's
+or a data import's) is left as it is; no existing row is changed and a second run inserts nothing. The column setup is
+treated as one unit, as the desktop's DELETE-then-copy treats it.
+
 ## Company provisioning: the Lite Estimate and Credit Note books (G201, WP-C1G)
 
 Desktop. A new company does not seed its books in code: `NewCompParmCreat` (`MS_YEAR.cs:1504`, called at `:1360`) deletes the
@@ -1713,6 +1728,13 @@ The Hallmark Sale screen (`TR_SALE_HM`, D14) writes the same `SL_DATA` sale as t
   `SALES_WITH_HMTAX` is 'Y' (`TR_SALE_HM.cs:13484-13525`; MDI_FORM.cs:7922); the desktop types a name with F1 help.
   The stored HM_TAX_CODE / HM_TAX_PRC, the leg-12 account and the GST rows 10/20/30 follow the desktop
   (`:11082-11084`; Ac_Ledr.cs:101; Ac_Tax.cs:98-102).
+- **No bill-discount spread (U25).** TR_SALE_HM's after-save spread writes SL_DETL.IT_TAX_AMT only
+  (`TR_SALE_HM.cs:11660-11683`) and nothing in the form writes IT_DISC_AMT, so a hallmark line keeps the column default 0
+  (MS_UPDATE.cs:19797), where the Sales Invoice spreads the header discount (`TR_SALE.cs:16166-16193`). Every Hallmark
+  Sale command carries `hallmarkForm: true` (`@datacare/core` hallmarkSaleCommand) and the shared sale save then leaves
+  IT_DISC_AMT at 0 on a create and an edit; a Sales Invoice bill saved again here loses its spread, as TR_SALE_HM's
+  delete and re-insert of SL_DETL (`:11039`) does. Sale_Stk stores 0 + DISC_AMT as ITM_DISC at the save and at a Data
+  Refresh alike (Ac_Stock.cs:114). Not an adaptation: recorded because the two forms share one writer.
 - **Print file without a web template.** The desktop opens the chosen `cboPrintfile` Crystal report
   (`TR_SALE_HM.cs:11945-11953`). The web has no Crystal runtime (D8: same content, web layout), so each PRINT_MAST file
   name maps to a web template (`web/apps/api/src/modules/sales/salePrintChoice.ts`), and a name with no template prints the standard

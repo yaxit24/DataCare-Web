@@ -258,6 +258,7 @@ export interface SaleInput extends SaleResidualInput {
   hmChargeAc?: string; // hallmark-income ledger (default 'HMCHRG')
   hmTaxPct?: number; // GST% on the hallmark charge (defaults to the bill taxRatePct)
   hmTaxCode?: string; // HM_TAX_CODE: the hallmark tax by its code (saleHallmark.ts)
+  hallmarkForm?: boolean; // U25: the Hallmark Sale screen's save (TR_SALE_HM): no IT_DISC_AMT spread
   // Settlement adjustments (desktop totals panel): TCS collected on the bill + Kasar round-off/write-off.
   tcsAmount?: number;
   tcsPct?: number;
@@ -1298,10 +1299,11 @@ async function writeSaleTx(
       ITM_CGST_AMT: 0,
       ITM_SGST_AMT: 0,
       ITM_IGST_AMT: 0,
-      // B128, TR_SALE.cs:16138-16187: after the save the header tax and discount are spread over the lines in the ratio
-      // of NET_AMT, Math.Round(.., 2); a bill without a discount keeps IT_DISC_AMT as inserted.
+      // B128, TR_SALE.cs:16138-16187: header tax and discount spread over the lines by NET_AMT, Math.Round(.., 2). No
+      // discount, or a Hallmark Sale (U25: TR_SALE_HM.cs:11660-11683 spreads the tax only): IT_DISC_AMT as inserted.
       IT_TAX_AMT: lineShare(c.calc.net, totals.tax, totals.net) ?? roundedLineTax,
-      IT_DISC_AMT: lineShare(c.calc.net, totals.discount, totals.net) ?? null,
+      IT_DISC_AMT:
+        lineShare(c.calc.net, input.hallmarkForm ? 0 : totals.discount, totals.net) ?? null,
       TBL_CODE: c.in.tblCode || (c.in.tagNo ? '' : '001'), // TR_SALE.cs:15388-15399: '001' for a blank untagged cell
       ADD_USER: null,
       DATA_TRFR: null,

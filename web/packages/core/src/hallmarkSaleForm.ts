@@ -558,6 +558,12 @@ function freshHeader(header: HallmarkHeader): Record<string, unknown> {
  */
 const NO_CREDIT_NOTE = Object.freeze({ creditNotes: [] as unknown[], currentAdjustmentAmount: 0 });
 
+/**
+ * U25: every hallmark command tells the shared sale save it comes from TR_SALE_HM, whose after-save spread writes
+ * SL_DETL.IT_TAX_AMT only (TR_SALE_HM.cs:11660-11683): the bill discount is not spread into IT_DISC_AMT.
+ */
+const HALLMARK_FORM = Object.freeze({ hallmarkForm: true });
+
 /** The figures of the totals grid that settle the bill (TR_SALE_HM MSG2_TOTAL rows 6-15), as numbers. */
 export interface HallmarkSettlement {
   total: number;
@@ -620,6 +626,7 @@ export function hallmarkSaleCommand(input: {
       oldGold,
       ...input.extra,
       ...NO_CREDIT_NOTE,
+      ...HALLMARK_FORM,
       lines,
     };
   }
@@ -635,5 +642,13 @@ export function hallmarkSaleCommand(input: {
     if (fresh[key] === undefined) delete command[key];
     else command[key] = fresh[key];
   }
-  return { ...input.scope, ...command, oldGold, ...input.extra, ...NO_CREDIT_NOTE, lines };
+  return {
+    ...input.scope,
+    ...command,
+    oldGold,
+    ...input.extra,
+    ...NO_CREDIT_NOTE,
+    ...HALLMARK_FORM,
+    lines,
+  };
 }

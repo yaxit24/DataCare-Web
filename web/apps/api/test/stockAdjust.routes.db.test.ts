@@ -3,6 +3,7 @@ import { PrismaClient } from '@datacare/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { hashPassword } from '../src/modules/auth/password.js';
+import { DESKTOP_COLUMN_SETUP } from '../src/modules/ops/desktopColumnSetup.js';
 import { seedCompany } from '../src/modules/ops/seedCompany.js';
 import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
 
@@ -630,6 +631,18 @@ const SRNO = 100312000011;
         yesNo,
       );
     try {
+      // B234: a provisioned company has the installer's TAG_CAN_DETL rows (MS_YEAR.cs:1572), in their order.
+      expect(
+        (await request('adjuster', 'GET', '/stock/stock-adjust?coBook=SAJ')).json().columns,
+      ).toEqual(
+        DESKTOP_COLUMN_SETUP.filter((row) => row[0] === 'TAG_CAN_DETL').map((row) => ({
+          name: row[1],
+          newName: row[3],
+          visible: row[4] !== 'N',
+        })),
+      );
+      // The company's own setup replaces it.
+      await exec(`DELETE FROM "COL_MAST" WHERE tenant_id=$1`, tenantId);
       expect(
         (await request('adjuster', 'GET', '/stock/stock-adjust?coBook=SAJ')).json().columns,
       ).toEqual([]);

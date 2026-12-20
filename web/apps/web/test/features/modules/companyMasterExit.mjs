@@ -46,8 +46,12 @@ export const companyExitCases = [
       const exit = page.getByRole('button', { name: 'Exit', exact: true });
       const box = await exit.boundingBox();
       assert.ok(box && box.x + box.width <= 1366, `Exit is within 1366 px: ${JSON.stringify(box)}`);
-      // The desktop order ends with Exit: New, Edit, Save, Cancel, Delete, Print, Exit on the web.
-      const names = await page.locator('main > .row').first().getByRole('button').allInnerTexts();
+      // The desktop bar is Print, Save, Cancel, Delete, Exit (MS_COMPANY.cs:4002-4061 locations 827..1215); the web puts
+      // New and Edit in front of it, so Exit stays last.
+      const names = await page
+        .getByRole('toolbar', { name: 'Voucher actions' })
+        .getByRole('button')
+        .allInnerTexts();
       assert.equal(names.at(-1)?.trim(), 'Exit', `Exit is the last button: ${names.join(', ')}`);
       // A clean form: Exit leaves at once.
       await leaves(page, () => exit.click());

@@ -8,6 +8,7 @@ import {
   lineFromView,
   linePreview,
   setLineCell,
+  tagPickLabour,
   updateLine,
 } from '../lib/purchaseReturnForm';
 
@@ -290,5 +291,27 @@ describe('B218 (review M1): a tag picked on Purchase Rtn carries its karigar col
     expect(linePreview(derived, policy, true)).toMatchObject({ labour: 1050, metal: 55200 });
     const onNet = updateLine(derived, { lType: 'N' });
     expect(linePreview(onNet, policy, true).labour).toBe(1000);
+  });
+});
+
+describe('B232: the tag pick labour (TR_KR_ISU.cs:3430-3431, :3457-3458)', () => {
+  // A Purchase tag-grid tag (purchaseTagGrid.ts writes KR_LBR_RATE 0): Win(2) ORG00004 on the Lite desktop,
+  // LBR_TYPE G, LBR_RATE 100, LBR_AMT 550 for 5.5 g; the return row shows LRate 100.00.
+  it('takes LBR_RATE / LBR_AMT when the tag has no karigar labour', () => {
+    expect(tagPickLabour({ LBR_RATE: 100, LBR_AMT: 550, KR_LBR_RATE: 0, KR_LBR_AMT: 0 })).toEqual({
+      making: '100',
+      labourAmount: '550',
+    });
+  });
+  it('keeps KR_LBR_RATE / KR_LBR_AMT when the tag has them (opening and karigar tags)', () => {
+    expect(
+      tagPickLabour({ LBR_RATE: 100, LBR_AMT: 550, KR_LBR_RATE: 40, KR_LBR_AMT: 180 }),
+    ).toEqual({ making: '40', labourAmount: '180' });
+  });
+  it('leaves the cells blank for a tag with no labour at all', () => {
+    expect(tagPickLabour({ LBR_RATE: 0, LBR_AMT: 0, KR_LBR_RATE: 0 })).toEqual({
+      making: '',
+      labourAmount: '',
+    });
   });
 });

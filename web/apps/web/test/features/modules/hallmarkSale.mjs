@@ -303,6 +303,56 @@ export const hallmarkSale = {
     ),
 
     C(
+      'save.no-discount-spread',
+      'T02',
+      'mutation',
+      'U25: TR_SALE_HM.cs:11660-11683 spreads the header tax into SL_DETL.IT_TAX_AMT only; the form never writes IT_DISC_AMT (default 0, MS_UPDATE.cs:19797); Sale_Stk ITM_DISC = IT_DISC_AMT + DISC_AMT (Ac_Stock.cs:114)',
+      async (ctx) => {
+        // 60,000 − Discount 600 = 59,400 taxable; GST 3% = 1,782.00. One line: IT_TAX_AMT = Math.Round(60,000 x 1,782 /
+        // 60,000, 2) = 1,782; IT_DISC_AMT stays 0 (the Sales Invoice would store 600); ITM_DISC = 0 + line DISC_AMT 0.
+        const page = await newBill(ctx);
+        await page
+          .locator('.field')
+          .filter({ has: page.locator('label', { hasText: /^Discount ₹$/ }) })
+          .locator('input')
+          .fill('600');
+        const response = await save(page);
+        assert.equal(response.status(), 201, await response.text());
+        const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+        const lineRows = async () =>
+          ctx.rows(
+            `SELECT d."IT_DISC_AMT"::float disc,d."IT_TAX_AMT"::float tax,h."DISC_AMT"::float bill_disc,
+                    h."TAX_AMT"::float bill_tax,m."ITM_DISC" itm_disc
+               FROM "SL_DETL" d
+               JOIN "SL_DATA" h ON h.tenant_id=d.tenant_id AND h."CO_BOOK"=d."CO_BOOK" AND h."VCH_NO"=d."VCH_NO"
+               LEFT JOIN "MAIN_STOCK" m ON m.tenant_id=d.tenant_id AND m."CO_BOOK"=d."CO_BOOK"
+                    AND m."VCH_NO"=d."VCH_NO" AND m."SR_NO"=3 AND m."ISR_NO"=d."SR_NO"
+              WHERE d.tenant_id=$1 AND d."CO_BOOK"='${BOOK}' AND d."VCH_NO"=$2 ORDER BY d."SR_NO"`,
+            vchNo,
+          );
+        const created = await lineRows();
+        const expected = [{ disc: 0, tax: 1782, bill_disc: 600, bill_tax: 1782, itm_disc: '0' }];
+        assert.deepEqual(created, expected);
+        // Downstream: reopened and saved again on this screen, the line still has no discount share.
+        await page.getByRole('button', { name: 'New', exact: true }).click();
+        await label(page, 'Hallmark sale voucher').fill(vchNo);
+        await page.getByRole('button', { name: 'Load', exact: true }).click();
+        await page.getByText(`Editing #${vchNo}`).waitFor();
+        const updated = await save(page, 'Update Hallmark Sale');
+        assert.equal(updated.status(), 200, await updated.text());
+        const afterEdit = await lineRows();
+        assert.deepEqual(afterEdit, expected);
+        await deleteSale(page, vchNo);
+        return {
+          observation: `voucher ${vchNo}: ${JSON.stringify(created)}; after an edit ${JSON.stringify(afterEdit)}`,
+          expected,
+          database: { created },
+          downstream: { afterEdit },
+        };
+      },
+    ),
+
+    C(
       'refusal.cheque-without-bank',
       'T06',
       'refusal',

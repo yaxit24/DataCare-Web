@@ -95,7 +95,7 @@ Fastify is used directly rather than NestJS (`project-memory/decisions/ADR-0003-
 - **Roles.** The runtime `app_user` is not a superuser and cannot bypass RLS; it has CRUD on tables and only SELECT
   and INSERT on `audit_log` (`web/packages/db/setup_roles.sql`). Migrations run as the owner.
 - **Tenant selection.** Outside production a trusted `x-tenant-id` header is accepted; in production the deployment's
-  `APP_TENANT_ID` is used (`web/apps/api/src/app.ts:241-246`, `web/apps/api/src/server.ts:86-95`). One deployment
+  `APP_TENANT_ID` is used (`web/apps/api/src/app.ts:241-246`, `web/apps/api/src/server.ts:10-19`). One deployment
   therefore serves one tenant today (Phase 2, G75).
 - **Raw SQL.** Values are bind parameters; dynamic identifiers come from allow-lists and are validated
   (`web/apps/api/src/modules/security/sql.ts`). A few bounded numeric interpolations remain, for example the audit

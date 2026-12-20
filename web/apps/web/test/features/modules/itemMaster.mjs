@@ -335,6 +335,8 @@ export const itemMaster = {
     'web/apps/web/lib/screenEscape.ts',
     'web/apps/api/src/modules/masters/itemMaster.ts',
     'web/apps/api/src/routes/itemMaster.ts',
+    'web/apps/api/src/modules/ops/demoSeed.ts',
+    'web/apps/web/test/features/fixtures/catalogue.mjs',
     'web/apps/web/test/features/modules/itemMaster.mjs',
   ],
   fixtureManifest: FIXTURE_MANIFEST,
@@ -1855,6 +1857,40 @@ export const itemMaster = {
             );
             assert.equal(removed.status(), 200, await removed.text());
           }
+        }),
+    ),
+    C(
+      'b236.items-with-units-open-on-gms',
+      'T01',
+      'mutation',
+      "B236: every item of the desktop's template company has a unit (ITEM_MAST.json: GMS, one PCS), so AddCboItem's list (SELECT UNIT_NAME ... GROUP BY UNIT_NAME ORDER BY UNIT_NAME, MS_ITEM.cs:3634) starts at GMS and CLEAR_DATA selects it (:2861). The seeded items (the installer's and the fixture's, as the demo seed's) now carry GMS, so Master > Item opens on GMS and an item saved without touching the box is saved with GMS",
+      async (ctx) =>
+        withMasters(ctx, async () => {
+          const blank = await ctx.rows(
+            `SELECT "IT_CODE" c FROM "ITEM_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND coalesce(btrim("UNIT_NAME"),'')=''`,
+          );
+          assert.deepEqual(blank, [], 'no item of the company is without a unit');
+          assert.equal(await firstUnit(ctx), 'GMS');
+          const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
+          await openScreen(page);
+          const unit = label(page, 'Unit Name');
+          assert.equal(await unit.inputValue(), 'GMS', 'on open');
+          await choose(page, 'IM', 'IMG');
+          await page.waitForFunction(() => document.querySelector('#item-code')?.value === 'IMIMG');
+          assert.equal(await unit.inputValue(), 'GMS', 'untouched on a new item');
+          const response = await save(page);
+          assert.equal(response.status(), 201, await response.text());
+          await saved(page);
+          assert.equal(await unit.inputValue(), 'GMS', 'after Save');
+          const row = await itemRow(ctx, 'IMIMG');
+          assert.equal(String(row.unit ?? '').trim(), 'GMS');
+          return {
+            observation: `Unit Name opened on GMS; IMIMG saved untouched with UNIT_NAME '${row.unit}'`,
+            expected: { unit: 'GMS' },
+            database: { row },
+            downstream: { shown: 'GMS' },
+          };
         }),
     ),
   ],
