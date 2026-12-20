@@ -129,7 +129,7 @@ export function lineFromApprovalImport(row: Row): VoucherLine {
     oldSrNo: Number(row.oldSrNo ?? 0) > 0 ? String(row.oldSrNo) : '',
     // Col 47 KrNwt = APR_DETL.KR_NET_WT (:16864).
     krNetWt: row.KR_NET_WT == null ? '' : String(row.KR_NET_WT),
-    // B146: BagWt (:16757), Lbr% (:16836), KrTouch, KrWst%, KrFine (:16868-16876); a hidden BagWt or Lbr% comes blank.
+    // B146: BagWt (:16757), Lbr% (:16836), KrTouch, KrWst%, KrFine (:16868-16876), hidden or shown (no row walk).
     bagWt: row.BAG_WT == null ? '' : String(row.BAG_WT),
     lbrPrc: row.LBR_PRC == null ? '' : String(row.LBR_PRC),
     krTouch: row.KR_TOUCH == null ? '' : String(row.KR_TOUCH),

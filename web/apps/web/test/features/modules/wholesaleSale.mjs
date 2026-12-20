@@ -993,7 +993,7 @@ const linkCases = [
     'links.approval-import-cells',
     'T05',
     'mutation',
-    'B146: after "All Approval Tag In This Voucher Import?" Yes the grid takes BagWt (TR_WH_SALE.cs:16757), Lbr% (:16836), KrTouch, KrWst%, KrFine (:16868-16876) from APR_DETL, and the save writes them (:13095, :13111, :13129-13131); BagWt and Lbr% are hidden by the template COL_MAST (MSG_CLEAR NextDm :8228-8245) and blanked on the walked row (MSG_EnterCell :8423-8449), so they save 0',
+    'B146: after "All Approval Tag In This Voucher Import?" Yes the grid takes BagWt (TR_WH_SALE.cs:16757), Lbr% (:16836), KrTouch, KrWst%, KrFine (:16868-16876) from APR_DETL, and the save writes them (:13095, :13111, :13129-13131); BagWt and Lbr% are hidden by the template COL_MAST (MSG_CLEAR NextDm :8228-8245) yet keep the approval\'s values: the import ends on tAcCode.Focus() (main :17061, NextDm :16997) without walking the row, so MSG_EnterCell (:8423-8449) never blanks them',
     async (ctx) => {
       // The fixture company starts with no column setup (catalogue.mjs): write the installer's WH_ISU BagWt and Lbr%
       // rows (fixtures/desktop-template/COL_MAST.json, company 01, YES_NO 'N') and remove them afterwards.
@@ -1041,10 +1041,10 @@ const linkCases = [
         const response = await save(page);
         assert.equal(response.status(), 201, await response.text());
         const sent = response.request().postDataJSON().lines[0];
-        // Format "0.00" / "0.000" rounds half away from zero; the hidden BagWt and Lbr% are not sent.
+        // Format "0.00" / "0.000" rounds half away from zero; the hidden BagWt and Lbr% are sent as imported.
         assert.deepEqual(
           [sent.bagWt, sent.lbrPrc, sent.krTouch, sent.krWestPct, sent.krFine],
-          [undefined, undefined, 92.35, 1.24, 9.457],
+          [0.125, 12.35, 92.35, 1.24, 9.457],
         );
         const vchNo = await voucherOf(response);
         const line = (
@@ -1061,7 +1061,7 @@ const linkCases = [
           vchNo,
         );
         const expected = {
-          line: { bag: 0, lbr: 0, kt: 92.35, kw: 1.24, kf: 9.457 },
+          line: { bag: 0.125, lbr: 12.35, kt: 92.35, kw: 1.24, kf: 9.457 },
           stock: [
             { sr: 1, kt: 92.35, kw: 1.24, kf: 9.457 },
             { sr: 7, kt: 92.35, kw: 1.24, kf: 9.457 },
@@ -1069,7 +1069,7 @@ const linkCases = [
         };
         assert.deepEqual({ line, stock }, expected);
         return {
-          observation: `approval ${aprNo} imported at 1366x768 into voucher ${vchNo} with KrTouch, KrWst% and KrFine; hidden BagWt and Lbr% saved 0`,
+          observation: `approval ${aprNo} imported at 1366x768 into voucher ${vchNo} with KrTouch, KrWst% and KrFine; hidden BagWt and Lbr% kept 0.125 / 12.35`,
           expected,
           database: { line, stock },
           downstream: { legs: await legs(ctx, vchNo) },

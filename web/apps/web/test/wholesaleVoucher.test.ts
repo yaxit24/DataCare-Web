@@ -673,7 +673,7 @@ describe('WP-30: fine kasar and the item-detail rows', () => {
       details: [DIAMOND],
     };
 
-    it('B146: the import carries BagWt, Lbr%, KrTouch, KrWst% and KrFine; a hidden (blank) cell is not sent; the reopen sends them back', () => {
+    it('B146: the import carries BagWt, Lbr%, KrTouch, KrWst% and KrFine; a blank cell is not sent; the reopen sends them back', () => {
       // TR_WH_SALE.cs:16757, :16836, :16868-16876; the save writes them (:13095, :13111, :13129-13131).
       const [shown] = approvalImportLines([
         {
@@ -692,7 +692,8 @@ describe('WP-30: fine kasar and the item-detail rows', () => {
         krWestPct: 1.24,
         krFine: 9.457,
       });
-      // The API answers a hidden BagWt / Lbr% (COL_MAST 'WH_ISU' YES_NO 'N') as null: MSG_EnterCell blanks it (:8423-8449).
+      // The API answers the five hidden or shown (the import walks no row); a row without a value (null) sends nothing,
+      // so the server keeps its default.
       const [hidden] = approvalImportLines([
         {
           ...approvalLine,

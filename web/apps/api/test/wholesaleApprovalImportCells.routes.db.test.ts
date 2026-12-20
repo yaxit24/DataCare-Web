@@ -20,9 +20,10 @@ import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
  * - The save writes the cells: BAG_WT = Val(col 11) (:13095), LBR_PRC = Val(col 33) (:13111), KR_TOUCH / KR_WEST_PRC /
  *   KR_FINE = Val(cols 50-52) (:13129-13131); Wh_Sale_Stk copies the stored KR_TOUCH / KR_WEST_PRC / KR_FINE onto
  *   MAIN_STOCK SR_NO 1 and the linked line's SR_NO 7 (Ac_Stock.cs:153-160).
- * - The column setup (MSG_CLEAR, COL_MAST 'WH_ISU', NextDm :8228-8245): the installer template hides BagWt and Lbr%. A
- *   hidden cell on the walked row is blanked by MSG_EnterCell (:8423-8449), so BAG_WT and LBR_PRC are saved 0; cols
- *   50-52 lie past NetAmt (41), where Enter ends the row (:11301-11346), so they keep the approval's figures.
+ * - The column setup (MSG_CLEAR, COL_MAST 'WH_ISU', NextDm :8228-8245): the installer template hides BagWt and Lbr%.
+ *   The "Yes to all" import ends on tAcCode.Focus() (main :17061, NextDm :16997) without walking the rows, so
+ *   MSG_EnterCell (:8423-8449), which blanks a zero-width cell the cursor lands on, never runs on them: hidden or shown,
+ *   BAG_WT and LBR_PRC are saved as the approval's.
  * - DISPLAY_DATA puts the five back (:12467, :12515-12520) and an unchanged save writes them again.
  *
  * Rate Cut col 62: Rate Cut is the TR_WH_SALE form on its own book (MDI_FORM.cs:8113-8116). Col 62 is the row number
@@ -241,7 +242,7 @@ type Row = Record<string, any>;
       if (owner) await owner.$disconnect();
     });
 
-    it('the template company hides BagWt and Lbr%: the import blanks them and copies KrTouch, KrWst% and KrFine', async () => {
+    it('the template company hides BagWt and Lbr%: the import still copies them with KrTouch, KrWst% and KrFine', async () => {
       // The provisioned column setup is the installer's (seedDesktopColumnSetup): BagWt and Lbr% hidden on WH_ISU.
       expect(
         (
@@ -263,8 +264,8 @@ type Row = Record<string, any>;
       expect(
         imported.lines.map((l: Row) => [l.BAG_WT, l.LBR_PRC, l.KR_TOUCH, l.KR_WEST_PRC, l.KR_FINE]),
       ).toEqual([
-        [null, null, 92.35, 1.24, 9.457],
-        [null, null, 91.6, 0.5, 4.605],
+        [0.125, 12.35, 92.35, 1.24, 9.457],
+        [0.05, 8, 91.6, 0.5, 4.605],
       ]);
       const saved = await ok('POST', '/wholesale-sales', {
         ...bill('WHS', 13.74),
@@ -272,8 +273,8 @@ type Row = Record<string, any>;
       });
       const vchNo = String(saved.vchNo).padStart(5, '0');
       expect(await cells(vchNo)).toEqual([
-        { sr: 1, old: 1, bag: 0, lbr: 0, kt: 92.35, kw: 1.24, kf: 9.457, fine: 9.16 },
-        { sr: 2, old: 2, bag: 0, lbr: 0, kt: 91.6, kw: 0.5, kf: 4.605, fine: 4.58 },
+        { sr: 1, old: 1, bag: 0.125, lbr: 12.35, kt: 92.35, kw: 1.24, kf: 9.457, fine: 9.16 },
+        { sr: 2, old: 2, bag: 0.05, lbr: 8, kt: 91.6, kw: 0.5, kf: 4.605, fine: 4.58 },
       ]);
       // Wh_Sale_Stk: SR_NO 1 for every line and SR_NO 7 for each linked line copy the stored KR_* cells.
       expect(await stock(vchNo)).toEqual([

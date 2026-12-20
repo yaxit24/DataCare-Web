@@ -51,7 +51,7 @@ import { nextHiddenVoucherNoTx, voucherTimestamp } from '../vouchers/lifecycle.j
 import { businessNow, voucherDate } from '../shared/businessClock.js';
 import { assertSavedRateCutTx, persistedHeaderTx } from './rateCutHeader.js';
 import { asStored, krNet } from './wholesaleLineCells.js';
-import * as wc from './wholesaleWalkedCells.js';
+import * as wc from './wholesaleCarriedCells.js';
 import { buildStockRows } from './rateCutStock.js';
 import {
   insertRowTx,

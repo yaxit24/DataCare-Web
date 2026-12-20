@@ -578,8 +578,6 @@ export async function wholesaleApprovalImport(
       book,
       voucherNo,
     );
-    // B146: the column setup the grid opens with (MSG_CLEAR, COL_MAST BOOK_NAME 'WH_ISU', NextDm :8228-8245).
-    const hidden = await walkedHiddenCellsTx(tx, scope.tenantId, scope.coCode);
     const lines = rows.map((row) => ({
       TAG_NO: tagged(row.TAG_NO) ? text(row.TAG_NO) : '',
       VCH_SRNO: num(row.VCH_SRNO),
@@ -599,10 +597,12 @@ export async function wholesaleApprovalImport(
       /**
        * B146: col 11 BagWt (:16757, "0.000"), col 33 Lbr% (:16836, "0.00"), col 50 KrTouch (:16868, "0.00"), col 51
        * KrWst% (:16872, "0.00") and col 52 KrFine (:16876, "0.000"), saved from those cells (:13095, :13111,
-       * :13129-13131). A hidden BagWt or Lbr% comes back blank (null): see `walkedHiddenCellsTx`.
+       * :13129-13131). Hidden or shown, all five keep the approval's figures: the "Yes to all" import ends on
+       * tAcCode.Focus() (main :17061, NextDm :16997) without walking the rows, so MSG_EnterCell (:8423-8449), which blanks a
+       * zero-width cell the cursor lands on, never runs on them.
        */
-      BAG_WT: hidden.has('BAGWT') ? null : round(num(row.BAG_WT), 3),
-      LBR_PRC: hidden.has('LBR%') ? null : round(num(row.LBR_PRC), 2),
+      BAG_WT: round(num(row.BAG_WT), 3),
+      LBR_PRC: round(num(row.LBR_PRC), 2),
       KR_TOUCH: round(num(row.KR_TOUCH), 2),
       KR_WEST_PRC: round(num(row.KR_WEST_PRC), 2),
       KR_FINE: round(num(row.KR_FINE), 3),
@@ -629,30 +629,6 @@ export async function wholesaleApprovalImport(
     }));
     return { found: true, acCode, acName: text(party?.AC_NAME), ...base, lines };
   });
-}
-
-/**
- * B146: which of the import's walked cells the company hides. MSG_CLEAR gives every WH_ISU column whose COL_MAST row
- * says `YES_NO = 'N'` width 0 (NextDm TR_WH_SALE.cs:8228-8245; the installer template hides BagWt and Lbr%,
- * fixtures/desktop-template/COL_MAST.json, copied to every company by `seedDesktopColumnSetup`). A zero-width cell does
- * not keep its value once the row is walked: Enter moves one column on (:11358-11360) and `MSG_EnterCell` blanks every
- * zero-width cell it lands on except cols 5, 6 and 9 (:8423-8449, main :8423-8449). Col 11 BagWt lies between cols 10
- * and 12 and col 33 Lbr% between ItAmt (32) and OthAmt (37), so both are walked, as the labour cells are (B248); cols
- * 47 and 50-52 lie past NetAmt (41), where Enter ends the row (:11301-11346), so they keep the approval's figures.
- */
-async function walkedHiddenCellsTx(
-  tx: any,
-  tenantId: string,
-  coCode: string,
-): Promise<Set<string>> {
-  const found: Array<{ name: unknown }> = await tx.$queryRawUnsafe(
-    `SELECT DISTINCT upper(btrim("COL_NAME")) AS name FROM "COL_MAST"
-      WHERE tenant_id=$1 AND "CO_CODE"=$2 AND upper(btrim("BOOK_NAME"))='WH_ISU'
-        AND upper(btrim(coalesce("YES_NO",'')))='N' AND upper(btrim("COL_NAME")) IN ('BAGWT','LBR%')`,
-    tenantId,
-    coCode,
-  );
-  return new Set(found.map((row) => text(row.name)));
 }
 
 /**

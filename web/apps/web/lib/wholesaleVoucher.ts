@@ -764,7 +764,7 @@ export function linePayload(line: VoucherLine, side: 'issue' | 'receive'): LineP
     if (filled(line.oldSrNo) && n(line.oldSrNo) > 0)
       (out as Record<string, unknown>).oldSrNo = n(line.oldSrNo);
     if (filled(line.krNetWt)) (out as Record<string, unknown>).krNetWt = n(line.krNetWt);
-    for (const field of WALKED_CELLS)
+    for (const field of CARRIED_CELLS)
       if (filled(line[field])) (out as Record<string, unknown>)[field] = n(line[field]);
   }
   if ([line.issueYear, line.issueBook, line.issueNo, line.issueSrno].some(filled)) {
@@ -779,7 +779,7 @@ export function linePayload(line: VoucherLine, side: 'issue' | 'receive'): LineP
 }
 
 /** B146: the issue cells only the Approval import and the reopen fill (cols 11, 33, 50, 51, 52). */
-const WALKED_CELLS = ['bagWt', 'lbrPrc', 'krTouch', 'krWestPct', 'krFine'] as const;
+const CARRIED_CELLS = ['bagWt', 'lbrPrc', 'krTouch', 'krWestPct', 'krFine'] as const;
 
 const amount = (value: string): number | undefined => (filled(value) ? n(value) : undefined);
 
