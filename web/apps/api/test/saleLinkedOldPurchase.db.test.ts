@@ -539,10 +539,62 @@ d('Sale with a linked old-gold purchase (owner decision 2B, PR2)', () => {
       },
       (b) => ({ ...b, scope: { coBook: b.coBook } }),
     )!;
-    expect(parsed.gold).not.toHaveProperty('urd');
-    expect(parsed.gold).not.toHaveProperty('linkedCashParty');
-    expect(parsed.gold).not.toHaveProperty('saleBillNo');
-    expect(parsed.gold).not.toHaveProperty('scope');
+    const [gold] = parsed.gold as any[];
+    expect(parsed.gold).toHaveLength(1);
+    expect(parsed.single).toEqual({ gold: true });
+    expect(gold).not.toHaveProperty('urd');
+    expect(gold).not.toHaveProperty('linkedCashParty');
+    expect(gold).not.toHaveProperty('saleBillNo');
+    expect(gold).not.toHaveProperty('scope');
+  });
+
+  /**
+   * TR_SALE.cs:18995-19032: every change of the Old Gold amount cell opens a NEW TR_PURC on 043 with the sale number
+   * (`OldGoldPurcAmt != TEXT_ENTRY_2`); each purchase saves its own ledger (Purc_Ledr credits the party), the cell holds
+   * the LAST purchase's amount (TR_PURC.cs:13283-13312), and the sale stores that as OLD_GL_AMT and takes it off
+   * BILL_OS (TR_SALE.cs:15064-15065, :19150). Hand-worked: purchases of 20,000 and 8,000 (tax 0) -> OLD_GL_AMT 8,000,
+   * OLD_GL 5 (the last one's net weight), BILL_OS = TOT_AMT - cash 1,000 - 8,000, and the party's ledger also carries the
+   * first purchase's 20,000 credit.
+   */
+  it('several gold purchases are each posted under the sale key; the sale takes the last one', async () => {
+    const saved = await create(sale({ cashAmt: 1000 }), {
+      gold: [goldPurchase(20000), goldPurchase(8000)] as any,
+    });
+    const no = fmt(saved.vchNo);
+    const prs = await purchases('043');
+    expect(prs.map((p) => [p.SL_BILL_NO, p.SL_BILL_DBCD, p.os])).toEqual([
+      [no, 'SL', 20000],
+      [no, 'SL', 8000],
+    ]);
+    let h = await header(saved.vchNo);
+    expect([h.gl_amt, h.gl]).toEqual([8000, 5]);
+    expect(h.os).toBeCloseTo(h.tot - 1000 - 8000, 2);
+    expect(await partyNet('OGCUST')).toBeCloseTo(h.os - 20000, 2);
+    expect(saved.linkedOldPurchases.map((p: any) => [p.vchNo, p.amount])).toEqual([
+      [prs[0].VCH_NO, 20000],
+      [prs[1].VCH_NO, 8000],
+    ]);
+
+    // One object for a sale with two stored purchases is refused, naming them; nothing changes.
+    await expect(
+      edit(saved.vchNo, saved.version, sale({ cashAmt: 1000 }), {
+        gold: goldPurchase(9000) as any,
+      }),
+    ).rejects.toThrow(
+      `has 2 linked purchases in book 043 (043/${prs[0].VCH_NO}, 043/${prs[1].VCH_NO})`,
+    );
+    expect((await purchases('043')).map((p) => p.os)).toEqual([20000, 8000]);
+
+    // Each sent with its number: the first edited to 21,000, the second left out and deleted.
+    await edit(saved.vchNo, saved.version, sale({ cashAmt: 1000 }), {
+      gold: [{ ...goldPurchase(21000), vchNo: prs[0].VCH_NO }] as any,
+    });
+    const after = await purchases('043');
+    expect(after.map((p) => [p.VCH_NO, p.os])).toEqual([[prs[0].VCH_NO, 21000]]);
+    h = await header(saved.vchNo);
+    expect(h.gl_amt).toBe(21000);
+    expect(h.os).toBeCloseTo(h.tot - 1000 - 21000, 2);
+    expect(await partyNet('OGCUST')).toBeCloseTo(h.os, 2);
   });
 
   it('an edit changes the purchase amount and the sale follows; absent linkedOldPurchase keeps it', async () => {

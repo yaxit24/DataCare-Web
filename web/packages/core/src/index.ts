@@ -382,6 +382,8 @@ export {
   formatCell,
   saleGhatWeight,
   applySaleGridEdit,
+  saleLineTaxNet,
+  saleLineTotalsStep,
 } from './saleLine.js';
 export type {
   SaleLineCells,
@@ -389,5 +391,8 @@ export type {
   SaleLineResult,
   SaleLineLabourMode,
   SaleGridLabourCells,
+  SaleLineTotalsCells,
+  SaleLineTotalsSettings,
+  SaleLineTotalsResult,
 } from './saleLine.js';
 export * from './tagStone.js';

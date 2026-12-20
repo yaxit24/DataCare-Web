@@ -2,6 +2,7 @@ import { notCarriedOpening } from '../shared/carriedOpening.js';
 import { dataTypeSql } from './reportDataType.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import type { ReportScope, ListReport } from './reports.js';
+import { saleLineGstSql, saleLineRateSql } from '../shared/saleLineGst.js';
 
 /**
  * Phase 11 — additional read-only report datasets, built in the exact style of reports.ts:
@@ -111,12 +112,18 @@ export async function partyStatement(prisma: any, s: ReportScope): Promise<ListR
  * tax = Σ (ITM_CGST_AMT + ITM_SGST_AMT + ITM_IGST_AMT) per slab.
  */
 export async function hsnSummary(prisma: any, s: ReportScope): Promise<ListReport> {
+  // U25: a sale line's own Tax% is 0 unless typed and its ITM_*_AMT empty (desktop): the slab is the bill's rate then,
+  // and the tax its IT_TAX_AMT (shared/saleLineGst.ts).
+  const slab = saleLineRateSql('D', 'H');
+  const g = saleLineGstSql('D', 'H');
   return withTxBudget(prisma, s.tenantId, 'read', async (tx: any) => {
     const rows: any[] = await tx.$queryRawUnsafe(
-      `SELECT ${NN('"TAX_PRC"')} AS slab, count(*)::int AS lines,
-              sum(${NN('"NET_AMT"')}) AS taxable,
-              sum(${NN('"ITM_CGST_AMT"')}+${NN('"ITM_SGST_AMT"')}+${NN('"ITM_IGST_AMT"')}) AS tax
-       FROM "SL_DETL" WHERE "CO_CODE"=$1 GROUP BY ${NN('"TAX_PRC"')} ORDER BY 1`,
+      `SELECT ${slab} AS slab, count(*)::int AS lines,
+              sum(${NN('D."NET_AMT"')}) AS taxable,
+              sum(${g.cgst}+${g.sgst}+${g.igst}) AS tax
+       FROM "SL_DETL" D LEFT JOIN "SL_DATA" H ON H.tenant_id=D.tenant_id AND H."CO_CODE"=D."CO_CODE"
+        AND H."LC_CODE"=D."LC_CODE" AND H."CO_YEAR"=D."CO_YEAR" AND H."CO_BOOK"=D."CO_BOOK" AND H."VCH_NO"=D."VCH_NO"
+       WHERE D."CO_CODE"=$1 GROUP BY ${slab} ORDER BY 1`,
       s.coCode,
     );
     const out = rows.map((r) => ({

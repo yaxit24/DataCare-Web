@@ -107,18 +107,21 @@ export async function findLinkedPurchasesTx(
 }
 
 /**
- * Create or edit the sale's linked purchase on a URD book (`scope.coBook`, from resolveUrdPurchaseBookTx).
+ * Create or edit one of the sale's linked purchases on a URD book (`scope.coBook`, from resolveUrdPurchaseBookTx).
  *
- * With no purchase in that book for this sale key it creates one through the normal create path. With one, it edits
- * it through the normal edit path — only when `allowLinkedEdit` is true; otherwise the standalone refusal stands.
- * At most one linked purchase per sale key and book: a second one is refused.
+ * Without `opts.target` (the one-purchase form): no purchase in that book for this sale key creates one (normal create
+ * path), one is edited (normal edit path, only with `allowLinkedEdit`), more than one is refused. `opts.target` a
+ * voucher number edits that stored linked purchase; `null` creates a new one beside the stored ones.
+ * A sale may carry several linked purchases in one book: the desktop opens
+ * a NEW TR_PURC on 043 / 044 each time the Old Gold / Silver amount cell changes (TR_SALE.cs:18995-19032, the check
+ * `OldGoldPurcAmt != TEXT_ENTRY_2`), each saved with the sale's number, and the balance reads them all (:14428).
  */
 export async function writeLinkedPurchaseTx(
   tx: any,
   scope: VoucherScope,
   input: LinkedPurchaseInput,
   link: SaleLink,
-  opts: { allowLinkedEdit: boolean },
+  opts: { allowLinkedEdit: boolean; target?: string | null },
 ): Promise<LinkedPurchaseResult> {
   if (!scope.tenantId || !scope.coCode || !scope.lcCode || !scope.coYear || !scope.coBook) {
     throw new PurchaseValidationError(
@@ -147,18 +150,25 @@ export async function writeLinkedPurchaseTx(
     (row) =>
       row.lcCode === scope.lcCode && row.coYear === scope.coYear && row.coBook === scope.coBook,
   );
-  if (existing.length > 1) {
+  const { lines, ...header } = input;
+  const purchaseInput: PurchaseInput = { ...header, scope, ...saleLink };
+  if (opts.target === undefined && existing.length > 1) {
     throw new PurchaseValidationError(
       `sale ${saleLink.saleBillBook}/${saleLink.saleBillNo} has ${existing.length} linked purchases in book ${scope.coBook}`,
     );
   }
-  const { lines, ...header } = input;
-  const purchaseInput: PurchaseInput = { ...header, scope, ...saleLink };
-  if (!existing.length) {
+  const targetNo = opts.target === undefined ? existing[0]?.vchNo : opts.target;
+  if (!targetNo) {
     const result = await createPurchaseTx(tx, purchaseInput, lines, saleLink);
     return { ...result, created: true, metal };
   }
-  const voucherNo = existing[0]!.vchNo;
+  const target = formatVoucherNo(targetNo);
+  const stored = existing.find((row) => formatVoucherNo(row.vchNo) === target);
+  if (!stored)
+    throw new PurchaseValidationError(
+      `purchase ${scope.coBook}/${target} is not linked to sale ${saleLink.saleBillBook}/${saleLink.saleBillNo}`,
+    );
+  const voucherNo = stored.vchNo;
   // The caller's sale transaction is the concurrency boundary; the purchase's own version is read here, after the
   // row lock taken by findLinkedPurchasesTx.
   const version = await purchaseVersionTx(tx, scope, formatVoucherNo(voucherNo));

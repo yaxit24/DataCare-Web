@@ -501,18 +501,16 @@ export function salesInvoiceLinkedOldCases(h) {
       'linked-old.inter-state-party',
       'T06',
       'mutation',
-      "Owner 2B: the purchase is on the sale's party, so its GST split is the party's (AC_GST_TYPE I → IGST); the modal shows it read-only and the save is accepted",
+      "Owner 2B: the purchase is on the sale's party, so its GST split is the party's (AC_GST_TYPE I → IGST); the modal shows it read-only and the save is accepted; B113: the tax row goes by code",
       async (ctx) =>
         withUrdBook(ctx, async () => {
           const page = await newSale(ctx, undefined, PARTIES.interState.code);
           await openOldGold(page);
           const split = await roField(page, 'Inter-state').inputValue();
           assert.equal(split, 'Yes (IGST)');
-          await dialog(page)
-            .locator('.field')
-            .filter({ has: page.locator('label', { hasText: /^Tax %$/ }) })
-            .locator('input')
-            .fill('3');
+          // B113: the tax row is picked by its code (TAX_MAST 10, GST 3%), which fills the rate.
+          await dialog(page).getByLabel('Tax code').selectOption('10');
+          assert.equal(await roField(page, 'Tax %').inputValue(), '3');
           await enterOldGold(page);
           // 1.8 × 5,000 = 9,000.00; IGST 3% = 270.00; amount 9,270.00.
           assert.match(
@@ -524,6 +522,7 @@ export function salesInvoiceLinkedOldCases(h) {
           const created = await h.save(page);
           assert.equal(created.status(), 201, await created.text());
           assert.equal(created.request().postDataJSON().linkedOldPurchase.gold.interState, true);
+          assert.equal(created.request().postDataJSON().linkedOldPurchase.gold.taxCode, '10');
           const vchNo = String((await created.json()).vchNo).padStart(5, '0');
           const purchases = await linkedPurchases(ctx, vchNo);
           const head = await sale(ctx, vchNo);
@@ -540,6 +539,58 @@ export function salesInvoiceLinkedOldCases(h) {
           return {
             observation: `modal ${split}; saved ${vchNo}; purchases ${JSON.stringify(purchases)}; OLD_GL_AMT ${head.old_amt}`,
             expected: { interState: true, amount: 9270 },
+            database: { purchases, head },
+            downstream: { deleted: true },
+          };
+        }),
+    ),
+
+    C(
+      'linked-old.several-purchases',
+      'T06',
+      'mutation',
+      'WP-T3G, TR_SALE.cs:18995-19032: a changed Old Gold amount opens a NEW purchase on 043 beside the first; each is saved under the sale key with its own ledger, the row and OLD_GL_AMT take the last one (TR_PURC.cs:13283-13312, TR_SALE.cs:15064-15065) and BILL_OS is reduced by it (:19150)',
+      async (ctx) =>
+        withUrdBook(ctx, async () => {
+          const page = await newSale(ctx, undefined, PARTIES.local.code);
+          await openOldGold(page);
+          await enterOldGold(page); // 1.8 x 5,000 = 9,000.00
+          await dialog(page).getByRole('button', { name: 'Done', exact: true }).click();
+          await dialog(page).waitFor({ state: 'detached' });
+          await page
+            .getByRole('button', { name: '+ Another Old Gold purchase', exact: true })
+            .click();
+          await dialog(page).waitFor();
+          await enterOldGold(page, '4000'); // 1.8 x 4,000 = 7,200.00
+          await dialog(page).getByRole('button', { name: 'Done', exact: true }).click();
+          await dialog(page).waitFor({ state: 'detached' });
+          const shown = await rowAmount(page);
+          assert.equal(shown, 7200, 'the row holds the last purchase');
+          const created = await h.save(page);
+          assert.equal(created.status(), 201, await created.text());
+          const sent = created.request().postDataJSON().linkedOldPurchase.gold;
+          assert.equal(Array.isArray(sent) && sent.length, 2);
+          const vchNo = String((await created.json()).vchNo).padStart(5, '0');
+          const purchases = await linkedPurchases(ctx, vchNo);
+          const head = await sale(ctx, vchNo);
+          assert.deepEqual(
+            purchases.map((p) => [p.CO_BOOK, p.AC_CODE, p.os]),
+            [
+              [URD, PARTIES.local.code, 9000],
+              [URD, PARTIES.local.code, 7200],
+            ],
+          );
+          // Bill 24,720.00 (header comment); OLD_GL_AMT 7,200 and BILL_OS 24,720 - 7,200 = 17,520.
+          assert.deepEqual([head.old_amt, head.os], [7200, 17520]);
+          await h.loadVoucher(page, vchNo);
+          assert.equal(await rowAmount(page), 7200, 'reopened, the row shows the last purchase');
+          await page.locator('form').getByRole('button', { name: 'Delete', exact: true }).click();
+          await page.getByTestId('sales-loaded').waitFor({ state: 'detached' });
+          const left = await linkedPurchases(ctx, vchNo);
+          assert.deepEqual(left, [], 'deleting the sale deletes both purchases');
+          return {
+            observation: `row ${shown}; saved ${vchNo}; purchases ${JSON.stringify(purchases)}; OLD_GL_AMT ${head.old_amt}, BILL_OS ${head.os}`,
+            expected: { purchases: [9000, 7200], oldGlAmt: 7200, billOs: 17520 },
             database: { purchases, head },
             downstream: { deleted: true },
           };

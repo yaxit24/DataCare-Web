@@ -1,4 +1,11 @@
-import { computeSaleLine, saleGhatWeight, type RoundingPolicy } from '@datacare/core';
+import {
+  computeSaleLine,
+  formatCell2,
+  lineTotalDesktop,
+  saleGhatWeight,
+  saleLineTaxNet,
+  type RoundingPolicy,
+} from '@datacare/core';
 import { SaleValidationError, type SaleLineInput } from './sales.js';
 import { desktopLabourTypeFor } from '../shared/labourDesktop.js';
 
@@ -115,4 +122,31 @@ export function withSaleGhat<T extends Pick<SaleLineInput, 'ghtWt' | 'ghtPct' | 
 ): T {
   if (line.ghtWt != null || !line.ghtPct) return line;
   return { ...line, ghtWt: saleGhatWeight(Number(line.netWt ?? 0), Number(line.ghtPct)) };
+}
+
+/**
+ * U209: a line with its own Tax% stores its Tot Amt cell and the Net Amt taken out of it (TR_SALE.cs:11596-11614), and
+ * the bill totals column 37 (:19192); without one Tot Amt = Net Amt = the parts (:11548, :11570).
+ */
+export function saleLineTotals<P extends { net: number; metal: number; labour: number }>(
+  line: SaleLineInput,
+  parts: P,
+  policy: RoundingPolicy,
+): { totAmt: number; calc: P } {
+  const num = (v: number | null | undefined): number => Number(v ?? 0);
+  const ownTax = num(line.taxPct);
+  const partsTotal = lineTotalDesktop({
+    itemAmount: parts.metal,
+    labourAmount: parts.labour,
+    otherAmount: num(line.otherAmount),
+  });
+  const totAmt = ownTax !== 0 && line.totAmt != null ? num(line.totAmt) : partsTotal;
+  if (!Number.isFinite(totAmt) || (line.netAmt != null && !Number.isFinite(num(line.netAmt))))
+    throw new SaleValidationError('line totAmt / netAmt must be numbers');
+  if (ownTax === 0) return { totAmt, calc: parts };
+  const net =
+    line.netAmt != null
+      ? formatCell2(num(line.netAmt))
+      : saleLineTaxNet(totAmt, ownTax, !!policy.allRoundingRemoved);
+  return { totAmt, calc: { ...parts, net } };
 }

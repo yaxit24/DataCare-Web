@@ -38,9 +38,18 @@ import type { LinkedOldMetal, LinkedOldPurchaseSummary, LinkedSaleHook } from '.
  * On edit, `linkedOldPurchase` present is authoritative: a metal it no longer carries has its purchase deleted.
  * Absent (an older page), the stored linked purchases stay as they are and still fill the sale's Old Gold / Silver.
  */
+/**
+ * One linked purchase of the request; `vchNo` names the stored one it edits (absent: a new purchase). A metal may carry
+ * several (TR_SALE.cs:18995-19032: each change of the Old Gold amount cell opened a new purchase on 043), in the order
+ * they were taken; the LAST is the one the sale's Old Gold cell holds.
+ */
+export type LinkedOldPurchaseEntry = LinkedPurchaseInput & { vchNo?: string };
 export interface LinkedOldPurchaseRequest {
-  gold?: LinkedPurchaseInput;
-  silver?: LinkedPurchaseInput;
+  /** Several in the order taken, or one object (the one-purchase form). */
+  gold?: LinkedOldPurchaseEntry[] | LinkedOldPurchaseEntry;
+  silver?: LinkedOldPurchaseEntry[] | LinkedOldPurchaseEntry;
+  /** A metal sent as one object (the one-purchase form): it edits the single stored purchase of that book. */
+  single?: { gold?: boolean; silver?: boolean };
 }
 
 /** The operator's Purchase right, checked inside the sale transaction (the action depends on what is stored). */
@@ -59,7 +68,7 @@ export class LinkedPurchaseForbiddenError extends FormForbiddenError {
 }
 
 const PURCHASE_FORM = 'Purchase/Purchase Invoice';
-const METAL_KEY: Record<UrdMetal, keyof LinkedOldPurchaseRequest> = { G: 'gold', S: 'silver' };
+const METAL_KEY: Record<UrdMetal, 'gold' | 'silver'> = { G: 'gold', S: 'silver' };
 const text = (value: unknown): string => String(value ?? '').trim();
 const num = (value: unknown): number => (value == null ? 0 : Number(value));
 
@@ -90,18 +99,28 @@ export function linkedOldPurchaseRequest(
   if (raw == null) return undefined;
   if (typeof raw !== 'object' || Array.isArray(raw))
     throw new SaleValidationError('linkedOldPurchase must be an object with gold and/or silver');
-  const out: LinkedOldPurchaseRequest = {};
+  const out: LinkedOldPurchaseRequest = { single: {} };
   for (const key of ['gold', 'silver'] as const) {
-    const body = (raw as Record<string, unknown>)[key];
-    if (body == null) continue;
-    if (typeof body !== 'object' || Array.isArray(body))
-      throw new SaleValidationError(`linkedOldPurchase.${key} must be a purchase`);
-    const parsed: Record<string, any> = { ...purchaseInput(body as Record<string, any>) };
-    for (const field of PURCHASE_ONLY_FIELDS) delete parsed[field];
-    const lines = (body as Record<string, unknown>).lines;
-    if (!Array.isArray(lines) || !lines.length)
-      throw new SaleValidationError(`linkedOldPurchase.${key} needs at least one line`);
-    out[key] = { ...parsed, lines } as LinkedPurchaseInput;
+    const value = (raw as Record<string, unknown>)[key];
+    if (value == null) continue;
+    const many = Array.isArray(value);
+    const bodies = many ? value : [value];
+    const entries: LinkedOldPurchaseEntry[] = [];
+    for (const body of bodies) {
+      if (body == null || typeof body !== 'object' || Array.isArray(body))
+        throw new SaleValidationError(`linkedOldPurchase.${key} must be a purchase`);
+      const parsed: Record<string, any> = { ...purchaseInput(body as Record<string, any>) };
+      for (const field of PURCHASE_ONLY_FIELDS) delete parsed[field];
+      delete parsed.vchNo;
+      const lines = (body as Record<string, unknown>).lines;
+      if (!Array.isArray(lines) || !lines.length)
+        throw new SaleValidationError(`linkedOldPurchase.${key} needs at least one line`);
+      const vchNo = String((body as Record<string, unknown>).vchNo ?? '').trim();
+      entries.push({ ...parsed, lines, ...(vchNo ? { vchNo } : {}) } as LinkedOldPurchaseEntry);
+    }
+    if (!entries.length) continue;
+    out[key] = entries;
+    if (!many) out.single![key] = true;
   }
   return out;
 }
@@ -197,8 +216,15 @@ function totalsOf(
   cashDigits: 0 | 2,
 ): LinkedOldMetal {
   const purchases: LinkedOldPurchaseSummary[] = all.map(({ acCode: _a, vchDate: _d, ...p }) => p);
-  const sum = (metal: UrdMetal, pick: (p: LinkedOldPurchaseSummary) => number) =>
-    purchases.filter((p) => p.metal === metal).reduce((s, p) => s + pick(p), 0);
+  // The sale's Old Gold / Silver cell holds the amount and weight of the purchase taken LAST: each TR_PURC save writes
+  // its own into MSG2_TOTAL[9|10] (TR_PURC.cs:13283-13312), and the sale stores that cell as OLD_GL_AMT / OLD_GL and
+  // reduces BILL_OS by it (TR_SALE.cs:15064-15065, :19150). Earlier purchases settle the party through their own
+  // Purc_Ledr only. With one purchase per metal this is that purchase.
+  const sum = (metal: UrdMetal, pick: (p: LinkedOldPurchaseSummary) => number) => {
+    const mine = purchases.filter((p) => p.metal === metal);
+    const last = mine[mine.length - 1];
+    return last ? pick(last) : 0;
+  };
   return {
     goldAmt: round(
       sum('G', (p) => p.amount),
@@ -324,49 +350,67 @@ export function linkedOldPurchaseHook(
     for (const metal of metals) {
       const book = await resolveUrdPurchaseBookTx(tx, scope, metal);
       const purchaseScope: VoucherScope = { ...scope, coBook: book.coBook };
-      const stored = existing.some(
+      const inBook = existing.filter(
         (r) => r.lcCode === scope.lcCode && r.coYear === scope.coYear && r.coBook === book.coBook,
       );
-      await authorize(tx, stored ? 'update' : 'create', metal);
-      const body = request[METAL_KEY[metal]]!;
-      // TR_PURC.cs:15087-15090: the 00050 purchase pays itself in cash (the writer sets CASH_AMT); no other tender.
-      if (
-        acCode === '00050' &&
-        [body.chequeAmt, body.cardAmt, body.upiAmt].some((v) => num(v) !== 0)
-      )
+      const sent = request[METAL_KEY[metal]]!;
+      const entries = Array.isArray(sent) ? sent : [sent];
+      const single = !Array.isArray(sent) || !!request.single?.[METAL_KEY[metal]];
+      if (single && inBook.length > 1 && !entries[0]?.vchNo)
         throw new SaleValidationError(
-          'The old-gold purchase of a cash sale (party 00050) is paid in cash only: remove the cheque, card and UPI amounts',
+          `sale ${scope.coBook}/${saleVoucherNo} has ${inBook.length} linked purchases in book ${book.coBook} (${inBook.map(refName).join(', ')}): send each one with its voucher number`,
         );
-      const result = await writeLinkedPurchaseTx(
-        tx,
-        purchaseScope,
-        {
-          ...body,
-          acCode,
-          acName: input.acName ?? body.acName,
-          vchDate: voucherDate(input.vchDate),
-          mainUser: input.mainUser,
-          linkedCashParty: true,
-        },
-        link,
-        { allowLinkedEdit: true },
-      );
-      written.push(
-        await summarizeTx(
+      const seen = new Set<string>();
+      for (const body of entries) {
+        // The one-purchase form edits the book's single stored purchase; otherwise `vchNo` names it, or it is new.
+        const target = body.vchNo ?? (single && inBook.length === 1 ? inBook[0]!.vchNo : undefined);
+        if (target) {
+          const key = formatVoucherNo(target);
+          if (seen.has(key))
+            throw new SaleValidationError(`linked purchase ${book.coBook}/${key} is sent twice`);
+          seen.add(key);
+        }
+        await authorize(tx, target ? 'update' : 'create', metal);
+        // TR_PURC.cs:15087-15090: the 00050 purchase pays itself in cash (the writer sets CASH_AMT); no other tender.
+        if (
+          acCode === '00050' &&
+          [body.chequeAmt, body.cardAmt, body.upiAmt].some((v) => num(v) !== 0)
+        )
+          throw new SaleValidationError(
+            'The old-gold purchase of a cash sale (party 00050) is paid in cash only: remove the cheque, card and UPI amounts',
+          );
+        const { vchNo: _stored, ...purchaseBody } = body;
+        const result = await writeLinkedPurchaseTx(
           tx,
-          scopedRef({
-            lcCode: scope.lcCode,
-            coYear: scope.coYear,
-            coBook: book.coBook,
-            vchNo: formatVoucherNo(result.vchNo),
-          }),
-          metal,
-          result.created,
-          result.version,
-        ),
-      );
+          purchaseScope,
+          {
+            ...purchaseBody,
+            acCode,
+            acName: input.acName ?? body.acName,
+            vchDate: voucherDate(input.vchDate),
+            mainUser: input.mainUser,
+            linkedCashParty: true,
+          },
+          link,
+          { allowLinkedEdit: true, target: target ?? null },
+        );
+        written.push(
+          await summarizeTx(
+            tx,
+            scopedRef({
+              lcCode: scope.lcCode,
+              coYear: scope.coYear,
+              coBook: book.coBook,
+              vchNo: formatVoucherNo(result.vchNo),
+            }),
+            metal,
+            result.created,
+            result.version,
+          ),
+        );
+      }
     }
-    // An edit that no longer carries a metal removes its purchase (Purchase delete right).
+    // An edit that no longer carries a purchase removes it (Purchase delete right).
     for (const ref of existing) {
       if (written.some((w) => w.coBook === ref.coBook && w.vchNo === ref.vchNo)) continue;
       await authorize(tx, 'delete', await metalOfBookTx(tx, scope, ref.coBook));
