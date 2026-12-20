@@ -162,7 +162,7 @@ function PlainPurchasePage() {
   const [err, setErr] = useState('');
   const printGate = usePrintGate('Purchase/Purchase Invoice', setErr); // TR_PURC.cs:13541-13548
   // Desktop purchase header fields (TR_PURC:12982-13056) — party contact, bank/cheque,
-  // credit terms, discount, TDS/TCS, hallmark charge and the posting-account overrides.
+  // credit terms, discount, TDS/TCS and the posting-account overrides (TR_PURC has no hallmark charge, B243).
   const [address1, setAddress1] = useState('');
   const [address2, setAddress2] = useState('');
   const [address3, setAddress3] = useState('');
@@ -179,15 +179,12 @@ function PlainPurchasePage() {
   const [purchaseAc, setPurchaseAc] = useState('');
   const [taxAc, setTaxAc] = useState('');
   const [roundAc, setRoundAc] = useState('');
-  const [hmChargeAc, setHmChargeAc] = useState('');
   const [creditDays, setCreditDays] = useState('');
   const [discountPct, setDiscountPct] = useState('');
   const [tcsPct, setTcsPct] = useState('');
   const [tdsPct, setTdsPct] = useState('');
   const [roundOff, setRoundOff] = useState(''); // PR_DATA.ROF_AMT, the typed row 4 (TR_PURC.cs:12600)
   const [tdsAmount, setTdsAmount] = useState('');
-  const [hmAmount, setHmAmount] = useState('');
-  const [hmTaxPct, setHmTaxPct] = useState('');
   const [rateUnfix, setRateUnfix] = useState(false);
   // chkRateUnFix is Visible = false in the designer and shown only for a UAE company (TR_PURC_HM.cs:3703, :6941-6944).
   const [rateUnfixOffered, setRateUnfixOffered] = useState(false);
@@ -335,8 +332,6 @@ function PlainPurchasePage() {
       setTdsPct(str(view.tdsPct));
       setRoundOff(str(view.roundOffAmount));
       setTdsAmount(str(view.tdsAmount));
-      setHmAmount(str(view.hmAmount));
-      setHmTaxPct(str(view.hmTaxPct));
       setRateUnfix(!!view.rateUnfix);
       setEmpCode(editableString(view.empCode));
       setEmpName('');
@@ -487,7 +482,6 @@ function PlainPurchasePage() {
         purchaseAc: purchaseAc || undefined,
         taxAc: taxAc || undefined,
         roundAc: roundAc || undefined,
-        hmChargeAc: hmChargeAc || undefined,
         creditDays: creditDays ? n(creditDays) : undefined,
         discountPct: discountPct ? n(discountPct) : undefined,
         tcsPct: tcsPct ? n(tcsPct) : undefined,
@@ -495,8 +489,12 @@ function PlainPurchasePage() {
         tdsPct: tdsPct ? n(tdsPct) : undefined,
         roundOffAmount: rofAmt !== 0 ? rofAmt : undefined,
         tdsAmount: tdsAmount ? n(tdsAmount) : undefined,
-        hmAmount: hmAmount ? n(hmAmount) : undefined,
-        hmTaxPct: hmTaxPct ? n(hmTaxPct) : undefined,
+        // B243: this is TR_PURC (PURC_WITH_HMTAX N, MDI_FORM.cs:7866-7890), which has no hallmark charge, hallmark GST
+        // or Hm Tax code (written only by TR_PURC_HM.cs:7853-7856). The keys stay so a stored value is not carried back.
+        hmAmount: undefined,
+        hmTaxPct: undefined,
+        hmTaxCode: undefined,
+        hmChargeAc: undefined,
         empCode: empCode.trim() || undefined,
         vchDesc: vchDesc.trim() || undefined,
 
@@ -870,10 +868,6 @@ function PlainPurchasePage() {
                       <input value={roundAc} onChange={(e) => setRoundAc(e.target.value)} />
                     </div>
                     <div className="field">
-                      <label>Hallmark A/c</label>
-                      <input value={hmChargeAc} onChange={(e) => setHmChargeAc(e.target.value)} />
-                    </div>
-                    <div className="field">
                       <label>Credit Days</label>
                       <input value={creditDays} onChange={(e) => setCreditDays(e.target.value)} />
                     </div>
@@ -896,14 +890,6 @@ function PlainPurchasePage() {
                     <div className="field">
                       <label>TDS Amt</label>
                       <input value={tdsAmount} onChange={(e) => setTdsAmount(e.target.value)} />
-                    </div>
-                    <div className="field">
-                      <label>Hallmark Amt</label>
-                      <input value={hmAmount} onChange={(e) => setHmAmount(e.target.value)} />
-                    </div>
-                    <div className="field">
-                      <label>Hallmark GST %</label>
-                      <input value={hmTaxPct} onChange={(e) => setHmTaxPct(e.target.value)} />
                     </div>
                   </div>
                 </details>
