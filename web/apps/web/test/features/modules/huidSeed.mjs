@@ -482,3 +482,16 @@ export async function cleanHuid(ctx) {
     HUID_LC,
   );
 }
+
+/**
+ * Waits until the screen has put the system date into From and To. The page sets both after mount
+ * (reports/huid/page.tsx, the desktop's RP_HUID.cs:1620-1621), one render after the buttons appear, so a case that reads
+ * or types the dates straight after the buttons can see the empty mask or have its typed dates overwritten
+ * (CI 20 Dec 2026, PR #498: default-dates-today read '__/__/____').
+ */
+export async function waitForDefaultDates(page) {
+  for (const name of ['From', 'To']) {
+    const box = await page.getByLabel(name, { exact: true }).elementHandle();
+    await page.waitForFunction((el) => /\d/.test(el.value), box, { timeout: 15000 });
+  }
+}

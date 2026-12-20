@@ -1,7 +1,26 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { monthStartLocal, todayLocal } from '../lib/localDate';
 
 describe('local calendar date defaults', () => {
+  const zone = process.env.TZ;
+  afterEach(() => {
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
+  });
+
+  it('a browser in India is on the next day from 18:30 UTC (23:30 UTC = 05:00 IST)', () => {
+    // CI ran the HuId Report at 20:15 UTC on 20 Dec 2026 = 01:45 IST on 21 Dec: the shop's PC shows the 21st.
+    const lateUtc = new Date('2026-12-20T23:30:00Z');
+    process.env.TZ = 'Asia/Kolkata';
+    expect(todayLocal(lateUtc)).toBe('2026-12-21');
+    expect(todayLocal(new Date('2026-12-20T18:29:59Z'))).toBe('2026-12-20');
+    expect(todayLocal(new Date('2026-12-20T18:30:00Z'))).toBe('2026-12-21');
+    expect(monthStartLocal(new Date('2026-11-30T19:00:00Z'))).toBe('2026-12-01');
+    // The same instant read in UTC is still the 20th, which is why `toISOString().slice(0, 10)` is wrong.
+    process.env.TZ = 'UTC';
+    expect(todayLocal(lateUtc)).toBe('2026-12-20');
+  });
+
   it('uses the local day, not the UTC day', () => {
     // 27 Oct 2026 02:07 local is still 26 Oct in UTC (the E2E run that found this was at 02:07 IST).
     const afterMidnight = new Date(2026, 9, 27, 2, 7, 56);

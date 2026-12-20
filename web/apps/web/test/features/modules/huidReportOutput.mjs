@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
 import { USERS } from '../fixtures/catalogue.mjs';
-import { HUID_LC, cleanHuid, huidUser, seedHuid } from './huidSeed.mjs';
+import { HUID_LC, cleanHuid, huidUser, seedHuid, waitForDefaultDates } from './huidSeed.mjs';
 /**
  * Feature: Report → HuId Report (RP_HUID.cs, /reports/huid), part B, first slice: T04, T05, T11 and T12.
  * Still to write from the frozen list: T15 history.group-renamed-live-master, T16 output (ten ids), T17 keyboard (nine ids).
@@ -59,6 +59,7 @@ async function withCase(ctx, fn) {
 async function open(page) {
   await page.goto(ROUTE);
   await button(page, 'Stock Tag').waitFor();
+  await waitForDefaultDates(page);
 }
 async function setWindow(page) {
   await field(page, 'From').fill(WINDOW.from);
