@@ -1115,6 +1115,20 @@ export const gstReport = {
     b2cl: 'desktop authority: unregistered TOT_AMT >= 250000; no interstate predicate (statutory divergence recorded)',
   },
   cases: [
+    C(
+      'date-box.takes-a-pasted-iso-date',
+      'T17',
+      'read-only',
+      'DC_Main.cs:1561-1683 SetDate: the date box is a dd/MM/yyyy mask; a pasted 2026-04-01 is the same day as 01/04/2026 and a Ctrl+Enter chord is not a SetDate Enter (WP-S4A)',
+      async (ctx) => {
+        const page = await openFromNavigation(ctx);
+        const from = page.getByLabel('From Date', { exact: true });
+        await from.fill('2026-04-01');
+        const observation = await from.inputValue();
+        assert.equal(observation, '01/04/2026');
+        return { observation, expected: '01/04/2026' };
+      },
+    ),
     desiredCase(
       'entry.navigation-defaults',
       'T01',
