@@ -148,6 +148,42 @@ const DAY = `${startYear}-06-15`;
     expect(await employeeProposed()).toBeNull();
   });
 
+  // WP-W1: Rate Cut and Wh Quotation open TR_WH_SALE on their own books (MDI_FORM.cs:8112-8118, :8238-8246), so the
+  // same CLEAR_DATA runs; Tour Sales' CLEAR_DATA (TR_TOUR_SALE.cs:9926-9934) has "001" / mandatory blank and never
+  // reads MsEmpAsUser.
+  const proposedAt = async (url: string) => {
+    const response = await inject('GET', url);
+    expect(response.statusCode, response.body).toBe(200);
+    return (response.json() as { employee: { empCode: string; empName: string } | null }).employee;
+  };
+  it.each(['/rate-cut/entry-helps', '/wholesale-quotations/entry-helps'])(
+    '%s proposes what Wh Sales does: 001, blank when mandatory, the user employee when EMP_AS_USER',
+    async (url) => {
+      expect(await proposedAt(url)).toEqual({ empCode: '001', empName: '' });
+      await exec(`UPDATE "CO_SET" SET "EMP_CODE_MANDATORY"='Y' WHERE tenant_id=$1`, tenantId);
+      expect(await proposedAt(url)).toBeNull();
+      await exec(
+        `INSERT INTO "EMP_MAST"(tenant_id,"CO_CODE","EMP_CODE","EMP_NAME","USER_NAME") VALUES ($1,'01','E17','The User','wholesaler')`,
+        tenantId,
+      );
+      await exec(`UPDATE "CO_SET_NEW" SET "EMP_AS_USER"='Y' WHERE tenant_id=$1`, tenantId);
+      expect(await proposedAt(url)).toEqual({ empCode: 'E17', empName: 'The User' });
+    },
+  );
+
+  it('Tour Sales proposes 001, blank when mandatory, and ignores EMP_AS_USER (TR_TOUR_SALE.cs:9926-9934)', async () => {
+    const url = '/tour-sales/entry-helps';
+    expect(await proposedAt(url)).toEqual({ empCode: '001', empName: '' });
+    await exec(
+      `INSERT INTO "EMP_MAST"(tenant_id,"CO_CODE","EMP_CODE","EMP_NAME","USER_NAME") VALUES ($1,'01','E17','The User','wholesaler')`,
+      tenantId,
+    );
+    await exec(`UPDATE "CO_SET_NEW" SET "EMP_AS_USER"='Y' WHERE tenant_id=$1`, tenantId);
+    expect(await proposedAt(url)).toEqual({ empCode: '001', empName: '' });
+    await exec(`UPDATE "CO_SET" SET "EMP_CODE_MANDATORY"='Y' WHERE tenant_id=$1`, tenantId);
+    expect(await proposedAt(url)).toBeNull();
+  });
+
   it('saves the opened defaults: EMP_CODE 001 on the voucher and its lines, CONV_PRC 99.5 (TR_WH_SALE.cs:12973, :13027, :13154; Ac_Stock.cs:146)', async () => {
     const response = await inject('POST', '/wholesale-sales', {
       coBook: 'WHS',

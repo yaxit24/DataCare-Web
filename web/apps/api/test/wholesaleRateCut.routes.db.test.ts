@@ -257,6 +257,34 @@ const DAY = `${startYear}-06-15`;
     ]);
   });
 
+  it('G14 (WP-W1): prints the RATE CUT book under its own right; a voucher with no lines prints RateCutBill', async () => {
+    // BtnPrint_Click: RATE_CUT_ISU_REC empty -> RateCutBill (TR_WH_SALE.cs:13782-13786), selected to the voucher.
+    const files = await request('ratecutter', 'GET', '/rate-cut/print-files?coBook=RTC');
+    expect(files.statusCode, files.body).toBe(200);
+    // PrintVchSet's fallback for a RATE CUT book with no PRINT_MAST row is RateCutItmBill (:11975-11984).
+    expect(files.json().selected).toBe('RateCutItmBill');
+    const printed = await request(
+      'ratecutter',
+      'GET',
+      '/rate-cut/1/print?coBook=RTC&format=html&copies=O',
+    );
+    expect(printed.statusCode, printed.body).toBe(200);
+    expect(printed.headers['x-print-template']).toBe('rate-cut-bill; file=RateCutBill');
+    expect(printed.body).toContain('Receive (Jama) Fine :');
+    expect(printed.body).toContain('Issue (Udhar) Fine :');
+    expect(printed.body).toContain('14,965.00');
+    expect(printed.body).toContain('ORIGINAL');
+    // The Wh Sales right does not print a Rate Cut voucher, and the Wh Sales print refuses the RATE CUT book.
+    const other = await request('wholesaler', 'GET', '/rate-cut/1/print?coBook=RTC&format=html');
+    expect(other.statusCode).toBe(403);
+    const wrongBook = await request(
+      'ratecutter',
+      'GET',
+      '/wholesale-sales/1/print?coBook=RTC&format=html',
+    );
+    expect(wrongBook.statusCode).toBe(403);
+  });
+
   it('persists and prints a Wholesale Quotation only under its own right and WH QUOT book', async () => {
     const quote = {
       coBook: 'WHQ',
