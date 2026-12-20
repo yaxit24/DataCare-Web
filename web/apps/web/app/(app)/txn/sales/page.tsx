@@ -70,6 +70,7 @@ import {
   useSaleItemRow,
 } from '../../../../components/SaleItemRowExtras';
 import { useSaleWalkInAddress } from '../../../../components/SaleNewAddress';
+import { useSaleNameHelp } from '../../../../components/SaleNameHelp';
 import { saleStonesForSave, type SaleStone } from '../../../../lib/saleStones';
 import {
   estimateBankLocked,
@@ -400,6 +401,13 @@ export default function SalesEntryPage() {
       mobile: setMobile,
     },
     () => window.requestAnimationFrame(() => focusSaleGridCell(0, SALE_GRID_COLUMN.tagNo)),
+  );
+
+  // U135: the Party Name box's F1 address help and mobile search (TR_SALE.cs:19484-19580).
+  const nameHelp = useSaleNameHelp(
+    acCode,
+    { name: setAcName, address1: setAddress1, city: setCity, mobile: setMobile },
+    () => customerNameRef.current?.focus(),
   );
 
   // B35/B36: a picked tag fills its row from GET /sales/tag-scan (TR_SALE.cs:12487-12640), priced from the day's rate.
@@ -1056,8 +1064,9 @@ export default function SalesEntryPage() {
               <input
                 ref={customerNameRef}
                 value={acName}
-                onChange={(e) => setAcName(e.target.value)}
+                onChange={nameHelp.onChange}
                 onKeyDown={(e) => {
+                  if (nameHelp.onKeyDown(e)) return;
                   // U240, tAcName_KeyDown (TR_SALE.cs:19573-19596): on a free-name party, Enter asks "Creat New Addres ?"
                   // (No by default); Yes opens the address panel on its first line, No goes to the first Tag cell.
                   if (e.key !== 'Enter' || !saleFreeNameAccount(acCode)) return;
@@ -1068,6 +1077,7 @@ export default function SalesEntryPage() {
               />
             </div>
             {walkIn.question}
+            {nameHelp.dialog}
             <SaleTaxField tax={tax} />
             <div className="field">
               <label>Discount ₹</label>
