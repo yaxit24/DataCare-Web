@@ -321,7 +321,7 @@ export async function saveTagOpening(page, date, tags) {
     };
     for (const [field, value] of Object.entries(fields))
       if (value !== undefined) await toCell(page, field, row).fill(value);
-    await page.getByText(`Tag row ${row} desktop fields`, { exact: true }).click();
+    await page.getByText(`Tag row ${row}, more fields`, { exact: true }).click();
     const other = (Number(t.gross) - Number(t.net)).toFixed(3);
     await page.getByLabel(`KrOthWt row ${row}`, { exact: true }).fill(other);
     await page.getByLabel(`KrTouch row ${row}`, { exact: true }).fill(t.krTouch ?? '90');

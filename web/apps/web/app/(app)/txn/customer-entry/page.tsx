@@ -176,8 +176,7 @@ export default function CustomerEntryPage() {
   return (
     <div>
       <h1>
-        Customer Entry{' '}
-        <span className="muted">— CRM enquiry / interest / reminder (UT_CUST_ENTRY)</span>
+        Customer Entry <span className="muted">— enquiry, interest and reminder</span>
       </h1>
       {msg && <div className={`msg ${msg.kind}`}>{msg.text}</div>}
       <form onSubmit={submit}>

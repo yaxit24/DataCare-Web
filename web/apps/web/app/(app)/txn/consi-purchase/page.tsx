@@ -1009,7 +1009,7 @@ export default function ConsiPurchaseEntryPage() {
             desktopSource="TR_PURC / MSG_IDTL (34 cols) + MSG_PR_IDTL (25 cols)"
           />
           <details style={{ marginTop: 8 }}>
-            <summary>Desktop header fields</summary>
+            <summary>Header fields</summary>
             <div className="row">
               <div className="field">
                 <label>Rate Unfixed</label>
@@ -1126,7 +1126,7 @@ export default function ConsiPurchaseEntryPage() {
               key={`purc-line-extra-${index}`}
               style={{ marginTop: 8, display: fullGrid ? 'none' : undefined }}
             >
-              <summary>Item row {index + 1} desktop fields</summary>
+              <summary>Item row {index + 1}, more fields</summary>
               <div className="row">
                 {extendedLineFields.map(([key, label]) => (
                   <div className="field" key={String(key)}>

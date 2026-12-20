@@ -1,7 +1,7 @@
 import { withTxBudget } from '../shared/txBudget.js';
 import { formatVoucherNo } from '../vouchers/numbering.js';
 import { deletePurchaseTx, PurchaseValidationError, type DeletePurchaseInput } from './purchase.js';
-import { purchaseSaleLinkStateTx } from './linkedSale.js';
+import { linkedPurchaseDeleteRefusalTx, purchaseSaleLinkStateTx } from './linkedSale.js';
 
 /** TR_PURC.cs:13443-13447, :16024: F1 allows link deletion. Owner adaptation: only an absent sale. */
 export function deleteStrayPurchase(prisma: any, input: DeletePurchaseInput) {
@@ -24,9 +24,7 @@ export function deleteStrayPurchase(prisma: any, input: DeletePurchaseInput) {
     const link = await purchaseSaleLinkStateTx(tx, s, rows[0]);
     if (!link) throw new PurchaseValidationError('This purchase has no sale link');
     if (link.exists)
-      throw new PurchaseValidationError(
-        `Linked with sale ${link.saleBillBook}/${link.saleBillNo}; delete it from the sale`,
-      );
+      throw new PurchaseValidationError(await linkedPurchaseDeleteRefusalTx(tx, s, rows[0]));
     return deletePurchaseTx(tx, input, link);
   });
 }

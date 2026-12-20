@@ -18,6 +18,7 @@ import { LookupPicker, type LookupRow } from '../../../../components/LookupPicke
 import { TagRowCells } from './TagRowCells';
 import { useStoneHandOff } from './useStoneHandOff';
 import { VoucherList } from '../../../../components/VoucherList';
+import { useSaleNextNumber } from '../../../../lib/useSaleNextNumber';
 import { useVoucherNumberKeys, VoucherNumberNote } from '../../../../components/VoucherNumberKeys';
 import { BookSelect } from '../../../../components/BookSelect';
 import { useBusinessScope } from '../../../../components/BusinessScope';
@@ -696,7 +697,7 @@ export default function TagOpeningPage() {
   function newVoucher() {
     setLoadedVchNo('');
     setVersion('');
-    setVoucherLookup('');
+    next.reset('');
     setVchDate(currentDate());
     setLines([fresh()]);
     setStockItCode('');
@@ -748,15 +749,19 @@ export default function TagOpeningPage() {
   });
 
   async function loadVoucher() {
+    if (next.isNext(voucherLookup)) return; // the book's next number is the new entry (B38)
     await openVoucher(voucherLookup);
   }
 
+  // B38: a new voucher shows the book's next number as Voucher No's value (CLEAR_DATA, TR_TAG_OPBL.cs). A saved voucher stays
+  // open to show its generated tag numbers (B34), so the next number is read again when New or Delete clears it.
+  const next = useSaleNextNumber(coBook, loadedVchNo, res?.vchNo, setVoucherLookup, 'BAR_DATA');
   // N172 (G179): the voucher number box's F1, Up, Down and Enter (tVchNo_KeyDown, TR_TAG_OPBL.cs:11879).
   const numberKeys = useVoucherNumberKeys({
     table: 'BAR_DATA',
     book: coBook,
     value: voucherLookup,
-    open: (vchNo) => openVoucher(vchNo),
+    open: (vchNo) => (next.isNext(vchNo) ? Promise.resolve(true) : openVoucher(vchNo)),
     fresh: newVoucher,
   });
 
@@ -1007,9 +1012,8 @@ export default function TagOpeningPage() {
               <input
                 aria-label="Voucher No"
                 value={voucherLookup}
-                onChange={(e) => setVoucherLookup(e.target.value)}
+                onChange={(e) => next.type(e.target.value)}
                 onKeyDown={numberKeys.onKeyDown}
-                placeholder="00001"
               />
             </div>
             <button type="button" className="ghost" disabled={busy} onClick={loadVoucher}>
@@ -1264,7 +1268,7 @@ export default function TagOpeningPage() {
               key={`tag-line-extra-${index}`}
               style={{ marginTop: 8, display: fullGrid ? 'none' : undefined }}
             >
-              <summary>Tag row {index + 1} desktop fields</summary>
+              <summary>Tag row {index + 1}, more fields</summary>
               <div className="row">
                 {configuredExtendedFields.map(([key, label, aria]) => (
                   <div className="field" key={String(key)}>

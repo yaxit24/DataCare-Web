@@ -292,7 +292,7 @@ export interface PurchaseReturnWriteContext {
 }
 
 function assertReturnRequest(input: PurchaseReturnInput, lines: PurchaseLineInput[]): void {
-  if (!input.acCode) throw new PurchaseValidationError('supplier account (acCode) is required');
+  if (!input.acCode) throw new PurchaseValidationError('Please Insert Party and try'); // TR_KR_ISU.cs:4992, U100
   if (!lines?.length) throw new PurchaseValidationError('at least one return line is required');
   // TR_KR_ISU settles a return by cheque, card, cash and kasar only (header :5066-5072), and PR_DATA has no
   // UPI column. A UPI amount was posted to the ledger but could not be stored, so a reopened return showed

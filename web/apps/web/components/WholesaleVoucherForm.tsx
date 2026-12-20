@@ -49,6 +49,7 @@ import { useVoucherNumberKeys, VoucherNumberNote } from './VoucherNumberKeys';
 import { useWholesaleLinks, WholesaleLinkFields } from './WholesaleLinks';
 import { useWholesalePartyNav } from './useWholesalePartyNav';
 import { DesktopDateInput } from './DesktopDateInput';
+import { useSaleNextNumber } from '../lib/useSaleNextNumber';
 
 /**
  * TR_WH_SALE on the web: one form for "Wh Sales" and "Rate Cut" (lib/wholesaleVoucher.ts explains the split).
@@ -275,6 +276,9 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
   }, [voucher]);
 
   const preview = useMemo(() => previewVoucher(voucher, settings), [voucher, settings]);
+  // B38: a new voucher shows the book's next number as Voucher No's value (CLEAR_DATA, TR_WH_SALE.cs). A saved voucher
+  // stays open, so the next number is read again when New clears it.
+  const next = useSaleNextNumber(coBook, loadedVoucherNo, undefined, setVoucherNo, 'RATE_CUT_DATA');
   // Order tags, approval and quotation imports, and the F1 touch master: Wh Sales only (TR_WH_SALE on WH SALES).
   const links = useWholesaleLinks({
     enabled: workflow === 'wholesale-sale',
@@ -437,6 +441,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
 
   async function load() {
     if (!coBook || !voucherNo.trim()) return;
+    if (next.isNext(voucherNo)) return; // Load on the book's next number is the new entry (B38)
     setBusy(true);
     setError('');
     setStatus('');
@@ -452,6 +457,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
 
   // The voucher number box's F1, Up, Down and Enter (tVchNo_KeyDown, TR_WH_SALE.cs:14393-14418).
   async function openFromKeys(no: string): Promise<boolean> {
+    if (next.isNext(no)) return true;
     setBusy(true);
     setError('');
     setStatus('');
@@ -937,23 +943,6 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
   return (
     <div>
       <h1>{cfg.title}</h1>
-      <p className="muted">
-        Desktop <code>TR_WH_SALE</code> — {cfg.desktop}. Books of <code>MAIN_BOOK</code>{' '}
-        <code>{cfg.mainBook}</code> only;{' '}
-        {workflow === 'wholesale-quotation' ? (
-          <>
-            persists quotation rows only (<code>RATE_CUT_DATA</code>, <code>RATE_CUT_ISU</code>/
-            <code>RATE_CUT_REC</code>) with no ledger, Rojmel or stock movement.
-          </>
-        ) : (
-          <>
-            posts the rate-cut family (<code>RATE_CUT_DATA</code>, <code>RATE_CUT_ISU</code>/
-            <code>RATE_CUT_REC</code>, <code>MAIN_STOCK</code>, <code>AC_DATA</code>,{' '}
-            <code>ROJ_MEL_DATA</code>).
-          </>
-        )}
-      </p>
-
       <div className="panel">
         <div className="row">
           <div className="field">
@@ -972,7 +961,6 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
                 value={voucherNo}
                 onChange={(event) => setVoucherNo(event.target.value)}
                 onKeyDown={numberKeys.onKeyDown}
-                placeholder="new"
                 style={{ width: 90 }}
               />
               <button

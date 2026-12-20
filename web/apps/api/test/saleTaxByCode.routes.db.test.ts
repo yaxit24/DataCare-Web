@@ -243,6 +243,8 @@ const OUTSTATE = { acCode: 'CUST02', interState: true };
         { code: '14', name: 'GST 28%', pct: 28 },
         { code: SECOND.code, name: SECOND.name, pct: 3 },
         { code: '20', name: 'TCS 0.1%', pct: 0.1 },
+        // TDS 25, as the desktop's Old Field adds it (MS_UPDATE.cs:26709; WP-D6 G48).
+        { code: '25', name: 'TDS 0.1%', pct: 0.1 },
       ],
     });
   });

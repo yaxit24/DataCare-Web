@@ -210,7 +210,11 @@ export async function exercisePurchaseReturn(page, { checkpoint, owner, tenantId
   await page.getByText('Return saved — Voucher #1', { exact: false }).waitFor();
   // B122, TR_KR_ISU.cs:5308-5309: the save clears the form (CLEAR_DATA) and prints the saved return (BtnPrint_Click).
   await page.getByTestId('purchase-return-saved-print').waitFor();
-  assert.equal(await page.getByLabel('Voucher No', { exact: true }).inputValue(), '');
+  // B38: the cleared form's Voucher No holds the book's next number (CLEAR_DATA); this book held only voucher 1.
+  const box = page.getByLabel('Voucher No', { exact: true });
+  for (let i = 0; i < 50 && (await box.inputValue()) !== '00002'; i++)
+    await page.waitForTimeout(100);
+  assert.equal(await box.inputValue(), '00002');
   const saved = await header();
   assert.deepEqual(
     { ...saved, HD_VCH_NO: undefined },

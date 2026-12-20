@@ -223,8 +223,9 @@ interface Leg {
           [5, 'DISCOUNT'],
         ]);
       // LABOUR WORK 8 to 11 (MS_UPDATE.cs:23749-23761).
+      // Slot 1 SALES, the web's account for 00003 SALES GOLD A/C (MS_UPDATE.cs:23741; WP-D6 G48).
       expect(of('LBR')).toEqual([
-        [1, 'LBRINC'],
+        [1, 'SALES'],
         [6, 'LBRINC'],
         [8, 'SLVSALE'],
         [9, 'SLVPURC'],

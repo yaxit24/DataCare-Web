@@ -757,7 +757,8 @@ function prepareSalesOrderCreate(input: SalesOrderInput, lifecycle?: OrderWriteC
   orderDate(input.deliveryDate, 'deliveryDate');
   orderDate(input.functionDate, 'functionDate');
   if (input.vchTime != null) orderClock(input.vchTime);
-  if (!input.acCode) throw new SaleValidationError('customer account (acCode) is required');
+  // U100: the desktop's box, TR_SALE_ORD.cs:9040 (TR_TOUR_ORD.cs:7220 says the same).
+  if (!input.acCode) throw new SaleValidationError('Please Insert Party and try');
   if (input.lines !== undefined && !Array.isArray(input.lines))
     throw new SaleValidationError('order lines must be an array');
   for (const line of input.lines ?? []) {
