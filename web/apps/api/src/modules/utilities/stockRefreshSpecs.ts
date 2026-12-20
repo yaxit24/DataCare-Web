@@ -235,20 +235,22 @@ const DESKTOP_STATEMENTS: readonly StockStatement[] = [
   {
     id: 'data-a',
     area: 'item-opening',
-    desktop: 'Ac_Stock.cs:16 Itm_Opbl_Stk SR_NO 1: ITM_OPBL line of data type A',
+    desktop:
+      'NextDm Ac_Stock.cs:15 Itm_Opbl_Stk ISR_NO 1: ITM_OPBL line of data type A (SR_NO = the line)',
     table: 'ITM_OPBL',
     year: true,
     where: ["A.DATA_TYPE='A'"],
-    select: `A.CO_CODE,A.LC_CODE,A.CO_YEAR,A.CO_BOOK,A.VCH_NO,1,A.SR_NO,Y.OP_DATE-1,Y.OP_DATE-1,'ITOBL','ITM OPBL','00000',A.IT_CODE,'N',0,'','P','+',A.ITM_PCS,A.ITM_PCS,A.ITM_GWT,A.ITM_NWT,A.ITM_TOUCH,0,A.ITM_FINE,A.ITM_RATE,A.ITM_AMT,0,A.LBR_AMT,A.OTH_AMT,0,A.NET_AMT,A.ITM_NWT,A.ITM_TOUCH,0,A.ITM_FINE,A.LBR_AMT,A.OTH_AMT,A.NET_AMT,'',Y.OP_DATE-1,A.MAIN_USER,A.DATA_TYPE,'','','',0,'',0`,
+    select: `A.CO_CODE,A.LC_CODE,A.CO_YEAR,A.CO_BOOK,A.VCH_NO,A.SR_NO,1,Y.OP_DATE-1,Y.OP_DATE-1,'ITOBL','ITM OPBL','00000',A.IT_CODE,'N',0,'','P','+',A.ITM_PCS,A.ITM_PCS,A.ITM_GWT,A.ITM_NWT,A.ITM_TOUCH,0,A.ITM_FINE,A.ITM_RATE,A.ITM_AMT,0,A.LBR_AMT,A.OTH_AMT,0,A.NET_AMT,A.ITM_NWT,A.ITM_TOUCH,0,A.ITM_FINE,A.LBR_AMT,A.OTH_AMT,A.NET_AMT,'',Y.OP_DATE-1,A.MAIN_USER,A.DATA_TYPE,'','','',0,'',0`,
   },
   {
     id: 'data-b',
     area: 'item-opening',
-    desktop: 'Ac_Stock.cs:18 Itm_Opbl_Stk SR_NO 2: ITM_OPBL line of data type B',
+    desktop:
+      'NextDm Ac_Stock.cs:17 Itm_Opbl_Stk ISR_NO 2: ITM_OPBL line of data type B (SR_NO = the line)',
     table: 'ITM_OPBL',
     year: true,
     where: ["A.DATA_TYPE='B'"],
-    select: `A.CO_CODE,A.LC_CODE,A.CO_YEAR,A.CO_BOOK,A.VCH_NO,2,A.SR_NO,Y.OP_DATE-1,Y.OP_DATE-1,'ITOBL','ITM OPBL','00000',A.IT_CODE,'N',0,'','P','+',A.ITM_PCS,A.ITM_PCS,A.ITM_GWT,A.ITM_NWT,A.ITM_TOUCH,0,A.ITM_FINE,A.ITM_RATE,A.ITM_AMT,0,A.LBR_AMT,A.OTH_AMT,0,A.NET_AMT,A.ITM_NWT,A.ITM_TOUCH,0,A.ITM_FINE,A.LBR_AMT,A.OTH_AMT,A.NET_AMT,'',Y.OP_DATE-1,A.MAIN_USER,A.DATA_TYPE,'','','',0,'',0`,
+    select: `A.CO_CODE,A.LC_CODE,A.CO_YEAR,A.CO_BOOK,A.VCH_NO,A.SR_NO,2,Y.OP_DATE-1,Y.OP_DATE-1,'ITOBL','ITM OPBL','00000',A.IT_CODE,'N',0,'','P','+',A.ITM_PCS,A.ITM_PCS,A.ITM_GWT,A.ITM_NWT,A.ITM_TOUCH,0,A.ITM_FINE,A.ITM_RATE,A.ITM_AMT,0,A.LBR_AMT,A.OTH_AMT,0,A.NET_AMT,A.ITM_NWT,A.ITM_TOUCH,0,A.ITM_FINE,A.LBR_AMT,A.OTH_AMT,A.NET_AMT,'',Y.OP_DATE-1,A.MAIN_USER,A.DATA_TYPE,'','','',0,'',0`,
   },
   {
     id: 'opening',

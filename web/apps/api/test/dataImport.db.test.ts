@@ -320,6 +320,18 @@ describe.skipIf(!RUN)('Data Import (Lite Soft) write set', () => {
       { IT_CODE: 'CHN', VCH_NO: 'G', SR_NO: 1, f: 14.198 },
       { IT_CODE: 'SLB', VCH_NO: 'S', SR_NO: 2, f: 740 },
     ]);
+    // WP-A1 (B147): each opening line's ITOBL stock row is keyed SR_NO = the line, ISR_NO 1 for data type A (NextDm
+    // Ac_Stock.cs:15 Itm_Opbl_Stk).
+    expect(
+      await rows(
+        `SELECT "IT_CODE","VCH_NO","SR_NO"::int sr,"ISR_NO"::int isr FROM "MAIN_STOCK"
+          WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "VCH_TYPE"='ITOBL' ORDER BY "SR_NO"`,
+        CO,
+      ),
+    ).toEqual([
+      { IT_CODE: 'CHN', VCH_NO: 'G', sr: 1, isr: 1 },
+      { IT_CODE: 'SLB', VCH_NO: 'S', sr: 2, isr: 1 },
+    ]);
     expect(
       await rows(`SELECT "OP_DATE" FROM "YEAR_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2`, CO),
     ).toEqual([{ OP_DATE: today }]);
