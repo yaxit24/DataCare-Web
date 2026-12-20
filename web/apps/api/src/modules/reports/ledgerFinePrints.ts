@@ -36,6 +36,10 @@ export const FINE_PRINT_PATHS: readonly string[] = [
   '/reports/account-ledger/silver-fine',
   // RP_LEDR.cs:9073 {{You Have No Print Rights.....}} (BtnJmaUdhar_Click); Ac Purc has no such check (:10481).
   '/reports/account-ledger/in-out',
+  // WP-R1J: the voucher-wise summaries and the With Weight print sit behind the same buttons (RP_LEDR.cs:8236, :8896).
+  '/reports/account-ledger/gold-summ',
+  '/reports/account-ledger/silver-summ',
+  '/reports/account-ledger/with-wt',
 ];
 
 /** The refusal text for a print-right failure on one of these routes, else undefined. */
@@ -234,7 +238,7 @@ async function printRows(
 }
 
 /** SILVER_THREE_DIGIT: the Silver print reads the balances at three decimals when 'Y', else two (RP_LEDR.cs:8947 {{if (Operators.CompareString(DC_Main.MsSilverWt3Digit, "Y", false) == 0)}}). */
-async function silverThreeDigit(tx: any, s: LedgerScope): Promise<boolean> {
+export async function silverThreeDigit(tx: any, s: LedgerScope): Promise<boolean> {
   const raw: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
     `SELECT "SILVER_THREE_DIGIT" AS v FROM "CO_SET_NEW" WHERE tenant_id=$1 AND "CO_CODE"::text=$2::text LIMIT 1`,
     s.tenantId,
