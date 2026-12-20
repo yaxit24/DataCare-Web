@@ -11,6 +11,7 @@
  * It uses the migration OWNER connection, which bypasses RLS, and therefore filters by tenant_id on every statement.
  * The replay itself goes through the API as `app_user`.
  */
+import { toIsoDate } from '@datacare/core';
 import { PrismaClient } from '@datacare/db';
 
 const IDENT = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -38,10 +39,16 @@ function castFor(type) {
   return '::text';
 }
 
-function coerce(value, type) {
+export function coerce(value, type) {
   if (value === undefined || value === null) return null;
   const t = String(type).toLowerCase();
-  if (value instanceof Date) return value.toISOString();
+  if (value instanceof Date) {
+    // B239: the web keeps its date columns as varchar 'YYYY-MM-DD' (the app writes toIsoDate), not an ISO timestamp.
+    // A midnight-UTC value is a desktop date; anything with a time of day stays a full timestamp.
+    const isText = t === 'text' || t.startsWith('character');
+    const midnight = !Number.isNaN(value.getTime()) && value.getTime() % 86_400_000 === 0;
+    return isText && midnight ? toIsoDate(value) : value.toISOString();
+  }
   if (typeof value === 'bigint') return value.toString();
   if (Buffer.isBuffer(value)) return null;
   if (typeof value === 'boolean') return t === 'boolean' ? value : value ? '1' : '0';

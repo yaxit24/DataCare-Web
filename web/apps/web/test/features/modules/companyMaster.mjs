@@ -465,6 +465,21 @@ export const companyMaster = {
       };
     }),
     C(
+      'focus.opens-in-company-name',
+      'T02',
+      'read-only',
+      'U249, MS_COMPANY.cs:5752, :6448: the Company screen opens with the cursor in Company Name (tCoName)',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await page.goto('/masters/companies');
+        await page.waitForFunction(() => document.activeElement?.id === 'company-CO_NAME', null, {
+          timeout: 8000,
+        });
+        return { observation: 'Company opened in Name', expected: 'company-CO_NAME focused' };
+      },
+    ),
+    C(
       'fields.complete-round-trip',
       'T02',
       'mutation',

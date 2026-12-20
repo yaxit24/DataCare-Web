@@ -27,8 +27,11 @@ export function pickInitialFocus<T extends FocusCandidate>(
   query: (selector: string) => ArrayLike<T>,
 ): T | null {
   for (const selector of INITIAL_FOCUS_SELECTORS) {
+    // A box a screen names itself may be read-only: the desktop still puts the cursor there (Tag Cancel Vch No is
+    // read-only and F1 / Up / Down / Enter work from it, TR_TAG_CAN.cs:4649, :4676).
+    const named = selector === '[data-initial-focus]';
     const hit = Array.from(query(selector)).find(
-      (el) => !el.disabled && !el.readOnly && el.getClientRects().length > 0,
+      (el) => !el.disabled && (named || !el.readOnly) && el.getClientRects().length > 0,
     );
     if (hit) return hit;
   }
