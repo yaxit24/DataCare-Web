@@ -57,7 +57,6 @@ const EXCEPTIONS: Partial<Record<(typeof TABLES)[number], string>> = {
   WEIGHT_MAST: 'MS_YEAR.cs:1504-1595 never copies WEIGHT_MAST; it has no CO_CODE.',
   MFG_MAST: 'MS_YEAR.cs:1504-1595 never copies MFG_MAST, even though its schema has CO_CODE.',
   COUNTRY_MAST: 'MS_YEAR.cs:1504-1595 never copies this shared geography table; it has no CO_CODE.',
-  COL_MAST: 'Desktop grid-caption overrides are not currently copied into a web company.',
   YEAR_MAST:
     'Web creates the current April-to-March year dynamically; the captured installer contains its three historical template years.',
   LOCT_MAST:
@@ -305,6 +304,8 @@ const COPIED_COLUMNS: Partial<Record<(typeof TABLES)[number], string[]>> = {
   ],
   // MS_YEAR.cs:1586 (B216): all five columns of company 01's nine rows.
   PRINT_MAST: ['CO_CODE', 'PRINT_TYPE', 'PRINT_FILE', 'BOOK_TYPE', 'PRINT_SET_A'],
+  // B234: MS_YEAR.cs:1572 copies all of company 01's column setup (desktopColumnSetup.ts).
+  COL_MAST: ['CO_CODE', 'BOOK_NAME', 'COL_NAME', 'COL_RPT', 'COL_NEW_NAME', 'YES_NO'],
   PRODUCT_MAST: ['CO_CODE', 'PR_CODE', 'PR_NAME', 'MAIN_USER'],
   TABLE_MAST: ['CO_CODE', 'LC_CODE', 'TABLE_CODE', 'TABLE_NAME'],
 };

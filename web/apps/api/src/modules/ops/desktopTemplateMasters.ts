@@ -1,3 +1,5 @@
+import { seedDesktopColumnSetup } from './desktopColumnSetup.js';
+
 /**
  * AC_GROUP rows shipped in the desktop installer year database (Next24.BAK).
  *
@@ -1350,4 +1352,8 @@ export async function seedDesktopCompanyMasters(
       }
     }
   }
+  // B234: company 01's column setup, copied whole (MS_YEAR.cs:1571-1572), so the grids hide what the desktop hides.
+  // The company's setup is one unit: a company that already has any row keeps its own.
+  if (!skipTables?.has('COL_MAST') && (await absent('COL_MAST', '"CO_CODE"=$2', coCode)))
+    await seedDesktopColumnSetup(tx, tenantId, coCode);
 }

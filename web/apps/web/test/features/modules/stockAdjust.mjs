@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { fiscalYearStart } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, ITEMS, USERS } from '../fixtures/catalogue.mjs';
+import { runTemplateBackfill } from '../fixtures/templateBackfill.mjs';
 import { SECOND_TENANT } from '../harness.mjs';
 import { openVoucherHelp } from './voucherBox.mjs';
 
@@ -314,6 +315,9 @@ export const stockAdjust = {
     'web/apps/api/src/modules/stock/stockAdjustLots.ts',
     'web/apps/api/src/modules/vouchers/numbering.ts',
     'web/packages/db/prisma/migrations/20261102120000_stock_adjust_legacy_numbering/migration.sql',
+    'web/packages/db/prisma/migrations/20261220120000_col_mast_backfill/migration.sql',
+    'web/apps/api/src/modules/ops/desktopColumnSetup.ts',
+    'web/apps/web/test/features/fixtures/templateBackfill.mjs',
     'web/apps/web/test/features/modules/stockAdjust.mjs',
   ],
   fixtureManifest: FIXTURE_MANIFEST,
@@ -1750,6 +1754,93 @@ export const stockAdjust = {
         const text = await page.locator('main').innerText();
         for (const phrase of DEV_WORDING) assert.ok(!text.includes(phrase), `no "${phrase}"`);
         return { observation: 'no developer wording', expected: 'title and form only' };
+      },
+    ),
+
+    C(
+      'b234.template-column-setup-backfill-hides-columns',
+      'T17',
+      'mutation',
+      "B234: a company provisioned before B234 has no COL_MAST row, so Stock Adjust and Tag Cancel drew BagWt, Ght% and GhtWt. Migration 20261220120000_col_mast_backfill gives it company 01's 371 rows, as the desktop's new company has them (MS_YEAR.cs:1572); MSG_CLEAR (TR_TAG_CAN.cs:2710-2728) then hides the TAG_CAN_DETL columns marked N (BagWt, Color, Ght%, GhtWt, Lbr%, LCode, LotNo), so Enter walks Size, Sign, Pcs, GrWt; Tag Cancel hides the same; a second run inserts nothing",
+      async (ctx) => {
+        const clearAll = () =>
+          ctx.owner.$executeRawUnsafe(
+            `DELETE FROM "COL_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+            TENANT,
+          );
+        await clearAll();
+        try {
+          let { page } = await open(ctx);
+          await page.setViewportSize({ width: 1366, height: 768 });
+          const before = await headersOf(page, 'stock-adjust-grid');
+          for (const shown of ['BagWt', 'Ght%', 'GhtWt'])
+            assert.ok(before.includes(shown), `${shown} before the backfill: ${before}`);
+          const inserted = await runTemplateBackfill(ctx, '20261220120000_col_mast_backfill');
+          assert.equal(inserted, 371);
+          assert.equal(
+            await runTemplateBackfill(ctx, '20261220120000_col_mast_backfill'),
+            0,
+            'a second run inserts nothing',
+          );
+          const setup = await ctx.rows(
+            `SELECT "COL_NAME" c,"YES_NO" y FROM "COL_MAST"
+              WHERE tenant_id=$1 AND "CO_CODE"='01' AND "BOOK_NAME"='TAG_CAN_DETL' ORDER BY row_id`,
+          );
+          assert.deepEqual(
+            setup.filter((r) => r.y === 'N').map((r) => r.c),
+            ['BagWt', 'Color', 'Ght%', 'GhtWt', 'Lbr%', 'LCode', 'LotNo'],
+          );
+          ({ page } = await open(ctx));
+          const headers = await headersOf(page, 'stock-adjust-grid');
+          for (const hidden of ['BagWt', 'Ght%', 'GhtWt'])
+            assert.ok(!headers.includes(hidden), `${hidden} hidden: ${headers}`);
+          await cell(page, 'TagNo', 1).focus();
+          await page.keyboard.press('Enter');
+          await waitFocus(page, 'ItCode line 1');
+          await page.keyboard.type(ITEMS.gold.code);
+          await cell(page, 'ItCode', 1)
+            .locator('xpath=..')
+            .getByText(ITEMS.gold.code, { exact: true })
+            .first()
+            .waitFor();
+          await page.keyboard.press('Enter');
+          for (const label of ['Counter', 'Design', 'Size']) {
+            await waitFocus(page, `${label} line 1`);
+            await page.keyboard.press('Enter');
+          }
+          await waitFocus(page, 'Sign line 1');
+          await page.keyboard.type('+');
+          await page.keyboard.press('Enter');
+          await waitFocus(page, 'Pcs line 1');
+          await page.keyboard.type('1');
+          await page.keyboard.press('Enter');
+          await waitFocus(page, 'GrWt line 1');
+          await page.keyboard.type('0.500');
+          await page.keyboard.press('Enter');
+          await waitFocus(page, 'LsWt line 1');
+          assert.equal(await cell(page, 'Pcs', 1).inputValue(), '1');
+          assert.equal(await cell(page, 'GrWt', 1).inputValue(), '0.500');
+          // Tag Cancel reads the same TAG_CAN_DETL rows.
+          await page.goto('/txn/tag-cancel');
+          await page.getByRole('heading', { name: 'Tag Cancel', exact: true }).waitFor();
+          const vchNo = page.getByLabel('Vch No', { exact: true });
+          for (let i = 0; i < 100 && !(await vchNo.inputValue()); i++)
+            await page.waitForTimeout(100);
+          const cancelHeaders = await headersOf(page, 'tag-cancel-grid');
+          for (const hidden of ['BagWt', 'Ght%', 'GhtWt'])
+            assert.ok(
+              !cancelHeaders.includes(hidden),
+              `Tag Cancel hides ${hidden}: ${cancelHeaders}`,
+            );
+          return {
+            observation: `before: ${before.join(' ')}; backfill ${inserted} rows then 0; after: ${headers.join(' ')}; Enter walked Size, Sign, Pcs, GrWt`,
+            expected: 'BagWt, Ght%, GhtWt not drawn on Stock Adjust or Tag Cancel',
+            database: { inserted, tagCanDetl: setup },
+            downstream: { tagCancelHeaders: cancelHeaders },
+          };
+        } finally {
+          await clearAll();
+        }
       },
     ),
   ],
