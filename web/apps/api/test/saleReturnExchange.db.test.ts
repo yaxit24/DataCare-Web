@@ -1014,6 +1014,71 @@ databaseDescribe('WP-T2G Sales Return: book tax, new tags, exchange (writer)', (
       expect(await ofVoucher('SL_DETL', 'SRT', vchNo)).toHaveLength(0);
     });
 
+    it('B235 follow-up: the delete removes the SRNO_MAST row of each issued tag by VCH_SRNO + TAG_NO; the save and the counter are untouched (NextDm TR_SALE_RTN.cs:14959)', async () => {
+      await sql(
+        `INSERT INTO "BAR_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","VCH_DATE","IT_CODE","TAG_NO","VCH_SRNO","ITM_PCS","ITM_GWT","ITM_NWT","ITM_FINE","PR_CODE","RATE_TYPE","EMP_ISU")
+         VALUES ($1,$2,$3,$4,'TOP','00009',1,$5::date,'ORG','ORG00007',77,1,4,4,4,'OR','G','N')`,
+        TENANT,
+        CO,
+        LC,
+        YEAR,
+        DAY,
+      );
+      await sql(
+        `INSERT INTO "MAIN_STOCK"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","VCH_DATE","IT_CODE","TAG_NO","VCH_SRNO","ITM_SIGN","ITM_PCS","ITM_GWT","ITM_NWT")
+         VALUES ($1,$2,$3,$4,'TOP','00009',1,$5::date,'ORG','ORG00007',77,'+',1,4,4)`,
+        TENANT,
+        CO,
+        LC,
+        YEAR,
+        DAY,
+      );
+      // The issued tag's row, another tag's row, and the web's counter (blank TAG_NO).
+      await sql(
+        `INSERT INTO "SRNO_MAST"(tenant_id,"CO_CODE","LC_CODE","TAG_SRNO","VCH_SRNO","TAG_NO","IT_CODE")
+         VALUES ($1,$2,$3,'000077','77','ORG00007','ORG'),($1,$2,$3,'000088','88','ORG00008','ORG'),
+                ($1,$2,$3,'120','0',NULL,NULL)`,
+        TENANT,
+        CO,
+        LC,
+      );
+      const serials = () =>
+        rows(
+          `SELECT "TAG_SRNO" s,"VCH_SRNO" id,"TAG_NO" tag FROM "SRNO_MAST"
+            WHERE tenant_id=$1 AND coalesce("TAG_NO",'')<>'' ORDER BY "TAG_SRNO"`,
+          TENANT,
+        );
+      const counter = () =>
+        rows(
+          `SELECT "TAG_SRNO" s FROM "SRNO_MAST" WHERE tenant_id=$1 AND coalesce("TAG_NO",'')=''`,
+          TENANT,
+        );
+      const all = [
+        { s: '000077', id: '77', tag: 'ORG00007' },
+        { s: '000088', id: '88', tag: 'ORG00008' },
+      ];
+      // The issued grid also holds a loose line (TAG_NO 'N', shown blank, :10175-10178): it matches nothing.
+      const saved = await createSaleReturn(
+        runtime,
+        input({
+          issuedLines: [
+            { ...GIVEN, tagNo: 'ORG00007' },
+            { ...GIVEN, tagNo: 'N' },
+          ],
+        }),
+        [LOOSE_X],
+      );
+      const vchNo = voucher(saved.vchNo);
+      // The save has no per-tag SRNO_MAST statement (the counter only hands out the loose lines' ids).
+      expect(await serials()).toEqual(all);
+      const counterAfterSave = await counter();
+      expect(counterAfterSave).toHaveLength(1);
+      await deleteSaleReturn(runtime, { scope: scope('SRT'), vchNo, deleteUser: 'counter' });
+      // :14959, per SL_DETL row: DELETE FROM SRNO_MAST WHERE VCH_SRNO = col 29 (77) AND TAG_NO = col 1 (ORG00007).
+      expect(await serials()).toEqual([all[1]]);
+      expect(await counter()).toEqual(counterAfterSave);
+    });
+
     it('a reopened exchange saved unchanged rewrites the same rows', async () => {
       const saved = await createSaleReturn(
         runtime,

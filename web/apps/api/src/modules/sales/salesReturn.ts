@@ -73,6 +73,7 @@ import {
   savedReturnTagsTx,
   type SavedReturnTags,
 } from './saleReturnTags.js';
+import { deleteDetailTagSerialsTx } from '../stock/srnoMastTags.js';
 
 export interface SaleReturnInput {
   scope: VoucherScope;
@@ -1199,6 +1200,7 @@ export async function deleteSaleReturn(
     );
     if (books.length !== 1)
       throw new SaleValidationError('sales return book configuration not found');
+    await deleteDetailTagSerialsTx(tx, scope, 'SL_DETL', voucherNo); // NextDm TR_SALE_RTN.cs:14959
     await reverseVoucherTx(tx, tenantId, { tables: [...SALE_RETURN_WRITE_TABLES], key });
     await tx.$executeRawUnsafe(
       `DELETE FROM "TEMP_BOOK_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_BOOK"=$4 AND "VCH_NO"=$5`,

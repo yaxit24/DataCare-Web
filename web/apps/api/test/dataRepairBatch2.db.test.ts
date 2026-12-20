@@ -45,6 +45,7 @@ d('data repair operations (batch 2)', () => {
     'SL_DETL',
     'RATE_CUT_ISU',
     'LBR_ISU_DETL',
+    'SRNO_MAST',
   ];
 
   const clean = () =>
@@ -215,6 +216,57 @@ d('data repair operations (batch 2)', () => {
       ]);
 
       const again = await previewRepair(prisma, 'bar-idtl-serial', scope, OPERATOR);
+      expect(again.diffs).toEqual([]);
+    });
+  });
+
+  // -------------------------------------------------------------------------------------------------
+  describe('serial-master (B235 follow-up)', () => {
+    it('adds an SRNO_MAST row per BAR_DETL tag that has none, as BtnCounter does; existing rows and the counter stay (MS_UPDATE.cs:32465-32495)', async () => {
+      const serial = (vals: unknown[]) =>
+        run((tx) =>
+          tx.$executeRawUnsafe(
+            `INSERT INTO "SRNO_MAST"(tenant_id,"CO_CODE","LC_CODE","TAG_SRNO","VCH_SRNO","TAG_NO","IT_CODE")
+             VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+            tenantId,
+            CO,
+            LC,
+            ...vals,
+          ),
+        );
+      // The counter (blank TAG_NO) and a tag that already has its row (matched on TAG_NO + VCH_SRNO).
+      await serial(['500', '0', null, null]);
+      await serial(['000011', '11', 'HAS1', 'OLDIT']);
+      await bar('HAS1', 11, { TAG_SRNO: 11, IT_CODE: 'RNG' });
+      // Missing: a tag with a serial, and the same tag number under another id (VCH_SRNO differs).
+      await bar('MIS1', 100200000012, { TAG_SRNO: 12, IT_CODE: 'RNG' });
+      await bar('HAS1', 13, { TAG_SRNO: 13, IT_CODE: 'RNG', SR_NO: 2 });
+      // Never: a loose 'N' row (TAG_NO <> 'N'), a blank tag (the web's counter shape), another location, another year.
+      await bar('N', 14, { IT_CODE: 'RNG' });
+      await bar('', 15, { IT_CODE: 'RNG' });
+      await bar('OTH1', 16, { LC_CODE: '02', IT_CODE: 'RNG' });
+      await bar('OLDY', 17, { CO_YEAR: '2324', IT_CODE: 'RNG' });
+
+      const p = await previewRepair(prisma, 'serial-master', scope, OPERATOR);
+      expect(p.diffs).toEqual([{ table: 'SRNO_MAST', insert: 2, update: 0, delete: 0 }]);
+      expect(p.completionText).toBe('SrNo Mast Update Ok....');
+      expect(confirmationFor(getRepair('serial-master'), scope)).toBeNull();
+      await run((tx) => getRepair('serial-master')!.apply(tx, scope));
+      const rows: any[] = await run((tx) =>
+        tx.$queryRawUnsafe(
+          `SELECT "LC_CODE" lc,"TAG_SRNO" s,"VCH_SRNO" id,"TAG_NO" tag,"IT_CODE" it FROM "SRNO_MAST"
+            WHERE tenant_id=$1 ORDER BY "TAG_NO" NULLS FIRST,"VCH_SRNO"`,
+          tenantId,
+        ),
+      );
+      // INSERT (CO_CODE, LC_CODE, TAG_SRNO, VCH_SRNO, TAG_NO, IT_CODE) from the BAR_DETL row (:32484).
+      expect(rows).toEqual([
+        { lc: LC, s: '500', id: '0', tag: null, it: null },
+        { lc: LC, s: '000011', id: '11', tag: 'HAS1', it: 'OLDIT' },
+        { lc: LC, s: '13', id: '13', tag: 'HAS1', it: 'RNG' },
+        { lc: LC, s: '12', id: '100200000012', tag: 'MIS1', it: 'RNG' },
+      ]);
+      const again = await previewRepair(prisma, 'serial-master', scope, OPERATOR);
       expect(again.diffs).toEqual([]);
     });
   });

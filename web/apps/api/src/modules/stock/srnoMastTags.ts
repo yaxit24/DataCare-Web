@@ -3,10 +3,11 @@ import type { VoucherScope } from '../vouchers/numbering.js';
 /**
  * B235: the desktop's per-tag SRNO_MAST rows.
  *
- * Every tag a Purchase tag grid or a Tag Opening saves gets one SRNO_MAST row (CO_CODE, LC_CODE, TAG_SRNO, VCH_SRNO,
- * TAG_NO, IT_CODE): the save deletes the row of the same TAG_SRNO + TAG_NO and inserts it again (NextDm
- * TR_PURC.cs:13052-13055, TR_TAG_OPBL.cs:10941-10953), and a voucher delete removes each tag's row by VCH_SRNO + TAG_NO
- * (TR_PURC.cs:13462, TR_TAG_OPBL.cs:11225). The web's tag-serial counter is the row with a blank TAG_NO
+ * Every tag a Purchase tag grid, a Tag Opening or a TAG PURCHASE line saves gets one SRNO_MAST row (CO_CODE, LC_CODE,
+ * TAG_SRNO, VCH_SRNO, TAG_NO, IT_CODE): the save deletes the row of the same TAG_SRNO + TAG_NO and inserts it again
+ * (NextDm TR_PURC.cs:13052-13055, TR_TAG_OPBL.cs:10941-10953, TR_PURC_HM.cs:8324-8327), and a voucher delete removes
+ * each tag's row by VCH_SRNO + TAG_NO (TR_PURC.cs:13462, TR_TAG_OPBL.cs:11225; Sales Return and Tag Split delete by
+ * their grid, deleteDetailTagSerialsTx). The web's tag-serial counter is the row with a blank TAG_NO
  * (numbering.ts nextTagNoTx); a tag row always has its TAG_NO, so these statements never touch the counter.
  */
 
@@ -113,12 +114,18 @@ export async function writeBarTagSerialsTx(
   );
 }
 
-/** The voucher delete of a purchase: every BAR_DETL tag of the voucher by VCH_SRNO + TAG_NO (TR_PURC.cs:13462). */
+/**
+ * The voucher delete of a purchase: every BAR_DETL tag of the voucher by VCH_SRNO + TAG_NO (TR_PURC.cs:13462). A TAG
+ * PURCHASE book is TR_PURC_HM (MDI_FORM.cs:8540-8541), whose delete has no SRNO_MAST statement (NextDm TR_PURC_HM.cs
+ * touches SRNO_MAST only in the save, :8324-8327), so its tags keep their rows.
+ */
 export async function deleteVoucherTagSerialsTx(
   tx: any,
   scope: VoucherScope & { coYear: string; coBook: string },
   voucherNo: string,
+  mainBook: string,
 ): Promise<void> {
+  if (mainBook === 'TAG PURCHASE') return;
   const rows: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
     `SELECT "TAG_NO","VCH_SRNO" FROM "BAR_DETL" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3
         AND "CO_YEAR"=$4 AND "CO_BOOK"=$5 AND "VCH_NO"=$6 ORDER BY "SR_NO"`,
@@ -133,5 +140,40 @@ export async function deleteVoucherTagSerialsTx(
     tx,
     scope,
     rows.map((row) => ({ vchSrno: row.VCH_SRNO, tagNo: row.TAG_NO })),
+  );
+}
+
+/**
+ * A voucher delete that loops its grid and removes each line's SRNO_MAST row by VCH_SRNO + TAG_NO (B235 follow-up):
+ * - Sales Return, the issued grid MSG = SL_DETL of the voucher (NextDm TR_SALE_RTN.cs:14959 cols 29 and 1; the grid
+ *   is filled from SL_DETL at :10159-10220, a TAG_NO 'N' shown blank at :10175-10178);
+ * - Tag Split, the parent grid MSG = LBR_ISU_DETL of the voucher (TR_TAG_SPLIT.cs:10874 cols 61 and 1; filled at
+ *   :9584-9642, col 61 = Format(Val(VCH_SRNO), "0")).
+ * Only the delete does this; neither save writes or removes an SRNO_MAST row. A blank TAG_NO is skipped, so the
+ * counter row (blank TAG_NO) is never matched.
+ */
+export async function deleteDetailTagSerialsTx(
+  tx: any,
+  scope: VoucherScope & { coYear: string; coBook: string },
+  table: 'SL_DETL' | 'LBR_ISU_DETL',
+  voucherNo: string,
+): Promise<void> {
+  const rows: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
+    `SELECT "TAG_NO","VCH_SRNO" FROM "${table}" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3
+        AND "CO_YEAR"=$4 AND "CO_BOOK"=$5 AND "VCH_NO"=$6 ORDER BY "SR_NO"`,
+    scope.tenantId,
+    scope.coCode,
+    scope.lcCode,
+    scope.coYear,
+    scope.coBook,
+    voucherNo,
+  );
+  await deleteSrnoMastTagRowsTx(
+    tx,
+    scope,
+    rows.map((row) => ({
+      vchSrno: row.VCH_SRNO,
+      tagNo: table === 'SL_DETL' && text(row.TAG_NO) === 'N' ? '' : text(row.TAG_NO),
+    })),
   );
 }
