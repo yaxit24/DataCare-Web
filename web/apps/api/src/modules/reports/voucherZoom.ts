@@ -66,6 +66,13 @@ export interface ZoomAnswer {
   target: ZoomTarget & { coBook: string; vchNo: string; lcCode: string; mainBook: string };
 }
 
+export type ZoomRefine = (
+  prisma: any,
+  scope: { tenantId: string; coCode: string; lcCode: string },
+  mainBook: string,
+  target: ZoomTarget,
+) => Promise<ZoomTarget>;
+
 export class ZoomNoTargetError extends Error {}
 
 /**
@@ -78,6 +85,8 @@ export async function resolveZoom(
   input: { book: string; vchNo: string },
   /** The screens of the report's own desktop dispatch; the Tag Stock / HUID table when omitted. */
   targets: Readonly<Record<string, ZoomTarget>> = TARGETS,
+  /** The report's company-setting switch of a book family (Ledger Report: SALES opens TR_SALE_HM when MsSalesWithHmTax = 'Y'). */
+  refine?: ZoomRefine,
 ): Promise<ZoomAnswer> {
   const book = String(input.book ?? '').trim();
   const vchNo = String(input.vchNo ?? '').trim();
@@ -99,7 +108,8 @@ export async function resolveZoom(
   const mainBook = String(rows[0]?.main ?? '')
     .trim()
     .toUpperCase();
-  const target = targets[mainBook];
+  const base = targets[mainBook];
+  const target = base && refine ? await refine(prisma, scope, mainBook, base) : base;
   if (!target) throw new ZoomNoTargetError(`no screen opens books of ${mainBook || 'this book'}`);
   if ((mainBook === 'OPSTK' || mainBook === 'TAG OPENING') && vchNo.length === 1)
     throw new ZoomNoTargetError('a one-character opening voucher has no form');
@@ -117,6 +127,7 @@ export function zoomHandler(h: {
   disableWhenMerged?: boolean;
   /** The report's own families (Ledger Report); the Tag Stock / HUID table when omitted. */
   targets?: Readonly<Record<string, ZoomTarget>>;
+  refine?: ZoomRefine;
 }) {
   return async (req: any, reply: any) => {
     const query = (req.query ?? {}) as Record<string, unknown>;
@@ -146,6 +157,7 @@ export function zoomHandler(h: {
           vchNo: String(query.vchNo ?? ''),
         },
         h.targets,
+        h.refine,
       );
     } catch (error) {
       if (error instanceof ZoomNoTargetError)

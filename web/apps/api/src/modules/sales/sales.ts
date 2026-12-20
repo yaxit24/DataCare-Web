@@ -139,6 +139,11 @@ const SALE_LABOUR_TYPES: ReadonlySet<string> = new Set<LabourType>([
 export interface SaleLineInput {
   /** WP-26: the line's stone rows (SL_IDTL) as `getSale` returned them; written back unchanged. */
   stones?: Record<string, unknown>[];
+  /**
+   * U209: `stones` is the line's stone grid as the operator left it (TR_SALE.cs:15546-15600 writes the grid), so an empty
+   * list writes no SL_IDTL row instead of the tag's BAR_IDTL rows.
+   */
+  stonesTyped?: boolean;
   // ---- Return-line costing (SL_DETL_RTN) --------------------------------------------------------
   // TR_SALE_RTN.cs carries the item's full costing basis onto the return row so a re-issue of the same
   // tag can be priced from something. Declared on the shared line input because the return path reuses it.
@@ -1323,7 +1328,7 @@ async function writeSaleTx(
    */
   const idtl: Record<string, unknown>[] = [];
   for (const [li, c] of computed.entries()) {
-    if (!c.in.tagNo || c.in.stones?.length) continue;
+    if (!c.in.tagNo || c.in.stones?.length || c.in.stonesTyped) continue;
     const tagSrno = issuedTags.get(li)?.VCH_SRNO ?? c.in.vchSrno ?? 0;
     const tagStones: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
       `SELECT "IT_CODE","IT_TYPE","DM_CODE","DM_NAME","DM_COLOR","DM_SIZE","DM_ORIGIN","DM_REMARK","DM_SFNO",
@@ -1390,8 +1395,14 @@ async function writeSaleTx(
       BOOK_NAME: bookPolicy.bookName,
       SR_NO: li + 1,
       TAG_NO: c.in.tagNo ?? '',
+      // :15589, MSG column 52; a carried row keeps its own.
+      VCH_SRNO: num(issuedTags.get(li)?.VCH_SRNO ?? c.in.vchSrno ?? 0),
+      // :15598: every row the save writes carries the user; a carried row keeps its own.
+      MAIN_USER: ctx.mainUser,
     };
-    idtl.push(...(stoneRowsFor(c.in.stones, row) as any[]));
+    // TR_SALE.cs:15561: a row with Pcs + Weight + NetAmt = 0 is not written (a blank row typed in the stone grid).
+    const kept = c.in.stones.filter((s) => num(s.IT_PCS) + num(s.IT_GWT) + num(s.IT_NET_AMT) !== 0);
+    idtl.push(...(stoneRowsFor(kept, row) as any[]));
   });
 
   // TR_SALE.cs:15636: a row is written only with a non-zero net or amount.

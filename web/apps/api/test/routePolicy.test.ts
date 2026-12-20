@@ -237,9 +237,10 @@ describe('route policy registry', () => {
     // Item Lot Trfr (G209, :5415): POST /balance-transfer/bill-os, /bill-orna-isu, /item-lot: 903 + 3 = 906.
     // WP-P1 adds the Wh Sales print-file list and Set default (G14), counted at 891 above: 906 + 2 = 908.
     // WP-T2G (B211) adds the Sales Return tax help and new-voucher default GET /sales-returns/taxes: 908 + 1 = 909.
-    // WP-R1I adds the Ledger Report In Out and Ac Purc prints (data, PDF, Excel each): 909 + 6 = 915.
-    expect(routes).toHaveLength(915);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(915);
+    // WP-R1H (G113) adds the Cash Bank report's voucher zoom GET /reports/cash-book/zoom: 909 + 1 = 910.
+    // WP-R1I adds the Ledger Report In Out and Ac Purc prints (data, PDF, Excel each): 910 + 6 = 916.
+    expect(routes).toHaveLength(916);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(916);
 
     const policies = routes.map((route) => ({
       ...route,

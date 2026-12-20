@@ -20,7 +20,8 @@ import { stockReportNewYearCases } from './stockReportNewYear.mjs';
  *
  * The open-time behaviour is covered too (stockReportEntryCases.mjs): the company metal type, the future-dated warning
  * and the View right; since WP-R1 (U129) stockReportFocusCases.mjs covers the cursor opening in From (RP_STOCK.cs:3717, :4262). The InOut item picker's All button (U235, WP-R1G; RP_STOCK.cs:2177,
- * :6061-6071) is covered by entry.item-picker-all-button in stockReportZoomCases.mjs.
+ * :6061-6071) is covered by entry.item-picker-all-button in stockReportZoomCases.mjs. The print content of each dimension (WP-R1H, G112:
+ * GroupStkRpt, ProdStkRpt, ItemStkRpt, TableStkGwtRpt, SafeStkSumm) is read back in output.group-print there.
  *
  * The data set is built by the first case that needs it and removed after the last case that runs.
  */

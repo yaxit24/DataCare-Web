@@ -192,6 +192,7 @@ export function registerWholesaleSaleRoutes(
         invoiceType,
         balances: context.balances,
         bookName: context.bookName,
+        file: choice.file,
       });
     return sendVoucherDocument(
       reply,

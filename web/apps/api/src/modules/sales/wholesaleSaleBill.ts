@@ -66,7 +66,7 @@ const balanceRow = (
  * Item" or "Received Item"), one row per line with the running `@SrNo`, and the group's gross weight
  * (`Sum(ITM_GWT, ENTRY_TYPE)`) under the Gr Wt column.
  */
-const grid = (lines: any[], receivedLines: any[]): string => {
+const grid = (lines: any[], receivedLines: any[], groupWeight = true): string => {
   /** SL_IDTL under its line (WhSalesBill area 5): item name, pieces, weight, rate and net amount, in ISR_NO order. */
   const detailRows = (line: any): string =>
     (Array.isArray(line.details) ? line.details : [])
@@ -94,9 +94,11 @@ const grid = (lines: any[], receivedLines: any[]): string => {
       ? ''
       : `<tr class="grp"><td colspan="10"><b>${esc(title)}</b></td></tr>` +
         group.map((line) => row(line, ++serial)).join('') +
-        `<tr class="sub"><td colspan="3"></td><td class="r"><b>${wt(
-          group.reduce((sum, line) => sum + n(line.grossWt), 0),
-        )}</b></td><td colspan="6"></td></tr>`;
+        (groupWeight
+          ? `<tr class="sub"><td colspan="3"></td><td class="r"><b>${wt(
+              group.reduce((sum, line) => sum + n(line.grossWt), 0),
+            )}</b></td><td colspan="6"></td></tr>`
+          : '');
   const rows = group('Issue Item', lines) + group('Received Item', receivedLines);
   return `<table class="items"><thead><tr>
       <th>SNO</th><th>Item Name</th><th>Pcs.</th><th>Gr Wt.</th><th>Net Wt</th><th>Touch</th><th>West</th>
@@ -131,6 +133,8 @@ export function wholesaleSaleBillHtml(
     invoiceType?: string;
     balances?: WholesaleBalances;
     bookName?: string;
+    /** WP-P1F: RateCutItmBill has no per-group gross weight (RateCutItmBill.spec.json vs WhSalesBill.spec.json). */
+    file?: string;
   } = {},
 ): string {
   const party = context.party ?? {};
@@ -193,7 +197,11 @@ export function wholesaleSaleBillHtml(
       </tbody></table>`
     : '';
   const body =
-    grid(voucher.lines ?? [], voucher.receivedLines ?? []) +
+    grid(
+      voucher.lines ?? [],
+      voucher.receivedLines ?? [],
+      String(context.file ?? '').toLowerCase() !== 'ratecutitmbill',
+    ) +
     `<div class="lower"><div>${balances}${
       voucher.vchDesc ? `<p>Vch Desc : ${esc(voucher.vchDesc)}</p>` : ''
     }</div><div>${bandTable}</div></div>`;

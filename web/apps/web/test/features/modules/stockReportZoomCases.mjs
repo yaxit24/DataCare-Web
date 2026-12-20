@@ -535,6 +535,24 @@ export const printCases = [
           ['100', '950.000', '110', '1045.000'],
         );
         assert.deepEqual([csv.at(-1)[13], csv.at(-1)[14]], ['130', '1253.000'], 'grand closing');
+        // G112: the print itself is the GroupStkRpt template read from MAIN_STOCK (RP_STOCK.cs:4015-4246): the group
+        // line carries Op / In / Out / Cl Pcs and Net, In and Out being every '+' and '-' row of the window.
+        const page_ = await (await page.request.get(`${printed.url}&format=html`)).text();
+        assert.match(page_, /data-template="GroupStkRpt"/);
+        const lines = [...page_.matchAll(/<tr data-row="line">(.*?)<\/tr>/g)].map((m) =>
+          [...m[1].matchAll(/<td[^>]*>(.*?)<\/td>/g)].map((c) => c[1]),
+        );
+        const goldLine = lines.find((l) => l[1] === 'ZR GOLD ORNAMENTS');
+        assert.deepEqual(
+          [goldLine[2], goldLine[3], goldLine[8], goldLine[9]],
+          ['18', '176.000', '20', '208.000'],
+          'the printed group line: Op and Cl',
+        );
+        assert.match(
+          page_,
+          /Item Group Total/,
+          'GroupStkRpt Section11 is the text Item Group Total',
+        );
         return {
           observation: `${title}: GOLD ORNAMENTS 18 / 176.000 -> 20 / 208.000, SILVER ARTICLES 100 / 950.000 -> 110 / 1045.000, grand 130 / 1253.000; PDF ${pdf.length} bytes`,
           expected: { title, grand: '130 / 1253.000' },

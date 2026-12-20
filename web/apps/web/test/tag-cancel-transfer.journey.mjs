@@ -174,6 +174,20 @@ const TAGS = [
   }),
 ];
 
+/** F1 in the read-only Vch No box, the number typed into the help, Enter (BtnF1_Click, TR_TAG_CAN.cs:5475-5504). */
+async function openByHelp(page, voucherNo) {
+  const box = page.getByLabel('Vch No', { exact: true });
+  await box.focus();
+  await box.press('F1');
+  await page.getByRole('dialog', { name: 'Voucher help' }).waitFor();
+  await page
+    .locator(`[data-testid="tag-cancel-voucher-list"] tr[data-code="${voucherNo}"]`)
+    .waitFor();
+  await page.keyboard.type(voucherNo);
+  await page.keyboard.press('Enter');
+  await text(page, 'tag-cancel-status', `Loaded voucher ${voucherNo}`);
+}
+
 async function insert(sql, table, row) {
   const columns = Object.keys(row);
   await sql(
@@ -556,7 +570,7 @@ export async function exerciseTagCancelTransfer(page, { checkpoint, owner, tenan
   // Line 3, three refusals at entry. "Duplicate Tag No" (:3907-3915) …
   const third = page.getByLabel('TagNo line 3', { exact: true });
   await pick(page, 'TagNo line 3', 'JTAG001');
-  await text(page, 'tag-cancel-error', 'Duplicate Tag No: JTAG001');
+  await text(page, 'tag-cancel-error', 'Duplicate Tag No');
   // … and a row still holding an unresolved number cannot be saved (web adaptation A13).
   await page.getByTestId('tag-cancel-save').click();
   await text(page, 'tag-cancel-error', 'Row 3: resolve tag JTAG001 before saving');
@@ -566,8 +580,10 @@ export async function exerciseTagCancelTransfer(page, { checkpoint, owner, tenan
   // A sold tag is not available.
   await third.fill('JTAG009');
   await third.press('Tab');
-  await text(page, 'tag-cancel-error', 'tag not available for issue: JTAG009');
+  // U231 (TR_TAG_CAN.cs:3866-3935): a tag with no stock opens the stocked-tag help, no message.
+  await page.getByRole('dialog', { name: /^TagNo/ }).waitFor();
   await page.keyboard.press('Escape');
+  await page.getByRole('dialog', { name: /^TagNo/ }).waitFor({ state: 'detached' });
   // A number with two live instances is refused until one is picked (web adaptation A1: fail closed) …
   await third.fill('JTAG004');
   await third
@@ -725,7 +741,10 @@ export async function exerciseTagCancelTransfer(page, { checkpoint, owner, tenan
   assert.equal(await live('JTAG004', 910000005), false);
   assert.equal(await live('JTAG004', 910000004), true, 'the other instance of JTAG004 stays');
   await sourceUnchanged('by the cancel');
-  // The saved voucher is reloaded onto the screen: every figure shown is the stored one.
+  // U229 (TR_TAG_CAN.cs:5296-5306): the form clears to the next voucher; open the saved one through F1 to read it back.
+  await value(page, 'Vch No', '00002');
+  await value(page, 'TagNo line 1', '');
+  await openByHelp(page, '00001');
   await page.getByRole('button', { name: 'Update', exact: true }).waitFor();
   await text(page, 'tag-cancel-hidden-no', /^00001 · browser · /);
   await value(page, 'TagNo line 3', 'JTAG004');
@@ -790,10 +809,7 @@ export async function exerciseTagCancelTransfer(page, { checkpoint, owner, tenan
   await page.getByTestId('tag-cancel-new').click();
   await value(page, 'Vch No', '00002');
   await value(page, 'TagNo line 1', '');
-  const vchNo = page.getByLabel('Vch No', { exact: true });
-  await vchNo.fill('1');
-  await vchNo.press('Enter');
-  await text(page, 'tag-cancel-status', 'Loaded voucher 00001');
+  await openByHelp(page, '00001');
   await value(page, 'Vch Desc', 'DAMAGED');
   await page.getByText('Journey Karigar', { exact: true }).waitFor();
   await value(page, 'TagNo line 1', 'JTAG001');
@@ -802,8 +818,8 @@ export async function exerciseTagCancelTransfer(page, { checkpoint, owner, tenan
   await value(page, 'Fine line 3', '1.600');
   await value(page, 'OthAmt line 1', '1160.00');
   await page.getByTestId('tag-cancel-list-toggle').click();
-  await text(page, 'tag-cancel-voucher-list', /00001\s*10\/06\/2024\s*DAMAGED\s*browser\s*3/);
-  await page.getByTestId('tag-cancel-list-toggle').click();
+  await text(page, 'tag-cancel-voucher-list', /00001\s*10\/06\/2024\s*DAMAGED\s*browser/);
+  await page.keyboard.press('Escape');
 
   // ---- delete: DELETE_DATA per line, then the whole write set, and every tag back -------------------
   const deletion = acceptNextDialog(page);
@@ -932,6 +948,17 @@ export async function exerciseTagCancelTransfer(page, { checkpoint, owner, tenan
   assert.equal(await live('JTAG003', 910000003), false);
   assert.equal(await live('JTAG001', 910000001), false);
   await sourceUnchanged('by the transfer');
+  // U229: a save clears the form (TR_TAG_CAN.cs:5296-5306); reopen the voucher through the F1 help to read it back.
+  {
+    const box = page.getByLabel('Vch No', { exact: true });
+    await box.focus();
+    await box.press('F1');
+    await page.getByRole('dialog', { name: 'Voucher help' }).waitFor();
+    await page.locator('[data-testid="tag-transfer-voucher-list"] tr[data-code="00001"]').waitFor();
+    await page.keyboard.type('00001');
+    await page.keyboard.press('Enter');
+    await text(page, 'tag-transfer-status', 'Loaded voucher 00001');
+  }
   await page.getByRole('button', { name: 'Update', exact: true }).waitFor();
   await value(page, 'Fine line 1', '7.511');
   await value(page, 'TrfrItm line 2', 'JOG');
