@@ -28,7 +28,7 @@ import { salesInvoiceWpT3fCases } from './salesInvoiceWpT3f.mjs';
 import { salesInvoiceWpT3gCases } from './salesInvoiceWpT3g.mjs';
 
 /**
- * Feature: Sales → Sales Invoice (desktop TR_SALE, opened by MDI_FORM.cs:7918-7919 CurBookHelp("SALES")).
+ * Feature: Sales → Sales Invoice (desktop TR_SALE, opened by MDI_FORM.cs:7918-7919 CurBookHelp("SALES")). WP-S5: shared bar, item-grid box and Vch Date cases run in voucher-shell.
  *
  * Expected values are computed here from the desktop rules, not read from the web code:
  * - TR_SALE.cs CommPassTotal (10716-10936): with CO_SET.SL_AMT_TYPE='N' (what seedCompany provisions) a line is

@@ -30,7 +30,7 @@ import {
 } from './approvalHelpers.mjs';
 
 /**
- * ExtraTran → Approval Isu. Authority: MDI_FORM.cs:8300-8305; TR_APR_ISU.cs:5788-5981,
+ * ExtraTran → Approval Isu. Authority: MDI_FORM.cs:8300-8305; TR_APR_ISU.cs:5788-5981, (WP-S5: shared bar and Vch Date cases run in voucher-shell.)
  * 6015-6431,6608-6772; Ac_Stock.cs:60-72,887-890; AprBill.spec.json.
  */
 const C = (id, group, kind, source, run, extra = {}) => ({

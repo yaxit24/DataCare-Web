@@ -8,7 +8,7 @@ import { seedApprovalTag } from './approvalHelpers.mjs';
 import { mustSet } from './settingsEffects.mjs';
 
 /**
- * Feature: Sales → Sales Return, "New return" form (desktop TR_SALE_RTN, CurBookHelp("SALES RETURNE")).
+ * Feature: Sales → Sales Return, "New return" form (desktop TR_SALE_RTN, CurBookHelp("SALES RETURNE")). WP-S5: shared bar, item-grid box and Vch Date cases run in voucher-shell.
  *
  * Expected values come from the desktop rules:
  * - TR_SALE_RTN.cs:4915-4931 prices a returned line by CO_SET.SL_AMT_TYPE, like the sale: 'N' (what seedCompany

@@ -8,7 +8,7 @@ import { tagOpeningWpM2Cases } from './tagOpeningWpM2.mjs';
 import { tagOpeningWpM2gCases } from './tagOpeningWpM2g.mjs';
 
 /**
- * Feature: Master → Tag Opening and Other → Only Tag Entry (desktop TR_TAG_OPBL, web /txn/tag-opening and
+ * Feature: Master → Tag Opening and Other → Only Tag Entry (desktop TR_TAG_OPBL, web /txn/tag-opening and WP-S5: shared bar, item-grid box and Vch Date cases run in voucher-shell.
  * /txn/tag-opening?mode=TAG GEN).
  *
  * Desktop rules used for the expected values:

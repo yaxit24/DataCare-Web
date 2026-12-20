@@ -45,7 +45,7 @@ import { FINE_JV_INPUTS } from './fineJvInputs.mjs';
 import { fillVoucherNo } from './voucherBox.mjs';
 
 /**
- * Feature: ExtraTran → Fine Jv Entry (desktop TR_CONTRA in FINE JV mode, web /txn/fine-jv).
+ * Feature: ExtraTran → Fine Jv Entry (desktop TR_CONTRA in FINE JV mode, web /txn/fine-jv). WP-S5: shared bar, item-grid box and Vch Date cases run in voucher-shell.
  *
  * Desktop authority used for the independently computed expectations:
  * - MDI_FORM.cs:8360-8365 opens TR_CONTRA only after CurBookHelp('FINE JV').

@@ -5,7 +5,7 @@ import { SECOND_TENANT } from '../harness.mjs';
 import { openVoucherHelp } from './voucherBox.mjs';
 
 /**
- * Feature: Other → Stock Adjust (desktop TR_TAG_CAN on a STOCK ADJUST book, web /txn/stock-adjust).
+ * Feature: Other → Stock Adjust (desktop TR_TAG_CAN on a STOCK ADJUST book, web /txn/stock-adjust). WP-S5: shared bar, item-grid box and Vch Date cases run in voucher-shell.
  *
  * Desktop authority for the expected values:
  * - MDI_FORM.cs:8616-8627 opens TR_TAG_CAN after CurBookHelp('STOCK ADJUST'); the provisioned book is the desktop's

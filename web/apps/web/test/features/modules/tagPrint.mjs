@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
 
 /**
- * Feature: Other → Tag Print (desktop UT_TAG_PRINT, web /txn/tag-print).
+ * Feature: Other → Tag Print (desktop UT_TAG_PRINT, web /txn/tag-print). WP-S5: shared bar, item-grid box and Vch Date cases run in voucher-shell.
  *
  * Desktop rules used for the expected values (UT_TAG_PRINT.cs unless noted):
  * - The menu button 'Tag Print' opens UT_TAG_PRINT directly (MDI_FORM.cs:8596-8605). Load (:4735-5013) lists the label files

@@ -5,7 +5,7 @@ import { isoOfBox } from './dateBox.mjs';
 import { rollbackMatrix } from '../faults.mjs';
 
 /**
- * Feature: Transaction → Sales Order (desktop TR_SALE_ORD, opened with CurBookHelp("SALES ORDER"),
+ * Feature: Transaction → Sales Order (desktop TR_SALE_ORD, opened with CurBookHelp("SALES ORDER"), WP-S5: shared bar, item-grid box and Vch Date cases run in voucher-shell.
  * MDI_FORM.cs:7992-8003).
  *
  * Expected values follow the desktop form, not the web code:

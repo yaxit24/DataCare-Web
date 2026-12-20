@@ -6,7 +6,7 @@ import { purchaseInvoiceSetup } from './purchaseInvoice.mjs';
 import { fillVoucherNo } from './voucherBox.mjs';
 
 /**
- * Feature: Purchase → Purchase Return (desktop TR_KR_ISU in PURC RETURN mode, MDI_FORM.cs:7893-7917).
+ * Feature: Purchase → Purchase Return (desktop TR_KR_ISU in PURC RETURN mode, MDI_FORM.cs:7893-7917). WP-S5: shared bar, item-grid box and Vch Date cases run in voucher-shell.
  *
  * Expected values follow the desktop form, not the web code:
  * - The returned line's metal amount is fine × rate and its per-gram labour is (net + ghat) × rate, each rounded
