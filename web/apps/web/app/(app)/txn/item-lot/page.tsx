@@ -250,7 +250,7 @@ export default function ItemLotPage() {
     <div>
       <FormKeyHints actions={formKeys} />
       <h1>
-        Item Lot Intake <span className="muted">— TR_ITM_LOT (loose/lot stock)</span>
+        Item Lot Intake
       </h1>
       {msg && <div className={`msg ${msg.kind}`}>{msg.text}</div>}
       <form onSubmit={submit}>

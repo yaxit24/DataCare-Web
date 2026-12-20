@@ -382,7 +382,7 @@ export interface SubDetailGridProps {
   columns?: readonly SubDetailField[];
   /** 1-based parent line number, shown so the operator knows which item these belong to. */
   parentLabel?: string;
-  /** Desktop form and grid this mirrors, e.g. `TR_PURC / MSG_IDTL (34 cols)`. */
+  /** Developer reference only (form and grid it mirrors); U31: never shown to the operator. */
   desktopSource?: string;
   disabled?: boolean;
   /**
@@ -404,7 +404,7 @@ export default function SubDetailGrid({
   onRowsChange,
   columns = SUB_DETAIL_CORE,
   parentLabel,
-  desktopSource,
+  desktopSource: _desktopSource,
   disabled,
   onCellCommit,
   onRowRemoved,
@@ -431,12 +431,7 @@ export default function SubDetailGrid({
   return (
     <div className="panel" style={{ overflow: 'auto' }}>
       <h3 style={{ margin: '0 0 6px' }}>
-        Stones / components{parentLabel ? ` — ${parentLabel}` : ''}{' '}
-        {desktopSource ? (
-          <span className="muted" style={{ fontWeight: 400 }}>
-            — {desktopSource}
-          </span>
-        ) : null}
+        Stones / components{parentLabel ? ` — ${parentLabel}` : ''}
       </h3>
       <table className="grid" onKeyDown={handleGridKey}>
         <thead>

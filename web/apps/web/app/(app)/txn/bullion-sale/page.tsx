@@ -928,7 +928,7 @@ export default function BullionSalePage() {
             </tfoot>
           </table>
           <details style={{ marginTop: 8 }}>
-            <summary>Party address and two-sided settlement (desktop MSG2_TOTAL)</summary>
+            <summary>Party address and two-sided settlement</summary>
             {/* The desktop settlement band has explicit Payment and Received columns
                 (TR_BUL_SALE.cs:9889, :9981-9992) so a party balance can be closed in rupees and
                 fine metal in the same voucher. The screen offered only cash and kasar. */}

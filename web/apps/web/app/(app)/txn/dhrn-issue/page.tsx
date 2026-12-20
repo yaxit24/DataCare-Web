@@ -441,7 +441,7 @@ export default function DhrnIssuePage() {
           </div>
         </div>
         <details style={{ marginTop: 8 }}>
-          <summary>Desktop pledge fields</summary>
+          <summary>Pledge fields</summary>
           <div className="row">
             {extendedIssueFields.map(([key, label]) => (
               <div className="field" key={key}>

@@ -93,7 +93,7 @@ async function fillTag(page, row, t) {
   for (const [field, value] of Object.entries(fields))
     if (value !== undefined) await grid(page, field, row).fill(value);
   if (t.extra) {
-    await page.getByText(`Tag row ${row} desktop fields`, { exact: true }).click();
+    await page.getByText(`Tag row ${row}, more fields`, { exact: true }).click();
     for (const [label, value] of Object.entries(t.extra))
       await page.getByLabel(`${label} row ${row}`, { exact: true }).fill(value);
   }
@@ -277,6 +277,35 @@ export const tagOpening = {
       },
     ),
     C(
+      'u31-b38.operator-wording-and-next-number',
+      'T01',
+      'read-only',
+      'U31 / B38: the screen shows no developer wording (form names, column counts, "desktop fields") and a new voucher shows the book next number as Voucher No value (CLEAR_DATA, TR_TAG_OPBL.cs), at 1366x768.',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await openScreen(page);
+        const box = page.getByLabel('Voucher No', { exact: true });
+        const [row] = await ctx.rows(
+          `SELECT coalesce(max("VCH_NO"::int),0)+1 n FROM "BAR_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${OPEN_BOOK}'`,
+        );
+        const want = String(row.n).padStart(5, '0');
+        for (let i = 0; i < 60 && (await box.inputValue()) !== want; i++)
+          await page.waitForTimeout(100);
+        assert.equal(await box.inputValue(), want, 'Voucher No holds the next number');
+        assert.equal(await box.getAttribute('placeholder'), null, 'a value, not a grey hint');
+        await page.getByText('Tag row 1, more fields', { exact: true }).waitFor();
+        const text = await page.locator('main').innerText();
+        for (const dev of ['MSG_IDTL', 'TR_TAG_OPBL', 'desktop fields', 'more columns', ' cols)'])
+          assert.ok(!text.includes(dev), `no "${dev}" on the screen`);
+        await ctx.shot(page, 'next-number');
+        return {
+          observation: `Voucher No ${want}; no developer wording`,
+          expected: 'the next number as a value; operator captions only',
+        };
+      },
+    ),
+    C(
       'formula.fine-with-wastage',
       'T03',
       'mutation',
@@ -287,7 +316,7 @@ export const tagOpening = {
         await fillTag(page, 1, { gross: '10.5', less: '0.5', net: '10', touch: '91.6' });
         const fineCell = page.getByTestId('tag-opening-fine-row-1');
         const shownBefore = (await fineCell.innerText()).trim();
-        await page.getByText('Tag row 1 desktop fields', { exact: true }).click();
+        await page.getByText('Tag row 1, more fields', { exact: true }).click();
         await page.getByLabel('West Pct row 1', { exact: true }).fill('2');
         const shownAfter = (await fineCell.innerText()).trim();
         const response = await save(page);
@@ -321,7 +350,7 @@ export const tagOpening = {
         const { page } = await ctx.session();
         await openScreen(page);
         await fillTag(page, 1, { gross: '10.5', less: '0.5', net: '10', touch: '91.6' });
-        await page.getByText('Tag row 1 desktop fields', { exact: true }).click();
+        await page.getByText('Tag row 1, more fields', { exact: true }).click();
         const cell = (label) => page.getByLabel(`${label} row 1`, { exact: true });
         for (const [label, value] of [
           ['KrOthWt', '0.5'],
@@ -718,7 +747,7 @@ export const tagOpening = {
             ['HUID2A9Z', 1200],
             'the reopen answer carries the fields',
           );
-          await page.getByText('Tag row 1 desktop fields', { exact: true }).click();
+          await page.getByText('Tag row 1, more fields', { exact: true }).click();
           await page.waitForFunction(
             () =>
               document.querySelector('input[aria-label="Hallmark Id2 row 1"]')?.value ===

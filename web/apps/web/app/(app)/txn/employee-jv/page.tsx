@@ -128,7 +128,7 @@ export default function EmployeeJvPage() {
   return (
     <div>
       <h1>
-        Employee Salary JV <span className="muted">— TR_EMP_JV</span>
+        Employee Salary JV
       </h1>
       {msg && <div className={`msg ${msg.kind}`}>{msg.text}</div>}
       <form className="panel" onSubmit={submit} style={{ maxWidth: 720 }}>

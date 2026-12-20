@@ -1976,7 +1976,8 @@ export async function writeRateCut(
   options: { vchNo?: number | string; bookGuard?: RateCutBookGuard } = {},
 ): Promise<RateCutResult> {
   const customer = (input.acCode ?? '').toString().trim();
-  if (!customer) throw new RateCutValidationError('rate-cut requires a party (customer) account');
+  // U100: TR_WH_SALE.cs:12854, the same box as Sales.
+  if (!customer) throw new RateCutValidationError('Please Insert Party and try');
   const issuedInput = input.lines ?? [];
   const receivedInput = input.receivedLines ?? [];
   /**

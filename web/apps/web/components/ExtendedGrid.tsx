@@ -60,8 +60,8 @@ export function GridModeToggle({
       onClick={() => setFull((value) => !value)}
     >
       {full
-        ? (labels?.compact ?? 'Compact grid')
-        : (labels?.full ?? `Full grid (${extendedCount} more columns)`)}
+        ? (labels?.compact ?? 'Main columns')
+        : (labels?.full ?? 'All columns')}
     </button>
   );
 }

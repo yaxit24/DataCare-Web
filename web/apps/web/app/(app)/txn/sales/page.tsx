@@ -1212,7 +1212,7 @@ export default function SalesEntryPage() {
 
         <div className="panel">
           <details>
-            <summary>Desktop settlement and invoice fields</summary>
+            <summary>Settlement and invoice fields</summary>
             <div className="row" style={{ marginTop: 10 }}>
               {[
                 ['Discount %', discountPct, setDiscountPct],
@@ -1364,7 +1364,7 @@ export default function SalesEntryPage() {
             onRemark={(i, value) => setLine(i, 'remark', value)}
           />
           <details style={{ marginTop: 8 }}>
-            <summary>Desktop posting accounts and flags</summary>
+            <summary>Posting accounts and flags</summary>
             <div className="row">
               {extendedHeaderFields.map(([key, label]) => (
                 <div className="field" key={key}>
@@ -1380,7 +1380,7 @@ export default function SalesEntryPage() {
           {!fullGrid &&
             lines.map((line, index) => (
               <details key={`line-extra-${index}`} style={{ marginTop: 8 }}>
-                <summary>Item row {index + 1} desktop fields</summary>
+                <summary>Item row {index + 1}, more fields</summary>
                 <div className="row">
                   {extendedLineFields.map(([key, label]) => (
                     <div className="field" key={String(key)}>

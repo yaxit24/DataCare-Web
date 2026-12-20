@@ -868,7 +868,7 @@ export default function KarigarForm({
           />
           {lines.map((line, index) => (
             <details key={`kr-line-extra-${index}`} style={{ marginTop: 8 }}>
-              <summary>Row {index + 1} desktop fields</summary>
+              <summary>Row {index + 1}, more fields</summary>
               <div className="row">
                 {extendedKarigarFields.map(([key, label]) => (
                   <div className="field" key={String(key)}>

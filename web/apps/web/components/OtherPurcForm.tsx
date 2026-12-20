@@ -294,7 +294,7 @@ export function OtherPurcForm({ mode }: { mode: OtherPurcMode }) {
   return (
     <main className="page">
       <h1>
-        {cfg.title} <span className="muted">— TR_OTH_PURC / {mode}</span>
+        {cfg.title}
       </h1>
       <FormKeyHints actions={formKeys} />
 

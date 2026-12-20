@@ -101,7 +101,7 @@ export default function LedgerAdjustPage() {
   return (
     <div>
       <h1>
-        Ledger Adjustment <span className="muted">— TR_LEDR_ADJ</span>
+        Ledger Adjustment
       </h1>
       {msg && <div className={`msg ${msg.kind}`}>{msg.text}</div>}
       <form className="panel" onSubmit={submit} style={{ maxWidth: 640 }}>

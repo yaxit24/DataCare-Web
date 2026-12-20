@@ -931,23 +931,6 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
   return (
     <div>
       <h1>{cfg.title}</h1>
-      <p className="muted">
-        Desktop <code>TR_WH_SALE</code> — {cfg.desktop}. Books of <code>MAIN_BOOK</code>{' '}
-        <code>{cfg.mainBook}</code> only;{' '}
-        {workflow === 'wholesale-quotation' ? (
-          <>
-            persists quotation rows only (<code>RATE_CUT_DATA</code>, <code>RATE_CUT_ISU</code>/
-            <code>RATE_CUT_REC</code>) with no ledger, Rojmel or stock movement.
-          </>
-        ) : (
-          <>
-            posts the rate-cut family (<code>RATE_CUT_DATA</code>, <code>RATE_CUT_ISU</code>/
-            <code>RATE_CUT_REC</code>, <code>MAIN_STOCK</code>, <code>AC_DATA</code>,{' '}
-            <code>ROJ_MEL_DATA</code>).
-          </>
-        )}
-      </p>
-
       <div className="panel">
         <div className="row">
           <div className="field">

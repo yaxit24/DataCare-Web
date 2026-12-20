@@ -8,6 +8,7 @@ import { type StoneSubDetailInput } from '../shared/stoneSubDetail.js';
 import { DESKTOP_MESSAGES } from '../shared/desktopMessages.js';
 import {
   linkedPurchaseRefusal,
+  linkedPurchaseDeleteRefusalTx,
   isSaleLinkedPurchase,
   purchaseSaleLinkStateTx,
   persistedSaleLink,
@@ -2339,7 +2340,7 @@ export async function deletePurchaseTx(
   });
   const linked = isSaleLinkedPurchase(deleteMainBook, header);
   if (linked && !sameSaleLink(persistedSaleLink(header), linkedSale))
-    throw new PurchaseValidationError(linkedPurchaseRefusal(header));
+    throw new PurchaseValidationError(await linkedPurchaseDeleteRefusalTx(tx, scope, header));
   const details: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
     `SELECT "SR_NO","IT_CODE","NET_AMT","IT_TYPE","ITM_FINE"
        FROM "PR_DETL"

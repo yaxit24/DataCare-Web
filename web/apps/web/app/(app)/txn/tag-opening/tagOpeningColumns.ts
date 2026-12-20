@@ -5,7 +5,7 @@
  * The desktop grid (`MSG`) holds every column of the form; a company hides one by a COL_MAST row (BOOK_NAME 'TAG_DETL',
  * COL_NAME the column's caption, YES_NO 'N') and renames one through COL_NEW_NAME. The cursor visits the columns left to
  * right and skips a hidden one (MSG_EnterCell, :5657-5675). The web shows the desktop columns it has a field for, in the
- * desktop's order; the columns it keeps in the "desktop fields" panel and the Full grid (karigar block, hallmark ids,
+ * desktop's order; the columns it keeps in the "more fields" panel and the Full grid (karigar block, hallmark ids,
  * order and manufacturing links) are not in this row. HuId (col 11) has no field on the web yet.
  */
 /** The line field a main-row cell edits (a key of the page's line); `fine` is worked out from the row and has no input. */
@@ -118,7 +118,7 @@ export const cellCount = (columns: readonly TagColumnView[]): number =>
 
 /**
  * With a labour code on the row the desktop makes these cells read-only: Lbr%, LbrRate, LbrAmt and Mrp are the labour
- * master's to give (MSG_EnterCell, :5754-5764; West% too, which the web keeps in the desktop fields).
+ * master's to give (MSG_EnterCell, :5754-5764; West% too, which the web keeps in the more fields).
  */
 export const LABOUR_CODE_LOCKS: ReadonlySet<TagColumnKey> = new Set([
   'lbrPct',

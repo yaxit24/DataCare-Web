@@ -45,7 +45,7 @@ import {
 import { useVoucherNumberKeys, VoucherNumberNote } from '../../../../components/VoucherNumberKeys';
 import { VoucherList } from '../../../../components/VoucherList';
 import { UserRequestDialog } from '../../../../components/UserRequestDialog';
-import { useNextVoucherNo } from '../../../../lib/useNextVoucherNo';
+import { useSaleNextNumber } from '../../../../lib/useSaleNextNumber';
 import { useGridKeyboard } from '../../../../components/GridKeyboard';
 import { round, type SalesOrderDesignOption } from '@datacare/core';
 import {
@@ -538,14 +538,15 @@ export default function SalesOrderPage() {
   }
 
   // B38: the book's next number in the Order number box of a new order (TR_SALE_ORD.cs:8496-8507).
-  const nextNo = useNextVoucherNo('SL_ORD_DATA', coBook, !!selected, orders.length);
+  // It is the box's value, not a grey hint: Enter or Load on it is the new entry (CLEAR_DATA writes tVchNo.Text).
+  const next = useSaleNextNumber(coBook, selected ? selected.voucherNo : '', orders.length, setVoucherLookup, 'SL_ORD_DATA');
   // U14: the number box's F1 list, Up / Down and Enter (TR_SALE_ORD.cs:10295-10298, BtnF1_Click :10089-10117).
   const numberKeys = useVoucherNumberKeys({
     table: 'SL_ORD_DATA',
     book: coBook,
     value: voucherLookup,
     open: async (vchNo) => {
-      await openOrder(vchNo);
+      if (!next.isNext(vchNo)) await openOrder(vchNo);
       return true;
     },
     fresh: () => {
@@ -626,6 +627,7 @@ export default function SalesOrderPage() {
       if (!selected) command.renew();
       if (scopeRef.current !== scopeQuery) return;
       resetForm();
+      next.clear(Number(result.vchNo));
       setMsg({
         kind: 'ok',
         text: `Sales order #${result.vchNo} ${selected ? 'updated' : 'saved'} — total ₹${Number(result.total).toLocaleString('en-IN')}`,
@@ -701,14 +703,15 @@ export default function SalesOrderPage() {
               value={voucherLookup}
               onChange={(event) => setVoucherLookup(event.target.value)}
               onKeyDown={numberKeys.onKeyDown}
-              placeholder={nextNo}
               disabled={busy}
             />
           </div>
           <VoucherNumberNote note={numberKeys.note} />
           <button
             type="button"
-            onClick={() => void openOrder(voucherLookup)}
+            onClick={() => {
+              if (!next.isNext(voucherLookup)) void openOrder(voucherLookup);
+            }}
             disabled={busy || !coBook || !voucherLookup.trim()}
           >
             Load order

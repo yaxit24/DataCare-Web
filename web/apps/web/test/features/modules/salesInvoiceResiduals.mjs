@@ -99,11 +99,11 @@ export function salesInvoiceResidualCases(h) {
       .locator('tbody tr')
       .nth(i);
   const setBank = async (page) => {
-    await page.getByText('Desktop settlement and invoice fields', { exact: true }).click();
+    await page.getByText('Settlement and invoice fields', { exact: true }).click();
     await h.field(page, 'Cheque Bank A/c').fill(PARTIES.bank.code);
   };
   const openExchangeDetails = (page, i) =>
-    page.getByText(`Exchange row ${i + 1} desktop fields`, { exact: true }).click();
+    page.getByText(`Exchange row ${i + 1}, more fields`, { exact: true }).click();
 
   return [
     C(
@@ -237,7 +237,7 @@ export function salesInvoiceResidualCases(h) {
         const page = await newBill(ctx);
         await page.getByLabel('Memb Ac', { exact: true }).fill('M1');
         await page.getByLabel('Without Comm Bill', { exact: true }).check();
-        await page.getByText('Desktop posting accounts and flags', { exact: true }).click();
+        await page.getByText('Posting accounts and flags', { exact: true }).click();
         await h.field(page, 'Rate Unfix').fill('Y');
         const tax = page.getByRole('combobox', { name: 'Tax', exact: true });
         await tax.selectOption({ label: 'GST 5%' });
@@ -248,7 +248,7 @@ export function salesInvoiceResidualCases(h) {
           ['M1', 'Y', 'Y', '11'],
         );
         await reopen(page, vchNo);
-        await page.getByText('Desktop posting accounts and flags', { exact: true }).click();
+        await page.getByText('Posting accounts and flags', { exact: true }).click();
         const shown = [
           await page.getByLabel('Memb Ac', { exact: true }).inputValue(),
           await page.getByLabel('Without Comm Bill', { exact: true }).isChecked(),
@@ -274,7 +274,7 @@ export function salesInvoiceResidualCases(h) {
         // Rate unfixed is entered on the screen, as the desktop stores it: a RATE_UNFIX bill carries no metal amount
         // (sales.ts rate-unfix path), so planting 'Y' on a fixed-rate bill would make the reopen a real change.
         const page = await newBill(ctx);
-        await page.getByText('Desktop posting accounts and flags', { exact: true }).click();
+        await page.getByText('Posting accounts and flags', { exact: true }).click();
         await h.field(page, 'Rate Unfix').fill('Y');
         const vchNo = await saved(page);
         await one(

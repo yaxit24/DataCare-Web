@@ -8,6 +8,7 @@ import { useBusinessScope } from '../../../../components/BusinessScope';
 import { BookSelect } from '../../../../components/BookSelect';
 import { LookupPicker } from '../../../../components/LookupPicker';
 import { VoucherList } from '../../../../components/VoucherList';
+import { useSaleNextNumber } from '../../../../lib/useSaleNextNumber';
 import { useVoucherNumberKeys, VoucherNumberNote } from '../../../../components/VoucherNumberKeys';
 import {
   OrderCancelGridRow,
@@ -276,12 +277,14 @@ export default function OrderCancelPage() {
     }
   }
 
+  // B38: Vch No holds the book's next number, on open and after every save (CLEAR_DATA, TR_SL_ORD_ADJ.cs).
+  const next = useSaleNextNumber(coBook, loadedVch, Number(savedVch) || undefined, setVoucherLookup, 'SL_ORD_ADJ');
   // tVchNo_KeyDown (:3951-3977): F1 lists the vouchers, Up/Down step through them, Enter opens one.
   const numberKeys = useVoucherNumberKeys({
     table: 'SL_ORD_ADJ',
     book: coBook,
     value: voucherLookup,
-    open: (vchNo) => loadVoucher(vchNo),
+    open: (vchNo) => (next.isNext(vchNo) ? Promise.resolve(true) : loadVoucher(vchNo)),
     fresh: resetForm,
     zoom: setCoBook, // the Ledger Report's zoom: RP_LEDR.cs:10809, TR_SL_ORD_ADJ.cs:3863-3871
   });
@@ -325,6 +328,7 @@ export default function OrderCancelPage() {
       if (!loadedVch) command.renew();
       const no = String(saved.vchNo).padStart(5, '0');
       resetForm();
+      next.clear(saved.vchNo);
       setSavedVch(no);
       setNotice(`${loadedVch ? 'Updated' : 'Posted'} — Order Cancel #${saved.vchNo}`);
     } catch (e) {
@@ -384,7 +388,6 @@ export default function OrderCancelPage() {
                 value={voucherLookup}
                 onChange={(e) => setVoucherLookup(e.target.value)}
                 onKeyDown={numberKeys.onKeyDown}
-                placeholder="new"
                 style={{ width: 90 }}
               />
               <VoucherNumberNote note={numberKeys.note} />

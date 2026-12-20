@@ -133,7 +133,7 @@ export default function CardReceiptPage() {
   return (
     <div>
       <h1>
-        Card Receipt <span className="muted">— CARD ADJUST (TR_CARD_REC)</span>
+        Card Receipt
       </h1>
       {err && <div className="msg err">{err}</div>}
       <form className="panel" onSubmit={submit}>
