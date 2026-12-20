@@ -1241,7 +1241,7 @@ export default function SalesEntryPage() {
             />
             <SalePrintChoice coBook={coBook} coYear={coYear} lcCode={lcCode} vchNo={loadedVchNo} />
           </div>
-          <div className="panel">
+          <div className="panel desk-right">
             <SaleTotalsTiles
               tiles={[
                 ['Net', lineNet],

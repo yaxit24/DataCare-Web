@@ -447,7 +447,7 @@ button.danger {
   margin: 0 0 2px;
 }
 .desk-form .row {
-  gap: 3px 9px;
+  gap: 2px 9px;
   align-items: center;
 }
 .desk-form .row > .field {
@@ -469,7 +469,7 @@ button.danger {
 }
 .desk-form input,
 .desk-form select {
-  padding: 2px 5px;
+  padding: 1px 5px;
   font-size: 12.5px;
 }
 .desk-form .field input:not([type='checkbox']):not([type='radio']) {
@@ -477,7 +477,7 @@ button.danger {
 }
 .desk-form button.ghost,
 .desk-form button.danger {
-  padding: 2px 8px;
+  padding: 1px 8px;
 }
 .desk-form details > summary {
   font-size: 12.5px;
@@ -571,15 +571,14 @@ button.danger {
 .desk-form form.desk-order > .voucher-chrome {
   order: 0;
 }
-/* The title sits on the header band's line (the desktop's caption band is the form's title bar). */
+/* The title above the header band (U05), as the desktop's caption band; one compact line each. */
 .desk-form .voucher-chrome {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  margin-bottom: 4px;
+  margin-bottom: 3px;
 }
 .desk-form .voucher-chrome .voucher-title {
-  margin: 0;
+  margin: 0 0 1px;
+  font-size: 15px;
+  line-height: 19px;
 }
 /* A panel of small grids and buttons (the desktop's footer grids) flows in lines instead of one item per line. */
 .desk-form .panel.desk-flow,
@@ -700,4 +699,73 @@ button.danger {
 }
 .desk-form .panel.desk-flow > h2 > .muted {
   display: none;
+}
+.desk-form .desk-split {
+  grid-auto-flow: row dense;
+}
+.desk-form .desk-split > :not(.desk-right) {
+  grid-column: 1;
+}
+.desk-form .desk-split > .desk-right {
+  grid-column: 2;
+  grid-row: span 4;
+  min-height: 0;
+}
+.desk-form .desk-split.wide-right {
+  grid-template-columns: minmax(0, 1fr) 560px;
+}
+/* A stone grid: its caption and its Add button on one line above the rows (the button stays last in the tab order). */
+.desk-form .panel.desk-subgrid {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 12px;
+}
+.desk-form .panel.desk-subgrid > table {
+  order: 2;
+  flex: 0 0 100%;
+}
+.desk-form .panel.desk-subgrid > button {
+  order: 1;
+  margin: 0 !important;
+}
+/* The live rate and party balance sit at the right of the title line (the desktop shows them in the form's band and
+   status strip), not on a line of their own. */
+.desk-form {
+  position: relative;
+}
+.desk-form > .desk-strip {
+  position: absolute;
+  top: 25px;
+  right: 0;
+  margin: 0;
+}
+.desk-form .desk-titlebar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 3px;
+}
+.desk-form .desk-titlebar > h1 {
+  margin: 0;
+  font-size: 15px;
+}
+.desk-form .desk-titlebar > .toolbar {
+  margin: 0;
+}
+.desk-form .panel > h2 {
+  display: inline-block;
+  margin-right: 12px;
+}
+/* Sales Return's totals: the account figures beside the Payment / Received grid, both in the right-hand column. */
+.desk-form .desk-right > .row {
+  flex-wrap: nowrap !important;
+  gap: 8px !important;
+}
+.desk-form .desk-right > .row > div,
+.desk-form .desk-right > .row > table {
+  min-width: 0 !important;
+}
+.desk-form .desk-right .field input:not([type='checkbox']) {
+  width: 72px;
 }
