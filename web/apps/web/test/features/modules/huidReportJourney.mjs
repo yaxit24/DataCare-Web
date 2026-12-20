@@ -18,8 +18,9 @@ import {
  * HuId Report T18 journey and voucher zoom (WP-18 cases.md "T18 Full journey", T05 drill): the tags are made by the
  * real screens, then the report's three views are read after every voucher.
  *
- * - JT-1 and JT-2 come from Tag Opening, JT-3 and JT-4 from the hallmarked Purchase (Purchase with
- *   CO_SET_NEW.PURC_WITH_HMTAX = Y opens TR_PURC_HM, MDI_FORM.cs:7866, whose HUID column carries HUJ003 on JT-3). The
+ * - JT-1 and JT-2 come from Tag Opening, JT-3 and JT-4 from a Purchase (TR_PURC, PURC_WITH_HMTAX N, MDI_FORM.cs:7884,
+ *   whose row carries the tag and the HuId HUJ003 on JT-3, TR_PURC.cs:8741; B243: the hallmark layout TR_PURC_HM writes
+ *   no TAG_NO on a PURCHASE book, TR_PURC_HM.cs:8023-8028). The
  *   desktop Tag Opening has no HuId entry (its HuId column is hidden, TR_TAG_OPBL.cs:5128 width 0), so JT-1 has no
  *   HUID and the first-slot count of stage 1 is one (JT-3), not the two the case text lists.
  * - A dedicated JH item/product narrows every view; Search remains a HUID-only search as on the desktop.
@@ -156,7 +157,7 @@ export const huidJourneyCases = [
     'huid-report.journey.stage-1-tags-and-purchase-in-view',
     'T18',
     'mutation',
-    'WP-18 cases.md T18 stage 1: JT-1 and JT-2 through Tag Opening, JT-3 and JT-4 through the hallmarked Purchase (TR_PURC_HM, HUID column); In lists the four tags, Out none, Stock the four',
+    'WP-18 cases.md T18 stage 1: JT-1 and JT-2 through Tag Opening, JT-3 and JT-4 through Purchase (TR_PURC, tag and HuId on the row); In lists the four tags, Out none, Stock the four',
     async (ctx) => {
       const { page } = await ctx.session(as(USERS.admin.user, 'huid-journey'));
       const life = {};

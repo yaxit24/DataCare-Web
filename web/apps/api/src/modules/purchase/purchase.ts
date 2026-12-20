@@ -89,7 +89,7 @@ import {
   type PurchaseDesktopLabourType,
   type BillTotals,
 } from '@datacare/core';
-import { PurchaseValidationError } from './purchaseValidation.js';
+import { PURCHASE_NO_HALLMARK_MESSAGE, PurchaseValidationError } from './purchaseValidation.js';
 import { assertCommonSaveGuardsTx } from '../shared/saveGuards.js';
 import {
   bookWritesGstRegisterTx,
@@ -615,6 +615,20 @@ async function writePurchaseTx(
   // WP-28: the header charge is Math.Round of the line column 39 total (TR_PURC_HM.cs:9995).
   const hmAmt = round2(hallmarkHeaderAmount(lines, input.hmAmount));
   const hmTaxCode = text(input.hmTaxCode).slice(0, 2);
+  /**
+   * B243: with `PURC_WITH_HMTAX` N the Purchase menu opens TR_PURC on a PURCHASE book (MDI_FORM.cs:7866-7890), and
+   * TR_PURC has no hallmark charge, hallmark GST or Hm Tax code (HM_AMT / HM_TAX_* are written only by TR_PURC_HM,
+   * TR_PURC_HM.cs:7853-7856), so its voucher never reaches the HMEXP / hallmark-GST legs (Ac_Ledr.cs:440, :442 take
+   * HM_AMT <> 0 / HM_TAX_AMT <> 0). The web refuses a hallmark value there instead of posting a leg the desktop
+   * cannot. TAG PURCHASE (Tag Wise Purc, always TR_PURC_HM, MDI_FORM.cs:8540-8544) and setting Y are unchanged.
+   */
+  if (
+    actualMainBook === 'PURCHASE' &&
+    !behavior.purchaseWithHallmarkTax &&
+    (hmAmt !== 0 || hmTaxCode !== '' || num(input.hmTaxPct) !== 0)
+  ) {
+    throw new PurchaseValidationError(PURCHASE_NO_HALLMARK_MESSAGE);
+  }
   /**
    * `PURC_WITH_HMTAX` — whether GST applies to the hallmark charge (P4).
    *

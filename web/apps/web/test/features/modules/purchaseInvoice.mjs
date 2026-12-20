@@ -2325,12 +2325,70 @@ export const purchaseInvoice = {
           const heads = await page.locator('table.grid thead th').allTextContents();
           assert.ok(heads.includes('HmAmt') && heads.includes('Color'), heads.join('|'));
           assert.ok(!heads.includes('TagRate'), 'no tag band on a PURCHASE book (D5)');
+          // TR_PURC_HM.cs:4789: TagNo (column 3) has width 0 on a PURCHASE book; it shows only on TAG PURCHASE (:4699-4703).
+          assert.ok(!heads.includes('Tag'), `no Tag column on a PURCHASE book: ${heads.join('|')}`);
+          assert.equal(await page.getByLabel('Tag 1', { exact: true }).count(), 0);
           await ctx.shot(page, 'hallmark-layout');
           return {
-            observation: `books ${JSON.stringify(offered)}; columns include HmAmt, Color; no tag band`,
+            observation: `books ${JSON.stringify(offered)}; columns include HmAmt, Color; no tag band, no Tag column`,
             expected: { layout: 'TR_PURC_HM', books: ['PR — Purchase'] },
           };
         }),
+    ),
+    C(
+      'b243.no-hallmark-boxes-without-hm-tax',
+      'T02',
+      'mutation',
+      'B243: with PURC_WITH_HMTAX N Purchase is TR_PURC (MDI_FORM.cs:7866-7890), which has no Hallmark Amt / Hallmark GST % / Hallmark A/c (HM_* written only by TR_PURC_HM.cs:7853-7856): the boxes are absent, a request carrying a hallmark amount is refused, the saved voucher has HM_AMT 0 and no HMEXP leg (Ac_Ledr.cs:440, :442)',
+      async (ctx) => {
+        const [setting] = await ctx.rows(
+          `SELECT coalesce(nullif(btrim("PURC_WITH_HMTAX"::text),''),'N') v FROM "CO_SET_NEW" WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+        );
+        assert.notEqual(setting?.v, 'Y', 'the feature company buys without hallmark tax');
+        const { page } = await ctx.session();
+        await openPurchase(page);
+        await page.getByText('More header fields', { exact: true }).click();
+        const labels = await page.locator('.field label').allTextContents();
+        const hallmark = labels.filter((l) => /hallmark/i.test(l));
+        assert.deepEqual(hallmark, [], `no hallmark box on TR_PURC: ${hallmark.join('|')}`);
+        await pickSupplier(page, PARTIES.local.code);
+        await fillLine(page, 0, LINE_G);
+        // The server refuses a hallmark amount on this layout too (an older screen or another client).
+        await page.route('**/api/purchases', (route) => {
+          const req = route.request();
+          if (req.method() !== 'POST') return route.continue();
+          return route.continue({
+            postData: JSON.stringify({ ...req.postDataJSON(), hmAmount: 100 }),
+          });
+        });
+        const refused = await save(page);
+        await page.unroute('**/api/purchases');
+        assert.equal(refused.status(), 400, await refused.text());
+        assert.match(await refused.text(), /without hallmark tax/);
+        const response = await save(page);
+        assert.equal(response.status(), 201, await response.text());
+        const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+        const [h] = await ctx.rows(
+          `SELECT "HM_AMT"::float hm,"HM_TAX_AMT"::float hmtax,coalesce(btrim("HM_TAX_CODE"::text),'') code
+             FROM "PR_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        assert.deepEqual(h, { hm: 0, hmtax: 0, code: '' });
+        const g = await ledger(ctx, vchNo);
+        assert.equal(
+          g.filter((r) => ['HMEXP', 'HMCHRG'].includes(r.ac)).length,
+          0,
+          JSON.stringify(g),
+        );
+        assert(balanced(g));
+        await ctx.shot(page, 'b243-no-hallmark-boxes');
+        return {
+          observation: `no hallmark box; hallmark request ${refused.status()}; voucher ${vchNo} HM_AMT ${h.hm}, no HMEXP leg`,
+          expected: { boxes: [], refused: 400, hmAmt: 0, hmExpLegs: 0 },
+          database: { header: h, ledger: g },
+          downstream: { balanced: true },
+        };
+      },
     ),
     C(
       'entry.tag-wise-purc-opens-tag-books',
@@ -2348,7 +2406,7 @@ export const purchaseInvoice = {
         );
         assert.deepEqual(offered, ['TPR — Hallmark Purchase']);
         const heads = await page.locator('table.grid thead th').allTextContents();
-        for (const caption of ['HmId2', 'HmWt2', 'TgNwt', 'TagRate', 'TagItAmt', 'Margin%'])
+        for (const caption of ['Tag', 'HmId2', 'HmWt2', 'TgNwt', 'TagRate', 'TagItAmt', 'Margin%'])
           assert.ok(heads.includes(caption), `${caption} in ${heads.join('|')}`);
         return {
           observation: `books ${JSON.stringify(offered)}; tag band shown`,
@@ -2405,12 +2463,12 @@ export const purchaseInvoice = {
           await hmCell(0, 1).fill(LINE_G.item);
           await hmCell(0, 1).press('Escape');
           for (const [n, v] of [
-            [4, LINE_G.pcs],
-            [5, LINE_G.gross],
-            [6, LINE_G.net],
-            [7, LINE_G.touch],
-            [8, LINE_G.rate],
-            [9, LINE_G.making],
+            [3, LINE_G.pcs],
+            [4, LINE_G.gross],
+            [5, LINE_G.net],
+            [6, LINE_G.touch],
+            [7, LINE_G.rate],
+            [8, LINE_G.making],
           ])
             await hmCell(0, n).fill(v);
           await page.getByTestId('purchase-hm-grid-mode').click();
@@ -2504,12 +2562,12 @@ export const purchaseInvoice = {
           await hmCell(0, 1).fill(LINE_G.item);
           await hmCell(0, 1).press('Escape');
           for (const [n, v] of [
-            [4, LINE_G.pcs],
-            [5, LINE_G.gross],
-            [6, LINE_G.net],
-            [7, LINE_G.touch],
-            [8, LINE_G.rate],
-            [9, LINE_G.making],
+            [3, LINE_G.pcs],
+            [4, LINE_G.gross],
+            [5, LINE_G.net],
+            [6, LINE_G.touch],
+            [7, LINE_G.rate],
+            [8, LINE_G.making],
           ])
             await hmCell(0, n).fill(v);
           await page.getByTestId('purchase-hm-grid-mode').click();
@@ -2699,7 +2757,7 @@ export const purchaseInvoice = {
       'wp-t1.hallmark-layout-employee-tag-delete',
       'T03',
       'mutation',
-      'G01 + B39 + U13 on the TR_PURC_HM layout (PURC_WITH_HMTAX Y): EMP_CODE_MANDATORY Y refuses a blank Employee with the desktop text and saves EMP_CODE once typed (TR_PURC_HM.cs:7897); the Tag cell offers no list of existing tags (NewTagNo, TR_PURC_HM.cs:5733-5736, :5824-5900); Delete asks "Are You Sure To Delete This Voucher now?" and reports "Delete Success."',
+      'G01 + B39 + U13 on the TR_PURC_HM layout (PURC_WITH_HMTAX Y): EMP_CODE_MANDATORY Y refuses a blank Employee with the desktop text and saves EMP_CODE once typed (TR_PURC_HM.cs:7897); a PURCHASE book has no Tag cell at all (TagNo width 0, TR_PURC_HM.cs:4789; no TAG_NO written, :8023-8028); Delete asks "Are You Sure To Delete This Voucher now?" and reports "Delete Success."',
       async (ctx) =>
         withHallmarkTax(ctx, async () => {
           const setMandatory = (v) =>
@@ -2732,18 +2790,16 @@ export const purchaseInvoice = {
                 .first();
             await hmCell(0, 1).fill(LINE_G.item);
             await hmCell(0, 1).press('Escape');
-            const tag = page.getByLabel('Tag 1', { exact: true });
-            await tag.fill('R');
-            await page.waitForTimeout(500);
-            const offered = await tag.locator('xpath=..').locator('li').count();
-            assert.equal(offered, 0, 'the tag cell lists no existing tags');
-            await tag.fill('');
+            // B243 note: on a PURCHASE book TR_PURC_HM hides TagNo (width 0, TR_PURC_HM.cs:4789) and writes no TAG_NO
+            // (:8023-8028), so the hallmark layout has no Tag cell to offer a list from.
+            const offered = await page.getByLabel('Tag 1', { exact: true }).count();
+            assert.equal(offered, 0, 'no Tag cell on a PURCHASE book');
             for (const [n, v] of [
-              [4, LINE_G.pcs],
-              [5, LINE_G.gross],
-              [6, LINE_G.net],
-              [7, LINE_G.touch],
-              [8, LINE_G.rate],
+              [3, LINE_G.pcs],
+              [4, LINE_G.gross],
+              [5, LINE_G.net],
+              [6, LINE_G.touch],
+              [7, LINE_G.rate],
             ])
               await hmCell(0, n).fill(v);
             const refused = await save(page, 'Save Hallmark Purchase');

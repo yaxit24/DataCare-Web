@@ -243,7 +243,7 @@ databaseDescribe('settings that must change an outcome', () => {
     expect(off.hmtax).toBe(0);
   }, 30_000);
 
-  it('PURC_WITH_HMTAX gates the hallmark tax on a purchase', async () => {
+  it('PURC_WITH_HMTAX gates the hallmark charge and its tax on a purchase', async () => {
     const purchase = () =>
       [
         {
@@ -261,9 +261,18 @@ databaseDescribe('settings that must change an outcome', () => {
     const [hOn, lOn] = purchase();
     const taxed = await createPurchase(runtime, hOn as never, lOn as never);
 
+    // B243: N opens TR_PURC (MDI_FORM.cs:7866-7890), which has no hallmark charge at all (HM_* written only by
+    // TR_PURC_HM.cs:7853-7856): the same voucher is refused, and without the charge it stores no hallmark tax.
     await setNewFlags({ PURC_WITH_HMTAX: 'N' });
     const [hOff, lOff] = purchase();
-    const untaxed = await createPurchase(runtime, hOff as never, lOff as never);
+    await expect(createPurchase(runtime, hOff as never, lOff as never)).rejects.toThrow(
+      /without hallmark tax/,
+    );
+    const untaxed = await createPurchase(
+      runtime,
+      { ...hOff, hmAmount: undefined } as never,
+      lOff as never,
+    );
 
     const hmTaxOf = async (vchNo: unknown) => {
       const rows = (await owner.$queryRawUnsafe(
