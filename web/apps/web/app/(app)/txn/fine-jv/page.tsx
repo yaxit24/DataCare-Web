@@ -77,7 +77,12 @@ export default function FineJvPage() {
   const voucherLookup = numberBox.value;
   // U242: the number the next save takes, which CLEAR_DATA writes into Vch No as its value and focuses
   // (TR_CONTRA.cs:2396-2404, :2417). Blank until the first answer; while a voucher is open the box holds that voucher.
-  const [nextNo, setNextNo] = useNextVoucherNo('CONTRA_DATA', coBook, loadedVch, result?.vchNo);
+  const [nextNo, setNextNo, rereadNextNo] = useNextVoucherNo(
+    'CONTRA_DATA',
+    coBook,
+    loadedVch,
+    result?.vchNo,
+  );
   // Bumped when the cursor goes to Vch No, once the box has its new value (CLEAR_DATA ends with tVchNo.Focus(),
   // TR_CONTRA.cs:2417; U242).
   const [focusTick, setFocusTick] = useState(0);
@@ -205,6 +210,7 @@ export default function FineJvPage() {
   function resetForm() {
     clearEntry();
     numberBox.write(nextNo);
+    rereadNextNo(); // CLEAR_DATA takes MAX(VCH_NO) + 1 afresh
     setMetal('G');
     setResult(null);
     setErr('');

@@ -136,7 +136,9 @@ describe('Fine Jv Entry page (TR_CONTRA in FINE JV mode)', () => {
   });
 
   it('clears to the next number after every save, an edit included, Delete and New (CLEAR_DATA, TR_CONTRA.cs:2349-2418, :2396-2404, :2417; U242)', () => {
-    expect(page).toContain("useNextVoucherNo('CONTRA_DATA', coBook, loadedVch, result?.vchNo)");
+    expect(page).toContain(
+      "useNextVoucherNo(\n    'CONTRA_DATA',\n    coBook,\n    loadedVch,\n    result?.vchNo,\n  )",
+    );
     expect(page).toContain('numberAfterSave({ vchNo: saved.vchNo, edited: !!loadedVch }, nextNo)');
     expect(page).toContain('clearEntry();');
     expect(page).toContain('setVchDate(todayLocal())');

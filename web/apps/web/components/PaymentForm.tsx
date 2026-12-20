@@ -151,7 +151,12 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
     setVchDate(next);
   }
   // The number the next save takes: the desktop shows it in the Voucher No box (CLEAR_DATA, B38).
-  const [nextNo, setNextNo] = useNextVoucherNo('CASH_DATA', coBook, loadedVch, res?.vchNo);
+  const [nextNo, setNextNo, rereadNextNo] = useNextVoucherNo(
+    'CASH_DATA',
+    coBook,
+    loadedVch,
+    res?.vchNo,
+  );
   // U202, U204: what CLEAR_DATA fills on open and after every save, Delete and New (TR_CASH.cs:2605-2738): Time and balance.
   const entry = useCashBankEntryState(ep, coBook, !!loadedVch);
   const saveRef = useRef<HTMLButtonElement>(null);
@@ -237,6 +242,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
   function resetForm() {
     clearScreen();
     numberBox.write(nextNo);
+    rereadNextNo(); // CLEAR_DATA takes MAX(VCH_NO) + 1 afresh
     setRes(null);
     setErr('');
     print.clearPrint();

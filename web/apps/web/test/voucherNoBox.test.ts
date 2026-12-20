@@ -75,7 +75,19 @@ describe('Voucher No box: the late next number (lib/voucherNoBox)', () => {
       expect(page, path).toContain('onChange={(e) => numberBox.type(e.target.value)}');
       expect(page, path).not.toContain('setVoucherLookup');
     }
+    // New reads the next number again (every CLEAR_DATA takes MAX(VCH_NO) + 1 afresh), so a voucher saved meanwhile by
+    // another operator or through the API is counted.
+    for (const path of [
+      'components/PaymentForm.tsx',
+      'app/(app)/txn/contra/page.tsx',
+      'app/(app)/txn/fine-jv/page.tsx',
+    ])
+      expect(read(path), path).toContain('numberBox.write(nextNo);\n    rereadNextNo();');
+    expect(read('lib/cashBankNextNumber.ts')).toContain(
+      '[table, coBook, loadedVch, savedVchNo, reads]',
+    );
     const hook = read('lib/useSaleNextNumber.ts');
+    expect(hook).toContain('`${savedVchNo}:${reads}`');
     expect(hook).toContain('setVoucherLookup((current) => box.offer(current, nextNo))');
     const sales = read('app/(app)/txn/sales/page.tsx');
     expect(sales).toContain('onChange={(e) => next.type(e.target.value)}');

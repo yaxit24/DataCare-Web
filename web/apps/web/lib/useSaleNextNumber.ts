@@ -27,7 +27,9 @@ export function useSaleNextNumber(
   savedVchNo: number | undefined,
   setVoucherLookup: Dispatch<SetStateAction<string>>,
 ) {
-  const read = useNextVoucherNo('SL_DATA', coBook, !!loadedVchNo, savedVchNo);
+  // New reads the book again: CLEAR_DATA takes MAX(VCH_NO) + 1 afresh, so a bill another operator saved meanwhile counts.
+  const [reads, setReads] = useState(0);
+  const read = useNextVoucherNo('SL_DATA', coBook, !!loadedVchNo, `${savedVchNo}:${reads}`);
   // The number the last save took: the read answers it until the book is read again (also across New).
   const [taken, setTaken] = useState('');
   useEffect(() => {
@@ -59,7 +61,10 @@ export function useSaleNextNumber(
     /** The operator edits Voucher No: a later next number leaves it alone until the screen clears. */
     type: (value: string) => setVoucherLookup(box.type(value)),
     /** New: the screen clears to `value` (the next number it knows, or blank for the read to fill). */
-    reset: (value: string) => setVoucherLookup(box.write(value)),
+    reset: (value: string) => {
+      setVoucherLookup(box.write(value));
+      setReads((count) => count + 1);
+    },
     /** After a save of `vchNo`: an empty box, which the next read fills. */
     clear: (vchNo: number) => {
       setTaken(String(vchNo));

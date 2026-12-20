@@ -82,7 +82,9 @@ describe('Contra Entry page (TR_CONTRA)', () => {
 
   it('clears to the next number after every save, an edit included, Delete and Cancel (CLEAR_DATA, TR_CONTRA.cs:2349-2418, :2396-2404, :2417; U242)', () => {
     // The number the next save takes is the same walk Cash/Bank uses, over CONTRA_DATA, written as the box's value.
-    expect(page).toContain("useNextVoucherNo('CONTRA_DATA', coBook, loadedVch, res?.vchNo)");
+    expect(page).toContain(
+      "useNextVoucherNo(\n    'CONTRA_DATA',\n    coBook,\n    loadedVch,\n    res?.vchNo,\n  )",
+    );
     expect(page).toContain('numberAfterSave({ vchNo: saved.vchNo, edited: !!loadedVch }, nextNo)');
     // The one CLEAR_DATA body runs after a save and behind Delete and Cancel: date today, grid blank, no voucher open.
     expect(page).toContain('clearEntry();');
