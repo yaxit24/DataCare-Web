@@ -13,7 +13,9 @@ import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEsca
 import { LookupField, focusControl, type HelpRow } from './LookupField';
 import { ListField } from './ListField';
 import { OrderReportGrid } from './OrderReportGrid';
-import { isoDate, type OrderReportMode } from './types';
+import { type OrderReportMode } from './types';
+// DC_Main.SetDate, shared with the Approval Rpt caption of the same RP_ALL form.
+import { setDate } from '../approval-report/types';
 import { orderQuery, useOrderReport } from './useOrderReport';
 
 /** PanelOrder captions verbatim, including the trailing space and the space after & (RP_ALL.cs:5360 etc.). */
@@ -39,11 +41,9 @@ const ITEM_TYPES = [
   'Platinum',
 ];
 
-const DATE_MESSAGE = 'Enter a valid date in dd/MM/yyyy format (for example 01/01/2026).';
-
 export default function OrderReportPage() {
   const router = useRouter();
-  const { lcCode } = useBusinessScope();
+  const { lcCode, coYear } = useBusinessScope();
   const report = useOrderReport(lcCode);
   const { filters, setFilters } = report;
   const [validationError, setValidationError] = useState('');
@@ -84,12 +84,20 @@ export default function OrderReportPage() {
     [filters, lcCode, report],
   );
 
+  /**
+   * From/To Enter (mFromDt/mToDt_KeyDown, RP_ALL.cs:7442-7470): DC_Main.SetDate completes a short or blank mask from
+   * today and the session year or refuses it with the desktop message, and the form tabs on only when it accepts.
+   */
   const onDateKey =
     (field: 'fromDate' | 'toDate', next: string) => (event: KeyboardEvent<HTMLInputElement>) => {
       if (event.key !== 'Enter') return;
       event.preventDefault();
-      if (!isoDate(filters[field])) {
-        setValidationError(DATE_MESSAGE);
+      const input = event.currentTarget;
+      const outcome = setDate(filters[field], { coYear, today: new Date() });
+      setFilters({ [field]: outcome.text });
+      if (!outcome.ok) {
+        setValidationError(outcome.message ?? '');
+        requestAnimationFrame(() => input.select());
         return;
       }
       setValidationError('');
