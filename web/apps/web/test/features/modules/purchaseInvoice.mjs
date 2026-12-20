@@ -1466,9 +1466,10 @@ export const purchaseInvoice = {
         );
         assert.equal(await field(page, 'Supplier Name').isDisabled(), true);
         assert.equal(await cell(page, 0, COL.gross).isDisabled(), true);
+        // U250: the desktop's Delete stays live and answers with the refusal box (TR_PURC.cs:13852-13856).
         assert.equal(
           await page.getByRole('button', { name: 'Delete', exact: true }).first().isDisabled(),
-          true,
+          false,
         );
         assert.equal(await page.getByLabel('Voucher No', { exact: true }).isEnabled(), true);
         assert.equal(
@@ -1480,8 +1481,13 @@ export const purchaseInvoice = {
           true,
         );
         await ctx.shot(page, 'linked-purchase-read-only');
-        // The Delete button is off, but a delete that reaches the writer is refused with the desktop's box
-        // (TR_PURC.cs:13852-13856); LinkBook is the sale book's BOOK_NAME.
+        // Delete is refused with the desktop's box (TR_PURC.cs:13852-13856); LinkBook is the sale book's BOOK_NAME.
+        // The screen shows it at once, with no "Are You Sure" question first.
+        await page.getByRole('button', { name: 'Delete', exact: true }).first().click();
+        await page
+          .getByText(/^You Cant Delete This Voucher Becouse Voucher Is Linkd With .* And Vch No = /)
+          .first()
+          .waitFor();
         const me = await (await page.request.get('/api/me')).json();
         const headers = {
           'x-session-context-id': me.context.sessionId,

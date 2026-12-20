@@ -201,6 +201,8 @@ export default function CompanyPage() {
         <label htmlFor={`company-${key}`}>{label}</label>
         <input
           id={`company-${key}`}
+          // MS_COMPANY.cs:5752, :6448: the cursor starts in Company Name.
+          data-initial-focus={key === 'CO_NAME' ? true : undefined}
           maxLength={max}
           value={form[key] ?? ''}
           readOnly={!editable}

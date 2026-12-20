@@ -315,6 +315,9 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
+  // The stone-row removal boxes: the question (Yes / No) and then the notice (OK), TR_TAG_CAN.cs:1991, :2014.
+  const [stoneAsk, setStoneAsk] = useState<{ proceed: () => void } | null>(null);
+  const [stoneDone, setStoneDone] = useState(false);
   // The latest rows, for the resolvers that run after an await.
   const latest = useRef(rows);
   useEffect(() => {
@@ -608,7 +611,15 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
   async function save() {
     const pending = rows.findIndex(unresolvedTag);
     if (pending >= 0) {
-      setError(`Row ${pending + 1}: resolve tag ${rows[pending]!.tagNo.trim()} before saving`);
+      const typed = rows[pending]!.tagNo.trim();
+      // TR_TAG_CAN.cs:5000-5003: a saved voucher whose tag was typed in again, not picked, is refused with this text
+      // and the cursor goes back to the tag cell. A new voucher has no such box (the desktop looks the tag id up).
+      setError(
+        loaded
+          ? ` ${typed}  This TagNo Has No Tag Id Please Re Enter This Tag and Try...`
+          : `Row ${pending + 1}: resolve tag ${typed} before saving`,
+      );
+      if (loaded) focusCell(`TagNo line ${pending + 1}`);
       return;
     }
     setBusy(true);
@@ -970,6 +981,30 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
           {status}
         </div>
       )}
+      {stoneAsk && (
+        <StoneRowDialog
+          text="This Row Record will Removed permantley ?"
+          buttons={[
+            [
+              'Yes',
+              () => {
+                const { proceed } = stoneAsk;
+                setStoneAsk(null);
+                proceed();
+              },
+            ],
+            ['No', () => setStoneAsk(null)],
+          ]}
+          onClose={() => setStoneAsk(null)}
+        />
+      )}
+      {stoneDone && (
+        <StoneRowDialog
+          text="Record is Deleted...."
+          buttons={[['OK', () => setStoneDone(false)]]}
+          onClose={() => setStoneDone(false)}
+        />
+      )}
       {printMenu && (
         <SaleReturnPrintMenu
           duplicate={companyFlag(companyValues, 'DUP_PRINT', 'N')}
@@ -1002,6 +1037,7 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
               <input
                 id={id('vch-no')}
                 data-testid={id('vch-no')}
+                data-initial-focus
                 value={voucherNo}
                 // TR_TAG_CAN.cs:1509, :4676: the box is read-only; F1, Up/Down and Enter are the ways to a voucher.
                 readOnly
@@ -1192,14 +1228,16 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
                 stonesEdited: true,
               }))
             }
+            // TR_TAG_CAN.cs:1991: Ctrl+D asks "This Row Record will Removed permantley ?" (Yes / No) first.
+            confirmRemove={(proceed) => setStoneAsk({ proceed })}
             onRowRemoved={(stones) => {
-              // TR_TAG_CAN.cs:1996-2018: only removing a stone row answers "Record is Deleted....".
+              // TR_TAG_CAN.cs:1996-2018: only removing a stone row answers "Record is Deleted...." (a modal, :2014).
               updateRow(activeIndex, (r) => ({
                 ...r,
                 stones: stones as StoneDraft[],
                 stonesEdited: true,
               }));
-              setStatus('Record is Deleted....');
+              setStoneDone(true);
             }}
             onCellCommit={(stoneIndex) => updateRow(activeIndex, (r) => commitStone(r, stoneIndex))}
             columns={STONE_COLUMNS}
@@ -1300,5 +1338,38 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
         onExit={() => router.back()}
       />
     </div>
+  );
+}
+
+/** A desktop MsgBox over the form (TR_TAG_CAN.cs:1991, :2014): the text and its buttons; Esc closes it like No / OK. */
+function StoneRowDialog(props: {
+  text: string;
+  buttons: Array<[string, () => void]>;
+  onClose: () => void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    if (dialog && !dialog.open) dialog.showModal();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      className="panel"
+      aria-label={props.text}
+      data-testid="tag-cancel-stone-box"
+      style={{ maxWidth: 420 }}
+      onCancel={(event) => {
+        event.preventDefault();
+        props.onClose();
+      }}
+    >
+      <p>{props.text}</p>
+      {props.buttons.map(([label, run], index) => (
+        <button key={label} type="button" autoFocus={index === 0} onClick={run}>
+          {label}
+        </button>
+      ))}
+    </dialog>
   );
 }
