@@ -452,10 +452,9 @@ const STRIP_OK = `one row true, clipped 0, accelerators ${DESKTOP_ACCELERATORS}/
 
 // --- WP-S4A: U02 fit, U04/U102 one action bar, U08 typed dates, U104 first focus, at 1366x768 --------------------
 /**
- * [slug, route, fits, first focus]. `fits`: the work area has no vertical scroll (U02). A screen that is still taller
- * than 1366x768 (Sales, Purchase, Sales Order, Sales Return, Purchase Return, Wholesale, Hallmark Sale, Tour, Tour Return, Company: many panels
- * besides the items grid) stays open in the plan; its action bar, date box and focus are checked all the same, and
- * `grid-box.*` below checks that its item grid scrolls inside its own box. `focus` is the caption of the
+ * [slug, route, fits, first focus]. `fits`: the work area has no vertical scroll (U02). WP-L1 laid the big voucher
+ * screens out as the desktop forms (`desk-form` in globals.css), so every screen here fits; `grid-box.*` below checks
+ * that an item grid scrolls inside its own box. `focus` is the caption of the
  * box the desktop form focuses on load (null: not asserted here).
  */
 const CHROME_SCREENS = [
@@ -468,17 +467,17 @@ const CHROME_SCREENS = [
   [
     'sales-order',
     '/txn/sales-order',
-    false,
+    true,
     'Order number',
     'TR_SALE_ORD.cs:2862-2915; focus :8361 CurActCtrl = tVchNo, :9986 Activated',
   ],
-  ['tour', '/txn/tour', false, null, 'TR_APR_ISU.cs:6430-6445 (the voucher bar)'],
-  ['tour-return', '/txn/tour-return', false, null, 'TR_APR_ISU.cs (Approval Rtn is the same form)'],
+  ['tour', '/txn/tour', true, null, 'TR_APR_ISU.cs:6430-6445 (the voucher bar)'],
+  ['tour-return', '/txn/tour-return', true, null, 'TR_APR_ISU.cs (Approval Rtn is the same form)'],
   ['year-create', '/masters/year-create', true, null, 'MS_YEAR.cs:592-657 PnlBotam'],
   [
     'company',
     '/masters/companies',
-    false,
+    true,
     'Name',
     'MS_COMPANY.cs (the form bar, U246; focus :5752, :6448 tCoName)',
   ],
@@ -486,13 +485,19 @@ const CHROME_SCREENS = [
   [
     'hallmark-sale',
     '/txn/hallmark-sale',
-    false,
+    true,
     null,
     'TR_SALE_HM.cs (the voucher bar, :4877-4936 layout)',
   ],
-  ['purchase-return', '/txn/purchase-return', false, null, 'TR_KR_ISU.cs (the voucher bar)'],
-  ['sale-return', '/txn/sale-return', false, null, 'TR_SALE_RTN.cs (the voucher bar)'],
-  ['wholesale-sale', '/txn/wholesale-sale', false, null, 'TR_WH_SALE.cs (the voucher bar)'],
+  ['purchase-return', '/txn/purchase-return', true, null, 'TR_KR_ISU.cs (the voucher bar)'],
+  [
+    'sale-return',
+    '/txn/sale-return',
+    true,
+    null,
+    'TR_SALE_RTN.cs (the voucher bar; MSG 1158x84 :2542, MSG_PR 1159x86 :2676, MSG2_TOTAL 541x185 :2671)',
+  ],
+  ['wholesale-sale', '/txn/wholesale-sale', true, null, 'TR_WH_SALE.cs (the voucher bar)'],
   [
     'stock-adjust',
     '/txn/stock-adjust',
@@ -540,6 +545,38 @@ async function chromeFacts(page) {
     };
   });
 }
+/**
+ * U02 (WP-L1): screens whose bar, date box and focus are checked elsewhere (the sales-invoice and purchase-invoice
+ * modules), so only their fit is asserted here: the desktop form layout (`desk-form` in globals.css) at 1366x768.
+ */
+const FIT_ONLY_SCREENS = [
+  [
+    'sales',
+    '/txn/sales',
+    'TR_SALE.cs:4814-5277 InitializeComponent (MSG 1162x108 grid, MSG2_TOTAL 441x323)',
+  ],
+  [
+    'purchase',
+    '/txn/purchase',
+    'TR_PURC.cs InitializeComponent (MSG 1158x108 :4452, MSG_PR 1156x85 :4586, MSG2_TOTAL 441x225 :4581)',
+  ],
+];
+const fitCase = (slug, route, source) =>
+  C(
+    `chrome.fits-1366x768.${slug}`,
+    'T17',
+    'read-only',
+    `U02. ${source}: at 1366x768 the work area of an empty form does not scroll vertically`,
+    async (ctx) => {
+      const page = await open(ctx, route);
+      const facts = await chromeFacts(page);
+      const observation = `vertical scroll ${facts.vScroll <= 2 ? 'none' : facts.vScroll + 'px'}`;
+      const expected = 'vertical scroll none';
+      assert.equal(observation, expected);
+      return { observation, expected };
+    },
+  );
+const fitOnlyCases = FIT_ONLY_SCREENS.map(([slug, route, source]) => fitCase(slug, route, source));
 const chromeCases = CHROME_SCREENS.flatMap(([slug, route, fits, focus, source]) => [
   C(
     `chrome.one-bar-typed-date.${slug}`,
@@ -557,24 +594,7 @@ const chromeCases = CHROME_SCREENS.flatMap(([slug, route, fits, focus, source]) 
       return { observation, expected };
     },
   ),
-  ...(fits
-    ? [
-        C(
-          `chrome.fits-1366x768.${slug}`,
-          'T17',
-          'read-only',
-          `U02. ${source}: at 1366x768 the work area of an empty form does not scroll vertically`,
-          async (ctx) => {
-            const page = await open(ctx, route);
-            const facts = await chromeFacts(page);
-            const observation = `vertical scroll ${facts.vScroll <= 2 ? 'none' : facts.vScroll + 'px'}`;
-            const expected = 'vertical scroll none';
-            assert.equal(observation, expected);
-            return { observation, expected };
-          },
-        ),
-      ]
-    : []),
+  ...(fits ? [fitCase(slug, route, source)] : []),
   ...(focus
     ? [
         C(
@@ -1071,6 +1091,7 @@ export const voucherShell = {
 
     // ---- WP-S4A: the action bar, typed dates, fit and first focus of the transaction screens ----
     ...chromeCases,
+    ...fitOnlyCases,
     ...lastUiLeftoverCases({ C, open, focused }),
 
     // ---- groups the shell has no part in ----

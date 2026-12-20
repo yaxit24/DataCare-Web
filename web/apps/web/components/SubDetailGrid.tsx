@@ -439,7 +439,7 @@ export default function SubDetailGrid({
   });
 
   return (
-    <div className="panel" style={{ overflow: 'auto' }}>
+    <div className="panel desk-subgrid" style={{ overflow: 'auto' }}>
       <h3 style={{ margin: '0 0 6px' }}>
         Stones / components{parentLabel ? ` — ${parentLabel}` : ''}
       </h3>

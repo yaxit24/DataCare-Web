@@ -49,7 +49,6 @@ import { ActionBar } from '../../../../components/ActionBar';
 import { DesktopDateInput } from '../../../../components/DesktopDateInput';
 import { useRouter } from 'next/navigation';
 import { useSaleNextNumber } from '../../../../lib/useSaleNextNumber';
-import { ITEMS_BOX } from '../../../../lib/itemsBox';
 
 const n = (v: string) => Number(v || 0);
 const r2 = (x: number) => Math.round((x + 1e-9) * 100) / 100;
@@ -393,7 +392,7 @@ export default function PurchaseReturnPage() {
   }
 
   return (
-    <div>
+    <div className="desk-form">
       <h1>Purchase Return</h1>
       <form onSubmit={submit}>
         <div className="panel">
@@ -537,7 +536,7 @@ export default function PurchaseReturnPage() {
           </div>
         </div>
 
-        <div className="panel" style={ITEMS_BOX}>
+        <div className="panel">
           <h2>Returned Items</h2>
           <GridModeToggle
             labels={{ full: 'All columns', compact: 'Main columns' }}
@@ -546,144 +545,147 @@ export default function PurchaseReturnPage() {
             extendedCount={extendedLineFields.length}
             testId="purchase-return-grid-mode"
           />
-          <table className="grid" onKeyDown={handleGridKey}>
-            <thead>
-              <tr>
-                <th>Item</th>
-                <th>Tag</th>
-                <th className="num">Pcs</th>
-                <th className="num">Gross</th>
-                <th className="num">Net Wt</th>
-                <th className="num">Touch%</th>
-                <th className="num">Rate</th>
-                <th className="num">Making/g</th>
-                <th className="num">Fine</th>
-                <th className="num">Amount</th>
-                <ExtendedHeaderCells full={fullGrid} fields={extendedLineFields} />
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {lines.map((l, i) => {
-                const c = previews[i] ?? linePreview(l, roundingPolicy, labourWithGhat);
-                return (
-                  <tr key={i} onFocus={() => setImageRow(i)}>
-                    <td>
-                      <LookupPicker
-                        entity="items"
-                        value={l.itCode}
-                        onChange={(v) => setLine(i, 'itCode', v)}
-                        style={{ width: 80 }}
+          {/* U02: the item grid (TR_KR_ISU MSG) scrolls in its own box. */}
+          <div className="desk-items">
+            <table className="grid" onKeyDown={handleGridKey}>
+              <thead>
+                <tr>
+                  <th>Item</th>
+                  <th>Tag</th>
+                  <th className="num">Pcs</th>
+                  <th className="num">Gross</th>
+                  <th className="num">Net Wt</th>
+                  <th className="num">Touch%</th>
+                  <th className="num">Rate</th>
+                  <th className="num">Making/g</th>
+                  <th className="num">Fine</th>
+                  <th className="num">Amount</th>
+                  <ExtendedHeaderCells full={fullGrid} fields={extendedLineFields} />
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                {lines.map((l, i) => {
+                  const c = previews[i] ?? linePreview(l, roundingPolicy, labourWithGhat);
+                  return (
+                    <tr key={i} onFocus={() => setImageRow(i)}>
+                      <td>
+                        <LookupPicker
+                          entity="items"
+                          value={l.itCode}
+                          onChange={(v) => setLine(i, 'itCode', v)}
+                          style={{ width: 80 }}
+                        />
+                      </td>
+                      <td>
+                        <LookupPicker
+                          // B218: the tag help lists tags in stock (TR_KR_ISU.cs:3318-3330); no original purchase needed.
+                          entity="available-tags"
+                          value={l.tagNo}
+                          // A typed tag is a different instance: updateLine drops the old serial.
+                          onChange={(v) => setLine(i, 'tagNo', v)}
+                          style={{ width: 110 }}
+                          onPick={(r) =>
+                            setLines((ls) =>
+                              ls.map((x, j) =>
+                                j === i
+                                  ? updateLine(x, {
+                                      tagNo: String(r.code),
+                                      vchSrno: Number(r.VCH_SRNO ?? 0) || undefined,
+                                      itCode: String(r.IT_CODE || x.itCode),
+                                      // B218 (review M1): a PURC RETURN tag pick fills the row from the tag's
+                                      // karigar columns (TR_KR_ISU.cs:3398-3431): Pcs, Gr Wt, Design, Counter, Bag Wt,
+                                      // Oth Wt KR_OTH_WT, Net KR_NET_WT, Touch KR_TOUCH, West KR_WEST_PRC, Fine KR_FINE,
+                                      // Oth Amt KR_OTH_AMT, L Type LBR_TYPE, L Rate KR_LBR_RATE, L Amt KR_LBR_AMT. The rate
+                                      // is not filled (column 24 is left to the operator). B232: a Purchase tag-grid tag
+                                      // (KR_LBR_RATE 0) gives its LBR_RATE / LBR_AMT, as the Lite desktop shows.
+                                      pcs: String(r.ITM_PCS ?? x.pcs),
+                                      grossWt: String(r.ITM_GWT ?? x.grossWt),
+                                      designNo: String(r.DESIGN_NO ?? ''),
+                                      tblCode: String(r.TBL_CODE ?? ''),
+                                      bagWt: cell(r.BAG_WT),
+                                      lessWt: cell(r.KR_OTH_WT),
+                                      netWt: String(r.KR_NET_WT ?? ''),
+                                      touch: String(r.KR_TOUCH ?? ''),
+                                      westPct: cell(r.KR_WEST_PRC),
+                                      fineWt: String(r.KR_FINE ?? ''),
+                                      otherAmount: cell(r.KR_OTH_AMT),
+                                      lType: String(r.LBR_TYPE ?? '').trim(),
+                                      ...tagPickLabour(r),
+                                    })
+                                  : x,
+                              ),
+                            )
+                          }
+                        />
+                      </td>
+                      <td className="num">
+                        <input
+                          style={{ width: 44, textAlign: 'right' }}
+                          value={l.pcs}
+                          onChange={(e) => setLine(i, 'pcs', e.target.value)}
+                        />
+                      </td>
+                      <td className="num">
+                        <input
+                          style={{ width: 64, textAlign: 'right' }}
+                          value={l.grossWt}
+                          onChange={(e) => setLine(i, 'grossWt', e.target.value)}
+                        />
+                      </td>
+                      <td className="num">
+                        <input
+                          style={{ width: 64, textAlign: 'right' }}
+                          value={l.netWt}
+                          onChange={(e) => setLine(i, 'netWt', e.target.value)}
+                        />
+                      </td>
+                      <td className="num">
+                        <input
+                          style={{ width: 56, textAlign: 'right' }}
+                          value={l.touch}
+                          onChange={(e) => setLine(i, 'touch', e.target.value)}
+                        />
+                      </td>
+                      <td className="num">
+                        <input
+                          style={{ width: 72, textAlign: 'right' }}
+                          value={l.rate}
+                          onChange={(e) => setLine(i, 'rate', e.target.value)}
+                        />
+                      </td>
+                      <td className="num">
+                        <input
+                          style={{ width: 64, textAlign: 'right' }}
+                          value={l.making}
+                          onChange={(e) => setLine(i, 'making', e.target.value)}
+                        />
+                      </td>
+                      <td className="num">{c.fine.toLocaleString('en-IN')}</td>
+                      <td className="num">{c.net.toLocaleString('en-IN')}</td>
+                      <ExtendedBodyCells
+                        full={fullGrid}
+                        fields={extendedLineFields}
+                        line={l}
+                        row={i}
+                        baseColumns={9}
+                        setValue={(row, key, value) => setLine(row, key, value)}
                       />
-                    </td>
-                    <td>
-                      <LookupPicker
-                        // B218: the tag help lists tags in stock (TR_KR_ISU.cs:3318-3330); no original purchase needed.
-                        entity="available-tags"
-                        value={l.tagNo}
-                        // A typed tag is a different instance: updateLine drops the old serial.
-                        onChange={(v) => setLine(i, 'tagNo', v)}
-                        style={{ width: 110 }}
-                        onPick={(r) =>
-                          setLines((ls) =>
-                            ls.map((x, j) =>
-                              j === i
-                                ? updateLine(x, {
-                                    tagNo: String(r.code),
-                                    vchSrno: Number(r.VCH_SRNO ?? 0) || undefined,
-                                    itCode: String(r.IT_CODE || x.itCode),
-                                    // B218 (review M1): a PURC RETURN tag pick fills the row from the tag's
-                                    // karigar columns (TR_KR_ISU.cs:3398-3431): Pcs, Gr Wt, Design, Counter, Bag Wt,
-                                    // Oth Wt KR_OTH_WT, Net KR_NET_WT, Touch KR_TOUCH, West KR_WEST_PRC, Fine KR_FINE,
-                                    // Oth Amt KR_OTH_AMT, L Type LBR_TYPE, L Rate KR_LBR_RATE, L Amt KR_LBR_AMT. The rate
-                                    // is not filled (column 24 is left to the operator). B232: a Purchase tag-grid tag
-                                    // (KR_LBR_RATE 0) gives its LBR_RATE / LBR_AMT, as the Lite desktop shows.
-                                    pcs: String(r.ITM_PCS ?? x.pcs),
-                                    grossWt: String(r.ITM_GWT ?? x.grossWt),
-                                    designNo: String(r.DESIGN_NO ?? ''),
-                                    tblCode: String(r.TBL_CODE ?? ''),
-                                    bagWt: cell(r.BAG_WT),
-                                    lessWt: cell(r.KR_OTH_WT),
-                                    netWt: String(r.KR_NET_WT ?? ''),
-                                    touch: String(r.KR_TOUCH ?? ''),
-                                    westPct: cell(r.KR_WEST_PRC),
-                                    fineWt: String(r.KR_FINE ?? ''),
-                                    otherAmount: cell(r.KR_OTH_AMT),
-                                    lType: String(r.LBR_TYPE ?? '').trim(),
-                                    ...tagPickLabour(r),
-                                  })
-                                : x,
-                            ),
-                          )
-                        }
-                      />
-                    </td>
-                    <td className="num">
-                      <input
-                        style={{ width: 44, textAlign: 'right' }}
-                        value={l.pcs}
-                        onChange={(e) => setLine(i, 'pcs', e.target.value)}
-                      />
-                    </td>
-                    <td className="num">
-                      <input
-                        style={{ width: 64, textAlign: 'right' }}
-                        value={l.grossWt}
-                        onChange={(e) => setLine(i, 'grossWt', e.target.value)}
-                      />
-                    </td>
-                    <td className="num">
-                      <input
-                        style={{ width: 64, textAlign: 'right' }}
-                        value={l.netWt}
-                        onChange={(e) => setLine(i, 'netWt', e.target.value)}
-                      />
-                    </td>
-                    <td className="num">
-                      <input
-                        style={{ width: 56, textAlign: 'right' }}
-                        value={l.touch}
-                        onChange={(e) => setLine(i, 'touch', e.target.value)}
-                      />
-                    </td>
-                    <td className="num">
-                      <input
-                        style={{ width: 72, textAlign: 'right' }}
-                        value={l.rate}
-                        onChange={(e) => setLine(i, 'rate', e.target.value)}
-                      />
-                    </td>
-                    <td className="num">
-                      <input
-                        style={{ width: 64, textAlign: 'right' }}
-                        value={l.making}
-                        onChange={(e) => setLine(i, 'making', e.target.value)}
-                      />
-                    </td>
-                    <td className="num">{c.fine.toLocaleString('en-IN')}</td>
-                    <td className="num">{c.net.toLocaleString('en-IN')}</td>
-                    <ExtendedBodyCells
-                      full={fullGrid}
-                      fields={extendedLineFields}
-                      line={l}
-                      row={i}
-                      baseColumns={9}
-                      setValue={(row, key, value) => setLine(row, key, value)}
-                    />
-                    <td>
-                      <button
-                        type="button"
-                        className="danger"
-                        onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}
-                      >
-                        ×
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                      <td>
+                        <button
+                          type="button"
+                          className="danger"
+                          onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}
+                        >
+                          ×
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
           <ActionBar
             lead={
               <>

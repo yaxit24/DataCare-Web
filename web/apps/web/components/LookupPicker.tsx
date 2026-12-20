@@ -114,6 +114,40 @@ export function LookupPicker({
   /** U125, T1: the help or an Enter's lookup could not be read; shown until a help opens, typing, Esc or leaving. */
   const [lookupError, setLookupError] = useState<string | null>(null);
   const boxRef = useRef<HTMLDivElement>(null);
+  /**
+   * U02: inside a grid's own scroll box (`.desk-items`, the desktop form layout) an absolute list would be cut off by
+   * the box, so it is drawn fixed under the input instead, and follows it while anything scrolls.
+   */
+  const [fixedAt, setFixedAt] = useState<{
+    top: number;
+    left: number;
+    right: number;
+    width: number;
+  } | null>(null);
+  const listShown = open && rows.length > 0;
+  useEffect(() => {
+    const input = inputRef.current;
+    if (!listShown || !input?.closest('.desk-items')) {
+      setFixedAt(null);
+      return;
+    }
+    const place = () => {
+      const r = input.getBoundingClientRect();
+      setFixedAt({
+        top: r.bottom,
+        left: r.left,
+        right: window.innerWidth - r.right,
+        width: r.width,
+      });
+    };
+    place();
+    window.addEventListener('scroll', place, true);
+    window.addEventListener('resize', place);
+    return () => {
+      window.removeEventListener('scroll', place, true);
+      window.removeEventListener('resize', place);
+    };
+  }, [listShown]);
   const inputRef = useRef<HTMLInputElement>(null);
   const tmr = useRef<any>(null);
   /** The help is open or its rows are on the way: the type-ahead stays shut meanwhile. */
@@ -528,15 +562,21 @@ export function LookupPicker({
       {open && rows.length > 0 && (
         <div
           style={{
-            position: 'absolute',
+            position: fixedAt ? 'fixed' : 'absolute',
             zIndex: 50,
             // U28: the desktop help is a wide dialog (MS_HELP's width is the sum of the call's ColWidth,
             // MS_HELP.cs:1262-1289); a list as narrow as a 66 px code box wrapped every name word by word.
-            ...(alignRight ? { right: 0 } : { left: 0 }),
-            minWidth: `max(100%, ${LIST_MIN_WIDTH}px)`,
+            ...(fixedAt
+              ? alignRight
+                ? { right: fixedAt.right }
+                : { left: fixedAt.left }
+              : alignRight
+                ? { right: 0 }
+                : { left: 0 }),
+            minWidth: `max(${fixedAt ? `${fixedAt.width}px` : '100%'}, ${LIST_MIN_WIDTH}px)`,
             width: 'max-content',
             maxWidth: 'min(720px, 92vw)',
-            top: '100%',
+            top: fixedAt ? fixedAt.top : '100%',
             maxHeight: 240,
             overflow: 'auto',
             background: 'var(--panel,#fff)',

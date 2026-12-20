@@ -344,7 +344,7 @@ export default function HallmarkSalePage() {
   }
 
   return (
-    <div>
+    <div className="desk-form">
       <h1>
         Hallmark Sale <span className="muted">(HUID)</span>
       </h1>

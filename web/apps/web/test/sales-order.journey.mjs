@@ -199,6 +199,12 @@ export async function exerciseSalesOrder(page, { checkpoint } = {}) {
     );
     loaded = await load(voucherNo);
     // The bar's Print is a button that opens the document; the recent list keeps one Print link per order.
+    // The recent list is shown on demand (U02): open its toggle before reading the Print link.
+    const recent = page.locator('details.panel', {
+      has: page.getByRole('heading', { name: 'Recent Sales Orders' }),
+    });
+    if (!(await recent.evaluate((element) => element.open)))
+      await recent.locator('summary').click();
     const print = page
       .getByRole('link', { name: 'Print', exact: true })
       .and(page.locator(`[href*="vchNo=${voucherNo}"]`));

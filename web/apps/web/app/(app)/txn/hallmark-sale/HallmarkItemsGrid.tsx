@@ -110,104 +110,107 @@ export function HallmarkItemsGrid({
         extendedCount={extendedFields.length}
         testId="hallmark-sale-grid-mode"
       />
-      <table className="grid" onKeyDown={handleGridKey}>
-        <thead>
-          <tr>
-            <th>Item</th>
-            <th>Tag</th>
-            <th>HUID</th>
-            <th className="num">Pcs</th>
-            <th className="num">Gross</th>
-            <th className="num">Net Wt</th>
-            <th className="num">Touch%</th>
-            <th className="num">Rate</th>
-            <th className="num">Making/g</th>
-            <th className="num" title="TR_SALE_HM grid column 32, SL_DETL.HM_AMT">
-              HmAmt
-            </th>
-            <th className="num">Fine</th>
-            <th className="num">Amount</th>
-            <ExtendedHeaderCells full={fullGrid} fields={extendedFields} />
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          {lines.map((l, i) => {
-            const c = lineCalc(l, calcOptions);
-            return (
-              <tr key={i}>
-                <td>
-                  <LookupPicker
-                    entity="items"
-                    value={l.itCode}
-                    onChange={(v) => setLine(i, 'itCode', v)}
-                    style={{ width: 80 }}
+      {/* U02: the item grid (TR_SALE_HM MSG) scrolls in its own box. */}
+      <div className="desk-items">
+        <table className="grid" onKeyDown={handleGridKey}>
+          <thead>
+            <tr>
+              <th>Item</th>
+              <th>Tag</th>
+              <th>HUID</th>
+              <th className="num">Pcs</th>
+              <th className="num">Gross</th>
+              <th className="num">Net Wt</th>
+              <th className="num">Touch%</th>
+              <th className="num">Rate</th>
+              <th className="num">Making/g</th>
+              <th className="num" title="TR_SALE_HM grid column 32, SL_DETL.HM_AMT">
+                HmAmt
+              </th>
+              <th className="num">Fine</th>
+              <th className="num">Amount</th>
+              <ExtendedHeaderCells full={fullGrid} fields={extendedFields} />
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {lines.map((l, i) => {
+              const c = lineCalc(l, calcOptions);
+              return (
+                <tr key={i}>
+                  <td>
+                    <LookupPicker
+                      entity="items"
+                      value={l.itCode}
+                      onChange={(v) => setLine(i, 'itCode', v)}
+                      style={{ width: 80 }}
+                    />
+                  </td>
+                  <td>
+                    <LookupPicker
+                      entity="tags"
+                      value={l.tagNo}
+                      onChange={(v) => setLine(i, 'tagNo', v)}
+                      style={{ width: 110 }}
+                      onPick={(r) =>
+                        setLines((ls) =>
+                          ls.map((x, j) =>
+                            j === i
+                              ? {
+                                  ...x,
+                                  tagNo: String(r.code),
+                                  itCode: String(r.name || x.itCode),
+                                  netWt: String(r.ITM_NWT ?? x.netWt),
+                                  grossWt: String(r.ITM_GWT ?? x.grossWt),
+                                  touch: String(r.ITM_TOUCH ?? x.touch),
+                                  rate: String(r.ITM_RATE ?? x.rate),
+                                }
+                              : x,
+                          ),
+                        )
+                      }
+                    />
+                  </td>
+                  <td>
+                    <input
+                      style={{ width: 110 }}
+                      value={l.huid}
+                      onChange={(e) => setLine(i, 'huid', e.target.value)}
+                      placeholder="6-char HUID"
+                    />
+                  </td>
+                  {num(l, i, 'pcs', 44)}
+                  {num(l, i, 'grossWt', 64)}
+                  {num(l, i, 'netWt', 64)}
+                  {num(l, i, 'touch', 56)}
+                  {num(l, i, 'rate', 72)}
+                  {num(l, i, 'making', 64)}
+                  {num(l, i, 'hallmarkCharge', 56)}
+                  <td className="num">{c.fine.toLocaleString('en-IN')}</td>
+                  <td className="num">{c.net.toLocaleString('en-IN')}</td>
+                  <ExtendedBodyCells
+                    full={fullGrid}
+                    fields={extendedFields}
+                    line={l}
+                    row={i}
+                    baseColumns={12}
+                    setValue={(row, key, value) => setLine(row, key, value)}
                   />
-                </td>
-                <td>
-                  <LookupPicker
-                    entity="tags"
-                    value={l.tagNo}
-                    onChange={(v) => setLine(i, 'tagNo', v)}
-                    style={{ width: 110 }}
-                    onPick={(r) =>
-                      setLines((ls) =>
-                        ls.map((x, j) =>
-                          j === i
-                            ? {
-                                ...x,
-                                tagNo: String(r.code),
-                                itCode: String(r.name || x.itCode),
-                                netWt: String(r.ITM_NWT ?? x.netWt),
-                                grossWt: String(r.ITM_GWT ?? x.grossWt),
-                                touch: String(r.ITM_TOUCH ?? x.touch),
-                                rate: String(r.ITM_RATE ?? x.rate),
-                              }
-                            : x,
-                        ),
-                      )
-                    }
-                  />
-                </td>
-                <td>
-                  <input
-                    style={{ width: 110 }}
-                    value={l.huid}
-                    onChange={(e) => setLine(i, 'huid', e.target.value)}
-                    placeholder="6-char HUID"
-                  />
-                </td>
-                {num(l, i, 'pcs', 44)}
-                {num(l, i, 'grossWt', 64)}
-                {num(l, i, 'netWt', 64)}
-                {num(l, i, 'touch', 56)}
-                {num(l, i, 'rate', 72)}
-                {num(l, i, 'making', 64)}
-                {num(l, i, 'hallmarkCharge', 56)}
-                <td className="num">{c.fine.toLocaleString('en-IN')}</td>
-                <td className="num">{c.net.toLocaleString('en-IN')}</td>
-                <ExtendedBodyCells
-                  full={fullGrid}
-                  fields={extendedFields}
-                  line={l}
-                  row={i}
-                  baseColumns={12}
-                  setValue={(row, key, value) => setLine(row, key, value)}
-                />
-                <td>
-                  <button
-                    type="button"
-                    className="danger"
-                    onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}
-                  >
-                    ×
-                  </button>
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+                  <td>
+                    <button
+                      type="button"
+                      className="danger"
+                      onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}
+                    >
+                      ×
+                    </button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
       <div className="toolbar" style={{ marginTop: 10 }}>
         <button
           type="button"

@@ -45,7 +45,6 @@ import { SaleReturnPrintMenu } from '../../../../components/SaleReturnPrintMenu'
 import { SaleTaxField, useSaleTax } from '../../../../components/SaleTaxField';
 import { ActionBar } from '../../../../components/ActionBar';
 import { useRouter } from 'next/navigation';
-import { ITEMS_BOX } from '../../../../lib/itemsBox';
 
 /** TR_SALE_RTN.cs:9969 CLEAR_DATA: `mVchDate.Text = MsSysDate`, the PC's own date (B40). */
 const today = (): string => {
@@ -294,26 +293,28 @@ export default function SaleReturnPage() {
   const [mode, setMode] = useState<'new' | 'saved'>('new');
   const [metadataDirty, setMetadataDirty] = useState(false);
   return (
-    <div style={{ minWidth: 0 }}>
-      <h1>Sales Return</h1>
-      <div className="toolbar" aria-label="Sales Return workspace">
-        <button
-          type="button"
-          className="ghost"
-          aria-pressed={mode === 'new'}
-          disabled={mode === 'saved' && metadataDirty}
-          onClick={() => setMode('new')}
-        >
-          New return
-        </button>
-        <button
-          type="button"
-          className="ghost"
-          aria-pressed={mode === 'saved'}
-          onClick={() => setMode('saved')}
-        >
-          Saved returns
-        </button>
+    <div style={{ minWidth: 0 }} className="desk-form">
+      <div className="desk-titlebar">
+        <h1>Sales Return</h1>
+        <div className="toolbar" aria-label="Sales Return workspace">
+          <button
+            type="button"
+            className="ghost"
+            aria-pressed={mode === 'new'}
+            disabled={mode === 'saved' && metadataDirty}
+            onClick={() => setMode('new')}
+          >
+            New return
+          </button>
+          <button
+            type="button"
+            className="ghost"
+            aria-pressed={mode === 'saved'}
+            onClick={() => setMode('saved')}
+          >
+            Saved returns
+          </button>
+        </div>
       </div>
       {mode === 'saved' && <SaleReturnSavedPanel onDirtyChange={setMetadataDirty} />}
       <div hidden={mode !== 'new'}>
@@ -818,7 +819,7 @@ function LegacySaleReturnForm() {
           companyLabourCode={companyLabourCode}
         />
 
-        <div className="panel" style={ITEMS_BOX}>
+        <div className="panel">
           <h2>Returned Items</h2>
           <GridModeToggle
             full={fullGrid}
@@ -826,131 +827,134 @@ function LegacySaleReturnForm() {
             extendedCount={extendedLineFields.length}
             testId="sale-return-grid-mode"
           />
-          <table className="grid" onKeyDown={handleGridKey}>
-            <thead>
-              <tr>
-                <th>Item</th>
-                <th>Tag</th>
-                <th className="num">Pcs</th>
-                <th className="num">Gross</th>
-                <th className="num">Net Wt</th>
-                <th className="num">Touch%</th>
-                <th className="num">Rate</th>
-                <th className="num">Making/g</th>
-                <th className="num">Fine</th>
-                <th className="num">Amount</th>
-                <ExtendedHeaderCells full={fullGrid} fields={extendedLineFields} />
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {lines.map((l, i) => {
-                const c = calc(l);
-                return (
-                  <tr key={i}>
-                    <td>
-                      <LookupPicker
-                        entity="items"
-                        value={l.itCode}
-                        onChange={(v) => setLine(i, 'itCode', v)}
-                        style={{ width: 80 }}
+          {/* U02: MSG_PR (TR_SALE_RTN.cs:2676, 1159x86), the Receive Item grid, scrolls in its own box. */}
+          <div className="desk-items short">
+            <table className="grid" onKeyDown={handleGridKey}>
+              <thead>
+                <tr>
+                  <th>Item</th>
+                  <th>Tag</th>
+                  <th className="num">Pcs</th>
+                  <th className="num">Gross</th>
+                  <th className="num">Net Wt</th>
+                  <th className="num">Touch%</th>
+                  <th className="num">Rate</th>
+                  <th className="num">Making/g</th>
+                  <th className="num">Fine</th>
+                  <th className="num">Amount</th>
+                  <ExtendedHeaderCells full={fullGrid} fields={extendedLineFields} />
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                {lines.map((l, i) => {
+                  const c = calc(l);
+                  return (
+                    <tr key={i}>
+                      <td>
+                        <LookupPicker
+                          entity="items"
+                          value={l.itCode}
+                          onChange={(v) => setLine(i, 'itCode', v)}
+                          style={{ width: 80 }}
+                        />
+                      </td>
+                      <td>
+                        {/* B214: a blank Tag makes a new tag at save (NewTagNo, TR_SALE_RTN.cs:4596-4722); N keeps it loose. */}
+                        <LookupPicker
+                          entity="tags"
+                          value={l.tagNo}
+                          onChange={(v) => setLine(i, 'tagNo', v)}
+                          placeholder="new tag"
+                          ariaLabel={`Tag row ${i + 1}`}
+                          style={{ width: 110 }}
+                          onPick={(r) =>
+                            setLines((ls) =>
+                              ls.map((x, j) =>
+                                j === i
+                                  ? {
+                                      ...x,
+                                      tagNo: String(r.code),
+                                      itCode: String(r.name || x.itCode),
+                                      netWt: String(r.ITM_NWT ?? x.netWt),
+                                      grossWt: String(r.ITM_GWT ?? x.grossWt),
+                                      touch: String(r.ITM_TOUCH ?? x.touch),
+                                      rate: String(r.ITM_RATE ?? x.rate),
+                                    }
+                                  : x,
+                              ),
+                            )
+                          }
+                        />
+                      </td>
+                      <td className="num">
+                        <input
+                          style={{ width: 44, textAlign: 'right' }}
+                          value={l.pcs}
+                          onChange={(e) => setLine(i, 'pcs', e.target.value)}
+                        />
+                      </td>
+                      <td className="num">
+                        <input
+                          style={{ width: 64, textAlign: 'right' }}
+                          value={l.grossWt}
+                          onChange={(e) => setLine(i, 'grossWt', e.target.value)}
+                        />
+                      </td>
+                      <td className="num">
+                        <input
+                          style={{ width: 64, textAlign: 'right' }}
+                          value={l.netWt}
+                          onChange={(e) => setLine(i, 'netWt', e.target.value)}
+                        />
+                      </td>
+                      <td className="num">
+                        <input
+                          style={{ width: 56, textAlign: 'right' }}
+                          value={l.touch}
+                          onChange={(e) => setLine(i, 'touch', e.target.value)}
+                        />
+                      </td>
+                      <td className="num">
+                        <input
+                          style={{ width: 72, textAlign: 'right' }}
+                          value={l.rate}
+                          onChange={(e) => setLine(i, 'rate', e.target.value)}
+                        />
+                      </td>
+                      <td className="num">
+                        <input
+                          style={{ width: 64, textAlign: 'right' }}
+                          value={l.making}
+                          onChange={(e) => setLine(i, 'making', e.target.value)}
+                        />
+                      </td>
+                      <td className="num">{c.fine.toLocaleString('en-IN')}</td>
+                      <td className="num">{c.net.toLocaleString('en-IN')}</td>
+                      <ExtendedBodyCells
+                        full={fullGrid}
+                        fields={extendedLineFields}
+                        // G115: LDiscAmt shows the amount CommPassTotal_Pr derives from LDisc% (TR_SALE_RTN.cs:5022-5025).
+                        line={c.discount ? { ...l, discountAmount: String(c.discount) } : l}
+                        row={i}
+                        baseColumns={10}
+                        setValue={(row, key, value) => setLine(row, key, value)}
                       />
-                    </td>
-                    <td>
-                      {/* B214: a blank Tag makes a new tag at save (NewTagNo, TR_SALE_RTN.cs:4596-4722); N keeps it loose. */}
-                      <LookupPicker
-                        entity="tags"
-                        value={l.tagNo}
-                        onChange={(v) => setLine(i, 'tagNo', v)}
-                        placeholder="new tag"
-                        ariaLabel={`Tag row ${i + 1}`}
-                        style={{ width: 110 }}
-                        onPick={(r) =>
-                          setLines((ls) =>
-                            ls.map((x, j) =>
-                              j === i
-                                ? {
-                                    ...x,
-                                    tagNo: String(r.code),
-                                    itCode: String(r.name || x.itCode),
-                                    netWt: String(r.ITM_NWT ?? x.netWt),
-                                    grossWt: String(r.ITM_GWT ?? x.grossWt),
-                                    touch: String(r.ITM_TOUCH ?? x.touch),
-                                    rate: String(r.ITM_RATE ?? x.rate),
-                                  }
-                                : x,
-                            ),
-                          )
-                        }
-                      />
-                    </td>
-                    <td className="num">
-                      <input
-                        style={{ width: 44, textAlign: 'right' }}
-                        value={l.pcs}
-                        onChange={(e) => setLine(i, 'pcs', e.target.value)}
-                      />
-                    </td>
-                    <td className="num">
-                      <input
-                        style={{ width: 64, textAlign: 'right' }}
-                        value={l.grossWt}
-                        onChange={(e) => setLine(i, 'grossWt', e.target.value)}
-                      />
-                    </td>
-                    <td className="num">
-                      <input
-                        style={{ width: 64, textAlign: 'right' }}
-                        value={l.netWt}
-                        onChange={(e) => setLine(i, 'netWt', e.target.value)}
-                      />
-                    </td>
-                    <td className="num">
-                      <input
-                        style={{ width: 56, textAlign: 'right' }}
-                        value={l.touch}
-                        onChange={(e) => setLine(i, 'touch', e.target.value)}
-                      />
-                    </td>
-                    <td className="num">
-                      <input
-                        style={{ width: 72, textAlign: 'right' }}
-                        value={l.rate}
-                        onChange={(e) => setLine(i, 'rate', e.target.value)}
-                      />
-                    </td>
-                    <td className="num">
-                      <input
-                        style={{ width: 64, textAlign: 'right' }}
-                        value={l.making}
-                        onChange={(e) => setLine(i, 'making', e.target.value)}
-                      />
-                    </td>
-                    <td className="num">{c.fine.toLocaleString('en-IN')}</td>
-                    <td className="num">{c.net.toLocaleString('en-IN')}</td>
-                    <ExtendedBodyCells
-                      full={fullGrid}
-                      fields={extendedLineFields}
-                      // G115: LDiscAmt shows the amount CommPassTotal_Pr derives from LDisc% (TR_SALE_RTN.cs:5022-5025).
-                      line={c.discount ? { ...l, discountAmount: String(c.discount) } : l}
-                      row={i}
-                      baseColumns={10}
-                      setValue={(row, key, value) => setLine(row, key, value)}
-                    />
-                    <td>
-                      <button
-                        type="button"
-                        className="danger"
-                        onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}
-                      >
-                        ×
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                      <td>
+                        <button
+                          type="button"
+                          className="danger"
+                          onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}
+                        >
+                          ×
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
           <ActionBar
             lead={
               <>
@@ -977,18 +981,21 @@ function LegacySaleReturnForm() {
         </div>
       </form>
 
-      <SaleReturnSettlementGrid settlement={settlement} tender={tender} />
-      {/* The tenders go to the active column of the totals grid (BILL_TOTAL clears the other, :16408-16429). */}
-      <TenderPanel
-        total={settlement.total}
-        value={tender}
-        onChange={setTender}
-        title={
-          settlement.side === 'payment'
-            ? 'Payment: refund to the customer now (blank = full credit note)'
-            : 'Received: paid by the customer now (blank = outstanding)'
-        }
-      />
+      {/* U02: the desktop footer, the tenders left of the Payment / Received grid (MSG2_TOTAL 541x185, :2671). */}
+      <div className="desk-split wide-right">
+        <SaleReturnSettlementGrid settlement={settlement} tender={tender} />
+        {/* The tenders go to the active column of the totals grid (BILL_TOTAL clears the other, :16408-16429). */}
+        <TenderPanel
+          total={settlement.total}
+          value={tender}
+          onChange={setTender}
+          title={
+            settlement.side === 'payment'
+              ? 'Payment: refund to the customer now (blank = full credit note)'
+              : 'Received: paid by the customer now (blank = outstanding)'
+          }
+        />
+      </div>
 
       <VoucherList
         table="SL_DATA"

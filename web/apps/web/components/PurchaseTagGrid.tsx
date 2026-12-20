@@ -268,94 +268,97 @@ export function PurchaseTagGrid({
   return (
     <div style={{ marginTop: 8 }}>
       <h3 style={{ margin: '0 0 4px' }}>Tags</h3>
-      <table className="grid" data-testid="purchase-tag-grid" onKeyDown={handleKey}>
-        <thead>
-          <tr>
-            <th className="num">Sr</th>
-            <th>ItCode</th>
-            <th>TagNo</th>
-            <th>Counter</th>
-            {CELLS.map((c) => (
-              <th key={c.key} className={c.num ? 'num' : undefined}>
-                {c.label}
-              </th>
-            ))}
-            <th className="num">NetWt</th>
-            <th>LCode</th>
-            <th>LType</th>
-            <th className="num">LbrRate</th>
-            <th className="num">LbrAmt</th>
-            <th className="num">OthAmt</th>
-            <th className="num">PrCost</th>
-            <th className="num">Mrp</th>
-            <th>Image</th>
-            <th>KrCod</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r, i) => (
-            <tr key={i} title={lineItem(r.line) ? `Item line ${r.line + 1}` : undefined}>
-              <td className="num">{i + 1}</td>
-              <td onBlur={() => void fillTagNo(i)}>
-                <ItemPicker
-                  ariaLabel={`Tag ItCode row ${i + 1}`}
-                  value={r.itCode}
-                  onChange={(v) => set(i, 'itCode', v)}
-                  style={{ width: 64 }}
-                />
-              </td>
-              <td>{box(i, 'tagNo', 'TagNo', 92)}</td>
-              <td>
-                <LookupPicker
-                  entity="counters"
-                  ariaLabel={`Tag Counter row ${i + 1}`}
-                  value={r.tblCode}
-                  onChange={(v) => set(i, 'tblCode', v)}
-                  style={{ width: 44 }}
-                  required
-                />
-              </td>
+      {/* U02: MSG_PR (TR_PURC.cs:4586, 1156x85) scrolls in its own box. */}
+      <div className="desk-items short">
+        <table className="grid" data-testid="purchase-tag-grid" onKeyDown={handleKey}>
+          <thead>
+            <tr>
+              <th className="num">Sr</th>
+              <th>ItCode</th>
+              <th>TagNo</th>
+              <th>Counter</th>
               {CELLS.map((c) => (
-                <td key={c.key} className={c.num ? 'num' : undefined}>
-                  {box(i, c.key, c.label, c.width, c.num)}
-                </td>
+                <th key={c.key} className={c.num ? 'num' : undefined}>
+                  {c.label}
+                </th>
               ))}
-              <td className="num">
-                <input
-                  aria-label={`Tag NetWt row ${i + 1}`}
-                  style={{ width: 56, textAlign: 'right' }}
-                  value={r.netWt !== '' ? r.netWt : r.grossWt ? String(tagNet(r)) : ''}
-                  onChange={(e) => set(i, 'netWt', e.target.value)}
-                />
-              </td>
-              <td>{box(i, 'lbrCode', 'LCode', 40)}</td>
-              <td>
-                <input
-                  aria-label={`Tag LType row ${i + 1}`}
-                  style={{ width: 26, textAlign: 'center' }}
-                  maxLength={1}
-                  value={r.lType}
-                  onChange={(e) => set(i, 'lType', e.target.value)}
-                />
-              </td>
-              <td className="num">{box(i, 'lbrRate', 'LbrRate', 52, true)}</td>
-              <td className="num">
-                <input
-                  aria-label={`Tag LbrAmt row ${i + 1}`}
-                  style={{ width: 60, textAlign: 'right' }}
-                  value={n(r.lbrRate) ? String(tagLabour(r) || '') : r.lbrAmt}
-                  onChange={(e) => set(i, 'lbrAmt', e.target.value)}
-                />
-              </td>
-              <td className="num">{box(i, 'otherAmount', 'OthAmt', 56, true)}</td>
-              <td className="num">{box(i, 'cost', 'PrCost', 60, true)}</td>
-              <td className="num">{box(i, 'mrp', 'Mrp', 60, true)}</td>
-              <td>{box(i, 'image', 'Image', 24)}</td>
-              <td>{box(i, 'krCode', 'KrCod', 48)}</td>
+              <th className="num">NetWt</th>
+              <th>LCode</th>
+              <th>LType</th>
+              <th className="num">LbrRate</th>
+              <th className="num">LbrAmt</th>
+              <th className="num">OthAmt</th>
+              <th className="num">PrCost</th>
+              <th className="num">Mrp</th>
+              <th>Image</th>
+              <th>KrCod</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {rows.map((r, i) => (
+              <tr key={i} title={lineItem(r.line) ? `Item line ${r.line + 1}` : undefined}>
+                <td className="num">{i + 1}</td>
+                <td onBlur={() => void fillTagNo(i)}>
+                  <ItemPicker
+                    ariaLabel={`Tag ItCode row ${i + 1}`}
+                    value={r.itCode}
+                    onChange={(v) => set(i, 'itCode', v)}
+                    style={{ width: 64 }}
+                  />
+                </td>
+                <td>{box(i, 'tagNo', 'TagNo', 92)}</td>
+                <td>
+                  <LookupPicker
+                    entity="counters"
+                    ariaLabel={`Tag Counter row ${i + 1}`}
+                    value={r.tblCode}
+                    onChange={(v) => set(i, 'tblCode', v)}
+                    style={{ width: 44 }}
+                    required
+                  />
+                </td>
+                {CELLS.map((c) => (
+                  <td key={c.key} className={c.num ? 'num' : undefined}>
+                    {box(i, c.key, c.label, c.width, c.num)}
+                  </td>
+                ))}
+                <td className="num">
+                  <input
+                    aria-label={`Tag NetWt row ${i + 1}`}
+                    style={{ width: 56, textAlign: 'right' }}
+                    value={r.netWt !== '' ? r.netWt : r.grossWt ? String(tagNet(r)) : ''}
+                    onChange={(e) => set(i, 'netWt', e.target.value)}
+                  />
+                </td>
+                <td>{box(i, 'lbrCode', 'LCode', 40)}</td>
+                <td>
+                  <input
+                    aria-label={`Tag LType row ${i + 1}`}
+                    style={{ width: 26, textAlign: 'center' }}
+                    maxLength={1}
+                    value={r.lType}
+                    onChange={(e) => set(i, 'lType', e.target.value)}
+                  />
+                </td>
+                <td className="num">{box(i, 'lbrRate', 'LbrRate', 52, true)}</td>
+                <td className="num">
+                  <input
+                    aria-label={`Tag LbrAmt row ${i + 1}`}
+                    style={{ width: 60, textAlign: 'right' }}
+                    value={n(r.lbrRate) ? String(tagLabour(r) || '') : r.lbrAmt}
+                    onChange={(e) => set(i, 'lbrAmt', e.target.value)}
+                  />
+                </td>
+                <td className="num">{box(i, 'otherAmount', 'OthAmt', 56, true)}</td>
+                <td className="num">{box(i, 'cost', 'PrCost', 60, true)}</td>
+                <td className="num">{box(i, 'mrp', 'Mrp', 60, true)}</td>
+                <td>{box(i, 'image', 'Image', 24)}</td>
+                <td>{box(i, 'krCode', 'KrCod', 48)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

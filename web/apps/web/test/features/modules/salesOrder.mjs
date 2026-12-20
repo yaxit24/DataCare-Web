@@ -244,6 +244,13 @@ async function openDetails(page) {
   const summary = page.getByText('Order details', { exact: true });
   if (!(await summary.locator('..').evaluate((element) => element.open))) await summary.click();
 }
+/** U02: the recent-orders list is shown on demand (a toggle under the form); open it before reading a row. */
+async function openRecentOrders(page) {
+  const list = page.locator('details.panel', {
+    has: page.getByRole('heading', { name: 'Recent Sales Orders' }),
+  });
+  if (!(await list.evaluate((element) => element.open))) await list.locator('summary').click();
+}
 const listRow = (page, vchNo) =>
   page
     .locator('.panel', { has: page.getByRole('heading', { name: 'Recent Sales Orders' }) })
@@ -1862,6 +1869,7 @@ export const salesOrder = {
       async (ctx) => {
         const { page } = await ctx.session();
         const vchNo = await createOrder(ctx, page, { advance: ADVANCE });
+        await openRecentOrders(page);
         const row = listRow(page, vchNo);
         await row.waitFor();
         const cells = (await row.locator('td').allInnerTexts()).map((t) => t.trim());
@@ -2086,6 +2094,7 @@ export const salesOrder = {
       async (ctx) => {
         const { page } = await ctx.session();
         const vchNo = await createOrder(ctx, page, { advance: ADVANCE });
+        await openRecentOrders(page);
         const row = listRow(page, vchNo);
         await row.waitFor();
         const [printed] = await Promise.all([
