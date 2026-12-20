@@ -70,8 +70,8 @@ export function SaleReturnIssuedGrid({
         Items Given{' '}
         <span className="muted">— new items handed out on this voucher (Ac Dr Amt)</span>
       </h2>
-      {/* U02: MSG (TR_SALE_RTN.cs:2542, 1158x84) scrolls in its own box. */}
-      <div className="desk-items short">
+      {/* U02: MSG (TR_SALE_RTN.cs:2542, 1158x84) scrolls in its own box (with its Total row, at least 108 px). */}
+      <div className="desk-items">
         <table
           className="grid"
           onKeyDown={handleKey}

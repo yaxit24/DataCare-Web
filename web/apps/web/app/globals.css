@@ -821,3 +821,7 @@ button.danger {
   height: max(235px, calc(100vh - 533px));
   max-height: max(235px, calc(100vh - 533px));
 }
+/* The action bar stays flush with the bottom of the window (U04). */
+.desk-form .toolbar.voucher-actions {
+  margin: 0;
+}
