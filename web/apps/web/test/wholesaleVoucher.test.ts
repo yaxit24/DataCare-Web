@@ -17,6 +17,7 @@ import {
   linePayload,
   previewVoucher,
   seededWestPct,
+  adjustAllWestage,
   todayLocal,
   voucherFromSaved,
   voucherPayload,
@@ -227,6 +228,30 @@ describe('WP-T4G: the new-voucher defaults and the header West % (B219, U237)', 
     expect(previewVoucher(withLines([overridden]), desktop).issued.lines[0]?.fine).toBe(11.22);
     // A blank header West % leaves the tag's own value alone.
     expect(lineFromTag(CHG00002, blankLine(), '').westPct).toBe('4');
+  });
+
+  it('F1 on an opened voucher adds the header West % to every row with a touch (TR_WH_SALE.cs:17275-17334)', () => {
+    // CHG00002: net 12, touch 92, own West % 4, stored fine 11.52. Box 1.5 -> West % 5.50, fine 12 x 97.5 / 100
+    // = 11.70 (:17306-17311); a row with no touch is left alone (:17286).
+    const tag = lineFromTag(CHG00002);
+    const noTouch = { ...blankLine(), itCode: 'X', netWt: '5', westPct: '2' };
+    const up = adjustAllWestage([tag, noTouch], '1.5');
+    expect(up.refused).toBe(0);
+    expect(up.lines[0]?.westPct).toBe('5.50');
+    expect(linePayload(up.lines[0]!, 'issue').fine).toBeUndefined();
+    expect(previewVoucher(withLines([up.lines[0]!]), desktop).issued.lines[0]?.fine).toBe(11.7);
+    expect(up.lines[1]).toBe(noTouch);
+    // A negative box is taken off where the row's West % is larger: 4 - 1.5 = 2.50, fine 12 x 94.5 / 100 = 11.34.
+    const down = adjustAllWestage([tag], '-1.5');
+    expect([down.refused, down.lines[0]?.westPct]).toEqual([0, '2.50']);
+    expect(previewVoucher(withLines([down.lines[0]!]), desktop).issued.lines[0]?.fine).toBe(11.34);
+    // ... and refused where it is not (West % 4 is not larger than 4): "You Cant Adjust Negative West %" (:17299).
+    const refused = adjustAllWestage([tag], '-4');
+    expect(refused.refused).toBe(1);
+    expect(refused.lines[0]).toBe(tag);
+    // A zero or blank box changes nothing (:17285).
+    expect(adjustAllWestage([tag], '').lines[0]).toBe(tag);
+    expect(adjustAllWestage([tag], '0').refused).toBe(0);
   });
 
   it('a row holding only the seeded West % is not a line: it never reaches the payload (isActiveLine)', () => {

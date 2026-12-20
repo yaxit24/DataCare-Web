@@ -13,6 +13,7 @@ import { resolveTaxPolicyTx } from '../shared/taxPolicy.js';
 import { assertFiscalDateTx, voucherTimestamp } from '../vouchers/lifecycle.js';
 import { formatVoucherNo, type VoucherScope } from '../vouchers/numbering.js';
 import { resolveSettingsBehaviorTx } from '../shared/settingsBehavior.js';
+import { deriveWholesaleReturnPostingsTx } from './wholesaleReturnRefresh.js';
 import {
   completeFinanceScope,
   createIdentityTx,
@@ -1097,187 +1098,29 @@ async function writeTx(
     });
   }
 
-  const prefix = `${scope.coCode}${scope.lcCode}${scope.coYear}${scope.coBook}${identity.voucherNo}`;
-  const ledger: Record<string, unknown>[] = [];
-  const addPair = (amount: number, control: string, suffix: string) => {
-    if (!amount) return;
-    ledger.push({
-      ...ledgerBase(scope, policy, identity, `${prefix}${suffix}`),
-      AC_CODE: party.code,
-      LD_CODE: control,
-      CR_AMT: 0,
-      DR_AMT: amount,
-      PARTY_AC_CODE: party.code,
-    });
-    ledger.push({
-      ...ledgerBase(scope, policy, identity, `${prefix}${Number(suffix) + 1}`),
-      AC_CODE: control,
-      LD_CODE: party.code,
-      CR_AMT: amount,
-      DR_AMT: 0,
-    });
-  };
-  // Ac_Ledr.cs:780-825: item, labour, other, cheque, card, cash and kasar configured legs.
-  addPair(itemTotal, itemAccount, itemType === 'G' ? '01' : '04');
-  addPair(labourTotal, labourAccount, '07');
-  addPair(otherTotal, otherAccount, '09');
-  addPair(chequeAmount, bankAccount, '15');
-  addPair(cardAmount, cardAccount, '17');
-  addPair(cashAmount, cashAccount, '19');
-  if (kasarAmount) {
-    ledger.push({
-      ...ledgerBase(scope, policy, identity, `${prefix}21`),
-      AC_CODE: party.code,
-      LD_CODE: labourAccount,
-      CR_AMT: kasarAmount,
-      DR_AMT: 0,
-      PARTY_AC_CODE: party.code,
-    });
-    ledger.push({
-      ...ledgerBase(scope, policy, identity, `${prefix}22`),
-      AC_CODE: labourAccount,
-      LD_CODE: party.code,
-      CR_AMT: 0,
-      DR_AMT: kasarAmount,
-    });
+  // The desktop's save runs Wh_Sales_Rtn_Ledr and Wh_Sales_Rtn_Rojmel over the header and lines it just stored
+  // (TR_WH_SALE_RTN.cs:7754, :7757; Ac_Ledr.cs:780-839, Ac_Rojmel.cs:312-335). The same derivation serves the
+  // Data Refresh > Account check, so the writer posts exactly what the check expects (B44): the party is credited
+  // with DR_AMT+SL_ITM_AMT+SL_TAX_AMT on 01 (gold) / 04 (silver) with the header IT_TYPE, SIGN '+', CR_FINE and
+  // FINE_RATE, and on labour 07 and other 09; 11/13 carry SL_FINE, 12/14 and 03/06 only for a trading-fine company.
+  const derived = await deriveWholesaleReturnPostingsTx(tx, scope, identity.voucherNo);
+  if (derived.unverifiedReason) {
+    throw new WholesaleSaleReturnValidationError(
+      `wholesale return postings cannot be derived: ${derived.unverifiedReason}`,
+    );
   }
-  if (totalFine) {
-    ledger.push({
-      ...ledgerBase(scope, policy, identity, `${prefix}11`),
-      AC_CODE: party.code,
-      LD_CODE: itemAccount,
-      CR_AMT: 0,
-      DR_AMT: 0,
-      IT_TYPE: itemType,
-      SIGN: '+',
-      FINE_WT: totalFine,
-      PARTY_AC_CODE: party.code,
-    });
-    ledger.push({
-      ...ledgerBase(scope, policy, identity, `${prefix}12`),
-      AC_CODE: itemAccount,
-      LD_CODE: party.code,
-      CR_AMT: 0,
-      DR_AMT: 0,
-      IT_TYPE: itemType,
-      SIGN: '-',
-      FINE_WT: totalFine,
-    });
-  }
-  assertBalanced(ledger);
-  const fineBalance = weight(
-    ledger.reduce(
-      (sum, row) =>
-        sum +
-        (text(row.SIGN) === '+' ? n(row.FINE_WT) : text(row.SIGN) === '-' ? -n(row.FINE_WT) : 0),
-      0,
-    ),
-  );
-  if (fineBalance !== 0)
-    throw new WholesaleSaleReturnValidationError('wholesale return fine ledger is unbalanced');
-  for (const row of ledger) await insertRowTx(tx, 'AC_DATA', scope.tenantId, row);
-
-  // Ac_Rojmel.cs:312-333: item/fine, bank, card, kasar and labour/other row families.
-  const rojmelBase = (key: string) => ({
-    ...voucherKey(scope, identity.voucherNo),
-    LEDR_KEY: `${prefix}${key}`,
+  const stamp = (row: Record<string, unknown>) => ({
+    ...row,
     VCH_DATE: identity.voucherDate,
-    VCH_TYPE: policy.vchType,
-    BOOK_NAME: policy.mainBook,
-    AC_CODE: '',
-    LD_CODE: '',
-    CR_AMT: 0,
-    DR_AMT: 0,
-    AC_NAME: '',
-    IT_TYPE: 'A',
-    SIGN: '',
-    ITM_PCS: 0,
-    ITM_GWT: 0,
-    ITM_NWT: 0,
-    ITM_TOUCH: 0,
-    ITM_WEST: 0,
-    ITM_FINE: 0,
-    ITM_RATE: 0,
-    ITM_AMT: 0,
-    LBR_RATE: 0,
-    LBR_AMT: 0,
-    OTH_AMT: 0,
-    NET_AMT: 0,
-    IT_DESC: text(input.description),
-    IT_CODE: '',
-    MEMB_CODE: '',
-    SCHM_CODE: '',
-    REF_NO: '',
-    DATA_TYPE: policy.dataType,
+    ...('ENTRY_TIME' in row ? { ENTRY_TIME: identity.voucherTime } : {}),
   });
-  const addRojmel = async (key: string, row: Record<string, unknown>) =>
-    insertRowTx(tx, 'ROJ_MEL_DATA', scope.tenantId, { ...rojmelBase(key), ...row });
-  const itemPrefix = itemType === 'G' ? '01' : '04';
-  if (totalFine || billOutstanding) {
-    await addRojmel(itemPrefix, {
-      AC_CODE: party.code,
-      LD_CODE: itemAccount,
-      CR_AMT: itemType === 'G' ? billOutstanding : 0,
-      AC_NAME: `${policy.vchType} - ${party.name}`,
-      IT_TYPE: itemType,
-      SIGN: '-',
-      ITM_FINE: totalFine,
-    });
-  }
-  if (itemTotal) {
-    await addRojmel(itemType === 'G' ? '02' : '05', {
-      AC_CODE: itemAccount,
-      LD_CODE: party.code,
-      DR_AMT: itemTotal,
-      AC_NAME: `${policy.vchType} - ${party.name}`,
-    });
-  }
-  for (const line of lines.filter((value) => value.itemAmount === 0 && value.fineWt !== 0)) {
-    await addRojmel(`${itemType === 'G' ? '03' : '06'}${line.srNo}`, {
-      AC_CODE: party.code,
-      LD_CODE: itemAccount,
-      AC_NAME: party.name,
-      IT_TYPE: line.itemType,
-      SIGN: '+',
-      ITM_PCS: line.pcs,
-      ITM_GWT: line.grossWt,
-      ITM_NWT: line.netWt,
-      ITM_TOUCH: line.touch,
-      ITM_WEST: line.westPct,
-      ITM_FINE: line.fineWt,
-      IT_DESC: line.remark,
-      IT_CODE: line.itemCode,
-    });
-  }
-  if (chequeAmount) {
-    await addRojmel('07', {
-      AC_CODE: bankAccount,
-      LD_CODE: party.code,
-      CR_AMT: chequeAmount,
-    });
-  }
-  if (cardAmount) {
-    await addRojmel('08', {
-      AC_CODE: cardAccount,
-      LD_CODE: party.code,
-      CR_AMT: cardAmount,
-    });
-  }
-  if (kasarAmount) {
-    await addRojmel('09', {
-      AC_CODE: kasarRojmelAccount,
-      LD_CODE: party.code,
-      CR_AMT: kasarAmount,
-      AC_NAME: `KSR - ${party.name}`,
-    });
-  }
-  if (labourTotal || otherTotal) {
-    await addRojmel('10', {
-      AC_CODE: labourAccount,
-      LD_CODE: party.code,
-      DR_AMT: money(labourTotal + otherTotal),
-      AC_NAME: `LBR - ${party.name}`,
-    });
+  const ledger = derived.ledger.lines.map(stamp);
+  // Money legs balance (SL_TAX_AMT is 0 on this form, :7283); the fine legs are one-sided without TRAD_FINE, as
+  // on the desktop, so only the money side is asserted.
+  assertBalanced(ledger);
+  for (const row of ledger) await insertRowTx(tx, 'AC_DATA', scope.tenantId, row);
+  for (const write of derived.writes ?? []) {
+    for (const row of write.rows) await insertRowTx(tx, write.table, scope.tenantId, stamp(row));
   }
 }
 
