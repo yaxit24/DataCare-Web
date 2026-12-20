@@ -434,6 +434,33 @@ const legs = (rows) =>
     .sort((a, b) => a.ac.localeCompare(b.ac) || a.dr - b.dr);
 const round2 = (n) => Math.round(n * 100) / 100;
 
+/**
+ * TR_SALE_ORD.cs:8967-8974 refuses an order before it writes anything once the party's cash of the whole year
+ * (DC_Main.LedrCash, DC_Main.cs:2149-2165) plus the order's cash passes CO_SET.CASH_LIMIT (blank = 200,000,
+ * settingsBehavior.ts). The run's one company is shared, and the modules that run before this one in a combined run
+ * (Sales Invoice, Sales Return, Cash/Bank) take most of that from the fixture party, so the orders here, which take
+ * 64,200 more, were refused part-way through the module ("Old Ledr Value Is 198655.04"), the fault-injection case
+ * included, whose faults then never fired. No case here is about the limit (G07 is covered by
+ * apps/api/test/wpT3SaleRules.test.ts), so every case runs with the limit off: CASH_LIMIT 0, for which the desktop
+ * skips the check (`MsCashLimit > 0.0`, MS_OPNCOMP.cs:713). The stored value is put back after each case.
+ */
+const withoutCashLimit = (run) => async (ctx) => {
+  const where = `tenant_id=$1 AND "CO_CODE"='01'`;
+  const [saved] = await ctx.rows(`SELECT "CASH_LIMIT"::text v FROM "CO_SET" WHERE ${where}`);
+  const set = (value) =>
+    ctx.owner.$executeRawUnsafe(
+      `UPDATE "CO_SET" SET "CASH_LIMIT"=$2::double precision WHERE ${where}`,
+      ctx.tenantId,
+      value,
+    );
+  await set('0');
+  try {
+    return await run(ctx);
+  } finally {
+    await set(saved?.v ?? null);
+  }
+};
+
 const C = (id, group, kind, source, run, extra = {}) => ({
   id: `sales-order.${id}`,
   group,
@@ -448,7 +475,7 @@ const C = (id, group, kind, source, run, extra = {}) => ({
         : kind === 'output'
           ? ['browser', 'expected', 'output']
           : ['browser', 'expected'],
-  run,
+  run: withoutCashLimit(run),
   ...extra,
 });
 

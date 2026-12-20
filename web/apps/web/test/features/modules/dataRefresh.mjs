@@ -1505,6 +1505,16 @@ export const dataRefresh = {
         };
         await cleanup();
         try {
+          const { page } = await ctx.session(as(USERS.admin.user, 'data-refresh-stock-check'));
+          // The run's one company is shared: modules that run earlier (purchase, purchase-return) leave purchase
+          // vouchers of their own, some of which the check rightly lists (a tag's columns changed in the database,
+          // for one). The case owns book ZS1 alone, so it counts what its voucher adds to the area and finds that
+          // voucher by its key, whatever else the area lists.
+          const before = await page.request.get(`/api${previewPath('data-refresh-stock')}`);
+          assert.equal(before.status(), 200, await before.text());
+          const baseline = (await before.json()).detail.stock.areas.find(
+            (a) => a.area === 'purchase',
+          ).summary;
           await exec(
             ctx,
             `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","BOOK_SNAME","MAIN_BOOK","BOOK_INOUT","CUR_USE","DATA_TYPE")
@@ -1531,10 +1541,9 @@ export const dataRefresh = {
              VALUES ($1,'01','01',$2,'ZS1','ZS001',1,'L9')`,
             YEAR,
           );
-          const { page } = await ctx.session(as(USERS.admin.user, 'data-refresh-stock-check'));
           const fits = await atDesktopSize(page);
           await openScreen(page);
-          const before = await tenantFingerprint(ctx);
+          const fingerprint = await tenantFingerprint(ctx);
           const [response] = await Promise.all([
             page.waitForResponse((value) => isApi(value, previewPath('data-refresh-stock'))),
             page.getByRole('button', { name: 'Stock', exact: true }).click(),
@@ -1544,9 +1553,27 @@ export const dataRefresh = {
           const preview = await response.json();
           assert.equal(preview.applyAvailable, false);
           const purchase = preview.detail.stock.areas.find((a) => a.area === 'purchase');
-          assert.equal(purchase.summary.differs, 1);
-          const [found] = purchase.vouchers;
-          assert.deepEqual([found.coBook, found.vchNo, found.status], ['ZS1', 'ZS001', 'differs']);
+          assert.equal(
+            purchase.summary.differs,
+            baseline.differs + 1,
+            'the case voucher alone is added',
+          );
+          assert.equal(purchase.summary.total, baseline.total + 1);
+          // The preview lists the first page; the area's own list (what the screen pages through) has every voucher.
+          const differing = [];
+          for (let offset = 0; offset < purchase.summary.differs; offset += 100) {
+            const listed = await page.request.get(
+              `/api/utilities/data-refresh/stock/purchase/vouchers?status=differs&limit=100&offset=${offset}`,
+            );
+            assert.equal(listed.status(), 200, await listed.text());
+            differing.push(...(await listed.json()).vouchers);
+          }
+          assert.equal(differing.length, purchase.summary.differs);
+          const found = differing.find((v) => v.coBook === 'ZS1');
+          assert.deepEqual(
+            differing.filter((v) => v.coBook === 'ZS1').map((v) => [v.coBook, v.vchNo, v.status]),
+            [['ZS1', 'ZS001', 'differs']],
+          );
           assert.deepEqual(found.onlyStored, ['LOT_DETL 1']);
           // The result says what it covers: every step of the Lite voucher types, and the corrections made first.
           assert.deepEqual(preview.detail.stock.coverage.builders, {
@@ -1556,9 +1583,26 @@ export const dataRefresh = {
           });
           await page.getByRole('heading', { name: 'Stock check by area', exact: true }).waitFor();
           const row = page.locator('tr[data-area="purchase"]');
-          assert.equal((await row.locator('td[data-status="differs"]').innerText()).trim(), '1');
+          assert.equal(
+            (await row.locator('td[data-status="differs"]').innerText()).trim(),
+            String(baseline.differs + 1),
+          );
           await row.getByRole('button', { name: 'Show the Purchase vouchers' }).click();
           const voucher = page.locator('tr[data-voucher="ZS1/ZS001"]');
+          // Twenty vouchers a page, in book order: page on as the operator would until the case's voucher shows.
+          await page
+            .getByRole('table', { name: 'Purchase vouchers that need attention' })
+            .waitFor();
+          for (let turns = 0; !(await voucher.count()) && turns < 20; turns++) {
+            const next = page.getByRole('button', { name: 'Next vouchers', exact: true });
+            assert.ok((await next.count()) && (await next.isEnabled()), 'ZS1/ZS001 is listed');
+            await Promise.all([
+              page.waitForResponse((value) =>
+                apiPath(value).startsWith('/api/utilities/data-refresh/stock/purchase/vouchers'),
+              ),
+              next.click(),
+            ]);
+          }
           await voucher.waitFor();
           assert.match(await voucher.innerText(), /Differs/);
           assert.match(await voucher.innerText(), /net weight/);
@@ -1590,7 +1634,7 @@ export const dataRefresh = {
             0,
           );
           // Looking at the check wrote nothing: not a business row, not a run record.
-          assert.deepEqual(changedTables(before, await tenantFingerprint(ctx)), []);
+          assert.deepEqual(changedTables(fingerprint, await tenantFingerprint(ctx)), []);
           return {
             observation:
               'Stock listed the purchase voucher ZS1/ZS001 as differing in net weight and by one extra lot row, said it reads 24 of the 74 steps, the ones of the Lite voucher types, and named the 50 others, listed the corrections it makes first, offered no Apply, and wrote no row at all',

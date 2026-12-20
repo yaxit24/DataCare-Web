@@ -1792,6 +1792,7 @@ export const purchaseReturn = {
             value,
           );
         await setType(provisioned.t);
+        let saved;
         try {
           const { page } = await ctx.session();
           await page.setViewportSize({ width: 1366, height: 768 });
@@ -1806,6 +1807,7 @@ export const purchaseReturn = {
           const response = await save(page);
           assert.equal(response.status(), 201, await response.text());
           const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+          saved = { page, vchNo };
           const [h] = await ctx.rows(
             `SELECT "NET_AMT"::float net,"TAX_AMT"::float tax,"TOT_AMT"::float tot FROM "PR_DATA"
               WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
@@ -1844,7 +1846,24 @@ export const purchaseReturn = {
             downstream: { supplierDebit: party?.dr, gstRegister: taxRows.n },
           };
         } finally {
-          await setType(prior?.t ?? null);
+          // The voucher was posted under the F book; once PRT is the catalogue's type again, Data Refresh's Account
+          // check (later in the same company) rebuilds it as a taxed return and lists it. Delete it while the book is
+          // still F, through the screen's own route, so the company keeps no voucher its book no longer describes.
+          try {
+            if (saved) {
+              const view = await saved.page.request.get(
+                `/api/purchase-returns/${saved.vchNo}?coBook=${BOOK}`,
+              );
+              assert.equal(view.status(), 200, await view.text());
+              const { version } = await view.json();
+              const removed = await saved.page.request.delete(
+                `/api/purchase-returns/${saved.vchNo}?coBook=${BOOK}&expectedVersion=${encodeURIComponent(version)}`,
+              );
+              assert.equal(removed.status(), 200, await removed.text());
+            }
+          } finally {
+            await setType(prior?.t ?? null);
+          }
         }
       },
     ),
