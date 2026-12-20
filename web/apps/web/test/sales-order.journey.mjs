@@ -198,7 +198,10 @@ export async function exerciseSalesOrder(page, { checkpoint } = {}) {
       'Keep my stale draft',
     );
     loaded = await load(voucherNo);
-    const print = page.getByRole('link', { name: 'Print', exact: true });
+    // The bar's Print is a button that opens the document; the recent list keeps one Print link per order.
+    const print = page
+      .getByRole('link', { name: 'Print', exact: true })
+      .and(page.locator(`[href*="vchNo=${voucherNo}"]`));
     const href = await print.getAttribute('href');
     assert.equal(new URL(href, 'http://fixture').searchParams.get('coBook'), 'S41');
     const printed = await page.request.get(href);

@@ -447,7 +447,7 @@ export default function OrderCancelPage() {
             />
           </div>
           <table className="grid" aria-label="Orders to cancel">
-            <thead>
+            <thead style={{ whiteSpace: 'nowrap' }}>
               <tr>
                 <th>Sr</th>
                 <th>OrdNo</th>
@@ -494,14 +494,6 @@ export default function OrderCancelPage() {
               </tr>
             </tfoot>
           </table>
-          <div className="toolbar" style={{ marginTop: 8 }}>
-            <button type="button" className="ghost" onClick={() => void openHelp(rows.length - 1)}>
-              Pending orders (F1)
-            </button>
-            <button type="button" className="ghost" onClick={() => nextRow(rows.length - 1)}>
-              + Add line
-            </button>
-          </div>
         </div>
 
         {helpRow !== null && (
@@ -547,6 +539,20 @@ export default function OrderCancelPage() {
             </div>
           </div>
           <ActionBar
+            lead={
+              <>
+                <button
+                  type="button"
+                  className="ghost"
+                  onClick={() => void openHelp(rows.length - 1)}
+                >
+                  Pending orders (F1)
+                </button>
+                <button type="button" className="ghost" onClick={() => nextRow(rows.length - 1)}>
+                  + Add line
+                </button>
+              </>
+            }
             busy={busy}
             saving={busy}
             saveDisabled={!canSave}

@@ -257,7 +257,7 @@ export async function exercisePurchaseReturn(page, { checkpoint, owner, tenantId
   await printed.close();
 
   // Reopen through the recent list (still open after New) and save unchanged: no voucher row may change.
-  await page.getByRole('button', { name: 'New', exact: true }).click();
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   await page
     .locator('table.grid tr', { hasText: '00001' })
     .last()
@@ -338,10 +338,7 @@ export async function exercisePurchaseReturn(page, { checkpoint, owner, tenantId
         response.request().method() === 'DELETE',
     ),
     // The header's Delete acts on the loaded voucher; the recent list has its own per-row Delete.
-    page
-      .locator('.panel', { has: page.getByLabel('Voucher No', { exact: true }) })
-      .getByRole('button', { name: 'Delete', exact: true })
-      .click(),
+    page.locator('.voucher-actions').getByRole('button', { name: 'Delete', exact: true }).click(),
   ]);
   assert.equal(removed.status(), 200, await removed.text());
   assert.deepEqual(await voucherRows(), [], 'delete reverses every voucher row');
