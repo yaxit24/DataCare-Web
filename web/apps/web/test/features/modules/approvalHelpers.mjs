@@ -440,7 +440,7 @@ export async function billApprovalInSales(page, issue, { rate = '6123.45' } = {}
   await cell(6).fill(rate);
   const [response] = await Promise.all([
     page.waitForResponse((r) => isApi(r, 'POST', '/sales')),
-    page.getByRole('button', { name: 'Save Invoice', exact: true }).click(),
+    page.getByRole('button', { name: 'Save', exact: true }).click(),
   ]);
   assert.equal(response.status(), 201, await response.text());
   const saved = await response.json();
@@ -454,7 +454,7 @@ export async function billApprovalInSales(page, issue, { rate = '6123.45' } = {}
 
 /** Delete a sale through the Sales Invoice screen (TR_SALE.cs:16300-16330 reverses the approval closure). */
 export async function deleteSaleInScreen(page, vchNo) {
-  await page.getByRole('button', { name: 'New', exact: true }).click();
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   await fillVoucherNo(page, vchNo);
   await page.getByRole('button', { name: 'Load', exact: true }).click();
   await page

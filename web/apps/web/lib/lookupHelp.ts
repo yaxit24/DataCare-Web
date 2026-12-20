@@ -152,6 +152,11 @@ const ITEM_GROUPS: readonly Column[] = [
   ['trade', 'TradTypeL', 100],
 ];
 
+const SETTLEMENT_ACCOUNT: Spec = {
+  title: 'Account',
+  columns: [...ACCOUNT_CODE_NAME(400), ['group', 'GrNameL', 250]],
+};
+
 /** The screens' own help sources, by the path the box asks (each answers every row for `help=Y`). */
 const BY_PATH: Record<string, Spec> = {
   // TR_TAG_OPBL.cs:8101-8118: the tag grid's item cell opens ItemNameL 300, ItCodeL 100, GroupL 250 (the rest hidden,
@@ -200,6 +205,10 @@ const BY_PATH: Record<string, Spec> = {
   '/reports/cash-book/books': BY_ENTITY.books!,
   // TR_SALE.cs:17695-17740 (B142).
   [SALE_PARTY_PATH]: SALE_PARTY,
+  // B246: the Sales totals grid's cheque (row 6) and card (row 7) account help, TR_SALE.cs:18624-18640: AcNameL 400,
+  // AcCodeL 100, GrNameL 250 (the account group's AC_GR_NAME).
+  '/sales/settlement-accounts?form=sale&kind=card': SETTLEMENT_ACCOUNT,
+  '/sales/settlement-accounts?form=sale&kind=bank': SETTLEMENT_ACCOUNT,
 };
 
 export interface LookupHelp<T> {

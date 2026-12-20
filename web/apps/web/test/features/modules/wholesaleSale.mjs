@@ -22,7 +22,7 @@ import { fillVoucherNo } from './voucherBox.mjs';
  * - Delete (TR_WH_SALE.cs:13553-13592) checks the lock date and the delete right, asks "Are You Sure To Delete This
  *   Voucher now?", writes DELETE_DATA and gives every tag back to stock.
  *
- * Each case seeds its own live tag (BAR_DETL + MAIN_STOCK '+', as a tag opening would) so cases never share a tag.
+ * Each case seeds its own live tag (BAR_DETL + MAIN_STOCK '+', as a tag opening would); the header cases (wholesaleSaleHeader.mjs) also cover the tag Enter, U258.
  */
 const BOOK = 'WHS';
 const QUOTE_BOOK = 'WHQ';

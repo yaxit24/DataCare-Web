@@ -51,6 +51,9 @@ export interface VoucherChromeProps {
   onExit?: () => void;
   saving?: boolean;
   saveLabel?: string;
+  /** Disable the header boxes only (a read-only voucher); the action bar below stays live (Delete answers its refusal). */
+  lockHeader?: boolean;
+  saveDisabled?: boolean;
   extra?: ReactNode;
 }
 
@@ -149,6 +152,8 @@ export function VoucherChrome(props: VoucherChromeProps) {
     focusFirst(screenTargets(boxesIn(scope).filter(following), declared));
   };
 
+  const Header = props.lockHeader ? 'fieldset' : 'div';
+
   const fld = (label: ReactNode, node: ReactNode) => (
     <div className="field">
       <label>{label}</label>
@@ -159,8 +164,10 @@ export function VoucherChrome(props: VoucherChromeProps) {
   return (
     <div className="voucher-chrome" ref={chrome}>
       {props.title && <h1 className="voucher-title">{props.title}</h1>}
-      <div
+      <Header
         className="row voucher-header"
+        disabled={props.lockHeader ? true : undefined}
+        style={props.lockHeader ? { border: 0, padding: 0, margin: 0, minWidth: 0 } : undefined}
         onKeyDown={(event) => {
           // The date box runs SetDate on Enter itself (it prevents the default) and then calls onAdvance.
           if (event.key !== 'Enter' || event.defaultPrevented || event.nativeEvent.isComposing)
@@ -270,7 +277,7 @@ export function VoucherChrome(props: VoucherChromeProps) {
             />,
           )}
         {props.extra}
-      </div>
+      </Header>
       <ActionBar
         print={
           props.printCopies && props.onPrintCopy ? (
@@ -301,6 +308,7 @@ export function VoucherChrome(props: VoucherChromeProps) {
         onPrint={props.printCopies ? undefined : props.onPrint}
         onSave={props.onSave}
         saveLabel={props.saveLabel}
+        saveDisabled={props.saveDisabled}
         saving={props.saving}
         onCancel={props.onCancel}
         onDelete={props.onDelete}

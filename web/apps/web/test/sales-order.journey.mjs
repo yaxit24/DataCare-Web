@@ -123,7 +123,7 @@ export async function exerciseSalesOrder(page, { checkpoint } = {}) {
       await page.getByLabel(`${label} item 1`, { exact: true }).fill(val);
     await details();
     for (const [label, val] of Object.entries({
-      'Bill No': 'WEB-SALES/41',
+      'Ref No': 'WEB-SALES/41',
       'Order time': '15:42:31.123456',
       'Address 3': 'Sales third road',
       'Delivery Date': '2024-07-20',
@@ -154,7 +154,7 @@ export async function exerciseSalesOrder(page, { checkpoint } = {}) {
       const clock = document.querySelector('#sales-header-vchTime');
       return bill && clock && bill.value === '' && clock.value === '';
     });
-    assert.equal(await page.getByLabel('Bill No', { exact: true }).inputValue(), '');
+    assert.equal(await page.getByLabel('Ref No', { exact: true }).inputValue(), '');
     assert.equal(await page.getByLabel('Order time', { exact: true }).inputValue(), '');
     let loaded = await load(voucherNo);
     assert.equal(loaded.coBook, 'S41');

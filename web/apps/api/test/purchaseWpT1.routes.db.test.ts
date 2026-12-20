@@ -12,7 +12,8 @@ import { tenantTables } from './support/tenantSnapshot.js';
  * U13, U14, U25). Every expected value is read from the desktop source named on the case, never from the web's output.
  *
  * Books: PR (seeded, BOOK_TYPE 'T'), PF (a PURCHASE book of type 'F', like the desktop's 035/036), 043 (the desktop's
- * Gold URD purchase book with a blank MAIN_BOOK, as in the 2024-25 year), PRT (seeded PURC RETURN, 'T') and RF (a PURC
+ * Gold URD purchase book with a blank MAIN_BOOK, as in the 2024-25 year), PRT (seeded PURC RETURN 'F' as the desktop's 048,
+ * B247; made 'T' here, as the desktop's Debit Note 348) and RF (a PURC
  * RETURN book with a blank type). Line: 10 g net at 75% = 7.500 fine x 6,000 = 45,000.00, 3% tax = 1,350.00.
  */
 const enabled = process.env.RUN_DB_INTEGRITY_TESTS === '1';
@@ -106,6 +107,10 @@ const LINE = { itCode: 'GT1', pcs: 1, grossWt: 10, netWt: 10, touch: 75, rate: 6
     // BOOK_DATA row per book code, as on the desktop).
     for (const table of ['BOOK_DATA', 'BOOK_DETL'])
       await exec(`DELETE FROM "${table}" WHERE tenant_id=$1 AND "CO_BOOK"='043'`, tenantId);
+    await exec(
+      `UPDATE "BOOK_DATA" SET "BOOK_TYPE"='T' WHERE tenant_id=$1 AND "CO_BOOK"='PRT'`,
+      tenantId,
+    );
     for (const [from, to, main, type] of [
       ['PR', 'PF', 'PURCHASE', 'F'],
       ['PR', '043', '', null],

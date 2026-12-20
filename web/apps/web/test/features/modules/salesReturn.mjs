@@ -173,7 +173,10 @@ async function createReturn(
   const response = await saveReturn(page);
   assert.equal(response.status(), 201, await response.text());
   const vchNo = String((await response.json()).vchNo).padStart(5, '0');
-  await page.getByText(`Return saved — Voucher #${Number(vchNo)}`, { exact: false }).waitFor();
+  const banner = page.getByText(`Return saved — Voucher #${Number(vchNo)}`, { exact: false });
+  await banner.waitFor();
+  // U256: the desktop shows no amount banner after a save (Print Menu only), so no "credited / received ... customer".
+  assert.doesNotMatch(await banner.innerText(), /customer|credited|received/);
   return vchNo;
 }
 /** Load a saved return into the New return form (WP-27: Open Vch No + Open). */
@@ -1367,6 +1370,94 @@ export const salesReturn = {
           expected: 'removed + DELETE_DATA',
           database: { deleteData: audit[0].n },
           downstream: { remaining: 0 },
+        };
+      },
+    ),
+
+    C(
+      'delete.bar-button',
+      'T10',
+      'mutation',
+      'U254, TR_SALE_RTN.cs:15059-15112 (BtnDelete_Click; SRNO_MAST per issued row :14959 area): a saved return opened in the screen is deleted from the bar\'s Delete after "Are You Sure To Delete This Voucher now?", "Delete Success." follows and the form is cleared; at 1366x768 the bar shows Print, Save, Cancel, Delete, Exit',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const vchNo = await createReturn(ctx, page);
+        await openSaved(page, vchNo);
+        const bar = await page
+          .locator('.voucher-actions button')
+          .evaluateAll((els) => els.map((el) => el.textContent?.trim()).filter(Boolean));
+        const inView = await page
+          .locator('.voucher-actions')
+          .last()
+          .evaluate((el) => el.getBoundingClientRect().bottom <= window.innerHeight + 1);
+        // The delete removes SRNO_MAST rows by VCH_SRNO + TAG_NO of each issued SL_DETL row (TR_SALE_RTN.cs:14959).
+        const issued = (
+          await ctx.rows(
+            `SELECT trunc(coalesce("VCH_SRNO"::text,'0')::numeric)::text srno, "TAG_NO" tag
+               FROM "SL_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2
+                AND coalesce("TAG_NO",'') NOT IN ('','N')`,
+            vchNo,
+          )
+        ).map((r) => ({ srno: String(r.srno).trim(), tag: String(r.tag).trim() }));
+        const tagCount = async () =>
+          (
+            await ctx.rows(
+              `SELECT count(*)::int n FROM "SRNO_MAST" m WHERE m.tenant_id=$1
+                  AND EXISTS (SELECT 1 FROM jsonb_to_recordset($2::jsonb) AS t(srno text, tag text)
+                               WHERE trim(coalesce(m."VCH_SRNO",''))=t.srno AND trim(m."TAG_NO")=t.tag)`,
+              JSON.stringify(issued),
+            )
+          )[0].n;
+        const srnoMastBefore = await tagCount();
+        const dialogs = [];
+        // The harness accepts every dialog; this only records what was asked.
+        page.on('dialog', (d) => dialogs.push(`${d.type()}: ${d.message()}`));
+        const [response] = await Promise.all([
+          page.waitForResponse(
+            (r) => r.request().method() === 'DELETE' && /\/api\/sales-returns\//.test(r.url()),
+          ),
+          page.getByRole('button', { name: 'Delete', exact: true }).click(),
+        ]);
+        assert.equal(response.status(), 200, await response.text());
+        await page.getByText(`Editing return #${Number(vchNo)}`).waitFor({ state: 'detached' });
+        assert.deepEqual(
+          [await header(ctx, vchNo), await ledger(ctx, vchNo), await stock(ctx, vchNo)],
+          [[], [], []],
+        );
+        const after = {
+          lines: await lines(ctx, vchNo),
+          saleLines: (
+            await ctx.rows(
+              `SELECT count(*)::int n FROM "SL_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+              vchNo,
+            )
+          )[0].n,
+          srnoMast: await tagCount(),
+        };
+        assert.deepEqual(after.lines, [], 'SL_DETL_RTN rows gone');
+        assert.equal(after.saleLines, 0, 'SL_DETL rows gone');
+        assert.equal(after.srnoMast, 0, 'SRNO_MAST rows of the issued tags gone');
+        assert.deepEqual(dialogs, [
+          'confirm: Are You Sure To Delete This Voucher now?',
+          'alert: Delete Success.',
+        ]);
+        assert.equal(bar.includes('Delete'), true, bar.join('|'));
+        assert.equal(inView, true, 'the bar is inside the 1366x768 viewport');
+        return {
+          observation: `bar ${bar.join('|')}; voucher ${vchNo} deleted via the bar; ${dialogs.join(' / ')}`,
+          expected: 'Delete in the bar; confirm text; Delete Success.; voucher gone',
+          database: { deleted: true },
+          downstream: {
+            slData: 0,
+            slDetlRtn: after.lines.length,
+            slDetl: after.saleLines,
+            acData: 0,
+            mainStock: 0,
+            issuedTags: issued.length,
+            srnoMastBefore,
+            srnoMastAfter: after.srnoMast,
+          },
         };
       },
     ),
