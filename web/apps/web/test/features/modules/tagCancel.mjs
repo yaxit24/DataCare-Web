@@ -742,6 +742,31 @@ export const tagCancel = {
       },
     ),
     C(
+      'u250.edit-typed-tag-no-tag-id',
+      'T09',
+      'refusal',
+      'U250, TR_TAG_CAN.cs:5000-5003: a saved voucher whose tag was typed, not picked, is refused with " <tag>  This TagNo Has No Tag Id Please Re Enter This Tag and Try..." and no write',
+      async (ctx) => {
+        const first = await seedTag(ctx);
+        const second = await seedTag(ctx);
+        const { page, voucherNo } = await create(ctx, [first]);
+        await reopen(page, voucherNo);
+        const input = page.getByLabel('TagNo line 2', { exact: true });
+        // A number no lookup resolves stays typed, not picked.
+        await input.fill(second.tag + 'X');
+        const before = await cancelRows(ctx, voucherNo);
+        await page.getByTestId('tag-cancel-save').click();
+        const text = ` ${second.tag}X  This TagNo Has No Tag Id Please Re Enter This Tag and Try...`;
+        await page.getByText(text, { exact: true }).first().waitFor();
+        assert.deepEqual(await cancelRows(ctx, voucherNo), before, 'nothing written');
+        return {
+          observation: text,
+          expected: text,
+          database: { lines: before },
+        };
+      },
+    ),
+    C(
       'edit.unchanged-save',
       'T08',
       'mutation',
@@ -1578,11 +1603,26 @@ export const tagCancel = {
         }
         await page.waitForTimeout(300);
         assert.equal(await page.getByText('Record is Deleted....', { exact: true }).count(), 0);
+        const stoneRows = () => page.getByRole('button', { name: /^Remove stone row/ }).count();
+        const before = await stoneRows();
+        // U252, TR_TAG_CAN.cs:1991: the question comes first; No keeps the row and shows no notice.
         await page.getByRole('button', { name: 'Remove stone row 1', exact: true }).click();
+        await page
+          .getByText('This Row Record will Removed permantley ?', { exact: true })
+          .waitFor();
+        await page.getByRole('button', { name: 'No', exact: true }).click();
+        assert.equal(await page.getByText('Record is Deleted....', { exact: true }).count(), 0);
+        assert.equal(await stoneRows(), before, 'No keeps the row');
+        // Yes removes it and the modal notice (:2014) waits for OK.
+        await page.getByRole('button', { name: 'Remove stone row 1', exact: true }).click();
+        await page.getByRole('button', { name: 'Yes', exact: true }).click();
         await page.getByText('Record is Deleted....', { exact: true }).first().waitFor();
+        await page.getByRole('button', { name: 'OK', exact: true }).click();
+        assert.equal(await page.getByText('Record is Deleted....', { exact: true }).count(), 0);
         return {
-          observation: 'the stone row went and the desktop text showed',
-          expected: 'Record is Deleted....',
+          observation:
+            'the question, No kept the row, Yes removed it and the modal text showed until OK',
+          expected: 'This Row Record will Removed permantley ? then Record is Deleted....',
         };
       },
     ),

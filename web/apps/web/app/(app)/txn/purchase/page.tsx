@@ -413,7 +413,10 @@ function PlainPurchasePage() {
   }, [dateRef, loadedVchNo, requestOffered]);
 
   async function removeLoadedPurchase() {
-    if (!loadedVchNo || !window.confirm(DELETE_QUESTION)) return;
+    if (!loadedVchNo) return;
+    // TR_PURC.cs:13849-13856: a sale-linked purchase is refused with the "You Cant Delete This Voucher Becouse ..." box
+    // before "Are You Sure To Delete This Voucher now?" is asked; the API answers with that text.
+    if (!loadedView?.linkedSale && !window.confirm(DELETE_QUESTION)) return;
     setBusy(true);
     setErr('');
     try {
@@ -593,7 +596,7 @@ function PlainPurchasePage() {
                 <button
                   type="button"
                   className="danger"
-                  disabled={busy || !!loadedView?.linkedSale}
+                  disabled={busy}
                   onClick={removeLoadedPurchase}
                 >
                   Delete

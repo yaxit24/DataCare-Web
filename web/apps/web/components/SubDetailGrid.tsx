@@ -395,6 +395,11 @@ export interface SubDetailGridProps {
    * form can tell a removal from an edit (TR_TAG_CAN.cs:2014 "Record is Deleted....", TR_TAG_OPBL.cs:4278).
    */
   onRowRemoved?: (rows: SubDetailRow[], removedIndex: number) => void;
+  /**
+   * Asks before a removal (the desktop's Ctrl+D question, TR_TAG_CAN.cs:1991). The form shows its own question and
+   * calls `proceed` on Yes; without it the row goes at once.
+   */
+  confirmRemove?: (proceed: () => void) => void;
   /** Test-id prefix for the grid's inputs. */
   testId?: string;
 }
@@ -408,12 +413,17 @@ export default function SubDetailGrid({
   disabled,
   onCellCommit,
   onRowRemoved,
+  confirmRemove,
   testId,
 }: SubDetailGridProps) {
   const remove = (index: number) => {
     const left = rows.length === 1 ? [blankSubDetailRow()] : rows.filter((_, i) => i !== index);
-    if (onRowRemoved) onRowRemoved(left, index);
-    else onRowsChange(left);
+    const apply = () => {
+      if (onRowRemoved) onRowRemoved(left, index);
+      else onRowsChange(left);
+    };
+    if (confirmRemove) confirmRemove(apply);
+    else apply();
   };
   const setCell = (index: number, field: SubDetailField, value: string) =>
     onRowsChange(rows.map((row, i) => (i === index ? { ...row, [field]: value } : row)));
