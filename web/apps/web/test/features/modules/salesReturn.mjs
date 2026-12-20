@@ -1357,6 +1357,25 @@ export const salesReturn = {
           .locator('.voucher-actions')
           .last()
           .evaluate((el) => el.getBoundingClientRect().bottom <= window.innerHeight + 1);
+        // The delete removes SRNO_MAST rows by VCH_SRNO + TAG_NO of each issued SL_DETL row (TR_SALE_RTN.cs:14959).
+        const issued = (
+          await ctx.rows(
+            `SELECT trunc(coalesce("VCH_SRNO"::text,'0')::numeric)::text srno, "TAG_NO" tag
+               FROM "SL_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2
+                AND coalesce("TAG_NO",'') NOT IN ('','N')`,
+            vchNo,
+          )
+        ).map((r) => ({ srno: String(r.srno).trim(), tag: String(r.tag).trim() }));
+        const tagCount = async () =>
+          (
+            await ctx.rows(
+              `SELECT count(*)::int n FROM "SRNO_MAST" m WHERE m.tenant_id=$1
+                  AND EXISTS (SELECT 1 FROM jsonb_to_recordset($2::jsonb) AS t(srno text, tag text)
+                               WHERE trim(coalesce(m."VCH_SRNO",''))=t.srno AND trim(m."TAG_NO")=t.tag)`,
+              JSON.stringify(issued),
+            )
+          )[0].n;
+        const srnoMastBefore = await tagCount();
         const dialogs = [];
         // The harness accepts every dialog; this only records what was asked.
         page.on('dialog', (d) => dialogs.push(`${d.type()}: ${d.message()}`));
@@ -1372,6 +1391,19 @@ export const salesReturn = {
           [await header(ctx, vchNo), await ledger(ctx, vchNo), await stock(ctx, vchNo)],
           [[], [], []],
         );
+        const after = {
+          lines: await lines(ctx, vchNo),
+          saleLines: (
+            await ctx.rows(
+              `SELECT count(*)::int n FROM "SL_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+              vchNo,
+            )
+          )[0].n,
+          srnoMast: await tagCount(),
+        };
+        assert.deepEqual(after.lines, [], 'SL_DETL_RTN rows gone');
+        assert.equal(after.saleLines, 0, 'SL_DETL rows gone');
+        assert.equal(after.srnoMast, 0, 'SRNO_MAST rows of the issued tags gone');
         assert.deepEqual(dialogs, [
           'confirm: Are You Sure To Delete This Voucher now?',
           'alert: Delete Success.',
@@ -1382,6 +1414,16 @@ export const salesReturn = {
           observation: `bar ${bar.join('|')}; voucher ${vchNo} deleted via the bar; ${dialogs.join(' / ')}`,
           expected: 'Delete in the bar; confirm text; Delete Success.; voucher gone',
           database: { deleted: true },
+          downstream: {
+            slData: 0,
+            slDetlRtn: after.lines.length,
+            slDetl: after.saleLines,
+            acData: 0,
+            mainStock: 0,
+            issuedTags: issued.length,
+            srnoMastBefore,
+            srnoMastAfter: after.srnoMast,
+          },
         };
       },
     ),
