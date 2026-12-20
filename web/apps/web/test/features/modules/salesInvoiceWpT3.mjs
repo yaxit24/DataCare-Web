@@ -551,7 +551,7 @@ export function salesInvoiceWpT3Cases(h) {
       'wp-t3.item-row-enter-order',
       'T17',
       'read-only',
-      'U209, TR_SALE.cs:11896-13173 (TEXT_ENTRY_KeyDown): a tag-less line walks Tag, Item, the Print Name box (:12968, :19656-19665), Design, Size, HuId, Pcs, Gross, the stone grid (:13104-13112; a blank ItCode Enter returns to Net Wt, :8243-8251), Net Wt, Rate, L Type, Lbr Rate, Lbr Amt, Oth Amt, then the next row; an Ls Wt edit sets Net Wt = Gross - Ls Wt (:10440, :10482); the headers read in that order',
+      'U209, TR_SALE.cs:11896-13173 (TEXT_ENTRY_KeyDown): a tag-less line walks Tag, Item, the Print Name box (:12968, :19656-19665), Design, Size, HuId, Pcs, Gross, the stone grid (:13104-13112; a blank ItCode Enter returns to Net Wt, :8243-8251), Net Wt, Rate, L Type, Lbr Rate, Lbr Amt, Oth Amt, Tot Amt, Tax%, Net Amt (columns 35-37, :13138), then the next row; an Ls Wt edit sets Net Wt = Gross - Ls Wt (:10440, :10482); the headers read in that order',
       async (ctx) => {
         const { page } = await ctx.session();
         await page.setViewportSize({ width: 1366, height: 768 });
@@ -596,6 +596,9 @@ export function salesInvoiceWpT3Cases(h) {
         await step('450'); // Making/g
         await step(); // LbrAmt
         await step(); // Oth Amt
+        await step(); // Tot Amt
+        await step(); // Tax%
+        await step(); // Net Amt
         const want = [
           'Tag line 1',
           'Item line 1',
@@ -612,6 +615,9 @@ export function salesInvoiceWpT3Cases(h) {
           'Making/g line 1',
           'LbrAmt line 1',
           'Oth Amt line 1',
+          'Tot Amt line 1',
+          'Tax% line 1',
+          'Net Amt line 1',
           'Tag line 2',
         ];
         assert.deepEqual(path, want);
@@ -640,6 +646,8 @@ export function salesInvoiceWpT3Cases(h) {
           'Touch%',
           'Lbr%',
         ]);
+        // U209: Tot Amt, Tax% and Net Amt follow (compact grid: no full-grid cells between).
+        assert.deepEqual(headers.slice(17, 20), ['Tot Amt', 'Tax%', 'Net Amt']);
         await ctx.shot(page, 'sales-item-enter-order');
         return {
           observation: `focus path ${path.join(' > ')}; Net Wt ${net}`,

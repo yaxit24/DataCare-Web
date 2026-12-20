@@ -75,7 +75,7 @@ export async function getSaleTx(
   const details: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
     `SELECT "SR_NO","IT_CODE","IT_TYPE","TAG_NO","VCH_SRNO","ITM_PCS","ITM_GWT",
               "ITM_NWT","ITM_TOUCH","ITM_GHT_WT","ITM_WEST_PRC","ITM_FINE","ITM_RATE",
-              "ITM_AMT","LBR_TYPE","LBR_PRC","LBR_RATE","LBR_AMT","OTH_AMT","NET_AMT",
+              "ITM_AMT","LBR_TYPE","LBR_PRC","LBR_RATE","LBR_AMT","OTH_AMT","NET_AMT","TOT_AMT","TAX_PRC",
               "DESIGN_NO","ITM_SIZE","ITM_OTH_WT","TBL_CODE","ITM_MRP","HM_ID",
               "ORD_NO","ORD_YRCD","ORD_DBCD","ORD_SRNO","ISU_NO","ISU_YRCD","ISU_DBCD","ISU_SRNO",
               "BAG_WT","TAG_GWT","TAG_NWT","ITM_GHT_PRC","ITM_STYLE","ITM_LOT","ITM_REMARK",
@@ -215,6 +215,9 @@ export async function getSaleTx(
       labourFixed: text(row.LBR_TYPE) === 'N' ? num(row.LBR_AMT) : undefined,
       otherAmount: num(row.OTH_AMT),
       netAmount: num(row.NET_AMT),
+      // U209: cells 35-37 come back as stored (TR_SALE.cs:14578-14580), a taxed row with 93 'Y' (:14625).
+      taxPct: num(row.TAX_PRC),
+      totAmount: num(row.TOT_AMT),
       designNo: text(row.DESIGN_NO),
       itmSize: text(row.ITM_SIZE),
       lessWt: num(row.ITM_OTH_WT),

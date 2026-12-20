@@ -387,10 +387,94 @@ databaseDescribe('sale writes what the desktop writes', () => {
       sale.vchNo,
     );
     expect(detl).toEqual([
-      // Math.Round(0.1 x 5000, 0) (TR_SALE.cs:10647); a typed Tax% is kept (:15437); 'N' cells (:9146, :9160).
-      { ght: 500, tax: 3, ORD_TAG_STK_ADD: 'N', DESIGN_IMG_ID: 'N' },
+      // Math.Round(0.1 x 5000, 0) (TR_SALE.cs:10647); U25: an untyped Tax% stays 0, a typed one is kept (:15437,
+      // CommPassAdd :9128-9161); 'N' cells (:9146, :9160).
+      { ght: 500, tax: 0, ORD_TAG_STK_ADD: 'N', DESIGN_IMG_ID: 'N' },
       { ght: 0, tax: 5, ORD_TAG_STK_ADD: 'N', DESIGN_IMG_ID: 'N' },
     ]);
+  }, 30_000);
+
+  /**
+   * U209 / U25, TR_SALE.cs:15436-15438, CommPassTotal :11596-11614, :19192: a line with its own Tax% stores its Tot Amt
+   * cell and the Net Amt reversed out of it, and the bill totals column 37. Hand-worked: ItAmt 60,000 + LbrAmt 3,107
+   * (the reversal moved it, sent as the held amount with LbrRate 310.70); Tot Amt 65,000; Net = Round(65,000 / 103 x
+   * 100, 0) = 63,107. Line 2 has no Tax%: Tot = Net = 60,000 + 5,000 = 65,000. Bill net 128,107, tax 3% 3,843.21;
+   * IT_TAX_AMT 0.03 x 63,107 = 1,893.21 and 0.03 x 65,000 = 1,950.00 (:16138-16164); the line GST columns 0.
+   */
+  it("stores a taxed line's Tot Amt / Net Amt and totals column 37 (U209, U25)", async () => {
+    const parts = {
+      grossWt: 10,
+      netWt: 10,
+      ghtWt: 0,
+      rate: 6000,
+      metalAmount: 60000,
+      otherAmount: 0,
+    };
+    const sale = await createSale(runtime, saleInput('TX'), [
+      looseLine({
+        ...parts,
+        labourType: 'fixed',
+        labourFixed: 3107,
+        labourRate: 310.7,
+        labourBasis: 'G',
+        taxPct: 3,
+        totAmt: 65000,
+      }),
+      looseLine({
+        ...parts,
+        labourType: 'fixed',
+        labourFixed: 5000,
+        labourRate: undefined,
+        labourBasis: 'G',
+      }),
+    ]);
+    const detl = await rows(
+      `SELECT "TOT_AMT"::float tot,"TAX_PRC"::float tax,"NET_AMT"::float net,"LBR_AMT"::float lbr,
+              "LBR_RATE"::float rate,"ITM_CGST_AMT"::float cgst,"ITM_SGST_AMT"::float sgst,
+              "ITM_IGST_AMT"::float igst,"IT_TAX_AMT"::float ittax
+         FROM "SL_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='TX' AND "VCH_NO"=lpad($2::text,5,'0') ORDER BY "SR_NO"`,
+      sale.vchNo,
+    );
+    expect(detl).toEqual([
+      {
+        tot: 65000,
+        tax: 3,
+        net: 63107,
+        lbr: 3107,
+        rate: 310.7,
+        cgst: 0,
+        sgst: 0,
+        igst: 0,
+        ittax: 1893.21,
+      },
+      {
+        tot: 65000,
+        tax: 0,
+        net: 65000,
+        lbr: 5000,
+        rate: 0,
+        cgst: 0,
+        sgst: 0,
+        igst: 0,
+        ittax: 1950,
+      },
+    ]);
+    const [head] = await rows(
+      `SELECT "NET_AMT"::float net,"TAX_AMT"::float tax,"LBR_AMT"::float lbr FROM "SL_DATA"
+        WHERE tenant_id=$1 AND "CO_BOOK"='TX' AND "VCH_NO"=lpad($2::text,5,'0')`,
+      sale.vchNo,
+    );
+    expect(head).toEqual({ net: 128107, tax: 3843.21, lbr: 8107 });
+    // The item side credits the bill's NET_AMT (Ac_Ledr.cs:92), the GST its tax.
+    const legs = await ledger('TX', sale.vchNo);
+    const credit = (ac: string) =>
+      legs.filter((l) => l.AC_CODE === ac).reduce((t, l) => t + l.cr, 0);
+    expect(Math.round(credit('GSTLED') * 100) / 100).toBe(3843.21);
+    expect(
+      Math.round(
+        legs.filter((l) => !['GSTLED'].includes(l.AC_CODE)).reduce((t, l) => t + l.cr, 0) * 100,
+      ) / 100,
+    ).toBe(128107);
   }, 30_000);
 
   /** Oracle C2 and the line path: an 'O' item sells; an ITM_TYPE 'A' book posts one keyed leg per line. */

@@ -55,7 +55,7 @@ import {
   saleLineBasisQuantity,
   withSaleGhat,
 } from './saleLinePosting.js';
-import { oldMetalHeaderTotals } from '@datacare/core';
+import { formatCell2, oldMetalHeaderTotals, saleLineTaxNet } from '@datacare/core';
 import {
   checkSaleOrdersTx,
   resolveSaleTenders,
@@ -203,6 +203,13 @@ export interface SaleLineInput {
   ghatAmount?: number;
   /** SL_DETL.TAX_PRC, the line grid's own Tax% cell (TR_SALE.cs:15437); 0 when not typed. */
   taxPct?: number;
+  /**
+   * U209: grid cells 35 Tot Amt and 37 Net Amt (TR_SALE.cs:15436-15438), read only on a line with its own Tax%. Tot Amt
+   * is then the tax-inclusive total the cell holds (it may be typed, :9487-9496), and Net Amt, when absent, the reversal
+   * `saleLineTaxNet` (CommPassTotal :11614). The bill's NET_AMT sums column 37 (:19192).
+   */
+  totAmt?: number;
+  netAmt?: number;
   rateWith?: string;
   rateType?: string;
   tagCost?: number;
@@ -724,13 +731,37 @@ async function writeSaleTx(
       ghat.rate == null ? ghat : { ...ghat, rate: roundingPolicy.roundItemRate(ghat.rate) };
     const effective = input.rateUnfix ? { ...rounded, metalAmount: 0, rate: undefined } : rounded;
     const lbrType = saleLineBasis(rounded, behavior.labourType); // the LBR_TYPE written
-    const calc = computeLine(
+    const parts = computeLine(
       effective,
       roundingPolicy,
       behavior.saleAmountType,
       behavior.labourIncludesGhat,
       { basis: lbrType, rule: 'sale' },
     );
+    // U209: a line with its own Tax% stores its Tot Amt cell and the Net Amt taken out of it (TR_SALE.cs:11596-11614),
+    // and the bill totals column 37 (:19192); without one Tot Amt = Net Amt = the parts (:11548, :11570).
+    const ownTax = num(rounded.taxPct);
+    const partsTotal = lineTotalDesktop({
+      itemAmount: parts.metal,
+      labourAmount: parts.labour,
+      otherAmount: num(rounded.otherAmount),
+    });
+    const totAmt = ownTax !== 0 && rounded.totAmt != null ? num(rounded.totAmt) : partsTotal;
+    if (
+      !Number.isFinite(totAmt) ||
+      (rounded.netAmt != null && !Number.isFinite(num(rounded.netAmt)))
+    )
+      throw new SaleValidationError('line totAmt / netAmt must be numbers');
+    const calc =
+      ownTax === 0
+        ? parts
+        : {
+            ...parts,
+            net:
+              rounded.netAmt != null
+                ? formatCell2(num(rounded.netAmt))
+                : saleLineTaxNet(totAmt, ownTax, !!roundingPolicy.allRoundingRemoved),
+          };
     const basis = saleLineBasisQuantity(rounded, lbrType, behavior.labourIncludesGhat);
     // LBR_RATE_GEN = Y: LBR_RATE = LBR_AMT / basis (TR_SALE.cs:11139-11186). Not yet for a percentage line (G247).
     const generated =
@@ -740,6 +771,7 @@ async function writeSaleTx(
     return {
       in: generated == null ? rounded : { ...rounded, labourRate: generated },
       calc,
+      totAmt,
     };
   });
   const lineNetTotal = computed.reduce((s, c) => s + c.calc.net, 0);
@@ -1143,17 +1175,12 @@ async function writeSaleTx(
   // Desktop SL_DETL assigns all production-schema columns below for every accepted item row.
   const buildSaleDetailRow = (c: (typeof computed)[number], idx: number) => {
     const lineTax = (c.calc.net * input.taxRatePct) / 100;
-    const half = interState ? 0 : roundingPolicy.roundTaxAmount(lineTax / 2);
-    const igst = interState ? roundingPolicy.roundTaxAmount(lineTax) : 0;
     // IT_TAX_AMT is the line's FULL tax, rounded once. Reconstructing it as `half * 2` rounds twice and loses
     // a paisa: 1087 x 3% = 32.61, halved to 16.305, rounded to 16.30, doubled back to 32.60.
     //
     // Measured on the real customer database: IT_TAX_AMT equals ROUND(NET_AMT x rate, 2) on all 132 taxed
     // rows, and the per-line values sum EXACTLY to the header TAX_AMT on all 91 taxed vouchers - which the
     // double-rounded version cannot do, because each line can lose a paisa independently.
-    //
-    // The halves are still computed for ITM_CGST_AMT/ITM_SGST_AMT, which the web populates deliberately (the
-    // GST return and e-invoice read them; the desktop leaves them 0 and splits at the header instead).
     const roundedLineTax = roundingPolicy.roundTaxAmount(lineTax);
     const tagStock = issuedTags.get(idx)?.stock;
     // B231, TR_SALE.cs:15409-15417: TAG_GWT / TAG_NWT are the tag instance's weights (columns 97 / 98, the request's
@@ -1232,15 +1259,11 @@ async function writeSaleTx(
       ITM_MRP: num(c.in.mrp),
       // TR_SALE.cs CommPassTotal :11548: mSG[Row,35] = Format(lbr + oth + itm - disc, "0.00") and :11570
       // mSG[Row,37] = mSG[Row,35]: one tax-EXCLUSIVE 2 dp figure in both columns (`lineTotalDesktop`).
-      TOT_AMT: lineTotalDesktop({
-        itemAmount: c.calc.metal,
-        labourAmount: c.calc.labour,
-        otherAmount: num(c.in.otherAmount),
-      }),
-      // Grid cell 36, the line's own Tax% (TR_SALE.cs:15437): a typed value is kept. The desktop leaves it 0 when not
-      // typed (CommPassAdd, :9128-9161); the web still writes the bill rate there because its e-invoice
-      // (einvoice.ts gstRt) and HSN summary (reports2.ts) read the line rate. Moving those readers is open work.
-      TAX_PRC: c.in.taxPct != null ? num(c.in.taxPct) : input.taxRatePct,
+      // U209: cell 35 (TR_SALE.cs:15436): the parts, or the tax-inclusive total of a line with its own Tax%.
+      TOT_AMT: c.totAmt,
+      // U25: grid cell 36, the line's own Tax% (TR_SALE.cs:15437), 0 when not typed (CommPassAdd, :9128-9161); the
+      // e-invoice, GSTR-1 HSN and HSN summary readers take the bill's rate for a 0 line.
+      TAX_PRC: num(c.in.taxPct),
       // `c.calc.net` already sums the components and rounds them with the company's amount precision, so
       // `c.calc.net` is the same 2 dp sum of the components computeLine already rounded with the company's
       // line precision, so a customer configured to 2 keeps 428.21 and one configured to 0 keeps whole rupees.
@@ -1292,9 +1315,11 @@ async function writeSaleTx(
       DESIGN_IMG_ID: c.in.designImageId || 'N',
       EMP_CODE: c.in.employeeCode ?? input.empCode ?? '',
       MAIN_USER: ctx.mainUser,
-      ITM_CGST_AMT: half,
-      ITM_SGST_AMT: half,
-      ITM_IGST_AMT: igst,
+      // U25: the Sale never writes the line GST columns (TR_SALE.cs:15365-15491; only the E INVOICE book does,
+      // TR_SL_EBILL.cs:7679-7681): they keep the column default 0. Readers split IT_TAX_AMT (shared/saleLineGst.ts).
+      ITM_CGST_AMT: 0,
+      ITM_SGST_AMT: 0,
+      ITM_IGST_AMT: 0,
       // B128, TR_SALE.cs:16138-16187: after the save the header tax and discount are spread over the lines in the ratio
       // of NET_AMT, Math.Round(.., 2); a bill without a discount keeps IT_DISC_AMT as inserted.
       IT_TAX_AMT: lineShare(c.calc.net, totals.tax, totals.net) ?? roundedLineTax,

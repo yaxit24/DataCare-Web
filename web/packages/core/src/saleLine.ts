@@ -236,3 +236,204 @@ export function applySaleGridEdit<T extends SaleGridLabourCells>(
   }
   return next;
 }
+
+/**
+ * The line's Net Amt (grid column 37) from its Tot Amt (35) and its own Tax% (36), TR_SALE.cs CommPassTotal
+ * :11570 / :11614: with Tax% 0 Net Amt is Tot Amt; otherwise the tax-inclusive Tot Amt is reversed,
+ * `Math.Round(TotAmt / (Tax% + 100) * 100, digits)` with `digits` 0, or 2 under ALL_ROF_REMOVE (:10343-10362).
+ */
+export function saleLineTaxNet(
+  totAmt: number,
+  taxPct: number,
+  allRoundingRemoved: boolean,
+): number {
+  if (taxPct === 0) return formatCell2(totAmt);
+  const digits = allRoundingRemoved ? 2 : 0;
+  return formatCell2(dotNetRoundDouble((totAmt / (taxPct + 100)) * 100, digits));
+}
+
+/** The desktop cells one Tot Amt / Tax% / Net Amt step reads and writes (TR_SALE.cs MSG columns). */
+export interface SaleLineTotalsCells {
+  /** 11 Pcs, 12 GrWt, 14 NetWt, 17 GhtWt, 20 Fine. */
+  pcs: number;
+  grossWt: number;
+  netWt: number;
+  ghtWt: number;
+  fineWt: number;
+  /** 21 RtWith (effective) and 58 RATE_TYPE. */
+  rateWith: string;
+  rateType?: string;
+  /** 22 ItRate, 23 ItAmt. */
+  rate: number;
+  amount: number;
+  /** 24 Lbr%, 25 LType, 26 LbrRate, 27 LbrAmt. */
+  lbrPct: number;
+  lbrType: string;
+  making: number;
+  lbrAmt: number;
+  /** 29 OthAmt, 30 Mrp, 31 LDisc%, 32 LDiscAmt. */
+  othAmt: number;
+  mrp: number;
+  discPct: number;
+  discAmt: number;
+  /** 35 TotAmt, 36 Tax%, 37 NetAmt and 93, 'Y' once the tax was taken out of Tot Amt. */
+  totAmt: number;
+  taxPct: number;
+  netAmt: number;
+  taxApplied: boolean;
+}
+
+export interface SaleLineTotalsSettings {
+  /** ALL_ROF_REMOVE = 'Y': `digits` / `digits2` 2 instead of 0 (TR_SALE.cs:10343-10362). */
+  allRoundingRemoved: boolean;
+  /** CO_SET.LBR_ROF (MsLbrRof) and ITM_RATE_ROF (MsItmRateRof). */
+  labourRateDecimals: number;
+  itemRateDecimals: number;
+  /** CO_SET_NEW.LBR_WITH_GHT <> 'N'. */
+  labourWithGhat: boolean;
+  /** CO_SET.LBR_RATE_GEN = 'Y' (MsLbrGen). */
+  labourRateGeneration: boolean;
+}
+
+export interface SaleLineTotalsResult extends SaleLineTotalsCells {
+  /** Column 27 was written by this step (it is no longer the rate x basis amount: the save sends it as it stands). */
+  lbrAmtChanged: boolean;
+  /** Column 23 was written by this step (a typed item amount, the rate derived from it). */
+  amountChanged: boolean;
+  /** Column 24 was written (column 83, the Lbr% the rate came from, follows it). */
+  lbrPctChanged: boolean;
+}
+
+const nz = (v: number) => (Number.isFinite(v) ? v : 0);
+
+/**
+ * One cell leave's CommPassTotal for the line-total cells, in the desktop's statement order (TR_SALE.cs
+ * :11290-11816, the generic branch for a registration without its own code):
+ *
+ * - `edit` 35 (Tot Amt typed): a line discount absorbs a lower total (:11316-11360); else a total above Oth + ItAmt
+ *   becomes the labour, LbrAmt = typed - Oth - ItAmt (:11362-11398); a labour of 0 or less clears LbrRate / LbrAmt and
+ *   puts the total in ItAmt = typed - Oth, the rate derived from it by RATE_TYPE (:11400-11460). A changed labour
+ *   re-derives LbrRate by LType, rounded by LBR_ROF, and Lbr% from it (:11462-11546). The cell then shows the typed
+ *   total (MSG_LeaveCell :9487-9496).
+ * - every leave: with 93 'N' or Tax% 0 Tot Amt = LbrAmt + Oth + ItAmt - LDiscAmt (:11548, :11558); Tax% 0 makes Net Amt
+ *   Tot Amt (:11570); `edit` 36 with a new Tax% stores it and sets 93 'N' (:11576-11592); a non-zero Tax% with 93 'N'
+ *   reverses Tot Amt into Net Amt and, with labour and no line discount, moves the difference out of LbrAmt
+ *   (LbrAmt = Net - ItAmt - Oth, `digits2`), re-deriving LbrRate ("0.00") and, when Tax% was the cell typed, Lbr%
+ *   (:11596-11805); 93 becomes 'Y'.
+ * - `edit` 37 (Net Amt typed) keeps the typed figure only while Tax% is non-zero and 93 is 'Y' (:9487-9496).
+ *
+ * An MRP line (column 30 non-zero) is priced from its MRP (:11270-11288): not handled here, the cells come back as given.
+ */
+export function saleLineTotalsStep(
+  input: SaleLineTotalsCells,
+  edit: { column: 35 | 36 | 37; typed: number } | null,
+  s: SaleLineTotalsSettings,
+): SaleLineTotalsResult {
+  const c: SaleLineTotalsCells = { ...input };
+  const out = { lbrAmtChanged: false, amountChanged: false, lbrPctChanged: false };
+  if (c.mrp !== 0) return { ...c, ...out };
+  const digits = s.allRoundingRemoved ? 2 : 0;
+  const typed = edit ? nz(edit.typed) : 0;
+  const code = (v: string | undefined) =>
+    String(v ?? '')
+      .trim()
+      .toUpperCase()
+      .slice(0, 1);
+  const lbrType = code(c.lbrType);
+  if (edit?.column === 35) {
+    if (c.totAmt !== typed) c.taxApplied = false; // :11304-11306
+    const parts = c.othAmt + c.amount + c.lbrAmt;
+    if (c.discAmt !== 0) {
+      if (typed < parts) {
+        c.discAmt = formatCell2(parts - typed);
+        if (c.discPct !== 0 && c.lbrAmt !== 0)
+          c.discPct = formatCell2((c.discAmt * 100) / c.lbrAmt);
+      }
+    } else if ((c.taxPct === 0 || input.totAmt !== typed) && typed > c.othAmt + c.amount) {
+      c.lbrAmt = formatCell2(typed - c.othAmt - c.amount);
+      out.lbrAmtChanged = true;
+    }
+    if (c.lbrAmt <= 0) {
+      // :11400-11460: no labour; the total is the item amount and the rate follows it.
+      c.lbrAmt = 0;
+      c.making = 0;
+      out.lbrAmtChanged = true;
+      c.amount = formatCell2(typed - c.othAmt);
+      out.amountChanged = true;
+      const rw = code(c.rateWith);
+      const rt = code(c.rateType);
+      const num5 =
+        rw === 'F'
+          ? c.fineWt === 0
+            ? c.netWt + c.ghtWt
+            : c.fineWt
+          : rw === 'G'
+            ? c.grossWt
+            : c.netWt;
+      let rate: number;
+      if (rt === 'P') rate = c.amount / c.pcs;
+      else if (rt === '1') rate = (c.amount / (num5 + c.ghtWt)) * 10;
+      else if (rt === 'K') rate = (c.amount / (num5 + c.ghtWt)) * 1000;
+      else if (rw === 'F') rate = c.amount / num5;
+      else rate = c.amount / (num5 + c.ghtWt);
+      c.rate = formatCell2(dotNetRoundDouble(nz(rate), s.itemRateDecimals));
+    } else if (out.lbrAmtChanged && c.making !== 0) {
+      // :11462-11546: column 27 differs from its tracker 77, so LbrRate is derived from it, rounded by LBR_ROF.
+      let rate: number;
+      if (lbrType === 'P') rate = c.lbrAmt / c.pcs;
+      else if (lbrType === 'N')
+        rate = s.labourWithGhat ? c.lbrAmt / (c.netWt + c.ghtWt) : c.lbrAmt / c.netWt;
+      else if (lbrType === 'K') rate = (c.lbrAmt / (c.netWt + c.ghtWt)) * 1000;
+      else rate = c.lbrAmt / c.grossWt;
+      c.making = formatCell2(dotNetRoundDouble(nz(rate), s.labourRateDecimals));
+      if (c.lbrPct !== 0 && c.rate !== 0) {
+        c.lbrPct = formatCell((c.making * 100) / c.rate, 3);
+        out.lbrPctChanged = true;
+      }
+    }
+  }
+  // :11548-11570
+  const oldTax = c.taxPct;
+  if (!c.taxApplied || oldTax === 0)
+    c.totAmt = formatCell2(c.lbrAmt + c.othAmt + c.amount - c.discAmt);
+  if (oldTax === 0) c.netAmt = formatCell2(c.totAmt);
+  // :11576-11592
+  if (edit?.column === 36 && typed !== c.taxPct) {
+    c.taxPct = formatCell2(typed);
+    c.taxApplied = false;
+  }
+  if (c.taxPct !== 0) {
+    if (!c.taxApplied) {
+      c.taxApplied = true;
+      c.netAmt = saleLineTaxNet(c.totAmt, c.taxPct, s.allRoundingRemoved);
+      // :11683-11690, the generic branch: labour takes the difference.
+      if (c.lbrAmt !== 0 && c.discAmt === 0) {
+        c.lbrAmt = formatCell2(dotNetRoundDouble(c.netAmt - c.amount - c.othAmt, digits));
+        out.lbrAmtChanged = true;
+      }
+      // :11692-11760
+      if (c.lbrAmt !== 0 && (s.labourRateGeneration || c.making !== 0)) {
+        // Each code only with its divisor non-zero; anything else falls to (net + ghat) (:11760).
+        let rate: number;
+        if (lbrType === 'P' && c.pcs !== 0) rate = c.lbrAmt / c.pcs;
+        else if (lbrType === 'N' && c.netWt !== 0)
+          rate = s.labourWithGhat ? c.lbrAmt / (c.netWt + c.ghtWt) : c.lbrAmt / c.netWt;
+        else if (lbrType === 'K' && c.grossWt !== 0) rate = (c.lbrAmt / c.grossWt) * 1000;
+        else if (lbrType === 'G' && c.grossWt !== 0) rate = c.lbrAmt / c.grossWt;
+        else rate = c.lbrAmt / (c.netWt + c.ghtWt);
+        c.making = formatCell2(nz(rate));
+      }
+      // :11762-11800
+      if (c.lbrPct !== 0 && c.rate !== 0 && edit?.column === 36 && typed !== 0 && c.making !== 0) {
+        c.lbrPct = formatCell2((c.making * 100) / c.rate);
+        out.lbrPctChanged = true;
+      }
+    }
+  } else {
+    c.netAmt = formatCell2(c.totAmt); // :11813
+  }
+  // MSG_LeaveCell :9487-9496: the typed cell is stored after CommPassTotal.
+  if (edit?.column === 35) c.totAmt = formatCell2(typed);
+  if (edit?.column === 37 && c.taxPct !== 0 && c.taxApplied) c.netAmt = formatCell2(typed);
+  return { ...c, ...out };
+}

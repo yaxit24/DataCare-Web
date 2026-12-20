@@ -72,11 +72,20 @@ import {
   saleFreeNameAccount,
   saleDuplicateTag,
 } from '../../../../lib/saleEntryRules';
+import {
+  commitSaleLineTotals,
+  LABOUR_REPRICE_KEYS,
+  saleLineTotalsBody,
+  saleLineTotalsView,
+  settleSaleLineTotals,
+  type SaleLineTotalsRow,
+  type TotalsCell,
+} from '../../../../lib/saleLineTotals';
 
 /** BOOK_DATA.MAIN_BOOK values the retail sale writer accepts (sales.ts, workflowPolicy.SALES). */
 const SALE_MAIN_BOOKS = ['SALES'];
 
-interface Line {
+interface Line extends SaleLineTotalsRow {
   stones?: SaleStone[]; // WP-26: SL_IDTL stone rows carried back unchanged; U209: the stone grid's rows
   stonesFromTag?: boolean; // the scanned tag's BAR_IDTL rows, which the writer reads itself unless edited
   stonesEdited?: boolean; // the operator typed in the stone grid: the save sends the grid (TR_SALE.cs:15546-15600)
@@ -437,6 +446,10 @@ export default function SalesEntryPage() {
   const editLine = (l: Line, k: keyof Line, v: string): Line => {
     let next = wp26.keepFine(editSaleGridRow(l, k, v, roundingPolicy), k);
     if (k === 'lbrType') next = { ...next, lbrTypeFromCompany: false }; // the operator's own column 25
+    // U209: a labour-cell or weight edit, or a re-derived rate, prices LbrAmt from the rate again (TR_SALE.cs:10448,
+    // :11135); a held amount from the Tot Amt / Tax% step is dropped (lib/saleLineTotals.ts).
+    if (next.lbrHeld && (LABOUR_REPRICE_KEYS.has(String(k)) || next.making !== l.making))
+      next = { ...next, lbrHeld: false, lbrAmt: '' };
     // U209, TR_SALE.cs:10440, :10482: a Gross or Ls Wt edit sets Net Wt = Gross - Ls Wt.
     const net = derivedNetWt(next, String(k));
     if (net !== undefined && net !== next.netWt)
@@ -523,19 +536,44 @@ export default function SalesEntryPage() {
     // (sales.ts calcLineNet, core lineNet). recalcLine.totalAmount instead nets the line discount and adds
     // the ghat amount, which the server stores on their own columns but never folds into the line total —
     // so a line with a discount or ghat amount would preview a total the server does not post.
-    const net = lineNetAmount({
+    const parts = lineNetAmount({
       metal: r.metalAmount,
       labour: r.labourAmount,
       other: r.otherAmount,
     });
+    const preview = {
+      netWt: r.netWt,
+      ghtWt: r.ghtWt,
+      fineWt: r.fineWt,
+      metal: r.metalAmount,
+      labour: r.labourAmount,
+    };
+    // U209: cells 35 / 37; the bill totals column 37 (TR_SALE.cs:19192), the parts on a row without its own Tax%.
+    const totals = saleLineTotalsView(l, preview, totalsContext(l));
     return {
       fine: r.fineWt,
       metal: r.metalAmount,
       mk: r.netLabourAmount,
       labour: r.labourAmount,
-      net,
+      net: Number(l.taxPct || 0) !== 0 ? totals.netAmt : parts,
+      tot: Number(l.taxPct || 0) !== 0 ? totals.totAmt : parts,
+      preview,
     };
   };
+  const totalsContext = (l: Line) => ({
+    policy: roundingPolicy,
+    labourWithGhat: companyFlag(companySettings, 'LBR_WITH_GHT', 'Y'),
+    labourRateGeneration: companyFlag(companySettings, 'LBR_RATE_GEN', 'N'),
+    saleAmountType: String(companySetting(companySettings, 'SL_AMT_TYPE') ?? ''),
+    lbrType: saleRowBasis(l, companyLabourType),
+  });
+  /** U209: a cell leave runs the row's CommPassTotal for cells 35-37 (lib/saleLineTotals.ts). */
+  const leaveTotalsCell = (i: number, cell: TotalsCell | null) =>
+    setLines((ls) =>
+      ls.map((l, j) =>
+        j === i ? commitSaleLineTotals(l, cell, (x) => calc(x).preview, totalsContext(l)) : l,
+      ),
+    );
   const lineNet = lines.reduce((s, l) => s + calc(l).net, 0);
   // G102: the item portion previews with the same arithmetic and company rounding policy the server posts.
   const itemTotals = billTotals(
@@ -737,7 +775,9 @@ export default function SalesEntryPage() {
       linked.load(view); // owner decision 2B: the linked URD purchases
       cashBefore.current = null;
       reopened.current = true;
-      const loadedLines = (view.lines ?? []).map(wp26.saleLineFromView) as Line[];
+      const loadedLines = ((view.lines ?? []).map(wp26.saleLineFromView) as Line[]).map((l) =>
+        settleSaleLineTotals(l, calc(l).preview),
+      );
       setLines(loadedLines.length ? loadedLines : [blank()]);
       return true;
     } catch (e) {
@@ -948,6 +988,7 @@ export default function SalesEntryPage() {
             metalAmount: wp26.cell(l.metalAmount),
             metal: l.metal === 'S' ? ('S' as const) : l.metal === 'G' ? ('G' as const) : undefined,
             ...saleGridRowLabour(l, companyLabourType),
+            ...saleLineTotalsBody(l, calc(l).preview, totalsContext(l)),
           })),
       };
       type Saved = {
@@ -1330,6 +1371,14 @@ export default function SalesEntryPage() {
             lines={lines}
             calc={calc}
             setLine={(i, key, value) => setLine(i, key, value)}
+            onTotalsDraft={(i, cell, value) =>
+              setLines((ls) =>
+                ls.map((l, j) =>
+                  j === i ? { ...l, totalsDraft: { ...l.totalsDraft, [cell]: value } } : l,
+                ),
+              )
+            }
+            onCellLeave={leaveTotalsCell}
             onRemove={(i) => setLines((ls) => ls.filter((_, j) => j !== i))}
             onTagPick={(i, r) => void scanTag(i, r)}
             onItemPick={row.itemPicked}

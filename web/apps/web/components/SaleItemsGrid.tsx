@@ -7,7 +7,8 @@ import { saleRowBasis } from '../lib/lineRecalc';
 /**
  * The Sales item grid in the desktop's column and Enter order (U209; TR_SALE.cs MSG columns :8733-8970, Enter walk
  * TEXT_ENTRY_KeyDown :11896-13173): Tag, Item, Design, Size, HuId, Pcs, Gross, Ls Wt, Net Wt, Rate, Amount (column 23,
- * computed, no stop), LType, Making/g, LbrAmt, Oth Amt, then Touch, Lbr%, the full-grid cells, Fine and Total.
+ * computed, no stop), LType, Making/g, LbrAmt, Oth Amt, the full-grid cells, then Tot Amt, Tax% and Net Amt (columns 35-37,
+ * captions :8950-8958), whose Enter goes to the next row (:13138-13158). Touch% and Lbr% are off the path.
  *
  * Two Enters leave the row, as the desktop's do: Item Enter goes to the Print Name box under the grid (`tItDesc.Focus()`,
  * :12968; the page's `onItemPick`), and Gross Enter to the stone sub-grid (:13104-13112; the page's `onGrossEnter`), whose
@@ -34,6 +35,10 @@ export const SALE_GRID_COLUMN = {
   lbrType: 13,
   lbrAmt: 14,
   huid: 15,
+  // U209: columns 35-37 of the desktop grid; numbered past the full-grid cells so those keep their numbers.
+  totAmt: 135,
+  taxPct: 136,
+  netAmt: 137,
 } as const;
 export const SALE_GRID_BASE_COLUMNS = 16;
 export const SALE_GRID_ENTER_ORDER = [
@@ -53,10 +58,14 @@ export const SALE_GRID_ENTER_ORDER = [
   'othAmt',
 ] as const;
 
-/** The column numbers in walk order: the base cells, then the full-grid cells by number. */
+/** U209: the row's last stops, Tot Amt, Tax% and Net Amt (TR_SALE.cs:13138: Net Amt Enter starts the next row). */
+export const SALE_GRID_TOTALS_ORDER = ['totAmt', 'taxPct', 'netAmt'] as const;
+
+/** The column numbers in walk order: the base cells, the full-grid cells by number, then Tot Amt / Tax% / Net Amt. */
 export function saleGridWalk(columnCount: number): number[] {
   const base = SALE_GRID_ENTER_ORDER.map((key) => SALE_GRID_COLUMN[key]) as number[];
   for (let c = SALE_GRID_BASE_COLUMNS; c < columnCount; c++) base.push(c);
+  for (const key of SALE_GRID_TOTALS_ORDER) base.push(SALE_GRID_COLUMN[key]);
   return base;
 }
 
@@ -126,8 +135,13 @@ export interface SaleGridLine {
   making: string;
   lbrAmt: string;
   othAmt: string;
+  /** U209: column 36 as stored and the cells 35-37 being typed (lib/saleLineTotals.ts). */
+  taxPct?: string;
+  totalsDraft?: Partial<Record<TotalsKey, string>>;
 }
 type Key = keyof typeof SALE_GRID_COLUMN;
+type TotalsKey = (typeof SALE_GRID_TOTALS_ORDER)[number];
+type InputKey = Exclude<Key, TotalsKey>;
 
 const num = (v: number) => v.toLocaleString('en-IN');
 const WIDTH: Partial<Record<Key, number>> = {
@@ -141,6 +155,9 @@ const WIDTH: Partial<Record<Key, number>> = {
   making: 64,
   lbrAmt: 64,
   othAmt: 56,
+  totAmt: 76,
+  taxPct: 44,
+  netAmt: 76,
   designNo: 60,
   itmSize: 44,
   huid: 70,
@@ -162,6 +179,9 @@ const LABEL: Record<Key, string> = {
   making: 'Making/g',
   lbrAmt: 'LbrAmt',
   othAmt: 'Oth Amt',
+  totAmt: 'Tot Amt',
+  taxPct: 'Tax%',
+  netAmt: 'Net Amt',
 };
 const NUMERIC = new Set<Key>([
   'pcs',
@@ -174,12 +194,17 @@ const NUMERIC = new Set<Key>([
   'making',
   'lbrAmt',
   'othAmt',
+  'totAmt',
+  'taxPct',
+  'netAmt',
 ]);
 
 export function SaleItemsGrid<T extends SaleGridLine>({
   lines,
   calc,
   setLine,
+  onTotalsDraft,
+  onCellLeave,
   onRemove,
   onTagPick,
   onItemPick,
@@ -195,8 +220,12 @@ export function SaleItemsGrid<T extends SaleGridLine>({
   onKeyDown,
 }: {
   lines: T[];
-  calc: (line: T) => { fine: number; metal: number; labour: number; net: number };
-  setLine: (row: number, key: Key, value: string) => void;
+  calc: (line: T) => { fine: number; metal: number; labour: number; net: number; tot: number };
+  setLine: (row: number, key: InputKey, value: string) => void;
+  /** U209: a key typed in Tot Amt / Tax% / Net Amt; the figure is taken when the cell is left. */
+  onTotalsDraft: (row: number, cell: TotalsKey, value: string) => void;
+  /** U209: a cell of `row` was left (CommPassTotal, TR_SALE.cs MSG_LeaveCell): the totals cell, or null for another. */
+  onCellLeave: (row: number, cell: TotalsKey | null) => void;
   onRemove: (row: number) => void;
   onTagPick: (row: number, picked: LookupRow) => void;
   /** U209: an item looked up in the Item cell (Enter or a pick); the page fills Print Name and moves to it. */
@@ -275,7 +304,7 @@ export function SaleItemsGrid<T extends SaleGridLine>({
     'data-grid-column': SALE_GRID_COLUMN[key],
     className: NUMERIC.has(key) ? 'num' : undefined,
   });
-  const input = (l: T, i: number, key: Key, extra: Record<string, unknown> = {}) => (
+  const input = (l: T, i: number, key: InputKey, extra: Record<string, unknown> = {}) => (
     <td {...cell(i, key)}>
       <input
         aria-label={`${LABEL[key]} line ${i + 1}`}
@@ -308,6 +337,9 @@ export function SaleItemsGrid<T extends SaleGridLine>({
           <th className="num">Touch%</th>
           <th className="num">Lbr%</th>
           {extendedHeader}
+          <th className="num">Tot Amt</th>
+          <th className="num">Tax%</th>
+          <th className="num">Net Amt</th>
           {/* Derived roll-ups the desktop recomputes on every cell exit (TR_SALE.cs:9400-9522). */}
           <th className="num">Fine</th>
           <th className="num">Total</th>
@@ -320,6 +352,16 @@ export function SaleItemsGrid<T extends SaleGridLine>({
         onFocus={(e) => {
           const row = (e.target as HTMLElement).closest<HTMLElement>('[data-grid-row]');
           if (row) onRowFocus(Number(row.dataset.gridRow));
+        }}
+        onBlur={(e) => {
+          const at = (e.target as HTMLElement).closest<HTMLElement>(
+            '[data-grid-row][data-grid-column]',
+          );
+          if (!at) return;
+          const column = Number(at.dataset.gridColumn);
+          const cell =
+            SALE_GRID_TOTALS_ORDER.find((key) => SALE_GRID_COLUMN[key] === column) ?? null;
+          onCellLeave(Number(at.dataset.gridRow), cell);
         }}
       >
         {lines.map((l, i) => {
@@ -395,6 +437,21 @@ export function SaleItemsGrid<T extends SaleGridLine>({
               {input(l, i, 'touch')}
               {input(l, i, 'lbrPct', { onBlur: () => onLbrPctBlur(l) })}
               {extendedBody(l, i)}
+              {SALE_GRID_TOTALS_ORDER.map((key) => {
+                const shown =
+                  key === 'taxPct' ? String(l.taxPct ?? '') : c[key === 'totAmt' ? 'tot' : 'net'];
+                return (
+                  <td key={key} {...cell(i, key)}>
+                    <input
+                      aria-label={`${LABEL[key]} line ${i + 1}`}
+                      style={{ width: WIDTH[key], textAlign: 'right' }}
+                      inputMode="decimal"
+                      value={l.totalsDraft?.[key] ?? (shown === 0 ? '' : String(shown))}
+                      onChange={(e) => onTotalsDraft(i, key, e.target.value)}
+                    />
+                  </td>
+                );
+              })}
               <td className="num">{num(c.fine)}</td>
               <td className="num">{num(c.net)}</td>
               <td>

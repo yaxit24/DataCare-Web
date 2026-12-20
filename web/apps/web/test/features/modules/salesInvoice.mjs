@@ -24,6 +24,7 @@ import { salesInvoiceLinkedOldCases } from './salesInvoiceLinkedOld.mjs';
 import { salesInvoicePrintCases } from './salesInvoicePrint.mjs';
 import { salesInvoiceWpT3Cases } from './salesInvoiceWpT3.mjs';
 import { salesInvoiceWpT3fCases } from './salesInvoiceWpT3f.mjs';
+import { salesInvoiceWpT3gCases } from './salesInvoiceWpT3g.mjs';
 
 /**
  * Feature: Sales → Sales Invoice (desktop TR_SALE, opened by MDI_FORM.cs:7918-7919 CurBookHelp("SALES")).
@@ -2047,6 +2048,8 @@ export const salesInvoice = {
     }),
     // WP-T3F: tag not in stock, Print Name / HuId / stone grid, walk-in address, estimate settings (U238, U209, U240, G205).
     ...salesInvoiceWpT3fCases({ C, BOOK, LINE_A, openSales, pickParty, fillLine, save, field }),
+    // WP-T3G: Tot Amt / Tax% / Net Amt cells and the empty line GST columns (U209, U25).
+    ...salesInvoiceWpT3gCases({ C, BOOK, openSales, pickParty, fillLine, save }),
   ],
 };
 
