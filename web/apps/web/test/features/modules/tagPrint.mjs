@@ -62,6 +62,12 @@ const notApplicable = (name, group, source, reason) => ({
 const API = '/stock/tag-print-screen';
 const VCH = '88001';
 const BOOK = 'TOP';
+/**
+ * A book of the case's own, for a case that reads every voucher of its book: the run's one company is shared, and
+ * modules that run earlier leave their own vouchers in TOP (stock-adjust's tag opening 09002), so the F1 voucher list of
+ * TOP is not the case's to decide. cleanCase removes it.
+ */
+const OWN_BOOK = 'ZTP';
 /** The cases' tags TP0001-TP0009; the stock lists are compared on these only. */
 const TAGS = ['TP0001', 'TP0002', 'TP0003', 'TP0004', 'TP0005'];
 const FILES = ['E2E TAG BIG', 'E2E TAG SMALL'];
@@ -79,6 +85,7 @@ const waitFocus = (page, want) =>
   );
 
 async function cleanCase(ctx) {
+  await exec(ctx, `DELETE FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_BOOK"=$2`, OWN_BOOK);
   for (const table of ['TAG_PRINT_DATA'])
     await exec(ctx, `DELETE FROM "${table}" WHERE tenant_id=$1`);
   await exec(
@@ -226,8 +233,8 @@ const gridRows = (page) =>
           }),
         ),
     );
-async function loadVoucher(page, vch = VCH) {
-  await label(page, 'Book').fill(BOOK);
+async function loadVoucher(page, vch = VCH, book = BOOK) {
+  await label(page, 'Book').fill(book);
   await label(page, 'Book').press('Enter');
   await waitFocus(page, 'Vch No');
   await label(page, 'Vch No').fill(vch);
@@ -660,47 +667,61 @@ export const tagPrint = {
       'read-only',
       "U125: F1 on Vch No (BtnF1_Click, UT_TAG_PRINT.cs:5238-5269) lists the book's vouchers by number with HelpSelect 0; MS_HELP's Enter takes the current row (CurrentRow.Index, MS_HELP.cs:2203), which HelpSelect does not move (it only selects a cell, :1239-1254, in a cell-select grid, :309), so an immediate Enter takes the first voucher; the pick runs CLEAR_DATA before it sets Vch No (:5256-5263, :5014-5042): the grid and the Gr Code empty, the Book stays (the web's recorded difference), and Enter on Vch No loads the voucher",
       async (ctx) =>
-        withCase(ctx, async () => {
-          await tag(ctx, 'TP0004', 4, { vch: '88002' });
-          const { page } = await ctx.session();
-          await page.setViewportSize({ width: 1366, height: 768 });
-          await openScreen(page);
-          await loadVoucher(page, '88002');
-          assert.deepEqual(await gridTags(page), ['TP0004'], 'the second voucher is on the grid');
-          await label(page, 'Gr Code').fill('E1');
-          await label(page, 'Vch No').focus();
-          await page.keyboard.press('F1');
-          const dialog = page.getByRole('dialog', { name: 'Tag Print help' });
-          await dialog.waitFor();
-          const numbers = await page
-            .getByTestId('tag-print-help')
-            .locator('tr')
-            .evaluateAll((rows) => rows.map((tr) => tr.dataset.code));
-          assert.deepEqual(numbers, [VCH, '88002'], 'the vouchers by number');
-          await page.keyboard.press('Enter');
-          await dialog.waitFor({ state: 'detached' });
-          await waitFocus(page, 'Vch No');
-          assert.equal(await label(page, 'Vch No').inputValue(), VCH, 'the first row');
-          assert.deepEqual(await gridTags(page), [], 'CLEAR_DATA empties the grid');
-          assert.equal(await label(page, 'Gr Code').inputValue(), '');
-          assert.equal(await label(page, 'Book').inputValue(), BOOK);
-          const [response] = await Promise.all([
-            page.waitForResponse((r) => path(r) === `/api${API}/voucher`),
-            label(page, 'Vch No').press('Enter'),
-          ]);
-          assert.equal(response.status(), 200);
-          await page.waitForFunction(
-            () =>
-              document.querySelectorAll(
-                '[data-testid="tag-print-grid"] tbody tr[data-tag]:not([data-tag=""])',
-              ).length === 3,
-          );
-          assert.deepEqual(await gridTags(page), ['TP0001', 'TP0002', 'TP0003']);
-          return {
-            observation: `F1 listed ${numbers.join(',')}; Enter took ${VCH}, emptied the grid and Gr Code, kept Book ${BOOK}; Enter loaded its three tags`,
-            expected: { picked: VCH, gridAfterPick: [], book: BOOK },
-          };
-        }),
+        withCase(
+          ctx,
+          async () => {
+            // The case's own book holds only its two vouchers, so the list is the case's: 88001 (three tags) and 88002.
+            await exec(
+              ctx,
+              `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","BOOK_SNAME","MAIN_BOOK","BOOK_INOUT","CUR_USE","DATA_TYPE","BOOK_TBL_NAME")
+               VALUES ($1,'01','01',$2,'E2E Tag Print book','ZTP','OPSTK','I','Y','A','BAR_DATA')`,
+              OWN_BOOK,
+            );
+            await tag(ctx, 'TP0001', 1, { book: OWN_BOOK });
+            await tag(ctx, 'TP0002', 2, { book: OWN_BOOK, design: 'DSG-NEWER' });
+            await tag(ctx, 'TP0003', 3, { book: OWN_BOOK, it: 'TPS1', counter: 'T2' });
+            await tag(ctx, 'TP0004', 4, { book: OWN_BOOK, vch: '88002' });
+            const { page } = await ctx.session();
+            await page.setViewportSize({ width: 1366, height: 768 });
+            await openScreen(page);
+            await loadVoucher(page, '88002', OWN_BOOK);
+            assert.deepEqual(await gridTags(page), ['TP0004'], 'the second voucher is on the grid');
+            await label(page, 'Gr Code').fill('E1');
+            await label(page, 'Vch No').focus();
+            await page.keyboard.press('F1');
+            const dialog = page.getByRole('dialog', { name: 'Tag Print help' });
+            await dialog.waitFor();
+            const numbers = await page
+              .getByTestId('tag-print-help')
+              .locator('tr')
+              .evaluateAll((rows) => rows.map((tr) => tr.dataset.code));
+            assert.deepEqual(numbers, [VCH, '88002'], 'the vouchers by number');
+            await page.keyboard.press('Enter');
+            await dialog.waitFor({ state: 'detached' });
+            await waitFocus(page, 'Vch No');
+            assert.equal(await label(page, 'Vch No').inputValue(), VCH, 'the first row');
+            assert.deepEqual(await gridTags(page), [], 'CLEAR_DATA empties the grid');
+            assert.equal(await label(page, 'Gr Code').inputValue(), '');
+            assert.equal(await label(page, 'Book').inputValue(), OWN_BOOK);
+            const [response] = await Promise.all([
+              page.waitForResponse((r) => path(r) === `/api${API}/voucher`),
+              label(page, 'Vch No').press('Enter'),
+            ]);
+            assert.equal(response.status(), 200);
+            await page.waitForFunction(
+              () =>
+                document.querySelectorAll(
+                  '[data-testid="tag-print-grid"] tbody tr[data-tag]:not([data-tag=""])',
+                ).length === 3,
+            );
+            assert.deepEqual(await gridTags(page), ['TP0001', 'TP0002', 'TP0003']);
+            return {
+              observation: `F1 listed ${numbers.join(',')}; Enter took ${VCH}, emptied the grid and Gr Code, kept Book ${OWN_BOOK}; Enter loaded its three tags`,
+              expected: { picked: VCH, gridAfterPick: [], book: OWN_BOOK },
+            };
+          },
+          false,
+        ),
     ),
     C(
       'children.grid-rows',
