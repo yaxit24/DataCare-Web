@@ -200,21 +200,22 @@ export const sharedLookup = {
         const list = page.locator('[data-lookup-open="true"] > div').first();
         await list.waitFor();
         const facts = await list.evaluate((element) => {
-          const box = element.closest('.desk-items').getBoundingClientRect();
+          const boxElement = element.closest('.desk-items');
           const r = element.getBoundingClientRect();
           const probe = document.elementFromPoint(r.left + 10, Math.min(r.bottom, innerHeight) - 4);
           return {
             position: getComputedStyle(element).position,
-            pastBox: r.bottom > box.bottom,
+            // An absolute list inside the box would add to its scroll area and be cut off at its edge.
+            boxScrolls: boxElement.scrollHeight > boxElement.clientHeight + 1,
             top: r.top,
             reachable: element.contains(probe),
           };
         });
         const at = await cell.boundingBox();
         const underCell = Math.abs(facts.top - (at.y + at.height)) <= 1;
-        const observation = `list ${facts.position}, past the grid box ${facts.pastBox}, under the cell ${underCell}, last row reachable ${facts.reachable}`;
+        const observation = `list ${facts.position}, grid box scrolls for it ${facts.boxScrolls}, under the cell ${underCell}, last row reachable ${facts.reachable}`;
         const expected =
-          'list fixed, past the grid box true, under the cell true, last row reachable true';
+          'list fixed, grid box scrolls for it false, under the cell true, last row reachable true';
         assert.equal(observation, expected);
         return { observation, expected };
       },
