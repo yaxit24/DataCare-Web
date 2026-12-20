@@ -1,7 +1,8 @@
 'use client';
 import { toIsoDate } from '@datacare/core';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { ActionBar } from '../../../../components/ActionBar';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { postCommand, put, get, del, ApiError } from '../../../../lib/api';
 import { useIdempotencyKey } from '../../../../lib/idempotencyKey';
 import { useBusinessScope } from '../../../../components/BusinessScope';
@@ -20,6 +21,7 @@ import { focusLabel, focusLater, rowOfFocus } from '../../../../lib/gridFocus';
 import { contraTyped, fineEnter, plainEnter, type FineColumn } from '../../../../lib/contraKeys';
 import { numberAfterSave } from '../../../../lib/cashBankEntry';
 import { useNextVoucherNo } from '../../../../lib/cashBankNextNumber';
+import { DesktopDateInput } from '../../../../components/DesktopDateInput';
 import { useVoucherNoBox } from '../../../../lib/voucherNoBox';
 
 /** Desktop "Fine Jv Entry" opens TR_CONTRA with `CurBookHelp('FINE JV')` (MDI_FORM.cs:8360-8365). */
@@ -416,15 +418,16 @@ export default function FineJvPage() {
               <input id="fine-jv-location" value={lcCode} readOnly />
             </div>
             <div className="field">
-              <label htmlFor="fine-jv-date">Vch Date</label>
-              <input
+              <DesktopDateInput
                 id="fine-jv-date"
-                type="date"
-                ref={numberKeys.dateRef}
+                label="Vch Date"
                 value={vchDate}
-                onChange={(e) => {
+                coYear={coYear}
+                inputRef={numberKeys.dateRef}
+                onAdvance={() => document.getElementById('fine-jv-metal')?.focus()}
+                onChange={(iso) => {
                   setTouched(true);
-                  setVchDate(e.target.value);
+                  setVchDate(iso);
                 }}
               />
             </div>
@@ -626,36 +629,28 @@ export default function FineJvPage() {
               </tr>
             </tfoot>
           </table>
-          <div className="toolbar" style={{ marginTop: 10 }}>
-            <ContraStepButtons numberBox={vchNoRef} disabled={busy} />
-            <button type="button" className="ghost" onClick={addRow}>
-              + Add line
-            </button>
-            {total('DR') + total('CR') > 0 && (
-              <span className={balanced ? 'muted' : 'msg err'} style={{ margin: 0 }}>
-                {balanced ? 'Balanced ✓' : 'CrFine must equal DrFine'}
-              </span>
-            )}
-            <span className="spacer" />
-            {loadedVch && (
+          <ActionBar
+            lead={
               <>
-                <button type="button" onClick={resetForm} disabled={busy}>
-                  New
+                <ContraStepButtons numberBox={vchNoRef} disabled={busy} />
+                <button type="button" className="ghost" onClick={addRow}>
+                  + Add line
                 </button>
-                <button
-                  type="button"
-                  className="danger"
-                  onClick={() => void removeVoucher()}
-                  disabled={busy}
-                >
-                  Delete
-                </button>
+                {total('DR') + total('CR') > 0 && (
+                  <span className={balanced ? 'muted' : 'msg err'} style={{ margin: 0 }}>
+                    {balanced ? 'Balanced ✓' : 'CrFine must equal DrFine'}
+                  </span>
+                )}
               </>
-            )}
-            <button className="primary" data-save-mnemonic disabled={busy || !canSave}>
-              {busy ? 'Saving…' : loadedVch ? `Update #${loadedVch}` : 'Save Fine JV'}
-            </button>
-          </div>
+            }
+            busy={busy}
+            saving={busy}
+            saveDisabled={!canSave}
+            saveLabel={loadedVch ? `Update #${loadedVch}` : 'Save'}
+            onCancel={resetForm}
+            onDelete={loadedVch ? () => void removeVoucher() : undefined}
+            onExit={() => router.push('/')}
+          />
         </div>
       </form>
 

@@ -1,6 +1,9 @@
 'use client';
 import { formatDesktopDate } from '@datacare/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { ActionBar } from '../../../../components/ActionBar';
+import { openDocument } from '../../../../lib/openDocument';
 import { get, postCommand, put, del, ApiError } from '../../../../lib/api';
 import { useIdempotencyKey } from '../../../../lib/idempotencyKey';
 import { LookupPicker, PartyPicker } from '../../../../components/LookupPicker';
@@ -53,6 +56,7 @@ import {
   SalesOrderDesignPicker,
   SalesOrderDesignPreview,
 } from '../../../../components/SalesOrderDesignPicker';
+import { DesktopDateInput } from '../../../../components/DesktopDateInput';
 
 const r2 = (x: number) => round(x, 2);
 /** The row cells the grid shows (U222); the specifications section shows the others. */
@@ -77,6 +81,7 @@ const oldMetalTotalFields = {
 } as const;
 
 export default function SalesOrderPage() {
+  const router = useRouter();
   const scope = useBusinessScope();
   const command = useIdempotencyKey();
   const [coBook, setCoBook] = useState('');
@@ -754,31 +759,10 @@ export default function SalesOrderPage() {
           >
             Load order
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              resetForm();
-              setMsg(null);
-            }}
-            disabled={busy}
-          >
-            New order
-          </button>
         </div>
         {selected && (
           <div className="toolbar">
             <strong>Editing order #{selected.voucherNo}</strong>
-            <a href={printHref(selected.voucherNo)} target="_blank" rel="noreferrer">
-              Print order
-            </a>
-            <button
-              type="button"
-              className="danger"
-              onClick={removeOrder}
-              disabled={busy || !!selected.blocked}
-            >
-              Delete order
-            </button>
           </div>
         )}
         {selected?.blocked && <p className="msg err">{selected.blocked}</p>}
@@ -801,22 +785,24 @@ export default function SalesOrderPage() {
           style={{ border: 0, padding: 0, minWidth: 0 }}
         >
           <div className="field">
-            <label htmlFor="sales-order-date">Order date</label>
-            <input
-              id="sales-order-date"
-              type="date"
-              ref={numberKeys.dateRef}
-              max={previewReady ? labourPolicy?.fiscalClosingDate : undefined}
-              value={editorCurrent ? f.vchDate : ''}
-              onChange={(event) => set('vchDate', event.target.value)}
+            <div
+              style={{ display: 'contents' }}
               onKeyDown={(event) => {
                 // U14: F1 on the date of a saved order opens the user request (TR_SALE_ORD.cs:10326-10332).
                 if (event.key !== 'F1' || !selected || !requestOffered) return;
                 event.preventDefault();
                 setUserRequestOpen(true);
               }}
-              required
-            />
+            >
+              <DesktopDateInput
+                id="sales-order-date"
+                label="Order date"
+                value={editorCurrent ? f.vchDate : ''}
+                coYear={scope.coYear}
+                inputRef={numberKeys.dateRef}
+                onChange={(iso) => set('vchDate', iso)}
+              />
+            </div>
           </div>
           <div className="panel">
             <div className="row">
@@ -1228,17 +1214,23 @@ export default function SalesOrderPage() {
               <button type="button" className="ghost" onClick={appendRow}>
                 + Add line
               </button>
-              <span className="spacer" />
-              <button
-                className="primary"
-                data-save-mnemonic
-                disabled={busy || !coBook || !previewReady}
-              >
-                {busy ? 'Saving…' : selected ? 'Update Sales Order' : 'Save Sales Order'}
-              </button>
             </div>
           </div>
         </fieldset>
+        {/* U04, U102: the screen's one action bar (TR_SALE_ORD.cs, the desktop's Print Save Cancel Delete Exit). */}
+        <ActionBar
+          busy={busy}
+          saving={busy}
+          saveDisabled={!coBook || !previewReady || !!selected?.blocked || !editorCurrent}
+          saveLabel={selected ? 'Update' : 'Save'}
+          onPrint={selected ? () => openDocument(printHref(selected.voucherNo)) : undefined}
+          onCancel={() => {
+            resetForm();
+            setMsg(null);
+          }}
+          onDelete={selected && !selected.blocked ? () => void removeOrder() : undefined}
+          onExit={() => router.push('/')}
+        />
       </form>
 
       <VoucherList

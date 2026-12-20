@@ -68,13 +68,14 @@ describe('WP-01 operator containment', () => {
     expect(text).not.toContain('updateContainment.blocked');
     expect(text).not.toContain('disabled={updateContained}');
     expect(text).not.toContain('operation="tag-opening-update"');
-    // The save button must be gated only by in-flight state.
-    expect(text).toContain('disabled={busy}');
+    // The save button (shared ActionBar) must be gated only by in-flight state.
+    expect(text).toContain('busy={busy}');
+    expect(text).toContain('saving={busy}');
     // Inspection controls and the image panel stay exactly as they were.
     expect(text).toContain('<EntityImagePanel');
     expect(text).toContain('instance={lines[imageRow]?.vchSrno ?? imageRow + 1}');
     expect(text).toContain('onClick={loadVoucher}');
-    expect(text).toContain('onClick={newVoucher}');
+    expect(text).toContain('onCancel={newVoucher}');
     // HUIDs must stay text; a Number() coercion here silently dropped every id containing a letter.
     expect(text).toContain('hallmarkId2: line.hallmarkId2?.trim() || undefined');
   });

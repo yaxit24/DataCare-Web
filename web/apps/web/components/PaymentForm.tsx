@@ -1,7 +1,8 @@
 'use client';
 import { cashGridTotals, toIsoDate } from '@datacare/core';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { ActionBar } from './ActionBar';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { postCommand, put, get, del, ApiError } from '../lib/api';
 import { useIdempotencyKey } from '../lib/idempotencyKey';
 import { financeMainBooks, initialFinanceMode } from '../lib/financeBooks';
@@ -13,7 +14,8 @@ import { PartyBalance } from './PartyBalance';
 import { RateTicker } from './RateTicker';
 import { useGridKeyboard } from './GridKeyboard';
 import { todayLocal } from '../lib/localDate';
-import { useTenantFeature } from './BusinessScope';
+import { useBusinessScope, useTenantFeature } from './BusinessScope';
+import { DesktopDateInput } from './DesktopDateInput';
 import { CashBankGrid, blankLine, type MLine } from './CashBankGrid';
 import { CashBankF1List, type CashBankF1Row } from './CashBankF1List';
 import { CashBankChequeBoxes } from './CashBankChequeBoxes';
@@ -60,6 +62,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
   const [mode, setMode] = useState('cash');
   // CARD/UPI are a web extension behind the tenant's plan flag (default on); off, the modes are the desktop TR_CASH
   // book's own cash or bank (TR_CASH.cs:1743-1797). A loaded voucher saved by card/UPI still shows its mode.
+  const { coYear } = useBusinessScope();
   const cardUpiFeature = useTenantFeature('cashBankCardUpi');
   const cardUpiShown = cardUpiFeature || mode === 'card' || mode === 'upi';
   // The configured book the voucher is numbered and posted in. The desktop fixes it before the form
@@ -525,14 +528,16 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
             />
           </div>
           <div className="field">
-            <label>Date</label>
-            <input
-              type="date"
-              aria-label="Voucher date"
-              ref={numberKeys.dateRef}
+            <label htmlFor={`${kind}-vch-date`}>Date</label>
+            <DesktopDateInput
+              bare
+              id={`${kind}-vch-date`}
+              label="Voucher date"
               value={vchDate}
-              onChange={(e) => changeVoucherDate(e.target.value)}
-              required
+              coYear={coYear}
+              inputRef={numberKeys.dateRef}
+              onChange={changeVoucherDate}
+              onAdvance={() => focusLabel(multi ? 'Line 1 party' : 'Party account')}
             />
           </div>
           <ContraClockBoxes time={entry.time} date={vchDate} />
@@ -686,12 +691,15 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
             </div>
           </>
         )}
-        <div className="toolbar" style={{ marginTop: 10 }}>
-          <ContraStepButtons numberBox={voucherNoRef} disabled={busy} />
-          <PrintCopySelect value={print.printCopy} onChange={print.setPrintCopy} />
-          <span className="spacer" />
-          {loadedVch && (
+        <ActionBar
+          lead={
             <>
+              <ContraStepButtons numberBox={voucherNoRef} disabled={busy} />
+              <PrintCopySelect value={print.printCopy} onChange={print.setPrintCopy} />
+            </>
+          }
+          print={
+            loadedVch ? (
               <PrintButtons
                 book={coBook}
                 vch={loadedVch}
@@ -699,23 +707,17 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
                 cheques={kind === 'payment' && bankLayout}
                 print={print}
               />
-              <button type="button" onClick={resetForm} disabled={busy}>
-                New
-              </button>
-              <button
-                type="button"
-                className="danger"
-                onClick={() => void removeVoucher()}
-                disabled={busy}
-              >
-                Delete
-              </button>
-            </>
-          )}
-          <button className="primary" data-save-mnemonic ref={saveRef} disabled={busy || !coBook}>
-            {busy ? 'Saving…' : loadedVch ? `Update #${loadedVch}` : `Save ${title}`}
-          </button>
-        </div>
+            ) : undefined
+          }
+          busy={busy}
+          saving={busy}
+          saveDisabled={!coBook}
+          saveRef={saveRef}
+          saveLabel={loadedVch ? `Update #${loadedVch}` : 'Save'}
+          onCancel={resetForm}
+          onDelete={loadedVch ? () => void removeVoucher() : undefined}
+          onExit={() => router.push('/')}
+        />
       </form>
       {err && <div className="msg err">{err}</div>}
       <CashBankSaved

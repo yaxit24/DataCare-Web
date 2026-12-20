@@ -45,6 +45,9 @@ import {
 import { todayLocal } from '../../../../lib/localDate';
 import { billTotals, purchaseReturnRoundingPolicy } from '@datacare/core';
 import { useVoucherZoom } from '../../../../lib/voucherZoom';
+import { ActionBar } from '../../../../components/ActionBar';
+import { DesktopDateInput } from '../../../../components/DesktopDateInput';
+import { useRouter } from 'next/navigation';
 import { useSaleNextNumber } from '../../../../lib/useSaleNextNumber';
 
 const n = (v: string) => Number(v || 0);
@@ -62,6 +65,7 @@ const DELETE_DONE = 'Delete Success.';
 const IMPORT_QUESTION = 'All Item In This Voucher Import?';
 
 export default function PurchaseReturnPage() {
+  const router = useRouter();
   // G11: per-gram labour is on (net + ghat) unless the company sets LBR_WITH_GHT='N' (blank default Y).
   const companySettings = useCompanySettings();
   const labourWithGhat = companyFlag(companySettings, 'LBR_WITH_GHT', 'Y');
@@ -421,22 +425,16 @@ export default function PurchaseReturnPage() {
                 Loaded #{loadedVchNo}
               </span>
             )}
-            {loadedVchNo && (
-              <button type="button" className="danger" disabled={busy} onClick={removeLoadedReturn}>
-                Delete
-              </button>
-            )}
-            <button type="button" className="ghost" disabled={busy} onClick={newReturn}>
-              New
-            </button>
             <div className="field">
-              <label>Date</label>
-              <input
-                ref={dateRef}
-                type="date"
-                aria-label="Voucher date"
+              <label htmlFor="purchase-return-vch-date">Date</label>
+              <DesktopDateInput
+                bare
+                id="purchase-return-vch-date"
+                label="Voucher date"
                 value={vchDate}
-                onChange={(e) => setVchDate(e.target.value)}
+                coYear={coYear}
+                inputRef={dateRef}
+                onChange={setVchDate}
               />
             </div>
             <div className="field">
@@ -685,23 +683,31 @@ export default function PurchaseReturnPage() {
               })}
             </tbody>
           </table>
-          <div className="toolbar" style={{ marginTop: 10 }}>
-            <button
-              type="button"
-              className="ghost"
-              onClick={() => setLines((ls) => [...ls, blank()])}
-            >
-              + Add line
-            </button>
-            <span className="spacer" />
-            <span className="muted" style={{ marginRight: 16 }}>
-              Taxable ₹{taxable.toLocaleString('en-IN')} · Tax ₹{taxPrev.toLocaleString('en-IN')} ·{' '}
-              <b>Total ₹{totalPrev.toLocaleString('en-IN')}</b>
-            </span>
-            <button className="primary" data-save-mnemonic disabled={busy}>
-              {busy ? 'Saving…' : loadedVchNo ? `Save Return #${loadedVchNo}` : 'Save Return'}
-            </button>
-          </div>
+          <ActionBar
+            lead={
+              <>
+                <button
+                  type="button"
+                  className="ghost"
+                  onClick={() => setLines((ls) => [...ls, blank()])}
+                >
+                  + Add line
+                </button>
+                <span className="muted" style={{ marginRight: 16 }}>
+                  Taxable ₹{taxable.toLocaleString('en-IN')} · Tax ₹
+                  {taxPrev.toLocaleString('en-IN')} ·{' '}
+                  <b>Total ₹{totalPrev.toLocaleString('en-IN')}</b>
+                </span>
+              </>
+            }
+            busy={busy}
+            saving={busy}
+            saveLabel={loadedVchNo ? `Update #${loadedVchNo}` : 'Save'}
+            onPrint={loadedVchNo ? () => void printSaved(loadedVchNo) : undefined}
+            onCancel={newReturn}
+            onDelete={loadedVchNo ? removeLoadedReturn : undefined}
+            onExit={() => router.back()}
+          />
         </div>
         <TenderPanel
           total={totalPrev}

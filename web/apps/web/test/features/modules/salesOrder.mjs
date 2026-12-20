@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { businessToday } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
+import { isoOfBox } from './dateBox.mjs';
 import { rollbackMatrix } from '../faults.mjs';
 
 /**
@@ -161,7 +162,7 @@ const saveResponse = (page) =>
       /^\/api\/sales-orders(\/\d+)?$/.test(new URL(r.url()).pathname) &&
       ['POST', 'PUT'].includes(r.request().method()),
   );
-async function save(page, label = 'Save Sales Order') {
+async function save(page, label = 'Save') {
   const [response] = await Promise.all([
     saveResponse(page),
     page.getByRole('button', { name: label, exact: true }).click(),
@@ -169,7 +170,7 @@ async function save(page, label = 'Save Sales Order') {
   return response;
 }
 /** Clicks Save and reports the response, or what the browser blocked. */
-async function trySave(page, label = 'Save Sales Order') {
+async function trySave(page, label = 'Save') {
   const response = page
     .waitForResponse(
       (r) =>
@@ -234,7 +235,7 @@ async function deleteLoaded(page, vchNo) {
         r.request().method() === 'DELETE' &&
         new URL(r.url()).pathname === `/api/sales-orders/${vchNo}`,
     ),
-    page.getByRole('button', { name: 'Delete order', exact: true }).click(),
+    page.getByRole('button', { name: 'Delete', exact: true }).click(),
   ]);
   return response;
 }
@@ -470,7 +471,7 @@ export const salesOrder = {
       async (ctx) => {
         const { page } = await ctx.session();
         await openOrder(page);
-        const date = await page.getByLabel('Order date', { exact: true }).inputValue();
+        const date = isoOfBox(await page.getByLabel('Order date', { exact: true }).inputValue());
         const today = businessToday();
         const item = await page.getByLabel('Item code 1', { exact: true }).inputValue();
         const advance = await page.getByLabel('Upi / Cash Amt', { exact: true }).inputValue();
@@ -836,7 +837,7 @@ export const salesOrder = {
         await loadOrder(page, vchNo);
         await openDetails(page);
         await page.getByLabel('UPI Amt line 1', { exact: true }).fill('2500');
-        const edited = await save(page, 'Update Sales Order');
+        const edited = await save(page, 'Update');
         assert.equal(edited.status(), 200, await edited.text());
         const [h] = await tenderTotals(ctx, vchNo);
         assert.deepEqual(h, { cash: 1000, upi: 2500, adv: 3500 });
@@ -1131,7 +1132,7 @@ export const salesOrder = {
         await loadOrder(page, vchNo);
         await openDetails(page);
         await page.getByLabel('Old metal amount line 1', { exact: true }).fill('2500');
-        const edited = await save(page, 'Update Sales Order');
+        const edited = await save(page, 'Update');
         assert.equal(edited.status(), 200, await edited.text());
         const [h] = await oldMetalHeader(ctx, vchNo);
         const [row] = await oldMetalDetail(ctx, vchNo);
@@ -1208,7 +1209,7 @@ export const salesOrder = {
         const reason = page.locator('p.msg.err').first();
         await reason.waitFor();
         assert.equal(
-          await page.getByRole('button', { name: 'Update Sales Order', exact: true }).isDisabled(),
+          await page.getByRole('button', { name: 'Update', exact: true }).isDisabled(),
           true,
         );
         const [after] = await rows();
@@ -1255,7 +1256,7 @@ export const salesOrder = {
         assert.deepEqual(saved, { gl: 0.833, fine: 0.833, rate: 6000, glamt: 0 });
         await loadOrder(page, vchNo);
         assert.equal(await page.locator('p.msg.err').count(), 0, 'the edit is not blocked');
-        const edited = await save(page, 'Update Sales Order');
+        const edited = await save(page, 'Update');
         assert.equal(edited.status(), 200, await edited.text());
         const [after] = await rows();
         assert.deepEqual(
@@ -1681,7 +1682,7 @@ export const salesOrder = {
             r.request().method() === 'POST' &&
             r.status() === 201,
         );
-        await page.getByRole('button', { name: 'Save Sales Order', exact: true }).click();
+        await page.getByRole('button', { name: 'Save', exact: true }).click();
         const confirmed = await created;
         assert.deepEqual(seen, [question, question]);
         const vchNo = String((await confirmed.json()).vchNo).padStart(5, '0');
@@ -1896,7 +1897,7 @@ export const salesOrder = {
         // re-derives labour only when the labour rate or amount changes (columns 84 and 85).
         await page.getByLabel('Rate item 1', { exact: true }).fill('2000');
         await page.getByLabel('Rate item 1', { exact: true }).press('Tab');
-        const response = await save(page, 'Update Sales Order');
+        const response = await save(page, 'Update');
         assert.equal(response.status(), 200, await response.text());
         const [after] = await header(ctx, vchNo);
         const [l] = await lines(ctx, vchNo);
@@ -2031,7 +2032,7 @@ export const salesOrder = {
         const { page } = await ctx.session();
         const before = await counts(ctx);
         await enterOrder(page);
-        await page.getByRole('button', { name: 'Save Sales Order', exact: true }).dblclick();
+        await page.getByRole('button', { name: 'Save', exact: true }).dblclick();
         await page.waitForTimeout(2500);
         const after = await counts(ctx);
         assert.equal(after.ord - before.ord, 1);
@@ -2166,7 +2167,7 @@ export const salesOrder = {
         const party1 = await balance(ctx, PARTIES.local.code);
         await loadOrder(page, vchNo);
         await page.getByLabel('Upi / Cash Amt', { exact: true }).fill('7000');
-        const edited = await save(page, 'Update Sales Order');
+        const edited = await save(page, 'Update');
         assert.equal(edited.status(), 200, await edited.text());
         const party2 = await balance(ctx, PARTIES.local.code);
         await loadOrder(page, vchNo);

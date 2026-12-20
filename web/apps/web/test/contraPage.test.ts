@@ -19,12 +19,15 @@ const element = (marker: string, end = '/>') => {
  */
 describe('Contra Entry page (TR_CONTRA)', () => {
   it('Enter in the voucher date enters grid row 1, column 1, which is the Cr/Dr cell (TR_CONTRA.cs:3247-3281, U212)', () => {
-    const date = element('aria-label="Voucher date"');
-    // A chord is the shell's (Ctrl+Enter submits, KeyboardNav): only a plain Enter moves the cursor.
-    expect(date).toContain('if (!plainEnter(e)) return;');
-    expect(date).toContain("focusLabel('Dr/Cr row 1')");
-    // A date the box cannot read keeps the cursor (DC_Main.SetDate sets RongDate, :3267-3269).
-    expect(date).toContain('if (vchDate)');
+    // The typed DesktopDateInput carries the accessible name "Voucher date" and moves on only after DC_Main.SetDate accepted the text.
+    const date = element('label="Voucher date"');
+    expect(date).toContain("onAdvance={() => focusLabel('Dr/Cr row 1')}");
+    // A chord is the shell's (Ctrl+Enter submits, KeyboardNav): the box itself ignores Ctrl/Cmd/Alt+Enter.
+    // A date the box cannot read keeps the cursor (DC_Main.SetDate sets RongDate, :3267-3269): commit() returns null, no advance.
+    const box = readFileSync(join(__dirname, '..', 'components/DesktopDateInput.tsx'), 'utf8');
+    expect(box).toContain('if (event.ctrlKey || event.metaKey || event.altKey) return;');
+    expect(box).toContain('if (commit() != null) onAdvance?.();');
+    expect(box).toContain('aria-label={label}');
   });
 
   it('Enter on row 1 Cr/Dr goes on to AcCode, the next cell of the grid (TR_CONTRA.cs:2032-2075, U212)', () => {
@@ -35,9 +38,10 @@ describe('Contra Entry page (TR_CONTRA)', () => {
   });
 
   it('leaves Ctrl+Enter and Cmd+Enter to the shell in every Enter handler of the screen', () => {
-    // The date, the row 1 side and the amount cells are the handlers that prevent the default of an Enter.
+    // The row 1 side and the amount cells are the page's handlers that prevent the default of an Enter; the date box
+    // (components/DesktopDateInput.tsx) skips the chords itself, asserted above.
     expect(page).not.toContain("e.key !== 'Enter'");
-    expect(page.match(/plainEnter\(e\)/g)?.length).toBe(3);
+    expect(page.match(/plainEnter\(e\)/g)?.length).toBe(2);
   });
 
   it('shows the shared read-only Time and Day boxes, which never take the cursor (TabIndex 1132 and 1133, TR_CONTRA.cs:1126-1143, U212)', () => {

@@ -111,7 +111,7 @@ async function chooseOriginalBook(page) {
   assert.equal(await orig.inputValue(), PURCHASE_BOOK, 'Orig Purchase Book could not be chosen');
 }
 /** Clicks a save button and reports either the response or the browser's own form-validation block. */
-async function submit(page, label = 'Save Return') {
+async function submit(page, label = 'Save') {
   const response = page
     .waitForResponse(
       (r) =>
@@ -150,7 +150,7 @@ async function fillLine(page, row, line) {
   ])
     if (value !== undefined) await cell(page, row, n).fill(value);
 }
-async function save(page, label = 'Save Return') {
+async function save(page, label = 'Save') {
   const [response] = await Promise.all([
     page.waitForResponse(
       (r) =>
@@ -915,7 +915,7 @@ export const purchaseReturn = {
       async (ctx) => {
         const { page } = await ctx.session();
         const vchNo = await createReturn(ctx, page);
-        await page.getByRole('button', { name: 'New', exact: true }).click();
+        await page.getByRole('button', { name: 'Cancel', exact: true }).click();
         await loadReturn(page, vchNo);
         const supplier = await page.getByLabel('Supplier account', { exact: true }).inputValue();
         const net = await cell(page, 0, 5).inputValue();
@@ -941,7 +941,7 @@ export const purchaseReturn = {
         // A free-standing return reopens with Orig Purchase Book blank; the desktop needs only the party and the
         // voucher number (TR_KR_ISU.cs:4986-4999), so the reopened return saves as it is (N189, G199).
         await page.waitForLoadState('networkidle');
-        const { response: unchanged, blocked } = await submit(page, `Save Return #${vchNo}`);
+        const { response: unchanged, blocked } = await submit(page, `Update #${vchNo}`);
         assert(unchanged, `reopened return not saved: ${blocked}`);
         assert.equal(unchanged.status(), 200, await unchanged.text());
         assert.deepEqual(
@@ -966,7 +966,7 @@ export const purchaseReturn = {
         const afterSave = await field(page, 'Orig Purchase Book').inputValue();
         await cell(page, 0, 4).fill('10');
         await cell(page, 0, 5).fill('10');
-        const edited = await save(page, `Save Return #${vchNo}`);
+        const edited = await save(page, `Update #${vchNo}`);
         assert.equal(edited.status(), 200, await edited.text());
         const [after] = await header(ctx, vchNo);
         const [l] = await lines(ctx, vchNo);
@@ -994,7 +994,7 @@ export const purchaseReturn = {
       async (ctx) => {
         const { page } = await ctx.session();
         const vchNo = await createReturn(ctx, page);
-        await page.getByRole('button', { name: 'New', exact: true }).click();
+        await page.getByRole('button', { name: 'Cancel', exact: true }).click();
         await loadReturn(page, vchNo);
         const [removed] = await Promise.all([
           page.waitForResponse(
@@ -1003,7 +1003,7 @@ export const purchaseReturn = {
               r.request().method() === 'DELETE',
           ),
           page
-            .locator('.panel', { has: page.getByLabel('Voucher No', { exact: true }) })
+            .locator('.voucher-actions')
             .getByRole('button', { name: 'Delete', exact: true })
             .click(),
         ]);
@@ -1162,7 +1162,7 @@ export const purchaseReturn = {
         await clerk.page.goto('/txn/purchase-return');
         await clerk.page.waitForTimeout(1500);
         const visible = await clerk.page
-          .getByRole('button', { name: 'Save Return', exact: true })
+          .getByRole('button', { name: 'Save', exact: true })
           .isVisible()
           .catch(() => false);
         let status = null;
@@ -1201,7 +1201,7 @@ export const purchaseReturn = {
                 x.request().method() === 'DELETE',
             ),
             s.page
-              .locator('.panel', { has: s.page.getByLabel('Voucher No', { exact: true }) })
+              .locator('.voucher-actions')
               .getByRole('button', { name: 'Delete', exact: true })
               .click(),
           ]);
@@ -1218,7 +1218,7 @@ export const purchaseReturn = {
               x.request().method() === 'DELETE',
           ),
           second.page
-            .locator('.panel', { has: second.page.getByLabel('Voucher No', { exact: true }) })
+            .locator('.voucher-actions')
             .getByRole('button', { name: 'Delete', exact: true })
             .click(),
         ]);
@@ -1258,7 +1258,7 @@ export const purchaseReturn = {
         await openReturn(page);
         await pickSupplier(page, PARTIES.local.code);
         await fillLine(page, 0, LINE_W);
-        await page.getByRole('button', { name: 'Save Return', exact: true }).dblclick();
+        await page.getByRole('button', { name: 'Save', exact: true }).dblclick();
         await page.waitForTimeout(2500);
         const after = await counts(ctx);
         assert.equal(after.pr - before.pr, 1);
@@ -1718,7 +1718,7 @@ export const purchaseReturn = {
           const questions = [];
           page.on('dialog', (dialog) => questions.push(dialog.message()));
           await page
-            .locator('.panel', { has: page.getByLabel('Voucher No', { exact: true }) })
+            .locator('.voucher-actions')
             .getByRole('button', { name: 'Delete', exact: true })
             .click();
           await page
