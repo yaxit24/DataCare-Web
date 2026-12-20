@@ -484,7 +484,7 @@ const CHROME_SCREENS = [
     null,
     'TR_SALE_HM.cs (the voucher bar, :4877-4936 layout)',
   ],
-  ['purchase-return', '/txn/purchase-return', false, null, 'TR_KR_ISU.cs (the voucher bar)'],
+  ['purchase-return', '/txn/purchase-return', true, null, 'TR_KR_ISU.cs (the voucher bar)'],
   [
     'sale-return',
     '/txn/sale-return',
