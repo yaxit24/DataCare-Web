@@ -4,7 +4,7 @@
   "basedOn": "96f1b74",
   "node": "v25.8.0 locally (CI target Node 24 LTS)",
   "productionBaseline": {
-    "next": "15.5.28",
+    "next": "15.5.31",
     "react": "19.0.8",
     "react-dom": "19.0.8"
   },
@@ -36,6 +36,6 @@
     }
   ],
   "status": "passed",
-  "disposition": "Next.js 16.4.3 with React fixed at 19.0.8: typecheck, production build, web unit tests (643), the mocked browser smoke and route reachability (126/126) pass. The tag-opening smoke timeout recorded against 16.3.8 on 2026-10-02 does not reproduce on 16.4.3. Per decision D26 production stays on the patched Next.js 15.5 line (15.5.28, which fixes GHSA-2464-fhr4-w9xw) while 15.5 still receives security fixes; the migration to Next.js 16 remains a separate slice, which must also run the real-stack browser suite and the visual protocol on 16.",
+  "disposition": "Next.js 16.4.3 with React fixed at 19.0.8: typecheck, production build, web unit tests (643), the mocked browser smoke and route reachability (126/126) pass. The tag-opening smoke timeout recorded against 16.3.8 on 2026-10-02 does not reproduce on 16.4.3. Per decision D26 production stays on the patched Next.js 15.5 line (15.5.31, which fixes GHSA-2464-fhr4-w9xw, GHSA-7qx7-33qx-rqx2, GHSA-f3mh-rxg3-f5g2 and GHSA-pc58-hwjq-p385) while 15.5 still receives security fixes; the migration to Next.js 16 remains a separate slice, which must also run the real-stack browser suite and the visual protocol on 16.",
   "notes": "Rehearsal performed in a scratch worktree of fix/n86-advisories-2026-10-26 at 96f1b74 with only apps/web next changed to 16.4.3; nothing from it is committed except this record."
 }
