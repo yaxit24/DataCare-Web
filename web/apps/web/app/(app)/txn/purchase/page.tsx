@@ -114,13 +114,16 @@ function PlainPurchasePage() {
         ];
       return [...rs, blankTagRow(tagLine, pricing.defaultLType, last)];
     });
-    setTimeout(() =>
+    const focusLast = () =>
       document
         .querySelector<HTMLInputElement>(
           '[data-testid="purchase-tag-grid"] tbody tr:last-child td:nth-child(2) input',
         )
-        ?.focus(),
-    );
+        ?.focus();
+    // The open last row is already on screen: focus it now, so a key typed next lands in it. A new row is focused
+    // once it is rendered.
+    if (!tagRows.at(-1)?.itCode.trim()) focusLast();
+    else setTimeout(focusLast);
   }
   // Desktop TR_PURC carries TWO sub-detail grids: MSG_IDTL (34 cols, tag side) and MSG_PR_IDTL
   // (25 cols, purchase side). `purchase.ts:133` already accepts `stones` per line and persists it

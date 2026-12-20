@@ -113,7 +113,12 @@ export function tagRowsFromView(lines: any[], defaultLType: string): PurchaseTag
       pcs: str(t.pcs),
       grossWt: str(t.grossWt),
       lessWt: str(t.lessWt),
-      netWt: str(t.netWt),
+      // A stored net equal to GrWt - LsWt is the computed one; any other was typed.
+      netWt:
+        Math.round((Number(t.grossWt ?? 0) - Number(t.lessWt ?? 0)) * 1000) / 1000 ===
+        Number(t.netWt ?? 0)
+          ? ''
+          : str(t.netWt),
       lbrCode: s(t.lbrCode),
       lType: s(t.labourType),
       lbrRate: str(t.labourRate),
@@ -208,6 +213,8 @@ export function PurchaseTagGrid({
         if (j !== i) return r;
         const next = { ...r, [key]: value } as PurchaseTagRow;
         if (key === 'tagNo') next.autoTag = false;
+        // GrWt or LsWt typed: NetWt = GrWt - LsWt again (CommPassTotal, TR_PURC.cs:9700-9722).
+        if (key === 'grossWt' || key === 'lessWt') next.netWt = '';
         if (key === 'itCode' && r.autoTag && value !== r.itCode) {
           next.tagNo = '';
           next.tagSrno = undefined;
