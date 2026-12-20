@@ -154,7 +154,7 @@ const SECTION_COLUMNS = Object.freeze({
   ],
 });
 
-const DESKTOP_FILTERS = ['From Date', 'To Date', 'Book', 'Party', 'Section Type'];
+const DESKTOP_FILTERS = ['From Date', 'To Date', 'Book', 'Party Code', 'Section Type'];
 const DESKTOP_ACTIONS = ['Csv Fil', 'Gstr 1', 'Gstr 2', 'Gstr 3', 'Gsrt1 Csv'];
 
 async function openFromNavigation(ctx, credentials) {
@@ -795,7 +795,7 @@ const WP19_CASES = [
       const { page } = await ctx.session();
       const sale = await saleThroughScreen(ctx, page, 'WP19CSV');
       const report = await openFromNavigation(ctx);
-      await report.getByLabel('Party', { exact: true }).fill('WP19CSV');
+      await report.getByLabel('Party Code', { exact: true }).fill('WP19CSV');
       const response = await runSection(report, SECTION_OPTIONS[1]);
       const query = new URL(response.url()).searchParams;
       assert.equal(query.get('partyCode'), 'WP19CSV');
@@ -909,7 +909,7 @@ const WP19_CASES = [
       );
       assert.equal(invoiceValue, '65517.27', 'LINE_A: net 63,609 + GST 1,908.27, TCS excluded');
       const report = await openFromNavigation(ctx);
-      await report.getByLabel('Party', { exact: true }).fill('WP19TCS');
+      await report.getByLabel('Party Code', { exact: true }).fill('WP19TCS');
       await runSection(report, SECTION_OPTIONS[1]);
       const grid = await screenGrid(report);
       const col = (caption) => grid.captions.indexOf(caption);
@@ -1166,7 +1166,7 @@ export const gstReport = {
         { changed: 'From/To', expected: 'only VCH_DATE inclusive range' },
       ],
       ['filters.book-exact-rows', { changed: 'Book', expected: 'only selected CO_BOOK' }],
-      ['filters.party-exact-rows', { changed: 'Party', expected: 'only selected AC_CODE' }],
+      ['filters.party-exact-rows', { changed: 'Party Code', expected: 'only selected AC_CODE' }],
     ].map(([id, expected]) => desiredCase(id, 'T02', 'read-only', FILTER_SOURCE, expected)),
     notApplicable(
       'filters.location-hidden-in-lite.not-applicable',
@@ -2286,6 +2286,40 @@ export const gstReport = {
       },
     ),
     ...WP19_CASES,
+    C(
+      'keyboard.enter-order-section-first',
+      'T17',
+      'read-only',
+      'WP-A1 (U141): NextDm RP_GST.cs TabIndex cboSectionType 2 (:1238), tBookCode 3 (:1178), tAcCode 4 (:1212), BtnGst1Zoom 6 (:1349), mFromDt/mToDt 1178/1179 (:1357, :1365): Enter in To Date (SetDate then {tab}, :2972-3002) wraps to Section Type, whose Enter tabs to Book (:1932-1938); Book and Party Code tab on (:1813, :1818) to Gstr 1; the box is captioned "Party Code" (:1228)',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await openOn(page);
+        const active = () =>
+          page.evaluate(() => {
+            const el = document.activeElement;
+            return el?.getAttribute('aria-label') || el?.textContent?.trim() || '';
+          });
+        await page.getByLabel('From Date', { exact: true }).focus();
+        const seen = [await active()];
+        for (let i = 0; i < 5; i++) {
+          await page.keyboard.press('Enter');
+          seen.push(await active());
+        }
+        assert.deepEqual(seen, [
+          'From Date',
+          'To Date',
+          'Section Type',
+          'Book',
+          'Party Code',
+          'Gstr 1',
+        ]);
+        return {
+          observation: `Enter order ${seen.join(' -> ')}`,
+          expected: 'From Date, To Date, Section Type, Book, Party Code, Gstr 1',
+        };
+      },
+    ),
     C(
       'filters.date-boxes-labelled',
       'T17',
