@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { fillVoucherNo } from './features/modules/voucherBox.mjs';
 
 /**
  * X16 real-browser journey: the shared TR_WH_SALE form on its two pages, driven through the screen alone, with
@@ -321,7 +322,11 @@ export async function exerciseWholesaleRateCut(page, { checkpoint, owner, tenant
   );
   assert.equal(await inStock('WTAG001'), false);
   assert.equal(await inStock('WTAG002'), false);
-  // The saved voucher is reloaded onto the screen: every figure shown is the stored one.
+  // Save clears the form (CLEAR_DATA, TR_WH_SALE.cs:13467-13482); Load the saved voucher by number, then every
+  // figure shown is the stored one.
+  await fillVoucherNo(page, '1');
+  await page.getByRole('button', { name: 'Load', exact: true }).click();
+  await statusIs('wholesale-sale', 'Loaded voucher 00001');
   await value(page, 'Fine Issue line 1', '11.931');
   await text(page, 'wholesale-sale-received-net', '31355.00');
   await page.getByRole('button', { name: 'Update', exact: true }).waitFor();
