@@ -280,6 +280,28 @@ export const PURC_LEG = {
   discount: 28,
 } as const;
 
+/**
+ * G48: the account a purchase's hallmark charge is debited to when the request names none. The desktop's Purc_Ledr
+ * debits it to 00096 HALLMARK EXP A/C (Ac_Ledr.cs:440, `'00096',A.AC_CODE,0,HM_AMT` with LEDR_KEY tail 16), the
+ * account Old Field creates (MS_UPDATE.cs:19646); HMEXP is the web's code of that account (seedCompany.ts). The
+ * hallmark INCOME account HMCHRG (00097) is the sale's (Ac_Ledr.cs:107) and the purchase day book's (Ac_Rojmel.cs:151).
+ */
+export const PURCHASE_HALLMARK_EXPENSE_AC = 'HMEXP';
+
+/** PR_DATA.RATE_UNFIX 'Y'. Purc_Ledr first sets a NULL to 'N' (Ac_Ledr.cs:376), so only a stored 'Y' is unfixed. */
+export function purchaseRateUnfixed(h: Record<string, unknown>): boolean {
+  return text(h.RATE_UNFIX).toUpperCase() === 'Y';
+}
+
+/**
+ * Whether Purc_Ledr posts the hallmark-charge leg 16 (Dr 00096 HM_AMT) and its GST leg 17: only on a purchase whose
+ * rate is fixed, `AND A.HM_AMT <> 0 AND A.RATE_UNFIX <> 'Y'` (Ac_Ledr.cs:440, :442). The day book's hallmark row has
+ * no such filter (Ac_Rojmel.cs:151) and is written either way.
+ */
+export function purchaseHallmarkChargePosts(h: Record<string, unknown>): boolean {
+  return num(h.HM_AMT) > 0 && !purchaseRateUnfixed(h);
+}
+
 export interface PurchasePostingSettings {
   vchType: string;
   bookName: string;
@@ -389,11 +411,11 @@ export function purchasePostInput(
   const hmAmt = num(h.HM_AMT),
     hmTax = num(h.HM_TAX_AMT),
     hmPct = num(h.HM_TAX_PRC);
-  if (hmAmt > 0) {
-    const base = { ...key, VCH_TYPE: s.vchType };
+  const base = { ...key, VCH_TYPE: s.vchType };
+  if (purchaseHallmarkChargePosts(h)) {
     ledger.push({
       ...base,
-      AC_CODE: s.hmChargeAc ?? 'HMCHRG',
+      AC_CODE: s.hmChargeAc ?? PURCHASE_HALLMARK_EXPENSE_AC,
       LD_CODE: acCode,
       DR_AMT: hmAmt,
       CR_AMT: 0,
@@ -411,9 +433,29 @@ export function purchasePostInput(
     ledger.push({
       ...base,
       AC_CODE: acCode,
-      LD_CODE: s.hmChargeAc ?? 'HMCHRG',
+      LD_CODE: s.hmChargeAc ?? PURCHASE_HALLMARK_EXPENSE_AC,
       DR_AMT: 0,
       CR_AMT: round2(hmAmt + hmTax),
+      SIGN: 'C',
+    });
+  } else if (purchaseRateUnfixed(h) && hmTax > 0) {
+    // A rate-unfixed purchase posts no hallmark charge (Ac_Ledr.cs:440 `AND A.RATE_UNFIX <> 'Y'`), but the GST on it
+    // still is: leg 07 Dr TAX_AC HM_TAX_AMT on `A.RATE_UNFIX = 'Y'` (:406; the same account leg 17 uses on 'N', :442).
+    // The supplier is credited only that tax; the charge itself never reaches the party (:383-393).
+    ledger.push({
+      ...base,
+      AC_CODE: s.taxAc,
+      LD_CODE: acCode,
+      DR_AMT: hmTax,
+      CR_AMT: 0,
+      SIGN: 'D',
+    });
+    ledger.push({
+      ...base,
+      AC_CODE: acCode,
+      LD_CODE: s.taxAc,
+      DR_AMT: 0,
+      CR_AMT: round2(hmTax),
       SIGN: 'C',
     });
   }
@@ -441,7 +483,7 @@ export function purchasePostInput(
       acCode,
       purchaseAc: s.purchaseAc,
       vchType: s.vchType,
-      rateUnfix: text(h.RATE_UNFIX) === 'Y',
+      rateUnfix: purchaseRateUnfixed(h),
       purcAcByItem: s.purcAcByItem,
       lines: details.map((d) => ({
         itCode: text(d.IT_CODE),

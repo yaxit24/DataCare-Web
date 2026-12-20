@@ -56,6 +56,7 @@ export const SYSTEM_ACCOUNT_CODES: readonly string[] = Object.freeze([
   'TCS',
   'TDS',
   'HMCHRG',
+  'HMEXP', // 00096 HALLMARK EXP A/C, the purchase's hallmark charge (G48, Ac_Ledr.cs:440)
   'OLDGOLD',
   'OG',
   'OS',

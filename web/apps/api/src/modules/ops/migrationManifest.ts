@@ -313,4 +313,9 @@ export const EXPECTED_MIGRATIONS: ReadonlyArray<{
     name: '20261202140000_lite_estimate_credit_note_books',
     checksum: 'ea17054364c2e4631f46e01025e3b66f81593ed57dc970daa6b0972d4f67c2a5',
   },
+  {
+    // WP-H1 (G48): HMEXP, the desktop's 00096 HALLMARK EXP A/C the purchase's hallmark charge debits (MS_UPDATE.cs:19646, Ac_Ledr.cs:440).
+    name: '20261220100000_hallmark_exp_account',
+    checksum: '5b9944fb213f6a35afaf3f36947aab69e11647723f19d690d53be0d510618245',
+  },
 ];
