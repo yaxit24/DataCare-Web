@@ -5,6 +5,8 @@ import {
   round,
   roundHalfEven,
   saleReturnAmountBasis,
+  saleReturnDiscountedNet,
+  saleReturnLabourDiscount,
   saleItemAmountWhole,
   saleReturnLabourAmount,
   salesReturnRoundingPolicy,
@@ -27,6 +29,10 @@ export interface SaleReturnPreviewLine {
   rateType?: unknown;
   /** B222: an imported or reopened line's LType (G/N/K/P); blank = Making/g on net weight, the grid's own entry. */
   labourCode?: unknown;
+  /** G115: columns 25 LDisc% and 26 LDiscAmt, and 28 RtnMrp (TR_SALE_RTN.cs:3659-3667). */
+  discountPct?: unknown;
+  discountAmount?: unknown;
+  mrp?: unknown;
 }
 
 const number = (value: unknown): number => Number(value || 0);
@@ -45,7 +51,7 @@ export function saleReturnLinePreview(
   policy: RoundingPolicy,
   amountType: 'N' | 'G' | 'F',
   labourWithGhat: boolean,
-): { fine: number; metal: number; mk: number; net: number } {
+): { fine: number; metal: number; mk: number; discount: number; net: number } {
   const returnPolicy = salesReturnRoundingPolicy(policy);
   const fine = line.fineWt
     ? number(line.fineWt)
@@ -93,13 +99,29 @@ export function saleReturnLinePreview(
           returnPolicy,
         )
     : 0;
+  // G115: LDiscAmt from LDisc% on the labour (or the MRP), taken off the line total (CommPassTotal_Pr,
+  // TR_SALE_RTN.cs:5022-5025, :5051-5071), the writer's own function.
+  const discount = saleReturnLabourDiscount(
+    {
+      labour: mk,
+      discountPct: number(line.discountPct),
+      discountAmount: number(line.discountAmount),
+      mrp: number(line.mrp),
+    },
+    policy,
+  );
   return {
     fine,
     metal,
     mk,
+    discount,
     // Sales Return keeps a whole-rupee, midpoint-to-even line net (salesReturnRoundingPolicy, TR_SALE_RTN.cs).
     // This is deliberately not `lineTotalDesktop`, which follows the Sale grid and keeps paise.
-    net: roundHalfEven(round(metal + mk + number(line.otherAmount), 2), 0),
+    net: saleReturnDiscountedNet(
+      roundHalfEven(round(metal + mk + number(line.otherAmount), 2), 0),
+      discount,
+      number(line.mrp),
+    ),
   };
 }
 

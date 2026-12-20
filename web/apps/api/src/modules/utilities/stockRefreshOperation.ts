@@ -19,7 +19,8 @@ import { stockCoverage, type StockCoverage } from './stockRefreshCoverage.js';
 const fingerprint = (value: unknown): string =>
   createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
-const BLOCKED = 'The stock check only reports differences. It does not change any stock row.';
+const BLOCKED =
+  'This check of every area only reports differences. To rebuild the stock rows of the vouchers that differ, repair one area at a time below.';
 
 /** The first line of every Stock preview: what the check covers, in the operator's words. */
 export function coverageSentence(coverage: StockCoverage): string {

@@ -242,9 +242,11 @@ describe('route policy registry', () => {
     // Tour Sales (TR_TOUR_SALE.cs:9926): GET /rate-cut, /wholesale-quotations, /tour-sales /entry-helps: 910 + 3 = 913.
     // WP-W1 (G14) adds the RATE CUT book's own print, file list and Set (TR_WH_SALE BtnPrint_Click / PrintVchSet):
     // GET /rate-cut/:vchNo/print, GET /rate-cut/print-files, POST /rate-cut/print-files/default: 913 + 3 = 916.
-    // WP-R1I adds the Ledger Report In Out and Ac Purc prints (data, PDF, Excel each): 916 + 6 = 922.
-    expect(routes).toHaveLength(922);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(922);
+    // WP-T1G (G200) adds the Purchase tag grid's TagNo on Enter, NewTagNo (TR_PURC.cs:9302): GET
+    // /purchases/next-tag-no: 916 + 1 = 917.
+    // WP-R1I adds the Ledger Report In Out and Ac Purc prints (data, PDF, Excel each): 917 + 6 = 923.
+    expect(routes).toHaveLength(923);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(923);
 
     const policies = routes.map((route) => ({
       ...route,

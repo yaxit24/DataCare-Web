@@ -166,6 +166,8 @@ export function savedReturnLine(
     itemLot: optionalText(row.ITM_LOT),
     remark: optionalText(row.ITM_REMARK),
     discountPct: optionalNum(row.DISC_PRC),
+    // G115: column 26 LDiscAmt, reloaded from the row (TR_SALE_RTN.cs:10397-10398).
+    discountAmount: optionalNum(row.DISC_AMT),
     employeeCode: optionalText(row.EMP_CODE),
     designImageId: optionalText(row.DESIGN_IMG_ID),
   };
