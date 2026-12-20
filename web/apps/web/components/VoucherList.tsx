@@ -2,6 +2,7 @@
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { formatDesktopDate } from '@datacare/core';
 import { get, del, ApiError } from '../lib/api';
+import { WhatsAppShareLink } from './WhatsAppShareLink';
 
 /** Reusable recent-voucher list for transaction screens: navigate / print / delete / load-to-edit.
  *  `table`+`book` feed GET /vouchers/recent, which lists only the session's company, location and year
@@ -23,6 +24,9 @@ interface VRow extends VoucherIdentity {
   total: number;
   /** Exact decimal text of a total that is a weight (Fine Jv); shown as it is. */
   totalText?: string;
+  /** X03: the party's mobile and the company name for the WhatsApp share link. */
+  acMobile?: string;
+  coName?: string;
 }
 export function VoucherList({
   table,
@@ -197,6 +201,19 @@ export function VoucherList({
                       >
                         Print
                       </a>
+                    )}
+                    {printHref && canPrint && (
+                      <WhatsAppShareLink
+                        share={{
+                          coName: r.coName,
+                          party: r.acName,
+                          voucherType: r.vchType,
+                          vchNo: r.vchNo,
+                          date: formatDesktopDate(r.vchDate),
+                          amount: r.totalText ?? money(r.total),
+                          mobile: r.acMobile,
+                        }}
+                      />
                     )}
                     {deleteBase && (
                       <button
