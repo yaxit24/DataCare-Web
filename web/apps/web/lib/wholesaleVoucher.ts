@@ -136,7 +136,7 @@ export interface VoucherLine {
   storedFine: string;
   /** Weight and purity as they were when `storedFine` was taken; any edit to them drops it. */
   storedFineKey: string;
-  /** B147: the item amount the row holds (a reopened ITM_AMT, or kept by the hidden-cell walk), with its cells. */
+  /** B148: the item amount the row holds (a reopened ITM_AMT, or kept by the hidden-cell walk), with its cells. */
   storedItemAmount: string;
   /** `itemAmountKey` when `storedItemAmount` was taken; any edit to those cells drops it. */
   storedItemAmountKey: string;
@@ -555,7 +555,7 @@ export function adjustAllWestage(
 }
 
 /**
- * B248, B147: the issue grid's cells the company hides (COL_MAST 'WH_ISU' `YES_NO = 'N'`, TR_WH_SALE.cs:8228-8245 of the
+ * B248, B148: the issue grid's cells the company hides (COL_MAST 'WH_ISU' `YES_NO = 'N'`, TR_WH_SALE.cs:8228-8245 of the
  * NextDm Lite build). Each one is left out of the grid, and the line keeps what the desktop's walked row keeps: Enter
  * moves one column on from the tag to NetAmt (:11356-11358, `MsgLastCol` 41 :8261) and `MSG_EnterCell` blanks every
  * zero-width cell it passes but Counter, Design and Size (:8423-8449). The server does the same on save
@@ -605,7 +605,7 @@ export function itemAmountKey(line: VoucherLine): string {
 }
 
 /**
- * The issue line as the walked desktop row leaves it (B147): each hidden cell before OthAmt blank; a ghat the walk
+ * The issue line as the walked desktop row leaves it (B148): each hidden cell before OthAmt blank; a ghat the walk
  * removes drops the stored fine and keeps the item amount the row had (:9336-9369, :9641). A hidden Mrp (col 40) stays
  * on the line while the row is edited: the walk reaches it only after the last shown cell, so every pass until then
  * prices the row at it (:9823-9845); the save then writes the row priced at it with ITM_MRP 0, as the server's walk
@@ -1240,7 +1240,7 @@ export function lineFromSaved(row: Row, side: 'issue' | 'receive'): VoucherLine 
     krNetWt: side === 'issue' && row.krNetWt != null ? String(row.krNetWt) : '',
   };
   line.storedFineKey = fineKey(line, side);
-  // B147: DISPLAY_DATA puts ITM_AMT back in col 32 with col 83 = ITM_RATE (TR_WH_SALE.cs:12506-12508), so the row
+  // B148: DISPLAY_DATA puts ITM_AMT back in col 32 with col 83 = ITM_RATE (TR_WH_SALE.cs:12506-12508), so the row
   // keeps its stored item amount until its rate (or weight, purity, Mrp) changes: an Mrp-priced row of a company that
   // hides Mrp saved ITM_MRP 0 and keeps ItAmt = the Mrp.
   if (side === 'issue' && row.amount != null) {

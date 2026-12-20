@@ -564,7 +564,7 @@ d('wholesale sale / rate cut: stock movement and desktop ledger legs (X16)', () 
          FROM "RATE_CUT_ISU" WHERE tenant_id=$1 ORDER BY "SR_NO"`,
     );
     expect(isu).toEqual([
-      // Stored fine 9.500 kept. B147: the Lite build prices a row with an Mrp at it (NextDm TR_WH_SALE.cs:9823-9845,
+      // Stored fine 9.500 kept. B148: the Lite build prices a row with an Mrp at it (NextDm TR_WH_SALE.cs:9823-9845,
       // `SSRegSrNo <> "HM190NEKU"`): LbrAmt and OthAmt blank, ItAmt = NetAmt = Mrp 25000; LBR_RATE stays (col 35 is
       // not touched). The main-source build reads `= "HM190NEKU"` (:9838), which made the Mrp informational here before.
       {

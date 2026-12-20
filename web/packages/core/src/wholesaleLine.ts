@@ -16,7 +16,7 @@ import { round, roundHalfEven } from './money.js';
  * Deliberately not modelled (recorded in the X16 contract): the fixed wastage column (FixWst%, col 22), the
  * header wastage override (`nWestPrc`), pieces × piece-weight gross (col 7) and bag weight.
  *
- * MRP pricing (B147): the Lite build (NextDm TR_WH_SALE.cs:9823-9845) prices a row with an Mrp (col 40) at it on
+ * MRP pricing (B148): the Lite build (NextDm TR_WH_SALE.cs:9823-9845) prices a row with an Mrp (col 40) at it on
  * every registration but one (`SSRegSrNo <> "HM190NEKU" Or cboItemTyp.SelectedIndex = 2`): LbrAmt and OthAmt blank,
  * ItAmt = NetAmt = Mrp. The main-source build reads `= "HM190NEKU"` (TR_WH_SALE.cs:9838), which is why the web left it
  * out before; the Lite build is the one copied. Tour Sales is its own form, so the caller turns it on (`mrpPricing`).
@@ -82,7 +82,7 @@ export interface WholesaleLineInput {
   /**
    * Issue grid col 32 as the row already holds it. The grid recomputes ItAmt only when ItRate differs from the rate it
    * last priced at (col 83, NextDm TR_WH_SALE.cs:9641-9662), so a figure the row kept through a later change stands:
-   * the reopened voucher's ITM_AMT (col 83 = ITM_RATE, :12506-12508), and the B147 walk over hidden cells.
+   * the reopened voucher's ITM_AMT (col 83 = ITM_RATE, :12506-12508), and the B148 walk over hidden cells.
    */
   itemAmount?: number;
 }

@@ -262,7 +262,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
   const companyValues = useCompanySettings();
   const settings = useMemo(() => {
     const base = wholesaleSettings(companyValues);
-    // B147: TR_WH_SALE prices a row with an Mrp at it (NextDm :9823-9845); Tour Sales is its own form.
+    // B148: TR_WH_SALE prices a row with an Mrp at it (NextDm :9823-9845); Tour Sales is its own form.
     return workflow === 'tour-sale' ? base : { ...base, line: { ...base.line, mrpPricing: true } };
   }, [companyValues, workflow]);
   const [coBook, setCoBook] = useState('');
@@ -274,7 +274,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
-  /** B146: the saved voucher's print, shown in the page right after Save (BtnPrint_Click, TR_WH_SALE.cs:13439). */
+  /** B147: the saved voucher's print, shown in the page right after Save (BtnPrint_Click, TR_WH_SALE.cs:13439). */
   const [printDoc, setPrintDoc] = useState('');
   /** The issue line whose item-detail panel is open (0-based), or null. */
   const [detailLine, setDetailLine] = useState<number | null>(null);
@@ -399,7 +399,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
     });
     return true;
   };
-  // B248, B147: a hidden cell is blank on the walked desktop row (:8423-8449), with the desktop's effect on the amounts.
+  // B248, B148: a hidden cell is blank on the walked desktop row (:8423-8449), with the desktop's effect on the amounts.
   const tagLine = (row: LookupRow, line: VoucherLine) =>
     withoutHiddenCells(
       lineFromTag(row, line, latest.current.header.westPct),
@@ -509,7 +509,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
   });
 
   /**
-   * B146: BtnPrint_Click refuses a user without the print right ("You Have No Print Rights.....", TR_WH_SALE.cs:13614-13618)
+   * B147: BtnPrint_Click refuses a user without the print right ("You Have No Print Rights.....", TR_WH_SALE.cs:13614-13618)
    * and otherwise prints the voucher. A window cannot open once the save has answered (popup blockers allow it only inside
    * the click), so the print shows in the page, as the Purchase / Purchase Return save does (B122).
    */
@@ -557,7 +557,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
       reset();
       next.clear(Number(saved));
       setStatus(`${verb} voucher ${saved.padStart(5, '0')}`);
-      // B146: then BtnPrint_Click on the saved voucher (CurPrnVch, TR_WH_SALE.cs:13427, :13438-13439 of the NextDm Lite
+      // B147: then BtnPrint_Click on the saved voucher (CurPrnVch, TR_WH_SALE.cs:13427, :13438-13439 of the NextDm Lite
       // build), as Purchase Return does after its save (B122). Tour Sales has no print (TR_TOUR_SALE).
       if (workflow !== 'tour-sale') void printSaved(saved);
     } catch (caught) {
@@ -819,7 +819,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
     );
   };
 
-  // B248, B147: an issue cell the company hides is not in the grid (TR_WH_SALE.cs:8237-8240, width 0).
+  // B248, B148: an issue cell the company hides is not in the grid (TR_WH_SALE.cs:8237-8240, width 0).
   const hiddenIssueCell = (column: Column) => {
     const cells: Record<string, string> = { ...ISSUE_HIDDEN_CELLS, ...ISSUE_KEPT_HIDDEN_CELLS };
     const name =

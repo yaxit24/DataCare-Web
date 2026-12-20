@@ -302,7 +302,7 @@ describe('grid totals (MSG_TOT_FILL / MSG_PR_TOT_FILL)', () => {
   });
 });
 
-describe('MRP pricing and a kept item amount (B147, NextDm TR_WH_SALE.cs:9641, :9823-9845)', () => {
+describe('MRP pricing and a kept item amount (B148, NextDm TR_WH_SALE.cs:9641, :9823-9845)', () => {
   const lite: WholesaleLineSettings = { ...desktop, mrpPricing: true };
 
   it('prices a row with an Mrp at it: LbrAmt and OthAmt blank, ItAmt = NetAmt = Mrp (:9830-9845)', () => {

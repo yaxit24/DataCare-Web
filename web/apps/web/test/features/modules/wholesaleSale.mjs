@@ -1535,10 +1535,10 @@ export const wholesaleSale = {
       },
     ),
     C(
-      'b146.print-right-after-save',
+      'b147.print-right-after-save',
       'T03',
       'mutation',
-      'B146: Save clears the form for the next voucher and then prints the saved one in the page, as TR_WH_SALE does (CLEAR_DATA then BtnPrint_Click on CurPrnVch, TR_WH_SALE.cs:13427, :13438-13439 of the NextDm build), the Purchase Return way (B122)',
+      'B147: Save clears the form for the next voucher and then prints the saved one in the page, as TR_WH_SALE does (CLEAR_DATA then BtnPrint_Click on CurPrnVch, TR_WH_SALE.cs:13427, :13438-13439 of the NextDm build), the Purchase Return way (B122)',
       async (ctx) => {
         const t = await seedTag(ctx, { net: 5, touch: 92 });
         const { page } = await open(ctx);
@@ -1556,7 +1556,7 @@ export const wholesaleSale = {
         // CLEAR_DATA: the form is ready for the next voucher (B244): no tag on line 1, Save not Update.
         assert.equal(await page.getByLabel('TagNo Issue line 1', { exact: true }).inputValue(), '');
         assert.equal(await page.getByRole('button', { name: 'Update' }).count(), 0);
-        await ctx.shot(page, 'b146-print-after-save');
+        await ctx.shot(page, 'b147-print-after-save');
         return {
           observation: `voucher ${vchNo} saved; the form is clear and its print shows in the page (${doc.length} chars)`,
           expected: { print: 'saved voucher', form: 'cleared' },
@@ -1567,10 +1567,10 @@ export const wholesaleSale = {
       },
     ),
     C(
-      'b147.lite-hidden-cells-mrp-tag',
+      'b148.lite-hidden-cells-mrp-tag',
       'T03',
       'mutation',
-      "B147: under the installer's COL_MAST 'WH_ISU' the walk blanks every hidden cell it passes (MSG_EnterCell, TR_WH_SALE.cs:8423-8449 of the NextDm build), not only labour: an MRP tag (Mrp 25,000, other 300, labour 100/g) is priced at its Mrp before the walk (:9823-9845: LbrAmt and OthAmt blank, ItAmt = NetAmt = Mrp) and the hidden Mrp cell is blanked after it, so the bill is 25,000 with ITM_MRP 0; no Ght%, GhtWt, ORate, OFine, Mrp cells",
+      "B148: under the installer's COL_MAST 'WH_ISU' the walk blanks every hidden cell it passes (MSG_EnterCell, TR_WH_SALE.cs:8423-8449 of the NextDm build), not only labour: an MRP tag (Mrp 25,000, other 300, labour 100/g) is priced at its Mrp before the walk (:9823-9845: LbrAmt and OthAmt blank, ItAmt = NetAmt = Mrp) and the hidden Mrp cell is blanked after it, so the bill is 25,000 with ITM_MRP 0; no Ght%, GhtWt, ORate, OFine, Mrp cells",
       async (ctx) => {
         // The template's hidden WH_ISU cells (fixtures/desktop-template/COL_MAST.json, company 01).
         const setup = [
@@ -1645,7 +1645,7 @@ export const wholesaleSale = {
                   !headers.includes(hidden),
                   `${hidden} is not in the issue grid: ${headers.join(' | ')}`,
                 );
-              await ctx.shot(page, 'b147-mrp-tag-hidden-cells');
+              await ctx.shot(page, 'b148-mrp-tag-hidden-cells');
               if (await toggle.count()) await toggle.first().click();
             },
           });

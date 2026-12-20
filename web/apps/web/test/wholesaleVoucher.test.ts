@@ -759,7 +759,7 @@ describe('WP-30: fine kasar and the item-detail rows', () => {
   });
 });
 
-describe('hidden Lite cells after the Enter walk (B147, TR_WH_SALE.cs:8423-8449 of the NextDm build)', () => {
+describe('hidden Lite cells after the Enter walk (B148, TR_WH_SALE.cs:8423-8449 of the NextDm build)', () => {
   const lite = { ...desktop, line: { ...desktop.line, mrpPricing: true } };
   // The template company's hidden WH_ISU cells the line carries (fixtures/desktop-template/COL_MAST.json).
   const hidden = new Set([

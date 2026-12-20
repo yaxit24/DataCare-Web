@@ -2018,7 +2018,7 @@ mobile` through a WhatsApp client, only when the mobile is longer than 5 charact
   (`TR_PURC_HM.cs:3703`, `:6941-6944`); the Purchase screen asks `GET /purchases/entry-helps` (`rateUnfixOffered`, from
   `CO_MAST.CO_SNAME`) and draws the box only then. A stored `RATE_UNFIX = 'Y'` still travels with the voucher.
 
-- **Wh Sales after Save (B244, B146).** Like the desktop, Save and Update clear the form, Voucher No shows the book's
+- **Wh Sales after Save (B244, B147).** Like the desktop, Save and Update clear the form, Voucher No shows the book's
   next number, and BtnPrint_Click runs on the saved voucher (`CurPrnVch`, `CLEAR_DATA`, `BtnPrint_Click`,
   `TR_WH_SALE.cs:13427`, `:13438-13439` of the NextDm build; Rate Cut and Wh Quotation are the same form). A user without
   the print right gets "You Have No Print Rights.....". The web shows the saved voucher's print in the page, as the

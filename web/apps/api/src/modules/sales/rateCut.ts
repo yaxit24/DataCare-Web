@@ -13,7 +13,7 @@ import {
 import { settleMoneyMetal, type SettlementResult } from './settlement.js';
 import { wholesaleChecksBeforeWrite, wholesaleChecksOnBand } from './wholesaleSaveChecks.js';
 import { releaseRateCutTagsTx } from './rateCutTags.js';
-import { issueLineDefaultsTx, withDesktopDefaults } from './wholesaleLineDefaults.js';
+import * as wld from './wholesaleLineDefaults.js';
 import {
   consumeWholesaleLinksTx,
   consumeWholesaleQuotationTx,
@@ -475,8 +475,7 @@ export interface RateCutLine extends CopiedLineFields {
   lbrAmt?: number;
   othAmt?: number;
   mrp?: number;
-  /** ItAmt the row already holds; the grid keeps it while ItRate is unchanged (core `wholesaleIssueLine`, B147). */
-  itemAmount?: number;
+  itemAmount?: number; // ItAmt the row holds (col 83 rule, core `wholesaleIssueLine`)
   taxPct?: number;
   itType?: 'G' | 'S';
   /** Typed item-detail rows of a loose line (WP-30); see wholesaleDetailRows.ts. */
@@ -2067,26 +2066,10 @@ export async function writeRateCut(
     const detailPlan = residual
       ? await planWholesaleDetails(tx, tenantId, key.CO_CODE, issuedInput)
       : null;
-    // The TR_WH_SALE grid arithmetic (labour from its basis, conversion rate, less weight / hallmark fine, other
-    // fine, MRP pricing on that form's books) on the wholesale workflow; TR_BUL_SALE's grid is not derived yet and
-    // keeps the older rule.
-    const lineMath: LineMath =
-      workflow === 'wholesale'
-        ? {
-            wholesale: {
-              labourIncludesGhat: behavior.labourIncludesGhat,
-              companyLabourType: companyLabourType(behavior.labourType),
-              mrpPricing: options.bookGuard !== 'tour-sale',
-            },
-          }
-        : {};
-    const issueDefaults = await issueLineDefaultsTx(
-      tx,
-      tenantId,
-      key.CO_CODE,
-      options.bookGuard,
-      (line) => computeLine(line, itType, { ...lineMath, side: 'issue' }).itmAmt,
-    );
+    const lineMath = wld.wholesaleLineMath(workflow, behavior, options.bookGuard);
+    const itAmt = (l: RateCutLine) => computeLine(l, itType, { ...lineMath, side: 'issue' }).itmAmt;
+    const lineScope = { tenantId, coCode: key.CO_CODE, bookGuard: options.bookGuard };
+    const issueDefaults = await wld.issueLineDefaultsTx(tx, lineScope, itAmt);
     const effective: EffectiveLine[] = issuedInput.map((rawLine, index) => {
       const line = detailPlan ? detailPlan.patch(rawLine, index) : rawLine;
       const tag = tags[index];
@@ -2098,7 +2081,7 @@ export async function writeRateCut(
     });
     const receivedLines = receivedInput.map((line) =>
       withLabourBasis(
-        withDesktopDefaults(
+        wld.withDesktopDefaults(
           line,
           'receive',
           undefined,

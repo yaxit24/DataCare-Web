@@ -58,7 +58,7 @@ export function useWholesaleLinks(options: {
   /** CLEAR_DATA, which the desktop runs when a quotation import is refused (:17704). */
   clear: () => void;
   /**
-   * B147: a tag F1 puts in the grid is walked on by Enter like a typed one, blanking the hidden cells (the form's
+   * B148: a tag F1 puts in the grid is walked on by Enter like a typed one, blanking the hidden cells (the form's
    * `withoutHiddenCells`). The bulk approval and quotation imports are not walked: they fill the grid and leave it.
    */
   walk?: (line: VoucherLine) => VoucherLine;

@@ -1,7 +1,7 @@
 import type { RateCutLine } from './rateCut.js';
 
 /**
- * B248, B147: the Wh Sales issue grid's cells under the company's column setup.
+ * B248, B148: the Wh Sales issue grid's cells under the company's column setup.
  *
  * TR_WH_SALE (`MSG_CLEAR`, TR_WH_SALE.cs:8228-8245 of the NextDm Lite build) reads the COL_MAST rows of BOOK_NAME
  * 'WH_ISU' (:8234) and gives a column with `YES_NO = 'N'` width 0 (:8237-8240). The installer template company
@@ -43,6 +43,57 @@ const CELL_FIELDS: ReadonlyArray<readonly [string, keyof RateCutLine]> = [
   ['ORATE', 'otherRate'], // col 38
   ['OFINE', 'otherFine'], // col 39
 ];
+
+/**
+ * Every WH_ISU cell the Enter walk passes, by COL_MAST name and grid column (captions :8060-8120): cols 2-40 but 5, 6
+ * and 9, which MSG_EnterCell does not blank (:8426). Cells past NetAmt (col 41) are never reached: KrNwt (47), KrTouch
+ * (50), KrWst% (51), KrFine (52), PrCost (56). The one test for "does the walk blank this hidden cell" for every caller
+ * (`blankedByWalk`).
+ */
+export const WALKED_CELLS: Readonly<Record<string, number>> = {
+  ITMLOT: 2,
+  ITCODE: 3,
+  ITNAME: 4,
+  STYLE: 7,
+  COLOR: 8,
+  HUID: 10,
+  BAGWT: 11,
+  PCS: 12,
+  BAGTOT: 13,
+  PSWT: 14,
+  GRWT: 15,
+  OTHWT: 16,
+  NETWT: 17,
+  'GHT%': 18,
+  GHTWT: 19,
+  TOUCH: 20,
+  'WEST%': 21,
+  'FIXWST%': 22,
+  LTOUCH: 23,
+  LESSWT: 24,
+  HMFINE: 25,
+  FINE: 26,
+  NETFINE: 27,
+  SLVRFINE: 28,
+  CONRATE: 29,
+  'CON%': 30,
+  ITRATE: 31,
+  ITAMT: 32,
+  'LBR%': 33,
+  LTYPE: 34,
+  LBRRATE: 35,
+  LBRAMT: 36,
+  OTHAMT: 37,
+  ORATE: 38,
+  OFINE: 39,
+  MRP: 40,
+};
+
+/** Whether a row walked by Enter from the tag to NetAmt comes out with this cell blank: hidden and on the way. */
+export function blankedByWalk(hidden: ReadonlySet<string>, name: string): boolean {
+  const key = name.trim().toUpperCase();
+  return hidden.has(key) && WALKED_CELLS[key] != null;
+}
 
 /** The original names of the WH_ISU columns the company hides (`YES_NO = 'N'`), upper-cased. */
 export async function readWhIsuHiddenColumnsTx(
@@ -91,12 +142,12 @@ export function walkHiddenIssueCells(
   if (!hidden.size) return line;
   const out: Record<string, unknown> = { ...line };
   for (const [name, field] of CELL_FIELDS) {
-    if (hidden.has(name)) out[field] = field === 'lbrType' ? '' : 0;
+    if (blankedByWalk(hidden, name)) out[field] = field === 'lbrType' ? '' : 0;
   }
   const hadGhat = num(line.ghtPct) !== 0 || num(line.ghtWt) !== 0;
   const hasGhat = num(out.ghtPct) !== 0 || num(out.ghtWt) !== 0;
   const ghatGone = hadGhat && !hasGhat && line.fine != null;
-  const pricedAtMrp = hidden.has('MRP') && num(line.mrp) !== 0;
+  const pricedAtMrp = blankedByWalk(hidden, 'MRP') && num(line.mrp) !== 0;
   if ((ghatGone || pricedAtMrp) && line.itemAmount == null) out.itemAmount = itemAmountOf(line);
   if (ghatGone) delete out.fine;
   if (pricedAtMrp) {

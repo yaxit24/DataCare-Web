@@ -7,7 +7,7 @@ import { seedCompany } from '../src/modules/ops/seedCompany.js';
 import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
 
 /**
- * B147: Wh Sales blanks EVERY hidden issue cell its Enter walk passes, not only the labour (B248).
+ * B148: Wh Sales blanks EVERY hidden issue cell its Enter walk passes, not only the labour (B248).
  *
  * Desktop authority (TR_WH_SALE of the NextDm Lite build):
  * - MSG_CLEAR gives each COL_MAST 'WH_ISU' column with `YES_NO = 'N'` width 0 (:8228-8245); the installer company
@@ -36,7 +36,7 @@ const YEAR = `${startYear}-${startYear + 1}`;
 const DAY = `${startYear}-06-15`;
 
 (enabled ? describe : describe.skip)(
-  'Wh Sales hidden Lite cells after the Enter walk (B147)',
+  'Wh Sales hidden Lite cells after the Enter walk (B148)',
   () => {
     let owner: PrismaClient;
     let runtime: PrismaClient;
