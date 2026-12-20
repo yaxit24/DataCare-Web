@@ -225,6 +225,9 @@ export async function deriveWholesalePostingsTx(
       coBook: scope.coBook,
       billNo: text(h.BILL_NO).slice(0, 30) || undefined,
       hdVchNo: text(h.HD_VCH_NO),
+      // A.MAIN_USER on every leg (Ac_Ledr.cs:615-776): the stored header's user, never the session's (B245).
+      mainUser: text(h.MAIN_USER),
+      dataType: cls.dataType,
     }).map((line) => ({ ...line, ENTRY_TIME: vchTime }));
   } catch (error) {
     if (error instanceof RateCutValidationError) return refuse(error.message);
@@ -244,7 +247,6 @@ export async function deriveWholesalePostingsTx(
     masterName: party?.name ?? String(h.AC_NAME ?? ''),
     vchDesc: String(h.VCH_DESC ?? ''),
     itType,
-    desktopShape: mainBook === 'WH SALES',
     accounts: accounts as Record<string, string | undefined>,
     figures: figures as unknown as Row,
     headerTotals: { prBillOs: num(h.PR_BILL_OS), slBillOs: num(h.SL_BILL_OS) },

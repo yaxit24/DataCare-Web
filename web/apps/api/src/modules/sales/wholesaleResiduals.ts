@@ -1,5 +1,4 @@
 import { round } from '@datacare/core';
-import { buildRateCutRojmel, rojmelMetalFor } from '../shared/rojmel.js';
 import { buildWholesaleRojmel, type WholesaleRojmelLine } from '../shared/rojmelWholesale.js';
 import { versionOf, writeSetStateTx, type VersionedVoucherKey } from '../vouchers/version.js';
 import { readStoredDetails } from './wholesaleDetailRows.js';
@@ -26,8 +25,6 @@ export interface RojmelRowsArgs {
   masterName: string;
   vchDesc: string;
   itType: 'G' | 'S';
-  /** Desktop `Wh_Sales_Rojmel` shape (the Wh Sales book, gold and silver). Rate Cut keeps the measured nine-type shape. */
-  desktopShape: boolean;
   accounts: Record<string, string | undefined>;
   /** BOOK_DETL by SR_NO as stored, blank codes included (see `readBookSlots`). */
   slots: Record<number, string | undefined>;
@@ -57,7 +54,12 @@ const asLine = (row: Row): WholesaleRojmelLine => ({
   itCode: String(row.IT_CODE ?? ''),
 });
 
-/** The ROJ_MEL_DATA rows of one voucher: the desktop's own for a Wh Sales, else the earlier nine-type builder. */
+/**
+ * The ROJ_MEL_DATA rows of one voucher. `Wh_Sales_Rojmel` is one routine for every book it serves, `B.MAIN_BOOK IN
+ * ('WH SALES','RATE CUT','BUL WH SALE','TOUR SALES')` on each insert (Ac_Rojmel.cs:221-311), so Wh Sales, Rate Cut,
+ * bullion and Tour Sales all take the desktop's rows: names, IT_DESC = VCH_DESC, the slot joins and the type-13 money
+ * row (B245; WP-30 decision 1, the source wins over the earlier nine-type shape measured on one company's rows).
+ */
 export function rateCutRojmelRows(a: RojmelRowsArgs): any[] {
   const money2 = (v: unknown): number => round(n(v), 2);
   const f = a.figures as any;
@@ -72,54 +74,27 @@ export function rateCutRojmelRows(a: RojmelRowsArgs): any[] {
     partyName: a.headerName,
     partyCode: a.customer,
   };
-  const gold = a.itType === 'G';
-  if (a.desktopShape) {
-    return buildWholesaleRojmel(ctx, {
-      itType: a.itType,
-      interestFine: n(f.intFine),
-      interestAccount: a.accounts.interestAc,
-      silverFineCr: n(f.slvFineCr),
-      silverFineDr: n(f.slvFineDr),
-      silverAmountCr: n(f.slvAmtCr),
-      silverAmountDr: n(f.slvAmtDr),
-      silverFineRate: n(f.slvFineRate),
-      slots: a.slots,
-      cardAc: a.cardAc,
-      saleChequeAmount: n(f.slChqAmt),
-      saleCardAmount: n(f.slCardAmt),
-      saleKasarAmount: n(f.slKasarAmt),
-      purchaseCardAmount: n(f.prCardAmt),
-      purchaseLabourAmount: money2(n(f.prLbrAmt) + n(f.prOthAmt)),
-      headerName: a.headerName,
-      masterName: a.masterName,
-      vchDesc: a.vchDesc,
-      dataType: a.dataType,
-      bankAc: a.bankAc,
-      fineRate: n(f.fineRate),
-      drFine: n(f.drFine),
-      crFine: n(f.crFine),
-      purchaseBillOs: a.headerTotals.prBillOs,
-      saleBillOs: a.headerTotals.slBillOs,
-      purchaseAmount: money2(n(f.crAmt) + n(f.prItmAmt)),
-      saleAmount: money2(n(f.drAmt) + n(f.slItmAmt)),
-      ksrFineDr: a.ksrFineDr,
-      ksrFineCr: a.ksrFineCr,
-      purchaseChequeAmount: n(f.prChqAmt),
-      purchaseKasarAmount: n(f.prKasarAmt),
-      labourAmount: a.labourAmount,
-      issued: a.issuedRows.map(asLine),
-      received: a.receivedRows.map(asLine),
-    });
-  }
-  const sale = gold ? a.accounts.goldAc : a.accounts.silverSaleAc;
-  const purchase = gold ? a.accounts.purchaseAc : a.accounts.silverPurcAc;
-  return buildRateCutRojmel(ctx, {
-    saleAc: String(sale ?? ''),
-    purchaseAc: String(purchase ?? ''),
-    kasarFineAc: String(a.accounts.fineKasarAc ?? a.accounts.kasarAc ?? ''),
-    purchaseKasarAc: String(a.accounts.purchaseKasarAc ?? a.accounts.kasarAc ?? ''),
+  return buildWholesaleRojmel(ctx, {
+    itType: a.itType,
+    interestFine: n(f.intFine),
+    interestAccount: a.accounts.interestAc,
+    silverFineCr: n(f.slvFineCr),
+    silverFineDr: n(f.slvFineDr),
+    silverAmountCr: n(f.slvAmtCr),
+    silverAmountDr: n(f.slvAmtDr),
+    silverFineRate: n(f.slvFineRate),
+    slots: a.slots,
+    cardAc: a.cardAc,
+    saleChequeAmount: n(f.slChqAmt),
+    saleCardAmount: n(f.slCardAmt),
+    saleKasarAmount: n(f.slKasarAmt),
+    purchaseCardAmount: n(f.prCardAmt),
+    purchaseLabourAmount: money2(n(f.prLbrAmt) + n(f.prOthAmt)),
+    headerName: a.headerName,
+    masterName: a.masterName,
+    vchDesc: a.vchDesc,
+    dataType: a.dataType,
     bankAc: a.bankAc,
-    metal: rojmelMetalFor(a.itType),
     fineRate: n(f.fineRate),
     drFine: n(f.drFine),
     crFine: n(f.crFine),
@@ -127,11 +102,13 @@ export function rateCutRojmelRows(a: RojmelRowsArgs): any[] {
     saleBillOs: a.headerTotals.slBillOs,
     purchaseAmount: money2(n(f.crAmt) + n(f.prItmAmt)),
     saleAmount: money2(n(f.drAmt) + n(f.slItmAmt)),
-    kasarFineDr: a.ksrFineDr,
-    kasarFineCr: a.ksrFineCr,
+    ksrFineDr: a.ksrFineDr,
+    ksrFineCr: a.ksrFineCr,
     purchaseChequeAmount: n(f.prChqAmt),
     purchaseKasarAmount: n(f.prKasarAmt),
-    masterName: a.masterName,
+    labourAmount: a.labourAmount,
+    issued: a.issuedRows.map(asLine),
+    received: a.receivedRows.map(asLine),
   });
 }
 
