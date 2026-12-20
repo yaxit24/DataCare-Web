@@ -156,7 +156,10 @@ export const headerCases = ({ C, open: openScreen, seedTag, sell, voucherOf }) =
         const response = await sell(page, { tag: t.tag, cutFine: t.fine, cash: 59540 });
         assert.equal(response.status(), 201, await response.text());
         const vchNo = await voucherOf(response);
-        // The saved voucher is open in edit mode: the tag row has West% 0 and the stored fine 9.160.
+        // The saved voucher reopens in edit mode (Update); wait for that reload to settle before F1, else it would
+        // overwrite the adjusted grid. The tag row has no West% and the stored fine 9.160.
+        await page.getByRole('button', { name: 'Update', exact: true }).waitFor();
+        await page.waitForLoadState('networkidle');
         await value(page, 'Fine Issue line 1', '9.160');
         const { westPct } = boxes(page);
         await westPct.fill('1.5');

@@ -54,7 +54,7 @@ export function WholesalePrintBar({
         setNoWebLayout(r.noWebLayout ?? []);
       })
       .catch(() => setFiles(['']));
-  }, [scope, coBook]);
+  }, [scope, coBook, endpoint]);
   const open = (copies: string) =>
     openDocument(
       `/api${endpoint}/${encodeURIComponent(vchNo)}/print?${scope}&file=${encodeURIComponent(file)}&copies=${copies}&format=html`,
