@@ -57,7 +57,6 @@ import {
   SalesOrderDesignPreview,
 } from '../../../../components/SalesOrderDesignPicker';
 import { DesktopDateInput } from '../../../../components/DesktopDateInput';
-import { ITEMS_BOX } from '../../../../lib/itemsBox';
 
 const r2 = (x: number) => round(x, 2);
 /** The row cells the grid shows (U222); the specifications section shows the others. */
@@ -723,7 +722,7 @@ export default function SalesOrderPage() {
     `/api/sales/order-confirmation?${scopeQuery}&vchNo=${encodeURIComponent(voucherNo)}&format=html`;
 
   return (
-    <div style={{ minWidth: 0, maxWidth: '100%' }}>
+    <div style={{ minWidth: 0, maxWidth: '100%' }} className="desk-form">
       <h1>Sales Order</h1>
       {msg && <div className={`msg ${msg.kind}`}>{msg.text}</div>}
       <div className="panel">
@@ -830,190 +829,193 @@ export default function SalesOrderPage() {
             </div>
           </div>
 
-          <div className="panel" style={ITEMS_BOX}>
+          <div className="panel">
             <h2>Sales Order Items</h2>
             {/* U222: the desktop grid's columns in its Enter order (TR_SALE_ORD.cs:7894-7900, l-so-grid-desk.png). */}
-            <table className="grid" onKeyDown={handleGridKey}>
-              <thead>
-                <tr>
-                  <th>ItCode</th>
-                  <th>Design</th>
-                  <th>Size</th>
-                  <th>Remark</th>
-                  <th className="num">Pcs</th>
-                  <th className="num">GrWt</th>
-                  <th className="num">LsWt</th>
-                  <th className="num">NetWt</th>
-                  <th>RtFix</th>
-                  <th className="num">ItRate</th>
-                  <th className="num">ItAmt</th>
-                  <th>LType</th>
-                  <th className="num">LbrRate</th>
-                  <th className="num">LbrAmt</th>
-                  <th className="num">OthAmt</th>
-                  <th>DelDate</th>
-                  <th className="num">TotAmt</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
-                {(editorCurrent ? rows : []).map((r, i) => {
-                  const numberCell = (
-                    field: keyof Row,
-                    label: string,
-                    width: number,
-                    leave: (
-                      index: number,
-                      key: keyof Row,
-                      next?: EventTarget | null,
-                    ) => void = commitLabour,
-                  ) => (
-                    <td className="num">
-                      <input
-                        aria-label={`${label} item ${i + 1}`}
-                        inputMode="decimal"
-                        onFocus={() => focusLabour(i)}
-                        onBlur={(event) => leave(i, field, event.relatedTarget)}
-                        value={String(r[field] ?? '')}
-                        onChange={(e) => setRow(i, field, e.target.value)}
-                        style={{ width, textAlign: 'right' }}
-                      />
-                    </td>
-                  );
-                  const flagCell = (field: 'rateFix' | 'labourType', label: string) => (
-                    <td>
-                      <input
-                        aria-label={`${label} item ${i + 1}`}
-                        maxLength={1}
-                        value={r[field]}
-                        onChange={(e) => setRow(i, field, e.target.value.toUpperCase())}
-                        style={{ width: 34, textAlign: 'center' }}
-                      />
-                    </td>
-                  );
-                  return (
-                    <tr key={r.clientKey} onFocus={() => setImageRow(i)}>
-                      <td>
-                        <LookupPicker
-                          entity="items"
-                          ariaLabel={`Item code ${i + 1}`}
-                          value={r.itCode}
-                          onChange={(v) => setRow(i, 'itCode', v)}
-                          onPick={(item) => itemPicked(i, item)}
-                          style={{ width: 90 }}
+            {/* U02: the item grid (TR_SALE_ORD MSG) scrolls in its own box. */}
+            <div className="desk-items">
+              <table className="grid" onKeyDown={handleGridKey}>
+                <thead>
+                  <tr>
+                    <th>ItCode</th>
+                    <th>Design</th>
+                    <th>Size</th>
+                    <th>Remark</th>
+                    <th className="num">Pcs</th>
+                    <th className="num">GrWt</th>
+                    <th className="num">LsWt</th>
+                    <th className="num">NetWt</th>
+                    <th>RtFix</th>
+                    <th className="num">ItRate</th>
+                    <th className="num">ItAmt</th>
+                    <th>LType</th>
+                    <th className="num">LbrRate</th>
+                    <th className="num">LbrAmt</th>
+                    <th className="num">OthAmt</th>
+                    <th>DelDate</th>
+                    <th className="num">TotAmt</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(editorCurrent ? rows : []).map((r, i) => {
+                    const numberCell = (
+                      field: keyof Row,
+                      label: string,
+                      width: number,
+                      leave: (
+                        index: number,
+                        key: keyof Row,
+                        next?: EventTarget | null,
+                      ) => void = commitLabour,
+                    ) => (
+                      <td className="num">
+                        <input
+                          aria-label={`${label} item ${i + 1}`}
+                          inputMode="decimal"
+                          onFocus={() => focusLabour(i)}
+                          onBlur={(event) => leave(i, field, event.relatedTarget)}
+                          value={String(r[field] ?? '')}
+                          onChange={(e) => setRow(i, field, e.target.value)}
+                          style={{ width, textAlign: 'right' }}
                         />
                       </td>
+                    );
+                    const flagCell = (field: 'rateFix' | 'labourType', label: string) => (
                       <td>
                         <input
-                          aria-label={`Design item ${i + 1}`}
-                          ref={(element) => {
-                            if (element) designInputRefs.current.set(r.clientKey, element);
-                            else designInputRefs.current.delete(r.clientKey);
-                          }}
-                          onKeyDown={(event) => {
-                            if (event.key === 'F1') {
-                              event.preventDefault();
-                              event.stopPropagation();
-                              openDesign(i);
+                          aria-label={`${label} item ${i + 1}`}
+                          maxLength={1}
+                          value={r[field]}
+                          onChange={(e) => setRow(i, field, e.target.value.toUpperCase())}
+                          style={{ width: 34, textAlign: 'center' }}
+                        />
+                      </td>
+                    );
+                    return (
+                      <tr key={r.clientKey} onFocus={() => setImageRow(i)}>
+                        <td>
+                          <LookupPicker
+                            entity="items"
+                            ariaLabel={`Item code ${i + 1}`}
+                            value={r.itCode}
+                            onChange={(v) => setRow(i, 'itCode', v)}
+                            onPick={(item) => itemPicked(i, item)}
+                            style={{ width: 90 }}
+                          />
+                        </td>
+                        <td>
+                          <input
+                            aria-label={`Design item ${i + 1}`}
+                            ref={(element) => {
+                              if (element) designInputRefs.current.set(r.clientKey, element);
+                              else designInputRefs.current.delete(r.clientKey);
+                            }}
+                            onKeyDown={(event) => {
+                              if (event.key === 'F1') {
+                                event.preventDefault();
+                                event.stopPropagation();
+                                openDesign(i);
+                              }
+                            }}
+                            value={r.designNo}
+                            onChange={(e) => setRow(i, 'designNo', e.target.value)}
+                            style={{ width: 70 }}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => openDesign(i)}
+                            disabled={!r.itCode}
+                            aria-label={`Choose design item ${i + 1}`}
+                            title="Choose design (F1)"
+                          >
+                            …
+                          </button>
+                        </td>
+                        <td>
+                          <input
+                            aria-label={`Size item ${i + 1}`}
+                            value={r.itmSize}
+                            onChange={(e) => setRow(i, 'itmSize', e.target.value)}
+                            style={{ width: 50 }}
+                          />
+                        </td>
+                        <td>
+                          <input
+                            aria-label={`Remark item ${i + 1}`}
+                            value={r.remark}
+                            onChange={(e) => setRow(i, 'remark', e.target.value)}
+                            style={{ width: 100 }}
+                          />
+                        </td>
+                        {numberCell('pcs', 'Pieces', 44)}
+                        {numberCell('grossWt', 'Gross weight', 64, commitWeight)}
+                        {numberCell('lessWt', 'Less weight', 56, commitWeight)}
+                        {numberCell('netWt', 'Net weight', 64)}
+                        {flagCell('rateFix', 'Rate fix')}
+                        {numberCell('rate', 'Rate', 70)}
+                        <td className="num" aria-label={`Item amount item ${i + 1}`}>
+                          {r.itCode.trim() && previewReady ? money(Number(r.itemAmount) || 0) : '—'}
+                        </td>
+                        {flagCell('labourType', 'Labour type')}
+                        {numberCell('labourRate', 'Labour rate', 60)}
+                        {numberCell('labourAmount', 'Labour amount', 70)}
+                        {numberCell('otherAmount', 'Other amount', 60)}
+                        <td>
+                          <SalesOrderDeliveryCell
+                            label={`Delivery date item ${i + 1}`}
+                            value={r.orderDeliveryDate}
+                            onChange={(iso) => setRow(i, 'orderDeliveryDate', iso)}
+                          />
+                        </td>
+                        <td className="num" aria-label={`Total amount item ${i + 1}`}>
+                          {r.itCode.trim() && previewReady ? money(lineNet(r)) : '—'}
+                        </td>
+                        <td>
+                          <button
+                            type="button"
+                            className="danger"
+                            aria-label={`Remove item ${i + 1}`}
+                            onClick={() =>
+                              setRows((rs) =>
+                                rs.length > 1
+                                  ? rs.filter((_, j) => j !== i)
+                                  : [newRow(++parentSequence.current)],
+                              )
                             }
-                          }}
-                          value={r.designNo}
-                          onChange={(e) => setRow(i, 'designNo', e.target.value)}
-                          style={{ width: 70 }}
-                        />
-                        <button
-                          type="button"
-                          onClick={() => openDesign(i)}
-                          disabled={!r.itCode}
-                          aria-label={`Choose design item ${i + 1}`}
-                          title="Choose design (F1)"
-                        >
-                          …
-                        </button>
-                      </td>
-                      <td>
-                        <input
-                          aria-label={`Size item ${i + 1}`}
-                          value={r.itmSize}
-                          onChange={(e) => setRow(i, 'itmSize', e.target.value)}
-                          style={{ width: 50 }}
-                        />
-                      </td>
-                      <td>
-                        <input
-                          aria-label={`Remark item ${i + 1}`}
-                          value={r.remark}
-                          onChange={(e) => setRow(i, 'remark', e.target.value)}
-                          style={{ width: 100 }}
-                        />
-                      </td>
-                      {numberCell('pcs', 'Pieces', 44)}
-                      {numberCell('grossWt', 'Gross weight', 64, commitWeight)}
-                      {numberCell('lessWt', 'Less weight', 56, commitWeight)}
-                      {numberCell('netWt', 'Net weight', 64)}
-                      {flagCell('rateFix', 'Rate fix')}
-                      {numberCell('rate', 'Rate', 70)}
-                      <td className="num" aria-label={`Item amount item ${i + 1}`}>
-                        {r.itCode.trim() && previewReady ? money(Number(r.itemAmount) || 0) : '—'}
-                      </td>
-                      {flagCell('labourType', 'Labour type')}
-                      {numberCell('labourRate', 'Labour rate', 60)}
-                      {numberCell('labourAmount', 'Labour amount', 70)}
-                      {numberCell('otherAmount', 'Other amount', 60)}
-                      <td>
-                        <SalesOrderDeliveryCell
-                          label={`Delivery date item ${i + 1}`}
-                          value={r.orderDeliveryDate}
-                          onChange={(iso) => setRow(i, 'orderDeliveryDate', iso)}
-                        />
-                      </td>
-                      <td className="num" aria-label={`Total amount item ${i + 1}`}>
-                        {r.itCode.trim() && previewReady ? money(lineNet(r)) : '—'}
-                      </td>
-                      <td>
-                        <button
-                          type="button"
-                          className="danger"
-                          aria-label={`Remove item ${i + 1}`}
-                          onClick={() =>
-                            setRows((rs) =>
-                              rs.length > 1
-                                ? rs.filter((_, j) => j !== i)
-                                : [newRow(++parentSequence.current)],
-                            )
-                          }
-                        >
-                          ×
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-              <tfoot>
-                <tr>
-                  <td colSpan={4} style={{ textAlign: 'right', fontWeight: 600 }}>
-                    Total :
-                  </td>
-                  <td className="num">{gridTotals.pcs}</td>
-                  <td className="num">{gridTotals.gross.toFixed(3)}</td>
-                  <td className="num">{gridTotals.less.toFixed(3)}</td>
-                  <td className="num">{gridTotals.net.toFixed(3)}</td>
-                  <td></td>
-                  <td></td>
-                  <td className="num">{money(gridTotals.metal)}</td>
-                  <td></td>
-                  <td></td>
-                  <td className="num">{money(gridTotals.labour)}</td>
-                  <td className="num">{money(gridTotals.other)}</td>
-                  <td></td>
-                  <td className="num">
-                    <b>{previewReady ? money(total) : 'Calculated on save'}</b>
-                  </td>
-                  <td></td>
-                </tr>
-              </tfoot>
-            </table>
+                          >
+                            ×
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <td colSpan={4} style={{ textAlign: 'right', fontWeight: 600 }}>
+                      Total :
+                    </td>
+                    <td className="num">{gridTotals.pcs}</td>
+                    <td className="num">{gridTotals.gross.toFixed(3)}</td>
+                    <td className="num">{gridTotals.less.toFixed(3)}</td>
+                    <td className="num">{gridTotals.net.toFixed(3)}</td>
+                    <td></td>
+                    <td></td>
+                    <td className="num">{money(gridTotals.metal)}</td>
+                    <td></td>
+                    <td></td>
+                    <td className="num">{money(gridTotals.labour)}</td>
+                    <td className="num">{money(gridTotals.other)}</td>
+                    <td></td>
+                    <td className="num">
+                      <b>{previewReady ? money(total) : 'Calculated on save'}</b>
+                    </td>
+                    <td></td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
             <SalesOrderTotals
               taxes={orderTaxes}
               taxCode={header.taxCode ?? ''}
@@ -1249,8 +1251,12 @@ export default function SalesOrderPage() {
         acCode={f.acCode}
         onClose={() => setUserRequestOpen(false)}
       />
-      <div className="panel" style={{ overflow: 'auto' }}>
-        <h2>Recent Sales Orders</h2>
+      {/* U02: the web's own list of saved orders (the desktop lists them on F1, as VoucherList does) is shown on
+          demand, so the form fits the window (desktop-adaptations.md). */}
+      <details className="panel" style={{ overflow: 'auto' }}>
+        <summary>
+          <h2 style={{ display: 'inline' }}>Recent Sales Orders</h2>
+        </summary>
         {listError && <p className="msg err">{listError}</p>}
         {coBook && (
           <button type="button" className="ghost" onClick={load} disabled={busy}>
@@ -1297,7 +1303,7 @@ export default function SalesOrderPage() {
             )}
           </tbody>
         </table>
-      </div>
+      </details>
       {selected && (
         <div className="panel" data-testid="sales-order-saved-images">
           <label>

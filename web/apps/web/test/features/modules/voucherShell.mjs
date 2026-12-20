@@ -468,7 +468,7 @@ const CHROME_SCREENS = [
   [
     'sales-order',
     '/txn/sales-order',
-    false,
+    true,
     'Order number',
     'TR_SALE_ORD.cs:2862-2915; focus :8361 CurActCtrl = tVchNo, :9986 Activated',
   ],
