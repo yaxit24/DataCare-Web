@@ -196,6 +196,23 @@ describe('WH_AcOpbl (UT_IMPORT.cs:4330-4363)', () => {
     expect(skippedTotal(p.skipped)).toBe(312.5);
   });
 
+  it('B246: maps installer 00040 CARD A/C to the web CARD account instead of skipping it', () => {
+    const f = liteFixture(CO, YEAR, CL);
+    f.tables.AC_DATA.push({
+      CO_CODE: CO,
+      AC_CODE: '00040',
+      VCH_DATE: '2025-05-03',
+      CR_AMT: 0,
+      DR_AMT: 2500,
+      IT_TYPE: '',
+      SIGN: '',
+      FINE_WT: 0,
+    });
+    const p = planLiteImport(fixtureReader(Buffer.from(JSON.stringify(f))), ctx);
+    expect(p.openings.find((o) => o.acCode === 'CARD')).toMatchObject({ amount: 2500, sign: 'D' });
+    expect(p.skipped.map((x) => x.acCode)).toEqual(['00021']);
+  });
+
   it('merges two source accounts that land on one web account instead of losing one', () => {
     const f = liteFixture(CO, YEAR, CL);
     // A source ledger keyed CASH (it sorts above 00100) and the installer 00001 both resolve to CASH.
