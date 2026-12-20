@@ -631,6 +631,10 @@ export function saleRequest(v, ctx = {}) {
         otherAmount: nz(l.OTH_AMT),
         // The line's own Tax% cell, typed on the desktop grid (TR_SALE.cs:11588, saved at :15437).
         taxPct: nz(l.TAX_PRC),
+        // B237: the Tot Amt / Net Amt cells of a line with its own Tax% (TR_SALE.cs:15436-15438): net = metal + labour,
+        // total = net + tax. The sales API reads them only when taxPct is set (saleLineTotals).
+        totAmt: nz(l.TAX_PRC) !== undefined ? num(l.TOT_AMT) : undefined,
+        netAmt: nz(l.TAX_PRC) !== undefined ? num(l.NET_AMT) : undefined,
         rateType: opt(l.RATE_TYPE),
         rateWith: opt(l.RATE_WITH),
         prCode: opt(l.PR_CODE),
@@ -1150,12 +1154,8 @@ export function isDroppedColumn(name) {
  * so the desktop side is compared at that value. Each entry names the save and the later writer.
  */
 export const LATER_UPDATES = {
-  SL_ORD_DETL: {
-    ORD_REC_AMT: {
-      saved: 0,
-      note: 'the order save writes 0 (TR_SALE_ORD.cs:9306); the scheme/receipt roll-up rewrites it (BtmSchm.cs:3210-3212)',
-    },
-  },
+  // B238: SL_ORD_DETL.ORD_REC_AMT is no longer listed. The real desktop rows hold the advance spread, and the web
+  // writes the same (B220), so the column is compared as stored.
 };
 
 /**
