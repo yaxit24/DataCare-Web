@@ -38,6 +38,11 @@ const PARTY: Spec = {
  * to 140, and PanNoL 110 after the six hidden columns. The server leaves out account group 15 outside the Standard edition.
  */
 export const SALE_PARTY_PATH = '/lookup/accounts?form=sale';
+/**
+ * U225: the Approval Isu TagNo help (TR_APR_ISU.cs:4949-4963): the in-stock tags and, as its query has no
+ * TAG_NO <> 'N', the loose pieces in stock as TagNo N, sorted by TAG_NO with the tags.
+ */
+export const APPROVAL_TAG_PATH = '/lookup/available-tags?form=approval';
 const SALE_PARTY: Spec = {
   title: 'Party',
   columns: [
@@ -159,6 +164,8 @@ const SETTLEMENT_ACCOUNT: Spec = {
 
 /** The screens' own help sources, by the path the box asks (each answers every row for `help=Y`). */
 const BY_PATH: Record<string, Spec> = {
+  // TR_APR_ISU.cs:4953-4963: the same columns and ColWidths as the Sales tag help.
+  [APPROVAL_TAG_PATH]: BY_ENTITY['available-tags']!,
   // TR_TAG_OPBL.cs:8101-8118: the tag grid's item cell opens ItemNameL 300, ItCodeL 100, GroupL 250 (the rest hidden,
   // ColWidth 0), narrowed by the Item Type combo; the screen's path carries its scope and type in a query.
   '/stock/tag-opening/items': BY_ENTITY.items!,

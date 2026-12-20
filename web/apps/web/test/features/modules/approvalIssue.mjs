@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { blankEnterHelpCase } from './blankEnterHelp.mjs';
-import { FIXTURE_MANIFEST, PARTIES, USERS } from '../fixtures/catalogue.mjs';
+import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import {
   APPROVAL_IMPORT_PROMPT,
   DAY,
+  EMPLOYEE,
   ISSUE_BOOK,
+  YEAR,
   billApprovalInSales,
   deleteSaleInScreen,
   RETURN_BOOK,
@@ -931,6 +933,89 @@ export const approvalIssue = {
         return {
           observation: 'blank Enter opened the help; repeated tag refused',
           expected: 'help and Duplicate Tag No',
+        };
+      },
+    ),
+    C(
+      'tag.help-lists-loose-n',
+      'T07',
+      'mutation',
+      "U225: TR_APR_ISU.cs:4949-4963: the TagNo help query has no TAG_NO <> 'N', so a loose piece in stock with a positive VCH_SRNO balance (BAR_DETL + MAIN_STOCK TAG_NO N, as a Sales Return's loose line writes it, TR_SALE_RTN.cs:13895-13979) is listed as TagNo N with its item and weights, by TAG_NO with the tags; the pick fills a line N with the row's id (column 41) and the save writes MAIN_STOCK N - with that VCH_SRNO (:6192-6201), so the piece leaves the help.",
+      async (ctx) => {
+        await seedApprovalTag(ctx, 'AIL');
+        const id = 880000000 + (Date.now() % 10000000);
+        const gross = 3.217;
+        for (const table of ['BAR_DETL', 'MAIN_STOCK'])
+          await ctx.owner.$executeRawUnsafe(
+            table === 'BAR_DETL'
+              ? `INSERT INTO "BAR_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","OLD_SRNO",
+                   "VCH_DATE","ENTRY_TYPE","INOUT_TYPE","TAG_NO","VCH_SRNO","IT_CODE","ITM_PCS","ITM_GWT","ITM_NWT",
+                   "ITM_TOUCH","ITM_FINE","IT_TYPE","EMP_ISU","APR_ISU")
+                 VALUES ($1,'01','01',$2,'SRT','09901',2,2,$3::date,'P','I','N',$4,$5,1,$6,$6,100,$6,'G','N','N')`
+              : `INSERT INTO "MAIN_STOCK"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","ISR_NO",
+                   "VCH_DATE","IT_CODE","TAG_NO","VCH_SRNO","TR_TYPE","ITM_SIGN","ITM_QTY","ITM_PCS","ITM_GWT","ITM_NWT")
+                 VALUES ($1,'01','01',$2,'SRT','09901',2,1,$3::date,$5,'N',$4,'I','+',1,1,$6,$6)`,
+            TENANT,
+            YEAR,
+            DAY,
+            id,
+            ITEMS.gold.code,
+            gross,
+          );
+        const { page } = await openApproval(ctx);
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await fillDate(page, DAY);
+        await pick(label(page, 'Party Code'), PARTIES.local.code);
+        await pick(label(page, 'Employee Code'), EMPLOYEE);
+        const tagBox = label(page, 'TagNo line 1');
+        const openHelp = async () => {
+          await tagBox.focus();
+          await tagBox.press('Enter');
+          await page.getByTestId('lookup-help').waitFor({ timeout: 8000 });
+          return page.getByTestId('lookup-help').locator('tr[data-row]');
+        };
+        let rows = await openHelp();
+        const tagNos = await rows.evaluateAll((trs) =>
+          trs.map((tr) => tr.querySelector('td')?.textContent ?? ''),
+        );
+        const loose = rows.filter({ hasText: String(gross) });
+        const looseCells = await loose.first().locator('td').allTextContents();
+        assert.equal(looseCells[0], 'N', 'the loose piece is listed as TagNo N');
+        assert.equal(looseCells[3], ITEMS.gold.code);
+        assert.deepEqual(
+          tagNos,
+          [...tagNos].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
+          'ORDER BY A.TAG_NO',
+        );
+        await ctx.shot(page, 'tag-help-loose-n');
+        await loose.first().dblclick();
+        await page.getByTestId('lookup-help').waitFor({ state: 'detached' });
+        const filled = {
+          tag: await tagBox.inputValue(),
+          item: await label(page, 'ItCode line 1').inputValue(),
+          gross: await label(page, 'GrWt line 1').inputValue(),
+        };
+        assert.deepEqual(filled, { tag: 'N', item: ITEMS.gold.code, gross: String(gross) });
+        await label(page, 'Vch Desc').fill('loose piece');
+        const response = await saveApproval(page, 'issue');
+        assert.equal(response.status(), 201, await response.text());
+        const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+        const stock = await ctx.rows(
+          `SELECT "TAG_NO" tag,"VCH_SRNO"::float id,"ITM_SIGN" sign,"ITM_GWT"::float gwt FROM "MAIN_STOCK"
+            WHERE tenant_id=$1 AND "CO_BOOK"='${ISSUE_BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        assert.deepEqual(stock, [{ tag: 'N', id, sign: '-', gwt: gross }]);
+        await openApproval(ctx);
+        rows = await openHelp();
+        const left = await rows.filter({ hasText: String(gross) }).count();
+        assert.equal(left, 0, 'the issued piece is no longer in the help');
+        await page.keyboard.press('Escape');
+        return {
+          observation: `help TagNo order ${tagNos.join(',')}; loose row ${looseCells.join('|')}; pick -> ${JSON.stringify(filled)}; saved ${vchNo} MAIN_STOCK ${JSON.stringify(stock)}; rows left ${left}`,
+          expected: { looseRow: 'N', stock: { tag: 'N', id, sign: '-' } },
+          database: { stock },
+          downstream: { saved: vchNo },
         };
       },
     ),
