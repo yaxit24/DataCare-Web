@@ -11,6 +11,7 @@ import {
   tagState,
 } from './approvalHelpers.mjs';
 import { fillGrid } from './fineJvShared.mjs';
+import { fillVoucherNo } from './voucherBox.mjs';
 
 /**
  * WP-A2: the shared transaction shell (VoucherChrome, GlobalFormKeys, DesktopDateInput, FormKeyHints) on the Sales
@@ -847,7 +848,7 @@ export const voucherShell = {
       'U100 is scoped to save refusals: a message after another button (Load of a voucher that is not there) stays where the screen draws it',
       async (ctx) => {
         const page = await openSales(ctx);
-        await page.getByLabel('Voucher No', { exact: true }).fill('99999');
+        await fillVoucherNo(page, '99999');
         await page.getByRole('button', { name: 'Load', exact: true }).click();
         await page.locator('main.content .msg.err').first().waitFor();
         await page.waitForTimeout(300);

@@ -179,7 +179,7 @@ export async function reopenApproval(page, kind, voucherNo) {
     await page.getByTestId(`approval-${kind}-new`).click();
     box = label(page, 'Vch No');
   }
-  await box.fill(voucherNo);
+  await fillVoucherNo(page, voucherNo, 'Vch No');
   const path = kind === 'issue' ? `/api/tour/${voucherNo}` : `/api/tour/return/${voucherNo}`;
   await Promise.all([
     page.waitForResponse((response) => new URL(response.url()).pathname === path),

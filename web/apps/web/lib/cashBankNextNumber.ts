@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { get } from './api';
 import { neighbourPath, type NeighbourVoucher } from './voucherNumberKeys';
 
@@ -8,7 +8,8 @@ import { neighbourPath, type NeighbourVoucher } from './voucherNumberKeys';
  * Contra form's :2396-2404; B38, U242): one after the book's last voucher in the header table — CASH_DATA, where receipts
  * and payments both live (TR_CASH.cs:3005), or CONTRA_DATA for Contra and Fine Jv — or 00001. Blank until the first
  * answer. It is read again when the book changes, a voucher is closed and after a save (`savedVchNo`); while a voucher is open
- * the number is that voucher's. The screen may also set it, to the number a save just took.
+ * the number is that voucher's. The screen may also set it, to the number a save just took. `reread` reads it again: every
+ * CLEAR_DATA takes MAX(VCH_NO) + 1 afresh, so New also sees a voucher another operator saved meanwhile.
  */
 export function useNextVoucherNo(
   table: 'CASH_DATA' | 'CONTRA_DATA',
@@ -17,6 +18,8 @@ export function useNextVoucherNo(
   savedVchNo?: number,
 ) {
   const [nextNo, setNextNo] = useState('');
+  const [reads, setReads] = useState(0);
+  const reread = useCallback(() => setReads((count) => count + 1), []);
   useEffect(() => {
     if (!coBook || loadedVch) return;
     let live = true;
@@ -31,6 +34,6 @@ export function useNextVoucherNo(
     return () => {
       live = false;
     };
-  }, [table, coBook, loadedVch, savedVchNo]);
-  return [nextNo, setNextNo] as const;
+  }, [table, coBook, loadedVch, savedVchNo, reads]);
+  return [nextNo, setNextNo, reread] as const;
 }

@@ -26,6 +26,7 @@ import { bankEntryCases } from './cashBankBankEntry.mjs';
 import { bankDeleteCases } from './cashBankDelete.mjs';
 import { win2Cases } from './cashBankWin2.mjs';
 import { win2KeyCases } from './cashBankWin2Keys.mjs';
+import { fillVoucherNo } from './voucherBox.mjs';
 
 /**
  * Feature: Transaction → Cash Received, Cash Payment, Bank Received and Bank Payment (desktop TR_CASH; web
@@ -439,7 +440,7 @@ export const cashBank = {
         await page.keyboard.press('ArrowUp');
         await loaded(second);
         await page.getByRole('button', { name: 'New', exact: true }).click();
-        await box.fill(first);
+        await fillVoucherNo(page, first);
         await page.keyboard.press('Enter');
         await loaded(first);
         await page.waitForFunction(

@@ -84,11 +84,29 @@ export const legs = (ctx, book, vchNo) =>
        FROM "AC_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${book}' AND "VCH_NO"=$2 ORDER BY "LEDR_KEY"`,
     vchNo,
   );
+/**
+ * After a save TR_CASH prints the voucher at once (G101, TR_CASH.cs:3098-3104): the preview is fetched and drawn above
+ * the recent list a moment later and pushes the list down. A click aimed at the list before it lands hits the preview
+ * instead (CI: the toggle or Load "clicked", no /vouchers/recent or voucher read followed, a 30 s wait). Wait for it.
+ */
+export async function savedPrintSettled(page) {
+  const saved = page.getByText(/^Saved — Voucher #/).first();
+  if (!(await saved.isVisible().catch(() => false))) return;
+  await page
+    .locator('iframe[title$=" voucher print"]')
+    .or(page.getByText('You Have No Print Rights.....', { exact: true }))
+    .or(page.getByText('print failed', { exact: true }))
+    .first()
+    .waitFor({ timeout: 10000 })
+    .catch(() => {});
+}
 export async function recentRow(page, vchNo) {
   // Wait for the list toggle in either state first; a slow render would otherwise leave the list collapsed.
   await page.getByRole('button', { name: /^[▸▾] Recent vouchers$/ }).waitFor();
+  await savedPrintSettled(page);
   const toggle = page.getByRole('button', { name: '▸ Recent vouchers', exact: true });
   if (await toggle.isVisible().catch(() => false)) await toggle.click();
+  await page.getByRole('button', { name: '▾ Recent vouchers', exact: true }).waitFor();
   const cell = page.getByRole('cell', { name: vchNo, exact: true }).last();
   await cell.waitFor();
   return cell.locator('xpath=..');

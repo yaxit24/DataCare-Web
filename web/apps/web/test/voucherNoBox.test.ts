@@ -1,0 +1,99 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { createVoucherNoBox } from '../lib/voucherNoBox';
+
+const read = (path: string) => readFileSync(join(__dirname, '..', path), 'utf8');
+
+/**
+ * B38: the desktop writes the book's next number into Voucher No inside CLEAR_DATA, before the operator can touch the box
+ * (TR_SALE.cs:14197-14208, TR_CASH.cs:2674-2683, TR_CONTRA.cs:2396-2404). The web reads it from the server, so the
+ * answer may arrive after the operator typed or a voucher was opened; it must then leave the box alone. Each case replays
+ * the order React applies the updates in: `offer` runs when its queued update is applied, which can be after a newer
+ * write (an effect of an earlier render flushing late).
+ */
+describe('Voucher No box: the late next number (lib/voucherNoBox)', () => {
+  it('fills a box the screen just cleared, on open and after a save', () => {
+    const box = createVoucherNoBox();
+    expect(box.offer('', '00007')).toBe('00007');
+    // After a save the screen writes the number it computed; the read's answer refreshes it.
+    let value = box.write('00008');
+    value = box.offer(value, '00008');
+    expect(value).toBe('00008');
+    expect(box.offer(value, '00009')).toBe('00009');
+  });
+
+  it('never replaces a number the operator typed before the answer came (typing fast after open)', () => {
+    const box = createVoucherNoBox();
+    const value = box.type('00001');
+    expect(box.offer(value, '00002')).toBe('00001');
+    // Typed after a save, before the refresh read answered.
+    box.write('00015');
+    const typed = box.type('00014');
+    expect(box.offer(typed, '00015')).toBe('00014');
+  });
+
+  it('keeps an emptied box empty once the operator cleared it by hand', () => {
+    const box = createVoucherNoBox();
+    box.write('00003');
+    expect(box.offer(box.type(''), '00003')).toBe('');
+  });
+
+  it('never replaces an opened voucher, even when the answer is applied after the open (report zoom)', () => {
+    // Zoom from the Ledger Report: the open of 00013 and the next-number answer 00014 race; the answer's update is
+    // applied last (the screenshot of the CI failure showed "Update #00013" with 00014 in the box).
+    const box = createVoucherNoBox();
+    const shown = box.show('00013');
+    expect(box.offer(shown, '00014')).toBe('00013');
+  });
+
+  it('takes the next number again once the screen clears (New, Delete, a save)', () => {
+    const box = createVoucherNoBox();
+    box.show('00013');
+    expect(box.offer(box.write(''), '00014')).toBe('00014');
+    box.type('12');
+    expect(box.offer(box.write('00014'), '00015')).toBe('00015');
+  });
+
+  it('keeps a number a screen set directly, without type(), that is not the one written', () => {
+    // Screens that set the box themselves (a loaded sale through setVoucherLookup) keep their number.
+    const box = createVoucherNoBox();
+    box.write('00002');
+    expect(box.offer('00001', '00003')).toBe('00001');
+    expect(box.offer('00002', '00003')).toBe('00003');
+  });
+
+  it('is what every screen that writes the next number into the box uses', () => {
+    for (const path of [
+      'components/PaymentForm.tsx',
+      'app/(app)/txn/contra/page.tsx',
+      'app/(app)/txn/fine-jv/page.tsx',
+    ]) {
+      const page = read(path);
+      expect(page, path).toContain('useVoucherNoBox(');
+      expect(page, path).toContain('if (!loadedVch && nextNo) offer(nextNo)');
+      expect(page, path).toContain('onChange={(e) => numberBox.type(e.target.value)}');
+      expect(page, path).not.toContain('setVoucherLookup');
+    }
+    // New reads the next number again (every CLEAR_DATA takes MAX(VCH_NO) + 1 afresh), so a voucher saved meanwhile by
+    // another operator or through the API is counted.
+    for (const path of [
+      'components/PaymentForm.tsx',
+      'app/(app)/txn/contra/page.tsx',
+      'app/(app)/txn/fine-jv/page.tsx',
+    ])
+      expect(read(path), path).toContain('numberBox.write(nextNo);\n    rereadNextNo();');
+    expect(read('lib/cashBankNextNumber.ts')).toContain(
+      '[table, coBook, loadedVch, savedVchNo, reads]',
+    );
+    const hook = read('lib/useSaleNextNumber.ts');
+    expect(hook).toContain('`${savedVchNo}:${reads}`');
+    expect(hook).toContain('setVoucherLookup((current) => box.offer(current, nextNo))');
+    const sales = read('app/(app)/txn/sales/page.tsx');
+    expect(sales).toContain('onChange={(e) => next.type(e.target.value)}');
+    expect(sales).toContain("next.reset(loadedVchNo ? '' : nextNo)");
+    // Tag Split's late listing answer, as Tag Cancel's, leaves a typed or opened number alone.
+    for (const path of ['components/TagSplitForm.tsx', 'components/TagCancelForm.tsx'])
+      expect(read(path), path).toContain('if (numberTouched.current === touched) setVoucherNo(');
+  });
+});
