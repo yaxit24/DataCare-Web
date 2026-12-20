@@ -27,6 +27,8 @@ Writes orchestration/work/WP-D3/old-field-statements.jsonl and prints the summar
 """
 import json, re, sys, collections, pathlib
 
+VERDICT_FIELDS = ('verdict', 'basis', 'evidence', 'by', 'gate')
+
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 SOURCE = ROOT / 'unified/src/csharp/DataCareNext/MS_UPDATE.cs'
 OUT = ROOT / 'orchestration/work/WP-D3/old-field-statements.jsonl'
@@ -135,6 +137,15 @@ def main():
         counts[cls] += 1
     summary = {'statements': len(rows), 'range': [START, END], 'classes': dict(counts)}
     by_table = collections.Counter((r['class'], r['verb'], r['table']) for r in rows if r['class'] in ('b-null', 'b-fix', 'seed-master', 'a-done', 'a-admin'))
+    # WP-D6 (G48): the per-statement verdict of each data statement is written by hand, with its evidence; a
+    # regeneration keeps it (`dataRefreshOldField.test.ts` fails on a data statement without one).
+    if OUT.exists():
+        kept = {}
+        for line in OUT.read_text(encoding='utf-8').splitlines():
+            old = json.loads(line)
+            kept[old['line']] = {k: old[k] for k in VERDICT_FIELDS if k in old}
+        for row in rows:
+            row.update(kept.get(row['line'], {}))
     if '--write' in sys.argv:
         OUT.write_text('\n'.join(json.dumps(r, ensure_ascii=False) for r in rows) + '\n', encoding='utf-8')
     absent = collections.Counter(r['class'] for r in rows if r.get('inWebSchema') is False)

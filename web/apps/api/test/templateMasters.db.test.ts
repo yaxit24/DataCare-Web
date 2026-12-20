@@ -53,7 +53,7 @@ const EXCEPTIONS: Partial<Record<(typeof TABLES)[number], string>> = {
     'Web book slots refer to named role accounts and include fail-closed posting slots added by parity slices N198/N240.',
   BOOK_IDTL: 'No web writer consumes this legacy password-bearing installer detail table.',
   TAX_MAST:
-    'G82 rows are retained: adding installer TDS code 25 at 0.1% conflicts with TCS code 20 in the percentage-only tax resolver.',
+    'G82 rows are retained, with TDS 25 added (WP-D6, MS_UPDATE.cs:26709); installer VAT 01 / CST 02 and TCS 0.075% are not copied.',
   WEIGHT_MAST: 'MS_YEAR.cs:1504-1595 never copies WEIGHT_MAST; it has no CO_CODE.',
   MFG_MAST: 'MS_YEAR.cs:1504-1595 never copies MFG_MAST, even though its schema has CO_CODE.',
   COUNTRY_MAST: 'MS_YEAR.cs:1504-1595 never copies this shared geography table; it has no CO_CODE.',
@@ -322,7 +322,7 @@ const PROVISIONED_EXACT = ['STATE_MAST'];
  * of unified/database/schema/01_Schema.sql (EMP_MAST :1637-1641, GROUP_MAST :1652-1677, ITEM_MAST :353 and :1748-1815).
  * The installer's own template rows were inserted before those ALTERs, which is why the captured fixture holds NULL in
  * them; a company made with the INSERT gets the defaults, and so does the web table since migration
- * 20261202100000_masters_desktop_column_defaults. Columns of these tables with no default (UNICODE_NAME, RATE_DISPLAY)
+ * 20261202100000_masters_desktop_column_defaults. Columns of these tables with no default (UNICODE_NAME; RATE_DISPLAY until Old Field, oldField below)
  * stay NULL.
  */
 const COLUMN_DEFAULTS: Partial<Record<(typeof TABLES)[number], Record<string, unknown>>> = {
@@ -366,6 +366,24 @@ function adapted(table: string, column: string, value: unknown): unknown {
   return value;
 }
 
+/**
+ * Then the desktop's Old Field on the new company's rows (WP-D6, G48; provisioning runs it, oldFieldProvision.ts):
+ * GROUP_MAST.RATE_DISPLAY 'Y' for FGL and FSL and 'N' for the others when empty (MS_UPDATE.cs:21983, :21987, :21991);
+ * BAL_GR.IT_TYPE by trade type (:23247-:23263) and AVG_AMT 0 when empty (:23282).
+ */
+const BAL_IT_TYPE: Record<string, string> = { GO: 'G', OG: 'G', SL: 'S', OS: 'S', OT: 'O' };
+function oldField(table: string, row: Row): Row {
+  if (table === 'GROUP_MAST' && row.RATE_DISPLAY == null)
+    return { ...row, RATE_DISPLAY: ['FGL', 'FSL'].includes(String(row.GR_CODE)) ? 'Y' : 'N' };
+  if (table === 'BAL_GR')
+    return {
+      ...row,
+      IT_TYPE: BAL_IT_TYPE[String(row.TRAD_TYPE)] ?? row.IT_TYPE,
+      AVG_AMT: row.AVG_AMT ?? 0,
+    };
+  return row;
+}
+
 function companyFixture(table: (typeof TABLES)[number], coCode: string): Row[] {
   const columns = COPIED_COLUMNS[table];
   if (!columns) return fixture(table);
@@ -383,7 +401,8 @@ function companyFixture(table: (typeof TABLES)[number], coCode: string): Row[] {
               : (defaults[column] ?? null),
         ]),
       ),
-    );
+    )
+    .map((row) => oldField(table, row));
 }
 
 function scalar(value: unknown): string | null {
@@ -554,13 +573,14 @@ databaseDescribe('new-company desktop template masters', () => {
     }
   });
 
-  it('retains all 22 G82 tax keys and their posting-account fallback', async () => {
+  it('retains all 22 G82 tax keys and their posting-account fallback, with TDS 25 added (WP-D6)', async () => {
     const rows = await owner.$queryRawUnsafe<Row[]>(
       `SELECT * FROM "TAX_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2`,
       TENANT,
       CO,
     );
-    expect(rows).toHaveLength(22);
+    // The 22 G82 rows and TDS 25, which the desktop's Old Field adds (MS_UPDATE.cs:26709).
+    expect(rows).toHaveLength(23);
     expect(rows.every((row) => row.TAX_AC === null)).toBe(true);
     const parents = rows.filter((row) => Number(row.SR_NO) === 0);
     expect(parents.map((row) => [row.TAX_CODE, Number(row.TAX_PRC)]).sort()).toEqual([
@@ -571,6 +591,7 @@ databaseDescribe('new-company desktop template masters', () => {
       ['13', 18],
       ['14', 28],
       ['20', 0.1],
+      ['25', 0.1],
     ]);
     for (const code of ['10', '11', '12', '13', '14']) {
       expect(

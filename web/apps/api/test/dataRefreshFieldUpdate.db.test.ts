@@ -170,8 +170,9 @@ db('WP-24 Field Update class-a repairs', () => {
     expect(await snapshot(other)).toEqual(otherBefore);
 
     const history = await repairHistory(runtime, { tenantId, coCode: WP24_CO });
-    // One apply for the seeded NULL defaulters (baseline) and one for the corruption.
-    expect(history.filter((r) => r.state === 'applied')).toHaveLength(2);
+    // One apply, for the corruption: provisioning creates its accounts with DEFAULTER_AC 'N' (MS_UPDATE.cs:27677,
+    // oldFieldProvision.ts; WP-D6), so the fresh tenant needs no baseline apply.
+    expect(history.filter((r) => r.state === 'applied')).toHaveLength(1);
 
     // Idempotent: second preview is clean, replaying the hash resolves to the audited run.
     const again = await previewRepair(runtime, 'data-refresh-field-update', scope, 'admin');
