@@ -291,6 +291,21 @@ async function resolveBookTx(
   };
 }
 
+const DATE_OUTSIDE_YEAR =
+  'You Cant Save Entry Because Voucher Date Not In Current Year... Please Change Date...';
+
+/** TR_INOUT.cs (NextDm) :7445: CO_SET.EMP_CODE_MANDATORY = 'Y' and a blank Employee box is refused first. */
+async function assertEmployeeTx(tx: any, scope: CompleteScope, employee: unknown): Promise<void> {
+  if (text(employee)) return;
+  const rows: Array<{ m: unknown }> = await tx.$queryRawUnsafe(
+    `SELECT "EMP_CODE_MANDATORY" m FROM "CO_SET" WHERE tenant_id=$1 AND "CO_CODE"=$2 ORDER BY row_id LIMIT 1`,
+    scope.tenantId,
+    scope.coCode,
+  );
+  if (text(rows[0]?.m).toUpperCase() === 'Y')
+    throw new StockInoutValidationError('Please Select Employee Code and Try......');
+}
+
 async function assertDatesOpenTx(
   tx: any,
   scope: CompleteScope,
@@ -301,7 +316,10 @@ async function assertDatesOpenTx(
     await assertFiscalDateTx(tx, scope, requested.iso);
   } catch (error) {
     if (error instanceof Error && error.name === 'FiscalDateValidationError') {
-      throw new StockInoutValidationError(error.message);
+      // TR_INOUT.cs (NextDm) :7464 - the desktop's own text for a date outside the current year.
+      throw new StockInoutValidationError(
+        /is outside fiscal year/.test(error.message) ? DATE_OUTSIDE_YEAR : error.message,
+      );
     }
     throw error;
   }
@@ -370,7 +388,8 @@ function locationForLine(
     policy.direction === 'out'
       ? text(line.toLcCode) || text(input.toLcCode)
       : text(line.fromLcCode) || text(input.fromLcCode);
-  if (!raw) throw new StockInoutValidationError(`${policy.label} requires ${policy.transferField}`);
+  // TR_INOUT.cs (NextDm) :7494, two spaces before the dots.
+  if (!raw) throw new StockInoutValidationError('Please Select Transfer Loction An Try  ....');
   return raw.slice(0, 2);
 }
 
@@ -954,6 +973,7 @@ async function saveStockInout(
   const requested = businessDate(input.vchDate);
   return withTxBudget(prisma, input.scope.tenantId, 'voucher', async (tx: any) => {
     const book = await resolveBookTx(tx, input.scope as CompleteScope, policy);
+    await assertEmployeeTx(tx, input.scope as CompleteScope, input.employeeCode);
     await assertDatesOpenTx(tx, input.scope as CompleteScope, requested);
     return writeStockInoutTx(
       tx,
@@ -979,6 +999,7 @@ async function editStockInout(
   const requested = businessDate(input.vchDate);
   return withTxBudget(prisma, scope.tenantId, 'voucher', async (tx: any) => {
     const book = await resolveBookTx(tx, scope, policy);
+    await assertEmployeeTx(tx, scope, input.employeeCode);
     const ctx = await editContextTx(tx, scope, voucherNo, policy, requested, input.mainUser);
     // TR_INOUT save-on-edit deletes and rewrites INOUT_DATA/INOUT_DETL/INOUT_IDTL/MAIN_STOCK/AC/ROJMEL
     // without inserting DELETE_DATA. DELETE_DATA is only written by BtnDelete.

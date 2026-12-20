@@ -1108,10 +1108,20 @@ export const salesInvoice = {
         assert.equal(h.tax, 1878.27);
         const g = await ledger(ctx, vchNo);
         assert(balanced(g));
+        // U25: TR_SALE spreads the header discount over the lines by NET_AMT (TR_SALE.cs:16166-16187); one line takes
+        // Math.Round(63,609 x 1,000 / 63,609, 2) = 1,000. The Hallmark Sale does not (hallmark-sale.save.no-discount-spread).
+        const spread = await ctx.rows(
+          `SELECT "IT_DISC_AMT"::float d FROM "SL_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        assert.deepEqual(
+          spread.map((r) => r.d),
+          [1000],
+        );
         return {
-          observation: `voucher ${vchNo}: discount ${h.disc}, tax ${h.tax}`,
-          expected: { taxable: 62609, tax: 1878.27 },
-          database: { header: h, ledger: g },
+          observation: `voucher ${vchNo}: discount ${h.disc}, tax ${h.tax}, IT_DISC_AMT ${JSON.stringify(spread)}`,
+          expected: { taxable: 62609, tax: 1878.27, itDiscAmt: [1000] },
+          database: { header: h, ledger: g, spread },
           downstream: { balanced: true },
         };
       },
@@ -1536,6 +1546,32 @@ export const salesInvoice = {
         return {
           observation: `refused 400: ${shown}`,
           expected: `refused 400: ${NO_ITEM_VALUE}`,
+          database: { before, after: before },
+        };
+      },
+    ),
+
+    C(
+      'refusal.blank-item-code',
+      'T06',
+      'refusal',
+      'TR_SALE.cs:14848-14852 (NextDm): a grid row with a weight and no item code is refused with "Please Select Item Code In Row N and Try......" and nothing is written (U100)',
+      async (ctx) => {
+        const ITEM_ROW = 'Please Select Item Code In Row 1 and Try......';
+        const { page } = await ctx.session();
+        const before = await counts(ctx);
+        await openSales(page);
+        await pickParty(page, PARTIES.local.code);
+        await cell(page, 0, 3).fill('10');
+        const response = await save(page);
+        assert.equal(response.status(), 400);
+        assert.equal((await response.json()).message, ITEM_ROW);
+        await page.locator('.msg.err').waitFor();
+        assert.equal((await page.locator('.msg.err').textContent()).trim(), ITEM_ROW);
+        assert.deepEqual(await counts(ctx), before);
+        return {
+          observation: `refused 400: ${ITEM_ROW}`,
+          expected: `refused 400: ${ITEM_ROW}`,
           database: { before, after: before },
         };
       },

@@ -369,6 +369,7 @@ export const purchaseReturn = {
     'web/apps/web/app/(app)/txn/purchase-return/page.tsx',
     'web/apps/web/lib/purchaseReturnForm.ts',
     'web/apps/api/src/modules/purchase/purchaseReturn.ts',
+    'web/apps/api/src/modules/purchase/purchaseReturnPosting.ts',
     'web/apps/api/src/modules/purchase/purchaseReturnLifecycle.ts',
     'web/packages/core/src/purchaseReturnAmount.ts',
     'web/apps/web/test/features/modules/purchaseReturn.mjs',
@@ -497,6 +498,60 @@ export const purchaseReturn = {
           expected: { stock: '-5', supplierDebit: EXPECT_W.total, mainUser: USERS.admin.user },
           database: { header: h, ledger: g, stock: s },
           downstream: { balanced: true },
+        };
+      },
+    ),
+
+    C(
+      'b42.desktop-ledger-legs',
+      'T07',
+      'mutation',
+      "B42, Purc_Rtn_Ledr (Ac_Ledr.cs:481-564): the saved return's ledger is party 01 Dr TOT_AMT, the item side by the book's ITM_TYPE ('A': STR(SR_NO)+10 per line; else slot 1 as 11, or 12/13 with PURC_WITH_LBR N) and tax 14 Cr, each leg carrying the header's HD_VCH_NO and MAIN_USER",
+      async (ctx) => {
+        const { page } = await ctx.session();
+        const vchNo = await createReturn(ctx, page);
+        const [h] = await header(ctx, vchNo);
+        const [cfg] = await ctx.rows(
+          `SELECT upper(btrim(coalesce(b."ITM_TYPE",''))) itm,
+                  (SELECT upper(btrim(coalesce(s."PURC_WITH_LBR",''))) FROM "CO_SET" s
+                    WHERE s.tenant_id=b.tenant_id AND s."CO_CODE"=b."CO_CODE" LIMIT 1) lbr,
+                  (SELECT d."AC_CODE" FROM "BOOK_DETL" d WHERE d.tenant_id=b.tenant_id AND d."CO_CODE"=b."CO_CODE"
+                     AND d."LC_CODE"=b."LC_CODE" AND d."CO_BOOK"=b."CO_BOOK" AND d."SR_NO"=1 LIMIT 1) slot1
+             FROM "BOOK_DATA" b WHERE b.tenant_id=$1 AND b."CO_CODE"='01' AND b."LC_CODE"='01' AND b."CO_BOOK"='${BOOK}'`,
+        );
+        const legs = await ctx.rows(
+          `SELECT substr("LEDR_KEY", length("CO_CODE"||"LC_CODE"||"CO_YEAR"||"CO_BOOK"||"VCH_NO")+1) k,
+                  "AC_CODE" ac,"DR_AMT"::float dr,"CR_AMT"::float cr,"HD_VCH_NO" hd,"MAIN_USER" mu
+             FROM "AC_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        const byKey = Object.fromEntries(legs.map((l) => [l.k.trim(), l]));
+        const item =
+          cfg.itm === 'A'
+            ? [['110', 'group', EXPECT_W.net]]
+            : cfg.lbr === 'N'
+              ? [
+                  ['12', cfg.slot1, EXPECT_W.metal],
+                  ['13', 'slot4', EXPECT_W.labour],
+                ]
+              : [['11', cfg.slot1, EXPECT_W.net]];
+        assert.deepEqual(
+          [byKey['01']?.ac, byKey['01']?.dr, byKey['14']?.cr],
+          [PARTIES.local.code, EXPECT_W.total, EXPECT_W.tax],
+        );
+        for (const [k, ac, cr] of item) {
+          // '         110' is STR(1) + '10': the key trims to '110'.
+          assert.equal(byKey[k]?.cr, cr, `leg ${k}: ${JSON.stringify(legs)}`);
+          if (ac !== 'group' && ac !== 'slot4') assert.equal(byKey[k]?.ac, ac);
+        }
+        for (const l of legs)
+          assert.deepEqual([l.hd, l.mu.trim()], [h.HD_VCH_NO, USERS.admin.user]);
+        assert.notEqual(h.HD_VCH_NO, '00000');
+        return {
+          observation: `voucher ${vchNo} on ITM_TYPE '${cfg.itm}': legs ${legs.map((l) => l.k.trim()).join(', ')}, HD_VCH_NO ${h.HD_VCH_NO}`,
+          expected: { party: EXPECT_W.total, tax: EXPECT_W.tax, item },
+          database: { legs, book: cfg },
+          downstream: { supplierDebit: byKey['01']?.dr },
         };
       },
     ),
@@ -651,6 +706,125 @@ export const purchaseReturn = {
           database: { line: d, stock: out },
           downstream: { stockOut: 1 },
         };
+      },
+    ),
+
+    C(
+      'wp-p3.tag-grid-tag-labour',
+      'T04',
+      'mutation',
+      'B232, TR_KR_ISU.cs:3398-3459 (NextDm :3430-3431, :3457-3458); TR_PURC.cs:12994-12998: a tag made by the Purchase tag grid keeps its labour in LBR_TYPE / LBR_RATE / LBR_AMT (KR_LBR_RATE 0); picked on a return the row shows L Type G, Making/g 100 and L Amt 550 without typing, as the Lite desktop showed for ORG00004 (r2-pr-row-desk.png), and PR_DETL saves LBR_RATE 100, LBR_AMT 550',
+      async (ctx) => {
+        // An ORG-style item: the grid numbers its tags PR_CODE + TAG_TYPE + location + serial (TR_PURC.cs:11296-11300).
+        const item = ITEMS.gold.code;
+        const [before] = await ctx.rows(
+          `SELECT "PR_CODE" pr,"TAG_TYPE" tt FROM "ITEM_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "IT_CODE"=$2`,
+          item,
+        );
+        await ctx.owner.$executeRawUnsafe(
+          `UPDATE "ITEM_MAST" SET "PR_CODE"='OR',"TAG_TYPE"='G' WHERE tenant_id=$1 AND "CO_CODE"='01' AND "IT_CODE"=$2`,
+          ctx.tenantId,
+          item,
+        );
+        try {
+          const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
+          const p = purchaseInvoiceSetup;
+          await p.openPurchase(page);
+          await p.pickSupplier(page, PARTIES.local.code);
+          // One item line of 5.5 g into the tag grid (Esc from the item row), one tag: GrWt 5.5, LType G, LbrRate 100.
+          await p.fillLine(page, 0, {
+            ...p.LINE_G,
+            gross: '5.5',
+            net: '5.5',
+            rate: '6000',
+            lType: 'G',
+            making: '100',
+          });
+          await p.cell(page, 0, p.COL.othAmt).focus();
+          await p.cell(page, 0, p.COL.othAmt).press('Escape');
+          const tags = page.getByTestId('purchase-tag-grid');
+          const tagCell = (label) => tags.getByLabel(`Tag ${label} row 1`, { exact: true });
+          await tagCell('ItCode').waitFor();
+          await tagCell('ItCode').fill(item);
+          await tagCell('ItCode').press('Escape');
+          await tagCell('TagNo').focus();
+          for (let i = 0; i < 50 && (await tagCell('TagNo').inputValue()) === ''; i++)
+            await page.waitForTimeout(100);
+          const tagNo = await tagCell('TagNo').inputValue();
+          assert.match(tagNo, /^ORG1\d{5}$/, 'the tag grid numbers the tag');
+          await tagCell('Counter').fill('001');
+          await tagCell('Counter').press('Escape');
+          await tagCell('GrWt').fill('5.5');
+          await tagCell('LType').fill('G');
+          await tagCell('LbrRate').fill('100');
+          assert.equal(await tagCell('LbrAmt').inputValue(), '550');
+          const bought = await p.save(page);
+          assert.equal(bought.status(), 201, await bought.text());
+          const [made] = await ctx.rows(
+            `SELECT btrim(coalesce("LBR_TYPE"::text,'')) lt,"LBR_RATE"::float lr,"LBR_AMT"::float la,
+                    coalesce("KR_LBR_RATE",0)::float klr
+               FROM "BAR_DETL" WHERE tenant_id=$1 AND "TAG_NO"=$2`,
+            tagNo,
+          );
+          assert.deepEqual(
+            made,
+            { lt: 'G', lr: 100, la: 550, klr: 0 },
+            'the tag as the grid wrote it',
+          );
+
+          await openReturn(page, { original: false });
+          await pickSupplier(page, PARTIES.local.code);
+          const tag = cell(page, 0, 2);
+          await tag.fill(tagNo);
+          await tag.locator('xpath=..').getByText(tagNo, { exact: true }).first().click();
+          await page.waitForFunction(
+            (el) => el && el.value === '100',
+            await cell(page, 0, 8).elementHandle(),
+          );
+          const making = await cell(page, 0, 8).inputValue();
+          await cell(page, 0, 7).fill('6000');
+          const response = await save(page);
+          assert.equal(response.status(), 201, await response.text());
+          const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+          const [d] = await ctx.rows(
+            `SELECT "TAG_NO"::text tag,btrim(coalesce("LBR_TYPE"::text,'')) lt,"LBR_RATE"::float lr,
+                    "LBR_AMT"::float lbr,"ITM_FINE"::float fine,"ITM_AMT"::float amt,"TOT_AMT"::float tot
+               FROM "PR_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+            vchNo,
+          );
+          // Fine 5.5 (the grid saves fine = net), metal 5.5 x 6000 = 33,000, labour 5.5 x 100 = 550, line 33,550.
+          const expected = {
+            tag: tagNo,
+            lt: 'G',
+            lr: 100,
+            lbr: 550,
+            fine: 5.5,
+            amt: 33000,
+            tot: 33550,
+          };
+          assert.deepEqual(d, expected);
+          const [out] = await ctx.rows(
+            `SELECT "ITM_SIGN" sign,"ITM_GWT"::float gwt FROM "MAIN_STOCK"
+              WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+            vchNo,
+          );
+          assert.deepEqual(out, { sign: '-', gwt: 5.5 }, 'the tag leaves stock');
+          return {
+            observation: `purchase tag ${tagNo} (LBR_RATE 100, KR_LBR_RATE 0) picked on return ${vchNo}: Making/g ${making} without typing; PR_DETL LBR_RATE ${d.lr}, LBR_AMT ${d.lbr}, TOT ${d.tot}; stock out ${out.gwt}`,
+            expected: { making: '100', ...expected },
+            database: { tag: made, line: d, stock: out },
+            downstream: { stockOut: 1 },
+          };
+        } finally {
+          await ctx.owner.$executeRawUnsafe(
+            `UPDATE "ITEM_MAST" SET "PR_CODE"=$3,"TAG_TYPE"=$4 WHERE tenant_id=$1 AND "CO_CODE"='01' AND "IT_CODE"=$2`,
+            ctx.tenantId,
+            item,
+            before?.pr ?? null,
+            before?.tt ?? null,
+          );
+        }
       },
     ),
 
@@ -1510,6 +1684,9 @@ export const purchaseReturn = {
             vchNo,
           );
           assert.deepEqual([h, tax[0].n], [{ tax: 0, tot: EXPECT_W.net }, 0]);
+          // The save prints the return at once (B122); let that preview land before the cleanup removes the
+          // temporary book, or the print GET races the delete and the browser logs its failure.
+          await savedPrintShown(page);
           return {
             observation: `book ${NT}: proposed tax ${proposed}, voucher ${vchNo} total ${h.tot}, TAX_DATA rows ${tax[0].n}`,
             expected: { proposedTax: '0', tax: 0, total: EXPECT_W.net, taxRows: 0 },

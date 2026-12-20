@@ -31,6 +31,7 @@ import {
   type CompleteFinanceScope,
   type VoucherIdentity,
 } from '../finance/lifecycle.js';
+import { assertNotCompanyTypeB, loadSaveGuardFactsTx } from '../shared/saveGuards.js';
 import {
   markOrderTagsTx,
   reservedOrderTagsTx,
@@ -550,11 +551,18 @@ async function writeOrderCancelTx(
   input: OrderCancelInput,
   shaped: Array<OrderCancelRow & { paidAmt: number }>,
   identity: VoucherIdentity,
+  isNew = false,
 ): Promise<{ vchNo: number }> {
   const book = await configuredBookTx(tx, scope);
   requireBookFamily(book, 'ORDER CANCEL', 'order cancel');
   // TR_SL_ORD_ADJ.cs:3440-3445: a blank employee is refused when the company makes it mandatory.
   const empCode = await financeEmployeeTx(tx, scope, input.empCode);
+  // TR_SL_ORD_ADJ.cs:3447-3451: company type B refuses a new voucher (EntryMode A), right after the employee check.
+  if (isNew)
+    assertNotCompanyTypeB({
+      companyTypes: (await loadSaveGuardFactsTx(tx, scope)).companyTypes,
+      isNew: true,
+    });
   const rows = await checkRowsTx(tx, scope, shaped);
   const kasarTotal = rows.reduce((sum, r) => sum + r.kasarAmt, 0);
   // The kasar account is slot 2 of the cancel book; unconfigured is refused, never replaced by a literal.
@@ -667,6 +675,7 @@ export async function postOrderCancel(
       input,
       shaped,
       await createFinanceIdentityTx(tx, scope, vchDate, input.mainUser),
+      true,
     ),
   );
 }

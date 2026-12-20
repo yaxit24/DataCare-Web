@@ -104,6 +104,7 @@ databaseDescribe('database-backed wholesale sale return lifecycle', () => {
     'YEAR_MAST',
     'CO_SET_NEW',
     'CO_SET',
+    'CO_MAST',
   ];
 
   const cleanup = async () => {
@@ -878,4 +879,20 @@ databaseDescribe('database-backed wholesale sale return lifecycle', () => {
       expect(Object.values(settle[0]!)).toEqual([0, 0, 0, 0, 0, 0]);
     },
   );
+  // U100: TR_WH_SALE_RTN.cs:7135-7154 (NextDm) answers a new voucher in a company of type B and a date outside the year
+  // with the desktop's own box text.
+  it('refuses a company of type B (new voucher) and a date outside the year with the desktop texts', async () => {
+    await owner.$executeRawUnsafe(
+      `INSERT INTO "CO_MAST"(tenant_id,"CO_CODE","CO_NAME","LC_CODE","CO_TYPE") VALUES ($1,$2,'Type B','01','B')`,
+      TENANT,
+      CO,
+    );
+    await expect(saveWholesaleSaleReturn(runtime, input())).rejects.toThrow(
+      'You Cant Save This Voucher Becouse This Company Type is B......',
+    );
+    await owner.$executeRawUnsafe(`DELETE FROM "CO_MAST" WHERE tenant_id=$1`, TENANT);
+    await expect(saveWholesaleSaleReturn(runtime, input('2025-04-02'))).rejects.toThrow(
+      'You Cant Save Entry Because Voucher Date Not In Current Year... Please Change Date...',
+    );
+  });
 });

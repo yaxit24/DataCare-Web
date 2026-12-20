@@ -829,7 +829,9 @@ export default function SalesEntryPage() {
         tcsAmount: headerExtra.tcsAmount || undefined,
         ...wp26.saleResidualBody(residual),
         lines: lines
-          .filter((l) => l.itCode && (l.netWt || l.rate))
+          // TR_SALE.cs:14848: a row with a weight, rate or MRP and no item code goes to the server, which refuses it with
+          // "Please Select Item Code In Row N and Try......"; an empty row is the grid's spare.
+          .filter((l) => (l.itCode ? l.netWt || l.rate : l.grossWt || l.netWt || l.rate || l.mrp))
           .map((l) => ({
             // U209: an edited stone grid goes as typed; a scanned tag's own rows the writer reads from BAR_IDTL.
             stones: l.stonesEdited

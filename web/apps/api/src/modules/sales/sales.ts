@@ -48,7 +48,12 @@ import {
   type LabourBasisRule,
 } from '@datacare/core';
 import { resolveTaxPolicyTx } from '../shared/taxPolicy.js';
-import { assertSaleSaveChecksTx, assertSettlementAccountsTx } from './saleSaveChecks.js';
+import { resolveSaleItemMastersTx } from './saleItemMasters.js';
+import {
+  assertSaleItemCodes,
+  assertSaleSaveChecksTx,
+  assertSettlementAccountsTx,
+} from './saleSaveChecks.js';
 import {
   postedSaleLine,
   saleLineBasis,
@@ -258,6 +263,7 @@ export interface SaleInput extends SaleResidualInput {
   hmChargeAc?: string; // hallmark-income ledger (default 'HMCHRG')
   hmTaxPct?: number; // GST% on the hallmark charge (defaults to the bill taxRatePct)
   hmTaxCode?: string; // HM_TAX_CODE: the hallmark tax by its code (saleHallmark.ts)
+  hallmarkForm?: boolean; // U25: the Hallmark Sale screen's save (TR_SALE_HM): no IT_DISC_AMT spread
   // Settlement adjustments (desktop totals panel): TCS collected on the bill + Kasar round-off/write-off.
   tcsAmount?: number;
   tcsPct?: number;
@@ -605,6 +611,7 @@ async function writeSaleTx(
   lines: SaleLineInput[],
   ctx: WriteSaleContext,
 ): Promise<SaleResult> {
+  assertSaleItemCodes(lines ?? []); // TR_SALE.cs:14848-14852 (NextDm), before the party check
   if (!input.acCode) throw new SaleValidationError('Please Insert Party and try'); // TR_SALE.cs:15076-15081
   if (!lines || lines.length === 0)
     throw new SaleValidationError('Please Insert Item Value Nat Amount  = 0 and try'); // TR_SALE.cs:15090-15094, U100
@@ -763,66 +770,13 @@ async function writeSaleTx(
     roundingPolicy,
   );
 
-  // Per-group income accounts (GROUP_MAST.SALE_AC, fallback salesAc); several → one leg per line (G169).
-  const itCodes = Array.from(
-    new Set(lines.map((l) => String(l.itCode ?? '').trim()).filter(Boolean)),
+  const { saleAcByItem, metalByItem, nameByItem, masterByItem } = await resolveSaleItemMastersTx(
+    tx,
+    input.scope,
+    lines,
+    { isSalesQuotation, rateUnfix: input.rateUnfix },
   );
-  const saleAcByItem: Record<string, string> = {};
-  /** ITEM_MAST.IT_TYPE as stored: G gold, S silver, O other (the line grid's cell 59, TR_SALE.cs:15466). */
-  const metalByItem: Record<string, string> = {};
-  // The Rojmel's IT_DESC carries the item NAME (Ac_Rojmel.Sales_Rojmel selects C.IT_NAME); all 245 real
-  // sale metal rows have it populated.
-  const nameByItem: Record<string, string> = {};
-  // B213: the item pick fills grid cells 61 PR_CODE and 58 RATE_TYPE from ITEM_MAST (TR_SALE.cs:12830-12833).
-  const masterByItem: Record<string, { pr: string; rt: string }> = {};
   const itemKey = (l: { itCode?: unknown }) => String(l.itCode ?? '').trim();
-  if (itCodes.length) {
-    const rows: any[] = await tx.$queryRawUnsafe(
-      `SELECT i."IT_CODE" ic, i."IT_TYPE" metal, i."IT_NAME" iname, i."PR_CODE" pr, i."RATE_TYPE" rt,
-              g."SALE_AC" sac FROM "ITEM_MAST" i
-         LEFT JOIN "GROUP_MAST" g ON g.tenant_id=i.tenant_id
-          AND g."CO_CODE"=i."CO_CODE" AND g."GR_CODE"=i."GR_CODE"
-         WHERE i.tenant_id=$1 AND i."CO_CODE"=$2 AND i."IT_CODE"::text = ANY($3::text[])`,
-      input.scope.tenantId,
-      input.scope.coCode,
-      itCodes,
-    );
-    for (const r of rows) {
-      const item = String(r.ic ?? '').trim();
-      const account = String(r.sac ?? '').trim();
-      const metal = String(r.metal ?? '')
-        .trim()
-        .toUpperCase();
-      if (!item) throw new SaleValidationError(`item not found or invalid: ${item || '?'}`);
-      if (!isSalesQuotation && !account)
-        throw new SaleValidationError(`missing GROUP_MAST.SALE_AC for item ${item || '?'}`);
-      // The desktop sells any item type: TR_SALE has no metal check, and items of type 'O' (other) were sold in the
-      // 2024-25 year. Only an item without a type is refused, as a configuration gap.
-      if (!metal) {
-        throw new SaleValidationError(`invalid ITEM_MAST.IT_TYPE for item ${item || '?'}`);
-      }
-      if (account) saleAcByItem[item] = account;
-      metalByItem[item] = metal;
-      nameByItem[item] = r.iname != null ? String(r.iname) : '';
-      masterByItem[item] = { pr: String(r.pr ?? '').trim(), rt: String(r.rt ?? '').trim() };
-    }
-    const missingItems = itCodes.filter((item) => !metalByItem[item]);
-    if (missingItems.length) {
-      throw new SaleValidationError(`item configuration missing: ${missingItems.join(', ')}`);
-    }
-    const missing = itCodes.filter((item) => !saleAcByItem[item]);
-    if (!isSalesQuotation && missing.length)
-      throw new SaleValidationError(
-        `item/group posting configuration missing: ${missing.join(', ')}`,
-      );
-    if (input.rateUnfix) {
-      const missingMetal = itCodes.filter((item) => !metalByItem[item]);
-      if (missingMetal.length)
-        throw new SaleValidationError(
-          `item metal type missing for unfixed sale: ${missingMetal.join(', ')}`,
-        );
-    }
-  }
   const lineAccounts = computed.map((c) => ({
     net: c.calc.net,
     ac: saleAcByItem[String(c.in.itCode ?? '').trim()] ?? salesAc,
@@ -1298,10 +1252,11 @@ async function writeSaleTx(
       ITM_CGST_AMT: 0,
       ITM_SGST_AMT: 0,
       ITM_IGST_AMT: 0,
-      // B128, TR_SALE.cs:16138-16187: after the save the header tax and discount are spread over the lines in the ratio
-      // of NET_AMT, Math.Round(.., 2); a bill without a discount keeps IT_DISC_AMT as inserted.
+      // B128, TR_SALE.cs:16138-16187: header tax and discount spread over the lines by NET_AMT, Math.Round(.., 2). No
+      // discount, or a Hallmark Sale (U25: TR_SALE_HM.cs:11660-11683 spreads the tax only): IT_DISC_AMT as inserted.
       IT_TAX_AMT: lineShare(c.calc.net, totals.tax, totals.net) ?? roundedLineTax,
-      IT_DISC_AMT: lineShare(c.calc.net, totals.discount, totals.net) ?? null,
+      IT_DISC_AMT:
+        lineShare(c.calc.net, input.hallmarkForm ? 0 : totals.discount, totals.net) ?? null,
       TBL_CODE: c.in.tblCode || (c.in.tagNo ? '' : '001'), // TR_SALE.cs:15388-15399: '001' for a blank untagged cell
       ADD_USER: null,
       DATA_TRFR: null,

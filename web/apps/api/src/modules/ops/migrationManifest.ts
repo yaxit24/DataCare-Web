@@ -318,4 +318,14 @@ export const EXPECTED_MIGRATIONS: ReadonlyArray<{
     name: '20261220100000_hallmark_exp_account',
     checksum: '5b9944fb213f6a35afaf3f36947aab69e11647723f19d690d53be0d510618245',
   },
+  {
+    // B233: the nine desktop print files (MS_YEAR.cs:1586) for companies provisioned before B216.
+    name: '20261220110000_print_mast_backfill',
+    checksum: 'ed22c2a7a2c9f531bac3c69607c29264280648eaab7c1b2c7d3505d9ec186583',
+  },
+  {
+    // B234: the desktop column setup (COL_MAST, MS_YEAR.cs:1572) for companies provisioned before it was seeded.
+    name: '20261220120000_col_mast_backfill',
+    checksum: '27f64d6d57c83e744ef352ea2fe44cfa2139d5b72d6c7cf59ecff1ef8de1e780',
+  },
 ];

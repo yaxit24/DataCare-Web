@@ -86,7 +86,14 @@ export function registerPurchaseReturnRoutes(
     if (copyLabel === null) return reply;
     const scope = resolvePrintScope(reply, readScope(req), (req.params as any).vchNo);
     if (!scope) return reply;
-    await getPurchaseReturn(prisma, scope, scope.vchNo);
+    try {
+      await getPurchaseReturn(prisma, scope, scope.vchNo);
+    } catch (e) {
+      // A voucher deleted before its print is fetched answers the typed 404, not an unhandled 500.
+      return run(reply, 200, async () => {
+        throw e;
+      });
+    }
     // B133: a book whose type is not T prints PrRtnBill (TR_KR_ISU.cs:5466-5474, :5517-5533).
     const rtn = await prRtnBillData(prisma, scope);
     if (rtn && rtn.bookType !== 'T')
