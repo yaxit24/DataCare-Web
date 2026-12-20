@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildWholesaleRojmel } from '../src/modules/shared/rojmelWholesale.js';
 import { buildRateCutLedger } from '../src/modules/sales/rateCut.js';
+import { rateCutRojmelRows } from '../src/modules/sales/wholesaleResiduals.js';
 import { planWholesaleDetails, kasarFine } from '../src/modules/sales/wholesaleDetailRows.js';
 
 /** Ac_Rojmel.cs:221-310 and Ac_Ledr.cs:685-705, evaluated by hand. */
@@ -448,5 +449,114 @@ describe('wholesale supplementary rojmel families', () => {
     expect(
       buildWholesaleRojmel(ctx as any, { ...base, slots: {}, purchaseChequeAmount: 100 }),
     ).toEqual([]);
+  });
+});
+
+// B245: Wh_Sales_Ledr writes A.MAIN_USER and B.DATA_TYPE on every leg (Ac_Ledr.cs:615-776), and Wh_Sales_Rojmel is one
+// routine for WH SALES, RATE CUT, BUL WH SALE and TOUR SALES (Ac_Rojmel.cs:221-311). Invented figures, rows by hand.
+describe('B245 wholesale leg cells as the desktop', () => {
+  const zero: any = {
+    itType: 'G',
+    fineRate: 6500,
+    drAmt: 0,
+    crAmt: 13000,
+    drFine: 2,
+    crFine: 0,
+    slFine: 0,
+    prFine: 0,
+    slItmAmt: 0,
+    prItmAmt: 0,
+    slLbrAmt: 0,
+    slOthAmt: 0,
+    prLbrAmt: 0,
+    prOthAmt: 0,
+    slChqAmt: 0,
+    slCardAmt: 0,
+    slCashAmt: 0,
+    slKasarAmt: 0,
+    prChqAmt: 13040,
+    prCardAmt: 0,
+    prCashAmt: 0,
+    prKasarAmt: 10,
+    ksrFineDr: 0.01,
+    ksrFineCr: 0,
+  };
+  it('every ledger leg carries the header user and the book data type', () => {
+    const legs = buildRateCutLedger(
+      { CO_CODE: '01', LC_CODE: '01', CO_YEAR: 'Y', CO_BOOK: 'RCT', VCH_NO: '00001' } as any,
+      {
+        customer: 'P1',
+        figures: zero,
+        accounts: { purchaseAc: 'S2', fineKasarAc: 'S12', kasarAc: 'S4', cashAc: 'S3' },
+        bankAc: 'BNK',
+        cardAc: '',
+        receivedBankAc: 'BNK',
+        receivedCardAc: '',
+        tradeFine: false,
+        vchDate: new Date('2026-06-15'),
+        vchType: 'RCUT',
+        bookName: 'RATE CUT',
+        coBook: 'RCT',
+        mainUser: 'desk-user',
+        dataType: 'B',
+      } as any,
+    );
+    // 08/09 purchase money, 33/34 fine kasar Dr, 37/38 purchase cheque, 51/52 purchase kasar (Ac_Ledr.cs:635-741).
+    expect(legs.map((l: any) => l.legType)).toEqual([8, 9, 33, 34, 37, 38, 51, 52]);
+    expect(new Set(legs.map((l: any) => l.MAIN_USER))).toEqual(new Set(['desk-user']));
+    expect(new Set(legs.map((l: any) => l.DATA_TYPE))).toEqual(new Set(['B']));
+  });
+
+  it('a Rate Cut takes the Wh_Sales_Rojmel rows: names, IT_DESC = VCH_DESC, the money-only type 13', () => {
+    const rows = rateCutRojmelRows({
+      scope: ctx.scope,
+      key: { ...ctx.key, CO_BOOK: 'RCT', VCH_NO: '00001' },
+      coBook: 'RCT',
+      vchNo: '00001',
+      vchDate: new Date('2026-06-15'),
+      vchType: 'RCUT',
+      bookName: 'RATE CUT',
+      dataType: 'A',
+      customer: 'P1',
+      headerName: 'Cust',
+      masterName: 'Customer Master',
+      vchDesc: 'RC NOTE',
+      itType: 'G',
+      accounts: {},
+      slots: { 1: 'S1', 2: 'S2', 4: 'S4', 5: 'S5', 12: 'S12' },
+      cardAc: '',
+      figures: zero,
+      headerTotals: { prBillOs: -50, slBillOs: 0 },
+      bankAc: 'BNK',
+      labourAmount: 0,
+      ksrFineDr: 0.01,
+      ksrFineCr: 0,
+      issuedRows: [],
+      receivedRows: [],
+    });
+    expect(
+      rows.map((r: any) => [
+        r.LEDR_KEY.slice(-2),
+        r.AC_CODE,
+        r.LD_CODE,
+        r.CR_AMT,
+        r.DR_AMT,
+        r.AC_NAME,
+        r.IT_TYPE,
+        r.SIGN,
+        r.ITM_FINE,
+        r.ITM_RATE,
+        r.IT_DESC,
+        r.DATA_TYPE,
+      ]),
+    ).toEqual([
+      // Ac_Rojmel.cs:223 / :225 / :235 / :247 / :265 / :273
+      ['01', 'P1', 'S2', 0, 0, 'RCUT - Cust', 'G', '-', 2, 6500, 'RC NOTE', 'A'],
+      ['02', 'S2', 'P1', 0, 13000, 'RCUT - Cust', 'A', '', 0, 0, 'RC NOTE', 'A'],
+      ['07', 'P1', 'S12', 0, 0, 'KSR - Customer Master', 'G', '-', 0.01, 0, 'RC NOTE', 'A'],
+      ['13', 'P1', 'S2', 0, 50, 'RCUT - Cust', 'A', '', 0, 0, 'RC NOTE', 'A'],
+      ['22', 'BNK', 'P1', 13040, 0, '', 'A', '', 0, 0, 'RC NOTE', 'A'],
+      ['26', 'S5', 'P1', 10, 0, 'KSR - Cust', 'A', '', 0, 0, 'RC NOTE', 'A'],
+    ]);
   });
 });

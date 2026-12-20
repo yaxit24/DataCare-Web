@@ -856,6 +856,8 @@ interface LedgerCtx {
   coBook: string;
   billNo?: string;
   hdVchNo?: string;
+  mainUser?: string | null; // A.MAIN_USER and B.DATA_TYPE on every leg 01-68 (Ac_Ledr.cs:615-776, B245)
+  dataType?: string;
 }
 
 /** Money to the paisa: the header columns are numeric(18,2). Half-up on the decimal value, not the float. */
@@ -913,6 +915,8 @@ export function buildRateCutLedger(key: VoucherKey, ctx: LedgerCtx): LedgerLine[
     VCH_DATE: ctx.vchDate,
     ...(ctx.billNo ? { BILL_NO: ctx.billNo } : {}),
     ...(ctx.hdVchNo ? { HD_VCH_NO: ctx.hdVchNo } : {}),
+    MAIN_USER: txt(ctx.mainUser, 15),
+    ...(ctx.dataType ? { DATA_TYPE: ctx.dataType } : {}),
   };
   const lines: LedgerLine[] = [];
   const leg = (legType: number, row: Record<string, unknown>): void => {
@@ -1272,7 +1276,6 @@ function buildHeader(ctx: HeaderCtx): Record<string, unknown> {
     MOBILE: txt(input.mobile, 255),
     BANK_NAME: txt(input.bankName, 50),
     ENTRY_TIME: vchDate,
-    // PR_* (purchase counter-side) stay 0 for a pure rate-cut.
   };
 }
 
@@ -1420,9 +1423,6 @@ function buildLineRows(
       LESS_WT: num(l.lessWt),
       ADJ_WT: num(l.adjustWt),
       TAG_COST: num(l.tagCost),
-      // ADD_USER is left unwritten: RateCutInput carries no acting user, and inventing one would put a
-      // false name in an audit column. It is supplied by the header's MAIN_USER on the desktop.
-
       LOT_NO: txt(l.lotNo, 15),
       ITM_LOT: txt(l.itemLot, 255),
       LESS_TOUCH: Number(l.lessTouch) || 0,
@@ -2199,10 +2199,11 @@ export async function writeRateCut(
           coBook: key.CO_BOOK,
           billNo: txt(voucherInput.billNo, 30) ?? undefined,
           hdVchNo: hiddenVoucherNo,
+          mainUser,
+          dataType: classification.dataType,
         });
     const issuedRows = buildLineRows(rowCtx, effective, totals);
     const receivedRows = buildReceivedLineRows(rowCtx, receivedLines, receivedTotals);
-    // The day book (Ac_Rojmel.Wh_Sales_Rojmel): a gold Wh Sales posts the desktop's own rows (rojmelWholesale.ts).
     const rojmelRows = quotation
       ? []
       : rateCutRojmelRows({
@@ -2223,7 +2224,6 @@ export async function writeRateCut(
           masterName: party?.name ?? voucherInput.acName ?? '',
           vchDesc: String(voucherInput.vchDesc ?? ''),
           itType,
-          desktopShape: options.bookGuard === 'wholesale-sale',
           accounts: accounts as Record<string, string | undefined>,
           figures: figures as any,
           headerTotals,
