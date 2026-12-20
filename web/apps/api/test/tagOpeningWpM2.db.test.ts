@@ -347,6 +347,59 @@ describe.skipIf(!RUN)('WP-M2 Tag Opening / Only Tag Entry (B18, B20, G34, G35)',
     ).toBeNull();
   });
 
+  it('B250: a hidden Lbr% column proposes no labour % and the gram-labour tag saves LBR_PRC 0 (NextDm TR_TAG_OPBL.cs:8089-8101, :9207)', async () => {
+    // Final QA Q4-03: item Labour Rate 450, Labour % 8; Lite's COL_MAST TAG_DETL 'Lbr%' row is YES_NO 'N'.
+    await exec(
+      `UPDATE "ITEM_MAST" SET "IT_LBR_RATE"=450,"LBR_PRC"=8 WHERE tenant_id=$1 AND "IT_CODE"='GOLD'`,
+      TENANT,
+    );
+    await exec(
+      `INSERT INTO "COL_MAST"(tenant_id,"CO_CODE","BOOK_NAME","COL_NAME","COL_NEW_NAME","COL_RPT","YES_NO")
+       VALUES ($1,$2,'TAG_DETL','Lbr%','Lbr%','N','N')`,
+      TENANT,
+      CO,
+    );
+    const hidden = await tagOpeningStockItem(runtime, scopeOf('000'), {
+      itCode: 'GOLD',
+      vchDate: DAY,
+    });
+    expect(hidden).toMatchObject({ lbrRate: 450, lbrPct: 0 });
+    // The row the screen builds from that proposal: type G (CO_SET blank -> G is the screen's; G set here), rate 450,
+    // net 10 -> LBR_AMT 450 x 10 = 4500 (TR_TAG_OPBL.cs:6918-6962), Lbr% cell blank.
+    const saved = await tagOpening(runtime, {
+      scope: scopeOf('000'),
+      vchDate: DAY,
+      lines: [
+        line('B250-1', 10, 10, {
+          touch: 100,
+          lbrType: 'G',
+          lbrRate: hidden!.lbrRate,
+          lbrPct: hidden!.lbrPct,
+          lbrAmt: 4500,
+        }),
+      ],
+    });
+    const vchNo = String(saved.vchNo).padStart(5, '0');
+    expect(
+      await rows(
+        `SELECT "LBR_PRC"::float prc, "LBR_TYPE" typ, "LBR_RATE"::float rate, "LBR_AMT"::float amt,
+                "ITM_NWT"::float nwt, "ITM_FINE"::float fine
+           FROM "BAR_DETL" WHERE tenant_id=$1 AND "VCH_NO"=$2`,
+        vchNo,
+      ),
+    ).toEqual([{ prc: 0, typ: 'G', rate: 450, amt: 4500, nwt: 10, fine: 10 }]);
+    // A company that shows the column gets the item's 8 % in the cell (the same block, column width <> 0).
+    await exec(`UPDATE "COL_MAST" SET "YES_NO"='Y' WHERE tenant_id=$1`, TENANT);
+    expect(
+      await tagOpeningStockItem(runtime, scopeOf('000'), { itCode: 'GOLD', vchDate: DAY }),
+    ).toMatchObject({ lbrRate: 450, lbrPct: 8 });
+    // No COL_MAST row leaves the column at its designed width, so it is shown too (:5097).
+    await exec(`DELETE FROM "COL_MAST" WHERE tenant_id=$1`, TENANT);
+    expect(
+      await tagOpeningStockItem(runtime, scopeOf('000'), { itCode: 'GOLD', vchDate: DAY }),
+    ).toMatchObject({ lbrPct: 8 });
+  });
+
   it('U21: the item help follows the Item Type (Gold, Silver, All)', async () => {
     await exec(
       `INSERT INTO "ITEM_MAST"(tenant_id,"CO_CODE","IT_CODE","IT_NAME","IT_TYPE") VALUES ($1,$2,'SILV','SILVER ORNAMENT','S')`,
