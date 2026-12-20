@@ -24,6 +24,9 @@ import { tagOpeningWpM2gCases } from './tagOpeningWpM2g.mjs';
  *   deleted ("You Cant Delete This Voucher Because  Tag Use in Sales Transection....", :11383).
  * - The voucher number box: Enter opens the typed voucher and moves to the date; F1 lists the vouchers
  *   (tVchNo_KeyDown, :11879).
+ * - The item's Labour % fills the Lbr% cell only while that column is shown (NextDm TR_TAG_OPBL.cs:8089-8101); the
+ *   Lite column setup hides it, so a gram-labour tag saves LBR_PRC 0 (B250, case wpm2.b250-hidden-lbr-pct-saves-zero
+ *   in tagOpeningWpM2.mjs).
  */
 const OPEN_BOOK = 'TOP';
 const TAG_GEN_BOOK = 'TGN';
