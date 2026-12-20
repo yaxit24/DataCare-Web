@@ -85,6 +85,7 @@ import {
   type SaleLineTotalsRow,
   type TotalsCell,
 } from '../../../../lib/saleLineTotals';
+import { ITEMS_BOX } from '../../../../lib/itemsBox';
 
 /** BOOK_DATA.MAIN_BOOK values the retail sale writer accepts (sales.ts, workflowPolicy.SALES). */
 const SALE_MAIN_BOOKS = ['SALES'];
@@ -1257,7 +1258,7 @@ export default function SalesEntryPage() {
           {linked.node}
         </div>
 
-        <div className="panel" style={{ overflow: 'auto' }}>
+        <div className="panel" style={ITEMS_BOX}>
           <div className="toolbar" style={{ marginBottom: 6 }}>
             <h2 style={{ margin: 0 }}>Items</h2>
             <span className="spacer" />

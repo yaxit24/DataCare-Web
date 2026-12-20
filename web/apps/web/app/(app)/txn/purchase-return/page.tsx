@@ -48,6 +48,7 @@ import { ActionBar } from '../../../../components/ActionBar';
 import { DesktopDateInput } from '../../../../components/DesktopDateInput';
 import { useRouter } from 'next/navigation';
 import { useSaleNextNumber } from '../../../../lib/useSaleNextNumber';
+import { ITEMS_BOX } from '../../../../lib/itemsBox';
 
 const n = (v: string) => Number(v || 0);
 const r2 = (x: number) => Math.round((x + 1e-9) * 100) / 100;
@@ -535,7 +536,7 @@ export default function PurchaseReturnPage() {
           </div>
         </div>
 
-        <div className="panel" style={{ overflow: 'auto' }}>
+        <div className="panel" style={ITEMS_BOX}>
           <h2>Returned Items</h2>
           <GridModeToggle
             labels={{ full: 'All columns', compact: 'Main columns' }}

@@ -1364,7 +1364,9 @@ export const cashBank = {
           // Both grid rows open with the voucher date in Clearing Dt (CommPassAdd, TR_CASH.cs:1861-1868; U241).
           for (const n of [1, 2])
             assert.equal(
-              await page.getByLabel(`Line ${n} clearing date`, { exact: true }).inputValue(),
+              isoOfBox(
+                await page.getByLabel(`Line ${n} clearing date`, { exact: true }).inputValue(),
+              ),
               voucherDate,
             );
           const clearing = new Date(`${voucherDate}T00:00:00Z`);
@@ -1461,7 +1463,7 @@ export const cashBank = {
             '100201',
           );
           assert.equal(
-            await page.getByLabel('Line 1 clearing date', { exact: true }).inputValue(),
+            isoOfBox(await page.getByLabel('Line 1 clearing date', { exact: true }).inputValue()),
             clr,
           );
           assert.equal(

@@ -12,6 +12,7 @@ import {
 } from './approvalHelpers.mjs';
 import { fillGrid } from './fineJvShared.mjs';
 import { fillVoucherNo } from './voucherBox.mjs';
+import { lastUiLeftoverCases } from './lastUiLeftovers.mjs';
 
 /**
  * WP-A2: the shared transaction shell (VoucherChrome, GlobalFormKeys, DesktopDateInput, FormKeyHints) on the Sales
@@ -451,9 +452,10 @@ const STRIP_OK = `one row true, clipped 0, accelerators ${DESKTOP_ACCELERATORS}/
 
 // --- WP-S4A: U02 fit, U04/U102 one action bar, U08 typed dates, U104 first focus, at 1366x768 --------------------
 /**
- * [slug, route, fits, first focus]. `fits`: the work area has no vertical scroll (U02). A screen with a long items grid
- * (Sales, Purchase, Sales Order, Sales Return, Purchase Return, Wholesale, Tag Opening, Tour, Tour Return) still scrolls
- * and stays open in the plan; its action bar, date box and focus are checked all the same. `focus` is the caption of the
+ * [slug, route, fits, first focus]. `fits`: the work area has no vertical scroll (U02). A screen that is still taller
+ * than 1366x768 (Sales, Purchase, Sales Order, Sales Return, Purchase Return, Wholesale, Hallmark Sale, Tour, Tour Return, Company: many panels
+ * besides the items grid) stays open in the plan; its action bar, date box and focus are checked all the same, and
+ * `grid-box.*` below checks that its item grid scrolls inside its own box. `focus` is the caption of the
  * box the desktop form focuses on load (null: not asserted here).
  */
 const CHROME_SCREENS = [
@@ -470,12 +472,24 @@ const CHROME_SCREENS = [
     'Order number',
     'TR_SALE_ORD.cs:2862-2915; focus :8361 CurActCtrl = tVchNo, :9986 Activated',
   ],
+  ['tour', '/txn/tour', false, null, 'TR_APR_ISU.cs:6430-6445 (the voucher bar)'],
+  ['tour-return', '/txn/tour-return', false, null, 'TR_APR_ISU.cs (Approval Rtn is the same form)'],
+  ['year-create', '/masters/year-create', true, null, 'MS_YEAR.cs:592-657 PnlBotam'],
+  ['company', '/masters/companies', false, null, 'MS_COMPANY.cs (the form bar, U246)'],
+  ['tag-print', '/txn/tag-print', true, null, 'UT_TAG_PRINT.cs (the form bar)'],
+  [
+    'hallmark-sale',
+    '/txn/hallmark-sale',
+    false,
+    null,
+    'TR_SALE_HM.cs (the voucher bar, :4877-4936 layout)',
+  ],
   ['purchase-return', '/txn/purchase-return', false, null, 'TR_KR_ISU.cs (the voucher bar)'],
   ['sale-return', '/txn/sale-return', false, null, 'TR_SALE_RTN.cs (the voucher bar)'],
   ['wholesale-sale', '/txn/wholesale-sale', false, null, 'TR_WH_SALE.cs (the voucher bar)'],
   ['stock-adjust', '/txn/stock-adjust', true, null, 'TR_STK_ADJ (the voucher bar)'],
   ['tag-cancel', '/txn/tag-cancel', true, null, 'TR_TAG_CAN.cs (the voucher bar)'],
-  ['tag-opening', '/txn/tag-opening', false, null, 'TR_TAG_OPBL.cs (the voucher bar)'],
+  ['tag-opening', '/txn/tag-opening', true, null, 'TR_TAG_OPBL.cs (the voucher bar)'],
   ['ac-opbl', '/txn/ac-opbl', true, 'Party Code', 'TR_AC_OPBL.cs:2248 focus Party Code'],
   ['daily-rate', '/txn/daily-rate', true, 'Vch Date', 'MS_RATE.cs:1749 focus the date'],
 ];
@@ -484,7 +498,9 @@ async function chromeFacts(page) {
     const main = document.querySelector('main.content') || document.body;
     const visible = (b) => b.offsetParent !== null || getComputedStyle(b).position === 'fixed';
     const buttons = [...main.querySelectorAll('button')].filter(visible);
-    const saves = buttons.filter((b) => /^(Save|Update)\b/.test((b.textContent || '').trim()));
+    const saves = buttons.filter((b) =>
+      /^(Save|Update|Create Year)\b/.test((b.textContent || '').trim()),
+    );
     const bar = main.querySelector('.voucher-actions');
     const active = document.activeElement;
     const caption =
@@ -1037,6 +1053,7 @@ export const voucherShell = {
 
     // ---- WP-S4A: the action bar, typed dates, fit and first focus of the transaction screens ----
     ...chromeCases,
+    ...lastUiLeftoverCases({ C, open, focused }),
 
     // ---- groups the shell has no part in ----
     ...[

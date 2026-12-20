@@ -12,6 +12,7 @@ import {
   companyFieldKey,
 } from '../../../../lib/companyMasterKeys';
 import { CompanyResetPanel } from '../../../../components/CompanyResetPanel';
+import { ActionBar } from '../../../../components/ActionBar';
 
 // MS_COMPANY.cs:5882-5980,6074-6189. Integration credentials hidden by the desktop are not identity inputs: F1 or a
 // double-click on the name opens them there (GroupBox1 e-invoice portal and ASP logins, pnlUae client secret,
@@ -263,113 +264,98 @@ export default function CompanyPage() {
           }}
         />
       )}
-      <div className="row">
-        <button
-          disabled={busy}
-          onClick={() => {
-            setForm({
-              ...blank(),
-              CO_CODE: String(
-                Math.max(0, ...companies.map((c) => Number(c.CO_CODE) || 0)) + 1,
-              ).padStart(2, '0'),
-            });
-            setSource('');
-            setImportAllParties(true);
-            setYear('');
-            setOpDate('');
-            setClDate('');
-            setMode('new');
+      <ActionBar
+        lead={
+          <>
+            <button
+              disabled={busy}
+              onClick={() => {
+                setForm({
+                  ...blank(),
+                  CO_CODE: String(
+                    Math.max(0, ...companies.map((c) => Number(c.CO_CODE) || 0)) + 1,
+                  ).padStart(2, '0'),
+                });
+                setSource('');
+                setImportAllParties(true);
+                setYear('');
+                setOpDate('');
+                setClDate('');
+                setMode('new');
+                setMessage('');
+              }}
+            >
+              New
+            </button>
+            <button disabled={busy || !form.version} onClick={() => setMode('edit')}>
+              Edit
+            </button>
+          </>
+        }
+        saveRef={saveRef}
+        saveDisabled={!editable || saveLocked}
+        onSave={() =>
+          act(async () => {
+            const { version, ...identity } = form;
+            const payload = {
+              ...identity,
+              ...(mode === 'edit'
+                ? { expectedVersion: version }
+                : {
+                    sourceCoCode: source,
+                    importAllParties,
+                    firstYear: {
+                      coYear: year,
+                      opDate: opDate || undefined,
+                      clDate: clDate || undefined,
+                    },
+                  }),
+            };
+            const saved =
+              mode === 'new'
+                ? await post<Record<string, string>>('/company-identity', payload)
+                : await put<Record<string, string>>('/company-identity', payload);
+            setForm(hydrate(saved));
+            setMode('view');
+            await load();
+            setMessage('Data Are Saved.');
+          })
+        }
+        busy={busy}
+        onCancel={() =>
+          act(async () => {
+            await open(coCode);
             setMessage('');
-          }}
-        >
-          New
-        </button>
-        <button disabled={busy || !form.version} onClick={() => setMode('edit')}>
-          Edit
-        </button>
-        <button
-          ref={saveRef}
-          disabled={!editable || saveLocked}
-          onClick={() =>
-            act(async () => {
-              const { version, ...identity } = form;
-              const payload = {
-                ...identity,
-                ...(mode === 'edit'
-                  ? { expectedVersion: version }
-                  : {
-                      sourceCoCode: source,
-                      importAllParties,
-                      firstYear: {
-                        coYear: year,
-                        opDate: opDate || undefined,
-                        clDate: clDate || undefined,
-                      },
-                    }),
-              };
-              const saved =
-                mode === 'new'
-                  ? await post<Record<string, string>>('/company-identity', payload)
-                  : await put<Record<string, string>>('/company-identity', payload);
-              setForm(hydrate(saved));
-              setMode('view');
-              await load();
-              setMessage('Data Are Saved.');
-            })
-          }
-        >
-          Save
-        </button>
-        <button
-          disabled={busy}
-          onClick={() =>
-            act(async () => {
-              await open(coCode);
-              setMessage('');
-            })
-          }
-        >
-          Cancel
-        </button>
-        <button
-          disabled={busy || !form.version}
-          onClick={() =>
-            act(async () => {
-              if (form.CO_CODE === '01') {
-                setMessage('You cant Delete Defoult company...');
-                return;
-              }
-              if (!window.confirm('All Record From This Company Will Delete Permanently ?')) return;
-              await del(
-                `/company-identity/${encodeURIComponent(form.CO_CODE!)}?expectedVersion=${form.version}`,
-              );
-              await load();
-              setForm(blank());
-              setMode('view');
-              setMessage('Delete Success.');
-            })
-          }
-        >
-          Delete
-        </button>
-        <button
-          disabled={busy}
-          onClick={() =>
-            act(async () => {
-              // MS_COMPANY.cs:6776-6790: Company.RPT for the logged-in company; the API answers the Print right.
-              const out = await get<{ rows: Record<string, string>[] }>('/company-identity/print');
-              setPrintRows(out.rows);
-            })
-          }
-        >
-          Print
-        </button>
-        {/* E&xit, the last button of the desktop bar (U246): BtnExit_Click closes the form (MS_COMPANY.cs:5991-5994) and
-            nothing asks on close (:6972-6982); the shell's Alt+X presses it (data-mnemonic, U04). */}
-        <button type="button" data-mnemonic="exit" onClick={() => router.back()}>
-          E<u>x</u>it
-        </button>
-      </div>
+          })
+        }
+        onDelete={() =>
+          act(async () => {
+            if (form.CO_CODE === '01') {
+              setMessage('You cant Delete Defoult company...');
+              return;
+            }
+            if (!window.confirm('All Record From This Company Will Delete Permanently ?')) return;
+            await del(
+              `/company-identity/${encodeURIComponent(form.CO_CODE!)}?expectedVersion=${form.version}`,
+            );
+            await load();
+            setForm(blank());
+            setMode('view');
+            setMessage('Delete Success.');
+          })
+        }
+        deleteDisabled={!form.version}
+        onPrint={() =>
+          act(async () => {
+            // MS_COMPANY.cs:6776-6790: Company.RPT for the logged-in company; the API answers the Print right.
+            const out = await get<{ rows: Record<string, string>[] }>('/company-identity/print');
+            setPrintRows(out.rows);
+          })
+        }
+        /* E&xit, the last button of the desktop bar (U246): BtnExit_Click closes the form (MS_COMPANY.cs:5991-5994) and
+            nothing asks on close (:6972-6982); the shell's Alt+X presses it (data-mnemonic, U04). */
+        onExit={() => router.back()}
+      />
       {printRows && (
         <section className="panel" data-testid="company-print" aria-label="Company print">
           <div className="row" style={{ justifyContent: 'space-between' }}>

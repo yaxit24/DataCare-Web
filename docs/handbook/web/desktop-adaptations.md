@@ -1935,3 +1935,16 @@ mobile` through a WhatsApp client, only when the mobile is longer than 5 charact
   the link carries nothing else. A party without a mobile (5 digits or fewer, as on the desktop) gets a disabled button with
   the tooltip "The party has no mobile number". Not built: the admin copy, the `Os Amt` and `SmsDetail` (`MSG_DETL`) parts,
   attachment, the on-print auto-send, and WhatsApp on the Print Menu dialog itself (the list row is the one shared place).
+- **Item grid scrolls in its own box (WP-S5, U02).** The desktop's item grid is a fixed control inside a 1366x768 form
+  (`TR_SALE.cs`, `TR_PURC.cs`, `TR_SALE_ORD.cs`, `TR_KR_ISU.cs`, `TR_SALE_RTN.cs`, `TR_TAG_OPBL.cs`, `TR_APR_ISU.cs`) and
+  scrolls inside itself. The web draws the grid in a box whose height follows the window (`web/apps/web/lib/itemsBox.ts`,
+  `max(240px, 100vh - 360px)`; Tour / Tour Return and Tag Opening use their own limits), so added rows never push the action
+  bar off the page. The panels around the grid (party, tax, settlement, old gold, totals) are separate stacked panels, not one
+  fixed form, so Sales, Purchase, Sales Order, Sales Return, Purchase Return, Wh Sales and Hallmark Sale still scroll the work
+  area at 1366x768 (U02 stays open for them).
+- **Year Create "Create Year" and Print on the shared bar (WP-S5, U04).** The desktop bar is Print, Save, Cancel, Delete, Exit
+  (`MS_YEAR.cs:592-657`). The web's Save is captioned "Create Year" and sits in the shared bar with Print, Cancel and Exit
+  (Alt+P/S/C/X); Delete is not offered (see "Year Create Delete"). Company has New and Edit as lead buttons of the same bar.
+- **Rate Unfixed only for UAE (WP-S5).** `chkRateUnFix` is invisible in the designer and shown only when `MCo_SName = "UAE"`
+  (`TR_PURC_HM.cs:3703`, `:6941-6944`); the Purchase screen asks `GET /purchases/entry-helps` (`rateUnfixOffered`, from
+  `CO_MAST.CO_SNAME`) and draws the box only then. A stored `RATE_UNFIX = 'Y'` still travels with the voucher.

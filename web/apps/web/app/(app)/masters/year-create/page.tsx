@@ -6,6 +6,7 @@ import { get, post, ApiError } from '../../../../lib/api';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import { useBusinessScope } from '../../../../components/BusinessScope';
 import { DesktopDateInput } from '../../../../components/DesktopDateInput';
+import { ActionBar } from '../../../../components/ActionBar';
 import { switchSessionYear } from '../../../../lib/switchYear';
 
 /** Year Create (desktop MS_YEAR, YEAR_MAST): create a financial year.
@@ -214,17 +215,6 @@ export default function YearCreatePage() {
       <h1>
         Year Create <span className="muted">— financial year</span>
       </h1>
-      <button
-        disabled={busy}
-        onClick={() =>
-          act(async () => {
-            await get('/years/print');
-            return '';
-          })
-        }
-      >
-        Print
-      </button>
       {msg && (
         <div className={`msg ${msg.kind}`} role={msg.kind === 'err' ? 'alert' : 'status'}>
           {msg.text}
@@ -310,28 +300,6 @@ export default function YearCreatePage() {
                 onAdvance={() => document.getElementById(`${id}-create`)?.focus()}
               />
             </div>
-            <div className="field" style={{ alignSelf: 'end' }}>
-              <button
-                id={`${id}-create`}
-                type="button"
-                className="primary"
-                disabled={busy || !coYear.trim() || !!preview.error}
-                onClick={() =>
-                  act(async () => {
-                    await post<{ coYear: string; opDate: string; clDate: string }>('/years', {
-                      coYear: coYear.trim(),
-                      opDate: opDate || undefined,
-                      clDate: clDate || undefined,
-                      yearMonth,
-                    });
-                    setCreatedYear(coYear.trim());
-                    return 'New Year are Created...Now ReOpen Sofware...';
-                  })
-                }
-              >
-                Create Year
-              </button>
-            </div>
           </div>
           {coYear.trim() && (
             <div className={preview.error ? 'msg err' : 'muted'} aria-live="polite">
@@ -385,28 +353,33 @@ export default function YearCreatePage() {
           Delete, Exit. Print stays above and Save is "Create Year" in the form, so Cancel and Exit follow it here, in the
           shell's bottom bar with its Alt+C and Alt+X (U04, U245). Delete is not offered (desktop-adaptations.md "Year
           Create Delete"). */}
-      <div className="voucher-chrome">
-        <div className="toolbar voucher-actions" role="toolbar" aria-label="Year Create actions">
-          <button
-            type="button"
-            className="ghost"
-            data-mnemonic="cancel"
-            disabled={busy}
-            onClick={() => void cancel()}
-          >
-            <u>C</u>ancel
-          </button>
-          {/* BtnExit_Click (:920-923) closes the form without a question, as Esc does (:951-957). */}
-          <button
-            type="button"
-            className="ghost"
-            data-mnemonic="exit"
-            onClick={() => router.back()}
-          >
-            E<u>x</u>it
-          </button>
-        </div>
-      </div>
+      <ActionBar
+        saveId={`${id}-create`}
+        saveLabel="Create Year"
+        saveDisabled={busy || !coYear.trim() || !!preview.error}
+        onSave={() =>
+          void act(async () => {
+            await post<{ coYear: string; opDate: string; clDate: string }>('/years', {
+              coYear: coYear.trim(),
+              opDate: opDate || undefined,
+              clDate: clDate || undefined,
+              yearMonth,
+            });
+            setCreatedYear(coYear.trim());
+            return 'New Year are Created...Now ReOpen Sofware...';
+          })
+        }
+        onPrint={() =>
+          void act(async () => {
+            await get('/years/print');
+            return '';
+          })
+        }
+        busy={busy}
+        onCancel={() => void cancel()}
+        /* BtnExit_Click (:920-923) closes the form without a question, as Esc does (:951-957). */
+        onExit={() => router.back()}
+      />
     </div>
   );
 }

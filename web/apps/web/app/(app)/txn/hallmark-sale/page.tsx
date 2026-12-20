@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { get, del, ApiError } from '../../../../lib/api';
 import { useVoucherZoom } from '../../../../lib/voucherZoom';
 import { useBusinessScope, useRoundingPolicy } from '../../../../components/BusinessScope';
@@ -21,6 +22,8 @@ import {
   type LoadedHallmarkSale,
 } from '@datacare/core';
 import { LookupPicker } from '../../../../components/LookupPicker';
+import { DesktopDateInput } from '../../../../components/DesktopDateInput';
+import { ActionBar } from '../../../../components/ActionBar';
 import { SaleTaxField, useSaleTax } from '../../../../components/SaleTaxField';
 import { SalePrintChoice, useOldMetalTodayRates } from '../../../../components/SaleResidualPanel';
 import { SaleApprovalImport, useSaleApprovalNo } from '../../../../components/SaleApprovalImport';
@@ -68,6 +71,8 @@ export default function HallmarkSalePage() {
   const companySettings = useCompanySettings();
   const labourWithGhat = companyFlag(companySettings, 'LBR_WITH_GHT', 'Y');
   const { lcCode, coYear } = useBusinessScope();
+  const router = useRouter();
+  const partyField = useRef<HTMLDivElement>(null);
   const roundingPolicy = useRoundingPolicy();
   const [coBook, setCoBook] = useState('');
   const [bookTypes, setBookTypes] = useState<Record<string, string>>({});
@@ -377,19 +382,21 @@ export default function HallmarkSalePage() {
                 <button type="button" className="ghost" disabled={busy} onClick={resetForm}>
                   New
                 </button>
-                {loadedVchNo && (
-                  <button
-                    type="button"
-                    className="danger"
-                    disabled={busy}
-                    onClick={removeLoadedSale}
-                  >
-                    Delete
-                  </button>
-                )}
               </div>
               <VoucherNumberNote note={numberKeys.note} />
               {loadedVchNo && <span className="muted">Editing #{loadedVchNo}</span>}
+            </div>
+            {/* mVchDate (TR_SALE_HM.cs:3333-3340, TabIndex 1): Enter runs SetDate and moves to the party code. */}
+            <div className="field">
+              <DesktopDateInput
+                id="hallmark-vch-date"
+                label="Vch Date"
+                value={vchDate}
+                coYear={coYear}
+                inputRef={numberKeys.dateRef}
+                onChange={setVchDate}
+                onAdvance={() => partyField.current?.querySelector('input')?.focus()}
+              />
             </div>
             <div className="field">
               <label>Year</label>
@@ -399,7 +406,7 @@ export default function HallmarkSalePage() {
               <label>Location</label>
               <input value={lcCode} readOnly />
             </div>
-            <div className="field">
+            <div className="field" ref={partyField}>
               <label>Party (AC_CODE)</label>
               <LookupPicker
                 entity="accounts"
@@ -498,9 +505,6 @@ export default function HallmarkSalePage() {
               · <b>Total ₹{total.toLocaleString('en-IN')}</b>
             </span>
             <span className="spacer" />
-            <button className="primary" data-save-mnemonic disabled={busy}>
-              {busy ? 'Saving…' : loadedVchNo ? 'Update Hallmark Sale' : 'Save Hallmark Sale'}
-            </button>
           </div>
           {/* G17: the PRINT_MAST file, Set, the HuId Print box and the print right (TR_SALE_HM.cs:11837-11959). */}
           {/* Keyed by the voucher: CLEAR_DATA unchecks HuId Print on New and on every load (TR_SALE_HM.cs:10228). */}
@@ -512,6 +516,16 @@ export default function HallmarkSalePage() {
             vchNo={loadedVchNo}
           />
         </div>
+        {/* U102: the shared bar, one Save (Save / Update Hallmark Sale; TR_SALE_HM.cs:4877-4936 bar). */}
+        <ActionBar
+          saveLabel={loadedVchNo ? 'Update Hallmark Sale' : 'Save Hallmark Sale'}
+          saving={busy}
+          busy={busy}
+          onCancel={resetForm}
+          onDelete={() => void removeLoadedSale()}
+          deleteDisabled={!loadedVchNo}
+          onExit={() => router.back()}
+        />
       </form>
 
       {err && <div className="msg err">{err}</div>}

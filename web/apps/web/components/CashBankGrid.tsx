@@ -1,6 +1,8 @@
 'use client';
 import type { KeyboardEventHandler } from 'react';
 import { PartyPicker } from './LookupPicker';
+import { DesktopDateInput } from './DesktopDateInput';
+import { useBusinessScope } from './BusinessScope';
 import { amountEnterStays, cashBankTyped } from '../lib/cashBankEntry';
 import { plainEnter } from '../lib/contraKeys';
 
@@ -76,6 +78,7 @@ export function CashBankGrid({
   onActiveRow: (row: number) => void;
   onKeyDown: KeyboardEventHandler<HTMLTableElement>;
 }) {
+  const { coYear } = useBusinessScope();
   const set = (i: number, k: keyof MLine, v: string) =>
     setLines((ls) => ls.map((l, j) => (j === i ? { ...l, [k]: v } : l)));
   const active = lines[Math.min(activeRow, lines.length - 1)];
@@ -153,12 +156,15 @@ export function CashBankGrid({
               )}
               {bank && (
                 <td>
-                  <input
-                    type="date"
-                    aria-label={`Line ${i + 1} clearing date`}
+                  {/* U08: the typed date box with SetDate on Enter, then the Amount cell (the next tab stop). */}
+                  <DesktopDateInput
+                    bare
+                    id={`cash-grid-clr-${i}`}
+                    label={`Line ${i + 1} clearing date`}
                     value={l.clrDate}
-                    onChange={(e) => set(i, 'clrDate', e.target.value)}
-                    style={{ width: 130 }}
+                    coYear={coYear}
+                    onChange={(iso) => set(i, 'clrDate', iso)}
+                    onAdvance={() => goTo(`Line ${i + 1} amount`)}
                   />
                 </td>
               )}

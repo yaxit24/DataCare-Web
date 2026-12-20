@@ -1,4 +1,5 @@
 import { withTxBudget } from '../shared/txBudget.js';
+import { DESKTOP_MESSAGES } from '../shared/desktopMessages.js';
 import { assertCommonSaveGuardsTx } from '../shared/saveGuards.js';
 import { voucherDate } from '../shared/businessClock.js';
 import { formatVoucherNo, nextVoucherNoTx, type VoucherScope } from '../vouchers/numbering.js';
@@ -202,7 +203,7 @@ async function resolvePurchaseReturnTags(
         IT_CODE: line.itCode,
       });
       const key = `${tagNo}|${identity.VCH_SRNO}`;
-      if (seenLive.has(key)) throw new PurchaseValidationError(`duplicate returned tag: ${tagNo}`);
+      if (seenLive.has(key)) throw new PurchaseValidationError(DESKTOP_MESSAGES.DUPLICATE_TAG);
       seenLive.add(key);
       resolved.set(index, identity);
     }
@@ -247,7 +248,7 @@ async function resolvePurchaseReturnTags(
       );
     const vchSrno = Number(original[0]?.VCH_SRNO ?? 0);
     const identity = `${tagNo}|${vchSrno}|${line.itCode}`;
-    if (seen.has(identity)) throw new PurchaseValidationError(`duplicate returned tag: ${tagNo}`);
+    if (seen.has(identity)) throw new PurchaseValidationError(DESKTOP_MESSAGES.DUPLICATE_TAG);
     seen.add(identity);
     if (line.vchSrno != null && Number(line.vchSrno) !== vchSrno)
       throw new PurchaseValidationError(`tag serial does not match original purchase: ${tagNo}`);

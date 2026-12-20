@@ -10,6 +10,7 @@ import {
   sentinelSnapshot,
 } from '../fixtures/catalogue.mjs';
 import { fillVoucherNo } from './voucherBox.mjs';
+import { purchaseLeftoverCases } from './purchaseUiLeftovers.mjs';
 
 /**
  * Feature: Purchase → Purchase Invoice (desktop TR_PURC, CurBookHelp("PURCHASE")).
@@ -2965,5 +2966,6 @@ export const purchaseInvoice = {
         };
       },
     ),
+    ...purchaseLeftoverCases(C, purchaseInvoiceSetup),
   ],
 };

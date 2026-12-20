@@ -34,7 +34,10 @@ import {
 /** Wait until a labelled box holds a value: a pick or a typed key reaches the box a moment after it is made. */
 const boxHolds = (page, label, value) =>
   page.waitForFunction(
-    ([name, wanted]) => document.querySelector(`[aria-label="${name}"]`)?.value === wanted,
+    // A date box shows dd/mm/yyyy (DesktopDateInput); the cases name the ISO day.
+    ([name, wanted]) =>
+      document.querySelector(`[aria-label="${name}"]`)?.value ===
+      wanted.replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$3/$2/$1'),
     [label, value],
   );
 /** The book balance label's text. */
