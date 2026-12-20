@@ -981,6 +981,32 @@ export const wholesaleSale = {
       },
     ),
     C(
+      'defaults.employee-001-on-rate-cut-quotation-tour',
+      'T01',
+      'read-only',
+      'WP-W1: Rate Cut and Wh Quotation open TR_WH_SALE on their own books (MDI_FORM.cs:8112-8118, :8238-8246), so CLEAR_DATA proposes Employee 001 (TR_WH_SALE.cs:12013-12020); Tour Sales does too (TR_TOUR_SALE.cs:9926-9934)',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const seen = {};
+        for (const [path, heading] of [
+          ['/txn/rate-cut', 'Rate Cut'],
+          ['/txn/wholesale-quotation', 'Wholesale Quotation'],
+          ['/txn/tour-sales', 'Tour Sales'],
+        ]) {
+          await page.goto(path);
+          await page.getByRole('heading', { name: heading, exact: true }).waitFor();
+          await value(page, 'Employee', '001');
+          seen[heading] = await page.getByLabel('Employee', { exact: true }).inputValue();
+          await ctx.shot(page, `employee-001-${path.split('/').pop()}`);
+        }
+        return {
+          observation: `a new voucher opens with Employee ${JSON.stringify(seen)}`,
+          expected: { 'Rate Cut': '001', 'Wholesale Quotation': '001', 'Tour Sales': '001' },
+        };
+      },
+    ),
+    C(
       'create.tag-sale',
       'T07',
       'mutation',
@@ -1664,6 +1690,7 @@ export const wholesaleSale = {
         await clear();
         for (const [file, flag] of [
           ['WhSalesBill', 'Y'],
+          ['WhSalesBillOld', 'N'],
           ['WhSalesBillSumm', 'N'],
         ])
           await ctx.owner.$executeRawUnsafe(
@@ -1690,23 +1717,31 @@ export const wholesaleSale = {
           const options = await select
             .locator('option')
             .evaluateAll((all) => all.map((o) => o.value));
-          assert.deepEqual(options, ['', 'WhSalesBill', 'WhSalesBillSumm']);
+          assert.deepEqual(options, ['', 'WhSalesBill', 'WhSalesBillOld', 'WhSalesBillSumm']);
           assert.equal(await select.inputValue(), 'WhSalesBill', 'the default file is selected');
           // A file with a web layout prints as itself; for any other the screen says which layout prints instead.
           const note = page.getByTestId('wh-print-layout-note');
           assert.equal(await note.count(), 0, 'WhSalesBill has a web layout: no note');
+          // WhSalesBillSumm has its own web layout (WP-W1): no note. A file with none (WhSalesBillOld) gets the note.
           await select.selectOption('WhSalesBillSumm');
+          assert.equal(await note.count(), 0, 'WhSalesBillSumm has a web layout: no note');
+          await select.selectOption('WhSalesBillOld');
           await note.waitFor();
           assert.equal(
             (await note.innerText()).trim(),
-            'No web layout for WhSalesBillSumm: the WhSalesBill layout prints.',
+            'No web layout for WhSalesBillOld: the WhSalesBill layout prints.',
           );
           await select.selectOption('WhSalesBill');
           await note.waitFor({ state: 'detached' });
           await select.selectOption('WhSalesBillSumm');
+          await select.selectOption('WhSalesBillSumm');
           await page.getByRole('button', { name: 'Set', exact: true }).click();
           await page.getByText('Print Report Default Set', { exact: true }).waitFor();
-          assert.deepEqual(await marks(), ['WhSalesBill:N', 'WhSalesBillSumm:Y']);
+          assert.deepEqual(await marks(), [
+            'WhSalesBill:N',
+            'WhSalesBillOld:N',
+            'WhSalesBillSumm:Y',
+          ]);
           await page.getByRole('button', { name: 'Print', exact: true }).click();
           const menu = page.getByRole('dialog', { name: 'Print Menu' });
           assert.equal(await menu.getByLabel('Duplicate').isChecked(), true, 'DUP_PRINT ticks it');
@@ -1724,17 +1759,29 @@ export const wholesaleSale = {
           const html = await document.text();
           await popup.close();
           assert.equal(document.status(), 200, html.slice(0, 200));
-          // WhSalesBillSumm has no web template yet: it prints the WhSalesBill layout and says so.
+          // WhSalesBillSumm prints its own layout (wholesaleBillLayouts.ts), not the WhSalesBill default.
           assert.match(
             document.headers()['x-print-template'] ?? '',
-            /file=WhSalesBillSumm; default/,
+            /^wh-sales-bill-summ; file=WhSalesBillSumm$/,
           );
+          // WhSalesBillSumm prints no copy word (its @InVoiceTipe is the constant 'ORIGINAL' and sits on no section),
+          // so the two ticked copies show as its page repeating: one set of pages per copy.
+          const pages = html.split('<th>Vch No</th>').length - 1;
+          assert.ok(pages >= 2 && pages % 2 === 0, `Summ pages once per copy, got ${pages}`);
+          // The copy words are WhSalesBill's: the same two copies of that file read ORIGINAL then DUPLICATE.
+          const billUrl = new URL(url.toString());
+          billUrl.searchParams.set('file', 'WhSalesBill');
+          const bill = await (await page.request.get(billUrl.toString())).text();
           assert.ok(
-            html.indexOf('ORIGINAL') >= 0 && html.indexOf('DUPLICATE') > html.indexOf('ORIGINAL'),
+            bill.indexOf('ORIGINAL') >= 0 && bill.indexOf('DUPLICATE') > bill.indexOf('ORIGINAL'),
           );
           return {
             observation: `options ${options.join('|')}; Set moved the default; one document with ORIGINAL then DUPLICATE`,
-            expected: { options, marks: ['WhSalesBill:N', 'WhSalesBillSumm:Y'], copies: 'OD' },
+            expected: {
+              options,
+              marks: ['WhSalesBill:N', 'WhSalesBillOld:N', 'WhSalesBillSumm:Y'],
+              copies: 'OD',
+            },
             output: Buffer.from(html),
           };
         } finally {
@@ -1820,6 +1867,66 @@ export const wholesaleSale = {
         } finally {
           await clear();
         }
+      },
+    ),
+    C(
+      'output.print-rate-cut-book',
+      'T16',
+      'output',
+      'G14 (WP-W1): the RATE CUT screen prints its own vouchers (TR_WH_SALE BtnPrint_Click on a RATE CUT book, MDI_FORM.cs:8112-8118): the Print bar offers RateCutItmBill by default (PrintVchSet :11975-11984) and a voucher with no lines prints RateCutBill (:13782-13786)',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await page.goto('/txn/rate-cut');
+        await page.getByRole('heading', { name: 'Rate Cut', exact: true }).waitFor();
+        const book = page.getByRole('combobox', { name: 'Configured book', exact: true });
+        for (let i = 0; i < 50 && !(await book.inputValue()); i++) await page.waitForTimeout(100);
+        const coBook = await book.inputValue();
+        const created = await page.request.post('/api/rate-cut', {
+          headers: await sessionHeaders(page),
+          data: {
+            coBook,
+            vchDate: DAY,
+            acCode: PARTIES.local.code,
+            itType: 'G',
+            lines: [],
+            receivedLines: [],
+            fineRate: 7300,
+            settleDrFine: 2.05,
+            receivedPay: { cash: 14965 },
+          },
+        });
+        assert.equal(created.status(), 201, await created.text());
+        const no = String((await created.json()).vchNo).padStart(5, '0');
+        await page.getByLabel('Voucher No', { exact: true }).fill(no);
+        await page.getByRole('button', { name: 'Load', exact: true }).click();
+        const select = page.getByRole('combobox', { name: 'Print file', exact: true });
+        for (let i = 0; i < 50 && (await select.inputValue()) !== 'RateCutItmBill'; i++)
+          await page.waitForTimeout(100);
+        assert.equal(await select.inputValue(), 'RateCutItmBill');
+        await page.getByRole('button', { name: 'Print', exact: true }).click();
+        const menu = page.getByRole('dialog', { name: 'Print Menu' });
+        const request = page
+          .context()
+          .waitForEvent('request', (r) => /\/api\/rate-cut\/\d+\/print\?/.test(r.url()));
+        const [popup] = await Promise.all([
+          page.waitForEvent('popup'),
+          menu.getByRole('button', { name: 'View', exact: true }).click(),
+        ]);
+        const document = await page.request.get((await request).url());
+        const html = await document.text();
+        await popup.close();
+        assert.equal(document.status(), 200, html.slice(0, 200));
+        const template = document.headers()['x-print-template'] ?? '';
+        assert.equal(template, 'rate-cut-bill; file=RateCutBill');
+        assert.ok(html.includes('Receive (Jama) Fine :'), 'the RateCutBill fine rows print');
+        assert.ok(html.includes('14,965.00'), 'the cut amount prints');
+        await ctx.shot(page, 'rate-cut-print-bar');
+        return {
+          observation: `rate cut ${no}: Print file RateCutItmBill offered; the no-line voucher printed ${template}`,
+          expected: 'RateCutBill for a voucher with no lines, under the Rate Cut screen',
+          output: Buffer.from(html),
+        };
       },
     ),
     C(
