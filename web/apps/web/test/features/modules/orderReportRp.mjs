@@ -1966,20 +1966,28 @@ export const orderReportRp = {
             page.waitForResponse(
               (r) => new URL(r.url()).pathname === API_PATH && r.request().method() === 'GET',
             );
+          // The panel's buttons are disabled while a report runs and are enabled again only after the answer is drawn;
+          // a mnemonic pressed between the response and that render finds no enabled button (CI: Alt+M after Order
+          // Advance sent no request). Wait for the screen to be ready, as the operator sees it, before the next key.
+          const mode = async (response) => {
+            const url = new URL((await response).url());
+            await panelButton(page, BUTTONS.report).and(page.locator(':enabled')).waitFor();
+            return url.searchParams.get('mode');
+          };
           await field(page, 'From').fill(FROM);
           await field(page, 'To').fill(TO);
           await field(page, 'Book').focus();
           let response = ran();
           await page.keyboard.press('Alt+o');
-          assert.equal(new URL((await response).url()).searchParams.get('mode'), 'report');
+          assert.equal(await mode(response), 'report');
           // From the Order Report button, the next "&O" button in tab order is Order Advance.
           await panelButton(page, BUTTONS.report).focus();
           response = ran();
           await page.keyboard.press('Alt+o');
-          assert.equal(new URL((await response).url()).searchParams.get('mode'), 'advance');
+          assert.equal(await mode(response), 'advance');
           response = ran();
           await page.keyboard.press('Alt+m');
-          assert.equal(new URL((await response).url()).searchParams.get('mode'), 'pending');
+          assert.equal(await mode(response), 'pending');
           // U126: the printed rows keep their cells under the headers at 1366x768.
           await page.setViewportSize({ width: 1366, height: 768 });
           await assertGridAligned(page);

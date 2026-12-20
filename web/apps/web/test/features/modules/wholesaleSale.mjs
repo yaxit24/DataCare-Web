@@ -6,6 +6,7 @@ import { pick, value } from '../fixtures/pickers.mjs';
 import { partyCases } from './wholesaleSaleParty.mjs';
 import { headerCases } from './wholesaleSaleHeader.mjs';
 import { zoomCases } from './wholesaleSaleZoom.mjs';
+import { fillVoucherNo } from './voucherBox.mjs';
 
 /**
  * Feature: Transaction → Wh Sales (desktop TR_WH_SALE on a WH SALES book, web /txn/wholesale-sale).
@@ -282,7 +283,7 @@ const partyBalance = async (ctx, ac) =>
 async function load(page, vchNo) {
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   const box = page.getByLabel('Voucher No', { exact: true });
-  await box.fill(String(Number(vchNo)));
+  await fillVoucherNo(page, String(Number(vchNo)));
   await box.press('Enter');
   await text(page, 'wholesale-sale-status', `Loaded voucher ${vchNo}`);
 }
@@ -518,7 +519,7 @@ async function restrictedDetails(ctx, checkPrint) {
   const before = await slidtl(ctx, no);
   const downstream = await downstreamOf(ctx, no);
   const { page } = await open(ctx, as(USERS.printViewer.user));
-  await page.getByLabel('Voucher No', { exact: true }).fill(no);
+  await fillVoucherNo(page, no);
   await page.getByRole('button', { name: 'Load', exact: true }).click();
   await page.getByRole('button', { name: 'Update', exact: true }).waitFor();
   await openDetail(page);
@@ -2067,7 +2068,7 @@ export const wholesaleSale = {
         });
         assert.equal(created.status(), 201, await created.text());
         const no = String((await created.json()).vchNo).padStart(5, '0');
-        await page.getByLabel('Voucher No', { exact: true }).fill(no);
+        await fillVoucherNo(page, no);
         await page.getByRole('button', { name: 'Load', exact: true }).click();
         const select = page.getByRole('combobox', { name: 'Print file', exact: true });
         for (let i = 0; i < 50 && (await select.inputValue()) !== 'RateCutItmBill'; i++)
@@ -2270,7 +2271,7 @@ export const wholesaleSale = {
         await page.keyboard.press('ArrowUp');
         await note.filter({ hasText: 'Last Record...' }).waitFor();
         seen.push('Up: Last Record...');
-        await box.fill(first);
+        await fillVoucherNo(page, first);
         await page.keyboard.press('Enter');
         await expectLoaded(first, 'Enter');
         await page.waitForFunction(

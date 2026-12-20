@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { fiscalYearStart } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, ITEMS, USERS } from '../fixtures/catalogue.mjs';
 import { SECOND_TENANT } from '../harness.mjs';
+import { openVoucherHelp } from './voucherBox.mjs';
 
 /**
  * Feature: Other → Stock Adjust (desktop TR_TAG_CAN on a STOCK ADJUST book, web /txn/stock-adjust).
@@ -270,10 +271,7 @@ async function waitForVoucherNo(page, expected) {
  * (BtnF1_Click, TR_TAG_CAN.cs:5475-5504); typing the number finds its row and Enter loads it.
  */
 async function reopen(page, voucherNo) {
-  const box = page.getByLabel('Vch No', { exact: true });
-  await box.focus();
-  await box.press('F1');
-  await page.getByRole('dialog', { name: 'Voucher help' }).waitFor();
+  await openVoucherHelp(page);
   // The list is read again after a save; the help shows the voucher once that answer is in.
   await page
     .locator(`[data-testid="stock-adjust-voucher-list"] tr[data-code="${voucherNo}"]`)

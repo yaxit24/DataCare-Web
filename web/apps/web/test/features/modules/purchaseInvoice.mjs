@@ -9,6 +9,7 @@ import {
   USERS,
   sentinelSnapshot,
 } from '../fixtures/catalogue.mjs';
+import { fillVoucherNo } from './voucherBox.mjs';
 
 /**
  * Feature: Purchase → Purchase Invoice (desktop TR_PURC, CurBookHelp("PURCHASE")).
@@ -186,7 +187,7 @@ async function save(page, label = 'Save Purchase') {
   return response;
 }
 async function loadVoucher(page, vchNo) {
-  await page.getByLabel('Voucher No', { exact: true }).fill(vchNo);
+  await fillVoucherNo(page, vchNo);
   await page.getByRole('button', { name: 'Load', exact: true }).click();
   await page
     .getByTestId('purchase-loaded')
@@ -1948,7 +1949,7 @@ export const purchaseInvoice = {
         await note.filter({ hasText: 'Last Record...' }).waitFor();
         seen.push('Up: Last Record...');
         // Enter opens the typed number and moves to the voucher date.
-        await box.fill(first);
+        await fillVoucherNo(page, first);
         await page.keyboard.press('Enter');
         await expectLoaded(first, 'Enter');
         // The shell's typed date box (WP-A2, U08).
@@ -2415,7 +2416,7 @@ export const purchaseInvoice = {
           // Math.Round(36.50, 0) = 36 (half to even), TR_PURC_HM.cs:9995.
           assert.deepEqual([h.d.slice(0, 10), h.hm, h.c], [earlier, 36, '18']);
           await page.getByRole('button', { name: 'New', exact: true }).click();
-          await page.getByLabel('Voucher No', { exact: true }).fill(vchNo);
+          await fillVoucherNo(page, vchNo);
           await page.getByRole('button', { name: 'Load', exact: true }).click();
           await page
             .getByTestId('purchase-hm-loaded')

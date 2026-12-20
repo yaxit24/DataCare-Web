@@ -6,6 +6,7 @@ import { inflateRawSync } from 'node:zlib';
 import { randomUUID } from 'node:crypto';
 import { salesScreen } from './salesInvoice.mjs';
 import { assertGridAligned } from './gridAlignment.mjs';
+import { fillVoucherNo } from './voucherBox.mjs';
 
 /** Frozen WP-11 browser contracts. No application report implementation is imported.
  * Template expectations: docs/parity/rpall-sales-inventory.md §4 and §6.2.
@@ -734,7 +735,7 @@ async function lifecycle(ctx, reconcile) {
     await check();
     const load = async () => {
       await salesScreen.openSales(page);
-      await page.getByLabel('Voucher No', { exact: true }).fill(no);
+      await fillVoucherNo(page, no);
       await button(page, 'Load').click();
       await page
         .getByTestId('sales-loaded')
