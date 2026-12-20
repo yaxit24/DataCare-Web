@@ -319,6 +319,16 @@ export const EXPECTED_MIGRATIONS: ReadonlyArray<{
     checksum: '5b9944fb213f6a35afaf3f36947aab69e11647723f19d690d53be0d510618245',
   },
   {
+    // B233: the nine desktop print files (MS_YEAR.cs:1586) for companies provisioned before B216.
+    name: '20261220110000_print_mast_backfill',
+    checksum: 'ed22c2a7a2c9f531bac3c69607c29264280648eaab7c1b2c7d3505d9ec186583',
+  },
+  {
+    // B234: the desktop column setup (COL_MAST, MS_YEAR.cs:1572) for companies provisioned before it was seeded.
+    name: '20261220120000_col_mast_backfill',
+    checksum: '27f64d6d57c83e744ef352ea2fe44cfa2139d5b72d6c7cf59ecff1ef8de1e780',
+  },
+  {
     // B235: SRNO_MAST keeps the tag-serial counter (blank TAG_NO, partial unique index) beside the desktop's per-tag rows (TR_PURC.cs:13052-13055).
     name: '20261220130000_srno_mast_per_tag_rows',
     checksum: '88ae94d9ec4a805b8394917504ac0889f89715882168fb3fa1b52fe96dbe2a99',
