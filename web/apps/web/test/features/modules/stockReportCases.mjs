@@ -115,7 +115,7 @@ export const dataCases = [
         await tagGrid.waitFor();
         await tagGrid.locator('tbody tr', { hasText: data.TAG.T4 }).first().waitFor();
         const tagHeads = (await tagGrid.locator('thead th').allInnerTexts()).map((t) => t.trim());
-        assert.ok(tagHeads.includes('TagNo'), `Tag Stock lists tags: ${tagHeads}`);
+        assert.ok(tagHeads.includes('Tag No'), `Tag Stock lists tags: ${tagHeads}`);
         assert.equal(
           await gridOf(tagPage).count(),
           0,

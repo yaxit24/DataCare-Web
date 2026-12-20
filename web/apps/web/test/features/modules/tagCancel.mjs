@@ -326,7 +326,7 @@ async function assertTagStock(page, tab, label, counter, expectedTags, expectedT
   );
   const visible = await page.getByTestId('tag-stock-grid').evaluate((grid, ctr) => {
     const heads = [...grid.querySelectorAll('thead th')].map((h) => h.textContent.trim());
-    const tagAt = heads.indexOf('TagNo');
+    const tagAt = heads.indexOf('Tag No'); // U271: the grid caption splits the alias
     const ctrAt = heads.indexOf('Counter');
     return [...grid.querySelectorAll('tbody tr')]
       .map((row) => [...row.querySelectorAll('td')].map((cell) => cell.textContent.trim()))

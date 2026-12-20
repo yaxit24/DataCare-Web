@@ -1,6 +1,7 @@
 import { toIsoDate } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
 import { reportDataType } from './reportDataType.js';
+import { gridCaption } from './tagStockColumns.js';
 
 /**
  * WP-18 HuId Report dataset — desktop `RP_HUID` (`Tag Stock With Huid`, MDI_FORM.cs:9032 dispatch).
@@ -77,7 +78,7 @@ export interface HuidTagQuery {
 
 export interface HuidTagColumn {
   key: string;
-  /** The desktop grid shows the SELECT alias as its header (no designer caption exists; study Gap 18). */
+  /** The desktop grid shows the SELECT alias split into words as its header (no designer caption exists; study Gap 18; U271). */
   header: string;
   hidden: boolean;
   total: boolean;
@@ -488,7 +489,8 @@ export function huidTagColumns(view: HuidView): HuidTagColumn[] {
     extra: { hidden?: boolean; total?: boolean } = {},
   ): HuidTagColumn => ({
     key,
-    header,
+    // The grid splits the alias into words (Vch Typ, Net Wt, Hu Id2; U271, tagStockColumns.ts gridCaption).
+    header: gridCaption(header),
     hidden: extra.hidden === true,
     total: extra.total === true,
   });

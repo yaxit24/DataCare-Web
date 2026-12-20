@@ -240,14 +240,15 @@ const tagStockCases = [
         Math.round((today - stk) / 86400000),
         'Day = system date - stock date',
       );
+      // U271: the captions split the alias into words, as the desktop grid prints them (WIN2-QA-3 Q5-03).
       assert.deepEqual(grid.heads.slice(0, 8), [
-        'LcCode',
-        'VchTyp',
-        'VchNo',
-        'VchDate',
+        'Lc Code',
+        'Vch Typ',
+        'Vch No',
+        'Vch Date',
         'Day',
-        'TagNo',
-        'ItCode',
+        'Tag No',
+        'It Code',
         'Counter',
       ]);
       return {
@@ -857,7 +858,7 @@ const tagStockCases = [
       assert.deepEqual(printed.heads, grid.heads);
       assert.equal(printed.rows.length, grid.rows.length);
       assert.deepEqual(
-        printed.rows.map((r) => r[printed.heads.indexOf('TagNo')]).sort(),
+        printed.rows.map((r) => r[printed.heads.indexOf('Tag No')]).sort(),
         tagsOf(grid).sort(),
       );
       for (const key of Object.keys(FOOT))

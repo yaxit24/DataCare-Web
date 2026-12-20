@@ -171,34 +171,34 @@ export const huidResidualCases = [
   C(
     'output.headers-desktop-aliases',
     'T16',
-    'RP_HUID.cs:1761 SELECT aliases, :2038-2046 hidden columns',
+    'RP_HUID.cs:1761 SELECT aliases split into words as the desktop grid prints them (U271, C7-huid-stocktag-year-desk.png), :2038-2046 hidden columns',
     async (ctx) => {
       const { page } = await ctx.session();
       await open(page);
       await view(page);
       const headers = await page.locator('[role="grid"] thead th').allTextContents();
       const expected = [
-        'VchTyp',
-        'VchNo',
-        'VchDate',
-        'TagNo',
-        'ItCode',
+        'Vch Typ',
+        'Vch No',
+        'Vch Date',
+        'Tag No',
+        'It Code',
         'Counter',
         'Qty',
         'Pcs',
         'Grwt',
-        'NetWt',
-        'HuId',
-        'HuWt',
-        'HuId2',
-        'HuWt2',
-        'HuId3',
-        'HuWt3',
-        'HuId4',
-        'HuWt4',
-        'KrName',
-        'ItRemark',
-        'TagId',
+        'Net Wt',
+        'Hu Id',
+        'Hu Wt',
+        'Hu Id2',
+        'Hu Wt2',
+        'Hu Id3',
+        'Hu Wt3',
+        'Hu Id4',
+        'Hu Wt4',
+        'Kr Name',
+        'It Remark',
+        'Tag Id',
       ];
       assert.deepEqual(
         headers.map((v) => v.trim()),

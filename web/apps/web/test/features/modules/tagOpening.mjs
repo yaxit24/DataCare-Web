@@ -1176,13 +1176,13 @@ export const tagOpening = {
           const at = (name) => all[heads.indexOf(name)];
           // RP_TAG Stock columns: tag, item, counter, design, pieces, gross and net weight (n3).
           const cells = [
-            at('TagNo'),
-            at('ItCode'),
+            at('Tag No'),
+            at('It Code'),
             at('Design'),
             at('Counter'),
             at('Pcs'),
             at('Grwt'),
-            at('NetWt'),
+            at('Net Wt'),
           ];
           assert.deepEqual(cells, [saved.tagNos[0], GOLD, '', '001', '1', '10.500', '10.000']);
           const text = cells.join(' | ');
