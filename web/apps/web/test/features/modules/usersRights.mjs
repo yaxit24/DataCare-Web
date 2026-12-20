@@ -1031,6 +1031,12 @@ export const usersRights = {
         // Its own server session: a switch bumps the context epoch, which would stale the slot's shared saved login.
         const { page } = await ctx.session(as(USERS.admin.user, 'datatype-switch'));
         try {
+          // A switch must never make the page spend its refresh token: the page's own in-flight requests answer
+          // 401 once the epoch moves, and a refresh racing the reload revokes the session (login screen).
+          const refreshes = [];
+          page.on('request', (r) => {
+            if (r.url().includes('/api/auth/refresh')) refreshes.push(r.url());
+          });
           await page.goto('/dashboard');
           const badge = page.getByTestId('data-type-badge');
           await badge.filter({ hasText: /^All$/ }).waitFor();
@@ -1062,6 +1068,7 @@ export const usersRights = {
           assert.equal(audit[0]?.path, '/auth/data-type/B');
           await pressUntilSwitch('Control+c', 'C');
           await badge.filter({ hasText: /^All$/ }).waitFor();
+          assert.deepEqual(refreshes, [], 'a data-type switch triggered a token refresh');
           return {
             observation: 'Ctrl+B showed the B badge and wrote an audit row; Ctrl+C returned to All',
             expected: { badge: ['B', 'All'] },

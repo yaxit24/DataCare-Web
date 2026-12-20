@@ -399,6 +399,10 @@ export interface HallmarkHeader {
   schemeAmount: string;
   cashPaid: string;
   kasarAmount: string;
+  /** EMP_CODE of the voucher (tEmpCode, TR_SALE_HM.cs:11164). */
+  empCode: string;
+  /** VCH_DESC, the Narration box (tVchDesc, :11165). */
+  description: string;
 }
 
 /** Everything the server returned on load, and what the editor first showed from it. */
@@ -486,6 +490,8 @@ export function hallmarkHeaderFromView(view: Record<string, unknown>): HallmarkH
     schemeAmount: cell(view.schemeAmount),
     cashPaid: cell(view.cashPaid),
     kasarAmount: cell(view.kasarAmount),
+    empCode: String(view.empCode ?? ''),
+    description: String(view.description ?? ''),
   };
 }
 
@@ -511,6 +517,8 @@ export const blankHallmarkHeader = (): HallmarkHeader => ({
   schemeAmount: '',
   cashPaid: '',
   kasarAmount: '',
+  empCode: '',
+  description: '',
 });
 
 const amountOrUndefined = (v: string) => (v.trim() ? n(v) : undefined);
@@ -539,6 +547,8 @@ function freshHeader(header: HallmarkHeader): Record<string, unknown> {
     schemeAmount: amountOrUndefined(header.schemeAmount),
     cashPaid: amountOrUndefined(header.cashPaid),
     kasarAmount: amountOrUndefined(header.kasarAmount),
+    empCode: textOrUndefined(header.empCode),
+    description: textOrUndefined(header.description),
   };
 }
 

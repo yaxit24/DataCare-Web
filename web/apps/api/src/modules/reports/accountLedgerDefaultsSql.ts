@@ -43,6 +43,21 @@ export async function selectCompanyMetal(
   return rows[0]?.metal ?? null;
 }
 
+/** `CO_MAST.WORK_TYPE` (MS_OPNCOMP.cs:476), upper-cased and trimmed. */
+export async function selectCompanyWorkType(
+  tx: Tx,
+  scope: { tenantId: string; coCode: string },
+): Promise<string> {
+  const rows = await tx.$queryRawUnsafe<Array<{ v: string | null }>>(
+    `SELECT "WORK_TYPE" AS v FROM "CO_MAST" WHERE tenant_id=$1 AND "CO_CODE"::text=$2 LIMIT 1`,
+    scope.tenantId,
+    scope.coCode,
+  );
+  return String(rows[0]?.v ?? '')
+    .trim()
+    .toUpperCase();
+}
+
 /** `CO_SET.LDR_SUMM` (MS_OPNCOMP.cs:685): `Y` ticks "Vch Summ" on open (RP_LEDR.cs:4546-4549). */
 export async function selectLedgerSummarySetting(
   tx: Tx,

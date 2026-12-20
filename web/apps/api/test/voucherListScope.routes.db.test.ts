@@ -125,6 +125,9 @@ const LAST_YEAR = `${startYear - 1}-${startYear}`;
           acCode: 'CUST01',
           acName: 'This session',
           total: 1000,
+          // X03: the WhatsApp link's party mobile and company name; the fixture company is Company 01 and the party has no mobile.
+          acMobile: '',
+          coName: 'Company 01',
         },
       ]);
       // The other year and the other location each see only their own row.
@@ -169,6 +172,8 @@ const LAST_YEAR = `${startYear - 1}-${startYear}`;
           acCode: 'BANK',
           acName: 'BANK A/C',
           total: 12345.67,
+          acMobile: '',
+          coName: 'Company 01',
         },
       ]);
     });
