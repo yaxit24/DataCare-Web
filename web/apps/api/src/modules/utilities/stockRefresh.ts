@@ -200,7 +200,7 @@ export async function stockSettingsTx(
   };
 }
 
-interface CompleteScope {
+export interface CompleteScope {
   tenantId: string;
   coCode: string;
   lcCode: string;
@@ -527,18 +527,13 @@ export async function checkStockAreaTx(
   // The stored rows of the area in every table the desktop rebuilds: its books, or (the item opening) its book name.
   const stored = new Map<string, Row[]>();
   for (const table of STOCK_TARGETS) {
-    const ownName = area.bookNames?.[table];
-    if (!area.books && !ownName) continue;
-    // Book '000' holds Item Opening's rows next to the tags of Tag Opening: an opening row is the item opening's alone.
-    const opening = OPENING_NAMES[table];
-    const storedWhere = area.books
-      ? `${bookIds('t')}${opening ? ` AND coalesce(t."BOOK_NAME",'')<>'${opening}'` : ''}`
-      : `t."BOOK_NAME"=$5::text`;
+    const filter = storedFilterOf(area, table);
+    if (!filter) continue;
     const rows = await queryBound<{ r: Row }>(
       tx,
       `SELECT to_jsonb(t) AS r FROM ${quoteIdent(table)} t
-        WHERE t.tenant_id=$1 AND t."CO_CODE"=$2 AND t."LC_CODE"=$3 AND t."CO_YEAR"=$4 AND ${storedWhere}`,
-      area.books ? bookParams : [...base, ownName],
+        WHERE t.tenant_id=$1 AND t."CO_CODE"=$2 AND t."LC_CODE"=$3 AND t."CO_YEAR"=$4 AND ${filter.where}`,
+      [...base, filter.param],
     );
     for (const { r } of rows) {
       const key = voucherKey(r);
@@ -633,6 +628,41 @@ const OPENING_NAMES: Partial<Record<StockTarget, string>> = {
   DM_DATA: 'ITOBL',
 };
 
+/**
+ * Which stored rows of a target table belong to the area (alias `t`, $1..$4 the session scope, $5 the bound value):
+ * the rows of its books, or (the item opening, which takes no book) the rows of its own book name. Book '000' holds
+ * Item Opening's rows next to the tags of Tag Opening, so an opening row is the item opening's alone. Null when the
+ * area writes no row to the table.
+ */
+export function storedFilterOf(
+  area: StockArea,
+  table: StockTarget,
+): { where: string; param: unknown } | null {
+  const ownName = area.bookNames?.[table];
+  if (!area.books && !ownName) return null;
+  if (!area.books) return { where: `t."BOOK_NAME"=$5::text`, param: ownName };
+  const opening = OPENING_NAMES[table];
+  return {
+    where: `t."CO_BOOK" IN (SELECT b."CO_BOOK" FROM "BOOK_DATA" b
+          WHERE b.tenant_id=t.tenant_id AND b."CO_CODE"=t."CO_CODE" AND b."LC_CODE"=t."LC_CODE"
+            AND upper(btrim(coalesce(b."MAIN_BOOK",''))) = ANY($5::text[]))${opening ? ` AND coalesce(t."BOOK_NAME",'')<>'${opening}'` : ''}`,
+    param: [...area.books],
+  };
+}
+
+/** The source tables an area's builders read: each statement's table and the detail lines it joins. */
+export function areaSourceTables(areaId: string): string[] {
+  const tables = new Set<string>();
+  for (const s of CHECK_STATEMENTS.filter((x) => x.area === areaId)) {
+    tables.add(s.table);
+    for (const j of s.joins ?? []) {
+      const detail = DETAIL_TABLE[j];
+      if (detail) tables.add(detail);
+    }
+  }
+  return [...tables];
+}
+
 export const keyTable = (key: string): StockTarget =>
   key.startsWith('DM_DATA ') ? 'DM_DATA' : key.startsWith('LOT_DETL ') ? 'LOT_DETL' : 'MAIN_STOCK';
 
@@ -652,7 +682,7 @@ function tableDiffs(vouchers: StockVoucherCheck[]): RepairTableDiff[] {
 }
 
 /** The year's opening date exists, which two builders read. */
-async function yearOpensTx(tx: Tx, scope: CompleteScope): Promise<boolean> {
+export async function yearOpensTx(tx: Tx, scope: CompleteScope): Promise<boolean> {
   const rows = await queryBound<{ d: string | null }>(
     tx,
     `SELECT min(left(btrim("OP_DATE"::text),10)) FILTER (WHERE left(btrim("OP_DATE"::text),10) ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$') AS d

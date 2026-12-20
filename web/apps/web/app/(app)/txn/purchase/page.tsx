@@ -38,6 +38,15 @@ import {
   usePurchasePricing,
   type PurchaseLine as Line,
 } from '../../../../components/PurchaseEntryForm';
+import {
+  blankTagRow,
+  PurchaseTagGrid,
+  regroupTagRows,
+  tagRowsAfterLineRemoved,
+  tagRowsFromView,
+  tagsBodyFor,
+  type PurchaseTagRow,
+} from '../../../../components/PurchaseTagGrid';
 import { todayLocal } from '../../../../lib/localDate';
 import { carryPurchaseHeader } from '../../../../lib/purchaseCarry';
 import HallmarkPurchasePage from '../purchase-hm/page';
@@ -91,6 +100,31 @@ function PlainPurchasePage() {
   const [lines, setLines] = useState<Line[]>([blank()]);
   const pricing = usePurchasePricing();
   const { settingsState, settingsReady, tdsOn } = pricing;
+  // G200: the tag grid (TR_PURC MSG), one list for the voucher; each row belongs to the item line it was typed after.
+  const [tagRows, setTagRows] = useState<PurchaseTagRow[]>(() => [blankTagRow(0, '')]);
+  const [tagLine, setTagLine] = useState(0);
+  /** Esc from the item grid goes to the tag grid's open last row (TR_PURC.cs, `MSG` after `MSG_PR`). */
+  function enterTagGrid() {
+    setTagRows((rs) => {
+      const last = rs.at(-1);
+      if (last && !last.itCode.trim())
+        return [
+          ...rs.slice(0, -1),
+          { ...last, line: tagLine, lType: last.lType || pricing.defaultLType },
+        ];
+      return [...rs, blankTagRow(tagLine, pricing.defaultLType, last)];
+    });
+    const focusLast = () =>
+      document
+        .querySelector<HTMLInputElement>(
+          '[data-testid="purchase-tag-grid"] tbody tr:last-child td:nth-child(2) input',
+        )
+        ?.focus();
+    // The open last row is already on screen: focus it now, so a key typed next lands in it. A new row is focused
+    // once it is rendered.
+    if (!tagRows.at(-1)?.itCode.trim()) focusLast();
+    else setTimeout(focusLast);
+  }
   // Desktop TR_PURC carries TWO sub-detail grids: MSG_IDTL (34 cols, tag side) and MSG_PR_IDTL
   // (25 cols, purchase side). `purchase.ts:133` already accepts `stones` per line and persists it
   // at `:953`; this page sent nothing, so the whole stone workflow was unreachable.
@@ -108,9 +142,10 @@ function PlainPurchasePage() {
         rows.length === 1 ? [blank()] : rows.filter((_, index) => index !== row),
       );
       stones.removeLine(row);
+      setTagRows((rs) => tagRowsAfterLineRemoved(rs, row));
       return true;
     },
-    onEscape: () => {},
+    onEscape: enterTagGrid,
   });
   // The desktop's image buttons act on the CURRENT grid row, so the row that last held focus
   // owns the photograph. It persists after blur so clicking the panel does not clear it.
@@ -204,6 +239,8 @@ function PlainPurchasePage() {
     setRoundOff('');
     setLines([blank()]);
     stones.load([[]]);
+    setTagRows([blankTagRow(0, pricing.defaultLType)]);
+    setTagLine(0);
     setTender({});
     setEmpCode('');
     setEmpName('');
@@ -318,6 +355,7 @@ function PlainPurchasePage() {
       });
       const loadedLines: Line[] = (view.lines ?? []).map(purchaseLineFromView);
       setLines(loadedLines.length ? loadedLines : [blank()]);
+      setTagRows(tagRowsFromView(view.lines ?? [], pricing.defaultLType));
       // Repopulate the stone sub-detail per line. Without this the API returns the stones and the
       // screen still shows none, so an unchanged save posts an empty array and deletes them —
       // the reader fix alone does not close the loss, the round trip has to be closed at both ends.
@@ -452,7 +490,15 @@ function PlainPurchasePage() {
         discountAmount: discountAmount ? Number(discountAmount) : undefined,
         // B217: the Tax Amt the totals band shows.
         taxAmount: billPreview.taxPrev,
-        lines: purchaseLinesBody(lines, stones.inputsFor),
+        lines: purchaseLinesBody(lines, stones.inputsFor, (i) =>
+          tagsBodyFor(
+            regroupTagRows(
+              tagRows,
+              lines.flatMap((l, j) => (l.itCode && (l.netWt || l.rate) ? [j] : [])),
+            ),
+            i,
+          ),
+        ),
         cashAmt: Number(tender.cashAmt || 0),
         chequeAmt: Number(tender.chequeAmt || 0),
         cardAmt: Number(tender.cardAmt || 0),
@@ -618,7 +664,18 @@ function PlainPurchasePage() {
                 <NarrationField basePath="/purchases" value={vchDesc} onChange={setVchDesc} />
               </div>
             </div>
-            <div className="panel" style={{ overflow: 'auto' }}>
+            <div
+              className="panel"
+              style={{ overflow: 'auto' }}
+              onFocus={(e) => {
+                // The item line the cursor is on owns the tag rows typed next (TR_PURC's current MSG_PR row).
+                const tr = (e.target as HTMLElement).closest(
+                  '[data-testid="purchase-line-grid"] tbody tr',
+                );
+                if (tr?.parentElement)
+                  setTagLine(Array.from(tr.parentElement.children).indexOf(tr));
+              }}
+            >
               <PurchaseLineGrid
                 lines={lines}
                 setLines={setLines}
@@ -631,7 +688,18 @@ function PlainPurchasePage() {
                 onRemoveLine={(i) => {
                   setLines((ls) => ls.filter((_, j) => j !== i));
                   stones.removeLine(i);
+                  setTagRows((rs) => tagRowsAfterLineRemoved(rs, i));
                 }}
+              />
+              <PurchaseTagGrid
+                rows={tagRows}
+                setRows={setTagRows}
+                currentLine={tagLine}
+                lineItem={(line) => lines[line]?.itCode ?? ''}
+                defaultLType={pricing.defaultLType}
+                onEscape={() =>
+                  document.querySelector<HTMLInputElement>('input[aria-label="Disc Amt"]')?.focus()
+                }
               />
               <PurchaseTotalsPanel
                 bill={billPreview}

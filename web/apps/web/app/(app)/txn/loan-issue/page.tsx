@@ -5,6 +5,7 @@ import { VoucherList } from '../../../../components/VoucherList';
 import { useBusinessScope } from '../../../../components/BusinessScope';
 import { BookSelect } from '../../../../components/BookSelect';
 import { LookupPicker } from '../../../../components/LookupPicker';
+import { useVoucherZoom } from '../../../../lib/voucherZoom';
 
 // Dhrn (pledge loan) repayment. A receipt is booked against an issue voucher (ISU_NO): it repays
 // principal (+ interest) and reduces the outstanding. Outstanding = issue principal − Σ receipts.
@@ -90,13 +91,23 @@ export default function DhrnReceiptPage() {
     setErr('');
   }
 
+  // The Ledger Report's zoom opens this voucher from `?vchNo=&coBook=` (RP_LEDR.cs:10882-10902).
+  useVoucherZoom({
+    ready: !!coBook,
+    book: coBook,
+    setBook: setCoBook,
+    load: (vchNo) => loadIssue(vchNo),
+  });
+
   // Reopen a saved loan issue (GET /loan/issue/:vchNo) for edit.
   async function loadIssue(vchNo: string) {
     setErr('');
     setRes(null);
     setBusy(true);
     try {
-      const d = await get<any>(`/loan/issue/${encodeURIComponent(vchNo)}`);
+      const d = await get<any>(
+        `/loan/issue/${encodeURIComponent(vchNo)}?coBook=${encodeURIComponent(coBook)}`,
+      );
       setLoadedVch(String(d.voucherNo ?? vchNo));
       setIsuNo(String(d.isuNo ?? ''));
       setBorrowerAc(String(d.borrowerAc ?? ''));

@@ -5,6 +5,7 @@ import { useBusinessScope } from '../../../../components/BusinessScope';
 import { BookSelect } from '../../../../components/BookSelect';
 import { LookupPicker } from '../../../../components/LookupPicker';
 import { VoucherList } from '../../../../components/VoucherList';
+import { useVoucherZoom } from '../../../../lib/voucherZoom';
 import { openDocument } from '../../../../lib/openDocument';
 
 // Dhrn (pledge loan) interest receipt (desktop TR_DHRN_INTREC). Booked against an issue voucher
@@ -41,6 +42,14 @@ export default function DhrnInterestPage() {
     setRes(null);
     setErr('');
   }
+
+  // The Ledger Report's zoom opens this voucher from `?vchNo=&coBook=` (RP_LEDR.cs:10851-10857).
+  useVoucherZoom({
+    ready: !!coBook,
+    book: coBook,
+    setBook: setCoBook,
+    load: (vchNo) => loadInterest(vchNo),
+  });
 
   async function loadInterest(vchNo: string) {
     setErr('');

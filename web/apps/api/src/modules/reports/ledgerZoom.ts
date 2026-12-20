@@ -13,9 +13,9 @@ import type { ZoomRefine, ZoomTarget } from './voucherZoom.js';
  * only if it reads `?vchNo=&coBook=` (lib/voucherZoom.ts `useVoucherZoom`, or the `zoom` option of the voucher number
  * keys, components/VoucherNumberKeys.tsx; Sales has its own effect, txn/sales/page.tsx :515-524) or, for Fine Jv,
  * `?vch=&book=` (txn/fine-jv/page.tsx:163-171). The families below are the desktop ones whose web screen does today.
- * The other RP_LEDR families (Sales Order, Wh Rtn, Karigar, Dhiran, Loan, Membership, Tour Sales, ...) answer no target
- * and the row opens nothing, until their screens read the address: each then adds one line here and its path to
- * LEDGER_ZOOM_SCREENS (plan item G110).
+ * The other RP_LEDR families (Membership, Bill Rec, Tag Split, Labour Work, Fine Sale / Purchase, Tag Wt Change, Emp
+ * Jv, E Invoice, Loan Int Entry, manufacturing, ...) answer no target and the row opens nothing, until their screens
+ * read the address: each then adds one line here and its path to LEDGER_ZOOM_SCREENS (plan item G110).
  */
 export const LEDGER_ZOOM_TARGETS: Readonly<Record<string, ZoomTarget>> = {
   // :10674-10690 (TR_SALE; TR_SALE_HM is Hallmark Sale, which has no zoom address yet)
@@ -56,6 +56,55 @@ export const LEDGER_ZOOM_TARGETS: Readonly<Record<string, ZoomTarget>> = {
   'SALES ORDER': { path: '/txn/sales-order', query: {}, form: 'Sales/Sales Order' },
   // :10809-10815 (TR_SL_ORD_ADJ)
   'ORDER CANCEL': { path: '/txn/order-cancel', query: {}, form: 'Sales/Order Cancel' },
+  // WP-Z1 (G110): the screens below read `?vchNo=&coBook=` through `useVoucherZoom`; each is one RP_LEDR branch.
+  // :10795-10801 (TR_KR_ISU; MTL ISU is a manufacturing metal issue the web has no screen for)
+  'KARIGAR ISSUE': { path: '/txn/karigar-issue', query: {}, form: 'Manufacturing/Karigar Issue' },
+  // :10802-10808 (TR_PURC in its Karigar Receipt book)
+  'KARIGAR RECEIPT': {
+    path: '/txn/karigar-receive',
+    query: {},
+    form: 'Manufacturing/Karigar Receive',
+  },
+  // :10903-10909 (TR_PURC in its Old Item Sales book)
+  'OLD ITEM SALES': { path: '/txn/old-item-sales', query: {}, form: 'ExtraTran/Old Item Sales' },
+  // :10987-10993 (TR_JDT_REC; the web job-work screens serve the Jadtar issue and receipt books)
+  'JDTR ISU': { path: '/txn/jobwork-issue', query: {}, form: 'Manufacturing/Job-work Issue' },
+  'JDTR REC': { path: '/txn/jobwork-receive', query: {}, form: 'Manufacturing/Job-work Receive' },
+  // :10837-10857 (TR_DHRN_ISU, TR_DHRN_REC, TR_DHRN_INTREC)
+  'DHIRAN ISSUE': { path: '/txn/dhrn-issue', query: {}, form: 'Loans (Dhrn)/Pledge Issue' },
+  // :10844 names DHIRAN RECEIVED; the web company's Pledge Receipt book carries the MAIN_BOOK name DHIRAN RECEIPT
+  // (seedCompany DHR), the only name the screen's book box offers, so that is the family that opens.
+  'DHIRAN RECEIPT': { path: '/txn/dhrn-receipt', query: {}, form: 'Loans (Dhrn)/Pledge Receipt' },
+  'INTREST RECIVED': {
+    path: '/txn/dhrn-interest',
+    query: {},
+    form: 'Loans (Dhrn)/Interest Receipt',
+  },
+  // :10882-10902: the desktop opens TR_DHRN_ISU for Loan Received and TR_DHRN_REC for Loan Issue
+  'LOAN REC': { path: '/txn/loan-received', query: {}, form: 'Loans (Dhrn)/Loan Received' },
+  'LOAN ISSUE': { path: '/txn/loan-issue', query: {}, form: 'Loans (Dhrn)/Loan Issue' },
+  // :10910-10923 (TR_OTH_PURC in its Other Expenses / Other Income book), :10994-11000 (TR_OTH_COMM)
+  'OTH EXP': { path: '/txn/other-purchase', query: {}, form: 'Purchase/Other Purchase' },
+  'OTH INC': { path: '/txn/other-income', query: {}, form: 'Purchase/Other Income' },
+  'OTH COMM': {
+    path: '/txn/other-commission',
+    query: {},
+    form: 'Purchase/Other Commission / Expense Voucher',
+  },
+  // :11084-11090 (TR_WH_SALE_RTN)
+  'WH RTN': {
+    path: '/txn/wholesale-sale-return',
+    query: {},
+    form: 'Sales/Wholesale Sale Return',
+  },
+  // :11008-11014 (TR_TOUR_SALE, the Wh Sales engine on a Tour Sales book; its rights are the Wh Sales form's)
+  'TOUR SALES': { path: '/txn/tour-sales', query: {}, form: 'Sales/Wholesale Sale' },
+  // :10966-10972 (TR_CARD_REC)
+  'CARD ADJUST': {
+    path: '/txn/card-receipt',
+    query: {},
+    form: 'Cash / Bank/Card / UPI Receipt',
+  },
 };
 
 /**
@@ -106,4 +155,20 @@ export const LEDGER_ZOOM_SCREENS: readonly string[] = [
   '/txn/order-cancel',
   '/txn/sales-order',
   '/txn/hallmark-sale',
+  '/txn/karigar-issue',
+  '/txn/karigar-receive',
+  '/txn/old-item-sales',
+  '/txn/jobwork-issue',
+  '/txn/jobwork-receive',
+  '/txn/dhrn-issue',
+  '/txn/dhrn-receipt',
+  '/txn/dhrn-interest',
+  '/txn/loan-received',
+  '/txn/loan-issue',
+  '/txn/other-purchase',
+  '/txn/other-income',
+  '/txn/other-commission',
+  '/txn/wholesale-sale-return',
+  '/txn/tour-sales',
+  '/txn/card-receipt',
 ];
