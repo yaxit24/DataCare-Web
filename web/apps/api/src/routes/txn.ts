@@ -1403,6 +1403,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
     hmChargeAc: b.hmChargeAc,
     hmTaxPct: b.hmTaxPct != null ? Number(b.hmTaxPct) : undefined,
     hmTaxCode: b.hmTaxCode != null ? String(b.hmTaxCode) : undefined,
+    hallmarkForm: b.hallmarkForm === true, // U25: sent by the Hallmark Sale screen (TR_SALE_HM)
     tcsAmount: b.tcsAmount != null ? Number(b.tcsAmount) : undefined,
     tcsPct: b.tcsPct != null ? Number(b.tcsPct) : undefined,
     tcsAc: b.tcsAc,

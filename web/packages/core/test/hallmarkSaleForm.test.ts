@@ -212,6 +212,8 @@ describe('hallmark sale lossless reopen (G45)', () => {
       // TR_SALE_HM.cs:11091: a hallmark save stores no credit note.
       creditNotes: [],
       currentAdjustmentAmount: 0,
+      // U25: the save is the Hallmark Sale's (no IT_DISC_AMT spread, TR_SALE_HM.cs:11660-11683).
+      hallmarkForm: true,
       lines: (viewLines as Array<Record<string, unknown>>).map(expectedLine),
     });
     // B113: the bill tax goes back by its code.
@@ -322,6 +324,18 @@ describe('hallmark sale lossless reopen (G45)', () => {
     expect(command).toMatchObject({ creditNotes: [], currentAdjustmentAmount: 0 });
   });
 
+  it('every hallmark command, new or reopened, marks the save as the Hallmark Sale form (U25)', () => {
+    const { header, oldGold, loaded, lines } = loadedEditor(view());
+    expect(hallmarkSaleCommand({ scope, header, oldGold, lines, loaded })).toMatchObject({
+      hallmarkForm: true,
+    });
+    expect(hallmarkSaleCommand({ scope, header, lines })).toMatchObject({ hallmarkForm: true });
+    // A caller's extra fields cannot turn it off.
+    expect(
+      hallmarkSaleCommand({ scope, header, lines, extra: { hallmarkForm: false } }),
+    ).toMatchObject({ hallmarkForm: true });
+  });
+
   it('Os Amt is the desktop row-16 arithmetic (TR_SALE_HM.cs:13966)', () => {
     // 65,517.27 − 900 − 7,000 − 15,000 − 1,000 − 25,822 − 3,100 − 500 − 10,000 + 0 − 4 = 2,191.27
     const s = {
@@ -400,6 +414,7 @@ describe('hallmark sale lossless reopen (G45)', () => {
       oldGold: undefined,
       creditNotes: [],
       currentAdjustmentAmount: 0,
+      hallmarkForm: true,
       lines: [
         {
           itCode: 'GOLD',
