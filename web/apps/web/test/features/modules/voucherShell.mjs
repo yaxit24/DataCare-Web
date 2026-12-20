@@ -480,7 +480,7 @@ const CHROME_SCREENS = [
   [
     'hallmark-sale',
     '/txn/hallmark-sale',
-    false,
+    true,
     null,
     'TR_SALE_HM.cs (the voucher bar, :4877-4936 layout)',
   ],

@@ -801,3 +801,13 @@ button.danger {
 .desk-form .panel > p.muted[style] {
   margin: 1px 0 0 !important;
 }
+.desk-form > h1 > .muted {
+  font-weight: normal;
+}
+.desk-form fieldset > legend {
+  font-size: 12px;
+}
+.desk-form .row > fieldset {
+  padding: 0 6px 3px;
+  margin: 0;
+}
