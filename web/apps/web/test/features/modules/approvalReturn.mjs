@@ -3,6 +3,7 @@ import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { FIXTURE_MANIFEST, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import {
   DAY,
+  EMPLOYEE,
   ISSUE_BOOK,
   RETURN_BOOK,
   TENANT,
@@ -19,6 +20,7 @@ import {
   isApi,
   label,
   openApproval,
+  pick,
   pickIssue,
   prepareReturn,
   reopenApproval,
@@ -87,6 +89,53 @@ export const approvalReturn = {
         ['/txn/tour-return', 'Employee Code', 'label'],
       ],
     }),
+    C(
+      'enter.date-to-isu-no-and-grid-fit',
+      'T17',
+      'read-only',
+      'U259, U261: TR_APR_ISU.cs:7233-7242 (Vch Date Enter is {tab}, Isu No is the next stop on the return), :7599-7616 (a pick fills Isu No, Enter imports); the grid shows the whole tag and item, reaches Fine at 1366x768 and Total Pcs counts filled rows only.',
+      async (ctx) => {
+        const issue = await issueFor(ctx, 'ARU');
+        const { page } = await openApproval(ctx, 'return');
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const active = () =>
+          page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? '');
+        await label(page, 'Vch No').focus();
+        await label(page, 'Vch No').press('Enter');
+        assert.equal(await active(), 'Vch Date');
+        await label(page, 'Vch Date').press('Enter');
+        assert.equal(await active(), 'Isu No', 'Vch Date goes to Isu No on the return');
+        await fillDate(page, DAY);
+        await pick(label(page, 'Employee Code'), EMPLOYEE);
+        await pickIssue(page, issue);
+        await page.waitForFunction(
+          (tag) => document.querySelector('input[aria-label="TagNo line 1"]')?.value === tag,
+          issue.tag,
+        );
+        assert.equal(
+          await label(page, 'Total Pcs').inputValue(),
+          '1',
+          'the empty line is not counted',
+        );
+        const box = async (name) => (await label(page, name).boundingBox()) ?? { x: 0, width: 0 };
+        const tag = await box('TagNo line 1');
+        const item = await box('ItCode line 1');
+        const fine = await page
+          .locator('.desk-items.tall table.grid thead th', { hasText: 'Fine' })
+          .boundingBox();
+        assert.ok(tag.width >= 90, `the tag cell shows its text, ${tag.width}px wide`);
+        assert.ok(item.width >= 70, `the item cell shows its code, ${item.width}px wide`);
+        assert.ok(
+          fine && fine.x + fine.width <= 1366,
+          `Fine is inside the 1366px window, at ${fine?.x}`,
+        );
+        await ctx.shot(page, 'approval-return-grid-fit');
+        return {
+          observation: `Vch Date Enter went to Isu No; tag ${Math.round(tag.width)}px, item ${Math.round(item.width)}px, Fine column right edge ${Math.round((fine?.x ?? 0) + (fine?.width ?? 0))}px; Total Pcs 1`,
+          expected: 'Isu No, readable tag and item, Fine on screen, Total Pcs 1',
+        };
+      },
+    ),
     C(
       'b38.next-voucher-number',
       'T01',

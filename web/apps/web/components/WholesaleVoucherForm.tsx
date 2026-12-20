@@ -34,6 +34,7 @@ import {
   type WholesaleWorkflow,
 } from '../lib/wholesaleVoucher';
 import { BookSelect } from './BookSelect';
+import { flushSync } from 'react-dom';
 import { focusNext } from './focus';
 import { WholesaleDetailPanel } from './WholesaleDetailPanel';
 import { WholesalePrintBar } from './WholesalePrintBar';
@@ -620,7 +621,18 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
               entity="available-tags"
               value={line.tagNo}
               onChange={(value) => setLine('issue', index, 'tagNo', value)}
-              onPick={(row) => pickTag(index, row)}
+              advanceOnPick={false}
+              onPick={(row) => {
+                // U258: the filled row swaps its ItCode box for a read-only one; the focus moves on to the next cell of the
+                // row after that render (TR_WH_SALE TEXT_ENTRY_KeyDown), not from the box that is about to be replaced.
+                const box = document.activeElement as HTMLElement | null;
+                flushSync(() => pickTag(index, row));
+                const tag = document.querySelector<HTMLElement>(
+                  `input[aria-label="TagNo ${where}"]`,
+                );
+                if (box && box.getAttribute('aria-label') === `TagNo ${where}` && tag)
+                  focusNext(tag);
+              }}
               placeholder="tag… (F1)"
               ariaLabel={`TagNo ${where}`}
               style={{ minWidth: 130 }}

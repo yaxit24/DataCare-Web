@@ -69,7 +69,7 @@ export function SaleSettlementAmount({
           openHelpSignal={helpSignal}
           style={{ width: 90 }}
         />
-        {name ? <small data-testid={`sales-${kind}-account-name`}>{name}</small> : null}
+        {name && account ? <small data-testid={`sales-${kind}-account-name`}>{name}</small> : null}
       </div>
     </>
   );

@@ -90,6 +90,43 @@ export const headerCases = ({ C, open: openScreen, seedTag, sell, voucherOf }) =
       },
     ),
     C(
+      'keyboard.tag-enter-moves-on',
+      'T17',
+      'read-only',
+      'U258: TR_WH_SALE.cs:10180-10300 TEXT_ENTRY_KeyDown: Enter on a filled TagNo leaves the cursor in the row, so the next Enter goes on to the following cell.',
+      async (ctx) => {
+        const t = await seedTag(ctx);
+        const { page } = await open(ctx);
+        await pick(page, 'Party', PARTIES.local.code);
+        await focusedControl(page, 'TagNo Issue line 1');
+        await pick(page, 'TagNo Issue line 1', t.tag);
+        await value(page, 'ItCode Issue line 1', ITEMS.gold.code);
+        const landed = await page.evaluate(() => {
+          const e = document.activeElement;
+          return {
+            tag: e?.tagName,
+            label: e?.getAttribute('aria-label') ?? '',
+            row: e
+              ?.closest('tr')
+              ?.contains(document.querySelector('[aria-label="TagNo Issue line 1"]')),
+          };
+        });
+        assert.equal(landed.tag, 'INPUT', `a cell has the focus, landed on ${landed.tag}`);
+        assert.ok(landed.row, `the cursor stays in line 1, landed on ${landed.label}`);
+        const first = landed.label;
+        await page.keyboard.press('Enter');
+        const second = await page.evaluate(
+          () => document.activeElement?.getAttribute('aria-label') ?? '',
+        );
+        assert.notEqual(second, first, 'a further Enter moves to the following cell');
+        assert.notEqual(second, '', 'the following cell is a labelled input');
+        return {
+          observation: `after the tag the cursor is in ${first}; Enter goes on to ${second}`,
+          expected: { stays: 'line 1', moves: 'next cell' },
+        };
+      },
+    ),
+    C(
       'keyboard.header-west-pct-seeds-lines',
       'T17',
       'read-only',

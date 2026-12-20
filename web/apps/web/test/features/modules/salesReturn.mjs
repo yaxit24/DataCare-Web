@@ -173,7 +173,10 @@ async function createReturn(
   const response = await saveReturn(page);
   assert.equal(response.status(), 201, await response.text());
   const vchNo = String((await response.json()).vchNo).padStart(5, '0');
-  await page.getByText(`Return saved — Voucher #${Number(vchNo)}`, { exact: false }).waitFor();
+  const banner = page.getByText(`Return saved — Voucher #${Number(vchNo)}`, { exact: false });
+  await banner.waitFor();
+  // U256: the desktop shows no amount banner after a save (Print Menu only), so no "credited / received ... customer".
+  assert.doesNotMatch(await banner.innerText(), /customer|credited|received/);
   return vchNo;
 }
 /** Load a saved return into the New return form (WP-27: Open Vch No + Open). */

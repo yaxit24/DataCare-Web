@@ -651,10 +651,8 @@ function LegacySaleReturnForm() {
       {result && (
         <div className="panel">
           <div className="msg ok">
-            Return saved — Voucher #{result.vchNo} ·{' '}
-            {result.totals?.side === 'received'
-              ? `received ₹${Number(result.totals?.total ?? 0).toLocaleString('en-IN')} from customer`
-              : `credited ₹${Number(result.totals?.total ?? 0).toLocaleString('en-IN')} to customer`}
+            {/* U256: the desktop shows no amount banner after a save (Print Menu only). */}
+            Return saved — Voucher #{result.vchNo}
           </div>
           <div className="toolbar" style={{ marginTop: 6 }}>
             <button
