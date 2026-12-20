@@ -58,6 +58,28 @@ export function linkedPurchaseRefusal(header: Record<string, unknown>): string {
   return `Linked with sale ${link.saleBillBook || '?'}/${link.saleBillNo}; open that sale`;
 }
 
+/**
+ * Delete of a sale-linked purchase, the desktop's box (TR_PURC.cs:13852-13856): "You Cant Delete This Voucher Becouse
+ * Voucher Is Linkd With <LinkBook> And Vch No = <SL_BILL_NO>  Please Delete Then First ....", LinkBook being
+ * BOOK_DATA.BOOK_NAME of SL_BILL_DBCD (the two spaces and the typos are the desktop's).
+ */
+export async function linkedPurchaseDeleteRefusalTx(
+  tx: any,
+  scope: { tenantId: string; coCode: string },
+  header: Record<string, unknown>,
+): Promise<string> {
+  const link = persistedSaleLink(header);
+  const rows: Array<{ BOOK_NAME?: unknown }> = await tx.$queryRawUnsafe(
+    `SELECT "BOOK_NAME" FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_BOOK"=$4 LIMIT 1`,
+    scope.tenantId,
+    scope.coCode,
+    link.saleBillLc,
+    link.saleBillBook,
+  );
+  const book = text(rows[0]?.BOOK_NAME) || link.saleBillBook;
+  return `You Cant Delete This Voucher Becouse Voucher Is Linkd With ${book} And Vch No = ${link.saleBillNo}  Please Delete Then First ....`;
+}
+
 /** The PR_DATA columns the refusal and the link check read. */
 export const SALE_LINK_COLUMNS = [
   'SL_BILL_NO',

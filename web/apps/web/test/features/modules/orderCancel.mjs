@@ -538,6 +538,52 @@ export const orderCancel = {
       },
     ),
     C(
+      'b38.next-voucher-number',
+      'T01',
+      'mutation',
+      'B38: CLEAR_DATA writes the book next number into tVchNo (TR_SL_ORD_ADJ.cs): Vch No holds it as its value on open and right after a save, at 1366x768.',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const ordNo = await createOrder(page, { advance: 700 });
+        const maxNo = async () =>
+          Number(
+            (
+              await ctx.rows(
+                `SELECT coalesce(max("VCH_NO"::int),0) n FROM "SL_ORD_ADJ" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}'`,
+              )
+            )[0].n,
+          );
+        const want = async () => String((await maxNo()) + 1).padStart(5, '0');
+        await openCancel(page);
+        const box = page.locator('#order-cancel-vch-no');
+        const before = await want();
+        await page.waitForFunction(
+          (v) => document.getElementById('order-cancel-vch-no')?.value === v,
+          before,
+        );
+        await fillRow(page, 1, { ordNo });
+        const response = await save(page);
+        assert.equal(response.status(), 201, await response.text());
+        const saved = String((await response.json()).vchNo).padStart(5, '0');
+        assert.equal(saved, before, 'the save took the number the box showed');
+        const after = await want();
+        assert.notEqual(after, before);
+        await page.waitForFunction(
+          (v) => document.getElementById('order-cancel-vch-no')?.value === v,
+          after,
+        );
+        assert.equal(await box.getAttribute('placeholder'), null, 'a value, not a grey hint');
+        await ctx.shot(page, 'next-number');
+        return {
+          observation: `Vch No showed ${before}, the save took it, then ${after}`,
+          expected: 'the next number as the box value on open and after the save',
+          database: { saved },
+          downstream: { next: after },
+        };
+      },
+    ),
+    C(
       'children.two-orders-cash-and-bank',
       'T05',
       'mutation',

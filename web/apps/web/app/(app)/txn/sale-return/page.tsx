@@ -38,6 +38,7 @@ import {
 } from '../../../../components/ExtendedGrid';
 import { openDocument } from '../../../../lib/openDocument';
 import { useVoucherZoom } from '../../../../lib/voucherZoom';
+import { useSaleNextNumber } from '../../../../lib/useSaleNextNumber';
 import { DesktopDateInput } from '../../../../components/DesktopDateInput';
 import { useVoucherNumberKeys, VoucherNumberNote } from '../../../../components/VoucherNumberKeys';
 import { SaleReturnPrintMenu } from '../../../../components/SaleReturnPrintMenu';
@@ -363,6 +364,7 @@ function LegacySaleReturnForm() {
   const [empCode, setEmpCode] = useState('');
   // WP-27: a saved return opened into this form is saved back as an edit (PUT with its version).
   const [openVch, setOpenVch] = useState('');
+  const [savedVch, setSavedVch] = useState<number | undefined>();
   const [editing, setEditing] = useState<{
     vchNo: string;
     version: string;
@@ -381,6 +383,9 @@ function LegacySaleReturnForm() {
   // the operator picks a tax by name from the list (:16195-16256). The code travels with the rate (B113).
   const tax = useSaleTax({ coBook, coYear, lcCode }, !editing, setErr, '/sales-returns/taxes');
 
+  // B38: Vch No holds the book's next number as its value, on open and after every save (CLEAR_DATA, TR_SALE_RTN.cs:9955-9990).
+  const next = useSaleNextNumber(coBook, editing?.vchNo ?? '', savedVch, setOpenVch, 'SL_DATA');
+
   /** TR_SALE_RTN CLEAR_DATA (:9955-9990): a blank new voucher dated today; the selected books stay. */
   function resetForm() {
     setAcCode('');
@@ -392,7 +397,7 @@ function LegacySaleReturnForm() {
     setLines([blank()]);
     setIssued([blankIssuedLine()]);
     setEmpCode('');
-    setOpenVch('');
+    next.reset('');
     setEditing(null);
     setVchDate(today());
   }
@@ -452,6 +457,7 @@ function LegacySaleReturnForm() {
   async function openSaved(requested?: string): Promise<boolean> {
     const vch = (requested ?? openVch).trim();
     if (!coBook || !vch) return false;
+    if (next.isNext(vch)) return true; // Enter or Open on the book's next number is the new entry (B38)
     setErr('');
     setResult(null);
     setPrintMenu(null);
@@ -622,6 +628,8 @@ function LegacySaleReturnForm() {
       // TR_SALE_RTN.cs:13612-13616: after a save the form is cleared and BtnPrint_Click runs: the print right first
       // (:15172-15176), then the Print Menu (U20).
       resetForm();
+      next.clear(Number(saved.vchNo));
+      setSavedVch(Number(saved.vchNo));
       setResult(saved);
       if (printGate.canPrint) setPrintMenu(String(saved.vchNo));
       else setErr(NO_PRINT_RIGHTS);
@@ -690,7 +698,7 @@ function LegacySaleReturnForm() {
                   id="sale-return-vch-no"
                   aria-label="Vch No"
                   value={openVch}
-                  onChange={(e) => setOpenVch(e.target.value)}
+                  onChange={(e) => next.type(e.target.value)}
                   onKeyDown={numberKeys.onKeyDown}
                   style={{ flex: 1, minWidth: 0 }}
                 />

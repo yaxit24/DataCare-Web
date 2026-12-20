@@ -505,7 +505,7 @@ export default function VpParcelPage() {
           />
           {rows.map((row, index) => (
             <details key={`vp-row-extra-${index}`} style={{ marginTop: 8 }}>
-              <summary>Parcel row {index + 1} desktop fields</summary>
+              <summary>Parcel row {index + 1}, more fields</summary>
               <div className="row">
                 {extendedParcelFields.map(([key, label]) => (
                   <div className="field" key={key}>

@@ -12,6 +12,7 @@ import {
   WHOLESALE_SLOTS,
 } from './seedBookSlots.js';
 import { seedLiteSalesBooks } from './seedLiteSalesBooks.js';
+import { applyOldFieldProvisionTx, oldFieldMarksTx } from './oldFieldProvision.js';
 
 /**
  * Company provisioning seed. A brand-new web company needs the system accounts that the posting engine
@@ -155,14 +156,22 @@ const SYSTEM_ACCOUNTS: {
  * would silently move every web-provisioned company's purchase input tax onto the output account, so G82 adds
  * the parent and component rows and changes no posted account.
  */
-const TAXES: { code: string; name: string; prc: number; isGst?: boolean }[] = [
+/**
+ * WP-D6 (G48): TCS 20 and TDS 25 carry the desktop's header group, 'G' and 'D', and TDS 25 is provisioned at all, as the
+ * desktop's Old Field adds them (MS_UPDATE.cs:22219 TCS 0.1%, :26709 TDS 0.1%) and the installer TAX_MAST holds code 25
+ * (desktop-template/TAX_MAST.json). The desktop's TDS help lists exactly codes 25 and 00 (TR_SALE.cs:18563) and the
+ * purchase reads code 25 (TR_PURC.cs:14302). TDS 25 shares TCS 20's rate; that matters only to a by-rate lookup without a
+ * code (taxPolicy.ts), which the desktop never makes, since its bills store the code.
+ */
+const TAXES: { code: string; name: string; prc: number; isGst?: boolean; group?: string }[] = [
   { code: '00', name: 'TAX FREE', prc: 0 },
   { code: '10', name: 'GST 3%', prc: 3, isGst: true },
   { code: '11', name: 'GST 5%', prc: 5, isGst: true },
   { code: '12', name: 'GST 12%', prc: 12, isGst: true },
   { code: '13', name: 'GST 18%', prc: 18, isGst: true },
   { code: '14', name: 'GST 28%', prc: 28, isGst: true },
-  { code: '20', name: 'TCS 0.1%', prc: 0.1 },
+  { code: '20', name: 'TCS 0.1%', prc: 0.1, group: 'G' },
+  { code: '25', name: 'TDS 0.1%', prc: 0.1, group: 'D' },
 ];
 
 /** The desktop component layout for a GST code: SR_NO 1 SGST (half), 2 CGST (half), 3 IGST (full). */
@@ -653,8 +662,10 @@ const BOOKS: {
     // (G115 / P0-04) instead of a literal.
     // Slots 8 to 11 of the LABOUR WORK template (MS_UPDATE.cs:23749-23761; N240, G252): sales silver, purchase
     // silver, sales old gold and sales old silver.
+    // WP-D6 (G48): slot 1, the metal the labour bill sells, is SALES, the web's account for 00003 SALES GOLD A/C, as the
+    // desktop's Old Field sets it (MS_UPDATE.cs:23741) and the installer's LABOUR WORK books hold it (BOOK_DETL 088/388).
     slots: [
-      { srNo: 1, acCode: 'LBRINC' },
+      { srNo: 1, acCode: 'SALES' },
       { srNo: 6, acCode: 'LBRINC' },
       { srNo: 8, acCode: 'SLVSALE' },
       { srNo: 9, acCode: 'SLVPURC' },
@@ -839,6 +850,8 @@ export async function provisionCompanyTx(
     const sql = `SELECT count(*)::int n FROM "${table}" WHERE tenant_id=$1 AND ${where}`;
     return Number((await tx.$queryRawUnsafe(sql, tenantId, ...p))[0]?.n ?? 0) === 0;
   };
+  // WP-D6 (G48): the row_id marks before this pass, so Old Field runs on the rows the pass creates and no other.
+  const oldFieldMarks = await oldFieldMarksTx(tx);
   let coMast = false,
     accounts = 0,
     taxes = 0,
@@ -850,7 +863,8 @@ export async function provisionCompanyTx(
 
   if (!templatesOnly && (await absent('CO_MAST', '"CO_CODE"=$2', coCode))) {
     await tx.$executeRawUnsafe(
-      `INSERT INTO "CO_MAST"(tenant_id,"CO_CODE","CO_NAME","LC_CODE") VALUES ($1,$2,$3,$4)`,
+      // ALTER_YEAR 'N': the value the desktop's Old Field gives an empty one (MS_UPDATE.cs:24219; WP-D6 G48).
+      `INSERT INTO "CO_MAST"(tenant_id,"CO_CODE","CO_NAME","LC_CODE","ALTER_YEAR") VALUES ($1,$2,$3,$4,'N')`,
       tenantId,
       coCode,
       opts?.coName ?? `Company ${coCode}`,
@@ -916,12 +930,13 @@ export async function provisionCompanyTx(
       )
     ) {
       await tx.$executeRawUnsafe(
-        `INSERT INTO "TAX_MAST"(tenant_id,"CO_CODE","TAX_CODE","SR_NO","TAX_NAME","TAX_PRC","TAX_GROUP") VALUES ($1,$2,$3,0,$4,$5,'N')`,
+        `INSERT INTO "TAX_MAST"(tenant_id,"CO_CODE","TAX_CODE","SR_NO","TAX_NAME","TAX_PRC","TAX_GROUP") VALUES ($1,$2,$3,0,$4,$5,$6)`,
         tenantId,
         coCode,
         t.code,
         t.name,
         t.prc,
+        t.group ?? 'N',
       );
       taxes += 1;
     }
@@ -1085,5 +1100,7 @@ export async function provisionCompanyTx(
     );
     coSet = true;
   }
+  // The desktop's Old Field statements on the books, groups and accounts just created (oldFieldProvision.ts).
+  await applyOldFieldProvisionTx(tx, tenantId, coCode, oldFieldMarks);
   return { coCode, created: { coMast, accounts, taxes, books, srno, coSet, locality, year } };
 }

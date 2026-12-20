@@ -402,7 +402,7 @@ export function tagOpeningWpM2gCases(h) {
           .locator('input')
           .last()
           .getAttribute('aria-label');
-        // The grid's own cell: the hidden "desktop fields" panel holds an input of the same label.
+        // The grid's own cell: the hidden "more fields" panel holds an input of the same label.
         await page.getByTestId('tag-opening-grid').getByLabel(last, { exact: true }).focus();
         const next = await step(page, null, 'Item code row 2');
         assert.equal(next, 'Item code row 2');
