@@ -1111,7 +1111,7 @@ export const contraEntry = {
       'keyboard.enter-flow',
       'T17',
       'read-only',
-      'TR_CONTRA.cs:2055: Enter in the amount of the last row adds a row; :2032 a zero CrAmt in a CR row keeps the focus',
+      'TR_CONTRA.cs:2044-2060: Enter in DrAmt of the last row adds a row (a CR row passes its read-only DrAmt, U264); :2032 a zero CrAmt in a CR row keeps the focus',
       async (ctx) => {
         const { page } = await ctx.session();
         await openContra(page);
@@ -1126,6 +1126,12 @@ export const contraEntry = {
         );
         await credit.fill('50');
         await credit.press('Enter');
+        // U264: a CR row goes on to its read-only DrAmt (:2038), and DrAmt of the last row adds the row (:2044-2060).
+        const debit = page.getByLabel('DrAmt row 2', { exact: true });
+        await page.waitForFunction(
+          () => document.activeElement?.getAttribute('aria-label') === 'DrAmt row 2',
+        );
+        await debit.press('Enter');
         await page.getByLabel('Account row 3', { exact: true }).waitFor();
         return {
           observation: 'zero amount held, 50 added row 3',
