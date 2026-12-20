@@ -247,8 +247,9 @@ describe('route policy registry', () => {
     // WP-R1I adds the Ledger Report In Out and Ac Purc prints (data, PDF, Excel each): 917 + 6 = 923.
     // WP-R1J adds the Ledger Report Gold / Silver voucher summaries and the Hz With Weight print (data, PDF, Excel each):
     // 923 + 9 = 932.
-    expect(routes).toHaveLength(932);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(932);
+    // WP-A1 (U136) adds the Tag Stock opening It Type GET /reports/tag-stock/defaults (RP_TAG.cs:3584): 932 + 1 = 933.
+    expect(routes).toHaveLength(933);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(933);
 
     const policies = routes.map((route) => ({
       ...route,
