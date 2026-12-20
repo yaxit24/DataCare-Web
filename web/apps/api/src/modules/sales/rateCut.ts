@@ -13,7 +13,7 @@ import {
 import { settleMoneyMetal, type SettlementResult } from './settlement.js';
 import { wholesaleChecksBeforeWrite, wholesaleChecksOnBand } from './wholesaleSaveChecks.js';
 import { releaseRateCutTagsTx } from './rateCutTags.js';
-import { withDesktopDefaults } from './wholesaleLineDefaults.js';
+import { issueLineDefaultsTx, withDesktopDefaults } from './wholesaleLineDefaults.js';
 import {
   consumeWholesaleLinksTx,
   consumeWholesaleQuotationTx,
@@ -2051,10 +2051,9 @@ export async function writeRateCut(
       ...receivedInput.map((line) => String(line.itCode ?? '')),
     ]);
     /**
-     * A new grid row starts on the company's labour basis — `CommPassAdd` col 34 and `CommPassAdd_Pr` col 23 are
-     * set to `MsLbrType` (TR_WH_SALE.cs:8362, :6324) — and its labour is computed on that basis. The web wrote the
-     * basis on the row but computed the labour gross-wise, so a company on net-wise labour posted gross-wise
-     * amounts. A tag's own basis, blank included, is applied first and wins (:10702).
+     * A new grid row starts on the company's labour basis (`CommPassAdd` col 34 / `CommPassAdd_Pr` col 23 =
+     * `MsLbrType`, TR_WH_SALE.cs:8362, :6324) and its labour is computed on it (the web once computed it gross-wise
+     * whatever the basis). A tag's own basis, blank included, is applied first and wins (:10702).
      */
     const withLabourBasis = (line: RateCutLine): RateCutLine =>
       workflow === 'wholesale' && line.lbrType == null
@@ -2063,12 +2062,13 @@ export async function writeRateCut(
     const detailPlan = residual
       ? await planWholesaleDetails(tx, tenantId, key.CO_CODE, issuedInput)
       : null;
+    const issueDefaults = await issueLineDefaultsTx(tx, tenantId, key.CO_CODE, options.bookGuard);
     const effective: EffectiveLine[] = issuedInput.map((rawLine, index) => {
       const line = detailPlan ? detailPlan.patch(rawLine, index) : rawLine;
       const tag = tags[index];
       const itCode = String(tag?.IT_CODE ?? line.itCode ?? '').trim();
       return {
-        line: withLabourBasis(withDesktopDefaults(line, 'issue', tag?.stock, items.get(itCode))),
+        line: withLabourBasis(issueDefaults(line, tag?.stock, items.get(itCode))),
         ...(tag ? { tag } : {}),
       };
     });

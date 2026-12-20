@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { FIXTURE_MANIFEST, PARTIES, USERS } from '../fixtures/catalogue.mjs';
+import { businessToday } from '../fixtures/businessClock.mjs';
 import {
   DAY,
   EMPLOYEE,
@@ -27,6 +28,8 @@ import {
   reopenApproval,
   saveApproval,
   seedApprovalTag,
+  seedRatedApprovalTag,
+  waitForTagRate,
   tagState,
   withRemarkFault,
 } from './approvalHelpers.mjs';
@@ -90,6 +93,47 @@ export const approvalReturn = {
         ['/txn/tour-return', 'Employee Code', 'label'],
       ],
     }),
+    C(
+      'b249.imports-rate-master-rate',
+      'T03',
+      'mutation',
+      'B249 (final QA Q2-03): an issue priced from RATE_MAST (TR_APR_ISU.cs:5073-5111: GR_RATE 70420 / 10 = 7042.00, ItAmt 35,210, NetAmt 35,710) comes back through the Isu No import with that rate and those amounts (tIsuNo_KeyDown :7599-7774), and the return saves them on APR_DETL.',
+      async (ctx) => {
+        const rated = await seedRatedApprovalTag(ctx, 'ARR', businessToday());
+        try {
+          const { page } = await openApproval(ctx);
+          await page.setViewportSize({ width: 1366, height: 768 });
+          await fillIssue(page, rated.tag, 'rated issue');
+          await waitForTagRate(page, '7042');
+          const issued = await saveApproval(page);
+          assert.equal(issued.status(), 201, await issued.text());
+          const issue = { voucherNo: String((await issued.json()).voucherNo), tag: rated.tag };
+          const returned = await createReturn(ctx, issue, 'rated return');
+          await returned.page.setViewportSize({ width: 1366, height: 768 });
+          await ctx.shot(returned.page, 'b249-return-imported');
+          const amounts = (book, no) =>
+            ctx.rows(
+              `SELECT "ITM_RATE"::float8 rate,"ITM_AMT"::float8 amount,"LBR_AMT"::float8 labour,"NET_AMT"::float8 net
+                 FROM "APR_DETL" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3`,
+              book,
+              no,
+            );
+          const expected = [{ rate: 7042, amount: 35210, labour: 500, net: 35710 }];
+          const issueRows = await amounts(ISSUE_BOOK, issue.voucherNo);
+          const returnRows = await amounts(RETURN_BOOK, returned.voucherNo);
+          assert.deepEqual(issueRows, expected);
+          assert.deepEqual(returnRows, expected);
+          return {
+            observation: `issue ${issue.voucherNo} and return ${returned.voucherNo} both carry ItRate 7042, ItAmt 35210, NetAmt 35710`,
+            expected: expected[0],
+            database: { issueRows, returnRows },
+            downstream: await tagState(ctx, rated.tag),
+          };
+        } finally {
+          await rated.cleanup();
+        }
+      },
+    ),
     C(
       'loose-n.return-keeps-id',
       'T07',
