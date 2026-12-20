@@ -145,7 +145,7 @@ describe('Tour Order editor values and scope', () => {
       'component 2: item is required',
     );
     expect(() => tourOrderPayload(blankOrderHeader(), {}, [blank()])).toThrow(
-      'Customer is required',
+      'Please Insert Party and try',
     );
   });
 

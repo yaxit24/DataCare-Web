@@ -152,9 +152,15 @@ export const approvalReturn = {
         for (let i = 0; i < 60 && (await box.inputValue()) !== want; i++)
           await page.waitForTimeout(100);
         assert.equal(await box.inputValue(), want, 'Vch No holds the next number on open');
+        // B244: Cancel (CLEAR_DATA, TR_APR_ISU.cs:5697-5768) writes the next number again, never an empty box.
+        await box.fill('');
+        await page.getByTestId('approval-return-new').click();
+        for (let i = 0; i < 60 && (await box.inputValue()) !== want; i++)
+          await page.waitForTimeout(100);
+        assert.equal(await box.inputValue(), want, 'Vch No holds the next number after Cancel');
         await ctx.shot(page, 'next-number');
         return {
-          observation: `Vch No showed ${want}`,
+          observation: `Vch No showed ${want}, also after Cancel`,
           expected: 'the next number as the box value',
         };
       },

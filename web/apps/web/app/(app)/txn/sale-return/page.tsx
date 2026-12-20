@@ -1,6 +1,6 @@
 'use client';
 import { useRef, useState } from 'react';
-import { get, post, put, ApiError } from '../../../../lib/api';
+import { get, post, put, del, ApiError } from '../../../../lib/api';
 import { usePrintGate } from '../../../../lib/formRights';
 import {
   billNoForSave,
@@ -475,7 +475,7 @@ function LegacySaleReturnForm() {
       setEmpCode(d.empCode || '');
       setVchDate(d.vchDate || '');
       setBillNo(d.origVchNo || '');
-      // A free-standing return has no original book; keep the selector's own choice (it is a required select).
+      // A free-standing return has no original book; keep the selector's own choice.
       if (d.origBook) setOrigBook(d.origBook);
       tax.load({ taxCode: d.taxCode, taxRatePct: d.taxRatePct });
       setInterState(!!d.interState);
@@ -645,6 +645,26 @@ function LegacySaleReturnForm() {
     }
   }
 
+  /** U254, TR_SALE_RTN.cs:15059-15112: the Yes/No, the delete (SRNO_MAST per issued row, :14959 area), "Delete Success.", CLEAR_DATA. */
+  async function removeLoadedReturn() {
+    if (!editing || !window.confirm('Are You Sure To Delete This Voucher now?')) return;
+    setBusy(true);
+    setErr('');
+    try {
+      await del(
+        `/sales-returns/${encodeURIComponent(editing.vchNo)}?coBook=${encodeURIComponent(coBook)}&coYear=${encodeURIComponent(coYear)}&expectedVersion=${encodeURIComponent(editing.version)}`,
+      );
+      resetForm();
+      setResult(null);
+      window.alert('Delete Success.');
+      document.getElementById('sale-return-vch-no')?.focus();
+    } catch (e) {
+      setErr(e instanceof ApiError ? e.body?.message || e.body?.error || e.message : 'failed');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div>
       {err && <div className="msg err">{err}</div>}
@@ -760,7 +780,14 @@ function LegacySaleReturnForm() {
             </div>
             <div className="field">
               <label>Orig Book</label>
-              <BookSelect value={origBook} onChange={setOrigBook} mainBooks={['SALES']} />
+              {/* Not a required control: the desktop has no such check, an empty Save is refused with its own text first
+                  (TR_SALE_RTN.cs:12398-12405, U100), never with the browser's bubble. */}
+              <BookSelect
+                value={origBook}
+                onChange={setOrigBook}
+                mainBooks={['SALES']}
+                required={false}
+              />
             </div>
             {/* Two buttons (Import, Import remaining) need room beside the bill number. */}
             <div className="field" style={{ minWidth: 280 }}>
@@ -973,7 +1000,13 @@ function LegacySaleReturnForm() {
             }
             busy={busy}
             saving={busy}
+            onPrint={() => {
+              if (!editing) return;
+              if (printGate.canPrint) setPrintMenu(editing.vchNo);
+              else setErr(NO_PRINT_RIGHTS);
+            }}
             onCancel={resetForm}
+            onDelete={() => void removeLoadedReturn()}
             onExit={() => router.back()}
           />
         </div>

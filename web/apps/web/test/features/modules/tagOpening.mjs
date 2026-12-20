@@ -1266,7 +1266,7 @@ export const tagOpening = {
           page.waitForResponse(
             (r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/sales',
           ),
-          page.getByRole('button', { name: 'Save Invoice', exact: true }).click(),
+          page.getByRole('button', { name: 'Save', exact: true }).click(),
         ]);
         assert.equal(sale.status(), 201, await sale.text());
         const saleNo = pad((await sale.json()).vchNo);

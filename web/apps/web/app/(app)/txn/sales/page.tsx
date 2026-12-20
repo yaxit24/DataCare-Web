@@ -951,16 +951,17 @@ export default function SalesEntryPage() {
           onRefNoChange={setRefNo}
           saving={busy}
           // U102: the bar's Save is the screen's only one (TR_SALE.cs:4877-4936, one BtnSave).
-          saveLabel={loadedVchNo ? 'Update Invoice' : 'Save Invoice'}
+          saveLabel={loadedVchNo ? 'Update Invoice' : 'Save'}
           onExit={() => router.back()}
-          onPrint={
-            loadedVchNo
-              ? () =>
-                  printGate.open(
-                    `/api/sales/invoice?coBook=${encodeURIComponent(coBook)}&coYear=${encodeURIComponent(coYear)}&vchNo=${encodeURIComponent(loadedVchNo)}&format=html&copy=O`,
-                  )
-              : undefined
-          }
+          // U253: Print, Save, Cancel, Delete, Exit (TR_SALE.cs:4877-4936); Cancel is CLEAR_DATA, Delete needs a loaded bill.
+          onCancel={newSale}
+          onDelete={() => void removeLoadedSale()}
+          onPrint={() => {
+            if (!loadedVchNo) return;
+            printGate.open(
+              `/api/sales/invoice?coBook=${encodeURIComponent(coBook)}&coYear=${encodeURIComponent(coYear)}&vchNo=${encodeURIComponent(loadedVchNo)}&format=html&copy=O`,
+            );
+          }}
         />
         <div className="panel desk-top">
           <div className="row">
@@ -984,14 +985,6 @@ export default function SalesEntryPage() {
                 Loaded #{loadedVchNo}
               </span>
             )}
-            {loadedVchNo && (
-              <button type="button" className="danger" disabled={busy} onClick={removeLoadedSale}>
-                Delete
-              </button>
-            )}
-            <button type="button" className="ghost" disabled={busy} onClick={newSale}>
-              New
-            </button>
             <div className="field">
               <label>Book</label>
               {/* Desktop "Sales" opens with CurBookHelp("SALES") (MDI_FORM.cs:7918-7919), and the

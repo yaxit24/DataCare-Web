@@ -964,9 +964,15 @@ export const approvalIssue = {
         for (let i = 0; i < 60 && (await box.inputValue()) !== after; i++)
           await page.waitForTimeout(100);
         assert.equal(await box.inputValue(), after, 'Vch No holds the next number after the save');
+        // B244: Cancel (CLEAR_DATA, TR_APR_ISU.cs:5697-5768) writes the next number too, not an empty box.
+        await page.getByTestId('approval-issue-new').click();
+        await page.waitForTimeout(500);
+        for (let i = 0; i < 60 && (await box.inputValue()) !== after; i++)
+          await page.waitForTimeout(100);
+        assert.equal(await box.inputValue(), after, 'Vch No holds the next number after Cancel');
         await ctx.shot(page, 'next-number');
         return {
-          observation: `Vch No showed ${before}, the save took it, then ${after}`,
+          observation: `Vch No showed ${before}, the save took it, then ${after}, also after Cancel`,
           expected: 'the next number as the box value on open and after the save',
           database: { saved },
           downstream: { next: after },

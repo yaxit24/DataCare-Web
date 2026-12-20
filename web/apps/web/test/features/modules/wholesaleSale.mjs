@@ -758,6 +758,7 @@ const linkCases = [
       const vchNo = await voucherOf(response);
       const delivered = await orderLine();
       assert.equal(delivered, 'Y');
+      await load(page, vchNo); // B244: the save cleared the form
       const { question, response: deleted } = await deleteLoaded(page, true);
       assert.equal(question, 'Are You Sure To Delete This Voucher now?');
       assert.equal(deleted.status(), 200, await deleted.text());
@@ -1187,6 +1188,69 @@ export const wholesaleSale = {
       },
     ),
     C(
+      'u100.save-live-party-refusal',
+      'T01',
+      'refusal',
+      'U100: the desktop Save is live on an empty form and refuses with "Please Insert Party and try", the cursor going back to Party (TR_WH_SALE.cs:12854-12858), at 1366x768; nothing is written',
+      async (ctx) => {
+        const { page } = await open(ctx);
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const save = page.getByRole('button', { name: 'Save', exact: true });
+        await save.waitFor();
+        assert.equal(await save.isDisabled(), false, 'Save is live on an empty form');
+        const before = await ctx.rows(
+          `SELECT count(*)::int n FROM "RATE_CUT_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}'`,
+        );
+        await save.click();
+        const alert = page.getByRole('alert').filter({ hasText: 'Please Insert Party and try' });
+        await alert.first().waitFor();
+        assert.equal(
+          await page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? ''),
+          'Party',
+          'the cursor goes back to Party',
+        );
+        const after = await ctx.rows(
+          `SELECT count(*)::int n FROM "RATE_CUT_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}'`,
+        );
+        assert.equal(after[0].n, before[0].n, 'nothing written');
+        await ctx.shot(page, 'party-refusal');
+        return {
+          observation: 'Save was live; the box read Please Insert Party and try; focus in Party',
+          expected: 'Please Insert Party and try, focus Party, no write',
+          database: { before: before[0].n, after: after[0].n },
+        };
+      },
+    ),
+    C(
+      'b244.next-number-after-save',
+      'T07',
+      'mutation',
+      'B244: after Save the desktop clears the form and Voucher No holds the next number at once, the button back to Save (CLEAR_DATA, TR_WH_SALE.cs:13467-13482, :12151-12176), at 1366x768',
+      async (ctx) => {
+        const t = await seedTag(ctx);
+        const { page } = await open(ctx);
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const response = await sell(page, { tag: t.tag, cutFine: t.fine, cash: 1000 });
+        assert.equal(response.status(), 201, await response.text());
+        const vchNo = await voucherOf(response);
+        const nextNo = String(Number(vchNo) + 1).padStart(5, '0');
+        const box = page.getByLabel('Voucher No', { exact: true });
+        for (let i = 0; i < 60 && (await box.inputValue()) !== nextNo; i++)
+          await page.waitForTimeout(100);
+        assert.equal(await box.inputValue(), nextNo, 'Voucher No holds the next number');
+        await page.getByRole('button', { name: 'Save', exact: true }).waitFor();
+        await text(page, 'wholesale-sale-status', `Saved voucher ${vchNo}`);
+        assert.equal(await page.getByLabel('Party', { exact: true }).inputValue(), '');
+        await ctx.shot(page, 'after-save');
+        return {
+          observation: `saved ${vchNo}; the box shows ${nextNo}, the form is empty, the button reads Save`,
+          expected: 'next number at once, cleared form',
+          database: { vchNo },
+          downstream: { nextNo },
+        };
+      },
+    ),
+    C(
       'entry.book-family',
       'T01',
       'read-only',
@@ -1198,15 +1262,16 @@ export const wholesaleSale = {
         );
         assert.deepEqual(offered, ['WHS — Wholesale Sale']);
         await page.getByRole('button', { name: 'Save', exact: true }).waitFor();
+        // U100: the desktop Save is always live and refuses with its own box (TR_WH_SALE.cs:12854).
         assert.equal(
           await page.getByRole('button', { name: 'Save', exact: true }).isDisabled(),
-          true,
-          'Save waits for a party and a line',
+          false,
+          'Save is live on a blank voucher',
         );
         await ctx.shot(page, 'opened');
         return {
-          observation: `book list ${JSON.stringify(offered)}; Save disabled on a blank voucher`,
-          expected: { offered: ['WHS — Wholesale Sale'], saveDisabled: true },
+          observation: `book list ${JSON.stringify(offered)}; Save live on a blank voucher`,
+          expected: { offered: ['WHS — Wholesale Sale'], saveDisabled: false },
         };
       },
     ),
@@ -1849,6 +1914,7 @@ export const wholesaleSale = {
         const { page } = await open(ctx);
         const response = await sell(page, { tag: t.tag, cutFine: t.fine, cash: 59540 });
         assert.equal(response.status(), 201, await response.text());
+        await load(page, await voucherOf(response)); // B244: a save clears the form; reopen it for Print
         const print = page.getByRole('button', { name: 'Print', exact: true });
         assert.equal(await print.count(), 1, 'a saved Wh Sales voucher offers Print');
         // G14: Print opens the Print Menu (MS_PRINT, TR_WH_SALE.cs:13667), Original ticked; its Print prints it.
@@ -1941,6 +2007,7 @@ export const wholesaleSale = {
           const { page } = await open(ctx);
           const response = await sell(page, { tag: t.tag, cutFine: t.fine, cash: 59540 });
           assert.equal(response.status(), 201, await response.text());
+          await load(page, await voucherOf(response)); // B244: a save clears the form; reopen it for Print
           const select = page.getByRole('combobox', { name: 'Print file', exact: true });
           for (let i = 0; i < 50 && (await select.inputValue()) !== 'WhSalesBill'; i++)
             await page.waitForTimeout(100);
@@ -2059,6 +2126,7 @@ export const wholesaleSale = {
           const { page } = await open(ctx);
           const response = await sell(page, { tag: t.tag, cutFine: t.fine, cash: 59540 });
           assert.equal(response.status(), 201, await response.text());
+          await load(page, await voucherOf(response)); // B244: a save clears the form; reopen it for Print
           const select = page.getByRole('combobox', { name: 'Print file', exact: true });
           for (let i = 0; i < 50 && (await select.inputValue()) !== 'WhSalesBill'; i++)
             await page.waitForTimeout(100);
@@ -2283,6 +2351,7 @@ export const wholesaleSale = {
             before,
             'an unchanged save keeps the stone rows',
           );
+          await load(page, vchNo); // B244: Update clears the form too (TR_WH_SALE.cs:13467-13472)
           const { response } = await deleteLoaded(page);
           assert.equal(response.status(), 200, await response.text());
           const remaining = await writeSet(ctx, vchNo);
@@ -3160,6 +3229,7 @@ export const wholesaleSale = {
         const { page } = await open(ctx);
         const created = await looseSale(page);
         assert.equal(created.status(), 201, await created.text());
+        await load(page, await voucherOf(created)); // B244: a save clears the form; reopen it for Print
         const doc = await printFromMenu(page);
         await doc.waitForURL(/\/api\/wholesale-sales\/\d+\/print/);
         await doc.waitForLoadState();
@@ -3192,6 +3262,7 @@ export const wholesaleSale = {
           },
         });
         assert.equal(created.status(), 201, await created.text());
+        await load(page, await voucherOf(created)); // B244: a save clears the form; reopen it for Print
         const doc = await printFromMenu(page);
         await doc.waitForURL(/\/api\/wholesale-sales\/\d+\/print/);
         await doc.waitForLoadState();
