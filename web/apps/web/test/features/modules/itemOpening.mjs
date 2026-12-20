@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { fillVoucherNo } from './voucherBox.mjs';
 import { rollbackMatrix, tenantFingerprint, changedTables, withWriteFault } from '../faults.mjs';
 import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import { escLeavesWithNoFocus } from '../harness.mjs';
@@ -1220,7 +1221,7 @@ export const itemOpening = {
             const book = page.getByRole('combobox', { name: 'Configured book', exact: true });
             for (let i = 0; i < 50 && !(await book.inputValue()); i++)
               await page.waitForTimeout(100);
-            await page.getByLabel('Voucher No', { exact: true }).fill(saleNo);
+            await fillVoucherNo(page, saleNo);
             await button(page, 'Load').click();
             await page
               .getByTestId('sales-loaded')

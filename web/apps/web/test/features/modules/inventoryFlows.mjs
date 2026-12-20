@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { fillVoucherNo } from './voucherBox.mjs';
 import { businessToday } from '../fixtures/businessClock.mjs';
 import { ITEMS, PARTIES } from '../fixtures/catalogue.mjs';
 import { createIssue } from './approvalHelpers.mjs';
@@ -124,7 +125,7 @@ export async function sellTag(page, tag, { rate = '6000', party = PARTIES.local.
 }
 export async function deleteSale(page, vchNo) {
   await openSales(page);
-  await page.getByLabel('Voucher No', { exact: true }).fill(vchNo);
+  await fillVoucherNo(page, vchNo);
   await page.getByRole('button', { name: 'Load', exact: true }).click();
   await page
     .getByTestId('sales-loaded')
