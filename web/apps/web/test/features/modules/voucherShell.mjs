@@ -532,6 +532,11 @@ const FIT_ONLY_SCREENS = [
     '/txn/sales',
     'TR_SALE.cs:4814-5277 InitializeComponent (MSG 1162x108 grid, MSG2_TOTAL 441x323)',
   ],
+  [
+    'purchase',
+    '/txn/purchase',
+    'TR_PURC.cs InitializeComponent (MSG 1158x108 :4452, MSG_PR 1156x85 :4586, MSG2_TOTAL 441x225 :4581)',
+  ],
 ];
 const fitCase = (slug, route, source) =>
   C(

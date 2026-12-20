@@ -439,8 +439,8 @@ button.danger {
   margin-bottom: 4px;
 }
 .desk-form .panel {
-  padding: 4px 8px;
-  margin-bottom: 4px;
+  padding: 3px 8px;
+  margin-bottom: 3px;
 }
 .desk-form .panel h2 {
   font-size: 13px;
@@ -510,6 +510,27 @@ button.danger {
 }
 .desk-form form.desk-order > .desk-grid {
   order: 1;
+}
+.desk-form .tiles {
+  grid-template-columns: repeat(3, auto);
+  gap: 0 8px;
+}
+.desk-form .tile {
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 0 6px;
+  border-radius: 0;
+  border-width: 0 0 1px;
+  line-height: 18px;
+}
+.desk-form .tile .big {
+  font-size: 12.5px;
+}
+.desk-form .desk-items.short {
+  height: 88px;
+  max-height: 88px;
 }
 .desk-form .tiles.desk-totals {
   display: grid;
@@ -602,4 +623,81 @@ button.danger {
 }
 .desk-form .panel.desk-flow .field input:not([type='checkbox']) {
   width: 70px;
+}
+/* A panel whose footer is the desktop's: full-width grids on top, then the left panels beside a right-hand totals list
+   (`desk-right`). Grid placement only, so the DOM order is kept. */
+.desk-form .panel.desk-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  grid-auto-flow: row dense;
+  gap: 0 8px;
+  align-items: start;
+}
+.desk-form .panel.desk-cols > * {
+  grid-column: 1 / -1;
+  margin-top: 0 !important;
+  margin-bottom: 2px;
+}
+.desk-form .panel.desk-cols > .desk-right ~ * {
+  grid-column: 1;
+}
+/* Spans every left-hand row there may be (one details row per item line); empty spanned rows are 0 px tall. */
+.desk-form .panel.desk-cols > .desk-right {
+  grid-column: 2;
+  grid-row: span 16;
+  min-height: 0;
+}
+/* A one-row totals table drawn as the desktop's label/value list: headers down the first column, values down the
+   second. */
+.desk-form table.desk-vtable {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: repeat(7, auto);
+  grid-auto-flow: column;
+  width: 100% !important;
+}
+.desk-form table.desk-vtable thead,
+.desk-form table.desk-vtable tbody,
+.desk-form table.desk-vtable tr {
+  display: contents;
+}
+.desk-form table.desk-vtable th {
+  position: static;
+  text-align: right;
+}
+.desk-form table.desk-vtable td {
+  text-align: right;
+}
+.desk-form h3 {
+  font-size: 13px;
+  margin: 0 0 2px !important;
+}
+.desk-form .panel.desk-flow > p,
+.desk-form .panel.desk-flow > .toolbar {
+  margin: 0 !important;
+}
+.desk-form .desk-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 14px;
+}
+.desk-form .desk-line > * {
+  margin: 0 !important;
+}
+.desk-form .desk-line > details[open] {
+  flex-basis: 100%;
+}
+.desk-form .panel.desk-flow > .row {
+  display: contents;
+}
+.desk-form .panel.desk-flow > .tiles,
+.desk-form .panel.desk-flow .tiles {
+  margin-left: 0 !important;
+}
+.desk-form .panel.desk-flow .field input:not([type='checkbox']) {
+  width: 80px !important;
+}
+.desk-form .panel.desk-flow > h2 > .muted {
+  display: none;
 }
