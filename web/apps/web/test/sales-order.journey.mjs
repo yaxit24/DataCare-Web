@@ -66,7 +66,7 @@ export async function exerciseSalesOrder(page, { checkpoint } = {}) {
       ),
       page
         .getByRole('button', {
-          name: method === 'POST' ? 'Save Sales Order' : 'Update Sales Order',
+          name: method === 'POST' ? 'Save' : 'Update',
           exact: true,
         })
         .click(),
@@ -148,7 +148,7 @@ export async function exerciseSalesOrder(page, { checkpoint } = {}) {
     voucherNo = String(created.body.vchNo).padStart(5, '0');
     assert(created.submitted.lines[0].orderEdits.some((event) => event.kind === 'labour'));
     assert.equal(created.submitted.vchDate, '2024-07-10');
-    await page.getByRole('button', { name: 'Save Sales Order', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Save', exact: true }).waitFor();
     await page.waitForFunction(() => {
       const bill = document.querySelector('#sales-header-billNo');
       const clock = document.querySelector('#sales-header-vchTime');
@@ -198,7 +198,10 @@ export async function exerciseSalesOrder(page, { checkpoint } = {}) {
       'Keep my stale draft',
     );
     loaded = await load(voucherNo);
-    const print = page.getByRole('link', { name: 'Print order', exact: true });
+    // The bar's Print is a button that opens the document; the recent list keeps one Print link per order.
+    const print = page
+      .getByRole('link', { name: 'Print', exact: true })
+      .and(page.locator(`[href*="vchNo=${voucherNo}"]`));
     const href = await print.getAttribute('href');
     assert.equal(new URL(href, 'http://fixture').searchParams.get('coBook'), 'S41');
     const printed = await page.request.get(href);
@@ -271,10 +274,10 @@ export async function exerciseSalesOrder(page, { checkpoint } = {}) {
     page.once('dialog', (dialog) => dialog.accept());
     const [deleted] = await Promise.all([
       responseFor('DELETE', `/sales-orders/${voucherNo}`),
-      page.getByRole('button', { name: 'Delete order', exact: true }).click(),
+      page.getByRole('button', { name: 'Delete', exact: true }).click(),
     ]);
     assert.equal(deleted.status(), 200, await deleted.text());
-    await page.getByRole('button', { name: 'Save Sales Order', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Save', exact: true }).waitFor();
     assert.equal(await page.getByLabel('Customer account', { exact: true }).inputValue(), '');
     for (const record of records) {
       assert.equal(record.query.coCode, '01');

@@ -12,12 +12,14 @@ describe('Fine Jv Entry page (TR_CONTRA in FINE JV mode)', () => {
       ['fine-jv-vch-no', 'Vch No'],
       ['fine-jv-year', 'Year'],
       ['fine-jv-location', 'Location'],
-      ['fine-jv-date', 'Vch Date'],
       ['fine-jv-metal', 'Item Type'],
     ]) {
       expect(page).toContain(`<label htmlFor="${id}">${label}</label>`);
       expect(page).toContain(`id="${id}"`);
     }
+    // The typed date box draws its own caption label (htmlFor the id) and carries it as the accessible name.
+    expect(page).toContain('id="fine-jv-date"');
+    expect(page).toContain('label="Vch Date"');
     expect(page).toContain('ariaLabel="Employee"');
     expect(page).toContain('entity="employees"');
     expect(page).toContain('mainBooks={FINE_JV_MAIN_BOOKS}');
@@ -83,7 +85,9 @@ describe('Fine Jv Entry page (TR_CONTRA in FINE JV mode)', () => {
     expect(page).toContain("window.confirm('This Row Record will Removed permantley ?')");
     expect(page).toContain("window.confirm('Are You Sure To Delete This Voucher now?')");
     expect(page).toContain("setNotice('Delete Success.')");
-    expect(page).toContain('data-save-mnemonic');
+    // The save button (data-save-mnemonic) now comes from the shared ActionBar.
+    expect(page).toContain('<ActionBar');
+    expect(read('components/ActionBar.tsx')).toContain('data-save-mnemonic');
   });
 
   it('follows the TR_CONTRA key rules: capitals without apostrophes, Item Type enters the grid, later sides read-only (U107, U108)', () => {

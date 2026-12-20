@@ -110,7 +110,7 @@ export const DesktopDateInput = forwardRef<
       {!bare && <label htmlFor={id}>{label}</label>}
       <input
         id={id}
-        aria-label={bare ? label : undefined}
+        aria-label={label}
         ref={(node) => {
           input.current = node;
           if (typeof inputRef === 'function') inputRef(node);
@@ -124,7 +124,15 @@ export const DesktopDateInput = forwardRef<
         placeholder={DESKTOP_DATE_MASK}
         style={{ width: '13ch', fontFamily: 'monospace' }}
         onFocus={(event) => event.currentTarget.select()}
-        onChange={(event) => update(desktopDateMaskText(digitsOf(event.target.value)))}
+        onChange={(event) => {
+          // A pasted ISO date (2026-12-20) is the same day as 20/12/2026.
+          const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(event.target.value.trim());
+          update(
+            iso
+              ? desktopDateMaskText(`${iso[3]}${iso[2]}${iso[1]}`)
+              : desktopDateMaskText(digitsOf(event.target.value)),
+          );
+        }}
         onKeyDown={(event) => {
           if (readOnly) return;
           if (event.key === 'Backspace' || event.key === 'Delete') {
@@ -135,6 +143,8 @@ export const DesktopDateInput = forwardRef<
             return;
           }
           if (event.key !== 'Enter') return;
+          // Ctrl/Cmd/Alt+Enter is the screen's save chord, not SetDate.
+          if (event.ctrlKey || event.metaKey || event.altKey) return;
           event.preventDefault();
           if (commit() != null) onAdvance?.();
         }}
