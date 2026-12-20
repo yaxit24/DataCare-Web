@@ -5,6 +5,8 @@ import {
 } from '../shared/postingAccounts.js';
 import { diff, registerRepair, type RepairScope, type RepairTableDiff } from './dataRepair.js';
 import './dataRefreshOps.js';
+// serial-master, MS_UPDATE.cs:32465-32495 (BtnCounter): srnoMastRepair.ts (B235 follow-up).
+import './srnoMastRepair.js';
 
 /**
  * Repair operations ported from the desktop's `MS_UPDATE` maintenance console.
@@ -494,19 +496,6 @@ registerRepair({
     return insert + update + removed ? [d] : [];
   },
 });
-
-// ---------------------------------------------------------------------------------------------------
-// serial-master — MS_UPDATE.cs:32465-32495 (BtnCounter) — NOT IMPLEMENTED.
-//
-// The desktop treats `SRNO_MAST` as a PER-TAG registry: it reads every BAR_DETL tag, filters the existing
-// rows by `TAG_NO`, and inserts one row per tag that has none (`MS_UPDATE.cs:32480-32485`).
-//
-// Since B235 the web stores both meanings in the table: the tag-serial counter is the row with a blank
-// `TAG_NO` (partial unique index `uq_srno_mast_counter`, numbering.ts nextTagNoTx), and Purchase and Tag
-// Opening write the desktop's per-tag rows beside it (srnoMastTags.ts). The schema no longer blocks this
-// backfill; it is simply not built yet (FEATURE-GAP-REGISTER.md). A port must skip blank tag numbers so it
-// never writes a second counter-shaped row.
-// ---------------------------------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------------------------------
 // orphan-tag-refs — MS_UPDATE.cs:33011-33042 (btnBarDtlReset)
