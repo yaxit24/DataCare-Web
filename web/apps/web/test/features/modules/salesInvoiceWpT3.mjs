@@ -723,6 +723,9 @@ export function salesInvoiceWpT3Cases(h) {
         assert.deepEqual(shown, { code: PARTIES.bank.code, name: PARTIES.bank.name });
         const saved = await h.save(page);
         assert.equal(saved.status(), 201, await saved.text());
+        // U255: the form clears after the save, the Card A/c caption under the emptied box goes with it.
+        await page.getByTestId('sales-card-account-name').waitFor({ state: 'detached' });
+        assert.equal(await account.inputValue(), '', 'the Card A/c box is empty after the save');
         const vchNo = String((await saved.json()).vchNo).padStart(5, '0');
         const [row] = await ctx.rows(
           `SELECT "CARD_AC" ac,"CARD_AMT"::float amt FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,

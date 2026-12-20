@@ -390,6 +390,58 @@ export const purchaseReturn = {
       ],
     }),
     C(
+      'enter.header-flow',
+      'T04',
+      'read-only',
+      'U260: TR_KR_ISU.cs:5709-5733, :5743-5762, :6633-6641, :5984-5990: Vch No, Vch Date, Ref No, Party Code, then the grid TagNo.',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await openReturn(page);
+        const active = () =>
+          page.evaluate(
+            () =>
+              document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.tagName,
+          );
+        const number = page.getByLabel('Voucher No', { exact: true });
+        await number.focus();
+        await number.press('Enter');
+        await page.waitForFunction(
+          () => document.activeElement?.getAttribute('aria-label') === 'Voucher date',
+        );
+        await page.getByLabel('Voucher date', { exact: true }).press('Enter');
+        await page.waitForFunction(() => document.activeElement?.tagName === 'INPUT');
+        await page.getByText('Bill No', { exact: true }).waitFor();
+        const bill = await page.evaluate(
+          () => document.activeElement?.closest('.field')?.querySelector('label')?.textContent,
+        );
+        assert.equal(bill, 'Bill No', `the date goes to Ref No, landed on ${bill}`);
+        await page.keyboard.press('Enter');
+        const afterRef = await active();
+        assert.equal(
+          afterRef,
+          'Supplier account',
+          `Ref No goes to the party, landed on ${afterRef}`,
+        );
+        const supplier = page.getByLabel('Supplier account', { exact: true });
+        await supplier.fill(PARTIES.local.code);
+        await supplier
+          .locator('xpath=..')
+          .getByText(PARTIES.local.code, { exact: true })
+          .first()
+          .waitFor();
+        await supplier.press('Enter');
+        await page.waitForFunction(
+          () => document.activeElement?.getAttribute('aria-label') === 'TagNo line 1',
+        );
+        await ctx.shot(page, 'purchase-return-header-enter');
+        return {
+          observation: 'Voucher No, Voucher date, Bill No, Supplier account, TagNo line 1',
+          expected: 'Voucher No, Voucher date, Bill No, Supplier account, TagNo line 1',
+        };
+      },
+    ),
+    C(
       'entry.defaults',
       'T01',
       'read-only',
