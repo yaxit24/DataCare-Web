@@ -1305,6 +1305,14 @@ export const cashBankReport = {
             undefined,
             { timeout: 10_000 },
           );
+          // The loaded voucher fills the boxes after the Update button shows; read them once the party and amount are in.
+          await page.waitForFunction(
+            () =>
+              Boolean(document.querySelector('[aria-label="Party account"]')?.value) &&
+              Number(document.querySelector('input[aria-label="Amount"]')?.value) > 0,
+            undefined,
+            { timeout: 10_000 },
+          );
           const opened = {
             voucherNo: await page.getByLabel('Voucher No', { exact: true }).inputValue(),
             party: await page.getByLabel('Party account', { exact: true }).inputValue(),

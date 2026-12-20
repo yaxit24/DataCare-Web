@@ -2032,7 +2032,8 @@ export const salesInvoice = {
       save,
       loadVoucher,
     }),
-    // WP-P1 (D8): the bill's HSN summary after the discount (B116) and its settlement and balance lines (G106).
+    // WP-P1 (D8): the bill's HSN summary after the discount (B116) and its settlement and balance lines (G106);
+    // WP-P2 (X03): the recent-voucher list's WhatsApp share link (print.whatsapp-share).
     ...salesInvoicePrintCases({
       C,
       BOOK,

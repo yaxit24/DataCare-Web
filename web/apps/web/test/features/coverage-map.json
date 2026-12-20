@@ -506,6 +506,7 @@
         "web/apps/api/src/modules/utilities/stockRefreshDerivedSpecs.ts",
         "web/apps/api/src/modules/utilities/stockRefreshLite.ts",
         "web/apps/api/src/modules/utilities/stockRefreshOperation.ts",
+        "web/apps/api/src/modules/utilities/stockRefreshApply.ts",
         "web/apps/api/src/modules/utilities/stockRefreshWords.ts",
         "web/apps/api/src/modules/utilities/stockRefreshCoverage.ts",
         "web/apps/api/src/modules/utilities/stockRefreshSpecs.ts",
@@ -719,6 +720,14 @@
     },
     "lookupFocus": {
       "covers": ["web/apps/web/lib/selectOnFocus.ts", "web/apps/web/components/KeyboardNav.tsx"]
+    },
+    "oldItemSales": {
+      "covers": [
+        "web/apps/web/app/(app)/txn/old-item-sales/page.tsx",
+        "web/apps/web/components/KarigarForm.tsx",
+        "web/apps/api/src/modules/manufacturing/oldItemSaleGuard.ts",
+        "web/apps/api/src/modules/manufacturing/karigar.ts"
+      ]
     }
   }
 }

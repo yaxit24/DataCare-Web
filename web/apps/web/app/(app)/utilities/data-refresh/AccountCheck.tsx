@@ -79,15 +79,48 @@ function differenceText(v: VoucherCheck): string {
     .join('; ');
 }
 
+/**
+ * What differs between the two uses of this panel: Account (one voucher family's postings) and Stock (one area's stock,
+ * stone and lot rows, stockRefreshApply.ts). Both preview, apply and undo through the same recorded repair.
+ */
+export interface RepairVariant {
+  id: string;
+  heading: string;
+  intro: string;
+  pickLabel: string;
+  statuses: readonly string[];
+  pageSize: number;
+  pageUrl: (familyId: string, offset: number) => string;
+  describe: (v: any) => string;
+  rowsWord: string;
+}
+
+export const ACCOUNT_VARIANT: RepairVariant = {
+  id: 'account',
+  heading: 'Account check and repair',
+  intro:
+    "For one voucher family, compares each voucher's ledger, day book and GST register postings with what the voucher's own lines say they should be, then repairs only the vouchers that differ, in one recorded step that keeps the replaced rows. Vouchers in a locked period, postings without a voucher and books 888 and 000 are never changed; bank clearing dates are kept.",
+  pickLabel: 'Voucher family',
+  statuses: STATUSES,
+  pageSize: 100,
+  pageUrl: (id, offset) =>
+    `/utilities/data-refresh/account/${id}/vouchers?offset=${offset}&limit=100`,
+  describe: (v: VoucherCheck) => differenceText(v),
+  rowsWord: 'posting row(s)',
+};
+
 export function AccountCheck({
   families,
   disabled,
   onRun,
+  variant = ACCOUNT_VARIANT,
 }: {
   families: AccountFamily[];
   disabled: boolean;
   onRun: () => Promise<void>;
+  variant?: RepairVariant;
 }) {
+  const v_ = variant;
   const [familyId, setFamilyId] = useState(families[0]?.id ?? '');
   const [preview, setPreview] = useState<Preview | null>(null);
   const [page, setPage] = useState<Page | null>(null);
@@ -130,11 +163,7 @@ export function AccountCheck({
     if (!family) return;
     setBusy(true);
     try {
-      setPage(
-        await get<Page>(
-          `/utilities/data-refresh/account/${family.id}/vouchers?offset=${offset}&limit=100`,
-        ),
-      );
+      setPage(await get<Page>(v_.pageUrl(family.id, offset)));
     } catch (error) {
       setMessage({ kind: 'err', text: errorText(error, 'Could not load the voucher list') });
     } finally {
@@ -162,7 +191,7 @@ export function AccountCheck({
         kind: 'ok',
         text: result.deduplicated
           ? 'This repair had already been applied; nothing was repeated.'
-          : `${preview.completionText ?? 'Repaired.'} ${count} posting row(s) repaired.`,
+          : `${preview.completionText ?? 'Repaired.'} ${count} ${v_.rowsWord} repaired.`,
       });
       setPreview(null);
       setPage(null);
@@ -183,20 +212,14 @@ export function AccountCheck({
     (preview.authority.backupReference && !backupReference.trim());
 
   return (
-    <section className="panel" aria-labelledby="account-check-heading" aria-busy={busy}>
-      <h3 id="account-check-heading">Account check and repair</h3>
-      <p className="muted">
-        For one voucher family, compares each voucher&apos;s ledger, day book and GST register
-        postings with what the voucher&apos;s own lines say they should be, then repairs only the
-        vouchers that differ, in one recorded step that keeps the replaced rows. Vouchers in a
-        locked period, postings without a voucher and books 888 and 000 are never changed; bank
-        clearing dates are kept.
-      </p>
+    <section className="panel" aria-labelledby={`${v_.id}-check-heading`} aria-busy={busy}>
+      <h3 id={`${v_.id}-check-heading`}>{v_.heading}</h3>
+      <p className="muted">{v_.intro}</p>
       <div className="row">
         <div className="field">
-          <label htmlFor="account-family">Voucher family</label>
+          <label htmlFor={`${v_.id}-family`}>{v_.pickLabel}</label>
           <select
-            id="account-family"
+            id={`${v_.id}-family`}
             value={familyId}
             onChange={(e) => {
               setFamilyId(e.target.value);
@@ -228,14 +251,14 @@ export function AccountCheck({
       )}
       {preview && page && family && (
         <>
-          <h3 id="account-check-result" ref={headingRef} tabIndex={-1}>
+          <h3 id={`${v_.id}-check-result`} ref={headingRef} tabIndex={-1}>
             {family.title} check
           </h3>
           <table className="grid">
             <caption>Vouchers by status</caption>
             <thead>
               <tr>
-                {STATUSES.map((s) => (
+                {v_.statuses.map((s) => (
                   <th key={s} className="num">
                     {s}
                   </th>
@@ -244,7 +267,7 @@ export function AccountCheck({
             </thead>
             <tbody>
               <tr>
-                {STATUSES.map((s) => (
+                {v_.statuses.map((s) => (
                   <td key={s} className="num" data-status={s}>
                     {page.summary[s] ?? 0}
                   </td>
@@ -270,7 +293,7 @@ export function AccountCheck({
                     <td>{v.vchNo}</td>
                     <td>{v.vchDate ?? ''}</td>
                     <td>{v.status}</td>
-                    <td>{differenceText(v)}</td>
+                    <td>{v_.describe(v)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -281,14 +304,14 @@ export function AccountCheck({
               <button
                 type="button"
                 disabled={busy || page.offset === 0}
-                onClick={() => turnPage(Math.max(0, page.offset - 100))}
+                onClick={() => turnPage(Math.max(0, page.offset - v_.pageSize))}
               >
                 Previous vouchers
               </button>
               <button
                 type="button"
                 disabled={busy || page.offset + page.vouchers.length >= page.total}
-                onClick={() => turnPage(page.offset + 100)}
+                onClick={() => turnPage(page.offset + v_.pageSize)}
               >
                 Next vouchers
               </button>
@@ -303,22 +326,22 @@ export function AccountCheck({
             <>
               <div className="row">
                 <div className="field">
-                  <label htmlFor="account-reason">
+                  <label htmlFor={`${v_.id}-reason`}>
                     Reason (recorded) — required, min {REASON_MIN_LENGTH} characters
                   </label>
                   <input
-                    id="account-reason"
+                    id={`${v_.id}-reason`}
                     value={reason}
                     onChange={(e) => setReason(e.target.value)}
                   />
                 </div>
                 {preview.requiresConfirmation && (
                   <div className="field">
-                    <label htmlFor="account-confirmation">
+                    <label htmlFor={`${v_.id}-confirmation`}>
                       Type <code>{preview.requiresConfirmation}</code> to confirm
                     </label>
                     <input
-                      id="account-confirmation"
+                      id={`${v_.id}-confirmation`}
                       value={confirmation}
                       onChange={(e) => setConfirmation(e.target.value)}
                     />
@@ -328,9 +351,9 @@ export function AccountCheck({
               <div className="row">
                 {preview.authority.backupReference && (
                   <div className="field">
-                    <label htmlFor="account-backup">Backup checksum (last 24 hours)</label>
+                    <label htmlFor={`${v_.id}-backup`}>Backup checksum (last 24 hours)</label>
                     <input
-                      id="account-backup"
+                      id={`${v_.id}-backup`}
                       value={backupReference}
                       onChange={(e) => setBackupReference(e.target.value)}
                     />
@@ -338,9 +361,9 @@ export function AccountCheck({
                 )}
                 {preview.authority.reauthentication && (
                   <div className="field">
-                    <label htmlFor="account-password">Confirm your password</label>
+                    <label htmlFor={`${v_.id}-password`}>Confirm your password</label>
                     <input
-                      id="account-password"
+                      id={`${v_.id}-password`}
                       type="password"
                       autoComplete="current-password"
                       value={operatorPassword}
