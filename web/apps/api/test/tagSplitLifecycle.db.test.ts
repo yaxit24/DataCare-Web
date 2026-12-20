@@ -509,6 +509,74 @@ databaseDescribe('N19 tag split (TR_TAG_SPLIT) — contract vectors', () => {
     expect(Number((counter as { t: number }).t)).toBeGreaterThanOrEqual(102); // 100 seed + 2 children
   });
 
+  it("B235 follow-up: the delete removes each parent tag's SRNO_MAST row by VCH_SRNO + TAG_NO; save, edit and the counter leave it (NextDm TR_TAG_SPLIT.cs:10874)", async () => {
+    // The parent's row, another tag's row (the counter row with blank TAG_NO is seeded).
+    await insert('SRNO_MAST', {
+      CO_CODE: CO,
+      LC_CODE: LC,
+      TAG_SRNO: '000001',
+      VCH_SRNO: '100200000001',
+      TAG_NO: 'SPL00001',
+      IT_CODE: 'RNG',
+    });
+    await insert('SRNO_MAST', {
+      CO_CODE: CO,
+      LC_CODE: LC,
+      TAG_SRNO: '000009',
+      VCH_SRNO: '100200000009',
+      TAG_NO: 'SPL00009',
+      IT_CODE: 'RNG',
+    });
+    const tagRows = () =>
+      query(
+        `SELECT "TAG_SRNO" s,"VCH_SRNO" id,"TAG_NO" tag FROM "SRNO_MAST"
+          WHERE tenant_id=$1 AND coalesce("TAG_NO",'')<>'' ORDER BY "TAG_NO"`,
+        TENANT,
+      );
+    const counter = () =>
+      query(
+        `SELECT "TAG_SRNO" t FROM "SRNO_MAST" WHERE tenant_id=$1 AND coalesce("TAG_NO",'')=''`,
+        TENANT,
+      );
+    const both = [
+      { s: '000001', id: '100200000001', tag: 'SPL00001' },
+      { s: '000009', id: '100200000009', tag: 'SPL00009' },
+    ];
+    const saved = await saveTagSplit(runtime, {
+      scope: scope(),
+      vchDate: DAY,
+      mainUser: USER,
+      parents: [{ tagNo: 'SPL00001' }],
+      children: TWO_CHILDREN,
+    });
+    // The parent line keeps the tag id the grid's col 61 shows (Format(Val(VCH_SRNO), "0"), :9642).
+    expect(
+      await query(
+        `SELECT "TAG_NO" tag,"VCH_SRNO"::float8 id FROM "LBR_ISU_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='TSP'`,
+        TENANT,
+      ),
+    ).toEqual([{ tag: 'SPL00001', id: 100200000001 }]);
+    // Neither the save nor an edit has an SRNO_MAST statement (only BtnDelete has, :10874).
+    expect(await tagRows()).toEqual(both);
+    await saveTagSplit(
+      runtime,
+      {
+        scope: scope(),
+        vchDate: DAY,
+        mainUser: USER,
+        parents: [{ tagNo: 'SPL00001' }],
+        children: TWO_CHILDREN,
+      },
+      saved.voucherNo,
+    );
+    expect(await tagRows()).toEqual(both);
+    const counterBefore = await counter();
+    expect(counterBefore).toHaveLength(1);
+    await deleteTagSplit(runtime, scope(), saved.voucherNo, USER);
+    expect(await tagRows()).toEqual([both[1]]);
+    expect(await counter()).toEqual(counterBefore);
+  });
+
   it('V6: refuses a sold parent, a duplicate parent, and an ambiguous number', async () => {
     await expect(
       saveTagSplit(runtime, {

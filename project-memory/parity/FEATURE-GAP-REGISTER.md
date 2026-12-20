@@ -481,16 +481,19 @@ Formula fidelity is pinned, not assumed: `karigar-fine` writes
 (`MS_UPDATE.cs:33043-33074`) — summing a *serial number* is odd, but it is what the shop's existing data was
 produced by, so "correcting" it to sum pieces would mark a different set of tags active.
 
-### `SRNO_MAST` — serial-master backfill not built (schema resolved by B235)
+### `SRNO_MAST` — serial-master backfill built (B145, B235 follow-up)
 
-`BtnCounter` (`MS_UPDATE.cs:32465-32495`) backfills `SRNO_MAST` **one row per tag**, filtering existing rows
-by `TAG_NO` and inserting where absent. Since B235 the table holds both meanings: the web's tag-serial counter is
-the row with a blank `TAG_NO` (partial unique index `uq_srno_mast_counter`), and Purchase and Tag Opening write the
-desktop's per-tag rows beside it (`srnoMastTags.ts`). The backfill is no longer blocked by the schema; it is simply
-not built yet, and a port must skip blank tag numbers so it never writes a second counter-shaped row.
+`BtnCounter` (`MS_UPDATE.cs:32465-32495`, the hidden "SrNo Mast Update" button Ctrl+O shows on the Lite Data Refresh
+screen) backfills `SRNO_MAST` **one row per BAR_DETL tag** that has no row of the same `TAG_NO` and `VCH_SRNO`. It is
+the `serial-master` data repair (`srnoMastRepair.ts`, preview/apply, insert-only, risk low). It skips a blank
+`TAG_NO` so it never writes a second counter-shaped row (the web's tag-serial counter is the blank-`TAG_NO` row,
+`uq_srno_mast_counter`) and reads the open year's BAR_DETL (desktop-adaptations.md, B235). The per-tag rows are
+written by Purchase, Tag Opening and TAG PURCHASE saves, and removed by the Purchase, Tag Opening, Sales Return and
+Tag Split deletes (`srnoMastTags.ts`); Tag Wt Change's delete is not ported (the web screen keeps no LBR_ISU_DETL,
+so there is no NEW_VCH_SRNO to key it by).
 
 **Still absent: 8 further data repairs** (`btnAc` ledger rebuild, `btnStock`, `btnProblemQry` duplicate-tag repair,
-`btnTagDiffSet` serial backfill, `btnTagStkDelete` destructive convert, `BtnCounter`, `btnBarIdtl`,
+`btnTagDiffSet` serial backfill, `btnTagStkDelete` destructive convert, `btnBarIdtl`,
 `BtnMfg`, `BtnOpbal`) **and 6 schema-init operations** (`btnFildUpdate`, `btnFildUpdate2`, `BtnImgData`,
 `BtnCrmData`, `btnSchmData`), the last group being SQL-Server DDL that becomes migrations plus readiness
 checks under the plan's behavioural-adaptation decision.

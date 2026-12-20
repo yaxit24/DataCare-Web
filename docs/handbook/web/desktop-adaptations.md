@@ -758,6 +758,16 @@ double-clicked (`:4663-4666`), stays out of the web.
   `uq_srno_mast_counter`), where the desktop takes MAX(TAG_SRNO) over the tag rows (`:8757`); and TAG_SRNO, which the
   desktop cuts as Mid(VCH_SRNO, 7, 6) from its twelve-digit id (`:8772`), is the web id (the bare serial) padded to six
   digits, while a desktop-shaped id from an import is still cut as Mid does (`srnoMastTags.ts`).
+- **SRNO_MAST on the other screens (B145, B235 follow-up).** A TAG PURCHASE line (TR_PURC_HM, Tag Wise Purc) writes
+  its tag's row only when the save rewrites the line (NextDm `TR_PURC_HM.cs:8195-8197`, `:8324-8327`), and its delete
+  leaves the rows, as TR_PURC_HM has no delete statement for them. The Sales Return delete removes the row of each
+  issued (SL_DETL) tag by VCH_SRNO + TAG_NO (`TR_SALE_RTN.cs:14959`), and the Tag Split delete that of each parent
+  (LBR_ISU_DETL) tag (`TR_TAG_SPLIT.cs:10874`); neither save touches SRNO_MAST. Not ported: the Tag Wt Change delete
+  (`TR_TAG_WT_DIFF.cs:8492`) keys on LBR_ISU_DETL.NEW_VCH_SRNO, and the web's Tag Weight Diff (Basic edition, not
+  Lite) writes no LBR_ISU_DETL rows, so there is nothing to key it by. Data Refresh's hidden "SrNo Mast Update"
+  (BtnCounter, `MS_UPDATE.cs:32465-32495`) is the `serial-master` data repair: it skips a blank TAG_NO (the counter's
+  shape) and, as the web keeps every year in one database, reads the open year's BAR_DETL where the desktop reads its
+  year database's.
 - **TagNo on Enter.** `GET /purchases/next-tag-no` gives the number NewTagNo fills when the cursor leaves ItCode
   (TR_PURC.cs:9302, :11177-11302), past the serials of the other grid rows; the number is not reserved, as the desktop's
   is not. A blank TagNo is numbered at save with the same rule. A TAG PURCHASE book (TR_PURC_HM) has no tag grid and

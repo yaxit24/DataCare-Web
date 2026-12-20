@@ -511,6 +511,77 @@ const TAGGED = {
     expect(await counters()).toEqual([{ t: start!.t + 2 }]);
   });
 
+  it('B235 follow-up: a TAG PURCHASE line writes its SRNO_MAST row only when the line is rewritten; delete keeps it (NextDm TR_PURC_HM.cs:8195-8197, :8324-8327)', async () => {
+    const tagSerials = () =>
+      query(
+        `SELECT "TAG_SRNO","VCH_SRNO","TAG_NO","IT_CODE" FROM "SRNO_MAST"
+          WHERE tenant_id=$1 AND "CO_CODE"='01' AND "LC_CODE"='01' AND coalesce("TAG_NO",'')<>''
+          ORDER BY "TAG_NO"`,
+        tenantId,
+      );
+    const counters = () =>
+      query(
+        `SELECT "TAG_SRNO" t FROM "SRNO_MAST"
+          WHERE tenant_id=$1 AND "CO_CODE"='01' AND "LC_CODE"='01' AND coalesce("TAG_NO",'')=''`,
+        tenantId,
+      );
+    // TPR: the template's TAG PURCHASE book (seedCompany), with its account rows.
+    const one = { ...LINE, pcs: 1, grossWt: 10, netWt: 10 };
+    const vchNo = await create(
+      '/purchases',
+      purchase('TPR', [
+        { ...one, tagNo: 'TPA0001' },
+        { ...one, tagNo: 'TPA0002', grossWt: 5, netWt: 5 },
+      ]),
+    );
+    const counterAfterSave = await counters();
+    expect(counterAfterSave).toHaveLength(1);
+    const ids = (await tagRows(vchNo, 'TPR')).map((t) => [t.TAG_NO, String(Number(t.VCH_SRNO))]);
+    expect(ids.map(([tag]) => tag)).toEqual(['TPA0001', 'TPA0002']);
+    // :8326: (CO_CODE, LC_CODE, Mid(col 67, 7, 6), col 67, col 3 TAG_NO, col 1 IT_CODE); col 67 is the tag id, which the
+    // desktop pads to six digits (MsVchSrno), so Mid takes the serial.
+    const expected = ids.map(([tagNo, id]) => ({
+      TAG_SRNO: id!.padStart(6, '0'),
+      VCH_SRNO: id,
+      TAG_NO: tagNo,
+      IT_CODE: 'ORG',
+    }));
+    expect(await tagSerials()).toEqual(expected);
+    // An unchanged line is not rewritten (:8195-8197 compares the line's sum and text), so the save never reaches its
+    // SRNO_MAST statements: a row removed meanwhile is not put back.
+    await exec(`DELETE FROM "SRNO_MAST" WHERE tenant_id=$1 AND "TAG_NO"='TPA0001'`, tenantId);
+    await exec(
+      `UPDATE "SRNO_MAST" SET "IT_CODE"='OLD' WHERE tenant_id=$1 AND "TAG_NO"='TPA0002'`,
+      tenantId,
+    );
+    const view = (await call('GET', `/purchases/${vchNo}?coBook=TPR`)).json();
+    const same = await call('PUT', `/purchases/${vchNo}`, {
+      ...purchase('TPR', view.lines),
+      expectedVersion: view.version,
+    });
+    expect(same.statusCode, same.body).toBe(200);
+    expect(await tagSerials()).toEqual([{ ...expected[1], IT_CODE: 'OLD' }]);
+    // The second line's weight changes: it is rewritten, so :8324 deletes its row by TAG_SRNO + TAG_NO and :8326
+    // inserts it again with the line's item; the unchanged first line still gets none.
+    const again = (await call('GET', `/purchases/${vchNo}?coBook=TPR`)).json();
+    const edited = await call('PUT', `/purchases/${vchNo}`, {
+      ...purchase('TPR', [again.lines[0], { ...again.lines[1], grossWt: 6, netWt: 6 }]),
+      expectedVersion: again.version,
+    });
+    expect(edited.statusCode, edited.body).toBe(200);
+    expect(await tagSerials()).toEqual([expected[1]]);
+    // TR_PURC_HM's delete has no SRNO_MAST statement: the row stays; the counter is never touched.
+    const version = (await call('GET', `/purchases/${vchNo}?coBook=TPR`)).json().version;
+    const removed = await call(
+      'DELETE',
+      `/purchases/${vchNo}?coBook=TPR&expectedVersion=${encodeURIComponent(version)}`,
+    );
+    expect(removed.statusCode, removed.body).toBe(200);
+    expect(await tagRows(vchNo, 'TPR')).toHaveLength(0);
+    expect(await tagSerials()).toEqual([expected[1]]);
+    expect(await counters()).toEqual(counterAfterSave);
+  });
+
   it('G200: a row with no weight, Mrp or Oth Amt is not saved (TR_PURC.cs:13335); a TAG PURCHASE book has no grid', async () => {
     const vchNo = await create(
       '/purchases',
