@@ -328,7 +328,11 @@ export default function ApprovalVoucherForm({
   }
 
   const totalPcs = round(
-    lines.reduce((sum, line) => sum + Number(line.pcs || 0), 0),
+    // U261: a trailing empty line (default Pcs 1) is not a row; the desktop totals only the filled rows.
+    lines.reduce(
+      (sum, line) => sum + (line.tagNo.trim() || line.itCode.trim() ? Number(line.pcs || 0) : 0),
+      0,
+    ),
     3,
   );
   const totalFine = round(
@@ -420,7 +424,8 @@ export default function ApprovalVoucherForm({
                 bare
                 inputRef={numberKeys.dateRef}
                 onChange={(iso) => iso && setVchDate(iso)}
-                onAdvance={focusParty}
+                // U259: Enter runs SetDate then {tab} (TR_APR_ISU.cs:7233-7242): Isu No on the return, the party on the issue.
+                onAdvance={() => (returning ? source.focusIsu() : focusParty())}
               />
             </div>
             <div className="field" style={fixed}>

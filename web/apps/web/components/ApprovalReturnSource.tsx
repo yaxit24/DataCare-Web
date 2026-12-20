@@ -309,5 +309,8 @@ export function useApprovalReturnSource({
       ? { origBook: isuBook, ...(isuYear ? { origYear: isuYear } : {}), origVchNo: isuNo.trim() }
       : {};
 
-  return { header, dialog, scanTag, reset, hydrate, payload };
+  /** mVchDate_KeyDown's {tab} lands on Isu No on the return (TR_APR_ISU.cs:7233-7242). */
+  const focusIsu = () => isuBox.current?.focus();
+
+  return { header, dialog, scanTag, reset, hydrate, payload, focusIsu };
 }

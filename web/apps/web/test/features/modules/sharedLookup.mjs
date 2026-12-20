@@ -1198,6 +1198,55 @@ export const sharedLookup = {
         };
       },
     ),
+    C(
+      'help.settlement-account-columns',
+      'T04',
+      'read-only',
+      'B246, TR_SALE.cs:18624-18641: the Sales Card A/c and Cheque bank help are MS_HELP over AcNameL 400, AcCodeL 100, GrNameL 250, so the grid heads AcName / AcCode / GrName and the card help lists CARD A/C (SUNDRY D/R - CARDS) beside BANK A/C (BANK CURRENT A/C)',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await page.goto('/txn/sales');
+        const shown = {};
+        for (const [kind, label] of [
+          ['card', 'Card ₹'],
+          ['bank', 'Cheque ₹'],
+        ]) {
+          const box = page.getByLabel(label, { exact: true });
+          await box.waitFor();
+          await box.fill('500');
+          await box.press('Enter');
+          const dialog = page.getByRole('dialog');
+          await dialog.waitFor({ timeout: 10000 });
+          const headers = (await dialog.locator('thead th').allInnerTexts()).map((t) => t.trim());
+          const rows = (await dialog.locator('tbody tr').allInnerTexts()).map((t) =>
+            t.replace(/\s+/g, ' ').trim(),
+          );
+          shown[kind] = { headers, rows };
+          await page.keyboard.press('Escape');
+          await dialog.waitFor({ state: 'hidden' });
+          await box.fill('');
+        }
+        for (const kind of ['card', 'bank'])
+          assert.deepEqual(shown[kind].headers, ['AcName', 'AcCode', 'GrName'], kind);
+        assert.ok(
+          shown.card.rows.includes('CARD A/C CARD SUNDRY D/R - CARDS'),
+          'card help lists CARD A/C',
+        );
+        assert.ok(
+          shown.card.rows.includes('BANK A/C BANK BANK CURRENT A/C'),
+          'card help lists BANK A/C',
+        );
+        assert.ok(
+          !shown.bank.rows.some((r) => r.startsWith('CARD A/C')),
+          'the cheque help (groups 02/22/03/23) has no card account',
+        );
+        return {
+          observation: `card ${JSON.stringify(shown.card)}; cheque ${JSON.stringify(shown.bank)}`,
+          expected: { headers: ['AcName', 'AcCode', 'GrName'], card: ['BANK A/C', 'CARD A/C'] },
+        };
+      },
+    ),
     ...[
       [
         'entry',

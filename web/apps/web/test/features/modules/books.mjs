@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { businessToday } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, ITEMS, USERS } from '../fixtures/catalogue.mjs';
 import { withWriteFault } from '../faults.mjs';
+import { SECOND_TENANT } from '../harness.mjs';
 
 /**
  * Feature: Company → Books (desktop MS_BOOK, web /masters/books). Case ids and expectations are the frozen case list
@@ -2664,6 +2665,53 @@ export const books = {
       'T18',
       'MS_UPDATE.cs:32098-32110 TAG SPLIT slots 6 to 9',
       'blocked: the desktop posting code that reads Tag Split slots 6 to 9 is not in the study; unblocks when the Tag Split study (another work package) states which leg uses which slot.',
+    ),
+    C(
+      'b247.provisioned-purchase-return-book-type',
+      'T01',
+      'read-only',
+      "B247: a new company's Purchase Return book PRT carries the desktop 048 Purchase Return Gold's Invoice Type 'F' (installer BOOK_DATA; the 'T' Debit Note 348 is CUR_USE N, MS_UPDATE.cs:27493), so TR_KR_ISU proposes no tax on it (TR_KR_ISU.cs:4505-4521); Book Master reopens PRT with Invoice Type F",
+      async (ctx) => {
+        // The sentinel company is provisioned by seedCompany and left alone by the catalogue (which keeps the fixture's
+        // PRT a 'T' book for the measured GST cases); this case shows the provisioned type on the fixture's own PRT.
+        const [provisioned] = await ctx.owner.$queryRawUnsafe(
+          `SELECT "BOOK_TYPE" t FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "CO_BOOK"='PRT'`,
+          SECOND_TENANT,
+        );
+        assert.equal(provisioned?.t, 'F', 'seedCompany provisions PRT as an F book');
+        const [prior] = await ctx.rows(
+          `SELECT "BOOK_TYPE" t FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "CO_BOOK"='PRT'`,
+        );
+        const setType = (value) =>
+          exec(
+            ctx,
+            `UPDATE "BOOK_DATA" SET "BOOK_TYPE"=$2 WHERE tenant_id=$1 AND "CO_CODE"='01' AND "CO_BOOK"='PRT'`,
+            value,
+          );
+        await setType(provisioned.t);
+        try {
+          const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
+          await openScreen(page);
+          await openBook(page, 'PRT');
+          const shown = {
+            name: await label(page, 'Book Name').inputValue(),
+            family: await label(page, 'Transaction Name').inputValue(),
+            bookType: await label(page, 'Invoice Type').inputValue(),
+          };
+          assert.deepEqual(shown, {
+            name: 'Purchase Return',
+            family: 'PURC RETURN',
+            bookType: 'F',
+          });
+          return {
+            observation: `sentinel PRT ${provisioned.t}; Book Master PRT ${JSON.stringify(shown)}`,
+            expected: { provisioned: 'F', bookType: 'F' },
+          };
+        } finally {
+          await setType(prior?.t ?? null);
+        }
+      },
     ),
     C(
       'provisioning.lite-sales-books',
