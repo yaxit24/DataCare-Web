@@ -650,6 +650,38 @@ d('Tag Stock report (RP_TAG) selections, stock state and totals', () => {
     expect(
       tagsOf(await run('all', { fromDate: '2026-04-01', toDate: '2026-05-31' })),
     ).not.toContain('AY1');
+    // WP-A1 (B146): Out, All and Apr read the carried tag's own BAR_DETL row (NextDm RP_TAG.cs:4020, :4228, :4166 join
+    // on tag and VCH_SRNO only, the desktop year database holding the carried copy, BtmSchm.cs:2301). The sale of AY5
+    // this year is an Out and All movement of this year, read once although an imported 2024-25 copy exists too.
+    const out = await run('out', { fromDate: '2026-04-01', toDate: '2026-05-31' });
+    expect(tagsOf(out).filter((t: string) => t === 'AY5')).toEqual(['AY5']);
+    expect(out.rows.find((r: any) => r.tagNo === 'AY5')).toMatchObject({ vchNo: '0010', qty: 1 });
+    expect(
+      tagsOf(await run('all', { fromDate: '2026-04-01', toDate: '2026-05-31' })).filter(
+        (t: string) => t === 'AY5',
+      ),
+    ).toEqual(['AY5']);
+    // A carried tag issued on approval this year is pending in Apr.
+    await ins(TENANT, 'APR_DETL', {
+      CO_CODE: CO,
+      LC_CODE: LC,
+      CO_YEAR: YEAR,
+      CO_BOOK: 'AIS',
+      VCH_NO: '0007',
+      VCH_DATE: iso('2026-05-12'),
+      VCH_TYPE: 'AI',
+      BOOK_NAME: 'APR ISU',
+      AC_CODE: 'P001',
+      IT_CODE: 'GR',
+      TAG_NO: 'AY1',
+      VCH_SRNO: 501,
+      ISU_REC: 'N',
+      ITM_PCS: 1,
+      ITM_GWT: 1,
+      ITM_NWT: 1,
+      ITM_MRP: 0,
+    });
+    expect(tagsOf(await run('apr', { toDate: '2026-05-31' }))).toContain('AY1');
     // The year it was opened in still lists it, as before.
     const previous = await run(
       'stock',

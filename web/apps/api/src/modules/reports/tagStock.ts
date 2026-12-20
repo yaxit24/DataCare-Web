@@ -389,6 +389,18 @@ export async function tagStockReport(
     };
     const itemJoin = (c: string) =>
       `LEFT JOIN "ITEM_MAST" b ON b."CO_CODE"=${c}."CO_CODE" AND b."IT_CODE"=${c}."IT_CODE"`;
+    // The tag row of a movement (Out, All) or an approval line (Apr). The desktop joins BAR_DETL on company, location,
+    // tag and VCH_SRNO, plus IT_CODE for All and Apr (NextDm RP_TAG.cs:4020 Out, :4228 All, :4166/:4177 Apr), inside a
+    // one-year database into which Balance TrFr has copied every tag still in stock (BtmSchm.cs:2301). The web keeps
+    // one BAR_DETL row in the year the tag was made (balanceTransferSelect.ts), so the movement reads the latest
+    // instance of its tag up to its own year: a tag carried from an earlier year is listed, and a copy imported from
+    // the desktop is read once.
+    const tagOf = (a: string, withItem: boolean) =>
+      `JOIN LATERAL (SELECT x.* FROM "BAR_DETL" x
+          WHERE x."CO_CODE"=${a}."CO_CODE" AND x."LC_CODE"=${a}."LC_CODE" AND x."TAG_NO"=${a}."TAG_NO"
+            AND x."VCH_SRNO"=${a}."VCH_SRNO"${withItem ? ` AND x."IT_CODE"=${a}."IT_CODE"` : ''}
+            AND x."CO_YEAR"<=${a}."CO_YEAR"
+          ORDER BY x."CO_YEAR" DESC, x.row_id LIMIT 1) c ON true`;
     const order = (a: string, byDesign: string, byTag: string) => (f.designHelp ? byDesign : byTag);
     const lcWhere = (c: string) => {
       if (lc) where.push(`${c}."LC_CODE"=${p.add(lc)}`);
@@ -454,9 +466,7 @@ export async function tagStockReport(
       }
       sql = `SELECT ${selectList(k)}
         FROM "MAIN_STOCK" a
-        JOIN "BAR_DETL" c ON a."CO_CODE"=c."CO_CODE" AND a."LC_CODE"=c."LC_CODE" AND a."TAG_NO"=c."TAG_NO"
-          AND a."VCH_SRNO"=c."VCH_SRNO" AND a."IT_CODE"=c."IT_CODE"
-          AND a."CO_YEAR"=c."CO_YEAR"
+        ${tagOf('a', tab === 'all')}
         ${itemJoin('a')}`;
       where.push(`a."CO_CODE"=${co}`);
       lcWhere('a');
@@ -524,9 +534,7 @@ export async function tagStockReport(
           : '';
       sql = `SELECT ${selectList(k)}${otherItems}
         FROM "APR_DETL" a
-        JOIN "BAR_DETL" c ON a."CO_CODE"=c."CO_CODE" AND a."LC_CODE"=c."LC_CODE" AND a."TAG_NO"=c."TAG_NO"
-          AND a."VCH_SRNO"=c."VCH_SRNO" AND a."IT_CODE"=c."IT_CODE"
-          AND a."CO_YEAR"=c."CO_YEAR"
+        ${tagOf('a', true)}
         ${itemJoin('a')}`;
       where.push(`a."CO_CODE"=${co}`);
       lcWhere('a');
