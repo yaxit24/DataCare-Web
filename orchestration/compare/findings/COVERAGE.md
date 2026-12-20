@@ -58,3 +58,5 @@ Rows = plan IDs filed on `main`.
 
 Status 3 Dec 00:30: **all 49 Lite menus compared**; every lane (C1-C8) ran on the Lite desktop, the last ones with Claude testers after the Kiro limit. Batches 1-13 filed. Known limits of this laptop: desktop Crystal printing fails (print layouts compared from the source), the desktop report files are older than the Jun 2026 source (Gst prints), the Data Import desktop screen is hidden for admin.
 re-check of screens and keys → C8 data parity replays → C6 company utilities (alone, last).
+
+Verification round 1 (20 Dec, web `main` 10ac2c35): every lab row re-tested against the Lite desktop: 78 PASS, 8 PARTIAL, 1 BLOCKED, 0 FAIL ([`WIN2-VERIFY-1.md`](WIN2-VERIFY-1.md)); new rows B232-B236, U247-U248.
