@@ -1473,6 +1473,28 @@ export const purchaseInvoice = {
           true,
         );
         await ctx.shot(page, 'linked-purchase-read-only');
+        // The Delete button is off, but a delete that reaches the writer is refused with the desktop's box
+        // (TR_PURC.cs:13852-13856); LinkBook is the sale book's BOOK_NAME.
+        const me = await (await page.request.get('/api/me')).json();
+        const headers = {
+          'x-session-context-id': me.context.sessionId,
+          'x-session-context-epoch': String(me.context.contextEpoch),
+        };
+        const view = await (
+          await page.request.get(`/api/purchases/${vchNo}?coBook=${BOOK}`, { headers })
+        ).json();
+        const refused = await page.request.delete(
+          `/api/purchases/${vchNo}?coBook=${BOOK}&expectedVersion=${encodeURIComponent(String(view.version))}`,
+          { headers },
+        );
+        assert.equal(refused.status(), 400, await refused.text());
+        const [{ BOOK_NAME: saleBookName }] = await ctx.rows(
+          `SELECT "BOOK_NAME" FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='SL' LIMIT 1`,
+        );
+        assert.equal(
+          (await refused.json()).message,
+          `You Cant Delete This Voucher Becouse Voucher Is Linkd With ${saleBookName} And Vch No = ${saleNo}  Please Delete Then First ....`,
+        );
         await banner.getByRole('button', { name: 'Open sale', exact: true }).click();
         await page
           .getByTestId('sales-loaded')
