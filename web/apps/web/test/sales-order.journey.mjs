@@ -247,7 +247,7 @@ export async function exerciseSalesOrder(page, { checkpoint } = {}) {
     await page.waitForFunction(
       () =>
         document.querySelector(
-          'form[aria-label="Sales Order editor"] table.grid tbody tr td:nth-child(17)',
+          'form[aria-label="Sales Order editor"] table.grid tbody tr td:nth-child(18)',
         )?.textContent === '187.37',
     );
     await save('PUT');
