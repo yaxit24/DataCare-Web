@@ -2017,3 +2017,7 @@ mobile` through a WhatsApp client, only when the mobile is longer than 5 charact
 - **Rate Unfixed only for UAE (WP-S5).** `chkRateUnFix` is invisible in the designer and shown only when `MCo_SName = "UAE"`
   (`TR_PURC_HM.cs:3703`, `:6941-6944`); the Purchase screen asks `GET /purchases/entry-helps` (`rateUnfixOffered`, from
   `CO_MAST.CO_SNAME`) and draws the box only then. A stored `RATE_UNFIX = 'Y'` still travels with the voucher.
+
+- **Wh Sales after Save (B244).** Like the desktop (`TR_WH_SALE.cs:13467-13482`), Save and Update clear the form and
+  Voucher No shows the book's next number. The desktop then runs `BtnPrint_Click` on the saved voucher; the web shows
+  `Saved voucher N` and does not open the Print Menu itself: Load the number to print or delete it.
