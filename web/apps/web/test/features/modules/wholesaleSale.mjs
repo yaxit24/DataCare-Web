@@ -990,6 +990,99 @@ const linkCases = [
     },
   ),
   C(
+    'links.approval-import-cells',
+    'T05',
+    'mutation',
+    'B146: after "All Approval Tag In This Voucher Import?" Yes the grid takes BagWt (TR_WH_SALE.cs:16757), Lbr% (:16836), KrTouch, KrWst%, KrFine (:16868-16876) from APR_DETL, and the save writes them (:13095, :13111, :13129-13131); BagWt and Lbr% are hidden by the template COL_MAST (MSG_CLEAR NextDm :8228-8245) yet keep the approval\'s values: the import ends on tAcCode.Focus() (main :17061, NextDm :16997) without walking the row, so MSG_EnterCell (:8423-8449) never blanks them',
+    async (ctx) => {
+      // The fixture company starts with no column setup (catalogue.mjs): write the installer's WH_ISU BagWt and Lbr%
+      // rows (fixtures/desktop-template/COL_MAST.json, company 01, YES_NO 'N') and remove them afterwards.
+      for (const name of ['BagWt', 'Lbr%'])
+        await ctx.owner.$executeRawUnsafe(
+          `INSERT INTO "COL_MAST"(tenant_id,"CO_CODE","BOOK_NAME","COL_NAME","COL_RPT","COL_NEW_NAME","YES_NO")
+           VALUES ($1::text,'01','WH_ISU',$2::text,'N',$2::text,'N')`,
+          ctx.tenantId,
+          name,
+        );
+      try {
+        const t = await seedTag(ctx, {});
+        const aprNo = String(72000 + seq).padStart(5, '0');
+        await ctx.owner.$executeRawUnsafe(
+          `UPDATE "BAR_DETL" SET "APR_ISU"='Y' WHERE tenant_id=$1::text AND "TAG_NO"=$2::text`,
+          ctx.tenantId,
+          t.tag,
+        );
+        await ctx.owner.$executeRawUnsafe(
+          `INSERT INTO "APR_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","OLD_SRNO",
+             "VCH_DATE","AC_CODE","IT_CODE","TAG_NO","VCH_SRNO","ITM_PCS","ITM_GWT","ITM_NWT","ITM_TOUCH","ITM_FINE",
+             "TBL_CODE","ISU_REC","IT_TYPE","BAG_WT","LBR_PRC","KR_TOUCH","KR_WEST_PRC","KR_FINE")
+           VALUES ($1::text,'01','01',$2::text,'TUR',$3::text,1,1,$4::date,$5::text,$6::text,$7::text,$8::numeric,
+                   1,10,10,91.6,9.16,'001','N','G',0.125,12.345,92.345,1.235,9.457)`,
+          ctx.tenantId,
+          YEAR,
+          aprNo,
+          OPEN_DAY,
+          PARTIES.local.code,
+          ITEMS.gold.code,
+          t.tag,
+          t.srno,
+        );
+        const { page } = await open(ctx);
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await page.getByLabel('Date', { exact: true }).fill(DAY);
+        page.removeAllListeners('dialog');
+        page.on('dialog', (dialog) => void dialog.accept());
+        await page.getByRole('button', { name: 'A', exact: true }).click();
+        await helpPick(page, 'Approval Help', aprNo);
+        await value(page, 'TagNo Issue line 1', t.tag);
+        await page.getByLabel('1gm Rate', { exact: true }).fill('6500');
+        await page.getByLabel('Ac Fine Cr', { exact: true }).fill('9.16');
+        await page.getByLabel('Received Cash Amt', { exact: true }).fill('59540');
+        const response = await save(page);
+        assert.equal(response.status(), 201, await response.text());
+        const sent = response.request().postDataJSON().lines[0];
+        // Format "0.00" / "0.000" rounds half away from zero; the hidden BagWt and Lbr% are sent as imported.
+        assert.deepEqual(
+          [sent.bagWt, sent.lbrPrc, sent.krTouch, sent.krWestPct, sent.krFine],
+          [0.125, 12.35, 92.35, 1.24, 9.457],
+        );
+        const vchNo = await voucherOf(response);
+        const line = (
+          await ctx.rows(
+            `SELECT "BAG_WT"::float8 AS bag,"LBR_PRC"::float8 AS lbr,"KR_TOUCH"::float8 AS kt,
+                    "KR_WEST_PRC"::float8 AS kw,"KR_FINE"::float8 AS kf FROM "RATE_CUT_ISU"
+              WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+            vchNo,
+          )
+        )[0];
+        const stock = await ctx.rows(
+          `SELECT "SR_NO"::int AS sr,"KR_TOUCH"::float8 AS kt,"KR_WEST"::float8 AS kw,"KR_FINE"::float8 AS kf
+             FROM "MAIN_STOCK" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2 ORDER BY "SR_NO"`,
+          vchNo,
+        );
+        const expected = {
+          line: { bag: 0.125, lbr: 12.35, kt: 92.35, kw: 1.24, kf: 9.457 },
+          stock: [
+            { sr: 1, kt: 92.35, kw: 1.24, kf: 9.457 },
+            { sr: 7, kt: 92.35, kw: 1.24, kf: 9.457 },
+          ],
+        };
+        assert.deepEqual({ line, stock }, expected);
+        return {
+          observation: `approval ${aprNo} imported at 1366x768 into voucher ${vchNo} with KrTouch, KrWst% and KrFine; hidden BagWt and Lbr% kept 0.125 / 12.35`,
+          expected,
+          database: { line, stock },
+          downstream: { legs: await legs(ctx, vchNo) },
+        };
+      } finally {
+        await ctx.owner.$executeRawUnsafe(
+          `DELETE FROM "COL_MAST" WHERE tenant_id=$1::text AND "CO_CODE"='01' AND "BOOK_NAME"='WH_ISU'`,
+          ctx.tenantId,
+        );
+      }
+    },
+  ),
+  C(
     'links.quotation-import-children',
     'T05',
     'mutation',
