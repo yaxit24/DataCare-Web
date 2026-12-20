@@ -791,6 +791,8 @@ export interface RateCutRojmelLegs {
   kasarFineCr: number;
   purchaseChequeAmount: number;
   purchaseKasarAmount: number;
+  /** The party's account-master name (`E.AC_NAME`), named on the kasar-fine rows 07/08. */
+  masterName?: string;
 }
 
 /**
@@ -836,6 +838,14 @@ export interface RateCutRojmelLegs {
  */
 export function buildRateCutRojmel(ctx: RojmelContext, legs: RateCutRojmelLegs): RojmelRow[] {
   const rows: RojmelRow[] = [];
+  // B242: AC_NAME as Wh_Sales_Rojmel writes the gold rows these keys are (Ac_Rojmel.cs:223-229, :235-237, :247, :265,
+  // :273): `B.BOOK_SNAME + ' - ' + A.AC_NAME` (the voucher's stored party name) on 01-04 and 13, 'KSR - ' + the master
+  // name (E.AC_NAME) on the kasar-fine rows 07/08, 'KSR - ' + A.AC_NAME on 26 and '' on the cheque row 22.
+  const prefixed = `${ctx.vchType} - ${ctx.partyName}`;
+  const named = (c: RojmelContext, ledrKey: string): RojmelRow => ({
+    ...blank(c, ledrKey),
+    AC_NAME: prefixed,
+  });
   const key = (t: RojmelRateCutRowType): string =>
     // No rate-cut type carries a line number: all 66 real keys are 23 characters, unlike the sale's item
     // rows at 33. Passing one would produce a key that matches nothing.
@@ -846,7 +856,7 @@ export function buildRateCutRojmel(ctx: RojmelContext, legs: RateCutRojmelLegs):
   // `(A.DR_FINE <> 0 OR A.PR_BILL_OS > 0)` guard.
   if (legs.drFine || legs.purchaseBillOs > 0) {
     rows.push({
-      ...blank(ctx, key(ROJMEL_RATECUT_ROW_TYPE.PURCHASE_FINE)),
+      ...named(ctx, key(ROJMEL_RATECUT_ROW_TYPE.PURCHASE_FINE)),
       AC_CODE: ctx.partyCode,
       LD_CODE: legs.purchaseAc,
       // Credit only when the bill is outstanding in the shop's favour; 9 of 19 real rows carry one.
@@ -859,7 +869,7 @@ export function buildRateCutRojmel(ctx: RojmelContext, legs: RateCutRojmelLegs):
   }
   if (legs.purchaseAmount) {
     rows.push({
-      ...blank(ctx, key(ROJMEL_RATECUT_ROW_TYPE.PURCHASE_AMOUNT)),
+      ...named(ctx, key(ROJMEL_RATECUT_ROW_TYPE.PURCHASE_AMOUNT)),
       AC_CODE: legs.purchaseAc, // the slot account, NOT the party — the flip described above
       LD_CODE: ctx.partyCode,
       DR_AMT: legs.purchaseAmount,
@@ -868,7 +878,7 @@ export function buildRateCutRojmel(ctx: RojmelContext, legs: RateCutRojmelLegs):
   if (legs.purchaseBillOs < 0) {
     // Overpaid purchase. Carries the fine a second time; see the note above before changing this.
     rows.push({
-      ...blank(ctx, key(ROJMEL_RATECUT_ROW_TYPE.PURCHASE_OVERPAID)),
+      ...named(ctx, key(ROJMEL_RATECUT_ROW_TYPE.PURCHASE_OVERPAID)),
       AC_CODE: ctx.partyCode,
       LD_CODE: legs.purchaseAc,
       DR_AMT: Math.abs(legs.purchaseBillOs),
@@ -882,7 +892,7 @@ export function buildRateCutRojmel(ctx: RojmelContext, legs: RateCutRojmelLegs):
   // ---- sale side (the shop sells fine metal) ---------------------------------------------------
   if (legs.crFine || legs.saleBillOs > 0) {
     rows.push({
-      ...blank(ctx, key(ROJMEL_RATECUT_ROW_TYPE.SALE_FINE)),
+      ...named(ctx, key(ROJMEL_RATECUT_ROW_TYPE.SALE_FINE)),
       AC_CODE: ctx.partyCode,
       LD_CODE: legs.saleAc,
       DR_AMT: legs.saleBillOs > 0 ? legs.saleBillOs : 0,
@@ -894,7 +904,7 @@ export function buildRateCutRojmel(ctx: RojmelContext, legs: RateCutRojmelLegs):
   }
   if (legs.saleAmount) {
     rows.push({
-      ...blank(ctx, key(ROJMEL_RATECUT_ROW_TYPE.SALE_AMOUNT)),
+      ...named(ctx, key(ROJMEL_RATECUT_ROW_TYPE.SALE_AMOUNT)),
       AC_CODE: legs.saleAc,
       LD_CODE: ctx.partyCode,
       CR_AMT: legs.saleAmount,
@@ -904,9 +914,10 @@ export function buildRateCutRojmel(ctx: RojmelContext, legs: RateCutRojmelLegs):
   // ---- kasar on the fine itself (slot 12) — the only money-free rows ---------------------------
   if (legs.kasarFineDr) {
     rows.push({
-      ...blank(ctx, key(ROJMEL_RATECUT_ROW_TYPE.KASAR_FINE_OUT)),
+      ...named(ctx, key(ROJMEL_RATECUT_ROW_TYPE.KASAR_FINE_OUT)),
       AC_CODE: ctx.partyCode,
       LD_CODE: legs.kasarFineAc,
+      AC_NAME: `KSR - ${legs.masterName ?? ctx.partyName}`,
       IT_TYPE: legs.metal,
       SIGN: '-',
       ITM_FINE: legs.kasarFineDr,
@@ -915,9 +926,10 @@ export function buildRateCutRojmel(ctx: RojmelContext, legs: RateCutRojmelLegs):
   }
   if (legs.kasarFineCr) {
     rows.push({
-      ...blank(ctx, key(ROJMEL_RATECUT_ROW_TYPE.KASAR_FINE_IN)),
+      ...named(ctx, key(ROJMEL_RATECUT_ROW_TYPE.KASAR_FINE_IN)),
       AC_CODE: ctx.partyCode,
       LD_CODE: legs.kasarFineAc,
+      AC_NAME: `KSR - ${legs.masterName ?? ctx.partyName}`,
       IT_TYPE: legs.metal,
       SIGN: '+',
       ITM_FINE: legs.kasarFineCr,
@@ -927,16 +939,18 @@ export function buildRateCutRojmel(ctx: RojmelContext, legs: RateCutRojmelLegs):
   // ---- settlement on the purchase side ---------------------------------------------------------
   if (legs.purchaseChequeAmount) {
     rows.push({
-      ...blank(ctx, key(ROJMEL_RATECUT_ROW_TYPE.PURCHASE_CHEQUE)),
+      ...named(ctx, key(ROJMEL_RATECUT_ROW_TYPE.PURCHASE_CHEQUE)),
       AC_CODE: legs.bankAc,
+      AC_NAME: '',
       LD_CODE: ctx.partyCode,
       CR_AMT: legs.purchaseChequeAmount,
     });
   }
   if (legs.purchaseKasarAmount) {
     rows.push({
-      ...blank(ctx, key(ROJMEL_RATECUT_ROW_TYPE.PURCHASE_KASAR)),
+      ...named(ctx, key(ROJMEL_RATECUT_ROW_TYPE.PURCHASE_KASAR)),
       AC_CODE: legs.purchaseKasarAc,
+      AC_NAME: `KSR - ${ctx.partyName}`,
       LD_CODE: ctx.partyCode,
       CR_AMT: legs.purchaseKasarAmount,
     });

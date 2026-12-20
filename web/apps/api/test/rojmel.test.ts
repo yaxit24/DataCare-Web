@@ -654,6 +654,37 @@ describe('rate cut / wholesale (book 064) — 9 live types of 40', () => {
     }
   });
 
+  it('B242: AC_NAME is BOOK_SNAME - stored name, KSR - master / stored name, blank on the cheque (Ac_Rojmel.cs:223-273)', () => {
+    const rows = buildRateCutRojmel(
+      { ...rcCtx, vchType: 'RCUT', partyName: 'SHOP NAME ON BILL' },
+      legs({
+        drFine: 2.05,
+        purchaseBillOs: -850,
+        purchaseAmount: 15535,
+        crFine: 1.169,
+        saleBillOs: 8000,
+        saleAmount: 8000,
+        kasarFineDr: 0.11,
+        kasarFineCr: 0.031,
+        purchaseChequeAmount: 15535,
+        purchaseKasarAmount: 15,
+        masterName: 'MASTER NAME',
+      }),
+    );
+    const names = Object.fromEntries(rows.map((r) => [typeOf(r), r.AC_NAME]));
+    expect(names).toEqual({
+      '01': 'RCUT - SHOP NAME ON BILL',
+      '02': 'RCUT - SHOP NAME ON BILL',
+      '13': 'RCUT - SHOP NAME ON BILL',
+      '03': 'RCUT - SHOP NAME ON BILL',
+      '04': 'RCUT - SHOP NAME ON BILL',
+      '07': 'KSR - MASTER NAME',
+      '08': 'KSR - MASTER NAME',
+      '22': '',
+      '26': 'KSR - SHOP NAME ON BILL',
+    });
+  });
+
   it('the metal letter comes from the caller, and no silver family exists to fire', () => {
     // All 40 real RATE_CUT_DATA rows are IT_TYPE 'G' — this shop never rate-cut silver — so the silver
     // row families (types 09-12, 15-20, 33-36) are deliberately not implemented. Passing 'S' produces
