@@ -1,7 +1,7 @@
 'use client';
 
 import type { Dispatch, SetStateAction } from 'react';
-import { dotNetRoundDouble } from '@datacare/core';
+import { dotNetRoundDouble, round } from '@datacare/core';
 import { get } from '../lib/api';
 import { useGridKeyboard } from './GridKeyboard';
 import { ItemPicker, LookupPicker } from './LookupPicker';
@@ -83,7 +83,7 @@ export function blankTagRow(
 /** NetWt = GrWt - LsWt (TR_PURC.cs:9706, :9722) unless typed. */
 export function tagNet(row: PurchaseTagRow): number {
   if (row.netWt !== '') return n(row.netWt);
-  return Math.round((n(row.grossWt) - n(row.lessWt)) * 1000) / 1000;
+  return round(n(row.grossWt) - n(row.lessWt), 3);
 }
 
 /** LbrAmt (TR_PURC.cs:9960-10020): Math.Round(basis x LbrRate, 0); the typed amount when LbrRate is 0. */
@@ -115,8 +115,7 @@ export function tagRowsFromView(lines: any[], defaultLType: string): PurchaseTag
       lessWt: str(t.lessWt),
       // A stored net equal to GrWt - LsWt is the computed one; any other was typed.
       netWt:
-        Math.round((Number(t.grossWt ?? 0) - Number(t.lessWt ?? 0)) * 1000) / 1000 ===
-        Number(t.netWt ?? 0)
+        round(Number(t.grossWt ?? 0) - Number(t.lessWt ?? 0), 3) === Number(t.netWt ?? 0)
           ? ''
           : str(t.netWt),
       lbrCode: s(t.lbrCode),

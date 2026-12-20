@@ -19,7 +19,7 @@
  * pieces, N net (+ ghat), K (net + ghat) / 1000, else gross (:9960-10020), and the typed LbrAmt when LbrRate is 0;
  * PrCost is the typed cost because KrLAmt + KrOthAmt + ItAmt is 0 (:10030-10040).
  */
-import { dotNetRoundDouble, purchaseDefaultLabourType } from '@datacare/core';
+import { dotNetRoundDouble, purchaseDefaultLabourType, round } from '@datacare/core';
 import { nextTagNoTx, type VoucherScope } from '../vouchers/numbering.js';
 import { numberBlankTagsTx } from './purchaseTagNumber.js';
 import { PurchaseValidationError } from './purchaseValidation.js';
@@ -29,8 +29,8 @@ const num = (value: unknown): number => {
   const n = value == null || value === '' ? 0 : Number(value);
   return Number.isFinite(n) ? n : 0;
 };
-const round2 = (n: number): number => Math.round((n + Number.EPSILON) * 100) / 100;
-const round3 = (n: number): number => Math.round((n + Number.EPSILON) * 1000) / 1000;
+const round2 = (n: number): number => round(n, 2);
+const round3 = (n: number): number => round(n, 3);
 
 /** One row of the tag grid (TR_PURC `MSG[i, c]`, the BAR_DETL column it saves to at TR_PURC.cs:13348-13390). */
 export interface PurchaseTagRowInput {
