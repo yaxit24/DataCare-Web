@@ -224,7 +224,15 @@ export const tagOpening = {
         await openScreen(page);
         assert.equal(await page.getByLabel('Stock Item Code', { exact: true }).count(), 0);
         assert.equal(await deleteButton(page).count(), 0);
-        assert.equal(await page.getByLabel('Voucher No', { exact: true }).inputValue(), '');
+        // B38: Voucher No holds the opening book's next number (CLEAR_DATA, TR_TAG_OPBL.cs).
+        const [{ n }] = await ctx.rows(
+          `SELECT coalesce(max("VCH_NO"::int),0)+1 n FROM "BAR_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${OPEN_BOOK}'`,
+        );
+        const want = String(n).padStart(5, '0');
+        const box = page.getByLabel('Voucher No', { exact: true });
+        for (let i = 0; i < 60 && (await box.inputValue()) !== want; i++)
+          await page.waitForTimeout(100);
+        assert.equal(await box.inputValue(), want);
         await page.getByLabel('Print file Name', { exact: true }).waitFor();
         await page.getByLabel('Lable Skip', { exact: true }).waitFor();
         await page.getByRole('button', { name: 'Set', exact: true }).waitFor();

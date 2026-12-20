@@ -3,6 +3,7 @@ import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import { rollbackMatrix } from '../faults.mjs';
 import { purchaseInvoiceSetup } from './purchaseInvoice.mjs';
+import { fillVoucherNo } from './voucherBox.mjs';
 
 /**
  * Feature: Purchase → Purchase Return (desktop TR_KR_ISU in PURC RETURN mode, MDI_FORM.cs:7893-7917).
@@ -230,7 +231,7 @@ async function withGoldHsn(ctx, fn) {
 }
 
 async function loadReturn(page, vchNo) {
-  await page.getByLabel('Voucher No', { exact: true }).fill(vchNo);
+  await fillVoucherNo(page, vchNo);
   await page.getByRole('button', { name: 'Load', exact: true }).first().click();
   await page.getByTestId('purchase-return-loaded').getByText(`Loaded #${vchNo}`).waitFor();
 }
@@ -825,7 +826,12 @@ export const purchaseReturn = {
           .waitFor();
         await page.waitForLoadState('networkidle');
         // B122, TR_KR_ISU.cs:5308-5309: the save clears the form (and prints); reopen the voucher to edit it.
-        assert.equal(await page.getByLabel('Voucher No', { exact: true }).inputValue(), '');
+        // B38: the cleared form's Voucher No holds the book's next number (CLEAR_DATA).
+        const nextNo = String(Number(vchNo) + 1).padStart(5, '0');
+        const box = page.getByLabel('Voucher No', { exact: true });
+        for (let i = 0; i < 50 && (await box.inputValue()) !== nextNo; i++)
+          await page.waitForTimeout(100);
+        assert.equal(await box.inputValue(), nextNo);
         await page.getByTestId('purchase-return-saved-print').waitFor();
         await loadReturn(page, vchNo);
         await page.waitForLoadState('networkidle');

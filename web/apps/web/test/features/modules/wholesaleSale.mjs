@@ -6,6 +6,7 @@ import { pick, value } from '../fixtures/pickers.mjs';
 import { partyCases } from './wholesaleSaleParty.mjs';
 import { headerCases } from './wholesaleSaleHeader.mjs';
 import { zoomCases } from './wholesaleSaleZoom.mjs';
+import { fillVoucherNo } from './voucherBox.mjs';
 
 /**
  * Feature: Transaction → Wh Sales (desktop TR_WH_SALE on a WH SALES book, web /txn/wholesale-sale).
@@ -1922,7 +1923,20 @@ export const wholesaleSale = {
         });
         assert.equal(created.status(), 201, await created.text());
         const no = String((await created.json()).vchNo).padStart(5, '0');
-        await page.getByLabel('Voucher No', { exact: true }).fill(no);
+        // B38: the screen read the book's next number (this voucher's) before the API created it, and Load on the
+        // next number is a new entry; reopen the screen so it reads the book again, then load the saved voucher.
+        await page.goto('/txn/rate-cut');
+        await page.getByRole('heading', { name: 'Rate Cut', exact: true }).waitFor();
+        const nextNo = String(Number(no) + 1).padStart(5, '0');
+        const numberBox = page.getByLabel('Voucher No', { exact: true });
+        for (let i = 0; i < 100 && (await numberBox.inputValue()) !== nextNo; i++)
+          await page.waitForTimeout(100);
+        assert.equal(
+          await numberBox.inputValue(),
+          nextNo,
+          'the reopened screen shows the next number',
+        );
+        await fillVoucherNo(page, no);
         await page.getByRole('button', { name: 'Load', exact: true }).click();
         const select = page.getByRole('combobox', { name: 'Print file', exact: true });
         for (let i = 0; i < 50 && (await select.inputValue()) !== 'RateCutItmBill'; i++)
@@ -2118,14 +2132,16 @@ export const wholesaleSale = {
         await page.keyboard.press('ArrowUp');
         await expectLoaded(second, 'Up');
         await page.keyboard.press('ArrowUp');
-        for (let i = 0; i < 50 && (await box.inputValue()) !== ''; i++)
+        // B38: a new voucher's box holds the book's next number (CLEAR_DATA); the number arrives a moment later.
+        const nextNo = String(Number(second) + 1).padStart(5, '0');
+        for (let i = 0; i < 50 && (await box.inputValue()) !== nextNo; i++)
           await page.waitForTimeout(100);
-        assert.equal(await box.inputValue(), '', 'a blank new voucher');
+        assert.equal(await box.inputValue(), nextNo, 'a new voucher showing the next number');
         seen.push('Up: new voucher');
         await page.keyboard.press('ArrowUp');
         await note.filter({ hasText: 'Last Record...' }).waitFor();
         seen.push('Up: Last Record...');
-        await box.fill(first);
+        await fillVoucherNo(page, first);
         await page.keyboard.press('Enter');
         await expectLoaded(first, 'Enter');
         await page.waitForFunction(() => document.activeElement?.getAttribute('type') === 'date');
