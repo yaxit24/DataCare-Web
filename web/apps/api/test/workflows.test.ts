@@ -3,7 +3,10 @@ import { billTotals, gstSplit, metalAmount, labourCharge, lineNet } from '@datac
 import { buildSaleLedger } from '../src/modules/sales/sales.js';
 import { buildSaleReturnLedger } from '../src/modules/sales/saleReturnPosting.js';
 import { buildPurchaseLedger } from '../src/modules/purchase/purchase.js';
-import { buildPurchaseReturnLedger } from '../src/modules/purchase/purchaseReturn.js';
+import {
+  buildPurchaseReturnLedger,
+  purchaseReturnLedgerResidue,
+} from '../src/modules/purchase/purchaseReturnPosting.js';
 import {
   assertBalanced,
   assertVoucherBalanced,
@@ -156,16 +159,53 @@ describe('double-entry workflow — sale, purchase, and reversals', () => {
       // No typed round-off (decision 1B): the bill rounding stays unposted, as on the return.
       totals: { ...totals, roundOff: 0 },
     });
+    // Purc_Rtn_Ledr (Ac_Ledr.cs:485, :518, :532): party Dr TOT_AMT, the line Cr its NET_AMT, tax Cr TAX_AMT (B42).
     const pret = buildPurchaseReturnLedger({
-      key: KEY,
-      acCode: 'SUPP',
-      purchaseAc: 'PURCH',
-      taxAc: 'GSTIN',
-      roundAc: 'ROF',
-      totals,
+      key: { ...KEY, VCH_NO: '00001' },
+      vchType: 'PRTN',
+      bookName: 'PURC RETURN',
+      itmType: 'A',
+      header: {
+        AC_CODE: 'SUPP',
+        TOT_AMT: totals.total,
+        NET_AMT: totals.net,
+        TAX_AMT: totals.tax,
+        VCH_DATE: '2024-04-10',
+        VCH_TIME: '2024-04-10 10:00:00',
+      },
+      lines: [
+        {
+          srNo: 1,
+          purcAc: 'PURCH',
+          itemName: 'Gold',
+          row: { AC_CODE: 'SUPP', NET_AMT: totals.taxable },
+        },
+      ],
+      partyMasterName: '',
+      purchaseWithLabour: true,
+      tradeFine: false,
+      accounts: {
+        slot1: 'CTRL',
+        slot2: null,
+        slot3: null,
+        slot4: null,
+        slot5: null,
+        tax: 'GSTIN',
+        tcs: null,
+      },
     });
     expect(() => assertVoucherBalanced(pur, returnRoundingResidue(-totals.roundOff))).not.toThrow();
-    expect(() => assertVoucherBalanced(pret, returnRoundingResidue(totals.roundOff))).not.toThrow();
+    expect(() =>
+      assertVoucherBalanced(
+        pret,
+        purchaseReturnLedgerResidue({
+          total: totals.total,
+          tax: totals.tax,
+          itemCredit: totals.taxable,
+          discount: 0,
+        }),
+      ),
+    ).not.toThrow();
     const net: Record<string, number> = {};
     for (const l of [...pur, ...pret])
       net[String(l.AC_CODE)] =

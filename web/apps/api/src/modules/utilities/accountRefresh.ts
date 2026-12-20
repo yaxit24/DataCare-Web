@@ -154,8 +154,8 @@ export interface AccountRefreshFamily {
  *   contra account, debit and credit on every leg) and their day book and GST register match; they differ only in
  *   the older desktop build's leg numbering, and owner decision D10 says a repair writes the current source's keys.
  *
- * Purchase Return and Sales Return check only: their writers number ledger legs positionally, not as
- * Purc_Rtn_Ledr / SaleReturn_Ledr do, and no real-year replay has checked them (plan B42, B43).
+ * Purchase Return and Sales Return check only: their writers now post Purc_Rtn_Ledr / SaleReturn_Ledr's layout
+ * (plan B42, B43), but no real-year replay has checked them (D11).
  */
 export const ACCOUNT_REFRESH_VERIFIED: ReadonlySet<string> = new Set([
   'contra',
@@ -939,9 +939,9 @@ registerAccountRefreshFamily({
   headerTable: 'PR_DATA',
   // Only these sources derive postings. No stock, tag or DM_DATA row is read or locked.
   versionTables: ['PR_DATA', 'PR_DETL', 'AC_DATA', 'ROJ_MEL_DATA', 'TAX_DATA'],
-  // Checks against the web return writer's own posting, not yet the desktop builders' layout (plan B42, G45).
+  // The writer and this check share the ports of the desktop builders (purchaseReturnPosting.ts, plan B42).
   desktopSource:
-    'the web return writer; not yet the layout of Purc_Rtn_Ledr Ac_Ledr.cs:481-564, Purc_Rtn_Rojmel Ac_Rojmel.cs:763-796, Purc_Rtn_GST Ac_Tax.cs:229-250 (B42)',
+    'Ac_Ledr.cs:481-564 Purc_Rtn_Ledr; Ac_Rojmel.cs:763-796 Purc_Rtn_Rojmel; Ac_Tax.cs:229-250 Purc_Rtn_GST',
   derive: derivePurchaseReturnPostingsTx,
   clearingByLeg: true,
   // Framework locks PR_DATA FOR UPDATE, the row the return's edit and delete lock before rewriting it.

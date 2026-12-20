@@ -4,14 +4,7 @@ import { voucherDate } from '../shared/businessClock.js';
 import { formatVoucherNo, nextVoucherNoTx, type VoucherScope } from '../vouchers/numbering.js';
 import { nextHiddenVoucherNoTx, voucherTimestamp } from '../vouchers/lifecycle.js';
 import { issueTagTx } from '../stock/stock.js';
-import {
-  postVoucherTx,
-  assertVoucherBalanced,
-  insertRowTx,
-  returnRoundingResidue,
-  type LedgerLine,
-} from '../posting/posting.js';
-import { receiptLegs } from '../finance/tender.js';
+import { postVoucherTx, insertRowTx } from '../posting/posting.js';
 import {
   billTotals,
   purchaseReturnAmountBasis,
@@ -20,7 +13,6 @@ import {
   type BillTotals,
 } from '@datacare/core';
 import {
-  buildExpenseLegs,
   computeLine,
   lineFine,
   type PurchaseLineInput,
@@ -28,8 +20,8 @@ import {
 } from './purchase.js';
 import { resolveTaxPolicyTx } from '../shared/taxPolicy.js';
 import { gstTaxRows } from '../shared/taxDataRows.js';
-import { buildPurchaseReturnRojmel, rojmelMetalFor } from '../shared/rojmel.js';
 import {
+  BookPolicyValidationError,
   resolveBookAccountTx,
   resolveBookPolicyTx,
   type BookPolicy,
@@ -43,6 +35,14 @@ import {
   bookWritesGstRegisterTx,
   PURC_RTN_GST_MAIN_BOOKS,
 } from './purchaseBookRules.js';
+import {
+  buildPurchaseReturnDayBook,
+  buildPurchaseReturnLedger,
+  purchaseReturnLedgerResidue,
+  type PurchaseReturnPostingFacts,
+} from './purchaseReturnPosting.js';
+import { purchaseBookItemTypeTx } from './purchaseTcs.js';
+import { readWholesaleSettingsTx } from '../sales/rateCutMasters.js';
 
 export interface PurchaseReturnInput {
   scope: VoucherScope;
@@ -58,6 +58,7 @@ export interface PurchaseReturnInput {
   taxRatePct: number;
   taxCode?: string;
   interState: boolean;
+  /** Not read: Purc_Rtn_Ledr posts each line's GROUP_MAST.PURC_AC or the book's slot 1 (Ac_Ledr.cs:518-528, B42). */
   purchaseAc?: string;
   taxAc?: string;
   roundAc?: string;
@@ -68,6 +69,8 @@ export interface PurchaseReturnInput {
   kasar?: number;
   cashAc?: string;
   bankAc?: string;
+  /** PR_DATA.CARD_AC (TR_KR_ISU.cs:5082, MSG2_TOTAL row 6); the bank account stands in when blank. */
+  cardAc?: string;
   kasarAc?: string;
   /**
    * The operator saving the voucher.
@@ -107,59 +110,6 @@ function keyOf(s: VoucherScope, vchNo: number): VoucherKey {
   };
 }
 
-/**
- * No round-off leg is posted for the bill total's rounding (owner decision 1B, 2026-11-27; returnRoundingResidue).
- * TR_KR_ISU stores the typed row 3 in ROF_AMT (:5014) and Purc_Rtn_Ledr posts it as leg 24 (Ac_Ledr.cs:481-564), but
- * its TOT_AMT leaves that row out (:6457), so a typed one would unbalance the voucher by its whole amount; the web
- * screen has no such cell and stores 0.
- */
-export function buildPurchaseReturnLedger(p: {
-  key: VoucherKey;
-  acCode: string;
-  purchaseAc: string;
-  taxAc: string;
-  roundAc: string;
-  controlAc?: string;
-  vchType?: string;
-  totals: Pick<BillTotals, 'total' | 'taxable' | 'tax'> & Partial<Pick<BillTotals, 'roundOff'>>;
-  expenseLegs?: { ac: string; amount: number }[];
-}): LedgerLine[] {
-  const base = { ...p.key, VCH_TYPE: p.vchType ?? 'PRTN' };
-  const lines: LedgerLine[] = [];
-  if (p.totals.total !== 0)
-    lines.push({
-      ...base,
-      AC_CODE: p.acCode,
-      LD_CODE: p.controlAc ?? p.purchaseAc,
-      DR_AMT: p.totals.total,
-      CR_AMT: 0,
-      SIGN: 'D',
-    });
-  const expense = p.expenseLegs?.length
-    ? p.expenseLegs
-    : [{ ac: p.purchaseAc, amount: p.totals.taxable }];
-  for (const leg of expense)
-    if (leg.amount !== 0)
-      lines.push({
-        ...base,
-        AC_CODE: leg.ac,
-        LD_CODE: p.acCode,
-        DR_AMT: 0,
-        CR_AMT: leg.amount,
-        SIGN: 'C',
-      });
-  if (p.totals.tax !== 0)
-    lines.push({
-      ...base,
-      AC_CODE: p.taxAc,
-      LD_CODE: p.acCode,
-      DR_AMT: 0,
-      CR_AMT: p.totals.tax,
-      SIGN: 'C',
-    });
-  return lines;
-}
-
 /** The supplier's AC_MAST.AC_MOBILE, as the party pick fills tMobile (TR_KR_ISU.cs:5089). */
 async function supplierMobileTx(tx: any, scope: VoucherScope, acCode: string): Promise<string> {
   const rows: Array<{ m: unknown }> = await tx.$queryRawUnsafe(
@@ -171,6 +121,19 @@ async function supplierMobileTx(tx: any, scope: VoucherScope, acCode: string): P
     scope.lcCode,
   );
   return text(rows[0]?.m).slice(0, 21);
+}
+
+/** The supplier's AC_MAST.AC_NAME: the day book's unpriced-fine row joins it (E.AC_NAME, Ac_Rojmel.cs:793). */
+async function supplierNameTx(tx: any, scope: VoucherScope, acCode: string): Promise<string> {
+  const rows: Array<{ n: unknown }> = await tx.$queryRawUnsafe(
+    `SELECT "AC_NAME" n FROM "AC_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "AC_CODE"=$3
+      ORDER BY ("LC_CODE"::text=$4) DESC, row_id LIMIT 1`,
+    scope.tenantId,
+    scope.coCode,
+    acCode,
+    scope.lcCode,
+  );
+  return text(rows[0]?.n);
 }
 
 export interface PurchaseReturnResult {
@@ -441,41 +404,59 @@ export async function writePurchaseReturnTx(
     throw new PurchaseValidationError(
       `item/group posting configuration missing: ${missing.join(', ')}`,
     );
-  // P0-04: the control account is the book's BOOK_DETL slot 1 (desktop LD_CODE = B.AC_CODE). It also
-  // stands in for a per-item expense account when the item's group has no PURC_AC, and as the caller's
-  // explicit override — never a literal 'PURCHASE'.
+  // P0-04: the control account is the book's BOOK_DETL slot 1 (desktop LD_CODE = B.AC_CODE of leg 01).
   const controlAc = await resolveBookAccountTx(tx, input.scope, bookPolicy, 1);
-  const purchaseAc = input.purchaseAc ?? controlAc;
-  const expenseLegs = buildExpenseLegs(
-    computed.map((line) => ({
-      net: line.calc.net,
-      ac: purcAcByItem[String(line.in.itCode).trim()] ?? purchaseAc,
-    })),
-    totals.taxable,
-    lineNetTotal,
-  );
-
-  let cashAc = controlAc;
+  const slotOrNull = async (n: number): Promise<string | null> => {
+    try {
+      return await resolveBookAccountTx(tx, input.scope, bookPolicy, n);
+    } catch (error) {
+      if (error instanceof BookPolicyValidationError && /is missing$/.test(error.message))
+        return null;
+      throw error;
+    }
+  };
+  // Purc_Rtn_Ledr posts cash to slot 2 (legs 20/21) and kasar to slot 3 (22/23); a leg that needs a slot requires
+  // it (fail closed), and the caller may not name another account.
+  let cashAc: string | null = null;
   if (round2(num(input.cashAmt)) !== 0) {
-    const configured = await resolveBookAccountTx(tx, input.scope, bookPolicy, 2);
-    if (input.cashAc && input.cashAc.trim() !== configured)
+    cashAc = await resolveBookAccountTx(tx, input.scope, bookPolicy, 2);
+    if (input.cashAc && input.cashAc.trim() !== cashAc)
       throw new PurchaseValidationError('cash account does not match BOOK_DETL configuration');
-    cashAc = configured;
   }
-  let roundAc = controlAc;
-  let kasarAc = controlAc;
+  let kasarAc: string | null = null;
   if (round2(num(input.kasar)) !== 0) {
-    const configured = await resolveBookAccountTx(tx, input.scope, bookPolicy, 3);
+    kasarAc = await resolveBookAccountTx(tx, input.scope, bookPolicy, 3);
     if (
-      (input.roundAc && input.roundAc.trim() !== configured) ||
-      (input.kasarAc && input.kasarAc.trim() !== configured)
+      (input.roundAc && input.roundAc.trim() !== kasarAc) ||
+      (input.kasarAc && input.kasarAc.trim() !== kasarAc)
     )
       throw new PurchaseValidationError(
         'round/kasar account does not match BOOK_DETL configuration',
       );
-    roundAc = configured;
-    kasarAc = configured;
-  }
+  } else kasarAc = await slotOrNull(3); // the day book's kasar row needs none; no row without an amount
+  // B42: Purc_Rtn_Ledr's item side depends on BOOK_DATA.ITM_TYPE (Ac_Ledr.cs:518-528), CO_SET.PURC_WITH_LBR and
+  // CO_SET.TRAD_FINE (:520, :558).
+  const itmType = await purchaseBookItemTypeTx(tx, tenantId, input.scope);
+  const behavior = await resolveSettingsBehaviorTx(tx, input.scope);
+  const { tradeFine } = await readWholesaleSettingsTx(tx, tenantId, input.scope.coCode);
+  const labourCharges = round2(
+    computed.reduce((sum, line) => sum + line.calc.labour + num(line.in.otherAmount), 0),
+  );
+  const slot4Ac =
+    itmType !== 'A' && !behavior.purchaseWithLabour && labourCharges !== 0
+      ? await resolveBookAccountTx(tx, input.scope, bookPolicy, 4)
+      : !behavior.purchaseWithLabour
+        ? await slotOrNull(4)
+        : null;
+  const slot5Ac = await slotOrNull(5);
+  const chequeAmt = round2(num(input.chequeAmt));
+  const cardAmt = round2(num(input.cardAmt));
+  // TR_KR_ISU keeps the card's own account (CARD_AC, :5082); the web screen has one bank field, which stands in.
+  const cardAc = cardAmt !== 0 ? text(input.cardAc) || text(input.bankAc) : '';
+  if (chequeAmt !== 0 && !text(input.bankAc))
+    throw new PurchaseValidationError('the cheque amount needs its bank account');
+  if (cardAmt !== 0 && !cardAc)
+    throw new PurchaseValidationError('the card amount needs its account');
 
   const vchDate = voucherDate(input.vchDate);
   // TR_KR_ISU stamps `mVchDate + " " + mTime` (:5123, :5205): the voucher date with the current clock on a
@@ -607,41 +588,55 @@ export async function writePurchaseReturnTx(
     MOBILE: text(input.mobile) || (await supplierMobileTx(tx, input.scope, input.acCode)) || null,
     VCH_DESC: text(input.vchDesc) || null, // tVchDesc :5113
   };
-  const ledger = buildPurchaseReturnLedger({
-    key,
-    acCode: input.acCode,
-    purchaseAc,
-    taxAc,
-    roundAc,
-    controlAc,
-    vchType: bookPolicy.vchType,
-    totals,
-    expenseLegs,
-  });
-  const tender = receiptLegs(
-    { ...key, VCH_TYPE: bookPolicy.vchType },
-    {
-      partyAc: input.acCode,
-      cashAmt: input.cashAmt,
-      chequeAmt: input.chequeAmt,
-      cardAmt: input.cardAmt,
-      upiAmt: input.upiAmt,
-      kasar: input.kasar,
-      cashAc,
-      bankAc: input.bankAc,
-      kasarAc,
-    },
-  );
-  ledger.push(...tender.legs);
-  const roundingResidue = returnRoundingResidue(totals.roundOff);
-  assertVoucherBalanced(ledger, roundingResidue);
+  // TR_KR_ISU's header money (BILL_TOTAL rows 5-9, :5076-5083) and the line totals it copies (LBR_AMT = grid column 28,
+  // OTH_AMT = column 16 of MSG_TOT, :5074-5075): Purc_Rtn_Ledr reads both (legs 12/13, Ac_Ledr.cs:527-529).
+  const cashAmt = round2(num(input.cashAmt));
+  const kasarAmt = round2(num(input.kasar));
   Object.assign(header, {
-    CASH_AMT: tender.cashAmt,
-    CHQ_AMT: round2(num(input.chequeAmt)),
-    CARD_AMT: round2(num(input.cardAmt)),
-    KASAR_AMT: tender.kasar,
-    BILL_OS: round2(totals.total - tender.paidNow - tender.kasar),
+    LBR_AMT: round2(computed.reduce((sum, line) => sum + line.calc.labour, 0)),
+    OTH_AMT: round2(computed.reduce((sum, line) => sum + num(line.in.otherAmount), 0)),
+    CASH_AMT: cashAmt,
+    CHQ_AMT: chequeAmt,
+    CARD_AMT: cardAmt,
+    KASAR_AMT: kasarAmt,
+    BILL_OS: round2(totals.total - cashAmt - chequeAmt - cardAmt - kasarAmt),
     BANK_AC: input.bankAc ?? null,
+    CARD_AC: cardAc || null,
+  });
+  // B42: the ledger and day book are Purc_Rtn_Ledr / Purc_Rtn_Rojmel over the rows this save writes.
+  const facts: PurchaseReturnPostingFacts = {
+    key,
+    vchType: bookPolicy.vchType,
+    bookName: bookPolicy.bookName,
+    itmType,
+    header,
+    lines: detl.map((row) => ({
+      srNo: row.SR_NO,
+      purcAc: purcAcByItem[text(row.IT_CODE)] ?? '',
+      itemName: itemNameByItem[text(row.IT_CODE)] ?? '',
+      row,
+    })),
+    partyMasterName: detl.some((d) => num(d.ITM_AMT) === 0 && num(d.ITM_FINE) !== 0)
+      ? await supplierNameTx(tx, input.scope, input.acCode)
+      : '',
+    purchaseWithLabour: behavior.purchaseWithLabour,
+    tradeFine,
+    accounts: {
+      slot1: controlAc,
+      slot2: cashAc,
+      slot3: kasarAc,
+      slot4: slot4Ac,
+      slot5: slot5Ac,
+      tax: taxAc,
+      tcs: null,
+    },
+  };
+  const ledger = buildPurchaseReturnLedger(facts);
+  const roundingResidue = purchaseReturnLedgerResidue({
+    total: totals.total,
+    tax: totals.tax,
+    itemCredit: itmType === 'A' ? lineNetTotal : totals.net,
+    discount: totals.discount,
   });
 
   const taxBase = {
@@ -754,63 +749,7 @@ export async function writePurchaseReturnTx(
     ];
   });
 
-  // G04: the purchase-return day book (Ac_Rojmel.Purc_Rtn_Rojmel). A return credits the purchase
-  // account and sends metal back out to the supplier; the web wrote no ROJ_MEL_DATA at all, so a
-  // jeweller's day book was missing every return's money and metal movement.
-  const rojmelRows = buildPurchaseReturnRojmel(
-    {
-      scope: { coCode: input.scope.coCode, lcCode: input.scope.lcCode, coYear: key.CO_YEAR },
-      key,
-      coBook: key.CO_BOOK,
-      vchNo: key.VCH_NO,
-      vchDate,
-      vchType: bookPolicy.vchType,
-      bookName: bookPolicy.bookName,
-      partyName: input.acName ?? '',
-      partyCode: input.acCode,
-    },
-    computed.map((c, idx) => {
-      const item = String(c.in.itCode ?? '').trim();
-      return {
-        lineNo: idx + 1,
-        purcAc: purcAcByItem[item] ?? purchaseAc,
-        metal: rojmelMetalFor(itemTypeByItem[item]),
-        amount: round2(c.calc.metal + c.calc.labour + num(c.in.otherAmount)),
-        itemAmount: c.calc.metal,
-        labourRate: num(c.in.labourRate),
-        labourAmount: c.calc.labour,
-        otherAmount: num(c.in.otherAmount),
-        netAmount: c.calc.net,
-        pcs: num(c.in.pcs),
-        grossWt: num(c.in.grossWt),
-        netWt: num(c.in.netWt),
-        touch: num(c.in.touch),
-        wastage: num(c.in.westPct),
-        fine: c.calc.fine,
-        rate: num(c.in.rate),
-        itemCode: item,
-        itemName: itemNameByItem[item] ?? '',
-      };
-    }),
-    {
-      slot1Ac: controlAc,
-      slot3Ac: kasarAc,
-      slot5Ac: roundAc,
-      taxAc,
-      taxAmount: totals.tax,
-      // BILL_OS: what the return still leaves outstanding on the party.
-      billOutstanding: round2(totals.total - tender.paidNow - tender.kasar),
-      chequeAc: input.bankAc,
-      chequeAmount: round2(num(input.chequeAmt)),
-      // The purchase-return input carries no dedicated card account, so the card day-book row is only
-      // emitted when a bank account stands in; otherwise it is omitted rather than posted to a guess.
-      cardAc: input.bankAc,
-      cardAmount: round2(num(input.cardAmt)),
-      kasarAmount: tender.kasar,
-      discountAmount: round2(num(input.discountAmount)),
-      roundOff: 0,
-    },
-  );
+  const rojmelRows = buildPurchaseReturnDayBook(facts);
 
   // TR_KR_ISU uses a hidden voucher series and TEMP_BOOK_DATA exactly like Purchase. The return writer
   // allocated HD_VCH_NO but never persisted its identity, so document/day-book joins could not resolve it.
@@ -878,6 +817,7 @@ export function purchaseReturnInputFromBody(
     kasar: amount(b.kasar),
     cashAc: textOf(b.cashAc),
     bankAc: textOf(b.bankAc),
+    cardAc: textOf(b.cardAc),
     kasarAc: textOf(b.kasarAc),
     empCode: textOf(b.empCode),
     vchDesc: textOf(b.vchDesc),
