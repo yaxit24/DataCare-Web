@@ -1,5 +1,11 @@
 import type { Tx } from '@datacare/db';
-import { executeBound, queryBound, queryCompiled, quoteIdent } from '../security/sql.js';
+import {
+  executeBound,
+  executeCompiled,
+  queryBound,
+  queryCompiled,
+  quoteIdent,
+} from '../security/sql.js';
 import { tableColumnTypesTx } from '../shared/schemaCatalog.js';
 import { OLD_FIELD_STATEMENTS } from './oldFieldStatements.js';
 
@@ -556,6 +562,59 @@ export async function scanSqlTx(
     sql: `SELECT count(*) FILTER (WHERE ${filter})::int AS n FROM ${quoteIdent(plan.table)} t WHERE t.tenant_id=${tenant}${company}`,
     params: binds.values,
   };
+}
+
+/**
+ * Runs one plain UPDATE of the desktop's (no FROM) on the rows of the tenant and company whose row_id is above `sinceRowId`,
+ * the rows a provisioning pass has just created (`oldFieldProvision.ts`, WP-D6 G48). It is compiled like the scan: the
+ * identifiers must be columns of the web table and every value of the statement is bound. A statement that names a
+ * column the web lacks, splices the location, year or opening date, or reads a second table is refused.
+ */
+export async function applySqlTx(
+  tx: Tx,
+  plan: OldFieldPlan,
+  scope: { tenantId: string; coCode: string; sinceRowId: number },
+): Promise<number> {
+  if (plan.kind !== 'update' || plan.from) throw new Error('only a plain UPDATE is applied');
+  const types = await tableColumnTypesTx(tx, plan.table);
+  if (!types.has('CO_CODE') || !types.has('row_id'))
+    throw new Error(`${plan.table} is not a company table of the web`);
+  const binds = new Binds({
+    TENANT: scope.tenantId,
+    CO: scope.coCode,
+    SINCE: String(scope.sinceRowId),
+  });
+  const ctx: Context = {
+    binds,
+    tables: new Map(),
+    target: { sql: 't', types },
+    absent: new Set(),
+  };
+  ctx.tables.set(plan.table, ctx.target);
+  if (plan.alias) ctx.tables.set(plan.alias, ctx.target);
+  const tenant = binds.ref('TENANT', 'text');
+  const company = binds.ref('CO', 'text');
+  const since = binds.ref('SINCE', 'bigint');
+  const where = plan.where ? condition(ctx, plan.where) : 'true';
+  const sets = plan.sets.map((s) => {
+    const type = types.get(s.column);
+    if (!type) {
+      ctx.absent.add(s.column);
+      return '';
+    }
+    return `${quoteIdent(s.column)}=(${value(ctx, s.value).sql})::${CAST[type] ?? 'text'}`;
+  });
+  if (ctx.absent.size) throw new Error(`${plan.table} has no ${[...ctx.absent].join(', ')}`);
+  // Only the company is spliced into the statements provisioning runs; a location, year or opening date is not known here.
+  const spliced = [...JSON.stringify(plan).matchAll(/"k":"ph","v":"(\w+)"/g)].map((m) => m[1]);
+  if (spliced.some((name) => name !== 'CO'))
+    throw new Error('a statement that splices the location, year or opening date is not applied');
+  return executeCompiled(
+    tx,
+    `UPDATE ${quoteIdent(plan.table)} AS t SET ${sets.join(',')}
+      WHERE t.tenant_id=${tenant} AND t."CO_CODE"=${company} AND t.row_id>${since} AND ${where}`,
+    binds.values,
+  );
 }
 
 // ---- The scan --------------------------------------------------------------------------------------------------------

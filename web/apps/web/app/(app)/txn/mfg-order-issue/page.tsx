@@ -440,9 +440,7 @@ export default function MfgOrderIssuePage() {
 
   return (
     <div>
-      <h1>
-        Design Issue — against Sales Order <span className="muted">— TR_MFG_ORD_ISU</span>
-      </h1>
+      <h1>Design Issue — against Sales Order</h1>
       {msg && <div className={`msg ${msg.kind}`}>{msg.text}</div>}
       <form onSubmit={submit}>
         <div className="panel">

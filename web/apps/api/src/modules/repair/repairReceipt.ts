@@ -428,7 +428,7 @@ async function resolvePartyTx(
   suppliedName?: string,
 ): Promise<ResolvedParty> {
   const acCode = String(acCodeInput ?? '').trim();
-  if (!acCode) throw new RepairValidationError('party account is required');
+  if (!acCode) throw new RepairValidationError('Please Insert Party and try');
   const rows: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
     `WITH candidates AS (
        SELECT "AC_CODE","AC_NAME","AC_GST_TYPE",row_id,

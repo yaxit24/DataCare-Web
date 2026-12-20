@@ -69,8 +69,8 @@ export async function seedDesktopAccountGroups(
 }
 
 // MS_YEAR.cs:1504-1595 does not copy WEIGHT_MAST, MFG_MAST, STATE_MAST or COUNTRY_MAST.
-// TAX_MAST (MS_YEAR.cs:1592) remains the G82 seed: adding installer TDS 25 at 0.1% would collide
-// with web TCS 20 in shared/taxPolicy.ts's percentage-only lookup. See TEMPLATE-MASTERS.md.
+// TAX_MAST (MS_YEAR.cs:1592) remains the G82 seed (seedCompany.ts TAXES), with TDS 25 added as the desktop's Old
+// Field adds it (WP-D6, MS_UPDATE.cs:26709). See TEMPLATE-MASTERS.md.
 // Installer values projected onto the columns copied by the NEW-company branch (no old company selected).
 // Source oracle: test/fixtures/desktop-template/*.json; runtime provisioning does not read test fixtures.
 // SQL identifiers below are fixed source constants; every business value is a bound parameter.

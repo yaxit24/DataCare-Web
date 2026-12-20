@@ -24,6 +24,7 @@ import {
 import { ApprovalHelpDialog } from './ApprovalHelpDialog';
 import { ApprovalImagePanel } from './ApprovalImagePanel';
 import { useApprovalReturnSource } from './ApprovalReturnSource';
+import { useSaleNextNumber } from '../lib/useSaleNextNumber';
 import { useVoucherNumberKeys, VoucherNumberNote } from './VoucherNumberKeys';
 import { useVoucherZoom } from '../lib/voucherZoom';
 import { SaleReturnPrintMenu } from './SaleReturnPrintMenu';
@@ -88,6 +89,7 @@ export default function ApprovalVoucherForm({
   const [coBook, setCoBook] = useState('');
   const [voucherNo, setVoucherNo] = useState('');
   const [loadedNo, setLoadedNo] = useState('');
+  const [savedNo, setSavedNo] = useState<number | undefined>();
   const [version, setVersion] = useState('');
   const [vchDate, setVchDate] = useState(todayLocal());
   const [vchTime, setVchTime] = useState(() =>
@@ -171,6 +173,7 @@ export default function ApprovalVoucherForm({
       setStatus({ kind: 'err', text: 'Please Insert VchNo and try' });
       return false;
     }
+    if (!requested && next.isNext(number)) return true; // Load on the book's next number is the new entry (B38)
     setBusy(true);
     try {
       hydrate(
@@ -197,6 +200,8 @@ export default function ApprovalVoucherForm({
     },
   });
 
+  // B38: Voucher No holds the book's next number, on open and after every save (CLEAR_DATA, TR_APR_ISU.cs).
+  const next = useSaleNextNumber(coBook, loadedNo, savedNo, setVoucherNo, 'APR_DATA');
   // tVchNo_KeyDown (TR_APR_ISU.cs:7188-7213): F1 the list, Up the next voucher, Down the previous, Enter opens.
   const numberKeys = useVoucherNumberKeys({
     table: 'APR_DATA',
@@ -204,7 +209,7 @@ export default function ApprovalVoucherForm({
     value: voucherNo,
     open: (vchNo) => {
       setVoucherNo(vchNo);
-      return loadVoucher(vchNo);
+      return next.isNext(vchNo) ? Promise.resolve(true) : loadVoucher(vchNo);
     },
     fresh: reset,
   });
@@ -250,6 +255,8 @@ export default function ApprovalVoucherForm({
           );
       if (!loadedNo) command.renew();
       reset();
+      next.clear(Number(result.vchNo));
+      setSavedNo(Number(result.vchNo));
       setStatus({ kind: 'ok', text: `Saved — ${title} #${result.vchNo}` });
       if (printGate.canPrint) setPrintMenu(result.voucherNo);
       else setStatus({ kind: 'err', text: PRINT_DENIED });

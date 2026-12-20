@@ -137,7 +137,7 @@ export function cardReceiptCalc(i: CardReceiptInput): {
 }
 
 export function assertCardReceiptInput(i: CardReceiptInput): void {
-  if (!text(i.partyAc)) throw new CardReceiptValidationError('party account is required');
+  if (!text(i.partyAc)) throw new CardReceiptValidationError('Please Insert Party and try');
   if (!text(i.bankAc)) throw new CardReceiptValidationError('card bank account is required');
   const c = cardReceiptCalc(i);
   if (!(c.cardAmt > 0)) throw new CardReceiptValidationError('card amount must be positive');

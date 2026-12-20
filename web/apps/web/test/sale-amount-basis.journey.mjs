@@ -106,7 +106,7 @@ export async function exerciseSaleAmountBasis(page, { checkpoint, owner, tenantI
   await page.getByRole('button', { name: '+ Add line', exact: true }).click();
   await fillLine(page, 1, weights);
   // Line 2's own RtWith (grid column 21 on the desktop), in its desktop-fields panel.
-  const line2Fields = page.locator('details', { hasText: 'Item row 2 desktop fields' });
+  const line2Fields = page.locator('details', { hasText: 'Item row 2, more fields' });
   await line2Fields.locator('summary').click();
   await line2Fields
     .locator('xpath=.//label[normalize-space()="Rate With"]/following-sibling::input[1]')

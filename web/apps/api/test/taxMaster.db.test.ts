@@ -188,6 +188,8 @@ type TaxRow = {
         { code: '13', name: 'GST 18%' },
         { code: '14', name: 'GST 28%' },
         { code: '20', name: 'TCS 0.1%' },
+        // TDS 25, as the desktop's Old Field adds it (MS_UPDATE.cs:26709; WP-D6 G48).
+        { code: '25', name: 'TDS 0.1%' },
       ],
       rights: { canUpdate: true, canDelete: true, canPrint: true },
     });
