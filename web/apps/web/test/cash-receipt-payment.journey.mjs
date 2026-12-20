@@ -109,7 +109,7 @@ export async function exerciseCashReceiptPayment(page, { checkpoint, owner, tena
   await page.getByLabel('Amount', { exact: true }).fill('1000');
   await page.getByLabel('Kasar ₹ (write-off)', { exact: true }).fill('15');
   await checkpoint('cash-receipt-before-save', page);
-  await page.getByRole('button', { name: 'Save Receipt', exact: true }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await page.getByText('Saved — Voucher #1', { exact: false }).waitFor();
   const [cash] = await rows(
     `SELECT "VCH_NO",left("VCH_DATE"::text,10) AS "vchDate","REC_AMT"::float AS rec,"KASAR_AMT"::float AS kasar,"REC_AC_CODE" AS "recAc" FROM "CASH_DATA"
@@ -156,7 +156,7 @@ export async function exerciseCashReceiptPayment(page, { checkpoint, owner, tena
   await page.getByLabel('Voucher date', { exact: true }).fill('2024-06-16');
   await pickAccount(page, 'Party account', 'RCPCUST');
   await page.getByLabel('Amount', { exact: true }).fill('750');
-  await page.getByRole('button', { name: 'Save Payment', exact: true }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await page.getByText('Saved — Voucher #1', { exact: false }).waitFor();
   const [pay] = await rows(
     `SELECT "VCH_NO",left("VCH_DATE"::text,10) AS "vchDate","REC_AMT"::float AS rec,"INOUT_TYPE" AS inout FROM "CASH_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='CPB'`,
@@ -172,7 +172,7 @@ export async function exerciseCashReceiptPayment(page, { checkpoint, owner, tena
   await page.goto('/txn/contra');
   await page.getByRole('heading', { name: /^Contra/ }).waitFor();
   await bookValue(page, 'CNB');
-  await page.locator('input[type="date"]').first().fill('2024-06-17');
+  await page.getByLabel('Voucher date', { exact: true }).fill('2024-06-17');
   // The TR_CONTRA grid: row 1 the main account (DR), row 2 the other side (CR).
   await page.getByLabel('Dr/Cr row 1', { exact: true }).selectOption('DR');
   await pickAccount(page, 'Account row 1', 'BANKB');
@@ -181,7 +181,7 @@ export async function exerciseCashReceiptPayment(page, { checkpoint, owner, tena
   assert.equal(await page.getByLabel('Dr/Cr row 2', { exact: true }).inputValue(), 'CR');
   await pickAccount(page, 'Account row 2', 'CASH');
   await page.getByLabel('Amount row 2', { exact: true }).fill('500');
-  await page.getByRole('button', { name: 'Save Contra', exact: true }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await page.getByText('Contra posted — Voucher #1', { exact: false }).waitFor();
   const contra = await rows(
     `SELECT "AC_CODE" AS ac,"DR_AMT"::float AS dr,"CR_AMT"::float AS cr FROM "AC_DATA"

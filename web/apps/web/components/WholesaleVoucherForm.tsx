@@ -38,6 +38,8 @@ import { focusNext } from './focus';
 import { WholesaleDetailPanel } from './WholesaleDetailPanel';
 import { WholesalePrintBar } from './WholesalePrintBar';
 import { useBusinessScope } from './BusinessScope';
+import { ActionBar } from './ActionBar';
+import { useRouter } from 'next/navigation';
 import { GridModeToggle } from './ExtendedGrid';
 import { useGridKeyboard } from './GridKeyboard';
 import { LookupPicker, type LookupRow } from './LookupPicker';
@@ -46,6 +48,7 @@ import { VoucherList } from './VoucherList';
 import { useVoucherNumberKeys, VoucherNumberNote } from './VoucherNumberKeys';
 import { useWholesaleLinks, WholesaleLinkFields } from './WholesaleLinks';
 import { useWholesalePartyNav } from './useWholesalePartyNav';
+import { DesktopDateInput } from './DesktopDateInput';
 import { useSaleNextNumber } from '../lib/useSaleNextNumber';
 
 /**
@@ -251,6 +254,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
   );
   /** Item-detail rows and fine kasar are Wh Sales (and its quotation document); Rate Cut and Tour Sales keep their form. */
   const residual = workflow === 'wholesale-sale' || workflow === 'wholesale-quotation';
+  const router = useRouter();
   const { lcCode, coYear } = useBusinessScope();
   const companyValues = useCompanySettings();
   const settings = useMemo(() => wholesaleSettings(companyValues), [companyValues]);
@@ -971,20 +975,15 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
             </div>
           </div>
           <div className="field">
-            <label htmlFor={id('date')}>Date</label>
-            <input
+            {/* Enter on the date moves on to Item Type (SetDate then SendKeys {TAB}, TR_WH_SALE.cs:14440-14449; U237). */}
+            <DesktopDateInput
               id={id('date')}
-              ref={numberKeys.dateRef}
-              type="date"
+              label="Date"
               value={h.vchDate}
-              onChange={(event) => setHeader('vchDate', event.target.value)}
-              onKeyDown={(event) => {
-                // Enter on the date moves on to Item Type (SetDate then SendKeys {TAB},
-                // TR_WH_SALE.cs:14440-14449; U237).
-                if (event.key !== 'Enter') return;
-                event.preventDefault();
-                itemTypeRef.current?.focus();
-              }}
+              coYear={coYear}
+              inputRef={numberKeys.dateRef}
+              onChange={(iso) => setHeader('vchDate', iso)}
+              onAdvance={() => itemTypeRef.current?.focus()}
             />
           </div>
           <div className="field">
@@ -1270,59 +1269,52 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
           {status}
         </p>
       ) : null}
-      <div className="toolbar">
-        <button
-          type="button"
-          className="primary"
-          data-save-mnemonic
-          onClick={() => void save()}
-          disabled={!canSave}
-        >
-          {busy ? 'Saving…' : loadedVoucherNo ? 'Update' : 'Save'}
-        </button>
-        <button
-          type="button"
-          className="danger"
-          onClick={() => void remove()}
-          disabled={busy || !loadedVoucherNo}
-        >
-          Delete
-        </button>
-        {(workflow === 'wholesale-sale' || workflow === 'rate-cut') && loadedVoucherNo ? (
-          // G14: print file choice, Set and the Print Menu (TR_WH_SALE.cs:11929-11990, :13654-13845); Rate Cut is the
-          // same form on a RATE CUT book (MDI_FORM.cs:8112-8118), WP-W1.
-          <WholesalePrintBar
-            endpoint={workflow === 'rate-cut' ? '/rate-cut' : '/wholesale-sales'}
-            coBook={coBook}
-            vchNo={loadedVoucherNo}
-            canPrint={rights.canPrint}
-            busy={busy}
-            onMessage={(text, failed) => (failed ? setError(text) : setStatus(text))}
-          />
-        ) : null}
-        {workflow === 'wholesale-quotation' && loadedVoucherNo ? (
-          <button
-            type="button"
-            className="ghost"
-            onClick={() => {
-              // TR_WH_SALE.cs:13658-13660. Server independently enforces the print right.
-              if (!rights.canPrint) {
-                setError('You Have No Print Rights.....');
-                return;
-              }
-              openDocument(
-                `/api/wholesale-quotations/${encodeURIComponent(loadedVoucherNo)}/print?coBook=${encodeURIComponent(coBook)}&format=html`,
-              );
-            }}
-            disabled={busy}
-          >
-            Print
-          </button>
-        ) : null}
-        <button type="button" className="ghost" onClick={reset} disabled={busy}>
-          New
-        </button>
-      </div>
+      <ActionBar
+        print={
+          <>
+            {(workflow === 'wholesale-sale' || workflow === 'rate-cut') && loadedVoucherNo ? (
+              // G14: print file choice, Set and the Print Menu (TR_WH_SALE.cs:11929-11990, :13654-13845); Rate Cut is the
+              // same form on a RATE CUT book (MDI_FORM.cs:8112-8118), WP-W1.
+              <WholesalePrintBar
+                endpoint={workflow === 'rate-cut' ? '/rate-cut' : '/wholesale-sales'}
+                coBook={coBook}
+                vchNo={loadedVoucherNo}
+                canPrint={rights.canPrint}
+                busy={busy}
+                onMessage={(text, failed) => (failed ? setError(text) : setStatus(text))}
+              />
+            ) : null}
+            {workflow === 'wholesale-quotation' && loadedVoucherNo ? (
+              <button
+                type="button"
+                className="ghost"
+                onClick={() => {
+                  // TR_WH_SALE.cs:13658-13660. Server independently enforces the print right.
+                  if (!rights.canPrint) {
+                    setError('You Have No Print Rights.....');
+                    return;
+                  }
+                  openDocument(
+                    `/api/wholesale-quotations/${encodeURIComponent(loadedVoucherNo)}/print?coBook=${encodeURIComponent(coBook)}&format=html`,
+                  );
+                }}
+                disabled={busy}
+              >
+                Print
+              </button>
+            ) : null}
+          </>
+        }
+        busy={busy}
+        saving={busy}
+        saveDisabled={!canSave}
+        onSave={() => void save()}
+        saveLabel={loadedVoucherNo ? 'Update' : 'Save'}
+        onCancel={reset}
+        onDelete={() => void remove()}
+        deleteDisabled={!loadedVoucherNo}
+        onExit={() => router.back()}
+      />
       <VoucherList
         table="RATE_CUT_DATA"
         book={coBook}

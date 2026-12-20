@@ -135,7 +135,7 @@ export const win2Cases = [
         await page.getByLabel('Amount', { exact: true }).fill('900');
         await page.getByLabel('Kasar ₹ (write-off)', { exact: true }).fill('20');
         await ctx.shot(page, 'bank-payment-typed-1366x768');
-        const paid = await save(page, 'Save Payment');
+        const paid = await save(page, 'Save');
         assert.equal(paid.status(), 201, await paid.text());
         assert.equal(String((await paid.json()).vchNo).padStart(5, '0'), payFirst);
         const pay = await textsOf(ctx, BANK_PAYMENT_BOOK, payFirst);
@@ -161,7 +161,7 @@ export const win2Cases = [
         await page.getByLabel('Chq Ac Name', { exact: true }).fill('c3 ramesh');
         await boxHolds(page, 'Chq Ac Name', 'C3 RAMESH');
         await page.getByLabel('Amount', { exact: true }).fill('2000');
-        const received = await save(page, 'Save Receipt');
+        const received = await save(page, 'Save');
         assert.equal(received.status(), 201, await received.text());
         const rec = await textsOf(ctx, BANK_RECEIPT_BOOK, recFirst);
         assert.deepEqual(rec.cash, [
@@ -186,7 +186,7 @@ export const win2Cases = [
         await fillLine(2, PARTIES.interState.code, 'c3 suresh rct two b', '700');
         await boxHolds(page, 'Line 1 remark', 'C3 RAMESHS RCT TWO A');
         await boxHolds(page, 'Line 2 remark', 'C3 SURESH RCT TWO B');
-        const grid = await save(page, 'Save Receipt');
+        const grid = await save(page, 'Save');
         assert.equal(grid.status(), 201, await grid.text());
         const many = await textsOf(ctx, RECEIPT_BOOK, gridFirst);
         assert.deepEqual(many.cash, [
@@ -237,7 +237,7 @@ export const win2Cases = [
         await pickParty(page, PARTIES.local.code);
         await page.getByLabel('Amount', { exact: true }).fill('1000');
         await ctx.shot(page, 'cash-received-balance-before-1366x768');
-        const received = await save(page, 'Save Receipt');
+        const received = await save(page, 'Save');
         assert.equal(received.status(), 201, await received.text());
         await labelChangedFrom(page, opened);
         const afterReceipt = await labelText(page);
@@ -255,7 +255,7 @@ export const win2Cases = [
         assert.equal(payOpened, afterReceipt, 'both menus show the cash account');
         await pickParty(page, PARTIES.interState.code);
         await page.getByLabel('Amount', { exact: true }).fill('400');
-        const paid = await save(page, 'Save Payment');
+        const paid = await save(page, 'Save');
         assert.equal(paid.status(), 201, await paid.text());
         await labelChangedFrom(page, payOpened);
         const afterPayment = await labelText(page);
@@ -269,7 +269,7 @@ export const win2Cases = [
         const bankOpened = await labelText(page);
         await pickParty(page, PARTIES.local.code);
         await page.getByLabel('Amount', { exact: true }).fill('2500');
-        const banked = await save(page, 'Save Receipt');
+        const banked = await save(page, 'Save');
         assert.equal(banked.status(), 201, await banked.text());
         await labelChangedFrom(page, bankOpened);
         const bankAfter = await labelText(page);
@@ -332,7 +332,7 @@ export const win2Cases = [
         const header = await clockOf(page);
         assert.match(header, /^\d{2}:\d{2}:\d{2}$/);
         await ctx.shot(page, 'header-time-day-1366x768');
-        const response = await save(page, 'Save Receipt');
+        const response = await save(page, 'Save');
         assert.equal(response.status(), 201, await response.text());
         const vchNo = String((await response.json()).vchNo).padStart(5, '0');
         // The voucher stores the clock the header showed, with the voucher date the operator chose.
@@ -383,7 +383,7 @@ export const win2Cases = [
           path: '/txn/payment',
           party: PARTIES.local.code,
           amount: 400,
-          label: 'Save Payment',
+          label: 'Save',
         });
         await openForm(page, '/txn/payment');
         await loadReceipt(page, vchNo);
@@ -431,13 +431,13 @@ export const win2Cases = [
           path: '/txn/receipt',
           party: PARTIES.local.code,
           amount: 31,
-          label: 'Save Receipt',
+          label: 'Save',
         });
         const second = await enter(page, {
           path: '/txn/receipt',
           party: PARTIES.local.code,
           amount: 32,
-          label: 'Save Receipt',
+          label: 'Save',
         });
         await openForm(page, '/txn/receipt');
         const fresh = String(Number(second) + 1).padStart(5, '0');
@@ -457,7 +457,7 @@ export const win2Cases = [
         // `>` on the last saved voucher shows the new number: a blank form, no voucher open.
         await next.click();
         await voucherNoHolds(page, fresh);
-        await page.getByRole('button', { name: 'Save Receipt', exact: true }).waitFor();
+        await page.getByRole('button', { name: 'Save', exact: true }).waitFor();
         // And once more at the new number: "Last Record..." and the cursor stays in Voucher No.
         await next.click();
         await page.locator('[data-testid="voucher-number-note"]').waitFor();
@@ -488,7 +488,7 @@ export const win2Cases = [
           path: '/txn/payment',
           party: PARTIES.local.code,
           amount: 400,
-          label: 'Save Payment',
+          label: 'Save',
         });
         await openForm(page, '/txn/payment');
         await loadReceipt(page, vchNo);
@@ -496,7 +496,7 @@ export const win2Cases = [
         const updated = await save(page, `Update #${vchNo}`);
         assert.equal(updated.status(), 200, await updated.text());
         await voucherNoHolds(page, await nextNumber(ctx, PAYMENT_BOOK));
-        await page.getByRole('button', { name: 'Save Payment', exact: true }).waitFor();
+        await page.getByRole('button', { name: 'Save', exact: true }).waitFor();
         assert.equal(await page.getByRole('button', { name: `Update #${vchNo}` }).count(), 0);
         for (const label of ['Party account', 'Amount', 'Narration', 'Kasar ₹ (write-off)'])
           assert.equal(await page.getByLabel(label, { exact: true }).inputValue(), '', label);

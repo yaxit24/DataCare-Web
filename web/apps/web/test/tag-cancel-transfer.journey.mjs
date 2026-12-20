@@ -572,6 +572,8 @@ export async function exerciseTagCancelTransfer(page, { checkpoint, owner, tenan
   await pick(page, 'TagNo line 3', 'JTAG001');
   await text(page, 'tag-cancel-error', 'Duplicate Tag No');
   // … and a row still holding an unresolved number cannot be saved (web adaptation A13).
+  // Let the pick's own cell checks settle: a late "Duplicate Tag No" would overwrite the save refusal.
+  await page.waitForTimeout(300);
   await page.getByTestId('tag-cancel-save').click();
   await text(page, 'tag-cancel-error', 'Row 3: resolve tag JTAG001 before saving');
   await none('BAR_CAN_DATA', 'TGC');
