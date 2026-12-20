@@ -41,6 +41,8 @@ export function HelpDialog<T extends Record<string, unknown>>({
   onClose,
   rowKey,
   testId,
+  initialText = '',
+  onF1,
 }: {
   /** The dialog's accessible name ("Party help"). */
   label: string;
@@ -52,6 +54,13 @@ export function HelpDialog<T extends Record<string, unknown>>({
   rowKey?: (row: T) => string;
   /** The `data-testid` of the grid body. */
   testId?: string;
+  /**
+   * The search text the help opens with (MS_HELP_Load puts DC_Main.MsMobileLen in tSearchText, MS_HELP.cs:972-979, so its
+   * TextChanged searches the first column at once): the Sales Party Name mobile search.
+   */
+  initialText?: string;
+  /** F1 in the help (MS_HELP_KeyDown, MS_HELP.cs:2240-2253: MsCreat, the help closes and the screen opens its master). */
+  onF1?: () => void;
 }) {
   const settings = useCompanySettings();
   const mode = helpSearchMode(companySetting(settings, 'HELP_SERCH'));
@@ -76,6 +85,8 @@ export function HelpDialog<T extends Record<string, unknown>>({
     setShown(rows);
     setCurrent(0);
     setText('');
+    if (initialText) search(initialText.toUpperCase(), 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the opening text applies to the rows it opened with
   }, [rows]);
   useEffect(() => {
     searchRef.current?.focus();
@@ -173,6 +184,9 @@ export function HelpDialog<T extends Record<string, unknown>>({
     } else if (key === 'Escape') {
       event.preventDefault();
       onClose();
+    } else if (key === 'F1' && onF1) {
+      event.preventDefault();
+      onF1();
     } else if (key === 'Tab' || /^F\d+$/.test(key)) {
       // The cursor stays in the help; the screen's F-keys are not the help's (the desktop dialog is modal).
       event.preventDefault();

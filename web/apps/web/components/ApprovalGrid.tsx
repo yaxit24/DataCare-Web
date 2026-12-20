@@ -2,6 +2,7 @@
 
 import { round } from '@datacare/core';
 import { LookupPicker } from './LookupPicker';
+import { APPROVAL_TAG_PATH } from '../lib/lookupHelp';
 import { useGridKeyboard } from './GridKeyboard';
 import SubDetailGrid, {
   stoneRowFromApi,
@@ -149,7 +150,9 @@ export function approvalLineFromApi(raw: Record<string, unknown>): ApprovalLine 
     if (value != null && (String(value) !== '0' || field === 'pcs')) line[field] = String(value);
   }
   if (!line.pcs) line.pcs = '0';
-  if (line.tagNo === 'N') line.tagNo = '';
+  // An empty TagNo cell is saved as N with VCH_SRNO 0 and shows empty again; a loose piece picked from the help (N with
+  // its id, U225, TR_APR_ISU.cs:6192-6201) shows N, so a re-save keeps its id.
+  if (line.tagNo === 'N' && !line.vchSrno) line.tagNo = '';
   return line;
 }
 
@@ -473,6 +476,7 @@ export function ApprovalGrid({
                   {kind === 'issue' ? (
                     <LookupPicker
                       entity="available-tags"
+                      searchPath={APPROVAL_TAG_PATH}
                       value={line.tagNo}
                       onChange={(v) => set(row, 'tagNo', v)}
                       onPick={(value) => fillTag(row, value)}
