@@ -64,16 +64,18 @@ export function purchaseReturnRefreshSuite(tenant: string) {
          VALUES ($1,'01','G','Gold','G','G01'),($1,'01','S','Silver','S','S01')`,
       );
       // PRT: a tax-invoice return book; PRN: a return book that is not (BOOK_TYPE blank, as company setup seeds it).
-      // Both post per item group (ITM_TYPE 'A'), the only branch of Purc_Rtn_Ledr the web writer posts (:518).
-      for (const [code, type] of [
-        ['PRT', 'T'],
-        ['PRN', ''],
+      // Both post per item group (ITM_TYPE 'A', Purc_Rtn_Ledr :518); PRG posts to slot 1 (:520-528).
+      for (const [code, type, itmType] of [
+        ['PRT', 'T', 'A'],
+        ['PRN', '', 'A'],
+        ['PRG', 'T', 'G'],
       ]) {
         await exec(
           `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","BOOK_SNAME","MAIN_BOOK","BOOK_INOUT","CUR_USE","BOOK_TBL_NAME","BOOK_TYPE","ITM_TYPE")
-           VALUES ($1,'01','01',$2,'Purchase Return',$2,'PURC RETURN','O','Y','PR_DATA',$3,'A')`,
+           VALUES ($1,'01','01',$2,'Purchase Return',$2,'PURC RETURN','O','Y','PR_DATA',$3,$4)`,
           code,
           type,
+          itmType,
         );
         for (const [i, ac] of ['CTRL', 'CASH', 'KASAR', 'LABOUR', 'DISCOUNT'].entries())
           await exec(
@@ -155,6 +157,13 @@ export function purchaseReturnRefreshSuite(tenant: string) {
         { scope: { ...scope, coBook: 'PRN' }, taxRatePct: 0, taxCode: undefined },
         undefined,
       ],
+      // B42: Purc_Rtn_Ledr posts no discount leg and Purc_Rtn_GST copies NET_AMT before the discount (Ac_Tax.cs:242).
+      ['discounted', { discountAmount: 100 }, undefined],
+      [
+        "on a book that is not ITM_TYPE 'A' (leg 11 on slot 1)",
+        { scope: { ...scope, coBook: 'PRG' } },
+        [{ ...line, labourType: 'per_gram', labourRate: 100, otherAmount: 25 }],
+      ],
     ])('writer %s checks clean', async (_label, overrides, lines) => {
       await save(overrides as any, lines as any);
       const before = await snapshot();
@@ -162,6 +171,27 @@ export function purchaseReturnRefreshSuite(tenant: string) {
       expect(v.reason ?? '').toBe('');
       expect(v.status).toBe('match');
       expect(await snapshot()).toEqual(before);
+    });
+    it.each([
+      ['PURC_WITH_LBR N on a slot-1 book (legs 12/13, day book 02)', `"PURC_WITH_LBR"='N'`, 'PRG'],
+      ['PURC_WITH_LBR N on a line book (day book 02)', `"PURC_WITH_LBR"='N'`, 'PRT'],
+      ['TRAD_FINE Y (fine legs 26 and 27)', `"TRAD_FINE"='Y'`, 'PRT'],
+    ])('writer with %s checks clean', async (_label, setting, coBook) => {
+      await exec(`UPDATE "CO_SET" SET ${setting} WHERE tenant_id=$1`);
+      await save({ scope: { ...scope, coBook } }, [
+        { ...line, labourType: 'per_gram', labourRate: 100, otherAmount: 25 },
+        { itCode: 'G', pcs: 1, grossWt: 1, netWt: 1, touch: 100, metalAmount: 0 },
+      ]);
+      const v = await first();
+      expect(v.reason ?? '').toBe('');
+      expect(v.status).toBe('match');
+    });
+    it('a setting changed since the save makes the voucher differ (Purc_Rtn_Ledr would re-post)', async () => {
+      await save({ scope: { ...scope, coBook: 'PRG' } }, [
+        { ...line, labourType: 'per_gram', labourRate: 100, otherAmount: 25 },
+      ]);
+      await exec(`UPDATE "CO_SET" SET "PURC_WITH_LBR"='N' WHERE tenant_id=$1`);
+      expect((await first()).status).toBe('differs');
     });
     it('checks every return of the year and lists none when all match', async () => {
       await save();
@@ -233,16 +263,16 @@ export function purchaseReturnRefreshSuite(tenant: string) {
       ['stored totals', `UPDATE "PR_DATA" SET "CGST_TAX"=99 WHERE tenant_id=$1`, 'stored totals'],
       ['rate unfixed', `UPDATE "PR_DATA" SET "RATE_UNFIX"='Y' WHERE tenant_id=$1`, 'RATE_UNFIX'],
       [
-        "a book that is not ITM_TYPE 'A' (Purc_Rtn_Ledr posts slot 1)",
-        `UPDATE "BOOK_DATA" SET "ITM_TYPE"='G' WHERE tenant_id=$1`,
-        "ITM_TYPE is not 'A'",
+        'a card refund without its card account',
+        `UPDATE "PR_DATA" SET "CARD_AMT"=1,"CASH_AMT"="CASH_AMT"-1,"CARD_AC"=NULL WHERE tenant_id=$1`,
+        'missing card account',
+      ],
+      [
+        'header labour total that the lines do not give',
+        `UPDATE "PR_DATA" SET "LBR_AMT"=7 WHERE tenant_id=$1`,
+        'labour/other totals',
       ],
       ['hallmark amount', `UPDATE "PR_DATA" SET "HM_AMT"=10 WHERE tenant_id=$1`, 'hallmark'],
-      [
-        'desktop leg keys (Purc_Rtn_Ledr 01)',
-        `UPDATE "AC_DATA" SET "LEDR_KEY"='0101'||"CO_YEAR"||"CO_BOOK"||"VCH_NO"||'01' WHERE tenant_id=$1 AND "DR_AMT">0 AND "AC_CODE"='SUP'`,
-        'not the web writer layout',
-      ],
     ];
     it.each(mutations)('%s is unverified and not a repair target', async (_name, sql, reason) => {
       await save();
@@ -254,11 +284,12 @@ export function purchaseReturnRefreshSuite(tenant: string) {
       expect((await previewRepair(runtime, OP, scope, 'test')).diffs).toEqual([]);
       expect(await snapshot()).toEqual(before);
     });
-    it('a discounted return is unverified: Purc_Rtn_GST is not what the writer posts (B42)', async () => {
-      await save({ discountAmount: 100 });
-      const v = await first();
-      expect(v.status).toBe('unverified');
-      expect(v.reason).toContain('discounted return');
+    it('a return in the older web layout (legs 51, 52, ...) differs: Purc_Rtn_Ledr would rebuild it (B42)', async () => {
+      await save();
+      await exec(
+        `UPDATE "AC_DATA" SET "LEDR_KEY"='0101'||"CO_YEAR"||"CO_BOOK"||"VCH_NO"||'51' WHERE tenant_id=$1 AND "DR_AMT">0 AND "AC_CODE"='SUP'`,
+      );
+      expect((await first()).status).toBe('differs');
     });
     it('treats a NULL RATE_UNFIX as N, as Purc_Rtn_Ledr sets it first (Ac_Ledr.cs:483)', async () => {
       await save();
@@ -285,10 +316,12 @@ export function purchaseReturnRefreshSuite(tenant: string) {
     });
     it('retains the stored wall-clock date and time on a non-UTC server', async () => {
       await save();
-      await exec(
-        `UPDATE "PR_DATA" SET "VCH_TIME"=$2::timestamp WHERE tenant_id=$1`,
-        `${y}-06-10 23:59:47`,
-      );
+      // The line legs take the clock of PR_DETL (Ac_Ledr.cs:518 selects A.VCH_TIME of the line), the writer writes both.
+      for (const table of ['PR_DATA', 'PR_DETL'])
+        await exec(
+          `UPDATE "${table}" SET "VCH_TIME"=$2::timestamp WHERE tenant_id=$1`,
+          `${y}-06-10 23:59:47`,
+        );
       await exec(
         `UPDATE "AC_DATA" SET "ENTRY_TIME"=$2::timestamp WHERE tenant_id=$1`,
         `${y}-06-10 23:59:47`,

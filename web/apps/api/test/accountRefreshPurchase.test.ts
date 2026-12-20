@@ -33,6 +33,14 @@ describe('Account refresh rollout (G45, G46)', () => {
       },
     ]);
   });
+  it('registers party-opening (AcOp_Ledr, G45) for preview without granting apply', () => {
+    expect(accountRefreshFamilies().find((f) => f.id === 'party-opening')).toEqual({
+      id: 'party-opening',
+      title: 'Party Opening',
+      operationId: 'data-refresh-account-party-opening',
+      verified: false,
+    });
+  });
 });
 
 import { purchasePostingRole } from '../src/modules/purchase/purchaseRefresh.js';
