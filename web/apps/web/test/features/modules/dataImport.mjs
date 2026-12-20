@@ -847,7 +847,19 @@ export const dataImport = {
       async (ctx) => {
         const { page } = await ctx.session();
         await openScreen(page);
-        await page.getByRole('button', { name: 'Lite Soft', exact: true }).focus();
+        const liteSoft = page.getByRole('button', { name: 'Lite Soft', exact: true });
+        // The heading is server-rendered; Enter pressed before React hydrates the button is a plain no-op (no
+        // onClick yet). Wait for the React handler to be attached, then focus and press.
+        await liteSoft.waitFor();
+        await liteSoft.evaluate(async (el) => {
+          const deadline = Date.now() + 20000;
+          while (!Object.keys(el).some((k) => k.startsWith('__reactProps$'))) {
+            if (Date.now() > deadline) throw new Error('the Lite Soft button was never hydrated');
+            await new Promise((r) => setTimeout(r, 50));
+          }
+        });
+        await liteSoft.focus();
+        await page.waitForFunction(() => document.activeElement?.textContent === 'Lite Soft');
         const [chooser] = await Promise.all([
           page.waitForEvent('filechooser'),
           page.keyboard.press('Enter'),
