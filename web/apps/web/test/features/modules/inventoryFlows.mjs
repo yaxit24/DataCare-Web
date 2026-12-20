@@ -239,7 +239,7 @@ export async function returnTag(page, saleVchNo, { book = 'SL' } = {}) {
   }
   const [response] = await Promise.all([
     page.waitForResponse((r) => isApi(r, 'POST', (p) => p === '/api/sales-returns')),
-    page.getByRole('button', { name: 'Save Return', exact: true }).click(),
+    page.getByRole('button', { name: 'Save', exact: true }).click(),
   ]);
   assert.equal(response.status(), 201, await response.text());
   return pad((await response.json()).vchNo);

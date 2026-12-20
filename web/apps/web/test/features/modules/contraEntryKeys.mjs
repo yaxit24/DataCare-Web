@@ -14,6 +14,7 @@ import {
   contraRows,
   legs,
 } from './contraEntryShared.mjs';
+import { isoOfBox } from './dateBox.mjs';
 import { clockAfter, clockGap, shopClock, shownClock, storedStamps } from './contraClockChecks.mjs';
 
 /**
@@ -35,9 +36,11 @@ export const keyCases = [
       // An empty Vch No is the new-entry state: Enter moves on to the date (N172, as DISPLAY_DATA does).
       await enterTo(page, 'Voucher date');
       // A date the box cannot read keeps the cursor in it (DC_Main.SetDate sets RongDate, TR_CONTRA.cs:3267-3269).
-      const date = await label(page, 'Voucher date').inputValue();
-      await label(page, 'Voucher date').fill('');
+      const date = isoOfBox(await label(page, 'Voucher date').inputValue());
+      await label(page, 'Voucher date').fill('99/99/2026');
       await page.keyboard.press('Enter');
+      // SetDate refuses the empty mask with its OK-only message; OK returns the cursor to the date box.
+      await page.getByRole('alertdialog').getByRole('button', { name: 'OK' }).click();
       assert.equal(await focusedName(page), 'Voucher date', 'no date, no move');
       await label(page, 'Voucher date').fill(date);
       // U212: a good date enters grid row 1, column 1 (Cr/Dr); Day, Time and Employee are not on the way.
@@ -172,7 +175,7 @@ export const keyCases = [
       await fillRow(page, 1, { crdr: 'DR', account: 'BANK', amount: 5 });
       await chip.waitFor();
       await page.getByRole('button', { name: 'Cancel', exact: true }).click();
-      await page.getByRole('button', { name: 'Save Contra', exact: true }).waitFor();
+      await page.getByRole('button', { name: 'Save', exact: true }).waitFor();
       assert.equal(await label(page, 'Amount row 1').inputValue(), '');
       await clean('the screen after Cancel');
       return {
@@ -227,7 +230,7 @@ export const keyCases = [
       assert.equal(await label(page, 'Amount row 1').inputValue(), '22');
       // > on the last voucher goes to the new number, and again says "Last Record...".
       await next.click();
-      await page.getByRole('button', { name: 'Save Contra', exact: true }).waitFor();
+      await page.getByRole('button', { name: 'Save', exact: true }).waitFor();
       // The new number shows as the Voucher No value (BtnLast_Click, TR_CONTRA.cs:3283-3342; CLEAR_DATA :2396-2404; U242).
       assert.equal(
         await label(page, 'Voucher No').inputValue(),
@@ -314,7 +317,7 @@ export const keyCases = [
         clockGap(shown, await shopClock(ctx)) <= 60,
         `Time shows the shop's clock now: ${shown}`,
       );
-      const date = await label(page, 'Voucher date').inputValue();
+      const date = isoOfBox(await label(page, 'Voucher date').inputValue());
       await fillRow(page, 1, { crdr: 'DR', account: 'BANK', amount: 41 });
       await fillRow(page, 2, { crdr: 'CR', account: 'CASH', amount: 41 });
       // The save comes well after the form opened, so a clock taken at the save would differ from the one shown.
@@ -338,7 +341,7 @@ export const keyCases = [
       assert.deepEqual(await storedStamps(ctx, BOOK, vchNo), stamps, 'an edit keeps the clock');
       // The update clears like the desktop (CLEAR_DATA, TR_CONTRA.cs:2884-2902; U242): the screen is blank with the next
       // number, and the stored voucher keeps the clock it was saved with.
-      await page.getByRole('button', { name: 'Save Contra', exact: true }).waitFor();
+      await page.getByRole('button', { name: 'Save', exact: true }).waitFor();
       assert.equal(
         await label(page, 'Voucher No').inputValue(),
         String(Number(vchNo) + 1).padStart(5, '0'),

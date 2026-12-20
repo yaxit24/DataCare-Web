@@ -1689,7 +1689,7 @@ export const companyMaster = {
               (r) =>
                 new URL(r.url()).pathname === '/api/receipts' && r.request().method() === 'POST',
             ),
-            page.getByRole('button', { name: 'Save Receipt', exact: true }).click(),
+            page.getByRole('button', { name: 'Save', exact: true }).click(),
           ]);
           assert.equal(response.status(), 201, await response.text());
           const vchNo = String((await response.json()).vchNo).padStart(5, '0');

@@ -1,6 +1,8 @@
 'use client';
 import { toIsoDate } from '@datacare/core';
 import { useRouter } from 'next/navigation';
+import { ActionBar } from '../../../../components/ActionBar';
+import { openDocument } from '../../../../lib/openDocument';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { get, postCommand, put, del, ApiError } from '../../../../lib/api';
 import { useIdempotencyKey } from '../../../../lib/idempotencyKey';
@@ -28,6 +30,7 @@ import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEsca
 import { AcBalanceLabel } from '../../../../components/AcBalanceLabel';
 import { OrderCancelF1List, type F1Row } from '../../../../components/OrderCancelF1List';
 import { todayLocal } from '../../../../lib/localDate';
+import { DesktopDateInput } from '../../../../components/DesktopDateInput';
 
 /** Desktop "Order Cancel" opens TR_SL_ORD_ADJ with `CurBookHelp('ORDER CANCEL')` (MDI_FORM.cs:8628-8639). */
 const ORDER_CANCEL_MAIN_BOOKS = ['ORDER CANCEL'];
@@ -408,19 +411,14 @@ export default function OrderCancelPage() {
               />
             </div>
             <div className="field">
-              <label htmlFor="order-cancel-date">Vch Date</label>
-              <input
+              <DesktopDateInput
                 id="order-cancel-date"
-                type="date"
-                ref={numberKeys.dateRef}
+                label="Vch Date"
                 value={vchDate}
-                onChange={(e) => setVchDate(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    focusCell(0, 'ord');
-                  }
-                }}
+                coYear={coYear}
+                inputRef={numberKeys.dateRef}
+                onChange={setVchDate}
+                onAdvance={() => focusCell(0, 'ord')}
               />
             </div>
             <div className="field">
@@ -449,7 +447,7 @@ export default function OrderCancelPage() {
             />
           </div>
           <table className="grid" aria-label="Orders to cancel">
-            <thead>
+            <thead style={{ whiteSpace: 'nowrap' }}>
               <tr>
                 <th>Sr</th>
                 <th>OrdNo</th>
@@ -496,14 +494,6 @@ export default function OrderCancelPage() {
               </tr>
             </tfoot>
           </table>
-          <div className="toolbar" style={{ marginTop: 8 }}>
-            <button type="button" className="ghost" onClick={() => void openHelp(rows.length - 1)}>
-              Pending orders (F1)
-            </button>
-            <button type="button" className="ghost" onClick={() => nextRow(rows.length - 1)}>
-              + Add line
-            </button>
-          </div>
         </div>
 
         {helpRow !== null && (
@@ -547,29 +537,31 @@ export default function OrderCancelPage() {
                 </span>
               )}
             </div>
-            <span className="spacer" />
-            {loadedVch && (
-              <a className="button" href={printHref(loadedVch)} target="_blank" rel="noreferrer">
-                Print
-              </a>
-            )}
-            <button type="button" onClick={resetForm} disabled={busy}>
-              Cancel
-            </button>
-            {loadedVch && (
-              <button
-                type="button"
-                className="danger"
-                onClick={() => void removeVoucher()}
-                disabled={busy}
-              >
-                Delete
-              </button>
-            )}
-            <button className="primary" data-save-mnemonic disabled={busy || !canSave}>
-              {busy ? 'Saving…' : loadedVch ? `Update #${loadedVch}` : 'Save Order Cancel'}
-            </button>
           </div>
+          <ActionBar
+            lead={
+              <>
+                <button
+                  type="button"
+                  className="ghost"
+                  onClick={() => void openHelp(rows.length - 1)}
+                >
+                  Pending orders (F1)
+                </button>
+                <button type="button" className="ghost" onClick={() => nextRow(rows.length - 1)}>
+                  + Add line
+                </button>
+              </>
+            }
+            busy={busy}
+            saving={busy}
+            saveDisabled={!canSave}
+            saveLabel={loadedVch ? `Update #${loadedVch}` : 'Save'}
+            onPrint={loadedVch ? () => openDocument(printHref(loadedVch)) : undefined}
+            onCancel={resetForm}
+            onDelete={loadedVch ? () => void removeVoucher() : undefined}
+            onExit={() => router.back()}
+          />
         </div>
       </form>
 

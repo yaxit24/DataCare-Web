@@ -281,7 +281,7 @@ const partyBalance = async (ctx, ac) =>
 
 /** New, then the voucher number with Enter (tVchNo_KeyDown → DISPLAY_DATA, TR_WH_SALE.cs:14414-14416). */
 async function load(page, vchNo) {
-  await page.getByRole('button', { name: 'New', exact: true }).click();
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   const box = page.getByLabel('Voucher No', { exact: true });
   await fillVoucherNo(page, String(Number(vchNo)));
   await box.press('Enter');
@@ -1334,7 +1334,7 @@ export const wholesaleSale = {
         const { page } = await open(ctx);
         const response = await sell(page, { tag: a.tag, cutFine: a.fine, cash: 59540 });
         assert.equal(response.status(), 201, await response.text());
-        await page.getByRole('button', { name: 'New', exact: true }).click();
+        await page.getByRole('button', { name: 'Cancel', exact: true }).click();
         const input = page.getByLabel('TagNo Issue line 1', { exact: true });
         const prefix = a.tag.slice(0, -1);
         await input.fill(prefix);
@@ -2280,7 +2280,7 @@ export const wholesaleSale = {
         const response = await sell(page, { tag: t2.tag, cutFine: t2.fine });
         assert.equal(response.status(), 201, await response.text());
         const second = await voucherOf(response);
-        await page.getByRole('button', { name: 'New', exact: true }).click();
+        await page.getByRole('button', { name: 'Cancel', exact: true }).click();
         const box = page.getByLabel('Voucher No', { exact: true });
         const note = page.getByTestId('voucher-number-note');
         const seen = [];
@@ -2313,7 +2313,9 @@ export const wholesaleSale = {
         await fillVoucherNo(page, first);
         await page.keyboard.press('Enter');
         await expectLoaded(first, 'Enter');
-        await page.waitForFunction(() => document.activeElement?.getAttribute('type') === 'date');
+        await page.waitForFunction(
+          () => document.activeElement?.getAttribute('aria-label') === 'Date',
+        );
         seen.push('Enter: focus on the date');
         await box.focus();
         await page.keyboard.press('F1');
@@ -2372,7 +2374,7 @@ export const wholesaleSale = {
           page.waitForResponse(
             (r) => new URL(r.url()).pathname === '/api/receipts' && r.request().method() === 'POST',
           ),
-          page.getByRole('button', { name: 'Save Receipt', exact: true }).click(),
+          page.getByRole('button', { name: 'Save', exact: true }).click(),
         ]);
         assert.equal(receipt.status(), 201, await receipt.text());
         assert.equal(await delta(), 0, 'the receipt clears the outstanding');
@@ -2835,7 +2837,7 @@ export const wholesaleSale = {
         const { page } = await open(ctx);
         const sentinel = await looseSale(page);
         const keep = await voucherOf(sentinel);
-        await page.getByRole('button', { name: 'New', exact: true }).click();
+        await page.getByRole('button', { name: 'Cancel', exact: true }).click();
         const created = await looseSale(page);
         const vchNo = await voucherOf(created);
         await load(page, vchNo);

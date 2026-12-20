@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { businessToday } from '../fixtures/businessClock.mjs';
 import { PARTIES } from '../fixtures/catalogue.mjs';
+import { isoOfBox } from './dateBox.mjs';
 import {
   C,
   BANK_RECEIPT_BOOK,
@@ -450,7 +451,7 @@ export const win2KeyCases = [
           '#save',
         ]);
         await ctx.shot(page, 'bank-walk-clearing-1366x768');
-        const response = await save(page, 'Save Receipt');
+        const response = await save(page, 'Save');
         assert.equal(response.status(), 201, await response.text());
         const vchNo = String((await response.json()).vchNo).padStart(5, '0');
         const [row] = await ctx.rows(
@@ -472,7 +473,10 @@ export const win2KeyCases = [
         });
         // The save cleared the screen (CLEAR_DATA): the date is today and so is the Clearing Dt a new row carries.
         await voucherNoHolds(page, await nextNumber(ctx, BANK_RECEIPT_BOOK));
-        assert.equal(await page.getByLabel('Voucher date', { exact: true }).inputValue(), today);
+        assert.equal(
+          isoOfBox(await page.getByLabel('Voucher date', { exact: true }).inputValue()),
+          today,
+        );
         await boxHolds(page, 'Clearing date', today);
         const overflow = await page.evaluate(
           () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -535,7 +539,7 @@ export const win2KeyCases = [
           'the typed date of row 2 stays',
         );
         await ctx.shot(page, 'bank-grid-clearing-1366x768');
-        const response = await save(page, 'Save Receipt');
+        const response = await save(page, 'Save');
         assert.equal(response.status(), 201, await response.text());
         const vchNo = String((await response.json()).vchNo).padStart(5, '0');
         const rows = await ctx.rows(

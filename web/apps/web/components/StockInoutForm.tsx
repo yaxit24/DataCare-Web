@@ -9,6 +9,9 @@ import { useGridKeyboard } from './GridKeyboard';
 import { ExtendedBodyCells, ExtendedHeaderCells, GridModeToggle } from './ExtendedGrid';
 import { fineFor } from '@datacare/core';
 import { todayLocal } from '../lib/localDate';
+import { DesktopDateInput } from './DesktopDateInput';
+import { ActionBar } from './ActionBar';
+import { useRouter } from 'next/navigation';
 
 type Direction = 'in' | 'out';
 
@@ -239,6 +242,7 @@ export function StockInoutForm({ direction }: { direction: Direction }) {
   const [fullGrid, setFullGrid] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const router = useRouter();
   const submitRef = useRef<HTMLButtonElement>(null);
   const columnCount = fullGrid ? 8 + extendedLineFields.length : 8;
 
@@ -422,11 +426,12 @@ export function StockInoutForm({ direction }: { direction: Direction }) {
               <BookSelect value={coBook} onChange={setCoBook} mainBooks={[mainBook]} />
             </div>
             <div className="field">
-              <label>Voucher Date</label>
-              <input
-                type="date"
+              <DesktopDateInput
+                id="stock-inout-vch-date"
+                label="Voucher Date"
                 value={vchDate}
-                onChange={(event) => setVchDate(event.target.value)}
+                coYear={coYear}
+                onChange={setVchDate}
               />
             </div>
             <div className="field">
@@ -474,17 +479,6 @@ export function StockInoutForm({ direction }: { direction: Direction }) {
               onClick={loadVoucher}
             >
               Load
-            </button>
-            <button type="button" className="ghost" disabled={busy} onClick={newVoucher}>
-              New
-            </button>
-            <button
-              type="button"
-              className="danger"
-              disabled={busy || !loadedVchNo}
-              onClick={removeVoucher}
-            >
-              Delete
             </button>
           </div>
         </div>
@@ -594,28 +588,31 @@ export function StockInoutForm({ direction }: { direction: Direction }) {
               ))}
             </tbody>
           </table>
-          <div className="toolbar" style={{ marginTop: 10 }}>
-            <button
-              type="button"
-              className="ghost"
-              onClick={() => setLines((rows) => [...rows, blank()])}
-            >
-              + Add line
-            </button>
-            <span className="spacer" />
-            <span className="muted" style={{ marginRight: 16 }}>
-              Net {netTotal.toLocaleString('en-IN')} g ·{' '}
-              <b>Fine {fineTotal.toLocaleString('en-IN')}</b>
-            </span>
-            <button
-              ref={submitRef}
-              className="primary"
-              data-save-mnemonic
-              disabled={busy || !coBook}
-            >
-              {busy ? 'Saving…' : loadedVchNo ? `Update ${label}` : `Save ${label}`}
-            </button>
-          </div>
+          <ActionBar
+            lead={
+              <>
+                <button
+                  type="button"
+                  className="ghost"
+                  onClick={() => setLines((rows) => [...rows, blank()])}
+                >
+                  + Add line
+                </button>
+                <span className="muted" style={{ marginRight: 16 }}>
+                  Net {netTotal.toLocaleString('en-IN')} g ·{' '}
+                  <b>Fine {fineTotal.toLocaleString('en-IN')}</b>
+                </span>
+              </>
+            }
+            busy={busy}
+            saving={busy}
+            saveDisabled={!coBook}
+            saveRef={submitRef}
+            saveLabel={loadedVchNo ? `Update #${loadedVchNo}` : 'Save'}
+            onCancel={newVoucher}
+            onDelete={loadedVchNo ? removeVoucher : undefined}
+            onExit={() => router.back()}
+          />
         </div>
       </form>
       {msg && (
