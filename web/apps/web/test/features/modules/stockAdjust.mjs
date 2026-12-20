@@ -346,6 +346,34 @@ export const stockAdjust = {
       },
     ),
     C(
+      'entry.first-focus-vch-no',
+      'T17',
+      'read-only',
+      'U249: Stock Adjust opens with the cursor in Vch No (TR_TAG_CAN.cs:4649, :4735 tVchNo)',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await page.goto('/txn/stock-adjust');
+        await page.waitForFunction(
+          () => document.activeElement?.id === 'stock-adjust-vch-no',
+          null,
+          {
+            timeout: 8000,
+          },
+        );
+        const box = await page.evaluate(() => ({
+          readOnly: document.activeElement.readOnly,
+          selected: document.activeElement.selectionEnd - document.activeElement.selectionStart,
+          length: document.activeElement.value.length,
+        }));
+        assert.equal(box.selected, box.length, 'the box text is selected');
+        return {
+          observation: 'Stock Adjust opened in Vch No',
+          expected: 'stock-adjust-vch-no focused and selected',
+        };
+      },
+    ),
+    C(
       'entry.stock-adjust-book-and-grid',
       'T01',
       'read-only',

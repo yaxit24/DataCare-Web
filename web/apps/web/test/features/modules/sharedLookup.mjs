@@ -289,6 +289,30 @@ export const sharedLookup = {
       },
     ),
     C(
+      'focus.read-only-vch-no-tag-cancel',
+      'T17',
+      'read-only',
+      'U249: Tag Cancel opens with the cursor in Vch No (TR_TAG_CAN.cs:4649, :4735 tVchNo), a read-only box (:1509, :4676) that F1, Up/Down and Enter work from; a screen-named first box (data-initial-focus) takes the focus even when read-only',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await page.goto('/txn/tag-cancel');
+        await page.waitForFunction(() => document.activeElement?.id === 'tag-cancel-vch-no', null, {
+          timeout: 8000,
+        });
+        const box = await page.evaluate(() => ({
+          readOnly: document.activeElement.readOnly,
+          selected: document.activeElement.selectionEnd - document.activeElement.selectionStart,
+          length: document.activeElement.value.length,
+        }));
+        assert.equal(box.selected, box.length, 'the box text is selected');
+        return {
+          observation: 'Tag Cancel opened in Vch No',
+          expected: 'tag-cancel-vch-no focused and selected',
+        };
+      },
+    ),
+    C(
       'balance.blank-enter-and-banner-after-save',
       'T04',
       'mutation',
