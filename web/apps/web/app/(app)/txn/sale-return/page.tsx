@@ -475,7 +475,7 @@ function LegacySaleReturnForm() {
       setEmpCode(d.empCode || '');
       setVchDate(d.vchDate || '');
       setBillNo(d.origVchNo || '');
-      // A free-standing return has no original book; keep the selector's own choice (it is a required select).
+      // A free-standing return has no original book; keep the selector's own choice.
       if (d.origBook) setOrigBook(d.origBook);
       tax.load({ taxCode: d.taxCode, taxRatePct: d.taxRatePct });
       setInterState(!!d.interState);
@@ -762,7 +762,14 @@ function LegacySaleReturnForm() {
             </div>
             <div className="field">
               <label>Orig Book</label>
-              <BookSelect value={origBook} onChange={setOrigBook} mainBooks={['SALES']} />
+              {/* Not a required control: the desktop has no such check, an empty Save is refused with its own text first
+                  (TR_SALE_RTN.cs:12398-12405, U100), never with the browser's bubble. */}
+              <BookSelect
+                value={origBook}
+                onChange={setOrigBook}
+                mainBooks={['SALES']}
+                required={false}
+              />
             </div>
             {/* Two buttons (Import, Import remaining) need room beside the bill number. */}
             <div className="field" style={{ minWidth: 280 }}>

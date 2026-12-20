@@ -1256,6 +1256,37 @@ export const salesReturn = {
     ),
 
     C(
+      'refusal.empty-form-no-browser-bubble',
+      'T06',
+      'refusal',
+      'U100: with Orig Book left blank an empty Save shows the desktop text "Please Insert Item Value and try" (TR_SALE_RTN.cs:12398-12405), never the browser bubble "Please select an item in the list.", at 1366x768',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const before = await counts(ctx);
+        await openReturn(page);
+        const orig = page.getByRole('combobox', { name: 'Configured book', exact: true }).nth(1);
+        await orig.selectOption('');
+        const invalid = await page.evaluate(
+          () => document.querySelectorAll('form :invalid').length,
+        );
+        assert.equal(invalid, 0, 'no control blocks the form with a browser bubble');
+        const response = await saveReturn(page);
+        assert(response.status() >= 400 && response.status() < 500, `status ${response.status()}`);
+        await page.locator('.msg.err').first().waitFor();
+        const shown = (await page.locator('.msg.err').first().innerText()).trim();
+        assert.equal(shown, 'Please Insert Item Value and try');
+        assert.deepEqual(await counts(ctx), before);
+        await ctx.shot(page, 'empty-no-bubble');
+        return {
+          observation: `Orig Book blank; refused ${response.status()}: ${shown}`,
+          expected: '4xx + "Please Insert Item Value and try" + no browser bubble + no write',
+          database: { before, after: before },
+        };
+      },
+    ),
+
+    C(
       'refusal.import-missing-bill',
       'T04',
       'refusal',
