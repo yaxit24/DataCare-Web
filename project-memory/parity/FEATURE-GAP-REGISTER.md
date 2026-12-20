@@ -481,18 +481,13 @@ Formula fidelity is pinned, not assumed: `karigar-fine` writes
 (`MS_UPDATE.cs:33043-33074`) — summing a *serial number* is odd, but it is what the shop's existing data was
 produced by, so "correcting" it to sum pieces would mark a different set of tags active.
 
-### `SRNO_MAST` — a genuine desktop/web divergence, deliberately not implemented
+### `SRNO_MAST` — serial-master backfill not built (schema resolved by B235)
 
 `BtnCounter` (`MS_UPDATE.cs:32465-32495`) backfills `SRNO_MAST` **one row per tag**, filtering existing rows
-by `TAG_NO` and inserting where absent. The web schema treats the same table as a **numbering counter**:
-`uq_srno_mast_tenant_company_location` is unique on `(tenant_id, CO_CODE, LC_CODE)` and `seedCompany`
-provisions exactly one row per company/location with `VCH_SRNO = 0, TAG_SRNO = 0`.
-
-The two meanings are incompatible — a per-tag insert violates the constraint, and relaxing the constraint
-would permit a second counter row and hand out duplicate voucher numbers. Which semantics the web should keep
-is a product decision, so the operation is absent rather than implemented against a guess. **To resolve:**
-either formally waive it (if `SRNO_MAST` is the counter) or give the counter its own table via migration
-(if it is a tag registry).
+by `TAG_NO` and inserting where absent. Since B235 the table holds both meanings: the web's tag-serial counter is
+the row with a blank `TAG_NO` (partial unique index `uq_srno_mast_counter`), and Purchase and Tag Opening write the
+desktop's per-tag rows beside it (`srnoMastTags.ts`). The backfill is no longer blocked by the schema; it is simply
+not built yet, and a port must skip blank tag numbers so it never writes a second counter-shaped row.
 
 **Still absent: 8 further data repairs** (`btnAc` ledger rebuild, `btnStock`, `btnProblemQry` duplicate-tag repair,
 `btnTagDiffSet` serial backfill, `btnTagStkDelete` destructive convert, `BtnCounter`, `btnBarIdtl`,

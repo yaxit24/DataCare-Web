@@ -749,7 +749,15 @@ double-clicked (`:4663-4666`), stays out of the web.
 - **Not built.** The tag stone grid (MSG_IDTL -> BAR_IDTL), the HuId weight boxes (HM_ID2..4 and weights), order-linked
   tag rows (ORD_*), the per-row Ctrl+D delete of a stored tag before saving (TR_PURC.cs:10160-10210: the web deletes
   the row from the grid and the save rewrites the voucher), and the edit-mode ItCode lock of a tag row (:10470-10480).
-  VCH_SRNO and SRNO_MAST follow the web's one counter per location, as for Tag Opening; no SRNO_MAST row per tag.
+  VCH_SRNO follows the web's one counter per location, as for Tag Opening.
+- **SRNO_MAST per tag (B235).** Each saved grid tag gets the desktop's SRNO_MAST row (CO_CODE, LC_CODE, TAG_SRNO, VCH_SRNO,
+  TAG_NO, IT_CODE), the row of the same TAG_SRNO + TAG_NO deleted first (NextDm `TR_PURC.cs:13052-13055`), and a voucher
+  delete removes each tag's row by VCH_SRNO + TAG_NO (`:13462`); an edit rewrites them the same way, and a tag removed
+  from the grid keeps its row, as on the desktop. Two differences, both architectural: the web's tag-serial counter
+  stays in the same table as the row with a blank TAG_NO (one per company and location, partial unique index
+  `uq_srno_mast_counter`), where the desktop takes MAX(TAG_SRNO) over the tag rows (`:8757`); and TAG_SRNO, which the
+  desktop cuts as Mid(VCH_SRNO, 7, 6) from its twelve-digit id (`:8772`), is the web id (the bare serial) padded to six
+  digits, while a desktop-shaped id from an import is still cut as Mid does (`srnoMastTags.ts`).
 - **TagNo on Enter.** `GET /purchases/next-tag-no` gives the number NewTagNo fills when the cursor leaves ItCode
   (TR_PURC.cs:9302, :11177-11302), past the serials of the other grid rows; the number is not reserved, as the desktop's
   is not. A blank TagNo is numbered at save with the same rule. A TAG PURCHASE book (TR_PURC_HM) has no tag grid and
@@ -1309,8 +1317,12 @@ entry on a T book while the bill has a tax. The deliberate differences:
   serial (`TR_TAG_OPBL.cs:9696-9785`), with TAG_SRNO, PR_CODE, TAG_TYPE and RATE_TYPE saved (`:11066-11070`). The
   setting variants (MsNewTagNo, MsTagRpt, MsRendomTag, MsVbImport, MsLastYearTagSires) are not ported, and a company of
   a type other than blank or P reads the last serial from BAR_DETL instead of the desktop's SRNO_MAST rows
-  (`:9690-9693`), because the web keeps one SRNO_MAST counter row per location. The tag id (VCH_SRNO) is that counter.
-  A number another tag already uses is skipped.
+  (`:9690-9693`), a company-type variant that is not part of the Lite defaults. The tag id (VCH_SRNO) is the web's
+  SRNO_MAST counter (the row with a blank TAG_NO). A number another tag already uses is skipped.
+- **SRNO_MAST per tag (B235).** Each saved tag gets the desktop's SRNO_MAST row, the row of the same TAG_SRNO + TAG_NO
+  deleted first (NextDm `TR_TAG_OPBL.cs:10941-10953`): TAG_SRNO is the row's serial when the row has an SF_NO, else
+  Mid(VCH_SRNO, 7, 6) as for Purchase (see the Purchase tag grid above); the delete removes each tag's row by TAG_NO +
+  VCH_SRNO (`:11225`). A grid row without a tag number writes none, because that shape is the counter's.
 - **Typed voucher number.** A new voucher is saved under the number typed in Vch No, refused when shorter than two
   characters, and moved to the next number with the desktop's message when another voucher has it
   (`TR_TAG_OPBL.cs:10748-10753`, `:10823-10835`, `:10887`). Only digits name a voucher on the web; other text takes the

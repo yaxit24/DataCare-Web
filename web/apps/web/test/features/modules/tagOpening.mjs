@@ -1038,7 +1038,8 @@ export const tagOpening = {
         await removeVoucher(page, probe.vchNo);
         await openScreen(page);
         await fillTag(page, 1, { gross: '10.5', net: '10', touch: '91.6' });
-        // SRNO_MAST holds the tag-number counter and is updated in place, so its fault is an UPDATE fault.
+        // SRNO_MAST's tag-number counter is updated in place, so its fault is an UPDATE fault; the tags' own SRNO_MAST
+        // rows (B235) are written after the voucher set, so every fault below also takes them back.
         const updatedTables = tables.filter((t) => t === 'SRNO_MAST');
         const result = await rollbackMatrix(ctx, {
           tables: tables.filter((t) => !updatedTables.includes(t)),

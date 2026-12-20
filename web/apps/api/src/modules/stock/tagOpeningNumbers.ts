@@ -11,9 +11,8 @@ import type { VoucherScope } from '../vouchers/numbering.js';
  * - The number is PR_CODE + TAG_TYPE + Val(LC_CODE) + serial, and without the location when LC_CODE is '00'
  *   (:9778-9785).
  * The registration and setting variants (MsNewTagNo, MsTagRpt, MsRendomTag, MsVbImport four-digit serials,
- * MsLastYearTagSires and the company-type SRNO_MAST read of :9690-9693) are not part of the Lite defaults; the web keeps
- * one SRNO_MAST counter per location (numbering.ts), so a company of another type reads BAR_DETL the same way
- * (desktop-adaptations.md).
+ * MsLastYearTagSires and the company-type SRNO_MAST read of :9690-9693) are not part of the Lite defaults, so a company
+ * of another type reads BAR_DETL the same way (desktop-adaptations.md).
  */
 
 export interface TagItem {

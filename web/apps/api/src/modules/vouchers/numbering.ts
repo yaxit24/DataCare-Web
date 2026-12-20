@@ -184,8 +184,10 @@ export async function nextVoucherNo(prisma: any, s: VoucherScope): Promise<numbe
 
 /**
  * Allocate the legacy global tag serial. Unlike voucher numbers, SRNO_MAST.TAG_SRNO is scoped only
- * by tenant/company/location, so its lock deliberately excludes fiscal year and book. The unique
- * migration index and FOR UPDATE make the persisted row unambiguous.
+ * by tenant/company/location, so its lock deliberately excludes fiscal year and book. The counter is
+ * the SRNO_MAST row with a blank TAG_NO; the desktop's per-tag rows beside it carry their TAG_NO
+ * (B235, srnoMastTags.ts) and are never read here. The partial unique index uq_srno_mast_counter and
+ * FOR UPDATE make the counter row unambiguous.
  */
 export async function nextTagNoTx(
   tx: any,
@@ -196,7 +198,7 @@ export async function nextTagNoTx(
   await tx.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))', tagKey);
   const rows: Array<{ TAG_SRNO: unknown }> = await tx.$queryRawUnsafe(
     `SELECT "TAG_SRNO" FROM "SRNO_MAST"
-      WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 FOR UPDATE`,
+      WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND coalesce("TAG_NO",'')='' FOR UPDATE`,
     s.tenantId,
     s.coCode,
     s.lcCode,
@@ -208,9 +210,8 @@ export async function nextTagNoTx(
   if (rows.length === 0) {
     next = 1;
     await tx.$executeRawUnsafe(
-      // TR_TAG_OPBL/TR_PURC insert TAG_NO and IT_CODE with the counters, and MS_UPDATE later
-      // back-fills IT_CODE from BAR_DETL — so the row identifies WHICH tag the serial belongs to, not
-      // just the next number. A counter row seeded before any tag exists carries them empty.
+      // The counter row carries TAG_NO and IT_CODE empty: the per-tag rows (TR_PURC.cs:13054,
+      // TR_TAG_OPBL.cs:10945) are separate rows with their TAG_NO and IT_CODE (srnoMastTags.ts).
       `INSERT INTO "SRNO_MAST"(tenant_id,"CO_CODE","LC_CODE","TAG_SRNO","VCH_SRNO","TAG_NO","IT_CODE")
          VALUES ($1,$2,$3,$4,0,'','')`,
       s.tenantId,
@@ -222,7 +223,7 @@ export async function nextTagNoTx(
     next = Number(rows[0]?.TAG_SRNO ?? 0) + 1;
     await tx.$executeRawUnsafe(
       `UPDATE "SRNO_MAST" SET "TAG_SRNO"=$1
-        WHERE tenant_id=$2 AND "CO_CODE"=$3 AND "LC_CODE"=$4`,
+        WHERE tenant_id=$2 AND "CO_CODE"=$3 AND "LC_CODE"=$4 AND coalesce("TAG_NO",'')=''`,
       next,
       s.tenantId,
       s.coCode,
