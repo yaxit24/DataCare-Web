@@ -503,6 +503,10 @@ export const purchaseInvoice = {
     'web/apps/api/src/modules/purchase/purchase.ts',
     'web/apps/api/src/modules/purchase/purchaseHallmark.ts',
     'web/apps/api/src/modules/purchase/purchaseReopen.ts',
+    'web/apps/api/src/modules/purchase/purchaseTagGrid.ts',
+    'web/apps/api/src/routes/purchaseVoucher.ts',
+    'web/apps/web/components/PurchaseTagGrid.tsx',
+    'web/apps/web/components/PurchaseEntryForm.tsx',
     'web/apps/web/test/features/modules/purchaseInvoice.mjs',
     'web/apps/web/test/features/fixtures/catalogue.mjs',
   ],
@@ -2671,6 +2675,135 @@ export const purchaseInvoice = {
           database: { lineTaxPct: await stored() },
           downstream: { reopened: true },
         };
+      },
+    ),
+    C(
+      'wp-t1g.tag-grid-several-tags',
+      'T04',
+      'mutation',
+      'G200: Esc from the item row opens the tag grid (TR_PURC MSG); leaving ItCode fills the TagNo NewTagNo gives (TR_PURC.cs:9302, :11177-11302), Enter past KrCod opens the next row with ItCode and Counter copied (CommPassAdd :9022-9090); the save writes one PR_DETL row WITH_STOCK N, a BAR_DETL and a MAIN_STOCK row (SR_NO 2, ISR_NO = the tag row) per tag (:13149-13401, Ac_Stock.cs:140-142); Load + Update keeps them',
+      async (ctx) => {
+        const item = ITEMS.gold.code;
+        const [before] = await ctx.rows(
+          `SELECT "PR_CODE" pr,"TAG_TYPE" tt FROM "ITEM_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "IT_CODE"=$2`,
+          item,
+        );
+        await ctx.owner.$executeRawUnsafe(
+          `UPDATE "ITEM_MAST" SET "PR_CODE"='GL',"TAG_TYPE"='T' WHERE tenant_id=$1 AND "CO_CODE"='01' AND "IT_CODE"=$2`,
+          ctx.tenantId,
+          item,
+        );
+        try {
+          const [{ s: last }] = await ctx.rows(
+            `SELECT coalesce(max("TAG_SRNO"),0)::int s FROM "BAR_DETL" WHERE tenant_id=$1 AND "CO_CODE"='01'
+               AND "LC_CODE"='01' AND "PR_CODE"='GL' AND "TAG_TYPE"='T'`,
+          );
+          // PR_CODE + TAG_TYPE + Val(location 01) + 5-digit serial (TR_PURC.cs:11296-11300).
+          const tagNo = (serial) => `GLT1${String(serial).padStart(5, '0')}`;
+          const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
+          await openPurchase(page);
+          await pickSupplier(page, PARTIES.local.code);
+          await fillLine(page, 0, LINE_G);
+          await cell(page, 0, COL.othAmt).focus();
+          await cell(page, 0, COL.othAmt).press('Escape');
+          const tags = page.getByTestId('purchase-tag-grid');
+          const tagCell = (label, row) =>
+            tags.getByLabel(`Tag ${label} row ${row}`, { exact: true });
+          await tagCell('ItCode', 1).waitFor();
+          assert.equal(
+            await page.evaluate(() => document.activeElement?.getAttribute('aria-label')),
+            'Tag ItCode row 1',
+            'Esc from the item row puts the cursor on the tag grid ItCode',
+          );
+          await tagCell('ItCode', 1).fill(item);
+          await tagCell('ItCode', 1).press('Escape');
+          await tagCell('TagNo', 1).focus();
+          for (let i = 0; i < 50 && (await tagCell('TagNo', 1).inputValue()) === ''; i++)
+            await page.waitForTimeout(100);
+          assert.equal(await tagCell('TagNo', 1).inputValue(), tagNo(last + 1));
+          await tagCell('Counter', 1).fill('001');
+          await tagCell('Counter', 1).press('Escape');
+          await tagCell('GrWt', 1).fill('10');
+          await tagCell('LType', 1).fill('G');
+          await tagCell('LbrRate', 1).fill('100');
+          assert.equal(await tagCell('NetWt', 1).inputValue(), '10');
+          assert.equal(await tagCell('LbrAmt', 1).inputValue(), '1000');
+          await tagCell('KrCod', 1).focus();
+          await tagCell('KrCod', 1).press('Enter');
+          await tagCell('ItCode', 2).waitFor();
+          assert.equal(
+            await tagCell('ItCode', 2).inputValue(),
+            item,
+            'ItCode copied from the row above',
+          );
+          assert.equal(
+            await tagCell('Counter', 2).inputValue(),
+            '001',
+            'Counter copied (COL_RPT Y)',
+          );
+          await tagCell('GrWt', 2).fill('5.5');
+          await tagCell('TagNo', 2).focus();
+          await tagCell('ItCode', 2).focus();
+          await tagCell('TagNo', 2).focus();
+          for (let i = 0; i < 50 && (await tagCell('TagNo', 2).inputValue()) === ''; i++)
+            await page.waitForTimeout(100);
+          assert.equal(await tagCell('TagNo', 2).inputValue(), tagNo(last + 2));
+          const response = await save(page);
+          assert.equal(response.status(), 201, await response.text());
+          const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+          const written = async () => ({
+            detail: await ctx.rows(
+              `SELECT "TAG_NO" tag,"WITH_STOCK" ws FROM "PR_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+              vchNo,
+            ),
+            tags: await ctx.rows(
+              `SELECT "SR_NO"::int sr,"TAG_NO" tag,"TBL_CODE" ctr,"ITM_GWT"::float gwt,"ITM_FINE"::float fine,
+                      "LBR_AMT"::float lbr,"VCH_SRNO"::float id
+                 FROM "BAR_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2 ORDER BY "SR_NO"`,
+              vchNo,
+            ),
+            stock: await ctx.rows(
+              `SELECT "SR_NO"::int sr,"ISR_NO"::int isr,"TAG_NO" tag,"ITM_GWT"::float gwt
+                 FROM "MAIN_STOCK" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2 ORDER BY "ISR_NO"`,
+              vchNo,
+            ),
+          });
+          const first = await written();
+          assert.deepEqual(first.detail, [{ tag: '', ws: 'N' }]);
+          assert.deepEqual(
+            first.tags.map(({ id, ...t }) => t),
+            [
+              { sr: 1, tag: tagNo(last + 1), ctr: '001', gwt: 10, fine: 10, lbr: 1000 },
+              { sr: 2, tag: tagNo(last + 2), ctr: '001', gwt: 5.5, fine: 5.5, lbr: 550 },
+            ],
+          );
+          assert.deepEqual(first.stock, [
+            { sr: 2, isr: 1, tag: tagNo(last + 1), gwt: 10 },
+            { sr: 2, isr: 2, tag: tagNo(last + 2), gwt: 5.5 },
+          ]);
+          await page.getByRole('button', { name: 'New', exact: true }).first().click();
+          await loadVoucher(page, vchNo);
+          assert.equal(await tagCell('TagNo', 2).inputValue(), tagNo(last + 2));
+          const updated = await save(page, 'Update Purchase');
+          assert.equal(updated.status(), 200, await updated.text());
+          const again = await written();
+          assert.deepEqual(again, first, 'an unchanged update keeps every tag row and id');
+          return {
+            observation: `voucher ${vchNo}: tags ${tagNo(last + 1)}, ${tagNo(last + 2)}; PR_DETL WITH_STOCK N; 2 stock rows SR_NO 2`,
+            expected: { tags: 2, stockRows: 2, withStock: 'N' },
+            database: first,
+            downstream: { reopenedAndUpdated: again.tags.length === 2 },
+          };
+        } finally {
+          await ctx.owner.$executeRawUnsafe(
+            `UPDATE "ITEM_MAST" SET "PR_CODE"=$3,"TAG_TYPE"=$4 WHERE tenant_id=$1 AND "CO_CODE"='01' AND "IT_CODE"=$2`,
+            ctx.tenantId,
+            item,
+            before?.pr ?? null,
+            before?.tt ?? null,
+          );
+        }
       },
     ),
     C(

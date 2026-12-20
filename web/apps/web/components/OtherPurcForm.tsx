@@ -8,6 +8,7 @@ import { desktopGlobalFormKeyActions, FormKeyHints } from './FormKeys';
 import { useGridKeyboard } from './GridKeyboard';
 import { ApiError, del, get, post, put } from '../lib/api';
 import { todayLocal } from '../lib/localDate';
+import { useVoucherZoom } from '../lib/voucherZoom';
 import { openDocument } from '../lib/openDocument';
 import { usePrintGate } from '../lib/formRights';
 
@@ -188,13 +189,21 @@ export function OtherPurcForm({ mode }: { mode: OtherPurcMode }) {
   );
   const receivedTotal = money(chequeAmount + cardAmount + cashAmount + kasarAmount);
 
-  async function load() {
-    if (!coBook || !voucherNo.trim()) return;
+  // The Ledger Report's zoom opens this voucher from `?vchNo=&coBook=` (RP_LEDR.cs:10910-10923, OTH EXP and OTH INC).
+  useVoucherZoom({
+    ready: !!coBook,
+    book: coBook,
+    setBook: setCoBook,
+    load: (vchNo) => load(vchNo),
+  });
+
+  async function load(vchNo = voucherNo) {
+    if (!coBook || !vchNo.trim()) return;
     setBusy(true);
     setError('');
     try {
       const view = await get<IncomeView>(
-        `${cfg.endpoint}/${encodeURIComponent(voucherNo.trim())}?coBook=${encodeURIComponent(coBook)}`,
+        `${cfg.endpoint}/${encodeURIComponent(vchNo.trim())}?coBook=${encodeURIComponent(coBook)}`,
       );
       setVoucherNo(view.voucherNo);
       setLoadedVoucherNo(view.voucherNo);
@@ -362,7 +371,11 @@ export function OtherPurcForm({ mode }: { mode: OtherPurcMode }) {
           </label>
         </div>
         <div className="toolbar">
-          <button type="button" onClick={load} disabled={busy || !coBook || !voucherNo.trim()}>
+          <button
+            type="button"
+            onClick={() => load()}
+            disabled={busy || !coBook || !voucherNo.trim()}
+          >
             Load
           </button>
           <button type="button" onClick={save} disabled={busy || !coBook}>

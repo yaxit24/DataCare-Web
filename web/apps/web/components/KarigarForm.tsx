@@ -8,6 +8,7 @@ import { EntityImagePanel } from './EntityImagePanel';
 import { useGridKeyboard } from './GridKeyboard';
 import SubDetailGrid, { SUB_DETAIL_COMPONENT, useSubDetail } from './SubDetailGrid';
 import { openDocument } from '../lib/openDocument';
+import { useVoucherZoom } from '../lib/voucherZoom';
 
 /** Karigar (goldsmith) issue/receive. Issue = raw fine metal OUT; Receive = finished ornaments IN
  *  (wastage folded into fine), with per-line labour + optional GST + optional barcode tagging (F3). */
@@ -291,6 +292,14 @@ export default function KarigarForm({
     setErr('');
   }
 
+  // The Ledger Report's zoom opens this voucher from `?vchNo=&coBook=` (RP_LEDR.cs:10795-10808, :10903-10909, :10987-10993).
+  useVoucherZoom({
+    ready: lifecycle && !!coBook,
+    book: coBook,
+    setBook: setCoBook,
+    load: (vchNo) => loadVoucher(vchNo),
+  });
+
   // Reopen a saved karigar, old-item-sales, or jobwork voucher for edit (GET ${ep}/:vchNo).
   // The readers return numbers; the form holds strings, so every numeric field is stringified.
   // Sub-details are replaced in one shot via sub.load(perLine), using stones for KR and components
@@ -567,7 +576,9 @@ export default function KarigarForm({
         // G03: an OLD ITEM SALES voucher with no party fine and no amount: TR_PURC asks this Yes/No question and
         // saves on Yes (TR_PURC.cs:12891). The server refuses with the question's text until the request says Yes.
         const text = first instanceof ApiError ? String(first.body?.message ?? '') : '';
-        if (!oldItemSales || text !== OLD_ITEM_SALE_QUESTION || !window.confirm(text)) throw first;
+        if (!oldItemSales || text !== OLD_ITEM_SALE_QUESTION) throw first;
+        // No: the desktop only re-enables Save and returns (:12891-12895); nothing is saved, nothing is said.
+        if (!window.confirm(text)) return;
         body.confirmNoPartyFine = true;
         r = await send();
       }

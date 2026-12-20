@@ -5,6 +5,7 @@ import { post, put, get, ApiError } from '../../../../lib/api';
 import { BookSelect } from '../../../../components/BookSelect';
 import { LookupPicker } from '../../../../components/LookupPicker';
 import { VoucherList } from '../../../../components/VoucherList';
+import { useVoucherZoom } from '../../../../lib/voucherZoom';
 
 /**
  * Card Receipt / CARD ADJUST (desktop TR_CARD_REC). A customer card settlement: the party is credited
@@ -59,6 +60,14 @@ export default function CardReceiptPage() {
     setRes(null);
     setErr('');
   }
+
+  // The Ledger Report's zoom opens this voucher from `?vchNo=&coBook=` (RP_LEDR.cs:10966-10972).
+  useVoucherZoom({
+    ready: !!coBook,
+    book: coBook,
+    setBook: setCoBook,
+    load: (vchNo) => loadCard(vchNo),
+  });
 
   async function loadCard(vchNo: string) {
     setErr('');

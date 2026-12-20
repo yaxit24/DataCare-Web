@@ -95,6 +95,7 @@ import {
   bookWritesGstRegisterTx,
   effectivePurchaseMainBook,
   PURC_GST_MAIN_BOOKS,
+  purchaseBarDataRow,
   purchaseBarDataRows,
   purchaseLineMovesStock,
   purchaseOldSrNos,
@@ -102,6 +103,13 @@ import {
 } from './purchaseBookRules.js';
 import { purchaseStoneRows } from './purchaseStones.js';
 import { allocatePurchaseTagsTx } from './purchaseTagNumber.js';
+import {
+  lineHasTagRows,
+  purchaseTagGridTx,
+  tagLineWithStock,
+  withTagGrid,
+} from './purchaseTagGrid.js';
+import type { PurchaseTagRowInput } from './purchaseTagGrid.js';
 export { PurchaseValidationError } from './purchaseValidation.js';
 
 export interface PurchaseLineInput extends HallmarkLineInput {
@@ -184,6 +192,8 @@ export interface PurchaseLineInput extends HallmarkLineInput {
    * TR_PURC.cs:13211-13243). An empty grid writes no PR_IDTL rows, so omitting this writes none.
    */
   stones?: PurchaseStoneInput[];
+  /** G200: the tag-grid rows typed after this line (TR_PURC `MSG`, purchaseTagGrid.ts). */
+  tags?: PurchaseTagRowInput[];
 }
 
 /** One PR_IDTL sub-detail row (TR_PURC.cs:13223-13242, `DtIdtlPr.Rows[i][n]` column ordinals). */
@@ -844,7 +854,9 @@ async function writePurchaseTx(
       DESIGN_NO: text(c.in.designNo).slice(0, 20) || null, // mSG_PR[i,4]  :13103
       LOT_NO: text(c.in.lotNo).slice(0, 10) || null, // mSG_PR[i,5]  :13104
       ITM_LOT: text(c.in.itmLot).slice(0, 10) || null, // mSG_PR[i,6]  :13105
-      WITH_STOCK: purchaseWithStock(c.in.withStock, isTagBook), // B07, TR_PURC.cs:13149-13155
+      WITH_STOCK: lineHasTagRows(c.in) // G200: 'N' under the tag grid (TR_PURC.cs:13161-13164)
+        ? tagLineWithStock(c.in.withStock)
+        : purchaseWithStock(c.in.withStock, isTagBook), // B07, TR_PURC.cs:13149-13155
       BAG_WT: num(c.in.bagWt), // mSG_PR[i,8]  :13107
       ITM_OTH_WT: num(c.in.lessWt), // mSG_PR[i,13] :13111
       ITM_LOSS_WT: num(c.in.lossWt), // mSG_PR[i,14] :13112
@@ -1117,15 +1129,24 @@ async function writePurchaseTx(
     VCH_DESC: text(input.vchDesc) || null,
   });
 
-  // B06: the tags' BAR_DATA header (TR_PURC.cs:13297-13329, TR_PURC_HM.cs:8155-8179), rewritten with the voucher.
-  const barData = purchaseBarDataRows(barDetl.length > 0, computed, {
-    key,
-    vchDate,
-    vchTime: sharedVoucherTime,
-    empCode: input.empCode,
-    vchDesc: input.vchDesc,
-    mainUser: ctx.mainUser,
+  // G200: the tag grid's BAR_DETL and MAIN_STOCK rows (purchaseTagGrid.ts, TR_PURC.cs:13297-13401, Ac_Stock.cs:142).
+  const tagGrid = await purchaseTagGridTx(tx, input.scope, isPurchaseQuotation ? [] : lines, {
+    ...{ key, vchDate, vchTime: sharedVoucherTime, acCode: input.acCode, hdVchNo: ctx.hdVchNo },
+    ...{ vchType: bookPolicy.vchType, bookName: bookPolicy.bookName, mainUser: ctx.mainUser },
+    ...{ companyLabourType: behavior.labourType, vbImport: behavior.vbImport, isTagBook },
+    ...{ pad: tagSerialWidth(behavior), srNoOffset: barDetl.length ? computed.length : 0 },
+    persisted: ctx.persistedTagSrnos,
   });
+  // B06: the tags' BAR_DATA header (TR_PURC.cs:13297-13329, TR_PURC_HM.cs:8155-8179), rewritten with the voucher.
+  // G200: TR_PURC's own test is the tag grid's totals (TR_PURC.cs:13304, purchaseTagGrid.ts hasContent).
+  const barHead = {
+    ...{ key, vchDate, vchTime: sharedVoucherTime, empCode: input.empCode },
+    ...{ vchDesc: input.vchDesc, mainUser: ctx.mainUser },
+  };
+  const barData = tagGrid.hasContent
+    ? [purchaseBarDataRow(barHead)]
+    : purchaseBarDataRows(barDetl.length > 0, computed, barHead);
+  barDetl.push(...(tagGrid.barDetl as typeof barDetl));
 
   // Preserve the tender helper's component-by-component rounding for stored BILL_OS.
   const tender = isPurchaseQuotation
@@ -1247,6 +1268,7 @@ async function writePurchaseTx(
       // U25: Purc_Stk copies ITM_LOT on a loose row, '' on a tag row (Ac_Stock.cs:140, :142); never NULL.
       ITM_LOT: c.in.tagNo ? '' : text(c.in.itmLot).slice(0, 10),
     }));
+  mainStock.push(...(tagGrid.mainStock as typeof mainStock));
 
   // TR_PURC.cs:12100,12108,12923,12927: hidden voucher evidence uses configured BOOK_DATA name.
   await insertRowTx(tx, 'TEMP_BOOK_DATA', tenantId, {
@@ -1950,7 +1972,10 @@ export async function getPurchaseTx(
   return {
     ...purchaseHeaderView(headers[0]!, await hasWebRoundOffLegTx(tx, params)),
     linkedSale: await purchaseSaleLinkStateTx(tx, scope, headers[0]!),
-    lines: details.map((row) => purchaseLineView(row, stonesBySrNo.get(stoneKey(row)) ?? [])),
+    lines: withTagGrid(
+      details.map((row) => purchaseLineView(row, stonesBySrNo.get(stoneKey(row)) ?? [])),
+      (await purchaseMainBookTx(tx, scope)) === 'TAG PURCHASE' ? [] : [details, tags],
+    ),
     tags: tags.map(purchaseTagView),
     version: await purchaseVersionTx(tx, scope, voucherNo), // N51: sent back as expectedVersion
   };
