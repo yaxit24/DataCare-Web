@@ -1,7 +1,7 @@
 'use client';
 import { toIsoDate } from '@datacare/core';
 import { useRouter } from 'next/navigation';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { postCommand, put, get, del, ApiError } from '../../../../lib/api';
 import { useIdempotencyKey } from '../../../../lib/idempotencyKey';
 import { useBusinessScope } from '../../../../components/BusinessScope';
@@ -20,6 +20,7 @@ import { focusLabel, focusLater, rowOfFocus } from '../../../../lib/gridFocus';
 import { contraTyped, fineEnter, plainEnter, type FineColumn } from '../../../../lib/contraKeys';
 import { numberAfterSave } from '../../../../lib/cashBankEntry';
 import { useNextVoucherNo } from '../../../../lib/cashBankNextNumber';
+import { useVoucherNoBox } from '../../../../lib/voucherNoBox';
 
 /** Desktop "Fine Jv Entry" opens TR_CONTRA with `CurBookHelp('FINE JV')` (MDI_FORM.cs:8360-8365). */
 const FINE_JV_MAIN_BOOKS = ['FINE JV'];
@@ -69,20 +70,22 @@ export default function FineJvPage() {
   const [busy, setBusy] = useState(false);
   const [version, setVersion] = useState('');
   const [loadedVch, setLoadedVch] = useState('');
-  const [voucherLookup, setVoucherLookup] = useState('');
   const vchNoRef = useRef<HTMLInputElement>(null); // the < and > buttons press Down and Up in it (U214)
+  // Vch No: the screen's numbers (the next one, an opened voucher) and the operator's; a late next-number answer never
+  // replaces a typed number or an open voucher's (lib/voucherNoBox).
+  const numberBox = useVoucherNoBox(vchNoRef);
+  const voucherLookup = numberBox.value;
   // U242: the number the next save takes, which CLEAR_DATA writes into Vch No as its value and focuses
   // (TR_CONTRA.cs:2396-2404, :2417). Blank until the first answer; while a voucher is open the box holds that voucher.
-  const [nextNo, setNextNo] = useNextVoucherNo('CONTRA_DATA', coBook, loadedVch, result?.vchNo);
+  const [nextNo, setNextNo, rereadNextNo] = useNextVoucherNo(
+    'CONTRA_DATA',
+    coBook,
+    loadedVch,
+    result?.vchNo,
+  );
   // Bumped when the cursor goes to Vch No, once the box has its new value (CLEAR_DATA ends with tVchNo.Focus(),
   // TR_CONTRA.cs:2417; U242).
   const [focusTick, setFocusTick] = useState(0);
-  // Whether Vch No holds a number the screen wrote (the next number, a loaded voucher) and not one that was typed.
-  const numberWritten = useRef(false);
-  function writeNumber(value: string) {
-    numberWritten.current = true;
-    setVoucherLookup(value);
-  }
   // Esc leaves the grid and goes to Employee on a touched entry (TR_CONTRA_KeyDown, TR_CONTRA.cs:2974-2994; U243).
   const [touched, setTouched] = useState(false);
   const [f1, setF1] = useState<FineJvF1Row[] | null>(null);
@@ -98,13 +101,11 @@ export default function FineJvPage() {
   const n = (v: string) => Number(v || 0);
   // CLEAR_DATA writes the next number into Vch No whenever it is known and no voucher is open (TR_CONTRA.cs:2396-2404;
   // U242). The number stays selected, as when the cursor arrives in a box, so the operator can type over it.
+  // The answer is offered: a number typed or a voucher opened while it was on its way stays.
+  const { offer } = numberBox;
   useEffect(() => {
-    if (!loadedVch && nextNo) writeNumber(nextNo);
-  }, [nextNo, loadedVch]);
-  useLayoutEffect(() => {
-    const box = vchNoRef.current;
-    if (numberWritten.current && box && document.activeElement === box) box.select();
-  }, [voucherLookup]);
+    if (!loadedVch && nextNo) offer(nextNo);
+  }, [nextNo, loadedVch, offer]);
   useEffect(() => {
     if (!focusTick) return;
     vchNoRef.current?.focus();
@@ -208,7 +209,8 @@ export default function FineJvPage() {
 
   function resetForm() {
     clearEntry();
-    if (nextNo) writeNumber(nextNo);
+    numberBox.write(nextNo);
+    rereadNextNo(); // CLEAR_DATA takes MAX(VCH_NO) + 1 afresh
     setMetal('G');
     setResult(null);
     setErr('');
@@ -229,7 +231,7 @@ export default function FineJvPage() {
       const no = String(d.voucherNo ?? vchNo);
       setLoadedVch(no);
       setVersion(d.version);
-      writeNumber(no);
+      numberBox.show(no);
       setRows(
         (d.lines ?? []).map((l: any) => ({
           crdr: String(l.crdr).toUpperCase() === 'CR' ? 'CR' : 'DR',
@@ -330,7 +332,7 @@ export default function FineJvPage() {
       const next = numberAfterSave({ vchNo: saved.vchNo, edited: !!loadedVch }, nextNo);
       clearEntry();
       setNextNo(next);
-      writeNumber(next);
+      numberBox.write(next);
       setFocusTick((tick) => tick + 1);
       // G101: the save clears the form and calls BtnPrint_Click (TR_CONTRA.cs:2897-2903), a new voucher and an edit alike.
       await voucherPrint.print(String(saved.vchNo).padStart(5, '0'));
@@ -389,10 +391,7 @@ export default function FineJvPage() {
                 id="fine-jv-vch-no"
                 ref={vchNoRef}
                 value={voucherLookup}
-                onChange={(e) => {
-                  numberWritten.current = false;
-                  setVoucherLookup(e.target.value);
-                }}
+                onChange={(e) => numberBox.type(e.target.value)}
                 onKeyDown={numberKeys.onKeyDown}
                 placeholder={nextNo || '00001'}
                 style={{ width: 90 }}
