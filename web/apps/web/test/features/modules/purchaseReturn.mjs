@@ -1510,6 +1510,9 @@ export const purchaseReturn = {
             vchNo,
           );
           assert.deepEqual([h, tax[0].n], [{ tax: 0, tot: EXPECT_W.net }, 0]);
+          // The save prints the return at once (B122); let that preview land before the cleanup removes the
+          // temporary book, or the print GET races the delete and the browser logs its failure.
+          await savedPrintShown(page);
           return {
             observation: `book ${NT}: proposed tax ${proposed}, voucher ${vchNo} total ${h.tot}, TAX_DATA rows ${tax[0].n}`,
             expected: { proposedTax: '0', tax: 0, total: EXPECT_W.net, taxRows: 0 },
