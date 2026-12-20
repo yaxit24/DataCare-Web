@@ -185,6 +185,11 @@ const TAGGED = {
       if (cols.length && table !== 'BOOK_DATA' && table !== 'BOOK_DETL')
         await owner.$executeRawUnsafe(`DELETE FROM "${table}" WHERE tenant_id=$1`, tenantId);
     }
+    // SRNO_MAST has no VCH_NO: the tags' own rows (B235) go here, the counter row (blank TAG_NO) stays.
+    await exec(
+      `DELETE FROM "SRNO_MAST" WHERE tenant_id=$1 AND coalesce("TAG_NO",'')<>''`,
+      tenantId,
+    );
     await setFlag('CO_SET_NEW', 'NEGATIVE_STK_SALE', 'Y');
     await setFlag('CO_SET_NEW', 'EMP_AS_USER', 'N');
     await setFlag('CO_SET', 'EMP_CODE_MANDATORY', 'N');
@@ -439,6 +444,71 @@ const TAGGED = {
     expect(removed.statusCode, removed.body).toBe(200);
     for (const table of ['BAR_DETL', 'MAIN_STOCK', 'BAR_DATA', 'PR_DETL'])
       expect(await rows(table, 'PR', vchNo, '"VCH_NO"'), table).toHaveLength(0);
+  });
+
+  it('B235: each saved tag gets its SRNO_MAST row beside the counter; edit rewrites, delete removes (NextDm TR_PURC.cs:13052-13055, :13462)', async () => {
+    await seedSerial();
+    const tagSerials = () =>
+      query(
+        `SELECT "TAG_SRNO","VCH_SRNO","TAG_NO","IT_CODE" FROM "SRNO_MAST"
+          WHERE tenant_id=$1 AND "CO_CODE"='01' AND "LC_CODE"='01' AND coalesce("TAG_NO",'')<>''
+          ORDER BY "TAG_NO"`,
+        tenantId,
+      );
+    const counters = () =>
+      query(
+        `SELECT "TAG_SRNO"::int t FROM "SRNO_MAST"
+          WHERE tenant_id=$1 AND "CO_CODE"='01' AND "LC_CODE"='01' AND coalesce("TAG_NO",'')=''`,
+        tenantId,
+      );
+    const [start] = await counters();
+    const vchNo = await create('/purchases', purchase('PR', [TAGGED]));
+    const ids = (await tagRows(vchNo)).map((t) => [t.TAG_NO, String(Number(t.VCH_SRNO))]);
+    // The counter handed out the two tag ids (nextTagNoTx) and is still the one blank-TAG_NO row.
+    expect(await counters()).toEqual([{ t: start!.t + 2 }]);
+    expect(ids).toEqual([
+      ['ORG100004', String(start!.t + 1)],
+      ['ORG100005', String(start!.t + 2)],
+    ]);
+    // :13054: TAG_SRNO = Mid(VCH_SRNO, 7, 6), the six-digit serial of the desktop id (:8765-8772); VCH_SRNO [51];
+    // TAG_NO [3]; IT_CODE [2].
+    const expected = ids.map(([tagNo, id]) => ({
+      TAG_SRNO: id!.padStart(6, '0'),
+      VCH_SRNO: id,
+      TAG_NO: tagNo,
+      IT_CODE: 'ORG',
+    }));
+    expect(await tagSerials()).toEqual(expected);
+    // An unchanged edit keeps the tag ids; :13052 deletes each row by TAG_SRNO + TAG_NO before inserting it, so none
+    // is doubled.
+    const view = (await call('GET', `/purchases/${vchNo}?coBook=PR`)).json();
+    const same = await call('PUT', `/purchases/${vchNo}`, {
+      ...purchase('PR', view.lines),
+      expectedVersion: view.version,
+    });
+    expect(same.statusCode, same.body).toBe(200);
+    expect(await tagSerials()).toEqual(expected);
+    // The second tag removed from the grid: the save loop never reaches it, so its row stays, as on the desktop.
+    const again = (await call('GET', `/purchases/${vchNo}?coBook=PR`)).json();
+    const edited = await call('PUT', `/purchases/${vchNo}`, {
+      ...purchase(
+        'PR',
+        again.lines.map((l: any) => ({ ...l, tags: l.tags.slice(0, 1) })),
+      ),
+      expectedVersion: again.version,
+    });
+    expect(edited.statusCode, edited.body).toBe(200);
+    expect(await tagSerials()).toEqual(expected);
+    expect(await counters()).toEqual([{ t: start!.t + 2 }]);
+    // Delete: :13462 removes each tag of the voucher by VCH_SRNO + TAG_NO; the counter stays.
+    const version = (await call('GET', `/purchases/${vchNo}?coBook=PR`)).json().version;
+    const removed = await call(
+      'DELETE',
+      `/purchases/${vchNo}?coBook=PR&expectedVersion=${encodeURIComponent(version)}`,
+    );
+    expect(removed.statusCode, removed.body).toBe(200);
+    expect(await tagSerials()).toEqual([expected[1]]);
+    expect(await counters()).toEqual([{ t: start!.t + 2 }]);
   });
 
   it('G200: a row with no weight, Mrp or Oth Amt is not saved (TR_PURC.cs:13335); a TAG PURCHASE book has no grid', async () => {

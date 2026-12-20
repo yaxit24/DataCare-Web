@@ -110,6 +110,7 @@ import {
   withTagGrid,
 } from './purchaseTagGrid.js';
 import type { PurchaseTagRowInput } from './purchaseTagGrid.js';
+import { deleteVoucherTagSerialsTx, writeBarTagSerialsTx } from '../stock/srnoMastTags.js';
 export { PurchaseValidationError } from './purchaseValidation.js';
 
 export interface PurchaseLineInput extends HallmarkLineInput {
@@ -1375,6 +1376,7 @@ async function writePurchaseTx(
     ],
   });
 
+  await writeBarTagSerialsTx(tx, input.scope, tagGrid.barDetl); // B235: NextDm TR_PURC.cs:13052-13055
   // Lot register (LOT_DETL): the save ends with PrKr_Lot for this voucher (TR_PURC.cs:13685-13687), which copies
   // only the lines that name a lot (Ac_Stock.cs:624, `AND A.LOT_NO <> ''`). LOT_DETL is in PURCHASE_WRITE_TABLES, so
   // edit and delete reverse it.
@@ -2377,6 +2379,7 @@ export async function deletePurchaseTx(
     ...purchaseParams(scope, voucherNo),
   );
   await assertPurchaseTagsUnconsumedTx(tx, scope, voucherNo, 'deleted');
+  await deleteVoucherTagSerialsTx(tx, scope, voucherNo); // B235: NextDm TR_PURC.cs:13462
   await releasePurchaseReferencesTx(tx, scope, voucherNo);
   if (isConsignmentPurchase) {
     await applyConsignmentPurchaseAdjustmentsTx(tx, scope, voucherNo, -1);

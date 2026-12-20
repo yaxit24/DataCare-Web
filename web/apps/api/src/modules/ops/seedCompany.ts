@@ -1047,7 +1047,15 @@ export async function provisionCompanyTx(
   }
   // G201: the Lite Estimate (032) and Credit Note (346), with the slot layouts of the web's SL and SRT.
   if (!templatesOnly) books += await seedLiteSalesBooks(tx, absent, tenantId, coCode, lcCode);
-  if (await absent('SRNO_MAST', '"CO_CODE"=$2 AND "LC_CODE"=$3', coCode, lcCode)) {
+  // The tag-serial counter is the SRNO_MAST row with a blank TAG_NO; per-tag rows (B235) are not counters.
+  if (
+    await absent(
+      'SRNO_MAST',
+      `"CO_CODE"=$2 AND "LC_CODE"=$3 AND coalesce("TAG_NO",'')=''`,
+      coCode,
+      lcCode,
+    )
+  ) {
     await tx.$executeRawUnsafe(
       `INSERT INTO "SRNO_MAST"(tenant_id,"CO_CODE","LC_CODE","VCH_SRNO","TAG_SRNO") VALUES ($1,$2,$3,0,0)`,
       tenantId,

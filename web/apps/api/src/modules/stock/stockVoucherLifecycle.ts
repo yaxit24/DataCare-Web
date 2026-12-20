@@ -2,6 +2,7 @@ import { round, toIsoDate } from '@datacare/core';
 import { assertTagOpeningSaveTx } from '../shared/saveGuards.js';
 import { tagKarigarLineColumns } from './tagKarigarLine.js';
 import {
+  afterTagOpeningSaveTx,
   auditDeletedVoucherTx,
   auditRemovedTagRowsTx,
   setOrderTagGenTx,
@@ -760,8 +761,7 @@ async function writeTagOpeningTx(
       { table: 'MAIN_STOCK', rows: [...tagStock, ...relief] },
     ],
   });
-  // TR_TAG_OPBL.cs:11312: the order lines the tags answer are marked generated (SL_ORD_DETL.TAG_GEN = 'Y').
-  await setOrderTagGenTx(tx, scope, ctx.voucherNo, 'Y');
+  await afterTagOpeningSaveTx(tx, scope, ctx.voucherNo, details); // B235 SRNO_MAST, :11312 TAG_GEN
   return {
     vchNo: Number(ctx.voucherNo),
     tags: input.lines.length,

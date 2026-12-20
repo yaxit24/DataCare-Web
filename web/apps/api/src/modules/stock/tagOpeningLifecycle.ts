@@ -4,6 +4,7 @@ import { DESKTOP_MESSAGES } from '../shared/desktopMessages.js';
 import { type StoneSubDetailInput } from '../shared/stoneSubDetail.js';
 import { assertVoucherVersionTx, versionKeyOf, voucherVersionTx } from '../vouchers/version.js';
 import type { VoucherScope } from '../vouchers/numbering.js';
+import { deleteSrnoMastTagRowsTx } from './srnoMastTags.js';
 
 export interface TagOpeningLine {
   tagNo?: string;
@@ -209,10 +210,9 @@ export function withLotKarigarFill(input: TagOpeningInput): TagOpeningLine[] {
 }
 
 /**
- * TR_TAG_OPBL.cs:11421-11422: per tag, the identity and photograph rows go first. The web keeps
- * ONE SRNO_MAST counter row per company/location (schema uq_srno_mast_tenant_company_location;
- * numbering.ts:177-213), never the desktop's per-tag rows, so the desktop's per-tag SRNO_MAST
- * delete has no row to act on here and is deliberately not a blanket counter delete.
+ * TR_TAG_OPBL.cs:11421-11422 (NextDm :11225-11227): per tag, the SRNO_MAST row by TAG_NO + VCH_SRNO
+ * and the photograph rows go first (B235, srnoMastTags.ts). The tag-serial counter (the SRNO_MAST row
+ * with a blank TAG_NO) is never matched.
  */
 export async function deleteTagOpeningOwnedRows(
   tx: any,
@@ -221,6 +221,7 @@ export async function deleteTagOpeningOwnedRows(
   rows: Array<Record<string, unknown>>,
 ) {
   for (const row of rows) {
+    await deleteSrnoMastTagRowsTx(tx, scope, [{ vchSrno: row.VCH_SRNO, tagNo: row.TAG_NO }]);
     await tx.$executeRawUnsafe(
       `DELETE FROM "TAG_IMAGE_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3
          AND "TAG_NO"=$4 AND "VCH_SRNO"=$5`,

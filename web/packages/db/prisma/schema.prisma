@@ -6356,6 +6356,8 @@ model SL_PR_DETL {
   @@map("SL_PR_DETL")
 }
 
+/// B235: the tag-serial counter (blank TAG_NO, one per company and location) and the desktop's per-tag rows. The partial
+/// unique index on the counter row (uq_srno_mast_counter) is migration-owned (Prisma cannot express a partial index).
 model SRNO_MAST {
   tenantId String  @map("tenant_id") @db.VarChar(24)
   rowId    BigInt  @id @default(autoincrement()) @map("row_id")
@@ -6366,8 +6368,8 @@ model SRNO_MAST {
   TAG_NO   String? @db.VarChar(15)
   IT_CODE  String?
 
-  @@unique([tenantId, CO_CODE, LC_CODE], map: "uq_srno_mast_tenant_company_location")
   @@index([tenantId])
+  @@index([tenantId, CO_CODE, LC_CODE, TAG_NO], map: "idx_srno_mast_tag")
   @@map("SRNO_MAST")
 }
 

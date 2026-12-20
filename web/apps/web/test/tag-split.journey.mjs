@@ -255,13 +255,15 @@ export async function seedTagSplit(sql) {
   });
   // Nudge the tag serial counter high so children get recognisable numbers (RH9001, RH9002). The first tag
   // allocation creates SRNO_MAST lazily (vouchers/numbering.ts nextTagNoTx), so a clean database has no row to
-  // update: upsert the exact (tenant, company, location) counter row, shaped like the lazily created one.
+  // update: upsert the exact (tenant, company, location) counter row (blank TAG_NO, uq_srno_mast_counter), shaped
+  // like the lazily created one.
   await expectRows(
     1,
     sql(
       `INSERT INTO "SRNO_MAST"(tenant_id,"CO_CODE","LC_CODE","TAG_SRNO","VCH_SRNO","TAG_NO","IT_CODE")
        VALUES($1,'01','01','9000','0','','')
-       ON CONFLICT (tenant_id,"CO_CODE","LC_CODE") DO UPDATE SET "TAG_SRNO"=EXCLUDED."TAG_SRNO"`,
+       ON CONFLICT (tenant_id,"CO_CODE","LC_CODE") WHERE coalesce("TAG_NO",'')=''
+       DO UPDATE SET "TAG_SRNO"=EXCLUDED."TAG_SRNO"`,
     ),
     'company 01 location 01 tag serial counter',
   );
