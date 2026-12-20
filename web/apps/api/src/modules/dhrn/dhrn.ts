@@ -414,7 +414,7 @@ export async function issueDhrn(
   context?: { tx: any; identity: VoucherIdentity },
 ): Promise<{ vchNo: number; monthInt: number; intAmt: number }> {
   completeFinanceScope(input.scope);
-  if (!input.borrowerAc) throw new DhrnValidationError('borrower account is required');
+  if (!input.borrowerAc) throw new DhrnValidationError('Please Insert Party and try');
   if (!(input.principal > 0)) throw new DhrnValidationError('principal must be positive');
   const date = voucherDate(input.vchDate || input.fromDate);
   const run = async (tx: any, identity: VoucherIdentity) => {
@@ -1205,7 +1205,7 @@ export async function editDhrnIssue(
   isuNo: number | string,
 ): Promise<{ vchNo: number }> {
   completeFinanceScope(input.scope);
-  if (!input.borrowerAc) throw new DhrnValidationError('borrower account is required');
+  if (!input.borrowerAc) throw new DhrnValidationError('Please Insert Party and try');
   const tenantId = input.scope.tenantId;
   const d = voucherDate(input.vchDate);
   const res = await withTxBudget(prisma, tenantId, 'voucher', async (tx: any) => {
@@ -1335,7 +1335,7 @@ export async function editDhrnReceipt(
   vchNo: number | string,
 ): Promise<{ vchNo: number; outstanding: number }> {
   completeFinanceScope(input.scope);
-  if (!input.borrowerAc) throw new DhrnValidationError('borrower account is required');
+  if (!input.borrowerAc) throw new DhrnValidationError('Please Insert Party and try');
   const tenantId = input.scope.tenantId;
   const d = voucherDate(input.vchDate);
   return withTxBudget(prisma, tenantId, 'voucher', async (tx: any) => {

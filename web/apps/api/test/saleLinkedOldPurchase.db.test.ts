@@ -427,7 +427,7 @@ d('Sale with a linked old-gold purchase (owner decision 2B, PR2)', () => {
         deleteUser: 'og2clerk',
       };
       await expect(deleteStrayPurchase(prisma, input)).rejects.toThrow(
-        `Linked with sale SL/${fmt(saved.vchNo)}; delete it from the sale`,
+        `You Cant Delete This Voucher Becouse Voucher Is Linkd With`,
       );
       expect(await count('PR_DATA', '043')).toBe(2);
       await owner.$executeRawUnsafe(
@@ -652,6 +652,8 @@ d('Sale with a linked old-gold purchase (owner decision 2B, PR2)', () => {
     const pscope = { ...scope, coBook: '043' };
     const stored = (await getPurchase(prisma, pscope, pr.VCH_NO)) as any;
     const refusal = `Linked with sale SL/${fmt(saved.vchNo)}; open that sale`;
+    // Delete says the desktop's box (TR_PURC.cs:13856), the link book's name being BOOK_DATA.BOOK_NAME of SL_BILL_DBCD.
+    const deleteRefusal = `And Vch No = ${fmt(saved.vchNo)}  Please Delete Then First ....`;
     await expect(
       editPurchase(
         prisma,
@@ -663,7 +665,7 @@ d('Sale with a linked old-gold purchase (owner decision 2B, PR2)', () => {
     ).rejects.toThrow(refusal);
     await expect(
       deletePurchase(prisma, { scope: pscope, vchNo: pr.VCH_NO, expectedVersion: stored.version }),
-    ).rejects.toThrow(refusal);
+    ).rejects.toThrow(deleteRefusal);
     expect(await purchases('043')).toHaveLength(1);
   });
 });
@@ -871,7 +873,9 @@ d('Sale with a linked old-gold purchase through HTTP: rights, idempotency, read'
       payload: {},
     });
     expect(live.statusCode, live.body).toBe(400);
-    expect(live.json().message).toContain('; delete it from the sale');
+    expect(live.json().message).toContain(
+      'You Cant Delete This Voucher Becouse Voucher Is Linkd With',
+    );
     await owner.$executeRawUnsafe(
       `DELETE FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='SL' AND "VCH_NO"=$2`,
       TENANT,

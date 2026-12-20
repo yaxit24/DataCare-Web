@@ -249,9 +249,7 @@ export default function ItemLotPage() {
   return (
     <div>
       <FormKeyHints actions={formKeys} />
-      <h1>
-        Item Lot Intake
-      </h1>
+      <h1>Item Lot Intake</h1>
       {msg && <div className={`msg ${msg.kind}`}>{msg.text}</div>}
       <form onSubmit={submit}>
         <div className="panel">

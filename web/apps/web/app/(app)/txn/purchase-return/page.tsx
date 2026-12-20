@@ -44,6 +44,7 @@ import {
 import { todayLocal } from '../../../../lib/localDate';
 import { billTotals, purchaseReturnRoundingPolicy } from '@datacare/core';
 import { useVoucherZoom } from '../../../../lib/voucherZoom';
+import { useSaleNextNumber } from '../../../../lib/useSaleNextNumber';
 
 const n = (v: string) => Number(v || 0);
 const r2 = (x: number) => Math.round((x + 1e-9) * 100) / 100;
@@ -70,6 +71,7 @@ export default function PurchaseReturnPage() {
   // through the same handler as a new one; loadedVchNo is the voucher being edited ('' for a new one).
   const [voucherLookup, setVoucherLookup] = useState('');
   const [loadedVchNo, setLoadedVchNo] = useState('');
+  const [savedVchNo, setSavedVchNo] = useState<number | undefined>();
   // N245 (D5): the version the loaded voucher was read with; an edit and a delete send it back.
   const [loadedVersion, setLoadedVersion] = useState('');
   const [vchDate, setVchDate] = useState(today);
@@ -182,6 +184,9 @@ export default function PurchaseReturnPage() {
   const taxPrev = previewTotals.tax;
   const totalPrev = previewTotals.total;
 
+  // B38: Voucher No holds the book's next number as its value, on open and after every save (CLEAR_DATA, TR_KR_ISU.cs).
+  const next = useSaleNextNumber(coBook, loadedVchNo, savedVchNo, setVoucherLookup, 'PR_DATA');
+
   function newReturn() {
     setVoucherLookup('');
     setLoadedVchNo('');
@@ -222,6 +227,7 @@ export default function PurchaseReturnPage() {
       setErr('select the return book and enter a voucher number first');
       return;
     }
+    if (next.isNext(requested.trim())) return; // Load on the book's next number is the new entry (B38)
     setErr('');
     setBusy(true);
     try {
@@ -369,6 +375,8 @@ export default function PurchaseReturnPage() {
       // B122, TR_KR_ISU.cs:5308-5309: after the save CLEAR_DATA, then BtnPrint_Click: the form starts the next
       // voucher and the saved return's print shows in the page.
       newReturn();
+      next.clear(Number(saved.vchNo));
+      setSavedVchNo(Number(saved.vchNo));
       setResult(saved);
       void printSaved(String(saved.vchNo).padStart(5, '0'));
     } catch (e) {
@@ -402,7 +410,6 @@ export default function PurchaseReturnPage() {
                 aria-label="Voucher No"
                 value={voucherLookup}
                 onChange={(e) => setVoucherLookup(e.target.value)}
-                placeholder="00001"
               />
             </div>
             <button type="button" className="ghost" disabled={busy} onClick={() => loadReturn()}>

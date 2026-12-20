@@ -957,6 +957,30 @@ export const wholesaleSale = {
       ],
     }),
     C(
+      'b38.next-voucher-number',
+      'T01',
+      'read-only',
+      'B38: CLEAR_DATA writes the book next number into tVchNo (TR_WH_SALE.cs): a new Wh Sales voucher opens with Voucher No holding it as its value, at 1366x768.',
+      async (ctx) => {
+        const { page } = await open(ctx);
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const [row] = await ctx.rows(
+          `SELECT coalesce(max("VCH_NO"::int),0)+1 n FROM "RATE_CUT_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}'`,
+        );
+        const want = String(row.n).padStart(5, '0');
+        const box = page.getByLabel('Voucher No', { exact: true });
+        for (let i = 0; i < 60 && (await box.inputValue()) !== want; i++)
+          await page.waitForTimeout(100);
+        assert.equal(await box.inputValue(), want, 'Voucher No holds the next number on open');
+        assert.equal(await box.getAttribute('placeholder'), null, 'a value, not a grey hint');
+        await ctx.shot(page, 'next-number');
+        return {
+          observation: `Voucher No showed ${want}`,
+          expected: 'the next number as the box value',
+        };
+      },
+    ),
+    C(
       'entry.book-family',
       'T01',
       'read-only',

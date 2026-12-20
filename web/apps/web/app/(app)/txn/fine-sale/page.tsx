@@ -192,9 +192,7 @@ export default function FineSalePurchasePage() {
 
   return (
     <div>
-      <h1>
-        Fine Sale / Purchase
-      </h1>
+      <h1>Fine Sale / Purchase</h1>
       {msg && <div className={`msg ${msg.kind}`}>{msg.text}</div>}
       <form onSubmit={submit}>
         <div className="panel">

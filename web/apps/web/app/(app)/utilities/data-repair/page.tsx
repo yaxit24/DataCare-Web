@@ -174,7 +174,7 @@ export default function DataRepairPage() {
   return (
     <div>
       <h1>
-        Data Repair <span className="muted">— rebuild and reconcile derived data (MS_UPDATE)</span>
+        Data Repair <span className="muted">— rebuild and reconcile derived data</span>
       </h1>
       <p className="muted">
         Each operation shows exactly what it will change before anything is committed. Every run is

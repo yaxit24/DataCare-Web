@@ -278,7 +278,13 @@ export default function OrderCancelPage() {
   }
 
   // B38: Vch No holds the book's next number, on open and after every save (CLEAR_DATA, TR_SL_ORD_ADJ.cs).
-  const next = useSaleNextNumber(coBook, loadedVch, Number(savedVch) || undefined, setVoucherLookup, 'SL_ORD_ADJ');
+  const next = useSaleNextNumber(
+    coBook,
+    loadedVch,
+    Number(savedVch) || undefined,
+    setVoucherLookup,
+    'SL_ORD_ADJ',
+  );
   // tVchNo_KeyDown (:3951-3977): F1 lists the vouchers, Up/Down step through them, Enter opens one.
   const numberKeys = useVoucherNumberKeys({
     table: 'SL_ORD_ADJ',

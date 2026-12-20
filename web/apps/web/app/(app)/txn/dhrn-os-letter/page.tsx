@@ -40,7 +40,7 @@ export default function DhrnOsLetterPage() {
   return (
     <div>
       <h1>
-        Dhrn Os Letter <span className="muted">— pledge outstanding statement (RP_DHRN_OS)</span>
+        Dhrn Os Letter <span className="muted">— pledge outstanding statement</span>
       </h1>
       {err && <div className="msg err">{err}</div>}
       <form className="panel" onSubmit={(e) => e.preventDefault()} style={{ maxWidth: 680 }}>
