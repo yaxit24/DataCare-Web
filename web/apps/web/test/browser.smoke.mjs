@@ -884,7 +884,9 @@ try {
   await item.press('ArrowLeft');
   await expectFocused(tag, 'tag');
   await item.focus();
-  await item.press('End');
+  await item.evaluate((element) =>
+    element.setSelectionRange(element.value.length, element.value.length),
+  );
   await item.press('ArrowRight');
   await expectFocused(gridInput(0, 8), 'design');
   await page.keyboard.press('Escape');
@@ -897,6 +899,14 @@ try {
 
   const otherAmount = gridInput(0, 12);
   await otherAmount.focus();
+  // U209: Oth Amt Enter now walks on to Tot Amt, Tax% and Net Amt (columns 35-37, TR_SALE.cs:8950-8958); only
+  // Net Amt Enter starts the next row (:13138-13158).
+  await page.keyboard.press('Enter');
+  await expectGridFocus(0, 135);
+  await page.keyboard.press('Enter');
+  await expectGridFocus(0, 136);
+  await page.keyboard.press('Enter');
+  await expectGridFocus(0, 137);
   await page.keyboard.press('Enter');
   const secondRowItem = gridInput(1, 0);
   await secondRowItem.waitFor();
@@ -952,7 +962,7 @@ try {
 
   // A pending append retry must not steal a deliberate move to another cell in the same grid.
   await page.evaluate(() => {
-    const appendFrom = document.querySelector('[data-grid-row="0"][data-grid-column="12"] input');
+    const appendFrom = document.querySelector('[data-grid-row="0"][data-grid-column="137"] input');
     const deliberateTarget = document.querySelector(
       '[data-grid-row="0"][data-grid-column="2"] input',
     );
