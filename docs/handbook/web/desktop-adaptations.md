@@ -1857,3 +1857,15 @@ for the same content in a web layout. What the web does and where it differs:
   the company setting `MsLbrType`, read once `/settings` answers. After Save the form clears to a new voucher and the
   Print Menu opens as on the desktop (`:6430-6445`); the web also keeps the line `Saved - Approval Issue #n` above the
   form because the browser has no tab title to confirm the save.
+- **WhatsApp share button (X03, owner decision D6).** The desktop sends the bill itself: the Print button
+  (`TR_SALE_HM.cs:11842-11846`) calls `WappReport` (`:12006-12033`), which sends `"Dear : " + party + " Bill No = " + vchNo +
+  " Total :" + total + " " + SmsDetail` (`:11612`; the Os Amt prefix only when `MsOsBillSms = Y`) to `MsCountryId + party
+  mobile` through a WhatsApp client, only when the mobile is longer than 5 characters, a second copy to the admin mobile
+  (`:11848`, `:12036-12060`), and not on an edit (`:11619-11622`). The web sends nothing from the server (decision D6).
+  Every voucher screen's recent-voucher list (`VoucherList`) carries a **WhatsApp** link beside Print: it opens
+  `https://wa.me/<mobile>?text=<message>` in a new tab, with 91 added to a 10-digit mobile (`MsCountryId` defaults to 91,
+  `MS_OPNCOMP.cs:1120-1123`; the web does not read `CO_SET.COUNTRY_ID`). The message is the desktop's text with the voucher
+  type, the date and the company name added: `Dear : <party> <type> No = <no> Date : <dd/MM/yyyy> Total :<amount> - <company>`;
+  the link carries nothing else. A party without a mobile (5 digits or fewer, as on the desktop) gets a disabled button with
+  the tooltip "The party has no mobile number". Not built: the admin copy, the `Os Amt` and `SmsDetail` (`MSG_DETL`) parts,
+  attachment, the on-print auto-send, and WhatsApp on the Print Menu dialog itself (the list row is the one shared place).
