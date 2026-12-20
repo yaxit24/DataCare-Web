@@ -1234,9 +1234,7 @@ async function writePurchaseTx(
       VCH_TYPE: bookPolicy.vchType,
       BOOK_NAME: bookPolicy.bookName,
       AC_CODE: input.acCode,
-      // Purc_Stk copies the line's MAIN_USER into the stock row (Ac_Stock.cs:140 `A.VCH_TIME,A.MAIN_USER`), as the
-      // tag rows already do (purchaseTagGrid.ts); without it Data Refresh's Stock check lists every web purchase.
-      MAIN_USER: ctx.mainUser || null,
+      MAIN_USER: ctx.mainUser || null, // Purc_Stk copies the line's A.MAIN_USER (Ac_Stock.cs:140), as tag rows do
       IT_CODE: c.in.itCode,
       TAG_NO: c.in.tagNo || 'N', // '' from a reopened untagged line is still the 'N' sentinel (WP-28)
       VCH_SRNO: tagSrnos.get(idx) ?? 0,
