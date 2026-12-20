@@ -57,7 +57,10 @@ export async function resolveIssueTagsTx(
       continue;
     }
     if (!isApprovalTag(line.tagNo)) {
-      out.push({ ...line, tagNo: 'N', vchSrno: 0, itType: itemType });
+      // TR_APR_ISU.cs:6192-6201: an empty TagNo cell saves TAG_NO N with VCH_SRNO 0; a cell holding N (the loose piece
+      // picked from the TagNo help, U225) is not empty, so it keeps the picked row's id from grid column 41.
+      const picked = text(line.tagNo).toUpperCase() === 'N' && num(line.vchSrno) > 0;
+      out.push({ ...line, tagNo: 'N', vchSrno: picked ? num(line.vchSrno) : 0, itType: itemType });
       continue;
     }
     const identity = await resolveLiveTagIdentityTx(tx, {

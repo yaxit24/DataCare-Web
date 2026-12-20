@@ -99,6 +99,16 @@ const SOURCES: Record<
     // tag help leaves it out (TR_SALE_RTN.cs:8585, TR_WH_SALE.cs:10525).
     where: `"TAG_NO"::text <> 'N'`,
   },
+  // The Sales Party Name help over the address book (tAcName_KeyDown F1, TR_SALE.cs:19545-19557: AcNameL, AcCodeL,
+  // AddressL, CityL, MobileL of the company and location, ORDER BY AC_NAME).
+  addresses: {
+    table: 'ADD_MAST',
+    code: 'AC_CODE',
+    name: 'AC_NAME',
+    extra: ['AC_ADD1', 'AC_CITY', 'AC_MOBILE'],
+    help: ['AC_NAME'],
+    byLocation: true,
+  },
   states: { table: 'STATE_MAST', code: 'STATE_CODE', name: 'STATE_NAME', extra: ['STATE_SHORT'] },
   /**
    * RP_ALL (Order Report) selector lists: the City/Area combos load the distinct AC_MAST values
@@ -377,6 +387,10 @@ export async function lookupAvailableTags(
   const n = lookupRowLimit(limit) ?? 'ALL';
   const find = `%${text(term)}%`;
   const lcCode = text(options.lcCode);
+  // U225: `form=approval` is the Approval Isu TagNo help (TR_APR_ISU.cs:4949-4953). Its query has no TAG_NO <> 'N', so a
+  // loose piece in stock with a positive VCH_SRNO balance (a Sales Return's loose line, TR_SALE_RTN.cs:13895-13979) is
+  // listed as TagNo N, by TAG_NO first like any tag; every other tag help leaves it out.
+  const untagged = options.form === 'approval';
   return withTxBudget(prisma, tenantId, 'read', async (tx: any) => {
     const rows: Record<string, unknown>[] = await tx.$queryRawUnsafe(
       `WITH bar AS (
@@ -401,7 +415,7 @@ export async function lookupAvailableTags(
           WHERE b.tenant_id=$1 AND b."CO_CODE"=$2 AND ($3::text='' OR b."LC_CODE"=$3)
             AND coalesce(b."EMP_ISU"::text,'') <> 'Y'
             AND (b."TAG_NO"::text ILIKE $4 OR coalesce(b."IT_CODE",'')::text ILIKE $4)
-            AND ${barTagAvailableSql('b')}
+            AND ${barTagAvailableSql('b', untagged)}
           ORDER BY b."TAG_NO",coalesce(b."VCH_SRNO",0),coalesce(b."IT_CODE"::text,''),b.row_id
        ),
        web AS (
