@@ -227,6 +227,8 @@ function differences(
         interState: false,
         discountAmount: 150,
         hallmarkAmount: 245,
+        // U25: the Hallmark Sale screen's own save (hallmarkSaleCommand sends it on every save).
+        hallmarkForm: true,
         cashAmt: 20000,
         // B17 / G16 / B113: the totals grid's accounts and amounts (TR_SALE_HM.cs:11086-11123), the UPI grid
         // (:11544-11575) and the bill tax by its code (:10316-10328).
@@ -400,6 +402,13 @@ function differences(
         DISC_AMT: 311,
         ITM_REMARK: 'Bridal set',
       });
+      // U25: TR_SALE_HM spreads the header tax into IT_TAX_AMT (TR_SALE_HM.cs:11660-11683) but never the header
+      // discount (150 here) into IT_DISC_AMT, which keeps its default 0 on every line, at the create and the edit.
+      for (const set of [before, after])
+        for (const row of set.SL_DETL ?? []) {
+          expect(Number(row.IT_DISC_AMT)).toBe(0);
+          expect(Number(row.IT_TAX_AMT)).toBeGreaterThan(0);
+        }
       expect(String(after.SL_DATA?.[0]?.VCH_DATE)).toContain(DAY);
     });
 
