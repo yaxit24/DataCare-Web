@@ -1112,6 +1112,8 @@ export const wholesaleSale = {
     'web/apps/web/test/features/modules/wholesaleSale.mjs',
     'web/apps/web/test/features/modules/wholesaleSaleParty.mjs',
     'web/apps/web/test/features/modules/wholesaleSaleHeader.mjs',
+    'web/apps/web/components/VoucherList.tsx',
+    'web/apps/web/app/globals.css',
   ],
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: {
@@ -1119,6 +1121,40 @@ export const wholesaleSale = {
       'catalogue defaults; refusal cases set and restore their own CO_SET / CO_MAST flag',
   },
   cases: [
+    C(
+      'u02.desk-layout-1366',
+      'T17',
+      'read-only',
+      'U02 (WP-L1): TR_WH_SALE.cs InitializeComponent draws the Issue grid (MSG 1162x103, :4922) and the Receive grid (MSG_PR 1162x66, :5056) as fixed controls that scroll inside themselves, and the saved-voucher list opens on F1 as a window over the form. At 1366x768 each web grid sits in its own scrolling box of about that height, and the recent-voucher list opens over the form from the action bar: the work area never scrolls',
+      async (ctx) => {
+        const { page } = await open(ctx);
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const boxes = await page.evaluate(() =>
+          ['Issue lines', 'Receive lines'].map((name) => {
+            const box = document
+              .querySelector(`table[aria-label="${name}"]`)
+              ?.closest('.desk-items');
+            if (!box) return `${name}: no box`;
+            const style = getComputedStyle(box);
+            const height = box.getBoundingClientRect().height;
+            return `${name}: own scroll ${style.overflowY === 'auto'}, height ${height >= 66 && height <= 120 ? 'desktop' : Math.round(height)}`;
+          }),
+        );
+        const recent = page.locator('.voucher-list');
+        await recent.getByRole('button', { name: /Recent vouchers/ }).click();
+        await recent.getByRole('button', { name: 'Refresh', exact: true }).waitFor();
+        const list = await page.evaluate(() => {
+          const panel = document.querySelector('.voucher-list');
+          const main = document.querySelector('main.content');
+          return `list ${getComputedStyle(panel).position}, work area scroll ${main.scrollHeight - main.clientHeight <= 2 ? 'none' : main.scrollHeight - main.clientHeight}`;
+        });
+        const observation = [...boxes, list].join('; ');
+        const expected =
+          'Issue lines: own scroll true, height desktop; Receive lines: own scroll true, height desktop; list fixed, work area scroll none';
+        assert.equal(observation, expected);
+        return { observation, expected };
+      },
+    ),
     blankEnterHelpCase(C, {
       source: 'TR_WH_SALE.cs:14559, :14753',
       boxes: [

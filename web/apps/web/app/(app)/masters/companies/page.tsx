@@ -238,7 +238,7 @@ export default function CompanyPage() {
     );
   };
   return (
-    <main>
+    <main className="desk-form">
       <h1>Company</h1>
       {message && (
         <div role="status" className="msg">

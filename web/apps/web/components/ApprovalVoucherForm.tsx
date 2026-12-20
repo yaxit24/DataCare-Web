@@ -345,7 +345,7 @@ export default function ApprovalVoucherForm({
   const fixed = { flex: '0 0 auto' } as const;
 
   return (
-    <div>
+    <div className="desk-form">
       <div className="toolbar" style={{ margin: '0 0 4px' }}>
         <h1 style={{ margin: 0 }}>{title}</h1>
         <span className="spacer" />
