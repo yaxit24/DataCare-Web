@@ -248,4 +248,42 @@ export const headerCases = [
       };
     },
   ),
+  C(
+    'b38.next-voucher-number',
+    'T01',
+    'mutation',
+    'B38, U242: CLEAR_DATA writes the book next number into tVchNo as its value (TR_CONTRA.cs:2396-2404), on open (also before any save) and right after a save; at 1366x768',
+    async (ctx) => {
+      const { page } = await ctx.session();
+      await page.setViewportSize({ width: 1366, height: 768 });
+      const nextNo = async () =>
+        String(
+          (
+            await ctx.rows(
+              `SELECT coalesce(max("VCH_NO"::int),0)::int top FROM "CONTRA_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}'`,
+            )
+          )[0].top + 1,
+        ).padStart(5, '0');
+      const holds = (value) =>
+        page.waitForFunction((n) => document.querySelector('#fine-jv-vch-no')?.value === n, value);
+      const before = await nextNo();
+      await openFineJv(page);
+      await holds(before);
+      await fillGrid(page, twoRows({ fine: '1.5' }));
+      const response = await save(page);
+      assert.equal(response.status(), 201, await response.text());
+      const saved = String((await response.json()).vchNo).padStart(5, '0');
+      assert.equal(saved, before, 'the save took the number the box showed');
+      const after = await nextNo();
+      assert.notEqual(after, before);
+      await holds(after);
+      await ctx.shot(page, 'b38-next-number');
+      return {
+        observation: `Vch No held ${before} on open, the save took it, then it held ${after}`,
+        expected: 'the next number as the box value on open and after the save',
+        database: { saved, rows: await sourceRows(ctx, saved) },
+        downstream: { next: after },
+      };
+    },
+  ),
 ];

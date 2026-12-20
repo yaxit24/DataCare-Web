@@ -10,7 +10,7 @@ import {
 } from './approvalHelpers.mjs';
 
 /**
- * Feature: Sales → Hallmark Sale (desktop TR_SALE_HM, D14), at the desktop reference size 1366x768.
+ * Feature: Sales → Hallmark Sale (desktop TR_SALE_HM, D14), at the desktop reference size 1366x768. WP-S5: shared bar, item-grid box and Vch Date cases run in voucher-shell.
  *
  * A hallmark sale is an SL_DATA sale on the seeded SL book (BOOK_TYPE 'T', SL_AMT_TYPE 'N', TAX_CODE blank → '10').
  * Expected values are hand calculations from the desktop source:

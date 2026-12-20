@@ -63,6 +63,7 @@ import {
   SalesOrderDesignPreview,
 } from '../../../../components/SalesOrderDesignPicker';
 import { DesktopDateInput } from '../../../../components/DesktopDateInput';
+import { ITEMS_BOX } from '../../../../lib/itemsBox';
 
 const r2 = (x: number) => round(x, 2);
 /** The row cells the grid shows (U222); the specifications section shows the others. */
@@ -865,7 +866,7 @@ export default function SalesOrderPage() {
             </div>
           </div>
 
-          <div className="panel" style={{ overflow: 'auto' }}>
+          <div className="panel" style={ITEMS_BOX}>
             <h2>Sales Order Items</h2>
             {/* U222: the desktop grid's columns in its Enter order (TR_SALE_ORD.cs:7894-7900, l-so-grid-desk.png). */}
             <table className="grid" onKeyDown={handleGridKey}>

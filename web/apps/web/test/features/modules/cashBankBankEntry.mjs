@@ -39,7 +39,10 @@ const captioned = (page, caption) =>
 /** Wait until a labelled box holds a value: a pick fills the payee a moment after Enter. */
 const boxHolds = (page, label, value) =>
   page.waitForFunction(
-    ([name, wanted]) => document.querySelector(`[aria-label="${name}"]`)?.value === wanted,
+    // A date box shows dd/mm/yyyy (DesktopDateInput); the cases name the ISO day.
+    ([name, wanted]) =>
+      document.querySelector(`[aria-label="${name}"]`)?.value ===
+      wanted.replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$3/$2/$1'),
     [label, value],
   );
 
@@ -52,7 +55,7 @@ async function entryBoxes(page) {
     amount: await named('Amount'),
     narration: await named('Narration'),
     cheque: await named('Cheque No'),
-    clearing: await named('Clearing date'),
+    clearing: isoOfBox(await named('Clearing date')),
     charges: await named('Charges'),
     payee: await named('Chq Ac Name'),
     bank: await named('Bank Name'),
@@ -163,7 +166,9 @@ export const bankEntryCases = [
         assert.deepEqual(
           {
             cheque: await page.getByLabel('Cheque No', { exact: true }).inputValue(),
-            clearing: await page.getByLabel('Clearing date', { exact: true }).inputValue(),
+            clearing: isoOfBox(
+              await page.getByLabel('Clearing date', { exact: true }).inputValue(),
+            ),
             charges: await page.getByLabel('Charges', { exact: true }).inputValue(),
             payee: await page.getByLabel('Chq Ac Name', { exact: true }).inputValue(),
             bank: await page.getByLabel('Bank Name', { exact: true }).inputValue(),

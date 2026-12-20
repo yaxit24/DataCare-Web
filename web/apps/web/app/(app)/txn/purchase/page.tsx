@@ -52,6 +52,8 @@ import { carryPurchaseHeader } from '../../../../lib/purchaseCarry';
 import HallmarkPurchasePage from '../purchase-hm/page';
 import { openDocument } from '../../../../lib/openDocument';
 import { useVoucherZoom } from '../../../../lib/voucherZoom';
+import { ITEMS_BOX } from '../../../../lib/itemsBox';
+import { useSaleNextNumber } from '../../../../lib/useSaleNextNumber';
 
 const n = (v: string) => Number(v || 0);
 const str = (v: unknown) => (v == null || Number(v) === 0 ? '' : String(v));
@@ -153,6 +155,7 @@ function PlainPurchasePage() {
   const [tender, setTender] = useState<Tender>({});
   const [result, setResult] = useState<any>(null);
   const [voucherLookup, setVoucherLookup] = useState('');
+  const [savedVch, setSavedVch] = useState<number | undefined>();
   const [loadedVchNo, setLoadedVchNo] = useState('');
   const [loadedVersion, setLoadedVersion] = useState(''); // N51 (D17): sent on update and delete
   // WP-28 (D6): the stored voucher as read; every value this screen does not show is sent back on save.
@@ -187,6 +190,13 @@ function PlainPurchasePage() {
   const [hmAmount, setHmAmount] = useState('');
   const [hmTaxPct, setHmTaxPct] = useState('');
   const [rateUnfix, setRateUnfix] = useState(false);
+  // chkRateUnFix is Visible = false in the designer and shown only for a UAE company (TR_PURC_HM.cs:3703, :6941-6944).
+  const [rateUnfixOffered, setRateUnfixOffered] = useState(false);
+  useEffect(() => {
+    void get<{ rateUnfixOffered?: boolean }>('/purchases/entry-helps')
+      .then((helps) => setRateUnfixOffered(!!helps.rateUnfixOffered))
+      .catch(() => setRateUnfixOffered(false));
+  }, []);
   const [busy, setBusy] = useState(false);
   const [printDoc, setPrintDoc] = useState(''); // B122: the saved bill's print (BtnPrint_Click)
 
@@ -223,7 +233,7 @@ function PlainPurchasePage() {
     setLoadedVchNo('');
     setLoadedVersion('');
     setLoadedView(null);
-    setVoucherLookup('');
+    next.reset('');
     setResult(null);
     setPrintDoc('');
     setErr('');
@@ -292,6 +302,7 @@ function PlainPurchasePage() {
   async function openPurchase(requested: string, book = coBook): Promise<boolean> {
     const vchNo = requested.trim();
     if (!vchNo || !book) return false;
+    if (book === coBook && next.isNext(vchNo)) return true; // the book's next number is the new entry (B38)
     if (book !== coBook) setCoBook(book);
     setBusy(true);
     setErr('');
@@ -372,6 +383,10 @@ function PlainPurchasePage() {
       setBusy(false);
     }
   }
+
+  // B38: Voucher No holds the book's next number as its value, on open and after every save (CLEAR_DATA writes tVchNo,
+  // TR_PURC.cs; the Sales Invoice rule, lib/useSaleNextNumber.ts).
+  const next = useSaleNextNumber(coBook, loadedVchNo, savedVch, setVoucherLookup, 'PR_DATA');
 
   // N172 (G179): the voucher number box's F1, Up, Down and Enter (tVchNo_KeyDown, TR_PURC.cs:14407-14432).
   const numberKeys = useVoucherNumberKeys({
@@ -517,6 +532,8 @@ function PlainPurchasePage() {
       // B122, TR_PURC.cs:13777-13778: after the save CLEAR_DATA, then BtnPrint_Click. The form starts the next
       // voucher and the saved bill's print shows in the page.
       newPurchase();
+      next.clear(Number(saved.vchNo));
+      setSavedVch(Number(saved.vchNo));
       setResult(saved);
       void printSaved(String(saved.vchNo).padStart(5, '0'));
     } catch (e) {
@@ -559,9 +576,8 @@ function PlainPurchasePage() {
                 <input
                   aria-label="Voucher No"
                   value={voucherLookup}
-                  onChange={(e) => setVoucherLookup(e.target.value)}
+                  onChange={(e) => next.type(e.target.value)}
                   onKeyDown={numberKeys.onKeyDown}
-                  placeholder="00001"
                 />
               </div>
               <button type="button" className="ghost" disabled={busy} onClick={loadPurchase}>
@@ -666,7 +682,7 @@ function PlainPurchasePage() {
             </div>
             <div
               className="panel"
-              style={{ overflow: 'auto' }}
+              style={ITEMS_BOX}
               onFocus={(e) => {
                 // The item line the cursor is on owns the tag rows typed next (TR_PURC's current MSG_PR row).
                 const tr = (e.target as HTMLElement).closest(
@@ -777,14 +793,16 @@ function PlainPurchasePage() {
                       <option value="y">Yes — unregistered dealer</option>
                     </select>
                   </div>
-                  <div className="field">
-                    <label>Rate Unfixed</label>
-                    <input
-                      type="checkbox"
-                      checked={rateUnfix}
-                      onChange={(e) => setRateUnfix(e.target.checked)}
-                    />
-                  </div>
+                  {rateUnfixOffered && (
+                    <div className="field">
+                      <label>Rate Unfixed</label>
+                      <input
+                        type="checkbox"
+                        checked={rateUnfix}
+                        onChange={(e) => setRateUnfix(e.target.checked)}
+                      />
+                    </div>
+                  )}
                   <div className="field">
                     <label>Address 1</label>
                     <input value={address1} onChange={(e) => setAddress1(e.target.value)} />

@@ -286,6 +286,19 @@ async function purchaseTaxCodesTx(
   return rows.map((r) => ({ code: text(r.code), name: text(r.name), pct: num(r.pct) }));
 }
 
+/** CO_MAST.CO_SNAME = 'UAE' (DC_Main.MCo_SName, MS_OPNCOMP.cs:472). */
+async function companyIsUaeTx(
+  tx: any,
+  scope: Pick<VoucherScope, 'tenantId' | 'coCode'>,
+): Promise<boolean> {
+  const rows: Array<{ sname: string }> = await tx.$queryRawUnsafe(
+    `SELECT upper(btrim(coalesce("CO_SNAME",''))) sname FROM "CO_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 LIMIT 1`,
+    scope.tenantId,
+    scope.coCode,
+  );
+  return rows[0]?.sname === 'UAE';
+}
+
 /** `GET /purchases/entry-helps` and `GET /purchase-returns/entry-helps`: the three helps in one read transaction. */
 export function purchaseEntryHelps(
   prisma: any,
@@ -295,10 +308,13 @@ export function purchaseEntryHelps(
   employee: { empCode: string; empName: string } | null;
   narrations: string[];
   taxes: Array<{ code: string; name: string; pct: number }>;
+  /** The Rate UnFix box shows only for a UAE company (TR_PURC_HM.cs:3703 Visible = false, :6941-6944 Visible = true). */
+  rateUnfixOffered: boolean;
 }> {
   return withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => ({
     employee: await employeeForUserTx(tx, scope, user),
     narrations: await purchaseNarrationsTx(tx, scope),
     taxes: await purchaseTaxCodesTx(tx, scope),
+    rateUnfixOffered: await companyIsUaeTx(tx, scope),
   }));
 }

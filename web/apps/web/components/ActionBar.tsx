@@ -20,6 +20,7 @@ export interface ActionBarProps {
   saveLabel?: string;
   saveDisabled?: boolean;
   saveRef?: Ref<HTMLButtonElement>;
+  saveId?: string;
   saving?: boolean;
   onCancel?: () => void;
   onDelete?: () => void;
@@ -55,6 +56,7 @@ export function ActionBar(props: ActionBarProps) {
         className="primary"
         data-save-mnemonic
         data-mnemonic="save"
+        id={props.saveId}
         data-testid={props.saveTestId}
         ref={props.saveRef}
         onClick={props.onSave}

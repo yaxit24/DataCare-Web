@@ -13,6 +13,8 @@ import {
   loadFromList,
   contraRows,
   legs,
+  nextNumber,
+  voucherNoHolds,
 } from './contraEntryShared.mjs';
 import { isoOfBox } from './dateBox.mjs';
 import { clockAfter, clockGap, shopClock, shownClock, storedStamps } from './contraClockChecks.mjs';
@@ -358,6 +360,35 @@ export const keyCases = [
           'the clock the header shows is the clock the voucher stores, and a reopened voucher shows it',
         database: { stamps },
         downstream: { reopened, afterEdit: await storedStamps(ctx, BOOK, vchNo) },
+      };
+    },
+  ),
+  C(
+    'b38.next-voucher-number',
+    'T01',
+    'mutation',
+    'B38, U242: CLEAR_DATA writes the book next number into tVchNo as its value (TR_CONTRA.cs:2396-2404) and focuses it (:2417), on open and right after a save; at 1366x768',
+    async (ctx) => {
+      const { page } = await ctx.session();
+      await page.setViewportSize({ width: 1366, height: 768 });
+      const before = await nextNumber(ctx);
+      await openContra(page);
+      await voucherNoHolds(page, before);
+      await fillRow(page, 1, { crdr: 'DR', account: 'BANK', amount: 700 });
+      await fillRow(page, 2, { crdr: 'CR', account: 'CASH', amount: 700 });
+      const response = await save(page);
+      assert.equal(response.status(), 201, await response.text());
+      const saved = String((await response.json()).vchNo).padStart(5, '0');
+      assert.equal(saved, before, 'the save took the number the box showed');
+      const after = await nextNumber(ctx);
+      assert.notEqual(after, before);
+      await voucherNoHolds(page, after);
+      await ctx.shot(page, 'b38-next-number');
+      return {
+        observation: `Voucher No held ${before} on open (a value, with the cursor), the save took it, then it held ${after}`,
+        expected: 'the next number as the box value on open and after the save',
+        database: { saved, rows: await contraRows(ctx, saved) },
+        downstream: { next: after },
       };
     },
   ),

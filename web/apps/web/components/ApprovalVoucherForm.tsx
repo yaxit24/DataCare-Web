@@ -30,6 +30,7 @@ import { useVoucherZoom } from '../lib/voucherZoom';
 import { SaleReturnPrintMenu } from './SaleReturnPrintMenu';
 import { companyFlag, useCompanySettings } from '../lib/companySettings';
 import { usePrintGate } from '../lib/formRights';
+import { ActionBar } from './ActionBar';
 
 interface ApprovalView {
   voucherNo: string;
@@ -528,98 +529,77 @@ export default function ApprovalVoucherForm({
             </div>
           </div>
         </div>
-        <div className="toolbar voucher-actions" role="toolbar" aria-label="Voucher actions">
-          <label>
-            Total Pcs
-            <input
-              aria-label="Total Pcs"
-              value={totalPcs}
-              readOnly
-              tabIndex={-1}
-              style={{ width: 70 }}
-            />
-          </label>
-          <span>
-            Net {totalNet.toLocaleString('en-IN')} g ·{' '}
-            <b>Fine {totalFine.toLocaleString('en-IN')} g</b>
-          </span>
-          <span className="spacer" />
-          <button
-            type="button"
-            className="ghost"
-            title="Previous voucher"
-            data-testid={`approval-${kind}-previous`}
-            onClick={() => step('ArrowDown')}
-            disabled={!coBook}
-          >
-            ◀
-          </button>
-          <button
-            type="button"
-            className="ghost"
-            title="Next voucher"
-            data-testid={`approval-${kind}-next`}
-            onClick={() => step('ArrowUp')}
-            disabled={!coBook}
-          >
-            ▶
-          </button>
-          <button
-            type="button"
-            data-testid={`approval-${kind}-excel`}
-            className="ghost"
-            onClick={() => void exportExcel()}
-            disabled={!coBook}
-          >
-            Exel
-          </button>
-          <button
-            type="button"
-            data-testid={`approval-${kind}-print`}
-            data-mnemonic="print"
-            className="ghost"
-            onClick={print}
-            disabled={!loadedNo}
-          >
-            <u>P</u>rint
-          </button>
-          <button
-            data-testid={`approval-${kind}-save`}
-            data-save-mnemonic
-            data-mnemonic="save"
-            className="primary"
-            disabled={busy || !coBook || !lines.some((line) => line.itCode.trim())}
-          >
-            {busy ? 'Saving…' : loadedNo ? `Update #${loadedNo}` : 'Save'}
-          </button>
-          <button
-            type="button"
-            data-testid={`approval-${kind}-new`}
-            data-mnemonic="cancel"
-            className="ghost"
-            onClick={reset}
-          >
-            New
-          </button>
-          <button
-            type="button"
-            data-testid={`approval-${kind}-delete`}
-            data-mnemonic="delete"
-            className="danger"
-            onClick={() => void remove()}
-            disabled={!loadedNo || busy}
-          >
-            <u>D</u>elete
-          </button>
-          <button
-            type="button"
-            data-mnemonic="exit"
-            className="ghost"
-            onClick={() => router.back()}
-          >
-            E<u>x</u>it
-          </button>
-        </div>
+        <ActionBar
+          lead={
+            <>
+              <label>
+                Total Pcs
+                <input
+                  aria-label="Total Pcs"
+                  value={totalPcs}
+                  readOnly
+                  tabIndex={-1}
+                  style={{ width: 70 }}
+                />
+              </label>
+              <span>
+                Net {totalNet.toLocaleString('en-IN')} g ·{' '}
+                <b>Fine {totalFine.toLocaleString('en-IN')} g</b>
+              </span>
+              <button
+                type="button"
+                className="ghost"
+                title="Previous voucher"
+                data-testid={`approval-${kind}-previous`}
+                onClick={() => step('ArrowDown')}
+                disabled={!coBook}
+              >
+                ◀
+              </button>
+              <button
+                type="button"
+                className="ghost"
+                title="Next voucher"
+                data-testid={`approval-${kind}-next`}
+                onClick={() => step('ArrowUp')}
+                disabled={!coBook}
+              >
+                ▶
+              </button>
+              <button
+                type="button"
+                data-testid={`approval-${kind}-excel`}
+                className="ghost"
+                onClick={() => void exportExcel()}
+                disabled={!coBook}
+              >
+                Exel
+              </button>
+            </>
+          }
+          print={
+            <button
+              type="button"
+              data-testid={`approval-${kind}-print`}
+              data-mnemonic="print"
+              className="ghost"
+              onClick={print}
+              disabled={!loadedNo}
+            >
+              <u>P</u>rint
+            </button>
+          }
+          saveTestId={`approval-${kind}-save`}
+          saveLabel={loadedNo ? `Update #${loadedNo}` : 'Save'}
+          saveDisabled={busy || !coBook || !lines.some((line) => line.itCode.trim())}
+          saving={busy}
+          cancelTestId={`approval-${kind}-new`}
+          onCancel={reset}
+          deleteTestId={`approval-${kind}-delete`}
+          onDelete={() => void remove()}
+          deleteDisabled={!loadedNo}
+          onExit={() => router.back()}
+        />
       </form>
       {listDialog && (
         <ApprovalHelpDialog
