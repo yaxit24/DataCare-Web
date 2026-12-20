@@ -366,6 +366,15 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
   // resolution that leaving the cell starts must not race the pick (it would report an ambiguous number the operator
   // has just disambiguated).
   const filling = useRef(new Set<number>());
+  // V11-02: the tag fills and typed-tag resolutions in flight. Leaving the cell for the Save / Update button starts a
+  // resolution; the save waits for it (and resolves any row still typed) before it writes, so one click saves, as the
+  // desktop's BtnSave_Click does on the committed cell (TR_TAG_CAN.cs:4942, :4994-5017).
+  const inFlight = useRef(new Set<Promise<unknown>>());
+  const track = (work: Promise<unknown>) => {
+    inFlight.current.add(work);
+    const done = () => inFlight.current.delete(work);
+    work.then(done, done);
+  };
   async function fillTag(index: number, tagNo: string, vchSrno?: number) {
     const wanted = typedText(tagNo).trim();
     if (!wanted) return;
@@ -379,6 +388,12 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
       const query = new URLSearchParams({ coBook, tagNo: wanted });
       if (vchSrno) query.set('vchSrno', String(vchSrno));
       const source = await get<TagSourceView>(`${cfg.endpoint}/source?${query}`);
+      // The filled rows are also kept in `latest` at once, so a save waiting on this fill writes them (V11-02).
+      latest.current = withSpareRow(
+        changeRow(latest.current, index, (row) => rowFromSource(source, row, settings, mode), mode),
+        settings,
+        mode,
+      );
       updateRow(index, (row) => rowFromSource(source, row, settings, mode));
       setActive(index);
       setError('');
@@ -390,7 +405,7 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
   }
 
   /** A number typed without choosing from the list resolves on leaving the cell when it names one live instance. */
-  async function resolveTypedTag(index: number) {
+  async function resolveTypedTag(index: number, onSave = false) {
     const row = latest.current[index];
     if (filling.current.has(index) || !row || !unresolvedTag(row)) return;
     const typed = row.tagNo.trim();
@@ -411,6 +426,9 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
       );
       if (exact.length === 1) {
         await fillTag(index, typed, Number(exact[0]!.VCH_SRNO) || undefined);
+      } else if (onSave) {
+        // The save names the row itself (the desktop's save-time check, TR_TAG_CAN.cs:5000-5003).
+        return;
       } else if (exact.length > 1) {
         setError(`Tag ${typed} has ${exact.length} live instances; pick one from the list (F1)`);
       } else {
@@ -618,6 +636,20 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
   }
 
   async function save() {
+    // V11-02: a tag typed in a row and not yet resolved (the click on Update left the cell, so its resolution is
+    // only starting) is resolved first and the voucher then saved in the same click: BtnSave_Click reads the
+    // committed grid (TR_TAG_CAN.cs:4994-5017; a new voucher's typed tag takes its VCH_SRNO from MAIN_STOCK there).
+    setBusy(true);
+    try {
+      while (inFlight.current.size) await Promise.all([...inFlight.current]);
+      for (let index = 0; index < latest.current.length; index++) {
+        if (unresolvedTag(latest.current[index]!)) await resolveTypedTag(index, true);
+      }
+      while (inFlight.current.size) await Promise.all([...inFlight.current]);
+    } finally {
+      setBusy(false);
+    }
+    const rows = latest.current;
     const pending = rows.findIndex(unresolvedTag);
     if (pending >= 0) {
       const typed = rows[pending]!.tagNo.trim();
@@ -735,7 +767,7 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
         return (
           <td
             key={position}
-            onBlur={() => void resolveTypedTag(index)}
+            onBlur={() => track(resolveTypedTag(index))}
             // TR_TAG_CAN.cs:3866: a Stock Adjust line may have no tag; Enter on a blank tag moves to ItCode.
             onKeyDownCapture={(event) => mode === 'adjust' && passBlankEnter(event, row.tagNo)}
           >
@@ -744,7 +776,9 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
               value={row.tagNo}
               onChange={(value) => updateRow(index, (r) => setCell(r, 'tagNo', value))}
               onPick={(picked) =>
-                void fillTag(index, String(picked.code ?? ''), Number(picked.VCH_SRNO) || undefined)
+                track(
+                  fillTag(index, String(picked.code ?? ''), Number(picked.VCH_SRNO) || undefined),
+                )
               }
               placeholder="tag… (F1)"
               ariaLabel={`TagNo ${where}`}
@@ -1291,7 +1325,7 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
           onPick={(row) => {
             const at = tagHelp.index;
             setTagHelp(null);
-            void fillTag(at, String(row.code ?? ''), Number(row.VCH_SRNO) || undefined);
+            track(fillTag(at, String(row.code ?? ''), Number(row.VCH_SRNO) || undefined));
             focusCell(`TagNo line ${at + 1}`);
           }}
           onClose={() => {
