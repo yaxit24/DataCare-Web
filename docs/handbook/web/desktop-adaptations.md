@@ -727,6 +727,10 @@ double-clicked (`:4663-4666`), stays out of the web.
   and L Amt from KR_LBR_RATE / KR_LBR_AMT, and the counter (`:3408`); the rate is left to the operator. L Type, L Amt and
   Oth Amt are in the row's extra fields. The stock-out row copies the counter, stock date, labour rate, wastage,
   design, size and ghat % of the line (Purc_Rtn_Stk, `Ac_Stock.cs:331`).
+- **Purchase Rtn card account (B42).** TR_KR_ISU keeps the card's own account in `PR_DATA.CARD_AC` (row 6 of the totals
+  grid, `:5082`), which Purc_Rtn_Ledr legs 18/19 and Purc_Rtn_Rojmel row 07 read (`Ac_Ledr.cs:540-542`,
+  `Ac_Rojmel.cs:785`). The web screen has one bank field for cheque and card, so the writer stores it as `CARD_AC` when
+  a card amount is typed (an API caller may send `cardAc`); the legs are then the desktop's.
 
 ### Purchase tag grid (WP-T1G, G200)
 

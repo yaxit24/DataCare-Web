@@ -60,7 +60,8 @@ Families and their state (`ACCOUNT_REFRESH_VERIFIED` in `web/apps/api/src/module
 | Cash/Bank | `data-refresh-account-cash-bank` | `cashBankPostInput` (Cash_Ledr / Bank_Ledr `Ac_Ledr.cs:565-610`, Cash_Rojmel / Bank_Rojmel `Ac_Rojmel.cs:179-219`)     | yes   | yes                   |
 | Purchase  | `data-refresh-account-purchase`  | `purchasePostInput` (Purc_Ledr `Ac_Ledr.cs:377-476`, Purc_Rojmel `Ac_Rojmel.cs:115-177`, Purc_GST `Ac_Tax.cs:111-132`) | yes   | yes (G46)             |
 | Sales     | `data-refresh-account-sales`     | `salePostInput` (Sales_Ledr `Ac_Ledr.cs:61-172`, Sales_Rojmel `Ac_Rojmel.cs:61-113`, Sales_GST `Ac_Tax.cs:92-98`)      | yes   | yes (G46, D10)        |
-| Purchase Return | `data-refresh-account-purchase-return` | the return writer's `buildPurchaseReturnLedger`, `buildExpenseLegs`, `receiptLegs`, `buildPurchaseReturnRojmel`, `gstTaxRows` (desktop: Purc_Rtn_Ledr `Ac_Ledr.cs:481-564`, Purc_Rtn_Rojmel `Ac_Rojmel.cs:763-796`, Purc_Rtn_GST `Ac_Tax.cs:229-250`) | yes | **no — preview only** |
+| Purchase Return | `data-refresh-account-purchase-return` | the return writer's `buildPurchaseReturnLedger`, `buildPurchaseReturnDayBook` (`purchaseReturnPosting.ts`) and `gstTaxRows`, which post the desktop's Purc_Rtn_Ledr `Ac_Ledr.cs:481-564`, Purc_Rtn_Rojmel `Ac_Rojmel.cs:763-796` and Purc_Rtn_GST `Ac_Tax.cs:229-250` (B42) | yes | **no — preview only** |
+| Party Opening | `data-refresh-account-party-opening` | `checkPartyOpeningsTx` (`partyOpeningRefresh.ts`) with the writer's `openingLegs`: AcOp_Ledr `Ac_Ledr.cs:9-26` from OP_DATA (AcRefresh `MS_UPDATE.cs:2452`), one unit per party and data type (G45) | yes | **no — preview only, no apply path** |
 | Sales Return | `data-refresh-account-sales-return` | the return writer's `buildSaleReturnLedger`, `buildSaleReturnRojmel`, `saleReturnGstRows` (`saleReturnPosting.ts`, `saleReturnTax.ts`), which post the desktop's SaleReturn_Ledr `Ac_Ledr.cs:1321-1396`, SaleReturn_RojMel `Ac_Rojmel.cs:584-613` and Sales_Rtn_GST `Ac_Tax.cs:191-195` (WP-T2G: B43, B223, G202) | yes | **no — preview only** |
 | Order Cancel | `data-refresh-account-order-cancel` | `orderCancelPostings` (Order_Adj_Ledr `Ac_Ledr.cs:928-937`, Order_Adj_Rojmel `Ac_Rojmel.cs:392-400`) | yes | **no — preview only** |
 | Sales Order | `data-refresh-account-sales-order` | `orderPostingRowsTx` (Order_Ledr `Ac_Ledr.cs:28-58`, Order_Rojmel `Ac_Rojmel.cs:9-26`) | yes | **no — preview only** |
@@ -168,6 +169,22 @@ Real desktop replay, 28 Nov 2026 (the owner's 2024-25 year, loaded as stored, ag
   and `MAIN_USER` (the web wrote `'00000'` and null), and a retired book (`CUR_USE` N) keeps its vouchers, which
   the check now rebuilds as the desktop does.
 
+#### Party Opening (G45, check only)
+
+AcRefresh re-posts every party's opening with AcOp_Ledr from OP_DATA (`MS_UPDATE.cs:2452`, `Ac_Ledr.cs:9-26`): legs
+`01`/`02` for OP_AMT with OP_SIGN 'C'/'D', `03`/`04` gold and `05`/`06` silver (IT_TYPE G/S, SIGN '+'/'-', FINE_WT),
+keyed CO+LC+YEAR+'000'+'00000'+AC_CODE+DATA_TYPE+type, LD_CODE '00000', BOOK_NAME 'TR_AC_OPBL', dated the day before
+the year opens. Every party's opening is book '000' voucher '00000', so this family does not use the voucher match:
+it takes one unit per OP_DATA party and data type (shown as `000/<party>/<type>`), builds the legs with the Party
+Opening writer's own `openingLegs` (a head whose sign is neither C nor D posts nothing, as the desktop filters), and
+compares them with the party's book-'000' AC_DATA legs. A carried opening (DATA_TRFR 'Y') whose legs all carry
+'BAL TRFR' (the web's carried-opening marker, `carriedOpening.ts`) is compared under that name. Unverified: two OP_DATA
+rows for one party and type, a row outside '000'/'00000' or without DATA_TYPE, a carried row with no legs, a year with
+no opening date. 'TR_AC_OPBL' legs with no OP_DATA row are orphans; the Year-End Close's 'BAL TRFR' legs of non-party
+accounts are not this family's. The desktop applies AcOp_Ledr on every refresh, but under D11 the web family is
+preview only and has no apply path until the real-year replay (G59, Windows) shows no `differs`. Fixture suite:
+`accountRefreshPartyOpening(.db|Tz.db).test.ts`.
+
 #### Purchase Return and Sales Return (check only)
 
 Both families check the vouchers of their own books only: `PURC RETURN` books with `BOOK_INOUT` 'O' in `PR_DATA`
@@ -185,7 +202,19 @@ re-derives the settlement with `saleReturnSettlement` (BILL_TOTAL, `TR_SALE_RTN.
 stored line nets, so an exchange, a taxed interstate return and a taxed return on book 099 or 199 are checked (the
 099/199 and IGST exclusions of `Ac_Tax.cs:183-187` belong to the UAE branch). A discount is now only an older web
 return (the desktop return has none) and stays unverified, as does a GST register on a book that is not a tax-invoice
-book. The paragraph below describes the Purchase Return family and the Sales Return check before WP-T2G.
+book.
+
+**Purchase Return since B42.** The writer posts Purc_Rtn_Ledr's legs (party `01` Dr `TOT_AMT`; on an `ITM_TYPE` 'A' book
+one `STR(SR_NO)+'10'` leg per line to its group's `PURC_AC`, on any other book slot 1 as `11`, or `12` and `13` with slot
+4 when `PURC_WITH_LBR` is 'N'; tax `14`; cheque, card, cash and kasar pairs `16`-`23`; round-off `24`; fine legs
+`STR(SR_NO)+'26'`, and `'27'` with `TRAD_FINE` 'Y'), each with the header's (or line's) `HD_VCH_NO` and `MAIN_USER`, and
+Purc_Rtn_Rojmel's rows `01`-`11`. No leg carries `DISC_AMT`, so a discounted return is short by the discount, as on the
+desktop. The check feeds the same builders the stored rows, so a non-'A' book and a discounted return are now checked,
+and a return saved in the older web layout (legs 51, 52, ...) reports `differs`. Still unverified: `RATE_UNFIX` 'Y'
+(the UAE legs 02-09 and 25), hallmark, TCS and TDS amounts, a card amount without `CARD_AC`, header labour/other totals
+the lines do not give, and the drift cases below. Apply stays off until the real-year replay (Windows, D11).
+
+The paragraph below describes the Purchase Return and Sales Return checks before B42 and WP-T2G.
 
 What the stored rows cannot settle is **unverified** and never repaired: the desktop's own leg keys or any other
 layout than the writer's positional keys 51-99 (so a desktop-saved return is reported, not re-posted into the web
