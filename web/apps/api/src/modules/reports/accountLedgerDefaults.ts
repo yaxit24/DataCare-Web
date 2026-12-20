@@ -2,6 +2,7 @@ import { businessToday } from '../shared/businessClock.js';
 import { withTxBudget, type Tx, type TxBudgetPrisma } from '../shared/txBudget.js';
 import {
   selectCompanyMetal,
+  selectCompanyWorkType,
   selectDistinctMasterValues,
   selectLedgerSummarySetting,
   selectYearOpening,
@@ -24,6 +25,8 @@ export interface AccountLedgerDefaults {
   toDate: string;
   metalType: 'G' | 'S';
   voucherSummary: boolean;
+  /** CO_MAST.WORK_TYPE, a blank one is R (MS_OPNCOMP.cs:476-479); W relabels In Out as Ac Sale (RP_LEDR.cs:4590-4593). */
+  workType: 'R' | 'W';
   /** The City, Area and State drop-downs: the distinct non-blank values of AC_MAST, sorted (RP_LEDR.cs:4476-4543). */
   cities: string[];
   areas: string[];
@@ -57,6 +60,7 @@ export async function accountLedgerDefaults(
       toDate: businessToday(),
       metalType: (String(metal ?? '').trim() || 'G') === 'G' ? 'G' : 'S',
       voucherSummary: String(summary ?? '').trim() === 'Y',
+      workType: (await selectCompanyWorkType(tx, company)) === 'W' ? 'W' : 'R',
       cities: await selectDistinctMasterValues(tx, company, 'cities'),
       areas: await selectDistinctMasterValues(tx, company, 'areas'),
       states: await selectDistinctMasterValues(tx, company, 'states'),

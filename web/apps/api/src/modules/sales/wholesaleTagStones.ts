@@ -10,7 +10,9 @@
  *
  * A loose line has no tag instance and so no stones; its hand-typed item-detail rows (WP-30, `wholesaleDetailRows.ts`)
  * are written the same way, TAG_NO 'N' and VCH_SRNO 0 from the line, and projected into DM_DATA by the same rule
- * (the tag cell of the DM_DATA select is 'N' where SL_IDTL holds an empty tag, Ac_Stock.cs:857).
+ * (the tag cell of the DM_DATA select is 'N' where SL_IDTL holds an empty tag, Ac_Stock.cs:857). Rows copied with a
+ * line from the Approval or quotation import or the reopen (B144) are written as they came, under the line's tag.
+ * Every row's SR_NO is the line's OLD_SRNO (`MSG[row, 62]`, :13199-13205).
  */
 import { writtenDetails, type ComputedDetail } from './wholesaleDetailRows.js';
 type Row = Record<string, unknown>;
@@ -19,6 +21,8 @@ type Row = Record<string, unknown>;
 const DM_DATA_BOOKS = new Set(['WH SALES', 'TOUR SALES']);
 
 const n = (value: unknown): number => Number(value ?? 0) || 0;
+/** `Field & ""` / `Conversion.Val(Field)` of the DtIdtl fill (:10113-10148): a NULL stone cell is stored '' / 0. */
+const t = (value: unknown): string => String(value ?? '');
 
 export interface WholesaleStoneRows {
   idtl: Row[];
@@ -54,9 +58,15 @@ export async function buildWholesaleStoneRows(
   for (const line of issued) {
     const tag = String(line.TAG_NO ?? '').trim();
     const instance = n(line.VCH_SRNO);
-    if (!tag || tag.toUpperCase() === 'N') {
+    const tagged = !!tag && tag.toUpperCase() !== 'N';
+    // SL_IDTL.SR_NO is the line's OLD_SRNO, grid col 62 (:13199-13205); DM_DATA takes it from SL_IDTL (Ac_Stock.cs:859).
+    const serial = line.OLD_SRNO ?? line.SR_NO;
+    const own = loose.get(n(line.SR_NO));
+    // A tagged line with rows of its own (copied from the approval, the quotation or the stored voucher, B144) writes
+    // those, as the desktop writes whatever DtIdtl holds; only a freshly picked tag reads its BAR_IDTL.
+    if (!tagged || own) {
       let isr = 0;
-      for (const row of writtenDetails(loose.get(n(line.SR_NO)) ?? [])) {
+      for (const row of writtenDetails(own ?? [])) {
         isr += 1;
         const itCode = row.itCode;
         idtl.push({
@@ -72,9 +82,9 @@ export async function buildWholesaleStoneRows(
           INOUT_TYPE: line.INOUT_TYPE,
           ENTRY_TYPE: 'W',
           BOOK_NAME: line.BOOK_NAME,
-          SR_NO: line.SR_NO,
-          TAG_NO: 'N',
-          VCH_SRNO: 0,
+          SR_NO: serial,
+          TAG_NO: tagged ? tag : 'N',
+          VCH_SRNO: tagged ? instance : 0,
           ISR_NO: isr,
           IT_CODE: itCode,
           DM_CODE: row.dmCode,
@@ -117,7 +127,7 @@ export async function buildWholesaleStoneRows(
             CO_BOOK: line.CO_BOOK,
             VCH_NO: line.VCH_NO,
             MAIN_SRNO: 1,
-            SR_NO: line.SR_NO,
+            SR_NO: serial,
             ISR_NO: isr,
             VCH_DATE: line.VCH_DATE,
             ENTRY_TYPE: 'S',
@@ -136,8 +146,8 @@ export async function buildWholesaleStoneRows(
             DM_RATE: row.rate,
             DM_AMT: row.itAmt,
             EMP_CODE: '',
-            TAG_NO: 'N',
-            VCH_SRNO: 0,
+            TAG_NO: tagged ? tag : 'N',
+            VCH_SRNO: tagged ? instance : 0,
             MAIN_IT_CODE: line.IT_CODE,
             INOUT_TYPE: 'S',
             TBL_CODE: line.TBL_CODE ?? null,
@@ -173,35 +183,35 @@ export async function buildWholesaleStoneRows(
         INOUT_TYPE: line.INOUT_TYPE,
         ENTRY_TYPE: 'W',
         BOOK_NAME: line.BOOK_NAME,
-        SR_NO: line.SR_NO,
+        SR_NO: serial,
         TAG_NO: tag,
         VCH_SRNO: instance,
         ISR_NO: isrNo,
         IT_CODE: stone.IT_CODE ?? line.IT_CODE,
-        DM_CODE: stone.DM_CODE,
-        DM_NAME: stone.DM_NAME,
-        DM_COLOR: stone.DM_COLOR,
-        DM_SIZE: stone.DM_SIZE,
-        DM_ORIGIN: stone.DM_ORIGIN,
-        DM_REMARK: stone.DM_REMARK,
-        DM_SFNO: stone.DM_SFNO,
-        IT_PCS: stone.IT_PCS,
+        DM_CODE: t(stone.DM_CODE),
+        DM_NAME: t(stone.DM_NAME),
+        DM_COLOR: t(stone.DM_COLOR),
+        DM_SIZE: t(stone.DM_SIZE),
+        DM_ORIGIN: t(stone.DM_ORIGIN),
+        DM_REMARK: t(stone.DM_REMARK),
+        DM_SFNO: t(stone.DM_SFNO),
+        IT_PCS: n(stone.IT_PCS),
         IT_PCS_WT: 0,
         KR_LESS_PRC: 0,
-        IT_GWT: stone.IT_GWT,
-        KR_WT: stone.KR_WT,
-        IT_CON_PRC: stone.IT_CON_PRC,
-        IT_RATE_TYPE: stone.IT_RATE_TYPE,
-        IT_RATE: stone.IT_RATE,
-        IT_AMT: stone.IT_AMT,
-        IT_DISC_PRC: stone.IT_DISC_PRC,
-        IT_DISC_AMT: stone.IT_DISC_AMT,
-        IT_LBR_RATE: stone.IT_LBR_RATE,
-        IT_LBR_AMT: stone.IT_LBR_AMT,
-        IT_NET_AMT: stone.IT_NET_AMT,
-        KR_CON_PRC: stone.KR_CON_PRC,
-        IT_CON_WT: stone.IT_CON_WT,
-        IT_TYPE: stone.IT_TYPE,
+        IT_GWT: n(stone.IT_GWT),
+        KR_WT: n(stone.KR_WT),
+        IT_CON_PRC: n(stone.IT_CON_PRC),
+        IT_RATE_TYPE: t(stone.IT_RATE_TYPE),
+        IT_RATE: n(stone.IT_RATE),
+        IT_AMT: n(stone.IT_AMT),
+        IT_DISC_PRC: n(stone.IT_DISC_PRC),
+        IT_DISC_AMT: n(stone.IT_DISC_AMT),
+        IT_LBR_RATE: n(stone.IT_LBR_RATE),
+        IT_LBR_AMT: n(stone.IT_LBR_AMT),
+        IT_NET_AMT: n(stone.IT_NET_AMT),
+        KR_CON_PRC: n(stone.KR_CON_PRC),
+        IT_CON_WT: n(stone.IT_CON_WT),
+        IT_TYPE: t(stone.IT_TYPE),
         MAIN_USER: voucher.mainUser,
       });
       const itCode = String(stone.IT_CODE ?? line.IT_CODE ?? '');
@@ -216,24 +226,24 @@ export async function buildWholesaleStoneRows(
           CO_BOOK: line.CO_BOOK,
           VCH_NO: line.VCH_NO,
           MAIN_SRNO: 1,
-          SR_NO: line.SR_NO,
+          SR_NO: serial,
           ISR_NO: isrNo,
           VCH_DATE: line.VCH_DATE,
           ENTRY_TYPE: 'S',
           BOOK_NAME: line.VCH_TYPE,
           AC_CODE: line.AC_CODE,
           IT_CODE: itCode,
-          DM_CODE: stone.DM_CODE,
-          DM_ORIGIN: stone.DM_ORIGIN,
-          DM_REMARK: stone.DM_REMARK,
-          DM_SIZE: stone.DM_SIZE,
-          DM_COLOR: stone.DM_COLOR,
+          DM_CODE: t(stone.DM_CODE),
+          DM_ORIGIN: t(stone.DM_ORIGIN),
+          DM_REMARK: t(stone.DM_REMARK),
+          DM_SIZE: t(stone.DM_SIZE),
+          DM_COLOR: t(stone.DM_COLOR),
           DM_LOT_NO: '',
-          DM_PCS: stone.IT_PCS,
-          DM_WT: stone.IT_GWT,
+          DM_PCS: n(stone.IT_PCS),
+          DM_WT: n(stone.IT_GWT),
           DM_SIGN: '-',
-          DM_RATE: stone.IT_RATE,
-          DM_AMT: stone.IT_AMT,
+          DM_RATE: n(stone.IT_RATE),
+          DM_AMT: n(stone.IT_AMT),
           EMP_CODE: '',
           TAG_NO: tag,
           VCH_SRNO: instance,

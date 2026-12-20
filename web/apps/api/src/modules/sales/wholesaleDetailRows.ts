@@ -13,7 +13,9 @@ import {
  * the stored rows back for the reopen.
  *
  * The hosted service refuses a negative or non-numeric figure (the desktop has no check; a web request is not a
- * keyboard) and a row on a line that names a tag, whose stones come from the tag (`wholesaleTagStones.ts`).
+ * keyboard) and a typed row on a line that names a tag, whose stones come from the tag (`wholesaleTagStones.ts`).
+ * Rows copied from a source document (`detailsCopied`: the Approval or quotation import, or the reopen) travel with
+ * any line, tagged or loose, and are written as they came (B144).
  */
 type Row = Record<string, unknown>;
 
@@ -50,6 +52,7 @@ const TEXT_LIMITS = {
 const NUMERIC = [
   'pcs',
   'pcsWt',
+  'conWt',
   'krLessPrc',
   'grossWt',
   'tagWt',
@@ -103,10 +106,106 @@ function validateDetail(raw: unknown, line: number, index: number): Row {
   return out;
 }
 
+/**
+ * A detail row copied from a source document (`detailsCopied`): the Approval import's APR_IDTL rows
+ * (TR_WH_SALE.cs:16904-17055), the quotation import's SL_IDTL rows (:17832-17875) or the voucher's own SL_IDTL rows on
+ * reopen (DISPLAY_DATA). The desktop puts them into `DtIdtl` as stored and the save writes them back as they are
+ * (:13175-13250), with no CommPassTotal_Idtl: nothing is recomputed. The desktop never writes KR_CON_WT, so it is 0.
+ */
+function copiedDetail(v: Row): ComputedDetail {
+  const num = (field: string): number => v[field] as number;
+  return {
+    pcs: num('pcs'),
+    pcsWt: num('pcsWt'),
+    weight: num('grossWt'),
+    tagWt: num('tagWt'),
+    conPct: num('conPct'),
+    conWt: num('conWt'),
+    krConPct: num('krConPct'),
+    krConWt: 0,
+    rateType: v.rateType as string,
+    rate: num('rate'),
+    itAmt: num('itAmt'),
+    discPct: num('discPct'),
+    discAmt: num('discAmt'),
+    lbrRate: num('lbrRate'),
+    lbrAmt: num('lbrAmt'),
+    netAmt: num('netAmt'),
+    itType: v.itType as string,
+    itCode: v.itCode as string,
+    dmCode: v.dmCode as string,
+    dmName: v.dmName as string,
+    dmColor: v.dmColor as string,
+    dmSize: v.dmSize as string,
+    dmOrigin: v.dmOrigin as string,
+    dmRemark: v.dmRemark as string,
+    dmSfNo: v.dmSfNo as string,
+    krLessPrc: num('krLessPrc'),
+  };
+}
+
+/**
+ * Each issued line's `OLD_SRNO`, grid column 62 (TR_WH_SALE.cs:13079 writes it; SL_IDTL hangs off it, :13199-13205,
+ * and Dm_Wh_Tour_Sale_Detl joins on it, Ac_Stock.cs:859). A line that brings its own keeps it: the Approval import
+ * copies `APR_DETL.OLD_SRNO` (:16702), the quotation import and the reopen the stored `OLD_SRNO` (:17709, :12448).
+ * A new row takes its row number in Add mode and the row above's + 1 in Edit mode (CommPassAdd :8363-8370). Where that
+ * number is already a kept line's (an import with a gap, then a new row), the desktop gives two rows one number and
+ * the save hangs both rows' detail rows on the last; the web takes the next free number instead
+ * (desktop-adaptations.md, "Wh Sales line serial after an import"). Two lines naming one number are refused.
+ */
+export function lineOldSrNos(lines: any[], editing: boolean, carried = true): number[] {
+  // Col 62 travels with a line on the TR_WH_SALE item-detail workflows only; elsewhere it is the row number.
+  if (!carried) return lines.map((_, i) => i + 1);
+  const given = lines.map((line) => {
+    const value = Number(line?.oldSrNo);
+    return Number.isSafeInteger(value) && value > 0 ? value : 0;
+  });
+  const used = new Set<number>();
+  for (const [i, value] of given.entries()) {
+    if (!value) continue;
+    if (used.has(value))
+      throw new WholesaleDetailValidationError(`line ${i + 1}: oldSrNo ${value} is another line's`);
+    used.add(value);
+  }
+  const out: number[] = [];
+  for (const [i, value] of given.entries()) {
+    if (value) {
+      out.push(value);
+      continue;
+    }
+    let next = editing ? (out[i - 1] ?? 0) + 1 : i + 1;
+    if (used.has(next)) next = Math.max(...used) + 1;
+    used.add(next);
+    out.push(next);
+  }
+  return out;
+}
+
+/** The request fields a Wh Sales line carries for B144 (RateCutLine extends them). */
+export interface CopiedLineFields {
+  /**
+   * `details` are the line's own rows copied from its source (the Approval import's APR_IDTL, the quotation's or the
+   * stored voucher's SL_IDTL), written as they came on a tagged or loose line (`copiedDetail`).
+   */
+  detailsCopied?: boolean;
+  /** Grid col 62, stored as OLD_SRNO: kept from the line's source or the reopen (`lineOldSrNos`). */
+  oldSrNo?: number;
+}
+
+/**
+ * A reopened line's stored rows, col 62 and col 47: SL_IDTL hangs off OLD_SRNO, and DISPLAY_DATA puts KR_NET_WT back
+ * into col 47 (TR_WH_SALE.cs:12448, :12514), which the save writes back as it is (:13128).
+ */
+export function storedLineDetails(stored: Map<number, Row[]>, line: Row) {
+  const old = Number(line.OLD_SRNO ?? 0) || 0;
+  const details = stored.get(old || Number(line.SR_NO ?? 0)) ?? [];
+  return { details, oldSrNo: old, krNetWt: Number(line.KR_NET_WT ?? 0) || 0 };
+}
+
 export interface WholesaleDetailPlan {
   /** The issue line with the rows rolled into it (cols 16, 17, 28, 37), or the line itself when it has none. */
   patch: (line: any, index: number) => any;
-  /** Computed rows by the line's serial (index + 1). */
+  /** Computed rows by the line's position (index + 1); SL_IDTL takes the line's OLD_SRNO (`lineOldSrNos`). */
   rows: Map<number, ComputedDetail[]>;
 }
 
@@ -142,13 +241,18 @@ export async function planWholesaleDetails(
     if (line?.details === undefined) continue;
     if (!Array.isArray(line.details))
       throw new WholesaleDetailValidationError(`line ${i + 1}: details must be an array`);
-    if (line.details.length && isTagged(line.tagNo))
+    const copied = line.detailsCopied === true;
+    if (line.details.length && isTagged(line.tagNo) && !copied)
       throw new WholesaleDetailValidationError(
         `line ${i + 1} names tag ${String(line.tagNo).trim()}: a tagged line takes its stones from the tag, not from typed detail rows`,
       );
     const computed: ComputedDetail[] = [];
     for (const [k, raw] of line.details.entries()) {
       const v = validateDetail(raw, i + 1, k);
+      if (copied) {
+        computed.push(copiedDetail(v));
+        continue;
+      }
       const result = commPassTotalIdtl({
         pcs: v.pcs as number,
         pcsWt: v.pcsWt as number,
@@ -180,7 +284,10 @@ export async function planWholesaleDetails(
       });
     }
     rows.set(i + 1, computed);
-    rollups.set(i + 1, rollupWholesaleDetails(computed, Number(line.grossWt ?? 0) || 0));
+    // Copied rows came with the line's own figures, already rolled up where they were typed: the import and the
+    // reopen fill the grid cells from the source line and never run CommPassTotal_Idtl (:16943-17055, :17838-17875).
+    if (!copied)
+      rollups.set(i + 1, rollupWholesaleDetails(computed, Number(line.grossWt ?? 0) || 0));
   }
   return {
     rows,
@@ -237,8 +344,9 @@ export async function assertDetailsSent(
     key.CO_BOOK,
     key.VCH_NO,
   );
+  const serials = lineOldSrNos(lines, true);
   for (const { sr } of stored) {
-    const line = lines[sr - 1];
+    const line = lines[serials.indexOf(sr)];
     if (line && line.details === undefined && !isTagged(line.tagNo))
       throw new WholesaleDetailValidationError(
         `line ${sr} carries item-detail rows: send its details (an empty list removes them)`,
@@ -345,7 +453,10 @@ export async function assertNoDetailDeletion(
     key.VCH_NO,
   );
   const plan = await planWholesaleDetails(tx, key.tenantId, key.CO_CODE, lines);
-  if (stored.some((row) => writtenDetails(plan.rows.get(row.sr) ?? []).length < row.count))
+  // Stored rows hang off the line's OLD_SRNO; the plan keys them by the line's position.
+  const serials = lineOldSrNos(lines, true);
+  const sent = (sr: number) => plan.rows.get(serials.indexOf(sr) + 1) ?? [];
+  if (stored.some((row) => writtenDetails(sent(row.sr)).length < row.count))
     throw new WholesaleDetailValidationError('You Have No Rights.....');
 }
 
