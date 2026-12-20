@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { get, del, ApiError } from '../../../../lib/api';
+import { useVoucherZoom } from '../../../../lib/voucherZoom';
 import { useBusinessScope, useRoundingPolicy } from '../../../../components/BusinessScope';
 import { companyFlag, companySetting, useCompanySettings } from '../../../../lib/companySettings';
 import { BookSelect } from '../../../../components/BookSelect';
@@ -270,6 +271,14 @@ export default function HallmarkSalePage() {
     value: voucherLookup,
     open: (vchNo) => loadSale(vchNo),
     fresh: resetForm,
+  });
+  // The Ledger / Cash Bank report's zoom (?vchNo=&coBook=): a SALES row opens this form when the company's
+  // MsSalesWithHmTax is 'Y' (RP_LEDR.cs:10674-10682).
+  useVoucherZoom({
+    ready: !!coBook,
+    book: coBook,
+    setBook: setCoBook,
+    load: (vchNo) => loadSale(vchNo),
   });
 
   async function removeLoadedSale() {

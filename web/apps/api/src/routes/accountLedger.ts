@@ -8,7 +8,7 @@ import {
   type AccountLedgerResult,
   type AccountLedgerView,
 } from '../modules/reports/accountLedgerReport.js';
-import { LEDGER_ZOOM_TARGETS } from '../modules/reports/ledgerZoom.js';
+import { LEDGER_ZOOM_TARGETS, ledgerZoomRefine } from '../modules/reports/ledgerZoom.js';
 import { zoomHandler, zoomQuerySchema } from '../modules/reports/voucherZoom.js';
 import { toCsv } from '../modules/reports/reportCsv.js';
 import { renderXlsx, type XlsxColumn, type XlsxSheet } from '../modules/reports/xlsx.js';
@@ -188,6 +188,25 @@ export function registerAccountLedgerRoutes(
       prisma,
       mayRead,
       targets: LEDGER_ZOOM_TARGETS,
+      refine: ledgerZoomRefine,
+      scopeOf: (req) => {
+        const s = readScope(req);
+        return { tenantId: s.tenantId, coCode: s.coCode, lcCode: s.lcCode ?? '' };
+      },
+    }),
+  );
+
+  // The Cash Bank report's double click (DGV_DETL_DoubleClick, RP_CASH_BANK.cs:3697-4132) is the same MAIN_BOOK
+  // dispatch as the Ledger Report's, so it answers from the same table (G113). Its own route carries the report's
+  // right (Reports/Cash / Bank Book); the desktop's DGV_DETL_DoubleClick has no rights text of its own (the target form enforces its right on open), so the web answers the Ledger Report's "You Have No Rights..." from the shared handler (web adaptation).
+  app.get(
+    '/reports/cash-book/zoom',
+    { ...auth, schema: zoomQuerySchema, config: { ownsReportFilters: true } } as any,
+    zoomHandler({
+      prisma,
+      mayRead,
+      targets: LEDGER_ZOOM_TARGETS,
+      refine: ledgerZoomRefine,
       scopeOf: (req) => {
         const s = readScope(req);
         return { tenantId: s.tenantId, coCode: s.coCode, lcCode: s.lcCode ?? '' };

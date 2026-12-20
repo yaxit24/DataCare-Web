@@ -55,7 +55,7 @@ export const accountLedger = {
     'web/apps/api/src/modules/reports/accountLedgerDefaults.ts',
     'web/apps/api/src/modules/reports/accountLedgerDefaultsSql.ts',
     'web/apps/api/src/modules/reports/ledgerZoom.ts',
-    // The entry screens open a zoomed voucher through these (G110).
+    // The entry screens open a zoomed voucher through these (G110); the Sales Order and Hallmark Sale screens too (G51).
     'web/apps/web/lib/voucherZoom.ts',
     'web/apps/web/components/VoucherNumberKeys.tsx',
     'web/apps/api/src/routes/accountLedger.ts',

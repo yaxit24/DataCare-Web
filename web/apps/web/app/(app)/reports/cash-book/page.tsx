@@ -200,7 +200,16 @@ export default function CashBankReportPage() {
           {cash.message}
         </div>
       )}
-      {result && <CashBankGrid result={result} />}
+      {result && (
+        <CashBankGrid
+          result={result}
+          onZoom={(row) =>
+            void cash.zoomAddress(row).then((address) => {
+              if (address) router.push(address);
+            })
+          }
+        />
+      )}
 
       <div className="voucher-chrome">
         <div className="toolbar voucher-actions" role="toolbar" aria-label="Cash Bank actions">
