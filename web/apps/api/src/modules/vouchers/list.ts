@@ -64,6 +64,9 @@ export interface VoucherRow {
    * value as a number for the callers that only sort or sum. Show this when it is present.
    */
   totalText?: string;
+  /** X03: the party's mobile (AC_MAST.AC_MOBILE) and the company name, for the print row's WhatsApp share link. */
+  acMobile?: string;
+  coName?: string;
 }
 
 /**
@@ -190,13 +193,13 @@ export async function recentVouchers(
   return withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => {
     const rows = await listOneTable(tx, scope, table, book, n);
     const legacy = LEGACY_HEADERS[table] ?? [];
-    if (!legacy.length) return rows;
+    if (!legacy.length) return withShareFields(tx, scope, rows);
     const seen = new Set(rows.map((r) => r.vchNo));
     for (const older of legacy)
       for (const r of await listOneTable(tx, scope, older, book, n))
         if (!seen.has(r.vchNo)) rows.push(r);
     // Same order as the single-table query: newest date, then the highest number.
-    return rows
+    const sorted = rows
       .sort(
         (a, b) =>
           String(b.vchDate ?? '').localeCompare(String(a.vchDate ?? '')) ||
@@ -204,7 +207,44 @@ export async function recentVouchers(
           b.vchNo.localeCompare(a.vchNo),
       )
       .slice(0, n);
+    return withShareFields(tx, scope, sorted);
   });
+}
+
+/**
+ * X03 (D6): what the WhatsApp share link of a listed voucher needs beyond the row: the party's mobile and the company
+ * name. The desktop sends WhatsApp for the saved party's mobile (TR_SALE_HM.cs:12008, :11612); the web only builds a
+ * wa.me link in the browser, so these two values are all it reads. A party without a mobile gets an empty string.
+ */
+async function withShareFields(
+  tx: any,
+  scope: VoucherListScope,
+  rows: VoucherRow[],
+): Promise<VoucherRow[]> {
+  if (!rows.length) return rows;
+  const codes = [...new Set(rows.map((r) => r.acCode).filter(Boolean))];
+  const mobiles = new Map<string, string>();
+  if (codes.length) {
+    const found: Array<{ code: string; mobile: string }> = await tx.$queryRawUnsafe(
+      `SELECT "AC_CODE" code, coalesce("AC_MOBILE",'') mobile FROM "AC_MAST"
+        WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "AC_CODE" = ANY($3::text[])
+        ORDER BY CASE WHEN "LC_CODE"=$4 THEN 1 ELSE 0 END, row_id`,
+      scope.tenantId,
+      scope.coCode,
+      codes,
+      scope.lcCode,
+    );
+    // The voucher's own location wins: its row sorts last and overwrites an earlier one.
+    for (const f of found)
+      if (f.mobile.trim() || !mobiles.has(f.code)) mobiles.set(f.code, f.mobile.trim());
+  }
+  const co: Array<{ name: string }> = await tx.$queryRawUnsafe(
+    `SELECT coalesce("CO_NAME",'') name FROM "CO_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 LIMIT 1`,
+    scope.tenantId,
+    scope.coCode,
+  );
+  const coName = (co[0]?.name ?? '').trim();
+  return rows.map((r) => ({ ...r, acMobile: mobiles.get(r.acCode) ?? '', coName }));
 }
 
 /** What the voucher number box does after Up or Down (N172, G179). */

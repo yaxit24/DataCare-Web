@@ -142,12 +142,12 @@ databaseDescribe('database-backed wholesale sale return lifecycle', () => {
     );
     await owner.$executeRawUnsafe(
       `INSERT INTO "BOOK_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","SR_NO","AC_CODE",
-         "MAIN_BOOK","BOOK_INOUT","DATA_TYPE")
-       VALUES ($1,$2,$3,$4,1,'ITEMAC','WH RTN','I','A'),
-              ($1,$2,$3,$4,3,'CASH','WH RTN','I','A'),
-              ($1,$2,$3,$4,4,'LBRAC','WH RTN','I','A'),
-              ($1,$2,$3,$4,5,'KASAR','WH RTN','I','A'),
-              ($1,$2,$3,$4,6,'OTHAC','WH RTN','I','A')`,
+         "BOOK_SNAME","MAIN_BOOK","BOOK_INOUT","DATA_TYPE")
+       VALUES ($1,$2,$3,$4,1,'ITEMAC','WRT','WH RTN','I','A'),
+              ($1,$2,$3,$4,3,'CASH','WRT','WH RTN','I','A'),
+              ($1,$2,$3,$4,4,'LBRAC','WRT','WH RTN','I','A'),
+              ($1,$2,$3,$4,5,'KASAR','WRT','WH RTN','I','A'),
+              ($1,$2,$3,$4,6,'OTHAC','WRT','WH RTN','I','A')`,
       TENANT,
       CO,
       LC,
@@ -359,6 +359,90 @@ databaseDescribe('database-backed wholesale sale return lifecycle', () => {
       { key: '09', AC_CODE: 'KASAR', LD_CODE: 'PARTY', cr: 5, dr: 0 },
       { key: '10', AC_CODE: 'LBRAC', LD_CODE: 'PARTY', cr: 0, dr: 28 },
     ]);
+    // B44, hand-worked from the input: line 1 is 1 pc at P 100 (item 100), labour P 10 (10), other 5, fine 5;
+    // line 2 is 2 pcs at P 50 (item 100), labour P 5 (10), other 3, net 10-1 = 9 at 90+10-2 = 98% -> fine 8.82.
+    // SL_ITM_AMT 200, SL_LBR_AMT 20, SL_OTH_AMT 8, total 228, settled 10+20+30+5 = 65, SL_BILL_OS 163,
+    // SL_FINE 13.82; DR_AMT/CR_AMT/DR_FINE/CR_FINE/FINE_RATE are literal 0 (TR_WH_SALE_RTN.cs:7244-7251).
+    // Wh_Sales_Rtn_Ledr (Ac_Ledr.cs:780-839), CO_SET.TRAD_FINE blank -> N, so 03 and 12 are not written:
+    //   01 party Cr DR_AMT+SL_ITM_AMT+SL_TAX_AMT = 200, IT_TYPE G, SIGN '+', FINE_WT CR_FINE 0 / 02 slot 1 Dr 200
+    //   07 party Cr SL_LBR_AMT 20 / 08 slot 4 Dr     09 party Cr SL_OTH_AMT 8 / 10 slot 6 Dr
+    //   11 party '+' SL_FINE 13.82
+    const itemLedger = (await owner.$queryRawUnsafe(
+      `SELECT right("LEDR_KEY",2) key,"VCH_TYPE","BOOK_NAME","BILL_NO","AC_CODE","LD_CODE","CR_AMT"::float cr,
+              "DR_AMT"::float dr,"IT_TYPE","SIGN","FINE_WT"::float fine,"FINE_RATE"::float rate,"PARTY_AC_CODE" party
+         FROM "AC_DATA" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"='00005'
+          AND right("LEDR_KEY",2) IN ('01','02','03','04','05','06','07','08','09','10','11','12','13','14')
+        ORDER BY key`,
+      TENANT,
+      BOOK,
+    )) as Array<Record<string, unknown>>;
+    const leg = (key: string, ac: string, ld: string, cr: number, dr: number, extra = {}) => ({
+      key,
+      VCH_TYPE: 'WRT',
+      BOOK_NAME: 'WH RTN',
+      BILL_NO: 'RTN-1',
+      AC_CODE: ac,
+      LD_CODE: ld,
+      cr,
+      dr,
+      IT_TYPE: 'A',
+      SIGN: '',
+      fine: 0,
+      rate: 0,
+      party: ac === 'PARTY' ? 'PARTY' : '',
+      ...extra,
+    });
+    expect(itemLedger).toEqual([
+      leg('01', 'PARTY', 'ITEMAC', 200, 0, { IT_TYPE: 'G', SIGN: '+' }),
+      leg('02', 'ITEMAC', 'PARTY', 0, 200),
+      leg('07', 'PARTY', 'LBRAC', 20, 0),
+      leg('08', 'LBRAC', 'PARTY', 0, 20),
+      leg('09', 'PARTY', 'OTHAC', 8, 0),
+      leg('10', 'OTHAC', 'PARTY', 0, 8),
+      leg('11', 'PARTY', 'ITEMAC', 0, 0, { IT_TYPE: 'G', SIGN: '+', fine: 13.82 }),
+    ]);
+    // Wh_Sales_Rtn_Rojmel (Ac_Rojmel.cs:312-335): 01 is written because SL_BILL_OS > 0, CR 163, ITM_FINE DR_FINE 0,
+    // ITM_RATE FINE_RATE 0, AC_NAME BOOK_SNAME + ' - ' + AC_NAME; 02 Dr CR_AMT+SL_ITM_AMT = 200; no 03 (both lines
+    // carry an amount).
+    const itemDayBook = (await owner.$queryRawUnsafe(
+      `SELECT right("LEDR_KEY",2) key,"VCH_TYPE","AC_CODE","LD_CODE","CR_AMT"::float cr,"DR_AMT"::float dr,
+              "AC_NAME","IT_TYPE","SIGN","ITM_FINE"::float fine,"ITM_RATE"::float rate,"IT_DESC"
+         FROM "ROJ_MEL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"='00005'
+          AND ("LEDR_KEY" LIKE '%WRT0000501' OR "LEDR_KEY" LIKE '%WRT0000502' OR "LEDR_KEY" LIKE '%WRT0000503%')
+        ORDER BY key`,
+      TENANT,
+      BOOK,
+    )) as Array<Record<string, unknown>>;
+    expect(itemDayBook).toEqual([
+      {
+        key: '01',
+        VCH_TYPE: 'WRT',
+        AC_CODE: 'PARTY',
+        LD_CODE: 'ITEMAC',
+        cr: 163,
+        dr: 0,
+        AC_NAME: 'WRT - Return Party',
+        IT_TYPE: 'G',
+        SIGN: '-',
+        fine: 0,
+        rate: 0,
+        IT_DESC: 'Wholesale return',
+      },
+      {
+        key: '02',
+        VCH_TYPE: 'WRT',
+        AC_CODE: 'ITEMAC',
+        LD_CODE: 'PARTY',
+        cr: 0,
+        dr: 200,
+        AC_NAME: 'WRT - Return Party',
+        IT_TYPE: 'A',
+        SIGN: '',
+        fine: 0,
+        rate: 0,
+        IT_DESC: 'Wholesale return',
+      },
+    ]);
     const clock = String(counts[0]!.clock);
 
     const stock = (await owner.$queryRawUnsafe(
@@ -518,6 +602,240 @@ databaseDescribe('database-backed wholesale sale return lifecycle', () => {
       temp: 0,
     });
   }, 30_000);
+
+  const plain = (lines: unknown[]) => ({
+    ...input(),
+    cashAmount: 0,
+    chequeAmount: 0,
+    cardAmount: 0,
+    kasarAmount: 0,
+    bankAccount: '',
+    cardAccount: '',
+    chequeNo: '',
+    lines,
+  });
+  const ledgerOf = async (voucherNo: string) =>
+    (await owner.$queryRawUnsafe(
+      `SELECT right("LEDR_KEY",2) key,"AC_CODE","LD_CODE","CR_AMT"::float cr,"DR_AMT"::float dr,"IT_TYPE",
+              "SIGN","FINE_WT"::float fine FROM "AC_DATA" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3
+        ORDER BY "LEDR_KEY"`,
+      TENANT,
+      BOOK,
+      voucherNo,
+    )) as Array<Record<string, unknown>>;
+  const dayBookOf = async (voucherNo: string) =>
+    (await owner.$queryRawUnsafe(
+      `SELECT substr("LEDR_KEY",length($4::text)+1) key,"AC_CODE","LD_CODE","CR_AMT"::float cr,
+              "DR_AMT"::float dr,"AC_NAME","IT_TYPE","SIGN","ITM_FINE"::float fine,"IT_DESC","IT_CODE"
+         FROM "ROJ_MEL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3 ORDER BY "LEDR_KEY"`,
+      TENANT,
+      BOOK,
+      voucherNo,
+      `${CO}${LC}${YEAR}${BOOK}${voucherNo}`,
+    )) as Array<Record<string, unknown>>;
+
+  it('posts a metal-only gold return as the desktop does: fine leg 11 and a day-book 03 row per line (B44)', async () => {
+    // 4 g at 99.5 touch, no rate, no labour: SL_ITM_AMT 0 so legs 01/02 are not written (DR_AMT+SL_ITM_AMT <> 0,
+    // Ac_Ledr.cs:782); SL_FINE 4 x 99.5% = 3.98 on leg 11 only (TRAD_FINE N, :810). Day book: SL_BILL_OS 0 and
+    // DR_FINE 0, so no 01; the line has ITM_FINE <> 0 AND ITM_AMT = 0, so 03 + STR(SR_NO) (10 wide) with the
+    // party's AC_MAST name, the line's metal and remark (Ac_Rojmel.cs:316).
+    const created = await saveWholesaleSaleReturn(
+      runtime,
+      plain([
+        {
+          tagNo: 'N',
+          itemCode: 'GOLD',
+          tableCode: '001',
+          pcs: 1,
+          grossWt: 4,
+          touch: 99.5,
+          westPct: 0,
+          rateType: 'P',
+          rate: 0,
+          labourType: 'P',
+          labourRate: 0,
+          otherAmount: 0,
+          remark: 'metal',
+        },
+      ]) as any,
+    );
+    expect(await ledgerOf(created.voucherNo)).toEqual([
+      {
+        key: '11',
+        AC_CODE: 'PARTY',
+        LD_CODE: 'ITEMAC',
+        cr: 0,
+        dr: 0,
+        IT_TYPE: 'G',
+        SIGN: '+',
+        fine: 3.98,
+      },
+    ]);
+    expect(await dayBookOf(created.voucherNo)).toEqual([
+      {
+        key: '03         1',
+        AC_CODE: 'PARTY',
+        LD_CODE: 'ITEMAC',
+        cr: 0,
+        dr: 0,
+        AC_NAME: 'Return Party',
+        IT_TYPE: 'G',
+        SIGN: '+',
+        fine: 3.98,
+        IT_DESC: 'metal',
+        IT_CODE: 'GOLD',
+      },
+    ]);
+  });
+
+  it('posts a silver return on legs 04/05 and 13, and the day book on slot 9 (B44)', async () => {
+    await owner.$executeRawUnsafe(
+      `INSERT INTO "BOOK_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","SR_NO","AC_CODE",
+         "BOOK_SNAME","MAIN_BOOK","BOOK_INOUT","DATA_TYPE")
+       VALUES ($1,$2,$3,$4,2,'SLVAC','WRT','WH RTN','I','A'),($1,$2,$3,$4,9,'SLVOS','WRT','WH RTN','I','A')`,
+      TENANT,
+      CO,
+      LC,
+      BOOK,
+    );
+    for (const [code, name] of [
+      ['SLVAC', 'Silver Control'],
+      ['SLVOS', 'Silver Outstanding'],
+    ]) {
+      await owner.$executeRawUnsafe(
+        `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME") VALUES ($1,$2,$3,$4,$5)`,
+        TENANT,
+        CO,
+        LC,
+        code,
+        name,
+      );
+    }
+    await owner.$executeRawUnsafe(
+      `INSERT INTO "ITEM_MAST"(tenant_id,"CO_CODE","IT_CODE","IT_NAME","IT_TYPE","PR_CODE",
+         "RATE_TYPE","IT_TOUCH","IT_WEST","IT_LBR_RATE","IT_GHT_PRC")
+       VALUES ($1,$2,'SLV','Silver Ornament','S','01','P',80,0,0,0)`,
+      TENANT,
+      CO,
+    );
+    // 1 pc at P 50: SL_ITM_AMT 50, nothing settled so SL_BILL_OS 50; fine 10 x 80% = 8.
+    //   04 party Cr DR_AMT+SL_ITM_AMT+SL_TAX_AMT = 50, IT_TYPE S, SIGN '+' / 05 slot 2 Dr 50 (Ac_Ledr.cs:791-793)
+    //   13 party '+' SL_FINE 8, no 14 (TRAD_FINE N, :815-817)
+    // Day book 04 on slot 9: CR PR_BILL_OS (0 on this form) because SL_BILL_OS > 0, '-', ITM_FINE DR_FINE 0;
+    // 05 on slot 9: Dr CR_AMT+SL_ITM_AMT 50, AC_NAME blank (Ac_Rojmel.cs:318-321).
+    const created = await saveWholesaleSaleReturn(
+      runtime,
+      plain([
+        {
+          tagNo: 'N',
+          itemCode: 'SLV',
+          tableCode: '001',
+          pcs: 1,
+          grossWt: 10,
+          touch: 80,
+          westPct: 0,
+          rateType: 'P',
+          rate: 50,
+          labourType: 'P',
+          labourRate: 0,
+          otherAmount: 0,
+          remark: 'silver',
+        },
+      ]) as any,
+    );
+    expect(await ledgerOf(created.voucherNo)).toEqual([
+      {
+        key: '04',
+        AC_CODE: 'PARTY',
+        LD_CODE: 'SLVAC',
+        cr: 50,
+        dr: 0,
+        IT_TYPE: 'S',
+        SIGN: '+',
+        fine: 0,
+      },
+      {
+        key: '05',
+        AC_CODE: 'SLVAC',
+        LD_CODE: 'PARTY',
+        cr: 0,
+        dr: 50,
+        IT_TYPE: 'A',
+        SIGN: '',
+        fine: 0,
+      },
+      {
+        key: '13',
+        AC_CODE: 'PARTY',
+        LD_CODE: 'SLVAC',
+        cr: 0,
+        dr: 0,
+        IT_TYPE: 'S',
+        SIGN: '+',
+        fine: 8,
+      },
+    ]);
+    expect(await dayBookOf(created.voucherNo)).toEqual([
+      {
+        key: '04',
+        AC_CODE: 'PARTY',
+        LD_CODE: 'SLVOS',
+        cr: 0,
+        dr: 0,
+        AC_NAME: 'WRT - Return Party',
+        IT_TYPE: 'S',
+        SIGN: '-',
+        fine: 0,
+        IT_DESC: 'Wholesale return',
+        IT_CODE: '',
+      },
+      {
+        key: '05',
+        AC_CODE: 'SLVOS',
+        LD_CODE: 'PARTY',
+        cr: 0,
+        dr: 50,
+        AC_NAME: '',
+        IT_TYPE: 'A',
+        SIGN: '',
+        fine: 0,
+        IT_DESC: 'Wholesale return',
+        IT_CODE: '',
+      },
+    ]);
+  });
+
+  it('a trading-fine company gets the mirrored fine leg 12 (B44, Ac_Ledr.cs:810)', async () => {
+    await owner.$executeRawUnsafe(
+      `UPDATE "CO_SET" SET "TRAD_FINE"='Y' WHERE tenant_id=$1 AND "CO_CODE"=$2`,
+      TENANT,
+      CO,
+    );
+    const created = await saveWholesaleSaleReturn(runtime, input());
+    const fine = (await ledgerOf(created.voucherNo)).filter((row) => row.fine !== 0);
+    expect(fine).toEqual([
+      {
+        key: '11',
+        AC_CODE: 'PARTY',
+        LD_CODE: 'ITEMAC',
+        cr: 0,
+        dr: 0,
+        IT_TYPE: 'G',
+        SIGN: '+',
+        fine: 13.82,
+      },
+      {
+        key: '12',
+        AC_CODE: 'ITEMAC',
+        LD_CODE: 'PARTY',
+        cr: 0,
+        dr: 0,
+        IT_TYPE: 'G',
+        SIGN: '-',
+        fine: 13.82,
+      },
+    ]);
+  });
 
   it.each(['G', 'T', 'K'] as const)(
     'writes RATE_CUT_DATA.RATE_PAR = %s from the company setting, not a constant',

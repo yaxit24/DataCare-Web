@@ -318,6 +318,25 @@ type Row = Record<string, unknown>;
       return { was: was[0]!, now: now[0]!, columns: changedColumns(was[0]!, now[0]!) };
     };
     const OPEN = { order: { TAG_SALE: 'N' }, approval: { ISU_REC: 'N' }, second: { ISU_REC: 'N' } };
+    // B144 (1), WP-W1: a line with a source (ISU_NO <> '') also comes back in on SR_NO 7, VCH_TYPE 'APRTN', TR_TYPE
+    // 'I', '+', EMP_CODE '' (Ac_Stock.cs:157-160, written for every company but three registration serials).
+    const comeBack = (vchNo: string) =>
+      query<Row[]>(
+        `SELECT "TAG_NO","VCH_TYPE","BOOK_NAME","TR_TYPE","ITM_SIGN",coalesce("EMP_CODE",'') AS emp,"DATA_TYPE"
+           FROM "MAIN_STOCK" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3 AND "SR_NO"=7 ORDER BY "ISR_NO"`,
+        tenantId,
+        coBook,
+        vchNo,
+      );
+    const back = (tag: string) => ({
+      TAG_NO: tag,
+      VCH_TYPE: 'APRTN',
+      BOOK_NAME: coBook === 'WHS' ? 'WH SALES' : 'RATE CUT',
+      TR_TYPE: 'I',
+      ITM_SIGN: '+',
+      emp: '',
+      DATA_TYPE: 'A',
+    });
 
     it('create, reopen, unchanged save, edits and delete: the order, the approval and the tags follow the voucher', async () => {
       const n = base + 1;
@@ -361,6 +380,7 @@ type Row = Record<string, unknown>;
         s.tag.C,
       ]);
       expect(await sentinels()).toEqual(guarded);
+      expect(await comeBack(vchNo)).toEqual([back(s.tag.A), back(s.tag.B), back(s.tag.C)]);
 
       // ---- reopen: every line gives its source back
       const view = await reopened(vchNo);
@@ -415,8 +435,11 @@ type Row = Record<string, unknown>;
           D: ['N', null],
         }),
       });
+      // Tag D came from stock (no source): only C comes back in.
+      expect(await comeBack(vchNo)).toEqual([back(s.tag.C)]);
       expect(await sentinels()).toEqual(guarded);
       await removed(vchNo);
+      expect(await comeBack(vchNo)).toEqual([]);
       expect(await sentinels()).toEqual(guarded);
     });
 

@@ -365,13 +365,19 @@ export function purchaseLineFromView(line: any): PurchaseLine {
  * line the operator entered them against, and empty lines are dropped, so a filtered position would attach a stone
  * block to the wrong item.
  */
-export function purchaseLinesBody(lines: PurchaseLine[], stonesFor: (index: number) => unknown) {
+export function purchaseLinesBody(
+  lines: PurchaseLine[],
+  stonesFor: (index: number) => unknown,
+  /** G200: the tag-grid rows of a line (PurchaseTagGrid); given, the screen manages `tags` and a cleared grid sends none. */
+  tagsFor?: (index: number) => unknown,
+) {
   return lines
     .map((l, sourceIndex) => ({ l, sourceIndex }))
     .filter(({ l }) => l.itCode && (l.netWt || l.rate))
     .map(({ l, sourceIndex }) =>
       carryUnmanaged(l.source, {
         stones: stonesFor(sourceIndex),
+        ...(tagsFor ? { tags: tagsFor(sourceIndex) } : {}),
         itCode: l.itCode,
         tagNo: l.tagNo || undefined,
         vchSrno: l.vchSrno,

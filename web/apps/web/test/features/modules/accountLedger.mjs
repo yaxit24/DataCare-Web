@@ -1,3 +1,4 @@
+import { familyCases } from './accountLedgerFamilies.mjs';
 import assert from 'node:assert/strict';
 import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { USERS } from '../fixtures/catalogue.mjs';
@@ -78,6 +79,7 @@ export const accountLedger = {
     'web/apps/api/src/modules/reports/ledgerFineSources.ts',
     'web/apps/web/test/features/modules/accountLedger.mjs',
     'web/apps/web/test/features/modules/accountLedgerShared.mjs',
+    'web/apps/web/test/features/modules/accountLedgerFamilies.mjs',
     'web/apps/web/test/features/modules/accountLedgerScreenCases.mjs',
   ],
   fixtureManifest: { base: 'seedCompany; cases seed AC_DATA/AC_MAST/REMARK_DATA directly' },
@@ -171,6 +173,7 @@ export const accountLedger = {
         }),
     ),
     ...screenCases,
+    ...familyCases(),
     C(
       'refuse.empty-account',
       'T06',
