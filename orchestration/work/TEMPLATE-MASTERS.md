@@ -33,7 +33,7 @@ row set; the counts therefore describe the current seed shape rather than claimi
 | TABLE_MAST | 1 | 1 | 0 | 0 | Table 001; four copied columns; LC_CODE is the company's location, not the installer's '00' (adaptation below). |
 | STATE_MAST | 37 | 0 | 37 | 0 | Deliberate: shared geography has no CO_CODE and is not copied by MS_YEAR.cs:1504-1595. |
 | COUNTRY_MAST | 151 | 0 | 151 | 0 | Deliberate: shared geography has no CO_CODE and is not copied by MS_YEAR.cs:1504-1595. |
-| COL_MAST     |           699 |        0 |        699 |          0 | Desktop grid-caption overrides are not copied into a web company.                                |
+| COL_MAST | 371 | 371 | 0 | 0 | New-company projection: all 371 of company 01's rows, five copied columns (MS_YEAR.cs:1572, B234); the grids hide and rename columns by them (Tag Cancel / Stock Adjust TAG_CAN_DETL, Tag Opening TAG_DETL). |
 | YEAR_MAST    |             3 |        1 |          3 |          1 | Web creates the current April–March year dynamically, not three historical template years.       |
 | LOCT_MAST    |             1 |        1 |          1 |          1 | Web creates Main Counter with BRANCH for Stock In/Out (N91/G105).                                |
 
@@ -114,15 +114,18 @@ provisions TDS 25 and gives TCS 20 the desktop's group 'G' (`MS_UPDATE.cs:22219`
 `taxPolicy.ts` now refuses a bare 0.1% without a code as ambiguous, which no desktop bill does.
 
 The earlier deliberate adaptations remain AC_MAST/BOOK_DATA/BOOK_DETL (named posting roles), BOOK_IDTL
-(password-bearing), COL_MAST (desktop grid captions), YEAR_MAST and LOCT_MAST (created dynamically). This task does
-not change them. PRINT_MAST was on this list until B216: the file names are what Tag Print, the Sales and Wh Sales
+(password-bearing), YEAR_MAST and LOCT_MAST (created dynamically). This task does not change them. COL_MAST was on
+this list until B234: Tag Cancel, Stock Adjust and Tag Opening hide columns by it, so a new company needs company 01's
+371 rows (`desktopColumnSetup.ts`). PRINT_MAST was on this list until B216: the file names are what Tag Print, the Sales and Wh Sales
 print choice and Tag Opening list, so a new company needs the nine rows (the web maps each name to a web template; a
 name without one prints with the default template).
 
 ## Provisioning safety
 
 All template inserts use the existing seedCompany tenant transaction and freshChart guard, and test absence
-with explicit tenant and business-key predicates. No migrations or backfills are added. Established charts
+with explicit tenant and business-key predicates. Two backfills give the companies provisioned before the same rows
+once (B233, B234): migrations `20261220110000_print_mast_backfill` (the nine PRINT_MAST rows) and
+`20261220120000_col_mast_backfill` (the 371 COL_MAST rows), each only for a company with no row of that table. Established charts
 are not populated again, even after a user deletes a seeded master. AC_GROUP and most other legacy master
 tables lack unique business-key indexes; tests must not insert duplicates of the seeded defaults.
 

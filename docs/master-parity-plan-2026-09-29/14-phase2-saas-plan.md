@@ -23,7 +23,7 @@ Items below marked **proposal** are recommendations for the owner; facts cite th
 | Area | Today | What a sellable product needs |
 |---|---|---|
 | Tenancy | 174 tables with `tenant_id` and forced RLS; `withTenant` sets the tenant per transaction (`web/packages/db/prisma/rls.sql`, `web/packages/db/src/tenant.ts`) | Keep. Add isolation for files, jobs, caches and meters, and continuous isolation tests |
-| Tenant resolution | Outside production a raw `x-tenant-id` header; in production one `APP_TENANT_ID` per deployment (`web/apps/api/src/app.ts:241-246`, `web/apps/api/src/server.ts:86-95`) | One deployment for many tenants, resolved from the host name, never from a public header (SP04) |
+| Tenant resolution | Outside production a raw `x-tenant-id` header; in production one `APP_TENANT_ID` per deployment (`web/apps/api/src/app.ts:241-246`, `web/apps/api/src/server.ts:10-19`) | One deployment for many tenants, resolved from the host name, never from a public header (SP04) |
 | Identity | Company-scoped tenant users with `ADMIN` or `USER` and per-form rights; 15-minute access and 7-day refresh tokens; Argon2 passwords (`web/apps/api/src/modules/rbac/users.ts`, `web/apps/api/src/modules/auth/session.ts`) | A separate platform realm (owner, support, billing), MFA, invitations and recovery (SP05) |
 | Provisioning | `POST /admin/companies/:coCode/provision` seeds one company inside the signed-in tenant (`web/apps/api/src/modules/ops/seedCompany.ts`) | Tenant creation, lifecycle and a company wizard (SP06, SP13) |
 | Background work | None: Compose omits Redis because nothing consumes a queue (`web/docker-compose.yml`) | Outbox, queue and workers for PDFs, reports, exports, messages, migration and backups (SP09) |
