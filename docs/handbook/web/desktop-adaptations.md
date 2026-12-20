@@ -1031,10 +1031,8 @@ entry on a T book while the bill has a tax. The deliberate differences:
 - **Columns the 2024-25 data leaves empty (U25).** The current source writes RATE_WITH from SL_AMT_TYPE (`:9161`,
   `:15432`), SL_DATA LBR_AMT / OTH_AMT as the line sums (`:15223-15224`), SL_DETL TBL_CODE '001' or the counter
   (`:15388-15399`), SL_ORD_DETL TAG_NO 'N' or the tag (`TR_SALE_ORD.cs:9208-9215`) and MAIN_STOCK ITM_LOT from the line
-  (`Ac_Stock.cs:114`); the web follows the source. Two web additions: SL_DETL ITM_CGST_AMT / ITM_SGST_AMT (TR_SALE never
-  writes them; the web's GST register and e-invoice read them) and the line TAX_PRC, which the web fills with the bill
-  rate where the desktop leaves 0 unless typed (`:9151-9157`, `:15437`), because the web's e-invoice and HSN summary
-  read the line rate.
+  (`Ac_Stock.cs:114`); the web follows the source. Since WP-T3G the line GST columns and line TAX_PRC follow it too
+  (see "Sale line GST columns" below).
 - **Sales Order last-year order (G07, Q14).** The desktop's Yes to "This Voucher Save In Last Year..." sets its flag and
   skips the lock-date refusal (`TR_SALE_ORD.cs:9017-9028`, `&& !flag`). The web does the same for a new order and for
   the new date of an edit; on an edit it still refuses moving a voucher whose saved date is in a locked period, which the
@@ -1084,8 +1082,8 @@ entry on a T book while the bill has a tax. The deliberate differences:
   Utilities/User Request (`web/apps/web/lib/userRequestGate.ts`, the same rule as Purchase / Purchase Rtn); in Lite the F1 on the
   order date does nothing. Where it is offered, it opens a dialog that writes through the User Request utility.
 - **Sales item grid (U209).** The cells and the Enter walk follow TEXT_ENTRY_KeyDown (`TR_SALE.cs:11896-13173`): Tag, Item,
-  Design, Size, Pcs, Gross, Ls Wt, Net Wt, Rate, Amount (computed, no stop), LType, Making/g, LbrAmt, Oth Amt, then the next
-  row; leaving Gross or Ls Wt sets Net Wt = Gross - Ls Wt (`:10440`, `:10482`). Touch% and Lbr%, which the Lite grid
+  Design, Size, Pcs, Gross, Ls Wt, Net Wt, Rate, Amount (computed, no stop), LType, Making/g, LbrAmt, Oth Amt, Tot Amt,
+  Tax%, Net Amt (WP-T3G), then the next row; leaving Gross or Ls Wt sets Net Wt = Gross - Ls Wt (`:10440`, `:10482`). Touch% and Lbr%, which the Lite grid
   does not stop at, stay as cells after Oth Amt (click or Tab). The Print Name box, HuId and the stone sub-grid
   (`:8003-8556`) are not on the web row; Print Name and HuId are in the full grid.
 - **Card / cheque account (U210).** The desktop's totals grid asks for the account on the Card and Cheque rows and opens
@@ -1824,3 +1822,24 @@ for the same content in a web layout. What the web does and where it differs:
   Print Menu opens as on the desktop (`:6430-6445`); the web also keeps the line `Saved - Approval Issue #n` above the
   form because the browser has no tab title to confirm the save.
 
+- **Sale line Tot Amt / Tax% / Net Amt (WP-T3G: U209).** The cells are the desktop's columns 35-37 (`TR_SALE.cs:8950-8958`)
+  at the end of the row's Enter path; Net Amt Enter starts the next row (`:13138`). The totals step of `CommPassTotal`
+  (`:11290-11816`, core `saleLineTotalsStep`) runs when a cell is LEFT, as on the desktop, because a taxed row moves money
+  out of the labour each time it runs; between leaves the row previews it. Not ported: the MRP branch (column 30
+  non-zero prices the row from its MRP and clears rate, labour and Oth Amt, `:11270-11288`) and the per-registration
+  branches (`HM285NEKU`, `AK023NPAK`); an MRP row keeps its cells as given. A labour amount the step wrote is sent as that
+  amount with its derived rate beside it (the desktop's column 27 against its tracker 77); a later labour-cell or
+  weight edit prices it from the rate again (`:10448`, `:11135`).
+- **Sale line GST columns (WP-T3G: U25).** The Sale writes SL_DETL `ITM_CGST_AMT` / `ITM_SGST_AMT` / `ITM_IGST_AMT` as
+  0 and line `TAX_PRC` 0 unless typed, as the desktop does (`TR_SALE.cs:15365-15491`, `:15437`). The web's own line
+  readers that the desktop does not have for a sale (GSTR-1 HSN section, the HSN summary report and the e-invoice built
+  from a sale voucher; the desktop's e-invoice reads its own E INVOICE book, `TR_SL_EBILL.cs:9422`) take the bill's rate
+  for a 0 line and split the line's `IT_TAX_AMT` (the header tax spread, `:16138-16164`): all IGST when the header has
+  IGST, else two halves (`shared/saleLineGst.ts`). Rows that carry their own columns (E INVOICE book) keep them.
+- **Several linked old-gold purchases per sale (WP-T3G).** The desktop opens a new TR_PURC on 043 / 044 whenever the Old
+  Gold / Silver amount cell is changed to another figure (`TR_SALE.cs:18995-19032`); the web offers the same as a
+  "+ Another Old Gold purchase" button beside the row, and each stored purchase can be opened again from its own button.
+  As on the desktop the row, OLD_GL_AMT / OLD_GL and the BILL_OS reduction are the LAST purchase's (`TR_PURC.cs:13283-13312`,
+  `TR_SALE.cs:15064-15065`, `:19150`) while every purchase credits the party through its own Purc_Ledr. The purchases are
+  written in the sale's transaction and linked by the exact SL_BILL_* key (owner decision 2B), not re-linked by date,
+  party and amount at the sale save (`:16016-16024`).
