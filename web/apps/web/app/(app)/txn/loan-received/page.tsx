@@ -5,6 +5,7 @@ import { VoucherList } from '../../../../components/VoucherList';
 import { useBusinessScope } from '../../../../components/BusinessScope';
 import { BookSelect } from '../../../../components/BookSelect';
 import { LookupPicker } from '../../../../components/LookupPicker';
+import { useVoucherZoom } from '../../../../lib/voucherZoom';
 import { EntityImagePanel } from '../../../../components/EntityImagePanel';
 import { useGridKeyboard } from '../../../../components/GridKeyboard';
 import { fineFor } from '@datacare/core';
@@ -120,13 +121,23 @@ export default function DhrnIssuePage() {
     setErr('');
   }
 
+  // The Ledger Report's zoom opens this voucher from `?vchNo=&coBook=` (RP_LEDR.cs:10882-10902).
+  useVoucherZoom({
+    ready: !!coBook,
+    book: coBook,
+    setBook: setCoBook,
+    load: (vchNo) => loadReceived(vchNo),
+  });
+
   // Reopen a saved loan received (GET /loan/received/:isuNo) for edit; it lives in DHRN_ISU_DATA.
   async function loadReceived(isuNo: string) {
     setErr('');
     setRes(null);
     setBusy(true);
     try {
-      const d = await get<any>(`/loan/received/${encodeURIComponent(isuNo)}`);
+      const d = await get<any>(
+        `/loan/received/${encodeURIComponent(isuNo)}?coBook=${encodeURIComponent(coBook)}`,
+      );
       setLoadedVch(String(d.voucherNo ?? isuNo));
       setBorrowerAc(String(d.borrowerAc ?? ''));
       setBorrowerName(String(d.borrowerName ?? ''));

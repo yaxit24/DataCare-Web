@@ -718,6 +718,14 @@
     },
     "lookupFocus": {
       "covers": ["web/apps/web/lib/selectOnFocus.ts", "web/apps/web/components/KeyboardNav.tsx"]
+    },
+    "oldItemSales": {
+      "covers": [
+        "web/apps/web/app/(app)/txn/old-item-sales/page.tsx",
+        "web/apps/web/components/KarigarForm.tsx",
+        "web/apps/api/src/modules/manufacturing/oldItemSaleGuard.ts",
+        "web/apps/api/src/modules/manufacturing/karigar.ts"
+      ]
     }
   }
 }
