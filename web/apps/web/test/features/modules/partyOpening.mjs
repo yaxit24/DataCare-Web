@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { rollbackMatrix, withReadFault } from '../faults.mjs';
+import { isoOfBox } from './dateBox.mjs';
 import { FIXTURE_MANIFEST, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 
 /**
@@ -1142,12 +1143,16 @@ export const partyOpening = {
         assert.match(expected, /^\d{4}-\d{2}-\d{2}$/);
         await openScreen(page);
         const date = page.getByLabel('VchDate row 1', { exact: true });
-        await page.waitForFunction(
-          (want) => document.querySelector('[aria-label="VchDate row 1"]')?.value === want,
-          expected,
-        );
+        await page.waitForFunction((want) => {
+          const shown = document.querySelector('[aria-label="VchDate row 1"]')?.value ?? '';
+          return shown === want.split('-').reverse().join('/');
+        }, expected);
         await pickParty(page, PARTY.code);
-        assert.equal(await date.inputValue(), expected, 'a party with no opening keeps it');
+        assert.equal(
+          isoOfBox(await date.inputValue()),
+          expected,
+          'a party with no opening keeps it',
+        );
         return {
           observation: `VchDate of row 1 is ${expected} on a clean screen and after ${PARTY.code} was chosen`,
           expected,

@@ -47,6 +47,8 @@ import {
 import { BookSelect } from './BookSelect';
 import { focusNext } from './focus';
 import { useBusinessScope } from './BusinessScope';
+import { ActionBar } from './ActionBar';
+import { useRouter } from 'next/navigation';
 import { EntityImagePanel } from './EntityImagePanel';
 import { useGridKeyboard } from './GridKeyboard';
 import { HelpDialog } from './HelpDialog';
@@ -55,6 +57,7 @@ import { LookupPicker, type LookupRow } from './LookupPicker';
 import { SaleReturnPrintMenu } from './SaleReturnPrintMenu';
 import SubDetailGrid, { type SubDetailField, type SubDetailRow } from './SubDetailGrid';
 import { useVoucherZoom } from '../lib/voucherZoom';
+import { DesktopDateInput } from './DesktopDateInput';
 
 /**
  * TR_TAG_CAN — Tag Cancel and Tag Transfer on one form (contract K15), as the desktop opens one form from both
@@ -259,6 +262,7 @@ interface VoucherListing {
 
 export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
   const cfg = TAG_CANCEL_MODES[mode];
+  const router = useRouter();
   const { lcCode, coYear } = useBusinessScope();
   const companyValues = useCompanySettings();
   const settings = useMemo(() => tagCancelSettings(companyValues), [companyValues]);
@@ -1049,18 +1053,14 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
             </div>
           </div>
           <div className="field">
-            <label htmlFor={id('vch-date')}>Vch Date</label>
-            <input
+            {/* mVchDate_KeyDown (TR_TAG_CAN.cs:5707-5719): a good date sends the cursor to TagNo of row 1. */}
+            <DesktopDateInput
               id={id('vch-date')}
-              type="date"
+              label="Vch Date"
               value={header.vchDate}
-              onChange={(event) => setHeader((h) => ({ ...h, vchDate: event.target.value }))}
-              onKeyDown={(event) => {
-                // mVchDate_KeyDown (TR_TAG_CAN.cs:5707-5719): a good date sends the cursor to TagNo of row 1.
-                if (event.key !== 'Enter' || !header.vchDate) return;
-                event.preventDefault();
-                focusCell('TagNo line 1');
-              }}
+              coYear={coYear}
+              onChange={(iso) => setHeader((h) => ({ ...h, vchDate: iso }))}
+              onAdvance={() => focusCell('TagNo line 1')}
             />
           </div>
           <div className="field">
@@ -1265,52 +1265,40 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
           }}
         />
       )}
-      <div className="toolbar" style={{ marginTop: 10 }}>
-        <button
-          type="button"
-          className="primary"
-          data-save-mnemonic
-          data-testid={id('save')}
-          disabled={!canSave}
-          onClick={() => void save()}
-        >
-          {busy ? 'Saving…' : loaded ? 'Update' : 'Save'}
-        </button>
-        <button
-          type="button"
-          className="danger"
-          data-testid={id('delete')}
-          disabled={!loaded || busy}
-          onClick={() => void remove()}
-        >
-          Delete
-        </button>
-        {mode !== 'transfer' && loaded && (
-          // TagCanBill (TR_TAG_CAN.cs:5386-5440), the same bill for both menus; the server checks print rights.
-          <a
-            className="btn"
-            data-testid={id('print')}
-            href={`/api${cfg.endpoint}/${encodeURIComponent(loaded.voucherNo)}/print?coBook=${encodeURIComponent(coBook)}&format=html`}
-            target="_blank"
-            rel="noreferrer"
-          >
-            Print
-          </a>
-        )}
-        <button
-          type="button"
-          className="ghost"
-          data-testid={id('new')}
-          disabled={busy}
-          onClick={() => {
-            clearScreen();
-            setError('');
-            setStatus('');
-          }}
-        >
-          Cancel
-        </button>
-      </div>
+      <ActionBar
+        print={
+          <>
+            {mode !== 'transfer' && loaded && (
+              // TagCanBill (TR_TAG_CAN.cs:5386-5440), the same bill for both menus; the server checks print rights.
+              <a
+                className="btn"
+                data-testid={id('print')}
+                href={`/api${cfg.endpoint}/${encodeURIComponent(loaded.voucherNo)}/print?coBook=${encodeURIComponent(coBook)}&format=html`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Print
+              </a>
+            )}
+          </>
+        }
+        busy={busy}
+        saving={busy}
+        saveDisabled={!canSave}
+        onSave={() => void save()}
+        saveLabel={loaded ? 'Update' : 'Save'}
+        saveTestId={id('save')}
+        onCancel={() => {
+          clearScreen();
+          setError('');
+          setStatus('');
+        }}
+        cancelTestId={id('new')}
+        onDelete={() => void remove()}
+        deleteDisabled={!loaded}
+        deleteTestId={id('delete')}
+        onExit={() => router.back()}
+      />
     </div>
   );
 }

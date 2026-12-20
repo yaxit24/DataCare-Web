@@ -108,7 +108,9 @@ export function OrderCancelGridRow({
           style={{ width: 130 }}
         />
       </td>
-      <td aria-label={`Paid Ac Name row ${i + 1}`}>{r.paidAcName}</td>
+      <td aria-label={`Paid Ac Name row ${i + 1}`} style={{ whiteSpace: 'nowrap' }}>
+        {r.paidAcName}
+      </td>
     </tr>
   );
 }

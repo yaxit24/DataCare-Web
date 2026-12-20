@@ -327,6 +327,25 @@ export const stockAdjust = {
   },
   cases: [
     C(
+      'entry.one-action-bar-with-typed-date',
+      'T01',
+      'read-only',
+      'TR_TAG_CAN.cs (the voucher bar: &Save &Cancel &Delete E&xit), WP-S4A U04, U08: one Save in the shared bar with Alt mnemonics, and the Vch Date is the typed dd/MM/yyyy box',
+      async (ctx) => {
+        const { page } = await open(ctx);
+        const keys = await page
+          .locator('.voucher-actions [data-mnemonic]')
+          .evaluateAll((els) => els.map((e) => e.getAttribute('data-mnemonic')));
+        assert.deepEqual(
+          ['save', 'cancel', 'delete', 'exit'].filter((k) => keys.includes(k)),
+          ['save', 'cancel', 'delete', 'exit'],
+        );
+        assert.equal(await page.getByRole('button', { name: /^Save/ }).count(), 1);
+        assert.equal(await page.locator('main input[type=date]').count(), 0);
+        return { observation: keys.join(','), expected: 'save,cancel,delete,exit' };
+      },
+    ),
+    C(
       'entry.stock-adjust-book-and-grid',
       'T01',
       'read-only',

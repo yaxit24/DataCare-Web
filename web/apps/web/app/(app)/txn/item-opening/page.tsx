@@ -5,6 +5,7 @@ import { ITEM_OPENING_TYPES, itemOpeningRow, round } from '@datacare/core';
 import { del, get, put, ApiError } from '../../../../lib/api';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import { useGridKeyboard } from '../../../../components/GridKeyboard';
+import { ActionBar } from '../../../../components/ActionBar';
 import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../components/FormKeys';
 
 /**
@@ -542,30 +543,16 @@ export default function ItemOpeningPage() {
           </tfoot>
         </table>
       </div>
-      <div className="row" style={{ gap: 8 }}>
-        <button
-          ref={saveRef}
-          type="button"
-          className="primary"
-          data-save-mnemonic
-          disabled={busy}
-          onClick={() => void save()}
-        >
-          Save
-        </button>
-        <button type="button" className="ghost" disabled={busy} onClick={clear}>
-          Cancel
-        </button>
-        <button type="button" className="danger" disabled={busy} onClick={() => void remove()}>
-          Delete
-        </button>
-        <button type="button" className="ghost" disabled={busy} onClick={print}>
-          Print
-        </button>
-        <button type="button" className="ghost" onClick={() => router.back()}>
-          Exit
-        </button>
-      </div>
+      <ActionBar
+        busy={busy}
+        saveRef={saveRef}
+        onSave={() => void save()}
+        saveDisabled={busy}
+        onPrint={print}
+        onCancel={clear}
+        onDelete={() => void remove()}
+        onExit={() => router.back()}
+      />
       <FormKeyHints actions={formKeys} />
     </div>
   );

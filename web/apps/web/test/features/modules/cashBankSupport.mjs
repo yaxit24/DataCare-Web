@@ -127,7 +127,7 @@ export async function deleteLoaded(page, vchNo) {
   return { response, vchNo };
 }
 export const receipt = (page, amount = 5000) =>
-  enter(page, { path: '/txn/receipt', party: PARTIES.local.code, amount, label: 'Save Receipt' });
+  enter(page, { path: '/txn/receipt', party: PARTIES.local.code, amount, label: 'Save' });
 export const dmy = (iso) => iso.split('-').reverse().join('/');
 /** The number the next save of a book takes: CLEAR_DATA writes it into Voucher No (TR_CASH.cs:2674-2683). */
 export const nextNumber = async (ctx, book) =>

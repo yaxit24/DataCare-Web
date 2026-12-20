@@ -1,6 +1,8 @@
 'use client';
 import type { Dispatch, RefObject, SetStateAction } from 'react';
 import { useGridKeyboard } from '../../../../components/GridKeyboard';
+import { useBusinessScope } from '../../../../components/BusinessScope';
+import { DesktopDateInput } from '../../../../components/DesktopDateInput';
 import { billGridKeyDown } from './billGridKeys';
 import {
   BILL_COLUMNS,
@@ -32,6 +34,7 @@ export function BillGrid({
   totals: BillTotals;
   boxRef: RefObject<HTMLElement | null>;
 }) {
+  const { coYear } = useBusinessScope();
   // Desktop grids are keyboard-driven (TEXT_ENTRY_KeyDown, TR_AC_OPBL.cs:3034-3142): arrows move between cells,
   // Enter advances and adds a row after the last cell of the last row, Ctrl/Cmd+D removes a row.
   const handleGridKey = useGridKeyboard({
@@ -94,10 +97,26 @@ export function BillGrid({
                         </option>
                       ))}
                     </select>
+                  ) : c.field === 'vchDate' ? (
+                    // U08: the typed dd/MM/yyyy box; Enter runs SetDate (DC_Main.cs:1561-1683) and moves to the next cell.
+                    <DesktopDateInput
+                      id={`bill-vch-date-${i}`}
+                      label={`${c.label} row ${i + 1}`}
+                      bare
+                      value={b.vchDate}
+                      coYear={coYear}
+                      onChange={(iso) => setBill(i, 'vchDate', iso)}
+                      onAdvance={() => {
+                        const next = (document.activeElement as HTMLElement | null)?.closest(
+                          'td',
+                        )?.nextElementSibling;
+                        next?.querySelector<HTMLElement>('input,select')?.focus();
+                      }}
+                    />
                   ) : (
                     <input
                       aria-label={`${c.label} row ${i + 1}`}
-                      type={c.field === 'vchDate' ? 'date' : 'text'}
+                      type="text"
                       inputMode={c.num !== undefined ? 'decimal' : undefined}
                       value={b[c.field]}
                       onChange={(e) => setBill(i, c.field, e.target.value)}

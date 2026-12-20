@@ -106,7 +106,17 @@ try {
         }).length;
         const heading = (main.querySelector('h1,h2')?.textContent || '').trim().slice(0, 60);
         const active = document.activeElement;
+        const content = document.querySelector('main.content') || main;
+        const saves = [...main.querySelectorAll('button')]
+          .filter((b) => b.offsetParent !== null || getComputedStyle(b).position === 'fixed')
+          .map((b) => (b.textContent || '').trim())
+          .filter((t) => /^(Save|Update|Load Opening)/.test(t));
         return {
+          vScroll: Math.max(0, content.scrollHeight - content.clientHeight),
+          saves,
+          mnemonics: [...main.querySelectorAll('[data-mnemonic]')].map((b) =>
+            b.getAttribute('data-mnemonic'),
+          ),
           hOverflow: Math.max(0, de.scrollWidth - vw),
           pageHeight: de.scrollHeight,
           controls: ctrls.length,
