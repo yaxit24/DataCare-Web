@@ -451,6 +451,100 @@ const saleStone = (row) =>
       .map((key) => [key, row[key]]),
   );
 
+/* ---------------------------------------------------------------------------------------------- *
+ * B26: the URD (old-gold) purchases a sale carries. On the desktop each is a TR_PURC on book 043/044 opened from the
+ * sale with the sale's key in SL_BILL_NO / LC / YRCD / DBCD (TR_PURC.cs:13724-13740), and a sale may carry several
+ * (TR_SALE.cs:18995-19032). The Sales page sends them inside the sale as `linkedOldPurchase` and the server writes
+ * them in the sale's transaction, so the replay posts them the same way instead of as standalone purchases.
+ * ---------------------------------------------------------------------------------------------- */
+
+/** The key a linked purchase points at, matching `saleLinkKey` of the sale: book, number, location and year. */
+export const saleLinkKey = (book, vchNo, lc, year) =>
+  `${voucherId(book, vchNo)}|${str(lc)}|${str(year)}`;
+
+/**
+ * Index the purchase vouchers (each `{ book, vchNo, tables }`) that carry a sale link, by the sale they settle; each
+ * list is in the order taken (voucher number).
+ */
+export function linkedPurchaseIndex(purchases) {
+  const index = new Map();
+  for (const p of purchases) {
+    const h = (p.tables?.PR_DATA ?? [])[0];
+    if (!h || !str(h.SL_BILL_NO)) continue;
+    const key = saleLinkKey(h.SL_BILL_DBCD, h.SL_BILL_NO, h.SL_BILL_LC, h.SL_BILL_YRCD);
+    if (!index.has(key)) index.set(key, []);
+    index.get(key).push(p);
+  }
+  for (const list of index.values()) list.sort((a, b) => num(a.vchNo) - num(b.vchNo));
+  return index;
+}
+
+/** The linked purchases of a sale voucher (rows loaded), in the order taken; empty when it carries none. */
+export function linkedPurchasesOf(index, sale) {
+  const h = (sale.tables?.SL_DATA ?? [])[0];
+  if (!h) return [];
+  return index.get(saleLinkKey(sale.book, sale.vchNo, h.LC_CODE, h.CO_YEAR)) ?? [];
+}
+
+/** The purchase form's own keys the sale's Old Gold window does not send; the server sets the book, party, date and link. */
+const LINKED_PURCHASE_DROPPED = [
+  'coBook',
+  'coYear',
+  'lcCode',
+  'acCode',
+  'acName',
+  'vchDate',
+  'urd',
+  'saleBillNo',
+  'saleBillLc',
+  'saleBillYear',
+  'saleBillBook',
+  // The window blanks tender, kasar and TCS: BILL_OS = TOT_AMT (LinkedOldPurchaseModal purchaseBody).
+  'cashAmt',
+  'chequeAmt',
+  'bankAc',
+  'kasar',
+  'tcsCode',
+  'tcsPct',
+];
+
+/** The metal of a URD purchase: its lines' (a URD book holds one metal). */
+export const linkedPurchaseMetal = (p) =>
+  metalOf(((p.tables?.PR_DETL ?? [])[0] ?? {}).IT_TYPE) ?? 'G';
+
+/**
+ * The sale's `linkedOldPurchase` body (`{ gold?, silver? }`): one purchase of a metal as one object, several as a list
+ * in the order taken, as the page's body() sends them (LinkedOldPurchaseModal.tsx).
+ */
+export function linkedOldPurchaseBody(purchases, ctx = {}) {
+  const out = {};
+  for (const [metal, key] of [
+    ['G', 'gold'],
+    ['S', 'silver'],
+  ]) {
+    const list = purchases
+      .filter((p) => linkedPurchaseMetal(p) === metal)
+      .map((p) => {
+        const { body } = purchaseRequest(p, ctx);
+        for (const k of LINKED_PURCHASE_DROPPED) delete body[k];
+        return body;
+      });
+    if (list.length) out[key] = list.length === 1 ? list[0] : list;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+/**
+ * Pair each desktop linked purchase with the one the web stored for it, from the sale response's `linkedOldPurchases`:
+ * per metal, in the order taken. A desktop purchase with no stored counterpart gets `web: undefined`.
+ */
+export function pairLinkedPurchases(desktop, stored) {
+  const next = { G: [], S: [] };
+  for (const w of [...(stored ?? [])].sort((a, b) => num(a.vchNo) - num(b.vchNo)))
+    next[w.metal === 'S' ? 'S' : 'G'].push(w);
+  return desktop.map((p) => ({ desktop: p, web: next[linkedPurchaseMetal(p)].shift() }));
+}
+
 export function saleRequest(v, ctx = {}) {
   const h = (v.tables.SL_DATA ?? [])[0];
   if (!h) throw new ReplayBuildError('no SL_DATA header');
@@ -510,6 +604,10 @@ export function saleRequest(v, ctx = {}) {
     chequeAmt: nz(h.CHQ_AMT),
     orders: orders.length ? orders : undefined,
     oldGold: oldGold.length ? oldGold : undefined,
+    // B26: the URD purchases linked to this sale (SL_PR_DETL/PR_DATA book 043), sent the way the page does.
+    linkedOldPurchase: ctx.linkedPurchases
+      ? linkedOldPurchaseBody(ctx.linkedPurchases(v), ctx)
+      : undefined,
     lines: lines.map((l) => {
       const tagNo = tagOf(l.TAG_NO);
       const tag = tagNo && ctx.tag ? ctx.tag(tagNo, l.VCH_SRNO) : undefined;
