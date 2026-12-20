@@ -505,11 +505,12 @@ export const itemOpening = {
             [[1, SILVER, 100]],
           );
           const posted = [...(await stock(ctx, 'G')), ...(await stock(ctx, 'S'))];
+          // B148 (WP-A1): the ITOBL key is SR_NO = the line and ISR_NO 1 for data type A (NextDm Ac_Stock.cs:15).
           assert.deepEqual(
-            posted.map((r) => [r.sr, r.it, r.gwt]),
+            posted.map((r) => [r.sr, r.isr, r.it, r.gwt]),
             [
-              [2, GOLD, 5],
-              [1, SILVER, 100],
+              [2, 1, GOLD, 5],
+              [1, 1, SILVER, 100],
             ],
           );
           return {
