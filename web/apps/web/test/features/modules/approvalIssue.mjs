@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
+import { businessToday } from '../fixtures/businessClock.mjs';
 import {
   APPROVAL_IMPORT_PROMPT,
   DAY,
@@ -27,6 +28,8 @@ import {
   saveApproval,
   seedApprovalStone,
   seedApprovalTag,
+  seedRatedApprovalTag,
+  waitForTagRate,
   tagState,
   withRemarkFault,
 } from './approvalHelpers.mjs';
@@ -68,6 +71,7 @@ export const approvalIssue = {
     'web/apps/api/src/modules/tour/approvalRows.ts',
     'web/apps/api/src/modules/tour/approvalTypes.ts',
     'web/apps/api/src/modules/tour/approvalBill.ts',
+    'web/apps/api/src/modules/tour/approvalTagRate.ts',
     'web/apps/api/src/routes/approval.ts',
     'web/apps/web/test/features/modules/approvalIssue.mjs',
   ],
@@ -182,6 +186,65 @@ export const approvalIssue = {
           database: { rows },
           downstream: await tagState(ctx, tag.tag),
         };
+      },
+    ),
+    C(
+      'b249.tag-rate-from-rate-master',
+      'T03',
+      'mutation',
+      "B249 (final QA Q2-03): TR_APR_ISU.cs:5073-5111 prices a tag with no MRP from RATE_MAST: GR_RATE of the item's group on the voucher date / 10 for a fresh row (70420 → 7042.00) when the login loaded a rate view; CommPassTotal then works ItAmt = Math.Round(5 x 7042) = 35,210 and NetAmt 35,210 + labour 500 = 35,710; APR_DETL saves them and the return imports them (:7599-7774).",
+      async (ctx) => {
+        const rated = await seedRatedApprovalTag(ctx, 'AIR', businessToday());
+        const { tag } = rated;
+        try {
+          const { page } = await openApproval(ctx);
+          await page.setViewportSize({ width: 1366, height: 768 });
+          await fillIssue(page, tag, 'rate master');
+          await waitForTagRate(page, '7042');
+          const itemGrid = page.locator('table.grid').first();
+          const cell = (name) => itemGrid.getByLabel(`${name} row 1`, { exact: true });
+          const shown = {
+            rate: await cell('ItRate').inputValue(),
+            amount: await cell('ItAmt').inputValue(),
+            labour: await cell('LbrAmt').inputValue(),
+            net: await cell('NetAmt').inputValue(),
+          };
+          assert.deepEqual(shown, {
+            rate: '7042',
+            amount: '35210.00',
+            labour: '500.00',
+            net: '35710',
+          });
+          await ctx.shot(page, 'b249-tag-rate');
+          const response = await saveApproval(page);
+          assert.equal(response.status(), 201, await response.text());
+          const result = await response.json();
+          const rows = await ctx.rows(
+            `SELECT "ITM_RATE"::float8 rate,"ITM_AMT"::float8 amount,"LBR_AMT"::float8 labour,"NET_AMT"::float8 net
+               FROM "APR_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='TUR' AND "VCH_NO"=$2`,
+            result.voucherNo,
+          );
+          assert.deepEqual(rows, [{ rate: 7042, amount: 35210, labour: 500, net: 35710 }]);
+          // Approval Rtn's Isu No import brings the saved rate and amounts (TR_APR_ISU.cs:7599-7774).
+          const source = await page.request.get(
+            `/api/tour/return/source?coBook=${RETURN_BOOK}&isuBook=${ISSUE_BOOK}&isuNo=${Number(result.voucherNo)}`,
+          );
+          assert.equal(source.status(), 200, await source.text());
+          const imported = (await source.json()).lines.map((line) => ({
+            rate: line.rate,
+            amount: line.amount,
+            net: line.netAmount,
+          }));
+          assert.deepEqual(imported, [{ rate: 7042, amount: 35210, net: 35710 }]);
+          return {
+            observation: `tag ${tag}: ItRate ${shown.rate}, ItAmt ${shown.amount}, NetAmt ${shown.net}; APR_DETL ${JSON.stringify(rows[0])}`,
+            expected: { rate: 7042, amount: 35210, net: 35710 },
+            database: { rows },
+            downstream: { imported, tag: await tagState(ctx, tag) },
+          };
+        } finally {
+          await rated.cleanup();
+        }
       },
     ),
     C(
