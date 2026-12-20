@@ -598,7 +598,7 @@ export default function SalesEntryPage() {
     setLoadedVchNo('');
     setLoadedVersion('');
     // B38: back to the book's next number (written again by the effect when it is read anew).
-    setVoucherLookup(loadedVchNo ? '' : nextNo);
+    next.reset(loadedVchNo ? '' : nextNo);
     setResult(null);
     setErr('');
     setVchDate(todayLocal());
@@ -1008,7 +1008,7 @@ export default function SalesEntryPage() {
                 ref={voucherNoRef}
                 aria-label="Voucher No"
                 value={voucherLookup}
-                onChange={(e) => setVoucherLookup(e.target.value)}
+                onChange={(e) => next.type(e.target.value)}
                 onKeyDown={numberKeys.onKeyDown}
                 placeholder={nextNo || '00001'}
               />

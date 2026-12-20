@@ -397,7 +397,7 @@ function LegacySaleReturnForm() {
     setLines([blank()]);
     setIssued([blankIssuedLine()]);
     setEmpCode('');
-    setOpenVch('');
+    next.reset('');
     setEditing(null);
     setVchDate(today());
   }
@@ -698,7 +698,7 @@ function LegacySaleReturnForm() {
                   id="sale-return-vch-no"
                   aria-label="Vch No"
                   value={openVch}
-                  onChange={(e) => setOpenVch(e.target.value)}
+                  onChange={(e) => next.type(e.target.value)}
                   onKeyDown={numberKeys.onKeyDown}
                   style={{ flex: 1, minWidth: 0 }}
                 />

@@ -177,8 +177,27 @@ export function recentRow(page, vchNo) {
     .last();
 }
 
+/**
+ * A save prints the voucher at once (TR_CONTRA.cs:2897-2903): the preview is fetched and drawn above the recent list a
+ * moment later and pushes the list down, so a click aimed at the list before then hits the preview (a local run: the
+ * toggle "clicked", no /vouchers/recent read followed, the row's Load timed out). Wait for it after a save.
+ */
+async function savedPrintSettled(page) {
+  const saved = page.getByText(/^(Posted|Updated) — Fine JV #/).first();
+  if (!(await saved.isVisible().catch(() => false))) return;
+  await page
+    .getByTitle('Fine Jv voucher print', { exact: true })
+    .or(page.getByText('You Have No Print Rights.....', { exact: true }))
+    .or(page.getByText('print failed', { exact: true }))
+    .first()
+    .waitFor({ timeout: 10000 })
+    .catch(() => {});
+}
+
 export async function load(page, vchNo) {
+  await savedPrintSettled(page);
   await page.getByRole('button', { name: '▸ Recent vouchers', exact: true }).click();
+  await page.getByRole('button', { name: '▾ Recent vouchers', exact: true }).waitFor();
   const row = recentRow(page, vchNo);
   await row.getByRole('button', { name: 'Load', exact: true }).click();
   await page.getByRole('button', { name: `Update #${vchNo}`, exact: true }).waitFor();

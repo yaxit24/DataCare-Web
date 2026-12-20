@@ -13,6 +13,7 @@ import { zoomHandler, zoomQuerySchema } from '../modules/reports/voucherZoom.js'
 import { toCsv } from '../modules/reports/reportCsv.js';
 import { renderXlsx, type XlsxColumn, type XlsxSheet } from '../modules/reports/xlsx.js';
 import { registerLedgerFinePrintRoutes } from './ledgerFinePrints.js';
+import { registerLedgerInOutRoutes } from './ledgerInOutPrints.js';
 
 /**
  * Account Ledger report routes — the desktop RP_LEDR screen and its Excel/CSV/PDF outputs
@@ -152,6 +153,7 @@ export function registerAccountLedgerRoutes(
   const { prisma, auth, guard, readScope, mayRead, sendReportPdf } = h;
   // WP-20: the JmaUdr, Gold and Silver prints. Static paths, so they win over the `:acCode` aliases below.
   registerLedgerFinePrintRoutes(app, h);
+  registerLedgerInOutRoutes(app, h);
 
   /** Send a domain error as its HTTP status; rethrow anything else for the global handler. */
   const fail = (reply: FastifyReply, error: unknown): boolean => {

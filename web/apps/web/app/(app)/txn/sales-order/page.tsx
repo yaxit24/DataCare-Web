@@ -359,6 +359,8 @@ export default function SalesOrderPage() {
     copy('rateType', item.RATE_TYPE);
   };
 
+  // The next-number hook is declared below this callback; its reset is read through a ref.
+  const resetNextNumber = useRef<(value: string) => void>(() => undefined);
   const resetForm = useCallback(() => {
     documentRequest.current += 1;
     linkedRef.current.reset();
@@ -378,7 +380,7 @@ export default function SalesOrderPage() {
     setOldMetalRows([]);
     setRows([newRow(1)]);
     setSelected(null);
-    setVoucherLookup('');
+    resetNextNumber.current('');
     setImageRow(0);
   }, [setRows, scopeQuery, newRow]);
   const lineNet = (r: Row) => {
@@ -572,6 +574,7 @@ export default function SalesOrderPage() {
     setVoucherLookup,
     'SL_ORD_DATA',
   );
+  resetNextNumber.current = next.reset;
   // U14: the number box's F1 list, Up / Down and Enter (TR_SALE_ORD.cs:10295-10298, BtnF1_Click :10089-10117).
   const numberKeys = useVoucherNumberKeys({
     table: 'SL_ORD_DATA',
@@ -736,7 +739,7 @@ export default function SalesOrderPage() {
               data-testid="sales-order-image-lookup"
               data-initial-focus
               value={voucherLookup}
-              onChange={(event) => setVoucherLookup(event.target.value)}
+              onChange={(event) => next.type(event.target.value)}
               onKeyDown={numberKeys.onKeyDown}
               disabled={busy}
             />

@@ -144,7 +144,7 @@ export default function OrderCancelPage() {
   function resetForm() {
     setLoadedVch('');
     setVersion('');
-    setVoucherLookup('');
+    next.reset('');
     setRows([blankRow()]);
     setTags([]);
     setVchDate(todayLocal());
@@ -392,7 +392,7 @@ export default function OrderCancelPage() {
               <input
                 id="order-cancel-vch-no"
                 value={voucherLookup}
-                onChange={(e) => setVoucherLookup(e.target.value)}
+                onChange={(e) => next.type(e.target.value)}
                 onKeyDown={numberKeys.onKeyDown}
                 style={{ width: 90 }}
               />

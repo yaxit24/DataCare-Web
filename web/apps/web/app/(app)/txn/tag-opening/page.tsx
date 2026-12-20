@@ -695,7 +695,7 @@ export default function TagOpeningPage() {
   function newVoucher() {
     setLoadedVchNo('');
     setVersion('');
-    setVoucherLookup('');
+    next.reset('');
     setVchDate(currentDate());
     setLines([fresh()]);
     setStockItCode('');
@@ -1010,7 +1010,7 @@ export default function TagOpeningPage() {
               <input
                 aria-label="Voucher No"
                 value={voucherLookup}
-                onChange={(e) => setVoucherLookup(e.target.value)}
+                onChange={(e) => next.type(e.target.value)}
                 onKeyDown={numberKeys.onKeyDown}
               />
             </div>

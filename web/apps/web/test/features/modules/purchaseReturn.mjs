@@ -174,8 +174,17 @@ async function createReturn(ctx, page, { supplier = PARTIES.local.code, lines = 
   await page.getByText(`Return saved — Voucher #${Number(vchNo)}`, { exact: false }).waitFor();
   return vchNo;
 }
+/**
+ * B122: a save prints the return at once; its preview is fetched and drawn above the recent list a moment later and
+ * pushes the list down, so a click aimed at the list's Print link before it lands hits the preview (CI: no popup in
+ * 30 s, the preview's GET answered after the list's). Wait for the preview first.
+ */
+async function savedPrintShown(page) {
+  await page.getByTestId('purchase-return-saved-print').waitFor();
+}
 /** Open the print popup of a saved return from the recent list and return the HSN summary table's HTML. */
 async function printedHsnTable(page, vchNo) {
+  await savedPrintShown(page);
   await page.getByRole('button', { name: '▸ Recent vouchers', exact: true }).click();
   // The row whose Vch cell is exactly this number: a text match can resolve to another voucher's row once the
   // list holds a dozen returns (seen after the Purchase Report module: 00013 printed voucher 00001).
@@ -909,6 +918,7 @@ export const purchaseReturn = {
       async (ctx) => {
         const { page } = await ctx.session();
         const vchNo = await createReturn(ctx, page);
+        await savedPrintShown(page);
         await page.getByRole('button', { name: '▸ Recent vouchers', exact: true }).click();
         const row = page
           .locator('table.grid tr')

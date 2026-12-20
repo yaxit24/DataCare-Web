@@ -25,6 +25,7 @@ import {
   type VoucherLine,
   type VoucherState,
 } from '../lib/wholesaleVoucher';
+import { approvalImportLines, lineFromApproval } from '../lib/wholesaleLinks';
 
 /**
  * The shared TR_WH_SALE form (Wholesale Sale and Rate Cut). Expected figures are the desktop's, evaluated by hand
@@ -631,5 +632,127 @@ describe('WP-30: fine kasar and the item-detail rows', () => {
       netAmt: '763',
     });
     expect(detailFromSaved({}).pcs).toBe('');
+  });
+
+  describe('B144: what the approval and quotation imports carry', () => {
+    const DIAMOND = {
+      isrNo: 1,
+      itCode: 'DIA01',
+      dmCode: 'RD',
+      pcs: 4,
+      pcsWt: 0,
+      krLessPrc: 0,
+      grossWt: 0.2,
+      tagWt: 0.21,
+      conPct: 0.2,
+      conWt: 0.04,
+      krConPct: 0.25,
+      rateType: '',
+      rate: 25000,
+      itAmt: 4999,
+      netAmt: 4999,
+      itType: 'D',
+    };
+    const approvalLine = {
+      TAG_NO: 'APRB0001',
+      VCH_SRNO: 4002,
+      IT_CODE: 'LR916',
+      ITM_PCS: 1,
+      ITM_GWT: 10,
+      ITM_OTH_WT: 0,
+      ITM_NWT: 10,
+      ITM_GHT_WT: 0.25,
+      ITM_TOUCH: 91.6,
+      ITM_WEST_PRC: 0,
+      ITM_FINE: 9.389,
+      isuNo: '00008',
+      isuYear: '2026-2027',
+      isuBook: 'TUR',
+      isuSrNo: 2,
+      oldSrNo: 2,
+      details: [DIAMOND],
+    };
+
+    it('the "Yes" import keeps the ghat weight, col 62 and the APR_IDTL rows, sent as copied on a tagged line', () => {
+      // TR_WH_SALE.cs:16785-16789 (cols 19/73), :16702 (col 62), :16904 + :16943-17055 (DtIdtl from APR_IDTL).
+      const [line, spare] = approvalImportLines([approvalLine]);
+      expect([line!.ghtPct, line!.ghtWt, line!.oldSrNo, line!.detailsCopied]).toEqual([
+        '',
+        '0.25',
+        '2',
+        true,
+      ]);
+      expect(isActiveLine(spare!)).toBe(false);
+      const payload = linePayload(line!, 'issue') as Record<string, any>;
+      expect(payload).toMatchObject({
+        tagNo: 'APRB0001',
+        ghtWt: 0.25,
+        fine: 9.389,
+        oldSrNo: 2,
+        detailsCopied: true,
+      });
+      expect(payload.ghtPct).toBeUndefined();
+      // As stored: the amount is not recomputed from rate x weight (25000 x 0.2 = 5000) and ConWt travels.
+      expect(payload.details).toEqual([
+        expect.objectContaining({
+          itCode: 'DIA01',
+          pcs: 4,
+          grossWt: 0.2,
+          tagWt: 0.21,
+          itAmt: 4999,
+          conWt: 0.04,
+        }),
+      ]);
+      // Copied rows roll nothing into the line: the preview keeps the approval's net 10 (a roll-up would make it
+      // 10 - ConWt 0.04 = 9.96) and its fine (10 + 0.25) x 91.6 % = 9.389.
+      const preview = previewVoucher({ ...blankVoucher(), issued: [line!] }, desktop);
+      expect([preview.issued.lines[0]!.netWt, preview.issued.lines[0]!.fine]).toEqual([10, 9.389]);
+    });
+
+    it("F1 on the tag column (AprTag) takes the tag alone: no ghat, its own stones, the row's own col 62", () => {
+      // :10042-10097 copy no col 19; :10113-10148 read the tag's BAR_IDTL.
+      const line = lineFromApproval(approvalLine);
+      expect([line.ghtWt, line.oldSrNo, line.detailsCopied, line.details]).toEqual([
+        '',
+        '',
+        false,
+        [],
+      ]);
+      expect((linePayload(line, 'issue') as Record<string, any>).details).toBeUndefined();
+    });
+
+    it("a reopened or quoted voucher sends every line's stored rows back as they are, with its col 62", () => {
+      // DISPLAY_DATA (:12448) and the quotation import (:17709, :17832-17875): SL_IDTL under col 62, tagged too.
+      const state = voucherFromSaved({
+        voucherNo: '00003',
+        lines: [
+          {
+            tagNo: 'QUOB0001',
+            vchSrno: 5001,
+            itCode: 'LR916',
+            grossWt: 10,
+            oldSrNo: 2,
+            details: [DIAMOND],
+          },
+          { tagNo: 'N', itCode: 'LR916', grossWt: 4, oldSrNo: 3, details: [] },
+        ],
+      });
+      const [tagged, loose] = state.issued;
+      expect([tagged!.oldSrNo, tagged!.detailsCopied, tagged!.details.length]).toEqual([
+        '2',
+        true,
+        1,
+      ]);
+      const sent = voucherPayload(state, { coBook: 'WHS' }).lines as Array<Record<string, any>>;
+      expect(sent.map((l) => [l.oldSrNo, l.detailsCopied, l.details.length])).toEqual([
+        [2, true, 1],
+        [3, true, 0],
+      ]);
+      // Editing a row in the panel makes it a typed row (the form clears the flag), recomputed and rolled up.
+      expect(loose!.detailsCopied).toBe(true);
+      // Retyping the tag keeps the row's col 62 and drops the old tag's rows.
+      const retyped = editLine(tagged!, 'tagNo', 'OTHER01');
+      expect([retyped.oldSrNo, retyped.details, retyped.detailsCopied]).toEqual(['2', [], false]);
+    });
   });
 });

@@ -188,7 +188,7 @@ export default function PurchaseReturnPage() {
   const next = useSaleNextNumber(coBook, loadedVchNo, savedVchNo, setVoucherLookup, 'PR_DATA');
 
   function newReturn() {
-    setVoucherLookup('');
+    next.reset('');
     setLoadedVchNo('');
     setLoadedVersion('');
     setVchDate(today());
@@ -409,7 +409,7 @@ export default function PurchaseReturnPage() {
               <input
                 aria-label="Voucher No"
                 value={voucherLookup}
-                onChange={(e) => setVoucherLookup(e.target.value)}
+                onChange={(e) => next.type(e.target.value)}
               />
             </div>
             <button type="button" className="ghost" disabled={busy} onClick={() => loadReturn()}>
