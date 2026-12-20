@@ -22,6 +22,7 @@ const GROUPLESS: string[] = [];
 const BALANCE_SHEET = [
   'CASH',
   'BANK',
+  'CARD', // 00040 CARD A/C: group 19 SUNDRY D/R - CARDS, main group 2 (installer AC_MAST.json; B246)
   'CAPITAL',
   'ORDADV',
   'WALKIN',

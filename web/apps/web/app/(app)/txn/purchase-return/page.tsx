@@ -90,7 +90,9 @@ export default function PurchaseReturnPage() {
   const [acCode, setAcCode] = useState('');
   const [acName, setAcName] = useState('');
   const [billNo, setBillNo] = useState('');
-  const [taxRatePct, setTaxRatePct] = useState('3');
+  // B247: no tax until the book is known: TR_KR_ISU fills the tax row (code 10) only on a 'T' book (TR_KR_ISU.cs:4505-4521);
+  // any other book keeps it blank, so a return there totals its taxable amount.
+  const [taxRatePct, setTaxRatePct] = useState('0');
   const [discountAmount, setDiscountAmount] = useState('');
   const [interState, setInterState] = useState(false);
   const [lines, setLines] = useState<Line[]>([blank()]);
@@ -142,6 +144,8 @@ export default function PurchaseReturnPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [taxCodes]);
   const dateRef = useRef<HTMLInputElement>(null);
+  const billNoRef = useRef<HTMLInputElement>(null);
+  const supplierWrap = useRef<HTMLDivElement>(null);
 
   function chooseBook(code: string) {
     setCoBook(code);
@@ -415,9 +419,21 @@ export default function PurchaseReturnPage() {
                 aria-label="Voucher No"
                 value={voucherLookup}
                 onChange={(e) => next.type(e.target.value)}
+                onKeyDown={(e) => {
+                  // tVchNo_KeyDown: Enter runs DISPLAY_DATA (a saved number loads), then {TAB} to the date (TR_KR_ISU.cs:5709-5733).
+                  if (e.key !== 'Enter') return;
+                  e.preventDefault();
+                  void loadReturn().then(() => dateRef.current?.focus());
+                }}
               />
             </div>
-            <button type="button" className="ghost" disabled={busy} onClick={() => loadReturn()}>
+            <button
+              type="button"
+              className="ghost"
+              tabIndex={-1}
+              disabled={busy}
+              onClick={() => loadReturn()}
+            >
               Load
             </button>
             {loadedVchNo && (
@@ -435,13 +451,29 @@ export default function PurchaseReturnPage() {
                 coYear={coYear}
                 inputRef={dateRef}
                 onChange={setVchDate}
+                // mVchDate_KeyDown: SetDate then {TAB} to Ref No (tBillNo, TabIndex 2; TR_KR_ISU.cs:5743-5762).
+                onAdvance={() => billNoRef.current?.focus()}
               />
             </div>
             <div className="field">
               <label>Year</label>
-              <input value={coYear} readOnly />
+              <input value={coYear} readOnly tabIndex={-1} />
             </div>
             <div className="field">
+              <label>Bill No</label>
+              <input
+                ref={billNoRef}
+                value={billNo}
+                onChange={(e) => setBillNo(e.target.value)}
+                onKeyDown={(e) => {
+                  // tBillNo_KeyDown: Enter is {TAB} to the party code (TR_KR_ISU.cs:6633-6641).
+                  if (e.key !== 'Enter') return;
+                  e.preventDefault();
+                  supplierWrap.current?.querySelector('input')?.focus();
+                }}
+              />
+            </div>
+            <div className="field" ref={supplierWrap}>
               <label>Supplier (AC_CODE)</label>
               {/* tAcCode_KeyDown (TR_KR_ISU.cs:5863-5990): a code AC_MAST does not have, blank included, opens the party help (B141). */}
               <LookupPicker
@@ -451,7 +483,15 @@ export default function PurchaseReturnPage() {
                 onChange={setAcCode}
                 resolveTypedCode
                 required
+                advanceOnPick={false}
                 onPick={(r) => {
+                  // tAcCode_KeyDown ends on the grid's TagNo cell, or on the name for the walk-in 00050 (TR_KR_ISU.cs:5984-5990).
+                  const box = supplierWrap.current?.querySelector('input');
+                  if (box && document.activeElement === box)
+                    (String(r.code ?? '') === '00050'
+                      ? document.getElementById('purchase-return-supplier-name')
+                      : document.querySelector<HTMLElement>('input[aria-label="TagNo line 1"]')
+                    )?.focus();
                   setAcName(String(r.name || ''));
                   if (r.AC_GST_TYPE) setInterState(String(r.AC_GST_TYPE) !== 'L');
                 }}
@@ -459,7 +499,11 @@ export default function PurchaseReturnPage() {
             </div>
             <div className="field">
               <label>Supplier Name</label>
-              <input value={acName} onChange={(e) => setAcName(e.target.value)} />
+              <input
+                id="purchase-return-supplier-name"
+                value={acName}
+                onChange={(e) => setAcName(e.target.value)}
+              />
             </div>
             <div className="field">
               <label>Orig Purchase Year</label>
@@ -494,10 +538,6 @@ export default function PurchaseReturnPage() {
             <button type="button" className="ghost" disabled={busy} onClick={importPurchase}>
               Import
             </button>
-            <div className="field">
-              <label>Bill No</label>
-              <input value={billNo} onChange={(e) => setBillNo(e.target.value)} />
-            </div>
             <TaxCodeField
               rows={taxCodes}
               code={taxCode}
@@ -581,6 +621,7 @@ export default function PurchaseReturnPage() {
                         <LookupPicker
                           // B218: the tag help lists tags in stock (TR_KR_ISU.cs:3318-3330); no original purchase needed.
                           entity="available-tags"
+                          ariaLabel={`TagNo line ${i + 1}`}
                           value={l.tagNo}
                           // A typed tag is a different instance: updateLine drops the old serial.
                           onChange={(v) => setLine(i, 'tagNo', v)}

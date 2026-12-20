@@ -723,6 +723,9 @@ export function salesInvoiceWpT3Cases(h) {
         assert.deepEqual(shown, { code: PARTIES.bank.code, name: PARTIES.bank.name });
         const saved = await h.save(page);
         assert.equal(saved.status(), 201, await saved.text());
+        // U255: the form clears after the save, the Card A/c caption under the emptied box goes with it.
+        await page.getByTestId('sales-card-account-name').waitFor({ state: 'detached' });
+        assert.equal(await account.inputValue(), '', 'the Card A/c box is empty after the save');
         const vchNo = String((await saved.json()).vchNo).padStart(5, '0');
         const [row] = await ctx.rows(
           `SELECT "CARD_AC" ac,"CARD_AMT"::float amt FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
@@ -734,6 +737,71 @@ export function salesInvoiceWpT3Cases(h) {
           expected: { cardAc: PARTIES.bank.code, cardAmt: 1000 },
           database: { row },
           downstream: { saved: vchNo },
+        };
+      },
+    ),
+
+    C(
+      'b246.card-account-help-lists-card-ac',
+      'T05',
+      'mutation',
+      'B246 (Win(2) Q1-01), TR_SALE.cs:18624-18641: at 1366x768 the Card A/c help is MS_HELP AcName / AcCode / GrName over AC_GR 02/19/22/23 and lists BANK A/C (BANK CURRENT A/C) and CARD A/C (SUNDRY D/R - CARDS), the installer 00040 the company now carries; picking CARD A/C saves SL_DATA.CARD_AC CARD and Sales_Ledr debits CARD against the party (legs 17/18, Ac_Ledr.cs:120-122)',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await h.openSales(page);
+        await h.pickParty(page, PARTIES.local.code);
+        await h.fillLine(page, 0, h.LINE_A);
+        const card = page.getByLabel('Card ₹', { exact: true });
+        await card.fill('1000');
+        await card.press('Enter');
+        const dialog = page.getByRole('dialog');
+        await dialog.waitFor({ timeout: 10000 });
+        const headers = (await dialog.locator('thead th').allInnerTexts()).map((t) => t.trim());
+        assert.deepEqual(headers, ['AcName', 'AcCode', 'GrName']);
+        const rowsShown = (await dialog.locator('tbody tr').allInnerTexts()).map((t) =>
+          t.replace(/\s+/g, ' ').trim(),
+        );
+        assert.ok(
+          rowsShown.some((r) => r === 'BANK A/C BANK BANK CURRENT A/C'),
+          `BANK A/C listed: ${JSON.stringify(rowsShown)}`,
+        );
+        assert.ok(
+          rowsShown.some((r) => r === 'CARD A/C CARD SUNDRY D/R - CARDS'),
+          `CARD A/C listed: ${JSON.stringify(rowsShown)}`,
+        );
+        await ctx.shot(page, 'sales-b246-card-help');
+        await dialog.locator('tbody tr', { hasText: 'SUNDRY D/R - CARDS' }).first().dblclick();
+        await dialog.waitFor({ state: 'hidden' });
+        const account = page.getByLabel('Card A/c', { exact: true });
+        assert.equal(await account.inputValue(), 'CARD');
+        const saved = await h.save(page);
+        assert.equal(saved.status(), 201, await saved.text());
+        const vchNo = String((await saved.json()).vchNo).padStart(5, '0');
+        const [row] = await ctx.rows(
+          `SELECT "CARD_AC" ac,"CARD_AMT"::float amt FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        const legs = await ctx.rows(
+          `SELECT right(trim("LEDR_KEY"),2) k,"AC_CODE" ac,"LD_CODE" ld,"DR_AMT"::float dr,"CR_AMT"::float cr FROM "AC_DATA"
+            WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2 AND ("AC_CODE"='CARD' OR "LD_CODE"='CARD')
+            ORDER BY "LEDR_KEY"`,
+          vchNo,
+        );
+        assert.deepEqual(row, { ac: 'CARD', amt: 1000 });
+        assert.deepEqual(legs, [
+          { k: '17', ac: PARTIES.local.code, ld: 'CARD', dr: 0, cr: 1000 },
+          { k: '18', ac: 'CARD', ld: PARTIES.local.code, dr: 1000, cr: 0 },
+        ]);
+        return {
+          observation: `help ${JSON.stringify(headers)} rows ${JSON.stringify(rowsShown)}; saved ${vchNo} ${JSON.stringify(row)}; legs ${JSON.stringify(legs)}`,
+          expected: {
+            headers: ['AcName', 'AcCode', 'GrName'],
+            cardAc: 'CARD',
+            legs: ['17 party Cr', '18 CARD Dr'],
+          },
+          database: { row, legs },
+          downstream: { cardLedger: legs.find((l) => l.k === '18')?.dr },
         };
       },
     ),

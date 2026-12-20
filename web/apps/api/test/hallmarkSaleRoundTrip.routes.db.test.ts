@@ -207,8 +207,9 @@ function differences(
       expect((first.json() as Array<{ code: string }>).map((r) => r.code)).toEqual(['BANK']);
       expect(await codes('bank')).not.toContain('CARD01');
       expect(await codes('bank', 'hdfc')).toEqual(['HDFC01']);
-      // The seeded BANK A/C (group 22) is in both the bank and the card help; ORDER ADVANCE (04) in the scheme help.
-      expect(await codes('card')).toEqual(['BANK', 'CARD01']);
+      // The seeded BANK A/C (group 22) is in both the bank and the card help, the seeded CARD A/C (group 19, the installer
+      // 00040, B246) in the card help, by name; ORDER ADVANCE (04) in the scheme help.
+      expect(await codes('card')).toEqual(['BANK', 'CARD', 'CARD01']);
       expect(await codes('scheme')).toEqual(['SCH01', 'ORDADV']);
       const bad = await request('GET', '/sales/settlement-accounts?kind=cash');
       expect(bad.statusCode).toBe(400);
