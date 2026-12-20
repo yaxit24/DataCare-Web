@@ -447,7 +447,7 @@ button.danger {
   margin: 0 0 2px;
 }
 .desk-form .row {
-  gap: 2px 9px;
+  gap: 2px 7px;
   align-items: center;
 }
 .desk-form .row > .field {
@@ -758,14 +758,46 @@ button.danger {
   margin-right: 12px;
 }
 /* Sales Return's totals: the account figures beside the Payment / Received grid, both in the right-hand column. */
-.desk-form .desk-right > .row {
+.desk-form [data-testid='sale-return-settlement'] > .row {
   flex-wrap: nowrap !important;
   gap: 8px !important;
 }
-.desk-form .desk-right > .row > div,
-.desk-form .desk-right > .row > table {
+.desk-form [data-testid='sale-return-settlement'] > .row > div,
+.desk-form [data-testid='sale-return-settlement'] > .row > table {
   min-width: 0 !important;
 }
 .desk-form .desk-right .field input:not([type='checkbox']) {
   width: 72px;
+}
+.desk-form .desk-items[style] {
+  padding-bottom: 0 !important;
+  margin-bottom: 0 !important;
+}
+.desk-form > h1 {
+  font-size: 15px;
+  margin: 0 0 3px;
+}
+/* Footer panels side by side on one line, as the desktop's (Wh Sales: the rate-cut fields left of MSG2_TOTAL). */
+.desk-form .row.desk-footer {
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+.desk-form .row.desk-footer > .panel {
+  margin-bottom: 0;
+}
+.desk-form .row.desk-footer p {
+  margin: 2px 0;
+}
+.desk-form table.grid th {
+  white-space: nowrap;
+}
+.desk-form table.grid td > .row {
+  flex-wrap: nowrap;
+}
+.desk-form .field > output[style] {
+  padding: 1px 6px !important;
+}
+/* A grid's totals line sits right under its box, as the desktop's total row under the grid. */
+.desk-form .panel > p.muted[style] {
+  margin: 1px 0 0 !important;
 }
