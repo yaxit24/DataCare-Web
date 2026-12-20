@@ -452,10 +452,9 @@ const STRIP_OK = `one row true, clipped 0, accelerators ${DESKTOP_ACCELERATORS}/
 
 // --- WP-S4A: U02 fit, U04/U102 one action bar, U08 typed dates, U104 first focus, at 1366x768 --------------------
 /**
- * [slug, route, fits, first focus]. `fits`: the work area has no vertical scroll (U02). A screen that is still taller
- * than 1366x768 (Sales, Purchase, Sales Order, Sales Return, Purchase Return, Wholesale, Hallmark Sale, Tour, Tour Return, Company: many panels
- * besides the items grid) stays open in the plan; its action bar, date box and focus are checked all the same, and
- * `grid-box.*` below checks that its item grid scrolls inside its own box. `focus` is the caption of the
+ * [slug, route, fits, first focus]. `fits`: the work area has no vertical scroll (U02). WP-L1 laid the big voucher
+ * screens out as the desktop forms (`desk-form` in globals.css), so every screen here fits; `grid-box.*` below checks
+ * that an item grid scrolls inside its own box. `focus` is the caption of the
  * box the desktop form focuses on load (null: not asserted here).
  */
 const CHROME_SCREENS = [
@@ -475,7 +474,7 @@ const CHROME_SCREENS = [
   ['tour', '/txn/tour', true, null, 'TR_APR_ISU.cs:6430-6445 (the voucher bar)'],
   ['tour-return', '/txn/tour-return', true, null, 'TR_APR_ISU.cs (Approval Rtn is the same form)'],
   ['year-create', '/masters/year-create', true, null, 'MS_YEAR.cs:592-657 PnlBotam'],
-  ['company', '/masters/companies', false, null, 'MS_COMPANY.cs (the form bar, U246)'],
+  ['company', '/masters/companies', true, null, 'MS_COMPANY.cs (the form bar, U246)'],
   ['tag-print', '/txn/tag-print', true, null, 'UT_TAG_PRINT.cs (the form bar)'],
   [
     'hallmark-sale',
