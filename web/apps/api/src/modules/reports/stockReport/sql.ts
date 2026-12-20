@@ -238,3 +238,69 @@ WHERE ${where_} AND ${spec.key} = $${n - 3} AND ${IT_TYPE} = $${n - 2}
 ORDER BY a."VCH_DATE", a."VCH_NO", a."SR_NO", a.row_id`;
   return { text, values };
 }
+
+/**
+ * The record selection of the print (RP_STOCK.cs:4121-4165), not the screen's: company and year (the scope), date up to To,
+ * counter, location, Stock Type Tag / Item, item type, product, group, safe, and DATA_TYPE when A or B. The account, the
+ * specific tag number, the item code, the design number and the hidden-item rule (STK_DISPLAY) are not in the formula, so
+ * the print includes them whatever the screen shows.
+ */
+function printWhere(f: StockFilters, values: unknown[]): string {
+  const bind = (v: unknown) => {
+    values.push(v);
+    return `$${values.length}`;
+  };
+  const c: string[] = ['TRUE'];
+  if (f.dataType && f.dataType !== 'C') c.push(`a."DATA_TYPE" = ${bind(f.dataType)}`);
+  if (f.stockType === 'tag') c.push(`COALESCE(a."TAG_NO", 'N') <> 'N'`);
+  if (f.stockType === 'item') c.push(`COALESCE(a."TAG_NO", 'N') = 'N'`);
+  if (f.itemType !== undefined) c.push(`${IT_TYPE} = ${bind(f.itemType)}`);
+  if (f.prCode !== undefined) c.push(`b."PR_CODE" = ${bind(f.prCode)}`);
+  if (f.grCode !== undefined) c.push(`b."GR_CODE" = ${bind(f.grCode)}`);
+  if (f.safe !== undefined) c.push(`${SAFE} = ${bind(f.safe)}`);
+  if (f.tblCode !== undefined) c.push(`${COUNTER} = ${bind(f.tblCode)}`);
+  return c.join(' AND ');
+}
+
+/**
+ * The rows the Stock Report prints (RP_STOCK.cs:4015-4246 BtnPrint_Click): the Crystal templates read MAIN_STOCK with
+ * ITEM_MAST, GROUP_MAST, PRODUCT_MAST and TABLE_MAST joined and add up their own formulas (`@OpPcs`, `@InQty`, `@OutQty`,
+ * `@ClQty` and the Net / Gross twins in the template XML): Op is every row dated before From, In every '+' row and Out every
+ * '-' row from From to To, whatever its TR_TYPE, and Cl every row up to To. The piece-rate items (RATE_TYPE = 'P') also
+ * carry the `@PcsOpAmt` ... `@PcsClAmt` sums of ITM_AMT. One row per counter, item type, safe, group, product and item, at
+ * the finest grain any template groups by; `lastDate` is the item's last movement, which decides a footer's RATE_TYPE
+ * condition (Crystal reads a group footer's condition on its last record, the sort being VCH_DATE).
+ */
+export function printQuery(scope: StockScope, f: StockFilters): SqlQuery {
+  const values: unknown[] = [];
+  const rows = stockRows(scope, values);
+  const where_ = printWhere(f, values);
+  values.push(f.fromDate, f.toDate);
+  const from = `$${values.length - 1}::date`;
+  const to = `$${values.length}::date`;
+  const inWin = `a."VCH_DATE" >= ${from} AND a."VCH_DATE" <= ${to}`;
+  const figure = (col: string, prefix: string, only = '') => {
+    const o = only ? `${only} AND ` : '';
+    return `SUM(CASE WHEN ${o}a."VCH_DATE" < ${from} THEN ${sign(col)} ELSE 0 END)::float8 AS "${prefix}Op",
+  SUM(CASE WHEN ${o}${inWin} AND a."ITM_SIGN" = '+' THEN COALESCE(${col}, 0) ELSE 0 END)::float8 AS "${prefix}In",
+  SUM(CASE WHEN ${o}${inWin} AND a."ITM_SIGN" = '-' THEN COALESCE(${col}, 0) ELSE 0 END)::float8 AS "${prefix}Out",
+  SUM(CASE WHEN ${o}a."VCH_DATE" <= ${to} THEN ${sign(col)} ELSE 0 END)::float8 AS "${prefix}Cl"`;
+  };
+  const text = `SELECT ${COUNTER} AS "tblCode", COALESCE(t."TABLE_NAME", '') AS "tblName", ${IT_TYPE} AS "itType",
+  ${SAFE} AS "safeName", COALESCE(b."RATE_TYPE", '') AS "rateType",
+  COALESCE(b."GR_CODE", '') AS "grCode", COALESCE(g."GR_NAME", '') AS "grName",
+  COALESCE(b."PR_CODE", '') AS "prCode", COALESCE(p."PR_NAME", '') AS "prName",
+  COALESCE(a."IT_CODE", '') AS "itCode", COALESCE(b."IT_NAME", '') AS "itName",
+  to_char(MAX(a."VCH_DATE"), 'YYYY-MM-DD') AS "lastDate",
+  ${figure('a."ITM_PCS"', 'pcs')},
+  ${figure('a."ITM_NWT"', 'net')},
+  ${figure('a."ITM_GWT"', 'gwt')},
+  ${figure('a."ITM_AMT"', 'amt', `b."RATE_TYPE" = 'P'`)}
+FROM ${rows} a ${ITEM_JOIN} ${GROUP_JOIN}
+LEFT JOIN LATERAL (SELECT "PR_NAME" FROM "PRODUCT_MAST" x WHERE x."CO_CODE" = b."CO_CODE" AND x."PR_CODE" = b."PR_CODE" LIMIT 1) p ON true
+LEFT JOIN LATERAL (SELECT "TABLE_NAME" FROM "TABLE_MAST" x WHERE x."CO_CODE" = a."CO_CODE" AND x."LC_CODE" = a."LC_CODE" AND x."TABLE_CODE" = ${COUNTER} LIMIT 1) t ON true
+WHERE ${where_} AND a."VCH_DATE" <= ${to}
+GROUP BY ${COUNTER}, t."TABLE_NAME", ${IT_TYPE}, ${SAFE}, b."RATE_TYPE", b."GR_CODE", g."GR_NAME", b."PR_CODE", p."PR_NAME", a."IT_CODE", b."IT_NAME"
+ORDER BY ${IT_TYPE}, b."GR_CODE", a."IT_CODE"`;
+  return { text, values };
+}

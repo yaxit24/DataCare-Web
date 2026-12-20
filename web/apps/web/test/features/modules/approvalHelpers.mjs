@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { fillVoucherNo } from './voucherBox.mjs';
 import { fiscalYearStart } from '../fixtures/businessClock.mjs';
 import { ITEMS, PARTIES } from '../fixtures/catalogue.mjs';
 
@@ -105,7 +106,7 @@ export async function seedApprovalStone(ctx, source) {
   );
 }
 
-async function pick(input, code) {
+export async function pick(input, code) {
   await input.fill(code);
   await input.locator('xpath=..').getByText(code, { exact: false }).first().waitFor();
   await input.press('Enter');
@@ -388,7 +389,7 @@ export async function billApprovalInSales(page, issue, { rate = '6123.45' } = {}
 /** Delete a sale through the Sales Invoice screen (TR_SALE.cs:16300-16330 reverses the approval closure). */
 export async function deleteSaleInScreen(page, vchNo) {
   await page.getByRole('button', { name: 'New', exact: true }).click();
-  await page.getByLabel('Voucher No', { exact: true }).fill(vchNo);
+  await fillVoucherNo(page, vchNo);
   await page.getByRole('button', { name: 'Load', exact: true }).click();
   await page
     .getByTestId('sales-loaded')

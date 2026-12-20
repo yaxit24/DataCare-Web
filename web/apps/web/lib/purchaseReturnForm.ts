@@ -1,6 +1,8 @@
 import {
   fineFor,
+  isPurchaseDesktopLabourType,
   labourCharge,
+  purchaseLabourAmount,
   lineNet,
   purchaseReturnAmountBasis,
   purchaseReturnRoundingPolicy,
@@ -63,6 +65,13 @@ export interface LineFields {
   fineCutFine: string;
   prCode: string;
   urdRateType: string;
+  /**
+   * B218 (review M1): the line's L Type (TR_KR_ISU grid column 26), L Amt (28) and Oth Amt (16). A tag pick fills them
+   * from the tag (`:3418-3431`); a blank L Type with a Making/g keeps the web's per-gram mode.
+   */
+  lType: string;
+  labourAmount: string;
+  otherAmount: string;
 }
 
 export interface Line extends LineFields {
@@ -103,6 +112,9 @@ export const extendedLineFields: Array<[TextKey, string]> = [
   ['fineCutFine', 'Fine-cut Fine'],
   ['prCode', 'PR Code'],
   ['urdRateType', 'URD Rate Type'],
+  ['lType', 'L Type'],
+  ['labourAmount', 'L Amt'],
+  ['otherAmount', 'Oth Amt'],
 ];
 
 /** Extended cells sent as numbers. The others, and the fine-cut and commission amounts, keep the old wire form. */
@@ -123,6 +135,8 @@ const NUMERIC_EXTENDED = new Set<string>([
   'otherRate',
   'mrp',
   'metalAmount',
+  'labourAmount',
+  'otherAmount',
 ]);
 const NUMERIC_BASE = new Set<string>(['pcs', 'grossWt', 'netWt', 'touch', 'rate']);
 /** View fields that are derived or positional and are never sent back. */
@@ -180,6 +194,9 @@ export const blank = (): Line => ({
   fineCutFine: '',
   prCode: '',
   urdRateType: '',
+  lType: '',
+  labourAmount: '',
+  otherAmount: '',
 });
 
 /** Display text for a loaded value: zero and absent numbers show as a blank cell, as the desktop grid does. */
@@ -282,10 +299,18 @@ function freshLineCommand(line: LineFields): Record<string, unknown> {
     netWt: n(line.netWt),
     touch: n(line.touch),
     rate: n(line.rate),
-    ...(line.making ? { labourType: 'per_gram', labourRate: n(line.making) } : {}),
+    ...(line.making
+      ? {
+          labourType: isPurchaseDesktopLabourType(line.lType.trim().toUpperCase())
+            ? line.lType.trim().toUpperCase()
+            : 'per_gram',
+          labourRate: n(line.making),
+        }
+      : {}),
     // A blank cell is OMITTED, never sent as 0: an explicit zero is an override at the writer.
     ...Object.fromEntries(
       extendedLineFields
+        .filter(([key]) => key !== 'lType')
         .map(([key]) => [key, String(line[key] ?? '').trim()] as const)
         .filter(([, value]) => value !== '')
         .map(([key, value]) => [key, NUMERIC_EXTENDED.has(key) ? Number(value) : value]),
@@ -307,7 +332,7 @@ export function lineCommand(line: Line): Record<string, unknown> {
   );
   const changed = new Set(changedLineFields(line));
   for (const key of changed) {
-    if (key === 'making') continue;
+    if (key === 'making' || key === 'lType') continue;
     const value = String(fields[key] ?? '').trim();
     if (value === '') delete command[key];
     else command[key] = NUMERIC_EXTENDED.has(key) || NUMERIC_BASE.has(key) ? Number(value) : value;
@@ -319,7 +344,8 @@ export function lineCommand(line: Line): Record<string, unknown> {
   }
   if (changed.has('making')) {
     if (fields.making.trim()) {
-      command.labourType = 'per_gram';
+      const code = fields.lType.trim().toUpperCase();
+      command.labourType = isPurchaseDesktopLabourType(code) ? code : 'per_gram';
       command.labourRate = n(fields.making);
     } else if (command.labourType === 'per_gram') {
       delete command.labourType;
@@ -336,7 +362,16 @@ export function lineCommand(line: Line): Record<string, unknown> {
   // with no derivable basis (desktop G or K, or a flat charge) is kept as loaded. A changed making rate is a
   // new labour basis, so the loaded amount never survives it (clearing the rate removes the labour).
   const derivable = command.labourType === 'per_gram' || command.labourType === 'per_piece';
-  if (changed.has('making') || (derivable && LABOUR_INPUTS.some((key) => changed.has(key))))
+  if (changed.has('lType') && fields.making.trim()) {
+    const code = fields.lType.trim().toUpperCase();
+    command.labourType = isPurchaseDesktopLabourType(code) ? code : 'per_gram';
+    command.labourRate = n(fields.making);
+    if (!changed.has('labourAmount')) delete command.labourAmount;
+  }
+  if (
+    (changed.has('making') && !changed.has('labourAmount')) ||
+    (derivable && LABOUR_INPUTS.some((key) => changed.has(key)))
+  )
     delete command.labourAmount;
   return command;
 }
@@ -389,6 +424,19 @@ export function linePreview(
           )
         : c.labourType === 'per_piece'
           ? labourCharge('per_piece', { pcs: num(c.pcs), rate: num(c.labourRate) }, returnPolicy)
-          : 0;
+          : isPurchaseDesktopLabourType(c.labourType)
+            ? // The tag's L Type (TR_KR_ISU CommPassTotal: G gross, N net + ghat, K per kg, P pieces).
+              purchaseLabourAmount(
+                c.labourType,
+                {
+                  pieces: num(c.pcs),
+                  grossWt: num(c.grossWt),
+                  netWt: num(c.netWt),
+                  ghatWt: num(c.ghtWt),
+                  labourRate: num(c.labourRate),
+                },
+                metal,
+              )
+            : 0;
   return { fine, metal, labour, net: lineNet({ metal, labour, other: num(c.otherAmount) }) };
 }

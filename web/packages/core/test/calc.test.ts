@@ -78,6 +78,26 @@ describe('gstSplit', () => {
 });
 
 describe('billTotals', () => {
+  it('B217: a Tax Amt fixed on the purchase totals grid stands; without it the tax follows net - discount', () => {
+    // Lite 041/00005: Net 562,000, Disc 1,000, tax kept at 3% of 562,000 = 16,860, Total 577,860.
+    const kept = billTotals({
+      lineNetTotal: 562000,
+      discountAmount: 1000,
+      taxRatePct: 3,
+      interState: false,
+      taxAmount: 16860,
+    });
+    expect([kept.taxable, kept.tax, kept.cgst, kept.sgst, kept.total]).toEqual([
+      561000, 16860, 8430, 8430, 577860,
+    ]);
+    const derived = billTotals({
+      lineNetTotal: 562000,
+      discountAmount: 1000,
+      taxRatePct: 3,
+      interState: false,
+    });
+    expect([derived.tax, derived.total]).toEqual([16830, 577830]);
+  });
   it('computes taxable/tax/total with no round-off (intra)', () => {
     const t = billTotals({
       lineNetTotal: 1000,

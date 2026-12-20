@@ -35,6 +35,10 @@ import * as tenders from './salesOrderTender.js';
 import * as oldMetal from './salesOrderOldMetal.js';
 import { orderEditDatesTx, assertOrderSaveTx, orderAcNameTx } from './salesOrderSaveChecks.js';
 import * as rateCut from './salesOrderRateCutPosting.js';
+import { REPLAY_COLUMNS, REPLAY_NUMBERS, REPLAY_TEXT } from './salesOrderReplayColumns.js';
+import * as lineDefaults from './salesOrderLineDefaults.js';
+import * as linkedOrder from './salesOrderLinkedPurchase.js';
+import type { LinkedSaleHook } from './linkedOldMetal.js';
 import { orderStockWrites } from './salesOrderStock.js';
 import * as orderTags from './salesOrderTags.js';
 import { orderPostingRowsTx } from './salesOrderPostingRows.js';
@@ -100,6 +104,7 @@ export interface SalesOrderInput {
   upiAmount?: number; // MSG2_TOTAL[3,1] :9141, the total of upiRows on a Sales Order
   upiRows?: unknown; // G206: the MSG_UPI grid, [{ upiAc, upiType, upiId, amount }]
   oldMetalRows?: unknown; // G206: the MSG_OLD grid (salesOrderOldMetal.ts)
+  linkedHook?: LinkedSaleHook; // G06: the T book's linked URD purchases (salesOrderLinkedPurchase.ts)
   bankAc?: string; // MSG2_TOTAL[4,4] :9149
   chequeNo?: string; // MSG2_TOTAL[4,2] :9150
   bankName?: string; // tBankName.Text  :9151
@@ -394,6 +399,7 @@ export async function getSalesOrderConfiguration(prisma: any, scope: VoucherScop
       ...(await orderLabourConfigurationTx(tx, scope)),
       ...(await salesOrderFiscalConfigurationTx(tx, scope)),
       itemAmountType: await pricing.salesOrderAmountTypeTx(tx, scope), // N196: the preview's basis
+      ...(await pricing.salesOrderEntryDefaultsTx(tx, scope)), // B210 tax row, U222 LType
     };
   });
 }
@@ -533,47 +539,6 @@ function calculateOrderLine(
       : {},
   };
 }
-
-const REPLAY_NUMBERS = [
-  'pcs',
-  'grossWt',
-  'netWt',
-  'ghtWt',
-  'rate',
-  'touch',
-  'westPct',
-  'labourPct',
-  'labourRate',
-  'labourAmount',
-  'otherAmount',
-] as const;
-const REPLAY_TEXT = [
-  'itCode',
-  'designNo',
-  'itmSize',
-  'karigarName',
-  'designImageId',
-  'labourType',
-] as const;
-const REPLAY_COLUMNS = {
-  pcs: 'ITM_PCS',
-  grossWt: 'ITM_GWT',
-  netWt: 'ITM_NWT',
-  ghtWt: 'ITM_GHT_WT',
-  rate: 'ITM_RATE',
-  touch: 'ITM_TOUCH',
-  westPct: 'ITM_WEST_PRC',
-  labourPct: 'LBR_PRC',
-  labourRate: 'LBR_RATE',
-  labourAmount: 'LBR_AMT',
-  otherAmount: 'OTH_AMT',
-  itCode: 'IT_CODE',
-  designNo: 'DESIGN_NO',
-  itmSize: 'ITM_SIZE',
-  karigarName: 'KR_NAME',
-  designImageId: 'DESIGN_IMG_ID',
-  labourType: 'LBR_TYPE',
-} as const;
 
 async function replaySalesOrderLineTx(
   tx: any,
@@ -827,7 +792,6 @@ function prepareSalesOrderCreate(input: SalesOrderInput, lifecycle?: OrderWriteC
   const tenantId = input.scope.tenantId;
   const salesOrderForm = (input.orderMainBook ?? 'SALES ORDER') === 'SALES ORDER';
   const tender = tenders.orderTenderOf(input, salesOrderForm);
-  const adv = tenders.orderAdvanceTotal(tender);
 
   const run = async (tx: any) => {
     const mode = requestedMode(input.orderMainBook);
@@ -840,6 +804,15 @@ function prepareSalesOrderCreate(input: SalesOrderInput, lifecycle?: OrderWriteC
       mode.mainBook === 'SALES ORDER' &&
       (await assertOrderSaveTx(tx, input, book.coBook, tender.cash, requestedDate, !lifecycle));
     const acName = await orderAcNameTx(tx, input.scope, input.acCode, input.acName); // B212
+    const mobile = salesOrderForm
+      ? await lineDefaults.orderMobileTx(
+          tx,
+          input.scope,
+          input.acCode,
+          input.mobile,
+          !lifecycle || text(lifecycle.previousHeader?.AC_CODE) !== text(input.acCode),
+        ) // B220
+      : input.mobile;
     const configuration = await orderLabourConfigurationTx(tx, input.scope);
     const policy = await pricing.orderPricingPolicyTx(tx, input.scope, mode.mainBook, {
       includesGhat: configuration.labourIncludesGhat,
@@ -897,6 +870,10 @@ function prepareSalesOrderCreate(input: SalesOrderInput, lifecycle?: OrderWriteC
         }
       }
     }
+    if (salesOrderForm)
+      await lineDefaults.fillSalesOrderLineDefaultsTx(tx, input.scope, orderLines, (index) =>
+        previousLines.get(parentNumbers[index]!),
+      ); // B221
     const computed = [];
     for (const [index, line] of orderLines.entries()) {
       if (line.orderEdits && mode.mainBook !== 'SALES ORDER')
@@ -948,6 +925,15 @@ function prepareSalesOrderCreate(input: SalesOrderInput, lifecycle?: OrderWriteC
     const hdVchNo = lifecycle?.hdVchNo ?? (await nextHiddenVoucherNoTx(tx, scoped));
     const mainUser = lifecycle?.mainUser ?? String(input.mainUser ?? '').trim();
     const key = keyOf(scoped, no, mode.defaultCoBook);
+    if (salesOrderForm)
+      // G06: the linked URD purchases under the order's key, into Old Gold / Silver and the advance
+      await linkedOrder.applyOrderLinkedPurchasesTx(
+        tx,
+        input,
+        tender,
+        formatVoucherNo(no),
+        !!lifecycle,
+      );
     const vchDate = voucherTimestamp(
       requestedDate,
       input.vchTime == null ? lifecycle?.persistedClock : orderClock(input.vchTime),
@@ -1075,7 +1061,7 @@ function prepareSalesOrderCreate(input: SalesOrderInput, lifecycle?: OrderWriteC
         ADD2: txt(input.address2, 50), // tAdd2.Text  :9158
         ADD3: txt(input.address3, 50), // tAdd3.Text  :9159
         CITY: txt(input.city, 20), // tCity.Text  :9160
-        MOBILE: txt(input.mobile, 21), // tMobile.Text:9161
+        MOBILE: txt(mobile, 21), // tMobile.Text:9161
       },
       // RCUT_AMT is derived from the tenders, so a typed rate-cut amount is not an exact value to preserve.
       { ...input, rateCutAmount: undefined, oldGoldFine: undefined },
@@ -1183,6 +1169,10 @@ function prepareSalesOrderCreate(input: SalesOrderInput, lifecycle?: OrderWriteC
         ORDER_PARENT_FIELDS,
         parentDirty[i]!,
       ),
+    );
+    // B220: the advance spread over the lines after the save (TR_SALE_ORD.cs:9568-9593, TR_TOUR_ORD.cs:7618-7645).
+    lineDefaults.spreadOrderAdvance(header, detl, (index) =>
+      previousLines.get(parentNumbers[index]!),
     );
     const previousComponents = new Map(
       (lifecycle?.previousComponents ?? []).map((row) => [`${row.SR_NO}:${row.ISR_NO}`, row]),
@@ -1369,7 +1359,7 @@ function prepareSalesOrderCreate(input: SalesOrderInput, lifecycle?: OrderWriteC
           timestamp,
         );
     }
-    return { vchNo: no, total: totals.total, advance: adv };
+    return { vchNo: no, total: totals.total, advance: tenders.orderAdvanceTotal(tender) };
   };
   return { tenantId, run };
 }
@@ -1418,7 +1408,10 @@ async function lockOrderMutationTx(tx: any, scope: CompleteOrderScope, voucherNo
 
 /** All rows that an edit/delete replaces, including evidence needed for stale-write detection. */
 async function orderStateTx(tx: any, scope: CompleteOrderScope, voucherNo: string) {
-  const state = {} as Record<(typeof ORDER_WRITE_TABLES)[number] | 'COMPANY_POLICY', any[]>;
+  const state = {} as Record<
+    (typeof ORDER_WRITE_TABLES)[number] | 'COMPANY_POLICY' | 'LINKED_PURCHASE',
+    any[]
+  >;
   for (const table of ORDER_WRITE_TABLES) {
     state[table] = await tx.$queryRawUnsafe(
       `SELECT r.*${table === 'SL_ORD_DATA' ? ',to_char("VCH_TIME",\'HH24:MI:SS.US\') AS "VCH_CLOCK"' : ''} FROM "${table}" r WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4 AND "CO_BOOK"=$5 AND "VCH_NO"=$6 ORDER BY to_jsonb(r)::text${table === 'SL_ORD_DATA' ? ' FOR SHARE' : ''}`,
@@ -1426,6 +1419,7 @@ async function orderStateTx(tx: any, scope: CompleteOrderScope, voucherNo: strin
     );
   }
   state.COMPANY_POLICY = [await orderLabourConfigurationTx(tx, scope)];
+  state.LINKED_PURCHASE = await linkedOrder.orderLinkedPurchaseRefsTx(tx, scope, voucherNo); // G06
   return state;
 }
 
@@ -1467,7 +1461,11 @@ export async function getSalesOrder(
   prisma: any,
   scope: VoucherScope,
   requestedVoucherNo: number | string,
-  options: { orderMainBook?: OrderMainBook } = {},
+  options: {
+    orderMainBook?: OrderMainBook;
+    /** More of the same read transaction (G06: the linked purchases' view). */
+    extra?: (tx: any, voucherNo: string) => Promise<Record<string, unknown>>;
+  } = {},
 ): Promise<Record<string, unknown>> {
   completeOrderScope(scope);
   const voucherNo = formatVoucherNo(requestedVoucherNo);
@@ -1635,7 +1633,7 @@ export async function getSalesOrder(
         if (saved) exactOrderValues(child, saved, ORDER_COMPONENT_FIELDS);
       }
     });
-    return dto;
+    return options.extra ? { ...dto, ...(await options.extra(tx, voucherNo)) } : dto;
   });
 }
 
@@ -1787,7 +1785,7 @@ export async function editSalesOrderInSession(
     throw new SaleValidationError('This session command edits Sales Orders only.');
   }
   // Detach the complete request (including Date objects) before any wait. Admission and work share this scope.
-  const input = structuredClone(request.input);
+  const input = linkedOrder.detachOrderInput(request.input);
   input.scope = Object.freeze({ ...input.scope });
   const prepared = prepareSalesOrderEdit(input, request.voucherNo);
   return withSessionContextCommand(
@@ -1948,6 +1946,8 @@ async function runSalesOrderCancelTx(
     scope.coBook,
   );
   if (books.length !== 1) throw new SaleValidationError('sales order book configuration not found');
+  if (salesOrderForm)
+    await linkedOrder.deleteOrderLinkedPurchasesTx(tx, scope, voucherNo, input.deleteUser); // G06
   if (salesOrderForm) await orderTags.releaseOrderTagsTx(tx, scope, voucherNo);
   await reverseVoucherTx(tx, tenantId, { tables: [...ORDER_WRITE_TABLES], key });
   await tx.$executeRawUnsafe(
@@ -1994,7 +1994,7 @@ function detachedOrderCommandInput<
 >(supplied: T, family: OrderMainBook) {
   if (supplied.orderMainBook !== undefined && supplied.orderMainBook !== family)
     throw new SaleValidationError('This session command belongs to the ' + family + ' form.');
-  const input = structuredClone(supplied);
+  const input = linkedOrder.detachOrderInput(supplied);
   const scope = Object.freeze({ ...input.scope });
   completeOrderScope(scope);
   input.scope = scope;

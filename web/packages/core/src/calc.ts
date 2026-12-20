@@ -263,6 +263,12 @@ export interface BillInput {
   discountAmount?: DecimalJs.Value;
   taxRatePct: DecimalJs.Value;
   interState: boolean;
+  /**
+   * B217: a Tax Amt already fixed on the totals grid (Purchase only). TR_PURC BILL_TOTAL recomputes Tax Amt only when
+   * the net amount changed (`TR_PURC.cs:15477-15490`), so a discount typed after the items keeps the earlier tax and the
+   * save writes the grid's value. Absent, the tax is derived from net - discount as before (Sales never passes it).
+   */
+  taxAmount?: DecimalJs.Value;
 }
 
 export interface BillTotals {
@@ -288,7 +294,7 @@ export function billTotals(i: BillInput, policy?: MoneyRoundingPolicy): BillTota
   const net = policy ? D(policy.roundBillTotal(rawNet.toNumber())) : rawNet;
   const taxableRaw = net.minus(discount);
   const taxable = policy ? D(policy.roundBillTotal(taxableRaw.toNumber())) : taxableRaw;
-  const taxRaw = taxable.times(i.taxRatePct).div(100);
+  const taxRaw = i.taxAmount != null ? D(i.taxAmount) : taxable.times(i.taxRatePct).div(100);
   const tax = policy ? D(policy.roundTaxAmount(taxRaw.toNumber())) : taxRaw;
   const split = gstSplit(tax, i.interState, policy);
   const preRound = taxable.plus(tax);

@@ -140,9 +140,19 @@ describe('Purchase posting stored facts (Ac_Ledr.cs:377-476)', () => {
     const p = purchasePostInput(
       { ...h, NET_AMT: 100, DISC_AMT: 0.5, TAX_AMT: 0, TOT_AMT: 100 },
       [d],
-      settings,
+      { ...settings, discountAc: 'DISCOUNT' },
     );
+    // B207: Purchase Dr NET_AMT (Ac_Ledr.cs:410-421), party Cr TOT + DISC (:377), discount pair 27/28 (:462-464).
     expect(p.ledger.lines.find((l) => l.legType === 3)?.DR_AMT).toBe(100);
+    expect(p.ledger.lines.find((l) => l.legType === 1)?.CR_AMT).toBe(100.5);
+    expect(
+      p.ledger.lines
+        .filter((l) => l.legType === 27 || l.legType === 28)
+        .map((l) => [l.AC_CODE, l.LD_CODE, l.DR_AMT, l.CR_AMT]),
+    ).toEqual([
+      [h.AC_CODE, 'DISCOUNT', 0.5, 0],
+      ['DISCOUNT', h.AC_CODE, 0, 0.5],
+    ]);
   });
 });
 

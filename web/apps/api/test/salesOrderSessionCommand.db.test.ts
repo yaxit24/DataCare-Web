@@ -391,7 +391,10 @@ run('Sales Order financial edit joins the admitted HTTP session transaction', ()
             : table === 'SL_ORD_ADJ'
               ? // The order's own '+' row carries the advance in ORD_AMT (TR_SALE_ORD.cs:9504).
                 ['ORD_AMT']
-              : [];
+              : table === 'SL_ORD_DETL'
+                ? // B220: the advance spread over the lines (TR_SALE_ORD.cs:9568-9593), checked below.
+                  ['ORD_REC_AMT']
+                : [];
       const unchanged = (rows: Raw[]) =>
         rows
           .map((row) =>
@@ -410,6 +413,8 @@ run('Sales Order financial edit joins the admitted HTTP session transaction', ()
       mainUser: 'original-user',
       mobile: null,
     });
+    // One line carrying the whole net: the whole advance (ROUND(net x 125 / net, 2)).
+    expect(numeric(after.SL_ORD_DETL![0]!.ORD_REC_AMT)).toBe('125');
     expect(after.SL_ORD_DETL![0]).toMatchObject({
       BAG_WT: null,
       ITM_MRP: '999999999999999.99',

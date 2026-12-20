@@ -618,6 +618,63 @@ const SRNO = 100312000011;
     }
   });
 
+  it('U230: the voucher list carries the company column setup of TAG_CAN_DETL (TR_TAG_CAN.cs:2710-2728)', async () => {
+    const setup = (name: string, caption: string | null, yesNo: string, book = 'TAG_CAN_DETL') =>
+      exec(
+        `INSERT INTO "COL_MAST"(tenant_id,"CO_CODE","BOOK_NAME","COL_NAME","COL_NEW_NAME","COL_RPT","YES_NO")
+         VALUES ($1,'01',$2,$3,$4,'',$5)`,
+        tenantId,
+        book,
+        name,
+        caption,
+        yesNo,
+      );
+    try {
+      expect(
+        (await request('adjuster', 'GET', '/stock/stock-adjust?coBook=SAJ')).json().columns,
+      ).toEqual([]);
+      await setup('BagWt', null, 'N');
+      await setup('Ght%', null, 'N');
+      await setup('Mrp', 'Price', 'Y');
+      await setup('Touch', null, 'N', 'TAG_DETL');
+      const listed = await request('adjuster', 'GET', '/stock/stock-adjust?coBook=SAJ');
+      expect(listed.json().columns).toEqual([
+        { name: 'BagWt', newName: '', visible: false },
+        { name: 'Ght%', newName: '', visible: false },
+        { name: 'Mrp', newName: 'Price', visible: true },
+      ]);
+    } finally {
+      await exec(`DELETE FROM "COL_MAST" WHERE tenant_id=$1`, tenantId);
+    }
+  });
+
+  it('U231: the counter help lists the location counters (TR_TAG_CAN.cs:4234-4258)', async () => {
+    const counter = (location: string, code: string, name: string) =>
+      exec(
+        `INSERT INTO "TABLE_MAST"(tenant_id,"CO_CODE","LC_CODE","TABLE_CODE","TABLE_NAME") VALUES ($1,'01',$2,$3,$4)`,
+        tenantId,
+        location,
+        code,
+        name,
+      );
+    await counter('01', 'ZC1', 'ZED COUNTER');
+    await counter('02', 'ZC2', 'OTHER LOCATION');
+    try {
+      const help = await request('adjuster', 'GET', '/lookup/counters?q=&help=Y');
+      expect(help.statusCode, help.body).toBe(200);
+      const codes = (help.json() as Array<{ code: string }>).map((row) => row.code);
+      expect(codes).toContain('ZC1');
+      expect(codes).not.toContain('ZC2');
+      const typed = await request('adjuster', 'GET', '/lookup/counters?q=ZC1&limit=20');
+      expect((typed.json() as Array<{ code: string }>).map((row) => row.code)).toEqual(['ZC1']);
+    } finally {
+      await exec(
+        `DELETE FROM "TABLE_MAST" WHERE tenant_id=$1 AND "TABLE_CODE" IN ('ZC1','ZC2')`,
+        tenantId,
+      );
+    }
+  });
+
   it('reserves legacy MAIN_STOCK voucher keys and preserves colliding old rows on edit and delete', async () => {
     const marker = 'legacy-saj';
     const oldYear = `${startYear - 1}-${startYear}`;

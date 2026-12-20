@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { fillVoucherNo } from './voucherBox.mjs';
 import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import {
   FIXTURE_MANIFEST,
@@ -23,6 +24,7 @@ import { salesInvoiceOrderAdvanceCases } from './salesInvoiceOrderAdvance.mjs';
 import { salesInvoiceLinkedOldCases } from './salesInvoiceLinkedOld.mjs';
 import { salesInvoicePrintCases } from './salesInvoicePrint.mjs';
 import { salesInvoiceWpT3Cases } from './salesInvoiceWpT3.mjs';
+import { salesInvoiceWpT3fCases } from './salesInvoiceWpT3f.mjs';
 
 /**
  * Feature: Sales → Sales Invoice (desktop TR_SALE, opened by MDI_FORM.cs:7918-7919 CurBookHelp("SALES")).
@@ -166,7 +168,7 @@ async function save(page, label = 'Save Invoice') {
 }
 
 async function loadVoucher(page, vchNo) {
-  await page.getByLabel('Voucher No', { exact: true }).fill(vchNo);
+  await fillVoucherNo(page, vchNo);
   await page.getByRole('button', { name: 'Load', exact: true }).click();
   await page
     .getByTestId('sales-loaded')
@@ -1796,7 +1798,17 @@ export const salesInvoice = {
         await expectLoaded(second, 'Up');
         await page.keyboard.press('ArrowUp');
         await loaded.waitFor({ state: 'detached' });
-        assert.equal(await box.inputValue(), '', 'a blank new voucher');
+        // B38: a new voucher's box holds the book's next number (CLEAR_DATA, TR_SALE.cs:14197-14208).
+        // The number is read from the book after the clear, so the box fills a moment later.
+        const nextNo = String(Number(second) + 1).padStart(5, '0');
+        await page
+          .waitForFunction(
+            (want) => document.querySelector('[aria-label="Voucher No"]')?.value === want,
+            nextNo,
+            { timeout: 5000 },
+          )
+          .catch(() => {});
+        assert.equal(await box.inputValue(), nextNo, 'a new voucher showing the next number');
         seen.push('Up: new voucher');
         await page.keyboard.press('ArrowUp');
         await note.filter({ hasText: 'Last Record...' }).waitFor();
@@ -2044,6 +2056,8 @@ export const salesInvoice = {
       field,
       loadVoucher,
     }),
+    // WP-T3F: tag not in stock, Print Name / HuId / stone grid, walk-in address, estimate settings (U238, U209, U240, G205).
+    ...salesInvoiceWpT3fCases({ C, BOOK, LINE_A, openSales, pickParty, fillLine, save, field }),
   ],
 };
 

@@ -20,7 +20,8 @@ export function purchasePostingRole(key: string, prefix: string): string | null 
   const raw = key.trimEnd();
   if (!raw.startsWith(prefix)) return null;
   const tail = raw.slice(prefix.length);
-  if (/^(01|03|06|07|16|17|26)$/.test(tail)) return `role:${tail}`;
+  // 27/28: the bill discount pair (B207, Ac_Ledr.cs:462-464).
+  if (/^(01|03|06|07|16|17|26|27|28)$/.test(tail)) return `role:${tail}`;
   if (/^[5-9][0-9]$/.test(tail)) return `position:${Number(tail) - 50}`;
   if (
     tail.length === 12 &&

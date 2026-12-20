@@ -13,6 +13,7 @@ import {
 import { SessionCommandError } from '../modules/auth/sessionContextCommand.js';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { loadPrincipal, authorizeForm, FormForbiddenError } from '../modules/rbac/authorization.js';
+import { salesOrderLinkRoutes } from './salesOrderLinked.js';
 import { requireImageVersion, ImageVersionConflictError } from '../modules/images/imageState.js';
 import {
   getOrderImage,
@@ -97,6 +98,7 @@ import {
 } from '../modules/sales/orderDesignSelection.js';
 import { ORDER_REPORT_COPIES, type OrderReportCopy } from '../modules/reports/orderReportValues.js';
 import { purchaseBillData, purchaseBillHtml } from '../modules/purchase/purchaseBill.js';
+import { registerPurchasePrintRoutes } from './purchasePrint.js';
 import { salesBillData, salesBillHtml } from '../modules/sales/salesBill.js';
 import { saleReturnPrintData, saleReturnPrintHtml } from '../modules/sales/saleReturnPrint.js';
 import {
@@ -1441,6 +1443,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
   // the Apr No import and POST /tour/:vchNo/bill (TR_SALE.cs:20008-20050).
   const purchaseInputOf = (req: FastifyRequest, b: Record<string, any>) => purchaseInput(req, b);
   registerSaleVoucherRoutes(app, { ...extraRouteHelpers, saleInput, purchaseInputOf, sess });
+  const orderLink = salesOrderLinkRoutes({ prisma, body, purchaseInputOf, sess }); // G06
   // G125 (Stage E): the retail Tax Invoice print (desktop SaleBillA4Gst.rpt). Every sale needs a
   // printable bill; builds the shared GST-bill HTML and renders it to PDF (or returns raw HTML).
   app.get('/sales/:vchNo/print', auth, async (req, reply) => {
@@ -1941,10 +1944,10 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
   );
   app.post('/sales-orders', auth, async (req, reply) => {
     if (!guard(req, reply, 'create')) return;
-    return run(reply, 201, () =>
+    return orderLink.run(run, reply, 201, () =>
       createSalesOrderInSession(prisma, {
         identity: orderCommandIdentity(req),
-        input: completeSalesOrderInput(req),
+        input: orderLink.input(req, completeSalesOrderInput(req)), // G06
       }),
     );
   });
@@ -1953,7 +1956,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
   );
   app.put('/sales-orders/:vchNo', auth, async (req, reply) => {
     if (!guard(req, reply, 'update')) return;
-    return run(reply, 200, () =>
+    return orderLink.run(run, reply, 200, () =>
       editSalesOrderInSession(prisma, {
         identity: {
           tenantId: sess(req).tenantId,
@@ -1966,7 +1969,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
           contextEpoch: sess(req).contextEpoch,
         },
         input: {
-          ...completeSalesOrderInput(req),
+          ...orderLink.input(req, completeSalesOrderInput(req)),
           expectedVersion: requireOrderVersion(body(req).expectedVersion),
         },
         voucherNo: (req.params as any).vchNo,
@@ -2092,25 +2095,6 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
   });
 
   // ---- Purchase ----
-  app.get('/purchases/invoice', auth, async (req, reply) => {
-    const q = req.query as any;
-    const scope = documentScope(req, reply);
-    if (!scope) return reply;
-    const copyLabel = standardDocumentCopy(q.copy, reply);
-    if (copyLabel === null) return reply;
-    const data = await purchaseBillData(prisma, scope);
-    if (!data) return reply.code(404).send({ error: 'bill-not-found' });
-    const html = purchaseBillHtml(data.header, data.lines, {
-      company: data.company,
-      party: data.party,
-      copy: copyLabel,
-    });
-    return sendVoucherDocument(reply, html, {
-      format: q.format,
-      filename: `purchase-${q.vchNo ?? ''}`,
-    });
-  });
-
   app.get('/purchase-quotations/quotation', auth, async (req, reply) => {
     const q = req.query as any;
     const scope = documentScope(req, reply);
@@ -2485,6 +2469,8 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
     tcsCode: b.tcsCode,
     tcsPct: b.tcsPct != null ? Number(b.tcsPct) : undefined,
     tcsAmount: b.tcsAmount != null ? Number(b.tcsAmount) : undefined,
+    // B217: the Tax Amt of the totals grid as the screen holds it (TR_PURC BILL_TOTAL, :15477-15490).
+    taxAmount: b.taxAmount != null ? Number(b.taxAmount) : undefined,
     tdsCode: b.tdsCode,
     tdsPct: b.tdsPct != null ? Number(b.tdsPct) : undefined,
     tdsAmount: b.tdsAmount != null ? Number(b.tdsAmount) : undefined,
@@ -2528,28 +2514,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
   });
   // GET, PUT and DELETE of /purchases/:vchNo and /consignment-purchases/:vchNo carry the version token (N51).
   registerPurchaseVoucherRoutes(app, { ...extraRouteHelpers, purchaseInput });
-  // G126 (Stage E): the purchase bill print (desktop PurcBillA4Gst.rpt), the supplier-side counterpart
-  // of the sales Tax Invoice. Reuses the shared print helpers and purchaseBill chrome.
-  app.get('/purchases/:vchNo/print', auth, async (req, reply) => {
-    if (!guard(req, reply, 'view')) return;
-    const q = req.query as any;
-    const copyLabel = standardDocumentCopy(q.copy, reply);
-    if (copyLabel === null) return reply;
-    const scope = resolvePrintScope(reply, readScope(req), (req.params as any).vchNo);
-    if (!scope) return reply;
-    await getPurchase(prisma, scope, scope.vchNo);
-    const data = await purchaseBillData(prisma, scope);
-    if (!data) return reply.code(404).send({ error: 'purchase-not-found' });
-    const html = purchaseBillHtml(data.header, data.lines, {
-      company: data.company,
-      party: data.party,
-      copy: copyLabel,
-    });
-    return sendVoucherDocument(reply, html, {
-      format: q.format,
-      filename: `purchase-${scope.vchNo}`,
-    });
-  });
+  registerPurchasePrintRoutes(app, { ...extraRouteHelpers, documentScope });
 
   app.get('/consignment-purchases/open-receipts', auth, async (req, reply) => {
     if (!guard(req, reply, 'view')) return;
@@ -7350,7 +7315,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
   });
   app.get('/sales-orders/:vchNo', auth, async (req, reply) => {
     if (!guard(req, reply, 'view')) return;
-    return run(reply, 200, () => getSalesOrder(prisma, scopeOf(req), (req.params as any).vchNo));
+    return run(reply, 200, () => orderLink.get(req, scopeOf(req), (req.params as any).vchNo));
   });
   /**
    * The order-cancel / order-adjustment voucher is a SEPARATE family from the order itself (desktop

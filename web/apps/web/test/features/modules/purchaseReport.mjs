@@ -592,14 +592,7 @@ export const purchaseReport = {
         const vchNo = await purchase.createOne(ctx, page);
         await purchase.openPurchase(page);
         await purchase.loadVoucher(page, vchNo);
-        const purchaseGrid = page.locator('table', {
-          has: page.locator('th', { hasText: 'Making/g' }),
-        });
-        await purchaseGrid
-          .locator('tbody tr')
-          .first()
-          .locator('td:nth-child(7) input')
-          .fill('6200');
+        await purchase.cell(page, 0, purchase.COL.rate).fill('6200');
         const response = await purchase.save(page, 'Update Purchase');
         assert.equal(response.status(), 200, await response.text());
         const database = await snapshotVoucher(ctx, vchNo);
@@ -905,14 +898,7 @@ export const purchaseReport = {
         const { gold, silver } = await createPair(ctx, page);
         await purchase.openPurchase(page);
         await purchase.loadVoucher(page, gold);
-        const purchaseGrid = page.locator('table', {
-          has: page.locator('th', { hasText: 'Making/g' }),
-        });
-        await purchaseGrid
-          .locator('tbody tr')
-          .first()
-          .locator('td:nth-child(7) input')
-          .fill('6200');
+        await purchase.cell(page, 0, purchase.COL.rate).fill('6200');
         assert.equal((await purchase.save(page, 'Update Purchase')).status(), 200);
         await purchase.openPurchase(page);
         await purchase.loadVoucher(page, silver);

@@ -25,7 +25,14 @@ import { salePrintFiles } from './salePrintChoice.js';
 export const WH_DEFAULT_FILE = (mainBook: string): string =>
   mainBook === 'RATE CUT' ? 'RateCutItmBill' : 'WhSalesBill';
 
-const TEMPLATES: Record<string, string> = { whsalesbill: 'wh-sales-bill' };
+const TEMPLATES: Record<string, string> = {
+  whsalesbill: 'wh-sales-bill',
+  // WP-P1F: RateCutItmBill.spec.json is WhSalesBill.spec.json without the group's Gr Wt subtotal (its only difference).
+  ratecutitmbill: 'rate-cut-itm-bill',
+  // WP-W1: WhSalesBillSumm (wholesaleBillLayouts.ts); RateCutBill prints for a voucher with no lines (:13782-13786).
+  whsalesbillsumm: 'wh-sales-bill-summ',
+  ratecutbill: 'rate-cut-bill',
+};
 
 export function chooseWholesaleTemplate(fileRaw: unknown): {
   file: string;

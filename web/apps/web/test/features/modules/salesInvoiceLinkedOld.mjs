@@ -120,7 +120,7 @@ export function salesInvoiceLinkedOldCases(h) {
     )[0].n;
   const dialog = (page) => page.getByRole('dialog', { name: 'Old Gold purchase' });
   const roField = (page, label) => dialog(page).getByLabel(`Old Gold ${label}`, { exact: true });
-  /** The purchase grid row: 0 item, 1 tag, 2 pcs, 3 gross, 4 net, 5 touch, 6 rate, 7 making. */
+  /** The purchase grid row (U220): 0 item, 1 tag, 2 pcs, 3 gross, 4 oth wt, 5 net, 6 touch, 7 west %, 8 rate. */
   const purchaseCell = (page, column) =>
     dialog(page).locator('table.grid tbody tr').first().locator('input').nth(column);
   async function enterOldGold(page, rate = '5000') {
@@ -129,9 +129,9 @@ export function salesInvoiceLinkedOldCases(h) {
     for (const [column, value] of [
       [2, '1'],
       [3, '2.1'],
-      [4, '2'],
-      [5, '90'],
-      [6, rate],
+      [5, '2'],
+      [6, '90'],
+      [8, rate],
     ])
       await purchaseCell(page, column).fill(value);
   }
@@ -298,8 +298,8 @@ export function salesInvoiceLinkedOldCases(h) {
           assert.equal(await rowAmount(page), 9000);
           assert.match(await rowWeight(page), new RegExp(`${URD}/${purchaseNo}`));
           await openOldGold(page);
-          assert.equal(await purchaseCell(page, 4).inputValue(), '2');
-          await purchaseCell(page, 6).fill('5500');
+          assert.equal(await purchaseCell(page, 5).inputValue(), '2');
+          await purchaseCell(page, 8).fill('5500');
           await dialog(page).getByRole('button', { name: 'Done', exact: true }).click();
           assert.equal(await rowAmount(page), 9900);
           const edited = await h.save(page, 'Update Invoice');

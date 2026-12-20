@@ -15,6 +15,8 @@ const SOURCES: Record<
     name: string;
     extra?: string[];
     help?: string[];
+    /** The source is per location (its table has LC_CODE and the desktop help filters on it). */
+    byLocation?: boolean;
     /** A fixed filter of the source, written here (never from the request). */
     where?: string;
   }
@@ -32,7 +34,13 @@ const SOURCES: Record<
     extra: ['AC_GST_TYPE', 'AC_CITY', 'AC_MOBILE', 'AC_STATE'],
   },
   // The item help is itemHelpTx.
-  items: { table: 'ITEM_MAST', code: 'IT_CODE', name: 'IT_NAME', extra: ['IT_TYPE', 'RATE_TYPE'] },
+  // OTH_RATE and CON_PRC: the Sales stone grid's ItCode defaults (TR_SALE.cs:8270-8281).
+  items: {
+    table: 'ITEM_MAST',
+    code: 'IT_CODE',
+    name: 'IT_NAME',
+    extra: ['IT_TYPE', 'RATE_TYPE', 'OTH_RATE', 'CON_PRC'],
+  },
   // MS_ITEM.cs:3410 (GrNameL, GrCodeL, TypeL, TradTypeL; ORDER BY GR_NAME).
   groups: {
     table: 'GROUP_MAST',
@@ -55,6 +63,15 @@ const SOURCES: Record<
     name: 'LBR_CATG',
     extra: ['LBR_VAL'],
     help: ['LBR_CATG', 'LBR_CODE'],
+  },
+  // TR_TAG_CAN.cs:4234-4258: the Counter cell's help (TABLE_NAME As CounterL, TABLE_CODE as CodeL of the location, ORDER BY
+  // TABLE_NAME).
+  counters: {
+    table: 'TABLE_MAST',
+    code: 'TABLE_CODE',
+    name: 'TABLE_NAME',
+    help: ['TABLE_NAME'],
+    byLocation: true,
   },
   designs: { table: 'DESIGN_MAST', code: 'DESIGN_NO', name: 'DESIGN_NO' },
   /**
@@ -429,6 +446,8 @@ export async function lookupAvailableTags(
                   coalesce(b."LBR_PRC",0)::float8 "LBR_PRC",coalesce(b."ITM_AMT",0)::float8 "ITM_AMT",
                   coalesce(b."KR_NET_WT",0)::float8 "KR_NET_WT",coalesce(b."KR_TOUCH",0)::float8 "KR_TOUCH",
                   coalesce(b."KR_WEST_PRC",0)::float8 "KR_WEST_PRC",coalesce(b."KR_FINE",0)::float8 "KR_FINE",
+                  coalesce(b."KR_LBR_RATE",0)::float8 "KR_LBR_RATE",coalesce(b."KR_LBR_AMT",0)::float8 "KR_LBR_AMT",
+                  coalesce(b."KR_OTH_WT",0)::float8 "KR_OTH_WT",coalesce(b."KR_OTH_AMT",0)::float8 "KR_OTH_AMT",
                   b."RATE_TYPE",b."IT_TYPE",b."DESIGN_IMG_ID"
              FROM "BAR_DETL" b WHERE b.tenant_id=$1 AND b.row_id::text=ANY($2::text[])`,
           tenantId,
@@ -577,8 +596,13 @@ export async function lookup(
           s.table,
         )
       )[0].n > 0;
-    const coClause = `${hasCo ? `${q('CO_CODE')}=$3 AND ` : ''}${s.where ? `${s.where} AND ` : ''}`;
+    // A per-location source always filters its location, as the desktop does; no location answers nothing.
+    const byLocation = !!s.byLocation;
+    const coClause = hasCo
+      ? `${q('CO_CODE')}=$3 AND ${byLocation ? `${q('LC_CODE')}=$4 AND ` : ''}${s.where ? `${s.where} AND ` : ''}`
+      : `${s.where ? `${s.where} AND ` : ''}`;
     const params: unknown[] = hasCo ? [t, t, coCode] : [t, t];
+    if (hasCo && byLocation) params.push(text(options.lcCode));
     // B140: the row whose code is the typed text leads the type-ahead, as the desktop's `AC_CODE = <typed>` lookup comes
     // before any list (TR_PURC.cs:14628-14630): a code that merely contains the text sorts after it, and the exact code is
     // inside the first rows however many others match. The help keeps its own order (the desktop query's ORDER BY).

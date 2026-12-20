@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { fillVoucherNo } from './voucherBox.mjs';
 import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { changedTables, rollbackMatrix, tenantFingerprint, withWriteFault } from '../faults.mjs';
 import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
@@ -1223,7 +1224,7 @@ export const tagOpening = {
         // The Load button does nothing until the configured sales book has been read.
         const book = page.getByRole('combobox', { name: 'Configured book', exact: true });
         for (let i = 0; i < 50 && !(await book.inputValue()); i++) await page.waitForTimeout(100);
-        await page.getByLabel('Voucher No', { exact: true }).fill(saleNo);
+        await fillVoucherNo(page, saleNo);
         await page.getByRole('button', { name: 'Load', exact: true }).click();
         await page
           .getByTestId('sales-loaded')

@@ -107,14 +107,15 @@ export async function exerciseSalesOrder(page, { checkpoint } = {}) {
     await page.getByLabel('Customer account', { exact: true }).fill('TOURAC');
     await page.getByLabel('Customer Name', { exact: true }).fill('Real browser tour customer');
     await page.getByLabel('Tax %', { exact: true }).fill('0');
-    await page.getByLabel('Advance ₹', { exact: true }).fill('12.34');
+    await page.getByLabel('Upi / Cash Amt', { exact: true }).fill('12.34');
     await page.getByLabel('Item code 1', { exact: true }).fill('GOLD');
+    // U222: LType is a grid cell (the new row's MsLbrType); this journey's labour is on the net weight.
+    await page.getByLabel('Labour type item 1', { exact: true }).fill('N');
     for (const [label, val] of Object.entries({
       Design: 'WEB-SALES',
       Pieces: '2',
       'Gross weight': '3.5',
       'Net weight': '3.123',
-      Touch: '91.6',
       Rate: '7000',
       'Labour rate': '37.32',
       Remark: 'Keep both Sales components',
@@ -128,9 +129,14 @@ export async function exerciseSalesOrder(page, { checkpoint } = {}) {
       'Delivery Date': '2024-07-20',
     }))
       await page.getByLabel(label, { exact: true }).fill(val);
+    // U222: Touch is in the line's specifications, not the Lite grid.
+    await specs().getByLabel('Touch item 1', { exact: true }).fill('91.6');
     await specs().getByLabel('Ghat Wt', { exact: true }).fill('0.1');
     await specs().getByLabel('HUID', { exact: true }).fill('SA0123');
-    assert.equal(await specs().getByLabel('Labour amount', { exact: true }).inputValue(), '117');
+    assert.equal(
+      await page.getByLabel('Labour amount item 1', { exact: true }).inputValue(),
+      '117',
+    );
     await specs().getByPlaceholder('search items… (F1)', { exact: true }).nth(0).fill('STONE');
     await specs().getByLabel('DmName row 1', { exact: true }).fill('Sales Ruby');
     await specs().getByLabel('Weight row 1', { exact: true }).fill('0.123');
@@ -216,7 +222,10 @@ export async function exerciseSalesOrder(page, { checkpoint } = {}) {
       [3, 9],
     );
     await details();
-    assert.equal(await specs().getByLabel('Labour amount', { exact: true }).inputValue(), '77.37');
+    assert.equal(
+      await page.getByLabel('Labour amount item 1', { exact: true }).inputValue(),
+      '77.37',
+    );
     await save('PUT');
     const retained = await load('00001');
     // TR_SALE_ORD.cs:9268-9286 writes TAG_STK_LESS on every saved line ('N' unless a tagged line under
@@ -230,12 +239,12 @@ export async function exerciseSalesOrder(page, { checkpoint } = {}) {
       'imported manual amounts, nulls and noncontiguous identity survive an unchanged edit',
     );
     await details();
-    await specs().getByLabel('Other Amt', { exact: true }).fill('10');
+    await page.getByLabel('Other amount item 1', { exact: true }).fill('10');
     await specs().getByLabel('HUID', { exact: true }).focus();
     await page.waitForFunction(
       () =>
         document.querySelector(
-          'form[aria-label="Sales Order editor"] table.grid tbody tr td:nth-child(9)',
+          'form[aria-label="Sales Order editor"] table.grid tbody tr td:nth-child(17)',
         )?.textContent === '187.37',
     );
     await save('PUT');

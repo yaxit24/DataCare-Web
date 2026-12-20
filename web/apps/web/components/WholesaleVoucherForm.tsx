@@ -18,6 +18,7 @@ import {
   money,
   previewVoucher,
   seededWestPct,
+  adjustAllWestage,
   voucherFromSaved,
   voucherPayload,
   weight,
@@ -297,15 +298,16 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
   // CLEAR_DATA fills tEmpCode with '001', blank when the company's employee is mandatory, and the logged-in
   // user's employee when employee-as-user is on (TR_WH_SALE.cs:12013-12020, :12146-12150). Those come from the
   // session's company settings, so the entry helps resolve them server-side, as the Purchase screen's do
-  // (G01). Wh Sales owns the rows; Rate Cut and the others keep their boxes as they were.
-  const fresh = workflow === 'wholesale-sale' && !loadedVoucherNo;
+  // (G01). Rate Cut and Wh Quotation are the same form on their own books (MDI_FORM.cs:8112, :8242) and Tour Sales'
+  // CLEAR_DATA proposes "001" too (TR_TOUR_SALE.cs:9926-9934, no employee-as-user), each under its own right.
+  const fresh = !loadedVoucherNo;
   // CLEAR_DATA runs for every new voucher, also when the operator clears one that was never saved, so the
   // proposal repeats on each reset (`freshKey`), not only when a voucher was opened or saved in between.
   const [freshKey, setFreshKey] = useState(0);
   useEffect(() => {
     if (!fresh) return;
     let cancelled = false;
-    void get<{ employee: { empCode: string } | null }>('/wholesale-sales/entry-helps')
+    void get<{ employee: { empCode: string } | null }>(`${cfg.endpoint}/entry-helps`)
       .then((answer) => {
         // A default, never an override: the operator may have typed a code while the answer was on its way.
         if (cancelled || !answer?.employee) return;
@@ -319,7 +321,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
     return () => {
       cancelled = true;
     };
-  }, [fresh, freshKey]);
+  }, [fresh, freshKey, cfg.endpoint]);
   const { band, settlement } = preview;
   const h = voucher.header;
   const id = (name: string) => `${cfg.testId}-${name}`;
@@ -1025,6 +1027,23 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
               value={h.westPct}
               onChange={(event) => setHeader('westPct', event.target.value)}
               onKeyDown={(event) => {
+                // F1 on an opened voucher: "Update All Item Westage Adjust" (TR_WH_SALE.cs:17275-17334).
+                if (event.key === 'F1') {
+                  event.preventDefault();
+                  if (!loadedVoucherNo) return;
+                  const box = event.currentTarget.value;
+                  if (
+                    !window.confirm(
+                      'Are You Sure To Update All Item Westage Adjust As Per West % ?',
+                    )
+                  )
+                    return;
+                  const { lines, refused } = adjustAllWestage(latest.current.issued, box);
+                  for (let i = 0; i < refused; i++)
+                    window.alert('You Cant Adjust Negative West % Please Change West %...');
+                  setVoucher((v) => ({ ...v, issued: lines }));
+                  return;
+                }
                 // nWestPrc_KeyDown (TR_WH_SALE.cs:17335-17355): Enter formats the box "0.00", copies it into
                 // the issue grid's last row and moves to Ref No — in add mode only; an opened voucher just moves.
                 if (event.key !== 'Enter') return;
@@ -1278,9 +1297,11 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
         >
           Delete
         </button>
-        {workflow === 'wholesale-sale' && loadedVoucherNo ? (
-          // G14: print file choice, Set and the Print Menu (TR_WH_SALE.cs:11929-11990, :13654-13845).
+        {(workflow === 'wholesale-sale' || workflow === 'rate-cut') && loadedVoucherNo ? (
+          // G14: print file choice, Set and the Print Menu (TR_WH_SALE.cs:11929-11990, :13654-13845); Rate Cut is the
+          // same form on a RATE CUT book (MDI_FORM.cs:8112-8118), WP-W1.
           <WholesalePrintBar
+            endpoint={workflow === 'rate-cut' ? '/rate-cut' : '/wholesale-sales'}
             coBook={coBook}
             vchNo={loadedVoucherNo}
             canPrint={rights.canPrint}
@@ -1317,7 +1338,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
         onLoad={(vchNo) => void openFromKeys(vchNo)}
         openKey={numberKeys.listKey}
         printHref={
-          (workflow === 'wholesale-sale' || workflow === 'wholesale-quotation') && rights.canPrint
+          workflow !== 'tour-sale' && rights.canPrint
             ? (vchNo) =>
                 `/api${cfg.endpoint}/${encodeURIComponent(vchNo)}/print?coBook=${encodeURIComponent(coBook)}&format=html`
             : undefined

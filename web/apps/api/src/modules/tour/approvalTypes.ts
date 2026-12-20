@@ -181,6 +181,8 @@ export function tourLineFine(line: TourIssueLine): number {
 export function tourLineDiscountAmount(line: TourIssueLine): number {
   const pct = num(line.discountPct);
   const labour = num(line.labourAmount);
+  // Mrp x LDisc% when Mrp is set (TR_APR_ISU.cs:4290-4297).
+  if (pct !== 0 && num(line.mrp) !== 0) return round((num(line.mrp) * pct) / 100, 2);
   return round(pct !== 0 && labour !== 0 ? (labour * pct) / 100 : num(line.discountAmount), 2);
 }
 

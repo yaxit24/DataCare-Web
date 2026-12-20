@@ -1,6 +1,6 @@
 'use client';
 
-import type { Dispatch, KeyboardEvent, SetStateAction } from 'react';
+import type { Dispatch, KeyboardEvent, ReactNode, SetStateAction } from 'react';
 import { ExtendedBodyCells, ExtendedHeaderCells, GridModeToggle } from './ExtendedGrid';
 import { useRoundingPolicy } from './BusinessScope';
 import { ItemPicker, LookupPicker } from './LookupPicker';
@@ -11,6 +11,7 @@ import {
   fineFor,
   normalizePurchaseExplicitFine,
   purchaseAmountType,
+  purchaseDefaultLabourType,
   purchaseLineAmounts,
 } from '@datacare/core';
 import { carryUnmanaged } from '../lib/purchaseCarry';
@@ -38,7 +39,13 @@ export interface PurchaseLine {
   netWt: string;
   touch: string;
   rate: string;
+  /** LRate (mSG_PR column 34): the labour rate charged on the line's L Type basis. */
   making: string;
+  /**
+   * B205 / U220: the line's L Type (mSG_PR column 33, `PR_DETL.LBR_TYPE`): G gross, N net + ghat, K per kg, P pieces
+   * (TR_PURC.cs:7449-7463). Blank shows and posts the company's CO_SET.LBR_TYPE, blank -> G (TR_PURC.cs:6506).
+   */
+  lType: string;
   // Desktop purchase-grid columns the API accepts (TR_PURC mSG_PR); without controls the
   // operator cannot enter them.
   tblCode: string;
@@ -90,6 +97,7 @@ export const blankPurchaseLine = (metal: 'G' | 'S' = 'G'): PurchaseLine => ({
   touch: '',
   rate: '',
   making: '',
+  lType: '',
   labourAmount: '',
   otherAmount: '',
   tblCode: '',
@@ -136,11 +144,9 @@ export const purchaseExtendedLineFields: Array<[keyof PurchaseLine, string]> = [
   ['itmLot', 'Item Lot'],
   ['withStock', 'With Stock'],
   ['bagWt', 'Bag Wt'],
-  ['lessWt', 'Less Wt'],
   ['lossWt', 'Loss Wt'],
   ['ghtPct', 'Ghat %'],
   ['ghtWt', 'Ghat Wt'],
-  ['westPct', 'Wastage %'],
   ['fineWt', 'Fine Wt'],
   ['labourPct', 'Labour %'],
   ['lessTouch', 'Less Touch'],
@@ -151,8 +157,6 @@ export const purchaseExtendedLineFields: Array<[keyof PurchaseLine, string]> = [
   ['otherRate', 'Other Rate'],
   ['mrp', 'MRP'],
   ['metalAmount', 'Metal Amt'],
-  ['labourAmount', 'Labour Amt'],
-  ['otherAmount', 'Other Amt'],
   ['commissionPct', 'Comm %'],
   ['commissionAmount', 'Comm Amt'],
   ['fineCutPcs', 'Fine-cut Pcs'],
@@ -191,7 +195,19 @@ function loadedLabourDependsOn(
   field: keyof PurchaseLine,
   labourWithGhat: boolean,
 ): boolean {
-  const mode = line.making ? 'per_gram' : line.labourType;
+  // B205: an LRate line charges on its L Type basis (TR_PURC.cs:7449-7463).
+  if (line.making) {
+    const basis: Array<keyof PurchaseLine> = [
+      'making',
+      'lType',
+      'grossWt',
+      'netWt',
+      'ghtWt',
+      'pcs',
+    ];
+    return basis.includes(field);
+  }
+  const mode = line.labourType;
   switch (mode) {
     case 'per_gram':
       return (
@@ -251,7 +267,25 @@ function editPurchaseLine(
   else if (line.loadedLabourAmount && loadedLabourDependsOn(line, k, labourWithGhat)) {
     next.labourAmount = '';
     next.loadedLabourAmount = false;
+  } else if (k === 'making' || k === 'lType') {
+    // A new LRate or L Type recomputes LAmt (TR_PURC.cs:7449: LRate differs from the last one charged).
+    next.labourAmount = '';
   }
+  // NetWt = GrWt - (OthWt + BagWt + LossWt) when one of them is typed (TR_PURC.cs:7245-7303).
+  if (k === 'grossWt' || k === 'lessWt' || k === 'bagWt' || k === 'lossWt') {
+    const less = n(next.lessWt) + n(next.bagWt) + n(next.lossWt);
+    if (next.grossWt !== '')
+      next.netWt = String(Math.round((n(next.grossWt) - less) * 1000) / 1000);
+    if (line.loadedFineWt) {
+      next.fineWt = '';
+      next.loadedFineWt = false;
+    }
+    if (line.loadedMetalAmount) {
+      next.metalAmount = '';
+      next.loadedMetalAmount = false;
+    }
+  }
+  if (k === 'lType') next.lType = v.trim().toUpperCase().slice(0, 1);
   return next;
 }
 
@@ -270,7 +304,18 @@ export function purchaseLineFromView(line: any): PurchaseLine {
     ghtWt: str(line.ghtWt),
     westPct: str(line.westPct),
     rate: str(line.rate),
-    making: line.labourType === 'per_gram' ? editableString(line.labourRate) : '',
+    // B205: a saved desktop L Type (G/N/K/P) reopens into the L Type and LRate cells; legacy web modes keep theirs.
+    making:
+      /^[GNKP]$/.test(String(line.lType ?? '')) || line.labourType === 'per_gram'
+        ? Number(line.labourRate ?? 0)
+          ? editableString(line.labourRate)
+          : ''
+        : '',
+    lType: /^[GNKP]$/.test(String(line.lType ?? ''))
+      ? String(line.lType)
+      : line.labourType === 'per_gram'
+        ? 'N'
+        : '',
     labourType: line.labourType,
     labourPct: editableString(line.labourPct),
     labourRate: line.labourRate == null ? undefined : Number(line.labourRate),
@@ -374,8 +419,12 @@ export function purchaseLinesBody(lines: PurchaseLine[], stonesFor: (index: numb
         urdRateType: l.urdRateType || undefined,
 
         huid: l.huid,
+        // B205: LRate posts with the line's L Type; a blank L Type lets the server take CO_SET.LBR_TYPE (blank -> G).
         ...(l.making
-          ? { labourType: 'per_gram' as const, labourRate: n(l.making) }
+          ? {
+              labourType: (l.lType || undefined) as 'G' | 'N' | 'K' | 'P' | undefined,
+              labourRate: n(l.making),
+            }
           : l.labourType
             ? {
                 labourType: l.labourType,
@@ -408,6 +457,9 @@ export function usePurchasePricing() {
   const labourWithGhat = companyFlag(companySettings, 'LBR_WITH_GHT', 'Y');
   // Row 4 is the round-off the operator types unless PR_TDS_TAX makes it TDS (TR_PURC.cs:15085); nothing else rounds.
   const tdsOn = companyFlag(companySettings, 'PR_TDS_TAX', 'N');
+  // B205: a new line's L Type is MsLbrType = CO_SET.LBR_TYPE, blank -> G (TR_PURC.cs:6506; MS_OPNCOMP.cs:733-735).
+  const defaultLType = purchaseDefaultLabourType(companySetting(companySettings, 'LBR_TYPE'));
+  const lTypeOf = (l: PurchaseLine) => purchaseDefaultLabourType(l.lType || defaultLType);
 
   const calc = (l: PurchaseLine) => {
     const enteredFine = normalizePurchaseExplicitFine(optionalNumber(l.fineWt));
@@ -423,7 +475,7 @@ export function usePurchasePricing() {
         lesTouch,
         kunFine,
       });
-    const labourType = l.making ? ('per_gram' as const) : l.labourType;
+    const labourType = l.making ? lTypeOf(l) : l.labourType;
     const amounts = purchaseLineAmounts(
       {
         pieces: n(l.pcs),
@@ -457,6 +509,8 @@ export function usePurchasePricing() {
     interState: boolean;
     tcsPct?: string;
     roundOff?: string;
+    /** B217: the Tax Amt held since the net last changed (TR_PURC BILL_TOTAL :15477-15490); absent, derived. */
+    taxAmount?: number;
   }) => {
     const lineNet = p.lines.reduce((s, l) => s + calc(l).net, 0);
     const previewTotals = billTotals(
@@ -465,6 +519,7 @@ export function usePurchasePricing() {
         discountAmount: n(p.discountAmount),
         taxRatePct: n(p.taxRatePct),
         interState: p.interState,
+        taxAmount: p.taxAmount,
       },
       roundingPolicy,
     );
@@ -474,7 +529,7 @@ export function usePurchasePricing() {
     const tcsAmount = roundHalfEven(((previewTotals.net + taxPrev) * n(p.tcsPct ?? '')) / 100, 0);
     const rofAmt = tdsOn ? 0 : n(p.roundOff ?? '');
     const totalPrev = roundingPolicy.roundBillTotal(taxable + taxPrev + tcsAmount + rofAmt);
-    return { taxable, taxPrev, tcsAmount, rofAmt, totalPrev };
+    return { lineNet: previewTotals.net, taxable, taxPrev, tcsAmount, rofAmt, totalPrev };
   };
 
   /** setLine for a grid held in `setLines`. */
@@ -492,6 +547,7 @@ export function usePurchasePricing() {
     fineLocked,
     labourWithGhat,
     tdsOn,
+    defaultLType,
     calc,
     bill,
     lineSetter,
@@ -522,7 +578,7 @@ export function PurchaseLineGrid({
   onGridKey: (event: KeyboardEvent<HTMLElement>) => void;
   onRemoveLine: (i: number) => void;
 }) {
-  const { calc, fineLocked, settingsReady, labourWithGhat } = pricing;
+  const { calc, fineLocked, settingsReady, defaultLType } = pricing;
   return (
     <>
       <div className="toolbar" style={{ marginBottom: 6 }}>
@@ -536,17 +592,24 @@ export function PurchaseLineGrid({
           labels={PURCHASE_GRID_LABELS}
         />
       </div>
-      <table className="grid" onKeyDown={onGridKey}>
+      <table className="grid" data-testid="purchase-line-grid" onKeyDown={onGridKey}>
         <thead>
           <tr>
             <th>Item</th>
             <th>Tag</th>
+            {/* U220: the desktop row's cells in its Enter order (TR_PURC.cs:6540-6970): Pcs, GrWt, OthWt, NetWt, Touch,
+                West%, Rate, Ltype, LRate, LAmt, OthAmt. */}
             <th className="num">Pcs</th>
             <th className="num">Gross</th>
+            <th className="num">Oth Wt</th>
             <th className="num">Net Wt</th>
             <th className="num">Touch%</th>
+            <th className="num">West %</th>
             <th className="num">Rate</th>
-            <th className="num">Making/g</th>
+            <th>L Type</th>
+            <th className="num">L Rate</th>
+            <th className="num">L Amt</th>
+            <th className="num">Oth Amt</th>
             <ExtendedHeaderCells full={fullGrid} fields={purchaseExtendedLineFields} />
             <th className="num">Fine</th>
             <th className="num">Amount</th>
@@ -556,9 +619,10 @@ export function PurchaseLineGrid({
         <tbody>
           {lines.map((l, i) => {
             const c = calc(l);
-            const numCell = (k: keyof PurchaseLine, width: number) => (
+            const numCell = (k: keyof PurchaseLine, width: number, label?: string) => (
               <td className="num">
                 <input
+                  aria-label={label ? `${label} row ${i + 1}` : undefined}
                   style={{ width, textAlign: 'right' }}
                   value={String(l[k] ?? '')}
                   onChange={(e) => setLine(i, k, e.target.value)}
@@ -587,12 +651,32 @@ export function PurchaseLineGrid({
                     onChange={(e) => setLine(i, 'tagNo', e.target.value)}
                   />
                 </td>
-                {numCell('pcs', 44)}
-                {numCell('grossWt', 64)}
-                {numCell('netWt', 64)}
-                {numCell('touch', 56)}
-                {numCell('rate', 72)}
-                {numCell('making', 64)}
+                {numCell('pcs', 36)}
+                {numCell('grossWt', 60)}
+                {numCell('lessWt', 52, 'Oth Wt')}
+                {numCell('netWt', 60)}
+                {numCell('touch', 48)}
+                {numCell('westPct', 44, 'West %')}
+                {numCell('rate', 64)}
+                <td>
+                  <input
+                    aria-label={`L Type row ${i + 1}`}
+                    style={{ width: 28, textAlign: 'center' }}
+                    maxLength={1}
+                    value={l.lType || defaultLType}
+                    onChange={(e) => setLine(i, 'lType', e.target.value)}
+                  />
+                </td>
+                {numCell('making', 56, 'L Rate')}
+                <td className="num">
+                  <input
+                    aria-label={`L Amt row ${i + 1}`}
+                    style={{ width: 64, textAlign: 'right' }}
+                    value={l.labourAmount !== '' ? l.labourAmount : c.mk ? String(c.mk) : ''}
+                    onChange={(e) => setLine(i, 'labourAmount', e.target.value)}
+                  />
+                </td>
+                {numCell('otherAmount', 56, 'Oth Amt')}
                 <ExtendedBodyCells
                   full={fullGrid}
                   fields={purchaseExtendedLineFields}
@@ -650,5 +734,97 @@ export function PurchaseLineDetails({
         </details>
       ))}
     </>
+  );
+}
+
+const money = (v: number) =>
+  v.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/**
+ * U220: the totals panel beside the purchase grid (TR_PURC BILL_TOTAL rows, :15060-15090): Net Amt, Disc Amt, Tax Amt
+ * with the tax row and its rate, Tcs Amt, Rof Amt and Total Amt, live as the lines change.
+ */
+export function PurchaseTotalsPanel({
+  bill,
+  ready,
+  discountAmount,
+  onDiscountChange,
+  taxField,
+  taxRatePct,
+  roundOff,
+  onRoundOffChange,
+  roundOffTyped,
+}: {
+  bill: { lineNet: number; taxPrev: number; tcsAmount: number; rofAmt: number; totalPrev: number };
+  ready: boolean;
+  discountAmount: string;
+  onDiscountChange: (value: string) => void;
+  taxField: ReactNode;
+  taxRatePct: string;
+  roundOff: string;
+  onRoundOffChange: (value: string) => void;
+  /** False when PR_TDS_TAX makes row 4 the TDS (TR_PURC.cs:15085): no typed round-off. */
+  roundOffTyped: boolean;
+}) {
+  const shown = (v: number) => (ready ? money(v) : '—');
+  // One band under the grid so the bill figures stay on screen at 1366x768 (the desktop panel sits beside the grid).
+  return (
+    <table className="grid" data-testid="purchase-totals" style={{ marginTop: 6, width: 'auto' }}>
+      <thead>
+        <tr>
+          <th className="num">Net Amt</th>
+          <th className="num">Disc Amt</th>
+          <th>Tax</th>
+          <th className="num">Tax Amt</th>
+          <th className="num">Tcs Amt</th>
+          <th className="num">Rof Amt</th>
+          <th className="num">Total Amt</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td className="num" data-testid="purchase-total-net">
+            {shown(bill.lineNet)}
+          </td>
+          <td className="num">
+            <input
+              aria-label="Disc Amt"
+              style={{ width: 90, textAlign: 'right' }}
+              value={discountAmount}
+              onChange={(e) => onDiscountChange(e.target.value)}
+            />
+          </td>
+          <td>
+            <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+              {taxField}
+              <span className="muted" data-testid="purchase-total-tax-pct">
+                {taxRatePct ? `${taxRatePct}%` : ''}
+              </span>
+            </span>
+          </td>
+          <td className="num" data-testid="purchase-total-tax">
+            {shown(bill.taxPrev)}
+          </td>
+          <td className="num" data-testid="purchase-total-tcs">
+            {shown(bill.tcsAmount)}
+          </td>
+          <td className="num">
+            {roundOffTyped ? (
+              <input
+                aria-label="Rof Amt"
+                style={{ width: 80, textAlign: 'right' }}
+                value={roundOff}
+                onChange={(e) => onRoundOffChange(e.target.value)}
+              />
+            ) : (
+              shown(bill.rofAmt)
+            )}
+          </td>
+          <td className="num" data-testid="purchase-total-amt">
+            <b>{shown(bill.totalPrev)}</b>
+          </td>
+        </tr>
+      </tbody>
+    </table>
   );
 }

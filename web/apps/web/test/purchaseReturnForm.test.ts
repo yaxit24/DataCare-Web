@@ -253,3 +253,42 @@ describe('purchase return form: new lines', () => {
     });
   });
 });
+
+describe('B218 (review M1): a tag picked on Purchase Rtn carries its karigar columns (TR_KR_ISU.cs:3418-3431)', () => {
+  // A tag with gross 10.5, KR net 10, KR touch 92, KR fine 9.2, L Type G, KR_LBR_RATE 100, KR_LBR_AMT 1050, KR_OTH_AMT 25.
+  const picked = updateLine(blank(), {
+    itCode: 'GOLD',
+    tagNo: 'ORG4',
+    vchSrno: 1,
+    pcs: '1',
+    grossWt: '10.5',
+    netWt: '10',
+    touch: '92',
+    fineWt: '9.2',
+    otherAmount: '25',
+    lType: 'G',
+    making: '100',
+    labourAmount: '1050',
+    rate: '6000',
+  });
+  it('sends the tag L Type code with its rate and amounts, not the web per-gram mode', () => {
+    expect(lineCommand(picked)).toMatchObject({
+      labourType: 'G',
+      labourRate: 100,
+      labourAmount: 1050,
+      otherAmount: 25,
+      fineWt: 9.2,
+      netWt: 10,
+      touch: 92,
+    });
+    expect(lineCommand(picked)).not.toHaveProperty('lType');
+  });
+  it('previews the stored L Amt, and a G line with no stored amount charges on gross', () => {
+    expect(linePreview(picked, policy, true)).toMatchObject({ fine: 9.2, labour: 1050 });
+    const derived = updateLine(picked, { labourAmount: '' });
+    // 10.5 x 100 = 1,050 on gross; metal 9.2 x 6000 = 55,200.
+    expect(linePreview(derived, policy, true)).toMatchObject({ labour: 1050, metal: 55200 });
+    const onNet = updateLine(derived, { lType: 'N' });
+    expect(linePreview(onNet, policy, true).labour).toBe(1000);
+  });
+});
