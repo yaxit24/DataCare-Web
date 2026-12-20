@@ -1195,7 +1195,7 @@ export const itemOpening = {
             page.waitForResponse(
               (r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/sales',
             ),
-            button(page, 'Save Invoice').click(),
+            button(page, 'Save').click(),
           ]);
           assert.equal(sale.status(), 201, await sale.text());
           saleNo = String((await sale.json()).vchNo).padStart(5, '0');

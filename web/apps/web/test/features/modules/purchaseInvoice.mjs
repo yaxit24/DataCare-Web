@@ -148,7 +148,7 @@ async function openPurchase(page) {
   const book = page.getByRole('combobox', { name: 'Configured book', exact: true });
   for (let i = 0; i < 50 && (await book.inputValue()) !== BOOK; i++) await page.waitForTimeout(100);
   assert.equal(await book.inputValue(), BOOK, 'the provisioned PURCHASE book is selected');
-  const saveButton = page.getByRole('button', { name: 'Save Purchase', exact: true });
+  const saveButton = page.getByRole('button', { name: 'Save', exact: true });
   for (let i = 0; i < 50 && (await saveButton.isDisabled()); i++) await page.waitForTimeout(100);
   assert.equal(await saveButton.isDisabled(), false, 'purchase settings loaded before save');
   return book;
@@ -176,7 +176,7 @@ async function fillLine(page, row, line) {
   ])
     if (value !== undefined) await cell(page, row, n).fill(value);
 }
-async function save(page, label = 'Save Purchase') {
+async function save(page, label = 'Save') {
   const [response] = await Promise.all([
     page.waitForResponse(
       (r) =>
@@ -824,7 +824,7 @@ export const purchaseInvoice = {
         );
         assert.equal(await cell(page, 0, COL.item).inputValue(), '', 'the grid is cleared');
         assert.equal(
-          await page.getByRole('button', { name: 'Save Purchase', exact: true }).count(),
+          await page.getByRole('button', { name: 'Save', exact: true }).count(),
           1,
           'the next save is a new voucher',
         );
@@ -986,7 +986,7 @@ export const purchaseInvoice = {
             [4212, 126.36, 4338.36],
           );
 
-          await page.getByRole('button', { name: 'New', exact: true }).click();
+          await page.getByRole('button', { name: 'Cancel', exact: true }).click();
           await loadVoucher(page, vchNo);
           assert.deepEqual(
             await Promise.all(
@@ -1217,7 +1217,7 @@ export const purchaseInvoice = {
       async (ctx) => {
         const { page } = await ctx.session();
         const vchNo = await createOne(ctx, page);
-        await page.getByRole('button', { name: 'New', exact: true }).click();
+        await page.getByRole('button', { name: 'Cancel', exact: true }).click();
         await loadVoucher(page, vchNo);
         const values = await Promise.all(
           [COL.item, COL.gross, COL.net, COL.touch, COL.rate, COL.lType, COL.lRate].map((n) =>
@@ -1295,7 +1295,7 @@ export const purchaseInvoice = {
           'calculation sources are persisted alongside their derived/overridden components',
         );
 
-        await page.getByRole('button', { name: 'New', exact: true }).click();
+        await page.getByRole('button', { name: 'Cancel', exact: true }).click();
         await loadVoucher(page, vchNo);
         assert.equal(await page.getByLabel('Ghat Wt row 1', { exact: true }).inputValue(), '0.5');
         assert.equal(await page.getByLabel('West % row 1', { exact: true }).inputValue(), '0.4');
@@ -1338,7 +1338,7 @@ export const purchaseInvoice = {
       async (ctx) => {
         const { page } = await ctx.session();
         const vchNo = await createOne(ctx, page);
-        await page.getByRole('button', { name: 'New', exact: true }).click();
+        await page.getByRole('button', { name: 'Cancel', exact: true }).click();
         await loadVoucher(page, vchNo);
 
         // Item rate is not an input to per-gram labour: the loaded 3,000 amount must stay authoritative.
@@ -1352,7 +1352,7 @@ export const purchaseInvoice = {
           [113584, 3000, 116584, 3497.52],
         );
 
-        await page.getByRole('button', { name: 'New', exact: true }).click();
+        await page.getByRole('button', { name: 'Cancel', exact: true }).click();
         await loadVoucher(page, vchNo);
         await page.getByTestId('purchase-grid-mode').click();
         await cell(page, 0, COL.net).fill('21');
@@ -1397,7 +1397,7 @@ export const purchaseInvoice = {
       async (ctx) => {
         const { page } = await ctx.session();
         const vchNo = await createOne(ctx, page);
-        await page.getByRole('button', { name: 'New', exact: true }).click();
+        await page.getByRole('button', { name: 'Cancel', exact: true }).click();
         await loadVoucher(page, vchNo);
         const [response] = await Promise.all([
           page.waitForResponse(
@@ -1820,7 +1820,7 @@ export const purchaseInvoice = {
         await clerk.page.goto('/txn/purchase');
         await clerk.page.waitForTimeout(1500);
         const canSave = await clerk.page
-          .getByRole('button', { name: 'Save Purchase', exact: true })
+          .getByRole('button', { name: 'Save', exact: true })
           .isVisible()
           .catch(() => false);
         let status = null;
@@ -1892,7 +1892,7 @@ export const purchaseInvoice = {
         const first = await ctx.session(as(USERS.admin.user, 'operator-1'));
         const vchNo = await createOne(ctx, first.page);
         const second = await ctx.session(as(USERS.admin.user, 'operator-2'));
-        await first.page.getByRole('button', { name: 'New', exact: true }).click();
+        await first.page.getByRole('button', { name: 'Cancel', exact: true }).click();
         await loadVoucher(first.page, vchNo);
         await openPurchase(second.page);
         await loadVoucher(second.page, vchNo);
@@ -1929,7 +1929,7 @@ export const purchaseInvoice = {
         await openPurchase(page);
         await pickSupplier(page, PARTIES.local.code);
         await fillLine(page, 0, LINE_G);
-        await page.getByRole('button', { name: 'Save Purchase', exact: true }).dblclick();
+        await page.getByRole('button', { name: 'Save', exact: true }).dblclick();
         await page.getByText('Saved — Voucher #', { exact: false }).waitFor();
         await page.waitForTimeout(1500);
         const after = await counts(ctx);
@@ -1952,7 +1952,7 @@ export const purchaseInvoice = {
         const { page } = await ctx.session();
         const first = await createOne(ctx, page);
         const second = await createOne(ctx, page);
-        await page.getByRole('button', { name: 'New', exact: true }).click();
+        await page.getByRole('button', { name: 'Cancel', exact: true }).click();
         const box = page.getByLabel('Voucher No', { exact: true });
         const loaded = page.getByTestId('purchase-loaded');
         const note = page.getByTestId('voucher-number-note');
@@ -2651,7 +2651,7 @@ export const purchaseInvoice = {
           vchNo,
         );
         assert.deepEqual(h, { descr: 'WPT1 PURCHASE NOTE' });
-        await page.getByRole('button', { name: 'New', exact: true }).first().click();
+        await page.getByRole('button', { name: 'Cancel', exact: true }).first().click();
         await loadVoucher(page, vchNo);
         assert.equal(
           await page.getByLabel('Narration', { exact: true }).inputValue(),
@@ -2816,7 +2816,7 @@ export const purchaseInvoice = {
             )
           ).map((r) => r.p);
         assert.deepEqual(await stored(), [5]);
-        await page.getByRole('button', { name: 'New', exact: true }).first().click();
+        await page.getByRole('button', { name: 'Cancel', exact: true }).first().click();
         await loadVoucher(page, vchNo);
         const updated = await save(page, 'Update Purchase');
         assert.equal(updated.status(), 200, await updated.text());
@@ -2934,7 +2934,7 @@ export const purchaseInvoice = {
             { sr: 2, isr: 1, tag: tagNo(last + 1), gwt: 10 },
             { sr: 2, isr: 2, tag: tagNo(last + 2), gwt: 5.5 },
           ]);
-          await page.getByRole('button', { name: 'New', exact: true }).first().click();
+          await page.getByRole('button', { name: 'Cancel', exact: true }).first().click();
           await loadVoucher(page, vchNo);
           assert.equal(await tagCell('TagNo', 2).inputValue(), tagNo(last + 2));
           const updated = await save(page, 'Update Purchase');

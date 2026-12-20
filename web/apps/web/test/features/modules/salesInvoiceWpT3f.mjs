@@ -318,7 +318,7 @@ export function salesInvoiceWpT3fCases(h) {
           mobile: '9800000011',
         });
         // Another party: Enter in the name box asks nothing.
-        await page.getByRole('button', { name: 'New', exact: true }).click();
+        await page.getByRole('button', { name: 'Cancel', exact: true }).click();
         await h.pickParty(page, PARTIES.local.code);
         await name.focus();
         await name.press('Enter');

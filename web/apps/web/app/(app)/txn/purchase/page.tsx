@@ -556,21 +556,28 @@ function PlainPurchasePage() {
         onClear={newPurchase}
       >
         <form onSubmit={submit}>
-          <PurchaseEntryFields view={loadedView}>
-            <VoucherChrome
-              title="Purchase Invoice"
-              // B122: after a save the form is a new voucher again (CLEAR_DATA), so its number is the next one.
-              vchNo={loadedVchNo ? Number(loadedVchNo) : null}
-              date={vchDate}
-              onDateChange={setVchDate}
-              dateInputRef={numberKeys.dateRef}
-              refNo={billNo}
-              onRefNoChange={setBillNo}
-              // U102: the shell bar's Save is the screen's only Save (TR_PURC.cs BtnSave, Alt+S).
-              saving={busy}
-              saveLabel={loadedVchNo ? 'Update Purchase' : 'Save Purchase'}
-            />
-          </PurchaseEntryFields>
+          <VoucherChrome
+            title="Purchase Invoice"
+            // B122: after a save the form is a new voucher again (CLEAR_DATA), so its number is the next one.
+            vchNo={loadedVchNo ? Number(loadedVchNo) : null}
+            date={vchDate}
+            onDateChange={setVchDate}
+            dateInputRef={numberKeys.dateRef}
+            refNo={billNo}
+            onRefNoChange={setBillNo}
+            // U102: the shell bar's Save is the screen's only Save (TR_PURC.cs BtnSave, Alt+S).
+            lockHeader={!!loadedView?.linkedSale}
+            saveDisabled={!!loadedView?.linkedSale}
+            saving={busy}
+            saveLabel={loadedVchNo ? 'Update Purchase' : 'Save'}
+            // U253: Print, Save, Cancel, Delete, Exit (TR_PURC.cs, as TR_SALE.cs:4877-4936); Cancel is CLEAR_DATA.
+            onCancel={newPurchase}
+            onDelete={() => void removeLoadedPurchase()}
+            onExit={() => router.back()}
+            onPrint={() => {
+              if (loadedVchNo) void printSaved(loadedVchNo);
+            }}
+          />
           <div className="panel">
             <div className="row">
               <div className="field">
@@ -591,19 +598,6 @@ function PlainPurchasePage() {
                   Loaded #{loadedVchNo}
                 </span>
               )}
-              {loadedVchNo && (
-                <button
-                  type="button"
-                  className="danger"
-                  disabled={busy}
-                  onClick={removeLoadedPurchase}
-                >
-                  Delete
-                </button>
-              )}
-              <button type="button" className="ghost" disabled={busy} onClick={newPurchase}>
-                New
-              </button>
               <div className="field">
                 <label>Book</label>
                 {/* TR_PURC opens on CurBookHelp("PURCHASE") (MDI_FORM.cs:7868); the writer refuses any other
@@ -626,9 +620,6 @@ function PlainPurchasePage() {
                 <label>Location</label>
                 <input value={lcCode} readOnly />
               </div>
-              <button type="button" className="ghost" onClick={() => router.back()}>
-                Exit
-              </button>
             </div>
           </div>
           <PurchaseEntryFields view={loadedView}>

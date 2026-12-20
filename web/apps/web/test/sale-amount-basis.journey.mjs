@@ -120,7 +120,7 @@ export async function exerciseSaleAmountBasis(page, { checkpoint, owner, tenantI
   await row(1).filter({ hasText: '54,960' }).waitFor();
   await checkpoint('sale-amount-basis-before-save', page);
 
-  await page.getByRole('button', { name: 'Save Invoice', exact: true }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await page.getByText('Saved — Voucher #1', { exact: false }).waitFor();
   const lines = await owner.$queryRawUnsafe(
     `SELECT "SR_NO"::int AS sr,"ITM_AMT"::float AS amt,"ITM_FINE"::float AS fine,"RATE_WITH" AS rw

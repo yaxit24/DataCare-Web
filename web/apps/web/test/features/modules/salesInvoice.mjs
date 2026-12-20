@@ -156,7 +156,7 @@ async function screenTotals(page) {
   return { net: read('Net'), taxable: read('Taxable'), tax: read('Tax 3%'), total: read('Total') };
 }
 
-async function save(page, label = 'Save Invoice') {
+async function save(page, label = 'Save') {
   const [response] = await Promise.all([
     page.waitForResponse(
       (r) =>
@@ -462,7 +462,7 @@ export const salesInvoice = {
             legs: [{ ac: 'GST', cr: ONE_LINE.tax }],
           });
 
-          await page.getByRole('button', { name: 'New', exact: true }).click();
+          await page.getByRole('button', { name: 'Cancel', exact: true }).click();
           await bill();
           await taxBox(page).selectOption({ label: second.name });
           assert.equal(
@@ -481,7 +481,7 @@ export const salesInvoice = {
             legs: [{ ac: second.account, cr: ONE_LINE.tax }],
           });
 
-          await page.getByRole('button', { name: 'New', exact: true }).click();
+          await page.getByRole('button', { name: 'Cancel', exact: true }).click();
           await loadVoucher(page, byName);
           const reopened = await shownTax(page, second.code);
           assert.deepEqual(reopened, { code: second.code, name: second.name, pct: '3' });
@@ -1135,7 +1135,7 @@ export const salesInvoice = {
       async (ctx) => {
         const { page } = await ctx.session();
         const vchNo = await createOneLine(ctx, page);
-        await page.getByRole('button', { name: 'New', exact: true }).click();
+        await page.getByRole('button', { name: 'Cancel', exact: true }).click();
         await loadVoucher(page, vchNo);
         assert.equal(await cell(page, 0, 0).inputValue(), ITEMS.gold.code);
         assert.equal(await cell(page, 0, 4).inputValue(), '10');
@@ -1167,7 +1167,7 @@ export const salesInvoice = {
           l: await lines(ctx, vchNo),
           g: await ledger(ctx, vchNo),
         };
-        await page.getByRole('button', { name: 'New', exact: true }).click();
+        await page.getByRole('button', { name: 'Cancel', exact: true }).click();
         await loadVoucher(page, vchNo);
         const response = await save(page, 'Update Invoice');
         assert.equal(response.status(), 200, await response.text());
@@ -1198,7 +1198,7 @@ export const salesInvoice = {
         // new rate 6500: metal = 65,000; net = 67,375; tax = 2,021.25
         const { page } = await ctx.session();
         const vchNo = await createOneLine(ctx, page);
-        await page.getByRole('button', { name: 'New', exact: true }).click();
+        await page.getByRole('button', { name: 'Cancel', exact: true }).click();
         await loadVoucher(page, vchNo);
         await cell(page, 0, 6).fill('6500');
         const response = await save(page, 'Update Invoice');
@@ -1229,7 +1229,7 @@ export const salesInvoice = {
       async (ctx) => {
         const { page } = await ctx.session();
         const vchNo = await createOneLine(ctx, page);
-        await page.getByRole('button', { name: 'New', exact: true }).click();
+        await page.getByRole('button', { name: 'Cancel', exact: true }).click();
         await loadVoucher(page, vchNo);
         const [response] = await Promise.all([
           page.waitForResponse(
@@ -1743,7 +1743,7 @@ export const salesInvoice = {
         const first = await ctx.session(as(USERS.admin.user, 'operator-1'));
         const vchNo = await createOneLine(ctx, first.page);
         const second = await ctx.session(as(USERS.admin.user, 'operator-2'));
-        await first.page.getByRole('button', { name: 'New', exact: true }).click();
+        await first.page.getByRole('button', { name: 'Cancel', exact: true }).click();
         await loadVoucher(first.page, vchNo);
         await openSales(second.page);
         await loadVoucher(second.page, vchNo);
@@ -1786,7 +1786,7 @@ export const salesInvoice = {
         await openSales(page);
         await pickParty(page, PARTIES.local.code);
         await fillLine(page, 0, LINE_A);
-        const button = page.getByRole('button', { name: 'Save Invoice', exact: true });
+        const button = page.getByRole('button', { name: 'Save', exact: true });
         await button.dblclick();
         await page.getByText('Saved — Voucher #', { exact: false }).waitFor();
         await page.waitForTimeout(1500);
@@ -1810,7 +1810,7 @@ export const salesInvoice = {
         const { page } = await ctx.session();
         const first = await createOneLine(ctx, page);
         const second = await createOneLine(ctx, page);
-        await page.getByRole('button', { name: 'New', exact: true }).click();
+        await page.getByRole('button', { name: 'Cancel', exact: true }).click();
         const box = page.getByLabel('Voucher No', { exact: true });
         const loaded = page.getByTestId('sales-loaded');
         const note = page.getByTestId('voucher-number-note');

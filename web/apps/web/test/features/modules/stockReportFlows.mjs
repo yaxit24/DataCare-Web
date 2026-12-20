@@ -14,7 +14,7 @@ export async function openPurchase(page, vchNo) {
   await page.goto('/txn/purchase');
   await page.getByRole('heading', { name: 'Purchase Invoice', exact: true }).waitFor();
   await waitBook(page, 'PR');
-  const save = page.getByRole('button', { name: 'Save Purchase', exact: true });
+  const save = page.getByRole('button', { name: 'Save', exact: true });
   for (let i = 0; i < 50 && (await save.isDisabled()); i += 1) await page.waitForTimeout(100);
   await fillVoucherNo(page, vchNo);
   await page.getByRole('button', { name: 'Load', exact: true }).click();

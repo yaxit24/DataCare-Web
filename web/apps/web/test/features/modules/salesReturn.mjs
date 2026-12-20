@@ -1341,6 +1341,52 @@ export const salesReturn = {
     ),
 
     C(
+      'delete.bar-button',
+      'T10',
+      'mutation',
+      'U254, TR_SALE_RTN.cs:15059-15112 (BtnDelete_Click; SRNO_MAST per issued row :14959 area): a saved return opened in the screen is deleted from the bar\'s Delete after "Are You Sure To Delete This Voucher now?", "Delete Success." follows and the form is cleared; at 1366x768 the bar shows Print, Save, Cancel, Delete, Exit',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const vchNo = await createReturn(ctx, page);
+        await openSaved(page, vchNo);
+        const bar = await page
+          .locator('.voucher-actions button')
+          .evaluateAll((els) => els.map((el) => el.textContent?.trim()).filter(Boolean));
+        const inView = await page
+          .locator('.voucher-actions')
+          .last()
+          .evaluate((el) => el.getBoundingClientRect().bottom <= window.innerHeight + 1);
+        const dialogs = [];
+        // The harness accepts every dialog; this only records what was asked.
+        page.on('dialog', (d) => dialogs.push(`${d.type()}: ${d.message()}`));
+        const [response] = await Promise.all([
+          page.waitForResponse(
+            (r) => r.request().method() === 'DELETE' && /\/api\/sales-returns\//.test(r.url()),
+          ),
+          page.getByRole('button', { name: 'Delete', exact: true }).click(),
+        ]);
+        assert.equal(response.status(), 200, await response.text());
+        await page.getByText(`Editing return #${Number(vchNo)}`).waitFor({ state: 'detached' });
+        assert.deepEqual(
+          [await header(ctx, vchNo), await ledger(ctx, vchNo), await stock(ctx, vchNo)],
+          [[], [], []],
+        );
+        assert.deepEqual(dialogs, [
+          'confirm: Are You Sure To Delete This Voucher now?',
+          'alert: Delete Success.',
+        ]);
+        assert.equal(bar.includes('Delete'), true, bar.join('|'));
+        assert.equal(inView, true, 'the bar is inside the 1366x768 viewport');
+        return {
+          observation: `bar ${bar.join('|')}; voucher ${vchNo} deleted via the bar; ${dialogs.join(' / ')}`,
+          expected: 'Delete in the bar; confirm text; Delete Success.; voucher gone',
+          database: { deleted: true },
+        };
+      },
+    ),
+
+    C(
       'create.records-user',
       'T07',
       'mutation',

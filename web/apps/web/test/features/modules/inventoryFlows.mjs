@@ -119,7 +119,7 @@ export async function sellTag(page, tag, { rate = '6000', party = PARTIES.local.
   await page.locator('[data-grid-row="0"][data-grid-column="6"] input').first().fill(rate);
   const [sale] = await Promise.all([
     page.waitForResponse((r) => isApi(r, 'POST', (p) => p === '/api/sales')),
-    page.getByRole('button', { name: 'Save Invoice', exact: true }).click(),
+    page.getByRole('button', { name: 'Save', exact: true }).click(),
   ]);
   assert.equal(sale.status(), 201, await sale.text());
   return pad((await sale.json()).vchNo);

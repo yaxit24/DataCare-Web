@@ -1,6 +1,6 @@
 'use client';
 import { useRef, useState } from 'react';
-import { get, post, put, ApiError } from '../../../../lib/api';
+import { get, post, put, del, ApiError } from '../../../../lib/api';
 import { usePrintGate } from '../../../../lib/formRights';
 import {
   billNoForSave,
@@ -645,6 +645,26 @@ function LegacySaleReturnForm() {
     }
   }
 
+  /** U254, TR_SALE_RTN.cs:15059-15112: the Yes/No, the delete (SRNO_MAST per issued row, :14959 area), "Delete Success.", CLEAR_DATA. */
+  async function removeLoadedReturn() {
+    if (!editing || !window.confirm('Are You Sure To Delete This Voucher now?')) return;
+    setBusy(true);
+    setErr('');
+    try {
+      await del(
+        `/sales-returns/${encodeURIComponent(editing.vchNo)}?coBook=${encodeURIComponent(coBook)}&coYear=${encodeURIComponent(coYear)}&expectedVersion=${encodeURIComponent(editing.version)}`,
+      );
+      resetForm();
+      setResult(null);
+      window.alert('Delete Success.');
+      document.getElementById('sale-return-vch-no')?.focus();
+    } catch (e) {
+      setErr(e instanceof ApiError ? e.body?.message || e.body?.error || e.message : 'failed');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div>
       {err && <div className="msg err">{err}</div>}
@@ -975,7 +995,13 @@ function LegacySaleReturnForm() {
             }
             busy={busy}
             saving={busy}
+            onPrint={() => {
+              if (!editing) return;
+              if (printGate.canPrint) setPrintMenu(editing.vchNo);
+              else setErr(NO_PRINT_RIGHTS);
+            }}
             onCancel={resetForm}
+            onDelete={() => void removeLoadedReturn()}
             onExit={() => router.back()}
           />
         </div>
