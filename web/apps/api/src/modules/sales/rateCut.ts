@@ -40,6 +40,9 @@ import {
   assertDetailsSent,
   kasarFine,
   planWholesaleDetails,
+  lineOldSrNos,
+  storedLineDetails,
+  type CopiedLineFields,
   WholesaleDetailValidationError,
 } from './wholesaleDetailRows.js';
 import { assertVoucherVersionTx, requiredVersion, voucherVersionTx } from '../vouchers/version.js';
@@ -400,7 +403,7 @@ export function netAmt(totalAmt: number, taxPct: number): number {
 // INPUT SHAPE (spec §5.1)
 // ────────────────────────────────────────────────────────────────────────────
 
-export interface RateCutLine {
+export interface RateCutLine extends CopiedLineFields {
   // ---- Full rate-cut basis (RATE_CUT_ISU / RATE_CUT_REC) ----------------------------------------
   lessWt?: number; // LESS_WT
   adjustWt?: number; // ADJ_WT
@@ -1291,6 +1294,7 @@ interface RowCtx {
   workflow: RateCutWorkflow;
   /** `CO_SET.LBR_TYPE` — the receive grid's labour basis when a line names none. */
   companyLabourType: string;
+  oldSrNos: number[]; // each issued line's OLD_SRNO, grid col 62 (`lineOldSrNos`)
 }
 
 const isTagged = (tagNo: unknown): boolean => {
@@ -1311,16 +1315,11 @@ function buildLineRows(
     const tagStock = tag?.stock ?? {};
     return {
       ...key,
-      /**
-       * `VCH_SRNO` is the TAG INSTANCE — `Conversion.Val(mSG[i, 57])`, filled from the tag's own `VCH_SRNO`
-       * (TR_WH_SALE.cs:10095, :13136). The desktop rows of 034/4 carry 100312000009 and 100312000010; the web
-       * wrote 0, so a sold tag could not be traced back to its stock row. A loose line has no instance: 0.
-       */
+      // VCH_SRNO: the tag instance, col 57 from the tag (TR_WH_SALE.cs:10095, :13136; 034/4: 100312000009); loose 0.
       VCH_SRNO: tag ? tag.VCH_SRNO : isTagged(l.tagNo) ? num(l.vchSrno) : 0,
       SR_NO: i + 1,
-      // OLD_SRNO holds the line's own serial on original entry — measured equal to SR_NO on 20 of 20 real
-      // RATE_CUT_ISU rows (and 103 of 103 PR_DETL rows). The web wrote 0, orphaning the back-reference.
-      OLD_SRNO: i + 1,
+      // OLD_SRNO is grid col 62 (TR_WH_SALE.cs:13079): the row number (SR_NO on 20 of 20 real rows) unless kept.
+      OLD_SRNO: ctx.oldSrNos[i] ?? i + 1,
       VCH_DATE: vchDate,
       VCH_TYPE: cls.vchType,
       INOUT_TYPE: cls.inoutType,
@@ -1645,7 +1644,7 @@ export async function readRateCut(
               "CONV_RATE","CONV_PRC","TAG_COST","TAG_GWT","TAG_NWT",
               "PR_CODE","ADJ_WT","MCX_RATE","HM_FINE","SILVER_FINE","ISU_YRCD",
               "ISU_DBCD","ISU_NO","ISU_SRNO","ISU_LC_CODE",
-              "TBL_CODE","ITM_SIZE","HM_ID","HM_ID_WT","KR_NAME"
+              "TBL_CODE","ITM_SIZE","HM_ID","HM_ID_WT","KR_NAME","OLD_SRNO","KR_NET_WT"
          FROM "RATE_CUT_ISU" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3
           AND "CO_YEAR"=$4 AND "CO_BOOK"=$5 AND "VCH_NO"=$6 ORDER BY "SR_NO"`,
       scope.tenantId,
@@ -1747,7 +1746,7 @@ export async function readRateCut(
         cardAc: t(h.CARD_AC),
       },
       lines: lines.map((l) => ({
-        ...(extra ? { details: extra.details.get(n(l.SR_NO)) ?? [] } : {}),
+        ...(extra ? storedLineDetails(extra.details, l) : {}),
         srNo: n(l.SR_NO),
         vchSrno: n(l.VCH_SRNO),
         itCode: t(l.IT_CODE),
@@ -2176,6 +2175,7 @@ export async function writeRateCut(
       mainUser,
       workflow,
       companyLabourType: companyLabourType(behavior.labourType),
+      oldSrNos: lineOldSrNos(issuedInput, options.vchNo != null, residual),
     };
 
     const bankAc = String(p.bankAc ?? '').trim();

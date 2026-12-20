@@ -143,6 +143,20 @@ export interface VoucherLine {
   explicit: boolean;
   /** The line's typed item-detail rows (`MSG_IDTL`, WP-30): loose lines only; a tagged line takes its stones from the tag. */
   details: DetailRow[];
+  /**
+   * `details` are the line's own rows copied from its source — the Approval import's APR_IDTL rows, or the stored
+   * SL_IDTL rows of the quotation or the reopened voucher (B144) — on a tagged or loose line. They are sent and saved
+   * as they came (the desktop writes DtIdtl back as stored, TR_WH_SALE.cs:13175-13250); editing them in the panel
+   * makes them typed rows again.
+   */
+  detailsCopied: boolean;
+  /** Grid col 62 (OLD_SRNO), kept from the approval line (:16702) or the stored line (:12448, :17709); '' for a new row. */
+  oldSrNo: string;
+  /**
+   * Col 47 KrNwt as the approval (:16864), the quotation (:17762) or the stored line (:12514) brought it, saved back as
+   * KR_NET_WT (:13128); '' lets the server derive it, and a gross edit clears it (:9194 sets it from the gross).
+   */
+  krNetWt: string;
 }
 
 /** One `MSG_IDTL` row as typed (strings, so a blank stays distinguishable from 0). */
@@ -164,6 +178,8 @@ export interface DetailRow {
   grossWt: string;
   tagWt: string;
   conPct: string;
+  /** Col 25 ConWt as stored: only a copied row sends it; a typed row's is computed. */
+  conWt: string;
   krConPct: string;
   rateType: string;
   rate: string;
@@ -195,6 +211,7 @@ export const blankDetail = (): DetailRow => ({
   grossWt: '',
   tagWt: '',
   conPct: '',
+  conWt: '',
   krConPct: '',
   rateType: '',
   rate: '',
@@ -207,7 +224,10 @@ export const blankDetail = (): DetailRow => ({
   itType: '',
 });
 
-export type LineField = Exclude<keyof VoucherLine, 'lbrTypeFromCompany' | 'explicit' | 'details'>;
+export type LineField = Exclude<
+  keyof VoucherLine,
+  'lbrTypeFromCompany' | 'explicit' | 'details' | 'detailsCopied' | 'oldSrNo' | 'krNetWt'
+>;
 
 export const blankLine = (): VoucherLine => ({
   tagNo: '',
@@ -262,6 +282,9 @@ export const blankLine = (): VoucherLine => ({
   storedFineKey: '',
   explicit: false,
   details: [],
+  detailsCopied: false,
+  oldSrNo: '',
+  krNetWt: '',
 });
 
 export interface VoucherHeader {
@@ -448,9 +471,11 @@ export function fineKey(line: VoucherLine, side: 'issue' | 'receive'): string {
  */
 export function editLine(line: VoucherLine, field: LineField, value: string): VoucherLine {
   if (field === 'tagNo' && line.explicit && value.trim() !== line.tagNo.trim()) {
-    return { ...blankLine(), tagNo: value };
+    // The row keeps its col 62; the new tag brings its own stones (:10113-10148 replace the row's DtIdtl rows).
+    return { ...blankLine(), tagNo: value, oldSrNo: line.oldSrNo };
   }
   const next: VoucherLine = { ...line, [field]: value };
+  if (field === 'grossWt') next.krNetWt = '';
   if (field === 'grossWt' || field === 'othWt') {
     next.netWt =
       filled(next.grossWt) || filled(next.othWt) ? digits3(n(next.grossWt) - n(next.othWt)) : '';
@@ -540,8 +565,9 @@ export function lineFromTag(
   const rateType = codeOf(row.RATE_TYPE);
   const line: VoucherLine = {
     ...blankLine(),
-    // Receive-side links on the row the operator started are kept; everything else comes from the tag.
+    // Receive-side links and col 62 of the row the operator started are kept; everything else comes from the tag.
     issueLcCode: previous.issueLcCode,
+    oldSrNo: previous.oldSrNo,
     tagNo: cell(row.code ?? row.TAG_NO),
     vchSrno: row.VCH_SRNO == null ? '' : String(row.VCH_SRNO),
     itCode: cell(row.IT_CODE),
@@ -705,6 +731,14 @@ export function linePayload(line: VoucherLine, side: 'issue' | 'receive'): LineP
       // A reopened loose line always sends its rows (an empty list removes them): the server refuses silence.
       (out as Record<string, unknown>).details = writtenDetailRows(line.details).map(detailPayload);
     }
+    // Rows copied with the line travel as they came, tagged line or loose (B144): no arithmetic, no roll-up.
+    if (line.detailsCopied) {
+      (out as Record<string, unknown>).details = line.details.map(copiedDetailPayload);
+      (out as Record<string, unknown>).detailsCopied = true;
+    }
+    if (filled(line.oldSrNo) && n(line.oldSrNo) > 0)
+      (out as Record<string, unknown>).oldSrNo = n(line.oldSrNo);
+    if (filled(line.krNetWt)) (out as Record<string, unknown>).krNetWt = n(line.krNetWt);
   }
   if ([line.issueYear, line.issueBook, line.issueNo, line.issueSrno].some(filled)) {
     out.isuRef = {
@@ -799,6 +833,11 @@ export function detailPayload(row: DetailRow): Record<string, unknown> {
   ] as const)
     out[field] = n(row[field]);
   return out;
+}
+
+/** A copied detail row as it came, its stored ConWt included (wholesaleDetailRows.ts `copiedDetail`). */
+export function copiedDetailPayload(row: DetailRow): Record<string, unknown> {
+  return { ...detailPayload(row), conWt: n(row.conWt) };
 }
 
 /** The request body for POST/PUT `/wholesale-sales` or `/rate-cut`. */
@@ -907,8 +946,9 @@ export function previewGrid(
   const results = lines.map((line) => {
     if (!isActiveLine(line)) return null;
     const payload: Record<string, unknown> = { ...linePayload(line, side) };
-    // The detail rows roll into the line as the server does: OthWt (col 16), NetWt (17) and OthAmt (37).
-    const rows = side === 'issue' ? writtenDetailRows(line.details) : [];
+    // The detail rows roll into the line as the server does: OthWt (col 16), NetWt (17) and OthAmt (37). Copied
+    // rows came with the line's own figures and roll nothing (B144).
+    const rows = side === 'issue' && !line.detailsCopied ? writtenDetailRows(line.details) : [];
     if (rows.length) {
       const up = rollupWholesaleDetails(rows.map(computeDetail), n(line.grossWt));
       if (up.othWt != null) Object.assign(payload, { othWt: up.othWt, netWt: up.netWt });
@@ -1017,6 +1057,7 @@ export function detailFromSaved(row: Row): DetailRow {
     tagWt: cell(row.tagWt),
     krWt: cell(row.tagWt),
     conPct: cell(row.conPct),
+    conWt: cell(row.conWt),
     krConPct: cell(row.krConPct),
     rateType: cell(row.rateType),
     rate: cell(row.rate),
@@ -1087,10 +1128,13 @@ export function lineFromSaved(row: Row, side: 'issue' | 'receive'): VoucherLine 
     issueSrno: cell(ref.srno),
     storedFine: row.fine == null ? '' : String(row.fine),
     explicit: true,
+    // DISPLAY_DATA puts every stored SL_IDTL row back into DtIdtl, under its line's col 62 (:12448), and the save
+    // writes them back as they are: a tagged line's too, so an edit keeps the stones the voucher was saved with.
     details:
-      side === 'issue' && (!tag || tag.toUpperCase() === 'N')
-        ? ((row.details as Row[] | undefined) ?? []).map(detailFromSaved)
-        : [],
+      side === 'issue' ? ((row.details as Row[] | undefined) ?? []).map(detailFromSaved) : [],
+    detailsCopied: side === 'issue' && Array.isArray(row.details),
+    oldSrNo: side === 'issue' && Number(row.oldSrNo) > 0 ? String(row.oldSrNo) : '',
+    krNetWt: side === 'issue' && row.krNetWt != null ? String(row.krNetWt) : '',
   };
   line.storedFineKey = fineKey(line, side);
   return line;

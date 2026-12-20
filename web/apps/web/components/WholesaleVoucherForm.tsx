@@ -1176,7 +1176,10 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
             lineNo={detailLine + 1}
             rows={voucher.issued[detailLine]!.details}
             onChange={(rows) =>
-              updateLine('issue', detailLine, (line) => withRollup({ ...line, details: rows }))
+              updateLine('issue', detailLine, (line) =>
+                // An edited row is a typed row again: the server recomputes and rolls up (CommPassTotal_Idtl).
+                withRollup({ ...line, details: rows, detailsCopied: false }),
+              )
             }
             onClose={() => setDetailLine(null)}
           />
