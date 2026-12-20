@@ -61,3 +61,4 @@ re-check of screens and keys → C8 data parity replays → C6 company utilities
 
 Verification round 1 (20 Dec, web `main` 10ac2c35): every lab row re-tested against the Lite desktop: 78 PASS, 8 PARTIAL, 1 BLOCKED, 0 FAIL ([`WIN2-VERIFY-1.md`](WIN2-VERIFY-1.md)); new rows B232-B236, U247-U248.
 Verification round 2 + real data (20 Dec, web `main` 853daa9e): merges after 10ac2c35 re-tested: 18 PASS, 11 PARTIAL, 3 BLOCKED, 0 regressions; desktop confirmations U225, G111, G114, B44, B144; real 2024-25 / 2025-26 replay (aggregates only) for B29, G59, G47, G109, G207-G209 ([`WIN2-VERIFY-2.md`](WIN2-VERIFY-2.md)); new rows U249-U252, B237-B243.
+Verification round 3 + real data (20 Dec night, web `main` ad98fa0c): 10 PASS, 1 PARTIAL, 8 still failing (round-2 leftovers unchanged after #470/#474); real data unchanged, B240 desktop answer ([`WIN2-VERIFY-3.md`](WIN2-VERIFY-3.md)); new rows B244, B245, U253, U254.
