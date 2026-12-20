@@ -9,6 +9,7 @@ import '../modules/utilities/dataRepairOps.js';
 import { dataRefreshOperationIds } from '../modules/utilities/dataRefreshOps.js';
 import { accountCheck, accountRefreshFamilies } from '../modules/utilities/accountRefresh.js';
 import { stockAreaList, stockCheck } from '../modules/utilities/stockRefresh.js';
+import { stockRepairAreas } from '../modules/utilities/stockRefreshApply.js';
 import { undoAuthorityFor, undoRun } from '../modules/utilities/dataRefreshUndo.js';
 import {
   answerRepair,
@@ -151,6 +152,7 @@ export function registerDataRepairRoutes(app: FastifyInstance, deps: DataRepairR
         })),
       accountFamilies: accountRefreshFamilies(),
       stockAreas: stockAreaList(),
+      stockRepairAreas: stockRepairAreas(),
     };
   });
 
