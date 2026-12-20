@@ -1,6 +1,5 @@
 import { round } from '@datacare/core';
 import { escapeHtml as esc } from './render.js';
-import { dmy } from './ledgerFinePrints.js';
 import type { SummResult, SummRow } from './ledgerSumm.js';
 
 /**
@@ -9,18 +8,26 @@ import type { SummResult, SummRow } from './ledgerSumm.js';
  * positions are not reproduced; the sections, groups, captions, suppress rules and totals are.
  *
  *   JmUdFineHzSummVch / JmUdFineHzSumm / JmUdFineSlHz   A4 landscape, two side-by-side subreports (1.rpt Jma = sign '+',
- *     2.rpt Udr = sign '-'). Groups VCH_DATE (hidden) > VCH_NO (the voucher number line, Jma half only) > [LD_CODE
- *     (hidden)] > @ItmTchGroup (Vch: LC+YEAR+BOOK+VCH; the others: IT_CODE+touch+west). The group header line
- *     (type, number, date, [item, touch, west], weights, Oth/Rate, fine, amount) is suppressed when its fine sum is 0; a
- *     detail line prints only for a money leg (amount <> 0 and, for gold, no fine). The page header has the opening
- *     balance (Jma half when OpBal >= 0, Udr half when <= 0), the footer the closing balance, the net fine balance, and
- *     the fine and amount totals with the opening added to the side it belongs to.
- *   JmUdFineSlSum  one table: grouped by voucher (CO_CODE+LC+YEAR+BOOK+VCH); every line prints its Cr and Dr weights,
- *     fine, amount and cut rate (the line of book 032 is suppressed), the voucher footer sums them. Opening and closing
- *     rows as above.
+ *     2.rpt Udr = sign '-'). Groups VCH_DATE (hidden) > VCH_NO > [LD_CODE (hidden)] > @ItmTchGroup (Vch:
+ *     LC+YEAR+BOOK+VCH; the others: IT_CODE+touch+west). U251: the VCH_NO group header is "Hide (Drill-Down OK)" in
+ *     1.rpt (Area7 EnableHideForDrillDown, JmUdFineSlHz.xml:488, JmUdFineHzSumm.xml:507, JmUdFineHzSummVch.xml:504) and
+ *     suppressed in 2.rpt, so the printed page has no voucher-number line. The group header line (type, number, date,
+ *     [item, touch, west], weights, Oth/Rate, fine, [amount: JmUdFineHzSumm only; suppressed in the Vch layout, absent in
+ *     Silver Hz]) is suppressed when its fine sum is 0; a detail line prints only for a money leg (amount <> 0 and, for
+ *     gold, no fine) and shows type, number, date, name, [Oth / Cut in the Vch layout] and the amount (its weights and
+ *     fine are suppressed objects). The page header has "Opening Balance" on both halves with the opening fine / amount
+ *     on the Jma half when >= 0 and on the Udr half when <= 0 (so 0 prints on both). Each half ends with its weight,
+ *     fine and amount totals and its "Closing Balance" line (FilneCrTot / AmtCrTot, FineDrTot / AmtDrTot), then the
+ *     Net Fine Balance and the Closing Balance of the account.
+ *   JmUdFineSlSum  one table grouped by voucher; the detail section is "Hide (Drill-Down OK)" (JmUdFineSlSum.xml:881),
+ *     so only the voucher footer line prints (sums of the Cr and Dr weights, fine, amount and cut rate; book 032 lines
+ *     are left out of it). Opening, closing rows as above.
+ *   Dates print dd/MM/yy as on the desktop prints (V-G111-silver-hz-desk.png, V9-G111-gold-hz-desk.png).
  */
 
 const f = (v: number, dp: number): string => round(v, dp).toFixed(dp);
+/** The desktop prints these layouts' dates as dd/MM/yy (`01/12/23`, V-G111-silver-hz-desk.png). */
+const dmy = (iso: string): string => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(2, 4)}`;
 const blankZero = (v: number, dp: number): string => (v === 0 ? '' : f(v, dp));
 const td = (v: string, cls = '', colspan = 0): string =>
   `<td${cls ? ` class="${cls}"` : ''}${colspan ? ` colspan="${colspan}"` : ''}>${esc(v)}</td>`;
@@ -94,8 +101,12 @@ interface HalfCfg {
   noGoldItems: boolean;
   /** Gold: a detail line needs no fine of the side; Silver Hz: the amount alone decides. */
   detailNeedsNoFine: boolean;
-  /** The Jma header line carries the amount (Gold layouts); the Silver Hz header has no amount cell. */
+  /** The header line prints the amount: JmUdFineHzSumm only (suppressed object in the Vch layout, none in Silver Hz). */
   headerAmount: boolean;
+  /** The detail line prints {@Rate_OthAmt} under Oth / Cut: the Vch layout only (RateOthAmt1 in Section2). */
+  detailRate: boolean;
+  /** Decimals of the halves' Closing Balance amount: 0 on the Gold prints (`306527`), 2 on Silver Hz (`228827.00`). */
+  closingAmountDp: number;
   /** @ItDesc names the counter account (Silver Hz) or the FINE_DATA name (Gold) when there is no net weight. */
   ldDesc: boolean;
   /** The Gold layouts read the AC_MAST_LD name, 'RATE CUT' for a blank LD_CODE (@AcName). */
@@ -107,7 +118,9 @@ const CFG: Record<string, HalfCfg> = {
     byItem: false,
     noGoldItems: false,
     detailNeedsNoFine: true,
-    headerAmount: true,
+    headerAmount: false,
+    detailRate: true,
+    closingAmountDp: 0,
     ldDesc: false,
     rateCutLabel: true,
   },
@@ -116,6 +129,8 @@ const CFG: Record<string, HalfCfg> = {
     noGoldItems: false,
     detailNeedsNoFine: true,
     headerAmount: true,
+    detailRate: false,
+    closingAmountDp: 0,
     ldDesc: false,
     rateCutLabel: true,
   },
@@ -124,12 +139,20 @@ const CFG: Record<string, HalfCfg> = {
     noGoldItems: true,
     detailNeedsNoFine: false,
     headerAmount: false,
+    detailRate: false,
+    closingAmountDp: 2,
     ldDesc: true,
     rateCutLabel: false,
   },
 };
 
-function halfHtml(r: SummResult, sign: '+' | '-', cfg: HalfCfg): string {
+/** A half's "Closing Balance" line (main report Section13): FilneCrTot / AmtCrTot on Jma, FineDrTot / AmtDrTot on Udr. */
+interface HalfClosing {
+  fine: number;
+  amount: number;
+}
+
+function halfHtml(r: SummResult, sign: '+' | '-', cfg: HalfCfg, closing: HalfClosing): string {
   const jma = sign === '+';
   const word = jma ? 'Jma' : 'Udr';
   const own = (x: SummRow): boolean =>
@@ -175,8 +198,8 @@ function halfHtml(r: SummResult, sign: '+' | '-', cfg: HalfCfg): string {
   const othRate = (x: SummRow): number => x.rate; // @Rate_OthAmt: LBR_AMT + OTH_AMT is 0 in these rows, so ITM_RATE
   const opFine = r.opening.fine;
   const opAmt = r.opening.amount;
-  const opFineHere = jma ? (opFine >= 0 ? opFine : 0) : opFine <= 0 ? -opFine : 0;
-  const opAmtHere = jma ? (opAmt >= 0 ? opAmt : 0) : opAmt <= 0 ? -opAmt : 0;
+  // Page header: {@OpBal} / {@OpAmtBal} suppressed on Jma when < 0, on Udr when > 0; the value prints as it is.
+  const opShown = (v: number): boolean => (jma ? v >= 0 : v <= 0);
   const head = ['Book', 'Vch No', 'Date']
     .concat(cfg.byItem ? ['Item Name'] : ['Party Name'])
     .concat(['Gr wt', 'Net wt'])
@@ -188,15 +211,14 @@ function halfHtml(r: SummResult, sign: '+' | '-', cfg: HalfCfg): string {
     tr(
       'opening',
       td('Opening Balance', '', span - 2) +
-        num(blankZero(opFineHere, 3)) +
-        num(blankZero(opAmtHere, 2)),
+        num(opShown(opFine) ? f(opFine, 3) : '') +
+        num(opShown(opAmt) ? f(opAmt, 2) : ''),
       'grp',
     ),
   );
   for (const [, inDate] of groupBy(rows, (x) => x.date ?? '')) {
-    for (const [vch, inVch] of groupBy(inDate, (x) => x.vchNo ?? '')) {
-      // Section8: the voucher number line, in the Jma half only (hidden in 2.rpt)
-      if (jma) out.push(tr('group-vch', td(vch, '', span), 'grp'));
+    for (const [, inVch] of groupBy(inDate, (x) => x.vchNo ?? '')) {
+      // Section8 (the voucher number) is Hide (Drill-Down OK) in 1.rpt and suppressed in 2.rpt: nothing prints (U251).
       for (const [, inItem] of groupBy(inVch, itKey)) {
         const first = inItem[0]!;
         const fineSum = sum(inItem, fineOf);
@@ -229,11 +251,11 @@ function halfHtml(r: SummResult, sign: '+' | '-', cfg: HalfCfg): string {
                 td(x.vchNo ?? '') +
                 td(x.date ? dmy(x.date) : '') +
                 td(acName(x)) +
-                num(blankZero(gw(x), 3)) +
-                num(blankZero(nw(x), 3)) +
+                // {@GrWt}, {@NetWt} and the fine are suppressed objects of Section2
+                td('', '', 2) +
                 (cfg.byItem ? td('', '', 2) : '') +
+                num(cfg.detailRate ? blankZero(othRate(x), 2) : '') +
                 td('') +
-                num(blankZero(fineOf(x), 3)) +
                 num(f(amtOf(x), 2)),
             ),
           );
@@ -242,18 +264,29 @@ function halfHtml(r: SummResult, sign: '+' | '-', cfg: HalfCfg): string {
     }
   }
   const tot = (g: (x: SummRow) => number): number => sum(rows, g);
+  // Report footer (1.rpt Section5, 2.rpt Section14): zero weights and fine print blank, the amount without decimals
+  // (`13.000 13.000 306527`, `228827`; V9-G111-gold-hz-desk.png, V-G111-silver-hz-desk.png).
   out.push(
     tr(
       'half-total',
       td('', '', 3) +
         td('') +
-        num(f(tot(gw), 3)) +
-        num(f(tot(nw), 3)) +
+        num(blankZero(tot(gw), 3)) +
+        num(blankZero(tot(nw), 3)) +
         (cfg.byItem ? td('', '', 2) : '') +
         td('') +
-        num(f(tot(fineOf), 3)) +
-        num(f(tot(amtOf), 2)),
+        num(blankZero(tot(fineOf), 3)) +
+        num(blankZero(tot(amtOf), 0)),
       'tot',
+    ),
+  );
+  out.push(
+    tr(
+      'half-closing',
+      td('Closing Balance', '', span - 2) +
+        num(f(closing.fine, 3)) +
+        num(f(closing.amount, cfg.closingAmountDp)),
+      'big',
     ),
   );
   return `<div data-half="${word}"><table><thead><tr>${head
@@ -261,26 +294,36 @@ function halfHtml(r: SummResult, sign: '+' | '-', cfg: HalfCfg): string {
     .join('')}</tr></thead><tbody>${out.join('')}</tbody></table></div>`;
 }
 
-/** The footer balance block shared by the four layouts (Section13 of the main report). */
-function closingHtml(
+/**
+ * The halves' closing totals (main report Section13): FilneCrTot / AmtCrTot add a positive opening, FineDrTot /
+ * AmtDrTot subtract a negative one.
+ */
+function halfClosings(
   r: SummResult,
   fineDr: number,
   fineCr: number,
   amtDr: number,
   amtCr: number,
-): string {
+): { jma: HalfClosing; udr: HalfClosing } {
   const op = r.opening;
+  return {
+    jma: {
+      fine: op.fine > 0 ? fineCr + op.fine : fineCr,
+      amount: op.amount > 0 ? amtCr + op.amount : amtCr,
+    },
+    udr: {
+      fine: op.fine < 0 ? fineDr - op.fine : fineDr,
+      amount: op.amount < 0 ? amtDr - op.amount : amtDr,
+    },
+  };
+}
+
+/** The account's balances under the halves (Section13): Net Fine Balance, then Closing Balance, each with Jama / Udhar. */
+function closingHtml(r: SummResult): string {
   const cl = r.closing;
-  // FilneCrTot / AmtCrTot add a positive opening; FineDrTot / AmtDrTot subtract a negative one
-  const crFine = op.fine > 0 ? fineCr + op.fine : fineCr;
-  const drFine = op.fine < 0 ? fineDr - op.fine : fineDr;
-  const crAmt = op.amount > 0 ? amtCr + op.amount : amtCr;
-  const drAmt = op.amount < 0 ? amtDr - op.amount : amtDr;
   return `<div class="close" data-section="closing">
-<span data-field="fine-totals">Fine Jma ${f(crFine, 3)} Udr ${f(drFine, 3)}</span> &nbsp;
-<span data-field="amount-totals">Amount Jma ${f(crAmt, 2)} Udr ${f(drAmt, 2)}</span><br>
-<span data-field="closing-amount">Closing Balance ${f(Math.abs(cl.amount), 2)} ${flag(cl.amount)}</span> &nbsp;
-<span data-field="net-fine-balance">Net Fine Balance ${f(Math.abs(cl.fine), 3)} ${flag(cl.fine)}</span></div>`;
+<span data-field="net-fine-balance">Net Fine Balance ${f(Math.abs(cl.fine), 3)} ${flag(cl.fine)}</span><br>
+<span data-field="closing-amount">Closing Balance ${f(Math.abs(cl.amount), 2)} ${flag(cl.amount)}</span></div>`;
 }
 
 function hzHtml(r: SummResult): string {
@@ -289,17 +332,18 @@ function hzHtml(r: SummResult): string {
   const fineCr = sum(main, (x) => (x.sign === '+' ? x.fine : 0));
   const fineDr = sum(main, (x) => (x.sign === '-' ? x.fine : 0));
   const band = `<div class="band" data-section="account">${esc(r.account.acCode)} ${esc(acLabel(r))}</div>`;
+  const closing = halfClosings(
+    r,
+    fineDr,
+    fineCr,
+    sum(main, (x) => x.drAmt),
+    sum(main, (x) => x.crAmt),
+  );
   return shell(
     r.title,
     r.report,
     r.company,
-    `${band}<div class="halves">${halfHtml(r, '+', cfg)}${halfHtml(r, '-', cfg)}</div>${closingHtml(
-      r,
-      fineDr,
-      fineCr,
-      sum(main, (x) => x.drAmt),
-      sum(main, (x) => x.crAmt),
-    )}`,
+    `${band}<div class="halves">${halfHtml(r, '+', cfg, closing.jma)}${halfHtml(r, '-', cfg, closing.udr)}</div>${closingHtml(r)}`,
   );
 }
 
@@ -340,13 +384,14 @@ function slSumHtml(r: SummResult): string {
   const out: string[] = [
     tr(
       'opening',
+      // Section6: {@OpBal} / {@OpAmtBal} on the Cr side unless < 0, on the Dr side unless > 0
       td('Opening Balance', '', 4) +
-        td('') +
-        num(f(op.fine, 3)) +
-        num(f(op.amount, 2)) +
+        td('', '', 2) +
+        num(op.fine >= 0 ? f(op.fine, 3) : '') +
+        num(op.amount >= 0 ? f(op.amount, 2) : '') +
         td('', '', 3) +
-        num(f(op.fine, 3)) +
-        num(f(op.amount, 2)) +
+        num(op.fine <= 0 ? f(op.fine, 3) : '') +
+        num(op.amount <= 0 ? f(op.amount, 2) : '') +
         td(''),
       'grp',
     ),
@@ -355,27 +400,7 @@ function slSumHtml(r: SummResult): string {
     main,
     (x) => `${x.coYear ?? ''}|${x.coBook ?? ''}|${x.vchNo ?? ''}`,
   )) {
-    for (const x of v) {
-      // Section9: the line of book 032 is suppressed
-      if (x.coBook === '032') continue;
-      out.push(
-        tr(
-          'line',
-          td('', '', 3) +
-            num(f(rec(x, x.grossWt), 3)) +
-            num(f(rec(x, x.netWt), 3)) +
-            num(f(rec(x, 0), 2)) +
-            num(f(crFine(x), 3)) +
-            num(f(x.crAmt, 2)) +
-            num(f(isu(x, x.grossWt), 3)) +
-            num(f(isu(x, x.netWt), 3)) +
-            num(f(0, 2)) +
-            num(f(drFine(x), 3)) +
-            num(f(x.drAmt, 2)) +
-            num(f(cut(x), 2)),
-        ),
-      );
-    }
+    // Section9 (the line) is Hide (Drill-Down OK), JmUdFineSlSum.xml:881: only the voucher footer prints (U251).
     const first = v[0]!;
     out.push(
       tr(
@@ -428,22 +453,34 @@ function slSumHtml(r: SummResult): string {
       ),
     );
   }
+  // Section13: the "Closing Balance" row under the Cr / Dr fine and amount columns (FilneCrTot, AmtCrTot, FineDrTot,
+  // AmtDrTot), then the account's Net Fine Balance and Closing Balance.
+  const closing = halfClosings(
+    r,
+    sum(main, drFine),
+    sum(main, crFine),
+    sum(main, (x) => x.drAmt),
+    sum(main, (x) => x.crAmt),
+  );
+  out.push(
+    tr(
+      'closing',
+      td('Closing Balance', '', 4) +
+        td('', '', 2) +
+        num(f(closing.jma.fine, 3)) +
+        num(f(closing.jma.amount, 2)) +
+        td('', '', 3) +
+        num(f(closing.udr.fine, 3)) +
+        num(f(closing.udr.amount, 2)) +
+        td(''),
+      'big',
+    ),
+  );
   const band = `<div class="band" data-section="account">${esc(r.account.acCode)} ${esc(acLabel(r))}</div>`;
   const table = `<table data-table="${esc(r.report)}"><thead><tr>${head
     .map((h, i) => `<th${i >= 3 ? ' class="num"' : ''}>${esc(h)}</th>`)
     .join('')}</tr></thead><tbody>${out.join('')}</tbody></table>`;
-  return shell(
-    r.title,
-    r.report,
-    r.company,
-    `${band}${table}${closingHtml(
-      r,
-      sum(main, drFine),
-      sum(main, crFine),
-      sum(main, (x) => x.drAmt),
-      sum(main, (x) => x.crAmt),
-    )}`,
-  );
+  return shell(r.title, r.report, r.company, `${band}${table}${closingHtml(r)}`);
 }
 
 /** The printed HTML of a Gold or Silver voucher-wise summary, by its template. */

@@ -260,21 +260,23 @@ export async function deleteReturn(page, vchNo) {
 export const issueApproval = async (ctx, tag, session) =>
   createIssue(ctx, tag, 'journey approval', session);
 
-// ───────────── Hallmarked Purchase (TR_PURC_HM, the Purchase screen with PURC_WITH_HMTAX = Y) ─────────────
-/** Run with CO_SET_NEW.PURC_WITH_HMTAX = 'Y' (MDI_FORM.cs:7866 opens TR_PURC_HM), then restore the previous value. */
-export async function withHallmarkLayout(ctx, run) {
+// ───────────── Purchase of tags (TR_PURC, the Purchase screen with PURC_WITH_HMTAX = N) ─────────────
+/** Run with CO_SET_NEW.PURC_WITH_HMTAX = `value`, then restore the previous value. */
+export async function withPurchaseHmTax(ctx, value, run) {
   const [before] = await ctx.rows(
     `SELECT "PURC_WITH_HMTAX" v FROM "CO_SET_NEW" WHERE tenant_id=$1 AND "CO_CODE"='01'`,
   );
   if (before)
     await ctx.owner.$executeRawUnsafe(
-      `UPDATE "CO_SET_NEW" SET "PURC_WITH_HMTAX"='Y' WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+      `UPDATE "CO_SET_NEW" SET "PURC_WITH_HMTAX"=$2 WHERE tenant_id=$1 AND "CO_CODE"='01'`,
       ctx.tenantId,
+      value,
     );
   else
     await ctx.owner.$executeRawUnsafe(
-      `INSERT INTO "CO_SET_NEW"(tenant_id,"CO_CODE","PURC_WITH_HMTAX") VALUES ($1,'01','Y')`,
+      `INSERT INTO "CO_SET_NEW"(tenant_id,"CO_CODE","PURC_WITH_HMTAX") VALUES ($1,'01',$2)`,
       ctx.tenantId,
+      value,
     );
   try {
     return await run();
@@ -292,61 +294,68 @@ export async function withHallmarkLayout(ctx, run) {
       );
   }
 }
-async function openHallmarkPurchase(page) {
+async function openTagPurchase(page) {
   await page.goto('/txn/purchase');
-  await page.getByRole('heading', { name: /^Hallmark Purchase/ }).waitFor();
+  await page.getByRole('heading', { name: 'Purchase Invoice', exact: true }).waitFor();
   const book = page.getByRole('combobox', { name: 'Configured book', exact: true });
   for (let i = 0; i < 50 && !(await book.inputValue()); i++) await page.waitForTimeout(100);
+  const saveButton = page.getByRole('button', { name: 'Save Purchase', exact: true });
+  for (let i = 0; i < 50 && (await saveButton.isDisabled()); i++) await page.waitForTimeout(100);
 }
 /**
- * A purchase of tags on the hallmark layout: each line is { tag, huid, pcs, gross, net, touch, rate }; the line's tag
- * number and HUID become the BAR_DETL tag and its HM_ID. Returns the voucher number.
+ * A purchase of tags: each line is { tag, huid, pcs, gross, net, touch, rate }; the line's tag number and HuId become
+ * the BAR_DETL tag and its HM_ID. B243: this is the plain Purchase screen (TR_PURC, PURC_WITH_HMTAX N), whose row
+ * carries the tag (TR_PURC.cs:9302-9304) and HuId (:8741); the hallmark layout (TR_PURC_HM) on a PURCHASE book has no
+ * TagNo (width 0, TR_PURC_HM.cs:4789) and writes no TAG_NO (:8023-8028). Returns the voucher number.
  */
 export async function hallmarkPurchase(ctx, page, lines, { party = PARTIES.local.code } = {}) {
-  return withHallmarkLayout(ctx, async () => {
-    await openHallmarkPurchase(page);
+  return withPurchaseHmTax(ctx, 'N', async () => {
+    await openTagPurchase(page);
     const supplier = page.getByPlaceholder('search accounts… (F1)').first();
     await supplier.fill(party);
     await supplier.locator('xpath=..').getByText(party, { exact: true }).first().waitFor();
     await supplier.press('Enter');
+    const grid = page.getByTestId('purchase-line-grid').first();
+    if (lines.some((line) => line.huid)) await page.getByTestId('purchase-grid-mode').click();
     for (const [i, line] of lines.entries()) {
       if (i) await page.getByRole('button', { name: '+ Add line', exact: true }).click();
-      const row = page.locator('table tbody tr').nth(i);
+      const row = grid.locator('tbody tr').nth(i);
       const cell = (n) => row.locator(`td:nth-child(${n}) input`).first();
       await cell(1).fill(line.item ?? ITEMS.gold.code);
       await cell(1).press('Escape');
       await cell(2).fill(line.tag);
       await cell(2).press('Escape');
-      if (line.huid) await cell(3).fill(line.huid);
+      // Gross first: Oth Wt and Gross derive Net (TR_PURC.cs:7245); a typed Net then stands.
       for (const [n, value] of [
-        [4, line.pcs],
-        [5, line.gross],
+        [3, line.pcs],
+        [4, line.gross],
         [6, line.net],
         [7, line.touch],
-        [8, line.rate],
+        [9, line.rate],
       ])
         if (value !== undefined) await cell(n).fill(value);
+      if (line.huid) await grid.getByLabel(`HuId row ${i + 1}`, { exact: true }).fill(line.huid);
     }
     const [response] = await Promise.all([
       page.waitForResponse((r) => isApi(r, 'POST', (p) => /^\/api\/purchases?$/.test(p))),
-      page.getByRole('button', { name: 'Save Hallmark Purchase', exact: true }).click(),
+      page.getByRole('button', { name: 'Save Purchase', exact: true }).click(),
     ]);
     assert.equal(response.status(), 201, await response.text());
     return pad((await response.json()).vchNo);
   });
 }
 export async function deletePurchase(ctx, page, vchNo) {
-  return withHallmarkLayout(ctx, async () => {
-    await openHallmarkPurchase(page);
+  return withPurchaseHmTax(ctx, 'N', async () => {
+    await openTagPurchase(page);
     await fillVoucherNo(page, vchNo);
     await page.getByRole('button', { name: 'Load', exact: true }).click();
     await page
-      .getByTestId('purchase-hm-loaded')
+      .getByTestId('purchase-loaded')
       .filter({ hasText: `Loaded #${vchNo}` })
       .waitFor();
     const [response] = await Promise.all([
       page.waitForResponse((r) => isApi(r, 'DELETE', (p) => p.startsWith('/api/purchases'))),
-      page.getByRole('button', { name: 'Delete', exact: true }).click(),
+      page.getByRole('button', { name: 'Delete', exact: true }).first().click(),
     ]);
     assert.equal(response.status(), 200, await response.text());
   });

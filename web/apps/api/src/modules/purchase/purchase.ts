@@ -93,7 +93,7 @@ import {
   type PurchaseDesktopLabourType,
   type BillTotals,
 } from '@datacare/core';
-import { PurchaseValidationError } from './purchaseValidation.js';
+import { assertNoPlainPurchaseHallmark, PurchaseValidationError } from './purchaseValidation.js';
 import { assertCommonSaveGuardsTx } from '../shared/saveGuards.js';
 import {
   bookWritesGstRegisterTx,
@@ -617,15 +617,14 @@ async function writePurchaseTx(
   // WP-28: the header charge is Math.Round of the line column 39 total (TR_PURC_HM.cs:9995).
   const hmAmt = round2(hallmarkHeaderAmount(lines, input.hmAmount));
   const hmTaxCode = text(input.hmTaxCode).slice(0, 2);
+  assertNoPlainPurchaseHallmark(actualMainBook, behavior, hmAmt, hmTaxCode, input.hmTaxPct); // B243
   /**
    * `PURC_WITH_HMTAX` — whether GST applies to the hallmark charge (P4).
    *
    * The desktop makes this a company switch and gives HM tax its own total row
    * (TR_PURC_HM.cs:7262-7264, :9394). The web computed it whenever an `hmAmount` was supplied, so a shop
    * configured not to charge GST on hallmarking was charging it anyway — a wrong tax figure on every
-   * hallmark bill, invisible because the setting appeared to exist.
-   *
-   * The CHARGE itself still posts; only its tax is gated, which is what the desktop does.
+   * hallmark bill, invisible because the setting appeared to exist. On a PURCHASE book N refuses the charge (B243).
    */
   const hmTaxApplies = behavior.purchaseWithHallmarkTax;
   const hmTaxPct = hmTaxApplies ? (input.hmTaxPct ?? taxPct) : 0;

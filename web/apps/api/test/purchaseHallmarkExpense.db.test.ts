@@ -361,5 +361,101 @@ const migrationInsert = (() => {
       const res = await accountCheck(runtime, 'purchase', scope, { status: 'match' });
       expect(res.vouchers).toHaveLength(1);
     });
+
+    /**
+     * B243: with PURC_WITH_HMTAX N the Purchase menu opens TR_PURC on a PURCHASE book (MDI_FORM.cs:7866-7890), which has
+     * no hallmark charge, hallmark GST or Hm Tax code: HM_AMT / HM_TAX_* are written only by TR_PURC_HM
+     * (TR_PURC_HM.cs:7853-7856), so Purc_Ledr's legs 16 and 17 (Ac_Ledr.cs:440, :442, HM_AMT <> 0 / HM_TAX_AMT <> 0) never
+     * arise. The web refuses a hallmark value there; setting Y keeps the legs above.
+     */
+    describe('B243: PURC_WITH_HMTAX N (TR_PURC)', () => {
+      const setHmTax = (v: 'Y' | 'N') =>
+        exec(
+          PURC,
+          `UPDATE "CO_SET_NEW" SET "PURC_WITH_HMTAX"=$2 WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+          v,
+        );
+      const plain = (extra: Record<string, unknown> = {}) =>
+        ({
+          scope: voucherScope,
+          acCode: 'SUP',
+          vchDate: `${y}-06-10`,
+          taxRatePct: 3,
+          taxCode: '10',
+          interState: false,
+          ...extra,
+        }) as any;
+      const headers = () =>
+        query(
+          PURC,
+          `SELECT "VCH_NO" v,"HM_AMT"::float hm,coalesce(btrim("HM_TAX_CODE"::text),'') code,
+                  "HM_TAX_PRC"::float prc,"HM_TAX_AMT"::float hmtax,"TOT_AMT"::float tot
+             FROM "PR_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='PUR' ORDER BY "VCH_NO"`,
+        );
+      const REFUSAL = /purchases without hallmark tax \(Purchase With Hm Tax = N\)/;
+
+      it('a hallmark amount, GST % or Hm Tax code is refused and nothing is written', async () => {
+        await setHmTax('N');
+        await expect(createPurchase(runtime, plain({ hmAmount: 100 }), lines)).rejects.toThrow(
+          REFUSAL,
+        );
+        await expect(createPurchase(runtime, plain({ hmTaxPct: 3 }), lines)).rejects.toThrow(
+          REFUSAL,
+        );
+        await expect(createPurchase(runtime, plain({ hmTaxCode: '10' }), lines)).rejects.toThrow(
+          REFUSAL,
+        );
+        // A line hallmark amount (TR_PURC_HM column 39) is a hallmark charge too.
+        await expect(
+          createPurchase(runtime, plain(), [{ ...lines[0], hmIdAmount: 50 }] as any),
+        ).rejects.toThrow(REFUSAL);
+        expect(await headers()).toEqual([]);
+        expect(
+          await query(PURC, `SELECT 1 FROM "AC_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='PUR'`),
+        ).toEqual([]);
+      });
+
+      it('N saves HM_AMT 0 and no hallmark leg; the same voucher under Y posts Dr HMEXP 100 / GST 3, Cr supplier 103', async () => {
+        await setHmTax('N');
+        const off = String((await createPurchase(runtime, plain(), lines)).vchNo).padStart(5, '0');
+        await setHmTax('Y');
+        const on = String(
+          (await createPurchase(runtime, plain({ hmAmount: 100, hmTaxPct: 3 }), lines)).vchNo,
+        ).padStart(5, '0');
+        // Hand-worked: one line of 1,000 at 3% GST = 1,030; Y adds HM 100 and its GST 3 = 1,133.
+        expect(await headers()).toEqual([
+          { v: off, hm: 0, code: '', prc: 0, hmtax: 0, tot: 1030 },
+          { v: on, hm: 100, code: '', prc: 3, hmtax: 3, tot: 1133 },
+        ]);
+        const offRows = await ledger(off);
+        expect(hallmarkLegs(offRows)).toEqual([]);
+        expect(offRows).toContainEqual({ ac: 'GST', ld: 'SUP', dr: 30, cr: 0 });
+        expect(offRows.some((r) => r.dr === 3 || r.cr === 103)).toBe(false);
+        expect(balanced(offRows)).toBe(true);
+        const onRows = await ledger(on);
+        expect(hallmarkLegs(onRows)).toEqual([
+          { ac: 'HMEXP', ld: 'SUP', dr: 100, cr: 0 },
+          { ac: 'SUP', ld: 'HMEXP', dr: 0, cr: 103 },
+        ]);
+        expect(onRows).toContainEqual({ ac: 'GST', ld: 'SUP', dr: 3, cr: 0 });
+        expect(balanced(onRows)).toBe(true);
+      });
+
+      it('an edit under N is refused with a hallmark amount and saves without one', async () => {
+        await setHmTax('N');
+        const vchNo = String((await createPurchase(runtime, plain(), lines)).vchNo).padStart(
+          5,
+          '0',
+        );
+        const version = async () =>
+          String((await getPurchase(runtime, voucherScope, vchNo)).version);
+        await expect(
+          editPurchase(runtime, plain({ hmAmount: 100 }), lines, vchNo, await version()),
+        ).rejects.toThrow(REFUSAL);
+        await editPurchase(runtime, plain(), lines, vchNo, await version());
+        expect(hallmarkLegs(await ledger(vchNo))).toEqual([]);
+        expect((await headers()).map((h) => h.hm)).toEqual([0]);
+      });
+    });
   });
 });
