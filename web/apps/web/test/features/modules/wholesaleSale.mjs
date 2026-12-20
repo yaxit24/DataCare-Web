@@ -1690,6 +1690,7 @@ export const wholesaleSale = {
         await clear();
         for (const [file, flag] of [
           ['WhSalesBill', 'Y'],
+          ['WhSalesBillOld', 'N'],
           ['WhSalesBillSumm', 'N'],
         ])
           await ctx.owner.$executeRawUnsafe(
@@ -1716,23 +1717,31 @@ export const wholesaleSale = {
           const options = await select
             .locator('option')
             .evaluateAll((all) => all.map((o) => o.value));
-          assert.deepEqual(options, ['', 'WhSalesBill', 'WhSalesBillSumm']);
+          assert.deepEqual(options, ['', 'WhSalesBill', 'WhSalesBillOld', 'WhSalesBillSumm']);
           assert.equal(await select.inputValue(), 'WhSalesBill', 'the default file is selected');
           // A file with a web layout prints as itself; for any other the screen says which layout prints instead.
           const note = page.getByTestId('wh-print-layout-note');
           assert.equal(await note.count(), 0, 'WhSalesBill has a web layout: no note');
+          // WhSalesBillSumm has its own web layout (WP-W1): no note. A file with none (WhSalesBillOld) gets the note.
           await select.selectOption('WhSalesBillSumm');
+          assert.equal(await note.count(), 0, 'WhSalesBillSumm has a web layout: no note');
+          await select.selectOption('WhSalesBillOld');
           await note.waitFor();
           assert.equal(
             (await note.innerText()).trim(),
-            'No web layout for WhSalesBillSumm: the WhSalesBill layout prints.',
+            'No web layout for WhSalesBillOld: the WhSalesBill layout prints.',
           );
           await select.selectOption('WhSalesBill');
           await note.waitFor({ state: 'detached' });
           await select.selectOption('WhSalesBillSumm');
+          await select.selectOption('WhSalesBillSumm');
           await page.getByRole('button', { name: 'Set', exact: true }).click();
           await page.getByText('Print Report Default Set', { exact: true }).waitFor();
-          assert.deepEqual(await marks(), ['WhSalesBill:N', 'WhSalesBillSumm:Y']);
+          assert.deepEqual(await marks(), [
+            'WhSalesBill:N',
+            'WhSalesBillOld:N',
+            'WhSalesBillSumm:Y',
+          ]);
           await page.getByRole('button', { name: 'Print', exact: true }).click();
           const menu = page.getByRole('dialog', { name: 'Print Menu' });
           assert.equal(await menu.getByLabel('Duplicate').isChecked(), true, 'DUP_PRINT ticks it');
@@ -1750,17 +1759,29 @@ export const wholesaleSale = {
           const html = await document.text();
           await popup.close();
           assert.equal(document.status(), 200, html.slice(0, 200));
-          // WhSalesBillSumm has no web template yet: it prints the WhSalesBill layout and says so.
+          // WhSalesBillSumm prints its own layout (wholesaleBillLayouts.ts), not the WhSalesBill default.
           assert.match(
             document.headers()['x-print-template'] ?? '',
-            /file=WhSalesBillSumm; default/,
+            /^wh-sales-bill-summ; file=WhSalesBillSumm$/,
           );
+          // WhSalesBillSumm prints no copy word (its @InVoiceTipe is the constant 'ORIGINAL' and sits on no section),
+          // so the two ticked copies show as its page repeating: one set of pages per copy.
+          const pages = html.split('<th>Vch No</th>').length - 1;
+          assert.ok(pages >= 2 && pages % 2 === 0, `Summ pages once per copy, got ${pages}`);
+          // The copy words are WhSalesBill's: the same two copies of that file read ORIGINAL then DUPLICATE.
+          const billUrl = new URL(url.toString());
+          billUrl.searchParams.set('file', 'WhSalesBill');
+          const bill = await (await page.request.get(billUrl.toString())).text();
           assert.ok(
-            html.indexOf('ORIGINAL') >= 0 && html.indexOf('DUPLICATE') > html.indexOf('ORIGINAL'),
+            bill.indexOf('ORIGINAL') >= 0 && bill.indexOf('DUPLICATE') > bill.indexOf('ORIGINAL'),
           );
           return {
             observation: `options ${options.join('|')}; Set moved the default; one document with ORIGINAL then DUPLICATE`,
-            expected: { options, marks: ['WhSalesBill:N', 'WhSalesBillSumm:Y'], copies: 'OD' },
+            expected: {
+              options,
+              marks: ['WhSalesBill:N', 'WhSalesBillOld:N', 'WhSalesBillSumm:Y'],
+              copies: 'OD',
+            },
             output: Buffer.from(html),
           };
         } finally {
