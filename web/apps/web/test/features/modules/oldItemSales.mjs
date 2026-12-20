@@ -200,6 +200,30 @@ export const oldItemSales = {
         }
       },
     ),
+    C(
+      'u31.operator-wording-row-fields',
+      'T01',
+      'read-only',
+      'U31: the item row opens its extra boxes under "Row 1, more fields", with no "desktop fields" developer wording on the Old Item Sales screen',
+      async (ctx) => {
+        await provisionBook(ctx);
+        try {
+          const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
+          await openScreen(page);
+          await page.getByText('Row 1, more fields', { exact: true }).waitFor();
+          const text = await page.locator('main').innerText();
+          assert.ok(!text.includes('desktop fields'), 'no "desktop fields" on the screen');
+          await ctx.shot(page, 'old-item-sales-operator-wording');
+          return {
+            observation: 'Row 1, more fields shown; no "desktop fields" wording',
+            expected: 'operator captions only',
+          };
+        } finally {
+          await dropBook(ctx);
+        }
+      },
+    ),
     ...outOfScope(),
   ],
 };
