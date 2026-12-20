@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { round } from '@datacare/core';
 import { type RefreshCandidate, type RefreshVoucherScope } from '../finance/contraRefresh.js';
 import { PostingAccountValidationError, resolveBookSlotRowsTx } from '../shared/postingAccounts.js';
+import { readWholesaleSettingsTx } from './rateCutMasters.js';
 import { onOrAfterOpening, openingDateTx } from './refreshOpeningDate.js';
 
 type Row = Record<string, any>;
@@ -29,9 +30,9 @@ export const WHOLESALE_RETURN_REFRESH_VERSION_TABLES = [
 /**
  * Data Refresh > Account for Wh Sales Return (preview only). AcRefresh rebuilds WH RTN vouchers with
  * Wh_Sales_Rtn_Ledr and Wh_Sales_Rtn_Rojmel and no GST builder (MS_UPDATE.cs:2626-2628). The expected rows are
- * derived here statement by statement from those two routines, NOT from the web writer: the writer
- * (wholesaleSaleReturn.ts) posts the item, labour and other legs on the wrong side (B44), so a voucher it saved is
- * reported `differs` until the writer is fixed (WP-T4F), and a desktop-saved voucher checks `match`.
+ * derived here statement by statement from those two routines. The writer (wholesaleSaleReturn.ts) posts the rows
+ * this function returns for the header and lines it just stored, as the desktop's save runs the same two routines
+ * (TR_WH_SALE_RTN.cs:7754, :7757), so a web-saved and a desktop-saved voucher check `match` alike (B44).
  *
  * Ledger, Ac_Ledr.cs:780-839: `RATE_CUT_DATA A LEFT JOIN BOOK_DETL B ON CO_CODE, LC_CODE, CO_BOOK` with
  * `B.MAIN_BOOK IN ('WH RTN') AND B.BOOK_INOUT = 'I' AND B.SR_NO = n`; VCH_TYPE B.BOOK_SNAME, BOOK_NAME B.MAIN_BOOK,
@@ -40,9 +41,11 @@ export const WHOLESALE_RETURN_REFRESH_VERSION_TABLES = [
  *
  *   01/02 gold (slot 1) or 04/05 silver (slot 2), DR_AMT+SL_ITM_AMT <> 0: party Cr DR_AMT+SL_ITM_AMT+SL_TAX_AMT,
  *         IT_TYPE A.IT_TYPE, SIGN '+', FINE_WT CR_FINE, FINE_RATE / slot Dr DR_AMT+SL_ITM_AMT, 'A', FINE_RATE
- *   03 (slot 1) / 06 (slot 2), CR_FINE <> 0: slot, LD party, no money, A.IT_TYPE '+' CR_FINE
+ *   03 (slot 1) / 06 (slot 2), CR_FINE <> 0, only when CO_SET.TRAD_FINE = 'Y' (MsTradFine): slot, LD party, no
+ *         money, A.IT_TYPE '+' CR_FINE
  *   07/08 SL_LBR_AMT (slot 4) and 09/10 SL_OTH_AMT (slot 6): party Cr / slot Dr
- *   11/12 (slot 1, G) or 13/14 (slot 2, S), SL_FINE <> 0: party '+' / slot '-' SL_FINE
+ *   11/12 (slot 1, G) or 13/14 (slot 2, S), SL_FINE <> 0: party '+' / slot '-' SL_FINE; 12 and 14 only when
+ *         TRAD_FINE = 'Y' (Ac_Ledr.cs:810, :817)
  *   15/16 SL_CHQ_AMT: party Dr / BANK_AC Cr     17/18 SL_CARD_AMT: party Dr / CARD_AC Cr  (slot 1 joined)
  *   19/20 SL_CASH_AMT: party Dr / slot 3 Cr     21/22 SL_KASAR_AMT > 0: party Cr / slot 4 Dr
  *
@@ -123,6 +126,8 @@ export async function deriveWholesaleReturnPostingsTx(
       'the year has no opening date (YEAR_MAST.OP_DATE), which the day book filters on',
     );
   const dayBook = onOrAfterOpening(h.VCH_DATE, opening);
+  // Legs 03/06 and 12/14 sit inside `if (MsTradFine == "Y")` (Ac_Ledr.cs:786, :795, :810, :817).
+  const { tradeFine } = await readWholesaleSettingsTx(tx, scope.tenantId, scope.coCode);
 
   const prefix = `${scope.coCode}${scope.lcCode}${scope.coYear}${scope.coBook}${voucherNo}`;
   const vchTime = text(h.VCH_TIME) || text(h.VCH_DATE);
@@ -192,7 +197,7 @@ export async function deriveWholesaleReturnPostingsTx(
       FINE_RATE: fineRate,
     });
   }
-  if (itemSlot && crFine !== 0)
+  if (tradeFine && itemSlot && crFine !== 0)
     leg(fineLeg, itemSlot, {
       AC_CODE: itemSlot.accountCode,
       LD_CODE: party,
@@ -225,13 +230,14 @@ export async function deriveWholesaleReturnPostingsTx(
       SIGN: '+',
       FINE_WT: slFine,
     });
-    leg(slotFine, itemSlot, {
-      AC_CODE: itemSlot.accountCode,
-      LD_CODE: party,
-      IT_TYPE: h.IT_TYPE,
-      SIGN: '-',
-      FINE_WT: slFine,
-    });
+    if (tradeFine)
+      leg(slotFine, itemSlot, {
+        AC_CODE: itemSlot.accountCode,
+        LD_CODE: party,
+        IT_TYPE: h.IT_TYPE,
+        SIGN: '-',
+        FINE_WT: slFine,
+      });
   }
   pair(1, ['15', '16'], num(h.SL_CHQ_AMT), 'DR', text(h.BANK_AC));
   pair(1, ['17', '18'], num(h.SL_CARD_AMT), 'DR', text(h.CARD_AC));
@@ -356,7 +362,7 @@ export async function deriveWholesaleReturnPostingsTx(
     ledger: { table: 'AC_DATA', lines: ledger },
     writes: rojmel.length ? [{ table: 'ROJ_MEL_DATA', rows: rojmel }] : [],
     configurationFingerprint: createHash('sha256')
-      .update(JSON.stringify({ slots: [...slotRows.entries()], opening }))
+      .update(JSON.stringify({ slots: [...slotRows.entries()], opening, tradeFine }))
       .digest('hex'),
   };
 }

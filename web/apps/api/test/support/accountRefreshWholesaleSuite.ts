@@ -412,7 +412,8 @@ export function wholesaleRefreshSuite(tenant: string) {
           'A."SL_FINE"',
           '0',
           `''`,
-          `A."SL_FINE"<>0 AND A."IT_TYPE"='G'`,
+          // Inside `if (MsTradFine == "Y")` (Ac_Ledr.cs:810).
+          `A."SL_FINE"<>0 AND A."IT_TYPE"='G' AND EXISTS (SELECT 1 FROM "CO_SET" c WHERE c.tenant_id=A.tenant_id AND c."CO_CODE"=A."CO_CODE" AND c."TRAD_FINE"='Y')`,
         ],
         [
           '15',
@@ -620,20 +621,22 @@ export function wholesaleRefreshSuite(tenant: string) {
       },
     );
 
-    it('a return the web writer saved with the item and labour legs on the wrong side differs (B44)', async () => {
-      await ret();
-      const [v] = (await check('wholesale-return')).vouchers;
-      expect(v?.status).toBe('differs');
-      const ac = v?.tables.find((t) => t.table === 'AC_DATA');
-      // Wh_Sales_Rtn_Ledr credits the party on legs 01, 07, 09 (Ac_Ledr.cs:782, :800, :804); the writer debits it.
-      expect(ac?.changed.some((c) => c.key.endsWith('01') && c.col === 'CR_AMT')).toBe(true);
-      expect(ac?.changed.some((c) => c.key.endsWith('07') && c.col === 'CR_AMT')).toBe(true);
-    });
-
-    it('a metal-only return the web writer saved differs too (day-book type 03 key and fine leg)', async () => {
-      await ret(metalOnly);
-      expect((await check('wholesale-return')).vouchers[0]?.status).toBe('differs');
-    });
+    it.each([
+      ['with item, labour and other', {}],
+      [
+        'with cash, cheque and kasar',
+        { cashAmount: 10, chequeAmount: 20, bankAccount: 'BANK', chequeNo: 'C1', kasarAmount: 5 },
+      ],
+      ['metal only', metalOnly],
+    ])(
+      'a return the web writer saved %s checks clean: it posts what Wh_Sales_Rtn_Ledr / _Rojmel post (B44)',
+      async (_l, extra) => {
+        await ret(extra);
+        expect(
+          (await all('wholesale-return')).map((v) => [v.coBook, v.status, v.reason ?? '']),
+        ).toEqual([['WRT', 'match', '']]);
+      },
+    );
 
     it('a damaged desktop-layout return differs, and apply is refused', async () => {
       await ret();
@@ -658,12 +661,15 @@ export function wholesaleRefreshSuite(tenant: string) {
     });
 
     it('a settled fine, money cut or fine rate on a return follows the desktop legs (01/03, 02)', async () => {
+      // Leg 03 (and 12) sit inside `if (MsTradFine == "Y")` (Ac_Ledr.cs:786, :810): a trading-fine company.
+      await exec(`UPDATE "CO_SET" SET "TRAD_FINE"='Y' WHERE tenant_id=$1`);
       await ret();
       await exec(
         `UPDATE "RATE_CUT_DATA" SET "CR_FINE"=0.5,"DR_FINE"=0.25,"FINE_RATE"=6500,"DR_AMT"=100,"CR_AMT"=40 WHERE tenant_id=$1 AND "CO_BOOK"='WRT'`,
       );
       await desktopLayout();
-      // Leg 03 (CR_FINE <> 0, Ac_Ledr.cs:788) is not in the translated set above: add it as the desktop writes it.
+      // Leg 03 (CR_FINE <> 0, Ac_Ledr.cs:788, TRAD_FINE = 'Y') is not in the translated set above: add it as the
+      // desktop writes it.
       await exec(
         `INSERT INTO "AC_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_TYPE","VCH_NO","VCH_DATE","LEDR_KEY","BOOK_NAME","BILL_NO","BILL_DATE","CHQ_NO","AC_CODE","LD_CODE","CR_AMT","DR_AMT","IT_TYPE","SIGN","FINE_WT","IT_DESC","ENTRY_TIME","HD_VCH_NO","CLR_DATE","DATA_TYPE","DATA_TRFR","MAIN_USER","FINE_RATE","PARTY_AC_CODE","LDR_NAME")
          SELECT A.tenant_id,A."CO_CODE",A."LC_CODE",A."CO_YEAR",A."CO_BOOK",B."BOOK_SNAME",A."VCH_NO",A."VCH_DATE",A."CO_CODE"||A."LC_CODE"||A."CO_YEAR"||A."CO_BOOK"||A."VCH_NO"||'03',B."MAIN_BOOK",A."BILL_NO",NULL,'',B."AC_CODE",A."AC_CODE",0,0,A."IT_TYPE",'+',A."CR_FINE",'',A."VCH_TIME",A."HD_VCH_NO",NULL,B."DATA_TYPE",'N',A."MAIN_USER",0,'',''
