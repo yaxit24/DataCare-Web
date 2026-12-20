@@ -111,7 +111,7 @@ export const skippedTotal = (skipped: SkippedOpening[]): number =>
  * Installer account code (the desktop's fixed chart 00001-00100, kept by Lite_AcMast's `AC_CODE >= '00101'` delete) to
  * the web account of the same role. From seedCompany.ts SYSTEM_ACCOUNTS (its comment names CASH 00001, CAPITAL 00002,
  * LBRINC 00041, WALKIN 00045, LBREXP 00056, KASAR 00057, INTINC 00061, BANK 00075, DISCOUNT 00076, OTHCHRG 00077,
- * CARDCOMM 00078, HMCHRG 00097, FINEKSR 00098, ORDADV 00020) and desktopTemplateMasters.ts DESKTOP_ACCOUNT_ROLES
+ * CARDCOMM 00078, HMEXP 00096, HMCHRG 00097, FINEKSR 00098, ORDADV 00020) and desktopTemplateMasters.ts DESKTOP_ACCOUNT_ROLES
  * (00003-00012), and 00013 TDS A/C -> TDS. 00042 KASAR AVAK A/C (kasar income, group 41) has no web account of the
  * same role: its balance is skipped and must be acknowledged (SkippedOpening).
  */
@@ -139,6 +139,7 @@ export const INSTALLER_ACCOUNTS: Readonly<Record<string, string>> = {
   '00076': 'DISCOUNT',
   '00077': 'OTHCHRG',
   '00078': 'CARDCOMM',
+  '00096': 'HMEXP', // HALLMARK EXP A/C, MS_UPDATE.cs:19646; the purchase's hallmark charge (Ac_Ledr.cs:440)
   '00097': 'HMCHRG',
   '00098': 'FINEKSR',
 };

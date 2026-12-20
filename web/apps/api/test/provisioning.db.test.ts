@@ -77,8 +77,9 @@ d('company provisioning produces a postable company', () => {
     // plus WALKIN (the walk-in customer the sales screens default to, G124), plus ORDADV (the sale books'
     // slot-4 order-advance account, N198), plus DISCOUNT (the purchase books' slot 5, N240), plus the installer's
     // sales-other, purchase-old-silver and purchase-other accounts (OTHSALE, OLDSLVPR, OTHPURC), plus TDS (the
-    // sale's TDS pair 13/14, Ac_Ledr.cs:112-114), plus BANKCHRG (the bank books' slot 3, Ac_Ledr.cs:597, :609; B117).
-    expect(await count('AC_MAST')).toBe(35);
+    // sale's TDS pair 13/14, Ac_Ledr.cs:112-114), plus BANKCHRG (the bank books' slot 3, Ac_Ledr.cs:597, :609; B117), plus
+    // HMEXP (00096 HALLMARK EXP A/C, the purchase's hallmark charge, Ac_Ledr.cs:440, MS_UPDATE.cs:19646; G48).
+    expect(await count('AC_MAST')).toBe(36);
   });
 
   it('creates every book with its posting legs', async () => {

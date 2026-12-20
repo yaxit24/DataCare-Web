@@ -38,6 +38,7 @@ const PROFIT_AND_LOSS = [
   'LBREXP',
   'INTINC',
   'HMCHRG',
+  'HMEXP', // 00096 HALLMARK EXP A/C: group 46, main group 6 (MS_UPDATE.cs:19646)
   'DISCOUNT',
   'SALES',
   'PURCHASE',

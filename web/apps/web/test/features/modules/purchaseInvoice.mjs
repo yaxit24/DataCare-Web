@@ -2437,6 +2437,15 @@ export const purchaseInvoice = {
           );
           // Math.Round(36.50, 0) = 36 (half to even), TR_PURC_HM.cs:9995.
           assert.deepEqual([h.d.slice(0, 10), h.hm, h.c], [earlier, 36, '18']);
+          // G48: the hallmark charge is debited to HMEXP, the desktop's 00096 HALLMARK EXP A/C (Ac_Ledr.cs:440
+          // `'00096',A.AC_CODE,0,HM_AMT`), never to HMCHRG, the sale's hallmark income (Ac_Ledr.cs:107).
+          const hmLegs = await ctx.rows(
+            `SELECT "AC_CODE" ac,"LD_CODE" ld,"DR_AMT"::float dr FROM "AC_DATA"
+              WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3 AND "AC_CODE" IN ('HMEXP','HMCHRG')`,
+            BOOK,
+            vchNo,
+          );
+          assert.deepEqual(hmLegs, [{ ac: 'HMEXP', ld: PARTIES.local.code, dr: 36 }]);
           await page.getByRole('button', { name: 'New', exact: true }).click();
           await fillVoucherNo(page, vchNo);
           await page.getByRole('button', { name: 'Load', exact: true }).click();
