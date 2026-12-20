@@ -1,3 +1,5 @@
+import { round } from '@datacare/core';
+
 /**
  * U25: the GST halves of one SL_DETL row for the web's own line readers (GSTR-1 HSN, HSN summary, e-invoice).
  *
@@ -33,8 +35,8 @@ export function saleLineGst(
   if (cgst + sgst + igst !== 0) return { cgst, sgst, igst };
   const tax = v(row.IT_TAX_AMT);
   if (v(header.IGST_TAX) !== 0) return { cgst: 0, sgst: 0, igst: tax };
-  const half = Math.round((tax / 2) * 100 + 1e-9) / 100;
-  return { cgst: half, sgst: Math.round((tax - half) * 100) / 100, igst: 0 };
+  const half = round(tax / 2, 2);
+  return { cgst: half, sgst: round(tax - half, 2), igst: 0 };
 }
 
 /** The line's GST rate for a reader: its own Tax% cell when typed, else the bill's (SL_DATA.TAX_PRC). */
