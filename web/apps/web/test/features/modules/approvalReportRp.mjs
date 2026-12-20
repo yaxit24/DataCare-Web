@@ -466,6 +466,13 @@ const focusIs = (page, label) =>
   );
 const focused = (page) =>
   page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? '');
+/** The read-only name box beside a code box (RP_ALL.cs tLcName / tBookName / tItName / tAcName; U272). */
+const nameShown = (page, label, name) =>
+  page.waitForFunction(
+    ([box, wanted]) => document.querySelector(`input[data-lookup-name="${box}"]`)?.value === wanted,
+    [label, name],
+    { timeout: 8000 },
+  );
 
 const rowsOf = (body) => body.rows.map((row) => row.cells);
 const rowByTag = (body, tag) => rowsOf(body).find((cells) => cells.tagNo === tag);
@@ -1033,7 +1040,7 @@ export const approvalReportRp = {
           await book.fill(BOOK);
           await book.press('Enter');
           await focusIs(page, 'Pr Code');
-          await page.locator('[data-lookup-name="Book"]').getByText('APPROVAL ISU E2E').waitFor();
+          await nameShown(page, 'Book', 'APPROVAL ISU E2E');
           await book.fill('ZZQ');
           await book.press('Enter');
           const help = page.getByRole('dialog', { name: 'Book help' });
@@ -1082,7 +1089,7 @@ export const approvalReportRp = {
           await product.fill('Q1');
           await product.press('Enter');
           await focusIs(page, 'Gr Code');
-          await page.locator('[data-lookup-name="Pr Code"]').getByText('APR PRODUCT ONE').waitFor();
+          await nameShown(page, 'Pr Code', 'APR PRODUCT ONE');
           // An item code is not a product code (RP_ALL.cs:7477 matches PR_CODE, not IT_CODE).
           await product.fill('AI1');
           await product.press('Enter');
@@ -1175,10 +1182,7 @@ export const approvalReportRp = {
           await party.fill('AP2');
           await party.press('Enter');
           await focusIs(page, 'Cust Name');
-          await page
-            .locator('[data-lookup-name="Party Code"]')
-            .getByText('APR PARTY TWO')
-            .waitFor();
+          await nameShown(page, 'Party Code', 'APR PARTY TWO');
           await page.waitForTimeout(500);
           assert.equal(await help.count(), 0, 'no stale help over the newer selection');
           assert.equal(await party.inputValue(), 'AP2');
