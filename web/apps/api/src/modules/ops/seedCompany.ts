@@ -69,6 +69,25 @@ const SYSTEM_ACCOUNTS: {
   { code: 'WALKIN', name: 'WALK-IN CUSTOMER', gr: '20', gstType: 'L' },
   { code: 'CASH', name: 'CASH ON HAND', gr: '21' },
   { code: 'BANK', name: 'BANK A/C', gr: '22' },
+  // B246: the installer's card receivable 00040 CARD A/C (AC_MAST.json: group 19 SUNDRY D/R - CARDS, main group 2,
+  // AC_GST_TYPE 'L', AC_TYPE 'A'). The Sales card help lists groups 02/19/22/23 (TR_SALE.cs:18630), so the desktop
+  // offers BANK A/C and CARD A/C, and a card sale debits the picked 00040 against the party (SL_DATA.CARD_AC, Sales_Ledr
+  // legs 17/18, Ac_Ledr.cs:120-122). The code is the role code (00040 -> CARD, dataImportLite.ts INSTALLER_ACCOUNTS), as BANK is 00075's;
+  // a company provisioned before gets it from migration 20261220140000_card_account.
+  {
+    code: 'CARD',
+    name: 'CARD A/C',
+    gr: '19',
+    gstType: 'L',
+    columns: {
+      AC_SHORT: '',
+      AC_MAIN_GR: '2',
+      AC_TYPE: 'A',
+      DATA_TRFR: 'N',
+      VISIT_TRAN: 'AC',
+      APP_TRFR: 'N',
+    },
+  },
   { code: 'SALES', name: 'SALES A/C', gr: '25' },
   { code: 'PURCHASE', name: 'PURCHASE A/C', gr: '30' },
   { code: 'GST', name: 'GST OUTPUT (PAYABLE)', gr: '12' },
@@ -332,12 +351,16 @@ const BOOKS: {
     menuName: 'Purchase',
     slots: PURCHASE_BOOK_SLOTS.map((s) => (s.srNo === 1 ? { srNo: 1, acCode } : s)),
   })),
+  // B247: the Lite desktop's Purchase Rtn books in use are 048 Purchase Return Gold and 049 Purches Return Silver, both
+  // BOOK_TYPE 'F' (BOOK_DATA.json; the 'T' Debit Note 348 is CUR_USE 'N', MS_UPDATE.cs:27493). On a book that is not 'T'
+  // TR_KR_ISU proposes no tax (TR_KR_ISU.cs:4505-4521) and Purc_Rtn_GST writes no TAX_DATA (Ac_Tax.cs:229-246), so the
+  // web's return book takes 048's type; migration 20261220150000_purchase_return_book_type moves an existing PRT back.
   {
     book: 'PRT',
     name: 'Purchase Return',
     workflow: 'PURCHASE RETURN',
     acCode: 'PURCHASE',
-    bookType: 'T',
+    bookType: 'F',
   },
   // Cash books: slot 1 is the cash account and slot 2 the kasar write-off account
   // (Ac_Ledr.cs:567-581, legs 01-08 join BOOK_DETL SR_NO 1 and SR_NO 2). The sale-book layout put CASH

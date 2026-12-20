@@ -47,6 +47,7 @@ export const SYSTEM_ACCOUNT_CODES: readonly string[] = Object.freeze([
   'WALKIN',
   'CASH',
   'BANK',
+  'CARD', // 00040 CARD A/C, the Sales card account (B246, TR_SALE.cs:18630)
   'SALES',
   'PURCHASE',
   'GST',

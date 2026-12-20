@@ -4,6 +4,7 @@ import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.m
 import { rollbackMatrix } from '../faults.mjs';
 import { purchaseInvoiceSetup } from './purchaseInvoice.mjs';
 import { fillVoucherNo } from './voucherBox.mjs';
+import { SECOND_TENANT } from '../harness.mjs';
 
 /**
  * Feature: Purchase → Purchase Return (desktop TR_KR_ISU in PURC RETURN mode, MDI_FORM.cs:7893-7917). WP-S5: shared bar, item-grid box and Vch Date cases run in voucher-shell.
@@ -1766,6 +1767,84 @@ export const purchaseReturn = {
             `DELETE FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${NT}'`,
             ctx.tenantId,
           );
+        }
+      },
+    ),
+
+    C(
+      'b247.provisioned-book-no-tax',
+      'T05',
+      'mutation',
+      "B247 (Win(2) Q2-01): the provisioned return book PRT has the desktop 048's BOOK_TYPE 'F' (installer BOOK_DATA), so at 1366x768 the screen proposes no tax (TR_KR_ISU.cs:4505-4521) and line W saves NET 6,200 / TAX 0 / TOT 6,200 with the party leg 01 Dr 6,200, no tax leg 14 and no TAX_DATA (Purc_Rtn_Ledr Ac_Ledr.cs:481-564, Purc_Rtn_GST Ac_Tax.cs:229-246)",
+      async (ctx) => {
+        // A company seedCompany provisions and the catalogue leaves alone (the sentinel tenant): its PRT is 'F'.
+        const [provisioned] = await ctx.owner.$queryRawUnsafe(
+          `SELECT "BOOK_TYPE" t FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "CO_BOOK"='${BOOK}'`,
+          SECOND_TENANT,
+        );
+        assert.equal(provisioned?.t, 'F', 'seedCompany provisions PRT as an F book');
+        const [prior] = await ctx.rows(
+          `SELECT "BOOK_TYPE" t FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "CO_BOOK"='${BOOK}'`,
+        );
+        const setType = (value) =>
+          ctx.rows(
+            `UPDATE "BOOK_DATA" SET "BOOK_TYPE"=$2 WHERE tenant_id=$1 AND "CO_CODE"='01' AND "CO_BOOK"='${BOOK}' RETURNING 1`,
+            value,
+          );
+        await setType(provisioned.t);
+        try {
+          const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
+          await openReturn(page);
+          // Give the entry helps time to land: a 'T' book would switch the box to 3 once they arrive.
+          await page.waitForTimeout(1500);
+          const proposed = await field(page, 'Tax %').inputValue();
+          assert.equal(proposed, '0', 'no tax is proposed on the provisioned F book');
+          await pickSupplier(page, PARTIES.local.code);
+          await fillLine(page, 0, LINE_W);
+          await ctx.shot(page, 'purchase-return-b247-no-tax');
+          const response = await save(page);
+          assert.equal(response.status(), 201, await response.text());
+          const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+          const [h] = await ctx.rows(
+            `SELECT "NET_AMT"::float net,"TAX_AMT"::float tax,"TOT_AMT"::float tot FROM "PR_DATA"
+              WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+            vchNo,
+          );
+          const legs = await ctx.rows(
+            `SELECT right(trim("LEDR_KEY"),2) k,"AC_CODE" ac,"DR_AMT"::float dr,"CR_AMT"::float cr FROM "AC_DATA"
+              WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2 ORDER BY "LEDR_KEY"`,
+            vchNo,
+          );
+          const [taxRows] = await ctx.rows(
+            `SELECT count(*)::int n FROM "TAX_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+            vchNo,
+          );
+          assert.deepEqual(h, { net: EXPECT_W.net, tax: 0, tot: EXPECT_W.net });
+          const party = legs.find((l) => l.k === '01');
+          assert.deepEqual(
+            [party?.ac, party?.dr],
+            [PARTIES.local.code, EXPECT_W.net],
+            'the supplier is debited the taxable amount',
+          );
+          assert.equal(legs.filter((l) => l.k === '14').length, 0, 'no tax leg');
+          assert.equal(taxRows.n, 0, 'no GST-register row');
+          await savedPrintShown(page);
+          return {
+            observation: `provisioned PRT ${provisioned.t}: proposed tax ${proposed}; voucher ${vchNo} NET ${h.net} TAX ${h.tax} TOT ${h.tot}; legs ${legs.map((l) => l.k).join(',')}; TAX_DATA ${taxRows.n}`,
+            expected: {
+              bookType: 'F',
+              proposedTax: '0',
+              tax: 0,
+              total: EXPECT_W.net,
+              taxLeg: 0,
+              taxRows: 0,
+            },
+            database: { header: h, legs, taxRows: taxRows.n },
+            downstream: { supplierDebit: party?.dr, gstRegister: taxRows.n },
+          };
+        } finally {
+          await setType(prior?.t ?? null);
         }
       },
     ),
