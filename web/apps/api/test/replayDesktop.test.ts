@@ -4,6 +4,8 @@ import type { ParityBundle } from '../src/modules/parity/bundle.js';
 // The replay oracle is a JavaScript integration command by design; its pure part exports this test surface.
 // @ts-expect-error no declaration file is needed for the CLI module
 import * as lib from '../integration/replay/lib.mjs';
+// @ts-expect-error web.mjs is plain JavaScript with no declaration file
+import { coerce } from '../integration/replay/web.mjs';
 
 /**
  * Desktop replay oracle (integration/replay-desktop.mjs): request rebuild, replay order and normalisation, on SYNTHETIC
@@ -336,6 +338,15 @@ describe('replay oracle: request rebuild', () => {
     });
     expect(send({ TAX_PRC: 3 })).toMatchObject({ taxPct: 3 });
     expect(send({ TAX_PRC: 0 })).not.toHaveProperty('taxPct');
+    // B237: a line with its own Tax% sends the stored Tot Amt and Net Amt cells (net = metal + labour, total = net + tax).
+    expect(send({ TAX_PRC: 3, TOT_AMT: 10300, NET_AMT: 10000 })).toMatchObject({
+      taxPct: 3,
+      totAmt: 10300,
+      netAmt: 10000,
+    });
+    const plain = send({ TAX_PRC: 0, TOT_AMT: 9000, NET_AMT: 9000 });
+    expect(plain).not.toHaveProperty('totAmt');
+    expect(plain).not.toHaveProperty('netAmt');
   });
 
   it('rebuilds a purchase with its stone sub-grid and the sale link of a URD book', () => {
@@ -813,7 +824,7 @@ describe('replay oracle: normalisation and grouping', () => {
     expect(c.tables.CASH_DATA.columns).toHaveLength(5);
   });
 
-  it('drops print and scheme staging tables and compares a later-rewritten column at its save-time value', () => {
+  it('drops print and scheme staging tables and compares a column named in LATER_UPDATES at its save-time value', () => {
     const c = {
       caseId: 'y',
       description: '',
@@ -827,9 +838,36 @@ describe('replay oracle: normalisation and grouping', () => {
     const known = new Set(['SL_ORD_DETL', 'RATE_CUT_ISU_REC', 'FINE_DATA']);
     const d = lib.normaliseCase(c, known, 'desktop');
     expect(Object.keys(d.tables)).toEqual(['SL_ORD_DETL']);
-    expect(d.tables.SL_ORD_DETL.rows).toEqual([['RNG', 0]]);
-    // The web side is compared as written.
-    expect(lib.normaliseCase(c, known, 'web').tables.SL_ORD_DETL.rows).toEqual([['RNG', 5000]]);
+    // B238: the advance spread on a stored order line is no longer zeroed on the desktop side.
+    expect(lib.LATER_UPDATES).not.toHaveProperty('SL_ORD_DETL');
+    expect(d.tables.SL_ORD_DETL.rows).toEqual([['RNG', 5000]]);
+    // The mechanism still works for an entry that is listed (invented table and column).
+    (lib.LATER_UPDATES as any).DEMO_TBL = { DEMO_COL: { saved: 0, note: 'test' } };
+    try {
+      const e = {
+        ...c,
+        tables: { DEMO_TBL: table(['DEMO_COL', 'KEEP'], [[7, 8]]) },
+      };
+      expect(lib.normaliseCase(e, new Set(['DEMO_TBL']), 'desktop').tables.DEMO_TBL.rows).toEqual([
+        [0, 8],
+      ]);
+      expect(lib.normaliseCase(e, new Set(['DEMO_TBL']), 'web').tables.DEMO_TBL.rows).toEqual([
+        [7, 8],
+      ]);
+    } finally {
+      delete (lib.LATER_UPDATES as any).DEMO_TBL;
+    }
+  });
+
+  it('loads a desktop date into a varchar date column as YYYY-MM-DD (B239)', () => {
+    const day = new Date('2024-07-03T00:00:00.000Z');
+    expect(coerce(day, 'character varying')).toBe('2024-07-03');
+    expect(coerce(day, 'text')).toBe('2024-07-03');
+    // A real date or timestamp column still gets the full value, and a time of day is kept.
+    expect(coerce(day, 'date')).toBe('2024-07-03T00:00:00.000Z');
+    expect(coerce(new Date('2024-07-03T10:15:00.000Z'), 'character varying')).toBe(
+      '2024-07-03T10:15:00.000Z',
+    );
   });
 
   it('marks a named column of a known build difference, and only that column', () => {
