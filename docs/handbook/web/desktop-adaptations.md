@@ -2017,3 +2017,9 @@ mobile` through a WhatsApp client, only when the mobile is longer than 5 charact
 - **Rate Unfixed only for UAE (WP-S5).** `chkRateUnFix` is invisible in the designer and shown only when `MCo_SName = "UAE"`
   (`TR_PURC_HM.cs:3703`, `:6941-6944`); the Purchase screen asks `GET /purchases/entry-helps` (`rateUnfixOffered`, from
   `CO_MAST.CO_SNAME`) and draws the box only then. A stored `RATE_UNFIX = 'Y'` still travels with the voucher.
+- **Purchase refuses a hallmark charge without hallmark tax (WP-H3, B243).** With `PURC_WITH_HMTAX` N the Purchase menu
+  opens TR_PURC (`MDI_FORM.cs:7866-7890`), which has no Hallmark Amt, Hallmark GST % or Hm Tax code (`HM_AMT` / `HM_TAX_*`
+  are written only by `TR_PURC_HM.cs:7853-7856`), so the web screen shows none of them. The desktop cannot receive such a
+  value at all; the web API refuses one on a PURCHASE book in that mode (`Hallmark charge is not allowed: this company
+  purchases without hallmark tax (Purchase With Hm Tax = N)`) instead of posting the HMEXP legs, so an older screen or
+  another client cannot write what the desktop never does. TAG PURCHASE books and setting Y are unchanged.

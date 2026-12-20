@@ -662,6 +662,52 @@ describe('replay oracle: request rebuild', () => {
     expect(() => lib.rateCutRequest(voucher('RATE CUT', '064', {}))).toThrow(/RATE_CUT_DATA/);
   });
 
+  // B241: TR_WH_SALE.cs:9436-9674 / :6872-6948 price a line from the Fine cell; a 2-decimal held fine is sent.
+  it('sends a wholesale loose-line fine only when the grid held it at other than the 3-decimal formula', () => {
+    // 4.25 g at 91.6 % = 3.893 (Format "0.000"): the formula, not sent.
+    const isu = { IT_CODE: 'G1', ITM_GWT: 4.25, ITM_NWT: 4.25, ITM_TOUCH: 91.6, ITM_FINE: 3.893 };
+    expect(lib.wholesaleHeldFineOf(isu, 'issue')).toEqual({});
+    // The pre-July-2024 build held 3.89: sent, so ItAmt = Math.Round(3.89 x 7000, 0) = 27,230 as stored.
+    expect(lib.wholesaleHeldFineOf({ ...isu, ITM_FINE: 3.89 }, 'issue')).toEqual({ fine: 3.89 });
+    expect(lib.wholesaleLine({ ...isu, ITM_FINE: 3.89, ITM_RATE: 7000 }, 'issue')).toMatchObject({
+      fine: 3.89,
+      rate: 7000,
+    });
+    // A tagged line keeps the tag's fine.
+    expect(lib.wholesaleLine({ ...isu, TAG_NO: 'T1', ITM_FINE: 3.89 }, 'issue')).not.toHaveProperty(
+      'fine',
+    );
+    // Receive grid: (net + ghat) x (touch + wastage - less touch) / 100 = 10 x 75 % = 7.500.
+    const rec = { ITM_NWT: 10, ITM_TOUCH: 80, LESS_TOUCH: 5, ITM_FINE: 7.5 };
+    expect(lib.wholesaleHeldFineOf(rec, 'receive')).toEqual({});
+    expect(lib.wholesaleHeldFineOf({ ...rec, ITM_FINE: 7.49 }, 'receive')).toEqual({ fine: 7.49 });
+    // No stored fine: nothing to send.
+    expect(lib.wholesaleHeldFineOf({ ITM_NWT: 1, ITM_TOUCH: 90 }, 'issue')).toEqual({});
+  });
+
+  // B241: TR_WH_SALE.cs:15378-15417 derive a money leg only while its box is empty; a typed one stands.
+  it('sends a BILL_TOTAL money leg only when it is not Math.Round(fine x rate / F, 0)', () => {
+    // 2.05 x 7300 = 14,965: derived, not sent.
+    expect(lib.typedSettlementOf({ FINE_RATE: 7300, CR_FINE: 2.05, DR_AMT: 14965 })).toEqual({});
+    // Typed 15,000; the fine 2.055 was derived from it (15,000 / 7,300 = 2.0548 -> 2.055); 2.055 x 7300 = 15,001.5 -> 15,002.
+    expect(lib.typedSettlementOf({ FINE_RATE: 7300, DR_FINE: 2.055, CR_AMT: 15000 })).toEqual({
+      settleCrAmt: 15000,
+    });
+    // Per 10 g (RATE_PAR T): 2.05 x 73,000 / 10 = 14,965, derived.
+    expect(lib.typedSettlementOf({ FINE_RATE: 73000, CR_FINE: 2.05, DR_AMT: 14965 }, 'T')).toEqual(
+      {},
+    );
+    // An amount with no fine or no rate can only have been typed.
+    expect(lib.typedSettlementOf({ FINE_RATE: 0, DR_AMT: 500 })).toEqual({ settleDrAmt: 500 });
+    const v = voucher('RATE CUT', '064', {
+      RATE_CUT_DATA: [{ AC_CODE: 'R1', FINE_RATE: 7300, DR_FINE: 2.055, CR_AMT: 15000 }],
+    });
+    expect(lib.buildRequest(v, { ratePar: 'G' }).body).toMatchObject({
+      settleDrFine: 2.055,
+      settleCrAmt: 15000,
+    });
+  });
+
   // TR_PURC.cs:7312 computes the Fine cell, :7138-7146 and :7225-7231 let the operator type over it, :13122 saves it.
   it('sends a purchase fine only when the stored cell is not the grid formula (the operator typed it)', () => {
     const base = { ITM_NWT: 2, ITM_TOUCH: 85, ITM_WEST_PRC: 0 };

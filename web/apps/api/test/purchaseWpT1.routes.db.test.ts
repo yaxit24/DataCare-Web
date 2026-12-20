@@ -249,6 +249,55 @@ const LINE = { itCode: 'GT1', pcs: 1, grossWt: 10, netWt: 10, touch: 75, rate: 6
     );
   });
 
+  it('B240: a 043 with no account rows saves the purchase and posts no ledger, day book, GST or stock row (Ac_Ledr.cs:377-477)', async () => {
+    // MS_BOOK.cs:2627-2688 with no transaction name and an empty grid: one BOOK_DETL row SR_NO 0, blank AC_CODE.
+    const keep = await query(
+      `SELECT * FROM "BOOK_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='043' ORDER BY row_id`,
+      tenantId,
+    );
+    await exec(`DELETE FROM "BOOK_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='043'`, tenantId);
+    await exec(
+      `INSERT INTO "BOOK_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","SR_NO","AC_CODE","MAIN_BOOK","BOOK_INOUT")
+       VALUES($1,'01','01','043',0,'','','I')`,
+      tenantId,
+    );
+    try {
+      const vchNo = await create('/purchases', purchase('043', [LINE], { cashAmt: 1000 }));
+      const [head] = await rows('PR_DATA', '043', vchNo, '"VCH_NO"');
+      // 7.500 fine x 6,000 = 45,000 + 3% tax 1,350 = 46,350; 1,000 paid in cash leaves 45,350 (TR_PURC.cs:12773-13688).
+      expect([Number(head!.TOT_AMT), Number(head!.CASH_AMT), Number(head!.BILL_OS)]).toEqual([
+        46350, 1000, 45350,
+      ]);
+      expect((await rows('PR_DETL', '043', vchNo)).length).toBe(1);
+      for (const table of ['AC_DATA', 'ROJ_MEL_DATA', 'TAX_DATA', 'MAIN_STOCK', 'LOT_DETL'])
+        expect(await rows(table, '043', vchNo, '"VCH_NO"'), table).toEqual([]);
+      const opened = await call('GET', `/purchases/${vchNo}?coBook=043`);
+      expect(opened.statusCode, opened.body).toBe(200);
+      // A configured family with the slot missing still refuses: that book is not the B240 shape.
+      await exec(
+        `UPDATE "BOOK_DETL" SET "MAIN_BOOK"='PURCHASE' WHERE tenant_id=$1 AND "CO_BOOK"='043'`,
+        tenantId,
+      );
+      const refused = await call('POST', '/purchases', purchase('043', [LINE]));
+      expect(refused.statusCode).toBe(400);
+      expect(refused.body).toContain('book 043 account row 1 is missing');
+    } finally {
+      await exec(`DELETE FROM "BOOK_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='043'`, tenantId);
+      for (const r of keep as Array<Record<string, unknown>>)
+        await exec(
+          `INSERT INTO "BOOK_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","SR_NO","AC_CODE","MAIN_BOOK","BOOK_INOUT")
+           VALUES($1,$2,$3,'043',$4,$5,$6,$7)`,
+          tenantId,
+          r.CO_CODE,
+          r.LC_CODE,
+          r.SR_NO,
+          r.AC_CODE,
+          r.MAIN_BOOK,
+          r.BOOK_INOUT,
+        );
+    }
+  });
+
   it('B06: a tagged purchase writes its BAR_DATA header (TR_PURC.cs:13297-13329); delete removes it (:13893)', async () => {
     const vchNo = await create(
       '/purchases',

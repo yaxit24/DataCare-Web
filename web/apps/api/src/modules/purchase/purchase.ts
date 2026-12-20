@@ -58,7 +58,11 @@ import {
 import { payoutLegs, receiptLegs } from '../finance/tender.js';
 import { fineFor } from '../shared/finePolicy.js';
 import { resolveTaxPolicyTx } from '../shared/taxPolicy.js';
-import { resolveBookAccountTx, resolveBookPolicyTx } from '../shared/bookPolicy.js';
+import {
+  purchaseBookPostsNothingTx,
+  resolveBookAccountTx,
+  resolveBookPolicyTx,
+} from '../shared/bookPolicy.js';
 import { assertCounterCodes, resolveCounterStockPolicyTx } from '../shared/counterStockPolicy.js';
 import { resolveRoundingPolicyTx } from '../shared/roundingPolicyLoader.js';
 import type { RoundingPolicy } from '../shared/roundingPolicy.js';
@@ -89,7 +93,7 @@ import {
   type PurchaseDesktopLabourType,
   type BillTotals,
 } from '@datacare/core';
-import { PurchaseValidationError } from './purchaseValidation.js';
+import { assertNoPlainPurchaseHallmark, PurchaseValidationError } from './purchaseValidation.js';
 import { assertCommonSaveGuardsTx } from '../shared/saveGuards.js';
 import {
   bookWritesGstRegisterTx,
@@ -512,11 +516,10 @@ async function writePurchaseTx(
   const isTagBook = actualMainBook === 'TAG PURCHASE';
   const roundingPolicy = await resolveRoundingPolicyTx(tx, input.scope);
 
-  // Resolve the purchase expense account now the book is known: explicit request wins, else BOOK_DETL
-  // slot 1. A posting purchase fails closed when the slot is missing; a quotation posts no ledger, so it
-  // tolerates an unconfigured book and keeps a non-empty placeholder for its expense preview.
+  // B240: an unconfigured book posts nothing, so like a quotation needs no slot; else slot 1, fail-closed.
+  const noLedger = isPurchaseQuotation || (await purchaseBookPostsNothingTx(tx, input.scope));
   if (!purchaseAc) {
-    if (isPurchaseQuotation) {
+    if (noLedger) {
       purchaseAc = await resolveBookAccountTx(tx, input.scope, bookPolicy, 1).catch(
         () => 'PURCHASE',
       );
@@ -525,9 +528,8 @@ async function writePurchaseTx(
     }
   }
 
-  // TR_PURC.cs refuses a voucher whose footer totals are ALL zero — labour amount, pieces, gross weight
-  // and net amount together. Summing the same four quantities across the request's lines reproduces the
-  // footer test without needing the grid.
+  // TR_PURC.cs refuses a voucher whose footer totals (labour, pieces, gross weight, net amount) are ALL zero;
+  // summing the same quantities over the request's lines reproduces the footer test.
   const contentTotal = lines.reduce(
     (sum, l) =>
       sum +
@@ -615,15 +617,14 @@ async function writePurchaseTx(
   // WP-28: the header charge is Math.Round of the line column 39 total (TR_PURC_HM.cs:9995).
   const hmAmt = round2(hallmarkHeaderAmount(lines, input.hmAmount));
   const hmTaxCode = text(input.hmTaxCode).slice(0, 2);
+  assertNoPlainPurchaseHallmark(actualMainBook, behavior, hmAmt, hmTaxCode, input.hmTaxPct); // B243
   /**
    * `PURC_WITH_HMTAX` — whether GST applies to the hallmark charge (P4).
    *
    * The desktop makes this a company switch and gives HM tax its own total row
    * (TR_PURC_HM.cs:7262-7264, :9394). The web computed it whenever an `hmAmount` was supplied, so a shop
    * configured not to charge GST on hallmarking was charging it anyway — a wrong tax figure on every
-   * hallmark bill, invisible because the setting appeared to exist.
-   *
-   * The CHARGE itself still posts; only its tax is gated, which is what the desktop does.
+   * hallmark bill, invisible because the setting appeared to exist. On a PURCHASE book N refuses the charge (B243).
    */
   const hmTaxApplies = behavior.purchaseWithHallmarkTax;
   const hmTaxPct = hmTaxApplies ? (input.hmTaxPct ?? taxPct) : 0;
@@ -636,10 +637,10 @@ async function writePurchaseTx(
   // The desktop posts no TCS leg when the code has no account, leaving the voucher unbalanced; the web refuses.
   const tcsCode = text(input.tcsCode);
   const tcsAc =
-    !isPurchaseQuotation && tcs !== 0 && tcsCode
+    !noLedger && tcs !== 0 && tcsCode
       ? await purchaseTcsAccountTx(tx, tenantId, input.scope.coCode, tcsCode)
       : '';
-  if (!isPurchaseQuotation && tcs !== 0 && !tcsAc)
+  if (!noLedger && tcs !== 0 && !tcsAc)
     throw new PurchaseValidationError(`TCS code ${tcsCode} has no tax account in the Tax master`);
   const linePathBook = (await purchaseBookItemTypeTx(tx, tenantId, input.scope)) === 'A';
 
@@ -659,11 +660,11 @@ async function writePurchaseTx(
       cashAmt: dotNetRoundDouble(totals.taxable + totals.tax - num(input.kasar), 0),
     };
   const controlAc =
-    isPurchaseQuotation || totals.total + tcs === 0
+    noLedger || totals.total + tcs === 0
       ? purchaseAc
       : await resolveBookAccountTx(tx, input.scope, bookPolicy, 1);
   let cashAc = controlAc;
-  if (!isPurchaseQuotation && round2(num(input.cashAmt)) !== 0) {
+  if (!noLedger && round2(num(input.cashAmt)) !== 0) {
     cashAc = validateConfiguredAccount(
       'cash account',
       input.cashAc,
@@ -672,7 +673,7 @@ async function writePurchaseTx(
   }
   let roundAc = requestedRoundAc ?? controlAc;
   let kasarAc = input.kasarAc ?? controlAc;
-  if (!isPurchaseQuotation && (withTcs.roundOff !== 0 || round2(num(input.kasar)) !== 0)) {
+  if (!noLedger && (withTcs.roundOff !== 0 || round2(num(input.kasar)) !== 0)) {
     const configured = await resolveBookAccountTx(tx, input.scope, bookPolicy, 3);
     roundAc = validateConfiguredAccount('round account', requestedRoundAc, configured);
     kasarAc = validateConfiguredAccount('kasar account', input.kasarAc, configured);
@@ -702,7 +703,7 @@ async function writePurchaseTx(
         .trim()
         .toUpperCase();
       if (!item) throw new PurchaseValidationError(`item not found or invalid: ${item || '?'}`);
-      if (!isPurchaseQuotation && linePathBook && !account)
+      if (!noLedger && linePathBook && !account)
         throw new PurchaseValidationError(`missing GROUP_MAST.PURC_AC for item ${item || '?'}`);
       if (itemType !== 'G' && itemType !== 'S') {
         throw new PurchaseValidationError(`invalid ITEM_MAST.IT_TYPE for item ${item || '?'}`);
@@ -717,7 +718,7 @@ async function writePurchaseTx(
       throw new PurchaseValidationError(`item configuration missing: ${missingItems.join(', ')}`);
     }
     const missing = itCodes.filter((item) => !purcAcByItem[item]);
-    if (!isPurchaseQuotation && linePathBook && missing.length)
+    if (!noLedger && linePathBook && missing.length)
       throw new PurchaseValidationError(
         `item/group posting configuration missing: ${missing.join(', ')}`,
       );
@@ -751,7 +752,7 @@ async function writePurchaseTx(
   );
   const labourOtherTotal = round2(splits.reduce((sum, split) => sum + split.labourOther, 0));
   const labourLeg =
-    !isPurchaseQuotation && labourOtherTotal !== 0
+    !noLedger && labourOtherTotal !== 0
       ? { ac: await resolveBookAccountTx(tx, input.scope, bookPolicy, 4), amount: labourOtherTotal }
       : undefined;
 
@@ -791,15 +792,9 @@ async function writePurchaseTx(
       IT_CODE: c.in.itCode,
       IT_TYPE: lineItemType(idx),
       /**
-       * `''` on an untagged purchase LINE, not `'N'`.
-       *
-       * The `'N'` sentinel is a `MAIN_STOCK` convention, verified from `Ac_Stock.cs:54` where the desktop writes
-       * `CASE WHEN A.TAG_NO = '' THEN 'N' ELSE A.TAG_NO END` — the SOURCE rows hold `''` and only the stock row is
-       * converted. `PR_DETL` holds `''` on 78/78 captured rows, and the derived column-default spec agrees.
-       *
-       * So the sentinel is per TABLE, not global. That also puts the WP-08e change to `KR_DETL` in doubt: it was
-       * justified from `TR_KR_ISU.cs:5109`, the karigar form's own save routine, so it is probably right — but it
-       * should be confirmed against captured `KR_DETL` rows rather than assumed from this table.
+       * `''` on an untagged purchase LINE, not `'N'`: the `'N'` sentinel is MAIN_STOCK's (`Ac_Stock.cs:54`, `CASE WHEN
+       * A.TAG_NO = '' THEN 'N' ELSE A.TAG_NO END`); `PR_DETL` holds `''` on 78/78 captured rows. The sentinel is per
+       * TABLE (the WP-08e `KR_DETL` change, from `TR_KR_ISU.cs:5109`, should be confirmed against captured rows).
        */
       TAG_NO: c.in.tagNo ?? '',
       VCH_SRNO: tagSrnos.get(idx) ?? 0,
@@ -1149,7 +1144,7 @@ async function writePurchaseTx(
   barDetl.push(...(tagGrid.barDetl as typeof barDetl));
 
   // Preserve the tender helper's component-by-component rounding for stored BILL_OS.
-  const tender = isPurchaseQuotation
+  const tender = noLedger
     ? {
         cashAmt: round2(num(input.cashAmt)),
         paidNow: round2(
@@ -1313,49 +1308,52 @@ async function writePurchaseTx(
     return { vchNo, totals: { ...ledgerTotals, total: grandTotal } };
   }
 
-  // The Rojmel, inward: Purc_Rojmel (Ac_Rojmel.cs:115-177) has its own rows, accounts and the data's codes
-  // (purchaseRojmel.ts). Metal comes IN (SIGN '+'), the purchase account is debited and the party credited.
-  const rojmelOptions = await purchaseRojmelOptionsTx(tx, input.scope, bookPolicy, header, {
-    withLabour: behavior.purchaseWithLabour,
-    partyAccount: controlAc,
-    kasarAccount: kasarAc,
-    taxAccount: taxAc,
-    tcsAccount: tcsAc,
-  });
-  const posting = purchasePostInput(
-    header,
-    detl.map((row, idx) => ({
-      ...row,
-      // Preserve the existing day-book projection: generated/effective source rates are not its input.
-      LBR_RATE: num(computed[idx]?.in.labourRate),
-    })),
-    {
-      vchType: bookPolicy.vchType,
-      bookName: bookPolicy.bookName,
-      purchaseAc,
-      controlAc,
-      taxAc,
-      tcsAc,
-      roundAc,
-      cashAc,
-      kasarAc,
-      hmChargeAc: input.hmChargeAc,
-      partyName: supplierName || input.acName || '',
-      labourAc: labourLeg?.ac,
-      linePathBook,
-      withLabour: behavior.purchaseWithLabour,
-      purcAcByItem,
-      itemNameByItem,
-      taxPolicy,
-      rojmelOptions,
-      roundBillTotal: roundingPolicy.roundBillTotal,
-      roundTaxAmount: roundingPolicy.roundTaxAmount,
-      billTotalDecimals: roundingPolicy.billTotalDecimals,
-      upiAmt: input.upiAmt,
-      // B24: GST-register rows only on a tax-invoice purchase book (Purc_GST, Ac_Tax.cs:111-132).
-      gstRegister: await bookWritesGstRegisterTx(tx, input.scope, PURC_GST_MAIN_BOOKS),
-    },
-  );
+  // Purc_Rojmel (Ac_Rojmel.cs:115-177, purchaseRojmel.ts): metal IN ('+'), purchase debited, party credited.
+  const rojmelOptions = noLedger
+    ? undefined
+    : await purchaseRojmelOptionsTx(tx, input.scope, bookPolicy, header, {
+        withLabour: behavior.purchaseWithLabour,
+        partyAccount: controlAc,
+        kasarAccount: kasarAc,
+        taxAccount: taxAc,
+        tcsAccount: tcsAc,
+      });
+  const posting = noLedger
+    ? { ledger: { table: 'AC_DATA', lines: [] } }
+    : purchasePostInput(
+        header,
+        detl.map((row, idx) => ({
+          ...row,
+          // Preserve the existing day-book projection: generated/effective source rates are not its input.
+          LBR_RATE: num(computed[idx]?.in.labourRate),
+        })),
+        {
+          vchType: bookPolicy.vchType,
+          bookName: bookPolicy.bookName,
+          purchaseAc,
+          controlAc,
+          taxAc,
+          tcsAc,
+          roundAc,
+          cashAc,
+          kasarAc,
+          hmChargeAc: input.hmChargeAc,
+          partyName: supplierName || input.acName || '',
+          labourAc: labourLeg?.ac,
+          linePathBook,
+          withLabour: behavior.purchaseWithLabour,
+          purcAcByItem,
+          itemNameByItem,
+          taxPolicy,
+          rojmelOptions: rojmelOptions!,
+          roundBillTotal: roundingPolicy.roundBillTotal,
+          roundTaxAmount: roundingPolicy.roundTaxAmount,
+          billTotalDecimals: roundingPolicy.billTotalDecimals,
+          upiAmt: input.upiAmt,
+          // B24: GST-register rows only on a tax-invoice purchase book (Purc_GST, Ac_Tax.cs:111-132).
+          gstRegister: await bookWritesGstRegisterTx(tx, input.scope, PURC_GST_MAIN_BOOKS),
+        },
+      );
 
   await postVoucherTx(tx, tenantId, {
     ...posting,
@@ -1366,7 +1364,7 @@ async function writePurchaseTx(
       ...(barData.length ? [{ table: 'BAR_DATA', rows: barData }] : []),
       ...(barDetl.length ? [{ table: 'BAR_DETL', rows: barDetl }] : []),
       ...(barIdtl.length ? [{ table: 'BAR_IDTL', rows: barIdtl }] : []),
-      ...(mainStock.length ? [{ table: 'MAIN_STOCK', rows: mainStock }] : []),
+      ...(mainStock.length && !noLedger ? [{ table: 'MAIN_STOCK', rows: mainStock }] : []),
       // No BILL_OS_DATA: the purchase save never writes it (TR_PURC.cs:12773-13688 BtnSave_Click, and none of
       // Purc_Ledr, Purc_Rojmel, Purc_GST or Purc_Stk). The supplier's unpaid amount is PR_DATA.BILL_OS; BILL_OS_DATA
       // rows belong to the settling voucher (TR_BILL_TO). The desktop year has none under any purchase book although
@@ -1380,17 +1378,18 @@ async function writePurchaseTx(
   // Lot register (LOT_DETL): the save ends with PrKr_Lot for this voucher (TR_PURC.cs:13685-13687), which copies
   // only the lines that name a lot (Ac_Stock.cs:624, `AND A.LOT_NO <> ''`). LOT_DETL is in PURCHASE_WRITE_TABLES, so
   // edit and delete reverse it.
-  await stagePurchaseLotDetailTx(
-    tx,
-    tenantId,
-    {
-      coCode: String(key.CO_CODE),
-      lcCode: String(key.LC_CODE),
-      coYear: String(key.CO_YEAR),
-    },
-    String(key.CO_BOOK),
-    String(key.VCH_NO),
-  );
+  if (!noLedger)
+    await stagePurchaseLotDetailTx(
+      tx,
+      tenantId,
+      {
+        coCode: String(key.CO_CODE),
+        lcCode: String(key.LC_CODE),
+        coYear: String(key.CO_YEAR),
+      },
+      String(key.CO_BOOK),
+      String(key.VCH_NO),
+    );
 
   if (behavior.touchAutoSave) {
     // TR_BUL_SALE.cs:7684 and purchase equivalents persist party/item defaults in the voucher tx.

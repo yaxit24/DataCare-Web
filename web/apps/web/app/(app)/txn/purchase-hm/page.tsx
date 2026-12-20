@@ -658,7 +658,8 @@ export default function HallmarkPurchasePage() {
           designImgId: r.designImgId || undefined,
           tagSrno: r.tagSrno ? n(r.tagSrno) : undefined,
           itCode: r.itCode.trim(),
-          tagNo: r.tagNo.trim() || undefined,
+          // A PURCHASE book writes no TAG_NO (TR_PURC_HM.cs:8023-8028): only TAG PURCHASE sends the tag.
+          tagNo: tagBook ? r.tagNo.trim() || undefined : undefined,
           huid: r.huid.trim() || undefined,
           pcs: n(r.pcs),
           grossWt: n(r.grossWt),
@@ -894,7 +895,9 @@ export default function HallmarkPurchasePage() {
                 <thead>
                   <tr>
                     <th>Item</th>
-                    <th>Tag</th>
+                    {/* TR_PURC_HM shows TagNo (column 3) only on a TAG PURCHASE book; on a PURCHASE book its width is 0
+                        (TR_PURC_HM.cs:4699-4703, :4789) and the save writes TAG_NO only for TAG PURCHASE (:8023-8028). */}
+                    {tagBook && <th>Tag</th>}
                     <th>HUID</th>
                     <th className="num">Pcs</th>
                     <th className="num">Gross</th>
@@ -919,16 +922,18 @@ export default function HallmarkPurchasePage() {
                           style={{ width: 90 }}
                         />
                       </td>
-                      <td>
-                        {/* B39: a purchase creates its tags; blank asks the server for a new number
+                      {tagBook && (
+                        <td>
+                          {/* B39: a purchase creates its tags; blank asks the server for a new number
                             (NewTagNo, TR_PURC_HM.cs:5733-5736, :5824-5900), so no list of existing tags is offered. */}
-                        <input
-                          aria-label={`Tag ${i + 1}`}
-                          value={r.tagNo}
-                          onChange={(e) => setRow(i, 'tagNo', e.target.value)}
-                          style={{ width: 100 }}
-                        />
-                      </td>
+                          <input
+                            aria-label={`Tag ${i + 1}`}
+                            value={r.tagNo}
+                            onChange={(e) => setRow(i, 'tagNo', e.target.value)}
+                            style={{ width: 100 }}
+                          />
+                        </td>
+                      )}
                       <td>
                         <input
                           value={r.huid}
@@ -988,7 +993,7 @@ export default function HallmarkPurchasePage() {
                         fields={extendedLineFields}
                         line={r}
                         row={i}
-                        baseColumns={10}
+                        baseColumns={tagBook ? 10 : 9}
                         setValue={(row, key, value) => setRow(row, key, value)}
                       />
                       {tagBook && (
@@ -1020,7 +1025,7 @@ export default function HallmarkPurchasePage() {
                 </tbody>
                 <tfoot>
                   <tr>
-                    <td colSpan={9} style={{ textAlign: 'right', fontWeight: 600 }}>
+                    <td colSpan={tagBook ? 9 : 8} style={{ textAlign: 'right', fontWeight: 600 }}>
                       Taxable {hmAmt ? `+ HM ${hmAmt}` : ''} / +tax / Total
                     </td>
                     <td className="num">
