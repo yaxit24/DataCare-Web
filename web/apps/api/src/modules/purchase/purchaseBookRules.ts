@@ -27,6 +27,40 @@ export function effectivePurchaseMainBook(storedMainBook: unknown, coBook: unkno
 }
 
 /**
+ * B240: a purchase book with NO posting configuration at all: its stored BOOK_DATA.MAIN_BOOK is blank and none of its
+ * BOOK_DETL rows names a family (the 2024-25 year's book 043: one BOOK_DETL row, SR_NO 0, blank AC_CODE, which is
+ * what MS_BOOK.cs:2627-2688 saves for a book with no transaction name and an empty account grid).
+ *
+ * TR_PURC still saves the voucher (TR_SALE.cs:18771-18778 opens it on 043 with `CurBookMain = "PURCHASE"` in memory,
+ * so TR_PURC.cs:13230-13280 calls Purc_Ledr, Purc_Rojmel, Purc_GST, Purc_Stk, Dm_Purc_Detl and PrKr_Lot), but every
+ * one of those builders selects through the STORED book row: each Purc_Ledr leg needs `B.MAIN_BOOK IN
+ * ('PURCHASE','CON PUR','TAG PURCHASE') AND B.BOOK_INOUT = 'I'` on BOOK_DETL (with `B.SR_NO = n`) or BOOK_DATA
+ * (Ac_Ledr.cs:377-477), Purc_Rojmel the same on BOOK_DETL (Ac_Rojmel.cs:124), Purc_GST on BOOK_DATA
+ * (Ac_Tax.cs:111-132), Purc_Stk / Dm_Purc_Detl (Ac_Stock.cs:133-140, :753-760) and PrKr_Lot (:609-624) too. So the
+ * desktop writes PR_DATA / PR_DETL / PR_IDTL (and the tag rows TR_PURC itself saves) and no AC_DATA, ROJ_MEL_DATA,
+ * TAX_DATA, MAIN_STOCK, DM_DATA or LOT_DETL row; no account is defaulted and none is left blank.
+ */
+export async function purchaseBookPostsNothingTx(
+  tx: any,
+  scope: Pick<VoucherScope, 'tenantId' | 'coCode' | 'lcCode' | 'coBook'>,
+): Promise<boolean> {
+  const rows: Array<{ unposted: boolean }> = await tx.$queryRawUnsafe(
+    `SELECT (btrim(coalesce(d."MAIN_BOOK"::text,''))='' AND NOT EXISTS (
+              SELECT 1 FROM "BOOK_DETL" s WHERE s.tenant_id=d.tenant_id AND s."CO_CODE"=d."CO_CODE"
+                 AND s."LC_CODE"=d."LC_CODE" AND s."CO_BOOK"=d."CO_BOOK"
+                 AND btrim(coalesce(s."MAIN_BOOK"::text,''))<>'')) AS unposted
+       FROM "BOOK_DATA" d
+      WHERE d.tenant_id=$1 AND d."CO_CODE"=$2 AND d."LC_CODE"=$3 AND d."CO_BOOK"=$4
+      ORDER BY d.row_id LIMIT 1`,
+    scope.tenantId,
+    scope.coCode,
+    scope.lcCode,
+    scope.coBook,
+  );
+  return rows[0]?.unposted === true;
+}
+
+/**
  * B24 / B101: whether the save writes GST-register rows. Purc_GST inserts TAX_DATA only for a book whose STORED
  * MAIN_BOOK is a purchase family and whose BOOK_TYPE is 'T' (Ac_Tax.cs:111-132, `B.MAIN_BOOK IN ('PURCHASE','CON
  * PUR','TAG PURCHASE','B2B PURC') AND B.BOOK_TYPE = 'T'`); Purc_Rtn_GST the same with `B.MAIN_BOOK = 'PURC RETURN'`
