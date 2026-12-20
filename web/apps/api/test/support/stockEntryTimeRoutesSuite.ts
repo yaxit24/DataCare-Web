@@ -810,6 +810,42 @@ export function stockEntryTimeRoutesSuite(
         });
       });
 
+      /**
+       * Purc_Stk (Ac_Stock.cs:140) and Purc_Rtn_Stk (:331) copy the line's MAIN_USER into the stock row
+       * (`A.VCH_TIME,A.MAIN_USER`), and TR_PURC / TR_KR_ISU call them at the save (TR_PURC.cs:13682,
+       * TR_KR_ISU.cs:5284). The web left it empty, so the Stock check listed every web purchase and return as
+       * differing. The signed-in operator's purchase and return carry it, and no value of their stock rows differs.
+       */
+      it.each(['Purchase (Purc_Stk SR_NO 1)', 'Purchase Rtn (Purc_Rtn_Stk)'])(
+        "%s: the stock row carries the line's MAIN_USER and no value differs in the Stock check",
+        async (name) => {
+          const family = stamped.find((f) => f.name === name)!;
+          const vchNo = await family.create(DAY);
+          const rows = await stockRows(family.book, vchNo);
+          const [line] = await query<{ u: string }>(
+            `SELECT "MAIN_USER" u FROM "PR_DETL" WHERE tenant_id=$1 AND "CO_YEAR"=$2 AND "CO_BOOK"=$3 AND "VCH_NO"=$4`,
+            tenant,
+            YEAR,
+            family.book,
+            vchNo,
+          );
+          expect(line?.u).toBeTruthy();
+          expect(rows.map((row) => row.MAIN_USER)).toEqual(rows.map(() => line!.u));
+          const scope = { tenantId: tenant, coCode: CO, lcCode: LC, coYear: YEAR };
+          const listed = [];
+          for (const status of ['match', 'minor', 'differs', 'missing', 'orphan', 'unverified'])
+            listed.push(
+              ...(await stockCheck(runtime, family.area, scope, { status, limit: 100 })).vouchers,
+            );
+          const voucher = listed.find((v) => v.coBook === family.book && v.vchNo === vchNo);
+          expect(voucher, `${family.book}/${vchNo} listed`).toBeTruthy();
+          expect(
+            voucher!.changed.filter((c) => c.kind === 'value').map((c) => `${c.key} ${c.col}`),
+          ).toEqual([]);
+          expect(['match', 'minor']).toContain(voucher!.status);
+        },
+      );
+
       it('leaves the stock rows of every other company, location, year and tenant as they were', async () => {
         expect(await sentinelRows()).toEqual(sentinelsBefore);
         expect(sentinelsBefore).toHaveLength(BOOKS.length * 2 * (OTHER_SCOPES.length + 1));
