@@ -1007,7 +1007,7 @@ databaseDescribe('N18 tag cancel and tag transfer (TR_TAG_CAN) — contract vect
           { tagNo: 'RNG00003', vchSrno: 100100000004 },
         ],
       }),
-    ).rejects.toThrow('Duplicate Tag No: RNG00003');
+    ).rejects.toThrow('Duplicate Tag No');
   });
 
   it("V6: another location's tag and a sold instance are not available", async () => {

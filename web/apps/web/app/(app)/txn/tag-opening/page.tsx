@@ -1138,7 +1138,15 @@ export default function TagOpeningPage() {
         <fieldset
           className="panel"
           aria-label="Opening tag details"
-          style={{ overflow: 'auto', minWidth: 0, border: 0, padding: 0, margin: 0 }}
+          // U02: the tag grid scrolls inside its own box (the desktop's grid), the form fits 1366x768.
+          style={{
+            overflow: 'auto',
+            minWidth: 0,
+            border: 0,
+            padding: 0,
+            margin: 0,
+            maxHeight: 'max(180px, calc(100vh - 570px))',
+          }}
         >
           <div className="toolbar" style={{ marginBottom: 6 }}>
             <h2 style={{ margin: 0 }}>Opening Tags</h2>

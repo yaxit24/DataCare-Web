@@ -185,8 +185,7 @@ export function fineJvLines(raw: unknown): Line[] {
       };
     })
     .filter((line) => line.acCode && line.fine !== 0);
-  if (lines.length < 2)
-    throw new FineJvValidationError('a fine JV needs at least two accounts with a positive fine');
+  if (lines.length < 2) throw new FineJvValidationError(DESKTOP_MESSAGES.CONTRA_DR_CR_NOT_SAME);
   return lines;
 }
 

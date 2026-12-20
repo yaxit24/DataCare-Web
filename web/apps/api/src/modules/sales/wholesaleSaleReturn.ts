@@ -1,4 +1,5 @@
 import { toIsoDate } from '@datacare/core';
+import { DESKTOP_MESSAGES } from '../shared/desktopMessages.js';
 import { voucherDate } from '../shared/businessClock.js';
 import { assertCompanyTypeAndYearTx } from '../shared/saveGuards.js';
 import { withTxBudget } from '../shared/txBudget.js';
@@ -495,7 +496,7 @@ async function resolveLinesTx(
     const tagNo = tagged ? text(source!.TAG_NO) : 'N';
     const identity = `${tagNo}|${n(source?.VCH_SRNO)}|${text(item.IT_CODE)}`;
     if (tagged && seen.has(identity)) {
-      throw new WholesaleSaleReturnValidationError(`duplicate returned tag: ${tagNo}`);
+      throw new WholesaleSaleReturnValidationError(DESKTOP_MESSAGES.DUPLICATE_TAG);
     }
     seen.add(identity);
     const grossWt = weight(source?.ITM_GWT ?? value.grossWt);

@@ -926,9 +926,9 @@ async function writePurchaseTx(
    * (hallmarkLineSignature); an unchanged tag keeps its row, so its STK_DATE stays the earlier one even when the
    * voucher date moved. Only STK_DATE is kept here; every other column is written as before. The plain TR_PURC
    * rewrites every tag with the voucher date (TR_PURC.cs:13298 deletes them all, :13347), so this is TAG PURCHASE
-   * (the TR_PURC_HM tag book) only.
+   * (the TR_PURC_HM tag book) only. Only a rewritten tag gets its SRNO_MAST row again (NextDm TR_PURC_HM.cs:8324).
    */
-  const keptStkDate = (idx: number): string | undefined => {
+  const keptTag = (idx: number): Record<string, unknown> | undefined => {
     if (!isTagBook || !ctx.isEdit) return undefined;
     const prior = priorRows[idx];
     if (!prior) return undefined;
@@ -938,8 +938,7 @@ async function writePurchaseTx(
       hallmarkLineSignature(prior) !== hallmarkLineSignature(detl[idx] as Record<string, unknown>)
     )
       return undefined;
-    const kept = text(tag.STK_DATE);
-    return kept || undefined;
+    return tag;
   };
   const barDetl = isPurchaseQuotation
     ? []
@@ -955,7 +954,7 @@ async function writePurchaseTx(
             // `dataRow["STK_DATE"] = mVchDate.Text`). BAR_DETL.STK_DATE is varchar here, written as the
             // 10-character day like the MAIN_STOCK row below; without it the tag never passes a report's
             // `STK_DATE <= To` (HuId Stock, RP_HUID.cs:1838).
-            STK_DATE: keptStkDate(idx) ?? vchDate.toISOString().slice(0, 10),
+            STK_DATE: text(keptTag(idx)?.STK_DATE) || vchDate.toISOString().slice(0, 10),
             VCH_TIME: sharedVoucherTime,
             VCH_TYPE: bookPolicy.vchType,
             INOUT_TYPE: 'I',
@@ -1376,7 +1375,8 @@ async function writePurchaseTx(
     ],
   });
 
-  await writeBarTagSerialsTx(tx, input.scope, tagGrid.barDetl); // B235: NextDm TR_PURC.cs:13052-13055
+  const tagSerials = isTagBook ? barDetl.filter((r) => !keptTag(r.SR_NO - 1)) : tagGrid.barDetl;
+  await writeBarTagSerialsTx(tx, input.scope, tagSerials); // B235: TR_PURC.cs:13052, TR_PURC_HM.cs:8324
   // Lot register (LOT_DETL): the save ends with PrKr_Lot for this voucher (TR_PURC.cs:13685-13687), which copies
   // only the lines that name a lot (Ac_Stock.cs:624, `AND A.LOT_NO <> ''`). LOT_DETL is in PURCHASE_WRITE_TABLES, so
   // edit and delete reverse it.
@@ -2379,7 +2379,7 @@ export async function deletePurchaseTx(
     ...purchaseParams(scope, voucherNo),
   );
   await assertPurchaseTagsUnconsumedTx(tx, scope, voucherNo, 'deleted');
-  await deleteVoucherTagSerialsTx(tx, scope, voucherNo); // B235: NextDm TR_PURC.cs:13462
+  await deleteVoucherTagSerialsTx(tx, scope, voucherNo, deleteMainBook); // B235: NextDm TR_PURC.cs:13462
   await releasePurchaseReferencesTx(tx, scope, voucherNo);
   if (isConsignmentPurchase) {
     await applyConsignmentPurchaseAdjustmentsTx(tx, scope, voucherNo, -1);

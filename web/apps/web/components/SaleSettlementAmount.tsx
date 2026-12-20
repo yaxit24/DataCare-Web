@@ -4,7 +4,7 @@ import { LookupPicker } from './LookupPicker';
 
 /**
  * U210: a Sales settlement amount (Card, Cheque) with its account beside it, as the desktop totals grid rows 6 and 7
- * (TR_SALE.cs:18618-18650). Enter on a non-zero amount moves to the account, whose help lists the row's account groups
+ * (TR_SALE.cs:18618-18650). Enter on a non-zero amount moves to the account and opens its help, which lists the row's account groups
  * (`GET /sales/settlement-accounts?form=sale`); a pick fills the code and shows the name. The save refuses a non-zero amount
  * with no account (:15034-15042).
  */
@@ -29,6 +29,7 @@ export function SaleSettlementAmount({
   locked?: boolean;
 }) {
   const [name, setName] = useState('');
+  const [helpSignal, setHelpSignal] = useState(0);
   const wrap = useRef<HTMLDivElement>(null);
   return (
     <>
@@ -45,6 +46,8 @@ export function SaleSettlementAmount({
             e.preventDefault();
             e.stopPropagation();
             wrap.current?.querySelector('input')?.focus();
+            // U247: the account help opens right after the amount (TR_SALE.cs:18618-18650); a blank amount skips it.
+            setHelpSignal((n) => n + 1);
           }}
         />
       </div>
@@ -63,6 +66,7 @@ export function SaleSettlementAmount({
           // B228: a typed code is taken only when it is an account (TR_SALE.cs:18618-18650); Enter on any other text
           // opens the help, and the save refuses a code that is no account (:15034-15045).
           resolveTypedCode
+          openHelpSignal={helpSignal}
           style={{ width: 90 }}
         />
         {name ? <small data-testid={`sales-${kind}-account-name`}>{name}</small> : null}

@@ -45,6 +45,7 @@ import { SaleReturnPrintMenu } from '../../../../components/SaleReturnPrintMenu'
 import { SaleTaxField, useSaleTax } from '../../../../components/SaleTaxField';
 import { ActionBar } from '../../../../components/ActionBar';
 import { useRouter } from 'next/navigation';
+import { ITEMS_BOX } from '../../../../lib/itemsBox';
 
 /** TR_SALE_RTN.cs:9969 CLEAR_DATA: `mVchDate.Text = MsSysDate`, the PC's own date (B40). */
 const today = (): string => {
@@ -817,7 +818,7 @@ function LegacySaleReturnForm() {
           companyLabourCode={companyLabourCode}
         />
 
-        <div className="panel" style={{ overflow: 'auto' }}>
+        <div className="panel" style={ITEMS_BOX}>
           <h2>Returned Items</h2>
           <GridModeToggle
             full={fullGrid}

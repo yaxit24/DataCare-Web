@@ -64,7 +64,7 @@ async function issueFor(ctx, prefix = 'ARE') {
 
 export const approvalReturn = {
   feature: 'approval-return',
-  title: 'ExtraTran → Approval Rtn (TR_APR_ISU, APR RTN)',
+  title: 'ExtraTran → Approval Rtn (TR_APR_ISU, APR RTN; shared bar cases in voucher-shell)',
   defaultUser: as(USERS.admin.user),
   inputs: [
     'web/apps/web/app/(app)/txn/tour-return/page.tsx',

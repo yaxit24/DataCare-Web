@@ -89,7 +89,10 @@ const shifted = (iso, days) => {
 /** Wait until the box with this aria-label holds a value. */
 const boxHolds = (page, label, value) =>
   page.waitForFunction(
-    ([name, wanted]) => document.querySelector(`[aria-label="${name}"]`)?.value === wanted,
+    // A date box shows dd/mm/yyyy (DesktopDateInput); the cases name the ISO day.
+    ([name, wanted]) =>
+      document.querySelector(`[aria-label="${name}"]`)?.value ===
+      wanted.replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$3/$2/$1'),
     [label, value],
   );
 
@@ -402,7 +405,7 @@ export const win2KeyCases = [
         await page.getByLabel('Voucher date', { exact: true }).fill(shifted(opening, 41));
         await page.waitForTimeout(250);
         assert.equal(
-          await page.getByLabel('Clearing date', { exact: true }).inputValue(),
+          isoOfBox(await page.getByLabel('Clearing date', { exact: true }).inputValue()),
           opening,
           'a typed Clearing date keeps the operator’s date',
         );
@@ -429,7 +432,10 @@ export const win2KeyCases = [
         await page.keyboard.type('123456');
         // Enter leaves the cursor in Clearing Date, which shows the voucher date the walk typed.
         await enterTo(page, 'Clearing date', path);
-        assert.equal(await page.getByLabel('Clearing date', { exact: true }).inputValue(), opening);
+        assert.equal(
+          isoOfBox(await page.getByLabel('Clearing date', { exact: true }).inputValue()),
+          opening,
+        );
         await enterTo(page, 'Amount', path);
         await page.keyboard.type('2000');
         await enterTo(page, 'Charges', path);
@@ -534,7 +540,7 @@ export const win2KeyCases = [
         await boxHolds(page, 'Line 1 clearing date', voucherDate);
         await page.waitForTimeout(250);
         assert.equal(
-          await page.getByLabel('Line 2 clearing date', { exact: true }).inputValue(),
+          isoOfBox(await page.getByLabel('Line 2 clearing date', { exact: true }).inputValue()),
           typed,
           'the typed date of row 2 stays',
         );
@@ -572,6 +578,51 @@ export const win2KeyCases = [
       } finally {
         await page.setViewportSize({ width: 1600, height: 1000 });
       }
+    },
+  ),
+  C(
+    'win2.bank-clearing-date-typed-box',
+    'T17',
+    'read-only',
+    'U08: the Clearing Dt cell is a masked date typed as 00/00/0000 with SetDate on Enter (DC_Main.cs:1561-1683), not the native date picker; Enter in it goes on to Amount (TEXT_ENTRY_KeyDown, TR_CASH.cs:2305-2326); an impossible date is refused with the desktop text and the box stays; at 1366x768, in the one-party and the grid layouts',
+    async (ctx) => {
+      const { page } = await ctx.session();
+      await page.setViewportSize({ width: 1366, height: 768 });
+      const native = () => page.locator('main.content input[type="date"]').count();
+      await openForm(page, '/txn/receipt?mode=BANK');
+      const single = page.getByLabel('Clearing date', { exact: true });
+      await single.waitFor();
+      assert.equal(await single.getAttribute('type'), null, 'not a native date picker');
+      assert.equal(await native(), 0);
+      await single.fill('');
+      await single.pressSequentially('3102');
+      await single.press('Enter');
+      await page.getByRole('alertdialog', { name: 'Date Not Valid...' }).waitFor();
+      await page.getByRole('button', { name: 'OK', exact: true }).click();
+      await single.fill('');
+      await single.pressSequentially('0401');
+      await single.press('Enter');
+      await focusIs(page, 'Amount');
+      assert.match(await single.inputValue(), /^04\/01\/\d{4}$/);
+      const typed = await single.inputValue();
+      await page.getByRole('checkbox', { name: 'Multi-line' }).check();
+      const grid = page.getByLabel('Line 1 clearing date', { exact: true });
+      await grid.waitFor();
+      assert.equal(
+        await grid.getAttribute('type'),
+        null,
+        'the grid cell is not a native picker either',
+      );
+      assert.equal(await native(), 0);
+      await grid.fill('');
+      await grid.pressSequentially('0502');
+      await grid.press('Enter');
+      await focusIs(page, 'Line 1 amount');
+      assert.match(await grid.inputValue(), /^05\/02\/\d{4}$/);
+      return {
+        observation: `one-party box typed ${typed} then Amount; grid cell typed ${await grid.inputValue()} then Line 1 amount; 31/02 refused with "Date Not Valid..."; no native date picker`,
+        expected: 'typed dd/mm/yyyy boxes with SetDate on Enter, then Amount',
+      };
     },
   ),
 ];
