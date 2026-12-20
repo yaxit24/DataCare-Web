@@ -1876,7 +1876,6 @@ export async function writeRateCut(
   options: { vchNo?: number | string; bookGuard?: RateCutBookGuard } = {},
 ): Promise<RateCutResult> {
   const customer = (input.acCode ?? '').toString().trim();
-  // U100: TR_WH_SALE.cs:12854, the same box as Sales.
   if (!customer) throw new RateCutValidationError('Please Insert Party and try');
   const issuedInput = input.lines ?? [];
   const receivedInput = input.receivedLines ?? [];
