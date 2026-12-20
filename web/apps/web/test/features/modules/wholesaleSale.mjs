@@ -1109,6 +1109,8 @@ export const wholesaleSale = {
     'web/apps/web/components/WholesaleVoucherForm.tsx',
     'web/apps/web/lib/wholesaleVoucher.ts',
     'web/apps/api/src/modules/sales/rateCut.ts',
+    'web/apps/api/src/modules/sales/wholesaleHiddenCells.ts',
+    'web/apps/api/src/modules/sales/wholesaleEntryHelps.ts',
     'web/apps/web/test/features/modules/wholesaleSale.mjs',
     'web/apps/web/test/features/modules/wholesaleSaleParty.mjs',
     'web/apps/web/test/features/modules/wholesaleSaleHeader.mjs',
@@ -1357,6 +1359,108 @@ export const wholesaleSale = {
           database: { head, ledger },
           downstream: { legs: ledger.length },
         };
+      },
+    ),
+    C(
+      'b248.lite-column-setup-no-tag-labour',
+      'T03',
+      'mutation',
+      "B248 (final QA Q2-02): under the installer's COL_MAST 'WH_ISU' (LType, LbrRate, LbrAmt YES_NO N, TR_WH_SALE.cs:8228-8245 of the NextDm build) the grid has no labour cells and the tag's labour is blank, as MSG_EnterCell blanks the hidden cells the Enter path walks (:8423-8449): tag 5.5 g, touch 92, labour 100/g, ItRate 6000 → ItAmt = NetAmt = 30,360, SL_LBR_AMT 0, no legs 15/16, Os 25,360 after cash 5,000",
+      async (ctx) => {
+        // The fixture company starts with no column setup (catalogue.mjs); this case writes the installer's WH_ISU
+        // labour rows (fixtures/desktop-template/COL_MAST.json, company 01) and removes them afterwards.
+        const setup = [
+          ['Lbr%', 'N'],
+          ['LType', 'N'],
+          ['LbrRate', 'N'],
+          ['LbrAmt', 'N'],
+          ['Touch', 'Y'],
+        ];
+        for (const [name, yes] of setup)
+          await ctx.owner.$executeRawUnsafe(
+            `INSERT INTO "COL_MAST"(tenant_id,"CO_CODE","BOOK_NAME","COL_NAME","COL_RPT","COL_NEW_NAME","YES_NO")
+             VALUES ($1::text,'01','WH_ISU',$2::text,'N',$2::text,$3::text)`,
+            ctx.tenantId,
+            name,
+            yes,
+          );
+        try {
+          const t = await seedTag(ctx, { net: 5.5, touch: 92, lbrRate: 100 });
+          const { page } = await open(ctx);
+          await page.setViewportSize({ width: 1366, height: 768 });
+          // The entry helps answer before the grid is used (the cells leave once it arrives).
+          const issue = page.getByRole('table', { name: 'Issue lines' });
+          for (
+            let i = 0;
+            i < 50 && (await issue.getByRole('columnheader', { name: 'LbrAmt' }).count());
+            i++
+          )
+            await page.waitForTimeout(100);
+          const headers = (await issue.getByRole('columnheader').allTextContents()).map((h) =>
+            h.trim(),
+          );
+          for (const hidden of ['LType', 'LbrRate', 'LbrAmt'])
+            assert(
+              !headers.includes(hidden),
+              `${hidden} is not in the issue grid: ${headers.join(' | ')}`,
+            );
+          for (const shown of ['ItRate', 'ItAmt', 'OthAmt', 'NetAmt'])
+            assert(headers.includes(shown), `${shown} is in the issue grid`);
+          const response = await sell(page, {
+            tag: t.tag,
+            cash: 5000,
+            before: async () => {
+              await page.getByLabel('Touch Issue line 1', { exact: true }).fill('92');
+              await page.getByLabel('ItRate Issue line 1', { exact: true }).fill('6000');
+              assert.equal(
+                await page.getByLabel('LbrAmt Issue line 1', { exact: true }).count(),
+                0,
+              );
+              assert.equal(
+                await page.getByLabel('LbrRate Issue line 1', { exact: true }).count(),
+                0,
+              );
+              await value(page, 'ItAmt Issue line 1', '30360.00');
+              await value(page, 'NetAmt Issue line 1', '30360.00');
+              await text(page, 'wholesale-sale-issue-total-labour', '0.00');
+              await text(page, 'wholesale-sale-received-net', '30360.00');
+              await text(page, 'wholesale-sale-received-os', '25360.00');
+              await ctx.shot(page, 'b248-no-labour-cells');
+            },
+          });
+          assert.equal(response.status(), 201, await response.text());
+          const vchNo = await voucherOf(response);
+          const head = await header(ctx, vchNo);
+          assert.equal(head.lbr, 0, 'SL_LBR_AMT');
+          assert.equal(head.net, 30360, 'SL_NET_AMT');
+          assert.equal(head.cash, 5000);
+          assert.equal(head.os, 25360);
+          const [line] = await ctx.rows(
+            `SELECT coalesce("LBR_TYPE",'') AS ltype,"LBR_RATE"::float8 AS lrate,"LBR_AMT"::float8 AS lamt,
+                    "ITM_AMT"::float8 AS amt,"NET_AMT"::float8 AS net
+               FROM "RATE_CUT_ISU" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+            vchNo,
+          );
+          assert.deepEqual(line, { ltype: '', lrate: 0, lamt: 0, amt: 30360, net: 30360 });
+          const ledger = await legs(ctx, vchNo);
+          assert.deepEqual(
+            ledger.filter(([leg]) => leg === '15' || leg === '16'),
+            [],
+            'no labour legs',
+          );
+          const moved = await partyBalance(ctx, PARTIES.local.code);
+          return {
+            observation: `voucher ${vchNo}: no LType/LbrRate/LbrAmt cells; ItAmt 30360, labour ${head.lbr}, net ${head.net}, Os ${head.os}`,
+            expected: { labour: 0, net: 30360, os: 25360, line: { ltype: '', lrate: 0, lamt: 0 } },
+            database: { head, line, ledger },
+            downstream: { partyBalance: moved, tagBalance: await tagBalance(ctx, t.tag) },
+          };
+        } finally {
+          await ctx.owner.$executeRawUnsafe(
+            `DELETE FROM "COL_MAST" WHERE tenant_id=$1::text AND "CO_CODE"='01' AND "BOOK_NAME"='WH_ISU'`,
+            ctx.tenantId,
+          );
+        }
       },
     ),
     C(

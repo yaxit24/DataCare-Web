@@ -24,6 +24,8 @@ import {
   weight,
   wholesaleSettings,
   withRollup,
+  withoutHiddenLabourCells,
+  ISSUE_LABOUR_CELLS,
   type GridPreview,
   type LineField,
   type SavedVoucher,
@@ -269,6 +271,10 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
   const [status, setStatus] = useState('');
   /** The issue line whose item-detail panel is open (0-based), or null. */
   const [detailLine, setDetailLine] = useState<number | null>(null);
+  // B248: the issue columns the company's COL_MAST 'WH_ISU' hides (entry-helps; TR_WH_SALE.cs:8228-8245).
+  const [issueHidden, setIssueHidden] = useState<ReadonlySet<string>>(() => new Set());
+  const issueHiddenRef = useRef(issueHidden);
+  issueHiddenRef.current = issueHidden;
   // The latest rows, for the tag resolver that runs after an await.
   const latest = useRef(voucher);
   useEffect(() => {
@@ -315,10 +321,15 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
   useEffect(() => {
     if (!fresh) return;
     let cancelled = false;
-    void get<{ employee: { empCode: string } | null }>(`${cfg.endpoint}/entry-helps`)
+    void get<{ employee: { empCode: string } | null; issueHiddenColumns?: string[] }>(
+      `${cfg.endpoint}/entry-helps`,
+    )
       .then((answer) => {
+        if (cancelled) return;
+        if (Array.isArray(answer?.issueHiddenColumns))
+          setIssueHidden(new Set(answer.issueHiddenColumns.map((name) => name.toUpperCase())));
         // A default, never an override: the operator may have typed a code while the answer was on its way.
-        if (cancelled || !answer?.employee) return;
+        if (!answer?.employee) return;
         setVoucher((v) =>
           v.header.empCode.trim()
             ? v
@@ -378,8 +389,14 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
     });
     return true;
   };
+  // B248: a hidden labour cell is blank on the walked desktop row, so a tag's labour does not stay (:8423-8449).
+  const tagLine = (row: LookupRow, line: VoucherLine) =>
+    withoutHiddenLabourCells(
+      lineFromTag(row, line, latest.current.header.westPct),
+      issueHiddenRef.current,
+    );
   const pickTag = (index: number, row: LookupRow) =>
-    updateLine('issue', index, (line) => lineFromTag(row, line, latest.current.header.westPct));
+    updateLine('issue', index, (line) => tagLine(row, line));
   const pickItem = (side: Side, index: number, row: LookupRow) =>
     updateLine(side, index, (line) => lineWithItem(line, row));
 
@@ -403,9 +420,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
       );
       if (exact.length !== 1) return;
       updateLine('issue', index, (current) =>
-        current.explicit || current.tagNo.trim() !== typed
-          ? current
-          : lineFromTag(exact[0]!, current, latest.current.header.westPct),
+        current.explicit || current.tagNo.trim() !== typed ? current : tagLine(exact[0]!, current),
       );
     } catch {
       // The save resolves the tag server-side and reports a tag that is not in stock.
@@ -771,10 +786,19 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
     );
   };
 
+  // B248: an issue labour cell the company hides is not in the grid (TR_WH_SALE.cs:8237-8240, width 0).
+  const hiddenIssueCell = (column: Column) =>
+    (column.kind === 'lbrType' && issueHidden.has(ISSUE_LABOUR_CELLS.lbrType)) ||
+    (column.kind === 'input' &&
+      column.field === 'lbrRate' &&
+      issueHidden.has(ISSUE_LABOUR_CELLS.lbrRate)) ||
+    (column.kind === 'labour' && issueHidden.has(ISSUE_LABOUR_CELLS.lbrAmt));
+
   function grid(side: Side, lines: VoucherLine[], view: GridPreview, full: boolean) {
     const columns = [
       ...(side === 'issue' ? ISSUE_BASE : RECEIVE_BASE).filter(
-        (column) => column.kind !== 'detail' || residual,
+        (column) =>
+          (column.kind !== 'detail' || residual) && (side !== 'issue' || !hiddenIssueCell(column)),
       ),
       ...(full ? (side === 'issue' ? ISSUE_EXTENDED : RECEIVE_EXTENDED) : []),
       { kind: 'remove' } as Column,

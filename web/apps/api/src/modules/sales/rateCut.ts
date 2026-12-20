@@ -14,6 +14,7 @@ import { settleMoneyMetal, type SettlementResult } from './settlement.js';
 import { wholesaleChecksBeforeWrite, wholesaleChecksOnBand } from './wholesaleSaveChecks.js';
 import { releaseRateCutTagsTx } from './rateCutTags.js';
 import { withDesktopDefaults } from './wholesaleLineDefaults.js';
+import { readWhIsuHiddenColumnsTx, withoutHiddenLabour } from './wholesaleHiddenCells.js';
 import {
   consumeWholesaleLinksTx,
   consumeWholesaleQuotationTx,
@@ -2064,12 +2065,22 @@ export async function writeRateCut(
     const detailPlan = residual
       ? await planWholesaleDetails(tx, tenantId, key.CO_CODE, issuedInput)
       : null;
+    // B248: the TR_WH_SALE form (Wh Sales, Rate Cut, Wh Quotation) blanks the labour cells its COL_MAST hides.
+    const hiddenIssueColumns =
+      options.bookGuard === 'wholesale-sale' ||
+      options.bookGuard === 'rate-cut' ||
+      options.bookGuard === 'wholesale-quotation'
+        ? await readWhIsuHiddenColumnsTx(tx, tenantId, key.CO_CODE)
+        : new Set<string>();
     const effective: EffectiveLine[] = issuedInput.map((rawLine, index) => {
       const line = detailPlan ? detailPlan.patch(rawLine, index) : rawLine;
       const tag = tags[index];
       const itCode = String(tag?.IT_CODE ?? line.itCode ?? '').trim();
       return {
-        line: withLabourBasis(withDesktopDefaults(line, 'issue', tag?.stock, items.get(itCode))),
+        line: withoutHiddenLabour(
+          withLabourBasis(withDesktopDefaults(line, 'issue', tag?.stock, items.get(itCode))),
+          hiddenIssueColumns,
+        ),
         ...(tag ? { tag } : {}),
       };
     });

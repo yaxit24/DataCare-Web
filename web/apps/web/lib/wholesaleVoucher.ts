@@ -549,6 +549,40 @@ export function adjustAllWestage(
 }
 
 /**
+ * B248: the issue grid's labour cells the company hides (COL_MAST 'WH_ISU' `YES_NO = 'N'`, TR_WH_SALE.cs:8228-8245 of
+ * the NextDm Lite build; the template company hides LType, LbrRate and LbrAmt). Each hidden cell is left out of the
+ * grid, and a tag's labour does not stay on the line: Enter walks ItAmt → OthAmt through the zero-width cells and
+ * `MSG_EnterCell` blanks each one (:8423-8449), so the row's labour is 0 (apps/api wholesaleHiddenCells.ts).
+ */
+export const ISSUE_LABOUR_CELLS = {
+  lbrType: 'LTYPE',
+  lbrRate: 'LBRRATE',
+  lbrAmt: 'LBRAMT',
+} as const;
+
+export function withoutHiddenLabourCells(
+  line: VoucherLine,
+  hidden: ReadonlySet<string>,
+): VoucherLine {
+  const out = { ...line };
+  let changed = false;
+  if (hidden.has(ISSUE_LABOUR_CELLS.lbrType)) {
+    out.lbrType = '';
+    out.lbrTypeFromCompany = false;
+    changed = true;
+  }
+  if (hidden.has(ISSUE_LABOUR_CELLS.lbrRate)) {
+    out.lbrRate = '';
+    changed = true;
+  }
+  if (hidden.has(ISSUE_LABOUR_CELLS.lbrAmt)) {
+    out.lbrAmt = '';
+    changed = true;
+  }
+  return changed ? out : line;
+}
+
+/**
  * A tag chosen from `/lookup/available-tags` fills the row as TR_WH_SALE does (:10641-10736): weights, ghat %,
  * touch, wastage and the stored fine; counter, design, size, hallmark, karigar and product; labour basis, rate
  * and amount; other charges; item rate, rate type, MRP and cost (`KR_COST` → TagCost, col 58). The tag's labour
