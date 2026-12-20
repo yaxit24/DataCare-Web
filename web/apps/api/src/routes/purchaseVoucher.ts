@@ -6,6 +6,7 @@ import { requiredVersion } from '../modules/vouchers/version.js';
 import { purchaseEntryHelps } from '../modules/purchase/purchaseBookRules.js';
 import { resolveSettingsBehaviorTx } from '../modules/shared/settingsBehavior.js';
 import { withTxBudget } from '../modules/shared/txBudget.js';
+import { previewPurchaseTagNoTx } from '../modules/purchase/purchaseTagGrid.js';
 
 /**
  * A saved purchase, and a saved consignment purchase (TR_PURC): read, update and delete. The read returns the voucher's
@@ -115,6 +116,30 @@ export function registerPurchaseVoucherRoutes(
         resolveSettingsBehaviorTx(tx, scope),
       );
       return { ...helps, duplicatePrint: settings.duplicatePrint };
+    });
+  });
+  // G200: the TagNo NewTagNo fills when Enter leaves a tag-grid row's ItCode (TR_PURC.cs:9302, :11177-11302); `taken` is
+  // the grid's other rows as JSON [{itCode,tagNo,tagSrno}], whose serials push the number past them (:11280-11295).
+  app.get('/purchases/next-tag-no', auth as any, async (req, reply) => {
+    if (!guard(req, reply, 'view')) return;
+    const q = req.query as { itCode?: string; taken?: string };
+    return run(reply, 200, async () => {
+      let taken: unknown = [];
+      try {
+        taken = JSON.parse(q.taken || '[]');
+      } catch {
+        taken = [];
+      }
+      const scope = scopeOf(req);
+      return withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) =>
+        previewPurchaseTagNoTx(
+          tx,
+          scope,
+          String(q.itCode ?? '').trim(),
+          Array.isArray(taken) ? taken.slice(0, 500) : [],
+          (await resolveSettingsBehaviorTx(tx, scope)).vbImport,
+        ),
+      );
     });
   });
   app.get('/purchases/:vchNo', auth as any, read);
