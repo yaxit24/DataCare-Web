@@ -594,6 +594,18 @@ export async function wholesaleApprovalImport(
       ITM_GHT_WT: num(row.ITM_GHT_WT),
       // Col 47 KrNwt (:16864), saved as KR_NET_WT (:13128).
       KR_NET_WT: num(row.KR_NET_WT),
+      /**
+       * B146: col 11 BagWt (:16757, "0.000"), col 33 Lbr% (:16836, "0.00"), col 50 KrTouch (:16868, "0.00"), col 51
+       * KrWst% (:16872, "0.00") and col 52 KrFine (:16876, "0.000"), saved from those cells (:13095, :13111,
+       * :13129-13131). Hidden or shown, all five keep the approval's figures: the "Yes to all" import ends on
+       * tAcCode.Focus() (main :17061, NextDm :16997) without walking the rows, so MSG_EnterCell (:8423-8449), which blanks a
+       * zero-width cell the cursor lands on, never runs on them.
+       */
+      BAG_WT: round(num(row.BAG_WT), 3),
+      LBR_PRC: round(num(row.LBR_PRC), 2),
+      KR_TOUCH: round(num(row.KR_TOUCH), 2),
+      KR_WEST_PRC: round(num(row.KR_WEST_PRC), 2),
+      KR_FINE: round(num(row.KR_FINE), 3),
       ITM_TOUCH: num(row.ITM_TOUCH),
       ITM_WEST_PRC: num(row.ITM_WEST_PRC),
       ITM_FINE: num(row.ITM_FINE),

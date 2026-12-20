@@ -154,7 +154,8 @@ function copiedDetail(v: Row): ComputedDetail {
  * (desktop-adaptations.md, "Wh Sales line serial after an import"). Two lines naming one number are refused.
  */
 export function lineOldSrNos(lines: any[], editing: boolean, carried = true): number[] {
-  // Col 62 travels with a line on the TR_WH_SALE item-detail workflows only; elsewhere it is the row number.
+  // Col 62 travels with a line on the TR_WH_SALE form (Wh Sales, Wh Quotation, Rate Cut: MDI_FORM.cs:8113-8116, :8242,
+  // B146); elsewhere (Tour Sales, the bullion sale) it is the row number.
   if (!carried) return lines.map((_, i) => i + 1);
   const given = lines.map((line) => {
     const value = Number(line?.oldSrNo);
@@ -190,6 +191,17 @@ export interface CopiedLineFields {
   detailsCopied?: boolean;
   /** Grid col 62, stored as OLD_SRNO: kept from the line's source or the reopen (`lineOldSrNos`). */
   oldSrNo?: number;
+  /**
+   * B146: cols 11 BagWt, 33 Lbr%, 50 KrTouch, 51 KrWst% and 52 KrFine as the Approval import (TR_WH_SALE.cs:16757,
+   * :16836, :16868-16876) or the reopen (:12467, :12515-12520) filled them; saved as BAG_WT, LBR_PRC, KR_TOUCH,
+   * KR_WEST_PRC and KR_FINE (:13095, :13111, :13129-13131). No grid arithmetic sets them. Omitted, the columns keep the
+   * web's earlier values (BAG_WT and LBR_PRC 0, KR_FINE the KrNwt rule `krNet`).
+   */
+  bagWt?: number;
+  lbrPrc?: number;
+  krTouch?: number;
+  krWestPct?: number;
+  krFine?: number;
 }
 
 /**
