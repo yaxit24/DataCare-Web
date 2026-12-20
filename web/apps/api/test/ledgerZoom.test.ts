@@ -45,11 +45,25 @@ describe('Ledger Report zoom table', () => {
     expect(Object.keys(LEDGER_ZOOM_TARGETS).sort()).toEqual([
       'BANK PAY',
       'BANK REC',
+      'CARD ADJUST',
       'CASH PAY',
       'CASH REC',
       'CONTRA',
+      'DHIRAN ISSUE',
+      'DHIRAN RECEIPT',
       'FINE JV',
+      'INTREST RECIVED',
+      'JDTR ISU',
+      'JDTR REC',
+      'KARIGAR ISSUE',
+      'KARIGAR RECEIPT',
+      'LOAN ISSUE',
+      'LOAN REC',
+      'OLD ITEM SALES',
       'ORDER CANCEL',
+      'OTH COMM',
+      'OTH EXP',
+      'OTH INC',
       'PAYMENT',
       'PURC RETURN',
       'PURCHASE',
@@ -60,6 +74,8 @@ describe('Ledger Report zoom table', () => {
       'SALES RETURNE',
       'TAG PURCHASE',
       'TAG TRFR',
+      'TOUR SALES',
+      'WH RTN',
       'WH SALES',
     ]);
   });
@@ -118,10 +134,49 @@ describe('Ledger Report zoom table', () => {
       expect(LEDGER_ZOOM_TARGETS[mainBook]).toBeUndefined();
   });
 
+  it('opens the Karigar, Old Item Sales, Dhiran, Loan, Other Exp/Inc/Comm, Wh Rtn, Tour Sales and Card Adjust vouchers (WP-Z1, G110)', () => {
+    const at = (mainBook: string) => {
+      const t = LEDGER_ZOOM_TARGETS[mainBook];
+      return t ? [t.path, t.form] : undefined;
+    };
+    // RP_LEDR.cs:10795 KARIGAR ISSUE, :10802 KARIGAR RECEIPT, :10903 OLD ITEM SALES, :10987 JDTR ISU / JDTR REC.
+    expect(at('KARIGAR ISSUE')).toEqual(['/txn/karigar-issue', 'Manufacturing/Karigar Issue']);
+    expect(at('KARIGAR RECEIPT')).toEqual([
+      '/txn/karigar-receive',
+      'Manufacturing/Karigar Receive',
+    ]);
+    expect(at('OLD ITEM SALES')).toEqual(['/txn/old-item-sales', 'ExtraTran/Old Item Sales']);
+    expect(at('JDTR ISU')).toEqual(['/txn/jobwork-issue', 'Manufacturing/Job-work Issue']);
+    expect(at('JDTR REC')).toEqual(['/txn/jobwork-receive', 'Manufacturing/Job-work Receive']);
+    // :10837 DHIRAN ISSUE, :10844 DHIRAN RECEIVED, :10851 INTREST RECIVED, :10882 LOAN REC (TR_DHRN_ISU), :10896 LOAN ISSUE.
+    expect(at('DHIRAN ISSUE')).toEqual(['/txn/dhrn-issue', 'Loans (Dhrn)/Pledge Issue']);
+    expect(at('DHIRAN RECEIPT')).toEqual(['/txn/dhrn-receipt', 'Loans (Dhrn)/Pledge Receipt']);
+    expect(at('INTREST RECIVED')).toEqual(['/txn/dhrn-interest', 'Loans (Dhrn)/Interest Receipt']);
+    expect(at('LOAN REC')).toEqual(['/txn/loan-received', 'Loans (Dhrn)/Loan Received']);
+    expect(at('LOAN ISSUE')).toEqual(['/txn/loan-issue', 'Loans (Dhrn)/Loan Issue']);
+    // :10910 OTH EXP, :10917 OTH INC, :10994 OTH COMM, :11084 WH RTN, :11008 TOUR SALES, :10966 CARD ADJUST.
+    expect(at('OTH EXP')).toEqual(['/txn/other-purchase', 'Purchase/Other Purchase']);
+    expect(at('OTH INC')).toEqual(['/txn/other-income', 'Purchase/Other Income']);
+    expect(at('OTH COMM')).toEqual([
+      '/txn/other-commission',
+      'Purchase/Other Commission / Expense Voucher',
+    ]);
+    expect(at('WH RTN')).toEqual(['/txn/wholesale-sale-return', 'Sales/Wholesale Sale Return']);
+    expect(at('TOUR SALES')).toEqual(['/txn/tour-sales', 'Sales/Wholesale Sale']);
+    expect(at('CARD ADJUST')).toEqual(['/txn/card-receipt', 'Cash / Bank/Card / UPI Receipt']);
+  });
+
   it('families whose screens cannot open a voucher yet have no target', () => {
-    // The desktop opens these (RP_LEDR.cs:10795 KARIGAR ISSUE, :11084 WH RTN, :11008 TOUR SALES,
-    // :10837 DHIRAN ISSUE); their web screens do not read the zoom address yet (plan item G110).
-    for (const mainBook of ['KARIGAR ISSUE', 'WH RTN', 'TOUR SALES', 'DHIRAN ISSUE'])
+    // The desktop opens these (RP_LEDR.cs:10823 MEMB ENTRY, :10924 BILL REC, :11001 TAG SPLIT, :10858 LABOUR WORK,
+    // :11091 FINE SALE); their web screens do not open a voucher by book and number yet (plan item G110).
+    for (const mainBook of [
+      'MEMB ENTRY',
+      'DHIRAN RECEIVED',
+      'BILL REC',
+      'TAG SPLIT',
+      'LABOUR WORK',
+      'FINE SALE',
+    ])
       expect(LEDGER_ZOOM_TARGETS[mainBook]).toBeUndefined();
   });
 });

@@ -7,6 +7,7 @@ import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../component
 import { useGridKeyboard } from '../../../../components/GridKeyboard';
 import { ApiError, del, get, post, put } from '../../../../lib/api';
 import { todayLocal } from '../../../../lib/localDate';
+import { useVoucherZoom } from '../../../../lib/voucherZoom';
 
 type CommissionLine = {
   itemCode: string;
@@ -135,13 +136,21 @@ export default function OtherCommissionPage() {
     setError('');
   }
 
-  async function load() {
-    if (!coBook || !voucherNo.trim()) return;
+  // The Ledger Report's zoom opens this voucher from `?vchNo=&coBook=` (RP_LEDR.cs:10994-11000).
+  useVoucherZoom({
+    ready: !!coBook,
+    book: coBook,
+    setBook: setCoBook,
+    load: (vchNo) => load(vchNo),
+  });
+
+  async function load(vchNo = voucherNo) {
+    if (!coBook || !vchNo.trim()) return;
     setBusy(true);
     setError('');
     try {
       const view = await get<CommissionView>(
-        `/other-commission/${encodeURIComponent(voucherNo.trim())}?coBook=${encodeURIComponent(coBook)}`,
+        `/other-commission/${encodeURIComponent(vchNo.trim())}?coBook=${encodeURIComponent(coBook)}`,
       );
       setVoucherNo(view.voucherNo);
       setLoadedVoucherNo(view.voucherNo);
@@ -287,7 +296,11 @@ export default function OtherCommissionPage() {
           </label>
         </div>
         <div className="toolbar">
-          <button type="button" onClick={load} disabled={busy || !coBook || !voucherNo.trim()}>
+          <button
+            type="button"
+            onClick={() => load()}
+            disabled={busy || !coBook || !voucherNo.trim()}
+          >
             Load
           </button>
           <button type="button" onClick={save} disabled={busy || !coBook}>
