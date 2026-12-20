@@ -656,6 +656,34 @@ export const tagOpening = {
       },
     ),
     C(
+      'refusal.duplicate-entry',
+      'T06',
+      'refusal',
+      'TR_TAG_OPBL.cs:8196 (NextDm; :8305 in the main source): the same manufacturing line (Mfg No and Mfg Srno) on two rows answers "Duplicate Entry" and nothing is saved',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        const [{ n: before }] = await ctx.rows(
+          `SELECT count(*)::int n FROM "BAR_DATA" WHERE tenant_id=$1`,
+        );
+        await openScreen(page);
+        const extra = { 'Mfg No': '00007', 'Mfg Srno': '3' };
+        await fillTag(page, 1, { tag: 'TODE1', gross: '1', net: '1', touch: '91.6', extra });
+        await fillTag(page, 2, { tag: 'TODE2', gross: '2', net: '2', touch: '91.6', extra });
+        const response = await save(page);
+        assert.equal(response.status(), 400);
+        await page.getByText('Duplicate Entry', { exact: true }).waitFor();
+        const [{ n: after }] = await ctx.rows(
+          `SELECT count(*)::int n FROM "BAR_DATA" WHERE tenant_id=$1`,
+        );
+        assert.equal(after, before);
+        return {
+          observation: 'refused with the desktop message',
+          expected: 'Duplicate Entry',
+          database: { before, after },
+        };
+      },
+    ),
+    C(
       'refusal.duplicate-tag',
       'T06',
       'refusal',

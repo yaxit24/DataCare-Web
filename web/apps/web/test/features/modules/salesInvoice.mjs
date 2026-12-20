@@ -1542,6 +1542,32 @@ export const salesInvoice = {
     ),
 
     C(
+      'refusal.blank-item-code',
+      'T06',
+      'refusal',
+      'TR_SALE.cs:14848-14852 (NextDm): a grid row with a weight and no item code is refused with "Please Select Item Code In Row N and Try......" and nothing is written (U100)',
+      async (ctx) => {
+        const ITEM_ROW = 'Please Select Item Code In Row 1 and Try......';
+        const { page } = await ctx.session();
+        const before = await counts(ctx);
+        await openSales(page);
+        await pickParty(page, PARTIES.local.code);
+        await cell(page, 0, 3).fill('10');
+        const response = await save(page);
+        assert.equal(response.status(), 400);
+        assert.equal((await response.json()).message, ITEM_ROW);
+        await page.locator('.msg.err').waitFor();
+        assert.equal((await page.locator('.msg.err').textContent()).trim(), ITEM_ROW);
+        assert.deepEqual(await counts(ctx), before);
+        return {
+          observation: `refused 400: ${ITEM_ROW}`,
+          expected: `refused 400: ${ITEM_ROW}`,
+          database: { before, after: before },
+        };
+      },
+    ),
+
+    C(
       'lookup.lower-case-code',
       'T04',
       'read-only',

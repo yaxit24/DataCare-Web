@@ -533,9 +533,8 @@ async function writeTagOpeningTx(
   const missingItems = input.lines
     .map((line) => text(line.itCode))
     .filter((code) => !types.has(code));
-  if (missingItems.length) {
+  if (missingItems.length)
     throw new StockVoucherValidationError(`tag opening item not found: ${missingItems[0]}`);
-  }
   const missingStone = tagStoneItemCodes(input.lines).find((code) => !types.has(code));
   if (missingStone)
     throw new StockVoucherValidationError(`tag opening stone item not found: ${missingStone}`);

@@ -1375,6 +1375,13 @@ entry on a T book while the bill has a tax. The deliberate differences:
   save without one. The server cannot rely on the box, so a bill that has a value and no party is refused with "Please
   Insert Party and try", the text Sales and Purchase use for it (`TR_SALE.cs:15076-15081`), after the item-value check.
 
+- **Refusals the desktop raises at the cell (U100, WP-M1).** Tag Opening says "Duplicate Entry" when a picked manufacturing
+  line (Mfg No and Mfg Srno) is already on another row and clears the row (`TR_TAG_OPBL.cs:8196` NextDm, :8305 main); the web
+  has no per-cell pick, so the save refuses the same pair on two rows with the same text. Sales says "Please Select Item
+  Code In Row N and Try......" for a row with a weight, rate or MRP and no item code (`TR_SALE.cs:14848-14852` NextDm);
+  the server numbers the rows it receives, so N is the position among the rows the page sends (it sends every non-empty
+  row, so a spare empty row above would shift it). The check runs before the party check, as the desktop's does.
+
 ## Sales Return exchange, tags and postings (WP-T2G)
 
 - **Items given and the Payment / Received grid (G202).** The web form has the desktop's top grid ("Items Given":

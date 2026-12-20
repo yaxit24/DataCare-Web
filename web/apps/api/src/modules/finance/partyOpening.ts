@@ -580,9 +580,6 @@ export async function savePartyOpening(
   prisma: any,
   input: SavePartyOpeningInput,
 ): Promise<PartyOpening> {
-  // TR_AC_OPBL.cs:2644: a data type C (All) session cannot save an opening.
-  if (input.scope.dataType === 'C')
-    throw new PartyOpeningValidationError(DESKTOP_MESSAGES.OPENING_DATA_TYPE_C);
   const acCode = String(input.acCode ?? '').trim();
   if (!acCode) throw new PartyOpeningValidationError(DESKTOP_MESSAGES.OPENING_PARTY_REQUIRED);
   const bills = Array.isArray(input.bills) ? openingBills(input.bills) : undefined;
