@@ -421,3 +421,185 @@ button.danger {
 .voucher-chrome .voucher-header > * {
   flex: 0 0 auto;
 }
+
+/* U02: the desktop voucher form layout at 1366x768 (TR_SALE.cs / TR_PURC.cs InitializeComponent: 21-25 px rows,
+   captions left of their boxes, the grid under the header, the totals list beside the footer panels). A screen opts in
+   with `desk-form` on its wrapper; the DOM order (and so every Enter path) is unchanged, only the boxes are smaller and
+   `desk-split` places the footer panels the way the desktop does. */
+.desk-form .desk-strip {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.desk-form .desk-strip > div {
+  margin: 0 !important;
+  padding: 2px 10px !important;
+}
+.desk-form .form-key-hints {
+  margin-bottom: 4px;
+}
+.desk-form .panel {
+  padding: 4px 8px;
+  margin-bottom: 4px;
+}
+.desk-form .panel h2 {
+  font-size: 13px;
+  margin: 0 0 2px;
+}
+.desk-form .row {
+  gap: 3px 9px;
+  align-items: center;
+}
+.desk-form .row > .field {
+  flex: 0 0 auto;
+  min-width: 0;
+}
+.desk-form .field {
+  flex-direction: row;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 0;
+}
+.desk-form .field label {
+  font-size: 12px;
+  color: var(--ink);
+  text-transform: none;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.desk-form input,
+.desk-form select {
+  padding: 2px 5px;
+  font-size: 12.5px;
+}
+.desk-form .field input:not([type='checkbox']):not([type='radio']) {
+  width: 92px;
+}
+.desk-form button.ghost,
+.desk-form button.danger {
+  padding: 2px 8px;
+}
+.desk-form details > summary {
+  font-size: 12.5px;
+}
+.desk-form .toolbar {
+  margin-bottom: 2px;
+}
+.desk-form .voucher-chrome .voucher-header .field {
+  flex-direction: row;
+}
+/* The footer: the desktop's left panels (settlement, old metal, notes) beside its totals list (pnlTotal). */
+.desk-form .desk-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 330px;
+  gap: 0 6px;
+  align-items: start;
+}
+.desk-form .desk-split > .desk-left {
+  min-width: 0;
+}
+.desk-form form.desk-order {
+  display: flex;
+  flex-direction: column;
+}
+.desk-form form.desk-order > * {
+  order: 2;
+}
+.desk-form form.desk-order > .desk-top {
+  order: 0;
+}
+.desk-form form.desk-order > .desk-grid {
+  order: 1;
+}
+.desk-form .tiles.desk-totals {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 8px;
+}
+.desk-form .tiles.desk-totals .tile {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 0 6px;
+  border-radius: 0;
+  border-width: 0 0 1px;
+  line-height: 18px;
+}
+.desk-form .tiles.desk-totals .tile .big {
+  font-size: 12.5px;
+}
+.desk-form .desk-items {
+  overflow: auto;
+  /* TR_SALE.cs:5059 MSG 1162x108: a fixed box, so added rows scroll inside it and never move the footer. */
+  height: max(110px, calc(100vh - 658px));
+  max-height: max(110px, calc(100vh - 658px));
+}
+/* The saved-voucher list opens from the action bar over the form, as the desktop's F1 list window opens over it. */
+.desk-form .panel.voucher-list {
+  position: fixed;
+  right: 22px;
+  bottom: 5px;
+  z-index: 21;
+  margin: 0;
+  padding: 2px 6px;
+  max-width: min(720px, calc(100vw - 280px));
+  max-height: 60vh;
+  overflow: auto;
+  box-shadow: 0 -4px 14px rgba(20, 40, 70, 0.12);
+}
+.desk-form form.desk-order > .voucher-chrome {
+  order: 0;
+}
+/* The title sits on the header band's line (the desktop's caption band is the form's title bar). */
+.desk-form .voucher-chrome {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 4px;
+}
+.desk-form .voucher-chrome .voucher-title {
+  margin: 0;
+}
+/* A panel of small grids and buttons (the desktop's footer grids) flows in lines instead of one item per line. */
+.desk-form .panel.desk-flow,
+.desk-form .panel.desk-grid {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 12px;
+}
+.desk-form .panel.desk-grid > * {
+  flex: 0 0 100%;
+  margin-top: 0 !important;
+}
+.desk-form .panel.desk-grid > details:not([open]),
+.desk-form .panel.desk-grid > .toolbar:last-child {
+  flex: 0 0 auto;
+  margin: 0;
+}
+.desk-form .panel.desk-flow > h2 {
+  margin: 0;
+}
+.desk-form .panel.desk-flow caption {
+  caption-side: left;
+  font-size: 12px;
+  padding-right: 4px;
+}
+/* Grid rows as the desktop's 20 px DataGridView rows. */
+.desk-form table.grid th,
+.desk-form table.grid td {
+  padding: 1px 4px;
+}
+.desk-form table.grid input,
+.desk-form table.grid select {
+  padding: 1px 4px;
+}
+.desk-form .panel.desk-flow caption {
+  white-space: nowrap;
+}
+.desk-form .panel.desk-flow {
+  gap: 2px 8px;
+}
+.desk-form .panel.desk-flow .field input:not([type='checkbox']) {
+  width: 70px;
+}

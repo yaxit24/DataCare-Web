@@ -522,6 +522,33 @@ async function chromeFacts(page) {
     };
   });
 }
+/**
+ * U02 (WP-L1): screens whose bar, date box and focus are checked elsewhere (the sales-invoice and purchase-invoice
+ * modules), so only their fit is asserted here: the desktop form layout (`desk-form` in globals.css) at 1366x768.
+ */
+const FIT_ONLY_SCREENS = [
+  [
+    'sales',
+    '/txn/sales',
+    'TR_SALE.cs:4814-5277 InitializeComponent (MSG 1162x108 grid, MSG2_TOTAL 441x323)',
+  ],
+];
+const fitCase = (slug, route, source) =>
+  C(
+    `chrome.fits-1366x768.${slug}`,
+    'T17',
+    'read-only',
+    `U02. ${source}: at 1366x768 the work area of an empty form does not scroll vertically`,
+    async (ctx) => {
+      const page = await open(ctx, route);
+      const facts = await chromeFacts(page);
+      const observation = `vertical scroll ${facts.vScroll <= 2 ? 'none' : facts.vScroll + 'px'}`;
+      const expected = 'vertical scroll none';
+      assert.equal(observation, expected);
+      return { observation, expected };
+    },
+  );
+const fitOnlyCases = FIT_ONLY_SCREENS.map(([slug, route, source]) => fitCase(slug, route, source));
 const chromeCases = CHROME_SCREENS.flatMap(([slug, route, fits, focus, source]) => [
   C(
     `chrome.one-bar-typed-date.${slug}`,
@@ -539,24 +566,7 @@ const chromeCases = CHROME_SCREENS.flatMap(([slug, route, fits, focus, source]) 
       return { observation, expected };
     },
   ),
-  ...(fits
-    ? [
-        C(
-          `chrome.fits-1366x768.${slug}`,
-          'T17',
-          'read-only',
-          `U02. ${source}: at 1366x768 the work area of an empty form does not scroll vertically`,
-          async (ctx) => {
-            const page = await open(ctx, route);
-            const facts = await chromeFacts(page);
-            const observation = `vertical scroll ${facts.vScroll <= 2 ? 'none' : facts.vScroll + 'px'}`;
-            const expected = 'vertical scroll none';
-            assert.equal(observation, expected);
-            return { observation, expected };
-          },
-        ),
-      ]
-    : []),
+  ...(fits ? [fitCase(slug, route, source)] : []),
   ...(focus
     ? [
         C(
@@ -1053,6 +1063,7 @@ export const voucherShell = {
 
     // ---- WP-S4A: the action bar, typed dates, fit and first focus of the transaction screens ----
     ...chromeCases,
+    ...fitOnlyCases,
     ...lastUiLeftoverCases({ C, open, focused }),
 
     // ---- groups the shell has no part in ----

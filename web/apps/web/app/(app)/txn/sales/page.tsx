@@ -85,7 +85,6 @@ import {
   type SaleLineTotalsRow,
   type TotalsCell,
 } from '../../../../lib/saleLineTotals';
-import { ITEMS_BOX } from '../../../../lib/itemsBox';
 
 /** BOOK_DATA.MAIN_BOOK values the retail sale writer accepts (sales.ts, workflowPolicy.SALES). */
 const SALE_MAIN_BOOKS = ['SALES'];
@@ -933,11 +932,13 @@ export default function SalesEntryPage() {
   }
 
   return (
-    <div>
+    <div className="desk-form">
       <FormKeyHints actions={formKeys} />
-      <RateTicker />
-      <PartyBalance acCode={acCode} />
-      <form onSubmit={submit}>
+      <div className="desk-strip">
+        <RateTicker />
+        <PartyBalance acCode={acCode} />
+      </div>
+      <form onSubmit={submit} className="desk-order">
         <VoucherChrome
           title="Sales Invoice"
           vchNo={loadedVchNo ? Number(loadedVchNo) : nextNo || (result?.vchNo ?? null)}
@@ -959,7 +960,7 @@ export default function SalesEntryPage() {
               : undefined
           }
         />
-        <div className="panel">
+        <div className="panel desk-top">
           <div className="row">
             <div className="field">
               <label>Voucher No</label>
@@ -1091,174 +1092,179 @@ export default function SalesEntryPage() {
         </div>
 
         {walkIn.panel}
-        <div className="panel">
-          <h2>Settlement</h2>
-          <div className="row">
-            <div className="field">
-              <label>Cash ₹</label>
-              <input
-                ref={cashRef}
-                data-testid="sales-cash"
-                value={cashAmt}
-                onChange={(e) => setCashAmt(e.target.value)}
-              />
+        {/* U02: the desktop's footer (TR_SALE.cs InitializeComponent): its panels on the left, pnlTotal on the right. */}
+        <div className="desk-split">
+          <div className="desk-left">
+            <div className="panel">
+              <h2>Settlement</h2>
+              <div className="row">
+                <div className="field">
+                  <label>Cash ₹</label>
+                  <input
+                    ref={cashRef}
+                    data-testid="sales-cash"
+                    value={cashAmt}
+                    onChange={(e) => setCashAmt(e.target.value)}
+                  />
+                </div>
+                <SaleSettlementAmount
+                  label="Card ₹"
+                  kind="card"
+                  amount={cardAmt}
+                  onAmount={setCardAmt}
+                  account={cardAc}
+                  onAccount={setCardAc}
+                  accountLabel="Card A/c"
+                  locked={bankLocked}
+                />
+                <div className="field">
+                  <label>UPI ₹</label>
+                  <input value={upiAmt} onChange={(e) => setUpiAmt(e.target.value)} />
+                </div>
+                <SaleSettlementAmount
+                  label="Cheque ₹"
+                  kind="cheque"
+                  amount={chequeAmt}
+                  onAmount={setChequeAmt}
+                  account={bankAc}
+                  onAccount={setBankAc}
+                  accountLabel="Cheque Bank A/c"
+                  locked={bankLocked}
+                />
+                <div className="field">
+                  <label>Hallmark chg ₹</label>
+                  <input value={hmCharge} onChange={(e) => setHmCharge(e.target.value)} />
+                </div>
+                <div className="field">
+                  <label>TCS %</label>
+                  <input value={tcsPct} onChange={(e) => setTcsPct(e.target.value)} />
+                </div>
+                <div className="field">
+                  <label>Kasar ₹</label>
+                  <input value={kasar} onChange={(e) => setKasar(e.target.value)} />
+                </div>
+                <SaleOrderAdvanceField
+                  ordNo={ordNo}
+                  ordAmt={ordAmt}
+                  onOrdNo={setOrdNo}
+                  onOrdAmt={setOrdAmt}
+                  onOrdBook={setOrdBook}
+                  onError={setErr}
+                />
+                <div className="field">
+                  <label>CR Days</label>
+                  <input
+                    value={crDays}
+                    onChange={(e) => setCrDays(e.target.value)}
+                    placeholder="credit days"
+                  />
+                </div>
+                <div className="field">
+                  <label>Employee</label>
+                  {/* tEmpCode_KeyDown (TR_SALE.cs:17877-17920): a code EMP_MAST does not have, blank included, opens the employee help (B141). */}
+                  <LookupPicker
+                    entity="employees"
+                    value={empCode}
+                    onChange={setEmpCode}
+                    ariaLabel="Employee"
+                    required
+                  />
+                </div>
+              </div>
             </div>
-            <SaleSettlementAmount
-              label="Card ₹"
-              kind="card"
-              amount={cardAmt}
-              onAmount={setCardAmt}
-              account={cardAc}
-              onAccount={setCardAc}
-              accountLabel="Card A/c"
-              locked={bankLocked}
+
+            <div className="panel">
+              <details>
+                <summary>Settlement and invoice fields</summary>
+                <div className="row" style={{ marginTop: 10 }}>
+                  {[
+                    ['Discount %', discountPct, setDiscountPct],
+                    ['TCS Code', tcsCode, setTcsCode],
+                    ['TDS Code', tdsCode, setTdsCode],
+                    ['TDS %', tdsPct, setTdsPct],
+                    ...(rofOn ? [['Round Off', roundOff, setRoundOff]] : []),
+                    ['Cheque No', chequeNo, setChequeNo],
+                    ['Bank Name', bankName, setBankName],
+                    ['Card Commission', cardCommissionAmount, setCardCommissionAmount],
+                    ['Cash Paid', cashPaid, setCashPaid],
+                    ['Current Adjustment', currentAdjustmentAmount, setCurrentAdjustmentAmount],
+                    ['Scheme A/c', schemeAc, setSchemeAc],
+                    ['Scheme Amount', schemeAmount, setSchemeAmount],
+                    ['Point Value', pointValue, setPointValue],
+                    ['Address 1', address1, setAddress1],
+                    ['Address 2', address2, setAddress2],
+                    ['Address 3', address3, setAddress3],
+                    ['City', city, setCity],
+                    ['Mobile', mobile, setMobile],
+                    ['Description', description, setDescription],
+                  ].map(([label, value, setter]) => (
+                    <div className="field" key={String(label)}>
+                      <label>{String(label)}</label>
+                      <input
+                        value={String(value)}
+                        onChange={(e) => (setter as (value: string) => void)(e.target.value)}
+                      />
+                    </div>
+                  ))}
+                  <SaleTdsAmount amount={bill.tdsAmt} />
+                  <div className="field">
+                    <label>Ornament Issued</label>
+                    <select
+                      value={ornamentIssued ? 'y' : 'n'}
+                      onChange={(e) => setOrnamentIssued(e.target.value === 'y')}
+                    >
+                      <option value="y">Yes</option>
+                      <option value="n">No</option>
+                    </select>
+                  </div>
+                </div>
+              </details>
+            </div>
+
+            {/* A T book takes old metal through the linked purchase only; rows moved over by a transfer stay visible. */}
+            {(!taxInvoiceBook || ogRows.length > 0) && (
+              <SaleOldGoldGrid rows={ogRows} setRows={setOgRows} todayRates={todayRates} />
+            )}
+
+            {orderAdvance.node}
+            <SaleResidualPanel
+              value={residual}
+              onChange={(next, t) => {
+                setResidual(next);
+                if (next.upiRows.length) setUpiAmt(String(t.upi));
+                if (next.creditNotes.length) setCurrentAdjustmentAmount(String(t.credit));
+                if (next.orders.length) {
+                  setOrdNo('');
+                  setOrdAmt(String(t.advance));
+                }
+              }}
             />
-            <div className="field">
-              <label>UPI ₹</label>
-              <input value={upiAmt} onChange={(e) => setUpiAmt(e.target.value)} />
-            </div>
-            <SaleSettlementAmount
-              label="Cheque ₹"
-              kind="cheque"
-              amount={chequeAmt}
-              onAmount={setChequeAmt}
-              account={bankAc}
-              onAccount={setBankAc}
-              accountLabel="Cheque Bank A/c"
-              locked={bankLocked}
+            <SalePrintChoice coBook={coBook} coYear={coYear} lcCode={lcCode} vchNo={loadedVchNo} />
+          </div>
+          <div className="panel">
+            <SaleTotalsTiles
+              tiles={[
+                ['Net', lineNet],
+                ['Discount', n(discountAmount)],
+                ['Taxable', taxable],
+                [`Tax ${taxRatePct}%`, taxPrev],
+                ['Hallmark', hmAmt + bill.hmTax],
+                ['TCS', bill.tcsAmt],
+                ['Total', totalPrev],
+                ['Cash', n(cashAmt)],
+                ['Card', n(cardAmt)],
+                ['UPI', n(upiAmt)],
+                ['Cheque', n(chequeAmt)],
+                ['Old Gold/Silver', oldGoldVal],
+                ['Kasar', kasarAmt],
+                ['Balance Due', balanceDue],
+              ]}
             />
-            <div className="field">
-              <label>Hallmark chg ₹</label>
-              <input value={hmCharge} onChange={(e) => setHmCharge(e.target.value)} />
-            </div>
-            <div className="field">
-              <label>TCS %</label>
-              <input value={tcsPct} onChange={(e) => setTcsPct(e.target.value)} />
-            </div>
-            <div className="field">
-              <label>Kasar ₹</label>
-              <input value={kasar} onChange={(e) => setKasar(e.target.value)} />
-            </div>
-            <SaleOrderAdvanceField
-              ordNo={ordNo}
-              ordAmt={ordAmt}
-              onOrdNo={setOrdNo}
-              onOrdAmt={setOrdAmt}
-              onOrdBook={setOrdBook}
-              onError={setErr}
-            />
-            <div className="field">
-              <label>CR Days</label>
-              <input
-                value={crDays}
-                onChange={(e) => setCrDays(e.target.value)}
-                placeholder="credit days"
-              />
-            </div>
-            <div className="field">
-              <label>Employee</label>
-              {/* tEmpCode_KeyDown (TR_SALE.cs:17877-17920): a code EMP_MAST does not have, blank included, opens the employee help (B141). */}
-              <LookupPicker
-                entity="employees"
-                value={empCode}
-                onChange={setEmpCode}
-                ariaLabel="Employee"
-                required
-              />
-            </div>
+            {linked.node}
           </div>
         </div>
 
-        <div className="panel">
-          <details>
-            <summary>Settlement and invoice fields</summary>
-            <div className="row" style={{ marginTop: 10 }}>
-              {[
-                ['Discount %', discountPct, setDiscountPct],
-                ['TCS Code', tcsCode, setTcsCode],
-                ['TDS Code', tdsCode, setTdsCode],
-                ['TDS %', tdsPct, setTdsPct],
-                ...(rofOn ? [['Round Off', roundOff, setRoundOff]] : []),
-                ['Cheque No', chequeNo, setChequeNo],
-                ['Bank Name', bankName, setBankName],
-                ['Card Commission', cardCommissionAmount, setCardCommissionAmount],
-                ['Cash Paid', cashPaid, setCashPaid],
-                ['Current Adjustment', currentAdjustmentAmount, setCurrentAdjustmentAmount],
-                ['Scheme A/c', schemeAc, setSchemeAc],
-                ['Scheme Amount', schemeAmount, setSchemeAmount],
-                ['Point Value', pointValue, setPointValue],
-                ['Address 1', address1, setAddress1],
-                ['Address 2', address2, setAddress2],
-                ['Address 3', address3, setAddress3],
-                ['City', city, setCity],
-                ['Mobile', mobile, setMobile],
-                ['Description', description, setDescription],
-              ].map(([label, value, setter]) => (
-                <div className="field" key={String(label)}>
-                  <label>{String(label)}</label>
-                  <input
-                    value={String(value)}
-                    onChange={(e) => (setter as (value: string) => void)(e.target.value)}
-                  />
-                </div>
-              ))}
-              <SaleTdsAmount amount={bill.tdsAmt} />
-              <div className="field">
-                <label>Ornament Issued</label>
-                <select
-                  value={ornamentIssued ? 'y' : 'n'}
-                  onChange={(e) => setOrnamentIssued(e.target.value === 'y')}
-                >
-                  <option value="y">Yes</option>
-                  <option value="n">No</option>
-                </select>
-              </div>
-            </div>
-          </details>
-        </div>
-
-        {/* A T book takes old metal through the linked purchase only; rows moved over by a transfer stay visible. */}
-        {(!taxInvoiceBook || ogRows.length > 0) && (
-          <SaleOldGoldGrid rows={ogRows} setRows={setOgRows} todayRates={todayRates} />
-        )}
-
-        {orderAdvance.node}
-        <SaleResidualPanel
-          value={residual}
-          onChange={(next, t) => {
-            setResidual(next);
-            if (next.upiRows.length) setUpiAmt(String(t.upi));
-            if (next.creditNotes.length) setCurrentAdjustmentAmount(String(t.credit));
-            if (next.orders.length) {
-              setOrdNo('');
-              setOrdAmt(String(t.advance));
-            }
-          }}
-        />
-        <SalePrintChoice coBook={coBook} coYear={coYear} lcCode={lcCode} vchNo={loadedVchNo} />
-        <div className="panel">
-          <SaleTotalsTiles
-            tiles={[
-              ['Net', lineNet],
-              ['Discount', n(discountAmount)],
-              ['Taxable', taxable],
-              [`Tax ${taxRatePct}%`, taxPrev],
-              ['Hallmark', hmAmt + bill.hmTax],
-              ['TCS', bill.tcsAmt],
-              ['Total', totalPrev],
-              ['Cash', n(cashAmt)],
-              ['Card', n(cardAmt)],
-              ['UPI', n(upiAmt)],
-              ['Cheque', n(chequeAmt)],
-              ['Old Gold/Silver', oldGoldVal],
-              ['Kasar', kasarAmt],
-              ['Balance Due', balanceDue],
-            ]}
-          />
-          {linked.node}
-        </div>
-
-        <div className="panel" style={ITEMS_BOX}>
+        <div className="panel desk-grid">
           <div className="toolbar" style={{ marginBottom: 6 }}>
             <h2 style={{ margin: 0 }}>Items</h2>
             <span className="spacer" />
@@ -1270,40 +1276,42 @@ export default function SalesEntryPage() {
             />
           </div>
           {/* U209: the desktop grid's column and Enter order (components/SaleItemsGrid). */}
-          <SaleItemsGrid
-            lines={lines}
-            calc={calc}
-            setLine={(i, key, value) => setLine(i, key, value)}
-            onTotalsDraft={totalsDraft}
-            onCellLeave={leaveTotalsCell}
-            onRemove={(i) => setLines((ls) => ls.filter((_, j) => j !== i))}
-            onTagPick={(i, r) => void scanTag(i, r)}
-            onItemPick={row.itemPicked}
-            onGrossEnter={row.grossEntered}
-            onRowFocus={row.setActiveRow}
-            onLbrPctBlur={(l) => void warnMinLabour(l)}
-            netWeightLocked={netWeightLocked}
-            companyLabourType={companyLabourType}
-            extendedHeader={<ExtendedHeaderCells full={fullGrid} fields={extendedLineFields} />}
-            extendedBody={(l, i) => (
-              <ExtendedBodyCells
-                full={fullGrid}
-                fields={extendedLineFields}
-                line={l}
-                row={i}
-                baseColumns={baseItemColumns}
-                setValue={(row, key, value) => setLine(row, key, value)}
-                cellProps={gridCell}
-              />
-            )}
-            columnCount={extendedGridColumnCount(
-              fullGrid,
-              baseItemColumns,
-              extendedLineFields.length,
-            )}
-            onAppendRow={() => setLines((current) => [...current, blank()])}
-            onKeyDown={handleItemGridKey}
-          />
+          <div className="desk-items">
+            <SaleItemsGrid
+              lines={lines}
+              calc={calc}
+              setLine={(i, key, value) => setLine(i, key, value)}
+              onTotalsDraft={totalsDraft}
+              onCellLeave={leaveTotalsCell}
+              onRemove={(i) => setLines((ls) => ls.filter((_, j) => j !== i))}
+              onTagPick={(i, r) => void scanTag(i, r)}
+              onItemPick={row.itemPicked}
+              onGrossEnter={row.grossEntered}
+              onRowFocus={row.setActiveRow}
+              onLbrPctBlur={(l) => void warnMinLabour(l)}
+              netWeightLocked={netWeightLocked}
+              companyLabourType={companyLabourType}
+              extendedHeader={<ExtendedHeaderCells full={fullGrid} fields={extendedLineFields} />}
+              extendedBody={(l, i) => (
+                <ExtendedBodyCells
+                  full={fullGrid}
+                  fields={extendedLineFields}
+                  line={l}
+                  row={i}
+                  baseColumns={baseItemColumns}
+                  setValue={(row, key, value) => setLine(row, key, value)}
+                  cellProps={gridCell}
+                />
+              )}
+              columnCount={extendedGridColumnCount(
+                fullGrid,
+                baseItemColumns,
+                extendedLineFields.length,
+              )}
+              onAppendRow={() => setLines((current) => [...current, blank()])}
+              onKeyDown={handleItemGridKey}
+            />
+          </div>
           <SaleItemRowExtras
             lines={lines}
             row={row}
