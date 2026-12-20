@@ -576,6 +576,93 @@ const fitCase = (slug, route, source) =>
     },
   );
 const fitOnlyCases = FIT_ONLY_SCREENS.map(([slug, route, source]) => fitCase(slug, route, source));
+/** The heights of the form's blocks (top/height), for a failing fit case's message. */
+const blockHeights = (page) =>
+  page.evaluate(() =>
+    [
+      ...document.querySelectorAll(
+        '.desk-form > *, form.desk-order > *, .desk-split > *, .desk-left > *',
+      ),
+    ]
+      .map((el) => {
+        const r = el.getBoundingClientRect();
+        return `${el.tagName.toLowerCase()}.${[...el.classList].join('.')}:${Math.round(r.top)}/${Math.round(r.height)}`;
+      })
+      .join(' '),
+  );
+/**
+ * U02 (Win(2) round 4, V11-01): Sales fits in every state, not only once the book is chosen. With more than one SALES
+ * book the form opens with no book (BookSelect picks none), and after a save the "Saved" note and the saved bill's print
+ * (BtnPrint_Click after the save, TR_SALE.cs:16263-16264) open over the form as the desktop's print window does.
+ */
+const salesStateFitCases = [
+  C(
+    'chrome.fits-1366x768.sales-no-book',
+    'T17',
+    'read-only',
+    'U02. TR_SALE.cs:4814-5277 InitializeComponent: the form is the same size before a book is chosen (CurBookHelp("SALES"), MDI_FORM.cs:7918-7919); at 1366x768 the work area does not scroll with no book',
+    async (ctx) => {
+      const page = await openSales(ctx);
+      await page.getByRole('combobox', { name: 'Configured book', exact: true }).selectOption('');
+      await settle(page);
+      const facts = await chromeFacts(page);
+      await ctx.shot(page, 'fits-sales-no-book');
+      const observation = `book none; vertical scroll ${facts.vScroll <= 2 ? 'none' : facts.vScroll + 'px'}`;
+      const expected = 'book none; vertical scroll none';
+      assert.equal(observation, expected, await blockHeights(page));
+      return { observation, expected };
+    },
+  ),
+  C(
+    'chrome.fits-1366x768.sales-after-save',
+    'T17',
+    'mutation',
+    'U02. TR_SALE.cs:16263-16264: after the save CLEAR_DATA and BtnPrint_Click (the print window over the form); at 1366x768 the "Saved" note and the saved bill open over the form, the work area does not scroll and the note is whole in the window',
+    async (ctx) => {
+      const page = await openSales(ctx);
+      const before = await footprint(ctx);
+      await pickAccount(page, salesParty(page), PARTIES.local.code);
+      // TR_SALE line A of salesInvoice.mjs: GLD22 10 g at 6123.45 with 237.5 making a gram.
+      await gridCell(page, 0, 0).fill(ITEMS.gold.code);
+      await gridCell(page, 0, 0).press('Escape');
+      for (const [column, value] of [
+        [2, '1'],
+        [3, '10.25'],
+        [4, '10'],
+        [5, '91.6'],
+        [6, '6123.45'],
+        [7, '237.5'],
+      ])
+        await gridCell(page, 0, column).fill(value);
+      const [response] = await Promise.all([
+        page.waitForResponse(
+          (r) => new URL(r.url()).pathname === '/api/sales' && r.request().method() === 'POST',
+        ),
+        pressSave(page),
+      ]);
+      assert.equal(response.status(), 201, await response.text());
+      const { vchNo } = await response.json();
+      const note = page.getByText(`Saved — Voucher #${vchNo}`, { exact: false });
+      await note.waitFor();
+      await page.getByTestId('sales-saved-print').waitFor();
+      await settle(page);
+      const facts = await chromeFacts(page);
+      const box = await note.boundingBox();
+      const whole = Boolean(box && box.y >= 0 && box.y + box.height <= 768);
+      await ctx.shot(page, 'fits-sales-after-save');
+      const after = await footprint(ctx);
+      const observation = `saved 201; note whole ${whole}; vertical scroll ${facts.vScroll <= 2 ? 'none' : facts.vScroll + 'px'}`;
+      const expected = 'saved 201; note whole true; vertical scroll none';
+      assert.equal(observation, expected, await blockHeights(page));
+      return {
+        observation,
+        expected,
+        database: { before, after },
+        downstream: { vchNo, oneSaleMore: after.sl === before.sl + 1 },
+      };
+    },
+  ),
+];
 /** U253, U254: the desktop's five-button bar (TR_SALE.cs:4877-4936) on Sales, Purchase and Sales Return at 1366x768. */
 const DESKTOP_BAR_SCREENS = [
   ['sales', '/txn/sales', 'TR_SALE.cs:4877-4936'],
@@ -1127,6 +1214,7 @@ export const voucherShell = {
     // ---- WP-S4A: the action bar, typed dates, fit and first focus of the transaction screens ----
     ...chromeCases,
     ...fitOnlyCases,
+    ...salesStateFitCases,
     ...desktopBarCases,
     ...lastUiLeftoverCases({ C, open, focused }),
 

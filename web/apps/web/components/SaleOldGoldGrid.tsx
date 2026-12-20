@@ -110,67 +110,65 @@ export function SaleOldGoldGrid({
     </td>
   );
   return (
-    <div className="panel" style={{ overflow: 'auto' }}>
+    // U02: `desk-og` sets the caption, the Add button and the grid on as few lines as the desktop's 73 px MSG_OLD
+    // (TR_SALE.cs InitializeComponent, 710x73 at 12,381); an empty exchange is one line, no empty grid.
+    <div className="panel desk-og" style={{ overflow: 'auto' }}>
       <h2>
         Old Gold / Silver Exchange <span className="muted">— metal taken in against the bill</span>
       </h2>
-      <table className="grid">
-        <thead>
-          <tr>
-            <th>Metal</th>
-            <th>Item</th>
-            <th className="num">Pcs</th>
-            <th className="num">Gross</th>
-            <th className="num">Net</th>
-            <th className="num">Touch%</th>
-            <th className="num">Rate</th>
-            <th className="num">Amount</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          {ogRows.map((o, i) => (
-            <tr key={i}>
-              <td>
-                <select value={o.metal} onChange={(e) => setOg(i, 'metal', e.target.value)}>
-                  <option value="G">Gold</option>
-                  <option value="S">Silver</option>
-                </select>
-              </td>
-              <td>
-                <input
-                  value={o.itCode}
-                  maxLength={5}
-                  onChange={(e) => setOg(i, 'itCode', e.target.value)}
-                  style={{ width: 70 }}
-                />
-              </td>
-              {numInput(o, i, 'pcs', 48)}
-              {numInput(o, i, 'grossWt', 70)}
-              {numInput(o, i, 'netWt', 70)}
-              {numInput(o, i, 'touch', 56)}
-              {numInput(o, i, 'rate', 76)}
-              <td className="num">{ogAmt(o).toLocaleString('en-IN')}</td>
-              <td>
-                <button
-                  type="button"
-                  className="danger"
-                  onClick={() => setOgRows((rs) => rs.filter((_, j) => j !== i))}
-                >
-                  ×
-                </button>
-              </td>
-            </tr>
-          ))}
-          {ogRows.length === 0 && (
+      {ogRows.length === 0 && <span className="muted">No exchange (optional).</span>}
+      {ogRows.length > 0 && (
+        <table className="grid">
+          <thead>
             <tr>
-              <td colSpan={9} className="muted">
-                No exchange (optional).
-              </td>
+              <th>Metal</th>
+              <th>Item</th>
+              <th className="num">Pcs</th>
+              <th className="num">Gross</th>
+              <th className="num">Net</th>
+              <th className="num">Touch%</th>
+              <th className="num">Rate</th>
+              <th className="num">Amount</th>
+              <th></th>
             </tr>
-          )}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {ogRows.map((o, i) => (
+              <tr key={i}>
+                <td>
+                  <select value={o.metal} onChange={(e) => setOg(i, 'metal', e.target.value)}>
+                    <option value="G">Gold</option>
+                    <option value="S">Silver</option>
+                  </select>
+                </td>
+                <td>
+                  <input
+                    value={o.itCode}
+                    maxLength={5}
+                    onChange={(e) => setOg(i, 'itCode', e.target.value)}
+                    style={{ width: 70 }}
+                  />
+                </td>
+                {numInput(o, i, 'pcs', 48)}
+                {numInput(o, i, 'grossWt', 70)}
+                {numInput(o, i, 'netWt', 70)}
+                {numInput(o, i, 'touch', 56)}
+                {numInput(o, i, 'rate', 76)}
+                <td className="num">{ogAmt(o).toLocaleString('en-IN')}</td>
+                <td>
+                  <button
+                    type="button"
+                    className="danger"
+                    onClick={() => setOgRows((rs) => rs.filter((_, j) => j !== i))}
+                  >
+                    ×
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
       <div className="toolbar" style={{ marginTop: 8 }}>
         <button
           type="button"
