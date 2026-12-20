@@ -300,12 +300,19 @@ const TO = '2024-06-30';
     expect(html).toContain('data-template="JmUdFineHzSummVch"');
     expect(html).toContain('Closing Balance 6800.00 Udhar');
     expect(html).toContain('Net Fine Balance 4.500 Udhar');
-    // fine Jama 1.5 + 2 + opening 1; Udr 9; amounts Jama 3100 + 3100 + 100, Udr 1000 + 9000
-    expect(html).toContain('Fine Jma 4.500 Udr 9.000');
-    expect(html).toContain('Amount Jma 6300.00 Udr 10000.00');
-    // the Jma half lists the voucher number lines and the RATE CUT leg is a Udr money line of 9000.00
-    expect(html).toContain('data-row="group-vch"');
-    expect(html).toMatch(/RATE CUT<\/td>[\s\S]*?9000\.00/);
+    // fine Jama 1.5 + 2 + opening 1; Udr 9; amounts Jama 3100 + 3100 + 100, Udr 1000 + 9000: each half's own
+    // Closing Balance line, the gold amount without decimals (U251, V9-G111-gold-yes-desk.png)
+    expect(html).toMatch(
+      /data-half="Jma"[\s\S]*?data-row="half-closing"[^>]*><td[^>]*>Closing Balance<\/td><td class="num">4\.500<\/td><td class="num">6300<\/td>/,
+    );
+    expect(html).toMatch(
+      /data-half="Udr"[\s\S]*?data-row="half-closing"[^>]*><td[^>]*>Closing Balance<\/td><td class="num">9\.000<\/td><td class="num">10000<\/td>/,
+    );
+    expect(html).not.toContain('Fine Jma');
+    // U251: no voucher-number lines (Hide (Drill-Down OK)); the RATE CUT leg is a Udr money line of 9000.00 with its
+    // cut rate 6000.00 in Oth / Cut (dd/MM/yy date)
+    expect(html).not.toContain('data-row="group-vch"');
+    expect(html).toMatch(/15\/05\/24<\/td><td>RATE CUT<\/td>[\s\S]*?6000\.00[\s\S]*?9000\.00/);
   });
 
   it('Silver_Summ: KADLI FINE SILVER line, balances at 0.00 (SILVER_THREE_DIGIT off), Yes picks JmUdFineSlSum', async () => {
@@ -344,7 +351,11 @@ const TO = '2024-06-30';
     expect(res.statusCode, res.body).toBe(200);
     expect(res.body).toContain('Closing Balance 450.00 Udhar');
     expect(res.body).toContain('Net Fine Balance 47.500 Udhar');
-    expect(res.body).toContain('Fine Jma 32.500 Udr 80.000');
+    // the Closing Balance row under Cr / Dr fine and amount: fine 12.5 + opening 20 = 32.500, Dr 80.000
+    expect(res.body).toMatch(
+      /data-row="closing"[^>]*>[\s\S]*?32\.500<\/td><td class="num">50\.00<\/td>[\s\S]*?80\.000<\/td><td class="num">500\.00<\/td>/,
+    );
+    expect(res.body).not.toContain('data-row="line"');
     const none = await get(`/reports/account-ledger/silver-summ?${q('Z810', '&location=')}`);
     expect(none.statusCode).toBe(400);
     expect(none.json().message).toBe('Please Select Lc Code and Try...');

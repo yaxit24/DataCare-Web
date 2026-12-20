@@ -547,11 +547,19 @@ export const accountLedger = {
             'Opening Balance',
             'Closing Balance 120.00 Jama',
             'Net Fine Balance 3.000 Jama',
-            'Fine Jma 3.500 Udr 0.000',
-            'Amount Jma 160.00 Udr 40.00',
+            // U251: each half's Closing Balance (FilneCrTot / AmtCrTot, FineDrTot / AmtDrTot), gold amounts without
+            // decimals; the opening figures on the Jama half (V9-G111-gold-yes-desk.png)
+            'Opening Balance 1.500 100.00',
+            'Closing Balance 3.500 160',
+            'Closing Balance 0.000 40',
             'RATE CUT',
+            '10/05/24',
           ])
             assert.ok(text.includes(caption), `printed page says ${caption}`);
+          // U251: no voucher-number heading (Hide (Drill-Down OK)), no combined Fine / Amount line, no 4-digit year
+          assert.ok(!html.includes('data-row="group-vch"'), 'no voucher-number line');
+          assert.ok(!text.includes('Fine Jma'), 'no combined fine line');
+          assert.ok(!/\d\d\/\d\d\/\d{4}<\/td>/.test(html), 'row dates dd/MM/yy');
           // Silver with Vch Summ ticked: Silver_Summ
           const silver = await pressPrint(page, 'Silver', true);
           assert.equal(silver.question, 'Silver Report Summery');
