@@ -51,7 +51,7 @@ export interface UseAccountLedger {
   finePrint: (kind: FinePrintKind) => Promise<void>;
 }
 
-export type FinePrintKind = 'jama-udhar' | 'gold-fine' | 'silver-fine';
+export type FinePrintKind = 'jama-udhar' | 'gold-fine' | 'silver-fine' | 'in-out' | 'ac-purc';
 
 export type DefaultsState = 'loading' | 'ready' | 'failed';
 

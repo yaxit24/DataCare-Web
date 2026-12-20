@@ -1838,6 +1838,25 @@ for the same content in a web layout. What the web does and where it differs:
 - *B226 seeding note.* The state seed runs on every provisioning pass (boot re-runs it for established companies), so a
   state an operator deleted on purpose returns, and a state renamed under another code appears twice. Harmless for Lite.
 
+- **Ledger Report In Out / Ac Sale and Ac Purc prints (WP-R1I, G111).** The desktop clears the shared `FINE_DATA` table and
+  refills it with six `INSERT...SELECT` statements before Crystal opens `LedrInOut` (`RP_LEDR.cs:9068-9276`); the web runs
+  the same six selections as one read-only `UNION ALL` in `ledgerInOutSql.ts` and stages nothing (one database, RLS, two
+  operators never share a table; the unscoped `DELETE FROM FINE_DATA` at `:9126` is not ported). The report parameters
+  (`RptTitel`, `FromDate`, `ToDate`, `OpBal`, `ClBal`, `OpAmtBal`, `ClAmtBal`, `DataType`) are computed in memory and read
+  gold and money at two decimals as the desktop does (`:9205-9217`). The three `MsMfgType = "J"` arms (GHAT REC, JDTR REC,
+  FTNG/CHEDIYA/PARA, `:9167`) are not ported, as for the Gold print. `MsWorkType` is `CO_MAST.WORK_TYPE` (blank is R):
+  W prints `AcSaleWhRpt` / `AcPurcWhRpt` straight from `MAIN_STOCK` (`:9082-9120`, `:10497-10535`) and relabels the
+  button "Ac Sale" (`:4590-4593`). The "Branch - " title prefix needs `MsLcBoxShow`, which has no web setting
+  (as for Tag Stock), so it is left off. Ac Purc has no print-right test on the desktop (`:10481`), so its exports
+  need the view right only; In Out refuses with "You Have No Print Rights....." (`:9073`). `LedrInOutWh` and
+  `AcPurcSummRpt` are not named by any RP_LEDR button, so no print reaches them.
+  The selections of these prints do not filter `CO_YEAR` (the desktop formulas do, `:9187`, `:10494`, `:10520`, one
+  database per year): the web keeps every year in one database and every ledger print reads across years, bounded by the
+  dates (WP-23), with the same carried-opening and party rules as the Ledger. An Ac Purc request with a blank account
+  prints every party, as the desktop does when the box is empty (`:10527`); the drill-down always sends an account. The
+  printed page follows the Crystal layouts (`ledgerInOutPrint.ts`: LedrInOut landscape with the Jma and Udr halves,
+  AcSaleWhRpt / AcPurcWhRpt party and voucher groups, AcPurcRpt party / In-Out / voucher groups) and is rendered with the
+  CSS page size so LedrInOut prints landscape; `format=html` on the export returns the page for the tests.
 - *U32 Hallmark Sale totals walk (WP-S3).* Kasar goes on to Employee, Bank Name and Narration, then Save, as the desktop
   does (`TR_SALE_HM.cs:13594-13600`, tEmpCode :12913, tBankName :14018, tVchDesc :12950); Bank Name is its own box, not part of the
   Cheque row. The Order Amt and Old Gold / Silver rows are read-only totals here (their amounts come from the order and

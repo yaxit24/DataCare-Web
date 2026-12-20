@@ -125,6 +125,7 @@ export interface LedgerDefaults {
   toDate: string;
   metalType: 'G' | 'S';
   voucherSummary: boolean;
+  workType?: 'R' | 'W';
   cities: string[];
   areas: string[];
   states: string[];
