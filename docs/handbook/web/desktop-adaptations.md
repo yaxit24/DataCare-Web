@@ -2018,9 +2018,12 @@ mobile` through a WhatsApp client, only when the mobile is longer than 5 charact
   (`TR_PURC_HM.cs:3703`, `:6941-6944`); the Purchase screen asks `GET /purchases/entry-helps` (`rateUnfixOffered`, from
   `CO_MAST.CO_SNAME`) and draws the box only then. A stored `RATE_UNFIX = 'Y'` still travels with the voucher.
 
-- **Wh Sales after Save (B244).** Like the desktop (`TR_WH_SALE.cs:13467-13482`), Save and Update clear the form and
-  Voucher No shows the book's next number. The desktop then runs `BtnPrint_Click` on the saved voucher; the web shows
-  `Saved voucher N` and does not open the Print Menu itself: Load the number to print or delete it.
+- **Wh Sales after Save (B244, B146).** Like the desktop, Save and Update clear the form, Voucher No shows the book's
+  next number, and BtnPrint_Click runs on the saved voucher (`CurPrnVch`, `CLEAR_DATA`, `BtnPrint_Click`,
+  `TR_WH_SALE.cs:13427`, `:13438-13439` of the NextDm build; Rate Cut and Wh Quotation are the same form). A user without
+  the print right gets "You Have No Print Rights.....". The web shows the saved voucher's print in the page, as the
+  Purchase and Sales saves do (B122): the MS_PRINT dialog and printer choice are a local-printer mechanic, and a window
+  cannot open once the save has answered. The Print Menu (copies, print file) stays on the Print button after Load.
 - **Purchase refuses a hallmark charge without hallmark tax (WP-H3, B243).** With `PURC_WITH_HMTAX` N the Purchase menu
   opens TR_PURC (`MDI_FORM.cs:7866-7890`), which has no Hallmark Amt, Hallmark GST % or Hm Tax code (`HM_AMT` / `HM_TAX_*`
   are written only by `TR_PURC_HM.cs:7853-7856`), so the web screen shows none of them. The desktop cannot receive such a

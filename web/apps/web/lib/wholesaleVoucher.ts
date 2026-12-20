@@ -136,6 +136,10 @@ export interface VoucherLine {
   storedFine: string;
   /** Weight and purity as they were when `storedFine` was taken; any edit to them drops it. */
   storedFineKey: string;
+  /** B147: the item amount the row holds (a reopened ITM_AMT, or kept by the hidden-cell walk), with its cells. */
+  storedItemAmount: string;
+  /** `itemAmountKey` when `storedItemAmount` was taken; any edit to those cells drops it. */
+  storedItemAmountKey: string;
   /**
    * The figures came from a tag or a saved voucher. A blank numeric cell then posts as 0: omitting it would let
    * the server fill the tag's own value back in, so the row saved would not be the row on screen.
@@ -280,6 +284,8 @@ export const blankLine = (): VoucherLine => ({
   issueSrno: '',
   storedFine: '',
   storedFineKey: '',
+  storedItemAmount: '',
+  storedItemAmountKey: '',
   explicit: false,
   details: [],
   detailsCopied: false,
@@ -549,37 +555,91 @@ export function adjustAllWestage(
 }
 
 /**
- * B248: the issue grid's labour cells the company hides (COL_MAST 'WH_ISU' `YES_NO = 'N'`, TR_WH_SALE.cs:8228-8245 of
- * the NextDm Lite build; the template company hides LType, LbrRate and LbrAmt). Each hidden cell is left out of the
- * grid, and a tag's labour does not stay on the line: Enter walks ItAmt → OthAmt through the zero-width cells and
- * `MSG_EnterCell` blanks each one (:8423-8449), so the row's labour is 0 (apps/api wholesaleHiddenCells.ts).
+ * B248, B147: the issue grid's cells the company hides (COL_MAST 'WH_ISU' `YES_NO = 'N'`, TR_WH_SALE.cs:8228-8245 of the
+ * NextDm Lite build). Each one is left out of the grid, and the line keeps what the desktop's walked row keeps: Enter
+ * moves one column on from the tag to NetAmt (:11356-11358, `MsgLastCol` 41 :8261) and `MSG_EnterCell` blanks every
+ * zero-width cell it passes but Counter, Design and Size (:8423-8449). The server does the same on save
+ * (apps/api wholesaleHiddenCells.ts, where each effect is cited). By COL_MAST name, the cells the line carries:
  */
-export const ISSUE_LABOUR_CELLS = {
+export const ISSUE_HIDDEN_CELLS = {
+  ghtPct: 'GHT%',
+  ghtWt: 'GHTWT',
+  lessTouch: 'LTOUCH',
+  lessWt: 'LESSWT',
+  hallmarkFine: 'HMFINE',
+  silverFine: 'SLVRFINE',
+  convRate: 'CONRATE',
+  convPct: 'CON%',
   lbrType: 'LTYPE',
   lbrRate: 'LBRRATE',
   lbrAmt: 'LBRAMT',
-} as const;
+  otherRate: 'ORATE',
+  otherFine: 'OFINE',
+  mrp: 'MRP',
+} as const satisfies Partial<Record<LineField, string>>;
 
-export function withoutHiddenLabourCells(
+/** Hidden but not blanked by the walk (cols 5, 6, 9, :8426): only left out of the grid. */
+export const ISSUE_KEPT_HIDDEN_CELLS = {
+  tblCode: 'COUNTER',
+  designNo: 'DESIGN',
+  itemSize: 'SIZE',
+} as const satisfies Partial<Record<LineField, string>>;
+
+/**
+ * The cells an item amount depends on. The grid keeps ItAmt while ItRate is unchanged (col 83, TR_WH_SALE.cs:9641);
+ * a change of weight or purity resets col 83 too (:9190-9310), and an Mrp prices the row afresh (:9823-9845).
+ */
+export function itemAmountKey(line: VoucherLine): string {
+  return [
+    fineKey(line, 'issue'),
+    line.pcs,
+    line.rate,
+    line.rateType,
+    line.convRate,
+    line.convPct,
+    line.hallmarkFine,
+    line.mrp,
+  ]
+    .map((value) => String(value ?? '').trim())
+    .join('|');
+}
+
+/**
+ * The issue line as the walked desktop row leaves it (B147): each hidden cell before OthAmt blank; a ghat the walk
+ * removes drops the stored fine and keeps the item amount the row had (:9336-9369, :9641). A hidden Mrp (col 40) stays
+ * on the line while the row is edited: the walk reaches it only after the last shown cell, so every pass until then
+ * prices the row at it (:9823-9845); the save then writes the row priced at it with ITM_MRP 0, as the server's walk
+ * does (apps/api wholesaleHiddenCells.ts). ORate and OFine (cols 38-39) are blank as well.
+ */
+export function withoutHiddenCells(
   line: VoucherLine,
   hidden: ReadonlySet<string>,
+  settings: WholesaleSettings,
 ): VoucherLine {
-  const out = { ...line };
-  let changed = false;
-  if (hidden.has(ISSUE_LABOUR_CELLS.lbrType)) {
-    out.lbrType = '';
-    out.lbrTypeFromCompany = false;
-    changed = true;
-  }
-  if (hidden.has(ISSUE_LABOUR_CELLS.lbrRate)) {
-    out.lbrRate = '';
-    changed = true;
-  }
-  if (hidden.has(ISSUE_LABOUR_CELLS.lbrAmt)) {
+  const fields = (Object.keys(ISSUE_HIDDEN_CELLS) as Array<keyof typeof ISSUE_HIDDEN_CELLS>).filter(
+    (field) => field !== 'mrp' && hidden.has(ISSUE_HIDDEN_CELLS[field]),
+  );
+  // Every pass of a row with an Mrp blanks its LbrAmt and OthAmt cells, shown or not (:9837-9841).
+  const pricedAtMrp = Boolean(settings.line.mrpPricing) && n(line.mrp) !== 0;
+  if (!fields.length && !pricedAtMrp) return line;
+  const out: VoucherLine = { ...line };
+  for (const field of fields) out[field] = '';
+  if (pricedAtMrp) {
     out.lbrAmt = '';
-    changed = true;
+    out.othAmt = '';
   }
-  return changed ? out : line;
+  if (fields.includes('lbrType')) out.lbrTypeFromCompany = false;
+  const hadGhat = n(line.ghtPct) !== 0 || n(line.ghtWt) !== 0;
+  const ghatGone = hadGhat && n(out.ghtPct) === 0 && n(out.ghtWt) === 0 && filled(line.storedFine);
+  if (ghatGone) {
+    out.storedItemAmount = String(
+      wholesaleIssueLine(lineInput(linePayload(line, 'issue'), settings), settings.line).itemAmount,
+    );
+    out.storedFine = '';
+    out.storedFineKey = '';
+    out.storedItemAmountKey = itemAmountKey(out);
+  }
+  return out;
 }
 
 /**
@@ -753,6 +813,13 @@ export function linePayload(line: VoucherLine, side: 'issue' | 'receive'): LineP
   else if (line.explicit) out.ghtPct = 0;
   if (filled(line.storedFine) && line.storedFineKey === fineKey(line, side)) {
     out.fine = n(line.storedFine);
+  }
+  if (
+    side === 'issue' &&
+    filled(line.storedItemAmount) &&
+    line.storedItemAmountKey === itemAmountKey(line)
+  ) {
+    (out as Record<string, unknown>).itemAmount = n(line.storedItemAmount);
   }
   if (!line.lbrTypeFromCompany) out.lbrType = line.lbrType.trim().toUpperCase();
   if (filled(line.rateType)) out.rateType = line.rateType.trim().toUpperCase();
@@ -962,6 +1029,8 @@ export function lineInput(payload: LinePayload, settings: WholesaleSettings): Wh
     otherRate: optional(p.otherRate),
     otherFine: optional(p.otherFine),
     taxPct: optional(p.taxPct),
+    mrp: optional(p.mrp),
+    itemAmount: optional(p.itemAmount),
   };
 }
 
@@ -1171,6 +1240,13 @@ export function lineFromSaved(row: Row, side: 'issue' | 'receive'): VoucherLine 
     krNetWt: side === 'issue' && row.krNetWt != null ? String(row.krNetWt) : '',
   };
   line.storedFineKey = fineKey(line, side);
+  // B147: DISPLAY_DATA puts ITM_AMT back in col 32 with col 83 = ITM_RATE (TR_WH_SALE.cs:12506-12508), so the row
+  // keeps its stored item amount until its rate (or weight, purity, Mrp) changes: an Mrp-priced row of a company that
+  // hides Mrp saved ITM_MRP 0 and keeps ItAmt = the Mrp.
+  if (side === 'issue' && row.amount != null) {
+    line.storedItemAmount = String(row.amount);
+    line.storedItemAmountKey = itemAmountKey(line);
+  }
   return line;
 }
 

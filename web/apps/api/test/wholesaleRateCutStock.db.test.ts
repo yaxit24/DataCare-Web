@@ -564,19 +564,20 @@ d('wholesale sale / rate cut: stock movement and desktop ledger legs (X16)', () 
          FROM "RATE_CUT_ISU" WHERE tenant_id=$1 ORDER BY "SR_NO"`,
     );
     expect(isu).toEqual([
-      // Stored fine 9.500 kept; net-wise labour (LBR_WITH_GHT blank = Y) Math.Round((10 + 0) × 150) = 1500;
-      // net = 1500 + 300 + 0 (col 41); MRP is informational on a gold voucher.
+      // Stored fine 9.500 kept. B147: the Lite build prices a row with an Mrp at it (NextDm TR_WH_SALE.cs:9823-9845,
+      // `SSRegSrNo <> "HM190NEKU"`): LbrAmt and OthAmt blank, ItAmt = NetAmt = Mrp 25000; LBR_RATE stays (col 35 is
+      // not touched). The main-source build reads `= "HM190NEKU"` (:9838), which made the Mrp informational here before.
       {
         sr: 1,
         fine: 9.5,
         LBR_TYPE: 'N',
         lbr_rate: 150,
-        lbr: 1500,
-        oth: 300,
-        amt: 0,
+        lbr: 0,
+        oth: 0,
+        amt: 25000,
         mrp: 25000,
         cost: 18000,
-        net: 1800,
+        net: 25000,
         tot: 0,
       },
       // A loose row starts with the company labour basis (CommPassAdd col 34 = MsLbrType 'G').
@@ -594,29 +595,25 @@ d('wholesale sale / rate cut: stock movement and desktop ledger legs (X16)', () 
         tot: 0,
       },
     ]);
-    // SL_FINE counts only the unpriced line (TR_WH_SALE.cs:8344-8346); the priced 9.160 is sold for 54960.
+    // SL_FINE counts only unpriced lines (TR_WH_SALE.cs:8344-8346): both are priced now, the tag at its Mrp 25000
+    // and the 9.160 at 54960, so the bill is 79960 in rupees with no labour, other or fine leg.
     expect(await head('034', '00001')).toMatchObject({
-      sl_fine: 9.5,
-      tot_dr: 9.5,
-      sl_net: 56760,
-      sl_os: 56760,
+      sl_fine: 0,
+      tot_dr: 0,
+      sl_net: 79960,
+      sl_os: 79960,
     });
     expect(
       (await legs('034', '00001')).map((l) => [l.leg, l.ac, l.ld, l.dr, l.cr, l.fine]),
     ).toEqual([
-      ['01', '000209', '00003', 54960, 0, 0],
-      ['02', '00003', '000209', 0, 54960, 0],
-      ['15', '000209', '00041', 1500, 0, 0],
-      ['16', '00041', '000209', 0, 1500, 0],
-      ['17', '000209', '00077', 300, 0, 0],
-      ['18', '00077', '000209', 0, 300, 0],
-      ['23', '000209', '00003', 0, 0, 9.5],
+      ['01', '000209', '00003', 79960, 0, 0],
+      ['02', '00003', '000209', 0, 79960, 0],
     ]);
     // Both pieces leave stock with their own fine, priced or not.
     expect(
       (await stock('034', '00001')).map((s) => [s.tag, s.fine, s.mrp, s.kr_cost, s.net]),
     ).toEqual([
-      ['MKG00001', 9.5, 25000, 18000, 1800],
+      ['MKG00001', 9.5, 25000, 18000, 25000],
       ['N', 9.16, 0, 0, 54960],
     ]);
     // Choosing the party fills its mobile from the account master (TR_WH_SALE.cs:14623).

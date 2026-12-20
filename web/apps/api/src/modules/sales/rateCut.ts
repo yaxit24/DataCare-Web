@@ -475,6 +475,8 @@ export interface RateCutLine extends CopiedLineFields {
   lbrAmt?: number;
   othAmt?: number;
   mrp?: number;
+  /** ItAmt the row already holds; the grid keeps it while ItRate is unchanged (core `wholesaleIssueLine`, B147). */
+  itemAmount?: number;
   taxPct?: number;
   itType?: 'G' | 'S';
   /** Typed item-detail rows of a loose line (WP-30); see wholesaleDetailRows.ts. */
@@ -667,6 +669,8 @@ export function computeLine(
       otherRate: hasValue(l.otherRate) ? Number(l.otherRate) : undefined,
       otherFine: hasValue(l.otherFine) ? Number(l.otherFine) : undefined,
       taxPct: l.taxPct,
+      mrp: l.mrp,
+      itemAmount: hasValue(l.itemAmount) ? Number(l.itemAmount) : undefined,
     };
     return fromWholesale(
       math.side === 'receive'
@@ -2063,7 +2067,26 @@ export async function writeRateCut(
     const detailPlan = residual
       ? await planWholesaleDetails(tx, tenantId, key.CO_CODE, issuedInput)
       : null;
-    const issueDefaults = await issueLineDefaultsTx(tx, tenantId, key.CO_CODE, options.bookGuard);
+    // The TR_WH_SALE grid arithmetic (labour from its basis, conversion rate, less weight / hallmark fine, other
+    // fine, MRP pricing on that form's books) on the wholesale workflow; TR_BUL_SALE's grid is not derived yet and
+    // keeps the older rule.
+    const lineMath: LineMath =
+      workflow === 'wholesale'
+        ? {
+            wholesale: {
+              labourIncludesGhat: behavior.labourIncludesGhat,
+              companyLabourType: companyLabourType(behavior.labourType),
+              mrpPricing: options.bookGuard !== 'tour-sale',
+            },
+          }
+        : {};
+    const issueDefaults = await issueLineDefaultsTx(
+      tx,
+      tenantId,
+      key.CO_CODE,
+      options.bookGuard,
+      (line) => computeLine(line, itType, { ...lineMath, side: 'issue' }).itmAmt,
+    );
     const effective: EffectiveLine[] = issuedInput.map((rawLine, index) => {
       const line = detailPlan ? detailPlan.patch(rawLine, index) : rawLine;
       const tag = tags[index];
@@ -2084,17 +2107,6 @@ export async function writeRateCut(
       ),
     );
     const issuedLines = effective.map((entry) => entry.line);
-    // The TR_WH_SALE grid arithmetic (labour from its basis, conversion rate, less weight / hallmark fine, other
-    // fine) on the wholesale workflow; TR_BUL_SALE's grid is not derived yet and keeps the older rule.
-    const lineMath: LineMath =
-      workflow === 'wholesale'
-        ? {
-            wholesale: {
-              labourIncludesGhat: behavior.labourIncludesGhat,
-              companyLabourType: companyLabourType(behavior.labourType),
-            },
-          }
-        : {};
     const totals = rollup(issuedLines, itType, input.fineRate, { ...lineMath, side: 'issue' });
     const receivedTotals = rollup(receivedLines, itType, input.fineRate, {
       ...lineMath,
