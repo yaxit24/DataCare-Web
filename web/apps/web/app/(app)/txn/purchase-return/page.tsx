@@ -38,6 +38,7 @@ import {
   lineFromView,
   linePreview,
   setLineCell,
+  tagPickLabour,
   updateLine,
   type Line,
 } from '../../../../lib/purchaseReturnForm';
@@ -594,7 +595,8 @@ export default function PurchaseReturnPage() {
                                     // karigar columns (TR_KR_ISU.cs:3398-3431): Pcs, Gr Wt, Design, Counter, Bag Wt,
                                     // Oth Wt KR_OTH_WT, Net KR_NET_WT, Touch KR_TOUCH, West KR_WEST_PRC, Fine KR_FINE,
                                     // Oth Amt KR_OTH_AMT, L Type LBR_TYPE, L Rate KR_LBR_RATE, L Amt KR_LBR_AMT. The rate
-                                    // is not filled (column 24 is left to the operator).
+                                    // is not filled (column 24 is left to the operator). B232: a Purchase tag-grid tag
+                                    // (KR_LBR_RATE 0) gives its LBR_RATE / LBR_AMT, as the Lite desktop shows.
                                     pcs: String(r.ITM_PCS ?? x.pcs),
                                     grossWt: String(r.ITM_GWT ?? x.grossWt),
                                     designNo: String(r.DESIGN_NO ?? ''),
@@ -607,8 +609,7 @@ export default function PurchaseReturnPage() {
                                     fineWt: String(r.KR_FINE ?? ''),
                                     otherAmount: cell(r.KR_OTH_AMT),
                                     lType: String(r.LBR_TYPE ?? '').trim(),
-                                    making: cell(r.KR_LBR_RATE),
-                                    labourAmount: cell(r.KR_LBR_AMT),
+                                    ...tagPickLabour(r),
                                   })
                                 : x,
                             ),
