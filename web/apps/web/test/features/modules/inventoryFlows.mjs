@@ -119,7 +119,7 @@ export async function sellTag(page, tag, { rate = '6000', party = PARTIES.local.
   await page.locator('[data-grid-row="0"][data-grid-column="6"] input').first().fill(rate);
   const [sale] = await Promise.all([
     page.waitForResponse((r) => isApi(r, 'POST', (p) => p === '/api/sales')),
-    page.getByRole('button', { name: 'Save Invoice', exact: true }).click(),
+    page.getByRole('button', { name: 'Save', exact: true }).click(),
   ]);
   assert.equal(sale.status(), 201, await sale.text());
   return pad((await sale.json()).vchNo);
@@ -299,7 +299,7 @@ async function openTagPurchase(page) {
   await page.getByRole('heading', { name: 'Purchase Invoice', exact: true }).waitFor();
   const book = page.getByRole('combobox', { name: 'Configured book', exact: true });
   for (let i = 0; i < 50 && !(await book.inputValue()); i++) await page.waitForTimeout(100);
-  const saveButton = page.getByRole('button', { name: 'Save Purchase', exact: true });
+  const saveButton = page.getByRole('button', { name: 'Save', exact: true });
   for (let i = 0; i < 50 && (await saveButton.isDisabled()); i++) await page.waitForTimeout(100);
 }
 /**
@@ -338,7 +338,7 @@ export async function hallmarkPurchase(ctx, page, lines, { party = PARTIES.local
     }
     const [response] = await Promise.all([
       page.waitForResponse((r) => isApi(r, 'POST', (p) => /^\/api\/purchases?$/.test(p))),
-      page.getByRole('button', { name: 'Save Purchase', exact: true }).click(),
+      page.getByRole('button', { name: 'Save', exact: true }).click(),
     ]);
     assert.equal(response.status(), 201, await response.text());
     return pad((await response.json()).vchNo);

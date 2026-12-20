@@ -95,12 +95,11 @@ export function voucherShellCases(h) {
           `F-key strip one row: ${facts.stripOneRow}`,
           `controls past the right edge: ${facts.past}`,
         ].join('; ');
-        // A new Sales voucher shows Save and Exit only: Print needs a loaded voucher and the screen passes no Cancel or
-        // Delete handler to the shell (sales/page.tsx), so the bar is exactly these two, in the desktop's order.
+        // U253: a new Sales voucher shows the desktop's five buttons, in the desktop's order (Delete and Print act on a loaded bill).
         const expected = [
           'title above header: true',
           'bar at bottom: true',
-          'bar: save exit',
+          'bar: print save cancel delete exit',
           'typed date: true',
           'F-key strip one row: true',
           'controls past the right edge: 0',
@@ -577,6 +576,42 @@ const fitCase = (slug, route, source) =>
     },
   );
 const fitOnlyCases = FIT_ONLY_SCREENS.map(([slug, route, source]) => fitCase(slug, route, source));
+/** U253, U254: the desktop's five-button bar (TR_SALE.cs:4877-4936) on Sales, Purchase and Sales Return at 1366x768. */
+const DESKTOP_BAR_SCREENS = [
+  ['sales', '/txn/sales', 'TR_SALE.cs:4877-4936'],
+  ['purchase', '/txn/purchase', 'TR_PURC.cs (the same bar as TR_SALE.cs:4877-4936)'],
+  ['sale-return', '/txn/sale-return', 'TR_SALE_RTN.cs:2422-2429 BtnDelete; :15059 BtnDelete_Click'],
+];
+const desktopBarCases = DESKTOP_BAR_SCREENS.map(([slug, route, source]) =>
+  C(
+    `chrome.desktop-bar.${slug}`,
+    'T17',
+    'read-only',
+    `U253, U254. ${source}: at 1366x768 the one bottom bar has Print, Save, Cancel, Delete, Exit (Alt+P/S/C/D/X), inside the viewport, and the work area does not scroll`,
+    async (ctx) => {
+      const page = await open(ctx, route);
+      const facts = await page.evaluate(() => {
+        const bar = document.querySelector('main.content .voucher-actions');
+        const box = bar?.getBoundingClientRect();
+        return {
+          keys: bar
+            ? [...bar.querySelectorAll('[data-mnemonic]')].map((b) => b.dataset.mnemonic)
+            : [],
+          captions: bar ? [...bar.querySelectorAll('button')].map((b) => b.textContent.trim()) : [],
+          bottom: box ? Math.round(box.bottom) : -1,
+          height: window.innerHeight,
+        };
+      });
+      const chrome = await chromeFacts(page);
+      await ctx.shot(page, `desktop-bar-${slug}`);
+      const observation = `keys ${facts.keys.join(',')}; captions ${facts.captions.filter((c) => /^(Print|Save|Cancel|Delete|Exit)$/.test(c)).join('|')}; bar inside viewport ${facts.bottom > 0 && facts.bottom <= facts.height}; scroll ${chrome.vScroll <= 2 ? 'none' : chrome.vScroll + 'px'}`;
+      const expected =
+        'keys print,save,cancel,delete,exit; captions Print|Save|Cancel|Delete|Exit; bar inside viewport true; scroll none';
+      assert.equal(observation, expected);
+      return { observation, expected };
+    },
+  ),
+);
 const chromeCases = CHROME_SCREENS.flatMap(([slug, route, fits, focus, source]) => [
   C(
     `chrome.one-bar-typed-date.${slug}`,
@@ -1092,6 +1127,7 @@ export const voucherShell = {
     // ---- WP-S4A: the action bar, typed dates, fit and first focus of the transaction screens ----
     ...chromeCases,
     ...fitOnlyCases,
+    ...desktopBarCases,
     ...lastUiLeftoverCases({ C, open, focused }),
 
     // ---- groups the shell has no part in ----

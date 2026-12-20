@@ -2267,7 +2267,7 @@ export const salesOrder = {
           page.waitForResponse(
             (r) => new URL(r.url()).pathname === '/api/sales' && r.request().method() === 'POST',
           ),
-          page.getByRole('button', { name: 'Save Invoice', exact: true }).click(),
+          page.getByRole('button', { name: 'Save', exact: true }).click(),
         ]);
         assert.equal(sold.status(), 201, await sold.text());
         const sale = String((await sold.json()).vchNo).padStart(5, '0');
@@ -2388,7 +2388,7 @@ export const salesOrder = {
           page.waitForResponse(
             (r) => new URL(r.url()).pathname === '/api/sales' && r.request().method() === 'POST',
           ),
-          page.getByRole('button', { name: 'Save Invoice', exact: true }).click(),
+          page.getByRole('button', { name: 'Save', exact: true }).click(),
         ]);
         const body = await sold.text();
         assert.equal(sold.status(), 409, body);

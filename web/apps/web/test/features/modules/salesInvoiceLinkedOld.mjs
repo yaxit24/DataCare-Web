@@ -293,7 +293,7 @@ export function salesInvoiceLinkedOldCases(h) {
           const purchaseNo = afterCreate.purchases[0].VCH_NO;
 
           // Reopen: the row from linkedOldPurchases; the modal shows the stored purchase; edit the rate.
-          await page.getByRole('button', { name: 'New', exact: true }).click();
+          await page.getByRole('button', { name: 'Cancel', exact: true }).click();
           await h.loadVoucher(page, vchNo);
           assert.equal(await rowAmount(page), 9000);
           assert.match(await rowWeight(page), new RegExp(`${URD}/${purchaseNo}`));
@@ -325,7 +325,7 @@ export function salesInvoiceLinkedOldCases(h) {
               )
             )[0];
           const beforeRemark = await stamp();
-          await page.getByRole('button', { name: 'New', exact: true }).click();
+          await page.getByRole('button', { name: 'Cancel', exact: true }).click();
           await h.loadVoucher(page, vchNo);
           await page.getByText('Settlement and invoice fields', { exact: true }).click();
           await page
@@ -346,7 +346,7 @@ export function salesInvoiceLinkedOldCases(h) {
           assert.equal((await sale(ctx, vchNo)).old_amt, 9900);
 
           // Remove: the row is cleared and the save deletes the purchase.
-          await page.getByRole('button', { name: 'New', exact: true }).click();
+          await page.getByRole('button', { name: 'Cancel', exact: true }).click();
           await h.loadVoucher(page, vchNo);
           await page.getByRole('button', { name: 'Remove Old Gold purchase', exact: true }).click();
           assert.equal(await rowAmount(page), 0);
