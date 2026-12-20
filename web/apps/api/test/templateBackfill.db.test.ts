@@ -187,12 +187,12 @@ const PRINT_FILES = [
       await seedDemo(runtime, config);
       const units = async () =>
         (
-          await withTenant(owner, DEMO, (tx: any) =>
+          (await withTenant(owner, DEMO, (tx: any) =>
             tx.$queryRawUnsafe(
               `SELECT "IT_CODE",coalesce("UNIT_NAME",'') unit FROM "ITEM_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01'`,
               DEMO,
             ),
-          )
+          )) as any[]
         ).map((r: any) => [r.IT_CODE, r.unit]);
       expect((await units()).filter(([, unit]: string[]) => unit === '')).toEqual([]);
       expect(Object.fromEntries(await units())).toMatchObject({ GOLD: 'GMS', SILVR: 'GMS' });
