@@ -157,6 +157,16 @@ export interface VoucherLine {
    * KR_NET_WT (:13128); '' lets the server derive it, and a gross edit clears it (:9194 sets it from the gross).
    */
   krNetWt: string;
+  /**
+   * B146: cols 11 BagWt, 33 Lbr%, 50 KrTouch, 51 KrWst% and 52 KrFine as the Approval import (:16757, :16836,
+   * :16868-16876) or the reopen (:12467, :12515-12520) brought them; no grid arithmetic sets them, and the save writes
+   * them back (:13095, :13111, :13129-13131). '' leaves the column to the server.
+   */
+  bagWt: string;
+  lbrPrc: string;
+  krTouch: string;
+  krWestPct: string;
+  krFine: string;
 }
 
 /** One `MSG_IDTL` row as typed (strings, so a blank stays distinguishable from 0). */
@@ -226,7 +236,17 @@ export const blankDetail = (): DetailRow => ({
 
 export type LineField = Exclude<
   keyof VoucherLine,
-  'lbrTypeFromCompany' | 'explicit' | 'details' | 'detailsCopied' | 'oldSrNo' | 'krNetWt'
+  | 'lbrTypeFromCompany'
+  | 'explicit'
+  | 'details'
+  | 'detailsCopied'
+  | 'oldSrNo'
+  | 'krNetWt'
+  | 'bagWt'
+  | 'lbrPrc'
+  | 'krTouch'
+  | 'krWestPct'
+  | 'krFine'
 >;
 
 export const blankLine = (): VoucherLine => ({
@@ -285,6 +305,11 @@ export const blankLine = (): VoucherLine => ({
   detailsCopied: false,
   oldSrNo: '',
   krNetWt: '',
+  bagWt: '',
+  lbrPrc: '',
+  krTouch: '',
+  krWestPct: '',
+  krFine: '',
 });
 
 export interface VoucherHeader {
@@ -739,6 +764,8 @@ export function linePayload(line: VoucherLine, side: 'issue' | 'receive'): LineP
     if (filled(line.oldSrNo) && n(line.oldSrNo) > 0)
       (out as Record<string, unknown>).oldSrNo = n(line.oldSrNo);
     if (filled(line.krNetWt)) (out as Record<string, unknown>).krNetWt = n(line.krNetWt);
+    for (const field of WALKED_CELLS)
+      if (filled(line[field])) (out as Record<string, unknown>)[field] = n(line[field]);
   }
   if ([line.issueYear, line.issueBook, line.issueNo, line.issueSrno].some(filled)) {
     out.isuRef = {
@@ -750,6 +777,9 @@ export function linePayload(line: VoucherLine, side: 'issue' | 'receive'): LineP
   }
   return out;
 }
+
+/** B146: the issue cells only the Approval import and the reopen fill (cols 11, 33, 50, 51, 52). */
+const WALKED_CELLS = ['bagWt', 'lbrPrc', 'krTouch', 'krWestPct', 'krFine'] as const;
 
 const amount = (value: string): number | undefined => (filled(value) ? n(value) : undefined);
 
@@ -1135,6 +1165,12 @@ export function lineFromSaved(row: Row, side: 'issue' | 'receive'): VoucherLine 
     detailsCopied: side === 'issue' && Array.isArray(row.details),
     oldSrNo: side === 'issue' && Number(row.oldSrNo) > 0 ? String(row.oldSrNo) : '',
     krNetWt: side === 'issue' && row.krNetWt != null ? String(row.krNetWt) : '',
+    // B146: DISPLAY_DATA puts cols 11, 33 and 50-52 back (:12467, :12515-12520); the save writes them back.
+    bagWt: side === 'issue' && row.bagWt != null ? String(row.bagWt) : '',
+    lbrPrc: side === 'issue' && row.lbrPrc != null ? String(row.lbrPrc) : '',
+    krTouch: side === 'issue' && row.krTouch != null ? String(row.krTouch) : '',
+    krWestPct: side === 'issue' && row.krWestPct != null ? String(row.krWestPct) : '',
+    krFine: side === 'issue' && row.krFine != null ? String(row.krFine) : '',
   };
   line.storedFineKey = fineKey(line, side);
   return line;
