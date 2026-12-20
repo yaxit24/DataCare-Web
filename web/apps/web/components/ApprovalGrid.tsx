@@ -498,7 +498,12 @@ export function ApprovalGrid({
               <tr key={row} onFocus={() => sub.setActiveLine(row)}>
                 {kind === 'return' && (
                   <td>
-                    <input aria-label={`Orig Sr line ${row + 1}`} value={line.origSrNo} readOnly />
+                    <input
+                      aria-label={`Orig Sr line ${row + 1}`}
+                      value={line.origSrNo}
+                      readOnly
+                      style={{ width: 56 }}
+                    />
                   </td>
                 )}
                 <td>
@@ -510,12 +515,14 @@ export function ApprovalGrid({
                       onPick={(value) => fillTag(row, value)}
                       ariaLabel={`TagNo line ${row + 1}`}
                       required
+                      style={{ width: 110 }}
                     />
                   ) : (
                     <input
                       aria-label={`TagNo line ${row + 1}`}
                       value={line.tagNo}
                       readOnly={disabled || !onScanTag}
+                      style={{ width: 110 }}
                       onChange={(event) => set(row, 'tagNo', event.target.value)}
                       onKeyDown={(event) => {
                         if (event.key !== 'Enter' || !onScanTag) return;
@@ -533,9 +540,15 @@ export function ApprovalGrid({
                       value={line.itCode}
                       onChange={(v) => set(row, 'itCode', v)}
                       ariaLabel={`ItCode line ${row + 1}`}
+                      style={{ width: 90 }}
                     />
                   ) : (
-                    <input aria-label={`ItCode line ${row + 1}`} value={line.itCode} readOnly />
+                    <input
+                      aria-label={`ItCode line ${row + 1}`}
+                      value={line.itCode}
+                      readOnly
+                      style={{ width: 90 }}
+                    />
                   )}
                 </td>
                 {(['pcs', 'grossWt', 'netWt', 'touch'] as const).map((field) => (
@@ -545,6 +558,7 @@ export function ApprovalGrid({
                       value={line[field]}
                       onChange={(event) => set(row, field, event.target.value)}
                       readOnly={kind === 'return'}
+                      style={{ width: field === 'pcs' ? 50 : 76 }}
                     />
                   </td>
                 ))}

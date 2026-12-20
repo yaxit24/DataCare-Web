@@ -913,6 +913,29 @@ export const approvalIssue = {
       },
     ),
     C(
+      'grid.tag-item-width',
+      'T17',
+      'read-only',
+      'U261: TR_APR_ISU.cs MSG: the Tag and Item cells show their whole text at 1366x768 and Total Pcs counts filled rows only.',
+      async (ctx) => {
+        const tag = await seedApprovalTag(ctx, 'AIW');
+        const { page } = await openApproval(ctx);
+        await page.setViewportSize({ width: 1366, height: 768 });
+        assert.equal(await label(page, 'Total Pcs').inputValue(), '0', 'an empty form totals 0');
+        await fillIssue(page, tag.tag);
+        const tagBox = (await label(page, 'TagNo line 1').boundingBox()) ?? { width: 0 };
+        const itemBox = (await label(page, 'ItCode line 1').boundingBox()) ?? { width: 0 };
+        assert.ok(tagBox.width >= 90, `the tag cell shows its text, ${tagBox.width}px wide`);
+        assert.ok(itemBox.width >= 70, `the item cell shows its code, ${itemBox.width}px wide`);
+        assert.equal(await label(page, 'Total Pcs').inputValue(), '1');
+        await ctx.shot(page, 'grid-tag-item-width');
+        return {
+          observation: `tag ${Math.round(tagBox.width)}px, item ${Math.round(itemBox.width)}px, Total Pcs 1`,
+          expected: 'readable tag and item, Total Pcs 1',
+        };
+      },
+    ),
+    C(
       'enter.order',
       'T17',
       'read-only',

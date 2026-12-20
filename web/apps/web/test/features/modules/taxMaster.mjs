@@ -1528,7 +1528,7 @@ export const taxMaster = {
                 /\/api\/sales(\/|$)/.test(path(r)) &&
                 ['POST', 'PUT'].includes(r.request().method()),
             ),
-            page.getByRole('button', { name: 'Save Invoice', exact: true }).click(),
+            page.getByRole('button', { name: 'Save', exact: true }).click(),
           ]);
           assert.equal(sold.status(), 201, await sold.text());
           const vchNo = String((await sold.json()).vchNo).padStart(5, '0');

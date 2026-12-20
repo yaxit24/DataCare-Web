@@ -53,7 +53,7 @@ export function salesInvoiceResidualCases(h) {
     return seen;
   };
   const reopen = async (page, vchNo) => {
-    await page.getByRole('button', { name: 'New', exact: true }).click();
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
     await h.loadVoucher(page, vchNo);
   };
   /**

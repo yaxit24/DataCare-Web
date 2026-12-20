@@ -168,7 +168,7 @@ export function salesInvoiceOrderAdvanceCases(h) {
           assert.deepEqual(browserDialogs, [], 'no browser alert/confirm');
 
           // 4. Reopen: the note says who confirmed it and when.
-          await page.getByRole('button', { name: 'New', exact: true }).click();
+          await page.getByRole('button', { name: 'Cancel', exact: true }).click();
           await h.loadVoucher(page, vchNo);
           const note = await page
             .getByRole('note')
