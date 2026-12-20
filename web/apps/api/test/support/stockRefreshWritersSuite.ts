@@ -1,8 +1,10 @@
 import { PrismaClient, withTenant } from '@datacare/db';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createPurchase } from '../../src/modules/purchase/purchase.js';
-import { createSale } from '../../src/modules/sales/sales.js';
+import { createPurchase, editPurchase, getPurchase } from '../../src/modules/purchase/purchase.js';
+import { createSale, editSale, getSale } from '../../src/modules/sales/sales.js';
 import { stockCheck } from '../../src/modules/utilities/stockRefresh.js';
+import { applyStockAreaTx } from '../../src/modules/utilities/stockRefreshApply.js';
+import { STOCK_AREAS } from '../../src/modules/utilities/stockRefreshSpecs.js';
 import { assertIsolatedTestDatabase } from './isolatedDatabase.js';
 
 /**
@@ -173,13 +175,131 @@ export function stockWriterSuite(prefix: string): void {
       expect(await h.entryTimes()).toEqual([`${y}-06-10`]);
     });
 
-    it('matches a sale billed in cash, with a discount, and one with an unfixed rate', async () => {
-      await save({ cashAmt: 200, discountAmount: 100 });
+    it('matches a sale billed in cash and one with an unfixed rate', async () => {
+      await save({ cashAmt: 200 });
       await save({ rateUnfix: true });
       const vouchers = await h.everyVoucher('sales');
       expect(vouchers.map((v) => [v.status, cells(v)])).toEqual([
         ['match', []],
         ['match', []],
+      ]);
+    });
+
+    /** MAIN_STOCK ITM_DISC of the tenant's sale stock rows (SR_NO 3), by voucher and line. */
+    const itmDisc = async (): Promise<Array<[string, number, string | null]>> => {
+      const rows: Array<{ v: string; i: number; d: string | null }> = await withTenant(
+        h.owner,
+        h.scope.tenantId,
+        (tx: any) =>
+          tx.$queryRawUnsafe(
+            `SELECT "VCH_NO" v,"ISR_NO"::int i,"ITM_DISC" d FROM "MAIN_STOCK" WHERE tenant_id=$1 AND "SR_NO"=3
+              ORDER BY "VCH_NO","ISR_NO"`,
+            h.scope.tenantId,
+          ),
+      );
+      return rows.map((r) => [r.v, r.i, r.d]);
+    };
+    const spread = async (): Promise<number[]> => {
+      const rows: Array<{ n: string; s: string }> = await withTenant(
+        h.owner,
+        h.scope.tenantId,
+        (tx: any) =>
+          tx.$queryRawUnsafe(
+            `SELECT "NET_AMT"::text n,"IT_DISC_AMT"::text s FROM "SL_DETL" WHERE tenant_id=$1 ORDER BY "VCH_NO","SR_NO"`,
+            h.scope.tenantId,
+          ),
+      );
+      return rows.flatMap((r) => [Number(r.n), Number(r.s)]);
+    };
+    const applySales = () =>
+      withTenant(h.runtime, h.scope.tenantId, (tx: any) =>
+        applyStockAreaTx(
+          tx,
+          STOCK_AREAS.find((a) => a.id === 'sales')!,
+          h.scope,
+        ),
+      );
+
+    /**
+     * U25. The desktop SAVE posts the stock (TR_SALE.cs:16127) before it spreads the header discount into
+     * SL_DETL.IT_DISC_AMT (:16166-16193), and its SL_DETL insert leaves IT_DISC_AMT at its default 0 (:15376-15489;
+     * MS_UPDATE.cs:19797), so Sale_Stk's `A.IT_DISC_AMT + A.DISC_AMT` (Ac_Stock.cs:114) stores the line's own DISC_AMT.
+     * A Stock Refresh (Sale_Stk("", ""), MS_UPDATE.cs:2961) reads the spread value and stores IT_DISC_AMT + DISC_AMT.
+     *
+     * Hand-derived. Line 1: 2 g x 5,000 = 10,000 + labour 2 x 100 = 200 + Oth Amt 50 -> NET 10,250. Line 2: 1 g x 5,000
+     * + labour 100 -> NET 5,100. Bill net 15,350, header discount 100: IT_DISC_AMT = Math.Round(NET x 100 / 15,350, 2):
+     * 10,250 -> 66.775... = 66.78; 5,100 -> 33.224... = 33.22. Neither line has its own discount, so the save stores 0
+     * on both rows; the refresh stores 66.78 and 33.22.
+     */
+    it('a header discount: the save stores the line discount (0), an edit too, and the Stock Refresh stores the spread', async () => {
+      const line2 = { ...line, grossWt: 1, netWt: 1, otherAmount: 0 };
+      const created = await save({ cashAmt: 200, discountAmount: 100 }, [line, line2]);
+      expect(await spread()).toEqual([10250, 66.78, 5100, 33.22]);
+      expect(await itmDisc()).toEqual([
+        ['00001', 1, '0'],
+        ['00001', 2, '0'],
+      ]);
+      // An edit deletes and re-inserts SL_DETL before Sale_Stk (TR_SALE.cs:15168), so it stores the same.
+      const view: any = await getSale(h.runtime, { ...h.scope, coBook: 'TX' }, created.vchNo);
+      await editSale(
+        h.runtime,
+        {
+          scope: { ...h.scope, coBook: 'TX' },
+          mainUser: 'tester',
+          acCode: 'CUST',
+          acName: 'Synthetic Customer',
+          vchDate: `${y}-06-10`,
+          taxRatePct: 3,
+          taxCode: '10',
+          interState: false,
+          cashAmt: 200,
+          discountAmount: 100,
+        } as any,
+        [line, line2],
+        created.vchNo,
+        view.version,
+      );
+      expect(await spread()).toEqual([10250, 66.78, 5100, 33.22]);
+      expect(await itmDisc()).toEqual([
+        ['00001', 1, '0'],
+        ['00001', 2, '0'],
+      ]);
+      // The Stock check names what a desktop Stock Refresh would change, and the rebuild writes it.
+      const [v] = await h.everyVoucher('sales');
+      expect([
+        v!.status,
+        v!.changed.map((c) => [c.key, c.col, c.stored, Number(c.expected), c.kind]),
+      ]).toEqual([
+        'differs',
+        [
+          ['3/1', 'ITM_DISC', '0', 66.78, 'value'],
+          ['3/2', 'ITM_DISC', '0', 33.22, 'value'],
+        ],
+      ]);
+      await applySales();
+      expect((await itmDisc()).map(([vch, i, d]) => [vch, i, Number(d)])).toEqual([
+        ['00001', 1, 66.78],
+        ['00001', 2, 33.22],
+      ]);
+      const after = await h.everyVoucher('sales');
+      expect(after.map((x) => [x.status, cells(x)])).toEqual([['match', []]]);
+    });
+
+    /**
+     * U25. A line discount (grid column 32 -> SL_DETL.DISC_AMT, TR_SALE.cs:15429) of 20 on a one-line bill with a header
+     * discount of 100: the save stores the line's 20; the spread on the only line is Math.Round(NET x 100 / NET, 2) =
+     * 100, so the Stock Refresh stores 100 + 20 = 120.
+     */
+    it('a line discount: the save stores it alone, the Stock Refresh adds the header spread', async () => {
+      await save({ cashAmt: 200, discountAmount: 100 }, [{ ...line, discountAmount: 20 }]);
+      expect(await itmDisc()).toEqual([['00001', 1, '20']]);
+      const [v] = await h.everyVoucher('sales');
+      expect(v!.changed.map((c) => [c.key, c.col, c.stored, Number(c.expected)])).toEqual([
+        ['3/1', 'ITM_DISC', '20', 120],
+      ]);
+      await applySales();
+      expect((await itmDisc()).map(([vch, i, d]) => [vch, i, Number(d)])).toEqual([
+        ['00001', 1, 120],
       ]);
     });
 
@@ -246,36 +366,45 @@ export function stockWriterSuite(prefix: string): void {
         vi.useRealTimers();
       });
 
+      const purchaseInput = {
+        scope: { ...h.scope, coBook: 'PUR' },
+        acCode: 'SUP',
+        vchDate: `${y}-06-10`,
+        taxRatePct: 3,
+        taxCode: '10',
+        interState: false,
+      } as any;
+      const purchaseLines = (withStock?: string) =>
+        [{ itCode: 'G', pcs: 1, netWt: 1, touch: 100, metalAmount: 100, withStock }] as any;
       const save = (withStock?: string) =>
-        createPurchase(
-          h.runtime,
-          {
-            scope: { ...h.scope, coBook: 'PUR' },
-            acCode: 'SUP',
-            vchDate: `${y}-06-10`,
-            taxRatePct: 3,
-            taxCode: '10',
-            interState: false,
-          } as any,
-          [{ itCode: 'G', pcs: 1, netWt: 1, touch: 100, metalAmount: 100, withStock }] as any,
-        );
+        createPurchase(h.runtime, purchaseInput, purchaseLines(withStock));
 
       /**
        * With WITH_STOCK Y (TR_PURC.cs:13151-13167) the purchase writer's stock row is the desktop's row in every cell but
-       * two: ITM_DISC, which the writer leaves empty where the desktop writes '0' (plan U25), and the blank table code of a
-       * line typed without one, which a desktop Stock Refresh gives the table '001' (MS_UPDATE.cs:3047). Each is `minor`:
-       * an empty cell the desktop would fill, never a match. ITM_LOT is '' as the desktop writes it (WP-T1); ENTRY_TIME is
-       * the line's time (A.VCH_TIME, Ac_Stock.cs:140; plan B131).
+       * one: the blank table code of a line typed without one, which a desktop Stock Refresh gives the table '001'
+       * (MS_UPDATE.cs:3047), so it is `minor`: an empty cell the desktop would fill, never a match. ITM_DISC is '0' as
+       * Purc_Stk writes it at the save and at the refresh alike (Ac_Stock.cs:140; plan U25), ITM_LOT '' as the desktop
+       * writes it (WP-T1); ENTRY_TIME is the line's time (A.VCH_TIME, Ac_Stock.cs:140; plan B131).
        */
       const minorPurchase = async () => {
         const vouchers = await h.everyVoucher('purchase');
         expect(
           vouchers.map((v) => [v.status, v.storedRows, v.changed.map((c) => `${c.col} ${c.kind}`)]),
           JSON.stringify(vouchers),
-        ).toEqual([['minor', 1, ['TBL_CODE blank', 'ITM_DISC blank']]]);
+        ).toEqual([['minor', 1, ['TBL_CODE blank']]]);
         expect(await h.entryTimes()).toEqual([`${y}-06-10`]);
+        const disc: Array<{ d: string | null }> = await withTenant(
+          h.owner,
+          h.scope.tenantId,
+          (tx: any) =>
+            tx.$queryRawUnsafe(
+              `SELECT "ITM_DISC" d FROM "MAIN_STOCK" WHERE tenant_id=$1`,
+              h.scope.tenantId,
+            ),
+        );
+        expect(disc.map((r) => r.d)).toEqual(['0']);
       };
-      it('differs from a purchase line the way the desktop saves it only in two empty cells: WITH_STOCK Y', async () => {
+      it('differs from a purchase line the way the desktop saves it only in one empty cell: WITH_STOCK Y', async () => {
         await save('Y');
         await minorPurchase();
       });
@@ -286,6 +415,20 @@ export function stockWriterSuite(prefix: string): void {
        */
       it('a purchase line saved with a blank WITH_STOCK checks like WITH_STOCK Y', async () => {
         await save();
+        await minorPurchase();
+      });
+
+      /** U25: an edit re-runs Purc_Stk (TR_PURC.cs:13667-13682), which writes ITM_DISC 0 again (Ac_Stock.cs:140). */
+      it('an edited purchase keeps ITM_DISC 0', async () => {
+        const created = await save('Y');
+        const view: any = await getPurchase(h.runtime, purchaseInput.scope, created.vchNo);
+        await editPurchase(
+          h.runtime,
+          purchaseInput,
+          purchaseLines('Y'),
+          created.vchNo,
+          view.version,
+        );
         await minorPurchase();
       });
     },

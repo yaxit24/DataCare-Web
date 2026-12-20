@@ -1266,6 +1266,9 @@ async function writePurchaseTx(
       ITM_SIZE: '',
       // U25: Purc_Stk copies ITM_LOT on a loose row, '' on a tag row (Ac_Stock.cs:140, :142); never NULL.
       ITM_LOT: c.in.tagNo ? '' : text(c.in.itmLot).slice(0, 10),
+      // U25: Purc_Stk writes the literal 0 (Ac_Stock.cs:140; the tag row too, :142), which TR_PURC's save calls
+      // (TR_PURC.cs:13682) and the Data Refresh rebuild calls alike (MS_UPDATE.cs:2963); never NULL.
+      ITM_DISC: '0',
     }));
   mainStock.push(...(tagGrid.mainStock as typeof mainStock));
 
