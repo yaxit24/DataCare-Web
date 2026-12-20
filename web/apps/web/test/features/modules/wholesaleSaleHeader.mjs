@@ -160,25 +160,21 @@ export const headerCases = ({ C, open: openScreen, seedTag, sell, voucherOf }) =
         await value(page, 'Fine Issue line 1', '9.160');
         const { westPct } = boxes(page);
         await westPct.fill('1.5');
-        const asked = [];
-        page.once('dialog', (dialog) => {
-          asked.push(dialog.message());
-          void dialog.accept();
-        });
+        // The harness accepts every dialog (harness.mjs); the case records what was asked.
+        const messages = [];
+        const onDialog = (dialog) => messages.push(dialog.message());
+        page.on('dialog', onDialog);
         await westPct.press('F1');
         await value(page, 'West% Issue line 1', '1.50');
         // 10 × (91.6 + 1.5) / 100 = 9.31 (:17310).
         await value(page, 'Fine Issue line 1', '9.310');
-        assert.deepEqual(asked, ['Are You Sure To Update All Item Westage Adjust As Per West % ?']);
+        assert.deepEqual(messages, [
+          'Are You Sure To Update All Item Westage Adjust As Per West % ?',
+        ]);
+        messages.length = 0;
         await ctx.shot(page, 'wh-west-f1-adjusted');
         // A negative box larger than the row's West % is refused row by row (:17297-17300).
         await westPct.fill('-5');
-        const messages = [];
-        const onDialog = (dialog) => {
-          messages.push(dialog.message());
-          void dialog.accept();
-        };
-        page.on('dialog', onDialog);
         await westPct.press('F1');
         for (let i = 0; i < 50 && messages.length < 2; i++) await page.waitForTimeout(100);
         page.off('dialog', onDialog);

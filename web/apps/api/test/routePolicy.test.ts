@@ -240,8 +240,10 @@ describe('route policy registry', () => {
     // WP-R1H (G113) adds the Cash Bank report's voucher zoom GET /reports/cash-book/zoom: 909 + 1 = 910.
     // WP-W1 adds the new-voucher employee of Rate Cut, Wh Quotation (TR_WH_SALE via MDI_FORM.cs:8112, :8242) and
     // Tour Sales (TR_TOUR_SALE.cs:9926): GET /rate-cut, /wholesale-quotations, /tour-sales /entry-helps: 910 + 3 = 913.
-    expect(routes).toHaveLength(913);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(913);
+    // WP-W1 (G14) adds the RATE CUT book's own print, file list and Set (TR_WH_SALE BtnPrint_Click / PrintVchSet):
+    // GET /rate-cut/:vchNo/print, GET /rate-cut/print-files, POST /rate-cut/print-files/default: 913 + 3 = 916.
+    expect(routes).toHaveLength(916);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(916);
 
     const policies = routes.map((route) => ({
       ...route,

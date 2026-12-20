@@ -283,12 +283,12 @@ describe('assertWholesaleItemCodes', () => {
     );
     await exec(`UPDATE "CO_SET" SET "DUP_PRINT"='Y' WHERE tenant_id=$1`, tenantId);
     list = await files();
-    // WhSalesBill is the one file with a web layout; the screen says so for the others before they are printed.
+    // WP-W1: WhSalesBillSumm has its own web layout now, so no file of the list is noted.
     expect(list.json()).toMatchObject({
       files: ['', 'WhSalesBill', 'WhSalesBillSumm'],
       selected: 'WhSalesBill',
       duplicate: true,
-      noWebLayout: ['WhSalesBillSumm'],
+      noWebLayout: [],
     });
     const set = await app.inject({
       method: 'POST',
@@ -308,10 +308,17 @@ describe('assertWholesaleItemCodes', () => {
       headers: { cookie },
     });
     expect(printed.statusCode, printed.body).toBe(200);
-    expect(printed.headers['x-print-template']).toBe(
-      'wh-sales-bill; file=WhSalesBillSumm; default',
-    );
-    const html = printed.body;
+    expect(printed.headers['x-print-template']).toBe('wh-sales-bill-summ; file=WhSalesBillSumm');
+    // Two ticked copies print the summary twice (it prints no copy word).
+    expect(printed.body.match(/<div class="page">/g)?.length).toBe(2);
+    expect(printed.body).toContain('Issue Item');
+    const bill = await app.inject({
+      method: 'GET',
+      url: `/wholesale-sales/${vchNo}/print?coBook=WHS&format=html&file=WhSalesBill&copies=OD`,
+      headers: { cookie },
+    });
+    expect(bill.headers['x-print-template']).toBe('wh-sales-bill; file=WhSalesBill');
+    const html = bill.body;
     const original = html.indexOf('<td>ORIGINAL</td>');
     expect(original).toBeGreaterThan(0);
     expect(html.indexOf('<td>DUPLICATE</td>')).toBeGreaterThan(original);

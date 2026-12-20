@@ -19,12 +19,15 @@ const NO_PRINT_RIGHTS = 'You Have No Print Rights.....'; // TR_WH_SALE.cs:13660
  * - Set and Print wait while the voucher form is busy (a save or a delete is running), as Print did before G14.
  */
 export function WholesalePrintBar({
+  endpoint = '/wholesale-sales',
   coBook,
   vchNo,
   canPrint,
   busy = false,
   onMessage,
 }: {
+  /** Wh Sales or, on a RATE CUT book, Rate Cut (the same TR_WH_SALE print, WP-W1). */
+  endpoint?: '/wholesale-sales' | '/rate-cut';
   coBook: string;
   vchNo: string;
   canPrint: boolean;
@@ -42,7 +45,7 @@ export function WholesalePrintBar({
   useEffect(() => {
     if (!coBook) return;
     get<{ files: string[]; selected: string; duplicate: boolean; noWebLayout?: string[] }>(
-      `/wholesale-sales/print-files?${scope}`,
+      `${endpoint}/print-files?${scope}`,
     )
       .then((r) => {
         setFiles(r.files?.length ? r.files : ['']);
@@ -54,7 +57,7 @@ export function WholesalePrintBar({
   }, [scope, coBook]);
   const open = (copies: string) =>
     openDocument(
-      `/api/wholesale-sales/${encodeURIComponent(vchNo)}/print?${scope}&file=${encodeURIComponent(file)}&copies=${copies}&format=html`,
+      `/api${endpoint}/${encodeURIComponent(vchNo)}/print?${scope}&file=${encodeURIComponent(file)}&copies=${copies}&format=html`,
     );
   return (
     <>
@@ -75,7 +78,7 @@ export function WholesalePrintBar({
         className="ghost"
         disabled={busy}
         onClick={() =>
-          post<{ message: string }>(`/wholesale-sales/print-files/default?${scope}`, { file })
+          post<{ message: string }>(`${endpoint}/print-files/default?${scope}`, { file })
             .then((r) => onMessage(r.message))
             .catch((e) =>
               onMessage(e instanceof ApiError ? (e.body?.message ?? e.message) : 'failed', true),

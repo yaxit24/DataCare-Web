@@ -1849,6 +1849,66 @@ export const wholesaleSale = {
       },
     ),
     C(
+      'output.print-rate-cut-book',
+      'T16',
+      'output',
+      'G14 (WP-W1): the RATE CUT screen prints its own vouchers (TR_WH_SALE BtnPrint_Click on a RATE CUT book, MDI_FORM.cs:8112-8118): the Print bar offers RateCutItmBill by default (PrintVchSet :11975-11984) and a voucher with no lines prints RateCutBill (:13782-13786)',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await page.goto('/txn/rate-cut');
+        await page.getByRole('heading', { name: 'Rate Cut', exact: true }).waitFor();
+        const book = page.getByRole('combobox', { name: 'Configured book', exact: true });
+        for (let i = 0; i < 50 && !(await book.inputValue()); i++) await page.waitForTimeout(100);
+        const coBook = await book.inputValue();
+        const created = await page.request.post('/api/rate-cut', {
+          headers: await sessionHeaders(page),
+          data: {
+            coBook,
+            vchDate: DAY,
+            acCode: PARTIES.local.code,
+            itType: 'G',
+            lines: [],
+            receivedLines: [],
+            fineRate: 7300,
+            settleDrFine: 2.05,
+            receivedPay: { cash: 14965 },
+          },
+        });
+        assert.equal(created.status(), 201, await created.text());
+        const no = String((await created.json()).vchNo).padStart(5, '0');
+        await page.getByLabel('Voucher No', { exact: true }).fill(no);
+        await page.getByRole('button', { name: 'Load', exact: true }).click();
+        const select = page.getByRole('combobox', { name: 'Print file', exact: true });
+        for (let i = 0; i < 50 && (await select.inputValue()) !== 'RateCutItmBill'; i++)
+          await page.waitForTimeout(100);
+        assert.equal(await select.inputValue(), 'RateCutItmBill');
+        await page.getByRole('button', { name: 'Print', exact: true }).click();
+        const menu = page.getByRole('dialog', { name: 'Print Menu' });
+        const request = page
+          .context()
+          .waitForEvent('request', (r) => /\/api\/rate-cut\/\d+\/print\?/.test(r.url()));
+        const [popup] = await Promise.all([
+          page.waitForEvent('popup'),
+          menu.getByRole('button', { name: 'View', exact: true }).click(),
+        ]);
+        const document = await page.request.get((await request).url());
+        const html = await document.text();
+        await popup.close();
+        assert.equal(document.status(), 200, html.slice(0, 200));
+        const template = document.headers()['x-print-template'] ?? '';
+        assert.equal(template, 'rate-cut-bill; file=RateCutBill');
+        assert.ok(html.includes('Receive (Jama) Fine :'), 'the RateCutBill fine rows print');
+        assert.ok(html.includes('14,965.00'), 'the cut amount prints');
+        await ctx.shot(page, 'rate-cut-print-bar');
+        return {
+          observation: `rate cut ${no}: Print file RateCutItmBill offered; the no-line voucher printed ${template}`,
+          expected: 'RateCutBill for a voucher with no lines, under the Rate Cut screen',
+          output: Buffer.from(html),
+        };
+      },
+    ),
+    C(
       'keyboard.alt-s-saves',
       'T17',
       'mutation',

@@ -1297,9 +1297,11 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
         >
           Delete
         </button>
-        {workflow === 'wholesale-sale' && loadedVoucherNo ? (
-          // G14: print file choice, Set and the Print Menu (TR_WH_SALE.cs:11929-11990, :13654-13845).
+        {(workflow === 'wholesale-sale' || workflow === 'rate-cut') && loadedVoucherNo ? (
+          // G14: print file choice, Set and the Print Menu (TR_WH_SALE.cs:11929-11990, :13654-13845); Rate Cut is the
+          // same form on a RATE CUT book (MDI_FORM.cs:8112-8118), WP-W1.
           <WholesalePrintBar
+            endpoint={workflow === 'rate-cut' ? '/rate-cut' : '/wholesale-sales'}
             coBook={coBook}
             vchNo={loadedVoucherNo}
             canPrint={rights.canPrint}
@@ -1336,7 +1338,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
         onLoad={(vchNo) => void openFromKeys(vchNo)}
         openKey={numberKeys.listKey}
         printHref={
-          (workflow === 'wholesale-sale' || workflow === 'wholesale-quotation') && rights.canPrint
+          workflow !== 'tour-sale' && rights.canPrint
             ? (vchNo) =>
                 `/api${cfg.endpoint}/${encodeURIComponent(vchNo)}/print?coBook=${encodeURIComponent(coBook)}&format=html`
             : undefined

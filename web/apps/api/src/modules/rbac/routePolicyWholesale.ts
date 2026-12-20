@@ -41,7 +41,16 @@ export const WHOLESALE_FORM_ROUTES: ReadonlyArray<readonly [string, readonly str
   ],
   // WP-W1: Rate Cut opens TR_WH_SALE too (MDI_FORM.cs:8112-8118), and Tour Sales' CLEAR_DATA has its own "001"
   // (TR_TOUR_SALE.cs:9926-9934).
-  ['Cash / Bank/Rate Cut (price fixing)', ['GET /rate-cut/entry-helps']],
+  // G14 (WP-W1): its own print, file list and Set (BtnPrint_Click :13654-13845, PrintVchSet :11929-11990).
+  [
+    'Cash / Bank/Rate Cut (price fixing)',
+    [
+      'GET /rate-cut/entry-helps',
+      'GET /rate-cut/:vchNo/print',
+      'GET /rate-cut/print-files',
+      'POST /rate-cut/print-files/default',
+    ],
+  ],
   ['Sales/Tour / Approval Sale', ['GET /tour-sales/entry-helps']],
   [
     'Sales/Wholesale Sale Return',
