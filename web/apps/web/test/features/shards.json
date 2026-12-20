@@ -58,7 +58,8 @@
       "approval-report",
       "data-import",
       "shared-lookup",
-      "hallmark-sale"
+      "hallmark-sale",
+      "old-item-sales"
     ]
   }
 }
