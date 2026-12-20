@@ -14,8 +14,9 @@ import type { ZoomRefine, ZoomTarget } from './voucherZoom.js';
  * keys, components/VoucherNumberKeys.tsx; Sales has its own effect, txn/sales/page.tsx :515-524) or, for Fine Jv,
  * `?vch=&book=` (txn/fine-jv/page.tsx:163-171). The families below are the desktop ones whose web screen does today.
  * The other RP_LEDR families (Membership, Bill Rec, Tag Split, Labour Work, Fine Sale / Purchase, Tag Wt Change, Emp
- * Jv, E Invoice, Loan Int Entry, manufacturing, ...) answer no target and the row opens nothing, until their screens
- * read the address: each then adds one line here and its path to LEDGER_ZOOM_SCREENS (plan item G110).
+ * Jv, E Invoice, Loan Int Entry, Bul Wh Sale, manufacturing) are not in Lite: no Lite menu opens their forms
+ * (MDI_FORM.cs, the 49 Lite captions; plan item G110), so they answer no target and the row opens nothing. A screen
+ * that gains one reads the address and adds one line here and its path to LEDGER_ZOOM_SCREENS.
  */
 export const LEDGER_ZOOM_TARGETS: Readonly<Record<string, ZoomTarget>> = {
   // :10674-10690 (TR_SALE; TR_SALE_HM is Hallmark Sale, which has no zoom address yet)
