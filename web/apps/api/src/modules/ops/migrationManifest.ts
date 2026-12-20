@@ -320,7 +320,7 @@ export const EXPECTED_MIGRATIONS: ReadonlyArray<{
   },
   {
     // B235: SRNO_MAST keeps the tag-serial counter (blank TAG_NO, partial unique index) beside the desktop's per-tag rows (TR_PURC.cs:13052-13055).
-    name: '20261220110000_srno_mast_per_tag_rows',
+    name: '20261220130000_srno_mast_per_tag_rows',
     checksum: '88ae94d9ec4a805b8394917504ac0889f89715882168fb3fa1b52fe96dbe2a99',
   },
 ];

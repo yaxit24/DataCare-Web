@@ -6,7 +6,7 @@ import { nextTagNoTx, type VoucherScope } from '../src/modules/vouchers/numberin
 import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
 
 /**
- * B235 migration 20261220110000_srno_mast_per_tag_rows: SRNO_MAST keeps the web's tag-serial counter (the row with a
+ * B235 migration 20261220130000_srno_mast_per_tag_rows: SRNO_MAST keeps the web's tag-serial counter (the row with a
  * blank TAG_NO, unique per tenant, company and location) and takes the desktop's per-tag rows beside it (NextDm
  * TR_PURC.cs:13052-13055, TR_TAG_OPBL.cs:10941-10953).
  *
@@ -19,7 +19,7 @@ const TENANT = 'b235-srno-mast-mig';
 const SCRATCH = 'b235_srno_mast_scratch';
 const migration = readFileSync(
   new URL(
-    '../../../packages/db/prisma/migrations/20261220110000_srno_mast_per_tag_rows/migration.sql',
+    '../../../packages/db/prisma/migrations/20261220130000_srno_mast_per_tag_rows/migration.sql',
     import.meta.url,
   ),
   'utf8',
