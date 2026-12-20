@@ -265,10 +265,7 @@ export const headerCases = [
           )[0].top + 1,
         ).padStart(5, '0');
       const holds = (value) =>
-        page.waitForFunction(
-          (n) => document.querySelector('[aria-label="Vch No"]')?.value === n,
-          value,
-        );
+        page.waitForFunction((n) => document.querySelector('#fine-jv-vch-no')?.value === n, value);
       const before = await nextNo();
       await openFineJv(page);
       await holds(before);
