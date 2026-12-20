@@ -655,6 +655,125 @@ export const purchaseReturn = {
     ),
 
     C(
+      'wp-p3.tag-grid-tag-labour',
+      'T04',
+      'mutation',
+      'B232, TR_KR_ISU.cs:3398-3459 (NextDm :3430-3431, :3457-3458); TR_PURC.cs:12994-12998: a tag made by the Purchase tag grid keeps its labour in LBR_TYPE / LBR_RATE / LBR_AMT (KR_LBR_RATE 0); picked on a return the row shows L Type G, Making/g 100 and L Amt 550 without typing, as the Lite desktop showed for ORG00004 (r2-pr-row-desk.png), and PR_DETL saves LBR_RATE 100, LBR_AMT 550',
+      async (ctx) => {
+        // An ORG-style item: the grid numbers its tags PR_CODE + TAG_TYPE + location + serial (TR_PURC.cs:11296-11300).
+        const item = ITEMS.gold.code;
+        const [before] = await ctx.rows(
+          `SELECT "PR_CODE" pr,"TAG_TYPE" tt FROM "ITEM_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "IT_CODE"=$2`,
+          item,
+        );
+        await ctx.owner.$executeRawUnsafe(
+          `UPDATE "ITEM_MAST" SET "PR_CODE"='OR',"TAG_TYPE"='G' WHERE tenant_id=$1 AND "CO_CODE"='01' AND "IT_CODE"=$2`,
+          ctx.tenantId,
+          item,
+        );
+        try {
+          const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
+          const p = purchaseInvoiceSetup;
+          await p.openPurchase(page);
+          await p.pickSupplier(page, PARTIES.local.code);
+          // One item line of 5.5 g into the tag grid (Esc from the item row), one tag: GrWt 5.5, LType G, LbrRate 100.
+          await p.fillLine(page, 0, {
+            ...p.LINE_G,
+            gross: '5.5',
+            net: '5.5',
+            rate: '6000',
+            lType: 'G',
+            making: '100',
+          });
+          await p.cell(page, 0, p.COL.othAmt).focus();
+          await p.cell(page, 0, p.COL.othAmt).press('Escape');
+          const tags = page.getByTestId('purchase-tag-grid');
+          const tagCell = (label) => tags.getByLabel(`Tag ${label} row 1`, { exact: true });
+          await tagCell('ItCode').waitFor();
+          await tagCell('ItCode').fill(item);
+          await tagCell('ItCode').press('Escape');
+          await tagCell('TagNo').focus();
+          for (let i = 0; i < 50 && (await tagCell('TagNo').inputValue()) === ''; i++)
+            await page.waitForTimeout(100);
+          const tagNo = await tagCell('TagNo').inputValue();
+          assert.match(tagNo, /^ORG1\d{5}$/, 'the tag grid numbers the tag');
+          await tagCell('Counter').fill('001');
+          await tagCell('Counter').press('Escape');
+          await tagCell('GrWt').fill('5.5');
+          await tagCell('LType').fill('G');
+          await tagCell('LbrRate').fill('100');
+          assert.equal(await tagCell('LbrAmt').inputValue(), '550');
+          const bought = await p.save(page);
+          assert.equal(bought.status(), 201, await bought.text());
+          const [made] = await ctx.rows(
+            `SELECT btrim(coalesce("LBR_TYPE"::text,'')) lt,"LBR_RATE"::float lr,"LBR_AMT"::float la,
+                    coalesce("KR_LBR_RATE",0)::float klr
+               FROM "BAR_DETL" WHERE tenant_id=$1 AND "TAG_NO"=$2`,
+            tagNo,
+          );
+          assert.deepEqual(
+            made,
+            { lt: 'G', lr: 100, la: 550, klr: 0 },
+            'the tag as the grid wrote it',
+          );
+
+          await openReturn(page, { original: false });
+          await pickSupplier(page, PARTIES.local.code);
+          const tag = cell(page, 0, 2);
+          await tag.fill(tagNo);
+          await tag.locator('xpath=..').getByText(tagNo, { exact: true }).first().click();
+          await page.waitForFunction(
+            (el) => el && el.value === '100',
+            await cell(page, 0, 8).elementHandle(),
+          );
+          const making = await cell(page, 0, 8).inputValue();
+          await cell(page, 0, 7).fill('6000');
+          const response = await save(page);
+          assert.equal(response.status(), 201, await response.text());
+          const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+          const [d] = await ctx.rows(
+            `SELECT "TAG_NO"::text tag,btrim(coalesce("LBR_TYPE"::text,'')) lt,"LBR_RATE"::float lr,
+                    "LBR_AMT"::float lbr,"ITM_FINE"::float fine,"ITM_AMT"::float amt,"TOT_AMT"::float tot
+               FROM "PR_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+            vchNo,
+          );
+          // Fine 5.5 (the grid saves fine = net), metal 5.5 x 6000 = 33,000, labour 5.5 x 100 = 550, line 33,550.
+          const expected = {
+            tag: tagNo,
+            lt: 'G',
+            lr: 100,
+            lbr: 550,
+            fine: 5.5,
+            amt: 33000,
+            tot: 33550,
+          };
+          assert.deepEqual(d, expected);
+          const [out] = await ctx.rows(
+            `SELECT "ITM_SIGN" sign,"ITM_GWT"::float gwt FROM "MAIN_STOCK"
+              WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+            vchNo,
+          );
+          assert.deepEqual(out, { sign: '-', gwt: 5.5 }, 'the tag leaves stock');
+          return {
+            observation: `purchase tag ${tagNo} (LBR_RATE 100, KR_LBR_RATE 0) picked on return ${vchNo}: Making/g ${making} without typing; PR_DETL LBR_RATE ${d.lr}, LBR_AMT ${d.lbr}, TOT ${d.tot}; stock out ${out.gwt}`,
+            expected: { making: '100', ...expected },
+            database: { tag: made, line: d, stock: out },
+            downstream: { stockOut: 1 },
+          };
+        } finally {
+          await ctx.owner.$executeRawUnsafe(
+            `UPDATE "ITEM_MAST" SET "PR_CODE"=$3,"TAG_TYPE"=$4 WHERE tenant_id=$1 AND "CO_CODE"='01' AND "IT_CODE"=$2`,
+            ctx.tenantId,
+            item,
+            before?.pr ?? null,
+            before?.tt ?? null,
+          );
+        }
+      },
+    ),
+
+    C(
       'create.against-purchase',
       'T04',
       'mutation',

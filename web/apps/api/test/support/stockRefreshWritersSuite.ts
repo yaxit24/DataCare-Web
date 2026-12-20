@@ -303,6 +303,137 @@ export function stockWriterSuite(prefix: string): void {
       ]);
     });
 
+    /** SL_DETL IT_TAX_AMT of the tenant's sale lines, by voucher and line. */
+    const lineTax = async (): Promise<number[]> => {
+      const rows: Array<{ t: string }> = await withTenant(h.owner, h.scope.tenantId, (tx: any) =>
+        tx.$queryRawUnsafe(
+          `SELECT "IT_TAX_AMT"::text t FROM "SL_DETL" WHERE tenant_id=$1 ORDER BY "VCH_NO","SR_NO"`,
+          h.scope.tenantId,
+        ),
+      );
+      return rows.map((r) => Number(r.t));
+    };
+
+    /**
+     * U25, Hallmark Sale. TR_SALE_HM's after-save spread writes SL_DETL.IT_TAX_AMT only (TR_SALE_HM.cs:11660-11683) and
+     * nothing in the form writes IT_DISC_AMT (no reference in TR_SALE_HM.cs, main or NextDm), so its SL_DETL insert
+     * leaves the column at its default 0 (MS_UPDATE.cs:19797). Sale_Stk runs inside the save (TR_SALE_HM.cs:11650) and a
+     * Stock Refresh runs it again (MS_UPDATE.cs:2961); both store `A.IT_DISC_AMT + A.DISC_AMT` (Ac_Stock.cs:114) =
+     * 0 + DISC_AMT.
+     *
+     * Hand-derived, the same bill as the Sales Invoice case above: lines NET 10,250 and 5,100, header discount 100.
+     * IT_DISC_AMT is 0 on both lines (the Sales Invoice would store 66.78 / 33.22); neither line has its own discount, so
+     * ITM_DISC is 0 at the save and 0 + 0 = 0 after the refresh: the Stock check finds a match and the rebuild changes
+     * nothing. The tax is still spread, as the Sales Invoice spreads it (TR_SALE_HM.cs:11672-11677 = TR_SALE.cs:16151).
+     */
+    it('a Hallmark Sale with a header discount: IT_DISC_AMT stays 0, the save and the Stock Refresh store DISC_AMT', async () => {
+      const line2 = { ...line, grossWt: 1, netWt: 1, otherAmount: 0 };
+      const created = await save({ cashAmt: 200, discountAmount: 100, hallmarkForm: true }, [
+        line,
+        line2,
+      ]);
+      expect(await spread()).toEqual([10250, 0, 5100, 0]);
+      expect(await itmDisc()).toEqual([
+        ['00001', 1, '0'],
+        ['00001', 2, '0'],
+      ]);
+      // The tax spread is the Sales Invoice's: the same bill saved as a Sales Invoice stores the same IT_TAX_AMT.
+      await save({ cashAmt: 200, discountAmount: 100 }, [line, line2]);
+      const [hm1, hm2, sl1, sl2] = await lineTax();
+      expect([hm1, hm2]).toEqual([sl1, sl2]);
+      expect(hm1! + hm2!).toBeGreaterThan(0);
+      expect(await spread()).toEqual([10250, 0, 5100, 0, 10250, 66.78, 5100, 33.22]);
+      // An edit from the Hallmark Sale deletes and re-inserts SL_DETL (TR_SALE_HM.cs:11039): still 0.
+      const view: any = await getSale(h.runtime, { ...h.scope, coBook: 'TX' }, created.vchNo);
+      await editSale(
+        h.runtime,
+        {
+          scope: { ...h.scope, coBook: 'TX' },
+          mainUser: 'tester',
+          acCode: 'CUST',
+          acName: 'Synthetic Customer',
+          vchDate: `${y}-06-10`,
+          taxRatePct: 3,
+          taxCode: '10',
+          interState: false,
+          cashAmt: 200,
+          discountAmount: 100,
+          hallmarkForm: true,
+        } as any,
+        [line, line2] as any,
+        created.vchNo,
+        view.version,
+      );
+      expect((await spread()).slice(0, 4)).toEqual([10250, 0, 5100, 0]);
+      const vouchers = await h.everyVoucher('sales');
+      expect(vouchers.map((v) => [v.vchNo, v.status, cells(v)])).toEqual([
+        ['00001', 'match', []],
+        ['00002', 'differs', ['3/1 ITM_DISC value', '3/2 ITM_DISC value']],
+      ]);
+      await applySales();
+      expect((await itmDisc()).map(([vch, i, d]) => [vch, i, Number(d)])).toEqual([
+        ['00001', 1, 0],
+        ['00001', 2, 0],
+        ['00002', 1, 66.78],
+        ['00002', 2, 33.22],
+      ]);
+    });
+
+    /**
+     * U25, Hallmark Sale with a line discount of 20 (SL_DETL.DISC_AMT) and a header discount of 100: IT_DISC_AMT 0, so
+     * the save and the Stock Refresh both store 0 + 20 = 20 (the Sales Invoice's refresh stores 120, above).
+     */
+    it('a Hallmark Sale line discount: the save and the Stock Refresh store it alone', async () => {
+      await save({ cashAmt: 200, discountAmount: 100, hallmarkForm: true }, [
+        { ...line, discountAmount: 20 },
+      ]);
+      expect(await spread()).toEqual([10250, 0]);
+      expect(await itmDisc()).toEqual([['00001', 1, '20']]);
+      const [v] = await h.everyVoucher('sales');
+      expect([v!.status, cells(v!)]).toEqual(['match', []]);
+      await applySales();
+      expect((await itmDisc()).map(([vch, i, d]) => [vch, i, Number(d)])).toEqual([
+        ['00001', 1, 20],
+      ]);
+    });
+
+    /**
+     * U25. A Sales Invoice bill reopened and saved in the Hallmark Sale: TR_SALE_HM deletes and re-inserts SL_DETL
+     * (TR_SALE_HM.cs:11039) without IT_DISC_AMT, so the spread the Sales Invoice wrote is gone. Reopened and saved in the
+     * Sales Invoice again, TR_SALE spreads it back (TR_SALE.cs:16166-16187).
+     */
+    it('a Sales Invoice bill saved again in the Hallmark Sale loses its IT_DISC_AMT spread, and gets it back in Sales', async () => {
+      const line2 = { ...line, grossWt: 1, netWt: 1, otherAmount: 0 };
+      const created = await save({ cashAmt: 200, discountAmount: 100 }, [line, line2]);
+      expect(await spread()).toEqual([10250, 66.78, 5100, 33.22]);
+      const header = {
+        scope: { ...h.scope, coBook: 'TX' },
+        mainUser: 'tester',
+        acCode: 'CUST',
+        acName: 'Synthetic Customer',
+        vchDate: `${y}-06-10`,
+        taxRatePct: 3,
+        taxCode: '10',
+        interState: false,
+        cashAmt: 200,
+        discountAmount: 100,
+      };
+      const edit = async (hallmarkForm: boolean) => {
+        const view: any = await getSale(h.runtime, { ...h.scope, coBook: 'TX' }, created.vchNo);
+        await editSale(
+          h.runtime,
+          { ...header, hallmarkForm } as any,
+          [line, line2] as any,
+          created.vchNo,
+          view.version,
+        );
+      };
+      await edit(true);
+      expect(await spread()).toEqual([10250, 0, 5100, 0]);
+      await edit(false);
+      expect(await spread()).toEqual([10250, 66.78, 5100, 33.22]);
+    });
+
     it('flags a stock row that was changed after the sale was saved', async () => {
       await save();
       await h.exec(`UPDATE "MAIN_STOCK" SET "ITM_FINE"="ITM_FINE"+1 WHERE tenant_id=$1`);

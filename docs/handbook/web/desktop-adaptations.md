@@ -1713,6 +1713,13 @@ The Hallmark Sale screen (`TR_SALE_HM`, D14) writes the same `SL_DATA` sale as t
   `SALES_WITH_HMTAX` is 'Y' (`TR_SALE_HM.cs:13484-13525`; MDI_FORM.cs:7922); the desktop types a name with F1 help.
   The stored HM_TAX_CODE / HM_TAX_PRC, the leg-12 account and the GST rows 10/20/30 follow the desktop
   (`:11082-11084`; Ac_Ledr.cs:101; Ac_Tax.cs:98-102).
+- **No bill-discount spread (U25).** TR_SALE_HM's after-save spread writes SL_DETL.IT_TAX_AMT only
+  (`TR_SALE_HM.cs:11660-11683`) and nothing in the form writes IT_DISC_AMT, so a hallmark line keeps the column default 0
+  (MS_UPDATE.cs:19797), where the Sales Invoice spreads the header discount (`TR_SALE.cs:16166-16193`). Every Hallmark
+  Sale command carries `hallmarkForm: true` (`@datacare/core` hallmarkSaleCommand) and the shared sale save then leaves
+  IT_DISC_AMT at 0 on a create and an edit; a Sales Invoice bill saved again here loses its spread, as TR_SALE_HM's
+  delete and re-insert of SL_DETL (`:11039`) does. Sale_Stk stores 0 + DISC_AMT as ITM_DISC at the save and at a Data
+  Refresh alike (Ac_Stock.cs:114). Not an adaptation: recorded because the two forms share one writer.
 - **Print file without a web template.** The desktop opens the chosen `cboPrintfile` Crystal report
   (`TR_SALE_HM.cs:11945-11953`). The web has no Crystal runtime (D8: same content, web layout), so each PRINT_MAST file
   name maps to a web template (`web/apps/api/src/modules/sales/salePrintChoice.ts`), and a name with no template prints the standard
