@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { USERS } from '../fixtures/catalogue.mjs';
-import { huidUser, seedHuid, cleanHuid } from './huidSeed.mjs';
+import { huidUser, seedHuid, cleanHuid, waitForDefaultDates } from './huidSeed.mjs';
 
 const C = (suffix, group, source, run) => ({
   id: `huid-report.${suffix}`,
@@ -24,6 +24,7 @@ const open = async (page) => {
     page.goto('/reports/huid'),
   ]);
   await page.getByRole('heading', { name: 'HuId Report', exact: true }).waitFor();
+  await waitForDefaultDates(page);
 };
 const view = async (page) => {
   await page.getByLabel('From', { exact: true }).fill('05/04/2026');

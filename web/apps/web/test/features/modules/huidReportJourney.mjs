@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { businessToday, dmy, fiscalYearStart } from '../fixtures/businessClock.mjs';
 import { ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
+import { waitForDefaultDates } from './huidSeed.mjs';
 import {
   cancelTag,
   deleteCancel,
@@ -59,6 +60,7 @@ const rowsOf = (page) =>
 async function openReport(page) {
   await page.goto('/reports/huid');
   await page.getByRole('heading', { name: 'HuId Report', exact: true }).waitFor();
+  await waitForDefaultDates(page);
   await page.getByLabel('From', { exact: true }).fill(WINDOW.from);
   await page.getByLabel('To', { exact: true }).fill(WINDOW.to);
   await page.getByLabel('Product', { exact: true }).fill('JH');

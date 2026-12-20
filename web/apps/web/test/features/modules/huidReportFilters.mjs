@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { USERS } from '../fixtures/catalogue.mjs';
-import { cleanHuid, huidUser, seedHuid } from './huidSeed.mjs';
+import { cleanHuid, huidUser, seedHuid, waitForDefaultDates } from './huidSeed.mjs';
 /**
  * Feature: Report → HuId Report (RP_HUID.cs, /reports/huid), part A: T01, T02, T03, T06. Expected values are the desktop
  * rules applied to huidSeed.mjs, never read back from the app. The page does not exist yet; selectors follow the WP-18 page
@@ -67,6 +67,7 @@ async function withCase(ctx, fn) {
 async function open(page) {
   await page.goto(ROUTE);
   await button(page, 'Stock Tag').waitFor();
+  await waitForDefaultDates(page);
 }
 
 async function setFilters(page, f = {}) {
@@ -242,8 +243,9 @@ export const filterCases = [
     (ctx) =>
       withCase(ctx, async () => {
         const { page } = await ctx.session();
-        // The desktop copies the system date into both boxes (RP_HUID.cs:1620-1621). The browser clock is fixed to 05/04/2026.
-        await page.clock.setFixedTime(new Date(2026, 3, 5, 10, 0, 0));
+        // The desktop copies the system date into both boxes (RP_HUID.cs:1620-1621). The browser clock is fixed to
+        // 02:30 on 05/04/2026 in India, which is still 4 April in UTC: the boxes must show the shop's day, not the UTC day.
+        await page.clock.setFixedTime(new Date('2026-04-05T02:30:00+05:30'));
         await open(page);
         assert.equal(await field(page, 'From').inputValue(), '05/04/2026');
         assert.equal(await field(page, 'To').inputValue(), '05/04/2026');
