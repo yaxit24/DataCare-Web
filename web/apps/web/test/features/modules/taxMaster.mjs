@@ -839,12 +839,21 @@ export const taxMaster = {
             'no other row changed',
           );
           const list = await listed(page);
-          assert.deepEqual(list.at(-2), ['19', 'GST 0.5%'], 'the list is read again by code');
+          assert.deepEqual(
+            list.find((r) => r[0] === '19'),
+            ['19', 'GST 0.5%'],
+            'the list is read again by code',
+          );
+          assert.deepEqual(
+            list.map((r) => r[0]),
+            [...SEEDED.map((r) => r[0]), '19'].sort(),
+            'ordered by code, between the seeded 14 and 20',
+          );
           const generic = await (await page.request.get('/api/masters/taxes?limit=500')).json();
           const genericRows = (generic.rows ?? generic).filter((r) => r.TAX_CODE === '19');
           assert.equal(genericRows.length, 4, 'the generic read lists the four rows');
           return {
-            observation: `created 19 with 3 components; list ${JSON.stringify(list.at(-2))}`,
+            observation: `created 19 with 3 components; list ${JSON.stringify(list.find((r) => r[0] === '19'))}`,
             expected: '4 new rows, nothing else changed',
             database: { rows: await taxRows(ctx, '19') },
             downstream: { list, genericRows: genericRows.length },
@@ -1261,7 +1270,11 @@ export const taxMaster = {
           assert.equal(me.coYear, '2024-2025');
           await openScreen(page);
           const list = await listed(page);
-          assert.deepEqual(list, [...SEEDED.slice(0, 6), ['17', 'YEAR LEVY 4%'], SEEDED[6]]);
+          assert.deepEqual(list, [
+            ...SEEDED.slice(0, 6),
+            ['17', 'YEAR LEVY 4%'],
+            ...SEEDED.slice(6),
+          ]);
           await openCode(page, '17');
           const shown = await header(page);
           assert.equal(shown.accountName, 'TX GST RENAMED');
