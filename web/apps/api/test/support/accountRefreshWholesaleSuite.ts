@@ -187,6 +187,154 @@ export function wholesaleRefreshSuite(tenant: string) {
       ]);
     });
 
+    /**
+     * B245, invented figures. A Rate Cut header as the desktop stores it, with the legs Wh_Sales_Ledr writes for it
+     * (Ac_Ledr.cs:635-741: 08/09 purchase money on slot 2, 33/34 fine kasar Dr on slot 12, 37/38 purchase cheque,
+     * 51/52 purchase kasar on slot 4; A.MAIN_USER, B.DATA_TYPE, A.VCH_TIME, IT_DESC '' on each) and the rows
+     * Wh_Sales_Rojmel writes (Ac_Rojmel.cs:223, :225, :235, :247, :265, :273), each evaluated by hand.
+     */
+    const desktopRateCut = async () => {
+      await postRateCut(runtime, { ...base('064'), fineRate: 6500, settleCrFine: 1.5 } as any);
+      await exec(
+        `UPDATE "AC_MAST" SET "AC_NAME"='SS MASTER' WHERE tenant_id=$1 AND "AC_CODE"='000209'`,
+      );
+      await exec(
+        `UPDATE "RATE_CUT_DATA" SET "AC_NAME"='SS',"MAIN_USER"='desk-user',"VCH_DESC"='RC NOTE',"BANK_AC"='BANK',
+           "FINE_RATE"=6500,"DR_FINE"=2,"CR_FINE"=0,"DR_AMT"=0,"CR_AMT"=13000,"SL_ITM_AMT"=0,"PR_ITM_AMT"=0,
+           "SL_BILL_OS"=0,"PR_BILL_OS"=-50,"PR_CHQ_AMT"=13040,"PR_KASAR_AMT"=10,"KSR_FINE_DR"=0.01,"KSR_FINE_CR"=0,
+           "SL_CASH_AMT"=0,"SL_CHQ_AMT"=0,"SL_CARD_AMT"=0,"SL_KASAR_AMT"=0,"PR_CASH_AMT"=0,"PR_CARD_AMT"=0,
+           "SL_FINE"=0,"PR_FINE"=0,"SL_LBR_AMT"=0,"SL_OTH_AMT"=0,"PR_LBR_AMT"=0,"PR_OTH_AMT"=0
+         WHERE tenant_id=$1 AND "CO_BOOK"='064'`,
+      );
+      await exec(`DELETE FROM "AC_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='064'`);
+      await exec(`DELETE FROM "ROJ_MEL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='064'`);
+      // [tail, AC_CODE, LD_CODE, CR_AMT, DR_AMT, IT_TYPE, SIGN, FINE_WT, FINE_RATE, PARTY_AC_CODE]
+      const legs: Array<
+        [string, string, string, number, number, string, string, number, number, string]
+      > = [
+        ['08', '000209', '00008', 13000, 0, 'G', '-', 2, 6500, '000209'],
+        ['09', '00008', '000209', 0, 13000, 'A', '', 0, 0, ''],
+        ['33', '000209', '00098', 0, 0, 'G', '-', 0.01, 0, '000209'],
+        ['34', '00098', '000209', 0, 0, 'G', '+', 0.01, 0, ''],
+        ['37', '000209', 'BANK', 0, 13040, 'A', '', 0, 0, '000209'],
+        ['38', 'BANK', '000209', 13040, 0, 'A', '', 0, 0, ''],
+        ['51', '000209', '00057', 0, 10, 'A', '', 0, 0, '000209'],
+        ['52', '00057', '000209', 10, 0, 'A', '', 0, 0, ''],
+      ];
+      for (const [tail, ac, ld, cr, dr, it, sign, fine, rate, party] of legs)
+        await exec(
+          `INSERT INTO "AC_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_TYPE","VCH_NO","VCH_DATE","LEDR_KEY","BOOK_NAME","BILL_NO","BILL_DATE","CHQ_NO","AC_CODE","LD_CODE","CR_AMT","DR_AMT","IT_TYPE","SIGN","FINE_WT","IT_DESC","ENTRY_TIME","HD_VCH_NO","CLR_DATE","DATA_TYPE","DATA_TRFR","MAIN_USER","FINE_RATE","PARTY_AC_CODE","LDR_NAME")
+           SELECT A.tenant_id,A."CO_CODE",A."LC_CODE",A."CO_YEAR",A."CO_BOOK",'RCUT',A."VCH_NO",A."VCH_DATE",
+                  A."CO_CODE"||A."LC_CODE"||A."CO_YEAR"||A."CO_BOOK"||A."VCH_NO"||$2,'RATE CUT',A."BILL_NO",NULL,'',
+                  $3,$4,$5,$6,$7,$8,$9,'',A."VCH_TIME",A."HD_VCH_NO",NULL,'A','N','desk-user',$10,$11,''
+             FROM "RATE_CUT_DATA" A WHERE A.tenant_id=$1 AND A."CO_BOOK"='064'`,
+          tail,
+          ac,
+          ld,
+          cr,
+          dr,
+          it,
+          sign,
+          fine,
+          rate,
+          party,
+        );
+      // [tail, AC_CODE, LD_CODE, CR_AMT, DR_AMT, AC_NAME, IT_TYPE, SIGN, ITM_FINE, ITM_RATE]
+      const days: Array<
+        [string, string, string, number, number, string, string, string, number, number]
+      > = [
+        ['01', '000209', '00008', 0, 0, 'RCUT - SS', 'G', '-', 2, 6500],
+        ['02', '00008', '000209', 0, 13000, 'RCUT - SS', 'A', '', 0, 0],
+        ['07', '000209', '00098', 0, 0, 'KSR - SS MASTER', 'G', '-', 0.01, 0],
+        ['13', '000209', '00008', 0, 50, 'RCUT - SS', 'A', '', 0, 0],
+        ['22', 'BANK', '000209', 13040, 0, '', 'A', '', 0, 0],
+        ['26', '00042', '000209', 10, 0, 'KSR - SS', 'A', '', 0, 0],
+      ];
+      for (const [tail, ac, ld, cr, dr, name, it, sign, fine, rate] of days)
+        await exec(
+          `INSERT INTO "ROJ_MEL_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","LEDR_KEY","VCH_DATE","VCH_TYPE","BOOK_NAME","AC_CODE","LD_CODE","CR_AMT","DR_AMT","AC_NAME","IT_TYPE","SIGN","ITM_PCS","ITM_GWT","ITM_NWT","ITM_TOUCH","ITM_WEST","ITM_FINE","ITM_RATE","ITM_AMT","LBR_RATE","LBR_AMT","OTH_AMT","NET_AMT","IT_DESC","IT_CODE","MEMB_CODE","SCHM_CODE","REF_NO","DATA_TYPE")
+           SELECT A.tenant_id,A."CO_CODE",A."LC_CODE",A."CO_YEAR",A."CO_BOOK",A."VCH_NO",
+                  A."CO_CODE"||A."LC_CODE"||A."CO_YEAR"||A."CO_BOOK"||A."VCH_NO"||$2,A."VCH_DATE",'RCUT','RATE CUT',
+                  $3,$4,$5,$6,$7,$8,$9,0,0,0,0,0,$10,$11,0,0,0,0,0,'RC NOTE','','','','','A'
+             FROM "RATE_CUT_DATA" A WHERE A.tenant_id=$1 AND A."CO_BOOK"='064'`,
+          tail,
+          ac,
+          ld,
+          cr,
+          dr,
+          name,
+          it,
+          sign,
+          fine,
+          rate,
+        );
+    };
+
+    it('B245: a Rate Cut stored as the desktop writes it checks clean (MAIN_USER, day-book names, IT_DESC, type 13)', async () => {
+      await desktopRateCut();
+      expect((await all('wholesale')).map((v) => [v.coBook, v.status, v.reason ?? ''])).toEqual([
+        ['064', 'match', ''],
+      ]);
+    });
+
+    it.each([
+      ['AC_DATA', `"MAIN_USER"=NULL`, 'MAIN_USER'],
+      ['ROJ_MEL_DATA', `"AC_NAME"='SS'`, 'AC_NAME'],
+      ['ROJ_MEL_DATA', `"IT_DESC"=''`, 'IT_DESC'],
+    ])(
+      'B245: a desktop Rate Cut whose %s %s is changed differs on that column',
+      async (table, set, col) => {
+        await desktopRateCut();
+        await exec(
+          `UPDATE "${table}" SET ${set} WHERE tenant_id=$1 AND "LEDR_KEY" = (SELECT min("LEDR_KEY") FROM "${table}" WHERE tenant_id=$1)`,
+        );
+        const [v] = (await check('wholesale')).vouchers;
+        expect(v?.status).toBe('differs');
+        expect(v?.tables.flatMap((t) => t.changed.map((c) => [t.table, c.col]))).toEqual([
+          [table, col],
+        ]);
+      },
+    );
+
+    it.each([
+      [
+        '034',
+        'Wh Sales',
+        () => postWholesaleSale(runtime, { ...base('034'), lines: [loose] } as any),
+      ],
+      [
+        '064',
+        'Rate Cut',
+        () =>
+          postRateCut(runtime, {
+            ...base('064'),
+            fineRate: 6500,
+            settleCrFine: 1.5,
+            vchDesc: 'RC NOTE',
+          } as any),
+      ],
+    ])(
+      'B245: the %s %s writer stamps the voucher user on every leg and the desktop day-book names',
+      async (book, _n, save) => {
+        await save();
+        const legs = await query(
+          `SELECT DISTINCT "MAIN_USER" u FROM "AC_DATA" WHERE tenant_id=$1 AND "CO_BOOK"=$2`,
+          book,
+        );
+        expect(legs.map((r) => r.u)).toEqual(['desk-user']);
+        const names = await query(
+          `SELECT right("LEDR_KEY",2) t,"AC_NAME" n FROM "ROJ_MEL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND length("LEDR_KEY")=23 ORDER BY 1`,
+          book,
+        );
+        const prefix = book === '034' ? 'WSALE - SS' : 'RCUT - SS';
+        // Header rows 01-04 are BOOK_SNAME - AC_NAME (Ac_Rojmel.cs:223-229).
+        expect(
+          names.filter((r) => ['01', '02', '03', '04'].includes(r.t)).every((r) => r.n === prefix),
+        ).toBe(true);
+        expect(names.length).toBeGreaterThan(0);
+      },
+    );
+
     it('a trading-fine company posts the mirrored fine legs, and they check clean', async () => {
       await exec(`UPDATE "CO_SET" SET "TRAD_FINE"='Y' WHERE tenant_id=$1`);
       await postWholesaleSale(runtime, {

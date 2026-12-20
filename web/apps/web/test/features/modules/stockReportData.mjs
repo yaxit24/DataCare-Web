@@ -419,7 +419,7 @@ export async function savePurchase(page, { date, supplier = SUP.code, line }) {
   await page.goto('/txn/purchase');
   await page.getByRole('heading', { name: 'Purchase Invoice', exact: true }).waitFor();
   await waitBook(page, 'PR');
-  const save = page.getByRole('button', { name: 'Save Purchase', exact: true });
+  const save = page.getByRole('button', { name: 'Save', exact: true });
   for (let i = 0; i < 50 && (await save.isDisabled()); i += 1) await page.waitForTimeout(100);
   await pickAccount(page, supplier);
   await chromeDate(page).fill(date);
@@ -458,7 +458,7 @@ export async function saveSale(page, { date, party = CUS.code, tag, touch }) {
         /\/api\/sales(\/|$)/.test(new URL(r.url()).pathname) &&
         ['POST', 'PUT'].includes(r.request().method()),
     ),
-    page.getByRole('button', { name: 'Save Invoice', exact: true }).click(),
+    page.getByRole('button', { name: 'Save', exact: true }).click(),
   ]);
   assert.equal(response.status(), 201, await response.text());
   return { book: 'SL', vchNo: pad5((await response.json()).vchNo) };

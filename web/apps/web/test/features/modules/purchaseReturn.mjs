@@ -266,7 +266,7 @@ async function purchaseOne(page, line = LINE_W) {
     page.waitForResponse(
       (r) => new URL(r.url()).pathname === '/api/purchases' && r.request().method() === 'POST',
     ),
-    page.getByRole('button', { name: 'Save Purchase', exact: true }).click(),
+    page.getByRole('button', { name: 'Save', exact: true }).click(),
   ]);
   assert.equal(response.status(), 201, await response.text());
   return String((await response.json()).vchNo).padStart(5, '0');

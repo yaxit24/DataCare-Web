@@ -76,7 +76,7 @@ export function salesInvoiceWpT3Cases(h) {
           after,
         );
         const afterSave = await box.inputValue();
-        await page.getByRole('button', { name: 'New', exact: true }).click();
+        await page.getByRole('button', { name: 'Cancel', exact: true }).click();
         await page.waitForFunction(
           (want) =>
             document
@@ -542,7 +542,7 @@ export function salesInvoiceWpT3Cases(h) {
               mnemonic: el.getAttribute('data-mnemonic'),
             })),
           );
-        assert.deepEqual(saves, [{ text: 'Save Invoice', inBar: true, mnemonic: 'save' }]);
+        assert.deepEqual(saves, [{ text: 'Save', inBar: true, mnemonic: 'save' }]);
         return { observation: JSON.stringify(saves), expected: { saveButtons: 1, inBar: true } };
       },
     ),

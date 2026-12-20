@@ -166,7 +166,7 @@ async function postSale(page, party, item, line, date) {
     page.waitForResponse(
       (r) => new URL(r.url()).pathname === '/api/sales' && r.request().method() === 'POST',
     ),
-    button(page, 'Save Invoice').click(),
+    button(page, 'Save').click(),
   ]);
   assert.equal(response.status(), 201, await response.text());
   return String((await response.json()).vchNo).padStart(5, '0');

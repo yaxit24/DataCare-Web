@@ -22,7 +22,7 @@ export function salesInvoicePrintCases(h) {
   };
   /** Print the loaded voucher from the screen and return the document the new window opened. */
   const printed = async (page, vchNo) => {
-    await page.getByRole('button', { name: 'New', exact: true }).click();
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
     await h.loadVoucher(page, vchNo);
     const request = page
       .context()

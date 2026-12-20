@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { ITEMS, PARTIES } from '../fixtures/catalogue.mjs';
 import { pick, value } from '../fixtures/pickers.mjs';
+import { fillVoucherNo } from './voucherBox.mjs';
 
 /**
  * Feature: Transaction → Wh Sales, the header's Enter order, its West % box and the Employee / Conv % a new
@@ -156,8 +157,10 @@ export const headerCases = ({ C, open: openScreen, seedTag, sell, voucherOf }) =
         const response = await sell(page, { tag: t.tag, cutFine: t.fine, cash: 59540 });
         assert.equal(response.status(), 201, await response.text());
         const vchNo = await voucherOf(response);
-        // The saved voucher reopens in edit mode (Update); wait for that reload to settle before F1, else it would
-        // overwrite the adjusted grid. The tag row has no West% and the stored fine 9.160.
+        // B244: a save clears the form; reopen the voucher in edit mode (Update). The tag row has no West% and the
+        // stored fine 9.160.
+        await fillVoucherNo(page, String(Number(vchNo)));
+        await page.getByLabel('Voucher No', { exact: true }).press('Enter');
         await page.getByRole('button', { name: 'Update', exact: true }).waitFor();
         await page.waitForLoadState('networkidle');
         await value(page, 'Fine Issue line 1', '9.160');
