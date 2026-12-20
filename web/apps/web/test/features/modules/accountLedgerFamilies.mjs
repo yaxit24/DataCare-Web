@@ -36,7 +36,18 @@ async function save(page, url, body) {
 async function withBook(ctx, book, fn) {
   const { code, name, sname, main, inout, table, slots = [], slotsFrom } = book;
   const clean = async () => {
-    for (const t of [table, 'AC_DATA', 'ROJ_MEL_DATA', 'TEMP_BOOK_DATA', 'BOOK_DETL', 'BOOK_DATA'])
+    // DHRN_DATA / *_DETL hold the vouchers' movement and detail rows; left behind, the book's next number repeats and
+    // collides with them (DHRN_DATA_pkey) when a later case saves a voucher in the same book.
+    for (const t of [
+      table,
+      table.replace(/_DATA$/, '_DETL'),
+      'DHRN_DATA',
+      'AC_DATA',
+      'ROJ_MEL_DATA',
+      'TEMP_BOOK_DATA',
+      'BOOK_DETL',
+      'BOOK_DATA',
+    ])
       await exec(ctx, `DELETE FROM "${t}" WHERE tenant_id=$1 AND "CO_BOOK"='${code}'`).catch(
         () => {},
       );
