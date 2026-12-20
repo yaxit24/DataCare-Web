@@ -3,6 +3,7 @@ import { fillVoucherNo } from './voucherBox.mjs';
 import { businessToday } from '../fixtures/businessClock.mjs';
 import { ITEMS, PARTIES } from '../fixtures/catalogue.mjs';
 import { createIssue } from './approvalHelpers.mjs';
+import { openVoucherHelp } from './voucherBox.mjs';
 
 /**
  * Voucher flows through the real screens, shared by the inventory feature modules (Tag Stock, HuId Report): a Tag
@@ -170,10 +171,7 @@ export async function cancelTag(page, tag) {
 export async function deleteCancel(page, voucherNo) {
   await openCancel(page);
   // The Vch No box is read-only (TR_TAG_CAN.cs:1509); F1 lists the vouchers and Enter loads the typed one (:5475-5504).
-  const box = page.getByLabel('Vch No', { exact: true });
-  await box.focus();
-  await box.press('F1');
-  await page.getByRole('dialog', { name: 'Voucher help' }).waitFor();
+  await openVoucherHelp(page);
   await page
     .locator(`[data-testid="tag-cancel-voucher-list"] tr[data-code="${voucherNo}"]`)
     .waitFor();

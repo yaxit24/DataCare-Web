@@ -16,3 +16,26 @@ export async function fillVoucherNo(page, vchNo, label = 'Voucher No') {
   }
   throw new Error(`${label} box would not hold ${vchNo}: ${await box.inputValue()}`);
 }
+
+/**
+ * F1 in the read-only Vch No box of Tag Cancel / Stock Adjust opens the voucher help (BtnF1_Click,
+ * TR_TAG_CAN.cs:5475-5504). After a save the screen reads its list again, then shows the saved line and the print menu,
+ * whose Print button takes the cursor (TR_TAG_CAN.cs:5386-5440). An F1 sent while that is still on its way lands on the
+ * Print button instead (CI: the menu's Print button focused, no help, a 30 s wait), so press it until the help opens.
+ */
+export async function openVoucherHelp(page) {
+  const box = page.getByLabel('Vch No', { exact: true });
+  const help = page.getByRole('dialog', { name: 'Voucher help' });
+  for (let i = 0; i < 5; i++) {
+    await box.focus();
+    await box.press('F1');
+    if (
+      await help.waitFor({ timeout: 3000 }).then(
+        () => true,
+        () => false,
+      )
+    )
+      return;
+  }
+  await help.waitFor();
+}
