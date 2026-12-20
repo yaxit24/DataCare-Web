@@ -1,5 +1,5 @@
 import { formatDesktopDate } from '@datacare/core';
-import type { CashBankResult } from './types';
+import type { CashBankResult, CashBankRow } from './types';
 
 /** Amounts as the desktop's N2 cells show them; a zero amount is a blank cell (DGV_DETL_CellFormatting, RP_CASH_BANK.cs:3343-3394). */
 const amount = (value: number): string =>
@@ -25,7 +25,14 @@ const COLUMNS = [
  * The Cash Bank grid: the Op Balance row, one row per ledger entry with its running balance, and a "Total :" row
  * closing the grid when the period has a movement (RP_CASH_BANK.cs:3219-3336).
  */
-export function CashBankGrid({ result }: { result: CashBankResult }) {
+export function CashBankGrid({
+  result,
+  onZoom,
+}: {
+  result: CashBankResult;
+  /** DGV_DETL_DoubleClick (RP_CASH_BANK.cs:3697): the voucher of an entry row opens in its own screen. */
+  onZoom: (row: CashBankRow) => void;
+}) {
   const showTotal = result.rows.some((row) => row.kind === 'entry');
   return (
     <div className="cash-bank-grid" style={{ overflow: 'auto', maxHeight: 'calc(100vh - 292px)' }}>
@@ -41,7 +48,19 @@ export function CashBankGrid({ result }: { result: CashBankResult }) {
         </thead>
         <tbody>
           {result.rows.map((row) => (
-            <tr key={row.srNo} data-kind={row.kind}>
+            <tr
+              key={row.srNo}
+              data-kind={row.kind}
+              // The Op Balance row opens no voucher; Enter is a web addition for the keyboard.
+              tabIndex={row.kind === 'entry' ? 0 : undefined}
+              onDoubleClick={() => onZoom(row)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  onZoom(row);
+                }
+              }}
+            >
               <td>{row.srNo}</td>
               <td>{row.book}</td>
               <td>{row.vchNo}</td>

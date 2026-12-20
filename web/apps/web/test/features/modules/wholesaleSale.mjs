@@ -1748,6 +1748,81 @@ export const wholesaleSale = {
       },
     ),
     C(
+      'output.print-rate-cut-itm-bill',
+      'T16',
+      'output',
+      'G14 (WP-P1F): a company file list that holds RateCutItmBill prints its own layout: no web-layout note, X-Print-Template names it, and the bill has no per-group Gr Wt subtotal (RateCutItmBill.spec.json is WhSalesBill.spec.json without Field65)',
+      async (ctx) => {
+        const [book] = await ctx.rows(
+          `SELECT "MAIN_BOOK" m, coalesce("BOOK_TYPE",'') t FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' ORDER BY row_id LIMIT 1`,
+        );
+        const clear = () =>
+          ctx.owner.$executeRawUnsafe(
+            `DELETE FROM "PRINT_MAST" WHERE tenant_id=$1 AND "PRINT_TYPE"=$2 AND coalesce("BOOK_TYPE",'')=$3`,
+            ctx.tenantId,
+            book.m,
+            book.t,
+          );
+        await clear();
+        for (const [file, flag] of [
+          ['WhSalesBill', 'Y'],
+          ['RateCutItmBill', 'N'],
+        ])
+          await ctx.owner.$executeRawUnsafe(
+            `INSERT INTO "PRINT_MAST"(tenant_id,"CO_CODE","PRINT_TYPE","PRINT_FILE","PRINT_SET_A","BOOK_TYPE")
+             VALUES ($1,'01',$2,$3,$4,$5)`,
+            ctx.tenantId,
+            book.m,
+            file,
+            flag,
+            book.t,
+          );
+        try {
+          const t = await seedTag(ctx);
+          const { page } = await open(ctx);
+          const response = await sell(page, { tag: t.tag, cutFine: t.fine, cash: 59540 });
+          assert.equal(response.status(), 201, await response.text());
+          const select = page.getByRole('combobox', { name: 'Print file', exact: true });
+          for (let i = 0; i < 50 && (await select.inputValue()) !== 'WhSalesBill'; i++)
+            await page.waitForTimeout(100);
+          const note = page.getByTestId('wh-print-layout-note');
+          const fetchBill = async (file) => {
+            await select.selectOption(file);
+            await page.getByRole('button', { name: 'Print', exact: true }).click();
+            const menu = page.getByRole('dialog', { name: 'Print Menu' });
+            const request = page
+              .context()
+              .waitForEvent('request', (r) => /\/api\/wholesale-sales\/\d+\/print\?/.test(r.url()));
+            const [popup] = await Promise.all([
+              page.waitForEvent('popup'),
+              menu.getByRole('button', { name: 'View', exact: true }).click(),
+            ]);
+            const url = new URL((await request).url());
+            const document = await page.request.get(url.toString());
+            const html = await document.text();
+            await popup.close();
+            assert.equal(document.status(), 200, html.slice(0, 200));
+            return { html, template: document.headers()['x-print-template'] ?? '' };
+          };
+          const whBill = await fetchBill('WhSalesBill');
+          assert.match(whBill.template, /^wh-sales-bill; file=WhSalesBill$/);
+          assert.ok(whBill.html.includes('class="sub"'), 'WhSalesBill prints the group Gr Wt row');
+          const rateCut = await fetchBill('RateCutItmBill');
+          assert.equal(await note.count(), 0, 'RateCutItmBill has a web layout: no note');
+          assert.match(rateCut.template, /^rate-cut-itm-bill; file=RateCutItmBill$/);
+          assert.ok(!rateCut.html.includes('class="sub"'), 'no per-group Gr Wt subtotal row');
+          assert.ok(rateCut.html.includes('Issue Item'), 'the issue group still prints');
+          return {
+            observation: `WhSalesBill: ${whBill.template}; RateCutItmBill: ${rateCut.template}, no subtotal row`,
+            expected: 'RateCutItmBill prints as itself without the group Gr Wt row',
+            output: Buffer.from(rateCut.html),
+          };
+        } finally {
+          await clear();
+        }
+      },
+    ),
+    C(
       'keyboard.alt-s-saves',
       'T17',
       'mutation',

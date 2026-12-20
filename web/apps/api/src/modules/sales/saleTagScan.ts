@@ -96,6 +96,11 @@ export interface SaleTagScan {
    * it has one, else the item name (:12487-12500; the three registration-only branches there are not ported).
    */
   remark: string;
+  /**
+   * U209: the tag's BAR_IDTL rows, as the scan loads them into the stone sub-grid (TR_SALE.cs:12683-12712: `SELECT A.*,
+   * B.IT_NAME FROM BAR_IDTL ... WHERE TAG_NO, VCH_SRNO`), in the SL_IDTL vocabulary of the Sale request's `stones`.
+   */
+  stones: Row[];
 }
 
 /**
@@ -169,6 +174,33 @@ export async function saleTagScan(
     const less =
       num(tag.oth_wt) === 0 && gross !== net ? roundHalfEven(gross - net, 3) : num(tag.oth_wt);
     const mrp = num(tag.mrp);
+    const stoneRows: Row[] = await tx.$queryRawUnsafe(
+      `SELECT a."IT_CODE",i."IT_NAME",a."DM_CODE",a."DM_NAME",a."DM_COLOR",a."DM_SIZE",a."DM_ORIGIN",a."DM_REMARK",
+              a."DM_SFNO",coalesce(a."IT_PCS",0)::float8 "IT_PCS",coalesce(a."IT_GWT",0)::float8 "IT_GWT",
+              coalesce(a."KR_WT",0)::float8 "KR_WT",coalesce(a."IT_CON_PRC",0)::float8 "IT_CON_PRC",
+              a."IT_RATE_TYPE",coalesce(a."IT_RATE",0)::float8 "IT_RATE",coalesce(a."IT_AMT",0)::float8 "IT_AMT",
+              coalesce(a."IT_LBR_RATE",0)::float8 "IT_LBR_RATE",coalesce(a."IT_LBR_AMT",0)::float8 "IT_LBR_AMT",
+              coalesce(a."IT_NET_AMT",0)::float8 "IT_NET_AMT",coalesce(a."IT_CON_WT",0)::float8 "IT_CON_WT",
+              coalesce(a."KR_CON_WT",0)::float8 "KR_CON_WT",a."IT_TYPE"
+         FROM "BAR_IDTL" a
+         LEFT JOIN LATERAL (SELECT m."IT_NAME" FROM "ITEM_MAST" m
+                             WHERE m.tenant_id=a.tenant_id AND m."CO_CODE"=a."CO_CODE" AND m."IT_CODE"=a."IT_CODE"
+                             LIMIT 1) i ON true
+        WHERE a.tenant_id=$1 AND a."CO_CODE"=$2 AND a."LC_CODE"=$3 AND a."TAG_NO"=$4
+          AND coalesce(a."VCH_SRNO",0)=$5
+        ORDER BY a."SR_NO",a."ISR_NO",a.row_id`,
+      scope.tenantId,
+      scope.coCode,
+      scope.lcCode,
+      text(tag.TAG_NO),
+      num(tag.vch_srno),
+    );
+    const stones = stoneRows.map((row) => {
+      const out: Row = {};
+      for (const [key, value] of Object.entries(row))
+        out[key] = typeof value === 'number' ? value : text(value);
+      return out;
+    });
     return {
       found: true,
       tagNo: text(tag.TAG_NO),
@@ -219,6 +251,7 @@ export async function saleTagScan(
       hallmarkId4Wt: num(tag.hm4_wt),
       designImageId: text(tag.DESIGN_IMG_ID),
       remark: text(tag.ITM_REMARK) || text(tag.IT_NAME),
+      stones,
     };
   });
 }
