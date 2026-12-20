@@ -106,7 +106,10 @@ const TAGGED = {
       tenantId,
     );
     // The template company has ORG and 999 (desktop-template ITEM_MAST); they are replaced with known product codes.
-    await exec(`DELETE FROM "ITEM_MAST" WHERE tenant_id=$1 AND "IT_CODE" IN ('ORG','999')`, tenantId);
+    await exec(
+      `DELETE FROM "ITEM_MAST" WHERE tenant_id=$1 AND "IT_CODE" IN ('ORG','999')`,
+      tenantId,
+    );
     await exec(
       `INSERT INTO "ITEM_MAST"(tenant_id,"CO_CODE","IT_CODE","IT_NAME","IT_TYPE","GR_CODE","PR_CODE","TAG_TYPE","RATE_TYPE")
        VALUES ($1,'01','ORG','WPT1G ORNAMENT','G','T1','OR','G','G'),($1,'01','999','WPT1G FINE','G','T1','FN','G','G')`,
