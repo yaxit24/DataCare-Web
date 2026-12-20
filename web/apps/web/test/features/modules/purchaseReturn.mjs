@@ -502,6 +502,51 @@ export const purchaseReturn = {
     ),
 
     C(
+      'b38.next-voucher-number',
+      'T01',
+      'mutation',
+      'B38: CLEAR_DATA writes the book next number into tVchNo (TR_KR_ISU.cs): Voucher No holds it as its value on open and right after a save, at 1366x768.',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const nextNo = async () => {
+          const [row] = await ctx.rows(
+            `SELECT coalesce(max("VCH_NO"::int),0)+1 n FROM "PR_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}'`,
+          );
+          return String(row.n).padStart(5, '0');
+        };
+        await openReturn(page);
+        const box = field(page, 'Voucher No');
+        const before = await nextNo();
+        for (let i = 0; i < 60 && (await box.inputValue()) !== before; i++)
+          await page.waitForTimeout(100);
+        assert.equal(await box.inputValue(), before, 'Voucher No holds the next number on open');
+        assert.equal(await box.getAttribute('placeholder'), null, 'a value, not a grey hint');
+        await pickSupplier(page, PARTIES.local.code);
+        await fillLine(page, 0, LINE_W);
+        const response = await save(page);
+        assert.equal(response.status(), 201, await response.text());
+        const saved = String((await response.json()).vchNo).padStart(5, '0');
+        assert.equal(saved, before, 'the save took the number the box showed');
+        const after = await nextNo();
+        assert.notEqual(after, before);
+        for (let i = 0; i < 60 && (await box.inputValue()) !== after; i++)
+          await page.waitForTimeout(100);
+        assert.equal(
+          await box.inputValue(),
+          after,
+          'Voucher No holds the next number after the save',
+        );
+        await ctx.shot(page, 'next-number');
+        return {
+          observation: `Voucher No showed ${before}, then the next number after the save`,
+          expected: 'the next number as the box value',
+          database: { saved: before },
+          downstream: { next: before },
+        };
+      },
+    ),
+    C(
       'create.without-original',
       'T04',
       'mutation',
@@ -790,7 +835,12 @@ export const purchaseReturn = {
           .waitFor();
         await page.waitForLoadState('networkidle');
         // B122, TR_KR_ISU.cs:5308-5309: the save clears the form (and prints); reopen the voucher to edit it.
-        assert.equal(await page.getByLabel('Voucher No', { exact: true }).inputValue(), '');
+        // B38: the cleared form's Voucher No holds the book's next number (CLEAR_DATA).
+        const nextNo = String(Number(vchNo) + 1).padStart(5, '0');
+        const box = page.getByLabel('Voucher No', { exact: true });
+        for (let i = 0; i < 50 && (await box.inputValue()) !== nextNo; i++)
+          await page.waitForTimeout(100);
+        assert.equal(await box.inputValue(), nextNo);
         await page.getByTestId('purchase-return-saved-print').waitFor();
         await loadReturn(page, vchNo);
         await page.waitForLoadState('networkidle');

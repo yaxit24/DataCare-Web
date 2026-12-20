@@ -1474,6 +1474,28 @@ export const purchaseInvoice = {
           true,
         );
         await ctx.shot(page, 'linked-purchase-read-only');
+        // The Delete button is off, but a delete that reaches the writer is refused with the desktop's box
+        // (TR_PURC.cs:13852-13856); LinkBook is the sale book's BOOK_NAME.
+        const me = await (await page.request.get('/api/me')).json();
+        const headers = {
+          'x-session-context-id': me.context.sessionId,
+          'x-session-context-epoch': String(me.context.contextEpoch),
+        };
+        const view = await (
+          await page.request.get(`/api/purchases/${vchNo}?coBook=${BOOK}`, { headers })
+        ).json();
+        const refused = await page.request.delete(
+          `/api/purchases/${vchNo}?coBook=${BOOK}&expectedVersion=${encodeURIComponent(String(view.version))}`,
+          { headers },
+        );
+        assert.equal(refused.status(), 400, await refused.text());
+        const [{ BOOK_NAME: saleBookName }] = await ctx.rows(
+          `SELECT "BOOK_NAME" FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='SL' LIMIT 1`,
+        );
+        assert.equal(
+          (await refused.json()).message,
+          `You Cant Delete This Voucher Becouse Voucher Is Linkd With ${saleBookName} And Vch No = ${saleNo}  Please Delete Then First ....`,
+        );
         await banner.getByRole('button', { name: 'Open sale', exact: true }).click();
         await page
           .getByTestId('sales-loaded')
@@ -2415,6 +2437,15 @@ export const purchaseInvoice = {
           );
           // Math.Round(36.50, 0) = 36 (half to even), TR_PURC_HM.cs:9995.
           assert.deepEqual([h.d.slice(0, 10), h.hm, h.c], [earlier, 36, '18']);
+          // G48: the hallmark charge is debited to HMEXP, the desktop's 00096 HALLMARK EXP A/C (Ac_Ledr.cs:440
+          // `'00096',A.AC_CODE,0,HM_AMT`), never to HMCHRG, the sale's hallmark income (Ac_Ledr.cs:107).
+          const hmLegs = await ctx.rows(
+            `SELECT "AC_CODE" ac,"LD_CODE" ld,"DR_AMT"::float dr FROM "AC_DATA"
+              WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3 AND "AC_CODE" IN ('HMEXP','HMCHRG')`,
+            BOOK,
+            vchNo,
+          );
+          assert.deepEqual(hmLegs, [{ ac: 'HMEXP', ld: PARTIES.local.code, dr: 36 }]);
           await page.getByRole('button', { name: 'New', exact: true }).click();
           await fillVoucherNo(page, vchNo);
           await page.getByRole('button', { name: 'Load', exact: true }).click();
@@ -2431,6 +2462,104 @@ export const purchaseInvoice = {
             expected: { date: earlier, hmAmt: 36, differences: 0 },
             database: { before, after },
             downstream: { ledgerRows: before.AC_DATA.length, stockRows: before.MAIN_STOCK.length },
+          };
+        }),
+    ),
+    C(
+      'hm.rate-unfix-no-hallmark-charge-leg',
+      'T08',
+      'mutation',
+      "G116: a Hallmark Purchase carrying RATE_UNFIX Y (desktop data; the Lite screen hides the box), reopened and saved, posts no Dr HMEXP leg (Ac_Ledr.cs:440 `AND A.RATE_UNFIX <> 'Y'`); the hallmark GST stays (:406); the reopened voucher keeps the flag (TR_PURC_HM.cs:7352-7359)",
+      async (ctx) =>
+        withHallmarkTax(ctx, async () => {
+          const { page } = await ctx.session();
+          await page.goto('/txn/purchase');
+          await page.getByRole('heading', { name: /^Hallmark Purchase/ }).waitFor();
+          const book = page.getByRole('combobox', { name: 'Configured book', exact: true });
+          for (let i = 0; i < 50 && (await book.inputValue()) !== BOOK; i++)
+            await page.waitForTimeout(100);
+          await pickSupplier(page, PARTIES.local.code);
+          const hmCell = (row, n) =>
+            page
+              .locator('table.grid tbody tr')
+              .nth(row)
+              .locator(`td:nth-child(${n}) input`)
+              .first();
+          await hmCell(0, 1).fill(LINE_G.item);
+          await hmCell(0, 1).press('Escape');
+          for (const [n, v] of [
+            [4, LINE_G.pcs],
+            [5, LINE_G.gross],
+            [6, LINE_G.net],
+            [7, LINE_G.touch],
+            [8, LINE_G.rate],
+            [9, LINE_G.making],
+          ])
+            await hmCell(0, n).fill(v);
+          await page.getByTestId('purchase-hm-grid-mode').click();
+          const itemGrid = page.locator('table.grid').first();
+          await itemGrid.getByLabel('HmAmt row 1', { exact: true }).fill('50');
+          await page.getByLabel('HM Tax Code', { exact: true }).fill('18');
+          await page.getByLabel('HM Tax %', { exact: true }).fill('18');
+          const created = await save(page, 'Save Hallmark Purchase');
+          assert.equal(created.status(), 201, await created.text());
+          const vchNo = String((await created.json()).vchNo).padStart(5, '0');
+          const party = PARTIES.local.code;
+          const ledger = () =>
+            ctx.rows(
+              `SELECT "AC_CODE" ac,"LD_CODE" ld,"DR_AMT"::float dr,"CR_AMT"::float cr FROM "AC_DATA"
+                WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3 ORDER BY row_id`,
+              BOOK,
+              vchNo,
+            );
+          const chargeLegs = (rows) =>
+            rows.filter(
+              (r) => ['HMEXP', 'HMCHRG'].includes(r.ac) || ['HMEXP', 'HMCHRG'].includes(r.ld),
+            );
+          // Rate fixed: Dr HMEXP 50 and Cr supplier 50 + 9 (Ac_Ledr.cs:440, :442).
+          assert.deepEqual(chargeLegs(await ledger()), [
+            { ac: 'HMEXP', ld: party, dr: 50, cr: 0 },
+            { ac: party, ld: 'HMEXP', dr: 0, cr: 59 },
+          ]);
+          // The Lite hallmark screen hides Rate UnFix (shown only for UAE, TR_PURC_HM.cs:3703, :6941-6944); a voucher
+          // carries RATE_UNFIX 'Y' from desktop data. Reopen and save it through the screen.
+          await ctx.owner.$executeRawUnsafe(
+            `UPDATE "PR_DATA" SET "RATE_UNFIX"='Y' WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3`,
+            ctx.tenantId,
+            BOOK,
+            vchNo,
+          );
+          await page.getByRole('button', { name: 'New', exact: true }).click();
+          await fillVoucherNo(page, vchNo);
+          await page.getByRole('button', { name: 'Load', exact: true }).click();
+          await page
+            .getByTestId('purchase-hm-loaded')
+            .filter({ hasText: `Loaded #${vchNo}` })
+            .waitFor();
+          const updated = await save(page, 'Update Hallmark Purchase');
+          assert.equal(updated.status(), 200, await updated.text());
+          const [h] = await ctx.rows(
+            `SELECT "RATE_UNFIX" u,"HM_AMT"::float hm,"HM_TAX_AMT"::float t FROM "PR_DATA"
+              WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3`,
+            BOOK,
+            vchNo,
+          );
+          // HM_AMT 50, HM_TAX_AMT 50 x 18% = 9; the reopened voucher kept the flag (TR_PURC_HM.cs:7352-7359).
+          assert.deepEqual(h, { u: 'Y', hm: 50, t: 9 });
+          const legs = await ledger();
+          assert.deepEqual(
+            chargeLegs(legs),
+            [],
+            'no hallmark-charge leg on a rate-unfixed purchase',
+          );
+          // The hallmark GST stays (leg 07, :406): Dr tax 9 against the supplier, the supplier credited 9.
+          assert.ok(legs.some((r) => r.ld === party && r.dr === 9 && r.cr === 0));
+          assert.ok(legs.some((r) => r.ac === party && r.dr === 0 && r.cr === 9));
+          return {
+            observation: `voucher ${vchNo}: RATE_UNFIX Y after Load + Update, HM 50, GST 9, ${legs.length} ledger rows, none on HMEXP/HMCHRG`,
+            expected: { rateUnfix: 'Y', hallmarkChargeLegs: 0, hmGst: 9 },
+            database: { header: h, ledger: legs },
+            downstream: { ledgerRows: legs.length },
           };
         }),
     ),

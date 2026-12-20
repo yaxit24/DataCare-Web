@@ -334,7 +334,7 @@ export default function SchemePage() {
             </div>
           </div>
           <details style={{ marginTop: 8 }}>
-            <summary>Member details, KYC, nominee and bank (desktop AD_MEMB)</summary>
+            <summary>Member details, KYC, nominee and bank</summary>
             {/* The desktop enrollment form captures these on the member record. Birth and
                 anniversary dates in particular drive the consolidated reminder report
                 (RP_REMINDER.cs:1303-1598), so leaving them unreachable disabled those reminders. */}

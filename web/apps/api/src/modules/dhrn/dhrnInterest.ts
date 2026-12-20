@@ -444,7 +444,7 @@ export async function receiveDhrnInterest(
   prisma: any,
   input: DhrnInterestInput,
 ): Promise<{ vchNo: number }> {
-  if (!input.borrowerAc) throw new DhrnValidationError('borrower account is required');
+  if (!input.borrowerAc) throw new DhrnValidationError('Please Insert Party and try');
   const tenantId = input.scope.tenantId;
   const d = voucherDate(input.vchDate);
   const res = await withTxBudget(prisma, tenantId, 'voucher', async (tx: any) =>
@@ -508,7 +508,7 @@ export async function editDhrnInterest(
   input: DhrnInterestInput,
   vchNo: number | string,
 ): Promise<{ vchNo: number }> {
-  if (!input.borrowerAc) throw new DhrnValidationError('borrower account is required');
+  if (!input.borrowerAc) throw new DhrnValidationError('Please Insert Party and try');
   const tenantId = input.scope.tenantId;
   const d = voucherDate(input.vchDate);
   const res = await withTxBudget(prisma, tenantId, 'voucher', async (tx: any) => {

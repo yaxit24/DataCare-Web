@@ -302,6 +302,48 @@ export const salesReturn = {
   },
   cases: [
     C(
+      'b38.next-voucher-number',
+      'T01',
+      'mutation',
+      'B38: CLEAR_DATA writes the book next number into tVchNo (TR_SALE_RTN.cs:9955-9990): Vch No holds it as its value on open and right after a save, at 1366x768.',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const nextNo = async () => {
+          const [row] = await ctx.rows(
+            `SELECT coalesce(max("VCH_NO"::int),0)+1 n FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}'`,
+          );
+          return String(row.n).padStart(5, '0');
+        };
+        await openReturn(page);
+        const box = page.getByLabel('Vch No', { exact: true });
+        const before = await nextNo();
+        for (let i = 0; i < 60 && (await box.inputValue()) !== before; i++)
+          await page.waitForTimeout(100);
+        assert.equal(await box.inputValue(), before, 'Voucher No holds the next number on open');
+        assert.equal(await box.getAttribute('placeholder'), null, 'a value, not a grey hint');
+        await pickParty(page, PARTIES.local.code);
+        await pickTax(page, 'GST 3%');
+        await fillLine(page, 0, LINE_R);
+        const response = await saveReturn(page);
+        assert.equal(response.status(), 201, await response.text());
+        const saved = String((await response.json()).vchNo).padStart(5, '0');
+        assert.equal(saved, before, 'the save took the number the box showed');
+        const after = await nextNo();
+        assert.notEqual(after, before);
+        for (let i = 0; i < 60 && (await box.inputValue()) !== after; i++)
+          await page.waitForTimeout(100);
+        assert.equal(await box.inputValue(), after, 'Vch No holds the next number after the save');
+        await ctx.shot(page, 'next-number');
+        return {
+          observation: `Voucher No showed ${before}, then the next number after the save`,
+          expected: 'the next number as the box value',
+          database: { saved: before },
+          downstream: { next: before },
+        };
+      },
+    ),
+    C(
       'entry.defaults',
       'T01',
       'read-only',

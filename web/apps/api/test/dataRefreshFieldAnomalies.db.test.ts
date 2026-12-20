@@ -43,47 +43,6 @@ function bookDataStatements(): Stmt[] {
   return out;
 }
 
-const F1_BOOKS = [
-  'BKP/BANK PAY',
-  'BKR/BANK REC',
-  'BUL/BUL SALE',
-  'CON/CONTRA',
-  'CRD/CARD ADJUST',
-  'DHI/DHIRAN ISSUE',
-  'DIR/INTREST RECIVED',
-  'FJV/FINE JV',
-  'FPR/FINE PURC',
-  'FSL/FINE SALE',
-  'IOP/OPSTK',
-  'JDI/JDTR ISU',
-  'JDR/JDTR REC',
-  'KRI/KARIGAR ISSUE',
-  'KRR/KARIGAR RECEIPT',
-  'LBR/LABOUR WORK',
-  'OEX/OTH EXP',
-  'OIN/OTH INC',
-  'ORC/ORDER CANCEL',
-  'PR/PURCHASE',
-  'PRT/PURC RETURN',
-  'RTC/RATE CUT',
-  'SAJ/STOCK ADJUST',
-  'SIN/INWORD',
-  'SL/SALES',
-  'SOR/SALES ORDER',
-  'SOT/OUTWORD',
-  'SRT/SALES RETURNE',
-  'TGC/TAG CANCEL',
-  'TGN/TAG GEN',
-  'TPR/TAG PURCHASE',
-  'TRR/APR RTN',
-  'TSL/TOUR SALES',
-  'TSP/TAG SPLIT',
-  'TTR/TAG TRFR',
-  'TUR/APR ISU',
-  'WHQ/WH QUOT',
-  'WHS/WH SALES',
-];
-
 class Rollback extends Error {}
 
 db('WP-24 Field Update class-b anomaly queries (must find nothing on web data)', () => {
@@ -164,14 +123,12 @@ db('WP-24 Field Update class-b anomaly queries (must find nothing on web data)',
     }).catch((e) => {
       if (!(e instanceof Rollback)) throw e;
     });
-    // FINDING F1 (class a, see field-update.md): web company provisioning (seedCompany.ts) writes BOOK_DATA
-    // without MENU_NAME and, for many books, without BOOK_TBL_NAME / BOOK_TBL_DETL. The desktop UPDATEs fill
-    // them. The assertions below pin the finding: no statement may ever OVERWRITE a stored value (every
-    // change is NULL -> value), and the set of affected books may only shrink once a repair is built.
+    // FINDING F1 (class a, see field-update.md), closed by WP-D6 (G48): provisioning now runs the desktop's Old Field
+    // book statements on the books it creates (oldFieldProvision.ts), so replaying Field Update's metadata UPDATEs
+    // changes no book of a web company. No statement may ever overwrite a stored value either.
     for (const row of changed)
       expect(row, 'overwrites a stored value').not.toMatch(/ [^n ][^ ]* -> /);
-    expect(changed.every((c) => / null -> /.test(c))).toBe(true);
-    expect(changed.map((c) => c.split(':')[0]!).sort()).toEqual(F1_BOOKS);
+    expect(changed).toEqual([]);
   });
 
   it('AC_GROUP (6134): no INDIRECT INCOME group has a blank or NULL main group', async () => {

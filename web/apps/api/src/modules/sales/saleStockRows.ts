@@ -25,9 +25,16 @@ const num = (v: unknown): number => (v == null ? 0 : Number(v));
  * The stock OUT row of one sale line (Ac_Stock.cs:114): ISR_NO = the line's SR_NO, STK_DATE = VCH_DATE, the book's
  * BOOK_SNAME and MAIN_BOOK, TAG_NO / VCH_SRNO / TBL_CODE, ITM_QTY 1, ITM_PCS, touch, fine, rate and amounts, LBR_RATE,
  * OTH_AMT, ITM_MRP, the karigar columns (KR_NWT = KR_NET_WT, KR_TOUCH, KR_WEST = KR_WEST_PRC, KR_FINE), KR_COST =
- * TAG_COST, EMP_CODE, DESIGN_NO, ITM_SIZE, GHT_PRC = ITM_GHT_PRC, ITM_LOT and ITM_DISC = IT_DISC_AMT + DISC_AMT;
- * ITM_WEST, KR_LBR_AMT and KR_OTH_AMT are 0 and ITM_DESC ''. The weights follow the stock-report view (:112-113),
- * which the caller resolves.
+ * TAG_COST, EMP_CODE, DESIGN_NO, ITM_SIZE, GHT_PRC = ITM_GHT_PRC, ITM_LOT and ITM_DISC; ITM_WEST, KR_LBR_AMT and
+ * KR_OTH_AMT are 0 and ITM_DESC ''. The weights follow the stock-report view (:112-113), which the caller resolves.
+ *
+ * ITM_DISC (U25) is what the desktop SAVE stores, not what its Stock Refresh rebuilds. Sale_Stk selects
+ * `A.IT_DISC_AMT + A.DISC_AMT` (Ac_Stock.cs:106, :114), but TR_SALE posts the stock (`:16127`) before it spreads the
+ * header discount into SL_DETL.IT_DISC_AMT (`:16166-16193`, after the commit at `:16136`), and its SL_DETL insert never
+ * sets IT_DISC_AMT (`:15376-15489`), which is `NOT NULL DEFAULT 0` (MS_UPDATE.cs:19797, :19816). So the saved row holds
+ * the line's own DISC_AMT (grid column 32, `:15429`) on a create and on an edit alike (the edit deletes and re-inserts
+ * SL_DETL, `:15168`). A Data Refresh rebuild (`Ac_Stock.Sale_Stk("", "")`, MS_UPDATE.cs:2961) reads the spread value
+ * and stores IT_DISC_AMT + DISC_AMT; the web's builder does the same (`stockRefreshSpecs.ts`, Sale_Stk SR_NO 3).
  */
 export function saleStockRow(
   d: Row,
@@ -78,7 +85,7 @@ export function saleStockRow(
     ITM_DESC: '',
     GHT_PRC: d.ITM_GHT_PRC,
     ITM_LOT: d.ITM_LOT,
-    ITM_DISC: String(round(num(d.IT_DISC_AMT) + num(d.DISC_AMT), 2)),
+    ITM_DISC: String(round(num(d.DISC_AMT), 2)),
   };
 }
 

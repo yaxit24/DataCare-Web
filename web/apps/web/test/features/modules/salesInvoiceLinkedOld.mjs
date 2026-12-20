@@ -327,7 +327,7 @@ export function salesInvoiceLinkedOldCases(h) {
           const beforeRemark = await stamp();
           await page.getByRole('button', { name: 'New', exact: true }).click();
           await h.loadVoucher(page, vchNo);
-          await page.getByText('Desktop settlement and invoice fields', { exact: true }).click();
+          await page.getByText('Settlement and invoice fields', { exact: true }).click();
           await page
             .locator('.field')
             .filter({ has: page.locator('label', { hasText: /^Description$/ }) })

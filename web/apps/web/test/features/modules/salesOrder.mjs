@@ -1770,9 +1770,9 @@ export const salesOrder = {
         await openOrder(page);
         const number = page.getByLabel('Order number', { exact: true });
         const expected = String(Number(vchNo) + 1).padStart(5, '0');
+        // B38: the next number is the box's value (CLEAR_DATA writes tVchNo.Text), not a grey hint.
         await page.waitForFunction(
-          (want) =>
-            document.getElementById('sales-order-number')?.getAttribute('placeholder') === want,
+          (want) => document.getElementById('sales-order-number')?.value === want,
           expected,
         );
         const focused = await page.evaluate(() => document.activeElement?.id);
@@ -1821,7 +1821,7 @@ export const salesOrder = {
         );
         assert.deepEqual(request, { r: 'E2E CHANGE RATE', t: 'E' });
         return {
-          observation: `focus ${focused}, placeholder ${expected}; F1 list opened; date F1 user request refused a blank remark`,
+          observation: `focus ${focused}, value ${expected}; F1 list opened; date F1 user request refused a blank remark`,
           expected: { focus: 'sales-order-number', next: expected },
           database: { request },
           downstream: { alerts },

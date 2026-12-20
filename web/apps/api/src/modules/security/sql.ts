@@ -81,3 +81,14 @@ export async function queryCompiled<T = Record<string, unknown>>(
   if (/'|--|\/\*/.test(bare)) throw new UnsafeSqlTextError('a literal or a comment');
   return queryBound<T>(tx, text, values);
 }
+
+/** The write twin of `queryCompiled`: one compiled Old Field statement with its values bound; the rows it changed. */
+export async function executeCompiled(
+  tx: Tx,
+  text: string,
+  values: readonly unknown[] = [],
+): Promise<number> {
+  const bare = text.replace(/"[^"]*"/g, '""');
+  if (/'|--|\/\*/.test(bare)) throw new UnsafeSqlTextError('a literal or a comment');
+  return executeBound(tx, text, values);
+}

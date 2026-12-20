@@ -312,7 +312,7 @@ export default function DhrnReceiptPage() {
           </div>
         </div>
         <details style={{ marginTop: 8 }}>
-          <summary>Desktop receipt fields</summary>
+          <summary>Receipt fields</summary>
           <div className="row">
             {extendedReceiptFields.map(([key, label]) => (
               <div className="field" key={key}>

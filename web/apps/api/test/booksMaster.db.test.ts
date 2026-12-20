@@ -430,7 +430,8 @@ interface DetlRow {
       expect(body.rows.find((row: { code: string }) => row.code === 'SL')).toEqual({
         code: 'SL',
         name: 'Sales',
-        trfr: '',
+        // TRFR_BOOK 'N', as the desktop's Old Field fills it (MS_UPDATE.cs:22030; WP-D6 oldFieldProvision.ts).
+        trfr: 'N',
       });
       expect(codes).not.toContain('Z01');
       // MS_BOOK.cs:2119 GROUP BY MAIN_BOOK ORDER BY MAIN_BOOK, with the blank first entry left to the screen.

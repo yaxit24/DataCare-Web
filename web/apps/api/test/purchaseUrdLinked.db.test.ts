@@ -489,7 +489,7 @@ databaseDescribe('linked old-gold (URD) purchase', () => {
       ).rejects.toThrow('Linked with sale SAL/00012; open that sale');
       await expect(
         deletePurchase(runtime, { scope: scopeOf('043'), vchNo, expectedVersion: version }),
-      ).rejects.toThrow('Linked with sale SAL/00012; open that sale');
+      ).rejects.toThrow('And Vch No = 00012  Please Delete Then First ....');
       // A different sale key does not unlock it either.
       await expect(
         inTx((tx) =>
@@ -499,7 +499,7 @@ databaseDescribe('linked old-gold (URD) purchase', () => {
             { ...SALE, saleBillNo: '00013' },
           ),
         ),
-      ).rejects.toThrow('Linked with sale SAL/00012; open that sale');
+      ).rejects.toThrow('And Vch No = 00012  Please Delete Then First ....');
     });
 
     it('the public create and edit cannot forge or change a sale link (the cascade trusts SL_BILL_*)', async () => {

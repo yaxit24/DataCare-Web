@@ -8,6 +8,7 @@ import { type StoneSubDetailInput } from '../shared/stoneSubDetail.js';
 import { DESKTOP_MESSAGES } from '../shared/desktopMessages.js';
 import {
   linkedPurchaseRefusal,
+  linkedPurchaseDeleteRefusalTx,
   isSaleLinkedPurchase,
   purchaseSaleLinkStateTx,
   persistedSaleLink,
@@ -274,7 +275,7 @@ export interface PurchaseInput {
   roundOffAmount?: number; // PR_DATA.ROF_AMT, the typed totals row 4 (TR_PURC.cs:12600); purchaseTcsTotals
   // Hallmark purchase (TR_PURC_HM): a hallmarking charge on the bought items + its own input GST.
   hmAmount?: number; // HM_AMT — hallmark charge (0/absent ⇒ a normal purchase)
-  hmChargeAc?: string; // hallmark-expense ledger (default 'HMCHRG')
+  hmChargeAc?: string; // hallmark-expense ledger (default HMEXP, 00096 HALLMARK EXP A/C, Ac_Ledr.cs:440)
   hmTaxPct?: number; // GST% on the hallmark charge (defaults to the bill taxRatePct)
   hmTaxCode?: string; // HM_TAX_CODE (TR_PURC_HM.cs:7854), stored even with no charge (G91)
   empCode?: string; // EMP_CODE (TR_PURC_HM.cs:7897)
@@ -1266,6 +1267,9 @@ async function writePurchaseTx(
       ITM_SIZE: '',
       // U25: Purc_Stk copies ITM_LOT on a loose row, '' on a tag row (Ac_Stock.cs:140, :142); never NULL.
       ITM_LOT: c.in.tagNo ? '' : text(c.in.itmLot).slice(0, 10),
+      // U25: Purc_Stk writes the literal 0 (Ac_Stock.cs:140; the tag row too, :142), which TR_PURC's save calls
+      // (TR_PURC.cs:13682) and the Data Refresh rebuild calls alike (MS_UPDATE.cs:2963); never NULL.
+      ITM_DISC: '0',
     }));
   mainStock.push(...(tagGrid.mainStock as typeof mainStock));
 
@@ -2364,7 +2368,7 @@ export async function deletePurchaseTx(
   });
   const linked = isSaleLinkedPurchase(deleteMainBook, header);
   if (linked && !sameSaleLink(persistedSaleLink(header), linkedSale))
-    throw new PurchaseValidationError(linkedPurchaseRefusal(header));
+    throw new PurchaseValidationError(await linkedPurchaseDeleteRefusalTx(tx, scope, header));
   const details: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
     `SELECT "SR_NO","IT_CODE","NET_AMT","IT_TYPE","ITM_FINE"
        FROM "PR_DETL"
