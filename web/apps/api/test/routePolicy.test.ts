@@ -238,10 +238,14 @@ describe('route policy registry', () => {
     // WP-P1 adds the Wh Sales print-file list and Set default (G14), counted at 891 above: 906 + 2 = 908.
     // WP-T2G (B211) adds the Sales Return tax help and new-voucher default GET /sales-returns/taxes: 908 + 1 = 909.
     // WP-R1H (G113) adds the Cash Bank report's voucher zoom GET /reports/cash-book/zoom: 909 + 1 = 910.
+    // WP-W1 adds the new-voucher employee of Rate Cut, Wh Quotation (TR_WH_SALE via MDI_FORM.cs:8112, :8242) and
+    // Tour Sales (TR_TOUR_SALE.cs:9926): GET /rate-cut, /wholesale-quotations, /tour-sales /entry-helps: 910 + 3 = 913.
+    // WP-W1 (G14) adds the RATE CUT book's own print, file list and Set (TR_WH_SALE BtnPrint_Click / PrintVchSet):
+    // GET /rate-cut/:vchNo/print, GET /rate-cut/print-files, POST /rate-cut/print-files/default: 913 + 3 = 916.
     // WP-T1G (G200) adds the Purchase tag grid's TagNo on Enter, NewTagNo (TR_PURC.cs:9302): GET
-    // /purchases/next-tag-no: 910 + 1 = 911.
-    expect(routes).toHaveLength(911);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(911);
+    // /purchases/next-tag-no: 916 + 1 = 917.
+    expect(routes).toHaveLength(917);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(917);
 
     const policies = routes.map((route) => ({
       ...route,

@@ -1184,6 +1184,7 @@ const PRINT_ROUTES = new Set<string>([
   'GET /karigar/issue-voucher',
   // TR_WH_SALE.cs:13658-13660: Wh Sales print needs USER_SET.FRM_PRINT; Wh Quotation is the same form.
   'GET /wholesale-sales/:vchNo/print',
+  'GET /rate-cut/:vchNo/print', // WP-W1 (G14)
   'GET /wholesale-quotations/:vchNo/print',
   // BtnPrint_Click refuses "You Have No Print Rights....." without FRM_PRINT: TR_SALE.cs:16248-16254,
   // TR_PURC.cs:13541-13548, TR_SALE_RTN.cs:15045-15052, TR_OTH_PURC.cs:3958-3966 (Other Income and Other Purchase).
@@ -1260,6 +1261,7 @@ const PRINT_ROUTES = new Set<string>([
 const UPDATE_POST_ROUTES = new Set([
   'POST /sales/print-files/default',
   'POST /wholesale-sales/print-files/default',
+  'POST /rate-cut/print-files/default',
   'POST /stock/tag-print-screen/hm-update',
   'POST /stock/tag-print-screen/default-file',
   // TR_TAG_OPBL.cs:12345-12364: Set rewrites PRINT_MAST, the same update right UT_TAG_PRINT's Set needs.
