@@ -603,6 +603,19 @@ describe.runIf(RUN)('Order Cancel voucher (TR_SL_ORD_ADJ)', () => {
     expect(await writeSet()).toEqual(before);
   });
 
+  it('refuses a new voucher in a company of type B with the desktop text (TR_SL_ORD_ADJ.cs:3448)', async () => {
+    await exec(
+      `INSERT INTO "CO_MAST"(tenant_id,"CO_CODE","CO_NAME","LC_CODE","CO_TYPE") VALUES ($1,$2,'Type B','00','B')`,
+      TENANT,
+      CO,
+    );
+    const before = await writeSet();
+    await expect(create([rowA])).rejects.toThrow(
+      'You Cant Save This Voucher Becouse This Company Type is B......',
+    );
+    expect(await writeSet()).toEqual(before);
+  });
+
   describe('tags the order held come back to stock (TR_SL_ORD_ADJ.cs:3593-3660, Ac_Stock.cs:610-622)', () => {
     const TAG = 'OC-T100';
     async function seedTag() {

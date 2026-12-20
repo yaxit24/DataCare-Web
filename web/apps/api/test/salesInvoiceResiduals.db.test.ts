@@ -471,6 +471,15 @@ d('WP-26 Sales Invoice residuals (database)', () => {
     expect((await rows(`SELECT count(*)::int n FROM "SL_DATA"`))[0].n).toBe(0);
   });
 
+  // U100: TR_SALE.cs:14848-14852 (NextDm) says "Please Select Item Code In Row N and Try......" for a row that has a
+  // weight, labour or amount and no item code.
+  it('sales-invoice.refusal.blank-item-code: a weighed row without an item code is refused with the desktop text, nothing written', async () => {
+    await expect(
+      createSale(prisma, sale({ cashAmt: 1000 }), [LINE_A, { ...LINE_A, itCode: '' }]),
+    ).rejects.toThrow('Please Select Item Code In Row 2 and Try......');
+    expect((await rows(`SELECT count(*)::int n FROM "SL_DATA"`))[0].n).toBe(0);
+  });
+
   it('sales-invoice.concurrency.order-advance-double-use: two 4,000.00 uses of a 5,000.00 advance, one wins', async () => {
     const one = () =>
       createSale(prisma, sale({ orders: [{ ordNo: '00007', amount: 4000 }], cashAmt: 61517.27 }), [

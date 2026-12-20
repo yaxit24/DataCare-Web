@@ -285,6 +285,13 @@ export const DESKTOP_MESSAGES = {
   /** TR_CONTRA.cs:2694 — desktop condition: the grid's Cr total differs from its Dr total. */
   CONTRA_DR_CR_NOT_SAME: 'You Cant Save This Voucher Becouse Cr Value and Dr Value is not same....',
 
+  /**
+   * TR_AC_OPBL.cs:2644 (NextDm; :2531 and :2654 in the main source) - desktop condition: Save while tDataType is blank,
+   * which is a data type C (All) session. Checked before the party and bill rows.
+   */
+  OPENING_DATA_TYPE_C:
+    'Please Select Data Type = A or Data Type = B and try You Cant Change in Data Type = C ....',
+
   /** TR_AC_OPBL.cs:2682 — desktop condition: Save with no party code. */
   OPENING_PARTY_REQUIRED: 'Please Enter Party First...',
 

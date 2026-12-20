@@ -243,6 +243,20 @@ describe.skipIf(!RUN)(
       ).toEqual([[PARTY, 5]]);
     });
 
+    // U100: TR_AC_OPBL.cs:2644 (NextDm; :2531/:2654 in the main source): data type C (All) cannot save an opening.
+    it('refuses a save in a data type C session with the desktop text, writing nothing', async () => {
+      await expect(
+        savePartyOpening(runtime, {
+          scope: { ...scope, dataType: 'C' },
+          acCode: PARTY,
+          amount: 10,
+        }),
+      ).rejects.toThrow(
+        'Please Select Data Type = A or Data Type = B and try You Cant Change in Data Type = C ....',
+      );
+      expect(await opData(PARTY)).toEqual([]);
+    });
+
     it('refuses a missing party with the desktop message and an unknown party, writing nothing', async () => {
       await expect(savePartyOpening(runtime, { scope, acCode: '', amount: 10 })).rejects.toThrow(
         'Please Enter Party First...',

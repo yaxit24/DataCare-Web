@@ -16,6 +16,27 @@ export const TAG_OPENING_EMPLOYEE_REQUIRED = 'Please Select Employee Code and Tr
 export const tagRowSoldMessage = (coBook: string, vchNo: string): string =>
   `You Cant Delete This Tag Because Tag Use in Book = ${coBook} And VchNo = ${vchNo} Transection....`;
 
+/**
+ * TR_TAG_OPBL.cs:8196 (NextDm; :8305 in the main source): picking a manufacturing line (MFG_NO, MFG_SRNO) that another
+ * grid row already holds answers "Duplicate Entry" and clears the row. The web has no per-cell pick, so a save with the
+ * same non-blank MFG_NO and MFG_SRNO on two rows is refused with the same text. ("Duplicate Design No",
+ * :8663/:8672, is the single-client branch SSRegSrNo = HM594NEKU, not the Lite build.)
+ */
+export const TAG_OPENING_DUPLICATE_ENTRY = 'Duplicate Entry';
+export function assertMfgLinksUnique(
+  lines: ReadonlyArray<{ mfgNo?: unknown; mfgSrno?: unknown }>,
+  fail: (message: string) => Error,
+): void {
+  const seen = new Set<string>();
+  for (const line of lines) {
+    const no = text(line.mfgNo);
+    if (!no) continue;
+    const key = `${no}|${Number(line.mfgSrno ?? 0) || 0}`;
+    if (seen.has(key)) throw fail(TAG_OPENING_DUPLICATE_ENTRY);
+    seen.add(key);
+  }
+}
+
 const n = (value: unknown): number => (value == null || value === '' ? 0 : Number(value));
 const text = (value: unknown): string => String(value ?? '').trim();
 

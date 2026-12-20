@@ -5,6 +5,7 @@ import {
   auditDeletedVoucherTx,
   auditRemovedTagRowsTx,
   setOrderTagGenTx,
+  assertMfgLinksUnique,
   tagOpeningHeaderTx,
   tagRowSoldMessage,
   typedTagVoucherNoTx,
@@ -541,7 +542,7 @@ async function writeTagOpeningTx(
   const duplicateTag = input.lines
     .map((line) => text(line.tagNo))
     .find((tagNo, index, values) => tagNo && values.indexOf(tagNo) !== index);
-  // TR_TAG_OPBL.cs:8562: a tag number typed twice in the grid is refused with the desktop's message.
+  assertMfgLinksUnique(input.lines, (m) => new StockVoucherValidationError(m)); // :8196; a tag typed twice is :8450
   if (duplicateTag) throw new StockVoucherValidationError(DESKTOP_MESSAGES.TAG_DUPLICATE);
   // B124: product, tag type, rate type and the product/type serial (TR_TAG_OPBL.cs:8153-8157, :9696-9785).
   const identities = await tagIdentitiesTx(tx, scope, input.lines, ctx, () =>
