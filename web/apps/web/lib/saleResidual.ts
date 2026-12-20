@@ -188,6 +188,20 @@ export function saleLineFromView(line: any): Record<string, unknown> {
         ? str(line.labourFixed ?? line.labourAmount)
         : '',
     lbrPctApplied: str(line.labourPct),
+    // U209: a row with its own Tax% reopens with cells 35-37 as stored and 93 'Y' (TR_SALE.cs:14578-14580, :14625);
+    // its LbrAmt is the stored one, not rate x basis (lib/saleLineTotals.ts).
+    ...(Number(line.taxPct)
+      ? {
+          taxPct: str(line.taxPct),
+          totHeld: raw(line.totAmount),
+          netHeld: raw(line.netAmount),
+          taxApplied: true,
+          totalsAt: '',
+          ...(Number(line.labourAmount)
+            ? { lbrHeld: true, lbrAmt: String(line.labourAmount) }
+            : {}),
+        }
+      : {}),
     metalAmount: raw(line.metalAmount),
     fineWt: raw(line.fineWt),
     designNo: String(line.designNo ?? ''),

@@ -1,5 +1,9 @@
 import { withTxBudget } from '../shared/txBudget.js';
 import { bookDataTypeSql } from '../reports/reportDataType.js';
+import { saleLineGstSql } from '../shared/saleLineGst.js';
+
+const SALE_HEADER_JOIN = `LEFT JOIN "SL_DATA" H ON H.tenant_id=D.tenant_id AND H."CO_CODE"=D."CO_CODE"
+  AND H."LC_CODE"=D."LC_CODE" AND H."CO_YEAR"=D."CO_YEAR" AND H."CO_BOOK"=D."CO_BOOK" AND H."VCH_NO"=D."VCH_NO"`;
 
 /**
  * GSTR-1 return datasets (read-only) over the sales tables. Classification follows GST rules using
@@ -198,10 +202,12 @@ export async function gstr1(
     }));
 
     const d = scopeSql(s, 'D', 1);
+    // U25: a sale line carries no ITM_*_AMT of its own (desktop); its tax is IT_TAX_AMT (shared/saleLineGst.ts).
+    const lineGst = saleLineGstSql('D', 'H');
     const detRows: any[] = await tx.$queryRawUnsafe(
       `SELECT D."IT_CODE" AS "itCode", sum(${n('D."ITM_PCS"')}) AS qty, sum(${n('D."NET_AMT"')}) AS taxable,
-              sum(${n('D."ITM_CGST_AMT"')}) AS cgst, sum(${n('D."ITM_SGST_AMT"')}) AS sgst, sum(${n('D."ITM_IGST_AMT"')}) AS igst
-       FROM "SL_DETL" D WHERE ${d.sql} GROUP BY D."IT_CODE"`,
+              sum(${lineGst.cgst}) AS cgst, sum(${lineGst.sgst}) AS sgst, sum(${lineGst.igst}) AS igst
+       FROM "SL_DETL" D ${SALE_HEADER_JOIN} WHERE ${d.sql} GROUP BY D."IT_CODE"`,
       ...d.params,
     );
     const detail = detRows.map((r) => ({

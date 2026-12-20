@@ -281,6 +281,8 @@ export interface SaleGridRow extends Omit<RecalcLine, 'labourType' | 'labourRate
   lbrTypeFromCompany?: boolean;
   /** Column 27 typed with no rate: a fixed labour amount. */
   lbrAmt?: string;
+  /** U209: column 27 written by the Tot Amt / Tax% step: the amount stands beside its derived rate (saleLineTotals). */
+  lbrHeld?: boolean;
 }
 
 /**
@@ -293,12 +295,14 @@ export function recalcSaleGridRow(
   row: SaleGridRow,
   options: Parameters<typeof recalcLine>[2] = {},
 ): RecalcResult {
-  const percentage = saleLineLabourMode(row) === 'percentage';
+  const held = !!row.lbrHeld && supplied(row.lbrAmt);
+  const percentage = !held && saleLineLabourMode(row) === 'percentage';
   const r = recalcLine({ ...row, labourRate: row.making, labourType: 'G' }, 'sale', options);
   const policy = options.roundingPolicy;
   const typedMaking = supplied(row.making) ? n(row.making) : null;
   // G107: column 27 typed with no rate is a fixed labour amount.
   const fixedAmount = supplied(row.lbrAmt) && n(row.lbrAmt) !== 0 ? n(row.lbrAmt) : null;
+  const typedRate = held ? null : typedMaking;
   const line = computeSaleLine(
     {
       pcs: n(row.pcs),
@@ -312,7 +316,7 @@ export function recalcSaleGridRow(
       itemAmount: supplied(row.metalAmount) && n(row.metalAmount) !== 0 ? n(row.metalAmount) : null,
       labourMode: percentage
         ? 'percentage'
-        : typedMaking
+        : typedRate
           ? 'rate'
           : fixedAmount != null
             ? 'fixed'
@@ -369,6 +373,7 @@ export function saleGridRowLabour(
     lbrTypeFromCompany?: boolean;
     /** Column 27 typed with no rate: a fixed labour amount (G107, TR_SALE.cs:8850-8866). */
     lbrAmt?: string;
+    lbrHeld?: boolean;
     labourType?: 'per_gram' | 'per_piece' | 'percentage' | 'fixed';
     labourRate?: number;
     labourFixed?: number;
@@ -382,6 +387,14 @@ export function saleGridRowLabour(
 } {
   const basis = saleRowBasis(row, companyBasis);
   const withBasis = basis || row.lbrTypeFromCompany === false ? { labourBasis: basis } : {};
+  // U209: LbrAmt written by the Tot Amt / Tax% step goes as it stands, its derived LbrRate beside it (TR_SALE.cs:15426-15427).
+  if (row.lbrHeld && supplied(row.lbrAmt) && n(row.lbrAmt) !== 0)
+    return {
+      labourType: 'fixed',
+      labourFixed: n(row.lbrAmt),
+      ...(n(row.making) ? { labourRate: n(row.making) } : {}),
+      labourBasis: basis,
+    };
   if (saleLineLabourMode(row) === 'percentage') {
     return supplied(row.making)
       ? { labourType: 'percentage', labourRate: n(row.making), ...withBasis }

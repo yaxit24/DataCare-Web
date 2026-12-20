@@ -7,6 +7,10 @@ import {
   GridModeToggle,
 } from '../../../../components/ExtendedGrid';
 import { useEffect, useRef, useState } from 'react';
+import type { Line } from './saleLine';
+import { SaleTotalsTiles } from './SaleTotalsTiles';
+import { useWalkInCashSwap } from './useWalkInCashSwap';
+import { saleTotalsHandlers } from './saleTotalsHandlers';
 import { useRouter } from 'next/navigation';
 import { del, get, getDownload, ApiError } from '../../../../lib/api';
 import { usePrintGate } from '../../../../lib/formRights';
@@ -72,86 +76,19 @@ import {
   saleFreeNameAccount,
   saleDuplicateTag,
 } from '../../../../lib/saleEntryRules';
+import {
+  commitSaleLineTotals,
+  LABOUR_REPRICE_KEYS,
+  saleLineTotalsBody,
+  saleLineTotalsView,
+  settleSaleLineTotals,
+  type SaleLineTotalsRow,
+  type TotalsCell,
+} from '../../../../lib/saleLineTotals';
 
 /** BOOK_DATA.MAIN_BOOK values the retail sale writer accepts (sales.ts, workflowPolicy.SALES). */
 const SALE_MAIN_BOOKS = ['SALES'];
 
-interface Line {
-  stones?: SaleStone[]; // WP-26: SL_IDTL stone rows carried back unchanged; U209: the stone grid's rows
-  stonesFromTag?: boolean; // the scanned tag's BAR_IDTL rows, which the writer reads itself unless edited
-  stonesEdited?: boolean; // the operator typed in the stone grid: the save sends the grid (TR_SALE.cs:15546-15600)
-  itCode: string;
-  tagNo: string;
-  vchSrno?: number;
-  labourType?: 'per_gram' | 'per_piece' | 'percentage' | 'fixed';
-  labourRate?: number;
-  labourFixed?: number;
-  ordNo?: string;
-  ordYrcd?: string;
-  ordDbcd?: string;
-  ordSrno?: number;
-  isuNo?: string;
-  isuYrcd?: string;
-  isuDbcd?: string;
-  isuSrno?: number;
-  pcs: string;
-  grossWt: string;
-  netWt: string;
-  touch: string;
-  rate: string;
-  making: string;
-  designNo: string;
-  itmSize: string;
-  lessWt: string;
-  lbrPct: string;
-  lbrPctApplied?: string; // column 83 (TR_SALE.cs:10999-11021)
-  lbrType: string; // column 25 LType, G / N / K / P (G107, B120)
-  lbrTypeFromCompany?: boolean; // false: a stored, imported or chosen cell, blank included (lineRecalc.ts)
-  lbrAmt: string; // column 27 LbrAmt, a fixed labour amount when Making/g is blank (G107)
-  othAmt: string;
-  bagWt: string;
-  tagGrossWt: string;
-  tagNetWt: string;
-  ghtPct: string;
-  style: string;
-  itemLot: string;
-  remark: string;
-  discountPct: string;
-  ghatAmount: string;
-  rateWith: string;
-  rateType: string;
-  tagCost: string;
-  karigarNetWt: string;
-  karigarTouch: string;
-  karigarWestPct: string;
-  karigarFine: string;
-  karigarName: string;
-  employeeCode: string;
-  prCode: string;
-  // Desktop item-grid columns the API accepts that had no control: without them the operator
-  // cannot enter wastage, ghat weight, HUID, counter, MRP or an explicit fine/amount override.
-  westPct: string;
-  ghtWt: string;
-  fineWt: string;
-  labourPct: string;
-  tblCode: string;
-  huid: string;
-  mrp: string;
-  otherAmount: string;
-  discountAmount: string;
-  metalAmount: string;
-  metal: string;
-  orderTagStockAdd: string;
-  designImageId: string;
-  hallmarkId2: string;
-  hallmarkId3: string;
-  hallmarkId4: string;
-  hallmarkIdWt: string;
-  hallmarkId2Wt: string;
-  hallmarkId3Wt: string;
-  hallmarkId4Wt: string;
-  otherWt: string;
-}
 /** Voucher margin, returned only when the company shows bill profit. */
 type SaleProfit = { total: number; lines: { basis: string; cost: number; profit: number }[] };
 
@@ -437,6 +374,10 @@ export default function SalesEntryPage() {
   const editLine = (l: Line, k: keyof Line, v: string): Line => {
     let next = wp26.keepFine(editSaleGridRow(l, k, v, roundingPolicy), k);
     if (k === 'lbrType') next = { ...next, lbrTypeFromCompany: false }; // the operator's own column 25
+    // U209: a labour-cell or weight edit, or a re-derived rate, prices LbrAmt from the rate again (TR_SALE.cs:10448,
+    // :11135); a held amount from the Tot Amt / Tax% step is dropped (lib/saleLineTotals.ts).
+    if (next.lbrHeld && (LABOUR_REPRICE_KEYS.has(String(k)) || next.making !== l.making))
+      next = { ...next, lbrHeld: false, lbrAmt: '' };
     // U209, TR_SALE.cs:10440, :10482: a Gross or Ls Wt edit sets Net Wt = Gross - Ls Wt.
     const net = derivedNetWt(next, String(k));
     if (net !== undefined && net !== next.netWt)
@@ -523,19 +464,42 @@ export default function SalesEntryPage() {
     // (sales.ts calcLineNet, core lineNet). recalcLine.totalAmount instead nets the line discount and adds
     // the ghat amount, which the server stores on their own columns but never folds into the line total —
     // so a line with a discount or ghat amount would preview a total the server does not post.
-    const net = lineNetAmount({
+    const parts = lineNetAmount({
       metal: r.metalAmount,
       labour: r.labourAmount,
       other: r.otherAmount,
     });
+    const preview = {
+      netWt: r.netWt,
+      ghtWt: r.ghtWt,
+      fineWt: r.fineWt,
+      metal: r.metalAmount,
+      labour: r.labourAmount,
+    };
+    // U209: cells 35 / 37; the bill totals column 37 (TR_SALE.cs:19192), the parts on a row without its own Tax%.
+    const totals = saleLineTotalsView(l, preview, totalsContext(l));
     return {
       fine: r.fineWt,
       metal: r.metalAmount,
       mk: r.netLabourAmount,
       labour: r.labourAmount,
-      net,
+      net: Number(l.taxPct || 0) !== 0 ? totals.netAmt : parts,
+      tot: Number(l.taxPct || 0) !== 0 ? totals.totAmt : parts,
+      preview,
     };
   };
+  const totalsContext = (l: Line) => ({
+    policy: roundingPolicy,
+    labourWithGhat: companyFlag(companySettings, 'LBR_WITH_GHT', 'Y'),
+    labourRateGeneration: companyFlag(companySettings, 'LBR_RATE_GEN', 'N'),
+    saleAmountType: String(companySetting(companySettings, 'SL_AMT_TYPE') ?? ''),
+    lbrType: saleRowBasis(l, companyLabourType),
+  });
+  const { leaveTotalsCell, totalsDraft } = saleTotalsHandlers(
+    setLines,
+    (x) => calc(x).preview,
+    totalsContext,
+  );
   const lineNet = lines.reduce((s, l) => s + calc(l).net, 0);
   // G102: the item portion previews with the same arithmetic and company rounding policy the server posts.
   const itemTotals = billTotals(
@@ -575,21 +539,12 @@ export default function SalesEntryPage() {
   });
   // TR_SALE.cs:19125-19150: the walk-in cash is the desktop's own figure; what the operator had comes back after.
   // A reopened sale's stored cash is grossed up by the old metal, so it comes back blank rather than restored.
-  const cashBefore = useRef<{ cash: string; paid: string } | null>(null);
-  const reopened = useRef(false);
-  useEffect(() => {
-    const fresh = reopened.current;
-    reopened.current = false;
-    if (walkInCash) {
-      cashBefore.current ??= fresh ? { cash: '', paid: '' } : { cash: cashAmt, paid: cashPaid };
-      setCashAmt(String(walkInCash.cash));
-      setCashPaid(walkInCash.paid ? String(walkInCash.paid) : '');
-    } else if (cashBefore.current) {
-      setCashAmt(cashBefore.current.cash);
-      setCashPaid(cashBefore.current.paid);
-      cashBefore.current = null;
-    }
-  }, [walkInCash?.cash, walkInCash?.paid, loadedVersion]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { cashBefore, reopened } = useWalkInCashSwap(walkInCash, loadedVersion, {
+    cashAmt,
+    cashPaid,
+    setCashAmt,
+    setCashPaid,
+  });
 
   function newSale() {
     setPrintDoc('');
@@ -737,7 +692,9 @@ export default function SalesEntryPage() {
       linked.load(view); // owner decision 2B: the linked URD purchases
       cashBefore.current = null;
       reopened.current = true;
-      const loadedLines = (view.lines ?? []).map(wp26.saleLineFromView) as Line[];
+      const loadedLines = ((view.lines ?? []).map(wp26.saleLineFromView) as Line[]).map((l) =>
+        settleSaleLineTotals(l, calc(l).preview),
+      );
       setLines(loadedLines.length ? loadedLines : [blank()]);
       return true;
     } catch (e) {
@@ -948,6 +905,7 @@ export default function SalesEntryPage() {
             metalAmount: wp26.cell(l.metalAmount),
             metal: l.metal === 'S' ? ('S' as const) : l.metal === 'G' ? ('G' as const) : undefined,
             ...saleGridRowLabour(l, companyLabourType),
+            ...saleLineTotalsBody(l, calc(l).preview, totalsContext(l)),
           })),
       };
       type Saved = {
@@ -1278,9 +1236,8 @@ export default function SalesEntryPage() {
         />
         <SalePrintChoice coBook={coBook} coYear={coYear} lcCode={lcCode} vchNo={loadedVchNo} />
         <div className="panel">
-          <h2>Totals</h2>
-          <div className="tiles">
-            {[
+          <SaleTotalsTiles
+            tiles={[
               ['Net', lineNet],
               ['Discount', n(discountAmount)],
               ['Taxable', taxable],
@@ -1295,22 +1252,8 @@ export default function SalesEntryPage() {
               ['Old Gold/Silver', oldGoldVal],
               ['Kasar', kasarAmt],
               ['Balance Due', balanceDue],
-            ].map(([k, v]) => (
-              <div className="tile" key={String(k)}>
-                <div className="muted">{k}</div>
-                <div
-                  className="big kpi"
-                  style={
-                    k === 'Balance Due'
-                      ? { color: Number(v) > 0 ? 'var(--err)' : 'var(--ok)' }
-                      : undefined
-                  }
-                >
-                  {Number(v).toLocaleString('en-IN')}
-                </div>
-              </div>
-            ))}
-          </div>
+            ]}
+          />
           {linked.node}
         </div>
 
@@ -1330,6 +1273,8 @@ export default function SalesEntryPage() {
             lines={lines}
             calc={calc}
             setLine={(i, key, value) => setLine(i, key, value)}
+            onTotalsDraft={totalsDraft}
+            onCellLeave={leaveTotalsCell}
             onRemove={(i) => setLines((ls) => ls.filter((_, j) => j !== i))}
             onTagPick={(i, r) => void scanTag(i, r)}
             onItemPick={row.itemPicked}
