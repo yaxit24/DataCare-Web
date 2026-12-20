@@ -1140,8 +1140,10 @@ d('wholesale sale / rate cut: stock movement and desktop ledger legs (X16)', () 
         party: '',
       },
     ]);
-    // rojmel.ts samples these real rows of 064/00004: t13 party/00008 G '-' dr 850 fine 2.050 rate 7300 and
-    // t26 00042/party cr 15; t01 carries the fine at the rate and t02 the purchase amount.
+    // Wh_Sales_Rojmel (Ac_Rojmel.cs:223, :225, :247, :273): t01 carries the fine at the rate, t02 the purchase amount,
+    // t26 00042/party cr 15. Type 13 is money only: `ABS(A.PR_BILL_OS)`, IT_TYPE 'A', SIGN '' and ITM_FINE /
+    // ITM_RATE 0 (:247). The 064/00004 row once sampled with the fine on it came from an older build; the source wins
+    // (WP-30 decision 1, B245).
     expect(
       await rows(
         `SELECT right("LEDR_KEY",2) AS t,"AC_CODE" AS ac,"LD_CODE" AS ld,"DR_AMT"::float8 AS dr,
@@ -1151,7 +1153,7 @@ d('wholesale sale / rate cut: stock movement and desktop ledger legs (X16)', () 
     ).toEqual([
       { t: '01', ac: '000286', ld: '00008', dr: 0, cr: 0, sign: '-', fine: 2.05, rate: 7300 },
       { t: '02', ac: '00008', ld: '000286', dr: 14965, cr: 0, sign: '', fine: 0, rate: 0 },
-      { t: '13', ac: '000286', ld: '00008', dr: 850, cr: 0, sign: '-', fine: 2.05, rate: 7300 },
+      { t: '13', ac: '000286', ld: '00008', dr: 850, cr: 0, sign: '', fine: 0, rate: 0 },
       { t: '26', ac: '00042', ld: '000286', dr: 0, cr: 15, sign: '', fine: 0, rate: 0 },
     ]);
     expect(await stock('064', '00001')).toEqual([]);
