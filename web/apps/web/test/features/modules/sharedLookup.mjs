@@ -1103,6 +1103,35 @@ export const sharedLookup = {
         }
       },
     ),
+    C(
+      'help.opens-on-signal',
+      'T04',
+      'read-only',
+      'U247, TR_SALE.cs:18618-18650: a screen that moves the cursor into a lookup box and raises its open-help signal gets the help at once, as F1 would: Enter on a non-zero Sales Card amount opens the Card A/c help; a blank amount opens none',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await page.goto('/txn/sales');
+        const card = page.getByLabel('Card ₹', { exact: true });
+        await card.waitFor();
+        await card.press('Enter');
+        await page.waitForTimeout(500);
+        assert.equal(await page.getByRole('dialog').count(), 0, 'a blank amount opens no help');
+        await card.fill('500');
+        await card.press('Enter');
+        const dialog = page.getByRole('dialog');
+        await dialog.waitFor({ timeout: 10000 });
+        const focused = await page.evaluate(() =>
+          document.activeElement?.getAttribute('aria-label'),
+        );
+        await page.keyboard.press('Escape');
+        await dialog.waitFor({ state: 'hidden' });
+        return {
+          observation: `blank Card amount: no help; 500: the help opened (cursor in ${focused})`,
+          expected: { helpOnNonZeroAmount: true },
+        };
+      },
+    ),
     ...[
       [
         'entry',
