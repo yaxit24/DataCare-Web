@@ -90,7 +90,9 @@ export default function PurchaseReturnPage() {
   const [acCode, setAcCode] = useState('');
   const [acName, setAcName] = useState('');
   const [billNo, setBillNo] = useState('');
-  const [taxRatePct, setTaxRatePct] = useState('3');
+  // B247: no tax until the book is known: TR_KR_ISU fills the tax row (code 10) only on a 'T' book (TR_KR_ISU.cs:4505-4521);
+  // any other book keeps it blank, so a return there totals its taxable amount.
+  const [taxRatePct, setTaxRatePct] = useState('0');
   const [discountAmount, setDiscountAmount] = useState('');
   const [interState, setInterState] = useState(false);
   const [lines, setLines] = useState<Line[]>([blank()]);

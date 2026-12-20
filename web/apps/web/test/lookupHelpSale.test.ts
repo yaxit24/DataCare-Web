@@ -35,3 +35,30 @@ describe('lookupHelp: the Sales party help', () => {
     expect(other.columns.map((c) => c.key)).not.toContain('panNo');
   });
 });
+
+/**
+ * B246: the Sales totals grid's card (row 7) and cheque (row 6) account help is MS_HELP over AcNameL 400, AcCodeL 100,
+ * GrNameL 250 (TR_SALE.cs:18624-18640), so the card help shows BANK A/C / BANK CURRENT A/C and CARD A/C / SUNDRY D/R -
+ * CARDS with the group name, as the desktop.
+ */
+describe('lookupHelp: the Sales card and cheque account help', () => {
+  for (const kind of ['card', 'bank'])
+    it(`${kind}: AcName 400, AcCode 100, GrName 250 (:18638-18641)`, () => {
+      const rows = [
+        { code: 'BANK', name: 'BANK A/C', group: 'BANK CURRENT A/C' },
+        { code: 'CARD', name: 'CARD A/C', group: 'SUNDRY D/R - CARDS' },
+      ];
+      const help = lookupHelp(
+        'accounts',
+        `/sales/settlement-accounts?form=sale&kind=${kind}`,
+        rows,
+      );
+      expect(help.title).toBe('Account');
+      expect(cols(help)).toEqual([
+        ['name', 'AcNameL', 400],
+        ['code', 'AcCodeL', 100],
+        ['group', 'GrNameL', 250],
+      ]);
+      expect(help.rows).toEqual(rows);
+    });
+});

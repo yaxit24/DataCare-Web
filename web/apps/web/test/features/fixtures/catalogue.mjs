@@ -113,6 +113,14 @@ export async function seedCatalogue(stack, { password }) {
     `UPDATE "BOOK_DATA" SET "CUR_USE"='N' WHERE tenant_id=$1 AND "CO_CODE"='01' AND "CO_BOOK" IN ('032','346')`,
   );
 
+  // B247: seedCompany provisions the return book PRT with the desktop 048's BOOK_TYPE 'F' (no tax proposed, no GST
+  // register). The purchase-return, report and refresh matrices were measured on a tax-invoice return book (GST 3%, the
+  // tax leg 14, TAX_DATA, the PrRtnBillGst print), so the fixture company keeps PRT a 'T' book, as the desktop's Debit
+  // Note 348; purchase-return.b247.provisioned-book-no-tax puts the provisioned 'F' back around its own case.
+  await sql(
+    `UPDATE "BOOK_DATA" SET "BOOK_TYPE"='T' WHERE tenant_id=$1 AND "CO_CODE"='01' AND "CO_BOOK"='PRT'`,
+  );
+
   // B234: seedCompany now copies the installer's column setup (COL_MAST, 371 rows, MS_YEAR.cs:1571-1572), which hides
   // Touch%, Fine, Lbr%, LCode ... on Tag Opening and BagWt, Ght%, GhtWt on Tag Cancel / Stock Adjust. The grid cases
   // were measured with every column showing (no setup), and each column-setup case writes the rows it tests, so the

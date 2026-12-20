@@ -225,6 +225,12 @@ interface TaxRow {
   });
 
   it('purchase return (Purc_Rtn_GST): component rows with TRAN_TYPE P and TAX_SIGN +', async () => {
+    // Purc_Rtn_GST writes the register only for a tax-invoice book (Ac_Tax.cs:229-246); the provisioned PRT book is 'F'
+    // as the desktop's 048 (B247), so it is made a T book here, as the desktop "Debit Note" book is (MS_UPDATE.cs:27493).
+    await exec(
+      `UPDATE "BOOK_DATA" SET "BOOK_TYPE"='T' WHERE tenant_id=$1 AND "CO_BOOK"='PRT'`,
+      tenantId,
+    );
     const local = created(
       await send('POST', '/purchase-returns', {
         coBook: 'PRT',
