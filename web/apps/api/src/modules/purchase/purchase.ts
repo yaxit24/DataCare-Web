@@ -58,7 +58,11 @@ import {
 import { payoutLegs, receiptLegs } from '../finance/tender.js';
 import { fineFor } from '../shared/finePolicy.js';
 import { resolveTaxPolicyTx } from '../shared/taxPolicy.js';
-import { resolveBookAccountTx, resolveBookPolicyTx } from '../shared/bookPolicy.js';
+import {
+  purchaseBookPostsNothingTx,
+  resolveBookAccountTx,
+  resolveBookPolicyTx,
+} from '../shared/bookPolicy.js';
 import { assertCounterCodes, resolveCounterStockPolicyTx } from '../shared/counterStockPolicy.js';
 import { resolveRoundingPolicyTx } from '../shared/roundingPolicyLoader.js';
 import type { RoundingPolicy } from '../shared/roundingPolicy.js';
@@ -94,7 +98,6 @@ import { assertCommonSaveGuardsTx } from '../shared/saveGuards.js';
 import {
   bookWritesGstRegisterTx,
   effectivePurchaseMainBook,
-  purchaseBookPostsNothingTx,
   PURC_GST_MAIN_BOOKS,
   purchaseBarDataRow,
   purchaseBarDataRows,
@@ -513,8 +516,7 @@ async function writePurchaseTx(
   const isTagBook = actualMainBook === 'TAG PURCHASE';
   const roundingPolicy = await resolveRoundingPolicyTx(tx, input.scope);
 
-  // B240: a book with no posting configuration posts no ledger (purchaseBookPostsNothingTx); like a quotation it
-  // needs no BOOK_DETL slot. Else slot 1 is the expense account, fail-closed (explicit request wins).
+  // B240: an unconfigured book posts nothing, so like a quotation needs no slot; else slot 1, fail-closed.
   const noLedger = isPurchaseQuotation || (await purchaseBookPostsNothingTx(tx, input.scope));
   if (!purchaseAc) {
     if (noLedger) {
@@ -526,9 +528,8 @@ async function writePurchaseTx(
     }
   }
 
-  // TR_PURC.cs refuses a voucher whose footer totals are ALL zero — labour amount, pieces, gross weight
-  // and net amount together. Summing the same four quantities across the request's lines reproduces the
-  // footer test without needing the grid.
+  // TR_PURC.cs refuses a voucher whose footer totals (labour, pieces, gross weight, net amount) are ALL zero;
+  // summing the same quantities over the request's lines reproduces the footer test.
   const contentTotal = lines.reduce(
     (sum, l) =>
       sum +
@@ -1308,9 +1309,7 @@ async function writePurchaseTx(
     return { vchNo, totals: { ...ledgerTotals, total: grandTotal } };
   }
 
-  // The Rojmel, inward: Purc_Rojmel (Ac_Rojmel.cs:115-177) has its own rows, accounts and the data's codes
-  // (purchaseRojmel.ts). Metal comes IN (SIGN '+'), the purchase account is debited and the party credited.
-  // B240: a book with no posting configuration writes no AC_DATA, ROJ_MEL_DATA, TAX_DATA, MAIN_STOCK or LOT_DETL.
+  // Purc_Rojmel (Ac_Rojmel.cs:115-177, purchaseRojmel.ts): metal IN ('+'), purchase debited, party credited.
   const rojmelOptions = noLedger
     ? undefined
     : await purchaseRojmelOptionsTx(tx, input.scope, bookPolicy, header, {
