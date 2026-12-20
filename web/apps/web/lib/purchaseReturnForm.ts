@@ -211,6 +211,23 @@ export const cell = (value: unknown): string =>
 const n = (value: string): number => Number(value || 0);
 const num = (value: unknown): number => Number(value ?? 0) || 0;
 
+/**
+ * L Rate and L Amt of a tag picked on a return row. TR_KR_ISU.cs:3430-3431 (PURC RETURN) reads the tag's
+ * KR_LBR_RATE / KR_LBR_AMT; the item branch :3457-3458 reads LBR_RATE / LBR_AMT. B232: a tag made by the Purchase
+ * tag grid carries its labour only in LBR_* (TR_PURC.cs:12994-12998 saves KR_LBR_RATE from the hidden KrLRate cell,
+ * 0 on the Lite grid), and the Lite desktop shows that tag's LBR_RATE on the return (Win(2) ORG00004: LBR_RATE 100,
+ * KR_LBR_RATE 0, return row LRate 100.00, r2-pr-row-desk.png). So a zero KR_LBR_RATE takes LBR_RATE / LBR_AMT; a set
+ * KR_LBR_RATE (opening and karigar tags) is kept.
+ */
+export function tagPickLabour(tag: Record<string, unknown>): {
+  making: string;
+  labourAmount: string;
+} {
+  return num(tag.KR_LBR_RATE) !== 0
+    ? { making: cell(tag.KR_LBR_RATE), labourAmount: cell(tag.KR_LBR_AMT) }
+    : { making: cell(tag.LBR_RATE), labourAmount: cell(tag.LBR_AMT) };
+}
+
 const fieldsOf = (line: Line): LineFields => {
   const { loaded: _loaded, ...fields } = line;
   return fields;
