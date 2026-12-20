@@ -550,7 +550,8 @@ export const screenCases = [
           '',
           '',
           '40.00',
-          '40.00',
+          // The Voucher Summary row Bal is signed too (RP_LEDR.cs:7122 {{[8, R].Value = num2 - num}}; U142).
+          '-40.00',
           'Dr',
         ]);
         // The footer is as wide as the heading: the Cr Amt total sits under the Cr Amt heading, not a column to its right.
