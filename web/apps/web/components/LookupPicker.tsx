@@ -66,6 +66,11 @@ export interface LookupPickerProps {
    * it, Enter on a blank code closes the list and moves on: nothing is picked from a list the operator did not ask for.
    */
   required?: boolean;
+  /**
+   * U247: a screen that moves the cursor into this box and wants the help open at once (the desktop opens the account help
+   * right after the Card / Cheque amount, TR_SALE.cs:18618-18650) raises this number after focusing the box.
+   */
+  openHelpSignal?: number;
 }
 
 /**
@@ -97,6 +102,7 @@ export function LookupPicker({
   openOnFocus = false,
   readOnly = false,
   required = false,
+  openHelpSignal = 0,
 }: LookupPickerProps) {
   const [open, setOpen] = useState(false);
   const [rows, setRows] = useState<LookupRow[]>([]);
@@ -317,6 +323,10 @@ export function LookupPicker({
    * before the dialog leaves, so it is never on the page in between; a click on the backdrop moves the focus after its
    * mousedown handler, so the hand-back runs once more after it.
    */
+  useEffect(() => {
+    if (openHelpSignal > 0 && !readOnly) void openHelp();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openHelpSignal]);
   function endHelp(refocus: boolean): void {
     helpWanted.current = false;
     if (refocus) {
