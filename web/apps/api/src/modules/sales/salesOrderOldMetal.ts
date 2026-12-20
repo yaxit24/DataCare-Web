@@ -20,8 +20,8 @@ import { SaleValidationError } from './sales.js';
  * - The SL_ORD_ADJ 'O' row (`:9475-9516`, TR_TOUR_ORD.cs:7560-7600) carries the unvalued old gold and silver fine in
  *   ORD_GOLD / ORD_SILVER beside the advance (`orderAdvanceAdjRow`).
  *
- * Not built: the 'T' book variant, where the old metal amount is typed in the Old Gold Amt cell and an URD Purchase
- * voucher is opened (`:11080-11195`).
+ * On a 'T' book the Old Gold / Old Silver rows open a linked URD purchase instead of this grid (`:11158-11240`):
+ * salesOrderLinkedPurchase.ts (G06).
  */
 export const OLD_METAL_RATE_TYPE = 'Please Slelect Rate type = N - Net Wise Or F - Fine Wise';
 
