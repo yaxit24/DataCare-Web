@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { businessToday } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import { rollbackMatrix } from '../faults.mjs';
+import { seedApprovalTag } from './approvalHelpers.mjs';
 
 /**
  * Feature: Transaction → Sales Order (desktop TR_SALE_ORD, opened with CurBookHelp("SALES ORDER"),
@@ -2628,7 +2629,7 @@ export const salesOrder = {
         const typed = await page.getByLabel('Delivery date item 1', { exact: true }).inputValue();
         await page.keyboard.press('Enter');
         // The new row mounts after the render; the walk focuses it within a few frames.
-        for (let i = 0; i < 20 && (await focused()) !== 'Item code 2'; i++)
+        for (let i = 0; i < 20 && (await focused()) !== 'Tag item 2'; i++)
           await page.waitForTimeout(50);
         const next = await focused();
         await page.getByLabel('Remark item 2', { exact: true }).focus();
@@ -2640,7 +2641,7 @@ export const salesOrder = {
             stayedBlank: 'Delivery date item 1',
             stayedShort: 'Delivery date item 1',
             typed: '10/12/2023',
-            next: 'Item code 2',
+            next: 'Tag item 2',
             escaped: 'sales-order-tax-code',
           },
         );
@@ -2842,6 +2843,71 @@ export const salesOrder = {
             `UPDATE "BOOK_DATA" SET "CUR_USE"='N' WHERE tenant_id=$1 AND "CO_BOOK" IN ('320','043')`,
           );
         }
+      },
+    ),
+    C(
+      'wp-u3.order-tag-first',
+      'T07',
+      'mutation',
+      "U248, TR_SALE_ORD.cs:7490-7690, :9208-9215, :9262: the grid's first cell is TagNo; Enter on a stock tag fills item, design, size, pieces and weights from the tag, and the save writes SL_ORD_DETL.TAG_NO and VCH_SRNO",
+      async (ctx) => {
+        const { tag, serial } = await seedApprovalTag(ctx, 'U3O');
+        await ctx.owner.$executeRawUnsafe(
+          `UPDATE "BAR_DETL" SET "DESIGN_NO"='D248',"ITM_SIZE"='7',"ITM_RATE"=6100,"EMP_ISU"='N' WHERE tenant_id=$1 AND "TAG_NO"=$2`,
+          ctx.tenantId,
+          tag,
+        );
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await openOrder(page);
+        const headers = await editor(page).locator('table.grid thead th').allInnerTexts();
+        await pickCustomer(page, PARTIES.local.code);
+        const tagBox = page.getByLabel('Tag item 1', { exact: true });
+        await tagBox.fill(tag);
+        await tagBox.locator('xpath=..').getByText(tag, { exact: true }).first().waitFor();
+        const scan = page.waitForResponse(
+          (r) => new URL(r.url()).pathname === '/api/sales/tag-scan',
+        );
+        await tagBox.press('Enter');
+        assert.equal((await scan).status(), 200);
+        await page.waitForFunction(
+          () => document.querySelector('input[aria-label="Gross weight item 1"]')?.value === '10.5',
+        );
+        const cells = {
+          item: await page.getByLabel('Item code 1', { exact: true }).inputValue(),
+          design: await page.getByLabel('Design item 1', { exact: true }).inputValue(),
+          size: await page.getByLabel('Size item 1', { exact: true }).inputValue(),
+          pcs: await page.getByLabel('Pieces item 1', { exact: true }).inputValue(),
+          gross: await page.getByLabel('Gross weight item 1', { exact: true }).inputValue(),
+          net: await page.getByLabel('Net weight item 1', { exact: true }).inputValue(),
+          rate: await page.getByLabel('Rate item 1', { exact: true }).inputValue(),
+        };
+        await ctx.shot(page, 'sales-order-tag-first');
+        assert.deepEqual(headers.slice(0, 3), ['TagNo', 'ItCode', 'Design']);
+        assert.deepEqual(cells, {
+          item: ITEMS.gold.code,
+          design: 'D248',
+          size: '7',
+          pcs: '1',
+          gross: '10.5',
+          net: '10',
+          rate: '6100',
+        });
+        const response = await save(page);
+        assert.equal(response.status(), 201, await response.text());
+        const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+        const [row] = await ctx.rows(
+          `SELECT "TAG_NO" tag,"VCH_SRNO"::float srno,"DESIGN_NO" design,"ITM_GWT"::float gwt
+             FROM "SL_ORD_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        assert.deepEqual(row, { tag, srno: serial, design: 'D248', gwt: 10.5 });
+        return {
+          observation: `columns ${headers.slice(0, 3).join(' > ')}; tag ${tag} filled ${JSON.stringify(cells)}; saved ${vchNo} ${JSON.stringify(row)}`,
+          expected: { firstColumn: 'TagNo', tag, vchSrno: serial },
+          database: { row },
+          downstream: { saved: vchNo },
+        };
       },
     ),
   ],

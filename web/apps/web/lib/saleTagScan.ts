@@ -27,6 +27,9 @@ export interface SaleTagScanCells {
   touch?: number;
   westPct?: number;
   rateType?: string;
+  /** BAR_DETL.ITM_RATE and ITM_OTH_WT as saved: what the Sales Order's tag cell copies (TR_SALE_ORD.cs:7560-7590). */
+  itmRate?: number;
+  tagLessWt?: number;
   rate?: number | null;
   labourPct?: number;
   labourCode?: string;
