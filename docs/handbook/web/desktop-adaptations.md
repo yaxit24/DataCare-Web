@@ -727,6 +727,10 @@ double-clicked (`:4663-4666`), stays out of the web.
   and L Amt from KR_LBR_RATE / KR_LBR_AMT, and the counter (`:3408`); the rate is left to the operator. L Type, L Amt and
   Oth Amt are in the row's extra fields. The stock-out row copies the counter, stock date, labour rate, wastage,
   design, size and ghat % of the line (Purc_Rtn_Stk, `Ac_Stock.cs:331`).
+- **Purchase Rtn card account (B42).** TR_KR_ISU keeps the card's own account in `PR_DATA.CARD_AC` (row 6 of the totals
+  grid, `:5082`), which Purc_Rtn_Ledr legs 18/19 and Purc_Rtn_Rojmel row 07 read (`Ac_Ledr.cs:540-542`,
+  `Ac_Rojmel.cs:785`). The web screen has one bank field for cheque and card, so the writer stores it as `CARD_AC` when
+  a card amount is typed (an API caller may send `cardAc`); the legs are then the desktop's.
 
 ### Purchase tag grid (WP-T1G, G200)
 
@@ -1389,6 +1393,13 @@ entry on a T book while the bill has a tax. The deliberate differences:
   and try" (`TR_SALE_RTN.cs:12398-12405`); its party box opens the help on a blank code, so the desktop cannot reach a
   save without one. The server cannot rely on the box, so a bill that has a value and no party is refused with "Please
   Insert Party and try", the text Sales and Purchase use for it (`TR_SALE.cs:15076-15081`), after the item-value check.
+
+- **Refusals the desktop raises at the cell (U100, WP-M1).** Tag Opening says "Duplicate Entry" when a picked manufacturing
+  line (Mfg No and Mfg Srno) is already on another row and clears the row (`TR_TAG_OPBL.cs:8196` NextDm, :8305 main); the web
+  has no per-cell pick, so the save refuses the same pair on two rows with the same text. Sales says "Please Select Item
+  Code In Row N and Try......" for a row with a weight, rate or MRP and no item code (`TR_SALE.cs:14848-14852` NextDm);
+  the server numbers the rows it receives, so N is the position among the rows the page sends (it sends every non-empty
+  row, so a spare empty row above would shift it). The check runs before the party check, as the desktop's does.
 
 ## Sales Return exchange, tags and postings (WP-T2G)
 

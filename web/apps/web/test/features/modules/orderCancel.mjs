@@ -701,6 +701,44 @@ export const orderCancel = {
       },
     ),
     C(
+      'refusal.company-type-b',
+      'T06',
+      'refusal',
+      'TR_SL_ORD_ADJ.cs:3447-3451 (EntryMode A): a new voucher in a company of type B is refused with "You Cant Save This Voucher Becouse This Company Type is B......" and nothing is saved',
+      async (ctx) => {
+        const TYPE_B = 'You Cant Save This Voucher Becouse This Company Type is B......';
+        const { page } = await ctx.session();
+        const ordNo = await createOrder(page, { advance: 400 });
+        const before = await counts(ctx);
+        const saved = await ctx.rows(
+          `SELECT "CO_CODE" co, "LC_CODE" lc, "CO_TYPE" AS type FROM "CO_MAST" WHERE tenant_id=$1`,
+        );
+        await ctx.rows(`UPDATE "CO_MAST" SET "CO_TYPE"='B' WHERE tenant_id=$1`);
+        try {
+          await openCancel(page);
+          await pickOrder(page, 1, ordNo);
+          const response = await save(page);
+          assert.equal(response.status(), 400, await response.text());
+          await page.getByRole('alert').filter({ hasText: TYPE_B }).waitFor();
+          assert.deepEqual(await counts(ctx), before);
+        } finally {
+          for (const row of saved)
+            await ctx.rows(
+              `UPDATE "CO_MAST" SET "CO_TYPE"=$4 WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3`,
+              row.co,
+              row.lc,
+              row.type,
+            );
+        }
+        return {
+          observation:
+            'a new voucher in a type B company refused with the desktop text; nothing written',
+          expected: TYPE_B,
+          database: { before, after: await counts(ctx) },
+        };
+      },
+    ),
+    C(
       'refusal.date-outside-year',
       'T06',
       'refusal',

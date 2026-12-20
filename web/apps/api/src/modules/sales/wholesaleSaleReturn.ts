@@ -1,6 +1,7 @@
 import { toIsoDate } from '@datacare/core';
 import { DESKTOP_MESSAGES } from '../shared/desktopMessages.js';
 import { voucherDate } from '../shared/businessClock.js';
+import { assertCompanyTypeAndYearTx } from '../shared/saveGuards.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import { assertBalanced, assertPeriodOpen, insertRowTx } from '../posting/posting.js';
 import {
@@ -1143,8 +1144,9 @@ async function saveTx(tx: any, input: WholesaleSaleReturnInput, requestedVoucher
   const scope = completeFinanceScope(input.scope);
   const policy = await resolveBookTx(tx, scope);
   const requested = businessDate(input.vchDate);
-  // Exact desktop fiscal/lock messages are at :7152 and :7158; web checks fail closed.
-  await assertFiscalDateTx(tx, scope, requested.iso);
+  // TR_WH_SALE_RTN.cs:7135-7154 (NextDm): company type B refuses a new voucher, then a date outside the year, each with
+  // the desktop text; the lock date text is the shared one.
+  await assertCompanyTypeAndYearTx(tx, scope, { isNew: !requestedVoucherNo, date: requested.iso });
   await assertPeriodOpen(tx, scope.tenantId, {
     ledger: { table: 'AC_DATA', lines: [{ CO_CODE: scope.coCode, VCH_DATE: requested.date }] },
   });

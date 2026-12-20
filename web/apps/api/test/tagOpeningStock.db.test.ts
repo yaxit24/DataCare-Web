@@ -280,6 +280,30 @@ describe.skipIf(!RUN)('Tag Opening and Only Tag Entry stock rows (Ac_Stock.Tag_O
     ).rejects.toThrow('Duplicate Tag No');
   });
 
+  // U100: TR_TAG_OPBL.cs:8196 (NextDm; :8305 in the main source). "Duplicate Design No" (:8663, :8672) only runs for the
+  // single client HM594NEKU, so the Lite build has no such text.
+  it('refuses the same manufacturing line on two rows with "Duplicate Entry"', async () => {
+    const mfg = (tag: string, w: number, srno: number) => ({
+      ...line(tag, w, w),
+      mfgNo: '00007',
+      mfgSrno: srno,
+    });
+    await expect(
+      tagOpening(runtime, {
+        scope: scopeOf('000'),
+        vchDate: DAY,
+        lines: [mfg('ME-1', 1, 3), mfg('ME-2', 2, 3)],
+      } as any),
+    ).rejects.toThrow('Duplicate Entry');
+    await expect(
+      tagOpening(runtime, {
+        scope: scopeOf('000'),
+        vchDate: DAY,
+        lines: [mfg('ME-1', 1, 3), mfg('ME-2', 2, 4)],
+      } as any),
+    ).resolves.toMatchObject({ tags: 2 });
+  });
+
   it('refuses to delete a voucher whose tag was sold, with the desktop message', async () => {
     const saved = await tagOpening(runtime, {
       scope: scopeOf('000'),

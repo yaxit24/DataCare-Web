@@ -244,3 +244,43 @@ export async function assertSaleSaveChecksTx(
     if (used) throw new SaleValidationError(upiIdUsedMessage(text(used.book), text(used.vch)));
   }
 }
+
+/** TR_SALE.cs:14850 (NextDm), with the desktop's trailing dots. */
+export const saleItemCodeMessage = (row: number): string =>
+  `Please Select Item Code In Row ${row} and Try......`;
+
+/**
+ * TR_SALE.cs:14848-14852 (NextDm): a grid row with no item code and a Gr Wt, Lbr Amt, MRP or Net Amt is refused with the
+ * row number before anything else is saved. The request carries no Lbr Amt or Net Amt (the server derives them), so an
+ * item-less row is checked on the weight, MRP and every labour, other-charge or metal amount that feeds them. A tagged
+ * row takes its item from the tag (as the wholesale check does).
+ */
+export function assertSaleItemCodes(
+  lines: ReadonlyArray<{
+    itCode?: unknown;
+    tagNo?: unknown;
+    grossWt?: unknown;
+    mrp?: unknown;
+    labourFixed?: unknown;
+    labourRate?: unknown;
+    labourPct?: unknown;
+    otherAmount?: unknown;
+    metalAmount?: unknown;
+  }>,
+): void {
+  lines.forEach((l, index) => {
+    if (text(l.itCode) || text(l.tagNo)) return;
+    const sum = [
+      l.grossWt,
+      l.mrp,
+      l.labourFixed,
+      l.labourRate,
+      l.labourPct,
+      l.otherAmount,
+      l.metalAmount,
+    ]
+      .map(num)
+      .reduce((a, b) => a + b, 0);
+    if (sum !== 0) throw new SaleValidationError(saleItemCodeMessage(index + 1));
+  });
+}
