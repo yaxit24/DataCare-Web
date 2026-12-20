@@ -1,6 +1,7 @@
 'use client';
 import { cashGridTotals, toIsoDate } from '@datacare/core';
 import { useRouter } from 'next/navigation';
+import { ActionBar } from './ActionBar';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { postCommand, put, get, del, ApiError } from '../lib/api';
 import { useIdempotencyKey } from '../lib/idempotencyKey';
@@ -687,12 +688,15 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
             </div>
           </>
         )}
-        <div className="toolbar" style={{ marginTop: 10 }}>
-          <ContraStepButtons numberBox={voucherNoRef} disabled={busy} />
-          <PrintCopySelect value={print.printCopy} onChange={print.setPrintCopy} />
-          <span className="spacer" />
-          {loadedVch && (
+        <ActionBar
+          lead={
             <>
+              <ContraStepButtons numberBox={voucherNoRef} disabled={busy} />
+              <PrintCopySelect value={print.printCopy} onChange={print.setPrintCopy} />
+            </>
+          }
+          print={
+            loadedVch ? (
               <PrintButtons
                 book={coBook}
                 vch={loadedVch}
@@ -700,23 +704,17 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
                 cheques={kind === 'payment' && bankLayout}
                 print={print}
               />
-              <button type="button" onClick={resetForm} disabled={busy}>
-                New
-              </button>
-              <button
-                type="button"
-                className="danger"
-                onClick={() => void removeVoucher()}
-                disabled={busy}
-              >
-                Delete
-              </button>
-            </>
-          )}
-          <button className="primary" data-save-mnemonic ref={saveRef} disabled={busy || !coBook}>
-            {busy ? 'Saving…' : loadedVch ? `Update #${loadedVch}` : `Save ${title}`}
-          </button>
-        </div>
+            ) : undefined
+          }
+          busy={busy}
+          saving={busy}
+          saveDisabled={!coBook}
+          saveRef={saveRef}
+          saveLabel={loadedVch ? `Update #${loadedVch}` : 'Save'}
+          onCancel={resetForm}
+          onDelete={loadedVch ? () => void removeVoucher() : undefined}
+          onExit={() => router.push('/')}
+        />
       </form>
       {err && <div className="msg err">{err}</div>}
       <CashBankSaved

@@ -1,6 +1,8 @@
 'use client';
 import { toIsoDate } from '@datacare/core';
 import { useRouter } from 'next/navigation';
+import { ActionBar } from '../../../../components/ActionBar';
+import { openDocument } from '../../../../lib/openDocument';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { get, postCommand, put, del, ApiError } from '../../../../lib/api';
 import { useIdempotencyKey } from '../../../../lib/idempotencyKey';
@@ -538,29 +540,17 @@ export default function OrderCancelPage() {
                 </span>
               )}
             </div>
-            <span className="spacer" />
-            {loadedVch && (
-              <a className="button" href={printHref(loadedVch)} target="_blank" rel="noreferrer">
-                Print
-              </a>
-            )}
-            <button type="button" onClick={resetForm} disabled={busy}>
-              Cancel
-            </button>
-            {loadedVch && (
-              <button
-                type="button"
-                className="danger"
-                onClick={() => void removeVoucher()}
-                disabled={busy}
-              >
-                Delete
-              </button>
-            )}
-            <button className="primary" data-save-mnemonic disabled={busy || !canSave}>
-              {busy ? 'Saving…' : loadedVch ? `Update #${loadedVch}` : 'Save Order Cancel'}
-            </button>
           </div>
+          <ActionBar
+            busy={busy}
+            saving={busy}
+            saveDisabled={!canSave}
+            saveLabel={loadedVch ? `Update #${loadedVch}` : 'Save'}
+            onPrint={loadedVch ? () => openDocument(printHref(loadedVch)) : undefined}
+            onCancel={resetForm}
+            onDelete={loadedVch ? () => void removeVoucher() : undefined}
+            onExit={() => router.back()}
+          />
         </div>
       </form>
 

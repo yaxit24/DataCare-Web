@@ -1,6 +1,7 @@
 'use client';
 import { round, toIsoDate } from '@datacare/core';
 import { useRouter } from 'next/navigation';
+import { ActionBar } from '../../../../components/ActionBar';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { post, put, get, del, ApiError } from '../../../../lib/api';
 import { BookSelect } from '../../../../components/BookSelect';
@@ -521,43 +522,29 @@ export default function ContraPage() {
               </tr>
             </tfoot>
           </table>
-          <div className="toolbar" style={{ marginTop: 10 }}>
-            <ContraStepButtons numberBox={vchNoRef} disabled={busy} />
-            <button type="button" className="ghost" onClick={addRow}>
-              + Add line
-            </button>
-            {(total('DR') !== 0 || total('CR') !== 0) && (
-              <span className={equal ? 'muted' : 'msg err'} style={{ margin: 0 }}>
-                {equal ? 'Balanced ✓' : 'Dr must equal Cr'}
-              </span>
-            )}
-            <span className="spacer" />
-            {loadedVch && (
+          <ActionBar
+            lead={
               <>
-                <button
-                  type="button"
-                  onClick={() => void voucherPrint.print(loadedVch)}
-                  disabled={busy}
-                >
-                  Print
+                <ContraStepButtons numberBox={vchNoRef} disabled={busy} />
+                <button type="button" className="ghost" onClick={addRow}>
+                  + Add line
                 </button>
-                <button
-                  type="button"
-                  className="danger"
-                  onClick={() => void removeContra()}
-                  disabled={busy}
-                >
-                  Delete
-                </button>
+                {(total('DR') !== 0 || total('CR') !== 0) && (
+                  <span className={equal ? 'muted' : 'msg err'} style={{ margin: 0 }}>
+                    {equal ? 'Balanced ✓' : 'Dr must equal Cr'}
+                  </span>
+                )}
               </>
-            )}
-            <button type="button" onClick={resetForm} disabled={busy}>
-              Cancel
-            </button>
-            <button className="primary" data-save-mnemonic disabled={busy || !coBook}>
-              {busy ? 'Saving…' : loadedVch ? `Update #${loadedVch}` : 'Save Contra'}
-            </button>
-          </div>
+            }
+            busy={busy}
+            saving={busy}
+            saveDisabled={!coBook}
+            saveLabel={loadedVch ? `Update #${loadedVch}` : 'Save'}
+            onPrint={loadedVch ? () => void voucherPrint.print(loadedVch) : undefined}
+            onCancel={resetForm}
+            onDelete={loadedVch ? () => void removeContra() : undefined}
+            onExit={() => router.push('/')}
+          />
         </div>
       </form>
       {err && <div className="msg err">{err}</div>}

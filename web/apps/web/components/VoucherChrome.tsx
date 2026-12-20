@@ -3,6 +3,7 @@ import { type ReactNode, type Ref, useEffect, useId, useRef, useState } from 're
 import { useBusinessScope } from './BusinessScope';
 import { formatDesktopDate } from '@datacare/core';
 import { DesktopDateInput } from './DesktopDateInput';
+import { ActionBar } from './ActionBar';
 import {
   HEADER_BOX_ATTRIBUTE,
   HEADER_BOX_ORDER,
@@ -270,63 +271,41 @@ export function VoucherChrome(props: VoucherChromeProps) {
           )}
         {props.extra}
       </div>
-      <div className="toolbar voucher-actions" role="toolbar" aria-label="Voucher actions">
-        <span className="spacer" />
-        {props.printCopies && props.onPrintCopy && (
-          <>
-            <select
-              value={copy}
-              onChange={(e) => setCopy(e.target.value)}
-              title="Print copy"
-              style={{ width: 110 }}
-            >
-              {props.printCopies.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              className="ghost"
-              data-mnemonic="print"
-              onClick={() => props.onPrintCopy?.(copy)}
-            >
-              <u>P</u>rint
-            </button>
-          </>
-        )}
-        {!props.printCopies && props.onPrint && (
-          <button type="button" className="ghost" data-mnemonic="print" onClick={props.onPrint}>
-            <u>P</u>rint
-          </button>
-        )}
-        <button
-          type={props.onSave ? 'button' : 'submit'}
-          className="primary"
-          data-save-mnemonic
-          data-mnemonic="save"
-          onClick={props.onSave}
-          disabled={props.saving}
-        >
-          {props.saving ? 'Saving…' : (props.saveLabel ?? 'Save')}
-        </button>
-        {props.onCancel && (
-          <button type="button" className="ghost" data-mnemonic="cancel" onClick={props.onCancel}>
-            <u>C</u>ancel
-          </button>
-        )}
-        {props.onDelete && (
-          <button type="button" className="danger" data-mnemonic="delete" onClick={props.onDelete}>
-            <u>D</u>elete
-          </button>
-        )}
-        {props.onExit && (
-          <button type="button" className="ghost" data-mnemonic="exit" onClick={props.onExit}>
-            E<u>x</u>it
-          </button>
-        )}
-      </div>
+      <ActionBar
+        print={
+          props.printCopies && props.onPrintCopy ? (
+            <>
+              <select
+                value={copy}
+                onChange={(e) => setCopy(e.target.value)}
+                title="Print copy"
+                style={{ width: 110 }}
+              >
+                {props.printCopies.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                className="ghost"
+                data-mnemonic="print"
+                onClick={() => props.onPrintCopy?.(copy)}
+              >
+                <u>P</u>rint
+              </button>
+            </>
+          ) : undefined
+        }
+        onPrint={props.printCopies ? undefined : props.onPrint}
+        onSave={props.onSave}
+        saveLabel={props.saveLabel}
+        saving={props.saving}
+        onCancel={props.onCancel}
+        onDelete={props.onDelete}
+        onExit={props.onExit}
+      />
     </div>
   );
 }
