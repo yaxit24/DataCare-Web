@@ -107,6 +107,12 @@ resolver in `web/apps/api/src/modules/shared/taxPolicy.ts` rejects multiple code
 these defaults would change existing tax behavior. Installer TAX_AC values also name numeric accounts absent
 from the web role chart. All 22 G82 rows remain unchanged; no partial installer tax merge is performed.
 
+WP-D6 (G48) revisited TDS 25 against the desktop: the desktop's Old Field adds it (`MS_UPDATE.cs:26709`, 'TDS 0.1%',
+group 'D'), the TDS help of the sale lists exactly codes 25 and 00 (`TR_SALE.cs:18563`) and the purchase reads code
+25 (`TR_PURC.cs:14302`); the desktop never looks a tax up by its rate, its bills store the code. So seedCompany now
+provisions TDS 25 and gives TCS 20 the desktop's group 'G' (`MS_UPDATE.cs:22219`). The by-rate lookup of
+`taxPolicy.ts` now refuses a bare 0.1% without a code as ambiguous, which no desktop bill does.
+
 The earlier deliberate adaptations remain AC_MAST/BOOK_DATA/BOOK_DETL (named posting roles), BOOK_IDTL
 (password-bearing), COL_MAST (desktop grid captions), YEAR_MAST and LOCT_MAST (created dynamically). This task does
 not change them. PRINT_MAST was on this list until B216: the file names are what Tag Print, the Sales and Wh Sales

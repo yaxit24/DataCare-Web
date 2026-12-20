@@ -67,6 +67,8 @@ const SEEDED = [
   ['13', 'GST 18%'],
   ['14', 'GST 28%'],
   ['20', 'TCS 0.1%'],
+  // TDS 25, as the desktop's Old Field adds it (MS_UPDATE.cs:26709; WP-D6 G48).
+  ['25', 'TDS 0.1%'],
 ];
 /** The desktop template's tax accounts (group 12) and TDS (00013); the case codes only ever use these. */
 const ACCOUNTS = [

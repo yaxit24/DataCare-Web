@@ -53,7 +53,7 @@ const EXCEPTIONS: Partial<Record<(typeof TABLES)[number], string>> = {
     'Web book slots refer to named role accounts and include fail-closed posting slots added by parity slices N198/N240.',
   BOOK_IDTL: 'No web writer consumes this legacy password-bearing installer detail table.',
   TAX_MAST:
-    'G82 rows are retained: adding installer TDS code 25 at 0.1% conflicts with TCS code 20 in the percentage-only tax resolver.',
+    'G82 rows are retained, with TDS 25 added (WP-D6, MS_UPDATE.cs:26709); installer VAT 01 / CST 02 and TCS 0.075% are not copied.',
   WEIGHT_MAST: 'MS_YEAR.cs:1504-1595 never copies WEIGHT_MAST; it has no CO_CODE.',
   MFG_MAST: 'MS_YEAR.cs:1504-1595 never copies MFG_MAST, even though its schema has CO_CODE.',
   COUNTRY_MAST: 'MS_YEAR.cs:1504-1595 never copies this shared geography table; it has no CO_CODE.',
