@@ -12,12 +12,14 @@ import { C, enter, openForm } from './cashBankSupport.mjs';
  * moment (every row here was saved before the form opened). DISPLAY_DATA shows row 1's (:2786-2804) and CLEAR_DATA blanks it to ": Amt" (:2664). The expected figures below
  * are that SQL, read independently of the web.
  */
-const balanceOf = async (ctx, code) => {
+const balanceOf = async (ctx, code, cutoff) => {
   const [row] = await ctx.rows(
     `SELECT coalesce(sum(coalesce("CR_AMT",0) - coalesce("DR_AMT",0)),0)::float b FROM "AC_DATA"
       WHERE tenant_id=$1 AND "CO_CODE"='01' AND "LC_CODE"='01' AND "AC_CODE"=$2
-        AND "CO_YEAR"=(SELECT "CO_YEAR" FROM "YEAR_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' ORDER BY "OP_DATE" DESC LIMIT 1)`,
+        AND "CO_YEAR"=(SELECT "CO_YEAR" FROM "YEAR_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' ORDER BY "OP_DATE" DESC LIMIT 1)
+        AND "ENTRY_TIME" < $3::timestamp`,
     code,
+    cutoff,
   );
   return Math.round(Number(row.b) * 100) / 100;
 };
@@ -29,11 +31,21 @@ const labelOf = (value) =>
       : ': Amt';
 const balanceLabel = (page) =>
   page.getByTestId('cash-grid-party-balance').getByLabel('Account balance', { exact: true });
+/** Pick a party into a grid line; returns the cut-off the label's balance was read before (the response's asOf). */
 async function pickLine(page, line, code) {
   const box = page.getByLabel(`Line ${line} party`, { exact: true });
   await box.fill(code);
   await box.locator('xpath=..').getByText(code, { exact: true }).first().waitFor();
-  await box.press('Enter');
+  const [response] = await Promise.all([
+    page.waitForResponse(
+      (r) =>
+        new URL(r.url()).pathname === `/api/party/${code}/balance` &&
+        new URL(r.url()).searchParams.has('asOf'),
+    ),
+    box.press('Enter'),
+  ]);
+  assert.equal(response.status(), 200, await response.text());
+  return (await response.json()).asOf;
 }
 async function labelIs(page, text) {
   try {
@@ -77,17 +89,18 @@ export const finalQa2Cases = [
         await page.getByRole('checkbox', { name: 'Multi-line' }).check();
         await page.getByLabel('Line 1 party', { exact: true }).waitFor();
         await labelIs(page, ': Amt');
-        const local = await balanceOf(ctx, PARTIES.local.code);
-        const other = await balanceOf(ctx, PARTIES.interState.code);
+        // The voucher's moment: other cases leave vouchers dated later in the year, which MsAcBal leaves out.
+        const localCut = await pickLine(page, 1, PARTIES.local.code);
+        const local = await balanceOf(ctx, PARTIES.local.code, localCut);
         assert.notEqual(local, 0, 'the local party has a balance to show');
-        await pickLine(page, 1, PARTIES.local.code);
         await labelIs(page, labelOf(local));
         const tone = await balanceLabel(page).getAttribute('data-tone');
         assert.equal(tone, local > 0 ? 'cr' : 'dr');
         // Row 2: the next pick replaces the label with its party's balance.
         if (!(await page.getByLabel('Line 2 party', { exact: true }).count()))
           await page.getByRole('button', { name: '+ Add line', exact: true }).click();
-        await pickLine(page, 2, PARTIES.interState.code);
+        const otherCut = await pickLine(page, 2, PARTIES.interState.code);
+        const other = await balanceOf(ctx, PARTIES.interState.code, otherCut);
         await labelIs(page, labelOf(other));
         // The cursor back on row 1 leaves it: only a pick (or a reopen) writes LOpAmt.
         await page.getByLabel('Line 1 remark', { exact: true }).focus();

@@ -322,6 +322,8 @@ export function tagOpeningWpM2Cases(h) {
           OPEN_BOOK,
           saved.vchNo,
         );
+        // U265: the save cleared the form; the voucher is opened again to remove its rows.
+        await reopen(page, saved.vchNo);
         const asked = [];
         const onDialog = (dialog) => asked.push(dialog.message());
         page.on('dialog', onDialog);
@@ -455,6 +457,8 @@ export function tagOpeningWpM2Cases(h) {
           assert.ok(row.s > last.s, `serial ${row.s} follows ${last.s}`);
           assert.equal(row.tag, `${item.pr}${item.ty}1${String(row.s).padStart(5, '0')}`);
           assert.deepEqual([row.pr, row.ty, row.rt], [item.pr, item.ty, item.rt]);
+          // U265: the save cleared the form; reopened, the grid shows the generated number.
+          await reopen(page, saved.vchNo);
           assert.equal(
             await page.getByLabel('Tag no row 1', { exact: true }).inputValue(),
             row.tag,

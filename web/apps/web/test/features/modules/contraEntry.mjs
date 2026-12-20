@@ -920,10 +920,14 @@ export const contraEntry = {
         for (const row of [1, 2, 3])
           sides.push(await page.getByLabel(`Dr/Cr row ${row}`, { exact: true }).inputValue());
         assert.deepEqual(sides, ['CR', 'DR', 'DR']);
-        // In a DR row the CrAmt cell has no input; in a CR row the DrAmt cell has none.
-        assert.equal(await page.locator('[data-cell="cr-2"] input').count(), 0);
-        assert.equal(await page.locator('[data-cell="dr-1"] input').count(), 0);
-        assert.equal(await page.locator('[data-cell="cr-1"] input').count(), 1);
+        // In a DR row the CrAmt cell is a read-only 0.00, in a CR row the DrAmt cell; the cursor still stops there (U264).
+        for (const cell of ['cr-2', 'dr-1']) {
+          const box = page.locator(`[data-cell="${cell}"] input`);
+          assert.equal(await box.count(), 1);
+          assert.equal(await box.isEditable(), false, `${cell} is read-only`);
+          assert.equal(await box.inputValue(), '0.00');
+        }
+        assert.equal(await page.locator('[data-cell="cr-1"] input').isEditable(), true);
         return {
           observation: `sides ${sides.join('/')}`,
           expected: 'CR/DR/DR, side cells read-only',

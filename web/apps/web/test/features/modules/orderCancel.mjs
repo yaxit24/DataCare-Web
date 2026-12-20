@@ -499,7 +499,7 @@ export const orderCancel = {
       'lookup.pending-orders-help',
       'T04',
       'read-only',
-      'The OrdNo help lists PartyName, AcCode, VchNo, OrderDt, Amount (ADV_AMT) and AdjAmt (what is used) for the orders with advance still open, by date and number (:2499-2526); an order with nothing open is not offered; Esc leaves the cell as it was.',
+      'The OrdNo help lists PartyName, AcCode, VchNo, OrderDt, Amount (ADV_AMT), AdjAmt (what is used), Year and Book (U263) for the orders with advance still open, by date and number (:2499-2526); an order with nothing open is not offered; Esc leaves the cell as it was.',
       async (ctx) => {
         const { page } = await ctx.session();
         const open = await createOrder(page, { customer: OTHER.code, advance: 2500 });
@@ -516,6 +516,9 @@ export const orderCancel = {
           'Order Dt',
           'Amount',
           'AdjAmt',
+          // U263: YearL and BookL (TR_SL_ORD_ADJ.cs:2523).
+          'Year',
+          'Book',
         ]);
         await label(page, 'Search pending orders').fill(OTHER.code);
         const listed = await help

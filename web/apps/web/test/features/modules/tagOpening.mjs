@@ -1414,6 +1414,11 @@ export const tagOpening = {
           rows.map((r) => r.n),
           [1, 1],
         );
+        // The tag vouchers are removed again, so later modules list only their own (Tag Print's voucher help).
+        for (const vchNo of [pad(secondBody.vchNo), first]) {
+          const removed = await removeVoucher(page, vchNo);
+          assert.equal(removed.status(), 200, await removed.text());
+        }
         return {
           observation: `Date > It Type > ItCode (Only Tag Entry: > Stock Item Code); saved ${first}, cleared to ${next} with the print choice; second save ${pad(secondBody.vchNo)}`,
           expected: 'the desktop Enter walk from the date, CLEAR_DATA and MS_PRINT after Save',
