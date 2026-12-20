@@ -981,6 +981,32 @@ export const wholesaleSale = {
       },
     ),
     C(
+      'defaults.employee-001-on-rate-cut-quotation-tour',
+      'T01',
+      'read-only',
+      'WP-W1: Rate Cut and Wh Quotation open TR_WH_SALE on their own books (MDI_FORM.cs:8112-8118, :8238-8246), so CLEAR_DATA proposes Employee 001 (TR_WH_SALE.cs:12013-12020); Tour Sales does too (TR_TOUR_SALE.cs:9926-9934)',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const seen = {};
+        for (const [path, heading] of [
+          ['/txn/rate-cut', 'Rate Cut'],
+          ['/txn/wholesale-quotation', 'Wholesale Quotation'],
+          ['/txn/tour-sales', 'Tour Sales'],
+        ]) {
+          await page.goto(path);
+          await page.getByRole('heading', { name: heading, exact: true }).waitFor();
+          await value(page, 'Employee', '001');
+          seen[heading] = await page.getByLabel('Employee', { exact: true }).inputValue();
+          await ctx.shot(page, `employee-001-${path.split('/').pop()}`);
+        }
+        return {
+          observation: `a new voucher opens with Employee ${JSON.stringify(seen)}`,
+          expected: { 'Rate Cut': '001', 'Wholesale Quotation': '001', 'Tour Sales': '001' },
+        };
+      },
+    ),
+    C(
       'create.tag-sale',
       'T07',
       'mutation',

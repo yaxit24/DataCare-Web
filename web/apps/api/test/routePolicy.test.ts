@@ -238,8 +238,10 @@ describe('route policy registry', () => {
     // WP-P1 adds the Wh Sales print-file list and Set default (G14), counted at 891 above: 906 + 2 = 908.
     // WP-T2G (B211) adds the Sales Return tax help and new-voucher default GET /sales-returns/taxes: 908 + 1 = 909.
     // WP-R1H (G113) adds the Cash Bank report's voucher zoom GET /reports/cash-book/zoom: 909 + 1 = 910.
-    expect(routes).toHaveLength(910);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(910);
+    // WP-W1 adds the new-voucher employee of Rate Cut, Wh Quotation (TR_WH_SALE via MDI_FORM.cs:8112, :8242) and
+    // Tour Sales (TR_TOUR_SALE.cs:9926): GET /rate-cut, /wholesale-quotations, /tour-sales /entry-helps: 910 + 3 = 913.
+    expect(routes).toHaveLength(913);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(913);
 
     const policies = routes.map((route) => ({
       ...route,

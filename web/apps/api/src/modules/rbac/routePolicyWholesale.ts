@@ -35,8 +35,14 @@ export const WHOLESALE_FORM_ROUTES: ReadonlyArray<readonly [string, readonly str
       'GET /wholesale-quotations/:vchNo/print',
       'PUT /wholesale-quotations/:vchNo',
       'DELETE /wholesale-quotations/:vchNo',
+      // WP-W1: Wh Quotation opens TR_WH_SALE (MDI_FORM.cs:8238-8246), so CLEAR_DATA's employee (:12013-12020).
+      'GET /wholesale-quotations/entry-helps',
     ],
   ],
+  // WP-W1: Rate Cut opens TR_WH_SALE too (MDI_FORM.cs:8112-8118), and Tour Sales' CLEAR_DATA has its own "001"
+  // (TR_TOUR_SALE.cs:9926-9934).
+  ['Cash / Bank/Rate Cut (price fixing)', ['GET /rate-cut/entry-helps']],
+  ['Sales/Tour / Approval Sale', ['GET /tour-sales/entry-helps']],
   [
     'Sales/Wholesale Sale Return',
     [

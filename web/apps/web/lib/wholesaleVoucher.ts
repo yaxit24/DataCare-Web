@@ -497,6 +497,33 @@ export const seededWestPct = (text: string): string => {
 };
 
 /**
+ * F1 on the header West % of an opened voucher, after "Are You Sure To Update All Item Westage Adjust As Per
+ * West % ?" (nWestPrc_KeyDown, TR_WH_SALE.cs:17275-17334): while the box is not zero, every issue row with a touch
+ * takes the box added to its West % (col 21, "0.00"); a negative box is taken off only where the row's West %
+ * is larger than it, and each other row is refused with "You Cant Adjust Negative West % Please Change West %..."
+ * (:17287-17301). The row's fine follows from net × (touch + West %) / 100 (col 26, :17296, :17310), so a stored
+ * fine no longer applies. Rows with no touch, and every row when the box is zero, stay as they were.
+ */
+export function adjustAllWestage(
+  lines: VoucherLine[],
+  headerWestPct: string,
+): { lines: VoucherLine[]; refused: number } {
+  const west = n(headerWestPct);
+  let refused = 0;
+  if (west === 0) return { lines, refused };
+  const next = lines.map((line) => {
+    if (n(line.touch) === 0) return line;
+    const own = n(line.westPct);
+    if (west < 0 && !(own > Math.abs(west))) {
+      refused += 1;
+      return line;
+    }
+    return { ...line, westPct: money(own + west), storedFine: '', storedFineKey: '' };
+  });
+  return { lines: next, refused };
+}
+
+/**
  * A tag chosen from `/lookup/available-tags` fills the row as TR_WH_SALE does (:10641-10736): weights, ghat %,
  * touch, wastage and the stored fine; counter, design, size, hallmark, karigar and product; labour basis, rate
  * and amount; other charges; item rate, rate type, MRP and cost (`KR_COST` → TagCost, col 58). The tag's labour

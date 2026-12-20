@@ -16,6 +16,8 @@ import { pick, value } from '../fixtures/pickers.mjs';
  * - The header West %: Enter formats it "0.00", copies it into the grid's last row and moves to Ref No
  *   (:17335-17355); every new issue row takes it (CommPassAdd, :8372-8374) and a picked tag's West % is
  *   overwritten by it, the row's fine recomputed from net × (touch + West %) / 100 (:10686-10692).
+ * - F1 on the header West % of an opened voucher: "Update All Item Westage Adjust" adds the box to every issue
+ *   row's West % (a negative box only where the row's is larger), the fine recomputed (:17275-17334).
  * - A new voucher opens with Employee 001 and Conv % 99.50 (CLEAR_DATA, :12013-12020); the save stores
  *   RATE_CUT_DATA.EMP_CODE / CONV_PRC (:12973, :13027), every RATE_CUT_ISU line's EMP_CODE (:13154) and
  *   MAIN_STOCK's (Ac_Stock.Wh_Sale_Stk, Ac_Stock.cs:146, called at :13355).
@@ -140,6 +142,67 @@ export const headerCases = ({ C, open: openScreen, seedTag, sell, voucherOf }) =
           observation:
             'typed tag with header West % 1.50: West% 1.50 and the fine recomputed to 9.310',
           expected: { westPct: '1.50', fine: '9.310' },
+        };
+      },
+    ),
+    C(
+      'keyboard.header-west-pct-f1-adjusts-all',
+      'T17',
+      'mutation',
+      'TR_WH_SALE.cs:17275-17334: F1 on the header West % of an opened voucher asks "Are You Sure To Update All Item Westage Adjust As Per West % ?" and adds the box to every issue row’s West %, the fine recomputed; Update then saves it (WP-W1)',
+      async (ctx) => {
+        const t = await seedTag(ctx);
+        const { page } = await open(ctx);
+        const response = await sell(page, { tag: t.tag, cutFine: t.fine, cash: 59540 });
+        assert.equal(response.status(), 201, await response.text());
+        const vchNo = await voucherOf(response);
+        // The saved voucher is open in edit mode: the tag row has West% 0 and the stored fine 9.160.
+        await value(page, 'Fine Issue line 1', '9.160');
+        const { westPct } = boxes(page);
+        await westPct.fill('1.5');
+        const asked = [];
+        page.once('dialog', (dialog) => {
+          asked.push(dialog.message());
+          void dialog.accept();
+        });
+        await westPct.press('F1');
+        await value(page, 'West% Issue line 1', '1.50');
+        // 10 × (91.6 + 1.5) / 100 = 9.31 (:17310).
+        await value(page, 'Fine Issue line 1', '9.310');
+        assert.deepEqual(asked, ['Are You Sure To Update All Item Westage Adjust As Per West % ?']);
+        await ctx.shot(page, 'wh-west-f1-adjusted');
+        // A negative box larger than the row's West % is refused row by row (:17297-17300).
+        await westPct.fill('-5');
+        const messages = [];
+        const onDialog = (dialog) => {
+          messages.push(dialog.message());
+          void dialog.accept();
+        };
+        page.on('dialog', onDialog);
+        await westPct.press('F1');
+        for (let i = 0; i < 50 && messages.length < 2; i++) await page.waitForTimeout(100);
+        page.off('dialog', onDialog);
+        assert.deepEqual(messages, [
+          'Are You Sure To Update All Item Westage Adjust As Per West % ?',
+          'You Cant Adjust Negative West % Please Change West %...',
+        ]);
+        await value(page, 'West% Issue line 1', '1.50');
+        const [line] = await ctx.rows(
+          `SELECT coalesce("ITM_WEST_PRC",0)::float8 AS west, "ITM_FINE"::float8 AS fine FROM "RATE_CUT_ISU"
+            WHERE tenant_id=$1 AND "CO_BOOK"='WHS' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        // F1 changes the screen only; the stored voucher still holds the sale until Update.
+        assert.deepEqual(line, { west: 0, fine: 9.16 });
+        return {
+          observation: `voucher ${vchNo}: F1 with 1.5 gave West% 1.50 / fine 9.310; -5 was refused`,
+          expected: { westPct: '1.50', fine: '9.310', refused: true },
+          database: { line },
+          downstream: {
+            westAfterRefusal: await page
+              .getByLabel('West% Issue line 1', { exact: true })
+              .inputValue(),
+          },
         };
       },
     ),
