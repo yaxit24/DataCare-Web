@@ -506,6 +506,7 @@
         "web/apps/api/src/modules/utilities/stockRefreshDerivedSpecs.ts",
         "web/apps/api/src/modules/utilities/stockRefreshLite.ts",
         "web/apps/api/src/modules/utilities/stockRefreshOperation.ts",
+        "web/apps/api/src/modules/utilities/stockRefreshApply.ts",
         "web/apps/api/src/modules/utilities/stockRefreshWords.ts",
         "web/apps/api/src/modules/utilities/stockRefreshCoverage.ts",
         "web/apps/api/src/modules/utilities/stockRefreshSpecs.ts",

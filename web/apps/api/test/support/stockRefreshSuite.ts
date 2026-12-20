@@ -669,7 +669,7 @@ export function stockRefreshSuite(T: string, OTHER: string): void {
         'for the vouchers the Lite edition makes (24 of its 74 steps)',
       );
       expect(preview.blockedReason).toBe(
-        'The stock check only reports differences. It does not change any stock row.',
+        'This check of every area only reports differences. To rebuild the stock rows of the vouchers that differ, repair one area at a time below.',
       );
       // Not even the audit row: a check that cannot be applied records nothing.
       expect(diffTenant(before, await snapshotTenant(owner, T))).toEqual({

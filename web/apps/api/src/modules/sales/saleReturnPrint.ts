@@ -55,12 +55,18 @@ export interface SaleReturnPrintData {
   balances: { opAmt: number; clAmt: number };
 }
 
+/**
+ * G114: the staging of TR_SALE_RTN.cs:15193-15196 puts the items given (SL_DETL) into RATE_CUT_ISU_REC with SR_NO =
+ * OLD_SRNO, the lines taken back (SL_DETL_RTN) with their own SR_NO; SalesRtnA4 groups and sorts on ENTRY_TYPE and that
+ * SR_NO (Group #2 / #3, SalesRtnA4.xml) and prints a line in the SR_NO group header (Section9).
+ */
 const LINES = (table: 'SL_DETL' | 'SL_DETL_RTN') =>
   `SELECT d.*, i."IT_NAME", COALESCE(NULLIF(i."HSN_CODE",''), g."HSN_CODE") AS "HSN_CODE"
      FROM "${table}" d
      LEFT JOIN "ITEM_MAST" i ON i.tenant_id=d.tenant_id AND i."CO_CODE"=d."CO_CODE" AND i."IT_CODE"=d."IT_CODE"
      LEFT JOIN "GROUP_MAST" g ON g.tenant_id=i.tenant_id AND g."CO_CODE"=i."CO_CODE" AND g."GR_CODE"=i."GR_CODE"
-    WHERE ${voucherKeyWhere('d')} ORDER BY d."SR_NO"`;
+    WHERE ${voucherKeyWhere('d')}
+    ORDER BY ${table === 'SL_DETL' ? 'coalesce(d."OLD_SRNO",0), ' : ''}d."SR_NO"`;
 
 export async function saleReturnPrintData(
   prisma: any,
@@ -121,7 +127,12 @@ const partyBox = (h: any, p: any) => {
 
 /** SalesRtnA4Gst: the GST credit note of a T book. */
 export function salesRtnA4GstHtml(d: SaleReturnPrintData, ctx: { copy?: string } = {}): string {
-  const amounts = storedReturnAmounts(d.header);
+  // A web voucher saved before B04 kept the return in the sale columns (storedReturnAmounts). An exchange (G202) is
+  // always written with RTN_*, and SalesRtnA4Gst prints RTN_NET_AMT / RTN_TOT_AMT as stored, 0 on a Received
+  // exchange (G114).
+  const amounts = d.sold.length
+    ? { net: num(d.header.RTN_NET_AMT), total: num(d.header.RTN_TOT_AMT) }
+    : storedReturnAmounts(d.header);
   const h = { ...d.header, NET_AMT: amounts.net, TOT_AMT: amounts.total };
   const bank = String(h.BANK_NAME ?? '').trim();
   const chq = String(h.CHQ_NO ?? '').trim();
@@ -175,6 +186,16 @@ export function salesRtnA4GstHtml(d: SaleReturnPrintData, ctx: { copy?: string }
 export function salesRtnA4Html(d: SaleReturnPrintData, ctx: { copy?: string } = {}): string {
   const h = d.header;
   let sr = 0;
+  // Group #3 is the staged SR_NO: OLD_SRNO for an item given, SR_NO for a line taken back; one row per group (Section9).
+  const bySrNo = (lines: any[], key: 'OLD_SRNO' | 'SR_NO') => {
+    const seen = new Set<number>();
+    return lines.filter((l) => {
+      const k = num(l[key]);
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+  };
   const group = (caption: string, lines: any[]) =>
     lines.length
       ? `<tr><td colspan="9"><b>${esc(caption)}</b></td></tr>` +
@@ -195,15 +216,17 @@ export function salesRtnA4Html(d: SaleReturnPrintData, ctx: { copy?: string } = 
   const table =
     `<table class="items"><thead><tr><th>SNO</th><th style="width:30%">Item Name</th><th>Pcs.</th><th>Gr Wt.</th>` +
     `<th>Net Wt</th><th>Lbr Rate</th><th>Lbr Amt</th><th>Oth Amt</th><th>Net Amount</th></tr></thead><tbody>` +
-    group('Issue Item', d.sold) +
-    group('Received Item', d.returned) +
+    group('Issue Item', bySrNo(d.sold, 'OLD_SRNO')) +
+    group('Received Item', bySrNo(d.returned, 'SR_NO')) +
     `</tbody></table>`;
   const row = (k: string, paid: unknown, received: unknown) =>
     `<tr><td>${esc(k)}</td><td class="r">${money(paid)}</td><td class="r">${money(received)}</td></tr>`;
   const band =
     `<div class="lower"><div style="flex:1"><div><b>Vch Desc :</b> ${esc(h.VCH_DESC ?? '')}</div>` +
     `<div><b>Amt Bal :</b> ${esc(balanceText(d.balances.opAmt))}</div>` +
-    `<div><b>Os Bal :</b> ${esc(balanceText(d.balances.clAmt))}</div></div>` +
+    `<div><b>Os Bal :</b> ${esc(balanceText(d.balances.clAmt))}</div>` +
+    // Section8 prints the captions "Cr Gold" and "Dr Gold" with no field under them (SalesRtnA4.xml Text14, Text20).
+    `<div><span style="margin-right:4em">Cr Gold</span><span>Dr Gold</span></div></div>` +
     `<div class="tot"><table><tr><td></td><td class="r"><b>Paid Amt</b></td><td class="r"><b>Received Amt</b></td></tr>` +
     row('Total Amount :', h.RTN_NET_AMT, h.NET_AMT) +
     row('Cash Amount :', h.RTN_CASH_AMT, h.CASH_AMT) +
