@@ -104,7 +104,7 @@ export function EntityImagePanel({
   }
 
   return (
-    <div className="panel" data-testid={testId} style={{ minWidth: 0 }}>
+    <div className="panel desk-flow" data-testid={testId} style={{ minWidth: 0 }}>
       <div className="toolbar" style={{ marginBottom: 8, flexWrap: 'wrap' }}>
         <b>{label}</b>
         <span className="muted" data-testid={`${testId}-tag`}>

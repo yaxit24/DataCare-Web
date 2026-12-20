@@ -42,7 +42,7 @@ export function SaleReturnSettlementGrid({
   const cell = (value: number, active: boolean) => (active && value !== 0 ? money(value) : '');
   const difference = Math.abs(settlement.returnedNet - settlement.issuedNet);
   return (
-    <div className="panel" data-testid="sale-return-settlement">
+    <div className="panel desk-right" data-testid="sale-return-settlement">
       <div className="row" style={{ alignItems: 'flex-start', gap: 24, flexWrap: 'wrap' }}>
         <div style={{ minWidth: 200 }}>
           <div className="field">

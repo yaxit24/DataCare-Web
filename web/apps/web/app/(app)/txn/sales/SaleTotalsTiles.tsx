@@ -5,7 +5,7 @@ export function SaleTotalsTiles({ tiles }: { tiles: [string, number][] }) {
   return (
     <>
       <h2>Totals</h2>
-      <div className="tiles">
+      <div className="tiles desk-totals">
         {tiles.map(([k, v]) => (
           <div className="tile" key={k}>
             <div className="muted">{k}</div>

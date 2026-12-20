@@ -99,7 +99,7 @@ export function SaleResidualPanel({
     </td>
   );
   return (
-    <div className="panel">
+    <div className="panel desk-flow">
       <h2>Tender and source</h2>
       <div className="row">
         <div className="field">
