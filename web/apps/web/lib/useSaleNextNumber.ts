@@ -1,12 +1,25 @@
 'use client';
-import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from 'react';
 import { useNextVoucherNo } from './useNextVoucherNo';
+import { createVoucherNoBox } from './voucherNoBox';
 
 /**
  * B38 on the Sales Invoice: CLEAR_DATA writes the book's next number INTO Voucher No (tVchNo.Text, TR_SALE.cs:14197-14208),
  * on open and after every save, New and Delete; a number the operator typed stays. Right after a save the read still
  * holds the number that save took until the book is read again, so that number is not offered. `isNext` tells Enter or
  * Load on that number from a saved bill: the next number is the new entry (DISPLAY_DATA finds none and moves on).
+ *
+ * The desktop writes the number before the operator can touch the box; here the read answers later, so the answer is
+ * only offered (lib/voucherNoBox): it fills the box while the box is blank or still holds the number written last, and
+ * never once the operator typed (`type`, the box's onChange) or a voucher was opened. A number written while the cursor
+ * is in the box is selected, so a key pressed as it lands replaces it instead of being appended to it.
  */
 export function useSaleNextNumber(
   coBook: string,
@@ -21,22 +34,36 @@ export function useSaleNextNumber(
     if (read && Number(read) !== Number(taken)) setTaken('');
   }, [read, taken]);
   const nextNo = read && !(taken && Number(read) === Number(taken)) ? read : '';
-  const written = useRef('');
+  const box = useRef(createVoucherNoBox()).current;
+  // An opened voucher holds the box; leaving it (New, Delete) hands the box back to the next number.
+  useEffect(() => {
+    if (loadedVchNo) box.show(loadedVchNo);
+    else if (box.holder === 'voucher') box.write('');
+  }, [loadedVchNo, box]);
+  const [offered, setOffered] = useState(0);
   useEffect(() => {
     if (loadedVchNo || !nextNo) return;
-    setVoucherLookup((current) =>
-      current.trim() === '' || current === written.current ? nextNo : current,
-    );
-    written.current = nextNo;
-  }, [nextNo, loadedVchNo, setVoucherLookup]);
+    setVoucherLookup((current) => box.offer(current, nextNo));
+    setOffered((count) => count + 1);
+  }, [nextNo, loadedVchNo, setVoucherLookup, box]);
+  useLayoutEffect(() => {
+    if (!offered || box.holder !== 'next') return;
+    const input = document.activeElement;
+    if (input instanceof HTMLInputElement && input.value === nextNo) input.select();
+    // Only after an offer: the box's own typing must not reselect it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [offered]);
   return {
     nextNo,
     isNext: (vchNo: string) => !loadedVchNo && !!nextNo && Number(vchNo) === Number(nextNo),
+    /** The operator edits Voucher No: a later next number leaves it alone until the screen clears. */
+    type: (value: string) => setVoucherLookup(box.type(value)),
+    /** New: the screen clears to `value` (the next number it knows, or blank for the read to fill). */
+    reset: (value: string) => setVoucherLookup(box.write(value)),
     /** After a save of `vchNo`: an empty box, which the next read fills. */
     clear: (vchNo: number) => {
       setTaken(String(vchNo));
-      setVoucherLookup('');
-      written.current = '';
+      setVoucherLookup(box.write(''));
     },
   };
 }
