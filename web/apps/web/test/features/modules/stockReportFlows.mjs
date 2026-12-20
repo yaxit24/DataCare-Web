@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import * as data from './stockReportData.mjs';
+import { fillVoucherNo } from './voucherBox.mjs';
 
 /**
  * Screen flows the Stock Report cases use after the data set is built: reopening, editing and deleting the vouchers
@@ -15,7 +16,7 @@ export async function openPurchase(page, vchNo) {
   await waitBook(page, 'PR');
   const save = page.getByRole('button', { name: 'Save Purchase', exact: true });
   for (let i = 0; i < 50 && (await save.isDisabled()); i += 1) await page.waitForTimeout(100);
-  await page.getByLabel('Voucher No', { exact: true }).fill(vchNo);
+  await fillVoucherNo(page, vchNo);
   await page.getByRole('button', { name: 'Load', exact: true }).click();
   await page
     .getByTestId('purchase-loaded')
@@ -48,7 +49,7 @@ export async function deleteSale(page, vchNo) {
   await page.goto('/txn/sales');
   await page.getByRole('heading', { name: 'Sales Invoice', exact: true }).waitFor();
   await waitBook(page, 'SL');
-  await page.getByLabel('Voucher No', { exact: true }).fill(vchNo);
+  await fillVoucherNo(page, vchNo);
   await page.getByRole('button', { name: 'Load', exact: true }).click();
   await page
     .getByTestId('sales-loaded')

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { addDays, fiscalYearStart } from '../fixtures/businessClock.mjs';
 import { TENANT } from '../harness.mjs';
+import { fillVoucherNo } from './voucherBox.mjs';
 
 /**
  * WP-M2 cases for Tag Opening / Only Tag Entry (TR_TAG_OPBL), at 1366x768 with the screen's own controls:
@@ -395,7 +396,7 @@ export function tagOpeningWpM2Cases(h) {
         const { page } = await ctx.session();
         await at1366(page);
         await openScreen(page);
-        await page.getByLabel('Voucher No', { exact: true }).fill('7');
+        await fillVoucherNo(page, '7');
         await fillTag(page, 1, { gross: '1', net: '1', touch: '91.6' });
         const refused = await save(page);
         assert.equal(refused.status(), 400);

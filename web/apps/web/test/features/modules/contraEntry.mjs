@@ -30,6 +30,7 @@ import { directionCases } from './contraEntryDirection.mjs';
 import { keyCases } from './contraEntryKeys.mjs';
 import { zoomCases } from './contraEntryZoom.mjs';
 import { CONTRA_ENTRY_INPUTS } from './contraEntryInputs.mjs';
+import { fillVoucherNo } from './voucherBox.mjs';
 
 /**
  * Feature: Transaction → Contra Entry (desktop TR_CONTRA, web /txn/contra).
@@ -1215,7 +1216,7 @@ export const contraEntry = {
         assert.ok(printed.includes('818'), printed.slice(0, 200));
         const viewer = await ctx.session(as(USERS.printViewer.user));
         await openContra(viewer.page);
-        await viewer.page.getByLabel('Voucher No', { exact: true }).fill(savedNo);
+        await fillVoucherNo(viewer.page, savedNo);
         await viewer.page.getByLabel('Voucher No', { exact: true }).press('Enter');
         await viewer.page.getByRole('button', { name: 'Print', exact: true }).click();
         await viewer.page.getByText('You Have No Print Rights.....', { exact: true }).waitFor();
