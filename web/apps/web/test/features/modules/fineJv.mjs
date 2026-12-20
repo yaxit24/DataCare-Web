@@ -40,6 +40,7 @@ import {
 } from './fineJvShared.mjs';
 import { screenCases } from './fineJvScreen.mjs';
 import { headerCases } from './fineJvHeader.mjs';
+import { isoOfBox } from './dateBox.mjs';
 import { FINE_JV_INPUTS } from './fineJvInputs.mjs';
 
 /**
@@ -86,7 +87,7 @@ export const fineJv = {
           .evaluateAll((options) => options.map((option) => option.getAttribute('value')));
         assert.deepEqual(optionValues, ['', BOOK], 'only the FINE JV book is offered');
         assert.equal(await label(page, 'Item Type').inputValue(), 'G');
-        assert.equal(await label(page, 'Vch Date').inputValue(), todayLocal());
+        assert.equal(isoOfBox(await label(page, 'Vch Date').inputValue()), todayLocal());
         const sides = (await gridValues(page)).map((row) => row.crdr);
         assert.deepEqual(sides, ['DR', 'CR']);
         assert.ok(await page.locator('button[data-save-mnemonic]').isDisabled());

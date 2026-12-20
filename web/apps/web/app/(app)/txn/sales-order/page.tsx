@@ -56,6 +56,7 @@ import {
   SalesOrderDesignPicker,
   SalesOrderDesignPreview,
 } from '../../../../components/SalesOrderDesignPicker';
+import { DesktopDateInput } from '../../../../components/DesktopDateInput';
 
 const r2 = (x: number) => round(x, 2);
 /** The row cells the grid shows (U222); the specifications section shows the others. */
@@ -772,22 +773,24 @@ export default function SalesOrderPage() {
           style={{ border: 0, padding: 0, minWidth: 0 }}
         >
           <div className="field">
-            <label htmlFor="sales-order-date">Order date</label>
-            <input
-              id="sales-order-date"
-              type="date"
-              ref={numberKeys.dateRef}
-              max={previewReady ? labourPolicy?.fiscalClosingDate : undefined}
-              value={editorCurrent ? f.vchDate : ''}
-              onChange={(event) => set('vchDate', event.target.value)}
+            <div
+              style={{ display: 'contents' }}
               onKeyDown={(event) => {
                 // U14: F1 on the date of a saved order opens the user request (TR_SALE_ORD.cs:10326-10332).
                 if (event.key !== 'F1' || !selected || !requestOffered) return;
                 event.preventDefault();
                 setUserRequestOpen(true);
               }}
-              required
-            />
+            >
+              <DesktopDateInput
+                id="sales-order-date"
+                label="Order date"
+                value={editorCurrent ? f.vchDate : ''}
+                coYear={scope.coYear}
+                inputRef={numberKeys.dateRef}
+                onChange={(iso) => set('vchDate', iso)}
+              />
+            </div>
           </div>
           <div className="panel">
             <div className="row">
@@ -1208,9 +1211,7 @@ export default function SalesOrderPage() {
           saving={busy}
           saveDisabled={!coBook || !previewReady || !!selected?.blocked || !editorCurrent}
           saveLabel={selected ? 'Update' : 'Save'}
-          onPrint={
-            selected ? () => openDocument(printHref(selected.voucherNo)) : undefined
-          }
+          onPrint={selected ? () => openDocument(printHref(selected.voucherNo)) : undefined}
           onCancel={() => {
             resetForm();
             setMsg(null);

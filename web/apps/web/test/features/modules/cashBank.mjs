@@ -25,6 +25,7 @@ import { zoomCases } from './cashBankZoom.mjs';
 import { bankEntryCases } from './cashBankBankEntry.mjs';
 import { bankDeleteCases } from './cashBankDelete.mjs';
 import { win2Cases } from './cashBankWin2.mjs';
+import { isoOfBox } from './dateBox.mjs';
 import { win2KeyCases } from './cashBankWin2Keys.mjs';
 
 /**
@@ -205,7 +206,7 @@ export const cashBank = {
           party: PARTIES.local.code,
           amount: 5000,
           kasar: 50,
-          label: 'Save Receipt',
+          label: 'Save',
         });
         const rows = await legs(ctx, RECEIPT_BOOK, vchNo);
         const shape = rows.map((r) => [r.code, r.ac, r.dr, r.cr]);
@@ -236,7 +237,7 @@ export const cashBank = {
           path: '/txn/payment',
           party: PARTIES.local.code,
           amount: 3000,
-          label: 'Save Payment',
+          label: 'Save',
         });
         const rows = await legs(ctx, PAYMENT_BOOK, vchNo);
         const shape = rows.map((r) => [r.code, r.ac, r.dr, r.cr]);
@@ -272,7 +273,7 @@ export const cashBank = {
           path: '/txn/receipt',
           party: PARTIES.interState.code,
           amount: 1200,
-          label: 'Save Receipt',
+          label: 'Save',
         });
         await loadReceipt(page, vchNo);
         const amount = page.getByLabel('Amount', { exact: true });
@@ -346,7 +347,7 @@ export const cashBank = {
           const before = await ctx.rows(
             `SELECT count(*)::int n FROM "CASH_DATA" WHERE tenant_id=$1`,
           );
-          const refused = await save(page, 'Save Receipt');
+          const refused = await save(page, 'Save');
           assert.equal(refused.status(), 400, await refused.text());
           const message = await page.locator('.msg.err').innerText();
           assert.match(message, /Cash Recieved Limit Amount = /);
@@ -376,7 +377,7 @@ export const cashBank = {
           path: '/txn/receipt',
           party: PARTIES.local.code,
           amount: 777,
-          label: 'Save Receipt',
+          label: 'Save',
         });
         const documentRequest = page
           .context()
@@ -419,13 +420,13 @@ export const cashBank = {
           path: '/txn/receipt',
           party: PARTIES.local.code,
           amount: 101,
-          label: 'Save Receipt',
+          label: 'Save',
         });
         const second = await enter(page, {
           path: '/txn/receipt',
           party: PARTIES.local.code,
           amount: 102,
-          label: 'Save Receipt',
+          label: 'Save',
         });
         await openForm(page, '/txn/receipt');
         const box = page.getByLabel('Voucher No', { exact: true });
@@ -438,7 +439,7 @@ export const cashBank = {
         await loaded(first);
         await page.keyboard.press('ArrowUp');
         await loaded(second);
-        await page.getByRole('button', { name: 'New', exact: true }).click();
+        await page.getByRole('button', { name: 'Cancel', exact: true }).click();
         await box.fill(first);
         await page.keyboard.press('Enter');
         await loaded(first);
@@ -494,7 +495,7 @@ export const cashBank = {
           kasar: (await page.getByLabel('Total kasar', { exact: true }).innerText()).trim(),
         };
         assert.deepEqual(shown, expected, 'the totals row');
-        const response = await save(page, 'Save Receipt');
+        const response = await save(page, 'Save');
         assert.equal(response.status(), 201, await response.text());
         const vchNo = String((await response.json()).vchNo).padStart(5, '0');
         const rows = await ctx.rows(
@@ -562,7 +563,7 @@ export const cashBank = {
         await pickParty(page, PARTIES.local.code);
         await page.getByLabel('Amount', { exact: true }).fill(String(amount));
         await page.getByLabel('Kasar ₹ (write-off)', { exact: true }).fill(String(kasar));
-        const response = await save(page, 'Save Payment');
+        const response = await save(page, 'Save');
         assert.equal(response.status(), 201, await response.text());
         const vchNo = String((await response.json()).vchNo).padStart(5, '0');
         const rows = await legs(ctx, BANK_PAYMENT_BOOK, vchNo);
@@ -619,7 +620,7 @@ export const cashBank = {
           await pickParty(page, PARTIES.local.code);
           await page.getByLabel('Amount', { exact: true }).fill('1200');
           await extra();
-          const response = await save(page, 'Save Receipt');
+          const response = await save(page, 'Save');
           assert.equal(response.status(), 201, await response.text());
           return { response, vchNo: String((await response.json()).vchNo).padStart(5, '0') };
         };
@@ -717,7 +718,7 @@ export const cashBank = {
         await page.getByLabel('Voucher date', { exact: true }).fill(date);
         await pickParty(page, PARTIES.local.code);
         await page.getByLabel('Amount', { exact: true }).fill('900');
-        const response = await save(page, 'Save Receipt');
+        const response = await save(page, 'Save');
         const body = await response.text();
         assert.equal(response.status(), 400, body);
         assert.match(
@@ -835,7 +836,7 @@ export const cashBank = {
             .getByLabel('Amount', { exact: true })
             .fill('100')
             .catch(() => {});
-          status = (await save(clerk.page, 'Save Receipt').catch(() => null))?.status() ?? null;
+          status = (await save(clerk.page, 'Save').catch(() => null))?.status() ?? null;
           assert.notEqual(status, 201);
         }
         assert.deepEqual(await receiptCount(ctx), before);
@@ -883,7 +884,7 @@ export const cashBank = {
         await openForm(page, '/txn/receipt');
         await pickParty(page, PARTIES.local.code);
         await page.getByLabel('Amount', { exact: true }).fill('750');
-        await page.getByRole('button', { name: 'Save Receipt', exact: true }).dblclick();
+        await page.getByRole('button', { name: 'Save', exact: true }).dblclick();
         await page.waitForTimeout(2500);
         const after = await receiptCount(ctx);
         assert.equal(after.vch - before.vch, 1);
@@ -904,8 +905,8 @@ export const cashBank = {
         const { page } = await ctx.session();
         const seen = {};
         for (const [path, label, table, book] of [
-          ['/txn/receipt', 'Save Receipt', 'CASH_DATA', RECEIPT_BOOK],
-          ['/txn/payment', 'Save Payment', 'CASH_DATA', PAYMENT_BOOK],
+          ['/txn/receipt', 'Save', 'CASH_DATA', RECEIPT_BOOK],
+          ['/txn/payment', 'Save', 'CASH_DATA', PAYMENT_BOOK],
         ]) {
           const count = async () =>
             (
@@ -962,7 +963,7 @@ export const cashBank = {
           await openForm(page, '/txn/receipt');
           await pickParty(page, PARTIES.local.code);
           await page.getByLabel('Amount', { exact: true }).fill('777.77');
-          const response = await save(page, 'Save Receipt');
+          const response = await save(page, 'Save');
           assert.ok(response.status() >= 400, `the save failed: ${response.status()}`);
           assert.deepEqual(await receiptCount(ctx), before);
           return {
@@ -1012,7 +1013,7 @@ export const cashBank = {
           await openForm(page, '/txn/receipt');
           await pickParty(page, PARTIES.local.code);
           await page.getByLabel('Amount', { exact: true }).fill('640');
-          const refused = await save(page, 'Save Receipt');
+          const refused = await save(page, 'Save');
           assert.equal(refused.status(), 400, await refused.text());
           await page.getByText(EMPLOYEE_REQUIRED_MESSAGE, { exact: false }).first().waitFor();
           assert.deepEqual(await receiptCount(ctx), before, 'the refused save wrote nothing');
@@ -1021,7 +1022,7 @@ export const cashBank = {
           await employee.fill(EMP);
           await employee.locator('xpath=..').getByText(EMP, { exact: true }).first().waitFor();
           await employee.press('Enter');
-          const response = await save(page, 'Save Receipt');
+          const response = await save(page, 'Save');
           assert.equal(response.status(), 201, await response.text());
           const vchNo = String((await response.json()).vchNo).padStart(5, '0');
           const stored = await ctx.rows(
@@ -1086,7 +1087,7 @@ export const cashBank = {
           path: '/txn/payment',
           party: PARTIES.local.code,
           amount: 3000,
-          label: 'Save Payment',
+          label: 'Save',
         });
         const [party1, cash1] = [
           await partyBalance(ctx, PARTIES.local.code),
@@ -1120,7 +1121,7 @@ export const cashBank = {
         await pickBankIfAsked(page);
         await pickParty(page, PARTIES.local.code);
         await page.getByLabel('Amount', { exact: true }).fill('2500');
-        const response = await save(page, 'Save Receipt');
+        const response = await save(page, 'Save');
         assert.equal(response.status(), 201, await response.text());
         const vchNo = String((await response.json()).vchNo).padStart(5, '0');
         const rows = await legs(ctx, BANK_RECEIPT_BOOK, vchNo);
@@ -1153,7 +1154,7 @@ export const cashBank = {
           .fill('123456');
         await pickParty(page, PARTIES.local.code);
         await page.getByLabel('Amount', { exact: true }).fill('4000');
-        const response = await save(page, 'Save Receipt');
+        const response = await save(page, 'Save');
         assert.equal(response.status(), 201, await response.text());
         const vchNo = String((await response.json()).vchNo).padStart(5, '0');
         const rows = await ctx.rows(
@@ -1208,7 +1209,7 @@ export const cashBank = {
           };
           await fillLine(1, PARTIES.local.code, '600', 'FIRST');
           await fillLine(2, PARTIES.interState.code, '400', 'SECOND');
-          const created = await save(page, 'Save Receipt');
+          const created = await save(page, 'Save');
           assert.equal(created.status(), 201, await created.text());
           const vchNo = String((await created.json()).vchNo).padStart(5, '0');
           assert.equal(next, vchNo, 'the Voucher No box showed the number the save took (B38)');
@@ -1290,10 +1291,10 @@ export const cashBank = {
           ]);
           // B104: New clears the loaded grid (CLEAR_DATA, TR_CASH.cs:2605-2673); a save then refuses an empty grid.
           await loadReceipt(page, vchNo); // the edit above cleared the screen already
-          await page.getByRole('button', { name: 'New', exact: true }).click();
+          await page.getByRole('button', { name: 'Cancel', exact: true }).click();
           assert.equal(await page.getByLabel('Line 1 amount', { exact: true }).inputValue(), '');
           assert.equal(await page.getByLabel('Line 2 amount', { exact: true }).count(), 0);
-          await page.getByRole('button', { name: 'Save Receipt', exact: true }).click();
+          await page.getByRole('button', { name: 'Save', exact: true }).click();
           await page.getByText('add at least one line (party + amount)', { exact: true }).waitFor();
           return {
             observation: `voucher ${vchNo} edited: ${JSON.stringify(rows)}`,
@@ -1317,7 +1318,7 @@ export const cashBank = {
           path: '/txn/payment',
           party: PARTIES.local.code,
           amount: 900,
-          label: 'Save Payment',
+          label: 'Save',
         });
         await openForm(page, '/txn/payment');
         const row = await recentRow(page, vchNo);
@@ -1356,7 +1357,9 @@ export const cashBank = {
           await page.getByRole('button', { name: '+ Add line', exact: true }).click();
           for (const h of ['Chq No', 'Clearing Dt', 'Charges'])
             await page.getByRole('columnheader', { name: h, exact: true }).waitFor();
-          const voucherDate = await page.getByLabel('Voucher date', { exact: true }).inputValue();
+          const voucherDate = isoOfBox(
+            await page.getByLabel('Voucher date', { exact: true }).inputValue(),
+          );
           // Both grid rows open with the voucher date in Clearing Dt (CommPassAdd, TR_CASH.cs:1861-1868; U241).
           for (const n of [1, 2])
             assert.equal(
@@ -1397,7 +1400,7 @@ export const cashBank = {
             () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
           );
           assert.ok(overflow <= 0, `the page scrolls sideways by ${overflow}px at 1366x768`);
-          const response = await save(page, 'Save Payment');
+          const response = await save(page, 'Save');
           assert.equal(response.status(), 201, await response.text());
           const vchNo = String((await response.json()).vchNo).padStart(5, '0');
           const rows = await ctx.rows(

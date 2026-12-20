@@ -1699,7 +1699,10 @@ export const tagCancel = {
           .filter({ hasText: `Saved voucher ${savedNo}` });
         await saved.waitFor();
         await inView(saved);
-        await page.getByRole('button', { name: 'Exit', exact: true }).click();
+        await page
+          .getByRole('dialog', { name: 'Print Menu' })
+          .getByRole('button', { name: 'Exit', exact: true })
+          .click();
         // Exit puts the cursor on Vch No; typing before it lands there would be cut short by that focus move.
         await page.waitForFunction(() => document.activeElement?.id === 'tag-cancel-vch-no');
         await pickTag(page, 1, second.tag);

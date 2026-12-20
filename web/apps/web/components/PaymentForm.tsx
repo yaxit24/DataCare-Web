@@ -14,7 +14,8 @@ import { PartyBalance } from './PartyBalance';
 import { RateTicker } from './RateTicker';
 import { useGridKeyboard } from './GridKeyboard';
 import { todayLocal } from '../lib/localDate';
-import { useTenantFeature } from './BusinessScope';
+import { useBusinessScope, useTenantFeature } from './BusinessScope';
+import { DesktopDateInput } from './DesktopDateInput';
 import { CashBankGrid, blankLine, type MLine } from './CashBankGrid';
 import { CashBankF1List, type CashBankF1Row } from './CashBankF1List';
 import { CashBankChequeBoxes } from './CashBankChequeBoxes';
@@ -60,6 +61,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
   const [mode, setMode] = useState('cash');
   // CARD/UPI are a web extension behind the tenant's plan flag (default on); off, the modes are the desktop TR_CASH
   // book's own cash or bank (TR_CASH.cs:1743-1797). A loaded voucher saved by card/UPI still shows its mode.
+  const { coYear } = useBusinessScope();
   const cardUpiFeature = useTenantFeature('cashBankCardUpi');
   const cardUpiShown = cardUpiFeature || mode === 'card' || mode === 'upi';
   // The configured book the voucher is numbered and posted in. The desktop fixes it before the form
@@ -527,14 +529,16 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
             />
           </div>
           <div className="field">
-            <label>Date</label>
-            <input
-              type="date"
-              aria-label="Voucher date"
-              ref={numberKeys.dateRef}
+            <label htmlFor={`${kind}-vch-date`}>Date</label>
+            <DesktopDateInput
+              bare
+              id={`${kind}-vch-date`}
+              label="Voucher date"
               value={vchDate}
-              onChange={(e) => changeVoucherDate(e.target.value)}
-              required
+              coYear={coYear}
+              inputRef={numberKeys.dateRef}
+              onChange={changeVoucherDate}
+              onAdvance={() => focusLabel(multi ? 'Line 1 party' : 'Party account')}
             />
           </div>
           <ContraClockBoxes time={entry.time} date={vchDate} />

@@ -65,7 +65,7 @@ export const headerCases = ({ C, open: openScreen, seedTag, sell, voucherOf }) =
         await focusedControl(page, 'wholesale-sale-voucher-no');
         // Vch No Enter on the empty new-entry box moves to the date (the desktop's {TAB} from the number box).
         await page.getByLabel('Voucher No', { exact: true }).press('Enter');
-        await focusedControl(page, 'wholesale-sale-date');
+        await focusedControl(page, 'Date');
         // Enter on the date moves on to Item Type (SetDate then SendKeys {TAB}).
         await page.keyboard.press('Enter');
         await focusedControl(page, 'wholesale-sale-item-type');
@@ -218,7 +218,7 @@ export const headerCases = ({ C, open: openScreen, seedTag, sell, voucherOf }) =
         await employee.fill('');
         await convPct.fill('95');
         await value(page, 'Employee', '');
-        await page.getByRole('button', { name: 'New', exact: true }).click();
+        await page.getByRole('button', { name: 'Cancel', exact: true }).click();
         await value(page, 'Employee', '001');
         assert.equal(await convPct.inputValue(), '99.50', 'New puts the Conv % default back');
         assert.equal(await westPct.inputValue(), '', 'a new voucher starts with no header West %');

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { addDays, fiscalYearStart } from '../fixtures/businessClock.mjs';
+import { isoOfBox } from './dateBox.mjs';
 import { TENANT } from '../harness.mjs';
 
 /**
@@ -246,7 +247,7 @@ export function tagOpeningWpM2Cases(h) {
         const { page } = await ctx.session();
         await at1366(page);
         await openScreen(page, { tagGen: true });
-        const date = await page.getByLabel('Date', { exact: true }).inputValue();
+        const date = isoOfBox(await page.getByLabel('Date', { exact: true }).inputValue());
         await pick(page, 'Stock Item Code', GOLD);
         const shown = page.getByTestId('tag-opening-stock-item');
         await shown.waitFor();

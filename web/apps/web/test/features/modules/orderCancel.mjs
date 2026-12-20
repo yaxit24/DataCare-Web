@@ -10,6 +10,7 @@ import {
 } from '../fixtures/catalogue.mjs';
 import { rollbackMatrix } from '../faults.mjs';
 import { TENANT, seedApprovalTag } from './approvalHelpers.mjs';
+import { isoOfBox } from './dateBox.mjs';
 import { zoomCases } from './orderCancelZoom.mjs';
 
 /**
@@ -152,7 +153,7 @@ async function createOrder(page, { customer = CUSTOMER.code, advance = 0, upi, c
     page.waitForResponse(
       (r) => pathOf(r) === '/api/sales-orders' && r.request().method() === 'POST',
     ),
-    page.getByRole('button', { name: 'Save Sales Order', exact: true }).click(),
+    page.getByRole('button', { name: 'Save', exact: true }).click(),
   ]);
   assert.equal(response.status(), 201, await response.text());
   return String((await response.json()).vchNo).padStart(5, '0');
@@ -379,7 +380,7 @@ export const orderCancel = {
         ]);
         assert.equal(await label(page, 'PaiidAc row 1').inputValue(), CASH);
         assert.equal(await page.getByLabel('Paid Ac Name row 1').textContent(), 'CASH ON HAND');
-        assert.equal(await page.locator('#order-cancel-date').inputValue(), todayLocal());
+        assert.equal(isoOfBox(await page.locator('#order-cancel-date').inputValue()), todayLocal());
         const day = new Date(`${todayLocal()}T00:00:00`).toLocaleDateString('en-GB', {
           weekday: 'long',
         });
@@ -422,7 +423,7 @@ export const orderCancel = {
         const legs = await ledger(ctx, vchNo);
         assert.ok(legs.every((l) => l.desc === ''));
         await load(page, vchNo);
-        assert.equal(await page.locator('#order-cancel-date').inputValue(), date);
+        assert.equal(isoOfBox(await page.locator('#order-cancel-date').inputValue()), date);
         assert.equal(await label(page, 'It Desc row 1').inputValue(), desc);
         return {
           observation: `voucher ${vchNo}: date ${date} and a 150-character description saved, shown in the day book and reopened`,
@@ -1474,7 +1475,7 @@ export const orderCancel = {
         assert.equal(await mine.count(), 1);
         const cells = (await mine.locator('td').allInnerTexts()).map((x) => x.trim());
         assert.equal(cells[0], vchNo);
-        const shown = await page.locator('#order-cancel-date').inputValue();
+        const shown = isoOfBox(await page.locator('#order-cancel-date').inputValue());
         assert.equal(cells[1], shown.split('-').reverse().join('/'));
         assert.equal(cells[2], CUSTOMER.name);
         assert.equal(cells[3], 'F1 LIST ROW');

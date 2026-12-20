@@ -42,6 +42,8 @@ import { DesktopDateInput } from '../../../../components/DesktopDateInput';
 import { useVoucherNumberKeys, VoucherNumberNote } from '../../../../components/VoucherNumberKeys';
 import { SaleReturnPrintMenu } from '../../../../components/SaleReturnPrintMenu';
 import { SaleTaxField, useSaleTax } from '../../../../components/SaleTaxField';
+import { ActionBar } from '../../../../components/ActionBar';
+import { useRouter } from 'next/navigation';
 
 /** TR_SALE_RTN.cs:9969 CLEAR_DATA: `mVchDate.Text = MsSysDate`, the PC's own date (B40). */
 const today = (): string => {
@@ -320,6 +322,7 @@ export default function SaleReturnPage() {
 }
 
 function LegacySaleReturnForm() {
+  const router = useRouter();
   const { coYear, lcCode } = useBusinessScope();
   const roundingPolicy = useRoundingPolicy();
   // G11: per-gram labour is on (net + ghat) unless the company sets LBR_WITH_GHT='N' (blank default Y).
@@ -939,25 +942,29 @@ function LegacySaleReturnForm() {
               })}
             </tbody>
           </table>
-          <div className="toolbar" style={{ marginTop: 10 }}>
-            <button
-              type="button"
-              className="ghost"
-              onClick={() => setLines((ls) => [...ls, blank()])}
-            >
-              + Add line
-            </button>
-            <span className="spacer" />
-            <span className="muted" style={{ marginRight: 16 }}>
-              {settlement.side === 'payment' ? 'Payment' : 'Received'} ₹
-              {settlement.net.toLocaleString('en-IN')} · Tax ₹
-              {settlement.tax.toLocaleString('en-IN')} ·{' '}
-              <b>Total ₹{settlement.total.toLocaleString('en-IN')}</b>
-            </span>
-            <button className="primary" data-save-mnemonic disabled={busy}>
-              {busy ? 'Saving…' : 'Save Return'}
-            </button>
-          </div>
+          <ActionBar
+            lead={
+              <>
+                <button
+                  type="button"
+                  className="ghost"
+                  onClick={() => setLines((ls) => [...ls, blank()])}
+                >
+                  + Add line
+                </button>
+                <span className="muted" style={{ marginRight: 16 }}>
+                  {settlement.side === 'payment' ? 'Payment' : 'Received'} ₹
+                  {settlement.net.toLocaleString('en-IN')} · Tax ₹
+                  {settlement.tax.toLocaleString('en-IN')} ·{' '}
+                  <b>Total ₹{settlement.total.toLocaleString('en-IN')}</b>
+                </span>
+              </>
+            }
+            busy={busy}
+            saving={busy}
+            onCancel={resetForm}
+            onExit={() => router.back()}
+          />
         </div>
       </form>
 

@@ -700,7 +700,7 @@ async function createSalesOrder(ctx, page, { lines, advance }) {
     await fillSalesOrderLine(page, i + 1, line);
   }
   await page.getByLabel('Upi / Cash Amt', { exact: true }).fill(String(advance));
-  const response = await saveSalesOrder(page, 'Save Sales Order');
+  const response = await saveSalesOrder(page, 'Save');
   assert.equal(response.status(), 201, await response.text());
   const { vchNo } = await response.json();
   const [header] = await ctx.rows(
@@ -1643,7 +1643,7 @@ export const orderReportRp = {
           await page.getByLabel('Net weight item 2', { exact: true }).fill('6');
           await page.getByLabel('Gross weight item 2', { exact: true }).fill('6');
           await page.getByLabel('Labour rate item 2', { exact: true }).press('Tab');
-          const edited = await saveSalesOrder(page, 'Update Sales Order');
+          const edited = await saveSalesOrder(page, 'Update');
           assert.equal(edited.status(), 200, await edited.text());
           await runMode(report, 'report', whole);
           const after = await readGrid(report);
@@ -1666,7 +1666,7 @@ export const orderReportRp = {
             page.waitForResponse(
               (r) => r.request().method() === 'DELETE' && r.url().includes('/api/sales-orders/'),
             ),
-            page.getByRole('button', { name: 'Delete order', exact: true }).click(),
+            page.getByRole('button', { name: 'Delete', exact: true }).click(),
           ]);
           assert(deleted.status() < 300, `delete answered ${deleted.status()}`);
           for (const mode of ['report', 'advance', 'adjust', 'with-bill', 'pending', 'summary']) {

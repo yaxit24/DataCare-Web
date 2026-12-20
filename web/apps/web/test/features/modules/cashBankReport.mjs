@@ -1260,7 +1260,7 @@ export const cashBankReport = {
                 /\/api\/receipts(\/|$)/.test(new URL(r.url()).pathname) &&
                 r.request().method() === 'POST',
             ),
-            button(page, 'Save Receipt').click(),
+            button(page, 'Save').click(),
           ]);
           assert.equal(saved.status(), 201, await saved.text());
           const vchNo = String((await saved.json()).vchNo).padStart(5, '0');

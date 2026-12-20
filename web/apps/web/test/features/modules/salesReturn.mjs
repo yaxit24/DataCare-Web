@@ -152,7 +152,7 @@ async function saveReturn(page) {
     page.waitForResponse(
       (r) => new URL(r.url()).pathname === '/api/sales-returns' && r.request().method() === 'POST',
     ),
-    page.getByRole('button', { name: 'Save Return', exact: true }).click(),
+    page.getByRole('button', { name: 'Save', exact: true }).click(),
   ]);
   return response;
 }
@@ -1503,7 +1503,7 @@ export const salesReturn = {
               new URL(r.url()).pathname === `/api/sales-returns/${vchNo}` &&
               r.request().method() === 'PUT',
           ),
-          page.getByRole('button', { name: 'Save Return', exact: true }).click(),
+          page.getByRole('button', { name: 'Save', exact: true }).click(),
         ]);
         assert.equal(response.status(), 200, await response.text());
         const [h] = await header(ctx, vchNo);
@@ -1581,7 +1581,7 @@ export const salesReturn = {
           if (new URL(r.url()).pathname === '/api/sales-returns' && r.method() === 'POST')
             posted = true;
         });
-        await page.getByRole('button', { name: 'Save Return', exact: true }).click();
+        await page.getByRole('button', { name: 'Save', exact: true }).click();
         await page.locator('.msg.err', { hasText: 'Date Not Valid...' }).waitFor();
         assert.equal(posted, false, 'no save request');
         assert.deepEqual(await counts(ctx), before);
@@ -1943,7 +1943,7 @@ export const salesReturn = {
         await clerk.page.goto('/txn/sale-return');
         await clerk.page.waitForTimeout(1500);
         const visible = await clerk.page
-          .getByRole('button', { name: 'Save Return', exact: true })
+          .getByRole('button', { name: 'Save', exact: true })
           .isVisible()
           .catch(() => false);
         let status = null;
@@ -2075,7 +2075,7 @@ export const salesReturn = {
         await openReturn(page);
         await pickParty(page, PARTIES.local.code);
         await fillLine(page, 0, LINE_R);
-        await page.getByRole('button', { name: 'Save Return', exact: true }).dblclick();
+        await page.getByRole('button', { name: 'Save', exact: true }).dblclick();
         await page.getByText('Return saved — Voucher #', { exact: false }).waitFor();
         await page.waitForTimeout(1500);
         const after = await counts(ctx);

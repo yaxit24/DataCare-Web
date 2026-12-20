@@ -21,6 +21,7 @@ import { focusLabel, focusLater, rowOfFocus } from '../../../../lib/gridFocus';
 import { contraTyped, fineEnter, plainEnter, type FineColumn } from '../../../../lib/contraKeys';
 import { numberAfterSave } from '../../../../lib/cashBankEntry';
 import { useNextVoucherNo } from '../../../../lib/cashBankNextNumber';
+import { DesktopDateInput } from '../../../../components/DesktopDateInput';
 
 /** Desktop "Fine Jv Entry" opens TR_CONTRA with `CurBookHelp('FINE JV')` (MDI_FORM.cs:8360-8365). */
 const FINE_JV_MAIN_BOOKS = ['FINE JV'];
@@ -418,15 +419,16 @@ export default function FineJvPage() {
               <input id="fine-jv-location" value={lcCode} readOnly />
             </div>
             <div className="field">
-              <label htmlFor="fine-jv-date">Vch Date</label>
-              <input
+              <DesktopDateInput
                 id="fine-jv-date"
-                type="date"
-                ref={numberKeys.dateRef}
+                label="Vch Date"
                 value={vchDate}
-                onChange={(e) => {
+                coYear={coYear}
+                inputRef={numberKeys.dateRef}
+                onAdvance={() => document.getElementById('fine-jv-metal')?.focus()}
+                onChange={(iso) => {
                   setTouched(true);
-                  setVchDate(e.target.value);
+                  setVchDate(iso);
                 }}
               />
             </div>

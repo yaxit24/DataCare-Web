@@ -2,6 +2,7 @@
 import { round, toIsoDate } from '@datacare/core';
 import { useRouter } from 'next/navigation';
 import { ActionBar } from '../../../../components/ActionBar';
+import { useBusinessScope } from '../../../../components/BusinessScope';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { post, put, get, del, ApiError } from '../../../../lib/api';
 import { BookSelect } from '../../../../components/BookSelect';
@@ -17,6 +18,7 @@ import { focusLabel, rowOfFocus } from '../../../../lib/gridFocus';
 import { contraTyped, plainEnter } from '../../../../lib/contraKeys';
 import { numberAfterSave } from '../../../../lib/cashBankEntry';
 import { useNextVoucherNo } from '../../../../lib/cashBankNextNumber';
+import { DesktopDateInput } from '../../../../components/DesktopDateInput';
 
 /** Desktop "Contra Entry" opens with `CurBookHelp("CONTRA")` (MDI_FORM.cs:8100-8111). */
 const CONTRA_MAIN_BOOKS = ['CONTRA'];
@@ -52,6 +54,7 @@ const sideOf = (first: Side, index: number): Side => (index === 0 ? first : oppo
  * in a name or narration is upper-cased and the apostrophe refused (TR_CONTRA_KeyPress, :2621-2633; U107).
  */
 export default function ContraPage() {
+  const { coYear } = useBusinessScope();
   const router = useRouter();
   const [coBook, setCoBook] = useState('');
   const [firstSide, setFirstSide] = useState<Side>('DR');
@@ -329,24 +332,22 @@ export default function ContraPage() {
               <BookSelect value={coBook} onChange={setCoBook} mainBooks={CONTRA_MAIN_BOOKS} />
             </div>
             <div className="field">
-              <label>Date</label>
-              <input
-                type="date"
-                aria-label="Voucher date"
-                ref={numberKeys.dateRef}
+              {/* mVchDate_KeyDown (TR_CONTRA.cs:3247-3281; U212): Enter completes the date (SetDate) and then enters grid
+                  row 1, column 1, the Cr/Dr cell. Day, Time and Employee are not on the way (Esc goes to Employee). A
+                  date the box cannot read keeps the cursor here (DC_Main.SetDate sets RongDate, :3267-3269). */}
+              <label htmlFor="contra-vch-date">Date</label>
+              <DesktopDateInput
+                bare
+                id="contra-vch-date"
+                label="Voucher date"
                 value={vchDate}
-                onChange={(e) => {
+                coYear={coYear}
+                inputRef={numberKeys.dateRef}
+                onChange={(iso) => {
                   setTouched(true);
-                  setVchDate(e.target.value);
+                  setVchDate(iso);
                 }}
-                onKeyDown={(e) => {
-                  // mVchDate_KeyDown (TR_CONTRA.cs:3247-3281; U212): Enter completes the date and then enters grid row 1,
-                  // column 1, the Cr/Dr cell. Day, Time and Employee are not on the way (Esc goes to Employee). A date the
-                  // box cannot read keeps the cursor here (DC_Main.SetDate sets RongDate, :3267-3269).
-                  if (!plainEnter(e)) return;
-                  e.preventDefault();
-                  if (vchDate) focusLabel('Dr/Cr row 1');
-                }}
+                onAdvance={() => focusLabel('Dr/Cr row 1')}
               />
             </div>
             <ContraClockBoxes time={time} date={vchDate} />

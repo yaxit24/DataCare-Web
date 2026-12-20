@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { businessToday, fiscalYearStart } from '../fixtures/businessClock.mjs';
+import { isoOfBox } from './dateBox.mjs';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
 
 /**
@@ -97,7 +98,7 @@ const dayShown = (page) => page.locator('form[aria-busy="false"]').waitFor();
 
 /** Type the day; the screen reads it only when it differs from the day it already shows. */
 async function selectDay(page, date) {
-  if ((await label(page, 'Vch Date').inputValue()) === date) return dayShown(page);
+  if (isoOfBox(await label(page, 'Vch Date').inputValue()) === date) return dayShown(page);
   await Promise.all([
     page.waitForResponse((r) => r.url().includes(`/api/daily-rate?date=${date}`)),
     label(page, 'Vch Date').fill(date),
@@ -156,7 +157,7 @@ async function save(page, _reloadOf) {
 /** Show a day again after a save cleared the screen: the date is read when the cursor leaves it. */
 async function reopen(page, date) {
   const input = label(page, 'Vch Date');
-  if ((await input.inputValue()) !== date) return selectDay(page, date);
+  if (isoOfBox(await input.inputValue()) !== date) return selectDay(page, date);
   await Promise.all([
     page.waitForResponse((r) => r.url().includes(`/api/daily-rate?date=${date}`)),
     input.focus().then(() => input.blur()),
@@ -706,7 +707,7 @@ export const dailyRate = {
         assert.equal(response.status(), 201, await response.text());
         assert.equal((await page.locator('.msg.ok').innerText()).trim(), 'Data Are Saved.');
         const after = {
-          date: await label(page, 'Vch Date').inputValue(),
+          date: isoOfBox(await label(page, 'Vch Date').inputValue()),
           gold: await label(page, 'Gold Rate 10gm').inputValue(),
           silver: await label(page, 'Silver Rate 1Kg').inputValue(),
           employee: await label(page, 'Employee').inputValue(),

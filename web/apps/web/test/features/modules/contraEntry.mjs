@@ -164,7 +164,7 @@ export const contraEntry = {
         await openContra(page);
         await fillRow(page, 1, { crdr: 'DR', account: 'BANK', amount: 3000 });
         await fillRow(page, 2, { crdr: 'CR', account: 'CASH', amount: 2500 });
-        await page.getByRole('button', { name: 'Save Contra', exact: true }).click();
+        await page.getByRole('button', { name: 'Save', exact: true }).click();
         await page
           .getByText('Cr Value and Dr Value is not same', { exact: false })
           .first()
@@ -699,7 +699,7 @@ export const contraEntry = {
         const before = await counts(ctx);
         await openContra(page);
         for (const [i, row] of DEPOSIT.entries()) await fillRow(page, i + 1, row);
-        await page.getByRole('button', { name: 'Save Contra', exact: true }).dblclick();
+        await page.getByRole('button', { name: 'Save', exact: true }).dblclick();
         await page.waitForTimeout(2500);
         const after = await counts(ctx);
         assert.equal(after.vch - before.vch, 1);
@@ -895,7 +895,7 @@ export const contraEntry = {
           'CrAmt',
           'DrAmt',
         ]);
-        for (const name of ['Cancel', 'Save Contra'])
+        for (const name of ['Cancel', 'Save'])
           assert.equal(await page.getByRole('button', { name, exact: true }).count(), 1, name);
         return { observation: heads.join(' | '), expected: 'the desktop captions' };
       },
@@ -1039,7 +1039,7 @@ export const contraEntry = {
         await loadFromList(page, vchNo);
         await page.getByLabel('Amount row 1', { exact: true }).fill('99');
         await page.getByRole('button', { name: 'Cancel', exact: true }).click();
-        await page.getByRole('button', { name: 'Save Contra', exact: true }).waitFor();
+        await page.getByRole('button', { name: 'Save', exact: true }).waitFor();
         assert.equal(await page.getByLabel('Amount row 1', { exact: true }).inputValue(), '');
         assert.deepEqual(await contraRows(ctx, vchNo), before);
         return {

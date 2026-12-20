@@ -198,14 +198,14 @@ export async function exercisePurchaseReturn(page, { checkpoint, owner, tenantId
   // Refusal: the desktop return has no UPI tender and PR_DATA no UPI column.
   const upi = page.locator('.field', { hasText: 'UPI Amt' }).locator('input');
   await upi.fill('100');
-  const refused = await saveAndWait(page, 'Save Return', 'POST');
+  const refused = await saveAndWait(page, 'Save', 'POST');
   assert.equal(refused.status(), 400);
   await page.getByText('a purchase return has no UPI tender', { exact: false }).waitFor();
   assert.deepEqual(await voucherRows(), [], 'a refused return writes nothing');
   await upi.fill('');
 
   await checkpoint('purchase-return-before-save', page);
-  const created = await saveAndWait(page, 'Save Return', 'POST');
+  const created = await saveAndWait(page, 'Save', 'POST');
   assert.equal(created.status(), 201, await created.text());
   await page.getByText('Return saved — Voucher #1', { exact: false }).waitFor();
   // B122, TR_KR_ISU.cs:5308-5309: the save clears the form (CLEAR_DATA) and prints the saved return (BtnPrint_Click).
@@ -261,11 +261,11 @@ export async function exercisePurchaseReturn(page, { checkpoint, owner, tenantId
     .click();
   await page.getByTestId('purchase-return-loaded').getByText('Loaded #00001').waitFor();
   assert.equal(await page.getByLabel('Supplier account', { exact: true }).inputValue(), 'PRSUPP');
-  assert.equal(await page.getByLabel('Voucher date', { exact: true }).inputValue(), '2024-06-15');
+  assert.equal(await page.getByLabel('Voucher date', { exact: true }).inputValue(), '15/06/2024');
   assert.equal(await gridInput(page, 0, 4).inputValue(), '5');
   assert.equal(await gridInput(page, 0, 7).inputValue(), '40');
   const beforeUnchanged = await voucherRows();
-  const unchanged = await saveAndWait(page, 'Save Return #00001', 'PUT');
+  const unchanged = await saveAndWait(page, 'Update #00001', 'PUT');
   assert.equal(unchanged.status(), 200, await unchanged.text());
   await page.getByText('Return saved — Voucher #1', { exact: false }).waitFor();
   assert.deepEqual(
@@ -286,7 +286,7 @@ export async function exercisePurchaseReturn(page, { checkpoint, owner, tenantId
   await waitForText(gridCell(page, 0, 9), '12,400');
   await page.getByText('Total ₹12,772', { exact: true }).waitFor();
   await checkpoint('purchase-return-edited', page);
-  const edited = await saveAndWait(page, 'Save Return #00001', 'PUT');
+  const edited = await saveAndWait(page, 'Update #00001', 'PUT');
   assert.equal(edited.status(), 200, await edited.text());
   await page.getByText('Return saved — Voucher #1', { exact: false }).waitFor();
   assert.deepEqual(await header(), {

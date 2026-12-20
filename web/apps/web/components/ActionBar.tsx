@@ -23,6 +23,10 @@ export interface ActionBarProps {
   saving?: boolean;
   onCancel?: () => void;
   onDelete?: () => void;
+  deleteDisabled?: boolean;
+  saveTestId?: string;
+  deleteTestId?: string;
+  cancelTestId?: string;
   onExit?: () => void;
   busy?: boolean;
   children?: ReactNode;
@@ -51,6 +55,7 @@ export function ActionBar(props: ActionBarProps) {
         className="primary"
         data-save-mnemonic
         data-mnemonic="save"
+        data-testid={props.saveTestId}
         ref={props.saveRef}
         onClick={props.onSave}
         disabled={props.saving || props.saveDisabled}
@@ -62,6 +67,7 @@ export function ActionBar(props: ActionBarProps) {
           type="button"
           className="ghost"
           data-mnemonic="cancel"
+          data-testid={props.cancelTestId}
           onClick={props.onCancel}
           disabled={busy}
         >
@@ -73,8 +79,9 @@ export function ActionBar(props: ActionBarProps) {
           type="button"
           className="danger"
           data-mnemonic="delete"
+          data-testid={props.deleteTestId}
           onClick={props.onDelete}
-          disabled={busy}
+          disabled={busy || props.deleteDisabled}
         >
           <u>D</u>elete
         </button>

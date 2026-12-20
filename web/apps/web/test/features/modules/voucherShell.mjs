@@ -448,12 +448,125 @@ async function stripFacts(page) {
 }
 const STRIP_OK = `one row true, clipped 0, accelerators ${DESKTOP_ACCELERATORS}/${DESKTOP_ACCELERATORS}`;
 
+// --- WP-S4A: U02 fit, U04/U102 one action bar, U08 typed dates, U104 first focus, at 1366x768 --------------------
+/**
+ * [slug, route, fits, first focus]. `fits`: the work area has no vertical scroll (U02). A screen with a long items grid
+ * (Sales, Purchase, Sales Order, Sales Return, Purchase Return, Wholesale, Tag Opening, Tour, Tour Return) still scrolls
+ * and stays open in the plan; its action bar, date box and focus are checked all the same. `focus` is the caption of the
+ * box the desktop form focuses on load (null: not asserted here).
+ */
+const CHROME_SCREENS = [
+  ['contra', '/txn/contra', true, null, 'TR_CONTRA.cs:1155-1208'],
+  ['fine-jv', '/txn/fine-jv', true, null, 'TR_CONTRA.cs:1155-1208 (Fine JV is the Contra form)'],
+  ['item-opening', '/txn/item-opening', true, null, 'TR_ITM_OPBL.cs:617-670'],
+  ['order-cancel', '/txn/order-cancel', true, null, 'TR_SALE.cs:4883-4936 (same bar)'],
+  ['receipt', '/txn/receipt', true, null, 'TR_CASH.cs (the voucher bar)'],
+  ['payment', '/txn/payment', true, null, 'TR_CASH.cs (the voucher bar)'],
+  [
+    'sales-order',
+    '/txn/sales-order',
+    false,
+    'Order number',
+    'TR_SALE_ORD.cs:2862-2915; focus :8361 CurActCtrl = tVchNo, :9986 Activated',
+  ],
+  ['purchase-return', '/txn/purchase-return', false, null, 'TR_KR_ISU.cs (the voucher bar)'],
+  ['sale-return', '/txn/sale-return', false, null, 'TR_SALE_RTN.cs (the voucher bar)'],
+  ['wholesale-sale', '/txn/wholesale-sale', false, null, 'TR_WH_SALE.cs (the voucher bar)'],
+  ['stock-adjust', '/txn/stock-adjust', true, null, 'TR_STK_ADJ (the voucher bar)'],
+  ['tag-cancel', '/txn/tag-cancel', true, null, 'TR_TAG_CAN.cs (the voucher bar)'],
+  ['tag-opening', '/txn/tag-opening', false, null, 'TR_TAG_OPBL.cs (the voucher bar)'],
+  ['ac-opbl', '/txn/ac-opbl', true, 'Party Code', 'TR_AC_OPBL.cs:2248 focus Party Code'],
+  ['daily-rate', '/txn/daily-rate', true, 'Vch Date', 'MS_RATE.cs:1749 focus the date'],
+];
+async function chromeFacts(page) {
+  return page.evaluate(() => {
+    const main = document.querySelector('main.content') || document.body;
+    const visible = (b) => b.offsetParent !== null || getComputedStyle(b).position === 'fixed';
+    const buttons = [...main.querySelectorAll('button')].filter(visible);
+    const saves = buttons.filter((b) => /^(Save|Update)\b/.test((b.textContent || '').trim()));
+    const bar = main.querySelector('.voucher-actions');
+    const active = document.activeElement;
+    const caption =
+      active && active !== document.body
+        ? active.closest('.field')?.querySelector('label')?.textContent?.trim() ||
+          document.querySelector(`label[for="${active.id}"]`)?.textContent?.trim() ||
+          active.getAttribute('aria-label') ||
+          active.tagName
+        : '(nothing)';
+    return {
+      vScroll: Math.max(0, main.scrollHeight - main.clientHeight),
+      saves: saves.map((b) => (b.textContent || '').trim()),
+      saveInBar: saves.every((b) => bar?.contains(b)),
+      mnemonics: bar
+        ? [...bar.querySelectorAll('[data-mnemonic]')].map((b) => b.dataset.mnemonic)
+        : [],
+      nativeDates: main.querySelectorAll('input[type="date"]').length,
+      caption,
+    };
+  });
+}
+const chromeCases = CHROME_SCREENS.flatMap(([slug, route, fits, focus, source]) => [
+  C(
+    `chrome.one-bar-typed-date.${slug}`,
+    'T17',
+    'read-only',
+    `U04, U102, U08. ${source}: one bar with Save, Cancel and Exit (Alt+S/C/X, the desktop's &Save &Cancel E&xit), no second differently named Save, no native date picker`,
+    async (ctx) => {
+      const page = await open(ctx, route);
+      const facts = await chromeFacts(page);
+      await ctx.shot(page, `chrome-${slug}`);
+      const observation = `saves ${facts.saves.length} (${facts.saves.join('|')}) in bar ${facts.saveInBar}; bar keys ${['save', 'cancel', 'exit'].filter((k) => facts.mnemonics.includes(k)).join(',')}; native dates ${facts.nativeDates}`;
+      const expected = `saves 1 (${facts.saves[0] ?? ''}) in bar true; bar keys save,cancel,exit; native dates 0`;
+      assert.equal(observation, expected);
+      assert.equal(facts.saves.length, 1);
+      return { observation, expected };
+    },
+  ),
+  ...(fits
+    ? [
+        C(
+          `chrome.fits-1366x768.${slug}`,
+          'T17',
+          'read-only',
+          `U02. ${source}: at 1366x768 the work area of an empty form does not scroll vertically`,
+          async (ctx) => {
+            const page = await open(ctx, route);
+            const facts = await chromeFacts(page);
+            const observation = `vertical scroll ${facts.vScroll <= 2 ? 'none' : facts.vScroll + 'px'}`;
+            const expected = 'vertical scroll none';
+            assert.equal(observation, expected);
+            return { observation, expected };
+          },
+        ),
+      ]
+    : []),
+  ...(focus
+    ? [
+        C(
+          `chrome.first-focus.${slug}`,
+          'T17',
+          'read-only',
+          `U104. ${source}: the form opens with the cursor in ${focus}`,
+          async (ctx) => {
+            const page = await open(ctx, route);
+            const facts = await chromeFacts(page);
+            const observation = `focus ${facts.caption}`;
+            const expected = `focus ${focus}`;
+            assert.equal(observation, expected);
+            return { observation, expected };
+          },
+        ),
+      ]
+    : []),
+]);
+
 export const voucherShell = {
   feature: 'voucher-shell',
   title: 'Shared voucher shell: header Enter, save refusals at the top, F-key strip (WP-A2F)',
   defaultUser: as(USERS.admin.user),
   inputs: [
     'web/apps/web/components/VoucherChrome.tsx',
+    'web/apps/web/components/ActionBar.tsx',
     'web/apps/web/components/DesktopDateInput.tsx',
     'web/apps/web/components/FormKeys.tsx',
     'web/apps/web/components/GlobalFormKeys.tsx',
@@ -920,6 +1033,9 @@ export const voucherShell = {
         };
       },
     ),
+
+    // ---- WP-S4A: the action bar, typed dates, fit and first focus of the transaction screens ----
+    ...chromeCases,
 
     // ---- groups the shell has no part in ----
     ...[

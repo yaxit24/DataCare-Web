@@ -29,6 +29,7 @@ import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEsca
 import { AcBalanceLabel } from '../../../../components/AcBalanceLabel';
 import { OrderCancelF1List, type F1Row } from '../../../../components/OrderCancelF1List';
 import { todayLocal } from '../../../../lib/localDate';
+import { DesktopDateInput } from '../../../../components/DesktopDateInput';
 
 /** Desktop "Order Cancel" opens TR_SL_ORD_ADJ with `CurBookHelp('ORDER CANCEL')` (MDI_FORM.cs:8628-8639). */
 const ORDER_CANCEL_MAIN_BOOKS = ['ORDER CANCEL'];
@@ -401,19 +402,14 @@ export default function OrderCancelPage() {
               />
             </div>
             <div className="field">
-              <label htmlFor="order-cancel-date">Vch Date</label>
-              <input
+              <DesktopDateInput
                 id="order-cancel-date"
-                type="date"
-                ref={numberKeys.dateRef}
+                label="Vch Date"
                 value={vchDate}
-                onChange={(e) => setVchDate(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    focusCell(0, 'ord');
-                  }
-                }}
+                coYear={coYear}
+                inputRef={numberKeys.dateRef}
+                onChange={setVchDate}
+                onAdvance={() => focusCell(0, 'ord')}
               />
             </div>
             <div className="field">

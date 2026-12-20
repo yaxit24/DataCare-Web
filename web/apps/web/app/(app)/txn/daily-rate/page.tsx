@@ -2,6 +2,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { formatDesktopDate, recalcDailyRateGrid } from '@datacare/core';
 import { get, post, del, ApiError } from '../../../../lib/api';
+import { ActionBar } from '../../../../components/ActionBar';
+import { DesktopDateInput } from '../../../../components/DesktopDateInput';
+import { useBusinessScope } from '../../../../components/BusinessScope';
 import { RateTicker } from '../../../../components/RateTicker';
 import { DAILY_RATE_CHANGED } from '../../../../components/DailyRateLabels';
 import { LookupPicker } from '../../../../components/LookupPicker';
@@ -67,6 +70,7 @@ const saveFailureText = (e: unknown) => {
 };
 
 export default function DailyRatePage() {
+  const { coYear } = useBusinessScope();
   const router = useRouter();
   const { canPrint } = useFormRights('Cash / Bank/Daily Rate');
   const saveButton = useRef<HTMLButtonElement>(null);
@@ -320,30 +324,30 @@ export default function DailyRatePage() {
       <form className="panel" onSubmit={submit} aria-busy={loading}>
         <div className="row">
           <div className="field">
-            <label htmlFor="daily-rate-date">Vch Date</label>
-            <input
-              id="daily-rate-date"
-              ref={dateInput}
-              type="date"
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
+            <div
+              style={{ display: 'contents' }}
               onBlur={() => {
-                if (!rows.length && !busy) void load(date);
+                if (date && !rows.length && !busy) void load(date);
               }}
               onKeyDown={(e) => {
                 if (e.key === 'F1' && !e.ctrlKey) {
                   e.preventDefault();
                   void openList();
                 }
-                // B31, MS_RATE.cs:2286-2300: Enter reads the day and sends TAB, to the Gold Rate box; a date the box
-                // cannot read keeps the cursor.
-                if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) {
-                  e.preventDefault();
-                  if (date) focusLater(() => document.getElementById('daily-rate-goldRate'));
-                }
               }}
-              required
-            />
+            >
+              {/* B31, MS_RATE.cs:2286-2300: Enter reads the day (SetDate) and sends TAB, to the Gold Rate box; a date the
+                  box cannot read keeps the cursor. */}
+              <DesktopDateInput
+                id="daily-rate-date"
+                label="Vch Date"
+                value={date}
+                coYear={coYear}
+                inputRef={dateInput}
+                onChange={setDate}
+                onAdvance={() => focusLater(() => document.getElementById('daily-rate-goldRate'))}
+              />
+            </div>
           </div>
           <div className="field">
             <label>&nbsp;</label>
@@ -517,55 +521,35 @@ export default function DailyRatePage() {
             })}
           </tbody>
         </table>
-        <div className="toolbar" style={{ marginTop: 10 }}>
-          <span className="muted">
-            {rows.length} group(s) with a touch{exists ? ' · saved day' : ''}
-          </span>
-          <span className="spacer" />
-          {exists && (
-            <>
-              <button
-                type="button"
-                onClick={() => {
+        <ActionBar
+          lead={
+            <span className="muted">
+              {rows.length} group(s) with a touch{exists ? ' · saved day' : ''}
+            </span>
+          }
+          busy={busy}
+          saving={busy}
+          saveRef={saveButton}
+          saveDisabled={loading || !rows.length}
+          onPrint={
+            exists
+              ? () => {
                   // BtnPrint_Click (MS_RATE.cs:1834-1841): without the Print right only the message.
                   if (!canPrint) setMsg({ kind: 'err', text: NO_PRINT_RIGHTS });
                   else
                     openDocument(
                       `/api/daily-rate/print?date=${encodeURIComponent(date)}&format=html`,
                     );
-                }}
-              >
-                Print
-              </button>
-              <button
-                type="button"
-                className="danger"
-                onClick={() => void removeDay()}
-                disabled={busy}
-              >
-                Delete
-              </button>
-            </>
-          )}
-          <button
-            type="button"
-            onClick={() => {
-              setDate(todayLocal());
-              void load(todayLocal());
-            }}
-            disabled={busy}
-          >
-            Cancel
-          </button>
-          <button
-            ref={saveButton}
-            className="primary"
-            data-save-mnemonic
-            disabled={busy || loading || !rows.length}
-          >
-            {busy ? 'Saving…' : 'Save'}
-          </button>
-        </div>
+                }
+              : undefined
+          }
+          onCancel={() => {
+            setDate(todayLocal());
+            void load(todayLocal());
+          }}
+          onDelete={exists ? () => void removeDay() : undefined}
+          onExit={() => router.back()}
+        />
       </form>
     </div>
   );

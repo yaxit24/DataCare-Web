@@ -348,6 +348,8 @@ button.danger {
 }
 .content:has(.voucher-actions) {
   padding-bottom: 56px;
+  /* A control scrolled into view stops above the fixed bar, never under it. */
+  scroll-padding-bottom: 64px;
 }
 /* The desktop's MDI shortcuts as one compact strip, not three rows of large buttons (U09). */
 .form-key-hints {
