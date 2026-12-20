@@ -26,10 +26,12 @@ export function useSaleNextNumber(
   loadedVchNo: string,
   savedVchNo: number | undefined,
   setVoucherLookup: Dispatch<SetStateAction<string>>,
+  /** The header table whose book numbers are read: the Sales Invoice's by default, B38 on the other voucher forms. */
+  table = 'SL_DATA',
 ) {
   // New reads the book again: CLEAR_DATA takes MAX(VCH_NO) + 1 afresh, so a bill another operator saved meanwhile counts.
   const [reads, setReads] = useState(0);
-  const read = useNextVoucherNo('SL_DATA', coBook, !!loadedVchNo, `${savedVchNo}:${reads}`);
+  const read = useNextVoucherNo(table, coBook, !!loadedVchNo, `${savedVchNo}:${reads}`);
   // The number the last save took: the read answers it until the book is read again (also across New).
   const [taken, setTaken] = useState('');
   useEffect(() => {

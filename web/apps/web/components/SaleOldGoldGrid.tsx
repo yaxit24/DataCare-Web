@@ -182,7 +182,7 @@ export function SaleOldGoldGrid({
       </div>
       {ogRows.map((row, index) => (
         <details key={`old-metal-${index}`} style={{ marginTop: 8 }}>
-          <summary>Exchange row {index + 1} desktop fields</summary>
+          <summary>Exchange row {index + 1}, more fields</summary>
           <div className="row">
             {[
               ['Description', 'description'],

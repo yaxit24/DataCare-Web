@@ -140,7 +140,7 @@ export async function bullionBooking(
   prisma: any,
   input: BullionBookingInput,
 ): Promise<BullionBookingResult> {
-  if (!input.partyAc) throw new BullionValidationError('party account (partyAc) is required');
+  if (!input.partyAc) throw new BullionValidationError('Please Insert Party and try');
   const fineWt = round3(num(input.fineWt));
   const rate = num(input.rate);
   if (!(fineWt > 0)) throw new BullionValidationError('fineWt must be positive');
