@@ -261,6 +261,30 @@ d('rate-cut settlement persistence', () => {
     expect(rows.every((r) => String(r.LEDR_KEY).length === 23)).toBe(true);
   });
 
+  it('B242: the day-book rows name BOOK_SNAME - the stored party name (Ac_Rojmel.cs:227-229)', async () => {
+    await setBasis('T');
+    await postRateCut(prisma, {
+      scope,
+      acCode: 'CASH',
+      acName: 'SYNTH RATE BUYER',
+      lines: [line],
+      convRate: 7000,
+      settleCrFine: 100,
+    } as any);
+    const rows = (await withTenant(prisma, tenantId, (tx: any) =>
+      tx.$queryRawUnsafe(
+        `SELECT substr("LEDR_KEY",22,2) t,"VCH_TYPE" vt,"AC_NAME" nm FROM "ROJ_MEL_DATA"
+          WHERE tenant_id=$1 ORDER BY 1`,
+        tenantId,
+      ),
+    )) as Array<{ t: string; vt: string; nm: string }>;
+    expect(rows.map((r) => r.t)).toEqual(['03', '04']);
+    for (const r of rows) {
+      expect(String(r.vt).trim()).not.toBe('');
+      expect(r.nm).toBe(`${String(r.vt).trim()} - SYNTH RATE BUYER`);
+    }
+  });
+
   it('the fine row carries metal and the amount row carries money, with the accounts flipped', async () => {
     await setBasis('T');
     await postRateCut(prisma, {
