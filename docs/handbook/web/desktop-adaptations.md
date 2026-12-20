@@ -1994,9 +1994,23 @@ mobile` through a WhatsApp client, only when the mobile is longer than 5 charact
   (`TR_SALE.cs`, `TR_PURC.cs`, `TR_SALE_ORD.cs`, `TR_KR_ISU.cs`, `TR_SALE_RTN.cs`, `TR_TAG_OPBL.cs`, `TR_APR_ISU.cs`) and
   scrolls inside itself. The web draws the grid in a box whose height follows the window (`web/apps/web/lib/itemsBox.ts`,
   `max(240px, 100vh - 360px)`; Tour / Tour Return and Tag Opening use their own limits), so added rows never push the action
-  bar off the page. The panels around the grid (party, tax, settlement, old gold, totals) are separate stacked panels, not one
-  fixed form, so Sales, Purchase, Sales Order, Sales Return, Purchase Return, Wh Sales and Hallmark Sale still scroll the work
-  area at 1366x768 (U02 stays open for them).
+  bar off the page. WP-L1 replaced the stacked panels with the desktop form layout (next entry).
+- **Desktop form layout of the voucher screens (WP-L1, U02).** Sales, Purchase, Sales Return, Wh Sales, Sales Order,
+  Purchase Return, Hallmark Sale, Tour, Tour Return and Company are laid out from their forms' `InitializeComponent`
+  geometry (captions left of 22 px boxes, the grids at the desktop's place and height with their own scroll, e.g.
+  `TR_SALE.cs:5059` MSG 1162x108, `TR_PURC.cs:4452/4586`, `TR_SALE_RTN.cs:2542/2676`, `TR_WH_SALE.cs:4922/5056`,
+  `TR_APR_ISU.cs:2124`; the totals list beside the footer panels, `MSG2_TOTAL` `TR_SALE.cs:5205`, `TR_PURC.cs:4581`,
+  `TR_SALE_RTN.cs:2671`, `TR_WH_SALE.cs:5051`), so each fits 1366x768 with no work-area scroll (`globals.css` `desk-form`,
+  cases `voucher-shell.chrome.fits-1366x768.*`). Architecture-specific differences: the layout is CSS over the web's own DOM,
+  so the tab and Enter order stay those of the web screens (already matched to the desktop's TabIndex) even where a panel
+  is drawn elsewhere (Sales draws the grid above the settlement panel, whose boxes come first in the DOM); a grid box keeps a
+  minimum of the desktop's height and grows with a taller window; a lookup list typed into a grid cell opens as a fixed
+  overlay so the grid's box does not cut it off; the web-only live-rate and party-balance strip sits at the right of the
+  title line; the recent-voucher list (`VoucherList`, the desktop's F1 list) opens from the action bar over the form, as the
+  F1 window does; Sales Order's own web list "Recent Sales Orders" is a toggle under the form. The web-only panels that were
+  already behind toggles (Sales "Settlement and invoice fields" and "Posting accounts and flags", Purchase "More header
+  fields", per-row "more fields") stay behind them; no desktop field was dropped. Purchase's settlement hint text
+  ("blank = full on credit") is not drawn in this layout.
 - **Year Create "Create Year" and Print on the shared bar (WP-S5, U04).** The desktop bar is Print, Save, Cancel, Delete, Exit
   (`MS_YEAR.cs:592-657`). The web's Save is captioned "Create Year" and sits in the shared bar with Print, Cancel and Exit
   (Alt+P/S/C/X); Delete is not offered (see "Year Create Delete"). Company has New and Edit as lead buttons of the same bar.

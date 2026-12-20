@@ -46,7 +46,9 @@ export function lastUiLeftoverCases({ C, open, focused }) {
           const box = facts.boxes[0];
           assert.ok(box, 'an item grid box with a height limit and its own scroll exists');
           const observation = `grid box max ${Math.round(box.max)} px at window ${facts.window} px, drawn ${Math.round(box.height)} px`;
-          assert.ok(box.max >= 240 && box.max < facts.window, observation);
+          // The desktop's own item grid is 108 px tall with its own scroll (TR_SALE.cs:5059 MSG 1162x108); the box
+          // is at least that, and less than the window.
+          assert.ok(box.max >= 108 && box.max < facts.window, observation);
           assert.ok(box.height <= box.max + 1, observation);
           return { observation, expected: 'a bounded, scrolling item grid box' };
         },

@@ -430,8 +430,8 @@ export function ApprovalGrid({
   return (
     <div
       className="panel"
-      // U02: the item grid scrolls inside its own box, as the desktop's grid does, so the form fits 1366x768.
-      style={{ overflow: 'auto', maxHeight: 'max(220px, calc(100vh - 440px))' }}
+      // U02: the item rows scroll inside their own box (desk-items below), as the desktop's grid does.
+      style={{ overflow: 'auto' }}
     >
       <div className="toolbar">
         <h2>{kind === 'issue' ? 'Items issued on approval' : 'Items returned'}</h2>
@@ -444,101 +444,104 @@ export function ApprovalGrid({
           testId={`approval-${kind}-grid-mode`}
         />
       </div>
-      <table className="grid" onKeyDown={keyboard}>
-        <thead>
-          <tr>
-            {kind === 'return' && <th>Orig Sr</th>}
-            <th>Tag</th>
-            <th>Item</th>
-            <th>Pcs</th>
-            <th>Gross</th>
-            <th>Net Wt</th>
-            <th>Touch%</th>
-            <th>Fine</th>
-            <ExtendedHeaderCells full={full} fields={extended} />
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          {lines.map((line, row) => (
-            <tr key={row} onFocus={() => sub.setActiveLine(row)}>
-              {kind === 'return' && (
-                <td>
-                  <input aria-label={`Orig Sr line ${row + 1}`} value={line.origSrNo} readOnly />
-                </td>
-              )}
-              <td>
-                {kind === 'issue' ? (
-                  <LookupPicker
-                    entity="available-tags"
-                    value={line.tagNo}
-                    onChange={(v) => set(row, 'tagNo', v)}
-                    onPick={(value) => fillTag(row, value)}
-                    ariaLabel={`TagNo line ${row + 1}`}
-                    required
-                  />
-                ) : (
-                  <input
-                    aria-label={`TagNo line ${row + 1}`}
-                    value={line.tagNo}
-                    readOnly={disabled || !onScanTag}
-                    onChange={(event) => set(row, 'tagNo', event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key !== 'Enter' || !onScanTag) return;
-                      event.preventDefault();
-                      event.stopPropagation();
-                      onScanTag(row, event.currentTarget.value);
-                    }}
-                  />
-                )}
-              </td>
-              <td>
-                {kind === 'issue' ? (
-                  <LookupPicker
-                    entity="items"
-                    value={line.itCode}
-                    onChange={(v) => set(row, 'itCode', v)}
-                    ariaLabel={`ItCode line ${row + 1}`}
-                  />
-                ) : (
-                  <input aria-label={`ItCode line ${row + 1}`} value={line.itCode} readOnly />
-                )}
-              </td>
-              {(['pcs', 'grossWt', 'netWt', 'touch'] as const).map((field) => (
-                <td key={field}>
-                  <input
-                    aria-label={`${field === 'pcs' ? 'Pcs' : field === 'grossWt' ? 'GrWt' : field === 'netWt' ? 'NetWt' : 'Touch'} line ${row + 1}`}
-                    value={line[field]}
-                    onChange={(event) => set(row, field, event.target.value)}
-                    readOnly={kind === 'return'}
-                  />
-                </td>
-              ))}
-              <td>{approvalFine(line).toLocaleString('en-IN')}</td>
-              <ExtendedBodyCells
-                full={full}
-                fields={extended}
-                line={line}
-                row={row}
-                baseColumns={kind === 'return' ? 9 : 8}
-                setValue={set}
-                readOnlyFields={kind === 'return' ? extended.map(([field]) => field) : undefined}
-              />
-              <td>
-                <button
-                  type="button"
-                  className="danger"
-                  aria-label={`Remove line ${row + 1}`}
-                  onClick={() => remove(row)}
-                  disabled={disabled}
-                >
-                  ×
-                </button>
-              </td>
+      {/* U02: in the desktop layout the rows scroll in a fixed box (TR_APR_ISU MSG, 1158x235 :2124), so added rows never move the form. */}
+      <div className="desk-items tall">
+        <table className="grid" onKeyDown={keyboard}>
+          <thead>
+            <tr>
+              {kind === 'return' && <th>Orig Sr</th>}
+              <th>Tag</th>
+              <th>Item</th>
+              <th>Pcs</th>
+              <th>Gross</th>
+              <th>Net Wt</th>
+              <th>Touch%</th>
+              <th>Fine</th>
+              <ExtendedHeaderCells full={full} fields={extended} />
+              <th></th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {lines.map((line, row) => (
+              <tr key={row} onFocus={() => sub.setActiveLine(row)}>
+                {kind === 'return' && (
+                  <td>
+                    <input aria-label={`Orig Sr line ${row + 1}`} value={line.origSrNo} readOnly />
+                  </td>
+                )}
+                <td>
+                  {kind === 'issue' ? (
+                    <LookupPicker
+                      entity="available-tags"
+                      value={line.tagNo}
+                      onChange={(v) => set(row, 'tagNo', v)}
+                      onPick={(value) => fillTag(row, value)}
+                      ariaLabel={`TagNo line ${row + 1}`}
+                      required
+                    />
+                  ) : (
+                    <input
+                      aria-label={`TagNo line ${row + 1}`}
+                      value={line.tagNo}
+                      readOnly={disabled || !onScanTag}
+                      onChange={(event) => set(row, 'tagNo', event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key !== 'Enter' || !onScanTag) return;
+                        event.preventDefault();
+                        event.stopPropagation();
+                        onScanTag(row, event.currentTarget.value);
+                      }}
+                    />
+                  )}
+                </td>
+                <td>
+                  {kind === 'issue' ? (
+                    <LookupPicker
+                      entity="items"
+                      value={line.itCode}
+                      onChange={(v) => set(row, 'itCode', v)}
+                      ariaLabel={`ItCode line ${row + 1}`}
+                    />
+                  ) : (
+                    <input aria-label={`ItCode line ${row + 1}`} value={line.itCode} readOnly />
+                  )}
+                </td>
+                {(['pcs', 'grossWt', 'netWt', 'touch'] as const).map((field) => (
+                  <td key={field}>
+                    <input
+                      aria-label={`${field === 'pcs' ? 'Pcs' : field === 'grossWt' ? 'GrWt' : field === 'netWt' ? 'NetWt' : 'Touch'} line ${row + 1}`}
+                      value={line[field]}
+                      onChange={(event) => set(row, field, event.target.value)}
+                      readOnly={kind === 'return'}
+                    />
+                  </td>
+                ))}
+                <td>{approvalFine(line).toLocaleString('en-IN')}</td>
+                <ExtendedBodyCells
+                  full={full}
+                  fields={extended}
+                  line={line}
+                  row={row}
+                  baseColumns={kind === 'return' ? 9 : 8}
+                  setValue={set}
+                  readOnlyFields={kind === 'return' ? extended.map(([field]) => field) : undefined}
+                />
+                <td>
+                  <button
+                    type="button"
+                    className="danger"
+                    aria-label={`Remove line ${row + 1}`}
+                    onClick={() => remove(row)}
+                    disabled={disabled}
+                  >
+                    ×
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       <button type="button" className="ghost" onClick={add} disabled={disabled}>
         + Add line
       </button>

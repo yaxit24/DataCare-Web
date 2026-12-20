@@ -598,112 +598,115 @@ export function PurchaseLineGrid({
           labels={PURCHASE_GRID_LABELS}
         />
       </div>
-      <table className="grid" data-testid="purchase-line-grid" onKeyDown={onGridKey}>
-        <thead>
-          <tr>
-            <th>Item</th>
-            <th>Tag</th>
-            {/* U220: the desktop row's cells in its Enter order (TR_PURC.cs:6540-6970): Pcs, GrWt, OthWt, NetWt, Touch,
+      {/* U02: MSG (TR_PURC.cs:4452, 1158x108) scrolls in its own box. */}
+      <div className="desk-items">
+        <table className="grid" data-testid="purchase-line-grid" onKeyDown={onGridKey}>
+          <thead>
+            <tr>
+              <th>Item</th>
+              <th>Tag</th>
+              {/* U220: the desktop row's cells in its Enter order (TR_PURC.cs:6540-6970): Pcs, GrWt, OthWt, NetWt, Touch,
                 West%, Rate, Ltype, LRate, LAmt, OthAmt. */}
-            <th className="num">Pcs</th>
-            <th className="num">Gross</th>
-            <th className="num">Oth Wt</th>
-            <th className="num">Net Wt</th>
-            <th className="num">Touch%</th>
-            <th className="num">West %</th>
-            <th className="num">Rate</th>
-            <th>L Type</th>
-            <th className="num">L Rate</th>
-            <th className="num">L Amt</th>
-            <th className="num">Oth Amt</th>
-            <ExtendedHeaderCells full={fullGrid} fields={purchaseExtendedLineFields} />
-            <th className="num">Fine</th>
-            <th className="num">Amount</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          {lines.map((l, i) => {
-            const c = calc(l);
-            const numCell = (k: keyof PurchaseLine, width: number, label?: string) => (
-              <td className="num">
-                <input
-                  aria-label={label ? `${label} row ${i + 1}` : undefined}
-                  style={{ width, textAlign: 'right' }}
-                  value={String(l[k] ?? '')}
-                  onChange={(e) => setLine(i, k, e.target.value)}
-                />
-              </td>
-            );
-            return (
-              <tr key={i}>
-                <td>
-                  <ItemPicker
-                    value={l.itCode}
-                    onChange={(v) => setLine(i, 'itCode', v)}
-                    style={{ width: 80 }}
+              <th className="num">Pcs</th>
+              <th className="num">Gross</th>
+              <th className="num">Oth Wt</th>
+              <th className="num">Net Wt</th>
+              <th className="num">Touch%</th>
+              <th className="num">West %</th>
+              <th className="num">Rate</th>
+              <th>L Type</th>
+              <th className="num">L Rate</th>
+              <th className="num">L Amt</th>
+              <th className="num">Oth Amt</th>
+              <ExtendedHeaderCells full={fullGrid} fields={purchaseExtendedLineFields} />
+              <th className="num">Fine</th>
+              <th className="num">Amount</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {lines.map((l, i) => {
+              const c = calc(l);
+              const numCell = (k: keyof PurchaseLine, width: number, label?: string) => (
+                <td className="num">
+                  <input
+                    aria-label={label ? `${label} row ${i + 1}` : undefined}
+                    style={{ width, textAlign: 'right' }}
+                    value={String(l[k] ?? '')}
+                    onChange={(e) => setLine(i, k, e.target.value)}
                   />
                 </td>
-                <td>
-                  {/*
+              );
+              return (
+                <tr key={i}>
+                  <td>
+                    <ItemPicker
+                      value={l.itCode}
+                      onChange={(v) => setLine(i, 'itCode', v)}
+                      style={{ width: 80 }}
+                    />
+                  </td>
+                  <td>
+                    {/*
                     B39: TR_PURC's TagNo cell takes a typed number, or a new one when left blank on a tag row
                     (NewTagNo, TR_PURC.cs:9302-9304); it has no help over existing tags, since a purchase creates the
                     tag. A sold or another item's tag is therefore never offered, and nothing overwrites the line.
                   */}
-                  <input
-                    aria-label={`Tag ${i + 1}`}
-                    style={{ width: 110 }}
-                    value={l.tagNo}
-                    onChange={(e) => setLine(i, 'tagNo', e.target.value)}
+                    <input
+                      aria-label={`Tag ${i + 1}`}
+                      style={{ width: 110 }}
+                      value={l.tagNo}
+                      onChange={(e) => setLine(i, 'tagNo', e.target.value)}
+                    />
+                  </td>
+                  {numCell('pcs', 36)}
+                  {numCell('grossWt', 60)}
+                  {numCell('lessWt', 52, 'Oth Wt')}
+                  {numCell('netWt', 60)}
+                  {numCell('touch', 48)}
+                  {numCell('westPct', 44, 'West %')}
+                  {numCell('rate', 64)}
+                  <td>
+                    <input
+                      aria-label={`L Type row ${i + 1}`}
+                      style={{ width: 28, textAlign: 'center' }}
+                      maxLength={1}
+                      value={l.lType || defaultLType}
+                      onChange={(e) => setLine(i, 'lType', e.target.value)}
+                    />
+                  </td>
+                  {numCell('making', 56, 'L Rate')}
+                  <td className="num">
+                    <input
+                      aria-label={`L Amt row ${i + 1}`}
+                      style={{ width: 64, textAlign: 'right' }}
+                      value={l.labourAmount !== '' ? l.labourAmount : c.mk ? String(c.mk) : ''}
+                      onChange={(e) => setLine(i, 'labourAmount', e.target.value)}
+                    />
+                  </td>
+                  {numCell('otherAmount', 56, 'Oth Amt')}
+                  <ExtendedBodyCells
+                    full={fullGrid}
+                    fields={purchaseExtendedLineFields}
+                    line={l}
+                    row={i}
+                    baseColumns={0}
+                    setValue={(row, key, value) => setLine(row, key, value)}
+                    readOnlyFields={fineLocked ? (['fineWt'] as const) : undefined}
                   />
-                </td>
-                {numCell('pcs', 36)}
-                {numCell('grossWt', 60)}
-                {numCell('lessWt', 52, 'Oth Wt')}
-                {numCell('netWt', 60)}
-                {numCell('touch', 48)}
-                {numCell('westPct', 44, 'West %')}
-                {numCell('rate', 64)}
-                <td>
-                  <input
-                    aria-label={`L Type row ${i + 1}`}
-                    style={{ width: 28, textAlign: 'center' }}
-                    maxLength={1}
-                    value={l.lType || defaultLType}
-                    onChange={(e) => setLine(i, 'lType', e.target.value)}
-                  />
-                </td>
-                {numCell('making', 56, 'L Rate')}
-                <td className="num">
-                  <input
-                    aria-label={`L Amt row ${i + 1}`}
-                    style={{ width: 64, textAlign: 'right' }}
-                    value={l.labourAmount !== '' ? l.labourAmount : c.mk ? String(c.mk) : ''}
-                    onChange={(e) => setLine(i, 'labourAmount', e.target.value)}
-                  />
-                </td>
-                {numCell('otherAmount', 56, 'Oth Amt')}
-                <ExtendedBodyCells
-                  full={fullGrid}
-                  fields={purchaseExtendedLineFields}
-                  line={l}
-                  row={i}
-                  baseColumns={0}
-                  setValue={(row, key, value) => setLine(row, key, value)}
-                  readOnlyFields={fineLocked ? (['fineWt'] as const) : undefined}
-                />
-                <td className="num">{c.fine.toLocaleString('en-IN')}</td>
-                <td className="num">{settingsReady ? c.net.toLocaleString('en-IN') : '—'}</td>
-                <td>
-                  <button type="button" className="danger" onClick={() => onRemoveLine(i)}>
-                    ×
-                  </button>
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+                  <td className="num">{c.fine.toLocaleString('en-IN')}</td>
+                  <td className="num">{settingsReady ? c.net.toLocaleString('en-IN') : '—'}</td>
+                  <td>
+                    <button type="button" className="danger" onClick={() => onRemoveLine(i)}>
+                      ×
+                    </button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
     </>
   );
 }
@@ -773,9 +776,14 @@ export function PurchaseTotalsPanel({
   roundOffTyped: boolean;
 }) {
   const shown = (v: number) => (ready ? money(v) : '—');
-  // One band under the grid so the bill figures stay on screen at 1366x768 (the desktop panel sits beside the grid).
+  // One band under the grid; in the desktop layout (desk-form) it is the label/value list MSG2_TOTAL beside the footer
+  // panels (TR_PURC.cs:4581, 441x225).
   return (
-    <table className="grid" data-testid="purchase-totals" style={{ marginTop: 6, width: 'auto' }}>
+    <table
+      className="grid desk-vtable desk-right"
+      data-testid="purchase-totals"
+      style={{ marginTop: 6, width: 'auto' }}
+    >
       <thead>
         <tr>
           <th className="num">Net Amt</th>

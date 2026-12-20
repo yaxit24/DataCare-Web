@@ -785,7 +785,12 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
     const totalsTestId = (name: string) => id(`${side}-total-${name}`);
     return (
       <>
-        <div style={{ overflowX: 'auto', paddingBottom: 180, marginBottom: -172 }}>
+        {/* U02: the grid scrolls in its own box (TR_WH_SALE MSG / MSG_PR); in the desktop layout (desk-items) a lookup
+            list opens fixed over it, so the room below for the list is not needed there. */}
+        <div
+          className="desk-items short"
+          style={{ overflowX: 'auto', paddingBottom: 180, marginBottom: -172 }}
+        >
           <table
             ref={side === 'issue' ? party.issueTable : undefined}
             className="grid"
@@ -941,7 +946,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
   );
 
   return (
-    <div>
+    <div className="desk-form">
       <h1>{cfg.title}</h1>
       <div className="panel">
         <div className="row">
@@ -1187,7 +1192,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
       </div>
 
       {/* As on the desktop form, the rate-cut fields sit beside the settlement band (MSG2_TOTAL at 633,398). */}
-      <div className="row" style={{ alignItems: 'flex-start' }}>
+      <div className="row desk-footer" style={{ alignItems: 'flex-start' }}>
         <div className="panel" style={{ flex: '1 1 460px' }}>
           <h2 style={{ marginTop: 0 }}>Rate cut</h2>
           {/*
