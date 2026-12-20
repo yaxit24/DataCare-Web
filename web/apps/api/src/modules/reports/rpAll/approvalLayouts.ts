@@ -155,7 +155,12 @@ const inoutLayout: RpAllLayout = {
     col('otherAmount', 'Oth Amt', 'money', 'line', { total: true }),
     col('outPcs', 'Out Pcs', 'pcs', 'line', { total: true }),
     col('inPcs', 'In Pcs', 'pcs', 'line', { total: true }),
-    col('pendingPcs', 'Panding', 'pcs', 'line', { total: true }),
+    // U270: a zero Panding prints `-` in the tag line and the Party Total, `0` in the product band
+    // (Q-appr-approval-inout-viewer-desk.png).
+    col('pendingPcs', 'Panding', 'pcs', 'line', {
+      total: true,
+      zeroText: { row: '-', footer: '-' },
+    }),
     col('acCode', 'Party Code', 'text', 'line'),
     col('prCode', 'Product', 'text', 'line'),
     col('productName', 'Product Name', 'text', 'line'),

@@ -62,6 +62,8 @@ const col = (
   level: RpAllColumn['level'],
   extra: Partial<RpAllColumn> = {},
 ): RpAllColumn => ({ key, caption, kind, level, captionSource: 'template', ...extra });
+/** A field whose zero prints `-` in the detail rows (Crystal "show zero as", U270). */
+const DASH_ROW = { zeroText: { row: '-' } } as const;
 /** An order is keyed by location, year, book and number (a 00 user may list every location). */
 const ORDER_KEY = ['lcCode', 'coYear', 'coBook', 'vchNo'] as const;
 /** An SL_ORD_ADJ row is keyed by its own voucher (order or bill) and serial; SR_NO alone repeats. */
@@ -128,10 +130,11 @@ const orderAdvanceLayout: RpAllLayout = {
     col('vchDate', 'Ord.Date', 'date', 'voucher'),
     col('totAmt', 'Order Amt', 'money', 'voucher'),
     col('cashAmt', 'Cash Amt', 'money', 'voucher'),
-    col('cardAmt', 'Card Amt', 'money', 'voucher'),
-    col('chqAmt', 'Chq Amt', 'money', 'voucher'),
-    col('oldGlAmt', 'OldGold', 'money', 'voucher'),
-    col('oldSlAmt', 'Old Silver', 'money', 'voucher'),
+    // U270: a zero Card / Chq / OldGold / Old Silver prints `-` (Q-order-order-advance-viewer-desk.png).
+    col('cardAmt', 'Card Amt', 'money', 'voucher', DASH_ROW),
+    col('chqAmt', 'Chq Amt', 'money', 'voucher', DASH_ROW),
+    col('oldGlAmt', 'OldGold', 'money', 'voucher', DASH_ROW),
+    col('oldSlAmt', 'Old Silver', 'money', 'voucher', DASH_ROW),
     col('advAmt', 'Total Adv.', 'money', 'voucher'),
   ],
   // OrdAdvRpt.xml has no summary fields.
@@ -146,7 +149,16 @@ const orderAdvanceLayout: RpAllLayout = {
 const orderAdjustLayout: RpAllLayout = {
   template: 'OrdAdvAdj',
   titlePrefix: 'Order Adjust Report',
-  groups: [{ key: 'ordGroup', labelKeys: ['vchNo', 'vchDate', 'acName'], subtotal: 'header' }],
+  // U269: the header band prints VCH_NO, VCH_DATE and AC_NAME under the Order No / Order Date / Name captions
+  // (Q-order-order-adjust-viewer-desk.png: `00003  16/12/2023  Q1 RAMESH  5000.00  0.00  5000.00`).
+  groups: [
+    {
+      key: 'ordGroup',
+      labelKeys: ['vchNo', 'vchDate', 'acName'],
+      subtotal: 'header',
+      labelInColumns: true,
+    },
+  ],
   sort: [{ key: 'coYear' }, { key: 'vchDate' }, { key: 'vchNo' }],
   keys: { voucher: ORDER_KEY, line: ADJ_KEY },
   rowLevels: [],

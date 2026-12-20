@@ -257,6 +257,21 @@ const itemColumns: RpAllColumn[] = [
   col('itmTotAmt', 'Total Amt', 'money', 'line', { total: true }),
 ];
 
+/**
+ * SalesItem's own field formats (U270, the Lite desktop print Q-salesrpt-item-wise-viewer-desk.png): Bill Date prints
+ * dd/MM/yy (`01/12/23`); a zero Other prints `-` in the rows, the item-type and product bands and the `Total:` line; a
+ * zero MRP prints nothing in the rows and `-` in the bands and `Total:`.
+ */
+const salesItemColumns: RpAllColumn[] = itemColumns.map((column) =>
+  column.key === 'vchDate'
+    ? { ...column, shortYear: true }
+    : column.key === 'othAmt'
+      ? { ...column, zeroText: { row: '-', header: '-', grand: '-' } }
+      : column.key === 'mrp'
+        ? { ...column, zeroText: { row: '', header: '-', grand: '-' } }
+        : column,
+);
+
 const itemLayout = (
   template: string,
   titlePrefix: string,
@@ -283,7 +298,7 @@ const itemLayout = (
   keys: { voucher: VOUCHER_KEY, line: ['srNo'] },
   // SalesGroupWise suppresses its detail band (Section8), so it prints only the group bands.
   rowLevels: rows ? ['line'] : [],
-  columns: itemColumns,
+  columns: template === 'SalesItem' ? salesItemColumns : itemColumns,
   grandTotal: true,
   grandTotalCaption: 'Total:',
 });

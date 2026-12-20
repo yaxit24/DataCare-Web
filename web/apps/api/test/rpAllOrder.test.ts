@@ -221,7 +221,13 @@ describe('Order Adjust (BtnOrdAdj → OrdAdvAdj)', () => {
     for (const vch of ['O1', 'O3']) {
       const o = orderOf(vch);
       const g = r.groups.find((x) => x.key === `01${YEAR}${o.book}${vch}`)!;
-      expect(g.label).toBe(`${vch} ${o.date.split('-').reverse().join('/')} ${o.acName}`);
+      // U269: VCH_NO, VCH_DATE and AC_NAME print in the Order No / Order Date / Name columns, not as one label.
+      expect(g.label).toBe('');
+      expect(g.cells).toEqual({
+        vchNo: vch,
+        vchDate: o.date.split('-').reverse().join('/'),
+        acName: o.acName,
+      });
       expect(g.totals).toEqual({
         plusAmt: net(vch, '+'),
         minusAmt: net(vch, '-'),
@@ -445,6 +451,43 @@ describe('Export rows are built from the same result as the grid', () => {
     expect(table.lines[table.lines.length - 1]).toMatchObject({
       _band: 'Total :',
       pcs: String(r.totals.pcs),
+    });
+  });
+});
+
+describe('Order Adjust and Order Advance print lines (U269, U270)', () => {
+  it('Order Adjust: each order line carries Order No, Order Date and Name in their own cells, the Band cell blank', () => {
+    const table = exportTable(run('adjust', adjustRecords(false)));
+    const o1 = orderOf('O1');
+    const line = table.lines.find((l) => l.vchNo === 'O1')!;
+    expect(line).toMatchObject({
+      _band: '',
+      _kind: 'group',
+      vchNo: 'O1',
+      vchDate: o1.date.split('-').reverse().join('/'),
+      acName: o1.acName,
+    });
+    expect(line.plusAmt).toMatch(/^\d+\.\d{2}$/);
+  });
+  it('Order Advance: a zero Card / Chq / OldGold / Old Silver prints "-" (Q-order-order-advance-viewer-desk.png)', () => {
+    const records = ORDERS.map((o) => ({
+      ...header(o),
+      totAmt: 38700,
+      cashAmt: 5000,
+      cardAmt: 0,
+      chqAmt: 0,
+      oldGlAmt: 0,
+      oldSlAmt: 0,
+    }));
+    const table = exportTable(run('advance', records));
+    const row = table.lines.find((l) => l._kind === 'voucher')!;
+    expect(row).toMatchObject({
+      totAmt: '38700.00',
+      cashAmt: '5000.00',
+      cardAmt: '-',
+      chqAmt: '-',
+      oldGlAmt: '-',
+      oldSlAmt: '-',
     });
   });
 });

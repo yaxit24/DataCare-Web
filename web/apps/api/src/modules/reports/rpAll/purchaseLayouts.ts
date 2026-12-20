@@ -145,10 +145,18 @@ const registerLayout: RpAllLayout = {
     col('vchDate', 'BIL_DATE', 'date', 'voucher'),
     col('partyName', 'AC NAME', 'text', 'voucher'),
     col('totAmt', 'TOT_AMT', 'money', 'voucher', { total: true }),
-    col('cashAmt', 'CASH', 'money', 'voucher', { total: true }),
-    col('cardAmt', 'CARD', 'money', 'voucher', { total: true }),
+    // U270, the Lite desktop print (Q-purch2-purc-reg-viewer-desk.png): a zero CASH / CARD / Kasar prints `-` in the
+    // rows; in DATE TOTAL a zero CASH prints 0.00, a zero CARD nothing and a zero Kasar `-`.
+    col('cashAmt', 'CASH', 'money', 'voucher', { total: true, zeroText: { row: '-' } }),
+    col('cardAmt', 'CARD', 'money', 'voucher', {
+      total: true,
+      zeroText: { row: '-', footer: '' },
+    }),
     col('creditAmt', 'CREDIT', 'money', 'voucher', { total: true }),
-    col('kasarAmt', 'Kasar', 'money', 'voucher', { total: true }),
+    col('kasarAmt', 'Kasar', 'money', 'voucher', {
+      total: true,
+      zeroText: { row: '-', footer: '-' },
+    }),
   ],
   grandTotal: true,
   grandTotalCaption: 'GRAND TOTAL :',
