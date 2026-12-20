@@ -1145,3 +1145,115 @@ describe('replay input corrections from the current desktop', () => {
     expect(r.body.lines[0].stones).toMatchObject([{ IT_CODE: 'D', IT_GWT: 0.5, IT_AMT: 100 }]);
   });
 });
+
+/**
+ * B26 part 1: a sale's linked URD purchases (book 043, PR_DATA.SL_BILL_* = the sale) travel inside the sale as
+ * `linkedOldPurchase`, as the Sales page sends them. Invented rows; no real database content.
+ */
+describe('replay oracle: linked URD purchases (B26)', () => {
+  const saleHeader = {
+    CO_BOOK: '029',
+    CO_YEAR: '2024',
+    LC_CODE: '01',
+    VCH_NO: '00012',
+    VCH_DATE: '2024-06-03T00:00:00.000Z',
+    AC_CODE: '00031',
+    AC_NAME: 'SYN PARTY',
+    TAX_PRC: 3,
+  };
+  const saleLine = { SR_NO: 1, IT_CODE: 'G1', IT_TYPE: 'G', ITM_NWT: 5, ITM_RATE: 60 };
+  const sale = voucher(
+    'SALES',
+    '029',
+    { SL_DATA: [saleHeader], SL_DETL: [saleLine] },
+    {
+      vchNo: '00012',
+    },
+  );
+  const purchase = (vchNo: string, over: Record<string, unknown> = {}, type = 'G') =>
+    voucher(
+      'PURCHASE',
+      '043',
+      {
+        PR_DATA: [
+          {
+            CO_BOOK: '043',
+            CO_YEAR: '2024',
+            LC_CODE: '01',
+            VCH_NO: vchNo,
+            VCH_DATE: '2024-06-03T00:00:00.000Z',
+            AC_CODE: '00031',
+            SL_BILL_NO: '00012',
+            SL_BILL_LC: '01',
+            SL_BILL_YRCD: '2024',
+            SL_BILL_DBCD: '029',
+            CASH_AMT: 999,
+            TCS_PRC: 1,
+            EMP_CODE: 'E1',
+            ...over,
+          },
+        ],
+        PR_DETL: [
+          { SR_NO: 1, IT_CODE: 'OG', IT_TYPE: type, ITM_NWT: 2, ITM_TOUCH: 91.6, ITM_RATE: 55 },
+        ],
+      },
+      { vchNo, bookSname: 'GLURD' },
+    );
+
+  it('finds the purchases of a sale by its key, in the order taken', () => {
+    const other = purchase('00003', { SL_BILL_NO: '00099' });
+    const unlinked = purchase('00004', { SL_BILL_NO: '' });
+    const index = lib.linkedPurchaseIndex([purchase('00009'), other, unlinked, purchase('00002')]);
+    expect(lib.linkedPurchasesOf(index, sale).map((p: any) => p.vchNo)).toEqual(['00002', '00009']);
+    // another year or location is another sale
+    const elsewhere = voucher('SALES', '029', {
+      SL_DATA: [{ ...saleHeader, LC_CODE: '02' }],
+      SL_DETL: [saleLine],
+    });
+    expect(lib.linkedPurchasesOf(index, elsewhere)).toEqual([]);
+  });
+
+  it('sends one purchase as an object without the keys the server sets', () => {
+    const body = lib.linkedOldPurchaseBody([purchase('00002')]);
+    expect(Object.keys(body)).toEqual(['gold']);
+    expect(Array.isArray(body.gold)).toBe(false);
+    expect(body.gold.lines).toMatchObject([{ itCode: 'OG', metal: 'G', netWt: 2, touch: 91.6 }]);
+    for (const k of ['coBook', 'acCode', 'vchDate', 'urd', 'saleBillNo', 'cashAmt', 'tcsPct'])
+      expect(body.gold).not.toHaveProperty(k);
+    expect(body.gold.empCode).toBe('E1');
+  });
+
+  it('sends several purchases of a metal as a list and splits gold from silver', () => {
+    const body = lib.linkedOldPurchaseBody([
+      purchase('00002'),
+      purchase('00005', {}, 'S'),
+      purchase('00009'),
+    ]);
+    expect(body.gold).toHaveLength(2);
+    expect(body.silver.lines[0].metal).toBe('S');
+    expect(lib.linkedOldPurchaseBody([])).toBeUndefined();
+  });
+
+  it('puts linkedOldPurchase on the sale request only when the sale has linked purchases', () => {
+    const none = lib.saleRequest(sale, { linkedPurchases: () => [] });
+    expect(none.body).not.toHaveProperty('linkedOldPurchase');
+    expect(lib.saleRequest(sale).body).not.toHaveProperty('linkedOldPurchase');
+    const withLinked = lib.saleRequest(sale, { linkedPurchases: () => [purchase('00002')] });
+    expect(withLinked.method).toBe('POST');
+    expect(withLinked.path).toBe('/sales');
+    expect(withLinked.body.linkedOldPurchase.gold.lines).toHaveLength(1);
+  });
+
+  it('pairs each desktop purchase with the stored one of its metal, in order', () => {
+    const pairs = lib.pairLinkedPurchases(
+      [purchase('00002'), purchase('00005', {}, 'S'), purchase('00009')],
+      [
+        { metal: 'G', coBook: '043', vchNo: '00011' },
+        { metal: 'G', coBook: '043', vchNo: '00010' },
+        { metal: 'S', coBook: '044', vchNo: '00001' },
+      ],
+    );
+    expect(pairs.map((x: any) => x.web?.vchNo)).toEqual(['00010', '00001', '00011']);
+    expect(lib.pairLinkedPurchases([purchase('00002')], [])[0].web).toBeUndefined();
+  });
+});

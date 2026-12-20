@@ -35,6 +35,10 @@ import {
   REPLAYABLE,
   ReplayBuildError,
   buildRequest,
+  linkedPurchaseIndex,
+  linkedPurchasesOf,
+  pairLinkedPurchases,
+  voucherId,
   familyOf,
   familyTallies,
   groupDifferences,
@@ -185,6 +189,26 @@ async function main() {
         golden.set(k, g);
       }
     }
+    // B26: a URD purchase linked to a replayed sale travels inside that sale (`linkedOldPurchase`), as the Sales page
+    // sends it, so it is not also replayed on its own. Its book must be under replay (--book SALES,PURCHASE or none).
+    const withTables = (v) => ({ ...v, tables: golden.get(`${v.book}|${v.vchNo}`) ?? {} });
+    const linkIndex = linkedPurchaseIndex(
+      vouchers.filter((v) => v.family === 'PURCHASE').map(withTables),
+    );
+    const linkedOf = (sale) =>
+      sale.family === 'SALES' ? linkedPurchasesOf(linkIndex, withTables(sale)) : [];
+    const claimed = new Set(
+      vouchers.flatMap((v) => linkedOf(v).map((p) => voucherId(p.book, p.vchNo))),
+    );
+    if (claimed.size) {
+      for (let i = vouchers.length - 1; i >= 0; i--)
+        if (
+          vouchers[i].family === 'PURCHASE' &&
+          claimed.has(voucherId(vouchers[i].book, vouchers[i].vchNo))
+        )
+          vouchers.splice(i, 1);
+      console.log(`${claimed.size} linked URD purchase(s) replay inside their sale`);
+    }
     // G59: a sale that takes an order's advance needs the order first; date order alone placed two sales ahead of
     // their order. Re-merge now that the vouchers' rows are known.
     order = replayOrder(vouchers, (v) =>
@@ -197,6 +221,7 @@ async function main() {
       tags.set(`${String(r.TAG_NO).trim()}|${Number(r.VCH_SRNO ?? 0)}`, r);
     const purchaseSettings = await desktop.allRows('CO_SET', ['CO_CODE', 'PR_AMT_TYPE']);
     const ctx = {
+      linkedPurchases: (sale) => linkedOf(sale),
       purchaseAmountType:
         String(
           purchaseSettings.find((r) => String(r.CO_CODE).trim() === scope.coCode)?.PR_AMT_TYPE ??
@@ -399,6 +424,36 @@ async function main() {
             numbering: webVch === v.vchNo ? 'same' : 'different',
             numberingCollision,
           });
+          // B26: the purchases the sale wrote are replayed vouchers of their own book, compared by their web number.
+          for (const { desktop: p, web: w } of pairLinkedPurchases(
+            linkedOf(v),
+            r.json?.linkedOldPurchases,
+          )) {
+            const pBase = {
+              caseId: `PURCHASE:${p.book}/${p.vchNo}`,
+              family: 'PURCHASE',
+              book: p.book,
+              desktopVchNo: p.vchNo,
+              vchDate: String(p.vchDate).slice(0, 10),
+            };
+            if (!w) {
+              results.push({
+                ...pBase,
+                status: 'REFUSED',
+                route: `${request.method} ${request.path}`,
+                reason: `harness: the sale ${v.book}/${v.vchNo} stored no linked purchase for it`,
+              });
+              continue;
+            }
+            const pWeb = String(w.vchNo ?? '').padStart(5, '0');
+            results.push({
+              ...pBase,
+              status: 'REPLAYED',
+              route: `${request.method} ${request.path} (linkedOldPurchase)`,
+              webVchNo: pWeb,
+              numbering: pWeb === p.vchNo ? 'same' : 'different',
+            });
+          }
         } else {
           results.push({
             ...base,
