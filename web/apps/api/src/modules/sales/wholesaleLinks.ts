@@ -1,4 +1,4 @@
-import { toIsoDate } from '@datacare/core';
+import { round, toIsoDate } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
 import { formatVoucherNo, type VoucherScope } from '../vouchers/numbering.js';
 import type { ResolvedTagIdentity } from '../stock/stock.js';
@@ -517,8 +517,9 @@ export interface WholesaleApprovalImport {
  * tIsuNo_KeyDown (TR_WH_SALE.cs:16576-16900) and AprTag (:9940-10097): the approval's open lines (ISU_REC = 'N') and
  * its party. Each line brings the tag ('' for 'N'), item, counter, design, size, HUID, weights, touch, wastage, stored
  * fine, rate, labour, other amount, MRP, rate type, karigar figures, item type and product, its instance (VCH_SRNO)
- * and its source (cols 42/80/81/82 = VCH_NO, CO_YEAR, CO_BOOK, OLD_SRNO). `found: false` is the desktop's empty
- * branch, which reopens the help (:16584-16591).
+ * and its source (cols 42/80/81/82 = VCH_NO, CO_YEAR, CO_BOOK, OLD_SRNO), its ghat weight (ITM_GHT_WT, cols 19/73,
+ * :16785-16789), its col 62 (`oldSrNo`, the approval line's OLD_SRNO, :16702) and its APR_IDTL rows (`details`, :16904,
+ * :16943-17055). `found: false` is the desktop's empty branch, which reopens the help (:16584-16591).
  */
 export async function wholesaleApprovalImport(
   prisma: any,
@@ -562,6 +563,21 @@ export async function wholesaleApprovalImport(
       acCode,
       scope.lcCode,
     );
+    // :16904: each line's APR_IDTL rows (SR_NO = the line's OLD_SRNO, by SR_NO, ISR_NO) go into DtIdtl.
+    const stones: Row[] = await tx.$queryRawUnsafe(
+      `SELECT a.*,(SELECT i."IT_NAME" FROM "ITEM_MAST" i WHERE i.tenant_id=a.tenant_id
+                     AND i."CO_CODE"=a."CO_CODE" AND i."IT_CODE"=a."IT_CODE" LIMIT 1) it_name
+         FROM "APR_IDTL" a
+        WHERE a.tenant_id=$1 AND a."CO_CODE"=$2 AND a."LC_CODE"=$3 AND a."CO_YEAR"=$4 AND a."CO_BOOK"=$5
+          AND a."VCH_NO"=$6
+        ORDER BY a."SR_NO",a."ISR_NO",a.row_id`,
+      scope.tenantId,
+      scope.coCode,
+      scope.lcCode,
+      year,
+      book,
+      voucherNo,
+    );
     const lines = rows.map((row) => ({
       TAG_NO: tagged(row.TAG_NO) ? text(row.TAG_NO) : '',
       VCH_SRNO: num(row.VCH_SRNO),
@@ -576,6 +592,8 @@ export async function wholesaleApprovalImport(
       ITM_OTH_WT: num(row.ITM_OTH_WT),
       ITM_NWT: num(row.ITM_NWT),
       ITM_GHT_WT: num(row.ITM_GHT_WT),
+      // Col 47 KrNwt (:16864), saved as KR_NET_WT (:13128).
+      KR_NET_WT: num(row.KR_NET_WT),
       ITM_TOUCH: num(row.ITM_TOUCH),
       ITM_WEST_PRC: num(row.ITM_WEST_PRC),
       ITM_FINE: num(row.ITM_FINE),
@@ -593,9 +611,51 @@ export async function wholesaleApprovalImport(
       isuYear: text(row.CO_YEAR),
       isuBook: text(row.CO_BOOK),
       isuSrNo: num(row.OLD_SRNO),
+      // Col 62 is the approval line's OLD_SRNO (:16702), so the bill's SL_IDTL rows hang off it (:13199-13205).
+      oldSrNo: num(row.OLD_SRNO),
+      details: stones.filter((stone) => num(stone.SR_NO) === num(row.OLD_SRNO)).map(approvalDetail),
     }));
     return { found: true, acCode, acName: text(party?.AC_NAME), ...base, lines };
   });
+}
+
+/**
+ * One APR_IDTL row as the Approval import puts it into DtIdtl (TR_WH_SALE.cs:16943-17055), in the shape of a stored
+ * detail row (wholesaleDetailRows.ts `readStoredDetails`). The import copies the item, the stone fields, pieces,
+ * weight "0.000", KR_WT "0.000" (cols 12 and 26), Con% "0.00", rate type, rate and the amounts "0.00", KrCon% "0.000",
+ * ConWt "0.000" and the item type; it leaves PcsWt (col 11) and KrLs% (col 13) blank, so the bill stores 0 for them.
+ */
+function approvalDetail(stone: Row) {
+  const f = (value: unknown, places: number) => round(num(value), places);
+  return {
+    isrNo: num(stone.ISR_NO),
+    itCode: text(stone.IT_CODE),
+    itemName: text(stone.it_name),
+    dmCode: text(stone.DM_CODE),
+    dmName: text(stone.DM_NAME),
+    dmColor: text(stone.DM_COLOR),
+    dmSize: text(stone.DM_SIZE),
+    dmOrigin: text(stone.DM_ORIGIN),
+    dmRemark: text(stone.DM_REMARK),
+    dmSfNo: text(stone.DM_SFNO),
+    pcs: num(stone.IT_PCS),
+    pcsWt: 0,
+    krLessPrc: 0,
+    grossWt: f(stone.IT_GWT, 3),
+    tagWt: f(stone.KR_WT, 3),
+    conPct: f(stone.IT_CON_PRC, 2),
+    conWt: f(stone.IT_CON_WT, 3),
+    krConPct: f(stone.KR_CON_PRC, 3),
+    rateType: text(stone.IT_RATE_TYPE),
+    rate: f(stone.IT_RATE, 2),
+    itAmt: f(stone.IT_AMT, 2),
+    discPct: f(stone.IT_DISC_PRC, 2),
+    discAmt: f(stone.IT_DISC_AMT, 2),
+    lbrRate: f(stone.IT_LBR_RATE, 2),
+    lbrAmt: f(stone.IT_LBR_AMT, 2),
+    netAmt: f(stone.IT_NET_AMT, 2),
+    itType: text(stone.IT_TYPE),
+  };
 }
 
 /** One quotation of the "Q" help (TR_WH_SALE.cs:17440 columns). */
