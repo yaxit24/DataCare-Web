@@ -369,6 +369,7 @@ export const purchaseReturn = {
     'web/apps/web/app/(app)/txn/purchase-return/page.tsx',
     'web/apps/web/lib/purchaseReturnForm.ts',
     'web/apps/api/src/modules/purchase/purchaseReturn.ts',
+    'web/apps/api/src/modules/purchase/purchaseReturnPosting.ts',
     'web/apps/api/src/modules/purchase/purchaseReturnLifecycle.ts',
     'web/packages/core/src/purchaseReturnAmount.ts',
     'web/apps/web/test/features/modules/purchaseReturn.mjs',
@@ -497,6 +498,60 @@ export const purchaseReturn = {
           expected: { stock: '-5', supplierDebit: EXPECT_W.total, mainUser: USERS.admin.user },
           database: { header: h, ledger: g, stock: s },
           downstream: { balanced: true },
+        };
+      },
+    ),
+
+    C(
+      'b42.desktop-ledger-legs',
+      'T07',
+      'mutation',
+      "B42, Purc_Rtn_Ledr (Ac_Ledr.cs:481-564): the saved return's ledger is party 01 Dr TOT_AMT, the item side by the book's ITM_TYPE ('A': STR(SR_NO)+10 per line; else slot 1 as 11, or 12/13 with PURC_WITH_LBR N) and tax 14 Cr, each leg carrying the header's HD_VCH_NO and MAIN_USER",
+      async (ctx) => {
+        const { page } = await ctx.session();
+        const vchNo = await createReturn(ctx, page);
+        const [h] = await header(ctx, vchNo);
+        const [cfg] = await ctx.rows(
+          `SELECT upper(btrim(coalesce(b."ITM_TYPE",''))) itm,
+                  (SELECT upper(btrim(coalesce(s."PURC_WITH_LBR",''))) FROM "CO_SET" s
+                    WHERE s.tenant_id=b.tenant_id AND s."CO_CODE"=b."CO_CODE" LIMIT 1) lbr,
+                  (SELECT d."AC_CODE" FROM "BOOK_DETL" d WHERE d.tenant_id=b.tenant_id AND d."CO_CODE"=b."CO_CODE"
+                     AND d."LC_CODE"=b."LC_CODE" AND d."CO_BOOK"=b."CO_BOOK" AND d."SR_NO"=1 LIMIT 1) slot1
+             FROM "BOOK_DATA" b WHERE b.tenant_id=$1 AND b."CO_CODE"='01' AND b."LC_CODE"='01' AND b."CO_BOOK"='${BOOK}'`,
+        );
+        const legs = await ctx.rows(
+          `SELECT substr("LEDR_KEY", length("CO_CODE"||"LC_CODE"||"CO_YEAR"||"CO_BOOK"||"VCH_NO")+1) k,
+                  "AC_CODE" ac,"DR_AMT"::float dr,"CR_AMT"::float cr,"HD_VCH_NO" hd,"MAIN_USER" mu
+             FROM "AC_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        const byKey = Object.fromEntries(legs.map((l) => [l.k.trim(), l]));
+        const item =
+          cfg.itm === 'A'
+            ? [['110', 'group', EXPECT_W.net]]
+            : cfg.lbr === 'N'
+              ? [
+                  ['12', cfg.slot1, EXPECT_W.metal],
+                  ['13', 'slot4', EXPECT_W.labour],
+                ]
+              : [['11', cfg.slot1, EXPECT_W.net]];
+        assert.deepEqual(
+          [byKey['01']?.ac, byKey['01']?.dr, byKey['14']?.cr],
+          [PARTIES.local.code, EXPECT_W.total, EXPECT_W.tax],
+        );
+        for (const [k, ac, cr] of item) {
+          // '         110' is STR(1) + '10': the key trims to '110'.
+          assert.equal(byKey[k]?.cr, cr, `leg ${k}: ${JSON.stringify(legs)}`);
+          if (ac !== 'group' && ac !== 'slot4') assert.equal(byKey[k]?.ac, ac);
+        }
+        for (const l of legs)
+          assert.deepEqual([l.hd, l.mu.trim()], [h.HD_VCH_NO, USERS.admin.user]);
+        assert.notEqual(h.HD_VCH_NO, '00000');
+        return {
+          observation: `voucher ${vchNo} on ITM_TYPE '${cfg.itm}': legs ${legs.map((l) => l.k.trim()).join(', ')}, HD_VCH_NO ${h.HD_VCH_NO}`,
+          expected: { party: EXPECT_W.total, tax: EXPECT_W.tax, item },
+          database: { legs, book: cfg },
+          downstream: { supplierDebit: byKey['01']?.dr },
         };
       },
     ),

@@ -24,7 +24,6 @@ import {
   deriveSaleReturnPostingsTx,
   SALE_RETURN_REFRESH_BOOKS,
 } from '../sales/saleReturnRefresh.js';
-import { createHash } from 'node:crypto';
 import {
   assertPeriodOpen,
   insertMaterializedRowTx,
@@ -47,12 +46,26 @@ import {
   LEGACY_PAYMENT_TABLES,
 } from '../finance/cashBank.js';
 import { deriveCashBankPostingsTx } from '../finance/cashBankRefresh.js';
+import { checkPartyOpeningsTx } from '../finance/partyOpeningRefresh.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import {
   clearedSaleLegsTx,
   restoreSaleClearingTx,
   type ClearedLeg,
 } from '../sales/saleBankClearing.js';
+import {
+  columnTypesTx,
+  compareTable,
+  differs,
+  IGNORED,
+  normalisedTx,
+  q,
+  sha,
+  type AccountCheck,
+  type TableCheck,
+  type VoucherCheck,
+  type VoucherStatus,
+} from './accountRefreshCompare.js';
 import {
   diff,
   registerRepair,
@@ -83,23 +96,7 @@ export const ACCOUNT_REFRESH_TABLES = [
   { table: 'TAX_DATA', key: 'SR_NO' },
 ] as const;
 
-/**
- * Columns never compared. Row identity and timestamps cannot agree by construction; CLR_DATE is the bank clearing
- * mark the refresh carries over (MS_UPDATE.cs:2379-2396); the rest are audit columns a later utility owns. On replace
- * every one of them that a replaced row carried is copied onto the new row with the same key.
- */
-const IGNORED = new Set([
-  'row_id',
-  'tenant_id',
-  'created_at',
-  'updated_at',
-  'CLR_DATE',
-  'ADD_USER',
-  'USER_UPDATE',
-  'USER_DELETE',
-  'OLD_VCH_NO',
-  'NEW_VCH_NO',
-]);
+export type { AccountCheck, TableCheck, VoucherCheck, VoucherStatus };
 
 /** Books the refresh never touches (opening and system books). */
 const UNTOUCHED_BOOKS = ['888', '000'];
@@ -140,6 +137,13 @@ export interface AccountRefreshFamily {
    * amounts (saleBankClearing.ts), and a cleared leg with no such successor makes the voucher unverified.
    */
   clearingByLeg?: boolean;
+  /**
+   * A family whose postings are not one voucher each (Party Opening: one unit per party and data type in book '000',
+   * G45) checks itself; it has no apply path, so it stays preview only whatever the verified set says.
+   */
+  checkAll?: (tx: any, scope: Omit<RefreshVoucherScope, 'coBook'>) => Promise<AccountCheck>;
+  /** The operation's description when the voucher wording does not fit. */
+  description?: string;
 }
 
 /**
@@ -165,43 +169,6 @@ export const ACCOUNT_REFRESH_VERIFIED: ReadonlySet<string> = new Set([
   'sales',
 ]);
 
-export type VoucherStatus = 'match' | 'differs' | 'missing' | 'orphan' | 'locked' | 'unverified';
-
-export interface TableCheck {
-  table: string;
-  onlyStored: string[];
-  onlyExpected: string[];
-  changed: Array<{ key: string; col: string; stored: unknown; expected: unknown }>;
-}
-
-export interface VoucherCheck {
-  coBook: string;
-  vchNo: string;
-  vchDate: string | null;
-  status: VoucherStatus;
-  reason?: string;
-  tables: TableCheck[];
-  /** Orphan postings: rows per table. */
-  orphanRows?: Record<string, number>;
-  /** What a repair would lose, e.g. a bank clearing mark on a leg the voucher no longer posts. */
-  warnings?: string[];
-  storedHash: string;
-  expectedHash: string;
-  version: string;
-}
-
-export interface AccountCheck {
-  family: string;
-  summary: Record<VoucherStatus, number> & { total: number };
-  vouchers: VoucherCheck[];
-  diffs: RepairTableDiff[];
-  fingerprint: string;
-}
-
-const sha = (value: unknown): string =>
-  createHash('sha256').update(JSON.stringify(value)).digest('hex');
-const q = (id: string): string => '"' + id.replace(/[^A-Za-z0-9_]/g, '') + '"';
-
 function completeScope(scope: RepairScope): Omit<RefreshVoucherScope, 'coBook'> {
   if (!scope.coCode || !scope.lcCode || !scope.coYear)
     throw new RepairError(
@@ -214,53 +181,6 @@ function completeScope(scope: RepairScope): Omit<RefreshVoucherScope, 'coBook'> 
     lcCode: scope.lcCode,
     coYear: scope.coYear,
   };
-}
-
-/** `format_type` per column, so expected values are cast exactly as an INSERT would store them. */
-const columnTypes = new Map<string, Map<string, string>>();
-async function columnTypesTx(tx: any, table: string): Promise<Map<string, string>> {
-  const cached = columnTypes.get(table);
-  if (cached) return cached;
-  const rows: Array<{ name: string; type: string }> = await tx.$queryRawUnsafe(
-    `SELECT a.attname AS name, format_type(a.atttypid, a.atttypmod) AS type
-       FROM pg_attribute a WHERE a.attrelid=$1::regclass AND a.attnum>0 AND NOT a.attisdropped`,
-    q(table),
-  );
-  const types = new Map(rows.map((row) => [row.name, row.type]));
-  columnTypes.set(table, types);
-  return types;
-}
-
-/**
- * Expected rows in the form the database would store them: every value goes through the same parameter path as the
- * writer's INSERT and is cast to its column type, then read back as jsonb. Writes nothing.
- */
-async function normalisedTx(
-  tx: any,
-  table: string,
-  rows: Record<string, unknown>[],
-): Promise<Record<string, unknown>[]> {
-  if (!rows.length) return [];
-  const types = await columnTypesTx(tx, table);
-  const params: unknown[] = [];
-  const selects = rows.map((row) => {
-    const cols = Object.keys(row).filter((col) => types.has(col));
-    // jsonb_build_object takes at most 100 arguments, so a wide row is built in chunks.
-    const chunks: string[] = [];
-    for (let i = 0; i < cols.length; i += 40) {
-      const parts = cols.slice(i, i + 40).map((col) => {
-        params.push(row[col] ?? null);
-        return `'${col}', $${params.length}::${types.get(col)}`;
-      });
-      chunks.push(`jsonb_build_object(${parts.join(',')})`);
-    }
-    return `SELECT ${chunks.length ? chunks.join(' || ') : `'{}'::jsonb`} AS r`;
-  });
-  const out: Array<{ r: Record<string, unknown> }> = await tx.$queryRawUnsafe(
-    selects.join(' UNION ALL '),
-    ...params,
-  );
-  return out.map((row) => row.r);
 }
 
 const where = `tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4 AND "CO_BOOK"=$5 AND "VCH_NO"=$6`;
@@ -322,60 +242,6 @@ async function storedRowsTx(
   );
   return rows.map((row) => row.r);
 }
-
-/** Rows keyed by their table key; a repeated key gets `#2`, `#3`, ... so no row hides behind another. */
-function keyed(
-  rows: Record<string, unknown>[],
-  keyCol: string,
-): Map<string, Record<string, unknown>> {
-  const out = new Map<string, Record<string, unknown>>();
-  for (const row of rows) {
-    const base = String(row[keyCol] ?? '');
-    let key = base;
-    for (let n = 2; out.has(key); n++) key = `${base}#${n}`;
-    out.set(key, row);
-  }
-  return out;
-}
-
-/**
- * Desktop text keeps the spaces typed around it (a narration or party name padded by the old CHAR columns) while the
- * web trims what it writes; a value that differs only in leading or trailing spaces is not a posting fault, so it is
- * no reason to rewrite the voucher (real desktop Cash/Bank replay, 28 Nov 2026).
- */
-function sameValue(have: unknown, want: unknown): boolean {
-  if (typeof have === 'string' && typeof want === 'string') return have.trim() === want.trim();
-  return JSON.stringify(have) === JSON.stringify(want);
-}
-
-function compareTable(
-  table: string,
-  keyCol: string,
-  stored: Record<string, unknown>[],
-  expected: Record<string, unknown>[],
-): TableCheck {
-  const s = keyed(stored, keyCol);
-  const e = keyed(expected, keyCol);
-  const check: TableCheck = { table, onlyStored: [], onlyExpected: [], changed: [] };
-  for (const key of s.keys()) if (!e.has(key)) check.onlyStored.push(key);
-  for (const [key, want] of e) {
-    const have = s.get(key);
-    if (!have) {
-      check.onlyExpected.push(key);
-      continue;
-    }
-    // Only the columns the writer sets are compared; the rest are the database's own defaults.
-    for (const col of Object.keys(want)) {
-      if (IGNORED.has(col)) continue;
-      if (!sameValue(have[col] ?? null, want[col] ?? null))
-        check.changed.push({ key, col, stored: have[col] ?? null, expected: want[col] ?? null });
-    }
-  }
-  return check;
-}
-
-const differs = (t: TableCheck) =>
-  t.onlyStored.length + t.onlyExpected.length + t.changed.length > 0;
 
 async function lockedTx(tx: any, scope: RefreshVoucherScope, vchDate: string): Promise<boolean> {
   try {
@@ -512,6 +378,7 @@ async function checkFamilyTx(
   repairScope: RepairScope,
 ): Promise<{ check: AccountCheck; expected: Map<string, Map<string, Record<string, unknown>[]>> }> {
   const scope = completeScope(repairScope);
+  if (family.checkAll) return { check: await family.checkAll(tx, scope), expected: new Map() };
   const books = familyBooks(family);
   const vouchers: Array<{ coBook: string; vchNo: string; vchDate: string | null }> =
     await tx.$queryRawUnsafe(
@@ -709,6 +576,8 @@ async function carriedTx(
 }
 
 async function applyFamilyTx(tx: any, family: AccountRefreshFamily, repairScope: RepairScope) {
+  if (family.checkAll)
+    throw new RepairError('preview-only', `${family.title} has no apply path; preview only.`);
   const scope = completeScope(repairScope);
   // One Account repair per company at a time, whichever family (the framework lock is per operation).
   await tx.$executeRawUnsafe(
@@ -801,15 +670,17 @@ export function registerAccountRefreshFamily(family: AccountRefreshFamily): void
   registerRepair({
     id: `data-refresh-account-${family.id}`,
     title: `Account: ${family.title}`,
-    description: `Checks every ${family.title} voucher's AC_DATA, ROJ_MEL_DATA and TAX_DATA against what the voucher's own rows post (${family.desktopSource}), and repairs only the vouchers that differ.`,
+    description:
+      family.description ??
+      `Checks every ${family.title} voucher's AC_DATA, ROJ_MEL_DATA and TAX_DATA against what the voucher's own rows post (${family.desktopSource}), and repairs only the vouchers that differ.`,
     // The registry's evidence format is one MS_UPDATE range; the family's builders are named in the description.
     desktopSource: 'MS_UPDATE.cs:2334-2669',
     risk: 'danger',
     get applyAvailable() {
-      return verified();
+      return verified() && !family.checkAll;
     },
     get blockedReason() {
-      return verified() ? undefined : blockedReason;
+      return verified() && !family.checkAll ? undefined : blockedReason;
     },
     completionText: 'Account Refersh Process Complete.',
     tables: ACCOUNT_REFRESH_TABLES.map((t) => t.table),
@@ -828,7 +699,7 @@ export function registerAccountRefreshFamily(family: AccountRefreshFamily): void
       };
     },
     async apply(tx, scope) {
-      if (!verified()) throw new RepairError('preview-only', blockedReason);
+      if (!verified() || family.checkAll) throw new RepairError('preview-only', blockedReason);
       return applyFamilyTx(tx, family, scope);
     },
   });
@@ -945,6 +816,23 @@ registerAccountRefreshFamily({
   derive: derivePurchaseReturnPostingsTx,
   clearingByLeg: true,
   // Framework locks PR_DATA FOR UPDATE, the row the return's edit and delete lock before rewriting it.
+  lock: async () => {},
+});
+
+// G45: Party Opening, one unit per party and data type (book '000' voucher '00000' for every party). Preview only.
+registerAccountRefreshFamily({
+  id: 'party-opening',
+  title: 'Party Opening',
+  mainBook: [],
+  headerTable: 'OP_DATA',
+  versionTables: ['OP_DATA', 'AC_DATA'],
+  desktopSource: 'MS_UPDATE.cs:2452, Ac_Ledr.cs:9-26 AcOp_Ledr',
+  description:
+    "Checks every party's opening legs (AC_DATA book 000) against what its OP_DATA row posts through AcOp_Ledr (MS_UPDATE.cs:2452, Ac_Ledr.cs:9-26). Preview only.",
+  checkAll: checkPartyOpeningsTx,
+  derive: async () => {
+    throw new Error('Party Opening is checked per party (checkAll)');
+  },
   lock: async () => {},
 });
 
