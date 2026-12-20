@@ -656,6 +656,34 @@ export const tagOpening = {
       },
     ),
     C(
+      'refusal.duplicate-entry',
+      'T06',
+      'refusal',
+      'TR_TAG_OPBL.cs:8196 (NextDm; :8305 in the main source): the same manufacturing line (Mfg No and Mfg Srno) on two rows answers "Duplicate Entry" and nothing is saved',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        const [{ n: before }] = await ctx.rows(
+          `SELECT count(*)::int n FROM "BAR_DATA" WHERE tenant_id=$1`,
+        );
+        await openScreen(page);
+        const extra = { 'Mfg No': '00007', 'Mfg Srno': '3' };
+        await fillTag(page, 1, { tag: 'TODE1', gross: '1', net: '1', touch: '91.6', extra });
+        await fillTag(page, 2, { tag: 'TODE2', gross: '2', net: '2', touch: '91.6', extra });
+        const response = await save(page);
+        assert.equal(response.status(), 400);
+        await page.getByText('Duplicate Entry', { exact: true }).waitFor();
+        const [{ n: after }] = await ctx.rows(
+          `SELECT count(*)::int n FROM "BAR_DATA" WHERE tenant_id=$1`,
+        );
+        assert.equal(after, before);
+        return {
+          observation: 'refused with the desktop message',
+          expected: 'Duplicate Entry',
+          database: { before, after },
+        };
+      },
+    ),
+    C(
       'refusal.duplicate-tag',
       'T06',
       'refusal',
@@ -1010,7 +1038,8 @@ export const tagOpening = {
         await removeVoucher(page, probe.vchNo);
         await openScreen(page);
         await fillTag(page, 1, { gross: '10.5', net: '10', touch: '91.6' });
-        // SRNO_MAST holds the tag-number counter and is updated in place, so its fault is an UPDATE fault.
+        // SRNO_MAST's tag-number counter is updated in place, so its fault is an UPDATE fault; the tags' own SRNO_MAST
+        // rows (B235) are written after the voucher set, so every fault below also takes them back.
         const updatedTables = tables.filter((t) => t === 'SRNO_MAST');
         const result = await rollbackMatrix(ctx, {
           tables: tables.filter((t) => !updatedTables.includes(t)),

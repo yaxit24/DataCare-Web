@@ -3,6 +3,7 @@ import { insertRowTx } from '../posting/posting.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import { businessNow } from '../shared/businessClock.js';
 import type { VoucherScope } from '../vouchers/numbering.js';
+import { writeBarTagSerialsTx } from './srnoMastTags.js';
 
 /**
  * Tag Opening / Only Tag Entry: the pieces of TR_TAG_OPBL around the tag rows that are not the stock write itself
@@ -15,6 +16,27 @@ export const TAG_OPENING_EMPLOYEE_REQUIRED = 'Please Select Employee Code and Tr
 /** TR_TAG_OPBL.cs:7675-7682 (Ctrl+D on a grid row): the tag was already issued by another voucher. */
 export const tagRowSoldMessage = (coBook: string, vchNo: string): string =>
   `You Cant Delete This Tag Because Tag Use in Book = ${coBook} And VchNo = ${vchNo} Transection....`;
+
+/**
+ * TR_TAG_OPBL.cs:8196 (NextDm; :8305 in the main source): picking a manufacturing line (MFG_NO, MFG_SRNO) that another
+ * grid row already holds answers "Duplicate Entry" and clears the row. The web has no per-cell pick, so a save with the
+ * same non-blank MFG_NO and MFG_SRNO on two rows is refused with the same text. ("Duplicate Design No",
+ * :8663/:8672, is the single-client branch SSRegSrNo = HM594NEKU, not the Lite build.)
+ */
+export const TAG_OPENING_DUPLICATE_ENTRY = 'Duplicate Entry';
+export function assertMfgLinksUnique(
+  lines: ReadonlyArray<{ mfgNo?: unknown; mfgSrno?: unknown }>,
+  fail: (message: string) => Error,
+): void {
+  const seen = new Set<string>();
+  for (const line of lines) {
+    const no = text(line.mfgNo);
+    if (!no) continue;
+    const key = `${no}|${Number(line.mfgSrno ?? 0) || 0}`;
+    if (seen.has(key)) throw fail(TAG_OPENING_DUPLICATE_ENTRY);
+    seen.add(key);
+  }
+}
 
 const n = (value: unknown): number => (value == null || value === '' ? 0 : Number(value));
 const text = (value: unknown): string => String(value ?? '').trim();
@@ -48,6 +70,21 @@ export async function setOrderTagGenTx(
     scope.coBook,
     voucherNo,
   );
+}
+
+/**
+ * What the save does once the tag rows are written: each saved tag's SRNO_MAST row, deleted by TAG_SRNO + TAG_NO and
+ * inserted (B235, NextDm TR_TAG_OPBL.cs:10941-10953), then the order lines the tags answer marked generated
+ * (SL_ORD_DETL.TAG_GEN = 'Y', TR_TAG_OPBL.cs:11312).
+ */
+export async function afterTagOpeningSaveTx(
+  tx: any,
+  scope: CompleteScope,
+  voucherNo: string,
+  details: Array<Record<string, unknown>>,
+): Promise<void> {
+  await writeBarTagSerialsTx(tx, scope, details);
+  await setOrderTagGenTx(tx, scope, voucherNo, 'Y');
 }
 
 /**

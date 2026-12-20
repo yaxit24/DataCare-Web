@@ -101,7 +101,11 @@ describe.runIf(RUN)('WP-32 tag opening residual HTTP contracts', () => {
       ...(body === undefined ? {} : { payload: body as any }),
     });
   const url = (book: string, no: string, suffix = '') => `${BASE}/${no}${suffix}?coBook=${book}`;
-  const create = async (book: string, tags = [line('W32A'), line('W32B')], tenant = TENANT) => {
+  const create = async (
+    book: string,
+    tags: Array<Record<string, unknown>> = [line('W32A'), line('W32B')],
+    tenant = TENANT,
+  ) => {
     const response = await request('POST', BASE, payload(book, tags), tenant);
     expect(response.statusCode, response.body).toBe(201);
     return String(response.json().vchNo).padStart(5, '0');
@@ -295,12 +299,14 @@ describe.runIf(RUN)('WP-32 tag opening residual HTTP contracts', () => {
           `SELECT (SELECT count(*) FROM "BAR_DATA" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3)::int headers,
                   (SELECT count(*) FROM "BAR_DETL" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3)::int tags,
                   (SELECT count(*) FROM "BAR_IDTL" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3)::int children,
-                  (SELECT count(*) FROM "SRNO_MAST" WHERE tenant_id=$1)::int counters`,
+                  (SELECT count(*) FROM "SRNO_MAST" WHERE tenant_id=$1 AND coalesce("TAG_NO",'')='')::int counters,
+                  (SELECT count(*) FROM "SRNO_MAST" WHERE tenant_id=$1 AND coalesce("TAG_NO",'')<>'')::int serials`,
           TENANT,
           book,
           no,
         );
-        expect(counts).toEqual({ headers: 1, tags: 1, children: 1, counters: 1 });
+        // B235: one counter row and the tag's own SRNO_MAST row (TR_TAG_OPBL.cs:10941-10953).
+        expect(counts).toEqual({ headers: 1, tags: 1, children: 1, counters: 1, serials: 1 });
         // A reopen hands the lot-derived values back, so an unchanged save keeps them (T08's vector).
         const opened = await reopen(book, no);
         expect([
@@ -391,6 +397,68 @@ describe.runIf(RUN)('WP-32 tag opening residual HTTP contracts', () => {
             tag.TAG_NO,
           ),
         ).toEqual([{ srno: 0 }]);
+      });
+      it('B235: each saved tag gets its SRNO_MAST row beside the counter; edit rewrites, delete removes (TR_TAG_OPBL.cs:10941-10953, :11225)', async () => {
+        const tagSerials = () =>
+          query<any>(
+            `SELECT "TAG_SRNO","VCH_SRNO","TAG_NO","IT_CODE" FROM "SRNO_MAST"
+              WHERE tenant_id=$1 AND "CO_CODE"='01' AND "LC_CODE"='01' AND coalesce("TAG_NO",'')<>''
+              ORDER BY "TAG_NO"`,
+            TENANT,
+          );
+        const counters = () =>
+          query<any>(
+            `SELECT "TAG_SRNO"::int t FROM "SRNO_MAST"
+              WHERE tenant_id=$1 AND "CO_CODE"='01' AND "LC_CODE"='01' AND coalesce("TAG_NO",'')=''`,
+            TENANT,
+          );
+        const [start] = await counters();
+        // W32B comes from a stock transfer ([97] SF_NO), so its TAG_SRNO is the row's serial ([61]), not Mid(VCH_SRNO, 7, 6).
+        const no = await create(book, [line('W32A'), { ...line('W32B'), sfNo: 'SF32' }]);
+        const bars = await query<any>(
+          `SELECT "TAG_NO","VCH_SRNO"::bigint::text v,"TAG_SRNO"::int s,"SF_NO" FROM "BAR_DETL"
+            WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3 ORDER BY "TAG_NO"`,
+          TENANT,
+          book,
+          no,
+        );
+        expect(bars.map((b) => [b.TAG_NO, b.SF_NO])).toEqual([
+          ['W32A', null],
+          ['W32B', 'SF32'],
+        ]);
+        // The counter handed out both tag ids and is still the one blank-TAG_NO row.
+        expect(await counters()).toEqual([{ t: start.t + 2 }]);
+        expect(bars.map((b) => Number(b.v))).toEqual([start.t + 1, start.t + 2]);
+        // :10952 (Mid(VCH_SRNO, 7, 6) of the desktop's 12-digit id = its six-digit serial) and :10945 ([61]).
+        const expected = [
+          {
+            TAG_SRNO: bars[0].v.padStart(6, '0'),
+            VCH_SRNO: bars[0].v,
+            TAG_NO: 'W32A',
+            IT_CODE: 'GOLD',
+          },
+          { TAG_SRNO: String(bars[1].s), VCH_SRNO: bars[1].v, TAG_NO: 'W32B', IT_CODE: 'GOLD' },
+        ];
+        expect(await tagSerials()).toEqual(expected);
+        // Edit: the save deletes each tag's row by TAG_SRNO + TAG_NO and inserts it again, so W32A is not doubled. W32B
+        // left the grid; the save loop never sees it, so its row stays, as on the desktop.
+        const opened = await reopen(book, no);
+        const edited = await request('PUT', url(book, no), {
+          ...payload(book, [{ ...line('W32A'), touch: 93 }]),
+          expectedVersion: opened.version,
+        });
+        expect(edited.statusCode, edited.body).toBe(200);
+        expect(await tagSerials()).toEqual(expected);
+        expect(await counters()).toEqual([{ t: start.t + 2 }]);
+        // Delete: the voucher's tags go by VCH_SRNO + TAG_NO (:11225); the counter stays.
+        const latest = await reopen(book, no);
+        const removed = await request(
+          'DELETE',
+          url(book, no) + `&expectedVersion=${latest.version}`,
+        );
+        expect(removed.statusCode, removed.body).toBe(200);
+        expect(await tagSerials()).toEqual([expected[1]]);
+        expect(await counters()).toEqual([{ t: start.t + 2 }]);
       });
       it('print waits while another job holds the tag print staging lock', async () => {
         const no = await create(book, [line('W32A')]);
@@ -501,10 +569,9 @@ describe.runIf(RUN)('WP-32 tag opening residual HTTP contracts', () => {
             await query(`SELECT * FROM "${table}" WHERE tenant_id=$1`, TENANT),
             table,
           ).toHaveLength(0);
-        // The tag serial counter survives the delete on both systems: the desktop's per-tag
-        // SRNO_MAST delete (TR_TAG_OPBL.cs:11421) targets TAG_NO/VCH_SRNO rows and never the counter,
-        // and the web keeps exactly one counter row per company/location (numbering.ts:177-213,
-        // seeded by seedCompany with TAG_NO null), so only that row remains.
+        // The per-tag SRNO_MAST rows go with the voucher (TR_TAG_OPBL.cs:11421, by TAG_NO + VCH_SRNO,
+        // B235) and the tag serial counter (blank TAG_NO, seeded by seedCompany with TAG_NO null)
+        // survives, so only that row remains.
         expect(
           await query(`SELECT "TAG_NO", "VCH_SRNO" FROM "SRNO_MAST" WHERE tenant_id=$1`, TENANT),
         ).toEqual([{ TAG_NO: null, VCH_SRNO: '0' }]);
@@ -571,10 +638,8 @@ describe.runIf(RUN)('WP-32 tag opening residual HTTP contracts', () => {
           });
       for (const table of ['BAR_IDTL', 'MAIN_STOCK'])
         it(`tag-opening.rollback.delete-and-print DELETE fault on ${table}`, async () => {
-          // The desktop removes per-tag SRNO_MAST rows first (TR_TAG_OPBL.cs:11421), but the web keeps
-          // ONE counter row per company/location (schema uq_srno_mast_tenant_company_location,
-          // numbering.ts:177-213), never per-tag rows — so no SRNO_MAST deletion can fail. The web's
-          // first deletion family is the voucher's own set (BAR_IDTL), then MAIN_STOCK (:11426).
+          // The desktop removes the per-tag SRNO_MAST rows first (TR_TAG_OPBL.cs:11421, B235); a fault in
+          // the voucher's own set (BAR_IDTL), then MAIN_STOCK (:11426), rolls those deletes back too.
           const no = await create(book);
           const opened = await reopen(book, no);
           const before = await snapshot();

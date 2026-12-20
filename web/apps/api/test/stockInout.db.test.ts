@@ -552,4 +552,33 @@ d('TR_INOUT Stock In/Stock Out lifecycle parity', () => {
       } as any),
     ).rejects.toThrow(/expected INWORD/);
   });
+  // U100 (TR_INOUT.cs NextDm :7445, :7464, :7494): the refusal texts are the desktop's own box texts.
+  it('refuses a mandatory blank employee, a date outside the year and a missing transfer location with the desktop text', async () => {
+    await exec(`UPDATE "CO_SET" SET "EMP_CODE_MANDATORY"='Y' WHERE tenant_id=$1`, tenantId);
+    await expect(
+      createStockOut(runtime, {
+        scope: outScope,
+        vchDate: DAY,
+        toLcCode: '02',
+        lines: [stockOutLine()],
+      } as any),
+    ).rejects.toThrow('Please Select Employee Code and Try......');
+    await exec(`UPDATE "CO_SET" SET "EMP_CODE_MANDATORY"='N' WHERE tenant_id=$1`, tenantId);
+    await expect(
+      createStockOut(runtime, {
+        scope: outScope,
+        vchDate: '2025-04-05',
+        toLcCode: '02',
+        lines: [stockOutLine()],
+      } as any),
+    ).rejects.toThrow(
+      'You Cant Save Entry Because Voucher Date Not In Current Year... Please Change Date...',
+    );
+    await expect(
+      createStockOut(runtime, { scope: outScope, vchDate: DAY, lines: [stockOutLine()] } as any),
+    ).rejects.toThrow('Please Select Transfer Loction An Try  ....');
+    await expect(
+      createStockIn(runtime, { scope: inScope, vchDate: DAY, lines: [stockOutLine()] } as any),
+    ).rejects.toThrow('Please Select Transfer Loction An Try  ....');
+  });
 });

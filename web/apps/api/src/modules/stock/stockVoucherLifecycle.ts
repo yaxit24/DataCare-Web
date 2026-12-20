@@ -2,9 +2,11 @@ import { round, toIsoDate } from '@datacare/core';
 import { assertTagOpeningSaveTx } from '../shared/saveGuards.js';
 import { tagKarigarLineColumns } from './tagKarigarLine.js';
 import {
+  afterTagOpeningSaveTx,
   auditDeletedVoucherTx,
   auditRemovedTagRowsTx,
   setOrderTagGenTx,
+  assertMfgLinksUnique,
   tagOpeningHeaderTx,
   tagRowSoldMessage,
   typedTagVoucherNoTx,
@@ -532,16 +534,15 @@ async function writeTagOpeningTx(
   const missingItems = input.lines
     .map((line) => text(line.itCode))
     .filter((code) => !types.has(code));
-  if (missingItems.length) {
+  if (missingItems.length)
     throw new StockVoucherValidationError(`tag opening item not found: ${missingItems[0]}`);
-  }
   const missingStone = tagStoneItemCodes(input.lines).find((code) => !types.has(code));
   if (missingStone)
     throw new StockVoucherValidationError(`tag opening stone item not found: ${missingStone}`);
   const duplicateTag = input.lines
     .map((line) => text(line.tagNo))
     .find((tagNo, index, values) => tagNo && values.indexOf(tagNo) !== index);
-  // TR_TAG_OPBL.cs:8562: a tag number typed twice in the grid is refused with the desktop's message.
+  assertMfgLinksUnique(input.lines, (m) => new StockVoucherValidationError(m)); // :8196; a tag typed twice is :8450
   if (duplicateTag) throw new StockVoucherValidationError(DESKTOP_MESSAGES.TAG_DUPLICATE);
   // B124: product, tag type, rate type and the product/type serial (TR_TAG_OPBL.cs:8153-8157, :9696-9785).
   const identities = await tagIdentitiesTx(tx, scope, input.lines, ctx, () =>
@@ -760,8 +761,7 @@ async function writeTagOpeningTx(
       { table: 'MAIN_STOCK', rows: [...tagStock, ...relief] },
     ],
   });
-  // TR_TAG_OPBL.cs:11312: the order lines the tags answer are marked generated (SL_ORD_DETL.TAG_GEN = 'Y').
-  await setOrderTagGenTx(tx, scope, ctx.voucherNo, 'Y');
+  await afterTagOpeningSaveTx(tx, scope, ctx.voucherNo, details); // B235 SRNO_MAST, :11312 TAG_GEN
   return {
     vchNo: Number(ctx.voucherNo),
     tags: input.lines.length,

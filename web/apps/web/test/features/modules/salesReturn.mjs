@@ -2236,8 +2236,10 @@ export const salesReturn = {
         await fillLine(page, 0, LINE_R);
         // The tag counter row exists after the earlier cases' new tags, so the save updates it in place (B214).
         const [counter] = await ctx.rows(
-          `SELECT count(*)::int n FROM "SRNO_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "LC_CODE"='01'`,
+          `SELECT count(*)::int n FROM "SRNO_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "LC_CODE"='01'
+              AND coalesce("TAG_NO",'')=''`,
         );
+        // B235: the counter is the row with a blank TAG_NO; per-tag rows sit beside it.
         assert.equal(counter.n, 1, 'one tag counter row for the location');
         const r = await rollbackMatrix(ctx, {
           tables: RETURN_WRITE_SET,
