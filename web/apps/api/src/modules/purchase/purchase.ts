@@ -1234,6 +1234,7 @@ async function writePurchaseTx(
       VCH_TYPE: bookPolicy.vchType,
       BOOK_NAME: bookPolicy.bookName,
       AC_CODE: input.acCode,
+      MAIN_USER: ctx.mainUser || null, // Purc_Stk copies the line's A.MAIN_USER (Ac_Stock.cs:140), as tag rows do
       IT_CODE: c.in.itCode,
       TAG_NO: c.in.tagNo || 'N', // '' from a reopened untagged line is still the 'N' sentinel (WP-28)
       VCH_SRNO: tagSrnos.get(idx) ?? 0,

@@ -301,3 +301,37 @@ describe('grid totals (MSG_TOT_FILL / MSG_PR_TOT_FILL)', () => {
     });
   });
 });
+
+describe('MRP pricing and a kept item amount (B148, NextDm TR_WH_SALE.cs:9641, :9823-9845)', () => {
+  const lite: WholesaleLineSettings = { ...desktop, mrpPricing: true };
+
+  it('prices a row with an Mrp at it: LbrAmt and OthAmt blank, ItAmt = NetAmt = Mrp (:9830-9845)', () => {
+    // fine 5.5 × 92 / 100 = 5.060 stays; ItRate 6000 stays (NextDm leaves col 31); labour Math.Round(5.5 × 100) = 550
+    // and other 300 are blanked; ItAmt = Format(25000, "0.00") = 25000; NetAmt = col 40 = 25000 (:9135).
+    const input = { grossWt: 5.5, touch: 92, rate: 6000, lbrRate: 100, othAmt: 300, mrp: 25000 };
+    expect(wholesaleIssueLine(input, lite)).toMatchObject({
+      fine: 5.06,
+      rate: 6000,
+      itemAmount: 25000,
+      labourAmount: 0,
+      otherAmount: 0,
+      otherAmountInFine: 0,
+      netAmount: 25000,
+    });
+    // Off (Tour Sales is its own form): Math.Round(5.06 × 6000) = 30360 + 550 + 300 = 31210.
+    expect(wholesaleIssueLine(input, desktop)).toMatchObject({
+      itemAmount: 30360,
+      netAmount: 31210,
+    });
+  });
+
+  it('keeps the item amount the row holds while its rate is unchanged (col 83, :9641)', () => {
+    // fine 5.060 would give Math.Round(5.06 × 6000) = 30360; the kept 30966 stands, + labour 0 + other 500.
+    expect(
+      wholesaleIssueLine(
+        { netWt: 5.5, touch: 92, rate: 6000, othAmt: 500, itemAmount: 30966 },
+        lite,
+      ),
+    ).toMatchObject({ fine: 5.06, itemAmount: 30966, netAmount: 31466 });
+  });
+});
