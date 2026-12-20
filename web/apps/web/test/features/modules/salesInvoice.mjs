@@ -1108,10 +1108,20 @@ export const salesInvoice = {
         assert.equal(h.tax, 1878.27);
         const g = await ledger(ctx, vchNo);
         assert(balanced(g));
+        // U25: TR_SALE spreads the header discount over the lines by NET_AMT (TR_SALE.cs:16166-16187); one line takes
+        // Math.Round(63,609 x 1,000 / 63,609, 2) = 1,000. The Hallmark Sale does not (hallmark-sale.save.no-discount-spread).
+        const spread = await ctx.rows(
+          `SELECT "IT_DISC_AMT"::float d FROM "SL_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        assert.deepEqual(
+          spread.map((r) => r.d),
+          [1000],
+        );
         return {
-          observation: `voucher ${vchNo}: discount ${h.disc}, tax ${h.tax}`,
-          expected: { taxable: 62609, tax: 1878.27 },
-          database: { header: h, ledger: g },
+          observation: `voucher ${vchNo}: discount ${h.disc}, tax ${h.tax}, IT_DISC_AMT ${JSON.stringify(spread)}`,
+          expected: { taxable: 62609, tax: 1878.27, itDiscAmt: [1000] },
+          database: { header: h, ledger: g, spread },
           downstream: { balanced: true },
         };
       },
