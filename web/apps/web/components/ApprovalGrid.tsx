@@ -269,6 +269,12 @@ const NET_AMOUNT_FIELDS = new Set<keyof ApprovalLine>([
   'discountAmount',
 ]);
 
+/** The rate-master answer for a picked tag (apps/api approvalTagRate.ts): `fill` false leaves the cell alone. */
+export interface ApprovalTagRate {
+  fill: boolean;
+  rate: number | null;
+}
+
 export function ApprovalGrid({
   kind,
   lines,
@@ -281,6 +287,7 @@ export function ApprovalGrid({
   onScanTag,
   onNotice,
   onEscape,
+  priceTag,
 }: {
   kind: 'issue' | 'return';
   /** Approval Rtn: Enter in Tag No looks the tag up among the party's open issue lines (TR_APR_ISU.cs:4741). */
@@ -289,6 +296,11 @@ export function ApprovalGrid({
   onNotice?: (message: string) => void;
   /** Esc in a row cell moves to Employee (TR_APR_ISU.cs:7467). */
   onEscape?: () => void;
+  /** B249: Approval Isu prices a picked tag from the rate master (TR_APR_ISU.cs:5073-5111, GET /tour/tag-rate). */
+  priceTag?: (
+    tag: { tagNo: string; vchSrno: string },
+    prior: { rateType: string; mrp: string },
+  ) => Promise<ApprovalTagRate>;
   lines: ApprovalLine[];
   setLines: React.Dispatch<React.SetStateAction<ApprovalLine[]>>;
   full: boolean;
@@ -425,6 +437,26 @@ export function ApprovalGrid({
         return withNetAmount(workApprovalRow(filled, filled, rowSettings));
       }),
     );
+    // B249: the desktop checks the rate master with the row's Mrp and RATE_TYPE as they were before the pick
+    // (cols 30 and 58 are written after it, TR_APR_ISU.cs:5113, :5132), then works ItAmt / NetAmt from the rate.
+    const prior = lines[row];
+    if (priceTag && prior && picked && picked !== 'N') {
+      const vchSrno = String(value.VCH_SRNO ?? '');
+      void priceTag({ tagNo: picked, vchSrno }, { rateType: prior.rateType, mrp: prior.mrp })
+        .then((answer) => {
+          if (!answer?.fill) return;
+          setLines((current) =>
+            current.map((line, index) => {
+              if (index !== row || line.tagNo !== picked || line.vchSrno !== vchSrno) return line;
+              const priced = { ...line, rate: answer.rate == null ? '' : String(answer.rate) };
+              return withNetAmount(workApprovalRow(priced, line, rowSettings));
+            }),
+          );
+        })
+        .catch(() => {
+          // The cell keeps the tag's own rate, as when the desktop's conditions do not hold.
+        });
+    }
     const stones = Array.isArray(value.stones)
       ? value.stones.map((stone) => stoneRowFromApi(stone as Record<string, unknown>))
       : [];

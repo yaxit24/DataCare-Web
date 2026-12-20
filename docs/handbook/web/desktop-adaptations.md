@@ -2048,3 +2048,16 @@ purchases without hallmark tax (Purchase With Hm Tax = N)`) instead of posting t
   opens the shared Print Menu; Print or View opens the saved voucher's labels once, whichever copies are ticked. The saved
   voucher number and its tag numbers are named under the form (B34), since the cleared grid no longer shows them. The row
   auto-save (U18, `TempSave`) keeps the voucher open, as before.
+- **Wh Sales hidden labour cells are blank (B248).** TR_WH_SALE hides each issue-grid column whose COL_MAST
+  `WH_ISU` row says `YES_NO = 'N'` (`MSG_CLEAR`, `TR_WH_SALE.cs:8228-8245` of the NextDm Lite build; the installer company
+  hides Lbr%, LType, LbrRate and LbrAmt) and `MSG_EnterCell` blanks every hidden cell the Enter path walks over
+  (`:8423-8449`), so a tag's labour (`:10683-10685`) is gone once the row goes from ItAmt to OthAmt and the bill carries none.
+  The web has no cell-by-cell walk, so it applies the end state: the Wh Sales / Rate Cut / Wh Quotation screens leave the
+  hidden labour cells out of the grid and blank them on a picked tag (`GET .../entry-helps` `issueHiddenColumns`), and the
+  API blanks them on every issue line it saves for those books (`wholesaleHiddenCells.ts`). A desktop operator who saved a
+  row without walking past ItAmt could keep the tag's labour; the web never does. A company that shows the cells keeps the
+  tag's labour.
+- **Approval Isu tag rate from the rate master (B249).** `TR_APR_ISU.cs:5073-5111` prices a picked tag from RATE_MAST:
+  the voucher date's row of the item's group, else the rate view loaded at login (`DC_Main.RtView`, `MS_OPNCOMP.cs:1373-1392`).
+  The web reads both in `GET /tour/tag-rate` with the rate view as the business day's rows, as Sales' tag scan does; the
+  screen asks after the pick and works ItAmt / NetAmt from the answer.

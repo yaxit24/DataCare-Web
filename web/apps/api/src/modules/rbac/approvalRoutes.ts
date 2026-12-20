@@ -12,6 +12,8 @@ export const APPROVAL_ISSUE_ROUTES = [
   'GET /tour/list',
   'POST /tour/excel',
   'GET /tour/image',
+  // B249: the tag pick's ItRate from the rate master (TR_APR_ISU.cs:5073-5111).
+  'GET /tour/tag-rate',
 ] as const;
 
 export const APPROVAL_RETURN_ROUTES = [

@@ -20,6 +20,7 @@ import {
   approvalVoucherList,
   pendingApprovalIssues,
 } from '../modules/tour/approvalHelp.js';
+import { readApprovalTagRate } from '../modules/tour/approvalTagRate.js';
 import { renderXlsx } from '../modules/reports/xlsx.js';
 import { formatVoucherNo, type VoucherScope } from '../modules/vouchers/numbering.js';
 import { resolvePrintScope, sendVoucherDocument } from '../modules/documents/voucherPrint.js';
@@ -232,6 +233,19 @@ const PENDING_TAGS_QUERY = {
     isuBook: { type: 'string', maxLength: 3 },
     isuYear: { type: 'string', pattern: '^([0-9]{4}-[0-9]{4})?$' },
     isuNo: { type: 'string', pattern: '^[0-9]{0,8}$' },
+  },
+} as const;
+const TAG_RATE_QUERY = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['coBook', 'tagNo', 'vchDate'],
+  properties: {
+    ...BOOK_QUERY.properties,
+    tagNo: { type: 'string', minLength: 1, maxLength: 15 },
+    vchSrno: { type: 'string', pattern: '^[0-9]{0,20}$' },
+    vchDate: { type: 'string', pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' },
+    rateType: { type: 'string', maxLength: 1 },
+    rowMrp: { type: 'string', pattern: '^-?[0-9]{0,12}(\\.[0-9]{0,4})?$' },
   },
 } as const;
 const IMAGE_QUERY = {
@@ -459,6 +473,24 @@ export function registerApprovalRoutes(app: FastifyInstance, h: ApprovalRouteHel
   app.get('/tour/:vchNo/print', paramRoute(auth, PRINT_QUERY), print('issue'));
   app.get('/tour/return/:vchNo/print', paramRoute(auth, PRINT_QUERY), print('return'));
 
+  // B249: the ItRate a tag pick takes from the rate master (TR_APR_ISU.cs:5073-5111, approvalTagRate.ts).
+  app.get(
+    '/tour/tag-rate',
+    { ...auth, schema: { querystring: TAG_RATE_QUERY } },
+    async (req, reply) => {
+      if (!guard(req, reply, 'view')) return;
+      const q = req.query as Record<string, string | undefined>;
+      return run(reply, 200, () =>
+        readApprovalTagRate(prisma, scopeOf(req), {
+          tagNo: q.tagNo ?? '',
+          vchSrno: q.vchSrno,
+          vchDate: q.vchDate ?? '',
+          rateType: q.rateType,
+          rowMrp: q.rowMrp,
+        }),
+      );
+    },
+  );
   // F1 on Vch No (BtnF1_Click, TR_APR_ISU.cs:6906-6933).
   app.get('/tour/list', { ...auth, schema: { querystring: BOOK_QUERY } }, async (req, reply) => {
     if (!guard(req, reply, 'view')) return;
