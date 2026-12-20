@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { Tx } from '@datacare/db';
+import { formatDesktopDate } from '@datacare/core';
 import { assertPeriodOpen } from '../posting/posting.js';
 import { executeBound, queryBound, quoteIdent } from '../security/sql.js';
 import {
@@ -253,7 +254,7 @@ async function periodOpenTx(tx: Tx, scope: CompleteScope, date: unknown): Promis
   } catch (error: any) {
     throw new RepairError(
       'period-locked',
-      `A voucher of ${String(date).slice(0, 10)} lies in a locked period, so the stock was not rebuilt. ${error?.message ?? ''}`.trim(),
+      `A voucher of ${formatDesktopDate(date)} lies in a locked period, so the stock was not rebuilt. ${error?.message ?? ''}`.trim(),
     );
   }
 }
