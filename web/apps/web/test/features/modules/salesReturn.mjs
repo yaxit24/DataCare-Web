@@ -287,6 +287,9 @@ export const salesReturn = {
     'web/apps/web/components/SaleReturnIssuedGrid.tsx',
     'web/apps/web/components/SaleReturnSettlementGrid.tsx',
     'web/packages/core/src/saleReturnTotals.ts',
+    'web/packages/core/src/saleReturnLineDiscount.ts',
+    'web/apps/web/lib/salesReturnCalculation.ts',
+    'web/apps/api/src/modules/sales/saleReturnPrint.ts',
     'web/apps/web/test/features/modules/salesReturn.mjs',
     'web/apps/web/test/features/faults.mjs',
     'web/apps/web/test/features/fixtures/catalogue.mjs',
@@ -1726,6 +1729,134 @@ export const salesReturn = {
         return {
           observation: `Down opened ${second} then ${first}; Up opened ${second}; F1 opened the list`,
           expected: { down: [second, first], up: second, f1: 'voucher list' },
+        };
+      },
+    ),
+
+    C(
+      'line.labour-discount',
+      'T03',
+      'mutation',
+      'G115: the Receive Item line takes LDisc% / LDiscAmt (MSG_PR columns 25/26, TR_SALE_RTN.cs:3659-3664): LDiscAmt = Math.Round(LAmt x LDisc% / 100, MsLbrRof) (:5022-5025) and comes off the line total ItAmt + LAmt + OthAmt - LDiscAmt (:5071); the save writes DISC_PRC, DISC_AMT, TOT_AMT and NET_AMT (:14422-14426, :14466-14474) and SL_DATA.DISC_AMT stays 0 (:12627-12631). Line X with LDisc% 10: 900 x 10% = 90, net 12,900 - 90 = 12,810',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await openReturn(page);
+        await pickParty(page, PARTIES.local.code);
+        await fillLine(page, 0, LINE_X);
+        await page.getByTestId('sale-return-grid-mode').click();
+        await page.getByLabel('LDisc% row 1', { exact: true }).fill('10');
+        const amount = page.getByLabel('LDiscAmt row 1', { exact: true });
+        for (let i = 0; i < 50 && (await amount.inputValue()) !== '90'; i++)
+          await page.waitForTimeout(100);
+        assert.equal(await amount.inputValue(), '90');
+        await grid(page)
+          .locator('tbody tr')
+          .first()
+          .locator('td:nth-child(10)')
+          .getByText('12,810')
+          .waitFor();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await ctx.shot(page, 'labour-discount-1366');
+        const response = await saveReturn(page);
+        assert.equal(response.status(), 201, await response.text());
+        const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+        const line = await ctx.rows(
+          `SELECT "LBR_AMT"::float lbr,"DISC_PRC"::float prc,"DISC_AMT"::float disc,"TOT_AMT"::float tot,"NET_AMT"::float net
+             FROM "SL_DETL_RTN" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        assert.deepEqual(line, [{ lbr: 900, prc: 10, disc: 90, tot: 12810, net: 12810 }]);
+        const [h] = await ctx.rows(
+          `SELECT "RTN_NET_AMT"::float net,"RTN_TOT_AMT"::float tot,"DISC_AMT"::float disc FROM "SL_DATA"
+            WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        assert.deepEqual(h, { net: 12810, tot: 12810, disc: 0 });
+        const legs = await ctx.rows(
+          `SELECT ${legKey} k,"DR_AMT"::float dr,"CR_AMT"::float cr FROM "AC_DATA"
+            WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2 ORDER BY "LEDR_KEY"`,
+          vchNo,
+        );
+        const lineLegs = legs.filter((l) => ['01', '02'].includes(l.k.slice(0, 2)));
+        assert.deepEqual(
+          lineLegs.map((l) => [l.k, l.dr, l.cr]),
+          [
+            ['01         1', 0, 12810],
+            ['02         1', 12810, 0],
+          ],
+        );
+        const stock = await ctx.rows(
+          `SELECT "NET_AMT"::float net FROM "MAIN_STOCK" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        assert.deepEqual(stock, [{ net: 12810 }]);
+        return {
+          observation: `voucher ${vchNo}: LDisc% 10 shows LDiscAmt 90 and line net 12,810; saved DISC_AMT 90, RTN_NET_AMT 12,810`,
+          expected: { discount: 90, net: 12810 },
+          database: { line, header: h, ledger: legs, stock },
+          downstream: { customerCredit: 12810 },
+        };
+      },
+      { expected: { discount: 90, net: 12810 } },
+    ),
+
+    C(
+      'print.exchange-credit-note',
+      'T16',
+      'output',
+      "G114: the credit note of an exchange stages the items given (SL_DETL, SR_NO = OLD_SRNO, 'I') and the lines taken back (SL_DETL_RTN, 'R') into RATE_CUT_ISU_REC (TR_SALE_RTN.cs:15193-15196) and prints SalesRtnA4 on a book that is not T (:15198-15205): the Win(2) 046/00002 voucher shows the item given (1 pc 4 g, 6,450) under Issue Item, the line taken back (1 pc 2 g, 12,900) under Received Item and the Paid / Received band with cash 6,450 paid",
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await openReturn(page);
+        await pickParty(page, PARTIES.local.code);
+        await fillGiven(page, 0, GIVEN_W);
+        await fillLine(page, 0, LINE_X);
+        await field(page, 'Cash Amt').fill('6450');
+        const response = await saveReturn(page);
+        assert.equal(response.status(), 201, await response.text());
+        const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+        const menu = page.getByRole('dialog', { name: 'Print Menu' });
+        await menu.waitFor();
+        const [popup] = await Promise.all([
+          page.waitForEvent('popup'),
+          menu.getByRole('button', { name: 'View', exact: true }).click(),
+        ]);
+        const document = await popup.waitForResponse(
+          (r) => new RegExp(`/api/sales-returns/0*${Number(vchNo)}/print\\?`).test(r.url()),
+          { timeout: 15_000 },
+        );
+        const body = await document.body();
+        await popup.setViewportSize({ width: 1366, height: 768 });
+        await ctx.shot(popup, 'exchange-credit-note-1366');
+        await popup.close();
+        assert.equal(document.status(), 200);
+        const text = body.toString('utf8');
+        const issue = text.indexOf('<b>Issue Item</b>');
+        const received = text.indexOf('<b>Received Item</b>');
+        assert.ok(issue > 0 && received > issue, 'Issue Item group before Received Item');
+        const given = text.slice(issue, received);
+        assert.ok(given.includes(`N - ${ITEMS.gold.name}`), 'the item given by @ItemName');
+        assert.ok(given.includes('<td class="r">4.000</td>'), 'the item given, 4 g');
+        assert.ok(given.includes('<td class="r">6,450.00</td>'), 'the item given, 6,450');
+        const back = text.slice(received);
+        assert.ok(back.includes('<td class="r">2.000</td>'), 'the line taken back, 2 g');
+        assert.ok(back.includes('<td class="r">12,900.00</td>'), 'the line taken back, 12,900');
+        assert.ok(
+          text.includes(
+            '<tr><td>Total Amount :</td><td class="r">12,900.00</td><td class="r">6,450.00</td></tr>',
+          ),
+          '@CrTot RTN_NET_AMT / @DrTot NET_AMT',
+        );
+        assert.ok(
+          text.includes(
+            '<tr><td>Cash Amount :</td><td class="r">6,450.00</td><td class="r">0.00</td></tr>',
+          ),
+          'Payment 6,450 in cash',
+        );
+        return {
+          observation: `voucher ${vchNo}: Issue Item 4 g 6,450 and Received Item 2 g 12,900, Paid cash 6,450`,
+          expected: 'SalesRtnA4 with both grids and the Paid / Received band',
+          output: body,
         };
       },
     ),

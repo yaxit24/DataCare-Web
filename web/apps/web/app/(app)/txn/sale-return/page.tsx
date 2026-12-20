@@ -79,6 +79,8 @@ interface Line {
   itemLot: string;
   remark: string;
   discountPct: string;
+  /** G115: column 26 LDiscAmt; LDisc% recomputes it from the labour (TR_SALE_RTN.cs:5022-5025). */
+  discountAmount: string;
   rateWith: string;
   rateType: string;
   tagCost: string;
@@ -119,6 +121,7 @@ const extendedLineFields: Array<[keyof Line, string]> = [
   ['itemLot', 'ItmLot'],
   ['remark', 'Remark'],
   ['discountPct', 'LDisc%'],
+  ['discountAmount', 'LDiscAmt'],
   ['rateWith', 'RtWith'],
   ['rateType', 'RateType'],
   ['tagCost', 'TagCost'],
@@ -151,6 +154,7 @@ const NUMERIC_EXTENDED = new Set<string>([
   'mrp',
   'ghtPct',
   'discountPct',
+  'discountAmount',
   'tagCost',
   'tagLabourPct',
   'tagLabourRate',
@@ -187,6 +191,7 @@ const blank = (): Line => ({
   itemLot: '',
   remark: '',
   discountPct: '',
+  discountAmount: '',
   rateWith: '',
   rateType: '',
   tagCost: '',
@@ -263,6 +268,9 @@ function importedLine(l: any): Line {
     itmSize: text(l.itmSize),
     huid: text(l.huid),
     mrp: cell(l.mrp),
+    // G115: the sold line's LDisc% / LDiscAmt (TR_SALE_RTN.cs:16603-16604).
+    discountPct: cell(l.discountPct),
+    discountAmount: cell(l.discountAmount),
     tagCost: cell(l.tagCost),
     rateType: text(l.rateType),
     prCode: text(l.prCode),
@@ -919,7 +927,8 @@ function LegacySaleReturnForm() {
                     <ExtendedBodyCells
                       full={fullGrid}
                       fields={extendedLineFields}
-                      line={l}
+                      // G115: LDiscAmt shows the amount CommPassTotal_Pr derives from LDisc% (TR_SALE_RTN.cs:5022-5025).
+                      line={c.discount ? { ...l, discountAmount: String(c.discount) } : l}
                       row={i}
                       baseColumns={10}
                       setValue={(row, key, value) => setLine(row, key, value)}

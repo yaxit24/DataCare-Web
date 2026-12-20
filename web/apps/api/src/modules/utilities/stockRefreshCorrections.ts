@@ -361,6 +361,20 @@ export const FIXED_LINES: readonly number[] = CORRECTED_TABLES.flatMap((table) =
   fixesOf(table).flatMap((fix) => [...fix((column) => column).lines]),
 );
 
+/**
+ * The columns of a source table the desktop's corrections set under the company's settings (an Apply writes these
+ * back to the lines it rebuilds the stock of, as the desktop's UPDATEs leave them). Empty for a table it does not correct.
+ */
+export function correctedColumnsOf(table: string, settings: StockSettings): string[] {
+  const columns = new Set<string>();
+  for (const make of fixesOf(table)) {
+    const fix = make((column) => column);
+    if (fix.runs && !fix.runs(settings)) continue;
+    for (const column of Object.keys(fix.set ?? {})) columns.add(column);
+  }
+  return [...columns].sort();
+}
+
 const COLUMNS_CACHE = new Map<string, string[]>();
 
 /**
