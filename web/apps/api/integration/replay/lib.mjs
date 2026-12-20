@@ -959,6 +959,7 @@ export function wholesaleLine(r, side) {
   const tagNo = side === 'issue' ? tagOf(r.TAG_NO) : undefined;
   const rate = num(r.LBR_RATE);
   return {
+    ...(tagNo ? {} : wholesaleHeldFineOf(r, side)),
     itCode: str(r.IT_CODE),
     itemName: opt(r.ITM_REMARK),
     tagNo,
@@ -1014,12 +1015,67 @@ export function wholesaleLine(r, side) {
 }
 
 /**
+ * B241: the Fine cell (issue col 26, receive col 15) as the grid HELD it, sent only when it is not today's formula.
+ * The source computes it as Format(..., "0.000") (TR_WH_SALE.cs:9436-9660 issue, :6872-6906 receive) and prices the
+ * line from that cell, ItAmt = Math.Round(fine x rate, 0) (:9662-9674, :6939-6948), exactly as the web
+ * (@datacare/core wholesaleLine.ts). The 2024-25 vouchers up to July 2024 were saved by a build that held the fine at
+ * 2 decimals (the WH SALES build-difference below), and their ITM_AMT is that fine x the rate: sending the fine the
+ * grid held lets the amount follow as it did on the desktop instead of differing by the rounding (+20 on one voucher).
+ * A tagged line keeps the tag's fine (wholesaleLineDefaults.ts), so only loose lines send it.
+ */
+export function wholesaleHeldFineOf(r, side) {
+  if (r.ITM_FINE == null) return {};
+  const net = num(r.ITM_NWT) + num(r.ITM_GHT_WT);
+  const pct = num(r.ITM_TOUCH) + num(r.ITM_WEST_PRC);
+  let formula;
+  if (side === 'issue') {
+    const adj = num(r.HM_FINE) - num(r.LESS_WT);
+    formula =
+      pct === 0 ? net + adj : num(r.ITM_NWT) === 0 && !num(r.HM_FINE) ? 0 : (net * pct) / 100 + adj;
+  } else {
+    formula = pct === 0 ? net : num(r.ITM_NWT) === 0 ? 0 : (net * (pct - num(r.LESS_TOUCH))) / 100;
+  }
+  const computed = Math.round((formula + Math.sign(formula) * Number.EPSILON) * 1000) / 1000;
+  return Math.abs(computed - num(r.ITM_FINE)) > 0.0005 ? { fine: num(r.ITM_FINE) } : {};
+}
+
+/** Math.Round(x, 0): banker's rounding to whole rupees. */
+const bankers0 = (x) => {
+  const floor = Math.floor(x);
+  return Math.abs(x - floor - 0.5) < 1e-9 ? floor + (floor % 2 === 0 ? 0 : 1) : Math.round(x);
+};
+
+/**
+ * B241: a BILL_TOTAL money leg the operator typed. TR_WH_SALE derives DR_AMT = Math.Round(CR_FINE x FINE_RATE / F, 0)
+ * and CR_AMT from DR_FINE alike only while the amount box is empty, and a typed amount is never overwritten
+ * (TR_WH_SALE.cs:15378-15417; F from CO_SET.RATE_PAR, T = 10, K = 1000, else 1). A stored amount that is not that
+ * formula was typed (the fine then derived from it, :15420-15459), so it is sent; one Rate Cut of 2024-25 differed
+ * by -7 on CR_AMT because it was not.
+ */
+export function typedSettlementOf(h, ratePar = 'G') {
+  const p = str(ratePar).toUpperCase().slice(0, 1);
+  const f = p === 'T' ? 10 : p === 'K' ? 1000 : 1;
+  const rate = num(h.FINE_RATE);
+  const out = {};
+  for (const [amt, fine, key] of [
+    ['DR_AMT', 'CR_FINE', 'settleDrAmt'],
+    ['CR_AMT', 'DR_FINE', 'settleCrAmt'],
+  ]) {
+    const stored = num(h[amt]);
+    if (!stored) continue;
+    const derived = rate && num(h[fine]) ? bankers0(num(h[fine]) * (rate / f)) : 0;
+    if (Math.abs(derived - stored) > 0.005) out[key] = stored;
+  }
+  return out;
+}
+
+/**
  * Wholesale sale (TR_WH_SALE on a WH SALES book; page app/(app)/txn/wholesale-sale/page.tsx through
  * components/WholesaleVoucherForm.tsx and lib/wholesaleVoucher.ts voucherPayload). The settlement boxes of BILL_TOTAL
  * are sent as the operator fills them: the fine rate, the fine cut (DR_FINE / CR_FINE) and the fine kasar; the money
  * legs follow from them.
  */
-export function wholesaleSaleRequest(v) {
+export function wholesaleSaleRequest(v, ctx = {}) {
   const h = (v.tables.RATE_CUT_DATA ?? [])[0];
   if (!h) throw new ReplayBuildError('no RATE_CUT_DATA header');
   const issued = [...(v.tables.RATE_CUT_ISU ?? [])].sort(bySr);
@@ -1054,6 +1110,7 @@ export function wholesaleSaleRequest(v) {
     settleCrFine: nz(h.CR_FINE),
     ksrFineDr: nz(h.KSR_FINE_DR),
     ksrFineCr: nz(h.KSR_FINE_CR),
+    ...typedSettlementOf(h, ctx.ratePar),
     lines: issued.map((r) => wholesaleLine(r, 'issue')),
     receivedLines: received.map((r) => wholesaleLine(r, 'receive')),
     pay: {
@@ -1074,8 +1131,8 @@ export function wholesaleSaleRequest(v) {
  * the 2024-25 year is header only (no RATE_CUT_ISU / RATE_CUT_REC rows) and carries the cut in DR_FINE / CR_FINE at
  * FINE_RATE, from which the money legs follow (Wh_Sales_Ledr legs 01/02 and 08/09, Ac_Ledr.cs:615-646).
  */
-export function rateCutRequest(v) {
-  const r = wholesaleSaleRequest(v);
+export function rateCutRequest(v, ctx = {}) {
+  const r = wholesaleSaleRequest(v, ctx);
   return { ...r, path: '/rate-cut' };
 }
 
@@ -1102,9 +1159,9 @@ export function buildRequest(v, ctx) {
     case 'SALES ORDER':
       return salesOrderRequest(v);
     case 'WH SALES':
-      return wholesaleSaleRequest(v);
+      return wholesaleSaleRequest(v, ctx);
     case 'RATE CUT':
-      return rateCutRequest(v);
+      return rateCutRequest(v, ctx);
     default:
       throw new ReplayBuildError(`no request builder for the ${v.family} family yet`);
   }
