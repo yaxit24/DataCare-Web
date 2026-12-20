@@ -711,6 +711,29 @@ double-clicked (`:4663-4666`), stays out of the web.
   Oth Amt are in the row's extra fields. The stock-out row copies the counter, stock date, labour rate, wastage,
   design, size and ghat % of the line (Purc_Rtn_Stk, `Ac_Stock.cs:331`).
 
+### Purchase tag grid (WP-T1G, G200)
+
+- **Tags carried under an item line.** TR_PURC's tag grid (`MSG`) is one list per voucher with no link to an item
+  row (TR_PURC.cs:13297-13401). The web request carries each tag row under the item line it was typed after
+  (`lines[i].tags`); the screen shows one tag grid in the desktop's cell order and files a new row under the item row
+  the cursor came from. The rows written are the desktop's: one PR_DETL row per line (TAG_NO '', WITH_STOCK the typed
+  cell, else N), BAR_DETL SR_NO = the tag's place in the grid, MAIN_STOCK SR_NO 2 / ISR_NO = BAR_DETL.SR_NO
+  (Ac_Stock.cs:142). A reopened voucher hands each stored tag back to a line: the current line when the item matches,
+  else the next line of that item, else the current line, so a voucher saved by the web reopens unchanged.
+- **Lite cells only.** The grid shows the COL_MAST TAG_DETL columns of the Lite template plus LCode (seen on the Lite
+  desktop): ItCode, TagNo, Counter, Design, Size, HuId, Pcs, GrWt, LsWt, NetWt, LCode, LType, LbrRate, LbrAmt, OthAmt,
+  PrCost, Mrp, Image, KrCod. The hidden ones are saved 0, as their blank cells are, so fine = net weight and KR_FINE =
+  the row's Fine (the Lite desktop saved KR_FINE 10 / 5.5, C2 spec). Image is not saved (no BAR_DETL column; the
+  desktop opens the image capture). EMP_CODE has no BAR_DETL column in the web schema.
+- **Not built.** The tag stone grid (MSG_IDTL -> BAR_IDTL), the HuId weight boxes (HM_ID2..4 and weights), order-linked
+  tag rows (ORD_*), the per-row Ctrl+D delete of a stored tag before saving (TR_PURC.cs:10160-10210: the web deletes
+  the row from the grid and the save rewrites the voucher), and the edit-mode ItCode lock of a tag row (:10470-10480).
+  VCH_SRNO and SRNO_MAST follow the web's one counter per location, as for Tag Opening; no SRNO_MAST row per tag.
+- **TagNo on Enter.** `GET /purchases/next-tag-no` gives the number NewTagNo fills when the cursor leaves ItCode
+  (TR_PURC.cs:9302, :11177-11302), past the serials of the other grid rows; the number is not reserved, as the desktop's
+  is not. A blank TagNo is numbered at save with the same rule. A TAG PURCHASE book (TR_PURC_HM) has no tag grid and
+  refuses one.
+
 ## Cash/Bank follow-up from the Win(2) desktop comparison: typed text, book balance, Time and Day, keys (WP-V1F round 2)
 
 - **Typed text (U211, B204).** `TR_CASH_KeyPress` (`TR_CASH.cs:2862-2875`, the form's `KeyPreview`, `:1719`) replaces every key

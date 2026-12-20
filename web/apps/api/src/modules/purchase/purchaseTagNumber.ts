@@ -99,7 +99,7 @@ export async function allocatePurchaseTagsTx(
   return serials;
 }
 
-async function numberBlankTagsTx(
+export async function numberBlankTagsTx(
   tx: any,
   scope: VoucherScope,
   computed: Array<{ in: TagLine }>,
