@@ -53,9 +53,10 @@ import {
   postedSaleLine,
   saleLineBasis,
   saleLineBasisQuantity,
+  saleLineTotals,
   withSaleGhat,
 } from './saleLinePosting.js';
-import { formatCell2, oldMetalHeaderTotals, saleLineTaxNet } from '@datacare/core';
+import { oldMetalHeaderTotals } from '@datacare/core';
 import {
   checkSaleOrdersTx,
   resolveSaleTenders,
@@ -738,30 +739,7 @@ async function writeSaleTx(
       behavior.labourIncludesGhat,
       { basis: lbrType, rule: 'sale' },
     );
-    // U209: a line with its own Tax% stores its Tot Amt cell and the Net Amt taken out of it (TR_SALE.cs:11596-11614),
-    // and the bill totals column 37 (:19192); without one Tot Amt = Net Amt = the parts (:11548, :11570).
-    const ownTax = num(rounded.taxPct);
-    const partsTotal = lineTotalDesktop({
-      itemAmount: parts.metal,
-      labourAmount: parts.labour,
-      otherAmount: num(rounded.otherAmount),
-    });
-    const totAmt = ownTax !== 0 && rounded.totAmt != null ? num(rounded.totAmt) : partsTotal;
-    if (
-      !Number.isFinite(totAmt) ||
-      (rounded.netAmt != null && !Number.isFinite(num(rounded.netAmt)))
-    )
-      throw new SaleValidationError('line totAmt / netAmt must be numbers');
-    const calc =
-      ownTax === 0
-        ? parts
-        : {
-            ...parts,
-            net:
-              rounded.netAmt != null
-                ? formatCell2(num(rounded.netAmt))
-                : saleLineTaxNet(totAmt, ownTax, !!roundingPolicy.allRoundingRemoved),
-          };
+    const { totAmt, calc } = saleLineTotals(rounded, parts, roundingPolicy);
     const basis = saleLineBasisQuantity(rounded, lbrType, behavior.labourIncludesGhat);
     // LBR_RATE_GEN = Y: LBR_RATE = LBR_AMT / basis (TR_SALE.cs:11139-11186). Not yet for a percentage line (G247).
     const generated =

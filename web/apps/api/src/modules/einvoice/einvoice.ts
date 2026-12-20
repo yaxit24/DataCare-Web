@@ -840,8 +840,12 @@ export async function submitIrnForSale(
       assAmt: N(d.NET_AMT ?? hdr.NET_AMT),
       // U25: a sale line's own Tax% is 0 unless typed and it has no ITM_*_AMT (desktop TR_SALE.cs:15437): the bill's
       // rate, and the line's IT_TAX_AMT split (shared/saleLineGst.ts).
-      gstRt: N(d.TAX_PRC) || N(hdr.TAX_PRC),
-      ...saleLineGst(d, hdr),
+      // A zero line (stored Tax% 0, no tax) keeps its 0 rate; a taxed or unrated line borrows the bill's.
+      ...(() => {
+        const gst = saleLineGst(d, hdr);
+        const taxed = gst.cgst + gst.sgst + gst.igst !== 0;
+        return { gstRt: N(d.TAX_PRC) || (taxed || d.TAX_PRC == null ? N(hdr.TAX_PRC) : 0), ...gst };
+      })(),
     };
   });
   const vchNo = formatVoucherNo(args.vchNo);
