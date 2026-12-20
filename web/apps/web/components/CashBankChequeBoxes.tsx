@@ -1,5 +1,7 @@
 'use client';
 import { cashBankTyped } from '../lib/cashBankEntry';
+import { DesktopDateInput } from './DesktopDateInput';
+import { useBusinessScope } from './BusinessScope';
 
 /**
  * The boxes a cheque or bank voucher of one party shows after the narration: Bank Name, Chq Ac Name and Cheque No, in the
@@ -26,6 +28,7 @@ export function CashBankChequeBoxes({
   onBankName: (value: string) => void;
   bank?: { clrDate: string; onClrDate: (value: string) => void };
 }) {
+  const { coYear } = useBusinessScope();
   return (
     <>
       <div className="field">
@@ -58,11 +61,19 @@ export function CashBankChequeBoxes({
       {bank && (
         <div className="field">
           <label>Clearing Date</label>
-          <input
-            type="date"
-            aria-label="Clearing date"
+          {/* U08: the typed date box with SetDate on Enter, then Amount (the next tab stop). */}
+          <DesktopDateInput
+            bare
+            id="cash-bank-clearing-date"
+            label="Clearing date"
             value={bank.clrDate}
-            onChange={(e) => bank.onClrDate(e.target.value)}
+            coYear={coYear}
+            onChange={bank.onClrDate}
+            onAdvance={() => {
+              const amount = document.querySelector<HTMLInputElement>('[aria-label="Amount"]');
+              amount?.focus();
+              amount?.select();
+            }}
           />
         </div>
       )}

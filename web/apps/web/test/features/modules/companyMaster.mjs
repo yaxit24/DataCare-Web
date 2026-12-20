@@ -8,7 +8,7 @@ import { companyLockDateCases } from './companyMasterLock.mjs'; // Lock Date, in
 import { companyExitCases } from './companyMasterExit.mjs'; // Exit and Alt+X (U246)
 
 /**
- * Frozen Company → Company matrix. WP-07 adds the desktop New/Edit/Save/reopen identity workflow (MS_COMPANY) and
+ * Frozen Company → Company matrix. WP-07 adds the desktop New/Edit/Save/reopen identity workflow (MS_COMPANY) and (WP-S5: shared bar and Vch Date cases run in voucher-shell.)
  * the OD-5 soft delete; generic CO_MAST writes stay blocked so only the dedicated versioned writer runs.
  * The ids keep the `.pending` suffix they were frozen with; those cases now run against the WP-07 writer (#284).
  * The feature stack has no edition gate (harness.mjs buildApp), so a new company can be created on the screen; the

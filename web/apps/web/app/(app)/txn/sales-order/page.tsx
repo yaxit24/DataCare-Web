@@ -53,10 +53,17 @@ import { useSaleNextNumber } from '../../../../lib/useSaleNextNumber';
 import { useGridKeyboard } from '../../../../components/GridKeyboard';
 import { round, type SalesOrderDesignOption } from '@datacare/core';
 import {
+  applyOrderTagScan,
+  orderDuplicateTag,
+  priceOrderTagRow,
+} from '../../../../lib/salesOrderTagScan';
+import type { SaleTagScanCells } from '../../../../lib/saleTagScan';
+import {
   SalesOrderDesignPicker,
   SalesOrderDesignPreview,
 } from '../../../../components/SalesOrderDesignPicker';
 import { DesktopDateInput } from '../../../../components/DesktopDateInput';
+import { ITEMS_BOX } from '../../../../lib/itemsBox';
 
 const r2 = (x: number) => round(x, 2);
 /** The row cells the grid shows (U222); the specifications section shows the others. */
@@ -353,6 +360,36 @@ export default function SalesOrderPage() {
       current.map((line, i) => (i === index ? setSalesOrderCell(line, 'netWt', net) : line)),
     );
     commitLabour(index, 'netWt');
+  };
+  /** U248: a picked tag fills its row from GET /sales/tag-scan (TR_SALE_ORD.cs:7490-7690), then the row is priced. */
+  const scanTag = async (index: number, picked: Record<string, unknown>) => {
+    const tagNo = String(picked.code ?? picked.TAG_NO ?? '');
+    if (orderDuplicateTag(rowsRef.current, index, tagNo)) {
+      window.alert('Duplicate Tag No');
+      return;
+    }
+    const serial =
+      picked.VCH_SRNO == null ? '' : `&vchSrno=${encodeURIComponent(String(picked.VCH_SRNO))}`;
+    try {
+      const scan = await get<SaleTagScanCells>(
+        `/sales/tag-scan?tagNo=${encodeURIComponent(tagNo)}${serial}&vchDate=${encodeURIComponent(f.vchDate)}`,
+      );
+      const before = rowsRef.current[index];
+      if (!before || !scan.found) return;
+      priorLabourCell.current[before.clientKey] = before;
+      let next = applyOrderTagScan(before, scan);
+      if (labourPolicy && labourPolicy.scope === scopeQuery)
+        next = priceOrderTagRow(before, next, labourPolicy);
+      setRows((current) => current.map((row, i) => (i === index ? next : row)));
+    } catch (error) {
+      setMsg({
+        kind: 'err',
+        text:
+          error instanceof ApiError
+            ? String(error.body?.message || error.body?.error || error.message)
+            : 'The tag could not be read',
+      });
+    }
   };
   /** B221: the ItCode cell copies IT_TYPE and RATE_TYPE from ITEM_MAST (TR_SALE_ORD.cs:7796-7799). */
   const itemPicked = (index: number, item: Record<string, unknown>) => {
@@ -829,12 +866,13 @@ export default function SalesOrderPage() {
             </div>
           </div>
 
-          <div className="panel" style={{ overflow: 'auto' }}>
+          <div className="panel" style={ITEMS_BOX}>
             <h2>Sales Order Items</h2>
             {/* U222: the desktop grid's columns in its Enter order (TR_SALE_ORD.cs:7894-7900, l-so-grid-desk.png). */}
             <table className="grid" onKeyDown={handleGridKey}>
               <thead>
                 <tr>
+                  <th>TagNo</th>
                   <th>ItCode</th>
                   <th>Design</th>
                   <th>Size</th>
@@ -892,6 +930,25 @@ export default function SalesOrderPage() {
                   );
                   return (
                     <tr key={r.clientKey} onFocus={() => setImageRow(i)}>
+                      <td>
+                        {/* U248: the TagNo cell comes first (TR_SALE_ORD.cs:7490-7690); a saved row's tag is its identity. */}
+                        <LookupPicker
+                          entity="available-tags"
+                          ariaLabel={`Tag item ${i + 1}`}
+                          value={r.tagNo}
+                          onChange={(v) =>
+                            setRows((rs) =>
+                              rs.map((row, j) => (j === i ? { ...row, tagNo: v } : row)),
+                            )
+                          }
+                          onPick={(picked) => void scanTag(i, picked)}
+                          readOnly={
+                            !!selected?.original?.lines?.some((l: any) => String(l.srNo) === r.srNo)
+                          }
+                          resolveTypedCode
+                          style={{ width: 100 }}
+                        />
+                      </td>
                       <td>
                         <LookupPicker
                           entity="items"

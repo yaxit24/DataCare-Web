@@ -35,6 +35,7 @@ import { resolveBookSlotRowsTx } from '../shared/postingAccounts.js';
 import { resolveSettingsBehaviorTx } from '../shared/settingsBehavior.js';
 import { DESKTOP_MESSAGES } from '../shared/desktopMessages.js';
 import { issueTagTx, resolveLiveTagIdentityTx, restoreTagTx, type TagKey } from './stock.js';
+import { deleteDetailTagSerialsTx } from './srnoMastTags.js';
 import {
   TAG_SPLIT_MAIN_BOOK,
   TagSplitConflictError,
@@ -407,7 +408,8 @@ async function deleteWriteSetTx(
     );
   }
   // The SRNO_MAST counter is deliberately NOT rolled back: like the desktop, an allocated tag serial is never
-  // reused even after the voucher that created it is deleted (numbers are monotonic per company/location).
+  // reused even after the voucher that created it is deleted (numbers are monotonic per company/location). The
+  // parents' per-tag SRNO_MAST rows go only on a voucher delete (deleteTagSplit, TR_TAG_SPLIT.cs:10874), not on an edit.
   if (hiddenVoucherNo) {
     await tx.$executeRawUnsafe(
       `DELETE FROM "TEMP_BOOK_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3
@@ -843,6 +845,7 @@ export async function deleteTagSplit(
     )) {
       await insertRowTx(tx, 'DELETE_DATA', scope.tenantId, row);
     }
+    await deleteDetailTagSerialsTx(tx, scope, 'LBR_ISU_DETL', voucherNo); // NextDm TR_TAG_SPLIT.cs:10874
     await deleteWriteSetTx(tx, scope, voucherNo, dbText(persisted.HD_VCH_NO).trim());
     await restoreParentsTx(tx, scope, parents);
     return {

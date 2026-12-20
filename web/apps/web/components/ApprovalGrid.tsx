@@ -428,7 +428,11 @@ export function ApprovalGrid({
     sub.setRowsFor(row, stones.length ? stones : [{}]);
   };
   return (
-    <div className="panel" style={{ overflow: 'auto' }}>
+    <div
+      className="panel"
+      // U02: the item grid scrolls inside its own box, as the desktop's grid does, so the form fits 1366x768.
+      style={{ overflow: 'auto', maxHeight: 'max(220px, calc(100vh - 440px))' }}
+    >
       <div className="toolbar">
         <h2>{kind === 'issue' ? 'Items issued on approval' : 'Items returned'}</h2>
         <span className="spacer" />

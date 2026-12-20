@@ -688,7 +688,7 @@ async function saveTx(
     if (!isTagged(line.tagNo)) continue;
     const tagNo = typedText(line.tagNo, 15);
     if (seen.has(tagNo)) {
-      throw new TagCancelValidationError(`${DESKTOP_MESSAGES.DUPLICATE_TAG}: ${tagNo}`);
+      throw new TagCancelValidationError(DESKTOP_MESSAGES.DUPLICATE_TAG);
     }
     seen.add(tagNo);
   }

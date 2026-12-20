@@ -6,6 +6,7 @@ import { openDocument } from '../../../../lib/openDocument';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../components/FormKeys';
 import { HelpDialog } from '../../../../components/HelpDialog';
+import { ActionBar } from '../../../../components/ActionBar';
 import type { HelpColumn } from '../../../../lib/msHelp';
 
 /**
@@ -991,43 +992,31 @@ export default function TagPrintPage() {
           />
         )}
       </div>
-      <div className="row" style={{ gap: 8, justifyContent: 'flex-end', marginTop: 10 }}>
-        <button
-          ref={reg('print')}
-          type="button"
-          className="ghost"
-          disabled={busy}
-          onClick={() => void print()}
-        >
-          Print
-        </button>
-        <button
-          ref={reg('save')}
-          type="button"
-          className="primary"
-          data-save-mnemonic
-          disabled={busy}
-          onClick={() => void save()}
-        >
-          Save
-        </button>
-        <button type="button" className="ghost" disabled={busy} onClick={clear}>
-          Cancel
-        </button>
-        <button
-          type="button"
-          className="danger"
-          disabled={busy}
-          onClick={() => {
-            // BtnDelete_Click is empty (UT_TAG_PRINT.cs:5097-5099).
-          }}
-        >
-          Delete
-        </button>
-        <button type="button" className="ghost" onClick={closeScreen}>
-          Exit
-        </button>
-      </div>
+      {/* U04: the shared bar (Print, Save, Cancel, Delete, Exit; Alt+P/S/C/D/X). Delete does nothing, as the desktop's
+          empty BtnDelete_Click (UT_TAG_PRINT.cs:5097-5099). */}
+      <ActionBar
+        print={
+          <button
+            ref={reg('print')}
+            type="button"
+            className="ghost"
+            data-mnemonic="print"
+            disabled={busy}
+            onClick={() => void print()}
+          >
+            <u>P</u>rint
+          </button>
+        }
+        saveRef={reg('save')}
+        saveDisabled={busy}
+        onSave={() => void save()}
+        busy={busy}
+        onCancel={clear}
+        onDelete={() => {
+          // BtnDelete_Click is empty (UT_TAG_PRINT.cs:5097-5099).
+        }}
+        onExit={closeScreen}
+      />
       <FormKeyHints actions={formKeys} />
     </div>
   );

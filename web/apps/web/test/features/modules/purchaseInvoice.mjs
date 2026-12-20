@@ -10,6 +10,7 @@ import {
   sentinelSnapshot,
 } from '../fixtures/catalogue.mjs';
 import { fillVoucherNo } from './voucherBox.mjs';
+import { purchaseLeftoverCases } from './purchaseUiLeftovers.mjs';
 
 /**
  * Feature: Purchase → Purchase Invoice (desktop TR_PURC, CurBookHelp("PURCHASE")).
@@ -815,7 +816,12 @@ export const purchaseInvoice = {
           new RegExp(String(Number(vchNo))),
           'the print is the saved voucher',
         );
-        assert.equal(await page.getByLabel('Voucher No', { exact: true }).inputValue(), '');
+        // CLEAR_DATA then writes MAX(VCH_NO)+1 into tVchNo as its value (TR_PURC.cs:12089-12099).
+        assert.equal(
+          await page.getByLabel('Voucher No', { exact: true }).inputValue(),
+          String(Number(vchNo) + 1).padStart(5, '0'),
+          'Voucher No holds the book next number after the save',
+        );
         assert.equal(await cell(page, 0, COL.item).inputValue(), '', 'the grid is cleared');
         assert.equal(
           await page.getByRole('button', { name: 'Save Purchase', exact: true }).count(),
@@ -1965,7 +1971,17 @@ export const purchaseInvoice = {
         await expectLoaded(second, 'Up');
         await page.keyboard.press('ArrowUp');
         await loaded.waitFor({ state: 'detached' });
-        assert.equal(await box.inputValue(), '', 'a blank new voucher');
+        // B38: a new voucher's box holds the book's next number (TR_PURC.cs:12089-12099).
+        // The number is read from the book after the clear, so the box fills a moment later.
+        const nextNo = String(Number(second) + 1).padStart(5, '0');
+        await page
+          .waitForFunction(
+            (want) => document.querySelector('[aria-label="Voucher No"]')?.value === want,
+            nextNo,
+            { timeout: 5000 },
+          )
+          .catch(() => {});
+        assert.equal(await box.inputValue(), nextNo, 'a new voucher showing the next number');
         seen.push('Up: new voucher');
         await page.keyboard.press('ArrowUp');
         await note.filter({ hasText: 'Last Record...' }).waitFor();
@@ -2965,5 +2981,6 @@ export const purchaseInvoice = {
         };
       },
     ),
+    ...purchaseLeftoverCases(C, purchaseInvoiceSetup),
   ],
 };

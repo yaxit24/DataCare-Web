@@ -344,6 +344,29 @@ const LINE = { itCode: 'GT1', pcs: 1, grossWt: 10, netWt: 10, touch: 75, rate: 6
     expect(on.json().employee).toEqual({ empCode: 'E07', empName: 'WPT1 CLERK' });
   });
 
+  it('S5: GET /purchases/entry-helps offers the Rate UnFix box only for a UAE company (TR_PURC_HM.cs:3703, :6941-6944)', async () => {
+    const offered = async () =>
+      (await call('GET', '/purchases/entry-helps')).json().rateUnfixOffered;
+    const [prior] = await query(
+      `SELECT "CO_SNAME" s FROM "CO_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+      tenantId,
+    );
+    const set = (value: string | null) =>
+      exec(
+        `UPDATE "CO_MAST" SET "CO_SNAME"=$2 WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+        tenantId,
+        value,
+      );
+    try {
+      await set('IND');
+      expect(await offered()).toBe(false);
+      await set('uae');
+      expect(await offered()).toBe(true);
+    } finally {
+      await set((prior?.s as string | null) ?? null);
+    }
+  });
+
   it('G05: Purchase Rtn refuses a blank employee when EMP_CODE_MANDATORY is Y (TR_KR_ISU.cs:4959) and stores it', async () => {
     await setFlag('CO_SET', 'EMP_CODE_MANDATORY', 'Y');
     const before = await query(
