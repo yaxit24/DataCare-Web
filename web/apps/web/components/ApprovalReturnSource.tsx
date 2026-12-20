@@ -166,7 +166,9 @@ export function useApprovalReturnSource({
     const taken = lines.some(
       (line, index) =>
         index !== row &&
-        ((source.tagNo && line.tagNo === source.tagNo) || sameSource(line, source)),
+        // Loose pieces all show N (U225): they are told apart by their issue line, not by the TagNo text.
+        ((source.tagNo && source.tagNo !== 'N' && line.tagNo === source.tagNo) ||
+          sameSource(line, source)),
     );
     if (taken) {
       setStatus({ kind: 'err', text: DUPLICATE_TAG });

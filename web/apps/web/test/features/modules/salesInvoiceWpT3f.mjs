@@ -335,6 +335,117 @@ export function salesInvoiceWpT3fCases(h) {
     ),
 
     C(
+      'u135.party-name-help-and-mobile-search',
+      'T01',
+      'read-only',
+      'U135, TR_SALE.cs:19484-19580: on a free-name party typing a 2- or 3-digit number in the Party Name box opens the address book (ADD_MAST of the company and location) narrowed to the mobiles starting with its first two digits, by mobile (MobileL, AcNameL, AcCodeL, AddressL, CityL), with the typed digits in the search box; F1 opens the whole book by name (AcNameL, AcCodeL, AddressL, CityL, MobileL); a pick fills the name, Add1, City and Mobile; Esc changes nothing; F1 inside the help opens the Address master; another party types digits without a search',
+      async (ctx) => {
+        const book = [
+          ['U1351', 'U135 ZETA SHAH', '4 STATION ROAD', 'NAVSARI', '9351000002'],
+          ['U1352', 'U135 ALPHA PATEL', '7 RING ROAD', 'SURAT', '9350000001'],
+        ];
+        for (const [code, name, add1, city, mobile] of book)
+          await exec(
+            ctx,
+            `INSERT INTO "ADD_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_ADD1","AC_CITY","AC_MOBILE")
+             SELECT $1::text,'01','01',$2::text,$3::text,$4::text,$5::text,$6::text
+              WHERE NOT EXISTS (SELECT 1 FROM "ADD_MAST" WHERE tenant_id=$1::text AND "AC_CODE"=$2::text)`,
+            code,
+            name,
+            add1,
+            city,
+            mobile,
+          );
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await h.openSales(page);
+        const name = h.field(page, 'Customer Name');
+        const help = page.getByTestId('sale-name-help');
+        const heads = () =>
+          page.getByRole('dialog', { name: 'Address help' }).locator('thead th').allTextContents();
+        const codes = () =>
+          help.locator('tr[data-row]').evaluateAll((trs) => trs.map((tr) => tr.dataset.code));
+        // The mobile search: '9' opens nothing, '93' opens the 93... mobiles by mobile with 93 in the search box.
+        await name.fill('');
+        await name.focus();
+        await page.keyboard.type('9');
+        await page.waitForTimeout(400);
+        const afterOne = await help.count();
+        await page.keyboard.type('3');
+        await help.waitFor();
+        const mobileHeads = await heads();
+        const searchText = await page.getByLabel('Help search', { exact: true }).inputValue();
+        const mobileRows = await codes();
+        await ctx.shot(page, 'sales-name-mobile-search');
+        await help.locator('tr[data-code="U1351"]').dblclick();
+        await help.waitFor({ state: 'detached' });
+        const picked = await name.inputValue();
+        const back = await name.evaluate((el) => el === document.activeElement);
+        // The pick filled Add1, City and Mobile: the address panel shows them.
+        await name.press('Enter');
+        await page
+          .getByRole('alertdialog', { name: 'Creat New Addres ?' })
+          .getByRole('button', { name: 'Yes', exact: true })
+          .click();
+        const panel = {};
+        for (const key of ['address1', 'city', 'mobile'])
+          panel[key] = await page.locator(`#sales-address-${key}`).inputValue();
+        // F1: the whole book by name; Esc changes nothing; F1 inside the help opens the Address master.
+        await name.focus();
+        await name.press('F1');
+        await help.waitFor();
+        const nameHeads = await heads();
+        const nameRows = (await codes()).filter((code) => code?.startsWith('U135'));
+        await page.keyboard.press('Escape');
+        await help.waitFor({ state: 'detached' });
+        const afterEsc = await name.inputValue();
+        await name.press('F1');
+        await help.waitFor();
+        const [master] = await Promise.all([
+          page.context().waitForEvent('page'),
+          page.keyboard.press('F1'),
+        ]);
+        await master.waitForLoadState('domcontentloaded');
+        const masterPath = new URL(master.url()).pathname;
+        await master.close();
+        // Another party: the name box is not a free name, digits open nothing.
+        await h.pickParty(page, PARTIES.local.code);
+        await name.fill('');
+        await name.focus();
+        await page.keyboard.type('93');
+        await page.waitForTimeout(500);
+        const otherParty = await help.count();
+        assert.equal(afterOne, 0, "'9' opens nothing");
+        assert.deepEqual(mobileHeads, ['Mobile', 'AcName', 'AcCode', 'Address', 'City']);
+        assert.equal(searchText, '93', 'search box');
+        assert.deepEqual(
+          mobileRows.filter((code) => code?.startsWith('U135')),
+          ['U1352', 'U1351'],
+        );
+        assert.equal(picked, 'U135 ZETA SHAH', 'picked name');
+        assert.equal(back, true, 'the cursor is back in the name box');
+        assert.deepEqual(panel, {
+          address1: '4 STATION ROAD',
+          city: 'NAVSARI',
+          mobile: '9351000002',
+        });
+        assert.deepEqual(nameHeads, ['AcName', 'AcCode', 'Address', 'City', 'Mobile']);
+        assert.deepEqual(nameRows, ['U1352', 'U1351']);
+        assert.equal(afterEsc, 'U135 ZETA SHAH', 'Esc');
+        assert.equal(masterPath, '/masters/addresses', 'F1 in help');
+        assert.equal(otherParty, 0, 'other party');
+        return {
+          observation: `'9' -> ${afterOne} help; '93' -> ${JSON.stringify(mobileHeads)} search ${searchText} rows ${mobileRows.join(',')}; pick -> ${picked}, focus ${back}, panel ${JSON.stringify(panel)}; F1 -> ${JSON.stringify(nameHeads)} ${nameRows.join(',')}; Esc keeps ${afterEsc}; F1 in help -> ${masterPath}; ${PARTIES.local.code} '93' -> ${otherParty} help`,
+          expected: {
+            searchText: '93',
+            picked: 'U135 ZETA SHAH',
+            masterPath: '/masters/addresses',
+          },
+        };
+      },
+    ),
+
+    C(
       'wp-t3f.estimate-tax-and-bank-lock',
       'T01',
       'read-only',

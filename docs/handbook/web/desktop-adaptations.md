@@ -1226,8 +1226,13 @@ entry on a T book while the bill has a tax. The deliberate differences:
   Enter on the desktop.
 - **Walk-in party (U240, U118).** The free-name accounts are 00045, 00040 and 00100 (`:19474-19480`); a web-provisioned
   company's WALKIN holds 00045's role (Wh Sales Party Enter, above), so it also asks `Creat New Addres ?`. The address
-  panel is shown inline under the header instead of the floating PanelAdd. Not ported yet: the name box's F1 help over
-  ADD_MAST and its mobile-number search, which fill Add1, City and Mobile (`:19481-19560`).
+  panel is shown inline under the header instead of the floating PanelAdd.
+- **Party Name F1 help and mobile search (U135).** F1 in the name box opens the ADD_MAST help and a 2- or 3-digit number
+  typed on a free-name party opens the mobile search, as `tAcName_KeyDown` / `tAcName_TextChanged` do
+  (`TR_SALE.cs:19484-19580`). The web box can be typed on any party (the desktop's is read-only outside the free-name
+  accounts, `:19474-19480`), so the mobile search runs only on a free-name party, where the desktop can type. F1 inside
+  the help (MsCreat) opens the Address master in a new browser tab instead of an MDI window beside the bill, so the bill
+  being typed stays open; nothing is filled from it, as on the desktop (`:19514-19520`, `:19560-19566`).
 - **Estimate bank lock (G205).** ESTMATE_BANK_LOCK makes the Card and Cheque amount boxes read-only outside a T book, as
   the desktop's cells are (`:18187-18194`); the API does not refuse an amount, as the desktop's save does not either.
 

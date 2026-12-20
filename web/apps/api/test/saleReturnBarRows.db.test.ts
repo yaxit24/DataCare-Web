@@ -14,6 +14,7 @@ import {
 } from '../src/modules/sales/savedSaleReturn.js';
 import { lookup, lookupAvailableTags } from '../src/modules/masters/lookup.js';
 import type { SaleLineInput } from '../src/modules/sales/sales.js';
+import { tourIssue } from '../src/modules/tour/tour.js';
 import type { VoucherScope } from '../src/modules/vouchers/numbering.js';
 import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
 
@@ -334,6 +335,72 @@ databaseDescribe(
       ]);
       const typeAhead = await lookup(runtime, TENANT, 'tags', '', CO, 50);
       expect(typeAhead.map((row) => row.code)).not.toContain('N');
+    });
+
+    it('U225: the Approval Isu TagNo help lists the loose N piece first by TAG_NO, and an issue of it takes it out of the help (TR_APR_ISU.cs:4949-4953, :6194)', async () => {
+      const saved = await createSaleReturn(runtime, input({ cashAmt: 25800 }), [TAG, LOOSE]);
+      const [tagRow, looseRow] = await ids('BAR_DETL', voucher(saved.vchNo));
+      const approvalHelp = () =>
+        lookupAvailableTags(runtime, TENANT, '', CO, null, { lcCode: LC, form: 'approval' });
+      // The desktop query has no TAG_NO <> 'N': a loose piece with a positive VCH_SRNO balance is a row like any tag,
+      // ORDER BY A.TAG_NO puts N before ORG00001; its item, weights and id come from its BAR_DETL row.
+      const listed = await approvalHelp();
+      expect(
+        listed.map((row) => [
+          row.code,
+          Number(row.VCH_SRNO),
+          row.IT_CODE,
+          row.ITM_GWT,
+          row.ITM_NWT,
+        ]),
+      ).toEqual([
+        ['N', looseRow!.id, 'ORG', 2, 2],
+        ['ORG00001', tagRow!.id, 'ORG', 2, 2],
+      ]);
+      // Every other tag help keeps leaving it out (TR_SALE_RTN.cs:8585, TR_WH_SALE.cs:10525).
+      const sales = await lookupAvailableTags(runtime, TENANT, '', CO, null, { lcCode: LC });
+      expect(sales.map((row) => row.code)).toEqual(['ORG00001']);
+      // The pick fills a tag-less line with the row's id (grid column 41); the save writes APR_DETL and MAIN_STOCK with
+      // TAG_NO N and that VCH_SRNO (TR_APR_ISU.cs:6194, Ac_Stock.cs:60-72), so the piece's balance is 0.
+      await sql(
+        `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","BOOK_SNAME","MAIN_BOOK","BOOK_INOUT","CUR_USE","BOOK_TBL_NAME","BOOK_TBL_DETL")
+         VALUES ($1,$2,$3,'TUR','Approval Isu','AISU','APR ISU','O','Y','APR_DATA','APR_DETL')`,
+        TENANT,
+        CO,
+        LC,
+      );
+      await sql(
+        `INSERT INTO "BOOK_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","SR_NO","MAIN_BOOK","BOOK_INOUT","AC_CODE")
+         VALUES ($1,$2,$3,'TUR',1,'APR ISU','O','CUST')`,
+        TENANT,
+        CO,
+        LC,
+      );
+      const issued = await tourIssue(runtime, {
+        scope: scope('TUR'),
+        vchDate: DAY,
+        partyAc: 'CUST',
+        mainUser: 'counter',
+        lines: [
+          {
+            itCode: 'ORG',
+            tagNo: 'N',
+            vchSrno: looseRow!.id,
+            pcs: 1,
+            grossWt: 2,
+            netWt: 2,
+            touch: 100,
+          },
+        ],
+      } as any);
+      const stock = await rows(
+        `SELECT "TAG_NO" tag,"VCH_SRNO"::float id,"ITM_SIGN" sign FROM "MAIN_STOCK"
+          WHERE tenant_id=$1 AND "CO_BOOK"='TUR' AND "VCH_NO"=$2`,
+        TENANT,
+        voucher(issued.vchNo),
+      );
+      expect(stock).toEqual([{ tag: 'N', id: looseRow!.id, sign: '-' }]);
+      expect((await approvalHelp()).map((row) => row.code)).toEqual(['ORG00001']);
     });
 
     it("the returned tag's BAR_DETL row has the sold line's MRP and style, so its next sale is priced the same (:16613, :14099)", async () => {

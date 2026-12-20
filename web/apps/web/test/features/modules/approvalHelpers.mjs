@@ -173,6 +173,53 @@ export async function createIssue(ctx, tag, description = 'browser approval', se
   return { page, result, voucherNo: String(result.voucherNo), tag };
 }
 
+/**
+ * U225: a loose piece in stock as a Sales Return's loose line leaves it (BAR_DETL + MAIN_STOCK TAG_NO N with its own id,
+ * TR_SALE_RTN.cs:13895-13979), then issued on approval by picking its N row in the TagNo help (TR_APR_ISU.cs:4949-4963).
+ */
+export async function issueLoosePiece(ctx, gross) {
+  await ensureApprovalFixture(ctx);
+  const id = 880000000 + (Date.now() % 10000000);
+  for (const table of ['BAR_DETL', 'MAIN_STOCK'])
+    await ctx.owner.$executeRawUnsafe(
+      table === 'BAR_DETL'
+        ? `INSERT INTO "BAR_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","OLD_SRNO",
+             "VCH_DATE","ENTRY_TYPE","INOUT_TYPE","TAG_NO","VCH_SRNO","IT_CODE","ITM_PCS","ITM_GWT","ITM_NWT",
+             "ITM_TOUCH","ITM_FINE","IT_TYPE","EMP_ISU","APR_ISU")
+           VALUES ($1,'01','01',$2,'SRT','09901',2,2,$3::date,'P','I','N',$4,$5,1,$6,$6,100,$6,'G','N','N')`
+        : `INSERT INTO "MAIN_STOCK"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","ISR_NO",
+             "VCH_DATE","IT_CODE","TAG_NO","VCH_SRNO","TR_TYPE","ITM_SIGN","ITM_QTY","ITM_PCS","ITM_GWT","ITM_NWT")
+           VALUES ($1,'01','01',$2,'SRT','09901',2,1,$3::date,$5,'N',$4,'I','+',1,1,$6,$6)`,
+      TENANT,
+      YEAR,
+      DAY,
+      id,
+      ITEMS.gold.code,
+      gross,
+    );
+  const { page } = await openApproval(ctx);
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await fillDate(page, DAY);
+  await pick(label(page, 'Party Code'), PARTIES.local.code);
+  await pick(label(page, 'Employee Code'), EMPLOYEE);
+  await label(page, 'Vch Desc').fill('loose piece');
+  const tagBox = label(page, 'TagNo line 1');
+  await tagBox.focus();
+  await tagBox.press('Enter');
+  const help = page.getByTestId('lookup-help');
+  await help.waitFor({ timeout: 8000 });
+  await help
+    .locator('tr[data-row]')
+    .filter({ hasText: String(gross) })
+    .first()
+    .dblclick();
+  await help.waitFor({ state: 'detached' });
+  const response = await saveApproval(page, 'issue');
+  assert.equal(response.status(), 201, await response.text());
+  const result = await response.json();
+  return { page, id, voucherNo: String(result.voucherNo), tag: 'N' };
+}
+
 export async function reopenApproval(page, kind, voucherNo) {
   let box = label(page, 'Vch No');
   if (!(await box.isEditable())) {

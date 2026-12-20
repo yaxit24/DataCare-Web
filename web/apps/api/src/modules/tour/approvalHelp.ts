@@ -164,7 +164,13 @@ function sourceLine(row: Row, stones: Row[]): ReturnSourceLine {
   const { oldSrNo: _issueLineId, ...line } = lineFromRow({ ...row, stones: own });
   return {
     ...line,
-    tagNo: isApprovalTag(row.TAG_NO) ? text(row.TAG_NO) : '',
+    // A loose piece issued from the TagNo help keeps TAG_NO N with its id (U225, TR_APR_ISU.cs:6192-6201) and shows N;
+    // a tag-less line (N, id 0) shows empty.
+    tagNo: isApprovalTag(row.TAG_NO)
+      ? text(row.TAG_NO)
+      : num(row.VCH_SRNO) > 0 && text(row.TAG_NO).toUpperCase() === 'N'
+        ? 'N'
+        : '',
     origSrNo: srNo,
     isuNo: text(row.VCH_NO),
     isuYrcd: text(row.CO_YEAR),
