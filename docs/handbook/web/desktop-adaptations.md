@@ -1835,7 +1835,7 @@ for the same content in a web layout. What the web does and where it differs:
   readers that the desktop does not have for a sale (GSTR-1 HSN section, the HSN summary report and the e-invoice built
   from a sale voucher; the desktop's e-invoice reads its own E INVOICE book, `TR_SL_EBILL.cs:9422`) take the bill's rate
   for a 0 line and split the line's `IT_TAX_AMT` (the header tax spread, `:16138-16164`): all IGST when the header has
-  IGST, else two halves (`shared/saleLineGst.ts`). Rows that carry their own columns (E INVOICE book) keep them.
+  IGST, else two halves (`web/apps/api/src/modules/shared/saleLineGst.ts`). Rows that carry their own columns (E INVOICE book) keep them.
 - **Several linked old-gold purchases per sale (WP-T3G).** The desktop opens a new TR_PURC on 043 / 044 whenever the Old
   Gold / Silver amount cell is changed to another figure (`TR_SALE.cs:18995-19032`); the web offers the same as a
   "+ Another Old Gold purchase" button beside the row, and each stored purchase can be opened again from its own button.

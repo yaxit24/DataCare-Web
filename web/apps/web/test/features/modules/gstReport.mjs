@@ -1303,6 +1303,88 @@ export const gstReport = {
       },
     ),
     C(
+      'wp-t3g.sale-line-gst-readers',
+      'T03',
+      'mutation',
+      "U25 (WP-T3G): a Sale line carries no ITM_CGST/SGST/IGST_AMT and a 0 line Tax% (TR_SALE.cs:15365-15491, :15437); the web's HSN Tax Summary and GSTR-1 HSN readers take the bill's rate for the slab and split the line's IT_TAX_AMT (the header tax spread, :16138-16164): local two halves, inter-state all IGST (shared/saleLineGst.ts). Hand-worked: net 63,609 x 3% = 1,908.27; halves 954.14 + 954.13",
+      async (ctx) => {
+        const ITEM = 'GSTR1'; // IT_CODE is varchar(5)
+        await ctx.rows(
+          `INSERT INTO "ITEM_MAST"(tenant_id,"CO_CODE","IT_CODE","IT_NAME","IT_TYPE","GR_CODE","RATE_TYPE")
+           VALUES ($1,'01',$2,'GST READER GOLD','G','E1','G') RETURNING 1`,
+          ITEM,
+        );
+        await ctx.rows(
+          `INSERT INTO "MAIN_STOCK"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","VCH_DATE","IT_CODE","ITM_SIGN","ITM_GWT","ITM_NWT","TAG_NO")
+           VALUES ($1,'01','01','2024-2025','OPN','00003','2024-04-01',$2,'+',500,500,'N') RETURNING 1`,
+          ITEM,
+        );
+        const { page } = await ctx.session();
+        const slab3 = async () => {
+          const answer = page.waitForResponse(
+            (r) => new URL(r.url()).pathname === '/api/reports/hsn-summary',
+          );
+          await page.goto('/reports/hsn-summary');
+          const body = await (await answer).json();
+          return body.rows.find((r) => Number(r.slab) === 3) ?? { lines: 0, taxable: 0, tax: 0 };
+        };
+        const before = await slab3();
+        const line = { ...salesScreen.LINE_A, item: ITEM };
+        for (const [party, interState] of [
+          ['E2ELOC', false],
+          ['E2EINT', true],
+        ]) {
+          await page.goto('/txn/sales');
+          await salesScreen.openSales(page);
+          await salesScreen.pickParty(page, party);
+          if (interState) await salesScreen.field(page, 'Inter-state').selectOption('y');
+          await salesScreen.fillLine(page, 0, line);
+          const saved = await salesScreen.save(page);
+          assert.equal(saved.status(), 201, await saved.text());
+        }
+        const lines = await ctx.rows(
+          `SELECT "TAX_PRC"::float tax,"NET_AMT"::float net,"IT_TAX_AMT"::float ittax,
+                  ("ITM_CGST_AMT"+"ITM_SGST_AMT"+"ITM_IGST_AMT")::float own
+             FROM "SL_DETL" WHERE tenant_id=$1 AND "IT_CODE"=$2 ORDER BY "VCH_NO"`,
+          ITEM,
+        );
+        assert.deepEqual(lines, [
+          { tax: 0, net: 63609, ittax: 1908.27, own: 0 },
+          { tax: 0, net: 63609, ittax: 1908.27, own: 0 },
+        ]);
+        const after = await slab3();
+        await page.getByRole('table').first().waitFor();
+        const delta = {
+          lines: after.lines - before.lines,
+          taxable: Math.round((after.taxable - before.taxable) * 100) / 100,
+          tax: Math.round((after.tax - before.tax) * 100) / 100,
+        };
+        assert.deepEqual(delta, { lines: 2, taxable: 127218, tax: 3816.54 });
+        const gstr = page.waitForResponse(
+          (r) => new URL(r.url()).pathname === '/api/gst/gstr1' && r.request().method() === 'GET',
+        );
+        await page.goto('/reports/gstr1');
+        const hsn = (await (await gstr).json()).hsn.find((r) => r.hsn === ITEM);
+        assert.deepEqual(
+          { taxable: hsn.taxable, cgst: hsn.cgst, sgst: hsn.sgst, igst: hsn.igst },
+          { taxable: 127218, cgst: 954.14, sgst: 954.13, igst: 1908.27 },
+        );
+        await ctx.shot(page, 'gstr1-sale-line-gst');
+        return {
+          observation: `lines ${JSON.stringify(lines)}; HSN summary slab 3 delta ${JSON.stringify(delta)}; GSTR-1 HSN ${JSON.stringify(hsn)}`,
+          expected: {
+            delta: { lines: 2, taxable: 127218, tax: 3816.54 },
+            cgst: 954.14,
+            sgst: 954.13,
+            igst: 1908.27,
+          },
+          database: { lines },
+          downstream: { hsnSummaryDelta: delta, gstr1Hsn: hsn },
+        };
+      },
+    ),
+
+    C(
       'formula.hsn-fnv-midpoint',
       'T03',
       'mutation',

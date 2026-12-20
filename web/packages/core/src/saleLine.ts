@@ -300,8 +300,10 @@ export interface SaleLineTotalsResult extends SaleLineTotalsCells {
   lbrAmtChanged: boolean;
   /** Column 23 was written by this step (a typed item amount, the rate derived from it). */
   amountChanged: boolean;
-  /** Column 24 was written (column 83, the Lbr% the rate came from, follows it). */
+  /** Column 24 was written. */
   lbrPctChanged: boolean;
+  /** Column 83 (the Lbr% the rate came from) took the new Lbr%: the Tax% step sets it (:11800), the Tot Amt step not. */
+  lbrPctTracked: boolean;
 }
 
 const nz = (v: number) => (Number.isFinite(v) ? v : 0);
@@ -330,7 +332,12 @@ export function saleLineTotalsStep(
   s: SaleLineTotalsSettings,
 ): SaleLineTotalsResult {
   const c: SaleLineTotalsCells = { ...input };
-  const out = { lbrAmtChanged: false, amountChanged: false, lbrPctChanged: false };
+  const out = {
+    lbrAmtChanged: false,
+    amountChanged: false,
+    lbrPctChanged: false,
+    lbrPctTracked: false,
+  };
   if (c.mrp !== 0) return { ...c, ...out };
   const digits = s.allRoundingRemoved ? 2 : 0;
   const typed = edit ? nz(edit.typed) : 0;
@@ -427,6 +434,7 @@ export function saleLineTotalsStep(
       if (c.lbrPct !== 0 && c.rate !== 0 && edit?.column === 36 && typed !== 0 && c.making !== 0) {
         c.lbrPct = formatCell2((c.making * 100) / c.rate);
         out.lbrPctChanged = true;
+        out.lbrPctTracked = true;
       }
     }
   } else {

@@ -144,8 +144,14 @@ export function commitSaleLineTotals<T extends SaleLineTotalsRow>(
   if (r.amountChanged) {
     next = { ...next, metalAmount: String(r.amount), rate: cellText(r.rate) };
   }
+  // Column 83 follows Lbr% only from the Tax% step (TR_SALE.cs:11800); after a typed Tot Amt the next edit derives the
+  // rate from the new Lbr% again, as CommPassTotal does when LBR_PRC differs from column 83 (:10999-11021).
   if (r.lbrPctChanged)
-    next = { ...next, lbrPct: String(r.lbrPct), lbrPctApplied: String(r.lbrPct) };
+    next = {
+      ...next,
+      lbrPct: String(r.lbrPct),
+      ...(r.lbrPctTracked ? { lbrPctApplied: String(r.lbrPct) } : {}),
+    };
   if (r.lbrAmtChanged) {
     next =
       r.lbrAmt === 0
