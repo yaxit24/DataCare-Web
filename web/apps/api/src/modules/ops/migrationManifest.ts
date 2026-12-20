@@ -333,4 +333,14 @@ export const EXPECTED_MIGRATIONS: ReadonlyArray<{
     name: '20261220130000_srno_mast_per_tag_rows',
     checksum: '88ae94d9ec4a805b8394917504ac0889f89715882168fb3fa1b52fe96dbe2a99',
   },
+  {
+    // B246: CARD, the desktop's 00040 CARD A/C (group 19) the Sales card help lists beside BANK A/C (TR_SALE.cs:18630).
+    name: '20261220140000_card_account',
+    checksum: '3b41794efa11daa49599fc67931167192239be50c728b57859423561304b39fb',
+  },
+  {
+    // B247: the web return book PRT takes the desktop 048's BOOK_TYPE 'F' (no tax proposed, TR_KR_ISU.cs:4505-4521).
+    name: '20261220150000_purchase_return_book_type',
+    checksum: '0df0a137062236c87ec691bd1f1d0a996e369dd8e4f0b8167a6e9f6d2c3fc88c',
+  },
 ];

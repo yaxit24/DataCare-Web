@@ -521,6 +521,54 @@ export const salesOrder = {
       },
     ),
     C(
+      'enter.header-flow',
+      'T04',
+      'read-only',
+      'U257: TR_SALE_ORD.cs:10334-10341, :11403-11411, :10447-10535: Vch No, Vch Date, Ref No, Party Code, then the grid TagNo (the name box only for 00020).',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await openOrder(page);
+        const active = () =>
+          page.evaluate(
+            () =>
+              document.activeElement?.getAttribute('aria-label') ??
+              document.activeElement?.id ??
+              document.activeElement?.tagName,
+          );
+        const number = page.getByTestId('sales-order-image-lookup');
+        await number.focus();
+        await number.press('Enter');
+        await page.waitForFunction(
+          () => document.activeElement?.getAttribute('aria-label') === 'Order date',
+        );
+        const date = page.getByLabel('Order date', { exact: true });
+        await date.press('Enter');
+        const afterDate = await active();
+        assert.equal(
+          afterDate,
+          'sales-header-billNo',
+          `the date goes to Ref No, landed on ${afterDate}`,
+        );
+        await page.getByLabel('Ref No', { exact: true }).press('Enter');
+        const afterRef = await active();
+        assert.equal(
+          afterRef,
+          'Customer account',
+          `Ref No goes to the party, landed on ${afterRef}`,
+        );
+        await pickCustomer(page, PARTIES.local.code);
+        await page.waitForFunction(
+          () => document.activeElement?.getAttribute('aria-label') === 'Tag item 1',
+        );
+        await ctx.shot(page, 'sales-order-header-enter');
+        return {
+          observation: 'Vch No, Order date, Ref No, Customer account, Tag item 1',
+          expected: 'Vch No, Order date, Ref No, Customer account, Tag item 1',
+        };
+      },
+    ),
+    C(
       'formula.whole-rupees',
       'T03',
       'read-only',

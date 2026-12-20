@@ -309,8 +309,16 @@ export default function SalesOrderPage() {
    * B212 / B220: a picked or entered party code fills the name and the mobile from AC_MAST (tAcCode_KeyDown,
    * TR_SALE_ORD.cs:10505-10510); the save stores MOBILE = tMobile.Text (:9161).
    */
-  const customerPicked = (row: { name?: unknown; AC_MOBILE?: unknown }) => {
+  const customerPicked = (row: { name?: unknown; code?: unknown; AC_MOBILE?: unknown }) => {
     set('acName', String(row.name ?? ''));
+    // tAcCode_KeyDown ends on the grid's first cell, or on the name box only for the walk-in code 00020
+    // (TR_SALE_ORD.cs:10527-10535).
+    const box = customerWrap.current?.querySelector('input');
+    if (box && document.activeElement === box)
+      (String(row.code ?? '') === '00020'
+        ? document.getElementById('sales-order-customer-name')
+        : document.querySelector<HTMLElement>('input[aria-label="Tag item 1"]')
+      )?.focus();
     headerDirty.current.add('mobile');
     setHeader((current) => ({ ...current, mobile: String(row.AC_MOBILE ?? '').trim() }));
   };
@@ -617,6 +625,8 @@ export default function SalesOrderPage() {
   );
   resetNextNumber.current = next.reset;
   // U14: the number box's F1 list, Up / Down and Enter (TR_SALE_ORD.cs:10295-10298, BtnF1_Click :10089-10117).
+  const refNoRef = useRef<HTMLInputElement>(null);
+  const customerWrap = useRef<HTMLDivElement>(null);
   const numberKeys = useVoucherNumberKeys({
     table: 'SL_ORD_DATA',
     book: coBook,
@@ -837,14 +847,37 @@ export default function SalesOrderPage() {
                 coYear={scope.coYear}
                 inputRef={numberKeys.dateRef}
                 onChange={(iso) => set('vchDate', iso)}
+                // mVchDate_KeyDown: Enter runs SetDate then {TAB} (TR_SALE_ORD.cs:10334-10341) to Ref No (tBillNo, TabIndex 2).
+                onAdvance={() => refNoRef.current?.focus()}
               />
             </div>
           </div>
+          <div className="field">
+            {/* tBillNo: Ref No sits between the date and the party, Enter is {TAB} (TR_SALE_ORD.cs:3293-3301, :11403-11411). */}
+            <label htmlFor="sales-header-billNo">Ref No</label>
+            <input
+              id="sales-header-billNo"
+              ref={refNoRef}
+              maxLength={20}
+              value={header.billNo ?? ''}
+              onChange={(e) => {
+                headerDirty.current.add('billNo');
+                setHeader((h) => ({ ...h, billNo: e.target.value }));
+              }}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter') return;
+                e.preventDefault();
+                e.stopPropagation();
+                customerWrap.current?.querySelector('input')?.focus();
+              }}
+            />
+          </div>
           <div className="panel">
             <div className="row">
-              <div className="field" style={{ flex: 2 }}>
+              <div className="field" style={{ flex: 2 }} ref={customerWrap}>
                 <label>Customer</label>
                 <PartyPicker
+                  advanceOnPick={false}
                   ariaLabel="Customer account"
                   value={f.acCode}
                   onChange={(v) => set('acCode', v)}
@@ -1100,7 +1133,7 @@ export default function SalesOrderPage() {
               <div className="row">
                 {[...extendedHeaderFields, ...salesOrderTenderFields]
                   // B210: the tax code is the Tax row of the totals panel.
-                  .filter(([key]) => key !== 'taxCode')
+                  .filter(([key]) => key !== 'taxCode' && key !== 'billNo')
                   .map(([key, label]) => (
                     <div className="field" key={key}>
                       <label htmlFor={`sales-header-${key}`}>
