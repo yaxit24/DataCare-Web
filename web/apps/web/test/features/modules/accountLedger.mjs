@@ -68,6 +68,12 @@ export const accountLedger = {
     'web/apps/web/components/VoucherNumberKeys.tsx',
     'web/apps/api/src/routes/accountLedger.ts',
     'web/apps/api/src/routes/ledgerFinePrints.ts',
+    'web/apps/api/src/routes/ledgerSummPrints.ts',
+    'web/apps/api/src/modules/reports/ledgerSumm.ts',
+    'web/apps/api/src/modules/reports/ledgerSummSql.ts',
+    'web/apps/api/src/modules/reports/ledgerSummPrint.ts',
+    'web/apps/api/src/modules/reports/ledgerSummPdf.ts',
+    'web/apps/api/src/modules/reports/ledgerWithWt.ts',
     'web/apps/api/src/modules/reports/ledgerFinePrints.ts',
     'web/apps/api/src/modules/reports/ledgerFineSources.ts',
     'web/apps/web/test/features/modules/accountLedger.mjs',
@@ -470,6 +476,101 @@ export const accountLedger = {
             observation: 'JmaUdr prints JmUdAmt with OpBal 100.00 / ClBal 120.00',
             expected: { opBal: 'OpBal = 100.00' },
             output: { pdfStatus: res.status },
+          };
+        }),
+    ),
+    C(
+      'output.gold-silver-summ',
+      'T16',
+      'output',
+      'RP_LEDR.cs:8252 {{Gold_Summ();}} and :8896 {{Silver_Summ();}} when chkVchSum is ticked; Gold_Summ :8437-8658; question :8626 {{Hz Jama Udhar Gold Voucher Wise Summ Report}}, :8851 {{Silver Report Summery}}; Print question :6226 {{Hz Repor With Gold and Silver....}}',
+      async (ctx) =>
+        withCase(ctx, async () => {
+          await seedAccount(ctx, 'Z800', 'ZZ SUMM');
+          // the opening, one sale with a money leg and one rate cut: the account's own legs are the 'A' rows
+          const g = (vchNo, date, o) => seedLeg(ctx, 'Z800', { vchNo, date, ...o });
+          await g('Z8001', '2024-03-31', { cr: 100, itType: 'A' });
+          await g('Z8001', '2024-03-31', { itType: 'G', sign: '+', fine: 1.5 });
+          await g('Z8002', '2024-05-10', { dr: 40, itType: 'A' });
+          await g('Z8002', '2024-05-10', { itType: 'G', sign: '-', fine: 0.5 });
+          await g('Z8003', '2024-06-15', { cr: 60, itType: 'A' });
+          await g('Z8003', '2024-06-15', { itType: 'G', sign: '+', fine: 2 });
+          await exec(
+            ctx,
+            `UPDATE "AC_DATA" SET "FINE_RATE"=5000 WHERE tenant_id=$1 AND "VCH_NO"='Z8003' AND "IT_TYPE"='G'`,
+          );
+          const { page } = await ctx.session();
+          await openScreen(page);
+          await page.locator('#al-from').fill(PRINT_FROM);
+          await page.locator('#al-to').fill(PRINT_TO);
+          await page.getByLabel('Vch Summ').check();
+          await button(page, 'Run').click();
+          const row = page.locator('table.grid tbody tr', { hasText: 'ZZ SUMM' }).first();
+          await row.waitFor();
+          await row.dblclick();
+          await page.waitForFunction(
+            () => document.querySelector('#al-view')?.value === 'voucher-summary',
+          );
+          await button(page, 'Gold').waitFor();
+          // Gold with Vch Summ ticked: Gold_Summ, its own question, the voucher-wise layout on Yes
+          const gold = await pressPrint(page, 'Gold', true);
+          assert.equal(gold.question, 'Hz Jama Udhar Gold Voucher Wise Summ Report');
+          assert.equal(gold.status, 200);
+          assert.match(gold.type, /application\/pdf/);
+          assert.match(gold.url, /\/gold-summ\/export\.pdf/);
+          const data = await printData(page, gold.url);
+          assert.equal(data.body.report, 'JmUdFineHzSummVch');
+          for (const p of [
+            'OpBal = 1.50',
+            'ClBal = 3.00',
+            'OpAmtBal = 100.00',
+            'ClAmtBal = 120.00',
+          ])
+            assert.ok(data.body.parameters.includes(p), `parameter ${p}`);
+          // the account's own legs (ISR 1) and the rate cut (ISR 2), one per voucher line
+          assert.deepEqual(
+            data.body.rows.map((r) => [r.vchNo, r.ord, r.crAmt, r.drAmt, r.fine]),
+            [
+              ['Z8002', 0, 0, 40, 0],
+              ['Z8003', 0, 60, 0, 0],
+              ['Z8003', 1, 0, 0, 2],
+            ],
+          );
+          const html = await printedHtml(page, gold.url);
+          const text = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+          for (const part of ['data-half="Jma"', 'data-half="Udr"', 'data-row="opening"'])
+            assert.ok(html.includes(part), `printed page has ${part}`);
+          for (const caption of [
+            'Opening Balance',
+            'Closing Balance 120.00 Jama',
+            'Net Fine Balance 3.000 Jama',
+            'Fine Jma 3.500 Udr 0.000',
+            'Amount Jma 160.00 Udr 40.00',
+            'RATE CUT',
+          ])
+            assert.ok(text.includes(caption), `printed page says ${caption}`);
+          // Silver with Vch Summ ticked: Silver_Summ
+          const silver = await pressPrint(page, 'Silver', true);
+          assert.equal(silver.question, 'Silver Report Summery');
+          assert.equal(silver.status, 200);
+          assert.match(silver.url, /\/silver-summ\/export\.pdf/);
+          assert.equal((await printData(page, silver.url)).body.report, 'JmUdFineSlSum');
+          // Print asks the Hz question; Yes prints the AcWithWt layout of the ticked box
+          const wt = await pressPrint(page, 'Print', true);
+          assert.equal(wt.question, 'Hz Repor With Gold and Silver....');
+          assert.equal(wt.status, 200);
+          assert.match(wt.url, /\/with-wt\/export\.pdf/);
+          assert.match(wt.url, /vchSumm=Y/);
+          const wtHtml = await printedHtml(page, wt.url);
+          assert.ok(wtHtml.includes('data-template="AcWithWtSumm"'));
+          const wtText = wtHtml.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+          for (const caption of ['Opening Balance :', 'Closing Balance', '120.00 Cr', '3.000 Cr'])
+            assert.ok(wtText.includes(caption), `With Wt page says ${caption}`);
+          return {
+            observation:
+              'Vch Summ ticked: Gold and Silver print the voucher-wise summaries and Print the AcWithWtSumm page',
+            expected: { report: 'JmUdFineHzSummVch', withWt: 'AcWithWtSumm' },
+            output: { pdfStatus: gold.status, contentType: gold.type },
           };
         }),
     ),

@@ -1038,6 +1038,16 @@ route('Reports/Account Ledger', [
   'GET /reports/account-ledger/ac-purc',
   'GET /reports/account-ledger/ac-purc/export.pdf',
   'GET /reports/account-ledger/ac-purc/export.xlsx',
+  // WP-R1J: the voucher-wise Gold and Silver summaries (Gold_Summ, Silver_Summ) and the Print Hz question (AcWithWt*).
+  'GET /reports/account-ledger/gold-summ',
+  'GET /reports/account-ledger/gold-summ/export.pdf',
+  'GET /reports/account-ledger/gold-summ/export.xlsx',
+  'GET /reports/account-ledger/silver-summ',
+  'GET /reports/account-ledger/silver-summ/export.pdf',
+  'GET /reports/account-ledger/silver-summ/export.xlsx',
+  'GET /reports/account-ledger/with-wt',
+  'GET /reports/account-ledger/with-wt/export.pdf',
+  'GET /reports/account-ledger/with-wt/export.xlsx',
 ]);
 route('Reports/Account Balances', ['GET /reports/account-balances']);
 route('Reports/Outstanding (Debtors/Creditors)', ['GET /reports/outstanding']);
@@ -1184,6 +1194,12 @@ const PRINT_ROUTES = new Set<string>([
   'GET /reports/account-ledger/silver-fine/export.xlsx',
   'GET /reports/account-ledger/in-out/export.pdf',
   'GET /reports/account-ledger/in-out/export.xlsx',
+  'GET /reports/account-ledger/gold-summ/export.pdf',
+  'GET /reports/account-ledger/gold-summ/export.xlsx',
+  'GET /reports/account-ledger/silver-summ/export.pdf',
+  'GET /reports/account-ledger/silver-summ/export.xlsx',
+  'GET /reports/account-ledger/with-wt/export.pdf',
+  'GET /reports/account-ledger/with-wt/export.xlsx',
   'GET /tour-orders/confirmation',
   'GET /sales/invoice',
   'GET /sales-quotations/quotation',

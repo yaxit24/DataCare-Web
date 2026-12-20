@@ -73,7 +73,9 @@ export default function AccountLedgerPage() {
   const { filters, setFilters, result, error, busy, message, defaults } = l;
   const needsAccount = filters.view === 'detail' || filters.view === 'voucher-summary';
   const views = ageingOffered(useEditionCode()) ? VIEWS : VIEWS.filter((v) => v.value !== 'ageing');
-  const drilled = result?.view === 'detail' && !!result.account;
+  // The print buttons show in both drill-downs: Back (voucher grid) and Back1 (detail), RP_LEDR.cs:10405-10430.
+  const drilled =
+    (result?.view === 'detail' || result?.view === 'voucher-summary') && !!result.account;
   const inDrill = result?.view === 'detail' || result?.view === 'voucher-summary';
   // A silver company shows its gold columns only when "Gold Col Show" is ticked (RP_LEDR.cs:4555-4558, :7005-7022).
   const silverCompany = defaults?.metalType === 'S';

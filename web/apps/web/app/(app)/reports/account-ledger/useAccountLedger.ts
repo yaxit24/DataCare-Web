@@ -63,6 +63,17 @@ export const FINE_PRINT_QUESTION: Partial<Record<FinePrintKind, string>> = {
   'silver-fine': 'Hz Jama Udhar Silver Report',
 };
 
+/** The Yes/No questions of the voucher-wise summaries ("Vch Summ" ticked): Yes picks the summary layout. */
+export const SUMM_PRINT_QUESTION: Partial<Record<FinePrintKind, string>> = {
+  // RP_LEDR.cs:8626 {{Hz Jama Udhar Gold Voucher Wise Summ Report}}
+  'gold-fine': 'Hz Jama Udhar Gold Voucher Wise Summ Report',
+  // RP_LEDR.cs:8851 {{Silver Report Summery}}
+  'silver-fine': 'Silver Report Summery',
+};
+
+/** The Print question of a drill-down (RP_LEDR.cs:6226): Yes prints the gold and silver columns (AcWithWt*). */
+export const WITH_WT_QUESTION = 'Hz Repor With Gold and Silver....';
+
 /** The desktop text of a refused zoom (RP_LEDR.cs:10650). */
 export const NO_RIGHTS_ZOOM = 'You Have No Rights...';
 
@@ -279,9 +290,32 @@ export function useAccountLedger(): UseAccountLedger {
   );
 
   const print = useCallback(() => {
+    // BtnPrint inside a drill-down asks "Hz Repor With Gold and Silver...." (RP_LEDR.cs:6226); Yes prints AcWithWtSumm
+    // ("Vch Summ" ticked) or AcWithWtGold, No the plain ledger.
+    const acCode = result?.account?.acCode;
+    if (result && acCode && (result.view === 'detail' || result.view === 'voucher-summary')) {
+      if (window.confirm(WITH_WT_QUESTION)) {
+        const p = new URLSearchParams({ acCode });
+        const fromDate = result.period.fromDate || filters.fromDate;
+        const toDate = result.period.toDate || filters.toDate;
+        if (fromDate) p.set('fromDate', fromDate);
+        if (toDate) p.set('toDate', toDate);
+        if (filters.vchSummary) p.set('vchSumm', 'Y');
+        setError('');
+        downloadPdf(
+          `/reports/account-ledger/with-wt/export.pdf?${p}`,
+          `ledger-with-wt-${acCode}`,
+        ).catch((e) =>
+          setError(
+            e instanceof ApiError ? e.body?.message || e.body?.error || e.message : 'failed',
+          ),
+        );
+        return;
+      }
+    }
     const path = exportPath('pdf');
     if (path) openDocument(`/api${path}`);
-  }, [exportPath]);
+  }, [exportPath, result, filters.fromDate, filters.toDate, filters.vchSummary]);
 
   const excel = useCallback(() => {
     const path = exportPath('xlsx');
@@ -301,26 +335,30 @@ export function useAccountLedger(): UseAccountLedger {
   const finePrint = useCallback(
     async (kind: FinePrintKind) => {
       const acCode = result?.account?.acCode;
-      if (!result || result.view !== 'detail' || !acCode) return;
+      if (!result || !acCode || (result.view !== 'detail' && result.view !== 'voucher-summary'))
+        return;
       setError('');
       const p = new URLSearchParams({ acCode });
       const fromDate = result.period.fromDate || filters.fromDate;
       const toDate = result.period.toDate || filters.toDate;
       if (fromDate) p.set('fromDate', fromDate);
       if (toDate) p.set('toDate', toDate);
-      const question = FINE_PRINT_QUESTION[kind];
+      // "Vch Summ" ticked: Gold and Silver walk the voucher grid (Gold_Summ :8252, Silver_Summ :8896)
+      const summ = filters.vchSummary && (kind === 'gold-fine' || kind === 'silver-fine');
+      const question = summ ? SUMM_PRINT_QUESTION[kind] : FINE_PRINT_QUESTION[kind];
       if (question) p.set('hz', window.confirm(question) ? 'Y' : 'N');
+      const route = summ ? (kind === 'gold-fine' ? 'gold-summ' : 'silver-summ') : kind;
       try {
         await downloadPdf(
-          `/reports/account-ledger/${kind}/export.pdf?${p}`,
-          `ledger-${kind}-${acCode}`,
+          `/reports/account-ledger/${route}/export.pdf?${p}`,
+          `ledger-${route}-${acCode}`,
         );
       } catch (e) {
         // The server sends the desktop text, e.g. "You Have No Print Rights....." (RP_LEDR.cs:8236).
         setError(e instanceof ApiError ? e.body?.message || e.body?.error || e.message : 'failed');
       }
     },
-    [result, filters.fromDate, filters.toDate],
+    [result, filters.fromDate, filters.toDate, filters.vchSummary],
   );
 
   return {

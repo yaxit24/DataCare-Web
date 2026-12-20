@@ -239,8 +239,9 @@ describe('route policy registry', () => {
     // WP-T2G (B211) adds the Sales Return tax help and new-voucher default GET /sales-returns/taxes: 908 + 1 = 909.
     // WP-R1H (G113) adds the Cash Bank report's voucher zoom GET /reports/cash-book/zoom: 909 + 1 = 910.
     // WP-R1I adds the Ledger Report In Out and Ac Purc prints (data, PDF, Excel each): 910 + 6 = 916.
-    expect(routes).toHaveLength(916);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(916);
+    // WP-R1J adds the Ledger Report Gold / Silver voucher summaries and the Hz With Weight print (data, PDF, Excel each): 916 + 9 = 925.
+    expect(routes).toHaveLength(925);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(925);
 
     const policies = routes.map((route) => ({
       ...route,
