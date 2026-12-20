@@ -673,6 +673,62 @@ describe('WP-30: fine kasar and the item-detail rows', () => {
       details: [DIAMOND],
     };
 
+    it('B146: the import carries BagWt, Lbr%, KrTouch, KrWst% and KrFine; a blank cell is not sent; the reopen sends them back', () => {
+      // TR_WH_SALE.cs:16757, :16836, :16868-16876; the save writes them (:13095, :13111, :13129-13131).
+      const [shown] = approvalImportLines([
+        {
+          ...approvalLine,
+          BAG_WT: 0.125,
+          LBR_PRC: 12.35,
+          KR_TOUCH: 92.35,
+          KR_WEST_PRC: 1.24,
+          KR_FINE: 9.457,
+        },
+      ]);
+      expect(linePayload(shown!, 'issue')).toMatchObject({
+        bagWt: 0.125,
+        lbrPrc: 12.35,
+        krTouch: 92.35,
+        krWestPct: 1.24,
+        krFine: 9.457,
+      });
+      // The API answers the five hidden or shown (the import walks no row); a row without a value (null) sends nothing,
+      // so the server keeps its default.
+      const [hidden] = approvalImportLines([
+        {
+          ...approvalLine,
+          BAG_WT: null,
+          LBR_PRC: null,
+          KR_TOUCH: 92.35,
+          KR_WEST_PRC: 1.24,
+          KR_FINE: 9.457,
+        },
+      ]);
+      const sent = linePayload(hidden!, 'issue') as Record<string, unknown>;
+      expect([sent.bagWt, sent.lbrPrc, sent.krTouch]).toEqual([undefined, undefined, 92.35]);
+      // DISPLAY_DATA (:12467, :12515-12520) puts them back; an unchanged save sends them again.
+      const reopened = voucherFromSaved({
+        lines: [
+          {
+            itCode: 'LR916',
+            grossWt: 10,
+            bagWt: 0,
+            lbrPrc: 0,
+            krTouch: 92.35,
+            krWestPct: 1.24,
+            krFine: 9.457,
+          },
+        ],
+      } as any).issued[0]!;
+      expect(linePayload(reopened, 'issue')).toMatchObject({
+        bagWt: 0,
+        lbrPrc: 0,
+        krTouch: 92.35,
+        krWestPct: 1.24,
+        krFine: 9.457,
+      });
+    });
+
     it('the "Yes" import keeps the ghat weight, col 62 and the APR_IDTL rows, sent as copied on a tagged line', () => {
       // TR_WH_SALE.cs:16785-16789 (cols 19/73), :16702 (col 62), :16904 + :16943-17055 (DtIdtl from APR_IDTL).
       const [line, spare] = approvalImportLines([approvalLine]);

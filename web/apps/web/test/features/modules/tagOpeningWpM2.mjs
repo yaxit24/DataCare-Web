@@ -14,6 +14,7 @@ import { fillVoucherNo } from './voucherBox.mjs';
  * - U17: Only Tag Entry shows the stock item's name and balance (pcs, gross, net up to the date, :12418-12432).
  * - U21: Item Type (Gold / Silver / All, :10137-10146) narrows the item help to that metal (:8102).
  * - U18: with CO_SET_NEW.TAG_VCH_AUTO_SAVE = 'Y', Enter on the last cell of the last row saves (:9105-9111).
+ * - B250: a hidden Lbr% column (COL_MAST TAG_DETL) takes no item Labour %, so the tag saves LBR_PRC 0 (NextDm :8089).
  */
 export function tagOpeningWpM2Cases(h) {
   const { C, openScreen, pick, grid, fillTag, save, reopen, removeVoucher, pad, OPEN_BOOK, GOLD } =
@@ -530,6 +531,96 @@ export function tagOpeningWpM2Cases(h) {
             before[0].p,
             before[0].s,
           );
+        }
+      },
+    ),
+    C(
+      'wpm2.b250-hidden-lbr-pct-saves-zero',
+      'T03',
+      'mutation',
+      "B250, final QA Q4-03: the item's Labour % fills the Lbr% cell only while that column is shown (NextDm TR_TAG_OPBL.cs:8089-8101, mSG.ColWidth(30) <> 0); COL_MAST TAG_DETL Lbr% N hides it (:5293-5306), so a gram-labour tag saves BAR_DETL LBR_PRC 0, LBR_TYPE G, LBR_RATE 450, LBR_AMT 4500 (:9207)",
+      async (ctx) => {
+        const exec = (sql, ...p) => ctx.owner.$executeRawUnsafe(sql, TENANT, ...p);
+        const [item] = await ctx.rows(
+          `SELECT coalesce("IT_LBR_RATE",0)::float rate, coalesce("LBR_PRC",0)::float prc, coalesce("RATE_TYPE",'') rt
+             FROM "ITEM_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "IT_CODE"=$2`,
+          GOLD,
+        );
+        assert.ok(item, 'the gold item exists');
+        assert.notEqual(item.rt.toUpperCase(), 'P', 'the item is not piece-rated');
+        const coSet = await ctx.rows(
+          `SELECT row_id::text id, "LBR_TYPE" lt FROM "CO_SET" WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+        );
+        const columns = await ctx.rows(
+          `SELECT row_id::text id, "YES_NO" yn FROM "COL_MAST"
+            WHERE tenant_id=$1 AND "CO_CODE"='01' AND "BOOK_NAME"='TAG_DETL' AND "COL_NAME"='Lbr%'`,
+        );
+        await exec(
+          `UPDATE "ITEM_MAST" SET "IT_LBR_RATE"=450,"LBR_PRC"=8 WHERE tenant_id=$1 AND "CO_CODE"='01' AND "IT_CODE"=$2`,
+          GOLD,
+        );
+        await exec(`UPDATE "CO_SET" SET "LBR_TYPE"='G' WHERE tenant_id=$1 AND "CO_CODE"='01'`);
+        if (columns.length)
+          await exec(
+            `UPDATE "COL_MAST" SET "YES_NO"='N' WHERE tenant_id=$1 AND "CO_CODE"='01' AND "BOOK_NAME"='TAG_DETL' AND "COL_NAME"='Lbr%'`,
+          );
+        else
+          await exec(
+            `INSERT INTO "COL_MAST"(tenant_id,"CO_CODE","BOOK_NAME","COL_NAME","COL_NEW_NAME","COL_RPT","YES_NO")
+             VALUES ($1,'01','TAG_DETL','Lbr%','Lbr%','N','N')`,
+          );
+        const { page } = await ctx.session();
+        let saved;
+        try {
+          await at1366(page);
+          await openScreen(page);
+          await fillTag(page, 1, { gross: '10', net: '10', touch: '100' });
+          // The item proposal fills LbrRate 450.00 (TR_TAG_OPBL.cs:8183-8195) and the G labour follows the weight.
+          const rate = grid(page, 'lbrRate', 1);
+          for (let i = 0; i < 50 && (await rate.inputValue()) !== '450.00'; i++)
+            await page.waitForTimeout(100);
+          assert.equal(await rate.inputValue(), '450.00');
+          saved = await saveNew(page);
+          const [row] = await ctx.rows(
+            `SELECT coalesce("LBR_PRC",0)::float prc, coalesce("LBR_TYPE",'') lt, coalesce("LBR_RATE",0)::float rate,
+                    coalesce("LBR_AMT",0)::float amt, coalesce("ITM_NWT",0)::float nwt
+               FROM "BAR_DETL" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3`,
+            OPEN_BOOK,
+            saved.vchNo,
+          );
+          // Hand-derived from the desktop row of Q4-03: LBR_PRC 0, type G, rate 450, amount 450 x 10 = 4500.
+          assert.deepEqual(row, { prc: 0, lt: 'G', rate: 450, amt: 4500, nwt: 10 });
+          return {
+            observation: `LBR_PRC ${row.prc}, LBR_TYPE ${row.lt}, LBR_RATE ${row.rate}, LBR_AMT ${row.amt}`,
+            expected: 'LBR_PRC 0, LBR_TYPE G, LBR_RATE 450, LBR_AMT 4500 (desktop Q4G00001)',
+            database: { row },
+            downstream: { voucher: saved.vchNo },
+          };
+        } finally {
+          if (saved) await removeVoucher(page, saved.vchNo);
+          await exec(
+            `UPDATE "ITEM_MAST" SET "IT_LBR_RATE"=$3,"LBR_PRC"=$4 WHERE tenant_id=$1 AND "CO_CODE"='01' AND "IT_CODE"=$2`,
+            GOLD,
+            item.rate,
+            item.prc,
+          );
+          for (const r of coSet)
+            await exec(
+              `UPDATE "CO_SET" SET "LBR_TYPE"=$3 WHERE tenant_id=$1 AND row_id=$2::bigint`,
+              r.id,
+              r.lt,
+            );
+          if (columns.length)
+            for (const r of columns)
+              await exec(
+                `UPDATE "COL_MAST" SET "YES_NO"=$3 WHERE tenant_id=$1 AND row_id=$2::bigint`,
+                r.id,
+                r.yn,
+              );
+          else
+            await exec(
+              `DELETE FROM "COL_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "BOOK_NAME"='TAG_DETL' AND "COL_NAME"='Lbr%'`,
+            );
         }
       },
     ),

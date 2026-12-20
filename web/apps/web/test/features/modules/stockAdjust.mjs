@@ -185,6 +185,26 @@ const waitFocus = (page, label) =>
   );
 const cell = (page, label, line) => page.getByLabel(`${label} line ${line}`, { exact: true });
 const alert = (page, text) => page.getByRole('alert').filter({ hasText: text }).waitFor();
+/**
+ * B251: Enter in the blank Counter of a tag-less line with an item opens the location's counter help, as the running Lite
+ * desktop does (final QA Q4-05, Q-stockadj-5-desk.png); Enter takes the first counter by name, the cursor stays in
+ * Counter, and the next Enter moves on to Design. Returns the code picked.
+ */
+async function counterFromHelp(page, line) {
+  await waitFocus(page, `Counter line ${line}`);
+  assert.equal(await cell(page, 'Counter', line).inputValue(), '', 'the counter starts blank');
+  await page.keyboard.press('Enter');
+  const help = page.getByRole('dialog', { name: 'Counter help' });
+  await help.waitFor();
+  await page.keyboard.press('Enter');
+  await help.waitFor({ state: 'detached' });
+  await waitFocus(page, `Counter line ${line}`);
+  const code = await cell(page, 'Counter', line).inputValue();
+  assert.ok(code, 'the help filled the counter');
+  await page.keyboard.press('Enter');
+  await waitFocus(page, `Design line ${line}`);
+  return code;
+}
 
 async function open(ctx, user) {
   const session = await ctx.session(user);
@@ -1492,9 +1512,7 @@ export const stockAdjust = {
           .first()
           .waitFor();
         await page.keyboard.press('Enter');
-        await waitFocus(page, 'Counter line 1');
-        await page.keyboard.press('Enter');
-        await waitFocus(page, 'Design line 1');
+        await counterFromHelp(page, 1);
         await page.keyboard.press('Enter');
         await waitFocus(page, 'Size line 1');
         await page.keyboard.press('Enter');
@@ -1663,7 +1681,8 @@ export const stockAdjust = {
             .first()
             .waitFor();
           await page.keyboard.press('Enter');
-          for (const label of ['Counter', 'Design', 'Size']) {
+          await counterFromHelp(page, 1);
+          for (const label of ['Design', 'Size']) {
             await waitFocus(page, `${label} line 1`);
             await page.keyboard.press('Enter');
           }
@@ -1703,7 +1722,7 @@ export const stockAdjust = {
       'u231.blank-itcode-opens-item-help-and-counter-help',
       'T17',
       'read-only',
-      'U231, TEXT_ENTRY_KeyDown cols 4 and 5 (TR_TAG_CAN.cs:4191-4258): Enter on a blank ItCode opens the item help ItemName, ItCode, Group; a typed counter not in TABLE_MAST opens the counter help; a blank counter moves on',
+      'U231, TEXT_ENTRY_KeyDown cols 4 and 5 (TR_TAG_CAN.cs:4191-4258): Enter on a blank ItCode opens the item help ItemName, ItCode, Group; a typed counter not in TABLE_MAST opens the counter help; a blank counter on the tag-less line opens it too (B251)',
       async (ctx) => {
         const { page } = await open(ctx);
         await cell(page, 'TagNo', 1).focus();
@@ -1720,9 +1739,9 @@ export const stockAdjust = {
         await page.keyboard.press('Enter');
         await items.waitFor({ state: 'detached' });
         assert.equal(await cell(page, 'ItCode', 1).inputValue(), ITEMS.gold.code);
+        // B251: a blank counter on this tag-less line opens the counter help (the running desktop, Q4-05).
         await cell(page, 'Counter', 1).focus();
-        await cell(page, 'Counter', 1).press('Enter');
-        await waitFocus(page, 'Design line 1');
+        await counterFromHelp(page, 1);
         await cell(page, 'Counter', 1).fill('ZZ9');
         await cell(page, 'Counter', 1).press('Enter');
         const counters = page.getByRole('dialog', { name: 'Counter help' });
@@ -1739,6 +1758,78 @@ export const stockAdjust = {
             'blank ItCode opened the item help; ZZ9 opened the counter help and a pick replaced it',
           expected: 'ItemName/ItCode/Group, Counter/Code',
         };
+      },
+    ),
+    C(
+      'b251.tagless-line-counter-from-help-is-saved',
+      'T17',
+      'mutation',
+      'B251, final QA Q4-05: after the item pick of a tag-less line, Enter in the blank Counter opens the location counter help (Q-stockadj-5-desk.png); the picked code is saved in BAR_CAN_DETL.TBL_CODE (TR_TAG_CAN.cs:5133) and MAIN_STOCK.TBL_CODE (Ac_Stock.cs:48-58, A.TBL_CODE)',
+      async (ctx) => {
+        // The help lists TABLE_MAST of the location by name (TR_TAG_CAN.cs:4238); Enter takes its first row.
+        const [first] = await ctx.rows(
+          `SELECT "TABLE_CODE" code FROM "TABLE_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "LC_CODE"='01'
+            ORDER BY "TABLE_NAME" LIMIT 1`,
+        );
+        assert.ok(first?.code, 'the feature company has a counter');
+        const { page } = await open(ctx);
+        await page.setViewportSize({ width: 1366, height: 768 });
+        let voucherNo;
+        try {
+          await cell(page, 'TagNo', 1).focus();
+          await page.keyboard.press('Enter');
+          await waitFocus(page, 'ItCode line 1');
+          await page.keyboard.type(ITEMS.gold.code);
+          await cell(page, 'ItCode', 1)
+            .locator('xpath=..')
+            .getByText(ITEMS.gold.code, { exact: true })
+            .first()
+            .waitFor();
+          await page.keyboard.press('Enter');
+          const picked = await counterFromHelp(page, 1);
+          assert.equal(picked, first.code);
+          await page.keyboard.press('Enter');
+          await waitFocus(page, 'Size line 1');
+          await page.keyboard.press('Enter');
+          await waitFocus(page, 'Sign line 1');
+          await page.keyboard.type('+');
+          await page.keyboard.press('Enter');
+          await waitFocus(page, 'BagWt line 1');
+          await page.keyboard.press('Enter');
+          await waitFocus(page, 'Pcs line 1');
+          await cell(page, 'Pcs', 1).fill('1');
+          await page.keyboard.press('Enter');
+          await waitFocus(page, 'GrWt line 1');
+          await page.keyboard.type('0.500');
+          await page.keyboard.press('Enter');
+          await waitFocus(page, 'LsWt line 1');
+          await page.keyboard.press('Enter');
+          assert.equal(await cell(page, 'Pcs', 1).inputValue(), '1');
+          assert.equal(await cell(page, 'NetWt', 1).inputValue(), '0.500');
+          const response = await save(page);
+          assert.equal(response.status(), 201, await response.text());
+          voucherNo = String((await response.json()).voucherNo);
+          const detail = await ctx.rows(
+            `SELECT "TAG_NO" tag,"TBL_CODE" tbl,"ITM_SIGN" sign FROM "BAR_CAN_DETL"
+              WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+            voucherNo,
+          );
+          assert.deepEqual(detail, [{ tag: 'N', tbl: first.code, sign: '+' }]);
+          const stock = await ctx.rows(
+            `SELECT "TAG_NO" tag,"TBL_CODE" tbl,"ITM_SIGN" sign,"TR_TYPE" tr,coalesce("ITM_NWT",0)::float nwt
+               FROM "MAIN_STOCK" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+            voucherNo,
+          );
+          assert.deepEqual(stock, [{ tag: 'N', tbl: first.code, sign: '+', tr: 'I', nwt: 0.5 }]);
+          return {
+            observation: `the counter help filled ${picked}; the + line saved TBL_CODE ${picked}`,
+            expected: `BAR_CAN_DETL and MAIN_STOCK TBL_CODE ${first.code}`,
+            database: { detail },
+            downstream: { stock },
+          };
+        } finally {
+          if (voucherNo) await dropVoucher(page, API, voucherNo, BOOK);
+        }
       },
     ),
     C(
@@ -1832,7 +1923,8 @@ export const stockAdjust = {
             .first()
             .waitFor();
           await page.keyboard.press('Enter');
-          for (const label of ['Counter', 'Design', 'Size']) {
+          await counterFromHelp(page, 1);
+          for (const label of ['Design', 'Size']) {
             await waitFocus(page, `${label} line 1`);
             await page.keyboard.press('Enter');
           }

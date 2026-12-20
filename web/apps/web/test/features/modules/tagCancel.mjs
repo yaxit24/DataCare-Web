@@ -509,6 +509,29 @@ export const tagCancel = {
       },
     ),
     C(
+      'b251.tag-line-counter-from-the-tag-no-help',
+      'T03',
+      'read-only',
+      "B251 guard (shared TagCancelForm): a picked tag fills Counter from BAR_DETL.TBL_CODE (TR_TAG_CAN.cs:3979) and the cell is the tag's; Enter there opens no counter help (the help on a blank counter is the tag-less Stock Adjust line's, Q4-05)",
+      async (ctx) => {
+        const t = await seedTag(ctx, { counter: '001' });
+        const page = await open(ctx);
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await pickTag(page, 1, t.tag);
+        const counter = page.getByLabel('Counter line 1', { exact: true });
+        assert.equal(await counter.inputValue(), '001');
+        await counter.focus();
+        await page.keyboard.press('Enter');
+        await page.waitForTimeout(500);
+        assert.equal(await page.getByRole('dialog', { name: 'Counter help' }).count(), 0);
+        assert.equal(await counter.inputValue(), '001');
+        return {
+          observation: `${t.tag}: Counter ${await counter.inputValue()}, no counter help`,
+          expected: 'Counter 001 from the tag, no help',
+        };
+      },
+    ),
+    C(
       'refusal.duplicate-tag-no-write',
       'T04',
       'refusal',

@@ -192,7 +192,10 @@ export interface TagOpeningItemView {
   pcs: number;
   grossWt: number;
   netWt: number;
-  /** The item master's proposals for a new grid row (TR_TAG_OPBL.cs:8183-8236): IT_LBR_RATE, LBR_PRC, IT_TOUCH, IT_WEST. */
+  /** The item master's proposals for a new grid row (TR_TAG_OPBL.cs:8183-8236): IT_LBR_RATE, LBR_PRC, IT_TOUCH, IT_WEST.
+   *  B250: LBR_PRC is proposed only while the grid shows its Lbr% column (`If mSG.ColWidth(30) <> 0`, NextDm
+   *  TR_TAG_OPBL.cs:8089-8101); COL_MAST TAG_DETL 'Lbr%' YES_NO 'N' gives the column width 0 (:5293-5306), so the
+   *  proposal is 0 and the saved tag keeps LBR_PRC 0 (:9207 writes the cell). */
   lbrRate: number;
   lbrPct: number;
   touch: number;
@@ -203,7 +206,8 @@ export interface TagOpeningItemView {
  * The stock item beside the Only Tag Entry header (TR_TAG_OPBL.cs:12384-12432): its name and its balance in the
  * company, location and year up to the voucher date, `+` rows minus `-` rows of MAIN_STOCK (pcs, gross, net).
  * An unknown code answers null (the desktop opens the item help instead). The grid's item cell reads the same view for
- * the master's labour rate, labour %, touch and wastage, which fill the row's blank cells (TR_TAG_OPBL.cs:8183-8236).
+ * the master's labour rate, labour %, touch and wastage, which fill the row's blank cells (TR_TAG_OPBL.cs:8183-8236);
+ * the labour % only when the company's column setup shows the Lbr% column (B250, see `lbrPct`).
  */
 export async function tagOpeningStockItem(
   prisma: any,
@@ -235,6 +239,15 @@ export async function tagOpeningStockItem(
       date,
     );
     const sum = sums[0] ?? {};
+    // B250: the Lbr% cell takes the item's LBR_PRC only when its column is shown (NextDm TR_TAG_OPBL.cs:8089); the
+    // COL_MAST loop hides a column whose TAG_DETL row says YES_NO 'N' (:5293-5306), and a missing row leaves it shown.
+    const lbrPctColumn: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
+      `SELECT "YES_NO" FROM "COL_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "BOOK_NAME"='TAG_DETL' AND "COL_NAME"='Lbr%'
+        ORDER BY row_id LIMIT 1`,
+      scope.tenantId,
+      scope.coCode,
+    );
+    const lbrPctShown = text(lbrPctColumn[0]?.YES_NO).toUpperCase() !== 'N';
     return {
       itCode: code,
       itName: text(items[0]!.IT_NAME),
@@ -242,7 +255,7 @@ export async function tagOpeningStockItem(
       grossWt: round(n(sum.gwt), 3),
       netWt: round(n(sum.nwt), 3),
       lbrRate: n(items[0]!.IT_LBR_RATE),
-      lbrPct: n(items[0]!.LBR_PRC),
+      lbrPct: lbrPctShown ? n(items[0]!.LBR_PRC) : 0,
       touch: n(items[0]!.IT_TOUCH),
       westPct: n(items[0]!.IT_WEST),
     };

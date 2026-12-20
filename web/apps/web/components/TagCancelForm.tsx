@@ -474,6 +474,15 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
         focusNextCell(`Counter line ${index + 1}`);
         return;
       }
+      await openCounterHelp(index);
+    } catch (caught) {
+      setError(message(caught, 'counter lookup failed'));
+    }
+  }
+
+  /** The location's counter help (TR_TAG_CAN.cs:4238-4253): TABLE_NAME / TABLE_CODE ordered by name. */
+  async function openCounterHelp(index: number) {
+    try {
       const rows = (await get<LookupRow[]>('/lookup/counters?q=&help=Y')) ?? [];
       setCounterHelp({ index, rows });
     } catch (caught) {
@@ -822,11 +831,20 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
                 updateRow(index, (r) => setCell(r, field as never, event.target.value))
               }
               onKeyDown={(event) => {
-                // U231, TEXT_ENTRY_KeyDown col 5 (TR_TAG_CAN.cs:4229-4258): a blank counter moves on; a typed one that is
-                // not in TABLE_MAST opens the counter help of the location, and the cursor stays.
+                // U231, TEXT_ENTRY_KeyDown col 5 (TR_TAG_CAN.cs:4229-4258): a typed counter that is not in TABLE_MAST
+                // opens the counter help of the location, and the cursor stays.
+                // B251: on the running Lite desktop, Enter in the blank Counter of a tag-less line whose item was just
+                // picked opens the same help (CounterL / CodeL, MAIN STOCK 001; final QA Q4-05 Q-stockadj-5-desk.png,
+                // also C4-sa2-rowdone-desk.png), and the line saves the picked TBL_CODE (:5133, Ac_Stock.cs:48-58
+                // copies A.TBL_CODE). A blank counter on a line without an item still moves on.
                 if (column.label !== 'Counter' || locked || event.key !== 'Enter') return;
                 const typed = event.currentTarget.value.trim();
-                if (!typed) return;
+                if (!typed) {
+                  if (row.tagNo.trim() || !row.itCode.trim()) return;
+                  event.preventDefault();
+                  void openCounterHelp(index);
+                  return;
+                }
                 event.preventDefault();
                 void resolveCounter(index, typed);
               }}
