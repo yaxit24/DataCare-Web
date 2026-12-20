@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, get, getDownload } from '../../../../lib/api';
+import { todayLocal } from '../../../../lib/localDate';
 import type { HuidFilters, HuidResult, HuidView } from './types';
 
 /**
@@ -28,12 +29,9 @@ export interface UseHuidReport {
 /** The desktop message when the print right is missing (RP_HUID.cs:1361). */
 export const NO_PRINT_RIGHTS = 'You Have No Print Rights.....';
 
-/** ISO today, the value the desktop copies into both date boxes (RP_HUID.cs:1620-1621). */
-export function todayIso(): string {
-  const now = new Date();
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-}
+/** ISO today, the value the desktop copies into both date boxes (RP_HUID.cs:1620-1621): the operator's
+ *  local calendar day, as the desktop reads the PC's date (lib/localDate.ts), never the UTC day. */
+export const todayIso = (): string => todayLocal();
 
 /** The filter values as the desktop opens the form (RP_HUID.cs:1555-1573): Gold, HuId All, the rest
  *  blank. The dates are set after mount (`initialDates`) so the server and the hydrated render agree. */
