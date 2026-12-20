@@ -331,7 +331,7 @@ button.danger {
   padding: 3px 6px;
 }
 /* One action bar at the bottom of the work area (U04): Print, Save, Cancel, Delete, Exit. */
-.voucher-chrome .voucher-actions {
+.voucher-actions {
   position: fixed;
   bottom: 0;
   left: 232px;
@@ -343,11 +343,13 @@ button.danger {
   background: var(--panel);
   border-top: 1px solid var(--line);
 }
-.voucher-chrome .voucher-actions u {
+.voucher-actions u {
   text-decoration: underline;
 }
 .content:has(.voucher-actions) {
   padding-bottom: 56px;
+  /* A control scrolled into view stops above the fixed bar, never under it. */
+  scroll-padding-bottom: 64px;
 }
 /* The desktop's MDI shortcuts as one compact strip, not three rows of large buttons (U09). */
 .form-key-hints {

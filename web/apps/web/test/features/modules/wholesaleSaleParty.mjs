@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { isoOfBox } from './dateBox.mjs';
 import { businessToday } from '../fixtures/businessClock.mjs';
 import { PARTIES } from '../fixtures/catalogue.mjs';
 import { pick, value } from '../fixtures/pickers.mjs';
@@ -194,11 +195,13 @@ export const partyCases = ({ C, open: openScreen, seedTag, sell, voucherOf, load
         const { page } = await open(ctx);
         const date = page.getByLabel('Date', { exact: true });
         const today = businessToday();
-        await value(page, 'Date', today);
+        assert.equal(isoOfBox(await date.inputValue()), today);
         // New clears the form back to the same default.
         await date.fill(`${Number(today.slice(0, 4)) - 1}-04-02`);
-        await page.getByRole('button', { name: 'New', exact: true }).click();
-        await value(page, 'Date', today);
+        await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+        for (let i = 0; i < 40 && isoOfBox(await date.inputValue()) !== today; i++)
+          await page.waitForTimeout(100);
+        assert.equal(isoOfBox(await date.inputValue()), today);
         return { observation: `opened on ${today}`, expected: { date: today } };
       },
     ),

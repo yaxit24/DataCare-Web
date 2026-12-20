@@ -77,7 +77,7 @@ export const zoomCases = [
       await pickParty(page, PARTIES.local.code);
       await page.getByLabel('Cheque No', { exact: true }).fill('445566');
       await page.getByLabel('Amount', { exact: true }).fill('1234');
-      const response = await save(page, 'Save Payment');
+      const response = await save(page, 'Save');
       assert.equal(response.status(), 201, await response.text());
       const vchNo = String((await response.json()).vchNo).padStart(5, '0');
       const url = await zoomFromLedger(ctx, page, {
