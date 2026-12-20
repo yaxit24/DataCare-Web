@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import { blankEnterHelpCase } from './blankEnterHelp.mjs';
-import { FIXTURE_MANIFEST, PARTIES, USERS } from '../fixtures/catalogue.mjs';
+import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
+import { businessToday } from '../fixtures/businessClock.mjs';
 import {
   APPROVAL_IMPORT_PROMPT,
   DAY,
   ISSUE_BOOK,
+  YEAR,
+  ensureApprovalFixture,
   billApprovalInSales,
   deleteSaleInScreen,
   RETURN_BOOK,
@@ -66,6 +69,7 @@ export const approvalIssue = {
     'web/apps/api/src/modules/tour/approvalRows.ts',
     'web/apps/api/src/modules/tour/approvalTypes.ts',
     'web/apps/api/src/modules/tour/approvalBill.ts',
+    'web/apps/api/src/modules/tour/approvalTagRate.ts',
     'web/apps/api/src/routes/approval.ts',
     'web/apps/web/test/features/modules/approvalIssue.mjs',
   ],
@@ -180,6 +184,109 @@ export const approvalIssue = {
           database: { rows },
           downstream: await tagState(ctx, tag.tag),
         };
+      },
+    ),
+    C(
+      'b249.tag-rate-from-rate-master',
+      'T03',
+      'mutation',
+      "B249 (final QA Q2-03): TR_APR_ISU.cs:5073-5111 prices a tag with no MRP from RATE_MAST: GR_RATE of the item's group on the voucher date / 10 for a fresh row (70420 → 7042.00) when the login loaded a rate view; CommPassTotal then works ItAmt = Math.Round(5 x 7042) = 35,210 and NetAmt 35,210 + labour 500 = 35,710; APR_DETL saves them and the return imports them (:7599-7774).",
+      async (ctx) => {
+        await ensureApprovalFixture(ctx);
+        const tag = `AIR${String(Date.now()).slice(-6)}`;
+        const serial = 993000000 + Number(String(Date.now()).slice(-5));
+        // The QA tag ORG00009: 1 pc, 5 g gross and net, labour G 100 (500), no MRP, of the gold item (group E1).
+        await ctx.owner.$executeRawUnsafe(
+          `INSERT INTO "BAR_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","OLD_SRNO",
+             "VCH_DATE","BOOK_NAME","INOUT_TYPE","TAG_NO","VCH_SRNO","IT_CODE","ITM_PCS","ITM_GWT","ITM_NWT",
+             "ITM_TOUCH","ITM_FINE","TBL_CODE","IT_TYPE","APR_ISU","APP_TRFR","LBR_TYPE","LBR_RATE","LBR_AMT","ITM_MRP")
+           VALUES ($1,'01','01',$2,'TOP','09001',1,1,$3::date,'TAG OPENING','I',$4,$5,$6,1,5,5,0,5,'001','G','N','N',
+                   'G',100,500,0)`,
+          TENANT,
+          YEAR,
+          DAY,
+          tag,
+          serial,
+          ITEMS.gold.code,
+        );
+        await ctx.owner.$executeRawUnsafe(
+          `INSERT INTO "MAIN_STOCK"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","ISR_NO",
+             "VCH_DATE","IT_CODE","TAG_NO","VCH_SRNO","TR_TYPE","ITM_SIGN","ITM_QTY","ITM_PCS","ITM_GWT","ITM_NWT")
+           VALUES ($1,'01','01',$2,'TOP','09001',1,1,$3::date,$4,$5,$6,'P','+',1,1,5,5)`,
+          TENANT,
+          YEAR,
+          DAY,
+          ITEMS.gold.code,
+          tag,
+          serial,
+        );
+        // The voucher date's GO-style rate of the gold group, and the rate view of the login date (MS_OPNCOMP.cs:1373-1392).
+        const today = businessToday();
+        const days = today === DAY ? [DAY] : [DAY, today];
+        for (const [i, day] of days.entries())
+          await ctx.owner.$executeRawUnsafe(
+            `INSERT INTO "RATE_MAST"(tenant_id,"CO_CODE","LC_CODE","VCH_DATE","SR_NO","GR_CODE","GR_RATE")
+             VALUES ($1,'01','01',$2::date,$3,$4,$5)`,
+            TENANT,
+            day,
+            9300 + i,
+            ITEMS.gold.group,
+            day === DAY ? 70420 : 71000,
+          );
+        try {
+          const { page } = await openApproval(ctx);
+          await page.setViewportSize({ width: 1366, height: 768 });
+          await fillIssue(page, tag, 'rate master');
+          await page.getByTestId('approval-issue-grid-mode').click();
+          const itemGrid = page.locator('table.grid').first();
+          const cell = (name) => itemGrid.getByLabel(`${name} row 1`, { exact: true });
+          for (let i = 0; i < 50 && (await cell('ItRate').inputValue()) !== '7042'; i++)
+            await page.waitForTimeout(100);
+          const shown = {
+            rate: await cell('ItRate').inputValue(),
+            amount: await cell('ItAmt').inputValue(),
+            labour: await cell('LbrAmt').inputValue(),
+            net: await cell('NetAmt').inputValue(),
+          };
+          assert.deepEqual(shown, {
+            rate: '7042',
+            amount: '35210.00',
+            labour: '500.00',
+            net: '35710',
+          });
+          await ctx.shot(page, 'b249-tag-rate');
+          const response = await saveApproval(page);
+          assert.equal(response.status(), 201, await response.text());
+          const result = await response.json();
+          const rows = await ctx.rows(
+            `SELECT "ITM_RATE"::float8 rate,"ITM_AMT"::float8 amount,"LBR_AMT"::float8 labour,"NET_AMT"::float8 net
+               FROM "APR_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='TUR' AND "VCH_NO"=$2`,
+            result.voucherNo,
+          );
+          assert.deepEqual(rows, [{ rate: 7042, amount: 35210, labour: 500, net: 35710 }]);
+          // Approval Rtn's Isu No import brings the saved rate and amounts (TR_APR_ISU.cs:7599-7774).
+          const source = await page.request.get(
+            `/api/tour/return/source?coBook=${RETURN_BOOK}&isuBook=${ISSUE_BOOK}&isuNo=${Number(result.voucherNo)}`,
+          );
+          assert.equal(source.status(), 200, await source.text());
+          const imported = (await source.json()).lines.map((line) => ({
+            rate: line.rate,
+            amount: line.amount,
+            net: line.netAmount,
+          }));
+          assert.deepEqual(imported, [{ rate: 7042, amount: 35210, net: 35710 }]);
+          return {
+            observation: `tag ${tag}: ItRate ${shown.rate}, ItAmt ${shown.amount}, NetAmt ${shown.net}; APR_DETL ${JSON.stringify(rows[0])}`,
+            expected: { rate: 7042, amount: 35210, net: 35710 },
+            database: { rows },
+            downstream: { imported, tag: await tagState(ctx, tag) },
+          };
+        } finally {
+          await ctx.owner.$executeRawUnsafe(
+            `DELETE FROM "RATE_MAST" WHERE tenant_id=$1 AND "SR_NO" IN (9300,9301)`,
+            TENANT,
+          );
+        }
       },
     ),
     C(
