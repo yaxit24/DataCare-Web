@@ -65,7 +65,14 @@ export const LITE_NAV: NavGroup[] = LITE_MENUS.reduce<NavGroup[]>(
   (groups, [tab, label, href, form]) => {
     let group = groups.find((candidate) => candidate.label === tab);
     if (!group) groups.push((group = { label: tab, items: [] }));
-    group.items.push({ label, href, ready: true, form });
+    // Data Import is listed only after Ctrl+O, as on the desktop (NavItem.hiddenUntilCtrlO, U276).
+    group.items.push({
+      label,
+      href,
+      ready: true,
+      form,
+      ...(label === 'Data Import' ? { hiddenUntilCtrlO: true } : {}),
+    });
     return groups;
   },
   [],

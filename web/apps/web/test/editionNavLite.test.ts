@@ -132,3 +132,15 @@ function routeEditionFromMenus(path: string): string | undefined {
   }
   return undefined;
 }
+
+describe('Data Import waits for Ctrl+O (U276)', () => {
+  it('is flagged hiddenUntilCtrlO in the Lite and the full navigation, and nothing else is', () => {
+    // NextDm MDI_FORM.cs:11707-11710 hides SL15 "Data Import" on every build of the tab; :12432-12436 shows it on Ctrl+O.
+    const lite = editionNav(NAV, { code: 'L', beta: false }).groups.flatMap((g) => g.items);
+    const full = NAV.flatMap((g) => g.items);
+    for (const items of [lite, full])
+      expect(items.filter((item) => item.hiddenUntilCtrlO).map((item) => item.label)).toEqual([
+        'Data Import',
+      ]);
+  });
+});
