@@ -77,8 +77,19 @@ function observeContext(body: any): PageContextTicket {
   if (state.status !== 'ready') throw new PageContextError('context-stale');
   return page.capture();
 }
+/**
+ * A data-type switch bumps the session epoch, so every request this page still has in flight answers 401. Their
+ * token refresh would race the switch and the reload that follows: it spends the refresh token the new page is
+ * about to use, the server reads that as a reuse and revokes the session (the operator lands on the login
+ * screen). The page is about to be replaced, so it must not refresh while a switch is under way.
+ */
+let refreshHeldForReload = false;
+export const holdRefreshForReload = (held: boolean) => {
+  refreshHeldForReload = held;
+};
 async function refreshAccess(ticket: PageContextTicket): Promise<RefreshResult> {
   page.assertCurrent(ticket);
+  if (refreshHeldForReload) return { ok: false };
   if (refreshInFlight?.ticket.revision === ticket.revision) return refreshInFlight.promise;
   const promise = (async (): Promise<RefreshResult> => {
     try {

@@ -16,6 +16,7 @@ import SubDetailGrid, {
   useSubDetail,
 } from '../../../../components/SubDetailGrid';
 import { todayLocal } from '../../../../lib/localDate';
+import { useVoucherZoom } from '../../../../lib/voucherZoom';
 
 type ReturnLine = {
   tagNo: string;
@@ -189,13 +190,21 @@ export default function WholesaleSaleReturnPage() {
     setError('');
   }
 
-  async function load() {
-    if (!coBook || !voucherNo.trim()) return;
+  // The Ledger Report's zoom opens this voucher from `?vchNo=&coBook=` (RP_LEDR.cs:11084-11090).
+  useVoucherZoom({
+    ready: !!coBook,
+    book: coBook,
+    setBook: setCoBook,
+    load: (vchNo) => load(vchNo),
+  });
+
+  async function load(vchNo = voucherNo) {
+    if (!coBook || !vchNo.trim()) return;
     setBusy(true);
     setError('');
     try {
       const view = await get<ReturnView>(
-        `/sales/wholesale-sale-return/${encodeURIComponent(voucherNo.trim())}?coBook=${encodeURIComponent(coBook)}`,
+        `/sales/wholesale-sale-return/${encodeURIComponent(vchNo.trim())}?coBook=${encodeURIComponent(coBook)}`,
       );
       setVoucherNo(view.voucherNo);
       setLoadedVoucherNo(view.voucherNo);
@@ -340,7 +349,11 @@ export default function WholesaleSaleReturnPage() {
           </label>
         </div>
         <div className="toolbar">
-          <button type="button" onClick={load} disabled={busy || !coBook || !voucherNo.trim()}>
+          <button
+            type="button"
+            onClick={() => load()}
+            disabled={busy || !coBook || !voucherNo.trim()}
+          >
             Load
           </button>
           <button type="button" onClick={save} disabled={busy || !coBook}>

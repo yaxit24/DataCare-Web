@@ -895,6 +895,175 @@ const linkCases = [
     },
   ),
   C(
+    'links.approval-import-children',
+    'T05',
+    'mutation',
+    'B144 (2): TR_WH_SALE.cs:16702 col 62 = APR_DETL.OLD_SRNO, :16785-16789 cols 19/73 = ITM_GHT_WT, :16904 + :16943-17055 DtIdtl = the APR_IDTL rows of SR_NO = OLD_SRNO; the save writes them to SL_IDTL under col 62 (:13162-13250) and RATE_CUT_ISU.OLD_SRNO = col 62 (:13079)',
+    async (ctx) => {
+      // The tag's own stone (pcs 9) differs from the approval's (pcs 4): the bill must take the approval's.
+      const t = await seedTag(ctx, { stones: [['TS', 9, 0.9, 100, 900]] });
+      const aprNo = String(71000 + seq).padStart(5, '0');
+      await ctx.owner.$executeRawUnsafe(
+        `UPDATE "BAR_DETL" SET "APR_ISU"='Y' WHERE tenant_id=$1::text AND "TAG_NO"=$2::text`,
+        ctx.tenantId,
+        t.tag,
+      );
+      // Line 1 was billed before; line 2 (OLD_SRNO 2) holds the tag with a 0.250 ghat: fine 10.250 x 91.6 % = 9.389.
+      for (const [sr, tagNo, srno, ght, fine, done] of [
+        [1, `${t.tag}X`, 1, 0, 9.16, 'Y'],
+        [2, t.tag, t.srno, 0.25, 9.389, 'N'],
+      ])
+        await ctx.owner.$executeRawUnsafe(
+          `INSERT INTO "APR_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","OLD_SRNO",
+             "VCH_DATE","AC_CODE","IT_CODE","TAG_NO","VCH_SRNO","ITM_PCS","ITM_GWT","ITM_NWT","ITM_GHT_WT","ITM_TOUCH",
+             "ITM_FINE","TBL_CODE","ISU_REC","IT_TYPE")
+           VALUES ($1::text,'01','01',$2::text,'TUR',$3::text,$4::float8,$4::float8,$5::date,$6::text,$7::text,
+                   $8::text,$9::numeric,1,10,10,$10::numeric,91.6,$11::numeric,'001',$12::text,'G')`,
+          ctx.tenantId,
+          YEAR,
+          aprNo,
+          sr,
+          OPEN_DAY,
+          PARTIES.local.code,
+          ITEMS.gold.code,
+          tagNo,
+          srno,
+          ght,
+          fine,
+          done,
+        );
+      await ctx.owner.$executeRawUnsafe(
+        `INSERT INTO "APR_IDTL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","ISR_NO",
+           "IT_CODE","DM_CODE","DM_NAME","IT_PCS","IT_PCS_WT","IT_GWT","KR_WT","IT_RATE_TYPE","IT_RATE","IT_AMT",
+           "IT_NET_AMT","IT_TYPE")
+         VALUES ($1::text,'01','01',$2::text,'TUR',$3::text,2,1,$4::text,'AS','APR STONE',4,0.05,0.2,0.2,'C',
+                 25000,4999,4999,'G')`,
+        ctx.tenantId,
+        YEAR,
+        aprNo,
+        ITEMS.gold.code,
+      );
+      const { page } = await open(ctx);
+      await page.setViewportSize({ width: 1366, height: 768 });
+      await page.getByLabel('Date', { exact: true }).fill(DAY);
+      page.removeAllListeners('dialog');
+      page.on('dialog', (dialog) => void dialog.accept());
+      await page.getByRole('button', { name: 'A', exact: true }).click();
+      await helpPick(page, 'Approval Help', aprNo);
+      await value(page, 'TagNo Issue line 1', t.tag);
+      await page.getByLabel('1gm Rate', { exact: true }).fill('6500');
+      await page.getByLabel('Ac Fine Cr', { exact: true }).fill('9.389');
+      await page.getByLabel('Received Cash Amt', { exact: true }).fill('61028.5');
+      const response = await save(page);
+      assert.equal(response.status(), 201, await response.text());
+      const sent = response.request().postDataJSON().lines[0];
+      assert.equal(sent.ghtWt, 0.25);
+      assert.equal(sent.oldSrNo, 2);
+      assert.equal(sent.detailsCopied, true);
+      const vchNo = await voucherOf(response);
+      const line = (
+        await ctx.rows(
+          `SELECT "OLD_SRNO"::int AS old,"ITM_GHT_WT"::float8 AS ght,"ITM_FINE"::float8 AS fine FROM "RATE_CUT_ISU"
+            WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        )
+      )[0];
+      const stones = await ctx.rows(
+        `SELECT "SR_NO"::int AS sr,"ISR_NO"::int AS isr,"TAG_NO" AS tag,"DM_CODE" AS dm,"IT_PCS"::float8 AS pcs,
+                "IT_PCS_WT"::float8 AS pcswt,"IT_GWT"::float8 AS gwt,"IT_AMT"::float8 AS amt
+           FROM "SL_IDTL" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2 ORDER BY "SR_NO","ISR_NO"`,
+        vchNo,
+      );
+      const expected = {
+        line: { old: 2, ght: 0.25, fine: 9.389 },
+        stones: [{ sr: 2, isr: 1, tag: t.tag, dm: 'AS', pcs: 4, pcswt: 0, gwt: 0.2, amt: 4999 }],
+      };
+      assert.deepEqual({ line, stones }, expected);
+      return {
+        observation: `approval ${aprNo} line 2 imported at 1366x768 into voucher ${vchNo} with its ghat and APR_IDTL row`,
+        expected,
+        database: { line, stones },
+        downstream: { stock: await stockRows(ctx, vchNo), legs: await legs(ctx, vchNo) },
+      };
+    },
+  ),
+  C(
+    'links.quotation-import-children',
+    'T05',
+    'mutation',
+    "B144 (3): TR_WH_SALE.cs:17709 col 62 = the quotation line's OLD_SRNO, :17832-17875 DtIdtl = the quotation's SL_IDTL rows (a tagged line's too), :17881-17950 the receive grid = its RATE_CUT_REC lines; the save writes them back (:13162-13300)",
+    async (ctx) => {
+      const t = await seedTag(ctx, { stones: [['QS', 4, 0.2, 100, 400]] });
+      const { page } = await open(ctx);
+      await page.setViewportSize({ width: 1366, height: 768 });
+      const created = await page.request.post('/api/wholesale-quotations', {
+        headers: await sessionHeaders(page),
+        data: {
+          coBook: QUOTE_BOOK,
+          vchDate: DAY,
+          acCode: PARTIES.local.code,
+          itType: 'G',
+          vchDesc: 'B144 quotation',
+          lines: [
+            { tagNo: t.tag, vchSrno: t.srno, itCode: ITEMS.gold.code, grossWt: 10, touch: 91.6 },
+          ],
+          receivedLines: [{ itCode: ITEMS.gold.code, pcs: 1, grossWt: 3, touch: 90 }],
+          fineRate: 6500,
+        },
+      });
+      assert.equal(created.status(), 201, await created.text());
+      const qtNo = String((await created.json()).vchNo).padStart(5, '0');
+      const stoneRows = (book, no) =>
+        ctx.rows(
+          `SELECT "SR_NO"::int AS sr,"TAG_NO" AS tag,"DM_CODE" AS dm,"IT_PCS"::float8 AS pcs,"IT_GWT"::float8 AS gwt,
+                  "IT_AMT"::float8 AS amt FROM "SL_IDTL" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3
+            ORDER BY "SR_NO","ISR_NO"`,
+          book,
+          no,
+        );
+      const receiveRows = (book, no) =>
+        ctx.rows(
+          `SELECT "IT_CODE" AS it,"ITM_PCS"::float8 AS pcs,"ITM_GWT"::float8 AS gwt,"ITM_NWT"::float8 AS nwt,
+                  "ITM_TOUCH"::float8 AS touch,"ITM_FINE"::float8 AS fine FROM "RATE_CUT_REC"
+            WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3 ORDER BY "SR_NO"`,
+          book,
+          no,
+        );
+      const quoted = await stoneRows(QUOTE_BOOK, qtNo);
+      const quotedReceive = await receiveRows(QUOTE_BOOK, qtNo);
+      assert.equal(quoted.length, 1);
+      assert.equal(quotedReceive.length, 1);
+      // The tag's stone changed after the quotation: the bill keeps the quoted one.
+      await ctx.owner.$executeRawUnsafe(
+        `UPDATE "BAR_IDTL" SET "IT_PCS"=9,"IT_GWT"=0.9 WHERE tenant_id=$1::text AND "TAG_NO"=$2::text`,
+        ctx.tenantId,
+        t.tag,
+      );
+      await page.getByLabel('Date', { exact: true }).fill(DAY);
+      await page.getByRole('button', { name: 'Q', exact: true }).click();
+      await helpPick(page, 'Quotation', qtNo);
+      await text(page, 'wholesale-sale-status', `Quotation ${qtNo} imported`);
+      await value(page, 'TagNo Issue line 1', t.tag);
+      const response = await save(page);
+      assert.equal(response.status(), 201, await response.text());
+      const sent = response.request().postDataJSON().lines[0];
+      assert.equal(sent.detailsCopied, true);
+      const vchNo = await voucherOf(response);
+      const database = {
+        stones: await stoneRows(BOOK, vchNo),
+        received: await receiveRows(BOOK, vchNo),
+      };
+      const expected = { stones: quoted, received: quotedReceive };
+      assert.deepEqual(database, expected);
+      return {
+        observation: `quotation ${qtNo} imported at 1366x768 into voucher ${vchNo}: its SL_IDTL and RATE_CUT_REC rows copied`,
+        expected,
+        database,
+        downstream: { header: await header(ctx, vchNo), stock: await stockRows(ctx, vchNo) },
+      };
+    },
+  ),
+  C(
     'keyboard.west-f1-touch-master',
     'T17',
     'mutation',
