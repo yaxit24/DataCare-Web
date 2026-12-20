@@ -1888,6 +1888,22 @@ for the same content in a web layout. What the web does and where it differs:
   the company setting `MsLbrType`, read once `/settings` answers. After Save the form clears to a new voucher and the
   Print Menu opens as on the desktop (`:6430-6445`); the web also keeps the line `Saved - Approval Issue #n` above the
   form because the browser has no tab title to confirm the save.
+
+- **Ledger Report voucher-wise Gold and Silver summaries and the With Weight print (WP-R1J, G111, G52).** With "Vch Summ"
+  ticked the desktop walks the voucher grid and runs twelve (Gold, `Gold_Summ` `RP_LEDR.cs:8437-8658`) or eleven (Silver,
+  `Silver_Summ` `:8659-8870`) `INSERT` sources per voucher into the shared `FINE_DATA` table before Crystal opens
+  `JmUdFineHzSummVch` / `JmUdFineHzSumm` or `JmUdFineSlSum` / `JmUdFineSlHz`. The web runs the same sources as one read-only
+  `UNION ALL` joined to the voucher grid (`ledgerSummSql.ts`: one row per book, number and entry time, the Date being the
+  entry date, `:7716`, `:7914`) and stages nothing (the unscoped `DELETE FROM FINE_DATA` at `:8440` and `:8665` is not
+  ported). The sources are read for the voucher's own year, because the web keeps every year in one database. The
+  `MsMfgType = "J"` rows (ISR 12-15, `:8571`) and the `HM396NEHM` OUTWORD / INWORD rows (ISR 17-18, `:8604`) are not
+  ported, as for the Gold print. The Silver summary stops on an empty location (`:8667`) as the Silver print does.
+  The Crystal null default is assumed for `{ITEM_MAST.IT_TYPE} <> 'G'` of `JmUdFineSlHz`: a row with no item (the money
+  legs) is kept. Gold balances are formatted at two decimals (`:8607`), Silver at three when `SILVER_THREE_DIGIT` is Y,
+  else two, and written at `0.000` (`:8826`, `:8856`). The Print question "Hz Repor With Gold and Silver...." (`:6226`)
+  prints `AcWithWtSumm` ("Vch Summ" ticked) or `AcWithWtGold` over the account's `AC_DATA` rows; its title never carries
+  "Branch - " because `MsLcBoxShow` is true only for the Enterprise head location (`MS_OPNCOMP.cs:1417-1426`). The main
+  report's own Detail section of the Hz layouts (a second amount line under the sub-reports) is not drawn.
 - **WhatsApp share button (X03, owner decision D6).** The desktop sends the bill itself: the Print button
   (`TR_SALE_HM.cs:11842-11846`) calls `WappReport` (`:12006-12033`), which sends `"Dear : " + party + " Bill No = " + vchNo +
 " Total :" + total + " " + SmsDetail` (`:11612`; the Os Amt prefix only when `MsOsBillSms = Y`) to `MsCountryId + party
