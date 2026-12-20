@@ -368,7 +368,7 @@ export function tourOrderPayload(
   expectedVersion?: string,
   original?: Record<string, any>,
 ) {
-  if (!f.acCode.trim()) throw new Error('Customer is required');
+  if (!f.acCode.trim()) throw new Error('Please Insert Party and try');
   const lines = rows
     .filter((row) => row.itCode.trim())
     .map((row, index) => {

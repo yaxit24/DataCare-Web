@@ -135,7 +135,8 @@ export default function ApprovalVoucherForm({
   });
 
   const reset = () => {
-    setVoucherNo('');
+    // CLEAR_DATA writes the book's next number into Vch No (TR_APR_ISU.cs:5697-5768, B244).
+    next.reset(loadedNo ? '' : next.nextNo);
     setLoadedNo('');
     setVersion('');
     setVchDate(todayLocal());

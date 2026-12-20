@@ -896,6 +896,30 @@ export const salesOrder = {
     ),
 
     C(
+      'refusal.no-party-desktop-text',
+      'T06',
+      'refusal',
+      'U100: Save with no party says "Please Insert Party and try" (TR_SALE_ORD.cs:9040), not "Customer is required", at 1366x768; nothing is written',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const before = await counts(ctx);
+        await enterOrder(page, { customer: '' });
+        const { response, blocked } = await trySave(page);
+        // The screen's own check answers before any request (tourOrderPayload), with the desktop's text.
+        assert.equal(response, null, `no request is sent (${blocked ?? ''})`);
+        await page.getByText('Please Insert Party and try', { exact: true }).first().waitFor();
+        assert.equal(await page.getByText('Customer is required').count(), 0);
+        assert.deepEqual(await counts(ctx), before, 'nothing written');
+        await ctx.shot(page, 'no-party');
+        return {
+          observation: 'refused on the screen: Please Insert Party and try',
+          expected: { request: false, message: 'Please Insert Party and try', written: 0 },
+          database: { before },
+        };
+      },
+    ),
+    C(
       'refusal.duplicate-upi-id',
       'T06',
       'refusal',

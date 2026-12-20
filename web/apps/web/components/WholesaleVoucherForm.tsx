@@ -434,7 +434,8 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
     setVoucher(blankVoucher());
     party.setOldCode('');
     setDetailLine(null);
-    setVoucherNo('');
+    // CLEAR_DATA writes the book's next number into Voucher No (TR_WH_SALE.cs:12151-12176); B244.
+    next.reset(loadedVoucherNo ? '' : next.nextNo);
     setLoadedVoucherNo('');
     setError('');
     setStatus('');
@@ -517,20 +518,17 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
           ? await postCommand<{ vchNo: number }>(cfg.endpoint, body, command.key)
           : await post<{ vchNo: number }>(cfg.endpoint, body);
       if (!loadedVoucherNo) command.renew();
-      // From here the voucher exists: a further Save must update it, never post a second one.
+      // B244: the desktop clears the form at once after a save (CLEAR_DATA, TR_WH_SALE.cs:13467-13482) and the
+      // box shows the book's next number; the saved voucher opens again with Load on its number.
       const saved = String(result.vchNo);
-      setLoadedVoucherNo(saved);
-      setVoucherNo(saved);
-      try {
-        // Reload what was stored, so every figure on screen is the saved one.
-        const view = await open(saved);
-        setStatus(`${verb} voucher ${view.voucherNo}`);
-      } catch (caught) {
-        setStatus(`${verb} voucher ${saved}`);
-        setError(`Saved, but reloading it failed: ${message(caught, 'reload failed')}`);
-      }
+      reset();
+      next.clear(Number(saved));
+      setStatus(`${verb} voucher ${saved.padStart(5, '0')}`);
     } catch (caught) {
-      setError(message(caught, `${cfg.title} save failed`));
+      const refusal = message(caught, `${cfg.title} save failed`);
+      setError(refusal);
+      // tAcCode.Focus() after the party refusal (TR_WH_SALE.cs:12854-12858).
+      if (refusal === 'Please Insert Party and try') document.getElementById(id('party'))?.focus();
     } finally {
       setBusy(false);
     }
@@ -559,9 +557,8 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
     }
   }
 
-  const settles = [h.settleDrAmt, h.settleCrAmt, h.settleDrFine, h.settleCrFine].some(nonZero);
-  const hasLines = voucher.issued.some(isActiveLine) || voucher.received.some(isActiveLine);
-  const canSave = !!coBook && !!h.acCode.trim() && (hasLines || settles) && !busy;
+  // The desktop Save is always live; the writer refuses with its own box (TR_WH_SALE.cs:12854, U100).
+  const canSave = !!coBook && !busy;
 
   // ---- grids -----------------------------------------------------------------------------------
   const issueKeys = useGridKeyboard({
