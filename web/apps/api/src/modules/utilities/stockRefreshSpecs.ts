@@ -236,7 +236,7 @@ const DESKTOP_STATEMENTS: readonly StockStatement[] = [
     id: 'data-a',
     area: 'item-opening',
     desktop:
-      'NextDm Ac_Stock.cs:15 Itm_Opbl_Stk ISR_NO 1: ITM_OPBL line of data type A (SR_NO = the line)',
+      'Ac_Stock.cs:16 Itm_Opbl_Stk ITM_OPBL line of data type A: ISR_NO 1, SR_NO = the line (NextDm Ac_Stock.cs:15; the unified copy swaps them)',
     table: 'ITM_OPBL',
     year: true,
     where: ["A.DATA_TYPE='A'"],
@@ -246,7 +246,7 @@ const DESKTOP_STATEMENTS: readonly StockStatement[] = [
     id: 'data-b',
     area: 'item-opening',
     desktop:
-      'NextDm Ac_Stock.cs:17 Itm_Opbl_Stk ISR_NO 2: ITM_OPBL line of data type B (SR_NO = the line)',
+      'Ac_Stock.cs:18 Itm_Opbl_Stk ITM_OPBL line of data type B: ISR_NO 2, SR_NO = the line (NextDm Ac_Stock.cs:17)',
     table: 'ITM_OPBL',
     year: true,
     where: ["A.DATA_TYPE='B'"],
