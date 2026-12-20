@@ -255,7 +255,7 @@ export function stockWriterSuite(prefix: string): void {
           cashAmt: 200,
           discountAmount: 100,
         } as any,
-        [line, line2],
+        [line, line2] as any,
         created.vchNo,
         view.version,
       );
