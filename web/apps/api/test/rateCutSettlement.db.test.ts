@@ -106,13 +106,14 @@ d('rate-cut settlement persistence', () => {
        * missing: it previously fell back to invented codes such as 'SALEGOLD' that exist in no chart of
        * accounts, so every ledger row carried a contra pointing nowhere. SR positions are the desktop's,
        * measured on real books 034/064 — SR1 sale gold, SR2 purchase gold, SR3 cash, SR4 kasar,
-       * SR6 labour income, SR7 labour expense (purchase labour, legs 19/20), SR11 other.
+       * SR5 purchase kasar (day-book row 26 joins `B.SR_NO = 5`, Ac_Rojmel.cs:273), SR6 labour income,
+       * SR7 labour expense (purchase labour, legs 19/20), SR11 other.
        */
       await tx.$executeRawUnsafe(
         `INSERT INTO "BOOK_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","SR_NO","AC_CODE")
            VALUES ($1,$2,$3,'RCT',1,'SALEGOLD'),($1,$2,$3,'RCT',2,'PURCGOLD'),
                   ($1,$2,$3,'RCT',3,'CASH'),
-                  ($1,$2,$3,'RCT',4,'KASAR'),($1,$2,$3,'RCT',6,'LABOUR'),
+                  ($1,$2,$3,'RCT',4,'KASAR'),($1,$2,$3,'RCT',5,'PKASAR'),($1,$2,$3,'RCT',6,'LABOUR'),
                   ($1,$2,$3,'RCT',7,'LBREXP'),($1,$2,$3,'RCT',11,'OTHER')`,
         tenantId,
         CO,
@@ -384,6 +385,8 @@ d('rate-cut settlement persistence', () => {
     const rows = await rojmelRows();
     const types = rows.map((r) => String(r.LEDR_KEY).slice(21, 23));
     expect(types).toEqual(expect.arrayContaining(['01', '02', '22', '26']));
+    // Row 26 names slot 5, the purchase kasar account (Ac_Rojmel.cs:273), not the ledger's slot-4 kasar.
+    expect(rows.find((r) => String(r.LEDR_KEY).slice(21, 23) === '26')?.AC_CODE).toBe('PKASAR');
     expect(types).not.toContain('03');
     expect(types).not.toContain('04');
 
