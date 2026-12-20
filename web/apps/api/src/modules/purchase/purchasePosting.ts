@@ -280,6 +280,14 @@ export const PURC_LEG = {
   discount: 28,
 } as const;
 
+/**
+ * G48: the account a purchase's hallmark charge is debited to when the request names none. The desktop's Purc_Ledr
+ * debits it to 00096 HALLMARK EXP A/C (Ac_Ledr.cs:440, `'00096',A.AC_CODE,0,HM_AMT` with LEDR_KEY tail 16), the
+ * account Old Field creates (MS_UPDATE.cs:19646); HMEXP is the web's code of that account (seedCompany.ts). The
+ * hallmark INCOME account HMCHRG (00097) is the sale's (Ac_Ledr.cs:107) and the purchase day book's (Ac_Rojmel.cs:151).
+ */
+export const PURCHASE_HALLMARK_EXPENSE_AC = 'HMEXP';
+
 export interface PurchasePostingSettings {
   vchType: string;
   bookName: string;
@@ -393,7 +401,7 @@ export function purchasePostInput(
     const base = { ...key, VCH_TYPE: s.vchType };
     ledger.push({
       ...base,
-      AC_CODE: s.hmChargeAc ?? 'HMCHRG',
+      AC_CODE: s.hmChargeAc ?? PURCHASE_HALLMARK_EXPENSE_AC,
       LD_CODE: acCode,
       DR_AMT: hmAmt,
       CR_AMT: 0,
@@ -411,7 +419,7 @@ export function purchasePostInput(
     ledger.push({
       ...base,
       AC_CODE: acCode,
-      LD_CODE: s.hmChargeAc ?? 'HMCHRG',
+      LD_CODE: s.hmChargeAc ?? PURCHASE_HALLMARK_EXPENSE_AC,
       DR_AMT: 0,
       CR_AMT: round2(hmAmt + hmTax),
       SIGN: 'C',

@@ -8,7 +8,7 @@ import { resolveTaxPolicyTx } from '../shared/taxPolicy.js';
 import { purchaseRojmelOptionsTx } from '../shared/purchaseRojmel.js';
 import { hasWebRoundOffLegTx } from '../shared/legacyRoundOff.js';
 import { materializeVoucherRowsTx } from '../posting/posting.js';
-import { purchasePostInput } from './purchasePosting.js';
+import { PURCHASE_HALLMARK_EXPENSE_AC, purchasePostInput } from './purchasePosting.js';
 
 type Row = Record<string, any>;
 const text = (v: unknown) => String(v ?? '').trim();
@@ -354,8 +354,12 @@ export async function derivePurchasePostingsTx(
   let posting = purchasePostInput(h, details, settings);
   let expected = await materializeVoucherRowsTx(tx, scope.tenantId, posting);
   if (num(h.HM_AMT) > 0) {
-    const hmDebit = expected.get('AC_DATA')?.find((r) => text(r.AC_CODE) === 'HMCHRG');
-    const hmCredit = expected.get('AC_DATA')?.find((r) => text(r.LD_CODE) === 'HMCHRG');
+    const hmDebit = expected
+      .get('AC_DATA')
+      ?.find((r) => text(r.AC_CODE) === PURCHASE_HALLMARK_EXPENSE_AC);
+    const hmCredit = expected
+      .get('AC_DATA')
+      ?.find((r) => text(r.LD_CODE) === PURCHASE_HALLMARK_EXPENSE_AC);
     const debit = ac.find((r) => text(r.LEDR_KEY) === text(hmDebit?.LEDR_KEY));
     const credit = ac.find((r) => text(r.LEDR_KEY) === text(hmCredit?.LEDR_KEY));
     if (

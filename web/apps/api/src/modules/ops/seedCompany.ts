@@ -36,7 +36,7 @@ import { seedLiteSalesBooks } from './seedLiteSalesBooks.js';
  * template puts the same role (AC_MAST.json), so AC_MAIN_GR classifies it as the desktop does: main group < '3' is
  * balance sheet / carried forward, >= '3' is P&L / closed at year end (balanceTransfer.ts isPartySql, yearEnd.ts).
  * CASH 00001 -> 21; BANK 00075 -> 22; CAPITAL 00002 -> 01; LBRINC 00041, INTINC 00061, HMCHRG 00097 and CARDCOMM
- * 00078 -> 41; LBREXP 00056, DISCOUNT 00076, OTHCHRG 00077 -> 46; FINEKSR 00098 -> 45; WALKIN 00045 -> 20.
+ * 00078 -> 41; LBREXP 00056, DISCOUNT 00076, OTHCHRG 00077, HMEXP 00096 -> 46; FINEKSR 00098 -> 45; WALKIN 00045 -> 20.
  * No same-named twin, decided from use:
  *  - OG / OS: bookTemplates.ts DESKTOP_DEFAULT_ACCOUNT_ROLES maps them to 00005 / 00006 SALES OLD GOLD / SILVER
  *    A/C (group 25), the slots of the Old Item Sales books (BOOK_DETL 060-062) and the labour invoice.
@@ -52,7 +52,14 @@ import { seedLiteSalesBooks } from './seedLiteSalesBooks.js';
  *    its 00021-00025 CLG.STOCK accounts.
  * Only newly provisioned companies get these groups; an existing company's chart is never rewritten.
  */
-const SYSTEM_ACCOUNTS: { code: string; name: string; gr: string; gstType?: string }[] = [
+const SYSTEM_ACCOUNTS: {
+  code: string;
+  name: string;
+  gr: string;
+  gstType?: string;
+  /** Further AC_MAST columns, when the desktop statement that creates the account sets them. */
+  columns?: Record<string, string>;
+}[] = [
   // G124 / G100: the sales/hallmark-sale/sales-quotation screens default the party to WALKIN. The
   // desktop's ready-to-trade template carries a cash/walk-in party (00045); without one, the default
   // retail sale fails tax-policy resolution. Seed WALKIN as a local (intra-state) Sundry Debtor in group 20
@@ -75,6 +82,22 @@ const SYSTEM_ACCOUNTS: { code: string; name: string; gr: string; gstType?: strin
   // to it when the TDS code's TAX_MAST.TAX_AC is unset (Ac_Ledr.cs:112-114).
   { code: 'TDS', name: 'TDS RECEIVABLE', gr: '18' },
   { code: 'HMCHRG', name: 'HALLMARK CHARGES', gr: '41' },
+  // G48 (MS_UPDATE.cs:19646): the desktop's Old Field creates 00096 HALLMARK EXP A/C, group 46, main group 6, and the
+  // purchase posts its hallmark charge to it (Ac_Ledr.cs:440 Purc_Ledr, Dr '00096' HM_AMT). Same name and columns as
+  // that statement; the code is the role code (00096 -> HMEXP, dataImportLite.ts INSTALLER_ACCOUNTS), as HMCHRG is 00097's.
+  {
+    code: 'HMEXP',
+    name: 'HALLMARK EXP A/C',
+    gr: '46',
+    columns: {
+      AC_SHORT: '',
+      AC_MAIN_GR: '6',
+      AC_TYPE: 'A',
+      DATA_TRFR: 'N',
+      VISIT_TRAN: 'AC',
+      APP_TRFR: 'N',
+    },
+  },
   { code: 'OLDGOLD', name: 'OLD GOLD EXCHANGE', gr: '30' },
   { code: 'OG', name: 'OLD GOLD', gr: '25' },
   { code: 'OS', name: 'OLD SILVER', gr: '25' },
@@ -864,8 +887,12 @@ export async function provisionCompanyTx(
   }
   for (const a of SYSTEM_ACCOUNTS) {
     if (await absent('AC_MAST', '"CO_CODE"=$2 AND "AC_CODE"=$3', coCode, a.code)) {
+      // Column names are fixed source constants (SYSTEM_ACCOUNTS); every value is a bound parameter.
+      const extra = Object.entries(a.columns ?? {});
       await tx.$executeRawUnsafe(
-        `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GR","AC_GST_TYPE") VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+        `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GR","AC_GST_TYPE"${extra
+          .map(([c]) => `,"${c}"`)
+          .join('')}) VALUES ($1,$2,$3,$4,$5,$6,$7${extra.map((_, i) => `,$${i + 8}`).join('')})`,
         tenantId,
         coCode,
         lcCode,
@@ -873,6 +900,7 @@ export async function provisionCompanyTx(
         a.name,
         a.gr,
         a.gstType ?? null,
+        ...extra.map(([, v]) => v),
       );
       accounts += 1;
     }

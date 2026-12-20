@@ -80,7 +80,7 @@ Web: `<TenderPanel>` = cash/cheque/card/upi/kasar + `cashAc/bankAc/kasarAc`; hea
 | `BILL_OS_DATA` payable | yes | `osRow{…BILL_AMT,REC_AMT,KASAR_AMT}` | **Match** |
 | **Ledger `AC_DATA` VCH_TYPE `PURC`** | Cr supplier(total) · Dr `PURCHASE` (taxable, **per-group `GROUP_MAST.PURC_AC` split**) · Dr `GSTINPUT` · Dr `ROUNDOFF` | `buildPurchaseLedger` + `buildExpenseLegs` with live `ITEM_MAST⋈GROUP_MAST.PURC_AC` lookup; Cr supplier / Dr expense-legs / Dr `GSTINPUT` / Dr `ROUNDOFF` | **Match** — faithful incl. per-group split |
 | Metal fine sub-ledger leg (`IT_TYPE 'G'/'S', SIGN '+', FINE_WT=Σfine, DR=CR=0`) | yes | `ledger.push({IT_TYPE:metalType,SIGN:'+',FINE_WT,DR_AMT:0,CR_AMT:0})` per metal type | **Match** |
-| Hallmark purchase (Dr `HMCHRG` + input GST / Cr supplier) | `TR_PURC_HM` | `if(hmAmt>0)` HM legs + `HM_*` tax rows | **Match** |
+| Hallmark purchase (Dr `HMEXP` = 00096 HALLMARK EXP A/C, Ac_Ledr.cs:440 + input GST / Cr supplier; G48) | `TR_PURC_HM` | `if(hmAmt>0)` HM legs + `HM_*` tax rows | **Match** |
 | Delete reverses all + removes tags (rejects if tag sold) | `deletePurchase` | `deletePurchase` reverses `PR_DATA/PR_DETL/AC_DATA/TAX_DATA/BILL_OS_DATA/MAIN_STOCK` + `issueTagTx` | **Match** |
 | URD / reverse-charge & the 4 books | URD = no input GST; books Gold/Gold-URD/Silver/Silver-URD | `if(input.urd) taxRatePct=0`; one page + `urd` toggle + per-line `metal` G/S | **Partial** — URD zeroes GST but **no reverse-charge output leg**; books not separated |
 | Print copies / `< >` nav | Original/Dup/Trip; nav | `VoucherList` (delete/print list) + "View Purchase Bill"; no per-copy, no `<>` nav | **Partial** |

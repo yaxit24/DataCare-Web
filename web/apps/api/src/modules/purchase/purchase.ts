@@ -274,7 +274,7 @@ export interface PurchaseInput {
   roundOffAmount?: number; // PR_DATA.ROF_AMT, the typed totals row 4 (TR_PURC.cs:12600); purchaseTcsTotals
   // Hallmark purchase (TR_PURC_HM): a hallmarking charge on the bought items + its own input GST.
   hmAmount?: number; // HM_AMT — hallmark charge (0/absent ⇒ a normal purchase)
-  hmChargeAc?: string; // hallmark-expense ledger (default 'HMCHRG')
+  hmChargeAc?: string; // hallmark-expense ledger (default HMEXP, 00096 HALLMARK EXP A/C, Ac_Ledr.cs:440)
   hmTaxPct?: number; // GST% on the hallmark charge (defaults to the bill taxRatePct)
   hmTaxCode?: string; // HM_TAX_CODE (TR_PURC_HM.cs:7854), stored even with no charge (G91)
   empCode?: string; // EMP_CODE (TR_PURC_HM.cs:7897)
