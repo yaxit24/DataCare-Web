@@ -52,7 +52,6 @@ import { carryPurchaseHeader } from '../../../../lib/purchaseCarry';
 import HallmarkPurchasePage from '../purchase-hm/page';
 import { openDocument } from '../../../../lib/openDocument';
 import { useVoucherZoom } from '../../../../lib/voucherZoom';
-import { ITEMS_BOX } from '../../../../lib/itemsBox';
 import { useSaleNextNumber } from '../../../../lib/useSaleNextNumber';
 
 const n = (v: string) => Number(v || 0);
@@ -544,7 +543,7 @@ function PlainPurchasePage() {
   }
 
   return (
-    <div>
+    <div className="desk-form">
       <FormKeyHints actions={formKeys} />
       <PurchaseSaleLink
         view={loadedView}
@@ -681,8 +680,7 @@ function PlainPurchasePage() {
               </div>
             </div>
             <div
-              className="panel"
-              style={ITEMS_BOX}
+              className="panel desk-cols"
               onFocus={(e) => {
                 // The item line the cursor is on owns the tag rows typed next (TR_PURC's current MSG_PR row).
                 const tr = (e.target as HTMLElement).closest(
@@ -767,167 +765,175 @@ function PlainPurchasePage() {
                 onRowsChange={(rows) => stones.setRowsFor(stones.activeLine, rows)}
                 parentLabel={`item line ${stones.activeLine + 1}`}
               />
-              <details style={{ marginTop: 8 }}>
-                <summary>More header fields</summary>
-                <div className="row">
-                  <div className="field">
-                    <label>Inter-state</label>
-                    <select
-                      value={interState ? 'y' : 'n'}
-                      onChange={(e) => {
-                        setInterState(e.target.value === 'y');
-                        setTaxHold(null);
-                      }}
-                    >
-                      <option value="n">No (CGST+SGST)</option>
-                      <option value="y">Yes (IGST)</option>
-                    </select>
-                  </div>
-                  <div className="field">
-                    <label>URD (no GST)</label>
-                    <select
-                      value={urd ? 'y' : 'n'}
-                      onChange={(e) => setUrd(e.target.value === 'y')}
-                    >
-                      <option value="n">No</option>
-                      <option value="y">Yes — unregistered dealer</option>
-                    </select>
-                  </div>
-                  {rateUnfixOffered && (
+              {/* U02: the toggles and + Add line share one line, as the desktop's footer has no rows for them. */}
+              <div className="desk-line">
+                <details style={{ marginTop: 8 }}>
+                  <summary>More header fields</summary>
+                  <div className="row">
                     <div className="field">
-                      <label>Rate Unfixed</label>
+                      <label>Inter-state</label>
+                      <select
+                        value={interState ? 'y' : 'n'}
+                        onChange={(e) => {
+                          setInterState(e.target.value === 'y');
+                          setTaxHold(null);
+                        }}
+                      >
+                        <option value="n">No (CGST+SGST)</option>
+                        <option value="y">Yes (IGST)</option>
+                      </select>
+                    </div>
+                    <div className="field">
+                      <label>URD (no GST)</label>
+                      <select
+                        value={urd ? 'y' : 'n'}
+                        onChange={(e) => setUrd(e.target.value === 'y')}
+                      >
+                        <option value="n">No</option>
+                        <option value="y">Yes — unregistered dealer</option>
+                      </select>
+                    </div>
+                    {rateUnfixOffered && (
+                      <div className="field">
+                        <label>Rate Unfixed</label>
+                        <input
+                          type="checkbox"
+                          checked={rateUnfix}
+                          onChange={(e) => setRateUnfix(e.target.checked)}
+                        />
+                      </div>
+                    )}
+                    <div className="field">
+                      <label>Address 1</label>
+                      <input value={address1} onChange={(e) => setAddress1(e.target.value)} />
+                    </div>
+                    <div className="field">
+                      <label>Address 2</label>
+                      <input value={address2} onChange={(e) => setAddress2(e.target.value)} />
+                    </div>
+                    <div className="field">
+                      <label>Address 3</label>
+                      <input value={address3} onChange={(e) => setAddress3(e.target.value)} />
+                    </div>
+                    <div className="field">
+                      <label>City</label>
+                      <input value={city} onChange={(e) => setCity(e.target.value)} />
+                    </div>
+                    <div className="field">
+                      <label>Mobile</label>
+                      <input value={mobile} onChange={(e) => setMobile(e.target.value)} />
+                    </div>
+                    <div className="field">
+                      <label>Bank Name</label>
+                      <input value={bankName} onChange={(e) => setBankName(e.target.value)} />
+                    </div>
+                    <div className="field">
+                      <label>Cheque No</label>
+                      <input value={chequeNo} onChange={(e) => setChequeNo(e.target.value)} />
+                    </div>
+                    <div className="field">
+                      <label>Card A/c</label>
+                      <input value={cardAc} onChange={(e) => setCardAc(e.target.value)} />
+                    </div>
+                    <div className="field">
+                      <label>TCS Code</label>
+                      <input value={tcsCode} onChange={(e) => setTcsCode(e.target.value)} />
+                    </div>
+                    <div className="field">
+                      <label>TDS Code</label>
+                      <input value={tdsCode} onChange={(e) => setTdsCode(e.target.value)} />
+                    </div>
+                    <div className="field">
+                      <label>Sale Bill No</label>
+                      <input value={saleBillNo} onChange={(e) => setSaleBillNo(e.target.value)} />
+                    </div>
+                    <div className="field">
+                      <label>Sale Bill Book</label>
                       <input
-                        type="checkbox"
-                        checked={rateUnfix}
-                        onChange={(e) => setRateUnfix(e.target.checked)}
+                        value={saleBillBook}
+                        onChange={(e) => setSaleBillBook(e.target.value)}
                       />
                     </div>
+                    <div className="field">
+                      <label>Purchase A/c</label>
+                      <input value={purchaseAc} onChange={(e) => setPurchaseAc(e.target.value)} />
+                    </div>
+                    <div className="field">
+                      <label>Tax A/c</label>
+                      <input value={taxAc} onChange={(e) => setTaxAc(e.target.value)} />
+                    </div>
+                    <div className="field">
+                      <label>Round-off A/c</label>
+                      <input value={roundAc} onChange={(e) => setRoundAc(e.target.value)} />
+                    </div>
+                    <div className="field">
+                      <label>Hallmark A/c</label>
+                      <input value={hmChargeAc} onChange={(e) => setHmChargeAc(e.target.value)} />
+                    </div>
+                    <div className="field">
+                      <label>Credit Days</label>
+                      <input value={creditDays} onChange={(e) => setCreditDays(e.target.value)} />
+                    </div>
+                    <div className="field">
+                      <label>Disc %</label>
+                      <input value={discountPct} onChange={(e) => setDiscountPct(e.target.value)} />
+                    </div>
+                    <div className="field">
+                      <label>TCS %</label>
+                      <input value={tcsPct} onChange={(e) => setTcsPct(e.target.value)} />
+                    </div>
+                    <div className="field">
+                      <label>TCS Amt</label>
+                      <input value={tcsAmount} readOnly />
+                    </div>
+                    <div className="field">
+                      <label>TDS %</label>
+                      <input value={tdsPct} onChange={(e) => setTdsPct(e.target.value)} />
+                    </div>
+                    <div className="field">
+                      <label>TDS Amt</label>
+                      <input value={tdsAmount} onChange={(e) => setTdsAmount(e.target.value)} />
+                    </div>
+                    <div className="field">
+                      <label>Hallmark Amt</label>
+                      <input value={hmAmount} onChange={(e) => setHmAmount(e.target.value)} />
+                    </div>
+                    <div className="field">
+                      <label>Hallmark GST %</label>
+                      <input value={hmTaxPct} onChange={(e) => setHmTaxPct(e.target.value)} />
+                    </div>
+                  </div>
+                </details>
+                <PurchaseLineDetails lines={lines} fullGrid={fullGrid} setLine={setLine} />
+                <div className="toolbar" style={{ marginTop: 10 }}>
+                  <button
+                    type="button"
+                    className="ghost"
+                    onClick={() => setLines((ls) => [...ls, blank()])}
+                  >
+                    + Add line
+                  </button>
+                  <span className="spacer" />
+                  {!settingsReady && (
+                    <span className="muted" style={{ marginRight: 16 }}>
+                      {settingsState.status === 'error'
+                        ? 'Purchase totals unavailable because settings failed to load.'
+                        : 'Loading purchase settings…'}
+                    </span>
                   )}
-                  <div className="field">
-                    <label>Address 1</label>
-                    <input value={address1} onChange={(e) => setAddress1(e.target.value)} />
-                  </div>
-                  <div className="field">
-                    <label>Address 2</label>
-                    <input value={address2} onChange={(e) => setAddress2(e.target.value)} />
-                  </div>
-                  <div className="field">
-                    <label>Address 3</label>
-                    <input value={address3} onChange={(e) => setAddress3(e.target.value)} />
-                  </div>
-                  <div className="field">
-                    <label>City</label>
-                    <input value={city} onChange={(e) => setCity(e.target.value)} />
-                  </div>
-                  <div className="field">
-                    <label>Mobile</label>
-                    <input value={mobile} onChange={(e) => setMobile(e.target.value)} />
-                  </div>
-                  <div className="field">
-                    <label>Bank Name</label>
-                    <input value={bankName} onChange={(e) => setBankName(e.target.value)} />
-                  </div>
-                  <div className="field">
-                    <label>Cheque No</label>
-                    <input value={chequeNo} onChange={(e) => setChequeNo(e.target.value)} />
-                  </div>
-                  <div className="field">
-                    <label>Card A/c</label>
-                    <input value={cardAc} onChange={(e) => setCardAc(e.target.value)} />
-                  </div>
-                  <div className="field">
-                    <label>TCS Code</label>
-                    <input value={tcsCode} onChange={(e) => setTcsCode(e.target.value)} />
-                  </div>
-                  <div className="field">
-                    <label>TDS Code</label>
-                    <input value={tdsCode} onChange={(e) => setTdsCode(e.target.value)} />
-                  </div>
-                  <div className="field">
-                    <label>Sale Bill No</label>
-                    <input value={saleBillNo} onChange={(e) => setSaleBillNo(e.target.value)} />
-                  </div>
-                  <div className="field">
-                    <label>Sale Bill Book</label>
-                    <input value={saleBillBook} onChange={(e) => setSaleBillBook(e.target.value)} />
-                  </div>
-                  <div className="field">
-                    <label>Purchase A/c</label>
-                    <input value={purchaseAc} onChange={(e) => setPurchaseAc(e.target.value)} />
-                  </div>
-                  <div className="field">
-                    <label>Tax A/c</label>
-                    <input value={taxAc} onChange={(e) => setTaxAc(e.target.value)} />
-                  </div>
-                  <div className="field">
-                    <label>Round-off A/c</label>
-                    <input value={roundAc} onChange={(e) => setRoundAc(e.target.value)} />
-                  </div>
-                  <div className="field">
-                    <label>Hallmark A/c</label>
-                    <input value={hmChargeAc} onChange={(e) => setHmChargeAc(e.target.value)} />
-                  </div>
-                  <div className="field">
-                    <label>Credit Days</label>
-                    <input value={creditDays} onChange={(e) => setCreditDays(e.target.value)} />
-                  </div>
-                  <div className="field">
-                    <label>Disc %</label>
-                    <input value={discountPct} onChange={(e) => setDiscountPct(e.target.value)} />
-                  </div>
-                  <div className="field">
-                    <label>TCS %</label>
-                    <input value={tcsPct} onChange={(e) => setTcsPct(e.target.value)} />
-                  </div>
-                  <div className="field">
-                    <label>TCS Amt</label>
-                    <input value={tcsAmount} readOnly />
-                  </div>
-                  <div className="field">
-                    <label>TDS %</label>
-                    <input value={tdsPct} onChange={(e) => setTdsPct(e.target.value)} />
-                  </div>
-                  <div className="field">
-                    <label>TDS Amt</label>
-                    <input value={tdsAmount} onChange={(e) => setTdsAmount(e.target.value)} />
-                  </div>
-                  <div className="field">
-                    <label>Hallmark Amt</label>
-                    <input value={hmAmount} onChange={(e) => setHmAmount(e.target.value)} />
-                  </div>
-                  <div className="field">
-                    <label>Hallmark GST %</label>
-                    <input value={hmTaxPct} onChange={(e) => setHmTaxPct(e.target.value)} />
-                  </div>
                 </div>
-              </details>
-              <PurchaseLineDetails lines={lines} fullGrid={fullGrid} setLine={setLine} />
-              <div className="toolbar" style={{ marginTop: 10 }}>
-                <button
-                  type="button"
-                  className="ghost"
-                  onClick={() => setLines((ls) => [...ls, blank()])}
-                >
-                  + Add line
-                </button>
-                <span className="spacer" />
-                {!settingsReady && (
-                  <span className="muted" style={{ marginRight: 16 }}>
-                    {settingsState.status === 'error'
-                      ? 'Purchase totals unavailable because settings failed to load.'
-                      : 'Loading purchase settings…'}
-                  </span>
-                )}
               </div>
+              {/* The settlement rows (the desktop's Cheque/Card/Cash/Kasar/Os Amt, MSG2_TOTAL) under the stones,
+                  beside the totals list; still after + Add line in the Enter order. */}
+              {settingsReady && (
+                <TenderPanel
+                  total={totalPrev}
+                  value={tender}
+                  onChange={setTender}
+                  title="pay the supplier now (blank = full on credit)"
+                />
+              )}
             </div>
-            {settingsReady && (
-              <TenderPanel
-                total={totalPrev}
-                value={tender}
-                onChange={setTender}
-                title="pay the supplier now (blank = full on credit)"
-              />
-            )}
             {settingsState.status === 'error' && (
               <div className="msg err" role="alert" data-testid="purchase-settings-error">
                 Purchase settings could not be loaded. Reload this page before saving.

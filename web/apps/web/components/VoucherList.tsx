@@ -142,7 +142,7 @@ export function VoucherList({
   const money = (n: number) => Number(n || 0).toLocaleString('en-IN');
 
   return (
-    <div className="panel">
+    <div className="panel voucher-list">
       <div className="toolbar" style={{ margin: 0 }}>
         <button type="button" className="ghost" ref={toggle} onClick={() => setOpen((o) => !o)}>
           {open ? '▾ Recent vouchers' : '▸ Recent vouchers'}
