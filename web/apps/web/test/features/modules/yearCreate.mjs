@@ -275,7 +275,7 @@ const firstYearCases = [
 
 export const yearCreate = {
   feature: 'year-create',
-  title: 'Year Create (MS_YEAR)',
+  title: 'Year Create (MS_YEAR; shared bar case in voucher-shell)',
   defaultUser: {
     user: USERS.admin.user,
     get password() {
