@@ -9,7 +9,7 @@ source of truth — if they differ, the plan wins.
 | Port slot | 22 — `PARITY_TEST_PORT=55820`, `PARITY_API_PORT=55821`, `PARITY_WEB_PORT=55822`, `PARITY_TEST_PROJECT=wp-c3` |
 | Depends on | WP-A2 and WP-X1 merged (adopt the shared shell and save guards) ([`ORDER.md`](ORDER.md)) |
 | Files you own | (see scope) |
-| Closes | B12, G49 |
+| Closes | B12, G49, U276 |
 
 ## Context (read once)
 
@@ -25,7 +25,8 @@ source of truth — if they differ, the plan wins.
 | ID | Item | Evidence | Size | Lane |
 |---|---|---|---|---|
 |  [x] B12 | *(WP-C3: administrators check and restore the file Backup Data downloaded (UT_BKP.cs:1253-1273); only a file this system made, one size limit for the download and the restore, the replaced rows archived; decisions Q16-Q19 await confirmation. Browser cases in `dataBackupRestore.mjs`.)* No usable Data Backup **restore** (POST /backup/restore gated off; tenantConfig import not built). A backup can be taken but never brought back. | txn.ts:4576-4578                                                         | M–L  | WP-C3 |
-|  [ ] G49 | Data Import  | Real Lite Soft `.mdb` never tested (K02). *WP-C3 (1 Dec): no sample `.mdb` exists in the repository or on the Mac; the importer is tested only on table fixtures. Stays open until the owner supplies one.*                                                                                                                                                                                                        | S    | WP-C3        |
+|  [ ] G49 | *(Left (20 Dec, owner): a real Lite Soft .mdb (K02).)* Data Import  | Real Lite Soft `.mdb` never tested (K02). *WP-C3 (1 Dec): no sample `.mdb` exists in the repository or on the Mac; the importer is tested only on table fixtures. Stays open until the owner supplies one.*                                                                                                                                                                                                        | S    | WP-C3        |
+|  [ ] U276 | **Data Import is always listed on the web; the desktop hides it until Ctrl+O** (final QA Q6B-04): MDI_FORM.cs:11872-11875 hides the item on every build of the Other tab, Ctrl+O reveals it (:12597-12602); web `lib/liteMenus.ts:40`. Open decision for the fixing session: Ctrl+O reveal, or record "always listed (admin-only)". | [WIN2-QA-3 Q6B-04](compare/findings/WIN2-QA-3.md), `Q-import-1-web.png` | S | WP-C3 |
 
 Items marked `[x]` are already settled (kept for context). Ignore them.
 
