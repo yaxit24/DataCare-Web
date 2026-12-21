@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { businessToday } from '../fixtures/businessClock.mjs';
+import { isoOfBox } from './dateBox.mjs';
 import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import { purchaseInvoiceSetup as purchase } from './purchaseInvoice.mjs';
 import { purchaseReturnSetup as purchaseReturn } from './purchaseReturn.mjs';
@@ -72,6 +73,8 @@ const notApplicable = (name, group, source, reason) => ({
 
 const button = (page, name) => page.getByRole('button', { name, exact: true });
 const field = (page, id) => page.locator(`#purchase-report-${id}`);
+/** An ISO day as the masked dd/MM/yyyy box shows it. */
+const shown = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 const reportGrid = (page) => page.locator('table.grid').first();
 const reportRows = (page) => reportGrid(page).locator('tbody tr');
 const reportText = (page) => reportGrid(page).innerText();
@@ -215,9 +218,10 @@ export const purchaseReport = {
           (await (await page.request.get('/api/me')).json()).coYear,
         );
         assert.ok(year?.op, 'the session year has an opening date');
+        // U08: the masked desktop box shows dd/MM/yyyy.
         await page.waitForFunction(
           (op) => document.querySelector('#purchase-report-from')?.value === op,
-          year.op,
+          shown(year.op),
         );
         for (const id of ['from', 'to', 'location', 'book', 'party', 'city', 'area'])
           assert.equal(await field(page, id).count(), 1, `${id} selector`);
@@ -357,11 +361,11 @@ export const purchaseReport = {
         const opening = (await (await page.request.get(`/api${API}/options`)).json()).fromDate;
         await page.waitForFunction(
           (op) => document.querySelector('#purchase-report-from')?.value === op,
-          opening,
+          shown(opening),
         );
         const range = new URLSearchParams({
-          fromDate: await field(page, 'from').inputValue(),
-          toDate: await field(page, 'to').inputValue(),
+          fromDate: isoOfBox(await field(page, 'from').inputValue()),
+          toDate: isoOfBox(await field(page, 'to').inputValue()),
         });
         const selection = async (mode) =>
           (await (await page.request.get(`/api${API}?mode=${mode}&${range}`)).json()).selection;
@@ -500,22 +504,39 @@ export const purchaseReport = {
       'invalid.reversed-date-and-empty-result',
       'T06',
       'refusal',
-      'RP_ALL has no custom From>To validation and lets Crystal return an empty report; the safer web refuses reversed dates visibly and renders a valid zero-row selection without crashing',
+      'WP-A1 (U138): RP_ALL has no From>To validation (the purchase handlers build the formula from both boxes, RP_ALL.cs:7946-8187): a reversed range runs and selects nothing, with no message; the masked boxes run SetDate on Enter (RP_ALL.cs:7442-7470) and a blank Pr Code Enter goes to City (:7436-7439)',
       async (ctx) => {
         const { page } = await ctx.session();
         await openReport(page);
         const before = await purchase.counts(ctx);
-        await field(page, 'from').fill('2026-12-31');
-        await field(page, 'to').fill('2026-01-01');
-        await modeButton(page, 'report').click();
-        // Next's route announcer is a second role=alert on every page; address the screen's own.
-        const alert = page.locator('[role="alert"][data-testid="purchase-report-error"]');
-        await alert.waitFor();
-        assert.match(await alert.innerText(), /from.*to|date range/i);
+        // SetDate completes a short entry from today and the session year and moves on (DC_Main.cs:1561-1683).
+        const fromBox = field(page, 'from');
+        await fromBox.fill('31/12/2026');
+        await fromBox.press('Enter');
+        assert.equal(await page.evaluate(() => document.activeElement?.id), 'purchase-report-to');
+        await field(page, 'to').fill('01/01/2026');
+        const [response] = await Promise.all([
+          page.waitForResponse((r) => new URL(r.url()).pathname === `/api${API}`),
+          modeButton(page, 'report').click(),
+        ]);
+        assert.equal(response.status(), 200, 'a reversed range runs');
+        const url = new URL(response.url());
+        assert.equal(url.searchParams.get('fromDate'), '2026-12-31');
+        assert.equal(url.searchParams.get('toDate'), '2026-01-01');
+        assert.equal(
+          await page.locator('[role="alert"][data-testid="purchase-report-error"]').count(),
+          0,
+          'no web-made date-range message',
+        );
+        // Enter on a blank Pr Code goes to City.
+        await field(page, 'product').fill('');
+        await field(page, 'product').press('Enter');
+        assert.equal(await page.evaluate(() => document.activeElement?.id), 'purchase-report-city');
         assert.deepEqual(await purchase.counts(ctx), before);
         return {
-          observation: `reversed dates refused: ${await alert.innerText()}`,
-          expected: 'visible date-range refusal and no business-table write',
+          observation:
+            'reversed dates ran with no message; SetDate Enter moved to To; blank Pr Code Enter went to City',
+          expected: 'no From>To refusal (desktop has none); blank Pr Code -> City',
           database: { before, after: before },
         };
       },
@@ -775,24 +796,15 @@ export const purchaseReport = {
       'keyboard.complete-selector-run-flow',
       'T17',
       'read-only',
-      'RP_ALL.cs:7242-7265, 7291-7545, 6660-6665: Enter advances From, To, (Location at 00 only), Book, Product, Group, Party, City, Area and Item Type; F1 opens helps; Esc closes the form',
+      'RP_ALL.cs:7242-7265, 7291-7545, 6660-6665: Enter advances From, To (SetDate, :7442-7470), (Location at 00 only), Book, Product (blank: to City, :7436-7439), City, Area and Item Type; F1 opens helps; Esc closes the form',
       async (ctx) => {
         const { page } = await ctx.session();
         await openReport(page);
         await page.setViewportSize({ width: 1366, height: 768 });
         // The session opens at 01, so the locked location box (RP_ALL.cs:6660-6665) is skipped, as a disabled
         // desktop control is.
-        const order = [
-          'from',
-          'to',
-          'book',
-          'product',
-          'group',
-          'party',
-          'city',
-          'area',
-          'item-type',
-        ];
+        // A blank Pr Code skips to City (tItCode_KeyDown, RP_ALL.cs:7436-7439).
+        const order = ['from', 'to', 'book', 'product', 'city', 'area', 'item-type'];
         await field(page, order[0]).focus();
         for (const [index, id] of order.entries()) {
           assert.equal(await field(page, id).evaluate((el) => el === document.activeElement), true);
@@ -869,8 +881,8 @@ export const purchaseReport = {
         assert.equal(await field(page, 'party').inputValue(), '', 'text boxes are cleared');
         assert.equal(await field(page, 'city').inputValue(), 'SURAT', 'combo selections stay');
         // CLEAR_DATA sets every MaskedTextBox to MMask (RP_ALL.cs:7221): From and To are blank.
-        assert.equal(await field(page, 'from').inputValue(), '', 'From is cleared');
-        assert.equal(await field(page, 'to').inputValue(), '', 'To is cleared');
+        assert.match(await field(page, 'from').inputValue(), /^[_/]*$/, 'From is cleared');
+        assert.match(await field(page, 'to').inputValue(), /^[_/]*$/, 'To is cleared');
         // The lc box of a location-01 session stays the session's (desktop-adaptations.md, RP_ALL reports).
         assert.equal(await field(page, 'location').inputValue(), '01');
         // A run with blank dates takes today, as SetDate completes a blank mask (DC_Main.cs:1561-1570).

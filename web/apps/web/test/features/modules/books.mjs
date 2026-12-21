@@ -2089,6 +2089,28 @@ export const books = {
     ),
     // ---------------------------------------------------------------- T17 Keyboard
     C(
+      'keys.vch-serice-empty-grid-stays',
+      'T17',
+      'read-only',
+      'Win2 U274 / WP-A1: tVchSer_KeyDown (NextDm MS_BOOK.cs:3017-3027) enters the slot grid only when MSG.Rows > 1; with no Transaction Name (no slot rows) Enter in Vch Serice does nothing, so it never loops with Trfr Book',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await openScreen(page);
+        await label(page, 'Vch Serice').focus();
+        await page.keyboard.press('Enter');
+        await page.keyboard.press('Enter');
+        assert.equal(
+          await page.evaluate(() => document.activeElement?.id),
+          'book-vchSeries',
+          'the cursor stays in Vch Serice',
+        );
+        return {
+          observation: 'Enter twice in Vch Serice with an empty grid kept the cursor there',
+          expected: { focus: 'book-vchSeries' },
+        };
+      },
+    ),
+    C(
       'keys.form-flow',
       'T17',
       'mutation',

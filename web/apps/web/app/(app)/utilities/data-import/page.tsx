@@ -229,7 +229,6 @@ export default function DataImportPage() {
                   <th>Step</th>
                   <th>Writes</th>
                   <th>Replaces</th>
-                  <th>Desktop</th>
                 </tr>
               </thead>
               <tbody>
@@ -238,7 +237,7 @@ export default function DataImportPage() {
                     <td>{s.title}</td>
                     <td>{tableList(s.writes)}</td>
                     <td>{tableList(s.replaces)}</td>
-                    <td className="muted">{s.desktopSource}</td>
+                    {/* The desktop source reference stays in the payload only (U103: no file:line text for operators). */}
                   </tr>
                 ))}
               </tbody>

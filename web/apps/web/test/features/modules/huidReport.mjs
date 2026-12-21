@@ -13,6 +13,8 @@ import { huidJourneyCases } from './huidReportJourney.mjs';
  * Every `### huid-report.` heading of cases.md appears once in `cases`. The T18 journey (stages 1 to 4) and the
  * voucher zoom (T05) are in huidReportJourney.mjs: they build their tags through the real screens. The entries below
  * are the cases recorded as not applicable, each with the Status text of cases.md as its reason.
+ * WP-A1 (U140): Cancel keeps the combos and the search and the Product / Group combos read every row
+ * (huid-report.entry.cancel-keeps-combos-and-full-lists, in huidReportResiduals.mjs).
  */
 
 const as = huidUser;
