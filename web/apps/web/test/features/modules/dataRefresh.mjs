@@ -1684,6 +1684,41 @@ export const dataRefresh = {
       },
     ),
     C(
+      'stock.repair-by-area-verified',
+      'T18',
+      'read-only',
+      'MS_UPDATE.cs:2671-3047 StockRefresh, Purc_Stk Ac_Stock.cs:141-143: an area whose real-year replay showed no difference (owner decision D11; Windows lab, wholesale, purchase and sales-order, WIN2-VERIFY-2 R1 / WIN2-VERIFY-3 R2) offers its repair: the Purchase check answers with apply available and the screen shows no "not available until verified" notice',
+      async (ctx) => {
+        const { page } = await ctx.session(as(USERS.admin.user, 'data-refresh-stock-verified'));
+        const fits = await atDesktopSize(page);
+        await openScreen(page);
+        await page.getByRole('button', { name: 'Stock', exact: true }).click();
+        await page.getByRole('heading', { name: 'Stock repair by area', exact: true }).waitFor();
+        await page.getByLabel('Area', { exact: true }).selectOption({ label: 'Purchase' });
+        const [response] = await Promise.all([
+          page.waitForResponse((value) =>
+            isApi(value, '/utilities/data-refresh/data-refresh-stock-purchase/preview'),
+          ),
+          page.getByRole('button', { name: 'Check vouchers', exact: true }).click(),
+        ]);
+        assert.equal(response.status(), 200, await response.text());
+        const preview = await response.json();
+        assert.equal(preview.applyAvailable, true);
+        assert.equal(preview.blockedReason ?? null, null);
+        await page.getByRole('heading', { name: 'Purchase check', exact: true }).waitFor();
+        assert.equal(
+          await page.getByText(/Apply not available until verified: Purchase stock repair/).count(),
+          0,
+        );
+        await fits();
+        return {
+          observation:
+            'Stock repair by area, Purchase: the check answered with apply available and no blocked reason, and the screen showed no "not available until verified" notice',
+          expected: { area: 'purchase', applyAvailable: true },
+        };
+      },
+    ),
+    C(
       'old-field.checked-against-data',
       'T18',
       'read-only',
