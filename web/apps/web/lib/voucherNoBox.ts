@@ -57,14 +57,14 @@ export function createVoucherNoBox() {
 /**
  * The number a screen writes into Voucher No in the same update as its after-save clear, so the box is never blank
  * while the book is read again (CLEAR_DATA writes MAX(VCH_NO) + 1 before the operator sees the form: TR_PURC.cs:12089-12099,
- * TR_SALE.cs:14197-14208, TR_APR_ISU.cs:5697-5786). `known` is the last next number the screen read. A new voucher that
- * took `vchNo` makes the book's last number at least `vchNo`, so the next is the larger of `known` and `vchNo + 1` (a
- * typed number below the last leaves it alone); an edit adds no number, so the next stays `known` (blank if never read).
- * The read that follows the save corrects it (`offer`) if another operator saved meanwhile.
+ * TR_SALE.cs:14197-14208, TR_APR_ISU.cs:5697-5786). `known` is the last next number the screen read. The voucher just
+ * saved, new or edited, is in the book, so MAX(VCH_NO) is at least `vchNo`: the next is the larger of `known` and
+ * `vchNo + 1`. `known` may be older than that save or an edit's open (an edit of 00001 in a book first read empty), and
+ * must then not offer a saved voucher's own number, which Load would take for the new entry. The read that follows the
+ * save corrects it (`offer`) if another operator saved meanwhile, and never replaces a number the operator typed.
  */
-export function nextAfterSave(saved: { vchNo: number; edited: boolean }, known: string): string {
-  if (saved.edited) return known;
-  return String(Math.max(Number(known) || 0, saved.vchNo + 1)).padStart(5, '0');
+export function nextAfterSave(vchNo: number, known: string): string {
+  return String(Math.max(Number(known) || 0, vchNo + 1)).padStart(5, '0');
 }
 
 /**

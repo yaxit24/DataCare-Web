@@ -80,11 +80,11 @@ export function useSaleNextNumber(
       setReads((count) => count + 1);
     },
     /**
-     * After a save of `vchNo` (an edit when this render had a voucher open): the box holds the next number at once
-     * (`nextAfterSave`), and the read that follows refreshes it.
+     * After a save of `vchNo`, new or edited: the box holds the next number at once (`nextAfterSave`), and the read that
+     * follows refreshes it unless the operator has typed since.
      */
     clear: (vchNo: number) => {
-      const value = nextAfterSave({ vchNo, edited: !!loadedVchNo }, known.current);
+      const value = nextAfterSave(vchNo, known.current);
       setTaken(String(vchNo));
       setProvisional(value);
       setVoucherLookup(box.write(value));
