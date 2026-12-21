@@ -790,6 +790,52 @@ export const tagCancel = {
       },
     ),
     C(
+      'v11-02.edit-typed-tag-saves-on-first-update',
+      'T09',
+      'mutation',
+      'V11-02 (U280), BtnSave_Click (TR_TAG_CAN.cs:4942, :4994-5017): on a loaded voucher a real tag typed in a row (not picked) and one click on Update resolves the tag and saves: one PUT, the tag leaves stock',
+      async (ctx) => {
+        const first = await seedTag(ctx);
+        const second = await seedTag(ctx);
+        const { page, voucherNo } = await create(ctx, [first]);
+        await reopen(page, voucherNo);
+        const puts = [];
+        page.on('request', (r) => {
+          if (
+            r.method() === 'PUT' &&
+            new URL(r.url()).pathname.startsWith('/api/stock/tag-cancel/')
+          )
+            puts.push(r.url());
+        });
+        // Typed, not chosen from the list: the click on Update is what leaves the cell.
+        await page.getByLabel('TagNo line 2', { exact: true }).fill(second.tag);
+        const [response] = await Promise.all([
+          page.waitForResponse(
+            (r) =>
+              r.request().method() === 'PUT' &&
+              new URL(r.url()).pathname === `/api/stock/tag-cancel/${voucherNo}`,
+            { timeout: 15_000 },
+          ),
+          page.getByTestId('tag-cancel-save').click(),
+        ]);
+        assert.equal(response.status(), 200, await response.text());
+        await page
+          .getByTestId('tag-cancel-status')
+          .filter({ hasText: `Updated voucher ${voucherNo}` })
+          .waitFor();
+        const lines = await cancelRows(ctx, voucherNo);
+        const observation = `clicks 1; PUTs ${puts.length}; lines ${lines.map((l) => l.tag).join(',')}; ${second.tag} balance ${await balance(ctx, second.tag)}`;
+        const expected = `clicks 1; PUTs 1; lines ${first.tag},${second.tag}; ${second.tag} balance 0`;
+        assert.equal(observation, expected);
+        return {
+          observation,
+          expected,
+          database: { lines },
+          downstream: { balance: 0 },
+        };
+      },
+    ),
+    C(
       'edit.unchanged-save',
       'T08',
       'mutation',
