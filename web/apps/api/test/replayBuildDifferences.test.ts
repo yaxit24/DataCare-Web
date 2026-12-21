@@ -83,6 +83,25 @@ describe('per-field older-build differences (B256)', () => {
     ).toBeUndefined();
     expect(diff('SALES', 'TEMP_BOOK_DATA', 'BOOK_NAME', 'BANK ONE', 'BANK ONE')).toBeUndefined();
   });
+  it('a book whose name held OLD at save and got a second OLD later (B259)', () => {
+    expect(diff('SALES', 'TEMP_BOOK_DATA', 'BOOK_NAME', 'SALE OLD', 'SALE OLD OLD')).toMatch(
+      /renamed later/,
+    );
+    expect(diff('CASH/BANK', 'TEMP_BOOK_DATA', 'BOOK_NAME', 'Old Bank', 'OLD Old Bank')).toMatch(
+      /renamed later/,
+    );
+    expect(diff('PURCHASE', 'TEMP_BOOK_DATA', 'BOOK_NAME', 'URD OLD', 'URD old OLD')).toMatch(
+      /renamed later/,
+    );
+    // Same OLD count, a different name, or OLD removed: not a later OLD rename.
+    expect(diff('SALES', 'TEMP_BOOK_DATA', 'BOOK_NAME', 'SALE OLD', 'SALE OLD')).toBeUndefined();
+    expect(
+      diff('SALES', 'TEMP_BOOK_DATA', 'BOOK_NAME', 'SALE OLD', 'CASH OLD OLD'),
+    ).toBeUndefined();
+    expect(
+      diff('SALES', 'TEMP_BOOK_DATA', 'BOOK_NAME', 'SALE OLD OLD', 'SALE OLD'),
+    ).toBeUndefined();
+  });
 });
 
 describe('purchase LEDR_KEY: older build against Purc_Ledr source numbering (B255)', () => {
@@ -157,5 +176,29 @@ describe('known unpaired rows (B255, B256)', () => {
     expect(
       kindsOf([tbl('ROJ_MEL_DATA', { missingRows: [k('09')], extraRows: [k('16')] })]),
     ).toEqual([['ROJ_MEL_DATA', 'rows-unpaired', false]]);
+  });
+  it('purchase day-book rows paired on content with a renumbered LEDR_KEY (B259)', () => {
+    const key = (tail: string) => `${head}${tail}`;
+    const keyDiff = (desktop: string, web: string) =>
+      tbl('ROJ_MEL_DATA', {
+        differences: [
+          { column: 'LEDR_KEY', desktop: key(desktop), web: key(web), rowKey: 'content:X=1' },
+        ],
+      });
+    for (const [d, w] of [
+      ['08', '13'],
+      ['11', '16'],
+      ['14         1', '20         1'],
+    ])
+      expect(kindsOf([keyDiff(d, w)])).toEqual([['ROJ_MEL_DATA', 'build-difference', true]]);
+    expect(diff('PURCHASE', 'ROJ_MEL_DATA', 'LEDR_KEY', key('08'), key('13'))).toMatch(
+      /same role party/,
+    );
+    // A different role (data cheque 09 against source kasar 16), a moved line, or another family stays a defect.
+    expect(kindsOf([keyDiff('09', '16')])).toEqual([['ROJ_MEL_DATA', 'value', false]]);
+    expect(kindsOf([keyDiff('14         1', '20         2')])).toEqual([
+      ['ROJ_MEL_DATA', 'value', false],
+    ]);
+    expect(diff('WH SALES', 'ROJ_MEL_DATA', 'LEDR_KEY', key('08'), key('13'))).toBeUndefined();
   });
 });

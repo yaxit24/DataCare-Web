@@ -1544,12 +1544,19 @@ export const FIELD_BUILD_DIFFERENCES = [
   },
 ];
 
-/** Whether `current` is `atSave` with the word OLD added (any case), the book having been renamed after the voucher. */
+/**
+ * Whether `current` is `atSave` with the word OLD added once more (any case, any place), the book having been renamed
+ * after the voucher. B259: a name that already held OLD at save and got a second OLD later counts too
+ * ('SALE OLD' -> 'SALE OLD OLD'); each OLD of the current name is tried in turn.
+ */
 function renamedOld(atSave, current) {
   const norm = (x) => x.replace(/\s+/g, ' ').trim().toUpperCase();
-  if (/OLD/i.test(atSave) || !/OLD/i.test(current)) return false;
-  const stripped = [current.replace(/\bold\b/i, ''), current.replace(/old/i, '')];
-  return stripped.some((x) => norm(x) === norm(atSave));
+  const target = norm(atSave);
+  for (const m of current.matchAll(/old/gi)) {
+    const stripped = current.slice(0, m.index) + current.slice(m.index + m[0].length);
+    if (norm(stripped) === target) return true;
+  }
+  return false;
 }
 
 /** The per-field build-difference note of one difference (FIELD_BUILD_DIFFERENCES, purchase keys), or undefined. */
@@ -1567,6 +1574,14 @@ function fieldBuildDifferenceOf({ family, table, column, desktop, web, rowKey })
     const before = keyRole(desktop, PURCHASE_KEY_ROLES.desktop);
     return before && before === keyRole(web, PURCHASE_KEY_ROLES.web)
       ? `purchase LEDR_KEY renumbered, same role ${before.replace(/#$/, '')} (Ac_Ledr.cs:377-468, B255)`
+      : undefined;
+  }
+  // B259: a purchase day-book row that pairs on its content but carries the older build's code (08 party -> 13,
+  // 11 kasar -> 16, 14 metal -> 20, ...) differs only in LEDR_KEY; listed when both codes name the same role and line.
+  if (family === 'PURCHASE' && table === 'ROJ_MEL_DATA' && column === 'LEDR_KEY') {
+    const before = keyRole(desktop, PURCHASE_DAY_BOOK_ROLES.desktop);
+    return before && before === keyRole(web, PURCHASE_DAY_BOOK_ROLES.web)
+      ? `purchase day-book LEDR_KEY renumbered, same role ${before.replace(/#$/, '')} (Ac_Rojmel.cs:136-173, B255)`
       : undefined;
   }
   return undefined;
