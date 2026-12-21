@@ -4411,7 +4411,13 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
   const huidHelpers = { readScope, sendReportPdf, mayRead: mayReadForm };
   // The desktop Ledger Report (RP_LEDR): account summary, per-voucher / per-ledger-key drill-down,
   // debit ageing, voucher zoom, and its Excel/CSV/PDF outputs; one resolver feeds the screen and every export.
-  registerAccountLedgerRoutes(app, { prisma, auth, guard, ...huidHelpers });
+  registerAccountLedgerRoutes(app, {
+    prisma,
+    auth,
+    guard,
+    ...huidHelpers,
+    pdfRenderer: deps.pdfRenderer,
+  });
   registerHuidReportRoutes(app, { prisma, auth, guard, ...huidHelpers });
   // WP-11 Sales Report and WP-14 Order Report (RP_ALL); the PDF renderer serves their print (G54).
   registerRpAllReportRoutes(app, { prisma, auth, guard, readScope, pdfRenderer: deps.pdfRenderer });
@@ -4424,7 +4430,14 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
   }); // WP-12 Purchase Rpt (RP_ALL)
   const tagStockHelpers = { companyName: sessionCompanyName, mayRead: mayReadForm };
   registerTagStockRoutes(app, { prisma, auth, guard, scopeOf, ...tagStockHelpers });
-  registerStockReportRoutes(app, { prisma, auth, guard, readScope, sendReportPdf }); // WP-16 Stock Report (RP_STOCK)
+  registerStockReportRoutes(app, {
+    prisma,
+    auth,
+    guard,
+    readScope,
+    sendReportPdf,
+    pdfRenderer: deps.pdfRenderer,
+  }); // WP-16 Stock Report (RP_STOCK)
 
   // Screens for four reports registered only in REPORT_BUILDERS (exports worked, screens 404'd —
   // PARITY-EVALUATION-2026-09-28 D3; the HuId Report moved to its own plugin above). Each calls the

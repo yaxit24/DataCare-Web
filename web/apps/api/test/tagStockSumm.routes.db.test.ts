@@ -314,4 +314,96 @@ const TAGS: Array<[string, string, number, number, number, string]> = [
         kind,
       ).toBe(403);
   });
+
+  it('Print, Tag Wise, is TagStkRpt: product > group headers, one line per tag, unlabelled group sums, TOTAL (G121)', async () => {
+    const res = await get('summprint', `/reports/tag-stock/print?${stock}`);
+    expect(res.statusCode, res.body).toBe(200);
+    const html = res.body;
+    expect(html).toContain('data-template="TagStkRpt"');
+    expect(html).toContain('Tag Wise Stock As on Date 01/04/2026 To 31/05/2026');
+    expect([...html.matchAll(/<th(?: [^>]*)?>(.*?)<\/th>/g)].map((m) => m[1])).toEqual([
+      'TagNo',
+      'Design',
+      'Size',
+      'Item Name',
+      'Tag Pcs',
+      'Item Pcs',
+      'Gross  Wt',
+      'Net  Wt',
+    ]);
+    expect(kindsOf(html)).toEqual([
+      'product', // JEWELLERY
+      'group', // GOLD ORNAMENTS: GC then GR (item code order), tags ascending
+      'tag',
+      'tag',
+      'tag',
+      'tag',
+      'group-total',
+      'group', // GOLD COINS
+      'tag',
+      'group-total',
+      'product-total',
+      'product', // UTENSIL
+      'group', // SILVER WARE
+      'tag',
+      'tag',
+      'group-total',
+      'product-total',
+      'grand-total',
+    ]);
+    expect(rowsOf(html, 'tag').map((r) => [r[0], r[3], r[4], r[5], r[6], r[7]])).toEqual([
+      ['T4', 'Gold Chain', '1', '1', '6.000', '5.800'],
+      ['T1', 'Gold Ring', '1', '2', '5.000', '4.800'],
+      ['T2', 'Gold Ring', '1', '1', '3.000', '2.900'],
+      ['T3', 'Gold Ring', '1', '1', '2.000', '1.900'],
+      ['T5', 'Gold Coin', '1', '1', '10.000', '9.990'],
+      ['T6', 'Silver Bowl', '1', '3', '30.000', '29.000'],
+      ['T7', 'Silver Bowl', '1', '1', '10.000', '9.500'],
+    ]);
+    // G1: 1+2+1+1 = 5 pcs, 6+5+3+2 = 16, 5.8+4.8+2.9+1.9 = 15.4; G2 1 / 10 / 9.99; G3 4 / 40 / 38.5
+    expect(rowsOf(html, 'group-total').map((r) => r.slice(1))).toEqual([
+      ['5', '16.000', '15.400'],
+      ['1', '10.000', '9.990'],
+      ['4', '40.000', '38.500'],
+    ]);
+    expect(rowsOf(html, 'product-total')).toEqual([
+      ['JEWELLERY TOTAL :', '6', '26.000', '25.390'],
+      ['UTENSIL TOTAL :', '4', '40.000', '38.500'],
+    ]);
+    expect(rowsOf(html, 'grand-total')).toEqual([['TOTAL :', '10', '66.000', '63.890']]);
+  });
+
+  it('Print in Tag Summ is TagItmSumm: item-type groups with their sums, the grid rows and TOTAL (G122)', async () => {
+    const res = await get(
+      'summprint',
+      `/reports/tag-stock/print?${stock.replace('view=tag', 'view=item')}`,
+    );
+    expect(res.statusCode, res.body).toBe(200);
+    const html = res.body;
+    expect(html).toContain('data-template="TagItmSumm"');
+    expect(html).toContain('Tag Wise Stock Summary As on Date 01/04/2026 To 31/05/2026');
+    expect(kindsOf(html)).toEqual([
+      'item-type',
+      'item',
+      'item',
+      'item',
+      'item-type',
+      'item',
+      'grand-total',
+    ]);
+    // Gold: 1 + 1 + 3 tags = 5, pcs 1 + 1 + 4 = 6, gross 6 + 10 + 10 = 26, net 5.8 + 9.99 + 9.6 = 25.39
+    expect(rowsOf(html, 'item-type')).toEqual([
+      ['Gold', '5', '6', '26.000', '25.390'],
+      ['Silver', '2', '4', '40.000', '38.500'],
+    ]);
+    // the grid's order (by item name): Gold Chain, Gold Coin, Gold Ring
+    expect(rowsOf(html, 'item')).toEqual([
+      ['GC', 'Gold Chain', '1', '1', '6.000', '5.800'],
+      ['CN', 'Gold Coin', '1', '1', '10.000', '9.990'],
+      ['GR', 'Gold Ring', '3', '4', '10.000', '9.600'],
+      ['SB', 'Silver Bowl', '2', '4', '40.000', '38.500'],
+    ]);
+    expect(rowsOf(html, 'grand-total')).toEqual([['TOTAL :', '7', '10', '66.000', '63.890']]);
+    expect((await get('summlist', `/reports/tag-stock/print?${stock}`)).statusCode).toBe(403);
+  });
 });

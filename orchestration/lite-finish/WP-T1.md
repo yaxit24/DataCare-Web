@@ -9,7 +9,7 @@ source of truth — if they differ, the plan wins.
 | Port slot | 4 — `PARITY_TEST_PORT=55640`, `PARITY_API_PORT=55641`, `PARITY_WEB_PORT=55642`, `PARITY_TEST_PROJECT=wp-t1` |
 | Depends on | WP-A2 and WP-X1 merged (adopt the shared shell and save guards) ([`ORDER.md`](ORDER.md)) |
 | Files you own | `modules/purchase/*`, `txn/purchase*`, `txn/purchase-return` |
-| Closes | B06, B07, B15, G01, G03, G05, U13 (purchase), U14 (purchase), B23, B24, B30, U25, B39, B101, U105, G100, B113, B122, B205, B206, B207, B208, U219, U220, G200, B217, B218, B230, B232, B235, U250, B243, B247, U260, B252, B255 |
+| Closes | B06, B07, B15, G01, G03, G05, U13 (purchase), U14 (purchase), B23, B24, B30, U25, B39, B101, U105, G100, B113, B122, B205, B206, B207, B208, U219, U220, G200, B217, B218, B230, B232, B235, U250, B243, B247, U260, B252, B255, B260 |
 
 ## Context (read once)
 
@@ -60,6 +60,7 @@ source of truth — if they differ, the plan wins.
 |  [x] U260 | **Purchase Rtn: Enter on Voucher No stops on the Load button** (final QA Q2-06): desktop Vch No > Vch Date > Ref No > Party Code > TagNo; the web focus stays on `Load` on every further Enter. Done (WP-Q3): Voucher No Enter loads or goes to the date, date -> Bill No (Ref No) -> Supplier -> TagNo line 1 (name box only for 00050) (TR_KR_ISU.cs:5709-5762, :6633-6641, :5984-5990); Load button is no tab stop; browser `purchase-return.enter.header-flow`. | [WIN2-QA-1 Q2-06](compare/findings/WIN2-QA-1.md), `Q-purchasertn-1-desk.png`, `Q-purchasertn-9-web.png` | S | WP-T1 |
 |  [ ] B252 | **Purchase kasar and cheque legs keyed 55/56** (real data R24, 4 vouchers, keys only): the source writes cheque 18/19 and kasar 24/25 (Ac_Ledr.cs:444-458; R24 data 18/19, 12/13); `purchase.ts:1168-1171` passes only the cash pair. | [WIN2-VERIFY-4 R3](compare/findings/WIN2-VERIFY-4.md) *(Win(2) real data R4, bcf80d8f: PASS: purchase cheque legs 18/19 and kasar 24/25; no purchase key on 55/56.)* | S | WP-T1 |
 |  [ ] B255 | **Purchase ledger/day-book numbering: newer desktop build (R25) follows the source (leg 09, day-book rows 13 and 20), the web follows the older R24 numbering** (real data, 1 R25 purchase). Open decision for the fixing session: which numbering the web keeps (D13 says the Jun 2026 source). | [WIN2-VERIFY-4 R3](compare/findings/WIN2-VERIFY-4.md) *(Win(2) real data R4: PASS on the web (R25 purchase ledger and day book exact); oracle gap filed B259; Data Refresh Account now reports the 51 R24 purchases as older shape (expected).)* | S | WP-T1 |
+|  [ ] B260 | **Purchase / URD old-gold purchase: an untagged line goes into stock on the web; Lite defaults WthStk N** (workflow W1-01, high): the desktop gives every new purchase row WthStk `N` when the column is visible (TR_PURC.cs:6508-6517, `Y` only for DM007NEDM), saved as shown (:13149-13155), and Purc_Stk moves only `Y` (Ac_Stock.cs:140): URD 043 line saved N, 0 MAIN_STOCK rows. The web grid has no WthStk cell (blank, `PurchaseEntryForm.tsx:108`) and the save turns blank into `Y` (`purchaseBookRules.ts:66-69`): 043 line Y, 1 MAIN_STOCK row. Needed: the new-row default N on the screen (the blank-to-Y save rule stays for a typed blank), and a reachable WthStk cell. | [WIN2-WORKFLOW-1 W1-01](compare/findings/WIN2-WORKFLOW-1.md) | S | WP-T1 |
 
 Shared items: `U13`: only the messages of your screens. `U14`: only the F1 keys of your screens.
 

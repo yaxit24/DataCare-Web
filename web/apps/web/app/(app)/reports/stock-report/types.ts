@@ -93,6 +93,10 @@ export interface Defaults {
   itemLot?: boolean;
   /** RP_STOCK.cs:3713: a movement dated after today; the screen shows `message` once on open. */
   futureVoucher: { bookName: string; vchNo: string; vchDate: string; message: string } | null;
+  /** U146: the Safe drop-down's names (RP_STOCK.cs:3641-3654). */
+  safes?: string[];
+  /** U146: the Counter drop-down's TABLE_MAST rows of the location, by name (RP_STOCK.cs:3655-3677). */
+  counters?: Array<{ code: string; name: string }>;
 }
 
 export interface Filters {

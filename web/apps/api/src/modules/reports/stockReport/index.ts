@@ -238,6 +238,16 @@ export interface StockDefaults {
    * `message` is the desktop's text, ready to show.
    */
   futureVoucher: { bookName: string; vchNo: string; vchDate: string; message: string } | null;
+  /**
+   * U146: the Safe drop-down, a blank then `SELECT SAFE_NAME FROM ITEM_MAST ... GROUP BY SAFE_NAME ORDER BY SAFE_NAME`
+   * (NextDm RP_STOCK.cs:3641-3654; the load's backfill makes a NULL safe MAIN, :3640).
+   */
+  safes: string[];
+  /**
+   * U146: the Counter drop-down, a blank then the TABLE_MAST names of the location ORDER BY TABLE_NAME; the report filters
+   * the code of the chosen name (AryTableCode, RP_STOCK.cs:3655-3677, :4313-4316).
+   */
+  counters: Array<{ code: string; name: string }>;
 }
 
 /** Form defaults: From = the year's opening date, To = the system date, Gold, All, STK_RPT_TYPE (RP_STOCK.cs:3705-3647). */
@@ -273,6 +283,20 @@ export async function stockDefaults(prisma: any, session: StockSession): Promise
         session.lcCode,
         today,
       );
+    const safeRows: Array<{ safe: string }> = await tx.$queryRawUnsafe(
+      `SELECT DISTINCT COALESCE(NULLIF("SAFE_NAME", ''), 'MAIN') AS safe FROM "ITEM_MAST"
+        WHERE tenant_id=$1 AND "CO_CODE"::text=$2 ORDER BY 1`,
+      session.tenantId,
+      session.coCode,
+    );
+    const counterRows: Array<{ code: string | null; name: string | null }> =
+      await tx.$queryRawUnsafe(
+        `SELECT "TABLE_CODE" AS code, "TABLE_NAME" AS name FROM "TABLE_MAST"
+          WHERE tenant_id=$1 AND "CO_CODE"::text=$2 AND "LC_CODE"=$3 ORDER BY "TABLE_NAME", "TABLE_CODE"`,
+        session.tenantId,
+        session.coCode,
+        session.lcCode,
+      );
     const f = future[0];
     const futureVoucher = f
       ? {
@@ -292,6 +316,11 @@ export async function stockDefaults(prisma: any, session: StockSession): Promise
       companyMerge: scope.merge,
       itemLot: Boolean(scope.itemLot),
       futureVoucher,
+      safes: safeRows.map((r) => String(r.safe ?? '')),
+      counters: counterRows.map((r) => ({
+        code: String(r.code ?? '').trim(),
+        name: String(r.name ?? '').trim(),
+      })),
     };
   });
 }
@@ -469,6 +498,11 @@ export interface ItemLedger {
     name: string;
     openingPcs: number;
     openingNetWt: number;
+    /** ItemLedger.xml @OpCrItm / @OpDrItm / @OpCrGwt / @OpDrGwt: the + and - net and gross weights before From. */
+    openingRecNetWt: number;
+    openingIsuNetWt: number;
+    openingRecGrossWt: number;
+    openingIsuGrossWt: number;
     rows: LedgerRow[];
     closingPcs: number;
     closingNetWt: number;
@@ -537,6 +571,10 @@ export async function itemLedger(
           name: String(r.name),
           openingPcs: 0,
           openingNetWt: 0,
+          openingRecNetWt: 0,
+          openingIsuNetWt: 0,
+          openingRecGrossWt: 0,
+          openingIsuGrossWt: 0,
           rows: [],
           closingPcs: 0,
           closingNetWt: 0,
@@ -549,6 +587,14 @@ export async function itemLedger(
       if (String(r.date) < fromDate) {
         item.openingPcs = round(item.openingPcs + sign * pcs, 3);
         item.openingNetWt = round(item.openingNetWt + sign * nwt, 3);
+        const gwt = Number(r.gwt);
+        if (sign > 0) {
+          item.openingRecNetWt = round(item.openingRecNetWt + nwt, 3);
+          item.openingRecGrossWt = round(item.openingRecGrossWt + gwt, 3);
+        } else {
+          item.openingIsuNetWt = round(item.openingIsuNetWt + nwt, 3);
+          item.openingIsuGrossWt = round(item.openingIsuGrossWt + gwt, 3);
+        }
       } else {
         item.rows.push({
           date: String(r.date),
@@ -573,50 +619,4 @@ export async function itemLedger(
       items: codes.filter((c) => byItem.has(c)).map((c) => byItem.get(c)!),
     };
   });
-}
-
-/** The ledger as the flat table the shared PDF writer prints: one block per item, its opening and closing lines. */
-export function itemLedgerTable(ledger: ItemLedger): {
-  title: string;
-  rows: Array<Record<string, string>>;
-} {
-  const rows: Array<Record<string, string>> = [];
-  const fmt = (n: number) => n.toFixed(3);
-  for (const item of ledger.items) {
-    rows.push({
-      Item: item.name,
-      Date: '',
-      Book: 'Opening',
-      VchNo: '',
-      Party: '',
-      TagNo: '',
-      Pcs: String(item.openingPcs),
-      NetWt: fmt(item.openingNetWt),
-      Sign: '',
-    });
-    for (const r of item.rows)
-      rows.push({
-        Item: item.name,
-        Date: dmy(r.date),
-        Book: r.vchType,
-        VchNo: r.vchNo,
-        Party: r.party,
-        TagNo: r.tagNo,
-        Pcs: String(r.pcs),
-        NetWt: fmt(r.netWt),
-        Sign: r.sign,
-      });
-    rows.push({
-      Item: item.name,
-      Date: dmy(ledger.toDate),
-      Book: 'Closing',
-      VchNo: '',
-      Party: '',
-      TagNo: '',
-      Pcs: String(item.closingPcs),
-      NetWt: fmt(item.closingNetWt),
-      Sign: '',
-    });
-  }
-  return { title: ledger.title, rows };
 }

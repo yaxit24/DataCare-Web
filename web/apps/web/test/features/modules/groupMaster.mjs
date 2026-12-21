@@ -672,6 +672,64 @@ export const groupMaster = {
         }),
     ),
     C(
+      'lookup.trade-types-as-stored',
+      'T04',
+      'read-only',
+      "U267: the trade types are BAL_GR data, not a fixed list: tGTradTyp_KeyDown's help is SELECT TRAD_NAME As TradNameL, TRAD_TYPE as CodeL FROM BAL_GR WHERE CO_CODE ORDER BY TRAD_NAME (MS_GROUP.cs:2280-2296), and MS_HELP shows the text as stored (capitals stay capitals, mixed case stays mixed); only the Item Type combo has the literal Gold (:1642)",
+      async (ctx) =>
+        withMasters(ctx, async () => {
+          await exec(
+            ctx,
+            `INSERT INTO "BAL_GR"(tenant_id,"CO_CODE","TRAD_TYPE","TRAD_NAME") VALUES ($1,'01','GX','GM Gold Mixed')`,
+          );
+          const { page } = await ctx.session();
+          await openScreen(page);
+          const trade = label(page, 'Trade Type');
+          await trade.focus();
+          await page.keyboard.press('F1');
+          const help = page.getByRole('dialog', { name: 'Trade Type help' });
+          await help.locator('tbody tr[data-code="GX"]').waitFor();
+          const headers = (await help.locator('thead th').allInnerTexts()).map((t) => t.trim());
+          assert.deepEqual(
+            headers,
+            ['TradName', 'Code'],
+            'MS_HELP captions, the alias without its L',
+          );
+          const rows = await help
+            .locator('tbody tr[data-row]')
+            .evaluateAll((trs) =>
+              trs.map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent.trim())),
+            );
+          const stored = await ctx.owner.$queryRawUnsafe(
+            `SELECT "TRAD_NAME" name,"TRAD_TYPE" code FROM "BAL_GR" WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+            ctx.tenantId,
+          );
+          const want = stored.map((r) => [r.name, r.code]).sort();
+          assert.deepEqual(
+            [...rows].sort(),
+            want,
+            'every BAL_GR row of the company, text as stored',
+          );
+          for (const name of ['GM GOLD ORNAMENT', 'GM SILVER ORNAMENT', 'GM Gold Mixed'])
+            assert.ok(
+              rows.some((r) => r[0] === name),
+              `${name} shown as stored: ${JSON.stringify(rows)}`,
+            );
+          await page.keyboard.press('Escape');
+          await help.waitFor({ state: 'detached' });
+          const itemTypes = await label(page, 'Item Type').locator('option').allInnerTexts();
+          assert.deepEqual(
+            itemTypes,
+            TYPES,
+            'the Item Type combo keeps its fixed list (:1642-1648)',
+          );
+          return {
+            observation: `trade help rows ${rows.map((r) => r.join('/')).join(', ')}`,
+            expected: { rows: want },
+          };
+        }),
+    ),
+    C(
       'lookup.provisioned-ledgers',
       'T04',
       'read-only',

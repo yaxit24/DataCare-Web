@@ -65,12 +65,18 @@ export function useStockReport() {
   const [itemLot, setItemLot] = useState(false);
   const merged = useRef(false);
   const [futureWarning, setFutureWarning] = useState('');
+  /** U146: the Safe and Counter drop-downs of the form load (RP_STOCK.cs:3641-3677). */
+  const [safes, setSafes] = useState<string[]>([]);
+  const [counters, setCounters] = useState<Array<{ code: string; name: string }>>([]);
+  /** The form as it stands, for Print with no run (U148). */
+  const current = useRef<Filters>(EMPTY_FILTERS);
   /** The filters of the run on screen. */
   const ran = useRef<{ filters: Filters; dimension: Dimension } | null>(null);
 
   const setFilters = useCallback((patch: Partial<Filters>) => {
     setFiltersState((prev) => ({ ...prev, ...patch }));
   }, []);
+  current.current = filters;
 
   useEffect(() => {
     let live = true;
@@ -86,6 +92,8 @@ export function useStockReport() {
         }));
         setFutureWarning(d.futureVoucher?.message ?? '');
         setItemLot(Boolean(d.itemLot));
+        setSafes(d.safes ?? []);
+        setCounters(d.counters ?? []);
         merged.current = Boolean(d.companyMerge);
         setReady(true);
       })
@@ -175,7 +183,11 @@ export function useStockReport() {
     [setFilters],
   );
 
-  /** Cancel clears the form (CLEAR_DATA): the grid and the typed filters, back to the form defaults. */
+  /**
+   * Cancel = CLEAR_DATA (NextDm RP_STOCK.cs:3709-3751): the form's TextBoxes are blanked, the dates and Item Type go
+   * back to their defaults and the grids are cleared; the combos (Stock Type, Safe, Counter) and the Gross Wise Weight
+   * box are not TextBoxes and keep their values (U150).
+   */
   const clear = useCallback(async () => {
     setResult(null);
     setMovements(null);
@@ -184,13 +196,16 @@ export function useStockReport() {
     ran.current = null;
     try {
       const d = await get<Defaults>(`${BASE}/defaults`);
-      setFiltersState({
+      setFiltersState((prev) => ({
         ...EMPTY_FILTERS,
         fromDate: d.fromDate,
         toDate: d.systemDate,
         itemType: d.itemType,
-        gross: d.grossWeight,
-      });
+        stockType: prev.stockType,
+        gross: prev.gross,
+        safe: prev.safe,
+        tblCode: prev.tblCode,
+      }));
     } catch (e) {
       setError(messageOf(e));
     }
@@ -199,21 +214,27 @@ export function useStockReport() {
   /** The query of the run on screen, for the documents that repeat it (the InOut ledger uses its dates). */
   const ranFilters = useCallback(() => ran.current?.filters ?? null, []);
 
-  /** The printed document of the run on screen: the same query, as a PDF (RP_STOCK.cs:4020). */
+  /**
+   * The printed document of the run on screen: the same query, as a PDF (RP_STOCK.cs:4020). With no run StkType is blank
+   * and BtnPrint_Click's `default` prints ItemStkRpt "Item Wise Stock From Date" over the form as it stands (U148,
+   * NextDm RP_STOCK.cs:4012-4034).
+   */
+  const target = (): { filters: Filters; dimension: Dimension } =>
+    ran.current ?? { filters: current.current, dimension: 'item' };
   const printUrl = useCallback((): string | null => {
-    const r = ran.current;
-    return r ? `/api${BASE}/export.pdf?${queryOf(r.filters, r.dimension).toString()}` : null;
+    const r = target();
+    return `/api${BASE}/export.pdf?${queryOf(r.filters, r.dimension).toString()}`;
   }, []);
 
   /** Print and Excel need the Print right: the API answers 403 and the screen shows the desktop text. */
   const exportFile = useCallback(async (kind: 'csv' | 'xlsx'): Promise<Blob | null> => {
-    const r = ran.current;
-    if (!r) return null;
+    const r = target();
     setMessage('');
     try {
-      const file = await getDownload(
-        `${BASE}/export.${kind}?${queryOf(r.filters, r.dimension).toString()}`,
-      );
+      // Excel with no run writes the empty grid: "Sheet 1 content" in A1 (U148, RP_STOCK.cs:3232-3245).
+      const query =
+        kind === 'xlsx' && !ran.current ? 'blank=1' : queryOf(r.filters, r.dimension).toString();
+      const file = await getDownload(`${BASE}/export.${kind}?${query}`);
       return file.blob;
     } catch (e) {
       if (e instanceof ApiError && e.status === 403) setMessage(NO_PRINT_RIGHTS);
@@ -235,6 +256,8 @@ export function useStockReport() {
     noRights,
     itemLot,
     futureWarning,
+    safes,
+    counters,
     run,
     drill,
     zoom,

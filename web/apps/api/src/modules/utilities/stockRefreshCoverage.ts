@@ -304,7 +304,16 @@ export function stockCoverage(): StockCoverage {
   const checked = STOCK_BUILDERS.filter((b) => b.coverage === 'checked').length;
   const effects = Object.fromEntries(
     (
-      ['applied', 'unverified', 'no-stock', 'not-lite', 'edition', 'vendor', 'never-run'] as const
+      [
+        'applied',
+        'unverified',
+        'no-stock',
+        'not-lite',
+        'edition',
+        'vendor',
+        'never-run',
+        'unified-only',
+      ] as const
     ).map((e) => [e, CORRECTIONS.filter((c) => c.effect === e).length]),
   ) as Record<CorrectionEffect, number>;
   return {

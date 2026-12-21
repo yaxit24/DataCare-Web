@@ -562,10 +562,12 @@ export function dataRefreshUndoRouteSuite(tenant: string, sentinelTenant: string
       it('undoes a run of the session scope, and refuses a run of another location, year or tenant', async () => {
         await plantApproval(tenant, LC, YEAR, 'AT1');
         await plantApproval(tenant, OTHER_LC, YEAR, 'AT2');
-        await plantApproval(tenant, LC, OTHER_YEAR, 'AT3');
         await plantApproval(sentinelTenant, LC, YEAR, 'AT4');
         const mine = await approvalRun(tenant, LC, YEAR);
         const otherLocation = await approvalRun(tenant, OTHER_LC, YEAR);
+        // Approval Adj re-marks every year of the location (B154), so the other year's row is planted after the
+        // session's run: the other year's run is then the one that repairs it.
+        await plantApproval(tenant, LC, OTHER_YEAR, 'AT3');
         const otherYear = await approvalRun(tenant, LC, OTHER_YEAR);
         const otherTenant = await approvalRun(sentinelTenant, LC, YEAR);
 
