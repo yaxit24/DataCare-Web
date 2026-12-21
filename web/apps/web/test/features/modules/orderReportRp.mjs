@@ -1477,7 +1477,11 @@ export const orderReportRp = {
             const party = field(page, 'Party Code');
             await party.fill(exact);
             await party.press('Enter');
-            await page.getByText('B140 EXACT', { exact: true }).first().waitFor();
+            await page.waitForFunction(
+              () =>
+                document.querySelector('input[data-lookup-name="Party Code"]')?.value ===
+                'B140 EXACT',
+            );
             assert.equal(await party.inputValue(), exact);
             assert.equal(await page.getByRole('dialog').count(), 0, 'the help did not open');
           } finally {
