@@ -118,8 +118,10 @@ const DAY = `${startYear}-06-15`;
       `SELECT "ITM_AMT"::float amt, "RATE_WITH" rw, "ITM_FINE"::float fine FROM "SL_DETL" WHERE tenant_id=$1`,
       tenantId,
     )) as Array<{ amt: number; rw: string; fine: number }>;
-    // The fine is still computed and stored (9.160); it is no longer what the rate multiplies.
-    expect(rows).toEqual([{ amt: 60000, rw: 'N', fine: 9.16 }]);
+    // The fine is not what the rate multiplies. On this Lite company (installer COL_MAST hides Mrp and Touch) the Enter
+    // walk blanks the hidden Touch, so the stored fine is NetWt + GhtWt = 10 (issue #480 D2, TR_SALE.cs:9214-9240,
+    // :10753-10760; saleLiteMrp.ts walkLiteHiddenLine), and the amount stays 10 g x 6,000 on net.
+    expect(rows).toEqual([{ amt: 60000, rw: 'N', fine: 10 }]);
   });
 
   it('an unknown labour type is a 400 validation error, not a 500 TypeError', async () => {
