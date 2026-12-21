@@ -1244,9 +1244,30 @@ export const approvalReportRp = {
               net: 0,
             }),
           );
-          await runMode(page, 'inout', { Book: BOOK });
+          const inoutRun = await runMode(page, 'inout', { Book: BOOK });
           const grid = await readGrid(page);
           const bands = grid.rows.map((row) => row[0]);
+          // U270 (Q-appr-approval-inout-viewer-desk.png): a zero Panding prints "-" in the lines (and the tag and Party
+          // Total footers, unit test rpAllZeroFormat.test.ts), "0" in the product band.
+          const pandingAt = grid.headers.indexOf('Panding');
+          const lineKinds = await page
+            .locator('table.grid tbody tr')
+            .evaluateAll((trs) => trs.map((tr) => tr.className));
+          const zeroLines = inoutRun.body.rows.filter(
+            (row) => row.level === 'line' && Number(row.cells.pendingPcs ?? 0) === 0,
+          );
+          grid.rows.forEach((cells, i) => {
+            const value = cells[pandingAt];
+            if (lineKinds[i].includes('rp-row'))
+              assert.notEqual(value, '0', `no bare 0 in a line: ${cells.join(' | ')}`);
+          });
+          if (zeroLines.length)
+            assert(
+              grid.rows.some(
+                (cells, i) => lineKinds[i].includes('rp-row') && cells[pandingAt] === '-',
+              ),
+              'a zero Panding line prints "-"',
+            );
           const dmy = (iso) => iso.replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$3/$2/$1');
           assert(bands.includes(`AV1 ${dmy(D(10))} AT1 APR GOLD ITEM`), bands.join(' | '));
           // A NULL tag prints a blank Tag No in its footer line (the web groups NULL with blank, D19-style rule).

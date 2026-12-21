@@ -762,6 +762,29 @@ export const purchaseReport = {
           outputs[ext] = { bytes: body.length, contentType: response.headers()['content-type'] };
         }
         for (const vchNo of Object.values(vouchers)) assert.match(grid, new RegExp(vchNo));
+        // U270 (Q-purch2-purc-reg-viewer-desk.png): a credit purchase's zero CASH, CARD and Kasar print "-"; TOT_AMT and
+        // CREDIT keep their numbers. The CSV carries the same cells.
+        const heads = (await reportGrid(page).locator('thead th').allInnerTexts()).map((t) =>
+          t.trim(),
+        );
+        const cells = (
+          await reportRows(page)
+            .filter({ hasText: vouchers.gold })
+            .first()
+            .locator('td')
+            .allInnerTexts()
+        ).map((t) => t.trim());
+        const at = (caption) => cells[heads.indexOf(caption)];
+        assert.deepEqual(
+          ['CASH', 'CARD', 'Kasar'].map(at),
+          ['-', '-', '-'],
+          `zero tenders print "-": ${heads.join('|')} / ${cells.join('|')}`,
+        );
+        assert.notEqual(at('TOT_AMT'), '-');
+        const csv = await (await page.request.get(`/api${API}/export.csv?mode=register`)).text();
+        const csvLine = csv.split(/\r?\n/).find((line) => line.includes(vouchers.gold));
+        // A cell starting with "-" is quoted against formula injection (exportRows.ts exportCsv).
+        assert.match(csvLine ?? '', /,"-","-",[^,]*,"-"$/, `CSV register line: ${csvLine}`);
         for (const name of ['Print', 'Download PDF', 'Excel', 'CSV'])
           assert.equal(await button(page, name).isVisible(), true, `${name} appears after Run`);
         return {
