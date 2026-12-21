@@ -1521,7 +1521,8 @@ entry on a T book while the bill has a tax. The deliberate differences:
 - _Counter print_ (`BtnDelete_Click`, `:3254-3330`). The question text, the two templates and the title are the
   desktop's, and the layout is read from the templates themselves (`extraction_output/rpt_xml/CntrTagStkRpt.xml`,
   `CntrTagSumRpt.xml`): groups counter, product, item and TagNo, each ascending (`:229-238`); the tag line (Section8)
-  is suppressed in the summary (`:675`); the item footer (Section10, Item Pcs, Gross, Net, no label) prints in both; the
+  is suppressed in the summary (`:675`); the item footer (Section10, Item Pcs, Gross, Net, no label) prints in neither, its
+  Area9 being "Hide (Drill-Down OK)" (`:736`, `:794`, G204); the
   product footer (Section13) is suppressed in the summary, whose product line carries the four sums instead
   (Section4); the counter footer (Section11) has no label. Left out as on the other Tag Stock prints: the company
   address line (Section2) and the Crystal positions and fonts. Offered for Tag Wise, like Summ.

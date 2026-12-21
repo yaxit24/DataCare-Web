@@ -255,6 +255,24 @@ export function registerStockReportRoutes(app: FastifyInstance, h: StockReportRo
   app.get('/reports/stock-report/export.xlsx', auth as any, async (req, reply) => {
     if (!guard(req, reply, 'print')) return;
     try {
+      // U148: Excel with no report on screen (BtnSave_Click, NextDm RP_STOCK.cs:3232-3245): after the Print right the
+      // desktop writes "Sheet 1 content" in A1 and then the headers and cells of an empty grid, i.e. nothing more.
+      if ((req.query as Record<string, unknown> | undefined)?.blank === '1') {
+        const out = await renderXlsx(
+          [
+            {
+              name: 'Sheet1',
+              columns: [{ header: 'Sheet 1 content', key: 'c0', type: 'text' as const, width: 16 }],
+              rows: [],
+            },
+          ],
+          'stock-report',
+        );
+        return reply
+          .header('content-type', out.contentType)
+          .header('content-disposition', `attachment; filename="${out.fileName}"`)
+          .send(out.buffer);
+      }
       const result = await stockSummary(prisma, session(req), query(req));
       const table = exportTable(result);
       const keys = table.header.map((_, i) => `c${i}`);
