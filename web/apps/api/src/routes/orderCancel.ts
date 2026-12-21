@@ -4,6 +4,7 @@ import {
   deleteOrderCancel,
   editOrderCancel,
   getOrderCancel,
+  listOrderTagHelp,
   listPendingOrdersWithTags,
   orderCancelDefaults,
   postOrderCancel,
@@ -54,6 +55,21 @@ const ROW_SCHEMA = {
   },
 } as const;
 
+/** One tag grid row: the order line (year, book, number, OLD_SRNO) and its tag. */
+const TAG_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['ordYear', 'ordBook', 'ordNo', 'ordSrNo'],
+  properties: {
+    ordYear: { type: 'string', maxLength: 9 },
+    ordBook: { type: 'string', maxLength: 3 },
+    ordNo: { type: 'string', minLength: 1, maxLength: 8 },
+    ordSrNo: { type: 'number' },
+    tagNo: { type: 'string', maxLength: 15 },
+    srNo: { type: 'integer', minimum: 1 },
+  },
+} as const;
+
 const BODY_SCHEMA = {
   type: 'object',
   additionalProperties: false,
@@ -66,11 +82,14 @@ const BODY_SCHEMA = {
     vchDate: { type: 'string', pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' },
     empCode: { type: 'string', maxLength: 3 },
     expectedVersion: { type: 'string' },
+    // G123: the tag grid rows (MSG_TAG columns 1, 2, 12-14), each an order line holding its tag.
+    tags: { type: 'array', maxItems: 500, items: TAG_SCHEMA },
   },
 } as const;
 
 const BODY_KEYS = new Set(Object.keys(BODY_SCHEMA.properties));
 const ROW_KEYS = new Set(Object.keys(ROW_SCHEMA.properties));
+const TAG_KEYS = new Set(Object.keys(TAG_SCHEMA.properties));
 
 /** Fastify strips unknown keys by default; an Order Cancel request names every field it sends or is refused. */
 async function rejectUnknownFields(req: FastifyRequest, reply: FastifyReply): Promise<void> {
@@ -83,6 +102,12 @@ async function rejectUnknownFields(req: FastifyRequest, reply: FastifyReply): Pr
       if (row && typeof row === 'object' && !Array.isArray(row))
         for (const key of Object.keys(row))
           if (!ROW_KEYS.has(key)) unknown.push(`rows[${index}].${key}`);
+    });
+  if (Array.isArray(record.tags))
+    record.tags.forEach((tag, index) => {
+      if (tag && typeof tag === 'object' && !Array.isArray(tag))
+        for (const key of Object.keys(tag))
+          if (!TAG_KEYS.has(key)) unknown.push(`tags[${index}].${key}`);
     });
   if (unknown.length)
     await reply.code(400).send({
@@ -101,7 +126,13 @@ export function registerOrderCancelRoutes(app: FastifyInstance, h: OrderCancelRo
   };
   const input = (req: FastifyRequest) => {
     const b = body(req);
-    return { scope: scopeOf(req), rows: b.rows, vchDate: b.vchDate, empCode: b.empCode };
+    return {
+      scope: scopeOf(req),
+      rows: b.rows,
+      ...(Array.isArray(b.tags) ? { tags: b.tags } : {}),
+      vchDate: b.vchDate,
+      empCode: b.empCode,
+    };
   };
 
   // The OrdNo cell's help (TR_SL_ORD_ADJ.cs:2499-2526): orders of this location with advance still open.
@@ -110,6 +141,11 @@ export function registerOrderCancelRoutes(app: FastifyInstance, h: OrderCancelRo
     return run(reply, 200, () => listPendingOrdersWithTags(prisma, scopeOf(req)));
   });
   // A new row's PaiidAc (TR_SL_ORD_ADJ.cs:2255-2263): slot 1 of the cancel book.
+  // G123: the TagNo cell's help (TR_SL_ORD_ADJ.cs:1955): the location's tags an order line still holds.
+  app.get('/order-cancel/order-tags', auth, async (req, reply) => {
+    if (!guard(req, reply, 'view')) return;
+    return run(reply, 200, () => listOrderTagHelp(prisma, scopeOf(req)));
+  });
   app.get('/order-cancel/defaults', auth, async (req, reply) => {
     if (!guard(req, reply, 'view')) return;
     return run(reply, 200, () => orderCancelDefaults(prisma, scopeOf(req)));

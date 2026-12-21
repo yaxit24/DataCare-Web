@@ -1476,7 +1476,11 @@ export const orderCancel = {
           .locator(`tr[data-tag="${source.tag}"]`);
         await tagRow.waitFor();
         const shown = await tagRow.locator('td').allTextContents();
-        assert.deepEqual([shown[1], shown[2], shown[3]], [source.tag, ordNo, ITEMS.gold.code]);
+        // G123: TagNo is an editable cell.
+        assert.deepEqual(
+          [await tagRow.locator('input').inputValue(), shown[2], shown[3]],
+          [source.tag, ordNo, ITEMS.gold.code],
+        );
         const response = await save(page);
         assert.equal(response.status(), 201, await response.text());
         const vchNo = String((await response.json()).vchNo).padStart(5, '0');
@@ -1521,6 +1525,98 @@ export const orderCancel = {
           },
           database: { apr, bar, ms, line },
           downstream: { tagStock: stockAfter },
+        };
+      },
+    ),
+    C(
+      'tags.editable-grid',
+      'T18',
+      'mutation',
+      'G123: TR_SL_ORD_ADJ.cs:1838-1853 Ctrl+D "This Row Record will Removed permantley ?" blanks the row and says "Please Save This Voucher Then Effect...."; :1955 Enter on a blank or changed TagNo opens the help over BAR_DETL tags whose order line has TAG_SALE N and TAG_STK_LESS Y; :1990-1998 "Duplicate Tag No"; :2000-2015 a pick fills the row from the order line; :3610-3652 Save writes only the rows left',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const asked = dialogs(page);
+        const ordNo = await createOrder(page, { advance: 700 });
+        const year = await yearOf(ctx);
+        const source = await seedApprovalTag(ctx, 'OCG');
+        await ctx.owner.$executeRawUnsafe(
+          `UPDATE "SL_ORD_DETL" SET "TAG_NO"=$2,"VCH_SRNO"=$3,"TAG_STK_LESS"='Y',"TAG_SALE"='N'
+            WHERE tenant_id=$1 AND "CO_YEAR"=$4 AND "CO_BOOK"='${ORDER_BOOK}' AND "VCH_NO"=$5 AND "SR_NO"=1`,
+          TENANT,
+          source.tag,
+          source.serial,
+          year,
+          ordNo,
+        );
+        const [line] = await ctx.rows(
+          `SELECT coalesce("OLD_SRNO",0)::int old FROM "SL_ORD_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='${ORDER_BOOK}' AND "VCH_NO"=$2 AND "SR_NO"=1`,
+          ordNo,
+        );
+        // The tag's BAR_DETL row carries the order link the TagNo help joins on (:1955).
+        await ctx.owner.$executeRawUnsafe(
+          `UPDATE "BAR_DETL" SET "ORD_NO"=$2,"ORD_YRCD"=$3,"ORD_DBCD"='${ORDER_BOOK}',"ORD_SRNO"=$4,"ORD_AC"=$5
+            WHERE tenant_id=$1 AND "TAG_NO"=$6`,
+          TENANT,
+          ordNo,
+          year,
+          line.old,
+          CUSTOMER.code,
+          source.tag,
+        );
+        await openCancel(page);
+        await pickOrder(page, 1, ordNo);
+        const grid = page.getByRole('table', { name: 'Order tags' });
+        await grid.locator(`tr[data-tag="${source.tag}"]`).waitFor();
+        const tag1 = label(page, 'TagNo 1');
+        // Ctrl+D asks, blanks the row and says to save.
+        await tag1.focus();
+        await page.keyboard.press('Control+d');
+        await page.getByText('Please Save This Voucher Then Effect....', { exact: true }).waitFor();
+        assert.equal(await tag1.inputValue(), '');
+        assert.ok(asked.includes('This Row Record will Removed permantley ?'), asked.join(' | '));
+        // Enter on the blank TagNo opens the help; the order's tag is there; a pick fills the row again.
+        await tag1.press('Enter');
+        const help = page.getByRole('dialog', { name: 'TagNo help' });
+        await help.waitFor();
+        await label(page, 'Search order tags').fill(source.tag);
+        await help.locator(`tr[data-help-tag="${source.tag}"]`).waitFor();
+        await label(page, 'Search order tags').press('Enter');
+        await help.waitFor({ state: 'detached' });
+        assert.equal(await tag1.inputValue(), source.tag);
+        const cells = await grid.locator('tbody tr').first().locator('td').allTextContents();
+        assert.deepEqual([cells[2], cells[3]], [ordNo, ITEMS.gold.code]);
+        // The same tag on the entry row is refused.
+        const tag2 = label(page, 'TagNo 2');
+        await tag2.press('Enter');
+        await help.waitFor();
+        await label(page, 'Search order tags').fill(source.tag);
+        await label(page, 'Search order tags').press('Enter');
+        await page.getByText('Duplicate Tag No', { exact: true }).waitFor();
+        await page.keyboard.press('Escape');
+        await help.waitFor({ state: 'detached' });
+        assert.equal(await tag2.inputValue(), '');
+        // Blank the row again and save: no tag row is written and the order keeps holding its tag.
+        await tag1.focus();
+        await page.keyboard.press('Control+d');
+        const response = await save(page);
+        assert.equal(response.status(), 201, await response.text());
+        const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+        const apr = await ctx.rows(
+          `SELECT count(*)::int n FROM "APR_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        const [held] = await ctx.rows(
+          `SELECT "TAG_SALE" sale FROM "SL_ORD_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='${ORDER_BOOK}' AND "VCH_NO"=$2 AND "SR_NO"=1`,
+          ordNo,
+        );
+        assert.deepEqual([apr[0].n, held.sale], [0, 'N']);
+        await ctx.shot(page, 'order-cancel-tag-grid');
+        return {
+          observation: `order ${ordNo} tag ${source.tag}: Ctrl+D blanked, help refilled, duplicate refused, saved ${vchNo} without the row`,
+          expected: { aprRows: 0, tagSale: 'N', duplicate: 'Duplicate Tag No' },
+          database: { apr, held },
+          downstream: { tagStillHeld: held.sale === 'N' },
         };
       },
     ),
