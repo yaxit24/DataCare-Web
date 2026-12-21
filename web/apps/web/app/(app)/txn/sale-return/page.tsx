@@ -11,7 +11,9 @@ import {
 import { useBusinessScope, useRoundingPolicy } from '../../../../components/BusinessScope';
 import { companyFlag, companySetting, useCompanySettings } from '../../../../lib/companySettings';
 import { BookSelect } from '../../../../components/BookSelect';
-import { LookupPicker } from '../../../../components/LookupPicker';
+import { LookupPicker, type LookupRow } from '../../../../components/LookupPicker';
+import { HelpDialog } from '../../../../components/HelpDialog';
+import type { HelpColumn } from '../../../../lib/msHelp';
 import { VoucherList } from '../../../../components/VoucherList';
 import { TenderPanel, type Tender } from '../../../../components/TenderPanel';
 import { useGridKeyboard } from '../../../../components/GridKeyboard';
@@ -289,6 +291,57 @@ function importedLine(l: any): Line {
   };
 }
 
+/**
+ * B261: the Receive grid's F1 pick of one line of the original bill (NextDm TR_SALE_RTN.cs:3872-3960). It copies the sold
+ * SL_DETL line as the Import does (importedLine), except that the touch, wastage and fine are the sale's own ITM_TOUCH /
+ * ITM_WEST_PRC / ITM_FINE (columns 16-18, :3920-3926), not the karigar columns the whole-bill Import takes.
+ */
+function pickedBillLine(l: any): Line {
+  const cell = (value: unknown) =>
+    value == null || value === '' || Number(value) === 0 ? '' : String(value);
+  return {
+    ...importedLine(l),
+    touch: cell(l.touch),
+    westPct: cell(l.westPct),
+    fineWt: cell(l.fine),
+  };
+}
+
+/** One row of the bill-line help: SL_DETL lines of the bill whose tag is on no return of it (TR_SALE_RTN.cs:3876). */
+interface BillLineHelpRow extends Record<string, unknown> {
+  tagNo: string;
+  itName: string;
+  grossWt: string;
+  netWt: string;
+  rate: string;
+  labourRate: string;
+  itCode: string;
+  vchSrno: string;
+  line: any;
+}
+/** The help's columns: TagNoL 100, ItNameL 170, ItmGwtW 100, ItmNwtW 100, RateR 110, LbrRateR 100, ItCodeL / VchSrnoM hidden (:3878-3886). */
+const BILL_LINE_HELP_COLUMNS: HelpColumn[] = [
+  { key: 'tagNo', name: 'TagNoL', width: 100 },
+  { key: 'itName', name: 'ItNameL', width: 170 },
+  { key: 'grossWt', name: 'ItmGwtW', width: 100 },
+  { key: 'netWt', name: 'ItmNwtW', width: 100 },
+  { key: 'rate', name: 'RateR', width: 110 },
+  { key: 'labourRate', name: 'LbrRateR', width: 100 },
+  { key: 'itCode', name: 'ItCodeL', width: 0 },
+  { key: 'vchSrno', name: 'VchSrnoM', width: 0 },
+];
+const billLineHelpRow = (l: any): BillLineHelpRow => ({
+  tagNo: String(l.TAG_NO ?? '').trim(),
+  itName: String(l.itemName ?? '').trim(),
+  grossWt: Number(l.grossWt || 0).toFixed(3),
+  netWt: Number(l.netWt || 0).toFixed(3),
+  rate: Number(l.rate || 0).toFixed(2),
+  labourRate: Number(l.labourRate || 0).toFixed(2),
+  itCode: String(l.IT_CODE ?? '').trim(),
+  vchSrno: String(l.VCH_SRNO ?? '').trim(),
+  line: l,
+});
+
 export default function SaleReturnPage() {
   const [mode, setMode] = useState<'new' | 'saved'>('new');
   const [metadataDirty, setMetadataDirty] = useState(false);
@@ -420,6 +473,73 @@ function LegacySaleReturnForm() {
           : l,
       ),
     );
+
+  // B261: the F1 help over the bill's unreturned lines, for one row of the Receive grid.
+  const [billHelp, setBillHelp] = useState<{ row: number; rows: BillLineHelpRow[] } | null>(null);
+  /** The lines of the original bill not yet on a return of it (`remaining`, TR_SALE_RTN.cs:3876). */
+  async function unreturnedBillLines(): Promise<any[]> {
+    const d: any = await get(
+      `/sales-returns/import?vchNo=${encodeURIComponent(billNo.trim())}&coBook=${encodeURIComponent(origBook)}&remaining=1`,
+    );
+    return d.lines || [];
+  }
+  const fillRowFromBill = (row: number, sold: any) =>
+    setLines((ls) => ls.map((x, j) => (j === row ? pickedBillLine(sold) : x)));
+  /**
+   * B261, TR_SALE_RTN.cs:3872-3874: F1 in the item column (column 1) of the Receive grid, with the bill chosen and the cell
+   * blank, lists the bill's unreturned lines; a pick fills the row from its sale line (:3901-3966). Elsewhere F1 is the
+   * item help.
+   */
+  async function openBillLineHelp(row: number) {
+    setErr('');
+    try {
+      setBillHelp({ row, rows: (await unreturnedBillLines()).map(billLineHelpRow) });
+    } catch (e) {
+      setErr(
+        e instanceof ApiError
+          ? e.body?.message || e.body?.error || 'bill lines could not be read'
+          : 'bill lines could not be read',
+      );
+    }
+  }
+  /**
+   * B261: a tag typed in the Receive grid that is an unreturned line of the chosen bill fills the row from its sale line
+   * (rate, labour and amounts, as the F1 pick does); any other tag fills from the tag master as before.
+   */
+  async function tagPicked(row: number, r: LookupRow) {
+    const tag = String(r.code ?? '').trim();
+    if (origBook && billNo.trim() && tag && tag !== 'N') {
+      try {
+        const sold = (await unreturnedBillLines()).find(
+          (l) =>
+            String(l.TAG_NO ?? '')
+              .trim()
+              .toUpperCase() === tag.toUpperCase(),
+        );
+        if (sold) {
+          fillRowFromBill(row, sold);
+          return;
+        }
+      } catch {
+        // The bill could not be read: the tag fills from the tag master, as before.
+      }
+    }
+    setLines((ls) =>
+      ls.map((x, j) =>
+        j === row
+          ? {
+              ...x,
+              tagNo: String(r.code),
+              itCode: String(r.name || x.itCode),
+              netWt: String(r.ITM_NWT ?? x.netWt),
+              grossWt: String(r.ITM_GWT ?? x.grossWt),
+              touch: String(r.ITM_TOUCH ?? x.touch),
+              rate: String(r.ITM_RATE ?? x.rate),
+            }
+          : x,
+      ),
+    );
+  }
 
   // Import-from-bill: pull the original sale's customer + items so the return is a click away.
   // `remaining` is the desktop's single-item picker (TR_SALE_RTN.cs:3882): the lines not yet returned. The whole-bill
@@ -876,9 +996,20 @@ function LegacySaleReturnForm() {
                   const c = calc(l);
                   return (
                     <tr key={i}>
-                      <td>
+                      <td
+                        onKeyDown={(e) => {
+                          // B261 (TR_SALE_RTN.cs:3872-3874): F1 on a blank item cell with the bill chosen lists its lines.
+                          if (e.key !== 'F1' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey)
+                            return;
+                          if (!origBook || !billNo.trim() || l.itCode.trim()) return;
+                          e.preventDefault();
+                          e.stopPropagation();
+                          void openBillLineHelp(i);
+                        }}
+                      >
                         <LookupPicker
                           entity="items"
+                          ariaLabel={`Item row ${i + 1}`}
                           value={l.itCode}
                           onChange={(v) => setLine(i, 'itCode', v)}
                           style={{ width: 80 }}
@@ -893,23 +1024,7 @@ function LegacySaleReturnForm() {
                           placeholder="new tag"
                           ariaLabel={`Tag row ${i + 1}`}
                           style={{ width: 110 }}
-                          onPick={(r) =>
-                            setLines((ls) =>
-                              ls.map((x, j) =>
-                                j === i
-                                  ? {
-                                      ...x,
-                                      tagNo: String(r.code),
-                                      itCode: String(r.name || x.itCode),
-                                      netWt: String(r.ITM_NWT ?? x.netWt),
-                                      grossWt: String(r.ITM_GWT ?? x.grossWt),
-                                      touch: String(r.ITM_TOUCH ?? x.touch),
-                                      rate: String(r.ITM_RATE ?? x.rate),
-                                    }
-                                  : x,
-                              ),
-                            )
-                          }
+                          onPick={(r) => void tagPicked(i, r)}
                         />
                       </td>
                       <td className="num">
@@ -1027,6 +1142,27 @@ function LegacySaleReturnForm() {
           }
         />
       </div>
+
+      {billHelp && (
+        <HelpDialog
+          label="Sale bill line help"
+          testId="sale-return-bill-line-help"
+          columns={BILL_LINE_HELP_COLUMNS}
+          rows={billHelp.rows}
+          rowKey={(row) => `${row.tagNo}/${row.vchSrno}`}
+          onPick={(row) => {
+            const at = billHelp.row;
+            setBillHelp(null);
+            fillRowFromBill(at, row.line);
+            document.querySelector<HTMLInputElement>(`[aria-label="Item row ${at + 1}"]`)?.focus();
+          }}
+          onClose={() => {
+            const at = billHelp.row;
+            setBillHelp(null);
+            document.querySelector<HTMLInputElement>(`[aria-label="Item row ${at + 1}"]`)?.focus();
+          }}
+        />
+      )}
 
       <VoucherList
         table="SL_DATA"

@@ -129,6 +129,29 @@ describe('AcLedger (Ledger Report drill-down Print answered No, RP_LEDR.cs:6301-
       /Closing Balance :<\/td><td class="num">200\.00<\/td><td class="num"><\/td>/,
     );
   });
+
+  it('U289: an opening-only page keeps the Crystal column places of a page with movement rows (AcLedger.xml)', () => {
+    const colgroup = (html: string) => html.match(/<colgroup>.*?<\/colgroup>/)?.[0];
+    const withLines = acLedgerHtml(result);
+    const openingOnly = acLedgerHtml({ ...result, openingNet: 60000, records: [] });
+    // Type 165-1110, Vch No -1920, Date -3000, Ac Name -6616, Debit Rs -8101, Credit Rs -9420, Balance -10695, Cr/Dr
+    // -11190 twips (Field7, Field14, Field21, Field27, Field5 / Text2, Field8 / Text3, Field22, Field23): of 11025.
+    const expected =
+      '<colgroup><col style="width:8.57%"><col style="width:7.35%"><col style="width:9.8%"><col style="width:32.8%">' +
+      '<col style="width:13.47%"><col style="width:11.96%"><col style="width:11.56%"><col style="width:4.49%"></colgroup>';
+    expect(colgroup(withLines)).toBe(expected);
+    expect(colgroup(openingOnly)).toBe(expected);
+    expect(openingOnly).toContain('table.acledger{table-layout:fixed}');
+    expect(openingOnly).toContain('<table data-table="AcLedger" class="acledger"><colgroup>');
+    // The opening-only figures (V13-03): Opening 60000.00 in Credit Rs, Transaction Total 0.00 / 60000.00, Closing.
+    expect(openingOnly).toMatch(
+      /Opening Balance :<\/td><td class="num"><\/td><td class="num">60000\.00<\/td>/,
+    );
+    expect(openingOnly).toMatch(
+      /Closing Balance :<\/td><td class="num">60000\.00<\/td><td class="num"><\/td><td class="num">60000\.00<\/td><td>Cr<\/td>/,
+    );
+    expect(openingOnly.match(/data-row="line"/g)).toBeNull();
+  });
 });
 
 // ------------------------------------------------------------------------------------------------ AcSummLdr

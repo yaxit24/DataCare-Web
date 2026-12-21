@@ -364,6 +364,83 @@ databaseDescribe('WP-27 Sales Return residuals (writer)', () => {
     expect(none.lines).toEqual([]);
   });
 
+  it('B261 sales-return.bill-line-pick: the F1 help lists the unreturned lines with the sale rate, labour, touch, wastage and fine (NextDm TR_SALE_RTN.cs:3876, :3901-3926)', async () => {
+    await sql(
+      `UPDATE "SL_DETL" SET "ITM_RATE"=5888,"ITM_AMT"=17664,"LBR_TYPE"='G',"LBR_RATE"=120,"LBR_AMT"=360,
+              "ITM_TOUCH"=91.6,"ITM_WEST_PRC"=1.5,"ITM_FINE"=2.793,"KR_TOUCH"=75,"KR_WEST_PRC"=0,"KR_FINE"=2.25,
+              "NET_AMT"=18024
+        WHERE tenant_id=$1 AND "CO_BOOK"='SAL' AND "VCH_NO"='00001' AND "TAG_NO"='TAGRT'`,
+      TENANT,
+    );
+    const pick = await saleForReturn(runtime, {
+      scope: scope('SAL'),
+      origVchNo: 1,
+      origBook: 'SAL',
+      remaining: true,
+    });
+    const tagged = pick.lines.find((l: any) => String(l.TAG_NO).trim() === 'TAGRT');
+    // The help row (TagNoL, ItNameL, ItmGwtW, ItmNwtW, RateR, LbrRateR) and the columns the pick copies into the row.
+    expect(tagged).toMatchObject({
+      IT_CODE: 'GOLD',
+      itemName: 'Gold',
+      grossWt: 3,
+      netWt: 3,
+      rate: 5888,
+      labourCode: 'G',
+      labourRate: 120,
+      labourAmount: 360,
+      metalAmount: 17664,
+      net: 18024,
+      // columns 16-18 of the pick: the sale's ITM_TOUCH / ITM_WEST_PRC / ITM_FINE (:3920-3926), not KR_*
+      touch: 91.6,
+      westPct: 1.5,
+      fine: 2.793,
+      karigarTouch: 75,
+    });
+    // The line picked and saved at the sale's figures credits the sale value, not 0 (W1-05): 3 g x 5888 = 17,664 and
+    // labour G 120/g x 3 = 360, net 18,024; the bill's other line stays offered.
+    const saved = await createSaleReturn(
+      runtime,
+      input({ origBook: 'SAL', origVchNo: 1, taxRatePct: 0 }),
+      [
+        {
+          itCode: 'GOLD',
+          tagNo: 'TAGRT',
+          pcs: 1,
+          grossWt: tagged.grossWt,
+          netWt: tagged.netWt,
+          touch: tagged.touch,
+          rate: tagged.rate,
+          // The LType the screen sends for an imported or picked line (B222, sale-return/page.tsx).
+          labourType: 'G' as any,
+          labourRate: tagged.labourRate,
+        },
+      ],
+    );
+    const vch = String(saved.vchNo).padStart(5, '0');
+    const [line] = await rows<{ amt: number; lbr: number; net: number }>(
+      `SELECT "ITM_AMT"::float amt,"LBR_AMT"::float lbr,"NET_AMT"::float net FROM "SL_DETL_RTN"
+        WHERE tenant_id=$1 AND "CO_BOOK"='SRT' AND "VCH_NO"=$2`,
+      TENANT,
+      vch,
+    );
+    expect(line).toEqual({ amt: 17664, lbr: 360, net: 18024 });
+    const [party] = await rows<{ cr: number }>(
+      `SELECT sum(coalesce("CR_AMT",0)-coalesce("DR_AMT",0))::float cr FROM "AC_DATA"
+        WHERE tenant_id=$1 AND "CO_BOOK"='SRT' AND "VCH_NO"=$2 AND "AC_CODE"='CUST'`,
+      TENANT,
+      vch,
+    );
+    expect(party?.cr).toBe(18024);
+    const after = await saleForReturn(runtime, {
+      scope: scope('SAL'),
+      origVchNo: 1,
+      origBook: 'SAL',
+      remaining: true,
+    });
+    expect(after.lines.map((l: any) => String(l.TAG_NO).trim())).toEqual(['N']);
+  });
+
   it('sales-return.stock.karigar-columns: MAIN_STOCK KR_* carry the returned line at the SL_DETL_RTN scales (Ac_Stock.cs:247)', async () => {
     const saved = await createSaleReturn(runtime, input(), [
       { ...LINE_R, netWt: 10.12345, westPct: 1.234567, tagCost: 12.3456 },

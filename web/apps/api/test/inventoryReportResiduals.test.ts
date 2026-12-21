@@ -27,10 +27,21 @@ describe('inventory report output contracts', () => {
           toDate: '2026-05-31',
         }),
       ).toEqual({
-        title: 'Branch - 01 Tag Wise Stock Summary As on Date 01/04/2026 To 31/05/2026',
+        title: 'Branch - 01 Tag Wise Stock Summary As on Date 31/05/2026',
         template,
       });
     }
+  });
+  it('U290: the Print titles carry the To date only, the CRYSTAL_RPT O branch (NextDm RP_TAG.cs:8585-8589, :8690-8694)', () => {
+    const dates = { fromDate: '2026-04-01', toDate: '2026-12-21' };
+    expect(tagStockPrintTitle({ kind: 'print', view: 'tag', ...dates })).toEqual({
+      title: 'Tag Wise Stock As on Date 21/12/2026',
+      template: 'TagStkRpt',
+    });
+    expect(tagStockPrintTitle({ kind: 'print', view: 'item', ...dates })).toEqual({
+      title: 'Tag Wise Stock Summary As on Date 21/12/2026',
+      template: 'TagItmSumm',
+    });
   });
   it('escapes stored text in printed rows and headings (the TagStkRpt page, G121)', () => {
     const html = tagStkRptHtml({

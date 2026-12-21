@@ -726,6 +726,76 @@ export const accountLedger = {
         }),
     ),
     C(
+      'output.ac-ledger-print-opening-only',
+      'T16',
+      'output',
+      'U289 (WIN2-VERIFY-7 V13-03): AcLedger.rpt places Debit Rs, Credit Rs and Balance at fixed x (rpt_xml/AcLedger.xml Text2 6616, Text3 8101, Field22 9420 twips), so a drill-down page with only an opening balance prints its columns where a page with movement rows has them; RP_LEDR.cs:6301-6362. Both pages are laid out at A4 width in the browser and the caption x positions compared.',
+      async (ctx) =>
+        withCase(ctx, async () => {
+          await seedPrintAccount(ctx);
+          const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
+          await drillIntoPrintAccount(page);
+          page.removeAllListeners('dialog');
+          page.on('dialog', (dialog) => void dialog.dismiss());
+          const documentRequest = page
+            .context()
+            .waitForEvent(
+              'request',
+              (r) => /\/api\/reports\/account-ledger\/ac-ledger\/export\.pdf/.test(r.url()),
+              { timeout: 15_000 },
+            );
+          const [popup] = await Promise.all([
+            page.waitForEvent('popup'),
+            button(page, 'Print').click(),
+          ]);
+          const url = (await documentRequest).url();
+          await popup.close().catch(() => {});
+          page.removeAllListeners('dialog');
+          page.on('dialog', (dialog) => void dialog.accept());
+          // The same account from the To date: no movement rows, only the opening (B149 drill From = Ledger Date).
+          const opening = new URL(url);
+          const to = opening.searchParams.get('toDate');
+          assert.ok(to, 'the print carries its To date');
+          opening.searchParams.set('fromDate', to);
+          const withLines = await printedHtml(page, url);
+          const openingOnly = await printedHtml(page, opening.toString());
+          assert.equal((openingOnly.match(/data-row="line"/g) ?? []).length, 0, 'opening only');
+          assert.ok((withLines.match(/data-row="line"/g) ?? []).length > 0, 'movement rows');
+          const measure = async (html) => {
+            const sheet = await page.context().newPage();
+            try {
+              await sheet.setViewportSize({ width: 794, height: 1123 });
+              await sheet.setContent(html);
+              return await sheet.evaluate(() =>
+                Object.fromEntries(
+                  [...document.querySelectorAll('table[data-table="AcLedger"] thead th')]
+                    .filter((th) => ['Debit Rs', 'Credit Rs', 'Balance'].includes(th.textContent))
+                    .map((th) => [th.textContent, Math.round(th.getBoundingClientRect().left)]),
+                ),
+              );
+            } finally {
+              await sheet.close();
+            }
+          };
+          const linesAt = await measure(withLines);
+          const openingAt = await measure(openingOnly);
+          assert.deepEqual(Object.keys(linesAt), ['Debit Rs', 'Credit Rs', 'Balance']);
+          assert.deepEqual(openingAt, linesAt, 'Debit / Credit / Balance at the same x');
+          // Debit Rs starts at 6616 - 165 = 6451 of 11025 twips, about 58.5% across the table.
+          const table = 794 - 2 * 10;
+          assert.ok(
+            Math.abs(linesAt['Debit Rs'] - 10 - table * (6451 / 11025)) < 6,
+            'Debit Rs at the Crystal x',
+          );
+          return {
+            observation: `Debit/Credit/Balance x: movement page ${JSON.stringify(linesAt)}, opening-only page ${JSON.stringify(openingAt)}`,
+            expected: 'the same x on both pages (fixed Crystal columns)',
+            output: Buffer.from(openingOnly),
+          };
+        }),
+    ),
+    C(
       'output.ac-summ-ldr-print',
       'T16',
       'output',

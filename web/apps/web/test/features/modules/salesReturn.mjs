@@ -4,7 +4,7 @@ import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.m
 import { TENANT } from '../harness.mjs';
 import { businessToday, dmy, fiscalYearStart } from '../fixtures/businessClock.mjs';
 import { salesScreen as S } from './salesInvoice.mjs';
-import { seedApprovalTag } from './approvalHelpers.mjs';
+import { DAY as TAG_DAY, seedApprovalTag } from './approvalHelpers.mjs';
 import { mustSet } from './settingsEffects.mjs';
 
 /**
@@ -2030,6 +2030,143 @@ export const salesReturn = {
       },
     ),
 
+    C(
+      'b261.bill-line-f1-pick-and-typed-tag',
+      'T05',
+      'mutation',
+      "B261 (WIN2-WORKFLOW-1 W1-05): with the Sale Bill chosen, F1 in the blank item column of the Receive grid lists the bill's lines whose tag is on no return of it (NextDm TR_SALE_RTN.cs:3872-3886: TagNo, ItName, ItmGwt, ItmNwt, Rate, LbrRate) and the pick fills the row from its SL_DETL line, rate, labour and amounts (:3901-3966); a sold tag of the bill typed in the Tag cell fills the same way, never at rate 0. Save credits the sale value of each line; F1 on the bill afterwards lists nothing. At 1366x768.",
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const one = await seedApprovalTag(ctx, 'SRP');
+        const two = await seedApprovalTag(ctx, 'SRP');
+        // The sale of both tags at 5,888 with making 120 per gram (the W1 chain 3 figures).
+        const sold = await page.request.post('/api/sales', {
+          data: {
+            coBook: 'SL',
+            acCode: PARTIES.local.code,
+            vchDate: TAG_DAY,
+            taxRatePct: 0,
+            interState: false,
+            lines: [one, two].map((t) => ({
+              itCode: ITEMS.gold.code,
+              tagNo: t.tag,
+              vchSrno: t.serial,
+              pcs: 1,
+              grossWt: 10.5,
+              netWt: 10,
+              touch: 91.6,
+              rate: 5888,
+              labourType: 'per_gram',
+              labourRate: 120,
+            })),
+          },
+        });
+        assert.equal(sold.status(), 201, await sold.text());
+        const bill = String((await sold.json()).vchNo).padStart(5, '0');
+        const soldLines = await ctx.rows(
+          `SELECT "TAG_NO" tag,"ITM_RATE"::float rate,"LBR_RATE"::float lbr,"NET_AMT"::float net FROM "SL_DETL"
+            WHERE tenant_id=$1 AND "CO_BOOK"='SL' AND "VCH_NO"=$2 ORDER BY "SR_NO"`,
+          bill,
+        );
+        assert.deepEqual(
+          soldLines.map((l) => [l.tag, l.rate, l.lbr]),
+          [
+            [one.tag, 5888, 120],
+            [two.tag, 5888, 120],
+          ],
+        );
+        await openReturn(page);
+        await page
+          .getByRole('combobox', { name: 'Configured book', exact: true })
+          .nth(1)
+          .selectOption('SL');
+        await field(page, 'Orig Bill No').fill(bill);
+        await pickParty(page, PARTIES.local.code);
+        // Row 1: F1 on the blank item cell opens the bill-line help, not the item master.
+        await cell(page, 0, 1).focus();
+        await Promise.all([
+          page.waitForResponse(
+            (r) =>
+              new URL(r.url()).pathname === '/api/sales-returns/import' &&
+              new URL(r.url()).searchParams.get('remaining') === '1',
+          ),
+          page.keyboard.press('F1'),
+        ]);
+        const help = page.getByRole('dialog', { name: 'Sale bill line help', exact: true });
+        await help.waitFor();
+        const body = page.getByTestId('sale-return-bill-line-help');
+        assert.equal(await body.getAttribute('data-rows'), '2');
+        const helpText = await body.innerText();
+        for (const shown of [one.tag, two.tag, '10.500', '10.000', '5888.00', '120.00'])
+          assert.ok(helpText.includes(shown), `help shows ${shown}`);
+        await body.locator(`tr[data-code="${two.tag}/${two.serial}"]`).dblclick();
+        await help.waitFor({ state: 'detached' });
+        assert.equal(await cell(page, 0, 1).inputValue(), ITEMS.gold.code);
+        assert.equal(await cell(page, 0, 2).inputValue(), two.tag);
+        assert.equal(await cell(page, 0, 7).inputValue(), '5888');
+        assert.equal(await cell(page, 0, 8).inputValue(), '120');
+        // Row 2: the other sold tag typed in the Tag cell fills from its sale line (W1-05: it came back at rate 0).
+        await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+        const tagCell = cell(page, 1, 2);
+        await tagCell.fill(one.tag);
+        await tagCell.locator('xpath=..').getByText(one.tag, { exact: false }).first().waitFor();
+        await tagCell.press('Enter');
+        await page.waitForFunction(
+          () =>
+            [...document.querySelectorAll('table.grid')]
+              .find((table) => table.textContent.includes('Making/g'))
+              ?.querySelectorAll('tbody tr')[1]
+              ?.querySelector('td:nth-child(7) input')?.value === '5888',
+          null,
+          { timeout: 10_000 },
+        );
+        assert.equal(await cell(page, 1, 8).inputValue(), '120');
+        await ctx.shot(page, 'b261-picked');
+        const response = await saveReturn(page);
+        assert.equal(response.status(), 201, await response.text());
+        const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+        const returned = await ctx.rows(
+          `SELECT "TAG_NO" tag,"ITM_RATE"::float rate,"NET_AMT"::float net FROM "SL_DETL_RTN"
+            WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2 ORDER BY "SR_NO"`,
+          vchNo,
+        );
+        const soldNet = Object.fromEntries(soldLines.map((l) => [l.tag, l.net]));
+        assert.deepEqual(
+          returned.map((l) => [l.tag, l.rate, l.net]),
+          [
+            [two.tag, 5888, soldNet[two.tag]],
+            [one.tag, 5888, soldNet[one.tag]],
+          ],
+          'each line returns at its sale value',
+        );
+        const legs = await ledger(ctx, vchNo);
+        const partyCredit = credit(legs, PARTIES.local.code);
+        assert.equal(partyCredit, soldNet[one.tag] + soldNet[two.tag]);
+        // Both lines are returned: the help of the bill is empty now (TAG_NO NOT IN the returned tags, :3876).
+        await page
+          .getByRole('dialog', { name: 'Print Menu' })
+          .getByRole('button', { name: 'Exit', exact: true })
+          .click();
+        await page
+          .getByRole('combobox', { name: 'Configured book', exact: true })
+          .nth(1)
+          .selectOption('SL');
+        await field(page, 'Orig Bill No').fill(bill);
+        await cell(page, 0, 1).focus();
+        await page.keyboard.press('F1');
+        await help.waitFor();
+        assert.equal(await body.getAttribute('data-rows'), '0');
+        await page.keyboard.press('Escape');
+        await help.waitFor({ state: 'detached' });
+        return {
+          observation: `bill ${bill}: F1 listed ${two.tag} and ${one.tag} at 5888 / 120; picked ${two.tag}, typed ${one.tag}; return ${vchNo} credited ${partyCredit}; F1 then listed 0 lines`,
+          expected: 'the desktop bill-line pick: sale rate and labour, credit = sale value',
+          database: { soldLines, returned, legs },
+          downstream: { partyCredit, remainingAfter: 0 },
+        };
+      },
+    ),
     C(
       'import.refused-after-return',
       'T04',

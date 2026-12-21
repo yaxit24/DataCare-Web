@@ -1244,6 +1244,45 @@ export const approvalReturn = {
         };
       },
     ),
+    C(
+      'u285.party-to-tagno-and-next-tagno',
+      'T17',
+      'read-only',
+      'U285 (WIN2-WORKFLOW-1 W1-04): Enter on the party goes to grid row 1 (NextDm TR_APR_ISU.cs:7441-7445), where the cursor is in TagNo: the Orig Sr column is shown but never a stop; a tag found in the last row fills it and the cursor goes to the new row TagNo (:4924-4937). At 1366x768.',
+      async (ctx) => {
+        const issue = await issueFor(ctx, 'ARU');
+        const { page } = await openApproval(ctx, 'return');
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await fillDate(page, DAY);
+        const at = (name) =>
+          page.waitForFunction(
+            (want) => document.activeElement?.getAttribute('aria-label') === want,
+            name,
+            { timeout: 5000 },
+          );
+        const party = label(page, 'Party Code');
+        await party.fill(PARTIES.local.code);
+        await party
+          .locator('xpath=..')
+          .getByText(PARTIES.local.code, { exact: false })
+          .first()
+          .waitFor();
+        await party.press('Enter');
+        await at('TagNo line 1');
+        await page.keyboard.type(issue.tag);
+        await Promise.all([
+          page.waitForResponse((r) => isApi(r, 'GET', '/tour/return/pending-tags')),
+          page.keyboard.press('Enter'),
+        ]);
+        await at('TagNo line 2');
+        assert.ok(await label(page, 'ItCode line 1').inputValue());
+        await ctx.shot(page, 'u285-return-next-tagno');
+        return {
+          observation: `Party Enter: TagNo line 1; tag ${issue.tag} Enter: row filled, TagNo line 2`,
+          expected: 'no Orig Sr stop; next row TagNo after the tag',
+        };
+      },
+    ),
   ],
 };
 
