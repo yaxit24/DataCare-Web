@@ -539,38 +539,42 @@ export function stockRefreshLiteSuite(T: string): void {
       expect(rows.find((r: any) => r.SR_NO === 2)).toMatchObject({ ITM_FINE: 9, KR_FINE: 9 });
     });
 
-    it('fills a blank tag number and data type of a tag, and calls a stored blank minor (MS_UPDATE.cs:2705, :2746)', async () => {
-      await ins('BAR_DETL', line('000', '00001', { TAG_NO: '', DATA_TYPE: null }));
+    it("turns a tag number 'Y' into 'N' and fills a blank data type, and calls a stored blank minor (NextDm MS_UPDATE.cs:2689, :2746)", async () => {
+      // The Lite button's statement is TAG_NO = 'N' WHERE TAG_NO = 'Y' (B153); the unified blank-to-'N' (:2705) is not
+      // the Lite build's, so a blank tag number stays blank.
+      await ins('BAR_DETL', line('000', '00001', { TAG_NO: 'Y', DATA_TYPE: null }));
+      await ins('BAR_DETL', line('000', '00002', { TAG_NO: '' }));
       const [row] = await built('tag-opening', '000/00001', 'MAIN_STOCK');
       expect(row).toMatchObject({ TAG_NO: 'N', DATA_TYPE: 'A' });
+      const [blank] = await built('tag-opening', '000/00002', 'MAIN_STOCK');
+      expect(blank).toBeDefined();
+      expect(String(blank?.TAG_NO ?? '').trim()).toBe('');
       await ins('MAIN_STOCK', {
         ...Object.fromEntries(TARGET_COLUMNS.MAIN_STOCK.map((c) => [c, (row as any)[c]])),
-        TAG_NO: '',
+        TAG_NO: 'N',
         DATA_TYPE: null,
       });
       const v = await voucher('tag-opening', '000/00001');
       expect(v).toMatchObject({ status: 'minor' });
-      expect(v!.changed.map((c) => [c.col, c.kind]).sort()).toEqual([
-        ['DATA_TYPE', 'blank'],
-        ['TAG_NO', 'blank'],
-      ]);
+      expect(v!.changed.map((c) => [c.col, c.kind]).sort()).toEqual([['DATA_TYPE', 'blank']]);
     });
 
-    it("takes a sale line's karigar fine from its tag, of any year (MS_UPDATE.cs:2728), and the wholesale line's (:2726)", async () => {
+    it("keeps a sale line's and a wholesale line's own karigar fine: the Lite button copies none from the tag (B152)", async () => {
+      // NextDm MS_UPDATE.cs:2700-2709 has no KR_FINE update into SL_DETL / RATE_CUT_ISU (unified :2726, :2728).
       await ins('BAR_DETL', line('000', '00001', { CO_YEAR: '2025-2026', KR_FINE: 1.65 }));
       await ins('SL_DETL', line('SL', '00001', { KR_FINE: 1.7 }));
       await ins('RATE_CUT_ISU', line('WS', '00001', { KR_FINE: 1.7 }));
       const [sale] = (await built('sales', 'SL/00001', 'MAIN_STOCK')).filter(
         (r: any) => r.SR_NO === 3,
       );
-      expect(sale).toMatchObject({ KR_FINE: 1.65 });
+      expect(sale).toMatchObject({ KR_FINE: 1.7 });
       const [wholesale] = (await built('wholesale', 'WS/00001', 'MAIN_STOCK')).filter(
         (r: any) => r.SR_NO === 1,
       );
-      expect(wholesale).toMatchObject({ KR_FINE: 1.65 });
-      // Two tag rows of the tag with another karigar fine: SQL Server takes either, so the sale is not checked.
+      expect(wholesale).toMatchObject({ KR_FINE: 1.7 });
+      // A second tag row with another karigar fine no longer makes the sale unverified.
       await ins('BAR_DETL', line('000', '00002', { CO_YEAR: '2024-2025', KR_FINE: 1.6 }));
-      expect(await voucher('sales', 'SL/00001')).toMatchObject({ status: 'unverified' });
+      expect((await voucher('sales', 'SL/00001'))?.status).not.toBe('unverified');
     });
 
     it('fills blank tag numbers of approval and tag cancel lines (MS_UPDATE.cs:2749, :2751, :2752)', async () => {
