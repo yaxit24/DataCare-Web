@@ -692,6 +692,70 @@ databaseDescribe('sale writes what the desktop writes', () => {
     ]);
   }, 30_000);
 
+  /**
+   * B253: with no KrNwt sent, SL_DETL.KR_NET_WT is cell 43 = Gr Wt - KrOthWt, KrOthWt being the stone grid's KrConWt
+   * total (TR_SALE.cs:10444, :8623-8636, saved :15440). Invented lines: gross 2.5 / net 2 and no stones -> 2.500;
+   * gross 2 with two stones of KrConWt 0.150 + 0.100 -> 2 - 0.250 = 1.750; a typed KrNwt 1.9 is kept.
+   */
+  it("defaults the karigar net weight to gross less the stones' KrConWt (B253)", async () => {
+    const stone = (krConWt: number, isr: number) => ({
+      ISR_NO: isr,
+      IT_CODE: 'HM',
+      IT_TYPE: 'O',
+      IT_PCS: 1,
+      IT_GWT: 0.1,
+      KR_CON_WT: krConWt,
+    });
+    const sale = await createSale(runtime, saleInput('TX'), [
+      looseLine({ grossWt: 2.5, netWt: 2 }),
+      looseLine({ stones: [stone(0.15, 1), stone(0.1, 2)] }),
+      looseLine({ karigarNetWt: 1.9 }),
+    ]);
+    const detl = await rows(
+      `SELECT "KR_NET_WT"::float kr FROM "SL_DETL"
+        WHERE tenant_id=$1 AND "CO_BOOK"='TX' AND "VCH_NO"=lpad($2::text,5,'0') ORDER BY "SR_NO"`,
+      sale.vchNo,
+    );
+    expect(detl.map((r) => r.kr)).toEqual([2.5, 1.75, 1.9]);
+  }, 30_000);
+
+  /**
+   * B254, TR_SALE.cs:19359-19373: on the cash party 00045 with old gold + silver above the bill total, Os Amt is 0 and
+   * the cash paid back is old - total; the kasar is not subtracted again. Invented: the same loose line priced first
+   * on a named customer gives the bill total T; then 00045 sells it against old gold 50,000 with kasar 5 and cash paid
+   * back 50,000 - T. Desktop BILL_OS 0 (the old formula gave -5) and no party day-book row 03 for a negative balance.
+   */
+  it('stores Os Amt 0 on a 00045 sale whose old metal exceeds the bill (B254)', async () => {
+    const probe = await createSale(runtime, saleInput('TX'), [looseLine()]);
+    const [{ tot }] = await rows(
+      `SELECT "TOT_AMT"::float tot FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='TX' AND "VCH_NO"=lpad($2::text,5,'0')`,
+      probe.vchNo,
+    );
+    const sale = await createSale(
+      runtime,
+      saleInput('TX', {
+        acCode: '00045',
+        acName: 'Counter Cash',
+        kasarAmount: 5,
+        cashPaid: 50000 - tot,
+        oldGold: [{ metal: 'G', itCode: 'OG', netWt: 10, touch: 100, rate: 5000, amount: 50000 }],
+      }),
+      [looseLine()],
+    );
+    const [h] = await rows(
+      `SELECT "BILL_OS"::float os, "KASAR_AMT"::float kasar, "OLD_GL_AMT"::float old FROM "SL_DATA"
+        WHERE tenant_id=$1 AND "CO_BOOK"='TX' AND "VCH_NO"=lpad($2::text,5,'0')`,
+      sale.vchNo,
+    );
+    expect(h).toEqual({ os: 0, kasar: 5, old: 50000 });
+    const day = await rows(
+      `SELECT substr("LEDR_KEY",22,2) t FROM "ROJ_MEL_DATA"
+        WHERE tenant_id=$1 AND "CO_BOOK"='TX' AND "VCH_NO"=lpad($2::text,5,'0')`,
+      sale.vchNo,
+    );
+    expect(day.map((r) => r.t)).not.toContain('03');
+  }, 30_000);
+
   /** Oracle C3: an order number recurs each year; the sale's row names the year (TR_SALE.cs:7295). */
   it("reads the named year's order advance", async () => {
     const open = (year: string) =>

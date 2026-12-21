@@ -71,6 +71,8 @@ import {
   type SaleResidualInput,
 } from './saleResiduals.js';
 import { getSale } from './saleRead.js';
+import { saleKarigarNetWt } from './saleKarigarWeight.js';
+import { isWalkInAccount } from '../masters/walkInParty.js';
 import { saleStockFactsTx, saleStockSet } from './saleStockRows.js';
 export { getSale };
 import { fineWt } from '../shared/fine.js';
@@ -1201,11 +1203,10 @@ async function writeSaleTx(
       // line precision, so a customer configured to 2 keeps 428.21 and one configured to 0 keeps whole rupees.
       NET_AMT: c.calc.net,
       HM_AMT: round2s(num(c.in.hallmarkCharge)), // TR_SALE_HM.cs:11264 grid column 32
-      // KR_NET_WT defaults to the LINE's net weight, it is not only a karigar-supplied figure.
-      //
-      // Measured: non-zero on all 245 real SL_DETL rows - 143 untagged and 102 tagged - and equal to ITM_NWT on
-      // 235 of them. The 10 that differ carry their own value, which is why an explicit input still wins.
-      KR_NET_WT: c.in.karigarNetWt != null ? num(c.in.karigarNetWt) : num(c.in.netWt),
+      // B253: KR_NET_WT is grid cell 43 KrNwt = Gr Wt (12) - KrOthWt (42), KrOthWt being the stone grid's KrConWt
+      // total (TR_SALE.cs:10444, :8623-8636); a tag pick sends the tag's KR_NET_WT + KR_GHT_WT (:12594,
+      // saleTagScan.ts), and an explicit input wins.
+      KR_NET_WT: c.in.karigarNetWt != null ? num(c.in.karigarNetWt) : saleKarigarNetWt(c.in),
       // KR_TOUCH and KR_FINE are COPIED FROM THE TAG INSTANCE, not derived from the line.
       //
       // That is why no formula fitted. `KR_NET_WT x KR_TOUCH/100` matched only 7 of 92 rows and
@@ -1530,11 +1531,13 @@ async function writeSaleTx(
         },
       );
   const orderAdjust = round2s(orderRows.reduce((sum, r) => sum + r.amount, 0));
-  // Cash paid back to the customer adds to what they owe (TR_SALE.cs:19386, `+ MSG2_TOTAL[13,3]`), as its ledger
-  // pair 27/28 or 29/30 debits them (Ac_Ledr.cs:143-149).
-  const billOS = round2s(
-    grandWithTcs - paidNow - kasar - orderAdjust - creditNoteAdjust + cashPaidAmt,
-  );
+  // Cash paid back to the customer adds to what they owe (TR_SALE.cs:19385, `+ MSG2_TOTAL[13,3]`), as its ledger
+  // pair 27/28 or 29/30 debits them (Ac_Ledr.cs:143-149). B254: on the cash party 00045 with old gold + silver above
+  // the bill total the desktop sets Os Amt to 0 outright (:19359-19373), kasar and cash paid back included.
+  const billOS =
+    isWalkInAccount(input.acCode) && oldGoldAmt > grandWithTcs
+      ? 0
+      : round2s(grandWithTcs - paidNow - kasar - orderAdjust - creditNoteAdjust + cashPaidAmt);
   // TR_SALE.cs:19125-19150: with linked old metal the 00045 cash is the desktop's own figure, refused otherwise.
   const cashRefusal =
     linked &&
