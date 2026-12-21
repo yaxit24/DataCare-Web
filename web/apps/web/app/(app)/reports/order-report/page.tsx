@@ -116,6 +116,14 @@ export default function OrderReportPage() {
     (term: string) => get<HelpRow[]>(`/lookup/books?q=${encodeURIComponent(term)}&limit=20`),
     [],
   );
+  const loadProducts = useCallback(
+    (term: string) => get<HelpRow[]>(`/lookup/products?q=${encodeURIComponent(term)}&limit=20`),
+    [],
+  );
+  const loadGroups = useCallback(
+    (term: string) => get<HelpRow[]>(`/lookup/groups?q=${encodeURIComponent(term)}&limit=20`),
+    [],
+  );
   const loadAccounts = useCallback(
     (term: string) => get<HelpRow[]>(`/lookup/accounts?q=${encodeURIComponent(term)}&limit=20`),
     [],
@@ -206,25 +214,27 @@ export default function OrderReportPage() {
               onChange={(value) => setFilters({ bookCode: value })}
               load={loadBooks}
               maxLength={8}
-              focusAfter="Party Code"
+              focusAfter="Pr Code"
             />
+            {/* U157: Pr Code and Gr Code stay enabled on the Order caption (NextDm RP_ALL.cs:6645-6650 changes only the
+                panel), with their helps; the Order handlers do not read them (:8380-8403). Book Enter tabs on to Pr Code. */}
             <LookupField
               label="Pr Code"
               value={filters.prCode}
               onChange={(value) => setFilters({ prCode: value })}
-              load={async () => []}
+              load={loadProducts}
               maxLength={8}
-              disabled
               focusAfter="Gr Code"
+              focusEmpty="City"
             />
             <LookupField
               label="Gr Code"
               value={filters.grCode}
               onChange={(value) => setFilters({ grCode: value })}
-              load={async () => []}
+              load={loadGroups}
               maxLength={8}
-              disabled
               focusAfter="Party Code"
+              helpOnBlank
             />
             <LookupField
               label="Party Code"

@@ -64,6 +64,8 @@ export default function CashBankReportPage() {
    * opened on arrives from the server and was never picked, so leaving it once would otherwise read the grid again.
    */
   const enterAsked = useRef(false);
+  /** The Book code a help pick filled, read by the next Enter in the box (U159). */
+  const helpPicked = useRef('');
   // The picker settles its lookup after the render that started it, so the account on show is read when the pick lands.
   const shownAccount = useRef('');
   shownAccount.current = result?.account?.acCode ?? '';
@@ -158,7 +160,19 @@ export default function CashBankReportPage() {
           </div>
           <div className="field" style={{ marginBottom: 0 }}>
             <label htmlFor="cb-book">Book</label>
-            <div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
+            <div
+              className="row"
+              style={{ gap: 6, flexWrap: 'nowrap' }}
+              onKeyDownCapture={(event) => {
+                // U159: Enter on the code a help pick filled reads the grid (tBookCode_KeyDown finds it, :4723-4729); the
+                // picker does not look up a code it has just picked, so the screen reads here.
+                if (event.key !== 'Enter' || !helpPicked.current) return;
+                if ((event.target as HTMLElement).id !== 'cb-book') return;
+                if (helpPicked.current !== filters.bookCode.trim()) return;
+                helpPicked.current = '';
+                void cash.run({ bookCode: filters.bookCode, bookName: filters.bookName });
+              }}
+            >
               <LookupPicker
                 id="cb-book"
                 entity="books"
@@ -177,6 +191,12 @@ export default function CashBankReportPage() {
                 onPick={(row) =>
                   void cash.run({ bookCode: String(row.code), bookName: String(row.name) })
                 }
+                // U159: a Book picked from the help fills Book and its name and refills nothing (RP_CASH_BANK.cs:4708-4721);
+                // an exact typed code refills (:4723-4729).
+                onHelpPick={(row) => {
+                  helpPicked.current = String(row.code);
+                  setFilters({ bookCode: String(row.code), bookName: String(row.name) });
+                }}
               />
               <input
                 aria-label="Book Name"

@@ -253,6 +253,7 @@ export default function SalesReportPage() {
               onChange={(value) => setFilters({ grCode: value })}
               load={lookup('groups')}
               focusAfter="Party Code"
+              helpOnBlank
             />
             <LookupField
               label="Party Code"

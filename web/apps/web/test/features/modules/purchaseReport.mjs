@@ -459,9 +459,20 @@ export const purchaseReport = {
           await page.locator('[data-lookup-open]').waitFor();
           await lookup.press('Escape');
         }
+        // U157: Enter on a blank Gr Code opens the group help (RP_ALL.cs:9188-9210 GR_CODE = '' not found → MS_HELP).
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await field(page, 'group').fill('');
+        await field(page, 'group').press('Enter');
+        await page.locator('[data-lookup-open]').waitFor();
+        await field(page, 'group').press('Escape');
+        // U157: City and Area are editable combos (DropDown): a typed value stays.
+        await field(page, 'city').fill('TYPED CITY');
+        assert.equal(await field(page, 'city').inputValue(), 'TYPED CITY');
+        await field(page, 'city').fill('');
         const options = await field(page, 'item-type').locator('option').allTextContents();
+        // U157: a blank first item (RP_ALL.cs:7097), not "All".
         assert.deepEqual(options, [
-          'All',
+          '',
           'Gold',
           'Silver',
           'Diamond',
@@ -759,7 +770,7 @@ export const purchaseReport = {
         );
         try {
           await openReport(page);
-          await field(page, 'city').selectOption({ label: 'HISTORY CITY' });
+          await field(page, 'city').fill('HISTORY CITY');
           await runMode(page, 'party');
           const row = await reportRowFor(page, vchNo);
           assert.match(row, new RegExp(liveName));
@@ -856,11 +867,11 @@ export const purchaseReport = {
         await createPair(ctx, page);
         await openReport(page);
         const totalOf = async (patch) => {
-          if (patch) await field(page, patch[0]).selectOption({ label: patch[1] });
+          if (patch) await field(page, patch[0]).fill(patch[1]);
           const response = await runMode(page, 'group');
           const grand = (await response.json()).table.lines.at(-1);
           assert.equal(grand._band, 'Total:');
-          if (patch) await field(page, patch[0]).selectOption('');
+          if (patch) await field(page, patch[0]).fill('');
           return Number(grand.lineNetAmt);
         };
         await page.reload();
@@ -891,7 +902,7 @@ export const purchaseReport = {
         await page.reload();
         await page.getByRole('heading', { name: 'Purchase Rpt', exact: true }).waitFor();
         await field(page, 'party').fill(PARTIES.local.code);
-        await field(page, 'city').selectOption({ label: 'SURAT' });
+        await field(page, 'city').fill('SURAT');
         await runMode(page, 'register');
         await button(page, 'Cancel').click();
         assert.equal(await reportGrid(page).count(), 0, 'Cancel drops the report');

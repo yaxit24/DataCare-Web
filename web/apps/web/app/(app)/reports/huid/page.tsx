@@ -287,6 +287,22 @@ export default function HuidReportPage() {
               onChange={setTagNo}
               load={lookup('tags')}
             />
+          </div>
+          <div className="row" style={{ marginTop: 8 }}>
+            {HUID_VIEWS.map((button) => (
+              <button
+                type="button"
+                key={button.view}
+                className="ghost"
+                disabled={busy}
+                aria-keyshortcuts={`Alt+${button.caption[0]}`}
+                onClick={() => startView(button.view)}
+              >
+                {mnemonic(button.caption, button.caption[0])}
+              </button>
+            ))}
+            {/* U159: HuId Type (TabIndex 134) and Ac Code (1180) come after Stock / In / Out (7-9) in the tab order
+                (RP_HUID.cs:1116-1300). */}
             <div className="field">
               <label htmlFor="huid-hallmark">HuId Type</label>
               <select
@@ -311,20 +327,6 @@ export default function HuidReportPage() {
               onChange={setAcCode}
               load={lookup('accounts')}
             />
-          </div>
-          <div className="row" style={{ marginTop: 8 }}>
-            {HUID_VIEWS.map((button) => (
-              <button
-                type="button"
-                key={button.view}
-                className="ghost"
-                disabled={busy}
-                aria-keyshortcuts={`Alt+${button.caption[0]}`}
-                onClick={() => startView(button.view)}
-              >
-                {mnemonic(button.caption, button.caption[0])}
-              </button>
-            ))}
           </div>
         </div>
 

@@ -653,7 +653,14 @@ const exercises = {
       }
     };
     await walk(['From Date', 'To Date', 'Book', 'Pr Code', 'City', 'Area', 'Item Type']);
-    await walk(['Gr Code', 'Party Code', 'City']);
+    // U157: a blank Gr Code is "not found" (GROUP_MAST WHERE GR_CODE = '', RP_ALL.cs:9188-9210), so Enter opens the
+    // group help instead of moving on; Esc closes it.
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await field(page, 'Gr Code').focus();
+    await page.keyboard.press('Enter');
+    await page.getByRole('dialog', { name: 'Gr Code help' }).waitFor();
+    await page.keyboard.press('Escape');
+    await walk(['Party Code', 'City']);
     // U127: the caption's underlined letter is its mnemonic; Alt+S from a selector clicks the first &S button.
     const accesskey = await button(page, 'Sales Report').getAttribute('data-report-key');
     assert.equal(accesskey, 'S', 'Sales Report access key');

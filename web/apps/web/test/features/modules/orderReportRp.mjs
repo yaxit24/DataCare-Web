@@ -498,7 +498,7 @@ function panelButton(page, caption) {
 /**
  * Blank every live selector before a run. City and Area are editable combos on the desktop (RP_ALL.cs:7567
  * reads `cboCity.Text`; no DropDownStyle is set, so the WinForms default DropDown applies), so the web shows
- * an input with a list and the module types into it. Pr Code, Gr Code and Item Type are disabled (D8).
+ * an input with a list and the module types into it. Item Type is disabled (D8); Pr Code and Gr Code are live (U157).
  */
 async function clearSelectors(page) {
   for (const caption of ['Book', 'Pr Code', 'Gr Code', 'Party Code', 'Cust Name', 'City', 'Area']) {
@@ -884,7 +884,8 @@ export const orderReportRp = {
         to: 'system date',
         focus: 'From',
         lc: '01',
-        disabled: ['lc Code', 'Pr Code', 'Gr Code', 'Item Type'],
+        disabled: ['lc Code', 'Item Type'],
+        enabled: ['Pr Code', 'Gr Code'],
         hidden: ['Employ', 'Select Book'],
         maxLengths: { 'Party Code': 8, 'Cust Name': 50 },
         buttonsInTabOrder: Object.values(BUTTONS),
@@ -896,8 +897,19 @@ export const orderReportRp = {
         assert.equal(await field(page, 'lc Code').isDisabled(), true);
         for (const caption of ['Book', 'Pr Code', 'Gr Code', 'Party Code', 'Cust Name'])
           assert.equal(await field(page, caption).inputValue(), '', `${caption} starts empty`);
-        for (const caption of ['Pr Code', 'Gr Code', 'Item Type'])
-          assert.equal(await field(page, caption).isDisabled(), true, `${caption} is inert (D8)`);
+        assert.equal(await field(page, 'Item Type').isDisabled(), true, 'Item Type is inert (D8)');
+        // U157: Pr Code and Gr Code are enabled on the Order caption (NextDm RP_ALL.cs:6645-6650 only shows PanelOrder).
+        for (const caption of ['Pr Code', 'Gr Code'])
+          assert.equal(await field(page, caption).isDisabled(), false, `${caption} is enabled`);
+        // U157: Book Enter tabs on to Pr Code; a blank Gr Code Enter opens the group help (RP_ALL.cs:9188-9210).
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await field(page, 'Book').focus();
+        await page.keyboard.press('Enter');
+        await focusIs(page, 'Pr Code');
+        await field(page, 'Gr Code').focus();
+        await page.keyboard.press('Enter');
+        await page.getByRole('dialog', { name: 'Gr Code help' }).waitFor();
+        await page.keyboard.press('Escape');
         for (const caption of ['Employ', 'Select Book'])
           assert.equal(await field(page, caption).count(), 0, `${caption} is hidden`);
         assert.equal(
@@ -1038,7 +1050,7 @@ export const orderReportRp = {
         city: ['O1', 'O3'],
         area: ['O1', 'O3'],
         custName: ['O1', 'O3'],
-        inert: ['Pr Code', 'Gr Code', 'Item Type'],
+        inert: ['Pr Code', 'Gr Code', 'Item Type'], // read by no Order handler (RP_ALL.cs:8380-8403)
       },
       async ({ ctx, page }) => {
         await withFixture(ctx, async () => {
@@ -1059,7 +1071,13 @@ export const orderReportRp = {
             ['Gr Code', 'grCode'],
             ['Item Type', 'itemType'],
           ]) {
-            assert.equal(await field(page, caption).isDisabled(), true, `${caption} is inert (D8)`);
+            // Item Type is disabled (D8); Pr Code and Gr Code are live (U157) but no Order handler reads them.
+            if (caption === 'Item Type')
+              assert.equal(
+                await field(page, caption).isDisabled(),
+                true,
+                `${caption} is inert (D8)`,
+              );
             const run = await runMode(page, 'report');
             assert.equal(run.query.has(key), false, `${caption} reaches no filter query`);
             assertCodes(await readGrid(page), all, []);
@@ -1977,8 +1995,8 @@ export const orderReportRp = {
       },
       async ({ ctx, page }) => {
         await page.getByLabel('From', { exact: true }).focus();
-        // Enter walks the enabled selectors in tab order; disabled ones (lc Code at 01, Pr Code, Gr Code,
-        // Item Type) are skipped, as the browser skips them (RP_ALL.cs:7506 jumps Pr Code to City).
+        // Enter walks the enabled selectors in tab order; disabled ones (lc Code at 01, Item Type) are skipped, as the
+        // browser skips them; Book goes to Pr Code (U157) and a blank Pr Code jumps to City (RP_ALL.cs:7436-7439).
         const walked = [];
         for (let step = 0; step < 8; step++) {
           walked.push(
@@ -1986,15 +2004,7 @@ export const orderReportRp = {
           );
           await page.keyboard.press('Enter');
         }
-        assert.deepEqual(walked.slice(0, 7), [
-          'From',
-          'To',
-          'Book',
-          'Party Code',
-          'Cust Name',
-          'City',
-          'Area',
-        ]);
+        assert.deepEqual(walked.slice(0, 6), ['From', 'To', 'Book', 'Pr Code', 'City', 'Area']);
         for (const caption of SELECTORS)
           assert.equal(await field(page, caption).count(), 1, `${caption} is on the screen`);
         const party = field(page, 'Party Code');

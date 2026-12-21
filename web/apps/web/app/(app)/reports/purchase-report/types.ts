@@ -17,9 +17,9 @@ export const PURCHASE_MODES: ReadonlyArray<{
   { value: 'party-summary', label: 'Party Summ', caption: '&Party Summ' },
 ];
 
-/** cboItemTyp items (RP_ALL.cs:7165-7172); the formula takes the first letter. */
+/** cboItemTyp items, a blank first (RP_ALL.cs:7097-7104, U157); the formula takes the first letter. */
 export const ITEM_TYPES: ReadonlyArray<{ value: string; label: string }> = [
-  { value: '', label: 'All' },
+  { value: '', label: '' },
   { value: 'G', label: 'Gold' },
   { value: 'S', label: 'Silver' },
   { value: 'D', label: 'Diamond' },

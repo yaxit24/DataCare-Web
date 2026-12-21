@@ -36,6 +36,11 @@ export interface LookupPickerProps {
   value: string;
   onChange: (code: string) => void;
   onPick?: (row: LookupRow) => void;
+  /**
+   * A row taken from the MS_HELP dialog, when the screen does something else than for a resolved code (Cash Bank's Book
+   * help only fills the boxes, RP_CASH_BANK.cs:4708-4721; U159). Defaults to onPick.
+   */
+  onHelpPick?: (row: LookupRow) => void;
   /** Optional workflow lookup endpoint; defaults to /lookup/:entity. */
   searchPath?: string;
   placeholder?: string;
@@ -92,6 +97,7 @@ export function LookupPicker({
   value,
   onChange,
   onPick,
+  onHelpPick,
   searchPath,
   placeholder,
   ariaLabel,
@@ -391,7 +397,7 @@ export function LookupPicker({
     picked.current = String(row.code);
     pickedFrom.current = String(value ?? '').trim();
     onChange(String(row.code));
-    onPick?.(row);
+    (onHelpPick ?? onPick)?.(row);
     endHelp(true);
   }
   /**
