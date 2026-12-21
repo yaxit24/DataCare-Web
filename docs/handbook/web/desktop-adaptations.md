@@ -2082,7 +2082,6 @@ purchases without hallmark tax (Purchase With Hm Tax = N)`) instead of posting t
   `00045`; the web applies the same Os Amt 0 rule to the web-provisioned company's walk-in account `WALKIN`, which holds
   00045's role (`web/apps/api/src/modules/masters/walkInParty.ts`).
 
-
 ## Mac audit: reports and company utilities (WP-A4, U154-U161, G123)
 
 - **RP_ALL band labels (U155).** A Crystal band prints its group label or total caption at the x-position the template
