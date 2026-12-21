@@ -542,6 +542,41 @@ export function code39Svg(data: string, opts: { height?: number; narrow?: number
 }
 
 /**
+ * Arial Bold advance widths in 1/1000 em (the Helvetica-Bold AFM, whose metrics Arial copies), for the characters a
+ * tag number holds; anything else counts as the widest digit-like 611.
+ */
+const ARIAL_BOLD: Record<string, number> = {
+  ...Object.fromEntries([...'0123456789'].map((d) => [d, 556])),
+  ...Object.fromEntries(
+    [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map((c, i) => [
+      c,
+      [
+        722, 722, 722, 722, 667, 611, 778, 722, 278, 556, 722, 611, 833, 722, 778, 667, 778, 722,
+        667, 611, 722, 667, 944, 667, 667, 611,
+      ][i]!,
+    ]),
+  ),
+  '-': 333,
+  '/': 278,
+  '.': 278,
+  ' ': 278,
+};
+/**
+ * U283 (Win(2) workflow W1-02): the tag number's font size on the label. The Crystal object keeps its size (BarPrint10.xml
+ * Field5: 960 twips = 48 pt, Arial 9 bold) and every number that fits prints at that size, as on the desktop
+ * (`ORG00014`, 8 characters, 45 pt: `WF-1-8-desk.png`). A longer number (a location 01 number such as `ORG100034`, 9
+ * characters, 50.5 pt) is set just small enough to fit the box, so the counter staff read the whole number instead of
+ * `ORG10003` with the last digit cut; the box itself does not move.
+ */
+export function tagNoFontSize(tagNo: string, o: TagLabelObject): number | undefined {
+  if (!o.size) return o.size;
+  const em = [...tagNo].reduce((sum, ch) => sum + (ARIAL_BOLD[ch.toUpperCase()] ?? 611), 0) / 1000;
+  const room = (o.width / 20) * 0.97; // twips to points, a little room for the renderer's rounding
+  if (em * o.size <= room) return o.size;
+  return Math.floor((room / em) * 10) / 10;
+}
+
+/**
  * Render a print-ready HTML sheet of jewellery tag labels in the layout of the chosen Crystal file (QrPrint10,
  * BarPrint10, BarPrint13, GhatTagPrnt; `tagLabelFile`). G29: every object sits at the Crystal file's position and
  * size, in its font size and weight (`TAG_LABEL_LAYOUTS`, from extraction_output/rpt_xml/<file>.xml), one label per
@@ -560,10 +595,10 @@ export function renderTagLabels(tags: PrintableTag[], labelSkip = 0, file?: stri
     { length: skip },
     () => `<div class="lbl blank" aria-hidden="true" ${labelStyle}></div>`,
   ).join('');
-  const box = (o: TagLabelObject) =>
+  const box = (o: TagLabelObject, size = o.size) =>
     `style="top:${pt(o.top)};left:${pt(o.left)};width:${pt(o.width)};height:${pt(o.height)}` +
-    (o.size ? `;font-size:${o.size}pt;font-weight:${o.bold ? 700 : 400}` : '') +
-    (o.size ? `;text-align:${o.align ?? 'left'}` : '') +
+    (size ? `;font-size:${size}pt;font-weight:${o.bold ? 700 : 400}` : '') +
+    (size ? `;text-align:${o.align ?? 'left'}` : '') +
     '"';
   const cells = tags
     .map((t) => {
@@ -603,7 +638,10 @@ export function renderTagLabels(tags: PrintableTag[], labelSkip = 0, file?: stri
       };
       const objects = place.objects
         .filter((o) => !suppressed(o))
-        .map((o) => `<div class="o ${o.field}" ${box(o)}>${content(o)}</div>`)
+        .map(
+          (o) =>
+            `<div class="o ${o.field}" ${box(o, o.field === 'tagNo' ? tagNoFontSize(t.tagNo, o) : o.size)}>${content(o)}</div>`,
+        )
         .join('');
       return `<div class="lbl" data-file="${esc(layout.name)}" ${labelStyle}>${objects}</div>`;
     })

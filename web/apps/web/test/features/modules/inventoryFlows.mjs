@@ -327,11 +327,12 @@ export async function hallmarkPurchase(ctx, page, lines, { party = PARTIES.local
       await cell(2).press('Escape');
       // Gross first: Oth Wt and Gross derive Net (TR_PURC.cs:7245); a typed Net then stands.
       for (const [n, value] of [
-        [3, line.pcs],
-        [4, line.gross],
-        [6, line.net],
-        [7, line.touch],
-        [9, line.rate],
+        // B260: column 3 is WthStk.
+        [4, line.pcs],
+        [5, line.gross],
+        [7, line.net],
+        [8, line.touch],
+        [10, line.rate],
       ])
         if (value !== undefined) await cell(n).fill(value);
       if (line.huid) await grid.getByLabel(`HuId row ${i + 1}`, { exact: true }).fill(line.huid);

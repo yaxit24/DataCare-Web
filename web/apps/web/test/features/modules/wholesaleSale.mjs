@@ -1714,6 +1714,50 @@ export const wholesaleSale = {
       },
     ),
     C(
+      'u287.status-line-in-action-bar',
+      'T03',
+      'mutation',
+      'U287 (Win(2) round 6, V13-01): the desktop form does not grow after a save or a load (the print opens over it, TR_WH_SALE.cs:13427, :13438-13439 of the NextDm build); the web Saved / Loaded line sits on one line in the fixed action bar, left of Save, so the form above it keeps its height (voucher-shell.chrome.fits-1366x768.wholesale-status-line measures the scroll)',
+      async (ctx) => {
+        const t = await seedTag(ctx, { net: 5, touch: 92 });
+        const { page } = await open(ctx);
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const formHeight = () =>
+          page.evaluate(() => Math.round(document.querySelector('main.content').scrollHeight));
+        const before = await formHeight();
+        const sold = await sell(page, { tag: t.tag, cash: 1000 });
+        assert.equal(sold.status(), 201, await sold.text());
+        const vchNo = await voucherOf(sold);
+        await text(page, 'wholesale-sale-status', `Saved voucher ${vchNo}`);
+        const place = () =>
+          page.getByTestId('wholesale-sale-status').evaluate((el) => {
+            const bar = el.closest('.voucher-actions');
+            const save = bar?.querySelector('[data-save-mnemonic]');
+            const r = el.getBoundingClientRect();
+            return {
+              inBar: Boolean(bar),
+              leftOfSave: Boolean(save && r.right <= save.getBoundingClientRect().left),
+              oneLine: r.height <= 30,
+            };
+          });
+        const saved = await place();
+        await page.getByTestId('wholesale-sale-saved-close').click();
+        await load(page, vchNo);
+        const loaded = await place();
+        const after = await formHeight();
+        const observation = `saved: in bar ${saved.inBar}, left of Save ${saved.leftOfSave}, one line ${saved.oneLine}; loaded: in bar ${loaded.inBar}, one line ${loaded.oneLine}; form height kept ${after <= before}`;
+        const expected =
+          'saved: in bar true, left of Save true, one line true; loaded: in bar true, one line true; form height kept true';
+        assert.equal(observation, expected);
+        return {
+          observation,
+          expected,
+          database: { head: await header(ctx, vchNo) },
+          downstream: { tag: await tagBalance(ctx, t.tag) },
+        };
+      },
+    ),
+    C(
       'b148.lite-hidden-cells-mrp-tag',
       'T03',
       'mutation',

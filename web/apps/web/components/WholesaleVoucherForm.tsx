@@ -1365,12 +1365,22 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
           {error}
         </p>
       ) : null}
-      {status ? (
-        <p className="msg ok" role="status" data-testid={id('status')}>
-          {status}
-        </p>
-      ) : null}
       <ActionBar
+        // U287 (Win(2) round 6, V13-01): the green Saved / Loaded line sits in the fixed action bar, left of the
+        // buttons, instead of a line under the form that made the work area scroll 726/724 at 1366x768 (the desktop's
+        // form never grows after a save: the print opens over it, NextDm TR_WH_SALE.cs:13427, :13438-13439).
+        lead={
+          status ? (
+            <span
+              className="msg ok bar-status"
+              role="status"
+              data-testid={id('status')}
+              title={status}
+            >
+              {status}
+            </span>
+          ) : undefined
+        }
         print={
           <>
             {(workflow === 'wholesale-sale' || workflow === 'rate-cut') && loadedVoucherNo ? (

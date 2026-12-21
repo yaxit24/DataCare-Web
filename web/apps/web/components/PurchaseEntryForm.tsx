@@ -105,7 +105,10 @@ export const blankPurchaseLine = (metal: 'G' | 'S' = 'G'): PurchaseLine => ({
   itDesc: '',
   lotNo: '',
   itmLot: '',
-  withStock: '',
+  // B260: a new TR_PURC row takes WthStk 'N' when the column is shown (NextDm TR_PURC.cs:6325-6334, 'Y' only for the
+  // DM007NEDM registration), so a loose line stays out of MAIN_STOCK (Purc_Stk moves only 'Y', Ac_Stock.cs:140) until
+  // the operator types Y. A cell cleared to blank still saves as Y (:12746-12752, purchaseBookRules.ts).
+  withStock: 'N',
   bagWt: '',
   lessWt: '',
   lossWt: '',
@@ -142,7 +145,6 @@ export const purchaseExtendedLineFields: Array<[keyof PurchaseLine, string]> = [
   ['itDesc', 'Item Desc'],
   ['lotNo', 'Lot No'],
   ['itmLot', 'Item Lot'],
-  ['withStock', 'With Stock'],
   ['bagWt', 'Bag Wt'],
   ['lossWt', 'Loss Wt'],
   ['ghtPct', 'Ghat %'],
@@ -605,6 +607,9 @@ export function PurchaseLineGrid({
             <tr>
               <th>Item</th>
               <th>Tag</th>
+              {/* B260: WthStk follows ItName in mSG_PR (col 7, NextDm TR_PURC.cs:6104); Counter, Design, LotNo and
+                ItmLot are hidden in Lite. One letter, Y or N (:6886-6890). */}
+              <th>WthStk</th>
               {/* U220: the desktop row's cells in its Enter order (TR_PURC.cs:6540-6970): Pcs, GrWt, OthWt, NetWt, Touch,
                 West%, Rate, Ltype, LRate, LAmt, OthAmt. */}
               <th className="num">Pcs</th>
@@ -657,6 +662,15 @@ export function PurchaseLineGrid({
                       style={{ width: 110 }}
                       value={l.tagNo}
                       onChange={(e) => setLine(i, 'tagNo', e.target.value)}
+                    />
+                  </td>
+                  <td>
+                    <input
+                      aria-label={`WthStk row ${i + 1}`}
+                      style={{ width: 28, textAlign: 'center' }}
+                      maxLength={1}
+                      value={l.withStock}
+                      onChange={(e) => setLine(i, 'withStock', e.target.value.toUpperCase())}
                     />
                   </td>
                   {numCell('pcs', 36)}

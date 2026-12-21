@@ -69,7 +69,7 @@ const BOOK = 'TOP';
  */
 const OWN_BOOK = 'ZTP';
 /** The cases' tags TP0001-TP0009; the stock lists are compared on these only. */
-const TAGS = ['TP0001', 'TP0002', 'TP0003', 'TP0004', 'TP0005'];
+const TAGS = ['TP0001', 'TP0002', 'TP0003', 'TP0004', 'TP0005', 'WMG100034'];
 const FILES = ['E2E TAG BIG', 'E2E TAG SMALL'];
 
 const path = (r) => new URL(r.url()).pathname;
@@ -2062,6 +2062,49 @@ export const tagPrint = {
             'positions',
             b10 + b13,
           );
+        }),
+    ),
+    C(
+      'output.u283-nine-character-tag-fits',
+      'T16',
+      'output',
+      'U283 (Win(2) workflow W1-02): BarPrint10.xml Field5 TAG_NO is 960 twips (48 pt), Arial 9 bold; the desktop label shows the whole number (WF-1-8-desk.png). A 9-character number (location 01) shows whole in the preview at 1366x768: the text is not wider than its box, the box keeps its Crystal place and size, and a number that fits keeps 9 pt',
+      async (ctx) =>
+        withCase(ctx, async () => {
+          await putFiles(ctx, fourFiles('BarPrint10'));
+          await tag(ctx, 'WMG100034', 4);
+          const { page } = await ctx.session();
+          await openScreen(page);
+          const html = await sheetFor(page, 'BarPrint10', {
+            tags: [
+              { tagNo: 'TP0001', vchSrno: 1 },
+              { tagNo: 'WMG100034', vchSrno: 4 },
+            ],
+          });
+          const preview = await page.context().newPage();
+          try {
+            await preview.setViewportSize({ width: 1366, height: 768 });
+            await preview.setContent(html);
+            const boxes = await preview.evaluate(() =>
+              [...document.querySelectorAll('.o.tagNo')].map((el) => ({
+                text: el.textContent,
+                fits: el.scrollWidth <= el.clientWidth,
+                size: getComputedStyle(el).fontSize,
+                width: el.style.width,
+              })),
+            );
+            await ctx.shot(preview, 'u283-label-preview');
+            const by = Object.fromEntries(boxes.map((b) => [b.text, b]));
+            const nine = by.WMG100034;
+            const six = by.TP0001;
+            const observation = `WMG100034 whole ${nine?.fits}; box ${nine?.width}; smaller than 9pt ${parseFloat(nine?.size) < 12}; TP0001 whole ${six?.fits} at ${six?.size}`;
+            const expected =
+              'WMG100034 whole true; box 48pt; smaller than 9pt true; TP0001 whole true at 12px';
+            assert.equal(observation, expected);
+            return sheetResult(observation, expected, html);
+          } finally {
+            await preview.close();
+          }
         }),
     ),
     C(
