@@ -13,6 +13,14 @@ const wt = (n: number): string =>
     ? Number(n).toLocaleString('en-IN', { minimumFractionDigits: 3, maximumFractionDigits: 3 })
     : '';
 const t = (k: string, totals: Record<string, number | string>): number => Number(totals[k] ?? 0);
+/** The summary's silver columns: N3 when CO_SET_NEW.SILVER_THREE_DIGIT is Y, else N2 (RP_LEDR.cs:5252, :5420-5424). */
+const silverWt = (n: number, three: boolean): string =>
+  n
+    ? Number(n).toLocaleString('en-IN', {
+        minimumFractionDigits: three ? 3 : 2,
+        maximumFractionDigits: three ? 3 : 2,
+      })
+    : '';
 
 export function AccountLedgerGrid({
   result,
@@ -21,8 +29,11 @@ export function AccountLedgerGrid({
   onZoom,
   search = '',
   anySearch = '',
+  silverWt3 = false,
 }: {
   result: AccountLedgerResult;
+  /** CO_SET_NEW.SILVER_THREE_DIGIT = Y (the summary's silver format). */
+  silverWt3?: boolean;
   /** The Search box (name starts with) and the Ac Or Mobile box (found anywhere): they narrow the rows, not the totals (G203). */
   search?: string;
   anySearch?: string;
@@ -39,6 +50,7 @@ export function AccountLedgerGrid({
         onOpenAccount={onOpenAccount}
         search={search}
         anySearch={anySearch}
+        silverWt3={silverWt3}
       />
     );
   if (result.view === 'ageing') return <AgeingGrid result={result} />;
@@ -50,11 +62,13 @@ function SummaryGrid({
   onOpenAccount,
   search,
   anySearch,
+  silverWt3,
 }: {
   result: AccountLedgerResult;
   onOpenAccount: (acCode: string) => void;
   search: string;
   anySearch: string;
+  silverWt3: boolean;
 }) {
   const all = result.rows as SummaryRow[];
   const rows = narrowSummary(all, search, anySearch);
@@ -63,15 +77,16 @@ function SummaryGrid({
     <table className="grid" data-testid="ledger-summary-grid">
       <thead>
         <tr>
-          <th>Sr</th>
+          {/* The summary captions (RP_LEDR.cs:5717-5770): SrNo, Party Name, Mobile, DrAmt ... CrSilver (U145). */}
+          <th>SrNo</th>
           <th>Party Name</th>
           <th>Mobile</th>
-          <th className="num">Dr Amt</th>
-          <th className="num">Cr Amt</th>
-          <th className="num">Dr Gold</th>
-          <th className="num">Cr Gold</th>
-          <th className="num">Dr Silver</th>
-          <th className="num">Cr Silver</th>
+          <th className="num">DrAmt</th>
+          <th className="num">CrAmt</th>
+          <th className="num">DrGold</th>
+          <th className="num">CrGold</th>
+          <th className="num">DrSilver</th>
+          <th className="num">CrSilver</th>
         </tr>
       </thead>
       <tbody>
@@ -93,8 +108,8 @@ function SummaryGrid({
             <td className="num">{money(r.crAmt)}</td>
             <td className="num">{wt(r.drGold)}</td>
             <td className="num">{wt(r.crGold)}</td>
-            <td className="num">{wt(r.drSilver)}</td>
-            <td className="num">{wt(r.crSilver)}</td>
+            <td className="num">{silverWt(r.drSilver, silverWt3)}</td>
+            <td className="num">{silverWt(r.crSilver, silverWt3)}</td>
           </tr>
         ))}
         {rows.length === 0 && (
@@ -113,8 +128,8 @@ function SummaryGrid({
             <td className="num">{money(t('crAmt', tot))}</td>
             <td className="num">{wt(t('drGold', tot))}</td>
             <td className="num">{wt(t('crGold', tot))}</td>
-            <td className="num">{wt(t('drSilver', tot))}</td>
-            <td className="num">{wt(t('crSilver', tot))}</td>
+            <td className="num">{silverWt(t('drSilver', tot), silverWt3)}</td>
+            <td className="num">{silverWt(t('crSilver', tot), silverWt3)}</td>
           </tr>
         </tfoot>
       )}
@@ -136,6 +151,10 @@ function DetailGrid({
   const gold = !hideGold;
   // DGV_VCH_FILL adds "Party Name" and hides it (RP_LEDR.cs:7759-7760); Ledger Detail shows it (:6932).
   const showParty = result.view !== 'voucher-summary';
+  // The Bill (Ledger Detail) / BillNo (Voucher Summary) column shows when CO_SET.LEDR_BILL_COL is Y (RP_LEDR.cs:6916-6925,
+  // :7743-7752; G118).
+  const showBill = result.billColumn === true;
+  const leading = 4 + (showBill ? 1 : 0) + (showParty ? 1 : 0);
   // The columns of DGV_DETL / DGV_VCH (RP_LEDR.cs:6934-7000, :7741-7830): after each Bal column its Cr/Dr label.
   return (
     <table className="grid" data-testid="ledger-detail-grid">
@@ -143,25 +162,26 @@ function DetailGrid({
         <tr>
           <th>Sr</th>
           <th>Book</th>
-          <th>Vch No</th>
+          <th>VchNo</th>
           <th>Date</th>
+          {showBill && <th>{result.view === 'voucher-summary' ? 'BillNo' : 'Bill'}</th>}
           {showParty && <th>Party Name</th>}
           <th className="num">Cr Amt</th>
           <th className="num">Dr Amt</th>
           <th className="num">Bal Amt</th>
-          <th>Cr/Dr</th>
+          <th>CrDr</th>
           {gold && (
             <>
               <th className="num">Cr Gold</th>
               <th className="num">Dr Gold</th>
               <th className="num">Bal Gold</th>
-              <th>Cr/Dr</th>
+              <th>CrDr</th>
             </>
           )}
           <th className="num">Cr Silver</th>
           <th className="num">Dr Silver</th>
           <th className="num">Bal Silver</th>
-          <th>Cr/Dr</th>
+          <th>CrDr</th>
           <th>Remark</th>
         </tr>
       </thead>
@@ -185,6 +205,7 @@ function DetailGrid({
             <td>{r.bookName ?? r.book ?? ''}</td>
             <td>{r.vchNo ?? ''}</td>
             <td>{r.date ? formatDesktopDate(r.date) : ''}</td>
+            {showBill && <td>{r.billNo ?? ''}</td>}
             {showParty && <td>{r.party ?? ''}</td>}
             <td className="num">{money(r.crAmt)}</td>
             <td className="num">{money(r.drAmt)}</td>
@@ -207,7 +228,7 @@ function DetailGrid({
         ))}
         {rows.length === 0 && (
           <tr>
-            <td colSpan={(gold ? 18 : 14) - (showParty ? 0 : 1)} className="muted">
+            <td colSpan={leading + (gold ? 13 : 9)} className="muted">
               No ledger entries for the selected filters.
             </td>
           </tr>
@@ -216,7 +237,7 @@ function DetailGrid({
       {rows.length > 0 && (
         <tfoot>
           <tr className="totals">
-            <td colSpan={showParty ? 5 : 4}>Total</td>
+            <td colSpan={leading}>Total</td>
             <td className="num">{money(t('crAmt', tot))}</td>
             <td className="num">{money(t('drAmt', tot))}</td>
             <td className="num">{money(t('balAmt', tot))}</td>

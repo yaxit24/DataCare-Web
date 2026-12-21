@@ -5,6 +5,7 @@ import {
   selectCompanyWorkType,
   selectDistinctMasterValues,
   selectLedgerSummarySetting,
+  selectSilverThreeDigit,
   selectYearOpening,
 } from './accountLedgerDefaultsSql.js';
 import type { LedgerScope } from './accountLedgerShared.js';
@@ -31,6 +32,10 @@ export interface AccountLedgerDefaults {
   cities: string[];
   areas: string[];
   states: string[];
+  /**
+   * CO_SET_NEW.SILVER_THREE_DIGIT = Y: the summary's silver columns read N3, else N2 (RP_LEDR.cs:5252, :5420-5424; U145).
+   */
+  silverWt3: boolean;
 }
 
 /**
@@ -64,6 +69,7 @@ export async function accountLedgerDefaults(
       cities: await selectDistinctMasterValues(tx, company, 'cities'),
       areas: await selectDistinctMasterValues(tx, company, 'areas'),
       states: await selectDistinctMasterValues(tx, company, 'states'),
+      silverWt3: (await selectSilverThreeDigit(tx, company)) === 'Y',
     };
   });
 }
