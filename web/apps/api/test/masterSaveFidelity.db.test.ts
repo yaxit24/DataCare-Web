@@ -274,6 +274,36 @@ databaseDescribe('master and year save fidelity (desktop blank/stamp/date rules)
     expect(rows).toEqual([{ op: '2027-04-02', cl: '2028-03-30', ym: '04', om: 'Y', mu: 'second' }]);
   });
 
+  it('U160: a blank year code is refused server-side; the untouched form on an existing year rewrites the same row', async () => {
+    // The web keeps its stricter blank-code refusal (Save is disabled and the API answers 400), writing nothing.
+    await expect(
+      createYear(runtime, scope, { coYear: '   ' }, { canUpdate: true }),
+    ).rejects.toThrow('coYear is required');
+    const none = (await owner.$queryRawUnsafe(
+      `SELECT count(*)::int n FROM "YEAR_MAST" WHERE tenant_id=$1`,
+      TENANT,
+    )) as Array<{ n: number }>;
+    expect(none[0]!.n).toBe(0);
+    // BtnSave_Click (MS_YEAR.cs:1140-1397) has no blank-field refusal: the form opens on the current year
+    // (BtnCancel_Click :993-1055) with its stored dates (DISPLAY_DATA :899-915), and Save writes the row again with
+    // those same values, then answers "Year Is Already Exist...Now ReOpen Sofware..." (:1391-1395).
+    await createYear(runtime, scope, { coYear: '2027-2028', mainUser: 'first' });
+    await expect(
+      createYear(runtime, scope, { coYear: '2027-2028', mainUser: 'first' }, { canUpdate: true }),
+    ).resolves.toEqual({
+      coYear: '2027-2028',
+      opDate: '2027-04-01',
+      clDate: '2028-03-31',
+      existed: true,
+      message: 'Year Is Already Exist...Now ReOpen Sofware...',
+    });
+    const rows = (await owner.$queryRawUnsafe(
+      `SELECT "OP_DATE"::text op, "CL_DATE"::date::text cl FROM "YEAR_MAST" WHERE tenant_id=$1`,
+      TENANT,
+    )) as Array<Record<string, string>>;
+    expect(rows).toEqual([{ op: '2027-04-01', cl: '2028-03-31' }]);
+  });
+
   // The form opens with the financial year that contains today (MS_YEAR_Load → CLEAR_DATA → BtnCancel_Click,
   // MS_YEAR.cs:883, :917-919, :993-1055), "today" being the shop's day (the desktop's own PC clock), and the Start
   // Month box exists only when the company counts alternate years (MsAlterYear, MS_OPNCOMP.cs:475; :884-893). The kernel
