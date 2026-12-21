@@ -931,7 +931,7 @@ export default function SalesEntryPage() {
       // B122, TR_SALE.cs:16263-16264: after the save CLEAR_DATA, then BtnPrint_Click. The form starts the next bill
       // (Voucher No shows the next number) and the saved bill's print shows in the page.
       newSale();
-      // The next number arrives when the book is read again (the effect above writes it into the empty box).
+      // The box holds the next number at once; the book is read again and refreshes it (lib/useSaleNextNumber).
       next.clear(saved.vchNo);
       setResult(saved);
       void printSaved(String(saved.vchNo).padStart(5, '0'));

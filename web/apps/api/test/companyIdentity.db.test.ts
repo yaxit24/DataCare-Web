@@ -166,7 +166,20 @@ const enabled = process.env.RUN_DB_INTEGRITY_TESTS === '1';
         { tenantId: tenant, coCode: '01' },
         { coYear: '2027-2028', yearMonth: '07' },
       ),
-    ).rejects.toThrow('Year Is Already Exist');
+    ).rejects.toThrow('You Have No Rights.....');
+    // U160: with the Edit right the alternate year's row is written again under the same derived code (MS_YEAR.cs:1170-1201).
+    await expect(
+      createYear(
+        runtime,
+        { tenantId: tenant, coCode: '01' },
+        { coYear: '2027-2028', yearMonth: '07' },
+        { canUpdate: true },
+      ),
+    ).resolves.toMatchObject({
+      coYear: '202707',
+      existed: true,
+      message: 'Year Is Already Exist...Now ReOpen Sofware...',
+    });
   });
   it('applies A/B book effects only to the edited company and preserves unrelated reset flags', async () => {
     await db.$executeRawUnsafe(

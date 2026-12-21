@@ -91,6 +91,9 @@ export default function PurchaseReportPage() {
       document.getElementById(fieldId('city'))?.focus();
       return;
     }
+    // U157: Enter on a blank Gr Code opens the group help (GR_CODE = '' is not found, RP_ALL.cs:9188-9210); the box
+    // keeps the focus while the help is up (LookupPicker `required`).
+    if (target.id === fieldId('group') && !filters.grCode.trim()) return;
     if (target.id === fieldId('item-type')) {
       panelRef.current?.querySelector<HTMLButtonElement>('[data-panel="purc"] button')?.focus();
       return;
@@ -112,6 +115,7 @@ export default function PurchaseReportPage() {
           value={filters[spec.key]}
           placeholder="F1"
           resolveTypedCode
+          required={spec.id === 'group'}
           advanceOnPick={false}
           openOnFocus={false}
           onChange={(v) => setFilters({ [spec.key]: v.toUpperCase() } as Partial<PurchaseFilters>)}
@@ -130,18 +134,20 @@ export default function PurchaseReportPage() {
   ): React.ReactNode => (
     <div className="field">
       <label htmlFor={fieldId(id)}>{label}</label>
-      <select
+      {/* U157: cboCity / cboArea are editable combos (DropDown, RP_ALL.cs:6998-7055): pick a value or type one. */}
+      <input
         id={fieldId(id)}
+        list={`${fieldId(id)}-options`}
         value={filters[key]}
-        onChange={(e) => setFilters({ [key]: e.target.value } as Partial<PurchaseFilters>)}
-      >
-        <option value=""></option>
+        onChange={(e) =>
+          setFilters({ [key]: e.target.value.toUpperCase() } as Partial<PurchaseFilters>)
+        }
+      />
+      <datalist id={`${fieldId(id)}-options`}>
         {values.map((v) => (
-          <option key={v} value={v}>
-            {v}
-          </option>
+          <option key={v} value={v} />
         ))}
-      </select>
+      </datalist>
     </div>
   );
 

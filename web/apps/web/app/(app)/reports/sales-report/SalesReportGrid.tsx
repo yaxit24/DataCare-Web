@@ -1,3 +1,4 @@
+import { labelRow } from '../../../../lib/rpAllLabel';
 import { formatCell, type SalesResult, type SalesRowLevel } from './types';
 
 /**
@@ -79,11 +80,14 @@ export function reportTable(report: SalesResult): {
   foot: string[][];
 } {
   const lines = buildLines(report);
-  const head = ['Band', ...report.columns.map((column) => column.caption)];
-  const body = lines.map((line) => [
-    line.label ?? line.level ?? '',
-    ...report.columns.map((column) => line.cells[column.key] ?? ''),
-  ]);
+  // U155: no Band column; a band's label prints in its first empty data cell (rpAllLabel.ts).
+  const head = report.columns.map((column) => column.caption);
+  const body = lines.map((line) =>
+    labelRow(
+      line.label,
+      report.columns.map((column) => line.cells[column.key] ?? ''),
+    ),
+  );
   const foot = report.grandTotal
     ? [
         [
@@ -94,7 +98,7 @@ export function reportTable(report: SalesResult): {
         ],
       ]
     : [];
-  return { head, body, foot };
+  return { head, body, foot: foot.map(([caption, ...values]) => labelRow(caption, values)) };
 }
 
 /** Print: a preview window with the whole report as one table (the desktop opens the Crystal preview). */
@@ -151,7 +155,6 @@ export function SalesReportGrid({
       <table className="grid rp-grid">
         <thead>
           <tr>
-            <th>Band</th>
             {report.columns.map((column) => (
               <th key={column.key}>{column.caption}</th>
             ))}
@@ -166,6 +169,7 @@ export function SalesReportGrid({
               <tr
                 key={`${line.kind}-${index}`}
                 className={`rp-line rp-${line.kind}`}
+                data-band={line.label ?? line.level ?? ''}
                 tabIndex={zoomKey ? 0 : undefined}
                 title={zoomKey ? 'Double-click or press Enter to open the voucher' : undefined}
                 onDoubleClick={() => zoomKey && onZoom(zoomKey)}
@@ -176,9 +180,11 @@ export function SalesReportGrid({
                   }
                 }}
               >
-                <td>{line.label ?? line.level ?? ''}</td>
-                {report.columns.map((column) => (
-                  <td key={column.key}>{line.cells[column.key] ?? ''}</td>
+                {labelRow(
+                  line.label,
+                  report.columns.map((column) => line.cells[column.key] ?? ''),
+                ).map((value, cell) => (
+                  <td key={report.columns[cell]!.key}>{value}</td>
                 ))}
                 {report.bills && (
                   <td>
@@ -196,7 +202,7 @@ export function SalesReportGrid({
         {foot.length > 0 && (
           <tfoot>
             {foot.map((values, index) => (
-              <tr key={index} className="totals">
+              <tr key={index} className="totals" data-band={report.grandTotalCaption ?? 'Total'}>
                 {values.map((value, cell) => (
                   <td key={cell}>{value}</td>
                 ))}

@@ -7,7 +7,7 @@ import type { OrderFilterKey, OrderQueryShape } from './orderLayouts.js';
  *
  * Every fragment is a constant chosen by the query SHAPE (from the mode table, never from the request);
  * request values are bound as `$n`. The desktop builds Crystal formulas by concatenating control text
- * (RP_ALL.cs:8380-8403, :12608-12631) — that weakness is not ported.
+ * (RP_ALL.cs:8380-8403) — that weakness is not ported.
  *
  * Each shape reproduces the record set of its template's TableLinks (extraction_output/rpt_xml/*.xml):
  *   header   OrdAdvRpt       SL_ORD_DATA → AC_MAST, BOOK_DATA
@@ -16,9 +16,6 @@ import type { OrderFilterKey, OrderQueryShape } from './orderLayouts.js';
  *   adjust   OrdAdvAdj       SL_ORD_DATA ⟕ SL_ORD_ADJ ON CO_CODE, ORD_NO, ORD_LC, ORD_YRCD, ORD_DBCD
  *   withBill OrdAdjBillWise  SL_ORD_DATA ⟕ SL_ORD_ADJ ON CO_CODE, ORD_NO, ORD_YRCD, ORD_DBCD (no ORD_LC)
  *                            ⟕ SL_DATA ON the adjustment's own 5 keys ⟕ AC_MAST ON SL_DATA.AC_CODE
- *   billWise BillWiseOrderAdjust
- *                            SL_DATA ⋈ SL_ORD_ADJ (Equal join) ON the 5 voucher keys,
- *                            ⟕ AC_MAST ON SL_ORD_ADJ.ORD_AC_CODE, ⟕ BOOK_DATA ON SL_DATA
  * An SL_ORD_ADJ row's own keys are the voucher that wrote it (the order for its `+` advance row, the sale
  * bill for a `-` adjustment, Ac_Tax.cs:71-73) and ORD_* point at the order — so an order reaches its
  * adjustments through ORD_*, never through the adjustment's own keys.
@@ -125,10 +122,6 @@ const adjustByOrderNoLcJoin = `LEFT JOIN "SL_ORD_ADJ" a ON a."CO_CODE" = d."CO_C
 // OrdAdjBillWise.xml TableLink: SL_ORD_ADJ (5 own keys) → SL_DATA (5 keys).
 const billOfAdjustmentJoin = `LEFT JOIN "SL_DATA" s ON s."CO_CODE" = a."CO_CODE" AND s."LC_CODE" = a."LC_CODE"
        AND s."CO_YEAR" = a."CO_YEAR" AND s."CO_BOOK" = a."CO_BOOK" AND s."VCH_NO" = a."VCH_NO"`;
-// BillWiseOrderAdjust.xml TableLink JoinType="Equal": SL_DATA (5 keys) → SL_ORD_ADJ (5 own keys).
-const adjustOfBillJoin = `JOIN "SL_ORD_ADJ" a ON a."CO_CODE" = d."CO_CODE" AND a."LC_CODE" = d."LC_CODE"
-       AND a."CO_YEAR" = d."CO_YEAR" AND a."CO_BOOK" = d."CO_BOOK" AND a."VCH_NO" = d."VCH_NO"`;
-
 const select = (columns: readonly [string, string][]) =>
   columns.map(([alias, expr]) => `${expr} AS "${alias}"`).join(',\n       ');
 
@@ -145,69 +138,38 @@ export function buildOrderQuery(input: OrderQueryArgs): SqlQuery {
 
   const columns: [string, string][] = [];
   const joins: string[] = [];
-  let from: string;
-  let orderBy: string;
-  /** Alias of the AC_MAST row the template's {AC_MAST.AC_CITY}/{AC_MAST.AC_AREA} filters read. */
-  let party: string;
-
-  if (shape.kind === 'billWise') {
-    // Bill Wise Adjust: SL_DATA is the base table (RP_ALL.cs:12608 {{CurFormula = "{SL_DATA.CO_CODE} = '"}}).
-    from = '"SL_DATA" d';
+  const from = '"SL_ORD_DATA" d';
+  columns.push(...ORDER_HEADER);
+  joins.push(bookJoin);
+  let orderBy = ORDER_KEY_SORT;
+  if (shape.kind === 'withBill') {
+    // OrdAdjBillWise links AC_MAST to the BILL's party, not the order's.
     columns.push(
-      ['coCode', 'd."CO_CODE"'],
-      ['lcCode', 'd."LC_CODE"'],
-      ['coYear', 'd."CO_YEAR"'],
-      ['coBook', 'd."CO_BOOK"'],
-      ['vchNo', 'd."VCH_NO"'],
-      ['vchDate', DATE('d."VCH_DATE"')],
-      ['billAcCode', 'd."AC_CODE"'],
-      ['billAcName', 'd."AC_NAME"'],
-      ['billTotAmt', NUM('d."TOT_AMT"')],
-      ['billAdvAmt', NUM('d."ADV_AMT"')],
-      ['bookName', 'bk."BOOK_NAME"'],
       ...ADJUSTMENT_COLUMNS,
-      ['orderPartyName', 'ac."AC_NAME"'],
+      ['billTotAmt', NUM('s."TOT_AMT"')],
+      ['billAcCode', 's."AC_CODE"'],
+      ['billPartyName', 'ac."AC_NAME"'],
     );
     joins.push(
-      adjustOfBillJoin,
-      bookJoin,
-      masterJoin('ac', 'a."CO_CODE"', 'a."ORD_AC_CODE"', 'a."LC_CODE"'),
+      adjustByOrderNoLcJoin,
+      billOfAdjustmentJoin,
+      masterJoin('ac', 's."CO_CODE"', 's."AC_CODE"', 's."LC_CODE"'),
     );
-    party = 'ac';
-    orderBy = `${ORDER_KEY_SORT}, a."SR_NO"`;
+    orderBy += ', a."CO_YEAR", a."VCH_DATE", a."CO_BOOK", a."VCH_NO", a."SR_NO"';
   } else {
-    from = '"SL_ORD_DATA" d';
-    columns.push(...ORDER_HEADER);
-    joins.push(bookJoin);
-    orderBy = ORDER_KEY_SORT;
-    if (shape.kind === 'withBill') {
-      // OrdAdjBillWise links AC_MAST to the BILL's party, not the order's.
-      columns.push(
-        ...ADJUSTMENT_COLUMNS,
-        ['billTotAmt', NUM('s."TOT_AMT"')],
-        ['billAcCode', 's."AC_CODE"'],
-        ['billPartyName', 'ac."AC_NAME"'],
-      );
-      joins.push(
-        adjustByOrderNoLcJoin,
-        billOfAdjustmentJoin,
-        masterJoin('ac', 's."CO_CODE"', 's."AC_CODE"', 's."LC_CODE"'),
-      );
+    joins.push(masterJoin('ac', 'd."CO_CODE"', 'd."AC_CODE"', 'd."LC_CODE"'));
+    if (shape.kind === 'lines') {
+      columns.push(...LINE_COLUMNS);
+      joins.push(lineJoin);
+      orderBy += ', l."SR_NO"';
+    } else if (shape.kind === 'adjust') {
+      columns.push(...ADJUSTMENT_COLUMNS);
+      joins.push(adjustByOrderJoin);
       orderBy += ', a."CO_YEAR", a."VCH_DATE", a."CO_BOOK", a."VCH_NO", a."SR_NO"';
-    } else {
-      joins.push(masterJoin('ac', 'd."CO_CODE"', 'd."AC_CODE"', 'd."LC_CODE"'));
-      if (shape.kind === 'lines') {
-        columns.push(...LINE_COLUMNS);
-        joins.push(lineJoin);
-        orderBy += ', l."SR_NO"';
-      } else if (shape.kind === 'adjust') {
-        columns.push(...ADJUSTMENT_COLUMNS);
-        joins.push(adjustByOrderJoin);
-        orderBy += ', a."CO_YEAR", a."VCH_DATE", a."CO_BOOK", a."VCH_NO", a."SR_NO"';
-      }
     }
-    party = 'ac';
   }
+  /** Alias of the AC_MAST row the template's {AC_MAST.AC_CITY}/{AC_MAST.AC_AREA} filters read. */
+  const party = 'ac';
 
   const where: string[] = [
     `d."CO_CODE" = ${p(scope.coCode)}`,
@@ -215,8 +177,7 @@ export function buildOrderQuery(input: OrderQueryArgs): SqlQuery {
     `d."VCH_DATE"::date <= ${p(filters.toDate, '::date')}`,
   ];
   // Every handler appends its location/book/party/name clause on its base table when the box is not empty
-  // (RP_ALL.cs:8383 {{CurFormula = CurFormula + " And {SL_ORD_DATA.LC_CODE} = '" + tLcCode.Text + "'";}},
-  //  RP_ALL.cs:12611 {{CurFormula = CurFormula + " And {SL_DATA.LC_CODE} = '" + tLcCode.Text + "'";}}).
+  // (RP_ALL.cs:8383 {{CurFormula = CurFormula + " And {SL_ORD_DATA.LC_CODE} = '" + tLcCode.Text + "'";}}).
   if (applied.has('lcCode') && filters.lcCode !== null && filters.lcCode !== undefined)
     where.push(`d."LC_CODE" = ${p(filters.lcCode)}`);
   if (has('coBook')) where.push(`d."CO_BOOK" = ${p(filters.coBook)}`);
@@ -228,7 +189,7 @@ export function buildOrderQuery(input: OrderQueryArgs): SqlQuery {
   // (RP_ALL.cs:10940 {{AND {SL_ORD_DETL.DESIGN_ISU} = 'N' }}).
   if (shape.kind === 'lines' && shape.designPending) where.push(`l."DESIGN_ISU" = 'N'`);
   // {BOOK_DATA.DATA_TYPE} of the base table's book (RP_ALL.cs:8405 btnOrdRpt, :8471, :8537, :9763, :10965,
-  // :11875, :12633 btnbillwiseordadj), from the server session's type (B10).
+  // :11875), from the server session's type (B10).
   const dataType = bookTypePredicate(scope.dataType, 'd');
   if (dataType) where.push(dataType);
 

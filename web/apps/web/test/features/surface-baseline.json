@@ -36,6 +36,11 @@
       "key": "/txn/tag-print | no-feedback | submit-empty-form | Save | ",
       "mode": "probe",
       "source": "unified/src/csharp/DataCareNext/UT_TAG_PRINT.cs:5073-5078 \u2014 BtnSave_Click returns at once when Hm Id Update is not ticked, so Save on the untouched form shows nothing and makes no request; the web does the same (U232)"
+    },
+    {
+      "key": "/masters/year-create | empty-form-accepted | submit-empty-form | Create Year | ",
+      "mode": "probe",
+      "source": "NextDm MS_YEAR.cs:993-1055, :899-915, :1140-1397 \u2014 BtnCancel_Click puts the current financial year in the form and DISPLAY_DATA loads its stored dates, so the untouched form is that year; BtnSave_Click has no blank-field refusal and rewrites the existing year, answering \"Year Is Already Exist...Now ReOpen Sofware...\" (:1394); the web does the same (U160) and refuses a truly blank code (stricter). Owner approved 21 Dec."
     }
   ]
 }

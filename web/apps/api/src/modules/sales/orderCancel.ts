@@ -34,9 +34,13 @@ import {
 import { assertNotCompanyTypeB, loadSaveGuardFactsTx } from '../shared/saveGuards.js';
 import {
   markOrderTagsTx,
+  orderTagHelpTx,
+  orderTagsOfGridTx,
   reservedOrderTagsTx,
   savedOrderCancelTagsTx,
   writeOrderCancelTagsTx,
+  type OrderTagHelpRow,
+  type OrderTagKey,
   type OrderTagRow,
 } from './orderCancelTags.js';
 
@@ -89,6 +93,11 @@ export interface OrderCancelRow {
 export interface OrderCancelInput {
   scope: VoucherScope;
   rows: OrderCancelRow[];
+  /**
+   * G123: the tag grid as the operator left it (Ctrl+D removes a row, the TagNo help adds one; TR_SL_ORD_ADJ.cs:1838-2015).
+   * Absent, the grid is the tags the picked orders hold (:2598-2631).
+   */
+  tags?: OrderTagKey[];
   vchDate?: Date | string;
   empCode?: string;
   mainUser?: string;
@@ -229,6 +238,15 @@ export async function listPendingOrdersWithTags(
       out.push({ ...order, tags: await reservedOrderTagsTx(tx, complete, [order]) });
     return out;
   });
+}
+
+/** G123: the TagNo cell's help (TR_SL_ORD_ADJ.cs:1955), the location's tags still held by an order line. */
+export async function listOrderTagHelp(
+  prisma: any,
+  scope: VoucherScope,
+): Promise<OrderTagHelpRow[]> {
+  const complete = completeFinanceScope(scope);
+  return withTxBudget(prisma, complete.tenantId, 'read', (tx: any) => orderTagHelpTx(tx, complete));
 }
 
 /**
@@ -637,6 +655,17 @@ async function writeOrderCancelTx(
       const id = `${o.ordYear}|${o.ordBook}|${o.ordNo}`;
       return seen.has(id) ? false : (seen.add(id), true);
     });
+  // G123: the rows of the tag grid the screen sends, each read again from its order line; save writes only those.
+  let tags: OrderTagRow[];
+  if (input.tags) {
+    const grid = await orderTagsOfGridTx(tx, scope, input.tags);
+    if ('duplicate' in grid) throw new OrderCancelValidationError('Duplicate Tag No');
+    if ('missing' in grid)
+      throw new OrderCancelValidationError(
+        `tag ${grid.missing.tagNo || '(blank)'} of order ${grid.missing.ordNo} is no longer held by its order`,
+      );
+    tags = grid.rows;
+  } else tags = await reservedOrderTagsTx(tx, scope, orders);
   await writeOrderCancelTagsTx(
     tx,
     {
@@ -649,7 +678,7 @@ async function writeOrderCancelTx(
       mainUser: identity.mainUser,
       empCode,
     },
-    await reservedOrderTagsTx(tx, scope, orders),
+    tags,
   );
   return { vchNo: identity.vchNo };
 }

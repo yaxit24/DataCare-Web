@@ -902,7 +902,12 @@ export const approvalIssue = {
         const { page } = created;
         await page.getByRole('dialog', { name: 'Print Menu' }).waitFor();
         const box = label(page, 'Vch No');
-        assert.equal(await box.inputValue(), '', 'a new voucher number');
+        // CLEAR_DATA writes the book's next number into Vch No (TR_APR_ISU.cs:5697-5786, B244), at once, not later.
+        assert.equal(
+          await box.inputValue(),
+          String(Number(created.result.vchNo) + 1).padStart(5, '0'),
+          'a new voucher number',
+        );
         assert.equal(await box.isEditable(), true);
         assert.equal(await label(page, 'ItCode line 1').inputValue(), '', 'empty lines');
         assert.equal(await page.getByTestId('approval-issue-save').textContent(), 'Save');
