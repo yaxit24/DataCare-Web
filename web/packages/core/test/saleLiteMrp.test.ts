@@ -79,5 +79,7 @@ describe('saleLiteWalkedBlanks (issue #480 D2)', () => {
       blanks: { style: '' },
       fineAgain: false,
     });
+    // Touch hidden, Fine shown: a sent Fine is typed after the walk and stays.
+    expect(saleLiteWalkedBlanks(hiddenColumnSet(['Touch']), 'L').fineAgain).toBe(false);
   });
 });

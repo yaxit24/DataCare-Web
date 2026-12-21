@@ -81,7 +81,7 @@ describe('walkLiteHiddenLine', () => {
     rate: 6000,
     rateWith: 'F',
   };
-  it('blanks Style, Bag, Ght%, GhtWt, Touch, West%; keeps Counter and RtWith; Fine and ItAmt worked out again', () => {
+  it('blanks Style, Bag, Ght%, GhtWt, Touch, West%; keeps Counter, RtWith and a sent ItAmt; Fine worked out again', () => {
     expect(walkLiteHiddenLine(d2, D2_HIDDEN)).toEqual({
       ...d2,
       style: '',
@@ -91,17 +91,11 @@ describe('walkLiteHiddenLine', () => {
       touch: 0,
       westPct: 0,
       fineWt: undefined,
-      metalAmount: undefined,
+      // ItAmt (col 23) is after the walked cells: a sent (typed or reopened) one is the operator's and stays.
+      metalAmount: 28362,
     });
   });
-  it('a carried ItAmt stays when the walk does not change the fine; imports are not walked', () => {
-    const plain = { ...d2, ghtPct: 0, ghtWt: 0, touch: 0, westPct: 0, fineWt: undefined };
-    expect(walkLiteHiddenLine(plain, D2_HIDDEN).metalAmount).toBe(28362);
-    // Touch 100 and no ghat: (5 + 0) x 100% = 5 = NetWt, the fine the walk leaves, so ItAmt stays.
-    const full = { ...plain, touch: 100, fineWt: undefined };
-    expect(walkLiteHiddenLine(full, D2_HIDDEN)).toMatchObject({ touch: 0, metalAmount: 28362 });
-    // No rate to price from: the carried ItAmt stays.
-    expect(walkLiteHiddenLine({ ...d2, rate: 0 }, D2_HIDDEN).metalAmount).toBe(28362);
+  it('imports are not walked', () => {
     expect(walkLiteHiddenLine({ ...d2, isuNo: '00004' }, D2_HIDDEN)).toEqual({
       ...d2,
       isuNo: '00004',

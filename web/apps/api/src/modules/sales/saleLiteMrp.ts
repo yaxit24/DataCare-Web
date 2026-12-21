@@ -1,5 +1,4 @@
 import { hiddenColumnSet, saleLiteMrpRow, saleLiteWalkedBlanks } from '@datacare/core';
-import { fineWt } from '../shared/fine.js';
 import type { SaleLineInput } from './sales.js';
 
 /**
@@ -66,8 +65,7 @@ export function walkLiteMrpLine(line: SaleLineInput, hidden: ReadonlySet<string>
  * B157 (issue #480 D2): a Sales grid line as the Lite Enter walk leaves the hidden cells it crosses (core
  * `saleLiteWalkedBlanks`: on the installer setup Style '', BagWt / Ght% / GhtWt / Touch / West% 0; Counter (TBL_CODE)
  * and the shown RtWith kept). Fine is worked out again (`lineFine`: Touch + West% 0 gives NetWt + GhtWt,
- * TR_SALE.cs:10753-10760), and when that changed the fine a carried item amount is priced again from the rate (the ItAmt
- * tracker reset, :10727-10734). The web SL_DETL has no FIX_WEST_PRC column, so col 16 has nothing to blank.
+ * TR_SALE.cs:10753-10760), so an item amount the line does not send is priced from that fine. The web SL_DETL has no FIX_WEST_PRC column, so col 16 has nothing to blank.
  *
  * Lines filled in one go are not walked, as above: an approval import (Isu No) or an order-tag import (Ord No).
  */
@@ -79,14 +77,9 @@ export function walkLiteHiddenLine(
   if (line.isuNo || line.ordNo) return line;
   const { blanks, fineAgain } = saleLiteWalkedBlanks(hidden, edition);
   if (!Object.keys(blanks).length && !fineAgain) return line;
+  // A sent ItAmt stays: ItAmt (col 23) comes after the walked cells, so a typed or reopened one is the operator's, and
+  // the screen's own tag pick already drops the figure the blanked cells priced (walkSaleLiteHiddenCells).
   const walked: SaleLineInput = { ...line, ...blanks, ...(fineAgain ? { fineWt: undefined } : {}) };
-  // The fine as the row held it (a sent Fine, else (NetWt + GhtWt) x (Touch + West%), sales.ts lineFine) against the
-  // walked one (3 dp as the cell). Only a changed fine re-prices a carried ItAmt, and only from a rate.
-  const fineOf = (l: SaleLineInput) =>
-    l.fineWt != null ? num(l.fineWt) : fineWt(l.netWt, l.ghtWt, l.touch, l.westPct);
-  const changesFine = Math.abs(fineOf(line) - fineOf(walked)) > 0.0005;
-  if (changesFine && line.metalAmount != null && num(line.rate) !== 0)
-    walked.metalAmount = undefined;
   return walked;
 }
 

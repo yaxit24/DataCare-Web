@@ -311,9 +311,8 @@ const DAY = `${startYear}-06-15`;
       ghtWt: 0.05,
       touch: 91.6,
       westPct: 2,
-      // The page's own figures before the walk: (5 + 0.05) x 93.6% = 4.7268 g fine, x 6000.
+      // A Fine the line sends (as figured from the tag's touch): the walk blanks the hidden Fine and works it out again.
       fineWt: 4.727,
-      metalAmount: 28362,
       rate: 6000,
       rateWith: 'F',
       labourType: 'fixed',

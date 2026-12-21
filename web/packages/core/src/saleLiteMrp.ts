@@ -144,7 +144,7 @@ export function saleLiteWalksHiddenCells(edition?: string | null): boolean {
 
 /**
  * The cells the walk blanks on this company: each crossed cell it hides (Style always, outside A and E), and whether
- * Fine (col 20) is blanked and worked out again (hidden, or a touch, West% or ghat it depends on was blanked).
+ * Fine (col 20) is hidden, so blanked and worked out again.
  */
 export function saleLiteWalkedBlanks(
   hidden: ReadonlySet<string>,
@@ -154,11 +154,8 @@ export function saleLiteWalkedBlanks(
   const blanks: Record<string, '' | 0> = {};
   for (const [name, field, value] of WALKED_CELLS)
     if (name === 'STYLE' || hidden.has(name)) blanks[field] = value;
-  const fineAgain =
-    hidden.has('FINE') ||
-    'touch' in blanks ||
-    'westPct' in blanks ||
-    'ghtPct' in blanks ||
-    'ghtWt' in blanks;
+  // A shown Fine (col 20) comes after the walked cells, so a sent one is the operator's; a hidden one is blanked and
+  // worked out again from the walked row.
+  const fineAgain = hidden.has('FINE');
   return { blanks: blanks as SaleLiteHiddenCellsInput, fineAgain };
 }
