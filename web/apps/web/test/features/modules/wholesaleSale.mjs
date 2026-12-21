@@ -72,7 +72,10 @@ let seq = 0;
  * A live gold tag of the fixture item, as a tag opening leaves it: BAR_DETL plus a '+' MAIN_STOCK row. Gross equals
  * net (no stone), so the stored fine is round(net × touch / 100, 3). `lbrRate` gives the tag a net-wise labour rate.
  */
-async function seedTag(ctx, { net = 10, touch = 91.6, lbrRate = 0, stones = [] } = {}) {
+async function seedTag(
+  ctx,
+  { net = 10, touch = 91.6, lbrRate = 0, stones = [], mrp = 0, othAmt = 0 } = {},
+) {
   seq += 1;
   const tag = `WSE${String(seq).padStart(5, '0')}`;
   const srno = 900200000000 + seq;
@@ -80,9 +83,10 @@ async function seedTag(ctx, { net = 10, touch = 91.6, lbrRate = 0, stones = [] }
   await ctx.owner.$executeRawUnsafe(
     `INSERT INTO "BAR_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","OLD_SRNO","VCH_DATE",
        "BOOK_NAME","INOUT_TYPE","TAG_NO","VCH_SRNO","IT_CODE","ITM_PCS","ITM_GWT","ITM_NWT","ITM_TOUCH","ITM_FINE",
-       "TBL_CODE","IT_TYPE","EMP_ISU","LBR_TYPE","LBR_RATE")
+       "TBL_CODE","IT_TYPE","EMP_ISU","LBR_TYPE","LBR_RATE","ITM_MRP","OTH_AMT")
      VALUES ($1::text,'01','01',$2::text,'TOP','09201',$3::float8,$3::float8,$4::date,'TAG OPENING','I',$5::text,
-             $6::numeric,$7::text,1,$8::float8,$8::float8,$9::float8,$10::float8,'001','G','N',$11::text,$12::float8)`,
+             $6::numeric,$7::text,1,$8::float8,$8::float8,$9::float8,$10::float8,'001','G','N',$11::text,$12::float8,
+             $13::float8,$14::float8)`,
     ctx.tenantId,
     YEAR,
     seq,
@@ -95,6 +99,8 @@ async function seedTag(ctx, { net = 10, touch = 91.6, lbrRate = 0, stones = [] }
     fine,
     lbrRate ? 'N' : '',
     lbrRate,
+    mrp,
+    othAmt,
   );
   await ctx.owner.$executeRawUnsafe(
     `INSERT INTO "MAIN_STOCK"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","ISR_NO","VCH_DATE",
@@ -1612,6 +1618,147 @@ export const wholesaleSale = {
             expected: { labour: 0, net: 30360, os: 25360, line: { ltype: '', lrate: 0, lamt: 0 } },
             database: { head, line, ledger },
             downstream: { partyBalance: moved, tagBalance: await tagBalance(ctx, t.tag) },
+          };
+        } finally {
+          await ctx.owner.$executeRawUnsafe(
+            `DELETE FROM "COL_MAST" WHERE tenant_id=$1::text AND "CO_CODE"='01' AND "BOOK_NAME"='WH_ISU'`,
+            ctx.tenantId,
+          );
+        }
+      },
+    ),
+    C(
+      'b147.print-right-after-save',
+      'T03',
+      'mutation',
+      'B147: Save clears the form for the next voucher and then prints the saved one in the page, as TR_WH_SALE does (CLEAR_DATA then BtnPrint_Click on CurPrnVch, TR_WH_SALE.cs:13427, :13438-13439 of the NextDm build), the Purchase Return way (B122)',
+      async (ctx) => {
+        const t = await seedTag(ctx, { net: 5, touch: 92 });
+        const { page } = await open(ctx);
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const response = await sell(page, { tag: t.tag, cash: 1000 });
+        assert.equal(response.status(), 201, await response.text());
+        const vchNo = await voucherOf(response);
+        const frame = page.getByTestId('wholesale-sale-saved-print');
+        await frame.waitFor({ state: 'visible', timeout: 15000 });
+        const doc = String(await frame.getAttribute('srcdoc'));
+        assert.ok(
+          doc.includes(PARTIES.local.name),
+          `the saved voucher prints: ${doc.slice(0, 200)}`,
+        );
+        // CLEAR_DATA: the form is ready for the next voucher (B244): no tag on line 1, Save not Update.
+        assert.equal(await page.getByLabel('TagNo Issue line 1', { exact: true }).inputValue(), '');
+        assert.equal(await page.getByRole('button', { name: 'Update' }).count(), 0);
+        await ctx.shot(page, 'b147-print-after-save');
+        return {
+          observation: `voucher ${vchNo} saved; the form is clear and its print shows in the page (${doc.length} chars)`,
+          expected: { print: 'saved voucher', form: 'cleared' },
+          output: { printHtmlChars: doc.length, includesVoucher: doc.includes(vchNo) },
+          database: { head: await header(ctx, vchNo) },
+          downstream: { partyBalance: await partyBalance(ctx, PARTIES.local.code) },
+        };
+      },
+    ),
+    C(
+      'b148.lite-hidden-cells-mrp-tag',
+      'T03',
+      'mutation',
+      "B148: under the installer's COL_MAST 'WH_ISU' the walk blanks every hidden cell it passes (MSG_EnterCell, TR_WH_SALE.cs:8423-8449 of the NextDm build), not only labour: an MRP tag (Mrp 25,000, other 300, labour 100/g) is priced at its Mrp before the walk (:9823-9845: LbrAmt and OthAmt blank, ItAmt = NetAmt = Mrp) and the hidden Mrp cell is blanked after it, so the bill is 25,000 with ITM_MRP 0; no Ght%, GhtWt, ORate, OFine, Mrp cells",
+      async (ctx) => {
+        // The template's hidden WH_ISU cells (fixtures/desktop-template/COL_MAST.json, company 01).
+        const setup = [
+          'Ght%',
+          'GhtWt',
+          'LTouch',
+          'HmFine',
+          'SlvrFine',
+          'Lbr%',
+          'LType',
+          'LbrRate',
+          'LbrAmt',
+          'ORate',
+          'OFine',
+          'Mrp',
+        ];
+        for (const name of setup)
+          await ctx.owner.$executeRawUnsafe(
+            `INSERT INTO "COL_MAST"(tenant_id,"CO_CODE","BOOK_NAME","COL_NAME","COL_RPT","COL_NEW_NAME","YES_NO")
+             VALUES ($1::text,'01','WH_ISU',$2::text,'N',$2::text,'N')`,
+            ctx.tenantId,
+            name,
+          );
+        try {
+          const t = await seedTag(ctx, {
+            net: 5.5,
+            touch: 92,
+            lbrRate: 100,
+            mrp: 25000,
+            othAmt: 300,
+          });
+          const { page } = await open(ctx);
+          await page.setViewportSize({ width: 1366, height: 768 });
+          const issue = page.getByRole('table', { name: 'Issue lines' });
+          for (
+            let i = 0;
+            i < 50 && (await issue.getByRole('columnheader', { name: 'LbrAmt' }).count());
+            i++
+          )
+            await page.waitForTimeout(100);
+          const response = await sell(page, {
+            tag: t.tag,
+            cash: 5000,
+            before: async () => {
+              await page.getByLabel('Touch Issue line 1', { exact: true }).fill('92');
+              await page.getByLabel('ItRate Issue line 1', { exact: true }).fill('6000');
+              await value(page, 'ItAmt Issue line 1', '25000.00');
+              await value(page, 'NetAmt Issue line 1', '25000.00');
+              assert.equal(
+                await page.getByLabel('OthAmt Issue line 1', { exact: true }).inputValue(),
+                '',
+              );
+              await text(page, 'wholesale-sale-received-net', '25000.00');
+              await text(page, 'wholesale-sale-received-os', '20000.00');
+              // The full grid has no hidden cell either (width 0, TR_WH_SALE.cs:8237-8240).
+              const toggle = page.getByTestId('wholesale-sale-issue-grid-mode');
+              if (await toggle.count()) await toggle.first().click();
+              const headers = (await issue.getByRole('columnheader').allTextContents()).map((h) =>
+                h.trim(),
+              );
+              for (const hidden of [
+                'Ght%',
+                'GhtWt',
+                'ORate',
+                'OFine',
+                'Mrp',
+                'HmFine',
+                'SlvrFine',
+                'LbrAmt',
+              ])
+                assert(
+                  !headers.includes(hidden),
+                  `${hidden} is not in the issue grid: ${headers.join(' | ')}`,
+                );
+              await ctx.shot(page, 'b148-mrp-tag-hidden-cells');
+              if (await toggle.count()) await toggle.first().click();
+            },
+          });
+          assert.equal(response.status(), 201, await response.text());
+          const vchNo = await voucherOf(response);
+          const head = await header(ctx, vchNo);
+          assert.equal(head.net, 25000, 'SL_NET_AMT');
+          assert.equal(head.lbr, 0, 'SL_LBR_AMT');
+          const [line] = await ctx.rows(
+            `SELECT "ITM_AMT"::float8 AS amt,"ITM_MRP"::float8 AS mrp,"LBR_AMT"::float8 AS lamt,"OTH_AMT"::float8 AS oth,
+                    "NET_AMT"::float8 AS net
+               FROM "RATE_CUT_ISU" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+            vchNo,
+          );
+          assert.deepEqual(line, { amt: 25000, mrp: 0, lamt: 0, oth: 0, net: 25000 });
+          return {
+            observation: `voucher ${vchNo}: MRP tag billed ${head.net}, ITM_MRP ${line.mrp}, labour ${head.lbr}, other ${line.oth}`,
+            expected: { net: 25000, line: { amt: 25000, mrp: 0, lamt: 0, oth: 0, net: 25000 } },
+            database: { head, line, ledger: await legs(ctx, vchNo) },
+            downstream: { partyBalance: await partyBalance(ctx, PARTIES.local.code) },
           };
         } finally {
           await ctx.owner.$executeRawUnsafe(

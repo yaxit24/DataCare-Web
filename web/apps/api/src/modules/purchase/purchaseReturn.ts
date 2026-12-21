@@ -679,6 +679,8 @@ export async function writePurchaseReturnTx(
     IT_CODE: line.in.itCode,
     TAG_NO: line.in.tagNo || 'N',
     VCH_SRNO: issued.get(index)?.VCH_SRNO ?? 0,
+    // Purc_Rtn_Stk copies the line's MAIN_USER (Ac_Stock.cs:331 `A.VCH_TIME,A.MAIN_USER`), the PR_DETL value above.
+    MAIN_USER: ctx.mainUser,
     TR_TYPE: 'O',
     ITM_SIGN: '-',
     ITM_QTY: 1,
