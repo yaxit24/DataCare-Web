@@ -177,6 +177,11 @@ export default function CashBankReportPage() {
                 onPick={(row) =>
                   void cash.run({ bookCode: String(row.code), bookName: String(row.name) })
                 }
+                // U159: a Book picked from the help fills Book and its name and refills nothing (RP_CASH_BANK.cs:4708-4721);
+                // Enter on an exact code refills (:4723-4729): the picker looks the code up and calls onPick.
+                onHelpPick={(row) =>
+                  setFilters({ bookCode: String(row.code), bookName: String(row.name) })
+                }
               />
               <input
                 aria-label="Book Name"
