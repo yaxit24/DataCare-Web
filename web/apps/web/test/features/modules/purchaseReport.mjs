@@ -92,6 +92,20 @@ async function openReport(page) {
   );
   await link.click();
   await page.getByRole('heading', { name: 'Purchase Rpt', exact: true }).waitFor();
+  await loaded(page);
+}
+
+/**
+ * RP_ALL_Load fills From with the year's opening date before the operator can act (RP_ALL.cs:7199-7203). The web writes
+ * it when the options answer, so a date typed or a report run before then would race that late default (a typed From
+ * is replaced, a run takes today as From): wait for the form to stand where the desktop's opens.
+ */
+async function loaded(page) {
+  const opening = (await (await page.request.get(`/api${API}/options`)).json()).fromDate;
+  await page.waitForFunction(
+    (op) => document.querySelector('#purchase-report-from')?.value === op,
+    shown(opening),
+  );
 }
 
 /** U106: each PanelPurc button runs its own report on click (RP_ALL.cs:5021-5130), as on the desktop. */
@@ -876,6 +890,7 @@ export const purchaseReport = {
         };
         await page.reload();
         await page.getByRole('heading', { name: 'Purchase Rpt', exact: true }).waitFor();
+        await loaded(page);
         const all = await totalOf(null);
         const surat = await totalOf(['city', 'SURAT']);
         const mumbai = await totalOf(['city', 'MUMBAI']);
@@ -901,6 +916,7 @@ export const purchaseReport = {
         await page.setViewportSize({ width: 1366, height: 768 });
         await page.reload();
         await page.getByRole('heading', { name: 'Purchase Rpt', exact: true }).waitFor();
+        await loaded(page);
         await field(page, 'party').fill(PARTIES.local.code);
         await field(page, 'city').fill('SURAT');
         await runMode(page, 'register');
