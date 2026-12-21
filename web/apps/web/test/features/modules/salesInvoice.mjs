@@ -2032,6 +2032,36 @@ export const salesInvoice = {
       },
     ),
 
+    C(
+      'create.karigar-net-weight-gross-less-stones',
+      'T01',
+      'mutation',
+      'B253: a line saved without its own KrNwt stores SL_DETL.KR_NET_WT = Gr Wt - KrOthWt (TR_SALE.cs:10444, saved :15440); KrOthWt is the stone grid total, 0 here',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const vchNo = await createOneLine(ctx, page);
+        await ctx.shot(page, 'karigar-net');
+        const [d] = await ctx.rows(
+          `SELECT "ITM_GWT"::float gross,"ITM_NWT"::float net,"KR_NET_WT"::float kr FROM "SL_DETL"
+            WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        // LINE_A: gross 10.25, net 10, no stones -> KrNwt 10.25 (the line's net 10 was the web's old default).
+        assert.deepEqual(d, { gross: 10.25, net: 10, kr: 10.25 });
+        const [stk] = await ctx.rows(
+          `SELECT "KR_NWT"::float kr FROM "MAIN_STOCK" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        return {
+          observation: `voucher ${vchNo}: gross ${d.gross}, net ${d.net}, KR_NET_WT ${d.kr}, stock KR_NWT ${stk?.kr}`,
+          expected: { karigarNetWt: 10.25 },
+          database: { detail: d },
+          downstream: { stockKrNwt: stk?.kr ?? null },
+        };
+      },
+    ),
+
     // WP-26 (N243, G255): residual cases, including the two formerly blocked ones (decisions D3, D4).
     ...salesInvoiceResidualCases({
       C,

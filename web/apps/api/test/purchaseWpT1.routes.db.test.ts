@@ -591,7 +591,22 @@ const LINE = { itCode: 'GT1', pcs: 1, grossWt: 10, netWt: 10, touch: 75, rate: 6
     const vchNo = await create('/purchases', purchase('PR', [LINE], { billNo: 'X1' }));
     const ledger = await rows('AC_DATA', 'PR', vchNo, '"LEDR_KEY"');
     expect(ledger.length).toBeGreaterThan(0);
-    expect(ledger.map((r) => String(r.BILL_NO ?? '').trim())).toEqual(ledger.map(() => 'X1'));
+    // The voucher-level legs (01 party, 12 tax) carry A.BILL_NO; the per-line purchase leg STR(SR_NO)+'08' carries ''
+    // (Ac_Ledr.cs:410, B255: the line path keys every line).
+    expect(
+      ledger.map((r) => [
+        String(r.LEDR_KEY).trimEnd().slice(-12).trim(),
+        String(r.BILL_NO ?? '').trim(),
+      ]),
+    ).toEqual([
+      ['108', ''],
+      [String(ledger[1]!.LEDR_KEY).trimEnd().slice(-12).trim(), 'X1'],
+      [String(ledger[2]!.LEDR_KEY).trimEnd().slice(-12).trim(), 'X1'],
+    ]);
+    expect(ledger.slice(1).map((r) => String(r.LEDR_KEY).trimEnd().slice(-2))).toEqual([
+      '01',
+      '12',
+    ]);
   });
 
   it('B207: with a bill discount the party is credited TOT + DISC, Purchase debited NET_AMT, and the discount pair posts (Ac_Ledr.cs:377, :414, :462-464)', async () => {

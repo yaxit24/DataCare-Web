@@ -13,7 +13,7 @@ import { billTotals, resolveRoundingPolicy } from '@datacare/core';
 const key = { CO_CODE: '01', LC_CODE: '01', CO_YEAR: '2024', CO_BOOK: 'PUR', VCH_NO: '1' };
 
 describe('purchase builders', () => {
-  it('posts TCS debit leg 07 against the supplier (Ac_Ledr.cs:434)', () => {
+  it('posts TCS debit leg 13 against the supplier (Ac_Ledr.cs:434, B255 source numbering)', () => {
     const lines = buildPurchaseLedger({
       key,
       acCode: 'SUPP',
@@ -24,7 +24,7 @@ describe('purchase builders', () => {
       tcs: 200,
       tcsAc: 'TCSAC',
     });
-    expect(lines.find((l) => l.legType === 7)).toMatchObject({
+    expect(lines.find((l) => l.legType === 13)).toMatchObject({
       AC_CODE: 'TCSAC',
       LD_CODE: 'SUPP',
       DR_AMT: 200,
@@ -127,13 +127,20 @@ describe('desktop purchase fine sub-ledger policy', () => {
         { itCode: 'PAID', metal: 'G', fine: 99, metalAmount: 100 },
       ],
     });
-    expect(lines).toHaveLength(2);
-    expect(lines).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ IT_TYPE: 'G', LD_CODE: 'GOLD_PURC', FINE_WT: 10.333 }),
-        expect.objectContaining({ IT_TYPE: 'S', LD_CODE: '00009', FINE_WT: 5.555 }),
+    // B255: leg 29 per line with ITM_FINE <> 0 (party / D.PURC_AC, A.IT_TYPE, ITM_FINE + ITM_OTH_FINE, Ac_Ledr.cs:466)
+    // and leg 30 per line with SILVER_FINE <> 0 (party / '00009', 'S', SILVER_FINE, :468).
+    expect(
+      lines.map((l) => [
+        (l as never as { legKeySuffix: string }).legKeySuffix,
+        l.IT_TYPE,
+        l.LD_CODE,
+        l.FINE_WT,
       ]),
-    );
+    ).toEqual([
+      ['129'.padStart(12), 'G', 'GOLD_PURC', 10.333],
+      ['229'.padStart(12), 'S', 'PURCHASE', 20],
+      ['230'.padStart(12), 'S', '00009', 5.555],
+    ]);
     expect(lines.every((line) => line.SIGN === '+' && line.DR_AMT === 0 && line.CR_AMT === 0)).toBe(
       true,
     );
@@ -280,11 +287,12 @@ describe('purchase fine legs are per LINE, not per metal/account', () => {
     expect(legs.map((l) => Number((l as never as { FINE_WT: number }).FINE_WT))).toEqual([
       12.712, 11.95, 3.95,
     ]);
-    // Each carries its line in the key tail, leg type 21.
+    // Each carries its line in the key tail, leg type 29 (Ac_Ledr.cs:466; the older build that wrote the 2024-25
+    // data numbered it 21, B255).
     expect(legs.map((l) => (l as never as { legKeySuffix: string }).legKeySuffix.trim())).toEqual([
-      '121',
-      '221',
-      '321',
+      '129',
+      '229',
+      '329',
     ]);
   });
 
@@ -315,7 +323,9 @@ describe('purchase money leg codes are measured, and differ from the sale family
   // NOTE THE TAX CODE, measured separately: purchase uses 06 where the SALE family uses 04 for the same role.
   // The codes are per BOOK, not a universal role map - the third independent confirmation of that, after the
   // cash/bank split and the receipt/payment split.
-  it('types the bill pair 01/03 and the settlement pair 16/17', () => {
+  // B255: the web now keys Purc_Ledr's source codes (01 party :377, 09 header-path purchase :414), not the older
+  // build's 01/03 above.
+  it('types the bill pair 01/09', () => {
     const legs = buildPurchaseLedger({
       key: {
         CO_CODE: '01',
@@ -331,9 +341,9 @@ describe('purchase money leg codes are measured, and differ from the sale family
       totals: { total: 6780, taxable: 6780, tax: 0, roundOff: 0, discount: 0 },
     } as never);
     const types = legs.map((l) => (l as never as { legType?: number }).legType);
-    // The party leg is 01 and the purchase leg 03 — NOT a 1..n sequence, and not the sale's 04 for tax.
+    // The party leg is 01 and the purchase leg 09 (PURC_WITH_LBR 'Y', the default) - NOT a 1..n sequence.
     expect(types[0]).toBe(1);
-    expect(types).toContain(3);
+    expect(types).toContain(9);
     // Every money leg carries a code; none falls through to the reserved band.
     expect(types.every((t) => typeof t === 'number')).toBe(true);
   });

@@ -161,7 +161,7 @@ describe('buildPurchaseLedger with a two-group bill (G176)', () => {
   const shape = (ledger: ReturnType<typeof buildPurchaseLedger>) =>
     ledger.map((line) => [line.AC_CODE, line.DR_AMT, line.CR_AMT, line.legType, line.legKeySuffix]);
 
-  it('posts one expense leg per line, keyed STR(SR_NO)+03, and balances', () => {
+  it('posts one expense leg per line, keyed STR(SR_NO)+08 (Ac_Ledr.cs:410, B255), and balances', () => {
     const legs = buildLineLegs(
       [
         { net: 113836, ac: 'PURCHASE' },
@@ -181,15 +181,16 @@ describe('buildPurchaseLedger with a two-group bill (G176)', () => {
     });
     expect(shape(ledger)).toEqual([
       ['SUPL', 0, 124873.08, 1, undefined],
-      ['PURCHASE', 113836, 0, undefined, '         103'],
-      ['SLVPURC', 7400, 0, undefined, '         203'],
-      ['GSTINPUT', 3637.08, 0, 6, undefined],
+      ['PURCHASE', 113836, 0, undefined, '         108'],
+      ['SLVPURC', 7400, 0, undefined, '         208'],
+      ['GSTINPUT', 3637.08, 0, 12, undefined], // :431
     ]);
     expect(ledgerBalance(ledger).balanced).toBe(true);
   });
 
   it('PURC_WITH_LBR = N: the labour leg to slot 4 no longer shares the purchase code with the item leg', () => {
-    // Gold primary = 113,836 − 3,000 labour = 110,836; one item account, so its leg keeps the measured code 03.
+    // Gold primary = 113,836 − 3,000 labour = 110,836 on the header path: slot 1 leg 10 NET - (LBR + OTH) and slot 4
+    // leg 11 LBR + OTH (Ac_Ledr.cs:419, :421; B255).
     const legs = buildLineLegs([{ net: 110836, ac: 'PURCHASE' }], 110836, 110836);
     const ledger = buildPurchaseLedger({
       key,
@@ -200,13 +201,33 @@ describe('buildPurchaseLedger with a two-group bill (G176)', () => {
       totals: { total: 117251.08, taxable: 113836, tax: 3415.08, roundOff: 0 },
       expenseLegs: legs,
       labourLeg: { ac: 'LBREXP', amount: 3000 },
+      expenseCode: 10,
     });
     expect(shape(ledger)).toEqual([
       ['SUPL', 0, 117251.08, 1, undefined],
-      ['PURCHASE', 110836, 0, 3, undefined],
-      ['LBREXP', 3000, 0, undefined, undefined],
-      ['GSTINPUT', 3415.08, 0, 6, undefined],
+      ['PURCHASE', 110836, 0, 10, undefined],
+      ['LBREXP', 3000, 0, 11, undefined],
+      ['GSTINPUT', 3415.08, 0, 12, undefined],
     ]);
     expect(ledgerBalance(ledger).balanced).toBe(true);
+  });
+});
+
+describe('buildLineLegs perLine (purchase line path, B255)', () => {
+  it('keys every line even when one account takes them all (Ac_Ledr.cs:410)', () => {
+    expect(
+      buildLineLegs(
+        [
+          { net: 700, ac: 'PURCHASE' },
+          { net: 300, ac: 'PURCHASE' },
+        ],
+        1000,
+        1000,
+        { perLine: true },
+      ),
+    ).toEqual([
+      { ac: 'PURCHASE', amount: 700, srNo: 1 },
+      { ac: 'PURCHASE', amount: 300, srNo: 2 },
+    ]);
   });
 });

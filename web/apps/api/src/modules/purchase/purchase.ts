@@ -1165,10 +1165,8 @@ async function writePurchaseTx(
           cashAc,
           bankAc: input.bankAc,
           kasarAc,
-          // Measured on books 035/036: the settlement pair is 16 party Dr / 17 cash Cr on 5 real vouchers. The
-          // bank and kasar pairs are NOT passed - book 036's kasar pair is 18/19, but no bank settlement appears
-          // in this dataset, so those stay on the reserved-band fallback until measured.
-          legs: { cashParty: 16, cash: 17 },
+          // Amounts only: the posted settlement legs are purchasePosting.ts purchaseSettlementLegs (B252,
+          // Ac_Ledr.cs:444-458).
         },
       );
   Object.assign(header, {
