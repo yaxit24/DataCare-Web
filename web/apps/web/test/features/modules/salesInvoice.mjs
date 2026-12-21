@@ -1811,8 +1811,15 @@ export const salesInvoice = {
         const { page } = await ctx.session();
         const first = await createOneLine(ctx, page);
         const second = await createOneLine(ctx, page);
-        await page.getByRole('button', { name: 'Cancel', exact: true }).click();
         const box = page.getByLabel('Voucher No', { exact: true });
+        // B38 / B122: the save's CLEAR_DATA writes the next number with the clear (TR_SALE.cs:14197-14208,
+        // :16263-16264), read as soon as the saved banner shows: never a blank box while the book is read again.
+        assert.equal(
+          await box.inputValue(),
+          String(Number(second) + 1).padStart(5, '0'),
+          'the next number right after the save',
+        );
+        await page.getByRole('button', { name: 'Cancel', exact: true }).click();
         const loaded = page.getByTestId('sales-loaded');
         const note = page.getByTestId('voucher-number-note');
         const seen = [];
